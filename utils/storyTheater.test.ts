@@ -147,6 +147,16 @@ describe('糯米机原生剧情预设边界', () => {
         expect(serialized).not.toContain('{{getvar::');
     });
 
+    it('内置预设把亲密场景限定在成年人物之间', () => {
+        const serialized = JSON.stringify(BUILTIN_NIGHT_SCREENING_PRESET);
+        expect(serialized).toContain('亲密场景只发生在成年人物之间');
+        expect(serialized).not.toContain('校园、制服');
+        // 这句在默认开启的条目里才会真的发给模型
+        const carrier = BUILTIN_NIGHT_SCREENING_PRESET.document.prompts.filter(prompt => prompt.content.includes('亲密场景只发生在成年人物之间'));
+        expect(carrier).toHaveLength(1);
+        expect(carrier[0].enabled).toBe(true);
+    });
+
     it('默认开启项都有真实发送内容或原生插槽，且关系与组合输出协议没有旧结构冲突', () => {
         const document = BUILTIN_NIGHT_SCREENING_PRESET.document;
         const enabled = document.prompts.filter(prompt => prompt.enabled);
