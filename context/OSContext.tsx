@@ -1322,6 +1322,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const identifyFailure = () => identifyNetworkRequestSource({
               url: urlStr, method, headers: effectiveHeaders, body: sendArgs[1]?.body,
               explicitMeta: explicitMetaAtStart, ambientMeta: ambientMetaAtStart,
+              isIosPackage: IS_IOS_PACKAGE,
           });
           const localGen = isChatCompletion ? beginLocalGen({ url: urlStr, method, purpose: (explicitMetaAtStart || ambientMetaAtStart)?.purpose }) : undefined;
 
@@ -1450,6 +1451,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       visibilityAtEnd,
                                       backgroundedDuringRequest: lastDocumentHiddenAt >= fetchStartedAt,
                                       caller: callerAtStart,
+                                      isIosPackage: IS_IOS_PACKAGE,
                                       responseHeadersReceived: headersSnapshot,
                                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                                   });
@@ -1608,6 +1610,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       responseHeadersReceived: receivedResponseHeaders,
                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                       advice: routeAdvice,
+                      isIosPackage: IS_IOS_PACKAGE,
                   });
                   const logId = log.id;
                   setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
@@ -1616,7 +1619,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (shouldProbeReachability(kind)) {
                       void (async () => {
                           const verdict = await probeOriginReachability(urlStr, originalFetch);
-                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method);
+                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_IOS_PACKAGE);
                           setSystemLogs(prev => prev.map(item => (
                               item.id === logId
                                   ? {
@@ -3851,7 +3854,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   : 502)
               : 0);
       const route = endpoint && requestErrorAdvice(errorRoutes.current, endpoint.baseUrl, '', inferredStatus || 0, details, endpoint.model);
-      const resolvedAdvice = textErrorAdvice(title, details) ?? route;
+      const resolvedAdvice = textErrorAdvice(title, details, IS_IOS_PACKAGE) ?? route;
       setErrorDialog({ title, details, advice: resolvedAdvice });
 
       // 弹窗关闭后用户在顶部「报错自检」和设置底部仍可回看与一键复制（例如 HTTP 200 返回 HTML/无效 JSON 等未走网络报错的故障）

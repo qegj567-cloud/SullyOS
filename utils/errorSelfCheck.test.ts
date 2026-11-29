@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cleanErrorStack, errorDetails, formatUnknownError, matchErrorRoute, requestErrorAdvice, textErrorAdvice, type ErrorRoutes } from './errorSelfCheck';
+import { cleanErrorStack, errorDetails, formatUnknownError, matchErrorRoute, requestErrorAdvice, selfCheck, textErrorAdvice, type ErrorRoutes } from './errorSelfCheck';
 
 const c = (name: string, baseUrl: string, model='m') => ({name,config:{baseUrl,model}});
 it('matches paths, changed domain suffixes and redirected hosts without trusting generic prefixes', () => {
@@ -95,4 +95,14 @@ it('formats non-Error objects, DOM events, MediaError, FastAPI arrays and Error.
     // 自定义 toString 返回 'undefined' 时仍优先提取结构化 message；loc 含对象段不产出 [object Object]
     expect(formatUnknownError({ message: '真实错误原因', toString: () => 'undefined' })).toBe('真实错误原因');
     expect(formatUnknownError([{ loc: ['body', { nested: true }, 'input'], msg: 'Invalid field' }])).toBe('body.input: Invalid field');
+});
+
+// iOS 安装包里没有浏览器，打不开本地数据时不能叫人去「保留浏览器数据」。
+it('iOS 安装包里的本地数据报错不提浏览器', () => {
+    const ios = textErrorAdvice('Internal error opening backing store for indexedDB.open.', '', true);
+    expect(ios?.title).toBe('系统暂时打不开本地数据');
+    expect(`${ios?.title}${ios?.action}`).not.toMatch(/浏览器|扩展|无痕/);
+    const viaSelfCheck = selfCheck({ id: 'x', timestamp: 0, type: 'error', source: 'App', message: 'indexedDB.open failed', detail: '' } as any, true);
+    expect(`${viaSelfCheck.title}${viaSelfCheck.action}`).not.toMatch(/浏览器/);
+    expect(textErrorAdvice('Internal error opening backing store for indexedDB.open.')?.action).toBe('请先保留浏览器数据，重启设备后再打开糯米机。');
 });

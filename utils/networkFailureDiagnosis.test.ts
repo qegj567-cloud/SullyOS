@@ -555,3 +555,54 @@ describe('summarizeHtmlErrorBody', () => {
         expect(summary.detailSummary).not.toContain('font-family');
     });
 });
+
+// iOS 安装包里没有浏览器、扩展和无痕窗口，传了 isIosPackage 的诊断文案不能再提这些。
+describe('iOS 安装包的诊断文案', () => {
+    const BROWSER_ONLY = /浏览器|扩展|无痕/;
+    const base = {
+        url: 'https://proxy.friedsully.com/api/health',
+        error: failedToFetch(),
+        online: true,
+        pageOrigin: 'https://sullyos.example.com',
+        pageProtocol: 'https:',
+    };
+    const iosDetail = (ctx: Partial<Parameters<typeof buildFetchFailureDetail>[0]>) => buildFetchFailureDetail(
+        { ...base, ...ctx },
+        { startedAt: 0, perf: { getEntriesByName: () => [] }, isIosPackage: true },
+    );
+
+    it('blocked / offline / mixed-content / 切后台 四种初判都不提浏览器', () => {
+        const texts = [
+            iosDetail({ durationMs: 43 }),
+            iosDetail({ online: false }),
+            iosDetail({ url: 'http://a.example.com/x' }),
+            iosDetail({ durationMs: 43, backgroundedDuringRequest: true, visibilityAtStart: 'visible', visibilityAtEnd: 'hidden' }),
+        ];
+        for (const text of texts) {
+            expect(text).toContain('初判:');
+            expect(text).toContain('联网状态:');
+            expect(text).not.toMatch(BROWSER_ONLY);
+        }
+        expect(texts[1]).toContain('系统报告当前离线');
+        expect(texts[3]).toContain('系统大概率直接挂起');
+    });
+
+    it('耗时线索、Resource Timing、连通性复检都不提浏览器和扩展', () => {
+        expect(readStallHint(43, 'blocked', true)).toContain('43ms');
+        expect(readStallHint(43, 'blocked', true)).not.toMatch(BROWSER_ONLY);
+        expect(readResourceTimingHint('https://a.example.com/x', {
+            startedAt: 0, perf: { getEntriesByName: () => [] }, isIosPackage: true,
+        })).not.toMatch(BROWSER_ONLY);
+        for (const verdict of ['reachable', 'unreachable', 'timeout', 'cooldown'] as const) {
+            expect(describeReachabilityProbe(verdict, 'proxy.friedsully.com', 'POST', true)).not.toMatch(BROWSER_ONLY);
+        }
+        expect(describeReachabilityProbe('unreachable', 'proxy.friedsully.com', 'GET', true)).toContain('梯子的分流规则');
+    });
+
+    it('不传参数时网页版文案照旧', () => {
+        expect(buildFetchFailureDetail({ ...base, durationMs: 43 }, { startedAt: 0, perf: { getEntriesByName: () => [] } }))
+            .toContain('浏览器扩展（广告拦截/隐私盾/脚本管理器）屏蔽了');
+        expect(readStallHint(43, 'blocked')).toContain('扩展拦截');
+        expect(describeReachabilityProbe('unreachable', 'a.example.com')).toContain('浏览器扩展（广告拦截/隐私盾）');
+    });
+});

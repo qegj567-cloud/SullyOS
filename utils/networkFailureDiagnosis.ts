@@ -246,6 +246,23 @@ const VERDICTS: Record<FetchFailureKind, { verdict: string; causes: string }> = 
     },
 };
 
+// iOS 安装包里没有浏览器和扩展，这几类换成对得上的说法。
+const IOS_PACKAGE_VERDICTS: Partial<Record<FetchFailureKind, { verdict: string; causes: string }>> = {
+    // 写成纯字面量：顶层展开 VERDICTS 会让 esbuild 摇不掉这两张表，把它们打进 amsg Worker
+    offline: {
+        verdict: '系统报告当前离线，请求根本没发出去。',
+        causes: '网络断了 · 梯子刚切换/掉线 · 设备进了飞行模式',
+    },
+    'mixed-content': {
+        verdict: 'https 页面去打 http 地址，被系统的混合内容策略直接拦下，请求没有发出去。',
+        causes: '地址少了 s（http:// 应为 https://） · 自建服务没配证书',
+    },
+    blocked: {
+        verdict: '系统没有向应用提供可读取的响应；可能是连接失败，也可能已收到响应但被 CORS 拦截，暂时无法确定。',
+        causes: '梯子/代理把这个域名的连接掐了 · DNS 解析不到 · 对方返回的是一张不带 CORS 头的页面（限流、人机验证、网关报错）',
+    },
+};
+
 const formatVisibilityLabel = (state?: string): string => {
     if (state === 'hidden') return '后台/锁屏(hidden)';
     if (state === 'visible') return '前台(visible)';
@@ -302,7 +319,7 @@ export const formatFetchFailureHeadline = (ctx: FetchFailureContext): string => 
  */
 export const readResourceTimingHint = (
     href: string,
-    opts: { startedAt: number; perf?: { getEntriesByName?: (name: string, type?: string) => any[] } },
+    opts: { startedAt: number; perf?: { getEntriesByName?: (name: string, type?: string) => any[] }; isIosPackage?: boolean },
 ): string => {
     const { startedAt } = opts;
     if (!Number.isFinite(startedAt)) return '';
@@ -317,7 +334,7 @@ export const readResourceTimingHint = (
     const entry = entries
         .filter(item => typeof item?.startTime === 'number' && item.startTime >= startedAt)
         .pop();
-    if (!entry) return 'Resource Timing: 没有这条请求的记录；无法据此判断连接是否建立，或响应是否被浏览器隐藏。';
+    if (!entry) return `Resource Timing: 没有这条请求的记录；无法据此判断连接是否建立，或响应是否被${opts.isIosPackage ? '系统' : '浏览器'}隐藏。`;
     // 跨域资源拿不到 Timing-Allow-Origin 授权时，规范要求把 responseStatus、transferSize、
     // 各阶段时间戳统统置 0。这时候「transferSize=0」的意思是「没授权看」，不是「一个字节都
     // 没传」——照字面读会得出跟事实相反的结论，所以这些字段整个不印，改成一句说明。
@@ -344,14 +361,14 @@ export const readResourceTimingHint = (
 /**
  * 耗时只能帮助缩小范围，不能区分 DNS、握手、上游处理和响应 CORS 检查。
  */
-export const readStallHint = (durationMs?: number, kind?: FetchFailureKind): string => {
+export const readStallHint = (durationMs?: number, kind?: FetchFailureKind, isIosPackage = false): string => {
     if (typeof durationMs !== 'number' || !Number.isFinite(durationMs)) return '';
     if (kind && kind !== 'blocked' && kind !== 'timeout' && kind !== 'unknown') return '';
     if (durationMs >= 5000) {
         return `耗时线索: ${(durationMs / 1000).toFixed(1)}s 后失败，可能涉及代理/连接等待、上游处理或传输中断；也可能是较晚返回的响应被 CORS 拦截，不能仅凭耗时确定失败阶段。`;
     }
     if (durationMs <= 300) {
-        return `耗时线索: ${Math.round(durationMs)}ms 就失败，可能是快速的 CORS 拒绝、DNS/代理失败或扩展拦截；不能仅凭耗时认定请求未发出。`;
+        return `耗时线索: ${Math.round(durationMs)}ms 就失败，${isIosPackage ? '可能是快速的 CORS 拒绝或 DNS/代理失败' : '可能是快速的 CORS 拒绝、DNS/代理失败或扩展拦截'}；不能仅凭耗时认定请求未发出。`;
     }
     return '';
 };
@@ -362,8 +379,10 @@ export const readStallHint = (durationMs?: number, kind?: FetchFailureKind): str
  */
 export const buildFetchFailureDetail = (
     ctx: FetchFailureContext,
-    opts: { startedAt: number; perf?: { getEntriesByName?: (name: string, type?: string) => any[] }; now?: number },
+    opts: { startedAt: number; perf?: { getEntriesByName?: (name: string, type?: string) => any[] }; now?: number; isIosPackage?: boolean },
 ): string => {
+    const ios = Boolean(opts.isIosPackage);
+    const verdicts = ios ? { ...VERDICTS, ...IOS_PACKAGE_VERDICTS } : VERDICTS;
     const { name, message } = readError(ctx.error);
     const kind = classifyFetchFailure(ctx);
     const target = parseTargetUrl(ctx.url);
@@ -406,7 +425,7 @@ export const buildFetchFailureDetail = (
         lines.push(`目标域名: ${target.host}${crossOrigin ? '（跨域请求，受 CORS 约束）' : '（同源）'}`);
     }
     if (pageOrigin) lines.push(`本页来源: ${pageOrigin}`);
-    lines.push(`浏览器联网状态: ${online === false ? '离线' : '在线'}`);
+    lines.push(`${ios ? '系统' : '浏览器'}联网状态: ${online === false ? '离线' : '在线'}`);
 
     const wasBackgrounded = Boolean(
         ctx.backgroundedDuringRequest
@@ -417,7 +436,7 @@ export const buildFetchFailureDetail = (
         const visRange = (ctx.visibilityAtStart || ctx.visibilityAtEnd)
             ? `（发起时${formatVisibilityLabel(ctx.visibilityAtStart)} → 结束时${formatVisibilityLabel(ctx.visibilityAtEnd)}）`
             : '';
-        lines.push(`页面状态: 请求期间进入过后台/锁屏${visRange} → 移动端浏览器（尤其 iOS Safari/PWA）常会在后台挂起或掐断进行中的网络连接`);
+        lines.push(`页面状态: 请求期间进入过后台/锁屏${visRange} → ${ios ? '系统常会在应用进入后台时' : '移动端浏览器（尤其 iOS Safari/PWA）常会在后台'}挂起或掐断进行中的网络连接`);
     } else if (ctx.visibilityAtStart || ctx.visibilityAtEnd) {
         lines.push(`页面状态: 全程前台 (${ctx.visibilityAtStart || 'visible'} → ${ctx.visibilityAtEnd || 'visible'})`);
     }
@@ -453,10 +472,10 @@ export const buildFetchFailureDetail = (
         }
     }
     if (!ctx.responseHeadersReceived) {
-        const timing = readResourceTimingHint(target.href, { startedAt: opts.startedAt, perf: opts.perf });
+        const timing = readResourceTimingHint(target.href, { startedAt: opts.startedAt, perf: opts.perf, isIosPackage: ios });
         if (timing) lines.push(timing);
     }
-    const stall = readStallHint(ctx.durationMs, kind);
+    const stall = readStallHint(ctx.durationMs, kind, ios);
     if (stall) lines.push(stall);
     const now = opts.now ?? Date.now();
     const recentSuccess = ctx.recentSuccessfulSameRequest;
@@ -474,11 +493,11 @@ export const buildFetchFailureDetail = (
             lines.push('更可能原因: 当前请求体或响应与刚才成功的请求不同 · 上游限流或临时故障 · 生成/传输中途断开 · 上游错误页漏了 CORS 响应头');
         }
     } else if (kind === 'blocked' && wasBackgrounded) {
-        lines.push('初判: 请求期间页面进入过后台或锁屏，移动端浏览器大概率直接挂起并切断了这条连接；其次才是代理/跨域问题。');
-        lines.push(`可能原因: 切后台/锁屏导致浏览器中断连接（优先保持前台重试一次） · ${VERDICTS.blocked.causes}`);
+        lines.push(`初判: 请求期间页面进入过后台或锁屏，${ios ? '系统' : '移动端浏览器'}大概率直接挂起并切断了这条连接；其次才是代理/跨域问题。`);
+        lines.push(`可能原因: 切后台/锁屏导致${ios ? '系统' : '浏览器'}中断连接（优先保持前台重试一次） · ${verdicts.blocked.causes}`);
     } else {
-        lines.push(`初判: ${VERDICTS[kind].verdict}`);
-        lines.push(`可能原因: ${VERDICTS[kind].causes}`);
+        lines.push(`初判: ${verdicts[kind].verdict}`);
+        lines.push(`可能原因: ${verdicts[kind].causes}`);
     }
     if (id?.impactHint) {
         lines.push(`影响范围: ${id.impactHint}`);
@@ -547,14 +566,14 @@ export const probeOriginReachability = async (
 };
 
 /** 把复检结论翻成给人看的一句话 + 下一步该往哪查。 */
-export const describeReachabilityProbe = (verdict: ReachabilityVerdict, host: string, method = 'GET'): string => {
+export const describeReachabilityProbe = (verdict: ReachabilityVerdict, host: string, method = 'GET', isIosPackage = false): string => {
     const who = host || '该域名';
     switch (verdict) {
         case 'reachable':
-            return `连通性复检: no-cors 直连 ${who} 成功 → 只能确认这个域名当前可达，不能确认原文件或接口可用；原 ${method.toUpperCase()} 可能被网关关闭、链接失效，或因响应缺少 CORS 头而被浏览器拦截。`
+            return `连通性复检: no-cors 直连 ${who} 成功 → 只能确认这个域名当前可达，不能确认原文件或接口可用；原 ${method.toUpperCase()} 可能被网关关闭、链接失效，或因响应缺少 CORS 头而被${isIosPackage ? '系统' : '浏览器'}拦截。`
                 + (method.toUpperCase() === 'POST' ? '上游若已开始生成，即使页面显示失败也可能计费；请先核对服务商日志，不要连续重发。' : '资源加载失败不等于生成失败；请检查原资源链接的有效期及响应头。');
         case 'unreachable':
-            return `连通性复检: no-cors 直连 ${who} 同样失败 → 这台设备到 ${who} 是真的连不上。按顺序查：梯子的分流规则（把该域名放进代理）、DNS、浏览器扩展（广告拦截/隐私盾）、系统或路由器防火墙。`;
+            return `连通性复检: no-cors 直连 ${who} 同样失败 → 这台设备到 ${who} 是真的连不上。按顺序查：梯子的分流规则（把该域名放进代理）、DNS、${isIosPackage ? '' : '浏览器扩展（广告拦截/隐私盾）、'}系统或路由器防火墙。`;
         case 'timeout':
             return `连通性复检: no-cors 直连 ${who} 超时（连接挂住不返回）→ 多半是代理/网关把连接吞了，或对方正被限速。优先换一个梯子节点再试。`;
         case 'cooldown':
@@ -820,6 +839,8 @@ export interface BuildFetchFailureSystemLogInput {
     responseHeadersReceived?: ReceivedResponseHeadersInfo;
     recentSuccessfulSameRequest?: { timestamp: number; status: number };
     advice?: { title: string; action: string };
+    /** 宿主是 iOS 安装包时传 true，诊断文案不提浏览器和扩展。 */
+    isIosPackage?: boolean;
     endpoints?: ConfiguredEndpointSnapshot;
     pageOrigin?: string;
     pageProtocol?: string;
@@ -844,6 +865,7 @@ export const buildFetchFailureSystemLog = (input: BuildFetchFailureSystemLogInpu
         ambientMeta: input.ambientMeta,
         pageOrigin: input.pageOrigin,
         endpoints: input.endpoints,
+        isIosPackage: input.isIosPackage,
     });
 
     const wasBackgrounded = Boolean(
@@ -880,6 +902,7 @@ export const buildFetchFailureSystemLog = (input: BuildFetchFailureSystemLogInpu
         startedAt: input.startedAtPerf,
         perf: input.perf,
         now: ts,
+        isIosPackage: input.isIosPackage,
     });
 
     const context: SystemLogContext = {
@@ -911,6 +934,7 @@ export const buildFetchFailureSystemLog = (input: BuildFetchFailureSystemLogInpu
         identity,
         failureKind: kind,
         backgroundedDuringRequest: wasBackgrounded,
+        isIosPackage: input.isIosPackage,
     });
     const silent = kind === 'aborted' || isSilentHttpStatusError({
         status: 0,
