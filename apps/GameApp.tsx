@@ -9,6 +9,7 @@ import { extractContent, extractJson } from '../utils/safeApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { trackEvent } from '../utils/analytics';
 import Modal from '../components/os/Modal';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { Planet, RocketLaunch, Lightning, LockSimple, DiceFive, Toolbox, FloppyDisk, ArrowsClockwise, DoorOpen } from '@phosphor-icons/react';
 import TokenImg from '../components/os/TokenImg';
@@ -200,6 +201,7 @@ const GameMarkdown: React.FC<{ content: string, theme: any, customStyle?: { font
 
 const GameApp: React.FC = () => {
     const { closeApp, characters, userProfile, apiConfig, addToast, updateCharacter, characterGroups } = useOS();
+    const { requestConfirm, confirmDialog } = useConfirmDialog();
     const [view, setView] = useState<'lobby' | 'create' | 'play'>('lobby');
     const [games, setGames] = useState<GameSession[]>([]);
     const [activeGame, setActiveGame] = useState<GameSession | null>(null);
@@ -292,7 +294,7 @@ const GameApp: React.FC = () => {
     // --- Helper: Robust API Call ---
     const fetchGameAPI = async (prompt: string, maxTokens: number = 8000, members: CharacterProfile[] = [], purpose: string = '跑团回合推进') => {
         const history = [{ role: 'user', content: '请按上述要求继续本轮游戏。' }];
-        const messages = members.length ? ContextBuilder.buildGroupWorldbookRequest({ members, user: userProfile, history, scanMessages: [{ role: 'user', content: prompt }],
+        const messages = members.length ? ContextBuilder.buildGroupWorldbookRequest({ scene: 'apps.trpg', members, user: userProfile, history, scanMessages: [{ role: 'user', content: prompt }],
             render: (slots, turns) => [{ role: 'system', content: slots.before + prompt + slots.after }, ...turns],
         }) : [{ role: 'user', content: prompt }];
         const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
@@ -352,7 +354,7 @@ const GameApp: React.FC = () => {
 
         // [优化] 多人同场时，把"用户档案 / 共有世界观 / 被多名角色挂载的世界书"提取到顶部
         // 只铺一次，避免每个角色块里重复贴同一份世界书（去重，省 token 也防串台）。
-        const sharedScene = ContextBuilder.buildGroupSharedScene(players.map(p => ({ ...p, mountedWorldbooks: [] })), userProfile);
+        const sharedScene = ContextBuilder.buildGroupSharedScene(players.map(p => ({ ...p, mountedWorldbooks: [] })), userProfile, [], 'apps.trpg');
         if (sharedScene.text) {
             fullContext += `${sharedScene.text}\n`;
         }
@@ -365,7 +367,7 @@ const GameApp: React.FC = () => {
                 skipUserProfile: true,
                 skipWorldview: sharedScene.worldviewIsShared,
                 skipWorldbookIds: sharedScene.sharedWorldbookIds,
-            }));
+            }, { worldbookScene: 'apps.trpg' }));
             fullContext += `\n<<< 角色档案: ${p.name} (ID: ${p.id}) >>>\n本档案中的记忆仅属于 ${p.name}，不得挪用为其他角色的经历。\n${core}\n<<< ${p.name} 的角色档案结束 >>>\n`;
 
             // 2. Neural Link: Private Chat Sync
@@ -961,6 +963,13 @@ ${logText}
             return;
         }
 
+        if (!await requestConfirm({
+            title: '重新生成上一轮？',
+            message: '上一轮的旁白与角色行动将被删除并重新生成。',
+            confirmText: '重新生成',
+            variant: 'warning',
+        })) return;
+
         // Keep logs up to and including the last user input
         const contextLogs = logs.slice(0, lastUserIndex + 1);
         
@@ -975,7 +984,12 @@ ${logText}
 
     const handleRollbackLog = async (index: number) => {
         if (!activeGame) return;
-        if (!confirm("回退到此条记录？\n(注意：此操作将删除该条记录之后的所有内容，但不会自动重置HP/物品状态，请手动调整)")) return;
+        if (!await requestConfirm({
+            title: '回退到此条记录？',
+            message: '此操作将删除该条记录之后的所有内容，但不会自动重置 HP / 物品状态，请手动调整。',
+            confirmText: '确认回退',
+            variant: 'danger',
+        })) return;
         
         const newLogs = activeGame.logs.slice(0, index + 1);
         const updated = { ...activeGame, logs: newLogs };
@@ -987,7 +1001,12 @@ ${logText}
 
     const handleRestart = async () => {
         if (!activeGame) return;
-        if (!confirm('确定要重置当前游戏吗？所有进度将丢失。')) return;
+        if (!await requestConfirm({
+            title: '重置当前游戏？',
+            message: '当前游戏的全部进度、剧情记录与背包状态都将被清空，无法恢复。',
+            confirmText: '确认重置',
+            variant: 'danger',
+        })) return;
 
         const initialLog: GameLog = {
             id: 'init',
@@ -1937,6 +1956,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     <span className="text-[11px] opacity-50 font-mono leading-relaxed">归档剧情 · 提炼起因经过结果 · 记录人物关系变化</span>
                 </div>
             )}
+            {confirmDialog}
         </div>
     );
 };

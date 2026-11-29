@@ -47,9 +47,10 @@ isDevDebugAvailable()  // utils/devDebug.ts
 |------|------|
 | `utils/devDebug.ts` | 核心：类型、存储读写、事件、分类捕获、便捷 getter。**所有逻辑都在这** |
 | `components/DevDebugPanel.tsx` | 悬浮按钮 + 面板 UI（拖拽、开关行、复制 / 下载日志、重置） |
+| `components/FakeLlmDebugSection.tsx`、`utils/fakeLlmSwitch.ts` | 「假模型」区：一键把全局 API 换成假模型、再换回来（见下文「假模型」） |
 | `components/settings/VersionInfo.tsx` | 设置页底部版本脚注（APP_VERSION + build hash + UTC+8 构建时间 + sw 版本）；连点 5 下手动解锁面板 |
 | `utils/swVersion.ts` | `querySwVersion()`：向 SW 查版本号（BuildBadge / VersionInfo 共用） |
-| `App.tsx` | 挂载 `<DevDebugPanel />`（无脑挂，组件内部自己判断要不要渲染） |
+| `App.tsx` | 在 `OSProvider` 里挂 `<DevDebugPanel />`（无脑挂，组件内部自己判断要不要渲染）。挂在 Provider 里是为了假模型区能用 `updateApiConfig`；那一层带 transform，所以面板用 portal 渲染到 `body` |
 | `vite.config.ts` | 注入 `__BUILD_BRANCH__` / `__BUILD_COMMIT__` / `__BUILD_TIME__` / `__BUILD_BADGE_VISIBLE__` |
 | `vite-env.d.ts` | 上面四个常量的 TS 声明 |
 
@@ -119,7 +120,7 @@ sullyos.devDebug.flags.v1.<branch>      ← 开关状态（含 captureLogs 数�
 sullyos.devDebug.log.v1.<branch>        ← 分类捕获日志（各类混存，每条带 category 字段）
 ```
 
-> 浮球位置 / 展开与否**不落 localStorage**（纯内存，刷新即回默认）；可用性（解锁 / 强制关闭）也是会话级内存标志。只有上面这两个 key 真正持久化。
+> 浮球位置 / 展开与否**不落 localStorage**（纯内存，刷新即回默认）；可用性（解锁 / 强制关闭）也是会话级内存标志。除了上面这两个 key，只有假模型区的 `sullyos_dev_fake_llm_v1` 会持久化，它故意不按分支隔离（理由见下文「假模型」）。
 
 `<branch>` 由 `__BUILD_BRANCH__` 归一化而来（非字母数字 `._-` 的字符替换成 `_`）。
 
@@ -138,6 +139,39 @@ sullyos.devDebug.log.v1.<branch>        ← 分类捕获日志（各类混存，
 | 捕获类 `amsg` | 捕获 | 抓主动消息 2.0 的收发链路：收件箱冲刷、推送落库、即时对话回合的 trace（`[ActiveMsg]` / `[amsg]` 两个 tag） | 同上，取消勾选不清日志 |
 | 捕获类 `lifecycle` | 捕获 | 抓页面前后台/焦点/网络状态变化：`visibilitychange`、`focus`/`blur`、`pagehide`/`pageshow`（含 bfcache `persisted` 标记）、`online`/`offline`、`freeze`/`resume`（Chromium 系）。跟 api 类对时间线用——API 报错前后紧挨着 `visibilitychange → hidden`，基本就是切后台/锁屏把 fetch 冻死的 | 同上，取消勾选不清日志 |
 | `exposeLogDetail`<br>（记录完整内容） | 抓取 | 关（默认）：`messages` 聊天历史数组整组换成一句 `…共 N 项（已折叠）`；开：整段存 | 影响**抓取 / 存储**；要完整须复现前打开，已抓的折叠版不可还原 |
+
+### 假模型
+
+面板里的「假模型」区用来把全局主对话 API 一键换成 `worker/fake-llm` 假模型，测完一键换回。场景清单、各链路读哪个 API 槽位、怎么起假模型，见 [`fake-llm.md`](./fake-llm.md)。
+
+- 填地址 → 「拉场景」（请求 `<地址>/models`）→ 选场景 →「换成 fake/…」；测完点「换回 <原来的域名>」。
+- 换过去和换回来都走设置页保存 API 的同一出口：`updateApiConfig` 写本机，再 `syncAmsgLlmCredentials` 强制覆盖云端凭据，云端的 Worker 跟着换。不要在这里直接写 `os_api_config`，那样云端拿到的还是真 API（`utils/fakeLlmSwitch.test.ts` 有一条检查）。
+- 换之前把整套连接字段（地址、Key、模型、接口类型、流式、温度、输出上限、预设引用）备份到 `sullyos_dev_fake_llm_v1`。已经在假模型上换场景时不覆盖备份；换回来写完才删。这个键全局共用、不按分支隔离：全局 API 不分分支，备份分了分支的话，构建一换分支就找不回原来的 Key。它不进备份导出。
+- 「换回」之前绝不能丢真 Key：`utils/fakeLlmSwitch.test.ts` 钉住「换过去再换回来，配置和原来一模一样」「连换几个场景备份不变」「备份写不进去就不换」。
+- 设了独立 API 的角色不走全局 API，面板会列出这些角色。
+- 不埋点：这是开发调试功能。
+
+### 一次性工具：OPFS 探针
+
+面板里的「OPFS 探针」按钮在真机上核对 OPFS 的建文件、写入、读回校验、配额和删除，结果是一段可复制的 JSON，带 UA、协议和页面是否被 Service Worker 接管。实现在 `utils/opfsProbe.ts`，用途见 [`backup-pipeline.md`](./backup-pipeline.md) 第零期。结果里的 `appendWrites` 是往同一个文件连续追加写 16 次、每次 1MB，记下文件实际大小（`fileSize`）和浏览器报的用量涨了多少（`usageGrowth`）。做两遍：`exact` 每次传一块刚好 1MB 的独立缓冲，`view` 每次传一块 4MB 缓冲上的 1MB 视图。用量涨 16MB 左右是正常记账，远超这个数说明浏览器每写一次都把整个文件重新算了一遍；`view` 的文件大小不是 16MB，说明浏览器把视图背后的整块缓冲都写了进去。
+
+「追加写压力测试」往同一个 OPFS 文件连续追加写 1MB，写满 2048 次（2GB）或写入被拒绝为止，然后删掉，实现是 `runOpfsAppendStress`。它回答的问题是：浏览器报的用量随写入次数成平方增长，账面远超配额、磁盘实际还空着的时候，写入会不会被拒绝。结果里每 128 次有一组用量和配额，被拒绝时带上是第几次和报错原文。
+
+「选文件测读取速度」从系统文件选择器选一个文件（选备份包本身最有代表性），读文件末尾、在 8 个位置由前到后再由后到前各读 1MB、再顺序读开头 32MB，记下每次的耗时，实现是 `measureFileReads`。耗时和位置无关，说明文件能直接跳到任意位置读；越靠后越慢，说明每次读都要从文件开头跳过去，这类文件上按需读包会很慢。它不读文件名，也不保留读到的内容。
+
+「塞 100 万条测试关联」往当前用户空间的记忆关联表里追加测试行（再点一次会继续累加），用来在真机上复现「关联表很大时导出备份」。测试行的编号统一以 `ml_seed_` 开头，「清掉测试关联」按这个前缀删，不碰真实关联。实现在 `utils/devSeedMemoryLinks.ts`。测试行指向不存在的记忆节点，不会被召回用到，但会计入存储占用和备份体积，测完要清掉。
+
+「上次多用户导出的统计」显示最近一次多空间导出写到了磁盘还是内存（`onDisk`）、文件大小、耗时、压缩包条目数，以及耗时较长的各张表的页数、行数和用时，页面刷新后清空。
+
+「上次多用户恢复的统计」显示最近一次多空间恢复各阶段的耗时（整体检查、图片核对与写入、收尾），耗时较长的各张表在清空、读包、解包、写库上各用了多久，以及挂起后重写的次数。恢复成功后页面会刷新，所以这份统计放在 `sessionStorage` 里，关掉标签页或 App 后清空；失败的恢复也会留下一份，带错误名称和信息。
+
+要顺便核对 WebKit 319985（落盘的文件上传时发出 0 字节），有两种上传方式：
+
+- **「探针 + 传到已配置的 WebDAV」**：配了 WebDAV 云备份时才出现。走云备份自己的上传通道，把 OPFS 文件按原文件、整段 `slice`、部分 `slice` 三种请求体各传一次，传完删除。上传自带远端大小核对，哪一种发出去是 0 字节，结果里会直接写明云端收到的字节数。
+- **填上传地址**：往这个地址 PUT 同样三种请求体，再用 HEAD 读远端大小。地址要允许匿名写入和跨域。
+
+不用 Service Worker 回显：请求体被 SW 接走之后，就不再经过出问题的那条上传路径，测出来全是正常值。
+
 
 捕获日志：各类**混存在一个数组**里、每条带 `category`，全局最多留 **100 条 / 1 MB**（先到先淘汰）。因为长文本在写入时就折叠了（见第九节），实际存的是瘦身版、很省空间，1 MB 基本撑不爆、轻松存满 100 条；导出（复制 / 下载）默认导全部、自动带上当前分支 + commit，并对密钥字段脱敏。
 
@@ -285,7 +319,7 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 
 ### 主动消息复现诊断（真实 AI + 推送）
 
-入口：调试面板 → 主动消息观察窗 →「测试推送」。打开后默认沿用设置中的最新全局 API，一分钟后触发，直接点「开始测试」即可。需要换便宜模型时展开「更换 API」，可选已有预设或临时自定义，也可恢复跟随当前配置；修改只用于本次。点「调整」可改成 2／5 分钟或选择锁屏、关闭浏览器等场景。开始后切后台，等执行后先检查系统通知中心，再回来点选看到了什么、点「导出诊断报告」；「查看进度」会把每一步有没有记录画成一条时间线。界面复用设置页的 Modal 和主题色，关闭后回到观察窗。这个入口不轮询云端，也不会为了复现重建推送订阅或保持页面活跃。
+入口：调试面板 → 主动消息观察窗 →「测试推送」。打开后默认沿用设置中的最新全局 API，一分钟后触发，直接点「开始测试」即可。需要换便宜模型时展开「更换 API」，可选已有预设或临时自定义，也可恢复跟随当前配置；选择和独立填写只用于本次，编辑预设仍同步所有使用位置。此处复用 `ApiSlotEditor`，临时选中的预设在开始测试时解析最新内容。点「调整」可改成 2／5 分钟或选择锁屏、关闭浏览器等场景。开始后切后台，等执行后先检查系统通知中心，再回来点选看到了什么、点「导出诊断报告」；「查看进度」会把每一步有没有记录画成一条时间线。界面复用设置页的 Modal 和主题色，关闭后回到观察窗。这个入口不轮询云端，也不会为了复现重建推送订阅或保持页面活跃。
 
 需要更新网页（包含推送 SW）和主动消息 Worker。创建前检查 Worker 的 `diagnosticReproduction: 1` 能力；旧 Worker 会提示更新，不发送测试任务。旧 SW 的通知记录可能缺失，不能据此判断没有送达。
 
@@ -311,7 +345,7 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 
 | 字段 | 在哪条记录上 | 说明 |
 |---|---|---|
-| `trigger` | `runtime-flush-start` | 这趟冲刷是谁发起的。`生成前收件` 是聊天组装上下文前的本机收件（当前角色没有待收消息时不留这条）；`SW通知` 是推送直达的那条；`本地巡查` 是页面自己隔几秒数收件箱数出来的（见下）；`第三方补收` 是第三方推送模式下页面在前台时定期去云端账本拉回来的（见下）；其余（`回到前台` / `启动` / `轮询补收` / `上线补收`…）各自带着更长的固有延迟 |
+| `trigger` | `runtime-flush-start` | 这趟冲刷是谁发起的。`生成前收件` 是聊天组装上下文前的本机收件（当前角色没有待收消息时不留这条）；`SW通知` 是推送直达的那条；`本地巡查` 是页面自己隔几秒数收件箱数出来的（见下）；`第三方补收` 是第三方推送模式下页面在前台时定期去云端账本拉回来的（见下）；`云端生成补收` 是有云端生成在等结果时页面在前台每 60 秒去云端账本拉回来的；其余（`回到前台` / `启动` / `轮询补收` / `上线补收`…）各自带着更长的固有延迟 |
 | `waitedMs` | `runtime-inbox-message` | 这条消息在收件箱里躺了多久才轮到它。跟正文长短无关，纯粹是「没人来捞」的时间。算的是它**第一次**落到这台设备的时刻——补收把同一条重新写一遍时会保住这个值，否则它永远显示「刚到」 |
 | `charId` / `waitedMs` | `runtime-before-chat-inbox-timeout` | 生成前收件等待达到 30 秒，本轮先继续，原收件管线仍在工作。这一趟跑完之前，同角色后续的生成不再等、也不再记这条 |
 | `charId` / `count` | `runtime-before-chat-inbox-pending` | 生成前收件结束时，当前角色还有 `count` 条留在收件箱（多段没到齐被扣住，或处理失败等重试）；本轮先继续 |
@@ -412,11 +446,14 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 `utils/networkRequestSource.ts` 负责识别请求所属的具体业务子系统并对 URL 脱敏，`utils/networkFailureDiagnosis.ts` 负责把连接层与流式阶段的旁证补齐，`context/OSContext.tsx` 的全局拦截器统一组装为 `SystemLog`：
 
 - **业务模块来源（`source`、`context.category` 与自检提示）**：按协议头、接口路径和本机已配置的服务端点（仅比对域名/路径前缀，不读密钥）区分对话模型（OpenAI `/chat/completions`、`/responses`、Anthropic `/messages`、`/models`）、记忆宫殿（Embedding / Rerank / Supabase 向量库）、主动消息 2.0（直连 Worker 或经大陆中转 `amsg-relay`）、主代理 Worker 各子路由（网易云 `/netease/*`、微博 `/weibo`、WebDAV `/webdav`、GitHub `/github`、点单 MCP、Notion、飞书、小红书、Replicate、网页抓取等）、语音 TTS/STT（MiniMax / ElevenLabs / Fish Audio）、通用 MCP（直连或 `?target=` 代理）、彼方邮局与合写诗、装扮服务及本机静态资源。旁路服务附带 `影响范围` 提示，标明该报错是否与主对话或主动消息推送无关。
-- **归属隔离（`explicit` vs `ambient`）**：调用点通过 `__sullyMeta` 显式传入归属时记为 `调用归属（调用点显式标记）`；未传显式归属的裸 `fetch` 只记 `当时前台状态（未显式传归属，可能是后台自动任务）`，防止后台记忆或同步报错串标到当前打开的聊天角色。
+- **非 2xx 记录范围与静默入池边界（`shouldLogHttpStatusError` / `isSilentHttpStatusError`）**：上述各业务路由返回非预期 HTTP 错误时均写入 `systemLogs`，并保留响应头中的 `content-type`、`request-id`、`cf-ray`、`retry-after` 等排障线索；网关返回 HTML 错误页时自动剥离内联样式和脚本，仅提取页面标题与 Cloudflare Ray ID。主对话、语音合成、音乐代理、云备份、MCP、装扮及本机静态资源 5xx 等前台可感知失败点亮顶部状态栏提醒胶囊；主动消息后台同步/轮询、Supabase 后台同步与实时感知探针等被动请求以 `silent: true` 静默记入池中，不主动打扰状态栏，可在报错自检弹窗或「设置」底部的「本次运行错误记录」折叠区统一回看和复制。旧版主动消息 Worker 能力探测（`/capabilities`、`/self-update/check`、`/tick-report` 的 404）、WebDAV 空目录 404 及 MCP 预期的 404/405 协商状态不计入错误。
+- **SSE 流内嵌错误还原**：部分代理在返回 `200 OK` 与 `text/event-stream` 响应头后，在 SSE 数据帧中下发 `event: error` 或 `data: {"error": ...}`。流式解析与透明流式升级层将该帧识别为上游接口失败，还原为非 2xx 错误响应并附带具体错误原因，不计入成功调用缓存，也不归为网络连接中断。
+- **归属隔离（`explicit` vs `ambient`）**：调用点通过 `__sullyMeta` 显式传入归属时记为 `调用归属（调用点显式标记）`；未传显式归属的裸 `fetch` 只记 `当时前台状态（未显式传归属，可能是后台自动任务）`，防止后台记忆或同步报错串标到当前打开的聊天角色。打包产物的入口或框架分包文件名（如 `main-<hash>`、`vendor-react-<hash>`）不作为模块名展示，框架内部连续调用栈帧在展示与复制时自动折叠。
 - **前后台切换线索（`backgroundedDuringRequest`）**：拦截器记录请求在飞期间页面是否触发过 `visibilityState === 'hidden'`。移动端浏览器（尤其 iOS Safari / PWA）在切后台或锁屏时会挂起、切断进行中的连接，切回前台后才抛出 `Load failed`；日志据此优先提示保持前台重试。
-- **响应头到达后的流式中断（`stream-interrupted`）**：无论是透明流式升级拼包，还是私聊/见面的原生 `stream: true` 读取，只要已收到 HTTP 响应头后在正文读取途中报错，均归入 `stream-interrupted`，明确区分于连接建立前/CORS 阶段的 `blocked`，且不再额外发起 `no-cors` 根路径探测。
+- **响应头到达后的流式中断（`stream-interrupted`）**：无论是透明流式升级拼包，还是私聊/见面的原生 `stream: true` 读取，只要已收到 HTTP 响应头后在正文读取途中非预期断开，均归入 `stream-interrupted`，明确区分于连接建立前/CORS 阶段的 `blocked`，且不再额外发起 `no-cors` 根路径探测。
 - **URL 与文本凭据脱敏（`sanitizeUrlForLog` / `redactRelayTokensInText`）**：入库前将主动消息 2.0 大陆中转路径中的个人令牌（`/t/<令牌>/<worker域名>/...` → `/t/<redacted>/<worker域名>/...`）、路径首段含密钥的第三方推送域名（`api.day.app` / `api.chuckfang.com`）、敏感查询参数（`key`/`token`/`secret`/`appid`/`xsec_token`/`lat`/`lon` 等）、`user:pass@` 口令以及 `?url=` / `?target=` 内嵌地址中的敏感参数统一替换为 `<redacted>`，保留目标域名与接口路径；报错原文、HTTP 响应回显与 `console.error` 日志中夹带的敏感 URL 与内联凭据（`Bearer`、`MUSIC_U`、`SPT_`、`bark:/meow:/wxpusher:`）也会同步打码。
-- **结构化上下文字段（`context` 与 `time`）**：每条日志带本地时区可读时间 `time`、构建版本 `context.build` 及结构化诊断字段，复制日志后无需再追问版本号。
+- **`console.error` 与未捕获异常转换（`describeConsoleErrorArgs` / `formatUnknownError`）**：除拦截 `console.error` 外，挂载后的全局 `error` 与 `unhandledrejection`、应用级错误弹窗也会同步记入错误池。React `ErrorBoundary` 传入的 `componentStack` 归入堆栈区；DOM `Event`、`MediaError`、Supabase 结构化错误及 `Error.cause` 展开为可读原因；形如 `log.error('…', { messageId, error })` 的包装对象只提取错误字段本身，其余业务字段保持 `[object Object]` 以避免带出聊天正文或配置内容。
+- **结构化上下文字段与导出格式（`buildSystemLogsExportPayload`）**：每条日志带本地时区可读时间 `time`、构建版本 `context.build` 及结构化诊断字段。报错自检弹窗的「复制全部」与设置底部的「复制记录」统一输出包含版本元信息与完整 `logs` 数组的结构化 JSON；当剪贴板权限受限时自动回退到手动复制文本框。
 
 两个关键探针：
 

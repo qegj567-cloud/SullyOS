@@ -32,7 +32,7 @@ ${VIDEO_CONVERSATION_GUIDE}`;
 
 export function createCompanionRequests(context: CompanionRequestContext) {
   // Both requests use one immutable route snapshot, including native endpoint type.
-  const api = { ...resolveDialogueApi(context.api, context.char) };
+  const api = { ...resolveDialogueApi(context.api, context.char, context.api.companionDialogueApi) };
   const complete = async (messages: Array<{ role: string; content: any }>, phase: 'quick' | 'full', signal: AbortSignal, proactive = false) => {
     signal.throwIfAborted();
     if (!api.baseUrl || !api.model) throw new Error('请先配置角色或系统对话 API');

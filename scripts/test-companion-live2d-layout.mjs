@@ -20,7 +20,8 @@ try {
   await page.waitForFunction(() => document.querySelector('.companion-scene video').videoWidth > 0);
   assert.deepEqual(await portrait.first().boundingBox(), portraitBox, 'the actual portrait keeps its screen position and size');
   await cameraSettings();
-  await page.getByLabel('角色镜头形象', { exact: true }).selectOption('model');
+  await page.locator('summary[data-choice-label="角色镜头形象"]').click();
+  await page.getByRole('radio', {name:'Live2D 模型'}).check();
   await page.getByLabel('沉浸式表演', { exact: true }).check();
   await button('回到通话').click();
   const canvas = page.locator('[data-live2d-ready="true"] canvas').first();
@@ -77,7 +78,7 @@ try {
   await button('开启镜头').click();
   for (const layout of ['rows', 'columns', 'pip', 'overlay']) {
     await cameraSettings(); await page.locator('input[name=companion-layout][value=' + layout + ']').check();
-    if (layout === 'pip') await page.getByLabel('主画面').selectOption('camera');
+    if (layout === 'pip') await page.getByRole('group', {name:'主画面'}).getByRole('radio', {name:'我的镜头'}).check();
     await button('回到通话').click();
     assert.equal(await canvas.evaluate(el => el === window.walkTestCanvas), true);
     const role = await page.locator('.companion-role-pane').boundingBox(), street = await video.boundingBox();

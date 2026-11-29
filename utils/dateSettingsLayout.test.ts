@@ -26,7 +26,14 @@ it('opens settings from an active date without measuring the entrance animation 
         const scroll = host.querySelector('[data-testid="date-settings-scroll"]')!;
         expect((scroll.parentElement as HTMLElement).style.maxHeight).toBe('800px');
         expect(scroll.textContent).toContain('当前美化');
-        await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('保存当前布置'))!.click());
+        expect(host.querySelector('button[aria-label="返回"]')?.closest('header')?.style.paddingTop).toBe('var(--chrome-top)');
+        expect(host.querySelector('button[aria-label="保存当前布置"]')).toBeNull();
+        const scene = host.querySelector('[aria-label="陪伴场景描述"]')!;
+        expect(scene.closest('details')!.open).toBe(true);
+        for (const label of ['陪伴互动基调', '本次写作风格', '叙事人称']) {
+            expect(host.querySelector(`[aria-label="${label}"]`)!.closest('details')).toBe(scene.closest('details'));
+        }
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="返回"]')!.click());
         expect(host.querySelector('[data-testid="date-settings-scroll"]')).toBeNull();
     } finally { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
 });
@@ -41,9 +48,9 @@ it('scrolls the preview with the editor, collapses it, and keeps focused input a
         const scroll = host.querySelector('[data-testid="date-settings-scroll"]') as HTMLElement;
         const toggle = [...host.querySelectorAll('button')].find(el => el.textContent === '收起场景预览')!;
         expect(scroll.contains(toggle)).toBe(true);
-        expect(scroll.textContent).toContain('预览 (Preview)');
+        expect([...scroll.querySelectorAll('div')].some(el => el.textContent === '预览')).toBe(true);
         await act(async () => toggle.click());
-        expect(scroll.textContent).not.toContain('预览 (Preview)');
+        expect([...scroll.querySelectorAll('div')].some(el => el.textContent === '预览')).toBe(false);
         expect(toggle.textContent).toBe('展开场景预览');
         const textarea = host.querySelector('textarea[aria-label="自定义补充"]') as HTMLTextAreaElement;
         vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue({ top: 64, bottom: 380, height: 316 } as DOMRect);
@@ -55,4 +62,27 @@ it('scrolls the preview with the editor, collapses it, and keeps focused input a
         expect((host.firstElementChild as HTMLElement).style.maxHeight).toBe('380px');
         expect(scroll.scrollTop).toBe(208);
     } finally { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+});
+
+it('展开和收起场景信息只切换观测内容，点击正文仍可输入', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        const char = { id: 'observe', name: '角色', dateAppearance: { preset: 'paper' }, dateObserve: { enabled: true } };
+        await act(async () => root.render(React.createElement(DateSession, { char, userProfile: {name: '用户'}, messages: [],
+            peekStatus: '⟦OBSERVE⟧\n地点｜窗边\n状态｜安静\n⟦/OBSERVE⟧\n窗外下着雨。',
+            onSendMessage: async () => '', onReroll: async () => '', onExit: vi.fn(), onSettings: vi.fn(),
+        } as any)));
+        const summary = host.querySelector('summary')!;
+        expect(summary.textContent).toBe('场景信息');
+        for (const open of [true, false]) {
+            await act(async () => summary.click());
+            expect(summary.closest('details')!.open).toBe(open);
+            expect(host.querySelector('textarea')).toBeNull();
+        }
+        await act(async () => host.querySelector<HTMLElement>('.meeting-prose')!.click());
+        expect(document.activeElement).toBe(host.querySelector('textarea'));
+        expect(host.querySelector('textarea')).toBeTruthy();
+    } finally { act(() => root.unmount()); host.remove(); }
 });

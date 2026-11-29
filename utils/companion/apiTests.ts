@@ -2,7 +2,7 @@ import type { APIConfig, CharacterProfile, CompanionSttConfig, CompanionVideoApi
 import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { blobDataUrl } from './capture';
-import { COMPANION_VIDEO_PROVIDERS, companionVideoEndpoint, videoRequestParameters } from './videoProviders';
+import { isOfficialCompanionMiniMax, companionVideoEndpoint, videoRequestParameters } from './videoProviders';
 import { companionTestImage, companionTestVideo } from './testMedia';
 import referenceClipUrl from './reference-shapes.mp4?url';
 import { CompanionVoice } from './voice';
@@ -31,7 +31,7 @@ async function probe(api: Endpoint, body: object, signal: AbortSignal, char?: Ch
 
 // Fixed diagnostic prompts intentionally do not load character context, memories or chat history.
 export async function testCompanionDialogue(api: APIConfig, char: CharacterProfile | undefined, signal: AbortSignal) {
-  const selected = resolveDialogueApi(api, char);
+  const selected = resolveDialogueApi(api, char, api.companionDialogueApi);
   const detail = await probe(selected, { stream: selected.stream ?? true, max_tokens: dialogueMaxTokens(selected),
     messages: [{ role: 'user', content: '这是接口连通测试，请只回复一句简短的中文问候。' }] }, signal, char);
   return { summary: '已收到对话模型回复', detail };
@@ -54,8 +54,8 @@ export async function testCompanionVideo(api: CompanionVideoApiConfig, signal: A
 }
 
 export async function testMiniMaxReferenceVideo(api: CompanionVideoApiConfig, signal: AbortSignal, progress: (text: string) => void) {
-  if (api.provider !== 'minimax' || api.baseUrl !== COMPANION_VIDEO_PROVIDERS.minimax.baseUrl) {
-    throw new Error('已存的国内 MiniMax Key 仅用于官方视频地址');
+  if (!isOfficialCompanionMiniMax(api)) {
+    throw new Error('MiniMax 共享 Key 仅用于所选地区的官方视频地址');
   }
   // The bundled H.264 clip has four seconds per scene and regular keyframes.
   signal.throwIfAborted();
@@ -70,7 +70,7 @@ export async function testMiniMaxReferenceVideo(api: CompanionVideoApiConfig, si
 async function sendVideoTest(api: CompanionVideoApiConfig, signal: AbortSignal, url: string, bytes: number, char?: CharacterProfile) {
   signal.throwIfAborted();
   const endpoint = companionVideoEndpoint(api);
-  const checkMiniMax = api.provider === 'minimax' && api.baseUrl === COMPANION_VIDEO_PROVIDERS.minimax.baseUrl;
+  const checkMiniMax = isOfficialCompanionMiniMax(api);
   const started = performance.now();
   const receipt = () => {
     if (!checkMiniMax) return '';

@@ -1,15 +1,13 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30522,
-  "versionName": "3.5.22",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.22/SullyOS-Android-v3.5.22.apk",
-  "sha256": "e4b940d900b2b945c1a5c81376411be24bcecb598d0ee3997df76e925f672cf6",
-  "sizeBytes": 103758457,
-  "publishedAt": "2026-11-19T12:45:57Z",
+  "versionCode": 30528,
+  "versionName": "3.5.28",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.28/SullyOS-Android-v3.5.28.apk",
+  "sha256": "1f51b906b43824094ea7134d6dc91b8fea6d95e55fbf6ade612865cdd052a411",
+  "sizeBytes": 202298992,
+  "publishedAt": "2026-11-28T08:10:17Z",
   "releaseNotes": [
-    "同步 master 8d8af4b2，包含主动消息记忆召回、工具续写去重、压缩修复和云端数据救援",
-    "同步 Sully-11 帮助、聊天资料与装扮试用、银晕白框、时间位置、导出和报错脱敏改进",
-    "保留既有通知渠道、图标切换、PDF、相机、前台定位、Umami 和应用内更新；固定签名可覆盖升级保留数据",
-    "主动消息 2.0 用户请在应用设置单独更新后台；APK 不会自动部署 Worker 或开启救援模式"
+    "金丝雀优化手机端 API 预设选择和编辑：首次设置会引导创建预设，选中后可直接编辑，离开输入框时保存。",
+    "正式版同步最新 master；本次没有额外的正式版功能改动。可在 App 内直接覆盖升级，无需卸载。"
   ]
 }

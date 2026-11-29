@@ -3,8 +3,10 @@ import { createRequire } from 'node:module';
 import {
   AUTO_UPDATE_CLIENT_INTERVAL_MS,
   AUTO_UPDATE_CRON_INTERVAL_MS,
+  AUTO_UPDATE_CANARY_CRON_INTERVAL_MS,
   applySelfUpdateResult,
   ensureSchemaOnce,
+  readBundleChannel,
   readSelfUpdateState,
   recordManualSelfUpdate,
   runAutoUpdate,
@@ -127,6 +129,23 @@ describe.skipIf(!sqlite)('runAutoUpdate', () => {
     expect(await readSelfUpdateState(db)).toBeNull();
   });
 
+  it('按记着的通道拉包：加入 canary 之后定时检查跟 canary 那条线走，没记过就是正式版', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const pulledFrom = (calls: Array<{ url: string }>) =>
+      calls.filter((c) => c.url.includes('raw.githubusercontent.com')).map((c) => new URL(c.url).pathname);
+
+    const fresh = createD1();
+    const stableCalls = stubNetwork(bundleWith('a'));
+    await runAutoUpdate(FULL_ENV, fresh, { source: 'cron', scriptName: 'sullyos-amsg', nowMs: NOW });
+    expect(pulledFrom(stableCalls)).toEqual(['/Tosd0/sullyos-workers/main/amsg/worker.bundle.js']);
+
+    const canary = createD1();
+    await recordManualSelfUpdate(canary, { ok: true, code: 'UPDATED', message: '', bundleHash: 'abc', channel: 'canary' }, NOW);
+    const canaryCalls = stubNetwork(bundleWith('b'));
+    await runAutoUpdate(FULL_ENV, canary, { source: 'cron', scriptName: 'sullyos-amsg', nowMs: NOW + AUTO_UPDATE_CRON_INTERVAL_MS });
+    expect(pulledFrom(canaryCalls)).toEqual(['/Tosd0/sullyos-workers/canary/amsg/worker.bundle.js']);
+  });
+
   it('从没查过 → 拉包、上传、把指纹和时刻记下来', async () => {
     const db = createD1();
     const calls = stubNetwork(bundleWith('a'));
@@ -205,6 +224,22 @@ describe.skipIf(!sqlite)('runAutoUpdate', () => {
     const run = await runAutoUpdate(FULL_ENV, db, { source: 'cron', scriptName: 'sullyos-amsg', nowMs: NOW + AUTO_UPDATE_CRON_INTERVAL_MS - 1 });
     expect(run.action).toBe('throttled');
     expect(calls).toHaveLength(0);
+  });
+
+  it('canary 通道的 cron 隔 30 分钟就查，正式版仍是 6 小时', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const db = createD1();
+    await recordManualSelfUpdate(db, { ok: true, code: 'UPDATED', message: '', bundleHash: 'abc', channel: 'canary' }, NOW);
+    expect(AUTO_UPDATE_CANARY_CRON_INTERVAL_MS).toBeLessThan(AUTO_UPDATE_CRON_INTERVAL_MS);
+
+    stubNetwork(bundleWith('b'));
+    const tooSoon = await runAutoUpdate(FULL_ENV, db, { source: 'cron', scriptName: 'sullyos-amsg', nowMs: NOW + AUTO_UPDATE_CANARY_CRON_INTERVAL_MS - 1 });
+    expect(tooSoon.action).toBe('throttled');
+
+    const calls = stubNetwork(bundleWith('b'));
+    const run = await runAutoUpdate(FULL_ENV, db, { source: 'cron', scriptName: 'sullyos-amsg', nowMs: NOW + AUTO_UPDATE_CANARY_CRON_INTERVAL_MS });
+    expect(run.action).toBe('updated');
+    expect(uploaded(calls)).toBe(1);
   });
 
   it('冷启动那条路的门槛比 cron 低：过了 30 分钟就肯查，两条路共用同一个时钟', async () => {
@@ -346,6 +381,24 @@ describe.skipIf(!sqlite)('recordManualSelfUpdate', () => {
 
   it('没绑 D1 时静默跳过，不抛', async () => {
     await expect(recordManualSelfUpdate(undefined, { ok: true, code: 'UPDATED', message: '' })).resolves.toBeUndefined();
+  });
+
+  it('装成功才写通道；失败保持原样，不会落在半切换的状态', async () => {
+    const db = createD1();
+    expect(await readBundleChannel(db)).toBe('stable');
+    await recordManualSelfUpdate(db, { ok: true, code: 'UPDATED', message: '', channel: 'canary' }, NOW);
+    expect(await readBundleChannel(db)).toBe('canary');
+    // 想退回正式版但没装上：还记着 canary
+    await recordManualSelfUpdate(db, { ok: false, code: 'UPLOAD_FAILED', message: '上传失败' }, NOW + HOUR);
+    expect(await readBundleChannel(db)).toBe('canary');
+  });
+
+  it('通道读不到、值不认识都当正式版', async () => {
+    expect(await readBundleChannel(undefined)).toBe('stable');
+    const db = createD1();
+    await recordManualSelfUpdate(db, { ok: true, code: 'UPDATED', message: '', channel: 'canary' }, NOW);
+    db.raw.prepare("UPDATE worker_diagnostics SET value = 'beta' WHERE key = 'bundle_channel'").run();
+    expect(await readBundleChannel(db)).toBe('stable');
   });
 });
 

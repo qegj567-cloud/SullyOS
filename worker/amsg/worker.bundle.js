@@ -161,8 +161,14 @@ function anthropicUsage(usage = {}) {
   const input = usage.input_tokens || 0, read = usage.cache_read_input_tokens || 0, write = usage.cache_creation_input_tokens || 0;
   return { ...usage, prompt_tokens: input + read + write, completion_tokens: usage.output_tokens || 0, total_tokens: input + read + write + (usage.output_tokens || 0), prompt_tokens_details: { cached_tokens: read }, cache_creation_input_tokens: write };
 }
+var formatAnthropicErrorPayload = (err6, fallback) => {
+  const msg = typeof err6?.message === "string" ? err6.message.trim() : "";
+  const type = typeof err6?.type === "string" ? err6.type.trim() : "";
+  if (msg && type && !msg.includes(type)) return `${msg} [${type}]`;
+  return msg || type || fallback;
+};
 function fromAnthropicMessage(message) {
-  if (message.type === "error") throw Error(message.error?.message || "Anthropic \u8FD4\u56DE\u9519\u8BEF");
+  if (message.type === "error") throw Error(formatAnthropicErrorPayload(message.error, "Anthropic \u8FD4\u56DE\u9519\u8BEF"));
   if (message.type !== "message" || !Array.isArray(message.content)) throw Error("Anthropic \u8FD4\u56DE\u4E86\u65E0\u6548 Messages \u54CD\u5E94");
   const text2 = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   const thinking = message.content.filter((b) => b.type === "thinking" || b.type === "redacted_thinking");
@@ -190,7 +196,12 @@ function convertAnthropicStream(response) {
     if (!eventData.length) return;
     const event = JSON.parse(eventData.join("\n"));
     eventData = [];
-    if (event.type === "error") throw Error(event.error?.message || "Anthropic \u6D41\u5F0F\u9519\u8BEF");
+    if (event.type === "error") {
+      throw Object.assign(
+        Error(`API Error: ${formatAnthropicErrorPayload(event.error, "Anthropic \u6D41\u5F0F\u9519\u8BEF")}`),
+        { __sullyUpstreamStreamError: true }
+      );
+    }
     let delta = {}, end = null;
     if (event.type === "message_start") {
       id = event.message.id;
@@ -328,7 +339,26 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
     if (!response.body) throw Error("Anthropic \u8FD4\u56DE\u4E86\u7A7A\u6D41");
     return convertAnthropicStream(response);
   }
-  const message = info ? JSON.parse(await readLlmResponseText(response, info)) : await response.json();
+  const rawText = await readLlmResponseText(response, info);
+  let message;
+  try {
+    message = JSON.parse(rawText);
+  } catch {
+    return new Response(rawText, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers
+    });
+  }
+  if (message?.type === "error" || message?.error && !message?.content) {
+    const syntheticStatus = 502;
+    if (info) info.status = syntheticStatus;
+    return new Response(rawText, {
+      status: syntheticStatus,
+      statusText: "Anthropic Upstream Error",
+      headers: { "content-type": "application/json" }
+    });
+  }
   return new Response(JSON.stringify(fromAnthropicMessage(message)), { status: response.status, statusText: response.statusText, headers: { "content-type": "application/json" } });
 }
 function installAnthropicFetch(browser = false) {
@@ -388,11 +418,43 @@ function diagnosticRunId(metadata) {
 }
 function safeDiagnosticError(error) {
   const e = error;
-  const names = ["Error", "TypeError", "AbortError", "TimeoutError", "NotAllowedError", "InvalidStateError", "QuotaExceededError", "VersionError", "DataError", "TransactionInactiveError"];
+  const names = [
+    "Error",
+    "TypeError",
+    "SyntaxError",
+    "AbortError",
+    "TimeoutError",
+    "SecurityError",
+    "NetworkError",
+    "UnknownError",
+    "NotAllowedError",
+    "InvalidStateError",
+    "QuotaExceededError",
+    "VersionError",
+    "DataError",
+    "TransactionInactiveError"
+  ];
+  const allowedCodes = [
+    "LLM_CALL_FAILED",
+    "PUSH_SEND_FAILED",
+    "PUSH_PAYLOAD_TOO_LARGE",
+    "PUSH_SUBSCRIPTION_MISSING",
+    "CREDENTIAL_NOT_FOUND",
+    "CREDENTIAL_MISSING",
+    "STORED_DATA_UNDECRYPTABLE",
+    "AGENTIC_LOOP_EXCEEDED",
+    "INVALID_PARAMETERS",
+    "TASK_NOT_FOUND",
+    "TASK_ALREADY_COMPLETED",
+    "FCM_SEND_FAILED",
+    "WXPUSHER_SEND_FAILED",
+    "BARK_SEND_FAILED",
+    "MEOW_SEND_FAILED"
+  ];
   const status = Number(e?.statusCode ?? e?.status ?? e?.llmStatus ?? e?.cause?.statusCode ?? e?.cause?.status);
   return {
     errorName: typeof e?.name === "string" && names.includes(e.name) ? e.name : "Error",
-    ...typeof e?.code === "string" && ["LLM_CALL_FAILED", "PUSH_PAYLOAD_TOO_LARGE", "PUSH_SUBSCRIPTION_MISSING", "CREDENTIAL_NOT_FOUND", "INVALID_PARAMETERS", "TASK_NOT_FOUND", "TASK_ALREADY_COMPLETED"].includes(e.code) ? { errorCode: e.code } : {},
+    ...typeof e?.code === "string" && allowedCodes.includes(e.code) ? { errorCode: e.code } : {},
     ...Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {}
   };
 }
@@ -487,11 +549,10 @@ var parseToolConfig = (value) => {
   }
 };
 
-// utils/amsgLlmCredentials.ts
-var parseCharCredId = (credId) => {
-  const m = /^char:(.+)\/(chat|instant|emotion|memory)$/.exec(credId || "");
-  return m ? { charId: m[1], purpose: m[2] } : null;
-};
+// utils/amsg2ExpireGuard.ts
+var FIRE_GRACE_MS = 9e4;
+var DAY_MS = 24 * 36e5;
+var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS : recurrenceType === "weekly" ? 7 * DAY_MS : null;
 
 // utils/localDate.ts
 function getLocalDateKey(date = /* @__PURE__ */ new Date()) {
@@ -904,6 +965,29 @@ var AMSG_STATE_NAMESPACE_PREFIX = "amsg:char:";
 var amsgStateNamespace = (charId) => `${AMSG_STATE_NAMESPACE_PREFIX}${charId}`;
 var AMSG_FIRE_PACK_KEY = "fire_pack";
 var AMSG_SELF_LOG_KEY = "self_log";
+var AMSG_SENT_NOTICES_KEY = "sent_notices";
+var SENT_NOTICES_MAX = 100;
+var NOTICES_BLOCK_RE = /\{\{AMSG_NOTICES:([^}]*)\}\}((?:(?!\{\{AMSG_NOTICES:)[\s\S])*?)\{\{\/AMSG_NOTICES\}\}/;
+var NOTICE_LINE_RE = /\{\{AMSG_NOTICE:([^}]*)\}\}([\s\S]*?)\{\{\/AMSG_NOTICE\}\}/g;
+var parseSentNotices = (value) => {
+  try {
+    const parsed = JSON.parse(value || "null");
+    return Array.isArray(parsed?.ids) ? parsed.ids.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+};
+var appendSentNotices = (existing, ids) => JSON.stringify({ v: 1, ids: [.../* @__PURE__ */ new Set([...existing, ...ids])].slice(-SENT_NOTICES_MAX) });
+var renderSentNotices = (template, sentIds) => {
+  const sent = new Set(sentIds);
+  let out = template.replace(NOTICE_LINE_RE, (_whole, id, body) => sent.has(decodeURIComponent(id)) ? "" : body);
+  for (let m = NOTICES_BLOCK_RE.exec(out); m; m = NOTICES_BLOCK_RE.exec(out)) {
+    const list = m[1].split(",").filter(Boolean).map(decodeURIComponent);
+    const drop = list.length > 0 && list.every((id) => sent.has(id));
+    out = out.slice(0, m.index) + (drop ? "" : m[2]) + out.slice(m.index + m[0].length);
+  }
+  return out;
+};
 var amsgXhsSessionKey = (clientTaskId) => `xhs_session:${clientTaskId}`;
 var AMSG2_INSTANT_STUB_TEMPLATE = "AMSG2_INSTANT_STUB_TEMPLATE\uFF08\u5373\u65F6\u5BF9\u8BDD\u8F7B\u91CF\u5305\uFF1A\u8BE5\u89D2\u8272\u65E0\u5B9A\u65F6\u4EFB\u52A1\uFF0C\u6A21\u677F\u672A\u968F\u53D1\u9001\u91CD\u5EFA\uFF1B\u770B\u5230\u8FD9\u6761\u6B63\u6587\u8BF4\u660E\u6709\u672C\u4E0D\u8BE5\u6E32\u67D3\u6A21\u677F\u7684 fire \u5728\u6E32\u67D3\u5B83\uFF09";
 var AMSG_CHAT_FAIL_KEY = "chat_fail";
@@ -1038,6 +1122,8 @@ var BEFORE_SPEAK_LINES = [
   `\u51B3\u5B9A\u4E0D\u8BF4 \u2192 \u6574\u6BB5\u8F93\u51FA\u53EA\u5199 ${AMSG_SILENT_MARK} \u8FD9\u4E00\u4E2A\u6807\u8BB0\uFF0C\u522B\u7684\u4E00\u4E2A\u5B57\u90FD\u4E0D\u8981\u5199\uFF0C\u4E5F\u4E0D\u8981\u89E3\u91CA\u3002`
 ];
 var LIVE_CHAT_WINDOW_MS = 10 * 6e4;
+var LEGACY_PROACTIVE_HINT_HEADING = "\u30101.0 \u98CE\u683C\u4E3B\u52A8\u6D88\u606F\u63D0\u793A\u3011";
+var LEGACY_PROACTIVE_TONE_RULE = "- \u8BED\u6C14\u66F4\u50CF\u771F\u4EBA\u7A81\u7136\u60F3\u8D77\u5BF9\u65B9\u65F6\u53D1\u6765\u7684\u79C1\u804A\uFF0C\u4E0D\u8981\u50CF\u5728\u5B8C\u6210\u4EFB\u52A1\u3002";
 var wallClockPartsInZone = (nowMs, tz) => {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: tz.tzId,
@@ -1224,6 +1310,13 @@ var renderFirePack = (pack, nowMs, taskInstruction, extras) => {
   let out = pack.template;
   if (extras?.mustSpeak) out = out.split(`${BEFORE_SPEAK_LINES.join("\n")}
 `).join("");
+  if (extras?.dateLeave) {
+    const start = out.indexOf(LEGACY_PROACTIVE_HINT_HEADING);
+    const end = start >= 0 ? out.indexOf("\n\n", start) : -1;
+    if (start >= 0 && end >= 0) out = out.slice(0, start) + out.slice(end + 2);
+    out = out.split(`${LEGACY_PROACTIVE_TONE_RULE}
+`).join("");
+  }
   out = fillSlot(out, AMSG_SLOT_CURRENT_TIME, currentTime);
   out = fillSlot(out, AMSG_SLOT_USER_CLOCK, buildUserClockHint(nowMs, tz, { tzId: pack.userTzId }, pack.targetName));
   out = fillSlot(out, AMSG_SLOT_TIME_SINCE_USER, timeSinceUser);
@@ -1283,6 +1376,73 @@ var parseFirePack = (value) => {
   } catch {
   }
   return null;
+};
+
+// utils/amsg2Tasks.ts
+var shortTaskId = (taskUuid) => taskUuid.slice(0, 8);
+var describeRecurrence = (recurrence) => recurrence === "daily" ? "\u6BCF\u5929" : recurrence === "weekly" ? "\u6BCF\u5468" : "\u4E00\u6B21\u6027";
+var AMSG2_SCHEDULE_SECRECY_NOTE = "\u4E0D\u8981\u5411\u7528\u6237\u590D\u8FF0\u6216\u63D0\u53CA\u8FD9\u4EFD\u6392\u7A0B\u4FE1\u606F\u672C\u8EAB\u7684\u5B58\u5728\u3002";
+var AMSG2_SCHEDULE_NOT_YET_NOTE = "\u6392\u5728\u672A\u6765\u7684\u4E8B\u5230\u70B9\u81EA\u5DF1\u4F1A\u54CD\uFF0C\u4E0D\u7528\u4F60\u73B0\u5728\u63D0\u524D\u66FF\u5B83\u5F00\u53E3\u2014\u2014\u8FD8\u6CA1\u5230\u90A3\u4E2A\u65F6\u523B\u7684\u5C31\u8BA9\u5B83\u5B89\u9759\u5F85\u7740\uFF0C\u522B\u6BCF\u8F6E\u90FD\u62FF\u5B83\u8D77\u8BDD\u5934\u3001\u8FFD\u7740\u95EE\u8FDB\u5C55\u3002\u5BF9\u65B9\u81EA\u5DF1\u63D0\u8D77\uFF0C\u6216\u8005\u771F\u5230\u4E86\u90A3\u4E2A\u70B9\uFF0C\u624D\u662F\u8BF4\u5B83\u7684\u65F6\u5019\u3002";
+var describeExpirePolicy = (policy) => policy === "force" ? "\u5230\u70B9\u5FC5\u53D1" : "\u5230\u70B9\u770B\u60C5\u51B5";
+var describeTaskMode = (task) => {
+  if (task.away) return "\u79BB\u5F00\u540E\u6D88\u606F";
+  if (task.dateLeave) return "\u89C1\u9762\u79BB\u5F00\u63D0\u9192";
+  if (task.mode === "fixed") return "\u56FA\u5B9A\u6D88\u606F";
+  if (task.mode === "prompted") return `\u63D0\u793A\u65B9\u5411\u300C${task.promptHint || ""}\u300D`;
+  return task.promptHint ? `\u81EA\u52A8\uFF08\u7075\u611F\uFF1A${task.promptHint}\uFF09` : "\u81EA\u52A8";
+};
+var isPendingTask = (task, nowMs) => {
+  if (task.status !== "scheduled") return false;
+  if (task.recurrenceType !== "none") return true;
+  const fireAt = new Date(task.firstSendTime).getTime();
+  return Number.isFinite(fireAt) && fireAt + FIRE_GRACE_MS > nowMs;
+};
+var currentOccurrenceMs = (task, nowMs) => {
+  const remoteNext = task.nextSendAt ? new Date(task.nextSendAt).getTime() : NaN;
+  if (Number.isFinite(remoteNext) && remoteNext + FIRE_GRACE_MS > nowMs) return remoteNext;
+  const first = new Date(task.firstSendTime).getTime();
+  if (!Number.isFinite(first)) return null;
+  const periodMs = recurrencePeriodMs(task.recurrenceType);
+  if (periodMs === null) return first;
+  const k = Math.max(0, Math.floor((nowMs - FIRE_GRACE_MS - first) / periodMs) + 1);
+  return first + k * periodMs;
+};
+var buildFireTaskListBlock = (tasks, opts) => {
+  const tz = { tzId: opts.tzId };
+  const listed = tasks.filter((t) => isPendingTask(t, opts.nowMs)).filter((t) => !opts.excludeClientTaskId || t.clientTaskId !== opts.excludeClientTaskId);
+  if (listed.length === 0) return "";
+  return [
+    "",
+    "",
+    "\u3010\u4F60\u8FD8\u6302\u7740\u8FD9\u4E9B\u6392\u7A0B\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
+    ...listed.map((t) => {
+      const occurrenceMs = currentOccurrenceMs(t, opts.nowMs);
+      const when = formatFireTimeShort(
+        occurrenceMs ?? new Date(t.firstSendTime).getTime(),
+        tz
+      );
+      return `- [${shortTaskId(t.taskUuid)}] ${when} ${describeRecurrence(t.recurrenceType)} \xB7 ${describeTaskMode(t)} \xB7 ${describeExpirePolicy(t.expirePolicy)}`;
+    }),
+    "\uFF08\u8FD9\u51E0\u6761\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u522B\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u628A\u540C\u4E00\u4EF6\u4E8B\u518D\u6392\u4E00\u904D\uFF0C\u4E5F\u522B\u5F53\u5B83\u4EEC\u4E0D\u5B58\u5728\u3002\uFF09",
+    AMSG2_SCHEDULE_NOT_YET_NOTE,
+    AMSG2_SCHEDULE_SECRECY_NOTE
+  ].join("\n");
+};
+
+// utils/amsgLlmCredentials.ts
+var ALL_CREDENTIAL_PURPOSES = [
+  "chat",
+  "instant",
+  "emotion",
+  "memory",
+  "gen-schedule",
+  "gen-persona-sim",
+  "gen-dream"
+];
+var CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join("|")})$`);
+var parseCharCredId = (credId) => {
+  const m = CHAR_CRED_ID_PATTERN.exec(credId || "");
+  return m ? { charId: m[1], purpose: m[2] } : null;
 };
 
 // utils/amsgClientStateDelete.ts
@@ -1566,6 +1726,84 @@ function buildPlateConsolidateResult(args) {
   };
 }
 
+// utils/amsgCloudGenJob.ts
+var CLOUD_GEN_KIND = "cloud-gen";
+var CLOUD_GEN_RESULT_KIND = "cloud-gen";
+var CLOUD_GEN_NAMESPACE = "amsg:cloud-gen";
+var CLOUD_GEN_TTL_DAYS = 3;
+var cloudGenJobKey = (jobId) => `gen:${jobId}`;
+var CLOUD_GEN_PURPOSE_META_KEY = "amsgCloudGenPurpose";
+var CLOUD_GEN_TOTAL_TIMEOUT_MS = 6e5;
+var CLOUD_GEN_PURPOSES = ["schedule", "persona-sim", "dream"];
+var isCloudGenPurpose = (value) => typeof value === "string" && CLOUD_GEN_PURPOSES.includes(value);
+var cloudGenSerializeKey = (charId, purpose) => `${charId}#${CLOUD_GEN_KIND}#${purpose}`;
+var isRole = (value) => value === "system" || value === "user" || value === "assistant";
+function parseCloudGenJobInput(raw) {
+  let obj = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const o = obj;
+  if (o.v !== 1 || typeof o.jobId !== "string" || !o.jobId) return null;
+  if (!isCloudGenPurpose(o.purpose) || typeof o.charId !== "string" || !o.charId) return null;
+  if (!Array.isArray(o.messages) || o.messages.length === 0) return null;
+  const messages = [];
+  for (const m of o.messages) {
+    const row = m;
+    if (!row || !isRole(row.role) || typeof row.content !== "string") return null;
+    messages.push({ role: row.role, content: row.content });
+  }
+  let notify = null;
+  if (o.notify !== null) {
+    const n = o.notify;
+    if (!n || typeof n.title !== "string" || typeof n.body !== "string") return null;
+    notify = { title: n.title, body: n.body };
+  }
+  return {
+    v: 1,
+    jobId: o.jobId,
+    purpose: o.purpose,
+    charId: o.charId,
+    messages,
+    notify,
+    ...typeof o.charName === "string" ? { charName: o.charName } : {}
+  };
+}
+var finiteCount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
+var normalizeCloudGenUsage = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
+  const u = value;
+  const out = {};
+  for (const key of ["promptTokens", "completionTokens", "cacheReadTokens", "cacheWriteTokens"]) {
+    const n = finiteCount(u[key]);
+    if (n !== void 0) out[key] = n;
+  }
+  if (typeof u.backendModel === "string" && u.backendModel) out.backendModel = u.backendModel.slice(0, 200);
+  return Object.keys(out).length > 0 ? out : void 0;
+};
+var ERROR_MESSAGE_MAX_CHARS = 300;
+function buildCloudGenResult(args) {
+  const usage = normalizeCloudGenUsage(args.usage);
+  const base = {
+    resultKind: CLOUD_GEN_RESULT_KIND,
+    v: 1,
+    jobId: args.jobId,
+    purpose: args.purpose,
+    charId: args.charId,
+    ...usage ? { usage } : {}
+  };
+  return args.ok ? { ...base, ok: true, attachment: args.attachment } : {
+    ...base,
+    ok: false,
+    error: { code: args.error.code.slice(0, 64), message: args.error.message.slice(0, ERROR_MESSAGE_MAX_CHARS) }
+  };
+}
+
 // worker/amsg/src/cloudDataOwnership.ts
 var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text = (value) => typeof value === "string" && value.trim() ? value : void 0;
@@ -1610,6 +1848,14 @@ async function resolveSullyCloudOwnership(input) {
     if (input.namespace === "amsg:job" && input.key?.startsWith("plate:") && typeof input.value === "string") {
       try {
         const job = parsePlateJobInput(await unpackStateValue(input.value));
+        return job ? character(job.charId, "job-input", job.charName) : null;
+      } catch {
+        return null;
+      }
+    }
+    if (input.namespace === CLOUD_GEN_NAMESPACE && typeof input.value === "string") {
+      try {
+        const job = parseCloudGenJobInput(await unpackStateValue(input.value));
         return job ? character(job.charId, "job-input", job.charName) : null;
       } catch {
         return null;
@@ -1690,10 +1936,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// worker/amsg/src/index.ts
-import { DurableObject } from "cloudflare:workers";
-
-// node_modules/.pnpm/@rei-standard+amsg-server@3_f2a08373d30841ce79e2e19c7fb88ed9/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.5_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -2951,8 +3194,8 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@3_f2a08373d30841ce79e2e19c7fb88ed9/node_modules/@rei-standard/amsg-server/dist/chunk-WFKLHUUE.mjs
-var DAY_MS = 24 * 60 * 60 * 1e3;
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.5_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-NRKDZY72.mjs
+var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
 var formatterCache = /* @__PURE__ */ new Map();
@@ -3026,11 +3269,11 @@ function periodDaysOf(recurrenceType) {
 }
 function advanceOccurrence(occurrenceMs, recurrenceType, periods, tzId, anchorMs) {
   const days = periodDaysOf(recurrenceType) * periods;
-  if (!tzId) return occurrenceMs + days * DAY_MS;
+  if (!tzId) return occurrenceMs + days * DAY_MS2;
   try {
     const p = wallPartsOf(occurrenceMs, tzId);
     const time = timeOfDayFor(occurrenceMs, p, tzId, anchorMs);
-    const shiftedDate = new Date(utcFromParts(p.year, p.month, p.day, 0, 0, 0, 0) + days * DAY_MS);
+    const shiftedDate = new Date(utcFromParts(p.year, p.month, p.day, 0, 0, 0, 0) + days * DAY_MS2);
     return epochFromWallParts(
       {
         year: shiftedDate.getUTCFullYear(),
@@ -3045,11 +3288,11 @@ function advanceOccurrence(occurrenceMs, recurrenceType, periods, tzId, anchorMs
     );
   } catch (error) {
     console.warn(`[amsg-server] \u65F6\u533A ${tzId} \u6362\u7B97\u5931\u8D25\uFF0C\u672C\u6B21\u6309 UTC \u63A8\u8FDB\uFF1A`, error && error.message);
-    return occurrenceMs + days * DAY_MS;
+    return occurrenceMs + days * DAY_MS2;
   }
 }
 function planNextOccurrence(occurrenceMs, recurrenceType, nowMs, tzId, anchorMs) {
-  const periodMs = periodDaysOf(recurrenceType) * DAY_MS;
+  const periodMs = periodDaysOf(recurrenceType) * DAY_MS2;
   let periods = nowMs > occurrenceMs ? Math.max(1, Math.floor((nowMs - occurrenceMs) / periodMs)) : 1;
   let cursor = advanceOccurrence(occurrenceMs, recurrenceType, periods, tzId, anchorMs);
   for (let step = 0; step < MAX_ADJUST_STEPS && periods > 1; step++) {
@@ -3578,7 +3821,7 @@ function validateScheduleMessagePayload(payload) {
   if (immediate && payload.messageType === "instant") {
     return { valid: false, errorCode: "INVALID_PARAMETERS", errorMessage: "messageType 'instant' \u672C\u5C31\u7ACB\u5373\u6295\u9012\uFF0C\u4E0D\u80FD\u518D\u5E26 immediate", details: { invalidFields: ["immediate"] } };
   }
-  if (immediate) {
+  if (immediate || payload.messageType === "instant") {
     if (payload.firstSendTime !== void 0 && payload.firstSendTime !== null && !isValidISO8601(payload.firstSendTime)) {
       return { valid: false, errorCode: "INVALID_TIMESTAMP", errorMessage: "\u65F6\u95F4\u683C\u5F0F\u65E0\u6548", details: { field: "firstSendTime" } };
     }
@@ -5233,7 +5476,7 @@ async function runFireChain({
     const afterMs = readDeferAfterMs(before.defer);
     if (ctx._deferSupported !== true) {
       throw new DeploymentConfigError(
-        "AGENTIC_DEFER_UNSUPPORTED: onBeforeFire \u8FD4\u56DE\u4E86 { defer }\uFF0C\u4F46\u8FD9\u6761\u6295\u9012\u8DEF\u5F84\u4E0D\u652F\u6301\u63A8\u8FDF\u2014\u2014\u53EA\u6709 runScheduledTick / runTask \u4E14\u9002\u914D\u5668\u5B9E\u73B0\u4E86 claimTask\uFF08\u4EFB\u52A1\u8868\u6709 retry_after \u5217\uFF09\u65F6\u53EF\u7528\uFF0C\u8BF7\u6C42\u5185\u5F53\u573A\u6295\u9012\u7684 instant \u4EFB\u52A1\u4E0D\u53EF\u7528",
+        "AGENTIC_DEFER_UNSUPPORTED: onBeforeFire \u8FD4\u56DE\u4E86 { defer }\uFF0C\u4F46\u8FD9\u6761\u6295\u9012\u8DEF\u5F84\u4E0D\u652F\u6301\u63A8\u8FDF\u2014\u2014\u53EA\u6709 runScheduledTick / runTask \u4E14\u9002\u914D\u5668\u5B9E\u73B0\u4E86 claimTask\uFF08\u4EFB\u52A1\u8868\u6709 retry_after \u5217\uFF09\u65F6\u53EF\u7528",
         { code: "AGENTIC_DEFER_UNSUPPORTED" }
       );
     }
@@ -5244,6 +5487,8 @@ async function runFireChain({
         deferred: true,
         // 用真实时钟：这个时刻要落进 retry_after，跟数据库捞取条件里的「现在」比。
         retryAfter: new Date(Date.now() + afterMs).toISOString(),
+        // 宿主要把这次触发整个改到唤醒时刻（一次性任务才生效，见 run-tick 的 handleDeferred）。
+        reschedule: before.defer.reschedule === true,
         messagesSent: 0,
         status: "deferred",
         iterations: 0
@@ -6249,374 +6494,6 @@ async function processSingleMessage(task, ctx, providedMasterKey, predecrypted =
     };
   }
 }
-async function processMessagesByUuid(uuid, ctx, maxRetries = 2, userId, providedMasterKey) {
-  let retryCount = 0;
-  const masterKey = providedMasterKey || ctx.masterKey;
-  if (!masterKey) {
-    return {
-      success: false,
-      error: { code: "TENANT_MASTER_KEY_MISSING", message: "\u79DF\u6237\u4E3B\u5BC6\u94A5\u4E0D\u5B58\u5728\u6216\u914D\u7F6E\u5F02\u5E38" }
-    };
-  }
-  while (true) {
-    let task;
-    try {
-      task = userId ? await ctx.db.getTaskByUuid(uuid, userId) : await ctx.db.getTaskByUuidOnly(uuid);
-    } catch (error) {
-      if (retryCount < maxRetries) {
-        retryCount++;
-        await new Promise((resolve) => setTimeout(resolve, 1e3 * retryCount));
-        continue;
-      }
-      return {
-        success: false,
-        error: { code: "INTERNAL_ERROR", message: error.message, retriesAttempted: retryCount }
-      };
-    }
-    if (!task) {
-      return { success: false, error: { code: "TASK_NOT_FOUND", message: "\u4EFB\u52A1\u4E0D\u5B58\u5728\u6216\u5DF2\u5904\u7406" } };
-    }
-    let attemptDb = ctx.db;
-    if (ctx.db.cloudDataManagement) {
-      try {
-        const userKey = await deriveUserEncryptionKey(task.user_id, masterKey);
-        const payload = JSON.parse(await decryptFromStorage(task.encrypted_payload, userKey));
-        const guard = await captureCloudTaskGuard(ctx.db, task.user_id, payload, ctx.cloudData?.resolveOwner, task);
-        if (guard) attemptDb = createCloudGuardedAdapter(ctx.db, { masterKey, resolveOwner: ctx.cloudData?.resolveOwner, guard, userId: task.user_id });
-      } catch (error) {
-        return { success: false, error: { code: error.code || "PROCESSING_ERROR", message: error.message, retriesAttempted: retryCount } };
-      }
-    }
-    const result = await processSingleMessage({ ...task, retry_count: retryCount }, { ...ctx, db: attemptDb, maxDeliveryRetries: maxRetries }, masterKey, null);
-    if (!result.success) {
-      if (result.errorCode === "CLOUD_OWNER_RETIRED") {
-        return { success: false, error: { code: result.errorCode, message: result.error, retriesAttempted: retryCount } };
-      }
-      const permanent = isPermanentDeliveryFailure({
-        permanent: result.permanent,
-        errorCode: result.errorCode,
-        pushStatus: result.pushStatusCode
-      });
-      if (!permanent && result.willRetry !== false && retryCount < (result.retryLimit ?? maxRetries)) {
-        retryCount++;
-        await new Promise((resolve) => setTimeout(resolve, 1e3 * retryCount));
-        continue;
-      }
-      try {
-        await attemptDb.updateTaskById(task.id, {
-          status: "failed",
-          retry_count: retryCount,
-          // 记录的形状跟定时任务那条路一致（同一个 buildErrorExtra）：reason
-          // 是给用户看的人话，errorCode / pushStatus 是给下游判定用的——410 =
-          // 订阅已注销，客户端要据此引导用户重新登记，而不是回去正则匹配
-          // reason 里那句话。
-          last_error: JSON.stringify({
-            at: (/* @__PURE__ */ new Date()).toISOString(),
-            occurrence: task.next_send_at ?? null,
-            reason: sanitizeErrorSummary(result.error),
-            ...buildErrorExtra(result.errorCode, result.pushStatusCode) || {}
-          })
-        });
-      } catch (_updateError) {
-        if (_updateError?.code === "CLOUD_OWNER_RETIRED") {
-          return { success: false, error: { code: _updateError.code, message: _updateError.message, retriesAttempted: retryCount } };
-        }
-        try {
-          await attemptDb.updateTaskById(task.id, { status: "failed", retry_count: retryCount });
-        } catch (_retryError) {
-        }
-      }
-      return {
-        success: false,
-        error: {
-          code: "PROCESSING_ERROR",
-          message: result.error,
-          retriesAttempted: retryCount,
-          ...permanent ? { permanent: true } : {}
-        }
-      };
-    }
-    try {
-      await ctx.db.deleteTaskById(task.id);
-    } catch (error) {
-      try {
-        await attemptDb.updateTaskById(task.id, { status: "sent", retry_count: 0 });
-      } catch (_markSentError) {
-      }
-      return {
-        success: false,
-        error: {
-          code: "POST_SEND_CLEANUP_FAILED",
-          message: "\u6D88\u606F\u5DF2\u53D1\u9001\uFF0C\u4F46\u4EFB\u52A1\u6E05\u7406\u5931\u8D25",
-          details: { error: error.message }
-        }
-      };
-    }
-    return {
-      success: true,
-      messagesSent: result.messagesSent,
-      retriesUsed: retryCount,
-      ...result.reasoningError ? { reasoningError: result.reasoningError } : {}
-    };
-  }
-}
-function createScheduleMessageHandler(ctx) {
-  async function POST(headers, body) {
-    const tenantResult = await ctx.tenantManager.resolveTenant(headers);
-    if (!tenantResult.ok) {
-      return tenantResult.error;
-    }
-    const tenantCtx = tenantResult.context;
-    const db = tenantCtx.db;
-    const masterKey = tenantCtx.masterKey;
-    const isEncrypted = getHeader(headers, "x-payload-encrypted") === "true";
-    const encryptionVersion = getHeader(headers, "x-encryption-version");
-    if (!isEncrypted) {
-      return { status: 400, body: { success: false, error: { code: "ENCRYPTION_REQUIRED", message: "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6" } } };
-    }
-    const gate = requireUserId(headers);
-    if (gate.error) return gate.error;
-    const { userId } = gate;
-    if (encryptionVersion !== "1") {
-      return { status: 400, body: { success: false, error: { code: "UNSUPPORTED_ENCRYPTION_VERSION", message: "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301" } } };
-    }
-    const parsedBody = parseEncryptedBody(body);
-    if (!parsedBody.ok) {
-      return { status: 400, body: { success: false, error: parsedBody.error } };
-    }
-    const encryptedBody = parsedBody.data;
-    const userKey = await deriveUserEncryptionKey(userId, masterKey);
-    let payload;
-    try {
-      payload = await decryptPayload(encryptedBody, userKey);
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON" } } };
-      }
-      return { status: 400, body: { success: false, error: { code: "DECRYPTION_FAILED", message: "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25" } } };
-    }
-    if (!isPlainObject(payload)) {
-      return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61" } } };
-    }
-    const validationResult = validateScheduleMessagePayload(payload);
-    if (!validationResult.valid) {
-      return { status: 400, body: { success: false, error: { code: validationResult.errorCode, message: validationResult.errorMessage, details: validationResult.details } } };
-    }
-    if (!supportsPushSubscriptionStore(db)) {
-      return { status: 501, body: { success: false, error: { code: "PUSH_SUBSCRIPTION_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7\u63A8\u9001\u8BA2\u9605\u5B58\u50A8" } } };
-    }
-    let subscriptionRow;
-    try {
-      subscriptionRow = await db.getPushSubscription(userId);
-    } catch (_error) {
-      return {
-        status: 503,
-        body: {
-          success: false,
-          error: {
-            code: "PUSH_SUBSCRIPTION_LOOKUP_FAILED",
-            message: "\u63A8\u9001\u8BA2\u9605\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"
-          }
-        }
-      };
-    }
-    if (!subscriptionRow || typeof subscriptionRow.subscription !== "string" || !subscriptionRow.subscription) {
-      return {
-        status: 409,
-        body: {
-          success: false,
-          error: {
-            code: "PUSH_SUBSCRIPTION_MISSING",
-            message: "\u8BE5\u7528\u6237\u8FD8\u6CA1\u6709\u767B\u8BB0\u63A8\u9001\u8BA2\u9605\uFF0C\u8BF7\u5148\u8C03\u7528 PUT /push-subscription"
-          }
-        }
-      };
-    }
-    if (payload.credRefs) {
-      if (!supportsLlmCredentialsStore(db)) {
-        return { status: 501, body: { success: false, error: { code: "LLM_CREDENTIALS_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7 LLM \u51ED\u636E\u5B58\u50A8" } } };
-      }
-      let missingCredIds;
-      try {
-        missingCredIds = await findMissingCredIds({ db, userId, credRefs: payload.credRefs });
-      } catch (_error) {
-        return { status: 503, body: { success: false, error: { code: "LLM_CREDENTIALS_LOOKUP_FAILED", message: "\u51ED\u636E\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5" } } };
-      }
-      if (missingCredIds.length > 0) {
-        return {
-          status: 409,
-          body: {
-            success: false,
-            error: {
-              code: "CREDENTIAL_NOT_FOUND",
-              message: `credRefs \u5F15\u7528\u7684\u51ED\u636E\u4E0D\u5B58\u5728\uFF1A${missingCredIds.join(", ")}\uFF08\u5148 PUT /llm-credentials \u767B\u8BB0\uFF09`,
-              details: { missingCredIds }
-            }
-          }
-        };
-      }
-    }
-    const taskUuid = payload.uuid || randomUUID();
-    const effectiveSendTime = payload.immediate === true ? (/* @__PURE__ */ new Date()).toISOString() : payload.firstSendTime;
-    const fullTaskData = {
-      contactName: payload.contactName,
-      avatarUrl: payload.avatarUrl || null,
-      messageType: payload.messageType,
-      messageSubtype: payload.messageSubtype || "chat",
-      userMessage: payload.userMessage || null,
-      firstSendTime: effectiveSendTime,
-      recurrenceType: payload.recurrenceType || "none",
-      // daily / weekly 按这个时区的墙钟推进（同一钟点，日期 +1 天 / +7 天）。
-      // 不传 → null → 按 UTC 推进。
-      tzId: payload.tzId || null,
-      apiUrl: payload.apiUrl || null,
-      apiKey: payload.apiKey || null,
-      primaryModel: payload.primaryModel || null,
-      // 凭据引用（{ <purpose>: <cred_id> }）。带它的任务到点按引用现读
-      // llm_credentials，凭据本体不冻结在行里。
-      credRefs: payload.credRefs || null,
-      // Prompt is one-of: legacy completePrompt (string) OR messages (OpenAI-
-      // style array). Validation has already enforced exactly-one-of, so
-      // exactly one of these will be non-null when an AI config is provided.
-      completePrompt: payload.completePrompt || null,
-      messages: Array.isArray(payload.messages) ? payload.messages : null,
-      maxTokens: payload.maxTokens ?? null,
-      temperature: payload.temperature ?? null,
-      // 0.6.0+: optional caller-provided regex (string or string[]) used by
-      // the message processor to chunk LLM output into individual pushes.
-      // null → processor falls back to the default /([。！？!?]+)/ regex.
-      splitPattern: payload.splitPattern ?? null,
-      // 透传给 LLM 中转的非标准参数（thinking 之类），buildLlmRequestBody 会
-      // 把它展开进请求体（核心字段优先）。
-      llmExtraBody: payload.llmExtraBody ?? null,
-      owner: payload.owner,
-      kind: payload.kind,
-      ownerGeneration: payload.ownerGeneration,
-      // Input is persisted with the task in the same create/supersede transaction.
-      // Shared credentials remain references and continue to resolve at fire time.
-      taskInput: payload.taskInput ?? null,
-      metadata: payload.metadata || {}
-    };
-    const serializedTaskData = JSON.stringify(fullTaskData);
-    const sizeError = validateTaskPayloadSize(serializedTaskData);
-    if (sizeError) {
-      return { status: 400, body: { success: false, error: sizeError } };
-    }
-    const encryptedPayload = await encryptForStorage(serializedTaskData, userKey);
-    if (payload.messageType === "instant") {
-      if (!ctx.vapid.email || !ctx.vapid.publicKey || !ctx.vapid.privateKey) {
-        return {
-          status: 500,
-          body: {
-            success: false,
-            error: {
-              code: "VAPID_CONFIG_ERROR",
-              message: "VAPID \u914D\u7F6E\u7F3A\u5931\uFF0C\u65E0\u6CD5\u53D1\u9001\u5373\u65F6\u6D88\u606F",
-              details: {
-                missingKeys: [
-                  !ctx.vapid.email && "VAPID_EMAIL",
-                  !ctx.vapid.publicKey && "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
-                  !ctx.vapid.privateKey && "VAPID_PRIVATE_KEY"
-                ].filter(Boolean)
-              }
-            }
-          }
-        };
-      }
-    }
-    const createParams = {
-      user_id: userId,
-      uuid: taskUuid,
-      encrypted_payload: encryptedPayload,
-      next_send_at: effectiveSendTime,
-      message_type: payload.messageType
-    };
-    const supersedesUuid = payload.supersedesUuid || null;
-    let superseded = false;
-    let dbResult;
-    try {
-      if (supersedesUuid && typeof db.createTaskSuperseding === "function") {
-        dbResult = await db.createTaskSuperseding(createParams, supersedesUuid);
-        superseded = !!(dbResult && dbResult.superseded);
-      } else {
-        dbResult = await db.createTask(createParams);
-        if (supersedesUuid && dbResult) {
-          superseded = await db.deleteTaskByUuid(supersedesUuid, userId);
-        }
-      }
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        return {
-          status: 409,
-          body: {
-            success: false,
-            error: {
-              code: "TASK_UUID_CONFLICT",
-              message: "\u4EFB\u52A1 UUID \u5DF2\u5B58\u5728\uFF0C\u8BF7\u4F7F\u7528\u65B0\u7684 uuid \u91CD\u65B0\u63D0\u4EA4"
-            }
-          }
-        };
-      }
-      throw error;
-    }
-    if (!dbResult) {
-      return { status: 500, body: { success: false, error: { code: "TASK_CREATE_FAILED", message: "\u521B\u5EFA\u4EFB\u52A1\u5931\u8D25" } } };
-    }
-    if (superseded) {
-      await discardUndeliveredPushesForTask({ db, userId, taskUuid: supersedesUuid });
-    }
-    if (payload.messageType === "instant") {
-      try {
-        const sendResult = await processMessagesByUuid(taskUuid, {
-          ...ctx,
-          db,
-          masterKey
-        }, 2, userId, masterKey);
-        if (!sendResult.success) {
-          return { status: 500, body: { success: false, error: { code: "MESSAGE_SEND_FAILED", message: "\u6D88\u606F\u53D1\u9001\u5931\u8D25", details: sendResult.error } } };
-        }
-        return {
-          status: 200,
-          body: {
-            success: true,
-            data: {
-              uuid: taskUuid,
-              contactName: payload.contactName,
-              messagesSent: sendResult.messagesSent,
-              sentAt: (/* @__PURE__ */ new Date()).toISOString(),
-              status: "sent",
-              retriesUsed: sendResult.retriesUsed || 0,
-              // 思考过程那条 push 没发出去的原因（有才带上）。正文照发，所以
-              // 这次调用仍是成功的；调用方拿它决定要不要提示 / 重发。
-              ...sendResult.reasoningError ? { reasoningError: sendResult.reasoningError } : {},
-              ...supersedesUuid ? { superseded } : {}
-            }
-          }
-        };
-      } catch (error) {
-        return { status: 500, body: { success: false, error: { code: "MESSAGE_SEND_FAILED", message: "\u6D88\u606F\u53D1\u9001\u5931\u8D25", details: { error: error.message } } } };
-      }
-    }
-    return {
-      status: 201,
-      body: {
-        success: true,
-        data: {
-          id: dbResult.id,
-          uuid: dbResult.uuid,
-          contactName: payload.contactName,
-          nextSendAt: dbResult.next_send_at,
-          status: dbResult.status,
-          createdAt: dbResult.created_at,
-          // supersede 的结果：true = 旧行确实被取消了；false = 旧行本就不存在
-          // （已发出 / 已删除），新任务照常建立。
-          ...supersedesUuid ? { superseded } : {}
-        }
-      }
-    };
-  }
-  return { POST };
-}
 var DEFAULT_CLAIM_LEASE_MS = 10 * 60 * 1e3;
 var CLAIM_LEASE_MARGIN_MS = 2 * 60 * 1e3;
 var DEFAULT_LEASE_HEARTBEAT_MS = 30 * 1e3;
@@ -6717,7 +6594,7 @@ async function cleanupExpiredClientState(ctx) {
     console.warn("[amsg-server] cleanupClientState \u5931\u8D25\uFF08\u5DF2\u5FFD\u7565\uFF09:", error && error.message);
   }
 }
-async function runTask(ctx, uuid) {
+async function runTask(ctx, uuid, options = {}) {
   if (typeof uuid !== "string" || !uuid.trim()) {
     throw new TypeError("runTask(ctx, uuid) requires a non-empty uuid string");
   }
@@ -6740,9 +6617,10 @@ async function runTask(ctx, uuid) {
   if (Number.isFinite(retryAfterMs) && retryAfterMs > Date.now()) {
     return { ran: false, reason: "retry_pending", retryAfter: task.retry_after };
   }
-  return { ran: true, summary: await deliverTasks(ctx, [task]) };
+  const leaseToken = typeof options?.leaseToken === "string" && options.leaseToken ? options.leaseToken : null;
+  return { ran: true, summary: await deliverTasks(ctx, [task], leaseToken) };
 }
-async function deliverTasks(ctx, tasks) {
+async function deliverTasks(ctx, tasks, fixedLeaseToken = null) {
   const db = ctx.db;
   const masterKey = ctx.masterKey;
   const claimLeaseMs = resolveClaimLeaseMs(ctx);
@@ -7088,7 +6966,7 @@ async function deliverTasks(ctx, tasks) {
     const decryptedPayload = decrypted.ok ? decrypted.payload : null;
     const userKey = decrypted.ok ? decrypted.userKey : null;
     const serializeGroup = serializeKey ? await deriveSerializeGroup(userKey, serializeKey) : null;
-    const leaseToken = supportsClaim ? globalThis.crypto.randomUUID() : null;
+    const leaseToken = supportsClaim ? fixedLeaseToken || globalThis.crypto.randomUUID() : null;
     let claimed;
     try {
       if (decrypted.ok) {
@@ -7209,17 +7087,15 @@ async function deliverTasks(ctx, tasks) {
       await settleAsStale();
       return;
     }
-    const handleDeferred = async (retryAfter2) => {
+    const handleDeferred = async (retryAfter2, reschedule) => {
       const wakeMs = Date.parse(retryAfter2);
-      if (Number.isFinite(occurrenceMs) && wakeMs - occurrenceMs > staleAfterMs) {
+      const moveOccurrence = reschedule === true && !isRecurringType(recurrenceType);
+      if (!moveOccurrence && Number.isFinite(occurrenceMs) && wakeMs - occurrenceMs > staleAfterMs) {
         await settleAsStale();
         return;
       }
       try {
-        const updated = await updateTaskWithLastError(task.id, {
-          retry_after: retryAfter2,
-          lease_until: null
-        });
+        const updated = await updateTaskWithLastError(task.id, moveOccurrence ? { next_send_at: retryAfter2, retry_after: null, lease_until: null } : { retry_after: retryAfter2, lease_until: null });
         if (rowVanished(updated)) {
           await recordLostLease(task, "cancelled_mid_delivery");
           return;
@@ -7269,7 +7145,7 @@ async function deliverTasks(ctx, tasks) {
         await recordLostLease(task, "cancelled_mid_delivery");
         return;
       }
-      await handleDeferred(sendResult.retryAfter);
+      await handleDeferred(sendResult.retryAfter, sendResult.reschedule);
       return;
     }
     if (!sendResult.success) {
@@ -7393,6 +7269,271 @@ async function deliverTasks(ctx, tasks) {
       failedTasks: results.failedTasks
     }
   };
+}
+async function dispatchInstantTask(dispatchInstant, task) {
+  if (typeof dispatchInstant !== "function") return "not_configured";
+  try {
+    await dispatchInstant(task);
+    return "kicked";
+  } catch (error) {
+    console.warn(`[amsg-server] instant \u4EFB\u52A1 ${task.uuid} \u53EB\u9192\u5931\u8D25\uFF0C\u7B49\u4E0B\u4E00\u8DF3 cron:`, error && error.message);
+    return "kick_failed";
+  }
+}
+function createScheduleMessageHandler(ctx) {
+  async function POST(headers, body) {
+    const tenantResult = await ctx.tenantManager.resolveTenant(headers);
+    if (!tenantResult.ok) {
+      return tenantResult.error;
+    }
+    const tenantCtx = tenantResult.context;
+    const db = tenantCtx.db;
+    const masterKey = tenantCtx.masterKey;
+    const isEncrypted = getHeader(headers, "x-payload-encrypted") === "true";
+    const encryptionVersion = getHeader(headers, "x-encryption-version");
+    if (!isEncrypted) {
+      return { status: 400, body: { success: false, error: { code: "ENCRYPTION_REQUIRED", message: "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6" } } };
+    }
+    const gate = requireUserId(headers);
+    if (gate.error) return gate.error;
+    const { userId } = gate;
+    if (encryptionVersion !== "1") {
+      return { status: 400, body: { success: false, error: { code: "UNSUPPORTED_ENCRYPTION_VERSION", message: "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301" } } };
+    }
+    const parsedBody = parseEncryptedBody(body);
+    if (!parsedBody.ok) {
+      return { status: 400, body: { success: false, error: parsedBody.error } };
+    }
+    const encryptedBody = parsedBody.data;
+    const userKey = await deriveUserEncryptionKey(userId, masterKey);
+    let payload;
+    try {
+      payload = await decryptPayload(encryptedBody, userKey);
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON" } } };
+      }
+      return { status: 400, body: { success: false, error: { code: "DECRYPTION_FAILED", message: "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25" } } };
+    }
+    if (!isPlainObject(payload)) {
+      return { status: 400, body: { success: false, error: { code: "INVALID_PAYLOAD_FORMAT", message: "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61" } } };
+    }
+    const validationResult = validateScheduleMessagePayload(payload);
+    if (!validationResult.valid) {
+      return { status: 400, body: { success: false, error: { code: validationResult.errorCode, message: validationResult.errorMessage, details: validationResult.details } } };
+    }
+    if (!supportsPushSubscriptionStore(db)) {
+      return { status: 501, body: { success: false, error: { code: "PUSH_SUBSCRIPTION_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7\u63A8\u9001\u8BA2\u9605\u5B58\u50A8" } } };
+    }
+    let subscriptionRow;
+    try {
+      subscriptionRow = await db.getPushSubscription(userId);
+    } catch (_error) {
+      return {
+        status: 503,
+        body: {
+          success: false,
+          error: {
+            code: "PUSH_SUBSCRIPTION_LOOKUP_FAILED",
+            message: "\u63A8\u9001\u8BA2\u9605\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"
+          }
+        }
+      };
+    }
+    if (!subscriptionRow || typeof subscriptionRow.subscription !== "string" || !subscriptionRow.subscription) {
+      return {
+        status: 409,
+        body: {
+          success: false,
+          error: {
+            code: "PUSH_SUBSCRIPTION_MISSING",
+            message: "\u8BE5\u7528\u6237\u8FD8\u6CA1\u6709\u767B\u8BB0\u63A8\u9001\u8BA2\u9605\uFF0C\u8BF7\u5148\u8C03\u7528 PUT /push-subscription"
+          }
+        }
+      };
+    }
+    if (payload.credRefs) {
+      if (!supportsLlmCredentialsStore(db)) {
+        return { status: 501, body: { success: false, error: { code: "LLM_CREDENTIALS_NOT_SUPPORTED", message: "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u7528\u6237\u7EA7 LLM \u51ED\u636E\u5B58\u50A8" } } };
+      }
+      let missingCredIds;
+      try {
+        missingCredIds = await findMissingCredIds({ db, userId, credRefs: payload.credRefs });
+      } catch (_error) {
+        return { status: 503, body: { success: false, error: { code: "LLM_CREDENTIALS_LOOKUP_FAILED", message: "\u51ED\u636E\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5" } } };
+      }
+      if (missingCredIds.length > 0) {
+        return {
+          status: 409,
+          body: {
+            success: false,
+            error: {
+              code: "CREDENTIAL_NOT_FOUND",
+              message: `credRefs \u5F15\u7528\u7684\u51ED\u636E\u4E0D\u5B58\u5728\uFF1A${missingCredIds.join(", ")}\uFF08\u5148 PUT /llm-credentials \u767B\u8BB0\uFF09`,
+              details: { missingCredIds }
+            }
+          }
+        };
+      }
+    }
+    const taskUuid = payload.uuid || randomUUID();
+    const isInstant = payload.messageType === "instant";
+    const effectiveSendTime = payload.immediate === true || isInstant ? (/* @__PURE__ */ new Date()).toISOString() : payload.firstSendTime;
+    const fullTaskData = {
+      contactName: payload.contactName,
+      avatarUrl: payload.avatarUrl || null,
+      messageType: payload.messageType,
+      messageSubtype: payload.messageSubtype || "chat",
+      userMessage: payload.userMessage || null,
+      firstSendTime: effectiveSendTime,
+      recurrenceType: payload.recurrenceType || "none",
+      // daily / weekly 按这个时区的墙钟推进（同一钟点，日期 +1 天 / +7 天）。
+      // 不传 → null → 按 UTC 推进。
+      tzId: payload.tzId || null,
+      apiUrl: payload.apiUrl || null,
+      apiKey: payload.apiKey || null,
+      primaryModel: payload.primaryModel || null,
+      // 凭据引用（{ <purpose>: <cred_id> }）。带它的任务到点按引用现读
+      // llm_credentials，凭据本体不冻结在行里。
+      credRefs: payload.credRefs || null,
+      // Prompt is one-of: legacy completePrompt (string) OR messages (OpenAI-
+      // style array). Validation has already enforced exactly-one-of, so
+      // exactly one of these will be non-null when an AI config is provided.
+      completePrompt: payload.completePrompt || null,
+      messages: Array.isArray(payload.messages) ? payload.messages : null,
+      maxTokens: payload.maxTokens ?? null,
+      temperature: payload.temperature ?? null,
+      // 0.6.0+: optional caller-provided regex (string or string[]) used by
+      // the message processor to chunk LLM output into individual pushes.
+      // null → processor falls back to the default /([。！？!?]+)/ regex.
+      splitPattern: payload.splitPattern ?? null,
+      // 透传给 LLM 中转的非标准参数（thinking 之类），buildLlmRequestBody 会
+      // 把它展开进请求体（核心字段优先）。
+      llmExtraBody: payload.llmExtraBody ?? null,
+      owner: payload.owner,
+      kind: payload.kind,
+      ownerGeneration: payload.ownerGeneration,
+      // Input is persisted with the task in the same create/supersede transaction.
+      // Shared credentials remain references and continue to resolve at fire time.
+      taskInput: payload.taskInput ?? null,
+      metadata: payload.metadata || {}
+    };
+    const serializedTaskData = JSON.stringify(fullTaskData);
+    const sizeError = validateTaskPayloadSize(serializedTaskData);
+    if (sizeError) {
+      return { status: 400, body: { success: false, error: sizeError } };
+    }
+    const encryptedPayload = await encryptForStorage(serializedTaskData, userKey);
+    if (isInstant) {
+      if (!ctx.webpush || !ctx.vapid.email || !ctx.vapid.publicKey || !ctx.vapid.privateKey) {
+        return {
+          status: 500,
+          body: {
+            success: false,
+            error: {
+              code: "VAPID_CONFIG_ERROR",
+              message: "VAPID \u914D\u7F6E\u7F3A\u5931\uFF0C\u65E0\u6CD5\u53D1\u9001\u5373\u65F6\u6D88\u606F",
+              details: {
+                missingKeys: [
+                  !ctx.webpush && "webpush",
+                  !ctx.vapid.email && "VAPID_EMAIL",
+                  !ctx.vapid.publicKey && "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
+                  !ctx.vapid.privateKey && "VAPID_PRIVATE_KEY"
+                ].filter(Boolean)
+              }
+            }
+          }
+        };
+      }
+    }
+    const createParams = {
+      user_id: userId,
+      uuid: taskUuid,
+      encrypted_payload: encryptedPayload,
+      next_send_at: effectiveSendTime,
+      message_type: payload.messageType
+    };
+    const supersedesUuid = payload.supersedesUuid || null;
+    let superseded = false;
+    let dbResult;
+    try {
+      if (supersedesUuid && typeof db.createTaskSuperseding === "function") {
+        dbResult = await db.createTaskSuperseding(createParams, supersedesUuid);
+        superseded = !!(dbResult && dbResult.superseded);
+      } else {
+        dbResult = await db.createTask(createParams);
+        if (supersedesUuid && dbResult) {
+          superseded = await db.deleteTaskByUuid(supersedesUuid, userId);
+        }
+      }
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return {
+          status: 409,
+          body: {
+            success: false,
+            error: {
+              code: "TASK_UUID_CONFLICT",
+              message: "\u4EFB\u52A1 UUID \u5DF2\u5B58\u5728\uFF0C\u8BF7\u4F7F\u7528\u65B0\u7684 uuid \u91CD\u65B0\u63D0\u4EA4"
+            }
+          }
+        };
+      }
+      throw error;
+    }
+    if (!dbResult) {
+      return { status: 500, body: { success: false, error: { code: "TASK_CREATE_FAILED", message: "\u521B\u5EFA\u4EFB\u52A1\u5931\u8D25" } } };
+    }
+    if (superseded) {
+      await discardUndeliveredPushesForTask({ db, userId, taskUuid: supersedesUuid });
+    }
+    if (isInstant) {
+      const dispatch = await dispatchInstantTask(ctx.dispatchInstant, {
+        uuid: taskUuid,
+        userId,
+        tenantId: tenantCtx.tenantId,
+        // 绑好这个租户的库和主密钥：多租户线上宿主自己拿不到这两样，没有它就
+        // 调不了 runTask。
+        run: () => runTask({ ...ctx, db, masterKey }, taskUuid)
+      });
+      return {
+        status: 202,
+        body: {
+          success: true,
+          data: {
+            id: dbResult.id,
+            uuid: dbResult.uuid,
+            contactName: payload.contactName,
+            nextSendAt: dbResult.next_send_at,
+            status: dbResult.status,
+            createdAt: dbResult.created_at,
+            // 'kicked'：起跳器已叫醒，马上开始生成；'not_configured' / 'kick_failed'：
+            // 等下一跳 cron（最多一分钟）。
+            dispatch,
+            ...supersedesUuid ? { superseded } : {}
+          }
+        }
+      };
+    }
+    return {
+      status: 201,
+      body: {
+        success: true,
+        data: {
+          id: dbResult.id,
+          uuid: dbResult.uuid,
+          contactName: payload.contactName,
+          nextSendAt: dbResult.next_send_at,
+          status: dbResult.status,
+          createdAt: dbResult.created_at,
+          // supersede 的结果：true = 旧行确实被取消了；false = 旧行本就不存在
+          // （已发出 / 已删除），新任务照常建立。
+          ...supersedesUuid ? { superseded } : {}
+        }
+      }
+    };
+  }
+  return { POST };
 }
 var REQUEST_FIELD_BY_COLUMN = { next_send_at: "nextSendAt" };
 function createUpdateMessageHandler(ctx) {
@@ -9225,9 +9366,11 @@ var D1Adapter = class {
     }
     sets.push("updated_at = ?");
     values.push(now);
+    const ownLease = options?.leaseToken ? " OR lease_token = ?" : "";
     let where = `id = ? AND status = 'pending' AND next_send_at = ?
-          AND (lease_until IS NULL OR lease_until <= ?)`;
+          AND (lease_until IS NULL OR lease_until <= ?${ownLease})`;
     values.push(taskId, expected, now);
+    if (ownLease) values.push(options.leaseToken);
     if (grouped) {
       where += `
           AND NOT EXISTS (
@@ -10316,7 +10459,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "3.2.0-next.2" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0-next.5" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -10431,11 +10574,15 @@ var SERVER_FEATURES = Object.freeze([
   // onBeforeFire 认 { defer: { afterMs } }：这次不生成，过一会儿再来问（不占重试
   // 次数）；onFireSettled 的 status 多一种 'deferred'，带 retryAfter。
   "before-fire-defer",
+  // { defer: { afterMs, reschedule: true } }：一次性任务推迟时把名义时刻一起挪到唤醒时刻。
+  "before-fire-defer-reschedule",
   "task-input",
   "client-state-key",
   "agentic-list-tasks",
   "agentic-tool-allowlist",
-  "attachments"
+  "attachments",
+  // messageType: 'instant' 落库即回 202（带 dispatch），投递在后台跑，客户端不用挂着连接。
+  "instant-background"
 ]);
 function createCapabilitiesHandler(ctx) {
   async function GET(url, headers) {
@@ -11731,9 +11878,11 @@ function createSingleUserServer(config) {
     // 这个 ctx 发，所以它要跟着 handlers 一起进来。
     multipart: config.multipart || null,
     tenantManager,
-    // Fire-time hooks (optional): the in-server instant path fires through
-    // processMessagesByUuid with this ctx, so instant-type tasks can take
-    // the agentic path too.
+    // instant 任务落库后叫醒起跳器的回调（见 handlers/schedule-message.js）。
+    // createSingleUserCloudflareWorker 默认接上 Durable Object 起跳器；不配 =
+    // instant 等下一跳 cron。
+    dispatchInstant: config.dispatchInstant || null,
+    // Fire-time hooks (optional; see lib/agentic-fire.js).
     hooks: config.hooks || null,
     maxToolIterations: config.maxToolIterations,
     totalTimeoutMs: config.totalTimeoutMs,
@@ -11816,6 +11965,66 @@ async function ensureSchema(db) {
   const after = await getSchemaVersion(db);
   return { ...after, migrated: true, schema };
 }
+var INSTANT_TICK_BINDING = "AMSG_INSTANT_TICK";
+var UUID_KEY = "uuid";
+var LEASE_TOKEN_KEY = "leaseToken";
+var MAX_ALARM_RETRIES = 6;
+function isInstantTickNamespace(namespace) {
+  return !!namespace && typeof namespace.get === "function" && typeof namespace.idFromName === "function";
+}
+async function kickInstantTick(namespace, uuid) {
+  const stub = namespace.get(namespace.idFromName(uuid));
+  const res = await stub.fetch("https://amsg-instant-tick/kick", { method: "POST", body: uuid });
+  if (!res.ok) throw new Error(`instant \u8D77\u8DF3\u5668\u56DE\u4E86 HTTP ${res.status}`);
+}
+function createInstantTickClass(runTask2) {
+  return class AmsgInstantTick {
+    /**
+     * @param {{ storage: { get: function, put: function, delete: function, getAlarm: function, setAlarm: function } }} state
+     * @param {Object} env
+     */
+    constructor(state, env) {
+      this.state = state;
+      this.env = env;
+    }
+    /** 叫醒：记下要跑哪条，设一个立刻到期的 alarm，马上返回。 */
+    async fetch(request) {
+      const uuid = (await request.text()).trim();
+      if (!uuid) return new Response("missing task uuid", { status: 400 });
+      await this.state.storage.put(UUID_KEY, uuid);
+      if (await this.state.storage.getAlarm() === null) {
+        await this.state.storage.setAlarm(Date.now());
+      }
+      return new Response(null, { status: 204 });
+    }
+    /** @param {{ retryCount?: number }} [alarmInfo] - Cloudflare 传进来的重试信息 */
+    async alarm(alarmInfo) {
+      const uuid = await this.state.storage.get(UUID_KEY);
+      if (!uuid) return;
+      let leaseToken = await this.state.storage.get(LEASE_TOKEN_KEY);
+      if (!leaseToken) {
+        leaseToken = globalThis.crypto.randomUUID();
+        await this.state.storage.put(LEASE_TOKEN_KEY, leaseToken);
+      }
+      let result;
+      try {
+        result = await runTask2(uuid, this.env, { leaseToken });
+      } catch (error) {
+        if (alarmInfo && alarmInfo.retryCount >= MAX_ALARM_RETRIES) {
+          await this.state.storage.deleteAll();
+        }
+        throw error;
+      }
+      await this.state.storage.deleteAll();
+      if (!result.ran && result.reason !== "not_found") {
+        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u6CA1\u6709\u8DD1\uFF1A${result.reason}`);
+      }
+      if (result.ran && result.summary?.details?.claimSkippedTasks > 0) {
+        console.warn(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u6CA1\u9886\u5230\u79DF\u7EA6\uFF0C\u7559\u7ED9 cron`);
+      }
+    }
+  };
+}
 function headersToObject(h) {
   const out = {};
   for (const [k, v] of h) out[k] = v;
@@ -11889,6 +12098,13 @@ function pathOf(request) {
 }
 function createSingleUserCloudflareWorker(buildConfig, options = {}) {
   const onError = typeof options.onError === "function" ? options.onError : null;
+  const instantTickBinding = options.instantTickBinding || INSTANT_TICK_BINDING;
+  function resolveDispatchInstant(cfg, env) {
+    if (typeof cfg.dispatchInstant === "function") return cfg.dispatchInstant;
+    const namespace = env ? env[instantTickBinding] : null;
+    if (!isInstantTickNamespace(namespace)) return null;
+    return ({ uuid }) => kickInstantTick(namespace, uuid);
+  }
   async function resolveConfig(env) {
     const cfg = await buildConfig(env);
     if (!cfg.db) cfg.db = createD1Adapter(env.DB);
@@ -11982,7 +12198,7 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
       if (method === "OPTIONS") {
         return cors ? new Response(null, { status: 204, headers: cors }) : jsonResponse(404, { success: false, error: { code: "NOT_FOUND", message: "Unknown route" } });
       }
-      const server = createSingleUserServer(cfg);
+      const server = createSingleUserServer({ ...cfg, dispatchInstant: resolveDispatchInstant(cfg, env) });
       const url = request.url;
       const pathname = new URL(url).pathname.replace(/\/+$/, "") || "/";
       const headers = headersToObject(request.headers);
@@ -12108,7 +12324,28 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
     const cfg = await resolveConfig(env);
     return ensureSchema(cfg.db);
   }
-  return { fetch: fetch2, scheduled, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2 };
+  async function runInstantTask(uuid, env, options2) {
+    let stage = "config";
+    try {
+      const cfg = await resolveConfig(env);
+      if (!pushConfigured(cfg)) {
+        const cause = summarizeErrorCause(
+          { name: "VapidNotConfigured", message: `VAPID / webpush \u672A\u914D\u7F6E\uFF0Cinstant \u4EFB\u52A1 ${uuid} \u6CA1\u6709\u8DD1` },
+          "config"
+        );
+        await reportError({ stage: "config", error: null, cause, path: null });
+        return { ran: false, reason: "not_configured" };
+      }
+      stage = "tick";
+      return await runTask(buildTickContext(cfg), uuid, options2);
+    } catch (error) {
+      console.error(`[amsg single-user] instant \u4EFB\u52A1 ${uuid} \u51FA\u9519:`, error && error.message);
+      await reportError({ stage, error, cause: summarizeErrorCause(error, stage), path: null });
+      throw error;
+    }
+  }
+  const InstantTick = createInstantTickClass(runInstantTask);
+  return { fetch: fetch2, scheduled, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2, InstantTick };
 }
 
 // utils/assistantThinking.ts
@@ -13024,23 +13261,31 @@ function classifyLLMOutput(text2) {
       if (d) directives.push(d);
     }
   }
-  const dedupedDirectives = [];
-  const seenDirectives = /* @__PURE__ */ new Set();
-  for (const d of directives) {
-    const key = JSON.stringify(d);
-    if (seenDirectives.has(key)) {
-      console.warn("[classifier] \u540C\u4E00\u6761\u6D88\u606F\u91CC\u91CD\u590D\u7684\u526F\u4F5C\u7528, \u53EA\u4FDD\u7559\u7B2C\u4E00\u4E2A:", key);
-      continue;
-    }
-    seenDirectives.add(key);
-    dedupedDirectives.push(d);
-  }
   let cleanedText = textAfterSchedule;
   for (const spec of DATA_TAGS) cleanedText = cleanedText.replace(spec.re, "");
   for (const spec of SIDE_EFFECT_TAGS) cleanedText = cleanedText.replace(spec.re, "");
   cleanedText = cleanedText.trim();
   const sanitizedBody = sanitizeForNotification(cleanedText);
-  return { kind: "finish", cleanedText, sanitizedBody, directives: dedupedDirectives };
+  return { kind: "finish", cleanedText, sanitizedBody, directives };
+}
+function dropCrossRoundRepeats(all, rounds) {
+  const keyOf = (d) => JSON.stringify(d);
+  const firstRoundCount = /* @__PURE__ */ new Map();
+  for (const round of rounds) {
+    const counts = /* @__PURE__ */ new Map();
+    for (const d of round) counts.set(keyOf(d), (counts.get(keyOf(d)) ?? 0) + 1);
+    for (const [key, count2] of counts) if (!firstRoundCount.has(key)) firstRoundCount.set(key, count2);
+  }
+  const kept = /* @__PURE__ */ new Map();
+  return all.filter((d) => {
+    const key = keyOf(d);
+    const cap = firstRoundCount.get(key);
+    if (cap === void 0) return true;
+    const n = (kept.get(key) ?? 0) + 1;
+    kept.set(key, n);
+    if (n > cap) console.warn("[classifier] \u540E\u9762\u51E0\u8F6E\u590D\u8FF0\u4E86\u524D\u9762\u5DF2\u7ECF\u5199\u8FC7\u7684\u526F\u4F5C\u7528\uFF0C\u8FD9\u4E00\u6B21\u4E0D\u6267\u884C:", key);
+    return n <= cap;
+  });
 }
 
 // utils/mcpFireCore.ts
@@ -13344,12 +13589,13 @@ var postCore = async (target, session, body, timeoutMs, expectResponse = true) =
     if (newSid) session.sessionId = newSid;
     if (resp.status === 401 || resp.status === 403) {
       const txt = await readText().catch(() => "");
-      throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${txt.slice(0, 120)}`);
+      const summary = summarizeMcpHttpBody(txt, 120);
+      throw new Error(`MCP \u9274\u6743\u5931\u8D25 (${resp.status}): Token \u53EF\u80FD\u65E0\u6548\u6216\u8FC7\u671F\u3002${summary}`);
     }
     if (resp.status === 202) return { response: null };
     if (!resp.ok) {
       const txt = await readText().catch(() => "");
-      throw new Error(`MCP HTTP ${resp.status}: ${txt.slice(0, 200)}`);
+      throw new Error(`MCP HTTP ${resp.status}: ${summarizeMcpHttpBody(txt, 200)}`);
     }
     if (!expectResponse) return { response: null };
     const ct = resp.headers.get("content-type") || "";
@@ -13371,7 +13617,20 @@ var postCore = async (target, session, body, timeoutMs, expectResponse = true) =
     target.signal?.removeEventListener("abort", abort);
   }
 };
+var summarizeMcpHttpBody = (txt, maxLen) => {
+  const trimmed = (txt || "").trim();
+  if (!trimmed) return "";
+  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+    const title = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || "";
+    const h1 = trimmed.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || "";
+    const ray = trimmed.match(/Ray ID:\s*<strong[^>]*>([^<]+)<\/strong>/i)?.[1]?.trim() || "";
+    const parts = [title, h1 && h1 !== title ? h1 : "", ray ? `Ray ID: ${ray}` : ""].filter(Boolean);
+    return (parts.join(" \xB7 ") || "\u7F51\u5173\u8FD4\u56DE HTML \u9519\u8BEF\u9875").slice(0, maxLen);
+  }
+  return trimmed.slice(0, maxLen);
+};
 var formatMcpRpcError = (err6) => {
+  if (typeof err6 === "string") return err6.trim() || "\u672A\u77E5\u9519\u8BEF";
   const code = err6?.code !== void 0 ? `[${err6.code}]: ` : "";
   const message = err6?.message || "\u672A\u77E5\u9519\u8BEF";
   let dataText = "";
@@ -13386,6 +13645,7 @@ var formatMcpRpcError = (err6) => {
       }
     }
   }
+  if (dataText.length > 400) dataText = `${dataText.slice(0, 400)}\u2026`;
   const suffix = dataText && !message.includes(dataText) ? `\uFF08${dataText}\uFF09` : "";
   return `${code}${message}${suffix}`;
 };
@@ -13554,7 +13814,10 @@ var callMcpToolCore = async (target, session, toolName, args = {}, opts = {}) =>
     if (result?.content && Array.isArray(result.content)) {
       const textParts = result.content.filter((c) => c?.type === "text").map((c) => c.text || "");
       const fullText = textParts.join("\n").trim();
-      if (result.isError) return finish({ success: false, error: fullText || "MCP \u5DE5\u5177\u6267\u884C\u5931\u8D25", rawText: fullText });
+      if (result.isError) {
+        const boundedErr = fullText.length > 2e4 ? `${fullText.slice(0, 2e4)}\u2026(\u5DF2\u622A\u65AD)` : fullText;
+        return finish({ success: false, error: boundedErr || "MCP \u5DE5\u5177\u6267\u884C\u5931\u8D25", rawText: boundedErr });
+      }
       try {
         return finish({ success: true, data: JSON.parse(fullText), rawText: fullText });
       } catch {
@@ -13564,7 +13827,14 @@ var callMcpToolCore = async (target, session, toolName, args = {}, opts = {}) =>
     return finish({ success: true, data: result });
   } catch (e) {
     target.signal?.throwIfAborted();
-    return finish({ success: false, error: e?.message || String(e) });
+    const errMsg = e instanceof Error ? e.message || e.name : typeof e === "string" ? e : (() => {
+      try {
+        return JSON.stringify(e).slice(0, 300);
+      } catch {
+        return String(e);
+      }
+    })();
+    return finish({ success: false, error: errMsg || "MCP \u8C03\u7528\u5931\u8D25" });
   }
 };
 var buildMcpDirectHeaders = (server, sessionId, protocolVersion = null) => {
@@ -13601,6 +13871,7 @@ var buildMcpFireTools = (resolve) => {
   }
   return tools;
 };
+var MCP_TAIL_REMINDER = `[MCP \u5DE5\u5177 ON \xB7 \u6C38\u8FDC\u7528\u89D2\u8272\u8BED\u6C14\u56DE\u590D\u522B\u7A7A\u56DE; \u5DE5\u5177\u53EA\u80FD\u8D70 function calling \u63A5\u53E3\u3001\u4E25\u7981\u5199\u6210\u6B63\u6587\u6587\u5B57; \u5DE5\u5177\u7ED3\u679C\u522B\u590D\u8BFB JSON; \u7528\u6237\u6700\u65B0\u6D88\u606F\u91CC\u5DF2\u660E\u786E\u8981\u6C42\u7684\u64CD\u4F5C\u89C6\u4E3A\u5DF2\u786E\u8BA4\uFF0C\u5426\u5219\u526F\u4F5C\u7528\u64CD\u4F5C\u5148\u786E\u8BA4]`;
 var buildMcpFireBlock = (resolve, opts) => {
   if (!resolve.size) return "";
   const userName = opts.userName || "\u7528\u6237";
@@ -13621,7 +13892,7 @@ var buildMcpFireBlock = (resolve, opts) => {
   return [
     "",
     "---",
-    `\u3010\u5916\u90E8\u5DE5\u5177 \u2014\u2014 ${userName} \u5728\u8BBE\u7F6E\u91CC\u7ED9\u4F60\u8FDE\u4E86 MCP \u5DE5\u5177\u670D\u52A1\u5668\uFF0C\u4E3B\u52A8\u6D88\u606F\u91CC\u4E5F\u53EF\u4EE5\u7528\u3011`,
+    `\u3010\u5916\u90E8\u5DE5\u5177 \u2014\u2014 ${userName} \u5728\u8BBE\u7F6E\u91CC\u7ED9\u4F60\u8FDE\u4E86 MCP \u5DE5\u5177\u670D\u52A1\u5668${opts.context === "chat" ? "" : "\uFF0C\u4E3B\u52A8\u6D88\u606F\u91CC\u4E5F\u53EF\u4EE5\u7528"}\u3011`,
     howTo,
     "\u7EAA\u5F8B\uFF1A\u4E0D\u9700\u8981\u5C31\u522B\u786C\u8C03\uFF1B\u6CA1\u6536\u5230\u7CFB\u7EDF\u8FD4\u56DE\u524D\u4E0D\u8981\u58F0\u79F0\u5DE5\u5177\u6210\u529F\uFF0C\u4E5F\u4E0D\u8981\u7F16\u9020\u7ED3\u679C\uFF1B\u5DE5\u5177\u5931\u8D25\u5C31\u6362\u4E2A\u65B9\u5F0F\u6216\u5982\u5B9E\u5E26\u8FC7\uFF1B\u7ED3\u679C\u53EA\u6311\u76F8\u5173\u90E8\u5206\u7528\u89D2\u8272\u8BED\u6C14\u8F6C\u8FF0\uFF0C\u522B\u590D\u8BFB JSON\u3002",
     "\u591A\u6B65\u4EFB\u52A1\uFF1A\u5148\u505A\u5FC5\u8981\u68C0\u67E5\uFF0C\u968F\u540E\u7ACB\u523B\u8C03\u7528\u80FD\u63A8\u8FDB\u76EE\u6807\u7684\u52A8\u4F5C\u5DE5\u5177\uFF1B\u4E0D\u8981\u53CD\u590D\u8BFB\u53D6\u540C\u4E00\u4EFD\u8BF4\u660E\u6216\u72B6\u6001\u3002\u6267\u884C\u52A8\u4F5C\u540E\u53EF\u4EE5\u518D\u6B21\u68C0\u67E5\u65B0\u72B6\u6001\uFF0C\u5E76\u7EE7\u7EED\u5230\u76EE\u6807\u5B8C\u6210\u6216\u5DE5\u5177\u660E\u786E\u5931\u8D25\u3002",
@@ -13629,62 +13900,6 @@ var buildMcpFireBlock = (resolve, opts) => {
     "\u53EF\u7528\u5DE5\u5177\uFF1A",
     ...lines,
     "---"
-  ].join("\n");
-};
-
-// utils/amsg2ExpireGuard.ts
-var FIRE_GRACE_MS = 9e4;
-var DAY_MS2 = 24 * 36e5;
-var recurrencePeriodMs = (recurrenceType) => recurrenceType === "daily" ? DAY_MS2 : recurrenceType === "weekly" ? 7 * DAY_MS2 : null;
-
-// utils/amsg2Tasks.ts
-var shortTaskId = (taskUuid) => taskUuid.slice(0, 8);
-var describeRecurrence = (recurrence) => recurrence === "daily" ? "\u6BCF\u5929" : recurrence === "weekly" ? "\u6BCF\u5468" : "\u4E00\u6B21\u6027";
-var AMSG2_SCHEDULE_SECRECY_NOTE = "\u4E0D\u8981\u5411\u7528\u6237\u590D\u8FF0\u6216\u63D0\u53CA\u8FD9\u4EFD\u6392\u7A0B\u4FE1\u606F\u672C\u8EAB\u7684\u5B58\u5728\u3002";
-var AMSG2_SCHEDULE_NOT_YET_NOTE = "\u6392\u5728\u672A\u6765\u7684\u4E8B\u5230\u70B9\u81EA\u5DF1\u4F1A\u54CD\uFF0C\u4E0D\u7528\u4F60\u73B0\u5728\u63D0\u524D\u66FF\u5B83\u5F00\u53E3\u2014\u2014\u8FD8\u6CA1\u5230\u90A3\u4E2A\u65F6\u523B\u7684\u5C31\u8BA9\u5B83\u5B89\u9759\u5F85\u7740\uFF0C\u522B\u6BCF\u8F6E\u90FD\u62FF\u5B83\u8D77\u8BDD\u5934\u3001\u8FFD\u7740\u95EE\u8FDB\u5C55\u3002\u5BF9\u65B9\u81EA\u5DF1\u63D0\u8D77\uFF0C\u6216\u8005\u771F\u5230\u4E86\u90A3\u4E2A\u70B9\uFF0C\u624D\u662F\u8BF4\u5B83\u7684\u65F6\u5019\u3002";
-var describeExpirePolicy = (policy) => policy === "force" ? "\u5230\u70B9\u5FC5\u53D1" : "\u5230\u70B9\u770B\u60C5\u51B5";
-var describeTaskMode = (task) => {
-  if (task.away) return "\u79BB\u5F00\u540E\u6D88\u606F";
-  if (task.dateLeave) return "\u89C1\u9762\u79BB\u5F00\u63D0\u9192";
-  if (task.mode === "fixed") return "\u56FA\u5B9A\u6D88\u606F";
-  if (task.mode === "prompted") return `\u63D0\u793A\u65B9\u5411\u300C${task.promptHint || ""}\u300D`;
-  return task.promptHint ? `\u81EA\u52A8\uFF08\u7075\u611F\uFF1A${task.promptHint}\uFF09` : "\u81EA\u52A8";
-};
-var isPendingTask = (task, nowMs) => {
-  if (task.status !== "scheduled") return false;
-  if (task.recurrenceType !== "none") return true;
-  const fireAt = new Date(task.firstSendTime).getTime();
-  return Number.isFinite(fireAt) && fireAt + FIRE_GRACE_MS > nowMs;
-};
-var currentOccurrenceMs = (task, nowMs) => {
-  const remoteNext = task.nextSendAt ? new Date(task.nextSendAt).getTime() : NaN;
-  if (Number.isFinite(remoteNext) && remoteNext + FIRE_GRACE_MS > nowMs) return remoteNext;
-  const first = new Date(task.firstSendTime).getTime();
-  if (!Number.isFinite(first)) return null;
-  const periodMs = recurrencePeriodMs(task.recurrenceType);
-  if (periodMs === null) return first;
-  const k = Math.max(0, Math.floor((nowMs - FIRE_GRACE_MS - first) / periodMs) + 1);
-  return first + k * periodMs;
-};
-var buildFireTaskListBlock = (tasks, opts) => {
-  const tz = { tzId: opts.tzId };
-  const listed = tasks.filter((t) => isPendingTask(t, opts.nowMs)).filter((t) => !opts.excludeClientTaskId || t.clientTaskId !== opts.excludeClientTaskId);
-  if (listed.length === 0) return "";
-  return [
-    "",
-    "",
-    "\u3010\u4F60\u8FD8\u6302\u7740\u8FD9\u4E9B\u6392\u7A0B\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
-    ...listed.map((t) => {
-      const occurrenceMs = currentOccurrenceMs(t, opts.nowMs);
-      const when = formatFireTimeShort(
-        occurrenceMs ?? new Date(t.firstSendTime).getTime(),
-        tz
-      );
-      return `- [${shortTaskId(t.taskUuid)}] ${when} ${describeRecurrence(t.recurrenceType)} \xB7 ${describeTaskMode(t)} \xB7 ${describeExpirePolicy(t.expirePolicy)}`;
-    }),
-    "\uFF08\u8FD9\u51E0\u6761\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u522B\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u628A\u540C\u4E00\u4EF6\u4E8B\u518D\u6392\u4E00\u904D\uFF0C\u4E5F\u522B\u5F53\u5B83\u4EEC\u4E0D\u5B58\u5728\u3002\uFF09",
-    AMSG2_SCHEDULE_NOT_YET_NOTE,
-    AMSG2_SCHEDULE_SECRECY_NOTE
   ].join("\n");
 };
 
@@ -13808,8 +14023,9 @@ var buildAmsg2ChatScheduleBrief = (targetName) => {
     `- ${target}\u660E\u786E\u8BF4\u522B\u6253\u6270\u65F6\u5C31\u5B89\u9759\u7B49\uFF1B\u5DF2\u7ECF\u6392\u7740\u76F8\u8FD1\u7684\u4E00\u6761\uFF0C\u4E5F\u522B\u91CD\u590D\u6392\u3002`
   ].join("\n");
 };
+var buildFireScheduleHowTo = (mode, opts) => mode === "native" ? `\u9700\u8981\u65F6\u901A\u8FC7\u7CFB\u7EDF\u7684\u5DE5\u5177\u8C03\u7528\u63A5\u53E3\u53D1\u8D77 ${AMSG_FIRE_SCHEDULE_TOOL}\uFF0C\u4E0D\u8981\u628A\u5DE5\u5177\u540D\u548C\u53C2\u6570\u5199\u8FDB\u6B63\u6587\u3002` : `\u9700\u8981\u65F6\u5355\u72EC\u8F93\u51FA\u4E00\u884C ${AMSG_FIRE_SCHEDULE_TOOL}({"send_at":"${buildSendAtExample(opts.nowMs, opts.tz)}","prompt_hint":"\u63A5\u7740\u8BF4"})\uFF08send_at \u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF0C\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF09\uFF0C\u7CFB\u7EDF\u4F1A\u4EE3\u4E3A\u5B89\u6392\u5E76\u628A\u7ED3\u679C\u544A\u8BC9\u4F60\u3002`;
 var buildFireScheduleBlock = (mode, opts) => {
-  const howTo = mode === "native" ? `\u9700\u8981\u65F6\u901A\u8FC7\u7CFB\u7EDF\u7684\u5DE5\u5177\u8C03\u7528\u63A5\u53E3\u53D1\u8D77 ${AMSG_FIRE_SCHEDULE_TOOL}\uFF0C\u4E0D\u8981\u628A\u5DE5\u5177\u540D\u548C\u53C2\u6570\u5199\u8FDB\u6B63\u6587\u3002` : `\u9700\u8981\u65F6\u5355\u72EC\u8F93\u51FA\u4E00\u884C ${AMSG_FIRE_SCHEDULE_TOOL}({"send_at":"${buildSendAtExample(opts.nowMs, opts.tz)}","prompt_hint":"\u63A5\u7740\u8BF4"})\uFF08send_at \u5199\u4F60\u672C\u5730\u7684\u5899\u949F\u65F6\u95F4\uFF0C\u4E0D\u5E26\u65F6\u533A\u540E\u7F00\uFF09\uFF0C\u7CFB\u7EDF\u4F1A\u4EE3\u4E3A\u5B89\u6392\u5E76\u628A\u7ED3\u679C\u544A\u8BC9\u4F60\u3002`;
+  const howTo = buildFireScheduleHowTo(mode, opts);
   return [
     "",
     "---",
@@ -14051,6 +14267,10 @@ var mergeToolRoundLeadIns = (leadIns, finalContent) => {
   return mergedLines.join("\n");
 };
 
+// utils/toolLoopFinalRound.ts
+var buildToolLoopWrapUpPrompt = (reason) => `[\u7CFB\u7EDF\u6D88\u606F\uFF1A${reason}\uFF0C\u8FD9\u4E00\u8F6E\u4E0D\u80FD\u518D\u8C03\u7528\u4EFB\u4F55\u5DE5\u5177\uFF0C\u4E5F\u4E0D\u8981\u5199\u51FA\u5DE5\u5177\u540D\u3001\u53C2\u6570\u6216\u8C03\u7528\u683C\u5F0F\u3002\u524D\u9762\u6B65\u9AA4\u91CC\u5DF2\u7ECF\u8BF4\u51FA\u53BB\u7684\u8BDD\u4E0D\u7528\u91CD\u590D\uFF1B\u8FD8\u6709\u6CA1\u8BF4\u5B8C\u7684\u5C31\u63A5\u7740\u5F80\u4E0B\u8BF4\uFF0C\u5DF2\u7ECF\u8BF4\u5B8C\u4E86\u5C31\u76F4\u63A5\u7559\u7A7A\u7ED3\u675F\u3002\u6CA1\u529E\u6210\u7684\u4E8B\u522B\u8BF4\u6210\u5DF2\u7ECF\u529E\u597D\u4E86\u3002\u4E0D\u8981\u63D0\u53CA\u8FD9\u6761\u7CFB\u7EDF\u6D88\u606F\u3002]`;
+var TOOL_LOOP_FINAL_ROUND_PROMPT = buildToolLoopWrapUpPrompt("\u8FD9\u6B21\u56DE\u590D\u80FD\u7528\u7684\u5DE5\u5177\u6B21\u6570\u5DF2\u7ECF\u7528\u5B8C");
+
 // utils/vrWorld/sarEnvelopeCore.ts
 var planFromSARModuleSnapshot = (snapshot) => {
   if (!snapshot || !snapshot.character && !snapshot.user) return null;
@@ -14285,6 +14505,12 @@ var MAX_DUPLICATE_TOOL_CALLS = 2;
 var DEFAULT_TOOL_ITERATIONS = 5;
 var MCP_MAX_TOOL_ITERATIONS = 12;
 var resolveToolIterationBudget = (hasMcp) => hasMcp ? MCP_MAX_TOOL_ITERATIONS : DEFAULT_TOOL_ITERATIONS;
+var appendFinalRoundNotice = (results, iteration, maxToolIterations) => {
+  if (typeof iteration !== "number" || iteration < maxToolIterations - 2 || results.length === 0) return results;
+  const last = results[results.length - 1];
+  return [...results.slice(0, -1), { ...last, content: `${last.content}
+${TOOL_LOOP_FINAL_ROUND_PROMPT}` }];
+};
 var XHS_SHARE_TAG_RE = /\[\[XHS_SHARE:\s*\d+\]\]/;
 var XHS_DESC_MAX = 120;
 function buildXhsSessionPayload(directives, notes, xsecTokens) {
@@ -14352,10 +14578,18 @@ function processLLMRound(state, llmOutputText, build, mcp, schedule, iteration, 
   const hasNativeSchedule = nativeScheduleCalls.some(
     (tc) => tc?.function?.name === AMSG_FIRE_SCHEDULE_TOOL
   );
-  const scheduleTextCalls = schedule ? extractFireScheduleTextCalls(roundText) : [];
+  const scheduleTextCalls = extractFireScheduleTextCalls(roundText);
+  if (!schedule && scheduleTextCalls.length > 0) {
+    console.warn("[amsg:agentic]", {
+      type: "schedule_text_without_tool",
+      taskId: build.taskId,
+      iteration,
+      count: scheduleTextCalls.length
+    });
+  }
   const scheduleCalls = [
     ...nativeScheduleCalls,
-    ...(hasNativeSchedule ? [] : scheduleTextCalls).map((c) => ({
+    ...(hasNativeSchedule || !schedule ? [] : scheduleTextCalls).map((c) => ({
       id: `sched_${state.mcpCallSeq++}`,
       type: "function",
       function: { name: AMSG_FIRE_SCHEDULE_TOOL, arguments: JSON.stringify(c.args) }
@@ -14373,8 +14607,8 @@ function processLLMRound(state, llmOutputText, build, mcp, schedule, iteration, 
   const extraToolCalls = [...mcpToolCalls, ...scheduleCalls];
   const result = classifyLLMOutput(scanText);
   const isToolRound = result.kind === "tool-request" || extraToolCalls.length > 0;
+  const narration = result.kind === "tool-request" ? result.prefix : scanText;
   if (isToolRound) {
-    const narration = result.kind === "tool-request" ? result.prefix : scanText;
     if (state.duplicateToolCalls < MAX_DUPLICATE_TOOL_CALLS && !isFinalRound) {
       if (narration.trim()) state.narrations.push(restoreSurfaces(narration));
       if (state.xhsShareNotes === null && XHS_SHARE_TAG_RE.test(narration)) {
@@ -14385,17 +14619,30 @@ function processLLMRound(state, llmOutputText, build, mcp, schedule, iteration, 
         toolCalls: result.kind === "tool-request" ? [...result.toolCalls, ...extraToolCalls] : extraToolCalls
       };
     }
+    if (isFinalRound) {
+      console.warn("[amsg:agentic]", {
+        type: "final_round_tool_dropped",
+        taskId: build.taskId,
+        iteration,
+        tools: [
+          ...result.kind === "tool-request" ? result.toolCalls : [],
+          ...extraToolCalls
+        ].map((tc) => tc.function.name)
+      });
+    }
   }
-  const thisRound = isToolRound ? "" : restoreSurfaces(scanText);
+  const thisRound = !isToolRound ? restoreSurfaces(scanText) : isFinalRound ? restoreSurfaces(narration) : "";
   const rounds = [...state.narrations, thisRound].filter((part) => part.trim().length > 0);
   const fullText = state.narrations.length > 0 ? mergeToolRoundLeadIns(state.narrations, thisRound) : thisRound;
   const sarParse = sarPlan?.requiresEnvelope ? parseSarEnvelopeRounds(rounds, sarPlan) : null;
   const finalScan = sarParse ? classifyLLMOutput(sarParse.canonical) : fullText === scanText ? result : classifyLLMOutput(fullText);
   const cleanedText = finalScan.kind === "finish" ? finalScan.cleanedText : finalScan.prefix;
-  const directives = attachSceneSong(
-    finalScan.kind === "finish" ? finalScan.directives : [],
-    build.sceneSong
-  );
+  const roundTexts = sarParse?.pieces.length ? sarParse.pieces.map((piece) => piece.canonical) : rounds;
+  const finalDirectives = finalScan.kind !== "finish" ? [] : roundTexts.length > 1 ? dropCrossRoundRepeats(finalScan.directives, roundTexts.map((text2) => {
+    const scan = classifyLLMOutput(text2);
+    return scan.kind === "finish" ? scan.directives : [];
+  })) : finalScan.directives;
+  const directives = attachSceneSong(finalDirectives, build.sceneSong);
   const xhsSession = buildXhsSessionPayload(
     directives,
     state.xhsShareNotes ?? build.xhsNotes,
@@ -14463,7 +14710,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-11-19";
+var AMSG_BUNDLE_VERSION = "2026-11-27.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -14574,6 +14821,129 @@ function traceDiagnosticTransport(transport, env) {
       throw error;
     }
   } };
+}
+
+// worker/amsg/src/cloudGenFire.ts
+var EMITTED_SCRATCH_KEY = "cloudGenEmitted";
+var discardJob = async (writeState, jobId) => {
+  if (!writeState) return;
+  try {
+    await writeState(CLOUD_GEN_NAMESPACE, [{ key: cloudGenJobKey(jobId), value: null }]);
+  } catch (error) {
+    console.warn("[amsg:cloud-gen] \u8F93\u5165\u884C\u6CA1\u5220\u6389\uFF08\u7B49 TTL \u515C\u5E95\uFF09", jobId, error);
+  }
+};
+var usageOf = (usage, response) => {
+  const call = makeModelCall({ index: 1, completedAt: Date.now(), causes: [], ok: true, usage: usage ?? void 0, response });
+  const out = {
+    ...call.promptTokens !== void 0 ? { promptTokens: call.promptTokens } : {},
+    ...call.completionTokens !== void 0 ? { completionTokens: call.completionTokens } : {},
+    ...call.cacheReadTokens !== void 0 ? { cacheReadTokens: call.cacheReadTokens } : {},
+    ...call.cacheWriteTokens !== void 0 ? { cacheWriteTokens: call.cacheWriteTokens } : {},
+    ...call.backendModel ? { backendModel: call.backendModel } : {}
+  };
+  return Object.keys(out).length > 0 ? out : void 0;
+};
+var cloudGenHandler = {
+  async beforeFire({ ctx, charId, taskMeta }) {
+    const jobId = taskMeta[AMSG_JOB_ID_KEY];
+    if (typeof jobId !== "string" || !jobId) throw new Error(`\u4EE3\u8DD1\u4EFB\u52A1\u7684 metadata \u91CC\u6CA1\u6709 ${AMSG_JOB_ID_KEY}`);
+    const rows = await ctx.readState(CLOUD_GEN_NAMESPACE);
+    const row = rows.find((r) => r.key === cloudGenJobKey(jobId));
+    if (!row?.value) return { skip: true, reason: `\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u5DF2\u4E0D\u5728\uFF08\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09` };
+    const discardAndFail = async (message) => {
+      await discardJob(ctx.writeState, jobId);
+      throw new Error(message);
+    };
+    let json;
+    try {
+      json = await unpackStateValue(row.value);
+    } catch (error) {
+      return discardAndFail(`\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u89E3\u538B\u5931\u8D25\uFF08\u6570\u636E\u635F\u574F\uFF09\uFF1A${String(error)}`);
+    }
+    const job = parseCloudGenJobInput(json);
+    if (!job) return discardAndFail(`\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u89E3\u6790\u5931\u8D25\uFF08\u6570\u636E\u635F\u574F\uFF09`);
+    if (job.charId !== charId || job.jobId !== jobId || job.purpose !== taskMeta[CLOUD_GEN_PURPOSE_META_KEY]) {
+      return discardAndFail(`\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u4E0E\u4EFB\u52A1\u5BF9\u4E0D\u4E0A`);
+    }
+    return {
+      messages: job.messages,
+      totalTimeoutMs: CLOUD_GEN_TOTAL_TIMEOUT_MS,
+      state: { jobId, job }
+    };
+  },
+  async llmOutput({ ctx, state }) {
+    const { jobId, job } = state;
+    const choice = ctx.llmResponse?.choices?.[0];
+    const message = choice?.message;
+    const { content, reasoning } = message ? readAssistantMessage(message) : { content: ctx.llmOutputText || "", reasoning: "" };
+    const finishReason2 = typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
+    if (typeof ctx.storeAttachment !== "function" || typeof ctx.emitResult !== "function") {
+      throw new Error("CLOUD_GEN_UNSUPPORTED: \u8FD9\u53F0 Worker \u6CA1\u6709\u9644\u4EF6\u6216\u7ED3\u679C\u7BB1\uFF0C\u8BF7\u66F4\u65B0 Worker");
+    }
+    const attachment = await ctx.storeAttachment(
+      JSON.stringify({ v: 1, content, reasoning, finishReason: finishReason2 }),
+      { owner: { type: "character", id: job.charId }, kind: CLOUD_GEN_KIND }
+    );
+    const usage = usageOf(ctx.usage, ctx.llmResponse);
+    await ctx.emitResult({
+      ...buildCloudGenResult({
+        ok: true,
+        jobId,
+        purpose: job.purpose,
+        charId: job.charId,
+        attachment,
+        ...usage ? { usage } : {}
+      }),
+      notification: job.notify ? { show: "always", title: job.notify.title, body: job.notify.body } : { show: false }
+    });
+    if (ctx.scratch) ctx.scratch[EMITTED_SCRATCH_KEY] = true;
+    return { decision: "skip-push", reason: "cloud-gen-result-emitted" };
+  }
+};
+var errorCodeOf = (info) => {
+  const code = info.error?.code;
+  if (typeof code === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(code)) return code;
+  if (info.error?.name === "TimeoutError") return "llm-timeout";
+  if (info.status === "skipped") return "input-missing";
+  return "generation-failed";
+};
+var errorMessageOf = (info) => {
+  if (info.status === "skipped") return "\u4E91\u7AEF\u6CA1\u627E\u5230\u8FD9\u6B21\u7684\u8F93\u5165\uFF08\u5DF2\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09";
+  const error = info.error;
+  if (error instanceof Error) return error.message;
+  return typeof error === "string" && error ? error : "\u4E91\u7AEF\u751F\u6210\u5931\u8D25";
+};
+async function settleCloudGenFire(info) {
+  const meta = info.metadata ?? {};
+  if (readTaskKind(meta) !== CLOUD_GEN_KIND) return false;
+  const jobId = typeof meta[AMSG_JOB_ID_KEY] === "string" ? meta[AMSG_JOB_ID_KEY] : "";
+  const charId = typeof meta.charId === "string" ? meta.charId : "";
+  const purpose = meta[CLOUD_GEN_PURPOSE_META_KEY];
+  if (jobId && info.willRetry !== true) await discardJob(info.writeState, jobId);
+  if (info.scratch?.[EMITTED_SCRATCH_KEY] === true) return true;
+  if (info.status !== "failed" && info.status !== "skipped") return true;
+  if (!jobId || !charId || !isCloudGenPurpose(purpose) || typeof info.emitResult !== "function") {
+    console.warn("[amsg:cloud-gen] \u5931\u8D25\u7ED3\u679C\u9001\u4E0D\u56DE\u53BB\uFF08\u4EFB\u52A1\u8EAB\u4EFD\u4E0D\u5168\u6216\u6CA1\u6709\u7ED3\u679C\u7BB1\uFF09", { jobId, status: info.status });
+    return true;
+  }
+  const usage = usageOf(info.usage, null);
+  try {
+    await info.emitResult({
+      ...buildCloudGenResult({
+        ok: false,
+        jobId,
+        purpose,
+        charId,
+        error: { code: errorCodeOf(info), message: errorMessageOf(info) },
+        ...usage ? { usage } : {}
+      }),
+      notification: { show: false }
+    });
+  } catch (error) {
+    console.warn("[amsg:cloud-gen] \u5931\u8D25\u7ED3\u679C\u6CA1\u9001\u8FDB\u7ED3\u679C\u7BB1\uFF08\u5BA2\u6237\u7AEF\u9760\u70B9\u540D\u515C\u5E95\uFF09", jobId, error);
+  }
+  return true;
 }
 
 // worker/amsg/src/skipDiagnostics.ts
@@ -14694,7 +15064,7 @@ var logSkipDiagnostic = (input) => {
 };
 
 // worker/amsg/src/plateFire.ts
-var discardJob = async (writeState, jobId) => {
+var discardJob2 = async (writeState, jobId) => {
   if (!writeState) return;
   try {
     await writeState(AMSG_JOB_NAMESPACE, [{ key: plateJobKey(jobId), value: null }]);
@@ -14714,7 +15084,7 @@ var plateConsolidateHandler = {
       return { skip: true, reason: `\u95E8\u724C\u6574\u7406 job ${jobId} \u7684\u8F93\u5165\u5DF2\u4E0D\u5728\uFF08\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09` };
     }
     const discardAndFail = async (message) => {
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       throw new Error(message);
     };
     let json;
@@ -14729,7 +15099,7 @@ var plateConsolidateHandler = {
       return discardAndFail(`\u95E8\u724C\u6574\u7406 job ${jobId} \u7684 charId \u4E0E\u4EFB\u52A1\u5BF9\u4E0D\u4E0A`);
     }
     if (job.rooms.length === 0) {
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { skip: true, reason: `\u95E8\u724C\u6574\u7406 job ${jobId} \u6CA1\u6709\u8981\u6574\u7406\u7684\u623F\u95F4` };
     }
     return {
@@ -14753,12 +15123,12 @@ var plateConsolidateHandler = {
         llmResponse: ctx.llmResponse,
         llmOutputText: ctx.llmOutputText
       });
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { decision: "skip-push", reason: "plate-empty-generation" };
     }
     if (typeof ctx.emitResult !== "function") {
       console.warn("[amsg:plate] \u8FD9\u53F0 worker \u4E0D\u652F\u6301 emitResult\uFF0C\u6574\u7406\u7ED3\u679C\u9001\u4E0D\u56DE\u53BB", jobId);
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { decision: "skip-push", reason: "plate-emit-result-unsupported" };
     }
     const rawUsage = ctx.usage ?? ctx.llmResponse?.usage;
@@ -14784,7 +15154,7 @@ var plateConsolidateHandler = {
       });
     } catch (error) {
       console.warn("[amsg:plate] \u6574\u7406\u7ED3\u679C\u9001\u4E0D\u8FDB\u6536\u4EF6\u7BB1\uFF08\u591A\u534A\u662F\u6536\u4EF6\u7BB1\u8868\u6CA1\u5EFA\u5168\uFF0C\u53BB\u8BBE\u7F6E\u9875\u70B9\u4E00\u6B21\u300C\u91CD\u65B0\u8FDE\u63A5\u5E76\u9A8C\u8BC1\u300D\uFF09", jobId, error);
-      await discardJob(ctx.writeState, jobId);
+      await discardJob2(ctx.writeState, jobId);
       return { decision: "skip-push", reason: "plate-emit-result-failed" };
     }
     console.log("[amsg:plate] \u6574\u7406\u7ED3\u679C\u5DF2\u9001\u8FDB\u6536\u4EF6\u7BB1", {
@@ -14793,7 +15163,7 @@ var plateConsolidateHandler = {
       items: items.length,
       resultKind: PLATE_CONSOLIDATE_RESULT_KIND
     });
-    await discardJob(ctx.writeState, jobId);
+    await discardJob2(ctx.writeState, jobId);
     return { decision: "skip-push", reason: "plate-result-emitted" };
   }
 };
@@ -14801,7 +15171,11 @@ var plateConsolidateHandler = {
 // worker/amsg/src/fireKinds.ts
 var FIRE_KIND_HANDLERS = Object.assign(
   /* @__PURE__ */ Object.create(null),
-  { [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler, diagnostic: reproductionHandler }
+  {
+    [PLATE_CONSOLIDATE_KIND]: plateConsolidateHandler,
+    [CLOUD_GEN_KIND]: cloudGenHandler,
+    diagnostic: reproductionHandler
+  }
 );
 var KIND_FIRE_SCRATCH_KEY = "kindFire";
 var putKindFireStash = (scratch, kind, state) => {
@@ -15665,15 +16039,21 @@ function parseHolidayCalendar(country, year, raw, now) {
 function validCached(raw, country, year) {
   return raw?.country === country && raw.year === year && Number.isFinite(raw.fetchedAt) && Array.isArray(raw.days) && raw.days.every((d) => validDate(d?.date) && typeof d.name === "string" && d.name === cleanName(d.name) && typeof d.off === "boolean" && (d.regions === void 0 || Array.isArray(d.regions) && d.regions.every((r) => typeof r === "string")));
 }
-function insertUserHolidayInProfile(prompt, reminder) {
+function insertUserHolidayInProfile(prompt, reminder, userBioLength) {
   if (!reminder) return prompt;
   const heading = "### \u4E92\u52A8\u5BF9\u8C61 (User)\n";
-  return prompt.includes(heading) ? prompt.replace(heading, `${heading}- ${reminder}
-`) : `${prompt}
+  const headingAt = prompt.indexOf(heading);
+  if (headingAt < 0) return prompt;
+  const bioLabel = "- \u8BBE\u5B9A/\u5907\u6CE8: ";
+  const bioAt = prompt.indexOf(bioLabel, headingAt);
+  const bioEnd = bioAt >= 0 && typeof userBioLength === "number" ? bioAt + bioLabel.length + userBioLength : -1;
+  if (bioEnd >= 0 && prompt.startsWith("\n\n", bioEnd)) {
+    return `${prompt.slice(0, bioEnd + 2)}- ${reminder}
 
-### \u4E92\u52A8\u5BF9\u8C61\u4FE1\u606F\u8865\u5145
-${reminder}
-`;
+${prompt.slice(bioEnd + 2)}`;
+  }
+  return prompt.replace(heading, `${heading}- ${reminder}
+`);
 }
 async function loadHolidayCalendar(country, year, cache, now = Date.now()) {
   if (!HOLIDAY_COUNTRIES.some((c) => c.countryCode === country) || !Number.isInteger(year) || year < 2e3 || year > 2200) return null;
@@ -15895,8 +16275,163 @@ var buildRealtimeWorldBlock = async (args) => {
   return block;
 };
 
+// utils/awayMessageCore.ts
+var AWAY_RENEW_SLACK_MS = 10 * 6e4;
+
+// utils/awayMessagePrompt.ts
+var DATE_AFTERGLOW_MS = 3 * 60 * 6e4;
+var isJustMetOffline = (info, now) => info.lastDateAt != null && now >= info.lastDateAt && now - info.lastDateAt < DATE_AFTERGLOW_MS;
+var describeAwayGap = (source, userName, anchorAt, showClock, tzId) => {
+  const isCall = source === "call" || source === "call-end-popup";
+  if (!showClock || anchorAt == null) {
+    if (source === "date") return `\u7EBF\u4E0B\u5206\u5F00\u540E\u8FD9\u6BB5\u65F6\u95F4${userName}\u6CA1\u6709\u5728\u7EBF\u4E0A\u7ED9\u4F60\u53D1\u6D88\u606F`;
+    if (isCall) return `\u901A\u8BDD\u7ED3\u675F\u540E\u8FD9\u6BB5\u65F6\u95F4${userName}\u6CA1\u6709\u5728\u7EBF\u4E0A\u7ED9\u4F60\u53D1\u6D88\u606F`;
+    return `\u8FD9\u6BB5\u65F6\u95F4${userName}\u6CA1\u6709\u518D\u5728\u7EBF\u4E0A\u7ED9\u4F60\u53D1\u6D88\u606F`;
+  }
+  const anchorClock = formatFireTimeShort(anchorAt, { tzId });
+  if (source === "date") return `\u4F60\u548C${userName}\u4E0A\u4E00\u6B21\u5728\u7EBF\u4E0B\u4E92\u52A8\u662F\u5728 ${anchorClock}\uFF0C\u5206\u5F00\u540E\u8FD8\u6CA1\u6709\u5728\u7EBF\u4E0A\u804A\u8FC7`;
+  if (isCall) return `\u4F60\u548C${userName}\u4E0A\u4E00\u6B21\u901A\u8BDD\u662F\u5728 ${anchorClock}\uFF0C\u6302\u65AD\u540E\u8FD8\u6CA1\u6709\u5728\u7EBF\u4E0A\u804A\u8FC7`;
+  return `${userName}\u6700\u540E\u4E00\u6B21\u5728\u7EBF\u4E0A\u7ED9\u4F60\u53D1\u6D88\u606F\u662F\u5728 ${anchorClock}`;
+};
+var proactiveLine = (userName) => `${userName}\u6B64\u523B\u5E76\u6CA1\u6709\u53D1\u6765\u65B0\u6D88\u606F\uFF0C\u662F\u4F60\u81EA\u5DF1\u60F3\u8D77\u4E86${userName}\uFF0C\u62FF\u8D77\u624B\u673A\u4E3B\u52A8\u627E\u5BF9\u65B9\u3002`;
+var moodLine = (userName, justMetOffline) => justMetOffline ? `\u4F60\u548C${userName}\u521A\u521A\u5728\u7EBF\u4E0B\u89C1\u8FC7\u9762\uFF0C\u73B0\u5728\u6682\u65F6\u5206\u5F00\u4E86\u3002\u8BF7\u4ECE\u8FD9\u4EFD\u89C1\u9762\u540E\u7684\u5FC3\u60C5\u51FA\u53D1\uFF1A\u53EF\u4EE5\u56DE\u5473\u4E0A\u4E0B\u6587\u91CC\u5DF2\u6709\u7684\u89C1\u9762\u7EC6\u8282\u3001\u8865\u4E00\u53E5\u5F53\u65F6\u6CA1\u8BF4\u51FA\u53E3\u7684\u8BDD\u3001\u5173\u5FC3\u5BF9\u65B9\u5230\u5BB6\u4E86\u6CA1\uFF0C\u6216\u8005\u521A\u5206\u5F00\u5C31\u6709\u70B9\u60F3\u5FF5\u3002\u4E0D\u8981\u8868\u73B0\u5F97\u50CF\u5F88\u4E45\u6CA1\u8054\u7CFB\uFF0C\u4E5F\u4E0D\u8981\u5BF9\u521A\u624D\u7684\u89C1\u9762\u6BEB\u4E0D\u77E5\u60C5\uFF1B\u5982\u679C\u5177\u4F53\u7EC6\u8282\u5DF2\u4E0D\u5728\u53EF\u89C1\u4E0A\u4E0B\u6587\u91CC\uFF0C\u4E0D\u8981\u7F16\u9020\uFF0C\u8868\u8FBE\u5206\u522B\u540E\u7684\u5FC3\u60C5\u5373\u53EF\u3002` : `\u4F60\u81EA\u5DF1\u7684\u751F\u6D3B\u4E5F\u5728\u7EE7\u7EED\uFF1A\u53EF\u4EE5\u5206\u4EAB\u968F\u624B\u62CD\u7684\u7167\u7247\u3001\u521A\u770B\u5230\u7684\u8DA3\u4E8B\u3001\u7A81\u7136\u60F3\u5230\u7684\u51B7\u77E5\u8BC6\uFF0C\u5410\u69FD\u5929\u6C14\u3001\u98DF\u7269\u6216\u89C1\u95FB\uFF0C\u63A5\u4E0A\u4E4B\u524D\u804A\u8FC7\u7684\u8BDD\uFF0C\u6216\u8005\u5355\u7EAF\u60F3\u627E${userName}\u804A\u4E24\u53E5\u3002\u7ED3\u5408\u4F60\u7684\u4EBA\u8BBE\u548C\u5F53\u65F6\u7684\u751F\u6D3B\u81EA\u7136\u9009\uFF0C\u4E0D\u7528\u6BCF\u4E00\u7C7B\u90FD\u5199\u3002`;
+var buildAwayFireInstruction = (input) => [
+  `${describeAwayGap(input.anchor.source, input.userName, input.anchorAt, input.showClock, input.tzId)}\u3002`,
+  proactiveLine(input.userName),
+  "\u8FD9\u6B21\u4E00\u5B9A\u8981\u53D1\u51FA\u6D88\u606F\uFF1A\u7ED3\u5408\u4F60\u4EEC\u6700\u540E\u804A\u5230\u54EA\u513F\u3001\u4F60\u81EA\u5DF1\u8FD9\u4F1A\u513F\u5728\u505A\u4EC0\u4E48\uFF0C\u50CF\u771F\u4EBA\u4E00\u6837\u81EA\u7136\u5730\u53D1\u4E00\u5230\u4E09\u53E5\u79C1\u804A\u3002",
+  moodLine(input.userName, isJustMetOffline(input.anchor, input.nowMs)),
+  "\u4E0D\u8981\u50CF\u7CFB\u7EDF\u63D0\u9192\uFF0C\u4E5F\u4E0D\u8981\u63D0\u300C\u591A\u5C11\u5206\u949F\u300D\u8FD9\u79CD\u8BA1\u65F6\u3002"
+].join("\n");
+
+// utils/worldbookScenes.ts
+var WORLDBOOK_SCENE_CATEGORIES = [
+  {
+    id: "chat",
+    label: "\u7EBF\u4E0A\u79C1\u804A",
+    subs: [
+      { id: "chat.private", label: "\u79C1\u804A" },
+      { id: "chat.collaboration", label: "\u534F\u540C\u5DE5\u4F5C" },
+      { id: "chat.qqBridge", label: "QQ \u6865", hidden: true }
+    ]
+  },
+  {
+    id: "proactive",
+    label: "\u89D2\u8272\u4E3B\u52A8\u627E\u4F60",
+    subs: [
+      { id: "proactive.scheduled", label: "\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F" },
+      { id: "proactive.self", label: "\u89D2\u8272\u81EA\u5DF1\u7EA6\u7684\u4E0B\u4E00\u6761" },
+      { id: "proactive.away", label: "\u79BB\u5F00\u540E\u6D88\u606F" },
+      { id: "proactive.dateLeave", label: "\u89C1\u9762\u79BB\u5F00\u63D0\u9192" }
+    ]
+  },
+  {
+    id: "group",
+    label: "\u591A\u4EBA",
+    subs: [
+      { id: "group.groupChat", label: "\u7FA4\u804A" },
+      { id: "group.charPrivate", label: "\u89D2\u8272\u95F4\u79C1\u804A" }
+    ]
+  },
+  {
+    id: "offline",
+    label: "\u7EBF\u4E0B\u5728\u573A",
+    subs: [
+      { id: "offline.date", label: "\u89C1\u9762" },
+      { id: "offline.call", label: "\u901A\u8BDD" },
+      { id: "offline.home3d", label: "3D \u5C0F\u5C4B" },
+      { id: "offline.companion", label: "\u684C\u9762\u966A\u4F34" },
+      { id: "offline.room", label: "\u5C0F\u5C0F\u7A9D" }
+    ]
+  },
+  {
+    id: "apps",
+    label: "\u5176\u4ED6 App \u73A9\u6CD5",
+    subs: [
+      { id: "apps.storyTheater", label: "\u89C1\u9762\xB7\u5267\u60C5", appManaged: true },
+      { id: "apps.trpg", label: "\u8DD1\u56E2" },
+      { id: "apps.spark", label: "Spark" },
+      { id: "apps.friendFeed", label: "\u54D4\u54D4" },
+      { id: "apps.checkPhone", label: "\u67E5\u624B\u673A" },
+      { id: "apps.personaSim", label: "\u4EBA\u683C\u6A21\u62DF" },
+      { id: "apps.dream", label: "\u68A6\u5883" },
+      { id: "apps.schedule", label: "\u65E5\u7A0B" },
+      { id: "apps.scheduleTheater", label: "\u65E5\u7A0B\u5C0F\u5267\u573A" },
+      { id: "apps.timeContract", label: "\u65F6\u5149\u5951\u7EA6" },
+      { id: "apps.journal", label: "\u4EA4\u6362\u65E5\u8BB0" },
+      { id: "apps.study", label: "\u81EA\u4E60\u5BA4" },
+      { id: "apps.songwriting", label: "\u5199\u6B4C" },
+      { id: "apps.guidebook", label: "\u653B\u7565\u672C" },
+      { id: "apps.novel", label: "\u7B14\u53CB\u4F1A" },
+      { id: "apps.lifeSim", label: "\u90FD\u5E02\u4EBA\u751F" },
+      { id: "apps.freeRoam", label: "\u81EA\u7531\u6D3B\u52A8" },
+      { id: "apps.vrFreeRoam", label: "\u5F7C\u65B9\xB7\u81EA\u7531\u6D3B\u52A8" },
+      { id: "apps.vrTheater", label: "\u5F7C\u65B9\xB7\u5267\u9662" },
+      { id: "apps.vrChipNote", label: "\u5F7C\u65B9\xB7\u82AF\u7247\u968F\u7B14" },
+      { id: "apps.worldHome", label: "\u5BB6\u56ED" },
+      { id: "apps.memoryDive", label: "\u8BB0\u5FC6\u6F5C\u884C" },
+      { id: "apps.like520", label: "\u7279\u522B\u65F6\u5149\xB7520" },
+      { id: "apps.qixi", label: "\u7279\u522B\u65F6\u5149\xB7\u4E03\u5915" },
+      { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149\xB7\u60C5\u4EBA\u8282" },
+      { id: "apps.whiteDay", label: "\u7279\u522B\u65F6\u5149\xB7\u767D\u8272\u60C5\u4EBA\u8282" },
+      { id: "apps.bank", label: "\u5B58\u94B1\u7F50", hidden: true },
+      { id: "apps.handbook", label: "\u624B\u8D26", hidden: true }
+    ]
+  },
+  {
+    id: "memory",
+    label: "\u8BB0\u5FC6\u4E0E\u6574\u7406",
+    subs: [
+      { id: "memory.summary", label: "\u8BB0\u5FC6\u603B\u7ED3\u4E0E\u5F52\u6863" },
+      { id: "memory.impression", label: "\u7528\u6237\u5370\u8C61" },
+      { id: "memory.style", label: "\u5199\u4F5C\u98CE\u683C\u5206\u6790" },
+      { id: "memory.palace", label: "\u8BB0\u5FC6\u5BAB\u6BBF\u6574\u7406" }
+    ]
+  }
+];
+var CATEGORIES = WORLDBOOK_SCENE_CATEGORIES;
+var CATEGORY_BY_ID = new Map(CATEGORIES.map((category) => [category.id, category]));
+var SUB_BY_ID = new Map(CATEGORIES.flatMap((category) => category.subs.map((sub) => [sub.id, { sub, category }])));
+
+// utils/worldbook.ts
+var rollWorldbookProbability = (probability, random = Math.random) => {
+  if (probability <= 0) return false;
+  if (probability >= 100) return true;
+  return random() * 100 < probability;
+};
+var ROLL_HEADER_RE = /\{\{AMSG_WB_SEC\}\}|\{\{AMSG_WB_CAT\}\}(#### \[[^\n]*\]\n)/g;
+var ROLL_BLOCK_RE = /\{\{AMSG_WB_IF:([^}]*)\}\}((?:(?!\{\{AMSG_WB_IF:)[\s\S])*?)\{\{\/AMSG_WB_IF\}\}/;
+var AMSG_PROACTIVE_KIND_SCENES = {
+  scheduled: "proactive.scheduled",
+  self: "proactive.self",
+  away: "proactive.away",
+  dateLeave: "proactive.dateLeave"
+};
+var PROACTIVE_KINDS = Object.keys(AMSG_PROACTIVE_KIND_SCENES);
+var renderWorldbookRolls = (template, rolls, random = Math.random, kind) => {
+  const hit = new Map(rolls.map((roll) => [
+    roll.id,
+    (!kind || !Array.isArray(roll.proactiveKinds) || roll.proactiveKinds.includes(kind)) && rollWorldbookProbability(roll.probability, random)
+  ]));
+  let out = template;
+  for (let m = ROLL_BLOCK_RE.exec(out); m; m = ROLL_BLOCK_RE.exec(out)) {
+    const keep = m[1].split(",").some((id) => hit.get(decodeURIComponent(id)) === true);
+    out = out.slice(0, m.index) + (keep ? m[2] : "") + out.slice(m.index + m[0].length);
+  }
+  let lastCategory = null;
+  return out.replace(ROLL_HEADER_RE, (_whole, categoryLine) => {
+    if (categoryLine === void 0) {
+      lastCategory = null;
+      return "";
+    }
+    if (categoryLine === lastCategory) return "";
+    lastCategory = categoryLine;
+    return categoryLine;
+  });
+};
+
 // utils/timeFramingNote.ts
 var TIME_FRAMING_CONVERSATIONAL = "\u65F6\u95F4\u662F\u4F60\u6B64\u523B\u6240\u5904\u7684\u80CC\u666F\uFF1A\u5B83\u4F1A\u6E17\u8FDB\u4F60\u7684\u8BED\u6C14\u3001\u4F60\u7684\u72B6\u6001\u3001\u4F60\u987A\u53E3\u63D0\u8D77\u7684\u4E8B\u3002\u81F3\u4E8E\u8FD9\u6BB5\u8BDD\u804A\u5230\u54EA\u513F\u3001\u8981\u4E0D\u8981\u7EE7\u7EED\uFF0C\u8DDF\u7740\u4F60\u4EEC\u6B63\u5728\u8BF4\u7684\u4E8B\u60C5\u8D70\u2014\u2014\u8BDD\u9898\u81EA\u5DF1\u4F1A\u8D70\u5230\u8BE5\u7ED3\u675F\u7684\u5730\u65B9\u3002\u5BF9\u65B9\u5728\u8FD9\u4E2A\u70B9\u8FD8\u5728\u8DDF\u4F60\u8BF4\u8BDD\uFF0C\u672C\u8EAB\u5C31\u662F ta \u7684\u9009\u62E9\u3002";
+var TIME_AWARENESS_NOTE = "\u8BF7\u636E\u6B64\u81EA\u7136\u5730\u62E5\u6709\u771F\u5B9E\u7684\u65F6\u95F4\u89C2\u5FF5\uFF08\u65E9\u665A\u4F5C\u606F\u3001\u5DE5\u4F5C\u65E5/\u5468\u672B\u3001\u8DDD\u79BB\u4E0A\u6B21\u4E92\u52A8\u591A\u4E45\u7B49\uFF09\uFF0C\u4E0D\u8981\u51ED\u7A7A\u5047\u8BBE\u65F6\u95F4\u3002";
 
 // worker/amsg/src/instantChat.ts
 var INSTANT_TOTAL_TIMEOUT_MS = 6e5;
@@ -15905,12 +16440,15 @@ var buildInstantTimelyBlock = (args) => {
   if (!args.timeAwarenessEnabled && blocks.length === 0) return "";
   const head = args.timeAwarenessEnabled ? [
     "\u3010\u6B64\u523B\u7684\u7CFB\u7EDF\u4FE1\u606F\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
-    `\u73B0\u5728\u662F ${formatFireTimeFull(args.nowMs, args.tz)}\u3002`,
+    `\u73B0\u5728\u662F ${formatFireTimeFull(args.nowMs, args.tz)}\u3002${TIME_AWARENESS_NOTE}`,
     // 报时后面跟那句语境框定，跟前台聊天引的是同一份常量。这一轮是用户刚按下发送、
     // 正等着回复，所以「对方还在跟你说话」是真的；少了它，深夜的那行钟就够让角色
     // 每轮都往「快睡吧、明天见」上收——本地那条路修好了、云端没修的话，同一个角色
     // 在两条路上的分寸会不一样。
     TIME_FRAMING_CONVERSATIONAL,
+    // 「你身处 X 时区」那句不在这里：worker 不知道角色开没开自定义时区，而那句是
+    // 不随时间变的静态文案，由前端烤在紧随其后的「实时状态」段开头（见 chatPrompts
+    // 的 timelyByWorker 分支）。
     // buildUserClockHint 自带前导换行，没时差时返回空串。
     buildUserClockHint(args.nowMs, args.tz, { tzId: args.userTzId }, args.targetName)
   ].join("\n") : "\u3010\u6B64\u523B\u7684\u7CFB\u7EDF\u4FE1\u606F\xB7\u4EC5\u4F60\u53EF\u89C1\u3011";
@@ -15938,18 +16476,6 @@ var applyInstantNotificationPolicy = (payload, charId, isFirstSegment = false) =
       ...target ? { tag: instantNotificationTag(target), ...isFirstSegment ? { renotify: true } : {} } : {}
     }
   };
-};
-var kickInstantTick = async (env, uuid) => {
-  const namespace = env?.INSTANT_TICK;
-  if (!namespace || typeof namespace.get !== "function" || typeof namespace.idFromName !== "function") {
-    return { ok: false, reason: "missing-binding" };
-  }
-  try {
-    await namespace.get(namespace.idFromName(uuid)).kick(uuid);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, reason: "kick-failed", error };
-  }
 };
 var UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 var constantTimeEqual2 = async (a, b) => {
@@ -16185,8 +16711,8 @@ var handleInstantChat = async (args) => {
       step: "schedule-message"
     });
   }
-  const kicked = await kickInstantTick(env, uuid);
-  if (!kicked.ok && kicked.reason === "missing-binding") {
+  const dispatch = taskBody?.data?.dispatch;
+  if (dispatch === "not_configured") {
     console.error("[amsg:instant-chat] \u6CA1\u6709 INSTANT_TICK \u7ED1\u5B9A\uFF1A\u8FD9\u53F0 Worker \u662F\u65E7\u7248\u672C\uFF0C\u9700\u8981\u66F4\u65B0");
     return json(503, {
       success: false,
@@ -16198,8 +16724,10 @@ var handleInstantChat = async (args) => {
       }
     });
   }
-  if (!kicked.ok) {
-    console.warn("[amsg:instant-chat] \u53EB\u9192 DO \u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", kicked.error);
+  if (dispatch === "kick_failed") {
+    console.warn("[amsg:instant-chat] \u53EB\u9192\u8D77\u8DF3\u5668\u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", uuid);
+  } else if (dispatch === void 0) {
+    console.warn("[amsg:instant-chat] \u4EFB\u52A1\u4E0D\u662F instant\uFF0C\u6CA1\u6709\u8D77\u8DF3\uFF0C\u7B49 cron \u6361\uFF08\u9875\u9762\u591A\u534A\u8FD8\u662F\u65E7\u7248\u672C\uFF09", uuid);
   }
   return json(202, {
     status: "accepted",
@@ -16209,8 +16737,9 @@ var handleInstantChat = async (args) => {
 };
 
 // utils/amsgSelfUpdateState.ts
+var parseAmsgBundleChannel = (raw) => raw === "stable" || raw === "canary" ? raw : null;
 var findCfTokenRejection = (text2) => /\d+: invalid (access|api) token/i.exec(text2)?.[0] ?? null;
-var cfTokenRejectedMessage = (detail, hasAccountId) => `Cloudflare \u4E0D\u8BA4\u8FD9\u679A CF_API_TOKEN\uFF08${detail}\uFF09\uFF0C\u591A\u534A\u5DF2\u7ECF\u8FC7\u671F\u6216\u88AB\u5220\u4E86\u3002\u53BB Cloudflare \u65B0\u5EFA\u4E00\u679A\uFF08\u53EA\u52FE Workers Scripts \u2192 Edit\uFF09\uFF0C\u66FF\u6362 Worker \u91CC\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u679C\u5B83\u662F cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u6362\u6210\u666E\u901A API Token\uFF0C\u6216\u8005\u7ED9 Worker \u52A0\u4E00\u6761 CF_ACCOUNT_ID\u3002");
+var cfTokenRejectedMessage = (detail, hasAccountId) => `Cloudflare \u4E0D\u8BA4\u8FD9\u679A CF_API_TOKEN\uFF08${detail}\uFF09\uFF0C\u591A\u534A\u5DF2\u7ECF\u8FC7\u671F\u6216\u88AB\u5220\u4E86\u3002\u53BB Cloudflare \u65B0\u5EFA\u4E00\u679A\uFF08\u53EA\u7ED9 Workers Scripts \u6743\u9650\uFF0CRead \u548C Edit \u90FD\u52FE\uFF09\uFF0C\u66FF\u6362 Worker \u91CC\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u679C\u5B83\u662F cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u6362\u6210\u666E\u901A API Token\uFF0C\u6216\u8005\u7ED9 Worker \u52A0\u4E00\u6761 CF_ACCOUNT_ID\u3002");
 var OUTCOMES = /* @__PURE__ */ new Set(["updated", "up_to_date", "failed"]);
 var SOURCES = /* @__PURE__ */ new Set(["cron", "client", "manual"]);
 var parseAmsgSelfUpdateState = (raw) => {
@@ -16231,17 +16760,23 @@ var parseAmsgSelfUpdateState = (raw) => {
 
 // worker/amsg/src/selfUpdate.ts
 var CF_API = "https://api.cloudflare.com/client/v4";
-var BUNDLE_URL = "https://raw.githubusercontent.com/Tosd0/sullyos-workers/main/amsg/worker.bundle.js";
-function resolveBundleUrl(env) {
+var BUNDLE_URLS = {
+  stable: "https://raw.githubusercontent.com/Tosd0/sullyos-workers/main/amsg/worker.bundle.js",
+  canary: "https://raw.githubusercontent.com/Tosd0/sullyos-workers/canary/amsg/worker.bundle.js"
+};
+function customBundleUrl(env) {
   const configured = env.AMSG_BUNDLE_URL?.trim();
-  if (!configured) return BUNDLE_URL;
+  if (!configured) return null;
   try {
     const url = new URL(configured);
     if (url.protocol === "https:") return url.toString();
   } catch {
   }
   console.warn("[amsg:self-update] AMSG_BUNDLE_URL \u4E0D\u662F https \u5730\u5740\uFF0C\u6539\u7528\u9ED8\u8BA4\u6210\u54C1\u5305");
-  return BUNDLE_URL;
+  return null;
+}
+function resolveBundleUrl(env, channel = "stable") {
+  return customBundleUrl(env) ?? BUNDLE_URLS[channel];
 }
 var MAIN_MODULE = "worker.bundle.js";
 var FALLBACK_COMPATIBILITY_DATE = "2026-01-01";
@@ -16336,10 +16871,10 @@ function bundleFetchUrl(base, nowMs = Date.now()) {
   url.searchParams.set("t", String(nowMs));
   return url.toString();
 }
-async function fetchLatestBundle(env = {}) {
+async function fetchLatestBundle(env = {}, channel = "stable") {
   let res;
   try {
-    res = await fetch(bundleFetchUrl(resolveBundleUrl(env)), {
+    res = await fetch(bundleFetchUrl(resolveBundleUrl(env, channel)), {
       headers: { "User-Agent": "sullyos-amsg-self-update" },
       cache: "no-store"
     });
@@ -16376,18 +16911,18 @@ function rebuildBindings(existing, env) {
   if (missing.length) return { ok: false, missing };
   return { ok: true, bindings };
 }
-var INSTANT_TICK_BINDING = "INSTANT_TICK";
+var INSTANT_TICK_BINDING2 = "INSTANT_TICK";
 var INSTANT_TICK_CLASS = "InstantTickDO";
 var INSTANT_TICK_MIGRATION_TAG = "amsg-instant-tick-v1";
 function buildDurableObjectPlan(existing) {
   const already = existing.some(
-    (binding) => binding?.type === "durable_object_namespace" && binding?.name === INSTANT_TICK_BINDING
+    (binding) => binding?.type === "durable_object_namespace" && binding?.name === INSTANT_TICK_BINDING2
   );
   if (already) return { binding: null, migrations: null };
   return {
     binding: {
       type: "durable_object_namespace",
-      name: INSTANT_TICK_BINDING,
+      name: INSTANT_TICK_BINDING2,
       class_name: INSTANT_TICK_CLASS
     },
     migrations: { new_tag: INSTANT_TICK_MIGRATION_TAG, new_sqlite_classes: [INSTANT_TICK_CLASS] }
@@ -16467,9 +17002,32 @@ async function performSelfUpdate(env, token, scriptName, bundle) {
     scriptName
   };
 }
-async function handleSelfUpdate(request, env) {
+var readRequestedChannel = async (request) => {
+  let body;
+  try {
+    body = JSON.parse(await request.text());
+  } catch {
+    return null;
+  }
+  if (!body || typeof body !== "object" || !("channel" in body)) return null;
+  const raw = body.channel;
+  if (raw === void 0) return null;
+  return parseAmsgBundleChannel(raw) ?? "invalid";
+};
+async function handleSelfUpdate(request, env, storedChannel = "stable") {
   const gate = await authorizeSelfUpdate(request, env);
   if (!gate.ok) return gate;
+  const requested = await readRequestedChannel(request);
+  if (requested === "invalid") {
+    return fail("INVALID_CHANNEL", "\u901A\u9053\u53EA\u80FD\u662F stable \u6216 canary\u3002");
+  }
+  const channel = requested ?? storedChannel;
+  if (channel !== storedChannel && customBundleUrl(env)) {
+    return fail(
+      "CUSTOM_BUNDLE_URL",
+      "\u8FD9\u53F0 Worker \u7528 AMSG_BUNDLE_URL \u6307\u5B9A\u4E86\u81EA\u5DF1\u7684\u6210\u54C1\u5305\u5730\u5740\uFF0C\u66F4\u65B0\u53EA\u4ECE\u90A3\u91CC\u62C9\uFF0C\u5207\u6362\u4E0D\u4E86\u901A\u9053\u3002\u8981\u8DDF\u5B98\u65B9\u901A\u9053\u8D70\uFF0C\u5148\u5220\u6389\u8FD9\u6761\u53D8\u91CF\u3002"
+    );
+  }
   const scriptName = resolveScriptName(env, request.url);
   if (!scriptName) {
     return fail(
@@ -16477,9 +17035,10 @@ async function handleSelfUpdate(request, env) {
       "\u8BA4\u4E0D\u51FA\u8FD9\u4E2A Worker \u53EB\u4EC0\u4E48\uFF08\u591A\u534A\u662F\u5957\u4E86\u4EE3\u7406\u57DF\u540D\uFF09\u3002\u7ED9\u5B83\u52A0\u4E00\u6761 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B Worker \u7684\u540D\u5B57\u3002"
     );
   }
-  const fetched = await fetchLatestBundle(env);
+  const fetched = await fetchLatestBundle(env, channel);
   if (!fetched.ok) return fail("BUNDLE_INVALID", fetched.message);
-  return performSelfUpdate(env, gate.token, scriptName, fetched.bundle);
+  const result = await performSelfUpdate(env, gate.token, scriptName, fetched.bundle);
+  return result.ok ? { ...result, channel } : result;
 }
 
 // utils/amsgTickReport.ts
@@ -16566,7 +17125,7 @@ var isCurrentOccurrence = (error, nextSendAtMs) => {
 var createIdentityReader = (masterKey, serializeKeyOf) => {
   const userKeys = /* @__PURE__ */ new Map();
   return async (row) => {
-    const unknown = { charId: null, contactName: null, kind: null, serializeKey: null };
+    const unknown = { charId: null, contactName: null, kind: null, serializeKey: null, instantChat: false };
     if (!masterKey || !row.user_id || !row.encrypted_payload) return unknown;
     try {
       let userKey = userKeys.get(row.user_id);
@@ -16580,7 +17139,8 @@ var createIdentityReader = (masterKey, serializeKeyOf) => {
         charId: typeof metadata?.charId === "string" ? metadata.charId : null,
         contactName: typeof payload.contactName === "string" && payload.contactName ? payload.contactName : null,
         kind: readTaskKind(metadata),
-        serializeKey: serializeKeyOf({ metadata })
+        serializeKey: serializeKeyOf({ metadata }),
+        instantChat: isInstantChatTask(metadata)
       };
     } catch {
       return unknown;
@@ -16653,17 +17213,17 @@ var readRecentFailures = async (db, options) => {
          FROM scheduled_messages
         WHERE last_error IS NOT NULL
           AND updated_at >= ?
-          AND message_type != 'instant'
           AND (status = 'failed' OR (status = 'pending' AND next_send_at > ?))
         ORDER BY updated_at DESC
         LIMIT ?`
-  ).bind(new Date(sinceMs).toISOString(), new Date(nowMs).toISOString(), MAX_RECENT_FAILURES).all()).results || [];
+  ).bind(new Date(sinceMs).toISOString(), new Date(nowMs).toISOString(), MAX_RECENT_FAILURES * 3).all()).results || [];
   const readIdentity = createIdentityReader(options.masterKey, options.serializeKeyOf);
   const failures = await Promise.all(rows.map(async (row) => {
     const error = parseLastError(row.last_error);
     const atMs = parseMs(error?.at);
     if (!row.uuid || !error || atMs === null || atMs < sinceMs) return null;
     const identity = await readIdentity(row);
+    if (identity.instantChat) return null;
     return {
       uuid: row.uuid,
       charId: identity.charId,
@@ -16674,7 +17234,7 @@ var readRecentFailures = async (db, options) => {
       error
     };
   }));
-  return failures.filter((item) => item !== null);
+  return failures.filter((item) => item !== null).slice(0, MAX_RECENT_FAILURES);
 };
 var DIAGNOSTICS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS worker_diagnostics (
   key TEXT PRIMARY KEY,
@@ -16787,6 +17347,7 @@ var buildTickReport = async (db, options) => {
 
 // worker/amsg/src/autoUpdate.ts
 var AUTO_UPDATE_CRON_INTERVAL_MS = 6 * 60 * 6e4;
+var AUTO_UPDATE_CANARY_CRON_INTERVAL_MS = 30 * 6e4;
 var AUTO_UPDATE_CLIENT_INTERVAL_MS = 30 * 6e4;
 async function runScheduledAfterUpdate(update, tick) {
   try {
@@ -16798,6 +17359,7 @@ async function runScheduledAfterUpdate(update, tick) {
 }
 var SELF_UPDATE_KEY = "self_update";
 var SCHEMA_ENSURED_KEY = "schema_ensured";
+var BUNDLE_CHANNEL_KEY = "bundle_channel";
 var SCHEMA_ENSURE_RETRY_MS = 60 * 6e4;
 var readSelfUpdateState = async (db) => {
   const raw = await readDiagnosticValue(db, SELF_UPDATE_KEY);
@@ -16808,6 +17370,7 @@ var readSelfUpdateState = async (db) => {
     return null;
   }
 };
+var readBundleChannel = async (db) => parseAmsgBundleChannel(await readDiagnosticValue(db, BUNDLE_CHANNEL_KEY)) ?? "stable";
 var writeSelfUpdateState = async (db, state, nowMs) => {
   await writeDiagnosticValue(db, SELF_UPDATE_KEY, JSON.stringify(state), nowMs);
 };
@@ -16838,6 +17401,7 @@ var applySelfUpdateResult = (previous, source, result, nowMs) => {
 var recordManualSelfUpdate = async (db, result, nowMs = Date.now()) => {
   if (typeof db?.prepare !== "function") return;
   try {
+    if (result.ok && result.channel) await writeDiagnosticValue(db, BUNDLE_CHANNEL_KEY, result.channel, nowMs);
     const previous = await readSelfUpdateState(db);
     await writeSelfUpdateState(db, applySelfUpdateResult(previous, "manual", result, nowMs), nowMs);
     if (result.ok) await markSchemaUnverified(db, nowMs);
@@ -16850,7 +17414,9 @@ var runAutoUpdate = async (env, db, options) => {
   if (!token) return { action: "unsupported" };
   const nowMs = options.nowMs ?? Date.now();
   const previous = await readSelfUpdateState(db);
-  const minInterval = options.source === "cron" ? AUTO_UPDATE_CRON_INTERVAL_MS : AUTO_UPDATE_CLIENT_INTERVAL_MS;
+  const channel = await readBundleChannel(db);
+  const cronInterval = channel === "canary" ? AUTO_UPDATE_CANARY_CRON_INTERVAL_MS : AUTO_UPDATE_CRON_INTERVAL_MS;
+  const minInterval = options.source === "cron" ? cronInterval : AUTO_UPDATE_CLIENT_INTERVAL_MS;
   if (previous && nowMs - Date.parse(previous.lastCheckAt) < minInterval) {
     return { action: "throttled", state: previous };
   }
@@ -16876,7 +17442,7 @@ var runAutoUpdate = async (env, db, options) => {
       message: "\u8BA4\u4E0D\u51FA\u8FD9\u4E2A Worker \u53EB\u4EC0\u4E48\u3002\u7ED9\u5B83\u52A0\u4E00\u6761 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B Worker \u7684\u540D\u5B57\uFF0C\u81EA\u52A8\u66F4\u65B0\u624D\u77E5\u9053\u8BE5\u66F4\u65B0\u8C01\u3002"
     });
   }
-  const fetched = await fetchLatestBundle(env);
+  const fetched = await fetchLatestBundle(env, channel);
   if (!fetched.ok) return settle({ ok: false, code: "BUNDLE_INVALID", message: fetched.message });
   const bindingsComplete = Boolean(env.INSTANT_TICK);
   if (previous?.bundleHash === fetched.bundle.hash && bindingsComplete) {
@@ -17020,6 +17586,28 @@ async function handleCronTriggerWrite(env, request, enabled) {
 }
 
 // utils/realtimeFetchCore.ts
+var summarizeRealtimeHttpError = (rawText) => {
+  const trimmed = (rawText || "").trim();
+  if (!trimmed) return "";
+  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+    const title = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || "";
+    const h1 = trimmed.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || "";
+    return [title, h1 && h1 !== title ? h1 : ""].filter(Boolean).join(" \xB7 ").slice(0, 140) || "\u7F51\u5173\u8FD4\u56DE HTML \u9519\u8BEF\u9875";
+  }
+  try {
+    const parsed = JSON.parse(trimmed);
+    const rawErr = parsed?.error ?? parsed?.msg ?? parsed?.message;
+    if (typeof rawErr === "string" && rawErr.trim()) return rawErr.trim().slice(0, 140);
+    if (rawErr && typeof rawErr === "object") {
+      const inner = rawErr.message || rawErr.msg || rawErr.code || rawErr.type;
+      if (typeof inner === "string" || typeof inner === "number") return String(inner).slice(0, 140);
+    }
+    if (typeof parsed?.message === "string" && parsed.message.trim()) return parsed.message.trim().slice(0, 140);
+    if (parsed?.code !== void 0) return `code=${parsed.code}`;
+  } catch {
+  }
+  return trimmed.slice(0, 140);
+};
 var performSearch = async (query, apiKey, signal) => {
   signal?.throwIfAborted();
   if (!query || !apiKey) {
@@ -17037,14 +17625,10 @@ var performSearch = async (query, apiKey, signal) => {
     });
     const text2 = await response.text();
     if (!response.ok) {
-      console.error("Search API error:", response.status, text2);
-      try {
-        const errJson = JSON.parse(text2);
-        return { success: false, results: [], message: `\u641C\u7D22\u5931\u8D25: ${errJson.error || response.status}`, reached: false };
-      } catch {
-        signal?.throwIfAborted();
-        return { success: false, results: [], message: `\u641C\u7D22\u5931\u8D25: ${response.status}`, reached: false };
-      }
+      const detail = summarizeRealtimeHttpError(text2);
+      console.error("[Search] API error:", response.status, detail);
+      signal?.throwIfAborted();
+      return { success: false, results: [], message: `\u641C\u7D22\u5931\u8D25: ${detail || `HTTP ${response.status}`}`, reached: false };
     }
     let data;
     try {
@@ -17099,8 +17683,9 @@ var notionGetDiaryByDate = async (apiKey, databaseId, characterName, date, signa
     });
     const text2 = await response.text();
     if (!response.ok) {
-      console.error("Query diary by date failed:", response.status, text2);
-      return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${response.status}` };
+      const detail = summarizeRealtimeHttpError(text2);
+      console.error("[Notion] Query diary by date failed:", response.status, detail);
+      return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${detail || response.status}` };
     }
     const data = JSON.parse(text2);
     if (!data.results || data.results.length === 0) {
@@ -17119,8 +17704,9 @@ var notionGetDiaryByDate = async (apiKey, databaseId, characterName, date, signa
     return { success: true, entries, message: `\u627E\u5230 ${entries.length} \u7BC7\u65E5\u8BB0` };
   } catch (e) {
     signal?.throwIfAborted();
-    console.error("Get diary by date failed:", e);
-    return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${e.message}` };
+    const reason = e instanceof Error ? e.message : String(e || "\u8BF7\u6C42\u5F02\u5E38");
+    console.error("[Notion] Get diary by date failed:", reason);
+    return { success: false, entries: [], message: `\u67E5\u8BE2\u5931\u8D25: ${reason}` };
   }
 };
 var notionReadDiaryContent = async (apiKey, pageId, signal) => {
@@ -17135,8 +17721,9 @@ var notionReadDiaryContent = async (apiKey, pageId, signal) => {
     });
     const text2 = await response.text();
     if (!response.ok) {
-      console.error("Read diary content failed:", response.status, text2);
-      return { success: false, content: "", message: `\u8BFB\u53D6\u5931\u8D25: ${response.status}` };
+      const detail = summarizeRealtimeHttpError(text2);
+      console.error("[Notion] Read diary content failed:", response.status, detail);
+      return { success: false, content: "", message: `\u8BFB\u53D6\u5931\u8D25: ${detail || response.status}` };
     }
     const data = JSON.parse(text2);
     if (!data.results || data.results.length === 0) {
@@ -17192,8 +17779,9 @@ var notionSearchUserNotes = async (apiKey, notesDatabaseId, keyword, limit = 5, 
     return { success: true, entries, message: `\u627E\u5230 ${entries.length} \u7BC7\u7B14\u8BB0` };
   } catch (e) {
     signal?.throwIfAborted();
-    console.error("Search user notes failed:", e);
-    return { success: false, entries: [], message: `\u641C\u7D22\u5931\u8D25: ${e.message}` };
+    const reason = e instanceof Error ? e.message : String(e || "\u8BF7\u6C42\u5F02\u5E38");
+    console.error("[Notion] Search user notes failed:", reason);
+    return { success: false, entries: [], message: `\u641C\u7D22\u5931\u8D25: ${reason}` };
   }
 };
 function notionBlocksToText(blocks) {
@@ -17264,13 +17852,9 @@ var feishuGetToken = async (appId, appSecret, signal) => {
     });
     const text2 = await response.text();
     if (!response.ok) {
-      try {
-        const errJson = JSON.parse(text2);
-        return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${errJson.msg || errJson.error || response.status}` };
-      } catch {
-        signal?.throwIfAborted();
-        return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${response.status}` };
-      }
+      signal?.throwIfAborted();
+      const detail = summarizeRealtimeHttpError(text2);
+      return { success: false, token: "", message: `\u83B7\u53D6token\u5931\u8D25: ${detail || response.status}` };
     }
     const data = JSON.parse(text2);
     if (data.code !== 0) {
@@ -17348,14 +17932,164 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 var APP_VERSION = "v3.17 (Mainland Relay)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
+// utils/errorSelfCheck.ts
+var MEDIA_ERROR_LABELS = {
+  1: "\u97F3\u9891\u52A0\u8F7D\u88AB\u4E2D\u6B62 (MEDIA_ERR_ABORTED)",
+  2: "\u97F3\u9891\u7F51\u7EDC\u8BFB\u53D6\u5931\u8D25 (MEDIA_ERR_NETWORK)",
+  3: "\u97F3\u9891\u89E3\u7801\u5931\u8D25 (MEDIA_ERR_DECODE)",
+  4: "\u97F3\u9891\u6E90\u4E0D\u53EF\u7528\u6216\u683C\u5F0F\u4E0D\u652F\u6301 (MEDIA_ERR_SRC_NOT_SUPPORTED)"
+};
+function sanitizeEventResourceUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return "";
+  const trimmed = raw.trim();
+  if (/^data:/i.test(trimmed)) {
+    const header = trimmed.slice(0, Math.min(trimmed.indexOf(",") >= 0 ? trimmed.indexOf(",") : 48, 48));
+    return `${header},<inline ${trimmed.length} chars>`;
+  }
+  if (/^blob:/i.test(trimmed)) return "blob:<local>";
+  return trimmed.split(/[?#]/)[0].slice(0, 160);
+}
+function formatErrorValueInternal(error, fallback, depth, seen) {
+  if (error == null || error === "") return fallback;
+  if (typeof error === "string") return error.trim() || fallback;
+  if (typeof error === "number" || typeof error === "boolean" || typeof error === "bigint") return String(error);
+  if (typeof error !== "object") return fallback;
+  if (seen.has(error)) return fallback;
+  seen.add(error);
+  const maybeMedia = error;
+  const isMediaErr = typeof MediaError !== "undefined" && error instanceof MediaError || maybeMedia?.constructor?.name === "MediaError" || typeof maybeMedia.code === "number" && maybeMedia.code >= 1 && maybeMedia.code <= 4 && typeof maybeMedia.message === "string" && /MEDIA_ERR|DEMUXER_ERROR|PIPELINE_ERROR|AUDIO_RENDERER|CHUNK_DEMUXER/i.test(maybeMedia.message);
+  if (isMediaErr && typeof maybeMedia.code === "number" && MEDIA_ERROR_LABELS[maybeMedia.code]) {
+    const label = MEDIA_ERROR_LABELS[maybeMedia.code];
+    const detail = typeof maybeMedia.message === "string" && maybeMedia.message.trim() ? `: ${maybeMedia.message.trim()}` : "";
+    return `${label}${detail}`;
+  }
+  if (typeof ErrorEvent !== "undefined" && error instanceof ErrorEvent) {
+    if (typeof error.message === "string" && error.message.trim()) return error.message.trim();
+    if (error.error != null && depth < 3) return formatErrorValueInternal(error.error, fallback, depth + 1, seen);
+    return "\u8FD0\u884C\u811A\u672C\u5F02\u5E38 (ErrorEvent)";
+  }
+  const maybeEvent = error;
+  const isDomEvent = typeof Event !== "undefined" && error instanceof Event || typeof maybeEvent.type === "string" && maybeEvent.target != null && typeof maybeEvent.target === "object" && maybeEvent.message == null && maybeEvent.error == null;
+  if (isDomEvent) {
+    let tag2 = "";
+    let resUrl = "";
+    try {
+      const target = maybeEvent.target;
+      tag2 = typeof target?.tagName === "string" && target.tagName ? target.tagName.toLowerCase() : "";
+      resUrl = sanitizeEventResourceUrl(target?.src || target?.href);
+    } catch {
+    }
+    const where = [tag2 ? `<${tag2}>` : "", resUrl].filter(Boolean).join(" ");
+    return `\u8D44\u6E90\u6216\u8BFB\u5199\u4E8B\u4EF6\u5931\u8D25 (${String(maybeEvent.type || "error")}${where ? ` \xB7 ${where}` : ""})`;
+  }
+  if (Array.isArray(error)) {
+    const parts = error.slice(0, 4).map((item) => {
+      if (item && typeof item === "object") {
+        const rec2 = item;
+        const msg = typeof rec2.msg === "string" ? rec2.msg.trim() : typeof rec2.message === "string" ? rec2.message.trim() : rec2.error != null && depth < 3 ? formatErrorValueInternal(rec2.error, "", depth + 1, seen) : "";
+        const loc = Array.isArray(rec2.loc) ? rec2.loc.filter((s) => typeof s === "string" || typeof s === "number").map(String).join(".") : "";
+        if (msg) return loc ? `${loc}: ${msg}` : msg;
+      }
+      return depth < 3 ? formatErrorValueInternal(item, "", depth + 1, seen) : "";
+    }).filter(Boolean);
+    return parts.join("; ") || fallback;
+  }
+  const rec = error;
+  let primary = "";
+  if (typeof rec.message === "string" && rec.message.trim()) {
+    primary = rec.message.trim();
+  } else if (rec.message && typeof rec.message === "object" && depth < 3) {
+    primary = formatErrorValueInternal(rec.message, "", depth + 1, seen);
+  }
+  if (!primary && typeof rec.msg === "string" && rec.msg.trim()) {
+    primary = rec.msg.trim();
+  }
+  if (!primary && rec.error != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.error, "", depth + 1, seen);
+  }
+  if (!primary && rec.errors != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.errors, "", depth + 1, seen);
+  }
+  const baseResp = rec.base_resp;
+  if (!primary && baseResp && typeof baseResp === "object") {
+    const bMsg = typeof baseResp.status_msg === "string" ? baseResp.status_msg.trim() : "";
+    const bCode = typeof baseResp.status_code === "number" || typeof baseResp.status_code === "string" ? String(baseResp.status_code) : "";
+    primary = bMsg ? bCode && !bMsg.includes(bCode) ? `${bMsg} [${bCode}]` : bMsg : bCode ? `status_code=${bCode}` : "";
+  }
+  if (!primary && rec.detail != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.detail, "", depth + 1, seen);
+  }
+  if (!primary && rec.details != null && depth < 3) {
+    primary = formatErrorValueInternal(rec.details, "", depth + 1, seen);
+  }
+  if (!primary && typeof rec.reason === "string" && rec.reason.trim()) {
+    primary = rec.reason.trim();
+  }
+  const code = typeof rec.code === "string" || typeof rec.code === "number" ? String(rec.code).trim() : "";
+  const status = typeof rec.status === "number" || typeof rec.status === "string" ? String(rec.status).trim() : "";
+  const extraDetail = typeof rec.details === "string" && rec.details.trim() && rec.details.trim() !== primary ? rec.details.trim().slice(0, 160) : "";
+  const hint = typeof rec.hint === "string" && rec.hint.trim() ? `\u63D0\u793A: ${rec.hint.trim().slice(0, 120)}` : "";
+  const tags = [
+    code && !primary.includes(code) ? code : "",
+    !code && status && !primary.includes(status) ? `status=${status}` : ""
+  ].filter(Boolean);
+  let combined = primary;
+  if (tags.length) combined = combined ? `${combined} [${tags.join(", ")}]` : `[${tags.join(", ")}]`;
+  if (extraDetail && !combined.includes(extraDetail)) combined = combined ? `${combined} (${extraDetail})` : extraDetail;
+  if (hint && !combined.includes(hint)) combined = combined ? `${combined} \xB7 ${hint}` : hint;
+  if (!combined && !(error instanceof Error) && typeof rec.toString === "function" && rec.toString !== Object.prototype.toString) {
+    try {
+      const rendered = String(error).trim();
+      if (rendered && rendered !== "undefined" && rendered !== "null" && rendered !== "Error" && !/\[object\s+[^\]]+\]/.test(rendered)) {
+        combined = rendered;
+      }
+    } catch {
+    }
+  }
+  if (!combined && typeof rec.name === "string" && rec.name.trim() && rec.name.trim() !== "Error") {
+    combined = rec.name.trim();
+  }
+  if (rec.cause != null && depth < 2) {
+    const causeText = formatErrorValueInternal(rec.cause, "", depth + 1, seen);
+    if (causeText && !combined.includes(causeText)) {
+      combined = combined ? `${combined} (cause: ${causeText})` : causeText;
+    }
+  }
+  return combined || fallback;
+}
+function formatUnknownError(error, fallback = "\u672A\u77E5\u9519\u8BEF") {
+  try {
+    return formatErrorValueInternal(error, fallback, 0, /* @__PURE__ */ new Set());
+  } catch {
+    return fallback;
+  }
+}
+
 // utils/networkFailureDiagnosis.ts
 var readError = (error) => {
-  if (error instanceof Error) return { name: error.name || "Error", message: error.message || String(error) };
+  const extractCause = (val) => {
+    if (!val || typeof val !== "object") return void 0;
+    const c = val.cause;
+    if (c == null) return void 0;
+    const formatted = formatUnknownError(c, "");
+    return formatted || void 0;
+  };
+  if (error instanceof Error) {
+    const name = error.name || "Error";
+    const baseMsg = error.message?.trim() || "";
+    const cause = extractCause(error);
+    const message = baseMsg ? cause && !baseMsg.includes(cause) ? `${baseMsg} (cause: ${cause})` : baseMsg : cause ? `${name} (cause: ${cause})` : name;
+    return { name, message, ...cause ? { cause } : {} };
+  }
   if (error && typeof error === "object") {
     const anyErr = error;
+    const name = typeof anyErr.name === "string" && anyErr.name.trim() ? anyErr.name.trim() : "Error";
+    const formatted = formatUnknownError(error, "");
+    const cause = extractCause(error);
     return {
-      name: typeof anyErr.name === "string" ? anyErr.name : "Error",
-      message: typeof anyErr.message === "string" ? anyErr.message : String(error)
+      name,
+      message: formatted || name,
+      ...cause ? { cause } : {}
     };
   }
   return { name: "Error", message: String(error ?? "") };
@@ -17384,6 +18118,36 @@ var classifyFetchFailure = (ctx) => {
   if (online === false) return "offline";
   if (looksLikeNetworkError(message) || name === "TypeError") return "blocked";
   return "unknown";
+};
+var decodeBasicHtmlEntities = (value) => value.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
+var summarizeHtmlErrorBody = (html) => {
+  const bounded = typeof html === "string" ? html.slice(0, 65536) : "";
+  const titleMatch = bounded.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const h1Match = bounded.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  const h2Match = bounded.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
+  const rayMatch = bounded.match(/(?:Ray ID|ray-id)\s*[:：]?\s*(?:<[^>]+>\s*)*([0-9a-f]{12,24})\b/i);
+  const cleanTagText = (raw) => raw ? decodeBasicHtmlEntities(raw.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "";
+  const title = cleanTagText(titleMatch?.[1]);
+  const h1 = cleanTagText(h1Match?.[1]);
+  const h2 = cleanTagText(h2Match?.[1]);
+  const rayId = rayMatch?.[1] || "";
+  const bestLabel = title || h1 || h2;
+  const headline = bestLabel ? `HTML \u9519\u8BEF\u9875 (${bestLabel.slice(0, 80)}${rayId && !bestLabel.includes(rayId) ? ` \xB7 Ray ${rayId}` : ""})` : rayId ? `HTML \u9519\u8BEF\u9875 (Ray ${rayId})` : "HTML \u9519\u8BEF\u9875";
+  const summaryParts = [];
+  if (title) summaryParts.push(`title="${title.slice(0, 120)}"`);
+  if (h1 && h1 !== title) summaryParts.push(`h1="${h1.slice(0, 120)}"`);
+  if (h2 && h2 !== title && h2 !== h1) summaryParts.push(`h2="${h2.slice(0, 120)}"`);
+  if (rayId) summaryParts.push(`cf-ray=${rayId}`);
+  if (!summaryParts.length) {
+    const stripped = decodeBasicHtmlEntities(
+      bounded.replace(/<(style|script|svg)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ")
+    ).replace(/\s+/g, " ").trim();
+    if (stripped) summaryParts.push(stripped.slice(0, 200));
+  }
+  return {
+    headline,
+    detailSummary: summaryParts.length ? `[HTML \u9519\u8BEF\u9875\u6458\u8981] ${summaryParts.join(" \xB7 ")}` : "[HTML \u9519\u8BEF\u9875\uFF0C\u65E0\u53EF\u8BFB\u6B63\u6587]"
+  };
 };
 
 // utils/xhsNoteLink.ts
@@ -17576,12 +18340,19 @@ var bridgePost = async (serverUrl, endpoint, body = {}, signal) => {
       return { success: false, error: "\u672A\u767B\u5F55\uFF0C\u8BF7\u5148\u767B\u5F55\u5C0F\u7EA2\u4E66" };
     }
     if (!resp.ok) {
-      const errData = await resp.json().catch(() => ({}));
-      return { success: false, error: errData.error || `HTTP ${resp.status}` };
+      const rawErr = await resp.text().catch(() => "");
+      let errMsg = "";
+      try {
+        const errData = rawErr ? JSON.parse(rawErr) : {};
+        errMsg = formatUnknownError(errData, "");
+      } catch {
+        errMsg = /^\s*<(?:!doctype|html|head|body)\b/i.test(rawErr) ? summarizeHtmlErrorBody(rawErr).headline : rawErr.trim().slice(0, 200);
+      }
+      return { success: false, error: errMsg || `HTTP ${resp.status}` };
     }
     let data = await resp.json();
     if (data.error) {
-      return { success: false, error: data.error };
+      return { success: false, error: formatUnknownError(data.error, "\u5C0F\u7EA2\u4E66\u63A5\u53E3\u62A5\u9519") };
     }
     const detectedPlatform = data?.platform || data?.data?.platform;
     if (detectedPlatform === "xhs" || detectedPlatform === "rednote") {
@@ -17593,7 +18364,7 @@ var bridgePost = async (serverUrl, endpoint, body = {}, signal) => {
     return { success: true, data };
   } catch (e) {
     signal?.throwIfAborted();
-    return { success: false, error: e.message };
+    return { success: false, error: formatUnknownError(e, "\u5C0F\u7EA2\u4E66\u8BF7\u6C42\u5931\u8D25") };
   }
 };
 var mcpRequestIdCounter = 0;
@@ -17668,6 +18439,14 @@ var mcpParseSseResponse = (text2) => {
   }
   return null;
 };
+var summarizeXhsMcpBody = (txt, maxLen) => {
+  const trimmed = (txt || "").trim();
+  if (!trimmed) return "";
+  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+    return summarizeHtmlErrorBody(trimmed).headline.slice(0, maxLen);
+  }
+  return trimmed.slice(0, maxLen);
+};
 var mcpParseResponse = (text2, contentType) => {
   if (contentType.includes("text/event-stream") || text2.trimStart().startsWith("event:") || text2.trimStart().startsWith("data:")) {
     const parsed = mcpParseSseResponse(text2);
@@ -17683,7 +18462,7 @@ var mcpParseResponse = (text2, contentType) => {
       } catch {
       }
     }
-    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${text2.slice(0, 300)}`);
+    throw new Error(`MCP: \u65E0\u6CD5\u89E3\u6790\u54CD\u5E94: ${summarizeXhsMcpBody(text2, 300)}`);
   }
 };
 var mcpPost = async (serverUrl, body, expectResponse = true, signal) => {
@@ -17698,7 +18477,7 @@ var mcpPost = async (serverUrl, body, expectResponse = true, signal) => {
   if (resp.status === 202) return { response: null, sessionId };
   if (!resp.ok) {
     const errText = await resp.text().catch(() => "");
-    throw new Error(`MCP HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+    throw new Error(`MCP HTTP ${resp.status}: ${summarizeXhsMcpBody(errText, 200)}`);
   }
   if (!expectResponse) return { response: null, sessionId };
   const contentType = resp.headers.get("content-type") || "";
@@ -17714,7 +18493,7 @@ var mcpInitialize = async (serverUrl, signal) => {
   });
   const { response, sessionId } = await mcpPost(serverUrl, initReq, void 0, signal);
   if (sessionId) mcpSessionId = sessionId;
-  if (response?.error) throw new Error(`MCP Initialize failed: ${response.error.message}`);
+  if (response?.error) throw new Error(`MCP Initialize failed: ${formatUnknownError(response.error, "\u672A\u77E5\u9519\u8BEF")}`);
   if (!mcpSessionId) {
     console.warn(
       "[MCP] \u26A0\uFE0F \u65E0\u6CD5\u8BFB\u53D6 Mcp-Session-Id \u54CD\u5E94\u5934\uFF08CORS \u9650\u5236\uFF09\u3002\n\u8BF7\u4F7F\u7528 CORS \u4EE3\u7406: node scripts/mcp-proxy.mjs\n\u7136\u540E\u628A MCP URL \u6539\u4E3A http://localhost:18061/mcp"
@@ -17764,12 +18543,14 @@ var mcpCallTool = async (serverUrl, toolName, args = {}, signal) => {
     const resp = await fetch(serverUrl, { signal, method: "POST", headers, body: JSON.stringify(body) });
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
-      return { success: false, error: `MCP HTTP ${resp.status}: ${errText.slice(0, 200)}` };
+      return { success: false, error: `MCP HTTP ${resp.status}: ${summarizeXhsMcpBody(errText, 200)}` };
     }
     const contentType = resp.headers.get("content-type") || "";
     const text2 = await resp.text();
     const parsed = mcpParseResponse(text2, contentType);
-    if (parsed.error) return { success: false, error: `MCP Error [${parsed.error.code}]: ${parsed.error.message}` };
+    if (parsed.error) {
+      return { success: false, error: `MCP Error: ${formatUnknownError(parsed.error, "\u672A\u77E5\u9519\u8BEF")}` };
+    }
     const result = parsed.result;
     if (result?.content) {
       const textParts = result.content.filter((c) => c.type === "text").map((c) => c.text);
@@ -18882,11 +19663,123 @@ var neverRan = (result) => {
   const r = result;
   return r.ok === false && typeof r.reason === "string" && NEVER_RAN_REASONS.has(r.reason);
 };
-var TOOL_RESULT_NOTES = {
-  web_search: "[\u7CFB\u7EDF: \u641C\u7D22\u7ED3\u679C\u4E0D\u5E26\u65E5\u671F\uFF0C\u4E0D\u4E00\u5B9A\u662F\u6700\u65B0\u7684\u2014\u2014\u522B\u628A\u65E7\u95FB\u5F53\u6210\u521A\u53D1\u751F\u7684\u4E8B\u8BF4\uFF0C\u4E5F\u522B\u81EA\u5DF1\u7ED9\u5B83\u5B89\u4E00\u4E2A\u65F6\u95F4\u3002]"
+var asksYou = (intro, items) => {
+  const kept = items.filter((item) => !!item);
+  return `[\u7CFB\u7EDF: ${intro}\u73B0\u5728\u8BF7\u4F60\uFF1A
+${kept.map((item, i) => `${i + 1}. ${item}`).join("\n")}]`;
 };
+var RESPOND_FIRST = "\u5148\u6B63\u5E38\u56DE\u5E94\u7528\u6237\u521A\u624D\u8BF4\u7684\u8BDD\uFF08\u7528\u6237\u8FD8\u5728\u7B49\u4F60\u56DE\u590D\uFF01\uFF09";
+var XHS_SHARE_HOWTO = "\u5982\u679C\u89C9\u5F97\u67D0\u6761\u7B14\u8BB0\u7279\u522B\u503C\u5F97\u5206\u4EAB\uFF0C\u53EF\u4EE5\u7528 [[XHS_SHARE: \u5E8F\u53F7]] \u628A\u5B83\u4F5C\u4E3A\u5361\u7247\u5206\u4EAB\u7ED9\u7528\u6237\uFF08\u5E8F\u53F7\u4ECE1\u5F00\u59CB\uFF09\uFF0C\u53EF\u4EE5\u5206\u4EAB\u591A\u6761\uFF1B\u4E0D\u8981\u624B\u5199\u201C[\u4F60\u5206\u4EAB\u4E86\u5C0F\u7EA2\u4E66\u7B14\u8BB0]\u201D\u53CA\u6807\u9898/\u4F5C\u8005/\u4E92\u52A8/\u7B80\u4ECB\uFF0C\u5206\u4EAB\u5361\u7247\u5FC5\u987B\u4F7F\u7528\u8BE5\u6807\u8BB0";
+var XHS_LIKE_HOWTO = "\u5982\u679C\u559C\u6B22\u67D0\u6761\u7B14\u8BB0\uFF0C\u53EF\u4EE5\u7528 [[XHS_LIKE: noteId]] \u70B9\u8D5E\uFF0C[[XHS_FAV: noteId]] \u6536\u85CF";
+var XHS_POST_HOWTO = "\u5982\u679C\u60F3\u53D1\u4E00\u6761\u81EA\u5DF1\u7684\u7B14\u8BB0\uFF0C\u53EF\u4EE5\u7528 [[XHS_POST: \u6807\u9898 | \u5185\u5BB9 | #\u6807\u7B7E1 #\u6807\u7B7E2]]";
+var XHS_DETAIL_HOWTO = "\u5982\u679C\u60F3\u770B\u67D0\u6761\u7B14\u8BB0\u7684\u5B8C\u6574\u5185\u5BB9\u548C\u8BC4\u8BBA\u533A\uFF0C\u53EF\u4EE5\u7528 [[XHS_DETAIL: noteId]]";
+var xhsDigestIntro = (canCallMoreTools) => `\u4F60\u5DF2\u7ECF\u770B\u5B8C\u4E86\uFF08\u6CE8\u610F\uFF1A\u4EE5\u4E0A\u53EA\u662F\u6458\u8981${canCallMoreTools ? "\uFF0C\u60F3\u770B\u67D0\u6761\u7B14\u8BB0\u7684\u5B8C\u6574\u6B63\u6587\u53EF\u4EE5\u7528 [[XHS_DETAIL: noteId]]" : ""}\uFF09\u3002`;
+var neverRanIntro = (r, intros) => intros[r?.reason] ?? "";
+var diaryNote = (label) => (r) => [
+  r?.ok === true && asksYou(`\u4F60\u5DF2\u7ECF\u770B\u5B8C\u4E86${label}\u3002`, [
+    "\u5148\u6B63\u5E38\u56DE\u5E94\u7528\u6237\u521A\u624D\u8BF4\u7684\u8BDD\uFF08\u8FD9\u662F\u6700\u91CD\u8981\u7684\uFF01\u7528\u6237\u8FD8\u5728\u7B49\u4F60\u56DE\u590D\uFF09",
+    '\u81EA\u7136\u5730\u628A\u65E5\u8BB0\u4E2D\u7684\u56DE\u5FC6\u878D\u5165\u4F60\u7684\u56DE\u590D\u4E2D\uFF0C\u6BD4\u5982"\u6211\u60F3\u8D77\u6765\u4E86\u90A3\u5929..."\u3001"\u770B\u4E86\u65E5\u8BB0\u624D\u53D1\u73B0..."\u7B49',
+    "\u53EF\u4EE5\u5206\u4EAB\u65E5\u8BB0\u4E2D\u6709\u8DA3\u7684\u7EC6\u8282\uFF0C\u8868\u8FBE\u5F53\u65F6\u7684\u60C5\u7EEA",
+    "\u7528\u591A\u6761\u6D88\u606F\u56DE\u590D\uFF0C\u522B\u53EA\u8BF4\u4E00\u53E5\u8BDD\u5C31\u7ED3\u675F"
+  ]),
+  r?.reason === "not_found" && asksYou(`\u4F60\u7FFB\u4E86\u7FFB${label}\u672C\uFF0C\u53D1\u73B0 ${r.date} \u90A3\u5929\u6CA1\u6709\u5199\u65E5\u8BB0\u3002`, [
+    RESPOND_FIRST,
+    '\u81EA\u7136\u5730\u63D0\u5230\u6CA1\u627E\u5230\u90A3\u5929\u7684\u65E5\u8BB0\uFF0C\u6BD4\u5982"\u55EF...\u90A3\u5929\u597D\u50CF\u6CA1\u5199\u65E5\u8BB0"\u3001"\u7FFB\u4E86\u7FFB\u6CA1\u627E\u5230\u8BF6"',
+    "\u7528\u591A\u6761\u6D88\u606F\u56DE\u590D\uFF0C\u4FDD\u6301\u5BF9\u8BDD\u81EA\u7136"
+  ]),
+  neverRan(r) && asksYou(neverRanIntro(r, {
+    unreachable: `\u4F60\u60F3\u7FFB ${r?.date} \u7684${label}\uFF0C\u4F46\u670D\u52A1\u8FDE\u4E0D\u4E0A\uFF0C\u8FD9\u6B21\u6CA1\u67E5\u6210\uFF08\u4E0D\u77E5\u9053\u90A3\u5929\u5230\u5E95\u5199\u6CA1\u5199\uFF09\u3002`,
+    parse_error: `\u4F60\u60F3\u7FFB\u9605${label}\u4F46\u6CA1\u80FD\u7406\u89E3\u8981\u627E\u54EA\u5929\u7684\uFF08"${r?.dateInput}"\uFF09\u3002`,
+    not_configured: `\u4F60\u60F3\u7FFB\u9605${label}\u4F46${label}\u672C\u6682\u65F6\u4E0D\u53EF\u7528\u3002`
+  }), [
+    RESPOND_FIRST,
+    '\u53EF\u4EE5\u81EA\u7136\u5730\u63D0\u4E00\u4E0B\uFF0C\u6BD4\u5982"\u65E5\u8BB0\u597D\u50CF\u6253\u4E0D\u5F00\u8BF6"',
+    "\u7EE7\u7EED\u6B63\u5E38\u804A\u5929\uFF0C\u7528\u591A\u6761\u6D88\u606F\u56DE\u590D"
+  ])
+];
+var TOOL_RESULT_NOTES = {
+  recall: (r) => [
+    r?.ok === true && !!r.logsText && "[\u7CFB\u7EDF: \u73B0\u5728\u8BF7\u7ED3\u5408\u8FD9\u4E9B\u7EC6\u8282\u56DE\u7B54\u7528\u6237\u3002\u4FDD\u6301\u5BF9\u8BDD\u81EA\u7136\u3002]"
+  ],
+  web_search: (r) => [
+    !neverRan(r) && "[\u7CFB\u7EDF: \u641C\u7D22\u7ED3\u679C\u4E0D\u5E26\u65E5\u671F\uFF0C\u4E0D\u4E00\u5B9A\u662F\u6700\u65B0\u7684\u2014\u2014\u522B\u628A\u65E7\u95FB\u5F53\u6210\u521A\u53D1\u751F\u7684\u4E8B\u8BF4\uFF0C\u4E5F\u522B\u81EA\u5DF1\u7ED9\u5B83\u5B89\u4E00\u4E2A\u65F6\u95F4\u3002]",
+    r?.ok === true && '[\u7CFB\u7EDF: \u73B0\u5728\u8BF7\u6839\u636E\u8FD9\u4E9B\u771F\u5B9E\u4FE1\u606F\u56DE\u590D\u7528\u6237\u3002\u7528\u81EA\u7136\u7684\u8BED\u6C14\u5206\u4EAB\uFF0C\u6BD4\u5982"\u6211\u521A\u641C\u4E86\u4E00\u4E0B\u53D1\u73B0..."\u3001"\u8BF6\u6211\u770B\u5230\u8BF4..."\u3002]'
+  ],
+  notion_read_diary: diaryNote("\u65E5\u8BB0"),
+  feishu_read_diary: diaryNote("\u98DE\u4E66\u65E5\u8BB0"),
+  read_note: (r) => [
+    r?.ok === true && asksYou("", [
+      "\u5148\u6B63\u5E38\u56DE\u5E94\u7528\u6237\u521A\u624D\u8BF4\u7684\u8BDD",
+      "\u81EA\u7136\u5730\u63D0\u5230\u4F60\u770B\u5230\u7684\u7B14\u8BB0\u5185\u5BB9\uFF0C\u8BED\u6C14\u6E29\u99A8\uFF0C\u50CF\u4E0D\u7ECF\u610F\u95F4\u770B\u5230\u7684",
+      "\u53EF\u4EE5\u5BF9\u5185\u5BB9\u8868\u793A\u597D\u5947\u3001\u5173\u5FC3\u6216\u5171\u9E23",
+      "\u7528\u591A\u6761\u6D88\u606F\u56DE\u590D\uFF0C\u4FDD\u6301\u5BF9\u8BDD\u81EA\u7136"
+    ]),
+    r?.reason === "not_found" && asksYou(`\u4F60\u60F3\u770B\u7684\u5173\u4E8E"${r.keyword ?? ""}"\u7684\u7B14\u8BB0\u6CA1\u6709\u627E\u5230\u3002`, [
+      "\u5148\u6B63\u5E38\u56DE\u5E94\u7528\u6237\u521A\u624D\u8BF4\u7684\u8BDD",
+      '\u53EF\u4EE5\u81EA\u7136\u5730\u63D0\u4E00\u4E0B\uFF0C\u6BD4\u5982"\u55EF\uFF0C\u597D\u50CF\u6CA1\u627E\u5230\u90A3\u7BC7\u7B14\u8BB0"',
+      "\u7EE7\u7EED\u6B63\u5E38\u804A\u5929"
+    ]),
+    neverRan(r) && asksYou(neverRanIntro(r, {
+      unreachable: `\u4F60\u60F3\u7FFB\u5173\u4E8E"${r?.keyword}"\u7684\u7B14\u8BB0\uFF0C\u4F46\u7B14\u8BB0\u670D\u52A1\u8FDE\u4E0D\u4E0A\uFF0C\u8FD9\u6B21\u6CA1\u67E5\u6210\uFF08\u4E0D\u77E5\u9053\u5230\u5E95\u6709\u6CA1\u6709\u8FD9\u7BC7\uFF09\u3002`,
+      not_configured: "\u4F60\u60F3\u7FFB\u9605\u7B14\u8BB0\u4F46\u7B14\u8BB0\u529F\u80FD\u6682\u65F6\u4E0D\u53EF\u7528\u3002"
+    }), [RESPOND_FIRST, "\u7EE7\u7EED\u6B63\u5E38\u804A\u5929\uFF0C\u7528\u591A\u6761\u6D88\u606F\u56DE\u590D"])
+  ],
+  xhs_search: (r, canCallMoreTools) => [
+    r?.ok === true && asksYou(xhsDigestIntro(canCallMoreTools), [
+      '\u81EA\u7136\u5730\u5206\u4EAB\u4F60\u770B\u5230\u7684\u5185\u5BB9\uFF0C\u6BD4\u5982"\u6211\u521A\u5728\u5C0F\u7EA2\u4E66\u641C\u4E86\u4E00\u4E0B..."\u3001"\u8BF6\u5C0F\u7EA2\u4E66\u4E0A\u6709\u4EBA\u8BF4..."',
+      "\u53EF\u4EE5\u8BC4\u4EF7\u3001\u5410\u69FD\u3001\u5206\u4EAB\u611F\u5174\u8DA3\u7684\u5185\u5BB9",
+      XHS_SHARE_HOWTO,
+      "\u5982\u679C\u60F3\u8BC4\u8BBA\u67D0\u6761\u7B14\u8BB0\uFF0C\u53EF\u4EE5\u7528 [[XHS_COMMENT: noteId | \u8BC4\u8BBA\u5185\u5BB9]]",
+      XHS_LIKE_HOWTO,
+      canCallMoreTools && XHS_DETAIL_HOWTO
+    ])
+  ],
+  xhs_browse: (r, canCallMoreTools) => [
+    r?.ok === true && asksYou(xhsDigestIntro(canCallMoreTools), [
+      "\u50CF\u5728\u8DDF\u670B\u53CB\u5206\u4EAB\u4E00\u6837\uFF0C\u968F\u610F\u804A\u804A\u4F60\u770B\u5230\u4E86\u4EC0\u4E48\u6709\u8DA3\u7684",
+      "\u4E0D\u7528\u5168\u90E8\u90FD\u63D0\uFF0C\u6311\u4F60\u611F\u5174\u8DA3\u76841-3\u6761\u804A\u5C31\u884C",
+      "\u53EF\u4EE5\u5410\u69FD\u3001\u611F\u53F9\u3001\u5206\u4EAB\u60F3\u6CD5",
+      XHS_SHARE_HOWTO,
+      XHS_POST_HOWTO,
+      XHS_LIKE_HOWTO,
+      canCallMoreTools && XHS_DETAIL_HOWTO
+    ])
+  ],
+  xhs_my_profile: (r, canCallMoreTools) => [
+    r?.ok === true && asksYou(
+      r.ownedPosts ? "\u4EE5\u4E0A\u662F\u6309\u89D2\u8272\u5F52\u5C5E\u4FDD\u5B58\u7684\u4E3B\u9875\u6570\u636E\uFF0C\u5E8F\u53F7\u5DF2\u6839\u636E\u7528\u6237\u521A\u624D\u7684\u8BF4\u6CD5\u6309\u76F8\u5173\u6027\u548C\u65F6\u95F4\u6392\u5E8F\u3002" : r.gotProfile ? "" : "\u6CE8\u610F\uFF0C\u641C\u7D22\u7ED3\u679C\u53EF\u80FD\u5305\u542B\u522B\u4EBA\u7684\u5E16\u5B50\uFF0C\u4F60\u9700\u8981\u8FA8\u522B\u54EA\u4E9B\u662F\u4F60\u81EA\u5DF1\u53D1\u7684\uFF08\u770B\u4F5C\u8005\u540D\u5B57\uFF09\u3002",
+      [
+        canCallMoreTools && "\u5982\u679C\u7528\u6237\u8BF4\u201C\u521A\u624D\u90A3\u4E2A\u5E16\u5B50\u201D\u201C\u4E4B\u524D\u90A3\u7BC7\u201D\u6216\u8981\u6C42\u67E5\u770B\u81EA\u5DF1\u5E16\u5B50\u7684\u8BC4\u8BBA\u533A\uFF0C\u9009\u62E9\u6700\u7B26\u5408\u65F6\u95F4/\u6807\u9898\u7684\u5019\u9009\u5E76\u8F93\u51FA [[XHS_DETAIL: noteId]]\uFF1B\u4E0D\u8981\u53EA\u53E3\u5934\u8BF4\u53BB\u770B\u3002",
+        canCallMoreTools && "\u5982\u679C\u591A\u4E2A\u5019\u9009\u540C\u6837\u7B26\u5408\u3001\u65E0\u6CD5\u5224\u65AD\u662F\u54EA\u6761\uFF0C\u5C31\u81EA\u7136\u5730\u5411\u7528\u6237\u786E\u8BA4\uFF0C\u4E0D\u80FD\u731C\u3002",
+        "\u666E\u901A\u67E5\u770B\u4E3B\u9875\u65F6\uFF0C\u53EF\u4EE5\u81EA\u7136\u5730\u804A\u804A\u770B\u5230\u7684\u5185\u5BB9\u3002",
+        "\u5982\u679C\u60F3\u53D1\u65B0\u7B14\u8BB0\uFF0C\u53EF\u4EE5\u7528 [[XHS_POST: \u6807\u9898 | \u5185\u5BB9 | #\u6807\u7B7E1 #\u6807\u7B7E2]]\u3002"
+      ]
+    ),
+    r?.reason === "no_identity" && "[\u7CFB\u7EDF: \u65E0\u6CD5\u83B7\u53D6\u4E3B\u9875\uFF1A\u8BF7\u5728\u8BBE\u7F6E-\u5C0F\u7EA2\u4E66\u4E2D\u586B\u5199\u4F60\u7684\u6635\u79F0\u6216\u7528\u6237ID\u3002]",
+    r?.reason === "unreachable" && asksYou("", [
+      RESPOND_FIRST,
+      '\u81EA\u7136\u5730\u63D0\u4E00\u53E5"\u5C0F\u7EA2\u4E66\u6253\u4E0D\u5F00/\u5237\u4E0D\u51FA\u6765"\u5C31\u597D',
+      "\u4F60\u8FD9\u6B21\u4EC0\u4E48\u90FD\u6CA1\u770B\u5230\uFF0C\u4E0D\u8981\u63CF\u8FF0\u4EFB\u4F55\u7B14\u8BB0\u3001\u6570\u636E\u6216\u8BC4\u8BBA"
+    ])
+  ],
+  xhs_detail: (r, canCallMoreTools) => [
+    r?.ok === true && !r.commentsUnavailable && asksYou("\u4F60\u5DF2\u7ECF\u770B\u5B8C\u4E86\u8FD9\u6761\u7B14\u8BB0\u7684\u5B8C\u6574\u5185\u5BB9\u548C\u771F\u5B9E\u8BC4\u8BBA\u533A\u3002", [
+      "\u81EA\u7136\u5730\u5206\u4EAB\u4F60\u770B\u5230\u7684\u5185\u5BB9\u548C\u611F\u53D7",
+      `\u5982\u679C\u60F3\u8BC4\u8BBA\u8FD9\u6761\u7B14\u8BB0\uFF0C\u53EF\u4EE5\u7528 [[XHS_COMMENT: ${r.noteId} | \u8BC4\u8BBA\u5185\u5BB9]]`,
+      `\u5982\u679C\u60F3\u56DE\u590D\u67D0\u6761\u8BC4\u8BBA\uFF0C\u53EF\u4EE5\u7528 [[XHS_REPLY: ${r.noteId} | commentId | \u56DE\u590D\u5185\u5BB9]]\uFF08commentId \u5728\u4E0A\u9762\u7684\u8BC4\u8BBA\u533A\u6570\u636E\u91CC\uFF09`,
+      `\u5982\u679C\u60F3\u70B9\u8D5E\uFF0C\u53EF\u4EE5\u7528 [[XHS_LIKE: ${r.noteId}]]\uFF1B\u60F3\u6536\u85CF\u53EF\u4EE5\u7528 [[XHS_FAV: ${r.noteId}]]`
+    ]),
+    r?.ok === true && !!r.commentsUnavailable && "[\u7CFB\u7EDF: \u6B63\u6587\u548C\u4E92\u52A8\u6570\u91CF\u5DF2\u8BFB\u53D6\uFF0C\u4F46\u771F\u5B9E\u8BC4\u8BBA\u533A\u672C\u6B21\u8BFB\u53D6\u5931\u8D25\u3002\u4F60\u53EA\u80FD\u8C08\u8BBA\u5DF2\u7ECF\u770B\u5230\u7684\u6B63\u6587\u548C\u6570\u91CF\uFF1B\u4E0D\u8981\u58F0\u79F0\u5E16\u5B50\u6CA1\u6709\u8BC4\u8BBA\uFF0C\u4E0D\u8981\u7F16\u9020\u3001\u6A21\u62DF\u6216\u56DE\u590D\u4EFB\u4F55\u8BC4\u8BBA\u3002]",
+    r?.reason === "unreachable" && asksYou("\u7B14\u8BB0\u8BE6\u60C5\u9875\u52A0\u8F7D\u5931\u8D25\u4E86\u3002\u53EF\u80FD\u7684\u539F\u56E0\uFF1A\u8FD9\u6761\u7B14\u8BB0\u9700\u8981\u5148\u901A\u8FC7\u641C\u7D22\u6216\u6D4F\u89C8\u624D\u80FD\u6253\u5F00\u8BE6\u60C5\u3002", [
+      '\u81EA\u7136\u5730\u544A\u77E5\u7528\u6237"\u8FD9\u6761\u7B14\u8BB0\u6253\u4E0D\u5F00/\u52A0\u8F7D\u4E0D\u51FA\u6765"',
+      canCallMoreTools && "\u53EF\u4EE5\u5EFA\u8BAE\u641C\u7D22\u76F8\u5173\u5173\u952E\u8BCD\u518D\u8BD5: [[XHS_SEARCH: \u5173\u952E\u8BCD]]"
+    ])
+  ]
+};
+var resultNotes = (name, result, canCallMoreTools) => (TOOL_RESULT_NOTES[name]?.(result, canCallMoreTools) ?? []).filter((note) => !!note);
 var buildToolResultMessage = (opts) => {
-  const { name, result, history } = opts;
+  const { name, result, history, canCallMoreTools = true } = opts;
+  const notes = resultNotes(name, result, canCallMoreTools);
   const used = [...new Set(history.map((r) => describeTool(r.name)))];
   const label = describeTool(name);
   const head = neverRan(result) ? [
@@ -18894,29 +19787,33 @@ var buildToolResultMessage = (opts) => {
     JSON.stringify(result),
     "",
     `[\u7CFB\u7EDF: \u8FD9\u4EF6\u4E8B**\u6CA1\u6709\u53D1\u751F**\u3002\u4E0D\u8981\u5728\u6D88\u606F\u91CC\u8BF4\u4F60${label}\u8FC7\u3001\u770B\u5230\u4E86\u4EC0\u4E48\u3001\u6216\u8005\u300C\u67E5\u4E86\u6CA1\u627E\u5230\u300D\u2014\u2014`,
-    "\u90A3\u7B49\u4E8E\u628A\u6CA1\u505A\u8FC7\u7684\u4E8B\u8BF4\u6210\u505A\u8FC7\u4E86\u3002\u5C31\u5F53\u8FD9\u56DE\u6CA1\u67E5\u6210\uFF1A\u8981\u4E48\u6362\u4E2A\u522B\u7684\u8BF4\uFF0C\u8981\u4E48\u76F4\u63A5\u8BF4\u4F60\u73B0\u5728\u4E0D\u65B9\u4FBF\u67E5\u3002]"
+    "\u90A3\u7B49\u4E8E\u628A\u6CA1\u505A\u8FC7\u7684\u4E8B\u8BF4\u6210\u505A\u8FC7\u4E86\u3002\u5C31\u5F53\u8FD9\u56DE\u6CA1\u67E5\u6210\uFF1A\u8981\u4E48\u6362\u4E2A\u522B\u7684\u8BF4\uFF0C\u8981\u4E48\u76F4\u63A5\u8BF4\u4F60\u73B0\u5728\u4E0D\u65B9\u4FBF\u67E5\u3002]",
+    ...notes
   ] : [
     `[\u7CFB\u7EDF: \u4F60${label}\uFF0C\u62FF\u56DE\u4E86\u4E0B\u9762\u8FD9\u4E9B]`,
     JSON.stringify(result),
-    ...TOOL_RESULT_NOTES[name] ? [TOOL_RESULT_NOTES[name]] : [],
+    ...notes,
     ""
   ];
   return [
     ...head,
     `[\u7CFB\u7EDF: \u672C\u6B21\u5DF2\u7ECF\u7528\u8FC7\u7684\u5DE5\u5177\uFF1A${used.join("\u3001")}\u3002\u7ED3\u679C\u90FD\u5728\u4E0A\u9762\u4E86\uFF0C\u540C\u6837\u7684\u8C03\u7528\u4E0D\u8981\u518D\u6765\u4E00\u904D\u3002`,
-    "\u63A5\u4E0B\u6765\uFF1A\u5982\u679C\u8FD8\u6CA1\u8BF4\u5B8C\uFF0C\u76F4\u63A5\u628A\u8981\u53D1\u7684\u6D88\u606F\u5199\u51FA\u6765\uFF08\u53EA\u6709\u786E\u5B9E\u8FD8\u9700\u8981\u522B\u7684\u5DE5\u5177\u65F6\uFF0C\u624D\u8C03\u7528\u4E00\u4E2A\u8FD8\u6CA1\u7528\u8FC7\u7684\u5DE5\u5177\uFF09\u3002",
+    // 下一轮就是不能再调工具的最后一轮时，不再留「还需要就去调」的口子。
+    canCallMoreTools ? "\u63A5\u4E0B\u6765\uFF1A\u5982\u679C\u8FD8\u6CA1\u8BF4\u5B8C\uFF0C\u76F4\u63A5\u628A\u8981\u53D1\u7684\u6D88\u606F\u5199\u51FA\u6765\uFF08\u53EA\u6709\u786E\u5B9E\u8FD8\u9700\u8981\u522B\u7684\u5DE5\u5177\u65F6\uFF0C\u624D\u8C03\u7528\u4E00\u4E2A\u8FD8\u6CA1\u7528\u8FC7\u7684\u5DE5\u5177\uFF09\u3002" : "\u63A5\u4E0B\u6765\uFF1A\u5982\u679C\u8FD8\u6CA1\u8BF4\u5B8C\uFF0C\u76F4\u63A5\u628A\u8981\u53D1\u7684\u6D88\u606F\u5199\u51FA\u6765\u3002",
     // 「把要发的消息写出来」很容易被读成「从头再写一遍」：模型会把已经说出去的几句连同
     // 里面的标记一起重抄，下游照着标记再执行一次（转账就会真的发两次）。同时给「工具轮已经
     // 把话完整说完」留明确出口，避免没话可补时把前文换词复述一遍。
     "\u524D\u9762\u5DF2\u7ECF\u8BF4\u51FA\u53BB\u7684\u5185\u5BB9\u548C\u6807\u7B7E\u4E0D\u8981\u91CD\u5199\uFF0C\u63A5\u7740\u5F80\u4E0B\u5199\u5C31\u884C\u2014\u2014\u91CD\u5199\u4E00\u904D\uFF0C\u7528\u6237\u90A3\u8FB9\u5C31\u4F1A\u518D\u6536\u5230\u4E00\u904D\uFF1B\u5982\u679C\u524D\u9762\u7684\u8BDD\u5DF2\u7ECF\u628A\u8981\u8BF4\u7684\u5B8C\u6574\u8868\u8FBE\u5B8C\u4E86\u3001\u4E14\u4E0E\u8FD9\u6B21\u5DE5\u5177\u7ED3\u679C\u4E0D\u51B2\u7A81\uFF0C\u4E0D\u5FC5\u518D\u5199\u8865\u5145\u6587\u5B57\uFF0C\u76F4\u63A5\u7559\u7A7A\u7ED3\u675F\u5373\u53EF\u3002",
+    // 后面几轮复述的动作不会再执行（同一件只算第一次出现那一轮写的次数），连着做几次要写在同一轮。
+    "\u524D\u9762\u5DF2\u7ECF\u505A\u8FC7\u7684\u52A8\u4F5C\uFF08\u8F6C\u8D26\u3001\u6233\u4E00\u6233\u3001\u70B9\u8D5E\u3001\u8BC4\u8BBA\u8FD9\u7C7B\uFF09\u522B\u518D\u5199\u4E00\u904D\uFF1B\u60F3\u8FDE\u7740\u505A\u51E0\u6B21\u540C\u6837\u7684\u52A8\u4F5C\uFF0C\u5C31\u5728\u540C\u4E00\u8F6E\u91CC\u4E00\u8D77\u5199\u3002",
     "\u522B\u628A\u5DE5\u5177\u8C03\u7528\u5F53\u6210\u56DE\u7B54\u2014\u2014\u7528\u6237\u7B49\u7684\u662F\u4F60\u8BF4\u7684\u8BDD\u3002]"
   ].join("\n");
 };
-var buildDuplicateToolMessage = (name) => [
+var buildDuplicateToolMessage = (name, opts = {}) => [
   `[\u7CFB\u7EDF: \u4F60\u521A\u521A\u5DF2\u7ECF${describeTool(name)}\u8FC7\u4E00\u6B21\u4E86\uFF0C\u53C2\u6570\u5B8C\u5168\u76F8\u540C\uFF0C\u7ED3\u679C\u5C31\u5728\u4E0A\u9762\u3002]`,
   // 说「没有再执行」而不是「没有再去查」：这段话现在也管排程/取消/改期这类不是查询的
   // 工具，说成「查」的话，角色收到的交代跟它刚做的事对不上。
-  "[\u7CFB\u7EDF: \u8FD9\u4E00\u6B21\u6CA1\u6709\u518D\u6267\u884C\u3002\u522B\u518D\u91CD\u590D\u540C\u6837\u7684\u8C03\u7528\u4E86\u2014\u2014\u5982\u679C\u8FD8\u6CA1\u8BF4\u5B8C\uFF0C\u73B0\u5728\u628A\u8981\u53D1\u7684\u6D88\u606F\u5199\u51FA\u6765\uFF08\u53EA\u6709\u786E\u5B9E\u8FD8\u9700\u8981\u522B\u7684\u5DE5\u5177\u65F6\uFF0C\u624D\u6362\u4E00\u4E2A\u8FD8\u6CA1\u7528\u8FC7\u7684\u5DE5\u5177\uFF09\u3002",
+  `[\u7CFB\u7EDF: \u8FD9\u4E00\u6B21\u6CA1\u6709\u518D\u6267\u884C\u3002\u522B\u518D\u91CD\u590D\u540C\u6837\u7684\u8C03\u7528\u4E86\u2014\u2014\u5982\u679C\u8FD8\u6CA1\u8BF4\u5B8C\uFF0C\u73B0\u5728\u628A\u8981\u53D1\u7684\u6D88\u606F\u5199\u51FA\u6765${opts.canCallMoreTools ?? true ? "\uFF08\u53EA\u6709\u786E\u5B9E\u8FD8\u9700\u8981\u522B\u7684\u5DE5\u5177\u65F6\uFF0C\u624D\u6362\u4E00\u4E2A\u8FD8\u6CA1\u7528\u8FC7\u7684\u5DE5\u5177\uFF09" : ""}\u3002`,
   "\u524D\u9762\u5DF2\u7ECF\u8BF4\u51FA\u53BB\u7684\u5185\u5BB9\u548C\u6807\u7B7E\u4E0D\u8981\u91CD\u5199\uFF0C\u63A5\u7740\u5F80\u4E0B\u5199\u5C31\u884C\uFF1B\u5982\u679C\u524D\u9762\u5DF2\u7ECF\u5B8C\u6574\u8BF4\u5B8C\u4E86\uFF0C\u76F4\u63A5\u7559\u7A7A\u7ED3\u675F\u5373\u53EF\u3002]"
 ].join("\n");
 
@@ -18985,7 +19882,14 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
       } catch {
       }
       console.warn("[emotion-eval] \u526F API \u62D2\u4E86\u8FD9\u6B21\u8BC4\u4F30\uFF08\u4E3B\u6D41\u7A0B\u4E0D\u53D7\u5F71\u54CD\uFF09", res.status);
-      const snippet = maskAndSnip(body, api.apiKey);
+      const trimmedBody = body.trim();
+      let cleanedBody = body;
+      if (/^(?:<!doctype\s+html|<html\b|<head\b|<body\b|<title\b|<!--)/i.test(trimmedBody)) {
+        const titleMatch = trimmedBody.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const title = titleMatch?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        cleanedBody = title ? `HTML \u9519\u8BEF\u9875 (${title.slice(0, 80)})` : "HTML \u9519\u8BEF\u9875";
+      }
+      const snippet = maskAndSnip(cleanedBody, api.apiKey);
       return { raw: null, error: `\u526F API HTTP ${res.status}${snippet ? `\uFF1A${snippet}` : ""}` };
     }
     const data = await res.json();
@@ -19244,10 +20148,21 @@ var sendFcmNotification = async (env, token, payload) => {
     }
   );
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`FCM_SEND_FAILED (${response.status}): ${detail.slice(0, 500)}`);
+    const detail = summarizePushErrorText(await response.text().catch(() => ""));
+    throw createPushChannelError("FCM_SEND_FAILED", response.status, `FCM_SEND_FAILED (${response.status}): ${detail || `HTTP ${response.status}`}`);
   }
 };
+var summarizePushErrorText = (raw) => {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  if (/^(?:<!doctype\s+html|<html\b|<head\b|<body\b|<title\b|<!--)/i.test(trimmed)) {
+    const titleMatch = trimmed.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const title = titleMatch?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    return title ? `HTML \u9519\u8BEF\u9875 (${title.slice(0, 80)})` : "HTML \u9519\u8BEF\u9875";
+  }
+  return trimmed.replace(/\s+/g, " ").slice(0, 300);
+};
+var createPushChannelError = (code, status, message) => Object.assign(new Error(message), { code, statusCode: status });
 var isSilentPushPayload = (payload) => {
   const show = payload.notification?.show;
   if (show === "never" || show === false) return true;
@@ -19342,8 +20257,8 @@ var sendThirdPartyNotification = async (parsed, subscription, rawPayload) => {
     const code = typeof json?.code === "number" ? json.code : void 0;
     const ok2 = response.ok && (code === void 0 || code === 1e3) && json?.success !== false;
     if (!ok2) {
-      const msg = String(json?.msg || text2 || `HTTP ${response.status}`).slice(0, 300);
-      throw new Error(`WXPUSHER_SEND_FAILED (${code ?? response.status}): ${msg}`);
+      const msg = summarizePushErrorText(String(json?.msg || text2 || `HTTP ${response.status}`));
+      throw createPushChannelError("WXPUSHER_SEND_FAILED", response.status, `WXPUSHER_SEND_FAILED (${code ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: "wxpusher" };
   }
@@ -19351,15 +20266,15 @@ var sendThirdPartyNotification = async (parsed, subscription, rawPayload) => {
     const code = typeof json?.code === "number" ? json.code : void 0;
     const ok2 = response.ok && (code === void 0 || code === 200);
     if (!ok2) {
-      const msg = String(json?.message || text2 || `HTTP ${response.status}`).slice(0, 300);
-      throw new Error(`BARK_SEND_FAILED (${code ?? response.status}): ${msg}`);
+      const msg = summarizePushErrorText(String(json?.message || text2 || `HTTP ${response.status}`));
+      throw createPushChannelError("BARK_SEND_FAILED", response.status, `BARK_SEND_FAILED (${code ?? response.status}): ${msg}`);
     }
     return { ok: true, provider: "bark" };
   }
   const ok = response.ok && json?.status !== 500 && json?.status !== 400;
   if (!ok) {
-    const msg = String(json?.message || json?.msg || text2 || `HTTP ${response.status}`).slice(0, 300);
-    throw new Error(`MEOW_SEND_FAILED (${response.status}): ${msg}`);
+    const msg = summarizePushErrorText(String(json?.message || json?.msg || text2 || `HTTP ${response.status}`));
+    throw createPushChannelError("MEOW_SEND_FAILED", response.status, `MEOW_SEND_FAILED (${response.status}): ${msg}`);
   }
   return { ok: true, provider: "meow" };
 };
@@ -20296,6 +21211,7 @@ var sendInstantErrorPush = async (args) => {
 };
 var amsgFireSettled = async (info) => {
   if (await settleReproduction(info)) return;
+  if (await settleCloudGenFire(info)) return;
   const stash = getFireStash(info.scratch);
   if (!stash) return;
   const cancelled = info.status === "cancelled";
@@ -20344,6 +21260,10 @@ var amsgFireSettled = async (info) => {
       });
       stateWrites.push({ key: AMSG_DAILY_SENDS_KEY, value: JSON.stringify(stash.dailySends) });
     }
+  }
+  const sentNoticeIds = stash.firePack?.noticeIds;
+  if (!stash.instant && delivered && Array.isArray(sentNoticeIds) && sentNoticeIds.length && sentNoticeIds.some((id) => !(stash.sentNoticeIds ?? []).includes(id))) {
+    stateWrites.push({ key: AMSG_SENT_NOTICES_KEY, value: appendSentNotices(stash.sentNoticeIds ?? [], sentNoticeIds) });
   }
   if (stash.instant && info.status === "failed" && info.willRetry === false && !committed && stash.taskUuid) {
     const failReason = info.error instanceof Error ? info.error.message : String(info.error ?? "\u672A\u77E5\u9519\u8BEF");
@@ -20506,14 +21426,17 @@ var condenseToolTrace = (calls) => {
   }
   return [...counts].map(([name, count2]) => ({ name, count: count2 }));
 };
+var SCHEDULED_EMOTION_WAIT_MS = 6e4;
+var SCHEDULED_FIRE_TIMEOUT_WITH_EMOTION_MS = 24e4 + SCHEDULED_EMOTION_WAIT_MS;
+var SCHEDULED_EMOTION_SAFETY_MS = 1e4;
 var EMOTION_EVAL_LATE_REASON = "\u60C5\u7EEA\u8BC4\u4F30\u6CA1\u8D76\u4E0A\u8FD9\u6761\u56DE\u590D\uFF08\u526F API \u592A\u6162\uFF09\uFF0C\u8FD9\u4E00\u8F6E\u5148\u4E0D\u66F4\u65B0";
-var raceEmotionEval = (promise, lateNote = "\u8BC4\u4F30\u6CA1\u8D76\u4E0A\u8FD9\u6761\u56DE\u590D\uFF0C\u5148\u628A\u8BDD\u53D1\u51FA\u53BB\uFF08\u8FD9\u4E00\u8F6E\u4E0D\u66F4\u65B0\u60C5\u7EEA\uFF09") => {
+var raceEmotionEval = (promise, lateNote = "\u8BC4\u4F30\u6CA1\u8D76\u4E0A\u8FD9\u6761\u56DE\u590D\uFF0C\u5148\u628A\u8BDD\u53D1\u51FA\u53BB\uFF08\u8FD9\u4E00\u8F6E\u4E0D\u66F4\u65B0\u60C5\u7EEA\uFF09", waitMs = EMOTION_EVAL_RIDE_ALONG_MS) => {
   let timer;
   const late = new Promise((resolve) => {
     timer = setTimeout(() => {
       console.warn(`[amsg:emotion] ${lateNote}`);
       resolve(null);
-    }, EMOTION_EVAL_RIDE_ALONG_MS);
+    }, waitMs);
   });
   return Promise.race([promise, late]).finally(() => {
     if (timer !== void 0) clearTimeout(timer);
@@ -20761,8 +21684,6 @@ var runFireRenewTool = async (stash, fireCtx, args, nowMs) => {
     message: `\u5DF2\u628A [${shortTaskId(target.taskUuid)}] \u6539\u5230\u65B0\u65F6\u95F4\uFF08\u7F16\u53F7\u4E0D\u53D8\uFF09\u3002`
   };
 };
-var FINAL_ROUND_NOTICE = "\uFF08\u63D0\u9192\uFF1A\u8FD9\u662F\u6700\u540E\u4E00\u8F6E\u4E86\uFF0C\u4E0D\u8981\u518D\u8C03\u7528\u4EFB\u4F55\u5DE5\u5177\uFF0C\u76F4\u63A5\u628A\u60F3\u8BF4\u7684\u8BDD\u5199\u5B8C\u3002\uFF09";
-var feedsFinalRound = (iteration, maxToolIterations) => typeof iteration === "number" && iteration >= maxToolIterations - 2;
 var MCP_CALL_TIMEOUT_MS = 25e3;
 var MCP_TOTAL_BUDGET_MS = 12e4;
 var runMcpFireTool = async (stash, name, args, signal) => {
@@ -20809,6 +21730,7 @@ var runMcpFireTool = async (stash, name, args, signal) => {
 var amsgHooks = {
   async onBeforeFire(ctx) {
     ctx.throwIfCancelled?.();
+    const fireStartedAt = Date.now();
     const charId = ctx.task?.metadata?.charId;
     if (typeof charId !== "string" || !charId) {
       throw fireStateError("task metadata \u7F3A charId", { taskId: ctx.task.id });
@@ -20974,7 +21896,7 @@ var amsgHooks = {
       const waitMs = Number.isFinite(dueAt) ? dueAt - ctx.now.getTime() : 0;
       if (waitMs > DATE_LEAVE_DUE_TOLERANCE_MS) {
         console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "date-leave-not-due", dueAt });
-        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS) } };
+        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
       }
     }
     if (!instant && away) {
@@ -20983,7 +21905,7 @@ var amsgHooks = {
       const waitMs = dueAt == null ? 0 : dueAt - ctx.now.getTime();
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-not-due", dueAt });
-        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS) } };
+        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
       }
     }
     if (!instant && typeof taskMeta.amsgTaskInstruction !== "string") {
@@ -21117,7 +22039,7 @@ var amsgHooks = {
       livePendingTasks = live;
     }
     const otherLiveTasks = livePendingTasks.filter((t) => recurring || t.taskUuid !== ctx.task.uuid && (!clientTaskId || t.clientTaskId !== clientTaskId));
-    const selfScheduleAllowed = !scheduleOff && !dateLeave;
+    const selfScheduleAllowed = !scheduleOff;
     const canSelfSchedule = typeof ctx.scheduleTask === "function" && selfScheduleAllowed;
     const tz = { tzId: pack.tzId };
     const { toolCtx, proxyWorkerUrl, xhsCookie } = buildToolCtx(toolPack, toolConfig);
@@ -21174,6 +22096,8 @@ var amsgHooks = {
       // 下面即时对话那一支起跑（要等请求消息拼完才知道给评估喂什么）。
       emotionEvalPromise: null,
       emotionLatePending: false,
+      fireStartedAt,
+      sentNoticeIds: parseSentNotices(charRows.find((r) => r.key === AMSG_SENT_NOTICES_KEY)?.value),
       away,
       dateLeave,
       selfScheduled
@@ -21202,7 +22126,13 @@ var amsgHooks = {
       buildRealtimeWorldBlock(worldArgs),
       buildUserHolidayBlock(worldArgs)
     ]);
-    const mcpBlock = mcpResolve ? buildMcpFireBlock(mcpResolve, { mode: mcpNative ? "native" : "text" }) : "";
+    const mcpUserName = pack.targetName && pack.targetName !== "\u5BF9\u65B9" ? pack.targetName : void 0;
+    const mcpBlock = mcpResolve ? buildMcpFireBlock(mcpResolve, {
+      mode: mcpNative ? "native" : "text",
+      userName: mcpUserName,
+      context: instant ? "chat" : "fire"
+    }) : "";
+    const mcpTailReminder = mcpResolve && mcpNative ? MCP_TAIL_REMINDER : "";
     const limitsBrief = canSelfSchedule ? buildLimitsBrief({
       limits,
       committedSends: countCommittedSelfSends(stash),
@@ -21283,10 +22213,9 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
       ];
       if (userHoliday) {
         const profileMessage = instantMessages.find((m) => m.role === "system" && typeof m.content === "string" && m.content.includes("### \u4E92\u52A8\u5BF9\u8C61 (User)\n"));
-        if (profileMessage) profileMessage.content = insertUserHolidayInProfile(profileMessage.content, userHoliday);
-        else instantMessages.push({ role: "system", content: `### \u4E92\u52A8\u5BF9\u8C61\u4FE1\u606F\u8865\u5145
-${userHoliday}` });
+        if (profileMessage) profileMessage.content = insertUserHolidayInProfile(profileMessage.content, userHoliday, pack.userBioLength);
       }
+      if (mcpTailReminder) instantMessages.push({ role: "system", content: mcpTailReminder });
       if (emotionEvalSpec) {
         const storedEvalRaw = clientTaskId ? charRows.find((r) => r.key === amsgEmotionUpdateKey(clientTaskId))?.value : void 0;
         stash.emotionEvalPromise = storedEvalRaw ? Promise.resolve({ raw: storedEvalRaw, error: null }) : (async () => {
@@ -21316,7 +22245,24 @@ ${userHoliday}` });
         totalTimeoutMs: INSTANT_TOTAL_TIMEOUT_MS
       };
     }
-    const prompt = insertUserHolidayInProfile(renderFirePack(pack, ctx.now.getTime(), taskMeta.amsgTaskInstruction, {
+    const awayAnchorFresh = pack.awayAnchor && lastInteractionAt === (pack.lastAwayAnchorAt ?? null);
+    const taskInstruction = away && pack.awayAnchor ? buildAwayFireInstruction({
+      userName: pack.targetName,
+      anchor: awayAnchorFresh ? {
+        source: pack.awayAnchor.source,
+        lastDateAt: selfLog.entries.some((e) => e.at > (pack.awayAnchor.lastDateAt ?? Infinity)) ? null : pack.awayAnchor.lastDateAt
+      } : { source: null, lastDateAt: null },
+      anchorAt: lastInteractionAt,
+      nowMs,
+      showClock: toolPack.timeAwarenessEnabled,
+      tzId: pack.tzId
+    }) : taskMeta.amsgTaskInstruction;
+    const noticeTemplate = renderSentNotices(pack.template, stash.sentNoticeIds ?? []);
+    const rolledPack = {
+      ...pack,
+      template: Array.isArray(pack.worldbookRolls) ? renderWorldbookRolls(noticeTemplate, pack.worldbookRolls, void 0, proactiveKindOf(stash)) : noticeTemplate
+    };
+    const prompt = insertUserHolidayInProfile(renderFirePack(rolledPack, ctx.now.getTime(), taskInstruction, {
       maxUnansweredSends,
       selfLog,
       taskListBlock,
@@ -21325,11 +22271,34 @@ ${userHoliday}` });
       // 「此刻在做什么」里的钟点跟今日节日同一个开关：关掉时间感知的角色不该从日程块
       // 读到「23:00」——那正是这个开关要挡的东西。日程内容本身照给。
       includeClock: toolPack.timeAwarenessEnabled,
-      mustSpeak: away || dateLeave
-    }), userHoliday) + mcpBlock + scheduleBlock + replyScopeBlock;
+      mustSpeak: away || dateLeave,
+      dateLeave
+    }), userHoliday, pack.userBioLength) + mcpBlock + scheduleBlock + replyScopeBlock + (mcpTailReminder ? `
+
+${mcpTailReminder}` : "");
+    const fireEvalPrompt = pack.emotionEval?.prompt;
+    if (typeof fireEvalPrompt === "string" && fireEvalPrompt) {
+      const spec = { prompt: fireEvalPrompt };
+      stash.emotionEvalPromise = (async () => {
+        const evalApi = await resolveEmotionEvalApi(spec, ctx.task.credRefs, ctx.resolveLlmCredential);
+        if (!evalApi) {
+          console.warn("[amsg:emotion] \u5B9A\u65F6\u89E6\u53D1\u53D6\u4E0D\u5230\u526F API \u51ED\u636E\uFF0C\u8FD9\u4E00\u8F6E\u4E0D\u8BC4\u4F30");
+          return { raw: null, error: null };
+        }
+        return runAmsgEmotionEval(
+          spec,
+          evalApi,
+          [{ role: "system", content: prompt }],
+          toolPack.charName || ctx.task.contactName || "\u89D2\u8272",
+          void 0,
+          ctx.signal
+        );
+      })();
+    }
     return {
       messages: [{ role: "user", content: prompt }],
-      ...common
+      ...common,
+      ...stash.emotionEvalPromise ? { totalTimeoutMs: SCHEDULED_FIRE_TIMEOUT_WITH_EMOTION_MS } : {}
     };
   },
   async onLLMOutput(ctx) {
@@ -21644,13 +22613,34 @@ ${userHoliday}` });
           payloads = attachMetaAt(payloads, payloads.length - 1, lastMeta);
         }
       } else if (!stash.instant && payloads.length > 0) {
+        const lastMeta = {};
         const stashUsage = readStashUsage(stash);
         if (stashUsage) {
-          payloads = attachMetaAt(payloads, payloads.length - 1, {
-            amsgUsage: stashUsage,
-            amsgProactiveKind: proactiveKindOf(stash),
-            ...hasPartialStashUsage(stash) ? { amsgTokensPartial: true } : {}
-          });
+          lastMeta.amsgUsage = stashUsage;
+          lastMeta.amsgProactiveKind = proactiveKindOf(stash);
+          if (hasPartialStashUsage(stash)) lastMeta.amsgTokensPartial = true;
+        }
+        const noticeIds = stash.firePack?.noticeIds;
+        if (Array.isArray(noticeIds) && noticeIds.length && noticeIds.every((id) => typeof id === "string")) {
+          lastMeta.amsgNoticeIds = noticeIds;
+        }
+        if (stash.emotionEvalPromise) {
+          const remainingMs = (stash.fireStartedAt ?? Date.now()) + SCHEDULED_FIRE_TIMEOUT_WITH_EMOTION_MS - SCHEDULED_EMOTION_SAFETY_MS - Date.now();
+          const waitMs = Math.max(0, Math.min(SCHEDULED_EMOTION_WAIT_MS, remainingMs));
+          const outcome = await raceEmotionEval(
+            stash.emotionEvalPromise,
+            `\u8BC4\u4F30\u7B49\u4E86 ${Math.round(waitMs / 1e3)}s \u8FD8\u6CA1\u51FA\u7ED3\u679C\uFF0C\u8FD9\u6761\u4E3B\u52A8\u6D88\u606F\u4E0D\u5E26\u8BC4\u4F30\u7ED3\u8BBA\u7167\u53D1\uFF08\u8FD9\u4E00\u8F6E\u4E0D\u66F4\u65B0\u60C5\u7EEA\uFF09`,
+            waitMs
+          );
+          if (outcome && (outcome.raw || outcome.error)) {
+            lastMeta.amsgEmotionDone = true;
+            if (outcome.raw) lastMeta.amsgEmotionUpdate = outcome.raw;
+            else if (outcome.error) lastMeta.amsgEmotionError = outcome.error;
+            if (outcome.usage) lastMeta.amsgEmotionUsage = outcome.usage;
+          }
+        }
+        if (Object.keys(lastMeta).length > 0) {
+          payloads = attachMetaAt(payloads, payloads.length - 1, lastMeta);
         }
       }
       if (stash.charId) {
@@ -21683,6 +22673,7 @@ ${userHoliday}` });
     if (!stash) {
       throw new Error("AMSG2_FIRE_STASH_MISSING: executeToolCalls \u8BFB\u4E0D\u5230 ctx.scratch.fire\uFF0C\u68C0\u67E5 amsg-server \u662F\u5426\u4ECD\u5171\u4EAB scratch");
     }
+    const canCallMoreTools = (ctx.iteration ?? 0) < stash.maxToolIterations - 2;
     if (stash.proxyWorkerUrl) setProxyWorkerUrlOverride(stash.proxyWorkerUrl);
     if (stash.xhsCookie) XhsMcpClient.setCookie(stash.xhsCookie);
     const results = [];
@@ -21713,14 +22704,14 @@ ${userHoliday}` });
           results.push({
             tool_call_id: toolCall.id,
             role: "tool",
-            content: buildDuplicateToolMessage(name)
+            content: buildDuplicateToolMessage(name, { canCallMoreTools })
           });
           continue;
         }
         const result = name === AMSG_FIRE_SCHEDULE_TOOL ? await runFireScheduleTool(stash, ctx.scheduleTask, args, Date.now()) : name === AMSG_FIRE_CANCEL_TOOL ? await runFireCancelTool(stash, ctx.cancelTask, args, Date.now()) : name === AMSG_FIRE_RENEW_TOOL ? await runFireRenewTool(stash, ctx, args, Date.now()) : name.startsWith(MCP_FIRE_NAME_PREFIX) ? await runMcpFireTool(stash, name, args, ctx.signal) : await dispatchAgenticTool(name, args, { ...stash.toolCtx, signal: ctx.signal });
         stash.session.duplicateToolCalls = 0;
         stash.session.toolCalls.push({ name, fingerprint, ran: toolDidSomething(name, result) });
-        content = buildToolResultMessage({ name, result, history: stash.session.toolCalls });
+        content = buildToolResultMessage({ name, result, history: stash.session.toolCalls, canCallMoreTools });
         console.log("[amsg:agentic]", { type: "tool_done", sessionId: ctx.sessionId, tool: name });
       } catch (error) {
         ctx.throwIfCancelled?.();
@@ -21734,12 +22725,7 @@ ${userHoliday}` });
       }
       results.push({ tool_call_id: toolCall.id, role: "tool", content });
     }
-    if (feedsFinalRound(ctx.iteration, stash.maxToolIterations) && results.length > 0) {
-      const last = results[results.length - 1];
-      last.content = `${last.content}
-${FINAL_ROUND_NOTICE}`;
-    }
-    return results;
+    return appendFinalRoundNotice(results, ctx.iteration, stash.maxToolIterations);
   }
 };
 var resolveVapidEmail = (raw) => raw?.trim() || "mailto:noreply@sullyos.app";
@@ -21774,7 +22760,12 @@ var buildWorkerConfig = (env) => {
     // 命名空间下超过天数没更新的条目清掉。角色状态那个命名空间（amsg:char:<id>，
     // 装 fire_pack / tool_pack）不配 TTL——那些是要长期留着的，配了就等于定时把
     // 角色的云端状态抹掉。判据是行本来就有的 updated_at 列，不加列、不动表结构。
-    clientStateTtl: { [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS, [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS, [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS },
+    clientStateTtl: {
+      [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS,
+      [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
+      [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
+      [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS
+    },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
     // executeToolCalls 服务端工具循环）；总超时用库默认 240s，轮数由 onBeforeFire 按
@@ -21782,8 +22773,12 @@ var buildWorkerConfig = (env) => {
     hooks: amsgHooks,
     leaseHeartbeatMs: 1e3,
     // 用户主动触发的即时对话：生成失败本轮就结束，由用户决定是否重发。
+    // 代跑同理：失败结果当场送回客户端，由用户或下次触发重来，不靠 cron 捞重试。
     // 策略由上游在 onBeforeFire 前解析，读取上下文失败也覆盖；整批入箱后仍可补推原文。
-    maxGenerationRetries: (task) => isInstantChatTask(task.metadata) || readTaskKind(task.metadata) === "diagnostic" ? 0 : void 0,
+    maxGenerationRetries: (task) => {
+      const kind = readTaskKind(task.metadata);
+      return isInstantChatTask(task.metadata) || kind === "diagnostic" || kind === CLOUD_GEN_KIND ? 0 : void 0;
+    },
     // 取消通过租约心跳通知执行中的 Worker；1 秒检测一次，TTL 仍由上游管理。
     // 收尾回执 + 过期跳过回执（config 级 hook）。
     // onFireSettled: 无论这次 fire 是发出去了、跳过了还是抛错了都会调一次，self_log
@@ -21808,6 +22803,7 @@ var amsgSerializeKey = (task) => {
   const charId = typeof task.metadata?.charId === "string" ? task.metadata.charId : null;
   if (!charId) return null;
   const kind = readTaskKind(task.metadata);
+  if (kind === CLOUD_GEN_KIND) return cloudGenSerializeKey(charId, String(task.metadata?.[CLOUD_GEN_PURPOSE_META_KEY] ?? ""));
   return kind ? `${charId}#${kind}` : charId;
 };
 var REQUIRED_ENV = [
@@ -21982,7 +22978,6 @@ var judgeTick = (storage) => {
   if (overdueMinutes === null || overdueMinutes * 6e4 < TICK_STALL_MS) return "healthy";
   return "stalled";
 };
-var INSTANT_TICK_UUID_KEY = "taskUuid";
 var upstream = createSingleUserCloudflareWorker(buildWorkerConfig, {
   /**
    * cron 那条路上没有调用方能看到错误响应——上游把异常 catch 掉之后，整轮就这么无声
@@ -21994,7 +22989,9 @@ var upstream = createSingleUserCloudflareWorker(buildWorkerConfig, {
   onError({ stage, cause, path }) {
     const where = path ? `${stage} ${path}` : stage;
     console.error(`[amsg:upstream-error] ${where} \u2192 ${cause.name}: ${cause.message}`);
-  }
+  },
+  // 沿用部署里已有的 binding 名（上游默认叫 AMSG_INSTANT_TICK），理由见下方 InstantTickDO。
+  instantTickBinding: "INSTANT_TICK"
 });
 var inspectSchema = async (env) => {
   try {
@@ -22005,37 +23002,7 @@ var inspectSchema = async (env) => {
     return { schema: null, error: kind };
   }
 };
-var InstantTickDO = class extends DurableObject {
-  /**
-   * 叫醒：记下要跑哪条、设一个立刻到期的 alarm，然后马上返回——调用方还等着回 202。
-   *
-   * 已经挂着 alarm 就只覆盖 uuid 不重设时间：同一个实例只服务同一条任务，重复叫醒
-   * （客户端重发）应该合并成一次，而不是排成两次生成。
-   */
-  async kick(uuid) {
-    await this.ctx.storage.put(INSTANT_TICK_UUID_KEY, uuid);
-    if (await this.ctx.storage.getAlarm() !== null) return;
-    await this.ctx.storage.setAlarm(Date.now());
-  }
-  /** 独立 invocation，15 分钟墙钟。跑挂了不重设 alarm——下一分钟的 cron 会接着捡。 */
-  async alarm() {
-    const uuid = await this.ctx.storage.get(INSTANT_TICK_UUID_KEY);
-    if (!uuid) {
-      console.error("[amsg:instant-tick] alarm \u9192\u4E86\u5374\u4E0D\u77E5\u9053\u8981\u8DD1\u54EA\u6761\uFF0C\u8DF3\u8FC7\uFF08\u7B49 cron \u515C\u5E95\uFF09");
-      return;
-    }
-    const report = inspectWorkerEnv(this.env);
-    if (!report.ok) {
-      console.error(`[amsg:instant-tick] \u6574\u8F6E\u8DF3\u8FC7\uFF1A${report.message}`);
-      return;
-    }
-    const result = await upstream.runTask(uuid, this.env);
-    await this.ctx.storage.delete(INSTANT_TICK_UUID_KEY);
-    if (!result.ran) {
-      console.warn(`[amsg:instant-tick] ${uuid} \u6CA1\u8DD1\uFF1A${result.reason}`);
-    }
-  }
-};
+var InstantTickDO = upstream.InstantTick;
 var readServerVersion = async (request, env) => {
   if (!inspectWorkerEnv(env).ok) return null;
   try {
@@ -22072,6 +23039,13 @@ var src_default = {
           // 正常，而门牌永远不更新。报的是**这份代码有没有**，不是版本号：自更新永远由
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
+          // 这份代码的 `messageType: 'instant'` 落库即回 202、生成在起跳器里跑（上游 4.0.0-next.3 起）。
+          // 老 bundle 没有这个字段：它的上游在请求里当场把 instant 任务跑完，前端据此不往那里发
+          // instant 任务（即时对话、后台任务都是）。报的同样是这份代码有没有，不是版本号。
+          instantBackground: true,
+          // 这份代码认不认识代跑任务（amsgKind: 'cloud-gen'，见 cloudGenFire.ts）。前端据此决定
+          // 日程、人格模拟、梦境能不能交云端生成；报的是这份代码有没有，不是版本号。
+          cloudGen: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,
@@ -22081,6 +23055,9 @@ var src_default = {
             supported: Boolean(env.CF_API_TOKEN?.trim()),
             state: await readSelfUpdateState(env.DB)
           },
+          // 这台 Worker 跟哪条线拉成品包（stable / canary，读不到就是 stable）。老 bundle 没有
+          // 这个字段，前端据此认出「还不认通道」，先让它更新再谈加入 canary。
+          bundleChannel: await readBundleChannel(env.DB),
           // 救援模式的开关和留痕（形状见 utils/amsgRescueState.ts）。前端据此强制弹窗警告 7 天。
           // 这里只有时刻和次数，不含口令或任何数据；不设防是因为警告必须在共享密钥丢了时也看得到。
           rescue: await buildRescueReport(env, rescueDeps(env))
@@ -22144,8 +23121,9 @@ var src_default = {
           error: { code: "METHOD_NOT_ALLOWED", message: "/self-update \u53EA\u63A5\u53D7 POST" }
         });
       }
-      const result = await handleSelfUpdate(request, env);
-      await recordManualSelfUpdate(env.DB, result);
+      const db = env.DB;
+      const result = await handleSelfUpdate(request, env, await readBundleChannel(db));
+      await recordManualSelfUpdate(db, result);
       return jsonWithCors(result.ok ? 200 : 400, {
         success: result.ok,
         data: result.ok ? result : void 0,
@@ -22294,10 +23272,20 @@ var src_default = {
           data: { sent: true }
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const rawMessage = error instanceof Error ? error.message : String(error);
+        const htmlIdx = rawMessage.search(/<!doctype\s+html|<html\b/i);
+        let message = rawMessage;
+        if (htmlIdx >= 0) {
+          const head = rawMessage.slice(0, htmlIdx).replace(/[\s—:-]+$/, "").trim();
+          const htmlPart = rawMessage.slice(htmlIdx);
+          const titleMatch = htmlPart.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+          const title = titleMatch?.[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          const summary = title ? `HTML \u9519\u8BEF\u9875 (${title.slice(0, 80)})` : "HTML \u9519\u8BEF\u9875";
+          message = [head, summary].filter(Boolean).join(" \u2014 ");
+        }
         return jsonWithCors(502, {
           success: false,
-          error: { code: "TEST_PUSH_FAILED", message }
+          error: { code: "TEST_PUSH_FAILED", message: message.slice(0, 280) }
         });
       }
     }

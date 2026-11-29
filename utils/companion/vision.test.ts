@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as transport from '../safeApi';
 import * as capture from './capture';
-import { DEFAULT_COMPANION_VIDEO, resolveCompanionVideoApi } from './videoProviders';
+import { DEFAULT_COMPANION_VIDEO, resolveCompanionVideoApi, videoProfile, videoProfilePatch, selectedVideoProvider } from './videoProviders';
 import { companionVideoReady, observeCompanionVideo, parseVideoObservation } from './vision';
 
 vi.mock('./capture', async importOriginal => ({ ...await importOriginal<typeof import('./capture')>(), extractCompanionFrames: vi.fn(async () => [{ image: 'data:image/jpeg;base64,STILL', at: 5000 }]) }));
@@ -11,6 +11,21 @@ const helper = { enabled: true, baseUrl: 'https://images.example/v1', apiKey: 'i
 const clip = () => ({ blob: new Blob(['real-clip-bytes'], { type: 'video/mp4' }), from: 1000, to: 9000 });
 const response = (content: string) => ({ choices: [{ message: { content } }] });
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+
+it('isolates MiniMax regions and never sends the shared key to a custom URL', () => {
+  const domestic = videoProfile({} as any, 'minimax');
+  const overseas = videoProfile({} as any, 'minimax-overseas');
+  expect(resolveCompanionVideoApi(domestic, 'domestic-test', 'international-test')?.apiKey).toBe('domestic-test');
+  expect(resolveCompanionVideoApi(overseas, 'domestic-test')).toBeUndefined();
+  expect(resolveCompanionVideoApi(overseas, 'domestic-test', 'international-test')?.apiKey).toBe('international-test');
+  expect(resolveCompanionVideoApi({ ...overseas, baseUrl: domestic.baseUrl }, 'domestic-test', 'international-test')?.apiKey).toBe('');
+  expect(selectedVideoProvider(videoProfilePatch({} as any, overseas) as any)).toBe('minimax');
+  const initial = { companionVideoProvider: 'minimax', companionVideoApi: { ...domestic, apiKey: 'dedicated-domestic' } } as any;
+  const config = { ...initial, ...videoProfilePatch(initial, { ...overseas, apiKey: 'dedicated-overseas' }) };
+  expect(selectedVideoProvider(config)).toBe('minimax');
+  expect(videoProfile(config, 'minimax').apiKey).toBe('dedicated-domestic');
+  expect(videoProfile(config, 'minimax-overseas').apiKey).toBe('dedicated-overseas');
+});
 
 it('submits the entire video via video_url and never calls image understanding by default', async () => {
   const call = vi.spyOn(transport, 'safeFetchJson').mockResolvedValue(response('{"summary":"镜头从红衣移到蓝衣","keyframes":[2,6]}'));

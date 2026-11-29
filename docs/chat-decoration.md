@@ -134,10 +134,35 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外壳和排版，不�
 
 内置白框「星轨 · 深空」「星轨 · 雾紫」「银晕」在聊天装扮的全部/白框分类和「我的搭配」选择器中展示。入口由 `utils/builtinWhitebox.ts` 注册，使用本地静态素材，应用沿用角色选择确认流程。「银晕」的布局与配色在 `presets/chat/silver-halo.ts`，可导出的完整白框样式在同目录 `silver-halo.css`。图标下的淡星影只作用于加号功能页，发起转账的独立表单通过 `.sully-chat-transfer-compose` 定向适配。
 
-两款星轨的源文件与构建脚本在 `art/acid-orbit`。依次执行 `build-lace.mjs`、`build.mjs`、`build-builtins.mjs`、`build-preview.mjs` 可同步 CSS、导入文件和内置包。雾紫的小卡片使用 `lavender-card-palette.css` 的浅色卡底和深色文字。已有角色和全局白框显示时会识别旧雾紫的原始卡底规则，原位替换后仍按原顺序应用用户后续添加的 CSS。蕾丝为用户提供的 CC0 scallop2（来源见 `art/acid-orbit/SCALLOP-LICENSE.txt`）。
+两款星轨的源文件与构建脚本在 `art/acid-orbit`。依次执行 `build-lace.mjs`、`build.mjs`、`build-builtins.mjs`、`build-preview.mjs` 可同步 CSS、导入文件和内置包。雾紫的小卡片使用 `lavender-card-palette.css` 的浅色卡底和深色文字。已有角色和全局白框显示时会识别旧雾紫的原始卡底规则，原位替换后仍按原顺序应用用户后续添加的 CSS。两款星轨的输入栏外壳和功能面板交界处不画边线，输入框保留描边。已经套用旧星轨的角色和全局装扮在显示时同样生效。蕾丝为用户提供的 CC0 scallop2（来源见 `art/acid-orbit/SCALLOP-LICENSE.txt`）。
 
 ### 舞台隔离与深浅色对比度边界
 
 - `.sully-chat-root` 仅包裹聊天舞台本身（顶栏、消息流、底部输入区／加号与表情面板，以及舞台内直出的转账详情弹层 `.sully-chat-transfer-overlay` / `.sully-chat-transfer-dialog`、日程变更卡 `.sully-schedule-change`）。设置弹窗（如心象设置）、装扮工坊与自由搭配面板、小程序（瑞幸／麦当劳）、全屏语音／图片预览、消息内展开的全屏转发／520 信纸弹层及全局确认弹窗均挂载或 Portal 到 `.sully-chat-root` 之外，独立聊天页外层带 `text-slate-900`（家园小手机 `homePhone` 模式除外，保留小手机自身配色与 `.home-phone .fixed` 高度约束），使深色白框的文字配色仅作用于聊天舞台，不向通用弹窗或表单继承。
 - Tailwind Preflight 为 `input`、`textarea`、`select` 设置 `color: inherit`：浅色背景上的输入框与下拉框需要显式声明文字色与占位符色（如 `text-slate-800 placeholder:text-slate-400`；聊天默认浅色输入栏将 `text-slate-800` 放在 `.sully-chat-inputbar` 外壳上，兼顾防顶层白字继承与白框对输入栏的继承覆盖），深色底上的原生 `<select>` 与 `<input type="date">`／`<input type="time">` 声明 `[color-scheme:dark]` 并用 `[&_option]` 覆盖含 `<optgroup>` 在内的选项配色，避免 Windows / Chromium 原生弹出列表出现白底浅字。
 - 内置白框的通用面板／卡片覆盖使用零权重的 `:not(:where(...))` 排除语义功能元素，避免抬高选择器权重压过后续状态规则：颜色色板点（`.sully-chat-swatch-dot`）、未读或状态角标点（`.sully-chat-badge-dot`）、分页指示点（`.sully-chat-page-dot`）、可扫描二维码白底区（`.sully-chat-qr-surface`）、进度条填充（`.sully-chat-meter-fill`），以及自带独立视觉设计的七夕活动卡（`[data-card-variant="qixi_event_card"]`）与 520 典藏卡（`[data-card-variant="like520_card"]`）。回归守卫见 `utils/__tests__/themeContrastInheritance.test.ts`。
+
+角色名片心声保持原 `.chat-profile-thought` / `.chat-profile-caption` 选择器，长按展开编辑区采用显式浅底深字；不改变制作器示例格式，装扮预览不允许写心声。删除用顶层确认框，空值阻止回退日程心声。
+
+角色名片 `.chat-profile-emotions` 内的单条情绪支持长按、右键或聚焦条目后回车编辑。编辑区 `.chat-profile-emotion-editor` 为显式浅底深字，预览不挂载写入操作。保留原列表/详情选择器；编辑仅修改名称、说明与强度，删除需确认。
+
+### 减弱模糊（`data-reduced-blur`）
+
+根节点带 `data-reduced-blur` 时，全站不做实时毛玻璃：`index.html` 的全局样式去掉 `backdrop-filter` 和聊天、桌面滚动区里的投影滤镜；聊天顶栏、输入栏、群聊顶栏、桌面卡片、日程小组件和外壳通过 `useReducedBlur()`（`utils/blurPolicy.ts`）换成更不透明的底色，保证去掉模糊后文字仍然可读。聊天页顶栏和输入栏各有一层全宽毛玻璃压在滚动列表上，中端机滚动掉帧主要来自这里。
+
+三种情况任意一种成立就生效：
+
+- Gecko 内核的浏览器（Firefox）；
+- 系统开了「减弱透明度」；
+- 用户打开了「外观 → 系统主题 → 动画与过场 → 减弱模糊」。
+
+开关只负责把模糊关掉，默认关闭。它关着的时候，前两种情况照旧自动生效：那两种情况下实时模糊要么掉帧，要么违背系统的无障碍设置，所以没有「强行开回模糊」这个方向。开关也不按机型自动打开，要不要关由用户自己决定。前两种情况已经生效时，设置页的说明文字会提示这个开关不改变画面。
+
+开关存在 localStorage 的 `sullyos_reduced_blur_v1`（值 `'1'` 是开，没有这个键是关），不放进 `OSTheme`：它是针对这台设备性能做的选择，不跟着外观预设和装扮分享走。它是各用户空间共用的键（登记在 `utils/userSpaces.ts`），因为 `index.html` 的内联脚本要在 React 启动之前按原键名读它并打上标记，冷启动不会先画一帧毛玻璃再变。运行时由 `installReducedBlurPolicy` 同步标记，切换开关立即生效；系统偏好变化时会把开关一起算进去。
+
+写新界面时：用了 `backdrop-blur` 且去掉模糊后底色偏透的，用 `useReducedBlur()` 换一档更不透明的底色。桌面非纸感模式下的玻璃卡片（角色消息栏与默认透明日程小组件）通过 `resolveReducedGlassCardStyle` 与桌面图标框、Dock 保持同一浅白半透容器底色（`rgba(255, 255, 255, 0.42)`），使各主题预设下桌面容器色调统一；由于减弱模糊会一并关掉桌面滚动区里的 `drop-shadow` 滤镜，卡片按 sRGB 相对亮度识别浅色前景字（`>= 0.5`）并补充轻量 `text-shadow` 保证亮色壁纸上的白字清晰度，中深色与彩色文字则保持无阴影干净显示。白框作者写的 `backdrop-filter` 在减弱模糊下同样会被全局规则去掉（带 `!important` 且选择器权重更高的规则除外），底色本身要够不透明，可读性不能只靠模糊。
+
+启用率在使用统计的 `当前外观` 快照里（`减弱模糊`：开 / 自动 / 关，见 [`analytics.md`](./analytics.md#当前在用哪套外观)）。回归测试在 `utils/blurPolicy.test.ts`，其中一条会直接执行 `index.html` 里那段内联脚本。
+
+### 文字备份后的空素材兼容
+文字备份会清空装扮背景和自定义提示音。预设校验将空背景、空提示音规范化为未设置，保留布局、CSS、收藏编号和来源限制；旧收藏缺图不再阻止新装扮入库。不会从文字包恢复原图片或音频，非空的非法资源地址仍拒绝。

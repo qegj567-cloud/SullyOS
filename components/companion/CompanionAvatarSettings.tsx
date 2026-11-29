@@ -54,7 +54,7 @@ export default function CompanionAvatarSettings({ char, close, placement }: { ch
         }}>{models.map(item => <option value={item.assetId} key={item.assetId}>{item.fileName}</option>)}</select>
       </label>}
     </div>
-    {setup.avatarImportOverlay}{setup.vroidBetaOverlay}
+    {setup.avatarImportOverlay}{setup.vroidBetaOverlay}{setup.confirmDialog}
     {editor && model?.format === 'live2d' && <Live2DActionSettings key={model.assetId} config={model} rolePlacement={placement} characterName={char.name}
       accentColor={accentColor} setupMode={editor} onClose={() => setEditor(undefined)} onSave={videoAvatar => {
         updateCharacter(char.id, { videoAvatar }); setEditor(undefined); addToast('已保存角色动作与衣橱', 'success');

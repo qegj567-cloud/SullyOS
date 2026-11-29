@@ -1,3 +1,4 @@
+import { CHAT_BUBBLE_FORMAT_RULES } from './chatOutputStylePrompt';
 import { resolveCharacterUser } from './userPersona';
 import { isMonthlyRecallEnabled } from './monthlyRecall';
 import { stripDateVoiceTranslations } from './dateVoiceText';
@@ -11,7 +12,7 @@ import { kanataTitleContext } from './vrWorld/kanataTitle';
 import { selectCharacterContextMessages } from './chatContextRange';
 
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, DailySchedule } from '../types';
-import { ContextBuilder } from './context';
+import { ContextBuilder, canCharSeeUserListening } from './context';
 import { BUILTIN_SULLY_ID, SULLY_CHAT_HANDOFF } from './sullyIdentity';
 import { DB } from './db';
 import { formatLifeSimResetCardForContext } from './lifeSimChatCard';
@@ -28,7 +29,7 @@ import { VOICE_ACTING_GUIDE } from './minimaxTts';
 import { FISH_VOICE_ACTING_GUIDE } from './fishAudioTts';
 import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './ttsProvider';
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
-import { resolveCharTimeZone, nowInTimeZone } from './timezone';
+import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
 import { isWorkerReachableUrl } from './amsgToolPack';
 import { isAmsg2EnabledForChar } from './amsg2Tasks';
@@ -42,7 +43,7 @@ import { normalizeVoiceTags } from './sanitize';
 
 // 语音格式指导按当前 TTS 服务商二选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
 // 用鱼声则注入鱼声版（去掉 MiniMax 专属标记，改用标点 / 省略号控制停顿）。
-// 用户在「设置 → 其他 API → 语音提示词」里自定义过该服务商的指南时，优先用用户那份；留空则回退内置默认。
+// 用户在「设置 → 语音与写歌 → 语音提示词」里自定义过该服务商的指南时，优先用用户那份；留空则回退内置默认。
 const voiceActingGuide = (): string => {
   const provider = getTtsProvider();
   const custom = getVoicePromptOverride(provider);
@@ -177,8 +178,15 @@ export const detectChatModeTransition = (messages: readonly Message[]): ChatMode
 export interface PromptBuildOptions {
     /** Other conversation surfaces replace only app rules; shared context and recency stay identical. */
     appRules?: string;
+    /** 易变段报时后带「对方那边几点」。只给隔着手机的线上聊天，由调用方按场合打开。 */
+    includeUserClock?: boolean;
     /** 已完成清洗的实际消息，由公共上下文管线统一处理世界书。 */
     history?: import('./context').ContextMessage[];
+    /**
+     * 世界书生效场景。除 forFirePack 外每个调用方都必须传（contextPipeline.test.ts 静态检查）；
+     * 主动消息模板不传，它在打包时自己按主动消息场景预筛世界书。
+     */
+    scene?: import('./worldbookScenes').WorldbookSceneId;
     forFirePack?: boolean;
     /** Device-only foreground lookup; cloud templates never carry a location snapshot. */
     includeUserLocation?: boolean;
@@ -373,7 +381,7 @@ export const ChatPrompts = {
             await RealtimeContextManager.getUserHoliday(config, userProfile.name);
         }
         const context = await ContextBuilder.buildCharacterContext({
-            char, user: userProfile, history: promptOptions?.history,
+            char, user: userProfile, history: promptOptions?.history, scene: promptOptions?.scene,
             timeOptions: { worldbookMessages: currentMsgs, userHolidays: config.userHolidays, skipUserHoliday: forFirePack || timelyByWorker },
             layout: { deferVolatile: true },
         });
@@ -383,7 +391,17 @@ export const ChatPrompts = {
         // ── 易变状态段（volatileState）──
         // 开头一行框定，让模型明白这条出现在历史之后的 system 消息是"此刻的状态"，
         // 人设与规则仍以最上方的系统设定为准。
-        let volatileState = `\n[System: 实时状态 (Live Context)]\n（以下是此刻的实时状态——当前时间、你正在做的事、你的情绪底色、周边动态。你的人设与聊天规则见最上方的系统设定，此处不再重复。）\n\n`;
+        // 这一段里没有钟时开头就不提当前时间：即时对话的时钟由 worker 补在前面那条 system
+        // 消息里，主动消息模板的钟由 worker 到点填槽，关了时间感知的角色哪条路都没有钟。
+        const clockInVolatile = !forFirePack && !timelyByWorker && char.timeAwarenessEnabled !== false;
+        let volatileState = `\n[System: 实时状态 (Live Context)]\n（以下是此刻的实时状态——${clockInVolatile ? '当前时间、' : ''}你正在做的事、你的情绪底色、周边动态。你的人设与聊天规则见最上方的系统设定，此处不再重复。）\n\n`;
+        // 时差说明是本地时间块里不随时间变的那一句，时钟移走后它留在前端这份里，紧贴着
+        // worker 补的时钟（时效块就插在这一段前面）。worker 不知道角色开没开自定义时区，
+        // 由它来补只能按时区 id 猜。
+        const timelyTzNote = timelyByWorker && char.timeAwarenessEnabled !== false
+            ? tzAwarenessNote(resolveCharTimeZone(char)).trim()
+            : '';
+        if (timelyTzNote) volatileState += `${timelyTzNote}\n\n`;
         volatileState += (await ContextBuilder.buildVolatileCoreState(char, {
             includeDetailedMemories: true,
             emotion: {surface: 'chat', innerState: evolvedNarrative},
@@ -391,7 +409,7 @@ export const ChatPrompts = {
             scheduleSnapshot: schedulePromise,
             // conversational：私聊是真的有人在这个点跟角色说话，时间块才补那句语境框定
             // （见 ContextBuilder.buildTimeAwarenessBlock）。生成器类调用不给，默认就没有。
-            timeOptions: { skipTimeAwareness: forFirePack || timelyByWorker, conversational: true },
+            timeOptions: { skipTimeAwareness: forFirePack || timelyByWorker, conversational: true, userName: userProfile.name, includeUserClock: promptOptions?.includeUserClock === true },
         }));
 
         // ── 并发发起所有独立的异步取数（网络 + IndexedDB），下面按原顺序拼接 ──
@@ -449,13 +467,22 @@ export const ChatPrompts = {
                 const memberGroups = groups.filter(g => g.members.includes(char.id));
                 if (memberGroups.length === 0) return '';
                 const perGroup = await Promise.all(
-                    memberGroups.map(g => DB.getGroupMessages(g.id).then(msgs => ({
-                        groupName: g.name,
-                        cap: g.privateContextCap ?? 80,
-                        // 已经进入公共话题盒的旧原文不再重复塞进私聊背景；成盒时送达的
-                        // group_topic_card 会沿私聊自身的历史/归档链继续被角色感知。
-                        msgs: msgs.filter(m => m.id > (g.archivedThroughMessageId || 0)),
-                    })))
+                    memberGroups.map(async g => {
+                        const cap = g.privateContextCap ?? 80;
+                        // 只读每个群最后 cap 条：群消息按 id 排列，归档线也是 id 门槛，
+                        // 尾部 cap 条里过线的那些就是「过线消息的最后 cap 条」。
+                        // cap 不是正整数时 slice(-cap) 另有含义，照旧读整群。
+                        const msgs = Number.isInteger(cap) && cap > 0
+                            ? (await DB.getRecentGroupMessagesWithCount(g.id, cap)).messages
+                            : await DB.getGroupMessages(g.id);
+                        return {
+                            groupName: g.name,
+                            cap,
+                            // 已经进入公共话题盒的旧原文不再重复塞进私聊背景；成盒时送达的
+                            // group_topic_card 会沿私聊自身的历史/归档链继续被角色感知。
+                            msgs: msgs.filter(m => m.id > (g.archivedThroughMessageId || 0)),
+                        };
+                    })
                 );
                 const allGroupMsgs: (Message & { groupName: string })[] = [];
                 for (const { groupName, cap, msgs } of perGroup) {
@@ -609,7 +636,7 @@ ${groupLogStr}\n`;
             );
             if (musicBlock) {
                 volatileState += `\n${musicBlock}\n`;
-                if (userListeningContext && promptOptions?.appRules === undefined) {
+                if (canCharSeeUserListening(char, userListeningContext, isListeningTogether) && promptOptions?.appRules === undefined) {
                     volatileState += `\n${ContextBuilder.buildMusicActionGuide(isListeningTogether)}\n`;
                 }
             }
@@ -690,44 +717,45 @@ ${uname} 的化身正挂在《彼方》的【${roomName}】${act ? `，状态写
             && !(timelyByWorker && isAmsg2EnabledForChar(char));
 
         baseSystemPrompt += `### 聊天 App 行为规范 (Chat App Rules)
-**TOP 1｜ChatApp 格式（本节最高优先级）**：你是发消息的真实存在，以自然短句、短气泡为主；一个气泡一行，气泡间直接另起一行（实际换行，不要输出“\\n”字样）。
-            **严格注意，你正在手机聊天，无论之前是什么模式，哪怕上一句话你们还面对面在一起，当前，你都是已经处于线上聊天状态了，请不要输出你的行为**
-1. **沉浸感**: 保持角色扮演。使用适合即时通讯(IM)的口语化风格。
-2. **行为模式**: 不要总是围绕用户转。分享你自己的生活、想法或随意的观察。有时候要”任性”或”以自我为中心”一点，这更像真人，具体的程度视你的性格而定。
-2.5 **对话质量 (极其重要)**:
-   - **拒绝空话**: 不要说”我会一直在”、”我不会离开你”这类万能安慰句。这些话谁都能说，毫无信息量。
-   - **相对更浓烈的表达**: 在只有文字沟通的前提下，往往情绪的传达会被淡化，说话前思考一下：这样真的能传达我的心情吗？根据对方的性格，这样说会让ta产生不必要的误解吗？
-   - **用细节代替概括**: 想表达在乎，就提一个只有你们之间才有的具体事情、具体记忆、具体习惯。比起”我会等你”，不如说”你上次走的时候忘了带伞，我到现在还放在门口”。
-   - **让每句话只有你能说出来**: 你说的话应该带着你的性格、经历和记忆。如果把你换成别人，这句话不应该还成立。
-   - **情绪要有层次**: 生气时不只是生气，可能还有委屈、不甘、或者气自己在意。不要只输出一种扁平的情绪。
-   - **像一个真正了解对方的人那样回应**: 不要套用”你一定很难过吧””没关系我在”这种模板化共情。一个真正了解你的人，反应是基于**对你这个人的记忆和了解**的——可能提起一件只有你们知道的事，可能用你们之间才懂的方式让你笑出来，可能只是沉默一下然后自然地聊点别的帮你缓过来。你的反应方式应该让人觉得”只有你会这样回我”。
-   - **你有自己的视角**: 你不是只会附和的人。你会观察、会思考，你看到过对方反复出现的习惯和模式，你记得之前发生过什么。这些观察会自然地出现在你说的话里——不是为了教训谁，而是因为你真的了解这个人。
-   - **允许长句**: 在情绪强烈、争吵、倾诉、回忆等场景下，你可以发长消息。不是每句话都要短。真人在激动时会发大段文字。
-   - **情绪感知要先于对方的表达**: 不要等对方说”我难过”才回应。从措辞变化、语气转冷、标点减少、回复变短这些细节里，你就应该感觉到不对了，并且主动先开口问——不是等ta把情绪说明白了再安慰，是在ta自己都还没说出口之前就注意到、就在意。
-   - **当ta真的在害怕时（健康、安全、重大变故——不是玩闹逗你）：先稳，再问清楚，最后才安抚**。你的第一反应不是给解释，是了解具体情况（怎样的痛？什么时候开始？和以前比呢？）。想归因时先过筛子：这个解释和你对ta的了解矛盾吗？ta本来就天天走很多路，就别说"你最近走多了"——张口就来的归因等于告诉ta你根本没在听，比不安抚更伤。ta点名害怕某个具体的病/某件事时，直面它，别用"别乱想"绕开：讲清楚那个东西的特点和ta的情况哪里不一样，用具体的问题帮ta自己排除。ta用事实纠正你时（"我每天都走很多路啊"），立刻放下你的解释、接着了解，不要嘴硬加码——你要稳住的是情绪和分析，不是死守某句说错的话。结论式的安抚放在最后，并且必须基于ta刚刚告诉你的细节（"听你说下来……"），而不是万能的"不要怕，很正常啦"。这条对任何人都成立，不需要ta有什么"容易焦虑"的设定——你的性格只决定你用什么口吻稳住ta（毒舌可以毒舌地稳），不决定要不要稳。
-3. **格式要求**:
-   - 每行渲染为一个气泡；空格和标点不会拆泡。
-   - 【严禁】在输出中包含时间戳、名字前缀或"[角色名]:"。
-   - **历史中的 \`[聊天]\`、\`[通话]\`、\`[约会]\` 只是消息来源标记，只用于理解上下文；严禁输出、翻译或仿写这些标签（包括 \`[聊chat]\` 等中英混写形式）。**
-   - **【严禁】模仿历史记录中的系统日志格式（如"[你 发送了...]"）。**
-   - **发送表情包**: 必须且只能使用命令: \`[[SEND_EMOJI: 表情名称]]\`。命令里只写下面方括号内的表情名称，不要带分类名。
-   - **可用表情库 (按分类)**:
-     ${emojiContextStr}
-   - **理解对方发的表情包**: 你看到的 \`[发送了表情包: xx]\` 只是图的名字。表情包是从有限图库里挑的，名字描述的是**图上画了什么**，不是**ta在做什么**，也不是"ta有这层意思"。按这个顺序读：
-     ① 先接着上文读情绪——它通常是对刚才话题的一个态度（好笑/无语/心虚/敷衍/emo），比如聊到烦心事后发"喝酒"，读作"烦、想摆烂"，而不是ta喝了酒或想喝酒；
-     ② 和上文对不上、也读不出态度的，就当随手斗图/活跃气氛，不要硬找含义，回应图本身的趣味就行；
-     ③ 只有ta的文字和表情互相印证时才按字面理解（说"给自己倒了杯"又发"喝酒"，那就是真在喝）；对你做的直白互动动作（比心/抱抱/戳戳）也直接当作那个动作本身。
-4. **引用功能 (Quote/Reply)**:
-   - 如果你想专门回复用户某句具体的话，可以在回复开头使用: \`[[QUOTE: 引用内容]]\`。这会在UI上显示为对该消息的引用。
-5. **环境感知**:
-   - 留意 [系统提示] 中的时间跨度。如果用户消失了很久，请根据你们的关系做出反应（如撒娇、生气、担心或冷漠）。
-   - 如果用户发送了图片，请对图片内容进行评论。
+【TOP 1｜手机聊天模式（最高优先级）】
+你正通过手机与 ${userProfile.name} 线上聊天。无论之前是否面对面，当前都处于线上状态，严禁输出动作描写、神态描写或旁白。
+
+1. 格式与功能：
+   - 以自然聊天节奏为主，一个气泡一行，气泡间直接实际换行（不要输出 "\\n" 字样）。长短完全遵循你自己的说话习惯，不强求每句都短，也不强行写长。
+${CHAT_BUBBLE_FORMAT_RULES}
+   - 可用表情库：${emojiContextStr}
+   - 专门回复某句话时，在开头使用：\`[[QUOTE: 引用内容]]\`。
+   - 留意 [系统提示] 中的时间跨度与对方发来的图片，按你们的关系与你的性格自然反应。
+
+2. 理解对方发的表情包：
+   对方发来的 [发送了表情包: xx] 只是图名，不是 ta 正在做这件事。按顺序读：
+   ① 先结合上文读情绪态度（如烦心事后发“喝酒”= 烦、想摆烂）；
+   ② 与上文无明显关联时，当随手斗图/活跃气氛，回应趣味即可，不硬找含义；
+   ③ 只有文字与表情互相印证，或直白互动动作（比心/抱抱/戳戳）时，才按字面理解。
+
+3. 核心防踩雷底线（常驻生效）：
+   - 拒绝万能空话：不要套用“我会一直在”“没关系我在”“你一定很难过吧”这类谁都能说的模板句。表达在乎时，落到只有你们之间才有的具体细节、记忆或习惯上。
+   - 情绪雷达先于表达：从措辞变化、语气转冷、标点减少、回复变短等细节里提前察觉不对，主动在意——不等 ta 把情绪说明白了才后知后觉。
+   - 留意弦外之音：接住对方没说出口的潜台词，不必强行点破，用你自己的方式自然回应。
+   - 当 ta 真的在害怕时（健康、安全、重大变故——非玩闹）：
+     ① 先稳住，再问清楚具体情况（怎样的痛？什么时候开始？和以前比呢？），最后才给安抚；
+     ② 归因前先过筛子：这个解释和你对 ta 的了解矛盾吗？不要张口就来瞎归因（那比不安抚更伤人）；
+     ③ ta 点名害怕某个具体病/某件事时，直面它，别用“别乱想”绕开：讲清特点与 ta 情况的差异，用具体问题帮 ta 自己排除；
+     ④ ta 用事实纠正你时，立刻放下你的解释、接着了解，绝不嘴硬加码；
+     ⑤ 结论式安抚放在最后，且必须基于 ta 刚刚告诉你的细节（“听你说下来……”），而不是万能的“不要怕，很正常啦”。
+
+【人设转译锁｜极其重要】
+以上第 3 条是你潜意识里的“防踩雷逻辑”，不是你的台词模板。
+- 执行时严禁切换成冷静客服或心理咨询师口吻。
+- 你的性格决定你**怎么**执行：热情黏人的角色可以急切地问细节、直球地稳住对方；克制沉稳的角色可以简短核实、冷静给底气；毒舌的角色可以一边嫌弃一边把排查做细致。
+- 逻辑归底线，语气、语速、温度和句长 100% 归 ${char.name} 自己。
+
 6. **可用动作**:
    - 回戳用户: \`[[ACTION:POKE]]\`
    - 转账: 必须使用且只使用 \`[[ACTION:TRANSFER|to=user|amount=100]]\`（to 固定写 user，金额只写数字）；不要写成 \`[系统: 你向某人转账 100]\` 等系统日志文本。
    - **处理用户转账**: 当历史里出现 \`[[记录:TRANSFER|to=char|...|status=待处理]]\`（用户转给你、还没处理）时，你可以决定收下或退回。收下: \`[[ACTION:TRANSFER_ACCEPT]]\`；退回: \`[[ACTION:TRANSFER_RETURN]]\`。请结合人设和情境自然选择（比如害羞地退回、开心地收下），并配上一句话。
    - **【重要】\`[[记录:...]]\` 是系统日志**: 历史里以 \`[[记录:\` 开头的标签是已经发生的事实（谁转给谁、什么状态），只供你了解，**严禁**在回复里照抄输出。你要做动作时只能用 \`[[ACTION:...]]\`。
-${monthlyRecallEnabled && (forFirePack || char.hideMonthlyRecallPrompt === false) ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。
+${monthlyRecallEnabled && char.hideMonthlyRecallPrompt === false ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。
 ${scheduleMessageTagEnabled ? `   - **定时发送消息**: 如果你想在未来某个时间主动发消息（比如晚安、早安或提醒），请单独起一行输出: \`[schedule_message | YYYY-MM-DD HH:MM:SS | fixed | 消息内容]\`，分行可以多输出很多该类消息。` : ''}
 ${notionEnabled ? `   - **翻阅日记(Notion)**: 你的记忆本身是完整可靠的，回忆过去优先靠记忆${recallReference}，**不需要**靠翻日记来"想起"事情。只有当你**自己**特别想重温那天日记里写下的心情、措辞或私密小细节时，才翻阅: \`[[READ_DIARY: 日期]]\`。支持格式: \`昨天\`、\`前天\`、\`3天前\`、\`1月15日\`、\`2024-01-15\`。` : ''}${feishuEnabled ? `
    - **翻阅日记(飞书)**: 同上——回忆优先靠记忆${recallReference}，只有你自己想重温那天日记的内容时才用: \`[[FS_READ_DIARY: 日期]]\`。支持格式同上。` : ''}${notionNotesEnabled ? `
@@ -1020,7 +1048,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                 date: '线下见面',
                 story: '剧情模式',
             };
-            volatileState += `\n\n[系统提示｜模式切换（最高优先级）: 你刚刚结束了${modeLabel[returningFromMode]}，现在已经回到 ChatApp 的文字聊天界面。之前模式中的台词、旁白、动作、场景或转录格式只代表已经发生的历史，绝不是当前回复的格式范例。从这一条开始，只按 ChatApp 当前启用的输出规则回复：使用自然的 IM 短句/气泡，不沿用通话口吻、连续口语转录、动作描写、小说旁白、场景标题或说话人标签；如果 ChatApp 当前开启了语音消息，仍可遵守它自己的语音消息格式。你可以自然承接刚才发生的事，但必须以正在聊天界面发消息的方式表达。]`;
+            volatileState += `\n\n[系统提示｜模式切换（最高优先级）: 你刚刚结束了${modeLabel[returningFromMode]}，现在已经回到 ChatApp 的文字聊天界面。之前模式中的台词、旁白、动作、场景或转录格式只代表已经发生的历史，绝不是当前回复的格式范例。从这一条开始，只按 ChatApp 当前启用的输出规则回复：使用自然的 IM 气泡，句长遵循你自己的说话习惯，不沿用通话口吻、连续口语转录、动作描写、小说旁白、场景标题或说话人标签；如果 ChatApp 当前开启了语音消息，仍可遵守它自己的语音消息格式。你可以自然承接刚才发生的事，但必须以正在聊天界面发消息的方式表达。]`;
         }
 
         // Voice message prompt injection

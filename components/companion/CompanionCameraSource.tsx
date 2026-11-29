@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { CallChoice } from '../call/CallChoice';
+
 /** Device identities stay in this page, never in settings, prompts or telemetry. */
 export function CompanionCameraSource({ selected, active, activeLabel, change, selectRef }: {
   selected: string; active: boolean; activeLabel: string; change: (id: string) => void;
-  selectRef?: React.Ref<HTMLSelectElement>;
+  selectRef?: React.Ref<HTMLElement>;
 }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [problem, setProblem] = useState('');
@@ -35,11 +37,13 @@ export function CompanionCameraSource({ selected, active, activeLabel, change, s
 
   return <div className="companion-camera-source">
     <div>
-      <label>摄像头来源<select ref={selectRef} aria-label="摄像头来源" value={selected} onChange={event => change(event.target.value)}>
-        <option value="">自动选择（手机优先后摄）</option>
-        {selected && !devices.some(device => device.deviceId === selected) && <option value={selected}>所选设备暂不可见，请刷新设备</option>}
-        {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `摄像头 ${index + 1}（名称待授权）`}</option>)}
-      </select></label>
+      <div className="companion-device-picker"><span>摄像头来源</span>
+        <CallChoice label="摄像头来源" summaryRef={selectRef} value={selected} onChange={change} options={[
+          { value: '', label: '自动选择（手机优先后摄）' },
+          ...(selected && !devices.some(device => device.deviceId === selected) ? [{ value: selected, label: '所选设备暂不可见，请刷新设备' }] : []),
+          ...devices.map((device, index) => ({ value: device.deviceId, label: device.label || `摄像头 ${index + 1}（名称待授权）` })),
+        ]}/>
+      </div>
       <button type="button" onClick={() => void refresh()} disabled={refreshing}>{refreshing ? '正在刷新' : '刷新设备'}</button>
     </div>
     {active && <p role="status">当前输入：{activeLabel || '摄像头（浏览器未提供名称）'}</p>}

@@ -36,10 +36,7 @@ const click = async (label: string) => act(async () => {
 });
 const chooseCamera = async (id: string) => {
   await click('同行设置'); await click('镜头与形象');
-  await act(async () => {
-    const select = host.querySelector('select[aria-label="摄像头来源"]') as HTMLSelectElement;
-    select.value = id; select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  await act(async () => { host.querySelector<HTMLInputElement>(`[role="radiogroup"][aria-label="摄像头来源"] input[value="${id}"]`)!.click(); });
   await click('回到通话');
 };
 const cameraDevices = [
@@ -57,23 +54,23 @@ it('recovers from a busy automatic camera by explicitly selecting the virtual so
   await act(async () => root.render(React.createElement(CompanionSurface, props)));
   expect(getUserMedia).not.toHaveBeenCalled();
   await click('同行设置'); await click('镜头与形象');
-  expect(host.querySelector('select[aria-label="摄像头来源"]')!.textContent).not.toContain('麦克风'); await click('回到通话');
+  expect(host.querySelector('[role="radiogroup"][aria-label="摄像头来源"]')!.textContent).not.toContain('麦克风'); await click('回到通话');
   await click('开启镜头');
   expect(host.textContent).toContain('可能被占用或驱动尚未就绪');
   expect(getUserMedia).toHaveBeenCalledOnce();
   await click('摄像头来源');
-  let selector = host.querySelector<HTMLSelectElement>('select[aria-label="摄像头来源"]')!;
+  let selector = host.querySelector<HTMLElement>('[data-choice-label="摄像头来源"]')!;
   expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('镜头与形象');
   expect(document.activeElement).toBe(selector);
-  expect(selector.value).toBe('');
+  expect(selector.textContent).toContain('自动选择');
   await click('返回');
   expect(host.querySelector('[role=dialog]')).toBeNull();
   expect(document.activeElement?.textContent).toBe('摄像头来源');
   await click('VTubeStudioCam');
-  selector = host.querySelector<HTMLSelectElement>('select[aria-label="摄像头来源"]')!;
+  selector = host.querySelector<HTMLElement>('[data-choice-label="摄像头来源"]')!;
   expect(document.activeElement).toBe(selector);
-  expect(selector.value).toBe('');
-  await act(async () => { selector.value = 'vts'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(selector.textContent).toContain('自动选择');
+  await act(async () => { host.querySelector<HTMLInputElement>('[role="radiogroup"][aria-label="摄像头来源"] input[value="vts"]')!.click(); });
   await click('回到通话');
   expect(document.activeElement?.getAttribute('aria-label')).toBe('开启镜头');
   expect(getUserMedia).toHaveBeenCalledOnce();
@@ -97,8 +94,8 @@ it('keeps a disconnected explicit source selected and never falls back to the ph
   await click('同行设置'); await click('镜头与形象');
   media.enumerateDevices.mockResolvedValue([cameraDevices[0]]);
   await act(async () => { media.dispatchEvent(new Event('devicechange')); });
-  const select = host.querySelector('select[aria-label="摄像头来源"]') as HTMLSelectElement;
-  expect(select.value).toBe('vts'); expect(select.textContent).toContain('所选设备暂不可见'); await click('回到通话');
+  const select = host.querySelector('[role="radiogroup"][aria-label="摄像头来源"]') as HTMLElement;
+  expect(select.querySelector<HTMLInputElement>('input:checked')?.value).toBe('vts'); expect(select.textContent).toContain('所选设备暂不可见'); await click('回到通话');
   await click('开启镜头');
   expect(media.getUserMedia).toHaveBeenCalledOnce();
   expect(media.getUserMedia.mock.calls[0][0].video.deviceId).toEqual({ exact: 'vts' });
@@ -338,18 +335,8 @@ it('uses the stored domestic key for real camera observations and switches an ex
   const currentLoop = () => vi.mocked(startCompanionVideoLoop).mock.calls.at(-1)![0];
   const clip = { blob: new Blob(['clip'], { type: 'video/mp4' }), from: 0, to: 8000 };
   const ark = { provider: 'doubao', baseUrl: 'https://ark.cn-beijing.volces.com/api/plan/v3', apiKey: 'plan-key', model: 'old-model' };
-  const renderSettings = (config: object) => act(async () => root.render(React.createElement(CompanionVideoSettings, { api: { companionVideoApi: config, minimaxApiKey: 'shared-key' } as any, saveVideoApi: save })));
-  await renderSettings(ark);
-  await click('切换到 MiniMax 直连');
+  // An explicit selection takes priority while the saved Ark configuration stays available.
   const switched = { ...ark, preferSharedMiniMax: true };
-  expect(save).toHaveBeenCalledWith(switched);
-  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
-  await renderSettings(switched);
-  expect(host.querySelector<HTMLSelectElement>('[aria-label="视频服务商"]')!.value).toBe('minimax');
-  await click('保存视频 API');
-  expect(save).toHaveBeenLastCalledWith(switched);
-  await click('恢复之前的视频配置');
-  expect(save).toHaveBeenLastCalledWith(ark);
   // Starting with no saved video API is the other normal entry into the same camera loop.
   await render({ minimaxApiKey: 'shared-key' });
   await click('开启镜头');
@@ -471,7 +458,7 @@ it('opens the setup guide without generating, and stops a live turn before navig
   })));
   await click('同行设置'); await click('连接与服务'); await click('语音识别');
   expect(host.querySelector('[role=dialog]')).toBeTruthy();
-  expect(host.querySelector('[role=dialog] select')?.textContent).toContain('豆包流式语音识别');
+  expect(host.querySelector('[role=dialog] .companion-service-form')?.textContent).toContain('豆包流式语音识别');
   expect(quick).not.toHaveBeenCalled();
   await click('返回'); await click('回到通话');
   await act(async () => {
@@ -495,7 +482,8 @@ it('shows onboarding once, links to system settings and opens no capture devices
   expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('开始同行');
   await act(async () => [...host.querySelectorAll('.companion-services button')].find(el => el.textContent?.includes('视频理解'))!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(navigateSetup).not.toHaveBeenCalled();
-  expect(host.querySelector('[aria-label="视频 API Key"]')).toBeTruthy();
+  expect(host.querySelector('.companion-service-form')?.textContent).toContain('MiniMax · 海外');
+  expect(host.querySelector('input[type=password]')).toBeNull();
   expect(host.querySelector('[aria-label="豆包语音 API Key"]')).toBeNull();
   await click('返回'); await click('进入同行');
   await act(async () => root.render(null)); await render();
@@ -511,8 +499,7 @@ it('counts only fixed role-camera actions and keeps both lenses independent whil
   })));
   vi.mocked(trackEvent).mockClear();
   await click('关闭角色镜头'); await click('同行设置'); await click('镜头与形象');
-  const select = host.querySelector<HTMLSelectElement>('[aria-label="角色镜头形象"]')!;
-  await act(async () => { select.value = 'chibi'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  await act(async () => host.querySelector<HTMLInputElement>('.call-choice input[value="chibi"]')!.click());
   const layout = host.querySelector<HTMLInputElement>('input[name="companion-layout"][value="columns"]')!;
   await act(async () => layout.click());
   expect(layout.checked).toBe(true);
@@ -580,7 +567,7 @@ it('keeps the tools overview short and returns from each task to its own entry',
   await act(async () => root.render(React.createElement(CompanionSurface, props)));
   await click('同行设置');
   const overview = () => host.querySelector<HTMLElement>('[role=dialog][aria-label="通话工具"]')!;
-  expect([...overview().querySelectorAll('select')].map(select => select.getAttribute('aria-label')))
+  expect([...overview().querySelectorAll('.call-choice summary')].map(select => select.getAttribute('data-choice-label')))
     .toEqual(['通话翻译']);
   expect(overview().querySelector('.companion-debug, .companion-camera-source, .companion-services')).toBeNull();
   expect(enumerateDevices).not.toHaveBeenCalled();
@@ -618,6 +605,5 @@ it('links a missing Doubao key directly to STT settings on tap', async () => {
   expect(navigateSetup).not.toHaveBeenCalled();
   expect(host.querySelector('[role=dialog]')).toBeNull();
   await click('语音识别设置');
-  expect(navigateSetup).not.toHaveBeenCalled();
-  expect(host.querySelector('[aria-label="豆包语音 API Key"]')).toBeTruthy();
+  expect(navigateSetup).toHaveBeenCalledWith('stt', 'c', 'doubao');
 });

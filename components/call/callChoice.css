@@ -1,0 +1,10 @@
+.call-choice { min-width: 0; color: inherit; }
+.call-choice > summary { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:40px; border:1px solid currentColor; border-color:color-mix(in srgb,currentColor 28%,transparent); border-radius:8px; padding:4px 10px; cursor:pointer; list-style:none; }
+.call-choice > summary::-webkit-details-marker { display:none; }
+.call-choice[open] > summary svg { transform:rotate(180deg); }
+.call-choice [role=radiogroup] { margin-top:4px; padding:3px; max-height:210px; overflow:auto; border:1px solid currentColor; border-color:color-mix(in srgb,currentColor 24%,transparent); border-radius:8px; }
+.call-choice [role=radiogroup] label { position:relative; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; padding:4px 10px; cursor:pointer; }
+.call-choice input { position:absolute; opacity:0; width:1px; height:1px; }
+.call-choice label:has(:checked) { background:color-mix(in srgb,currentColor 9%,transparent); font-weight:650; }
+.call-choice label:has(:focus-visible) { outline:2px solid currentColor; outline-offset:-2px; }
+.call-choice label:has(:disabled) { opacity:.48; cursor:default; }

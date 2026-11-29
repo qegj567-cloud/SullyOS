@@ -5,12 +5,17 @@ import AmsgConnectionTransfer, { type AmsgDiscoveryRequest } from './AmsgConnect
 import PushSubscriptionPanel from './PushSubscriptionPanel';
 import PushModeSelector from './PushModeSelector';
 import AmsgOverview from './AmsgOverview';
+import AmsgCloudGenSettings, { mergeCloudGenSwitch } from './AmsgCloudGenSettings';
+import type { CloudGenPurpose } from '../../utils/cloudGen/types';
+import type { CloudGenFeatureSwitches } from '../../utils/cloudGen/settings';
+import { trackCloudGenSwitch } from '../../utils/cloudGen/analytics';
 import AmsgConnectionGate from './AmsgConnectionGate';
 import AmsgVisitedPanel from './AmsgVisitedPanel';
 import type { AmsgConnection } from '../../utils/amsgConnectionCode';
 import { detectCapacitorNative } from '../../utils/pushSubscribeShared';
 import { AmsgIcon } from './AmsgArtwork';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import ConfirmDialog from '../os/ConfirmDialog';
 import AmsgIntroDemo from './AmsgIntroDemo';
 import { ActiveMsg2GlobalConfig, CharacterGroup, CharacterProfile, RealtimeConfig } from '../../types';
@@ -29,7 +34,12 @@ import {
 import { ActiveMsgStore, isInstantChatSwitchedOn, maskActiveMsgUserId } from '../../utils/activeMsgStore';
 import { showInstantChatSendHelp } from '../../utils/instantChatSendHelp';
 import { AmsgRescueSettingsBanner } from '../AmsgRescueAlert';
-import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../../utils/amsgGlobalGate';
+import {
+  AMSG_CRON_TRIGGER_EVENT,
+  AMSG_GLOBAL_CONFIG_EVENT,
+  isAmsg2GloballyEnabled,
+  isAmsg2WorkerActive,
+} from '../../utils/amsgGlobalGate';
 import { setAmsg2GlobalEnabled } from '../../utils/amsgGlobalSwitch';
 import { formatTaskTime } from '../../utils/amsg2Tasks';
 import { isWorkerUrlCleared } from '../../utils/amsgStateSync';
@@ -177,12 +187,15 @@ const REQUIRED_WORKER_FEATURES = [
 //
 // 3.1.0 修复云端数据清单与清理在分块大值与海量收件箱下的内存/CPU 耗尽；投递或某项清理出错时，
 // 其余库存清理照跑；D1 存储满与每日额度用完的报错带机读代码，界面能说清楚原因。
-const REQUIRED_WORKER_VERSION = '3.1.0';
-// 3.2.0-next 给任务占位加了租约令牌，并收紧了入参校验。前端没有用到新能力，门槛保持 3.1.0；
-// Worker 自动更新会带上新版，不必让旧部署重新粘贴。
-// 3.2.0-next.2 把解不开的旧数据报成 STORED_DATA_UNDECRYPTABLE。前端对新旧两种报法都认得，
-// 门槛同样不动。
-const WORKER_VERSION_LAG_ACK = '3.2.0-next.2';
+// 3.2.0-next 给任务占位加了租约令牌，并收紧了入参校验；3.2.0-next.2 把解不开的旧数据报成
+// STORED_DATA_UNDECRYPTABLE。
+//
+// 4.0.0-next.3 起 `messageType: 'instant'` 落库即回 202，生成交给 Durable Object 起跳器在后台跑。
+// 即时对话和后台任务都以 instant 任务交上去；旧部署会在请求里当场跑完它，所以前端只往
+// 体检报了 instantBackground 的 Worker 发，旧部署上这两样退回本机，这里提示更新。
+// 4.0.0-next.5 起推迟可以带 reschedule，离开后消息和见面离开提醒推迟时改期。旧部署上推迟超过
+// 60 分钟会被当成过期作废，见面开一个多小时走开就收不到提醒。
+const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
 
 /** 手动配置的图文教程，只在用户展开「我要手动配置」后出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';
@@ -190,6 +203,8 @@ const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923
 const DIRECT_CONNECT_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1536968535727677450';
 /** 一键部署要的那枚 API Token 在这里建。 */
 const CF_TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens';
+/** 建这枚 Token 的逐步截图（Discord 帖子），Cloudflare 改版时跟着帖子一起更新。 */
+const CF_TOKEN_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1535999029090066512/1570821906456645696';
 
 // 浏览器的 SW ready 和存储读取都可能一直不返回，不能让配置入口跟着消失。
 const SETTINGS_CHECK_TIMEOUT_MS = 10_000;
@@ -258,7 +273,7 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
 };
 
 /** 引导的四步（介绍页是第 0 屏，不算在里面）。 */
-const GUIDE_STEPS = ['装后端', '开通知', '即时对话', '给角色开启'];
+const GUIDE_STEPS = ['装后端', '开通知', '云端生成', '给角色开启'];
 
 interface ActiveMsgGlobalSettingsModalProps {
   isOpen: boolean;
@@ -304,6 +319,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   onReenabledAfterConnect,
   onOpenPushStatus,
 }) => {
+  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const [config, setConfig] = useState<ActiveMsg2GlobalConfig | null>(null);
   const [configLoadError, setConfigLoadError] = useState('');
   const configRequestIdRef = useRef(0);
@@ -415,6 +431,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   /** 「暂停后台任务」的确认框开着没有。恢复不用确认。 */
   const [pauseConfirmOpen, setPauseConfirmOpen] = useState(false);
   const [relayConfirmOpen, setRelayConfirmOpen] = useState(false);
+  const [showThirdPartyToken, setShowThirdPartyToken] = useState(false);
   /** 中转令牌近 30 天的用量；null = 还没查（或没开中转、令牌格式不对）。 */
   const [relayUsage, setRelayUsage] = useState<RelayUsageResult | null>(null);
   useLocalBackHandler(() => { setPauseConfirmOpen(false); return true; }, 60, isOpen && !covered && pauseConfirmOpen);
@@ -618,6 +635,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     setGeneratedServerToken('');
     // CF Token 更要清：它比上面两个都重，绝不留到下次打开。
     setCfToken('');
+    setShowThirdPartyToken(false);
     setDiscoveryRequest(null);
     setExistingSetup(false);
     setReconfigure(null); reconfigureOrigin.current = null; setVerifiedConnection(null);
@@ -643,7 +661,22 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   }, [isOpen]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const onCronChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ enabled?: boolean }>).detail;
+      if (detail && typeof detail.enabled === 'boolean') {
+        setCronState({ kind: 'known', enabled: detail.enabled });
+      }
+    };
+    window.addEventListener(AMSG_CRON_TRIGGER_EVENT, onCronChanged);
+    return () => window.removeEventListener(AMSG_CRON_TRIGGER_EVENT, onCronChanged);
+  }, [isOpen]);
+
+  useEffect(() => {
     if (isOpen && !covered && workspaceSection === 'push' && config) void refreshPushStatus(config);
+    if (isOpen && !covered && config && config.initializedAt && isAmsg2WorkerActive(config)) {
+      void ActiveMsgClient.getCronTriggerState().then(applyCronTriggerState);
+    }
     // Re-entering the device page rechecks permissions without saving or registering a subscription.
   }, [workspaceSection, covered]);
 
@@ -661,7 +694,19 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
    * 再没有别的地方记得它，用户想回去清都找不到门。
    */
   const confirmDetachWorker = async (previousUrl: string): Promise<boolean> => {
-    const ok = confirm(`清空 Worker 地址之后，那台 Worker 上已经排好的定时任务不会被取消——它们仍会按时触发、照常推送，只是这边管不到了。\n\n地址：${previousUrl}\n\n想连任务一起停掉的话，请先用下面「高级信息」里的「清空云端数据」清一遍，再回来清空地址。\n\n仍然清空吗？`);
+    const ok = await requestConfirm({
+      title: '清空 Worker 地址？',
+      message: (
+        <div className="space-y-2">
+          <p>清空 Worker 地址之后，那台 Worker 上已经排好的定时任务不会被取消——它们仍会按时触发、照常推送，只是这边管不到了。</p>
+          <p className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 break-all text-slate-700">{previousUrl}</p>
+          <p>想连任务一起停掉的话，请先用下面「高级信息」里的「清空云端数据」清一遍，再回来清空地址。</p>
+        </div>
+      ),
+      confirmText: '仍然清空',
+      cancelText: '保留地址',
+      variant: 'warning',
+    });
     if (!ok) return false;
     rememberDetachedWorker(previousUrl);
     addToast('地址已清空，云端那份没动。想清的话把地址填回来，用「清空云端数据」清一遍。', 'info');
@@ -759,6 +804,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const handleSwitchPushMode = async (nextMode: 'web-push' | 'third-party') => {
     if (!config) return;
     setShowNtfyInfo(false);
+    setShowThirdPartyToken(false);
     const nextThirdParty = config.thirdPartyPush || { provider: 'wxpusher' as const, token: '' };
     patchConfig({ pushMode: nextMode, thirdPartyPush: nextThirdParty });
     await ActiveMsgStore.saveGlobalConfig({
@@ -775,6 +821,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const handleSelectThirdPartyProvider = async (nextProvider: ThirdPartyPushProvider) => {
     if (!config) return;
     setShowNtfyInfo(false);
+    setShowThirdPartyToken(false);
     const prevTp = config.thirdPartyPush || { provider: 'wxpusher' as const, token: '' };
     const nextThirdParty = {
       ...prevTp,
@@ -899,6 +946,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           AMSG_SERVER_TOKEN: config?.serverToken || undefined,
         },
         resetExistingDatabase,
+        ...(config?.useRelay ? { relay: { useRelay: config.useRelay, relayToken: config.relayToken } } : {}),
         onProgress: (p: ProvisionProgress) => setProvisionStep(p.message),
       });
 
@@ -1143,7 +1191,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   /**
    * 暂停 / 恢复后台任务：让 Worker 摘掉或加回自己的 cron trigger（见 worker/amsg/src/cronTrigger.ts）。
    *
-   * 暂停期间到点的任务在 D1 里排着，不会丢；恢复后的第一跳一起补发。
+   * 暂停期间到点的任务不发。恢复后晚到一小时以内的补发，超过的作废或跳到下一次，阈值是上游 amsg-server 的过期判定（STALE_AFTER_MS，60 分钟）。
    * 走 GitHub 的 Sync fork 重新部署会按 wrangler.toml 把 cron 加回来，所以这不是永久开关。
    */
   const applyCronTrigger = async (enabled: boolean) => {
@@ -1207,6 +1255,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         workerUrl: config.workerUrl,
         scriptName: attachScriptName.trim() || undefined,
         accountId,
+        ...(config.useRelay ? { relay: { useRelay: config.useRelay, relayToken: config.relayToken } } : {}),
       });
 
       if (!result.ok) {
@@ -1303,10 +1352,35 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     patchConfig({ instantChatEnabled: next });
     await ActiveMsgStore.saveGlobalConfig({ instantChatEnabled: next });
     if (next) showInstantChatSendHelp('cloud', true);
-    addToast(next ? '已开启全局即时对话，角色各自关闭的设置会保留。' : '已关闭全局即时对话，所有角色的聊天回到本机生成。', 'success');
+    addToast(next ? '私聊已开启云端生成，角色各自关闭的设置会保留。' : '私聊已关闭云端生成，所有角色的聊天回到本机生成。', 'success');
   };
 
-  const handleGenerateServerToken = () => {
+  /**
+   * 日程 / 人格模拟 / 梦境的「云端生成」「完成时通知」。和私聊开关一样点完立刻落盘；
+   * saveGlobalConfig 只做浅合并，所以把整份 cloudGen 合好再写，别的功能的开关原样带上。
+   */
+  const handleCloudGenChange = async (purpose: CloudGenPurpose, patch: Partial<CloudGenFeatureSwitches>) => {
+    trackCloudGenSwitch(purpose, patch);
+    const next = mergeCloudGenSwitch(config?.cloudGen, purpose, patch);
+    patchConfig({ cloudGen: next });
+    await ActiveMsgStore.saveGlobalConfig({ cloudGen: next });
+  };
+
+  const handleGenerateServerToken = async () => {
+    const hasExisting = Boolean(
+      config?.serverToken?.trim()
+      || savedServerTokenRef.current.trim()
+      || (config?.initializedAt && config?.workerUrl?.trim()),
+    );
+    if (hasExisting) {
+      const ok = await requestConfirm({
+        title: '重新生成共享密钥？',
+        message: '生成新密钥会覆盖当前共享密钥。在把新密钥同步更新到 Cloudflare Worker 的 AMSG_SERVER_TOKEN 之前，现有 Worker 的请求都会返回 401。',
+        confirmText: '确认重新生成',
+        variant: 'warning',
+      });
+      if (!ok) return;
+    }
     const token = generateClientToken();
     patchConfig({ serverToken: token });
     trackEvent('生成 2.0 Worker 密钥', { which: 'server_token' });
@@ -1351,10 +1425,17 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         await onToggleGlobalEnabled(next);
       } else {
         const res = await setAmsg2GlobalEnabled(next, { realtimeConfig });
-        addToast(
-          res.cronNotice || (next ? '已恢复主动消息 2.0。' : '已暂停主动消息 2.0，连接配置已保留。'),
-          res.cronNotice ? 'info' : 'success',
-        );
+        if (!res.ok) {
+          addToast(
+            res.errorMessage || '网络波动，未成功开启主动消息 2.0，请稍后重试。',
+            'error',
+          );
+        } else {
+          addToast(
+            res.cronNotice || (next ? '已恢复主动消息 2.0。' : '已暂停主动消息 2.0，连接配置已保留。'),
+            res.cronNotice ? 'info' : 'success',
+          );
+        }
       }
       await refresh();
     } finally {
@@ -1490,21 +1571,38 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           </p>
 
           <div className="amsg-permissions space-y-1.5">
-            <p className="text-[11px] font-bold text-slate-600">建 Token 时这三项权限都要勾上</p>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              <strong>Create Token</strong> → Policies 里点 <strong>Start from scratch</strong> → <strong>Start with an Account policy</strong>，
+              账号保持 All accounts，在搜索框里依次搜出下面三项勾上：
+            </p>
             <ul className="text-[11px] leading-relaxed text-slate-500 space-y-0.5 list-disc list-outside pl-4">
-              <li>Account → <code className="font-mono">Workers Scripts</code> : Edit</li>
-              <li>Account → <code className="font-mono">D1</code> : Edit</li>
-              <li>Account → <code className="font-mono">Account Settings</code> : Read</li>
+              <li><code className="font-mono">Workers Scripts</code> : Read 和 Edit 都勾</li>
+              <li><code className="font-mono">D1</code> : Read 和 Edit 都勾</li>
+              <li><code className="font-mono">Account Settings</code> : 只勾 Read</li>
             </ul>
-            <a
-              href={CF_TOKEN_URL}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
-              className="inline-block mt-1 text-[11px] font-bold text-violet-600"
-            >
-              ↗ 去 Cloudflare 建 Token
-            </a>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              有效期和 IP 限制不用动，点 <strong>Continue to summary</strong>，确认列出这五项后 <strong>Create Token</strong>，复制那串（只显示一次）。
+            </p>
+            <div className="flex flex-wrap gap-x-4 mt-1">
+              <a
+                href={CF_TOKEN_URL}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
+                className="inline-block text-[11px] font-bold text-violet-600"
+              >
+                ↗ 去 Cloudflare 建 Token
+              </a>
+              <a
+                href={CF_TOKEN_TUTORIAL_URL}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => trackEvent('打开 2.0 部署外链', { target: 'Token图文教程' })}
+                className="inline-block text-[11px] font-bold text-violet-600"
+              >
+                ↗ 图文教程
+              </a>
+            </div>
           </div>
 
           </>}
@@ -1569,8 +1667,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <button
               type="button"
               disabled={provisioning || !cfToken.trim()}
-              onClick={() => {
-                if (!confirm('旧数据库里的数据会全部清掉（已排的主动消息、云端保存的角色状态和凭据），清了找不回来。\n\n确定清空并继续部署吗？')) return;
+              onClick={async () => {
+                const ok = await requestConfirm({
+                  title: '清空旧数据库并继续部署？',
+                  message: '旧数据库里的数据会全部清掉（已排的主动消息、云端保存的角色状态和凭据），清了找不回来。',
+                  confirmText: '清空并部署',
+                  variant: 'danger',
+                });
+                if (!ok) return;
                 void handleOneClickDeploy(staleDatabase.accountId, true);
               }}
               className="w-full py-2.5 rounded-xl text-xs font-bold bg-white border border-rose-300 text-rose-600 active:scale-95 transition-transform disabled:opacity-50"
@@ -1850,7 +1954,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <p className="text-xs leading-relaxed text-emerald-700">
                   你这台 Worker 上跑的是
                   {workerVersion.deployed ? <code className="font-mono"> {workerVersion.deployed} </code> : '更早的版本'}
-                  ，更新后即时对话才走得上新的生成通道。
+                  ，更新后私聊的云端生成才走得上新的生成通道。
                 </p>
               ) : workerVersion?.state === 'ahead' ? (
                 <p className="text-xs leading-relaxed text-emerald-700">
@@ -1903,7 +2007,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         : '暂停后台任务'}
                   </button>
                   <p className="text-xs leading-relaxed text-slate-500">
-                    暂停会摘掉 Worker 的定时触发，到点的主动消息和定时消息先攒在云端，不会丢；恢复后一起补发。
+                    暂停会摘掉 Worker 的定时触发，期间到点的主动消息、离开后消息和见面提醒都不发。恢复后只补发晚到一小时以内的，更早的作废，每天或每周重复的跳到下一次。
                   </p>
                 </>
               ) : null}
@@ -1912,8 +2016,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
                   <p className="text-[11px] font-bold text-slate-600">给这台后端补一把更新用的钥匙</p>
                   <p className="text-[11px] leading-relaxed text-slate-500">
-                    建一枚只勾 <strong>Account → Workers Scripts : Edit</strong> 的 Cloudflare API Token
-                    粘进来（<strong>Start Date 留空</strong>），SullyOS·糯米机 会把它写进你这台 Worker。
+                    建一枚只有 <strong>Workers Scripts</strong> 权限（Read 和 Edit 都勾）的 Cloudflare API Token
+                    粘进来，SullyOS·糯米机 会把它写进你这台 Worker。
                     做完一次以后更新就都是点上面那个按钮了。
                   </p>
                   <a
@@ -2081,20 +2185,35 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   </p>
 
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block pl-1">
-                      {providerMeta.tokenLabel}
-                    </label>
+                    <div className="flex items-center justify-between mb-1 pl-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+                        {providerMeta.tokenLabel}
+                      </label>
+                      {tp.token ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowThirdPartyToken((v) => !v)}
+                          className="text-[10px] font-medium text-slate-500 hover:text-slate-700 px-1"
+                        >
+                          {showThirdPartyToken ? '隐藏' : '显示'}
+                        </button>
+                      ) : null}
+                    </div>
                     <input
-                      type="text"
+                      type={showThirdPartyToken ? 'text' : 'password'}
                       value={tp.token || ''}
-                      onChange={(e) => patchConfig({
-                        pushMode: 'third-party',
-                        thirdPartyPush: {
-                          ...tp,
-                          provider: providerMeta.id,
-                          token: e.target.value,
-                        },
-                      })}
+                      onChange={(e) => {
+                        const nextToken = e.target.value;
+                        if (!nextToken) setShowThirdPartyToken(false);
+                        patchConfig({
+                          pushMode: 'third-party',
+                          thirdPartyPush: {
+                            ...tp,
+                            provider: providerMeta.id,
+                            token: nextToken,
+                          },
+                        });
+                      }}
                       placeholder={providerMeta.tokenPlaceholder}
                       autoComplete="off"
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono"
@@ -2212,46 +2331,45 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </>
   );
 
-  /* 即时对话：聊天本身也交给云端跑。几道门缺一不可，缺哪道就把哪道写出来——
+  /* 云端生成：私聊（即时对话）以及日程、人格模拟、梦境交给云端跑。私聊几道门缺一不可，缺哪道就把哪道写出来——
      置灰而不说原因的话，用户只会反复点它。
      开着但有门没过时状态不能只写「已开启」——那几道门是真的会让这一轮走本地生成的，
      标成绿色的「已开启」就是在骗人：用户以为聊天在云端跑，实际一直在本地。 */
-  const instantStatusText = !instantChatOn ? '未开启' : instantChatBlockedReason ? '已开启 · 暂不生效' : '已开启';
+  const instantStatusText = !instantChatOn ? '私聊未开启' : instantChatBlockedReason ? '私聊已开启 · 暂不生效' : '私聊已开启';
   const instantStatusClass = !instantChatOn ? 'text-slate-400' : instantChatBlockedReason ? 'text-amber-600' : 'text-emerald-600';
   const instantBody = (
     <>
-      <p className="amsg-form-notice">这里设置即时对话总开关。后端连接成功后默认开启，明确关闭过的设置会保留。角色默认跟随，也可单独关闭，与角色的主动消息排程开关互不影响。</p>
-      {/* 「即时」容易被读成「秒回、不走模型」，所以第一句先把这个误会拆掉，再讲开和关差在哪。 */}
+      <p className="amsg-form-notice">这里按功能选择在云端生成还是本机生成。后端连接成功后默认云端生成，明确关闭过的设置会保留。私聊的角色默认跟随，也可单独关闭，与角色的主动消息排程开关互不影响。</p>
+      {/* 容易被读成「秒回、不走模型」，所以第一句先把这个误会拆掉，再讲两种差在哪。 */}
       <p className="text-xs leading-relaxed text-slate-500">
-        「即时」不是秒回。回复照样由你配的模型现写，要等多久、花多少 API 费用都和平时一样，变的只是<strong>在哪儿写</strong>。
+        云端生成不是秒回。内容照样由你配的模型现写，要等多久、花多少 API 费用都和平时一样，变的只是<strong>在哪儿写</strong>。
       </p>
       <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 text-xs leading-relaxed text-slate-500">
         <div className="px-3 py-2.5">
-          <p className="font-bold text-slate-600">关着</p>
-          <p>回复在这台设备的页面里写。写完之前页面得一直开着，切到后台、锁屏，或者 App 被杀后台，这条回复就断了。</p>
+          <p className="font-bold text-slate-600">本机生成</p>
+          <p>在这台设备的页面里写。写完之前页面得一直开着，切到后台、锁屏，或者 App 被杀后台，这次生成就断了。</p>
         </div>
         <div className="px-3 py-2.5">
-          <p className="font-bold text-violet-600">开着</p>
-          <p>回复在你的云端后端里写，写好了用通知送回来。发完消息就算把 App 杀后台也没关系，回来时消息已经在那儿了。</p>
+          <p className="font-bold text-violet-600">云端生成</p>
+          <p>在你的云端后端里写，写好了送回这台设备。交出去之后就算把 App 杀后台也没关系，回来时内容已经在那儿了。</p>
         </div>
       </div>
       {instantChatBlockedReason ? (
         <p className="text-xs leading-relaxed text-amber-600">{instantChatBlockedReason}</p>
       ) : (
         <p className="text-[11px] leading-relaxed text-slate-400">
-          开着时没有逐字吐出，生成期间显示「正在输入…」；云端明确报错才会提示重发，只要还在生成或重试就一直等（LLM 慢不算失败）。
+          私聊开着时没有逐字吐出，生成期间显示「正在输入…」；云端明确报错才会提示重发，只要还在生成或重试就一直等（LLM 慢不算失败）。
         </p>
       )}
-      <button
-        type="button"
-        onClick={() => void handleToggleInstantChat()}
-        disabled={loading || (!globallyPaused && !instantChatOn && !!instantChatBlockedReason)}
-        className={`w-full py-3 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-40 ${
-          instantChatOn ? 'bg-slate-200 text-slate-600' : 'bg-slate-900 text-white'
-        }`}
-      >
-        {instantChatOn ? '关闭全局即时对话' : '开启全局即时对话'}
-      </button>
+      <AmsgCloudGenSettings
+        prefix={tabPrefix}
+        instantOn={instantChatOn}
+        instantDisabled={loading || (!globallyPaused && !instantChatOn && !!instantChatBlockedReason)}
+        onToggleInstant={() => void handleToggleInstantChat()}
+        cloudGen={config.cloudGen}
+        disabled={loading}
+        onChangeCloudGen={(purpose, patch) => void handleCloudGenChange(purpose, patch)}
+      />
     </>
   );
 
@@ -2342,7 +2460,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <>
       {stepHeader(
         replacementNotice ? '等待旧任务结束' : reconfigure === 'review' ? '先确认后台连接' : '装一个你自己的后端',
-        replacementNotice ? '进度已保存，新后台暂不接收任务。' : reconfigure === 'review' ? '检查地址并重新验证，再依次确认通知、即时对话和角色设置。' : '页面关着的时候，得有个一直醒着的地方替角色写消息。它装在你自己的 Cloudflare 账号里，粘一枚 Token 就能自动装好。',
+        replacementNotice ? '进度已保存，新后台暂不接收任务。' : reconfigure === 'review' ? '检查地址并重新验证，再依次确认通知、云端生成和角色设置。' : '页面关着的时候，得有个一直醒着的地方替角色写消息。它装在你自己的 Cloudflare 账号里，粘一枚 Token 就能自动装好。',
       )}
       {isConnected && reconfigure !== 'review' && !replacementPlan ? (
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
@@ -2385,9 +2503,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </>
   ) : guideStep === 3 ? (
     <>
-      {stepHeader('确认即时对话总开关', '角色默认跟随这里的设置，之后可以分别调整。')}
+      {stepHeader('确认云端生成开关', '私聊的角色默认跟随这里的设置，之后可以分别调整。')}
       <div className={mutedCardClass}>
-        {cardHeader('即时对话（防杀后台）', instantStatusText, instantStatusClass)}
+        {cardHeader('云端生成（防杀后台）', instantStatusText, instantStatusClass)}
         {instantBody}
       </div>
     </>
@@ -2405,7 +2523,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <li>找到<strong>「主动消息 2.0」</strong>，把<strong>「启用主动消息 2.0」</strong>的开关打开。</li>
       </ol>
       <p className="text-xs leading-relaxed text-slate-500">
-        {workspaceSection ? '完成后也可以在「功能总览」中进入各角色的配置页。' : '想让别的角色也来找你，就到那个角色的聊天里再开一次。'}即时对话可以在同一个面板里单独关闭，与主动消息排程互不影响。
+        {workspaceSection ? '完成后也可以在「功能总览」中进入各角色的配置页。' : '想让别的角色也来找你，就到那个角色的聊天里再开一次。'}私聊的云端生成可以在同一个面板里单独关闭，与主动消息排程互不影响。
       </p>
     </>
   );
@@ -2413,10 +2531,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   // ── 面板 ────────────────────────────────────────────────────────────────────
 
   const cronPaused = cronState?.kind === 'known' && !cronState.enabled;
+  // 功能总览能力表：Worker 以体检探测为准（这一刻连不连得上），旧 Worker 没有体检端点也算版本过旧。
+  const capabilityWorker = !diagnosticsProbe ? 'checking' as const
+    : diagnosticsProbe.reachable ? (workerOutdated || workerVersion?.state === 'outdated' ? 'outdated' as const : 'ok' as const)
+      : diagnosticsProbe.unsupported ? 'outdated' as const : 'unreachable' as const;
+  const capabilityPush = checkingPush || (!pushStatus && !pushCheckError) ? 'checking' as const
+    : pushCheckError ? 'error' as const : pushStatus?.hasSubscription ? 'ok' as const : 'none' as const;
   const panelTabs = [
     { id: 'worker', label: '后端连接', attention: !isConnected || workerOutdated || workerVersion?.state === 'outdated' || cronPaused },
     { id: 'push', label: '通知设置', attention: Boolean(pushCheckError) || nativePermissionMissing || Boolean(pushStatus && !pushStatus.hasSubscription) },
-    { id: 'instant', label: '即时对话', attention: instantChatOn && Boolean(instantChatBlockedReason) },
+    { id: 'instant', label: '云端生成', attention: instantChatOn && Boolean(instantChatBlockedReason) },
     { id: 'diagnostics', label: '运行体检', attention: diagnosticLevel === 'bad' || diagnosticLevel === 'warn' },
     { id: 'privacy', label: '数据去向' },
     { id: 'advanced', label: '高级管理' },
@@ -2431,7 +2555,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             </div>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               {globallyEnabled
-                ? '暂停后会立即停止本机所有 Worker 请求、后台同步与即时对话，同时尽力暂停云端定时触发，连接与角色配置原样保留。'
+                ? '暂停后会立即停止本机所有 Worker 请求、后台同步与云端生成，同时尽力暂停云端定时触发，连接与角色配置原样保留。'
                 : '当前已暂停全部 Worker / 中转请求，聊天在本机直接生成。想恢复云端主动消息或修改远端配置时打开即可。'}
             </p>
           </div>
@@ -2457,7 +2581,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const panelContent = (
     <>
       {globalSwitchCard}
-      {!globallyPaused && cronPaused && <p className="text-xs leading-relaxed text-amber-700">后台任务已暂停，到点的消息先攒着，恢复后一起补发。</p>}
+      {!globallyPaused && cronPaused && <p className="text-xs leading-relaxed text-amber-700">后台任务已暂停，到点的消息不会发。恢复后只补发晚到一小时以内的。</p>}
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
         <span className={isConnected ? 'text-slate-500' : 'text-amber-700'}>后端{globallyPaused ? '已暂停' : isConnected ? '已连接' : '未连接'}</span>
         <span className={pushStatusClass}>通知{pushStatusText}</span>
@@ -2468,7 +2592,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         {panelTab === tab.id && <div className="space-y-3">
           {tab.id === 'worker' && <>{deployCard}<h3>后端 Worker</h3>{workerBody}</>}
           {tab.id === 'push' && <><h3>{pushTitle}</h3>{pushBody}</>}
-          {tab.id === 'instant' && <><div className="flex flex-wrap items-center justify-between gap-2"><h3>即时对话（防杀后台）</h3><span className={`text-xs ${instantStatusClass}`}>{instantStatusText}</span></div>{instantBody}</>}
+          {tab.id === 'instant' && <><div className="flex flex-wrap items-center justify-between gap-2"><h3>云端生成（防杀后台）</h3><span className={`text-xs ${instantStatusClass}`}>{instantStatusText}</span></div>{instantBody}</>}
           {tab.id === 'diagnostics' && (diagnosticsCard || <p className="text-xs text-slate-500 leading-relaxed">连接后端后，可以在这里检查运行状态。</p>)}
           {tab.id === 'privacy' && <><h3>数据存在哪儿</h3><div className="text-xs leading-relaxed text-slate-600 space-y-3">
             <p>开了 2.0 以后，主动消息内容、提示词、相关配置，都会进入你自己部署的 Worker 及其 D1 数据库。</p>
@@ -2485,8 +2609,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
   const modernTabs = [
     { id: 'connection', label: '连接与迁移' },
-    { id: 'maintenance', label: '后台地址与维护' },
-    { id: 'diagnostics', label: '运行体检' },
+    { id: 'maintenance', label: '后台地址与维护', attention: !isConnected || workerOutdated || workerVersion?.state === 'outdated' || cronPaused },
+    { id: 'diagnostics', label: '运行体检', attention: diagnosticLevel === 'bad' || diagnosticLevel === 'warn' },
     { id: 'cloud', label: '云端数据' },
     { id: 'advanced', label: '高级维护' },
   ];
@@ -2540,8 +2664,15 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <div hidden={workspaceSection !== 'overview'} className="amsg-section-body">
       <AmsgVisitedPanel active={isOpen && workspaceSection === 'overview'}>
       <AmsgConnectionGate connected={isConnected} onConnect={() => onSelectWorkspace?.('config')}>
-        <AmsgOverview connected={isConnected} active={isOpen && !covered && workspaceSection === 'overview'} enabled={globallyEnabled} instantEnabled={instantChatOn} busy={loading || provisioning} instantBlockedReason={instantChatBlockedReason}
-          characters={characters} characterGroups={characterGroups} onConfigureCharacter={isConnected ? onConfigureCharacter : undefined} onToggleEnabled={() => void handleToggleMasterSwitch()} onToggleInstant={() => void handleToggleInstantChat()} />
+        <AmsgOverview connected={isConnected} active={isOpen && !covered && workspaceSection === 'overview'} enabled={globallyEnabled} cronEnabled={cronState ? cronState.kind === 'token-missing' || cronState.enabled : null} instantEnabled={instantChatOn} busy={loading || provisioning} instantBlockedReason={instantChatBlockedReason}
+          cloudGen={config.cloudGen} onChangeCloudGen={(purpose, patch) => void handleCloudGenChange(purpose, patch)}
+          worker={capabilityWorker} push={capabilityPush} instantCapabilityBlocked={instantChatBlocker === 'Worker太旧' ? '后台版本还不支持，需要更新' : ''} onOpenPush={() => onSelectWorkspace?.('push')}
+          characters={characters} characterGroups={characterGroups} onConfigureCharacter={isConnected ? onConfigureCharacter : undefined} onToggleEnabled={() => void handleToggleMasterSwitch()} onToggleInstant={() => void handleToggleInstantChat()}
+          onToggleCron={() => {
+            // 缺钥匙时补钥匙的表单在维护页，带用户过去。
+            if (cronState?.kind === 'token-missing') { setFeatureTab('maintenance'); onSelectWorkspace?.('features'); }
+            handleCronTriggerClick();
+          }} onOpenMaintenance={() => { setFeatureTab('maintenance'); onSelectWorkspace?.('features'); }} />
       </AmsgConnectionGate>
       </AmsgVisitedPanel>
     </div>
@@ -2642,7 +2773,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <ConfirmDialog
       isOpen={pauseConfirmOpen}
       title="暂停后台任务"
-      message="暂停后，到点的主动消息和定时消息会先攒着，不会丢。点「恢复后台任务」之后，攒下的会一起补发。"
+      message="暂停后，到点的主动消息、离开后消息和见面提醒都不发，云端生成照常。恢复后只补发晚到一小时以内的，更早的作废，每天或每周重复的跳到下一次。"
       confirmText="暂停"
       variant="warning"
       onConfirm={() => void applyCronTrigger(false)}
@@ -2673,6 +2804,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       }}
       onCancel={() => setRelayConfirmOpen(false)}
     />
+    {confirmDialog}
     </>
   );
 };

@@ -1,6 +1,8 @@
 import HomeCompanionDebug from './HomeCompanionDebug';
+import FakeLlmDebugSection from './FakeLlmDebugSection';
+import { createPortal } from 'react-dom';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowsClockwise, Broom, Check, ClipboardText, DownloadSimple, Power, Trash, Wrench, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, Broom, Check, ClipboardText, DownloadSimple, HardDrives, Power, Trash, Wrench, X } from '@phosphor-icons/react';
 import {
     clearDevDebugLog,
     closeDevDebug,
@@ -18,6 +20,7 @@ import {
 import { BUILD_LABEL } from '../utils/buildInfo';
 import { trackEvent } from '../utils/analytics';
 import { runBlobGc } from '../utils/blobGc';
+import { measureFileReads, runOpfsAppendStress, runOpfsProbe, urlProbeUploader, webdavProbeUploader } from '../utils/opfsProbe';
 import type { DevDebugCaptureCategory, DevDebugFlags, DevDebugFloatingPosition } from '../utils/devDebug';
 import { shareOrDownloadFile } from '../utils/shareExport';
 
@@ -161,11 +164,17 @@ const DevDebugPanel: React.FC = () => {
         | { kind: 'error'; message: string }
         | null
     >(null);
+    // OPFS 探针同样是一次性动作；上传地址留空就不发任何请求。
+    const [opfsProbeUrl, setOpfsProbeUrl] = useState('');
+    const [opfsProbeRunning, setOpfsProbeRunning] = useState(false);
+    const [opfsProbeText, setOpfsProbeText] = useState('');
+    const [opfsProbeCopy, setOpfsProbeCopy] = useState('复制结果');
     // 位置不持久化：每次出现都回默认角，拖动只在本次会话内有效（prod 刷新=失效=类似关闭，没必要存）。
     // 浮球和展开的面板共用这一个左上角坐标，各自渲染时再按自己的尺寸约束回屏幕内。
     const [floatingPosition, setFloatingPosition] = useState<DevDebugFloatingPosition>(getDefaultFloatingPosition);
     const [viewport, setViewport] = useState(getViewportSize);
     const panelRef = useRef<HTMLElement>(null);
+    const fileReadInputRef = useRef<HTMLInputElement>(null);
     const [panelSize, setPanelSize] = useState({ width: PANEL_WIDTH, height: PANEL_ESTIMATED_HEIGHT });
     const dragStateRef = useRef<{
         pointerId: number;
@@ -289,6 +298,75 @@ const DevDebugPanel: React.FC = () => {
             setBlobGcRunning(false);
         }
     };
+    // 面板挂在 OSProvider 外面，云备份配置直接读它落盘的那份。
+    const readWebdavBackupConfig = () => {
+        try {
+            const config = JSON.parse(localStorage.getItem('os_cloud_backup_config') || 'null');
+            return config?.provider !== 'github' && config?.webdavUrl && config?.username ? config : null;
+        } catch {
+            return null;
+        }
+    };
+    const handleOpfsProbe = async (viaWebdav = false) => {
+        if (opfsProbeRunning) return;
+        setOpfsProbeRunning(true);
+        setOpfsProbeText('');
+        setOpfsProbeCopy('复制结果');
+        try {
+            const webdavConfig = viaWebdav ? readWebdavBackupConfig() : null;
+            const uploader = webdavConfig
+                ? webdavProbeUploader(webdavConfig)
+                : opfsProbeUrl.trim() ? urlProbeUploader(opfsProbeUrl.trim()) : undefined;
+            setOpfsProbeText(JSON.stringify(await runOpfsProbe(uploader), null, 2));
+        } finally {
+            setOpfsProbeRunning(false);
+        }
+    };
+    const handleOpfsStress = async () => {
+        if (opfsProbeRunning) return;
+        setOpfsProbeRunning(true);
+        setOpfsProbeCopy('复制结果');
+        try {
+            const result = await runOpfsAppendStress(2048, done => setOpfsProbeText(`已写 ${done} / 2048 次…`));
+            setOpfsProbeText(JSON.stringify(result, null, 2));
+        } finally {
+            setOpfsProbeRunning(false);
+        }
+    };
+    const handleFileReadProbe = async (file: File | undefined) => {
+        if (!file || opfsProbeRunning) return;
+        setOpfsProbeRunning(true);
+        setOpfsProbeCopy('复制结果');
+        setOpfsProbeText('正在读取…');
+        try {
+            setOpfsProbeText(JSON.stringify(await measureFileReads(file), null, 2));
+        } finally {
+            setOpfsProbeRunning(false);
+        }
+    };
+    // 记忆关联测试数据：真机上复现「关联表很大时导出备份」，见 docs/backup-pipeline.md。
+    const handleSeedLinks = async (amount: number | 'clear') => {
+        if (opfsProbeRunning) return;
+        setOpfsProbeRunning(true);
+        setOpfsProbeCopy('复制结果');
+        setOpfsProbeText(amount === 'clear' ? '正在清除测试关联…' : '正在写入测试关联…');
+        try {
+            const { seedMemoryLinks, clearSeededMemoryLinks } = await import('../utils/devSeedMemoryLinks');
+            const result = amount === 'clear' ? await clearSeededMemoryLinks()
+                : await seedMemoryLinks(amount, written => setOpfsProbeText(`已写入 ${written} / ${amount} 条…`));
+            setOpfsProbeText(JSON.stringify({ step: amount === 'clear' ? 'clear-seeded-links' : 'seed-links', ...result }, null, 2));
+        } catch (error: any) {
+            setOpfsProbeText(`测试关联操作失败：${error?.message || error}`);
+        } finally {
+            setOpfsProbeRunning(false);
+        }
+    };
+    const showLastSpaceBackup = async (kind: 'export' | 'restore') => {
+        const { lastUserSpaceExport, lastUserSpaceRestore } = await import('../utils/userSpaceBackup');
+        const stats = kind === 'export' ? lastUserSpaceExport() : lastUserSpaceRestore();
+        setOpfsProbeCopy('复制结果');
+        setOpfsProbeText(JSON.stringify({ step: `last-space-${kind}`, ...(stats ?? { none: true }) }, null, 2));
+    };
     const copyLog = async () => {
         const text = formatDevDebugLog();
         if (!text) return;
@@ -385,7 +463,9 @@ const DevDebugPanel: React.FC = () => {
     // 面板最大高度按「实际可视高度」算（visualViewport，避开手机动态工具栏），跟定位口径一致，超出部分中间滚动。
     const panelMaxHeight = viewport.height - FLOATING_SAFE_MARGIN * 2;
 
-    return (
+    // 面板挂在 OSProvider 里（假模型区要用 updateApiConfig），那一层带 transform，
+    // fixed 定位和层级都会被它框住，所以渲染到 body。
+    return createPortal(
         <div
             className="fixed select-none"
             style={{
@@ -493,6 +573,8 @@ const DevDebugPanel: React.FC = () => {
                             onChange={(checked) => updateFlag('amsg2Panel', checked)}
                         />
                         <div className="h-px bg-white/10" />
+                        <FakeLlmDebugSection />
+                        <div className="h-px bg-white/10" />
 
                         {/* 记录日志：总开关；打开后才露出 类型 / 记录完整 / 复制 / 下载 一整套 —— 关掉时整段收起。
                             true→false 时清空日志这一步在 writeDevDebugFlags 数据层做，这里走通用 updateFlag。 */}
@@ -582,6 +664,100 @@ const DevDebugPanel: React.FC = () => {
                                 </div>
                             )}
                         </div>
+                        <div className="h-px bg-white/10" />
+
+                        {/* OPFS 探针：真机核对 OPFS 读写和 WebKit 319985（落盘文件上传发出 0 字节）。 */}
+                        <div className="py-3">
+                            <input
+                                type="url"
+                                value={opfsProbeUrl}
+                                onChange={(event) => setOpfsProbeUrl(event.target.value)}
+                                placeholder="上传测试地址（留空不上传）"
+                                className="mb-2 h-8 w-full rounded-full border border-white/15 bg-white/5 px-3 text-[11px] text-white placeholder:text-white/30 select-text"
+                            />
+                            <div className="flex flex-wrap gap-2">
+                                <LogActionButton
+                                    onClick={() => { void handleOpfsProbe(); }}
+                                    disabled={opfsProbeRunning}
+                                    icon={<HardDrives size={13} weight="bold" />}
+                                    label={opfsProbeRunning ? '探测中…' : 'OPFS 探针'}
+                                />
+                                {readWebdavBackupConfig() && (
+                                    <LogActionButton
+                                        onClick={() => { void handleOpfsProbe(true); }}
+                                        disabled={opfsProbeRunning}
+                                        icon={<HardDrives size={13} weight="bold" />}
+                                        label="探针 + 传到已配置的 WebDAV"
+                                    />
+                                )}
+                                <LogActionButton
+                                    onClick={() => { void handleOpfsStress(); }}
+                                    disabled={opfsProbeRunning}
+                                    icon={<HardDrives size={13} weight="bold" />}
+                                    label="追加写压力测试（写 2GB 后删除）"
+                                />
+                                <input
+                                    ref={fileReadInputRef}
+                                    type="file"
+                                    className="hidden"
+                                    onChange={event => {
+                                        void handleFileReadProbe(event.target.files?.[0]);
+                                        event.target.value = '';
+                                    }}
+                                />
+                                <LogActionButton
+                                    onClick={() => fileReadInputRef.current?.click()}
+                                    disabled={opfsProbeRunning}
+                                    icon={<HardDrives size={13} weight="bold" />}
+                                    label="选文件测读取速度"
+                                />
+                                <LogActionButton
+                                    onClick={() => { void handleSeedLinks(1000000); }}
+                                    disabled={opfsProbeRunning}
+                                    icon={<HardDrives size={13} weight="bold" />}
+                                    label="塞 100 万条测试关联"
+                                />
+                                <LogActionButton
+                                    onClick={() => { void handleSeedLinks('clear'); }}
+                                    disabled={opfsProbeRunning}
+                                    icon={<HardDrives size={13} weight="bold" />}
+                                    label="清掉测试关联"
+                                />
+                                <LogActionButton
+                                    onClick={() => { void showLastSpaceBackup('export'); }}
+                                    disabled={opfsProbeRunning}
+                                    icon={<HardDrives size={13} weight="bold" />}
+                                    label="上次多用户导出的统计"
+                                />
+                                <LogActionButton
+                                    onClick={() => { void showLastSpaceBackup('restore'); }}
+                                    disabled={opfsProbeRunning}
+                                    icon={<HardDrives size={13} weight="bold" />}
+                                    label="上次多用户恢复的统计"
+                                />
+                                {opfsProbeText && !opfsProbeRunning && (
+                                    <LogActionButton
+                                        // 复制失败时剪贴板里还是上一次的内容，不说一声会让人贴出旧结果
+                                        onClick={() => {
+                                            navigator.clipboard.writeText(opfsProbeText).then(
+                                                () => setOpfsProbeCopy('已复制'),
+                                                () => setOpfsProbeCopy('复制失败，请长按文本框手动复制'),
+                                            );
+                                        }}
+                                        disabled={false}
+                                        icon={<ClipboardText size={13} weight="bold" />}
+                                        label={opfsProbeCopy}
+                                    />
+                                )}
+                            </div>
+                            {opfsProbeText && (
+                                <textarea
+                                    readOnly
+                                    value={opfsProbeText}
+                                    className="mt-2 h-40 w-full resize-none rounded-lg bg-white/5 p-2 font-mono text-[10px] text-white/70 select-text"
+                                />
+                            )}
+                        </div>
                     </div>
 
                     <div className="flex shrink-0 items-center justify-end gap-2 border-t border-white/10 px-4 py-3">
@@ -604,7 +780,8 @@ const DevDebugPanel: React.FC = () => {
                     </div>
                 </section>
             )}
-        </div>
+        </div>,
+        document.body,
     );
 };
 

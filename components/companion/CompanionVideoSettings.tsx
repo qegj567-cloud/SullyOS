@@ -1,16 +1,17 @@
+import { CallChoice } from '../call/CallChoice';
 import React, { useRef, useState } from 'react';
 import { ArrowUpRight } from '@phosphor-icons/react';
 import type { APIConfig, CompanionVideoApiConfig } from '../../types';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '../../utils/apiConfigNormalize';
-import { COMPANION_VIDEO_PROVIDERS, DEFAULT_COMPANION_VIDEO, domesticMiniMaxVideoKey, isCompanionArkPlan, isOfficialCompanionMiniMax, resolveCompanionVideoApi, selectedCompanionVideoConfig, videoNeedsOwnEndpoint, type CompanionVideoProvider } from '../../utils/companion/videoProviders';
+import { COMPANION_VIDEO_PROVIDERS, DEFAULT_COMPANION_VIDEO, domesticMiniMaxVideoKey, isCompanionArkPlan, isOfficialCompanionMiniMax, resolveCompanionVideoApi, selectedVideoProvider, videoProfile, videoNeedsOwnEndpoint, type CompanionVideoProvider } from '../../utils/companion/videoProviders';
 import { CompanionApiTest, type BeginCompanionTest } from './CompanionApiTest';
 import { companionVideoRouteLabel, testCompanionVideoDirect } from '../../utils/companion/videoConnection';
 import { testCompanionVideo, testMiniMaxReferenceVideo } from '../../utils/companion/apiTests';
 import './CompanionVideoSettings.css';
 
-function VideoApiFields({ config, domesticMiniMaxKey, save, begin }: { config?: CompanionVideoApiConfig; domesticMiniMaxKey: string; save: (config: CompanionVideoApiConfig) => void; begin: BeginCompanionTest }) {
+function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }: { config?: CompanionVideoApiConfig; domesticMiniMaxKey: string; overseasKey: string; save: (config: CompanionVideoApiConfig) => void; begin: BeginCompanionTest }) {
   const initial = config ?? DEFAULT_COMPANION_VIDEO;
-  const [provider, setProvider] = useState<CompanionVideoProvider>(initial.provider ?? 'custom');
+  const provider = initial.provider ?? 'custom';
   const [showEndpoint, setShowEndpoint] = useState(!initial.provider || initial.provider === 'custom' || videoNeedsOwnEndpoint(initial.baseUrl));
   const [baseUrl, setBaseUrl] = useState(initial.baseUrl);
   const [model, setModel] = useState(initial.model);
@@ -23,8 +24,8 @@ function VideoApiFields({ config, domesticMiniMaxKey, save, begin }: { config?: 
   const draft: CompanionVideoApiConfig = { provider, baseUrl: normalizeApiBaseUrl(baseUrl), model: normalizeApiModel(model),
     apiKey: normalizeApiCredential(key) || (!clearKey && sameEndpoint ? config?.apiKey ?? '' : '') };
   const officialMiniMax = isOfficialCompanionMiniMax(draft);
-  const testConfig = resolveCompanionVideoApi(draft, domesticMiniMaxKey);
-  const useSharedKey = officialMiniMax && !draft.apiKey && !!domesticMiniMaxKey;
+  const testConfig = resolveCompanionVideoApi(draft, domesticMiniMaxKey, overseasKey);
+  const useSharedKey = officialMiniMax && !draft.apiKey && !!(provider === 'minimax-overseas' ? overseasKey : domesticMiniMaxKey);
   const [copyStatus, setCopyStatus] = useState('');
   return <form className="companion-video-fields" onSubmit={event => {
     event.preventDefault();
@@ -35,24 +36,14 @@ function VideoApiFields({ config, domesticMiniMaxKey, save, begin }: { config?: 
       if (blocked) throw new Error('请先填写自己的跨域地址');
       if (!draft.model) throw new Error('请填写支持视频输入的模型 ID');
       save(draft);
-      setKey(''); setClearKey(false); setMessage('已保存。返回同行开启镜头后，才会录制并发送视频。');
+      setKey(''); setClearKey(false); setMessage('已保存。回到同行，在「视频理解」选择这个服务即可使用。');
     } catch (error) { setMessage(error instanceof Error ? error.message : '保存失败'); }
   }}>
-    <label className="companion-setup-provider">视频服务商<select aria-label="视频服务商" value={provider} onChange={event => {
-      const next = event.target.value as CompanionVideoProvider;
-      setShowEndpoint(next === 'custom'); setProvider(next); setBaseUrl(COMPANION_VIDEO_PROVIDERS[next].baseUrl); setModel(COMPANION_VIDEO_PROVIDERS[next].model);
-      setKey(''); setClearKey(true); setMessage('已切换草稿，保存后用于镜头。');
-    }}>
-      <option value="minimax">MiniMax · 国内</option>
-      <option value="doubao">{isCompanionArkPlan(baseUrl) ? '豆包 · 已保存套餐' : '豆包 · 方舟普通 API'}</option>
-      {provider === 'zhipu' && <option value="zhipu">智谱 GLM · 已保存</option>}
-      <option value="custom">自配接口</option>
-    </select></label>
     {blocked && <p role="note">这个官方入口需要自行配置跨域地址。开镜头时仅在本机预览。</p>}
-    {!blocked && provider === 'doubao' && <small>使用普通方舟 Key，费用单独计算。Agent Plan 套餐请选择自配接口。</small>}
+    {!blocked && provider === 'doubao' && <small>使用普通方舟 Key，费用单独计算。</small>}
     {provider === 'custom' && <small>视频和专用 Key 会发送到你填写的地址。</small>}
     <label>视频 API Key<input aria-label="视频 API Key" type="password" autoComplete="off" value={key} onChange={event => { setKey(event.target.value); setMessage(''); }}
-      placeholder={useSharedKey ? '已沿用「其他 API」的国内 MiniMax Key' : config?.apiKey && sameEndpoint && !clearKey ? '已保存，留空保留原 Key' : '粘贴视频服务的 Key'}/></label>
+      placeholder={useSharedKey ? '已沿用设置中同地区的 MiniMax Key' : config?.apiKey && sameEndpoint && !clearKey ? '已保存，留空保留原 Key' : '粘贴视频服务的 Key'}/></label>
     {!blocked && provider !== 'custom' && <ExternalLink href={guide.keys}>获取视频模型 Key</ExternalLink>}
     {config?.apiKey && sameEndpoint && <label className="companion-image-choice"><input type="checkbox" checked={clearKey} onChange={event => setClearKey(event.target.checked)}/>保存时移除视频专用 Key</label>}
     <details open={showEndpoint} onToggle={event => setShowEndpoint(event.currentTarget.open)}><summary>模型与接口地址</summary>
@@ -85,27 +76,16 @@ function ExternalLink({ href, children }: { href: string; children: React.ReactN
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true"/></a>;
 }
 
-export function CompanionVideoSettings({ api, saveVideoApi, onBeginTest }: {
-  api: APIConfig; onBeginTest?: BeginCompanionTest; saveVideoApi: (config: CompanionVideoApiConfig) => void;
+export function CompanionVideoSettings({ api, initialProvider, saveVideoApi, onBeginTest }: {
+  api: APIConfig; initialProvider?: CompanionVideoProvider; onBeginTest?: BeginCompanionTest; saveVideoApi(config: CompanionVideoApiConfig): void;
 }) {
-  const storedVideo = api.companionVideoApi;
-  const domesticKey = domesticMiniMaxVideoKey(api);
+  const [provider, setProvider] = useState<CompanionVideoProvider>(initialProvider ?? selectedVideoProvider(api));
   const active = useRef<() => void>();
   const begin: BeginCompanionTest = cancel => { active.current?.(); active.current = cancel; onBeginTest?.(cancel); };
   return <div className="companion-video-settings">
-    {storedVideo && !storedVideo.preferSharedMiniMax && !isOfficialCompanionMiniMax(storedVideo) && domesticKey &&
-      <button type="button" className="video-restore" onClick={() => saveVideoApi({ ...storedVideo, preferSharedMiniMax: true })}>切换到 MiniMax 直连</button>}
-    {storedVideo?.preferSharedMiniMax && <div className="companion-setup-actions">
-      <button type="button" onClick={() => {
-        const { preferSharedMiniMax, ...previous } = storedVideo;
-        saveVideoApi(previous);
-      }}>恢复之前的视频配置</button>
-    </div>}
-    <VideoApiFields key={storedVideo?.preferSharedMiniMax ? 'shared' : 'saved'} config={selectedCompanionVideoConfig(storedVideo)} domesticMiniMaxKey={domesticKey}
-      save={draft => {
-        const keepPrevious = storedVideo?.preferSharedMiniMax && isOfficialCompanionMiniMax(draft) &&
-          !draft.apiKey && draft.model === DEFAULT_COMPANION_VIDEO.model;
-        saveVideoApi(keepPrevious ? storedVideo : draft);
-      }} begin={begin}/>
+    <CallChoice<CompanionVideoProvider> label="视频服务商" value={provider} onChange={setProvider} options={Object.entries(COMPANION_VIDEO_PROVIDERS).map(([value, guide]) => ({ value: value as CompanionVideoProvider, label: guide.name }))}/>
+    {provider === 'doubao' && <p><strong>已买 Agent Plan？请选择「自配接口」。套餐官方地址无法从测试站直接上传视频。</strong></p>}
+    <VideoApiFields key={provider} config={videoProfile(api, provider)} domesticMiniMaxKey={domesticMiniMaxVideoKey(api)}
+      overseasKey={api.minimaxRegion === 'overseas' ? api.minimaxApiKey || '' : ''} begin={begin} save={saveVideoApi}/>
   </div>;
 }

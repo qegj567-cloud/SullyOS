@@ -205,7 +205,7 @@ describe('CallApp runtime references', () => {
     expect(exportSource).toContain('collectBlobRefs(s, referencedBlobTokens)');
     expect(exportSource).toContain('await writeBlobsToZip(');
     expect(exportSource).toContain("metadata.cameraSnapshotExpired = true");
-    expect(exportSource).toContain("|| item.metadata?.cameraSnapshotRef");
+    expect(exportSource).toMatch(/\|\|\s*(?:!!)?\w+\.metadata\?\.cameraSnapshotRef\b/);
     expect(exportSource).toContain("companionAvatar: c.companionAvatar");
   });
 

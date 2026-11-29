@@ -199,7 +199,7 @@ export async function generateSlotTheater(
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({
                 model: apiConfig.model,
-                messages: (await ContextBuilder.buildCharacterRequest(characterContextInput, [{ role: 'user', content: prompt }])),
+                messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.scheduleTheater' }, [{ role: 'user', content: prompt }])),
                 temperature: 0.9,
                 // 12–18 行、每行可写得有质感，2600 容易把最后一拍截断；放宽到 4600 留足尾巴。
                 max_tokens: 4600,
@@ -216,7 +216,7 @@ export async function generateSlotTheater(
         const content = extractContent(data);
         const lines = parseTheaterLines(content);
         if (lines.length === 0) {
-            console.error('[Theater] Generation failed: 无法解析出演出行:', content.slice(0, 200));
+            console.warn('[Theater] 无法从模型输出解析出演出行', { length: content.length });
             return null;
         }
 

@@ -31,6 +31,11 @@
  */
 
 import { APP_VERSION_TAG } from './buildInfo';
+import { RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
+
+/** 统计标签：版本号那半截，canary 构建加后缀。取值只有这两种，同一版同一通道的人完全一样。 */
+export const analyticsTag = (channel: ReleaseChannel = RELEASE_CHANNEL): string =>
+  channel === 'canary' ? `${APP_VERSION_TAG}-canary` : APP_VERSION_TAG;
 
 // ===== 构建时开关 =====
 // 两个都配齐才会加载统计脚本。官方部署在构建环境里配，自部署默认没有。
@@ -70,6 +75,8 @@ export function isAnalyticsEnabled(): boolean {
 }
 
 export function setAnalyticsEnabled(enabled: boolean): void {
+  // 关掉时把还没发出去的排队事件一起扔掉，不留到脚本加载完再发。
+  if (!enabled && pendingEvents) pendingEvents = [];
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ enabled }));
   } catch {
@@ -143,6 +150,19 @@ function isLocalHostname(): boolean {
 let loadAttempted = false;
 
 /**
+ * 脚本已插进页面、还没执行完的这段时间里发生的事件。
+ *
+ * 冷启动时本地数据加载完和统计脚本就绪几乎同时发生，先到的那一半事件以前会被
+ * `window.umami?.track` 静默丢掉（实测冷启动快照只覆盖了约一半的页面访问）。
+ * 这里先记下，脚本加载完先发页面访问、再按顺序补发。
+ *
+ * 只在内存里：不落 localStorage / IndexedDB，标签页一关就没了。脚本加载失败、
+ * 用户关掉开关时整队清空。设上限是因为加载卡住时不该无限攒。
+ */
+let pendingEvents: Array<[string, Record<string, string | number | boolean> | undefined]> | null = null;
+const MAX_PENDING_EVENTS = 50;
+
+/**
  * 挂上统计脚本并发一次页面访问。在 index.tsx 里启动时调用一次。
  *
  * 下面任意一条成立就直接返回，什么都不做也什么都不创建：
@@ -190,15 +210,27 @@ export function initAnalytics(): void {
   // 性能数字尤其需要这个轴——两个版本的数据混在一起，「这次优化到底有没有让首屏变快」
   // 就问不出来了。值写死在 buildInfo 里，同一版的所有人是同一个字符串，不带个人特征，
   // 也就不会给 docs/analytics.md「这是假名，不是匿名」里说的那个关联窗口添新维度。
-  script.setAttribute('data-tag', APP_VERSION_TAG);
+  // canary 构建挂 `v3.7-canary`，所有数据都能按通道切开（docs/canary-channel.md）。
+  script.setAttribute('data-tag', analyticsTag());
   // 出站前的最后一道闸门，见文件头第 4 条。要在脚本插进 DOM 之前挂好。
   (window as unknown as Record<string, unknown>)[BEFORE_SEND_HOOK] = (
     _type: string,
     payload: unknown
   ) => (isAnalyticsEnabled() ? payload : null);
   script.setAttribute('data-before-send', BEFORE_SEND_HOOK);
+  pendingEvents = [];
   script.addEventListener('load', () => {
+    const queued = pendingEvents ?? [];
+    pendingEvents = null;
     window.umami?.track();
+    // 排队期间开关可能被关掉；每一条都再问一次，tracker 内部还有 before-send 闸门兜底。
+    for (const [name, data] of queued) {
+      if (!isAnalyticsEnabled()) break;
+      window.umami?.track(name, data);
+    }
+  });
+  script.addEventListener('error', () => {
+    pendingEvents = null;
   });
   document.head.appendChild(script);
 }
@@ -222,7 +254,14 @@ export function trackEvent(
   // 变成 ReferenceError。`window.umami?.` 只挡得住 umami 没加载，挡不住 window 不存在。
   if (typeof window === 'undefined') return;
   if (!isAnalyticsEnabled()) return;
-  window.umami?.track(name, data);
+  if (window.umami) {
+    window.umami.track(name, data);
+    return;
+  }
+  // 脚本还在路上就先排队；没在加载（没配、关着、DNT、本地开发、加载失败）时队列是 null，照旧空调用。
+  if (pendingEvents && pendingEvents.length < MAX_PENDING_EVENTS) {
+    pendingEvents.push([name, data]);
+  }
 }
 
 // ===== 数据规模档位 =====
@@ -503,5 +542,53 @@ export function noteMessageSent(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') reportSessionMessages();
   });
+}
+
+// ===== 本次会话即时对话 =====
+// 给两条只报失败的即时对话事件补分母，口径同上；云端任务失败可能是刷新后才查到的上次会话那轮，所以「轮数 0、失败 1」正常。
+
+let instantChatRounds = 0;
+let instantChatFailures = 0;
+let lastReportedInstantChatBuckets: string | null = null;
+let instantChatReporterInstalled = false;
+
+/** 单次会话即时对话失败轮数档位。 */
+export function bucketInstantChatFailures(count: number): string {
+  if (count <= 0) return '0';
+  if (count === 1) return '1';
+  if (count <= 5) return '2-5';
+  return '6+';
+}
+
+function reportInstantChatSession(): void {
+  const props = {
+    轮数: bucketSessionMessages(instantChatRounds),
+    失败轮数: bucketInstantChatFailures(instantChatFailures),
+  };
+  const buckets = `${props.轮数}|${props.失败轮数}`;
+  if (buckets === lastReportedInstantChatBuckets) return;
+  lastReportedInstantChatBuckets = buckets;
+  trackEvent('本次会话即时对话', props);
+}
+
+function installInstantChatReporter(): void {
+  if (instantChatReporterInstalled) return;
+  if (typeof document === 'undefined') return;
+  instantChatReporterInstalled = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') reportInstantChatSession();
+  });
+}
+
+/** 记一轮交给云端的即时对话（受理成功或发送失败都算）。只加内存计数，不发请求。 */
+export function noteInstantChatRound(): void {
+  instantChatRounds += 1;
+  installInstantChatReporter();
+}
+
+/** 记一次即时对话失败（发送失败或云端任务失败）。只加内存计数，不发请求。 */
+export function noteInstantChatFailure(): void {
+  instantChatFailures += 1;
+  installInstantChatReporter();
 }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import Modal from '../os/Modal';
 import SettingsDetailPage from '../settings/SettingsDetailPage';
@@ -16,7 +17,12 @@ import {
 } from '../../types';
 import { ActiveMsgClient, getDefaultActiveMsgFirstSendTime } from '../../utils/activeMsgClient';
 import { ActiveMsgStore } from '../../utils/activeMsgStore';
-import { isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../../utils/amsgGlobalGate';
+import {
+  AMSG_CRON_TRIGGER_EVENT,
+  isAmsg2GloballyEnabled,
+  isAmsg2WorkerActive,
+  isCloudCronPaused,
+} from '../../utils/amsgGlobalGate';
 import { type AmsgLastSkip, describeLastSkip } from '../../utils/amsgFirePack';
 import {
   type AmsgDailySends,
@@ -133,7 +139,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
   const [recurrenceType, setRecurrenceType] = useState<ActiveMsg2Recurrence>('none');
   const [userMessage, setUserMessage] = useState('');
   const [promptHint, setPromptHint] = useState('');
-  const [maxTokens, setMaxTokens] = useState(String(saved?.maxTokens ?? ''));
   // 「主动频率」那一页开没开（它自带保存按钮，见 ActiveMsg2PacingModal）。
   const [pacingOpen, setPacingOpen] = useState(false);
   const [globalReady, setGlobalReady] = useState(false);
@@ -143,6 +148,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
   const [editingTaskUuid, setEditingTaskUuid] = useState<string | null>(null);
   const [taskEditorOpen, setTaskEditorOpen] = useState(false);
   const [timeAwareConfirmOpen, setTimeAwareConfirmOpen] = useState(false);
+  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const contentRef = useRef<HTMLDivElement>(null);
   const closeTaskEditor = () => { if (!isSubmitting) setTaskEditorOpen(false); };
   useLocalBackHandler(() => { closeTaskEditor(); return true; }, 45, isOpen && taskEditorOpen && !pacingOpen);
@@ -172,9 +178,22 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
   // 今天主动找了几次（worker 每次发完累加的那份）。null = 没有记录 / 没读到。
   const [dailySends, setDailySends] = useState<AmsgDailySends | null>(null);
   const [globalPaused, setGlobalPaused] = useState(false);
+  const [cloudCronPaused, setCloudCronPaused] = useState(false);
+  const [resumingCron, setResumingCron] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onCronChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ enabled?: boolean }>).detail;
+      if (detail && typeof detail.enabled === 'boolean') {
+        setCloudCronPaused(!detail.enabled);
+      }
+    };
+    window.addEventListener(AMSG_CRON_TRIGGER_EVENT, onCronChanged);
+    return () => window.removeEventListener(AMSG_CRON_TRIGGER_EVENT, onCronChanged);
+  }, [isOpen]);
 
   // 表单值重置：面板打开或切换编辑对象时，用被编辑任务的字段填表单（新建则填默认值）。
-  // 角色级共享设置（maxTokens）始终跟随保存值。
   useEffect(() => {
     if (!isOpen) return;
 
@@ -184,7 +203,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     // 工具注入门分家（见 isAmsg2EnabledForChar 的注释）。
     setEnabled(isAmsg2EnabledForChar(char));
     setInstantChatOn(config?.instantChatEnabled !== false);
-    setMaxTokens(config?.maxTokens ? String(config.maxTokens) : '');
 
     const editing = editingTaskUuid ? list.find((t) => t.taskUuid === editingTaskUuid) : undefined;
     if (editing) {
@@ -213,6 +231,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     setTimeAwareConfirmOpen(false);
     setKnownRemoteUuids(null);
     setRemoteTaskInfo(null);
+    setCloudCronPaused(false);
 
     // 全局即时对话开没开（现成的读取函数，别自己另读存储）。读失败按没开置灰。
     void isInstantChatReady().then(setGlobalInstantChatOn).catch(() => setGlobalInstantChatOn(false));
@@ -239,8 +258,14 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         setLastSkip(null);
         setDailySends(null);
         setKnownRemoteUuids(null);
+        setCloudCronPaused(false);
         return;
       }
+
+      // 云端定时触发状态直接向 Worker 查询，不依赖本机存储标记。
+      void ActiveMsgClient.getCronTriggerState().then((state) => {
+        setCloudCronPaused(isCloudCronPaused(state));
+      });
 
       // 防穿帮闸最近拦下了哪次触发、今天主动找了几次。闸是静默的，不说一声的话「让路了」
       // 在用户看来跟「没发出去」一模一样；次数摆出来，用户才知道上限是不是在起作用。
@@ -296,7 +321,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
   /**
    * 拼一份要落盘的 config：
-   *   - 角色级共享设置（maxTokens）以面板表单为准——只有面板编辑它们；
    *   - 任务清单以「落盘那一刻的最新清单」为准，面板只通过 tasksOf 声明自己动了哪一条。
    * 别把渲染时的 tasks 整份传下去，原因见 onSave 的注释。
    */
@@ -314,7 +338,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     ...pickPacingSettings(prev),
     // 开着就存 undefined（= 跟随全局默认开），只有显式关掉才落 false。
     instantChatEnabled: instantChatOn ? undefined : false,
-    maxTokens: maxTokens.trim() ? Number(maxTokens) : undefined,
     lastSyncedAt: prev?.lastSyncedAt,
     ...extra,
   });
@@ -322,7 +345,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
   const confirmEnableWithoutTimeAwareness = () => {
     setTimeAwareConfirmOpen(false);
     if (!enabled) setEnabled(!enabled);
-    // 顺手把面板上其它角色级设置（maxTokens）一起带上，与
+    // 顺手把面板上其它角色级设置（即时对话开关）一起带上，与
     // buildConfig 的口径一致：这几项本来就只有面板会写。
     const extra: Partial<ActiveMsg2CharacterConfig> = {
       enabled: true,
@@ -359,7 +382,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     }
     setTimeAwareConfirmOpen(false);
     setEnabled(!enabled);
-    // 顺手把面板上其它角色级设置（maxTokens）一起带上，与
+    // 顺手把面板上其它角色级设置（即时对话开关）一起带上，与
     // buildConfig 的口径一致：这几项本来就只有面板会写。
     if (turningOn) {
       const extra: Partial<ActiveMsg2CharacterConfig> = {
@@ -483,6 +506,11 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       );
       return;
     }
+    if (!(await requestConfirm({
+      title: '取消这条主动消息排程？',
+      message: '取消后角色不会在原定时间发送这条消息。',
+      confirmText: '确认取消',
+    }))) return;
     // alreadyGone = 远端本来就没有这一条（一次性任务发完就删行）。这也是取消成功，
     // 只是文案上说清楚，免得用户以为自己刚刚拦下了一条还没发的消息。
     let alreadyGone = false;
@@ -528,7 +556,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       }
       onSave((prev) => outcome.applyToConfig(prev, {
         instantChatEnabled: instantChatOn ? undefined : false,
-        maxTokens: maxTokens.trim() ? Number(maxTokens) : undefined,
       }));
       if (enabled) setEnabled(!enabled);
       setTimeAwareConfirmOpen(false);
@@ -649,6 +676,27 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     }
   };
 
+  const handleResumeCloudCron = async () => {
+    if (resumingCron || isSubmitting) return;
+    setResumingCron(true);
+    try {
+      const res = await ActiveMsgClient.setCronTriggerEnabled(true);
+      if (res.ok) {
+        setCloudCronPaused(false);
+        addToast(res.message, 'success');
+        trackEvent('暂停后台任务', { action: 'resume', result: 'ok' });
+      } else {
+        addToast(res.message, 'error');
+        trackEvent('暂停后台任务', { action: 'resume', result: 'failed' });
+      }
+    } catch (error: any) {
+      addToast(error?.message || '网络波动，恢复后台任务失败，请稍后重试。', 'error');
+      trackEvent('暂停后台任务', { action: 'resume', result: 'failed' });
+    } finally {
+      setResumingCron(false);
+    }
+  };
+
   // 「今天」按这台设备的日期（worker 记账用的也是打包设备的时区，两边对得上）。
   const todayCount = dailySends
     && dailySends.day === dayKeyInZone(now, Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -700,6 +748,21 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
           <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs leading-relaxed text-amber-700">
             系统设置里的「主动消息 2.0」总开关当前处于暂停状态，恢复总开关后才会重新连接云端并生效。
           </div>
+        ) : cloudCronPaused ? (
+          <div role="status" className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 space-y-2.5 text-xs leading-relaxed text-amber-800">
+            <div className="font-bold text-amber-950">云端后台任务已被暂停</div>
+            <p>
+              定时主动消息到点不会发，私聊云端生成不受影响。恢复后只补发晚到一小时以内的，更早的作废，重复任务跳到下一次。可在此直接恢复，或前往「设置 → 主动消息 2.0 → 功能设置 → 后台地址与维护」恢复。
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleResumeCloudCron()}
+              disabled={resumingCron || isSubmitting}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 text-white font-bold active:scale-95 transition-transform disabled:opacity-50"
+            >
+              {resumingCron ? '恢复中…' : '立即恢复后台任务'}
+            </button>
+          </div>
         ) : null}
         <section className="amsg-overview-controls" aria-label="角色功能开关">
         <div className="amsg-overview-control">
@@ -719,10 +782,10 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         {/* 即时对话按角色单独关，和上面的排程开关互相独立（只排程不即时、只即时不排程
             都行），所以不裹在 enabled 里。全局那道门没开时这里只置灰说明，不代替它。 */}
         <div className="amsg-character-instant"><div className="amsg-overview-control">
-          <h4>即时对话</h4>
+          <h4>私聊云端生成</h4>
           <button
             role="switch"
-            aria-label="角色即时对话"
+            aria-label="角色私聊云端生成"
             aria-checked={globalInstantChatOn && instantChatOn}
             onClick={handleToggleInstantChat}
             disabled={!globalInstantChatOn || isSubmitting}
@@ -734,7 +797,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         </section>
         <div className="amsg-overview-footnote">
           <p>仅调整 {char.name}，与系统设置中的角色开关同步。</p>
-          {!globalInstantChatOn && <p>即时对话需先开启系统总开关。</p>}
+          {!globalInstantChatOn && <p>私聊云端生成需先在系统设置的「云端生成」里开启。</p>}
           {!globalReady && <p>{pushSummary || '正在检查后台连接…'}</p>}
           {!enabled && isAmsg2EnabledForChar(char) && <p>关闭尚未保存，请点击下方「关闭 2.0」。</p>}
         </div>
@@ -846,6 +909,8 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 // 远端记录的「上一次没发出去」——worker 只在失败时写、成功不清，
                 // 文案里带时间就不会把老记录读成「现在还坏着」。
                 const remoteErrorText = describeRemoteLastError(remoteInfo?.lastError, formatTaskTime);
+                const progress = describeTaskProgress(t, knownRemoteUuids, now, remoteInfo?.status, cloudCronPaused);
+                const isPausedProgress = progress === '后台已暂停' || progress === '已暂停·待恢复';
                 return (
                   <div key={t.taskUuid} className={`rounded-2xl border px-4 py-3 text-xs ${editingTaskUuid === t.taskUuid ? 'border-fuchsia-400 bg-fuchsia-50' : 'border-slate-200 bg-white'}`}>
                     {/* 按钮只跟时间共用第一行，下面的标签和内容占满整宽，不被按钮那一列挤窄。
@@ -876,8 +941,8 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                     {/* 状态拆成可换行的小标签，不截断：「发没发」排最前，是用户最想先看到的。 */}
                     <div className="flex flex-wrap gap-1 mt-1.5 text-[10px]">
                       {(() => {
-                        const progress = describeTaskProgress(t, knownRemoteUuids, now, remoteInfo?.status);
                         const tone = progress === '发送失败' ? 'bg-red-50 text-red-500'
+                          : isPausedProgress ? 'bg-amber-50 text-amber-700'
                           : progress === '待触发' ? 'bg-fuchsia-50 text-fuchsia-600' : 'bg-slate-100 text-slate-500';
                         return <span className={`px-1.5 py-0.5 rounded-md font-bold ${tone}`}>{progress}</span>;
                       })()}
@@ -887,6 +952,13 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                     </div>
                     {/* 提示方向 / 灵感可能很长，完整换行显示，不截断。 */}
                     <div className="text-slate-500 mt-1.5 leading-relaxed break-words">{describeTaskMode(t)}</div>
+                    {isPausedProgress ? (
+                      <div className="text-amber-700 mt-1 text-[11px] leading-relaxed">
+                        {progress === '已暂停·待恢复'
+                          ? '后台任务已被暂停，因此到点未触发；在上方恢复或前往「设置 → 主动消息 2.0」恢复后台任务后会处理'
+                          : '后台任务已被暂停，恢复前到点不会触发；可在上方直接恢复或前往「设置 → 主动消息 2.0」恢复'}
+                      </div>
+                    ) : null}
                     {missingRemote ? (
                       <div className="text-slate-400 mt-1 text-[11px]">⚠ 云端已无此任务（可能已发送或在别处取消）</div>
                     ) : null}
@@ -1012,18 +1084,6 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   <p className="amsg-caption mb-2">仅供参考，TA 仍可自行选择话题。</p>
                   {hintInput}
                 </details>}
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">单次回复长度上限 (可选)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={maxTokens}
-                    onChange={(event) => setMaxTokens(event.target.value)}
-                    placeholder="例如 120"
-                    className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm"
-                  />
-                </div>
               </>
             )}
 
@@ -1044,6 +1104,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       selfRecurringTaskCount={selfRecurringTaskCount}
       onSubmit={handleSavePacing}
     />
+    {confirmDialog}
     </>
   );
 };

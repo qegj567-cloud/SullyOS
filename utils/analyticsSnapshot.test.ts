@@ -11,6 +11,18 @@
  * 不用改测试也会被抓到——逐字段断言做不到这一点。
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+it('陪伴快照只报固定选项，场景正文与私人预设名称不会外发', () => {
+    const char = { id: 'c', dateActionChoicesEnabled: true, dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
+        dateExtraPresets: [{ id: 'PRIVATE_ID', name: 'PRIVATE_NAME', content: 'PRIVATE_TEXT', experience: { extra: 'PRIVATE_PACKAGE' } }],
+        dateObserve: { enabled: true, style: 'PRIVATE_HUD', fields: { time: { label: 'PRIVATE_LABEL', hint: 'PRIVATE_HINT' } } },
+        dateLeaveReminder: { enabled: true, delayMinutes: 17 }, dateSkinSets: [{ id: 'PRIVATE_SKIN', name: 'PRIVATE_NAME', sprites: { normal: 'PRIVATE_URL' } }] } as unknown as CharacterProfile;
+    const snapshot = collectCharSettings([char], 'c');
+    expect(snapshot).toMatchObject({ 见面写作风格: 'custom', 见面叙事人称: 'custom', 见面互动基调: 'custom', 见面体验配置: '预设、场景与行动选择' });
+    expect(JSON.stringify(snapshot)).not.toContain('PRIVATE');
+    expect(snapshot).toMatchObject({ 观测协议: '有人开', 观测HUD样式: 'custom', 见面离开提醒: '有人开' });
+    expect(collectCharSettings([{ ...char, dateLeaveReminder: { enabled: 'PRIVATE_FLAG' } } as unknown as CharacterProfile], 'c').见面离开提醒).toBe('都没开');
+    expect(collectCharSettings([{ ...char, dateActionChoicesEnabled: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面体验配置).toBe('预设与场景');
+});
 import type { APIConfig, CharacterProfile, CloudBackupConfig, OSTheme, RealtimeConfig } from '../types';
 import {
     amsg2Stage,
@@ -22,9 +34,11 @@ import {
     type FeatureSources,
 } from './analyticsSnapshot';
 import { createBuiltinSullyLive2DConfig } from './builtinSullyLive2D';
+import { DATE_STYLE_PRESETS } from './dateStylePresets';
 import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY } from './vrWorld/fishingMarket';
 import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
+import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 
 /**
  * 毒药串：每一条都放进某个用户可填字段里。它们只要出现在上报里就是泄漏。
@@ -39,6 +53,13 @@ const POISON = {
     dbId: 'db-0123456789abcdef',
     css: '.bubble{content:"我写的CSS"}',
 };
+
+it.each(DATE_STYLE_PRESETS)('见面文风 $id 进入原有快照白名单，不上报正文', preset => {
+    const snapshot = collectCharSettings([{ id: 'date-style', dateStyleConfig: { style: preset.id, extra: POISON.token } } as CharacterProfile], 'date-style');
+    expect(snapshot.见面写作风格).toBe(preset.id);
+    expect(JSON.stringify(snapshot)).not.toContain(POISON.token);
+    expect(JSON.stringify(snapshot)).not.toContain(preset.block);
+});
 
 it('聊天备注快照仅报开关，不含备注或非法开关内容', () => {
     for (const value of [true, false, undefined, POISON.key]) {
@@ -126,7 +147,11 @@ function poisonedSources(overrides: Partial<FeatureSources> = {}): FeatureSource
         characters: [],
         // Worker 地址和共享密钥同样是用户填的，一起塞毒药。即时对话开关是布尔，
         // 放个 true 让「即时对话」那一格也走一遍扫毒。
-        amsg2Global: { workerUrl: POISON.url, initializedAt: 1_700_000_000_000, instantChatEnabled: true },
+        // 云端生成开关存档里塞个字符串，确认那几格只报写死的三个值。
+        amsg2Global: {
+            workerUrl: POISON.url, initializedAt: 1_700_000_000_000, instantChatEnabled: true,
+            cloudGen: { schedule: { enabled: true, notify: POISON.myName as unknown as boolean } },
+        },
         collaborationUsage: { sessions: 2, messages: 9, assets: 1 },
         ...overrides,
     };
@@ -185,6 +210,15 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expectNoLeak(flags);
         localStorage.setItem(USER_LOCATION_STORAGE_KEY, JSON.stringify({ ...location, enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).真实定位).toBe('关');
+    });
+    it('云端执行破坏性 MCP 工具只报开/关，默认关', () => {
+        localStorage.removeItem('aetheros.mcp.allowCloudDestructive');
+        expect(collectFeatureFlags(poisonedSources()).MCP云端破坏性工具).toBe('关');
+        localStorage.setItem('aetheros.mcp.allowCloudDestructive', '1');
+        const flags = collectFeatureFlags(poisonedSources());
+        expect(flags.MCP云端破坏性工具).toBe('开');
+        expectNoLeak(flags);
+        localStorage.removeItem('aetheros.mcp.allowCloudDestructive');
     });
     it('没有定位配置记关，坏配置记读取失败，不透传任何字段', () => {
         expect(collectFeatureFlags(poisonedSources()).真实定位).toBe('关');
@@ -255,6 +289,32 @@ describe('当前功能启用 · 三态不能塌成两态', () => {
         expect(triState(false, false)).toBe('没配');
         // 没配却报开着是自相矛盾的状态，也归到「没配」。
         expect(triState(false, true)).toBe('没配');
+    });
+
+    it('云端生成一格按固定顺序写三个功能，每项只有 开 / 通 / 关', () => {
+        const connected = { workerUrl: 'https://w.example', initializedAt: 1 };
+        // 什么都没点过：缺省云端生成都开，完成时通知日程关、另两个开。
+        expect(collectFeatureFlags(poisonedSources({ amsg2Global: connected })).云端生成)
+            .toBe('日程开 人格通 梦境通');
+        expect(collectFeatureFlags(poisonedSources({
+            amsg2Global: { ...connected, cloudGen: { schedule: { notify: true }, 'persona-sim': { enabled: false }, dream: { notify: false } } },
+        })).云端生成).toBe('日程通 人格关 梦境开');
+        // 没连上过、总开关暂停：实际不走云端，整格是关。
+        expect(collectFeatureFlags(poisonedSources({ amsg2Global: { workerUrl: 'https://w.example' } })).云端生成).toBe('关');
+        expect(collectFeatureFlags(poisonedSources({ amsg2Global: { ...connected, enabled: false } })).云端生成).toBe('关');
+    });
+
+    it('「即时对话」那格只看私聊，不随日程等功能的云端生成开关变', () => {
+        const flags = collectFeatureFlags(poisonedSources({
+            amsg2Global: {
+                workerUrl: 'https://w.example', initializedAt: 1, instantChatEnabled: true,
+                cloudGen: { schedule: { enabled: false }, 'persona-sim': { enabled: false }, dream: { enabled: false } },
+            },
+        }));
+        expect(flags.即时对话).toBe('开');
+        expect(collectFeatureFlags(poisonedSources({
+            amsg2Global: { workerUrl: 'https://w.example', initializedAt: 1, instantChatEnabled: false },
+        })).即时对话).toBe('关');
     });
 
     it('即时对话只报开/关，关着和没配都算关', () => {
@@ -397,6 +457,16 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
         expect(flags.气泡字号).toBe('调过');
     });
 
+    it('减弱模糊只报固定取值，键里存了别的内容也不原样带出去', () => {
+        expect(collectAppearance({} as OSTheme, undefined).减弱模糊).toBe('关');
+        localStorage.setItem(REDUCED_BLUR_PREF_KEY, '1');
+        expect(collectAppearance({} as OSTheme, undefined).减弱模糊).toBe('开');
+        localStorage.setItem(REDUCED_BLUR_PREF_KEY, POISON.key);
+        const flags = collectAppearance({} as OSTheme, undefined);
+        expect(flags.减弱模糊).toBe('关');
+        expectNoLeak(flags);
+    });
+
     it('没设过的项报默认值，不缺席也不报 undefined', () => {
         const flags = collectAppearance({} as OSTheme, undefined);
         expect(flags.桌面皮肤).toBe('default');
@@ -436,6 +506,23 @@ describe('当前角色设置 · 不泄漏角色内容', () => {
             'c1',
         );
         expect(flags.离开后消息).toBe('有人开');
+    });
+
+    it('世界书限定场景只报有没有，不带条目标题、正文或场景令牌', () => {
+        const book = (scenes?: string[] | null) => ({
+            id: POISON.dbId, title: POISON.myName, content: POISON.token, category: POISON.city, group: POISON.myName, bookDisabled: true, scenes,
+        });
+        // 没设（undefined / null）= 所有场景，不算限定。
+        expect(collectCharSettings([poisonedChar({ mountedWorldbooks: [book(), book(null)] })], 'c1').世界书限定场景).toBe('都没开');
+        // [] 是「哪里都不生效」，也算限定；认不出的令牌原样不出去。
+        for (const scenes of [[], ['apps.trpg'], [POISON.key]]) {
+            const flags = collectCharSettings(
+                [poisonedChar(), poisonedChar({ mountedWorldbooks: [book(), book(scenes)] })],
+                'c1',
+            );
+            expect(flags.世界书限定场景).toBe('有人开');
+            expectNoLeak(flags);
+        }
     });
 
     it('默认开的开关问「有没有人特意关掉」——否则答案永远是「有」', () => {
@@ -634,13 +721,14 @@ describe('快照事件的属性宽度', () => {
     const plainChar = (id: string) => ({ id, name: '小明' } as unknown as CharacterProfile);
 
     it('当前外观', () => {
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(39);
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(41);
     });
 
     it('当前角色设置', () => {
         const fields = collectCharSettings([{...plainChar('a'),stickerVision:true}], 'a');
         expect(fields.表情看图).toBe('有人开');
-        expect(Object.keys(fields).length).toBeLessThanOrEqual(39);
+        // 43：保留世界书场景统计，补充见面基调、体验配置与离开提醒。
+        expect(Object.keys(fields).length).toBeLessThanOrEqual(43);
     });
 
     it('SAR 发布功能保持小快照', () => {
@@ -648,7 +736,8 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用', () => {
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(36);
+        // 38：「云端生成」+「原图提醒关闭」合入后的字段上限。
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(39);
     });
 });
 
@@ -662,4 +751,18 @@ it('3D 家园快照只输出档位与内置配色，不泄漏用户内容',()=>{
  const chars=collectCharSettings([{id:POISON.dbId,name:POISON.myName,home3D:{rooms:[{name:POISON.city}],records:[{text:POISON.token}],autonomy:false,directSpeech:true},chibiStudio:{home3D:{state:{selected:{eyes:POISON.key}}}}} as unknown as CharacterProfile],POISON.dbId);
  expect(chars['3D家园角色数']).toBe('1');
  for(const secret of Object.values(POISON))expect(JSON.stringify([appearance,chars])).not.toContain(secret);
+});
+
+it('original-photo notice preference reports only a fixed enum', () => {
+    localStorage.setItem('chat_original_photo_notice_dismissed', 'private-input');
+    expect(collectFeatureFlags(poisonedSources()).原图提醒关闭).toBe('否');
+    localStorage.setItem('chat_original_photo_notice_dismissed', '1');
+    expect(collectFeatureFlags(poisonedSources()).原图提醒关闭).toBe('是');
+    localStorage.removeItem('chat_original_photo_notice_dismissed');
+});
+
+it('时光契约主题快照仅接受固定枚举，不上传非法主题值', () => {
+    localStorage.setItem('schedule_app_theme', POISON.myName);
+    expect(collectAppearance({ scheduleAppTheme: POISON.url } as unknown as OSTheme, undefined).时光契约主题).toBe('system');
+    expect(collectAppearance({ scheduleAppTheme: 'soft' } as OSTheme, undefined).时光契约主题).toBe('soft');
 });

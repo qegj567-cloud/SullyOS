@@ -1,37 +1,59 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import type { APIConfig, CharacterProfile, TtsProvider } from '../../types';
 import { resolveDialogueApi } from '../../utils/characterApi';
 import { isVisionApiReady } from '../../utils/visionApi';
 import { resolveTtsProvider } from '../../utils/ttsProvider';
 import { canSynthesizeSpeech } from '../../utils/ttsRouter';
-import { normalizeApiCredential } from '../../utils/apiConfigNormalize';
-import { COMPANION_VOICE_GUIDES, companionDialogueReady, type CompanionSetupTarget } from '../../utils/companion/setup';
+import { readStoredPresets, slotFromPreset } from '../../utils/apiSlots';
+import { STT_PROVIDER_OPTIONS, isSttProviderConfigured } from '../../utils/speechToText';
+import { COMPANION_VOICE_GUIDES, companionDialogueReady, companionSpeechProvider, type CompanionSetupTarget } from '../../utils/companion/setup';
+import { COMPANION_VIDEO_PROVIDERS, domesticMiniMaxVideoKey, isOfficialCompanionMiniMax, resolveCompanionVideoApi, selectedVideoProvider, videoNeedsOwnEndpoint, videoProfile, type CompanionVideoProvider } from '../../utils/companion/videoProviders';
 import type { CompanionImageMode } from '../../utils/companion/vision';
-import { testCompanionImage, testCompanionStt, testCompanionVoice } from '../../utils/companion/apiTests';
-import { DoubaoSpeechSettings, useDoubaoSpeechDraft } from '../settings/DoubaoSpeechSettings';
-import { CompanionVideoSettings } from './CompanionVideoSettings';
+import { testCompanionDialogue, testCompanionVideo, testMiniMaxReferenceVideo, testCompanionImage, testCompanionStt, testCompanionVoice } from '../../utils/companion/apiTests';
 import { FishVoiceTest } from './FishVoiceTest';
 import { CompanionApiTest } from './CompanionApiTest';
 
-export type CompanionService = 'video' | 'stt' | 'voice';
-export const serviceTitles = { video: '视频理解', stt: '语音识别', voice: '角色语音' } as const;
+export type CompanionService = 'dialogue' | 'video' | 'stt' | 'voice';
+export const serviceTitles = { dialogue: '对话模型', video: '视频理解', stt: '语音识别', voice: '角色语音' } as const;
 const voiceKeyFields = { minimax: 'minimaxApiKey', fishaudio: 'fishAudioApiKey', elevenlabs: 'elevenLabsApiKey' } as const;
 
 export function CompanionSetupGuide({ service, char, api, canListen, navigate, save, imageMode, changeImageMode, beforeTest }: {
   service: CompanionService; char?: CharacterProfile; api: APIConfig; canListen: boolean;
-  navigate(target: CompanionSetupTarget): void; save(config: Partial<APIConfig>): void; beforeTest(): void;
+  navigate(target: CompanionSetupTarget, provider?: string): void; save(config: Partial<APIConfig>): void; beforeTest(): void;
   imageMode: CompanionImageMode; changeImageMode(mode: CompanionImageMode): void;
 }) {
   const running = useRef<() => void>();
   const begin = (cancel: () => void) => { running.current?.(); running.current = cancel; beforeTest(); };
-  const speech = useDoubaoSpeechDraft(api.companionStt);
-  const [stt, setStt] = useState(api.companionStt?.provider ?? 'doubao');
-  const [voice, setVoice] = useState(resolveTtsProvider(api));
-  const [key, setKey] = useState('');
-  const [notice, setNotice] = useState('');
-  const selectedApi = resolveDialogueApi(api, char);
-  if (service === 'video') return <div className="companion-service-form">
-    <CompanionVideoSettings api={api} saveVideoApi={companionVideoApi => save({ companionVideoApi })} onBeginTest={begin}/>
+  const selectedApi = resolveDialogueApi(api, char, api.companionDialogueApi);
+  const choice = (id: string, name: string, active: boolean, choose: () => void, detail?: string) =>
+    <button type="button" className="companion-service-choice" key={id} aria-pressed={active} onClick={choose}>
+      <span>{name}</span>{detail && <small>{detail}</small>}<b aria-hidden="true">{active ? '✓' : '›'}</b>
+    </button>;
+  if (service === 'dialogue') {
+    const presets = readStoredPresets();
+    return <div className="companion-service-form">
+      {choice('default', '沿用聊天模型', !api.companionDialogueApi, () => save({ companionDialogueApi: undefined }), resolveDialogueApi(api, char).model)}
+      {presets.map(p => choice(p.id, p.name, api.companionDialogueApi?.presetId === p.id, () => save({ companionDialogueApi: slotFromPreset(p) }), p.config.model))}
+      <button className="companion-link" onClick={() => navigate('api')}>管理对话 API 预设 ↗</button>
+      <CompanionApiTest label="测试对话模型" description={selectedApi.model} config={selectedApi} begin={begin} disabled={!companionDialogueReady(api, char)} run={signal => testCompanionDialogue(api, char, signal)}/>
+    </div>;
+  }
+  if (service === 'video') {
+    const provider = selectedVideoProvider(api);
+    const resolve = (id: CompanionVideoProvider) => resolveCompanionVideoApi(videoProfile(api, id), domesticMiniMaxVideoKey(api), api.minimaxRegion === 'overseas' ? api.minimaxApiKey : '');
+    const selected = resolve(provider);
+    const ready = (id: CompanionVideoProvider) => {
+      const video = resolve(id);
+      return !!video?.baseUrl && !!video.model && !videoNeedsOwnEndpoint(video.baseUrl) && (id === 'custom' || !!video.apiKey);
+    };
+    return <div className="companion-service-form">
+      {(Object.keys(COMPANION_VIDEO_PROVIDERS) as CompanionVideoProvider[]).filter(id => id !== 'zhipu' || provider === id).map(id =>
+        choice(id, COMPANION_VIDEO_PROVIDERS[id].name, id === provider, () => ready(id) ? save({ companionVideoProvider: id }) : navigate('video', id), ready(id) ? undefined : '去设置'))
+      }
+      <p><strong>方舟 Agent Plan 套餐需要自配跨域接口。</strong>购买前请确认你能提供转发地址。</p>
+      <button className="companion-link" onClick={() => navigate('video', provider)}>配置视频理解 ↗</button>
+      {ready(provider) && selected && <CompanionApiTest label="测试视频 API" description="发送图形样片，核对画面内容。" config={selected} begin={begin}
+        run={(signal, progress) => isOfficialCompanionMiniMax(selected) ? testMiniMaxReferenceVideo(selected, signal, progress) : testCompanionVideo(selected, signal, progress)}/>}
     <details><summary>给角色补充截图</summary>
       <p>默认只发送视频摘要。本次同行可另选一种方式补充画面细节。</p>
       <label><input type="checkbox" checked={imageMode === 'direct'} onChange={e => changeImageMode(e.target.checked ? 'direct' : 'none')}/> 主对话模型支持图片，随完整回复附图</label>
@@ -42,42 +64,37 @@ export function CompanionSetupGuide({ service, char, api, canListen, navigate, s
       <CompanionApiTest label="测试独立识图 API" description="使用已保存的识图配置发送测试图。" config={api.visionApi}
         disabled={!api.visionApi?.baseUrl || !api.visionApi.model} begin={begin} run={signal => testCompanionImage(api.visionApi!, signal)}/>
     </details>
-  </div>;
-  if (service === 'stt') return <div className="companion-service-form">
-    <label>识别方式<select value={stt} onChange={e => { setStt(e.target.value as typeof stt); setNotice(''); }}>
-      <option value="doubao">豆包流式语音识别</option><option value="browser">浏览器识别</option>
-    </select></label>
-    {stt === 'doubao' ? <DoubaoSpeechSettings form={speech} beforeTest={beforeTest} save={config => {
-      save({ companionStt: config, sttProvider: config.apiKey ? 'doubao' : api.sttProvider === 'doubao' ? 'browser' : api.sttProvider });
-      setStt(config.provider);
-      if (!config.apiKey) setNotice('已移除豆包 Key');
-    }}/> : <>
-      <p>{canListen ? '使用当前浏览器的语音识别，无需填写 Key。' : '此浏览器不支持连续识别，可在上方选择豆包。'}</p>
-      <button className="companion-primary" type="button" disabled={!canListen} onClick={() => {
-        save({ companionStt: { apiKey: '', resourceId: 'volc.seedasr.sauc.duration', ...api.companionStt, provider: 'browser' }, sttProvider: 'browser' }); setNotice('已保存浏览器识别');
-      }}>保存并使用浏览器</button>
-      <CompanionApiTest label="测试语音识别" description="说一句话并停顿，核对听写结果。" config="browser" disabled={!canListen}
-        begin={begin} run={(signal, progress) => testCompanionStt({ provider: 'browser', apiKey: '', resourceId: 'volc.seedasr.sauc.duration' }, signal, progress)}/>
-    </>}
-    {notice && <p role="status">{notice}</p>}
-  </div>;
-  const field = voiceKeyFields[voice];
-  const patch = { ttsProvider: voice, ...(normalizeApiCredential(key) ? { [field]: normalizeApiCredential(key) } : {}) };
-  const draft = { ...api, ...patch };
-  const guide = COMPANION_VOICE_GUIDES[voice];
-  const keyUrl = voice === 'minimax' && api.minimaxRegion === 'overseas' ? 'https://platform.minimax.io/' : guide.keys;
+    </div>;
+  }
+  if (service === 'stt') {
+    const active = companionSpeechProvider(api);
+    const follow = api.companionSttProvider === 'settings' || (!api.companionSttProvider && !api.companionStt);
+    return <div className="companion-service-form">
+      {choice('settings', '沿用设置里的听写平台', follow, () => save({ companionSttProvider: 'settings' }))}
+      {STT_PROVIDER_OPTIONS.map(opt => {
+        const ready = isSttProviderConfigured(opt.id, api);
+        return choice(opt.id, opt.label, !follow && active === opt.id, () => ready ? save({ companionSttProvider: opt.id }) : navigate('stt', opt.id),
+          ready ? opt.id === 'doubao' ? '连续听' : '点按录音' : '去设置');
+      })}
+      {choice('browser', '浏览器识别', !follow && active === 'browser', () => save({ companionSttProvider: 'browser' }), canListen ? '连续听' : '本机不支持')}
+      <button className="companion-link" onClick={() => navigate('stt', active)}>配置语音识别 ↗</button>
+      {(active === 'browser' || active === 'doubao') && <CompanionApiTest label="测试语音识别" description="说一句话并停顿，核对转写结果。" config={[active, api.companionStt]}
+        disabled={active === 'browser' ? !canListen : !api.companionStt?.apiKey} begin={begin}
+        run={(signal, progress) => testCompanionStt({ apiKey: '', resourceId: 'volc.seedasr.sauc.duration', ...api.companionStt, provider: active }, signal, progress)}/>}
+    </div>;
+  }
+  const voice = api.companionTtsProvider ?? resolveTtsProvider(api);
+  const draft = { ...api, ttsProvider: voice };
   return <div className="companion-service-form">
-    <label>语音引擎<select value={voice} onChange={e => { setVoice(e.target.value as TtsProvider); setKey(''); setNotice(''); }}>
-      {Object.entries(COMPANION_VOICE_GUIDES).map(([id, item]) => <option key={id} value={id}>{item.name}</option>)}
-    </select></label>
-    <label>{guide.name} API Key<input type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)}
-      placeholder={api[field] ? '已保存，留空沿用' : '粘贴语音服务的 Key'}/></label>
-    <a href={keyUrl} target="_blank" rel="noreferrer">获取语音 Key ↗</a>
-    <button type="button" className="companion-primary" onClick={() => { save(patch); setKey(''); setNotice('已保存角色语音设置'); }}>保存角色语音</button>
-    {notice && <p role="status">{notice}</p>}
+    {choice('settings', '沿用设置里的角色语音', !api.companionTtsProvider, () => save({ companionTtsProvider: undefined }), COMPANION_VOICE_GUIDES[resolveTtsProvider(api)].name)}
+    {(Object.keys(COMPANION_VOICE_GUIDES) as TtsProvider[]).map(id => {
+      const ready = Boolean(api[voiceKeyFields[id]]?.trim());
+      return choice(id, COMPANION_VOICE_GUIDES[id].name, id === api.companionTtsProvider, () => ready ? save({ companionTtsProvider: id }) : navigate('voice', id), ready ? undefined : '去设置');
+    })}
+    <button className="companion-link" onClick={() => navigate('voice', voice)}>配置语音平台 ↗</button>
+    <button className="companion-link" disabled={!char} onClick={() => navigate('character')}>配置当前角色音色 ↗</button>
     {voice === 'fishaudio' ? <FishVoiceTest api={draft} characters={char ? [char] : []} begin={begin}/> :
-      <CompanionApiTest label="试听角色语音" description="用当前音色合成一句话。" config={{ key: draft[field], voice, charId: char?.id, profile: char?.voiceProfile }}
-        disabled={!char || !canSynthesizeSpeech(char, draft)} begin={begin} run={(signal, progress) => testCompanionVoice(draft, char!, signal, progress)}/>}
-    <button type="button" className="companion-link" disabled={!char} onClick={() => navigate('character')}>配置当前角色音色</button>
+      <CompanionApiTest label="试听角色语音" description="用当前角色音色合成一句话。" config={draft} disabled={!char || !canSynthesizeSpeech(char, draft)} begin={begin}
+        run={(signal, progress) => testCompanionVoice(draft, char!, signal, progress)}/>}
   </div>;
 }

@@ -103,21 +103,22 @@ it('configures Doubao STT separately, keeps a saved key hidden and supplies dire
 });
 it('uses the character route atomically and leaves a keyless proxy usable', () => {
   const api = { baseUrl: 'https://global.test', model: 'global', apiKey: 'global-secret' } as any;
-  expect(companionDialogueReady(api, { dialogueApi: { baseUrl: '', model: '' } } as any)).toBe(false);
+  expect(companionDialogueReady(api, { dialogueApi: { baseUrl: '', model: '' } } as any)).toBe(true);
   expect(companionDialogueReady({ ...api, apiKey: '' })).toBe(true);
 });
 
-it('saves only the chosen voice fields without copying a stored credential to another engine', async () => {
-  const host = document.createElement('div'), root = createRoot(host), save = vi.fn();
-  const api = { ttsProvider: 'minimax', minimaxApiKey: 'old-secret' } as any;
+it('selects a saved voice for companion only and sends a missing provider directly to its settings', async () => {
+  const host = document.createElement('div'), root = createRoot(host), save = vi.fn(), navigate = vi.fn();
+  const api = { ttsProvider: 'fishaudio', minimaxApiKey: 'saved-secret' } as any;
   try {
-    await act(async () => root.render(React.createElement(CompanionSetupGuide, { service: 'voice', api, canListen: false, save, navigate: vi.fn(), beforeTest: vi.fn(), imageMode: 'none', changeImageMode: vi.fn() })));
-    const select = host.querySelector('select')!;
-    await act(async () => { select.value = 'elevenlabs'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(host.querySelector('a')?.href).toBe('https://elevenlabs.io/app/developers/api-keys');
-    expect(host.querySelector('input')?.value).toBe('');
-    await act(async () => [...host.querySelectorAll('button')].find(el => el.textContent === '保存角色语音')!.click());
-    expect(save).toHaveBeenCalledWith({ ttsProvider: 'elevenlabs' });
+    await act(async () => root.render(React.createElement(CompanionSetupGuide, { service: 'voice', api, canListen: false, save, navigate, beforeTest: vi.fn(), imageMode: 'none', changeImageMode: vi.fn() })));
+    const row = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(el => el.querySelector('span')?.textContent === name)!;
+    await act(async () => row('ElevenLabs').click());
+    expect(navigate).toHaveBeenCalledWith('voice', 'elevenlabs');
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => row('MiniMax').click());
+    expect(save).toHaveBeenCalledWith({ companionTtsProvider: 'minimax' });
+    expect(host.querySelector('input[type=password]')).toBeNull();
   } finally { act(() => root.unmount()); }
 });
 
@@ -176,8 +177,7 @@ it('switches provider drafts without carrying keys and accepts an explicitly con
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const select = async (value: string) => act(async () => {
-    const control = host.querySelector<HTMLSelectElement>('[aria-label="视频服务商"]')!;
-    control.value = value; control.dispatchEvent(new Event('change', { bubbles: true }));
+    host.querySelector<HTMLInputElement>(`.call-choice input[value="${value}"]`)!.click();
   });
   const submit = async () => act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   try {

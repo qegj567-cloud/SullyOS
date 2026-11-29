@@ -2,7 +2,7 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { CharacterProfile, PhoneEvidence, PhoneCustomApp, PhoneContact, PhoneSimLog, ConvTopic, AiSession, AiServiceKind, TavernCard, APIConfig } from '../types';
+import { CharacterProfile, PhoneEvidence, PhoneCustomApp, PhoneContact, PhoneSimLog, ConvTopic, AiSession, AiServiceKind, TavernCard, APIConfig, DialogueApiConfig } from '../types';
 import { ContextBuilder } from '../utils/context';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
@@ -15,14 +15,16 @@ import {
     topicText, summarizeConversation, applyRealConversationToPhoneState,
 } from '../utils/relationshipChat';
 import PersonaSim, { LifeLog, generatePersonaScript } from './PersonaSim';
-import { usePersonaSim, personaSimStore } from '../utils/personaSimStore';
+import { usePersonaSim, usePersonaSimDeepLink, personaSimStore } from '../utils/personaSimStore';
 import { createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
 import { trackEvent } from '../utils/analytics';
 import { normalizePhoneEvidence, phoneFieldToText } from '../utils/phoneEvidence';
 import { normalizePhoneAiSession } from '../utils/phoneTranscript';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-import { getCheckPhoneApi, resolveCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
+import { getCheckPhoneApi, getRawCheckPhoneApiSlot, resolveCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
+import ApiSlotEditor from '../components/settings/ApiSlotEditor';
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import {
     User, Phone, ChatCircleDots, ChatCircle, ShoppingBag, Hamburger, Compass, GearSix,
     Plus, SignOut, CaretLeft, CaretRight, Cloud, ImagesSquare, LockSimple, Package,
@@ -270,11 +272,18 @@ const CheckPhone: React.FC = () => {
     const [selectPage, setSelectPage] = useState(0); // Target Device 选人界面的翻页（每页 6 人）
     const [selectGroupId, setSelectGroupId] = useState(GROUP_FILTER_ALL); // 选人界面的分组筛选
     const [showApiSettings, setShowApiSettings] = useState(false);
-    const [phoneApiConfig, setPhoneApiConfigState] = useState<APIConfig | null>(() => getCheckPhoneApi());
-    const [testingPhoneApi, setTestingPhoneApi] = useState(false);
-    const [phoneApiTestResult, setPhoneApiTestResult] = useState<string | null>(null);
+    const [rawPhoneSlot, setRawPhoneSlot] = useState<DialogueApiConfig | null>(() => getRawCheckPhoneApiSlot());
+    const [phoneApiConfig, setPhoneApiOverride] = useState<APIConfig | null>(() => getCheckPhoneApi());
     const effectiveApiConfig = resolveCheckPhoneApi(phoneApiConfig, apiConfig);
     const phoneApiFollowsDefault = !phoneApiConfig?.baseUrl;
+
+    useLocalBackHandler(() => {
+        if (showApiSettings) {
+            setShowApiSettings(false);
+            return true;
+        }
+        return false;
+    }, 80, showApiSettings);
 
     // Detail State
     const [selectedChatRecord, setSelectedChatRecord] = useState<PhoneEvidence | null>(null);
@@ -348,7 +357,8 @@ const CheckPhone: React.FC = () => {
     });
 
     // 人格模拟：演出脚本在全局 store 后台生成，生成期间用户可离开查手机/切到别的 OS App
-    const sim = usePersonaSim();
+    const sim = usePersonaSim(targetChar?.id ?? '');
+    const simDeepLink = usePersonaSimDeepLink();
     const [showInner, setShowInner] = useState(false);
 
     // 二次确认弹窗：所有删除/移除/清空都先走这里
@@ -427,9 +437,16 @@ const CheckPhone: React.FC = () => {
     }, [characters]);
 
     useEffect(() => {
-        const sync = () => setPhoneApiConfigState(getCheckPhoneApi());
+        const sync = () => {
+            setRawPhoneSlot(getRawCheckPhoneApiSlot());
+            setPhoneApiOverride(getCheckPhoneApi());
+        };
         window.addEventListener('check-phone-api-changed', sync);
-        return () => window.removeEventListener('check-phone-api-changed', sync);
+        window.addEventListener('sully:api-preset-updated', sync);
+        return () => {
+            window.removeEventListener('check-phone-api-changed', sync);
+            window.removeEventListener('sully:api-preset-updated', sync);
+        };
     }, []);
 
     // Reset page scroll on navigation to prevent mobile layout shift
@@ -476,61 +493,6 @@ const CheckPhone: React.FC = () => {
         if (!target) { setView('select'); return; }
         handleSelectChar(target); setActiveAppId(intent.entryId || 'home');
     });
-
-    const apiHost = (url?: string) => {
-        try { return url ? new URL(url).host : '未配置'; }
-        catch { return url || '未配置'; }
-    };
-    const isSamePhoneApi = (config: APIConfig) => Boolean(phoneApiConfig)
-        && phoneApiConfig!.baseUrl === config.baseUrl
-        && phoneApiConfig!.model === config.model
-        && phoneApiConfig!.apiKey === config.apiKey;
-
-    const choosePhoneApi = (config: APIConfig | null) => {
-        setCheckPhoneApi(config);
-        setPhoneApiConfigState(config?.baseUrl ? config : null);
-        setPhoneApiTestResult(null);
-        addToast(config ? '查手机已切换到独立 API' : '查手机已改为跟随聊天默认', 'success');
-        trackEvent('切换查手机独立 API', { mode: config ? 'independent' : 'default' });
-    };
-
-    const testPhoneApi = async () => {
-        const config = effectiveApiConfig;
-        if (!config?.baseUrl || !config?.model) {
-            setPhoneApiTestResult('当前没有可用的 API');
-            return;
-        }
-        setTestingPhoneApi(true);
-        setPhoneApiTestResult(null);
-        try {
-            const response = await fetch(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${config.apiKey || 'sk-none'}`,
-                },
-                body: JSON.stringify({
-                    model: config.model,
-                    messages: [{ role: 'user', content: 'Hi' }],
-                    max_tokens: 5,
-                    stream: false,
-                }),
-                __sullyMeta: { appId: 'checkphone', appName: '查手机', purpose: '测试连接' },
-            } as RequestInit);
-            if (!response.ok) {
-                const detail = await response.text().catch(() => '');
-                setPhoneApiTestResult(`HTTP ${response.status}${detail ? `：${detail.slice(0, 80)}` : ''}`);
-                return;
-            }
-            const data = await safeResponseJson(response);
-            const reply = extractContent(data) || '';
-            setPhoneApiTestResult(`连接成功${reply ? ` · ${reply.slice(0, 24)}` : ''}`);
-        } catch (error: any) {
-            setPhoneApiTestResult(`连接失败：${error?.message || '网络错误'}`);
-        } finally {
-            setTestingPhoneApi(false);
-        }
-    };
 
     const handleExitPhone = () => {
         setView('select');
@@ -608,6 +570,14 @@ const CheckPhone: React.FC = () => {
         addToast('记录已删除', 'success');
     };
 
+    const confirmDeleteRecord = (record: PhoneEvidence) => askConfirm({
+        title: '删除这条记录？',
+        desc: '删除后不可恢复，聊天里同步的卡片也会一并移除。',
+        confirmLabel: '删除',
+        danger: true,
+        onConfirm: () => { void handleDeleteRecord(record); },
+    });
+
     // 一键清空 Messages 归档里的全部聊天记录（含其在角色私聊里落的卡片）
     const handleClearAllChats = async () => {
         if (!targetChar) return;
@@ -672,11 +642,23 @@ const CheckPhone: React.FC = () => {
 
     const handleDeleteApp = (appId: string) => {
         if (!targetChar) return;
-        const newApps = (targetChar.phoneState?.customApps || []).filter(a => a.id !== appId);
-        updateCharacter(targetChar.id, {
-            phoneState: { records: targetChar.phoneState?.records || [], ...targetChar.phoneState, customApps: newApps }
+        const app = (targetChar.phoneState?.customApps || []).find(a => a.id === appId);
+        askConfirm({
+            title: `卸载「${app?.name || '该应用'}」？`,
+            desc: '将删除这个自定义应用及其设定。',
+            confirmLabel: '卸载',
+            danger: true,
+            onConfirm: () => {
+                updateCharacter(targetChar.id, (cur) => ({
+                    phoneState: {
+                        records: cur.phoneState?.records || [],
+                        ...cur.phoneState,
+                        customApps: (cur.phoneState?.customApps || []).filter(a => a.id !== appId),
+                    },
+                }));
+                addToast('App 已卸载', 'success');
+            },
         });
-        addToast('App 已卸载', 'success');
     };
 
     const openCustomAppEditor = (app?: PhoneCustomApp) => {
@@ -859,7 +841,7 @@ ${realCharRule}
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
                 body: JSON.stringify({
                     model: effectiveApiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest(characterContextInput, [{ role: "user", content: fullPrompt }])),
+                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }])),
                     temperature: 0.8
                 }),
                 __sullyMeta: {
@@ -976,6 +958,7 @@ ${realCharRule}
     const callLLM = async (prompt: string, temperature = 0.85, withCharacter = true, purpose = '查手机AI生成'): Promise<string> => {
         const recent = withCharacter && targetChar ? await loadCharacterContextMessages(targetChar) : [];
         const messages = withCharacter && targetChar ? (await ContextBuilder.buildCharacterRequest({
+            scene: 'apps.checkPhone',
             char: targetChar, user: userProfile, timeOptions: { lastInteractionTs: recent[recent.length - 1]?.timestamp },
         }, [{ role: 'user', content: prompt }])) : [{ role: 'user', content: prompt }];
         const response = await fetch(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
@@ -1673,6 +1656,27 @@ ${olderText}
         }
     };
 
+    const confirmRebindContact = (
+        contact: PhoneContact,
+        target: { kind: 'npc' } | { kind: 'real'; charId: string },
+    ) => {
+        if (!targetChar) return;
+        const targetCharName = target.kind === 'real' ? characters.find(c => c.id === target.charId)?.name : undefined;
+        const desc = target.kind === 'npc'
+            ? `将「${contact.name}」转为虚构联系人后，原绑定角色手机里的镜像记录与相关卡片将被清除（当前对话、备注、了解与好感会保留）。`
+            : `将「${contact.name}」绑定到「${targetCharName || ''}」后，原错绑角色的镜像记录与卡片将被清除，新绑定角色手机中已有的对应记录也可能被覆盖。`;
+        askConfirm({
+            title: '确认更改绑定关系？',
+            desc,
+            confirmLabel: '确认更改',
+            danger: true,
+            onConfirm: () => {
+                setShowRebindModal(false);
+                void handleRebindContact(contact, target);
+            },
+        });
+    };
+
     const handleCreateContact = () => {
         if (!targetChar) return;
         let name = ncName.trim();
@@ -1976,6 +1980,11 @@ ${olderText}
             const generated = await generatePersonaScript({
                 char: targetChar, userProfile, apiConfig: effectiveApiConfig as any, mode: m, theme: t, userPresence: presence, tone,
             });
+            if (!generated) {
+                // 交给云端了（或这个角色已有一份在云端跑）：进度改由代跑登记表驱动，让出本机这一格。
+                if (personaSimStore.get().charId === cid) personaSimStore.reset();
+                return;
+            }
             const log = createPersonaSimLog(generated, m, t);
             updateCharacter(cid, cur => ({
                 phoneState: {
@@ -2015,8 +2024,8 @@ ${olderText}
 
     // 全局指示条点击后请求深链：直接进入对应角色的演出
     useEffect(() => {
-        if (sim.deepLink && sim.charId) {
-            const c = characters.find(x => x.id === sim.charId);
+        if (simDeepLink) {
+            const c = characters.find(x => x.id === simDeepLink);
             if (c) {
                 setTargetChar(c);
                 setView('phone');
@@ -2024,7 +2033,7 @@ ${olderText}
             }
             personaSimStore.clearDeepLink();
         }
-    }, [sim.deepLink, sim.charId, characters]);
+    }, [simDeepLink, characters]);
 
     // ============================================================
     //  DERIVED STATS  (drive the "living" home screen)
@@ -2397,7 +2406,7 @@ ${olderText}
                                     {r.detail && <div className="text-[10.5px] text-white/30 mt-1 italic truncate">“{r.detail}”</div>}
                                 </div>
                                 <span className="text-[10px] text-white/30 tabular-nums shrink-0">{fmtClock(r.timestamp)}</span>
-                                <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                                <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                             </div>
                         );
                     })}
@@ -2442,7 +2451,7 @@ ${olderText}
                                     <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider flex items-center gap-0.5">已下单 <CaretRight size={10} /></span>
                                 </div>
                             </div>
-                            <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                            <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                         </div>
                     ))}
                 </div>
@@ -2477,7 +2486,7 @@ ${olderText}
                             <div className="text-[11.5px] text-white/50 mt-2.5 leading-relaxed pl-1 border-l-2" style={{ borderColor: `${accent}55` }}>
                                 <span className="pl-2">{r.detail}</span>
                             </div>
-                            <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                            <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                         </div>
                     ))}
                 </div>
@@ -2513,7 +2522,7 @@ ${olderText}
                                 <span className="flex items-center gap-1.5 text-[11px]"><ChatCircle size={14} /> {1 + (r.id.length % 9)}</span>
                                 <span className="ml-auto flex items-center gap-0.5 text-[10px]" style={{ color: accent }}>查看详情 <CaretRight size={10} /></span>
                             </div>
-                            <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                            <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                         </div>
                     ))}
                 </div>
@@ -3172,7 +3181,13 @@ ${olderText}
                                 <div className="flex items-center justify-between mb-1.5">
                                     <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">了解 · {targetChar.name} 眼中的 TA</span>
                                     {c.learned && c.learned.trim() && (
-                                        <button onClick={() => mutateContacts(cs => cs.map(x => x.id === c.id ? { ...x, learned: '' } : x))}
+                                        <button onClick={() => askConfirm({
+                                            title: '清空对 TA 的了解？',
+                                            desc: '已记录的关系印象内容将被清空。',
+                                            confirmLabel: '清空',
+                                            danger: true,
+                                            onConfirm: () => mutateContacts(cs => cs.map(x => x.id === c.id ? { ...x, learned: '' } : x)),
+                                        })}
                                             className="text-white/40 active:scale-90 transition" aria-label="清空了解"><Trash size={13} weight="bold" /></button>
                                     )}
                                 </div>
@@ -3256,7 +3271,7 @@ ${olderText}
                                 <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider">已下单</span>
                             </div>
                         </div>
-                        <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                        <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
                 );
             case 'feed':
@@ -3275,7 +3290,7 @@ ${olderText}
                             <span className="flex items-center gap-1.5 text-[11px]"><Heart size={14} weight="fill" style={{ color: accent }} /> {3 + (r.id.length % 30)}</span>
                             <span className="flex items-center gap-1.5 text-[11px]"><ChatCircle size={14} /> {1 + (r.id.length % 9)}</span>
                         </div>
-                        <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                        <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
                 );
             case 'forum':
@@ -3292,7 +3307,7 @@ ${olderText}
                             <span>· {1 + (r.id.length % 200)} 回复</span>
                             <span>· {fmtClock(r.timestamp)}</span>
                         </div>
-                        <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                        <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
                 );
             case 'novel':
@@ -3306,7 +3321,7 @@ ${olderText}
                             <span>{r.value || '连载中'}</span>
                             <span className="tabular-nums">{fmtClock(r.timestamp)}</span>
                         </div>
-                        <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                        <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
                 );
             default:
@@ -3319,7 +3334,7 @@ ${olderText}
                         </div>
                         <div className="text-[12px] text-white/55 leading-relaxed whitespace-pre-wrap">{r.detail}</div>
                         <div className="text-[9.5px] text-white/25 mt-2 text-right tabular-nums">{fmtClock(r.timestamp)}</div>
-                        <DelBtn onDelete={() => handleDeleteRecord(r)} />
+                        <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
                 );
         }
@@ -3626,7 +3641,7 @@ ${olderText}
                         <CaretLeft size={18} weight="bold" />
                     </button>
                     <span className="font-semibold tracking-[0.25em] uppercase text-[13px] text-white/80">Target Device</span>
-                    <button onClick={() => { setPhoneApiTestResult(null); setShowApiSettings(true); }} aria-label="查手机 API 设置"
+                    <button onClick={() => setShowApiSettings(true)} aria-label="查手机 API 设置"
                         className="relative w-9 h-9 rounded-full flex items-center justify-center text-white/75 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
                         <GearSix size={17} weight={phoneApiFollowsDefault ? 'regular' : 'fill'} />
                         {!phoneApiFollowsDefault && <span className="absolute right-1.5 bottom-1.5 h-1.5 w-1.5 rounded-full bg-violet-400 shadow-[0_0_6px_#a78bfa]" />}
@@ -3680,57 +3695,18 @@ ${olderText}
                     );
                 })()}
                 <Modal isOpen={showApiSettings} title="查手机 · API 设置" onClose={() => setShowApiSettings(false)}>
-                    <div className="space-y-3">
-                        <p className="text-[11px] leading-relaxed text-slate-500">
-                            查手机里的内容生成、人际关系对话、智能体和人格模拟都会走这里。单独选择后不影响聊天；不设置则跟随聊天默认。
-                        </p>
-                        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-                            <div className="text-[10px] tracking-[0.18em] text-slate-400 mb-1">当前生效</div>
-                            <div className="text-[13px] font-bold text-slate-800 break-all">{effectiveApiConfig?.model || '未配置'}</div>
-                            <div className="text-[10.5px] text-slate-400 mt-0.5 break-all">
-                                {apiHost(effectiveApiConfig?.baseUrl)} · {phoneApiFollowsDefault ? '跟随聊天默认' : '查手机独立'}
-                            </div>
-                            <button onClick={testPhoneApi} disabled={testingPhoneApi}
-                                className="mt-2.5 px-3 py-1.5 rounded-full bg-violet-100 text-violet-700 text-[11px] font-bold disabled:opacity-50">
-                                {testingPhoneApi ? '测试中…' : '测试连接'}
-                            </button>
-                            {phoneApiTestResult && (
-                                <div className={`mt-2 rounded-xl px-2.5 py-2 text-[10.5px] leading-relaxed ${phoneApiTestResult.startsWith('连接成功') ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
-                                    {phoneApiTestResult}
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="text-[10px] tracking-[0.18em] text-slate-400 px-1">选择 API</div>
-                        <button onClick={() => choosePhoneApi(null)}
-                            className={`w-full rounded-2xl border p-3 text-left transition ${phoneApiFollowsDefault ? 'border-violet-300 bg-violet-50' : 'border-slate-200 bg-white'}`}>
-                            <div className="flex items-center gap-2">
-                                <div className="min-w-0 flex-1">
-                                    <div className="text-[12px] font-bold text-slate-800">跟随聊天默认</div>
-                                    <div className="text-[10px] text-slate-400 truncate">{apiConfig?.model || '未配置'} · {apiHost(apiConfig?.baseUrl)}</div>
-                                </div>
-                                {phoneApiFollowsDefault && <span className="text-[10px] font-bold text-violet-600">✓ 使用中</span>}
-                            </div>
-                        </button>
-
-                        {apiPresets.length === 0 ? (
-                            <p className="px-1 text-[10.5px] leading-relaxed text-slate-400">“设置”里还没有保存的 API 预设。先保存预设，这里就能单独选择。</p>
-                        ) : apiPresets.map(preset => {
-                            const active = isSamePhoneApi(preset.config);
-                            return (
-                                <button key={preset.id} onClick={() => choosePhoneApi(preset.config)}
-                                    className={`w-full rounded-2xl border p-3 text-left transition ${active ? 'border-violet-300 bg-violet-50' : 'border-slate-200 bg-white'}`}>
-                                    <div className="flex items-center gap-2">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="text-[12px] font-bold text-slate-800 truncate">{preset.name}</div>
-                                            <div className="text-[10px] text-slate-400 truncate">{preset.config.model || '未配置'} · {apiHost(preset.config.baseUrl)}</div>
-                                        </div>
-                                        {active && <span className="text-[10px] font-bold text-violet-600">✓ 使用中</span>}
-                                    </div>
-                                </button>
-                            );
-                        })}
-                    </div>
+                    <ApiSlotEditor
+                        slotName="查手机"
+                        value={rawPhoneSlot}
+                        onCommit={(next) => {
+                            setCheckPhoneApi(next ?? null);
+                            setRawPhoneSlot(next ?? null);
+                            setPhoneApiOverride(getCheckPhoneApi());
+                        }}
+                        followButtonLabel="跟随聊天默认"
+                        helperText="查手机与人格模拟共用此设置；未单独设置时跟随角色或全局聊天默认 API。"
+                        meta={{ appId: 'check_phone', appName: '查手机' }}
+                    />
                 </Modal>
             </div>
         );
@@ -3757,7 +3733,7 @@ ${olderText}
                     {activeAppId === 'ai_session' && renderAiSession()}
                     {activeAppId === 'persona' && targetChar && (
                         <PersonaSim key={targetChar.id} targetChar={targetChar} onExit={() => setActiveAppId('home')} openLifeLog={() => setActiveAppId('lifelog')}
-                            sim={sim.charId === targetChar.id ? sim : { status: 'idle' }} onStart={runSim} onConsumed={() => personaSimStore.reset()} />
+                            sim={sim} onStart={runSim} onConsumed={() => personaSimStore.consume(sim)} />
                     )}
                     {activeAppId === 'lifelog' && targetChar && (
                         <LifeLog targetChar={targetChar} onBack={() => setActiveAppId('home')}
@@ -4054,7 +4030,7 @@ ${olderText}
                         </p>
                         {/* 转为虚构 */}
                         <button
-                            onClick={() => handleRebindContact(selectedContact, { kind: 'npc' })}
+                            onClick={() => confirmRebindContact(selectedContact, { kind: 'npc' })}
                             disabled={selectedContact.kind === 'npc'}
                             className={`w-full flex items-center gap-2.5 rounded-xl p-3 border text-left transition ${selectedContact.kind === 'npc' ? 'border-slate-200 bg-slate-100 opacity-50' : 'border-slate-200 bg-slate-50 active:scale-[0.99]'}`}>
                             <span className="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500 shrink-0"><User size={16} weight="bold" /></span>
@@ -4074,7 +4050,7 @@ ${olderText}
                                     const current = selectedContact.kind === 'real' && selectedContact.linkedCharId === rc.id;
                                     return (
                                         <button key={rc.id}
-                                            onClick={() => handleRebindContact(selectedContact, { kind: 'real', charId: rc.id })}
+                                            onClick={() => confirmRebindContact(selectedContact, { kind: 'real', charId: rc.id })}
                                             disabled={current}
                                             className={`w-full flex items-center gap-2.5 rounded-xl p-2.5 border text-left transition ${current ? 'border-pink-300 bg-pink-50' : 'border-slate-200 bg-slate-50 active:scale-[0.99]'}`}>
                                             <TokenImg value={rc.avatar} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0" />
@@ -4095,9 +4071,17 @@ ${olderText}
                     <div className="flex gap-2">
                         <button onClick={() => {
                             const { contactId, topicId } = topicEdit;
-                            mutateContacts(cs => cs.map(c => c.id === contactId ? { ...c, topicBox: (c.topicBox || []).filter(t => t.id !== topicId) } : c));
-                            setTopicEdit(null);
-                            addToast('已删除该条记忆', 'success');
+                            askConfirm({
+                                title: '删除这段聊天记忆？',
+                                desc: '这段已总结的对话记忆删除后不可恢复。',
+                                confirmLabel: '删除',
+                                danger: true,
+                                onConfirm: () => {
+                                    mutateContacts(cs => cs.map(c => c.id === contactId ? { ...c, topicBox: (c.topicBox || []).filter(t => t.id !== topicId) } : c));
+                                    setTopicEdit(null);
+                                    addToast('已删除该条记忆', 'success');
+                                },
+                            });
                         }} className="px-4 py-3 bg-rose-500 text-white font-bold rounded-2xl">删除</button>
                         <button onClick={() => {
                             const { contactId, topicId, text } = topicEdit;

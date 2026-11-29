@@ -1,4 +1,5 @@
 import { hasCustomPlacement } from './callRolePlacement';
+import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readSARClubState, sarRoomView } from './vrWorld/sarClub';
@@ -32,22 +33,25 @@ import { readFishingMarketState } from './vrWorld/fishingMarket';
  * 这条硬约束。想知道大家在用什么模型是真的，但收不了。
  */
 
-import type { APIConfig, CloudBackupConfig, CharacterProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
+import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
 import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
 import { isStandaloneDisplayMode } from './iosStandalone';
-import { loadMcpServers, getMcpUseNativeTools } from './mcpClient';
+import { loadMcpServers, getMcpUseNativeTools, getMcpAllowCloudDestructive } from './mcpClient';
 import { getLuckinToken, isLuckinEnabled } from './luckinMcpClient';
 import { getMcdToken, isMcdEnabled } from './mcdMcpClient';
 import { getPendingTasks, isAmsg2EnabledForChar } from './amsg2Tasks';
 import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
 import { isAmsg2GloballyEnabled } from './amsgGlobalGate';
+import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
+import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from './cloudGen/types';
 import { getVRApi } from './vrWorld/vrApi';
 import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
 import { loadUserLocationConfig } from './userLocationPrivacy';
+import { reducedBlurSetting } from './blurPolicy';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -106,6 +110,7 @@ export function collectAppearance(
 ): Record<string, string> {
     const timePosition = (activeChar?.chatFineTune?.enabled !== false && activeChar?.chatAppearance?.chatTimestampPosition) || theme.chatTimestampPosition;
     return {
+        时光契约主题: resolveTimeContractTheme(theme.scheduleAppTheme),
         // ── 桌面 ──
         桌面皮肤: presetOrCustom(theme.skin ?? 'default', ['default','animalcrossing','mobilegame','tamagotchi','companion','homely']),
         居家配色: theme.skin === 'homely' ? presetOrCustom(theme.homelyPalette ?? 'apricot', ['apricot','blue','rose','lilac','oat']) : '未使用',
@@ -116,6 +121,9 @@ export function collectAppearance(
         保留图标原轮廓: onOff(theme.preserveCustomIconOutlines),
         播放卡片浅色: onOff(theme.nowPlayingWidgetLight, true),
         动森聊天同步: onOff(theme.acnhChatSync, true),
+        // 本机开关，不在 theme 里。「自动」单占一格：那批人（Firefox / 系统「减弱透明度」）本来就没有模糊，
+        // 开关对他们不起作用，混进「关」会把启用率的分母撑大。
+        减弱模糊: reducedBlurSetting(),
         // 自定义字体是用户上传的文件或自填 URL，只报用没用，绝不报是什么
         自定义字体: theme.customFont ? '用了' : '没用',
         // ── 聊天外观 ──
@@ -232,8 +240,11 @@ export function collectCharSettings(
         隐藏系统日志: anyOn(x => x.hideSystemLogs),
         见面轻阅读: anyOn(x => x.dateLightReading),
         观测协议: anyOn(x => x.dateObserve?.enabled),
+        见面离开提醒: anyOn(x => x.dateLeaveReminder?.enabled === true),
         彼方自主登入: anyOn(x => x.vrState?.enabled),
         离开后消息: anyOn(x => x.awayMessage?.enabled),
+        // 有没有角色挂着限定了启用场景的世界书（[] 也算限定）。看挂载缓存：没挂的条目不影响任何生成。
+        世界书限定场景: anyOn(x => x.mountedWorldbooks?.some(book => book.scenes != null)),
         // ── 开关：默认开的，问有没有人特意关掉 ──
         时间感知: anyOn(x => x.timeAwarenessEnabled, true),
         见面时间感知: anyOn(x => x.dateTimeAwarenessEnabled, true),
@@ -246,9 +257,17 @@ export function collectCharSettings(
         日程风格: c.scheduleStyle ?? 'lifestyle',
         认知风格: c.personalityStyle ?? '没设',
         原文读取策略: c.contextRangeMode ?? 'manual',
-        见面写作风格: c.dateStyleConfig?.style ?? 'cinematic',
-        见面叙事人称: c.dateStyleConfig?.pov ?? '没设',
-        观测HUD样式: c.dateObserve?.style ?? 'hologram',
+        见面写作风格: presetOrCustom(c.dateStyleConfig?.style, ['cinematic', 'plain', 'lyrical', 'playful', 'intense', 'syrup', 'dark_comedy', 'suspense', 'drama', 'slice_of_life'], 'cinematic'),
+        见面叙事人称: presetOrCustom(c.dateStyleConfig?.pov, ['third-name', 'third-you', 'first-you'], '没设'),
+        见面互动基调: presetOrCustom(c.dateStyleConfig?.tone, ['character', 'daily_warm', 'push_pull', 'direct_affection'], 'character'),
+        见面体验配置: characters.some(x => x.dateActionChoicesEnabled === true)
+            ? (characters.some(x => x.dateExtraPresets?.some(p => p.experience))
+                ? (characters.some(x => !!x.dateStyleConfig?.sceneSeed?.trim()) ? '预设、场景与行动选择' : '预设与行动选择')
+                : (characters.some(x => !!x.dateStyleConfig?.sceneSeed?.trim()) ? '场景与行动选择' : '仅行动选择'))
+            : characters.some(x => x.dateExtraPresets?.some(p => p.experience))
+            ? (characters.some(x => !!x.dateStyleConfig?.sceneSeed?.trim()) ? '预设与场景' : '仅预设')
+            : (characters.some(x => !!x.dateStyleConfig?.sceneSeed?.trim()) ? '仅场景' : '未使用'),
+        观测HUD样式: presetOrCustom(c.dateObserve?.style, ['hologram', 'ink', 'neon', 'crystal', 'terminal'], 'hologram'),
         // 定时消息是多任务清单（一个角色可以同时挂多个不同模式的任务），没有角色级的
         // 单一模式/频率可报；这里报任务规模，模式/频率构成在「排程定时消息」事件里按次记录。
         //
@@ -427,7 +446,7 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>): Record<string,
     const sar = readSARClubState();
     return {
         // ── SAR / 输入习惯 / 周年赠礼：只上报固定状态 ──
-        豆包连续听: onOff(api?.companionStt?.provider === 'doubao'),
+        豆包连续听: onOff((api?.companionSttProvider === 'settings' ? api.sttProvider : api?.companionSttProvider ?? api?.companionStt?.provider ?? api?.sttProvider) === 'doubao'),
         豆包电话听写: onOff(api?.sttProvider === 'doubao'),
         发送键生成: onOff(input.sendButtonGenerates),
         回车发送: onOff(input.enterToSend),
@@ -456,12 +475,30 @@ export interface FeatureSources {
     characters: CharacterProfile[];
     /**
      * 主动消息 2.0 的全局配置，存 IndexedDB，得由调用方 await 出来。
-     * 只看「地址填没填」「连接成功过没有」「即时对话开没开」三位，
+     * 只看「地址填没填」「连接成功过没有」「即时对话开没开」和各功能云端生成的两个开关，
      * Worker 地址和共享密钥本身不进上报。
      */
-    amsg2Global: { enabled?: boolean; workerUrl?: string; initializedAt?: number; instantChatEnabled?: boolean };
+    amsg2Global: { enabled?: boolean; workerUrl?: string; initializedAt?: number; instantChatEnabled?: boolean; cloudGen?: ActiveMsg2GlobalConfig['cloudGen'] };
     /** 协同 sidecar 只用 count() 取出的行数，不读取窗口标题、消息、文件名或 Blob。 */
     collaborationUsage: { sessions: number; messages: number; assets: number };
+}
+
+/** 快照里的功能简称：值要短（「上报值全是短枚举」那条守卫限 12 个字），所以人格模拟写成人格。 */
+const CLOUD_GEN_SNAPSHOT_NAMES: Record<CloudGenPurpose, string> = { schedule: '日程', 'persona-sim': '人格', dream: '梦境' };
+
+/**
+ * 日程 / 人格模拟 / 梦境的云端生成此刻实际开着没有、完成时通不通知，压成一格（这条快照的属性宽度有上限，
+ * 见测试里的「快照事件的属性宽度」）。没连上过 Worker、总开关暂停报 `关`，和「即时对话」那格同一个口径；
+ * 否则按固定顺序逐项写一个字：`开` 云端生成、完成时不通知，`通` 云端生成且完成时通知，`关` 本机生成，
+ * 如 `日程开 人格通 梦境关`。每一段都取自字面量，存档里是什么都不会原样进上报。
+ */
+export function cloudGenSnapshotValue(global: FeatureSources['amsg2Global']): string {
+    const live = isAmsg2GloballyEnabled(global) && Boolean(global.initializedAt && global.workerUrl?.trim());
+    if (!live) return '关';
+    return CLOUD_GEN_PURPOSES.map((purpose) => {
+        const switches = resolveCloudGenFeatureSwitches(global, purpose);
+        return `${CLOUD_GEN_SNAPSHOT_NAMES[purpose]}${!switches.enabled ? '关' : switches.notify ? '通' : '开'}`;
+    }).join(' ');
 }
 
 /**
@@ -486,6 +523,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
     ].filter(value => value === true).length;
 
     return {
+        原图提醒关闭: isLocalFlagOn('chat_original_photo_notice_dismissed', '1') ? '是' : '否',
         // ── 外部服务接入 ──
         // 天气和热点走免鉴权的公共源，没有「配了」这一态，只有开没开。
         天气: rt.weatherEnabled ? '开' : '关',
@@ -516,6 +554,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         连通的MCP服务器: bucketFewCount(mcpServers.filter(s => (s.tools?.length ?? 0) > 0).length),
         // 关掉了就是退回文字兼容模式，本身是「模型不支持 function calling」的信号。
         MCP原生工具调用: getMcpUseNativeTools() ? '开' : '关',
+        // 用户有没有放开「云端不经确认执行破坏性工具」。
+        MCP云端破坏性工具: onOff(getMcpAllowCloudDestructive()),
         QQ桥接: triState(hasLocalValue('qqBridge:wsUrl'), isLocalFlagOn('qqBridge:enabled', '1')),
 
         // ── 数据与备份 ──
@@ -568,7 +608,10 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         '开了2.0的角色数': bucketFewCount(amsg2ActiveChars.length),
         // 聊天主路径搬没搬上云端。只有开/关：配置到哪一步由上面那格四态回答，
         // 这一格问的是「配好了的人里有多少真把聊天切过去了」。全局总开关暂停时实际不走云端，记为关。
+        // 设置页上这一格已叫「私聊」的云端生成；属性名不改，免得面板上的历史数据断开。
         即时对话: onOff(isAmsg2GloballyEnabled(src.amsg2Global) && isInstantChatSwitchedOn(src.amsg2Global)),
+        // 日程 / 人格模拟 / 梦境各自的「云端生成」+「完成时通知」（见 cloudGenSnapshotValue）。
+        云端生成: cloudGenSnapshotValue(src.amsg2Global),
         // 全局开着、却在某几个角色上单独关掉的有多少。角色级开关是「跟随全局」缺省，
         // 只有显式关才落 false——这一格数的就是这种显式关，回答「按角色区分有没有人用」。
         // 一个都没有的话这个开关可以从角色面板收掉。

@@ -31,6 +31,8 @@ import {
   startLateEmotionPoll,
   sweepLocalInbox,
   sweepThirdPartyOutbox,
+  sweepCloudGenOutbox,
+  CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS,
   THIRD_PARTY_FOREGROUND_DEBOUNCE_MS,
   THIRD_PARTY_DUE_DRAIN_INTERVAL_MS,
   THIRD_PARTY_DUE_LEAD_MS,
@@ -59,6 +61,8 @@ import { amsgStateNamespace } from './amsgFirePack';
 import { CHAT_GEN_EVENTS } from './chatGenEvents';
 import { DB } from './db';
 import type { ActiveMsg2TaskRecord } from '../types';
+import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STALE_MS, putCloudGenJob } from './cloudGen/registry';
+import type { CloudGenJobRecord } from './cloudGen/types';
 import { readAllInstantTraces } from './instantTraceLog';
 import {
   createSARModuleEventMeta,
@@ -920,6 +924,21 @@ describe('flushInboxToChat 落库时间戳（走真库）', () => {
     expect((await assistantMsgs(charId)).length, '第二次到达不能再上屏').toBe(first.length);
   }, 20000);
 
+  it.each([0, 2])('采用校准后归档，迟到的推送（已尝试 %i 次）不会恢复被舍弃的回复', async attempts => {
+    const charId = `calibrated-cloud-${attempts}`;
+    const messageId = 'msg_task_15@89_hook_0';
+    await DB.saveCharacter({ id: charId, name: '测试角色' } as any);
+    await DB.saveMessage({ charId, role: 'assistant', type: 'text', content: '误发的旧回复',
+      metadata: { source: 'active_msg_2', activeMsg2: {messageId} } });
+    const { loadRevisionTurn, acceptRevision } = await import('./chatTurnRevision');
+    await acceptRevision({ originals: await loadRevisionTurn(charId), mode: 'reroll', bubbles: [{ type: 'text', content: '确认的新版' }] });
+    const [accepted] = await DB.getRecentMessagesByCharId(charId, 10, true);
+    localStorage.setItem(`mp_lastMsgId_${charId}`, String(accepted.id));
+    await ActiveMsgStore.saveInboxMessage(inboxMsg({ charId, messageId, body: '误发的旧回复', processAttempts: attempts }));
+    await flushInboxToChat('SW通知');
+    expect((await DB.getRecentMessagesByCharId(charId, 10, true)).map(row => row.content)).toEqual(['确认的新版']);
+  });
+
   // 即时对话的情绪评估在 worker 里跟主回复并行跑，结果挂在最后一条推送的 metadata 上。
   // 收侧得跟单独一条 emotion_update 消息走同一条链：同一个 applyEmotionEvalRaw 落 buff、
   // 同一个 'instant-emotion-done' 熄灯。漏了这一段，用户看到的是「回复来了、情绪永远不更新、
@@ -970,6 +989,65 @@ describe('flushInboxToChat 落库时间戳（走真库）', () => {
       expect(seen.some((e) => e.type === 'instant-emotion-done' && e.detail?.charId === charId)).toBe(true);
       // 正文照常上屏：情绪只是附赠，不能把这条消息带跑
       expect((await assistantMsgs(charId)).length).toBeGreaterThan(0);
+    }, 20000);
+
+    // 定时类主动消息到点也由 worker 跑评估（T7），结论挂在最后一条，收侧走同一条链落 buff。
+    it('定时主动消息带回来的评估结论同样落 buff', async () => {
+      const charId = 'char-emotion-scheduled';
+      await DB.saveCharacter({ id: charId, name: '定时角色' } as any);
+      await ActiveMsgStore.saveInboxMessage(inboxMsg({
+        messageId: 'msg_task_3@1700000000000_hook_0',
+        charId,
+        charName: '定时角色',
+        messageType: 'auto',
+        // 带上任务 uuid：缺了它会被当成即时对话那一轮（getInstantChatPending 的 uuid 也是 undefined）。
+        taskUuid: 'scheduled-emotion-uuid',
+        metadata: {
+          charId,
+          amsgMode: 'auto',
+          amsgEmotionDone: true,
+          amsgEmotionUpdate: JSON.stringify({ changed: true, buffs: [{ label: '想念', emoji: '🌙', intensity: 2 }], injection: '你有点想他。', innerState: '' }),
+        },
+      }));
+      await flushInboxToChat('SW通知');
+      const updated = (await DB.getAllCharacters()).find((c) => c.id === charId)!;
+      expect(updated.activeBuffs?.map((b: any) => b.label)).toContain('想念');
+    }, 20000);
+
+    // 打包时带进模板的回执，定时消息真的落地了才算告知过（与本地私聊回复成功后销账同一口径）。
+    it('定时主动消息落地后把带过的回执标成已告知', async () => {
+      const charId = 'char-notice-scheduled';
+      await DB.saveCharacter({ id: charId, name: '回执角色' } as any);
+      await ActiveMsgStore.upsertExpiredNotices(charId, [
+        { id: 'n-1', charId, occurrenceMs: 1, mode: 'auto', recurrenceType: 'none', reason: 'min-gap', createdAt: Date.now() },
+        { id: 'n-2', charId, occurrenceMs: 2, mode: 'auto', recurrenceType: 'none', reason: 'min-gap', createdAt: Date.now() },
+      ] as any);
+      await ActiveMsgStore.saveInboxMessage(inboxMsg({
+        messageId: 'msg_task_5@1700000000000_hook_0',
+        charId, charName: '回执角色', messageType: 'auto', taskUuid: 'scheduled-task-uuid',
+        metadata: { charId, amsgMode: 'auto', amsgNoticeIds: ['n-1'] },
+      }));
+      await flushInboxToChat('SW通知');
+      const notices = await ActiveMsgStore.getExpiredNotices(charId);
+      expect(notices.find((r) => r.id === 'n-1')?.notifiedAt).toBeTruthy();
+      expect(notices.find((r) => r.id === 'n-2')?.notifiedAt).toBeFalsy();
+    }, 20000);
+
+    // 没带任务 uuid 的推送，不能因为「当前没有欠着的即时对话（uuid 也是 undefined）」就被当成即时对话那一轮。
+    it('没带 taskUuid 的推送不会被当成即时对话那一轮', async () => {
+      const charId = 'char-no-task-uuid';
+      await DB.saveCharacter({ id: charId, name: '无编号角色' } as any);
+      await ActiveMsgStore.upsertExpiredNotices(charId, [
+        { id: 'n-x', charId, occurrenceMs: 1, mode: 'auto', recurrenceType: 'none', reason: 'min-gap', createdAt: Date.now() },
+      ] as any);
+      await ActiveMsgStore.saveInboxMessage(inboxMsg({
+        messageId: 'msg_task_6@1700000000000_hook_0',
+        charId, charName: '无编号角色', messageType: 'auto',
+        metadata: { charId, amsgMode: 'auto', amsgNoticeIds: ['n-x'] },
+      }));
+      await flushInboxToChat('SW通知');
+      // 定时消息那一支才销账；被误判成即时对话就走不到这里。
+      expect((await ActiveMsgStore.getExpiredNotices(charId))[0]?.notifiedAt).toBeTruthy();
     }, 20000);
 
     it('云端评估没跑出东西 → 照样熄灯，并把 worker 捎回来的原因原样给用户看', async () => {
@@ -2952,6 +3030,67 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
     await expect(catchUpMissedPushes('foreground')).resolves.toBe('drained');
     expect(list).toHaveBeenCalledTimes(2);
   }, 20000);
+
+  // 云端生成的结果靠推送回来；推送丢了、页面又一直开着时，只能靠这一跳自己去账本拉。
+  describe('云端生成在等结果时的前台补收', () => {
+    const cloudGenJob = (submittedAt: number): CloudGenJobRecord => ({
+      jobId: `job-${submittedAt}`,
+      purpose: 'dream',
+      charId: 'char-cloud-gen-poll',
+      charName: '小明',
+      uuid: `uuid-${submittedAt}`,
+      submittedAt,
+      snapshotAt: submittedAt,
+      status: 'running',
+      notify: true,
+      context: null,
+    });
+
+    afterEach(() => { localStorage.removeItem(CLOUD_GEN_JOBS_KEY); });
+
+    it('网页推送模式下也拉，60 秒拉一次', async () => {
+      const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      const t0 = Date.now();
+      putCloudGenJob(cloudGenJob(t0 - CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS - 1000));
+
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(true);
+      await expect(sweepCloudGenOutbox(t0 + 3_000)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100)).resolves.toBe(true);
+      expect(list).toHaveBeenCalledTimes(2);
+    }, 20000);
+
+    it('没有在等的、刚交出不到一分钟的、已经落地的，都不拉', async () => {
+      const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      const t0 = Date.now();
+
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      putCloudGenJob(cloudGenJob(t0 - 10_000));
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      putCloudGenJob({ ...cloudGenJob(t0 - 5 * 60_000), status: 'landed', settledAt: t0 });
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      expect(list).not.toHaveBeenCalled();
+    }, 20000);
+
+    it('没配 Worker 不拉', async () => {
+      await ActiveMsgStore.saveGlobalConfig({ workerUrl: '' });
+      const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      putCloudGenJob(cloudGenJob(Date.now() - 5 * 60_000));
+
+      await expect(sweepCloudGenOutbox()).resolves.toBe(false);
+      expect(list).not.toHaveBeenCalled();
+    }, 20000);
+
+    it('超过 20 分钟的，拉完账本再点名', async () => {
+      const calls: string[] = [];
+      vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockImplementation(async () => { calls.push('outbox'); return []; });
+      vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockImplementation(async () => { calls.push('status'); return { state: 'pending' } as any; });
+      const t0 = Date.now();
+      putCloudGenJob(cloudGenJob(t0 - CLOUD_GEN_STALE_MS - 60_000));
+
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(true);
+      expect(calls).toEqual(['outbox', 'status']);
+    }, 20000);
+  });
 });
 
 // 手动补收那个按钮报的「补回 N 条消息，去聊天里看看」必须是真话。

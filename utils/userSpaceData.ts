@@ -1,3 +1,4 @@
+import { prepareInheritedHistory } from './characterTransferHistory';
 import { DB, openSpaceDB } from './db';
 import type { CharacterProfile } from '../types';
 import { createLocalId } from './localId';
@@ -8,6 +9,9 @@ import { withSharedAssetLock } from './sharedAssetLock';
 import { VR_LIBRARY_RECORD } from './vrWorld/library';
 import { listUserSpaces, saveUserSpaces, selectUserSpace, SESSION_SPACE_ID, rawSpaceStorage, assertUserSpaceAvailable, type UserSpace } from './userSpaces';
 import { beginUserSpaceTransition, cancelUserSpaceTransition } from './userSpaceTransition';
+import { deleteSpaceSafetySnapshots, resetAllCharacterSafetySnapshots, scheduleCharacterSafetySnapshot } from './characterSafetySnapshots';
+
+const spaceIdFromDbName = (name: string) => name.startsWith('AetherOS_Data__') ? name.slice('AetherOS_Data__'.length) : name === 'AetherOS_Data' ? 'default' : '';
 
 export function readSpaceStore<T = any>(db: IDBDatabase, store: string): Promise<T[]> {
     if (!db.objectStoreNames.contains(store)) return Promise.resolve([]);
@@ -27,19 +31,66 @@ export async function assertUniqueSpaceCharacters(incoming: Map<string, Array<{ 
         }
     }
 }
-export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, replace = false): Promise<void> {
+export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, replace = false, insertOnly: string[] = []): Promise<void> {
     if (!Object.keys(tables).length) return Promise.resolve();
-    return new Promise((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
         const tx = db.transaction(Object.keys(tables), 'readwrite');
         tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('用户空间保存失败'));
         try {
         for (const [name, rows] of Object.entries(tables)) {
             const store = tx.objectStore(name);
             if (replace) store.clear();
-            for (const row of rows) store.put(row);
+            for (const row of rows) insertOnly.includes(name) ? store.add(row) : store.put(row);
         }
         } catch (error) { tx.abort(); reject(error); }
+    }).then(async () => {
+        const spaceId = spaceIdFromDbName(db.name);
+        if (!spaceId || !Object.prototype.hasOwnProperty.call(tables, 'characters')) return;
+        if (replace) await deleteSpaceSafetySnapshots(spaceId);
+        for (const row of tables.characters || []) {
+            if (row?.id && typeof row.name === 'string') scheduleCharacterSafetySnapshot(spaceId, row);
+        }
     });
+}
+/**
+ * 替换模式下清空一张表。keepIds 是本机专属、导出时被滤掉的行（如 assets 的 ls_mirror_v1、user_spaces_catalog_v1），
+ * 和清空放在同一个事务里补回去：之后逐页写入时中途失败，这些行也还在。
+ */
+export function clearSpaceTable(db: IDBDatabase, table: string, keepIds: string[] = []): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(table, 'readwrite'), store = tx.objectStore(table);
+        // 请求按发出顺序执行：先读出要留的行，清空完成后再写回。
+        const kept = keepIds.map(id => store.get(id));
+        store.clear().onsuccess = () => { for (const req of kept) if (req.result !== undefined) store.put(req.result); };
+        tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('用户空间保存失败'));
+    }).then(async () => {
+        const spaceId = spaceIdFromDbName(db.name);
+        if (spaceId && table === 'characters') await deleteSpaceSafetySnapshots(spaceId);
+    });
+}
+const waitUntilVisible = (doc: Document) => new Promise<void>(resolve => {
+    if (doc.visibilityState !== 'hidden') { resolve(); return; }
+    const onChange = () => { if (doc.visibilityState !== 'hidden') { doc.removeEventListener('visibilitychange', onChange); resolve(); } };
+    doc.addEventListener('visibilitychange', onChange);
+});
+/**
+ * iOS 挂起切到后台约一分钟的页面时，进行中的写库事务会被中止且不给原因（docs/backup-pipeline.md「平台事实」）。
+ * 这次尝试期间页面进过后台、失败又不是带名字的数据库错误（配额满、数据无效等），就等页面回到前台再整个重做一次。
+ * 只用于可以原样重做的写入（按主键覆盖的一页、清空并补回、只增的图片）。页面一直在前台时的失败照常抛出，不会无限重试。
+ */
+export async function retryAfterSuspend<T>(write: () => Promise<T>, onRetry?: () => void): Promise<T> {
+    const doc = typeof document === 'undefined' ? undefined : document;
+    for (;;) {
+        let wentHidden = doc?.visibilityState === 'hidden';
+        const onChange = () => { if (doc?.visibilityState === 'hidden') wentHidden = true; };
+        doc?.addEventListener('visibilitychange', onChange);
+        try { return await write(); }
+        catch (error) {
+            if (!doc || !wentHidden || (error instanceof DOMException && error.name !== 'AbortError')) throw error;
+        } finally { doc?.removeEventListener('visibilitychange', onChange); }
+        await waitUntilVisible(doc);
+        onRetry?.();
+    }
 }
 export async function createUserSpace(name: string): Promise<UserSpace> {
     return withSharedAssetLock('exclusive', () => createUserSpaceUnderLease(name));
@@ -78,6 +129,7 @@ export async function resetAllUserSpaces() {
         await deleteCollaborationSpace(space.id);
         await DB.deleteDB(space.id);
     }
+    await resetAllCharacterSafetySnapshots();
     rawSpaceStorage?.clear();
 }
 export async function switchUserSpace(id: string) {
@@ -146,10 +198,10 @@ async function normalizeSourceRow(db: IDBDatabase, table: string, before: any, a
         tx.onerror = tx.onabort = () => reject(tx.error || new Error('来源配置已变化，请重新继承'));
     });
 }
-export async function inheritSpaceCharacters(sourceId: string, ids: string[]): Promise<CharacterProfile[]> {
-    return withSharedAssetLock('exclusive', () => inheritSpaceCharactersUnderLease(sourceId, ids));
+export async function inheritSpaceCharacters(sourceId: string, ids: string[], options: { chat?: boolean; memory?: boolean } = {}): Promise<CharacterProfile[]> {
+    return withSharedAssetLock('exclusive', () => inheritSpaceCharactersUnderLease(sourceId, ids, options));
 }
-async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[]): Promise<CharacterProfile[]> {
+async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[], options: { chat?: boolean; memory?: boolean }): Promise<CharacterProfile[]> {
     assertUserSpaceAvailable(sourceId);
     if (sourceId === SESSION_SPACE_ID) throw new Error('请选择另一个用户空间');
     const source = await openSpaceDB(sourceId), target = await openSpaceDB(SESSION_SPACE_ID);
@@ -251,7 +303,9 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[])
             tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('来源角色已修改，请重新继承'));
         });
     }
+    const history = await prepareInheritedHistory(source, target, originals, chars, options);
     await commitSpaceRows(target, {
+        ...history,
         characters: chars, worldbooks: copiedBooks,
         character_groups: groups.map(g => ({ ...g, id: groupIds.get(g.id) })),
         vr_novels: novels.map(n => ({ ...n, id: novelIds.get(n.id), categoryId: categoryIds.get(n.categoryId) })),
@@ -262,6 +316,6 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[])
         assets: inheritedAssets,
         cc_custom_parts: await externalizeImages(remap(parts)), themes: await externalizeImages(remap(themes)),
         pixel_home_assets: await externalizeImages(remap(pixelAssets)), pixel_home_layouts: await externalizeImages(remap(layouts)),
-    });
+    }, false, ['messages']);
     return chars;
 }

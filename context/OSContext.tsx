@@ -1,6 +1,7 @@
-import { requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
+import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from '../utils/phoneGeneration';
+import { mergePersonaSimLogs, PERSONA_SIM_LOG_LANDED, type PersonaSimLogLandedDetail } from '../utils/personaSimLog';
 import { applyPhoneEvidenceChatLink, PHONE_EVIDENCE_SYNCED, type PhoneEvidenceChatLink } from '../utils/phoneEvidence';
 import { SESSION_SPACE_ID, DEFAULT_SPACE_ID, listUserSpaces, selectUserSpace } from '../utils/userSpaces';
 import { handleLocalBack } from '../utils/localBackHandlers';
@@ -40,7 +41,7 @@ import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
-import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip } from '../utils/backupBlobs';
+import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { readBackupPreferences } from '../utils/backupPreferences';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
@@ -50,11 +51,12 @@ import { stripCompanionChatStyleResidue } from '../utils/companionThemeIsolation
 import { SULLY_DEFAULT_AVATAR_URL, shouldMigrateSullyAvatar } from '../utils/sullyAvatar';
 import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
-import { writeV2Backup, assembleV2Backup, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
+import { writeV2Backup, openLegacyBackup, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
+import type { BackupZipReader } from '../utils/backupZipReader';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
-import { encodeVectorsForBackupChunked } from '../utils/memoryPalace/db';
+import { encodeVectorsForBackupChunked, invalidateVectorCompactScan } from '../utils/memoryPalace/db';
 import { createBackupArchive } from '../utils/backupArchive';
 import { streamBackupArrayStore } from '../utils/backupStoreStreaming';
 import { VRScheduler, type VRSessionOutcome } from '../utils/vrWorld/scheduler';
@@ -65,16 +67,18 @@ import { VR_DEFAULT_INTERVAL_MIN } from '../utils/vrWorld/constants';
 import { WorldScheduler, toTickEntries } from '../utils/worldHome/scheduler';
 import { runWorldEpisode, rerollWorldCharBeat } from '../utils/worldHome/engine';
 import { migrateWorldDaySegs } from '../utils/worldHome/prompts';
-import { isChatCompletionUrl, safeFetchJson } from '../utils/safeApi';
+import { extractSseStreamError, isChatCompletionUrl, isSseResponseText, safeFetchJson } from '../utils/safeApi';
 import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage } from '../utils/apiCallLog';
+import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
 import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
 import { exportUserLocationSettings } from '../utils/userLocationBackup';
-import { isGlobalStreamEnabled, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
+import { isGlobalStreamEnabled, shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
 import {
   ApplicationErrorReport,
   buildConsoleErrorSystemLog,
+  describeConsoleErrorArgs,
   buildFetchFailureSystemLog,
   buildHttpErrorSystemLog,
   classifyFetchFailure,
@@ -85,13 +89,18 @@ import {
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
 } from '../utils/networkFailureDiagnosis';
-import { captureCallerHint, identifyNetworkRequestSource, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
+import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
+import { collectStartupTraceReports } from '../utils/taskTraceReport';
+import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
 import { INSTALLED_APPS, HIDDEN_APP_NAMES } from '../constants';
 import { isAnalyticsRequestUrl, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { collectAppearance, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
-import { normalizeApiConfig, normalizeApiPreset } from '../utils/apiConfigNormalize';
+import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
+import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
+import { autoBindLegacyStorageSlotsOnce, isSlotActivelyBoundToPreset, pickMigratedGlobalEmotionApi, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
 import { fetchLlm } from '../utils/anthropicApi';
+import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp';
 import { getCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
 import { markBackupDone } from '../utils/backupReminder';
 import { collectSARLocalBackup, restoreSARLocalBackup } from '../utils/vrWorld/sarBackup';
@@ -122,7 +131,7 @@ import { exportSubtitleSettings } from '../utils/chatTranslationStyle';
 import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById } from '../utils/amsg2CharCleanup';
 import { parseCharCredId } from '../utils/amsgLlmCredentials';
 import { SAR_MODULE_RUNTIME_CHANGED_EVENT, type SarModuleRuntimeChangedDetail } from '../utils/sarModuleRuntimeEvents';
-import { markAmsgStateDirty, markAmsgStateDirtyForAll, resumePendingAmsgStateSync, syncAmsgLlmCredentials, syncAmsgToolConfig, syncAmsgToolConfigAndPrompts, wipeAmsgCloudDataForReset } from '../utils/amsgStateSync';
+import { markAmsgStateDirty, markAmsgStateDirtyForAll, resumePendingAmsgStateSync, scheduleAmsgLlmCredentialSync, syncAmsgLlmCredentials, syncAmsgToolConfig, syncAmsgToolConfigAndPrompts, wipeAmsgCloudDataForReset } from '../utils/amsgStateSync';
 import { setCharNameRegistry } from '../utils/charNameRegistry';
 import { setMinimaxRegion } from '../utils/minimaxEndpoint';
 import { setElevenLabsModel, setTtsProvider, setVoicePromptOverrides } from '../utils/ttsProvider';
@@ -144,9 +153,11 @@ import { exportMcdLocal } from '../utils/mcdMcpClient';
 import { exportMcpLocal } from '../utils/mcpClient';
 import { exportHome3DLocal } from '../utils/home3DBackup';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
-import { assertSupportedSullyBackup } from '../utils/backupImportPolicy';
+import { assertSupportedSullyBackup, createImportProgressMarker, IMPORT_IN_PROGRESS_KEY, saveRestoreDamagedAssets } from '../utils/backupImportPolicy';
 import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSullyLive2DDefaults } from '../utils/builtinSullyLive2D';
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
+import { consumeCanaryFallbackNotice } from '../utils/releaseChannel';
+import { resolveDisplayAccent } from '../utils/canaryTheme';
 
 
 type JSZipFileLike = {
@@ -184,9 +195,11 @@ type JSZipCtorLike = {
 
 let jszipCtorPromise: Promise<JSZipCtorLike> | null = null;
 
-export const IMPORT_IN_PROGRESS_KEY = 'sullyos_import_in_progress_v1';
+export { IMPORT_IN_PROGRESS_KEY } from '../utils/backupImportPolicy';
 
 type ImportProgressUpdate = {
+  /** 多用户恢复的步骤（「正在清空」「正在写入」…），只记进「导入中」标记 */
+  stage?: string;
   sourceSize?: number;
   assetDone?: number;
   assetTotal?: number;
@@ -196,38 +209,6 @@ type ImportProgressUpdate = {
   itemDone?: number;
   itemTotal?: number;
   error?: string;
-};
-
-let _importStartedAt: number | null = null;
-let _importSource: string | null = null;
-
-const markImportInProgress = (phase: string, source?: string, update: ImportProgressUpdate = {}) => {
-  try {
-    let startedAt = Date.now();
-    let existingSource = source || null;
-
-    if (phase === 'parsing') {
-      _importStartedAt = startedAt;
-      _importSource = existingSource;
-    } else {
-      if (_importStartedAt) startedAt = _importStartedAt;
-      if (!existingSource && _importSource) existingSource = _importSource;
-    }
-
-    localStorage.setItem(IMPORT_IN_PROGRESS_KEY, JSON.stringify({
-      startedAt,
-      updatedAt: Date.now(),
-      phase,
-      source: existingSource,
-      ...update,
-    }));
-  } catch { /* ignore */ }
-};
-
-const clearImportInProgress = () => {
-  _importStartedAt = null;
-  _importSource = null;
-  try { localStorage.removeItem(IMPORT_IN_PROGRESS_KEY); } catch { /* ignore */ }
 };
 
 const loadScript = (src: string): Promise<void> => new Promise((resolve, reject) => {
@@ -253,6 +234,12 @@ const loadScript = (src: string): Promise<void> => new Promise((resolve, reject)
   script.onerror = () => reject(new Error(`load failed: ${src}`));
   document.head.appendChild(script);
 });
+
+// 备份、恢复这类长任务期间保持屏幕常亮，免得锁屏后页面被挂起；模块加载不到就照常执行。
+const withScreenAwake = async <T,>(task: () => Promise<T>): Promise<T> => {
+  const mod = await import('../utils/backupTempFile').catch(() => null);
+  return mod ? mod.withScreenWakeLock(task) : task();
+};
 
 const loadJSZip = async (): Promise<JSZipCtorLike> => {
   if (!jszipCtorPromise) {
@@ -301,11 +288,7 @@ export interface MemoryPalaceGlobalConfig {
     model: string;
     dimensions: number;
   };
-  lightLLM: {
-    baseUrl: string;
-    apiKey: string;
-    model: string;
-  };
+  lightLLM: import('../types').DialogueApiConfig;
   // Rerank 模型配置（可选增强，接 cross-encoder rerank API）
   // 遵循 Cohere/Jina/SiliconFlow 通用协议：POST {baseUrl}/rerank
   // { model, query, documents, top_n } → { results: [{index, relevance_score}] }
@@ -327,15 +310,32 @@ const defaultMemoryPalaceConfig: MemoryPalaceGlobalConfig = {
   featureFlags: { recallRouter: false, interactionAdaptation: false, deepEngagement: false, epistemicState: false },
 };
 
-const normalizeMemoryPalaceConfig = (value?: Partial<MemoryPalaceGlobalConfig> | null): MemoryPalaceGlobalConfig => ({
-  relativeTimeAnnotations: value?.relativeTimeAnnotations === true,
-  manualMaintenance: value?.manualMaintenance === true,
-  maintenanceIntervalSeconds: Math.max(1, Math.min(3600, Number(value?.maintenanceIntervalSeconds) || 60)),
-  embedding: { ...defaultMemoryPalaceConfig.embedding, ...(value?.embedding || {}) },
-  lightLLM: { ...defaultMemoryPalaceConfig.lightLLM, ...(value?.lightLLM || {}) },
-  rerank: { ...defaultMemoryPalaceConfig.rerank, ...(value?.rerank || {}) },
-  featureFlags: { ...defaultMemoryPalaceConfig.featureFlags, ...(value?.featureFlags || {}) },
-});
+const normalizeMemoryPalaceConfig = (value?: Partial<MemoryPalaceGlobalConfig> | null): MemoryPalaceGlobalConfig => {
+  const rawEmb = { ...defaultMemoryPalaceConfig.embedding, ...(value?.embedding || {}) };
+  const rawRerank = { ...defaultMemoryPalaceConfig.rerank, ...(value?.rerank || {}) };
+  const rawLight = value?.lightLLM
+    ? normalizeDialogueSlot({ ...defaultMemoryPalaceConfig.lightLLM, ...value.lightLLM })
+    : { ...defaultMemoryPalaceConfig.lightLLM };
+  return {
+    relativeTimeAnnotations: value?.relativeTimeAnnotations === true,
+    manualMaintenance: value?.manualMaintenance === true,
+    maintenanceIntervalSeconds: Math.max(1, Math.min(3600, Number(value?.maintenanceIntervalSeconds) || 60)),
+    embedding: {
+      ...rawEmb,
+      baseUrl: normalizeApiBaseUrl(rawEmb.baseUrl),
+      apiKey: normalizeApiCredential(rawEmb.apiKey),
+      model: normalizeApiModel(rawEmb.model),
+    },
+    lightLLM: rawLight,
+    rerank: {
+      ...rawRerank,
+      baseUrl: normalizeApiBaseUrl(rawRerank.baseUrl),
+      apiKey: normalizeApiCredential(rawRerank.apiKey),
+      model: normalizeApiModel(rawRerank.model),
+    },
+    featureFlags: { ...defaultMemoryPalaceConfig.featureFlags, ...(value?.featureFlags || {}) },
+  };
+};
 
 /** 云端未确认时保留本地；已受理但未完成的操作由云端继续。 */
 export type DeleteCharacterResult = { status: 'deleted'; cloudPending?: boolean; cloudUnconfirmed?: boolean } | { status: 'cloud-cleanup-failed' };
@@ -429,10 +429,11 @@ interface OSContextType {
 
   availableModels: string[];
   setAvailableModels: (models: string[]) => void;
+  saveModels?: (models: string[]) => void;
   
   // API Presets
   apiPresets: ApiPreset[];
-  addApiPreset: (name: string, config: APIConfig, group?: string) => void;
+  addApiPreset: (name: string, config: APIConfig, group?: string) => ApiPreset;
   updateApiPreset: (id: string, name: string, config: APIConfig, group?: string) => void;
   removeApiPreset: (id: string) => void;
 
@@ -931,7 +932,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await new Promise(r => setTimeout(r, 2000)); // 让首屏渲染先呼吸一下
               if (cancelled) return;
               const { MemoryVectorDB } = await import('../utils/memoryPalace/db');
-              const migrated = await MemoryVectorDB.scanAndMigrateLegacy((m, s) => {
+              // 这个空间近期完整扫过就跳过；恢复备份会让记录作废，届时重新扫。
+              const migrated = await MemoryVectorDB.scanAndMigrateLegacyIfNeeded((m, s) => {
                   if (cancelled || m === 0) return;
                   if (s % 1000 === 0 && s > 0) {
                       setSysOperation({
@@ -1227,7 +1229,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const explicitMetaAtStart = (config as any)?.__sullyMeta;
           const visibilityAtStart = typeof document !== 'undefined' ? document.visibilityState : undefined;
           const callerAtStart = captureCallerHint();
-          const handlesFailure = Boolean((config as RequestInit & { __sullyHandlesFailure?: boolean })?.__sullyHandlesFailure);
+          const rawHandlesFailure = (config as RequestInit & {
+              __sullyHandlesFailure?: boolean | ((info: { status?: number }) => boolean);
+          })?.__sullyHandlesFailure;
+          const shouldSkipFailure = (st?: number): boolean => {
+              try {
+                  return typeof rawHandlesFailure === 'function'
+                      ? Boolean(rawHandlesFailure({ status: st }))
+                      : Boolean(rawHandlesFailure);
+              } catch {
+                  return false;
+              }
+          };
           const method = ((config as RequestInit | undefined)?.method
               || (typeof Request !== 'undefined' && resource instanceof Request ? resource.method : 'GET'))
               .toUpperCase();
@@ -1255,7 +1268,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       // （查手机/记忆宫殿/日程/剧场/群聊…40+ 处）升级为流式**传输**，防网关
                       // 空闲超时把长生成掐成半截；响应会在下面攒齐拼回标准 JSON，调用方无感。
                       // 已自带 stream:true 的请求（聊天主路径/见面/情绪评估）不碰。
-                      if (isGlobalStreamEnabled()) {
+                      if (shouldUpgradeChatRequestToStream(urlStr, (explicitMetaAtStart as any)?.slotStream)) {
                           const upgraded = upgradeChatBodyToStream(body);
                           if (upgraded) {
                               body = upgraded;
@@ -1292,9 +1305,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               url: urlStr, method, headers: effectiveHeaders, body: sendArgs[1]?.body,
               explicitMeta: explicitMetaAtStart, ambientMeta: ambientMetaAtStart,
           });
+          const localGen = isChatCompletion ? beginLocalGen({ url: urlStr, method, purpose: (explicitMetaAtStart || ambientMetaAtStart)?.purpose }) : undefined;
 
           try {
-              let response = await fetchLlm(sendArgs[0], sendArgs[1], originalFetch, true);
+              const modelTransport = useAndroidModelHttp(sendArgs[0], sendArgs[1], routesAtStart.apiConfig.baseUrl)
+                  ? androidModelHttp : originalFetch;
+              let response = await fetchLlm(sendArgs[0], sendArgs[1], modelTransport, true);
               receivedResponseHeaders = {
                   status: response.status,
                   headersMs: Date.now() - fetchStartedAt,
@@ -1332,45 +1348,100 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   try { usageClone = response.clone(); } catch { usageClone = null; }
                   if (usageClone) {
                       usageClone.text().then((t) => {
+                          endLocalGen(localGen);
                           const durationMs = Date.now() - fetchStartedAt;
-                          // 一定要等正文完整读完再记成功；只拿到 200 响应头、随后 SSE 断流
-                          // 正是这次剧情故障的形态，不能拿它反过来当成功对照。
-                          if (ok) recentSuccessfulFetches.set(requestComparisonKey, { timestamp: Date.now(), status });
+                          const inStreamErr = ok && isSseResponseText(t, response.headers.get('content-type'))
+                              ? extractSseStreamError(t)
+                              : null;
+                          const effectiveOk = ok && !inStreamErr;
+                          const effectiveStatus = inStreamErr?.status || (inStreamErr ? 502 : status);
+                          // 一定要等正文完整读完且无流内错误帧再记成功；200 响应头后发 error 帧或断流不能当成功对照。
+                          if (effectiveOk) recentSuccessfulFetches.set(requestComparisonKey, { timestamp: Date.now(), status });
                           let parsed: any = undefined;
                           try { parsed = JSON.parse(t); } catch { /* 流式/非 JSON：把原始文本交给 recordApiCall 的 SSE 兜底解析 */ }
-                          updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok, response: parsed, responseText: parsed === undefined ? t : undefined });
-                          recordApiCall({ requestId, url: urlStr, body, status, ok, response: parsed, responseText: parsed === undefined ? t : undefined, meta, durationMs });
-                      }).catch((streamErr) => {
-                          const durationMs = Date.now() - fetchStartedAt;
-                          updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok });
-                          recordApiCall({ requestId, url: urlStr, body, status, ok, meta, durationMs });
-                          // 原生流式请求（如私聊/见面 stream:true）在拿到 200 响应头后中途断流时，
-                          // patchedFetch 早已返回，不会进外层 catch；这里补记一条 stream-interrupted 日志（主动停止除外）。
-                          if (ok && !streamUpgraded && !handlesFailure && !isAnalyticsRequestUrl(urlStr)) {
-                              const visibilityAtEnd = typeof document !== 'undefined' ? document.visibilityState : undefined;
-                              const { log, kind } = buildFetchFailureSystemLog({
+                          updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok: effectiveOk, response: parsed, responseText: parsed === undefined ? t : undefined });
+                          recordApiCall({ requestId, url: urlStr, body, status: effectiveStatus, ok: effectiveOk, response: parsed, responseText: parsed === undefined ? t : undefined, meta, durationMs });
+                          if (inStreamErr && !shouldSkipFailure(effectiveStatus) && !isAnalyticsRequestUrl(urlStr)) {
+                              const identity = identifyFailure();
+                              const errJsonText = JSON.stringify({ error: inStreamErr.rawError ?? { message: inStreamErr.message } });
+                              const routeAdvice = requestErrorAdvice(routesAtStart, urlStr, response.url, effectiveStatus, errJsonText, identity.model, meta, effectiveHeaders);
+                              const httpLog = buildHttpErrorSystemLog({
                                   url: urlStr,
                                   method,
                                   headers: effectiveHeaders,
                                   body,
+                                  status: effectiveStatus,
+                                  statusText: 'SSE In-Stream Error',
+                                  responseText: errJsonText,
                                   durationMs,
-                                  error: streamErr,
-                                  startedAtPerf: fetchStartedAtPerf,
                                   explicitMeta,
                                   ambientMeta: ambientMetaAtStart,
-                                  visibilityAtStart,
-                                  visibilityAtEnd,
-                                  backgroundedDuringRequest: lastDocumentHiddenAt >= fetchStartedAt,
                                   caller: callerAtStart,
-                                  responseHeadersReceived: headersSnapshot,
-                                  recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
+                                  identity,
+                                  advice: routeAdvice,
                               });
-                              if (kind !== 'aborted') {
-                                  setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
+                              setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                          }
+                      }).catch((streamErr) => {
+                          endLocalGen(localGen, streamErr);
+                          const durationMs = Date.now() - fetchStartedAt;
+                          // 流读取抛错代表响应并未成功完成，调用记录必须记为 ok: false
+                          updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok: false });
+                          const streamFailStatus = (streamErr as any)?.__sullyUpstreamStreamError
+                              ? (Number((streamErr as any)?.httpStatus) || 502)
+                              : status;
+                          recordApiCall({ requestId, url: urlStr, body, status: streamFailStatus, ok: false, meta, durationMs });
+                          // 原生流式请求（如私聊/见面 stream:true）在拿到 200 响应头后中途报错：
+                          // 区分「上游显式发回流式业务错误（如 Anthropic overloaded_error）」与「网络连接半途断开」。
+                          if (ok && !streamUpgraded && !shouldSkipFailure((streamErr as any)?.__sullyUpstreamStreamError ? streamFailStatus : undefined) && !isAnalyticsRequestUrl(urlStr)) {
+                              if ((streamErr as any)?.__sullyUpstreamStreamError) {
+                                  const identity = identifyFailure();
+                                  const errText = formatUnknownError(streamErr, '流式上游返回错误');
+                                  const errStatus = Number((streamErr as any)?.httpStatus) || 502;
+                                  const routeAdvice = requestErrorAdvice(routesAtStart, urlStr, response.url, errStatus, errText, identity.model, meta, effectiveHeaders);
+                                  const httpLog = buildHttpErrorSystemLog({
+                                      url: urlStr,
+                                      method,
+                                      headers: effectiveHeaders,
+                                      body,
+                                      status: errStatus,
+                                      statusText: 'Upstream Stream Error',
+                                      responseText: JSON.stringify({ error: { message: errText } }),
+                                      durationMs,
+                                      explicitMeta,
+                                      ambientMeta: ambientMetaAtStart,
+                                      caller: callerAtStart,
+                                      identity,
+                                      advice: routeAdvice,
+                                  });
+                                  setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                              } else {
+                                  const visibilityAtEnd = typeof document !== 'undefined' ? document.visibilityState : undefined;
+                                  const { log, kind } = buildFetchFailureSystemLog({
+                                      url: urlStr,
+                                      method,
+                                      headers: effectiveHeaders,
+                                      body,
+                                      durationMs,
+                                      error: streamErr,
+                                      startedAtPerf: fetchStartedAtPerf,
+                                      explicitMeta,
+                                      ambientMeta: ambientMetaAtStart,
+                                      visibilityAtStart,
+                                      visibilityAtEnd,
+                                      backgroundedDuringRequest: lastDocumentHiddenAt >= fetchStartedAt,
+                                      caller: callerAtStart,
+                                      responseHeadersReceived: headersSnapshot,
+                                      recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
+                                  });
+                                  if (kind !== 'aborted') {
+                                      setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
+                                  }
                               }
                           }
                       });
                   } else {
+                      endLocalGen(localGen);
                       // clone 失败时，只有已经在上面完整拼装过的升级流才能确认正文收完。
                       if (ok && streamUpgraded) recentSuccessfulFetches.set(requestComparisonKey, { timestamp: Date.now(), status });
                       updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok });
@@ -1378,18 +1449,30 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   }
               }
 
-              if (!response.ok && !handlesFailure && !isAnalyticsRequestUrl(urlStr)) {
+              if (!response.ok && !shouldSkipFailure(response.status) && !isAnalyticsRequestUrl(urlStr)) {
                   const explicitMeta = (sendArgs[1] as any)?.__sullyMeta ?? explicitMetaAtStart;
                   const requestMeta = explicitMeta || ambientMetaAtStart;
                   const body = (sendArgs[1] as any)?.body;
                   const relayErrorCode = response.headers.get('x-amsg-relay-error') || undefined;
                   const identity = identifyFailure();
                   if (identity.category === 'external-media') return response;
-                  if (shouldLogHttpStatusError({ status: response.status, identity, relayErrorCode })
+                  if (shouldLogHttpStatusError({ status: response.status, identity, relayErrorCode, method })
                       || /(?:\/chat\/completions|\/models|\/messages|\/responses|\/embeddings|\/rerank)(?:[/?#]|$)/.test(urlStr)) {
+                      const respContentType = response.headers.get('content-type') || undefined;
+                      const respRequestId = response.headers.get('x-request-id')
+                          || response.headers.get('request-id')
+                          || response.headers.get('anthropic-request-id')
+                          || undefined;
+                      const respCfRay = response.headers.get('cf-ray') || undefined;
+                      const respRetryAfter = response.headers.get('retry-after') || undefined;
+                      const respStatusText = response.statusText || undefined;
                       try {
                           const clone = response.clone();
                           const text = await clone.text();
+                          // 旧版 Supabase memory_vectors 云表缺少扩展列时返回 400 42703 / PGRST204，由调用方自动降级兼容列，不误报红条
+                          if (identity.category === 'vector-db' && response.status === 400 && /"(?:42703|PGRST204)"/.test(text)) {
+                              return response;
+                          }
                           const routeAdvice = requestErrorAdvice(
                               routesAtStart,
                               urlStr,
@@ -1398,7 +1481,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               text,
                               identity.model,
                               requestMeta,
-                              config?.headers,
+                              effectiveHeaders,
                           );
                           const httpLog = buildHttpErrorSystemLog({
                               url: urlStr,
@@ -1406,6 +1489,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               headers: effectiveHeaders,
                               body,
                               status: response.status,
+                              statusText: respStatusText,
+                              contentType: respContentType,
+                              requestId: respRequestId,
+                              cfRay: respCfRay,
+                              retryAfter: respRetryAfter,
                               responseText: text,
                               relayErrorCode,
                               durationMs: Date.now() - fetchStartedAt,
@@ -1417,13 +1505,27 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           });
                           setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]); // Keep last 50
                       } catch {
-                          const routeAdvice = requestErrorAdvice(routesAtStart, urlStr, response.url, response.status);
+                          const routeAdvice = requestErrorAdvice(
+                              routesAtStart,
+                              urlStr,
+                              response.url,
+                              response.status,
+                              '',
+                              identity.model,
+                              requestMeta,
+                              effectiveHeaders,
+                          );
                           const httpLog = buildHttpErrorSystemLog({
                               url: urlStr,
                               method,
                               headers: effectiveHeaders,
                               body,
                               status: response.status,
+                              statusText: respStatusText,
+                              contentType: respContentType,
+                              requestId: respRequestId,
+                              cfRay: respCfRay,
+                              retryAfter: respRetryAfter,
                               unreadableBody: true,
                               relayErrorCode,
                               durationMs: Date.now() - fetchStartedAt,
@@ -1439,6 +1541,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
               return response;
           } catch (err: any) {
+              endLocalGen(localGen, err);
               const requestSignal = (sendArgs[1] as RequestInit | undefined)?.signal || (sendArgs[0] instanceof Request ? sendArgs[0].signal : undefined);
               if (isHomeAssetDisposal(err, requestSignal, urlStr)) throw err;
               // Network Failure
@@ -1450,7 +1553,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok: false });
                   recordApiCall({ requestId: (config as any)?.__sullyApiCallId, url: urlStr, body, ok: false, meta: requestMeta, durationMs });
               }
-              if (!isAnalyticsRequestUrl(urlStr) && !handlesFailure) {
+              if (!isAnalyticsRequestUrl(urlStr) && !shouldSkipFailure(undefined)) {
                   const identity = identifyFailure();
                   if (identity.category === 'external-media') throw err;
                   // 把具体功能来源、配置归属、方法、耗时、前后台切换线索、Resource Timing 一并记齐，
@@ -1466,7 +1569,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   }
                   // 切后台中断或流式半途中断优先用具体的连接阶段提示，其余优先生效路由归属提示
                   const routeAdvice = (!backgrounded && !receivedResponseHeaders)
-                      ? requestErrorAdvice(routesAtStart, urlStr, '', 0, '', requestModel, requestMeta, config?.headers)
+                      ? requestErrorAdvice(routesAtStart, urlStr, '', 0, '', requestModel, requestMeta, effectiveHeaders)
                       : undefined;
                   const { log, kind } = buildFetchFailureSystemLog({
                       identity,
@@ -1527,37 +1630,112 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
 
       const originalConsoleError = console.error;
+      let inConsoleError = false;
       console.error = (...args) => {
-          const msg = args.map(a => (a instanceof Error ? a.message : String(a))).join(' ');
-          // MediaPipe/TFLite 把这条成功初始化信息写到了 stderr，浏览器因而走
-          // console.error；改回 info，避免系统日志把“CPU 加速创建成功”报成红色错误。
-          if (isBenignApplicationConsoleMessage(msg)) {
-              console.info(...args);
+          if (inConsoleError) {
+              originalConsoleError(...args);
               return;
           }
-          originalConsoleError(...args);
-          // detail 只有真拿到堆栈才用堆栈，否则回退完整 msg。
-          // 旧写法 `args.map(a => a instanceof Error ? a.stack : '').join('\n')`
-          // 对「多个非 Error 参数」会产出 "\n"（truthy），把回退短路掉——
-          // 日志面板里只剩被 100 字截断的 message（排查 Embedding 400 这类
-          // 长响应时，关键的服务商完整响应体全丢，detail 只有一个换行符）。
-          const stacks = args
-              .filter((a): a is Error => a instanceof Error)
-              .map(a => a.stack || '')
-              .filter(Boolean)
-              .join('\n');
-          if (msg.includes('Warning:')) return;
-          const caller = captureCallerHint();
+          inConsoleError = true;
+          try {
+              const { message: msg, stacks } = describeConsoleErrorArgs(args);
+              // MediaPipe/TFLite 把这条成功初始化信息写到了 stderr，浏览器因而走
+              // console.error；改回 info，避免系统日志把“CPU 加速创建成功”报成红色错误。
+              if (isBenignApplicationConsoleMessage(msg)) {
+                  console.info(...args);
+                  return;
+              }
+              originalConsoleError(...args);
+              // detail 只有真拿到堆栈才用堆栈，否则回退完整 msg（stacks 为空串时）。
+              if (msg.includes('Warning:')) return;
+              const caller = captureCallerHint();
+              const ambient = getApiCallAmbientContext();
+              const errLog = buildConsoleErrorSystemLog({
+                  report: args[0] instanceof ApplicationErrorReport ? args[0] : undefined,
+                  message: msg,
+                  stacks,
+                  caller,
+                  ambientMeta: ambient,
+              });
+              const dedupeCore = errLog.message.replace(/^App Crash:\s*/i, '').trim().slice(0, 60);
+              setSystemLogs(prev => {
+                  const top = prev[0];
+                  if (top && Date.now() - top.timestamp < 300 && dedupeCore.length >= 8 && top.message.includes(dedupeCore)) {
+                      return [errLog, ...prev.slice(1, 50)];
+                  }
+                  return [errLog, ...prev.slice(0, 49)];
+              });
+          } catch {
+              originalConsoleError(...args);
+          } finally {
+              inConsoleError = false;
+          }
+      };
+
+      // 捕获启动挂载完成后浏览器未经过 console.error 的运行时未捕获异常与未处理 Promise 拒绝
+      const onWindowError = (event: Event) => {
+          const target = event.target as HTMLElement | Window | null;
+          if (target && target !== window) {
+              // 仅捕获 <script> 加载失败；日常 <img>/<link> 外链资源失败沿用各自占位策略，不写系统报错
+              if ((target as HTMLElement).tagName !== 'SCRIPT') return;
+              const scriptSrc = (target as HTMLScriptElement).src || '';
+              if (!scriptSrc || isAnalyticsRequestUrl(scriptSrc)) return;
+              const ambient = getApiCallAmbientContext();
+              const safeScriptUrl = sanitizeUrlForLog(scriptSrc).split('?')[0];
+              const scriptLog = buildConsoleErrorSystemLog({
+                  message: `[ScriptLoad] 脚本资源加载失败: ${safeScriptUrl}`,
+                  ambientMeta: ambient,
+              });
+              setSystemLogs(prev => [scriptLog, ...prev.slice(0, 49)]);
+              return;
+          }
+          const errEvent = event as ErrorEvent;
+          const rawMsg = formatUnknownError(errEvent.error ?? errEvent.message, '');
+          if (!rawMsg || /ResizeObserver loop/i.test(rawMsg)) return;
+          const safeRawMsg = redactRelayTokensInText(rawMsg);
+          const safeFilename = errEvent.filename ? sanitizeUrlForLog(errEvent.filename) : '';
+          const stacks = typeof (errEvent.error as Error | undefined)?.stack === 'string'
+              ? (errEvent.error as Error).stack
+              : (safeFilename ? `${safeFilename}:${errEvent.lineno || 0}:${errEvent.colno || 0}` : undefined);
           const ambient = getApiCallAmbientContext();
-          const errLog = buildConsoleErrorSystemLog({
-              report: args[0] instanceof ApplicationErrorReport ? args[0] : undefined,
-              message: msg,
+          const winErrLog = buildConsoleErrorSystemLog({
+              message: `[UncaughtError] ${safeRawMsg}`,
               stacks,
-              caller,
+              caller: extractCallerHint(stacks, { skipTopFrames: 0 }),
               ambientMeta: ambient,
           });
-          setSystemLogs(prev => [errLog, ...prev.slice(0, 49)]);
+          setSystemLogs(prev => {
+              const needle = safeRawMsg.slice(0, 60);
+              if (prev[0] && Date.now() - prev[0].timestamp < 600 && needle && prev[0].message.includes(needle)) return prev;
+              return [winErrLog, ...prev.slice(0, 49)];
+          });
       };
+
+      const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+          const reason = event.reason;
+          if (!reason) return;
+          const reasonName = typeof (reason as { name?: unknown })?.name === 'string' ? (reason as { name: string }).name : '';
+          if (reasonName === 'AbortError' || isHomeAssetDisposal(reason, undefined, '')) return;
+          const rawMsg = formatUnknownError(reason, '');
+          if (!rawMsg || /^aborted$/i.test(rawMsg)) return;
+          const safeRawMsg = redactRelayTokensInText(rawMsg);
+          const stacks = typeof (reason as Error | undefined)?.stack === 'string' ? (reason as Error).stack : undefined;
+          const ambient = getApiCallAmbientContext();
+          const rejLog = buildConsoleErrorSystemLog({
+              message: `[UnhandledRejection] ${safeRawMsg}`,
+              stacks,
+              caller: extractCallerHint(stacks, { skipTopFrames: 0 }),
+              ambientMeta: ambient,
+          });
+          setSystemLogs(prev => {
+              const needle = safeRawMsg.slice(0, 60);
+              if (prev[0] && Date.now() - prev[0].timestamp < 600 && needle && prev[0].message.includes(needle)) return prev;
+              return [rejLog, ...prev.slice(0, 49)];
+          });
+      };
+
+      window.addEventListener('error', onWindowError, true);
+      window.addEventListener('unhandledrejection', onUnhandledRejection);
   }, []);
 
   const clearLogs = () => setSystemLogs([]);
@@ -1610,19 +1788,32 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
              } catch(e) { console.error('Theme load error', e); }
         }
         
+        let loadedPresetsForInit: ApiPreset[] = [];
+        if (savedPresets) {
+            loadedPresetsForInit = (JSON.parse(savedPresets) as ApiPreset[]).map(normalizeApiPreset);
+            setApiPresets(loadedPresetsForInit);
+            localStorage.setItem('os_api_presets', JSON.stringify(loadedPresetsForInit));
+        }
         if (savedApi) {
-            const normalizedApi = normalizeApiConfig({ ...defaultApiConfig, ...JSON.parse(savedApi) });
+            let normalizedApi = normalizeApiConfig({ ...defaultApiConfig, ...JSON.parse(savedApi) });
+            if (loadedPresetsForInit.length > 0) {
+                const boundMain = autoBindUniquePreset(normalizedApi, loadedPresetsForInit);
+                if (boundMain?.boundPresetId) normalizedApi = normalizeApiConfig(boundMain.slot);
+                if (normalizedApi.visionApi && !normalizedApi.visionApi.presetId) {
+                    const boundVis = autoBindUniquePreset(normalizedApi.visionApi, loadedPresetsForInit, { credentialsOnly: true });
+                    if (boundVis?.boundPresetId) normalizedApi = normalizeApiConfig({ ...normalizedApi, visionApi: boundVis.slot });
+                }
+                if (normalizedApi.thinkingTranslationApi && !normalizedApi.thinkingTranslationApi.presetId) {
+                    const boundTrans = autoBindUniquePreset(normalizedApi.thinkingTranslationApi, loadedPresetsForInit);
+                    if (boundTrans?.boundPresetId) normalizedApi = normalizeApiConfig({ ...normalizedApi, thinkingTranslationApi: boundTrans.slot });
+                }
+            }
             setApiConfig(normalizedApi);
             localStorage.setItem('os_api_config', JSON.stringify(normalizedApi));
         }
         if (savedModels) {
             try { setAvailableModels(normalizeModelIds(JSON.parse(savedModels))); }
             catch (error) { console.warn('Model list load error', error); }
-        }
-        if (savedPresets) {
-            const normalizedPresets = (JSON.parse(savedPresets) as ApiPreset[]).map(normalizeApiPreset);
-            setApiPresets(normalizedPresets);
-            localStorage.setItem('os_api_presets', JSON.stringify(normalizedPresets));
         }
 
         // 加载实时配置
@@ -1652,7 +1843,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         const savedMemoryPalaceConfig = localStorage.getItem('os_memory_palace_config');
         if (savedMemoryPalaceConfig) {
             try {
-                setMemoryPalaceConfig(normalizeMemoryPalaceConfig(JSON.parse(savedMemoryPalaceConfig)));
+                let mpCfg = normalizeMemoryPalaceConfig(JSON.parse(savedMemoryPalaceConfig));
+                if (loadedPresetsForInit.length > 0 && !mpCfg.lightLLM.presetId) {
+                    const boundLight = autoBindUniquePreset(mpCfg.lightLLM, loadedPresetsForInit, { credentialsOnly: true });
+                    if (boundLight?.boundPresetId) {
+                        mpCfg = { ...mpCfg, lightLLM: boundLight.slot };
+                        localStorage.setItem('os_memory_palace_config', JSON.stringify(mpCfg));
+                    }
+                }
+                setMemoryPalaceConfig(mpCfg);
             } catch (e) {
                 console.error('Failed to load memory palace config', e);
             }
@@ -1675,7 +1874,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
 
         try {
-            const assets = await DB.getAllAssets();
+            // 只读下面用得到的键（清单在 DB.getStartupAssets 里）：这段要读新的键时先去那边登记，否则读不到。
+            const assets = await DB.getStartupAssets();
             const assetMap: Record<string, string> = {};
             if (Array.isArray(assets)) {
                 assets.forEach(a => assetMap[a.id] = a.data);
@@ -1774,6 +1974,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         setTheme(loadedTheme);
         // Apply font
         applyCustomFont(loadedTheme.customFont);
+        // initData 后续还要用同一份预设做情绪副 API 迁移和旧槽位自动绑定，局部变量出了本函数就访问不到，只能显式返回
+        return loadedPresetsForInit;
     };
 
     const initData = async () => {
@@ -1798,11 +2000,34 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             }
             setTimeout(() => addToast(`检测到本地设置曾被浏览器清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
         }
+        // canary 连续两次没启动成功，正式版的跳转脚本已把通道改回来（docs/canary-channel.md）。
+        if (consumeCanaryFallbackNotice()) {
+            trackEvent('canary 自动退回');
+            setTimeout(() => addToast('canary 连续两次没能启动，已回到正式版', 'info'), 2500);
+        }
 
         // 清掉 Instant Push 留在本机的旧配置和缓存（含 Worker 令牌、API Key 副本），只跑一次。
         void cleanupInstantPushLegacyData();
+        // 上次导出、下载中途崩溃留下的临时文件会一直占着配额，没被锁住的都删掉。
+        void import('../utils/backupTempFile').then(mod => mod.cleanupBackupTempFiles()).catch(() => {});
+        // 上次导出、恢复、云端上传下载、一键优化闪退或被系统杀掉时留下的进度留痕：每项一条记进系统调试终端给用户复制。
+        // 留痕读完即删；「导入中」标记只读不删，重新导入的弹窗还要用它。
+        const traceReports = collectStartupTraceReports();
+        if (traceReports.length) {
+            const ts = Date.now();
+            setSystemLogs(prev => [...traceReports.map((report, index) => ({
+                id: `log-${ts}-trace-${index}`, timestamp: ts, time: formatDiagnosticTimestamp(ts), type: 'system' as const, source: report.source,
+                message: report.title, detail: report.detail, context: { build: readCompactBuildString(), category: 'backup' },
+                advice: { title: report.title, action: report.advice },
+            })), ...prev].slice(0, 50));
+            // 恢复中断另有弹窗，不再弹提示条。
+            const fresh = traceReports.filter(report => report.key !== IMPORT_IN_PROGRESS_KEY);
+            if (fresh.length) setTimeout(() => addToast(fresh.length === 1
+                ? `${fresh[0].title}，诊断信息已记入系统调试终端，可以复制发给开发者`
+                : `上次有 ${fresh.length} 项任务没有完成，诊断信息已分别记入系统调试终端，可以复制发给开发者`, 'info'), 2500);
+        }
 
-        await loadSettings();
+        const loadedPresetsForInit = await loadSettings();
 
         // 旧剧情副本曾把设定日期写成现实收发时间。先校正，再让历史/记忆/云端读取。
         const storyTimelineRepair = await DB.ensureStoryTheaterTimestamps().catch(error => {
@@ -1933,7 +2158,26 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
 
         if (finalChars.length > 0) {
+          // 存量升级：若全局尚未存 emotionApi，从存量角色中收敛出现频次最高的非空情绪副 API（保留角色旧字段兼容正式版）
+          try {
+            const currentRawApi = localStorage.getItem('os_api_config');
+            const parsedRawApi: APIConfig = currentRawApi ? JSON.parse(currentRawApi) : defaultApiConfig;
+            if (!parsedRawApi.emotionApi) {
+              const migratedEmotion = pickMigratedGlobalEmotionApi(finalChars, loadedPresetsForInit);
+              if (migratedEmotion) {
+                const upgradedApi = normalizeApiConfig({ ...defaultApiConfig, ...parsedRawApi, emotionApi: migratedEmotion });
+                setApiConfig(upgradedApi);
+                localStorage.setItem('os_api_config', JSON.stringify(upgradedApi));
+              }
+            }
+          } catch { /* ignore */ }
+
           setCharacters(finalChars);
+          if (loadedPresetsForInit.length > 0) {
+            void autoBindLegacyStorageSlotsOnce(loadedPresetsForInit).then(({ updatedCharacters }) => {
+              if (updatedCharacters) setCharacters(updatedCharacters);
+            }).catch(() => {});
+          }
           const lastActiveId = localStorage.getItem('os_last_active_char_id');
           if (lastActiveId && finalChars.find(c => c.id === lastActiveId)) {
             setActiveCharacterId(lastActiveId);
@@ -2024,10 +2268,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       const root = document.documentElement;
       // Default fallback values match index.html
-      const h = theme.hue ?? 245;
-      const s = theme.saturation ?? 25;
-      const l = theme.lightness ?? 65;
-      
+      // canary 里还在用出厂强调色的，显示成版本主题金色（utils/canaryTheme.ts）。
+      const { hue: h, saturation: s, lightness: l } = resolveDisplayAccent(
+          { hue: theme.hue ?? 245, saturation: theme.saturation ?? 25, lightness: theme.lightness ?? 65 },
+          DEFAULT_PAPER_APPEARANCE,
+      );
+
       root.style.setProperty('--primary-hue', String(h));
       root.style.setProperty('--primary-sat', `${s}%`);
       root.style.setProperty('--primary-lightness', `${l}%`);
@@ -2057,16 +2303,25 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const suspendedCallRef = useRef(suspendedCall);
   suspendedCallRef.current = suspendedCall;
 
+  // 定时器只跟「有没有角色」走，角色列表每轮从 ref 现取：角色任何字段更新都重建定时器的话，
+  // 每次更新都会立刻把所有角色查一遍。
+  const hasCharacters = characters.length > 0;
   useEffect(() => {
-      if (!isDataLoaded || characters.length === 0) return;
+      if (!isDataLoaded || !hasCharacters) return;
       let cancelled = false;
       const checkAllSchedules = async () => {
           if (cancelled) return;
+          // 每轮先用一次查询找出有到期消息的角色，绝大多数轮次到这里就结束；
+          // 有到期消息的角色再走下面逐个取消息的流程。
+          let dueCharIds: Set<string>;
+          try { dueCharIds = await DB.getCharIdsWithDueScheduledMessages(); } catch { return; }
+          if (cancelled || dueCharIds.size === 0) return;
           let hasNewMessage = false;
           const unreadUpdates: Record<string, number> = {};
 
-          for (const char of characters) {
+          for (const char of charactersRef.current) {
               try {
+                  if (!dueCharIds.has(char.id)) continue;
                   // 用户正在 DateApp 里和这个角色见面 —— 角色之前排好的定时消息
                   // ([schedule_message] 指令) 这轮先压着不投递（不删不读），
                   // 等用户离开见面界面后，下一轮 5s 检查会自然送达。
@@ -2134,7 +2389,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       schedulerRef.current = setInterval(checkAllSchedules, 5000);
       checkAllSchedules();
       return () => { cancelled = true; if (schedulerRef.current) clearInterval(schedulerRef.current); };
-  }, [isDataLoaded, characters]);
+  }, [isDataLoaded, hasCharacters]);
 
   const clearUnread = useCallback((charId: string) => {
       setUnreadMessages(prev => {
@@ -2245,8 +2500,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return;
           }
           // 无 buffs 的纯刷新信号 (runPushTailPipeline 等): 从 DB 兜底重读该角色 buff.
-          DB.getAllCharacters().then(all => {
-              const updated = all.find(c => c.id === charId);
+          DB.getCharacter(charId).then(updated => {
               if (!updated) return;
               syncBuffIntoMemory(updated.activeBuffs, updated.buffInjection);
           }).catch(() => {});
@@ -2395,6 +2649,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, [characters]);
   const apiConfigRef = useRef(apiConfig);
   apiConfigRef.current = apiConfig;
+  const apiPresetsRef = useRef(apiPresets);
+  apiPresetsRef.current = apiPresets;
 
   // Keep the MiniMax endpoint module in sync with the user's region choice
   // so every minimaxFetch() call reads the latest preference.
@@ -2577,8 +2833,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const tasksAdoptedHandler = (e: Event) => {
           const charId = ((e as CustomEvent).detail || {}).charId as string | undefined;
           if (!charId) return;
-          void DB.getAllCharacters().then(all => {
-              const fresh = all.find(c => c.id === charId);
+          void DB.getCharacter(charId).then(fresh => {
               if (!fresh) return;
               setCharacters(prev => prev.map(c => {
                   if (c.id !== charId) return c;
@@ -2656,8 +2911,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (detail.target === 'character') {
               const charId = detail.charId;
               if (!charId) return;
-              void DB.getAllCharacters().then(all => {
-                  const fresh = all.find(c => c.id === charId);
+              void DB.getCharacter(charId).then(fresh => {
                   if (!fresh) return;
                   const freshModule = fresh.vrState?.sarModule;
                   setCharacters(prev => prev.map(c => {
@@ -2710,6 +2964,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setLastMsgTimestamp(Date.now());
       };
       window.addEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
+      // 人格模拟的云端剧本在 React 外落了库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
+      // 再存一次，以免落地读库与前台整份写回交错时，库里那条被旧内存盖掉。
+      const personaSimLogLandedHandler = (event: Event) => {
+          const { charId, log } = ((event as CustomEvent).detail || {}) as Partial<PersonaSimLogLandedDetail>;
+          if (!charId || !log) return;
+          setCharacters(previous => previous.map(character => {
+              if (character.id !== charId) return character;
+              const phoneState = mergePersonaSimLogs(character.phoneState, [log]);
+              if (phoneState === character.phoneState) return character;
+              const next = { ...character, phoneState };
+              DB.saveCharacter(next).then(() => {
+                  markAmsgStateDirty({ char: next, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
+              }).catch(error => console.warn('[PersonaSim] cloud log sync save failed', error));
+              return next;
+          }));
+      };
+      window.addEventListener(PERSONA_SIM_LOG_LANDED, personaSimLogLandedHandler);
       window.addEventListener('amsg2-tasks-adopted', tasksAdoptedHandler);
       window.addEventListener(SAR_MODULE_RUNTIME_CHANGED_EVENT, sarModuleRuntimeChangedHandler);
       const linkedArchiveDeletedHandler = (event: Event) => {
@@ -2729,6 +3000,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return () => {
           window.removeEventListener(PHONE_GENERATION_COMMITTED, phoneGenerationHandler);
           window.removeEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
+          window.removeEventListener(PERSONA_SIM_LOG_LANDED, personaSimLogLandedHandler);
           window.removeEventListener('amsg2-tasks-adopted', tasksAdoptedHandler);
           window.removeEventListener(SAR_MODULE_RUNTIME_CHANGED_EVENT, sarModuleRuntimeChangedHandler);
           window.removeEventListener(LINKED_ARCHIVE_DELETED, linkedArchiveDeletedHandler);
@@ -2914,7 +3186,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         addToast('主题没能保存到本地（存储空间可能已满），重启后可能会还原', 'error');
     }
   };
-  const updateApiConfig = (updates: Partial<APIConfig>) => { const newConfig = normalizeApiConfig({ ...apiConfig, ...updates }); setApiConfig(newConfig); localStorage.setItem('os_api_config', JSON.stringify(newConfig)); };
+  const updateApiConfig = (updates: Partial<APIConfig>) => {
+    const touchedMainConn = 'baseUrl' in updates || 'apiKey' in updates || 'model' in updates || 'apiType' in updates;
+    const newConfig = mergeApiConfigUpdate(apiConfigRef.current, updates);
+    apiConfigRef.current = newConfig;
+    setApiConfig(newConfig);
+    localStorage.setItem('os_api_config', JSON.stringify(newConfig));
+    bumpApiConfigVersion();
+    if ('emotionApi' in updates) {
+      syncEmotionApiToAllCharacters(newConfig.emotionApi);
+    }
+    if (touchedMainConn || 'presetId' in updates || 'emotionApi' in updates || 'stream' in updates || 'temperature' in updates || 'maxTokens' in updates) {
+      scheduleAmsgLlmCredentialSync(newConfig);
+    }
+  };
   const updateRealtimeConfig = (updates: Partial<RealtimeConfig>) => { const newConfig = { ...realtimeConfig, ...updates }; setRealtimeConfig(newConfig); localStorage.setItem('os_realtime_config', JSON.stringify(newConfig)); };
 
   // Cloud Backup functions
@@ -2950,6 +3235,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (!result.ok) {
               throw new Error(result.message);
           }
+          markBackupDone();
 
           // Update last backup time
           updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size });
@@ -2966,36 +3252,47 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               result: '成功',
           });
       } catch (e: any) {
+          const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
+          console.error('[CloudBackup] 上传备份失败:', e ?? errMsg);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
-          addToast(`云端备份失败: ${e.message}`, 'error');
+          addToast(`云端备份失败: ${errMsg}`, 'error');
           trackEvent('上传备份到云端', {
               provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav',
               mode,
               result: '失败',
           });
-          throw e;
+          throw e ?? new Error(errMsg);
       }
   };
 
-  const cloudRestoreFromWebDAV = async (file: CloudBackupFile, importOptions?: ImportSystemOptions) => {
+  const cloudRestoreFromWebDAV = (file: CloudBackupFile, importOptions?: ImportSystemOptions) => withScreenAwake(async () => {
       const { downloadBackup } = await loadBackupProvider();
       try {
           setSysOperation({ status: 'processing', message: '正在从云端下载...', progress: 0 });
-          const blob = await downloadBackup(cloudBackupConfig, file, (pct) => {
+          const backup = await downloadBackup(cloudBackupConfig, file, (pct) => {
               setSysOperation(prev => ({ ...prev, message: `下载中 ${pct}%...`, progress: pct * 0.5 }));
           });
 
-          if (!blob) throw new Error('下载失败');
+          if (!backup) throw new Error('下载失败');
 
-          setSysOperation({ status: 'processing', message: '正在恢复数据...', progress: 50 });
-          const zipFile = new File([blob], file.name, { type: 'application/zip' });
-          await importSystem(zipFile, importOptions);
+          try {
+              setSysOperation({ status: 'processing', message: '正在恢复数据...', progress: 50 });
+              // 下载落盘时 blob 就是临时文件本身，直接交给按需读包；只有内存降级时才需要包成 File。
+              const zipFile = backup.blob instanceof File
+                  ? backup.blob
+                  : new File([backup.blob], file.name, { type: 'application/zip' });
+              await importSystem(zipFile, importOptions);
+          } finally {
+              await backup.dispose();
+          }
       } catch (e: any) {
+          const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
+          console.error('[CloudBackup] 云端恢复失败:', e ?? errMsg);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
-          addToast(`云端恢复失败: ${e.message}`, 'error');
-          throw e;
+          addToast(`云端恢复失败: ${errMsg}`, 'error');
+          throw e ?? new Error(errMsg);
       }
-  };
+  });
 
   const listCloudBackups = async (): Promise<CloudBackupFile[]> => {
       const { listBackups } = await loadBackupProvider();
@@ -3003,19 +3300,28 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   const updateMemoryPalaceConfig = (updates: Partial<MemoryPalaceGlobalConfig>) => {
+    const prev = memoryPalaceConfigRef.current;
+    const nextLight = 'lightLLM' in updates
+      ? (updates.lightLLM ? normalizeDialogueSlot(updates.lightLLM) : { ...defaultMemoryPalaceConfig.lightLLM })
+      : prev.lightLLM;
     const newConfig = normalizeMemoryPalaceConfig({
-      ...memoryPalaceConfig,
+      ...prev,
       ...updates,
-      embedding: { ...memoryPalaceConfig.embedding, ...(updates.embedding || {}) },
-      lightLLM: { ...memoryPalaceConfig.lightLLM, ...(updates.lightLLM || {}) },
-      rerank: { ...memoryPalaceConfig.rerank, ...(updates.rerank || {}) },
-      featureFlags: { ...memoryPalaceConfig.featureFlags, ...(updates.featureFlags || {}) },
+      embedding: { ...prev.embedding, ...(updates.embedding || {}) },
+      lightLLM: nextLight,
+      rerank: { ...prev.rerank, ...(updates.rerank || {}) },
+      featureFlags: { ...prev.featureFlags, ...(updates.featureFlags || {}) },
     });
+    memoryPalaceConfigRef.current = newConfig;
     setMemoryPalaceConfig(newConfig);
     localStorage.setItem('os_memory_palace_config', JSON.stringify(newConfig));
+    bumpApiConfigVersion();
+    if ('lightLLM' in updates && JSON.stringify(prev.lightLLM) !== JSON.stringify(newConfig.lightLLM)) {
+      scheduleAmsgLlmCredentialSync();
+    }
     // 主动消息模板也包含智能语境；切换后刷新已有任务，不能等下次聊天才生效。
     const smartFlags = ['recallRouter', 'interactionAdaptation', 'deepEngagement'] as const;
-    if (smartFlags.some(key => !!memoryPalaceConfig.featureFlags?.[key] !== !!newConfig.featureFlags?.[key])) {
+    if (smartFlags.some(key => !!prev.featureFlags?.[key] !== !!newConfig.featureFlags?.[key])) {
       markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
     }
   };
@@ -3048,10 +3354,91 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setAvailableModels(safeModels);
       localStorage.setItem('os_available_models', JSON.stringify(safeModels));
   };
-  const addApiPreset = (name: string, config: APIConfig, group?: string) => { setApiPresets(prev => { const next = [...prev, normalizeApiPreset({ id: crypto.randomUUID(), name, config, group: group?.trim() })]; localStorage.setItem('os_api_presets', JSON.stringify(next)); return next; }); };
-  const updateApiPreset = (id: string, name: string, config: APIConfig, group?: string) => { setApiPresets(prev => { const next = prev.map(p => p.id === id ? normalizeApiPreset({ ...p, name, config, group: group === undefined ? p.group : group.trim() }) : p); localStorage.setItem('os_api_presets', JSON.stringify(next)); return next; }); };
-  const removeApiPreset = (id: string) => { setApiPresets(prev => { const next = prev.filter(p => p.id !== id); localStorage.setItem('os_api_presets', JSON.stringify(next)); return next; }); };
-  const savePresets = (presets: ApiPreset[]) => { const normalized = presets.map(normalizeApiPreset); setApiPresets(normalized); localStorage.setItem('os_api_presets', JSON.stringify(normalized)); };
+  const addApiPreset = (name: string, config: APIConfig, group?: string): ApiPreset => {
+    const created = normalizeApiPreset({ id: crypto.randomUUID(), name, config, group: group?.trim() });
+    const nextPresets = [...apiPresetsRef.current, created];
+    apiPresetsRef.current = nextPresets;
+    localStorage.setItem('os_api_presets', JSON.stringify(nextPresets));
+    setApiPresets(nextPresets);
+    bumpApiConfigVersion();
+    return created;
+  };
+  const updateApiPreset = (id: string, name: string, config: APIConfig, group?: string) => {
+    const existing = apiPresetsRef.current.find(p => p.id === id);
+    if (!existing) return;
+    const targetPreset = normalizeApiPreset({
+      ...existing,
+      name,
+      config,
+      group: group === undefined ? existing.group : group.trim(),
+    });
+    const nextPresets = apiPresetsRef.current.map(p => (p.id === id ? targetPreset : p));
+    apiPresetsRef.current = nextPresets;
+    localStorage.setItem('os_api_presets', JSON.stringify(nextPresets));
+    setApiPresets(nextPresets);
+
+    const freshSlot = slotFromPreset(targetPreset);
+
+    // 同步刷新全局 apiConfig（主对话、识图、情绪、心象翻译）中引用了该预设的内联快照
+    const prevApi = apiConfigRef.current;
+    let apiChanged = false;
+    let nextApi: APIConfig = { ...prevApi };
+    if (isSlotActivelyBoundToPreset(prevApi, id)) {
+      nextApi = { ...nextApi, ...freshSlot };
+      apiChanged = true;
+    }
+    if (prevApi.visionApi && isSlotActivelyBoundToPreset(prevApi.visionApi, id)) {
+      nextApi = { ...nextApi, visionApi: { ...prevApi.visionApi, ...freshSlot, enabled: prevApi.visionApi.enabled } };
+      apiChanged = true;
+    }
+    if (prevApi.emotionApi && isSlotActivelyBoundToPreset(prevApi.emotionApi, id)) {
+      nextApi = { ...nextApi, emotionApi: freshSlot };
+      syncEmotionApiToAllCharacters(freshSlot);
+      apiChanged = true;
+    }
+    if (prevApi.thinkingTranslationApi && isSlotActivelyBoundToPreset(prevApi.thinkingTranslationApi, id)) {
+      nextApi = { ...nextApi, thinkingTranslationApi: freshSlot };
+      apiChanged = true;
+    }
+    if (apiChanged) {
+      const normalizedApi = normalizeApiConfig(nextApi);
+      apiConfigRef.current = normalizedApi;
+      localStorage.setItem('os_api_config', JSON.stringify(normalizedApi));
+      setApiConfig(normalizedApi);
+    }
+
+    // 同步刷新记忆宫殿副 API 中引用了该预设的内联快照
+    const prevMp = memoryPalaceConfigRef.current;
+    if (isSlotActivelyBoundToPreset(prevMp.lightLLM, id)) {
+      const nextMp = normalizeMemoryPalaceConfig({ ...prevMp, lightLLM: freshSlot });
+      memoryPalaceConfigRef.current = nextMp;
+      localStorage.setItem('os_memory_palace_config', JSON.stringify(nextMp));
+      setMemoryPalaceConfig(nextMp);
+    }
+
+    bumpApiConfigVersion();
+    void refreshPresetSnapshotsEverywhere(targetPreset).then(({ updatedCurrentCharacters }) => {
+      if (updatedCurrentCharacters) setCharacters(updatedCurrentCharacters);
+      scheduleAmsgLlmCredentialSync();
+    }).catch(() => {
+      scheduleAmsgLlmCredentialSync();
+    });
+  };
+  const removeApiPreset = (id: string) => {
+    const nextPresets = apiPresetsRef.current.filter(p => p.id !== id);
+    apiPresetsRef.current = nextPresets;
+    localStorage.setItem('os_api_presets', JSON.stringify(nextPresets));
+    setApiPresets(nextPresets);
+    bumpApiConfigVersion();
+    scheduleAmsgLlmCredentialSync();
+  };
+  const savePresets = (presets: ApiPreset[]) => {
+    const normalized = presets.map(normalizeApiPreset);
+    apiPresetsRef.current = normalized;
+    setApiPresets(normalized);
+    localStorage.setItem('os_api_presets', JSON.stringify(normalized));
+    bumpApiConfigVersion();
+  };
   const addCharacter = async () => {
     const name = 'New Character';
     // 默认开启 emotionConfig.enabled，让"开日程 = 开情绪"这条隐含约定对新角色也成立。
@@ -3105,7 +3492,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if(participant)markAmsgStateDirty({char:participant,userProfile,groups,realtimeConfig});
             }).catch(error=>console.warn('[Home3D] 共享经历快照刷新失败',error));
           }
-          if (JSON.stringify(before?.dialogueApi) !== JSON.stringify(target.dialogueApi)) {
+          // 思考过程展示开关决定定时任务带不带思考参数（冻在远端任务行上），变了也要刷一遍。
+          // 情绪开关和情绪 API 决定定时任务带不带 emotion 引用、那一行凭据是什么，变了同样要刷。
+          if (JSON.stringify(before?.dialogueApi) !== JSON.stringify(target.dialogueApi)
+            || !!before?.showThinkingChain !== !!target.showThinkingChain
+            || !!before?.emotionConfig?.enabled !== !!target.emotionConfig?.enabled
+            || JSON.stringify(before?.emotionConfig?.api) !== JSON.stringify(target.emotionConfig?.api)) {
             // Fresh snapshot also distinguishes consecutive role-only changes during an upload.
             syncAmsgLlmCredentials({ ...apiConfig });
           }
@@ -3409,9 +3801,39 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
   const addToast = (message: string, type: Toast['type'] = 'info') => { const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); };
   const showError = (title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
-      const status = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
-      const route = endpoint && requestErrorAdvice(errorRoutes.current, endpoint.baseUrl, '', status || 0, details, endpoint.model);
-      setErrorDialog({ title, details, advice: textErrorAdvice(title, details) ?? route });
+      const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
+      const inferredStatus = explicitStatus
+          || (/^API Error\b/i.test(details)
+              ? (/authentication_error|invalid[_ ]api[_ ]key|unauthorized/i.test(details) ? 401
+                  : /insufficient[_ ](?:quota|balance)|余额不足/i.test(details) ? 402
+                  : /rate[_ -]?limit|too many requests/i.test(details) ? 429
+                  : /overloaded/i.test(details) ? 529
+                  : 502)
+              : 0);
+      const route = endpoint && requestErrorAdvice(errorRoutes.current, endpoint.baseUrl, '', inferredStatus || 0, details, endpoint.model);
+      const resolvedAdvice = textErrorAdvice(title, details) ?? route;
+      setErrorDialog({ title, details, advice: resolvedAdvice });
+
+      // 弹窗关闭后用户在顶部「报错自检」和设置底部仍可回看与一键复制（例如 HTTP 200 返回 HTML/无效 JSON 等未走网络报错的故障）
+      const ambient = getApiCallAmbientContext();
+      const firstLine = redactRelayTokensInText(String(details || '').split(/\r?\n/)[0]?.trim() || title);
+      const dialogLog = buildConsoleErrorSystemLog({
+          message: `[${title}] ${firstLine}`,
+          stacks: details.includes('\n') ? details : undefined,
+          ambientMeta: ambient,
+          advice: resolvedAdvice,
+          silent: true,
+      });
+      const coreMsg = firstLine.replace(/^(?:API Error(?:\s+\d{3})?|HTTP\s+\d{3})\s*[:：·-]?\s*/i, '').trim();
+      setSystemLogs(prev => {
+          const top = prev[0];
+          if (top && Date.now() - top.timestamp < 1500) {
+              if (inferredStatus && top.context?.httpStatus === inferredStatus) return prev;
+              const needle = (coreMsg || firstLine).slice(0, 40);
+              if (needle && (top.message.includes(needle) || top.detail?.includes(needle))) return prev;
+          }
+          return [dialogLog, ...prev.slice(0, 49)];
+      });
 
       // showError 是分发型入口，title 由调用方传。这里写显式白名单：
       // 只有下面这两个写死的 title 会上报，其它（含以后新加的）一律不发，
@@ -3676,9 +4098,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const importAppearancePreset = async (file: File): Promise<string> => {
       // 兼容两种格式：新版 .zip（内含 preset.json）/ 旧版 .json 明文
       let raw: any;
-      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-      const isZip = head[0] === 0x50 && head[1] === 0x4b && (head[2] === 0x03 || head[2] === 0x05 || head[2] === 0x07);
-      if (isZip) {
+      if (await isZipFile(file)) {
           const JSZip = await loadJSZip();
           const zip = await JSZip.loadAsync(file);
           const entry = zip.file('preset.json') || Object.values((zip as any).files || {}).find((f: any) => !f.dir && /\.json$/i.test(f.name));
@@ -3712,6 +4132,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       mode: 'text_only' | 'media_only' | 'full',
       exportOptions: BackupExportOptions = {},
   ): Promise<Blob> => {
+      // 单用户导出的中断留痕：正常结束、报错结束都在 finally 删掉，只有闪退、被系统杀掉时留下（utils/taskTrace.ts）。
+      let exportTrace: StepTraceWriter | undefined;
       try {
           setSysOperation({ status: 'processing', message: '正在初始化打包引擎...', progress: 0 });
           // 文件导出由用户选择是否带连接；个人云备份显式要求完整恢复配置。
@@ -3719,14 +4141,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           if (listUserSpaces().length > 1) {
               const { exportUserSpaces } = await import('../utils/userSpaceBackup');
-              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', message => setSysOperation({ status: 'processing', message, progress: 30 }), includeBackendConnection, items => {
+              const result = await withScreenAwake(() => exportUserSpaces(mode, exportOptions.userScope || 'current', message => setSysOperation({ status: 'processing', message, progress: 30 }), includeBackendConnection, items => {
                   exportOptions.onMissingAssets?.(items);
                   if (items.length) addToast(missingBackupAssetsSummary(items), 'info');
-              });
+              }));
               setSysOperation({ status: 'idle', message: '', progress: 0 });
-              markBackupDone();
               return result;
           }
+          exportTrace = startStepTrace('singleExport', { 导出样式: ({ full: '整合备份', text_only: '纯文字备份', media_only: '媒体与美化素材' } as const)[mode] ?? mode });
+          exportTrace.step('读取外观与设置');
           const zip = createBackupArchive();
           const assetsFolder = zip.folder("assets");
           let assetCount = 0;
@@ -3864,7 +4287,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'user_profile', 'diaries', 'tasks', 'anniversaries', 'room_todos',
               'room_notes', 'groups', 'journal_stickers', 'social_posts', 'courses', 'games', 'worldbooks', 'story_theaters', 'story_theater_presets', 'story_theater_masks', 'novels', 'songs',
               'bank_transactions', 'bank_data',
-              'xhs_activities', 'xhs_stock',
+              'xhs_activities', 'xhs_owned_posts', 'xhs_stock',
               'quizzes', 'guidebook', 'scheduled_messages', 'life_sim',
               'handbook', 'trackers', 'tracker_entries', 'hotnews_snapshots',
               'memory_nodes', 'memory_vectors', 'memory_links', 'topic_boxes', 'anticipations', 'event_boxes',
@@ -4126,6 +4549,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const collaborationAssets = collaborationBackup.assets || [];
               for (let index = 0; index < collaborationAssets.length; index++) {
                   const asset = collaborationAssets[index];
+                  if (!(asset.blob instanceof Blob)) {
+                      missingAssets.push({ id: 'collaboration:' + asset.id, locations: ['协同工作附件'] });
+                      continue;
+                  }
                   const safeId = asset.id.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || `asset-${index}`;
                   const path = `collaboration/assets/${String(index).padStart(5, '0')}-${safeId}.bin`;
                   zip.fileBlob(path, asset.blob, { compression: 'STORE' });
@@ -4206,6 +4633,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'memory_nodes', 'memory_vectors', 'memory_links', 'topic_boxes', 'anticipations', 'event_boxes',
               'room_plates', 'digest_reports',
               'bank_transactions', 'scheduled_messages', 'memory_batches', 'hotnews_snapshots',
+              'xhs_owned_posts',
               'character_groups',
               'story_theaters', 'story_theater_presets',
               'life_records', 'med_plans', 'life_record_settings'
@@ -4240,6 +4668,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               songs: 'songs',
               bank_transactions: 'bankTransactions',
               xhs_activities: 'xhsActivities',
+              xhs_owned_posts: 'xhsOwnedPosts',
               xhs_stock: 'xhsStockImages',
               quizzes: 'quizSessions',
               guidebook: 'guidebookSessions',
@@ -4283,6 +4712,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           for (const storeName of storesToProcess) {
               currentStep++;
+              const traceStep = `打包第 ${currentStep} / ${storesToProcess.length} 张表 · ${storeName}`;
+              exportTrace.step(traceStep);
               setSysOperation({
                   status: 'processing',
                   message: `正在打包: ${storeName} ...`,
@@ -4304,6 +4735,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
+                          exportTrace?.step(traceStep, index + 1, undefined, '条');
                           item = portableEmojiRow(storeName, item, stickerLinks);
                           if (storeName === 'characters') {
                               normalizeCharacterRoomAssetsInPlace(item);
@@ -4403,6 +4835,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 进度条停在 70% 让用户看到接下来的"压缩中 X%"实际推进，而不是卡在 95% 干等。
           // ZIP 逐文件压缩，统一 level 6；媒体原字节 STORE。
           setSysOperation({ status: 'processing', message: '正在生成压缩包...', progress: 70 });
+          exportTrace.step('写出分片');
 
           // --- v2 分片序列化（替代老的单根 data.json）---
           // 不再把所有数据拼成一根 data.json：单根字符串逼近 ~512M 会确定性 RangeError。
@@ -4432,6 +4865,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 恢复端渲染为空，与 v2 置空串的用户可见结果等价。
           if (collectSerialized && referencedBlobTokens.size > 0) {
               setSysOperation({ status: 'processing', message: '正在打包图片二进制...', progress: 70 });
+              exportTrace.step('打包图片二进制', 0, referencedBlobTokens.size, '张');
               const { missing } = await writeBlobsToZip(
                   zip as unknown as ZipFileWriter,
                   referencedBlobTokens,
@@ -4440,7 +4874,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               );
               if (missing.length > 0) {
                   console.warn(`备份时 ${missing.length} 个图片令牌已无对应数据，已跳过:`, missing);
-                  missingAssets = missing.map(token => ({ id: token.slice('blobref:'.length), locations: [] }));
+                  missingAssets.push(...missing.map(token => ({ id: token.slice('blobref:'.length), locations: [] })));
               }
           }
           writeMissingBackupAssets(zip as unknown as ZipFileWriter, missingAssets);
@@ -4463,6 +4897,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const content = await zip.generateBlob(
               (metadata) => {
                   const p = metadata.percent;
+                  exportTrace?.step('压缩', Math.floor(p), 100, '%');
                   if (p - lastReportedPercent >= 5 || p >= 99) {
                       lastReportedPercent = p;
                       setSysOperation({
@@ -4475,8 +4910,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           );
 
           setSysOperation({ status: 'idle', message: '', progress: 100 });
-          // 备份成功 → 推进「该备份啦」提醒的计时（本地导出 / 云备份都走这里，一处覆盖两条路径）
-          markBackupDone();
           exportOptions.onMissingAssets?.(missingAssets);
           if (missingAssets.length) addToast(missingBackupAssetsSummary(missingAssets), 'info');
           if (malformedImageCount > 0) {
@@ -4486,16 +4919,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           return content;
 
       } catch (e: any) {
-          console.error("Export Failed", e);
+          const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
+          console.error("Export Failed", e ?? errMsg);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
-          throw new Error("导出失败: " + e.message);
+          throw new Error("导出失败: " + errMsg, e != null ? { cause: e } : undefined);
+      } finally {
+          exportTrace?.clear();
       }
   };
 
-  const importSystem = async (
+  const importSystem = (
       fileOrJson: File | string,
       importOptions: ImportSystemOptions = {},
-  ): Promise<void> => {
+  ): Promise<void> => withScreenAwake(async () => {
       const sourceName = typeof fileOrJson === 'string' ? 'json' : fileOrJson.name;
       const sourceSize = typeof fileOrJson === 'string'
           ? (typeof Blob !== 'undefined' ? new Blob([fileOrJson]).size : fileOrJson.length)
@@ -4506,6 +4942,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       let lastCurrent = '解析备份文件';
       let lastCurrentFile: string | undefined;
       let lastCurrentFileSize: number | undefined;
+      const importMarker = createImportProgressMarker(sourceName);
 
       const buildImportMessage = (headline: string, update: ImportProgressUpdate = {}) => {
           const lines = [headline];
@@ -4537,7 +4974,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (update.currentFile !== undefined) lastCurrentFile = update.currentFile;
           if (update.currentFileSize !== undefined) lastCurrentFileSize = update.currentFileSize;
           lastProgress = Math.max(lastProgress, Math.min(99, Math.max(0, progress)));
-          markImportInProgress(phase, sourceName, {
+          importMarker.update(phase, {
               sourceSize,
               assetDone: restoredAssetFiles.size,
               assetTotal: totalAssetFiles || undefined,
@@ -4550,78 +4987,89 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           });
       };
 
-      const countZipAssetFiles = (zip: JSZipLike) => {
-          const files = Object.values((zip as any).files || {}) as any[];
-          return files.filter(file => file && !file.dir && typeof file.name === 'string' && file.name.startsWith('assets/')).length;
+      // 包里个别图片坏了（CRC 不符、解压失败）按缺图跳过，恢复照常完成。清单在刷新前存到本机，重启后弹一次提示：
+      // 不能停在这里等用户点确认，页面还带着恢复前的内存状态，后台写入会把旧状态写进刚恢复的库。
+      const damagedAssets: BackupMissingAsset[] = [];
+      const noteDamagedAsset = (id: string) => {
+          if (!damagedAssets.some(item => item.id === id)) damagedAssets.push({ id, locations: [], reason: 'damaged' });
+      };
+      const reportDamagedAssets = () => {
+          if (!damagedAssets.length) return;
+          console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
+          saveRestoreDamagedAssets(damagedAssets);
       };
 
-      const estimateBase64Bytes = (base64: string) => {
-          const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-          return Math.max(0, Math.floor(base64.length * 3 / 4) - padding);
+      // 两条用户空间路径共用：写库前一刻才记标记；迁入为新用户失败时新空间已删干净，本机数据原样，标记随之清掉。
+      const userSpaceWriteHooks = {
+          onBeforeWrite: () => {
+              importMarker.beginWrite();
+              // 备份可能带进旧格式的记忆向量，重启后要重新扫一遍。
+              invalidateVectorCompactScan();
+              showImportProgress('database', '正在写入用户空间...', 50, { current: '写入用户空间' });
+          },
+          onRolledBack: () => importMarker.clear(),
+          onDamagedAsset: (id: string) => noteDamagedAsset(id),
+          // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
+          onProgress: (p: import('../utils/userSpaceBackup').UserSpaceRestoreProgress) => {
+              showImportProgress('database', `${p.stage}...`, Math.round(2 + p.ratio * 96), { stage: p.stage, current: p.current ?? '', itemDone: p.done, itemTotal: p.total });
+          },
       };
+
+      const countZipAssetFiles = (zip: BackupZipReader) => (
+          Object.values(zip.files).filter(file => !file.dir && file.name.startsWith('assets/')).length
+      );
 
       showImportProgress('parsing', '正在解析备份文件...', 1, { current: '解析备份文件', sourceSize });
+      let zip: BackupZipReader | null = null;
       try {
           let data: FullBackupData;
-          let zip: JSZipLike | null = null;
 
           if (typeof fileOrJson === 'string') {
               data = JSON.parse(fileOrJson);
           } else {
-              if (!fileOrJson.name.endsWith('.zip')) {
+              // 按文件头判断格式，不看文件名：云端下载落盘的临时文件名不带 .zip。
+              if (await detectBackupFileKind(fileOrJson) === 'json') {
+                  const text = await fileOrJson.text(); // 读取放在 try 外面：读文件失败原样抛出，不说成格式无效
                   try {
-                      const text = await fileOrJson.text();
                       data = JSON.parse(text);
                   } catch (e) {
                       throw new Error("无效的文件格式，请上传 .zip 或 .json");
                   }
               } else {
-                  const JSZip = await loadJSZip();
-                  const loadedZip = await JSZip.loadAsync(fileOrJson);
+                  // 只读包尾的目录，条目用到才按字节范围读；动态加载，zip.js 不进主包。
+                  const { openBackupZip } = await import('../utils/backupZipReader');
+                  const loadedZip = zip = await openBackupZip(fileOrJson);
                   if (loadedZip.file('user-spaces.json')) {
                       const { importUserSpaces } = await import('../utils/userSpaceBackup');
                       const spaceManifest = JSON.parse(await loadedZip.file('user-spaces.json')!.async('string'));
                       const allowBackend = !importOptions.asNewUsers && backupHasBackendConnection(spaceManifest.backend) && importOptions.confirmBackendRestore
                           ? await importOptions.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
-                      const imported = await importUserSpaces(loadedZip, allowBackend, { asNewUsers: importOptions.asNewUsers });
+                      const imported = await importUserSpaces(loadedZip, allowBackend, { ...userSpaceWriteHooks, asNewUsers: importOptions.asNewUsers });
                       if (importOptions.asNewUsers) selectUserSpace(imported[0].id);
-                      clearImportInProgress();
+                      importMarker.clear();
                       setSysOperation({ status: 'idle', message: '', progress: 0 });
+                      reportDamagedAssets();
                       window.location.reload();
                       return;
                   }
-                  zip = loadedZip;
                   totalAssetFiles = countZipAssetFiles(loadedZip);
-                  const manifestFile = loadedZip.file("manifest.json");
-                  if (manifestFile) {
-                      // v2：manifest 驱动的分片备份。assembleV2Backup 只读 zip、组装内存对象，
-                      // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
-                      let manifest: BackupManifest;
-                      try {
-                          manifest = JSON.parse(await manifestFile.async("string"));
-                      } catch {
-                          throw new Error("损坏的备份包：manifest.json 解析失败");
-                      }
-                      data = await assembleV2Backup(
-                          loadedZip as unknown as ZipFileReader,
-                          manifest,
-                          {
-                              onYield: () => new Promise<void>(r => setTimeout(r, 0)),
-                              onShardProgress: (field, idx, total) => {
-                                  showImportProgress('parsing', '正在解析备份分片...',
-                                      5 + Math.floor((idx / Math.max(1, total)) * 25),
-                                      { current: `分片 ${field}` });
-                              },
-                          },
-                      ) as FullBackupData;
-                  } else {
-                      // v1（老备份）：单根 data.json，原样保留，老备份永远打得开。
-                      const dataFile = loadedZip.file("data.json");
-                      if (!dataFile) throw new Error("损坏的备份包: 缺少 data.json");
-                      let jsonStr = await dataFile.async("string");
-                      data = JSON.parse(jsonStr);
-                      jsonStr = '';
-                  }
+                  // 旧格式三代都从这里进：v2/v3 的分片字段先是占位、写库用到时才读，v1 的 data.json 整个读入。
+                  // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
+                  data = await openLegacyBackup(loadedZip, {
+                      onYield: () => new Promise<void>(r => setTimeout(r, 0)),
+                      onShardProgress: (field, idx, total) => {
+                          showImportProgress('parsing', '正在解析备份分片...',
+                              5 + Math.floor((idx / Math.max(1, total)) * 25),
+                              { current: `分片 ${field}` });
+                      },
+                      // 收藏语音的字节在 JSON 之外：assets 每次读出都把标记换回 Blob。
+                      // 校验阶段就会读一遍，缺文件或被截断在写库前中止。
+                      onFieldRead: async (field, rows) => {
+                          if (field === 'assets') {
+                              await restoreVoiceMessageBlobs(rows, async path => loadedZip.file(path)?.async('uint8array') ?? null);
+                          }
+                      },
+                  }) as FullBackupData;
               }
           }
 
@@ -4640,10 +5088,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (importOptions.asNewUsers) {
               showImportProgress('database', '正在迁入独立用户...', 30, { current: '整理聊天、记忆与素材关联' });
               const { importLegacyAsIndependentUser } = await import('../utils/legacyIndependentUserImport');
-              const imported = await importLegacyAsIndependentUser(data, zip);
+              const imported = await importLegacyAsIndependentUser(data, zip, userSpaceWriteHooks);
               selectUserSpace(imported[0].id);
-              clearImportInProgress();
+              importMarker.clear();
               setSysOperation({ status: 'idle', message: '', progress: 0 });
+              reportDamagedAssets();
               window.location.reload();
               return;
           }
@@ -4659,12 +5108,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 缺项时会整包中止，不会出现主数据已恢复、协同文件只回来一半的状态。
           let collaborationAssetRecords: Array<{ id: string; blob: Blob; createdAt: number }> | undefined;
           if (data.collaborationAssetIndex !== undefined) {
+              const collaborationAssetIndex = await readBackupField(data.collaborationAssetIndex);
               collaborationAssetRecords = [];
-              if (data.collaborationAssetIndex.length > 0 && !zip) {
+              if (collaborationAssetIndex.length > 0 && !zip) {
                   throw new Error('损坏的备份包：协同文件缺少 ZIP 数据');
               }
-              for (let index = 0; index < data.collaborationAssetIndex.length; index++) {
-                  const item = data.collaborationAssetIndex[index];
+              for (let index = 0; index < collaborationAssetIndex.length; index++) {
+                  const item = collaborationAssetIndex[index];
                   if (!item?.id || !item.path?.startsWith('collaboration/assets/')) {
                       throw new Error('损坏的备份包：协同文件索引无效');
                   }
@@ -4685,127 +5135,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           }
 
-          // v2 backups keep favorite voice bytes outside JSON. Rehydrate every marker
-          // before DB.importFullData starts, so a missing/truncated file aborts while
-          // the current database is still untouched.
-          if (zip && Array.isArray(data.assets)) {
-              await restoreVoiceMessageBlobs(data.assets, async path => {
-                  const entry = zip?.file(path);
-                  return entry ? entry.async('uint8array') : null;
-              });
-          }
-
           // v3 blob 旁路：令牌原样在 JSON 里，二进制在 blobs/*。readBlobsIndex 先把索引
           // 与文件齐全性验完（此时一个字节没写），再按原令牌 id 写回 blob_assets——令牌
           // 身份保住，JSON 引用零改写、零重编码。中途失败直接中止导入：主数据尚未写库，
           // 已写回的部分只是孤儿 blob，由手动 GC 收口。v2 老包没有索引文件，这里是 no-op。
-          if (zip) {
-              const blobEntries = await readBlobsIndex(zip as unknown as ZipFileReader);
-              if (blobEntries.length > 0) {
-                  await restoreBlobsFromZip(
-                      zip as unknown as ZipFileReader,
-                      blobEntries,
-                      restoreBlobRef,
-                      {
-                          onYield: () => new Promise<void>(r => setTimeout(r, 0)),
-                          onProgress: (done, total, id) => {
-                              showImportProgress('assets', '正在恢复图片二进制...',
-                                  30 + Math.floor((done / Math.max(1, total)) * 5),
-                                  { current: `图片二进制 ${done}/${total}`, currentFile: id });
-                          },
-                      },
-                  );
-              }
-          }
-
-          const hadAssetStoreBackup = data.assets !== undefined;
-          const hadCustomIconsBackup = data.customIcons !== undefined;
-          const hadAppearancePresetsBackup = data.appearancePresets !== undefined;
-
-          const restoreAssetsInPlace = async (root: any, label = '数据'): Promise<void> => {
-              if (!zip) return;
-
-              type Ref = { parent: any; key: string | number; filename: string };
-              const refsByFile = new Map<string, Ref[]>();
-              const seen = new WeakSet<object>();
-              const stack: any[] = [root];
-              while (stack.length) {
-                  const node = stack.pop();
-                  if (node === null || typeof node !== 'object') continue;
-                  if (seen.has(node)) continue;
-                  seen.add(node);
-                  if (Array.isArray(node)) {
-                      for (let i = 0; i < node.length; i++) {
-                          const v = node[i];
-                          if (typeof v === 'string' && v.startsWith('assets/')) {
-                              const filename = v.slice('assets/'.length);
-                              const refs = refsByFile.get(filename) || [];
-                              refs.push({ parent: node, key: i, filename });
-                              refsByFile.set(filename, refs);
-                          } else if (v && typeof v === 'object') {
-                              stack.push(v);
-                          }
-                      }
-                  } else {
-                      for (const k in node) {
-                          if (!Object.prototype.hasOwnProperty.call(node, k)) continue;
-                          const v = node[k];
-                          if (typeof v === 'string' && v.startsWith('assets/')) {
-                              const filename = v.slice('assets/'.length);
-                              const refs = refsByFile.get(filename) || [];
-                              refs.push({ parent: node, key: k, filename });
-                              refsByFile.set(filename, refs);
-                          } else if (v && typeof v === 'object') {
-                              stack.push(v);
-                          }
-                      }
-                  }
-              }
-
-              const entries = Array.from(refsByFile.entries());
-              if (entries.length === 0) return;
-
-              for (const [filename, refs] of entries) {
-                  const fileInZip = zip.file(`assets/${filename}`) as (JSZipFileLike & { _data?: { compressedSize?: number; uncompressedSize?: number } }) | null;
-                  const hintedSize = fileInZip?._data?.uncompressedSize || fileInZip?._data?.compressedSize;
-                  showImportProgress('assets', '正在恢复素材...', 35 + Math.floor((restoredAssetFiles.size / Math.max(1, totalAssetFiles || entries.length)) * 35), {
-                      current: label,
-                      currentFile: filename,
-                      currentFileSize: hintedSize,
-                      assetDone: restoredAssetFiles.size,
-                      assetTotal: totalAssetFiles || entries.length,
-                  });
-
-                  try {
-                      if (!fileInZip) {
-                          console.warn(`Missing asset in backup: assets/${filename}`);
-                          continue;
-                      }
-                      const base64 = await fileInZip.async("base64");
-                      const ext = (filename.split('.').pop() || 'png').toLowerCase();
-                      const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg'
-                          : ext === 'gif' ? 'image/gif'
-                          : ext === 'webp' ? 'image/webp'
-                          : 'image/png';
-                      const dataUri = `data:${mime};base64,${base64}`;
-                      for (const ref of refs) {
-                          ref.parent[ref.key] = dataUri;
-                      }
-                      const decodedSize = estimateBase64Bytes(base64);
-                      restoredAssetFiles.add(filename);
-                      showImportProgress('assets', '正在恢复素材...', 35 + Math.floor((restoredAssetFiles.size / Math.max(1, totalAssetFiles || entries.length)) * 35), {
-                          current: label,
-                          currentFile: filename,
-                          currentFileSize: decodedSize,
-                          assetDone: restoredAssetFiles.size,
-                          assetTotal: totalAssetFiles || entries.length,
-                      });
-                  } catch {
-                      console.warn(`Failed to restore asset: assets/${filename}`);
-                  }
-                  await new Promise<void>(resolve => setTimeout(resolve, 0));
-              }
-          };
+          const blobEntries = zip ? await readBlobsIndex(zip as unknown as ZipFileReader) : [];
 
           // 备份里带着 Worker 后端连接时先问一句。谁拿到这个文件都能连上那台 Worker：
           // 不问就连的话，导入者的 API 凭据和聊天上下文会写进别人那台 D1，而 ta 自己
@@ -4818,10 +5152,59 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               );
           }
 
-          showImportProgress('database', '正在写入数据库...', 50, { current: '准备写入数据库', currentFile: '' });
           if (data.characters && listUserSpaces().length > 1) {
-              await (await import('../utils/userSpaceData')).assertUniqueSpaceCharacters(new Map([[SESSION_SPACE_ID, data.characters]]));
+              await (await import('../utils/userSpaceData')).assertUniqueSpaceCharacters(new Map([[SESSION_SPACE_ID, await readBackupField(data.characters)]]));
           }
+          // 只读校验到此全部通过，下面第一次写库（先图片库、后各表），从这里起中断才需要提示重新导入。
+          importMarker.beginWrite();
+          // 备份可能带进旧格式的记忆向量，重启后要重新扫一遍。
+          invalidateVectorCompactScan();
+          if (zip && blobEntries.length > 0) {
+              await restoreBlobsFromZip(
+                  zip as unknown as ZipFileReader,
+                  blobEntries,
+                  restoreBlobRef,
+                  {
+                      onYield: () => new Promise<void>(r => setTimeout(r, 0)),
+                      onProgress: (done, total, id) => {
+                          showImportProgress('assets', '正在恢复图片二进制...',
+                              30 + Math.floor((done / Math.max(1, total)) * 5),
+                              { current: `图片二进制 ${done}/${total}`, currentFile: id });
+                      },
+                      onDamaged: entry => noteDamagedAsset(entry.id),
+                  },
+              );
+          }
+
+          const hadAssetStoreBackup = data.assets !== undefined;
+          const hadCustomIconsBackup = data.customIcons !== undefined;
+          const hadAppearancePresetsBackup = data.appearancePresets !== undefined;
+
+          const skipDamagedAsset = zip ? createDamagedPictureGuard(zip) : null;
+          const restoreAssetsInPlace = async (root: any, label = '数据'): Promise<void> => {
+              if (!zip || !skipDamagedAsset) return;
+              const progress = (filename: string, size: number | undefined, fileCount: number) => {
+                  showImportProgress('assets', '正在恢复素材...', 35 + Math.floor((restoredAssetFiles.size / Math.max(1, totalAssetFiles || fileCount)) * 35), {
+                      current: label,
+                      currentFile: filename,
+                      currentFileSize: size,
+                      assetDone: restoredAssetFiles.size,
+                      assetTotal: totalAssetFiles || fileCount,
+                  });
+              };
+              await restoreAssetFilesInPlace(zip, root, {
+                  skipDamaged: skipDamagedAsset,
+                  onFile: progress,
+                  onRestored: (filename, size, fileCount) => {
+                      restoredAssetFiles.add(filename);
+                      progress(filename, size, fileCount);
+                  },
+                  onDamaged: filename => noteDamagedAsset(`assets/${filename}`),
+                  onYield: () => new Promise<void>(resolve => setTimeout(resolve, 0)),
+              });
+          };
+
+          showImportProgress('database', '正在写入数据库...', 50, { current: '准备写入数据库', currentFile: '' });
           suppressFeedbackInvitation();
           await DB.importFullData(data, {
               allowBackendConnection,
@@ -4842,6 +5225,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   });
               },
           });
+
+          // 写库没用到的分片字段（协同工作、几个设置数组）都不大，一次读进来，下面照常当普通对象用。
+          await loadAllBackupFields(data);
 
           const hasCollaborationBackup = data.collaborationSessions !== undefined
               || data.collaborationMessages !== undefined
@@ -5136,15 +5522,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           await snapshotLocalStorageMirror().catch(() => {});
           setSysOperation({ status: 'idle', message: '', progress: 100 });
-          clearImportInProgress();
+          importMarker.clear();
+          reportDamagedAssets();
           addToast('恢复成功，系统即将重启...', 'success');
           setTimeout(() => window.location.reload(), 1500);
 
       } catch (e: any) {
-          console.error("Import Error:", e);
+          const msg = e instanceof SyntaxError
+              ? 'JSON 格式错误'
+              : (e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误'));
+          console.error("Import Error:", e ?? msg);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
-          const msg = e instanceof SyntaxError ? 'JSON 格式错误' : (e.message || '未知错误');
-          markImportInProgress('error', sourceName, {
+          importMarker.update('error', {
               sourceSize,
               current: lastCurrent,
               currentFile: lastCurrentFile,
@@ -5153,9 +5542,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               assetTotal: totalAssetFiles || undefined,
               error: msg,
           });
-          throw new Error(`恢复失败: ${msg}`);
+          throw new Error(`恢复失败: ${msg}`, e != null ? { cause: e } : undefined);
+      } finally {
+          await zip?.close().catch(() => {});
       }
-  };
+  });
 
   /**
    * 把这台设备和它名下的云端数据一起归零。
@@ -5295,6 +5686,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     updateUserProfile,
     availableModels,
     setAvailableModels,
+    saveModels,
     apiPresets,
     addApiPreset,
     updateApiPreset,

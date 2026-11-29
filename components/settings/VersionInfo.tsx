@@ -4,8 +4,10 @@ import { APP_VERSION, BUILD_LABEL, BUILD_TIME_LABEL } from '../../utils/buildInf
 import { isDevDebugAvailable, subscribeDevDebugAvailability, unlockDevDebug } from '../../utils/devDebug';
 import { trackEvent } from '../../utils/analytics';
 import AndroidUpdateControl from './AndroidUpdateControl';
+import CanaryChannelControl from './CanaryChannelControl';
 import DatabaseDiagnosticDetails from '../DatabaseDiagnosticDetails';
 import StartupDiagnosticDetails from '../StartupDiagnosticDetails';
+import SystemErrorDiagnosticDetails from '../SystemErrorDiagnosticDetails';
 
 /**
  * Settings 底部的版本信息脚注。
@@ -114,8 +116,10 @@ const VersionInfo: React.FC = () => {
                     {hint}
                 </div>
             )}
+            <CanaryChannelControl unlocked={available} />
             <AndroidUpdateControl />
             <div className="mt-3 w-full max-w-md text-xs text-slate-500">
+                <SystemErrorDiagnosticDetails />
                 <DatabaseDiagnosticDetails />
                 <StartupDiagnosticDetails />
             </div>

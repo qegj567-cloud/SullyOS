@@ -9,7 +9,7 @@ import { generateHomeReply, buildHomeScenePrompt } from './homeConversation';
 import { ContextBuilder } from './context';
 
 const shared = vi.hoisted(() => ({ music: {} as any }));
-vi.mock('../context/MusicContext', () => ({ useMusic: () => shared.music, loadMusicHooks: () => null }));
+vi.mock('../context/MusicContext', () => ({ loadMusicPlaybackSnapshot: () => shared.music, loadMusicHooks: () => null }));
 vi.mock('./keepAlive', () => ({ KeepAlive: { start: vi.fn(), stop: vi.fn() } }));
 vi.mock('./activeMsgRuntime', () => ({ prepareInboxBeforeChat: vi.fn(async () => 'completed') }));
 vi.mock('./safeApi', async original => ({ ...await original<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
@@ -39,7 +39,7 @@ it.each(['manual', 'adaptive'] as const)('actual ChatApp and home network reques
  const realtimeConfig: any = { weatherEnabled: false, newsEnabled: false };
  let chat!: ReturnType<typeof useChatAI>;
  function Probe() {
-  chat = useChatAI({ char, apiConfig: api, userProfile: user, groups: [], emojis: [], categories: [], realtimeConfig,
+  chat = useChatAI({ worldbookScene: 'chat.private', char, apiConfig: api, userProfile: user, groups: [], emojis: [], categories: [], realtimeConfig,
    addToast: vi.fn(), setMessages: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn() });
   return null;
  }

@@ -1,3 +1,4 @@
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppID, type CharacterProfile } from '../../types';
 import { useOS } from '../../context/OSContext';
@@ -19,6 +20,7 @@ type PendingVRoidImport = {
 export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSelected: () => void,
   onImported: (format: 'live2d' | 'vrm' | 'upload') => void) {
   const { addToast, updateCharacter, characters, openApp } = useOS();
+  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const charactersRef = useRef(characters);
   charactersRef.current = characters;
   const selectedId = useRef(selectedChar?.id);
@@ -29,11 +31,18 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
   const [pendingVRoidImport, setPendingVRoidImport] = useState<PendingVRoidImport | null>(null);
   const [vroidImportBusy, setVRoidImportBusy] = useState(false);
 
-  const bindVideoAvatar = (character: CharacterProfile, videoAvatar: NonNullable<CharacterProfile['videoAvatar']>) => {
+  const bindVideoAvatar = async (character: CharacterProfile, videoAvatar: NonNullable<CharacterProfile['videoAvatar']>) => {
     const current = charactersRef.current.find(item => item.id === character.id);
     if (!current || !mounted.current) return false;
     character = current;
     const previous = character.videoAvatar;
+    if ([previous, ...(character.videoAvatarWardrobe ?? [])].some(model => model && model.format !== videoAvatar.format)) {
+      const confirmed = await requestConfirm({ title: '切换模型格式？', message: '切换 Live2D / VRM 将替换当前角色另一种格式的模型和衣柜。', confirmText: '切换格式' });
+      if (!confirmed || !mounted.current || charactersRef.current.find(item => item.id === character.id) !== current) {
+        if (previous?.assetId !== videoAvatar.assetId) void deleteAvatarModel(videoAvatar).catch(() => {});
+        return false;
+      }
+    }
     const modelPatch = previous?.format === videoAvatar.format
       ? addCompanionModelOutfit(character, videoAvatar)
       : {
@@ -172,7 +181,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
           }
           void preloadLive2DRuntime().catch(() => { /* loading UI will surface a retryable error */ });
           setAvatarImportStatus('正在打开 Live2D ZIP，请耐心等待…');
-          if (!bindVideoAvatar(character, await saveLive2DModelFromZip(file, setAvatarImportStatus))) return;
+          if (!await bindVideoAvatar(character, await saveLive2DModelFromZip(file, setAvatarImportStatus))) return;
           trackEvent('导入通话形象', { 来源: source, 结果: '成功' });
           return;
         }
@@ -220,7 +229,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
     setAvatarImportStatus('正在保存 VRM 测试模型…');
     try {
       const videoAvatar = await saveAvatarModel(pending.file);
-      if (!bindVideoAvatar(character, videoAvatar)) return;
+      if (!await bindVideoAvatar(character, videoAvatar)) return;
       trackEvent('导入通话形象', { 来源: 'VRM', 结果: '成功' });
       setPendingVRoidImport(null);
     } catch (error: any) {
@@ -259,7 +268,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
           return;
         }
         setAvatarImportStatus(`已选择 ${files.length} 个文件，正在扫描模型…`);
-        if (!bindVideoAvatar(character, await saveLive2DModelFromFiles(files, setAvatarImportStatus))) return;
+        if (!await bindVideoAvatar(character, await saveLive2DModelFromFiles(files, setAvatarImportStatus))) return;
         trackEvent('导入通话形象', { 来源: 'Live2D 文件夹', 结果: '成功' });
       } catch (error: any) {
         trackEvent('导入通话形象', { 来源: 'Live2D 文件夹', 结果: '失败' });
@@ -289,5 +298,5 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
       onContinue={pendingVRoidImport.projectFile ? undefined : () => { void confirmVRoidImport(); }}
     />
   ) : null;
-  return { chooseAvatarModel, chooseStaticAvatarImage, chooseVideoAvatarSource, chooseLive2DDirectory, avatarImportOverlay, vroidBetaOverlay };
+  return { chooseAvatarModel, chooseStaticAvatarImage, chooseVideoAvatarSource, chooseLive2DDirectory, avatarImportOverlay, vroidBetaOverlay, confirmDialog };
 }

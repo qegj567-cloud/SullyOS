@@ -3,6 +3,7 @@ import type { CharacterProfile } from '../../types';
 import { hasDatePortraits } from '../../utils/companionAvatar';
 import { roleCameraView, roleChibi, type RoleCameraChoice } from '../../utils/roleCamera';
 import { trackEvent } from '../../utils/analytics';
+import { CallChoice } from './CallChoice';
 
 const sourceNames = { configured: '跟随角色', date: '见面立绘', chibi: 'Chibi', model: '动态模型' } as const;
 
@@ -22,10 +23,14 @@ export function useRoleCamera(char?: CharacterProfile | null) {
 }
 
 export function RoleCameraSelect({ char, camera }: { char?: CharacterProfile | null; camera: ReturnType<typeof useRoleCamera> }) {
-  return <select aria-label="角色镜头形象" value={camera.choice} onChange={event => camera.select(event.target.value as RoleCameraChoice)}>
-    <option value="configured">跟随角色设置</option>
-    <option value="date" disabled={!hasDatePortraits(char)}>见面立绘</option>
-    <option value="chibi" disabled={!roleChibi(char)}>Chibi 小人</option>
-    <option value="model" disabled={!char?.videoAvatar}>{char?.videoAvatar?.format === 'vrm' ? 'VRM 模型' : 'Live2D 模型'}</option>
-  </select>;
+  const configured = roleCameraView(char, 'configured', true);
+  const options: {value: RoleCameraChoice; label: string; disabled?: boolean}[] = [
+    { value: 'date', label: '见面立绘', disabled: !hasDatePortraits(char) },
+    { value: 'chibi', label: 'Chibi 小人', disabled: !roleChibi(char) },
+    { value: 'model', label: char?.videoAvatar?.format === 'vrm' ? 'VRM 模型' : 'Live2D 模型', disabled: !char?.videoAvatar },
+  ];
+  if (configured === 'upload' || configured === 'avatar') options.unshift({ value: 'configured', label: configured === 'upload' ? '已上传的立绘' : '角色头像' });
+  const value = camera.choice === 'configured' && options.some(option => option.value === configured)
+    ? configured as RoleCameraChoice : camera.choice;
+  return <CallChoice label="角色镜头形象" value={value} options={options} onChange={camera.select}/>;
 }

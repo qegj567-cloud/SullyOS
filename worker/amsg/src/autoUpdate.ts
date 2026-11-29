@@ -4,7 +4,7 @@
  * 「怎么换」全在 ./selfUpdate（取包、验包、补齐 binding、覆盖自己），这份文件只管三件事：
  *
  *   1. **什么时候查**——cron 每一跳都会路过这里，但真去 GitHub 拉包要隔够
- *      AUTO_UPDATE_CRON_INTERVAL_MS；App 冷启动顺手发来的 `POST /self-update/check`
+ *      AUTO_UPDATE_CRON_INTERVAL_MS（canary 通道用 AUTO_UPDATE_CANARY_CRON_INTERVAL_MS）；App 冷启动顺手发来的 `POST /self-update/check`
  *      门槛低一些（AUTO_UPDATE_CLIENT_INTERVAL_MS），因为前端刚更新往往意味着后端也该更新。
  *      两条路共用同一个「上次检查时刻」，谁先来谁算。
  *   2. **要不要换**——按成品包内容的指纹比：跟上次装上去的一样、而且运行时该有的绑定都在，
@@ -21,8 +21,13 @@
  * 建表，后台自动换了代码时页面多半没开着，不自己补的话 cron 会因为缺表缺列每分钟静默挂。
  */
 
-import type { AmsgSelfUpdateOutcome, AmsgSelfUpdateSource, AmsgSelfUpdateState } from '../../../utils/amsgSelfUpdateState';
-import { parseAmsgSelfUpdateState } from '../../../utils/amsgSelfUpdateState';
+import type {
+  AmsgBundleChannel,
+  AmsgSelfUpdateOutcome,
+  AmsgSelfUpdateSource,
+  AmsgSelfUpdateState,
+} from '../../../utils/amsgSelfUpdateState';
+import { parseAmsgBundleChannel, parseAmsgSelfUpdateState } from '../../../utils/amsgSelfUpdateState';
 import {
   fetchLatestBundle,
   performSelfUpdate,
@@ -31,8 +36,13 @@ import {
 } from './selfUpdate';
 import { readDiagnosticValue, writeDiagnosticValue, type TickReportDb } from './tickReport';
 
-/** cron 路上两次真正去拉包之间至少隔这么久。发布不勤，再密只是白拉 400 KB。 */
+/** cron 路上两次真正去拉包之间至少隔这么久。发布不勤，再密只是白拉 1 MB。 */
 export const AUTO_UPDATE_CRON_INTERVAL_MS = 6 * 60 * 60_000;
+/**
+ * canary 通道的 cron 间隔。canary 分支推得勤，志愿者不开 App 时也该尽快换上新代码；
+ * 指纹没变就不上传，查得勤只多拉几次包。跟下面冷启动那档同长，同样别调到 5 分钟以下。
+ */
+export const AUTO_UPDATE_CANARY_CRON_INTERVAL_MS = 30 * 60_000;
 /**
  * App 冷启动发来的检查请求，离上一次检查至少隔这么久才真去拉。
  * 比 cron 那档松：前端更新了往往意味着后端也该更新，这时等六小时太久；
@@ -55,9 +65,10 @@ export async function runScheduledAfterUpdate<T>(update: () => Promise<unknown>,
   return tick();
 }
 
-/** 诊断表里的两个键。 */
+/** 诊断表里的三个键。 */
 const SELF_UPDATE_KEY = 'self_update';
 const SCHEMA_ENSURED_KEY = 'schema_ensured';
+const BUNDLE_CHANNEL_KEY = 'bundle_channel';
 
 /** 表结构自查失败后隔这么久再试，别每分钟都去数一遍表。 */
 const SCHEMA_ENSURE_RETRY_MS = 60 * 60_000;
@@ -85,6 +96,13 @@ export const readSelfUpdateState = async (db: TickReportDb | undefined): Promise
     return null;
   }
 };
+
+/**
+ * 这台 Worker 跟哪条线拉包。没记过、读不到（D1 没绑 / 表没建）、值不认识都当正式版：
+ * 存量 Worker 从没写过这一条，它们本来就在正式版上。
+ */
+export const readBundleChannel = async (db: TickReportDb | undefined): Promise<AmsgBundleChannel> =>
+  parseAmsgBundleChannel(await readDiagnosticValue(db, BUNDLE_CHANNEL_KEY)) ?? 'stable';
 
 const writeSelfUpdateState = async (db: TickReportDb, state: AmsgSelfUpdateState, nowMs: number): Promise<void> => {
   await writeDiagnosticValue(db, SELF_UPDATE_KEY, JSON.stringify(state), nowMs);
@@ -139,6 +157,9 @@ export const recordManualSelfUpdate = async (
 ): Promise<void> => {
   if (typeof db?.prepare !== 'function') return;
   try {
+    // 通道只在真装上了才写，失败时保持原样，不会落在「记着 canary、跑着正式版」的半切换状态。
+    // 排在最前：它决定之后自动更新拉哪条线，比下面的近况记录要紧。
+    if (result.ok && result.channel) await writeDiagnosticValue(db, BUNDLE_CHANNEL_KEY, result.channel, nowMs);
     const previous = await readSelfUpdateState(db);
     await writeSelfUpdateState(db, applySelfUpdateResult(previous, 'manual', result, nowMs), nowMs);
     if (result.ok) await markSchemaUnverified(db, nowMs);
@@ -164,7 +185,9 @@ export const runAutoUpdate = async (
 
   const nowMs = options.nowMs ?? Date.now();
   const previous = await readSelfUpdateState(db);
-  const minInterval = options.source === 'cron' ? AUTO_UPDATE_CRON_INTERVAL_MS : AUTO_UPDATE_CLIENT_INTERVAL_MS;
+  const channel = await readBundleChannel(db);
+  const cronInterval = channel === 'canary' ? AUTO_UPDATE_CANARY_CRON_INTERVAL_MS : AUTO_UPDATE_CRON_INTERVAL_MS;
+  const minInterval = options.source === 'cron' ? cronInterval : AUTO_UPDATE_CLIENT_INTERVAL_MS;
   if (previous && nowMs - Date.parse(previous.lastCheckAt) < minInterval) {
     return { action: 'throttled', state: previous };
   }
@@ -196,7 +219,8 @@ export const runAutoUpdate = async (
     });
   }
 
-  const fetched = await fetchLatestBundle(env);
+  // 按记着的那条线拉：加入 canary 之后，定时检查得继续跟 canary 走，不能每六小时被拉回正式版。
+  const fetched = await fetchLatestBundle(env, channel);
   if (!fetched.ok) return settle({ ok: false, code: 'BUNDLE_INVALID', message: fetched.message });
 
   // 跟上次装的是同一份、运行时该有的绑定也都在 → 不动。
