@@ -9,31 +9,24 @@
 - 原生包参与使用统计（直发），首次告知弹窗。
 - 内置剧情预设的成年限定；搜索摘要只保留文字和加粗。
 - 内置角色 Sully 的人设；外部充值引导文案。
+- 功能开关 `utils/iosPackage.ts` 与打包命令 `pnpm build:ios`；iOS 工程可编译（模拟器目标、不签名）。
+- iOS 包不带的功能已逐项停用：小红书、打赏入口、邮局与诗集、微博接入、美化投稿、主屏图标编辑器、网易云音源。闸的位置见 `docs/ios-package.md`。
+- 公开装扮库的举报入口；本地音频导入（`docs/local-music.md`）。
+- iOS 官方包识别的原生插件；使用统计只对官方原生包上报。
+- 高德地点查询直接取 JSON。
+- 出站数据流盘点 `docs/data-flows.md`。
 
 ## 下一步
 
-按「同一轮里每个文件只归一个人改」分轮。`components/PhoneShell.tsx`、`apps/Settings.tsx`、`docs/analytics.md` 是最容易撞的三个文件。
-
-### 第一轮（互不重叠，可并行）
-
-| 任务 | 归它改的文件 |
-|---|---|
-| 功能开关模块 `utils/iosPackage.ts` 与 `build:ios` 脚本 | 先单独建好，其余任务都依赖它 |
-| 关闭：小红书（自由活动、图库、设置段、聊天指令）、打赏五个入口 | `constants.tsx`、`apps/Settings.tsx`、`context/OSContext.tsx` 的 `openApp`、小红书与打赏相关组件 |
-| 关闭：邮局与诗集、微博接入、美化投稿（装扮库补举报入口）、主屏图标编辑器 | `apps/VRWorldApp.tsx`、`utils/vrWorld/`、`apps/FriendFeed*`、`components/appearance/`、`components/share/`、`apps/Appearance.tsx` |
-| 官方包识别（团队编号 + 包名的原生插件），统计只对官方包生效 | `ios/`、`utils/deploymentSource.ts`、`utils/analytics.ts`、`components/PhoneShell.tsx`、`docs/analytics.md`、`docs/deployment-notice.md` |
-| 高德定位改为直接取 JSON | `utils/amapUserLocation.ts`、`docs/user-location.md` |
-| 本地音频导入；iOS 包里网易云音源不生效 | `context/MusicContext.tsx`、`apps/music/`、音乐 App 入口 |
-| 盘点各官方后端收到、存下、记录了什么（只读，供隐私政策用） | 无 |
-
-关闭类任务的共同要求：从网页版导入的备份里可能带着已开启的配置，iOS 包里也必须不生效，所以开关要落在「这个功能是否启用」的判定处，不能只藏界面。
-
 ### 第二轮
 
+- 起草隐私政策前先把 `docs/data-flows.md` 末尾「现有文档里与代码不一致的说法」逐条处理（统计的留存期与归档位置、主动消息几处文档里的绝对化说法、设置页里已移除按钮的文案、美化分享的元数据留存）。
 - 首次启动确认页（新用户，全平台）、隐私政策与用户协议页面。运营方署名「糯米机开发组」，联系方式 `legal@yukine.cc`。
 - 自伤求助卡片、内置主题输入框的 AI 标识、设置里的反馈入口、连续使用 2 小时弹窗提醒（默认开，可关）。
 - iOS 上的文案（推送推荐 Bark、去掉安卓与浏览器专属说法、真实商标名）、`Info.plist` 权限说明、`PrivacyInfo.xcprivacy`、通知权限改为用到时申请。
-- Sully-11 手册里 iOS 包不带的功能。
+- Sully-11 手册里 iOS 包不带的功能，以及本地音乐的入口、导入和删除。
+- iOS 包里残留的文案：更新日志和浏览器说明里的小红书字样、协同工作里「投稿或用分享码领取」、彼方历史卡片。
+- 本地音乐的收尾：埋点（导入、导入失败、删除、播放来源）、iOS 后台播放的原生配置、没有歌手时提示词里的写法、本地曲目被要求收进角色歌单时的提示。
 
 ### 之后
 
@@ -43,5 +36,5 @@
 
 ## 等外部条件
 
-- 苹果开发者账号可用后：登记团队编号（官方包识别用）、在 Xcode 里签名装机。
+- 苹果开发者账号可用后：真机读一次原生插件返回的团队编号，与账号一致后登记到 `utils/deploymentSource.ts`；在 Xcode 里签名装机。登记之前 iOS 包按非官方处理，不上报统计，不能用官方中转。
 - iOS 包的内置剧情预设：等去掉敏感条目的版本。
