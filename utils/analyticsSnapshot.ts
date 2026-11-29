@@ -567,9 +567,6 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 协同工作 ──
         // 三个数字都来自 IndexedDB.count()，不会把窗口标题、对话正文或文件名读进统计层。
-        协同工作: src.collaborationUsage.sessions > 0 || src.collaborationUsage.messages > 0 || src.collaborationUsage.assets > 0
-            ? '用过'
-            : '没用过',
         协同窗口数: bucketFewCount(src.collaborationUsage.sessions),
         协同消息数: bucketFewCount(src.collaborationUsage.messages),
         协同文件数: bucketFewCount(src.collaborationUsage.assets),

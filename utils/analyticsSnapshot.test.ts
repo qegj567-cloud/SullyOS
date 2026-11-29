@@ -329,7 +329,6 @@ describe('当前功能启用 · 开关值的判定', () => {
         const flags = collectFeatureFlags(poisonedSources({
             collaborationUsage: { sessions: 2, messages: 18, assets: 1 },
         }));
-        expect(flags.协同工作).toBe('用过');
         expect(flags.协同窗口数).toBe('2-3');
         expect(flags.协同消息数).toBe('4+');
         expect(flags.协同文件数).toBe('1');
@@ -696,8 +695,9 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用', () => {
-        // 38：「云端生成」+「原图提醒关闭」+「连续使用提醒」合入后的字段上限。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(38);
+        // 37：「云端生成」+「原图提醒关闭」合入后的字段上限。加「连续使用提醒」时腾掉了「协同工作」（用过 / 没用过），
+        // 它能从协同窗口数、消息数、文件数三格推出来。
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(37);
     });
 });
 
