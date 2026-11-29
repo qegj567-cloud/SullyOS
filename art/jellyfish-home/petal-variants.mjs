@@ -1,4 +1,4 @@
-// Rebuild both sizes from the approved texture-free source, never from AI images.
+// Rebuild both sizes from the approved texture-free source.
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import * as T from 'three';
