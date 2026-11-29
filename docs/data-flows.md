@@ -15,7 +15,7 @@
 
 | 接收方 | 归属 | 用途 | 触发 | 带了什么 | 是否留存 | iOS 包 |
 |---|---|---|---|---|---|---|
-| `proxy.friedsully.com` | 官方 | 语音、搜索、Notion、飞书、WebDAV、微博、小红书、网易云、链接展开、作曲、点单、一键部署 | 用户开启对应功能 | 用户的各类凭据、文本、录音、备份文件、Cookie | 不落库；有边缘缓存；4 处日志打目标 URL | 保留；微博、小红书、网易云三路不带 |
+| `proxy.friedsully.com` | 官方 | 语音、搜索、Notion、飞书、WebDAV、微博、小红书、网易云、链接展开、作曲、点单、一键部署 | 用户开启对应功能 | 用户的各类凭据、文本、录音、备份文件、Cookie | 不落库；有边缘缓存；日志不带目标地址 | 保留；微博、小红书、网易云三路不带 |
 | 网易云上游（Vercel 上的 api-enhanced 实例） | 待核实 | 网易云接口 | 打开音乐 App | Cookie、搜索词、手机号和验证码，都在 URL 参数里 | 代码看不出 | 不带 |
 | `beauty.friedsully.com` | 官方 | 美化投稿、凭码领取、读者 Repo | 用户点 | 作者码和密码、作品、署名、联系说明、留言、设备 id 哈希、IP 哈希 | D1 与 R2；作品元数据不删 | 不带投稿；凭码领取、读者 Repo 保留 |
 | `beauty-library.friedsully.com` | 官方 | 公开装扮库 | 打开装扮库 | 不带用户数据 | 静态文件 | 保留 |
@@ -46,7 +46,7 @@
 
 - 不鉴权、不限速。CORS 把请求的 Origin 原样回写，没有 Origin 时给 `*`（`worker/index.js:295-303`）。
 - 没有绑定 KV、D1、R2。用到的存储只有边缘缓存和 isolate 内存。
-- 全文件 8 处 console 输出，都不打凭据和请求体。其中 4 处打完整目标 URL：`/webdav` 的目标地址，含用户 WebDAV 服务器的域名和路径（`:2829`）；`/fetch-webpage` 的目标网页（`:3089`、`:3120`）；`/github` 的目标地址，含仓库名（`:3182`）。`/cf-api` 打请求路径，路径里有用户的 Cloudflare 账号 id（`:2946`）。
+- 全文件 8 处 console 输出，都不打凭据、请求体和目标地址。`/webdav`、`/github`、`/cf-api`、`/fetch-webpage` 只记路由、方法、上游状态码和正文长度；其余几处记的是回退原因和上游报错的文字。
 - 读三个可选环境变量作为运营方凭据兜底：`XHS_COOKIE`（`:2767`）、`RNOTE_API_KEY`（`:2241`、`:2292`）、`JINA_API_KEY`（`:3082`）。线上配没配，代码看不出。
 
 各路由（客户端什么时候调、带了什么、Worker 转给谁）：
@@ -63,10 +63,10 @@
 | `/netease/*` | 用户在音乐 App 搜歌、播放、登录 | 请求头里的网易云登录 Cookie、搜索词、歌曲 id；验证码登录时的手机号和验证码 | 网易云上游，见下一节 | 边缘缓存，见下 |
 | `/weibo`、`/weibo-image` | 用户扫码绑定微博后 | 每次请求的 body 里带整个微博 Cookie 和 UID | 微博，只读 | 无 |
 | `/api/*` | 开启小红书后（默认地址就是这里） | 请求头里的小红书 Cookie、搜索词、评论、发帖内容和图片地址 | 小红书各接口；评论不全时把笔记 id 发给 rnote.dev | 评论边缘缓存 300 秒 |
-| `/expand-url`、`/fetch-webpage` | 聊天里发出带链接的消息（默认开，首次询问） | 用户分享的链接 | 链接本身；`/fetch-webpage` 先把完整链接发给 `r.jina.ai` | 无；有 URL 日志 |
-| `/webdav` | 网页版做 WebDAV 云备份或恢复 | 整份备份文件、WebDAV 用户名和密码 | 用户的 WebDAV 服务器 | 无；有 URL 日志 |
-| `/github` | 用户在风险提示后开启 GitHub 备份代理 | GitHub token、备份文件 | GitHub API | 无；有 URL 日志 |
-| `/cf-api` | 一键部署主动消息后端（没开中转或中转失败时） | 用户的 Cloudflare API Token；上传的 Worker 里带新生成的主密钥、VAPID 私钥、服务端令牌 | Cloudflare API | 无；日志有账号 id |
+| `/expand-url`、`/fetch-webpage` | 聊天里发出带链接的消息（默认开，首次询问） | 用户分享的链接 | 链接本身；`/fetch-webpage` 先把完整链接发给 `r.jina.ai` | 无 |
+| `/webdav` | 网页版做 WebDAV 云备份或恢复 | 整份备份文件、WebDAV 用户名和密码 | 用户的 WebDAV 服务器 | 无 |
+| `/github` | 用户在风险提示后开启 GitHub 备份代理 | GitHub token、备份文件 | GitHub API | 无 |
+| `/cf-api` | 一键部署主动消息后端（没开中转或中转失败时） | 用户的 Cloudflare API Token；上传的 Worker 里带新生成的主密钥、VAPID 私钥、服务端令牌 | Cloudflare API | 无 |
 | `/amsg-bundle` | 一键部署 | 不带用户数据 | GitHub raw | 120 秒缓存 |
 
 代码位置：路由在 `worker/index.js:164-277`（微博）、`:897-1152` 与 `:4458-4562`（网易云）、`:1163-2782`（小红书）、`:2785-2858`（WebDAV）、`:2868-2996`（一键部署）、`:3001-3131`（链接）、`:3136-3204`（GitHub）、`:3207-3408`（Notion、飞书）、`:4118-4374`（作曲与语音）、`:4380-4420`（点单）、`:4564-4602`（搜索）。客户端调用处在 `utils/elevenLabsTts.ts:304-326`、`utils/elevenLabsStream.ts:85-88`、`utils/fishAudioTts.ts:322`、`utils/speechToText.ts:279-310`、`utils/aceStepApi.ts:26`、`utils/realtimeFetchCore.ts:80-89`、`:149-155`、`:405-410`、`utils/mcdMcpClient.ts:20`、`utils/luckinMcpClient.ts:25`、`context/MusicContext.tsx:108`、`:243-246`、`utils/friendFeedWeibo.ts:95-119`、`utils/realtimeContext.ts:115-125`、`utils/xhsMcpClient.ts:153-158`、`apps/Chat.tsx:285-292`、`utils/webpageExtractor.ts:80`、`utils/webdavClient.ts:46-47`、`utils/githubClient.ts:114-118`、`utils/cfProvision.ts:426-439`。
