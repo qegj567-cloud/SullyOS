@@ -546,7 +546,7 @@ export default function ApiSlotEditor({
           <DialogueApiFields
             value={customDraft}
             onChange={(patch) => {
-              const immediate = patch.apiType !== undefined || patch.stream !== undefined;
+              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined;
               updateCustomFields(patch, immediate);
             }}
             onUrlBlur={handleUrlBlur}

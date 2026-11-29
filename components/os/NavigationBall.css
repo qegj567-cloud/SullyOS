@@ -11,3 +11,5 @@
 .navigation-ball-panel>button:active{transform:scale(.94)}
 @keyframes navigation-panel-in{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.navigation-ball-panel{animation:none}.navigation-ball-panel>button{transition:none}}
+.floating-settings-overlay{position:absolute;inset:0;z-index:59;display:flex;align-items:center;justify-content:center;padding:calc(var(--safe-top,0px) + 12px) 12px calc(var(--safe-bottom,0px) + 12px);max-height:var(--visual-viewport-height,100dvh)}
+.floating-settings-panel{position:relative;contain:layout;display:flex;flex-direction:column;width:min(100%,44rem);height:min(100%,48rem,82dvh);overflow:hidden;border-radius:1.5rem;background:#f3f4f8;color:#334155;box-shadow:0 1rem 4rem #0f172a38;outline:none;--safe-top:0px;--safe-bottom:0px;--chrome-top:0px}

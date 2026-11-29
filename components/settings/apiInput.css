@@ -1,0 +1,7 @@
+button[data-api-secret] { text-align: start; overflow-wrap: anywhere; }
+.api-secret-dialog { position: fixed; inset: 0; margin: auto; width: min(22rem, 88vw); height: fit-content; max-height: 80dvh; overflow: auto; padding: 20px; border: 0; border-radius: 18px; color: #1e293b; background: white; color-scheme: light; }
+.api-secret-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.api-secret-dialog input { display: block; width: 100%; margin: 14px 0; padding: 10px; font-size: 16px; color: #1e293b; background: white; border: 1px solid #94a3b8; border-radius: 8px; }
+.api-secret-dialog > div { display: flex; justify-content: flex-end; gap: 8px; }
+.api-secret-dialog > div button { min-height: 40px; padding: 6px 14px; border-radius: 8px; color: #334155; background: #f1f5f9; }
+.api-secret-dialog > div button:last-child { color: white; background: #334155; }

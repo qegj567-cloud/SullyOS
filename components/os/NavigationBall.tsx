@@ -1,11 +1,14 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { NAVIGATION_SLOT_APPS, NAVIGATION_BALL_POSITION_KEY, subscribeNavigationBallPositionReset, useNavigationBallEnabled, useNavigationBallSlots, useNavigationPickerOpen } from '../../utils/navigationBall';
-import { AppID } from '../../types';
 import { Icons } from '../../constants';
 import { ArrowUUpLeft, GearSix, House, PlugsConnected, Plus, SlidersHorizontal, X } from '@phosphor-icons/react';
-import { requestSettingsFocus } from '../../utils/settingsNavigation';
-import { describeNavigationShortcut, type NavigationShortcut, type ShortcutCharacter } from '../../utils/navigationShortcuts';
+import { LocalBackLayerOffset } from '../../hooks/useLocalBackHandler';
+import FloatingSettingsPanel from '../settings/FloatingSettingsPanel';
+import { trackSettingsPanel } from '../../utils/navigationSettingsAnalytics';
+import { trackEvent } from '../../utils/analytics';
+import { trackQuickPreset } from '../../utils/apiSlotAnalytics';
+import { describeNavigationShortcut, type SettingsShortcutId, type NavigationShortcut, type ShortcutCharacter } from '../../utils/navigationShortcuts';
 import { launchNavigationShortcut } from '../../utils/navigationShortcutLaunch';
 import { clampBubblePos, resolveSafeTopInset } from '../../utils/floatingBallBounds';
 import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
@@ -134,13 +137,34 @@ export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onC
   </div>;
 }
 export default function NavigationBall() {
+  const { isLocked } = useOS();
+  return isLocked ? null : <UnlockedNavigationBall />;
+}
+
+function UnlockedNavigationBall() {
   const enabled = useNavigationBallEnabled();
   const pickerOpen = useNavigationPickerOpen();
-  const { isLocked, handleBack, closeApp, openApp, characters = [], setActiveCharacterId, addToast } = useOS();
-  const openSettingsAt = (target: 'api' | 'navigation') => { requestSettingsFocus(target); openApp(AppID.Settings); };
-  return enabled && !isLocked && !pickerOpen ? <DraggableNavigationBall onBack={handleBack} onHome={closeApp}
-    onApi={() => openSettingsAt('api')} characters={characters}
-    onShortcut={shortcut => launchNavigationShortcut(shortcut, { characters, openApp, setActiveCharacterId,
-      onMissingTarget: () => { addToast('这个角色已不存在，请重新设置槽位', 'error'); openSettingsAt('navigation'); } })}
-    onConfigure={() => openSettingsAt('navigation')} /> : null;
+  const { handleBack, closeApp, openApp, characters = [], setActiveCharacterId, addToast, apiPresets } = useOS();
+  const [panel, setPanel] = useState<SettingsShortcutId | null>(null);
+  const openSettingsPanel = (id: SettingsShortcutId) => {
+    if (id === 'chat-presets') {
+      trackQuickPreset('点击入口');
+      if (!apiPresets.length) {
+        trackQuickPreset('无预设'); addToast('请先新建聊天 API 预设', 'info'); id = 'api';
+      }
+    }
+    trackSettingsPanel(id, '点击入口');
+    if (id === 'amsg2') trackEvent('打开主动消息2.0配置');
+    setPanel(id);
+  };
+  const close = () => { if (panel) trackSettingsPanel(panel, '关闭'); setPanel(null); };
+  return <>{enabled && !pickerOpen && !panel && <DraggableNavigationBall onBack={handleBack} onHome={closeApp}
+    onApi={() => openSettingsPanel('api')} characters={characters}
+    onShortcut={shortcut => launchNavigationShortcut(shortcut, { characters, openApp, setActiveCharacterId, openSettingsPanel,
+      onMissingTarget: () => { addToast('这个角色已不存在，请重新设置槽位', 'error'); openSettingsPanel('navigation'); } })}
+    onConfigure={() => openSettingsPanel('navigation')} />}
+    {panel && <LocalBackLayerOffset.Provider value={1000}>
+      <FloatingSettingsPanel entry={panel} close={close} open={openSettingsPanel} />
+    </LocalBackLayerOffset.Provider>}
+  </>;
 }

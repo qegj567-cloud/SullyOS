@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { applyApiSecret } from '../test/helpers/apiField';
 import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -40,9 +41,9 @@ it('provides global street setup, automatically selects a pasted Key and hides i
     openLocation();expect(host.querySelector('[aria-label="定位方式"]')!.textContent).toContain('全球 · 街道地址');
     selectProvider('geoapify');expect(host.textContent).toContain('不用绑信用卡');
     const input=host.querySelector<HTMLInputElement>('[aria-label="Geoapify Key"]')!;
-    act(()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'sample-global-key');input.dispatchEvent(new Event('input',{bubbles:true}));});
-    act(()=>button('显示').click());expect(input.type).toBe('text');selectProvider('basic');
-    expect(host.querySelector<HTMLSelectElement>('[aria-label="定位方式"]')!.value).toBe('basic');selectProvider('geoapify');expect(host.querySelector<HTMLInputElement>('[aria-label="Geoapify Key"]')!.type).toBe('password');
+    applyApiSecret(input, 'sample-global-key');
+    act(()=>button('显示').click());expect(input.textContent).toBe('sample-global-key');selectProvider('basic');
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="定位方式"]')!.value).toBe('basic');selectProvider('geoapify');expect(host.querySelector<HTMLInputElement>('[aria-label="Geoapify Key"]')!.textContent).toBe('••••••••');
     expect(getCurrentPositionSmart).not.toHaveBeenCalled();expect(getUserLocationPreview).not.toHaveBeenCalled();
 });
 it('keeps attribution next to an overseas preview and clears it when the provider changes',async()=>{
@@ -56,17 +57,14 @@ it('can show a Key, switches to AMap when pasted, and hides it again after leavi
     openLocation();
     selectProvider('amap');
     const input = host.querySelector<HTMLInputElement>('[aria-label="高德 Key"]')!;
-    act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'test-amap-key');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(input.type).toBe('password');
+    applyApiSecret(input, 'test-amap-key');
+    expect(input.textContent).toBe('••••••••');
     act(() => button('显示').click());
-    expect(input.type).toBe('text'); expect(input.value).toBe('test-amap-key');
+    expect(input.textContent).toBe('test-amap-key');
     selectProvider('basic');
     expect(host.querySelector<HTMLSelectElement>('[aria-label="定位方式"]')!.value).toBe('basic');
     selectProvider('amap');
-    expect(host.querySelector<HTMLInputElement>('[aria-label="高德 Key"]')!.type).toBe('password');
+    expect(host.querySelector<HTMLInputElement>('[aria-label="高德 Key"]')!.textContent).toBe('••••••••');
     expect(onSave).not.toHaveBeenCalled(); expect(getUserLocationPreview).not.toHaveBeenCalled();
 });
 it('keeps the reason for a failed preview visible outside the folded prompt', async () => {
@@ -131,7 +129,7 @@ it('offers optional AMap with the correct Key guide and plain-language hiding ex
     expect(host.querySelector('[aria-label="高德 Key"]')).toBeNull();
     const select = host.querySelector<HTMLSelectElement>('[aria-label="定位方式"]')!;
     act(() => { select.value = 'amap'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(host.querySelector<HTMLInputElement>('[aria-label="高德 Key"]')!.type).toBe('password');
+    expect(host.querySelector<HTMLInputElement>('[aria-label="高德 Key"]')!.textContent).toBe('粘贴高德 Web服务 Key');
     expect(host.querySelector('[aria-label="Geoapify Key"]')).toBeNull();
     expect(host.querySelector<HTMLAnchorElement>('a[href*="create-project-and-key"]')).not.toBeNull();
 });

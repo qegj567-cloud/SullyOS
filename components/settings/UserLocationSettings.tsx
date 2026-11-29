@@ -1,3 +1,4 @@
+import { ApiSecretInput } from './ApiInput';
 import AwarenessSwitch from './AwarenessSwitch';
 import { LocationPinPreference } from '../chat/ChatLocationPin';
 import {CharacterLocationAudience} from './CharacterAwarenessSettings';
@@ -72,7 +73,7 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
         {value.provider === 'amap' && <div className="space-y-3">
             <label className="block text-xs font-bold text-slate-700">高德 Web服务 Key</label>
             <div className="flex items-center gap-2">
-                <input aria-label="高德 Key" type={showKey ? 'text' : 'password'} autoComplete="off" value={value.amapKey || ''} disabled={busy} onChange={event => { setMessage(''); onChange({ ...value, provider: 'amap', amapKey: event.target.value }); }} placeholder="粘贴高德 Web服务 Key" className="min-w-0 flex-1 rounded-xl border border-sky-200 bg-white p-3 text-sm" />
+                <ApiSecretInput aria-label="高德 Key" revealed={showKey} value={value.amapKey || ''} disabled={busy} onApply={next => { setMessage(''); onChange({ ...value, provider: 'amap', amapKey: next }); }} placeholder="粘贴高德 Web服务 Key" className="min-w-0 flex-1 rounded-xl border border-sky-200 bg-white p-3 text-sm" />
                 <button type="button" aria-label={showKey ? '隐藏高德 Key' : '显示高德 Key'} aria-pressed={showKey} disabled={busy} onClick={() => setShowKey(current => !current)} className="min-h-11 shrink-0 px-2 text-xs text-sky-700">{showKey ? '隐藏' : '显示'}</button>
             </div>
             <details><summary className="cursor-pointer py-2 text-xs text-sky-700">高德 Key 申请与说明</summary>
@@ -85,7 +86,7 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
         {value.provider === 'geoapify' && <div className="space-y-3">
             <label className="block text-xs font-bold text-slate-700">Geoapify API Key</label>
             <div className="flex items-center gap-2">
-                <input aria-label="Geoapify Key" type={showKey ? 'text' : 'password'} autoComplete="off" value={value.geoapifyKey || ''} disabled={busy} onChange={event => {setMessage(''); onChange({...value, provider:'geoapify', geoapifyKey:event.target.value});}} placeholder="粘贴 Geoapify Key" className="min-w-0 flex-1 rounded-xl border border-sky-200 bg-white p-3 text-sm" />
+                <ApiSecretInput aria-label="Geoapify Key" revealed={showKey} value={value.geoapifyKey || ''} disabled={busy} onApply={next => {setMessage(''); onChange({...value, provider:'geoapify', geoapifyKey:next});}} placeholder="粘贴 Geoapify Key" className="min-w-0 flex-1 rounded-xl border border-sky-200 bg-white p-3 text-sm" />
                 <button type="button" aria-label={showKey ? '隐藏 Geoapify Key' : '显示 Geoapify Key'} aria-pressed={showKey} disabled={busy} onClick={() => setShowKey(current => !current)} className="min-h-11 shrink-0 px-2 text-xs text-sky-700">{showKey ? '隐藏' : '显示'}</button>
             </div>
             <details><summary className="cursor-pointer py-2 text-xs text-sky-700">Geoapify Key 申请与说明</summary><p className="text-xs">注册免费账户，不用绑信用卡。</p>
