@@ -4120,6 +4120,10 @@ export interface FullBackupData {
     contentFavoritesIndex?: unknown;
     timestamp: number;
     version: number;
+    /** 导出这份备份时的版本通道（用于正式版恢复前的兼容性检查与提醒）。 */
+    releaseChannel?: 'stable' | 'canary';
+    /** canary 包含正式版无法安全读取的破坏性数据改动时置为 true，正式版写库前直接拦截。 */
+    canaryOnly?: boolean;
     theme?: OSTheme;
     apiConfig?: APIConfig;
     /** 查手机 App 独立 API；null/缺省时跟随聊天默认。 */

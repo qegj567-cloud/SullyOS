@@ -153,7 +153,15 @@ import { exportMcdLocal } from '../utils/mcdMcpClient';
 import { exportMcpLocal } from '../utils/mcpClient';
 import { exportHome3DLocal } from '../utils/home3DBackup';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
-import { assertSupportedSullyBackup, createImportProgressMarker, IMPORT_IN_PROGRESS_KEY, saveRestoreDamagedAssets } from '../utils/backupImportPolicy';
+import {
+  assertSupportedSullyBackup,
+  buildBackupChannelMeta,
+  createImportProgressMarker,
+  enforceCanaryBackupGate,
+  IMPORT_IN_PROGRESS_KEY,
+  isBackupImportCancelled,
+  saveRestoreDamagedAssets,
+} from '../utils/backupImportPolicy';
 import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSullyLive2DDefaults } from '../utils/builtinSullyLive2D';
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
 import { consumeCanaryFallbackNotice } from '../utils/releaseChannel';
@@ -359,6 +367,8 @@ export interface ImportSystemOptions {
    * 能判断的只有拿着文件的人，所以这里只负责把话问出去，不猜。
    */
   confirmBackendRestore?: (workerUrl: string) => boolean | Promise<boolean>;
+  /** 正式版遇到 canary 导出的备份包时，在写第一行数据库前请求用户二次确认。 */
+  confirmCanaryRestore?: () => boolean | Promise<boolean>;
 }
 
 export type ResetSystemResult =
@@ -3286,6 +3296,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await backup.dispose();
           }
       } catch (e: any) {
+          if (isBackupImportCancelled(e)) {
+              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              throw e;
+          }
           const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
           console.error('[CloudBackup] 云端恢复失败:', e ?? errMsg);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
@@ -4328,6 +4342,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // text_only 走 stripBase64（返回新树、不改原对象），直接用引用即可，省掉一次
           // 可能多达数 MB（壁纸 base64）的克隆。
           const cloneForInPlace = <T,>(v: T): T => (mode === 'text_only' ? v : deepCloneForExport(v));
+          const { privateLocalExcluded } = await import('../utils/userSpaceBackup');
 
           const backupData: Partial<FullBackupData> = {
               friendFeed: mode === 'text_only' ? stripBackupImages(await readFriendFeed()) : undefined,
@@ -4337,6 +4352,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   ? stripBackupImages(await DB.getAssetRaw('content_favorites_index_v1')) : undefined,
               timestamp: Date.now(),
               version: 3,
+              ...buildBackupChannelMeta(),
               apiConfig: (mode === 'text_only' || mode === 'full') ? apiConfig : undefined,
               checkPhoneApi: (mode === 'text_only' || mode === 'full') ? getCheckPhoneApi() : undefined,
               apiPresets: (mode === 'text_only' || mode === 'full') ? apiPresets : undefined,
@@ -4485,7 +4501,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   for (let i = 0; i < localStorage.length; i++) {
                       const key = localStorage.key(i);
                       if (!key) continue;
-                      if (key.startsWith('sullyos_')) {
+                      if (key.startsWith('sullyos_') && !privateLocalExcluded(key)) {
                           flags[key] = localStorage.getItem(key) || '';
                       }
                   }
@@ -5042,6 +5058,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (loadedZip.file('user-spaces.json')) {
                       const { importUserSpaces } = await import('../utils/userSpaceBackup');
                       const spaceManifest = JSON.parse(await loadedZip.file('user-spaces.json')!.async('string'));
+                      await enforceCanaryBackupGate(spaceManifest, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
                       const allowBackend = !importOptions.asNewUsers && backupHasBackendConnection(spaceManifest.backend) && importOptions.confirmBackendRestore
                           ? await importOptions.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
                       const imported = await importUserSpaces(loadedZip, allowBackend, { ...userSpaceWriteHooks, asNewUsers: importOptions.asNewUsers });
@@ -5085,6 +5102,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 必须发生在 restoreAssetsInPlace / DB.importFullData 之前：不受支持的第三方
           // 备份一旦命中特征就整包拒绝，不能出现“导入了一半才报错”的状态。
           assertSupportedSullyBackup(data);
+          await enforceCanaryBackupGate(data as any, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
           if (importOptions.asNewUsers) {
               showImportProgress('database', '正在迁入独立用户...', 30, { current: '整理聊天、记忆与素材关联' });
               const { importLegacyAsIndependentUser } = await import('../utils/legacyIndependentUserImport');
@@ -5375,9 +5393,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.dreamCollection && typeof data.dreamCollection === 'object') localStorage.setItem('os_dream_collection', JSON.stringify(data.dreamCollection));
           if (typeof data.gotchiAccentHue === 'string' && /^\d+$/.test(data.gotchiAccentHue)) localStorage.setItem('tama_accent_hue', data.gotchiAccentHue);
           if (data.eventNotifFlags && typeof data.eventNotifFlags === 'object') {
+              const { privateLocalExcluded } = await import('../utils/userSpaceBackup');
               for (const [key, val] of Object.entries(data.eventNotifFlags)) {
-                  // 只允许 sullyos_ 前缀，避免污染其它键
-                  if (typeof val === 'string' && key.startsWith('sullyos_') && key !== FEEDBACK_INVITATION_KEY) {
+                  // 只允许 sullyos_ 前缀且排除设备状态键（如通道选择、在飞进度等），避免污染本机状态
+                  if (typeof val === 'string' && key.startsWith('sullyos_') && key !== FEEDBACK_INVITATION_KEY && !privateLocalExcluded(key)) {
                       localStorage.setItem(key, val);
                   }
               }
@@ -5528,6 +5547,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setTimeout(() => window.location.reload(), 1500);
 
       } catch (e: any) {
+          if (isBackupImportCancelled(e)) {
+              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              throw e;
+          }
           const msg = e instanceof SyntaxError
               ? 'JSON 格式错误'
               : (e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误'));

@@ -3,6 +3,7 @@ import { listUserSpaces } from '../utils/userSpaces';
 import { errorDetails } from '../utils/errorSelfCheck';
 import { BackupMissingAssetsNotice } from '../components/BackupMissingAssetsNotice';
 import type { BackupMissingAsset } from '../utils/backupMissingAssets';
+import { isBackupImportCancelled } from '../utils/backupImportPolicy';
 import { readBackupPreferences, updateBackupPreferences } from '../utils/backupPreferences';
 import {CharacterWeatherCities} from '../components/settings/CharacterAwarenessSettings';
 import {cleanCharacterWeatherCities} from '../utils/characterWeather';
@@ -1696,6 +1697,20 @@ const Settings: React.FC = () => {
       variant: 'warning',
   });
 
+  const confirmCanaryRestore = () => requestConfirm({
+      title: '恢复来自 canary 的备份？',
+      message: (
+          <div className="space-y-2">
+              <p>这份备份导出自 <b>canary 测试通道</b>，而当前正在运行正式版。</p>
+              <p>如果备份里包含尚未合并进正式版的新功能字段，恢复后这些新字段可能暂时不显示或被忽略；确认不兼容的实验改动会在写入前自动拦截。</p>
+              <p className="text-xs text-slate-400">确定继续在正式版恢复这份备份吗？</p>
+          </div>
+      ),
+      confirmText: '继续恢复',
+      cancelText: '取消',
+      variant: 'warning',
+  });
+
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>, asNewUsers = false) => {
       const file = e.target.files?.[0];
       if (importInputRef.current) importInputRef.current.value = '';
@@ -1714,8 +1729,9 @@ const Settings: React.FC = () => {
 
       // Pass the File object directly to importSystem
       try {
-          await importSystem(file, { asNewUsers, confirmBackendRestore });
+          await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           console.error(err);
           // 只上报归类后的固定枚举：报错原文（可能含文件路径/内容片段）只留在 console
           const rawMessage = String(err?.message || '');
@@ -1946,8 +1962,9 @@ const Settings: React.FC = () => {
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmBackendRestore });
+          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console
           trackEvent('从云端恢复失败', {
               provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav',
@@ -2248,7 +2265,7 @@ const Settings: React.FC = () => {
       saveMcdToken(v);
       resetMcdSession();
       setMcdTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleMcdEnabledChange = (v: boolean) => {
       setMcdEnabledState(v);
@@ -2284,7 +2301,7 @@ const Settings: React.FC = () => {
       saveLuckinToken(v);
       resetLuckinSession();
       setLuckinTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleLuckinEnabledChange = (v: boolean) => {
       setLuckinEnabledState(v);
