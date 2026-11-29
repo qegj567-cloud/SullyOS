@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
 import type { CharacterProfile } from '../types';
@@ -35,7 +36,10 @@ function endpointFields(config: Endpoint) {
 
 /** 每次发送时从当前空间投影答疑字段。配置原件、用户档案和凭据不进入答疑正文。 */
 export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterProfile) {
-    if (!os.isDataLoaded) return { 状态: '本机设置还在载入，本轮不可判断' };
+    // 手册里标了「iOS 安装包里没有」的功能，11 号按这一项决定怎么答。
+    const platform = IS_IOS_PACKAGE ? 'iOS 安装包'
+        : Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' ? '安卓安装包' : '网页版（含添加到主屏幕）';
+    if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
     const input = loadChatInputPreferences();
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
@@ -50,6 +54,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const effectiveMain = resolveGlobalMainApi(apiConfig);
     const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
     return {
+        当前平台: platform,
         悬浮球设置入口: readFloatingSettingsUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },

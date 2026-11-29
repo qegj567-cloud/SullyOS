@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { Capacitor } from '@capacitor/core';
 import { readHelpDeskSettings } from './sullyHelpSettings';
 import type { CharacterProfile } from '../types';
 
@@ -6,6 +7,8 @@ vi.mock('./activeMsgStore', async importOriginal => {
     const actual = await importOriginal<typeof import('./activeMsgStore')>();
     return { ...actual, ActiveMsgStore: { ...actual.ActiveMsgStore, getGlobalConfig: vi.fn(async () => null) } };
 });
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), get IS_IOS_PACKAGE() { return ios.on; } }));
 const os = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
 it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私人正文或素材', async () => {
@@ -28,4 +31,20 @@ it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私�
     const unknown = await readHelpDeskSettings(os, { ...char, dateStyleConfig: { style: 'PRIVATE_STYLE' }, dateObserve: { style: 'PRIVATE_STYLE' } } as any);
     expect(JSON.stringify(unknown)).not.toContain('PRIVATE');
     expect((await readHelpDeskSettings(os)).指定角色设置).toEqual(expect.any(String));
+});
+
+it('Sully-11 的设置摘要写明当前平台：网页版、安卓安装包或 iOS 安装包', async () => {
+    const native = vi.spyOn(Capacitor, 'isNativePlatform');
+    const platform = vi.spyOn(Capacitor, 'getPlatform');
+    try {
+        native.mockReturnValue(false); platform.mockReturnValue('web');
+        expect((await readHelpDeskSettings(os)).当前平台).toBe('网页版（含添加到主屏幕）');
+        native.mockReturnValue(true); platform.mockReturnValue('android');
+        expect((await readHelpDeskSettings(os)).当前平台).toBe('安卓安装包');
+        ios.on = true; platform.mockReturnValue('ios');
+        expect((await readHelpDeskSettings(os)).当前平台).toBe('iOS 安装包');
+        expect((await readHelpDeskSettings({ ...os, isDataLoaded: false })).当前平台).toBe('iOS 安装包');
+    } finally {
+        ios.on = false; native.mockRestore(); platform.mockRestore();
+    }
 });

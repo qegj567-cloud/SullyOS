@@ -457,3 +457,22 @@ it('offers a usable referral if the model repeats a lookup after its last turn',
     expect(answer).toContain('糯糯糯糯五');
     expect(answer).not.toContain('[[查手册');
 });
+
+it('tells the model how to use the current platform only when the settings summary is attached', async () => {
+    const transport = vi.mocked(safeFetchJson);
+    transport.mockClear();
+    transport.mockResolvedValue({ choices: [{ message: { content: '这个安装包里没有邮局。' } }] });
+    const ask = (settings: any, scope = automaticScope) => askSullyHelpDesk(
+        { baseUrl: 'https://example.test/v1', model: 'test-model', apiKey: '' },
+        buildHelpDeskKnowledge([], []), [{ role: 'user', content: '邮局在哪？' }],
+        settings, new AbortController().signal, scope,
+    );
+    const sent = (call: number) => JSON.parse(transport.mock.calls[call][1]!.body as string).messages[0].content as string;
+    await ask({ 当前平台: 'iOS 安装包' });
+    expect(sent(0)).toContain('用户在 iOS 安装包时，手册写着「iOS 安装包里没有」的功能，直接说明这个安装包里没有');
+    expect(sent(0)).toContain('在网页版或安卓安装包时照常回答，不提 iOS 的差异');
+    expect(sent(0)).toContain('"当前平台":"iOS 安装包"');
+    await ask(null);
+    expect(sent(1)).not.toContain('「当前平台」');
+    transport.mockReset();
+});
