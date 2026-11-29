@@ -237,3 +237,60 @@ describe('公开装扮库：真实 SQL、审批和快照边界',()=>{
     expect((await f.api('/submissions','author',{metadata:{...metadata,allowPublicListing:false},package:pack})).status).toBe(201);
   });
 });
+
+
+describe('作者撤回待审版本',()=>{
+  it('首投撤回后退出审核队列，保留原件关联并可以重新送审',async()=>{
+    const f=await fixture(),one=await f.submit();
+    expect((await f.api(`/submissions/${one.id}/withdraw`,'author',{expectedRevision:one.revision})).status).toBe(200);
+    expect((await f.api('/submissions?status=pending','author')).value.submissions).toHaveLength(0);
+    const withdrawn=(await f.api('/submissions?status=withdrawn','author')).value.submissions[0];
+    expect(withdrawn).toMatchObject({status:'withdrawn',pendingRevision:null,latestRevision:one.revision,publishedRevision:null,shareCode:null});
+    expect((await f.api(`/admin/revisions/${one.revision}/review`,'admin',{decision:'approved',note:''})).status).toBe(409);
+    const next=await f.submit(metadata,one.id,one.revision);
+    expect(next.revision).not.toBe(one.revision);
+    await f.approve(next.revision);
+  });
+  it('撤回更新保留已发布文件、协议、分享码和静态目录',async()=>{
+    const f=await fixture(),one=await f.submit();await f.approve(one.revision);await f.fire();
+    const before=f.snapshot(),entry=before.entries[0];
+    const next=await f.submit({...metadata,message:'待审新协议'},one.id,one.revision);
+    const result=await f.api(`/submissions/${one.id}/withdraw`,'author',{expectedRevision:next.revision});
+    expect(result.status).toBe(200);
+    expect((await f.api('/shares/'+entry.code)).value.metadata.message).toBe(metadata.message);
+    expect((await f.api('/shares/'+entry.code+'/file?revision='+one.revision)).value).toEqual(pack);
+    expect(f.snapshot()).toEqual(before);
+    expect((await f.api('/submissions','author')).value.submissions[0]).toMatchObject({publishedRevision:one.revision,latestRevision:next.revision,pendingRevision:null,status:'withdrawn',shareCode:entry.code});
+  });
+  it.each(['approved','rejected'])('管理员先处理成 %s 后撤回不能改变结果',async decision=>{
+    const f=await fixture(),one=await f.submit();
+    expect((await f.api(`/admin/revisions/${one.revision}/review`,'admin',{decision,note:'审核结果'})).status).toBe(200);
+    expect((await f.api(`/submissions/${one.id}/withdraw`,'author',{expectedRevision:one.revision})).status).toBe(409);
+    expect((await f.api('/submissions','author')).value.submissions[0].status).toBe(decision);
+  });
+  it('拒绝未登录、其他作者、管理员、错误版本和删除后的操作',async()=>{
+    const f=await fixture(),one=await f.submit();const path=`/submissions/${one.id}/withdraw`,body={expectedRevision:one.revision};
+    expect((await f.api(path,undefined,body)).status).toBe(401);
+    expect((await f.api(path,'stranger',body)).status).toBe(409);
+    expect((await f.api(path,'admin',body)).status).toBe(403);
+    expect((await f.api(path,'author',{})).status).toBe(400);
+    expect((await f.api(path,'author',{expectedRevision:'f'.repeat(32)})).status).toBe(409);
+    expect((await f.api('/submissions','author')).value.submissions[0].status).toBe('pending');
+    expect((await f.api('/submissions/'+one.id,'author',undefined,'DELETE')).status).toBe(200);
+    expect((await f.api(path,'author',body)).status).toBe(409);
+  });
+  it('重复撤回和旧页面重试不能撤回之后提交的新版本',async()=>{
+    const f=await fixture(),one=await f.submit();const path=`/submissions/${one.id}/withdraw`,body={expectedRevision:one.revision};
+    expect((await f.api(path,'author',body)).status).toBe(200);
+    expect((await f.api(path,'author',body)).status).toBe(409);
+    const next=await f.submit(metadata,one.id,one.revision);
+    expect((await f.api(path,'author',body)).status).toBe(409);
+    expect((await f.api('/submissions','author')).value.submissions[0]).toMatchObject({status:'pending',pendingRevision:next.revision});
+  });
+  it('事务失败时不会留下已撤回但仍在待审队列的半完成状态',async()=>{
+    const f=await fixture(),one=await f.submit();
+    f.db.exec("CREATE TRIGGER fail_withdraw BEFORE UPDATE OF pending_revision ON submissions WHEN NEW.pending_revision IS NULL BEGIN SELECT RAISE(ABORT,'test rollback'); END");
+    expect((await f.api(`/submissions/${one.id}/withdraw`,'author',{expectedRevision:one.revision})).status).toBe(500);
+    expect((await f.api('/submissions','author')).value.submissions[0]).toMatchObject({status:'pending',pendingRevision:one.revision});
+  });
+});
