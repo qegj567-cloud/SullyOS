@@ -937,6 +937,8 @@ const NETEASE_CACHE_TTL = {
   //   recommend/songs, personal_fm, daily_signin, check/music
 };
 
+const NETEASE_PER_ACCOUNT_CACHE = new Set(['song/url', 'playlist/detail', 'playlist/track/all']);
+
 // 已知 action → 真实上游路径的特例映射（大多数 api-enhanced 路径和 action 同名，
 // 下面只处理名字不同 / 有特殊参数的那几个）。
 const NETEASE_ACTION_REWRITE = {
@@ -4483,8 +4485,9 @@ export default {
       // ── 边缘缓存: 对公共数据(歌词/搜索/song/url 等) 命中直接返回 ──
       const edgeCache = (typeof caches !== 'undefined' && caches && caches.default) ? caches.default : null;
       const ttl = NETEASE_CACHE_TTL[action] || 0;
-      // song/url 受具体账号会员等级影响 → 按凭据单向摘要隔离分桶；其余公共接口用 anon 共享缓存
-      const cookieBucket = action === 'song/url'
+      // song/url 受具体账号会员等级影响；歌单详情带登录凭据时能读到账号自己的私密歌单，
+      // 共用缓存会让知道歌单 id 的其他人命中。这三个按凭据单向摘要隔离分桶，其余公共接口用 anon 共享缓存
+      const cookieBucket = NETEASE_PER_ACCOUNT_CACHE.has(action)
         ? await hashNeteaseCookieBucket(cookie)
         : 'anon';
       const cacheKey = (edgeCache && ttl > 0) ? buildCacheKey(action, body, cookieBucket) : null;
