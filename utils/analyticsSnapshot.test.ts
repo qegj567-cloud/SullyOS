@@ -10,7 +10,11 @@
  * 然后扫整份上报，一个片段都不许出现。这样以后谁加了新字段忘了收敛，
  * 不用改测试也会被抓到——逐字段断言做不到这一点。
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
 it('陪伴快照只报固定选项，场景正文与私人预设名称不会外发', () => {
     const char = { id: 'c', dateActionChoicesEnabled: true, dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
         dateExtraPresets: [{ id: 'PRIVATE_ID', name: 'PRIVATE_NAME', content: 'PRIVATE_TEXT', experience: { extra: 'PRIVATE_PACKAGE' } }],
@@ -733,8 +737,10 @@ it('3D 家园快照只输出档位与内置配色，不泄漏用户内容',()=>{
  for(const secret of Object.values(POISON))expect(JSON.stringify([appearance,chars])).not.toContain(secret);
 });
 
-it('连续使用提醒只报开/关，默认开', () => {
+it('连续使用提醒只在 iOS 安装包里上报，只报开/关，默认开', () => {
     localStorage.removeItem('os_usage_reminder_v1');
+    expect('连续使用提醒' in collectFeatureFlags(poisonedSources())).toBe(false);
+    ios.on = true;
     expect(collectFeatureFlags(poisonedSources()).连续使用提醒).toBe('开');
     localStorage.setItem('os_usage_reminder_v1', 'off');
     expect(collectFeatureFlags(poisonedSources()).连续使用提醒).toBe('关');
@@ -743,6 +749,7 @@ it('连续使用提醒只报开/关，默认开', () => {
     expect(flags.连续使用提醒).toBe('开');
     expectNoLeak(flags);
     localStorage.removeItem('os_usage_reminder_v1');
+    ios.on = false;
 });
 
 it('original-photo notice preference reports only a fixed enum', () => {

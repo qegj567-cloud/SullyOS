@@ -3327,7 +3327,8 @@ const Settings: React.FC = () => {
             </section>
         )}
 
-        <SettingsSection
+        {/* 连续使用提醒只在 iOS 安装包里有，见 docs/in-use-notices.md */}
+        {IS_IOS_PACKAGE && <SettingsSection
             title="使用提醒"
             icon={
                 <div className="p-2 bg-slate-100/60 rounded-xl text-slate-500">
@@ -3354,7 +3355,7 @@ const Settings: React.FC = () => {
                     <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-slate-500"></div>
                 </label>
             </div>
-        </SettingsSection>
+        </SettingsSection>}
 
         {/* ───────── 使用统计 ─────────
             只在配了统计环境变量的构建里显示。自部署实例本来就一个统计请求都不发，

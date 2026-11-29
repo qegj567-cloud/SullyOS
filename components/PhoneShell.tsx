@@ -1180,7 +1180,7 @@ const PhoneShell: React.FC = () => {
 
        {/* Global error dialog (长报错走它, 替代单行 toast) */}
        <RecalledSoundNotice />
-       <UsageReminder />
+       {IS_IOS_PACKAGE && <UsageReminder />}
        <ErrorDialog
          isOpen={!!errorDialog}
          title={errorDialog?.title ?? ''}
