@@ -62,13 +62,14 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮都是不可执行�
 | 数据 | 保存时怎么保留 | 实现 |
 |---|---|---|
 | 桌面图标顺序 | 小红书两个 App 留在存储顺序里原来的格子上 | `launcherOrderForSave`（`utils/packageHiddenEntries.ts`） |
+| 桌面坐标布局 | 小红书两个 App 带着原来的页号和格子写回存储，回到网页版优先占回原位 | `mergeLayoutForSave`（`utils/launcherLayout.ts`） |
 | 悬浮球快捷导航 | 只写改动的那一格，其余格子按存储原值写回 | `setNavigationBallSlot`（`utils/navigationBall.ts`） |
 | 音乐播放队列 | 网易云歌留在原位置，本地歌那几格换成现在的；没在放本地歌时仍指向原来那首 | `saveState`（`context/MusicContext.tsx`） |
 | 哔哔接话任务 | 挂在微博帖子上的任务不因「帖子看不到」被标记结束 | `prepareFriendFeedEmotionTask`（`utils/friendFeedEmotion.ts`） |
 | 彼方自动活动排除项 | 「恢复全部可去」不清掉邮局的排除项 | `VRActivityRestrictions`（`apps/vrWorld/VRActivityPicker.tsx`） |
 | 实时感知里的小红书配置 | 保存时不写这两项；存储与备份导出用原值 | `gateXhsForPackage`、`updateRealtimeConfig` |
 
-从没保存过桌面顺序的用户，在 iOS 包里第一次重排后，小红书两个 App 回到网页版时排在末尾：存储里本来就没有它们的位置可以保留。
+从没保存过桌面顺序的用户，在 iOS 包里第一次重排后，小红书两个 App 回到网页版时排在末尾：存储里本来就没有它们的位置可以保留。桌面坐标布局同理，第一次在 iOS 包里整理桌面时存储里还没有它们的坐标，回到网页版后它们补到从第一页起的第一个空位。
 
 新增「按这份构建过滤列表再保存」或「看不到就当失效清理」的代码时按同样的方式处理，并在 `utils/iosPackageRoundTrip.test.ts` 或对应功能的 iOS 测试里加一条往返用例。
 
