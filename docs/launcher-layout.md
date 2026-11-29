@@ -2,7 +2,7 @@
 
 默认皮肤和动森皮肤的主屏（`apps/Launcher.tsx`）是一张按页排列的坐标网格。App 图标和桌面组件各占一块格子，用户长按进入整理模式后可以把它们拖到任意页的任意空位。布局模型全部是纯函数，放在 `utils/launcherLayout.ts`，测试在 `utils/launcherLayout.test.ts`。
 
-改桌面的排布逻辑、存储字段、DOM 结构，或者往桌面加组件之前，先读这份。
+改桌面的排布逻辑、存储字段、DOM 结构之前，先读这份。组件本身（有哪些、实例和设置怎么存、取数、模板组件、组件样式）见 [`launcher-widgets.md`](./launcher-widgets.md)。
 
 ## 数据长什么样
 
@@ -13,8 +13,9 @@
   "launcherLayouts": {
     "portrait": {
       "items": [
-        { "id": "widget:clock", "page": 0, "col": 0, "row": 0 },
+        { "id": "widget:clock", "page": 0, "col": 0, "row": 0, "w": 2, "h": 2 },
         { "id": "music", "page": 0, "col": 0, "row": 3 },
+        { "id": "widget:chatPreview#k3x9a", "page": 1, "col": 0, "row": 0 },
         { "id": "widget:calendar", "page": 2, "col": 0, "row": 0 }
       ]
     }
@@ -22,14 +23,15 @@
 }
 ```
 
-每个条目只有四个字段：`id`、页号 `page`、左上角所在的列 `col` 和行 `row`，都从 0 开始。`id` 有两种写法：
+每个条目有页号 `page`、左上角所在的列 `col` 和行 `row`（都从 0 开始），和一个 `id`。`id` 有三种写法：
 
 - App 直接用 `AppID` 的值，比如 `"music"`、`"gallery"`。
-- 组件用 `widget:` 前缀，比如 `"widget:clock"`。全部组件 id 列在 `LAUNCHER_WIDGET` 里。
+- 组件的默认实例用 `widget:<种类>`，比如 `"widget:clock"`。这样的 id 只有九个，列在 `LAUNCHER_WIDGET` 里。
+- 从组件库加出来的组件实例用 `widget:<种类>#<后缀>`，比如 `"widget:chatPreview#k3x9a"`。写法和实例的设置存在哪见 [`launcher-widgets.md`](./launcher-widgets.md)。
 
-条目占几格不存进数据，由代码按 id 和方向算出来（`itemSize`）。这样以后调整某个组件的默认大小，不需要迁移已存的数据；变大后越界或和别人重叠的条目，会在读取时被补到空位上。
+组件条目还可以带 `w`、`h`：用户在这个方向上给它选了非默认的尺寸。等于这个方向的默认尺寸时不写，App 条目从来不写。默认尺寸由种类表给出，所以以后调整某种组件的默认大小，不需要迁移已存的数据；变大后越界或和别人重叠的条目，会在读取时被补到空位上。
 
-上面例子里没有 `landscape`，表示横屏还没单独整理过，读取时跟着竖屏走（见下文）。
+上面例子里的时钟选了 2 × 2，其余组件都是默认尺寸。例子里没有 `landscape`，表示横屏还没单独整理过，读取时跟着竖屏走（见下文）。
 
 ## 网格与占格
 
@@ -38,31 +40,19 @@
 | 竖屏 | 4 × 6 |
 | 横屏 | 8 × 4 |
 
-| 条目 | id | 竖屏占格 | 横屏占格 |
-|---|---|---|---|
-| App 图标 | AppID 的值 | 1 × 1 | 1 × 1 |
-| 时钟 | `widget:clock` | 4 × 2 | 4 × 2 |
-| 角色卡 | `widget:character` | 4 × 1 | 4 × 1 |
-| 今日日程 | `widget:schedule` | 4 × 2 | 4 × 2 |
-| 正在播放 | `widget:music` | 2 × 2 | 2 × 2 |
-| 方图（`dsq` 槽位） | `widget:image` | 2 × 2 | 2 × 2 |
-| 左上装饰图（`tl` 槽位） | `widget:imageTL` | 2 × 2 | 2 × 2 |
-| 右上装饰图（`tr` 槽位） | `widget:imageTR` | 2 × 2 | 2 × 2 |
-| 宽图（`wide` 槽位） | `widget:imageWide` | 4 × 2 | 4 × 2 |
-| 时光契约月历 | `widget:calendar` | 4 × 6 | 4 × 4 |
-| 不认识的 id | — | 1 × 1 | 1 × 1 |
+App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds.ts` 的种类表里，第一个是默认尺寸，完整的清单见 [`launcher-widgets.md`](./launcher-widgets.md) 的「组件清单」。横屏另有一套尺寸的组件（月历竖屏 4 × 6、横屏 4 × 4）在种类表里单独写横屏那套；某个尺寸在这个方向的网格里放不下时，这个方向就不提供它（`widgetSizesFor`）。条目实际占几格由 `itemSize` 按条目自带的 `w`、`h` 给出，没带的按 1 × 1。
 
 列数和行数是固定常量（`LAUNCHER_GRID`）。已存的坐标是按这两个数写下的，改了它们，原来的坐标就对不上了，所以要改必须同时配一次数据迁移。
 
 格子在屏幕上的大小随页面变化。竖屏 6 行平分页面高度，页面本身不做纵向滚动：一旦每页能竖着滚，手指在桌面上一划就容易被纵向滚动吃掉，横划翻页会变涩。横屏每行至少 6rem，屏幕矮放不下时，这一页可以纵向滚动。
 
-哪些组件「当前可用」由 `availableLauncherWidgets` 决定：时钟、角色卡、日程、月历一直可用；正在播放和方图看 `launcherMusicVisible`、`launcherImageVisible`（没设置时算开着）；三张装饰图看 `launcherWidgets` 对应槽位里有没有图。不可用的组件不渲染、不占格。
+哪些组件「当前可用」由 `availableLauncherWidgets` 决定。默认实例：时钟、角色卡、日程、月历默认可用；正在播放和方图看 `launcherMusicVisible`、`launcherImageVisible`（没设置时算开着）；三张装饰图看 `launcherWidgets` 对应槽位里有没有图；再去掉 `launcherRemovedWidgets` 里列出的。之后按对象键的顺序接上 `launcherWidgetInstances` 里带 `#`、种类认识的实例。种类不认识的实例（比如模板被删了，或者来自别的构建）不算可用。不可用的组件不渲染、不占格。
 
 ## 一个方向的布局是怎么得出来的
 
 入口是 `resolveLauncherLayout`，每次渲染都算一遍，不写回存储。
 
-**这个方向存过**（`launcherLayouts.<方向>.items` 是数组）：按存储顺序逐条检查，id 当前可用、没越界、不和已放下的条目重叠，就保留原位。其余可用的条目（越界的、重叠的、重复的、字段不合法被丢掉的，以及存储里根本没有的，比如新上线的 App）依次放进「从第 0 页起、逐行从左到右找到的第一个放得下的位置」。补位时组件排在 App 前面，让大块先占位、图标再填缝。最后去掉没有条目的页。当前不可用的 id 不出现在结果里，但也不从存储里删（见「保存」一节）。
+**这个方向存过**（`launcherLayouts.<方向>.items` 是数组）：先定每个组件条目的尺寸，存着的 `w`、`h` 在这个方向的可选尺寸里就沿用，不在（没写、只写了一边、不是正整数、不是可选尺寸）就用这个方向的默认尺寸；结果里每个组件条目都带 `w`、`h`。再按存储顺序逐条检查，id 当前可用、没越界、不和已放下的条目重叠，就保留原位。其余可用的条目（越界的、重叠的、重复的、字段不合法被丢掉的，以及存储里根本没有的，比如新上线的 App）依次放进「从第 0 页起、逐行从左到右找到的第一个放得下的位置」。补位时组件排在 App 前面，让大块先占位、图标再填缝。最后去掉没有条目的页。当前不可用的 id 不出现在结果里，但也不从存储里删（见「保存」一节）。
 
 这套归一化要对任何输入都不出错。外观预设和美化分享带的是整份主题，布局可能来自别的构建、带着这里不认识的 id、坐标越界或互相重叠；测试里有一组脏数据和随机输入的用例钉住这一点。
 
@@ -74,9 +64,9 @@
 - 第 3 页起：每页 8 个 App。
 - 最后单独一页：月历。
 
-没有条目的页会去掉。没整理过的老用户每次打开都是实时推出来的，存储里什么都不落。
+推的时候只摆默认实例，组件用种类表里的默认尺寸。推完再按上面的归一化走一遍，把用户从组件库加的 `#` 实例补到从第 0 页起的第一个空位；只有默认实例时这一步什么都不改。没有条目的页会去掉。没整理过的用户每次打开都是实时推出来的，存储里什么都不落；加组件时布局会当场存下来（见「整理模式」）。
 
-**横屏没存过**：取竖屏那份（存过的就用存的，没存过就用推出来的），按阅读顺序（页 → 行 → 列）逐个流式排进横屏网格。用户在横屏下第一次成功拖放之后，横屏才有自己的一份，从此两边互不影响。
+**横屏没存过**：取竖屏那份（存过的就用存的，没存过就用推出来的），按阅读顺序（页 → 行 → 列）逐个流式排进横屏网格（`flowLayout`）。组件在竖屏选的尺寸在横屏也可选就沿用，否则用横屏的默认尺寸。用户在横屏下第一次成功拖放之后，横屏才有自己的一份，从此两边互不影响。
 
 横竖屏各存一份，是因为坐标绑定了列数，同一份坐标没法同时适配 4 列和 8 列。各存一份就不需要规定「换方向时怎么重排」，两边都能完全按自己的意思摆。
 
@@ -99,19 +89,27 @@
 
 底栏图标只能在底栏内部排序，拖到另一个底栏图标上就插到那个位置，存在 `launcherDockOrder`。底栏和网格之间不能互拖。
 
-音乐和方图两个组件在整理模式下右上角有「删除」，点了把对应的显隐开关设为关，组件当场从桌面消失；在「外观」里重新勾上「显示…组件」就能加回来。没有角色时日程卡不显示内容但照样占格，整理模式下显示一个虚线占位方便拖动。
+整理期间还能管组件本身，这几个操作都在 [`launcher-widgets.md`](./launcher-widgets.md) 里讲规则，这里只说它们怎么落到布局上：
+
+- **加组件**：提示条上的「组件」打开组件库，点某个组件的某个尺寸就加到桌面。新条目从当前页起找第一个放得下的位置，本页放不下往后找，都没有就开新的一页（`addLayoutItem`），然后翻到那一页。加回一个被移除过的默认组件时，先试它原来的格子，原格子被占了就落在原来那一页第一个放得下的位置。实例表和布局在同一次 `updateTheme` 里写，分两次写会有「实例已经在主题里、布局里还没它」的中间态，归一化会先把它补到别处。
+- **换尺寸、改设置**：能换尺寸或有设置项的组件，左上角有「设置」，打开组件的设置面板。换尺寸时左上角不动能放下就原地变，否则在同一页里找第一个放得下的位置（`resizeLayoutItem`）；同一页放不下就提示「这一页放不下这个尺寸」，什么都不改。
+- **移除**：能移除的组件右上角有「删除」，单击生效，照片组件里放了图时先确认。1 × 1 的格子放不下两个按钮，有「设置」时只留它，删除在设置面板里。移除后组件当场从工作布局里消失。
+
+没有角色时日程卡不显示内容但照样占格，整理模式下显示一个虚线占位方便拖动。没在注册表里登记组件的种类也一样：平时不画，整理模式下画一个带名字的虚线占位。
 
 整理中转了屏幕方向，会换成另一个方向的布局接着整理；之前那个方向放下过的改动已经存过了。
 
-使用统计：长按进入时报「进入桌面整理模式」，点「完成」时报「完成桌面整理」，带挪了什么、哪个方向、有没有弹回这几个固定取值的属性。拖动本身不发事件。口径见 [`analytics.md`](./analytics.md) 的「桌面」一组。
+组件库面板和组件设置面板打开时，Android 返回键和悬浮球「上一级」先关面板（层级 30），不直接退出整理模式。点「完成」时两个面板一起关。
+
+使用统计：长按进入时报「进入桌面整理模式」，点「完成」时报「完成桌面整理」，带挪了什么、哪个方向、有没有弹回，以及有没有加过、移除过组件、换过尺寸、改过设置这几个固定取值的属性。打开组件库、添加组件另有事件。拖动本身不发事件。口径见 [`analytics.md`](./analytics.md) 的「桌面」一组。
 
 ## 保存时写哪些字段
 
-每次成功放下一个网格条目都会立刻保存当前方向；点「完成」时，如果这次整理里放下过，再存一次去掉空页之后的结果。从没成功放下过就什么都不写，用户继续用实时推出来的布局。
+每次成功放下一个网格条目、加一个组件或换一次尺寸，都会立刻保存当前方向；点「完成」时，如果这次整理里有过这几种改动，再存一次去掉空页之后的结果。一样都没做过就什么都不写，用户继续用实时推出来的布局。移除组件只写主题里的开关和实例表，布局里的坐标留着（`#` 实例连同两个方向的坐标一起删，见 `launcher-widgets.md`）。
 
 保存时写的内容：
 
-- **`launcherLayouts.<当前方向>`**：经过 `mergeLayoutForSave` 合并的布局。存储里那些这个环境看不见的条目（iOS 包没有的小红书两个 App、非开发模式下看不到的开发用 App、被删除的音乐或方图组件、别的构建带来的不认识的 id）原样带着原来的坐标写回，排在前面；回到能看见它们的环境时，它们优先回到原来的格子，原来格子上后来放的东西被挪到第一个空位。另一个方向那份原样保留。对应的 iOS 往返用例在 `utils/iosPackageRoundTrip.test.ts`，规则见 [`ios-package.md`](./ios-package.md) 的「数据往返无损」。
+- **`launcherLayouts.<当前方向>`**：经过 `mergeLayoutForSave` 合并的布局。看得见的组件条目尺寸等于这个方向的默认尺寸时去掉 `w`、`h`。存储里那些这个环境看不见的条目（iOS 包没有的小红书两个 App、非开发模式下看不到的开发用 App、被移除的默认组件、种类不认识的组件实例、别的构建带来的不认识的 id）原样带着原来的坐标和存着的 `w`、`h` 写回，排在前面；回到能看见它们的环境时，它们优先回到原来的格子，原来格子上后来放的东西被挪到第一个空位。另一个方向那份原样保留。对应的 iOS 往返用例在 `utils/iosPackageRoundTrip.test.ts`，规则见 [`ios-package.md`](./ios-package.md) 的「数据往返无损」。
 - **`launcherAppOrder`（只在竖屏保存时）**：竖屏布局里的 App 按阅读顺序排成一列写进去（`layoutAppOrder`，再经 `launcherOrderForSave` 在 iOS 包里把小红书两个 App 放回原位）。同一网址下的不同版本通道共用一份数据，还没有坐标布局的旧版本代码只认这个字段，写上它，用户切回旧版本时图标顺序大体一致。反方向不成立：一旦有了 `launcherLayouts`，旧版本里再调的图标顺序，新版本不会采用。
 
 `updateTheme`（`context/OSContext.tsx`）里有一道闸 `resetLayoutsForLegacyOrder`：传进来的更新带 `launcherAppOrder` 却不带 `launcherLayouts` 时，把 `launcherLayouts` 整个清掉（两个方向都清）。恢复备份走的是 `updateTheme(备份里的主题)`，不含坐标布局的旧备份只带图标顺序；没有这道闸，本机已有的坐标布局会盖住备份里的顺序，恢复看起来没生效。桌面自己保存竖屏布局时两个键总是一起传，不受影响；备份里两个键都没有时，本机布局保持不变。
@@ -136,18 +134,30 @@
 | `scripts/test-desktop-preview.cjs` | 预览页数至少 4 页、每次只显示一个 `.launcher-pages > div` |
 | `scripts/test-time-contract.mjs` | 把 `.launcher-pages` 滚到最右，默认布局下月历在最后一页 |
 | `utils/launcherChatScrollPerf.test.ts` | 读源码断言：竖屏页面不纵向滚动、网格高度等于页面且各行平分；横屏页面可纵向滚动、行有最小高度；横屏样式挂在 `data-launcher-orientation` 下、不用方向媒体查询 |
-| `utils/launcherWidgetsBlobRef.test.ts` | 读源码断言：装饰图和方图用 `TokenImg` 渲染、桌面上唯一的裸 `<img>` 是自由贴纸 |
+| 用户的组件样式 CSS、「桌面组件样式」制作器的示例预览（`features/collaboration/makers.ts`） | 格子上的 `sully-widget`、`data-widget-kind`、`data-widget-size`，卡片和部件的 `sully-widget-*` 类名、`data-widget-look`；示例预览照着真实 DOM 手写了一份 |
+| `utils/launcherWidgetsBlobRef.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：装饰图和方图用 `TokenImg` 渲染、桌面上唯一的裸 `<img>` 是自由贴纸 |
+| `utils/launcherLayout.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：每一处 `trackEvent` 逐字列在白名单里，「完成桌面整理」只在 `finishLayoutEditing` 里报 |
+| `utils/launcherWidgetData.test.ts` | 读 `WidgetCard.tsx` 和 `widgets/` 下的组件：没有裸 `<img>` |
+| `utils/launcherWidgetCss.test.ts` | 读 `components/launcher/` 下全部 `.tsx`：用到的 `sully-widget-*` 类名都在可用选择器清单里，`WidgetLook` 的取值和清单一致 |
+| `utils/launcherWidgetTemplate.test.ts` | 读 `TemplateWidgetFrame.tsx`：`sandbox` 只有同源一项，文件里不出现其他沙盒权限名 |
+| `utils/collaborationMakers.test.ts` | 读 `CollaborationWindow.tsx` 和 `CustomWidgetManager.tsx`：模板只经 `TemplateWidgetFrame` 预览 |
+| `utils/launcherPhotoWidget.test.ts` | 读 `widgets/PhotoWidget.tsx`：选图压缩后存成令牌 |
 
 预览走 `renderToStaticMarkup`，不跑副作用，所以桌面上新加的逻辑不能依赖 effect 才能把内容排出来。
 
 ## 加一个新组件要动哪几处
 
-1. `utils/launcherLayout.ts`：在 `LAUNCHER_WIDGET` 里加 id；在 `WIDGET_SIZE` 里登记大小（横竖屏大小不同就像月历那样在 `itemSize` 里单独判断）；在 `availableLauncherWidgets` 里决定它什么时候可用，排在列表里的位置决定一次补进多个条目时谁先占位。
-2. 同一文件的 `deriveLegacyPortraitLayout`：决定没整理过的用户看到它在哪。这一步不能漏：没存过布局的竖屏只放这里显式列出的组件，不在这里加，没整理过的用户在竖屏和横屏都看不到它。存过布局的用户由归一化自动补到第一个空位。
-3. `apps/Launcher.tsx` 的 `widgetContent` 表里加一项，内容单独包一层 `useMemo`、只依赖它自己用到的数据。每个格子由 `React.memo` 的 `LauncherGridCell` 渲染，传给它的东西引用不稳定的话，翻页和拖动时整页条目都会跟着重渲染。2 × 2 的方块组件包进 `SquareSlot`，它会在格子里取最大的居中正方形；可以删除的组件给 `SquareSlot` 传删除按钮的标签和回调。组件内容要撑满父元素（`w-full h-full`），点击打开 App 之类的动作在整理模式下要跳过。
-4. 需要显隐开关的：在 `OSTheme`（`types.ts`）加字段，在外观设置里加开关，`availableLauncherWidgets` 读它，`Launcher.tsx` 里 `availableIds` 和 `resolvedLayout` 的依赖列表补上这个字段。
-5. 测试：`utils/launcherLayout.test.ts` 的「组件可用性」用例按完整列表断言，要跟着改；加新组件的推出位置和占格用例。
-6. 文档：更新本文的占格表，以及 [`sully-11-handbook.md`](./sully-11-handbook.md) 的「桌面」一区。
+加一种新的内置组件，按 [`launcher-widgets.md`](./launcher-widgets.md) 的「加一个新的内置组件要动哪几处」做。新组件只以 `#` 实例存在，用户从组件库加，布局这边不用改。
+
+只有要让一个组件开箱就出现在每个人的桌面上（成为默认实例）时，才要动布局：
+
+1. `utils/launcherLayout.ts`：在 `LAUNCHER_WIDGET` 里加 id；在 `availableLauncherWidgets` 里决定它什么时候可用，排在列表里的位置决定一次补进多个条目时谁先占位；在 `removeWidgetPatch` 和 `addWidgetPatch` 里确认它的移除和加回走哪条路。
+2. 同一文件的 `deriveLegacyPortraitLayout`：决定没整理过的用户看到它在哪。没存过布局的竖屏只放这里显式列出的默认实例，不在这里加，没整理过的用户在竖屏和横屏都看不到它。存过布局的用户由归一化自动补到第一个空位。
+3. 需要显隐开关的：在 `OSTheme`（`types.ts`）加字段，在外观设置里加开关，`availableLauncherWidgets` 读它，`Launcher.tsx` 里 `availableIds` 和 `resolvedLayout` 的依赖列表补上这个字段。
+4. 测试：`utils/launcherLayout.test.ts` 的「组件可用性」用例按完整列表断言，要跟着改；加它的推出位置用例。
+5. 文档：更新 `launcher-widgets.md` 的组件清单和实例模型，以及 [`sully-11-handbook.md`](./sully-11-handbook.md) 的「桌面」一区。
+
+每个格子由 `React.memo` 的 `LauncherGridCell` 渲染，传给它的东西都是稳定引用或原始值。往格子上加新的 props 时保持这一点，否则翻页和拖动时整页条目都会跟着重渲染。
 
 新加的 App 不用改这里：它出现在 `INSTALLED_APPS` 里就会进网格。没整理过的用户按图标顺序排在末尾；整理过的用户，它会出现在从第 0 页起第一个空位上。
 
@@ -164,7 +174,6 @@
 以下功能目前不支持，不是遗漏：
 
 - 文件夹。
-- 组件库：随意添加或删除任意组件。目前只有音乐和方图能在整理模式里删除、在外观设置里加回；装饰图跟着槽位里有没有图出现。
 - 底栏和桌面之间互相拖动。
-- 调整组件大小。
+- 拖拽边角调整组件大小。换尺寸在组件的设置面板里点选。
 - 其他四套皮肤接入这份布局。
