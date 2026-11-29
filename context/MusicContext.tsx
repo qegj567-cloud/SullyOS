@@ -18,6 +18,7 @@ import type { PostProcessMusicHooks } from '../utils/applyAssistantPostProcessin
 import { resolveRefToDataUrl } from '../utils/blobRef';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import { packageHas } from '../utils/iosPackage';
+import { keepHiddenEntries } from '../utils/packageHiddenEntries';
 import { readLocalTrackFile } from '../utils/localMusic';
 
 /* ───────────── 类型 ───────────── */
@@ -216,8 +217,22 @@ export const canAddSongToCharPlaylist = (song?: Song | null): boolean =>
 const saveState = (queue: Song[], idx: number) => {
   try {
     if (queue.length === 0 && idx === -1 && !localStorage.getItem(LS_STATE_KEY)) return;
-    localStorage.setItem(LS_STATE_KEY, JSON.stringify({ queue, idx }));
+    localStorage.setItem(LS_STATE_KEY, JSON.stringify(packageHas('neteaseMusic') ? { queue, idx } : withStoredNeteaseSongs(queue, idx)));
   } catch {}
+};
+
+// iOS 包内存里的队列不含网易云歌（见 withoutNeteaseSongs）。写回时以存储里的队列为底，
+// 网易云歌留在原位置，只把本地歌那几格换成现在的，回到网页版还能续播（docs/ios-package.md「数据往返无损」）。
+const withStoredNeteaseSongs = (queue: Song[], idx: number) => {
+  let stored: { queue?: unknown; idx?: unknown } | null = null;
+  try { stored = JSON.parse(localStorage.getItem(LS_STATE_KEY) || 'null'); } catch { /* 存的那份读不了就按没有处理 */ }
+  const storedQueue: Song[] = Array.isArray(stored?.queue) ? stored!.queue as Song[] : [];
+  const merged = keepHiddenEntries(storedQueue, queue, s => !s?.local);
+  // 正在放的是本地歌就指向它；没在放（网易云歌在 iOS 包里放不了）就保留存储里原来指向的那首网易云歌。
+  const storedIdx = stored?.idx;
+  const storedCurrent = typeof storedIdx === 'number' ? storedQueue[storedIdx] : undefined;
+  const current = queue[idx] ?? (storedCurrent && !storedCurrent.local ? storedCurrent : undefined);
+  return { queue: merged, idx: current ? merged.indexOf(current) : -1 };
 };
 
 export const parseLyric = (txt: string): LyricLine[] => {

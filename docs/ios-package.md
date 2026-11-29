@@ -53,6 +53,25 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮都是不可执行�
 - 音乐 App 在 iOS 包里只有本地导入的音频，见 [`local-music.md`](./local-music.md)。
 - 公开装扮库的举报入口见 [`beauty-share.md`](./beauty-share.md)。读者给作者的留言（Repo）经人工审核后才转交，iOS 包保留。
 
+### 数据往返无损
+
+用户把数据从网页版迁到 iOS 包，在 iOS 包里正常用一段时间，再导回网页版，这些功能的数据要和迁过来时一样：不清掉、不改写、不标记结束、不重排、不截断。iOS 包里只是没有入口、不生效。
+
+做法是读的时候在内存里做一份视图，写的时候以存储里的原值为底，只合并用户这次真正改动的部分，看不到的条目原位保留。不靠「iOS 包里不让保存」来回避。闸在网页版和安卓包里走原来的代码路径。
+
+| 数据 | 保存时怎么保留 | 实现 |
+|---|---|---|
+| 桌面图标顺序 | 小红书两个 App 留在存储顺序里原来的格子上 | `launcherOrderForSave`（`utils/packageHiddenEntries.ts`） |
+| 悬浮球快捷导航 | 只写改动的那一格，其余格子按存储原值写回 | `setNavigationBallSlot`（`utils/navigationBall.ts`） |
+| 音乐播放队列 | 网易云歌留在原位置，本地歌那几格换成现在的；没在放本地歌时仍指向原来那首 | `saveState`（`context/MusicContext.tsx`） |
+| 哔哔接话任务 | 挂在微博帖子上的任务不因「帖子看不到」被标记结束 | `prepareFriendFeedEmotionTask`（`utils/friendFeedEmotion.ts`） |
+| 彼方自动活动排除项 | 「恢复全部可去」不清掉邮局的排除项 | `VRActivityRestrictions`（`apps/vrWorld/VRActivityPicker.tsx`） |
+| 实时感知里的小红书配置 | 保存时不写这两项；存储与备份导出用原值 | `gateXhsForPackage`、`updateRealtimeConfig` |
+
+从没保存过桌面顺序的用户，在 iOS 包里第一次重排后，小红书两个 App 回到网页版时排在末尾：存储里本来就没有它们的位置可以保留。
+
+新增「按这份构建过滤列表再保存」或「看不到就当失效清理」的代码时按同样的方式处理，并在 `utils/iosPackageRoundTrip.test.ts` 或对应功能的 iOS 测试里加一条往返用例。
+
 保留并在提审备注里说明的：麦当劳、瑞幸点单。两者接的是品牌官方开放平台，用户使用自己申请的令牌，购买的是实物商品（3.1.3(e) 不要求应用内购买）。若审核要求品牌授权证明，退路是改为由用户在通用 MCP 设置里自行添加。
 
 ## 官方包识别

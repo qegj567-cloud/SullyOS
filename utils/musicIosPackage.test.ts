@@ -82,6 +82,27 @@ describe('iOS 包', () => {
       await act(async () => root.unmount());
     }
   });
+  it('在 iOS 包里换队列、收到存储同步后，存着的队列里网易云歌原位保留', async () => {
+    const localSong: Song = { id: -7, name: '本地一', artists: '', album: '', albumPic: '', duration: 10, fee: 0, local: true, localFileId: 7 };
+    const imported: Song = { id: -8, name: '本地二', artists: '', album: '', albumPic: '', duration: 10, fee: 0, local: true, localFileId: 8 };
+    const original = JSON.stringify({ queue: [neteaseSong, localSong], idx: 0 });
+    localStorage.setItem('sully_music_state_v1', original);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    let music!: ReturnType<typeof useMusic>;
+    function Observer() { music = useMusic(); return null; }
+    try {
+      await act(async () => root.render(createElement(MusicProvider, { children: createElement(Observer) })));
+      expect(music.queue.map(s => s.id)).toEqual([localSong.id]);
+      // lsMirror 自愈 / 跨标签页同步会派发 storage 事件，读进来再写回不能改掉存着的那份。
+      await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'sully_music_state_v1' })); });
+      expect(JSON.parse(localStorage.getItem('sully_music_state_v1')!)).toEqual(JSON.parse(original));
+      await act(async () => { music.setQueue([...music.queue, imported]); });
+      expect(JSON.parse(localStorage.getItem('sully_music_state_v1')!)).toEqual({ queue: [neteaseSong, localSong, imported], idx: 0 });
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
 });
 
 describe('网页版对照', () => {

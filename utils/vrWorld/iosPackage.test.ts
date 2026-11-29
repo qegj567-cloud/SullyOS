@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // iOS 安装包不带邮局与信号坠落处（docs/ios-package.md）：房间池选不到、请求出口不发请求。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -10,6 +11,12 @@ import { vrRoomInPackage } from './constants';
 import { PostOffice } from './postOffice';
 import { Signal } from './signal';
 import { recoverSignalOwnership } from './signalRecovery';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { VRActivityRestrictions } from '../../apps/vrWorld/VRActivityPicker';
+import type { VRWorldCharState } from '../../types';
+
+vi.mock('../../context/OSContext', () => ({ useOS: () => ({}) }));
 
 const char = (state: Record<string, unknown> = {}): CharacterProfile => ({ id: 'ios', vrState: { enabled: true, intervalMinutes: 120, ...state } } as CharacterProfile);
 let fetcher: ReturnType<typeof vi.fn>;
@@ -44,4 +51,18 @@ it('邮局与诗集的请求出口不发请求，导入的身份原样保留', a
     expect(fetcher).not.toHaveBeenCalled();
     expect(localStorage.getItem('vr_po_device')).toBe('imported-id');
     expect(localStorage.getItem('signal_ownership_recovery')).toBeNull();
+});
+
+it('「恢复全部可去」只清掉看得到的排除项，邮局的排除项留着', async () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    const state = { enabled: true, intervalMinutes: 120, excludedAutoRooms: ['postoffice', 'gym'], excludedAutoSARActivities: ['fishing'] } as unknown as VRWorldCharState;
+    let saved: VRWorldCharState | undefined;
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(VRActivityRestrictions, { char: char(state as any), onChange: update => { saved = update(state); } })));
+    const reset = [...host.querySelectorAll('button')].find(b => b.textContent === '恢复全部可去')!;
+    await act(async () => reset.click());
+    expect(saved?.excludedAutoRooms).toEqual(['postoffice']);
+    expect(saved?.excludedAutoSARActivities).toEqual([]);
+    await act(async () => root.unmount());
 });

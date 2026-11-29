@@ -3,6 +3,7 @@ import { ArrowLeft, CaretRight, X } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import type { CharacterProfile, VRRoomId, VRSARActivity, VRWorldCharState } from '../../types';
 import { ORDINARY_ACTIVITIES, SAR_ACTIVITIES } from '../../utils/vrWorld/activityChoices';
+import { vrRoomInPackage } from '../../utils/vrWorld/constants';
 import './vr-activity-picker.css';
 
 export function VRActivityPicker({char,libraryAvailable,gardenReason,onGo,onClose}:{
@@ -50,7 +51,8 @@ export function VRActivityRestrictions({char,onChange}:{char:CharacterProfile;on
         <fieldset><legend>普通空间</legend>{ORDINARY_ACTIVITIES.map(a=><label key={a.id}><input type="checkbox" aria-label={`不自动去${a.name}`} checked={rooms.includes(a.id)} onChange={()=>onChange(s=>({...s,excludedAutoRooms:toggle(s.excludedAutoRooms,a.id)}))}/><span>{a.name}</span></label>)}</fieldset>
         <fieldset><legend>SAR 活动室</legend><label className="vra-whole"><input type="checkbox" aria-label="不自动去整个SAR活动室" checked={sarBlocked} onChange={()=>onChange(s=>({...s,excludedAutoRooms:toggle(s.excludedAutoRooms,'sar')}))}/><span>整个活动室都不去</span></label>{SAR_ACTIVITIES.map(a=><label key={a.id} className={sarBlocked?'is-inherited':''}><input type="checkbox" aria-label={`不自动玩${a.name}`} checked={sarBlocked||sar.includes(a.id)} disabled={sarBlocked} onChange={()=>onChange(s=>({...s,excludedAutoSARActivities:toggle(s.excludedAutoSARActivities,a.id)}))}/><span>{a.name}</span></label>)}</fieldset>
         {count===ORDINARY_ACTIVITIES.length+SAR_ACTIVITIES.length&&<p role="status">全部自动活动已排除；到点会跳过，不调用模型。你仍可手动邀请。</p>}
-        <button type="button" disabled={!count} onClick={()=>onChange(s=>({...s,excludedAutoRooms:[],excludedAutoSARActivities:[]}))}>恢复全部可去</button>
+        {/* 这份构建里没有的房间（iOS 包的邮局）界面上看不到，它的排除项不跟着清掉（docs/ios-package.md「数据往返无损」） */}
+        <button type="button" disabled={!count} onClick={()=>onChange(s=>({...s,excludedAutoRooms:(s.excludedAutoRooms||[]).filter(id=>!vrRoomInPackage(id)),excludedAutoSARActivities:[]}))}>恢复全部可去</button>
     </details>;
 }
 

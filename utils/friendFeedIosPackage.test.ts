@@ -10,7 +10,7 @@ vi.mock('./iosPackage',()=>({
 }));
 
 import {DB} from './db';
-import {saveFriendCircle,readFriendFeed,friendPostsForCharacter} from './friendFeed';
+import {saveFriendCircle,readFriendFeed,friendPostsForCharacter,commentOnFriendPost} from './friendFeed';
 import {syncedPostEnabled} from './friendFeedActivity';
 import {saveWeiboBinding,syncWeibo,readWeiboConnection,fetchWeibo,startWeiboLogin} from './friendFeedWeibo';
 import {refreshFriendWeibo} from './friendFeedRefresh';
@@ -69,4 +69,15 @@ it('iOS 包里不发任何微博请求，刷新也不尝试同步已开启的绑
     const status=vi.fn();
     expect(await refreshFriendWeibo(status)).toEqual({warnings:[],message:'',attempted:0,completed:0});
     expect(status).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('iOS 包里打开哔哔不会把挂在微博帖子上的接话任务标记结束，回到网页版任务还在',async()=>{
+    // 网页版：用户在微博帖子下评论，留下一条待接话的任务。
+    const postId=(await readFriendFeed()).posts[0].id;
+    await commentOnFriendPost(postId,'小明','好喝吗',undefined,()=>0);
+    const before=await readFriendFeed();
+    expect(before.replyJobs?.some(j=>j.postId===postId&&!j.done)).toBe(true);
+    flags.weibo=false;
+    await prepareFriendFeedEmotionTask(a.id,()=>0);
+    expect(JSON.stringify(await readFriendFeed())).toBe(JSON.stringify(before));
 });

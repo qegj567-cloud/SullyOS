@@ -108,8 +108,10 @@ export async function prepareFriendFeedEmotionTask(
         const circle = feed.circles.find(c => c.memberIds.includes(charId));
         if (!circle) return;
         const visible = friendPostsForCharacter(feed, charId);
+        // iOS 包不带微博：挂在微博帖子上的接话任务只是这份构建里看不到，不算失效，不标记结束（docs/ios-package.md「数据往返无损」）。
+        const hiddenWeiboPost = (postId: string) => !packageHas('weibo') && feed.posts.some(p => p.id === postId && p.source?.platform === 'weibo');
         for (const job of feed.replyJobs || []) {
-            if (!job.done && (!characters.some(c => c.id === job.charId)
+            if (!job.done && !hiddenWeiboPost(job.postId) && (!characters.some(c => c.id === job.charId)
                 || !friendPostsForCharacter(feed, job.charId).some(p => p.id === job.postId && p.comments.some(c => c.id === job.triggerId))))
                 job.done = true;
         }
