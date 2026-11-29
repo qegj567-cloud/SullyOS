@@ -28,9 +28,13 @@
 
 ## 和角色的联动
 
-- 角色能知道用户在听哪首（只用曲名），可以「一起听」。
-- 「收进角色歌单」不提供：角色歌单按网易云歌曲 id 存，之后还会按 id 拉歌词。放本地曲目时提示词里只有「一起听」（`MusicContext.canAddSongToCharPlaylist`），模型照旧写了收歌单指令也不执行。
+- 角色能知道用户在听哪首（只用曲名），可以「一起听」。导入的文件没有歌手，提示词里只写《曲名》，不带「— 歌手」。
+- 「收进角色歌单」不提供：角色歌单按网易云歌曲 id 存，之后还会按 id 拉歌词。放本地曲目时提示词里只有「一起听」（`MusicContext.canAddSongToCharPlaylist`），模型照旧写了收歌单指令也不执行：用户看到一条提示「（角色名）想收进歌单，但本地导入的歌不能加入角色歌单」，聊天里不出「收入歌单」的卡片；指令里同时要一起听的，卡片只剩一起听。
 - 播放页没有「喜欢」：导入的文件不进「一起写的歌」。
+
+## 使用统计
+
+导入结果、删除和在本地音乐页点歌各有计数，只报写死的枚举，曲名、文件名、大小、时长都不上报。事件和取值见 [`analytics.md`](./analytics.md) 的「音乐」清单。
 
 ## iOS 包
 
@@ -39,5 +43,5 @@ iOS 包里音乐 App 打开就是本地音乐，网易云的搜索、登录、�
 ## 验证
 
 ```bash
-node_modules/.bin/vitest run utils/localMusic.test.ts utils/musicIosPackage.test.ts utils/storageStats.test.ts
+node_modules/.bin/vitest run utils/localMusic.test.ts utils/localMusicAnalytics.test.ts utils/musicIosPackage.test.ts utils/musicListeningVisibility.test.ts utils/chatParser.musicPlaylist.test.ts utils/storageStats.test.ts
 ```

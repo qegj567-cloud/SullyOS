@@ -14,7 +14,7 @@ const os = { characters: [], userProfile: {}, addToast: vi.fn(), closeApp: vi.fn
 vi.mock('../context/OSContext', () => ({ useOS: () => os }));
 
 import MusicApp from '../apps/MusicApp';
-import { musicApi, MUSIC_DEFAULT_CFG, MusicProvider, useMusic, canAddSongToCharPlaylist, type Song } from '../context/MusicContext';
+import { musicApi, MUSIC_DEFAULT_CFG, MusicProvider, useMusic, canAddSongToCharPlaylist, loadMusicHooks, type Song } from '../context/MusicContext';
 import { getCharLyricSnippet } from './charLyricCache';
 import { ContextBuilder } from './context';
 import { clearAll } from './musicCache';
@@ -113,6 +113,19 @@ describe('网页版对照', () => {
     expect(canAddSongToCharPlaylist(null)).toBe(true);
     expect(canAddSongToCharPlaylist({ ...neteaseSong, id: -1, local: true, localFileId: -1 })).toBe(false);
     expect(ContextBuilder.buildMusicActionGuide(false, true)).toContain('[[MUSIC_ACTION:add|歌单标题]]');
+  });
+
+  it('放着本地导入的歌时，角色收歌单的指令被拒并标明是本地文件', async () => {
+    const localSong: Song = { id: -7, name: '本地一', artists: '', album: '', albumPic: '', duration: 10, fee: 0, local: true, localFileId: -7 };
+    localStorage.setItem('sully_music_state_v1', JSON.stringify({ queue: [localSong], idx: 0 }));
+    const root = createRoot(document.createElement('div'));
+    try {
+      await act(async () => root.render(createElement(MusicProvider, null)));
+      const result = await loadMusicHooks()!.addSongToCharPlaylist('c1', { id: localSong.id, name: localSong.name });
+      expect(result).toEqual({ refused: 'local-file' });
+    } finally {
+      await act(async () => root.unmount());
+    }
   });
 
   it('歌词片段照常走网易云', async () => {

@@ -59,6 +59,10 @@ export function canCharSeeUserListening(
     return (char.musicProfile?.canReadUserMusic ?? true) || !!isListeningTogether;
 }
 
+/** 提示词里的「《歌名》— 歌手」。本地导入的音频常常没有歌手，这时只写《歌名》。 */
+const songTitle = (name: string, artists?: string): string =>
+    artists?.trim() ? `《${name}》— ${artists}` : `《${name}》`;
+
 function characterInstructions(char: CharacterProfile): string {
     const persona = char.systemPrompt || '你是一个温柔、拟人化的AI伴侣。';
     return char.id === BUILTIN_SULLY_ID ? persona + '\n\n' + BUILTIN_SULLY_IDENTITY : persona;
@@ -442,11 +446,11 @@ export const ContextBuilder = {
         if (seesUserListening && userListening) {
             lines.push(`### 【此刻的对话氛围】`);
             if (isListeningTogether) {
-                lines.push(`你正在和 ${userName || '对方'} 一起听《${userListening.songName}》— ${userListening.artists}`);
+                lines.push(`你正在和 ${userName || '对方'} 一起听${songTitle(userListening.songName, userListening.artists)}`);
             } else {
-                lines.push(`${userName || '对方'} 正在听《${userListening.songName}》— ${userListening.artists}`);
+                lines.push(`${userName || '对方'} 正在听${songTitle(userListening.songName, userListening.artists)}`);
                 if (recentTrackSwitch && recentTrackSwitch.songName !== userListening.songName) {
-                    lines.push(`（你们刚才本来在一起听《${recentTrackSwitch.songName}》— ${recentTrackSwitch.artists}，播放器切歌后那次"一起听"自然结束了。你能察觉到歌换成了现在这首；想继续陪 ${userName || '对方'} 听下去就在回复里自然接上并重新加入，不想也不必勉强，顺其自然。）`);
+                    lines.push(`（你们刚才本来在一起听${songTitle(recentTrackSwitch.songName, recentTrackSwitch.artists)}，播放器切歌后那次"一起听"自然结束了。你能察觉到歌换成了现在这首；想继续陪 ${userName || '对方'} 听下去就在回复里自然接上并重新加入，不想也不必勉强，顺其自然。）`);
                 }
             }
             if (userListening.lyricWindow.length > 0) {
@@ -475,7 +479,7 @@ export const ContextBuilder = {
         // 影响 char 的心境（单方面丰富精神世界，不用非得对 user 说起）。
         if (charListening?.songName) {
             lines.push(`### 【你此刻的背景音】`);
-            lines.push(`你正在听《${charListening.songName}》— ${charListening.artists}`);
+            lines.push(`你正在听${songTitle(charListening.songName, charListening.artists)}`);
             if (charListening.vibe) lines.push(`（${charListening.vibe}）`);
 
             // user 来源标记 —— 如果这首歌是当初从 user 收进自己歌单的，

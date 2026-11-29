@@ -1060,7 +1060,9 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addListeningPartner(cid);
       },
       addSongToCharPlaylist: async (cid, song, target) => {
-        if (song.id === current?.id && !canAddSongToCharPlaylist(current)) return null;
+        if (song.id === current?.id && !canAddSongToCharPlaylist(current)) {
+          return current?.localFileId != null ? { refused: 'local-file' as const } : null;
+        }
         try {
           const all = await DB.getAllCharacters();
           const targetChar = all.find(c => c.id === cid);

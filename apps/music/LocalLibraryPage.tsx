@@ -7,6 +7,7 @@ import { Plus } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useMusic, Song } from '../../context/MusicContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { trackEvent } from '../../utils/analytics';
 import { C, Sparkle, MizuHeader, BokehBg, MiniPlayer } from './MusicUI';
 import { LocalTrack, deleteLocalTrack, importLocalTracks, listLocalTracks, localTrackToSong } from '../../utils/localMusic';
 
@@ -55,10 +56,12 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
     try {
       const added = await importLocalTracks(files);
       toastRef.current(added.length ? `已导入 ${added.length} 首` : '没有可导入的音频', added.length ? 'success' : 'info');
+      trackEvent('导入本地音乐', { result: added.length ? 'success' : 'empty' });
     } catch (err) {
-      toastRef.current((err as { name?: string })?.name === 'QuotaExceededError'
-        ? '存储空间不足，后面的文件没有导入'
-        : '导入失败', 'error');
+      const quota = (err as { name?: string })?.name === 'QuotaExceededError';
+      toastRef.current(quota ? '存储空间不足，后面的文件没有导入' : '导入失败', 'error');
+      // 原因只报写死的两档，报错原文和文件名不进统计（docs/analytics.md 规矩第 4 条）
+      trackEvent('导入本地音乐', { result: 'failed', reason: quota ? 'quota' : 'other' });
     } finally {
       setImporting(false);
       await reload();
@@ -76,6 +79,7 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
     try {
       await deleteLocalTrack(song.localFileId);
       forgetLocalFile(song.localFileId);
+      trackEvent('删除一首本地音乐');
     } catch {
       toastRef.current('删除失败', 'error');
     }
@@ -120,7 +124,10 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
           return (
             <div key={s.id} className="flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-white/30 transition-colors">
               <button
-                onClick={() => playSong(s, { replaceQueue: songs, startIdx: idx })}
+                onClick={() => {
+                  playSong(s, { replaceQueue: songs, startIdx: idx });
+                  trackEvent('播放「我的」页列表里的一首歌', { source: 'imported' });
+                }}
                 className="flex-1 flex items-center gap-2.5 min-w-0 text-left"
               >
                 <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"

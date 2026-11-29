@@ -125,6 +125,7 @@ import { App as CapApp } from '@capacitor/app';
 import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
@@ -814,9 +815,12 @@ const PhoneShell: React.FC = () => {
                 await CapStatusBar.hide();
                 await CapStatusBar.setStyle({ style: StatusBarStyle.Dark });
 
-                const permStatus = await LocalNotifications.checkPermissions();
-                if (permStatus.display !== 'granted') {
-                    await LocalNotifications.requestPermissions();
+                // iOS 包启动时不申请通知权限，用到时再问（角色约好稍后发消息时，见 utils/chatParser.ts）。
+                if (!IS_IOS_PACKAGE) {
+                    const permStatus = await LocalNotifications.checkPermissions();
+                    if (permStatus.display !== 'granted') {
+                        await LocalNotifications.requestPermissions();
+                    }
                 }
             } catch (e) {
                 console.error("Native init failed", e);
@@ -914,7 +918,8 @@ const PhoneShell: React.FC = () => {
       <div 
         onClick={() => {
             // Only ask once when permission is still undecided; don't keep poking blocked/denied browsers.
-            if ('Notification' in window && Notification.permission === 'default') {
+            // iOS 包不在解锁时申请通知权限（docs/ios-package.md「通知权限在用到时申请」）。
+            if (!IS_IOS_PACKAGE && 'Notification' in window && Notification.permission === 'default') {
                 Notification.requestPermission();
             }
             unlock();
