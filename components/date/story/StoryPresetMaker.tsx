@@ -58,7 +58,7 @@ export const STORY_PRESET_SIMPLE_CHOICES: StoryPresetSimpleChoice[] = [
         options: [{ label: '自然' }, { id: 'nmj-v64-tension-lowfever-1', label: '低烧 I' }, { id: 'nmj-v64-tension-lowfever-2', label: '低烧 II' }, { id: 'nmj-v64-tension-lowfever-3', label: '低烧 III' }],
     },
     {
-        label: '相处场景 · 日常距离', hint: '选择人物平时怎样靠近彼此。人物的年龄和相处边界以各自设定为准。',
+        label: '相处场景 · 日常距离', hint: '选择人物平时怎样靠近彼此。',
         ids: ['nmj-v69-intimacy-contact-l0', 'nmj-v69-intimacy-contact-l1', 'nmj-v69-intimacy-contact-l2', 'nmj-v69-intimacy-contact-l3', 'nmj-v69-intimacy-contact-note'],
         options: [{ label: '关闭' }, { id: 'nmj-v69-intimacy-contact-l0', label: '保持距离' }, { id: 'nmj-v69-intimacy-contact-l1', label: '偶尔接触' }, { id: 'nmj-v69-intimacy-contact-l2', label: '熟稔自然' }, { id: 'nmj-v69-intimacy-contact-l3', label: '习惯靠近' }],
     },

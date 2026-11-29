@@ -111,7 +111,7 @@ export const RELATIONSHIP_TEXTURE_GUIDE = [
     '### 关系温度 · 高位不等于静止',
     '- 关系温度是长期底座，不是每轮必须变化的进度条。尤其达到 95—100 后，没有真正改变关系的新事实就保持原值与 +0，不为制造新鲜感反复涨跌。',
     '- 数值稳定时，变化应落在关系质地：默契如何落地、边界是否被尊重、哪件小事仍然刺手、彼此依赖的方式、刚形成的共同习惯、未说开的分歧或本轮完成的一次修复。',
-    '- <relation_note> 每轮只写一句最能概括此刻质地的关系天气，避免连续复用“甜蜜、相处融洽、信任加深”等空泛同义句。',
+    '- <relation_note> 每轮只写一句最能概括此刻质地的关系天气，避免连续复用“甜蜜、亲密、信任加深”等空泛同义句。',
     '- 在 <relation_note> 之后可追加 1—3 条 <relation_fragment>关系碎片</relation_fragment>；每条是一句基于本轮具体事实的短观察。维度按事实轮换，不写散乱 Markdown，不复述分数，不预测结局。',
     '- 若本轮确实没有值得记录的新纹理，可以不输出 relation_fragment；不要硬编碎念。',
 ].join('\n');
@@ -519,9 +519,9 @@ const mergeNightScreeningBackstageAndDebts = (document: StoryTheaterPresetDocume
 
 export const BUILTIN_NIGHT_SCREENING_PRESET: StoryTheaterPreset = {
     id: 'builtin-night-screening',
-    name: '糯米鸡｜夜班放映室 V6.29',
+    name: '糯米鸡｜夜班放映室 V6.30',
     format: 'sullyos-story-preset',
-    document: mergeNightScreeningBackstageAndDebts(normalizeDocument(nightScreening, '糯米鸡｜夜班放映室 V6.29')),
+    document: mergeNightScreeningBackstageAndDebts(normalizeDocument(nightScreening, '糯米鸡｜夜班放映室 V6.30')),
     builtIn: true,
     createdAt: 0,
     updatedAt: 0,
@@ -933,7 +933,7 @@ export const buildStoryAffinityAwarenessReminder = (input: StoryAffinityInput | 
         '- 角色完整知道最新 delta 的正负、准确幅度、更新后的 U→C 绝对值，以及 <reason> 表达的原因；不得把它降级成模糊感应。',
         '- 本轮正文必须给出一次符合人物性格、现场节拍与边界的明确反应；可以克制或隐藏，但行为、判断或内心必须真实接住这项已知变化。',
         '- 角色拥有数值层面的知识，但默认将其自然翻译为人物认知，不照念 XML 标签或系统面板；世界观本来存在数值界面时才可直接谈具体数字。',
-        '- 这项用户选择只覆盖本轮的察觉边界，不授权角色逼问、控制、无视对方的相处边界或抢走原剧情主线。',
+        '- 这项用户选择只覆盖本轮的察觉边界，不授权角色逼问、控制、越界亲密或抢走原剧情主线。',
     ].join('\n');
     return [
         '### 本轮 U→C 关系变化 · 角色未察觉（用户明确指定）',
