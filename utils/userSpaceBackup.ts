@@ -6,6 +6,11 @@ import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWrit
 import { forEachStorePage, type StorePage } from './backupPageReader';
 import { createExportTrace, type ExportTraceWriter } from './backupExportTrace';
 import { isTaskTraceKey } from './taskTrace';
+import { isCloudGenStorageKey } from './cloudGen/types';
+import { LOCAL_GEN_INFLIGHT_KEY } from './localGenInterruption';
+import { RESTORE_DAMAGED_ASSETS_KEY, buildBackupChannelMeta, enforceCanaryBackupGate, isBackupImportCancelled } from './backupImportPolicy';
+import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
+import { isCanaryDeviceStorageKey, type ReleaseChannel } from './releaseChannel';
 import { compactMemoryLink } from './memoryPalace/linkPrecision';
 import type { Emoji } from '../types';
 import { collectBlobRefs } from './backupBlobs';
@@ -32,6 +37,8 @@ import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 type Mode = 'full' | 'text_only' | 'media_only';
 interface SpaceArchive {
     format: 'sully-user-spaces'; version: 1; mode: Mode;
+    releaseChannel?: ReleaseChannel;
+    canaryOnly?: boolean;
     spaces: Array<UserSpace & { local: Record<string, string>; stores: Record<string, string[]> }>;
     settings: Record<string, string>;
     backend?: Awaited<ReturnType<typeof exportAmsg2GlobalConfig>>;
@@ -41,8 +48,15 @@ interface SpaceArchive {
 }
 const mediaStores = new Set(['characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'bank_data']);
 const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (id === 'friend_feed_v1' || !isActivityTextAsset(id));
-// 导入中标记（(im|ex)port.*progress）和各项长任务的中断留痕（taskTrace.ts 的 isTaskTraceKey）都是本机进度，不进备份。
-const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+// 导入中标记（(im|ex)port.*progress）、各项长任务的中断留痕（taskTrace.ts 的 isTaskTraceKey）、
+// 云端生成的在飞登记（cloudGen/types.ts 的 isCloudGenStorageKey）和本机生成的在飞标记（localGenInterruption.ts）都是本机进度，不进备份。
+// 恢复时跳过的坏图清单描述的是这台设备上一次恢复，重启提示一次就清掉，也不进备份。
+// 救援警告带着这台设备的「已确认」记录，带到新设备会让那边少弹一次警告；新设备会自己去问 Worker。
+// 调试面板换假模型前的 API 备份（utils/fakeLlmSwitch.ts）带着真 Key，只对这台设备上那次切换有意义。
+// 「减弱模糊」开关（utils/blurPolicy.ts）是针对这台设备性能做的选择，换一台设备不该被带过去。
+// canary 通道选择、启动计数、黄点与更新日志已读（utils/releaseChannel.ts 的 isCanaryDeviceStorageKey）属于当前设备通道状态，恢复备份不得改写本机通道。
+// 记忆向量「已扫过」记录（utils/memoryPalace/db.ts）描述的是这台设备上的库，恢复到别处要重新扫。
+export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === 'mp_vector_compact_scan_v1' || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 export function spaceMediaRow(store: string, row: any) {
     if (store === 'assets' && row.id === HELP_HISTORY_KEY) return { id: row.id, data: helpMediaHistory(row.data) };
     if (store === 'characters') {
@@ -158,7 +172,7 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
 async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string) => void) | undefined, includeBackendConnection: boolean, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
     const files = new Set<string>(), refs = new Set<string>();
     const tableStats: ExportTableStats[] = [];
-    const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, mode, spaces: [], settings: {}, blobs: [] };
+    const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, mode, ...buildBackupChannelMeta(), spaces: [], settings: {}, blobs: [] };
     const addBytes = async (blob: Blob): Promise<string> => {
         const hash = await hashBlob(blob), path = `shared/${hash.replace(/[^a-zA-Z0-9_-]/g, '')}.bin`;
         if (!files.has(path)) { files.add(path); await zip.add(path, blob, { compression: 'STORE' }); }
@@ -354,6 +368,10 @@ export type ImportUserSpacesOptions = {
     onDamagedAsset?: (id: string) => void;
     /** 每页（图片每张）回调一次；检查阶段也会回调，这时还没写库。 */
     onProgress?: (progress: UserSpaceRestoreProgress) => void;
+    /** 正式版遇到 canary 导出的备份时，在写第一行数据库前请求用户确认。 */
+    confirmCanaryRestore?: () => boolean | Promise<boolean>;
+    /** 测试用：显式指定当前运行通道（默认读 RELEASE_CHANNEL）。 */
+    currentChannel?: ReleaseChannel;
 };
 export type UserSpaceRestoreProgress = {
     /** 阶段，如「正在检查」「正在清空」「正在写入图片」「正在收尾」 */
@@ -380,6 +398,7 @@ export async function importUserSpaces(zip: any, allowBackendConnection = false,
             return restored;
         }
         catch (error) {
+            if (isBackupImportCancelled(error)) throw error;
             // 只留错误类型和文案，不带堆栈和任何记录内容。
             const thrown = error as { name?: unknown; message?: unknown } | undefined;
             stats.error = { name: String(thrown?.name ?? 'Error'), message: String(thrown?.message ?? error) };
@@ -434,6 +453,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     const manifest = JSON.parse(await zip.file('user-spaces.json').async('string')) as SpaceArchive;
     if (manifest.format !== 'sully-user-spaces' || manifest.version !== 1 || !['full', 'text_only', 'media_only'].includes(manifest.mode)
         || !Array.isArray(manifest.spaces) || !manifest.spaces.length || !Array.isArray(manifest.blobs)) throw new Error('用户空间备份格式无效');
+    await enforceCanaryBackupGate(manifest, {
+        currentChannel: options.currentChannel,
+        confirmCanaryRestore: options.confirmCanaryRestore,
+    });
     // 进度按「检查一遍 + 写一遍」的总页数加图片数（核对、写入各一遍）估算，最后留一格给收尾。
     const pageTotal = manifest.spaces.reduce((sum, space) => sum + Object.values(space?.stores || {}).reduce((n, paths) => n + (Array.isArray(paths) ? paths.length : 0), 0), 0);
     const blobTotal = manifest.blobs.length, unitTotal = 2 * pageTotal + 2 * blobTotal + 1;

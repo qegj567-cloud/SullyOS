@@ -5,6 +5,8 @@ import type {
     WorldbookPosition,
     WorldbookSelectiveLogic,
 } from '../types';
+import type { AmsgProactiveKind } from './amsgFireSkipResult';
+import { isWorldbookSceneAllowed, sanitizeWorldbookScenes, type WorldbookSceneId } from './worldbookScenes';
 
 export type WorldbookLike = Worldbook | MountedWorldbook;
 
@@ -56,6 +58,139 @@ export const WORLDBOOK_ROLE_LABELS: Record<WorldbookDepthRole, string> = {
     2: 'Assistant',
 };
 
+export const WORLDBOOK_DEFAULT_CATEGORY = '未分类设定 (General)';
+export const WORLDBOOK_UNGROUPED_KEY = '__ungrouped__';
+
+export interface WorldbookPackage<T extends WorldbookLike = Worldbook> {
+    category: string;
+    group?: string;
+    bookDisabled: boolean;
+    books: T[];
+    enabledEntryCount: number;
+}
+
+export interface WorldbookGroupSection<T extends WorldbookLike = Worldbook> {
+    key: string;
+    name: string;
+    isUngrouped: boolean;
+    packages: WorldbookPackage<T>[];
+    enabledPackageCount: number;
+    anyEnabled: boolean;
+    allEnabled: boolean;
+}
+
+export const normalizeWorldbookGroup = (value: unknown): string | undefined => (
+    typeof value === 'string' && value.trim() ? value.trim() : undefined
+);
+
+export const buildWorldbookCatalog = <T extends WorldbookLike>(worldbooks: T[] = []): {
+    packages: WorldbookPackage<T>[];
+    groups: WorldbookGroupSection<T>[];
+    groupNames: string[];
+    hasNamedGroups: boolean;
+} => {
+    const byCategory = new Map<string, T[]>();
+    for (const wb of worldbooks) {
+        const cat = wb.category || WORLDBOOK_DEFAULT_CATEGORY;
+        const list = byCategory.get(cat);
+        if (list) list.push(wb);
+        else byCategory.set(cat, [wb]);
+    }
+
+    const packages: WorldbookPackage<T>[] = [...byCategory.entries()].map(([category, books]) => {
+        const group = books.map(book => normalizeWorldbookGroup(book.group)).find(Boolean);
+        const bookDisabled = books.length > 0 && books.every(book => book.bookDisabled === true);
+        const enabledEntryCount = books.filter(book => !book.disable).length;
+        return { category, group, bookDisabled, books, enabledEntryCount };
+    });
+
+    const namedMap = new Map<string, WorldbookPackage<T>[]>();
+    const ungrouped: WorldbookPackage<T>[] = [];
+    for (const pkg of packages) {
+        if (pkg.group) {
+            const list = namedMap.get(pkg.group);
+            if (list) list.push(pkg);
+            else namedMap.set(pkg.group, [pkg]);
+        } else {
+            ungrouped.push(pkg);
+        }
+    }
+
+    const toSection = (key: string, name: string, isUngrouped: boolean, list: WorldbookPackage<T>[]): WorldbookGroupSection<T> => {
+        const enabledPackageCount = list.filter(pkg => !pkg.bookDisabled).length;
+        return {
+            key,
+            name,
+            isUngrouped,
+            packages: list,
+            enabledPackageCount,
+            anyEnabled: enabledPackageCount > 0,
+            allEnabled: list.length > 0 && enabledPackageCount === list.length,
+        };
+    };
+
+    const groupNames = [...namedMap.keys()];
+    const hasNamedGroups = groupNames.length > 0;
+    const groups: WorldbookGroupSection<T>[] = [];
+    for (const [name, list] of namedMap.entries()) {
+        groups.push(toSection(`group:${name}`, name, false, list));
+    }
+    if (ungrouped.length > 0) {
+        groups.push(toSection(WORLDBOOK_UNGROUPED_KEY, '未分组', true, ungrouped));
+    }
+
+    return { packages, groups, groupNames, hasNamedGroups };
+};
+
+/** 往已有世界书里新增或导入词条时，沿用那本书当前的外层分组与整书停用状态。 */
+export const resolveWorldbookCategoryMeta = (
+    worldbooks: WorldbookLike[],
+    category: string,
+): { group?: string; bookDisabled?: boolean } => {
+    const target = category.trim() || WORLDBOOK_DEFAULT_CATEGORY;
+    const matches = worldbooks.filter(book => (book.category || WORLDBOOK_DEFAULT_CATEGORY) === target);
+    if (matches.length === 0) return {};
+    const group = matches.map(book => normalizeWorldbookGroup(book.group)).find(Boolean);
+    const bookDisabled = matches.every(book => book.bookDisabled === true);
+    return {
+        ...(group ? { group } : {}),
+        ...(bookDisabled ? { bookDisabled: true } : {}),
+    };
+};
+
+/** 计算新建、编辑或解散外层分组时需要写回的条目 ID 批次；解散只清空 group，不删除条目。 */
+export const computeWorldbookGroupMembershipChanges = <T extends WorldbookLike & { id: string }>(
+    packages: WorldbookPackage<T>[],
+    nextGroupName: string,
+    selectedCategories: Iterable<string>,
+    previousGroupName?: string,
+): Array<{ ids: string[]; group: string | undefined }> => {
+    const nextGroup = normalizeWorldbookGroup(nextGroupName);
+    const prevGroup = normalizeWorldbookGroup(previousGroupName);
+    if (!nextGroup) {
+        if (!prevGroup) return [];
+        const ids = packages
+            .filter(pkg => pkg.group === prevGroup)
+            .flatMap(pkg => pkg.books.map(book => book.id));
+        return ids.length > 0 ? [{ ids, group: undefined }] : [];
+    }
+
+    const selected = new Set(selectedCategories);
+    const assignIds = packages
+        .filter(pkg => selected.has(pkg.category))
+        .flatMap(pkg => pkg.books.filter(book => normalizeWorldbookGroup(book.group) !== nextGroup).map(book => book.id));
+    const clearIds = prevGroup
+        ? packages
+            .filter(pkg => pkg.group === prevGroup && !selected.has(pkg.category))
+            .flatMap(pkg => pkg.books.map(book => book.id))
+        : [];
+
+    const out: Array<{ ids: string[]; group: string | undefined }> = [];
+    if (assignIds.length > 0) out.push({ ids: assignIds, group: nextGroup });
+    if (clearIds.length > 0) out.push({ ids: clearIds, group: undefined });
+    return out;
+};
+
 const clamp = (value: unknown, min: number, max: number, fallback: number): number => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
@@ -83,6 +218,8 @@ export const toMountedWorldbook = (book: Worldbook): MountedWorldbook => ({
     order: book.order,
     position: book.position,
     disable: book.disable,
+    group: normalizeWorldbookGroup(book.group),
+    bookDisabled: book.bookDisabled === true ? true : book.bookDisabled === false ? false : undefined,
     probability: book.probability,
     useProbability: book.useProbability,
     depth: book.depth,
@@ -91,6 +228,7 @@ export const toMountedWorldbook = (book: Worldbook): MountedWorldbook => ({
     caseSensitive: book.caseSensitive,
     matchWholeWords: book.matchWholeWords,
     sourceUid: book.sourceUid,
+    scenes: book.scenes ? [...book.scenes] : book.scenes,
 });
 
 /**
@@ -165,7 +303,8 @@ export const isWorldbookEntryActive = (
     book: WorldbookLike,
     messages: WorldbookScanMessage[] = [],
 ): boolean => {
-    if (book.disable) return false;
+    // 整本书停用（bookDisabled）与词条自身停用（disable）分开存：重开整本书时保留作者原本停用的分割线或互斥分支。
+    if (book.disable || book.bookDisabled) return false;
 
     const primary = book.key || [];
     const isConstant = book.constant ?? primary.length === 0;
@@ -203,9 +342,14 @@ export const rollWorldbookProbability = (probability: number, random: () => numb
 // 渲染，外面包上占位标记，概率随 fire_pack 带上（worldbookRolls），worker 到点逐条现抽，
 // 没抽中的连同标记一起去掉。整段 / 同一分类都只剩没抽中的条目时，标题行跟着消失，
 // 与本地那一轮没有这些条目时的渲染逐字一致。
+// 只在部分主动消息类型里生效的条目（世界书 scenes）走同一套标记：打包时按「生效」渲染，
+// 到点不是它的类型就整块去掉，标题合并规则同上。
 
-/** 被推迟抽签的条目副本（按对象身份认，不往条目上加字段）。 */
-const deferredRollBooks = new WeakSet<object>();
+/**
+ * 被推迟到点再判的条目副本（按对象身份认，不往条目上加字段）→ 它生效的主动消息类型；
+ * undefined 表示四类都生效、只是概率要到点抽。
+ */
+const deferredRollBooks = new WeakMap<object, AmsgProactiveKind[] | undefined>();
 
 const ROLL_CLOSE = '{{/AMSG_WB_IF}}';
 // 含推迟条目的段里，段标题和分类标题各打一个记号：中间的条目没抽中时，前后两个同名分类
@@ -216,26 +360,69 @@ const ROLL_HEADER_RE = /\{\{AMSG_WB_SEC\}\}|\{\{AMSG_WB_CAT\}\}(#### \[[^\n]*\]\
 const rollOpen = (ids: string[]) => `{{AMSG_WB_IF:${ids.map(encodeURIComponent).join(',')}}}`;
 const ROLL_BLOCK_RE = /\{\{AMSG_WB_IF:([^}]*)\}\}((?:(?!\{\{AMSG_WB_IF:)[\s\S])*?)\{\{\/AMSG_WB_IF\}\}/;
 
-/** fire_pack 里随包带上的一条概率条目。 */
+/** fire_pack 里随包带上的一条到点再判的条目。 */
 export interface WorldbookRoll {
     id: string;
+    /** 0–100；只因生效场景推迟的条目是 100。 */
     probability: number;
+    /**
+     * 这条只在哪几类主动消息里生效；不带 = 四类都生效。
+     * 认不得这个字段的旧 Worker 会当成四类都生效（宁可多带不漏），所以不另设版本门槛，
+     * 能出标记（WORLDBOOK_ROLLS_MIN_BUNDLE）就能带它。
+     */
+    proactiveKinds?: AmsgProactiveKind[];
 }
 
-/** 打包用：返回一份条目副本，概率在 0–100 之间（不含两端）的条目这一次不抽签、渲染时包上标记。 */
+// ─── 主动消息四类 ↔ 世界书生效场景 ───
+// fire_pack 一个角色只有一份，四类主动消息共用；哪一类到点 worker 才知道（proactiveKindOf）。
+
+/** 主动消息类型对应的世界书场景（唯一出处，worker 也用）。 */
+export const AMSG_PROACTIVE_KIND_SCENES = {
+    scheduled: 'proactive.scheduled',
+    self: 'proactive.self',
+    away: 'proactive.away',
+    dateLeave: 'proactive.dateLeave',
+} as const satisfies Record<AmsgProactiveKind, WorldbookSceneId>;
+
+const PROACTIVE_KINDS = Object.keys(AMSG_PROACTIVE_KIND_SCENES) as AmsgProactiveKind[];
+
+/** 这条世界书在哪几类主动消息里生效。 */
+export const worldbookProactiveKinds = (book: Pick<WorldbookLike, 'scenes'>): AmsgProactiveKind[] =>
+    PROACTIVE_KINDS.filter(kind => isWorldbookSceneAllowed(book, AMSG_PROACTIVE_KIND_SCENES[kind]));
+
+/** 打包用：kind 给定只留这一类生效的条目，否则去掉四类都不生效的条目。 */
+export const filterWorldbooksForProactive = <T extends WorldbookLike>(books: T[] = [], kind?: AmsgProactiveKind): T[] =>
+    books.filter(book => (kind
+        ? isWorldbookSceneAllowed(book, AMSG_PROACTIVE_KIND_SCENES[kind])
+        : worldbookProactiveKinds(book).length > 0));
+
+/**
+ * 打包用：返回一份条目副本，下面两种条目这一次不判、渲染时包上标记，到点由 worker 判：
+ * 概率在 0–100 之间（不含两端）的，和只在部分主动消息类型里生效的。
+ */
 export const deferWorldbookRolls = <T extends WorldbookLike>(books: T[] = []): T[] => books.map(book => {
-    if (!book.useProbability) return book;
+    const kinds = worldbookProactiveKinds(book);
+    const sceneLimited = kinds.length < PROACTIVE_KINDS.length;
     const probability = clamp(book.probability, 0, 100, 100);
-    if (probability <= 0 || probability >= 100) return book;
+    // 概率 0 的条目本地抽签照常排除，不必为了场景推迟、把正文白带上云。
+    const neverRolls = book.useProbability && probability <= 0;
+    if (neverRolls || (!sceneLimited && !(book.useProbability && probability < 100))) return book;
     const copy = { ...book };
-    deferredRollBooks.add(copy);
+    deferredRollBooks.set(copy, sceneLimited ? kinds : undefined);
     return copy;
 });
 
-/** deferWorldbookRolls 推迟过的条目及其概率，原样放进 fire_pack。 */
+/** deferWorldbookRolls 推迟过的条目，原样放进 fire_pack。 */
 export const collectDeferredWorldbookRolls = (books: WorldbookLike[] = []): WorldbookRoll[] => books
     .filter(book => deferredRollBooks.has(book))
-    .map(book => ({ id: String(book.id), probability: clamp(book.probability, 0, 100, 100) }));
+    .map(book => {
+        const kinds = deferredRollBooks.get(book);
+        return {
+            id: String(book.id),
+            probability: book.useProbability ? clamp(book.probability, 0, 100, 100) : 100,
+            ...(kinds ? { proactiveKinds: kinds } : {}),
+        };
+    });
 
 /** 这段文本里有没有这条推迟条目的标记（打包时只把真渲染进去的那几条带上云）。 */
 export const hasWorldbookRollMarker = (text: string, id: string): boolean => {
@@ -243,7 +430,7 @@ export const hasWorldbookRollMarker = (text: string, id: string): boolean => {
     return [...text.matchAll(/\{\{AMSG_WB_IF:([^}]*)\}\}/g)].some(m => m[1].split(',').includes(encoded));
 };
 
-/** 去掉全部推迟标记、推迟的条目一律按抽中保留（救援导回本地时用：内容宁留勿丢）。 */
+/** 去掉全部推迟标记、推迟的条目一律保留（救援导回本地时用：内容宁留勿丢）。 */
 export const keepAllWorldbookRolls = (text: string): string => renderWorldbookRolls(
     text,
     [...text.matchAll(/\{\{AMSG_WB_IF:([^}]*)\}\}/g)]
@@ -251,13 +438,21 @@ export const keepAllWorldbookRolls = (text: string): string => renderWorldbookRo
         .map(id => ({ id, probability: 100 })),
 );
 
-/** 到点渲染：每条概率条目现抽一次，抽中的去掉标记保留原文，没抽中的整块去掉。 */
+/**
+ * 到点渲染：kind 是这次到点的主动消息类型，不在条目 proactiveKinds 里的直接去掉（不耗随机数）；
+ * 其余每条现抽一次，抽中的去掉标记保留原文，没抽中的整块去掉。kind 不传时不按类型筛。
+ */
 export const renderWorldbookRolls = (
     template: string,
     rolls: WorldbookRoll[],
     random: () => number = Math.random,
+    kind?: AmsgProactiveKind,
 ): string => {
-    const hit = new Map(rolls.map(roll => [roll.id, rollWorldbookProbability(roll.probability, random)]));
+    const hit = new Map(rolls.map(roll => [
+        roll.id,
+        (!kind || !Array.isArray(roll.proactiveKinds) || roll.proactiveKinds.includes(kind))
+            && rollWorldbookProbability(roll.probability, random),
+    ]));
     let out = template;
     // 由内向外：标题那一层包着里面的条目块。
     for (let m = ROLL_BLOCK_RE.exec(out); m; m = ROLL_BLOCK_RE.exec(out)) {
@@ -423,6 +618,8 @@ export const serializeSullyWorldbook = (books: WorldbookLike[]): string => {
             scanDepth: book.scanDepth ?? null,
             caseSensitive: book.caseSensitive ?? null,
             matchWholeWords: book.matchWholeWords ?? null,
+            // 糯米机自己的字段；限定了场景才写，酒馆读到会忽略。
+            ...(book.scenes ? { scenes: [...book.scenes] } : {}),
             displayIndex: index,
         };
     });
@@ -471,6 +668,8 @@ export const parseStandardWorldbook = (
             matchWholeWords: value.matchWholeWords == null ? null : value.matchWholeWords === true,
             // Imported editor comments and native entry titles have different prompt semantics.
             sourceUid: native && !Number.isFinite(value.uid) ? undefined : uid,
+            // 只认糯米机导出的场景限定；酒馆文件和缺字段的一律按「所有场景」。
+            scenes: native ? sanitizeWorldbookScenes(value.scenes) : undefined,
         }];
     });
 

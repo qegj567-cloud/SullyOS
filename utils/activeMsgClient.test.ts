@@ -323,9 +323,11 @@ describe('连接失败的归类（AmsgFailKind）', () => {
     expect(readAmsgFailKind(await connectAndCatch())).toBe(kind);
   });
 
-  it('fetch 自己炸了（断网 / DNS / CORS）→ 网络失败', async () => {
+  it('fetch 自己炸了（断网 / DNS / CORS）→ 网络失败，且内外层捕获不重复套娃提示语', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    expect(readAmsgFailKind(await connectAndCatch())).toBe('网络失败');
+    const err = await connectAndCatch() as Error;
+    expect(readAmsgFailKind(err)).toBe('网络失败');
+    expect(err.message).not.toContain('请求失败：');
   });
 
   it('地址指到网页而不是 Worker（拿到 HTML）→ 打到网页了', async () => {
@@ -377,8 +379,14 @@ describe('即时对话能力探测（instantTick）', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('起跳器接上了 → 支持', async () => {
-    configCheck({ instantChat: true, instantTick: true, workerVersion: '2026-08-09' });
+    configCheck({ instantChat: true, instantTick: true, instantBackground: true, workerVersion: '2026-08-09' });
     expect(await ActiveMsgClient.probeInstantChatSupport()).toBe(true);
+  });
+
+  // 回归守卫：老 bundle 的上游会在请求里当场跑完 instant 任务，起跳器接着也不能往那里发。
+  it('起跳器在、但这份代码还不在后台投递 instant 任务 → 不支持', async () => {
+    configCheck({ instantChat: true, instantTick: true, workerVersion: '2026-11-24' });
+    expect(await ActiveMsgClient.probeInstantChatSupport()).toBe(false);
   });
 
   it('代码新了但起跳器没接上（更新过一次的中间态）→ 不支持', async () => {
@@ -401,7 +409,7 @@ describe('即时对话能力探测（instantTick）', () => {
     expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenCalledWith({ instantChatSupported: false });
 
     (ActiveMsgStore.saveGlobalConfig as any).mockClear();
-    configCheck({ instantChat: true, instantTick: true });
+    configCheck({ instantChat: true, instantTick: true, instantBackground: true });
     await ActiveMsgClient.probeInstantChatSupport();
     expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenCalledWith({ instantChatSupported: true });
   });

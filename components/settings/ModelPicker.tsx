@@ -2,15 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { MagnifyingGlass } from '@phosphor-icons/react';
 import { buildModelPickerView } from '../../utils/modelPickerView';
 
-export function ModelName({ value }: { value: string }) {
- const letters = Array.from(value);
- const middle = Math.ceil(letters.length / 2);
- return <span className="flex min-w-0 flex-1 whitespace-nowrap font-mono text-left" dir="ltr">
-   <span className="min-w-0 truncate">{letters.slice(0, middle).join('')}</span>
-   <span className="min-w-0 overflow-hidden" dir="rtl"><bdi dir="ltr">{letters.slice(middle).join('')}</bdi></span>
- </span>;
-}
-
 export default function ModelPicker({ availableModels, localModel, setLocalModel, confirmModelPicker }: {
  availableModels: string[]; localModel: string; setLocalModel: (model: string) => void; confirmModelPicker: (model: string) => void;
 }) {

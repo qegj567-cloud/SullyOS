@@ -53,7 +53,9 @@ import {
 } from '../../../utils/storyTheater';
 import {
     getMemoryPalaceHighWaterMark,
+    hasRunnableMemoryPalaceLlm,
     processMessageRange,
+    resolveMemoryPalaceLlm,
     retrieveMemories,
 } from '../../../utils/memoryPalace/pipeline';
 import { processNewMessagesWithAutoArchive } from '../../../utils/memoryPalace/autoArchive';
@@ -530,7 +532,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 skipUserProfile: true,
                 skipWorldbookIds: allBookIds,
                 headerOverride: `[剧情角色：${actor.name}]`,
-            }, { skipTimeAwareness: true }));
+            }, { worldbookScene: 'apps.storyTheater', skipTimeAwareness: true }));
             blocks.push(`${core}\n${formatActorRecentMessages(actor, recent, userProfile.name, mask.name)}`.trim());
         }
         return blocks.join('\n\n---\n\n');
@@ -556,7 +558,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             skipUserProfile: true,
             skipWorldbookIds,
             headerOverride: `[你当前身份的既有记忆：${maskCharacter.name}]`,
-        }, { skipTimeAwareness: true }));
+        }, { worldbookScene: 'apps.storyTheater', skipTimeAwareness: true }));
         return `${core}\n${formatActorRecentMessages(maskCharacter, recent, userProfile.name, mask.name)}`.trim();
     }, [actors, characters, entry.id, entry.carryCharacterMemory, entry.characterContextLimits, mask.characterId, mask.name, memoryPalaceConfig.embedding, remoteVectorConfig, userProfile]);
 
@@ -570,8 +572,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const applyActorMemoryPipeline = useCallback(async () => {
         if (!entry.writesToCharacterMemory) return;
         const embedding = memoryPalaceConfig.embedding;
-        const light = memoryPalaceConfig.lightLLM?.baseUrl ? memoryPalaceConfig.lightLLM : { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model };
-        if (!embedding?.baseUrl || !embedding?.apiKey || !light.baseUrl) return;
+        const light = resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig);
+        if (!embedding?.baseUrl || !embedding?.apiKey || !hasRunnableMemoryPalaceLlm(light)) return;
         for (const actor of memoryActors) {
             if (!actor.memoryPalaceEnabled) continue;
             try {
@@ -607,8 +609,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 summary = await generateStoryArchiveSummary(entry.title, batch, apiConfig, theaterCharMeta);
             } else {
                 const embedding = memoryPalaceConfig.embedding;
-                const light = memoryPalaceConfig.lightLLM?.baseUrl ? memoryPalaceConfig.lightLLM : { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model };
-                if (!embedding?.baseUrl || !embedding?.apiKey || !light.baseUrl) {
+                const light = resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig);
+                if (!embedding?.baseUrl || !embedding?.apiKey || !hasRunnableMemoryPalaceLlm(light)) {
                     addToast('独立向量归档需要先完成向量记忆配置', 'error');
                     return null;
                 }
@@ -726,6 +728,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             const pendingTurn = { role: 'user' as const, content: modelInput };
             let compiled!: ReturnType<typeof compileStoryPreset>;
             const payload = ContextBuilder.buildWorldbookRequest<StoryApiMessage>({
+                scene: 'apps.storyTheater',
                 books: selectedBooks, userName: promptIdentityName, charName: actors.map(actor => actor.name).join('、'),
                 history: [...(effectivePreset.document.prompts.some(prompt => prompt.enabled && prompt.marker === 'history') ? historyMessages : []), pendingTurn],
                 render: slots => {

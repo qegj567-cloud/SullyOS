@@ -9,7 +9,7 @@ vi.mock('../hooks/useLocalBackHandler', () => ({ useLocalBackHandler: vi.fn() })
 vi.mock('../components/os/TokenImg', () => ({ default: () => null }));
 vi.mock('./db', () => ({ openSpaceDB: async (id: string) => id }));
 vi.mock('./userSpaceData', () => ({ readSpaceStore: (...args: any[]) => fixture.load(...args), inheritSpaceCharacters: (...args: any[]) => fixture.inherit(...args) }));
-vi.mock('./userSpaces', () => ({ SESSION_SPACE_ID: 'default', isUserSpaceDeleting: () => false, listUserSpaces: () => [{ id: 'default', name: '当前' }, { id: 'u_a', name: 'A' }, { id: 'u_b', name: 'B' }] }));
+vi.mock('./userSpaces', () => ({ SESSION_SPACE_ID: 'default', isUserSpaceDeleting: () => false, userSpaceSessionLock: () => '', listUserSpaces: () => [{ id: 'default', name: '当前' }, { id: 'u_a', name: 'A' }, { id: 'u_b', name: 'B' }] }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, host: HTMLDivElement;
 const buttons = () => Array.from(document.querySelectorAll('button'));

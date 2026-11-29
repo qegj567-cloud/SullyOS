@@ -121,7 +121,7 @@ describe('first-use memory guide', () => {
         mocked.os.memoryPalaceConfig.embedding = { ...mocked.os.apiConfig, model: 'embedding' };
         await render(); await click('下一步'); expect(readGuideStep()).toBe(1);
         await click('我想暂时只用主 API');
-        expect(mocked.os.memoryPalaceConfig.lightLLM).toEqual(mocked.os.apiConfig);
+        expect(mocked.os.memoryPalaceConfig.lightLLM).toEqual({ baseUrl: '', apiKey: '', model: '' });
         await render(); await click('下一步');
         await click('下一步'); expect(readGuideStep()).toBe(2);
         mocked.os.characters[0].memoryPalaceEnabled = true;
@@ -183,4 +183,17 @@ describe('first-use memory guide', () => {
         expect(generate.classList.contains('first-use-highlight')).toBe(false);
         generate.remove();
     });
+});
+
+it('首次 API 引导从新建入口转到创建窗口地址栏', async () => {
+ setGuideStep(0); await render(); await render();
+ const create = document.createElement('button'); create.dataset.guide = 'api-create-preset';
+ await act(async () => { host.append(create); });
+ expect(create.classList.contains('first-use-highlight')).toBe(true);
+ const editor = document.createElement('div'); editor.setAttribute('data-api-preset-editor', '');
+ const address = document.createElement('label'); address.dataset.apiField = 'base-url'; editor.append(address);
+ await act(async () => { host.append(editor); });
+ expect(address.classList.contains('first-use-highlight')).toBe(true);
+ expect(create.classList.contains('first-use-highlight')).toBe(false);
+ expect(mocked.os.apiConfig).toEqual({});
 });

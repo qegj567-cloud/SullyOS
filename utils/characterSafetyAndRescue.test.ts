@@ -363,4 +363,3 @@ it('空闲补基线在删除角色之后执行，不复活已删除角色的安�
     expect(await recoverCharacterFromSafetySnapshot('default', 'idle-delete')).toBeNull();
   } finally { vi.unstubAllGlobals(); await resetAllCharacterSafetySnapshots(); }
 });
-
