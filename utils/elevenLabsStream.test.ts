@@ -3,12 +3,12 @@ import type { APIConfig, CharacterProfile } from '../types';
 import { streamElevenLabsSpeech, streamElevenLabsDialogue, VoiceTextQueue, streamElevenLabsSequence } from './elevenLabsStream';
 import { DB } from './db';
 
-vi.mock('./db', () => ({ DB: { getAssetRaw: vi.fn(), saveAssetRaw: vi.fn() } }));
+vi.mock('./db', () => ({ DB: { getAssetRaw: vi.fn(), cacheTtsIfMissing: vi.fn() } }));
 vi.mock('./proxyWorker', () => ({ getProxyWorkerUrl: () => 'https://proxy.example.test' }));
 const char = { id: 'a', voiceProfile: { elevenLabsVoiceId: 'voice_abcdefgh' } } as CharacterProfile;
 const config = { elevenLabsApiKey: 'test-only', elevenLabsModel: 'eleven_v4' } as APIConfig;
 const frame = { audio_base64: 'AAD/fw==', alignment: { characters: ['你', '好'], character_start_times_seconds: [0, 0.1], character_end_times_seconds: [0.1, 0.2] } };
-beforeEach(() => { vi.clearAllMocks(); vi.mocked(DB.getAssetRaw).mockResolvedValue(null); vi.mocked(DB.saveAssetRaw).mockResolvedValue(undefined); });
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(DB.getAssetRaw).mockResolvedValue(null); vi.mocked(DB.cacheTtsIfMissing).mockResolvedValue(undefined); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ElevenLabs streaming synthesis', () => {
@@ -41,14 +41,14 @@ describe('ElevenLabs streaming synthesis', () => {
     await vi.waitFor(() => expect(controller).toBeDefined());
     controller.enqueue(new TextEncoder().encode(JSON.stringify(frame) + '\n'));
     await vi.waitFor(() => expect(audio).toHaveLength(1));
-    expect(DB.saveAssetRaw).not.toHaveBeenCalled();
+    expect(DB.cacheTtsIfMissing).not.toHaveBeenCalled();
     controller.close();
     const result = await pending;
     expect(result.blob.type).toBe('audio/wav');
     expect(result.cues).toEqual([{ text: '你', start: 0, end: 0.1 }, { text: '好', start: 0.1, end: 0.2 }]);
     expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toMatchObject({ text: '你好', model_id: 'eleven_v4' });
     expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain('timestamps=1&output_format=pcm_24000');
-    expect(DB.saveAssetRaw).toHaveBeenCalledWith(expect.stringMatching(/^tts_/), expect.objectContaining({ blob: result.blob, cues: result.cues }));
+    expect(DB.cacheTtsIfMissing).toHaveBeenCalledWith(expect.stringMatching(/^tts_/), expect.objectContaining({ blob: result.blob, cues: result.cues }));
   });
 
   it('offsets each HTTP chunk by decoded PCM duration and replays identical cached timing', async () => {
@@ -100,14 +100,14 @@ describe('ElevenLabs streaming synthesis', () => {
     vi.stubGlobal('fetch', fetcher);
     await expect(streamElevenLabsSpeech('额度检查', char, config)).rejects.toThrow('ElevenLabs 额度不足');
     expect(fetcher).toHaveBeenCalledOnce();
-    expect(DB.saveAssetRaw).not.toHaveBeenCalled();
+    expect(DB.cacheTtsIfMissing).not.toHaveBeenCalled();
   });
 
   it('never caches or retries an interrupted generation', async () => {
     const ac = new AbortController();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(frame) + '\n')));
     await expect(streamElevenLabsSpeech('你好', char, config, { signal: ac.signal, onAudio: () => ac.abort() })).rejects.toMatchObject({ name: 'AbortError' });
-    expect(DB.saveAssetRaw).not.toHaveBeenCalled();
+    expect(DB.cacheTtsIfMissing).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledOnce();
   });
 });
