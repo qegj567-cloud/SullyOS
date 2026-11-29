@@ -937,6 +937,8 @@ const NETEASE_CACHE_TTL = {
   //   recommend/songs, personal_fm, daily_signin, check/music
 };
 
+const NETEASE_PER_ACCOUNT_CACHE = new Set(['song/url', 'playlist/detail', 'playlist/track/all']);
+
 // 已知 action → 真实上游路径的特例映射（大多数 api-enhanced 路径和 action 同名，
 // 下面只处理名字不同 / 有特殊参数的那几个）。
 const NETEASE_ACTION_REWRITE = {
@@ -2826,7 +2828,8 @@ export default {
           headers: forwardHeaders,
           body,
         });
-        console.log('webdav', webdavMethod, targetUrl, '→', upstream.status);
+        // 日志不带目标地址：地址里有用户的服务器域名和路径，排查只需要方法和状态码
+        console.log('webdav', webdavMethod, '→', upstream.status);
         const respHeaders = new Headers(corsHeaders(origin));
         const rct = upstream.headers.get('Content-Type');
         if (rct) respHeaders.set('Content-Type', rct);
@@ -2943,7 +2946,7 @@ export default {
         });
         // 日志只留方法 / 路径 / 状态码，排障够用。token 在 header 里、不打；
         // query 也不打（pathname 已经把它切掉了）。路径里的账号 id 会留下。
-        console.log('cf-api', cfMethod, parsedCf.pathname, '→', upstream.status);
+        console.log('cf-api', cfMethod, '→', upstream.status);
         const respHeaders = new Headers(corsHeaders(origin));
         respHeaders.set('Content-Type', upstream.headers.get('Content-Type') || 'application/json; charset=utf-8');
         // 状态码原样透传，前端能直接分辨 401（token 不对）和 403（权限不够）。
@@ -3086,7 +3089,7 @@ export default {
             const d = jj && jj.data;
             const content = (d && typeof d.content === 'string') ? d.content.trim() : '';
             if (content) {
-              console.log('fetch-webpage[jina]', target.toString(), '→', content.length, 'chars');
+              console.log('fetch-webpage[jina] →', content.length, 'chars');
               return jsonResponse({ success: true, data: { mode: 'reader', title: (d.title || '').trim(), content, finalUrl: d.url || target.toString() } }, { origin });
             }
           }
@@ -3117,7 +3120,7 @@ export default {
           return jsonResponse({ error: `不支持的内容类型: ${ct}` }, { status: 415, origin });
         }
         const html = await readBodyCapped(upstream, 2 * 1024 * 1024);
-        console.log('fetch-webpage[raw]', target.toString(), '→', upstream.status, html.length, 'chars');
+        console.log('fetch-webpage[raw] →', upstream.status, html.length, 'chars');
         return jsonResponse({ success: true, data: { mode: 'raw', html, finalUrl: upstream.url || target.toString(), contentType: ct } }, { origin });
       } catch (e) {
         const aborted = e && e.name === 'AbortError';
@@ -3179,7 +3182,7 @@ export default {
           body: ghBody,
           redirect: 'follow',
         });
-        console.log('github', ghMethod, targetUrl, '→', ghUpstream.status);
+        console.log('github', ghMethod, '→', ghUpstream.status);
         const ghRespHeaders = new Headers(corsHeaders(origin));
         const ghForwardedResponseHeaders = [
           'Content-Type', 'Content-Length', 'Content-Range', 'Retry-After',
@@ -4483,8 +4486,9 @@ export default {
       // ── 边缘缓存: 对公共数据(歌词/搜索/song/url 等) 命中直接返回 ──
       const edgeCache = (typeof caches !== 'undefined' && caches && caches.default) ? caches.default : null;
       const ttl = NETEASE_CACHE_TTL[action] || 0;
-      // song/url 受具体账号会员等级影响 → 按凭据单向摘要隔离分桶；其余公共接口用 anon 共享缓存
-      const cookieBucket = action === 'song/url'
+      // song/url 受具体账号会员等级影响；歌单详情带登录凭据时能读到账号自己的私密歌单，
+      // 共用缓存会让知道歌单 id 的其他人命中。这三个按凭据单向摘要隔离分桶，其余公共接口用 anon 共享缓存
+      const cookieBucket = NETEASE_PER_ACCOUNT_CACHE.has(action)
         ? await hashNeteaseCookieBucket(cookie)
         : 'anon';
       const cacheKey = (edgeCache && ttl > 0) ? buildCacheKey(action, body, cookieBucket) : null;

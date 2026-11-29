@@ -115,6 +115,7 @@ export const STORAGE_CATEGORY_LABELS = {
     game: 'TRPG',
     novel: '笔友会',
     songwriting: '写歌',
+    music: '音乐',
     vrWorld: '彼方',
     worldHome: '家园',
     date: '见面',
@@ -621,6 +622,7 @@ export function categoryOfDatabase(name: string): StorageCategoryKey | undefined
     if (/^SullyOS_Collaboration(__|$)/.test(name)) return 'collaboration';
     if (name === 'SullyOS_CharacterSafety') return 'characters';
     if (name === 'sully-home-resource-packs') return 'roomPacks';
+    if (name === 'sully-local-music') return 'music'; // 音乐 App 本地曲库导入的音频，见 utils/localMusic.ts
     // 主动消息的收件箱、Service Worker 的日志和去重库
     if (/^(ActiveMsg|AmsgReproduction$|rei[-_])/.test(name)) return 'activeMsg';
     return 'other';

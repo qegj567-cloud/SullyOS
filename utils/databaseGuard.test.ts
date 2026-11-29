@@ -25,6 +25,8 @@ vi.mock('./shareExport', () => ({
 vi.mock('./analytics', () => ({
   trackEvent: mocks.track,
 }));
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
 
 let root: Root | undefined;
 let host: HTMLDivElement;
@@ -36,6 +38,7 @@ afterEach(async () => {
   mocks.rescueExport.mockReset();
   mocks.shareBlob.mockReset();
   mocks.track.mockReset();
+  ios.on = false;
 });
 
 async function mount(child: React.ReactNode, readiness?: Promise<void>) {
@@ -89,6 +92,19 @@ it('shows actionable index-conflict diagnostics, exposes the rescue export entry
   expect(host.querySelector('textarea')!.value).toContain('UnknownError');
   expect(host.querySelector('textarea')!.value).not.toContain('secret-preserve');
   expect(localStorage.getItem('os_api_config')).toBe('secret-preserve');
+});
+
+it('iOS 包里不引去网页更新、清网站数据或换浏览器，网页版保留检查网页更新入口', async () => {
+  mocks.check.mockRejectedValue(new DOMException('Index with the same ID already exists', 'UnknownError'));
+  await mount(null);
+  expect(host.querySelector('a[href$="recover.html"]')).not.toBeNull();
+  await act(async () => root!.unmount()); host.remove(); root = undefined;
+  ios.on = true;
+  await mount(null);
+  expect(host.textContent).toContain('读取失败不代表数据已被清空');
+  expect(host.querySelector('a[href$="recover.html"]')).toBeNull();
+  const guidance = [...host.querySelectorAll('p, li, a')].map(item => item.textContent).join('\n');
+  expect(guidance).not.toMatch(/浏览器|网站数据|网页更新|标签页/);
 });
 
 it('unmounts the active app after an open failure caught by a background caller', async () => {

@@ -29,6 +29,10 @@ public/amsg-deno-proxy.ts
 #   - 用户自部署的 worker 仓库：sync-workers-repo.yml 跑 `pnpm build:workers`
 public/amsg-worker.bundle.js
 
+# Live2D Cubism Core：许可证允许随安装包分发、不允许进仓库。
+# 用 `node scripts/fetch-live2d-core.mjs` 取，说明见 public/vendor/README.md。
+/public/vendor/live2dcubismcore.min.js
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

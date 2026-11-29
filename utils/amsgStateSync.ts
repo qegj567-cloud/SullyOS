@@ -857,8 +857,10 @@ export interface AmsgCloudWipeResult {
 }
 
 /**
- * 清空这个用户在 worker D1 里的全部数据：已排程的任务、同步上去的角色上下文与
- * 工具凭据、登记的 LLM 凭据行、推送订阅登记。设置页「清空云端数据」按钮走的就是这里。
+ * 清空这个用户在 worker D1 里的四样数据：已排程的任务、同步上去的角色上下文与
+ * 工具凭据、登记的 LLM 凭据行、推送订阅登记。已投递的待收消息（message_outbox）、
+ * cloud_data_* 和 worker_diagnostics 不在这里清。现在的调用方是「重置全部数据」
+ * （wipeAmsgCloudDataForReset）；按项清理走设置里的「云端数据管理」。
  *
  * 四样各清各的，**一步失败不短路后面几步**。这一条是这个函数存在的意义：换过
  * AMSG_MASTER_KEY 之后，旧密文全解不开，而「列任务」恰恰要逐条解密（GET /messages），
@@ -872,7 +874,7 @@ export interface AmsgCloudWipeResult {
  *   （worker 上按 user_id 存单行，PUT 一次就顶掉旧行，不用先删、也就没有「删完没
  *   登记上」的裸奔窗口）；没有就只把云端那行删掉，不去申请通知权限。
  * @param options.restoreToolConfig 清完要不要把全局工具凭据补传回去。默认补——
- *   设置页那个按钮清完之后 App 还在用，不补的话已排程的任务到点会一直硬失败。
+ *   清完之后 App 还要继续用时，不补的话已排程的任务到点会一直硬失败。
  *   「重置全部数据」传 false：那边本地马上就要删库，补上去的一行谁也不会再读。
  */
 export const wipeAmsgCloudData = async (

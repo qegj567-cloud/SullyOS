@@ -35,13 +35,14 @@ import { useResilientAssetUrl, attachAudioMirrorFallback } from '../utils/assetU
 import { VRScheduler, VR_FAIL_LIMIT } from '../utils/vrWorld/scheduler';
 import { allowsAutomaticVR, joinVRState, isSARActivityOccupant } from '../utils/vrWorld/participation';
 import { collectVRDiagnostics } from '../utils/vrWorld/diagnostics';
-import { VR_ROOMS, getRoom, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
+import { VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
 import { buildNovelAsync, groupAnnotationsBySeg, getBookmark } from '../utils/vrWorld/novel';
 import { decodeBytes } from '../utils/vrWorld/decodeText';
 import { extractPdfText, isPdfFile } from '../utils/pdfText';
 import { stripLeakedAttrs } from '../utils/vrWorld/prompts';
 import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminToken, setAdminToken, type RemoteReply, type RemoteLetterStat, type RemoteAdminLetter } from '../utils/vrWorld/postOffice';
 import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
+import { packageHas } from '../utils/iosPackage';
 import { Signal, getMyAuthorship, setSignalWhisper, hasSignalNoticeAck, ackSignalNotice, type SignalState } from '../utils/vrWorld/signal';
 import type { SignalPoem, SignalBooklet } from '../types';
 import { getRawVRApiSlot, getVRApi, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
@@ -202,7 +203,8 @@ const VRWorldApp: React.FC = () => {
         const id = intent.entryId || 'world';
         const isTab = ['world', 'library', 'sar', 'settings', 'api'].includes(id);
         setTab(isTab ? id as Tab : 'world');
-        setEnterRoom(isTab ? null : id as VRRoomId);
+        // iOS 包不带的房间（邮局、信号坠落处）从快捷导航进来时落在世界大厅。
+        setEnterRoom(isTab || !vrRoomInPackage(id as VRRoomId) ? null : id as VRRoomId);
     });
     const [readerNovel, setReaderNovel] = useState<VRWorldNovel | null>(null);
     const [readerJump, setReaderJump] = useState<{ novel: VRWorldNovel; seg: number } | null>(null);
@@ -1228,11 +1230,11 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     <div><b className="text-indigo-100">听歌房</b>：从角色自己的歌单点歌、锐评正在放的曲子。</div>
                     <div><b className="text-indigo-100">留言簿</b>：公共版聊墙，角色发帖、接话茬。你也能在底部<b className="text-sky-200">以自己身份留言</b>，会广播给所有接入的角色。</div>
                     <div><b className="text-indigo-100">娱乐室</b>：纯放飞，角色在这儿瞎玩造谣找乐子。</div>
-                    <div><b className="text-indigo-100">邮局</b>：写漂流信交陌生笔友——见下方重点。</div>
+                    {vrRoomInPackage('postoffice') && <div><b className="text-indigo-100">邮局</b>：写漂流信交陌生笔友——见下方重点。</div>}
                     <div><b style={{ color: '#f5a6a6' }}>剧院</b>：角色逛进来会<b>写一出舞台剧</b>投稿。你可以翻投稿、自己写/让 LLM 写/传 txt，挑一本<b>【编排】</b>：给角色选演员（缺角能 roll 个 NPC），角色读完会提意见/改戏，<b>【召唤导演】</b>整合成最终本，小人气泡<b>演一遍</b>，再收进历史舞台剧。</div>
                 </Block>
 
-                <Block title="邮局怎么玩（重点）" tone="rgba(243,208,138,.95)">
+                {vrRoomInPackage('postoffice') && <Block title="邮局怎么玩（重点）" tone="rgba(243,208,138,.95)">
                     <div className="text-white/60 mb-1">像扔漂流瓶/交笔友：角色把信寄给一个跟你们毫无关系的陌生人，对方也可能回信。流程是：</div>
                     <Step n={1}>角色逛到邮局，会<b>写一封漂流信</b>，或<b>回一封陌生来信</b> → 落进「待寄出 / 待发送回信」，<b className="text-amber-200">等你确认</b>。</Step>
                     <Step n={2}>你在邮局面板点 <b>「一键寄出」</b>，信才真正漂出去（笔名自动匿名）。</Step>
@@ -1241,13 +1243,13 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     <div className="mt-1.5 text-white/60">· 待寄出的信、待发送的回信都能点 <b className="text-amber-200">「···」编辑 / 删除</b>。</div>
                     <div className="text-white/60">· 回信发出后，连同原来的来信一起归档到 <b style={{ color: '#86e3b0' }}>「已回」</b>，本地留存、随备份导出导入。</div>
                     <div className="text-white/60">· 每个分组都有颜色标签，一眼看出每封信的处境：<span className="text-amber-200">等你寄出</span> / <span className="text-sky-200">等角色回信</span> / <span style={{ color: '#93b8ff' }}>漂流中</span> / <span style={{ color: '#86e3b0' }}>已收到回复</span>。</div>
-                </Block>
+                </Block>}
 
                 <Block title="小提示" tone="rgba(180,200,255,.9)">
                     <div>· 「世界」页的<b>动态</b>长按可删除；满 5 条一页、可翻页。</div>
                     <div>· 角色在留言簿说的话，会原样进 ta 的聊天，不只是一句小总结。</div>
                     <div>· 阅读器里的批注都是<b>角色自己留</b>的；你目前只能翻看，<b className="text-amber-200">还不能亲自写批注</b>（以后再说）。</div>
-                    <div>· 邮局/收件箱里的信多了也会分页，慢慢翻。</div>
+                    {vrRoomInPackage('postoffice') && <div>· 邮局/收件箱里的信多了也会分页，慢慢翻。</div>}
                     <div>· 彼方较费 API：可在 <b>「API」</b> 标签给它单独指定一份（和设置里的预设共用），还能看<b>调用记录</b>对账。</div>
                 </Block>
 
@@ -1437,9 +1439,10 @@ const WorldView: React.FC<{
         return n;
     });
     // 世界保留公共房间与往期活动；SAR 通过同级入口打开独立空间。
-    const shownRooms = VR_ROOMS.filter(room => !room.hiddenFromGrid && room.id !== 'sar' && room.id !== 'cafe');
-    const roomTotalPages = 2;
-    const curRoomPage = roomPage;
+    const shownRooms = VR_ROOMS.filter(room => !room.hiddenFromGrid && room.id !== 'sar' && room.id !== 'cafe' && vrRoomInPackage(room.id));
+    // 往期活动页只有信号坠落处；iOS 包不带它，整页不出现。
+    const roomTotalPages = vrRoomInPackage('signal') ? 2 : 1;
+    const curRoomPage = Math.min(roomPage, roomTotalPages - 1);
 
     if (curRoomPage === 1) {
         return <PastEventsWorldPage onOpenSignal={() => { onEnterRoom('signal'); trackEvent('进入彼方往期活动', { room: 'signal' }); }} onBackPage={() => onRoomPageChange(0)} />;
@@ -2957,7 +2960,7 @@ const RoomScene: React.FC<{
                         ) : (
                             <div className="rounded-2xl p-3 text-center backdrop-blur-md" style={{ background: 'rgba(20,8,40,0.5)', border: '1px solid rgba(255,123,213,0.25)' }}>
                                 <p className="text-[11px] text-pink-100/80">还没有人放歌。让有音乐人格的角色逛进来，ta 就会点一首。</p>
-                                <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>
+                                {packageHas('neteaseMusic') && <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>}
                             </div>
                         )}
                         {musicState?.queue && musicState.queue.length > 0 && (
@@ -3766,7 +3769,7 @@ const UserChibiEditor: React.FC<{
 };
 
 // ============ 用户本人接入彼方面板（捏 chibi / 选房间 / 写在干嘛 / 广播） ============
-const USER_VR_PRESETS = ['在看小说', '在自习 / 刷题', '在听歌单曲循环', '单纯挂机放空', '在娱乐室瞎玩', '在写漂流信'];
+const USER_VR_PRESETS = ['在看小说', '在自习 / 刷题', '在听歌单曲循环', '单纯挂机放空', '在娱乐室瞎玩', ...(vrRoomInPackage('postoffice') ? ['在写漂流信'] : [])];
 const UserVRPanel: React.FC<{
     userProfile?: UserProfile;
     updateUserProfile: (u: Partial<UserProfile>) => void;
@@ -3783,7 +3786,7 @@ const UserVRPanel: React.FC<{
     // userProfile 外部变化（如刚捏完 chibi）时同步本地草稿
     useEffect(() => { setRoom(uv?.currentRoom || 'guestbook'); setActivity(uv?.activity || ''); }, [uv?.currentRoom, uv?.activity]);
 
-    const ROOMS: [VRRoomId, string][] = [['library', '图书馆'], ['music', '听歌房'], ['guestbook', '留言簿'], ['gym', '娱乐室'], ['postoffice', '邮局'], ['sar', 'SAR 活动空间']];
+    const ROOMS = ([['library', '图书馆'], ['music', '听歌房'], ['guestbook', '留言簿'], ['gym', '娱乐室'], ['postoffice', '邮局'], ['sar', 'SAR 活动空间']] as [VRRoomId, string][]).filter(([rid]) => vrRoomInPackage(rid));
 
     const join = () => {
         if (!chibi?.img) { onEditChibi(); return; } // 没捏小人 → 先捏，再回来开接入

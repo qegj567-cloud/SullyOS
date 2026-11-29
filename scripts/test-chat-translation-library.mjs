@@ -86,9 +86,9 @@ try {
         const tail = await page.locator('[data-chat-subtitle]').last().boundingBox();
         const viewport = await page.locator('[data-qa-scroll]').boundingBox();
         assert(tail.y + tail.height <= viewport.y + viewport.height + 2, 'new subtitle follows the bottom');
-        await page.locator('textarea[placeholder="Message..."]').fill('输入测试');
-        assert.equal(await page.locator('textarea[placeholder="Message..."]').inputValue(), '输入测试');
-        await page.locator('textarea[placeholder="Message..."]').fill('');
+        await page.locator('textarea[placeholder="Message"]').fill('输入测试');
+        assert.equal(await page.locator('textarea[placeholder="Message"]').inputValue(), '输入测试');
+        await page.locator('textarea[placeholder="Message"]').fill('');
         await page.locator('[data-qa-scroll]').evaluate(el => { el.scrollTop = 0; });
         await anchors();
         const pressBefore = await page.locator('.qa-state').textContent();

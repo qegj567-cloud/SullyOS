@@ -4,6 +4,7 @@ import { DB } from './db';
 import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW } from './sullyHelpCommand';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { CharacterProfile, CharPlaylistSong } from '../types';
 import { sanitizeForBubble } from './sanitize';
 import { extractTransferCommands } from './transferFormat';
@@ -47,13 +48,17 @@ export interface MusicActionHooks {
     /**
      * 把 song 加到 char 的歌单。
      * 返回 { playlistTitle, created } —— created=true 表示这次是新建了歌单。
+     * 返回 { refused: 'local-file' } —— 用户本地导入的音频，角色歌单不收（docs/local-music.md）。
+     * 返回 null —— 没加成。
      */
     addSongToCharPlaylist: (
         charId: string,
         song: CharPlaylistSong,
         target?: AddSongTarget,
-    ) => Promise<{ playlistTitle: string; created: boolean } | null>;
+    ) => Promise<CharPlaylistAddResult | null>;
 }
+
+export type CharPlaylistAddResult = { playlistTitle: string; created: boolean } | { refused: 'local-file' };
 
 /**
  * 主动消息 2.0 冻在 music_action directive 里的那首歌（见 worker/amsg 的 attachSceneSong）。
@@ -338,6 +343,7 @@ export const ChatParser = {
             if (snap) {
                 let addedToPlaylistTitle: string | undefined;
                 let playlistCreated = false;
+                let refusedLocalFile = false;
                 if (wantsJoin) {
                     musicHooks.joinListeningTogether(charId);
                 }
@@ -358,34 +364,43 @@ export const ChatParser = {
                             addedAt: Date.now(),
                         };
                         const added = await replyStep(async () => musicHooks.addSongToCharPlaylist(charId, playlistSong, target));
-                        if (added) {
+                        if (added && 'refused' in added) {
+                            refusedLocalFile = true;
+                        } else if (added) {
                             addedToPlaylistTitle = added.playlistTitle;
                             playlistCreated = added.created;
                         }
                     } catch { replyRun?.check(); /* 忽略 */ }
 
                 }
-                await replyStep(async () => persist({
-                    charId,
-                    role: 'assistant',
-                    type: 'music_card',
-                    content: '[音乐卡片]',
-                    metadata: {
-                        intent,
-                        song: snap,
-                        addedToPlaylistTitle,
-                        playlistCreated,
-                    },
-                }));
-                const playlistSuffix = addedToPlaylistTitle
-                    ? (playlistCreated ? `（新建《${addedToPlaylistTitle}》）` : `《${addedToPlaylistTitle}》`)
-                    : '';
-                addToast(
-                    intent === 'join' ? `${charName} 和你一起听` :
-                    intent === 'add' ? `${charName} 把这首加到了${playlistSuffix || '自己歌单'}` :
-                    `${charName} 和你一起听，也加到了${playlistSuffix || '歌单'}`,
-                    'info'
-                );
+                // 没收进歌单就不说收了：卡片只剩「一起听」，单纯收歌的整张卡不出，免得卡片和提示跟事实对不上
+                const shownIntent = wantsAdd && addedToPlaylistTitle === undefined
+                    ? (wantsJoin ? 'join' : null)
+                    : intent;
+                if (shownIntent) {
+                    await replyStep(async () => persist({
+                        charId,
+                        role: 'assistant',
+                        type: 'music_card',
+                        content: '[音乐卡片]',
+                        metadata: {
+                            intent: shownIntent,
+                            song: snap,
+                            addedToPlaylistTitle,
+                            playlistCreated,
+                        },
+                    }));
+                    const playlistSuffix = addedToPlaylistTitle
+                        ? (playlistCreated ? `（新建《${addedToPlaylistTitle}》）` : `《${addedToPlaylistTitle}》`)
+                        : '';
+                    addToast(
+                        shownIntent === 'join' ? `${charName} 和你一起听` :
+                        shownIntent === 'add' ? `${charName} 把这首加到了${playlistSuffix || '自己歌单'}` :
+                        `${charName} 和你一起听，也加到了${playlistSuffix || '歌单'}`,
+                        'info'
+                    );
+                }
+                if (refusedLocalFile) addToast(`${charName} 想收进歌单，但本地导入的歌不能加入角色歌单`, 'info');
             } else {
                 // 两头都空：推送里没冻歌（比如那一刻角色的日程不在听歌的时段，或者是本地
                 // 聊天路径），用户此刻也没在放歌。剩下的选择只有跳过 —— 但静默跳过的结果是
@@ -501,7 +516,9 @@ export const ChatParser = {
             }
             await replyStep(async () => DB.saveScheduledMessage({ id: `sched-${Date.now()}-${Math.random()}`, charId, content: msgContent, dueAt: dueTime, createdAt: Date.now() }));
             try {
-                const hasPerm = await replyStep(async () => LocalNotifications.checkPermissions());
+                let hasPerm = await replyStep(async () => LocalNotifications.checkPermissions());
+                // iOS 包启动时不申请通知权限，角色第一次约好稍后找你时才问（docs/ios-package.md）。
+                if (IS_IOS_PACKAGE && hasPerm.display.startsWith('prompt')) hasPerm = await replyStep(async () => LocalNotifications.requestPermissions());
                 if (hasPerm.display === 'granted') {
                     await replyStep(async () => LocalNotifications.schedule({ notifications: [{ title: charName, body: msgContent, id: Math.floor(Math.random() * 100000), schedule: { at: new Date(dueTime) }, smallIcon: 'ic_stat_icon_config_sample' }] }));
                 }

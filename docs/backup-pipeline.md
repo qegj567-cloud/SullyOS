@@ -202,6 +202,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - **数据库表分类表**登记主库和协同库里的每一张表：怎么备份（全量；仅媒体时保留哪些字段；仅文字时怎么处理），或者为什么不备份（例如 `blob_assets` 走共享图片，`api_call_log` 是本机调用记录）。
   - 导出遍历数据库里实际存在的表，查这张表决定怎么处理。遇到没登记的表，照常全量备份并打警告。
   - 测试从建表定义里取出所有表名，断言每一张都已登记。
+  - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置分类表**登记每一个要带走的键，或者带走规则（前缀、正则），并标出它属于哪一类：
   - 普通设置：随备份走；
   - 凭据：受「带走后端连接」偏好控制；
@@ -213,6 +214,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 主动消息 2.0 救援模式警告的本机副本 `amsg2_rescue_alert_v1`（Worker 报过的救援留痕和已确认记录，见 `utils/amsgRescueAlert.ts`）属于设备状态：恢复到新设备后，新设备会自己去问 Worker；跟着备份走反而会把旧设备的「已确认」带过去，让新设备少弹一次警告。
   - 云端生成的在飞登记表 `amsg2_cloud_gen_jobs_v1` 和已落地底账 `amsg2_cloud_gen_done_v1`（见 `utils/cloudGen/registry.ts`）属于设备状态：它们描述的是这台设备交出去、还没收尾的任务，恢复到新设备上只会挡住新任务或让结果对不上号。现在由 `userSpaceBackup.ts` 的 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。
   - 本机生成的在飞标记 `sullyos_notice_local_gen_inflight_v1`（页面进后台时还没回来的本机模型请求的用途，下次启动补报使用统计后清掉，见 `utils/localGenInterruption.ts`）属于设备状态：它只对这台设备上一次页面生命有意义。`sullyos_notice_` 前缀让它成为各用户空间共用的键，重开后进哪个空间都读得到、不随迁入独立用户带走；多用户导出由 `privateLocalExcluded` 排除，单用户导出本来就只带白名单。`localGenInterruption.test.ts` 钉住这三点。
+  - 使用统计告知弹窗的状态 `sullyos_notice_analytics_v1`（见 `utils/analytics.ts`）属于设备状态：它记的是这台设备弹没弹过，带到另一台设备会让那边不告知就开始上报。`analytics.test.ts` 钉住。
   - 调试面板换假模型前的 API 备份 `sullyos_dev_fake_llm_v1`（见 [`fake-llm.md`](./fake-llm.md)）属于设备状态：里面是真 Key，只对这台设备上那次切换有意义。
   - 「减弱模糊」开关 `sullyos_reduced_blur_v1`（见 `utils/blurPolicy.ts`）属于设备状态：它是针对这台设备性能做的选择，各用户空间共用，但恢复到另一台设备时不带过去。`blurPolicy.test.ts` 钉住这两点。
   - canary 通道系列状态键（`sullyos_release_channel`、`sullyos_channel_arrival` 及 `sullyos_canary_*`，见 `utils/releaseChannel.ts` 的 `isCanaryDeviceStorageKey`）属于设备状态：各用户空间共用，但不进备份、恢复时也不改写当前设备的通道选择。备份包头用 `releaseChannel` / `canaryOnly` 记录来源通道，正式版恢复时在写库前执行二次确认或破坏性改动拦截（`utils/backupImportPolicy.ts`），由 `canaryBackupGate.test.ts` 钉住。

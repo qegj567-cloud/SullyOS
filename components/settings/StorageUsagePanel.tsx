@@ -19,6 +19,7 @@ import {
 } from '../../utils/storageStats';
 import { optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
 import { trackEvent } from '../../utils/analytics';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
 
 /**
@@ -303,8 +304,8 @@ const StorageUsagePanel: React.FC = () => {
                     {persisted === true
                         ? '系统清理存储空间时不会动你的数据。'
                         : attempt === 'denied'
-                            ? '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。'
-                            : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。'}
+                            ? (IS_IOS_PACKAGE ? '系统这次没批准，可以稍后再试。' : '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。')
+                            : (IS_IOS_PACKAGE ? '存储吃紧时系统可能把你的数据一起清掉。' : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。')}
                 </p>
             </div>
 

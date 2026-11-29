@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Question } from '@phosphor-icons/react';
 import type { ChatInputPreferences } from '../../utils/chatInputPreferences';
+import { packageHas } from '../../utils/iosPackage';
 
 interface ChatInputSettingsProps {
     value: ChatInputPreferences;
@@ -40,7 +41,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                 },
                 {
                     key: 'xhsCards', label: '小红书链接自动转卡片（私聊）',
-                    help: '独立识别小红书官网和 xhslink.com / xhslink.cn 分享链接。关闭后直接发送原文；不影响角色主动浏览小红书的配置。',
+                    help: packageHas('xiaohongshu') ? '独立识别小红书官网和 xhslink.com / xhslink.cn 分享链接。关闭后直接发送原文；不影响角色主动浏览小红书的配置。' : '独立识别小红书官网和 xhslink.com / xhslink.cn 分享链接。关闭后直接发送原文。',
                 },
             ] as const).filter(item => scope === 'private' || !['linkCards', 'xhsCards'].includes(item.key)).map(({ key, label, help }) => (
                 <div key={key}>

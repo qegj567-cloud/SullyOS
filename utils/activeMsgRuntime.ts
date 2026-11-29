@@ -23,6 +23,7 @@ import { CHAT_GEN_EVENTS, announceChatGen, announceEmotionDone } from './chatGen
 import { processNewMessagesWithAutoArchive } from './memoryPalace/autoArchive';
 import { loadMusicHooks } from '../context/MusicContext';
 import type { XhsNote } from './realtimeContext';
+import { gateXhsForPackage } from './xhsMcpConfig';
 import { appendDevDebugLog, makeDebugLogger } from './devDebug';
 import {
   AMSG_INSTANT_CHAT_PENDING_EVENT,
@@ -155,7 +156,8 @@ export const loadRealtimeConfigFromLocalStorage = (): RealtimeConfig | undefined
   })();
   if (!raw) return undefined;
   try {
-    return JSON.parse(raw) as RealtimeConfig;
+    // 和 OSContext 读同一份生效视图：iOS 包里小红书视为关闭（docs/ios-package.md）。
+    return gateXhsForPackage(JSON.parse(raw) as RealtimeConfig);
   } catch {
     // 「没配过」和「配过但存坏了」都会走到 undefined，而后者会让这一轮打脏上传的
     // fire_pack 少掉整块实时内容（天气 / 热搜 / 节日），把云端那份好的盖掉。行为上

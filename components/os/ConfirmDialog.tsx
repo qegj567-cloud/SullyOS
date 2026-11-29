@@ -147,12 +147,13 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 </div>
                 {/* 按钮文字不折行；窄屏放不下两个时整颗换到下一行，而不是把「先不开」劈成两行 */}
                 <div className="shrink-0 bg-slate-50 px-6 py-4 flex flex-wrap gap-3 justify-end border-t border-slate-100">
-                    <button 
+                    {/* cancelText 传空串时只留确认键，用于点掉即消失的提醒 */}
+                    {cancelText && <button
                         onClick={onCancel}
                         className="px-4 py-2 whitespace-nowrap bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 transition-colors"
                     >
                         {cancelText}
-                    </button>
+                    </button>}
                     <button
                         onClick={onConfirm}
                         disabled={locked}

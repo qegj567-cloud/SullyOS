@@ -167,6 +167,7 @@ import {
   type SubscribeFailureKind,
 } from './pushSubscribeShared';
 import { isUnifiedPushPlatform } from './unifiedPushPlugin';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import {
   buildThirdPartyClickUrl,
   buildThirdPartyPushEndpoint,
@@ -2595,7 +2596,8 @@ export const ActiveMsgClient = {
         permission: 'unsupported',
         hasSubscription: false,
         vapidConfigured: workerConfigured,
-        detail: `${capabilityGap}。`,
+        // iOS 包的 WKWebView 没有网页推送，原文会引去换浏览器；这里直接指向能用的第三方推送。
+        detail: IS_IOS_PACKAGE ? 'iOS 版不支持系统推送，请在「通知设置」里选择第三方推送 App，推荐 Bark。' : `${capabilityGap}。`,
       };
     }
 

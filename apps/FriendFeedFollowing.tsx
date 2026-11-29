@@ -7,6 +7,7 @@ import {activeFriendAccounts,friendAccountName,friendAccountRef} from '../utils/
 import {fetchWeibo, readWeiboConnection, WEIBO_CONNECTION_CHANGED, type WeiboFollowAccount} from '../utils/friendFeedWeibo';
 import FriendFeedAvatar from './FriendFeedAvatar';
 import {isWeiboImageUrl} from '../utils/friendFeedSource';
+import {packageHas} from '../utils/iosPackage';
 
 /** Session-only UI data; never added to character subscriptions, memory or model context. */
 export function useWeiboFollowing() {
@@ -53,7 +54,8 @@ export default function FriendFeedFollowing({characters, groups=[], weibo, onPro
                 <FriendFeedAvatar name={name} avatar={account.accountId==='main'?characters.find(c=>c.id===account.ownerId)?.avatar:undefined}/><span><strong>{name}</strong><small>查看这个账号的主页</small></span><CaretRight size={16}/>
             </button>;}}/>}
         </section>
-        <section aria-label="真实微博关注"><header><h2>微博关注</h2>{weibo.loaded&&<span>已读取 {weibo.accounts.length} 人</span>}</header>
+        {/* iOS 安装包不带微博接入（docs/ios-package.md）：不显示微博关注名单 */}
+        {packageHas('weibo')&&<section aria-label="真实微博关注"><header><h2>微博关注</h2>{weibo.loaded&&<span>已读取 {weibo.accounts.length} 人</span>}</header>
             <p>来自你登录的微博账号，与角色关注分开展示。</p>
             {!weibo.connection?<button className="ff-following-load" onClick={onConnect}>连接微博</button>:<>
                 <button className="ff-following-load" disabled={weibo.busy} onClick={()=>void weibo.load()}>{weibo.busy?'正在读取…':weibo.loaded?'刷新微博关注':'读取微博关注'}</button>
@@ -65,6 +67,6 @@ export default function FriendFeedFollowing({characters, groups=[], weibo, onPro
                 {weibo.filtered&&<p>微博隐藏了部分账号，这里只能展示接口返回的可见名单。</p>}
             </>}
             {weibo.error&&<p role="alert">{weibo.error}</p>}
-        </section>
+        </section>}
     </div>;
 }

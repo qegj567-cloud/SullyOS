@@ -271,6 +271,8 @@ describe('categoryOfDatabase', () => {
         expect(categoryOfDatabase('SullyOS_Collaboration')).toBe('collaboration');
         expect(categoryOfDatabase('SullyOS_CharacterSafety')).toBe('characters');
         expect(categoryOfDatabase(RESOURCE_PACK_DB)).toBe('roomPacks');
+        const { LOCAL_MUSIC_DB } = await import('./localMusic');
+        expect(categoryOfDatabase(LOCAL_MUSIC_DB)).toBe('music');
         expect(categoryOfDatabase('ActiveMsg')).toBe('activeMsg');
         expect(categoryOfDatabase('ActiveMsgSwTrace')).toBe('activeMsg');
         expect(categoryOfDatabase('some_unknown_db')).toBe('other');

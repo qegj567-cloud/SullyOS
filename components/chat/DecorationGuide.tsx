@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import './DecorationGuide.css';
+import {packageHas} from '../../utils/iosPackage';
 const steps=[
  ['collection','你的聊天装扮，都在这里','这里展示你制作和导入的白框、气泡、头像框、聊天背景、心象与提示音。按分类挑选，点开就能预览。','下一步'],
  ['mine','看看当前角色穿了什么','点右上角「我的」，进入这个角色的搭配。',''],
@@ -9,7 +10,10 @@ const steps=[
  ['import','把喜欢的装扮带回来','点击「导入装扮」。分享码、CSS、文件和分享图片，都从同一个入口导入。',''],
  ['import-page','一种入口，多种导入方式','分享码会自动识别类型；旧 CSS 没有署名时，先确认自制或外部导入。文件与相册也可以分别选择。','看看分享'],
  ['share','把自己的创作分享出去','点击「分享装扮」，进入统一的作者页面。',''],
- ['share-page','文件、图片，或一枚分享码','文件分享和图片分享可直接导出。码分享需要投稿审核，通过后获得专属码；所有分类的作品和提交都在同一个作者页面。','完成引导'],
+ // iOS 包不带美化投稿（见 docs/ios-package.md），这一步不介绍码分享。
+ packageHas('beautySubmission')
+  ?['share-page','文件、图片，或一枚分享码','文件分享和图片分享可直接导出。码分享需要投稿审核，通过后获得专属码；所有分类的作品和提交都在同一个作者页面。','完成引导']
+  :['share-page','文件，或一张分享图片','文件分享和图片分享可直接导出，对方从「导入装扮」带回去。','完成引导'],
 ] as const;
 export default function DecorationGuide({step,onNext,onSkip}:{step:number;onNext:()=>void;onSkip:()=>void}){
  const item=steps[step];const [blocked,setBlocked]=useState(()=>!!document.querySelector('dialog[open]'));

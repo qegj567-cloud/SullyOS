@@ -18,6 +18,7 @@ import { resolveCharTimeZone } from '../utils/timezone';
 import TimeContractCalendar from '../components/schedule/TimeContractCalendar';
 import { resolveTimeContractTheme } from '../utils/timeContract';
 import { trackEvent } from '../utils/analytics';
+import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { resolveReducedGlassCardStyle, useReducedBlur } from '../utils/blurPolicy';
 
 const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'));
@@ -813,7 +814,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           pointer.targetElement?.classList.remove('launcher-drop-target');
           if (pointer.lastTarget) reorderByTarget(pointer.kind, pointer.key, pointer.lastTarget);
           void updateTheme({
-              launcherAppOrder: launcherAppOrderRef.current,
+              // iOS 包桌面上看不到的 App 按存储里的原位置保留（docs/ios-package.md「数据往返无损」）
+              launcherAppOrder: launcherOrderForSave(launcherAppOrderRef.current, theme.launcherAppOrder),
               launcherDockOrder: launcherDockOrderRef.current,
               launcherPinwheelOrder: pinwheelOrderRef.current,
           });
