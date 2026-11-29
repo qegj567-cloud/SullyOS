@@ -33,6 +33,7 @@ import React, { createContext, useContext, useEffect, useState, useRef, useCallb
 import { generateAvatar } from '../utils/defaultAvatar';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
 import type { VRSARActivity } from '../types';
+import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
 import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
 import { DB } from '../utils/db';
 import { reportDatabaseFailure } from '../utils/databaseHealth';
@@ -3013,6 +3014,22 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.addEventListener(LINKED_ARCHIVE_DELETED, linkedArchiveDeletedHandler);
       window.addEventListener('char-music-profile-updated', musicProfileSyncHandler);
       window.addEventListener(MEMORY_AUTO_ARCHIVE_SYNC_EVENT, memoryAutoArchiveSyncHandler);
+      // 删除图书馆读书动态时，事务内会按条件回退角色在 vr_annotations 对应书目的书签；
+      // 只把 novelBookmarks 合并回内存，避免旧内存写回把回退后的书签重新覆盖掉。
+      const vrBookmarksUpdatedHandler = (event: Event) => {
+          const updates = ((event as CustomEvent<{ updates?: VRBookmarkSyncItem[] }>).detail || {}).updates;
+          if (!Array.isArray(updates) || !updates.length) return;
+          const byChar = new Map(updates.map(u => [u.charId, u.novelBookmarks]));
+          setCharacters(previous => previous.map(character => {
+              const nextBookmarks = byChar.get(character.id);
+              if (!nextBookmarks || !character.vrState) return character;
+              return {
+                  ...character,
+                  vrState: { ...character.vrState, novelBookmarks: nextBookmarks },
+              };
+          }));
+      };
+      window.addEventListener(VR_BOOKMARKS_UPDATED, vrBookmarksUpdatedHandler);
       return () => {
           window.removeEventListener(PHONE_GENERATION_COMMITTED, phoneGenerationHandler);
           window.removeEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
@@ -3022,6 +3039,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener(LINKED_ARCHIVE_DELETED, linkedArchiveDeletedHandler);
           window.removeEventListener('char-music-profile-updated', musicProfileSyncHandler);
           window.removeEventListener(MEMORY_AUTO_ARCHIVE_SYNC_EVENT, memoryAutoArchiveSyncHandler);
+          window.removeEventListener(VR_BOOKMARKS_UPDATED, vrBookmarksUpdatedHandler);
       };
   }, []);
 
