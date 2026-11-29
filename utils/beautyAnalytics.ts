@@ -23,3 +23,9 @@ export function trackBeautyInbox(action: 'open' | 'success' | 'failure') {
     trackEvent('拉取美化作者收件箱', {结果: action === 'success' ? '成功' : '失败'});
   }
 }
+
+export function trackBeautyWithdraw(result: 'success' | 'failure') {
+  if (result === 'success' || result === 'failure') {
+    trackEvent('撤回美化审核', {结果: result === 'success' ? '成功' : '失败'});
+  }
+}

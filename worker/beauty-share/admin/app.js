@@ -51,7 +51,7 @@ function renderSubmission(item) {
   const article = element('article', '', $('submissions')); const m = item.metadata;
   const visibility = m.allowPublicListing ? '作者同意公开展示（含静态预览包）' : '仅凭码领取，不进入公开库';
   const head = element('div', '', article); head.className = 'item-heading';
-  element('h2', m.name, head); badge(({ pending: '审核中', approved: '已通过', rejected: '已退回' })[item.status], item.status, head);
+  element('h2', m.name, head); badge(({ pending: '审核中', approved: '已通过', rejected: '已退回', withdrawn: '已撤回' })[item.status], item.status, head);
   element('p', visibility + (item.catalogHidden ? ' · 作者已取消公开' : ''), article);
   element('small', `${item.kind === 'appearance' ? '桌面主题' : '美化预设'} · ${m.credit} · ${new Date(item.updatedAt).toLocaleString()}`, article);
   const details = element('details', '', article); element('summary', '作品说明与作者规范', details);

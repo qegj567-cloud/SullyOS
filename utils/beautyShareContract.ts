@@ -25,7 +25,7 @@ export interface BeautySubmission {
   publishedRevision: string | null;
   pendingRevision: string | null;
   latestRevision: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
   metadata: BeautyMetadata;
   reviewNote: string;
   updatedAt: number;

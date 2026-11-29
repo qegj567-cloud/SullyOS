@@ -57,7 +57,7 @@ const PAGE_SIZE = 12;
 function pageOffset(url: URL) { return Math.min(100000, Math.max(0, Math.floor(Number(url.searchParams.get('offset')) || 0))); }
 async function listSubmissions(env: Env, url: URL, author?: string) {
   const status = url.searchParams.get('status') || (author ? 'all' : 'pending');
-  if (!['pending', 'approved', 'rejected', 'all'].includes(status)) fail(400, '状态无效');
+  if (!['pending', 'approved', 'rejected', 'withdrawn', 'all'].includes(status)) fail(400, '状态无效');
   const search = (url.searchParams.get('q') || '').trim().slice(0, 80);
   const clauses = ['s.deleted_at IS NULL']; const args: unknown[] = [];
   if (author) { clauses.push('s.author_code=?'); args.push(author); }
@@ -130,6 +130,28 @@ async function submit(request: Request, env: Env, author: string, id?: string, t
     throw error;
   }
   return json({ id: workId, revision, status: 'pending' }, 201);
+}
+
+async function withdraw(request: Request, env: Env, id: string, author: string) {
+  const body = await readJson(request, 4096);
+  const revision = body.expectedRevision;
+  if (typeof revision !== 'string' || !/^[a-f0-9]{32}$/.test(revision)) fail(400, '请指定要撤回的待审版本');
+  // Both writes run in one transaction. Approval and withdrawal compete for the
+  // same pending revision, so neither can undo the other's completed operation.
+  const results = await env.DB.batch([
+    env.DB.prepare(`UPDATE revisions SET status='withdrawn' WHERE id=? AND status='pending'
+      AND submission_id=? AND EXISTS(SELECT 1 FROM submissions WHERE id=? AND author_code=?
+        AND deleted_at IS NULL AND pending_revision=? AND latest_revision=?)`)
+      .bind(revision, id, id, author, revision, revision),
+    env.DB.prepare(`UPDATE submissions SET pending_revision=NULL,updated_at=?
+      WHERE id=? AND author_code=? AND deleted_at IS NULL AND pending_revision=?
+      AND latest_revision=? AND EXISTS(SELECT 1 FROM revisions WHERE id=? AND status='withdrawn')`)
+      .bind(now(), id, author, revision, revision, revision),
+  ]);
+  if (!results[0].meta.changes) fail(409, '这份提交已处理或状态已变化，请刷新后确认');
+  // Keep latest_revision for author history and source binding. The published
+  // revision, share code and public catalog are deliberately unchanged.
+  return json({ withdrawn: true, revision });
 }
 
 async function remove(env: Env, id: string, author?: string) {
@@ -247,6 +269,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (method === 'GET') {
       return listSubmissions(env, url, who.code);
     }
+  }
+  const withdrawMatch = path.match(/^\/api\/submissions\/([a-f0-9]{32})\/withdraw$/);
+  if (withdrawMatch && method === 'POST') {
+    const who = await principal(request, env, 'author');
+    return withdraw(request, env, withdrawMatch[1], who.code);
   }
   const workMatch = path.match(/^\/api\/submissions\/([a-f0-9]{32})$/);
   if (workMatch) {

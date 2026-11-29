@@ -6,7 +6,94 @@
  */
 import { trackEvent } from './analytics';
 import type { BackupMissingAsset } from './backupMissingAssets';
+import { RELEASE_CHANNEL, RELEASE_CHANNEL_STORAGE_KEY, type ReleaseChannel } from './releaseChannel';
 import { formatTraceBytes, traceFooter, type TaskTraceReport } from './taskTrace';
+
+/**
+ * 当 canary 分支引入正式版无法安全读取的同表破坏性数据格式变更时，在 canary 分支将其设为 true：
+ * 此时 canary 导出的备份会写入 `canaryOnly: true`，正式版在写第一行数据库前直接拒绝导入。
+ * 普通向后兼容改动保持 false（正式版仅在写库前弹窗提示确认）；随改动合入正式版前改回 false。
+ */
+export const CANARY_BREAKING_BACKUP = false;
+
+/** 用户在写库前的二次确认弹窗里主动点取消，不算导入失败。 */
+export class BackupImportCancelledError extends Error {
+    constructor(message = '已取消备份恢复') {
+        super(message);
+        this.name = 'BackupImportCancelledError';
+    }
+}
+
+export function isBackupImportCancelled(error: unknown): error is BackupImportCancelledError {
+    return error instanceof BackupImportCancelledError
+        || (!!error && typeof error === 'object' && (error as { name?: unknown }).name === 'BackupImportCancelledError');
+}
+
+export function buildBackupChannelMeta(
+    channel: ReleaseChannel = RELEASE_CHANNEL,
+    breaking: boolean = CANARY_BREAKING_BACKUP,
+): { releaseChannel: ReleaseChannel; canaryOnly?: true } {
+    return channel === 'canary' && breaking
+        ? { releaseChannel: channel, canaryOnly: true }
+        : { releaseChannel: channel };
+}
+
+export interface CanaryBackupProbeTarget {
+    releaseChannel?: unknown;
+    canaryOnly?: unknown;
+    settings?: Record<string, unknown>;
+    spaces?: Array<{ local?: Record<string, unknown> }>;
+    eventNotifFlags?: Record<string, unknown>;
+}
+
+/** 识别备份是否导出自 canary（同时兼容未写顶层 releaseChannel、但保留了旧通道键的存量备份包）。 */
+export function detectCanaryBackupOrigin(source: CanaryBackupProbeTarget | null | undefined): {
+    fromCanary: boolean;
+    canaryOnly: boolean;
+} {
+    if (!source || typeof source !== 'object') return { fromCanary: false, canaryOnly: false };
+    const canaryOnly = source.canaryOnly === true;
+    if (canaryOnly || source.releaseChannel === 'canary') {
+        return { fromCanary: true, canaryOnly };
+    }
+    if (source.releaseChannel === 'stable') {
+        return { fromCanary: false, canaryOnly: false };
+    }
+    const legacyInSettings = source.settings?.[RELEASE_CHANNEL_STORAGE_KEY] === 'canary';
+    const legacyInFlags = source.eventNotifFlags?.[RELEASE_CHANNEL_STORAGE_KEY] === 'canary';
+    const legacyInSpaces = Array.isArray(source.spaces)
+        && source.spaces.some(space => space?.local?.[RELEASE_CHANNEL_STORAGE_KEY] === 'canary');
+    return {
+        fromCanary: legacyInSettings || legacyInFlags || legacyInSpaces,
+        canaryOnly: false,
+    };
+}
+
+/**
+ * 正式版导入 canary 备份时的写库前门禁：
+ * - 当前运行在 canary 时直接放行；
+ * - 备份标了 `canaryOnly: true` 时在正式版一律硬拦抛错，不写一行数据库；
+ * - 普通 canary 备份在正式版触发二次确认回调，用户取消则抛 `BackupImportCancelledError` 安静中止。
+ */
+export async function enforceCanaryBackupGate(
+    source: CanaryBackupProbeTarget | null | undefined,
+    options?: {
+        currentChannel?: ReleaseChannel;
+        confirmCanaryRestore?: () => boolean | Promise<boolean>;
+    },
+): Promise<void> {
+    const currentChannel = options?.currentChannel ?? RELEASE_CHANNEL;
+    if (currentChannel === 'canary') return;
+    const { fromCanary, canaryOnly } = detectCanaryBackupOrigin(source);
+    if (!fromCanary) return;
+    if (canaryOnly) {
+        throw new Error('这份备份来自包含不兼容数据改动的 canary 测试版，当前正式版无法安全导入；请先切换到 canary 通道，或等该改动合并进正式版后再恢复。');
+    }
+    if (options?.confirmCanaryRestore) {
+        const confirmed = await options.confirmCanaryRestore();
+        if (!confirmed) throw new BackupImportCancelledError();
+    }
+}
 
 const UNSUPPORTED_THIRD_PARTY_FIELDS = [
     'vectorMemories',

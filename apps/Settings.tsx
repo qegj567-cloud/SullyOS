@@ -3,6 +3,7 @@ import { listUserSpaces } from '../utils/userSpaces';
 import { errorDetails } from '../utils/errorSelfCheck';
 import { BackupMissingAssetsNotice } from '../components/BackupMissingAssetsNotice';
 import type { BackupMissingAsset } from '../utils/backupMissingAssets';
+import { isBackupImportCancelled } from '../utils/backupImportPolicy';
 import { readBackupPreferences, updateBackupPreferences } from '../utils/backupPreferences';
 import {CharacterWeatherCities} from '../components/settings/CharacterAwarenessSettings';
 import {cleanCharacterWeatherCities} from '../utils/characterWeather';
@@ -12,6 +13,8 @@ import '../components/settings/amsgSettings.css';
 import { requestSettingsFocus, useSettingsFocus } from '../utils/settingsNavigation';
 import ApiPresetGroups from '../components/settings/ApiPresetGroups';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
+import VoiceProviderCards from '../components/settings/VoiceProviderCards';
+import VoicePromptEditor from '../components/settings/VoicePromptEditor';
 import DialogueApiFields from '../components/settings/DialogueApiFields';
 import { pickDialogueApi } from '../utils/characterApi';
 import { isVisionApiReady } from '../utils/visionApi';
@@ -607,7 +610,7 @@ const Settings: React.FC = () => {
       ? apiConfig.ttsProvider
       : 'minimax'
   );
-  const [localSttProvider, setLocalSttProvider] = useState<SttProvider | undefined>(apiConfig.sttProvider);
+  const [localSttProvider, setLocalSttProvider] = useState<APIConfig['sttProvider']>(apiConfig.sttProvider);
   const [localFishKey, setLocalFishKey] = useState(apiConfig.fishAudioApiKey || '');
   const [localFishModel, setLocalFishModel] = useState(apiConfig.fishAudioModel || 's2.1-pro');
   const [localElevenLabsKey, setLocalElevenLabsKey] = useState(apiConfig.elevenLabsApiKey || '');
@@ -621,7 +624,6 @@ const Settings: React.FC = () => {
   const [localVoicePromptFish, setLocalVoicePromptFish] = useState(apiConfig.voicePrompts?.fishaudio || '');
   const [localVoicePromptElevenLabs, setLocalVoicePromptElevenLabs] = useState(apiConfig.voicePrompts?.elevenlabs || '');
   const [localVoicePromptDate, setLocalVoicePromptDate] = useState(apiConfig.voicePrompts?.dateVoice || '');
-  const [showVoicePrompts, setShowVoicePrompts] = useState(false);
   const [showAceStepGuide, setShowAceStepGuide] = useState(false);
   const [otherStatusMsg, setOtherStatusMsg] = useState('');
   // 高级设置（流式/温度）默认折叠 — 大多数用户不需要碰
@@ -672,7 +674,6 @@ const Settings: React.FC = () => {
   /** 云端没清干净时停在这里：本地还一个字节都没动，等用户决定重试还是照样重置。 */
   const [resetCloudFailure, setResetCloudFailure] = useState<{ workerUrl: string; detail: string } | null>(null);
   const [showPresetModal, setShowPresetModal] = useState(false);
-  const [showApiCallLog, setShowApiCallLog] = useState(false);
   const [holidaySettingsFocus] = useState(hasHolidaySettingsRequest);
   useEffect(() => { if (holidaySettingsFocus) consumeHolidaySettings(); }, [holidaySettingsFocus]);
   const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus);
@@ -1017,7 +1018,7 @@ const Settings: React.FC = () => {
   const [exportUserScope, setExportUserScope] = useState<'current' | 'all'>('current');
   // 卡片内页签：备份默认打开已在用的那一侧
   const [backupTab, setBackupTab] = useState<'local' | 'cloud'>(() => cloudBackupConfig.enabled ? 'cloud' : 'local');
-  const [apiTab, setApiTab] = useState<'chat' | 'vision'>('chat');
+  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'logs'>('chat');
   const [voiceTab, setVoiceTab] = useState<'voice' | 'song'>('voice');
   const [extensionTab, setExtensionTab] = useState<'realtime' | 'mcp'>('realtime');
   /**
@@ -1508,6 +1509,19 @@ const Settings: React.FC = () => {
     };
   }, []);
 
+  const renderVoicePrompt = (
+    key: keyof NonNullable<APIConfig['voicePrompts']>, title: string, hint: string,
+    value: string, setValue: (text: string) => void, template: string,
+  ) => (
+    <VoicePromptEditor title={title} hint={hint} value={value} template={template}
+      onChange={text => { setValue(text); scheduleOtherApisAutoSave(); }}
+      onBlur={() => commitOtherApisNow()}
+      onApply={text => {
+        setValue(text);
+        commitOtherApisNow({ voicePrompts: { ...buildOtherApiConfig().voicePrompts, [key]: text || undefined } });
+      }} />
+  );
+
   const handleSaveOtherApis = () => commitOtherApisNow();
 
   // 选「谁来做语音生成」立即落库——不需要再点下面的保存。
@@ -1690,6 +1704,20 @@ const Settings: React.FC = () => {
       variant: 'warning',
   });
 
+  const confirmCanaryRestore = () => requestConfirm({
+      title: '恢复来自 canary 的备份？',
+      message: (
+          <div className="space-y-2">
+              <p>这份备份导出自 <b>canary 测试通道</b>，而当前正在运行正式版。</p>
+              <p>如果备份里包含尚未合并进正式版的新功能字段，恢复后这些新字段可能暂时不显示或被忽略；确认不兼容的实验改动会在写入前自动拦截。</p>
+              <p className="text-xs text-slate-400">确定继续在正式版恢复这份备份吗？</p>
+          </div>
+      ),
+      confirmText: '继续恢复',
+      cancelText: '取消',
+      variant: 'warning',
+  });
+
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>, asNewUsers = false) => {
       const file = e.target.files?.[0];
       if (importInputRef.current) importInputRef.current.value = '';
@@ -1708,8 +1736,9 @@ const Settings: React.FC = () => {
 
       // Pass the File object directly to importSystem
       try {
-          await importSystem(file, { asNewUsers, confirmBackendRestore });
+          await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           console.error(err);
           // 只上报归类后的固定枚举：报错原文（可能含文件路径/内容片段）只留在 console
           const rawMessage = String(err?.message || '');
@@ -1940,8 +1969,9 @@ const Settings: React.FC = () => {
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmBackendRestore });
+          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console
           trackEvent('从云端恢复失败', {
               provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav',
@@ -2245,7 +2275,7 @@ const Settings: React.FC = () => {
       saveMcdToken(v);
       resetMcdSession();
       setMcdTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleMcdEnabledChange = (v: boolean) => {
       setMcdEnabledState(v);
@@ -2281,7 +2311,7 @@ const Settings: React.FC = () => {
       saveLuckinToken(v);
       resetLuckinSession();
       setLuckinTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleLuckinEnabledChange = (v: boolean) => {
       setLuckinEnabledState(v);
@@ -2764,9 +2794,9 @@ const Settings: React.FC = () => {
             onFocusRequest={() => setApiTab('chat')}
         >
             <SettingsTabs prefix="settings-api" label="API 类型" selected={apiTab} onSelect={setApiTab}
-                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }]}>
+                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }, { id: 'logs', label: 'API 调用记录' }]}>
             {apiTab === 'chat' ? (
-              <div className="space-y-4">
+              <div className="api-connection-compact">
                 <ApiSlotEditor
                   slotName="主对话"
                   allowFollow={false}
@@ -2781,15 +2811,15 @@ const Settings: React.FC = () => {
                       presetFp: next.presetFp,
                     });
                   }}
-                  helperText="点选预设立即按引用切换；编辑预设会自动同步至所有引用它的角色、副 API 与独立应用。"
+                  helperText="选择预设立即生效；修改预设会同时更新所有使用它的位置。"
                   meta={{ appId: 'settings', appName: '设置' }}
                 />
                 <p className="text-xs text-slate-500 leading-relaxed break-words pl-1">
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>
               </div>
-            ) : (
-              <div className="space-y-4">
+            ) : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
+              <div className="api-connection-compact">
                 <div className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -2866,16 +2896,6 @@ const Settings: React.FC = () => {
               </div>
             )}
             </SettingsTabs>
-            {/* API 调用记录入口 — 点开看最近 5 天各 App / 角色 / 用途的调用明细 */}
-            <button type="button" onClick={() => setShowApiCallLog(true)} className="mt-4 w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left active:scale-[0.99] transition-transform">
-                <div className="flex-1 min-w-0">
-                    <div className="text-xs font-bold text-slate-600">API 调用记录</div>
-                    <p className="text-[10px] text-slate-400 mt-0.5">最近 5 天：时间 · 哪个 API · 哪个 App · 哪个角色 · 用途</p>
-                </div>
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-300 shrink-0">
-                    <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clipRule="evenodd" />
-                </svg>
-            </button>
         </SettingsSection>
 
         {/* 语音与写歌 — 非 LLM 类 API，不会跟随预设切换 */}
@@ -2897,181 +2917,157 @@ const Settings: React.FC = () => {
                 tabs={[{ id: 'voice', label: '语音' }, { id: 'song', label: '写歌' }]}>
             <div className="space-y-4">
                 {voiceTab === 'voice' ? <>
-                <p className="text-[11px] text-slate-400 pl-1 leading-relaxed">
-                    🎙️ 语音生成支持 <span className="font-semibold text-slate-500">MiniMax</span>、<span className="font-semibold text-slate-500">鱼声 Fish</span> 和 <span className="font-semibold text-slate-500">ElevenLabs</span>。三家的配置都会保留，最后在底部选择当前引擎。
-                </p>
+                <VoiceProviderCards selected={localTtsProvider} onSelect={selectTtsProvider} panels={{
+                    fishaudio: (
+                        <div className="group">
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">鱼声 Fish Audio Key</label>
+                            <input type="password" name="fish-api-key" autoComplete="new-password" spellCheck={false} value={localFishKey} onChange={(e) => { setLocalFishKey(e.target.value); scheduleOtherApisAutoSave({ fishAudioApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="Fish Audio API Key（fish.audio 控制台签发）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
+                            <p className="text-[11px] text-slate-400 mt-1 pl-1">在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">fish.audio 开发者页</a> 拿 Key（<span className="text-amber-600 font-medium">需梯子</span>）。角色音色在「角色 → 语音」里填 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
 
-                <div className="group">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax 服务器</label>
-                    <div className="flex bg-white/50 border border-slate-200/60 rounded-xl p-1 gap-1">
-                        <button
-                            type="button"
-                            onClick={() => { setLocalMiniMaxRegion('domestic'); commitOtherApisNow({ minimaxRegion: 'domestic' }); }}
-                            className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${localMiniMaxRegion === 'domestic' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}
-                        >
-                            国服
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => { setLocalMiniMaxRegion('overseas'); commitOtherApisNow({ minimaxRegion: 'overseas' }); }}
-                            className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${localMiniMaxRegion === 'overseas' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}
-                        >
-                            海外
-                        </button>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                        {localMiniMaxRegion === 'overseas'
-                            ? '海外站（api.minimax.io）— 请使用海外账号签发的 Key。'
-                            : '国服（api.minimaxi.com）— 默认，适配国内账号。'}
-                    </p>
-                </div>
-
-                <div className="group">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Key (可选)</label>
-                    <input type="password" name="minimax-api-secret" autoComplete="new-password" spellCheck={false} value={localMiniMaxKey} onChange={(e) => { setLocalMiniMaxKey(e.target.value); scheduleOtherApisAutoSave({ minimaxApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="MiniMax API Secret（留空且主 API 为 MiniMax 官方时自动复用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                    <p className="text-[11px] text-slate-400 mt-1 pl-1">电话 / 音色查询优先使用这个 Key，留空时仅在主对话地址也是 MiniMax 官方域名时复用主 Key。</p>
-                </div>
-
-                <div className="group">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Group ID (可选)</label>
-                    <input type="text" value={localMiniMaxGroupId} onChange={(e) => { setLocalMiniMaxGroupId(e.target.value); scheduleOtherApisAutoSave({ minimaxGroupId: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="group_id（部分账号/模型需要）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                    <p className="text-[11px] text-slate-400 mt-1 pl-1">如控制台给了 group_id，请填这里；会透传到 TTS 请求体和代理日志。</p>
-                </div>
-
-                {/* 鱼声 Fish Audio —— 与 MiniMax 对等的另一套语音系统，中性样式、不做视觉偏向 */}
-                <div className="group">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">鱼声 Fish Audio Key</label>
-                    <input type="password" name="fish-api-key" autoComplete="new-password" spellCheck={false} value={localFishKey} onChange={(e) => { setLocalFishKey(e.target.value); scheduleOtherApisAutoSave({ fishAudioApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="Fish Audio API Key（fish.audio 控制台签发）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                    <p className="text-[11px] text-slate-400 mt-1 pl-1">在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">fish.audio 开发者页</a> 拿 Key（<span className="text-amber-600 font-medium">需梯子</span>）。角色音色在「角色 → 语音」里填 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
-
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3 mb-1.5 block pl-1">鱼声模型</label>
-                    <select
-                        value={localFishModel}
-                        onChange={(e) => selectFishModel(e.target.value)}
-                        className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-3 py-2.5 text-sm focus:bg-white transition-all"
-                    >
-                        <option value="s2.1-pro-free">s2.1-pro-free —— 免费（同款模型 $0，测试/个人首选）</option>
-                        <option value="s2.1-pro">s2.1-pro —— 付费，质量/延迟更优，生产推荐</option>
-                        <option value="s2-pro">s2-pro —— 上一代，多说话人 / 自然语言控制</option>
-                        <option value="s1">s1 —— 旧版，(圆括号) 情绪标签</option>
-                    </select>
-                    <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                        {localFishModel === 's2.1-pro-free'
-                            ? '免费版：和 s2.1-pro 同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
-                            : '切换立即生效。角色也可在「角色 → 语音」单独覆盖模型（留空则用这里的全局默认）。'}
-                    </p>
-                </div>
-
-                {/* ElevenLabs —— Voice ID 在角色页配置，这里保存账号、全局模型和通用声音参数。 */}
-                <div className="group">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">ElevenLabs API Key</label>
-                    <input
-                        type="password"
-                        name="elevenlabs-api-key"
-                        autoComplete="new-password"
-                        spellCheck={false}
-                        value={localElevenLabsKey}
-                        onChange={(e) => { setLocalElevenLabsKey(e.target.value); scheduleOtherApisAutoSave({ elevenLabsApiKey: e.target.value }); }}
-                        onBlur={() => commitOtherApisNow()}
-                        placeholder="ElevenLabs API Key"
-                        className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all"
-                    />
-                    <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                        在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">ElevenLabs API Keys</a> 创建。角色音色在「角色 → 语音」填写 Voice ID；网页端合成会通过项目代理转发，不写入服务端存储。
-                    </p>
-
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3 mb-1.5 block pl-1">ElevenLabs 模型</label>
-                    <select
-                        value={localElevenLabsModel}
-                        onChange={(e) => selectElevenLabsModel(e.target.value)}
-                        className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-3 py-2.5 text-sm focus:bg-white transition-all"
-                    >
-                        {ELEVENLABS_MODEL_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>{option.label}</option>
-                        ))}
-                    </select>
-                    <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                        默认推荐 v4，音质与表现力优先；v4 Turbo 生成更快。两者都支持情绪、音效、节奏等 Audio Tags，内置语音指南随模型切换；已有自定义指南会保留。
-                    </p>
-                    {isElevenLabsV4Model(localElevenLabsModel) && (
-                        <p className="text-[11px] text-slate-500 mt-2 pl-1">
-                            v4 只支持稳定度与相似度；角色语速、风格强度、Speaker Boost 和 SSML 不生效，请用 Audio Tags 控制节奏与表演。当前播放需等待整段音频生成完成；跨语言时会采用目标语言的自然发音。
-                        </p>
-                    )}
-
-                    <details className="mt-3 rounded-xl border border-slate-200/60 bg-white/35 px-3 py-2">
-                        <summary className="cursor-pointer text-[11px] font-semibold text-slate-500 select-none">声音参数（高级）</summary>
-                        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {([
-                                ['稳定度', localElevenLabsStability, setLocalElevenLabsStability],
-                                ['相似度', localElevenLabsSimilarityBoost, setLocalElevenLabsSimilarityBoost],
-                                ['风格强度', localElevenLabsStyle, setLocalElevenLabsStyle],
-                            ] as const).filter(([label]) => !isElevenLabsV4Model(localElevenLabsModel) || label !== '风格强度').map(([label, value, setter]) => (
-                                <label key={label} className="text-[11px] text-slate-500">
-                                    <span className="flex justify-between mb-1"><span>{label}</span><span className="font-mono">{value.toFixed(2)}</span></span>
-                                    <input
-                                        type="range"
-                                        min="0"
-                                        max="1"
-                                        step="0.05"
-                                        value={value}
-                                        onChange={(e) => { setter(Number(e.target.value)); scheduleOtherApisAutoSave(); }}
-                                        onMouseUp={() => commitOtherApisNow()}
-                                        onTouchEnd={() => commitOtherApisNow()}
-                                        className="w-full accent-primary"
-                                    />
-                                </label>
-                            ))}
-                            {!isElevenLabsV4Model(localElevenLabsModel) && <label className="flex items-center justify-between gap-3 text-[11px] text-slate-500 sm:col-span-2">
-                                <span>Speaker Boost（更贴近原音色，可能增加少量延迟）</span>
-                                <input
-                                    type="checkbox"
-                                    checked={localElevenLabsUseSpeakerBoost}
-                                    onChange={(e) => { setLocalElevenLabsUseSpeakerBoost(e.target.checked); commitOtherApisNow({ elevenLabsUseSpeakerBoost: e.target.checked }); }}
-                                    className="w-4 h-4 accent-primary"
-                                />
-                            </label>}
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3 mb-1.5 block pl-1">鱼声模型</label>
+                            <select
+                                value={localFishModel}
+                                onChange={(e) => selectFishModel(e.target.value)}
+                                className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-3 py-2.5 text-sm focus:bg-white transition-all"
+                            >
+                                <option value="s2.1-pro-free">s2.1-pro-free —— 免费（同款模型 $0，测试/个人首选）</option>
+                                <option value="s2.1-pro">s2.1-pro —— 付费，质量/延迟更优，生产推荐</option>
+                                <option value="s2-pro">s2-pro —— 上一代，多说话人 / 自然语言控制</option>
+                                <option value="s1">s1 —— 旧版，(圆括号) 情绪标签</option>
+                            </select>
+                            <p className="text-[11px] text-slate-400 mt-1 pl-1">
+                                {localFishModel === 's2.1-pro-free'
+                                    ? '免费版：和 s2.1-pro 同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
+                                    : '切换立即生效。角色也可在「角色 → 语音」单独覆盖模型（留空则用这里的全局默认）。'}
+                            </p>
+                            <div className="mt-3">{renderVoicePrompt('fishaudio', '鱼声语音提示词', '聊天和电话使用鱼声时的语音表演指南。',
+                                localVoicePromptFish, setLocalVoicePromptFish, FISH_VOICE_ACTING_GUIDE)}</div>
                         </div>
-                    </details>
-                </div>
+                    ),
+                    minimax: (
+                        <>
+                            <div className="group">
+                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax 服务器</label>
+                                <div className="flex bg-white/50 border border-slate-200/60 rounded-xl p-1 gap-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => { setLocalMiniMaxRegion('domestic'); commitOtherApisNow({ minimaxRegion: 'domestic' }); }}
+                                        className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${localMiniMaxRegion === 'domestic' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}
+                                    >
+                                        国服
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => { setLocalMiniMaxRegion('overseas'); commitOtherApisNow({ minimaxRegion: 'overseas' }); }}
+                                        className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${localMiniMaxRegion === 'overseas' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}
+                                    >
+                                        海外
+                                    </button>
+                                </div>
+                                <p className="text-[11px] text-slate-400 mt-1 pl-1">
+                                    {localMiniMaxRegion === 'overseas'
+                                        ? '海外站（api.minimax.io）— 请使用海外账号签发的 Key。'
+                                        : '国服（api.minimaxi.com）— 默认，适配国内账号。'}
+                                </p>
+                            </div>
 
-                {/* 底部：当前语音引擎三选一 —— radio 样式（配置都在上面，这里只挑用哪家） */}
-                <div className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 block">当前语音引擎（三选一）</label>
-                    <p className="text-[11px] text-slate-400 mb-2.5">聊天语音条 / 约会 / 电话里角色开口用哪一家。上面三家的配置都会保留，这里只切换当前生效的。</p>
-                    <div className="space-y-2">
-                        {([
-                            ['minimax', 'MiniMax', '国内可直连，默认推荐'],
-                            ['fishaudio', '鱼声 Fish', '需科学上网（梯子 / 魔法），否则一直合成失败'],
-                            ['elevenlabs', 'ElevenLabs', '多语言音色丰富；需可访问 ElevenLabs API'],
-                        ] as const).map(([key, name, desc]) => {
-                            const active = localTtsProvider === key;
-                            return (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    onClick={() => selectTtsProvider(key)}
-                                    className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all ${active ? 'border-primary bg-primary/5 shadow-sm' : 'border-slate-200 bg-white/70 active:bg-white'}`}
-                                >
-                                    <span className={`shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center ${active ? 'border-primary' : 'border-slate-300'}`}>
-                                        {active && <span className="w-2 h-2 rounded-full bg-primary" />}
-                                    </span>
-                                    <span className="flex-1 min-w-0">
-                                        <span className={`text-sm font-semibold ${active ? 'text-primary' : 'text-slate-700'}`}>{name}</span>
-                                        <span className="block text-[11px] text-slate-400 mt-0.5">{desc}</span>
-                                    </span>
-                                    {active && <span className="text-[10px] font-bold text-primary shrink-0">使用中</span>}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
+                            <div className="group">
+                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Key (可选)</label>
+                                <input type="password" name="minimax-api-secret" autoComplete="new-password" spellCheck={false} value={localMiniMaxKey} onChange={(e) => { setLocalMiniMaxKey(e.target.value); scheduleOtherApisAutoSave({ minimaxApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="MiniMax API Secret（留空且主 API 为 MiniMax 官方时自动复用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
+                                <p className="text-[11px] text-slate-400 mt-1 pl-1">电话 / 音色查询优先使用这个 Key，留空时仅在主对话地址也是 MiniMax 官方域名时复用主 Key。</p>
+                            </div>
 
-                {/* 通话语音转文字（你开口说话 → 转文字）四选一 —— 可与角色发声平台自由搭配，填了 Key 才能选对应平台 */}
+                            <div className="group">
+                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Group ID (可选)</label>
+                                <input type="text" value={localMiniMaxGroupId} onChange={(e) => { setLocalMiniMaxGroupId(e.target.value); scheduleOtherApisAutoSave({ minimaxGroupId: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="group_id（部分账号/模型需要）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
+                                <p className="text-[11px] text-slate-400 mt-1 pl-1">如控制台给了 group_id，请填这里；会透传到 TTS 请求体和代理日志。</p>
+                            </div>
+                            {renderVoicePrompt('minimax', 'MiniMax 语音提示词', '聊天和电话使用 MiniMax 时的语音表演指南。',
+                                localVoicePromptMinimax, setLocalVoicePromptMinimax, VOICE_ACTING_GUIDE)}
+                        </>
+                    ),
+                    elevenlabs: (
+                        <div className="group">
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">ElevenLabs API Key</label>
+                            <input
+                                type="password"
+                                name="elevenlabs-api-key"
+                                autoComplete="new-password"
+                                spellCheck={false}
+                                value={localElevenLabsKey}
+                                onChange={(e) => { setLocalElevenLabsKey(e.target.value); scheduleOtherApisAutoSave({ elevenLabsApiKey: e.target.value }); }}
+                                onBlur={() => commitOtherApisNow()}
+                                placeholder="ElevenLabs API Key"
+                                className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all"
+                            />
+                            <p className="text-[11px] text-slate-400 mt-1 pl-1">
+                                在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">ElevenLabs API Keys</a> 创建。角色音色在「角色 → 语音」填写 Voice ID；网页端合成会通过项目代理转发，不写入服务端存储。
+                            </p>
+
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3 mb-1.5 block pl-1">ElevenLabs 模型</label>
+                            <select
+                                value={localElevenLabsModel}
+                                onChange={(e) => selectElevenLabsModel(e.target.value)}
+                                className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-3 py-2.5 text-sm focus:bg-white transition-all"
+                            >
+                                {ELEVENLABS_MODEL_OPTIONS.map((option) => (
+                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                ))}
+                            </select>
+                            <p className="text-[11px] text-slate-400 mt-1 pl-1">
+                                默认推荐 v4，音质与表现力优先；v4 Turbo 生成更快。两者都支持情绪、音效、节奏等 Audio Tags，内置语音指南随模型切换；已有自定义指南会保留。
+                            </p>
+                            {isElevenLabsV4Model(localElevenLabsModel) && (
+                                <p className="text-[11px] text-slate-500 mt-2 pl-1">
+                                    v4 只支持稳定度与相似度；角色语速、风格强度、Speaker Boost 和 SSML 不生效，请用 Audio Tags 控制节奏与表演。当前播放需等待整段音频生成完成；跨语言时会采用目标语言的自然发音。
+                                </p>
+                            )}
+
+                            <details className="mt-3 rounded-xl border border-slate-200/60 bg-white/35 px-3 py-2">
+                                <summary className="cursor-pointer text-[11px] font-semibold text-slate-500 select-none">声音参数（高级）</summary>
+                                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {([
+                                        ['稳定度', localElevenLabsStability, setLocalElevenLabsStability],
+                                        ['相似度', localElevenLabsSimilarityBoost, setLocalElevenLabsSimilarityBoost],
+                                        ['风格强度', localElevenLabsStyle, setLocalElevenLabsStyle],
+                                    ] as const).filter(([label]) => !isElevenLabsV4Model(localElevenLabsModel) || label !== '风格强度').map(([label, value, setter]) => (
+                                        <label key={label} className="text-[11px] text-slate-500">
+                                            <span className="flex justify-between mb-1"><span>{label}</span><span className="font-mono">{value.toFixed(2)}</span></span>
+                                            <input
+                                                type="range"
+                                                min="0"
+                                                max="1"
+                                                step="0.05"
+                                                value={value}
+                                                onChange={(e) => { setter(Number(e.target.value)); scheduleOtherApisAutoSave(); }}
+                                                onMouseUp={() => commitOtherApisNow()}
+                                                onTouchEnd={() => commitOtherApisNow()}
+                                                className="w-full accent-primary"
+                                            />
+                                        </label>
+                                    ))}
+                                    {!isElevenLabsV4Model(localElevenLabsModel) && <label className="flex items-center justify-between gap-3 text-[11px] text-slate-500 sm:col-span-2">
+                                        <span>Speaker Boost（更贴近原音色，可能增加少量延迟）</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={localElevenLabsUseSpeakerBoost}
+                                            onChange={(e) => { setLocalElevenLabsUseSpeakerBoost(e.target.checked); commitOtherApisNow({ elevenLabsUseSpeakerBoost: e.target.checked }); }}
+                                            className="w-4 h-4 accent-primary"
+                                        />
+                                    </label>}
+                                </div>
+                            </details>
+                            <div className="mt-3">{renderVoicePrompt('elevenlabs', 'ElevenLabs 语音提示词', '聊天和电话使用 ElevenLabs 时的语音表演指南。内置模板随模型切换。',
+                                localVoicePromptElevenLabs, setLocalVoicePromptElevenLabs, getElevenLabsVoiceActingGuide(localElevenLabsModel))}</div>
+                        </div>
+                    ),
+                }} />
+
+                {/* 通话语音转文字（你开口说话 → 转文字）三选一 —— 可与角色发声平台自由搭配，填了 Key 才能选对应平台 */}
                 <div className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 block">语音转文字 · 通话麦克风（四选一）</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 block">语音转文字 · 通话麦克风</label>
                     <p className="text-[11px] text-slate-400 mb-2.5">
-                        电话里点麦克风说话走哪条路转成文字。可与上方角色发声平台分开搭配（比如语音用 MiniMax、识别用 ElevenLabs 或鱼声）；填好对应官方 Key 后即可切换。
+                        先在上方对应平台的「配置」里填好 Key，再点选下方的识别平台。通话麦克风和角色发声可以各用一家。
                     </p>
                     <div className="space-y-2">
                         {STT_PROVIDER_OPTIONS.map((opt) => {
@@ -3082,6 +3078,7 @@ const Settings: React.FC = () => {
                                 <button
                                     key={opt.id}
                                     type="button"
+                                    aria-pressed={active}
                                     onClick={() => selectSttProvider(opt.id)}
                                     className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all ${
                                         active
@@ -3113,105 +3110,8 @@ const Settings: React.FC = () => {
                     </div>
                 </div>
 
-                {/* 语音提示词（高级）—— 自定义注入角色 system prompt 的「语音表演指南」，按服务商分别保存 */}
-                <div className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
-                    <button
-                        type="button"
-                        onClick={() => setShowVoicePrompts(v => !v)}
-                        className="w-full flex items-center justify-between text-left"
-                    >
-                        <span>
-                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block">语音提示词（高级 · 可自定义）</span>
-                            <span className="block text-[11px] text-slate-400 mt-0.5">教模型怎么写出有情绪、有停顿的语音台词（聊天 / 电话 / 见面三处）。留空则用内置默认。</span>
-                        </span>
-                        <span className={`shrink-0 ml-2 text-slate-400 transition-transform ${showVoicePrompts ? 'rotate-180' : ''}`}>▾</span>
-                    </button>
-
-                    {showVoicePrompts && (
-                        <div className="mt-3 space-y-4">
-                            <p className="text-[11px] text-amber-600 leading-relaxed pl-0.5">
-                                ⚠️ 这是给模型的格式说明（停顿标记 / 情绪标签 / 动作词等），不是角色人设。改坏了可能导致语音标记解析失败——拿不准就点「清空」回到默认。改完记得点下面的「保存」。
-                            </p>
-
-                            {([
-                                ['minimax', 'MiniMax 语音指南', localVoicePromptMinimax, setLocalVoicePromptMinimax, VOICE_ACTING_GUIDE, '聊天 + 电话 · MiniMax 引擎时生效'] as const,
-                                ['fishaudio', '鱼声 Fish 语音指南', localVoicePromptFish, setLocalVoicePromptFish, FISH_VOICE_ACTING_GUIDE, '聊天 + 电话 · 鱼声引擎时生效'] as const,
-                                ['elevenlabs', 'ElevenLabs 语音指南', localVoicePromptElevenLabs, setLocalVoicePromptElevenLabs, getElevenLabsVoiceActingGuide(localElevenLabsModel), '聊天 + 电话 · ElevenLabs 引擎时生效；默认模板随模型变化'] as const,
-                                ['dateVoice', '见面（约会）语音情绪', localVoicePromptDate, setLocalVoicePromptDate, getDateVoiceGuide(localTtsProvider, localElevenLabsModel), '见面专用 [v:xxx] 规则 · v4 默认支持台词内 Audio Tags'] as const,
-                            ]).map(([key, title, value, setValue, def, hint]) => {
-                                const active = localTtsProvider === key;
-                                const usingDefault = !value.trim();
-                                return (
-                                    <div key={key}>
-                                        <div className="flex items-center justify-between mb-1 pl-0.5">
-                                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                                {title}
-                                                {active && <span className="ml-1.5 text-[9px] font-bold text-primary normal-case tracking-normal">· 当前引擎</span>}
-                                            </label>
-                                            <span className={`text-[10px] font-medium ${usingDefault ? 'text-slate-400' : 'text-primary'}`}>
-                                                {usingDefault ? '使用内置默认' : '已自定义'}
-                                            </span>
-                                        </div>
-                                        <p className="text-[10px] text-slate-400 mb-1.5 pl-0.5">{hint}</p>
-                                        <textarea
-                                            value={value}
-                                            onChange={(e) => { setValue(e.target.value); scheduleOtherApisAutoSave(); }}
-                                            onBlur={() => commitOtherApisNow()}
-                                            placeholder="留空 → 使用内置默认。点下方「载入默认模板」可把内置文案填进来再改。"
-                                            rows={6}
-                                            spellCheck={false}
-                                            className="w-full bg-white/60 border border-slate-200/60 rounded-xl px-3 py-2.5 text-xs font-mono leading-relaxed focus:bg-white transition-all resize-y"
-                                        />
-                                        <div className="flex items-center justify-between mt-1.5 pl-0.5">
-                                            <span className="text-[10px] text-slate-400">{value.length} 字</span>
-                                            <span className="flex gap-3">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setValue(def);
-                                                        const patchKey = key === 'minimax' ? 'minimax' : key === 'fishaudio' ? 'fishaudio' : key === 'elevenlabs' ? 'elevenlabs' : 'dateVoice';
-                                                        commitOtherApisNow({
-                                                            voicePrompts: {
-                                                                minimax: localVoicePromptMinimax.trim() || undefined,
-                                                                fishaudio: localVoicePromptFish.trim() || undefined,
-                                                                elevenlabs: localVoicePromptElevenLabs.trim() || undefined,
-                                                                dateVoice: localVoicePromptDate.trim() || undefined,
-                                                                [patchKey]: def,
-                                                            },
-                                                        });
-                                                    }}
-                                                    className="text-[11px] font-semibold text-slate-500 hover:text-primary active:scale-95 transition-all"
-                                                >
-                                                    载入默认模板
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setValue('');
-                                                        const patchKey = key === 'minimax' ? 'minimax' : key === 'fishaudio' ? 'fishaudio' : key === 'elevenlabs' ? 'elevenlabs' : 'dateVoice';
-                                                        commitOtherApisNow({
-                                                            voicePrompts: {
-                                                                minimax: localVoicePromptMinimax.trim() || undefined,
-                                                                fishaudio: localVoicePromptFish.trim() || undefined,
-                                                                elevenlabs: localVoicePromptElevenLabs.trim() || undefined,
-                                                                dateVoice: localVoicePromptDate.trim() || undefined,
-                                                                [patchKey]: undefined,
-                                                            },
-                                                        });
-                                                    }}
-                                                    disabled={usingDefault}
-                                                    className="text-[11px] font-semibold text-rose-500 hover:text-rose-600 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                                >
-                                                    清空（恢复默认）
-                                                </button>
-                                            </span>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
+                {renderVoicePrompt('dateVoice', '见面（约会）语音提示词', '所有引擎共用这份见面指南。留空时按当前引擎和模型使用内置模板。',
+                    localVoicePromptDate, setLocalVoicePromptDate, getDateVoiceGuide(localTtsProvider, localElevenLabsModel))}
 
                 </> : <>
                 <div className="group">
@@ -3795,7 +3695,6 @@ const Settings: React.FC = () => {
       </Modal>
 
       {/* API 调用记录页面 */}
-      <ApiCallLogModal isOpen={showApiCallLog} onClose={() => setShowApiCallLog(false)} />
 
       {/* 强制导出 Modal */}
       <Modal isOpen={showExportModal} title="备份下载" onClose={() => { revokeDownloadUrl(); setShowExportModal(false); }} footer={

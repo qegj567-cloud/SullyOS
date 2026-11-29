@@ -217,6 +217,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 使用统计告知弹窗的状态 `sullyos_notice_analytics_v1`（见 `utils/analytics.ts`）属于设备状态：它记的是这台设备弹没弹过，带到另一台设备会让那边不告知就开始上报。`analytics.test.ts` 钉住。
   - 调试面板换假模型前的 API 备份 `sullyos_dev_fake_llm_v1`（见 [`fake-llm.md`](./fake-llm.md)）属于设备状态：里面是真 Key，只对这台设备上那次切换有意义。
   - 「减弱模糊」开关 `sullyos_reduced_blur_v1`（见 `utils/blurPolicy.ts`）属于设备状态：它是针对这台设备性能做的选择，各用户空间共用，但恢复到另一台设备时不带过去。`blurPolicy.test.ts` 钉住这两点。
+  - canary 通道系列状态键（`sullyos_release_channel`、`sullyos_channel_arrival` 及 `sullyos_canary_*`，见 `utils/releaseChannel.ts` 的 `isCanaryDeviceStorageKey`）属于设备状态：各用户空间共用，但不进备份、恢复时也不改写当前设备的通道选择。备份包头用 `releaseChannel` / `canaryOnly` 记录来源通道，正式版恢复时在写库前执行二次确认或破坏性改动拦截（`utils/backupImportPolicy.ts`），由 `canaryBackupGate.test.ts` 钉住。
   - 记忆向量开机扫描的完成记录 `mp_vector_compact_scan_v1`（见 `utils/memoryPalace/db.ts`）属于设备状态：它只说明这台设备上这个用户空间的向量表近期完整扫过一遍。恢复或导入开始写库时所有空间的记录一并作废，7 天后也会自动过期。`vectorCompactScan.test.ts` 钉住。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 

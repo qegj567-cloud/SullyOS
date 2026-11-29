@@ -9,7 +9,7 @@ await MeshoptSimplifier.ready;
 const rebuild=process.argv.includes('--extract'),sourceDir='art/jellyfish-home/sources/showrooms';
 await fs.mkdir(sourceDir,{recursive:true});await fs.mkdir('output/showrooms',{recursive:true});
 // Visually authored from the supplied room references. No pixel sampling,
-// texture baking, vertex colors or AI image data in the output.
+// texture baking or vertex colors in the output.
 const palette={cream:'#e9e0d2',sage:'#82917d',olive:'#81854c',lavender:'#a39cb6',pink:'#d5b5b7',blue:'#89bfc4',stone:'#7f818b',charcoal:'#34303a',walnut:'#6c4638',wood:'#ffffff'};
 const mats=Object.fromEntries(Object.entries(palette).map(([key,color])=>{const m=new T.MeshStandardMaterial({color,roughness:.83});m.name=key==='wood'?'woodLight':'showroom-'+key;return [key,m];}));
 mats.wood.color.setRGB(.8227857351303101,.5972017645835876,.3915724754333496);
