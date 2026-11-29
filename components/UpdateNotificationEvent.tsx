@@ -7,6 +7,7 @@ import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
 import { AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY } from '../utils/novemberNotices';
 import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
 import { trackEvent } from '../utils/analytics';
+import { packageHas } from '../utils/iosPackage';
 
 // 历史 key —— 保留给备份兼容与旧版本日志使用。
 export const UPDATE_NOTIFICATION_KEY = 'sullyos_update_2026_04_seen';
@@ -90,7 +91,8 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 const UPDATE_QUEUE = [
     { key: HELP_STICKERS_UPDATE_KEY, render: (props: UpdatePopupProps) => <HelpStickersAnnouncement {...props} /> },
     { key: AMSG_RECENT_UPDATE_KEY, render: (props: UpdatePopupProps) => <AmsgRecentUpdateAnnouncement {...props} /> },
-    { key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> },
+    // iOS 包不带打赏入口：打赏须走应用内购买（docs/ios-package.md）。
+    ...(packageHas('tipping') ? [{ key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> }] : []),
 ];
 
 const isPending = (entry: (typeof UPDATE_QUEUE)[number]): boolean => !isUpdateSeen(entry.key);

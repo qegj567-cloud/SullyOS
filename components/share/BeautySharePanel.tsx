@@ -19,6 +19,7 @@ import BeautyTermsEditor from './BeautyTermsEditor';
 import {validateCatalogCover} from '../../utils/beautyCatalogContract';
 import './BeautySharePanel.css';
 import type { BeautyCategory } from '../../utils/beautyCategories';
+import { packageHas } from '../../utils/iosPackage';
 
 export interface BeautySource { id: string; name: string; bindingId?:string; kind?: BeautyKind; categories?: BeautyCategory[]; revision?: unknown; read: () => Promise<unknown>; readCurrent?:()=>Promise<unknown>; beforeSubmit?:()=>Promise<void> }
 interface Props {
@@ -45,7 +46,13 @@ function Terms({ metadata: m }: { metadata: BeautyMetadata }) {
   return <div className="beauty-share-terms"><strong>{m.name}</strong><p>署名：{m.credit}</p><p>Repo 平台：{m.platforms.join('、')}{m.contact && ` · ${m.contact}`}</p><p>{m.allowRemix ? '允许二改' : '不允许二改'} · {m.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p><p>导出版本：{m.exportVersion}</p><p>{m.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>{m.message && <p className="beauty-share-message">{m.message}</p>}</div>;
 }
 
-export default function BeautySharePanel({ kind, sources, onReceive, onBusyChange, defaultOpen = false, initialTab = 'receive', receivedMessage, embedded = false, unified = false, onOpenReceiver, surface, initialSource }: Props) {
+export default function BeautySharePanel(props: Props) {
+  // iOS 包不带美化投稿（原因见 docs/ios-package.md）：作者页整块不渲染，其余入口只留用码领取。
+  // 备份带来的作者身份也走不到登录、投稿和「我的提交」。
+  if (!packageHas('beautySubmission')) return props.surface === 'author' ? null : <BeautySharePanelBody {...props} surface="receive" initialTab="receive"/>;
+  return <BeautySharePanelBody {...props}/>;
+}
+function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultOpen = false, initialTab = 'receive', receivedMessage, embedded = false, unified = false, onOpenReceiver, surface, initialSource }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const [tab, setTab] = useState<'receive' | 'submit' | 'mine' | 'inbox'>(initialTab);
   const [session, setSession] = useState(readBeautySession);
@@ -157,7 +164,7 @@ export default function BeautySharePanel({ kind, sources, onReceive, onBusyChang
   });
   useEffect(() => { if (open && session && surface !== 'receive') void run(() => refresh(session, 0)); }, [open]);
   return <section className="beauty-share-panel">
-    {!embedded && <button type="button" className="beauty-share-heading" disabled={busy} aria-expanded={open} onClick={() => setOpen(v => !v)}>美化分享码 <span>{open ? '收起' : '导出 / 领取 / 我的提交'}</span></button>}
+    {!embedded && <button type="button" className="beauty-share-heading" disabled={busy} aria-expanded={open} onClick={() => setOpen(v => !v)}>美化分享码 <span>{open ? '收起' : surface === 'receive' ? '用码领取' : '导出 / 领取 / 我的提交'}</span></button>}
     {open && <>
       {surface !== 'receive' && <nav aria-label="美化分享">
         {surface !== 'author' && <button disabled={busy} aria-pressed={tab === 'receive'} onClick={() => onOpenReceiver ? onOpenReceiver() : setTab('receive')}>用码领取</button>}

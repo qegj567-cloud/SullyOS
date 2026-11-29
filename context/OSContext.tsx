@@ -29,7 +29,7 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
-import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
 import type { VRSARActivity } from '../types';
@@ -75,6 +75,8 @@ import { exportUserLocationSettings } from '../utils/userLocationBackup';
 import { isGlobalStreamEnabled, shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
+import { gateXhsForPackage } from '../utils/xhsMcpConfig';
+import { packageHas } from '../utils/iosPackage';
 import {
   ApplicationErrorReport,
   buildConsoleErrorSystemLog,
@@ -980,7 +982,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [apiPresets, setApiPresets] = useState<ApiPreset[]>([]);
-  const [realtimeConfig, setRealtimeConfig] = useState<RealtimeConfig>(defaultRealtimeConfig);
+  const [storedRealtimeConfig, setRealtimeConfig] = useState<RealtimeConfig>(defaultRealtimeConfig);
+  // 存储里的原值只用于持久化与备份导出；其余地方（界面、提示词、云端快照）读生效视图。
+  // iOS 包不带小红书，导入的小红书配置在视图里视为关闭，见 docs/ios-package.md。
+  const realtimeConfig = useMemo(() => gateXhsForPackage(storedRealtimeConfig), [storedRealtimeConfig]);
   useEffect(() => {
     const refresh = () => {
       if (realtimeConfig.userHolidays?.enabled) {
@@ -1830,7 +1835,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 setRealtimeConfig(config);
                 if (migrated !== parsed) {
                     localStorage.setItem('os_realtime_config', JSON.stringify(migrated));
-                    if (!parsed.weatherApiKey?.trim() && parsed.weatherFreeSource !== 'wttr') syncAmsgToolConfig(config);
+                    if (!parsed.weatherApiKey?.trim() && parsed.weatherFreeSource !== 'wttr') syncAmsgToolConfig(gateXhsForPackage(config));
                 }
             } catch (e) {
                 console.error('Failed to load realtime config', e);
@@ -2211,9 +2216,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         try {
           const savedRealtime = localStorage.getItem('os_realtime_config');
           const savedApiRaw = localStorage.getItem('os_api_config');
-          const restoredRealtime = savedRealtime
+          const restoredRealtime = gateXhsForPackage(savedRealtime
             ? { ...defaultRealtimeConfig, ...JSON.parse(savedRealtime) }
-            : defaultRealtimeConfig;
+            : defaultRealtimeConfig);
           for (const char of finalChars) {
             if (storyTimelineRepair.repairedCharacterIds.includes(char.id)) {
               markAmsgStateDirty({ char, userProfile: dbUser ?? defaultUserProfile, groups: dbGroups, realtimeConfig: restoredRealtime });
@@ -3200,7 +3205,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       scheduleAmsgLlmCredentialSync(newConfig);
     }
   };
-  const updateRealtimeConfig = (updates: Partial<RealtimeConfig>) => { const newConfig = { ...realtimeConfig, ...updates }; setRealtimeConfig(newConfig); localStorage.setItem('os_realtime_config', JSON.stringify(newConfig)); };
+  const updateRealtimeConfig = (updates: Partial<RealtimeConfig>) => { const newConfig = { ...storedRealtimeConfig, ...updates }; setRealtimeConfig(newConfig); localStorage.setItem('os_realtime_config', JSON.stringify(newConfig)); };
 
   // Cloud Backup functions
   const updateCloudBackupConfig = (updates: Partial<CloudBackupConfig>) => {
@@ -4341,7 +4346,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               checkPhoneApi: (mode === 'text_only' || mode === 'full') ? getCheckPhoneApi() : undefined,
               apiPresets: (mode === 'text_only' || mode === 'full') ? apiPresets : undefined,
               availableModels: (mode === 'text_only' || mode === 'full') ? availableModels : undefined,
-              realtimeConfig: (mode === 'text_only' || mode === 'full') ? realtimeConfig : undefined,
+              realtimeConfig: (mode === 'text_only' || mode === 'full') ? storedRealtimeConfig : undefined,
               memoryPalaceConfig: (mode === 'text_only' || mode === 'full') ? memoryPalaceConfig : undefined,
               theme: cloneForInPlace(theme), // Include theme in all modes (text/media)
               customIcons: (mode === 'text_only' || mode === 'media_only' || mode === 'full')
@@ -5510,7 +5515,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 走同一个入口：云端提示词是按凭据裁过的，两者必须同进同退。
                   // 有 AI 任务的角色才会真的上传（门在 markAmsgStateDirty 里）。
                   syncAmsgToolConfigAndPrompts(
-                      data.realtimeConfig || realtimeConfig,
+                      data.realtimeConfig ? gateXhsForPackage(data.realtimeConfig) : realtimeConfig,
                       { characters: importedChars, userProfile: user || userProfile, groups: groupsList },
                   );
                   // 备份里可能有在云端删过的角色；重启后的对账按「来自备份」的口径问用户要不要恢复。
@@ -5580,6 +5585,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   };
   const openApp = (appId: AppID) => {
+    // iOS 包不带小红书（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
+    if ((appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) && !packageHas('xiaohongshu')) return;
     // 有挂起的见面时，不管从哪个入口打开见面都回到它：当前角色和见面一起切回去，
     // 同一次渲染里生效，DateApp 挂载第一帧就是那个角色。
     if (appId === AppID.Date && suspendedDateRef.current) setActiveCharacterId(suspendedDateRef.current.charId);

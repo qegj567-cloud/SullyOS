@@ -44,6 +44,7 @@ import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
 import WeatherSourceSettings from '../components/settings/WeatherSourceSettings';
 import { XhsMcpClient } from '../utils/xhsMcpClient';
 import { resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
+import { packageHas } from '../utils/iosPackage';
 import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled as saveMcdEnabled, testMcdConnection, resetMcdSession } from '../utils/mcdMcpClient';
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
 import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
@@ -530,7 +531,8 @@ const McpServersCard: React.FC<{
 
 const awarenessGroups = [
   { label: '环境感知', pages: ['location', 'weather', 'holidays'] },
-  { label: '资讯动态', pages: ['news', 'xhs'] },
+  // iOS 包不带小红书（docs/ios-package.md）
+  { label: '资讯动态', pages: packageHas('xiaohongshu') ? ['news', 'xhs'] as const : ['news'] as const },
   { label: '外部服务', pages: ['notion', 'feishu', 'orders'] },
 ] as const;
 
@@ -645,6 +647,8 @@ const Settings: React.FC = () => {
   const supportEntryRef = useRef<HTMLButtonElement>(null);
   const supportWasOpen = useRef(false);
   useSettingsFocus('support', () => {
+      // iOS 包不带打赏入口：打赏须走应用内购买（docs/ios-package.md）。
+      if (!packageHas('tipping')) return;
       supportEntryRef.current?.scrollIntoView({ block: 'center' });
       trackEvent('打开打赏 Sully', { 入口: '更新提醒' });
       setShowSupport(true);
@@ -2113,6 +2117,8 @@ const Settings: React.FC = () => {
           feishuAppSecret: rtFeishuAppSecret,
           feishuBaseId: rtFeishuBaseId,
           feishuTableId: rtFeishuTableId,
+          // iOS 包不带小红书：不写这两项，导入的小红书配置原样留在存储里（docs/ios-package.md）。
+          ...(packageHas('xiaohongshu') ? {
           xhsEnabled: rtXhsEnabled,
           xhsMcpConfig: {
               enabled: rtXhsMcpEnabled,
@@ -2124,6 +2130,7 @@ const Settings: React.FC = () => {
               loggedInUserId: rtXhsUserId || undefined,
               userXsecToken: realtimeConfig.xhsMcpConfig?.userXsecToken,
           }
+          } : {}),
       };
       updateRealtimeConfig(updates);
       RealtimeContextManager.clearCache();
@@ -3299,7 +3306,7 @@ const Settings: React.FC = () => {
                 让AI角色感知真实世界：天气、新闻热点、当前时间。角色可以根据天气关心你、聊聊最近的热点话题。
             </p>
 
-            <div className="grid grid-cols-5 gap-2 text-center">
+            <div className={`grid ${packageHas('xiaohongshu') ? 'grid-cols-5' : 'grid-cols-4'} gap-2 text-center`}>
                 <div className={`py-3 rounded-xl text-xs font-bold ${realtimeConfig.weatherEnabled ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-50 text-slate-400'}`}>
                     <div className="text-lg mb-1">{realtimeConfig.weatherEnabled ? <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2600.png" className="w-5 h-5 inline" alt="" /> : <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f32b.png" className="w-5 h-5 inline" alt="" />}</div>
                     天气
@@ -3316,10 +3323,10 @@ const Settings: React.FC = () => {
                     <div className="text-lg mb-1">{realtimeConfig.feishuEnabled ? <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d2.png" className="w-5 h-5 inline" alt="" /> : <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4cb.png" className="w-5 h-5 inline" alt="" />}</div>
                     飞书
                 </div>
-                <div className={`py-3 rounded-xl text-xs font-bold ${realtimeConfig.xhsEnabled ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-400'}`}>
+                {packageHas('xiaohongshu') && <div className={`py-3 rounded-xl text-xs font-bold ${realtimeConfig.xhsEnabled ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-400'}`}>
                     <div className="text-lg mb-1">{realtimeConfig.xhsEnabled ? <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d5.png" className="w-5 h-5 inline" alt="" /> : <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4cb.png" className="w-5 h-5 inline" alt="" />}</div>
                     小红书
-                </div>
+                </div>}
             </div>
             <button onClick={() => { trackEvent('打开实时感知配置'); setRtUserLocationPage('location'); setShowRealtimeModal(true); }} className="mt-4 w-full py-3 bg-violet-100 text-violet-600 rounded-xl text-xs font-bold active:scale-95 transition-transform">
                 配置实时感知
@@ -3356,7 +3363,7 @@ const Settings: React.FC = () => {
         </SettingsSection>
 
         <ActiveMsgSettingsEntry onOpen={openAmsgPage} connected={Boolean(amsgGlobalConfig?.initializedAt && amsgGlobalConfig.workerUrl?.trim())} enabled={amsgGlobalConfig?.workerUrl?.trim() ? isAmsg2GloballyEnabled(amsgGlobalConfig) : undefined} cronPaused={amsgCloudCronPaused} toggling={amsgGlobalToggling} onToggle={next => void handleToggleAmsg2Global(next)} />
-        <SullySupportEntry ref={supportEntryRef} onOpen={() => { trackEvent('打开打赏 Sully', { 入口: '设置' }); setShowSupport(true); }} />
+        {packageHas('tipping') && <SullySupportEntry ref={supportEntryRef} onOpen={() => { trackEvent('打开打赏 Sully', { 入口: '设置' }); setShowSupport(true); }} />}
 
         {/* 自定义网络代理 — 刻意低调的高级入口。默认折叠，不主动指引基本发现不了。
             普通用户无需配置：默认走作者部署的公共 Worker，所有功能开箱即用。 */}
@@ -3411,7 +3418,7 @@ const Settings: React.FC = () => {
 
                 <p className="text-[10px] text-slate-400 px-1 mt-2 leading-relaxed">
                     只填到域名（如 <b>{DEFAULT_PROXY_WORKER}</b>），不要带 /search、/webdav、/api 等路径。
-                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取 / 小红书 Lite / 音乐 都会切到这里填的 Worker。
+                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取{packageHas('xiaohongshu') ? ' / 小红书 Lite' : ''} / 音乐 都会切到这里填的 Worker。
                     （音乐播放器里还留了一个独立地址框，单独填了就以那个为准。）
                 </p>
             </section>
@@ -3470,7 +3477,7 @@ const Settings: React.FC = () => {
 
       </div>
 
-      {showSupport && <React.Suspense fallback={
+      {showSupport && packageHas('tipping') && <React.Suspense fallback={
           <section className="sully-support support-page" aria-label="打赏 Sully" onKeyDown={event => {
               if (event.key === 'Escape') { event.stopPropagation(); setShowSupport(false); }
           }}><div className="support-loading"><header className="support-header"><button autoFocus className="header-back" type="button" onClick={() => setShowSupport(false)} aria-label="返回设置"><SupportIcon name="back" /></button><h1>打赏 Sully</h1><span /></header><p role="status">猫猫正在准备小票…</p></div></section>

@@ -36,12 +36,12 @@ export function ClassicCover({theme, user, count, onProfile,coverImage,onEditCov
     if (theme === 'journal') return <section className="ff-classic-cover ff-journal-cover"><div><span>生活的另一面</span><span>{String(count).padStart(2, '0')} ENTRIES</span></div><h2>日常，<br/><em>正在发生。</em></h2><footer><span>PERSONAL / PUBLIC</span><button onClick={onProfile}>我的专栏 ↗</button></footer></section>;
     return <section className="ff-classic-cover ff-island-cover"><div><small>岛民留言板</small><h2>今天也有<br/>新鲜的小事。</h2><p>熟人来信，也有偶遇。</p></div><svg viewBox="0 0 140 120" aria-hidden="true"><ellipse cx="72" cy="106" rx="53" ry="8" fill="#52826922"/><g transform="rotate(-10 70 60)"><rect x="20" y="18" width="82" height="69" rx="7" fill="#fffbed"/><path d="M34 34h49m-49 12h34" stroke="#c6bda3" strokeWidth="4"/><rect x="32" y="53" width="91" height="52" rx="9" fill="#efc56d"/><path d="m36 58 40 28 43-28" fill="none" stroke="#bb9551" strokeWidth="2"/><circle cx="77" cy="79" r="11" fill="#fff9df"/><path d="m72 79 4 4 7-8" stroke="#45866c" strokeWidth="3" fill="none"/></g></svg></section>;
 }
-export function ClassicProfile({theme, name, avatar, posts, onSettings, onFollowing, followingCount,coverImage,onEditCover}: {theme: Theme; name: string; avatar?: string; posts: FriendPost[]; onSettings: () => void;onFollowing?:()=>void;followingCount?:number;coverImage?:string;onEditCover?:()=>void}) {
+export function ClassicProfile({theme, name, avatar, posts, onSettings, onFollowing, followingCount,coverImage,onEditCover}: {theme: Theme; name: string; avatar?: string; posts: FriendPost[]; onSettings?: () => void;onFollowing?:()=>void;followingCount?:number;coverImage?:string;onEditCover?:()=>void}) {
     return <section className={`ff-classic-profile ff-${theme}-profile`}>
         {(theme === 'moments'||coverImage||onEditCover) && <div className="ff-profile-landscape"><Landscape/><FriendFeedCoverLayer value={coverImage} onEdit={onEditCover}/></div>}
         <FriendFeedAvatar name={name} avatar={avatar}/><div><small>{theme === 'journal' ? 'CONTRIBUTOR' : '个人主页'}</small><h2>{name}</h2><p>{posts.length} 条动态 · {posts.filter(p=>friendPostMediaCount(p)).length} 篇图文</p>
             {onFollowing&&<button className="ff-profile-following" aria-label="我的关注" onClick={onFollowing}><b>{followingCount}</b> 角色关注</button>}</div>
-        <button onClick={onSettings}>主页设置</button>
+        {onSettings&&<button onClick={onSettings}>主页设置</button>}
     </section>;
 }
 export function ClassicPost({theme, post, index, user, characters, onProfile, onComment, onDelete, children}: {
