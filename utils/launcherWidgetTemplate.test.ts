@@ -7,6 +7,7 @@ import { TemplateWidgetFrame } from '../components/launcher/TemplateWidgetFrame'
 import type { LauncherCustomWidget } from '../types';
 import {
     SAMPLE_CUSTOM_WIDGET,
+    WIDGET_TEMPLATE_BANNED_TAGS,
     WIDGET_TEMPLATE_CSP,
     WIDGET_TEMPLATE_FIELDS,
     renderWidgetTemplate,
@@ -42,6 +43,16 @@ describe('隔离层：TemplateWidgetFrame', () => {
         expect(markup).toContain('title="角色此刻"');
         expect(markup).toContain('srcDoc=');
         expect(markup).not.toMatch(/allow-scripts/);
+    });
+
+    it('iframe 带 inert（CSS 盖不掉的不可交互），旧浏览器的兜底三项也在', () => {
+        const markup = renderToStaticMarkup(React.createElement(TemplateWidgetFrame, {
+            widget: SAMPLE_CUSTOM_WIDGET, data: {}, sizeKey: '2x2',
+        }));
+        expect(markup).toMatch(/<iframe[^>]* inert=""/);
+        expect(source).toMatch(/\{ inert: '' \}/);
+        expect(source).toContain('{...INERT}');
+        for (const fallback of ['tabIndex={-1}', 'aria-hidden="true"', "pointerEvents: 'none'"]) expect(source).toContain(fallback);
     });
 });
 
@@ -152,7 +163,7 @@ describe('validateCustomWidget', () => {
         ['<base>', 'base'],
         ['<form><button>x</button></form>', 'form'],
         ['<style>.a{}</style>', 'style'],
-        ['<svg><foreignObject></foreignObject></svg>', 'foreignobject'],
+        ['<svg><foreignObject></foreignObject></svg>', 'foreignObject'],
     ])('拒绝标签 %j', (html, tag) => {
         const error = errorOf(withHtml(html));
         expect(error).toContain(tag === 'style' ? 'css 字段' : `<${tag}>`);
@@ -271,5 +282,71 @@ describe('模板词表和取数、种类表对得上', () => {
         const { launcherWidgetKinds } = await import('./launcherWidgetKinds');
         const kinds = launcherWidgetKinds({ launcherCustomWidgets: [{ ...SAMPLE_CUSTOM_WIDGET, id: 'mood', html: '<b>{{ mood.label }}</b>' }] });
         expect(kinds['custom:mood'].fields).toEqual(['character']);
+    });
+});
+
+describe('SVG 动画元素与片段引用', () => {
+    it.each(['set', 'animate', 'animateMotion', 'animateTransform', 'discard', 'mpath'])('拒绝 SVG 动画元素 <%s>', tag => {
+        const html = `<svg><a><${tag} attributeName="href" to="https://x/{{chat.lastMessage}}"/><text>点我</text></a></svg>`;
+        expect(errorOf(withHtml(html))).toContain(`<${tag}>`);
+        expect(withHtml(html.replace(`<${tag}`, `<${tag.toUpperCase()}`)).ok).toBe(false);
+    });
+
+    it('href / xlink:href 的 #片段、html 和 css 里的 url(#id) 放行', () => {
+        expect(withHtml('<svg><defs><linearGradient id="g"></linearGradient></defs><rect fill="url(#g)"/><use href="#g"/><use xlink:href="#g"/></svg>').ok).toBe(true);
+        expect(withHtml('<div style="mask:url(#m)">a</div>').ok).toBe(true);
+        expect(withCss('.a{fill:url(#grad);filter:url( "#f" )}').ok).toBe(true);
+        // 片段只在 href 类属性里放行，src 这类地址属性照旧
+        expect(withHtml('<img src="#a">').ok).toBe(false);
+        expect(withHtml('<svg><use href="https://x/#g"/></svg>').ok).toBe(false);
+    });
+});
+
+describe('css 的拒绝项在解开转义、去掉注释之后检查', () => {
+    it.each([
+        ['@im/**/port "x.css";', '@import'],
+        ['.a{background:ur/**/l(https://x/a.png)}', 'url('],
+        ['.a{background:u\\72/**/l(https://x/a.png)}', 'url('],
+        ['.a{background:url(/**/https://x/a.png)}', 'url('],
+        ['.a{background:image/**/-set("https://x/a.png" 1x)}', 'image-set'],
+        ['.a{width:expr/**/ession(1)}', 'expression'],
+        ['.a{background:url(java/**/script:x)}', 'javascript'],
+    ])('拒绝 %j', (css, hint) => {
+        expect(errorOf(withCss(css))).toContain(hint);
+    });
+});
+
+describe('校验耗时随输入长度线性增长', () => {
+    const sp = (n: number) => ' '.repeat(n);
+    const fastest = (run: () => void) => {
+        let best = Infinity;
+        for (let i = 0; i < 5; i++) {
+            const start = performance.now();
+            run();
+            best = Math.min(best, performance.now() - start);
+        }
+        return best;
+    };
+    // 平方级的写法在 2 万字符上要一百多毫秒；线性的不到 1 毫秒。取 5 次里最快的一次，上限放宽到 50ms 防 CI 抖动
+    it.each([
+        ['style 里 url( 后面一长串空白', { html: `<div style="url(${sp(19900)}data:x)"></div>` }],
+        ['style 里空的 url( 加一长串空白', { html: `<div style="url(${sp(19900)})"></div>` }],
+        ['srcset 里一长串逗号', { html: `<img srcset="data:a${','.repeat(19900)}x">` }],
+        ['一长串 <', { html: `<p>${'< '.repeat(9990)}</p>` }],
+        ['占位符里一长串空白', { html: `<p>{{${sp(19990)}</p>` }],
+        ['css 里 url( 后面一长串空白', { css: `.a{background:url(${sp(49900)}data:x)}` }],
+        ['css 里一长串没闭合的注释', { css: '/*'.repeat(24000) }],
+    ])('%s', (_name, patch) => {
+        expect(fastest(() => validateCustomWidget({ ...base, ...patch }))).toBeLessThan(50);
+    });
+});
+
+describe('禁用标签清单', () => {
+    it('导出的清单就是校验拒绝的那些标签', () => {
+        expect(WIDGET_TEMPLATE_BANNED_TAGS).toContain('foreignObject');
+        expect(WIDGET_TEMPLATE_BANNED_TAGS).toContain('animateMotion');
+        for (const tag of WIDGET_TEMPLATE_BANNED_TAGS) {
+            expect(withHtml(`<${tag}></${tag}>`).ok, tag).toBe(false);
+        }
     });
 });

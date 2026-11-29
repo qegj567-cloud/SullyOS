@@ -56,8 +56,12 @@ function surfaceStyle(look: WidgetLook, color: string): React.CSSProperties {
 export interface WidgetCardProps {
     kind: string;
     size: WidgetSize;
-    /** 读屏念的名字，比如「和小明聊天」 */
-    label: string;
+    /**
+     * 读屏念的名字，只能是不含用户数据的固定文案（比如「选一张照片」）。卡片上显示了数据时不传，读屏从卡片里的文字取名字。
+     * 属性值能被主页面上的 CSS 属性选择器探测出去（组件样式、日程卡等自定义 CSS 都插在主页面上），文本节点不能，
+     * 所以消息、金额、未读数、日程、心情、纪念日这些只放在文本里。角色名、组件名不算私人数据。
+     */
+    label?: string;
     editing: boolean;
     onClick?: () => void;
     /** true = 不画卡片底，只放内容（1×1 聊天入口要和旁边的 App 图标一个样） */

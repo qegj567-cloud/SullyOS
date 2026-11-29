@@ -107,6 +107,7 @@
 - **静态预览要同步渲染**。美化分享的预览走 `renderToStaticMarkup`，不跑 effect。`staticPreview` 为真时直接用 `utils/launcherWidgetData.ts` 里的示例数据排出内容，不能是空白或加载态。
 - **图片用 `TokenImg`**，不写裸 `<img>`：头像和图片可能是图片池令牌。`utils/launcherWidgetsBlobRef.test.ts` 数着整个桌面的裸 `<img>`，只允许自由贴纸那一处。
 - **类名**。信息组件用 `WidgetCard` 和它的部件（`sully-widget-header`、`sully-widget-title`……），用户的组件样式靠这些类名定位，改名等于打断别人的美化。要新增部件类名时同步 `utils/launcherWidgetCss.ts` 的清单。
+- **用户数据只放在文本里，不放进属性**。消息、金额、未读数、日程活动和地点、心情、纪念日标题和天数都只能出现在文本节点里，不能写进 `aria-label`、`title`、`alt`、`data-*` 或内联样式。卡片显示了数据时 `WidgetCard` 不传 `label`，读屏从卡片里的文字取名字；需要补一句时用不含数据的固定文案。角色名、组件名、模板名不算私人数据，可以放在属性里；头像的 `alt` 用空串。理由见「模板组件 · 安全模型」里「属性里不放用户内容」一条，`utils/launcherWidgetPrivacy.test.ts` 用带毒药串的数据渲染每个组件来钉住。
 - **只读用得到的数据**。桌面是热路径：effect 只依赖角色 id 这类原始值，不依赖整个角色数组；某个尺寸用不到的数据就别读（1x1 的聊天快捷入口不读末条消息）。
 
 ## 取数规则
@@ -191,27 +192,28 @@
 
 `validateCustomWidget` 在导入、协同安装和每次渲染前都会跑。除了上面的字段规则，html 和 css 还要过这些：
 
-- html 里不能有这些标签：`script` `iframe` `frame` `frameset` `object` `embed` `applet` `portal` `link` `meta` `base` `form` `style` `foreignObject`。大小写、标签名里插空白、带命名空间前缀的写法都按同一个名字认。样式统一写在 css 字段，所以 `<style>` 也不行。
+- html 里不能有这些标签：`script` `iframe` `frame` `frameset` `object` `embed` `applet` `portal` `link` `meta` `base` `form` `style` `foreignObject`，以及 SVG 动画元素 `set` `animate` `animateMotion` `animateTransform` `discard` `mpath`。大小写、标签名里插空白、带命名空间前缀的写法都按同一个名字认。样式统一写在 css 字段，所以 `<style>` 也不行。清单的唯一出处是 `WIDGET_TEMPLATE_BANNED_TAGS`，制作提示词从它生成。
 - html 里不能有 `on` 开头的事件属性，不能有 `srcdoc` 属性。
 - html 和 css 里不能出现 `javascript:`，html 里也不能出现 `vbscript:`。先解码 HTML 实体（`&#106;` 这类）、去掉空白和控制字符再比，挡住拆开或编码过的写法。
-- 地址属性（`href` `src` `srcset` `poster` `background` `action` `formaction` `ping` `data`，含 `xlink:href`）的值只能是空、`data:` 开头的地址，或者恰好一个 `{{char.avatar}}`。`srcset` 里的每个地址分别检查。
-- html 的内联样式和 css 里的 `url(…)` 只能是 `data:` 地址；html 内联样式里另外允许 `url({{char.avatar}})`。CSS 转义（`u\72l(` 这类）先解码再查。
+- 地址属性（`href` `src` `srcset` `poster` `background` `action` `formaction` `ping` `data`，含 `xlink:href`）的值只能是空、`data:` 开头的地址，或者恰好一个 `{{char.avatar}}`；`href` 和 `xlink:href` 另外允许 `#id` 片段（SVG 的 `<use>`、渐变引用）。`srcset` 里的每个地址分别检查。
+- html 里（内联样式和 `fill="url(#g)"` 这类属性）和 css 里的 `url(…)` 只能是 `data:` 地址或 `#id` 片段；html 里另外允许 `url({{char.avatar}})`。CSS 转义（`u\72l(` 这类）先解码再查。
 - 放进属性的占位符必须带引号，比如 `src="{{char.avatar}}"`。
 - html 的 `style` 属性里只允许 `url({{char.avatar}})` 这一种占位符写法。要按数据换样式，把占位符放进 class 或 `data-` 属性，再在 css 里写选择器。
 - html 里只能用词表里的占位符，不认识的会在报错里列出名字。
-- css 里不能出现 `</style`、占位符、`@import`、`expression(`、`image-set(`。
+- css 里不能出现 `</style`、占位符、`@import`、`expression(`、`image-set(`、`javascript:`。这几项和 `url()` 的检查由 `findUnsafeCss` 做，桌面组件样式共用它：先解开 CSS 转义、去掉插在名字中间的注释（`@im/**/port`）再查，两种先后顺序各查一遍。
+- 校验的正则都是线性耗时的：桌面每次拿到模板都要重新校验，`url(` 后面跟一长串空白这类输入不能拖慢渲染。`utils/launcherWidgetTemplate.test.ts` 用 2 万字符的几种输入计时。
 
 每条不通过都返回一句能照着改的中文报错，给用户和协同里的角色看。这些规则在 `features/collaboration/makers.ts` 的 `LAUNCHER_WIDGET_BRIEF` 里也写了一份给模型看，改规则时两边一起改。
 
 ### 渲染环境
 
-模板只渲染在 `TemplateWidgetFrame` 的 iframe 里（`renderWidgetTemplate` 拼出 `srcdoc`）：
+模板只渲染在 `TemplateWidgetFrame` 的 iframe 里，`renderWidgetTemplate` 拼出整份文档。真实桌面上（`TemplateWidget` 传 `live`）文档放进 `blob:` 临时地址经 `src` 加载，文档内容变了换新地址并回收旧的，卸载时回收，地址生成前的首帧是一个空 iframe；用示例值的预览（美化分享静态预览、组件库导入预览、协同作品预览）不传 `live`，用 `srcdoc`。
 
 - 文档第一项是 CSP：`default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:`。
 - 基础样式固定 `color-scheme: light`、透明背景、`box-sizing: border-box`、页面不滚动。
 - `body` 带 `data-size="2x2"` 这样的当前尺寸，和 `--widget-w`、`--widget-h` 两个变量，模板按它们给每个尺寸写排版。
-- iframe 不接收指针事件，不进 Tab 顺序和读屏；点击、读屏名字由外层的按钮承接。
-- 能被 `renderToStaticMarkup` 同步渲染，桌面静态预览和协同里的作品预览都用它。
+- iframe 带 `inert`，不可交互；另外保留 `pointer-events:none`、`tabIndex=-1`、`aria-hidden` 给不支持 `inert` 的旧浏览器兜底。点击、读屏名字由外层的按钮承接。
+- 用 `srcdoc` 时能被 `renderToStaticMarkup` 同步渲染，桌面静态预览和协同里的作品预览都用它。
 
 ### 安全模型
 
@@ -225,10 +227,14 @@
 - **沙盒永远不开脚本权限**。iframe 的 `sandbox` 只有 `allow-same-origin` 一项，脚本、事件属性、`javascript:` 链接、`meta refresh` 都不执行，表单、弹窗、顶层跳转也都不开。脚本一旦能跑，就能读到本机存着的 API Key 和全部本地数据；iOS 安装包「不执行包外代码」的口径也靠这一点成立（见 [`ios-package.md`](./ios-package.md)）。`utils/launcherWidgetTemplate.test.ts` 逐字检查这一行，`TemplateWidgetFrame.tsx` 里不能出现别的沙盒权限名。
 - **开同源只为本机图片**。角色头像是 `blob:` 地址，只有同源文档能显示。没有脚本权限时，同源不带来额外能力：CSS 和 HTML 本身读不到父页面的存储和 DOM。
 - **禁联网**。占位符会把角色名、消息、收支这些私人数据换进模板。CSS 属性选择器配外链背景图（比如 `[data-msg^="a"]{background:url(https://…/a)}`）可以把换进去的值逐字带出去，所以 CSP 禁止一切联网，图片只放行 `data:` 和 `blob:`。校验里拒绝外链地址是为了尽早报错，真正拦住请求的是 CSP。
-- **地址位置只放行头像占位符**。`char.avatar` 的值在取数时就限定成 `data:` 或 `blob:`（`buildWidgetTemplateValues` 里的 `safeAvatar`），其他占位符是消息、日程这类自由文本。把它们放进地址位置，等于让一段任意文字决定去哪加载资源，即使有 CSP 拦着也不放行。
+- **真实数据的文档不进主页面的属性**。`srcdoc` 是主页面上 iframe 元素的一个属性，组件样式和仓库里别的自定义 CSS（比如日程卡的自定义 CSS，它在桌面的日程组件里也会注入主页面）都能用 `iframe[srcdoc*="…"]` 这类属性选择器配外链背景图，把换进去的消息、收支逐字探测出去。所以真实桌面上用 `blob:` 临时地址加载，地址里只有一串随机 id。blob 文档和主页面同源，sandbox 的同源项让头像的 `blob:` 地址照样能显示，文档里的 CSP 照样生效。示例值的预览不含用户数据，继续用 `srcdoc`。
+- **属性里不放用户内容**。上一条防的是同一类问题的一个入口；更一般的线是：主页面上任何元素的属性里都不出现从数据库或用户内容来的值（见「写组件时要守的约定」）。只收紧组件样式这一个入口不够，别的自定义 CSS 也插在主页面上，它们的校验各自不同。
+- **`inert`**。组件样式能用 `pointer-events:auto!important` 盖掉 iframe 的内联样式，模板里通过了校验的 SVG 链接就能被点到；`sandbox` 不拦 iframe 自己导航，CSP 也不管导航，带着数据的地址就跳出去了。`inert` 是 HTML 层面的不可交互，CSS 盖不掉。React 18 不认识这个属性，写成空字符串经展开传入，测试断言它真的出现在渲染结果里。
+- **禁用 SVG 动画元素**。`<set attributeName="href" to="…">` 这类元素能在运行时把地址属性改写成校验时看不到的值（比如拼上 `{{chat.lastMessage}}` 的外站地址），校验只看得到静态文本，所以整类不允许。动画写在 css 里。
+- **地址位置只放行头像占位符**。`char.avatar` 的值在取数时就限定成 `data:` 或 `blob:`，且不能含括号、引号、反斜杠、空白和尖括号（`buildWidgetTemplateValues` 里的 `safeAvatar`）：它会被放进内联样式的 `url(...)`，HTML 转义管不住右括号。其他占位符是消息、日程这类自由文本。把它们放进地址位置，等于让一段任意文字决定去哪加载资源，即使有 CSP 拦着也不放行。
 - **属性里的占位符必须带引号**。转义后的值在引号里逃不出去；不带引号的属性值里，值中的一个空格就能拆出一个新属性。
 - **`style` 属性里只允许 `url({{char.avatar}})`**。值进了 `style` 就成了 CSS，HTML 转义管不住分号和冒号，一段消息就能改写组件的样式。
-- **渲染前再校验一次**。模板会随别人分享的外观预设进来，没经过导入时的校验。`TemplateWidget` 每次拿到模板都先过 `validateCustomWidget`，不合格的不画。
+- **渲染前再校验一次**。模板会随别人分享的外观预设进来，没经过导入时的校验。`TemplateWidget` 每次拿到模板都先过 `validateCustomWidget`（依赖是模板对象本身，主题里别的字段变了不重跑），不合格的平时不画，整理模式下显示虚线占位「这个模板有问题，无法显示」，好让用户看到这一格、把它删掉；「管理自制模板」的列表里给这类模板标「有问题」和报错的第一句。
 
 已知并接受的剩余风险：
 
@@ -243,8 +249,9 @@
 - **可用选择器**：`LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS`，种类和尺寸从内置种类表生成。编辑器里的「可用选择器」和制作提示词都用这份。组件格子 `.sully-widget` 带 `data-widget-kind` 和 `data-widget-size`；信息组件的卡片 `.sully-widget-card` 另带 `data-widget-look`（`paper` 纸感、`acnh` 动森、`glass` 毛玻璃、`reduced` 减弱模糊），跟着桌面外观变。时钟、日程、音乐、月历、照片这些组件没有部件类名，只能用 `.sully-widget[data-widget-kind="…"]` 加后代选择器定位。
 - **覆盖内联样式要加 `!important`**：内置组件的底色、边框大多写在内联样式里。
 - **改不到模板组件**：模板的内容在隔离 iframe 里，只有外框 `.sully-widget-template` 能定位。模板的样式写在模板自己的 css 字段里。
-- **只管语法和作用域，不过滤外链**：`url()` 里的外部地址照样能用，这和仓库里其他自定义 CSS（白框、日程卡等）是同一口径。外链图片会在用户的设备上发起请求；配合属性选择器，还能读出卡片 `aria-label` 里的文字（角色名、未读数、收支金额）。
-- **挂载**：样式只挂在默认桌面上（`LauncherWidgetCssStyle`），每次挂之前都校验一遍，因为它也会随别人的外观预设进来；校验不过就不挂。
+- **不联网**：不能用 `@import`、`image-set()`、`expression()`，不能出现 `javascript:`；`url()` 里只能放 `data:` 地址或 `#id` 片段，外链图片和字体都会被拒。检查在解开 CSS 转义、去掉注释之后做，和模板的 css 共用 `findUnsafeCss`。理由：样式插在主页面上，属性选择器配外链背景图能把元素属性里的文字逐字探测出去，而桌面组件的可访问名称这类属性可能带用户内容，所以这里不放行任何外链。这道闸只加在组件样式自己的校验里，共用的 `utils/scopedCss.ts` 不动：聊天、日程的自定义 CSS 也在用它，收紧会让用户已经写好的样式失效。
+- **不支持嵌套规则和 `&` 选择器**：按 CSS Nesting 规范，`.sully-widget{ :has(&){…} }` 等于 `:has(.sully-widget)`，能选中 html、body，作用域检查只看最外层的选择器管不住。每条规则单独写；`@media`、`@supports`、`@container`、`@layer` 里放普通规则仍然可以，`@keyframes` 里的关键帧块不受影响。
+- **挂载**：样式只挂在默认桌面上（`LauncherWidgetCssStyle`），每次挂之前都校验一遍，因为它也会随别人的外观预设进来；校验不过就不挂。编辑器保存、桌面挂载和协同安装走的都是 `validateLauncherWidgetCss` 这一个函数。
 
 ## 照片组件的图
 
@@ -277,7 +284,9 @@
 
 组件库的事件：「打开桌面组件库」「添加桌面组件」「导入桌面组件模板」「保存桌面组件样式」，以及「完成桌面整理」里汇总的这次整理有没有加过、移除过、换过尺寸、改过设置。冷启动的外观快照报桌面上加了几个组件、有几个自制模板、有没有组件样式、有没有移除过默认组件。只报固定取值和档位，模板名字和内容、CSS、角色 id、图片、实例 id、坐标都不上报。口径见 [`analytics.md`](./analytics.md) 的「桌面」一组。
 
-几处会悄悄不做事的分支没有单独打点：选图期间组件被删了，选好的图不写；随外观预设进来、校验不过的模板不画；加组件时补丁或落点算不出来就直接返回。前两种是有意为之，最后一种按现在的规则走不到。
+「导入桌面组件模板」的失败原因分开报读文件失败（`读不了文件`）和写进主题失败（`保存失败`）。
+
+几处会悄悄不做事的分支没有单独打点：选图期间组件被删了，选好的图不写；随外观预设进来、校验不过的模板平时不画（整理模式下有占位，管理面板里有标记）；加组件时补丁或落点算不出来就直接返回。前两种是有意为之，最后一种按现在的规则走不到。
 
 ## 已知限制和还没做的
 
@@ -290,3 +299,6 @@
 - 手游、电子宠物、家常、陪伴四套皮肤不接入组件库。
 - 不支持拖拽边角缩放，换尺寸在组件的设置面板里点。
 - 组件库只在整理模式里进得去。
+- 日程全屏面板开着时转屏，面板会关掉：横竖屏下日程卡在不同的页，组件会重新挂载。
+- 布局数据里组件的 `w` / `h` 只有带组件库的版本认识，所以坐标网格和组件库要在同一个版本里发布。
+- 真实桌面上模板 iframe 用 `blob:` 地址加载，在 iOS Safari / WKWebView 里的透明底、头像显示和换地址时会不会闪还没有真机验证过。

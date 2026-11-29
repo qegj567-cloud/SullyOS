@@ -4,13 +4,15 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CustomWidgetPreview } from '../components/launcher/CustomWidgetManager';
-import { INSTALLED_APPS } from '../constants';
+import { DEV_ONLY_APP_IDS, INSTALLED_APPS } from '../constants';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
-import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
+import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
+import { AppID } from '../types';
 import { parseStandardWorldbook, serializeSullyWorldbook, upsertMountedWorldbooks } from './worldbook';
 import {
   COLLABORATION_MAKER_MAP,
   COLLABORATION_MAKERS,
+  LAUNCHER_WIDGET_ALLOWED_APPS,
   buildInstallablePreviewDocument,
   installableToLauncherWidget,
   installableToThemePatch,
@@ -236,10 +238,28 @@ describe('launcher-widget maker (桌面组件模板)', () => {
 
   it('lists every placeholder, every openable app and the size rules', () => {
     for (const field of WIDGET_TEMPLATE_FIELDS) expect(prompt).toContain(`{{${field.key}}}：${field.label}`);
-    for (const app of INSTALLED_APPS) expect(prompt).toContain(`${app.id}（${app.name}）`);
+    for (const app of INSTALLED_APPS.filter(app => !DEV_ONLY_APP_IDS.has(app.id))) expect(prompt).toContain(`${app.id}（${app.name}）`);
     for (const text of ['[data-size="4x2"]', '--widget-w', '--widget-h', '小写字母、数字、- 和 _', '宽 1 到 4、高 1 到 6', '禁止一切联网', 'prefers-reduced-motion']) {
       expect(prompt).toContain(text);
     }
+  });
+
+  it('openable apps leave out dev-only apps, in the prompt, the installer and the import panel alike', () => {
+    expect(LAUNCHER_WIDGET_ALLOWED_APPS).not.toContain(AppID.CharCreatorDev);
+    expect(LAUNCHER_WIDGET_ALLOWED_APPS).toContain(AppID.Chat);
+    expect(prompt).not.toContain(`${AppID.CharCreatorDev}（`);
+    expect(validateInstallableArtifact({ kind: 'launcher-widget', title: '开发', payload: { ...SAMPLE_CUSTOM_WIDGET, open: AppID.CharCreatorDev } })[0]).toContain('不是能打开的 App');
+    const managerSource = fs.readFileSync(path.resolve(process.cwd(), 'components/launcher/CustomWidgetManager.tsx'), 'utf8');
+    expect(managerSource).toContain('allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS');
+    const launcherSource = fs.readFileSync(path.resolve(process.cwd(), 'apps/Launcher.tsx'), 'utf8');
+    expect(launcherSource).toContain('!DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible');
+  });
+
+  it('the forbidden-tag sentence is generated from the exported list, SVG animation elements included', () => {
+    const banned = /html 里不能有这些标签：([^。]+)。/.exec(prompt)![1].match(/<([A-Za-z]+)>/g)!.map(tag => tag.slice(1, -1));
+    expect(banned).toEqual([...WIDGET_TEMPLATE_BANNED_TAGS]);
+    expect(banned).toEqual(expect.arrayContaining(['set', 'animate', 'animateMotion', 'animateTransform', 'discard', 'mpath']));
+    for (const text of ['href="#id"', 'url(#id)']) expect(prompt).toContain(text);
   });
 
   it('every tag the prompt forbids is really rejected by the validator', () => {
@@ -284,6 +304,13 @@ describe('launcher-widget maker (桌面组件模板)', () => {
 
 describe('launcher-widget-css maker (桌面组件样式)', () => {
   const css = '.sully-widget-card[data-widget-look="glass"]{border-radius:18px!important}.sully-widget[data-widget-kind="clock"] span{color:#fff!important}';
+
+  it('the prompt states the no-network and no-nesting limits, and the installer enforces them', () => {
+    const cssPrompt = COLLABORATION_MAKER_MAP['launcher-widget-css'].prompt;
+    for (const text of ['不能联网', '@import', 'url(#id)', '不支持嵌套规则和 & 选择器', '@container']) expect(cssPrompt).toContain(text);
+    expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '外链', payload: { css: '.sully-widget{background:url(https://x/a.png)}' } }).join('\n')).toContain('不能联网');
+    expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '嵌套', payload: { css: '.sully-widget{ :has(&){display:none} }' } }).join('\n')).toContain('嵌套');
+  });
 
   it('accepts scoped CSS and rejects empty or out-of-scope CSS', () => {
     expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '玻璃', payload: { css } })).toEqual([]);

@@ -8,7 +8,6 @@ import { useOS } from '../../../context/OSContext';
 import type { LauncherWidgetProps } from '../widgetTypes';
 import { WidgetCard, WidgetPlaceholder } from '../WidgetCard';
 import { useWidgetAnniversary } from '../widgetData';
-import { anniversaryDaysText } from '../../../utils/launcherWidgetData';
 
 const KIND = 'anniversary';
 
@@ -30,8 +29,6 @@ const AnniversaryWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
     }
 
     const { anniversary, days, state } = pick;
-    const text = anniversaryDaysText(pick);
-    const label = `纪念日「${anniversary.title}」，${text}`;
     const prefix = state === 'future' ? '还有' : state === 'past' ? '已经' : '';
     const value = state === 'today'
         ? <span className="sully-widget-value">就是今天</span>
@@ -45,7 +42,7 @@ const AnniversaryWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
 
     if (compact) {
         return (
-            <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={open}
+            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
                 className="flex items-center gap-2 px-3.5">
                 <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                     <span className="sully-widget-title block text-[13px] font-bold truncate">{anniversary.title}</span>
@@ -57,7 +54,7 @@ const AnniversaryWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
     }
 
     return (
-        <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={open}
+        <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
             className="flex flex-col p-3.5">
             <span className="sully-widget-header flex items-center justify-between gap-2 text-[10.5px] font-semibold opacity-65">
                 <span className="truncate">纪念日</span>

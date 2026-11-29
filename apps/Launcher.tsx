@@ -1,6 +1,6 @@
 import React, { useMemo, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
 import { isPaperWallpaper, useOS } from '../context/OSContext';
-import { INSTALLED_APPS, DOCK_APPS } from '../constants';
+import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
 import AppIcon from '../components/os/AppIcon';
 import { AppID, type AppConfig, type OSTheme } from '../types';
@@ -39,7 +39,7 @@ import {
 import { isDefaultWidgetInstance, launcherWidgetKinds, widgetKindDef, widgetKindOf, widgetSizesFor, type WidgetSize } from '../utils/launcherWidgetKinds';
 import { EMPTY_WIDGET_CONFIG } from '../components/launcher/widgetTypes';
 import { launcherWidgetComponent } from '../components/launcher/widgetRegistry';
-import { LauncherOverlayContext } from '../components/launcher/builtin/overlayHost';
+import { LauncherOverlayContext, isEventFromPortal } from '../components/launcher/builtin/overlayHost';
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
 import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
 import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
@@ -200,8 +200,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const gridAppIds = useMemo(() => INSTALLED_APPS
       .filter(app =>
           !DOCK_APPS.includes(app.id)
-          // 「捏脸·开发」仅在开发模式（右下角开发徽标可见或手动解锁时）显示
-          && (app.id !== AppID.CharCreatorDev || devDebugVisible))
+          // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
+          && (!DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible))
       .map(app => app.id as string), [devDebugVisible]);
   const appById = useMemo(() => new Map(INSTALLED_APPS.map(app => [app.id as string, app])), []);
 
@@ -313,7 +313,11 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   };
 
   // --- Mouse Drag Handlers ---
+  // 按下、拖动、点击先排除从 portal（日程全屏面板）冒上来的事件。松开和移出不排除：它们只给一次已经在翻页容器里
+  // 开始的拖动收尾，排除了的话在面板上松开鼠标，这次拖动就停不下来。
+  // 整理模式的 pointer 处理按 DOM 上的 [data-launcher-item] 找条目，面板不在任何条目里，不受影响。
   const handleMouseDown = (e: React.MouseEvent) => {
+      if (isEventFromPortal(e)) return;
       if (!scrollContainerRef.current || layoutEditing) return;
       isDragging.current = true;
       dragMoved.current = 0;
@@ -327,6 +331,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
+      if (isEventFromPortal(e)) return;
       if (layoutEditing || !isDragging.current || !scrollContainerRef.current) return;
       e.preventDefault();
       const x = e.pageX - scrollContainerRef.current.offsetLeft;
@@ -351,6 +356,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   };
 
   const handleClickCapture = (e: React.MouseEvent) => {
+      if (isEventFromPortal(e)) return;
       if (dragMoved.current > 5 || Date.now() < suppressLayoutClickUntil.current) {
           e.stopPropagation();
           e.preventDefault();

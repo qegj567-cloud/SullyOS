@@ -127,7 +127,11 @@ export interface WidgetTemplateInput {
     anniversary?: AnniversaryPick | null;
 }
 
-const safeAvatar = (url: string | undefined) => url && /^(data:|blob:)/i.test(url) ? url : '';
+/**
+ * 头像地址只放行 data: 和 blob:，且不能含括号、引号、反斜杠、空白和尖括号：
+ * 它会被放进模板内联样式的 url(...)，HTML 转义管不住右括号，一个 ) 就能把后面的文字变成新的 CSS 声明。
+ */
+const safeAvatar = (url: string | undefined) => url && /^(?:data:|blob:)[^()'"\\\s<>]*$/i.test(url) ? url : '';
 
 export function buildWidgetTemplateValues(input: WidgetTemplateInput): Record<WidgetTemplateKey, string> {
     const { now, schedule, ledger, anniversary } = input;

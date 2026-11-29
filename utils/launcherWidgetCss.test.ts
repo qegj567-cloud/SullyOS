@@ -67,3 +67,73 @@ describe('桌面组件自定义 CSS 校验', () => {
         expect(looks).toEqual([...LAUNCHER_WIDGET_LOOKS]);
     });
 });
+
+describe('组件样式不联网、不跳出作用域', () => {
+    const errorOf = (css: string) => validateLauncherWidgetCss(css).errors.join('\n');
+
+    it.each([
+        ['@import', '@import url(https://x/a.css);\n.sully-widget{color:red}', '@import'],
+        ['@import 转义', '@\\69mport "https://x/a.css";\n.sully-widget{color:red}', '@import'],
+        ['@import 注释拆写', '@im/**/port "https://x/a.css";\n.sully-widget{color:red}', '@import'],
+        ['外链 url()', '.sully-widget{background:url(https://x/a.png)}', 'url('],
+        ['协议相对 url()', '.sully-widget{background:url("//x/a.png")}', 'url('],
+        ['相对路径 url()', '.sully-widget{background:url(a.png)}', 'url('],
+        ['url 转义', '.sully-widget{background:u\\72l(https://x/a.png)}', 'url('],
+        ['url 注释拆写', '.sully-widget{background:ur/**/l(https://x/a.png)}', 'url('],
+        ['属性选择器探测', '.sully-widget iframe[srcdoc*="a"]{--p:url(https://x/?a)}\n.sully-widget{background-image:var(--p,none)}', 'url('],
+        ['image-set()', '.sully-widget{background:image-set("https://x/a.png" 1x)}', 'image-set'],
+        ['-webkit-image-set()', '.sully-widget{background:-webkit-image-set("https://x/a.png" 1x)}', 'image-set'],
+        ['expression()', '.sully-widget{width:expression(alert(1))}', 'expression'],
+        ['javascript:', '.sully-widget{background:url(javascript:alert(1))}', 'javascript'],
+        ['& 嵌套选择器', '.sully-widget{ :has(&){display:none} }', '嵌套'],
+        ['规则里再套规则', '.sully-widget{ .x{color:red} }', '嵌套'],
+        ['规则里套 @media', '.sully-widget{ @media (min-width:1px){ color:red } }', '嵌套'],
+        ['顶层 &', '& .sully-widget{color:red}', '嵌套'],
+        ['转义写的 & 加嵌套', '.sully-widget{ :has(\\26){display:none} }', '嵌套'],
+        ['注释里藏一半的嵌套', '.sully-widget{ /* } */ .x{color:red} }', '嵌套'],
+    ])('拒绝 %s', (_name, css, hint) => {
+        expect(validateLauncherWidgetCss(css).isValid).toBe(false);
+        expect(errorOf(css)).toContain(hint);
+    });
+
+    it('放行 @media / @supports / @container / @layer 里的普通规则、url(data:…)、url(#片段) 和字符串里的符号', () => {
+        const css = [
+            '@media (max-width: 400px){.sully-widget-card{border-radius:12px!important}}',
+            '@supports (backdrop-filter: blur(1px)){.sully-widget-card{backdrop-filter:blur(8px)!important}}',
+            '@container (min-width: 100px){.sully-widget-title{font-size:15px}}',
+            '@layer deco{.sully-widget{opacity:.98}}',
+            '@media (min-width: 1px){@supports (display:grid){.sully-widget{display:block}}}',
+            '.sully-widget-card{background:url(data:image/png;base64,AAAA) center/cover}',
+            '.sully-widget-card{mask:url(#mask);filter:url( "#f" )}',
+            '.sully-widget-title::after{content:"& { }"}',
+            '@font-face{font-family:x;src:url(data:font/woff2;base64,AA)}',
+            '@keyframes pulse{from{opacity:.8}to{opacity:1}}',
+        ].join('\n');
+        expect(validateLauncherWidgetCss(css)).toMatchObject({ isValid: true, errors: [] });
+    });
+
+    it('保存、挂到页面、协同安装三处都走同一个校验', () => {
+        const editor = fs.readFileSync(path.resolve(process.cwd(), 'components/launcher/WidgetCustomCss.tsx'), 'utf8');
+        expect(editor.match(/validateLauncherWidgetCss\(/g)?.length).toBe(2);
+        const makers = fs.readFileSync(path.resolve(process.cwd(), 'features/collaboration/makers.ts'), 'utf8');
+        expect(makers).toContain('validateLauncherWidgetCss(');
+        const source = fs.readFileSync(path.resolve(process.cwd(), 'utils/launcherWidgetCss.ts'), 'utf8');
+        expect(source).toContain('findUnsafeCss(');
+    });
+});
+
+describe('组件样式校验耗时随长度线性增长', () => {
+    it.each([
+        ['没闭合的 url(data:', `.sully-widget{background:${'url(data:'.repeat(12000)}}`],
+        // 开头的 & 让校验在共用的作用域检查之前就返回，量的是这里去注释、去字符串的那一步
+        ['没闭合的字符串和注释', `& .sully-widget{content:"${'/*\\\''.repeat(30000)}}`],
+    ])('%s', (_name, css) => {
+        let best = Infinity;
+        for (let i = 0; i < 3; i++) {
+            const start = performance.now();
+            validateLauncherWidgetCss(css);
+            best = Math.min(best, performance.now() - start);
+        }
+        expect(best).toBeLessThan(200);
+    });
+});

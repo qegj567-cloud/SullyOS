@@ -4,12 +4,13 @@
  * 模板来源不可信（AI 生成，或随外观预设 / 美化包原样带进来），安全分两层：
  *
  * 1. 隔离（真正的闸）：模板只渲染在 `components/launcher/TemplateWidgetFrame.tsx` 的 iframe 里。
- *    iframe 不给 allow-scripts，脚本、事件属性、javascript: 链接都不执行；srcdoc 第一项是 CSP，禁止一切联网；
- *    iframe 本身不接收点击。这一层不依赖下面的校验，校验漏掉什么都由它兜底。
+ *    iframe 不给 allow-scripts，脚本、事件属性、javascript: 链接都不执行；文档第一项是 CSP，禁止一切联网；
+ *    iframe 带 inert，不可交互；真实桌面上带数据的文档经 blob: 地址加载，不进主页面的属性。
+ *    这一层不依赖下面的校验，校验漏掉什么都由它兜底。
  * 2. 校验（本文件的 validateCustomWidget）：安装时跑一次，让作者尽早拿到能照着改的报错，
  *    并把明显有害的内容挡在存储之外。它是尽力而为的文本检查，不是安全的依据。
  *
- * 渲染（renderWidgetTemplate）不重复校验，只负责拼 srcdoc、替换占位符，任何输入都不抛错。
+ * 渲染（renderWidgetTemplate）不重复校验，只负责拼出整份文档、替换占位符，任何输入都不抛错。
  */
 import type { LauncherCustomWidget } from '../types';
 import { formatWidgetSize, parseWidgetSize, type WidgetSize } from './launcherWidgetKinds';
@@ -75,11 +76,18 @@ export function widgetTemplateNeeds(widget: Pick<LauncherCustomWidget, 'html'>):
 // 校验
 // ---------------------------------------------------------------------------
 
-/** html 里不允许的标签。样式统一写在 css 字段，所以 style 也在内。 */
-const BANNED_TAGS = [
+/**
+ * html 里不允许的标签，写法照 HTML / SVG 里的大小写，比对时一律转小写。制作提示词也从这里生成。
+ * 样式统一写在 css 字段，所以 style 也在内。
+ */
+export const WIDGET_TEMPLATE_BANNED_TAGS: readonly string[] = [
     'script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'portal',
-    'link', 'meta', 'base', 'form', 'style', 'foreignobject',
+    'link', 'meta', 'base', 'form', 'style', 'foreignObject',
+    // SVG 动画元素：能在运行时把 href 这类地址属性改写成校验时看不到的值（比如带着占位符换进去的消息跳到外站）
+    'set', 'animate', 'animateMotion', 'animateTransform', 'discard', 'mpath',
 ];
+const BANNED_TAGS = WIDGET_TEMPLATE_BANNED_TAGS.map(tag => tag.toLowerCase());
+const SVG_ANIMATION_TAGS: ReadonlySet<string> = new Set(['set', 'animate', 'animatemotion', 'animatetransform', 'discard', 'mpath']);
 
 /** 会让人以为能用来藏协议名的几个命名实体；数字实体另外统一解码。 */
 const NAMED_ENTITIES = new Map<string, string>([
@@ -111,17 +119,24 @@ function decodeCssEscapes(text: string): string {
 /** 去掉空白和控制字符后转小写：浏览器解析地址时会忽略协议名里的换行和制表符。 */
 const squash = (text: string): string => text.replace(/[\s\u0000-\u001f\u007f]+/g, '').toLowerCase();
 
+/** 去掉 CSS 注释，没闭合的去到末尾。 */
+const stripCssComments = (text: string): string => text.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
+
+/** `#id` 这样的片段引用只指向文档自己里面的元素（SVG 渐变、use、滤镜），不联网。 */
+const isFragmentUrl = (value: string): boolean => value.trim().startsWith('#');
+
 /** 值是不是恰好一个地址类占位符，如 `{{char.avatar}}`。 */
 function isUrlPlaceholder(value: string): boolean {
     const match = /^\{\{\s*([A-Za-z]+\.[A-Za-z]+)\s*\}\}$/.exec(value.trim());
     return !!match && URL_FIELD_KEYS.has(match[1]);
 }
 
-/** 地址位置允许的值：空、data: 地址、或恰好一个地址类占位符。 */
-function isAllowedUrl(value: string, allowPlaceholder: boolean): boolean {
+/** 地址位置允许的值：空、data: 地址、恰好一个地址类占位符，或者（allowFragment 时）`#id` 片段引用。 */
+function isAllowedUrl(value: string, { allowPlaceholder = false, allowFragment = false } = {}): boolean {
     const trimmed = value.trim();
     if (!trimmed) return true;
     if (squash(trimmed).startsWith('data:')) return true;
+    if (allowFragment && isFragmentUrl(trimmed)) return true;
     return allowPlaceholder && isUrlPlaceholder(trimmed);
 }
 
@@ -143,12 +158,27 @@ function cssUrlValues(text: string): string[] {
     return values;
 }
 
+/** 去掉首尾的逗号。手写循环：`,+$` 这类正则在一长串逗号上是平方级耗时。 */
+function trimCommas(token: string): string {
+    let start = 0;
+    let end = token.length;
+    while (start < end && token[start] === ',') start++;
+    while (end > start && token[end - 1] === ',') end--;
+    return token.slice(start, end);
+}
+
 /** srcset 里的每个地址。地址本身不含空白（data: 地址可以含逗号），候选之间用「逗号 + 空白」或地址末尾的逗号分开。 */
 function srcsetUrls(value: string): string[] {
     return value.split(/\s+/)
-        .map(token => token.replace(/^,+|,+$/g, ''))
+        .map(trimCommas)
         .filter(token => token && !/^\d+(?:\.\d+)?[wxh]$/i.test(token));
 }
+
+/**
+ * style 属性里 `url({{占位符}})` 的写法，引号可有可无。三种写法分开列，没有「可空空白 + 可空引号 + 可空空白」
+ * 这种相邻的可空量词：那样写在 `url(` 后面跟一长串空白时是平方级耗时，而桌面每次渲染都会重新校验。
+ */
+const STYLE_URL_PLACEHOLDER = /url\(\s*(?:"\s*\{\{[^{}]*\}\}\s*"|'\s*\{\{[^{}]*\}\}\s*'|\{\{[^{}]*\}\})\s*\)/gi;
 
 /** 属性值：双引号 / 单引号 / 不带引号三种写法。 */
 const ATTR_VALUE = String.raw`\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))`;
@@ -169,11 +199,15 @@ function checkHtml(html: string): string | null {
         const run = match[1].toLowerCase();
         const name = run.split(/\s/)[0].split(':').pop() || '';
         const joined = run.replace(/\s+/g, '');
-        const hit = BANNED_TAGS.find(tag => name === tag || (name.length < tag.length && tag.startsWith(name) && joined.startsWith(tag)));
-        if (hit) {
-            return hit === 'style'
-                ? 'html 里不能有 <style> 标签。样式请写在 css 字段里。'
-                : `html 里不能有 <${hit}> 标签。模板组件不能运行脚本、嵌入其他页面或加载外部资源，请删掉这个标签。`;
+        const index = BANNED_TAGS.findIndex(tag => name === tag || (name.length < tag.length && tag.startsWith(name) && joined.startsWith(tag)));
+        if (index >= 0) {
+            const hit = BANNED_TAGS[index];
+            const display = WIDGET_TEMPLATE_BANNED_TAGS[index];
+            if (hit === 'style') return 'html 里不能有 <style> 标签。样式请写在 css 字段里。';
+            if (SVG_ANIMATION_TAGS.has(hit)) {
+                return `html 里不能有 <${display}> 标签。SVG 动画元素能在运行时改写链接地址，模板组件里不能用，请删掉它；要做动画请在 css 里写。`;
+            }
+            return `html 里不能有 <${display}> 标签。模板组件不能运行脚本、嵌入其他页面或加载外部资源，请删掉这个标签。`;
         }
     }
     if (/(?:^|[\s"'/])on[a-z]+\s*=/i.test(html)) {
@@ -189,13 +223,15 @@ function checkHtml(html: string): string | null {
         const attr = match[1].toLowerCase();
         const value = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
         const urls = attr === 'srcset' ? srcsetUrls(value) : [value];
-        if (urls.some(url => !isAllowedUrl(url, true))) {
+        // href 的 #片段是 SVG 里 <use>、渐变引用自己文档里的元素，不联网
+        const allowFragment = attr === 'href' || attr === 'xlink:href';
+        if (urls.some(url => !isAllowedUrl(url, { allowPlaceholder: true, allowFragment }))) {
             return `html 里 ${attr} 属性的地址「${value.trim().slice(0, 60)}」不能用。模板组件不能联网，地址只能是 data: 开头的内嵌图片，或者 {{char.avatar}} 这样的图片占位符。`;
         }
     }
     for (const url of cssUrlValues(decodeCssEscapes(decodeEntities(html)))) {
-        if (!isAllowedUrl(url, true)) {
-            return `html 的内联样式里 url(${url.slice(0, 60)}) 不能用。模板组件不能联网，url() 里只能是 data: 开头的内嵌图片，或者 {{char.avatar}} 这样的图片占位符。`;
+        if (!isAllowedUrl(url, { allowPlaceholder: true, allowFragment: true })) {
+            return `html 里的 url(${url.slice(0, 60)}) 不能用。模板组件不能联网，url() 里只能是 data: 开头的内嵌图片、{{char.avatar}} 这样的图片占位符，或者 #id 这样的片段引用。`;
         }
     }
     // 占位符的值会在引号里转义；不带引号的属性值能被值里的空格拆出新属性
@@ -204,8 +240,7 @@ function checkHtml(html: string): string | null {
     }
     // 值进了 style 属性就成了 CSS，转义管不住分号；只放行 url() 里的图片占位符
     for (const match of html.matchAll(STYLE_ATTR)) {
-        const rest = decodeEntities(match[1] ?? match[2] ?? match[3] ?? '')
-            .replace(/url\(\s*(["']?)\s*\{\{[^{}]*\}\}\s*\1\s*\)/gi, '');
+        const rest = decodeEntities(match[1] ?? match[2] ?? match[3] ?? '').replace(STYLE_URL_PLACEHOLDER, '');
         if (rest.includes('{{')) {
             return 'html 的 style 属性里只能用 url({{char.avatar}}) 这一种占位符写法。要按数据换样式，请把占位符放进 class 或 data- 属性，再在 css 里写对应的选择器。';
         }
@@ -217,24 +252,50 @@ function checkHtml(html: string): string | null {
     return null;
 }
 
+/** findUnsafeCss 找到的问题。url 是不允许的那个地址（已去引号和两侧空白）。 */
+export type UnsafeCssIssue =
+    | { kind: 'import' | 'expression' | 'javascript' | 'image-set' }
+    | { kind: 'url'; url: string };
+
+/**
+ * CSS 里会联网或执行脚本的写法：@import、expression()、image-set()、javascript:，以及 url() 里 data: 和 #片段以外的地址。
+ * 模板的 css 字段和桌面组件样式（utils/launcherWidgetCss.ts）共用这一个检查。
+ * CSS 转义（`u\72l(`、`@\69mport`）和插进名字中间的注释都先解开再查；解转义和去注释两种先后顺序各查一遍，宁可误拒。
+ * 没有问题返回 null。任何输入都不抛错。
+ */
+export function findUnsafeCss(css: string): UnsafeCssIssue | null {
+    const text = typeof css === 'string' ? css : '';
+    const variants = [decodeCssEscapes(text), decodeCssEscapes(stripCssComments(text)), stripCssComments(decodeCssEscapes(text))];
+    for (const decoded of variants) {
+        const lower = decoded.toLowerCase();
+        if (lower.includes('@import')) return { kind: 'import' };
+        if (lower.includes('expression(')) return { kind: 'expression' };
+        if (squash(decoded).includes('javascript:')) return { kind: 'javascript' };
+        if (lower.includes('image-set(')) return { kind: 'image-set' };
+    }
+    for (const decoded of variants) {
+        // 空的 url() 会指向页面自己的地址，也不放行
+        const url = cssUrlValues(decoded).find(value => !value || !isAllowedUrl(value, { allowFragment: true }));
+        if (url !== undefined) return { kind: 'url', url };
+    }
+    return null;
+}
+
 function checkCss(css: string): string | null {
     if (/<\/style/i.test(css)) return 'css 里不能出现 </style。';
     const placeholders = placeholdersIn(css);
     if (placeholders.length) {
         return `css 里不能用占位符（发现了 ${quoteList(placeholders)}）。占位符只在 html 里替换；要按数据换样式，请把占位符放进 html 的 class 或 data- 属性，再在 css 里写对应的选择器。`;
     }
-    const decoded = decodeCssEscapes(css);
-    const lower = decoded.toLowerCase();
-    if (lower.includes('@import')) return 'css 里不能用 @import。模板组件不能加载外部样式，请把需要的样式直接写进来。';
-    if (lower.includes('expression(')) return 'css 里不能用 expression()。';
-    if (squash(decoded).includes('javascript:')) return 'css 里不能出现 javascript: 地址。';
-    if (lower.includes('image-set(')) return 'css 里不能用 image-set()，请直接写 url(data:...)。';
-    for (const url of cssUrlValues(decoded)) {
-        if (!squash(url).startsWith('data:')) {
-            return `css 里 url(${url.slice(0, 60)}) 不能用。模板组件不能联网，url() 里只能放 data: 开头的内嵌图片或字体。`;
-        }
+    const issue = findUnsafeCss(css);
+    if (!issue) return null;
+    switch (issue.kind) {
+        case 'import': return 'css 里不能用 @import。模板组件不能加载外部样式，请把需要的样式直接写进来。';
+        case 'expression': return 'css 里不能用 expression()。';
+        case 'javascript': return 'css 里不能出现 javascript: 地址。';
+        case 'image-set': return 'css 里不能用 image-set()，请直接写 url(data:...)。';
+        default: return `css 里 url(${issue.url.slice(0, 60)}) 不能用。模板组件不能联网，url() 里只能放 data: 开头的内嵌图片或字体，或者 #id 这样的片段引用。`;
     }
-    return null;
 }
 
 export type CustomWidgetValidation = { ok: true; widget: LauncherCustomWidget } | { ok: false; error: string };
@@ -297,7 +358,7 @@ export function validateCustomWidget(raw: unknown, options: { allowedApps?: read
 // 渲染
 // ---------------------------------------------------------------------------
 
-/** srcdoc 里的 CSP：禁止一切联网，只放行内联样式和 data: / blob: 图片。防的是 CSS 属性选择器配外链背景图把占位符里的私人数据逐字带出去。 */
+/** 模板文档里的 CSP：禁止一切联网，只放行内联样式和 data: / blob: 图片。防的是 CSS 属性选择器配外链背景图把占位符里的私人数据逐字带出去。 */
 export const WIDGET_TEMPLATE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:";
 
 /**
@@ -320,7 +381,7 @@ const escapeHtml = (value: string): string => value.replace(/[&<>"'`]/g, char =>
 /** 模板 css 放进 <style>，`</style` 会提前结束样式块，转成 CSS 里等价的 `<\/style`。 */
 const safeStyleText = (value: string): string => value.replace(/<\/style/gi, '<\\/style');
 
-/** 生成模板的完整 srcdoc。sizeKey 不合法时退回模板的第一个尺寸，再不行用 2x2。任何输入都不抛错。 */
+/** 生成模板的完整文档（srcdoc 或 blob 的内容）。sizeKey 不合法时退回模板的第一个尺寸，再不行用 2x2。任何输入都不抛错。 */
 export function renderWidgetTemplate(widget: LauncherCustomWidget, data: Readonly<Record<string, string>>, sizeKey: string): string {
     const html = typeof widget?.html === 'string' ? widget.html : '';
     const css = typeof widget?.css === 'string' ? widget.css : '';

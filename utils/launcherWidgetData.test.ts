@@ -138,6 +138,23 @@ describe('buildWidgetTemplateValues', () => {
         });
         expect(buildWidgetTemplateValues({ now, avatarUrl: 'blob:abc' })['char.avatar']).toBe('blob:abc');
     });
+
+    // 头像会被放进内联样式的 url(...)，HTML 转义管不住右括号，一个 ) 就能把后面的文字变成新的 CSS 声明
+    it('头像地址带括号、引号、反斜杠、空白或尖括号时一律给空串', () => {
+        const avatar = (avatarUrl: string) => buildWidgetTemplateValues({ now, avatarUrl })['char.avatar'];
+        expect(avatar('data:image/png;base64,iVBORw0KGgo+/=')).toBe('data:image/png;base64,iVBORw0KGgo+/=');
+        expect(avatar('blob:https://sully.example/0b1c-22')).toBe('blob:https://sully.example/0b1c-22');
+        for (const bad of [
+            'data:image/png;base64,AA);background:url(https://x/a',
+            'data:image/png,(x',
+            'data:image/svg+xml,"x"',
+            "blob:x'y",
+            'data:image/png;base64,A\\29',
+            'data:image/png;base64,A A',
+            'data:image/png;base64,A\nA',
+            'data:image/svg+xml,<svg>',
+        ]) expect(avatar(bad), bad).toBe('');
+    });
 });
 
 // 美化分享预览走 renderToStaticMarkup、不跑 effect：五个组件每个尺寸都要同步排出示例内容，且图片只走 TokenImg

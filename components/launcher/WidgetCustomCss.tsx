@@ -58,6 +58,7 @@ export function LauncherWidgetCssEditor() {
         <div className="space-y-2">
             <p className="text-[11px] leading-5 text-[#8a7a66]">
                 给内置组件写 CSS，选择器要以 {LAUNCHER_WIDGET_CSS_SCOPE_HINT.replace(/`/g, '')} 开头，覆盖组件自带的样式时加 !important。
+                不能联网（外链图片、字体和 @import 都不行，图片用 data: 内嵌），也不支持把规则套在规则里写。
                 自制模板组件的样式写在模板自己的 css 里，这里改不到。也可以在「协同工作」里选「桌面组件样式」让角色帮忙写。
             </p>
             <textarea

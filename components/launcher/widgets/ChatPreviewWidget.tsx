@@ -37,7 +37,6 @@ const ChatPreviewWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
                 ? <span className="sully-widget-text opacity-75">{char.description.trim()}</span>
                 : <WidgetPlaceholder className="!text-[12px]">还没有聊过，点一下打个招呼</WidgetPlaceholder>
             : null;
-    const label = `和${char.name}聊天${unread > 0 ? `，${unread} 条未读` : ''}`;
     const nameRow = (
         <span className="sully-widget-header flex items-center gap-1.5 min-w-0">
             <span className="sully-widget-title flex-1 min-w-0 truncate text-[14px] font-bold">{char.name}</span>
@@ -47,7 +46,7 @@ const ChatPreviewWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
 
     if (size.w >= 4) {
         return (
-            <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={() => openChat(char.id)}
+            <WidgetCard kind={KIND} size={size} editing={editing} onClick={() => openChat(char.id)}
                 className="flex items-center gap-3.5 p-4">
                 <WidgetAvatar char={char} className="w-[4.25rem] h-[4.25rem] text-2xl" rounded="rounded-2xl" unread={unread} />
                 <span className="flex-1 min-w-0 self-stretch flex flex-col justify-center gap-1.5">
@@ -59,7 +58,7 @@ const ChatPreviewWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
     }
 
     return (
-        <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={() => openChat(char.id)}
+        <WidgetCard kind={KIND} size={size} editing={editing} onClick={() => openChat(char.id)}
             className="flex flex-col gap-2 p-3.5">
             <span className="flex items-center gap-2 min-w-0">
                 <WidgetAvatar char={char} className="w-9 h-9 text-sm" unread={unread} />

@@ -29,7 +29,8 @@ const ChatShortcutWidget: React.FC<LauncherWidgetProps> = ({ size, config, editi
     // 1×1 用不到消息，不读
     const last = useLastChatMessage(wide ? char?.id : undefined, staticPreview);
 
-    const label = char ? `和${char.name}聊天${unread > 0 ? `，${unread} 条未读` : ''}` : '还没有角色，去创建';
+    // 有角色时卡片上的名字和角标就是读屏名字；未读数不进属性（见 WidgetCard 的 label）
+    const label = char ? undefined : '还没有角色，去创建';
     const onClick = () => { if (char) openChat(char.id); else openApp(AppID.Character); };
 
     if (!wide) {

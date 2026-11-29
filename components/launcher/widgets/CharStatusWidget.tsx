@@ -35,9 +35,8 @@ const CharStatusWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
     const next = schedule.status === 'ready' ? schedule.next : null;
     const notice = scheduleNotice(schedule);
     const onClick = () => { if (char) openChat(char.id); else openApp(AppID.Character); };
-    const label = char
-        ? `${char.name}此刻：${current ? current.activity : notice || '日程'}${mood ? `，${mood.label}` : ''}`
-        : '还没有角色，去创建';
+    // 有角色时卡片上的文字就是读屏名字；日程和心情不进属性（见 WidgetCard 的 label）
+    const label = char ? undefined : '还没有角色，去创建';
 
     const moodChip = mood && (
         <span className="sully-widget-row inline-flex w-fit items-center gap-1 max-w-full px-2 py-0.5 rounded-full text-[10.5px] font-semibold"

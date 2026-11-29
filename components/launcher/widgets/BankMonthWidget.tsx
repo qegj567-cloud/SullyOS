@@ -18,14 +18,13 @@ const BankMonthWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticP
     const ledger = useMonthLedger(staticPreview);
     const { currency, expense, income, balance } = ledger || EMPTY;
     const money = (value: number) => `${value < 0 ? '−' : ''}${currency}${formatMoney(Math.abs(value))}`;
-    const label = `本月支出 ${money(expense)}，收入 ${money(income)}，结余 ${money(balance)}`;
     const month = new Date().getMonth() + 1;
     // 还在读的时候数字先淡着，免得 0 闪一下当成真的
     const valueOpacity = ledger ? undefined : 0.35;
 
     if (size.h < 2) {
         return (
-            <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={() => openApp(AppID.Bank)}
+            <WidgetCard kind={KIND} size={size} editing={editing} onClick={() => openApp(AppID.Bank)}
                 className="flex flex-col justify-center gap-1 px-3.5">
                 <span className="sully-widget-row flex items-baseline gap-2 min-w-0">
                     <span className="sully-widget-label shrink-0 text-[10.5px] font-semibold opacity-65">{month}月支出</span>
@@ -40,7 +39,7 @@ const BankMonthWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticP
     }
 
     return (
-        <WidgetCard kind={KIND} size={size} label={label} editing={editing} onClick={() => openApp(AppID.Bank)}
+        <WidgetCard kind={KIND} size={size} editing={editing} onClick={() => openApp(AppID.Bank)}
             className="flex flex-col p-3.5">
             <span className="sully-widget-title block text-[11px] font-semibold opacity-65">{month}月支出</span>
             <span className="sully-widget-value block mt-0.5 text-[24px] font-bold leading-tight tabular-nums truncate" style={{ opacity: valueOpacity }}>{money(expense)}</span>

@@ -4,7 +4,7 @@
  */
 import React, { useRef, useState } from 'react';
 import type { LauncherCustomWidget } from '../../types';
-import { INSTALLED_APPS } from '../../constants';
+import { LAUNCHER_WIDGET_ALLOWED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
@@ -15,8 +15,6 @@ import { TemplateWidgetFrame } from './TemplateWidgetFrame';
 
 /** 预览用的示例数据：词表里每个占位符的 sample 值。 */
 const SAMPLE_DATA: Readonly<Record<string, string>> = Object.fromEntries(WIDGET_TEMPLATE_FIELDS.map(field => [field.key, field.sample]));
-
-const ALLOWED_APPS = INSTALLED_APPS.map(app => app.id as string);
 
 /** 预览里一格的边长和格间距（px），只用来保持各尺寸之间的比例。 */
 const PREVIEW_CELL = 56;
@@ -47,6 +45,12 @@ export function CustomWidgetPreview({ widget, cell = PREVIEW_CELL }: { widget: L
     );
 }
 
+/** 校验报错的第一句，列表里标「有问题」时用。 */
+const firstSentence = (text: string): string => {
+    const end = text.indexOf('。');
+    return end >= 0 ? text.slice(0, end + 1) : text;
+};
+
 /** 存储里的模板可能来自别人分享的预设，形状不一定对；复制时只带认识的字段。 */
 function templateJson(raw: LauncherCustomWidget): string {
     const { id, name, sizes, html, css, open } = raw;
@@ -54,7 +58,11 @@ function templateJson(raw: LauncherCustomWidget): string {
 }
 
 export function CustomWidgetManager() {
-    const { theme, updateTheme, addToast } = useOS();
+    const os = useOS();
+    const { theme, addToast } = os;
+    // 确认框等待期间主题可能被别处改过（比如照片组件刚写完图），确认之后要按那时最新的主题算补丁
+    const osRef = useRef(os);
+    osRef.current = os;
     // 在 Modal 里，确认框要挂到 body 上（docs/destructive-confirmations.md）
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [text, setText] = useState('');
@@ -77,7 +85,7 @@ export function CustomWidgetManager() {
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '不是JSON' });
             return;
         }
-        const result = validateCustomWidget(parsed, { allowedApps: ALLOWED_APPS });
+        const result = validateCustomWidget(parsed, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
         if (!result.ok) {
             setError(result.error);
             // 报错原文和模板内容都不上报，只记一个固定的大类
@@ -85,9 +93,8 @@ export function CustomWidgetManager() {
             return;
         }
         const widget = result.widget;
-        const list = Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets : [];
-        const exists = list.some(item => item?.id === widget.id);
-        if (exists && !(await requestConfirm({
+        const listOf = (current: typeof theme) => (Array.isArray(current.launcherCustomWidgets) ? current.launcherCustomWidgets : []);
+        if (listOf(theme).some(item => item?.id === widget.id) && !(await requestConfirm({
             title: '替换同名模板？',
             message: `已经有一个 id 为「${widget.id}」的模板。替换后，桌面上已经放着的这个组件会跟着变成新模板。`,
             confirmText: '替换',
@@ -96,9 +103,17 @@ export function CustomWidgetManager() {
             trackEvent('导入桌面组件模板', { 结果: '取消替换' });
             return;
         }
-        await updateTheme({
-            launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
-        });
+        const list = listOf(osRef.current.theme);
+        const exists = list.some(item => item?.id === widget.id);
+        try {
+            await osRef.current.updateTheme({
+                launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
+            });
+        } catch {
+            setError('模板没能保存，请稍后再试一次。');
+            trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '保存失败' });
+            return;
+        }
         trackEvent('导入桌面组件模板', { 结果: exists ? '替换' : '新增' });
         setImported(widget);
         setText('');
@@ -106,16 +121,18 @@ export function CustomWidgetManager() {
 
     const importFile = async (file: File | undefined) => {
         if (!file) return;
+        if (fileRef.current) fileRef.current.value = '';
+        let content: string;
         try {
-            const content = await file.text();
-            setText(content);
-            await importText(content);
+            content = await file.text();
         } catch {
             setError('读不了这个文件，请换一个 .json 文件，或者把内容直接粘贴进来。');
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' });
-        } finally {
-            if (fileRef.current) fileRef.current.value = '';
+            return;
         }
+        // 读到之后的失败（不是 JSON、校验没过、保存失败）由 importText 各自报
+        setText(content);
+        await importText(content);
     };
 
     const copy = async (widget: LauncherCustomWidget) => {
@@ -135,7 +152,7 @@ export function CustomWidgetManager() {
             message: '模板会从组件库里删除，桌面上用这个模板的组件也会一起移除。',
             confirmText: '删除',
         }))) return;
-        await updateTheme(removeCustomWidgetPatch(theme, widget.id));
+        await osRef.current.updateTheme(removeCustomWidgetPatch(osRef.current.theme, widget.id));
         if (imported?.id === widget.id) setImported(null);
         if (copyFallback?.id === widget.id) setCopyFallback(null);
     };
@@ -147,12 +164,19 @@ export function CustomWidgetManager() {
                     {templates.map(widget => {
                         const sizes = (Array.isArray(widget.sizes) ? widget.sizes : []).map(parseWidgetSize).filter(Boolean)
                             .map(size => `${size!.w}×${size!.h}`).join(' · ');
+                        // 随外观预设进来的模板没经过导入时的校验；桌面上不画它，这里标出来方便删掉
+                        const validation = validateCustomWidget(widget);
                         return (
                             <li key={widget.id} className="rounded-2xl bg-[#f6f2ec] pl-4 pr-1 py-0.5">
                                 <div className="flex items-center gap-2">
                                     <span className="flex-1 min-w-0">
                                         <span className="block text-sm font-semibold text-[#4b4136] truncate">{widget.name || widget.id}</span>
                                         <span className="block text-[10px] text-[#8a7a66] truncate">{sizes || '没有可用尺寸'}</span>
+                                        {!validation.ok && (
+                                            <span className="block text-[10px] leading-4 text-rose-600">
+                                                <span className="font-bold">有问题</span>：{firstSentence(validation.error)}
+                                            </span>
+                                        )}
                                     </span>
                                     <button type="button" onClick={() => void copy(widget)} className="min-w-[44px] min-h-[44px] text-[11px] font-bold text-[#4b4136]">复制</button>
                                     <button type="button" onClick={() => void remove(widget)} className="min-w-[44px] min-h-[44px] text-[11px] font-bold text-rose-600">删除</button>
