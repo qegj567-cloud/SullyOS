@@ -21,7 +21,7 @@
 | `beauty-library.friedsully.com` | 官方 | 公开装扮库 | 打开装扮库 | 不带用户数据 | 静态文件 | 保留 |
 | `bifang.friedsully.com` | 官方 | 彼方漂流信、诗集 | 用户点；进彼方时自动查回信 | 本机设备 id、笔名、信件正文、IP 哈希 | D1，无期限 | 不带 |
 | `noir2.cc.cd` | 旧后端，已失去控制 | 认领旧诗句 | 用户点认领 | 由彼方服务端代发设备 id | 旧数据原样留着 | 同上 |
-| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 仅官方包可用 |
+| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 暂不可用 |
 | `stats.friedsully.com` | 官方 | 使用统计 | 默认开，先看告知弹窗 | 页面路径、事件枚举、屏幕、语言、UA、截断后的 IP | 服务器 35 天，网盘归档 12 个月 | 保留，直发 |
 | 静态站托管（Cloudflare、GitHub Pages 等） | 官方 | 加载网页 | 打开网页版 | 平台的普通访问记录 | 平台侧 | 安装包从本机读页面 |
 | `api/*` serverless | 仅 Vercel 类部署 | 语音合成与识别 | 该部署形态下用语音 | 用户 Key、文本、录音 | 函数日志里有部分文本 | 不适用 |
@@ -73,7 +73,7 @@
 
 几个细节：
 
-- 网易云边缘缓存（`worker/index.js:1051-1095`、`:4487-4489`）：缓存键去掉了 Cookie，播放直链按 Cookie 的哈希前 16 位分桶，其余接口不分用户，共用一个桶。歌词存 30 天，播放直链 180 秒，搜索 600 秒，其他 300 到 3600 秒。登录、验证码、用户信息不缓存。
+- 网易云边缘缓存（`worker/index.js:1051-1095`、`:4487-4489`）：缓存键去掉了 Cookie，播放直链、歌单详情与歌单曲目按 Cookie 的哈希前 16 位分桶，其余接口不分用户，共用一个桶。歌词存 30 天，播放直链 180 秒，搜索 600 秒，其他 300 到 3600 秒。登录、验证码、用户信息不缓存。
 - 网页版的 WebDAV 备份所有请求都经 `/webdav`（`utils/webdavClient.ts:46-47`）；原生包的读写直连，只有列目录和建目录经代理（`:69-73`）。个人云备份固定带上主动消息的后端连接，里面有主密钥和服务端令牌（`context/OSContext.tsx:3226-3227`）。所以网页版用 WebDAV 备份时，这些密钥连同整份备份经过官方主代理，只转发，不落盘。
 - 用户自己的主动消息 Worker 在后台调搜索、Notion、飞书、小红书工具时，用的也是这个代理，带着对应凭据（`worker/amsg/src/index.ts:3350-3361`）。
 - 删除：Worker 不持久化用户数据，没有删除接口；边缘缓存等到期自动失效。
@@ -162,7 +162,7 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 统计服务器的每日隐私自检（`infra/assert-privacy.sh`）和审计 CI 不连中转机，中转机的配置也不在配置指纹清单里（`infra/README.md:12`）。
 
-iOS 包：`utils/deploymentSource.ts:45-46` 在非安卓的原生平台上返回 unknown，中转的来源白名单里也没有 iOS 来源，所以这份代码里 iOS 包用不了中转。
+iOS 包：`utils/deploymentSource.ts` 按包名 `com.friedsully.os` 加签名的团队编号识别官方 iOS 包，团队编号名单目前为空，所以所有 iOS 包都判为非官方，客户端不走中转。中转服务端的来源白名单（`relay.py` 的 `ALLOWED_ORIGINS`）里也没有 iOS 安装包的来源 `capacitor://localhost`。所以目前 iOS 包用不了中转。
 
 ### 使用统计 `stats.friedsully.com`
 
@@ -328,25 +328,6 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 | 统计脚本 | 网页版加载，见「使用统计」 | `utils/analytics.ts:342` |
 
 Service Worker 刷新缓存时会重新请求上面白名单里的字体和素材（`worker/staticCache.ts:27-37`），白名单里还有 `unpkg.com/katex`，代码里没找到实际引用。KaTeX、html2canvas、Tailwind 都打进包里，不从 CDN 取。
-
-## 现有文档里与代码不一致的说法
-
-| 文档位置 | 文档说法 | 代码现状 |
-|---|---|---|
-| `docs/analytics.md`「数据存多久」 | 原始记录保留 12 个月 | 服务器上留 35 天，更早的明细归档到 Google Drive 留 12 个月 |
-| `docs/amsg2-overview.md:69` | 查询接口永远不返回明文 | GET `/client-state` 返回解密后的工具配置（上游包 `:7330-7336`）；救援导出返回解密后的凭据 |
-| `docs/amsg2-overview.md:71` | CF Token 只放在页面内存里 | 本机不存，但会经过官方主代理或中转，并写进 Worker secret；同行经过的还有主密钥、VAPID 私钥、服务端令牌（`docs/amsg2-setup-walkthrough.md:60` 只提了 Token） |
-| `docs/amsg2-overview.md:72`、`docs/mcp-client.md:39` | 后台 MCP 和 MCP 流量不经过项目方服务器 | 用户自配 MCP 成立；内置的麦当劳、瑞幸 MCP 经官方主代理；后台的搜索、Notion、飞书、小红书默认经官方主代理；开了中转时上传 MCP token 也经过中转 |
-| `docs/mcp-user-guide.md:140-142`、`:16` | MCP token 走端到端加密通道、配置只存本机 | Worker 持有解密钥匙；开启主动消息后配置会上传 |
-| `docs/amsg2-relay.md:35` | 推送里带的是数据的键而不是 URL | 推送带正文、角色名和头像地址 |
-| `components/settings/ActiveMsgGlobalSettingsModal.tsx:2599` | 项目不会额外接一个中心服务器 | 一键部署与后台工具调用默认经官方主代理 |
-| `ActiveMsgGlobalSettingsModal.tsx:703`、`:712`，`utils/amsgStateSync.ts:859-861` | 引导用户点「清空云端数据」，注释说清空全部数据 | 这个按钮已移除；该函数不清已投递消息、`cloud_data_*`、诊断表 |
-| `docs/beauty-share.md:59`、`:120` | 作者可立即删除；被替换的历史文件由定时任务清理 | 撤销访问是立即的，定时任务只删 R2 文件，D1 里的作品元数据和封面一直保留 |
-| `docs/netease-music-proxy.md:7`、`:30` | 未说明 | Cookie、手机号、验证码放在 URL 参数里发给 Vercel 实例；每个请求加写死的 realIP；除播放直链外的缓存不分用户 |
-| `docs/elevenlabs-tts.md:42` | 原生直连 | 普通合成直连，流式合成走官方主代理 |
-| `README.md:299-307`、`utils/proxyWorker.ts:4-22`、`worker/wrangler.proxy.toml:4` | 路由清单；小红书 Lite 需用户自己部署；不需要任何 secret | 漏了 `/api/*`、三个识别路由、`/cf-api`、`/amsg-bundle`、`/expand-url`、`/weibo-image`、旧版 `/xhs/*`；小红书 Lite 已内嵌在官方代理；代码会读三个可选的运营方凭据 |
-| `docs/user-location.md` | 拦截器对地图地址直接透传 | 透传名单只有 BigDataCloud 和 Geoapify，高德的 URL（含 Key 和坐标）会进本机请求拦截器的内存缓存和失败日志，不出设备（`utils/userLocationPrivacy.ts:93-96`） |
-| `worker/post-office/README.md:22-31`、`src/index.ts:4` | 默认地址是 `noir2.cc.cd` | 已迁到 `bifang.friedsully.com` |
 
 ## 没能从代码确认的
 

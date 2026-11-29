@@ -6,7 +6,7 @@ iOS 安装包不启用网易云音源，只有[本地音乐](./local-music.md)�
 
 ## 链路分工
 
-- 浏览器将请求发往当前生效的代理 Worker（`POST /netease/<action>`，登录凭据放请求头 `X-Netease-Cookie`），由 Worker 转成 GET 参数转发给部署在 Vercel / Deno Deploy 等平台上的 `api-enhanced` 实例。
+- 浏览器将请求发往当前生效的代理 Worker（`POST /netease/<action>`，登录凭据放请求头 `X-Netease-Cookie`），由 Worker 转成 GET 参数转发给部署在 Vercel / Deno Deploy 等平台上的 `api-enhanced` 实例。当前上游写死在 `worker/index.js` 的 `NETEASE_UPSTREAMS`，是 Vercel 实例 `api-enhanced-ochre-kappa.vercel.app`。登录 Cookie 以 `cookie=` 查询参数发出，请求体里的其他字段（搜索词、歌曲 id，验证码登录时的手机号和验证码）也拼进查询参数；每个请求还附带一个写死的国内 IP `realIP`，用来拿内地版权数据。
 - 音频流本身不经过 Worker：拿到 `*.music.126.net` 签名直链后，全局 `<audio>` 元素（不设 `crossOrigin`，避免缺 CORS 头静默失败）由用户浏览器直连网易云 CDN 播放。
 
 ## 播放直链通道选择与风控兜底
@@ -29,7 +29,7 @@ iOS 安装包不启用网易云音源，只有[本地音乐](./local-music.md)�
 
 音乐请求经过两层短期缓存：Cloudflare Worker 边缘缓存（`NETEASE_CACHE_TTL`）与浏览器本地缓存（`utils/musicCache.ts`）。为避免跨账号串桶或把瞬时异常锁进缓存窗口，两层共同遵守以下约束：
 
-- **账号级边缘分桶**：`song/url` 的返回内容取决于具体账号是否开通黑胶 VIP。无 Cookie 请求归入 `anon` 桶；带 Cookie 请求对去空白后的凭据做 SHA-256 摘要，取前 16 位十六进制（`u_<hash>`）作为缓存桶标识。这样既不在缓存键里出现明文 `MUSIC_U`，也不会让普通登录账号拿到的试听版污染同边缘节点下的会员账号。
+- **账号级边缘分桶**：`song/url` 的返回内容取决于具体账号是否开通黑胶 VIP。无 Cookie 请求归入 `anon` 桶；带 Cookie 请求对去空白后的凭据做 SHA-256 摘要，取前 16 位十六进制（`u_<hash>`）作为缓存桶标识。这样既不在缓存键里出现明文 `MUSIC_U`，也不会让普通登录账号拿到的试听版污染同边缘节点下的会员账号。歌单详情与歌单曲目（`playlist/detail`、`playlist/track/all`）用同样的方式分桶：带登录凭据时能读到账号自己的私密歌单，不能和别人共用缓存。其余可缓存的接口（歌词、搜索、排行榜、评论等）去掉 Cookie 后不分用户，同一边缘节点上所有人共用一个桶；登录、验证码和 `user/*` 等用户专属接口不缓存。
 - **有效结果才入缓存**：
   - 边缘缓存仅在 JSON `code === 200` 时写入；对 `song/url` 额外要求每首都有非空 `url` 且 `freeTrialInfo` 为空（排除空直链与 30～45 秒试听片段），对 `mv/url` 要求 `data.url` 非空。用户刚登录或刚续费会员后再次点播可立即回源拿到完整版。
   - 客户端 `musicCache` 同样拒绝缓存 `code !== 200` 的响应以及 `url` 为空的 `/song/url` 结果，避免单次异常把歌词（24 小时 TTL）或直链（90 秒 TTL）锁死在失败状态。

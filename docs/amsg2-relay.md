@@ -32,7 +32,7 @@
 ## 客户端怎么接
 
 - 存盘的 `workerUrl` 始终是 Worker 本身的地址。它是客户端缓存、云端数据归属、Anthropic 能力探测等处的身份标识，换成中转地址会被当成换了一台后端。
-- 只在发请求那一步换地址：`utils/amsgRelay.ts` 的 `resolveWorkerFetchBase`（用于 `ReiClient` 的 `baseUrl`、`fetchWithAuthRaw`、一键部署后等 Worker 生效的探测）以及一键部署专用的 `relayCfApiUrl` / `relayDeployAssetUrl`。开启大陆连接优化后，一键部署、重新部署、查找已有后台和补装更新钥匙也会优先经中转调用 Cloudflare 接口并拉取部署代码包；中转不可用或令牌失效时自动回退主代理 `/cf-api`、`/amsg-bundle` 与站点同源静态包。Service Worker 不直接请求 Worker，推送里带的是数据的键而不是 URL，所以不需要另接。
+- 只在发请求那一步换地址：`utils/amsgRelay.ts` 的 `resolveWorkerFetchBase`（用于 `ReiClient` 的 `baseUrl`、`fetchWithAuthRaw`、一键部署后等 Worker 生效的探测）以及一键部署专用的 `relayCfApiUrl` / `relayDeployAssetUrl`。开启大陆连接优化后，一键部署、重新部署、查找已有后台和补装更新钥匙也会优先经中转调用 Cloudflare 接口并拉取部署代码包；中转不可用或令牌失效时自动回退主代理 `/cf-api`、`/amsg-bundle` 与站点同源静态包。Service Worker 不直接请求 Worker：推送里带着消息正文、角色名和头像地址，装不下的附加内容只留一个键，由页面打开后按键向 Worker 取回，所以不需要另接。
 - 开关打开、令牌格式对、地址也能走中转，三样都满足才走中转，否则直连，界面上有提示。能走中转的地址：https、域名（不是 IP）、不带端口和路径，`workers.dev` 和自定义域名都行。
 - 令牌放在路径里而不是请求头里：自定义请求头会让浏览器先发预检请求，预检不带这个头，Worker 也不认识它。
 - 客户端缓存的键里带着实际请求地址，切换开关或换令牌后会换一条新 client。

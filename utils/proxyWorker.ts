@@ -11,15 +11,21 @@
  *   - 麦当劳 / 瑞幸 点单 MCP                   → /mcp/mcd /mcp/luckin
  *   - Cloudflare API 中转（一键部署后端用）    → /cf-api
  *   - 主动消息 2.0 部署代码包代拉              → /amsg-bundle
- *   - 好友圈微博扫码和只读同步                → /weibo
+ *   - 好友圈微博扫码和只读同步、微博图片      → /weibo /weibo-image
+ *   - 语音合成（ElevenLabs / Fish Audio）     → /elevenlabs/tts /fishaudio/tts
+ *   - 付费语音识别                            → /minimax/stt /fishaudio/stt /elevenlabs/stt
+ *   - 作曲（Replicate）                       → /replicate/*
+ *   - 网易云音乐                              → /netease/*
+ *   - 聊天链接展开与网页正文抓取              → /expand-url /fetch-webpage
+ *   - 小红书 Lite（旧版接口另在 /xhs/*）       → /api/*
  *
  * 默认指向作者部署的公共实例。如果作者哪天不再维护、或你想完全自托管，
  * 把自己部署的 worker 地址填进「设置 → 网络代理 (Worker)」即可，
  * 以上全部能力会自动切到你的实例，无需改任何代码。
  *
  * 网易云音乐（MusicContext）在播放器设置里另有一个服务地址输入框：留空 = 跟随这里，
- * 填了则只有音乐走那个地址。小红书 Lite 的 serverUrl 指向用户自己电脑上跑的服务，
- * 跟这里是两回事。
+ * 填了则只有音乐走那个地址。小红书设置里另存一份 serverUrl，默认是这里的 `/api`
+ * （Lite 已内嵌在主代理里），用户也可以改成自己部署的服务。
  */
 
 export const DEFAULT_PROXY_WORKER = 'https://proxy.friedsully.com';
