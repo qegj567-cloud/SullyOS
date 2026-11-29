@@ -84,7 +84,7 @@ const FAQ_DATA = [
         q: "4. 出现红色弹窗 (API 报错)",
         supportAnswer: "看报错状态、调用用途和去掉隐私的错误短句，按接口排查手册判断；仅在提示上下文过长时检查原文范围。",
         reason: "情况A：如果你最近发了很多高清图，或者聊得太久了。\n情况B：没发图也报错？可能是提供接口的那边欠费或波动。",
-        solution: "**情况A**：进【设置】，把“上下文条数”调低一点（例如 20-50）。\n**情况B**：请直接联系你购买/获取 API 的那个渠道哦，模拟器本身是无辜哒。",
+        solution: "**情况A**：进【设置】，把“上下文条数”调低一点（例如 20-50）。\n**情况B**：请直接联系提供接口的那一方哦，模拟器本身是无辜哒。",
         icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/26a0.png",
         color: "bg-orange-50 text-orange-700"
     },
@@ -97,8 +97,8 @@ const FAQ_DATA = [
     },
     {
         q: "6. 碎碎念：关于 API（接口）",
-        reason: "用公益/白嫖的不稳定？花钱买的报错？",
-        solution: "公益的不稳定是常态。\n花钱买的请找卖家售后。\n作者和群友也是为爱发电，但是大家并不是专业的。",
+        reason: "接口不稳定？总是报错？",
+        solution: "公益的不稳定是常态。\n接口本身的问题请找提供接口的那一方。\n作者和群友也是为爱发电，但是大家并不是专业的。",
         icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4ac.png",
         color: "bg-slate-50 text-slate-700"
     },
