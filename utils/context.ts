@@ -29,6 +29,7 @@ import {
     type WorldbookScanMessage,
 } from './worldbook';
 import { buildSARModulePrompt } from './vrWorld/sarModuleRuntime';
+import { filterWorldbooksForScene, isWorldbookSceneAllowed, type WorldbookSceneId } from './worldbookScenes';
 
 /**
  * Memory Central
@@ -58,6 +59,10 @@ export function canCharSeeUserListening(
     return (char.musicProfile?.canReadUserMusic ?? true) || !!isListeningTogether;
 }
 
+/** 提示词里的「《歌名》— 歌手」。本地导入的音频常常没有歌手，这时只写《歌名》。 */
+const songTitle = (name: string, artists?: string): string =>
+    artists?.trim() ? `《${name}》— ${artists}` : `《${name}》`;
+
 function characterInstructions(char: CharacterProfile): string {
     const persona = char.systemPrompt || '你是一个温柔、拟人化的AI伴侣。';
     return char.id === BUILTIN_SULLY_ID ? persona + '\n\n' + BUILTIN_SULLY_IDENTITY : persona;
@@ -85,14 +90,15 @@ export const ContextBuilder = {
         return (char.buffInjection ? char.buffInjection + '\n\n' : '')
             + (inner.trim() ? '### 当前内心想法\n' + inner.trim() + '\n（这是你的内心状态，不是台词，不必说出口；让它自然影响你的回应。）\n\n' : '');
     },
-    /** Read-only eligibility preview: never samples probability or performs recall. */
-    inspectWorldbooks: (char: CharacterProfile, user: UserProfile, history: WorldbookScanMessage[]) =>
+    /** Read-only eligibility preview: never samples probability or performs recall. 不属于该场景的条目也列出，标成 otherScene、不计入。 */
+    inspectWorldbooks: (char: CharacterProfile, user: UserProfile, history: WorldbookScanMessage[], scene: WorldbookSceneId) =>
         (char.mountedWorldbooks || []).map(book => {
             const content = expandWorldbookMacros(book.content || '', char.name, user.name);
             const n = Number(book.probability);
             const probability = book.useProbability ? (Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 100) : 100;
             const matches = isWorldbookEntryActive({ ...book, useProbability: false }, history);
-            const status = book.disable ? 'disabled' : !content.trim() ? 'empty' : probability === 0 ? 'zero'
+            const status = book.bookDisabled ? 'bookDisabled' : book.disable ? 'disabled' : !isWorldbookSceneAllowed(book, scene) ? 'otherScene'
+                : !content.trim() ? 'empty' : probability === 0 ? 'zero'
                 : !matches ? 'waiting' : probability < 100 ? 'probability' : 'readable';
             return { book, content, probability, status };
         }).sort((a, b) => (Number.isFinite(a.book.order) ? Number(a.book.order) : 100) - (Number.isFinite(b.book.order) ? Number(b.book.order) : 100)),
@@ -197,6 +203,8 @@ export const ContextBuilder = {
     buildCoreContext: async (...args: CoreContextArgs): Promise<string> => (await buildCharacterContext({
         char: args[0], user: args[1], includeDetailedMemories: args[2],
         memoryPalaceContext: args[3], groupOptions: args[4], timeOptions: args[5], layout: args[6],
+        // 位置参数入口的场景写在 timeOptions.worldbookScene；漏写由 contextPipeline.test.ts 的静态检查拦下。
+        scene: args[5]?.worldbookScene,
     })).coreContext,
 
     /** 一次完成世界书触发、核心上下文和消息深度摆放；history 不传时完整放入核心文本。 */
@@ -323,6 +331,7 @@ export const ContextBuilder = {
         members: CharacterProfile[],
         user: UserProfile,
         worldbookMessages: WorldbookScanMessage[] = [],
+        scene: WorldbookSceneId,
     ): {
         text: string;
         sharedWorldbookIds: Set<string>;
@@ -374,7 +383,7 @@ export const ContextBuilder = {
         }
 
         // 共有条目只写一次，{{char}} 换成挂了这条的几位成员（「阿澈、小白」）
-        const resolvedSharedBooks = resolveWorldbookEntries(sharedBooks, worldbookMessages, '', user.name)
+        const resolvedSharedBooks = resolveWorldbookEntries(filterWorldbooksForScene(sharedBooks, scene), worldbookMessages, '', user.name)
             .map(entry => ({
                 ...entry,
                 content: expandWorldbookMacros(entry.content, wbMounts.get(entry.book.id)?.memberNames.join('、') || '', ''),
@@ -437,11 +446,11 @@ export const ContextBuilder = {
         if (seesUserListening && userListening) {
             lines.push(`### 【此刻的对话氛围】`);
             if (isListeningTogether) {
-                lines.push(`你正在和 ${userName || '对方'} 一起听《${userListening.songName}》— ${userListening.artists}`);
+                lines.push(`你正在和 ${userName || '对方'} 一起听${songTitle(userListening.songName, userListening.artists)}`);
             } else {
-                lines.push(`${userName || '对方'} 正在听《${userListening.songName}》— ${userListening.artists}`);
+                lines.push(`${userName || '对方'} 正在听${songTitle(userListening.songName, userListening.artists)}`);
                 if (recentTrackSwitch && recentTrackSwitch.songName !== userListening.songName) {
-                    lines.push(`（你们刚才本来在一起听《${recentTrackSwitch.songName}》— ${recentTrackSwitch.artists}，播放器切歌后那次"一起听"自然结束了。你能察觉到歌换成了现在这首；想继续陪 ${userName || '对方'} 听下去就在回复里自然接上并重新加入，不想也不必勉强，顺其自然。）`);
+                    lines.push(`（你们刚才本来在一起听${songTitle(recentTrackSwitch.songName, recentTrackSwitch.artists)}，播放器切歌后那次"一起听"自然结束了。你能察觉到歌换成了现在这首；想继续陪 ${userName || '对方'} 听下去就在回复里自然接上并重新加入，不想也不必勉强，顺其自然。）`);
                 }
             }
             if (userListening.lyricWindow.length > 0) {
@@ -470,7 +479,7 @@ export const ContextBuilder = {
         // 影响 char 的心境（单方面丰富精神世界，不用非得对 user 说起）。
         if (charListening?.songName) {
             lines.push(`### 【你此刻的背景音】`);
-            lines.push(`你正在听《${charListening.songName}》— ${charListening.artists}`);
+            lines.push(`你正在听${songTitle(charListening.songName, charListening.artists)}`);
             if (charListening.vibe) lines.push(`（${charListening.vibe}）`);
 
             // user 来源标记 —— 如果这首歌是当初从 user 收进自己歌单的，
@@ -536,8 +545,19 @@ export const ContextBuilder = {
      *
      * 如果 char 已经和 user 处于"一起听"状态，隐藏 join / join_and_add 选项 —
      * 防止 LLM 重复插"加入"卡片。
+     *
+     * canAddToPlaylist=false（本地导入的文件、iOS 包）时只留 join：收进歌单要网易云歌曲 id，
+     * 判断见 MusicContext.canAddSongToCharPlaylist。
      */
-    buildMusicActionGuide: (isListeningTogether?: boolean): string => {
+    buildMusicActionGuide: (isListeningTogether?: boolean, canAddToPlaylist: boolean = true): string => {
+        if (!canAddToPlaylist) {
+            if (isListeningTogether) return '';
+            return `### 【音乐互动工具】
+如果你真的想回应对方正在听的这首歌，可以在这一轮**最多一次**插入 \`[[MUSIC_ACTION:join]]\`（放在文本任意位置，会被自动替换为卡片），表示"我也一起听这首"（会亮出"一起听"状态，直到歌曲结束 / 暂停 / 对方主动结束才解除）。
+
+这是偶尔才用的工具，不是每首歌都要回应。绝大多数时候什么都不做、安静陪着才是最自然的反应；只有当你**真的**被这首歌打动、或它恰好贴合此刻的对话气氛时，再插一次卡。不要把它当成"对方在听歌"的默认回礼。
+`;
+        }
         // 把"加入歌单"那段说明抽出来 — 两种状态都用同一份
         const addUsage = `**加入歌单的语法**（如果用 \`add\` 系列）：
   - \`[[MUSIC_ACTION:add]]\` — 默认放进你的第一个歌单
@@ -596,8 +616,12 @@ const renderCoreContext = async (
             includeUserLocation?: boolean;
             /** Recent messages used to activate keyword-based worldbook entries. */
             worldbookMessages?: WorldbookScanMessage[];
+            /** 本次生成的场景；只有 buildCoreContext 这种位置参数入口读它（转成 CharacterContextInput.scene），其余入口传了也不认。 */
+            worldbookScene?: WorldbookSceneId;
         },
         layout?: {
+            /** 见面自备素材取舍与回应规则，避免公共防套话段重复施压。 */
+            skipAntiFiller?: boolean;
             /**
              * 把「每轮/每分钟都会变」的三块（当前时间、记忆宫殿召回、情绪 buff）从本函数输出里
              * 摘出去，由调用方通过 buildVolatileCoreState 拿到后放到消息数组末尾。
@@ -757,7 +781,7 @@ const renderCoreContext = async (
         // （去挖具体素材），不列任何禁语——把禁语写进提示词反而会激活它（粉色大象）。
         // 完整方法版在 datePrompts 的 DIG_DEEPER_BLOCK（见面模式专用，可按角色开关）。
         // 群聊流（groupOptions）跳过：多成员场景会重复注入 N 份，群聊侧暂不接入。
-        if (!groupOptions) {
+        if (!groupOptions && !layout?.skipAntiFiller) {
             context += `### 表达底线 (Anti-Filler)\n当你觉得"没什么可说"的时候，不要用空泛的感慨、万能句式或华丽排比去填充——那是没话找话，对方一眼就能看出来。素材永远比你以为的多：对方的用词、ta 怎么说的、ta 没说的部分、此刻的情境、你们的过去、你心里闪过的念头——挑一两条往深处走就够了。宁可一个具体的小细节，不要一句谁都能说的话。\n\n`;
         }
 
@@ -793,13 +817,20 @@ export interface CharacterContextInput {
     groupOptions?: CoreContextArgs[4];
     timeOptions?: CoreContextArgs[5];
     layout?: CoreContextArgs[6];
+    /**
+     * 本次生成的场景：只装配允许在这个场景生效的世界书（在关键词 / 概率之前筛）。
+     * 必填，调用方必须声明自己是哪个场景；undefined = 不筛，只留给自己预筛过世界书的主动消息模板
+     * （forFirePack）和 buildCoreContext 的位置参数转发。
+     */
+    scene: WorldbookSceneId | undefined;
 }
 
 async function resolveCharacterContext(input: CharacterContextInput) {
     const { char, history, groupOptions, timeOptions } = input;
     const user = resolveCharacterUser(input.user, char);
     const entries = resolveWorldbookEntries(
-        (char.mountedWorldbooks || []).filter(book => !groupOptions?.skipWorldbookIds?.has(book.id)),
+        filterWorldbooksForScene(char.mountedWorldbooks || [], input.scene)
+            .filter(book => !groupOptions?.skipWorldbookIds?.has(book.id)),
         history ?? timeOptions?.worldbookMessages ?? [], char.name, user.name,
     );
     const sections = splitWorldbookSections(entries);
@@ -840,8 +871,9 @@ function buildWorldbookRequest<T extends ContextMessage>(input: {
     userName: string;
     history: T[];
     render: (slots: { before: string; after: string }, history: T[]) => T[];
+    scene: WorldbookSceneId;
 }): Array<T | { role: 'system' | 'user' | 'assistant'; content: string }> {
-    const entries = resolveWorldbookEntries(input.books, input.history, input.charName, input.userName);
+    const entries = resolveWorldbookEntries(filterWorldbooksForScene(input.books, input.scene), input.history, input.charName, input.userName);
     return renderWorldbookRequest(entries, input.history, input.render);
 }
 
@@ -890,10 +922,11 @@ function buildGroupWorldbookRequest<T extends ContextMessage>(input: {
     /** 生成器将场景资料放在 system 时，可显式提供其原始材料用于关键词扫描。 */
     scanMessages?: WorldbookScanMessage[];
     render: (slots: { before: string; after: string }, history: T[]) => T[];
+    scene: WorldbookSceneId;
 }) {
     const books = new Map<string, { book: MountedWorldbook; owners: CharacterProfile[] }>();
     for (const member of input.members) {
-        for (const book of member.mountedWorldbooks || []) {
+        for (const book of filterWorldbooksForScene(member.mountedWorldbooks || [], input.scene)) {
             const existing = books.get(book.id);
             if (existing) {
                 if (!existing.owners.some(owner => owner.id === member.id)) existing.owners.push(member);

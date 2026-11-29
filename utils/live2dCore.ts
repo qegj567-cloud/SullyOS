@@ -1,3 +1,5 @@
+import { IS_IOS_PACKAGE } from './iosPackage';
+
 // Cubism 5.3 exports moc3 file version 6. The legacy hosting URL currently
 // serves Core 5.1 (latest moc3 version 5), which rejects those models.
 const OFFICIAL_CUBISM_CORE = 'https://cubism.live2d.com/sdk-web/core/06/live2dcubismcore.min.js';
@@ -74,6 +76,8 @@ export const ensureLive2DCubismCore = (): Promise<void> => {
         // A stale/corrupt local file should not prevent the official fallback.
       }
     }
+    // iOS 安装包不执行包外脚本，Core 由 build:ios 下载进包（docs/ios-package.md）
+    if (IS_IOS_PACKAGE) throw new Error('Cubism Core 加载失败：安装包里缺少 live2dcubismcore.min.js。');
     try {
       await loadScript(OFFICIAL_CUBISM_CORE);
     } catch {

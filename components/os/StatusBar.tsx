@@ -5,7 +5,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import Modal from './Modal';
 import { resolveStatusBarMode } from '../../utils/iosStandalone';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { NETWORK_SELF_CHECK_STEPS, shouldShowNetworkSelfCheck } from '../../utils/networkFailureDiagnosis';
+import { readCompactBuildString, serializeSystemLogsExport } from '../../utils/networkRequestSource';
 
 // TypeScript definition for Web Battery API
 interface BatteryManager extends EventTarget {
@@ -26,17 +28,21 @@ const StatusBar: React.FC = () => {
   const [showLogModal, setShowLogModal] = useState(false);
   const [lastViewedId, setLastViewedId] = useState<string>();
   const [copyState, setCopyState] = useState<'idle' | 'pending' | 'copied' | 'manual'>('idle');
-  const latestId = systemLogs[0]?.id;
+  // silent 日志仅静默收入日志池供点开查看与复制，不主动闪顶部红条打扰当前操作
+  const latestAlertableId = systemLogs.find(log => !log.silent)?.id;
+  const exportJsonText = (showLogModal || copyState !== 'idle') && systemLogs.length
+    ? serializeSystemLogsExport(systemLogs)
+    : '[]';
   const copyAttempt = useRef(0);
   useEffect(() => {
-    if (showLogModal) setLastViewedId(latestId);
+    if (showLogModal) setLastViewedId(latestAlertableId);
     setCopyState('idle');
     return () => { copyAttempt.current++; };
-  }, [showLogModal, latestId]);
+  }, [showLogModal, latestAlertableId]);
 
   const copyAll = async () => {
     const attempt = ++copyAttempt.current;
-    const text = JSON.stringify(systemLogs, null, 2);
+    const text = systemLogs.length ? serializeSystemLogsExport(systemLogs) : '[]';
     setCopyState('pending');
     try {
       await navigator.clipboard.writeText(text);
@@ -95,7 +101,7 @@ const StatusBar: React.FC = () => {
     initBattery();
   }, []);
 
-  const hasError = !!latestId && latestId !== lastViewedId && !showLogModal;
+  const hasError = !!latestAlertableId && latestAlertableId !== lastViewedId && !showLogModal;
   const hasIndexedDbBackingStoreError = systemLogs.some(log => {
     const text = `${log.message} ${log.detail || ''}`.toLowerCase();
     return text.includes('backing store') || text.includes('indexeddb.open');
@@ -179,7 +185,7 @@ const StatusBar: React.FC = () => {
                   {copyState === 'copied' && '已复制全部日志，可以粘贴了。'}
                   {copyState === 'manual' && '自动复制失败，请选中下方文本手动复制。'}
                 </div>
-                {copyState === 'manual' && <textarea aria-label="手动复制全部日志" readOnly value={JSON.stringify(systemLogs, null, 2)} onFocus={event => event.target.select()} className="w-full rounded-lg border p-2 text-xs" />}
+                {copyState === 'manual' && <textarea aria-label="手动复制全部日志" readOnly value={exportJsonText} onFocus={event => event.target.select()} className="w-full rounded-lg border p-2 text-xs" />}
                 <div className="flex gap-2">
                   <button onClick={copyAll} disabled={!systemLogs.length || copyState === 'pending'} className="flex-1 py-3 bg-slate-100 font-bold rounded-xl text-slate-600">{copyState === 'pending' ? '复制中…' : copyState === 'copied' ? '✓ 已复制' : '复制全部'}</button>
                   <button onClick={clearLogs} disabled={!systemLogs.length} className="flex-1 py-3 bg-slate-100 font-bold rounded-xl text-slate-600">清空日志</button>
@@ -188,27 +194,35 @@ const StatusBar: React.FC = () => {
               </div>
           }
       >
+          <div className="mb-2 text-[10px] font-mono text-slate-400">版本：{readCompactBuildString()}</div>
           <div className="space-y-3">
-              {[...new Map(systemLogs.map(log => {
+              {[...[...systemLogs.filter(l => !l.silent), ...systemLogs.filter(l => l.silent)].reduce((acc, log) => {
                   const result = selfCheck(log);
-                  return [result.title + result.action, result] as const;
-              })).values()].map(result => <div key={result.title + result.action}>
-                  <strong className="text-sm">{result.title}</strong>
+                  const key = result.title + '\0' + result.action;
+                  const existing = acc.get(key);
+                  if (existing) existing.count += 1;
+                  else acc.set(key, { ...result, count: 1 });
+                  return acc;
+              }, new Map<string, { title: string; action: string; count: number }>()).values()].map(result => <div key={result.title + result.action}>
+                  <strong className="text-sm">{result.title}{result.count > 1 ? `（×${result.count}）` : ''}</strong>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">{result.action}</p>
               </div>)}
           </div>
           <details className="mt-3"><summary className="cursor-pointer py-2 text-xs text-slate-600">技术详情（{systemLogs.length} 条）</summary>
           {hasIndexedDbBackingStoreError && (
               <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                  <div className="font-bold mb-1">检测到浏览器存储无法打开</div>
-                  <div>请先不要清除浏览器数据、格式化或重置 SullyOS·糯米机。彻底关闭浏览器后重启设备，并确认仍从原来的网址进入；若恢复打开，请立即完整导出备份。此错误通常来自浏览器/WebView 的站点存储，而不是应用主动删除数据。</div>
+                  <div className="font-bold mb-1">{IS_IOS_PACKAGE ? '检测到本地存储无法打开' : '检测到浏览器存储无法打开'}</div>
+                  <div>{IS_IOS_PACKAGE
+                      ? '请先不要删除 App、格式化或重置糯米机。从后台彻底关闭 App 后重启设备；若恢复打开，请立即完整导出备份。此错误通常来自系统的本地存储，而不是应用主动删除数据。'
+                      : '请先不要清除浏览器数据、格式化或重置 SullyOS·糯米机。彻底关闭浏览器后重启设备，并确认仍从原来的网址进入；若恢复打开，请立即完整导出备份。此错误通常来自浏览器/WebView 的站点存储，而不是应用主动删除数据。'}</div>
               </div>
           )}
           {hasNetworkFailure && (
               <details className="mb-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-900">
                   <summary className="font-bold cursor-pointer select-none">网络连接失败？按这个顺序自查</summary>
                   <ol className="mt-2 list-decimal pl-4 space-y-1">
-                      {NETWORK_SELF_CHECK_STEPS.map(step => <li key={step}>{step}</li>)}
+                      {/* 通用清单里有浏览器扩展、新标签页、换浏览器几步，iOS 安装包里做不了 */}
+                      {(IS_IOS_PACKAGE ? NETWORK_SELF_CHECK_STEPS.filter(step => !/浏览器|标签页/.test(step)).concat('换手机热点或另一个 Wi-Fi 试一次，能定位到是「这台设备」还是「这个网络」') : NETWORK_SELF_CHECK_STEPS).map(step => <li key={step}>{step}</li>)}
                   </ol>
                   <div className="mt-2 opacity-80">日志里的「初判」和「连通性复检」两行已经替你缩小了范围，先看那两行再动手。</div>
               </details>

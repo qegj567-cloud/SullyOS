@@ -1,11 +1,10 @@
 /**
  * Unified speech-to-text (STT) — used by the Call app for voice input.
  *
- * Supports four user-selectable STT routes:
+ * Supports three user-selectable STT routes:
  *   - 'minimax'    → MiniMax official ASR (`POST /v1/speech_to_text`, model `asr-1.0`)
  *   - 'fishaudio'  → Fish Audio official ASR (`POST /v1/asr`, model `transcribe-1-pro`)
  *   - 'elevenlabs' → ElevenLabs official Scribe (`POST /v1/speech-to-text`, model `scribe_v2`)
- *   - 'browser'    → Browser `SpeechRecognition` / Capacitor native speech recognition (free)
  *
  * Strict policy:
  *   - Paid STT providers are only selectable/usable when the corresponding official platform
@@ -18,10 +17,10 @@ import { normalizeApiKey } from './minimaxApiKey';
 import { getMinimaxRegion, normalizeMinimaxRegion } from './minimaxEndpoint';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { isStaticWebDeployment } from './staticWebDeployment';
+import { formatUnknownError } from './errorSelfCheck';
+import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 
 export interface SttCallbacks {
-  /** Fired repeatedly with the best-so-far transcript (interim + final, browser mode). */
-  onPartial?: (text: string) => void;
   /** Fired once with the final transcript when recognition settles. */
   onFinal?: (text: string) => void;
   /** Fired when an API provider starts/finishes uploading & transcribing recorded audio. */
@@ -67,21 +66,11 @@ export const STT_PROVIDER_OPTIONS: SttProviderOption[] = [
     desc: '官方 Scribe v2 · 90+ 语种高精度语音转写',
     keyHint: '需先填写 ElevenLabs API Key',
   },
-  {
-    id: 'browser',
-    label: '浏览器 / 系统自带（免费）',
-    shortLabel: '浏览器自带',
-    desc: '不消耗 API 额度，依赖当前浏览器或系统语音服务（部分浏览器不支持）',
-    keyHint: '',
-  },
 ];
 
 const isNative = (): boolean => {
   try { return Capacitor.isNativePlatform(); } catch { return false; }
 };
-
-const getWebCtor = (): any =>
-  (typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) || null;
 
 const useStaticWorker = (): boolean => {
   if (typeof window === 'undefined') return false;
@@ -127,7 +116,6 @@ export const isSttProviderConfigured = (
   provider: SttProvider,
   apiConfig?: Partial<APIConfig> | null,
 ): boolean => {
-  if (provider === 'browser') return true;
   if (provider === 'minimax') return Boolean(resolveMiniMaxSttApiKey(apiConfig));
   if (provider === 'fishaudio') return Boolean(resolveFishAudioSttApiKey(apiConfig));
   if (provider === 'elevenlabs') return Boolean(resolveElevenLabsSttApiKey(apiConfig));
@@ -141,19 +129,10 @@ export const getConfiguredApiSttProviders = (
   return providers.filter((p) => isSttProviderConfigured(p, apiConfig));
 };
 
-export const hasAnyApiSttConfigured = (apiConfig?: Partial<APIConfig> | null): boolean =>
-  getConfiguredApiSttProviders(apiConfig).length > 0;
-
-/**
- * Resolve the active STT provider:
- * 1. If user explicitly chose `apiConfig.sttProvider` and its Key is configured (or 'browser'), use it.
- * 2. Otherwise, if the current `ttsProvider` has its STT Key configured, follow `ttsProvider`.
- * 3. Otherwise, pick the first configured API STT provider (`elevenlabs` -> `fishaudio` -> `minimax`).
- * 4. Otherwise, fall back to `'browser'`.
- */
-export const resolveSttProvider = (apiConfig?: Partial<APIConfig> | null): SttProvider => {
+/** A saved system-recognition choice requires a new opt-in before using a paid API. */
+export const resolveSttProvider = (apiConfig?: Partial<APIConfig> | null): SttProvider | null => {
   const explicit = apiConfig?.sttProvider;
-  if (explicit === 'browser') return 'browser';
+  if (explicit === 'browser') return null;
   if (explicit && isSttProviderConfigured(explicit, apiConfig)) {
     return explicit;
   }
@@ -165,20 +144,11 @@ export const resolveSttProvider = (apiConfig?: Partial<APIConfig> | null): SttPr
     }
   }
 
-  const configured = getConfiguredApiSttProviders(apiConfig);
-  if (configured.length > 0) return configured[0];
-
-  return 'browser';
+  return getConfiguredApiSttProviders(apiConfig)[0] ?? null;
 };
 
-export const getSttProviderLabel = (provider: SttProvider): string =>
-  STT_PROVIDER_OPTIONS.find((o) => o.id === provider)?.shortLabel || provider;
-
-/** Whether browser/system native SpeechRecognition is available. */
-export const isBrowserSttSupported = (): boolean => {
-  if (isNative()) return true;
-  return !!getWebCtor();
-};
+export const getSttProviderLabel = (provider: SttProvider | null): string =>
+  STT_PROVIDER_OPTIONS.find((option) => option.id === provider)?.shortLabel ?? '未选择语音识别平台';
 
 /** Whether microphone audio capture (`getUserMedia`) is available for API STT. */
 export const isAudioRecordingSupported = (): boolean =>
@@ -186,21 +156,10 @@ export const isAudioRecordingSupported = (): boolean =>
   !!navigator.mediaDevices &&
   typeof navigator.mediaDevices.getUserMedia === 'function';
 
-/** Whether voice input is usable in the current environment. */
-export const isSttSupported = (apiConfig?: Partial<APIConfig> | null): boolean => {
-  if (hasAnyApiSttConfigured(apiConfig) && isAudioRecordingSupported()) return true;
-  return isBrowserSttSupported() || isAudioRecordingSupported();
-};
-
-const friendlyBrowserError = (raw: string, hasPaidConfigured: boolean): string => {
-  const suffix = hasPaidConfigured
-    ? '可在「通话偏好」或「设置 → 语音与写歌」切换为已配置的付费语音识别'
-    : '可在「设置 → 语音与写歌」配置 ElevenLabs、鱼声 Fish 或 MiniMax Key 开启高精度语音转文字';
-  if (/not-allowed|permission|denied/i.test(raw)) return '麦克风权限被拒绝，请在浏览器或系统设置里放行';
-  if (/no-speech/i.test(raw)) return '没听清，再试一次？';
-  if (/audio-capture/i.test(raw)) return '找不到可用麦克风';
-  if (/network|service-not-allowed/i.test(raw)) return `当前浏览器语音服务不可用，${suffix}`;
-  return `语音识别不可用（${raw || 'unknown'}），${suffix}`;
+const microphoneError = (raw: string): string => {
+  if (/not.?allowed|permission|denied/i.test(raw)) return '麦克风权限被拒绝，请在浏览器或系统设置里放行';
+  if (/not.?found|audio-capture/i.test(raw)) return '找不到可用麦克风';
+  return `无法启动麦克风（${raw}）`;
 };
 
 /**
@@ -314,16 +273,13 @@ const postSttMultipart = async (
 const extractApiErrorDetail = (rawText: string): string => {
   const trimmed = (rawText || '').trim();
   if (!trimmed) return '';
+  if (/^\s*<(?:!doctype|html|head|body)\b/i.test(trimmed)) {
+    return summarizeHtmlErrorBody(trimmed).headline.slice(0, 180);
+  }
   try {
     const parsed = JSON.parse(trimmed);
-    const msg =
-      parsed?.error?.message ||
-      parsed?.base_resp?.status_msg ||
-      parsed?.detail?.message ||
-      (typeof parsed?.detail === 'string' ? parsed.detail : '') ||
-      parsed?.message ||
-      parsed?.error;
-    if (typeof msg === 'string' && msg.trim()) return msg.trim();
+    const extracted = formatUnknownError(parsed, '');
+    if (extracted) return extracted.slice(0, 180);
   } catch {
     // plain text
   }
@@ -332,15 +288,18 @@ const extractApiErrorDetail = (rawText: string): string => {
 
 const formatSttHttpError = (providerLabel: string, status: number, rawText: string): string => {
   const detail = extractApiErrorDetail(rawText);
-  const lower = detail.toLowerCase();
-  if (status === 401 || lower.includes('invalid api key') || lower.includes('unauthorized') || lower.includes('authorized_error')) {
-    return `${providerLabel} API Key 无效或未开通语音识别权限，请前往「设置 → 语音与写歌」检查`;
-  }
+  const lower = `${rawText || ''}\n${detail}`.toLowerCase();
   if (status === 402 || lower.includes('insufficient_balance') || lower.includes('quota') || lower.includes('credits') || lower.includes('payment')) {
     return `${providerLabel} 账户余额或配额不足`;
   }
+  if (lower.includes('unusual_activity') || lower.includes('free tier')) {
+    return `${providerLabel} 触发风控或免费额度限制${detail ? `（${detail}）` : ''}`;
+  }
+  if (status === 401 || lower.includes('invalid api key') || lower.includes('invalid_api_key') || lower.includes('unauthorized') || lower.includes('authorized_error')) {
+    return `${providerLabel} API Key 无效或未开通语音识别权限，请前往「设置 → 语音与写歌」检查`;
+  }
   if (status === 403) {
-    return `${providerLabel} 拒绝访问，请检查 Key 权限`;
+    return `${providerLabel} 拒绝访问，请检查 Key 权限${detail ? `（${detail}）` : ''}`;
   }
   if (status === 429 || lower.includes('rate_limit') || lower.includes('too many requests')) {
     return `${providerLabel} 请求过于频繁，请稍后再试`;
@@ -514,7 +473,7 @@ const startApiStt = async (
       },
     });
   } catch (e: any) {
-    cb.onError?.(friendlyBrowserError(e?.name || e?.message || 'permission-denied', true));
+    cb.onError?.(microphoneError(e?.name || e?.message || 'unknown'));
     cb.onEnd?.();
     return { stop: () => {} };
   }
@@ -605,121 +564,6 @@ const startApiStt = async (
   };
 };
 
-// No-response watchdog: domestic Android browsers (Via / Quark / UC / Baidu / WeChat X5)
-// expose `webkitSpeechRecognition` on window, but the underlying Google speech service is
-// unreachable or stripped from the WebView — `start()` silently hangs with zero events.
-const SILENT_HANG_WATCHDOG_MS = 7000;
-
-const startWeb = (lang: string, cb: SttCallbacks, hasPaidConfigured: boolean): SttSession => {
-  const Ctor = getWebCtor();
-  if (!Ctor) {
-    const hint = hasPaidConfigured
-      ? '当前浏览器不支持自带语音识别，请在「通话偏好」或「设置 → 语音与写歌」切换为已配置的付费语音转文字'
-      : '当前浏览器不支持自带语音识别，可在「设置 → 语音与写歌」配置 ElevenLabs、鱼声 Fish 或 MiniMax Key 开启高精度语音转文字';
-    cb.onError?.(hint);
-    cb.onEnd?.();
-    return { stop: () => {} };
-  }
-
-  const rec = new Ctor();
-  rec.lang = lang;
-  rec.continuous = true;
-  rec.interimResults = true;
-
-  let finalBuf = '';
-  let lastEmitted = '';
-  let gotAnyResult = false;
-  let watchdog: number | null = null;
-  const clearWatchdog = () => {
-    if (watchdog !== null) { window.clearTimeout(watchdog); watchdog = null; }
-  };
-
-  rec.onresult = (e: any) => {
-    gotAnyResult = true;
-    clearWatchdog();
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      const t = r?.[0]?.transcript || '';
-      if (r.isFinal) finalBuf += t;
-      else interim += t;
-    }
-    const combined = (finalBuf + interim).trim();
-    if (combined) {
-      lastEmitted = combined;
-      cb.onPartial?.(combined);
-    }
-  };
-
-  rec.onerror = (e: any) => {
-    clearWatchdog();
-    if (e?.error === 'aborted') return;
-    cb.onError?.(friendlyBrowserError(e?.error || e?.message || '', hasPaidConfigured));
-  };
-
-  rec.onend = () => {
-    clearWatchdog();
-    if (lastEmitted) cb.onFinal?.(lastEmitted);
-    cb.onEnd?.();
-  };
-
-  try {
-    rec.start();
-  } catch (e: any) {
-    cb.onError?.(friendlyBrowserError(e?.message || 'start-failed', hasPaidConfigured));
-    cb.onEnd?.();
-    return { stop: () => {} };
-  }
-
-  watchdog = window.setTimeout(() => {
-    watchdog = null;
-    if (gotAnyResult) return;
-    try { rec.stop(); } catch { /* ignore */ }
-    cb.onError?.(
-      hasPaidConfigured
-        ? '浏览器自带语音识别无响应，可在「通话偏好」切换为 ElevenLabs / 鱼声 Fish / MiniMax 语音识别'
-        : '浏览器自带语音服务无响应，建议在「设置 → 语音与写歌」配置 ElevenLabs、鱼声 Fish 或 MiniMax Key 使用付费语音转文字'
-    );
-  }, SILENT_HANG_WATCHDOG_MS);
-
-  return { stop: () => { clearWatchdog(); try { rec.stop(); } catch { /* ignore */ } } };
-};
-
-const startNative = async (lang: string, cb: SttCallbacks, hasPaidConfigured: boolean): Promise<SttSession> => {
-  const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
-
-  const perm = await SpeechRecognition.checkPermissions().catch(() => ({ speechRecognition: 'prompt' as const }));
-  if (perm.speechRecognition !== 'granted') {
-    const req = await SpeechRecognition.requestPermissions();
-    if (req.speechRecognition !== 'granted') throw new Error('麦克风权限被拒绝');
-  }
-
-  let lastPartial = '';
-  let ended = false;
-  const handle = await SpeechRecognition.addListener('partialResults', (data: any) => {
-    const m = data?.matches?.[0];
-    if (m) { lastPartial = m; cb.onPartial?.(m); }
-  });
-
-  const finish = (finalText: string, errMsg?: string) => {
-    if (ended) return;
-    ended = true;
-    handle.remove();
-    if (errMsg) cb.onError?.(friendlyBrowserError(errMsg, hasPaidConfigured));
-    else if (finalText) cb.onFinal?.(finalText);
-    cb.onEnd?.();
-  };
-
-  SpeechRecognition.start({ language: lang, partialResults: true, popup: false, maxResults: 1 })
-    .then((res: any) => finish((res?.matches?.[0] || lastPartial || '').trim()))
-    .catch((e: any) => finish('', e?.message || 'native-error'));
-
-  return { stop: () => { SpeechRecognition.stop().catch(() => { /* ignore */ }); } };
-};
-
-/**
- * Start a speech-to-text session using the resolved provider (`minimax`, `fishaudio`, `elevenlabs`, or `browser`).
- */
 export const startStt = async (
   lang: string,
   cb: SttCallbacks,
@@ -727,10 +571,6 @@ export const startStt = async (
 ): Promise<SttSession> => {
   const language = lang || 'zh-CN';
   const provider = resolveSttProvider(apiConfig);
-  if (provider === 'minimax' || provider === 'fishaudio' || provider === 'elevenlabs') {
-    return startApiStt(provider, language, apiConfig, cb);
-  }
-  const hasPaid = hasAnyApiSttConfigured(apiConfig);
-  if (isNative()) return startNative(language, cb, hasPaid);
-  return startWeb(language, cb, hasPaid);
+  if (!provider) throw new Error('请先在「语音与写歌」填写平台 Key，并选择通话语音转文字平台');
+  return startApiStt(provider, language, apiConfig, cb);
 };

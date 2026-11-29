@@ -132,11 +132,11 @@ describe('多人剧情记忆的人称与归属', () => {
 });
 
 describe('糯米机原生剧情预设边界', () => {
-    it('内置 V6.27 已经是精简的原生文档', () => {
+    it('内置 V6.30 已经是精简的原生文档', () => {
         const document = BUILTIN_NIGHT_SCREENING_PRESET.document;
         expect(document.schema).toBe('sullyos.story-preset');
         expect(document.version).toBe(1);
-        expect(document.name).toContain('V6.27');
+        expect(document.name).toContain('V6.30');
         expect(document.prompts).toHaveLength(130);
         expect(document.prompts.filter(prompt => prompt.enabled)).toHaveLength(53);
         const serialized = JSON.stringify(document);
@@ -145,6 +145,16 @@ describe('糯米机原生剧情预设边界', () => {
         expect(serialized).not.toContain('openai_max_context');
         expect(serialized).not.toContain('{{setvar::');
         expect(serialized).not.toContain('{{getvar::');
+    });
+
+    it('内置预设把亲密场景限定在成年人物之间', () => {
+        const serialized = JSON.stringify(BUILTIN_NIGHT_SCREENING_PRESET);
+        expect(serialized).toContain('亲密场景只发生在成年人物之间');
+        expect(serialized).not.toContain('校园、制服');
+        // 这句在默认开启的条目里才会真的发给模型
+        const carrier = BUILTIN_NIGHT_SCREENING_PRESET.document.prompts.filter(prompt => prompt.content.includes('亲密场景只发生在成年人物之间'));
+        expect(carrier).toHaveLength(1);
+        expect(carrier[0].enabled).toBe(true);
     });
 
     it('默认开启项都有真实发送内容或原生插槽，且关系与组合输出协议没有旧结构冲突', () => {
@@ -173,7 +183,7 @@ describe('糯米机原生剧情预设边界', () => {
         expect(preflight.content).not.toContain('由酒馆折叠显示');
     });
 
-    it('旧 V6.14 快捷覆盖只继承开关，正文与新增层升级到 V6.27', () => {
+    it('旧剧情继续使用已保存的完整文档，只有重新载入才使用当前版本', () => {
         const legacyOverride = {
             ...BUILTIN_NIGHT_SCREENING_PRESET.document,
             name: '糯米鸡｜夜班放映室 V6.14',
@@ -184,10 +194,8 @@ describe('糯米机原生剧情预设边界', () => {
                         : prompt),
         };
         const resolved = resolveStoryPresetDocument(BUILTIN_NIGHT_SCREENING_PRESET, legacyOverride);
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v3-pov-second')).toMatchObject({ enabled: false });
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v3-pov-third')).toMatchObject({ enabled: true });
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v3-pov-third')?.content).toContain('本条与“第二人称”误同时开启时，本条优先');
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v616-silent-preflight')?.enabled).toBe(true);
+        expect(resolved).toBe(legacyOverride);
+        expect(resolveStoryPresetDocument(BUILTIN_NIGHT_SCREENING_PRESET)).toBe(BUILTIN_NIGHT_SCREENING_PRESET.document);
     });
 
     it('拒绝其它应用的 prompt/completion JSON', () => {
@@ -205,6 +213,45 @@ describe('糯米机原生剧情预设边界', () => {
             expect(prompt?.name).not.toMatch(/\bAI\b|用户|演员/);
             expect(prompt?.content).not.toMatch(/\bAI\b|用户|演员/);
         }
+    });
+
+    it('相处场景保留原分区及默认档位，标题说明不进入默认请求', () => {
+        const preset = BUILTIN_NIGHT_SCREENING_PRESET;
+        const prompts = preset.document.prompts;
+        const section = prompts.slice(prompts.findIndex(p => p.id === 'nmj-v64-section-intimacy-start'),
+            prompts.findIndex(p => p.id === 'nmj-v64-section-intimacy-end') + 1);
+        expect(section).toHaveLength(19);
+        expect(section[0]).toMatchObject({ enabled: false, content: '本分区的相处场景仅适用于所有参与角色均已成年的情形。' });
+        expect(section[0].name).toContain('↓相处场景');
+        expect(section.find(p => p.id.endsWith('custom-a'))?.name).toContain('相处自填 A');
+        expect(section.find(p => p.id.endsWith('custom-b'))?.name).toContain('相处自填 B');
+        expect(prompts.some(p => p.name.includes('亲密'))).toBe(false);
+        expect(section.filter(p => p.enabled).map(p => p.id)).toEqual([
+            'nmj-v69-intimacy-control', 'nmj-v610-intimacy-follow-through',
+            'nmj-v69-intimacy-contact-note', 'nmj-v69-intimacy-contact-l1',
+            'nmj-v69-intimacy-camera-note', 'nmj-v69-intimacy-camera-m1',
+            'nmj-v69-intimacy-aftermath-note', 'nmj-v69-intimacy-aftermath-a1',
+        ]);
+        const { messages } = compileStoryPreset({ preset, userName: '甲', characterNames: ['乙'],
+            slots: { actors: '乙', persona: '甲', scenario: '重逢', worldBefore: '', worldAfter: '' } });
+        const text = messages.map(message => message.content).join('\n');
+        expect(text).toContain('不让人物逐拍复核。');
+        expect(text).not.toContain('青涩气质');
+        expect(text).not.toContain(section[0].content);
+    });
+
+    it('本地快照独立于默认预设，历史内置条目的校园例外不会发给模型', () => {
+        const preset = BUILTIN_NIGHT_SCREENING_PRESET;
+        const legacy = { ...preset.document, prompts: preset.document.prompts.map(p => p.id === 'nmj-v69-intimacy-control'
+            ? { ...p, content: '旧场景设置，也不把校园、制服、同学关系或青涩气质作为例外。' } : p) };
+        const document = resolveStoryPresetDocument(preset, legacy);
+        const { messages } = compileStoryPreset({ preset: { ...preset, document }, userName: '甲', characterNames: ['乙'],
+            slots: { actors: '乙', persona: '甲', scenario: '重逢', worldBefore: '', worldAfter: '' } });
+        const text = messages.map(message => message.content).join('\n');
+        expect(text).toContain('重逢');
+        expect(text).toContain('旧场景设置。');
+        expect(text).not.toContain('青涩气质');
+        expect(legacy.prompts.find(p => p.id === 'nmj-v69-intimacy-control')?.content).toContain('青涩气质');
     });
 
     it('只导入 sullyos.story-preset 并归一化参数', () => {
@@ -432,7 +479,7 @@ describe('剧情沙盒辅助逻辑', () => {
     it('用当前轮输入立即触发关键词世界书，并保持最多二十条扫描窗口', () => {
         const history = Array.from({ length: 25 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `旧消息 ${index}` }));
         const scanMessages = buildStoryWorldbookScanMessages(history, '我现在肘击他');
-        const payload = ContextBuilder.buildWorldbookRequest({ books: [{
+        const payload = ContextBuilder.buildWorldbookRequest({ scene: 'apps.storyTheater', books: [{
             id: 'elbow',
             title: '肘击规则',
             content: '触发成功',
@@ -589,7 +636,7 @@ describe('手机端预设分层', () => {
         expect(theater?.ids).toContain('nmj-v6-side-channel-wrong-reel');
     });
 
-    it('把 V6.27 合并为九个大区并锁定角色与世界', () => {
+    it('把 V6.30 合并为九个大区并锁定角色与世界', () => {
         const groups = getStoryPresetPromptGroups(BUILTIN_NIGHT_SCREENING_PRESET.document);
         expect(groups.map(group => group.key)).toEqual(['startup', 'input', 'sources', 'story', 'tone', 'camera', 'output', 'extras', 'exit']);
         expect(groups.find(group => group.key === 'sources')?.protected).toBe(true);

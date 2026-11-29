@@ -29,6 +29,10 @@ public/amsg-deno-proxy.ts
 #   - 用户自部署的 worker 仓库：sync-workers-repo.yml 跑 `pnpm build:workers`
 public/amsg-worker.bundle.js
 
+# Live2D Cubism Core：许可证允许随安装包分发、不允许进仓库。
+# 用 `node scripts/fetch-live2d-core.mjs` 取，说明见 public/vendor/README.md。
+/public/vendor/live2dcubismcore.min.js
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -64,59 +68,15 @@ xiaohongshu-skills/
 .android-sdk/
 .gradle-user-home/
 
-# Local fishing QA screenshots, cached existing Tailwind CDN script, isolated build.
-/output/fishing-qa/
-/output/fishing-build/
-
-# Local PNG share card QA and isolated build.
-/output/png-share-qa/
-/output/png-share-build/
-
-# Local SAR Three.js render QA and isolated production build.
-/output/sar-diorama-qa/
-/output/sar-diorama-build/
-/output/sar-diorama-*.log
-/output/dino-cafe-qa/
-/output/dino-cafe-build/
-
-/output/dino-garden-qa/
-/output/dino-garden-build/
-/output/sar-art-qa/
-/output/sar-art-build/
-
-# Local anniversary browser QA and build output.
-/output/anniversary-qa/
-/output/anniversary-build/
-
-# Local generated previews, browser QA and isolated build artifacts.
-/output/
-
-# Keep the standalone clothing workbench's runtime dependencies reviewable.
-# Original uploads, intake galleries and QA screenshots remain local output.
-!/output/
+# Local workbenches, previews, QA and builds. Keep the shared 48-bone fitting reference.
 /output/*
-!/output/cardigan-controller/
-/output/cardigan-controller/*
-!/output/cardigan-controller/garment-fit.js
-!/output/cardigan-controller/lowerwear-controls.js
-!/output/cardigan-controller/footwear-controls.js
-!/output/cardigan-controller/apparel-controls.js
-!/output/cardigan-controller/body-occlusion.js
-!/output/cardigan-controller/pleated-skirt.js
-!/output/cardigan-controller/lowerwear/
-!/output/cardigan-controller/shoes/
-!/output/cardigan-controller/clothing-0920b/
-/output/cardigan-controller/lowerwear/*
-/output/cardigan-controller/shoes/*
-/output/cardigan-controller/clothing-0920b/*
-!/output/cardigan-controller/lowerwear/*.glb
-!/output/cardigan-controller/lowerwear/manifest.json
-!/output/cardigan-controller/shoes/*.glb
-!/output/cardigan-controller/shoes/manifest.json
-!/output/cardigan-controller/clothing-0920b/*.glb
-!/output/cardigan-controller/clothing-0920b/manifest.json
+!/output/clothing-rebuild-0920/
+/output/clothing-rebuild-0920/*
+!/output/clothing-rebuild-0920/wardrobe-current-body.glb
 
 # Local Worker checks and generated artwork previews.
+/art/**/qa/**/state-*.json
+/art/**/*skill-qa/state-*.json
 /worker/beauty-share/output/
 /art/acid-orbit/preview.bundle.js
 /art/acid-orbit/preview.bundle.css

@@ -204,6 +204,8 @@ describe('iOS 全屏 PWA 键盘态', () => {
         expect(inKeyboardMode()).toBe(false);
         expect(appHeight()).toBe(`${SCREEN_H + SAFE_BOTTOM}px`);
         expect(visibleAppHeight()).toBe(`${SCREEN_H}px`);
+        // 弹窗按这个变量限高，脏值写进去会把弹窗压成一行。
+        expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe(`${SCREEN_H}px`);
     });
 
     it.each(['Android Chrome', 'iPhone Safari'])('浏览器平移不抵消键盘高度：%s', async userAgent => {

@@ -4,6 +4,7 @@ import FriendFeedAccounts from './FriendFeedAccounts';
 import {FriendFeedTikHubSettings} from './FriendFeedTikHub';
 import {defaultFriendFeedSettings, DEFAULT_FRIEND_FEED_PROMPT, DEFAULT_FRIEND_NPC_PROMPT, type FriendFeedSettings} from '../utils/friendFeedSettings';
 import type {PreferenceSection} from './FriendFeedSettingsMenu';
+import {IS_IOS_PACKAGE} from '../utils/iosPackage';
 
 export default function FriendFeedPreferences({value, onChange, disabled, embedded = false, characters = [], groups = [], section}: {
     value: FriendFeedSettings; onChange: (next: FriendFeedSettings) => void; disabled: boolean; embedded?: boolean; characters?: CharacterProfile[]; groups?: CharacterGroup[]; section: PreferenceSection;
@@ -16,11 +17,11 @@ export default function FriendFeedPreferences({value, onChange, disabled, embedd
         {embedded ? <p className="friend-feed-home-theme">小屋手机使用森间手记。其他主题可在桌面哔哔中切换。</p> : <fieldset className="friend-feed-theme-options" disabled={disabled}><legend>界面主题</legend>
             <div>{([
                 ['island', '森间手记', '奶油纸与薄荷绿'],
-                ['moments', '微信朋友圈', '熟悉的头像与留言'],
-                ['insta', 'Ins 风格', '黑白界面，日常特写'],
+                ['moments', IS_IOS_PACKAGE ? '白底留言' : '微信朋友圈', '熟悉的头像与留言'],
+                ['insta', IS_IOS_PACKAGE ? '黑白特写' : 'Ins 风格', '黑白界面，日常特写'],
                 ['journal', '蓝墨杂志', '钴蓝刊头与黑字短讯'],
-                ['weibo', '微博风格', '暖橙导航，熟悉的新鲜事'],
-                ['twitter', '推特风格', '蓝白时间线，轻快短动态'],
+                ['weibo', IS_IOS_PACKAGE ? '暖橙新鲜事' : '微博风格', '暖橙导航，熟悉的新鲜事'],
+                ['twitter', IS_IOS_PACKAGE ? '蓝白时间线' : '推特风格', '蓝白时间线，轻快短动态'],
             ] as const).map(([theme, label, hint]) => <label key={theme} data-sample={theme}>
                 <input type="radio" name="feed-theme" value={theme} checked={value.theme === theme} onChange={() => change({theme})}/>
                 <span className="friend-feed-theme-sample" aria-hidden="true"><i className="sample-cover"/><i className="sample-face"/><i className="sample-copy"/><i className="sample-note"/></span>

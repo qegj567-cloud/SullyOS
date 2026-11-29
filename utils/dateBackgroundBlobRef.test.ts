@@ -9,14 +9,16 @@ import { describe, expect, it } from 'vitest';
 //   · 上传时用 processImageToBlob + putImageBlob 产出令牌，别再写回 base64
 //     （写端漏改的话，用户新设的背景又变成几 MB 的 data URL 塞在角色行里）。
 const settingsSource = readFileSync(path.resolve(__dirname, '../components/date/DateSettings.tsx'), 'utf8');
+const artworkSource = readFileSync(path.resolve(__dirname, '../components/date/DateArtworkSettings.tsx'), 'utf8');
 const checkPhoneSource = readFileSync(path.resolve(__dirname, '../apps/CheckPhone.tsx'), 'utf8');
 const personaSimSource = readFileSync(path.resolve(__dirname, '../apps/PersonaSim.tsx'), 'utf8');
 
 describe('见面背景的 blobref 读写路径', () => {
   it('上传后存的是令牌，不是 base64', () => {
-    expect(settingsSource).toContain('const blob = await processImageToBlob(file, { skipCompression: true });');
-    expect(settingsSource).toContain('updateCharacter(char.id, { dateBackground: ref });');
-    expect(settingsSource).not.toContain('updateCharacter(char.id, { dateBackground: base64 });');
+    expect(artworkSource).toContain("processImageToBlob(file, destination.kind === 'sprite' ? undefined : { skipCompression: true })");
+    expect(artworkSource).toContain('saveImage(destination, await putImageBlob(blob));');
+    expect(artworkSource).toContain("if (destination.kind === 'background') return { dateBackground: value };");
+    expect(artworkSource).not.toContain('dateBackground: base64');
   });
 
   it('场景布置页的预览底图先用 useBlobRefUrl 解析再拼进 CSS url()', () => {
@@ -26,8 +28,8 @@ describe('见面背景的 blobref 读写路径', () => {
   });
 
   it('场景布置页的背景缩略图走 TokenImg，不是裸 <img>', () => {
-    expect(settingsSource).toContain('<TokenImg value={char.dateBackground}');
-    expect(settingsSource).not.toContain('<img src={char.dateBackground}');
+    expect(artworkSource).toContain('<TokenImg value={char.dateBackground}');
+    expect(artworkSource).not.toContain('<img src={char.dateBackground}');
   });
 
   it('查手机的桌面底图先解析再拼，且解析发生在组件顶层（不能塞进 renderDesktop 里）', () => {

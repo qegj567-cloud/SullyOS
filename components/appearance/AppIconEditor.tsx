@@ -5,6 +5,7 @@
 import React, { useState, useRef, useCallback } from 'react';
 import NativeAppIconEditor from './NativeAppIconEditor';
 import { isAndroidAppIcon } from '../../utils/nativeAppIcon';
+import { packageHas } from '../../utils/iosPackage';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { processImageToBlob } from '../../utils/file';
@@ -300,5 +301,7 @@ const PwaAppIconEditor: React.FC = () => {
 };
 
 export default function AppIconEditor() {
+  // iOS 包不带主屏图标编辑器（原因见 docs/ios-package.md）；已保存的图标数据不动。
+  if (!packageHas('homeIconEditor')) return null;
   return isAndroidAppIcon() ? <NativeAppIconEditor /> : <PwaAppIconEditor />;
 }

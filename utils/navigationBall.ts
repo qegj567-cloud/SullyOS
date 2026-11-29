@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { normalizeNavigationShortcut, type NavigationShortcut } from './navigationShortcuts';
+import { IS_IOS_PACKAGE } from './iosPackage';
 export { NAVIGATION_SLOT_APPS } from './navigationShortcuts';
 const KEY = 'sully_navigation_ball_enabled_v1';
 let enabled: boolean | undefined;
@@ -58,11 +59,20 @@ function subscribeSlots(listener: () => void) {
   window.addEventListener('storage', onStorage);
   return () => { slotListeners.delete(listener); window.removeEventListener('storage', onStorage); };
 }
+// iOS 包不带的入口（小红书、邮局、网易云搜索等）读出来会被规整成无效或降级，只在内存里这样看；
+// 保存时以存储原值为底、只换掉这次改的那一格，其余格子原样写回（docs/ios-package.md「数据往返无损」）。
+function storedSlotsWith(index: number, shortcut: NavigationShortcut | null): unknown[] {
+  let stored: unknown;
+  try { stored = JSON.parse(localStorage.getItem(SLOTS_KEY) || 'null'); } catch { stored = null; }
+  const raw = EMPTY_SLOTS.map((_, i) => Array.isArray(stored) && stored[i] !== undefined ? stored[i] : null);
+  raw[index] = shortcut;
+  return raw;
+}
 export function setNavigationBallSlot(index: number, shortcut: NavigationShortcut | null) {
   if (!Number.isInteger(index) || index < 0 || index >= EMPTY_SLOTS.length) return;
   const next = [...slotSnapshot()]; next[index] = shortcut;
   slots = normalizeSlots(next);
-  try { localStorage.setItem(SLOTS_KEY, JSON.stringify(slots)); } catch { /* Keep session preferences. */ }
+  try { localStorage.setItem(SLOTS_KEY, JSON.stringify(IS_IOS_PACKAGE ? storedSlotsWith(index, slots[index]) : slots)); } catch { /* Keep session preferences. */ }
   slotListeners.forEach(notify => notify());
 }
 export function useNavigationBallSlots() { return useSyncExternalStore(subscribeSlots, slotSnapshot, () => EMPTY_SLOTS); }

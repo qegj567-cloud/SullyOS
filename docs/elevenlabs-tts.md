@@ -15,7 +15,7 @@
 
 ## 技术说明
 
-Eleven v4 是 TTS（文字合成声音）。电话的语音输入（STT）可独立选择 ElevenLabs Scribe（`scribe_v2`）、鱼声 Fish ASR（`transcribe-1-pro`）、MiniMax ASR（`asr-1.0`）或浏览器 / 系统自带语音识别，已填写对应官方 Key 的平台可直接切换。
+Eleven v4 是 TTS（文字合成声音）。电话的语音输入（STT）可独立选择 ElevenLabs Scribe（`scribe_v2`）、鱼声 Fish ASR（`transcribe-1-pro`）或 MiniMax ASR（`asr-1.0`），已填写对应官方 Key 的平台可直接切换。
 
 ## 配置与默认行为
 
@@ -39,7 +39,7 @@ Eleven v4 是 TTS（文字合成声音）。电话的语音输入（STT）可独
 | 多语言与粤语 | 保留现有语种选择，放行 v4 / Turbo 的粤语；`yue` 不是 ISO 639-1，不传入 `language_code`，用粤语台词决定发音 |
 | 见面语音 | 标签放在台词引号内部，TTS 保留；立绘 `[emotion]` 和语音 `[v:xxx]` 仍独立 |
 | 字幕与收藏 | 聊天、电话、见面使用官方字符 alignment + 播放器时钟；展示实际朗读语言，隐藏演出指令；完成音频仍可收藏 |
-| 原生、开发环境、静态部署 | 原生直连、同源 `/api/elevenlabs/tts`、中心 Worker 三条路径共用请求体 |
+| 原生、开发环境、静态部署 | 原生包的普通合成直连 ElevenLabs，流式合成经中心 Worker；开发环境走同源 `/api/elevenlabs/tts`；静态部署走中心 Worker。三条路径共用请求体 |
 | 本地音频缓存 | 新流式路径保存 WAV + 字符时间轴；旧 MP3 缓存保留；缓存键包含模型与实际请求参数，v4 和 Turbo 不混用 |
 
 默认表演提示覆盖以上能力，使用多少标签由台词和场景决定。用户自己的语音指南优先，不覆盖其文字；旧指南若禁止方括号，可在设置中清空以恢复 v4 默认指南。

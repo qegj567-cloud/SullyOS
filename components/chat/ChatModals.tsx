@@ -18,6 +18,7 @@ import type { ContextRangeMode, ContextRangeSnapshot } from '../../utils/chatCon
 import { trackEvent } from '../../utils/analytics';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS } from '../../utils/voiceLanguage';
 import { chatMessageFuzzyMatchesKeyword } from '../../utils/chatMessageSearch';
+import { packageHas } from '../../utils/iosPackage';
 
 interface ChatModalsProps {
     compactHome?: boolean;
@@ -638,9 +639,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             )}
                         </div>
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="扩展功能" summary="小红书与 HTML 卡片">
-                        {/* XHS Toggle */}
-                        <div className="pt-2 border-t border-slate-100">
+                    <ChatSettingsSection title="扩展功能" summary={packageHas('xiaohongshu') ? '小红书与 HTML 卡片' : 'HTML 卡片'}>
+                        {/* XHS Toggle；iOS 包不带小红书（docs/ios-package.md） */}
+                        {packageHas('xiaohongshu') && <div className="pt-2 border-t border-slate-100">
                             <div className="flex justify-between items-center cursor-pointer" onClick={onToggleXhs}>
                                 <label className="text-xs font-bold text-slate-400 uppercase pointer-events-none">小红书</label>
                                 <div className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${xhsEnabled ? 'bg-red-400' : 'bg-slate-200'}`}>
@@ -650,7 +651,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
                                 开启后，角色在聊天中可以搜索、浏览、发帖、评论小红书。需要在全局设置中配置 MCP 或 Cookie。
                             </p>
-                        </div>
+                        </div>}
 
                         {/* HTML 模块模式 */}
                         <div className="pt-2 border-t border-slate-100">

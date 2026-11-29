@@ -24,7 +24,7 @@ const names: Record<string, string> = {
     avatar: '头像', perCharAvatars: '角色专属用户头像', sprites: '立绘', chibi: 'Chibi',
     chibiStudio: '手办柜', home3D: '3D 家园', vrState: '彼方', like520: '520 形象', room: '小小窝', vr: '彼方形象',
     image: '图片', img: '图片', images: '图片', thumbnail: '缩略图', coverImage: '封面',
-    wallpaper: '壁纸', backgroundImage: '背景图', background: '背景', dateBackground: '见面背景',
+    wallpaper: '壁纸', backgroundImage: '背景图', background: '背景', dateBackground: '见面背景', dateEntryBackground: '入口背景',
     companionBackground: '陪伴背景', companionAvatar: '陪伴形象', videoAvatar: '视频模型',
     videoAvatarWardrobe: '视频模型衣柜', chatTheme: '聊天装扮', chatBackground: '聊天背景',
     customCss: '自定义样式', customIcons: '自定义图标', os_theme: '桌面外观',

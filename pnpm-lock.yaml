@@ -26,6 +26,9 @@ importers:
       '@capacitor/geolocation':
         specifier: ^6.1.1
         version: 6.1.1(@capacitor/core@6.2.1)
+      '@capacitor/ios':
+        specifier: ^6.2.4
+        version: 6.2.4(@capacitor/core@6.2.1)
       '@capacitor/keyboard':
         specifier: ^6.0.0
         version: 6.0.4(@capacitor/core@6.2.1)
@@ -98,6 +101,9 @@ importers:
       jszip:
         specifier: ^3.10.1
         version: 3.10.1
+      katex:
+        specifier: 0.16.11
+        version: 0.16.11
       pdfjs-dist:
         specifier: 3.11.174
         version: 3.11.174
@@ -139,8 +145,8 @@ importers:
         specifier: ^6.0.0
         version: 6.2.1
       '@rei-standard/amsg-server':
-        specifier: 3.2.0-next.2
-        version: 3.2.0-next.2(@neondatabase/serverless@1.1.0)(pg@8.22.0)
+        specifier: 4.0.0-next.5
+        version: 4.0.0-next.5(@neondatabase/serverless@1.1.0)(pg@8.22.0)
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
@@ -314,6 +320,11 @@ packages:
     resolution: {integrity: sha512-zR24reZqkb9farg+qVqR0+DdDYs05SqkiqxCENoPofk/QWD6AobcHKDZutwifqO66jK2rM0ECo8MvbQv4MUTyA==}
     peerDependencies:
       '@capacitor/core': ^6.0.0
+
+  '@capacitor/ios@6.2.4':
+    resolution: {integrity: sha512-aZVNpfs1UKhuDpOGt9ZB7wOU4hY2yHkKwhL8jT5TkoTznt5oX13WoyAI7ojDMb1yawtCmNUm0k40X4Y2TVUl7A==}
+    peerDependencies:
+      '@capacitor/core': ^6.2.0
 
   '@capacitor/keyboard@6.0.4':
     resolution: {integrity: sha512-tNeyQGxIOTiSv3g+dTxJ/plVpGMnB4daJuCHz1E2Kelo+jOx+FKlyFY9L1Ow144SCzuXK48NXr8WoxXfXgQEKA==}
@@ -789,8 +800,8 @@ packages:
     resolution: {integrity: sha512-0j7zCHjjw6Ak2zI5FnK3frpwcXz9NEoLOAJORG4OWsKnFMD9BeFmyv7a8PuVlIDVXyoSAqgmz7BazB3+2pa1NA==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-server@3.2.0-next.2':
-    resolution: {integrity: sha512-LQmiUUh5KX9vBvOa6QpX21fGobctrSvc++1/GOg1tXhCbgN3PthhFqxOwQiGiByLGNDA717THYdwMB+sLnmeTQ==}
+  '@rei-standard/amsg-server@4.0.0-next.5':
+    resolution: {integrity: sha512-ngWVux9/sN/cB0t+y0KBUiRyL1/rU6JPZuXiQgJ/lf8V/PHuprpX+rbI1s0k7f7/wRNrincmw3OGLVpk8iB6OA==}
     engines: {node: '>=20.3.0'}
     peerDependencies:
       '@neondatabase/serverless': '>=0.9.0'
@@ -1285,6 +1296,10 @@ packages:
     resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
     engines: {node: '>= 6'}
 
+  commander@8.3.0:
+    resolution: {integrity: sha512-OkTL9umf+He2DZkUq8f8J9of7yL6RJKI24dVITBmNfZBmri9zYZQrKkuXiKhyfPSu8tUhnVBB1iKXevvnlR4Ww==}
+    engines: {node: '>= 12'}
+
   commander@9.5.0:
     resolution: {integrity: sha512-KRs7WVDKg86PWiuAqhDrAQnTXZKraVcCc6vFdL14qrZ/DcWwuRo7VoiYXalXO7S5GKpqYiVEwCbgFDfxNHKJBQ==}
     engines: {node: ^12.20.0 || >=14}
@@ -1669,6 +1684,10 @@ packages:
 
   jws@4.0.1:
     resolution: {integrity: sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==}
+
+  katex@0.16.11:
+    resolution: {integrity: sha512-RQrI8rlHY92OLf3rho/Ts8i/XvjgguEjOkO1BEXcU3N8BqPpSzBNwV/G0Ukr+P/l3ivvJUE/Fa/CwbS6HesGNQ==}
+    hasBin: true
 
   kleur@3.0.3:
     resolution: {integrity: sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w==}
@@ -2725,6 +2744,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 6.2.1
 
+  '@capacitor/ios@6.2.4(@capacitor/core@6.2.1)':
+    dependencies:
+      '@capacitor/core': 6.2.1
+
   '@capacitor/keyboard@6.0.4(@capacitor/core@6.2.1)':
     dependencies:
       '@capacitor/core': 6.2.1
@@ -3211,7 +3234,7 @@ snapshots:
     dependencies:
       '@rei-standard/amsg-shared': 0.5.0-next.0
 
-  '@rei-standard/amsg-server@3.2.0-next.2(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
+  '@rei-standard/amsg-server@4.0.0-next.5(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
     dependencies:
       '@netlify/blobs': 10.7.13
       '@rei-standard/amsg-shared': 0.5.0-next.0
@@ -3660,6 +3683,8 @@ snapshots:
 
   commander@4.1.1: {}
 
+  commander@8.3.0: {}
+
   commander@9.5.0: {}
 
   concat-map@0.0.1:
@@ -4052,6 +4077,10 @@ snapshots:
     dependencies:
       jwa: 2.0.1
       safe-buffer: 5.2.1
+
+  katex@0.16.11:
+    dependencies:
+      commander: 8.3.0
 
   kleur@3.0.3: {}
 

@@ -12,7 +12,7 @@ import { normalizeApiPreset } from './apiConfigNormalize';
 import { useChatAI } from '../hooks/useChatAI';
 import { safeFetchJson } from './safeApi';
 
-vi.mock('../context/MusicContext', () => ({ useMusic: () => ({}), loadMusicHooks: () => null }));
+vi.mock('../context/MusicContext', () => ({ loadMusicPlaybackSnapshot: () => null, loadMusicHooks: () => null }));
 vi.mock('./keepAlive', () => ({ KeepAlive: { start: vi.fn(), stop: vi.fn() } }));
 vi.mock('./safeApi', async importOriginal => ({ ...await importOriginal<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,7 +67,7 @@ it.each(['full', 'text_only'] as const)('%s ZIP restores role credentials and pr
 
     let current!: ReturnType<typeof useChatAI>;
     function Probe({ value }: { value: any }) {
-        current = useChatAI({ char: value, apiConfig: globalApi, userProfile: { name: '用户' } as any,
+        current = useChatAI({ worldbookScene: 'chat.private', char: value, apiConfig: globalApi, userProfile: { name: '用户' } as any,
             groups: [], emojis: [], categories: [], realtimeConfig: {} as any,
             addToast: vi.fn(), setMessages: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn() });
         return null;

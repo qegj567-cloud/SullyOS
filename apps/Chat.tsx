@@ -11,7 +11,8 @@ import {homePhoneAppearance,HOME_PHONE_BUBBLES} from './room3d/homePhoneAppearan
 import { publishReplyDisplay, stopReplyRuns } from '../utils/chatReplyCancellation';
 import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
-import { translateThinkingMessage } from '../utils/thinkingTranslation';
+import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
+import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { computeTimeSegmentStarts, startsNewMessageGroup, startsNewTimeSegment } from '../utils/chatMessageGrouping';
 import StickerLibrary from '../components/chat/StickerLibrary';
@@ -31,7 +32,7 @@ import { processImageToBlob } from '../utils/file';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
-import { generateDailyScheduleForChar, isScheduleFeatureOn } from '../utils/scheduleGenerator';
+import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -67,6 +68,9 @@ import {ChatTrialControls, type ChatDecorationTrial} from '../components/chat/Ch
 import ChatAppearanceWardrobe from '../components/chat/ChatAppearanceWardrobe';
 import ChatInputArea from '../components/chat/ChatInputArea';
 import ConfirmDialog from '../components/os/ConfirmDialog';
+import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
+import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import InstantChatRouteNotice from '../components/chat/InstantChatRouteNotice';
@@ -89,6 +93,7 @@ import { cancelCloudAwayTasks } from '../utils/awayMessage';
 import ThinkingChainSettingsModal from '../components/chat/ThinkingChainSettingsModal';
 import ScheduleChangeNotice from '../components/chat/ScheduleChangeNotice';
 import { useChatAI } from '../hooks/useChatAI';
+import { pickVoiceHydrationTargets, readChatRefreshTail } from '../utils/chatPerfHelpers';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
 import { cleanTextForTts, parseVoiceOutput } from '../utils/minimaxTts';
 import { collectVoiceBatchSubtitle, isPoisonedVoiceSubtitle } from '../utils/voiceSubtitle';
@@ -103,6 +108,7 @@ import {
 import { playVoiceAudio, primeVoiceAudio, stopVoiceAudio, voicePlaybackErrorMessage, shouldAutoGenerateVoice, shouldAutoPlayGeneratedVoice } from '../utils/voicePlayback';
 import { useStreamingVoice } from '../hooks/useStreamingVoice';
 import StreamingVoiceBar from '../components/voice/StreamingVoiceBar';
+import type { StoredMessageVoice, TtsAudioSource } from '../utils/messageVoiceStorage';
 import { streamElevenLabsSpeech, type StreamedVoice } from '../utils/elevenLabsStream';
 import { voiceLanguageAnalyticsValue, voiceLanguagePromptLabel } from '../utils/voiceLanguage';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
@@ -156,7 +162,7 @@ import {
     installableToWorldbooks,
     validateInstallableArtifact,
 } from '../features/collaboration/makers';
-import { upsertMountedWorldbooks } from '../utils/worldbook';
+import { resolveWorldbookCategoryMeta, upsertMountedWorldbooks } from '../utils/worldbook';
 
 const CollaborationWindow = React.lazy(() => import('../features/collaboration/CollaborationWindow'));
 
@@ -172,7 +178,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const { appearancePresets = [] } = useOS();
     const osAppearanceFonts = useMemo(() => appearancePresets.flatMap(preset => preset.theme.customFont?.startsWith('data:')
         ? [{ name: preset.name, source: preset.theme.customFont }] : []), [appearancePresets]);
-    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, updateApiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, syncEmotionApiToAllCharacters, theme: baseOsTheme, openDateWithChar } = useOS();
+    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, updateApiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, worldbooks, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, syncEmotionApiToAllCharacters, theme: baseOsTheme, openDateWithChar } = useOS();
     const wardrobeCharacter = characters.find(c=>c.id===osActiveCharacterId) || characters[0];
     const [trial,setTrial] = useState<(ChatDecorationTrial & {ownerId:string}) | null>(null);
     const liveTrial = !homePhone && activeApp===AppID.Chat && trial?.ownerId===wardrobeCharacter?.id && characters.some(c=>c.id===trial?.characterId) ? trial : null;
@@ -267,7 +273,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [isTheaterGenerating, setIsTheaterGenerating] = useState(false);
     const [theaterError, setTheaterError] = useState('');
     const pendingTheater = useRef<{ scheduleId: string; index: number } | null>(null);
-    const [isScheduleGenerating, setIsScheduleGenerating] = useState(false);
+    // 按角色判断（含云端在飞的那份）：聊天组件切角色时是复用的，共用一个标记会让下一个角色被跳过。
+    const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(activeCharacterId), () => false);
     const [allHistoryMessages, setAllHistoryMessages] = useState<Message[]>([]);
     const [transferAmt, setTransferAmt] = useState('');
     const [transferNote, setTransferNote] = useState('');
@@ -328,6 +335,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
     const [showThinkingChainModal, setShowThinkingChainModal] = useState(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog();
+    const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
 
     // Archive Prompts State
     const [archivePrompts, setArchivePrompts] = useState<{id: string, name: string, content: string}[]>(DEFAULT_ARCHIVE_PROMPTS);
@@ -481,6 +489,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setMessages(msgs);
     }, []);
 
+    // 生成途中每落一条气泡都要刷新界面：只读画得出来的那一截，不每次整读 200 条。
+    const loadRefreshMessages = useCallback((charId: string) => readChatRefreshTail(
+        limit => DB.getRecentMessagesByCharId(charId, limit),
+        visibleCountRef.current,
+        message => isVisibleChatMessage(message, !!charRef.current?.hideSystemLogs),
+    ), []);
+
     // 即时对话的「正在输入…」：受理 / 收到回复 / 超时判失败都会广播一次，界面跟着它亮灭。
     // 进这个角色时先读一次落盘记录——上一轮的回复可能是在应用关着的时候还没回来。
     // 这个 CustomEvent 只在本标签页内派发；别的标签页销账走下面那个 storage 监听
@@ -495,6 +510,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // --- Initialize Hook ---
     const { isTyping, streamingBubbles, streamingThinking, streamingHandoverIds, inboxStatus, recallStatus, searchStatus, diaryStatus, emotionStatus, memoryPalaceStatus, memoryPalaceResult, setMemoryPalaceResult, lastDigestResult, setLastDigestResult, lastTokenUsage, tokenBreakdown, setLastTokenUsage, triggerAI } = useChatAI({
         char,
+        worldbookScene: 'chat.private',
         homePhoneContext:homePhone?.getContext,
         userProfile,
         apiConfig,
@@ -504,6 +520,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         addToast,
         showError,
         setMessages: setMessagesFromGen,
+        loadRefreshMessages,
         onStreamPreviewHandover: registerStreamPreviewHandover,
         realtimeConfig,
         translationConfig: translationEnabled
@@ -521,19 +538,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Voice TTS for chat messages ---
     interface VoiceData { url: string; originalText: string; spokenText?: string; lang?: string; favorite?: boolean; recording?: StreamedVoice; }
-    // Persisted shape (IndexedDB assets store). `blob` is the raw audio;
-    // `remoteUrl` is the fallback when fetching the MiniMax CDN blob was blocked by CORS.
-    interface StoredVoice {
-        recording?: StreamedVoice;
-        blob?: Blob;
-        remoteUrl?: string;
-        favorite?: boolean;
-        originalText: string;
-        spokenText?: string;
-        lang?: string;
-    }
     type GeneratedVoiceData = VoiceData & { blob: Blob | null };
-    const voiceAssetKey = (msgId: number) => `voice_msg_${msgId}`;
     const chatFavoriteSourceKey = (msg: Pick<Message, 'charId' | 'id'>) => `${msg.charId}:${msg.id}`;
     const [voiceDataMap, setVoiceDataMap] = useState<Record<number, VoiceData>>({});
     const [chatFavoriteKeys, setChatFavoriteKeys] = useState<Set<string>>(new Set());
@@ -562,6 +567,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 消息会被反复重试、每次再弹一个「语音生成失败」。只挡自动那条路：用户自己点「转换语音」
     // 照样能重试（换了网络/补了 key 之后就该能成）。换角色时清空。
     const voiceFailedRef = useRef<Set<number>>(new Set());
+    // 语音回填查过、库里确实没有语音的消息 id：停留期间不再重查，否则每来一条新气泡都把整页再查一遍。
+    // 这条消息之后写入语音时要从这里拿掉；换角色时清空。
+    const voiceCheckedEmptyRef = useRef<Set<number>>(new Set());
     // Track blob: URLs we created so we can revoke them on character switch / unmount.
     const voiceBlobUrlsRef = useRef<Set<string>>(new Set());
     // We warn the user at most once (per character) that the active TTS provider isn't configured —
@@ -571,21 +579,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     /** Whether this character can synthesize real voice under the active TTS provider (key + a voice profile). */
     const isTtsReady = useCallback(() => canSynthesizeSpeech(char, apiConfig), [char, apiConfig]);
 
-    const persistVoice = async (msg: Message, url: string, blob: Blob | null, originalText: string, spokenText: string | undefined, lang: string | undefined, recording?: StreamedVoice) => {
+    const persistVoice = async (msg: Message, stored: StoredMessageVoice, source?: TtsAudioSource) => {
         try {
-            const stored: StoredVoice = blob
-                ? { blob, originalText, spokenText, lang, favorite: false }
-                : { remoteUrl: url, originalText, spokenText, lang, favorite: false };
-            if (recording) stored.recording = recording;
-            return await DB.saveMessageVoiceIfCurrent(msg, stored);
+            const current = await DB.saveMessageVoiceIfCurrent(msg, stored, source);
+            if (current) voiceCheckedEmptyRef.current.delete(msg.id);
+            return current;
         } catch (e) {
             console.warn('[Chat] persist voice failed', e);
             return true; // A storage failure can still play the freshly synthesized audio.
         }
     };
 
-    /** Drop in-memory + on-disk voice data for the given message ids. */
-    const discardVoiceForMessages = (ids: Iterable<number>, deletePersisted = true) => {
+    /** Release playback URLs and in-memory voice data for the given message ids. */
+    const discardVoiceForMessages = (ids: Iterable<number>) => {
         const idList = Array.from(ids);
         if (!idList.length) return;
         setVoiceDataMap(prev => {
@@ -603,11 +609,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             }
             return changed ? next : prev;
         });
-        if (!deletePersisted) return; // 区间清理已在同一事务中删掉磁盘语音。
-        // Best-effort: remove persisted entries so they don't reappear on next load.
-        for (const id of idList) {
-            DB.deleteAsset(voiceAssetKey(id)).catch(() => { /* ignore */ });
-        }
     };
 
     const prepareChatAudio = () => {
@@ -684,12 +685,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleManualTts = async (msg: Message, autoTriggered = false): Promise<GeneratedVoiceData | null> => {
         if (!autoTriggered && apiConfig.ttsProvider === 'elevenlabs') streamingVoice.prime();
         if (voiceRequestsRef.current.has(msg.id)) return null;
-        if (voiceDataMap[msg.id]) {
-            if (autoTriggered) return null;
-            // 手动点「转换语音」= 用户要求重新生成（典型场景：编辑了消息内容后）。
-            // 丢掉这条旧语音再走正常合成；文本没变时会命中共享 TTS 缓存，不会重复请求 API。
-            discardVoiceForMessages([msg.id]);
-        }
+        const previousVoice = voiceDataMap[msg.id];
+        if (autoTriggered && previousVoice) return null;
+        // 手动转换会重新核对文本与音色。新录音保存成功后才替换可回听的旧录音。
 
         // SAR 模块改变的是角色真正“发到外面/念出来”的表达。content 仍保存真意供上下文与
         // 总结读取，但 TTS 必须优先读 surface；否则会出现气泡是古风、耳朵听到原台词的穿帮。
@@ -792,16 +790,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             if (ttsProvider === 'elevenlabs' && (abort.signal.aborted || epoch !== voiceQueueEpoch.current || activeCharIdRef.current !== msg.charId)) return null;
             const streamPlayback = ttsProvider === 'elevenlabs' && shouldAutoPlayGeneratedVoice({ autoTriggered, autoPlayEnabled: char.chatVoiceAutoPlay });
             let recording: StreamedVoice | undefined;
+            let source: TtsAudioSource | undefined;
+            const messageLookup = (lookup: TtsAudioSource) => { source = lookup; };
             if (streamPlayback) {
                 stopVoiceAudio(prepareChatAudio());
                 setPlayingMsgId(msg.id);
-                recording = await streamingVoice.speak(String(msg.id), spokenText, char, apiConfig, { languageBoost: voiceLang || undefined, emotion: voiceEmotion });
+                recording = await streamingVoice.speak(String(msg.id), spokenText, char, apiConfig, { messageLookup, languageBoost: voiceLang || undefined, emotion: voiceEmotion });
                 if (epoch === voiceQueueEpoch.current) setPlayingMsgId(null);
             } else if (ttsProvider === 'elevenlabs') {
-                recording = await streamElevenLabsSpeech(spokenText, char, apiConfig, { signal: abort.signal, languageBoost: voiceLang || undefined, emotion: voiceEmotion });
+                recording = await streamElevenLabsSpeech(spokenText, char, apiConfig, { messageLookup, signal: abort.signal, languageBoost: voiceLang || undefined, emotion: voiceEmotion });
             }
             const { url: blobUrl, blob } = recording ? { url: URL.createObjectURL(recording.blob), blob: recording.blob } : await synthesizeSpeechDetailed(spokenText, char, apiConfig, {
                 languageBoost: voiceLang || undefined,
+                messageLookup,
                 groupId: apiConfig.minimaxGroupId || undefined,
                 emotion: voiceEmotion,
             });
@@ -810,10 +811,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const storedSpokenText = voiceTagContent ? displaySpoken : (voiceLang ? displaySpoken : undefined);
             const storedLang = voiceLang || undefined;
             // Persist so the voice bar survives leaving and re-entering the chat.
-            const current = await persistVoice(msg, blobUrl, blob, originalText, storedSpokenText, storedLang, recording);
+            const current = await persistVoice(msg, {
+                ...(blob ? { blob } : { remoteUrl: blobUrl }),
+                originalText, spokenText: storedSpokenText, lang: storedLang, favorite: false, recording,
+            }, source);
             if (!current || !voiceMountedRef.current || activeCharIdRef.current !== msg.charId) {
                 if (blobUrl.startsWith('blob:')) URL.revokeObjectURL(blobUrl);
                 return null;
+            }
+            if (previousVoice?.url.startsWith('blob:')) {
+                URL.revokeObjectURL(previousVoice.url);
+                voiceBlobUrlsRef.current.delete(previousVoice.url);
             }
             if (blobUrl.startsWith('blob:')) voiceBlobUrlsRef.current.add(blobUrl);
             setVoiceDataMap(prev => ({ ...prev, [msg.id]: { url: blobUrl, originalText, spokenText: storedSpokenText, lang: storedLang, recording } }));
@@ -840,7 +848,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleDownloadVoice = async (msg: Message) => {
         if (!msg?.id) return;
         try {
-            const stored = await DB.getAssetRaw(voiceAssetKey(msg.id)) as StoredVoice | null;
+            const stored = await DB.getMessageVoice(msg.id);
             let blob: Blob | null = stored?.blob instanceof Blob ? stored.blob : null;
             if (!blob && stored?.remoteUrl) {
                 try { blob = await fetchBlobForShare(stored.remoteUrl, 'audio/mpeg'); } catch { /* 下面给出明确提示 */ }
@@ -873,7 +881,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             let current: GeneratedVoiceData | VoiceData | undefined = voiceDataMap[msg.id];
             if (!current) current = await handleManualTts(msg, false) || undefined;
             if (!current) return;
-            const stored = await DB.getAssetRaw(voiceAssetKey(msg.id)) as StoredVoice | null;
+            const stored = await DB.getMessageVoice(msg.id);
 
             let blob: Blob | null = 'blob' in current && current.blob instanceof Blob
                 ? current.blob
@@ -1002,7 +1010,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     useEffect(() => {
         if (!messages.length) return;
         const map = voiceDataMap;
-        const toFetch = messages.filter(m => m.id && m.type === 'text' && m.role !== 'user' && !map[m.id]);
+        const checkedEmpty = voiceCheckedEmptyRef.current;
+        const toFetch = pickVoiceHydrationTargets(messages, id => !!map[id], checkedEmpty);
         if (!toFetch.length) return;
         let cancelled = false;
         (async () => {
@@ -1014,9 +1023,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             );
             if (!cancelled) setChatFavoriteKeys(favoriteKeys);
             for (const m of toFetch) {
+                // 消息列表又变了：剩下的交给新一轮，这一轮查到还没上屏的也由新一轮重查。
+                if (cancelled) break;
                 try {
-                    const stored = await DB.getAssetRaw(voiceAssetKey(m.id)) as StoredVoice | null;
-                    if (!stored) continue;
+                    const stored = await DB.getMessageVoice(m.id);
+                    if (cancelled) break;
+                    if (!stored) { checkedEmpty.add(m.id); continue; }
                     let url: string | null = null;
                     if (stored.blob instanceof Blob) {
                         url = URL.createObjectURL(stored.blob);
@@ -1024,14 +1036,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     } else if (stored.remoteUrl) {
                         url = stored.remoteUrl;
                     }
-                    if (!url) continue;
+                    if (!url) { checkedEmpty.add(m.id); continue; }
                     let originalText = stored.originalText || '';
                     // 存量毒数据自愈: 07-02~07-04 的版本曾把同回合的闲聊短句当翻译存进来
-                    // (收字幕没做对齐校验)。认出来就清掉并回写, 别让错翻译一直挂在面板上。
+                    // (收字幕没做对齐校验)。显示时忽略错翻译，避免为字幕回写整段录音。
                     if (stored.lang && originalText && isPoisonedVoiceSubtitle(messages, m.id, originalText)) {
                         originalText = '';
-                        DB.saveAssetRaw(voiceAssetKey(m.id), { ...stored, originalText: '' })
-                            .catch(() => { /* 回写失败下次进聊天再试 */ });
                     }
                     let favorited = favoriteKeys.has(chatFavoriteSourceKey(m));
                     // One-time migration for the short-lived per-message favorite shape.
@@ -1050,13 +1060,22 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 blob: stored.blob,
                             });
                             favorited = true;
-                            DB.saveAssetRaw(voiceAssetKey(m.id), { ...stored, favorite: undefined }).catch(() => undefined);
+                            void persistVoice(m, { ...stored, originalText, favorite: undefined });
                         } catch { /* keep the legacy marker and retry next entry */ }
                     }
                     updates[m.id] = { url, originalText, spokenText: stored.spokenText, lang: stored.lang, favorite: favorited, recording: stored.recording };
                 } catch { /* ignore single-message hydration errors */ }
             }
-            if (cancelled || !Object.keys(updates).length) return;
+            if (cancelled) {
+                for (const { url } of Object.values(updates)) {
+                    if (url.startsWith('blob:')) {
+                        URL.revokeObjectURL(url);
+                        voiceBlobUrlsRef.current.delete(url);
+                    }
+                }
+                return;
+            }
+            if (!Object.keys(updates).length) return;
             setVoiceDataMap(prev => ({ ...updates, ...prev }));
         })();
         return () => { cancelled = true; };
@@ -1166,6 +1185,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // Reset voice map — stale blob: URLs from the previous char are revoked
             // by the cleanup effect and must not be reused against new messages.
             setVoiceDataMap({});
+            voiceCheckedEmptyRef.current.clear();
             setPlayingMsgId(null);
             if (chatAudioRef.current) { try { stopVoiceAudio(chatAudioRef.current); } catch { /* ignore */ } }
 
@@ -1242,8 +1262,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setScheduleData(detail.schedule);
             setScheduleChangeNotice(detail);
         };
+        // 云端生成的日程落地：只刷新，不弹「日程改动」提示。
+        const onScheduleLanded = (event: Event) => {
+            const detail = (event as CustomEvent<ScheduleLandedEventDetail>).detail;
+            if (detail?.charId === activeCharIdRef.current) setScheduleData(detail.schedule);
+        };
         window.addEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
-        return () => window.removeEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
+        window.addEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
+        return () => {
+            window.removeEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
+            window.removeEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
+        };
     }, []);
 
     useEffect(() => setScheduleChangeNotice(null), [activeCharacterId]);
@@ -1737,6 +1766,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any) => {
+        // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，结果不进记录、不发给模型、不埋点。
+        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
         const finish = autoReply.beginSend(char?.id || null);
         try {
             const sent = await sendText(customContent, customType, metadata);
@@ -1889,7 +1920,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     voiceFailedRef.current.delete(id);
                 }
                 setReplyTarget(previous => previous && changed.includes(previous.id) ? null : previous);
-                discardVoiceForMessages(changed, false);
+                discardVoiceForMessages(changed);
                 await reloadMessages(visibleCountRef.current);
             }
         } finally { release(); }
@@ -2327,11 +2358,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         addToast(exposed ? '已让 TA 发现你在看 👀' : '已悄悄记下 · TA 不知道你看了 🙈', 'info');
     };
 
+    // 闸门（这个角色正在本机或云端生成）、失败退避、交云端还是本机生成都在 requestDailySchedule 里。
+    // 交了云端时这里拿到 null，落地后由 SCHEDULE_LANDED_EVENT 刷新界面。
     const generateDailySchedule = async (targetChar: typeof char, forceRegenerate: boolean = false) => {
-        if (!targetChar || isScheduleGenerating) return;
-        setIsScheduleGenerating(true);
+        if (!targetChar) return;
         try {
-            const result = await generateDailyScheduleForChar(targetChar, userProfile, apiConfig, forceRegenerate);
+            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate);
             if (result) {
                 if (activeCharIdRef.current === targetChar.id) setScheduleData(result);
                 // 跨天后台重新生成也要刷云端：不刷的话角色到点照着昨天的作息表说话
@@ -2339,13 +2371,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             }
         } catch (e) {
             console.error('[Schedule] Generation error:', e);
-        } finally {
-            setIsScheduleGenerating(false);
         }
     };
 
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {
-        if (!char) return;
+        // 正在生成时不换：旧风格那份晚落地会盖掉新风格的
+        if (!char || isScheduleGenerating) return;
         if (scheduleData?.slots?.length && char.scheduleStyle !== style) {
             if (!(await requestConfirm({
                 title: '切换日程风格并重新生成？',
@@ -2361,15 +2392,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // Force regenerate with new style — use updated char object
         const updatedChar = { ...char, scheduleStyle: style, emotionConfig: nextEmotion };
         if (!isScheduleFeatureOn(updatedChar)) return;
-        setIsScheduleGenerating(true);
-        try {
-            const result = await generateDailyScheduleForChar(updatedChar, userProfile, apiConfig, true);
-            if (result) setScheduleData(result);
-        } catch (e) {
-            console.error('[Schedule] Regeneration after style change failed:', e);
-        } finally {
-            setIsScheduleGenerating(false);
-        }
+        // 与手动重新生成同一条路：同样过闸门、同样打脏云端状态
+        await generateDailySchedule(updatedChar, true);
     };
 
     // 日程 / 情绪 buff 总开关
@@ -2625,7 +2649,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // 那份原文就永久留在 D1 里了（角色命名空间在 worker 侧没有 TTL）。
         markAmsgStateDirty({ char, userProfile, groups, realtimeConfig }, 'invalidate');
         if (activeCharIdRef.current !== plan.charId) return;
-        discardVoiceForMessages(plan.ids, false);
+        discardVoiceForMessages(plan.ids);
         setAllHistoryMessages([]);
         setSelectedMessage(null);
         setSelectedMsgIds(new Set());
@@ -2663,11 +2687,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleForceVectorize = async () => {
         if (!char || !char.memoryPalaceEnabled || isVectorizing) return;
         const mpEmb = memoryPalaceConfig?.embedding;
-        const mpLLM = memoryPalaceConfig?.lightLLM;
-        if (!mpEmb?.baseUrl || !mpEmb?.apiKey || !mpLLM?.baseUrl) {
-            addToast('请先在记忆宫殿设置中配置 API', 'error');
+        const effectiveLlm = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig, apiPresets);
+        if (!mpEmb?.baseUrl || !mpEmb?.apiKey || !isRunnableLlmApi(effectiveLlm)) {
+            addToast('请先在记忆宫殿设置中配置向量 API，并配置对话 API 或记忆副 API', 'error');
             return;
         }
+        const mpLLM = {
+            baseUrl: effectiveLlm.baseUrl,
+            apiKey: effectiveLlm.apiKey || '',
+            model: effectiveLlm.model,
+            ...(effectiveLlm.apiType ? { apiType: effectiveLlm.apiType } : {}),
+        };
 
         const retainedCount = retainRecentForVectorize ? 10 : 0;
         const charIdAtStart = char.id;
@@ -3476,10 +3506,16 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         if (char.memoryPalaceEnabled) {
             const embedding = memoryPalaceConfig.embedding;
-            const lightLLM = memoryPalaceConfig.lightLLM;
-            if (!embedding?.baseUrl || !embedding?.apiKey || !embedding?.model || !lightLLM?.baseUrl || !lightLLM?.model) {
-                throw new Error('角色已开启记忆宫殿，但宫殿的向量 API 或副 LLM 还没有配置完整');
+            const effectiveLlm = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, apiConfig, apiPresets);
+            if (!embedding?.baseUrl || !embedding?.apiKey || !embedding?.model || !isRunnableLlmApi(effectiveLlm)) {
+                throw new Error('角色已开启记忆宫殿，但宫殿的向量 API 或对话/副 LLM API 还没有配置完整');
             }
+            const lightLLM = {
+                baseUrl: effectiveLlm.baseUrl,
+                apiKey: effectiveLlm.apiKey || '',
+                model: effectiveLlm.model,
+                ...(effectiveLlm.apiType ? { apiType: effectiveLlm.apiType } : {}),
+            };
             const { importExternalMemoryText, mergePalaceFragmentsIntoMemories } = await import('../utils/memoryPalace/pipeline');
             const imported = await importExternalMemoryText(
                 summary,
@@ -3521,7 +3557,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 : [...(current.memories || []), archiveFragment],
         }));
         return `已把这次协作的一条总结存入 ${char.name} 的神经链接`;
-    }, [char, memoryPalaceConfig.embedding, memoryPalaceConfig.lightLLM, updateCharacter, userProfile.name]);
+    }, [apiConfig, apiPresets, char, memoryPalaceConfig.embedding, memoryPalaceConfig.lightLLM, updateCharacter, userProfile.name]);
 
     const handleCollaborationInstall = useCallback(async (
         artifact: CollaborationInstallableArtifact,
@@ -3585,7 +3621,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             return `角色「${String(artifact.payload.name || artifact.title)}」已创建`;
         }
 
-        const books = installableToWorldbooks(artifact);
+        const books = installableToWorldbooks(artifact).map((book, _idx, all) => ({
+            ...book,
+            ...(all[0]?.category ? resolveWorldbookCategoryMeta(worldbooks, all[0].category) : {}),
+        }));
         for (const book of books) await addWorldbook(book);
         if (targetCharacterId) {
             await updateCharacter(targetCharacterId, current => ({
@@ -3596,7 +3635,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return target
             ? `世界书「${String(artifact.payload.category || artifact.title)}」的 ${books.length} 条内容已保存并挂载给 ${target.name}`
             : `世界书已保存到世界书库，共 ${books.length} 条`;
-    }, [addCharacter, addCustomTheme, addWorldbook, characters, osTheme, saveAppearancePreset, updateCharacter, updateTheme]);
+    }, [addCharacter, addCustomTheme, addWorldbook, characters, osTheme, saveAppearancePreset, updateCharacter, updateTheme, worldbooks]);
 
     // hideBeforeMessageId 不在视觉层过滤：用户依旧能往上翻到旧消息，只是 LLM 拉不到。
     // 真正想从聊天记录里抹掉，应该走"删除"。
@@ -3685,17 +3724,24 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, [displayMessages]);
 
     const handleTranslateThinking = useCallback(async (message: Message) => {
-        if (!apiConfig.thinkingTranslationApi && !message.metadata?.thinkingChainTranslation) {
-            setShowThinkingChainModal(true);
-            throw new Error('请先配置翻译 API，然后再长按翻译。');
-        }
-        const translation = await translateThinkingMessage(message, apiConfig.thinkingTranslationApi, char?.name);
         const source = String(message.metadata?.thinkingChain || '').trim();
+        const fallbackDialogueApi = resolveDialogueApi(apiConfig, char, undefined, apiPresets);
+        const effectiveTranslationApi = resolveAuxiliaryApi(apiConfig.thinkingTranslationApi, fallbackDialogueApi, apiPresets);
+        if (!readThinkingTranslation(source, message.metadata?.thinkingChainTranslation) && !isRunnableLlmApi(effectiveTranslationApi)) {
+            setShowThinkingChainModal(true);
+            throw new Error('请先在设置中配置对话 API，或在心象设置配置翻译 API。');
+        }
+        const translation = await translateThinkingMessage(
+            message,
+            apiConfig.thinkingTranslationApi,
+            char?.name,
+            fallbackDialogueApi,
+        );
         setMessages(previous => previous.map(row => row.id === message.id && row.charId === message.charId
             && String(row.metadata?.thinkingChain || '').trim() === source
             ? { ...row, metadata: { ...row.metadata, thinkingChainTranslation: translation } } : row));
         return translation;
-    }, [apiConfig.thinkingTranslationApi, char?.name]);
+    }, [apiConfig, apiPresets, char]);
 
     // Stable options preserve MessageItem memoization while typing or streaming.
     const thinkingChainOptions = useMemo(() => ({
@@ -4445,6 +4491,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onConfirm={() => answerLinkCard(false)} onCancel={() => answerLinkCard(true)} />
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}
             {confirmDialog}
+            {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
             <ChatModals
                 compactHome={!!homePhone}
                 modalType={modalType} setModalType={setModalType}
@@ -4572,8 +4619,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 apiPresets={apiPresets}
                 onAddApiPreset={addApiPreset}
                 onSaveEmotion={(config) => {
-                    // API 同步到所有角色，enabled 仅写到当前角色
-                    syncEmotionApiToAllCharacters(config.api);
+                    // EmotionSettingsPanel 已通过 updateApiConfig({ emotionApi }) 写入全局并同步全角色快照；
+                    // 此处仅维护当前角色的 enabled 状态与旧字段内联镜像，避免抹去全局 emotionApi 的 presetId。
                     updateCharacter(char.id, {
                         emotionConfig: {
                             enabled: config.enabled,
@@ -4768,7 +4815,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     translationApi={apiConfig.thinkingTranslationApi}
                     dialogueApi={resolveDialogueApi(apiConfig, char)}
                     apiPresets={apiPresets}
-                    onChangeTranslationApi={thinkingTranslationApi => updateApiConfig({ thinkingTranslationApi })}
+                    onChangeTranslationApi={next => updateApiConfig({ thinkingTranslationApi: next ?? undefined })}
                     onAddApiPreset={(name, config) => addApiPreset(name, config, '心象翻译')}
                     character={char}
                     sharedPrompt={userProfile.thinkingChainPrompt}
@@ -4808,7 +4855,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     initialTab={calibrationTab}
                     canRevise={canReroll && !instantChatPending && !isSummarizing}
                     onPreview={(mode, guidance, signal, targetIds) => previewTurnRevision({
-                        char, apiConfig, userProfile, groups, emojis: aiVisibleEmojis, categories: visibleCategories,
+                        char, apiConfig, scene: 'chat.private', userProfile, groups, emojis: aiVisibleEmojis, categories: visibleCategories,
                         realtimeConfig, musicSnapshot: loadMusicPlaybackSnapshot() ?? undefined, homePhoneContext: homePhone?.getContext?.(),
                         translationConfig: { enabled: translationEnabled, sourceLang: translateSourceLang, targetLang: translateTargetLang },
                         htmlMode: { enabled: !!char.htmlModeEnabled, customPrompt: char.htmlModeCustomPrompt },

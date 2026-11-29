@@ -4,7 +4,7 @@
 
 ## 制作与重建
 
-- `art/jellyfish-home/sources/kitchen-1-geometry.glb` 到 `kitchen-10-geometry.glb` 仅保留几何；不使用原图片、UV 或顶点色，也不采样 AI 贴图重涂。
+- `art/jellyfish-home/sources/kitchen-1-geometry.glb` 到 `kitchen-10-geometry.glb` 仅保留几何，已移除原图片、UV 和顶点色。
 - `pnpm node art/jellyfish-home/kitchen-assets.mjs` 按几何部件重新赋予奶油、薄荷、粉色等纯色材质，原木严格沿用阅读茶几 `woodLight`。同材质合批，平滑法线、保留必要硬边。
 - 餐桌桌面重建为平滑平板，桌下碰撞盒仅覆盖桌腿和台面；餐椅按原比例保留猫耳靠背，校准朝向和坐位。桌面松散物品作为 `tabletop` 资产使用已有承托规则。
 - 冰箱保留造型门板，实心柜体改为空腔、隔板和食物小件，两扇上门有独立铰链；下方两层抽屉保持关闭。门板内外面随铰链整体旋转。

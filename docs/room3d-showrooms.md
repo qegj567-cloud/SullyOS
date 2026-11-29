@@ -64,7 +64,7 @@
 - `showroom-door.mjs`：默认从干净门源重建；`--extract` 从编号 1 的原模型提取。
 - `sources/showrooms/manifest.json` 记录制作源 SHA-256，`raw-report.json` 记录原始文件指标，`assets-report.json` 记录家具最终面数和体积。干净制作源也没有图片/UV/颜色属性。
 
-运行 `pnpm node art/jellyfish-home/showroom-assets.mjs` 和 `pnpm node art/jellyfish-home/showroom-door.mjs` 即可复现，不需要原 AI 贴图或联网。
+运行 `pnpm node art/jellyfish-home/showroom-assets.mjs` 和 `pnpm node art/jellyfish-home/showroom-door.mjs` 即可从本地几何源离线重建。
 
 ## 验收
 

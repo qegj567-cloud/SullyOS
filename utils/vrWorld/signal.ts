@@ -12,6 +12,9 @@
 import { SignalBooklet, SignalPoem } from '../../types';
 import { getPostOfficeBase, getDeviceId, maskPen } from './postOffice';
 import { recoverSignalOwnership } from './signalRecovery';
+import { formatUnknownError } from '../errorSelfCheck';
+import { summarizeHtmlErrorBody } from '../networkFailureDiagnosis';
+import { packageHas } from '../iosPackage';
 
 export interface SignalState {
     booklet: SignalBooklet;
@@ -105,6 +108,8 @@ export function takeSignalWhisper(charId: string): string {
 }
 
 async function call<T>(path: string, opts: RequestInit & { query?: Record<string, string> } = {}): Promise<T> {
+    // iOS 安装包不带信号坠落处（docs/ios-package.md）：所有 /poem/* 请求在这里拦下，本机的句子归属记录原样保留。
+    if (!packageHas('signalPoetry')) throw new Error('这个版本不提供信号坠落处');
     const base = getPostOfficeBase();
     const qs = opts.query ? '?' + new URLSearchParams(opts.query).toString() : '';
     const res = await fetch(`${base}${path}${qs}`, {
@@ -112,10 +117,15 @@ async function call<T>(path: string, opts: RequestInit & { query?: Record<string
         headers: { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers as Record<string, string> || {}) },
         body: opts.body,
     });
-    const data = await res.json().catch(() => ({}));
+    const rawText = await res.text().catch(() => '');
+    let data: any = {};
+    try { data = rawText ? JSON.parse(rawText) : {}; } catch { /* non-json */ }
     // 409 poem-open 是预期内的「该改去接龙」信号，连同 body 抛出让调用方识别
     if (!res.ok || (data && data.ok === false)) {
-        const err: any = new Error((data && data.error) || `HTTP ${res.status}`);
+        const msg = formatUnknownError(data?.error ?? data, '')
+            || (/^\s*<(?:!doctype|html|head|body)\b/i.test(rawText) ? summarizeHtmlErrorBody(rawText).headline : rawText.trim().slice(0, 160))
+            || `HTTP ${res.status}`;
+        const err: any = new Error(msg);
         err.status = res.status; err.body = data;
         throw err;
     }

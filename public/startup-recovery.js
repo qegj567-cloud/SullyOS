@@ -116,6 +116,11 @@
     return true;
   }
   function message(text) { if (status) status.textContent = text; }
+  // iOS 安装包从本机读页面、不走网页更新（docs/ios-package.md），没有可检查的更新，只留「重新打开」。
+  // 这个脚本先于应用模块运行、不能 import，Capacitor 的原生桥在页面加载前已注入 window.Capacitor。
+  function iosApp() {
+    try { return !!(window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'ios'); } catch (_) { return false; }
+  }
   function diagnostics() {
     return 'SullyOS 启动诊断\n构建：' + build + '\n页面：' + location.origin + location.pathname +
       '\n浏览器：' + navigator.userAgent + '\n网络：' + (navigator.onLine === false ? '离线' : '在线') +
@@ -210,13 +215,14 @@
     var card = document.createElement('div'); card.style.cssText = 'max-width:480px;margin:8vh auto'; panel.appendChild(card);
     var title = document.createElement('h1'); title.textContent = standalone ? '网页启动修复' : lastError ? '启动遇到问题' : '启动尚未完成';
     title.style.cssText = 'font-size:24px;font-weight:600;margin:0 0 16px'; card.appendChild(title);
-    status = document.createElement('p'); status.textContent = '可以检查网页更新后重试，不会清除聊天或存档。最近的启动异常会自动保留在本机；恢复后也可在设置底部复制，不会自动上传。'; card.appendChild(status);
+    var ios = iosApp();
+    status = document.createElement('p'); status.textContent = (ios ? '可以重新打开后重试' : '可以检查网页更新后重试') + '，不会清除聊天或存档。最近的启动异常会自动保留在本机；恢复后也可在设置底部复制，不会自动上传。'; card.appendChild(status);
     function button(label, action) {
       var el = document.createElement('button'); el.type = 'button'; el.textContent = label;
       el.style.cssText = 'font:inherit;border:1px solid #bca895;border-radius:12px;padding:10px 16px;background:#fffaf4;color:#473b34;margin:8px 8px 8px 0;cursor:pointer';
       el.onclick = action; card.appendChild(el); return el;
     }
-    updateButton = button('检查更新并重试', update);
+    if (!ios) updateButton = button('检查更新并重试', update);
     button('重新打开', navigate);
     var details = document.createElement('details'), summary = document.createElement('summary');
     summary.textContent = '启动诊断（可复制给开发者）'; details.appendChild(summary);
@@ -248,7 +254,35 @@
     if (event.message) capture(event.message + (event.filename ? '\n' + event.filename.split('?')[0] + ':' + event.lineno : ''), 'runtime-error', event.filename, event.lineno);
     else if (target && target.tagName === 'SCRIPT') capture('启动脚本加载失败：' + (target.src || '').split('?')[0], 'script-load', target.src);
   }, true);
-  window.addEventListener('unhandledrejection', function (event) { capture(event.reason && event.reason.message || event.reason, 'unhandled-rejection'); });
+  function formatRejectionReason(reason) {
+    try {
+      if (!reason) return '未说明原因的异步启动异常';
+      if (typeof reason === 'string') return reason;
+      if (typeof reason === 'object') {
+        var name = typeof reason.name === 'string' && reason.name ? reason.name : '';
+        var msg = typeof reason.message === 'string' ? reason.message : '';
+        if (msg) return name && msg.indexOf(name) !== 0 ? name + ': ' + msg : msg;
+        if (typeof Event !== 'undefined' && reason instanceof Event) {
+          var target = reason.target;
+          var src = target && (target.src || target.href);
+          var safeSrc = src ? (/^(?:data|blob):/i.test(String(src)) ? String(src).split(':')[0] + ':<inline>' : String(src).split('?')[0].split('#')[0]) : '';
+          return '资源加载事件失败 (' + (reason.type || 'error') + (safeSrc ? ': ' + safeSrc : '') + ')';
+        }
+        if (reason.code !== undefined || reason.error !== undefined) {
+          var parts = [];
+          if (typeof reason.code === 'string' || typeof reason.code === 'number') parts.push('code=' + reason.code);
+          if (typeof reason.error === 'string') parts.push(reason.error);
+          if (parts.length) return parts.join(' ');
+        }
+        if (name) return name;
+        return '未知启动异常对象';
+      }
+      return String(reason);
+    } catch (_) {
+      return '未说明原因的异步启动异常';
+    }
+  }
+  window.addEventListener('unhandledrejection', function (event) { capture(formatRejectionReason(event.reason), 'unhandled-rejection'); });
   function watchRoot() {
     if (hideIfReady()) return;
     var root = document.getElementById('root');

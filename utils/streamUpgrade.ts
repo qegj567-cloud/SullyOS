@@ -19,20 +19,46 @@
  * 重发付费生成请求：中转可能已经把第一份交给上游，静默重发会造成重复扣费。
  */
 
-import { isSseResponseText, parseSseToCompletion } from './safeApi';
+import { extractSseStreamError, isSseResponseText, parseSseToCompletion } from './safeApi';
 import { readLlmResponseText, type LlmResponseInfo } from './llmEndpoint';
+import { readStoredMainApi, readStoredPresets, resolveGlobalMainApi } from './apiSlots';
 
 const API_CONFIG_KEY = 'os_api_config';
 
-/** 主 API 设置里的流式开关（设置 → API → 流式）。读取失败一律视为关。 */
+/** 主 API 设置里的流式开关（设置 → API → 流式；若主 API 绑定了预设则按预设实时值）。读取失败一律视为关。 */
 export function isGlobalStreamEnabled(): boolean {
     try {
-        if (typeof localStorage === 'undefined') return false;
-        const raw = localStorage.getItem(API_CONFIG_KEY);
-        if (!raw) return false;
-        return JSON.parse(raw)?.stream === true;
+        const main = readStoredMainApi();
+        if (!main) return false;
+        const resolved = resolveGlobalMainApi(main, readStoredPresets());
+        return resolved.stream === true;
     } catch {
         return false;
+    }
+}
+
+/**
+ * 判断某次 /chat/completions 请求是否应执行透明流式升级：
+ * 1. 调用方在 __sullyMeta.slotStream 显式给出了该槽位自己的流式开关时，优先服从该槽位；
+ * 2. 未显式指定时，仅当全局主 API 开启了 stream 且请求地址与主 API baseUrl 同源时才升级，
+ *    避免主 API 的流式开关跨服务商误伤另一家渠道的副 API 或识图请求。
+ */
+export function shouldUpgradeChatRequestToStream(
+    requestUrl: string,
+    explicitSlotStream?: boolean,
+): boolean {
+    if (typeof explicitSlotStream === 'boolean') return explicitSlotStream;
+    try {
+        const main = readStoredMainApi();
+        if (!main) return false;
+        const resolved = resolveGlobalMainApi(main, readStoredPresets());
+        if (resolved.stream !== true) return false;
+        if (!resolved.baseUrl || !requestUrl) return true;
+        const reqOrigin = new URL(requestUrl).origin;
+        const mainOrigin = new URL(resolved.baseUrl).origin;
+        return reqOrigin === mainOrigin;
+    } catch {
+        return isGlobalStreamEnabled();
     }
 }
 
@@ -59,8 +85,42 @@ export function upgradeChatBodyToStream(bodyStr: string): string | null {
  * 只在响应 ok 时调用；错误响应由调用方原样透传给业务层的错误处理。
  */
 export async function assembleUpgradedResponse(response: Response, info?: LlmResponseInfo): Promise<Response> {
-    const text = await readLlmResponseText(response, info);
+    let text: string;
+    try {
+        text = await readLlmResponseText(response, info);
+    } catch (err: any) {
+        if (err?.__sullyUpstreamStreamError) {
+            const syntheticStatus = Number(err.httpStatus) || 502;
+            const errMsg = typeof err.message === 'string' && err.message.trim()
+                ? err.message.replace(/^API Error(?:\s+\d{3})?\s*[:：]\s*/i, '').trim()
+                : 'Upstream stream error';
+            if (info) info.status = syntheticStatus;
+            return new Response(JSON.stringify({ error: { message: errMsg } }), {
+                status: syntheticStatus,
+                statusText: 'Upstream Stream Error',
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
+        throw err;
+    }
     if (isSseResponseText(text, response.headers.get('content-type'))) {
+        // 若上游在 HTTP 200 的 SSE 流里直接下发了 `{"error": ...}` 或 `event: error`，还原为非 2xx JSON 响应，
+        // 让拦截器的 HTTP 错误日志、API 调用记录（记失败）、同接口成功缓存以及业务调用方全部拿到真实错误原因。
+        const streamErr = extractSseStreamError(text);
+        if (streamErr) {
+            const syntheticStatus = streamErr.status || 502;
+            const errorBody = JSON.stringify({
+                error: streamErr.rawError && typeof streamErr.rawError === 'object'
+                    ? streamErr.rawError
+                    : { message: streamErr.message },
+            });
+            if (info) info.status = syntheticStatus;
+            return new Response(errorBody, {
+                status: syntheticStatus,
+                statusText: 'Upstream Stream Error',
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
         const assembled = parseSseToCompletion(text);
         if (assembled) {
             return new Response(JSON.stringify(assembled), {

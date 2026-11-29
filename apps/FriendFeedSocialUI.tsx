@@ -23,7 +23,7 @@ export function SocialHeader({theme, profileId, profileName, count, onBack, onPr
 }
 
 export function SocialBottomNav({theme, profileId, canPost, onProfile, onCircle, onSources, onCompose}: {
-    theme:SocialTheme;profileId:string;canPost:boolean;onProfile:(id:string)=>void;onCircle:()=>void;onSources:()=>void;onCompose:()=>void;
+    theme:SocialTheme;profileId:string;canPost:boolean;onProfile:(id:string)=>void;onCircle:()=>void;onSources?:()=>void;onCompose:()=>void;
 }) {
     return <>
         {theme==='twitter' && canPost && <button className="ff-twitter-fab" aria-label="发布新动态" onClick={onCompose}><PencilSimple size={25}/><Plus size={12}/></button>}
@@ -31,21 +31,21 @@ export function SocialBottomNav({theme, profileId, canPost, onProfile, onCircle,
             <button aria-label="朋友动态" title="再次点击刷新首页" aria-current={!profileId?'page':undefined} onClick={()=>onProfile('')}><House size={24} weight={!profileId?'fill':'regular'}/><span>首页</span></button>
             <button aria-label="账号与偏好" onClick={onCircle}><UsersThree size={24}/><span>偏好</span></button>
             {theme==='weibo'&&<button className="ff-weibo-write" aria-label="发布新动态" disabled={!canPost} onClick={onCompose}><Plus size={28}/></button>}
-            {theme==='twitter'&&<button onClick={onSources} aria-label="管理动态来源"><ArrowSquareOut size={23}/><span>来源</span></button>}
+            {theme==='twitter'&&onSources&&<button onClick={onSources} aria-label="管理动态来源"><ArrowSquareOut size={23}/><span>来源</span></button>}
             <button aria-label="我的主页" aria-current={profileId==='user'?'page':undefined} onClick={()=>onProfile('user')}><UserCircle size={25} weight={profileId==='user'?'fill':'regular'}/><span>我的</span></button>
-            {theme==='weibo'&&<button onClick={onSources} aria-label="管理动态来源"><ArrowSquareOut size={23}/><span>来源</span></button>}
+            {theme==='weibo'&&onSources&&<button onClick={onSources} aria-label="管理动态来源"><ArrowSquareOut size={23}/><span>来源</span></button>}
         </nav>
     </>;
 }
 
 export function SocialProfile({theme,name,avatar,posts,circle,onSettings,canManage,onFollowing,followingCount,coverImage,onEditCover}: {
-    theme:SocialTheme;name:string;avatar?:string;posts:FriendPost[];circle:FriendCircle;onSettings:()=>void;canManage:boolean;onFollowing?:()=>void;followingCount?:number;coverImage?:string;onEditCover?:()=>void;
+    theme:SocialTheme;name:string;avatar?:string;posts:FriendPost[];circle:FriendCircle;onSettings?:()=>void;canManage:boolean;onFollowing?:()=>void;followingCount?:number;coverImage?:string;onEditCover?:()=>void;
 }) {
     const pictures=posts.filter(p=>friendPostMediaCount(p)).length, replies=posts.reduce((n,p)=>n+p.comments.length,0);
     return <section className={`ff-social-profile ff-${theme}-profile`} aria-label={`${name}的个人主页`}>
         <div className="ff-profile-cover"><FriendFeedCoverLayer value={coverImage} onEdit={canManage?onEditCover:undefined}/></div>
         <div className="ff-profile-identity"><FriendFeedAvatar name={name} avatar={avatar}/>
-            {canManage&&<button className="ff-profile-edit" onClick={onSettings}>主页设置</button>}
+            {canManage&&onSettings&&<button className="ff-profile-edit" onClick={onSettings}>主页设置</button>}
             <h2>{name}</h2><p>{circle.name}</p></div>
         <div className="ff-profile-stats"><span><b>{posts.length}</b> 动态</span>{onFollowing?<button aria-label="我的关注" onClick={onFollowing}><b>{followingCount}</b> 角色关注</button>:<span><b>{pictures}</b> 图文</span>}<span><b>{replies}</b> 收到的评论</span></div>
     </section>;

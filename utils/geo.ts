@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { IS_IOS_PACKAGE } from './iosPackage';
 
 /**
  * 跨端取定位: 原生 (Capacitor) 优先用 @capacitor/geolocation 插件 (会弹原生权限申请),
@@ -23,9 +24,9 @@ export class DevicePositionError extends Error {
 export function describeDevicePositionError(error: unknown): string {
     const code = (error as { code?: number } | undefined)?.code;
     if (code === 0) return '当前浏览器不支持设备定位，请换浏览器或在手机上使用。';
-    if (code === 1) return '没有定位权限。请同时检查系统给浏览器的定位权限，以及浏览器「网站设置 → 位置信息」中糯米机的权限。桌面安装版（PWA）也要检查浏览器。';
-    if (code === 2) return '设备没有取得坐标。请检查系统定位及定位精度服务；室内可到窗边重试，Wi-Fi／蓝牙扫描是可选的辅助定位。';
-    if (code === 3) return '设备定位超时，还没有拿到坐标。请检查浏览器与网站定位权限、系统定位服务，并到窗边或室外重试；更换地图 Key 不能解决这一层的问题。';
+    if (code === 1) return IS_IOS_PACKAGE ? '没有定位权限。请到 iPhone「设置 → 隐私与安全性 → 定位服务 → 糯米机」选择「使用 App 期间」。' : '没有定位权限。请同时检查系统给浏览器的定位权限，以及浏览器「网站设置 → 位置信息」中糯米机的权限。桌面安装版（PWA）也要检查浏览器。';
+    if (code === 2) return IS_IOS_PACKAGE ? '设备没有取得坐标。请检查系统定位服务；室内可到窗边重试，打开 Wi-Fi 可以辅助定位。' : '设备没有取得坐标。请检查系统定位及定位精度服务；室内可到窗边重试，Wi-Fi／蓝牙扫描是可选的辅助定位。';
+    if (code === 3) return IS_IOS_PACKAGE ? '设备定位超时，还没有拿到坐标。请检查糯米机的定位权限和系统定位服务，并到窗边或室外重试；更换地图 Key 不能解决这一层的问题。' : '设备定位超时，还没有拿到坐标。请检查浏览器与网站定位权限、系统定位服务，并到窗边或室外重试；更换地图 Key 不能解决这一层的问题。';
     if (code === 4) return '当前页面不是安全连接，无法申请定位权限。请用 HTTPS 打开糯米机（本机 localhost 除外）。';
     if (code === 5) return '当前页面的权限策略禁止定位。请直接在浏览器打开糯米机；仍然出现时，需要检查网站部署的定位权限设置。';
     return '没有取得设备坐标，请检查定位权限和系统定位，或在手机上重试。';

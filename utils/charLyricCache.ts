@@ -11,6 +11,7 @@
  */
 
 import { MusicCfg, musicApi, parseLyric } from '../context/MusicContext';
+import { packageHas } from './iosPackage';
 
 const MEM_CACHE = new Map<number, string[] | null>();  // null = 已知没有歌词
 const INFLIGHT = new Map<number, Promise<string[] | null>>();
@@ -107,6 +108,8 @@ export const getCharLyricSnippet = async (
     seed: string,
     lineCount: number = 6,
 ): Promise<string[]> => {
+    // iOS 包没有网易云音源（docs/ios-package.md），网页版留下的歌词缓存也不拿出来用。
+    if (!packageHas('neteaseMusic')) return [];
     if (!songId || !cfg) return [];
     const full = await getFullLyric(cfg, songId);
     if (!full || full.length === 0) return [];

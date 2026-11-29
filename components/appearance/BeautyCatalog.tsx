@@ -11,6 +11,20 @@ import {validateDecoration} from '../../utils/chatDecoration';
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import './BeautyWardrobe.css';
 import './BeautyCatalog.css';
+import {BEAUTY_REPORT_EMAIL,beautyReportMailto} from '../../utils/beautyReport';
+
+// 举报入口只展示联系方式和作品标识，由用户自己发邮件；不发请求，也没有后端。
+function CatalogReport({code}:{code:string}){
+  const [notice,setNotice]=useState('');
+  const copy=async(label:string,text:string)=>{try{await navigator.clipboard.writeText(text);setNotice('已复制'+label);}catch{setNotice('复制失败，请长按文字手动复制');}};
+  return <details className="catalog-report"><summary>举报这个作品</summary>
+    <p>作品涉及侵权、盗用或不当内容时，请发邮件说明情况，并附上作品标识。</p>
+    <p>联系邮箱：<span className="catalog-report-value">{BEAUTY_REPORT_EMAIL}</span><button type="button" onClick={()=>void copy('邮箱',BEAUTY_REPORT_EMAIL)}>复制</button></p>
+    <p>作品标识：<span className="catalog-report-value">{code}</span><button type="button" onClick={()=>void copy('作品标识',code)}>复制</button></p>
+    <p><a href={beautyReportMailto(code)}>用邮件应用发送</a></p>
+    {notice&&<p role="status">{notice}</p>}
+  </details>;
+}
 
 function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClose:()=>void;onReceive:(pack:unknown,share:BeautyShare)=>Promise<void>}){
   const {dialog,trial}=useWardrobeDetailDialog();
@@ -37,6 +51,7 @@ function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClo
         <p>导出版本：{terms.metadata.exportVersion}</p><p>{terms.metadata.bugFeedback==='welcome'?'欢迎反馈 Bug':'Bug 请自行修复处理'}</p>
         <label className="catalog-accept"><input type="checkbox" disabled={busy} checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>我已阅读作者的使用规范</label>
         {error&&<p role="alert">{error}</p>}
+        <CatalogReport code={entry.code}/>
       </div>
     </div>
     <footer>{canTry?<button disabled={busy||!accepted} onClick={()=>void run(async()=>{

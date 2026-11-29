@@ -1,5 +1,6 @@
 import { getPostOfficeBase } from './postOffice';
 import { isBifangBase, SIGNAL_ARCHIVE_REVISION as revision } from './bifangConfig';
+import { packageHas } from '../iosPackage';
 
 const KEY = 'signal_ownership_recovery';
 export const SIGNAL_OWNERSHIP_RECOVERED = 'vr-signal-ownership-recovered';
@@ -16,6 +17,8 @@ function retryLater(delay: number) {
  * It never creates an identity or sends private character names/local authorship maps.
  */
 export function recoverSignalOwnership(): Promise<boolean> {
+    // iOS 安装包不带信号坠落处（docs/ios-package.md）：启动时的归属补回也不发请求、不写进度。
+    if (!packageHas('signalPoetry')) return Promise.resolve(false);
     let device: string, base: string, cached: any;
     try {
         device = localStorage.getItem('vr_po_device') || '';

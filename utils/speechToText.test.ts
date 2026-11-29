@@ -4,6 +4,7 @@ import {
   resolveMiniMaxSttApiKey,
   isSttProviderConfigured,
   resolveSttProvider,
+  startStt,
   encodeWavFromFloat32,
   cleanFishAsrText,
   transcribeAudioWithProvider,
@@ -59,7 +60,7 @@ describe('speechToText provider resolution & strict key guards', () => {
     expect(resolveSttProvider(config)).toBe('elevenlabs');
   });
 
-  it('prevents selecting an unconfigured STT provider and falls back to configured provider or browser', () => {
+  it('only resolves a platform with a configured key', () => {
     // Explicit sttProvider is fishaudio, but fishAudioApiKey is empty; elevenlabs key is present
     expect(
       resolveSttProvider({
@@ -76,7 +77,14 @@ describe('speechToText provider resolution & strict key guards', () => {
         apiKey: 'sk-openai',
         ttsProvider: 'minimax',
       }),
-    ).toBe('browser');
+    ).toBeNull();
+  });
+
+  it('waits for an explicit API choice when restoring a system-recognition preference', async () => {
+    const previous = { sttProvider: 'browser' as const, elevenLabsApiKey: 'test-key' };
+    expect(resolveSttProvider(previous)).toBeNull();
+    await expect(startStt('zh-CN', {}, previous)).rejects.toThrow('选择通话语音转文字平台');
+    expect(resolveSttProvider({ ...previous, sttProvider: 'elevenlabs' })).toBe('elevenlabs');
   });
 });
 

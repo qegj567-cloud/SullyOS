@@ -27,9 +27,6 @@
     <link rel="icon" type="image/png" href="./icons/jellyfish-192.png?v=38b1adde1d" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/jellyfish-180.png?v=38b1adde1d" />
 
-    <!-- KaTeX CSS for Math Rendering -->
-    <link rel="stylesheet" href="https://unpkg.com/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous" media="print" onload="this.media='all'">
-
     <script src="%BASE_URL%vendor/tailwind-3.4.17.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600&family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+SC:wght@400;500;700;900&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;500;600;700&family=Shippori+Mincho:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Ma+Shan+Zheng&family=Long+Cang&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
     <script>
@@ -348,16 +345,12 @@
         var ua = navigator.userAgent || '';
         var gecko = /\bGecko\/\d/i.test(ua) && !/\blike Gecko\b/i.test(ua);
         var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
-        if (gecko || reduced) document.documentElement.setAttribute('data-reduced-blur', '');
+        // 「减弱模糊」开关（键名与 utils/blurPolicy.ts 的 REDUCED_BLUR_PREF_KEY 相同）：在首屏之前读，冷启动不先画一帧毛玻璃。
+        var user = false;
+        try { user = localStorage.getItem('sullyos_reduced_blur_v1') === '1'; } catch (e) {}
+        if (user || gecko || reduced) document.documentElement.setAttribute('data-reduced-blur', '');
       })();
     </script>
-  <script type="importmap">
-{
-  "imports": {
-    "katex": "https://esm.sh/katex@0.16.9"
-  }
-}
-</script>
 </head>
   <body>
     <div id="root"></div>

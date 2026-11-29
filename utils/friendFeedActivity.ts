@@ -1,9 +1,13 @@
 import type {FriendFeedState, FriendPost} from './friendFeed';
 import {followsFriendPost} from './friendFeedGraph';
+import {packageHas} from './iosPackage';
 export interface FriendNotice {id:string; charId:string; postId:string; createdAt:number; done?:boolean; lease?:{id:string;until:number}}
 export interface FriendWeiboBinding {ownerId:string; uid:string; enabled:boolean; generation:string; since:number; initialized?:boolean; page?:number|null}
 export interface FriendWeiboStream {circleId:string; since:number; initialized?:boolean; cursor?:string|null; enabled:boolean; generation:string}
 export function syncedPostEnabled(feed:FriendFeedState,post:FriendPost) {
+    // iOS 安装包不带微博接入（docs/ios-package.md）：同步、导入或转发来的微博内容都不显示、不给角色读、不能互动。
+    // 绑定与帖子原样保存，备份导回网页版照常可用。
+    if(post.source?.platform==='weibo' && !packageHas('weibo'))return false;
     if(!post.synced)return true;
     return post.authorId.startsWith('weibo:') ? feed.weiboStreams?.some(s=>s.circleId===post.circleId && s.enabled)===true
         : feed.weiboBindings?.some(b=>b.ownerId===post.authorId && b.uid===post.source?.accountId && b.enabled)===true;
