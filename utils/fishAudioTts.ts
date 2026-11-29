@@ -16,7 +16,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { hashTtsParams, getCachedTts, saveCachedTts } from './ttsCache';
 import { normalizeApiKey } from './minimaxApiKey';
 import { getProxyWorkerUrl } from './proxyWorker';
-import type { TtsResult } from './minimaxTts';
+import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
 import { isStaticWebDeployment } from './staticWebDeployment';
 
 const FISH_PROXY_PATH = '/api/fishaudio/tts';
@@ -353,7 +353,7 @@ export async function synthesizeSpeechFishDetailed(
   text: string,
   char: CharacterProfile,
   apiConfig: APIConfig,
-  options?: { languageBoost?: string; groupId?: string; emotion?: string },
+  options?: TtsSynthesisOptions,
 ): Promise<TtsResult> {
   const apiKey = resolveFishAudioApiKey(apiConfig);
   if (!apiKey) throw new Error('缺少鱼声 Fish Audio API Key');
@@ -403,13 +403,13 @@ export async function synthesizeSpeechFishDetailed(
     format: payload.format,
     prosody: payload.prosody,
   });
-  const cached = await getCachedTts(cacheKey);
+  const cached = await getCachedTts(cacheKey, options?.messageLookup);
   if (cached) {
     return { url: URL.createObjectURL(cached), blob: cached };
   }
 
   const blob = await fishFetchAudio(payload, apiKey, model);
-  saveCachedTts(cacheKey, blob).catch(() => { /* ignore */ });
+  if (!options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* ignore */ });
   return { url: URL.createObjectURL(blob), blob };
 }
 

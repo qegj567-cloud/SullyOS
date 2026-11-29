@@ -9,7 +9,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { APIConfig, CharacterProfile } from '../types';
 import { normalizeApiKey } from './minimaxApiKey';
 import { hashTtsParams, getCachedTts, saveCachedTts } from './ttsCache';
-import type { TtsResult } from './minimaxTts';
+import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
 import { normalizeVoiceTags } from './sanitize';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { isStaticWebDeployment } from './staticWebDeployment';
@@ -298,7 +298,7 @@ export async function synthesizeSpeechElevenLabsDetailed(
   text: string,
   char: CharacterProfile,
   apiConfig: APIConfig,
-  options?: { languageBoost?: string; groupId?: string; emotion?: string },
+  options?: TtsSynthesisOptions,
 ): Promise<TtsResult> {
   const apiKey = resolveElevenLabsApiKey(apiConfig);
   if (!apiKey) throw new Error('缺少 ElevenLabs API Key');
@@ -318,7 +318,7 @@ export async function synthesizeSpeechElevenLabsDetailed(
     output_format: ELEVENLABS_OUTPUT_FORMAT,
     ...payload,
   });
-  const cached = await getCachedTts(cacheKey);
+  const cached = await getCachedTts(cacheKey, options?.messageLookup);
   if (cached) return { url: URL.createObjectURL(cached), blob: cached };
 
   console.log('[elevenlabs] TTS', {
@@ -328,7 +328,7 @@ export async function synthesizeSpeechElevenLabsDetailed(
     language_code: payload.language_code || 'auto',
   });
   const blob = await elevenLabsFetchAudio(voiceId, apiKey, payload);
-  saveCachedTts(cacheKey, blob).catch(() => { /* cache failure must not block playback */ });
+  if (!options?.messageLookup) saveCachedTts(cacheKey, blob).catch(() => { /* cache failure must not block playback */ });
   return { url: URL.createObjectURL(blob), blob };
 }
 
