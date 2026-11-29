@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, X } from '@phosphor-icons/react';
+import { ArrowLeft, Phone, X } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
 export type CompanionToolPage = 'home' | 'camera' | 'services' | 'outing' | 'debug';
@@ -9,12 +9,13 @@ interface Props {
   close(): void;
   children: React.ReactNode;
   floating?: boolean;
+  toolDetail?: boolean;
   toolPage?: CompanionToolPage;
   dismissTools?(): void;
   focusTarget?: React.RefObject<HTMLElement>;
 }
 
-export function CompanionDialog({ title, close, children, floating = false, toolPage, dismissTools, focusTarget }: Props) {
+export function CompanionDialog({ title, close, children, floating = false, toolDetail = false, toolPage, dismissTools, focusTarget }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const lastPage = useRef<CompanionToolPage>();
@@ -45,13 +46,14 @@ export function CompanionDialog({ title, close, children, floating = false, tool
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }}>
     <header>
+      {toolPage === 'home' && <span className="companion-menu-ribbon" aria-hidden="true"><Phone size={19} weight="bold"/></span>}
       {toolPage !== 'home' && <button type="button" onClick={close} aria-label="返回"><ArrowLeft size={21}/></button>}
       <h2>{title}</h2>
       {toolPage && <button type="button" className="companion-tools-close" onClick={dismissTools} aria-label="回到通话"><X size={20}/></button>}
     </header>
     <div className="companion-sheet-content" ref={content}>{children}</div>
   </div>;
-  if (toolPage || floating) return <div className={toolPage ? 'companion-tools-scrim' : 'companion-scrim'} onClick={event => {
+  if (toolPage || toolDetail || floating) return <div className={toolPage || toolDetail ? 'companion-tools-scrim' : 'companion-scrim'} onClick={event => {
     if (event.target === event.currentTarget) (dismissTools || close)();
   }}>{dialog}</div>;
   return dialog;

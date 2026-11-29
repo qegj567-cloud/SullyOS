@@ -1,16 +1,14 @@
 import type { CompanionVideoApiConfig } from '../../types';
-import { companionVideoDirectEndpoint, companionVideoEndpoint } from './videoProviders';
+import { companionVideoDirectEndpoint, videoNeedsOwnEndpoint } from './videoProviders';
 
 type VideoAddress = Pick<CompanionVideoApiConfig, 'baseUrl'>;
 
 /** Describe the same route used by both the sample and real video requests. */
-export function companionVideoRouteLabel(api: VideoAddress, origin = typeof window !== 'undefined' ? window.location.origin : '') {
+export function companionVideoRouteLabel(api: VideoAddress) {
   try {
-    const endpoint = companionVideoEndpoint(api, origin), target = new URL(endpoint);
-    if (endpoint === companionVideoDirectEndpoint(api)) return `浏览器 → ${target.hostname}（不经应用 Worker）`;
-    const local = origin && target.origin === new URL(origin).origin;
-    return `浏览器 → ${local ? '本机转发' : `应用主代理 ${target.hostname}`} → 火山套餐接口`;
-  } catch { return '地址或应用主代理配置无效，请检查后再测试'; }
+    if (videoNeedsOwnEndpoint(api.baseUrl)) return '需要自配跨域地址，当前仅本机预览';
+    return `浏览器 → ${new URL(api.baseUrl).host}（不经应用 Worker）`;
+  } catch { return '填写视频接口地址后显示'; }
 }
 
 /** An empty request checks CORS without submitting media or starting inference.
@@ -42,7 +40,7 @@ export async function testCompanionVideoDirect(api: VideoAddress & Pick<Companio
     void response.body?.cancel().catch(() => {});
     return {
       summary: `直连响应可读（HTTP ${response.status}），仅表示浏览器能读取响应`,
-      detail: '本次发送空请求，未提交视频、未指定模型。400 / 401 等错误也可用于检查跨域，但不代表 Key、额度或视频功能可用；请再点击「测试视频 API」。套餐的实际视频路径仍以上方显示为准，不会因这次检查自动切换。',
+      detail: '本次发送空请求，未提交视频、未指定模型。400 / 401 等错误也可用于检查跨域，但不代表 Key、额度或视频功能可用。请用样片核对画面内容。',
     };
   } catch (error) {
     signal.throwIfAborted();

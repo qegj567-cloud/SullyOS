@@ -22,7 +22,7 @@ function commit(control: RolePlacementControl, draft: CallRolePlacement) {
 export const RolePlacementTouchLock = React.createContext<React.RefObject<boolean> | null>(null);
 // WebGL places the model before rasterization, so dragging can reveal pixels
 // that were outside the previous frame. CSS layers use the same gesture pivot.
-export const ModelPlacement = React.createContext<React.MutableRefObject<{ pose: CallRolePlacement; corner: boolean }> | null>(null);
+export const ModelPlacement = React.createContext<React.MutableRefObject<CallRolePlacement> | null>(null);
 function cssPose(value: CallRolePlacement) {
   return `translate(${value.x}cqw, ${value.y}cqh) rotate(${value.angle}deg) scale(${value.scale})`;
 }
@@ -37,20 +37,19 @@ type Pair = {
 };
 
 /** The touch surface stays fixed while only its character layer moves. */
-export function RolePlacementLayer({ control, children, className = '', view, label, sceneModel = false, corner = false }: {
+export function RolePlacementLayer({ control, children, className = '', view, label, sceneModel = false }: {
   control: RolePlacementControl; children: React.ReactNode; className?: string; view?: string; label?: string;
-  sceneModel?: boolean; corner?: boolean;
+  sceneModel?: boolean;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const pair = useRef<Pair>();
   const latest = useRef<CallRolePlacement>();
   const multiTouch = useRef(false);
   const value = latest.current ?? control.value;
-  const modelPlacement = useRef({ pose: value, corner });
-  modelPlacement.current.pose = value;
-  modelPlacement.current.corner = corner;
+  const modelPlacement = useRef(value);
+  modelPlacement.current = value;
   const paint = (pose: CallRolePlacement) => {
-    modelPlacement.current.pose = pose;
+    modelPlacement.current = pose;
     if (!sceneModel && layer.current) layer.current.style.transform = cssPose(pose);
   };
   const cancel = () => { pair.current = undefined; latest.current = undefined; paint(control.value); };
@@ -67,8 +66,8 @@ export function RolePlacementLayer({ control, children, className = '', view, la
     const item = layer.current;
     pair.current = {
       ids: touches.map(t => t.identifier), points: touches.map(t => ({ x: t.clientX, y: t.clientY })),
-      pivot: { x: rect.left + item.offsetLeft + item.offsetWidth * (sceneModel && corner ? .7 : .5) + value.x * rect.width / 100,
-        y: rect.top + item.offsetTop + item.offsetHeight * (sceneModel && corner ? .65 : .5) + value.y * rect.height / 100 },
+      pivot: { x: rect.left + item.offsetLeft + item.offsetWidth / 2 + value.x * rect.width / 100,
+        y: rect.top + item.offsetTop + item.offsetHeight / 2 + value.y * rect.height / 100 },
       initial: value, width: rect.width, height: rect.height,
     };
   };

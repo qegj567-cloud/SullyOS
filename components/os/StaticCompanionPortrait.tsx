@@ -87,7 +87,7 @@ const StaticCompanionPortrait: React.FC<StaticCompanionPortraitProps> = ({
           const durationMs = Date.now() - pointer.startedAt;
           if (!isAvatarTouchGesture(pointer.maxDistance, durationMs, true)) return;
           const rect = event.currentTarget.getBoundingClientRect();
-          const stageRect = (callTouchLock ? event.currentTarget.closest('.call-placement-host') : event.currentTarget.parentElement)?.getBoundingClientRect() || rect;
+          const stageRect = (callTouchLock ? event.currentTarget.closest('[data-call-touch-surface]') ?? event.currentTarget.closest('.call-placement-host') : event.currentTarget.parentElement)?.getBoundingClientRect() || rect;
           const portraitX = Math.max(0, Math.min(1, callTouchLock
             ? event.nativeEvent.offsetX / Math.max(1, event.currentTarget.clientWidth)
             : (event.clientX - rect.left) / Math.max(1, rect.width)));

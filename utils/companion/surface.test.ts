@@ -377,11 +377,14 @@ it('keeps the same live preview through recording, analysis failure and retry; c
   const stage = host.querySelector<HTMLElement>('.companion-stage')!;
   const scene = stage.querySelector<HTMLElement>('.companion-scene')!;
   const video = scene.querySelector('video')!;
+  const characterLayer = scene.querySelector<HTMLElement>('.companion-foreground')!;
+  const placement = characterLayer.style.transform;
   expect(scene.querySelector('.companion-call-background')).toBeTruthy();
   await click('开启镜头');
   Object.defineProperties(video, { videoWidth: { configurable: true, value: 1280 }, videoHeight: { configurable: true, value: 720 } });
   await act(async () => video.dispatchEvent(new Event('resize')));
-  expect(scene.style.getPropertyValue('--camera-aspect')).toBe(String(1280 / 720));
+  expect(scene.querySelector('.companion-foreground')).toBe(characterLayer);
+  expect(characterLayer.style.transform).toBe(placement);
   expect(video.srcObject).toBe(stream); expect(video.classList.contains('is-on')).toBe(true);
   expect(createCompanionClipRecorder).toHaveBeenCalledWith(stream, expect.any(AbortSignal));
   const loop = vi.mocked(startCompanionVideoLoop).mock.calls.at(-1)![0];
@@ -466,17 +469,17 @@ it('opens the setup guide without generating, and stops a live turn before navig
   await act(async () => root.render(React.createElement(CompanionSurface, { ...props, navigateSetup, api: { companionQuickReply: true },
     requestFactory: () => ({ quick, prepare: async (_: any, a: any) => a, full: async () => 'a′' }),
   })));
-  await click('同行设置'); await click('连接与服务'); await click('接入说明与连接测试');
+  await click('同行设置'); await click('连接与服务'); await click('语音识别');
   expect(host.querySelector('[role=dialog]')).toBeTruthy();
-  expect(host.textContent).toContain('豆包流式语音识别 2.0');
+  expect(host.querySelector('[role=dialog] select')?.textContent).toContain('豆包流式语音识别');
   expect(quick).not.toHaveBeenCalled();
-  await click('返回连接与服务'); await click('回到通话');
+  await click('返回'); await click('回到通话');
   await act(async () => {
     const input = host.querySelector('input')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'A');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await click('发送'); await click('同行设置'); await click('连接与服务'); await click('接入说明与连接测试'); await click('去配置识图 API');
+  await click('发送'); await click('同行设置'); await click('连接与服务'); await click('视频理解'); await click('去配置识图 API');
   expect(signal?.aborted).toBe(true);
   expect(navigateSetup).toHaveBeenCalledWith('vision', 'c');
   await act(async () => later.resolve('旧轮的答案'));
@@ -491,7 +494,10 @@ it('shows onboarding once, links to system settings and opens no capture devices
   await render();
   expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('开始同行');
   await act(async () => [...host.querySelectorAll('.companion-services button')].find(el => el.textContent?.includes('视频理解'))!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  expect(navigateSetup).toHaveBeenCalledWith('video', 'c');
+  expect(navigateSetup).not.toHaveBeenCalled();
+  expect(host.querySelector('[aria-label="视频 API Key"]')).toBeTruthy();
+  expect(host.querySelector('[aria-label="豆包语音 API Key"]')).toBeNull();
+  await click('返回'); await click('进入同行');
   await act(async () => root.render(null)); await render();
   expect(host.querySelector('[role=dialog]')).toBeNull();
   expect(host.querySelector('.companion-services')).toBeNull();
@@ -507,8 +513,9 @@ it('counts only fixed role-camera actions and keeps both lenses independent whil
   await click('关闭角色镜头'); await click('同行设置'); await click('镜头与形象');
   const select = host.querySelector<HTMLSelectElement>('[aria-label="角色镜头形象"]')!;
   await act(async () => { select.value = 'chibi'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-  const layout = [...host.querySelectorAll('select')].find(item => [...item.options].some(option => option.value === 'columns'))!;
-  await act(async () => { layout.value = 'columns'; layout.dispatchEvent(new Event('change', { bubbles: true })); });
+  const layout = host.querySelector<HTMLInputElement>('input[name="companion-layout"][value="columns"]')!;
+  await act(async () => layout.click());
+  expect(layout.checked).toBe(true);
   await click('沉浸式表演');
   await click('回到通话');
   const idle = host.querySelector<HTMLSelectElement>('.companion-actions select[aria-label="自动续聊"]')!;
@@ -539,7 +546,8 @@ it.each([
   const voice = [...services.querySelectorAll('button')].find(button => button.textContent?.startsWith('角色语音'))!;
   expect(voice.textContent).toContain(label);
   await act(async () => voice.click());
-  expect(navigateSetup).toHaveBeenCalledWith('voice', 'c');
+  expect(navigateSetup).not.toHaveBeenCalled();
+  expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('角色语音');
 });
 
 it('downloads and favorites the already played translation without another synthesis', async () => {
@@ -610,5 +618,6 @@ it('links a missing Doubao key directly to STT settings on tap', async () => {
   expect(navigateSetup).not.toHaveBeenCalled();
   expect(host.querySelector('[role=dialog]')).toBeNull();
   await click('语音识别设置');
-  expect(navigateSetup).toHaveBeenCalledWith('stt', 'c');
+  expect(navigateSetup).not.toHaveBeenCalled();
+  expect(host.querySelector('[aria-label="豆包语音 API Key"]')).toBeTruthy();
 });

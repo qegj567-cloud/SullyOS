@@ -19,7 +19,7 @@ async function probe(api: Endpoint, body: object, signal: AbortSignal, char?: Ch
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('请填写有效的 HTTP(S) API 地址');
   if (!api.model.trim()) throw new Error('请填写模型 ID');
   const response = await safeFetchJson(endpoint ?? `${api.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST', signal, ...(endpoint === companionVideoEndpoint(COMPANION_VIDEO_PROVIDERS.minimax) ? { redirect: 'error' as const } : {}),
+    method: 'POST', signal, ...(endpoint ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey}` },
     body: JSON.stringify({ model: api.model, ...body }),
   }, 0, 60_000, { appId: 'companion', appName: '同行', charId: char?.id, charName: char?.name, purpose: '测试连接' });

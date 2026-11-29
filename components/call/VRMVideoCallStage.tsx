@@ -331,7 +331,8 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       const durationMs = Math.max(0, window.performance.now() - pointer.startedAt);
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
       const nonce = Date.now() + Math.random();
-      screenTouch.current = rolePlacement ? { nonce, normalizedX: screenX / rect.width, normalizedY: screenY / rect.height } : undefined;
+      const surface = event.currentTarget.closest('[data-call-touch-surface]')?.getBoundingClientRect() ?? rect;
+      screenTouch.current = rolePlacement ? { nonce, normalizedX: (event.clientX - surface.left) / surface.width, normalizedY: (event.clientY - surface.top) / surface.height } : undefined;
       setTouchRequest({
         nonce,
         x,
@@ -479,7 +480,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       {hasRenderableAvatar ? (
         <div
           ref={stageBoxRef}
-          className="absolute inset-0 touch-none"
+          className="call-model-plane absolute inset-0 touch-none"
           style={{
             animation: companionMode
               ? 'companion-stage-fade 180ms ease-out both'

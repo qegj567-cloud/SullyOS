@@ -8,12 +8,11 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setProxyWorkerUrlOv
 const signal = () => new AbortController().signal;
 
 it('describes the real video route for regular Ark, GLM, the plan and a user proxy', () => {
-  const origin = 'https://test.friedsully.com';
-  expect(companionVideoRouteLabel(COMPANION_VIDEO_PROVIDERS.doubao, origin)).toBe('浏览器 → ark.cn-beijing.volces.com（不经应用 Worker）');
-  expect(companionVideoRouteLabel(COMPANION_VIDEO_PROVIDERS.zhipu, origin)).toBe('浏览器 → open.bigmodel.cn（不经应用 Worker）');
-  expect(companionVideoRouteLabel(COMPANION_ARK_PLAN, 'http://127.0.0.1:5175')).toContain('本机转发');
+  expect(companionVideoRouteLabel(COMPANION_VIDEO_PROVIDERS.doubao)).toContain('ark.cn-beijing.volces.com');
+  expect(companionVideoRouteLabel(COMPANION_VIDEO_PROVIDERS.zhipu)).toContain('自配跨域地址');
+  expect(companionVideoRouteLabel(COMPANION_ARK_PLAN)).toContain('仅本机预览');
   setProxyWorkerUrlOverride('https://custom-proxy.example/relay');
-  expect(companionVideoRouteLabel(COMPANION_ARK_PLAN, origin)).toBe('浏览器 → 应用主代理 custom-proxy.example → 火山套餐接口');
+  expect(companionVideoRouteLabel({ baseUrl: 'https://my-endpoint.test/v1' })).toContain('my-endpoint.test');
 });
 
 it('checks the official plan directly with an empty request, never the application proxy or media API', async () => {

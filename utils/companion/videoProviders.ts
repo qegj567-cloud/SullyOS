@@ -1,6 +1,5 @@
 import type { APIConfig, CompanionVideoApiConfig } from '../../types';
 import { normalizeApiBaseUrl, normalizeApiCredential } from '../apiConfigNormalize';
-import { getProxyWorkerUrl } from '../proxyWorker';
 
 export type CompanionVideoProvider = NonNullable<CompanionVideoApiConfig['provider']>;
 export const COMPANION_ARK_PLAN = {
@@ -13,18 +12,19 @@ export function isCompanionArkPlan(baseUrl: string) {
 export function companionVideoDirectEndpoint(api: Pick<CompanionVideoApiConfig, 'baseUrl'>) {
   return `${api.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`;
 }
-export function companionVideoEndpoint(api: Pick<CompanionVideoApiConfig, 'baseUrl'>, origin = typeof window !== 'undefined' ? window.location.origin : '') {
-  const direct = companionVideoDirectEndpoint(api);
-  if (!isCompanionArkPlan(api.baseUrl) || !origin) return direct;
-  const page = new URL(origin);
-  if (['127.0.0.1', 'localhost', '[::1]'].includes(page.hostname)) {
-    return `${page.origin}/api/companion/ark-plan/chat/completions`;
-  }
-  const proxy = new URL(getProxyWorkerUrl());
-  if (proxy.protocol !== 'https:' || proxy.username || proxy.password || proxy.search || proxy.hash) {
-    throw new Error('豆包套餐视频需要 HTTPS 应用主代理，请检查设置中的网络代理地址');
-  }
-  return `${proxy.href.replace(/\/+$/, '')}/api/companion/ark-plan/chat/completions`;
+/** Saved presets that previously needed a relay stay visible for migration, without sending clips. */
+export function videoNeedsOwnEndpoint(baseUrl: string) {
+  try {
+    const url = new URL(baseUrl);
+    const address = normalizeApiBaseUrl(url.origin + url.pathname);
+    return isCompanionArkPlan(address) || address === COMPANION_VIDEO_PROVIDERS.zhipu.baseUrl
+      || url.hostname === 'proxy.friedsully.com';
+  } catch { return false; }
+}
+
+export function companionVideoEndpoint(api: Pick<CompanionVideoApiConfig, 'baseUrl'>) {
+  if (videoNeedsOwnEndpoint(api.baseUrl)) throw new Error('此官方接口需要自配跨域地址，请打开视频理解设置。');
+  return companionVideoDirectEndpoint(api);
 }
 // Official contracts checked 2026-11-17. Defaults are editable, never model capability detection.
 export const COMPANION_VIDEO_PROVIDERS = {

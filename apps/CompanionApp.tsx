@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, CaretRight, Camera, CameraSlash, Microphone, MicrophoneSlash, PhoneDisconnect, SpeakerHigh, SpeakerSlash, Stop, Timer, Wrench, ClockCounterClockwise, Waveform, Translate, VideoCamera, PlugsConnected, SlidersHorizontal } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowUp, CaretRight, Camera, CameraSlash, Microphone, MicrophoneSlash, PhoneDisconnect, SpeakerHigh, SpeakerSlash, Stop, Timer, Wrench, ClockCounterClockwise, Waveform, Translate, VideoCamera, PlugsConnected, SlidersHorizontal, SunHorizon, User } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import type { APIConfig, CharacterProfile, RealtimeConfig, UserProfile } from '../types';
 import { CompanionSession, type CompanionLine, type CompanionPorts, type IdleConversationSeconds } from '../utils/companion/session';
@@ -10,7 +10,7 @@ import { CompanionMicMeter } from '../components/companion/CompanionMicMeter';
 import { canUseDoubaoListening, startDoubaoListening } from '../utils/companion/doubaoListening';
 import { observeCompanionVideo, observationText, companionVideoReady, type CompanionImageMode, type CompanionObservation } from '../utils/companion/vision';
 import { createCompanionClipRecorder, startCompanionVideoLoop } from '../utils/companion/capture';
-import { domesticMiniMaxVideoKey, resolveCompanionVideoApi } from '../utils/companion/videoProviders';
+import { domesticMiniMaxVideoKey, resolveCompanionVideoApi, videoNeedsOwnEndpoint } from '../utils/companion/videoProviders';
 import { canSynthesizeSpeech } from '../utils/ttsRouter';
 import { resolveContextRangeMode, clampManualContextLimit } from '../utils/chatContextRange';
 import { CompanionDebugStore } from '../utils/companion/debug';
@@ -33,7 +33,7 @@ import { trackEvent } from '../utils/analytics';
 import { CompanionDialog, type CompanionToolPage } from '../components/companion/CompanionDialog';
 import { CompanionReplyProgress } from '../components/companion/CompanionReplyProgress';
 import { CompanionVideoStatus } from '../components/companion/CompanionVideoStatus';
-import { CompanionSetupGuide } from '../components/companion/CompanionSetupGuide';
+import { CompanionSetupGuide, serviceTitles, type CompanionService } from '../components/companion/CompanionSetupGuide';
 import { companionDialogueReady, openCompanionSetupTarget, type CompanionSetupTarget } from '../utils/companion/setup';
 import './companion.css';
 import { useCallComposerViewport } from '../components/call/useCallComposerViewport';
@@ -53,6 +53,7 @@ export interface CompanionSurfaceProps {
   foreground?: boolean;
   onRetentionChange?(retain: boolean): void;
   navigateSetup?(target: CompanionSetupTarget, charId?: string): void;
+  saveServiceConfig?(patch: Partial<APIConfig>): void;
   saveQuickReply?(enabled: boolean): void;
   saveBargeIn?(enabled: boolean): void;
   saveLanguage?(charId: string, language: string): void;
@@ -65,7 +66,9 @@ export interface CompanionSurfaceProps {
   videoObserver?: typeof observeCompanionVideo;
 }
 
-export function CompanionSurface({ characters, user, api, realtimeConfig, close, foreground = true, onRetentionChange, navigateSetup, saveQuickReply, saveBargeIn, saveLanguage, savePlacement, onArchived, editAvatar, playSample, initialView = 'call', introKey = 'sully_companion_intro_v1', requestFactory = createCompanionRequests, videoObserver = observeCompanionVideo }: CompanionSurfaceProps) {
+export function CompanionSurface({ characters, user, api: storedApi, saveServiceConfig, realtimeConfig, close, foreground = true, onRetentionChange, navigateSetup, saveQuickReply, saveBargeIn, saveLanguage, savePlacement, onArchived, editAvatar, playSample, initialView = 'call', introKey = 'sully_companion_intro_v1', requestFactory = createCompanionRequests, videoObserver = observeCompanionVideo }: CompanionSurfaceProps) {
+  const [previewConfig, setPreviewConfig] = useState<Partial<APIConfig>>({});
+  const api = saveServiceConfig ? storedApi : { ...storedApi, ...previewConfig };
   const [charId, setCharId] = useState(characters[0]?.id || '');
   const callViewport = useCallComposerViewport(foreground);
   const archivedRef = useRef(onArchived); archivedRef.current = onArchived;
@@ -122,7 +125,12 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
     returnFocus.current = null;
   }, [settings]);
   const [avatarSettings, setAvatarSettings] = useState(false);
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [service, setService] = useState<CompanionService | null>(null);
+  const [lastService, setLastService] = useState<CompanionService | null>(null);
+  const serviceTrigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!service && lastService) serviceTrigger.current?.focus({ preventScroll: true });
+  }, [service, lastService]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [debug] = useState(() => new CompanionDebugStore());
   const [lines, setLines] = useState<CompanionLine[]>([]);
@@ -138,8 +146,6 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
   const [layout, setLayout] = useState<keyof typeof layouts>('overlay');
   const [cameraMain, setCameraMain] = useState(false);
   const [idleSeconds, setIdleSeconds] = useState<IdleConversationSeconds>(0);
-  const dualView = camera && roleCamera.view !== 'off';
-  const [cameraAspect, setCameraAspect] = useState(0);
   const idleBackground = useBlobRefUrl(!camera && roleCamera.enabled ? char?.videoCallBackground : undefined);
   const [localQuickReply, setLocalQuickReply] = useState(api.companionQuickReply === true);
   const quickEnabled = saveQuickReply ? api.companionQuickReply === true : localQuickReply;
@@ -158,19 +164,6 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
   const [analysisClip, setAnalysisClip] = useState<{ from: number; to: number }>();
   const [imageMode, setImageMode] = useState<CompanionImageMode>('none');
   const videoRef = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const syncFrame = () => {
-      if (video.videoWidth && video.videoHeight) setCameraAspect(video.videoWidth / video.videoHeight);
-    };
-    video.addEventListener('loadedmetadata', syncFrame);
-    video.addEventListener('resize', syncFrame);
-    return () => {
-      video.removeEventListener('loadedmetadata', syncFrame);
-      video.removeEventListener('resize', syncFrame);
-    };
-  }, []);
   const mediaRef = useRef<MediaStream>();
   const cameraGeneration = useRef(0);
   const observationRef = useRef<CompanionObservation>();
@@ -196,7 +189,7 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
     mediaRef.current?.getTracks().forEach(track => track.stop()); mediaRef.current = undefined;
     observationRef.current = undefined;
     if (videoRef.current) videoRef.current.srcObject = null;
-    setCamera(false); setCameraAspect(0); setCameraPending(false); setObservation(undefined); setObserving(false);
+    setCamera(false); setCameraPending(false); setObservation(undefined); setObserving(false);
     setCameraLabel('');
     setAnalysisPaused(false); setAnalysisProblem(''); setAnalysisClip(undefined);
   };
@@ -341,28 +334,31 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
   }, [camera, analysisPaused, charId, videoApi, api.visionApi, imageMode, videoObserver]);
 
   const openService = (target: CompanionSetupTarget) => {
+    if (target === 'video' || target === 'stt' || target === 'voice') {
+      setService(target); setLastService(target); return;
+    }
+    if (!navigateSetup) { setError('请在主应用打开此设置。'); return; }
     if (introOpen) dismissIntro();
-    if (!navigateSetup) { setSetupOpen(true); return; }
-    endOuting(); session.current = undefined; setSetupOpen(false); setSettings(null);
+    endOuting(); session.current = undefined; setService(null); setSettings(null);
     navigateSetup(target, char?.id);
   };
   const cameraSettingLink = (label: string) => <button type="button" className="companion-error-action" onClick={event => {
     cameraHintTrigger.current = event.currentTarget;
     setSettings('camera');
   }}>{label}</button>;
-  const serviceLinks = <nav className="companion-services" aria-label="服务设置">
+  const serviceLinks = <nav className="companion-tool-list companion-services" aria-label="服务设置">
     {([
-      [char?.dialogueApi ? 'character' : 'api', '对话模型', companionDialogueReady(api, char) ? '已配置' : '待设置'],
-      ['video', '视频理解', companionVideoReady(videoApi) ? '已配置' : '可选'],
-      ['stt', '语音识别', useDoubao ? '豆包' : canListen ? '浏览器' : '待设置'],
-      ['voice', '角色语音', ttsName],
-    ] as const).map(([target, label, detail]) => <button type="button" key={target} onClick={() => openService(target)}>
-      {label}<small>{detail}</small><CaretRight size={15}/></button>)}
+      ['video', VideoCamera, videoApi && videoNeedsOwnEndpoint(videoApi.baseUrl) ? '需自配地址' : companionVideoReady(videoApi) ? '已配置' : '待配置'],
+      ['stt', Microphone, useDoubao ? '豆包' : canListen ? '浏览器' : '待配置'],
+      ['voice', SpeakerHigh, ttsName],
+    ] as const).map(([target, Icon, detail]) => <button type="button" key={target} ref={lastService === target ? serviceTrigger : undefined}
+      aria-label={serviceTitles[target]} className="companion-tool-row" onClick={() => openService(target)}>
+      <Icon size={20} aria-hidden="true"/><strong>{serviceTitles[target]}</strong><small>{detail}</small><CaretRight size={16} aria-hidden="true"/></button>)}
   </nav>;
   const busyTalking = latest?.role === 'assistant' && latest.status === 'speaking';
   const publicStatus = busyTalking ? '正在说话' : /接话|准备|继续想|生成/.test(status) ? '正在想'
     : listening ? '正在聆听' : status === '已停下，听你说' ? '已停下' : status;
-  const overlay = introOpen || !!settings || historyOpen || setupOpen || avatarSettings;
+  const overlay = introOpen || !!settings || historyOpen || !!service || avatarSettings;
   const sessionFactory = useRef(ensureSession);
   sessionFactory.current = ensureSession;
   useEffect(() => {
@@ -387,12 +383,12 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
         <div className="companion-head-tools"><button type="button" className="companion-log-entry" aria-label="历史记录" onClick={() => { setHistoryOpen(true); trackEvent('打开通话记录'); }}><ClockCounterClockwise size={17}/><span>历史</span></button>
         <button type="button" ref={wrench} aria-label="同行设置" title="通话工具" onClick={() => setSettings('home')}><Wrench size={21}/></button></div>
       </header>
-      <div className="companion-stage" data-layout={dualView ? layout : 'overlay'} data-camera-main={cameraMain} data-camera={camera ? 'on' : 'off'} data-vision={analysisPaused ? 'paused' : observing ? 'analyzing' : 'idle'}>
-        <div className="companion-scene" style={camera && cameraAspect ? { '--camera-aspect': cameraAspect } as React.CSSProperties : undefined}>
+      <div className="companion-stage" data-layout={roleCamera.view === 'off' ? 'overlay' : layout} data-camera-main={cameraMain} data-camera={camera ? 'on' : 'off'} data-vision={analysisPaused ? 'paused' : observing ? 'analyzing' : 'idle'}>
+        <div className="companion-scene">
           {idleBackground && !camera && roleCamera.enabled && <img className="companion-call-background" src={idleBackground} alt=""/>}
           <video ref={videoRef} muted playsInline aria-label="摄像头实时画面" className={camera || cameraPending ? 'is-on' : ''}/>
           <div className="companion-role-pane">{foreground && char && roleCamera.view !== 'off' && !avatarSettings && <RolePlacementLayer key={char.id} control={placement}
-            sceneModel={roleCamera.view === 'model' && char.videoAvatar?.format === 'live2d'} corner={dualView && layout === 'overlay'}
+            sceneModel={roleCamera.view === 'model' && char.videoAvatar?.format === 'live2d'}
             className="companion-foreground" view={roleCamera.view} label="角色画面">
               <CompanionCharacterView key={char.id} char={char} view={roleCamera.view} immersive={immersive}
                 direction={latest?.role === 'assistant' && latest.status !== 'interrupted' ? latest.performance : undefined}
@@ -446,21 +442,20 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
         </div>
       </footer>
     </div>
-    {foreground && introOpen && <CompanionDialog title="开始同行" close={dismissIntro}>
-      <p>选一个角色就能用文字交谈。想让对方听你说话、看见街景，可以在这里接入需要的服务。配置视频理解后，开启自己的镜头会把短片发给所选服务。</p>
+    {foreground && introOpen && !service && <CompanionDialog title="开始同行" toolDetail close={dismissIntro}>
+      <p>想让角色看街景、听你说话，可以在这里选配。</p>
       {serviceLinks}
       {!char && <button className="companion-link" onClick={() => openService('character')}>添加同行角色</button>}
       <button type="button" className="companion-primary" onClick={dismissIntro}>进入同行</button>
     </CompanionDialog>}
-    {foreground && settings && !setupOpen && !avatarSettings && !historyOpen && <CompanionDialog toolPage={settings}
+    {foreground && settings && !service && !avatarSettings && !historyOpen && <CompanionDialog toolPage={settings}
       title={{ home: '通话工具', camera: '镜头与形象', services: '连接与服务', outing: '亮屏与暂离', debug: '回复与调试' }[settings]}
       close={settings === 'home' || cameraHintTrigger.current ? closeTools : () => setSettings('home')} dismissTools={closeTools}
       focusTarget={settings === 'camera' && cameraHintTrigger.current ? cameraSelect : undefined}>
       {settings === 'home' && <>
-        <section className="companion-tool-group"><h3>交谈偏好</h3>
-          <div className="companion-tool-list">
+        <section aria-label="交谈偏好" className="companion-call-preferences">
             <label className="companion-tool-row"><Waveform size={22} aria-hidden="true"/>
-              <span className="companion-tool-copy"><strong>插话打断</strong><small id="companion-interrupt-hint">{bargeIn ? '开口时，角色会停下来听你说' : '插话会留到角色说完后发送'}</small></span>
+              <span className="companion-tool-copy"><strong>插话打断</strong><small id="companion-interrupt-hint">{bargeIn ? '开口即打断' : '等角色说完'}</small></span>
               <input aria-label="插话打断" aria-describedby="companion-interrupt-hint" className="companion-switch" type="checkbox" checked={bargeIn} onChange={event => {
                 if (saveBargeIn) saveBargeIn(event.target.checked); else setLocalBargeIn(event.target.checked);
               }}/>
@@ -473,21 +468,18 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
                 trackEvent('设置通话语音语种', { 语种: voiceLanguageAnalyticsValue(value) });
               }}>{VOICE_LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.value ? option.label : '关闭'}</option>)}</select><CaretRight aria-hidden="true" size={15}/></span>
             </label>
-          </div>
         </section>
-        <section className="companion-tool-group"><h3>设备与服务</h3>
-          <nav className="companion-tool-list" aria-label="设备与服务">
+          <nav className="companion-tool-list companion-menu-index" aria-label="设备与服务">
             <button type="button" aria-label="镜头与形象" data-tool="camera" className="companion-tool-row" onClick={() => setSettings('camera')}>
-              <VideoCamera size={22}/><span className="companion-tool-copy"><strong>镜头与形象</strong><small>摄像头来源、角色外观</small></span><CaretRight size={17}/>
+              <VideoCamera size={22} aria-hidden="true"/><span className="companion-tool-copy"><strong>镜头与形象</strong></span><small>{layouts[layout]}</small><CaretRight size={17} aria-hidden="true"/>
             </button>
             <button type="button" aria-label="连接与服务" data-tool="services" className="companion-tool-row" onClick={() => setSettings('services')}>
-              <PlugsConnected size={22}/><span className="companion-tool-copy"><strong>连接与服务</strong><small>对话、视频与语音 API</small></span><CaretRight size={17}/>
+              <PlugsConnected size={22} aria-hidden="true"/><span className="companion-tool-copy"><strong>连接与服务</strong></span><small>视频与语音</small><CaretRight size={17} aria-hidden="true"/>
             </button>
             <button type="button" aria-label="亮屏与暂离" data-tool="outing" className="companion-tool-row" onClick={() => setSettings('outing')}>
-              <SlidersHorizontal size={22}/><span className="companion-tool-copy"><strong>亮屏与暂离</strong><small>本次同行的屏幕和后台行为</small></span><CaretRight size={17}/>
+              <SunHorizon size={22} aria-hidden="true"/><span className="companion-tool-copy"><strong>亮屏与暂离</strong></span><CaretRight size={17} aria-hidden="true"/>
             </button>
           </nav>
-        </section>
         <button type="button" data-tool="debug" className="companion-tool-advanced" onClick={() => setSettings('debug')}>
           <SlidersHorizontal size={18}/>回复与调试<CaretRight size={15}/>
         </button>
@@ -502,13 +494,15 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
       </div></section>}
       {settings === 'camera' && <>
         <section><h3>双镜头布局</h3>
-          <label className="companion-option">画面布局<select value={layout} onChange={event => {
-            const next = event.target.value as keyof typeof layouts;
-            if (!Object.hasOwn(layouts, next)) return;
-            setLayout(next); trackEvent('切换同行画面布局', { 布局: layouts[next] });
-          }}>
-            {Object.entries(layouts).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-          </select></label>
+          <div className="companion-layout-picker" role="radiogroup" aria-label="画面布局">
+            {(Object.keys(layouts) as (keyof typeof layouts)[]).map(value =>
+              <label key={value}>
+                <input type="radio" name="companion-layout" value={value} checked={layout === value}
+                  onChange={() => { setLayout(value); trackEvent('切换同行画面布局', { 布局: layouts[value] }); }}/>
+                <span aria-hidden="true" className="companion-layout-diagram" data-layout={value}><User size={12} weight="fill"/></span>
+                <span>{layouts[value]}</span>
+              </label>)}
+          </div>
           {layout === 'pip' && <label className="companion-option">主画面<select value={cameraMain ? 'camera' : 'role'} onChange={event => setCameraMain(event.target.value === 'camera')}>
             <option value="role">角色</option><option value="camera">我的镜头</option>
           </select></label>}
@@ -526,10 +520,7 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
           session.current?.interrupt('切换摄像头'); stopCamera(); setCameraDeviceId(deviceId); setError('');
         }}/></section>
       </>}
-      {settings === 'services' && <>
-        <section><h3>服务设置</h3>{serviceLinks}<p>打开系统设置会结束本次同行。角色语音支持鱼声 Fish Audio、MiniMax 和 ElevenLabs。</p></section>
-        <button className="companion-link" onClick={() => setSetupOpen(true)}>接入说明与连接测试</button>
-      </>}
+      {settings === 'services' && serviceLinks}
       {settings === 'debug' && <><section><h3>回复方式</h3>
         <label className="companion-option">短接话 a<input type="checkbox" checked={quickEnabled} onChange={event => {
           if (saveQuickReply) saveQuickReply(event.target.checked); else setLocalQuickReply(event.target.checked);
@@ -550,19 +541,22 @@ export function CompanionSurface({ characters, user, api, realtimeConfig, close,
     {foreground && avatarSettings && char && <React.Suspense fallback={<div className="companion-settings" role="status">正在打开角色形象…</div>}>
       <AvatarSettings key={char.id} char={char} placement={placement} close={() => setAvatarSettings(false)}/>
     </React.Suspense>}
-    {foreground && setupOpen && <CompanionSetupGuide char={char} api={api} backLabel={settings === 'services' ? '返回连接与服务' : '返回同行'} beforeTest={stopAll} imageMode={imageMode} changeImageMode={mode => {
-      stopAll(); session.current = undefined; debug.clear(); setImageMode(mode); setStatus('截图方式已更新，可重新开启同行');
-    }} canListen={canListenContinuously()} close={() => setSetupOpen(false)} navigate={target => {
-      if (navigateSetup) openService(target);
-      else { setSetupOpen(false); setError('此模拟页只预览通话。请在主应用打开系统设置。'); }
-    }}/>}
+    {foreground && service && <CompanionDialog key={service} title={serviceTitles[service]} toolDetail close={() => setService(null)}>
+      <CompanionSetupGuide service={service} char={char} api={api} beforeTest={stopAll} imageMode={imageMode} changeImageMode={mode => {
+        stopAll(); session.current = undefined; debug.clear(); setImageMode(mode); setStatus('截图方式已更新，可重新开启同行');
+      }} canListen={canListenContinuously()} navigate={openService} save={patch => {
+        stopAll(); session.current = undefined; debug.clear();
+        if (saveServiceConfig) saveServiceConfig(patch);
+        else setPreviewConfig(previous => ({ ...previous, ...patch }));
+      }}/>
+    </CompanionDialog>}
   </section>;
 }
 
 export default function CompanionApp(props: Pick<CompanionSurfaceProps, 'foreground' | 'onRetentionChange'>) {
   const { characters, groups, userProfile, apiConfig, updateApiConfig, updateCharacter, memoryPalaceConfig, realtimeConfig, closeApp, openApp } = useOS();
   const charactersRef = useRef(characters); charactersRef.current = characters;
-  return <CompanionSurface {...props} editAvatar characters={characters} user={userProfile} api={apiConfig} realtimeConfig={realtimeConfig} close={closeApp}
+  return <CompanionSurface {...props} editAvatar saveServiceConfig={updateApiConfig} characters={characters} user={userProfile} api={apiConfig} realtimeConfig={realtimeConfig} close={closeApp}
     navigateSetup={(target, charId) => openCompanionSetupTarget(target, charId, openApp)}
     onArchived={(id, role, phase) => {
       const char = charactersRef.current.find(item => item.id === id);

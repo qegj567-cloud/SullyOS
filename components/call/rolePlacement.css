@@ -1,5 +1,13 @@
 .call-placement-host { position: absolute; inset: 0; container-type: size; touch-action: none; }
 .call-placement-content { position: absolute; inset: 0; transform-origin: center; }
+/* Only the live call uses this reference plane. The controls and feedback stay
+   on the visible panel; changing the amount of chat space only crops the art. */
+.sully-video-stage-shell .call-model-plane,
+.sully-video-stage-shell .call-role-only > .call-placement-host,
+.sully-video-stage-shell [data-avatar-format] > .call-placement-host {
+  inset: 35% 0 auto; translate: 0 -35%;
+  height: min(125cqw, 55cqh);
+}
 .call-placement-settings { min-width: 0; font-size: 14px; }
 .call-placement-settings summary { display: list-item; padding: 12px 0; min-height: 44px; cursor: pointer; font-weight: 600; }
 .call-placement-settings p { margin: 0 0 8px; font-size: 12px; }

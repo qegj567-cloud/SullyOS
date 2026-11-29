@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const browser = await chromium.launch({ channel: process.env.FISHING_BROWSER_CHANNEL || 'msedge', headless: true });
 try {
-  const page = await browser.newPage({ viewport: { width: 412, height: 820 }, hasTouch: true });
+  const page = await browser.newPage({ viewport: { width: 412, height: 820 }, hasTouch: true, reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   await page.goto(new URL('/test/fixtures/companion-camera.html?view=scene', process.env.BASE_URL || 'http://127.0.0.1:5220').href);
   const button = name => page.getByRole('button', { name, exact: true });
   await button('进入同行').click();
-  await button('开启镜头').click();
   const cameraSettings = async () => { await button('同行设置').click(); await button('镜头与形象').click(); };
+  const video = page.locator('.companion-scene video');
+  const portrait = page.locator('.companion-foreground img');
+  await portrait.first().evaluate(el => el.decode());
+  const portraitBox = await portrait.first().boundingBox();
+  await button('开启镜头').click();
+  await page.waitForFunction(() => document.querySelector('.companion-scene video').videoWidth > 0);
+  assert.deepEqual(await portrait.first().boundingBox(), portraitBox, 'the actual portrait keeps its screen position and size');
   await cameraSettings();
   await page.getByLabel('角色镜头形象', { exact: true }).selectOption('model');
   await page.getByLabel('沉浸式表演', { exact: true }).check();
@@ -19,7 +27,7 @@ try {
   await canvas.waitFor({ timeout: 120_000 });
   await canvas.evaluate(el => { window.walkTestCanvas = el; el.style.backgroundColor = '#ff00ff'; });
   const pixels = async () => {
-    const png = (await canvas.screenshot()).toString('base64');
+    const png = (await canvas.screenshot({style: '.companion-lenses, .companion-scene-status, .companion-retry {visibility:hidden}'})).toString('base64');
     return page.evaluate(async bytes => {
       const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + bytes)).blob());
       const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
@@ -36,33 +44,51 @@ try {
   };
   const before = await pixels();
   assert.ok(before.n > 100, 'model rendered');
-  const drag = async (x, y) => page.locator('.call-placement-host').evaluate((el, [offsetX, offsetY]) => {
+  const drag = async (x, y, scale = 1) => page.locator('.call-placement-host').evaluate((el, [offsetX, offsetY, scale]) => {
     const box = el.getBoundingClientRect();
     const event = (type, dx, dy) => {
-      const points = [.60, .75].map((x, i) => new Touch({ identifier: i + 1, target: el,
-        clientX: box.x + (x + dx) * box.width, clientY: box.y + (.65 + dy) * box.height }));
+      const spread = type === 'touchstart' ? 1 : scale;
+      const points = [-.075, .075].map((x, i) => new Touch({ identifier: i + 1, target: el,
+        clientX: box.x + (.675 + x * spread + dx) * box.width, clientY: box.y + (.65 + dy) * box.height }));
       el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : points, changedTouches: points }));
     };
     event('touchstart', 0, 0); event('touchmove', offsetX, offsetY); event('touchend', offsetX, offsetY);
-  }, [x, y]);
-  await drag(.30, .15);
+  }, [x, y, scale]);
+  await drag(.55, .35);
   await page.waitForTimeout(160);
   const clipped = await pixels();
   assert.ok(clipped.n < before.n * .85, 'character actually extends outside the frame');
-  await drag(-.50, -.30);
+  await drag(-.55, -.35);
   await page.waitForTimeout(200);
   const moved = await pixels();
-  assert.ok(moved.x < before.x - .10 && moved.y < before.y - .06, 'visible model follows both axes: ' + JSON.stringify({ before, moved }));
+  assert.ok(Math.abs(moved.x - before.x) < .04 && Math.abs(moved.y - before.y) < .04,
+    'the model returns to its starting point: ' + JSON.stringify({ before, clipped, moved }));
   assert.ok(moved.n >= before.n * .9, 'previously clipped pixels return without resetting the model');
+  await drag(.06, -.03, .75);
+  await page.waitForTimeout(200);
+  const composed = await pixels();
+  assert.ok(composed.n < moved.n * .75, 'the pinch visibly scales down the rendered model');
+  const reference = await canvas.boundingBox();
+  await button('关闭镜头').click();
+  const cameraOff = await pixels();
+  assert.deepEqual(await canvas.boundingBox(), reference);
+  assert.ok(Math.abs(cameraOff.x - composed.x) < .03 && Math.abs(cameraOff.y - composed.y) < .03
+    && Math.abs(cameraOff.n / composed.n - 1) < .07, 'switching the camera preserves rendered model pixels');
+  await button('开启镜头').click();
   for (const layout of ['rows', 'columns', 'pip', 'overlay']) {
-    await cameraSettings(); await page.getByLabel('画面布局').selectOption(layout);
+    await cameraSettings(); await page.locator('input[name=companion-layout][value=' + layout + ']').check();
     if (layout === 'pip') await page.getByLabel('主画面').selectOption('camera');
     await button('回到通话').click();
     assert.equal(await canvas.evaluate(el => el === window.walkTestCanvas), true);
-    const role = await canvas.boundingBox(), video = await page.locator('.companion-scene video').boundingBox();
-    if (layout === 'rows') assert.ok(role.y + role.height <= video.y + 2);
-    if (layout === 'columns') assert.ok(role.x + role.width <= video.x + 2);
-    if (layout === 'pip') assert.ok(role.width < video.width * .4);
+    const role = await page.locator('.companion-role-pane').boundingBox(), street = await video.boundingBox();
+    if (layout === 'rows') assert.ok(role.y + role.height <= street.y + 2);
+    if (layout === 'columns') assert.ok(role.x + role.width <= street.x + 2);
+    if (layout === 'pip') assert.ok(role.width < street.width * .4);
+    const frame = await canvas.boundingBox();
+    assert.equal(frame.width, reference.width); assert.equal(frame.height, reference.height);
+    await button('关闭镜头').click();
+    assert.deepEqual(await canvas.boundingBox(), frame, 'turning the camera off keeps the composition in ' + layout);
+    await button('开启镜头').click();
   }
   const stage = page.locator('.companion-stage'), controls = page.locator('.companion-actions');
   const originalStage = await stage.boundingBox(), originalControls = await controls.boundingBox();
@@ -78,7 +104,7 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-live2d-last-action]')?.getAttribute('data-live2d-last-action')?.includes('expression-4'));
   assert.equal(await page.locator('.companion-caption p').first().textContent(), '这是固定示例回复。');
   assert.deepEqual(errors, []);
-  console.log('Live2D rendered and moved, four layouts reused the canvas, keyboard preserved the scene.', { before, moved });
+  console.log('Portrait and Live2D framing across camera toggles and four layouts; keyboard and model actions verified.', { portraitBox, reference, composed, cameraOff });
 } finally {
   await browser.close();
 }

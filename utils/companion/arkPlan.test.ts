@@ -1,22 +1,20 @@
 import { afterEach, expect, it } from 'vitest';
-import { COMPANION_ARK_PLAN, companionVideoEndpoint } from './videoProviders';
+import { COMPANION_ARK_PLAN, COMPANION_VIDEO_PROVIDERS, companionVideoEndpoint } from './videoProviders';
+import { companionVideoReady } from './vision';
 import { setProxyWorkerUrlOverride } from '../proxyWorker';
 
 afterEach(() => setProxyWorkerUrlOverride(null));
 
-it('uses the local relay on localhost and the selected main proxy online only for the exact official plan endpoint', () => {
-  const plan = { baseUrl: COMPANION_ARK_PLAN.baseUrl };
-  expect(companionVideoEndpoint(plan, 'http://127.0.0.1:5175')).toBe('http://127.0.0.1:5175/api/companion/ark-plan/chat/completions');
-  expect(companionVideoEndpoint(plan, 'https://test.friedsully.com')).toBe('https://proxy.friedsully.com/api/companion/ark-plan/chat/completions');
-  setProxyWorkerUrlOverride('https://my-proxy.example/relay');
-  expect(companionVideoEndpoint(plan, 'https://sully.example')).toBe('https://my-proxy.example/relay/api/companion/ark-plan/chat/completions');
-  for (const baseUrl of ['https://ark.cn-beijing.volces.com/api/v3', 'https://ark.cn-beijing.volces.com.evil.test/api/plan/v3', 'https://custom.test/v1']) {
-    expect(companionVideoEndpoint({ baseUrl }, 'http://127.0.0.1:5175')).toBe(`${baseUrl}/chat/completions`);
-    expect(companionVideoEndpoint({ baseUrl }, 'https://test.friedsully.com')).toBe(`${baseUrl}/chat/completions`);
+it('keeps previous unsupported official endpoints preview-only, with no implicit relay', () => {
+  for (const preset of [COMPANION_ARK_PLAN, COMPANION_VIDEO_PROVIDERS.zhipu, { baseUrl: 'https://proxy.friedsully.com/api/companion/ark-plan', model: 'legacy' }]) {
+    expect(companionVideoReady({ ...preset, apiKey: 'old' })).toBe(false);
+    expect(() => companionVideoEndpoint(preset)).toThrow('自配跨域地址');
   }
 });
 
-it.each(['http://proxy.example', 'https://key@proxy.example', 'https://proxy.example/?target=other', 'https://proxy.example/#secret'])('refuses unsafe relay configuration %s', proxy => {
-  setProxyWorkerUrlOverride(proxy);
-  expect(() => companionVideoEndpoint({ baseUrl: COMPANION_ARK_PLAN.baseUrl }, 'https://test.friedsully.com')).toThrow('HTTPS');
+it('always sends allowed video to the selected address even with a configured main proxy', () => {
+  setProxyWorkerUrlOverride('https://my-proxy.example/relay');
+  for (const baseUrl of [COMPANION_VIDEO_PROVIDERS.doubao.baseUrl, COMPANION_VIDEO_PROVIDERS.minimax.baseUrl, 'https://custom.test/v1']) {
+    expect(companionVideoEndpoint({ baseUrl })).toBe(baseUrl + '/chat/completions');
+  }
 });

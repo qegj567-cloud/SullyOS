@@ -1,12 +1,12 @@
 import type { CompanionVideoApiConfig, VisionApiConfig } from '../../types';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { blobDataUrl, extractCompanionFrames, MAX_CLIP_BYTES, type CompanionClip, type CompanionFrame } from './capture';
-import { companionVideoEndpoint, isOfficialCompanionMiniMax, videoRequestParameters } from './videoProviders';
+import { companionVideoEndpoint, videoNeedsOwnEndpoint, videoRequestParameters } from './videoProviders';
 
 export type CompanionImageMode = 'none' | 'direct' | 'helper';
 export interface CompanionObservation { text: string; from: number; to: number; frames?: CompanionFrame[]; imageNote?: string }
 export const companionVideoReady = (api?: CompanionVideoApiConfig): api is CompanionVideoApiConfig =>
-  !!api?.baseUrl?.trim() && !!api.model?.trim();
+  !!api?.baseUrl?.trim() && !!api.model?.trim() && !videoNeedsOwnEndpoint(api.baseUrl);
 
 export function observationText(observation?: CompanionObservation, now = Date.now()) {
   if (!observation) return '尚无可靠视频描述。不要假装看见；涉及物体细节时请用户描述或稍等。';
@@ -38,7 +38,7 @@ export async function observeCompanionVideo(clip: CompanionClip, api: CompanionV
   const videoUrl = await blobDataUrl(clip.blob, signal);
   signal.throwIfAborted();
   const response = await safeFetchJson(companionVideoEndpoint(api), {
-    method: 'POST', signal, ...(isOfficialCompanionMiniMax(api) ? { redirect: 'error' as const } : {}),
+    method: 'POST', signal, redirect: 'error', credentials: 'omit',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey}` },
     body: JSON.stringify({ model: api.model, stream: false, ...videoRequestParameters(api),
       messages: [{ role: 'user', content: [

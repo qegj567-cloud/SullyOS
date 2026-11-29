@@ -1534,17 +1534,17 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
         };
         // First placement must snap to saved framing, never lerp down from Pixi scale=1.
         let lastPose: CallRolePlacement | undefined;
-        let lastCorner = false, lastWidth = 0, lastHeight = 0;
+        let lastWidth = 0, lastHeight = 0;
         app.ticker.add(() => {
           if (placement && app) {
-            const { pose, corner } = placement.current;
+            const pose = placement.current;
             const { width, height } = app.screen;
-            if (pose !== lastPose || corner !== lastCorner || width !== lastWidth || height !== lastHeight) {
+            if (pose !== lastPose || width !== lastWidth || height !== lastHeight) {
               app.stage.pivot.set(width / 2, height / 2);
-              app.stage.position.set(width * ((corner ? .7 : .5) + pose.x / 100), height * ((corner ? .65 : .5) + pose.y / 100));
-              app.stage.scale.set(pose.scale * (corner ? .65 : 1));
+              app.stage.position.set(width * (.5 + pose.x / 100), height * (.5 + pose.y / 100));
+              app.stage.scale.set(pose.scale);
               app.stage.angle = pose.angle;
-              lastPose = pose; lastCorner = corner; lastWidth = width; lastHeight = height;
+              lastPose = pose; lastWidth = width; lastHeight = height;
             }
           }
           updateStage(!revealed);
