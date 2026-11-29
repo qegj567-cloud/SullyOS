@@ -8,6 +8,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
+        // 后台播放只靠 Info.plist 的 UIBackgroundModes audio，这里不设 AVAudioSession：
+        // 网页 <audio> 的音频会话由 WebKit 自己管，应用设的 category 对它不生效，切换时反而可能打断网页里正在放的声音。
         return true
     }
 
