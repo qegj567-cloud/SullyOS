@@ -541,8 +541,19 @@ export const ContextBuilder = {
      *
      * 如果 char 已经和 user 处于"一起听"状态，隐藏 join / join_and_add 选项 —
      * 防止 LLM 重复插"加入"卡片。
+     *
+     * canAddToPlaylist=false（本地导入的文件、iOS 包）时只留 join：收进歌单要网易云歌曲 id，
+     * 判断见 MusicContext.canAddSongToCharPlaylist。
      */
-    buildMusicActionGuide: (isListeningTogether?: boolean): string => {
+    buildMusicActionGuide: (isListeningTogether?: boolean, canAddToPlaylist: boolean = true): string => {
+        if (!canAddToPlaylist) {
+            if (isListeningTogether) return '';
+            return `### 【音乐互动工具】
+如果你真的想回应对方正在听的这首歌，可以在这一轮**最多一次**插入 \`[[MUSIC_ACTION:join]]\`（放在文本任意位置，会被自动替换为卡片），表示"我也一起听这首"（会亮出"一起听"状态，直到歌曲结束 / 暂停 / 对方主动结束才解除）。
+
+这是偶尔才用的工具，不是每首歌都要回应。绝大多数时候什么都不做、安静陪着才是最自然的反应；只有当你**真的**被这首歌打动、或它恰好贴合此刻的对话气氛时，再插一次卡。不要把它当成"对方在听歌"的默认回礼。
+`;
+        }
         // 把"加入歌单"那段说明抽出来 — 两种状态都用同一份
         const addUsage = `**加入歌单的语法**（如果用 \`add\` 系列）：
   - \`[[MUSIC_ACTION:add]]\` — 默认放进你的第一个歌单

@@ -2,6 +2,8 @@
 
 入口：音乐 App（`apps/MusicApp.tsx`）、全局播放上下文（`context/MusicContext.tsx`）、中心代理 Worker `/netease/*`（`worker/index.js`）。多上游扩容步骤见 [`notes/music-scaling.md`](../notes/music-scaling.md)。
 
+iOS 安装包不启用网易云音源，只有[本地音乐](./local-music.md)，拦截位置见文末「iOS 安装包」。
+
 ## 链路分工
 
 - 浏览器将请求发往当前生效的代理 Worker（`POST /netease/<action>`，登录凭据放请求头 `X-Netease-Cookie`），由 Worker 转成 GET 参数转发给部署在 Vercel / Deno Deploy 等平台上的 `api-enhanced` 实例。
@@ -36,3 +38,18 @@
 
 - `normalizeCookie`：裸填令牌值时自动补 `MUSIC_U=` 前缀；若用户从浏览器开发者工具整段复制了含多字段的 Cookie 串（如 `NMTID=...; MUSIC_U=...; __csrf=...`），识别到 `MUSIC_U=` 键值对后原样保留整串，不重复叠加前缀，同时让上游能一并利用其中的 `NMTID` 与 `__csrf`。
 - 音乐 App「设置 → 诊断（搜索晴天）」同时探测 `/netease/search` 与 `/netease/song/url`，防止出现「搜歌通但拿播放直链被风控」时诊断面板误报一切正常。
+
+## iOS 安装包
+
+iOS 包不带网易云音源（审核指南 5.2.3，见 [`ios-package.md`](./ios-package.md)），判断统一用 `packageHas('neteaseMusic')`，落在这几处：
+
+| 位置 | iOS 包里的行为 |
+| --- | --- |
+| `musicApi.call` / `musicApi._raw` | 直接报错，不发请求，也不取本地缓存里的旧结果；所有网易云接口都从这里出去 |
+| `MusicProvider` 的账号判定 | 按未登录处理，不查登录态和喜欢列表；`cfg.cookie` 原样留着 |
+| `MusicProvider` 读播放队列 | 内存里跳过网易云歌，存着的那份不改 |
+| `getCharLyricSnippet`（`utils/charLyricCache.ts`） | 返回空，角色背景音不带歌词 |
+| `canAddSongToCharPlaylist` | 提示词里不给「收进歌单」，只留「一起听」 |
+| `apps/MusicApp.tsx` | 只有本地音乐页和播放页，搜索、设置、「我的」、角色音乐角落都不渲染 |
+
+从网页版备份带来的凭据、歌单、播放队列原样保留，导回网页版照常可用。回归测试：`utils/musicIosPackage.test.ts`。
