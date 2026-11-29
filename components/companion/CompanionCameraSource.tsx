@@ -3,8 +3,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CallChoice } from '../call/CallChoice';
 
 /** Device identities stay in this page, never in settings, prompts or telemetry. */
-export function CompanionCameraSource({ selected, active, activeLabel, change, selectRef }: {
-  selected: string; active: boolean; activeLabel: string; change: (id: string) => void;
+export function CompanionCameraSource({ selected, active, change, selectRef }: {
+  selected: string; active: boolean; change: (id: string) => void;
   selectRef?: React.Ref<HTMLElement>;
 }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -46,7 +46,6 @@ export function CompanionCameraSource({ selected, active, activeLabel, change, s
       </div>
       <button type="button" onClick={() => void refresh()} disabled={refreshing}>{refreshing ? '正在刷新' : '刷新设备'}</button>
     </div>
-    {active && <p role="status">当前输入：{activeLabel || '摄像头（浏览器未提供名称）'}</p>}
     {problem && <p role="status">{problem}</p>}
     <details><summary>使用 VTS / OBS 虚拟摄像头</summary>
       <p>先在 VTS 开启 Activate Virtual Webcam，或在 OBS 点击「启动虚拟摄像机」，然后刷新设备，选择 VTubeStudioCam 或 OBS Virtual Camera，再点「开启镜头」。切换来源会关闭当前镜头并停止本轮回复。</p>

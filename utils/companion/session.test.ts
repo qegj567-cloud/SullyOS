@@ -5,6 +5,27 @@ import { CompanionDebugStore } from './debug';
 const deferred = <T>() => { let resolve!: (value: T) => void; let reject!: (error: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
+it('regenerates only the last full reply with fresh context, preserving its id and the speech time', async () => {
+  let scene = '路口';
+  const prepare = vi.fn(async (_history: CompanionLine[]) => scene);
+  const full = vi.fn(async (text: string) => text);
+  const saved = vi.fn(async (line: CompanionLine) => line.dbId ?? line.id + 100);
+  let lines: CompanionLine[] = [];
+  const session = new CompanionSession({ quick: vi.fn(), prepare, full, play: async () => {}, saveLine: saved,
+    change(next) { lines = next; }, error: vi.fn() });
+  await session.send('这是哪里？', false, 'queue', undefined, 1200); await session.flushHistory();
+  const lastId = lines.at(-1)!.id;
+  scene = '新看到的招牌';
+  await session.regenerate(lastId); await session.flushHistory();
+  expect(prepare.mock.calls.at(-1)?.[0].map(line => line.text)).toEqual(['这是哪里？']);
+  expect(prepare).toHaveBeenLastCalledWith(expect.any(Array), expect.any(Promise), expect.any(AbortSignal), false, 100 + lastId);
+  expect(lines.map(line => line.text)).toEqual(['这是哪里？', scene]);
+  expect(saved.mock.calls.at(-1)?.[0]).toMatchObject({ id: lastId, dbId: 100 + lastId, cameraTimes: [1200] });
+  full.mockRejectedValueOnce(new Error('模拟生成失败'));
+  await session.regenerate(lastId);
+  expect(lines.at(-1)?.text).toBe(scene);
+});
+
 it.each([30, 60] as const)('continues after %i seconds of silence following each delivered full reply', async seconds => {
   vi.useFakeTimers();
   try {
@@ -22,7 +43,7 @@ it.each([30, 60] as const)('continues after %i seconds of silence following each
     session.speechEnded(); // A silent STT packet must not postpone the deadline.
     expect(full).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(full).toHaveBeenLastCalledWith(['出发吧', '看看那边。'], expect.any(AbortSignal), false, undefined, true);
+    expect(full).toHaveBeenLastCalledWith(['出发吧', '看看那边。'], expect.any(AbortSignal), false, undefined, true, undefined, undefined);
     session.speechStarted(false);
     await session.send('我想去那家店', false, 'queue');
     nextAudio.resolve(); await vi.advanceTimersByTimeAsync(180_000);
@@ -210,7 +231,7 @@ it('keeps performance cues on the displayed line and only carries spoken words i
   const session = new CompanionSession({ quick: async () => '[[AVATAR: emotion=sad]] 等等',
     prepare: async (_history, quick) => quick, full, play, change: lines => { displayed = lines; }, error: e => { throw e; } });
   await session.send('这件呢');
-  expect(full).toHaveBeenCalledWith('等等', expect.any(AbortSignal), true, undefined, false);
+  expect(full).toHaveBeenCalledWith('等等', expect.any(AbortSignal), true, undefined, false, undefined, [expect.any(Number)]);
   expect(play.mock.calls.map(args => args[0])).toEqual(['等等', '收到等等']);
   expect(displayed[1]).toMatchObject({ text: '等等', performance: { emotion: 'sad' } });
   expect(displayed[2]).toMatchObject({ heard: '收到等等', performance: { emotion: 'happy' } });

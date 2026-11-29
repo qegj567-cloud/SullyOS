@@ -96,6 +96,7 @@ export function normalizeApiConfig(config: APIConfig): APIConfig {
       resourceId: stt.resourceId === 'volc.seedasr.sauc.concurrent' ? 'volc.seedasr.sauc.concurrent' as const : 'volc.seedasr.sauc.duration' as const,
     } } : {}),
     companionDialogueApi: normalizeOptionalDialogueSlot(config.companionDialogueApi),
+    companionQuickApi: normalizeOptionalDialogueSlot(config.companionQuickApi),
     companionVideoProvider: videoIds.find(id => id === config.companionVideoProvider),
     companionTtsProvider: ['elevenlabs', 'minimax', 'fishaudio'].includes(config.companionTtsProvider ?? '') ? config.companionTtsProvider : undefined,
     companionSttProvider: ['settings', 'browser', 'doubao', 'elevenlabs', 'minimax', 'fishaudio'].includes(config.companionSttProvider ?? '') ? config.companionSttProvider : undefined,

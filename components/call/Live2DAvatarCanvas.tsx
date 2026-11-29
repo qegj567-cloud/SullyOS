@@ -1028,14 +1028,22 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           lastApplied[id] = next;
           lastFinal[id] = core.getParameterValueById(resolved);
         };
+        // The parameter table belongs to this loaded model. Cache misses too:
+        // custom rigs often lack several standard controls queried on every frame.
+        const parameterPresence = new Map<string, boolean>();
         const hasParameter = (id: string) => {
+          const cached = parameterPresence.get(id);
+          if (cached !== undefined) return cached;
+          let found = false;
           try {
-            for (let index = 0; index < core.getParameterCount(); index += 1) {
+            const count = core.getParameterCount(), resolved = resolveId(id);
+            for (let index = 0; index < count; index += 1) {
               const parameterId = core.getParameterId(index);
-              if (parameterId === resolveId(id) || parameterId?.isEqual?.(id)) return true;
+              if (parameterId === resolved || parameterId?.isEqual?.(id)) { found = true; break; }
             }
-          } catch { /* malformed optional parameters stay absent */ }
-          return false;
+          } catch { return false; }
+          parameterPresence.set(id, found);
+          return found;
         };
         const readParameter = (id: string): number | undefined => {
           if (!hasParameter(id)) return undefined;
@@ -1675,6 +1683,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           onPointerUp={event => finishTouchRegion(event, true)}
           onPointerCancel={event => finishTouchRegion(event, false)}
           data-testid="live2d-touch-region-editor"
+          data-placement-editor
           aria-label={`正在圈选${avatarTouchZoneToastLabel(touchRegionEditingZone)}触摸区域`}
         >
           <div

@@ -8,6 +8,7 @@ import referenceClipUrl from './reference-shapes.mp4?url';
 import { CompanionVoice } from './voice';
 import { startCompanionListening, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 import { startDoubaoListening } from './doubaoListening';
+import { speechEmotionNames } from './doubaoProtocol';
 
 export interface CompanionTestResult { summary: string; detail?: string }
 export type CompanionTestProgress = (message: string, diagnostics?: ListeningDiagnostics) => void;
@@ -123,12 +124,16 @@ export function testCompanionStt(config: CompanionSttConfig, signal: AbortSignal
     publish();
     const callbacks: ListeningCallbacks = {
       speech: () => {}, partial: text => { if (text) publish(`临时识别：${text}`); },
-      final: text => { if (text.trim()) finish(undefined, text.trim()); },
+      final: (text, tones) => {
+        if (!text.trim()) return;
+        const tone = tones?.map(item => speechEmotionNames[item.emotion]).join(' → ') || '本句未返回标签';
+        finish(undefined, config.provider === 'doubao' ? `${text.trim()}\n豆包估计的语气：${tone}` : text.trim());
+      },
       error: message => finish(new Error(message)),
       state: text => publish(`${text}；请说一句话后稍作停顿`),
       diagnostics: data => { diagnostics = data; publish(); },
     };
-    try { stop = config.provider === 'doubao' ? startDoubaoListening(config, callbacks) : startCompanionListening(callbacks); if (settled) stop(); }
+    try { stop = config.provider === 'doubao' ? startDoubaoListening(config, callbacks, { detectEmotion: true }) : startCompanionListening(callbacks); if (settled) stop(); }
     catch (error) { finish(error); }
   });
 }

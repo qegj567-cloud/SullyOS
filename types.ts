@@ -390,6 +390,9 @@ export interface APIConfig {
   companionStt?: CompanionSttConfig;
   /** When enabled, generate a short acknowledgement alongside full-context preparation. */
   companionQuickReply?: boolean;
+  companionKeepAwake?: boolean;
+  companionContinueAway?: boolean;
+  companionQuickApi?: DialogueApiConfig;
   /** Interrupt the current companion reply on new input. Older configurations default to true. */
   companionBargeIn?: boolean;
   /** 情绪 / 意识流评估副 API；全局共用，未配置时回退主对话 API。 */
@@ -825,6 +828,7 @@ export interface CallRolePlacement {
 }
 
 export interface CompanionAvatarConfig {
+  videoCallCameraChoice?: 'date' | 'chibi' | 'model';
   version: 1;
   /** Shared desktop/video visual source: model uses VRM/Live2D; upload/date use a flat portrait. */
   source: 'model' | 'upload' | 'date';

@@ -78,6 +78,7 @@ export function CompanionSetupGuide({ service, char, api, canListen, navigate, s
       })}
       {choice('browser', '浏览器识别', !follow && active === 'browser', () => save({ companionSttProvider: 'browser' }), canListen ? '连续听' : '本机不支持')}
       <button className="companion-link" onClick={() => navigate('stt', active)}>配置语音识别 ↗</button>
+      {active === 'doubao' && <p>豆包识别出的语气会随这句话发给角色。测试时可以看到识别结果。</p>}
       {(active === 'browser' || active === 'doubao') && <CompanionApiTest label="测试语音识别" description="说一句话并停顿，核对转写结果。" config={[active, api.companionStt]}
         disabled={active === 'browser' ? !canListen : !api.companionStt?.apiKey} begin={begin}
         run={(signal, progress) => testCompanionStt({ apiKey: '', resourceId: 'volc.seedasr.sauc.duration', ...api.companionStt, provider: active }, signal, progress)}/>}

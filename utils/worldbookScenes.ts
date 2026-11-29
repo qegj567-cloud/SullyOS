@@ -54,6 +54,7 @@ export const WORLDBOOK_SCENE_CATEGORIES = [
         id: 'offline', label: '线下在场', subs: [
             { id: 'offline.date', label: '见面' },
             { id: 'offline.call', label: '通话' },
+            { id: 'offline.outing', label: '同行' },
             { id: 'offline.home3d', label: '3D 小屋' },
             { id: 'offline.companion', label: '桌面陪伴' },
             { id: 'offline.room', label: '小小窝' },

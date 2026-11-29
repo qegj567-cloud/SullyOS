@@ -35,6 +35,7 @@ type Pair = {
   height: number;
   initial: CallRolePlacement;
 };
+const placementControls = 'button,input,textarea,select,summary,a,[contenteditable="true"],[data-placement-editor]';
 
 /** The touch surface stays fixed while only its character layer moves. */
 export function RolePlacementLayer({ control, children, className = '', view, label, sceneModel = false }: {
@@ -43,6 +44,7 @@ export function RolePlacementLayer({ control, children, className = '', view, la
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const pair = useRef<Pair>();
+  const mouse = useRef<{ id: number; x: number; y: number; width: number; height: number; initial: CallRolePlacement }>();
   const latest = useRef<CallRolePlacement>();
   const multiTouch = useRef(false);
   const value = latest.current ?? control.value;
@@ -52,11 +54,11 @@ export function RolePlacementLayer({ control, children, className = '', view, la
     modelPlacement.current = pose;
     if (!sceneModel && layer.current) layer.current.style.transform = cssPose(pose);
   };
-  const cancel = () => { pair.current = undefined; latest.current = undefined; paint(control.value); };
+  const cancel = () => { pair.current = undefined; mouse.current = undefined; latest.current = undefined; paint(control.value); };
   const sceneTouches = (event: React.TouchEvent<HTMLDivElement>) => Array.from(event.touches).filter(touch =>
-    touch.target instanceof Element && event.currentTarget.contains(touch.target) && !touch.target.closest('button,input,select,summary,a'));
+    touch.target instanceof Element && event.currentTarget.contains(touch.target) && !touch.target.closest(placementControls));
   const begin = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (pair.current || !layer.current) return;
+    if (pair.current || mouse.current || !layer.current) return;
     const touches = sceneTouches(event);
     if (touches.length === 1) multiTouch.current = false;
     if (touches.length !== 2) return;
@@ -96,7 +98,35 @@ export function RolePlacementLayer({ control, children, className = '', view, la
     pair.current = undefined;
     latest.current = undefined;
   };
-  return <div className="call-placement-host" onTouchStartCapture={begin} onTouchMoveCapture={move} onTouchEndCapture={end} onTouchCancelCapture={cancel}>
+  const beginMouse = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (event.pointerType !== 'mouse' || event.button !== 0 || pair.current || !(target instanceof Element) || target.closest(placementControls)) return;
+    const { width, height } = event.currentTarget.getBoundingClientRect();
+    if (!width || !height) return;
+    mouse.current = { id: event.pointerId, x: event.clientX, y: event.clientY, width, height, initial: value };
+    // Capture on the hit element so a stationary click still reaches portrait and model touch handlers.
+    target.setPointerCapture(event.pointerId);
+  };
+  const moveMouse = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = mouse.current;
+    if (!start || start.id !== event.pointerId) return;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y;
+    if (!latest.current && Math.hypot(dx, dy) <= 10) return; // Same tap slop as avatar touch.
+    latest.current = normalizePlacement({ ...start.initial, x: start.initial.x + dx * 100 / start.width, y: start.initial.y + dy * 100 / start.height });
+    paint(latest.current);
+  };
+  const endMouse = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (mouse.current?.id !== event.pointerId) return;
+    moveMouse(event);
+    mouse.current = undefined;
+    if (latest.current) commit(control, latest.current);
+    latest.current = undefined;
+  };
+  const cancelMouse = (event: React.PointerEvent<HTMLDivElement>) => { if (mouse.current?.id === event.pointerId) cancel(); };
+  return <div className="call-placement-host" onTouchStartCapture={begin} onTouchMoveCapture={move} onTouchEndCapture={end} onTouchCancelCapture={cancel}
+    onPointerDownCapture={beginMouse} onPointerMoveCapture={moveMouse} onPointerUpCapture={endMouse}
+    onPointerCancelCapture={cancelMouse} onLostPointerCapture={cancelMouse}
+    onDragStart={event => { if (mouse.current) event.preventDefault(); }}>
     <div className={'call-placement-content ' + className} data-view={view} aria-label={label} ref={layer}
       data-scene-model={sceneModel || undefined} style={{ transform: sceneModel ? undefined : cssPose(value) }}>
       <RolePlacementTouchLock.Provider value={multiTouch}><ModelPlacement.Provider value={sceneModel ? modelPlacement : null}>{children}</ModelPlacement.Provider></RolePlacementTouchLock.Provider>
@@ -111,6 +141,10 @@ const fields = [
   { key: 'angle', label: '旋转', unit: '°', factor: 1, min: -180, max: 180 },
 ] as const;
 
+export function ResetRolePlacement({ control }: { control: RolePlacementControl }) {
+  return <button className="companion-link" type="button" onClick={() => commit(control, DEFAULT_PLACEMENT)}>恢复默认构图</button>;
+}
+
 export function RolePlacementSettings({ control, expanded }: { control: RolePlacementControl; expanded?: boolean }) {
   const [draft, setDraft] = useState<CallRolePlacement>();
   const value = draft ?? control.value;
@@ -119,7 +153,7 @@ export function RolePlacementSettings({ control, expanded }: { control: RolePlac
     else setDraft(undefined);
   }}>
     <summary>角色构图</summary>
-    <p>两指一起移动角色，捏合调大小，转动调角度。</p>
+    <p>鼠标左键拖动角色。触屏用双指移动、缩放或旋转。</p>
     {fields.map(field => {
       const current = Math.round(value[field.key] * field.factor);
       return <label key={field.key}><span>{field.label}</span><input type="range" min={field.min} max={field.max} step="1"

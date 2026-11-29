@@ -12,6 +12,10 @@ import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { exportUserLocationSettings } from './userLocationBackup';
 import { HELP_HISTORY_KEY } from './sullyHelpBackup';
 import { DATE_STYLE_PRESETS } from './dateStylePresets';
+import { DB } from './db';
+import { outingWriter } from './companion/archive';
+import { isVisibleChatMessage } from './chatMessageVisibility';
+import { pickVoiceHydrationTargets } from './chatPerfHelpers';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -22,21 +26,46 @@ beforeEach(async () => {
     }
 });
 
+it('reopens recorded audio locally, and restores the transcript and camera timeline from portable backup', async () => {
+    const charId = 'voice-camera-archive', writer = outingWriter(charId, 'outing');
+    const voice = await DB.saveMessage({ charId, role: 'user', type: 'text', timestamp: 1500, content: '请听', metadata: { userVoice: 'recorded' } },
+        { originalText: '请听', blob: new Blob(['original microphone bytes'], { type: 'audio/wav' }) });
+    const observation = { text: '镜头扫过招牌', from: 1000, to: 2000 };
+    const clip = await writer.summary(observation);
+    expect(await writer.summary(observation)).toBe(clip);
+    expect(await (await DB.getMessageVoice(voice))?.blob?.text()).toBe('original microphone bytes');
+    const zip = await exportUserSpaces('full', 'current');
+    await DB.deleteMessages([voice, clip]); await importUserSpaces(await openBackupZip(zip));
+    const rows = await DB.getCompanionMessages(charId, 'outing');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ timestamp: 1000, metadata: { clipFrom: 1000, clipTo: 2000 } });
+    expect(rows[0].content).toContain('同行视频摘要'); expect(isVisibleChatMessage(rows[0], true)).toBe(true);
+    expect(await DB.getMessageVoice(voice)).toBeNull();
+    const messages = await DB.getMessagesByCharId(charId);
+    expect(pickVoiceHydrationTargets(messages.filter(m => m.role === 'user'), () => false, new Set()).map(m => m.id)).toEqual([voice]);
+    await DB.deleteMessages(rows.map(m => m.id));
+    expect(await DB.getCompanionMessages(charId)).toEqual([]);
+    expect((await DB.getMessagesByCharId(charId)).find(m => m.id === voice)?.content).toBe('请听');
+});
+
 it.each(['full', 'media_only', 'text_only'] as const)('round-trips independent character camera compositions through a %s backup', async mode => {
     const db = await openSpaceDB('default');
     const callPlacements = { video: { x: 18, y: 9, scale: 2, angle: -90 }, companion: { x: -2, y: 5, scale: 0.75, angle: 19 } };
-    const char = { id: 'framed', name: '演示', memories: [], companionAvatar: { version: 1, source: 'date', callPlacements } };
+    const char = { id: 'framed', name: '演示', memories: [], companionAvatar: { version: 1, source: 'date', videoCallCameraChoice: 'chibi', callPlacements } };
     await commitSpaceRows(db, { characters: [char] });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, 'current')).arrayBuffer());
     await commitSpaceRows(db, { characters: [{ ...char, companionAvatar: undefined }] });
     await importUserSpaces(zip);
     const restored = (await readSpaceStore(db, 'characters')).find(c => c.id === char.id);
     expect(restored.companionAvatar?.callPlacements).toEqual(callPlacements);
+    expect(restored.companionAvatar?.videoCallCameraChoice).toBe('chibi');
     });
 
 it('restores the companion selections and regional video profiles from an all-users backup', async () => {
     const settings = {
         companionDialogueApi: { baseUrl: 'https://chat.example/v1', model: 'demo', apiKey: 'local-test' },
+        companionKeepAwake: false, companionContinueAway: false, companionQuickReply: true,
+        companionQuickApi: { baseUrl: 'https://quick.example/v1', model: 'quick-demo', apiKey: 'quick-test' },
         companionSttProvider: 'elevenlabs', companionTtsProvider: 'fishaudio', companionVideoProvider: 'minimax-overseas',
         companionVideoProfiles: { 'minimax-overseas': { provider: 'minimax-overseas', baseUrl: 'https://api.minimax.io/v1', model: 'demo', apiKey: 'video-test' } },
     };

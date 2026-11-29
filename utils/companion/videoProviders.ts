@@ -1,5 +1,6 @@
 import type { APIConfig, CompanionVideoApiConfig } from '../../types';
 import { normalizeApiBaseUrl, normalizeApiCredential } from '../apiConfigNormalize';
+import { normalizeApiKey } from '../minimaxApiKey';
 
 export type CompanionVideoProvider = NonNullable<CompanionVideoApiConfig['provider']>;
 export const COMPANION_ARK_PLAN = {
@@ -82,7 +83,7 @@ export function selectedCompanionVideoConfig(config?: CompanionVideoApiConfig) {
 export function resolveCompanionVideoApi(config: CompanionVideoApiConfig | undefined, domesticKey: string, overseasKey = '') {
   const selected = selectedCompanionVideoConfig(config) ?? DEFAULT_COMPANION_VIDEO;
   if (!isOfficialCompanionMiniMax(selected)) return selected;
-  const apiKey = normalizeApiCredential(selected.apiKey) || (selected.provider === 'minimax-overseas' ? overseasKey : domesticKey);
+  const apiKey = normalizeApiKey(selected.apiKey || '') || normalizeApiKey(selected.provider === 'minimax-overseas' ? overseasKey : domesticKey);
   return apiKey ? { ...selected, apiKey } : undefined;
 }
 

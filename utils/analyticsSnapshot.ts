@@ -590,6 +590,9 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         语音合成: src.apiConfig.apiKey || src.apiConfig.minimaxApiKey || src.apiConfig.fishAudioApiKey || src.apiConfig.elevenLabsApiKey
             ? enumOrCustom(src.apiConfig.ttsProvider, TTS_PROVIDERS, 'minimax')
             : '没配',
+        同行保持亮屏: onOff(src.apiConfig.companionKeepAwake !== false),
+        同行暂离继续: onOff(src.apiConfig.companionContinueAway !== false),
+        同行独立接话线路: onOff(!!src.apiConfig.companionQuickApi),
         同行短接话: onOff(src.apiConfig.companionQuickReply === true),
         同行插话打断: onOff(src.apiConfig.companionBargeIn !== false),
         API线路预设数: bucketFewCount(src.apiPresetCount),

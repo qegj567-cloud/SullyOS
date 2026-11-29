@@ -16,6 +16,7 @@ it('isolates MiniMax regions and never sends the shared key to a custom URL', ()
   const domestic = videoProfile({} as any, 'minimax');
   const overseas = videoProfile({} as any, 'minimax-overseas');
   expect(resolveCompanionVideoApi(domestic, 'domestic-test', 'international-test')?.apiKey).toBe('domestic-test');
+  expect(resolveCompanionVideoApi(overseas, '', 'Bearer international-test')?.apiKey).toBe('international-test');
   expect(resolveCompanionVideoApi(overseas, 'domestic-test')).toBeUndefined();
   expect(resolveCompanionVideoApi(overseas, 'domestic-test', 'international-test')?.apiKey).toBe('international-test');
   expect(resolveCompanionVideoApi({ ...overseas, baseUrl: domestic.baseUrl }, 'domestic-test', 'international-test')?.apiKey).toBe('');

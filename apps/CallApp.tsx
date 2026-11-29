@@ -865,7 +865,11 @@ const CallApp: React.FC = () => {
   const vrmExpressionsRef = useRef<string[]>([]);
   const selectedChar = useMemo(() => characters.find(c => c.id === selectedCharId) || null, [characters, selectedCharId]);
   const userProfile = useMemo(() => selectedChar ? resolveCharacterUser(baseUserProfile, selectedChar) : baseUserProfile, [baseUserProfile, selectedChar]);
-  const roleCamera = useRoleCamera(selectedChar);
+  const roleCamera = useRoleCamera(selectedChar, next => {
+    if (selectedChar) updateCharacter(selectedChar.id, current => ({
+      companionAvatar: { version: 1, source: 'model', ...current.companionAvatar, videoCallCameraChoice: next === 'configured' ? undefined : next },
+    }));
+  });
   const placement = {
     value: normalizePlacement(selectedChar?.companionAvatar?.callPlacements?.video),
     save: (value: CallRolePlacement) => {

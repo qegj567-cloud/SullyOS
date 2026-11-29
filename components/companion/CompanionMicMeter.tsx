@@ -2,6 +2,26 @@ import React from 'react';
 import type { ListeningDiagnostics } from '../../utils/companion/listening';
 import './CompanionMicMeter.css';
 
+// Only the open diagnostic meter subscribes to the five audio packets per second.
+export class CompanionMicLevels {
+  private latest?: ListeningDiagnostics;
+  private events = new EventTarget();
+  snapshot = () => this.latest;
+  subscribe = (notify: () => void) => {
+    this.events.addEventListener('change', notify);
+    return () => this.events.removeEventListener('change', notify);
+  };
+  update = (data?: ListeningDiagnostics) => {
+    this.latest = data;
+    this.events.dispatchEvent(new Event('change'));
+  };
+}
+
+export function LiveCompanionMicMeter({ levels, active }: { levels: CompanionMicLevels; active: boolean }) {
+  const data = React.useSyncExternalStore(levels.subscribe, levels.snapshot);
+  return <CompanionMicMeter data={data} active={active}/>;
+}
+
 export function CompanionMicMeter({ data, active }: { data?: ListeningDiagnostics; active: boolean }) {
   if (!data) return null;
   const db = data.rms > 0 ? 20 * Math.log10(data.rms) : -60;

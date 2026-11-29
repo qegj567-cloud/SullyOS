@@ -2789,7 +2789,7 @@ export function attachDoubaoAsrRelay(client, connect) {
   return close;
 }
 
-async function handleDoubaoAsr(request) {
+export async function handleDoubaoAsr(request) {
   if (new URL(request.url).search) return new Response('Query parameters not allowed', { status: 400 });
   if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     return new Response('WebSocket required', { status: 426, headers: { 'Cache-Control': 'no-store' } });

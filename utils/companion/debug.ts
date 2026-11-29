@@ -44,10 +44,11 @@ export class CompanionDebugStore {
   private publish = () => { for (const listener of this.listeners) listener(); };
   clear() { this.turns = []; this.publish(); }
   get(signal: AbortSignal) { return this.bySignal.get(signal); }
-  start(signal: AbortSignal, input: string, quickEnabled = true) {
+  start(signal: AbortSignal, input: string, quickEnabled = true, onFinish?: (turn: CompanionDebugTurn) => void) {
     const turn: CompanionDebugTurn = { id: ++this.serial, input, origin: this.now(), status: 'running', quickEnabled, stages: {}, requests: {}, delivery: {} };
     this.turns = [...this.turns.slice(-4), turn];
     const trace = new CompanionTurnTrace(turn, signal, this.now, next => {
+      if (next.status !== 'running') onFinish?.(next);
       if (!this.turns.some(item => item.id === next.id)) return;
       this.turns = this.turns.map(item => item.id === next.id ? next : item);
       this.publish();

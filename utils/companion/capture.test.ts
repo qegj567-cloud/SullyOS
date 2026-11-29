@@ -74,10 +74,14 @@ it('tries another supported MP4 encoder locally after empty output, then retains
     stop() { this.state = 'inactive'; if (this.options.mimeType.includes('codecs')) this.ondataavailable?.({ data: new Blob(['complete']) }); this.onstop?.(); }
   }
   vi.stubGlobal('MediaRecorder', Recorder);
-  const record = createCompanionClipRecorder({} as any, new AbortController().signal);
+  const previewTrack = { stop: vi.fn() }, recordTrack = { stop: vi.fn() };
+  const controller = new AbortController();
+  const record = createCompanionClipRecorder({ getTracks: () => [previewTrack], clone: () => ({ getTracks: () => [recordTrack] }) } as any, controller.signal);
   const first = record(); await vi.advanceTimersByTimeAsync(16000); expect((await first).blob.size).toBe(8);
   const next = record(); await vi.advanceTimersByTimeAsync(8000); await next;
   expect(formats).toEqual(['video/mp4', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1.42E01E']);
+  controller.abort();
+  expect(recordTrack.stop).toHaveBeenCalledOnce(); expect(previewTrack.stop).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
 

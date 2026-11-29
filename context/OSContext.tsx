@@ -3396,6 +3396,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       syncEmotionApiToAllCharacters(freshSlot);
       apiChanged = true;
     }
+    for (const key of ['companionDialogueApi', 'companionQuickApi'] as const) {
+      if (prevApi[key] && isSlotActivelyBoundToPreset(prevApi[key], id)) {
+        nextApi[key] = freshSlot;
+        apiChanged = true;
+      }
+    }
     if (prevApi.thinkingTranslationApi && isSlotActivelyBoundToPreset(prevApi.thinkingTranslationApi, id)) {
       nextApi = { ...nextApi, thinkingTranslationApi: freshSlot };
       apiChanged = true;

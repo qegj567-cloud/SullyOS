@@ -5,8 +5,17 @@ class CompanionPcm extends AudioWorkletProcessor {
     this.ratio = sampleRate / 16000;
     this.remaining = this.ratio; this.sum = 0;
     this.packet = new Int16Array(3200); this.position = 0;
+    this.finished = false;
+    this.port.onmessage = ({ data }) => {
+      if (data !== 'finish' || this.finished) return;
+      this.finished = true;
+      const tail = new ArrayBuffer(this.position * 2), view = new DataView(tail);
+      for (let i = 0; i < this.position; i++) view.setInt16(i * 2, this.packet[i], true);
+      this.port.postMessage({ tail }, [tail]);
+    };
   }
   process(inputs) {
+    if (this.finished) return false;
     const channel = inputs[0]?.[0];
     if (!channel) return true;
     for (const sample of channel) {

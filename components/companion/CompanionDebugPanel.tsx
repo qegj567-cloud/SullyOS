@@ -76,24 +76,22 @@ function TurnDetails({ turn, elapsed }: { turn: CompanionDebugTurn; elapsed: num
 
 export function CompanionDebugPanel({ store }: { store: CompanionDebugStore }) {
   const turns = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('latest');
   const [now, setNow] = useState(() => store.now());
   const turn = (selected === 'latest' ? undefined : turns.find(item => String(item.id) === selected)) ?? turns.at(-1);
   useEffect(() => {
-    if (!open || turn?.status !== 'running') return;
+    if (turn?.status !== 'running') return;
     setNow(store.now());
     const timer = setInterval(() => setNow(store.now()), 200);
     return () => clearInterval(timer);
-  }, [open, turn?.id, turn?.status, store]);
-  return <details className="companion-debug" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>本轮调试 <span>{turn ? `第 ${turn.id} 轮 · ${statusText[turn.status]}` : '耗时与实际提示词'}</span></summary>
-    {open && <div className="companion-debug-body">
+  }, [turn?.id, turn?.status, store]);
+  return <div className="companion-debug" aria-label="请求与耗时">
+    <div className="companion-debug-body">
       {!!turns.length && <label>查看轮次 <select aria-label="调试轮次" value={selected} onChange={event => setSelected(event.target.value)}>
         <option value="latest">跟随最新一轮</option>
         {[...turns].reverse().map(item => <option key={item.id} value={item.id}>第 {item.id} 轮 · {statusText[item.status]} · {item.input.slice(0, 20)}</option>)}
       </select></label>}
       {turn ? <TurnDetails turn={turn} elapsed={Math.max(0, now - turn.origin, store.now() - turn.origin)}/> : <p>发一句话后可查看本轮耗时和实际请求。</p>}
-    </div>}
-  </details>;
+    </div>
+  </div>;
 }

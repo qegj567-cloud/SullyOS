@@ -61,7 +61,10 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
         电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
         同行: {
-            短接话: apiConfig.companionQuickReply === true,
+            保持亮屏: apiConfig.companionKeepAwake !== false,
+            暂离时继续同行: apiConfig.companionContinueAway !== false,
+            接话模型: apiConfig.companionQuickApi?.model || '跟随正式回复',
+            即时接话: apiConfig.companionQuickReply === true,
             插话打断: apiConfig.companionBargeIn !== false,
             语音识别: speech === 'browser' ? '浏览器' : getSttProviderLabel(speech),
             对话模型: apiConfig.companionDialogueApi?.model || '沿用聊天',

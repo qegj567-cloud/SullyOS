@@ -208,7 +208,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showEntry, setShowEntry] = useState(false);
     const [input, setInput] = useState('');
     const [isInputFocused, setIsInputFocused] = useState(false);
-    const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars'>('none');
+    const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars' | 'voice'>('none');
     const [collaborationOpen, setCollaborationOpen] = useState(false);
     const [collaborationPreviewAssetId, setCollaborationPreviewAssetId] = useState<string | null>(null);
     const [calibrationTab, setCalibrationTab] = useState<CalibrationTab>('memory');
@@ -638,7 +638,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!data) {
             // No voice data yet — trigger TTS generation (e.g. placeholder voice bar clicked)
             const msg = messages.find(m => m.id === msgId);
-            if (msg) handleManualTts(msg, false);
+            if (msg && !msg.metadata?.userVoice) handleManualTts(msg, false);
             return;
         }
         const audio = prepareChatAudio();
@@ -849,12 +849,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             if (!blob && stored?.remoteUrl) {
                 try { blob = await fetchBlobForShare(stored.remoteUrl, 'audio/mpeg'); } catch { /* 下面给出明确提示 */ }
             }
-            const fname = `${(char?.name || '语音').replace(/[\\/:*?"<>|]/g, '_')}_语音_${msg.id}.${blob?.type === 'audio/wav' ? 'wav' : 'mp3'}`;
+            const speaker = msg.role === 'user' ? '我' : (char?.name || '角色');
+            const fname = `${speaker.replace(/[\\/:*?"<>|]/g, '_')}_语音_${msg.id}.${blob?.type === 'audio/wav' ? 'wav' : 'mp3'}`;
             if (!blob) {
                 addToast('这条还没有可下载的语音', 'error');
                 return;
             }
-            const result = await shareOrDownloadBlob({ blob, fileName: fname, shareTitle: `${char?.name || '角色'}的语音` });
+            const result = await shareOrDownloadBlob({ blob, fileName: fname, shareTitle: `${speaker}的语音` });
             if (result === 'cancelled') return;
             addToast(result === 'shared' ? '已打开系统保存/分享' : '语音已开始下载', 'success');
             trackEvent('下载语音条');
@@ -875,7 +876,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 return;
             }
             let current: GeneratedVoiceData | VoiceData | undefined = voiceDataMap[msg.id];
-            if (!current) current = await handleManualTts(msg, false) || undefined;
+            if (!current && msg.role === 'assistant') current = await handleManualTts(msg, false) || undefined;
             if (!current) return;
             const stored = await DB.getMessageVoice(msg.id);
 
@@ -1507,7 +1508,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Actions ---
 
-    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any) => {
+    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
         if (!char || (!input.trim() && !customContent)) return;
         // 只累加内存里的计数，这里不发任何请求；页面切走时才按区间报一次。见 utils/analytics.ts
         noteMessageSent();
@@ -1594,7 +1595,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setReplyTarget(null);
         }
 
-        const savedUserMsgId = await DB.saveMessage(msgPayload);
+        const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
 
         if (type === 'image') {
             // 相册是消息的附带记录：保留来源消息引用供收藏/去重使用，但相册写入失败
@@ -1619,7 +1620,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // 小红书链接 → xhs_card。主路径不依赖任何后端：小红书分享文案自带标题（【标题】）
         // 和笔记 id/token，直接解析就能建卡，让「没部署小红书 MCP」的用户也能让角色看到分享了哪篇笔记。
         // 配了 MCP 的话再抓详情补正文/封面/作者（锦上添花，抓失败也不影响基础卡）。
-        if (type === 'text') {
+        if (type === 'text' && !metadata?.userVoice) {
             let xhsCardCreated = false;
             let webpageCardCreated = false;
             const xhsFullNote = extractXhsNoteLink(text);
@@ -1761,10 +1762,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return true;
     };
 
-    const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any) => {
+    const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
         const finish = autoReply.beginSend(char?.id || null);
         try {
-            const sent = await sendText(customContent, customType, metadata);
+            const sent = await sendText(customContent, customType, metadata, recording);
             finish(sent === true && (!customType || ['text', 'image', 'emoji'].includes(customType)));
         } catch (error) {
             finish(false);
@@ -3767,6 +3768,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // Memoize ChatInputArea callbacks
     const handleSendCallback = useCallback(() => handleSendText(), [char, input, replyTarget, inputPreferences]);
+    const toggleVoicePanel = useCallback(() => setShowPanel(panel => panel === 'voice' ? 'none' : 'voice'), []);
+    const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
+    sendVoiceRef.current = async (text, blob) => {
+        if (!char || activeCharIdRef.current !== char.id) throw new Error('对话已切换');
+        await handleSendText(text, 'text', { userVoice: blob ? 'recorded' : 'typed' }, blob);
+        if (activeCharIdRef.current === char.id) setShowPanel('none');
+    };
+    const voiceCharId = char?.id;
+    const sendVoice = useCallback((text: string, blob?: Blob) => {
+        if (activeCharIdRef.current !== voiceCharId) return Promise.reject(new Error('对话已切换'));
+        return sendVoiceRef.current(text, blob);
+    }, [voiceCharId]);
     const handleCharSelectCallback = useCallback((id: string) => { setActiveCharacterId(id); setShowPanel('none'); }, []);
     const autoReply = useChatAutoReply({
         enabled: inputPreferences.autoReply,
@@ -4308,6 +4321,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     isTyping={isTyping || instantChatPending} selectionMode={selectionMode}
                     showPanel={showPanel} setShowPanel={setShowPanel}
                     onSend={handleSendCallback}
+                    voiceConfig={apiConfig}
+                    onToggleVoice={toggleVoicePanel}
+                    onSendVoice={sendVoice}
                     onGenerate={handleManualTrigger}
                     sendButtonGenerates={inputPreferences.sendButtonGenerates}
                     enterToSend={inputPreferences.enterToSend}

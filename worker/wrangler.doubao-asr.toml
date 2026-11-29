@@ -1,0 +1,10 @@
+name = "sully-n-doubao-asr"
+main = "doubao-asr-entry.js"
+compatibility_date = "2026-03-01"
+compatibility_flags = ["enable_request_signal"]
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "proxy.friedsully.com/doubao/asr", zone_name = "friedsully.com" }]
+
+[observability]
+enabled = false

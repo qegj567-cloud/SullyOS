@@ -24,10 +24,13 @@ export function companionRecordingMime(): string {
 export function createCompanionClipRecorder(stream: MediaStream, signal: AbortSignal) {
   const mimes = recordingMimes();
   if (!mimes.length) companionRecordingMime();
+  signal.throwIfAborted();
+  const recordingStream = stream.clone();
+  signal.addEventListener('abort', () => recordingStream.getTracks().forEach(track => track.stop()), { once: true });
   let selected = 0;
   return async () => {
     while (true) {
-      try { return await recordCompanionClip(stream, mimes[selected], signal); }
+      try { return await recordCompanionClip(recordingStream, mimes[selected], signal); }
       catch (error) {
         signal.throwIfAborted();
         if (!(error instanceof CompanionRecordingError) || !['empty', 'encoder'].includes(error.kind) || selected + 1 >= mimes.length) throw error;

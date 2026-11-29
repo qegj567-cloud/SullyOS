@@ -16,6 +16,16 @@ try {
   const portrait = page.locator('.companion-foreground img');
   await portrait.first().evaluate(el => el.decode());
   const portraitBox = await portrait.first().boundingBox();
+  const mousePan = async (x, y, dx, dy) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  await mousePan(190, 350, 44, 32);
+  const dragged = await portrait.first().boundingBox();
+  assert.ok(Math.abs(dragged.x - portraitBox.x - 44) < 1 && Math.abs(dragged.y - portraitBox.y - 32) < 1, 'left drag pans the portrait');
+  await mousePan(234, 382, -44, -32);
   await button('开启镜头').click();
   await page.waitForFunction(() => document.querySelector('.companion-scene video').videoWidth > 0);
   assert.deepEqual(await portrait.first().boundingBox(), portraitBox, 'the actual portrait keeps its screen position and size');
@@ -45,6 +55,10 @@ try {
   };
   const before = await pixels();
   assert.ok(before.n > 100, 'model rendered');
+  await mousePan(190, 350, 40, 0);
+  await page.waitForTimeout(180);
+  assert.ok((await pixels()).x > before.x + .05, 'left drag moves the actual Live2D pixels');
+  await mousePan(230, 350, -40, 0);
   const drag = async (x, y, scale = 1) => page.locator('.call-placement-host').evaluate((el, [offsetX, offsetY, scale]) => {
     const box = el.getBoundingClientRect();
     const event = (type, dx, dy) => {

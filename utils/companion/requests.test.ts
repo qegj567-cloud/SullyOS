@@ -19,6 +19,44 @@ const char = (id: string): any => ({ id, name: 'C', systemPrompt: '完整人设�
   mountedWorldbooks: [{ id: 'quick-key', title: '关键设定', content: '世界书深度标记', constant: false, key: ['短答关键词'], position: 4, depth: 1, role: 0 }] });
 const context = (character: any): any => ({ char: character, user: { name: 'U' }, api: { baseUrl: 'https://global.example', apiKey: 'global-key', model: 'wrong-model' }, style: '轻量语气', observation: () => undefined });
 
+it('uses the optional preset only for quick replies and follows the full route again when cleared', async () => {
+  const call = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '接住了' } }] });
+  const quick = { baseUrl: 'https://quick.example/v1', apiKey: 'quick-only', model: 'quick-demo' };
+  let slot: typeof quick | undefined = quick;
+  const requests = createCompanionRequests({ ...context(char('split')), quickSlot: () => slot });
+  const signal = new AbortController().signal;
+  await requests.quick([line('好看')], signal);
+  await requests.full({ fullMessages: [] } as any, signal);
+  slot = undefined;
+  await requests.quick([line('下一句')], signal);
+  const routes = call.mock.calls.map(([url, init]) => [url, JSON.parse(String(init.body)).model, (init.headers as Record<string,string>).Authorization]);
+  expect(routes).toEqual([
+    ['https://quick.example/v1/chat/completions', 'quick-demo', 'Bearer quick-only'],
+    ['https://character.example/v1/chat/completions', 'same-model', 'Bearer character-key'],
+    ['https://character.example/v1/chat/completions', 'same-model', 'Bearer character-key'],
+  ]);
+});
+
+it('passes confirmed speech tones to both requests for the queued turn only, keeping chat history verbatim', async () => {
+  const character = char('queued-speech-tone');
+  vi.spyOn(palace, 'injectMemoryPalace').mockResolvedValue({} as any);
+  const call = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '我们去看看。' } }] });
+  const requests = createCompanionRequests(context(character));
+  const saveLine = vi.spyOn(requests, 'saveLine');
+  const session = new CompanionSession({ ...requests, change() {}, play: async () => {}, error(e) { throw e; } });
+  session.speechStarted(false);
+  await session.send('往右走', true, 'queue');
+  await session.send('哇！', true, 'queue', [{ start: 0, end: 2, emotion: 'surprise' }]);
+  await session.speechEnded();
+  const bodies = call.mock.calls.map(([,init]) => String(init.body));
+  expect(bodies).toHaveLength(2);
+  for (const body of bodies) expect(body).toContain('第5～6字听起来可能偏惊讶');
+  expect(saveLine.mock.calls.find(([line]) => line.role === 'user')?.[0].heard).toBe('往右走\n哇！');
+  await session.send('下一条');
+  expect(call.mock.calls.slice(2)).toHaveLength(2);
+  for (const [, init] of call.mock.calls.slice(2)) expect(String(init.body)).not.toContain('听起来可能偏惊讶');
+});
+
 it.each(['none', 'direct', 'helper'] as const)('only attaches matching clip stills to the full request with explicit direct opt-in: %s', async imageMode => {
   vi.spyOn(palace, 'injectMemoryPalace').mockResolvedValue({} as any);
   const calls = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '短答关键词' } }] });
@@ -67,18 +105,21 @@ it.each([true, false])('samples the newest available clip at dispatch, including
   const clip = (text: string) => ({ text, from: Date.now() - 8000, to: Date.now(), frames: [{ image: 'data:image/jpeg;base64,' + text, at: Date.now() }] });
   let latest = clip('RED_BAG');
   const observation = vi.fn(() => latest);
-  const requests = createCompanionRequests({ ...context(char('sample-at-send')), imageMode: 'direct', observation });
+  const userScene = { text: '发言时看到的橱窗', from: 1000, to: 2000 };
+  const requests = createCompanionRequests({ ...context(char('sample-at-send')), imageMode: 'direct', observation,
+    observationAt: at => at >= userScene.from && at < userScene.to ? userScene : undefined });
   const signal = new AbortController().signal;
-  const a = quickEnabled ? requests.quick([line('看这边')], signal) : Promise.resolve('');
+  const a = quickEnabled ? requests.quick([{ ...line('看这边'), cameraTimes: [latest.from] }], signal) : Promise.resolve('');
   const payload = await requests.prepare([line('看这边')], a, signal, quickEnabled);
   expect(observation).toHaveBeenCalledTimes(Number(quickEnabled));
   if (quickEnabled) {
     expect(calls.mock.calls[0][1].body).toContain('RED_BAG');
+      expect(calls.mock.calls[0][1].body).toContain('该时刻暂无已解析的对应片段');
     expect(calls.mock.calls[0][1].body).not.toContain('image_url');
     expect(calls.mock.calls[0][1].body).not.toContain('100～180');
   }
   latest = clip('BLUE_SHOES');
-  const pending = requests.full(payload, signal, quickEnabled);
+  const pending = requests.full(payload, signal, quickEnabled, undefined, false, undefined, [1500]);
   latest = clip('GREEN_SCARF');
   await pending;
   const body = calls.mock.calls.at(-1)![1].body as string;
@@ -86,6 +127,7 @@ it.each([true, false])('samples the newest available clip at dispatch, including
   expect(body.match(/视频通话与真实同行准则/g)).toHaveLength(1);
   expect(body).toContain('秒视频：BLUE_SHOES');
   expect(body).toContain('data:image/jpeg;base64,BLUE_SHOES');
+    expect(body).toContain('发言时看到的橱窗');
   expect(body).not.toMatch(/RED_BAG|GREEN_SCARF/);
   expect(observation).toHaveBeenCalledTimes(Number(quickEnabled) + 1);
   expect(calls).toHaveBeenCalledTimes(Number(quickEnabled) + 1);
@@ -104,16 +146,24 @@ it('keeps quick history bounded after lengthy continuations without truncating t
   const current = '当前问题'.repeat(500);
   const request = ContextBuilder.buildCompanionQuickRequest({ char: char('bounded'), user: { name: 'U' } as any,
     style: '语气', scene: '现场', history: [
-      ...Array.from({ length: 12 }, () => ({ role: 'assistant' as const, content: '长回复'.repeat(4000) })),
+      ...Array.from({ length: 23 }, (_, index) => ({ role: 'assistant' as const, content: '长回复'.repeat(4000) + '[' + index + ']' })),
       { role: 'user', content: current },
     ] });
-  expect(request).toHaveLength(8);
+  expect(request).toHaveLength(21); // system + 19 earlier messages + the complete current question
+  expect(request[1].content).toMatch(/\[4\]$/);
   expect(request.at(-1)?.content).toBe(current);
-  expect(request.slice(1, -1).every(message => message.content.length < 620)).toBe(true);
+  expect(request.slice(1, -1).every(message => message.content.length === 181)).toBe(true);
 });
 
 it('quick never recalls; full waits for a once, shares the route and scans worldbooks after a arrives', async () => {
   const character = char('companion-route');
+  const depthEntry = character.mountedWorldbooks[0];
+  character.mountedWorldbooks = [
+    { ...depthEntry, scenes: ['offline.outing'] },
+    ...['offline.call', 'offline.companion', 'offline.date', 'chat.private'].map(scene => ({
+      ...depthEntry, id: scene, content: '其他场景标记 ' + scene, scenes: [scene],
+    })),
+  ];
   const calls = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '短答关键词' } }] });
   const recall = vi.spyOn(palace, 'injectMemoryPalace').mockImplementation(async c => { c.memoryPalaceInjection = '本轮召回'; return {} as any; });
   const debug = new CompanionDebugStore();
@@ -132,6 +182,7 @@ it('quick never recalls; full waits for a once, shares the route and scans world
   expect(long).toContain('完整人设标记'); expect(long).toContain('本轮召回'); expect(long).not.toContain('过期召回');
   expect(long.match(/短答关键词/g)).toHaveLength(1);
   expect(long.match(/世界书深度标记/g)).toHaveLength(1);
+  expect(calls.mock.calls[1][1].body).not.toContain('其他场景标记');
   expect(payload.fullMessages.findIndex(message => String(message.content).includes('世界书深度标记')))
     .toBeLessThan(payload.fullMessages.findIndex(message => message.content === '短答关键词'));
   for (const [url, init, , , meta] of calls.mock.calls) {

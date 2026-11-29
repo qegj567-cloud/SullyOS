@@ -167,6 +167,8 @@ cron 检查的间隔也按这条定：正式版 6 小时，canary 30 分钟。ca
 
 ### 成品包同步
 
+金丝雀静态页的豆包语音通过 `wss://proxy.friedsully.com/doubao/asr` 转发。发布任务在前端上线前部署这条单独的 Worker Route，使用与主代理相同的豆包处理函数，只接管该路径。CI 通过真实 WebSocket 发送空凭据，确认收到配置错误后才继续。测试不发送录音。其他 Sully-N 路由由原脚本提供。
+
 `sync-workers-repo.yml` 可以被别的 workflow 调用，参数是目标分支。master push 照旧同步到部署仓库 `main`；`deploy-canary.yml` 先调用它同步到部署仓库的 `canary` 分支，成功后才部署 canary 前端，保持「Worker 先于前端」。用 Sync fork 的人只同步 `main`，不受影响。
 
 GitHub raw 的 CDN 缓存 5 分钟，前端构建和上传本身要几分钟，通常来得及。如果前端先到、Worker 拿到的还是旧 canary 包，下一次检查会再对齐。

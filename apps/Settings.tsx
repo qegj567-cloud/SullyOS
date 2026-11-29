@@ -2985,7 +2985,7 @@ const Settings: React.FC = () => {
                             <div className="group">
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Key (可选)</label>
                                 <input type="password" name="minimax-api-secret" autoComplete="new-password" spellCheck={false} value={localMiniMaxKey} onChange={(e) => { setLocalMiniMaxKey(e.target.value); scheduleOtherApisAutoSave({ minimaxApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="MiniMax API Secret（留空且主 API 为 MiniMax 官方时自动复用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                                <p className="text-[11px] text-slate-400 mt-1 pl-1">电话 / 音色查询优先使用这个 Key，留空时仅在主对话地址也是 MiniMax 官方域名时复用主 Key。</p>
+                                <p className="text-[11px] text-slate-400 mt-1 pl-1">填一次，MiniMax 听写、角色语音和同地区的同行官方视频接口都可使用。视频填了专用 Key 时优先用专用 Key。</p>
                             </div>
 
                             <div className="group">
@@ -3012,7 +3012,7 @@ const Settings: React.FC = () => {
                                 className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all"
                             />
                             <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                                在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">ElevenLabs API Keys</a> 创建。角色音色在「角色 → 语音」填写 Voice ID；网页端合成会通过项目代理转发，不写入服务端存储。
+                                在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">ElevenLabs API Keys</a> 创建。听写和角色语音共用此 Key，同时使用时请授权语音转文字和文字转语音。角色音色在「角色 → 语音」填写 Voice ID。网页端合成经项目代理转发，不写入服务端存储。
                             </p>
 
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3 mb-1.5 block pl-1">ElevenLabs 模型</label>

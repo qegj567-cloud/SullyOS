@@ -1,3 +1,5 @@
+import type { SpeechTone } from './doubaoProtocol';
+
 /** Browser-only streaming recognizer for the demo. Paid file STT is not relabelled as realtime. */
 export interface ListeningDiagnostics {
   device: string;
@@ -10,7 +12,9 @@ export interface ListeningDiagnostics {
   muted: boolean;
 }
 export interface ListeningCallbacks {
-  speech(): void; partial(text: string): void; final(text: string): void; error(message: string, setting?: 'stt'): void;
+  /** Estimated local capture time from a provider's audio timeline. */
+  speechTime?(at: number): void;
+  speech(): void; partial(text: string): void; final(text: string, tones?: SpeechTone[]): void; error(message: string, setting?: 'stt'): void;
   speechEnded?(): void;
   state?(message: string): void;
   diagnostics?(data: ListeningDiagnostics): void;

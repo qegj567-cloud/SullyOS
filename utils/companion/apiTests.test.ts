@@ -75,7 +75,7 @@ it('waits for a definite STT sentence, rather than passing on connection or inte
   cb.state?.('豆包正在听'); cb.partial('测试'); await Promise.resolve();
   expect(completed).not.toHaveBeenCalled(); expect(startCompanionListening).not.toHaveBeenCalled();
   cb.final('测试一句话'); await task;
-  expect(stop).toHaveBeenCalledOnce(); expect(completed).toHaveBeenCalledWith({ summary: '已收到最终识别文字', detail: '测试一句话' });
+  expect(stop).toHaveBeenCalledOnce(); expect(completed).toHaveBeenCalledWith({ summary: '已收到最终识别文字', detail: '测试一句话\n豆包估计的语气：本句未返回标签' });
   cb.final('迟到的结果'); expect(completed).toHaveBeenCalledOnce();
 });
 

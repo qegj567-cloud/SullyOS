@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>本地预览 · 私聊语音</title>
+    <link rel="icon" href="data:,">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #302835; background: #f2eef3; }
+        button { padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }
+        .voice-preview { max-width: 480px; min-height: 100dvh; display: flex; flex-direction: column; margin: auto; background: #fbf9fc; }
+        .voice-preview > header { padding: max(18px, env(safe-area-inset-top)) 20px 12px; border-bottom: 1px solid #e9e2eb; }
+        .voice-preview > header strong { display: block; font-size: 17px; }
+        .voice-preview > header small { color: #706773; }
+        .voice-preview > section { flex: 1; padding: 18px 0; }
+        .voice-preview > footer { padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid #e9e2eb; }
+        .voice-preview > footer button { display: flex; align-items: center; gap: 8px; margin: auto; min-height: 42px; color: #654670; }
+    </style>
+</head>
+<body><div id="root"></div><script type="module" src="./chat-voice.tsx"></script></body>
+</html>

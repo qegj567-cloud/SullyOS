@@ -1,12 +1,18 @@
 import { extractVoiceTag } from '../callVoiceTranslation';
 import { extractAvatarPerformance, type AvatarPerformanceDirection } from '../avatarPerformance';
-import type { CompanionDebugStore } from './debug';
+import type { CompanionDebugStore, CompanionDebugTurn } from './debug';
+import type { SpeechTone } from './doubaoProtocol';
+
+interface CompanionInput { text: string; tones?: SpeechTone[]; at: number; cameraTimes: number[] }
 
 export type IdleConversationSeconds = 0 | 30 | 60;
 
 /** Session transcript, delivery order and optional idle conversation timer. */
 export interface CompanionLine {
   id: number;
+  dbId?: number;
+  cameraTimes?: number[];
+  proactive?: boolean;
   role: 'user' | 'assistant';
   text: string;
   heard: string;
@@ -23,10 +29,12 @@ export interface CompanionLine {
 export interface CompanionPorts<P> {
   saveLine?(line: CompanionLine): Promise<number>;
   language?(): string;
-  quick(history: CompanionLine[], signal: AbortSignal, language?: string): Promise<string>;
-  prepare(history: CompanionLine[], quick: Promise<string>, signal: AbortSignal, quickEnabled?: boolean): Promise<P>;
-  full(payload: P, signal: AbortSignal, quickEnabled?: boolean, language?: string, proactive?: boolean): Promise<string>;
-  play(text: string, signal: AbortSignal, heard: (text: string) => void, started: (mode: 'audio' | 'text') => void, voice: { language?: string; emotion?: string; record(blob: Blob): void }): Promise<void>;
+  observeUserReply?(quick: boolean): ((turn: CompanionDebugTurn) => void) | undefined;
+  quick(history: CompanionLine[], signal: AbortSignal, language?: string, tones?: SpeechTone[]): Promise<string>;
+  prepare(history: CompanionLine[], quick: Promise<string>, signal: AbortSignal, quickEnabled?: boolean, excludeDbId?: number): Promise<P>;
+  full(payload: P, signal: AbortSignal, quickEnabled?: boolean, language?: string, proactive?: boolean, tones?: SpeechTone[], cameraTimes?: number[]): Promise<string>;
+  subtitlePosition?(lineId: number, offset: number): void;
+  play(text: string, signal: AbortSignal, heard: (text: string) => void, started: (mode: 'audio' | 'text') => void, voice: { language?: string; emotion?: string; record(blob: Blob): void; position(offset: number): void }): Promise<void>;
   debug?: CompanionDebugStore;
   change(lines: CompanionLine[], state: string): void;
   pendingInput?(text: string): void;
@@ -37,7 +45,7 @@ export class CompanionSession<P> {
   private controller?: AbortController;
   private serial = 0;
   private lines: CompanionLine[] = [];
-  private pending: string[] = [];
+  private pending: CompanionInput[] = [];
   private pendingQuickEnabled = true;
   private recognizing = false;
   private idleTimer?: ReturnType<typeof setTimeout>;
@@ -48,6 +56,7 @@ export class CompanionSession<P> {
   private writing?: Promise<void>;
   private preparing?: AbortSignal;
   private heldQuick?: CompanionLine;
+  private replacement?: { old: CompanionLine; next: CompanionLine };
 
   private archive(line: CompanionLine) {
     if (!this.ports.saveLine || !line.heard.trim()) return;
@@ -59,8 +68,10 @@ export class CompanionSession<P> {
     if (!this.archiveQueue.size) return Promise.resolve();
     const write = async () => {
       for (const [id, line] of this.archiveQueue) {
-        await this.ports.saveLine!(line);
-        this.archiveQueue.delete(id);
+        const dbId = await this.ports.saveLine!(line);
+        const live = this.lines.find(item => item.id === id);
+        if (live) live.dbId = dbId;
+        if (this.archiveQueue.get(id) === line) this.archiveQueue.delete(id);
       }
     };
     this.writing = write().finally(() => { this.writing = undefined; });
@@ -113,6 +124,12 @@ export class CompanionSession<P> {
     // Abort listeners report the last audible position synchronously before we snapshot.
     this.controller.abort(new DOMException(`同行已停止：${reason}`, 'AbortError'));
     this.finishPreparation(this.controller.signal);
+    const replacement = this.replacement;
+    if (replacement && !replacement.next.heard.trim()) {
+      const index = this.lines.indexOf(replacement.next);
+      if (index >= 0) this.lines[index] = replacement.old;
+    }
+    this.replacement = undefined;
     this.lines.forEach(line => {
       if (line.status === 'speaking' || line.status === 'ready') {
         line.status = 'interrupted';
@@ -150,29 +167,37 @@ export class CompanionSession<P> {
     return this.dispatchPending();
   }
 
-  async send(text: string, quickEnabled = true, mode: 'queue' | 'interrupt' = 'interrupt') {
+  async send(text: string, quickEnabled = true, mode: 'queue' | 'interrupt' = 'interrupt', tones?: SpeechTone[], cameraAt?: number) {
     const input = text.trim();
     if (!input) return;
     if (mode === 'interrupt') {
       this.recognizing = false;
       this.abortReply('收到新一轮输入');
     }
-    this.pending.push(input);
+    const at = Date.now();
+    this.pending.push({ text: input, tones, at, cameraTimes: [cameraAt ?? at] });
     this.pendingQuickEnabled = quickEnabled;
     if (this.waitingForTurn) {
-      this.ports.pendingInput?.(this.pending.join('\n'));
+      this.ports.pendingInput?.(this.pending.map(item => item.text).join('\n'));
       return;
     }
     return this.dispatchPending();
   }
 
-  private takePending() {
-    const text = this.pending.join('\n');
-    if (this.pending.length) {
-      this.pending = [];
-      this.ports.pendingInput?.('');
+  private takePending(): CompanionInput | undefined {
+    if (!this.pending.length) return;
+    const tones: SpeechTone[] = [];
+    let offset = 0;
+    for (const item of this.pending) {
+      for (const tone of item.tones ?? []) tones.push({ ...tone, start: tone.start + offset, end: tone.end + offset });
+      offset += item.text.length + 1;
     }
-    return text;
+    const text = this.pending.map(item => item.text).join('\n');
+    const at = this.pending[0].at;
+    const cameraTimes = this.pending.flatMap(item => item.cameraTimes);
+    this.pending = [];
+    this.ports.pendingInput?.('');
+    return { text, at, cameraTimes, tones: tones.length ? tones : undefined };
   }
 
   private get waitingForTurn() {
@@ -184,26 +209,37 @@ export class CompanionSession<P> {
     return this.runTurn(this.takePending(), this.pendingQuickEnabled);
   }
 
-  private async runTurn(text: string | undefined, quickEnabled: boolean): Promise<void> {
+  regenerate(id: number) {
+    const last = this.lines.at(-1);
+    if (this.waitingForTurn || this.pending.length || last?.id !== id || last.phase !== 'full' || !last.heard.trim()) return;
+    return this.runTurn(undefined, false, last);
+  }
+
+  private async runTurn(input: CompanionInput | undefined, quickEnabled: boolean, retry?: CompanionLine): Promise<void> {
+    const text = input?.text;
     clearTimeout(this.idleTimer);
     this.afterFullReply = false;
     const controller = new AbortController();
     this.controller = controller;
-    this.activeProactive = text === undefined ? controller : undefined;
+    const proactive = retry ? retry.proactive === true : !input;
+    const followsQuick = quickEnabled || (!!retry && this.lines.at(-2)?.phase === 'quick');
+    const cameraTimes = retry?.cameraTimes ?? input?.cameraTimes;
+    this.activeProactive = proactive ? controller : undefined;
     const { signal } = controller;
     const language = this.ports.language?.();
-    const trace = this.ports.debug?.start(signal, text ?? '角色主动开口', quickEnabled);
-    if (text !== undefined) {
-      const line: CompanionLine = { id: ++this.serial, role: 'user', text, heard: text, at: Date.now(), status: 'done' };
+    const trace = this.ports.debug?.start(signal, text ?? (retry ? '重新生成正式回复' : '角色主动开口'), quickEnabled,
+      text === undefined ? undefined : this.ports.observeUserReply?.(quickEnabled));
+    if (input) {
+      const line: CompanionLine = { id: ++this.serial, role: 'user', text: input.text, heard: input.text, at: input.at, cameraTimes, status: 'done' };
       this.lines.push(line); this.archive(line);
     }
     // Unheard drafts never become history in a new turn.
-    const history = this.lines.filter(line => line.heard.trim()).map(({ audio, performance, translation, ...line }) => ({ ...line, text: line.heard }));
+    const history = this.lines.filter(line => line !== retry && line.heard.trim()).map(({ audio, performance, translation, ...line }) => ({ ...line, text: line.heard }));
     this.publish(quickEnabled ? '正在接话' : '正在准备完整回复');
     let playing: Promise<void> | undefined;
     let quickFinished = false, fullReady = false, hadFailure = false;
     try {
-      const quick = quickEnabled ? this.ports.quick(history, signal, language).catch(error => {
+      const quick = quickEnabled ? this.ports.quick(history, signal, language, input?.tones).catch(error => {
         signal.throwIfAborted();
         hadFailure = true;
         this.ports.error(new Error(`接话生成失败：${error instanceof Error ? error.message : '请求失败'}，会继续准备完整回复。`));
@@ -216,7 +252,7 @@ export class CompanionSession<P> {
       this.preparing = signal;
       const prepared = this.flushHistory().then(() => {
         signal.throwIfAborted();
-        return this.ports.prepare(history, spokenQuick, signal, quickEnabled);
+        return this.ports.prepare(history, spokenQuick, signal, quickEnabled, retry?.dbId);
       }).finally(() => this.finishPreparation(signal));
       void prepared.catch(() => {});
       if (quickEnabled) {
@@ -233,7 +269,7 @@ export class CompanionSession<P> {
       const continuation = prepared.then(payload => {
         signal.throwIfAborted();
         this.publish(quickEnabled ? '接话中 · 正在继续想' : '正在生成完整回复');
-        return this.ports.full(payload, signal, quickEnabled, language, text === undefined);
+        return this.ports.full(payload, signal, followsQuick, language, proactive, input?.tones, cameraTimes);
       }).then(result => {
         signal.throwIfAborted(); fullReady = true; trace?.end('wait_full');
         if (quickEnabled && !quickFinished) trace?.begin('wait_audio');
@@ -248,7 +284,7 @@ export class CompanionSession<P> {
       const full = await continuation;
       signal.throwIfAborted();
       trace?.end('wait_full'); trace?.end('wait_audio');
-      hadFailure = (await this.deliver(full, 'full', signal, language)) || hadFailure;
+      hadFailure = (await this.deliver(full, 'full', signal, language, retry, cameraTimes, proactive)) || hadFailure;
       signal.throwIfAborted();
       this.publish('在你身边');
       trace?.finish(hadFailure ? 'error' : 'done');
@@ -268,15 +304,18 @@ export class CompanionSession<P> {
     }
   }
 
-  private async deliver(raw: string, phase: 'quick' | 'full', signal: AbortSignal, language?: string) {
+  private async deliver(raw: string, phase: 'quick' | 'full', signal: AbortSignal, language?: string, retry?: CompanionLine, cameraTimes?: number[], proactive?: boolean) {
     const { text: clean, direction } = extractAvatarPerformance(raw);
     const { display, voiceText, emotion } = extractVoiceTag(clean);
     const text = display || voiceText;
     const translation = language && voiceText ? voiceText : undefined;
     if (!text.trim()) return false;
     signal.throwIfAborted();
-    const line: CompanionLine = { id: ++this.serial, role: 'assistant', text, heard: '', at: Date.now(), phase, performance: direction, translation, language, status: 'speaking' };
-    this.lines.push(line);
+    const line: CompanionLine = { id: retry?.id ?? ++this.serial, dbId: retry?.dbId, role: 'assistant', text, heard: '', at: retry?.at ?? Date.now(), phase, performance: direction, translation, language, status: 'speaking', cameraTimes, proactive };
+    if (retry) {
+      this.replacement = { old: retry, next: line };
+      this.lines[this.lines.indexOf(retry)] = line;
+    } else this.lines.push(line);
     this.publish(phase === 'quick' ? '正在接话' : '正在和你说');
     const trace = this.ports.debug?.get(signal);
     trace?.begin(`${phase}_tts`);
@@ -284,12 +323,17 @@ export class CompanionSession<P> {
       await this.ports.play(translation || text, signal, heard => {
         line.heard = heard;
         if (!signal.aborted) this.publish(phase === 'quick' ? '接话中 · 同时准备后续' : '正在和你说');
-      }, mode => trace?.deliveryStart(phase, mode), {
+      }, mode => {
+        trace?.deliveryStart(phase, mode);
+        if (mode === 'audio' && !signal.aborted) this.ports.subtitlePosition?.(line.id, 0);
+      }, {
         language: translation ? language : undefined, emotion,
+        position: offset => { if (!signal.aborted) this.ports.subtitlePosition?.(line.id, offset); },
         record: blob => { if (blob.size) line.audio = [...(line.audio || []), blob]; },
       });
     } catch (error) {
       signal.throwIfAborted();
+      this.replacement = undefined;
       // The full text is already visible in the caption/history. Record it as
       // displayed, explicitly mark voice failure, and keep the other LLM work alive.
       line.voiceFailed = true; line.heard = text; line.status = 'done';
@@ -300,6 +344,7 @@ export class CompanionSession<P> {
       return true;
     }
     signal.throwIfAborted();
+    this.replacement = undefined;
     line.heard = text;
     line.status = 'done';
     if (phase === 'full') this.afterFullReply = true;

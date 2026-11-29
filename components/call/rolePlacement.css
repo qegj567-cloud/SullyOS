@@ -1,5 +1,9 @@
 .call-placement-host { position: absolute; inset: 0; container-type: size; touch-action: none; }
 .call-placement-content { position: absolute; inset: 0; transform-origin: center; }
+@media (any-pointer: fine) {
+  .call-placement-host, .call-placement-content :is(img, canvas) { cursor: grab; }
+  .call-placement-host:active, .call-placement-host:active .call-placement-content :is(img, canvas) { cursor: grabbing; }
+}
 /* Only the live call uses this reference plane. The controls and feedback stay
    on the visible panel; changing the amount of chat space only crops the art. */
 .sully-video-stage-shell .call-model-plane,

@@ -19,7 +19,7 @@ class Context {
 class Worklet {
   onprocessorerror: (() => void) | null = null;
   static instances: Worklet[] = [];
-  port = { onmessage: null as any }; connect = vi.fn(); disconnect = vi.fn();
+  port = { onmessage: null as any, postMessage: vi.fn() }; connect = vi.fn(); disconnect = vi.fn();
   constructor() { Worklet.instances.push(this); }
 }
 class Socket {
@@ -64,7 +64,7 @@ it('interrupts on interim, commits once on definite, and releases mic/audio/conn
   socket.receive(response([utterance])); await flush();
   expect(cb.speech).toHaveBeenCalledOnce(); expect(cb.final).not.toHaveBeenCalled();
   socket.receive(response([{ ...utterance, definite: true }])); await flush();
-  expect(cb.final).toHaveBeenCalledWith('这件怎么样');
+  expect(cb.final).toHaveBeenCalledWith('这件怎么样', undefined);
   const count = cb.speech.mock.calls.length;
   socket.receive(response([{ ...utterance, definite: true }])); await flush();
   expect(cb.final).toHaveBeenCalledOnce(); expect(cb.speech).toHaveBeenCalledTimes(count);
@@ -73,6 +73,44 @@ it('interrupts on interim, commits once on definite, and releases mic/audio/conn
   expect(track.stop).toHaveBeenCalledOnce(); expect(Context.instances[0].close).toHaveBeenCalledOnce();
   expect(socket.close).toHaveBeenCalled(); expect(Worklet.instances[0].disconnect).toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('flushes the last partial microphone packet on release and waits for the final response', async () => {
+  const cb = callbacks(), onPcm = vi.fn(), onFinished = vi.fn();
+  const session = startDoubaoListening(config, cb, { onPcm, onFinished }); await flush();
+  const socket = Socket.instances[0]; socket.onopen!(); socket.receive('{"type":"ready"}'); await flush();
+  const port = Worklet.instances[0].port;
+  port.onmessage({ data: new ArrayBuffer(6400) });
+  session.finish();
+  expect(port.postMessage).toHaveBeenCalledWith('finish');
+  port.onmessage({ data: { tail: new ArrayBuffer(190) } });
+  expect(onPcm.mock.calls.map(call => call[0].byteLength)).toEqual([6400, 190]);
+  expect(new Uint8Array(socket.send.mock.calls.at(-1)![0])[1]).toBe(0x22);
+  expect(onFinished).not.toHaveBeenCalled();
+  const packet = response([{ text: '松手前的最后一个字', definite: true, start_time: 0, end_time: 210 }]);
+  new Uint8Array(packet)[1] |= 2;
+  socket.receive(packet); await flush();
+  expect(cb.final).toHaveBeenCalledWith('松手前的最后一个字', undefined);
+  expect(onFinished).toHaveBeenCalledOnce(); expect(socket.close).toHaveBeenCalledOnce();
+});
+
+it('requests emotion for companion and delivers only documented final sentence labels alongside the transcript', async () => {
+  const cb = callbacks();
+  const stop = startDoubaoListening(config, cb, { detectEmotion: true }); await flush();
+  const socket = Socket.instances[0]; socket.onopen!(); socket.receive('{"type":"ready"}'); await flush();
+  const packet = socket.send.mock.calls[1][0] as ArrayBuffer;
+  expect(JSON.parse(new TextDecoder().decode(packet.slice(8))).request.enable_emotion_detection).toBe(true);
+  const a = { text: '好看。', start_time: 0, end_time: 600, definite: true, additions: { emotion: 'happy' } };
+  const b = { text: '哦？', start_time: 650, end_time: 900, additions: { emotion: 'angry' } };
+  socket.receive(response([a, b])); await flush(); expect(cb.final).not.toHaveBeenCalled();
+  const settled = [a, { ...b, definite: true, additions: { emotion: 'surprise' } },
+    { text: '走吧', start_time: 1000, end_time: 1200, definite: true, additions: { emotion: 'constructor' } }];
+  socket.receive(response(settled)); socket.receive(response(settled)); await flush();
+  expect(cb.final).toHaveBeenCalledOnce();
+  expect(cb.final).toHaveBeenCalledWith('好看。哦？走吧', [
+    { start: 0, end: 3, emotion: 'happy' }, { start: 3, end: 5, emotion: 'surprise' },
+  ]);
+  stop();
 });
 
 it('cancels while permission is pending and disposes the late stream without ever opening a socket', async () => {

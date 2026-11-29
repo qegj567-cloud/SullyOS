@@ -2,14 +2,15 @@ import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import { callVoiceTranslationPrompt } from '../callVoiceTranslation';
 import { VIDEO_CONVERSATION_GUIDE } from '../videoConversationPrompt';
 import { extractAvatarPerformance } from '../avatarPerformance';
-import { ContextBuilder } from '../context';
+import { ContextBuilder, COMPANION_QUICK_MESSAGE_LIMIT } from '../context';
 import { buildChatRequestPayload, type BuildChatPayloadInput } from '../chatRequestPayload';
 import { loadCharacterContextRange } from '../chatContextRange';
 import { resolveDialogueApi, dialogueMaxTokens } from '../characterApi';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { DB } from '../db';
-import { loadMusicPlaybackSnapshot } from '../../context/MusicContext';
+import { clipClock, outingWriter, type CompanionArchive } from './archive';
 import type { CompanionLine } from './session';
+import { speechToneHint, type SpeechTone } from './doubaoProtocol';
 import type { CompanionDebugStore } from './debug';
 import { observationText, type CompanionImageMode, type CompanionObservation } from './vision';
 
@@ -17,8 +18,12 @@ export interface CompanionRequestContext {
   char: CharacterProfile;
   user: UserProfile;
   api: APIConfig;
+  quickSlot?: () => APIConfig['companionQuickApi'];
   style: string;
   observation: () => CompanionObservation | undefined;
+  observationAt?(time: number): CompanionObservation | undefined;
+  sessionId?: string;
+  archive?: CompanionArchive;
   imageMode?: CompanionImageMode;
   replyFormat?: () => string;
   realtimeConfig?: BuildChatPayloadInput['realtimeConfig'];
@@ -31,10 +36,11 @@ const RULES = `你正在「同行」中通过视频和语音陪对方。现场�
 ${VIDEO_CONVERSATION_GUIDE}`;
 
 export function createCompanionRequests(context: CompanionRequestContext) {
-  // Both requests use one immutable route snapshot, including native endpoint type.
-  const api = { ...resolveDialogueApi(context.api, context.char, context.api.companionDialogueApi) };
+  const fullApi = resolveDialogueApi(context.api, context.char, context.api.companionDialogueApi);
   const complete = async (messages: Array<{ role: string; content: any }>, phase: 'quick' | 'full', signal: AbortSignal, proactive = false) => {
     signal.throwIfAborted();
+    const slot = phase === 'quick' && (context.quickSlot ? context.quickSlot() : context.api.companionQuickApi);
+    const api = slot ? resolveDialogueApi(context.api, context.char, slot) : fullApi;
     if (!api.baseUrl || !api.model) throw new Error('请先配置角色或系统对话 API');
     const trace = context.debug?.get(signal);
     const body = JSON.stringify({ model: api.model, messages, temperature: api.temperature ?? 0.8,
@@ -60,21 +66,29 @@ export function createCompanionRequests(context: CompanionRequestContext) {
     }
   };
   const formatFor = (language?: string, compact = false) => [context.replyFormat?.() || '只输出可朗读的台词。', callVoiceTranslationPrompt(language, compact)].filter(Boolean).join('\n');
-  const sessionId = crypto.randomUUID();
+  const writer = outingWriter(context.char.id, context.sessionId ?? crypto.randomUUID(), context.archive);
+  const sceneAt = (latest: CompanionObservation | undefined, times?: number[]) => {
+    const notes = [observationText(latest)];
+    for (const at of new Set(times)) {
+      const match = context.observationAt?.(at);
+      const relation = !match ? '该时刻暂无已解析的对应片段。' : match.from === latest?.from && match.to === latest?.to
+        ? '对应上面的片段。' : clipClock(match.from) + '–' + clipClock(match.to) + '：' + match.text;
+      notes.push('发言对应画面（设备时间 ' + clipClock(at) + '）：' + relation);
+    }
+    return notes.join('\n');
+  };
   return {
     saveLine: async (line: CompanionLine) => {
-      const id = await DB.saveMessageOnce('companion:' + sessionId + ':' + line.id, {
-        charId: context.char.id, role: line.role, type: 'text', content: line.heard, timestamp: line.at,
-        metadata: { source: 'companion', companionSessionId: sessionId, ...(line.phase ? { phase: line.phase } : {}) },
-      });
+      const id = await writer.line(line);
       context.onArchived?.(line.role, line.phase);
       return id;
     },
-    quick: (history: CompanionLine[], signal: AbortSignal, language?: string) => complete(ContextBuilder.buildCompanionQuickRequest({
+    quick: (history: CompanionLine[], signal: AbortSignal, language?: string, tones?: SpeechTone[]) => complete(ContextBuilder.buildCompanionQuickRequest({
       char: context.char, user: context.user, style: context.style,
-      scene: observationText(context.observation()), replyFormat: formatFor(language, true), history: history.slice(-7).map(line => ({ role: line.role, content: line.text })),
+      scene: sceneAt(context.observation(), history.at(-1)?.cameraTimes), replyFormat: [formatFor(language, true), speechToneHint(tones)].filter(Boolean).join('\n'),
+      history: history.slice(-COMPANION_QUICK_MESSAGE_LIMIT).map(line => ({ role: line.role, content: line.text })),
     }), 'quick', signal),
-    prepare: async (_history: CompanionLine[], quick: Promise<string>, signal: AbortSignal, quickEnabled = true) => {
+    prepare: async (_history: CompanionLine[], quick: Promise<string>, signal: AbortSignal, quickEnabled = true, excludeDbId?: number) => {
       const trace = context.debug?.get(signal);
       trace?.begin('full_prepare'); trace?.begin('history');
       try {
@@ -88,10 +102,10 @@ export function createCompanionRequests(context: CompanionRequestContext) {
         const [groups, emojis, categories] = await Promise.all([DB.getGroups(), DB.getEmojis(), DB.getEmojiCategories()]);
         signal.throwIfAborted();
         trace?.end('history');
-        const payload = await buildChatRequestPayload({ char, userProfile: context.user, groups, emojis, categories, signal,
-          historyMsgs: range.messages, contextLimit: range.messages.length,
+        const historyMsgs = excludeDbId === undefined ? range.messages : range.messages.filter(row => row.id !== excludeDbId);
+        const payload = await buildChatRequestPayload({ scene: 'offline.outing', char, userProfile: context.user, groups, emojis, categories, signal,
+          historyMsgs, contextLimit: historyMsgs.length,
           contextHighWaterMark: range.hwm, recallEntryPoint: 'companion', realtimeConfig: context.realtimeConfig,
-          musicSnapshot: loadMusicPlaybackSnapshot(),
           visionApiConfig: context.imageMode === 'helper' ? context.api.visionApi : undefined, stripImages: true,
           onPreparationStage: event => { if (event.status === 'start') trace?.begin(event.stage); else trace?.end(event.stage); },
           appPrompt: { rules: RULES, scene: '',
@@ -120,9 +134,9 @@ export function createCompanionRequests(context: CompanionRequestContext) {
     },
     // Keep a in its original role and worldbook position. A final explicit task turn
     // makes this a new completion, not assistant prefill (rejected by Gemini).
-    full: (payload: Awaited<ReturnType<typeof buildChatRequestPayload>>, signal: AbortSignal, quickEnabled = true, language?: string, proactive = false) => {
+    full: (payload: Awaited<ReturnType<typeof buildChatRequestPayload>>, signal: AbortSignal, quickEnabled = true, language?: string, proactive = false, tones?: SpeechTone[], cameraTimes?: number[]) => {
       const observation = context.observation();
-      const scene = `[同行现场观测，非用户发言]\n${observationText(observation)}`;
+      const scene = [`[同行现场观测，非用户发言]\n${sceneAt(observation, cameraTimes)}`, speechToneHint(tones)].filter(Boolean).join('\n');
       const frames = context.imageMode === 'direct' ? observation?.frames?.slice(0, 3) : undefined;
       const instruction = (proactive
         ? '[同行应用的主动开口请求，非用户发言]\n你们安静地同行了一会儿。自然地开启一个话题，可以接着上次的聊天或聊一处确实看到的细节。没有新画面时别编造场景，也不要假设对方刚刚说过话。'

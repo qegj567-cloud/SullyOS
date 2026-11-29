@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { ArrowLeft, Phone, X } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
-export type CompanionToolPage = 'home' | 'camera' | 'services' | 'outing' | 'debug';
+export type CompanionToolPage = 'home' | 'camera' | 'services' | 'outing' | 'quick' | 'debug';
 
 interface Props {
   title: string;

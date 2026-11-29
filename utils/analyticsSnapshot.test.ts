@@ -256,6 +256,9 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(flags.云端备份服务商).toBe('custom');
         expect(flags.语音合成).toBe('custom');
         expect(flags.同行短接话).toBe('关');
+        expect(flags.同行保持亮屏).toBe('开');
+        expect(flags.同行暂离继续).toBe('开');
+        expect(flags.同行独立接话线路).toBe('关');
         expect(flags.同行插话打断).toBe('开');
     });
 
@@ -266,7 +269,8 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
                 apiKey: '',
                 model: '',
                 ttsProvider: 'elevenlabs',
-                companionQuickReply: true,
+                companionQuickReply: true, companionKeepAwake: false, companionContinueAway: false,
+                companionQuickApi: { baseUrl: 'https://invalid.test', model: 'quick-model', apiKey: POISON.key },
                 companionBargeIn: false,
                 sttProvider: 'doubao',
                 companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' },
@@ -275,6 +279,8 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         }));
         expect(flags.语音合成).toBe('elevenlabs');
         expect(flags.同行短接话).toBe('开');
+        expect(flags.同行保持亮屏).toBe('关'); expect(flags.同行暂离继续).toBe('关');
+        expect(flags.同行独立接话线路).toBe('开'); expectNoLeak(flags);
         expect(flags.同行插话打断).toBe('关');
         const input = collectSARFeatureFlags({ sttProvider: 'doubao', companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' } });
         expect(input.豆包连续听).toBe('开'); expect(input.豆包电话听写).toBe('开');
@@ -737,7 +743,7 @@ describe('快照事件的属性宽度', () => {
 
     it('当前功能启用', () => {
         // 38：「云端生成」+「原图提醒关闭」合入后的字段上限。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(39);
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(42);
     });
 });
 

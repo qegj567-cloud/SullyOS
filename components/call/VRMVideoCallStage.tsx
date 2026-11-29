@@ -274,7 +274,8 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       gesture.pointers.forEach(pointer => { pointer.maxDistance = Number.POSITIVE_INFINITY; });
     }
     // Keep mobile pointer capture on the touched canvas inside the placement layer.
-    if (!rolePlacement || event.pointerType !== 'touch') event.currentTarget.setPointerCapture?.(event.pointerId);
+    const placementMouse = event.pointerType === 'mouse' && (event.target as Element).closest('.call-placement-host');
+    if (!placementMouse && (!rolePlacement || event.pointerType !== 'touch')) event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = gestureRef.current;
@@ -288,14 +289,14 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       maxDistance: Math.max(previous.maxDistance, moved),
       maxPressure: Math.max(previous.maxPressure, Math.max(0, Math.min(1, event.pressure || 0))),
     });
+    if (!canAdjustFraming || (rolePlacement && (event.pointerType === 'touch' || event.pointerType === 'mouse'))) return;
     const rect = stageBoxRef.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;
-    if (rolePlacement && event.pointerType === 'touch') return;
-    if (gesture.pointers.size === 1 && canAdjustFraming) {
+    if (gesture.pointers.size === 1) {
       const dx = event.clientX - previous.x;
       const dy = event.clientY - previous.y;
       if (dx || dy) applyFraming(current => ({ ...current, offsetX: current.offsetX + dx / rect.width, offsetY: current.offsetY + dy / rect.height }));
-    } else if (gesture.pointers.size === 2 && canAdjustFraming) {
+    } else if (gesture.pointers.size === 2) {
       const [a, b] = [...gesture.pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (gesture.pinchDist > 1 && dist > 1) {
