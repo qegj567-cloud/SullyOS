@@ -182,6 +182,8 @@ export interface LauncherCustomWidget {
   sizes: string[];
   html: string;
   css: string;
+  /** 点击组件后打开的 App id；不填则点击不打开任何 App。 */
+  open?: string;
 }
 
 /** 默认桌面一个方向（竖屏 / 横屏）的整套摆放。读写规则见 utils/launcherLayout.ts。 */

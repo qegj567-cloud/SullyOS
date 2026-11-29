@@ -92,7 +92,7 @@ export function widgetKindDef(kinds: Readonly<Record<string, LauncherWidgetKind>
 export const isDefaultWidgetInstance = (id: string): boolean => !id.includes('#');
 
 /** 模板 html 里用到这几类占位符时，实例要能指定角色。 */
-const CHARACTER_PLACEHOLDER = /\{\{(char|chat|schedule)\./;
+const CHARACTER_PLACEHOLDER = /\{\{\s*(char|chat|schedule|mood)\./;
 
 /**
  * 内置表 + 用户自带模板（kind = `custom:<模板 id>`）。
