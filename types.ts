@@ -158,6 +158,19 @@ export interface JournalAppearance {
   customCss?: string;
 }
 
+/** 默认桌面坐标网格里的一个条目。id 是 App 的 AppID 值，或 `widget:` 开头的组件 id；坐标是左上角格子，0 起。占几格由代码按 id 和方向给出，不存。 */
+export interface LauncherLayoutItem {
+  id: string;
+  page: number;
+  col: number;
+  row: number;
+}
+
+/** 默认桌面一个方向（竖屏 / 横屏）的整套摆放。读写规则见 utils/launcherLayout.ts。 */
+export interface LauncherLayout {
+  items: LauncherLayoutItem[];
+}
+
 export interface OSTheme {
   /** 时光契约 App 与桌面月历共用；缺省兼容旧 schedule_app_theme。 */
   scheduleAppTheme?: 'system' | 'cyber' | 'soft' | 'minimal';
@@ -197,6 +210,8 @@ export interface OSTheme {
   launcherAppOrder?: string[];
   launcherDockOrder?: string[];
   launcherPinwheelOrder?: Array<'music' | 'appsA' | 'appsB' | 'image'>;
+  /** 默认桌面按方向保存的坐标网格布局（App 与组件，不含 Dock）；某个方向没存过时由上面几项旧字段实时推出，见 utils/launcherLayout.ts。 */
+  launcherLayouts?: { portrait?: LauncherLayout; landscape?: LauncherLayout };
   /** 默认桌面组件可见性；旧存档未设置时保持显示。随主题备份。 */
   launcherMusicVisible?: boolean;
   launcherImageVisible?: boolean;
