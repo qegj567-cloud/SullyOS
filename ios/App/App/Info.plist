@@ -34,6 +34,8 @@
 	<string>用于把聊天里的图片和分享卡片保存到你的相册。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>用于在通话中用系统语音识别把你说的话转成文字，发给角色。</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIBackgroundModes</key>

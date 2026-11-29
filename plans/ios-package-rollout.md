@@ -27,7 +27,6 @@
 ### 待确认
 
 - 隐私政策里需要核实的事实：网易云上游接口实例由谁运营。
-- 出口合规：`ITSAppUsesNonExemptEncryption` 是否声明（安装包里有 pdf.js、zip.js 自带的标准加密实现）。
 
 ### 之后
 
