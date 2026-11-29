@@ -8,6 +8,7 @@
     "build": "node scripts/build-chat-preview-css.mjs && pnpm run build:workers && vite build",
     "build:capacitor": "powershell -ExecutionPolicy Bypass -File scripts/sync-tiao-capacitor.ps1",
     "preview": "vite preview",
+    "build:ios": "node scripts/build-chat-preview-css.mjs && node scripts/fetch-live2d-core.mjs && VITE_NATIVE_TARGET=ios VITE_AMSG_NATIVE_PUSH=false VITE_APK_UPDATE_MANIFEST_URL= vite build --mode capacitor && cap sync ios",
     "cap:sync": "cap sync",
     "cap:android": "cap open android",
     "build:workers": "node scripts/build-workers.mjs",

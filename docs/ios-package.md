@@ -7,6 +7,8 @@
 ## 代码与构建
 
 - 和网页版、安卓包同一分支、同一套源码。平台差异靠构建时变量和运行时平台判断处理，不另开分支。
+- 打包命令是 `pnpm build:ios`：下载 Live2D 核心库、以 `VITE_NATIVE_TARGET=ios` 构建网页部分、同步进 `ios/` 工程，之后在 Xcode 里签名归档。这个变量同时关掉安卓专用的原生推送通道和 APK 自更新。
+- 代码里用 [`utils/iosPackage.ts`](../utils/iosPackage.ts) 的 `packageHas(功能名)` 判断这份构建带不带某个功能。判断放在「功能是否生效」处：从网页版导入的备份可能带着已开启的配置，在 iOS 包里同样不生效，数据原样保留。
 - iOS 包从 dev / master 构建。安卓「同包内置 canary」那套构建变量（`SULLY_ANDROID_DUAL_CHANNEL`）不用于 iOS：审核后可切换到另一套前端属于审核指南 2.3.1 / 2.5.2 禁止的隐藏功能。
 - `ios/` 原生工程提交进仓库。Xcode 工程不含签名证书，原生改动需要有记录。
 - 主屏显示名用「糯米机」，不带「OS」字样（审核指南 5.2.5 不允许让人误以为是系统组件）。
@@ -21,6 +23,7 @@
 | KaTeX、html2canvas | 作为依赖打进包，不从 CDN 取 |
 | Live2D Cubism Core | 构建 iOS 包时下载到 `public/vendor/`，随包分发，不提交进仓库 |
 | 使用统计 | 原生包直接向统计服务发送事件，不加载远程统计脚本 |
+| 高德地点查询 | 直接请求 JSON 接口，不使用返回脚本的 callback 方式 |
 | 网页更新、canary 切换、APK 自更新 | 原生包里不启用 |
 
 Live2D 的处理依据是 Live2D Proprietary Software License Agreement 第 5 条：Redistributable Code 可以随作品分发给最终用户，但须原样分发，且不得置于要求公开源码的许可之下。所以它能进安装包，不能进仓库；用户协议里要有一句不得提取、再分发该组件（5.2.2）。
