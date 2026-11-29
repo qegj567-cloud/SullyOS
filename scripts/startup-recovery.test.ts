@@ -7,11 +7,12 @@ const source=readFileSync(new URL('../public/startup-recovery.js',import.meta.ur
 let dom:JSDOM;
 beforeEach(()=>vi.useFakeTimers());
 afterEach(()=>{dom?.window.close();vi.useRealTimers();});
-function boot(manual=false,serviceWorker?:any,saved:Record<string,string>={}){
+function boot(manual=false,serviceWorker?:any,saved:Record<string,string>={},capacitor?:unknown){
  dom?.window.close();
  dom=new JSDOM('<!doctype html><head></head><body><div id="root"></div></body>',{url:'https://app.invalid/SullyOS/'+(manual?'recover.html':'?private=secret')});
  const {window}=dom,document=window.document;
  for(const [key,value] of Object.entries(saved))window.localStorage.setItem(key,value);
+ if(capacitor)(window as any).Capacitor=capacitor;
  const script=document.createElement('script');script.setAttribute('data-base','./');script.setAttribute('data-build','test-build');
  if(manual)script.setAttribute('data-mode','recovery');
  Object.defineProperty(document,'currentScript',{get:()=>script});
@@ -65,6 +66,15 @@ describe('startup recovery independent of application modules',()=>{
   expect(waiting.postMessage).toHaveBeenCalledWith({type:'SULLY_ACTIVATE_UPDATE'});expect(location.replace).not.toHaveBeenCalled();
   container.controller=waiting;container.dispatchEvent(new Event('controllerchange'));
   expect(location.replace).toHaveBeenCalledOnce();expect(location.replace).toHaveBeenCalledWith('https://app.invalid/SullyOS/');
+ });
+ it('offers only reopening in the iOS package, which has no web update to check',()=>{
+  const container={getRegistration:vi.fn(),register:vi.fn()};
+  const {document}=boot(false,container,{},{getPlatform:()=>'ios'});vi.advanceTimersByTime(12000);
+  const labels=[...document.querySelectorAll('button')].map(b=>b.textContent);
+  expect(labels).toContain('重新打开');expect(labels).not.toContain('检查更新并重试');
+  expect(document.body.textContent).not.toContain('网页更新');expect(container.getRegistration).not.toHaveBeenCalled();
+  const web=boot(false,container,{},{getPlatform:()=>'android'});vi.advanceTimersByTime(12000);
+  expect([...web.document.querySelectorAll('button')].map(b=>b.textContent)).toContain('检查更新并重试');
  });
  it('shows a bounded failure when offline instead of a reload loop or deleting data',async()=>{
   const container=new EventTarget() as any;container.getRegistration=vi.fn().mockRejectedValue(Error('offline'));

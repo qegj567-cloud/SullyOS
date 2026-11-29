@@ -42,6 +42,7 @@ import { extractPdfText, isPdfFile } from '../utils/pdfText';
 import { stripLeakedAttrs } from '../utils/vrWorld/prompts';
 import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminToken, setAdminToken, type RemoteReply, type RemoteLetterStat, type RemoteAdminLetter } from '../utils/vrWorld/postOffice';
 import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
+import { packageHas } from '../utils/iosPackage';
 import { Signal, getMyAuthorship, setSignalWhisper, hasSignalNoticeAck, ackSignalNotice, type SignalState } from '../utils/vrWorld/signal';
 import type { SignalPoem, SignalBooklet } from '../types';
 import { getRawVRApiSlot, getVRApi, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
@@ -2959,7 +2960,7 @@ const RoomScene: React.FC<{
                         ) : (
                             <div className="rounded-2xl p-3 text-center backdrop-blur-md" style={{ background: 'rgba(20,8,40,0.5)', border: '1px solid rgba(255,123,213,0.25)' }}>
                                 <p className="text-[11px] text-pink-100/80">还没有人放歌。让有音乐人格的角色逛进来，ta 就会点一首。</p>
-                                <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>
+                                {packageHas('neteaseMusic') && <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>}
                             </div>
                         )}
                         {musicState?.queue && musicState.queue.length > 0 && (
@@ -3768,7 +3769,7 @@ const UserChibiEditor: React.FC<{
 };
 
 // ============ 用户本人接入彼方面板（捏 chibi / 选房间 / 写在干嘛 / 广播） ============
-const USER_VR_PRESETS = ['在看小说', '在自习 / 刷题', '在听歌单曲循环', '单纯挂机放空', '在娱乐室瞎玩', '在写漂流信'];
+const USER_VR_PRESETS = ['在看小说', '在自习 / 刷题', '在听歌单曲循环', '单纯挂机放空', '在娱乐室瞎玩', ...(vrRoomInPackage('postoffice') ? ['在写漂流信'] : [])];
 const UserVRPanel: React.FC<{
     userProfile?: UserProfile;
     updateUserProfile: (u: Partial<UserProfile>) => void;

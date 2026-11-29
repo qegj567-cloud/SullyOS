@@ -22,6 +22,7 @@ import type {
 } from '../../utils/apiCallLog';
 import { trackEvent } from '../../utils/analytics';
 import { shareOrDownloadFile } from '../../utils/shareExport';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 
 interface ApiCallLogModalProps {
     isOpen: boolean;
@@ -151,7 +152,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose }) =>
         >
             <div className="flex items-start justify-between gap-2 mb-3 px-1">
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                    只保留最近 <span className="font-semibold text-slate-500">5 天</span>的调用，超期自动丢弃。记录在你本地浏览器，不上传。
+                    只保留最近 <span className="font-semibold text-slate-500">5 天</span>的调用，超期自动丢弃。记录在{IS_IOS_PACKAGE ? '这台设备上' : '你本地浏览器'}，不上传。
                 </p>
                 <button
                     onClick={() => { if (!showHelp) trackEvent('打开实际后端字段说明'); setShowHelp(v => !v); }}
@@ -243,7 +244,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose }) =>
             ) : entries.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-400">
                     暂无调用记录。<br />
-                    <span className="text-[11px]">和角色聊几句、让它刷下小红书，这里就会有数据了。</span>
+                    <span className="text-[11px]">{IS_IOS_PACKAGE ? '和角色聊几句，这里就会有数据了。' : '和角色聊几句、让它刷下小红书，这里就会有数据了。'}</span>
                 </div>
             ) : (
                 <div className="space-y-2">

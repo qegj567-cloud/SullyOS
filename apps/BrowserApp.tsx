@@ -4,6 +4,7 @@ import { useOS } from '../context/OSContext';
 import { processImage } from '../utils/file';
 import { safeResponseJson } from '../utils/safeApi';
 import { parseSnippetHtml } from '../utils/searchSnippet';
+import { packageHas } from '../utils/iosPackage';
 import Modal from '../components/os/Modal';
 import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
 
@@ -543,7 +544,7 @@ Generate realistic results linking to hypothetical URLs.`;
                             className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-blue-500 font-mono" 
                         />
                         <p className="text-[10px] text-slate-400 mt-2 leading-relaxed bg-slate-50 p-2 rounded">
-                            <span className="font-bold">注意：</span> 配置 Key 后可搜索现实世界的内容（如B站、小红书）。<br/>
+                            <span className="font-bold">注意：</span> 配置 Key 后可搜索现实世界的内容（如B站{packageHas('xiaohongshu') ? '、小红书' : ''}）。<br/>
                             但页面由 AI 重新排版呈现，可能和原网站不一样。
                         </p>
                     </div>

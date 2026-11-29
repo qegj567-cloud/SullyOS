@@ -7,12 +7,13 @@ import FriendFeedAvatar from './FriendFeedAvatar';
 import FriendFeedImages from './FriendFeedImages';
 import {FriendFeedCoverLayer} from './FriendFeedCover';
 import {FriendFeedSourceQuote} from './FriendFeedTikHub';
+import {IS_IOS_PACKAGE} from '../utils/iosPackage';
 type Theme = 'island' | 'moments' | 'insta' | 'journal';
 
 export function ClassicHeader({theme, onBack, onSettings, onProfile, onHome, notifications, backLabel}: {notifications?: React.ReactNode; theme: Theme; onBack: () => void; onSettings: () => void; onProfile: () => void; onHome: () => void; backLabel?: string}) {
     return <header className={`ff-classic-header ff-${theme}-header`}>
         <div className="ff-header-leading"><button aria-label={backLabel || '返回桌面或小手机'} onClick={onBack}><ArrowLeft size={22}/></button>{notifications}</div>
-        <h1><button className="ff-feed-title" aria-label="朋友动态" title="返回首页；在首页再次点击刷新" onClick={onHome}>{theme === 'island' ? '岛上来信' : theme === 'moments' ? '朋友圈' : theme === 'insta' ? 'Instants' : 'SIDE B'}</button></h1>
+        <h1><button className="ff-feed-title" aria-label="朋友动态" title="返回首页；在首页再次点击刷新" onClick={onHome}>{theme === 'island' ? '岛上来信' : theme === 'moments' ? (IS_IOS_PACKAGE ? '好友动态' : '朋友圈') : theme === 'insta' ? 'Instants' : 'SIDE B'}</button></h1>
         <div className="ff-header-trailing"><button aria-label="哔哔设置" onClick={onSettings}><GearSix size={21}/></button>
         <button aria-label="我的主页" onClick={onProfile}><UserCircle size={24}/></button></div>
     </header>;

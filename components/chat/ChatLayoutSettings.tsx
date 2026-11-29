@@ -1,6 +1,7 @@
 import React from 'react';
 import type {OSTheme,ChatFineTuneFields} from '../../types';
 import ChatFineTunePanel from './ChatFineTunePanel';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 const FINE_TUNE_DEFAULTS: Required<ChatFineTuneFields> = {
     chatAvatarVisibility: 'both',
     chatAvatarPlacement: 'beside',
@@ -13,6 +14,7 @@ const FINE_TUNE_DEFAULTS: Required<ChatFineTuneFields> = {
     chatModuleAlign: 'center',
 };
 
+// iOS 包里预设和样式的显示名不用第三方应用的商标，存储用的值不变。
 const presets: Array<{ name: string; desc: string; config: Partial<OSTheme> }> = [
     {
         name: '默认聊天',
@@ -36,7 +38,7 @@ const presets: Array<{ name: string; desc: string; config: Partial<OSTheme> }> =
         },
     },
     {
-        name: 'WeChat',
+        name: IS_IOS_PACKAGE ? '平整方块' : 'WeChat',
         desc: '平整克制的熟悉感',
         config: {
             chatChromeStyle: 'flat',
@@ -57,7 +59,7 @@ const presets: Array<{ name: string; desc: string; config: Partial<OSTheme> }> =
         },
     },
     {
-        name: 'Telegram',
+        name: IS_IOS_PACKAGE ? '通透玻璃' : 'Telegram',
         desc: '轻盈通透的玻璃感',
         config: {
             chatChromeStyle: 'floating',
@@ -78,7 +80,7 @@ const presets: Array<{ name: string; desc: string; config: Partial<OSTheme> }> =
         },
     },
     {
-        name: 'Discord',
+        name: IS_IOS_PACKAGE ? '频道网格' : 'Discord',
         desc: '频道感更强的界面',
         config: {
             chatChromeStyle: 'floating',
@@ -99,7 +101,7 @@ const presets: Array<{ name: string; desc: string; config: Partial<OSTheme> }> =
         },
     },
     {
-        name: 'iMessage',
+        name: IS_IOS_PACKAGE ? '圆润轻盈' : 'iMessage',
         desc: '更圆润、更轻的气质',
         config: {
             chatChromeStyle: 'soft',
@@ -227,9 +229,9 @@ const choices = {
         { value: 'default', label: '默认' },
         { value: 'minimal', label: '极简' },
         { value: 'gradient', label: '渐变' },
-        { value: 'wechat', label: '微信感' },
-        { value: 'telegram', label: 'Telegram' },
-        { value: 'discord', label: 'Discord' },
+        { value: 'wechat', label: IS_IOS_PACKAGE ? '方正' : '微信感' },
+        { value: 'telegram', label: IS_IOS_PACKAGE ? '玻璃' : 'Telegram' },
+        { value: 'discord', label: IS_IOS_PACKAGE ? '频道' : 'Discord' },
         { value: 'pixel', label: '像素窗' },
     ],
     bubble: [
@@ -237,17 +239,17 @@ const choices = {
         { value: 'flat', label: '扁平' },
         { value: 'outline', label: '描边' },
         { value: 'shadow', label: '立体' },
-        { value: 'wechat', label: '微信感' },
+        { value: 'wechat', label: IS_IOS_PACKAGE ? '方正' : '微信感' },
         { value: 'ios', label: 'iOS' },
     ],
     input: [
         { value: 'default', label: '默认' },
         { value: 'rounded', label: '圆润' },
         { value: 'flat', label: '扁平' },
-        { value: 'wechat', label: '微信感' },
+        { value: 'wechat', label: IS_IOS_PACKAGE ? '方正' : '微信感' },
         { value: 'ios', label: 'iOS' },
-        { value: 'telegram', label: 'Telegram' },
-        { value: 'discord', label: 'Discord' },
+        { value: 'telegram', label: IS_IOS_PACKAGE ? '玻璃' : 'Telegram' },
+        { value: 'discord', label: IS_IOS_PACKAGE ? '频道' : 'Discord' },
         { value: 'pixel', label: '像素窗' },
     ],
     align: [
@@ -296,7 +298,7 @@ const choices = {
     timestampPosition: [
         { value: 'below', label: '气泡下方', desc: '每组末尾贴边（默认）' },
         { value: 'below_avatar', label: '头像下方', desc: '跟随双方头像居中显示' },
-        { value: 'top_center', label: '上方居中', desc: '微信式 · 按间隔分段' },
+        { value: 'top_center', label: '上方居中', desc: IS_IOS_PACKAGE ? '按间隔分段' : '微信式 · 按间隔分段' },
     ],
     emojiSize: [
         { value: 'small', label: '小', desc: '96px' },

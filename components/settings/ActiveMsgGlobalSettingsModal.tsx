@@ -3,7 +3,8 @@ import AmsgTabBar from './AmsgTabBar';
 import SettingsDetailPage, { focusSettingsBackIfNeeded } from './SettingsDetailPage';
 import AmsgConnectionTransfer, { type AmsgDiscoveryRequest } from './AmsgConnectionTransfer';
 import PushSubscriptionPanel from './PushSubscriptionPanel';
-import PushModeSelector from './PushModeSelector';
+import PushModeSelector, { thirdPartyPushProvidersForDisplay } from './PushModeSelector';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import AmsgOverview from './AmsgOverview';
 import AmsgCloudGenSettings, { mergeCloudGenSwitch } from './AmsgCloudGenSettings';
 import type { CloudGenPurpose } from '../../utils/cloudGen/types';
@@ -1960,7 +1961,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <p className="text-xs leading-relaxed text-emerald-700">
                   后端已经是更新的
                   <code className="font-mono"> {workerVersion.deployed} </code>
-                  ，这个页面还是旧版（<code className="font-mono">{workerVersion.expected}</code>），刷新页面就能用上新版 App。
+                  {IS_IOS_PACKAGE ? '，这个 App 还是旧版（' : '，这个页面还是旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_IOS_PACKAGE ? '），更新 App 后就能用上新版。' : '），刷新页面就能用上新版 App。'}
                 </p>
               ) : workerVersion?.state === 'current' ? (
                 <p className="text-xs leading-relaxed text-slate-500">
@@ -2093,7 +2094,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const nativeApp = detectCapacitorNative() || pushStatus?.transport === 'unified-push';
   const pushTitle = config.pushMode === 'third-party'
     ? '第三方推送 App'
-    : nativeApp ? '第三方推送 · ntfy' : '通知与推送通道';
+    : nativeApp ? (IS_IOS_PACKAGE ? '第三方推送 App' : '第三方推送 · ntfy') : '通知与推送通道';
+  const pushProviders = thirdPartyPushProvidersForDisplay();
   const nativePermissionMissing = pushStatus?.transport === 'unified-push' && pushStatus.permission !== 'granted';
   const pushStatusText = globallyPaused ? '已暂停' : checkingPush ? '检查中…' : pushCheckError ? '暂时无法检查' : pushStatus?.hasSubscription ? nativePermissionMissing ? '已连接 · 待允许通知' : '已开启' : '未开启';
   const pushStatusClass = globallyPaused || checkingPush || pushCheckError ? 'text-slate-400' : pushStatus?.hasSubscription && !nativePermissionMissing ? 'text-emerald-600' : 'text-amber-600';
@@ -2103,7 +2105,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             onSelect={mode => { if (!nativeApp) void handleSwitchPushMode(mode); }} />
 
           {nativeApp && <>
-            <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note">当前为 App 版本，系统推送仅适用于网页 / PWA。请使用 ntfy 等第三方接收方案；通知仍会显示在手机通知栏。</p>
+            <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note">{IS_IOS_PACKAGE ? 'iOS 版不支持系统推送，请选择一个第三方推送 App 接收通知，推荐 Bark。Bark 的消息由你的 Worker 发给 Bark 的服务器再推到手机，消息正文不加密。' : '当前为 App 版本，系统推送仅适用于网页 / PWA。请使用 ntfy 等第三方接收方案；通知仍会显示在手机通知栏。'}</p>
             <div className="amsg-native-provider">
               <label htmlFor={`${tabPrefix}-native-provider`}>第三方接收方案</label>
               <select id={`${tabPrefix}-native-provider`} disabled={loading} value={config.pushMode === 'third-party' ? getThirdPartyPushProviderMeta(config.thirdPartyPush?.provider).id : 'ntfy'} onChange={event => {
@@ -2112,8 +2114,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 if (provider === 'ntfy') { if (config.pushMode === 'third-party') void handleSwitchPushMode('web-push'); }
                 else void handleSelectThirdPartyProvider(provider as ThirdPartyPushProvider);
               }}>
-                <option value="ntfy">ntfy（UnifiedPush）</option>
-                {THIRD_PARTY_PUSH_PROVIDERS.map(provider => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
+                {/* iOS 包没有 ntfy，这一项只占「还没选」的位置，不能选。 */}
+                <option value="ntfy" disabled={IS_IOS_PACKAGE}>{IS_IOS_PACKAGE ? '请选择' : 'ntfy（UnifiedPush）'}</option>
+                {pushProviders.map(provider => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
               </select>
             </div>
           </>}
@@ -2138,8 +2141,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               return (
                 <div className="space-y-3">
                   <p className="text-xs leading-relaxed text-slate-500">
+                    {IS_IOS_PACKAGE ? '通过手机上的第三方推送 App 转发系统级通知。打开 App 时会自动从云端收件箱拉取完整角色消息。' : <>
                     通过手机上的第三方推送 App 转发系统级通知，可绕过老版本 iOS 不支持网页推送（Web Push）的限制，
-                    也不受 Google 推送服务器在国内网络波动的影响。打开 SullyOS 时会自动从云端收件箱拉取完整角色消息。
+                    也不受 Google 推送服务器在国内网络波动的影响。打开 SullyOS 时会自动从云端收件箱拉取完整角色消息。</>}
                   </p>
 
                   {!nativeApp && <div className="space-y-1.5">
@@ -2181,7 +2185,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     <p>已经配好的设备继续沿用原连接。网页无法调用 App 的自动连接，请在原设备上检查或重新连接。</p>
                   </div> : <>
                   <p className="text-[11px] leading-relaxed text-slate-500 bg-white border border-slate-200 rounded-xl px-3 py-2.5">
-                    {providerMeta.helpText}
+                    {pushProviders.find(item => item.id === providerMeta.id)?.helpText ?? providerMeta.helpText}
                   </p>
 
                   <div>
@@ -2275,7 +2279,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             })()
           ) : (
             <>
-              {nativeApp ? (
+              {/* iOS 包没有 ntfy，也建不了网页推送订阅：上方的说明已指向第三方推送 App，这段和下面的连接按钮都不显示。 */}
+              {nativeApp ? (IS_IOS_PACKAGE ? null :
                 <p className="text-xs leading-relaxed text-slate-500">
                   保持 ntfy 在后台运行，并允许本 App 发送通知。换设备后，在这里重新连接通知，接收位置会切换到这台设备。
                 </p>
@@ -2307,13 +2312,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 </div>
               ) : null}
               <div className="flex gap-2">
-                <button
+                {!IS_IOS_PACKAGE && <button
                   onClick={handleCreateSubscription}
                   disabled={loading || globallyPaused || !isConnected}
                   className="flex-1 py-3 bg-violet-500 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50"
                 >
                   {loading ? '处理中...' : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : '开启通知与推送'}
-                </button>
+                </button>}
                 {isConnected && pushStatus?.hasSubscription ? (
                   <button
                     type="button"
@@ -2494,7 +2499,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <>
       {stepHeader(
         '让消息能送到手机上',
-        nativeApp ? '后端写好的消息靠系统通知送过来。连接 ntfy，并在手机系统弹窗中允许 App 发送通知。' : '后端写好的消息靠系统通知送过来。点下面的按钮，浏览器问要不要允许通知时选「允许」。',
+        nativeApp ? (IS_IOS_PACKAGE ? '后端写好的消息靠系统通知送过来。iOS 版请选择一个第三方推送 App，推荐 Bark。' : '后端写好的消息靠系统通知送过来。连接 ntfy，并在手机系统弹窗中允许 App 发送通知。') : '后端写好的消息靠系统通知送过来。点下面的按钮，浏览器问要不要允许通知时选「允许」。',
       )}
       <div className={mutedCardClass}>
         {cardHeader(pushTitle, pushStatusText, pushStatusClass)}
@@ -2596,7 +2601,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {tab.id === 'diagnostics' && (diagnosticsCard || <p className="text-xs text-slate-500 leading-relaxed">连接后端后，可以在这里检查运行状态。</p>)}
           {tab.id === 'privacy' && <><h3>数据存在哪儿</h3><div className="text-xs leading-relaxed text-slate-600 space-y-3">
             <p>开了 2.0 以后，主动消息内容、提示词、相关配置，都会进入你自己部署的 Worker 及其 D1 数据库。</p>
-            <p>这是你自己的 Worker、你自己的库，数据不存进项目方的服务器。不过一键部署、后台调用搜索 / Notion / 飞书 / 小红书工具时，请求默认经项目的网络代理转发；开了「大陆连接优化」，发给 Worker 的请求还会经过官方中转。只要数据进库，能碰到这台 Worker / 数据库的人（也就是你自己）就能看到这些内容。</p>
+            <p>这是你自己的 Worker、你自己的库，数据不存进项目方的服务器。不过一键部署、后台调用搜索 / Notion / 飞书{IS_IOS_PACKAGE ? '' : ' / 小红书'}工具时，请求默认经项目的网络代理转发；开了「大陆连接优化」，发给 Worker 的请求还会经过官方中转。只要数据进库，能碰到这台 Worker / 数据库的人（也就是你自己）就能看到这些内容。</p>
             <p>如果你不接受把私密提示词、API Key 放进自己部署的服务，就不要开 2.0。</p>
           </div></>}
           {tab.id === 'advanced' && <><h3>高级信息与云端管理</h3>{advancedBody}</>}
