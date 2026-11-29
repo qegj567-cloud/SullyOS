@@ -71,6 +71,8 @@ xiaohongshu-skills/
 !/output/clothing-rebuild-0920/wardrobe-current-body.glb
 
 # Local Worker checks and generated artwork previews.
+/art/**/qa/**/state-*.json
+/art/**/*skill-qa/state-*.json
 /worker/beauty-share/output/
 /art/acid-orbit/preview.bundle.js
 /art/acid-orbit/preview.bundle.css

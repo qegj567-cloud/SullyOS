@@ -13,5 +13,3 @@ Meshy image-to-3d（meshy-6、无纹理、6000 目标三角面）真正生成两
 入口：宠物 → 选择小伙伴 → 衣柜。配色页独立，换色不改变帽子。真实模型头像缓存包含帽子 ID。
 
 预览：`pnpm vite --config art/pets/halloween-2026/vite.config.ts`，端口 5204；`/test/fixtures/room3d-pets.html` 看素材，`/test/fixtures/room3d-pet-life.html` 看正式共享宠物系统，`/test/fixtures/home-pets.html` 看 Home3DView。测试房间单独存储，不修改用户已有家园。
-
-生成提示词见 prompts.md。用户后续修订（仓鼠收圆、水母无嘴）在离线几何步骤实现，原始参考图保留为生成来源。
