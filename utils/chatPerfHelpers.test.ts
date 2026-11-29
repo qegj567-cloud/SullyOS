@@ -91,12 +91,11 @@ describe('语音回填只查没查过的消息', () => {
 
     it('聊天页：语音写入后拿掉记录，换角色时清空，循环里看 cancelled', () => {
         const chat = source('../apps/Chat.tsx');
-        expect(chat).toMatch(/await persistVoice\([^\n]+\n[^\n]*\n\s*voiceCheckedEmptyRef\.current\.delete\(msg\.id\);/);
+        expect(chat).toMatch(/await DB\.saveMessageVoiceIfCurrent\([^\n]+\n\s*if \(current\) voiceCheckedEmptyRef\.current\.delete\(msg\.id\);/);
         expect(chat).toMatch(/setVoiceDataMap\(\{\}\);\n\s*voiceCheckedEmptyRef\.current\.clear\(\);/);
-        expect(chat).toMatch(/for \(const m of toFetch\) \{\n[^\n]*\n\s*if \(cancelled\) return;/);
-        // 合成落库和旧收藏迁移共两个入口；成功后都使查空记录失效。
-        expect(chat.match(/DB\.saveMessageVoiceIfCurrent\(/g)).toHaveLength(2);
-        expect(chat).toContain('if (saved) checkedEmpty.delete(m.id)');
+        expect(chat).toMatch(/for \(const m of toFetch\) \{\n[^\n]*\n\s*if \(cancelled\) break;/);
+        // 写语音的入口只有这一个；新增别的入口时要同样让查空记录失效。
+        expect(chat.match(/DB\.saveMessageVoiceIfCurrent\(/g)).toHaveLength(1);
     });
 });
 

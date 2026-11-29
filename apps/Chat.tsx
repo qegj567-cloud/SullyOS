@@ -575,13 +575,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     /** Whether this character can synthesize real voice under the active TTS provider (key + a voice profile). */
     const isTtsReady = useCallback(() => canSynthesizeSpeech(char, apiConfig), [char, apiConfig]);
 
-    const persistVoice = async (msg: Message, url: string, blob: Blob | null, originalText: string, spokenText: string | undefined, lang: string | undefined, recording?: StreamedVoice, source?: TtsAudioSource) => {
+    const persistVoice = async (msg: Message, stored: StoredMessageVoice, source?: TtsAudioSource) => {
         try {
-            const stored: StoredMessageVoice = blob
-                ? { blob, originalText, spokenText, lang, favorite: false }
-                : { remoteUrl: url, originalText, spokenText, lang, favorite: false };
-            if (recording) stored.recording = recording;
-            return await DB.saveMessageVoiceIfCurrent(msg, stored, source);
+            const current = await DB.saveMessageVoiceIfCurrent(msg, stored, source);
+            if (current) voiceCheckedEmptyRef.current.delete(msg.id);
+            return current;
         } catch (e) {
             console.warn('[Chat] persist voice failed', e);
             return true; // A storage failure can still play the freshly synthesized audio.
@@ -809,9 +807,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const storedSpokenText = voiceTagContent ? displaySpoken : (voiceLang ? displaySpoken : undefined);
             const storedLang = voiceLang || undefined;
             // Persist so the voice bar survives leaving and re-entering the chat.
-            const current = await persistVoice(msg, blobUrl, blob, originalText, storedSpokenText, storedLang, recording, source);
-            // 库里有了：下面没走到直接上屏（已切走）时，回来还得靠回填查出来。
-            voiceCheckedEmptyRef.current.delete(msg.id);
+            const current = await persistVoice(msg, {
+                ...(blob ? { blob } : { remoteUrl: blobUrl }),
+                originalText, spokenText: storedSpokenText, lang: storedLang, favorite: false, recording,
+            }, source);
             if (!current || !voiceMountedRef.current || activeCharIdRef.current !== msg.charId) {
                 if (blobUrl.startsWith('blob:')) URL.revokeObjectURL(blobUrl);
                 return null;
@@ -1021,10 +1020,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             if (!cancelled) setChatFavoriteKeys(favoriteKeys);
             for (const m of toFetch) {
                 // 消息列表又变了：剩下的交给新一轮，这一轮查到还没上屏的也由新一轮重查。
-                if (cancelled) return;
+                if (cancelled) break;
                 try {
                     const stored = await DB.getMessageVoice(m.id);
-                    if (cancelled) return;
+                    if (cancelled) break;
                     if (!stored) { checkedEmpty.add(m.id); continue; }
                     let url: string | null = null;
                     if (stored.blob instanceof Blob) {
@@ -1057,8 +1056,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 blob: stored.blob,
                             });
                             favorited = true;
-                            DB.saveMessageVoiceIfCurrent(m, { ...stored, originalText, favorite: undefined })
-                                .then(saved => { if (saved) checkedEmpty.delete(m.id); }).catch(() => undefined);
+                            void persistVoice(m, { ...stored, originalText, favorite: undefined });
                         } catch { /* keep the legacy marker and retry next entry */ }
                     }
                     updates[m.id] = { url, originalText, spokenText: stored.spokenText, lang: stored.lang, favorite: favorited, recording: stored.recording };

@@ -58,7 +58,7 @@ export default function CharacterApiPanel({
           onCommit={(next) => onChange(next)}
           followButtonLabel="跟随设置中的 API"
           followSummary={describeDialogueApi(apiConfig, apiPresets)}
-          helperText="选预设即按 ID 引用（设置中修改该预设会自动同步给此角色）；单独填写则仅对此角色自动保存生效。"
+          helperText="选择预设立即生效；下方直接修改会同步所有使用该预设的位置。只给当前角色换 API，可选择另一预设。"
           meta={{
             appId: 'character',
             appName: '神经链接',

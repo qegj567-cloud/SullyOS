@@ -1,13 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ApiPreset, DialogueApiConfig } from '../../types';
 import { useOS } from '../../context/OSContext';
-import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { fetchLlm } from '../../utils/anthropicApi';
 import { normalizeApiBaseUrl } from '../../utils/apiConfigNormalize';
 import {
   classifyApiTestError,
   trackApiConnectionTest,
-  trackApiPresetAction,
   trackApiSlotCommit,
   type ApiSlotAnalyticsName,
   type ApiSlotDiscardReason,
@@ -25,11 +23,11 @@ import { describeDialogueApi, pickDialogueApi } from '../../utils/characterApi';
 import { llmApiType, normalizeLlmBaseUrl } from '../../utils/llmEndpoint';
 import { extractModelIds } from '../../utils/modelList';
 import { extractContent, safeResponseJson } from '../../utils/safeApi';
-import Modal from '../os/Modal';
 import ApiPresetEditorModal from './ApiPresetEditorModal';
-import ApiPresetGroups from './ApiPresetGroups';
+import ApiPresetPicker from './ApiPresetPicker';
+import PresetNameButton from './PresetNameButton';
 import DialogueApiFields from './DialogueApiFields';
-import ModelPicker from './ModelPicker';
+import ApiSaveFeedback from './ApiSaveFeedback';
 
 export interface ApiSlotEditorProps {
   /** 用于统计枚举与诊断标识的固定槽位名。 */
@@ -58,7 +56,6 @@ export interface ApiSlotEditorProps {
   showCreatePresetHeaderButton?: boolean;
 }
 
-const AUTO_SAVE_DELAY_MS = 600;
 
 const mapDiscardReason = (reason: 'missing_url' | 'invalid_url' | 'missing_model'): ApiSlotDiscardReason =>
   reason === 'missing_url' ? '缺地址' : reason === 'invalid_url' ? '地址不合法' : '缺模型';
@@ -102,7 +99,7 @@ export default function ApiSlotEditor({
   const binding = inspectSlotPresetBinding(value, apiPresets);
 
   // 当 allowFollow=true 且 value 为空时，默认展示跟随态；用户点「单独填写」后展开空白/预填表单。
-  const [manualCustomOpen, setManualCustomOpen] = useState<boolean>(() => !allowFollow);
+  const [manualCustomOpen, setManualCustomOpen] = useState<boolean>(() => !allowFollow && binding.status !== 'bound');
   const [customDraft, setCustomDraft] = useState<DialogueApiConfig>(() => {
     if (value && binding.status !== 'bound') return pickDialogueApi(value);
     if (!allowFollow && value) return pickDialogueApi(value);
@@ -119,11 +116,11 @@ export default function ApiSlotEditor({
   const [models, setModels] = useState<string[]>(() =>
     resolveModelsForSlot(value ?? (!allowFollow ? apiConfig : null)),
   );
-  const [showPicker, setShowPicker] = useState(false);
-  const [pickerModel, setPickerModel] = useState('');
+  const [saveRevision, setSaveRevision] = useState(0);
   const [loadingModels, setLoadingModels] = useState(false);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState('');
+  const [testTone, setTestTone] = useState<'success' | 'error' | null>(null);
   const [autoSaveHint, setAutoSaveHint] = useState('');
 
   const [presetModal, setPresetModal] = useState<{
@@ -134,9 +131,6 @@ export default function ApiSlotEditor({
   }>({ open: false, mode: 'create' });
 
   const requestVersionRef = useRef(0);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressFiredIdRef = useRef<string | null>(null);
   const dirtyCustomRef = useRef(false);
   const lastCommittedSerializedRef = useRef(serializeComparableSlot(value));
   const prevExternalSerializedRef = useRef(lastCommittedSerializedRef.current);
@@ -234,10 +228,6 @@ export default function ApiSlotEditor({
   useEffect(() => {
     const onPageHide = () => {
       if (!dirtyCustomRef.current) return;
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
       flushCustomDraft(latestPropsRef.current.customDraft, { onUnmount: true });
     };
     if (typeof window !== 'undefined') {
@@ -247,62 +237,34 @@ export default function ApiSlotEditor({
       if (typeof window !== 'undefined') {
         window.removeEventListener('pagehide', onPageHide);
       }
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
       if (dirtyCustomRef.current) {
         flushCustomDraft(latestPropsRef.current.customDraft, { onUnmount: true });
       }
     };
   }, []);
 
-  useLocalBackHandler(() => {
-    if (showPicker) {
-      setShowPicker(false);
-      return true;
-    }
-    return false;
-  }, 85, showPicker);
-
-  const scheduleCustomCommit = (nextDraft: DialogueApiConfig) => {
-    dirtyCustomRef.current = true;
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      saveTimerRef.current = null;
-      flushCustomDraft(nextDraft);
-    }, AUTO_SAVE_DELAY_MS);
-  };
 
   const handleSelectPreset = (preset: ApiPreset) => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
     dirtyCustomRef.current = false;
     requestVersionRef.current += 1;
     setLoadingModels(false);
     setTesting(false);
-    setStatus('');
+    setStatus(''); setTestTone(null);
     setAutoSaveHint('');
     setManualCustomOpen(false);
     const nextSlot = slotFromPreset(preset);
     lastCommittedSerializedRef.current = serializeComparableSlot(nextSlot);
-    void onCommit(nextSlot);
+    void Promise.resolve(onCommit(nextSlot)).then(() => setSaveRevision(value => value + 1)).catch(() => addToast('修改未成功，请重试', 'error'));
     trackApiSlotCommit({ slot: slotName, mode: '绑定预设', result: '已生效' });
   };
 
   const handleSwitchToFollow = () => {
     if (!allowFollow) return;
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
     dirtyCustomRef.current = false;
     requestVersionRef.current += 1;
     setLoadingModels(false);
     setTesting(false);
-    setStatus('');
+    setStatus(''); setTestTone(null);
     setAutoSaveHint('');
     setManualCustomOpen(false);
     setCustomDraft({ baseUrl: '', apiKey: '', model: '' });
@@ -311,28 +273,9 @@ export default function ApiSlotEditor({
     trackApiSlotCommit({ slot: slotName, mode: '恢复跟随', result: '已生效' });
   };
 
-  const handleDetachFromPreset = () => {
-    if (!value) return;
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    dirtyCustomRef.current = false;
-    requestVersionRef.current += 1;
-    const detached = detachSlotFromPreset(value, apiPresets);
-    setCustomDraft(detached);
-    setModels(resolveModelsForSlot(detached));
-    setManualCustomOpen(true);
-    setStatus('');
-    setAutoSaveHint('已转为单独填写，后续修改仅作用于此处');
-    lastCommittedSerializedRef.current = serializeComparableSlot(detached);
-    void onCommit(detached);
-    trackApiPresetAction({ source, action: '转为单独填写' });
-  };
-
   const handleOpenManualCustomFromFollow = (prefillFromMain = false) => {
     requestVersionRef.current += 1;
-    setStatus('');
+    setStatus(''); setTestTone(null);
     setAutoSaveHint('');
     if (prefillFromMain && apiConfig.baseUrl && apiConfig.model) {
       const seed = detachSlotFromPreset(pickDialogueApi(apiConfig), apiPresets);
@@ -351,40 +294,25 @@ export default function ApiSlotEditor({
 
   const updateCustomFields = (patch: Partial<DialogueApiConfig>, immediate = false) => {
     requestVersionRef.current += 1;
-    setLoadingModels(false);
-    setTesting(false);
-    setStatus('');
-    setCustomDraft((prev) => {
-      const next: DialogueApiConfig = { ...prev, ...patch };
-      delete next.presetId;
-      delete next.presetFp;
-      if (patch.apiType !== undefined && next.baseUrl.trim()) {
-        next.baseUrl = normalizeLlmBaseUrl(normalizeApiBaseUrl(next.baseUrl), patch.apiType);
-      }
-      if (patch.baseUrl !== undefined || patch.apiType !== undefined || patch.apiKey !== undefined) {
-        setModels(readCachedModelsForEndpoint(next));
-      }
-      if (immediate) {
-        if (saveTimerRef.current) {
-          clearTimeout(saveTimerRef.current);
-          saveTimerRef.current = null;
-        }
-        flushCustomDraft(next);
-      } else {
-        scheduleCustomCommit(next);
-      }
-      return next;
-    });
+    setLoadingModels(false); setTesting(false); setStatus(''); setTestTone(null);
+    const next: DialogueApiConfig = { ...latestPropsRef.current.customDraft, ...patch };
+    delete next.presetId; delete next.presetFp;
+    if (patch.apiType !== undefined && next.baseUrl.trim()) {
+      next.baseUrl = normalizeLlmBaseUrl(normalizeApiBaseUrl(next.baseUrl), patch.apiType);
+      setModels(readCachedModelsForEndpoint(next));
+    }
+    latestPropsRef.current = { ...latestPropsRef.current, customDraft: next };
+    setCustomDraft(next);
+    if (immediate) flushCustomDraft(next);
+    else dirtyCustomRef.current = true;
   };
 
   const handleUrlBlur = () => {
-    setCustomDraft((prev) => {
-      const normalizedUrl = normalizeLlmBaseUrl(normalizeApiBaseUrl(prev.baseUrl), llmApiType(prev));
-      if (normalizedUrl === prev.baseUrl) return prev;
-      const next = { ...prev, baseUrl: normalizedUrl };
-      setModels(readCachedModelsForEndpoint(next));
-      return next;
-    });
+    const prev = latestPropsRef.current.customDraft;
+    const next = { ...prev, baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(prev.baseUrl), llmApiType(prev)) };
+    latestPropsRef.current = { ...latestPropsRef.current, customDraft: next };
+    if (next.baseUrl !== prev.baseUrl) setCustomDraft(next);
+    setModels(readCachedModelsForEndpoint(next));
   };
 
   const fetchModelsForCustom = async () => {
@@ -396,7 +324,7 @@ export default function ApiSlotEditor({
     }
     const version = ++requestVersionRef.current;
     setLoadingModels(true);
-    setStatus('');
+    setStatus(''); setTestTone(null);
     try {
       const res = await fetchLlm(`${normalizedUrl}/models`, {
         __sullySettingsModelBase: normalizedUrl,
@@ -411,9 +339,7 @@ export default function ApiSlotEditor({
       }
       setModels(saved);
       setStatus(saved.length ? `获取到 ${saved.length} 个模型` : '模型列表为空，可手动输入');
-      const chosenModel = customDraft.model || saved[0] || '';
-      setPickerModel(chosenModel);
-      setShowPicker(true);
+      return saved.length > 0;
     } catch (err) {
       if (version === requestVersionRef.current) {
         setStatus(`获取失败：${err instanceof Error ? err.message : '请检查配置'}`);
@@ -438,13 +364,13 @@ export default function ApiSlotEditor({
     if (!target) return;
     const version = ++requestVersionRef.current;
     setTesting(true);
-    setStatus('');
+    setStatus(''); setTestTone(null);
     let httpStatus: number | undefined;
     try {
       if (customTestRunner) {
         const message = await customTestRunner(target);
         if (version !== requestVersionRef.current) return;
-        setStatus(message || '连接成功');
+        setStatus(message || '连接成功'); setTestTone('success');
         trackApiConnectionTest({ slot: slotName, ok: true });
         return;
       }
@@ -475,7 +401,7 @@ export default function ApiSlotEditor({
       const content = extractContent(await safeResponseJson(res));
       if (version !== requestVersionRef.current) return;
       const ok = Boolean(content);
-      setStatus(ok ? '连接成功' : '接口已响应，但回复为空');
+      setStatus(ok ? '连接成功' : '接口已响应，但回复为空'); setTestTone(ok ? 'success' : 'error');
       trackApiConnectionTest({
         slot: slotName,
         ok,
@@ -483,7 +409,7 @@ export default function ApiSlotEditor({
       });
     } catch (err) {
       if (version !== requestVersionRef.current) return;
-      setStatus(`连接失败：${err instanceof Error ? err.message : '请检查配置'}`);
+      setStatus(`连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
       trackApiConnectionTest({
         slot: slotName,
         ok: false,
@@ -495,11 +421,11 @@ export default function ApiSlotEditor({
   };
 
   const activePresetId = binding.status === 'bound' && !manualCustomOpen ? binding.preset.id : null;
+  const needsFirstPreset = slotName === '主对话' && apiPresets.length === 0;
   const showCustomForm = manualCustomOpen || binding.status === 'custom' || binding.status === 'deleted_preset' || !allowFollow;
-  const canSaveCustomAsPreset = validateApiSlotDraft(customDraft).kind === 'valid';
 
   return (
-    <div className="space-y-4 text-slate-800" data-api-slot={slotName}>
+    <div className="api-connection-compact text-slate-800" data-api-slot={slotName}>
       {globalScopeNotice && (
         <div className="rounded-xl bg-sky-50 border border-sky-200/80 px-3 py-2 text-[11px] font-medium text-sky-800 leading-relaxed">
           {globalScopeNotice}
@@ -515,9 +441,9 @@ export default function ApiSlotEditor({
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">
-              API 预设（点选立即引用）
+              API 预设
             </h4>
-            {showCreatePresetHeaderButton && (
+            {showCreatePresetHeaderButton && !needsFirstPreset && (
               <button
                 type="button"
                 onClick={() =>
@@ -535,67 +461,23 @@ export default function ApiSlotEditor({
           </div>
 
           {apiPresets.length > 0 ? (
-            <ApiPresetGroups presets={apiPresets}>
-              {(preset) => {
-                const isSelected = activePresetId === preset.id;
-                const clearLongPress = () => {
-                  if (longPressTimerRef.current) {
-                    clearTimeout(longPressTimerRef.current);
-                    longPressTimerRef.current = null;
-                  }
-                };
-                return (
-                  <div key={preset.id} className="inline-flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      title={`切换到 ${preset.name}`}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0) return;
-                        clearLongPress();
-                        longPressFiredIdRef.current = null;
-                        longPressTimerRef.current = setTimeout(() => {
-                          longPressTimerRef.current = null;
-                          longPressFiredIdRef.current = preset.id;
-                          setPresetModal({ open: true, mode: 'edit', preset });
-                        }, 500);
-                      }}
-                      onPointerUp={clearLongPress}
-                      onPointerCancel={clearLongPress}
-                      onPointerLeave={clearLongPress}
-                      onClick={() => {
-                        if (longPressFiredIdRef.current === preset.id) {
-                          longPressFiredIdRef.current = null;
-                          return;
-                        }
-                        handleSelectPreset(preset);
-                      }}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-medium border transition-all active:scale-95 ${
-                        isSelected
-                          ? 'bg-primary text-white border-primary shadow-sm font-bold'
-                          : 'bg-white border-slate-200 text-slate-700 hover:border-primary/40'
-                      }`}
-                    >
-                      {preset.name}
-                      {isSelected ? ' · 使用中' : ''}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`编辑预设 ${preset.name}`}
-                      title={`编辑预设 ${preset.name}`}
-                      onClick={() => setPresetModal({ open: true, mode: 'edit', preset })}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
-                        <path d="m5.433 13.917 1.262-3.155A4 4 0 0 1 7.58 9.42l6.92-6.918a2.121 2.121 0 0 1 3 3l-6.92 6.918c-.383.383-.84.685-1.343.886l-3.154 1.262a.5.5 0 0 1-.65-.65Z" />
-                        <path d="M3.5 5.75c0-.69.56-1.25 1.25-1.25H10A.75.75 0 0 0 10 3H4.75A2.75 2.75 0 0 0 2 5.75v9.5A2.75 2.75 0 0 0 4.75 18h9.5A2.75 2.75 0 0 0 17 15.25V10a.75.75 0 0 0-1.5 0v5.25c0 .69-.56 1.25-1.25 1.25h-9.5c-.69 0-1.25-.56-1.25-1.25v-9.5Z" />
-                      </svg>
-                    </button>
-                  </div>
-                );
-              }}
-            </ApiPresetGroups>
+            <div className="api-preset-library">
+              <ApiPresetPicker presets={apiPresets} activePresetId={activePresetId}>{(preset, close) => (
+                <PresetNameButton key={preset.id} className="api-preset-option" aria-pressed={activePresetId === preset.id}
+                  aria-describedby="api-preset-help" aria-keyshortcuts="F2" title={`${preset.name}：点选立即引用，长按进行编辑`}
+                  onHold={() => { close(); setPresetModal({ open: true, mode: 'edit', preset }); }}
+                  onClick={() => { handleSelectPreset(preset); close(); }}>
+                  <span className="api-preset-name">{preset.name}</span>
+                  {activePresetId === preset.id && <span className="api-preset-selected">✓<span className="sr-only">使用中</span></span>}
+                </PresetNameButton>
+              )}</ApiPresetPicker>
+            </div>
           ) : (
-            <p className="text-[11px] text-slate-400 pl-1">暂无已保存的预设，可在填写连接后点「存为新预设」。</p>
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+              您还没有 API 预设，请先
+              <button type="button" data-guide="api-create-preset" onClick={() => setPresetModal({ open: true, mode: 'create', seedConfig: value ?? undefined })}
+                className="inline-flex min-h-11 items-center px-1 font-bold text-primary underline underline-offset-4">新建预设</button>
+            </div>
           )}
         </div>
       )}
@@ -628,74 +510,11 @@ export default function ApiSlotEditor({
         </div>
       )}
 
-      {/* 状态 2：已绑定某条预设（展示预设引用卡片 + 显式动作） */}
-      {binding.status === 'bound' && !manualCustomOpen && (
-        <div
-          className="rounded-2xl bg-slate-50/90 border border-slate-200/90 p-4 space-y-3"
-          data-testid="bound-preset-card"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-bold text-slate-800">{binding.preset.name}</span>
-                {binding.preset.group && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200/70 text-slate-600">
-                    {binding.preset.group}
-                  </span>
-                )}
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">
-                  引用同步中
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 font-mono mt-1 break-all">
-                {llmApiType(binding.preset.config) === 'anthropic' ? 'Anthropic 原生 · ' : 'OpenAI 兼容 · '}
-                {describeDialogueApi(binding.preset.config, [])}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setPresetModal({ open: true, mode: 'edit', preset: binding.preset })}
-              className="px-3 py-2 rounded-xl bg-primary/10 text-primary text-xs font-bold active:scale-95 transition-transform"
-            >
-              编辑此预设
-            </button>
-            <button
-              type="button"
-              onClick={handleDetachFromPreset}
-              className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold active:scale-95 transition-transform"
-            >
-              改为单独填写
-            </button>
-            {allowFollow && (
-              <button
-                type="button"
-                onClick={handleSwitchToFollow}
-                className="px-3 py-2 rounded-xl bg-slate-200/70 text-slate-600 text-xs font-medium active:scale-95 transition-transform"
-              >
-                {followButtonLabel}
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleTestConnection}
-            disabled={testing}
-            className="w-full py-2.5 rounded-xl border border-primary/30 bg-white text-primary text-xs font-bold disabled:opacity-40"
-          >
-            {testing ? '测试中…' : '测试连接'}
-          </button>
-
-          {status && (
-            <p role="status" className="text-xs text-slate-600 break-words">
-              {status}
-            </p>
-          )}
-        </div>
-      )}
+      {/* 选中预设后直接显示紧凑可编辑字段，复用相同的预设保存路径。 */}
+      {binding.status === 'bound' && !manualCustomOpen && <>
+        {allowFollow && <button type="button" onClick={handleSwitchToFollow} className="text-xs text-slate-500 py-2">{followButtonLabel}</button>}
+        <ApiPresetEditorModal key={binding.preset.id} inline isOpen mode="edit" preset={binding.preset} source={source} customTestRunner={customTestRunner} testSlotName={slotName} testMeta={meta} onClose={() => {}} />
+      </>}
 
       {/* 状态 2b：原绑定预设已被删除的提示条 */}
       {binding.status === 'deleted_preset' && (
@@ -705,27 +524,13 @@ export default function ApiSlotEditor({
       )}
 
       {/* 状态 3：单独填写表单 */}
-      {showCustomForm && !(binding.status === 'bound' && !manualCustomOpen) && (
+      {!needsFirstPreset && showCustomForm && !(binding.status === 'bound' && !manualCustomOpen) && (
         <div className="space-y-3 pt-1">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11px] font-bold text-slate-500 pl-1">
               {allowFollow ? '单独填写（仅当前位置生效 · 自动保存）' : '单独填写连接（自动保存）'}
             </span>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={!canSaveCustomAsPreset}
-                onClick={() =>
-                  setPresetModal({
-                    open: true,
-                    mode: 'create',
-                    seedConfig: customDraft,
-                  })
-                }
-                className="text-[11px] font-bold text-primary px-2.5 py-1 rounded-lg bg-primary/10 disabled:opacity-40 active:scale-95 transition-transform"
-              >
-                存为新预设
-              </button>
               {allowFollow && (
                 <button
                   type="button"
@@ -746,18 +551,12 @@ export default function ApiSlotEditor({
             }}
             onUrlBlur={handleUrlBlur}
             onFieldBlur={() => {
-              if (saveTimerRef.current) {
-                clearTimeout(saveTimerRef.current);
-                saveTimerRef.current = null;
-              }
               flushCustomDraft(latestPropsRef.current.customDraft);
             }}
             fetchModels={fetchModelsForCustom}
             isLoadingModels={loadingModels}
-            openModelPicker={() => {
-              setPickerModel(customDraft.model);
-              setShowPicker(true);
-            }}
+            models={models}
+            onSelectModel={model => updateCustomFields({ model }, true)}
           />
 
           <button
@@ -775,25 +574,16 @@ export default function ApiSlotEditor({
             </p>
           )}
           {status && (
-            <p role="status" className="text-xs text-slate-600 break-words pl-1">
+            <p role="status" data-api-test-tone={testTone || undefined} className="api-connection-status">
               {status}
             </p>
           )}
         </div>
       )}
 
-      <Modal isOpen={showPicker} title="选择模型" onClose={() => setShowPicker(false)}>
-        <ModelPicker
-          availableModels={models}
-          localModel={pickerModel}
-          setLocalModel={setPickerModel}
-          confirmModelPicker={(model) => {
-            setShowPicker(false);
-            updateCustomFields({ model }, true);
-          }}
-        />
-      </Modal>
 
+
+      <ApiSaveFeedback revision={saveRevision} />
       <ApiPresetEditorModal
         isOpen={presetModal.open}
         mode={presetModal.mode}

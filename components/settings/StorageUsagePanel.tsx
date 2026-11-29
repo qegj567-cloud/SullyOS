@@ -18,8 +18,8 @@ import {
     type BreakdownProgress,
 } from '../../utils/storageStats';
 import { optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
-import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
 import { trackEvent } from '../../utils/analytics';
+import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
 
 /**
  * 算好的结果放模块级缓存：SettingsSection 收起时会把子树整个卸载，
@@ -342,7 +342,6 @@ const StorageUsagePanel: React.FC = () => {
                         onClick={() => void handleVoices(voiceScan)}
                         className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-white">确认合并重复语音</button>}
                 </div>
-
                 {/* 这个按钮不加二次确认：被清理的图片按定义没有任何地方引用，用户在界面上看不到，
                     弹窗里给不出能让人判断的信息；防误删靠的是清理那一轮的安全阀
                     （见 utils/blobGc.ts），说明文字写明会清理、结果如实报告清了多少。 */}

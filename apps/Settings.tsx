@@ -3,6 +3,7 @@ import { listUserSpaces } from '../utils/userSpaces';
 import { errorDetails } from '../utils/errorSelfCheck';
 import { BackupMissingAssetsNotice } from '../components/BackupMissingAssetsNotice';
 import type { BackupMissingAsset } from '../utils/backupMissingAssets';
+import { isBackupImportCancelled } from '../utils/backupImportPolicy';
 import { readBackupPreferences, updateBackupPreferences } from '../utils/backupPreferences';
 import {CharacterWeatherCities} from '../components/settings/CharacterAwarenessSettings';
 import {cleanCharacterWeatherCities} from '../utils/characterWeather';
@@ -12,14 +13,15 @@ import '../components/settings/amsgSettings.css';
 import { requestSettingsFocus, useSettingsFocus } from '../utils/settingsNavigation';
 import ApiPresetGroups from '../components/settings/ApiPresetGroups';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
+import VoiceProviderCards from '../components/settings/VoiceProviderCards';
+import VoicePromptEditor from '../components/settings/VoicePromptEditor';
 import DialogueApiFields from '../components/settings/DialogueApiFields';
 import { pickDialogueApi } from '../utils/characterApi';
 import { isVisionApiReady } from '../utils/visionApi';
 import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from '../utils/llmEndpoint';
 import { fetchLlm } from '../utils/anthropicApi';
-import VoiceProviderCards from '../components/settings/VoiceProviderCards';
-import VoicePromptEditor from '../components/settings/VoicePromptEditor';
-import ModelPicker, { ModelName } from '../components/settings/ModelPicker';
+import ModelPicker from '../components/settings/ModelPicker';
+import { buildModelPickerView } from '../utils/modelPickerView';
 
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
@@ -658,6 +660,7 @@ const Settings: React.FC = () => {
   // 打开模型弹窗那一刻的模型名：点 × 关掉时退回它，只有「确定」/点选列表才算数。
   const modelBeforePickerRef = useRef('');
   const [showVisionModelModal, setShowVisionModelModal] = useState(false);
+  const [visionModelFilter, setVisionModelFilter] = useState('');
   const [showExportModal, setShowExportModal] = useState(false); // Used for completion now
   const [exportMissingAssets, setExportMissingAssets] = useState<BackupMissingAsset[]>([]);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -665,7 +668,6 @@ const Settings: React.FC = () => {
   /** 云端没清干净时停在这里：本地还一个字节都没动，等用户决定重试还是照样重置。 */
   const [resetCloudFailure, setResetCloudFailure] = useState<{ workerUrl: string; detail: string } | null>(null);
   const [showPresetModal, setShowPresetModal] = useState(false);
-  const [showApiCallLog, setShowApiCallLog] = useState(false);
   const [holidaySettingsFocus] = useState(hasHolidaySettingsRequest);
   useEffect(() => { if (holidaySettingsFocus) consumeHolidaySettings(); }, [holidaySettingsFocus]);
   const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus);
@@ -1009,7 +1011,7 @@ const Settings: React.FC = () => {
   const [exportUserScope, setExportUserScope] = useState<'current' | 'all'>('current');
   // 卡片内页签：备份默认打开已在用的那一侧
   const [backupTab, setBackupTab] = useState<'local' | 'cloud'>(() => cloudBackupConfig.enabled ? 'cloud' : 'local');
-  const [apiTab, setApiTab] = useState<'chat' | 'vision'>('chat');
+  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'logs'>('chat');
   const [voiceTab, setVoiceTab] = useState<'voice' | 'song'>('voice');
   const [extensionTab, setExtensionTab] = useState<'realtime' | 'mcp'>('realtime');
   /**
@@ -1022,6 +1024,10 @@ const Settings: React.FC = () => {
   const [exportBackendConnection, setExportBackendConnection] = useState(() => readBackupPreferences().includeBackendConnection);
 
   // 模型选择 Modal 的过滤 + 公共前缀（memo 掉，避免每次 Settings 重渲染都重算）
+  const visionModelPickerView = useMemo(
+      () => buildModelPickerView(availableVisionModels, visionModelFilter),
+      [visionModelFilter, availableVisionModels],
+  );
 
   // For web download link
   const [downloadUrl, setDownloadUrl] = useState<string>('');
@@ -1382,6 +1388,7 @@ const Settings: React.FC = () => {
         setSelectedVisionPresetId(null);
       }
       setVisionStatusMsg(`获取到 ${models.length} 个识图模型`);
+      setVisionModelFilter('');
       setShowVisionModelModal(true);
     } catch (error: any) {
       console.error('Fetch Vision Models Error', error);
@@ -1690,6 +1697,20 @@ const Settings: React.FC = () => {
       variant: 'warning',
   });
 
+  const confirmCanaryRestore = () => requestConfirm({
+      title: '恢复来自 canary 的备份？',
+      message: (
+          <div className="space-y-2">
+              <p>这份备份导出自 <b>canary 测试通道</b>，而当前正在运行正式版。</p>
+              <p>如果备份里包含尚未合并进正式版的新功能字段，恢复后这些新字段可能暂时不显示或被忽略；确认不兼容的实验改动会在写入前自动拦截。</p>
+              <p className="text-xs text-slate-400">确定继续在正式版恢复这份备份吗？</p>
+          </div>
+      ),
+      confirmText: '继续恢复',
+      cancelText: '取消',
+      variant: 'warning',
+  });
+
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>, asNewUsers = false) => {
       const file = e.target.files?.[0];
       if (importInputRef.current) importInputRef.current.value = '';
@@ -1708,8 +1729,9 @@ const Settings: React.FC = () => {
 
       // Pass the File object directly to importSystem
       try {
-          await importSystem(file, { asNewUsers, confirmBackendRestore });
+          await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           console.error(err);
           // 只上报归类后的固定枚举：报错原文（可能含文件路径/内容片段）只留在 console
           const rawMessage = String(err?.message || '');
@@ -1940,8 +1962,9 @@ const Settings: React.FC = () => {
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmBackendRestore });
+          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console
           trackEvent('从云端恢复失败', {
               provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav',
@@ -2242,7 +2265,7 @@ const Settings: React.FC = () => {
       saveMcdToken(v);
       resetMcdSession();
       setMcdTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleMcdEnabledChange = (v: boolean) => {
       setMcdEnabledState(v);
@@ -2278,7 +2301,7 @@ const Settings: React.FC = () => {
       saveLuckinToken(v);
       resetLuckinSession();
       setLuckinTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleLuckinEnabledChange = (v: boolean) => {
       setLuckinEnabledState(v);
@@ -2761,9 +2784,9 @@ const Settings: React.FC = () => {
             onFocusRequest={() => setApiTab('chat')}
         >
             <SettingsTabs prefix="settings-api" label="API 类型" selected={apiTab} onSelect={setApiTab}
-                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }]}>
+                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }, { id: 'logs', label: 'API 调用记录' }]}>
             {apiTab === 'chat' ? (
-              <div className="space-y-4">
+              <div className="api-connection-compact">
                 <ApiSlotEditor
                   slotName="主对话"
                   allowFollow={false}
@@ -2778,15 +2801,15 @@ const Settings: React.FC = () => {
                       presetFp: next.presetFp,
                     });
                   }}
-                  helperText="点选预设立即按引用切换；编辑预设会自动同步至所有引用它的角色、副 API 与独立应用。"
+                  helperText="选择预设立即生效；修改预设会同时更新所有使用它的位置。"
                   meta={{ appId: 'settings', appName: '设置' }}
                 />
                 <p className="text-xs text-slate-500 leading-relaxed break-words pl-1">
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>
               </div>
-            ) : (
-              <div className="space-y-4">
+            ) : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
+              <div className="api-connection-compact">
                 <div className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -2863,16 +2886,6 @@ const Settings: React.FC = () => {
               </div>
             )}
             </SettingsTabs>
-            {/* API 调用记录入口 — 点开看最近 5 天各 App / 角色 / 用途的调用明细 */}
-            <button type="button" onClick={() => setShowApiCallLog(true)} className="mt-4 w-full flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left active:scale-[0.99] transition-transform">
-                <div className="flex-1 min-w-0">
-                    <div className="text-xs font-bold text-slate-600">API 调用记录</div>
-                    <p className="text-[10px] text-slate-400 mt-0.5">最近 5 天：时间 · 哪个 API · 哪个 App · 哪个角色 · 用途</p>
-                </div>
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-300 shrink-0">
-                    <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clipRule="evenodd" />
-                </svg>
-            </button>
         </SettingsSection>
 
         {/* 语音与写歌 — 非 LLM 类 API，不会跟随预设切换 */}
@@ -3639,7 +3652,6 @@ const Settings: React.FC = () => {
       </Modal>
 
       {/* API 调用记录页面 */}
-      <ApiCallLogModal isOpen={showApiCallLog} onClose={() => setShowApiCallLog(false)} />
 
       {/* 强制导出 Modal */}
       <Modal isOpen={showExportModal} title="备份下载" onClose={() => { revokeDownloadUrl(); setShowExportModal(false); }} footer={
