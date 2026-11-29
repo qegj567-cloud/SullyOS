@@ -47,7 +47,11 @@ export default function DialogueApiFields({
   useEffect(() => {
     if (!pickerOpen) return;
     const element = dialog.current!;
+    // React 18 的 autoFocus 不会写成 DOM 属性，showModal() 就会把焦点交给第一个输入框，
+    // 手机上一点开就弹输入法、弹窗被挤到只剩一行。焦点先落在弹窗本身，要手输模型名时再点输入框。
+    element.setAttribute('autofocus', '');
     element.showModal();
+    element.focus({ preventScroll: true });
     return () => {
       element.close();
       modelButton.current?.focus({ preventScroll: true });
