@@ -185,6 +185,38 @@ export const DATA_TAGS: Record<string, { describe: string; line: () => string }>
     search: { describe: '回连：联网搜索', line: () => `${DATA_TAG_LEADS[1]}\n[[SEARCH: 假模型测试关键词]]` },
 };
 
+// 判据全部取自 utils/appLockPrompt.ts buildAppLockTeaching 的教学句，不取标签名（理由同 taughtBy）。
+const LOCK_TAUGHT = '解开你设下的全部锁：';
+const LOCK_CHAT_TAUGHT = '锁聊天窗口时目标写联系人的名字';
+const LOCK_APP_LIST = /能锁的 App 只有这些：([^、。\n]+)/;
+const LOCK_NOT_TAUGHT = '这轮提示词没教应用锁的写法，假模型不写锁标签。';
+
+/**
+ * 应用内锁（docs/app-lock.md）。不放进 SIDE_EFFECT_TAGS、不进合集：合集是一次看全卡片用的，
+ * 夹一把锁会把测试的人挡在某个 App 外面，锁自己窗口更是直接把结果盖住。
+ * 只在提示词教了时才写标签（真模型不会写没教过的）；时长 2 分钟，方便等它到期。
+ */
+export const LOCK_TAGS: Record<string, { describe: string; line: (ctx: Ctx) => string }> = {
+    // utils/appLockParse.ts extractAppLockDirectives；目标是教学里列出的第一个可锁 App
+    lock: {
+        describe: '应用内锁：锁教学里第一个可锁的 App 2 分钟',
+        line: ctx => {
+            const app = ctx.requestText.match(LOCK_APP_LIST)?.[1]?.trim();
+            return app ? `先别玩${app}了，歇一会儿。\n[[ACTION:LOCK | app | ${app} | 2 | 假模型锁的，两分钟后自动解开]]` : LOCK_NOT_TAUGHT;
+        },
+    },
+    'lock-chat': {
+        describe: '应用内锁：锁和自己的聊天窗口 2 分钟',
+        line: ctx => ctx.requestText.includes(LOCK_CHAT_TAUGHT)
+            ? '我先冷静两分钟，等会儿再聊。\n[[ACTION:LOCK | chat | 自己 | 2 | 假模型锁的窗口，两分钟后自动解开]]'
+            : LOCK_NOT_TAUGHT,
+    },
+    unlock: {
+        describe: '应用内锁：解开这个角色设下的全部锁',
+        line: ctx => ctx.requestText.includes(LOCK_TAUGHT) ? '好啦，都给你解开了。\n[[ACTION:UNLOCK]]' : LOCK_NOT_TAUGHT,
+    },
+};
+
 // ─── 正文素材 ───
 
 const BASIC_LINES = (ctx: Ctx) => [
@@ -271,6 +303,9 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
     ...Object.fromEntries(Object.entries(DATA_TAGS).map(([name, tag]) => [`tag-${name}`, {
         describe: `${tag.describe}；工具结果回来的下一轮给收尾正文`,
         build: (ctx: Ctx) => reply(ctx, tag.line()),
+    }])),
+    ...Object.fromEntries(Object.entries(LOCK_TAGS).map(([name, tag]) => [`tag-${name}`, {
+        describe: `${tag.describe}；角色没开应用锁时不写标签`, build: (ctx: Ctx) => reply(ctx, tag.line(ctx)),
     }])),
     'multi-part': { describe: '多句、多段、空行、--- 分隔、长短混合，切出多条气泡和推送', build: ctx => reply(ctx, MULTI_PART) },
     delay: {
