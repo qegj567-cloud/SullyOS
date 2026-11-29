@@ -1,8 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import Modal from '../os/Modal';
+import { CustomWidgetManager } from './CustomWidgetManager';
+import { LauncherWidgetCssEditor } from './WidgetCustomCss';
 import { widgetSizesFor, type LauncherOrientation, type LauncherWidgetKind, type WidgetSize } from '../../utils/launcherWidgetKinds';
 
 const GROUP_ORDER: LauncherWidgetKind['group'][] = ['基础', '聊天', '角色', '生活', '自制'];
+
+/** 底部两个可展开的入口：自制模板的导入与管理、组件样式 CSS。 */
+const EXTRA_PANELS = [
+    { key: 'custom', label: '管理自制模板', Panel: CustomWidgetManager },
+    { key: 'css', label: '组件样式', Panel: LauncherWidgetCssEditor },
+] as const;
 
 /** 整理模式里的组件库：按分组列出能加的组件，点某个尺寸就以这个尺寸加到桌面。 */
 export function WidgetGallery({ open, kinds, orientation, onAdd, onClose }: {
@@ -19,6 +27,7 @@ export function WidgetGallery({ open, kinds, orientation, onAdd, onClose }: {
             .map(def => ({ def, sizes: widgetSizesFor(def, orientation) }))
             .filter(entry => entry.sizes.length > 0),
     })).filter(({ entries }) => entries.length > 0), [kinds, orientation]);
+    const [expanded, setExpanded] = useState<typeof EXTRA_PANELS[number]['key'] | null>(null);
 
     return (
         <Modal isOpen={open} title="添加组件" onClose={onClose}>
@@ -46,6 +55,20 @@ export function WidgetGallery({ open, kinds, orientation, onAdd, onClose }: {
                                 </li>
                             ))}
                         </ul>
+                    </section>
+                ))}
+                {EXTRA_PANELS.map(({ key, label, Panel }) => (
+                    <section key={key}>
+                        <button
+                            type="button"
+                            aria-expanded={expanded === key}
+                            onClick={() => setExpanded(current => (current === key ? null : key))}
+                            className="w-full min-h-[44px] flex items-center justify-between rounded-2xl bg-[#f6f2ec] px-4 text-sm font-semibold text-[#4b4136]"
+                        >
+                            {label}
+                            <span aria-hidden="true" className={`text-[#8a7a66] transition-transform ${expanded === key ? 'rotate-90' : ''}`}>›</span>
+                        </button>
+                        {expanded === key && <div className="mt-3"><Panel /></div>}
                     </section>
                 ))}
             </div>

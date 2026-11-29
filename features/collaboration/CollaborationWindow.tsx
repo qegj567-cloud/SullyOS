@@ -70,6 +70,9 @@ import {
   validateInstallableArtifact,
 } from './makers';
 import BeautyPresetPreview from '../../components/share/BeautyPresetPreview';
+import BeautyConfirmDialog from '../../components/share/BeautyConfirmDialog';
+import { CustomWidgetPreview } from '../../components/launcher/CustomWidgetManager';
+import { validateCustomWidget } from '../../utils/launcherWidgetTemplate';
 import type {
   CollaborationApiProfile,
   CollaborationArtifactFormat,
@@ -1115,6 +1118,28 @@ const InstallablePreview: React.FC<{
     try{return {format:'sullyos-chat-decoration',version:1,name:artifact.title,parts:artifact.kind==='bubble-theme'?{bubbles:installableToChatTheme(artifact)}:artifact.kind==='psyche-css'?{psyche:{styleId:'echo',customCss:String(artifact.payload.css||'')}}:{css:String(artifact.payload.css||'')}};}catch{return null;}
   },[artifact]);
   const errors = useMemo(() => validateInstallableArtifact(artifact), [artifact]);
+  // 桌面组件模板不能进下面那个 sandbox="" 的预览文档（文档的 CSP 禁止再嵌 iframe），改走和桌面同一套隔离的 TemplateWidgetFrame
+  const launcherWidget = useMemo(() => {
+    if (artifact.kind !== 'launcher-widget') return null;
+    const result = validateCustomWidget(artifact.payload);
+    return result.ok ? result.widget : null;
+  }, [artifact]);
+  // 会覆盖桌面上已有内容的两种作品，安装前先确认
+  const os = useOptionalOS();
+  const replaceNotice = useMemo(() => {
+    const theme = os?.theme;
+    if (artifact.kind === 'launcher-widget') {
+      const id = artifact.payload.id;
+      return Array.isArray(theme?.launcherCustomWidgets) && theme.launcherCustomWidgets.some(item => item?.id === id)
+        ? `组件库里已经有 id 为「${String(id)}」的模板。替换后，桌面上已经放着的这个组件会跟着变成新模板。`
+        : '';
+    }
+    if (artifact.kind === 'launcher-widget-css') {
+      return typeof theme?.launcherWidgetCss === 'string' && theme.launcherWidgetCss.trim() ? '现在的桌面组件样式会被这件作品整段替换。' : '';
+    }
+    return '';
+  }, [artifact, os?.theme]);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const [targetId, setTargetId] = useState(definition.target === 'optional-character' ? '' : currentCharacterId);
   const [targetPickerOpen, setTargetPickerOpen] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -1131,7 +1156,9 @@ const InstallablePreview: React.FC<{
         <div className="min-w-0 flex-1 px-2"><p className="text-[9px] uppercase tracking-[.18em] text-white/40">{definition.label} · Preview</p><h2 className="truncate text-sm font-semibold">{artifact.title}</h2></div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto bg-[#1a1d26] p-3 sm:p-5">
-        {chatPreview ? <div className="mx-auto max-w-sm rounded-2xl bg-white p-3 text-slate-700"><BeautyPresetPreview data={chatPreview}/></div> : <iframe title={`${artifact.title}预览`} sandbox="" srcDoc={buildInstallablePreviewDocument(artifact)} className="h-full w-full rounded-[24px] border-0 bg-white shadow-2xl" />}
+        {artifact.kind === 'launcher-widget'
+          ? (launcherWidget ? <div className="mx-auto max-w-sm"><CustomWidgetPreview widget={launcherWidget} cell={64} /></div> : null)
+          : chatPreview ? <div className="mx-auto max-w-sm rounded-2xl bg-white p-3 text-slate-700"><BeautyPresetPreview data={chatPreview}/></div> : <iframe title={`${artifact.title}预览`} sandbox="" srcDoc={buildInstallablePreviewDocument(artifact)} className="h-full w-full rounded-[24px] border-0 bg-white shadow-2xl" />}
       </div>
       <div className="shrink-0 border-t border-white/10 bg-[#11131a] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         {errors.length > 0 ? <div className="mb-3 rounded-xl bg-rose-500/12 px-3 py-2 text-[11px] leading-relaxed text-rose-200">{errors[0]}</div> : null}
@@ -1145,7 +1172,7 @@ const InstallablePreview: React.FC<{
             </button>
           </div>
         )}
-        <button type="button" onClick={() => void install()} disabled={errors.length > 0 || installing || (definition.target === 'character' && !targetId)} className="flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-semibold text-slate-950 disabled:opacity-35 active:scale-[.99]">{installing ? '正在保存…' : definition.target === 'new-character' ? '创建这个角色' : '使用该作品'}</button>
+        <button type="button" onClick={() => { if (replaceNotice) setConfirmReplace(true); else void install(); }} disabled={errors.length > 0 || installing || (definition.target === 'character' && !targetId)} className="flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-semibold text-slate-950 disabled:opacity-35 active:scale-[.99]">{installing ? '正在保存…' : definition.target === 'new-character' ? '创建这个角色' : '使用该作品'}</button>
       </div>
       <CharacterTargetPicker
         open={targetPickerOpen}
@@ -1155,6 +1182,11 @@ const InstallablePreview: React.FC<{
         onChoose={id => { setTargetId(id); setTargetPickerOpen(false); }}
         onClose={closeTargetPicker}
       />
+      {confirmReplace && (
+        <BeautyConfirmDialog title="替换现有内容？" confirm="替换" onClose={() => setConfirmReplace(false)} onConfirm={() => onInstall(targetId || undefined)}>
+          <p>{replaceNotice}</p>
+        </BeautyConfirmDialog>
+      )}
     </div>
   );
 };

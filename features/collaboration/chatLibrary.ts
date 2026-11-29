@@ -11,6 +11,8 @@ const BEAUTIFICATION_KINDS = new Set([
   'journal-css',
   'schedule-css',
   'psyche-css',
+  'launcher-widget',
+  'launcher-widget-css',
 ]);
 
 export const collaborationLibraryGroupOf = (file: CollaborationLibraryFile): CollaborationLibraryGroup => {

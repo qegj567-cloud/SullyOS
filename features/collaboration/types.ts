@@ -24,6 +24,8 @@ export type CollaborationMakerKind =
   | 'journal-css'
   | 'schedule-css'
   | 'psyche-css'
+  | 'launcher-widget'
+  | 'launcher-widget-css'
   | 'character-card'
   | 'worldbook';
 
