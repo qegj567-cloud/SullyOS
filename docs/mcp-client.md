@@ -36,7 +36,7 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
 | **自己的 Cloudflare Worker** | 云端 MCP + 手机/不想在电脑跑东西 | 部署 [`worker/mcp-proxy/`](../worker/mcp-proxy/README.md) 到**自己的** CF 账号，代理 URL 填 Worker 地址，建议设 `PROXY_KEY` 防白嫖 |
 
 代理约定统一为 `<代理URL>?target=<url-encoded 服务器URL>`（可选 `X-Proxy-Key` 头）。
-**刻意不走中心 sfworker**：MCP 流量含用户的 Bearer Token / 自定义鉴权头，不应该经过项目方服务器。
+**刻意不走中心 sfworker**：MCP 流量含用户的 Bearer Token / 自定义鉴权头，不应该经过项目方服务器。这条管的是客户端调用 MCP 服务器这一段。开了主动消息 2.0 时，MCP 配置（含 token 和自定义请求头）会同步到用户自己的 Worker，Worker 能解开；开了大陆连接优化时，这次同步经过官方中转（见下文「amsg2 后台路径」）。内置的麦当劳、瑞幸客户端不归这里管，它们经官方主代理 `/mcp/mcd`、`/mcp/luckin` 转发。
 
 ## 代码地图
 

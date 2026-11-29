@@ -49,9 +49,14 @@
 | **世界书管线、分组与角色绑定** | [`docs/worldbook-management.md`](./docs/worldbook-management.md) | 新增 App／角色生成请求或改世界书前必读；新入口使用 ContextBuilder.buildCharacterRequest，世界书自动随角色装载；每个入口声明启用场景，新 App 先登记子场景；绑定按 ID，整书开关与单条停用独立保存，库与角色缓存同事务更新 |
 | **协同工作私聊衔接与转发** | [`docs/collaboration-chat-bridge.md`](./docs/collaboration-chat-bridge.md) | 改协同读取 ChatApp 范围或转发消息前必读；每轮读 DB，空范围不回退，多选只发当前窗口 |
 | **canary 版本通道** | [`docs/canary-channel.md`](./docs/canary-channel.md) | 改 canary 加入退出、`/canary/` 跳转脚本、通道配对、`deploy-canary.yml` 或 Worker 的 `bundle_channel` 前必读；dev 合并进 canary 分支发布，master 直接合入的改动要同步过去，同网址子路径共用数据，加入先换 Worker 再换前端，冷启动按通道对齐且跳转未生效时不动 Worker，连续两次启动失败自动退回 |
+| **iOS 安装包（TestFlight 内测）** | [`docs/ios-package.md`](./docs/ios-package.md) | 改 iOS 构建、给 iOS 包增减功能、新增运行时加载的第三方脚本或提审前必读；与网页同一分支，安装包不加载包外代码，不带的功能逐项登记了原因，官方包按团队编号识别 |
+| **首次启动确认页与协议正文** | [`docs/legal-consent.md`](./docs/legal-consent.md) | 改首次启动确认页、老用户判定、协议阅读页及其入口，或修改 `legal/` 下的隐私政策与用户协议前必读；确认前应用不挂载，确认记录不进备份、不埋点，正文只用登记过的几种 Markdown 写法 |
+| **使用过程中的提示** | [`docs/in-use-notices.md`](./docs/in-use-notices.md) | 改聊天输入框的 AI 标识、自伤求助卡片的匹配与内容、连续使用提醒的计时或开关前必读；三项只在 iOS 安装包里生效；求助匹配只在本机做窄匹配，卡片不进记录、不发给模型、不埋点，提醒只在内存里计时 |
+| **出站数据流盘点** | [`docs/data-flows.md`](./docs/data-flows.md) | 新增后端、出站请求或代理路由，改变某条请求带的内容或留存方式，或修改隐私政策（`legal/privacy-policy.md`）前必读；按官方后端、用户自部署后端、第三方三类列出每条数据流带了什么、存不存、iOS 包是否保留 |
+| **本地音乐** | [`docs/local-music.md`](./docs/local-music.md) | 改音乐 App 的本地曲库、导入、播放或存储前必读；文件原样存独立的库、不进备份，iOS 包只有这一个音源 |
 | **假模型（端到端调试 / 回归）** | [`docs/fake-llm.md`](./docs/fake-llm.md) | 用不花钱、可重复的假回复测私聊、即时对话、定时主动消息和云端代跑前看；场景按模型名 `fake/<场景>` 选，辅助请求自动给空操作回复；先查「每条链路读哪个 API 槽位」，调试面板一键换过去要能一键换回 |
 | **开发调试面板 / 状态栏报错诊断** | [`docs/dev-debug.md`](./docs/dev-debug.md) | 加 dev-only 开关、加捕获日志，或改顶部「查看报错」日志归属、流式断连分类与 URL 脱敏前必读 |
-| **彼方 · 书库分类与阅读偏好** | [`docs/kanata-library.md`](./docs/kanata-library.md) | 改书籍归类、批量整理、角色选书轮换或书库备份前必读；按分类模式不得回退全书库 |
+| **彼方 · 书库分类与阅读偏好** | [`docs/kanata-library.md`](./docs/kanata-library.md) | 改书籍归类、批量整理、角色选书轮换、页边批注编辑删除、动态联动或书库备份前必读；按分类模式不得回退全书库，书内改删批注与删动态双向同步，仅未继续往后读时回退书签 |
 | **彼方 · 活动选择与自动范围** | [`docs/kanata-activities.md`](./docs/kanata-activities.md) | 改房间/SAR 随机选取、手动子玩法路由或高级排除设置前必读；自动全禁用不得回退，手动可绕过 |
 | **记忆系统** | [`docs/memory-system-overview.md`](./docs/memory-system-overview.md) | 涉及长期记忆、月度总结、向量化记忆宫殿、情感空间。改记忆相关逻辑前必读；新增拼角色上下文的入口（含云端快照）要在请求副本上自备召回，召回与门牌不落库 |
 | **查手机 · 人际关系系统** | [`docs/relationship-system.md`](./docs/relationship-system.md) | 改「查手机」聊天/通讯录、角色联系人/好感、真假甄别、真角色双向对话、虚构 NPC 约束前必读 |

@@ -861,7 +861,7 @@ export interface DateStyleConfig {
   pov?: 'third-name' | 'third-you' | 'first-you';
   /** 细节深挖引导：教模型从任意输入里挖素材 + 每轮轮换聚焦线索，对冲"没话找话"式的模型八股；缺省 = 开启 */
   digDeeper?: boolean;
-  /** 自定义补充文风要求，原样追加进风格块 */
+  /** 当前角色所有见面共用的补充要求，原样追加进风格块。 */
   extra?: string;
   /** 互动基调独立于文风；缺省沿用人物自身。 */
   tone?: 'character' | 'daily_warm' | 'push_pull' | 'direct_affection';
@@ -1546,10 +1546,12 @@ export interface VRCardMeta {
     novelTitle?: string;
     /** 本次读到的段落范围 [from, to)（仅 library） */
     segRange?: [number, number];
+    /** 本次写下的批注 id 列表（与 vr_annotations 双向联动删除/改摘要） */
+    annotationIds?: string[];
     /** 本次写下的批注摘要（保留正文，原文省略） */
     annotationExcerpts?: string[];
     /** 带段落锚点的批注引用（用于从动态点回原文跳转） */
-    annotationRefs?: { segIdx: number; text: string }[];
+    annotationRefs?: { id?: string; segIdx: number; text: string }[];
     // --- 听歌房专用 ---
     /** 本次评/听的当前歌（名 - 歌手） */
     songLabel?: string;
@@ -3160,6 +3162,7 @@ export interface CharacterProfile {
   hideBeforeMessageId?: number; 
   
   dateBackground?: string;
+  dateEntryBackground?: string;
   sprites?: Record<string, string>;
   spriteConfig?: SpriteConfig;
   customDateSprites?: string[]; // User-added custom emotion names for date mode (per-character)
@@ -4163,6 +4166,10 @@ export interface FullBackupData {
     contentFavoritesIndex?: unknown;
     timestamp: number;
     version: number;
+    /** 导出这份备份时的版本通道（用于正式版恢复前的兼容性检查与提醒）。 */
+    releaseChannel?: 'stable' | 'canary';
+    /** canary 包含正式版无法安全读取的破坏性数据改动时置为 true，正式版写库前直接拦截。 */
+    canaryOnly?: boolean;
     theme?: OSTheme;
     apiConfig?: APIConfig;
     /** 查手机 App 独立 API；null/缺省时跟随聊天默认。 */
@@ -4239,6 +4246,7 @@ export interface FullBackupData {
     home3DLocal?: Record<string, string>;    // 3D 家园显示偏好与拍照滤镜收藏
     mcpLocal?: Record<string, string>;         // 通用 MCP：用户自配的服务器列表（存 localStorage）
     chatInputPreferences?: import('./utils/chatInputPreferences').ChatInputPreferences;
+    usageReminderEnabled?: boolean;            // 连续使用提醒开关（见 docs/in-use-notices.md）
     beautyPreferences?: import('./utils/beautyPreferencesBackup').BeautyPreferencesBackup;
     beautyAuthorLocal?: import('./utils/beautyAuthorBackup').BeautyAuthorBackup; // 仅个人完整备份，公开美化包不携带
     desktopSkinLocal?: Record<string, string>; // 桌面皮肤偏好：电子宠物/手游风的界面配色 + 看板 banner（存 localStorage；看板图令牌导出时解析为 data URL）
@@ -4268,7 +4276,7 @@ export interface FullBackupData {
         customDateSprites?: string[];
         spriteConfig?: SpriteConfig;
         roomItems?: Record<string, string>;
-        backgrounds?: { chat?: string; date?: string; roomWall?: string; roomFloor?: string };
+        backgrounds?: { chat?: string; date?: string; dateEntry?: string; roomWall?: string; roomFloor?: string };
     }[];
 
     xhsActivities?: XhsActivityRecord[];

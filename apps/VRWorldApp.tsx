@@ -5,12 +5,12 @@ import { trackSARFeature } from '../utils/sarAnalytics';
 import { SARFamiliarityDialog } from './vrWorld/SARFamiliarityDialog';
 import { flushFishingDeliveries } from '../utils/vrWorld/fishingDelivery';
 import { flushMarketReceipts } from '../utils/vrWorld/fishingCharacter';
-import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import {
     ArrowLeft, Plus, Trash, BookOpen, Planet, Clock, Play, CaretRight, X,
     UploadSimple, PencilSimple, FlipHorizontal, CaretLeft, Sparkle,
-    CircleNotch, TextAa, Palette, Pause, MusicNotes, Queue, Question, Check, Gear, Package, Eye, EyeSlash,
+    CircleNotch, Pause, MusicNotes, Queue, Question, Check, Gear, Package, Eye, EyeSlash,
     SpeakerHigh, SpeakerSlash, MagnifyingGlass, ShieldCheck, MagicWand,
 } from '@phosphor-icons/react';
 import TheaterPanel from './theater/TheaterPanel';
@@ -25,6 +25,8 @@ import { CreatorIframe, sullyPresets, type ChibiResult } from '../components/Lik
 import { useMusic, type Song } from '../context/MusicContext';
 import { DB } from '../utils/db';
 import { LibraryView, NovelPreferenceModal } from './vrWorld/VRLibrary';
+import { VRNovelReader } from './vrWorld/VRNovelReader';
+import { VR_ANNOTATIONS_UPDATED } from '../utils/vrWorld/libraryAnnotations';
 import { VRActivityPicker, VRActivityRestrictions } from './vrWorld/VRActivityPicker';
 import type { VRSARActivity } from '../types';
 import { gardenResidents } from '../utils/vrWorld/dinosaurGarden';
@@ -35,13 +37,14 @@ import { useResilientAssetUrl, attachAudioMirrorFallback } from '../utils/assetU
 import { VRScheduler, VR_FAIL_LIMIT } from '../utils/vrWorld/scheduler';
 import { allowsAutomaticVR, joinVRState, isSARActivityOccupant } from '../utils/vrWorld/participation';
 import { collectVRDiagnostics } from '../utils/vrWorld/diagnostics';
-import { VR_ROOMS, getRoom, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
-import { buildNovelAsync, groupAnnotationsBySeg, getBookmark } from '../utils/vrWorld/novel';
+import { VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
+import { buildNovelAsync } from '../utils/vrWorld/novel';
 import { decodeBytes } from '../utils/vrWorld/decodeText';
 import { extractPdfText, isPdfFile } from '../utils/pdfText';
 import { stripLeakedAttrs } from '../utils/vrWorld/prompts';
 import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminToken, setAdminToken, type RemoteReply, type RemoteLetterStat, type RemoteAdminLetter } from '../utils/vrWorld/postOffice';
 import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
+import { packageHas } from '../utils/iosPackage';
 import { Signal, getMyAuthorship, setSignalWhisper, hasSignalNoticeAck, ackSignalNotice, type SignalState } from '../utils/vrWorld/signal';
 import type { SignalPoem, SignalBooklet } from '../types';
 import { getRawVRApiSlot, getVRApi, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
@@ -108,7 +111,7 @@ const stripSelfName = (text: string | undefined, name: string | undefined): stri
     }
     return text;
 };
-import type { CharacterProfile, UserProfile, VRWorldNovel, VRWorldNovelSummary, VRNovelAnnotation, VRCardMeta, VRRoomId, VRMusicRoomState, CharPlaylistSong, VRGuestbookState, VRGuestbookMessage, VRLetter, ApiPreset, APIConfig, DialogueApiConfig } from '../types';
+import type { CharacterProfile, UserProfile, VRWorldNovel, VRWorldNovelSummary, VRCardMeta, VRRoomId, VRMusicRoomState, CharPlaylistSong, VRGuestbookState, VRGuestbookMessage, VRLetter, ApiPreset, APIConfig, DialogueApiConfig } from '../types';
 
 // ============ chibi 形象解析（vrState.chibi → 立绘 → 头像） ============
 import { getChibi } from '../utils/vrWorld/chibi';
@@ -202,7 +205,8 @@ const VRWorldApp: React.FC = () => {
         const id = intent.entryId || 'world';
         const isTab = ['world', 'library', 'sar', 'settings', 'api'].includes(id);
         setTab(isTab ? id as Tab : 'world');
-        setEnterRoom(isTab ? null : id as VRRoomId);
+        // iOS 包不带的房间（邮局、信号坠落处）从快捷导航进来时落在世界大厅。
+        setEnterRoom(isTab || !vrRoomInPackage(id as VRRoomId) ? null : id as VRRoomId);
     });
     const [readerNovel, setReaderNovel] = useState<VRWorldNovel | null>(null);
     const [readerJump, setReaderJump] = useState<{ novel: VRWorldNovel; seg: number } | null>(null);
@@ -405,9 +409,14 @@ const VRWorldApp: React.FC = () => {
     useEffect(() => { void reloadAll(); void refreshPoBadge(); }, [reloadAll, refreshPoBadge]);
     useEffect(() => {
         const handler = () => { void reloadAll(); void refreshPoBadge(); };
+        const onAnnUpdated = () => { void loadFeed(); };
         window.addEventListener('vr-session-done', handler);
-        return () => window.removeEventListener('vr-session-done', handler);
-    }, [reloadAll, refreshPoBadge]);
+        window.addEventListener(VR_ANNOTATIONS_UPDATED, onAnnUpdated);
+        return () => {
+            window.removeEventListener('vr-session-done', handler);
+            window.removeEventListener(VR_ANNOTATIONS_UPDATED, onAnnUpdated);
+        };
+    }, [reloadAll, refreshPoBadge, loadFeed]);
     // 离开房间（可能在邮局操作过）后刷新徽标
     useEffect(() => { if (enterRoom === null) void refreshPoBadge(); }, [enterRoom, refreshPoBadge]);
 
@@ -741,8 +750,8 @@ const VRWorldApp: React.FC = () => {
                     }}
                 />
             )}
-            {readerNovel && <ReaderModal novel={readerNovel} characters={characters} onClose={() => setReaderNovel(null)} />}
-            {readerJump && <ReaderModal novel={readerJump.novel} characters={characters} initialSeg={readerJump.seg} peek onClose={() => setReaderJump(null)} />}
+            {readerNovel && <VRNovelReader novel={readerNovel} characters={characters} addToast={addToast} onClose={() => setReaderNovel(null)} />}
+            {readerJump && <VRNovelReader novel={readerJump.novel} characters={characters} initialSeg={readerJump.seg} peek addToast={addToast} onClose={() => setReaderJump(null)} />}
             {showUpload && (
                 <UploadModal categories={libraryCategories} initialCategoryId={uploadCategoryId} onClose={() => setShowUpload(false)}
                     onCommit={async (novel) => {
@@ -1224,15 +1233,15 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 </Block>
 
                 <Block title="房间都能干嘛">
-                    <div><b className="text-indigo-100">图书馆</b>：角色读你上传的小说、<b>自己写批注</b>。你能翻看 ta 的批注（动态里点批注还能跳回原文），不过<b className="text-amber-200">暂时还不能自己写批注</b>。</div>
+                    <div><b className="text-indigo-100">图书馆</b>：角色读你上传的小说、<b>自己写批注</b>。你能翻看 ta 的批注（动态里点批注还能跳回原文），长按或点右侧「···」可<b>编辑或删除单条批注</b>；目前<b className="text-amber-200">暂时还不能自己写批注</b>。</div>
                     <div><b className="text-indigo-100">听歌房</b>：从角色自己的歌单点歌、锐评正在放的曲子。</div>
                     <div><b className="text-indigo-100">留言簿</b>：公共版聊墙，角色发帖、接话茬。你也能在底部<b className="text-sky-200">以自己身份留言</b>，会广播给所有接入的角色。</div>
                     <div><b className="text-indigo-100">娱乐室</b>：纯放飞，角色在这儿瞎玩造谣找乐子。</div>
-                    <div><b className="text-indigo-100">邮局</b>：写漂流信交陌生笔友——见下方重点。</div>
+                    {vrRoomInPackage('postoffice') && <div><b className="text-indigo-100">邮局</b>：写漂流信交陌生笔友——见下方重点。</div>}
                     <div><b style={{ color: '#f5a6a6' }}>剧院</b>：角色逛进来会<b>写一出舞台剧</b>投稿。你可以翻投稿、自己写/让 LLM 写/传 txt，挑一本<b>【编排】</b>：给角色选演员（缺角能 roll 个 NPC），角色读完会提意见/改戏，<b>【召唤导演】</b>整合成最终本，小人气泡<b>演一遍</b>，再收进历史舞台剧。</div>
                 </Block>
 
-                <Block title="邮局怎么玩（重点）" tone="rgba(243,208,138,.95)">
+                {vrRoomInPackage('postoffice') && <Block title="邮局怎么玩（重点）" tone="rgba(243,208,138,.95)">
                     <div className="text-white/60 mb-1">像扔漂流瓶/交笔友：角色把信寄给一个跟你们毫无关系的陌生人，对方也可能回信。流程是：</div>
                     <Step n={1}>角色逛到邮局，会<b>写一封漂流信</b>，或<b>回一封陌生来信</b> → 落进「待寄出 / 待发送回信」，<b className="text-amber-200">等你确认</b>。</Step>
                     <Step n={2}>你在邮局面板点 <b>「一键寄出」</b>，信才真正漂出去（笔名自动匿名）。</Step>
@@ -1241,13 +1250,13 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     <div className="mt-1.5 text-white/60">· 待寄出的信、待发送的回信都能点 <b className="text-amber-200">「···」编辑 / 删除</b>。</div>
                     <div className="text-white/60">· 回信发出后，连同原来的来信一起归档到 <b style={{ color: '#86e3b0' }}>「已回」</b>，本地留存、随备份导出导入。</div>
                     <div className="text-white/60">· 每个分组都有颜色标签，一眼看出每封信的处境：<span className="text-amber-200">等你寄出</span> / <span className="text-sky-200">等角色回信</span> / <span style={{ color: '#93b8ff' }}>漂流中</span> / <span style={{ color: '#86e3b0' }}>已收到回复</span>。</div>
-                </Block>
+                </Block>}
 
                 <Block title="小提示" tone="rgba(180,200,255,.9)">
                     <div>· 「世界」页的<b>动态</b>长按可删除；满 5 条一页、可翻页。</div>
                     <div>· 角色在留言簿说的话，会原样进 ta 的聊天，不只是一句小总结。</div>
-                    <div>· 阅读器里的批注都是<b>角色自己留</b>的；你目前只能翻看，<b className="text-amber-200">还不能亲自写批注</b>（以后再说）。</div>
-                    <div>· 邮局/收件箱里的信多了也会分页，慢慢翻。</div>
+                    <div>· 阅读器里的批注由<b>角色阅读时留下</b>；长按批注可编辑或删除，删除图书馆动态也会一并清理该轮批注（目前<b className="text-amber-200">还不能亲自写批注</b>）。</div>
+                    {vrRoomInPackage('postoffice') && <div>· 邮局/收件箱里的信多了也会分页，慢慢翻。</div>}
                     <div>· 彼方较费 API：可在 <b>「API」</b> 标签给它单独指定一份（和设置里的预设共用），还能看<b>调用记录</b>对账。</div>
                 </Block>
 
@@ -1437,9 +1446,10 @@ const WorldView: React.FC<{
         return n;
     });
     // 世界保留公共房间与往期活动；SAR 通过同级入口打开独立空间。
-    const shownRooms = VR_ROOMS.filter(room => !room.hiddenFromGrid && room.id !== 'sar' && room.id !== 'cafe');
-    const roomTotalPages = 2;
-    const curRoomPage = roomPage;
+    const shownRooms = VR_ROOMS.filter(room => !room.hiddenFromGrid && room.id !== 'sar' && room.id !== 'cafe' && vrRoomInPackage(room.id));
+    // 往期活动页只有信号坠落处；iOS 包不带它，整页不出现。
+    const roomTotalPages = vrRoomInPackage('signal') ? 2 : 1;
+    const curRoomPage = Math.min(roomPage, roomTotalPages - 1);
 
     if (curRoomPage === 1) {
         return <PastEventsWorldPage onOpenSignal={() => { onEnterRoom('signal'); trackEvent('进入彼方往期活动', { room: 'signal' }); }} onBackPage={() => onRoomPageChange(0)} />;
@@ -1564,9 +1574,11 @@ const WorldView: React.FC<{
                 </>
             )}
         </div>
-        <ConfirmDialog open={!!confirmDel} title="删除这条动态？" message={confirmDel ? `${confirmDel.charName} 在${getRoom(confirmDel.meta.room).name}的这条记录将被移除。` : ''}
+        <ConfirmDialog open={!!confirmDel} title="删除这条动态？" message={confirmDel ? (confirmDel.meta.room === 'library'
+                ? `${confirmDel.charName} 在图书馆的这条记录、聊天里的对应卡片及该轮书内批注将被一并移除。`
+                : `${confirmDel.charName} 在${getRoom(confirmDel.meta.room).name}的这条记录将被移除。`) : ''}
             onConfirm={() => { if (confirmDel) onDeleteFeed(confirmDel.msgId); setConfirmDel(null); }} onCancel={() => setConfirmDel(null)} />
-        <ConfirmDialog open={confirmBatch} title={`删除选中的 ${selectedIds.size} 条动态？`} message="动态即聊天里的同一条卡片消息，删除后聊天记录里对应的卡片也会一并移除。"
+        <ConfirmDialog open={confirmBatch} title={`删除选中的 ${selectedIds.size} 条动态？`} message="动态即聊天里的同一条卡片消息，删除后聊天记录里的对应卡片及其中图书馆动态关联的批注也会一并移除。"
             onConfirm={() => { onDeleteFeedMany(Array.from(selectedIds)); setSelectedIds(new Set()); setConfirmBatch(false); }} onCancel={() => setConfirmBatch(false)} />
     </div>
     );
@@ -2957,7 +2969,7 @@ const RoomScene: React.FC<{
                         ) : (
                             <div className="rounded-2xl p-3 text-center backdrop-blur-md" style={{ background: 'rgba(20,8,40,0.5)', border: '1px solid rgba(255,123,213,0.25)' }}>
                                 <p className="text-[11px] text-pink-100/80">还没有人放歌。让有音乐人格的角色逛进来，ta 就会点一首。</p>
-                                <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>
+                                {packageHas('neteaseMusic') && <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>}
                             </div>
                         )}
                         {musicState?.queue && musicState.queue.length > 0 && (
@@ -3165,235 +3177,6 @@ const RoomScene: React.FC<{
                             </>
                         )}
                     </div>
-                </div>
-            )}
-        </div>
-    );
-};
-
-// ============ 书库 ============
-// ============ 阅读器主题 ============
-interface ReaderTheme { id: string; name: string; bg: string; paper: string; text: string; sub: string; accent: string; annBg: string; }
-const READER_THEMES: ReaderTheme[] = [
-    { id: 'paper', name: '纸白', bg: '#e9e3d6', paper: '#f7f3ea', text: '#322d25', sub: '#8a7f6c', accent: '#a0673b', annBg: '#efe7d4' },
-    { id: 'sepia', name: '羊皮', bg: '#d8c6a3', paper: '#ece0c6', text: '#48381f', sub: '#917a52', accent: '#8a5a2b', annBg: '#e2d3b2' },
-    { id: 'green', name: '护眼', bg: '#bcd4bc', paper: '#d6e8d4', text: '#26331f', sub: '#5d7350', accent: '#3f6b3a', annBg: '#cadfc6' },
-    { id: 'night', name: '夜阅', bg: '#15161a', paper: '#1f2128', text: '#cfc9bd', sub: '#7d7869', accent: '#c0915a', annBg: '#262932' },
-    { id: 'ink', name: '墨黑', bg: '#0a0a0e', paper: '#131319', text: '#b9b4ab', sub: '#6f6a78', accent: '#8b9bff', annBg: '#1a1a24' },
-];
-const FONT_SIZES = [13, 15, 17, 20];
-const READER_THEME_KEY = 'vr_reader_theme';
-const READER_FONT_KEY = 'vr_reader_font';
-const READER_MODE_KEY = 'vr_reader_mode'; // 'page' | 'scroll'
-// 用户书签（段索引，per-novel，独立于角色书签）
-const userBmKey = (id: string) => `vr_user_bm_${id}`;
-const readUserBm = (id: string): number => {
-    const v = Number(localStorage.getItem(userBmKey(id)));
-    return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
-};
-const writeUserBm = (id: string, idx: number) => {
-    try { localStorage.setItem(userBmKey(id), String(Math.max(0, idx))); } catch { /* ignore */ }
-};
-
-// 单段渲染（翻页/滚动共用）
-const SegBlock: React.FC<{
-    seg: { idx: number; text: string }; anns: VRNovelAnnotation[];
-    theme: ReaderTheme; fontSize: number; nameOf: (id: string) => string | undefined; highlight?: boolean;
-}> = ({ seg, anns, theme, fontSize, nameOf, highlight }) => (
-    <div data-seg={seg.idx} className="mb-5 rounded-lg transition-colors" style={highlight ? { background: `${theme.accent}1f`, boxShadow: `0 0 0 2px ${theme.accent}66`, padding: '8px 10px', margin: '0 -10px 20px' } : undefined}>
-        <p className="whitespace-pre-wrap" style={{ color: theme.text, fontSize, lineHeight: 1.9, textIndent: '2em' }}>{seg.text}</p>
-        {anns.map(a => (
-            <div key={a.id} className="mt-2 ml-2 rounded-lg px-3 py-2" style={{ background: theme.annBg, borderLeft: `3px solid ${theme.accent}` }}>
-                <span className="font-bold" style={{ color: theme.accent, fontSize: fontSize - 3 }}>{nameOf(a.authorId) || a.authorName}</span>
-                {a.targetAnnotationId && <span style={{ color: theme.sub, fontSize: fontSize - 3 }}> 回应</span>}
-                <span style={{ color: theme.text, fontSize: fontSize - 3 }}>：{stripLeakedAttrs(a.content)}</span>
-            </div>
-        ))}
-    </div>
-);
-
-const ReaderModal: React.FC<{ novel: VRWorldNovel; characters: CharacterProfile[]; onClose: () => void; initialSeg?: number; peek?: boolean; }> = ({ novel, characters, onClose, initialSeg, peek }) => {
-    const PAGE_SIZE = 8;
-    const total = novel.segments.length;
-    // peek（查看某条批注）时落在 initialSeg，且全程不写用户书签
-    const initialBm = useMemo(() => {
-        const base = (initialSeg != null) ? initialSeg : readUserBm(novel.id);
-        return Math.min(Math.max(0, base), Math.max(0, total - 1));
-    }, [novel.id, total, initialSeg]);
-
-    const [annotations, setAnnotations] = useState<VRNovelAnnotation[]>([]);
-    const [themeId, setThemeId] = useState<string>(() => localStorage.getItem(READER_THEME_KEY) || 'paper');
-    const [fontSize, setFontSize] = useState<number>(() => Number(localStorage.getItem(READER_FONT_KEY)) || 15);
-    const [mode, setMode] = useState<'page' | 'scroll'>(() => (localStorage.getItem(READER_MODE_KEY) === 'scroll' ? 'scroll' : 'page'));
-    const [showCtl, setShowCtl] = useState(false);
-
-    // 翻页态
-    const [page, setPage] = useState(() => Math.floor(initialBm / PAGE_SIZE));
-    // 滚动态：窗口 [winStart, winEnd)，初始落在书签处
-    const [winStart, setWinStart] = useState(() => initialBm);
-    const [winEnd, setWinEnd] = useState(() => Math.min(total, initialBm + 30));
-    const [topSeg, setTopSeg] = useState(initialBm);
-
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const prevHeightRef = useRef<number | null>(null);
-    const bmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    useEffect(() => { void (async () => setAnnotations(await DB.getVRAnnotations(novel.id)))(); }, [novel.id]);
-    useEffect(() => { localStorage.setItem(READER_THEME_KEY, themeId); }, [themeId]);
-    useEffect(() => { localStorage.setItem(READER_FONT_KEY, String(fontSize)); }, [fontSize]);
-
-    // 翻页：换页存书签 + 回顶（peek 模式不写书签）
-    useEffect(() => {
-        if (mode !== 'page') return;
-        if (!peek) writeUserBm(novel.id, page * PAGE_SIZE);
-        if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    }, [page, mode, novel.id, peek]);
-
-    // 滚动：prepend 后补偿滚动位置，避免跳动
-    useLayoutEffect(() => {
-        if (prevHeightRef.current != null && scrollRef.current) {
-            const el = scrollRef.current;
-            el.scrollTop += el.scrollHeight - prevHeightRef.current;
-            prevHeightRef.current = null;
-        }
-    }, [winStart]);
-
-    const switchMode = (m: 'page' | 'scroll') => {
-        if (m === mode) return;
-        if (m === 'scroll') {
-            const bm = page * PAGE_SIZE;
-            setWinStart(bm); setWinEnd(Math.min(total, bm + 30)); setTopSeg(bm);
-        } else {
-            setPage(Math.floor(readUserBm(novel.id) / PAGE_SIZE));
-        }
-        setMode(m);
-        localStorage.setItem(READER_MODE_KEY, m);
-    };
-
-    const onScroll = () => {
-        const el = scrollRef.current;
-        if (!el || mode !== 'scroll') return;
-        // 触底加载更多
-        if (el.scrollTop + el.clientHeight > el.scrollHeight - 900 && winEnd < total) {
-            setWinEnd(e => Math.min(total, e + 20));
-        }
-        // 触顶往回加载
-        if (el.scrollTop < 400 && winStart > 0) {
-            prevHeightRef.current = el.scrollHeight;
-            setWinStart(s => Math.max(0, s - 20));
-        }
-        // 节流存书签（取顶部首个可见段）
-        if (bmTimerRef.current) return;
-        bmTimerRef.current = setTimeout(() => {
-            bmTimerRef.current = null;
-            const cur = scrollRef.current;
-            if (!cur) return;
-            const top = cur.scrollTop;
-            const nodes = cur.querySelectorAll<HTMLElement>('[data-seg]');
-            for (const n of Array.from(nodes)) {
-                if (n.offsetTop + n.offsetHeight > top + 4) {
-                    const idx = Number(n.dataset.seg);
-                    setTopSeg(idx); if (!peek) writeUserBm(novel.id, idx);
-                    break;
-                }
-            }
-        }, 300);
-    };
-
-    const theme = READER_THEMES.find(t => t.id === themeId) || READER_THEMES[0];
-    const annBySeg = useMemo(() => groupAnnotationsBySeg(annotations), [annotations]);
-    const nameOf = (id: string) => characters.find(c => c.id === id)?.name;
-    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const renderSegs = mode === 'page'
-        ? novel.segments.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
-        : novel.segments.slice(winStart, winEnd);
-
-    return (
-        <div className="fixed inset-0 z-50 flex flex-col" style={{ background: theme.bg }}>
-            {/* 顶栏 */}
-            <div className="flex items-center gap-2 px-4 pb-2 shrink-0" style={{ borderBottom: `1px solid ${theme.accent}22`, paddingTop: VR_TOP }}>
-                <button onClick={onClose} className="p-1.5 -ml-1.5 rounded-full active:bg-black/5" style={{ color: theme.text }}><X size={20} weight="bold" /></button>
-                <div className="min-w-0 flex-1">
-                    <div className="text-[14px] font-bold truncate" style={{ color: theme.text }}>{novel.title}</div>
-                    <div className="text-[10px]" style={{ color: theme.sub }}>
-                        {mode === 'page'
-                            ? `第 ${page * PAGE_SIZE + 1}~${Math.min((page + 1) * PAGE_SIZE, total)} 段 / 共 ${total} 段`
-                            : `读到第 ${topSeg + 1} 段 / 共 ${total} 段 · ${Math.round((topSeg / Math.max(1, total)) * 100)}%`}
-                    </div>
-                </div>
-                <button onClick={() => setShowCtl(s => !s)} className="p-1.5 rounded-full active:bg-black/5" style={{ color: theme.accent }}><Palette size={18} weight="bold" /></button>
-            </div>
-
-            {peek && (
-                <div className="px-4 py-1.5 shrink-0 text-[11px] text-center" style={{ background: `${theme.accent}1a`, color: theme.accent }}>
-                    正在查看批注位置 · 不会改动你的书签
-                </div>
-            )}
-
-            {/* 控制条：主题 / 字号 / 模式 */}
-            {showCtl && (
-                <div className="px-4 py-2.5 shrink-0 space-y-2.5" style={{ background: theme.paper, borderBottom: `1px solid ${theme.accent}22` }}>
-                    <div className="flex items-center gap-2">
-                        <Palette size={14} style={{ color: theme.sub }} />
-                        <div className="flex gap-1.5 flex-1">
-                            {READER_THEMES.map(t => (
-                                <button key={t.id} onClick={() => setThemeId(t.id)}
-                                    className="flex-1 h-8 rounded-lg flex items-center justify-center text-[10px] font-bold transition-all"
-                                    style={{ background: t.paper, color: t.text, border: themeId === t.id ? `2px solid ${t.accent}` : `1px solid ${t.accent}33` }}>
-                                    {t.name}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <TextAa size={14} style={{ color: theme.sub }} />
-                        <div className="flex gap-1.5 flex-1">
-                            {FONT_SIZES.map(fs => (
-                                <button key={fs} onClick={() => setFontSize(fs)}
-                                    className="w-9 h-7 rounded-lg font-bold transition-all"
-                                    style={{ background: fontSize === fs ? theme.accent : 'transparent', color: fontSize === fs ? theme.paper : theme.sub, border: `1px solid ${theme.accent}44`, fontSize: Math.min(fs, 15) }}>
-                                    A
-                                </button>
-                            ))}
-                        </div>
-                        {/* 模式切换 */}
-                        <div className="flex gap-1.5">
-                            {(['page', 'scroll'] as const).map(m => (
-                                <button key={m} onClick={() => switchMode(m)}
-                                    className="px-2.5 h-7 rounded-lg text-[11px] font-bold transition-all"
-                                    style={{ background: mode === m ? theme.accent : 'transparent', color: mode === m ? theme.paper : theme.sub, border: `1px solid ${theme.accent}44` }}>
-                                    {m === 'page' ? '翻页' : '滚动'}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="text-[10px] leading-snug pt-0.5" style={{ color: theme.sub }}>书里的批注都是角色自己留的；你可以翻看，暂时还不能亲自写批注。</div>
-                </div>
-            )}
-
-            {/* 正文 */}
-            <div ref={scrollRef} onScroll={mode === 'scroll' ? onScroll : undefined}
-                className="flex-1 overflow-y-auto vr-reader-scroll px-5 py-4" style={{ background: theme.bg, fontFamily: `'Noto Serif SC','Songti SC','Noto Serif','Georgia',serif` }}>
-                {mode === 'scroll' && winStart > 0 && (
-                    <div className="text-center text-[10px] mb-3" style={{ color: theme.sub }}>—— 上滑加载更早内容 ——</div>
-                )}
-                {renderSegs.map(seg => (
-                    <SegBlock key={seg.idx} seg={seg} anns={annBySeg.get(seg.idx) || []} theme={theme} fontSize={fontSize} nameOf={nameOf} highlight={peek && seg.idx === initialSeg} />
-                ))}
-            </div>
-
-            {/* 底栏 */}
-            {mode === 'page' ? (
-                <div className="flex items-center justify-between px-5 py-2.5 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.625rem') }}>
-                    <button disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))} className="text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>‹ 上一页</button>
-                    <span className="text-[11px]" style={{ color: theme.sub }}>{page + 1} / {totalPages}</span>
-                    <button disabled={page >= totalPages - 1} onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} className="text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>下一页 ›</button>
-                </div>
-            ) : (
-                <div className="flex items-center justify-center gap-4 px-5 py-2 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.5rem') }}>
-                    <button onClick={() => { setWinStart(0); setWinEnd(Math.min(total, 30)); setTopSeg(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}
-                        className="text-[11px] font-semibold" style={{ color: theme.accent }}>↑ 从头</button>
-                    <span className="text-[10px]" style={{ color: theme.sub }}>滚动阅读 · 自动记录位置</span>
                 </div>
             )}
         </div>
@@ -3766,7 +3549,7 @@ const UserChibiEditor: React.FC<{
 };
 
 // ============ 用户本人接入彼方面板（捏 chibi / 选房间 / 写在干嘛 / 广播） ============
-const USER_VR_PRESETS = ['在看小说', '在自习 / 刷题', '在听歌单曲循环', '单纯挂机放空', '在娱乐室瞎玩', '在写漂流信'];
+const USER_VR_PRESETS = ['在看小说', '在自习 / 刷题', '在听歌单曲循环', '单纯挂机放空', '在娱乐室瞎玩', ...(vrRoomInPackage('postoffice') ? ['在写漂流信'] : [])];
 const UserVRPanel: React.FC<{
     userProfile?: UserProfile;
     updateUserProfile: (u: Partial<UserProfile>) => void;
@@ -3783,7 +3566,7 @@ const UserVRPanel: React.FC<{
     // userProfile 外部变化（如刚捏完 chibi）时同步本地草稿
     useEffect(() => { setRoom(uv?.currentRoom || 'guestbook'); setActivity(uv?.activity || ''); }, [uv?.currentRoom, uv?.activity]);
 
-    const ROOMS: [VRRoomId, string][] = [['library', '图书馆'], ['music', '听歌房'], ['guestbook', '留言簿'], ['gym', '娱乐室'], ['postoffice', '邮局'], ['sar', 'SAR 活动空间']];
+    const ROOMS = ([['library', '图书馆'], ['music', '听歌房'], ['guestbook', '留言簿'], ['gym', '娱乐室'], ['postoffice', '邮局'], ['sar', 'SAR 活动空间']] as [VRRoomId, string][]).filter(([rid]) => vrRoomInPackage(rid));
 
     const join = () => {
         if (!chibi?.img) { onEditChibi(); return; } // 没捏小人 → 先捏，再回来开接入

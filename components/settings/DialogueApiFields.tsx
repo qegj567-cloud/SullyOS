@@ -47,7 +47,11 @@ export default function DialogueApiFields({
   useEffect(() => {
     if (!pickerOpen) return;
     const element = dialog.current!;
+    // React 18 的 autoFocus 不会写成 DOM 属性，showModal() 就会把焦点交给第一个输入框，
+    // 手机上一点开就弹输入法、弹窗被挤到只剩一行。焦点先落在弹窗本身，要手输模型名时再点输入框。
+    element.setAttribute('autofocus', '');
     element.showModal();
+    element.focus({ preventScroll: true });
     return () => {
       element.close();
       modelButton.current?.focus({ preventScroll: true });
@@ -222,7 +226,7 @@ export default function DialogueApiFields({
           <dialog ref={dialog} aria-label="选择模型" tabIndex={-1} autoFocus className="api-model-dialog"
             onCancel={event => { event.preventDefault(); closePicker(); }}
             onClick={event => { if (event.target === event.currentTarget) closePicker(); }}>
-            <div className="bg-white text-slate-800 rounded-[2.5rem] shadow-2xl overflow-y-auto overscroll-contain max-h-full px-6 py-6">
+            <div className="api-model-sheet text-slate-800 px-6 py-6">
               <h3 className="text-lg font-bold text-center mb-4">选择模型</h3>
               <ModelPicker availableModels={models} localModel={modelDraft} setLocalModel={setModelDraft}
                 confirmModelPicker={model => { onSelectModel(model.trim()); closePicker(); }} />

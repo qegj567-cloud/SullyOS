@@ -27,7 +27,15 @@ import { persistCharacterWithHomeMessages } from './homeMessageBridge';
 import { buildPhoneEvidenceChatCard, phoneEvidenceDeliveryId, applyPhoneEvidenceChatLink, PHONE_EVIDENCE_SYNCED } from './phoneEvidence';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from './phoneGeneration';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
-import {deleteSecretNotesForIds, announceSecretNotesChanged} from './secretNote';
+import {deleteLinkedSecretNotes, announceSecretNotesChanged} from './secretNote';
+import { stripLeakedAttrs } from './vrWorld/prompts';
+import {
+    announceLibraryDeletionEffects,
+    applyLibraryCardDeletionsInTx,
+    stripDanglingAnnotationTargets,
+    syncAnnotationToLibraryCard,
+    VR_ANNOTATIONS_UPDATED,
+} from './vrWorld/libraryAnnotations';
 import { ensureStoryTimelineRepair, invalidateStoryTimelineRepair } from './storyTheaterTimeline';
 
 import { orderWorldEpisodes } from './worldHome/episodeOrder';
@@ -1395,18 +1403,7 @@ export const DB = {
   },
 
   deleteMessage: async (id: number): Promise<void> => {
-    const { preserveContentFavoritesBeforeMessageDeletion } = await import('./contentFavorites');
-    await preserveContentFavoritesBeforeMessageDeletion({ ids: [id] });
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
-      deleteSecretNotesForIds(transaction.objectStore(STORE_MESSAGES), [id]);
-      deleteMessageVoice(transaction.objectStore(STORE_ASSETS), id);
-      transaction.objectStore(STORE_MESSAGES).delete(id);
-      transaction.oncomplete = () => {announceSecretNotesChanged(); resolve();};
-      transaction.onerror = () => reject(transaction.error);
-      transaction.onabort = () => reject(transaction.error || new Error('deleteMessage aborted'));
-    });
+    await DB.deleteMessages([id]);
   },
 
   deleteMessages: async (ids: number[]): Promise<void> => {
@@ -1414,15 +1411,48 @@ export const DB = {
       const { preserveContentFavoritesBeforeMessageDeletion } = await import('./contentFavorites');
       await preserveContentFavoritesBeforeMessageDeletion({ ids });
       const db = await openDB();
-      const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
-      const store = transaction.objectStore(STORE_MESSAGES);
-      deleteSecretNotesForIds(store, ids);
-      for (const id of ids) {
-        deleteMessageVoice(transaction.objectStore(STORE_ASSETS), id);
-        store.delete(id);
-      }
+      const storeNames = [STORE_MESSAGES, STORE_ASSETS];
+      const hasAnnStore = db.objectStoreNames.contains(STORE_VR_ANNOTATIONS);
+      const hasCharStore = db.objectStoreNames.contains(STORE_CHARACTERS);
+      if (hasAnnStore) storeNames.push(STORE_VR_ANNOTATIONS);
+      if (hasCharStore) storeNames.push(STORE_CHARACTERS);
       return new Promise((resolve, reject) => {
-          transaction.oncomplete = () => {announceSecretNotesChanged(); resolve();};
+          const transaction = db.transaction(storeNames, 'readwrite');
+          const store = transaction.objectStore(STORE_MESSAGES);
+          const assetStore = transaction.objectStore(STORE_ASSETS);
+          const annStore = hasAnnStore ? transaction.objectStore(STORE_VR_ANNOTATIONS) : null;
+          const charStore = hasCharStore ? transaction.objectStore(STORE_CHARACTERS) : null;
+          const uniqueIds = Array.from(new Set(ids));
+          const deletedMessages: Message[] = [];
+          let effects: ReturnType<typeof applyLibraryCardDeletionsInTx> | null = null;
+          let remaining = uniqueIds.length;
+
+          for (const id of uniqueIds) {
+              const req = store.get(id);
+              req.onsuccess = () => {
+                  const msg = req.result as Message | undefined;
+                  if (msg) {
+                      deletedMessages.push(msg);
+                      deleteLinkedSecretNotes(store, msg);
+                  }
+                  deleteMessageVoice(assetStore, id);
+                  store.delete(id);
+                  if (--remaining === 0 && deletedMessages.length > 0) {
+                      effects = applyLibraryCardDeletionsInTx(annStore, charStore, deletedMessages, { rewindBookmarks: true });
+                  }
+              };
+          }
+
+          transaction.oncomplete = () => {
+              if (effects) {
+                  for (const char of effects.changedCharacters) {
+                      scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
+                  }
+                  announceLibraryDeletionEffects(effects);
+              }
+              announceSecretNotesChanged();
+              resolve();
+          };
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error('deleteMessages aborted'));
       });
@@ -1432,25 +1462,40 @@ export const DB = {
     const { preserveContentFavoritesBeforeMessageDeletion } = await import('./contentFavorites');
     await preserveContentFavoritesBeforeMessageDeletion({ charId });
     const db = await openDB();
+    const hasAnnStore = db.objectStoreNames.contains(STORE_VR_ANNOTATIONS);
+    const storeNames = hasAnnStore
+        ? [STORE_MESSAGES, STORE_ASSETS, STORE_VR_ANNOTATIONS]
+        : [STORE_MESSAGES, STORE_ASSETS];
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+      const transaction = db.transaction(storeNames, 'readwrite');
       const store = transaction.objectStore(STORE_MESSAGES);
+      const assetStore = transaction.objectStore(STORE_ASSETS);
+      const annStore = hasAnnStore ? transaction.objectStore(STORE_VR_ANNOTATIONS) : null;
       const index = store.index('charId');
       const request = index.openCursor(IDBKeyRange.only(charId));
+      const deletedMessages: Message[] = [];
+      let effects: ReturnType<typeof applyLibraryCardDeletionsInTx> | null = null;
 
       request.onsuccess = () => {
         const cursor = request.result;
         if (cursor) {
             const m = cursor.value as Message;
             if (!m.groupId) {
-                deleteMessageVoice(transaction.objectStore(STORE_ASSETS), m.id);
+                deletedMessages.push(m);
+                deleteMessageVoice(assetStore, m.id);
                 store.delete(cursor.primaryKey);
             }
             cursor.continue();
+        } else if (deletedMessages.length > 0) {
+            effects = applyLibraryCardDeletionsInTx(annStore, null, deletedMessages, { rewindBookmarks: false });
         }
       };
       request.onerror = () => reject(request.error);
-      transaction.oncomplete = () => {announceSecretNotesChanged(charId); resolve();};
+      transaction.oncomplete = () => {
+          if (effects) announceLibraryDeletionEffects(effects);
+          announceSecretNotesChanged(charId);
+          resolve();
+      };
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error('clearMessages aborted'));
     });
@@ -3230,14 +3275,71 @@ export const DB = {
 
   saveVRAnnotation: async (annotation: VRNovelAnnotation): Promise<void> => {
       const db = await openDB();
-      const transaction = db.transaction(STORE_VR_ANNOTATIONS, 'readwrite');
-      transaction.objectStore(STORE_VR_ANNOTATIONS).put(annotation);
+      return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_VR_ANNOTATIONS, 'readwrite');
+          transaction.objectStore(STORE_VR_ANNOTATIONS).put(annotation);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error('批注保存失败'));
+      });
   },
 
   deleteVRAnnotation: async (id: string): Promise<void> => {
+      await DB.editVRAnnotation(id, null);
+  },
+
+  /** 编辑或删除书内单条批注，并同步对应读书动态卡片的摘要与悬空回应引用。 */
+  editVRAnnotation: async (id: string, content: string | null): Promise<void> => {
+      const cleaned = content === null ? null : stripLeakedAttrs(content).trim();
+      if (cleaned !== null && !cleaned) throw new Error('批注内容不能为空');
       const db = await openDB();
-      const transaction = db.transaction(STORE_VR_ANNOTATIONS, 'readwrite');
-      transaction.objectStore(STORE_VR_ANNOTATIONS).delete(id);
+      if (!db.objectStoreNames.contains(STORE_VR_ANNOTATIONS)) return;
+      let touchedNovelId: string | undefined;
+      await new Promise<void>((resolve, reject) => {
+          const hasMsgStore = db.objectStoreNames.contains(STORE_MESSAGES);
+          const tx = db.transaction(
+              hasMsgStore ? [STORE_VR_ANNOTATIONS, STORE_MESSAGES] : [STORE_VR_ANNOTATIONS],
+              'readwrite',
+          );
+          const annStore = tx.objectStore(STORE_VR_ANNOTATIONS);
+          const msgStore = hasMsgStore ? tx.objectStore(STORE_MESSAGES) : null;
+          const getReq = annStore.get(id);
+          getReq.onsuccess = () => {
+              const before = getReq.result as VRNovelAnnotation | undefined;
+              if (!before) return;
+              touchedNovelId = before.novelId;
+              if (cleaned === null) {
+                  annStore.delete(id);
+                  const novelAnnsReq = annStore.index('novelId').getAll(before.novelId);
+                  novelAnnsReq.onsuccess = () => {
+                      const all = (novelAnnsReq.result || []) as VRNovelAnnotation[];
+                      for (const item of stripDanglingAnnotationTargets(all, new Set([id]))) {
+                          annStore.put(item);
+                      }
+                  };
+              } else {
+                  annStore.put({ ...before, content: cleaned });
+              }
+
+              if (msgStore && msgStore.indexNames.contains('charId_type')) {
+                  const cardsReq = msgStore.index('charId_type').getAll(IDBKeyRange.only([before.authorId, 'vr_card']));
+                  cardsReq.onsuccess = () => {
+                      for (const card of (cardsReq.result || []) as Message[]) {
+                          const updatedCard = syncAnnotationToLibraryCard(card, before, cleaned);
+                          if (updatedCard) msgStore.put(updatedCard);
+                      }
+                  };
+              }
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error('批注保存失败'));
+          tx.onabort = () => reject(tx.error || new Error('批注保存已取消'));
+      });
+      if (touchedNovelId && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(VR_ANNOTATIONS_UPDATED, {
+              detail: { novelIds: [touchedNovelId], annotationId: id },
+          }));
+      }
   },
 
   // --- 捏脸系统自定义部件 ---
@@ -4471,6 +4573,7 @@ export const DB = {
               spriteConfig: media.spriteConfig || c.spriteConfig,
               chatBackground: media.backgrounds?.chat || c.chatBackground,
               dateBackground: media.backgrounds?.date || c.dateBackground,
+              dateEntryBackground: media.backgrounds?.dateEntry ?? c.dateEntryBackground,
               roomConfig: c.roomConfig ? {
                   ...c.roomConfig,
                   wallImage: media.backgrounds?.roomWall || c.roomConfig.wallImage,

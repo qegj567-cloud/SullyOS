@@ -3,6 +3,7 @@ import { listUserSpaces } from '../utils/userSpaces';
 import { errorDetails } from '../utils/errorSelfCheck';
 import { BackupMissingAssetsNotice } from '../components/BackupMissingAssetsNotice';
 import type { BackupMissingAsset } from '../utils/backupMissingAssets';
+import { isBackupImportCancelled } from '../utils/backupImportPolicy';
 import { readBackupPreferences, updateBackupPreferences } from '../utils/backupPreferences';
 import {CharacterWeatherCities} from '../components/settings/CharacterAwarenessSettings';
 import {cleanCharacterWeatherCities} from '../utils/characterWeather';
@@ -30,6 +31,7 @@ import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { isAnalyticsConfigured, isAnalyticsEnabled, setAnalyticsEnabled, trackEvent } from '../utils/analytics';
+import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import '../components/settings/realtimeSettings.css';
 import SettingsDetailPage from '../components/settings/SettingsDetailPage';
 import Modal from '../components/os/Modal';
@@ -46,6 +48,7 @@ import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
 import WeatherSourceSettings from '../components/settings/WeatherSourceSettings';
 import { XhsMcpClient } from '../utils/xhsMcpClient';
 import { resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
+import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
 import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled as saveMcdEnabled, testMcdConnection, resetMcdSession } from '../utils/mcdMcpClient';
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
 import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
@@ -76,6 +79,7 @@ import {
 } from '../utils/amsgGlobalGate';
 import { flushAmsg2AfterReenable, setAmsg2GlobalEnabled } from '../utils/amsgGlobalSwitch';
 import VersionInfo from '../components/settings/VersionInfo';
+import LegalAboutLinks from '../components/legal/LegalAboutLinks';
 import SullySupportEntry, { SupportIcon } from '../components/settings/SullySupportEntry';
 import ApiCallLogModal from '../components/settings/ApiCallLogModal';
 import StorageUsagePanel from '../components/settings/StorageUsagePanel';
@@ -558,7 +562,8 @@ const McpServersCard: React.FC<{
 
 const awarenessGroups = [
   { label: '环境感知', pages: ['location', 'weather', 'holidays'] },
-  { label: '资讯动态', pages: ['news', 'xhs'] },
+  // iOS 包不带小红书（docs/ios-package.md）
+  { label: '资讯动态', pages: packageHas('xiaohongshu') ? ['news', 'xhs'] as const : ['news'] as const },
   { label: '外部服务', pages: ['notion', 'feishu', 'orders'] },
 ] as const;
 
@@ -673,6 +678,8 @@ const Settings: React.FC = () => {
   const supportEntryRef = useRef<HTMLButtonElement>(null);
   const supportWasOpen = useRef(false);
   useSettingsFocus('support', () => {
+      // iOS 包不带打赏入口：打赏须走应用内购买（docs/ios-package.md）。
+      if (!packageHas('tipping')) return;
       supportEntryRef.current?.scrollIntoView({ block: 'center' });
       trackEvent('打开打赏 Sully', { 入口: '更新提醒' });
       setShowSupport(true);
@@ -792,6 +799,7 @@ const Settings: React.FC = () => {
   const [showProxyConfig, setShowProxyConfig] = useState(focusProxyConfigOnMount);
   const proxyConfigSectionRef = useRef<HTMLElement | null>(null);
   const [analyticsEnabled, setAnalyticsEnabledState] = useState(() => isAnalyticsEnabled());
+  const [usageReminderOn, setUsageReminderOn] = useState(isUsageReminderEnabled);
   const [firecrawlKeyInput, setFirecrawlKeyInput] = useState(getFirecrawlApiKey);
   const [firecrawlUsage, setFirecrawlUsage] = useState<FirecrawlCreditUsage | null>(null);
   const [firecrawlChecking, setFirecrawlChecking] = useState(false);
@@ -1725,6 +1733,20 @@ const Settings: React.FC = () => {
       variant: 'warning',
   });
 
+  const confirmCanaryRestore = () => requestConfirm({
+      title: '恢复来自 canary 的备份？',
+      message: (
+          <div className="space-y-2">
+              <p>这份备份导出自 <b>canary 测试通道</b>，而当前正在运行正式版。</p>
+              <p>如果备份里包含尚未合并进正式版的新功能字段，恢复后这些新字段可能暂时不显示或被忽略；确认不兼容的实验改动会在写入前自动拦截。</p>
+              <p className="text-xs text-slate-400">确定继续在正式版恢复这份备份吗？</p>
+          </div>
+      ),
+      confirmText: '继续恢复',
+      cancelText: '取消',
+      variant: 'warning',
+  });
+
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>, asNewUsers = false) => {
       const file = e.target.files?.[0];
       if (importInputRef.current) importInputRef.current.value = '';
@@ -1743,8 +1765,9 @@ const Settings: React.FC = () => {
 
       // Pass the File object directly to importSystem
       try {
-          await importSystem(file, { asNewUsers, confirmBackendRestore });
+          await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           console.error(err);
           // 只上报归类后的固定枚举：报错原文（可能含文件路径/内容片段）只留在 console
           const rawMessage = String(err?.message || '');
@@ -1975,8 +1998,9 @@ const Settings: React.FC = () => {
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmBackendRestore });
+          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore });
       } catch (err: any) {
+          if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console
           trackEvent('从云端恢复失败', {
               provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav',
@@ -2155,6 +2179,8 @@ const Settings: React.FC = () => {
           feishuAppSecret: rtFeishuAppSecret,
           feishuBaseId: rtFeishuBaseId,
           feishuTableId: rtFeishuTableId,
+          // iOS 包不带小红书：不写这两项，导入的小红书配置原样留在存储里（docs/ios-package.md）。
+          ...(packageHas('xiaohongshu') ? {
           xhsEnabled: rtXhsEnabled,
           xhsMcpConfig: {
               enabled: rtXhsMcpEnabled,
@@ -2166,6 +2192,7 @@ const Settings: React.FC = () => {
               loggedInUserId: rtXhsUserId || undefined,
               userXsecToken: realtimeConfig.xhsMcpConfig?.userXsecToken,
           }
+          } : {}),
       };
       updateRealtimeConfig(updates);
       RealtimeContextManager.clearCache();
@@ -2277,7 +2304,7 @@ const Settings: React.FC = () => {
       saveMcdToken(v);
       resetMcdSession();
       setMcdTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleMcdEnabledChange = (v: boolean) => {
       setMcdEnabledState(v);
@@ -2313,7 +2340,7 @@ const Settings: React.FC = () => {
       saveLuckinToken(v);
       resetLuckinSession();
       setLuckinTestStatus('');
-      scheduleMcpToolConfigSync(realtimeConfig);
+      scheduleMcpToolConfigSync(() => syncAmsgToolConfig(realtimeConfig));
   };
   const handleLuckinEnabledChange = (v: boolean) => {
       setLuckinEnabledState(v);
@@ -2515,8 +2542,8 @@ const Settings: React.FC = () => {
                 • <b>纯文字备份</b>: 包含所有聊天记录、角色设定、剧情数据。所有图片会被移除（减小体积）。<br/>
                 • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源和外观配置。<br/>
                 • <b>活动与哔哔</b>: 万圣节收集、装扮选择、恐龙箱庭、哔哔正文与设置、家园串门和秘密记录随纯文字/整合备份保存；哔哔上传配图随媒体/整合备份保存，补导媒体不覆盖正文或活动进度。<br/>
-                • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限、角色搭配和投稿更新绑定。纯文字备份不能完整恢复美化。<br/>
-                • <b>作者搬家</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/>
+                • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限{IS_IOS_PACKAGE ? '和角色搭配' : '、角色搭配和投稿更新绑定'}。纯文字备份不能完整恢复美化。<br/>
+                {!IS_IOS_PACKAGE && <>• <b>作者搬家</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
                 • <b>语音范围</b>: 整合/媒体备份仅包含已收藏语音，以及 Live2D 开机、触摸预设实际引用的语音；未收藏的聊天、通话等临时语音不会导出。<br/>
                 • 兼容旧版 JSON 备份文件的导入。
             </p>
@@ -3156,7 +3183,7 @@ const Settings: React.FC = () => {
                             <div className="px-4 pt-3.5 pb-2 flex items-center gap-2 border-b border-rose-200/40">
                                 <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500 to-orange-500 text-white flex items-center justify-center text-base shadow-sm shadow-rose-500/30">🎤</div>
                                 <div className="flex-1">
-                                    <div className="text-[12px] font-bold text-stone-700">3 步搞定 Replicate Token</div>
+                                    <div className="text-[12px] font-bold text-stone-700">2 步搞定 Replicate Token</div>
                                     <div className="text-[10px] text-stone-500">让 ACE-Step 帮你把歌唱出来</div>
                                 </div>
                             </div>
@@ -3189,13 +3216,6 @@ const Settings: React.FC = () => {
                                         >
                                             打开 Token 页
                                         </a>
-                                    </div>
-                                </div>
-                                <div className="flex gap-2.5">
-                                    <span className="shrink-0 w-5 h-5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center mt-0.5">3</span>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="text-[12px] text-stone-700 font-medium">绑卡充值（必须）</div>
-                                        <p className="text-[11px] text-stone-500 leading-relaxed mt-0.5">Replicate 没有免费试用额度，需先绑信用卡。<span className="text-rose-600 font-semibold">国内卡基本不行</span>，建议 Visa / MC 美区卡。最低充 $1（约 ¥7.3）≈ 50-100 首歌。</p>
                                     </div>
                                 </div>
                                 <div className="mt-2 pt-2.5 border-t border-rose-200/40 flex gap-2 items-start">
@@ -3236,7 +3256,7 @@ const Settings: React.FC = () => {
                 让AI角色感知真实世界：天气、新闻热点、当前时间。角色可以根据天气关心你、聊聊最近的热点话题。
             </p>
 
-            <div className="grid grid-cols-5 gap-2 text-center">
+            <div className={`grid ${packageHas('xiaohongshu') ? 'grid-cols-5' : 'grid-cols-4'} gap-2 text-center`}>
                 <div className={`py-3 rounded-xl text-xs font-bold ${realtimeConfig.weatherEnabled ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-50 text-slate-400'}`}>
                     <div className="text-lg mb-1">{realtimeConfig.weatherEnabled ? <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2600.png" className="w-5 h-5 inline" alt="" /> : <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f32b.png" className="w-5 h-5 inline" alt="" />}</div>
                     天气
@@ -3253,10 +3273,10 @@ const Settings: React.FC = () => {
                     <div className="text-lg mb-1">{realtimeConfig.feishuEnabled ? <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d2.png" className="w-5 h-5 inline" alt="" /> : <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4cb.png" className="w-5 h-5 inline" alt="" />}</div>
                     飞书
                 </div>
-                <div className={`py-3 rounded-xl text-xs font-bold ${realtimeConfig.xhsEnabled ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-400'}`}>
+                {packageHas('xiaohongshu') && <div className={`py-3 rounded-xl text-xs font-bold ${realtimeConfig.xhsEnabled ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-400'}`}>
                     <div className="text-lg mb-1">{realtimeConfig.xhsEnabled ? <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d5.png" className="w-5 h-5 inline" alt="" /> : <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4cb.png" className="w-5 h-5 inline" alt="" />}</div>
                     小红书
-                </div>
+                </div>}
             </div>
             <button onClick={() => { trackEvent('打开实时感知配置'); setRtUserLocationPage('location'); setShowRealtimeModal(true); }} className="mt-4 w-full py-3 bg-violet-100 text-violet-600 rounded-xl text-xs font-bold active:scale-95 transition-transform">
                 配置实时感知
@@ -3293,7 +3313,7 @@ const Settings: React.FC = () => {
         </SettingsSection>
 
         <ActiveMsgSettingsEntry onOpen={openAmsgPage} connected={Boolean(amsgGlobalConfig?.initializedAt && amsgGlobalConfig.workerUrl?.trim())} enabled={amsgGlobalConfig?.workerUrl?.trim() ? isAmsg2GloballyEnabled(amsgGlobalConfig) : undefined} cronPaused={amsgCloudCronPaused} toggling={amsgGlobalToggling} onToggle={next => void handleToggleAmsg2Global(next)} />
-        <SullySupportEntry ref={supportEntryRef} onOpen={() => { trackEvent('打开打赏 Sully', { 入口: '设置' }); setShowSupport(true); }} />
+        {packageHas('tipping') && <SullySupportEntry ref={supportEntryRef} onOpen={() => { trackEvent('打开打赏 Sully', { 入口: '设置' }); setShowSupport(true); }} />}
 
         {/* 自定义网络代理 — 刻意低调的高级入口。默认折叠，不主动指引基本发现不了。
             普通用户无需配置：默认走作者部署的公共 Worker，所有功能开箱即用。 */}
@@ -3348,11 +3368,41 @@ const Settings: React.FC = () => {
 
                 <p className="text-[10px] text-slate-400 px-1 mt-2 leading-relaxed">
                     只填到域名（如 <b>{DEFAULT_PROXY_WORKER}</b>），不要带 /search、/webdav、/api 等路径。
-                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取 / 小红书 Lite / 音乐 都会切到这里填的 Worker。
+                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取{packageHas('xiaohongshu') ? ' / 小红书 Lite' : ''} / 音乐 都会切到这里填的 Worker。
                     （音乐播放器里还留了一个独立地址框，单独填了就以那个为准。）
                 </p>
             </section>
         )}
+
+        {/* 连续使用提醒只在 iOS 安装包里有，见 docs/in-use-notices.md */}
+        {IS_IOS_PACKAGE && <SettingsSection
+            title="使用提醒"
+            icon={
+                <div className="p-2 bg-slate-100/60 rounded-xl text-slate-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                </div>
+            }
+        >
+            <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <span className="text-sm font-bold text-slate-600">连续使用提醒</span>
+                    <p className="text-xs text-slate-500 leading-relaxed mt-1">连续使用每满 2 小时提醒一次</p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                        type="checkbox"
+                        aria-label="连续使用提醒"
+                        checked={usageReminderOn}
+                        onChange={e => {
+                            setUsageReminderOn(e.target.checked);
+                            setUsageReminderEnabled(e.target.checked);
+                        }}
+                        className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-slate-500"></div>
+                </label>
+            </div>
+        </SettingsSection>}
 
         {/* ───────── 使用统计 ─────────
             只在配了统计环境变量的构建里显示。自部署实例本来就一个统计请求都不发，
@@ -3385,8 +3435,8 @@ const Settings: React.FC = () => {
                     </label>
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                    只数「哪个页面被打开了、哪个功能被用了一次」，记忆条数 / 角色数落在哪个区间，
-                    以及你这台设备打开页面花了多久（浏览器自己测的毫秒数）。
+                    只数「哪个页面被打开了、哪个功能被用了一次」，以及记忆条数 / 角色数落在哪个区间。
+                    网页版另外会记你这台设备打开页面花了多久（浏览器自己测的毫秒数），安装包不记这一项。
                     不碰你和角色的任何对话、记忆、设定，不碰你输入的任何文字，不碰 API 和 MCP 配置。
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
@@ -3395,19 +3445,30 @@ const Settings: React.FC = () => {
                     不想参与就关掉，功能一点不受影响。
                 </p>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
-                    浏览器开了 Do Not Track 的话，不用动这个开关也会自动跳过。
-                    关掉之后当场就不再发，下次启动连统计脚本都不会加载。想自己核实的话，按 F12 打开 Network 面板，
-                    这个页面发出的每一个请求装了什么都在你自己的浏览器里。
+                    开了 Do Not Track 的话，不用动这个开关也会自动跳过。
+                    关掉之后当场就不再发，下次启动起也不会再连统计服务器。想自己核实的话，用网页版按 F12 打开 Network 面板，
+                    每一个请求装了什么都在{IS_IOS_PACKAGE ? '这台设备上' : '你自己的浏览器里'}；安装包发的是同一套事件。
                 </p>
             </div>
         </SettingsSection>
         )}
 
+        <SettingsSection
+            title="关于"
+            icon={
+                <div className="p-2 bg-slate-100/60 rounded-xl text-slate-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" /></svg>
+                </div>
+            }
+        >
+            <LegalAboutLinks />
+        </SettingsSection>
+
         <VersionInfo />
 
       </div>
 
-      {showSupport && <React.Suspense fallback={
+      {showSupport && packageHas('tipping') && <React.Suspense fallback={
           <section className="sully-support support-page" aria-label="打赏 Sully" onKeyDown={event => {
               if (event.key === 'Escape') { event.stopPropagation(); setShowSupport(false); }
           }}><div className="support-loading"><header className="support-header"><button autoFocus className="header-back" type="button" onClick={() => setShowSupport(false)} aria-label="返回设置"><SupportIcon name="back" /></button><h1>打赏 Sully</h1><span /></header><p role="status">猫猫正在准备小票…</p></div></section>
@@ -3487,7 +3548,7 @@ const Settings: React.FC = () => {
                       <code className="mx-0.5 bg-white px-1 rounded">github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">api.github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>。
-                      不同网络、梯子分流和 iOS PWA 可能只接管其中一部分，所以会出现“网页能进但上传失败”或“开着梯子反而不通”。
+                      {IS_IOS_PACKAGE ? '不同网络和梯子分流可能只接管其中一部分，所以会出现“别的能用但上传失败”或“开着梯子反而不通”。' : '不同网络、梯子分流和 iOS PWA 可能只接管其中一部分，所以会出现“网页能进但上传失败”或“开着梯子反而不通”。'}
                   </p>
               </div>
 
@@ -3584,8 +3645,8 @@ const Settings: React.FC = () => {
                           <span>应用内 Cloudflare 中转（与手机 / 电脑的梯子是两回事）</span>
                       </label>
                       <p className="text-[10px] text-slate-500 leading-relaxed pl-5">
-                          <b>{ghUseProxy ? '当前线路：浏览器 → Cloudflare Worker → GitHub。' : '当前线路：浏览器 → GitHub 直连。'}</b>
-                          勾选状态会立即保存，不必重新连接。系统梯子可能因规则分流、节点或 PWA 未接管而漏掉
+                          <b>{`当前线路：${IS_IOS_PACKAGE ? 'App' : '浏览器'} → ${ghUseProxy ? 'Cloudflare Worker → GitHub。' : 'GitHub 直连。'}`}</b>
+                          勾选状态会立即保存，不必重新连接。系统梯子可能因{IS_IOS_PACKAGE ? '规则分流或节点' : '规则分流、节点或 PWA 未接管'}而漏掉
                           <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>；应用内中转是另一条独立线路，也可能被某些网络拦截。
                       </p>
                       <p className="text-[10px] text-slate-400 leading-relaxed pl-5">
@@ -3695,7 +3756,7 @@ const Settings: React.FC = () => {
               </div>
               <p className="text-sm font-bold text-slate-700">备份文件已生成！</p>
               <div className="text-left"><BackupMissingAssetsNotice items={exportMissingAssets} /></div>
-              <p className="text-xs text-slate-500">如果浏览器没有自动下载，请点击下方链接。</p>
+              <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>
               {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={recordBackupOnce} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>

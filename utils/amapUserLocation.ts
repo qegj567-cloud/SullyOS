@@ -2,7 +2,6 @@ import { isLocationFix, type LocationFix } from './userLocationPrivacy';
 import { wgs84ToAmap } from './amapCoordinates';
 
 export const AMAP_LOCATION_ENDPOINT = 'https://restapi.amap.com/v3/geocode/regeo';
-export const AMAP_LOCATION_CALLBACK = '__sullyUserLocation';
 
 const AMAP_FAILURE_HINTS = {
     key: '高德 Key 无效、过期或已删除，请重新复制有效的 Key。',
@@ -37,49 +36,21 @@ export function buildAmapLocationUrl(fix: LocationFix, key: string): string {
     url.searchParams.set('extensions', 'all');
     url.searchParams.set('radius', '300');
     url.searchParams.set('output', 'JSON');
-    url.searchParams.set('callback', AMAP_LOCATION_CALLBACK);
     return url.href;
 }
 
-/** AMap's supported callback response avoids fetch CORS; it runs in an opaque,
- * isolated frame so provider scripts cannot read the app or its saved home point. */
-export function queryAmapLocation(fix: LocationFix, key: string, signal: AbortSignal): Promise<unknown> {
+/** 直接请求高德的 JSON 接口（响应带跨域头）。不加载也不执行第三方脚本，不带 cookie 与来源页。 */
+export async function queryAmapLocation(fix: LocationFix, key: string, signal: AbortSignal): Promise<unknown> {
     const url = buildAmapLocationUrl(fix, key);
-    return new Promise((resolve, reject) => {
-        if (signal.aborted) { reject(new Error('定位查询已取消')); return; }
-        const frame = document.createElement('iframe');
-        frame.hidden = true;
-        frame.setAttribute('sandbox', 'allow-scripts');
-        frame.referrerPolicy = 'no-referrer';
-        frame.title = '地点查询';
-        const token = crypto.randomUUID();
-        const cleanup = () => {
-            window.removeEventListener('message', receive);
-            signal.removeEventListener('abort', abort);
-            frame.remove();
-        };
-        const abort = () => { cleanup(); reject(new Error('定位查询已取消')); };
-        const receive = (event: MessageEvent) => {
-            if (event.source !== frame.contentWindow || event.data?.token !== token) return;
-            cleanup();
-            if (event.data.error) reject(new AmapLocationError('network'));
-            else resolve(event.data.result);
-        };
-        window.addEventListener('message', receive);
-        signal.addEventListener('abort', abort, { once: true });
-        const encode = (value: string) => JSON.stringify(value).replace(/</g, '\\u003c');
-        frame.srcdoc = `<!doctype html><html><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://restapi.amap.com; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'"></head><body><script>
-            const token=${encode(token)};
-            window.${AMAP_LOCATION_CALLBACK}=result=>parent.postMessage({token,result},'*');
-            const script=document.createElement('script');
-            script.referrerPolicy='no-referrer';
-            script.src=${encode(url)};
-            script.onerror=()=>parent.postMessage({token,error:true},'*');
-            document.body.appendChild(script);
-        <\/script></body></html>`;
-        try { document.body.appendChild(frame); }
-        catch { cleanup(); reject(new Error('当前环境无法查询高德地点')); }
-    });
+    if (signal.aborted) throw new Error('定位查询已取消');
+    try {
+        const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+        if (!response.ok) throw new Error('status');
+        return await response.json();
+    } catch {
+        if (signal.aborted) throw new Error('定位查询已取消');
+        throw new AmapLocationError('network');
+    }
 }
 
 const placeText = (value: unknown): string => typeof value === 'string' ? value.replace(/[\r\n<>]/g, ' ').trim().slice(0, 240) : '';

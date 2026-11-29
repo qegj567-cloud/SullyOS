@@ -29,10 +29,11 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
-import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
 import type { VRSARActivity } from '../types';
+import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
 import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
 import { DB } from '../utils/db';
 import { reportDatabaseFailure } from '../utils/databaseHealth';
@@ -75,6 +76,8 @@ import { exportUserLocationSettings } from '../utils/userLocationBackup';
 import { isGlobalStreamEnabled, shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
+import { gateXhsForPackage } from '../utils/xhsMcpConfig';
+import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
 import {
   ApplicationErrorReport,
   buildConsoleErrorSystemLog,
@@ -95,6 +98,7 @@ import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
 import { INSTALLED_APPS, HIDDEN_APP_NAMES } from '../constants';
 import { isAnalyticsRequestUrl, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import { collectAppearance, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
@@ -153,7 +157,15 @@ import { exportMcdLocal } from '../utils/mcdMcpClient';
 import { exportMcpLocal } from '../utils/mcpClient';
 import { exportHome3DLocal } from '../utils/home3DBackup';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
-import { assertSupportedSullyBackup, createImportProgressMarker, IMPORT_IN_PROGRESS_KEY, saveRestoreDamagedAssets } from '../utils/backupImportPolicy';
+import {
+  assertSupportedSullyBackup,
+  buildBackupChannelMeta,
+  createImportProgressMarker,
+  enforceCanaryBackupGate,
+  IMPORT_IN_PROGRESS_KEY,
+  isBackupImportCancelled,
+  saveRestoreDamagedAssets,
+} from '../utils/backupImportPolicy';
 import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSullyLive2DDefaults } from '../utils/builtinSullyLive2D';
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
 import { consumeCanaryFallbackNotice } from '../utils/releaseChannel';
@@ -359,6 +371,8 @@ export interface ImportSystemOptions {
    * 能判断的只有拿着文件的人，所以这里只负责把话问出去，不猜。
    */
   confirmBackendRestore?: (workerUrl: string) => boolean | Promise<boolean>;
+  /** 正式版遇到 canary 导出的备份包时，在写第一行数据库前请求用户二次确认。 */
+  confirmCanaryRestore?: () => boolean | Promise<boolean>;
 }
 
 export type ResetSystemResult =
@@ -980,7 +994,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [apiPresets, setApiPresets] = useState<ApiPreset[]>([]);
-  const [realtimeConfig, setRealtimeConfig] = useState<RealtimeConfig>(defaultRealtimeConfig);
+  const [storedRealtimeConfig, setRealtimeConfig] = useState<RealtimeConfig>(defaultRealtimeConfig);
+  // 存储里的原值只用于持久化与备份导出；其余地方（界面、提示词、云端快照）读生效视图。
+  // iOS 包不带小红书，导入的小红书配置在视图里视为关闭，见 docs/ios-package.md。
+  const realtimeConfig = useMemo(() => gateXhsForPackage(storedRealtimeConfig), [storedRealtimeConfig]);
   useEffect(() => {
     const refresh = () => {
       if (realtimeConfig.userHolidays?.enabled) {
@@ -1830,7 +1847,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 setRealtimeConfig(config);
                 if (migrated !== parsed) {
                     localStorage.setItem('os_realtime_config', JSON.stringify(migrated));
-                    if (!parsed.weatherApiKey?.trim() && parsed.weatherFreeSource !== 'wttr') syncAmsgToolConfig(config);
+                    if (!parsed.weatherApiKey?.trim() && parsed.weatherFreeSource !== 'wttr') syncAmsgToolConfig(gateXhsForPackage(config));
                 }
             } catch (e) {
                 console.error('Failed to load realtime config', e);
@@ -1998,7 +2015,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             if (healedKeys.includes('vr_schedules')) {
                 VRScheduler.resume();
             }
-            setTimeout(() => addToast(`检测到本地设置曾被浏览器清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
+            setTimeout(() => addToast(`检测到本地设置曾被${IS_IOS_PACKAGE ? '系统' : '浏览器'}清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
         }
         // canary 连续两次没启动成功，正式版的跳转脚本已把通道改回来（docs/canary-channel.md）。
         if (consumeCanaryFallbackNotice()) {
@@ -2211,9 +2228,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         try {
           const savedRealtime = localStorage.getItem('os_realtime_config');
           const savedApiRaw = localStorage.getItem('os_api_config');
-          const restoredRealtime = savedRealtime
+          const restoredRealtime = gateXhsForPackage(savedRealtime
             ? { ...defaultRealtimeConfig, ...JSON.parse(savedRealtime) }
-            : defaultRealtimeConfig;
+            : defaultRealtimeConfig);
           for (const char of finalChars) {
             if (storyTimelineRepair.repairedCharacterIds.includes(char.id)) {
               markAmsgStateDirty({ char, userProfile: dbUser ?? defaultUserProfile, groups: dbGroups, realtimeConfig: restoredRealtime });
@@ -2997,6 +3014,22 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.addEventListener(LINKED_ARCHIVE_DELETED, linkedArchiveDeletedHandler);
       window.addEventListener('char-music-profile-updated', musicProfileSyncHandler);
       window.addEventListener(MEMORY_AUTO_ARCHIVE_SYNC_EVENT, memoryAutoArchiveSyncHandler);
+      // 删除图书馆读书动态时，事务内会按条件回退角色在 vr_annotations 对应书目的书签；
+      // 只把 novelBookmarks 合并回内存，避免旧内存写回把回退后的书签重新覆盖掉。
+      const vrBookmarksUpdatedHandler = (event: Event) => {
+          const updates = ((event as CustomEvent<{ updates?: VRBookmarkSyncItem[] }>).detail || {}).updates;
+          if (!Array.isArray(updates) || !updates.length) return;
+          const byChar = new Map(updates.map(u => [u.charId, u.novelBookmarks]));
+          setCharacters(previous => previous.map(character => {
+              const nextBookmarks = byChar.get(character.id);
+              if (!nextBookmarks || !character.vrState) return character;
+              return {
+                  ...character,
+                  vrState: { ...character.vrState, novelBookmarks: nextBookmarks },
+              };
+          }));
+      };
+      window.addEventListener(VR_BOOKMARKS_UPDATED, vrBookmarksUpdatedHandler);
       return () => {
           window.removeEventListener(PHONE_GENERATION_COMMITTED, phoneGenerationHandler);
           window.removeEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
@@ -3006,6 +3039,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener(LINKED_ARCHIVE_DELETED, linkedArchiveDeletedHandler);
           window.removeEventListener('char-music-profile-updated', musicProfileSyncHandler);
           window.removeEventListener(MEMORY_AUTO_ARCHIVE_SYNC_EVENT, memoryAutoArchiveSyncHandler);
+          window.removeEventListener(VR_BOOKMARKS_UPDATED, vrBookmarksUpdatedHandler);
       };
   }, []);
 
@@ -3200,7 +3234,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       scheduleAmsgLlmCredentialSync(newConfig);
     }
   };
-  const updateRealtimeConfig = (updates: Partial<RealtimeConfig>) => { const newConfig = { ...realtimeConfig, ...updates }; setRealtimeConfig(newConfig); localStorage.setItem('os_realtime_config', JSON.stringify(newConfig)); };
+  const updateRealtimeConfig = (updates: Partial<RealtimeConfig>) => { const newConfig = { ...storedRealtimeConfig, ...updates }; setRealtimeConfig(newConfig); localStorage.setItem('os_realtime_config', JSON.stringify(newConfig)); };
 
   // Cloud Backup functions
   const updateCloudBackupConfig = (updates: Partial<CloudBackupConfig>) => {
@@ -3286,6 +3320,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await backup.dispose();
           }
       } catch (e: any) {
+          if (isBackupImportCancelled(e)) {
+              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              throw e;
+          }
           const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
           console.error('[CloudBackup] 云端恢复失败:', e ?? errMsg);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
@@ -4334,6 +4372,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // text_only 走 stripBase64（返回新树、不改原对象），直接用引用即可，省掉一次
           // 可能多达数 MB（壁纸 base64）的克隆。
           const cloneForInPlace = <T,>(v: T): T => (mode === 'text_only' ? v : deepCloneForExport(v));
+          const { privateLocalExcluded } = await import('../utils/userSpaceBackup');
 
           const backupData: Partial<FullBackupData> = {
               friendFeed: mode === 'text_only' ? stripBackupImages(await readFriendFeed()) : undefined,
@@ -4343,11 +4382,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   ? stripBackupImages(await DB.getAssetRaw('content_favorites_index_v1')) : undefined,
               timestamp: Date.now(),
               version: 3,
+              ...buildBackupChannelMeta(),
               apiConfig: (mode === 'text_only' || mode === 'full') ? apiConfig : undefined,
               checkPhoneApi: (mode === 'text_only' || mode === 'full') ? getCheckPhoneApi() : undefined,
               apiPresets: (mode === 'text_only' || mode === 'full') ? apiPresets : undefined,
               availableModels: (mode === 'text_only' || mode === 'full') ? availableModels : undefined,
-              realtimeConfig: (mode === 'text_only' || mode === 'full') ? realtimeConfig : undefined,
+              realtimeConfig: (mode === 'text_only' || mode === 'full') ? storedRealtimeConfig : undefined,
               memoryPalaceConfig: (mode === 'text_only' || mode === 'full') ? memoryPalaceConfig : undefined,
               theme: cloneForInPlace(theme), // Include theme in all modes (text/media)
               customIcons: (mode === 'text_only' || mode === 'media_only' || mode === 'full')
@@ -4377,6 +4417,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
               // SAR 活动室：公告/初见、双卡池及人格推演记录必须跟用户历史一起迁移。
               chatInputPreferences: (mode === 'text_only' || mode === 'full') ? loadChatInputPreferences() : undefined,
+              usageReminderEnabled: (mode === 'text_only' || mode === 'full') ? isUsageReminderEnabled() : undefined,
               sarLocalState: (mode === 'text_only' || mode === 'full') ? collectSARLocalBackup() : undefined,
 
               // 推送凭据 (VAPID)
@@ -4491,7 +4532,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   for (let i = 0; i < localStorage.length; i++) {
                       const key = localStorage.key(i);
                       if (!key) continue;
-                      if (key.startsWith('sullyos_')) {
+                      if (key.startsWith('sullyos_') && !privateLocalExcluded(key)) {
                           flags[key] = localStorage.getItem(key) || '';
                       }
                   }
@@ -4795,6 +4836,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   backgrounds: {
                                       chat: c.chatBackground,
                                       date: c.dateBackground,
+                                      dateEntry: c.dateEntryBackground,
                                       roomWall: c.roomConfig?.wallImage,
                                       roomFloor: c.roomConfig?.floorImage
                                   }
@@ -5048,6 +5090,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (loadedZip.file('user-spaces.json')) {
                       const { importUserSpaces } = await import('../utils/userSpaceBackup');
                       const spaceManifest = JSON.parse(await loadedZip.file('user-spaces.json')!.async('string'));
+                      await enforceCanaryBackupGate(spaceManifest, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
                       const allowBackend = !importOptions.asNewUsers && backupHasBackendConnection(spaceManifest.backend) && importOptions.confirmBackendRestore
                           ? await importOptions.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
                       const imported = await importUserSpaces(loadedZip, allowBackend, { ...userSpaceWriteHooks, asNewUsers: importOptions.asNewUsers });
@@ -5091,6 +5134,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 必须发生在 restoreAssetsInPlace / DB.importFullData 之前：不受支持的第三方
           // 备份一旦命中特征就整包拒绝，不能出现“导入了一半才报错”的状态。
           assertSupportedSullyBackup(data);
+          await enforceCanaryBackupGate(data as any, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
           if (importOptions.asNewUsers) {
               showImportProgress('database', '正在迁入独立用户...', 30, { current: '整理聊天、记忆与素材关联' });
               const { importLegacyAsIndependentUser } = await import('../utils/legacyIndependentUserImport');
@@ -5258,6 +5302,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.sarLocalState) await restoreAssetsInPlace(data.sarLocalState, 'SAR 存档');
           restoreSARLocalBackup(data.sarLocalState, { replaceMissing: replacesPrimaryHistory });
           if (data.chatInputPreferences !== undefined) saveChatInputPreferences(data.chatInputPreferences);
+          if (typeof data.usageReminderEnabled === 'boolean') setUsageReminderEnabled(data.usageReminderEnabled);
           if (data.theme) {
               await restoreAssetsInPlace(data.theme, '系统主题');
               await updateTheme(data.theme);
@@ -5381,9 +5426,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.dreamCollection && typeof data.dreamCollection === 'object') localStorage.setItem('os_dream_collection', JSON.stringify(data.dreamCollection));
           if (typeof data.gotchiAccentHue === 'string' && /^\d+$/.test(data.gotchiAccentHue)) localStorage.setItem('tama_accent_hue', data.gotchiAccentHue);
           if (data.eventNotifFlags && typeof data.eventNotifFlags === 'object') {
+              const { privateLocalExcluded } = await import('../utils/userSpaceBackup');
               for (const [key, val] of Object.entries(data.eventNotifFlags)) {
-                  // 只允许 sullyos_ 前缀，避免污染其它键
-                  if (typeof val === 'string' && key.startsWith('sullyos_') && key !== FEEDBACK_INVITATION_KEY) {
+                  // 只允许 sullyos_ 前缀且排除设备状态键（如通道选择、在飞进度等），避免污染本机状态
+                  if (typeof val === 'string' && key.startsWith('sullyos_') && key !== FEEDBACK_INVITATION_KEY && !privateLocalExcluded(key)) {
                       localStorage.setItem(key, val);
                   }
               }
@@ -5516,7 +5562,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 走同一个入口：云端提示词是按凭据裁过的，两者必须同进同退。
                   // 有 AI 任务的角色才会真的上传（门在 markAmsgStateDirty 里）。
                   syncAmsgToolConfigAndPrompts(
-                      data.realtimeConfig || realtimeConfig,
+                      data.realtimeConfig ? gateXhsForPackage(data.realtimeConfig) : realtimeConfig,
                       { characters: importedChars, userProfile: user || userProfile, groups: groupsList },
                   );
                   // 备份里可能有在云端删过的角色；重启后的对账按「来自备份」的口径问用户要不要恢复。
@@ -5534,6 +5580,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setTimeout(() => window.location.reload(), 1500);
 
       } catch (e: any) {
+          if (isBackupImportCancelled(e)) {
+              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              throw e;
+          }
           const msg = e instanceof SyntaxError
               ? 'JSON 格式错误'
               : (e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误'));
@@ -5581,11 +5631,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return { status: 'done' };
     } catch (e) {
       console.error(e);
-      addToast('重置失败，请手动清除浏览器数据', 'error');
+      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装来清空数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };
     }
   };
   const openApp = (appId: AppID) => {
+    // iOS 包不带小红书（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
+    if ((appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) && !packageHas('xiaohongshu')) return;
     // 有挂起的见面时，不管从哪个入口打开见面都回到它：当前角色和见面一起切回去，
     // 同一次渲染里生效，DateApp 挂载第一帧就是那个角色。
     if (appId === AppID.Date && suspendedDateRef.current) setActiveCharacterId(suspendedDateRef.current.charId);

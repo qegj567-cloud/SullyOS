@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowClockwise, Newspaper, WarningCircle, ArrowSquareOut } f
 import { DB } from '../utils/db';
 import { RealtimeContextManager } from '../utils/realtimeContext';
 import { trackEvent } from '../utils/analytics';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import type { HotNewsSnapshot, HotNewsItem } from '../types';
 
 const SLOT_WINDOW = ['00:00–04:00', '04:00–08:00', '08:00–12:00', '12:00–16:00', '16:00–20:00', '20:00–24:00'];
@@ -23,7 +24,7 @@ const HotNewsApp: React.FC = () => {
             let snap = await DB.getHotNewsSnapshot(id);
             if (!snap) snap = await DB.getLatestHotNewsSnapshot();
             setSnapshot(snap);
-            if (!snap) setError('暂时拉不到热点（可能是网络 / 浏览器 CORS 限制）。换到安卓端、或稍后再试。');
+            if (!snap) setError(IS_IOS_PACKAGE ? '暂时拉不到热点，可能是网络问题，请稍后再试。' : '暂时拉不到热点（可能是网络 / 浏览器 CORS 限制）。换到安卓端、或稍后再试。');
         } catch (e: any) {
             setError(e?.message || '加载失败');
         } finally {

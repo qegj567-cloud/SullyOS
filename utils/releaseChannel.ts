@@ -97,6 +97,15 @@ export const CANARY_DOT_HIDDEN_KEY = 'sullyos_canary_dot_hidden';
 /** 设置里切换开关时通知黄点重新读取。 */
 export const CANARY_DOT_CHANGED_EVENT = 'sullyos-canary-dot-changed';
 
+/**
+ * 属于当前设备/浏览器的 canary 通道状态键（通道选择、启动计数、回退提示、落地标记、
+ * 黄点显隐、更新日志已读）。这些键各用户空间共用，但不随备份带走，恢复时也不改写本机通道。
+ */
+export const isCanaryDeviceStorageKey = (key: string): boolean =>
+  key === RELEASE_CHANNEL_STORAGE_KEY ||
+  key === CHANNEL_ARRIVAL_KEY ||
+  key.startsWith('sullyos_canary_');
+
 export const readCanaryDotHidden = (): boolean => readKey(CANARY_DOT_HIDDEN_KEY) === '1';
 
 export const writeCanaryDotHidden = (hidden: boolean): void => {

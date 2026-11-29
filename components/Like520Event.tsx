@@ -2426,15 +2426,7 @@ const LetterView: React.FC<{ text: string; onNext: () => void; onClose: () => vo
         if (saving) return;
         setSaving(true);
         try {
-            const h2c = (window as any).html2canvas;
-            const loadH2C = h2c ? Promise.resolve(h2c) : new Promise<any>((resolve, reject) => {
-                const s = document.createElement('script');
-                s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
-                s.onload = () => resolve((window as any).html2canvas);
-                s.onerror = () => reject(new Error('截图组件加载失败，请检查网络连接'));
-                document.head.appendChild(s);
-            });
-            const html2canvas = await loadH2C;
+            const { default: html2canvas } = await import('html2canvas');
             // 等字体加载完再截图 —— 否则 'Cormorant Garamond' / 'Noto Serif SC'
             // 还没就绪时会退回系统 serif，header 颜色和字距看起来都不一样
             try { await (document as any).fonts?.ready; } catch { /* ignore */ }

@@ -323,9 +323,11 @@ describe('连接失败的归类（AmsgFailKind）', () => {
     expect(readAmsgFailKind(await connectAndCatch())).toBe(kind);
   });
 
-  it('fetch 自己炸了（断网 / DNS / CORS）→ 网络失败', async () => {
+  it('fetch 自己炸了（断网 / DNS / CORS）→ 网络失败，且内外层捕获不重复套娃提示语', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    expect(readAmsgFailKind(await connectAndCatch())).toBe('网络失败');
+    const err = await connectAndCatch() as Error;
+    expect(readAmsgFailKind(err)).toBe('网络失败');
+    expect(err.message).not.toContain('请求失败：');
   });
 
   it('地址指到网页而不是 Worker（拿到 HTML）→ 打到网页了', async () => {

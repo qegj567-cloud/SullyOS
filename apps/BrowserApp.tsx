@@ -3,6 +3,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { processImage } from '../utils/file';
 import { safeResponseJson } from '../utils/safeApi';
+import { parseSnippetHtml } from '../utils/searchSnippet';
+import { packageHas } from '../utils/iosPackage';
 import Modal from '../components/os/Modal';
 import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
 
@@ -371,8 +373,8 @@ Generate realistic results linking to hypothetical URLs.`;
                                     <h3 className="text-sm font-bold text-blue-600 mb-1.5 leading-snug line-clamp-2 hover:underline">{item.title}</h3>
                                     <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
                                         {item.age && <span className="text-slate-400 mr-1">{item.age} —</span>}
-                                        {/* Use raw HTML description from Brave to keep bolding tags */}
-                                        <span dangerouslySetInnerHTML={{ __html: item.description }} />
+                                        {/* 摘要是第三方接口给的 HTML，只取文字和加粗，不直接注入 */}
+                                        <span>{parseSnippetHtml(item.description).map((seg, i) => seg.bold ? <strong key={i}>{seg.text}</strong> : seg.text)}</span>
                                     </p>
                                 </div>
                                 {item.thumbnail?.src && (
@@ -542,7 +544,7 @@ Generate realistic results linking to hypothetical URLs.`;
                             className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-blue-500 font-mono" 
                         />
                         <p className="text-[10px] text-slate-400 mt-2 leading-relaxed bg-slate-50 p-2 rounded">
-                            <span className="font-bold">注意：</span> 配置 Key 后可搜索现实世界的内容（如B站、小红书）。<br/>
+                            <span className="font-bold">注意：</span> 配置 Key 后可搜索现实世界的内容（如B站{packageHas('xiaohongshu') ? '、小红书' : ''}）。<br/>
                             但页面由 AI 重新排版呈现，可能和原网站不一样。
                         </p>
                     </div>

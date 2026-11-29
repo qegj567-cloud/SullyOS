@@ -1,5 +1,6 @@
 import React from 'react';
 import {CaretRight} from '@phosphor-icons/react';
+import {packageHas} from '../utils/iosPackage';
 
 export const preferenceTitles = {
     appearance: '外观与阅读',
@@ -33,7 +34,8 @@ export default function FriendFeedSettingsMenu({onPreferences, onApi, onSources,
         </div></section>
         <section><h2>内容与连接</h2><div className="ff-settings-menu">
             {row('哔哔 API 设置', onApi)}
-            {row('微博与真实内容', onSources, '连接 · 同步 · 主页 · 阅读权限')}
+            {/* iOS 安装包不带微博接入（docs/ios-package.md），不显示这一项 */}
+            {packageHas('weibo')&&row('微博与真实内容', onSources, '连接 · 同步 · 主页 · 阅读权限')}
         </div></section>
         <section><h2>帮助与其他</h2><div className="ff-settings-menu">
             {row('重新查看入门引导', onSetup)}

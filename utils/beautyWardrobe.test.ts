@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import BeautyWardrobe, { type WardrobeEntry } from '../components/appearance/BeautyWardrobe';
 
+import * as beautyClient from './beautyShareClient';
+import {useBeautyUpdateHints} from '../hooks/useBeautyUpdateHints';
+
 const origins=vi.hoisted(()=>new Map<string,unknown>());
 vi.mock('./db',()=>({DB:{getAsset:vi.fn(async(key:string)=>origins.has(key)?JSON.stringify(origins.get(key)):null)}}));
 vi.mock('../components/share/BeautyPresetPreview', () => ({ default: () => React.createElement('div', null, 'preview') }));
@@ -70,4 +73,57 @@ it('offers updates only for code originals, sharing only for self, and locks for
   await act(async()=>buttons('code')[0].click());expect(update).toHaveBeenCalledWith(entries[1]);
   await act(async()=>buttons('self')[1].click());expect(shareClick).toHaveBeenCalledWith(entries[0]);
  }finally{origins.clear();await act(async()=>root.unmount());}
+});
+
+it('checks a visible received code once per visit and marks only the copies with an older revision', async () => {
+ const code='S-ABCDEF123456';
+ const entries:WardrobeEntry[]=['older','current','file','remix','offline'].map(id=>({
+   id,name:id,kind:'chat-decoration',revision:1,read:async()=>({}),attributionKey:async()=>id,
+ }));
+ const source=(revision:string,shareCode=code)=>({code:shareCode,kind:'chat-decoration',revision,metadata:{credit:'作者',platforms:[]}});
+ origins.set('beauty_source_older',source('v1'));
+ origins.set('beauty_source_current',source('v2'));
+ origins.set('beauty_source_offline',source('v1','S-999999999999'));
+ origins.set('decoration_origin_file',{kind:'imported'});
+ origins.set('decoration_origin_remix',{kind:'remix'});
+ let published='v2';
+ const lookup=vi.spyOn(beautyClient,'beautyRequest').mockImplementation(async path=>{
+   if(path==='/shares/'+code)return source(published);
+   throw Error('暂时离线');
+ });
+ vi.stubGlobal('IntersectionObserver',class {
+   constructor(private callback:IntersectionObserverCallback){}
+   observe(){this.callback([{isIntersecting:true} as IntersectionObserverEntry],this as unknown as IntersectionObserver);}
+   disconnect(){}
+ });
+ const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+ const button=(id:string)=>host.querySelector<HTMLButtonElement>(`[aria-label="${id}的操作"] button`);
+ function Library({items}:{items:WardrobeEntry[]}) {
+   const hints=useBeautyUpdateHints();
+   return React.createElement(BeautyWardrobe,{entries:items,onApply:vi.fn(),onUpdate:async()=>{await hints.check(code,'chat-decoration',true);},updateHints:hints});
+ }
+ try{
+   await act(async()=>root.render(React.createElement(Library,{items:entries})));
+   expect(lookup.mock.calls.map(([path])=>path).sort()).toEqual(['/shares/S-999999999999','/shares/'+code]);
+   expect(button('older')?.getAttribute('aria-label')).toBe('检查更新，有新版本');
+   expect(host.querySelectorAll('.wardrobe-update-dot')).toHaveLength(1);
+   expect(button('offline')?.textContent).toBe('检查更新');
+   expect(button('offline')?.disabled).toBe(false);
+   expect(host.querySelector('[role="alert"]')).toBeNull();
+   await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="预览 older"]')!.click());
+   expect(document.querySelector('dialog .wardrobe-update-dot')).not.toBeNull();
+   expect(lookup).toHaveBeenCalledTimes(2);
+   await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="返回我的装扮"]')!.click());
+   origins.set('beauty_source_older',source('v2'));
+   await act(async()=>root.render(React.createElement(Library,{items:entries.map(e=>e.id==='older'?{...e,revision:2}:e)})));
+   expect(host.querySelector('.wardrobe-update-dot')).toBeNull();
+   expect(lookup).toHaveBeenCalledTimes(2);
+   published='v3';
+   await act(async()=>button('current')!.click());
+   expect(lookup).toHaveBeenCalledTimes(3);
+   expect(host.querySelectorAll('.wardrobe-update-dot')).toHaveLength(2);
+ }finally{
+   await act(async()=>root.unmount());host.remove();origins.clear();lookup.mockRestore();
+   vi.stubGlobal('IntersectionObserver',class {observe(){}disconnect(){}});
+ }
 });

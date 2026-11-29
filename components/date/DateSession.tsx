@@ -260,15 +260,19 @@ const DateSession: React.FC<DateSessionProps> = ({
     const actionChoices = React.useMemo(() => getDateActionChoices(messages), [messages]);
     const choicesEnabled = char.dateActionChoicesEnabled === true;
     const latestMessageId = messages[messages.length - 1]?.id;
-    const [dismissedChoicesFor, setDismissedChoicesFor] = useState<number>();
-    const offerChoices = choicesEnabled && !isTyping && !pendingRetryText && actionChoices.length > 0
-        && latestMessageId !== dismissedChoicesFor && (isNovelMode || (!isTextAnimating && dialogueQueue.length === 0));
+    const [choicePanel, setChoicePanel] = useState<{ messageId: number; open: boolean }>();
+    const setChoicesOpen = (open: boolean) => {
+        if (latestMessageId != null) setChoicePanel({ messageId: latestMessageId, open });
+    };
+    const choicesReady = choicesEnabled && !isTyping && !pendingRetryText && actionChoices.length > 0
+        && (isNovelMode || (!isTextAnimating && dialogueQueue.length === 0));
+    const offerChoices = choicesReady && (choicePanel && choicePanel.messageId === latestMessageId ? choicePanel.open : !isNovelMode);
     const inputVisible = showInputBox;
     const inputFieldRef = useRef<HTMLTextAreaElement>(null);
     const chooseAction = (choice: DateActionChoice) => {
         if (isTyping) return;
         setInput(previous => previous.trim() ? `${previous.trimEnd()}\n${choice.text}` : choice.text);
-        setDismissedChoicesFor(latestMessageId);
+        setChoicesOpen(false);
         setShowInputBox(true);
         const kind = DATE_ACTION_KINDS.find(item => item.id === choice.kind);
         if (kind) trackEvent('选用见面行动建议', { 方向: kind.id });
@@ -1024,7 +1028,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                         <div className="relative">
                         {showInputGuide && <span id={inputGuideId} role="status" className="date-input-hint">点这里展开输入框</span>}
                         <button
-                            onClick={(e) => { e.stopPropagation(); if (inputVisible) { setShowInputBox(false); setDismissedChoicesFor(latestMessageId); } else setShowInputBox(true); setShowMenu(false); setShowVoiceLangPicker(false); }}
+                            onClick={(e) => { e.stopPropagation(); if (inputVisible) { setShowInputBox(false); setChoicesOpen(false); } else setShowInputBox(true); setShowMenu(false); setShowVoiceLangPicker(false); }}
                             className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showInputGuide ? 'date-input-discovery' : ''} ${inputVisible ? 'bg-primary border-primary text-white' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}
                             aria-describedby={showInputGuide ? inputGuideId : undefined}
                             title={inputVisible ? '收起输入框' : '展示输入框'}
@@ -1298,6 +1302,10 @@ const DateSession: React.FC<DateSessionProps> = ({
                                     )}
                                 </div>
                             ))}
+                            {choicesReady && !offerChoices && !inputVisible && !isBatchSelectMode && (
+                                <button type="button" className={`min-h-11 px-4 rounded-full border text-sm ${lightReading ? 'border-stone-300 text-stone-700' : 'border-white/30 text-white'}`}
+                                    onClick={event => { event.stopPropagation(); setChoicesOpen(true); }}>查看行动建议</button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1360,7 +1368,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                 </>
             )}
 
-            {offerChoices && !showSettings && !showMenu && <DateActionOverlay choices={actionChoices} light={lightReading} onSelect={chooseAction} onClose={() => setDismissedChoicesFor(latestMessageId)} />}
+            {offerChoices && !showSettings && !showMenu && <DateActionOverlay choices={actionChoices} light={lightReading} onSelect={chooseAction} onClose={() => setChoicesOpen(false)} />}
 
             {/* Input Layer */}
             <div className={`absolute flex justify-center ${expandedInput && inputVisible ? 'inset-0 z-[120] items-center bg-black/40 pointer-events-auto' : 'inset-x-0 bottom-0 z-40 pointer-events-none'} transition-opacity duration-150 ${isTyping || inputVisible ? 'opacity-100' : 'opacity-0'}`}
@@ -1386,10 +1394,10 @@ const DateSession: React.FC<DateSessionProps> = ({
                             else if (!e.shiftKey && (index < 0 || index === fields.length - 1)) { e.preventDefault(); fields[0]?.focus(); }
                         }}>
                         <div className="date-composer__tools">
-                            {choicesEnabled && !offerChoices && !isTyping && actionChoices.length > 0 && <button type="button" aria-label="重新选择行动建议" onClick={() => { setExpandedInput(false); setDismissedChoicesFor(undefined); }}>
+                            {choicesReady && !offerChoices && <button type="button" aria-label="重新选择行动建议" onClick={() => { setExpandedInput(false); setChoicesOpen(true); }}>
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 8a6 6 0 1 1 0 5M4 3v5h5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>重新选择
                             </button>}
-                            <button type="button" className="date-composer__close" aria-label="收起输入草稿" onClick={() => { setShowInputBox(false); setDismissedChoicesFor(latestMessageId); }}>
+                            <button type="button" className="date-composer__close" aria-label="收起输入草稿" onClick={() => { setShowInputBox(false); setChoicesOpen(false); }}>
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                             </button>
                         </div>

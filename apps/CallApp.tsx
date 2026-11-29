@@ -204,7 +204,7 @@ const loadUserCameraPreviewSize = (): UserCameraPreviewSize => {
 };
 const buildMiniMaxErrorMessage = (rawMessage: string, traceId?: string): string => {
   const msg = (rawMessage || '').trim();
-  if (/insufficient\s*balance/i.test(msg)) return 'MiniMax 余额不足，请到 MiniMax 控制台充值后重试。';
+  if (/insufficient\s*balance/i.test(msg)) return 'MiniMax 账号余额不足。';
   if (/login\s*fail/i.test(msg) || /authorization/i.test(msg)) return 'MiniMax 鉴权失败，请检查 MiniMax Key 是否正确、是否有权限。';
   return traceId ? `${msg}（trace_id: ${traceId}）` : msg;
 };

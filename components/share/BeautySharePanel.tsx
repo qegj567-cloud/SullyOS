@@ -1,6 +1,6 @@
 import BeautyShareContents from './BeautyShareContents';
 import {DEFAULT_SHARE_SELECTION,selectBeautyShareContents,type BeautyShareSelection} from '../../utils/beautyShareContents';
-import {trackBeauty, trackBeautyInbox} from '../../utils/beautyAnalytics';
+import {trackBeauty, trackBeautyInbox, trackBeautyWithdraw} from '../../utils/beautyAnalytics';
 import BeautyRepoInbox from './BeautyRepoInbox';
 import {readRememberedBeautyAuthor,rememberBeautyAuthor,forgetBeautyAuthor} from '../../utils/beautyAuthorBackup';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,6 +19,7 @@ import BeautyTermsEditor from './BeautyTermsEditor';
 import {validateCatalogCover} from '../../utils/beautyCatalogContract';
 import './BeautySharePanel.css';
 import type { BeautyCategory } from '../../utils/beautyCategories';
+import { packageHas } from '../../utils/iosPackage';
 
 export interface BeautySource { id: string; name: string; bindingId?:string; kind?: BeautyKind; categories?: BeautyCategory[]; revision?: unknown; read: () => Promise<unknown>; readCurrent?:()=>Promise<unknown>; beforeSubmit?:()=>Promise<void> }
 interface Props {
@@ -45,7 +46,13 @@ function Terms({ metadata: m }: { metadata: BeautyMetadata }) {
   return <div className="beauty-share-terms"><strong>{m.name}</strong><p>署名：{m.credit}</p><p>Repo 平台：{m.platforms.join('、')}{m.contact && ` · ${m.contact}`}</p><p>{m.allowRemix ? '允许二改' : '不允许二改'} · {m.allowRedistribute ? '允许二次传播' : '不允许二次传播'}</p><p>导出版本：{m.exportVersion}</p><p>{m.bugFeedback === 'welcome' ? '欢迎反馈 Bug' : 'Bug 请自行修复处理'}</p>{m.message && <p className="beauty-share-message">{m.message}</p>}</div>;
 }
 
-export default function BeautySharePanel({ kind, sources, onReceive, onBusyChange, defaultOpen = false, initialTab = 'receive', receivedMessage, embedded = false, unified = false, onOpenReceiver, surface, initialSource }: Props) {
+export default function BeautySharePanel(props: Props) {
+  // iOS 包不带美化投稿（原因见 docs/ios-package.md）：作者页整块不渲染，其余入口只留用码领取。
+  // 备份带来的作者身份也走不到登录、投稿和「我的提交」。
+  if (!packageHas('beautySubmission')) return props.surface === 'author' ? null : <BeautySharePanelBody {...props} surface="receive" initialTab="receive"/>;
+  return <BeautySharePanelBody {...props}/>;
+}
+function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultOpen = false, initialTab = 'receive', receivedMessage, embedded = false, unified = false, onOpenReceiver, surface, initialSource }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const [tab, setTab] = useState<'receive' | 'submit' | 'mine' | 'inbox'>(initialTab);
   const [session, setSession] = useState(readBeautySession);
@@ -65,6 +72,7 @@ export default function BeautySharePanel({ kind, sources, onReceive, onBusyChang
   const [fileKind, setFileKind] = useState(kind);
   const submissionKind = unified ? sources.find(s => s.id === source)?.kind || fileKind : kind;
   const [file, setFile] = useState<File | null>(null);
+  const [withdrawItem, setWithdrawItem] = useState<BeautySubmission | null>(null);
   const [editing, setEditing] = useState<BeautySubmission | null>(null);
   const [submissions, setSubmissions] = useState<BeautySubmission[]>([]);
   const [selectedTerms,setSelectedTerms]=useState<BeautySubmission[]>([]);
@@ -152,12 +160,12 @@ export default function BeautySharePanel({ kind, sources, onReceive, onBusyChang
     const pack=normalizeBeautyPackage(await (original.readCurrent||original.read)(),item.kind);
     const selection=binding.selection||{...DEFAULT_SHARE_SELECTION};
     const fingerprint=await beautyFingerprint(selectBeautyShareContents(pack,selection),item.kind);
-    if(fingerprint===binding.fingerprint){setNotice('原始装扮没有变化，无需重复提交。');return;}
+    if(fingerprint===binding.fingerprint&&item.status!=='withdrawn'){setNotice('原始装扮没有变化，无需重复提交。');return;}
     setUpdateCandidate({item,source:original,pack:structuredClone(pack),selection});
   });
   useEffect(() => { if (open && session && surface !== 'receive') void run(() => refresh(session, 0)); }, [open]);
   return <section className="beauty-share-panel">
-    {!embedded && <button type="button" className="beauty-share-heading" disabled={busy} aria-expanded={open} onClick={() => setOpen(v => !v)}>美化分享码 <span>{open ? '收起' : '导出 / 领取 / 我的提交'}</span></button>}
+    {!embedded && <button type="button" className="beauty-share-heading" disabled={busy} aria-expanded={open} onClick={() => setOpen(v => !v)}>美化分享码 <span>{open ? '收起' : surface === 'receive' ? '用码领取' : '导出 / 领取 / 我的提交'}</span></button>}
     {open && <>
       {surface !== 'receive' && <nav aria-label="美化分享">
         {surface !== 'author' && <button disabled={busy} aria-pressed={tab === 'receive'} onClick={() => onOpenReceiver ? onOpenReceiver() : setTab('receive')}>用码领取</button>}
@@ -221,12 +229,12 @@ export default function BeautySharePanel({ kind, sources, onReceive, onBusyChang
               <label>作者留言<textarea rows={4} value={metadata.message} maxLength={2000} onChange={e => field('message', e.target.value)}/></label>
               <div className="beauty-submit-next"><p>人工审核通常需要 1–2 天，审核前仅你和管理员可见。{editing?'通过后才会替换原分享码的内容。':'通过后获得专属分享码。'}文件最多 20 MB。</p><button className="beauty-submit-primary" disabled={mustSave} onClick={submit}>送交审核 <span aria-hidden="true">→</span></button></div>
             </> : <>
-              <div className="beauty-list-tools"><label>提交状态<select value={filter} onChange={e => { setFilter(e.target.value); void run(() => refresh(session, 0, e.target.value)); }}><option value="all">全部</option><option value="pending">人工审核中</option><option value="approved">已通过</option><option value="rejected">已退回</option></select></label><label>查找作品<input value={query} maxLength={80} placeholder="名称或美化码" onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); setAppliedQuery(query); void run(() => refresh(session, 0, filter, query)); } }}/></label></div>
+              <div className="beauty-list-tools"><label>提交状态<select value={filter} onChange={e => { setFilter(e.target.value); void run(() => refresh(session, 0, e.target.value)); }}><option value="all">全部</option><option value="pending">人工审核中</option><option value="approved">已通过</option><option value="rejected">已退回</option><option value="withdrawn">已撤回</option></select></label><label>查找作品<input value={query} maxLength={80} placeholder="名称或美化码" onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); setAppliedQuery(query); void run(() => refresh(session, 0, filter, query)); } }}/></label></div>
               <div className="beauty-share-actions"><button onClick={() => { setAppliedQuery(query); void run(() => refresh(session, 0, filter, query)); }}>查找</button><button onClick={() => run(() => refresh())}>刷新状态</button><span className="beauty-list-count">共 {page.total} 份作品</span></div>
               <div className="beauty-share-actions"><button disabled={!submissions.some(item=>item.shareCode&&!item.pendingRevision)} onClick={()=>setSelectedTerms(current=>[...current,...submissions.filter(item=>item.shareCode&&!item.pendingRevision&&!current.some(x=>x.id===item.id))])}>选择本页可修改的作品</button><button disabled={!selectedTerms.length} onClick={()=>setTermsItems(selectedTerms)}>批量修改协议（{selectedTerms.length}）</button>{selectedTerms.length>0&&<button onClick={()=>setSelectedTerms([])}>清空选择</button>}</div>
               {loaded && !submissions.length && <p className="beauty-empty">{filter !== 'all' || appliedQuery ? '没有符合条件的提交，试试其他状态或名称。' : '还没有提交。点击「投稿获取分享码」分享你的第一份美化吧。'}</p>}
-              {submissions.map(item => <article key={item.id}>{item.shareCode&&!item.pendingRevision&&<label className="beauty-share-check"><input type="checkbox" checked={selectedTerms.some(x=>x.id===item.id)} onChange={e=>setSelectedTerms(current=>e.target.checked?[...current.filter(x=>x.id!==item.id),item]:current.filter(x=>x.id!==item.id))}/>选择修改协议</label>}<strong>{item.metadata.name}</strong><p className="beauty-item-meta">{item.kind === 'appearance' ? '桌面主题' : '美化预设'} <span className={`beauty-status is-${item.status}`}>{item.status === 'pending' ? '人工审核中' : item.status === 'approved' ? '审核通过' : '已退回'}</span></p>{item.status === 'pending' && <p className="beauty-share-message">人工审核通常需要 1–2 天，请耐心等待。</p>}{item.reviewNote && <p className="beauty-share-message">审核说明：{item.reviewNote}</p>}{item.shareCode && <><p className="beauty-share-code">{item.shareCode}</p>{item.status !== 'approved' && <p>分享码仍提供上次审核通过的版本。</p>}<button onClick={() => run(async () => { await shareOrDownloadFile({ content: `${item.shareCode}\n在糯米机「聊天装扮」或「外观装扮」的「导入装扮 → 用码领取」输入此码，自动识别美化类型。`, fileName: '美化分享码.txt', mimeType: 'text/plain' }); })}>分享码保存为文件</button><button onClick={() => run(async () => { await navigator.clipboard.writeText(item.shareCode!); setNotice('美化码已复制'); })}>复制美化码</button></>}
-                <div className="beauty-share-actions">{item.shareCode && <button onClick={() => run(async () => { const { openBeautyPoster } = await import('./BeautyPosterDialog'); await openBeautyPoster(item.shareCode!); })}>分享预览图</button>}<button disabled={!!item.pendingRevision || (!unified && item.kind !== kind)} onClick={() => { setEditing(item);setConfirmedWork(null);setSubmissionPreview(null); if (unified) { setFileKind(item.kind); setSource(sources.find(s => s.kind === item.kind)?.id || 'file'); setFile(null); } setMetadata({ ...item.metadata, allowPublicListing:!item.catalogHidden&&item.metadata.allowPublicListing===true, exportVersion: APP_VERSION }); setTab('submit'); }}>选择文件更新</button><button disabled={!!item.pendingRevision} onClick={()=>checkOriginal(item)}>一键更新</button>{item.shareCode&&<button disabled={!!item.pendingRevision} onClick={()=>setTermsItems([item])}>修改协议</button>}{!item.catalogHidden&&(item.catalogPublic||item.metadata.allowPublicListing)&&<button onClick={()=>run(async()=>{await beautyRequest(`/submissions/${item.id}/hide-catalog`,{method:'POST',token:session.token});await refresh();setNotice('已取消公开展示。静态目录与缓存会稍后更新，已下载副本无法收回；原分享码仍可使用。');})}>取消公开展示</button>}<button onClick={() => setDeleteId(item.id)}>删除</button></div>{!unified && item.kind !== kind && <p>请到{item.kind === 'appearance' ? '桌面主题' : '美化预设'}更新此作品。</p>}
+              {submissions.map(item => <article key={item.id}>{item.shareCode&&!item.pendingRevision&&<label className="beauty-share-check"><input type="checkbox" checked={selectedTerms.some(x=>x.id===item.id)} onChange={e=>setSelectedTerms(current=>e.target.checked?[...current.filter(x=>x.id!==item.id),item]:current.filter(x=>x.id!==item.id))}/>选择修改协议</label>}<strong>{item.metadata.name}</strong><p className="beauty-item-meta">{item.kind === 'appearance' ? '桌面主题' : '美化预设'} <span className={`beauty-status is-${item.status}`}>{item.status === 'pending' ? '人工审核中' : item.status === 'approved' ? '审核通过' : item.status === 'withdrawn' ? '已撤回' : '已退回'}</span></p>{item.status === 'pending' && <p className="beauty-share-message">人工审核通常需要 1–2 天，请耐心等待。</p>}{item.reviewNote && <p className="beauty-share-message">审核说明：{item.reviewNote}</p>}{item.shareCode && <><p className="beauty-share-code">{item.shareCode}</p>{item.status !== 'approved' && <p>分享码仍提供上次审核通过的版本。</p>}<button onClick={() => run(async () => { await shareOrDownloadFile({ content: `${item.shareCode}\n在糯米机「聊天装扮」或「外观装扮」的「导入装扮 → 用码领取」输入此码，自动识别美化类型。`, fileName: '美化分享码.txt', mimeType: 'text/plain' }); })}>分享码保存为文件</button><button onClick={() => run(async () => { await navigator.clipboard.writeText(item.shareCode!); setNotice('美化码已复制'); })}>复制美化码</button></>}
+                <div className="beauty-share-actions">{item.shareCode && <button onClick={() => run(async () => { const { openBeautyPoster } = await import('./BeautyPosterDialog'); await openBeautyPoster(item.shareCode!); })}>分享预览图</button>}<button disabled={!!item.pendingRevision || (!unified && item.kind !== kind)} onClick={() => { setEditing(item);setConfirmedWork(null);setSubmissionPreview(null); if (unified) { setFileKind(item.kind); setSource(sources.find(s => s.kind === item.kind)?.id || 'file'); setFile(null); } setMetadata({ ...item.metadata, allowPublicListing:!item.catalogHidden&&item.metadata.allowPublicListing===true, exportVersion: APP_VERSION }); setTab('submit'); }}>选择文件更新</button><button disabled={!!item.pendingRevision} onClick={()=>checkOriginal(item)}>一键更新</button>{item.shareCode&&<button disabled={!!item.pendingRevision} onClick={()=>setTermsItems([item])}>修改协议</button>}{!item.catalogHidden&&(item.catalogPublic||item.metadata.allowPublicListing)&&<button onClick={()=>run(async()=>{await beautyRequest(`/submissions/${item.id}/hide-catalog`,{method:'POST',token:session.token});await refresh();setNotice('已取消公开展示。静态目录与缓存会稍后更新，已下载副本无法收回；原分享码仍可使用。');})}>取消公开展示</button>}<button onClick={() => setDeleteId(item.id)}>删除</button>{item.pendingRevision && <button onClick={() => setWithdrawItem(item)}>撤回本次提交</button>}</div>{!unified && item.kind !== kind && <p>请到{item.kind === 'appearance' ? '桌面主题' : '美化预设'}更新此作品。</p>}
               {deleteId === item.id && <div className="beauty-delete-confirm"><p>删除「{item.metadata.name}」？分享码立即失效，已下载的副本无法收回。</p><button onClick={() => run(async () => { await beautyRequest(`/submissions/${item.id}`, { method: 'DELETE', token: session.token }); if (editing?.id === item.id) setEditing(null); await refresh(); setNotice('已删除该作品。'); })}>确认删除</button><button onClick={() => setDeleteId(null)}>取消</button></div>}</article>)}
               {page.total > 0 && <div className="beauty-pagination" aria-label="我的提交分页"><button disabled={!page.offset} onClick={() => run(() => refresh(session, Math.max(0, page.offset - page.pageSize)))}>上一页</button><span>第 {Math.floor(page.offset / page.pageSize) + 1} / {Math.max(1, Math.ceil(page.total / page.pageSize))} 页</span><button disabled={page.nextOffset === null} onClick={() => run(() => refresh(session, page.nextOffset!))}>下一页</button></div>}
             </>}
@@ -235,8 +243,20 @@ export default function BeautySharePanel({ kind, sources, onReceive, onBusyChang
       </fieldset>
       {busy && <p role="status">处理中，请稍候…</p>}
     </>}
+    {withdrawItem&&session&&<BeautyConfirmDialog title="撤回本次提交" confirm="确认撤回" onClose={()=>setWithdrawItem(null)} onConfirm={async()=>{
+      try {
+        await beautyRequest(`/submissions/${withdrawItem.id}/withdraw`,{method:'POST',token:session.token,body:{expectedRevision:withdrawItem.pendingRevision}});
+      } catch (error) {
+        trackBeautyWithdraw('failure');
+        try { await refresh(); } catch { /* Keep the withdrawal error visible. */ }
+        throw error;
+      }
+      trackBeautyWithdraw('success');
+      setNotice(withdrawItem.publishedRevision?'已撤回本次更新，原分享码继续提供已上线版本。':'已撤回本次提交，可以修改后重新送审。');
+      try { await refresh(); } catch { setError('撤回已成功，状态刷新失败，请手动刷新。'); }
+    }}><p>撤回「{withdrawItem.metadata.name}」的待审版本？</p><p>{withdrawItem.publishedRevision?'只撤回这次更新，已上线版本和原分享码继续保留。':'撤回后将退出审核队列。'}</p><p>本机作品不会删除，之后可以重新提交。若管理员已完成审核，则无法撤回这次提交。</p></BeautyConfirmDialog>}
     {termsItems&&session&&<BeautyTermsEditor items={termsItems} session={session} onClose={()=>setTermsItems(null)} onDone={async()=>{setSelectedTerms([]);await refresh();}}/>}
-    {updateCandidate&&<BeautyConfirmDialog title="提交新版装扮" confirm="提交审核" onClose={()=>setUpdateCandidate(null)} onConfirm={async()=>{
+    {updateCandidate&&<BeautyConfirmDialog title={updateCandidate.item.status==='withdrawn'?'重新提交装扮':'提交新版装扮'} confirm="提交审核" onClose={()=>setUpdateCandidate(null)} onConfirm={async()=>{
       if(!session)throw Error('请重新登录作者身份');
       const candidate=updateCandidate;
       const pack=normalizeBeautyPackage(selectedCandidate,candidate.item.kind);
@@ -250,6 +270,6 @@ export default function BeautySharePanel({ kind, sources, onReceive, onBusyChang
       setNotice('新版已送交人工审核，通常需要 1–2 天。通过后原分享码将提供新版，审核期间继续提供已通过的版本。');
       setUpdateCandidate(null);
       try{await refresh();}catch{setError('提交成功，状态刷新失败，请手动刷新。');}
-    }}><p>检测到您的原始装扮已经更新，是否提交？</p><p>「{updateCandidate.source.name}」</p><BeautyShareContents pack={updateCandidate.pack} selection={updateCandidate.selection} onChange={selection=>setUpdateCandidate({...updateCandidate,selection})}/><p>沿用原投稿的署名和使用规范。需要修改说明时，请使用「选择文件更新」。</p>{!updateCandidate.item.catalogHidden&&updateCandidate.item.metadata.allowPublicListing&&<BeautyCatalogConsent pack={selectedCandidate} cover={candidateCover} onCover={setCandidateCover}/>}<details><summary>查看本次更新预览</summary><BeautyPresetPreview data={selectedCandidate}/></details></BeautyConfirmDialog>}
+    }}><p>{updateCandidate.item.status==='withdrawn'?'这份作品已撤回，是否重新提交审核？':'检测到您的原始装扮已经更新，是否提交？'}</p><p>「{updateCandidate.source.name}」</p><BeautyShareContents pack={updateCandidate.pack} selection={updateCandidate.selection} onChange={selection=>setUpdateCandidate({...updateCandidate,selection})}/><p>沿用原投稿的署名和使用规范。需要修改说明时，请使用「选择文件更新」。</p>{!updateCandidate.item.catalogHidden&&updateCandidate.item.metadata.allowPublicListing&&<BeautyCatalogConsent pack={selectedCandidate} cover={candidateCover} onCover={setCandidateCover}/>}<details><summary>查看本次更新预览</summary><BeautyPresetPreview data={selectedCandidate}/></details></BeautyConfirmDialog>}
   </section>;
 }

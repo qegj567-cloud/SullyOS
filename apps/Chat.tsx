@@ -68,6 +68,9 @@ import {ChatTrialControls, type ChatDecorationTrial} from '../components/chat/Ch
 import ChatAppearanceWardrobe from '../components/chat/ChatAppearanceWardrobe';
 import ChatInputArea from '../components/chat/ChatInputArea';
 import ConfirmDialog from '../components/os/ConfirmDialog';
+import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
+import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import InstantChatRouteNotice from '../components/chat/InstantChatRouteNotice';
@@ -332,6 +335,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
     const [showThinkingChainModal, setShowThinkingChainModal] = useState(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog();
+    const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
 
     // Archive Prompts State
     const [archivePrompts, setArchivePrompts] = useState<{id: string, name: string, content: string}[]>(DEFAULT_ARCHIVE_PROMPTS);
@@ -1763,6 +1767,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
+        // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，结果不进记录、不发给模型、不埋点。
+        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
         const finish = autoReply.beginSend(char?.id || null);
         try {
             const sent = await sendText(customContent, customType, metadata, recording);
@@ -4501,6 +4507,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onConfirm={() => answerLinkCard(false)} onCancel={() => answerLinkCard(true)} />
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}
             {confirmDialog}
+            {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
             <ChatModals
                 compactHome={!!homePhone}
                 modalType={modalType} setModalType={setModalType}

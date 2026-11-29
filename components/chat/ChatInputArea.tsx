@@ -17,6 +17,7 @@ import { trackEvent } from '../../utils/analytics';
 import { findEmojiSuggestions } from '../../utils/emojiSuggestions';
 import { useEmojiThumbnailCache } from '../../utils/useEmojiThumbnailCache';
 import { useReducedBlur } from '../../utils/blurPolicy';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 
 const EMOJI_PAGE_SIZE = 40;
 const ACTION_PAGE_SIZE = 8;
@@ -790,7 +791,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             autoCorrect="on"
                             autoCapitalize="sentences"
                             className={`sully-chat-textarea flex-1 min-w-0 bg-transparent px-4 py-3 ${useIOSStandaloneInputFix ? 'text-[16px]' : 'text-[15px]'} resize-none max-h-24 no-scrollbar ${isDiscordStyle ? 'text-white placeholder:text-slate-500' : isPixelStyle ? 'text-[#6a4c35] placeholder:text-[#9b8677]' : 'placeholder:text-slate-400'}`}
-                            placeholder="Message..."
+                            placeholder={IS_IOS_PACKAGE ? 'Message · 回复由 AI 生成' : 'Message'}
                             style={{ height: 'auto' }}
                         />
                         {!compactHome && onToggleVoice && <button type="button" aria-label="语音输入" aria-haspopup="dialog" aria-expanded={showPanel === 'voice'} onClick={onToggleVoice}

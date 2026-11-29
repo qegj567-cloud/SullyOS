@@ -182,7 +182,12 @@ const setViewportVars = () => {
     // 使用经过脏值保护的高度，不能把动画期 visualViewport 的 80px 直接拿来裁根页面。
     const visibleAppHeight = shouldStabilizeHeight && !keyboardOpen ? fullAppHeight - bottomSafeInset : fullAppHeight;
     document.documentElement.style.setProperty('--app-visible-height', `${visibleAppHeight}px`);
-    document.documentElement.style.setProperty('--visual-viewport-height', `${viewportHeight}px`);
+    // 弹窗靠它限高。键盘动画期的脏值（几十 px）若原样写进去、之后又漏发 resize，
+    // 弹窗会一直被压成一行，所以与 app 高度共用同一道 150px 护栏，脏值时退回稳定高度。
+    const usableViewportHeight = viewportHeight > 150
+        ? viewportHeight
+        : (shouldStabilizeHeight && stableStandaloneHeight > 150 ? stableStandaloneHeight : innerHeight);
+    document.documentElement.style.setProperty('--visual-viewport-height', `${usableViewportHeight}px`);
     document.documentElement.style.setProperty('--keyboard-inset', `${keyboardInset}px`);
     document.documentElement.style.setProperty('--standalone-safe-area-bottom', `${bottomSafeInset}px`);
     document.documentElement.style.setProperty('--standalone-safe-area-top', `${topSafeInset}px`);

@@ -52,6 +52,8 @@ import { getVRApi } from './vrWorld/vrApi';
 import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
+import { isUsageReminderEnabled } from './usageReminder';
+import { IS_IOS_PACKAGE } from './iosPackage';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -238,7 +240,9 @@ export function collectCharSettings(
         // 一起，谁也说不清看到的是哪个。角色级的加「角色」前缀，跟角色提示音一个路子。
         角色小红书: anyOn(x => x.xhsEnabled),
         隐藏系统日志: anyOn(x => x.hideSystemLogs),
-        见面轻阅读: anyOn(x => x.dateLightReading),
+        见面轻阅读: characters.some(x => !!x.dateEntryBackground)
+            ? (characters.some(x => x.dateLightReading === true) ? '有人开·自定义入口' : '都没开·自定义入口')
+            : anyOn(x => x.dateLightReading),
         观测协议: anyOn(x => x.dateObserve?.enabled),
         见面离开提醒: anyOn(x => x.dateLeaveReminder?.enabled === true),
         彼方自主登入: anyOn(x => x.vrState?.enabled),
@@ -524,6 +528,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
     return {
         原图提醒关闭: isLocalFlagOn('chat_original_photo_notice_dismissed', '1') ? '是' : '否',
+        // 只有 iOS 安装包有这个开关，其他平台不报。默认开，只有明确关掉才记关；提醒弹出本身不埋点。
+        ...(IS_IOS_PACKAGE ? { 连续使用提醒: onOff(isUsageReminderEnabled()) } : {}),
         // ── 外部服务接入 ──
         // 天气和热点走免鉴权的公共源，没有「配了」这一态，只有开没开。
         天气: rt.weatherEnabled ? '开' : '关',
@@ -578,9 +584,6 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 协同工作 ──
         // 三个数字都来自 IndexedDB.count()，不会把窗口标题、对话正文或文件名读进统计层。
-        协同工作: src.collaborationUsage.sessions > 0 || src.collaborationUsage.messages > 0 || src.collaborationUsage.assets > 0
-            ? '用过'
-            : '没用过',
         协同窗口数: bucketFewCount(src.collaborationUsage.sessions),
         协同消息数: bucketFewCount(src.collaborationUsage.messages),
         协同文件数: bucketFewCount(src.collaborationUsage.assets),

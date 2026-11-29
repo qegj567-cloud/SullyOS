@@ -167,6 +167,7 @@ import {
   type SubscribeFailureKind,
 } from './pushSubscribeShared';
 import { isUnifiedPushPlatform } from './unifiedPushPlugin';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import {
   buildThirdPartyClickUrl,
   buildThirdPartyPushEndpoint,
@@ -502,6 +503,11 @@ const resolveInitFailKind = (status: number): AmsgFailKind => {
 let lastKnownWorkerUrl = '';
 
 const normalizeActiveMsgApiError = (error: unknown, phase: string, workerUrl?: string | null) => {
+  // 内层（如 fetchWithAuthRaw）已经翻过人话并挂好失败代号时直接透传：再跑一遍会把中文提示当未知错误套娃，
+  // 还会因为 message 不再含原始英文特征（如 Failed to fetch）而把「网络失败」冲成「其他」。
+  if (error instanceof Error && typeof (error as unknown as Record<string, unknown>)[FAIL_KIND_PROP] === 'string') {
+    return error;
+  }
   const described = describeAmsgFetchFailure(error, phase, workerUrl || lastKnownWorkerUrl);
   // 尽量沿用原来那个异常对象（调用方可能还看它别的字段），只把给人看的那句话换掉。
   const normalized = error instanceof Error ? error : new Error(described.message);
@@ -2590,7 +2596,8 @@ export const ActiveMsgClient = {
         permission: 'unsupported',
         hasSubscription: false,
         vapidConfigured: workerConfigured,
-        detail: `${capabilityGap}。`,
+        // iOS 包的 WKWebView 没有网页推送，原文会引去换浏览器；这里直接指向能用的第三方推送。
+        detail: IS_IOS_PACKAGE ? 'iOS 版不支持系统推送，请在「通知设置」里选择第三方推送 App，推荐 Bark。' : `${capabilityGap}。`,
       };
     }
 

@@ -1,6 +1,8 @@
 // 导出时按字节封页读一张表：每页一个独立的只读事务，游标逐条读，到预算就结束事务，下一页从上一页最后一个主键接着读。
 // 只读事务跨不过异步写盘（一回到事件循环就自动提交），所以没有整表快照；代价见 docs/backup-pipeline.md「取舍」第 1 条。
 
+import { IS_IOS_PACKAGE } from './iosPackage';
+
 /** 一页的字节预算。单条超过预算时独占一页。 */
 export const PAGE_BYTE_BUDGET = 4 * 1024 * 1024;
 /** 一页的条数上限。内存由字节预算管住，这条只防小记录很多的表一页塞进几十万条；
@@ -55,7 +57,7 @@ export function readStorePage(db: IDBDatabase, table: string, after?: IDBValidKe
 /** 翻页护栏用：导出前取的总条数和报错里称呼这张表的名字。 */
 export interface StorePageGuard { total: number; label: string }
 
-const RETRY_HINT = '请刷新页面后重试；如果还是这样，请把这条信息发给开发者。';
+const RETRY_HINT = IS_IOS_PACKAGE ? '请重新打开 App 后重试；如果还是这样，请把这条信息发给开发者。' : '请刷新页面后重试；如果还是这样，请把这条信息发给开发者。';
 
 /**
  * 逐页读整张表，上一页处理完（含异步写盘）才开下一页的事务。

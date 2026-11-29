@@ -10,7 +10,7 @@ import TokenImg from '../os/TokenImg';
 import Section from './DateSettingsSection';
 
 const EMOTIONS: Record<string, string> = { normal: '平静', happy: '开心', angry: '生气', sad: '难过', shy: '害羞' };
-type ImageTarget = { kind: 'background' } | { kind: 'sprite'; key: string; skinId: string | null };
+type ImageTarget = { kind: 'background' } | { kind: 'entryBackground' } | { kind: 'sprite'; key: string; skinId: string | null };
 const field = 'min-w-0 w-full px-3 py-3 bg-slate-100 text-slate-800 rounded-xl text-sm outline-none focus:ring-1 focus:ring-primary/30';
 const secondary = 'min-h-11 px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium';
 
@@ -54,6 +54,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
     const saveImage = (destination: ImageTarget, value: string) => {
         updateCharacter(char.id, previous => {
             if (destination.kind === 'background') return { dateBackground: value };
+            if (destination.kind === 'entryBackground') return { dateEntryBackground: value };
             const customDateSprites = EMOTIONS[destination.key] || (previous.customDateSprites || []).includes(destination.key)
                 ? previous.customDateSprites : [...(previous.customDateSprites || []), destination.key];
             if (destination.skinId) return {
@@ -63,14 +64,14 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
             return { sprites: { ...previous.sprites, [destination.key]: value }, customDateSprites };
         });
         setTarget(null); trigger.current?.focus({ preventScroll: true });
-        addToast(destination.kind === 'background' ? '背景已更新' : '立绘已更新', 'success');
+        addToast(destination.kind === 'sprite' ? '立绘已更新' : '背景已更新', 'success');
     };
     const upload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0], destination = target;
         if (!file || !destination) return;
         setBusy(true); setError('');
         try {
-            const blob = await processImageToBlob(file, destination.kind === 'background' ? { skipCompression: true } : undefined);
+            const blob = await processImageToBlob(file, destination.kind === 'sprite' ? undefined : { skipCompression: true });
             saveImage(destination, await putImageBlob(blob));
         } catch (cause) { setError(cause instanceof Error ? cause.message : '图片上传失败，请重试'); }
         finally { setBusy(false); if (fileInput.current) fileInput.current.value = ''; }
@@ -119,6 +120,13 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                 {char.dateBackground ? <TokenImg value={char.dateBackground} className="w-full h-full object-cover" loading="lazy" /> : <span className="text-slate-500 text-xs">添加背景图片</span>}
                 {char.dateBackground && <span className="absolute bottom-2 right-2 rounded-lg bg-black/60 text-white text-xs px-3 py-2">更换图片</span>}
             </button>
+        </Section>
+        <Section title="入口背景">
+            <button type="button" aria-label="更换入口背景" onClick={() => chooseImage({ kind: 'entryBackground' })} className="w-full aspect-video bg-slate-100 rounded-xl overflow-hidden relative border border-dashed border-slate-300 flex items-center justify-center">
+                {char.dateEntryBackground ? <TokenImg value={char.dateEntryBackground} alt="" className="w-full h-full object-cover" loading="lazy" /> : <span className="text-slate-500 text-xs">默认雨夜 · 点击更换</span>}
+                {char.dateEntryBackground && <span className="absolute bottom-2 right-2 rounded-lg bg-black/60 text-white text-xs px-3 py-2">更换图片</span>}
+            </button>
+            {char.dateEntryBackground && <button type="button" className={secondary} onClick={() => updateCharacter(char.id, { dateEntryBackground: '' })}>恢复默认雨夜</button>}
         </Section>
         <Section title="立绘与皮肤" onOpenChange={setArtOpen}>
             <div className="space-y-4">
@@ -181,7 +189,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                 if (event.shiftKey && index <= 0) { event.preventDefault(); elements.at(-1)?.focus(); }
                 else if (!event.shiftKey && index === elements.length - 1) { event.preventDefault(); elements[0]?.focus(); }
             }}>
-        <Modal isOpen={!!target} title={target?.kind === 'background' ? '设置背景图片' : `设置${target?.kind === 'sprite' ? EMOTIONS[target.key] || target.key : ''}立绘`} onClose={close} className="z-[240]">
+        <Modal isOpen={!!target} title={target?.kind === 'sprite' ? `设置${EMOTIONS[target.key] || target.key}立绘` : target?.kind === 'entryBackground' ? '设置入口背景' : '设置背景图片'} onClose={close} className="z-[240]">
             <div ref={dialogContent} className="space-y-3">
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => fileInput.current?.click()}>{busy ? '正在上传…' : '从本地选择'}</button>
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => setUrlMode(true)}>使用图片链接</button>

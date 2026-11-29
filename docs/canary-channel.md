@@ -194,5 +194,5 @@ canary 用独立的静态站 Worker，不和正式站一起部署：canary 部�
 ## 联动
 
 - **使用统计**：canary 构建的统计标签是 `v3.x-canary`（`utils/analytics.ts` 的 `analyticsTag`），所有事件、快照和性能数据都能按通道切开，不额外占快照属性；事件「加入 canary」「退出 canary」「canary 自动退回」。进 canary 的新功能要配哪些效果埋点、canary 的数据怎么看，见 [`analytics.md`](./analytics.md)「canary 功能的效果埋点」。
-- **备份**：通道选择和启动计数是这台设备的设置，不进备份；Worker 的通道在云端诊断表里，也不进备份。
+- **备份**：通道选择、启动计数、黄点显隐和更新日志已读都是这台设备的设置，不进备份、恢复时也不改写本机通道；Worker 的通道在云端诊断表里，也不进备份。备份包头记录导出时的 `releaseChannel`：正式版导入 canary 备份时，在写库前弹窗提示可能存在尚未合入正式版的新字段，确认后放行；若某次 canary 含有正式版无法安全读取的同表破坏性数据改动，可在 canary 分支将 `utils/backupImportPolicy.ts` 的 `CANARY_BREAKING_BACKUP` 设为 `true`（导出包带 `canaryOnly: true`），正式版会在写第一行数据库前直接拒绝导入。
 - **Sully-11 手册**：「设置」一区有加入、退出、打不开时怎么办的说明。

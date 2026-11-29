@@ -40,3 +40,12 @@
 本地游标读取统一处理事务中断、连接关闭和 20 秒超时（只终止当前只读事务）；错误会显示具体失败区块并支持重试，不清理数据。世界/SAR/角色/API 页面不再等待书库和动态全部读完。打开数据库本身也有等待上限，真正的版本迁移不受该计时器打断。
 
 回执去重使用 messages 的 [charId, metadata.deliveryId] 索引（DB v72），补发回执不再在锁住 messages/assets 的写事务中扫描角色全部历史。旧市场回执只投影事件 ID，不在首页保留卡片正文。索引升级保留全部原始记录。
+
+## 页边批注管理、动态联动与长文防跑偏
+
+阅读器位于 [`apps/vrWorld/VRNovelReader.tsx`](../apps/vrWorld/VRNovelReader.tsx)，联动规则集中在 [`utils/vrWorld/libraryAnnotations.ts`](../utils/vrWorld/libraryAnnotations.ts) 与 [`utils/db.ts`](../utils/db.ts)。
+
+- **书内单条批注编辑与删除**：在阅读器（翻页、滚动及从动态跳入的预览模式）中长按批注、右键或点右侧「···」可编辑或删除单条批注，删除带应用内二次确认。`DB.editVRAnnotation` 在同一事务中更新 `vr_annotations` 与对应 `vr_card` 消息的 `annotationRefs`、`annotationExcerpts` 及正文摘要段，保证聊天上下文不残留旧批注文本；删除批注时同步剥离其他批注指向它的悬空 `targetAnnotationId`。
+- **删除动态连带清理批注与书签回退边界**：图书馆会话落库时在 `VRCardMeta.annotationIds` 记录当轮批注 ID（未带 `annotationIds` 的历史卡片仅在同书、同角色、同段落区间、摘要一致且时间戳邻近 60 秒内匹配，防止误删重读轮次）。在彼方动态流或私聊中通过 `DB.deleteMessage` / `DB.deleteMessages` 删除图书馆动态卡片时，同一事务连带删除该轮批注；仅当角色的 `novelBookmarks[novelId]` 仍停在该轮末尾 `segRange[1]` 时才把书签回退到 `segRange[0]`（连续多轮一起批量删除时按倒序逐级退回），已继续往后读过新一轮时不倒退阅读进度。
+- **清空整段聊天不回退书签**：`DB.clearMessages` 清掉聊天记录中的 `vr_card` 时一并清理其关联批注，但保留角色当前的 `novelBookmarks`，避免清理聊天历史导致角色从头重读已读完的章节。
+- **长文末尾重锚角色人设**：图书馆单轮最多喂入约 4 万字小说原文，长段叙事夹在系统人设与输出格式之间容易引起文风传染和人设冲淡。[`utils/vrWorld/prompts.ts`](../utils/vrWorld/prompts.ts) 的 `buildLibraryRoomTurn` 在小说段落结束后、输出格式前重新锚定角色本人身份与说话习惯，输出说明保持中性语气，让温和、寡言或犀利的角色各自按原本性格反应。

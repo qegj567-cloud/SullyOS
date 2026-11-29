@@ -5,13 +5,13 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useOS } from '../../context/OSContext';
 import { CharacterProfile, SpriteConfig, DateStyleConfig, DateExperienceConfig } from '../../types';
 import DateExperiencePicker from './DateExperiencePicker';
-import { snapshotDateExperience } from '../../utils/dateExperience';
+import { dateSessionOptions, snapshotDateExperience } from '../../utils/dateExperience';
 import { useBlobRefUrl } from '../../utils/blobRef';
 import { pickDateFallbackSprite } from '../../utils/dateSprites';
 import TokenImg from '../os/TokenImg';
 import ObserveSettings from './ObserveSettings';
 import DateExtraPresets from './DateExtraPresets';
-import DateExtraEditor from './DateExtraEditor';
+import DateSupplementField from './DateSupplementField';
 import DateArtworkSettings from './DateArtworkSettings';
 import Section from './DateSettingsSection';
 import { DateFeatureHeader, DateSettingSwitch } from './DateSettingsControls';
@@ -99,7 +99,7 @@ const ActionChoicesSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
 };
 
 const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, onExperienceChange }) => {
-    const { updateCharacter, addToast, userProfile } = useOS();
+    const { updateCharacter, userProfile } = useOS();
     const pageRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const [previewOpen, setPreviewOpen] = useState(true);
@@ -141,20 +141,11 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
     const dateBackgroundUrl = useBlobRefUrl(char.dateBackground);
 
     // 文风与叙事（即时生效：system prompt 每次请求重建，存上就影响下一条回复）
-    const styleConfig = { ...char.dateStyleConfig, ...experience };
-    const [extraDraft, setExtraDraft] = useState(styleConfig.extra || '');
-    const [extraEditorOpen, setExtraEditorOpen] = useState(false);
-    useEffect(() => { setExtraDraft(styleConfig.extra || ''); }, [char.id, styleConfig.extra]);
+    const styleConfig = { ...char.dateStyleConfig, ...(experience && dateSessionOptions(experience)) };
     const patchStyleConfig = (patch: Partial<DateStyleConfig>) => {
         if (onExperienceChange && !('pov' in patch)) {
-            onExperienceChange(snapshotDateExperience({ ...styleConfig, ...patch }));
+            onExperienceChange(dateSessionOptions({ ...styleConfig, ...patch }));
         } else updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...patch } }));
-    };
-    const saveExtraDraft = () => {
-        const trimmed = extraDraft.trim();
-        if (trimmed === (styleConfig.extra || '')) return;
-        patchStyleConfig({ extra: trimmed || undefined });
-        addToast(trimmed ? '补充要求已保存' : '补充要求已清空', 'success');
     };
     const readingAppearance = meetingAppearance(char.dateAppearance);
     const userName = userProfile?.name || '用户';
@@ -285,10 +276,10 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
 
                 <Section title="场景与写法" defaultOpen>
                     <p className="text-[11px] text-slate-400 mt-1 mb-4">从下一条回复开始生效。</p>
-                        <DateExperiencePicker value={snapshotDateExperience(styleConfig)} presets={char.dateExtraPresets}
-                            hidePreset hideExtras onChange={next => { setExtraDraft(next.extra || ''); patchStyleConfig(next); }}
-                            onReset={onExperienceChange ? () => onExperienceChange(snapshotDateExperience(char.dateStyleConfig)) : undefined}
-                            onSaveDefault={onExperienceChange ? () => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...snapshotDateExperience({ ...styleConfig, extra: extraDraft }) } })) : undefined}>
+                        <DateExperiencePicker char={char} value={dateSessionOptions(styleConfig)} presets={char.dateExtraPresets}
+                            hidePreset hideExtras onChange={patchStyleConfig}
+                            onReset={onExperienceChange ? () => onExperienceChange(dateSessionOptions(char.dateStyleConfig)) : undefined}
+                            onSaveDefault={onExperienceChange ? () => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(styleConfig) } })) : undefined}>
                     <section className="date-writing__group" aria-label="叙事人称">
                         <h4 className="date-writing__heading">叙述视角 · 用谁的口吻</h4>
                         <div className="date-writing__choices">{POV_OPTIONS.map(opt => <button type="button" key={opt.id || 'default'} className="date-writing__choice" aria-pressed={(styleConfig.pov || '') === (opt.id || '')} onClick={() => patchStyleConfig({ pov: opt.id })}><span>{opt.label}</span><small>{opt.example}</small></button>)}</div>
@@ -304,28 +295,17 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                         <DateSettingSwitch label="细节深挖引导" checked={styleConfig.digDeeper !== false} onChange={enabled => patchStyleConfig({ digDeeper: enabled ? undefined : false })} />
                     </div>
 
-                    {/* 自定义补充 */}
-                    <div>
-
-                        <div className="relative">
-                        <textarea
-                            aria-label="自定义补充"
-                            value={extraDraft}
-                            onChange={e => setExtraDraft(e.target.value)}
-                            onBlur={saveExtraDraft}
-                            placeholder="比如：多写环境互动；不要写心理活动；对话占比多一些……"
-                            className="w-full h-28 px-4 pt-3 pb-11 bg-slate-100 text-slate-800 placeholder:text-slate-400 rounded-xl text-sm resize-none focus:ring-1 focus:ring-primary/30 outline-none transition-all leading-relaxed"
-                        />
-                        <button type="button" aria-label="展开自定义补充" onClick={() => setExtraEditorOpen(true)}
-                            className="absolute bottom-2 right-2 px-3 py-1.5 rounded-lg bg-white text-xs font-semibold text-primary shadow-sm">↗ 展开</button>
-                        </div>
-                        <p className="text-[10px] text-slate-300 mt-1">点别处会自动保存；这段会照原样用上，比上面的风格优先。</p>
-                    </div>
+                    <DateSupplementField key={char.id} char={char} expandable
+                        className="w-full h-28 px-4 pt-3 pb-11 bg-slate-100 text-slate-800 placeholder:text-slate-400 rounded-xl text-sm resize-none focus:ring-1 focus:ring-primary/30 outline-none transition-all leading-relaxed" />
                     </section>
                     <details className="py-4"><summary className="cursor-pointer text-xs text-slate-500 mb-3">我的预设 · 保存与管理</summary>
-                        <DateExtraPresets key={char.id} presets={char.dateExtraPresets || []} value={extraDraft}
-                            experience={snapshotDateExperience({ ...styleConfig, extra: extraDraft })}
-                            onApply={(content, savedExperience) => { const next = savedExperience ? snapshotDateExperience(savedExperience) : { extra: content }; setExtraDraft(next.extra || ''); patchStyleConfig(next); }}
+                        <DateExtraPresets key={char.id} presets={char.dateExtraPresets || []} value={styleConfig.extra || ''}
+                            experience={snapshotDateExperience(styleConfig)}
+                            onApply={(content, preset) => {
+                                if (preset && onExperienceChange) onExperienceChange(dateSessionOptions(preset));
+                                updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig,
+                                    ...(preset && !onExperienceChange ? dateSessionOptions(preset) : {}), extra: content } }));
+                            }}
                             onChange={dateExtraPresets => updateCharacter(char.id, { dateExtraPresets })} />
                     </details>
                         </DateExperiencePicker>
@@ -335,9 +315,6 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
 
                 <DateArtworkSettings char={char} />
             </div>
-
-            {extraEditorOpen && <DateExtraEditor key={char.id} value={extraDraft} onChange={setExtraDraft}
-                onClose={() => { saveExtraDraft(); setExtraEditorOpen(false); }} />}
 
             </div>
         </div>

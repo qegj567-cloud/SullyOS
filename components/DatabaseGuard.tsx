@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { openDB } from '../utils/db';
 import { checkDatabaseReadable, databaseFailure, subscribeDatabaseFailure, type DatabaseFailure } from '../utils/databaseHealth';
 import { trackEvent } from '../utils/analytics';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import type { DatabaseRescueResult } from '../utils/databaseRescueExport';
 import DatabaseDiagnosticDetails from './DatabaseDiagnosticDetails';
 import './DatabaseGuard.css';
@@ -95,16 +96,17 @@ export default function DatabaseGuard({ children, readiness }: { children: React
     <section aria-labelledby="database-guard-title">
       <span className="database-guard-label">SULLYOS · 本地存档</span>
       <h1 id="database-guard-title">暂时无法读取本地数据</h1>
-      <p role="alert">读取失败不代表数据已被清空。主界面已暂停加载，请先保留当前浏览器和原访问网址。</p>
-      {duplicateIndex && <p>浏览器报告数据库内部索引冲突。目前无法确认存档是否完整；清理网站数据无法保留原存档。</p>}
-      {missingFile && <p>浏览器报告本地数据文件缺失，目前无法确认受损范围。可先在下方生成抢救备份，保存仍能读取的数据；已经丢失的文件无法保证恢复。</p>}
+      {/* iOS 包里数据在 App 自己的存储中，也没有网页更新可查（docs/ios-package.md），说法换成对 App 成立的。 */}
+      <p role="alert">{IS_IOS_PACKAGE ? '读取失败不代表数据已被清空。主界面已暂停加载，请先不要删除 App。' : '读取失败不代表数据已被清空。主界面已暂停加载，请先保留当前浏览器和原访问网址。'}</p>
+      {duplicateIndex && <p>{IS_IOS_PACKAGE ? '系统报告数据库内部索引冲突。目前无法确认存档是否完整；删除 App 无法保留原存档。' : '浏览器报告数据库内部索引冲突。目前无法确认存档是否完整；清理网站数据无法保留原存档。'}</p>}
+      {missingFile && <p>{IS_IOS_PACKAGE ? '系统' : '浏览器'}报告本地数据文件缺失，目前无法确认受损范围。可先在下方生成抢救备份，保存仍能读取的数据；已经丢失的文件无法保证恢复。</p>}
       <ul>
-        <li>不要卸载应用、清除网站数据或用空备份覆盖已有备份。</li>
-        <li>可关闭同站点的其他标签页与桌面入口，再重试；持续失败请先导出抢救备份并反馈诊断。</li>
+        <li>{IS_IOS_PACKAGE ? '不要删除 App，也不要用空备份覆盖已有备份。' : '不要卸载应用、清除网站数据或用空备份覆盖已有备份。'}</li>
+        <li>{IS_IOS_PACKAGE ? '可从后台彻底关闭 App 后重新打开再试' : '可关闭同站点的其他标签页与桌面入口，再重试'}；持续失败请先导出抢救备份并反馈诊断。</li>
       </ul>
       <div className="database-guard-actions">
         <button type="button" onClick={() => location.reload()}>重新读取</button>
-        <a href={`${import.meta.env.BASE_URL}recover.html`}>检查网页更新</a>
+        {!IS_IOS_PACKAGE && <a href={`${import.meta.env.BASE_URL}recover.html`}>检查网页更新</a>}
       </div>
       <div className="database-guard-rescue" aria-labelledby="database-guard-rescue-title">
         <h2 id="database-guard-rescue-title">紧急抢救导出备份</h2>

@@ -12,6 +12,7 @@
 
 import React from 'react';
 import { daysSinceLastBackup, getBackupReminderState } from '../utils/backupReminder';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 
 interface BackupReminderPopupProps {
     /** 「知道了 / 稍后」——外层会 markBackupReminderShown 并关闭 */
@@ -54,10 +55,10 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                         </p>
                         <p className="text-[12.5px] text-slate-600 leading-relaxed">
                             糯米机的数据完全掌握在<strong className="text-rose-500">您自己手中</strong>——
-                            角色、聊天记录、记忆、设置全都只存在这台设备的浏览器里，我们看不到、也帮不了你找回。
+                            角色、聊天记录、记忆、设置全都只存在{IS_IOS_PACKAGE ? '这台设备上' : '这台设备的浏览器里'}，我们看不到、也帮不了你找回。
                         </p>
                         <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                            一旦清理浏览器缓存、卸载重装、换手机，或者遇到系统抽风，
+                            {IS_IOS_PACKAGE ? '一旦删除 App、换手机，或者遇到系统抽风，' : '一旦清理浏览器缓存、卸载重装、换手机，或者遇到系统抽风，'}
                             <strong className="text-rose-500">没有备份就意味着这些全部丢失，无法恢复</strong>。
                         </p>
                         <p className="text-[12px] text-slate-500 leading-relaxed">

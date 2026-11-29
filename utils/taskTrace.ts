@@ -10,6 +10,7 @@
  * 只记位置、计数和体积，不记任何字段内容。
  */
 import { rawSpaceStorage } from './userSpaces';
+import { IS_IOS_PACKAGE } from './iosPackage';
 
 export type TraceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -108,7 +109,7 @@ export interface StepTrace {
     facts: Record<string, string | number>;
 }
 const STEP_KINDS = {
-    singleExport: { key: 'sullyos_notice_single_export_progress_v1', title: '上次备份导出没有完成', source: '备份导出', advice: '可能是导出途中页面被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先刷新页面。' },
+    singleExport: { key: 'sullyos_notice_single_export_progress_v1', title: '上次备份导出没有完成', source: '备份导出', advice: IS_IOS_PACKAGE ? '可能是导出途中 App 被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先重新打开 App。' : '可能是导出途中页面被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先刷新页面。' },
     cloudUpload: { key: 'sullyos_notice_cloud_upload_progress_v1', title: '上次云端备份上传没有完成', source: '云端备份', advice: '可能是上传途中页面被系统关掉了，云端那份不完整的备份不会出现在恢复列表里。请把下方技术详情里的这条日志复制发给开发者，再上传一次。' },
     cloudDownload: { key: 'sullyos_notice_cloud_download_progress_v1', title: '上次云端备份下载没有完成', source: '云端备份', advice: '可能是下载途中页面被系统关掉了，这时还没开始恢复，本机数据没动过。请把下方技术详情里的这条日志复制发给开发者，再下载一次。' },
     optimize: { key: 'sullyos_notice_optimize_progress_v1', title: '上次一键优化没有完成', source: '存储优化', advice: '可能是优化途中页面被系统关掉了。已经改写的记录都是完整的，可以再点一次一键优化接着做。请把下方技术详情里的这条日志复制发给开发者。' },

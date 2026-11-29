@@ -47,7 +47,7 @@ Geoapify 同样先检查设备定位与隐藏地点；命中隐私圈或边界�
 3. 区域外且精度足够：设备直连 `https://api.bigdatacloud.net/data/reverse-geocode-client`，无密钥、无 Worker／代理、无 Cookie。请求使用当前设备坐标；不使用 IP 定位回退，也不拿预存的隐私圈中心点查询。
 4. 免费服务只将国家、省市、区镇等描述字段交给提示词，不传经纬度、邮编、Plus Code 或完整响应。免费服务返回的是区域，不保证识别具体建筑、商场门店或楼层。
 
-高德模式同样先匹配本机隐藏地点，圈内不会加载查询 iframe。圈外通过其 `/v3/geocode/regeo` 的 callback（JSONP）接口直接查询，不经过 Worker／代理、不加载完整地图 SDK。查询脚本在只有 `allow-scripts`、没有 `allow-same-origin` 的 iframe 中运行，不能读取父页面的 localStorage、隐藏中心点或聊天；内层 CSP 仅允许查询高德，禁止 connect/img/form。消息回程同时校验 frame.contentWindow 和本次随机 token，成功、失败或取消后清除 frame 与监听器。
+高德模式同样先匹配本机隐藏地点，圈内零地图请求。圈外设备直连固定的 `/v3/geocode/regeo` JSON 接口（响应带跨域头），使用 `credentials: omit`、`referrerPolicy: no-referrer`、`cache: no-store` 与 AbortSignal，不经过 Worker／代理、不加载完整地图 SDK，也不加载或执行高德返回的脚本：iOS 安装包不执行包外代码（见 [`ios-package.md`](./ios-package.md)），各平台共用这一条路径。成功只取地址文字和最近地点；失败只输出固定错误。
 
 手机 WGS84 坐标只在本机近似转换为高德 GCJ02 坐标，隐藏距离判断仍使用转换前的 WGS84。转换算法改编自 MIT 的 [coordtransform](https://github.com/wandergis/coordtransform)，授权声明保留在 `amapCoordinates.ts`。返回只读取 formatted_address／地址文字与 100 米内最近 POI 名称，不读取电话、经纬度、ID；位置仅作参考，具体以 user 的说明为准。Key 保存在本机，查询时直接提交高德，并随个人备份迁移；不进入角色提示词或 Worker 状态。高德查不到／Key 无效／网络阻断时位置未知，不自动切换免费服务。
 
@@ -59,7 +59,7 @@ BigDataCloud 会收到区域外坐标及请求 IP，并将它们用于改进其 
 
 Umami 只在 `当前功能启用` 冷启动快照中报告「真实定位」开关（开／关／读取失败），不收位置、隐藏地点、半径或 Key，不在定位或保存时逐次打点。本地开发照常不发送统计。
 
-地点查询 URL 含坐标，OSContext 的 fetch 拦截器对这个固定地址直接透传原 fetch，避免落入 API 完整抓取、请求比较缓存及网络失败诊断。此功能不把服务商原始错误写入日志，界面与提示词只显示不带坐标的失败说明。浏览器自身开发者工具仍能查看本机发起的网络请求。
+地点查询 URL 含坐标，OSContext 的 fetch 拦截器对 BigDataCloud 和 Geoapify 这两个固定地址直接透传原 fetch，避免落入 API 完整抓取、请求比较缓存及网络失败诊断。高德的查询地址不在透传名单里，会照常经过拦截器：完整 URL（含 Key 和 GCJ02 坐标）作为请求比较缓存的键留在内存里；网络失败时写一条本机失败日志，日志里的地址按通用规则打码，Key 被遮掉，`location` 坐标参数保留。这些都只在本机，不会自动上传。此功能不把服务商原始错误写入日志，界面与提示词只显示不带坐标的失败说明。浏览器自身开发者工具仍能查看本机发起的网络请求。
 
 查询期间关闭开关、修改隐私区域或切后台会丢弃结果；已有地点请求可被中止，但已发出的网络数据无法撤回。新增隐私圈保护下一次查询。隐私配置损坏或不可读取时不定位、不查询。权限拒绝、精度不足或网络／CORS 失败时只标记位置未知，不复用旧位置，也不回退代理。
 
@@ -84,7 +84,7 @@ Umami 只在 `当前功能启用` 冷启动快照中报告「真实定位」开�
 
 ## 验证
 
-`utils/userLocation.test.ts` 验证两种服务圈内零网络、边界误差保护、默认关闭、后台禁止、无 IP 回退、原始字段不进提示词、配置损坏、缓存与并发修改；`userLocationContext.test.ts` 对照真实载荷的本地／即时对话、天气旁单次注入、通话／见面共用管线及 fire-pack；`userLocationSettings.test.ts` 验证本机添加、保存后预览和直白示例。`amapUserLocation.test.ts` 验证坐标转换、字段过滤、隔离查询、伪造回程拒绝、取消与清理。所有坐标及服务响应为模拟数据，不定位开发者或用户。
+`utils/userLocation.test.ts` 验证两种服务圈内零网络、边界误差保护、默认关闭、后台禁止、无 IP 回退、原始字段不进提示词、配置损坏、缓存与并发修改；`userLocationContext.test.ts` 对照真实载荷的本地／即时对话、天气旁单次注入、通话／见面共用管线及 fire-pack；`userLocationSettings.test.ts` 验证本机添加、保存后预览和直白示例。`amapUserLocation.test.ts` 验证坐标转换、字段过滤、直连请求的参数、网络失败与取消。所有坐标及服务响应为模拟数据，不定位开发者或用户。
 
 `test/fixtures/user-location.html` 是独立 5192 端口的实际设置组件 + 模拟设备与地图服务验收页。真实设备定位精度、国内网络连通性和各平台权限行为仍需在目标设备验收。
 

@@ -10,3 +10,33 @@ third-party notices retained inside the script. This local copy preserves
 SullyOS's runtime-generated classes and user-provided decorations while making
 the app shell independent of the CDN. It still compiles styles in the browser;
 this is not a migration to build-time Tailwind CSS.
+
+# html2canvas
+
+`html2canvas-1.4.1.min.js` is the unmodified `dist/html2canvas.min.js` from the
+npm package `html2canvas@1.4.1` (copied 2026-11-29).
+
+SHA-256: `e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb`.
+
+html2canvas is MIT licensed; see `html2canvas-1.4.1.LICENSE.txt`. The standalone
+character creator page (`public/like520/character_creator.html`) is not part of
+the Vite bundle, so it loads this local copy when exporting an image. App code
+imports the npm package directly and does not use this file.
+
+# Live2D Cubism Core
+
+`live2dcubismcore.min.js` is the official Live2D Cubism Core runtime from
+https://cubism.live2d.com/sdk-web/core/06/live2dcubismcore.min.js. It is
+required to display Live2D models; `utils/live2dCore.ts` loads it from this
+directory when present.
+
+The file is not committed (it is listed in `.gitignore`). The Live2D Proprietary
+Software License Agreement allows distributing it unmodified to end users as
+part of an application, but not placing it under a license that requires source
+disclosure; see `docs/ios-package.md`. Fetch it before building a package that
+must ship it:
+
+    node scripts/fetch-live2d-core.mjs          # skips if the file exists
+    node scripts/fetch-live2d-core.mjs --force  # download again
+
+Any build made while the file is present copies it into the output.

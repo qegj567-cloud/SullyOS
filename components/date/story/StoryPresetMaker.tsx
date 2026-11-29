@@ -58,6 +58,16 @@ export const STORY_PRESET_SIMPLE_CHOICES: StoryPresetSimpleChoice[] = [
         options: [{ label: '自然' }, { id: 'nmj-v64-tension-lowfever-1', label: '低烧 I' }, { id: 'nmj-v64-tension-lowfever-2', label: '低烧 II' }, { id: 'nmj-v64-tension-lowfever-3', label: '低烧 III' }],
     },
     {
+        label: '相处场景 · 日常距离', hint: '选择人物平时怎样靠近彼此。',
+        ids: ['nmj-v69-intimacy-contact-l0', 'nmj-v69-intimacy-contact-l1', 'nmj-v69-intimacy-contact-l2', 'nmj-v69-intimacy-contact-l3', 'nmj-v69-intimacy-contact-note'],
+        options: [{ label: '关闭' }, { id: 'nmj-v69-intimacy-contact-l0', label: '保持距离' }, { id: 'nmj-v69-intimacy-contact-l1', label: '偶尔接触' }, { id: 'nmj-v69-intimacy-contact-l2', label: '熟稔自然' }, { id: 'nmj-v69-intimacy-contact-l3', label: '习惯靠近' }],
+    },
+    {
+        label: '相处场景 · 关系余波', hint: '选择一次相处对后续剧情影响多久。',
+        ids: ['nmj-v69-intimacy-aftermath-a0', 'nmj-v69-intimacy-aftermath-a1', 'nmj-v69-intimacy-aftermath-a2', 'nmj-v69-intimacy-aftermath-note'],
+        options: [{ label: '关闭' }, { id: 'nmj-v69-intimacy-aftermath-a0', label: '一点变化' }, { id: 'nmj-v69-intimacy-aftermath-a1', label: '关系留痕' }, { id: 'nmj-v69-intimacy-aftermath-a2', label: '持续影响' }],
+    },
+    {
         label: '小剧场', hint: '正文结束后追加一段独立的边角频道',
         ids: ['nmj-v3-theater-ai', 'nmj-v3-theater-user-sim', 'nmj-v3-theater-group', 'nmj-v3-theater-random', 'nmj-v6-side-channel-terminal', 'nmj-v6-side-channel-evidence', 'nmj-v6-side-channel-public', 'nmj-v6-side-channel-wrong-reel', 'nmj-v3-theater-custom'],
         options: [{ label: '关闭' }, { id: 'nmj-v3-theater-ai', label: '角色与你' }, { id: 'nmj-v3-theater-user-sim', label: '你的倒影' }, { id: 'nmj-v3-theater-group', label: '你和角色们' }, { id: 'nmj-v3-theater-random', label: '随机换台' }, { id: 'nmj-v6-side-channel-terminal', label: '终端残响' }, { id: 'nmj-v6-side-channel-evidence', label: '失物与物证' }, { id: 'nmj-v6-side-channel-public', label: '公共频段' }, { id: 'nmj-v6-side-channel-wrong-reel', label: '错卷放映' }],

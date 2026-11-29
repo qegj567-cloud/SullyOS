@@ -27,6 +27,7 @@ import {
     CHANGELOG_2026_08_30,
 } from '../components/UpdateNotificationEvent';
 import { trackEvent } from '../utils/analytics';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 
 const FAQ_DATA = [
     {
@@ -46,7 +47,7 @@ const FAQ_DATA = [
     {
         q: 'iPhone 上怎么退出见面的浅色阅读和头像设置？',
         reason: '「当前美化」「浅色阅读模式」「阅读模式显示头像」都在见面的「场景布置」页。',
-        solution: '点状态栏下方左上角的返回箭头。若旧页面的箭头仍贴着系统状态栏，重新打开糯米机或刷新网页，载入更新后再进入场景布置。',
+        solution: IS_IOS_PACKAGE ? '点状态栏下方左上角的返回箭头。' : '点状态栏下方左上角的返回箭头。若旧页面的箭头仍贴着系统状态栏，重新打开糯米机或刷新网页，载入更新后再进入场景布置。',
         icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4f1.png',
         color: 'bg-teal-50 text-teal-700',
     },
@@ -84,7 +85,7 @@ const FAQ_DATA = [
         q: "4. 出现红色弹窗 (API 报错)",
         supportAnswer: "看报错状态、调用用途和去掉隐私的错误短句，按接口排查手册判断；仅在提示上下文过长时检查原文范围。",
         reason: "情况A：如果你最近发了很多高清图，或者聊得太久了。\n情况B：没发图也报错？可能是提供接口的那边欠费或波动。",
-        solution: "**情况A**：进【设置】，把“上下文条数”调低一点（例如 20-50）。\n**情况B**：请直接联系你购买/获取 API 的那个渠道哦，模拟器本身是无辜哒。",
+        solution: "**情况A**：进【设置】，把“上下文条数”调低一点（例如 20-50）。\n**情况B**：请直接联系提供接口的那一方哦，模拟器本身是无辜哒。",
         icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/26a0.png",
         color: "bg-orange-50 text-orange-700"
     },
@@ -97,8 +98,8 @@ const FAQ_DATA = [
     },
     {
         q: "6. 碎碎念：关于 API（接口）",
-        reason: "用公益/白嫖的不稳定？花钱买的报错？",
-        solution: "公益的不稳定是常态。\n花钱买的请找卖家售后。\n作者和群友也是为爱发电，但是大家并不是专业的。",
+        reason: "接口不稳定？总是报错？",
+        solution: "公益的不稳定是常态。\n接口本身的问题请找提供接口的那一方。\n作者和群友也是为爱发电，但是大家并不是专业的。",
         icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4ac.png",
         color: "bg-slate-50 text-slate-700"
     },
@@ -135,7 +136,7 @@ const FAQ_DATA = [
         q: "11. 点聊天输入框没反应 / 键盘唤不起来？",
         supportAnswer: "询问是否在导入美化后发生。先试默认气泡和关闭该角色聊天背景。若考虑「外观 → 聊天界面 → 还原白框美化」，先说明它会重置全局和所有角色的白框 CSS，让用户决定是否保留自己的搭配。",
         reason: "多半是随备份一起导入的美化在捣乱：白框自定义 CSS、气泡主题或聊天背景把输入框盖住/禁用了。这类数据跟着备份走，所以重启、重新导入备份都没用，而全新页面（没导数据）反而正常。",
-        solution: "按顺序排查：\n1. 【外观】→【聊天界面】→ **还原白框美化**（一键清掉全局和所有角色的白框 CSS）。\n2. 点顶部角色名 → 把「气泡样式」换回默认。\n3. 关掉该角色的聊天背景图。\n4. 还不行：换个浏览器（如 Safari）打开同一链接导入备份试试；仍复现请把备份 JSON 按第 7 条发给作者。",
+        solution: "按顺序排查：\n1. 【外观】→【聊天界面】→ **还原白框美化**（一键清掉全局和所有角色的白框 CSS）。\n2. 点顶部角色名 → 把「气泡样式」换回默认。\n3. 关掉该角色的聊天背景图。\n4. " + (IS_IOS_PACKAGE ? "仍复现请把备份 JSON 按第 7 条发给作者。" : "还不行：换个浏览器（如 Safari）打开同一链接导入备份试试；仍复现请把备份 JSON 按第 7 条发给作者。"),
         icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2328.png",
         color: "bg-teal-50 text-teal-700"
     }
@@ -281,7 +282,12 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     },
 ];
 
-const helpDeskKnowledge = buildHelpDeskKnowledge(FAQ_DATA, CHANGELOG_ENTRIES);
+// iOS 包不显示提到包里没有的功能（小红书、网易云、彼方邮局与全服写诗）的更新说明（docs/ios-package.md）。
+// 说明页是和网页版共用的静态文件，没法只删其中几句，所以整条隐藏。
+const IOS_HIDDEN_CHANGELOG_SRC = new Set(['2026-11-24', '2026-8-3', '2026-7-10', '2026-6-21', '2026-6-5', '2026-5-27', '2026-5-17', '2026-4'].map(date => `changelogs/${date}.html`));
+const VISIBLE_CHANGELOG_ENTRIES = IS_IOS_PACKAGE ? CHANGELOG_ENTRIES.filter(entry => !IOS_HIDDEN_CHANGELOG_SRC.has(entry.src)) : CHANGELOG_ENTRIES;
+
+const helpDeskKnowledge = buildHelpDeskKnowledge(FAQ_DATA, VISIBLE_CHANGELOG_ENTRIES);
 
 type Tab = 'faq' | 'changelog' | 'support';
 
@@ -295,7 +301,7 @@ const FAQApp: React.FC = () => {
             const target = sessionStorage.getItem(FAQ_TARGET_SECTION_KEY);
             if (target) {
                 sessionStorage.removeItem(FAQ_TARGET_SECTION_KEY);
-                const entry = CHANGELOG_ENTRIES.find(e => e.id === target);
+                const entry = VISIBLE_CHANGELOG_ENTRIES.find(e => e.id === target);
                 if (entry) {
                     setTab('changelog');
                     setActiveChangelog(entry);
@@ -441,7 +447,7 @@ const FAQApp: React.FC = () => {
                     </div>
 
                     <div className="space-y-3">
-                        {CHANGELOG_ENTRIES.map((entry) => (
+                        {VISIBLE_CHANGELOG_ENTRIES.map((entry) => (
                             <button
                                 key={entry.id}
                                 onClick={() => setActiveChangelog(entry)}

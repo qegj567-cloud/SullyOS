@@ -103,3 +103,47 @@ it('shows every structured section checked by default and submits only the autho
   expect(Object.keys(mocks.request.mock.calls[0][1].body.package.parts).sort()).toEqual(['bubbles','css','sound']);expect(value).toEqual(original);
  }finally{await ui.close();}
 });
+
+it('confirms withdrawal, supports cancellation, and sends the exact pending revision',async()=>{
+ const item={id:'work',kind:'chat-decoration',status:'pending',metadata:{name:'待审作品'},latestRevision:'r2',pendingRevision:'r2',publishedRevision:'r1',shareCode:'S-123456789ABC'};
+ const listing={submissions:[item],offset:0,total:1,pageSize:12,nextOffset:null};
+ mocks.request.mockResolvedValue(listing);const ui=await mount(async()=>pack());
+ try{
+  await ui.click('我的提交');mocks.request.mockClear();await ui.click('撤回本次提交');
+  expect(document.querySelector('dialog')?.textContent).toContain('已上线版本和原分享码继续保留');expect(mocks.request).not.toHaveBeenCalled();
+  await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='取消')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+  expect(mocks.request).not.toHaveBeenCalled();expect(ui.host.textContent).toContain('人工审核中');
+  await ui.click('撤回本次提交');
+  mocks.request.mockResolvedValueOnce({withdrawn:true}).mockResolvedValueOnce({...listing,submissions:[{...item,status:'withdrawn',pendingRevision:null}]});
+  await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='确认撤回')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+  expect(mocks.request).toHaveBeenNthCalledWith(1,'/submissions/work/withdraw',{method:'POST',token:'test-token',body:{expectedRevision:'r2'}});
+  expect(ui.host.textContent).toContain('已撤回');expect(ui.host.textContent).toContain('S-123456789ABC');expect(ui.host.textContent).not.toContain('撤回本次提交');
+ }finally{await ui.close();}
+});
+it('shows withdrawal conflicts and refreshes rather than pretending to have withdrawn',async()=>{
+ const item={id:'work',kind:'chat-decoration',status:'pending',metadata:{name:'待审作品'},latestRevision:'r2',pendingRevision:'r2'};
+ const listing={submissions:[item],offset:0,total:1,pageSize:12,nextOffset:null};mocks.request.mockResolvedValue(listing);const ui=await mount(async()=>pack());
+ try{
+  await ui.click('我的提交');await ui.click('撤回本次提交');
+  mocks.request.mockRejectedValueOnce(Error('这份提交已处理')).mockResolvedValueOnce({...listing,submissions:[{...item,status:'approved',pendingRevision:null}]});
+  await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='确认撤回')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+  expect(document.querySelector('dialog [role=alert]')?.textContent).toBe('这份提交已处理');expect(ui.host.textContent).toContain('审核通过');expect(ui.host.querySelector('article .beauty-status')?.textContent).toBe('审核通过');
+ }finally{await ui.close();}
+});
+
+it('allows the same local original to be resubmitted after withdrawal',async()=>{
+ const {beautyFingerprint}=await import('./beautySourceBinding');
+ const value=pack(),fingerprint=await beautyFingerprint(value,'chat-decoration');
+ const item={id:'work',kind:'chat-decoration',status:'withdrawn',metadata:{name:'奶油气泡',credit:'测试作者',platforms:['糯米机美化群'],contact:'',allowRemix:true,allowRedistribute:true,bugFeedback:'welcome',message:'',exportVersion:'test'},latestRevision:'r2',pendingRevision:null};
+ const listing={submissions:[item],offset:0,total:1,pageSize:12,nextOffset:null};
+ mocks.assets.set('beauty_binding_test-author_work',JSON.stringify({sourceId:'stable',kind:'chat-decoration',fingerprint,revision:'r2'}));
+ mocks.request.mockResolvedValue(listing);const ui=await mount(async()=>value,'stable',async()=>value);
+ try{
+  await ui.click('我的提交');await ui.click('一键更新');
+  await vi.waitFor(async()=>{await act(async()=>{});expect(document.querySelector('dialog')).not.toBeNull();});
+  mocks.request.mockResolvedValueOnce({id:'work',revision:'r3'}).mockResolvedValueOnce({...listing,submissions:[{...item,status:'pending',pendingRevision:'r3',latestRevision:'r3'}]});
+  await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='提交审核')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+  expect(mocks.request).toHaveBeenCalledWith('/submissions/work',expect.objectContaining({body:expect.objectContaining({expectedRevision:'r2'})}));
+  expect(ui.host.querySelector('article .beauty-status')?.textContent).toBe('人工审核中');
+ }finally{await ui.close();}
+});

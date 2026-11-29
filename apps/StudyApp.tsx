@@ -24,38 +24,10 @@ type KatexLike = {
 
 let katexPromise: Promise<KatexLike> | null = null;
 
-const loadScript = (src: string): Promise<void> => new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[data-src=\"${src}\"]`) as HTMLScriptElement | null;
-    if (existing) {
-        if ((existing as any).dataset.loaded === 'true') {
-            resolve();
-            return;
-        }
-        existing.addEventListener('load', () => resolve(), { once: true });
-        existing.addEventListener('error', () => reject(new Error(`load failed: ${src}`)), { once: true });
-        return;
-    }
-
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    script.dataset.src = src;
-    script.onload = () => {
-        script.dataset.loaded = 'true';
-        resolve();
-    };
-    script.onerror = () => reject(new Error(`load failed: ${src}`));
-    document.head.appendChild(script);
-});
-
-const loadKatex = async (): Promise<KatexLike> => {
-    if (!katexPromise) {
-        katexPromise = loadScript('https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js').then(() => {
-            const katex = (window as any).katex as KatexLike | undefined;
-            if (!katex) throw new Error('KaTeX 加载失败');
-            return katex;
-        });
-    }
+const loadKatex = (): Promise<KatexLike> => {
+    // 样式连同字体一起随包懒加载；katex 0.16.11 不带类型声明
+    // @ts-expect-error
+    katexPromise ??= Promise.all([import('katex'), import('katex/dist/katex.min.css')]).then(([mod]) => mod.default as KatexLike);
     return katexPromise;
 };
 
@@ -409,7 +381,7 @@ const StudyApp: React.FC = () => {
 
     useEffect(() => {
         loadKatex().then(setKatexRenderer).catch(() => {
-            // KaTeX is optional in dev if dependency is absent
+            // 加载失败时公式退回显示原始 LaTeX
         });
         // Load study-specific settings from localStorage
         try {

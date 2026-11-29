@@ -7,6 +7,7 @@
  */
 
 import { VRRoomId } from '../../types';
+import { packageHas } from '../iosPackage';
 
 export interface VRRoomDef {
     id: VRRoomId;
@@ -111,6 +112,13 @@ export const VR_ROOMS: VRRoomDef[] = [
 
 export const getRoom = (id: VRRoomId): VRRoomDef =>
     VR_ROOMS.find(r => r.id === id) || VR_ROOMS[0];
+
+/**
+ * 这份构建里有没有这个房间。iOS 安装包不带邮局和信号坠落处（用户之间互相可见的内容，见 docs/ios-package.md）：
+ * 房间池、入口和后端请求都按它判断。角色已勾选的排除项、本地信件与诗的记录原样保留。
+ */
+export const vrRoomInPackage = (id: VRRoomId): boolean =>
+    id === 'postoffice' ? packageHas('postOffice') : id === 'signal' ? packageHas('signalPoetry') : true;
 
 /** 默认自主登入间隔（分钟）= 2 小时 */
 export const VR_DEFAULT_INTERVAL_MIN = 120;

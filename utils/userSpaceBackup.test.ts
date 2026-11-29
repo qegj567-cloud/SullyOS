@@ -79,7 +79,7 @@ it('restores the companion selections and regional video profiles from an all-us
 describe('companion experience backup round trips', () => {
     it('合并后的立绘管理仍沿用原数据：整合导出恢复背景、默认立绘、皮肤、自定义情绪和共享图片', async () => {
         const ref = await putSharedImage(new Blob(['date-artwork-roundtrip'], { type: 'image/png' }));
-        const original = { id: 'date-artwork', name: '立绘备份', memories: [], dateBackground: ref,
+        const original = { id: 'date-artwork', name: '立绘备份', memories: [], dateBackground: 'https://example.com/scene.jpg', dateEntryBackground: ref,
             sprites: { normal: ref, chibi: ref }, customDateSprites: ['excited'], activeSkinSetId: 'winter',
             dateSkinSets: [{ id: 'winter', name: '冬装', sprites: { excited: ref, happy: 'https://example.com/happy.png' } }] };
         for (const scope of ['current', 'all'] as const) {
@@ -91,6 +91,30 @@ describe('companion experience backup round trips', () => {
             expect(await DB.getCharacter(original.id)).toMatchObject(original);
             expect(await (await DB.getBlobAsset(ref.slice(8)))!.text()).toBe('date-artwork-roundtrip');
         }
+    });
+    it('入口背景的链接随文字迁入，本地上传随媒体包补回匹配角色', async () => {
+        const db = await openSpaceDB('default');
+        const image = await putSharedImage(new Blob(['entry-file'], { type: 'image/png' }));
+        const url = 'https://example.com/entry.jpg';
+        const roles = [{ id: 'local', name: '本地图', dateEntryBackground: image }, { id: 'link', name: '链接图', dateEntryBackground: url }];
+        await commitSpaceRows(db, { characters: roles }, true);
+        const text = await openBackupZip(await exportUserSpaces('text_only', 'current'));
+        try {
+            const [space] = await importUserSpaces(text, false, { asNewUsers: true });
+            const imported = await readSpaceStore(await openSpaceDB(space.id), 'characters');
+            expect(imported.find(row => row.name === '链接图')?.dateEntryBackground).toBe(url);
+            expect(imported.find(row => row.name === '本地图')?.dateEntryBackground).toBe('');
+        } finally { await text.close(); }
+        const media = await openBackupZip(await exportUserSpaces('media_only', 'current'));
+        try {
+            await commitSpaceRows(db, { characters: [{ id: 'local', name: '保留本地名字' }, { id: 'other', name: '其他角色' }] }, true);
+            await DB.deleteBlobAsset(image.slice(8));
+            await importUserSpaces(media);
+            expect(await DB.getCharacter('local')).toMatchObject({ name: '保留本地名字', dateEntryBackground: image });
+            expect(await (await DB.getBlobAsset(image.slice(8)))!.text()).toBe('entry-file');
+            expect(await DB.getCharacter('link')).toBeFalsy();
+            expect((await DB.getCharacter('other'))?.dateEntryBackground).toBeUndefined();
+        } finally { await media.close(); }
     });
     const role = {
         id: 'date-backup', name: '陪伴备份', memories: [],

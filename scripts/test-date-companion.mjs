@@ -28,6 +28,7 @@ try {
     await page.getByRole('button', { name: '场景与微调', exact: true }).click();
     await page.getByRole('button', { name: '直球偏爱', exact: true }).click();
     await page.getByLabel('陪伴场景描述').fill('本场在书房坐一会儿。');
+    await page.getByLabel('自定义补充').fill('每次见面的对白请简短。');
     assert.equal(await page.locator('[data-default-style]').textContent(), 'cinematic');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: join(output, 'entry-expanded.png'), fullPage: true });
@@ -67,12 +68,20 @@ try {
     await page.screenshot({ path: join(output, 'reading.png'), fullPage: true });
     await page.getByRole('button', { name: '测试挂起', exact: true }).click();
     await page.getByRole('button', { name: '测试恢复', exact: true }).click();
+    await page.getByRole('button', { name: '打开见面菜单', exact: true }).click();
+    await page.getByRole('button', { name: '布置场景', exact: true }).click();
+    assert.equal(await page.getByLabel('自定义补充', { exact: true }).inputValue(), '每次见面的对白请简短。');
+    await page.getByRole('button', { name: '展开自定义补充' }).click();
+    await page.getByLabel('展开编辑自定义补充').fill('请留一点安静的空间。');
+    await page.getByRole('button', { name: '完成', exact: true }).click();
+    await page.getByRole('button', { name: '返回', exact: true }).click();
     if (!(await page.getByLabel('见面输入', { exact: true }).count())) await page.getByRole('button', { name: '展示输入框', exact: true }).click();
     await page.getByRole('button', { name: '继续', exact: true }).click();
     await page.getByText('Typing...', { exact: true }).waitFor({ state: 'hidden' });
     assert.equal(requests.length, 3);
     assert.match(JSON.stringify(requests[2].messages), /轻快幽默/);
     assert.match(JSON.stringify(requests[2].messages), /本场在书房坐一会儿/);
+    assert.match(JSON.stringify(requests[2].messages), /请留一点安静的空间/);
     assert.equal(await page.locator('[data-default-style]').textContent(), 'cinematic');
     await page.getByRole('button', { name: '打开见面菜单', exact: true }).click();
     await page.getByRole('button', { name: '离开', exact: true }).click();
@@ -82,6 +91,8 @@ try {
     await page.locator('[data-style-id="plain"]').click();
     await page.getByRole('button', { name: '场景与微调', exact: true }).click();
     assert.equal(await page.getByLabel('陪伴场景描述').inputValue(), '');
+    assert.equal(await page.getByLabel('自定义补充').inputValue(), '请留一点安静的空间。');
+    await page.getByLabel('自定义补充').fill('每场都多写一点动作。');
     await page.getByRole('button', { name: '设为角色默认', exact: true }).click();
     assert.equal(await page.locator('[data-default-style]').textContent(), 'cinematic');
     await page.getByRole('button', { name: '确认覆盖角色默认体验', exact: true }).click();
@@ -89,8 +100,16 @@ try {
     await page.waitForFunction(async () => {
         const { DB } = await import('/utils/db.ts');
         const saved = await DB.getCharacter('fixture-date-companion');
-        return saved?.dateStyleConfig?.style === 'plain' && saved.dateStyleConfig.pov === 'first-you';
+        return saved?.dateStyleConfig?.style === 'plain' && saved.dateStyleConfig.pov === 'first-you' && saved.dateStyleConfig.extra === '每场都多写一点动作。';
     });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '返回', exact: true }).click();
+    await page.getByText('林间', { exact: true }).click();
+    await page.getByRole('button', { name: '场景与微调', exact: true }).click();
+    assert.equal(await page.getByLabel('自定义补充').inputValue(), '每场都多写一点动作。');
+    await page.getByLabel('自定义补充').fill('');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(async () => (await (await import('/utils/db.ts')).DB.getCharacter('fixture-date-companion')).dateStyleConfig.extra === '');
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ passed: true, requests: requests.length, viewport: '390x844', longLine: bounds, screenshots: output }));
 } catch (error) {
