@@ -41,7 +41,7 @@ import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
 import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../utils/samplingParamCompat';
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
-import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
+import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateWidgetInstanceImages, stripInlineWidgetInstanceImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
@@ -3101,6 +3101,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     // 恢复不含桌面坐标布局的旧备份时，让备份里的图标顺序生效，别被本机已有的坐标布局盖住（判断条件见 utils/launcherLayout.ts）
     updates = resetLayoutsForLegacyOrder(updates);
     stopBeautyForThemeChange(updates);
+    // 照片组件实例的图：从预设、备份带进来的 data: 先转成令牌（为什么不能像槽位图那样只在写 localStorage 时剥，见 migrateWidgetInstanceImages）。
+    // 只在真有要转的值时才 await，平时的组件设置改动照旧同步进 state。
+    if (updates.launcherWidgetInstances && stripInlineWidgetInstanceImages(updates.launcherWidgetInstances) !== updates.launcherWidgetInstances) {
+        updates = { ...updates, launcherWidgetInstances: await migrateWidgetInstanceImages(updates.launcherWidgetInstances) };
+    }
     const { wallpaper, lockWallpaper, launcherWidgetImage, launcherWidgets, desktopDecorations, customFont, ...styleUpdates } = updates;
     // Legacy slots are banned — never let them enter state, regardless of caller intent.
     const sanitizedWidgets = launcherWidgets !== undefined
@@ -3203,6 +3208,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
         lsTheme.launcherWidgets = cleanWidgets;
     }
+    // 照片组件实例的图上面已转成令牌，这里兜底：state 里万一还有 data: / blob:，也不落 localStorage
+    lsTheme.launcherWidgetInstances = stripInlineWidgetInstanceImages(lsTheme.launcherWidgetInstances);
 
     // Strip data URIs from desktop decorations for LS
     if (lsTheme.desktopDecorations) {
@@ -3940,6 +3947,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           sanitizedPresetTheme.launcherWidgets = Object.keys(persistedWidgets).length > 0 ? persistedWidgets : undefined;
       }
+      // 照片组件实例的图：预设整份替换主题，实例连同图一起换成预设里的；还压着的 data: 先转成令牌。
+      // 实例图不放进上面的槽位表：那张表只认四个固定槽位，多出来的键会被丢掉，assets 也只落这四个。
+      if (sanitizedPresetTheme.launcherWidgetInstances) {
+          sanitizedPresetTheme.launcherWidgetInstances = await migrateWidgetInstanceImages(sanitizedPresetTheme.launcherWidgetInstances);
+      }
       // 壁纸改存 Blob：把预设里的指针（blobref 令牌 / 旧 data:）落库并解析成 objectURL 再进 state。
       if (sanitizedPresetTheme.wallpaper !== undefined && typeof sanitizedPresetTheme.wallpaper === 'string') {
           const legacyWallpaper = isLegacyDefaultWallpaper(sanitizedPresetTheme.wallpaper);
@@ -3970,6 +3982,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           lsTheme.launcherWidgets = cleanWidgets;
       }
+      lsTheme.launcherWidgetInstances = stripInlineWidgetInstanceImages(lsTheme.launcherWidgetInstances);
       if (lsTheme.desktopDecorations) {
           lsTheme.desktopDecorations = lsTheme.desktopDecorations.map((d: any) => ({
               ...d,

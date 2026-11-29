@@ -51,6 +51,8 @@ describe('桌面小组件图的 blobref 读写路径', () => {
     expect(widgetRegistrySource).toContain("imageTR: decorImageWidget('tr', true),");
     expect(widgetRegistrySource).toContain("imageWide: decorImageWidget('wide', false),");
     expect(widgetRegistrySource).toContain('image: SquareImageWidget,');
+    // 照片组件（每个实例一张图，config.image）也在下面的裸 <img> 计数范围里
+    expect(widgetRegistrySource).toContain('photo: PhotoWidget,');
     // 桌面上唯一的裸 <img> 是自由贴纸（内容是 data: / http，不是令牌）：Launcher.tsx 和 components/launcher/ 下所有组件合起来只有这一处
     expect(launcherWidgetSources.length).toBeGreaterThan(0);
     const bareImgCount = [launcherSource, ...launcherWidgetSources].reduce((count, source) => count + (source.match(/<img\b/g) || []).length, 0);

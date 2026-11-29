@@ -35,3 +35,11 @@ it('removes each desktop auxiliary section without dropping the base theme',()=>
  const result=selectBeautyShareContents(value,{icons:false,css:false,layout:false,bubbles:false,background:false,psyche:false,sound:false,schedule:false,journal:false,story:false});
  expect(result.theme).toEqual({wallpaper:'image'});expect(result.customIcons).toBeUndefined();expect(result.chatThemes).toBeUndefined();expect(result.chatLayout).toBeUndefined();
 });
+it('never ships photo widget images with a desktop submission',()=>{
+ const value={...pack,theme:{...pack.theme,launcherWidgetInstances:{'widget:photo#a1':{config:{image:'blobref:secret'}},'widget:chatPreview#b2':{config:{charId:'c1'}},'widget:broken':null}}};
+ const result=selectBeautyShareContents(value);
+ expect(JSON.stringify(result)).not.toContain('blobref:secret');
+ expect(result.theme.launcherWidgetInstances['widget:photo#a1']).toEqual({config:{}});
+ expect(result.theme.launcherWidgetInstances['widget:chatPreview#b2']).toEqual({config:{charId:'c1'}});
+ expect(value.theme.launcherWidgetInstances['widget:photo#a1'].config.image).toBe('blobref:secret');
+});

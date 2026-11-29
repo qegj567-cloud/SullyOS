@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import Modal from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import { useOS } from '../../context/OSContext';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { usePhotoPicker } from './widgets/PhotoWidget';
 import type { WidgetField, WidgetSize } from '../../utils/launcherWidgetKinds';
 
 type WidgetConfig = Readonly<Record<string, string>>;
@@ -43,10 +45,46 @@ const CharacterFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     );
 };
 
+/** 指定图片：存在 config.image（blobref 令牌）；移除就去掉这个键。 */
+const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
+    // 面板在 Modal 里，确认框要 portal 出去才不被裁住
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    // 选图、确认都要等一会儿，回来时按最新的 config 写
+    const latest = useRef({ config, onChange });
+    latest.current = { config, onChange };
+    const picker = usePhotoPicker(token => latest.current.onChange({ ...latest.current.config, image: token }));
+    const remove = async () => {
+        const confirmed = await requestConfirm({
+            title: '移除这张图片？',
+            message: '照片组件会变回空白，之后可以重新选一张。',
+            confirmText: '移除',
+        });
+        if (!confirmed) return;
+        const { image: _drop, ...rest } = latest.current.config;
+        latest.current.onChange(rest);
+    };
+    const button = 'flex-1 min-h-[44px] rounded-2xl text-sm font-bold active:scale-95 transition-transform';
+    return (
+        <div className="flex items-center gap-3">
+            <span className="w-16 h-16 shrink-0 rounded-2xl overflow-hidden bg-[#f6f2ec] flex items-center justify-center">
+                {config.image
+                    ? <TokenImg value={config.image} alt="当前图片" className="w-full h-full object-cover" />
+                    : <span className="text-[11px] text-[#8a7a66]">没有图</span>}
+            </span>
+            <button type="button" onClick={picker.open} className={`${button} bg-[#4b4136] text-white`}>选择图片</button>
+            {config.image && (
+                <button type="button" onClick={() => { void remove(); }} className={`${button} bg-[#fdeeee] text-[#a93232]`}>移除图片</button>
+            )}
+            {picker.input}
+            {confirmDialog}
+        </div>
+    );
+};
+
 /** 每种设置项的编辑器。没有登记的设置项不显示。 */
 const FIELD_EDITORS: Partial<Record<WidgetField, { label: string; Editor: React.ComponentType<FieldEditorProps> }>> = {
     character: { label: '角色', Editor: CharacterFieldEditor },
-    // image（照片组件选图）在这里登记：image: { label: '图片', Editor: 选图编辑器 },
+    image: { label: '图片', Editor: ImageFieldEditor },
 };
 
 /** 整理模式里一个组件实例的设置面板：尺寸、设置项和移除。 */

@@ -9,6 +9,7 @@ import TamagotchiHome from '../components/os/TamagotchiHome';
 import { trackEvent } from '../utils/analytics';
 import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import {
     LAUNCHER_GRID,
     addLayoutItem,
@@ -39,6 +40,7 @@ import { EMPTY_WIDGET_CONFIG } from '../components/launcher/widgetTypes';
 import { launcherWidgetComponent } from '../components/launcher/widgetRegistry';
 import { LauncherOverlayContext } from '../components/launcher/builtin/overlayHost';
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
+import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
 import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
 
 const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'));
@@ -68,6 +70,8 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
 }) => {
     const size = useMemo(() => ({ w, h }), [w, h]);
     const Widget = widgetKind !== undefined ? launcherWidgetComponent(widgetKind) : null;
+    // 1×1 的格子放不下左右两个 44px 按钮：有「设置」时只留它，删除在设置面板里
+    const showRemove = removable && !(configurable && w === 1 && h === 1);
     return (
         <div
             data-launcher-item={id}
@@ -85,7 +89,7 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
                     aria-label={`设置${widgetName}`}
                     onClick={e => { e.stopPropagation(); onSettings?.(id); }}>设置</button>
             )}
-            {Widget && editing && removable && (
+            {Widget && editing && showRemove && (
                 <button type="button" data-launcher-control className="launcher-widget-remove"
                     aria-label={`删除${widgetName}`}
                     onClick={e => { e.stopPropagation(); onRemove?.(id); }}>删除</button>
@@ -735,6 +739,22 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   // 正在设置的组件实例；它被移除或换了方向后找不到时面板自动关掉
   const settingsItem = layoutEditing && settingsId ? displayLayout.items.find(item => item.id === settingsId) : undefined;
   const settingsDef = settingsItem ? widgetKindDef(widgetKinds, settingsItem.id) : undefined;
+  const settingsOpen = !!settingsItem && !!settingsDef;
+
+  // Android 返回键、悬浮球「上一级」先关整理模式里的面板，不直接退出整理
+  useLocalBackHandler(() => {
+      if (settingsOpen) setSettingsId(null);
+      else if (galleryOpen) setGalleryOpen(false);
+      else return false;
+      return true;
+  }, 30, layoutEditing && (galleryOpen || settingsOpen));
+
+  /** 设置面板改了一个实例的设置。选图要等一会儿，按那时最新的主题写；期间实例被移除了就不写，免得把它加回桌面。 */
+  const updateWidgetConfig = (id: string, config: Record<string, string>) => {
+      const current = themeRef.current;
+      if (!isDefaultWidgetInstance(id) && !current.launcherWidgetInstances?.[id]) return;
+      void updateThemeRef.current(setWidgetConfigPatch(current, id, config));
+  };
 
   // 手游主题：整页换成二次元手游首页布局（独立组件自渲染），不走下面的默认/动森启动器。
   if (theme.skin === 'mobilegame') {
@@ -866,6 +886,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           border-radius: 1.35rem;
         }
       `}</style>
+      <LauncherWidgetCssStyle />
 
       {layoutEditing && (
           <div className="absolute top-[calc(var(--safe-top)+0.65rem)] left-4 right-4 z-50 flex items-center justify-between rounded-full px-3 py-2"
@@ -1031,7 +1052,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       {layoutEditing && (
           <div data-launcher-control>
               <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />
-              {settingsItem && settingsDef && (
+              {settingsOpen && (
                   <WidgetInstanceSheet
                       name={settingsDef.name}
                       sizes={widgetSizesFor(settingsDef, orientation)}
@@ -1040,7 +1061,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                       config={theme.launcherWidgetInstances?.[settingsItem.id]?.config ?? EMPTY_WIDGET_CONFIG}
                       removable={settingsDef.removable !== false}
                       onResize={size => resizeWidget(settingsItem.id, size)}
-                      onConfigChange={config => { void updateTheme(setWidgetConfigPatch(theme, settingsItem.id, config)); }}
+                      onConfigChange={config => updateWidgetConfig(settingsItem.id, config)}
                       onRemove={() => stableRemoveWidget(settingsItem.id)}
                       onClose={() => setSettingsId(null)}
                   />

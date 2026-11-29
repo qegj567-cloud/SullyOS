@@ -46,7 +46,7 @@
 //   assets 'icon_*'                  ← AppIconEditor
 //   assets 'widget_*'                ← 桌面小组件图上传（apps/Appearance.tsx 的 handleWidgetUpload）
 //   assets 'appearance_preset_*'     ← migrateAppearancePresetBlobRefs（字段清单复用同一函数，
-//     含内嵌的 chatThemes[] 六个字段；顺便扔掉死字段 launcherWidgetImage）
+//     含内嵌的 chatThemes[] 六个字段与照片组件各实例的 config.image；顺便扔掉死字段 launcherWidgetImage）
 //   assets 'room_custom_assets_list' ← RoomApp 自定义素材
 //   assets 'spark_user_bg' / 'spark_social_profile'.avatar ← 社交主页的背景与头像上传
 //   characters avatar                ← 角色资料页的头像上传（apps/Character.tsx）
@@ -921,6 +921,9 @@ function presetImageFields(preset: AppearancePreset): Array<string | undefined> 
         // 桌面小组件图：槽位键排序后展开，顺序才稳定
         ...Object.keys((preset.theme as any)?.launcherWidgets || {}).sort()
             .map(k => (preset.theme as any).launcherWidgets[k]),
+        // 照片组件各实例的图，同样按键排序
+        ...Object.keys(preset.theme?.launcherWidgetInstances || {}).sort()
+            .map(k => preset.theme.launcherWidgetInstances![k]?.config?.image),
     ];
     // 预设里内嵌的气泡主题：数组顺序就是预设里的顺序（稳定），每套按 user/ai 两侧 × 三张图展开
     for (const ct of preset.chatThemes || []) {

@@ -18,6 +18,7 @@ import CharStatusWidget from './widgets/CharStatusWidget';
 import BankMonthWidget from './widgets/BankMonthWidget';
 import AnniversaryWidget from './widgets/AnniversaryWidget';
 import TemplateWidget from './widgets/TemplateWidget';
+import PhotoWidget from './widgets/PhotoWidget';
 
 const LAUNCHER_WIDGET_COMPONENTS: Readonly<Record<string, LauncherWidgetComponent>> = {
     clock: ClockWidget,
@@ -34,6 +35,7 @@ const LAUNCHER_WIDGET_COMPONENTS: Readonly<Record<string, LauncherWidgetComponen
     charStatus: CharStatusWidget,
     bankMonth: BankMonthWidget,
     anniversary: AnniversaryWidget,
+    photo: PhotoWidget,
     // 新的内置组件在这里登记，写成 `kind: 组件`
 };
 

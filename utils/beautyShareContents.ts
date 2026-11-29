@@ -54,6 +54,9 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
   const parts=partsOf(pack), embeddedSound=parseWhiteboxSound(parts.css);
   if(pack?.type==='sully_appearance_preset'){
     if(selection.icons===false)delete pack.customIcons;
+    // 照片组件里是用户自己的照片，投稿时不带出去：组件留在桌面上，领取的人看到的是「没图」的占位
+    const instances=pack.theme?.launcherWidgetInstances;
+    if(instances&&typeof instances==='object')for(const instance of Object.values(instances) as any[])if(instance?.config&&typeof instance.config==='object')delete instance.config.image;
     if(selection.layout===false){delete pack.chatLayout;for(const key of Object.keys(pack.theme))if(isLayout(key))delete pack.theme[key];}
     for(const [key,field] of Object.entries(appearanceParts))if(key!=='css'&&selection[key]===false)delete pack.theme[field];
     if(selection.background===false)delete pack.theme.chatBackgroundStyle;
