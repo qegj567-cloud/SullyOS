@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import { buildModelPickerView } from '../../utils/modelPickerView';
 
 export default function ModelPicker({ availableModels, localModel, setLocalModel, confirmModelPicker }: {
@@ -14,6 +15,9 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                     <div className="flex gap-2">
                         <input
                             type="text"
+                            aria-label="手动输入模型名称"
+                            autoCapitalize="none"
+                            spellCheck={false}
                             value={localModel}
                             onChange={(e) => setLocalModel(e.target.value)}
                             placeholder="手动输入模型名称..."
@@ -28,15 +32,21 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                     </div>
                     {availableModels.length > 0 && (
                         <div className="relative">
+                            <MagnifyingGlass size={16} aria-hidden="true"
+                                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
+                                aria-label="搜索模型"
+                                autoCapitalize="none"
+                                spellCheck={false}
                                 value={modelFilter}
                                 onChange={(e) => setModelFilter(e.target.value)}
-                                placeholder={`🔍 搜索 ${availableModels.length} 个模型...`}
-                                className="w-full bg-slate-50 border border-slate-200/60 rounded-xl px-4 py-2 text-xs focus:outline-primary focus:bg-white transition-all"
+                                placeholder={`搜索 ${availableModels.length} 个模型…`}
+                                className="w-full bg-slate-50 border border-slate-200/60 rounded-xl pl-9 pr-9 py-2 text-xs focus:outline-primary focus:bg-white transition-all"
                             />
                             {modelFilter && (
                                 <button
+                                    aria-label="清空搜索"
                                     onClick={() => setModelFilter('')}
                                     className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs px-2"
                                 >
@@ -73,7 +83,7 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                                 </button>
                             );
                         }) : (
-                            <div className="text-center text-slate-400 py-8 text-xs">
+                            <div className="text-center text-slate-400 py-8 text-xs [overflow-wrap:anywhere]">
                                 {availableModels.length === 0
                                     ? '列表为空，可手动输入或点击"刷新模型列表"拉取'
                                     : `没有匹配 "${modelFilter}" 的模型`}

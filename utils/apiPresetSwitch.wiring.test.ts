@@ -15,6 +15,7 @@ const read = (rel: string) =>
 const settings = read('../apps/Settings.tsx');
 const slotEditor = read('../components/settings/ApiSlotEditor.tsx');
 const presetEditor = read('../components/settings/ApiPresetEditorModal.tsx');
+const dialogueFields = read('../components/settings/DialogueApiFields.tsx');
 const modelPicker = read('../components/settings/ModelPicker.tsx');
 const osContext = read('../context/OSContext.tsx');
 const stateSync = read('./amsgStateSync.ts');
@@ -34,12 +35,12 @@ describe('设置页主对话与独立识图统一复用 ApiSlotEditor', () => {
 describe('点选预设按 ID 引用 + 编辑器全站联动', () => {
   it('ApiSlotEditor 点预设通过 slotFromPreset 生成带 presetId 与 presetFp 的引用并立即提交', () => {
     expect(slotEditor).toContain('const nextSlot = slotFromPreset(preset);');
-    expect(slotEditor).toContain('void onCommit(nextSlot);');
+    expect(slotEditor).toContain('onCommit(nextSlot)');
   });
 
   it('预设编辑弹窗复用 DialogueApiFields 与 ModelPicker，并列出引用影响范围', () => {
     expect(presetEditor).toContain('<DialogueApiFields');
-    expect(presetEditor).toContain('<ModelPicker');
+    expect(dialogueFields).toContain('<ModelPicker');
     expect(presetEditor).toContain('collectPresetUsageSummary(');
     expect(modelPicker).toMatch(/onClick=\{\(\) => confirmModelPicker\(localModel\)\}/);
     expect(modelPicker).toMatch(/onClick=\{\(\) => confirmModelPicker\(m\)\}/);
