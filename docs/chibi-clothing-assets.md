@@ -1,5 +1,7 @@
 # Chibi 服装素材与版型
 
+正式衣橱按 `apps/room3d/chibi/approvedWardrobe.json` 加载 `public/room3d/wardrobe/` 的成品。下文的 `output/cardigan-controller/`、`output/sailor-school/` 和 `output/sailor-girl/` 是早期本机试穿、涂装和 Blender 制作目录。需要重现旧工作台时，可从提交 `816e0278` 取回这三个目录。用于后续制衣的 48 骨参考体仍在 `output/clothing-rebuild-0920/wardrobe-current-body.glb`。
+
 万圣节服装支持 [可选资源包](home-resource-packs.md)：未下载时预览置灰，点击服装／套装后确认下载模型、所有共用外链贴图与缩略图，再继续穿戴。完整包本地优先，下载阶段不解码，穿搭参数继续照常导出。
 
 万圣节专属衣柜按五套款式展示，选中后再选经典、黑白、绯红、月光配色；旧二十套参数继续兼容保存与分享。切换配色不重置版型。女巫帽在加载时以帽底中心放大到原始尺寸的 120%，用户的大小调整继续叠加。幽灵绿扣皮鞋的源模型有 189 个跨越左右脚中缝的三角面，加载副本在中缝切开并复制 UV/法线，两侧权重分别留在自己的腿上；不改源包或要求用户重下资源。五款鞋都有跨脚拉伸回归。
