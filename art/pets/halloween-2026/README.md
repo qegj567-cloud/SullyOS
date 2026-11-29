@@ -1,6 +1,6 @@
 # 水母、仓鼠与万圣节衣柜
 
-参考图通过内置 image_gen 生成，风格参考既有 pet_cat、pet_slime、pet_shark 缩略图。原图分别为 hamster-reference.png、jellyfish-reference.png。
+仓鼠和水母的建模参考图以作者的手绘稿为底稿，由 Codex 使用 image_gen 细化，风格参考既有 pet_cat、pet_slime、pet_shark 缩略图。提交给 Meshy 的细化图分别为 hamster-reference.png、jellyfish-reference.png。
 
 Meshy image-to-3d（meshy-6、无纹理、6000 目标三角面）真正生成两只模型；原始 GLB、任务 ID、图片及模型 SHA-256、额度记录在 meshy-ledger.json。各 20 积分，共 40；本次生成后余额 656。密钥仅从 MESHY_API_KEY 读取，不写入文件。
 
