@@ -18,6 +18,7 @@ import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import VoiceProviderCards from '../components/settings/VoiceProviderCards';
 import VoicePromptEditor from '../components/settings/VoicePromptEditor';
 import DialogueApiFields from '../components/settings/DialogueApiFields';
+import DemoModelRow from '../components/settings/DemoModelRow';
 import { pickDialogueApi } from '../utils/characterApi';
 import { isVisionApiReady } from '../utils/visionApi';
 import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from '../utils/llmEndpoint';
@@ -2828,6 +2829,7 @@ const Settings: React.FC = () => {
                   helperText="选择预设立即生效；修改预设会同时更新所有使用它的位置。"
                   meta={{ appId: 'settings', appName: '设置' }}
                 />
+                <DemoModelRow />
                 <p className="text-xs text-slate-500 leading-relaxed break-words pl-1">
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>

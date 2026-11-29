@@ -192,6 +192,13 @@ const BASIC_LINES = (ctx: Ctx) => [
     '这是假模型的回复，没有调用真实模型。',
 ];
 
+/** 应用内演示模式（utils/demoModel.ts）的回复：用户和审核人员看得到，不用测试术语。 */
+const DEMO_LINES = (ctx: Ctx) => [
+    `收到啦，你刚才说的是「${userWords(ctx.lastUser) || '你好'}」。`,
+    '这是演示模式的固定回复，不是 AI 生成的。',
+    '在「设置 → API 配置」里接入自己的模型服务后，就能真正聊起来了。',
+];
+
 const MULTI_PART = [
     '先说第一句。',
     '再说第二句，这句稍微长一点，用来看看推送和气泡在中等长度下的样子。',
@@ -251,6 +258,7 @@ interface ScenarioDef { describe: string; build: Build; /** 带参数的场景�
 
 export const SCENARIOS: Record<string, ScenarioDef> = {
     basic: { describe: '两行普通回复，带上用户最后一句', build: ctx => reply(ctx, BASIC_LINES(ctx).join('\n')) },
+    demo: { describe: '应用内演示模式的固定回复', build: ctx => reply(ctx, DEMO_LINES(ctx).join('\n')) },
     'side-effects': {
         describe: '所有副作用标签一次全出（不含回连标签；两种排程只在提示词教了时才带）',
         build: ctx => reply(ctx, Object.values(SIDE_EFFECT_TAGS)
