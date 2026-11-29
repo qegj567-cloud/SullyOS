@@ -48,3 +48,18 @@ it('Sully-11 的设置摘要写明当前平台：网页版、安卓安装包或 
         ios.on = false; native.mockRestore(); platform.mockRestore();
     }
 });
+
+it('Sully-11 的设置摘要带上应用锁的名单、开关人数和角色自己的两个开关，不带锁的对象', async () => {
+    const { APP_LOCKS_KEY, APP_LOCK_SETTINGS_KEY } = await import('./appLock');
+    localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: ['vrworld'], chat: true, chatAlsoCall: true }));
+    localStorage.setItem(APP_LOCKS_KEY, JSON.stringify([
+        { kind: 'app', targetId: 'PRIVATE_TARGET', byCharId: 'a', until: Date.now() + 60_000, at: Date.now() },
+        { kind: 'app', targetId: 'PRIVATE_TARGET', byCharId: 'b', until: Date.now() - 60_000, at: Date.now() - 120_000 },
+    ]));
+    const characters = [{ id: 'a', name: 'PRIVATE_NAME', appLockEnabled: true }, { id: 'b', name: 'PRIVATE_NAME' }] as CharacterProfile[];
+    const result = await readHelpDeskSettings({ ...os, characters }, { ...characters[0], appLockProactive: true });
+    expect(result).toMatchObject({ 应用锁: { 可被锁的App数: 1, 联系人聊天窗口: true, 同时拦电话: true, 同时拦见面: false, 允许上锁的角色数: 1, 正在生效的锁数: 1 } });
+    expect(result.指定角色设置).toMatchObject({ 应用锁: { 允许上锁: true, 允许主动上锁: true } });
+    expect(JSON.stringify(result)).not.toContain('PRIVATE');
+    localStorage.clear();
+});

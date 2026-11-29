@@ -96,6 +96,7 @@ import {
 import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClock';
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
+import { getAppLockPromptContext } from './appLockPromptContext';
 import { readAwayAnchorInfo } from './awayMessagePrompt';
 import { resolveBlobRefsDeep } from './blobRef';
 import {
@@ -1254,6 +1255,11 @@ export const buildFirePack = async (
         songPool: buildSongPool(char).map((s) => ({ id: s.id, name: s.name, artists: s.artists })),
       }
     : null;
+  // 应用内锁：教学是稳定内容，烤进模板；锁只存显示名和到期时刻，剩余时长由 worker 到点渲染
+  // （见 AmsgFirePack.appLocks）。素材与本地私聊取自同一处。
+  const appLock = templateStub ? null : getAppLockPromptContext(char, Date.now());
+  const appLockTeaching = appLock?.teaching ?? '';
+  const appLocks: AmsgFirePack['appLocks'] = appLock?.locks ?? undefined;
   const legacyHint = buildLegacyStyleProactiveHint(userProfile.name || '对方', timeAware);
   // 前台每轮都注入的时差说明（「你身处 X 时区……对方可能在不同时区」）。它是静态文案、
   // 不随时间变，所以打包时就烤进模板；到点由 AMSG_SLOT_USER_CLOCK 补上「对方那边现在
@@ -1341,7 +1347,7 @@ export const buildFirePack = async (
     ...(recallHint ? [recallHint] : []),
     '',
     '【角色系统设定】',
-    systemPrompt + outputStyle.prompt,
+    systemPrompt + appLockTeaching + outputStyle.prompt,
     `（注意：上面角色设定里的情绪、印象等状态是最近一次聊天时的快照。${timeAware ? '此刻的时间、你正在做什么' : '你此刻正在做什么'}，以下方「当前时刻补充」为准。）`,
     '',
     '【最近对话上下文】',
@@ -1408,6 +1414,7 @@ export const buildFirePack = async (
     // 「此刻在做什么」也带原始素材：整天的作息表 + 歌单抽样池，worker 到点按 tzId
     // 挑当前时段。烤成文字的话，凌晨三点触发时角色会说「我在健身房呢」。
     scene,
+    ...(appLocks ? { appLocks } : {}),
     awayAnchor,
     // 与 buildCoreContext 写进「互动对象」段的是同一份（角色专属用户资料优先）。
     userBioLength: (resolveCharacterUser(userProfile, char).bio || '无').length,

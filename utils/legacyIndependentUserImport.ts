@@ -9,6 +9,7 @@ import { canMigrateLocalKey } from './independentUserImport';
 import { importUserSpaces, type ImportUserSpacesOptions } from './userSpaceBackup';
 import { STORY_THEATER_APPEARANCE_STORAGE_KEY } from './storyTheaterBackup';
 import { USAGE_REMINDER_KEY } from './usageReminder';
+import { APP_LOCK_SETTINGS_KEY } from './appLock';
 import { restoreDecorationMedia } from './decorationMediaBackup';
 import { createLocalId } from './localId';
 
@@ -152,6 +153,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         chatTranslateSourceLang: 'chat_translate_source_lang', chatTranslateTargetLang: 'chat_translate_lang',
         chatArchivePrompts: 'chat_archive_prompts', chatActiveArchivePromptId: 'chat_active_archive_prompt_id',
         characterRefinePrompts: 'character_refine_prompts', characterActiveRefinePromptId: 'character_active_refine_prompt_id',
+        appLockSettings: APP_LOCK_SETTINGS_KEY,
     };
     for (const [field, key] of Object.entries(localFields)) {
         const value = (data as any)[field]; put(key, value, !!value && typeof value === 'object');

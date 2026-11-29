@@ -227,3 +227,50 @@ describe('审查补丁', () => {
     expect(old.template).not.toContain('AMSG_NOTICES');
   });
 });
+
+// 应用内锁在定时主动消息里：教学打包时烤进模板，锁只存显示名和到期时刻，剩余时长由 worker 到点渲染
+// （docs/app-lock.md「角色看到什么」）。判定与本地私聊同一份：没开 appLockEnabled 的不教也不带。
+describe('fire_pack 的应用内锁', () => {
+  const T = Date.now();
+  beforeEach(() => {
+    localStorage.setItem('os_app_lock_settings_v1', JSON.stringify({ apps: ['vrworld'], chat: true }));
+    localStorage.setItem('os_app_locks_v1', JSON.stringify([
+      { kind: 'app', targetId: 'vrworld', byCharId: 'char-p', until: T + 30 * 60_000, at: T },
+      { kind: 'chat', targetId: 'char-p', byCharId: 'char-p', until: T + 10 * 60_000, at: T },
+      { kind: 'app', targetId: 'vrworld', byCharId: 'someone-else', until: T + 90 * 60_000, at: T },
+      { kind: 'app', targetId: 'vrworld', byCharId: 'char-p', until: T - 60_000, at: T - 120_000 },
+    ]));
+  });
+  afterEach(() => { localStorage.clear(); });
+
+  it('开了开关：模板带教学，包里带这个角色没到期的锁的原始数据', async () => {
+    const built = await pack(baseChar({ appLockEnabled: true }));
+    expect(built.template).toContain('[[ACTION:LOCK | app | 彼方 |');
+    expect(built.template).toContain('只有对方明确要你帮忙锁的时候才上锁');
+    // 状态不烤进模板，到点才渲染
+    expect(built.template).not.toContain('你设下的锁');
+    expect(built.appLocks).toEqual([
+      { label: '彼方', until: T + 30 * 60_000 },
+      { label: '你和对方的这个聊天窗口', until: T + 10 * 60_000 },
+    ]);
+  });
+
+  it('允许主动上锁时教学跟着换口径', async () => {
+    const built = await pack(baseChar({ appLockEnabled: true, appLockProactive: true }));
+    expect(built.template).toContain('你可以按情况自己决定');
+  });
+
+  it('没开开关：不教，也不带锁', async () => {
+    const built = await pack(baseChar());
+    expect(built.template).not.toContain('ACTION:LOCK');
+    expect(built).not.toHaveProperty('appLocks');
+  });
+
+  it('名单清空、自己也没有锁：不教也不带（同本地私聊）', async () => {
+    localStorage.setItem('os_app_lock_settings_v1', JSON.stringify({ apps: [], chat: false }));
+    localStorage.setItem('os_app_locks_v1', '[]');
+    const built = await pack(baseChar({ appLockEnabled: true }));
+    expect(built.template).not.toContain('ACTION:LOCK');
+    expect(built).not.toHaveProperty('appLocks');
+  });
+});

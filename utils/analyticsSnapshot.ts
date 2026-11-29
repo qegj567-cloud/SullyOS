@@ -54,6 +54,7 @@ import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
+import { readAppLockSettings } from './appLock';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -507,6 +508,19 @@ export function cloudGenSnapshotValue(global: FeatureSources['amsg2Global']): st
  * 纯函数 + 直接读 localStorage 两种来源都有：能同步读到的（MCP、点单、QQ 桥、
  * 自习室）在这里自己读，OSContext 只需要传它 state 里那几份。
  */
+/**
+ * 应用锁的配置漏斗。可锁名单和角色开关两边都有才锁得了东西，卡在哪一边要修的引导不同，所以不压成开 / 关。
+ * 「可主动上锁」只算两个开关都开着的角色：主动开关在总开关关着时不起作用。
+ */
+function appLockStage(characters: CharacterProfile[]): string {
+    const settings = readAppLockSettings();
+    const listed = settings.apps.length > 0 || settings.chat;
+    const enabled = characters.filter(c => c.appLockEnabled === true);
+    if (!enabled.length) return listed ? '有名单没开角色' : '没配';
+    if (!listed) return '开了角色名单空';
+    return enabled.some(c => c.appLockProactive === true) ? '可主动上锁' : '仅应要求';
+}
+
 export function collectFeatureFlags(src: FeatureSources): Record<string, string> {
     const rt = src.realtimeConfig;
     const mcpServers = loadMcpServers();
@@ -616,6 +630,9 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         单独关了即时对话的角色数: bucketFewCount(
             amsg2ActiveChars.filter((ch) => ch.activeMsg2Config?.instantChatEnabled === false).length,
         ),
+
+        // ── 应用锁 ──
+        应用锁: appLockStage(src.characters),
     };
 }
 

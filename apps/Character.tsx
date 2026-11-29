@@ -1614,6 +1614,33 @@ ${isInitialGeneration ? `
 
                            </CharacterSettingsSection>
 
+                           <CharacterSettingsSection title="应用锁" summary={formData.appLockEnabled ? '已开启' : '未开启'}>
+                           {/* 应用锁：允许上锁 + 允许主动上锁（docs/app-lock.md）；能锁哪些在设置页的名单里选 */}
+                           <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 space-y-3">
+                               <p className="text-[11px] text-slate-400 leading-relaxed">可锁的范围在「设置 › 应用锁」里选。</p>
+                               <div className="border-t border-slate-100 pt-3 flex items-center justify-between gap-3">
+                                   <p className="text-xs font-bold text-slate-700">允许 TA 上锁</p>
+                                   <button
+                                       aria-label="允许 TA 上锁"
+                                       onClick={() => { handleChange('appLockEnabled', !formData.appLockEnabled); trackEvent('开启角色应用锁', { state: formData.appLockEnabled ? 'off' : 'on' }); }}
+                                       className={`w-12 h-7 rounded-full transition-colors relative shrink-0 ${formData.appLockEnabled ? 'bg-primary' : 'bg-slate-200'}`}
+                                   >
+                                       <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${formData.appLockEnabled ? 'translate-x-5' : 'translate-x-0.5'}`}></div>
+                                   </button>
+                               </div>
+                               <div className={`border-t border-slate-100 pt-3 flex items-center justify-between gap-3 ${formData.appLockEnabled ? '' : 'opacity-40 pointer-events-none'}`}>
+                                   <p className="text-xs font-bold text-slate-700">允许 TA 主动上锁</p>
+                                   <button
+                                       aria-label="允许 TA 主动上锁"
+                                       onClick={() => { handleChange('appLockProactive', !formData.appLockProactive); trackEvent('开启角色主动上锁', { state: formData.appLockProactive ? 'off' : 'on' }); }}
+                                       className={`w-12 h-7 rounded-full transition-colors relative shrink-0 ${formData.appLockProactive ? 'bg-primary' : 'bg-slate-200'}`}
+                                   >
+                                       <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${formData.appLockProactive ? 'translate-x-5' : 'translate-x-0.5'}`}></div>
+                                   </button>
+                               </div>
+                           </div>
+                           </CharacterSettingsSection>
+
                            <CharacterSettingsSection title="角色语音音色" summary={formData.voiceProfile?.voiceName || '音色与合成参数'}>
                            <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 space-y-3">
                                <div className="flex items-center justify-between">

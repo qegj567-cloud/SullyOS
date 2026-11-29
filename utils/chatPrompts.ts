@@ -41,6 +41,8 @@ import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
 import { voiceLanguagePromptLabel } from './voiceLanguage';
 import { normalizeVoiceTags } from './sanitize';
+import { buildAppLockStatus } from './appLockPrompt';
+import { getAppLockPromptContext } from './appLockPromptContext';
 
 // 语音格式指导按当前 TTS 服务商二选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
 // 用鱼声则注入鱼声版（去掉 MiniMax 专属标记，改用标点 / 省略号控制停顿）。
@@ -646,6 +648,19 @@ ${groupLogStr}\n`;
             console.error('Failed to inject music atmosphere:', e);
         }
 
+        // 应用内锁：只给私聊。群聊、家园、彼方、见面这些场景的回复没人解析锁标签，教了就是空头支票；
+        // 主动消息模板不烤，锁的剩余时长由 Worker 到点渲染（docs/app-lock.md「角色看到什么」）。
+        // 教学跟着可锁名单走、几轮不变，进稳定段；状态每轮现读，和音乐、日程一起进实时段。
+        const appLockOn = char.appLockEnabled === true && !forFirePack
+            && promptOptions?.appRules === undefined && promptOptions?.scene === 'chat.private';
+        let appLockTeaching = '';
+        if (appLockOn) {
+            const now = Date.now();
+            const appLock = getAppLockPromptContext(char, now);
+            appLockTeaching = appLock.teaching;
+            if (appLock.locks) volatileState += buildAppLockStatus(appLock.locks, now);
+        }
+
         // 群聊背景带时间戳、随群消息实时滚动 → 易变；日记标题/生活记录变化很慢 → 稳定。
         volatileState += groupContextText;
         baseSystemPrompt += notionDiaryText;
@@ -1033,6 +1048,8 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
 你在普通聊天。需要处理文件时，可引导${userProfile.name}从 ChatApp 加号页进入“协同工作”；不要在这里假装制作。${forFirePack ? '' : '系统另给已有文件标题，可按规则发送。'}
 `;
         }
+
+        baseSystemPrompt += appLockTeaching;
 
         // 特殊模式结束后的第一轮必须把输出格式重新锚定到 ChatApp。
         // 主聊天路径会从完整 DB 历史算好 returningFromMode；直接调用 ChatPrompts 的旧路径

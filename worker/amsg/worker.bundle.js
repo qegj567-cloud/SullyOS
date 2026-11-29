@@ -770,6 +770,25 @@ var renderFireSceneBlock = (scene, nowMs, tz, options) => {
 ${lines.join("\n")}`;
 };
 
+// utils/appLockPrompt.ts
+var formatRemaining = (ms) => {
+  const minutes = Math.max(1, Math.ceil(ms / 6e4));
+  if (minutes < 60) return `\u7EA6 ${minutes} \u5206\u949F`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `\u7EA6 ${hours} \u5C0F\u65F6 ${rest} \u5206\u949F` : `\u7EA6 ${hours} \u5C0F\u65F6`;
+};
+var buildAppLockStatus = (locks, now) => {
+  const active = locks.filter((l) => l.until > now).sort((a, b) => a.until - b.until);
+  if (active.length === 0) return "\n### \u4F60\u8BBE\u4E0B\u7684\u9501\n\u4F60\u73B0\u5728\u6CA1\u6709\u9501\u7740\u4EFB\u4F55\u4E1C\u897F\u3002\n";
+  const rows = active.map((l) => `- ${l.label}\uFF1A\u8FD8\u5269${formatRemaining(l.until - now)}`);
+  return `
+### \u4F60\u8BBE\u4E0B\u7684\u9501
+${rows.join("\n")}
+\uFF08\u8BA9\u4F60\u5FC3\u91CC\u6709\u6570\u5C31\u597D\uFF0C\u4E0D\u7528\u6BCF\u53E5\u8BDD\u90FD\u63D0\u3002\u5DF2\u7ECF\u9501\u7740\u7684\u4E0D\u7528\u518D\u5199\u6807\u7B7E\uFF0C\u518D\u5199\u4E00\u6B21\u4F1A\u4ECE\u73B0\u5728\u91CD\u65B0\u8BA1\u65F6\u3002\uFF09
+`;
+};
+
 // utils/amsgLimits.ts
 var DEFAULT_MAX_UNANSWERED_SENDS = 3;
 var DEFAULT_MIN_SEND_GAP_MINUTES = 10;
@@ -1332,7 +1351,7 @@ var renderFirePack = (pack, nowMs, taskInstruction, extras) => {
   out = fillSlot(out, AMSG_SLOT_TASK_LIST, extras?.taskListBlock ?? "");
   out = fillSlot(out, AMSG_SLOT_SCENE, renderFireSceneBlock(pack.scene, nowMs, tz, {
     includeClock: extras?.includeClock !== false
-  }));
+  }) + (pack.appLocks ? buildAppLockStatus(pack.appLocks, nowMs) : ""));
   const realtimeWorld = extras?.realtimeWorldBlock?.trim();
   out = fillSlot(out, AMSG_SLOT_REALTIME_WORLD, realtimeWorld ? `
 
@@ -1370,7 +1389,9 @@ var chatFieldOk = (chat) => {
 var parseFirePack = (value) => {
   try {
     const parsed = JSON.parse(value);
-    if (parsed && typeof parsed === "object" && parsed.v === FIRE_PACK_VERSION && chatFieldOk(parsed.chat) && typeof parsed.template === "string" && parsed.template.length > 0 && (parsed.lastUserMessageAt === null || typeof parsed.lastUserMessageAt === "number") && (parsed.lastAwayAnchorAt === void 0 || parsed.lastAwayAnchorAt === null || typeof parsed.lastAwayAnchorAt === "number") && typeof parsed.tzId === "string" && parsed.tzId.length > 0 && typeof parsed.userTzId === "string" && parsed.userTzId.length > 0 && typeof parsed.targetName === "string" && typeof parsed.builtAt === "number" && Array.isArray(parsed.pendingTasks) && (parsed.scene === null || typeof parsed.scene === "object") && typeof parsed.selfScheduleEnabled === "boolean") {
+    if (parsed && typeof parsed === "object" && parsed.v === FIRE_PACK_VERSION && chatFieldOk(parsed.chat) && typeof parsed.template === "string" && parsed.template.length > 0 && (parsed.lastUserMessageAt === null || typeof parsed.lastUserMessageAt === "number") && (parsed.lastAwayAnchorAt === void 0 || parsed.lastAwayAnchorAt === null || typeof parsed.lastAwayAnchorAt === "number") && typeof parsed.tzId === "string" && parsed.tzId.length > 0 && typeof parsed.userTzId === "string" && parsed.userTzId.length > 0 && typeof parsed.targetName === "string" && typeof parsed.builtAt === "number" && Array.isArray(parsed.pendingTasks) && (parsed.scene === null || typeof parsed.scene === "object") && (parsed.appLocks === void 0 || Array.isArray(parsed.appLocks) && parsed.appLocks.every(
+      (l) => !!l && typeof l.label === "string" && Number.isFinite(l.until)
+    )) && typeof parsed.selfScheduleEnabled === "boolean") {
       return parsed;
     }
   } catch {
@@ -13023,6 +13044,88 @@ var extractScheduleChangeDirectives = (text2) => {
   };
 };
 
+// utils/appLockParse.ts
+var APP_LOCK_MAX_MINUTES = 1440;
+var KEYWORD_RE2 = /^\s*(?:ACTION\s*[:：]\s*)?(UNLOCK|LOCK|解除(?:锁定)?|解锁|上锁|锁定)(?=\s|[:：|｜]|$)/iu;
+var KIND_ALIASES = {
+  app: "app",
+  \u5E94\u7528: "app",
+  chat: "chat",
+  contact: "chat",
+  \u8054\u7CFB\u4EBA: "chat",
+  \u804A\u5929: "chat",
+  \u7A97\u53E3: "chat",
+  \u804A\u5929\u7A97\u53E3: "chat"
+};
+var cleanField = (value) => value.replace(/[|｜]/gu, "/").replace(/[\[\]【】]/gu, "").replace(/\s+/gu, " ").trim();
+var toHalfWidthDigits = (value) => value.replace(/[０-９．]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 65248));
+var parseMinutes = (input) => {
+  const match = toHalfWidthDigits(input.trim()).match(/^(\d+(?:\.\d+)?)\s*(?:分钟|分|mins?|minutes?|m)?$/iu);
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.min(APP_LOCK_MAX_MINUTES, Math.max(1, Math.round(value)));
+};
+var parseDirectiveBody2 = (input, tagLike) => {
+  const parsed = parseDirectiveBodyLoose(input);
+  if (tagLike || !parsed.recognized) return parsed;
+  const full = parsed.directive && (parsed.directive.op === "lock" || parsed.directive.kind);
+  return full ? parsed : { recognized: false };
+};
+var parseDirectiveBodyLoose = (input) => {
+  const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
+  const keyword = body.match(KEYWORD_RE2);
+  if (!keyword) return { recognized: false };
+  const isUnlock = /^(?:unlock|解除|解锁)/iu.test(keyword[1]);
+  const rest = body.slice(keyword[0].length).replace(/^\s*[:：|｜]+\s*/u, "").trim();
+  const fields = rest ? rest.split(/[|｜]/u).map((f) => f.trim()) : [];
+  if (isUnlock) {
+    if (fields.length === 0) return { recognized: true, directive: { op: "unlock" } };
+    const kind2 = KIND_ALIASES[fields[0].toLowerCase()];
+    const target2 = cleanField(fields.slice(1).join("/"));
+    if (!kind2 || !target2) return { recognized: true, directive: null };
+    return { recognized: true, directive: { op: "unlock", kind: kind2, target: target2.slice(0, 60) } };
+  }
+  if (fields.length < 3) return { recognized: true, directive: null };
+  const kind = KIND_ALIASES[fields[0].toLowerCase()];
+  const target = cleanField(fields[1]);
+  const minutes = parseMinutes(fields[2]);
+  if (!kind || !target || minutes == null) return { recognized: true, directive: null };
+  const note = cleanField(fields.slice(3).join("/")).slice(0, 120);
+  return {
+    recognized: true,
+    directive: { op: "lock", kind, target: target.slice(0, 60), minutes, ...note ? { note } : {} }
+  };
+};
+var extractAppLockDirectives = (text2) => {
+  const directives = [];
+  let malformedCount = 0;
+  const consumeBody = (body, original) => {
+    const tagLike = /^\s*(?:\[\[|【【)/u.test(original) || /^[\s【\[]*ACTION\s*[:：]/iu.test(original);
+    const parsed = parseDirectiveBody2(body, tagLike);
+    if (!parsed.recognized) return original;
+    if (parsed.directive) directives.push(parsed.directive);
+    else malformedCount += 1;
+    return "";
+  };
+  let cleanedText = (text2 || "").replace(
+    /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
+    (whole, body) => consumeBody(body ?? "", whole)
+  );
+  cleanedText = cleanedText.replace(
+    /^[ \t]*(?:【【?|\[\[?)?[ \t]*ACTION[ \t]*[:：][ \t]*(?:UN)?LOCK(?=[ \t]|[:：|｜]|$)[^\r\n]{0,360}/gimu,
+    (whole) => consumeBody(whole, whole)
+  );
+  if (directives.length === 0 && malformedCount === 0) {
+    return { cleanedText: text2 || "", directives, malformedCount };
+  }
+  return {
+    cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
+    directives,
+    malformedCount
+  };
+};
+
 // worker/amsg/src/classifier.ts
 var DATA_TAGS = [
   // [[RECALL: 2024-05]] / [[RECALL: 2024年5]]
@@ -13250,9 +13353,13 @@ function classifyLLMOutput(text2) {
     }
   }
   const scheduleParsed = extractScheduleChangeDirectives(textAfterTransfers);
-  const textAfterSchedule = scheduleParsed.cleanedText;
   for (const d of scheduleParsed.directives) {
     directives.push({ type: "change_schedule", time: d.startTime, activity: d.activity });
+  }
+  const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
+  const textAfterSchedule = lockParsed.cleanedText;
+  for (const d of lockParsed.directives) {
+    directives.push(d.op === "lock" ? { type: "app_lock", kind: d.kind, target: d.target, minutes: d.minutes, ...d.note ? { note: d.note } : {} } : { type: "app_unlock", ...d.kind ? { kind: d.kind } : {}, ...d.target ? { target: d.target } : {} });
   }
   for (const spec of SIDE_EFFECT_TAGS) {
     const matches = Array.from(textAfterSchedule.matchAll(spec.re));
@@ -14710,7 +14817,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-11-27.2";
+var AMSG_BUNDLE_VERSION = "2026-11-30";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

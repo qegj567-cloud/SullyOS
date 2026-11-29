@@ -1040,3 +1040,46 @@ describe('renderFirePack · 见面离开提醒拿掉冲突的通用提示', () =
     expect(out).toContain('语气更像真人突然想起对方');
   });
 });
+
+
+// 应用内锁的状态到点渲染：过期的不写；缺字段时整块不出现（docs/app-lock.md）。
+describe('renderFirePack — 应用内锁状态', () => {
+  const now = Date.UTC(2026, 6, 17, 8, 0);
+  const lockPack: AmsgFirePack = {
+    v: FIRE_PACK_VERSION, builtAt: now - 3_600_000, pendingTasks: [], scene: null, selfScheduleEnabled: true,
+    template: `【当前时刻补充】${AMSG_SLOT_SCENE}\n${AMSG_SLOT_TASK_INSTRUCTION}`,
+    lastUserMessageAt: null, tzId: 'UTC', userTzId: 'UTC', targetName: '小明',
+  };
+
+  it('按到点时刻算剩余时长，已过期的不写', () => {
+    const rendered = renderFirePack({
+      ...lockPack,
+      appLocks: [
+        { label: '彼方', until: now + 45 * 60_000 },
+        { label: '你和对方的这个聊天窗口', until: now - 60_000 },
+      ],
+    }, now, '指令');
+    expect(rendered).toContain('### 你设下的锁');
+    expect(rendered).toContain('- 彼方：还剩约 45 分钟');
+    expect(rendered).not.toContain('聊天窗口');
+    expect(rendered).not.toContain('{{');
+  });
+
+  it('带着字段但锁都过期了：明说没锁（同本地私聊）', () => {
+    const rendered = renderFirePack({ ...lockPack, appLocks: [{ label: '彼方', until: now - 1 }] }, now, '指令');
+    expect(rendered).toContain('你现在没有锁着任何东西');
+  });
+
+  it('缺字段：不渲染状态块', () => {
+    const rendered = renderFirePack(lockPack, now, '指令');
+    expect(rendered).not.toContain('你设下的锁');
+    expect(rendered).not.toContain('没有锁着');
+  });
+
+  it('parseFirePack：缺字段放行，形状不对打回', () => {
+    expect(parseFirePack(JSON.stringify(lockPack))).not.toBeNull();
+    expect(parseFirePack(JSON.stringify({ ...lockPack, appLocks: [{ label: '彼方', until: now }] }))).not.toBeNull();
+    expect(parseFirePack(JSON.stringify({ ...lockPack, appLocks: [{ label: '彼方' }] }))).toBeNull();
+    expect(parseFirePack(JSON.stringify({ ...lockPack, appLocks: '彼方' }))).toBeNull();
+  });
+});

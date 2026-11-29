@@ -19,11 +19,12 @@ import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
+import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
 
-type SettingsSource = Pick<ReturnType<typeof useOS>, 'apiConfig' | 'memoryPalaceConfig' | 'realtimeConfig' | 'theme' | 'isDataLoaded'> & Partial<Pick<ReturnType<typeof useOS>, 'remoteVectorConfig' | 'userProfile'>>;
+type SettingsSource = Pick<ReturnType<typeof useOS>, 'apiConfig' | 'memoryPalaceConfig' | 'realtimeConfig' | 'theme' | 'isDataLoaded'> & Partial<Pick<ReturnType<typeof useOS>, 'remoteVectorConfig' | 'userProfile' | 'characters'>>;
 type Endpoint = { baseUrl: string; apiKey: string; model: string };
 function endpointFields(config: Endpoint) {
     const name = config.model?.trim() || '';
@@ -53,6 +54,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     }
     const effectiveMain = resolveGlobalMainApi(apiConfig);
     const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
+    const appLockSettings = readAppLockSettings();
     return {
         当前平台: platform,
         悬浮球设置入口: readFloatingSettingsUsage(),
@@ -72,6 +74,13 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme) },
         // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
+        // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。
+        应用锁: {
+            可被锁的App数: appLockSettings.apps.length, 联系人聊天窗口: appLockSettings.chat,
+            同时拦电话: appLockSettings.chatAlsoCall, 同时拦见面: appLockSettings.chatAlsoDate,
+            允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
+            正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
+        },
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。
@@ -97,6 +106,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',
             时间感知: char.timeAwarenessEnabled !== false, 主动消息角色开关: char.activeMsg2Config?.enabled === true,
+            应用锁: { 允许上锁: char.appLockEnabled === true, 允许主动上锁: char.appLockProactive === true },
             陪伴默认体验: {
                 行动选择: char.dateActionChoicesEnabled === true,
                 文风: dateOption(char.dateStyleConfig?.style, ['cinematic', 'plain', 'lyrical', 'playful', 'intense', 'syrup', 'dark_comedy', 'suspense', 'drama', 'slice_of_life'], 'cinematic'),

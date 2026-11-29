@@ -135,6 +135,8 @@ import { IncrementalCallSpeech } from '../utils/incrementalCallSpeech';
 import { streamElevenLabsSpeech, type StreamedVoice } from '../utils/elevenLabsStream';
 import { getVoiceFavorite, removeVoiceFavorite, saveVoiceFavorite } from '../utils/voiceFavorites';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import AppLockScreen from '../components/os/AppLockScreen';
+import { findAppLock, readAppLockSettings, useAppLocks } from '../utils/appLock';
 type CallState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
 type CallMode = 'voice' | 'video';
 type VideoCallLayout = 'stage' | 'story' | 'mini';
@@ -530,6 +532,12 @@ const CallApp: React.FC = () => {
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
 
   const [viewMode, setViewMode] = useState<ViewMode>('role-select');
+  // 联系人被锁、设置里勾了「同时拦电话」时，只在拨出那一步拦；恢复挂起的通话不经过拨出，照常接回。
+  const appLocks = useAppLocks();
+  const [blockedCallCharId, setBlockedCallCharId] = useState<string | null>(null);
+  const callLockFor = (charId?: string | null) => charId && readAppLockSettings().chatAlsoCall ? findAppLock(appLocks, 'chat', charId, Date.now()) : null;
+  const blockedCallLock = blockedCallCharId ? findAppLock(appLocks, 'chat', blockedCallCharId, Date.now()) : null;
+  useEffect(() => { if (blockedCallCharId && !blockedCallLock) setBlockedCallCharId(null); }, [blockedCallCharId, blockedCallLock]);
   useAppShortcut(ShortcutAppID.Call, intent => {
     if (callState !== 'idle') { addToast('请先结束当前通话，再切换快捷入口', 'info'); return; }
     const index = characters.findIndex(c => c.id === intent.characterId);
@@ -1751,6 +1759,7 @@ const CallApp: React.FC = () => {
   };
   const beginSelectedCall = (cameraMode: UserCameraMode = 'off') => {
     closeCallSetupGuide();
+    if (callLockFor(selectedChar?.id)) { setBlockedCallCharId(selectedChar!.id); return; }
     resetCurrentCall();
     primeCallAudioFromGesture();
     setViewMode('in-call');
@@ -3183,6 +3192,7 @@ ${sentencePlan}`;
       onContinue={pendingVRoidImport.projectFile ? undefined : () => { void confirmVRoidImport(); }}
     />
   ) : null;
+  if (blockedCallLock) return <AppLockScreen lock={blockedCallLock} onBack={() => setBlockedCallCharId(null)} />;
   if (viewMode === 'role-select') {
     const groupChars = filterCharactersByGroup(characters, characterGroups, roleGroupId);
     const totalPages = Math.max(1, Math.ceil(groupChars.length / ROLES_PER_PAGE));
@@ -3653,7 +3663,9 @@ ${sentencePlan}`;
         </div>
         <button
           onClick={() => {
-            setSelectedCharId(recordDetail.characterId || selectedCharId);
+            const redialCharId = recordDetail.characterId || selectedCharId;
+            if (callLockFor(redialCharId)) { setBlockedCallCharId(redialCharId); return; }
+            setSelectedCharId(redialCharId);
             resetCurrentCall();
             primeCallAudioFromGesture();
             setCallStartedAt(Date.now());
