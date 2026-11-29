@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -11,6 +11,13 @@ import { describe, expect, it } from 'vitest';
 //   · OSContext 往 assets 表写 widget_<slot> 时不能按 `data:` 前缀挑着存：令牌不带这个
 //     前缀，挑的结果是图只剩 localStorage 一份，下次启动小组件直接没了。
 const launcherSource = readFileSync(path.resolve(__dirname, '../apps/Launcher.tsx'), 'utf8');
+// 桌面组件各自的源码在 components/launcher/ 下（注册表、内置组件、以后加的组件），和 Launcher.tsx 一起算「桌面」
+const launcherWidgetDir = path.resolve(__dirname, '../components/launcher');
+const launcherWidgetSources = readdirSync(launcherWidgetDir, { recursive: true, encoding: 'utf8' })
+  .filter(file => file.endsWith('.tsx'))
+  .map(file => readFileSync(path.join(launcherWidgetDir, file), 'utf8'));
+const imageWidgetsSource = readFileSync(path.join(launcherWidgetDir, 'builtin/ImageWidgets.tsx'), 'utf8');
+const widgetRegistrySource = readFileSync(path.join(launcherWidgetDir, 'widgetRegistry.tsx'), 'utf8');
 const appearanceSource = readFileSync(path.resolve(__dirname, '../apps/Appearance.tsx'), 'utf8');
 const osContextSource = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
 
@@ -34,21 +41,20 @@ describe('桌面小组件图的 blobref 读写路径', () => {
   });
 
   it('桌面（Launcher）的四个槽位都走 TokenImg，不是裸 <img>', () => {
-    // 方图组件（dsq 槽位，DesktopSquareImage）
-    expect(launcherSource).toContain('<TokenImg value={image} alt="" className="w-full h-full object-cover" loading="lazy" />');
-    // 左上 / 右上 / 宽图三个装饰图组件共用 DesktopWidgetImage
-    expect(launcherSource).toContain('<TokenImg value={image} className="w-full h-full object-cover" alt="" loading="lazy" />');
-    expect(launcherSource).toContain("const imageTL = widgetSlots['tl'];");
-    expect(launcherSource).toContain("const imageTR = widgetSlots['tr'];");
-    expect(launcherSource).toContain("const imageWide = widgetSlots['wide'];");
-    expect(launcherSource).toContain('<DesktopWidgetImage image={imageTL} />');
-    expect(launcherSource).toContain('<DesktopWidgetImage image={imageTR} />');
-    expect(launcherSource).toContain('<DesktopWidgetImage image={imageWide} />');
-    // 方图组件拿的是 dsq 槽位
-    expect(launcherSource).toContain("const squareImage = widgetSlots['dsq'];");
-    expect(launcherSource).toContain('image={squareImage}');
-    // 桌面上唯一的裸 <img> 是自由贴纸（内容是 data: / http，不是令牌）
-    expect(launcherSource.match(/<img\b/g) || []).toHaveLength(1);
+    // 方图组件（dsq 槽位，SquareImageWidget）
+    expect(imageWidgetsSource).toContain("const image = theme.launcherWidgets?.['dsq'];");
+    expect(imageWidgetsSource).toContain('<TokenImg value={image} alt="" className="w-full h-full object-cover" loading="lazy" />');
+    // 左上 / 右上 / 宽图三个装饰图组件共用 decorImageWidget，各自读自己的槽位
+    expect(imageWidgetsSource).toContain('const image = theme.launcherWidgets?.[slot];');
+    expect(imageWidgetsSource).toContain('<TokenImg value={image} className="w-full h-full object-cover" alt="" loading="lazy" />');
+    expect(widgetRegistrySource).toContain("imageTL: decorImageWidget('tl', true),");
+    expect(widgetRegistrySource).toContain("imageTR: decorImageWidget('tr', true),");
+    expect(widgetRegistrySource).toContain("imageWide: decorImageWidget('wide', false),");
+    expect(widgetRegistrySource).toContain('image: SquareImageWidget,');
+    // 桌面上唯一的裸 <img> 是自由贴纸（内容是 data: / http，不是令牌）：Launcher.tsx 和 components/launcher/ 下所有组件合起来只有这一处
+    expect(launcherWidgetSources.length).toBeGreaterThan(0);
+    const bareImgCount = [launcherSource, ...launcherWidgetSources].reduce((count, source) => count + (source.match(/<img\b/g) || []).length, 0);
+    expect(bareImgCount).toBe(1);
     expect(launcherSource).toContain('src={deco.content}');
   });
 

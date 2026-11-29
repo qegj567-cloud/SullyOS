@@ -3,26 +3,16 @@ import { isPaperWallpaper, useOS } from '../context/OSContext';
 import { INSTALLED_APPS, DOCK_APPS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
 import AppIcon from '../components/os/AppIcon';
-import TokenImg from '../components/os/TokenImg';
-import { useBlobRefUrl } from '../utils/blobRef';
-import { DB } from '../utils/db';
-import { isChatPreviewMessage, chatPreviewText } from '../utils/chatMessageVisibility';
-import { CharacterProfile, Anniversary, AppID, DailySchedule, Task, type AppConfig, type OSTheme } from '../types';
-import { ScheduleHomeWidget, ScheduleFullscreenViewer } from '../components/schedule/ScheduleHomeWidget';
-import NowPlayingSquareWidget from '../components/os/NowPlayingSquareWidget';
+import { AppID, type AppConfig, type OSTheme } from '../types';
 import MobileGameHome from '../components/os/MobileGameHome';
 import TamagotchiHome from '../components/os/TamagotchiHome';
-import { getDailyScheduleForChar } from '../utils/dailySchedule';
-import { useLocalDateKey } from '../hooks/useLocalDateKey';
-import { resolveCharTimeZone } from '../utils/timezone';
-import TimeContractCalendar from '../components/schedule/TimeContractCalendar';
-import { resolveTimeContractTheme } from '../utils/timeContract';
 import { trackEvent } from '../utils/analytics';
 import { launcherOrderForSave } from '../utils/packageHiddenEntries';
-import { resolveReducedGlassCardStyle, useReducedBlur } from '../utils/blurPolicy';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import {
     LAUNCHER_GRID,
-    LAUNCHER_WIDGET,
+    addLayoutItem,
+    addWidgetPatch,
     availableLauncherWidgets,
     emptyLauncherEditTally,
     finalizeLayoutForSave,
@@ -36,343 +26,73 @@ import {
     moveLayoutItem,
     normalizeAppOrder,
     pageIndexAfterCompact,
+    removeWidgetPatch,
+    resizeLayoutItem,
     resolveLauncherLayout,
+    setWidgetConfigPatch,
     type LauncherLayout,
     type LauncherLayoutItem,
     type LauncherOrientation,
 } from '../utils/launcherLayout';
-import { launcherWidgetKinds } from '../utils/launcherWidgetKinds';
+import { isDefaultWidgetInstance, launcherWidgetKinds, widgetKindDef, widgetKindOf, widgetSizesFor, type WidgetSize } from '../utils/launcherWidgetKinds';
+import { EMPTY_WIDGET_CONFIG } from '../components/launcher/widgetTypes';
+import { launcherWidgetComponent } from '../components/launcher/widgetRegistry';
+import { LauncherOverlayContext } from '../components/launcher/builtin/overlayHost';
+import { WidgetGallery } from '../components/launcher/WidgetGallery';
+import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
 
 const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'));
 const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 
-// --- Isolated Components to prevent full re-renders ---
-
-// 1. Clock Component (Consumes virtualTime)
-const DesktopClock = React.memo(() => {
-    const { virtualTime, theme } = useOS();
-    const contentColor = theme.contentColor || '#ffffff';
-    const clockStyle = theme.desktopClockStyle || (theme.desktopVariant === 'nostalgia' ? 'bold' : 'serif');
-    const serifClock = clockStyle === 'serif';
-    const paper = theme.skin !== 'animalcrossing' && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper);
-
-    const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-    const now = new Date();
-    const dayName = days[now.getDay()];
-    const monthName = months[now.getMonth()];
-    const dateNum = now.getDate().toString().padStart(2, '0');
-    const yearNum = now.getFullYear();
-
-    // 简单问候（基于虚拟时间）
-    const greeting = virtualTime.hours < 5 ? 'Good Night'
-        : virtualTime.hours < 12 ? 'Good Morning'
-        : virtualTime.hours < 18 ? 'Good Afternoon'
-        : 'Good Evening';
-
-    const hh = virtualTime.hours.toString().padStart(2, '0');
-    const mm = virtualTime.minutes.toString().padStart(2, '0');
-
-    // 动森彩蛋：NookPhone 主屏时钟 —— 问候 + 大号时间(主角) + 星期·日期
-    if (theme.skin === 'animalcrossing') {
-        const weekdayTitle = dayName.charAt(0) + dayName.slice(1).toLowerCase();
-        const monthTitle = monthName.charAt(0) + monthName.slice(1).toLowerCase();
-        return (
-            <div className="h-full min-h-0 flex flex-col justify-center text-center animate-fade-in select-none">
-                <div className="text-[13px] font-extrabold tracking-wide" style={{ color: '#8a7a5c' }}>
-                    🍃 {greeting}, Resident
-                </div>
-                <div className="text-[3.5rem] font-extrabold leading-none mt-1.5 tracking-[2px]" style={{ color: '#8b7355' }}>
-                    {hh}<span className="animate-pulse" style={{ color: '#cfcab2' }}>:</span>{mm}
-                </div>
-                <div className="text-[15px] font-bold mt-1.5" style={{ color: '#725C4E' }}>
-                    {weekdayTitle} · {monthTitle} {Number(dateNum)}
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="h-full min-h-0 flex flex-col justify-center relative overflow-hidden animate-fade-in" style={{ color: contentColor }}>
-            {/* 顶部装饰 — 状态胶囊 + 细线 */}
-            <div className="flex items-center gap-2 mb-3 opacity-90">
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
-                    style={{
-                        background: paper ? 'rgba(224,221,215,0.30)' : 'rgba(255,255,255,0.28)',
-                        border: paper ? '1px solid rgba(91,72,51,0.07)' : '1px solid rgba(255,255,255,0.18)',
-                    }}>
-                    <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: paper ? '#788369' : '#4ade80', boxShadow: paper ? 'none' : '0 0 6px #4ade80' }} />
-                    <span className="text-[9px] font-bold tracking-[0.2em] uppercase">System Online</span>
-                </div>
-                <div className="h-[1px] flex-1 bg-gradient-to-r from-current to-transparent opacity-30" />
-                <span className="text-[9px] tracking-[0.2em] uppercase opacity-60">{yearNum}</span>
-            </div>
-
-            {/* 问候 */}
-            <div className="text-[11px] tracking-[0.25em] uppercase opacity-55 font-semibold mb-1">
-                {greeting}
-            </div>
-
-            {/* 主时钟 */}
-            <div className="flex items-end gap-4">
-                <div className="relative">
-                    <div className={`${serifClock ? 'text-[5.65rem] font-semibold tracking-[-0.055em] drop-shadow-[0_2px_0_rgba(255,255,255,0.34)]' : 'text-[6.25rem] font-black tracking-tighter drop-shadow-2xl'} leading-[0.84]`}
-                        style={{ fontFamily: clockStyle === 'system' ? 'inherit' : serifClock ? `'Iowan Old Style', 'Baskerville', 'Times New Roman', serif` : `'Space Grotesk', 'SF Pro Display', sans-serif`, fontFeatureSettings: '"tnum"' }}>
-                        <span>{virtualTime.hours.toString().padStart(2, '0')}</span>
-                        <span className="opacity-35 font-thin mx-0.5 animate-pulse">:</span>
-                        <span>{virtualTime.minutes.toString().padStart(2, '0')}</span>
-                    </div>
-                    {/* 细光斑 */}
-                    {!paper && <div className="absolute -top-2 -right-3 w-8 h-8 rounded-full pointer-events-none"
-                        style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.4), transparent 70%)' }} />}
-                </div>
-
-                <div className="flex flex-col justify-end pb-2.5 gap-0.5">
-                    <div className="text-[10px] font-bold tracking-[0.22em] opacity-85">{dayName}</div>
-                    <div className="flex items-baseline gap-1">
-                        <div className="text-2xl font-black leading-none" style={{ fontFamily: `'Space Grotesk', sans-serif` }}>{dateNum}</div>
-                        <div className="text-[10px] font-bold tracking-[0.2em] opacity-70">{monthName}</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
-});
-
-// 2. Character Widget (Consumes Character Data & Messages)
-const CharacterWidget = React.memo(({ 
-    char, 
-    unreadCount, 
-    lastMessage, 
-    onClick, 
-    contentColor,
-    paper = false,
-}: { 
-    char: CharacterProfile | null, 
-    unreadCount: number, 
-    lastMessage: string, 
-    onClick: () => void,
-    contentColor: string,
-    paper?: boolean,
-}) => {
-    const { theme } = useOS();
-    const reducedBlur = useReducedBlur();
-    const acnh = theme.skin === 'animalcrossing'; // 动森彩蛋：会"说话"的村民卡
-    // 卡片底的虚化头像画在 CSS background-image 上，吃不到 TokenImg 的解析，这里自己解析一次。
-    const avatarUrl = useBlobRefUrl(char?.avatar);
-
-    // 动森：村民头像 + AC 对话气泡（显示最近消息，点开聊天）
-    if (acnh) {
-        return (
-            <div className="h-full flex items-center animate-fade-in" onClick={onClick}>
-                <div className="w-full flex items-end gap-2.5 cursor-pointer active:scale-[0.98] transition-transform">
-                    {/* 村民头像（圆角方块 + 白边） */}
-                    <div className="relative w-[60px] h-[60px] shrink-0 rounded-[26%] overflow-hidden bg-[#e8e2d6]"
-                        style={{ border: '3px solid #ffffff', boxShadow: '0 4px 10px -2px rgba(61,52,40,0.28)' }}>
-                        {char?.avatar
-                            ? <TokenImg value={char.avatar} className="w-full h-full object-cover" alt="char" loading="lazy" />
-                            : <div className="w-full h-full flex items-center justify-center text-2xl">🍃</div>}
-                        {unreadCount > 0 && (
-                            <div className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-[#fc736d] rounded-full flex items-center justify-center text-[10px] font-bold text-white"
-                                style={{ border: '2px solid #fff' }}>
-                                {unreadCount > 9 ? '9+' : unreadCount}
-                            </div>
-                        )}
-                    </div>
-                    {/* AC 对话气泡 */}
-                    <div className="relative flex-1 min-w-0 mb-1">
-                        <div className="absolute -left-1.5 bottom-3 w-3 h-3 rotate-45"
-                            style={{ background: '#FFFBF2', borderLeft: '2px solid #ece0c8', borderBottom: '2px solid #ece0c8' }} />
-                        <div className="relative rounded-2xl px-3.5 py-2.5"
-                            style={{ background: '#FFFBF2', border: '2px solid #ece0c8', boxShadow: '0 4px 12px -5px rgba(120,90,40,0.25)' }}>
-                            <div className="flex items-center gap-1.5 mb-0.5">
-                                <span className="text-[13px] font-extrabold truncate" style={{ color: '#725d42' }}>{char?.name || 'Resident'}</span>
-                                <span className="text-[11px] leading-none">{unreadCount > 0 ? '💬' : '🍃'}</span>
-                            </div>
-                            <div className="text-[11px] leading-snug line-clamp-2" style={{ color: '#9f8b68' }}>{lastMessage}</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="h-full flex items-center group animate-fade-in">
-             <div
-                className="relative h-full max-h-24 w-full overflow-hidden rounded-3xl cursor-pointer transition-transform duration-300 active:scale-[0.98]"
-                onClick={onClick}
-                style={paper ? {
-                    background: 'rgba(224,221,215,0.40)',
-                    border: '1px solid rgba(91,72,51,0.07)',
-                    boxShadow: '0 5px 16px rgba(91,72,51,0.055)',
-                } : acnh ? {
-                    background: 'rgb(247,243,223)',
-                    border: '2px solid #e8e2d6',
-                    boxShadow: '0 8px 24px 0 rgba(61,52,40,0.14)',
-                } : reducedBlur ? resolveReducedGlassCardStyle(contentColor) : {
-                    background: 'rgba(255,255,255,0.08)',
-                    backdropFilter: 'blur(24px) saturate(1.4)',
-                    WebkitBackdropFilter: 'blur(24px) saturate(1.4)',
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    boxShadow: '0 8px 32px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.08)',
-                }}
-             >
-                 {/* 背景虚化角色头像（动森与无实时模糊模式下省略） */}
-                 {!acnh && !paper && !reducedBlur && avatarUrl && (
-                     <div className="absolute inset-0 opacity-25 pointer-events-none"
-                         style={{
-                             backgroundImage: `url(${avatarUrl})`,
-                             backgroundSize: 'cover',
-                             backgroundPosition: 'center',
-                             filter: 'blur(30px) saturate(1.6)',
-                             transform: 'scale(1.3)',
-                         }} />
-                 )}
-
-                 <div className="relative flex items-center p-3 gap-3 h-full">
-                     {/* 头像 */}
-                     <div className={`h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
-                         style={{
-                             border: paper ? '1px solid rgba(91,72,51,0.14)' : acnh ? '2px solid #e8e2d6' : '1.5px solid rgba(255,255,255,0.25)',
-                             boxShadow: paper ? '0 5px 14px rgba(91,72,51,0.13)' : acnh ? '0 4px 12px -4px rgba(61,52,40,0.25)' : '0 4px 14px rgba(0,0,0,0.25)',
-                         }}>
-                         {char ? (
-                             <TokenImg value={char.avatar} className="w-full h-full object-cover" alt="char" loading="lazy" />
-                         ) : <div className="w-full h-full bg-white/10 animate-pulse" />}
-                         {unreadCount > 0 ? (
-                            <div className="absolute bottom-0.5 right-0.5 min-w-[16px] h-[16px] px-1 bg-red-500 rounded-full border border-white/30 shadow-sm flex items-center justify-center text-[9px] font-bold text-white">
-                                {unreadCount > 9 ? '9+' : unreadCount}
-                            </div>
-                         ) : (
-                            <div className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full border-2 border-white/60" style={{ background: paper ? '#788369' : '#4ade80', boxShadow: paper ? 'none' : '0 0 6px #4ade80' }}></div>
-                         )}
-                     </div>
-
-                     {/* 文本 */}
-                     <div className="flex-1 min-w-0 flex flex-col justify-center gap-1" style={{ color: contentColor }}>
-                         <div className="flex items-center gap-1.5">
-                             <h3 className={`text-[15px] font-bold tracking-wide truncate ${paper ? '' : 'drop-shadow-md'}`}>
-                                 {char?.name || 'NO SIGNAL'}
-                             </h3>
-                             {unreadCount > 0 ? (
-                                 <div className="px-1.5 py-px rounded-full text-[8px] font-bold uppercase tracking-[0.15em]"
-                                     style={{ background: 'rgba(239,68,68,0.9)', color: 'white' }}>NEW</div>
-                             ) : (
-                                 <div className="px-1.5 py-px rounded-full text-[8px] font-bold uppercase tracking-[0.15em]"
-                                     style={paper ? { background: 'rgba(120,131,105,0.16)', color: '#68725b' } : acnh ? { background: '#7cba4c', color: 'white' } : { background: 'rgba(255,255,255,0.18)' }}>Online</div>
-                             )}
-                         </div>
-                         <div className="text-xs font-medium leading-relaxed opacity-85 flex items-start gap-1.5">
-                            <span
-                                aria-hidden="true"
-                                className="shrink-0 mt-[0.42em] opacity-45"
-                                style={{ width: 0, height: 0, borderTop: '3px solid transparent', borderBottom: '3px solid transparent', borderLeft: '4px solid currentColor' }}
-                            />
-                            <span className="line-clamp-2">{lastMessage}</span>
-                         </div>
-                     </div>
-                 </div>
-             </div>
-        </div>
-    );
-});
-
-// 3. 方图组件（launcherWidgets 的 dsq 槽位），没设图时显示「Add Image」占位
-const DesktopSquareImage = React.memo(({ image, contentColor, onClick, acnh = false }: {
-    image?: string,
-    contentColor: string,
-    onClick: () => void,
-    acnh?: boolean,
-}) => {
-    const { theme } = useOS();
-    const paper = theme.skin !== 'animalcrossing' && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper);
-    return (
-        <div
-            onClick={onClick}
-            className="relative w-full h-full rounded-[1.75rem] overflow-hidden cursor-pointer animate-fade-in transition-transform active:scale-[0.98]"
-            style={paper ? {
-                background: image ? 'rgba(224,221,215,0.26)' : 'rgba(224,221,215,0.38)',
-                border: '1px solid rgba(91,72,51,0.07)',
-                boxShadow: '0 5px 16px rgba(91,72,51,0.055)',
-                color: contentColor,
-            } : acnh ? {
-                background: image ? 'rgb(247,243,223)' : 'rgb(247,243,223)',
-                border: '2px solid #e8e2d6',
-                boxShadow: '0 6px 18px rgba(61,52,40,0.12)',
-                color: contentColor,
-            } : {
-                background: image ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.28)',
-                border: '1px solid rgba(255,255,255,0.18)',
-                boxShadow: '0 8px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.07)',
-                color: contentColor,
-            }}
-        >
-            {image ? (
-                <TokenImg value={image} alt="" className="w-full h-full object-cover" loading="lazy" />
-            ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center">
-                    <div className="w-9 h-9 rounded-full flex items-center justify-center"
-                        style={{ background: paper ? 'rgba(120,131,105,0.10)' : 'rgba(255,255,255,0.1)', border: paper ? '1px solid rgba(91,72,51,0.12)' : '1px solid rgba(255,255,255,0.16)' }}>
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.6} stroke="currentColor" className="w-4 h-4 opacity-70">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
-                        </svg>
-                    </div>
-                    <div className="text-[8.5px] uppercase font-bold tracking-[0.22em] opacity-55">Add Image</div>
-                    <div className="text-[8.5px] opacity-40 leading-tight">从 外观 · 启动器组件<br/>设置一张方图</div>
-                </div>
-            )}
-        </div>
-    );
-});
-
-// 4. 左上 / 右上 / 宽图三个装饰图组件（launcherWidgets 的 tl / tr / wide 槽位）
-const DesktopWidgetImage = React.memo(({ image }: { image?: string }) => (
-    <div className="w-full h-full rounded-2xl overflow-hidden shadow-md border border-white/20 animate-fade-in">
-        <TokenImg value={image} className="w-full h-full object-cover" alt="" loading="lazy" />
-    </div>
-));
-
-// 5. 2×2 组件外壳：在格子区域里取最大的居中正方形。给了 onRemove（整理模式下的音乐 / 方图）就带「删除」，关掉后可在外观里重新打开
-const SquareSlot = ({ children, removeLabel, onRemove }: { children: React.ReactNode; removeLabel?: string; onRemove?: () => void }) => (
-    <div className="launcher-square-slot">
-        <div className="launcher-square">
-            {onRemove && (
-                <button type="button" data-launcher-control className="launcher-widget-remove"
-                    aria-label={removeLabel}
-                    onClick={e => {
-                        e.stopPropagation();
-                        onRemove();
-                    }}>删除</button>
-            )}
-            {children}
-        </div>
-    </div>
-);
-
-// 6. 网格里的一个条目。props 全是稳定引用或原始值：翻页、拖动中换落点格、别的组件数据到达时都不重渲染。
-// 组件类条目的 content 是父组件里按各自依赖 useMemo 出来的元素，依赖没变就是同一个引用。
-const LauncherGridCell = React.memo(({ id, kind, col, row, w, h, editing, app, openApp, content }: {
+// 网格里的一个条目。props 全是稳定引用或原始值：翻页、拖动中换落点格、别的组件数据到达时都不重渲染。
+// 组件条目按 kind 从注册表取组件，组件自己取数据；整理模式下的「设置」「删除」做在这一层，各组件不用自己写。
+// 组件条目的根元素带 sully-widget / data-widget-kind / data-widget-size，给用户自定义 CSS 定位用。
+const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings }: {
     id: string;
-    kind: 'app' | 'widget';
     col: number;
     row: number;
     w: number;
     h: number;
     editing: boolean;
+    staticPreview: boolean;
     app?: AppConfig;
     openApp: (id: AppID) => void;
-    content?: React.ReactNode;
-}) => (
-    <div
-        data-launcher-item={id}
-        data-launcher-kind={kind}
-        className={`launcher-cell ${kind === 'app' ? 'launcher-cell-app' : ''} ${editing ? 'launcher-edit-item' : ''}`}
-        style={{ gridColumn: `${col + 1} / span ${w}`, gridRow: `${row + 1} / span ${h}` }}
-    >
-        {app ? <AppIcon app={app} onClick={() => { if (!editing) openApp(app.id); }} size="md" /> : content}
-    </div>
-));
+    /** 组件条目的种类；App 条目不传 */
+    widgetKind?: string;
+    widgetName?: string;
+    config?: Readonly<Record<string, string>>;
+    removable?: boolean;
+    configurable?: boolean;
+    onRemove?: (id: string) => void;
+    onSettings?: (id: string) => void;
+}) => {
+    const size = useMemo(() => ({ w, h }), [w, h]);
+    const Widget = widgetKind !== undefined ? launcherWidgetComponent(widgetKind) : null;
+    return (
+        <div
+            data-launcher-item={id}
+            data-launcher-kind={Widget ? 'widget' : 'app'}
+            data-widget-kind={Widget ? widgetKind : undefined}
+            data-widget-size={Widget ? `${w}x${h}` : undefined}
+            className={`launcher-cell ${Widget ? 'sully-widget' : 'launcher-cell-app'} ${editing ? 'launcher-edit-item' : ''}`}
+            style={{ gridColumn: `${col + 1} / span ${w}`, gridRow: `${row + 1} / span ${h}` }}
+        >
+            {Widget
+                ? <Widget id={id} size={size} config={config} editing={editing} staticPreview={staticPreview} />
+                : app && <AppIcon app={app} onClick={() => { if (!editing) openApp(app.id); }} size="md" />}
+            {Widget && editing && configurable && (
+                <button type="button" data-launcher-control className="launcher-widget-settings"
+                    aria-label={`设置${widgetName}`}
+                    onClick={e => { e.stopPropagation(); onSettings?.(id); }}>设置</button>
+            )}
+            {Widget && editing && removable && (
+                <button type="button" data-launcher-control className="launcher-widget-remove"
+                    aria-label={`删除${widgetName}`}
+                    onClick={e => { e.stopPropagation(); onRemove?.(id); }}>删除</button>
+            )}
+        </div>
+    );
+});
 
 // 翻页位置跨重新挂载保留（比如从 App 回到桌面）
 let _lastPageIndex = 0;
@@ -432,18 +152,18 @@ const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
 // --- Main Launcher ---
 
 const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false }) => {
-  const { openApp, characters, activeCharacterId, theme, updateTheme, lastMsgTimestamp, isDataLoaded, unreadMessages } = useOS();
+  const { openApp, theme, updateTheme, unreadMessages, addToast } = useOS();
   const orientation = useLauncherOrientation(staticPreview);
 
-  // Local state for widget data to prevent context trashing
-  const [widgetChar, setWidgetChar] = useState<CharacterProfile | null>(staticPreview ? characters[0] || null : null);
-  const [lastMessage, setLastMessage] = useState<string>(staticPreview ? '今天也有想和你分享的小事。' : '');
-  const [anniversaries, setAnniversaries] = useState<Anniversary[]>([]);
-  const [calendarTasks, setCalendarTasks] = useState<Task[]>([]);
-  const [scheduleData, setScheduleData] = useState<DailySchedule | null>(null);
-  const [scheduleCharId, setScheduleCharId] = useState<string | null>(null);
-  const [scheduleViewerOpen, setScheduleViewerOpen] = useState(false);
   const [layoutEditing, setLayoutEditing] = useState(false);
+  // 整理模式里的组件库面板、正在设置的组件实例 id
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [settingsId, setSettingsId] = useState<string | null>(null);
+  // 组件盖满屏幕的面板 portal 到这个容器里（见 LauncherOverlayContext）
+  const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
+  // 加组件后要翻到的页：等新条目渲染出来再翻，否则那一页还不存在
+  const pendingPageRef = useRef<number | null>(null);
   const layoutPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layoutPointer = useRef<LayoutPointer | null>(null);
   const suppressLayoutClickUntil = useRef(0);
@@ -530,69 +250,6 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
 
   useEffect(() => { activePageIndexRef.current = activePageIndex; }, [activePageIndex]);
 
-  useEffect(() => {
-      let cancelled = false;
-      const loadData = async () => {
-          // SAFEGUARD: If characters array is empty, reset widget char
-          if (!characters || characters.length === 0) {
-              setWidgetChar(null);
-              setLastMessage('No Character Connected');
-
-              return;
-          }
-
-          const targetChar = characters.find(c => c.id === activeCharacterId) || characters[0];
-          setWidgetChar(targetChar);
-
-          try {
-              const recent = await DB.getRecentMessagesWithCount(targetChar.id, 1, isChatPreviewMessage);
-              if (cancelled) return;
-              const last = recent.messages[0];
-              if (last) {
-                  setLastMessage(chatPreviewText(last));
-              } else {
-                  setLastMessage(targetChar.description || "System Ready.");
-              }
-
-          } catch (e) {
-              console.error(e);
-          }
-      };
-      
-      if (isDataLoaded) {
-          loadData();
-      }
-      return () => { cancelled = true; };
-  }, [activeCharacterId, lastMsgTimestamp, isDataLoaded, characters]); // Trigger on characters change
-
-  useEffect(() => {
-      if (!isDataLoaded || staticPreview) return;
-      let cancelled = false;
-      const refresh = async () => {
-          try {
-              const [events, tasks] = await Promise.all([DB.getAllAnniversaries(), DB.getAllTasks()]);
-              if (!cancelled) { setAnniversaries(events); setCalendarTasks(tasks); }
-          } catch (error) { console.warn('Time contract calendar could not load', error); }
-      };
-      void refresh();
-      window.addEventListener('time-contract-changed', refresh);
-      window.addEventListener('focus', refresh);
-      return () => { cancelled = true; window.removeEventListener('time-contract-changed', refresh); window.removeEventListener('focus', refresh); };
-  }, [isDataLoaded, staticPreview]);
-
-  // Schedule widget data loading
-  const scheduleChar = useMemo(() => {
-      if (!characters || characters.length === 0) return null;
-      if (scheduleCharId) return characters.find(c => c.id === scheduleCharId) || characters[0];
-      return characters.find(c => c.id === activeCharacterId) || characters[0];
-  }, [characters, scheduleCharId, activeCharacterId]);
-  const scheduleDateKey = useLocalDateKey(resolveCharTimeZone(scheduleChar));
-
-  useEffect(() => {
-      if (!scheduleChar || !isDataLoaded) return;
-      getDailyScheduleForChar(scheduleChar).then(s => setScheduleData(s)).catch(() => {});
-  }, [scheduleChar, isDataLoaded, scheduleDateKey]);
-
   // Restore scroll position BEFORE paint to avoid visible flash/slide
   useLayoutEffect(() => {
       const el = scrollContainerRef.current;
@@ -630,6 +287,13 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       const last = totalPages - 1;
       if (activePageIndexRef.current > last) jumpToPage(last);
   }, [totalPages, jumpToPage]);
+
+  useLayoutEffect(() => {
+      const page = pendingPageRef.current;
+      if (page === null) return;
+      pendingPageRef.current = null;
+      jumpToPage(Math.min(page, totalPages - 1));
+  });
 
   const handleScroll = () => {
       if (scrollContainerRef.current) {
@@ -702,19 +366,86 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       setWorkingLayout(next);
   };
 
-  /** 写当前方向的布局。看不见的条目由 mergeLayoutForSave 按存储原位放回去（docs/ios-package.md「数据往返无损」）。 */
-  const saveLayout = (layout: LauncherLayout, { compact = false } = {}) => {
+  /**
+   * 写当前方向的布局。看不见的条目由 mergeLayoutForSave 按存储原位放回去（docs/ios-package.md「数据往返无损」）。
+   * extra：要和布局在同一次 updateTheme 里写的主题补丁（加组件时的实例表等），available 是写完之后的可用条目。
+   * 分两次写会有「实例已经在主题里、布局里还没它」的中间态，归一化会先把它补到别处。
+   */
+  const saveLayout = (layout: LauncherLayout, { compact = false, extra = {}, available = availableIds }: { compact?: boolean; extra?: Partial<OSTheme>; available?: readonly string[] } = {}) => {
       const stored = theme.launcherLayouts?.[orientation];
       // compact：退出整理时去空页。要对「合并了看不见条目之后」的结果整体去，看不见的条目才会跟邻居一起前移
       const saved = compact
-          ? finalizeLayoutForSave(layout, stored, availableIds, orientation, widgetKinds)
-          : mergeLayoutForSave(layout, stored, availableIds, orientation, widgetKinds);
+          ? finalizeLayoutForSave(layout, stored, available, orientation, widgetKinds)
+          : mergeLayoutForSave(layout, stored, available, orientation, widgetKinds);
       const patch: Partial<OSTheme> = {
-          launcherLayouts: { ...theme.launcherLayouts, [orientation]: saved },
+          ...extra,
+          launcherLayouts: { ...(extra.launcherLayouts ?? theme.launcherLayouts), [orientation]: saved },
       };
       // 同网址的另一条版本通道共用这份数据，那边的旧代码只认图标顺序：竖屏保存时顺带写一份按阅读顺序排好的
       if (orientation === 'portrait') patch.launcherAppOrder = launcherOrderForSave(layoutAppOrder(layout), theme.launcherAppOrder);
       void updateTheme(patch);
+  };
+
+  /**
+   * 恢复被移除过的默认组件（音乐、时钟这类）时的落点：回到它原来的格子，被占了就落在原来那一页第一个放得下的位置，
+   * 再尽量换成用户点的尺寸，换不了保持原尺寸。原位优先取这次整理里的工作布局（刚删掉的还在里面），
+   * 否则取存储布局按恢复后的主题归一化出来的位置。找不到原位、或原来那一页放不下时返回 null，按新组件处理。
+   */
+  const restoredPlacement = (base: LauncherLayout, id: string, size: WidgetSize, nextTheme: OSTheme): LauncherLayout | null => {
+      const working = workingLayoutRef.current;
+      const prior = (working?.orientation === orientation ? working.layout.items.find(item => item.id === id) : undefined)
+          ?? resolveLauncherLayout(nextTheme, orientation, gridAppIds).layout.items.find(item => item.id === id);
+      if (!prior) return null;
+      // 原页号不跳着开页
+      const withPrior = { items: [...base.items, { ...prior, page: Math.min(prior.page, layoutPageCount(base)) }] };
+      const placed = resizeLayoutItem(withPrior, id, itemSize(prior), orientation);
+      if (!placed) return null;
+      return resizeLayoutItem(placed, id, size, orientation) ?? placed;
+  };
+
+  /** 从组件库加一个组件：实例和布局一起保存，关掉组件库，翻到它落下的那一页。 */
+  const addWidget = (kind: string, size: WidgetSize) => {
+      const added = addWidgetPatch(theme, kind);
+      if (!added) return;
+      const { id, patch } = added;
+      const nextTheme = { ...theme, ...patch };
+      const nextAvailable = [...availableLauncherWidgets(nextTheme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)];
+      const base = currentEditLayout();
+      const layout = (isDefaultWidgetInstance(id) ? restoredPlacement(base, id, size, nextTheme) : null)
+          ?? addLayoutItem(base, { id, ...size }, orientation, activePageIndexRef.current);
+      const placed = layout.items.find(item => item.id === id);
+      if (!placed) return;
+      setWorking({ orientation, layout, dirty: true });
+      saveLayout(layout, { extra: patch, available: nextAvailable });
+      setGalleryOpen(false);
+      pendingPageRef.current = placed.page;
+  };
+
+  /** 整理模式里的「删除」。带图片的实例先确认（图片一起移除）；其余单击直接移除，随时能从组件库加回。 */
+  const removeWidget = async (id: string) => {
+      if (themeRef.current.launcherWidgetInstances?.[id]?.config?.image) {
+          const confirmed = await requestConfirm({
+              title: '移除这个组件？',
+              message: '组件里放的图片会一起移除。',
+              confirmText: '移除',
+          });
+          if (!confirmed) return;
+      }
+      // 确认期间主题可能变过，按最新的主题算补丁
+      const patch = removeWidgetPatch(themeRef.current, id);
+      if (!patch) return;
+      setSettingsId(current => current === id ? null : current);
+      void updateThemeRef.current(patch);
+  };
+
+  const resizeWidget = (id: string, size: WidgetSize) => {
+      const next = resizeLayoutItem(currentEditLayout(), id, size, orientation);
+      if (!next) {
+          addToast('这一页放不下这个尺寸', 'info');
+          return;
+      }
+      setWorking({ orientation, layout: next, dirty: true });
+      saveLayout(next);
   };
 
   // 进入整理模式（以及整理中换了方向）时，以眼前看到的布局作为工作布局
@@ -974,6 +705,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
       setWorking(null);
       setLayoutEditing(false);
+      setGalleryOpen(false);
+      setSettingsId(null);
       // 去空页后内容整体前移，当前页号按「之前有几个非空页」跟着前移
       jumpToPage(pageIndexAfterCompact(visible, activePageIndexRef.current));
   };
@@ -986,88 +719,22 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const launcherBottomInset = '1.25rem';
   
   const totalUnread = Object.values(unreadMessages).reduce((a, b) => a + b, 0);
-  const widgetUnread = widgetChar && unreadMessages[widgetChar.id] ? unreadMessages[widgetChar.id] : 0;
 
   // openApp / updateTheme 随 OSContext 每次渲染重建；经 ref 转一道得到稳定引用，网格条目的 memo 才挡得住
   const openAppRef = useRef(openApp);
   openAppRef.current = openApp;
   const updateThemeRef = useRef(updateTheme);
   updateThemeRef.current = updateTheme;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const removeWidgetRef = useRef(removeWidget);
+  removeWidgetRef.current = removeWidget;
   const stableOpenApp = useCallback((id: AppID) => openAppRef.current(id), []);
+  const stableRemoveWidget = useCallback((id: string) => { void removeWidgetRef.current(id); }, []);
 
-  // 每个组件的内容按自己的依赖 memo：比如日程数据到达只换日程卡这一个元素，其余条目不重渲染
-  const widgetSlots = theme.launcherWidgets || {};
-  const timeContractMode = resolveTimeContractTheme(theme.scheduleAppTheme);
-  const clockContent = useMemo(() => <DesktopClock />, []);
-  const characterContent = useMemo(() => (
-      <CharacterWidget
-          char={widgetChar}
-          unreadCount={widgetUnread}
-          lastMessage={lastMessage}
-          onClick={() => { if (!layoutEditing) stableOpenApp(AppID.Chat); }}
-          contentColor={contentColor}
-          paper={paper}
-      />
-  ), [widgetChar, widgetUnread, lastMessage, layoutEditing, contentColor, paper, stableOpenApp]);
-  const scheduleContent = useMemo(() => {
-      // 没有角色时不渲染内容，格子照样占着；整理模式下给个虚线占位好让人能拖
-      if (!scheduleChar) return layoutEditing ? <div className="launcher-widget-placeholder" style={{ color: contentColor }}>日程</div> : null;
-      return (
-          <ScheduleHomeWidget
-              schedule={scheduleData}
-              character={scheduleChar}
-              contentColor={contentColor}
-              onOpen={() => { if (layoutEditing) return; setScheduleViewerOpen(true); trackEvent('打开角色日程面板'); }}
-              acnh={acnh}
-              paper={paper}
-          />
-      );
-  }, [scheduleChar, scheduleData, layoutEditing, contentColor, acnh, paper]);
-  const musicContent = useMemo(() => (
-      <SquareSlot removeLabel="删除音乐组件" onRemove={layoutEditing ? () => { void updateThemeRef.current({ launcherMusicVisible: false }); } : undefined}>
-          <NowPlayingSquareWidget contentColor={contentColor} />
-      </SquareSlot>
-  ), [layoutEditing, contentColor]);
-  const squareImage = widgetSlots['dsq'];
-  const imageContent = useMemo(() => (
-      <SquareSlot removeLabel="删除图片组件" onRemove={layoutEditing ? () => { void updateThemeRef.current({ launcherImageVisible: false }); } : undefined}>
-          <DesktopSquareImage
-              image={squareImage}
-              contentColor={contentColor}
-              onClick={() => { if (!layoutEditing) stableOpenApp(AppID.Appearance); }}
-              acnh={acnh}
-          />
-      </SquareSlot>
-  ), [squareImage, layoutEditing, contentColor, acnh, stableOpenApp]);
-  const imageTL = widgetSlots['tl'];
-  const imageTR = widgetSlots['tr'];
-  const imageWide = widgetSlots['wide'];
-  const imageTLContent = useMemo(() => <SquareSlot><DesktopWidgetImage image={imageTL} /></SquareSlot>, [imageTL]);
-  const imageTRContent = useMemo(() => <SquareSlot><DesktopWidgetImage image={imageTR} /></SquareSlot>, [imageTR]);
-  const imageWideContent = useMemo(() => <DesktopWidgetImage image={imageWide} />, [imageWide]);
-  const calendarContent = useMemo(() => (
-      <TimeContractCalendar
-          contentColor={contentColor}
-          openApp={stableOpenApp}
-          anniversaries={anniversaries}
-          tasks={calendarTasks}
-          mode={timeContractMode}
-          characters={characters}
-          acnh={acnh}
-          paper={paper}
-      />
-  ), [contentColor, stableOpenApp, anniversaries, calendarTasks, timeContractMode, characters, acnh, paper]);
-  const widgetContent: Record<string, React.ReactNode> = {
-      [LAUNCHER_WIDGET.clock]: clockContent,
-      [LAUNCHER_WIDGET.character]: characterContent,
-      [LAUNCHER_WIDGET.schedule]: scheduleContent,
-      [LAUNCHER_WIDGET.music]: musicContent,
-      [LAUNCHER_WIDGET.image]: imageContent,
-      [LAUNCHER_WIDGET.imageTL]: imageTLContent,
-      [LAUNCHER_WIDGET.imageTR]: imageTRContent,
-      [LAUNCHER_WIDGET.imageWide]: imageWideContent,
-      [LAUNCHER_WIDGET.calendar]: calendarContent,
-  };
+  // 正在设置的组件实例；它被移除或换了方向后找不到时面板自动关掉
+  const settingsItem = layoutEditing && settingsId ? displayLayout.items.find(item => item.id === settingsId) : undefined;
+  const settingsDef = settingsItem ? widgetKindDef(widgetKinds, settingsItem.id) : undefined;
 
   // 手游主题：整页换成二次元手游首页布局（独立组件自渲染），不走下面的默认/动森启动器。
   if (theme.skin === 'mobilegame') {
@@ -1094,6 +761,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const { portrait: portraitGrid, landscape: landscapeGrid } = LAUNCHER_GRID;
 
   return (
+    <LauncherOverlayContext.Provider value={overlayHost}>
     <div
       className={`launcher-desktop h-full w-full flex flex-col relative z-10 overflow-hidden font-sans select-none ${layoutEditing ? 'launcher-editing' : ''}`}
       // 横屏专用样式一律按这个属性写，不用 @media (orientation)：JS 选的网格和 CSS 永远一致
@@ -1167,12 +835,14 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           color: #e5484d;
           background: rgba(229,72,77,.12);
         }
-        .launcher-widget-remove {
-          position: absolute; top: 0; right: 0; z-index: 30;
+        .launcher-widget-remove, .launcher-widget-settings {
+          position: absolute; top: 0; z-index: 30;
           min-width: 44px; min-height: 44px; border-radius: 999px;
           background: #fffdf8; color: #a93232; box-shadow: 0 2px 8px #0003;
           font-size: 12px; touch-action: manipulation;
         }
+        .launcher-widget-remove { right: 0; }
+        .launcher-widget-settings { left: 0; color: #4b4136; }
         .launcher-edit-item {
           touch-action: none;
           cursor: grab;
@@ -1200,8 +870,12 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       {layoutEditing && (
           <div className="absolute top-[calc(var(--safe-top)+0.65rem)] left-4 right-4 z-50 flex items-center justify-between rounded-full px-3 py-2"
               style={{ background: 'rgba(75,65,54,0.88)', color: '#fffdf8', boxShadow: '0 8px 24px rgba(75,65,54,0.20)' }}>
-              <span className="text-[10px] font-semibold tracking-wide">按住拖动，放进空位，或与同样大小的一块互换</span>
-              <button onClick={finishLayoutEditing} className="ml-3 px-3 py-1 rounded-full text-[10px] font-bold bg-white/15 active:scale-95">完成</button>
+              <span className="text-[10px] font-semibold tracking-wide min-w-0">按住拖动，放进空位，或与同样大小的一块互换</span>
+              <button type="button" data-launcher-control aria-label="添加组件" onClick={() => setGalleryOpen(true)}
+                  className="ml-2 -my-2 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center active:scale-95">
+                  <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-white/15">组件</span>
+              </button>
+              <button onClick={finishLayoutEditing} className="ml-1 shrink-0 px-3 py-1 rounded-full text-[10px] font-bold bg-white/15 active:scale-95">完成</button>
           </div>
       )}
       
@@ -1243,21 +917,32 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
               >
                   <div className="launcher-grid" data-launcher-grid>
                       {items.map(item => {
-                          const widget = isLauncherWidgetId(item.id);
                           const { w, h } = itemSize(item);
+                          if (!isLauncherWidgetId(item.id)) {
+                              return (
+                                  <LauncherGridCell key={item.id} id={item.id} col={item.col} row={item.row} w={w} h={h}
+                                      editing={layoutEditing} staticPreview={staticPreview} app={appById.get(item.id)} openApp={stableOpenApp} />
+                              );
+                          }
+                          const def = widgetKindDef(widgetKinds, item.id);
                           return (
                               <LauncherGridCell
                                   key={item.id}
                                   id={item.id}
-                                  kind={widget ? 'widget' : 'app'}
                                   col={item.col}
                                   row={item.row}
                                   w={w}
                                   h={h}
                                   editing={layoutEditing}
-                                  app={widget ? undefined : appById.get(item.id)}
+                                  staticPreview={staticPreview}
                                   openApp={stableOpenApp}
-                                  content={widget ? widgetContent[item.id] : undefined}
+                                  widgetKind={widgetKindOf(item.id) ?? ''}
+                                  widgetName={def?.name}
+                                  config={theme.launcherWidgetInstances?.[item.id]?.config ?? EMPTY_WIDGET_CONFIG}
+                                  removable={!!def && def.removable !== false}
+                                  configurable={!!def && (widgetSizesFor(def, orientation).length > 1 || !!def.fields?.length)}
+                                  onRemove={stableRemoveWidget}
+                                  onSettings={setSettingsId}
                               />
                           );
                       })}
@@ -1339,17 +1024,33 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
            </div>
       </div>
 
-      <ScheduleFullscreenViewer
-          open={scheduleViewerOpen}
-          onClose={() => setScheduleViewerOpen(false)}
-          characters={characters}
-          activeCharId={scheduleChar?.id || null}
-          onSwitchCharacter={(id) => setScheduleCharId(id)}
-          schedule={scheduleData}
-          activeCharacter={scheduleChar}
-      />
+      {/* 组件的全屏面板 portal 到这里：在翻页容器和格子外面，固定定位不会被裁掉 */}
+      <div ref={setOverlayHost} />
+
+      {/* 整理模式的面板挂在翻页容器外面，不受点击抑制和拖动手势影响；data-launcher-control 防止按下时被当成拖动起手 */}
+      {layoutEditing && (
+          <div data-launcher-control>
+              <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />
+              {settingsItem && settingsDef && (
+                  <WidgetInstanceSheet
+                      name={settingsDef.name}
+                      sizes={widgetSizesFor(settingsDef, orientation)}
+                      size={itemSize(settingsItem)}
+                      fields={settingsDef.fields || []}
+                      config={theme.launcherWidgetInstances?.[settingsItem.id]?.config ?? EMPTY_WIDGET_CONFIG}
+                      removable={settingsDef.removable !== false}
+                      onResize={size => resizeWidget(settingsItem.id, size)}
+                      onConfigChange={config => { void updateTheme(setWidgetConfigPatch(theme, settingsItem.id, config)); }}
+                      onRemove={() => stableRemoveWidget(settingsItem.id)}
+                      onClose={() => setSettingsId(null)}
+                  />
+              )}
+          </div>
+      )}
+      {layoutEditing && confirmDialog}
 
     </div>
+    </LauncherOverlayContext.Provider>
   );
 };
 

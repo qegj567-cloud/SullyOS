@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -593,6 +593,11 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
         const start = launcher.indexOf('const finishLayoutEditing');
         const finish = launcher.slice(start, launcher.indexOf('\n  };', start));
         expect(finish).toContain(calls[0]);
+        // 桌面组件（components/launcher/）里不另报这个事件
+        const widgetDir = path.resolve(__dirname, '../components/launcher');
+        for (const file of readdirSync(widgetDir, { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name))) {
+            expect(readFileSync(path.join(widgetDir, file), 'utf8')).not.toContain("'完成桌面整理'");
+        }
     });
 });
 
