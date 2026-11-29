@@ -132,13 +132,13 @@ describe('多人剧情记忆的人称与归属', () => {
 });
 
 describe('糯米机原生剧情预设边界', () => {
-    it('内置 V6.27 已经是精简的原生文档', () => {
+    it('内置 V6.28 已经是精简的原生文档', () => {
         const document = BUILTIN_NIGHT_SCREENING_PRESET.document;
         expect(document.schema).toBe('sullyos.story-preset');
         expect(document.version).toBe(1);
-        expect(document.name).toContain('V6.27');
-        expect(document.prompts).toHaveLength(130);
-        expect(document.prompts.filter(prompt => prompt.enabled)).toHaveLength(53);
+        expect(document.name).toContain('V6.28');
+        expect(document.prompts).toHaveLength(111);
+        expect(document.prompts.filter(prompt => prompt.enabled)).toHaveLength(45);
         const serialized = JSON.stringify(document);
         expect(serialized).not.toContain('prompt_order');
         expect(serialized).not.toContain('extensions');
@@ -173,7 +173,7 @@ describe('糯米机原生剧情预设边界', () => {
         expect(preflight.content).not.toContain('由酒馆折叠显示');
     });
 
-    it('旧 V6.14 快捷覆盖只继承开关，正文与新增层升级到 V6.27', () => {
+    it('旧剧情继续使用已保存的完整文档，只有重新载入才使用当前版本', () => {
         const legacyOverride = {
             ...BUILTIN_NIGHT_SCREENING_PRESET.document,
             name: '糯米鸡｜夜班放映室 V6.14',
@@ -184,10 +184,8 @@ describe('糯米机原生剧情预设边界', () => {
                         : prompt),
         };
         const resolved = resolveStoryPresetDocument(BUILTIN_NIGHT_SCREENING_PRESET, legacyOverride);
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v3-pov-second')).toMatchObject({ enabled: false });
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v3-pov-third')).toMatchObject({ enabled: true });
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v3-pov-third')?.content).toContain('本条与“第二人称”误同时开启时，本条优先');
-        expect(resolved.prompts.find(prompt => prompt.id === 'nmj-v616-silent-preflight')?.enabled).toBe(true);
+        expect(resolved).toBe(legacyOverride);
+        expect(resolveStoryPresetDocument(BUILTIN_NIGHT_SCREENING_PRESET)).toBe(BUILTIN_NIGHT_SCREENING_PRESET.document);
     });
 
     it('拒绝其它应用的 prompt/completion JSON', () => {
@@ -205,6 +203,22 @@ describe('糯米机原生剧情预设边界', () => {
             expect(prompt?.name).not.toMatch(/\bAI\b|用户|演员/);
             expect(prompt?.content).not.toMatch(/\bAI\b|用户|演员/);
         }
+    });
+
+    it('本地快照独立于默认预设，历史内置条目的校园例外不会发给模型', () => {
+        const preset = BUILTIN_NIGHT_SCREENING_PRESET;
+        const legacy = { ...preset.document, prompts: [...preset.document.prompts, {
+            id: 'nmj-v69-intimacy-control', name: '旧模块', role: 'system' as const, enabled: true, content: '旧场景设置，也不把校园、制服、同学关系或青涩气质作为例外。',
+        }] };
+        const document = resolveStoryPresetDocument(preset, legacy);
+        expect(preset.document.prompts.some(prompt => prompt.id.includes('intimacy'))).toBe(false);
+        const { messages } = compileStoryPreset({ preset: { ...preset, document }, userName: '甲', characterNames: ['乙'],
+            slots: { actors: '乙', persona: '甲', scenario: '重逢', worldBefore: '', worldAfter: '' } });
+        const text = messages.map(message => message.content).join('\n');
+        expect(text).toContain('重逢');
+        expect(text).toContain('旧场景设置。');
+        expect(text).not.toContain('青涩气质');
+        expect(legacy.prompts.at(-1)?.content).toContain('青涩气质');
     });
 
     it('只导入 sullyos.story-preset 并归一化参数', () => {
@@ -589,7 +603,7 @@ describe('手机端预设分层', () => {
         expect(theater?.ids).toContain('nmj-v6-side-channel-wrong-reel');
     });
 
-    it('把 V6.27 合并为九个大区并锁定角色与世界', () => {
+    it('把 V6.28 合并为九个大区并锁定角色与世界', () => {
         const groups = getStoryPresetPromptGroups(BUILTIN_NIGHT_SCREENING_PRESET.document);
         expect(groups.map(group => group.key)).toEqual(['startup', 'input', 'sources', 'story', 'tone', 'camera', 'output', 'extras', 'exit']);
         expect(groups.find(group => group.key === 'sources')?.protected).toBe(true);
