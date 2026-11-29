@@ -7,6 +7,7 @@ import type { LauncherCustomWidget } from '../../types';
 import { INSTALLED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { trackEvent } from '../../utils/analytics';
 import { removeCustomWidgetPatch } from '../../utils/launcherLayout';
 import { parseWidgetSize } from '../../utils/launcherWidgetKinds';
 import { validateCustomWidget, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
@@ -73,11 +74,14 @@ export function CustomWidgetManager() {
             parsed = JSON.parse(source);
         } catch {
             setError('这段内容不是合法的 JSON。请粘贴完整的模板，从 { 开始到 } 结束。');
+            trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '不是JSON' });
             return;
         }
         const result = validateCustomWidget(parsed, { allowedApps: ALLOWED_APPS });
         if (!result.ok) {
             setError(result.error);
+            // 报错原文和模板内容都不上报，只记一个固定的大类
+            trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '校验没过' });
             return;
         }
         const widget = result.widget;
@@ -88,10 +92,14 @@ export function CustomWidgetManager() {
             message: `已经有一个 id 为「${widget.id}」的模板。替换后，桌面上已经放着的这个组件会跟着变成新模板。`,
             confirmText: '替换',
             variant: 'warning',
-        }))) return;
+        }))) {
+            trackEvent('导入桌面组件模板', { 结果: '取消替换' });
+            return;
+        }
         await updateTheme({
             launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
         });
+        trackEvent('导入桌面组件模板', { 结果: exists ? '替换' : '新增' });
         setImported(widget);
         setText('');
     };
@@ -104,6 +112,7 @@ export function CustomWidgetManager() {
             await importText(content);
         } catch {
             setError('读不了这个文件，请换一个 .json 文件，或者把内容直接粘贴进来。');
+            trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' });
         } finally {
             if (fileRef.current) fileRef.current.value = '';
         }

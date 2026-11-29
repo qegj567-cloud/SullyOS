@@ -21,6 +21,7 @@ import {
     isLauncherWidgetId,
     itemSize,
     launcherEditAnalytics,
+    launcherWidgetAddAnalytics,
     layoutAppOrder,
     layoutPageCount,
     mergeLayoutForSave,
@@ -421,6 +422,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       if (!placed) return;
       setWorking({ orientation, layout, dirty: true });
       saveLayout(layout, { extra: patch, available: nextAvailable });
+      layoutEditTally.current.addedWidget = true;
+      trackEvent('添加桌面组件', launcherWidgetAddAnalytics(kind, size));
       setGalleryOpen(false);
       pendingPageRef.current = placed.page;
   };
@@ -440,16 +443,19 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       if (!patch) return;
       setSettingsId(current => current === id ? null : current);
       void updateThemeRef.current(patch);
+      layoutEditTally.current.removedWidget = true;
   };
 
   const resizeWidget = (id: string, size: WidgetSize) => {
       const next = resizeLayoutItem(currentEditLayout(), id, size, orientation);
       if (!next) {
+          layoutEditTally.current.resizeBlocked = true;
           addToast('这一页放不下这个尺寸', 'info');
           return;
       }
       setWorking({ orientation, layout: next, dirty: true });
       saveLayout(next);
+      layoutEditTally.current.resizedWidget = true;
   };
 
   // 进入整理模式（以及整理中换了方向）时，以眼前看到的布局作为工作布局
@@ -754,6 +760,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       const current = themeRef.current;
       if (!isDefaultWidgetInstance(id) && !current.launcherWidgetInstances?.[id]) return;
       void updateThemeRef.current(setWidgetConfigPatch(current, id, config));
+      layoutEditTally.current.configuredWidget = true;
   };
 
   // 手游主题：整页换成二次元手游首页布局（独立组件自渲染），不走下面的默认/动森启动器。
@@ -892,7 +899,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           <div className="absolute top-[calc(var(--safe-top)+0.65rem)] left-4 right-4 z-50 flex items-center justify-between rounded-full px-3 py-2"
               style={{ background: 'rgba(75,65,54,0.88)', color: '#fffdf8', boxShadow: '0 8px 24px rgba(75,65,54,0.20)' }}>
               <span className="text-[10px] font-semibold tracking-wide min-w-0">按住拖动，放进空位，或与同样大小的一块互换</span>
-              <button type="button" data-launcher-control aria-label="添加组件" onClick={() => setGalleryOpen(true)}
+              <button type="button" data-launcher-control aria-label="添加组件" onClick={() => { setGalleryOpen(true); trackEvent('打开桌面组件库'); }}
                   className="ml-2 -my-2 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center active:scale-95">
                   <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-white/15">组件</span>
               </button>

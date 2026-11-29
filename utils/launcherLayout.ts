@@ -643,11 +643,22 @@ export interface LauncherEditTally {
     blocked: boolean;
     /** 拖动后松手在分页区以外（比如底栏上） */
     outside: boolean;
+    /** 从组件库加过组件 */
+    addedWidget: boolean;
+    /** 移除过组件（格子上的「删除」或设置面板里的「删除」） */
+    removedWidget: boolean;
+    /** 在设置面板里成功换过尺寸 */
+    resizedWidget: boolean;
+    /** 换尺寸时遇到过「这一页放不下」 */
+    resizeBlocked: boolean;
+    /** 在设置面板里改过指定角色或图片 */
+    configuredWidget: boolean;
 }
 
 export const emptyLauncherEditTally = (): LauncherEditTally => ({
     movedApp: false, movedWidget: false, movedDock: false,
     movedPortrait: false, movedLandscape: false, blocked: false, outside: false,
+    addedWidget: false, removedWidget: false, resizedWidget: false, resizeBlocked: false, configuredWidget: false,
 });
 
 /** 「完成桌面整理」的属性：每个值都是这里写死的字面量。 */
@@ -666,6 +677,42 @@ export function launcherEditAnalytics(tally: LauncherEditTally, orientation: Lau
         方向: direction,
         // 两种都遇到过时报「放不下」：那是摆放规则本身拦下的，网格外松手多半是用户自己放弃
         弹回: tally.blocked ? '放不下' : tally.outside ? '落在网格外' : '无',
+        加组件: tally.addedWidget ? '加过' : '没加',
+        移除组件: tally.removedWidget ? '移除过' : '没移除',
+        // 遇到过放不下就报「放不下」，哪怕后来换成了：要看的是尺寸选项会不会让人碰壁
+        换尺寸: tally.resizeBlocked ? '放不下' : tally.resizedWidget ? '换过' : '没换',
+        改设置: tally.configuredWidget ? '改过' : '没改',
+    };
+}
+
+/**
+ * 「添加桌面组件」里报的种类名。显式白名单：以后新加的内置种类不会自动进上报，要在这里登记一行（有测试对照组件库里的种类）。
+ * 名字和组件库里显示的一致；自制模板一律报「自制」，绝不带模板 id 或名字。
+ */
+const WIDGET_ADD_KIND_LABELS: Readonly<Record<string, string>> = {
+    clock: '时钟',
+    character: '角色卡',
+    schedule: '今日日程',
+    music: '正在播放',
+    calendar: '时光契约月历',
+    chatShortcut: '聊天快捷入口',
+    chatPreview: '最近消息',
+    charStatus: '角色此刻',
+    bankMonth: '本月收支',
+    anniversary: '纪念日',
+    photo: '照片',
+};
+
+/** 「添加桌面组件」里报的尺寸；不在这里的（自制模板自己声明的 3x3 这类）报「其他」。 */
+const WIDGET_ADD_SIZE_LABELS = ['1x1', '2x1', '2x2', '4x1', '4x2', '4x4', '4x6'] as const;
+
+/** 「添加桌面组件」的属性：命中白名单后取白名单里的字面量，入参原样不出去。 */
+export function launcherWidgetAddAnalytics(kind: string, size: WidgetSize): Record<string, string> {
+    const sizeText = `${size.w}x${size.h}`;
+    return {
+        种类: Object.prototype.hasOwnProperty.call(WIDGET_ADD_KIND_LABELS, kind) ? WIDGET_ADD_KIND_LABELS[kind]
+            : kind.startsWith('custom:') ? '自制' : '其他',
+        尺寸: WIDGET_ADD_SIZE_LABELS.find(label => label === sizeText) ?? '其他',
     };
 }
 

@@ -5,6 +5,7 @@
 import React, { useMemo, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { trackEvent } from '../../utils/analytics';
 import { runCssRenderabilityCheck } from '../../utils/scopedCss';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, LAUNCHER_WIDGET_CSS_SCOPE_HINT, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
 
@@ -31,9 +32,11 @@ export function LauncherWidgetCssEditor() {
         const renderability = runCssRenderabilityCheck(draft, validation);
         if (!renderability.ok) {
             addToast(renderability.message, 'error');
+            trackEvent('保存桌面组件样式', { 结果: '渲染检查没过' });
             return;
         }
         await updateTheme({ launcherWidgetCss: draft.trim() ? draft : undefined });
+        trackEvent('保存桌面组件样式', { 结果: '保存' });
         addToast('组件样式已保存', 'success');
     };
 
@@ -46,6 +49,7 @@ export function LauncherWidgetCssEditor() {
         setDraft('');
         if (saved) {
             await updateTheme({ launcherWidgetCss: undefined });
+            trackEvent('保存桌面组件样式', { 结果: '清空' });
             addToast('组件样式已清空', 'success');
         }
     };

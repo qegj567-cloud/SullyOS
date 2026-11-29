@@ -16,6 +16,7 @@ import {
     isLauncherWidgetId,
     itemSize,
     launcherEditAnalytics,
+    launcherWidgetAddAnalytics,
     layoutAppOrder,
     layoutPageCount,
     mergeLayoutForSave,
@@ -34,7 +35,7 @@ import {
     type LauncherLayoutThemeFields,
     type LauncherOrientation,
 } from './launcherLayout';
-import { launcherWidgetKinds } from './launcherWidgetKinds';
+import { BUILTIN_WIDGET_KINDS, launcherWidgetKinds } from './launcherWidgetKinds';
 import type { OSTheme } from '../types';
 
 /** 不重叠、不越界、id 不重复、组件条目都带 w / h、页号从 0 起连续（没有空页）。 */
@@ -548,11 +549,12 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
     it('什么都没动：没挪，方向报当前方向', () => {
         expect(launcherEditAnalytics(emptyLauncherEditTally(), 'landscape')).toEqual({
             结果: '没挪', 内容: '无', 底栏: '没动', 方向: '横屏', 弹回: '无',
+            加组件: '没加', 移除组件: '没移除', 换尺寸: '没换', 改设置: '没改',
         });
     });
 
     it('挪过图标和组件、动过底栏：内容合并成一格，方向按放下时的方向', () => {
-        expect(launcherEditAnalytics(tally({ movedApp: true, movedWidget: true, movedDock: true, movedPortrait: true }), 'landscape')).toEqual({
+        expect(launcherEditAnalytics(tally({ movedApp: true, movedWidget: true, movedDock: true, movedPortrait: true }), 'landscape')).toMatchObject({
             结果: '挪过', 内容: '图标和组件', 底栏: '动过', 方向: '竖屏', 弹回: '无',
         });
         expect(launcherEditAnalytics(tally({ movedWidget: true, movedPortrait: true, movedLandscape: true }), 'portrait').方向).toBe('两个方向');
@@ -567,6 +569,14 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
         expect(launcherEditAnalytics(tally({ outside: true, blocked: true }), 'portrait').弹回).toBe('放不下');
     });
 
+    it('组件库的操作：加、移除、换尺寸、改设置各记有没有；换尺寸碰过壁就报放不下', () => {
+        expect(launcherEditAnalytics(tally({ addedWidget: true, removedWidget: true, resizedWidget: true, configuredWidget: true }), 'portrait')).toMatchObject({
+            结果: '没挪', 加组件: '加过', 移除组件: '移除过', 换尺寸: '换过', 改设置: '改过',
+        });
+        expect(launcherEditAnalytics(tally({ resizedWidget: true, resizeBlocked: true }), 'portrait').换尺寸).toBe('放不下');
+        expect(launcherEditAnalytics(tally({ resizeBlocked: true }), 'portrait').换尺寸).toBe('放不下');
+    });
+
     it('取值只来自写死的枚举，脏输入也不会把原值带出去', () => {
         const allowed: Record<string, string[]> = {
             结果: ['挪过', '没挪'],
@@ -574,9 +584,16 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
             底栏: ['动过', '没动'],
             方向: ['竖屏', '横屏', '两个方向'],
             弹回: ['无', '放不下', '落在网格外'],
+            加组件: ['加过', '没加'],
+            移除组件: ['移除过', '没移除'],
+            换尺寸: ['换过', '放不下', '没换'],
+            改设置: ['改过', '没改'],
         };
         const poison = 'PRIVATE_APP_ID' as unknown as boolean;
-        const dirty = { movedApp: poison, movedWidget: poison, movedDock: poison, movedPortrait: false, movedLandscape: false, blocked: poison, outside: poison };
+        const dirty = {
+            movedApp: poison, movedWidget: poison, movedDock: poison, movedPortrait: false, movedLandscape: false, blocked: poison, outside: poison,
+            addedWidget: poison, removedWidget: poison, resizedWidget: poison, resizeBlocked: poison, configuredWidget: poison,
+        };
         for (const props of [
             launcherEditAnalytics(dirty, 'PRIVATE_ORIENTATION' as LauncherOrientation),
             launcherEditAnalytics(emptyLauncherEditTally(), 'portrait'),
@@ -598,6 +615,48 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
         for (const file of readdirSync(widgetDir, { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name))) {
             expect(readFileSync(path.join(widgetDir, file), 'utf8')).not.toContain("'完成桌面整理'");
         }
+    });
+});
+
+describe('组件库的使用统计', () => {
+    it('添加桌面组件：内置种类报白名单里的名字，自制模板报「自制」，尺寸只报白名单', () => {
+        expect(launcherWidgetAddAnalytics('chatPreview', { w: 4, h: 2 })).toEqual({ 种类: '最近消息', 尺寸: '4x2' });
+        expect(launcherWidgetAddAnalytics('custom:PRIVATE_TEMPLATE_ID', { w: 3, h: 3 })).toEqual({ 种类: '自制', 尺寸: '其他' });
+        expect(launcherWidgetAddAnalytics('PRIVATE_KIND', { w: 'PRIVATE' as unknown as number, h: 1 })).toEqual({ 种类: '其他', 尺寸: '其他' });
+        expect(launcherWidgetAddAnalytics('constructor', { w: 1, h: 1 }).种类).toBe('其他');
+    });
+
+    it('组件库里能加的每种内置组件都登记了种类名，名字和组件库里显示的一致', () => {
+        for (const def of Object.values(BUILTIN_WIDGET_KINDS).filter(def => def.inGallery !== false)) {
+            expect(launcherWidgetAddAnalytics(def.kind, def.sizes[0]).种类, def.kind).toBe(def.name);
+            for (const size of [...def.sizes, ...(def.landscapeSizes || [])]) {
+                expect(launcherWidgetAddAnalytics(def.kind, size).尺寸, `${def.kind} ${size.w}x${size.h}`).toBe(`${size.w}x${size.h}`);
+            }
+        }
+    });
+
+    it('桌面和组件库里的每一处上报都是写死的事件名和字面量属性，或经上面的汇总函数收敛', () => {
+        const widgetDir = path.resolve(__dirname, '../components/launcher');
+        const files = [
+            path.resolve(__dirname, '../apps/Launcher.tsx'),
+            ...readdirSync(widgetDir, { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name)).map(name => path.join(widgetDir, name)),
+        ];
+        const calls = files.flatMap(file => readFileSync(file, 'utf8').match(/trackEvent\([^;]*\);/g) ?? []).sort();
+        expect(calls).toEqual([
+            "trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));",
+            "trackEvent('导入桌面组件模板', { 结果: '取消替换' });",
+            "trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '不是JSON' });",
+            "trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '校验没过' });",
+            "trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' });",
+            "trackEvent('导入桌面组件模板', { 结果: exists ? '替换' : '新增' });",
+            "trackEvent('打开桌面组件库');",
+            "trackEvent('打开角色日程面板');",
+            "trackEvent('添加桌面组件', launcherWidgetAddAnalytics(kind, size));",
+            "trackEvent('保存桌面组件样式', { 结果: '保存' });",
+            "trackEvent('保存桌面组件样式', { 结果: '渲染检查没过' });",
+            "trackEvent('保存桌面组件样式', { 结果: '清空' });",
+            "trackEvent('进入桌面整理模式');",
+        ].sort());
     });
 });
 
