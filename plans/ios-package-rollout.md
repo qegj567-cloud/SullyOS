@@ -29,17 +29,21 @@
 - 隐私政策里需要核实的事实：官方服务器是否都在中国大陆以外、网易云上游接口实例由谁运营、主代理运行日志是否开启及保留多久。
 - 出口合规：`ITSAppUsesNonExemptEncryption` 是否声明（安装包里有 pdf.js、zip.js 自带的标准加密实现）。
 - 使用统计「当前功能启用」快照的字段数已到 38，要不要腾掉一格（候选：`协同工作`）。
-- `utils/activeMsgClient.ts` 里云端数据解不开时的提示仍指向已移除的「清空云端数据」按钮，需要定新的恢复路径后再改文案。
-- 状态栏报错里少数文案仍带浏览器字样（`utils/errorSelfCheck.ts`、`utils/networkFailureDiagnosis.ts` 的中转报错），这两个文件与 Worker 共用，不能直接按安装包分支。
 
 ### 之后
 
+- 原生推送（APNs），在首个内测版本之前完成，单独实施。完成时把设置页推荐 Bark 的文案、Sully-11 手册的推送说明、隐私政策的推送部分一并改掉。
 - 审核演示入口（假模型）。
 - 首次用 Xcode 编译并装机，过 `docs/ios-package.md` 的真机验证清单。
-- 原生推送（APNs），单独实施。
+
+### TODO
+
+- `utils/activeMsgClient.ts` 里云端数据解不开时的提示仍指向已移除的「清空云端数据」按钮，定好新的恢复路径后改文案。
+- 状态栏报错里少数文案在 iOS 包里仍带浏览器字样（`utils/errorSelfCheck.ts`、`utils/networkFailureDiagnosis.ts` 的中转报错）。这两个文件与 Worker 共用，不能直接按安装包分支。
+- 官方中转开放给 iOS 官方包：中转服务端的来源名单加 `capacitor://localhost` 并重新部署，隐私清单与隐私标签补用户标识。
+- Sully-11 不知道用户在哪个平台，问到 iOS 包里没有的功能时只能答「iOS 安装包里没有」。把平台写进它的提示词或设置摘要。
 
 ## 等外部条件
 
-- 官方中转开放给 iOS 官方包：中转服务端的来源名单加 `capacitor://localhost` 并重新部署，隐私清单与隐私标签补用户标识。
 - 苹果开发者账号可用后：真机读一次原生插件返回的团队编号，与账号一致后登记到 `utils/deploymentSource.ts`；在 Xcode 里签名装机。登记之前 iOS 包按非官方处理，不上报统计，不能用官方中转。
 - iOS 包的内置剧情预设：等去掉敏感条目的版本。
