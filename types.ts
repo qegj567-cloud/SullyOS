@@ -158,12 +158,30 @@ export interface JournalAppearance {
   customCss?: string;
 }
 
-/** 默认桌面坐标网格里的一个条目。id 是 App 的 AppID 值，或 `widget:` 开头的组件 id；坐标是左上角格子，0 起。占几格由代码按 id 和方向给出，不存。 */
+/** 默认桌面坐标网格里的一个条目。id 是 App 的 AppID 值，或 `widget:` 开头的组件 id；坐标是左上角格子，0 起。 */
 export interface LauncherLayoutItem {
   id: string;
   page: number;
   col: number;
   row: number;
+  /** 只对组件有意义：这个实例在这个方向上选的宽 / 高（格数）。不写就是该组件在该方向的默认尺寸。 */
+  w?: number;
+  h?: number;
+}
+
+/** 一个桌面组件实例的设置。在 OSTheme.launcherWidgetInstances 里以布局条目 id 为键。 */
+export interface LauncherWidgetInstance {
+  config?: Record<string, string>;
+}
+
+/** 用户自带的模板组件：一段不含脚本的 HTML + CSS，用占位符取数据。 */
+export interface LauncherCustomWidget {
+  id: string;
+  name: string;
+  /** 可选尺寸，写成「宽x高」（如 "2x2"），第一个是默认尺寸。 */
+  sizes: string[];
+  html: string;
+  css: string;
 }
 
 /** 默认桌面一个方向（竖屏 / 横屏）的整套摆放。读写规则见 utils/launcherLayout.ts。 */
@@ -215,6 +233,12 @@ export interface OSTheme {
   /** 默认桌面组件可见性；旧存档未设置时保持显示。随主题备份。 */
   launcherMusicVisible?: boolean;
   launcherImageVisible?: boolean;
+  /** 默认桌面组件实例的设置，键是布局条目 id（`widget:<kind>` 或 `widget:<kind>#<后缀>`）；带 `#` 的键同时表示这个实例在桌面上。 */
+  launcherWidgetInstances?: Record<string, LauncherWidgetInstance>;
+  /** 从桌面移除的默认组件 id（音乐和方图仍用上面两个开关）；布局里的坐标保留，加回时回到原位。 */
+  launcherRemovedWidgets?: string[];
+  /** 用户自带的模板组件定义，种类 id 为 `custom:<模板 id>`。 */
+  launcherCustomWidgets?: LauncherCustomWidget[];
   /** 自定义透明图标是否保留原始轮廓并移除系统圆角底框。默认 false。 */
   preserveCustomIconOutlines?: boolean;
   /** 默认皮肤桌面「正在播放」音乐卡片改用浅色系样式（新安装默认 true）。 */

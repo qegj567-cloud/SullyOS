@@ -11,6 +11,7 @@ import { DOCK_APPS, INSTALLED_APPS } from '../constants';
 import { AppID } from '../types';
 import { launcherOrderForSave } from './packageHiddenEntries';
 import { availableLauncherWidgets, mergeLayoutForSave, moveLayoutItem, resolveLauncherLayout } from './launcherLayout';
+import { launcherWidgetKinds } from './launcherWidgetKinds';
 import { setNavigationBallSlot } from './navigationBall';
 
 beforeEach(() => { localStorage.clear(); });
@@ -39,7 +40,7 @@ it('桌面坐标布局重排后保存，小红书的两个 App 带着原坐标�
     // iOS 桌面上看不到小红书；用户把音乐拖到小红书原来那格旁边。
     expect(layout.items.map(item => item.id)).not.toContain(AppID.XhsFreeRoam);
     const edited = moveLayoutItem(layout, AppID.Music, { page: 0, col: 2, row: 3 }, 'portrait')!;
-    const saved = mergeLayoutForSave(edited, stored, [...availableLauncherWidgets({}), ...gridAppIds]);
+    const saved = mergeLayoutForSave(edited, stored, [...availableLauncherWidgets({}), ...gridAppIds], 'portrait', launcherWidgetKinds({}));
     expect(saved.items).toContainEqual({ id: AppID.XhsFreeRoam, page: 0, col: 1, row: 3 });
     expect(saved.items).toContainEqual({ id: AppID.XhsStock, page: 1, col: 3, row: 5 });
     expect(saved.items).toContainEqual({ id: AppID.Music, page: 0, col: 2, row: 3 });

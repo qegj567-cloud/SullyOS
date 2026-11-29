@@ -41,6 +41,7 @@ import {
     type LauncherLayoutItem,
     type LauncherOrientation,
 } from '../utils/launcherLayout';
+import { launcherWidgetKinds } from '../utils/launcherWidgetKinds';
 
 const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'));
 const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
@@ -412,16 +413,16 @@ type LayoutPointer = {
     targetElement?: HTMLElement;
 };
 
-/** 网格条目拖动时的落点：被拖条目 id、目标页和左上角格子、能不能放。 */
-type DropTarget = { id: string; page: number; col: number; row: number; ok: boolean };
+/** 网格条目拖动时的落点：被拖条目 id、目标页和左上角格子、被拖条目的尺寸、能不能放。 */
+type DropTarget = { id: string; page: number; col: number; row: number; w: number; h: number; ok: boolean };
 
 /** 整理模式的工作布局。dirty：这次整理里在这个方向成功放下过。 */
 type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout; dirty: boolean };
 
 const isGridKind = (kind: string) => kind === 'app' || kind === 'widget';
 
-const gridArea = (item: { id: string; col: number; row: number }, orientation: LauncherOrientation): React.CSSProperties => {
-    const { w, h } = itemSize(item.id, orientation);
+const gridArea = (item: { col: number; row: number; w?: number; h?: number }): React.CSSProperties => {
+    const { w, h } = itemSize(item);
     return { gridColumn: `${item.col + 1} / span ${w}`, gridRow: `${item.row + 1} / span ${h}` };
 };
 
@@ -479,18 +480,19 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       .map(app => app.id as string), [devDebugVisible]);
   const appById = useMemo(() => new Map(INSTALLED_APPS.map(app => [app.id as string, app])), []);
 
+  const widgetKinds = useMemo(() => launcherWidgetKinds(theme), [theme.launcherCustomWidgets]); // eslint-disable-line react-hooks/exhaustive-deps
   // 当前看得见的网格条目。mergeLayoutForSave 用同一份判断哪些条目「这里看不见、要原样留在存储里」
   const availableIds = useMemo(
       () => [...availableLauncherWidgets(theme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherMusicVisible, theme.launcherImageVisible, theme.launcherWidgets, theme.launcherAppOrder, gridAppIds],
+      [theme.launcherMusicVisible, theme.launcherImageVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, theme.launcherAppOrder, gridAppIds],
   );
   const availableSet = useMemo(() => new Set(availableIds), [availableIds]);
   // 没存过布局时每次渲染实时推，不写回
   const resolvedLayout = useMemo(
       () => resolveLauncherLayout(theme, orientation, gridAppIds).layout,
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherImageVisible, theme.launcherWidgets, orientation, gridAppIds],
+      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherImageVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, orientation, gridAppIds],
   );
   // 整理期间显示工作布局；被关掉的组件（音乐 / 方图点了删除）当场从里面消失
   const editLayout = useMemo(() => {
@@ -704,7 +706,9 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const saveLayout = (layout: LauncherLayout, { compact = false } = {}) => {
       const stored = theme.launcherLayouts?.[orientation];
       // compact：退出整理时去空页。要对「合并了看不见条目之后」的结果整体去，看不见的条目才会跟邻居一起前移
-      const saved = compact ? finalizeLayoutForSave(layout, stored, availableIds) : mergeLayoutForSave(layout, stored, availableIds);
+      const saved = compact
+          ? finalizeLayoutForSave(layout, stored, availableIds, orientation, widgetKinds)
+          : mergeLayoutForSave(layout, stored, availableIds, orientation, widgetKinds);
       const patch: Partial<OSTheme> = {
           launcherLayouts: { ...theme.launcherLayouts, [orientation]: saved },
       };
@@ -737,13 +741,15 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       const rect = grid.getBoundingClientRect();
       const style = getComputedStyle(grid);
       const { cols, rows } = LAUNCHER_GRID[orientation];
+      const base = currentEditLayout();
+      const size = itemSize(base.items.find(item => item.id === pointer.key) || {});
       const cell = gridCellFromPoint(
           { x: clientX - (pointer.grabOffsetX || 0), y: clientY - (pointer.grabOffsetY || 0) },
           { left: rect.left, top: rect.top, width: rect.width, height: rect.height, cols, rows, colGap: parseFloat(style.columnGap) || 0, rowGap: parseFloat(style.rowGap) || 0 },
-          itemSize(pointer.key, orientation),
+          size,
       );
       const target = { page, ...cell };
-      return { id: pointer.key, ...target, ok: !!moveLayoutItem(currentEditLayout(), pointer.key, target, orientation) };
+      return { id: pointer.key, ...target, ...size, ok: !!moveLayoutItem(base, pointer.key, target, orientation) };
   };
 
   /** 松手放下网格条目：放得下就采用并保存；放不下（moveLayoutItem 返回 null）就弹回原位、什么都不改。 */
@@ -1238,7 +1244,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                   <div className="launcher-grid" data-launcher-grid>
                       {items.map(item => {
                           const widget = isLauncherWidgetId(item.id);
-                          const { w, h } = itemSize(item.id, orientation);
+                          const { w, h } = itemSize(item);
                           return (
                               <LauncherGridCell
                                   key={item.id}
@@ -1259,7 +1265,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                           <div
                               aria-hidden="true"
                               className={`launcher-drop-preview ${dropTarget.ok ? '' : 'is-blocked'}`}
-                              style={{ ...gridArea(dropTarget, orientation), color: contentColor }}
+                              style={{ ...gridArea(dropTarget), color: contentColor }}
                           />
                       )}
                       {/* 自由贴纸：一层叠在内容上的装饰，不进网格模型（z-20 浮在组件之上） */}

@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
     LAUNCHER_GRID,
     LAUNCHER_WIDGET as W,
+    addLayoutItem,
+    addWidgetPatch,
     availableLauncherWidgets,
     compactLayoutPages,
     deriveLegacyPortraitLayout,
@@ -11,22 +13,31 @@ import {
     finalizeLayoutForSave,
     flowLayout,
     gridCellFromPoint,
+    isLauncherWidgetId,
     itemSize,
     launcherEditAnalytics,
     layoutAppOrder,
+    layoutPageCount,
     mergeLayoutForSave,
     moveLayoutItem,
     normalizeAppOrder,
     normalizeLauncherLayout,
     pageIndexAfterCompact,
+    removeCustomWidgetPatch,
+    removeLayoutItem,
+    removeWidgetPatch,
     resetLayoutsForLegacyOrder,
+    resizeLayoutItem,
     resolveLauncherLayout,
+    setWidgetConfigPatch,
     type LauncherLayout,
     type LauncherLayoutThemeFields,
     type LauncherOrientation,
 } from './launcherLayout';
+import { launcherWidgetKinds } from './launcherWidgetKinds';
+import type { OSTheme } from '../types';
 
-/** 不重叠、不越界、id 不重复、页号从 0 起连续（没有空页）。 */
+/** 不重叠、不越界、id 不重复、组件条目都带 w / h、页号从 0 起连续（没有空页）。 */
 function expectValid(layout: LauncherLayout, orientation: LauncherOrientation, { allowEmptyPages = false } = {}) {
     const { cols, rows } = LAUNCHER_GRID[orientation];
     const cells = new Set<string>();
@@ -34,7 +45,9 @@ function expectValid(layout: LauncherLayout, orientation: LauncherOrientation, {
     for (const item of layout.items) {
         expect(ids.has(item.id), `重复 id ${item.id}`).toBe(false);
         ids.add(item.id);
-        const { w, h } = itemSize(item.id, orientation);
+        if (isLauncherWidgetId(item.id)) expect(item.w !== undefined && item.h !== undefined, `${item.id} 没带尺寸`).toBe(true);
+        else expect(item.w === undefined && item.h === undefined, `${item.id} 是 App 却带了尺寸`).toBe(true);
+        const { w, h } = itemSize(item);
         expect(item.col >= 0 && item.row >= 0 && item.page >= 0, `${item.id} 坐标为负`).toBe(true);
         expect(item.col + w <= cols && item.row + h <= rows, `${item.id} 越界`).toBe(true);
         for (let r = item.row; r < item.row + h; r++) for (let c = item.col; c < item.col + w; c++) {
@@ -56,6 +69,12 @@ const at = (layout: LauncherLayout, id: string) => {
 
 const apps = (n: number) => Array.from({ length: n }, (_, i) => `app${i}`);
 const DEFAULT_WIDGETS = availableLauncherWidgets({});
+const KINDS = launcherWidgetKinds({});
+/** 条目的坐标和尺寸，App 不带尺寸。 */
+const box = (layout: LauncherLayout, id: string) => {
+    const item = layout.items.find(entry => entry.id === id);
+    return item && { page: item.page, col: item.col, row: item.row, w: item.w, h: item.h };
+};
 
 describe('从旧数据推竖屏布局', () => {
     it('25 个 App、默认风车、音乐和方图可见、没有装饰图', () => {
@@ -150,7 +169,7 @@ describe('组件可用性', () => {
 
 describe('流式排布', () => {
     it('横屏 8×4 下按行优先第一个放得下的位置摆', () => {
-        const layout = flowLayout([W.clock, W.character, 'a', 'b', 'c', 'd', 'e', W.music, W.calendar], 'landscape');
+        const layout = flowLayout([W.clock, W.character, 'a', 'b', 'c', 'd', 'e', W.music, W.calendar].map(id => ({ id })), 'landscape', KINDS);
         expectValid(layout, 'landscape');
         expect(at(layout, W.clock)).toEqual({ page: 0, col: 0, row: 0 });
         expect(at(layout, W.character)).toEqual({ page: 0, col: 4, row: 0 });
@@ -159,12 +178,12 @@ describe('流式排布', () => {
         expect(at(layout, 'e')).toEqual({ page: 0, col: 0, row: 2 });
         expect(at(layout, W.music)).toEqual({ page: 0, col: 1, row: 2 });
         // 日历横屏 4×4，第 0 页放不下，开新页
-        expect(itemSize(W.calendar, 'landscape')).toEqual({ w: 4, h: 4 });
+        expect(itemSize(layout.items.find(item => item.id === W.calendar)!)).toEqual({ w: 4, h: 4 });
         expect(at(layout, W.calendar)).toEqual({ page: 1, col: 0, row: 0 });
     });
 
     it('两张日历大小的组件并排占满横屏一页', () => {
-        const layout = flowLayout([W.calendar, W.clock, W.schedule], 'landscape');
+        const layout = flowLayout([W.calendar, W.clock, W.schedule].map(id => ({ id })), 'landscape', KINDS);
         expect(at(layout, W.clock)).toEqual({ page: 0, col: 4, row: 0 });
         expect(at(layout, W.schedule)).toEqual({ page: 0, col: 4, row: 2 });
     });
@@ -174,7 +193,7 @@ describe('归一化', () => {
     const ids = [W.clock, 'a', 'b', 'c'];
 
     it('新 App 补到第一个空位', () => {
-        const layout = normalizeLauncherLayout({ items: [{ id: W.clock, page: 0, col: 0, row: 0 }, { id: 'a', page: 0, col: 1, row: 2 }] }, 'portrait', ids);
+        const layout = normalizeLauncherLayout({ items: [{ id: W.clock, page: 0, col: 0, row: 0 }, { id: 'a', page: 0, col: 1, row: 2 }] }, 'portrait', ids, KINDS);
         expectValid(layout, 'portrait');
         expect(at(layout, 'a')).toEqual({ page: 0, col: 1, row: 2 });
         expect(at(layout, 'b')).toEqual({ page: 0, col: 0, row: 2 });
@@ -191,7 +210,7 @@ describe('归一化', () => {
                 { id: 'c', page: 0, col: 0, row: 5 }, // 重复
                 { id: W.clock, page: 0, col: 0, row: 3 }, // 重复
             ],
-        }, 'portrait', ids);
+        }, 'portrait', ids, KINDS);
         expectValid(layout, 'portrait');
         expect(at(layout, W.clock)).toEqual({ page: 0, col: 0, row: 0 });
         expect(at(layout, 'c')).toEqual({ page: 0, col: 3, row: 5 });
@@ -201,19 +220,27 @@ describe('归一化', () => {
     });
 
     it('组件在另一方向越界（4×6 日历放进横屏）时重新找位置', () => {
-        const layout = normalizeLauncherLayout({ items: [{ id: W.calendar, page: 0, col: 0, row: 0 }, { id: 'a', page: 0, col: 0, row: 0 }] }, 'landscape', [W.calendar, 'a']);
+        const layout = normalizeLauncherLayout({ items: [{ id: W.calendar, page: 0, col: 0, row: 0 }, { id: 'a', page: 0, col: 0, row: 0 }] }, 'landscape', [W.calendar, 'a'], KINDS);
         // 日历在横屏是 4×4，原位仍合法；a 压在日历上被挪走
         expect(at(layout, W.calendar)).toEqual({ page: 0, col: 0, row: 0 });
         expect(at(layout, 'a')).toEqual({ page: 0, col: 4, row: 0 });
-        const tall = normalizeLauncherLayout({ items: [{ id: W.calendar, page: 0, col: 4, row: 0 }] }, 'portrait', [W.calendar]);
-        expect(at(tall, W.calendar)).toEqual({ page: 0, col: 0, row: 0 });
+        expect(box(layout, W.calendar)).toMatchObject({ w: 4, h: 4 });
+        const tall = normalizeLauncherLayout({ items: [{ id: W.calendar, page: 0, col: 4, row: 0 }] }, 'portrait', [W.calendar], KINDS);
+        expect(box(tall, W.calendar)).toEqual({ page: 0, col: 0, row: 0, w: 4, h: 6 });
     });
 
     it.each([
         undefined, null, 42, 'x', {}, { items: 'nope' }, { items: null },
         { items: [null, 3, 'a', { id: 5 }, { id: 'a' }, { id: 'a', page: -1, col: 0, row: 0 }, { id: 'b', page: 0, col: '1', row: 0 }, { id: 'c', page: 0.5, col: 0, row: 0 }, { id: 'a', page: NaN, col: 0, row: 0 }] },
+        { items: [
+            { id: W.clock, page: 0, col: 0, row: 0, w: 99, h: 99 },
+            { id: 'a', page: 0, col: 0, row: 3, w: 4, h: 2 },
+            { id: 'b', page: 0, col: 1, row: 3, w: '2', h: null },
+            { id: 'c', page: 0, col: 2, row: 3, w: -1, h: 1.5 },
+            { id: 'widget:constructor', page: 0, col: 3, row: 3, w: 2, h: 2 },
+        ] },
     ])('脏数据 %o 不抛异常，所有可用 id 都排出来', stored => {
-        const layout = normalizeLauncherLayout(stored, 'portrait', ids);
+        const layout = normalizeLauncherLayout(stored, 'portrait', ids, KINDS);
         expectValid(layout, 'portrait');
         expect(layout.items.map(item => item.id).sort()).toEqual([...ids].sort());
     });
@@ -225,7 +252,7 @@ describe('归一化', () => {
                 { id: 'a', page: 2, col: 1, row: 1 },
                 { id: 'b', page: 5, col: 0, row: 0 },
             ],
-        }, 'portrait', ['a', 'b']);
+        }, 'portrait', ['a', 'b'], KINDS);
         expectValid(layout, 'portrait');
         expect(at(layout, 'gone')).toBeUndefined();
         expect(at(layout, 'a')).toEqual({ page: 0, col: 1, row: 1 });
@@ -237,9 +264,9 @@ describe('移动', () => {
     // 第 0 页：时钟 (0,0)，8 个图标占第 2、3 行；第 1 页：音乐 (0,3)
     const base: LauncherLayout = {
         items: [
-            { id: W.clock, page: 0, col: 0, row: 0 },
+            { id: W.clock, page: 0, col: 0, row: 0, w: 4, h: 2 },
             ...apps(8).map((id, i) => ({ id, page: 0, col: i % 4, row: 2 + Math.floor(i / 4) })),
-            { id: W.music, page: 1, col: 0, row: 3 },
+            { id: W.music, page: 1, col: 0, row: 3, w: 2, h: 2 },
             { id: 'x', page: 1, col: 3, row: 0 },
         ],
     };
@@ -281,6 +308,21 @@ describe('移动', () => {
         expect(at(moved, W.clock)).toEqual({ page: 0, col: 0, row: 2 });
         expect(at(moved, 'app0')).toEqual({ page: 0, col: 0, row: 0 });
         expect(at(moved, 'app7')).toEqual({ page: 0, col: 3, row: 1 });
+        expect(box(moved, W.clock)).toMatchObject({ w: 4, h: 2 });
+        expect(box(moved, 'app0')).toMatchObject({ w: undefined, h: undefined });
+    });
+
+    it('规则 3：互换时双方都带着自己的尺寸走', () => {
+        // 换成 2×2 的时钟（非默认尺寸）和一个 2×2 的音乐并排，互换后尺寸不丢
+        const layout: LauncherLayout = { items: [
+            { id: W.clock, page: 0, col: 0, row: 0, w: 2, h: 2 },
+            { id: W.music, page: 0, col: 2, row: 0, w: 2, h: 2 },
+        ] };
+        const moved = moveLayoutItem(layout, W.clock, { page: 0, col: 2, row: 0 }, 'portrait')!;
+        expect(box(moved, W.clock)).toEqual({ page: 0, col: 2, row: 0, w: 2, h: 2 });
+        expect(box(moved, W.music)).toEqual({ page: 0, col: 0, row: 0, w: 2, h: 2 });
+        // 直接移动也保留尺寸
+        expect(box(moveLayoutItem(layout, W.clock, { page: 0, col: 0, row: 2 }, 'portrait')!, W.clock)).toEqual({ page: 0, col: 0, row: 2, w: 2, h: 2 });
     });
 
     it('规则 3：跨页互换', () => {
@@ -291,7 +333,7 @@ describe('移动', () => {
     });
 
     it('规则 4：只压住 2×2 组件的一部分返回 null', () => {
-        const layout: LauncherLayout = { items: [{ id: W.clock, page: 0, col: 0, row: 0 }, { id: W.music, page: 0, col: 0, row: 3 }] };
+        const layout: LauncherLayout = { items: [{ id: W.clock, page: 0, col: 0, row: 0, w: 4, h: 2 }, { id: W.music, page: 0, col: 0, row: 3, w: 2, h: 2 }] };
         expect(moveLayoutItem(layout, W.clock, { page: 0, col: 0, row: 2 }, 'portrait')).toBeNull();
     });
 
@@ -304,10 +346,10 @@ describe('保存与反推', () => {
     it('保存时把存储里当前不可用的条目原样带上', () => {
         const stored = { items: [{ id: 'dev', page: 1, col: 2, row: 3 }, { id: 'a', page: 0, col: 0, row: 0 }, { id: 'junk', page: -1, col: 0, row: 0 }] };
         const edited: LauncherLayout = { items: [{ id: 'a', page: 0, col: 1, row: 0 }] };
-        expect(mergeLayoutForSave(edited, stored, ['a'])).toEqual({
+        expect(mergeLayoutForSave(edited, stored, ['a'], 'portrait', KINDS)).toEqual({
             items: [{ id: 'dev', page: 1, col: 2, row: 3 }, { id: 'a', page: 0, col: 1, row: 0 }],
         });
-        expect(mergeLayoutForSave(edited, undefined, ['a'])).toEqual(edited);
+        expect(mergeLayoutForSave(edited, undefined, ['a'], 'portrait', KINDS)).toEqual(edited);
     });
 
     it('按阅读顺序反推旧的图标顺序，不含组件', () => {
@@ -342,7 +384,7 @@ describe('总入口', () => {
     });
 
     it('横屏没存过时跟着竖屏走，存过后独立', () => {
-        const portraitStored = normalizeLauncherLayout({ items: [{ id: 'app5', page: 0, col: 0, row: 0 }] }, 'portrait', ['app5']);
+        const portraitStored = normalizeLauncherLayout({ items: [{ id: 'app5', page: 0, col: 0, row: 0 }] }, 'portrait', ['app5'], KINDS);
         const theme = { launcherLayouts: { portrait: portraitStored } };
         const portrait = resolveLauncherLayout(theme, 'portrait', gridAppIds);
         expect(portrait.customized).toBe(true);
@@ -369,7 +411,7 @@ describe('总入口', () => {
         const portrait = resolveLauncherLayout(theme, 'portrait', gridAppIds).layout;
         const landscape = resolveLauncherLayout(theme, 'landscape', gridAppIds).layout;
         expectValid(landscape, 'landscape');
-        expect(landscape).toEqual(flowLayout([...portrait.items].sort((a, b) => a.page - b.page || a.row - b.row || a.col - b.col).map(item => item.id), 'landscape'));
+        expect(landscape).toEqual(flowLayout([...portrait.items].sort((a, b) => a.page - b.page || a.row - b.row || a.col - b.col), 'landscape', KINDS));
     });
 
     it('存储里的竖屏 items 不是数组时当作没存过', () => {
@@ -381,14 +423,29 @@ describe('总入口', () => {
     it('随机输入下结果都合法', () => {
         let seed = 7;
         const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
-        const pool = [...Object.values(W), ...apps(30)];
+        const instances = ['widget:clock#a1', 'widget:photo#b2', 'widget:chatShortcut#c3', 'widget:custom:t1#d4', 'widget:nope#e5'];
+        const pool = [...Object.values(W), ...instances, ...apps(30)];
+        const dirtySizes: unknown[] = [undefined, 0, -1, 1.5, 1, 2, 4, 6, 9, '2', NaN, null];
         for (let round = 0; round < 200; round++) {
-            const items = Array.from({ length: rand(40) }, () => ({ id: pool[rand(pool.length)], page: rand(4) - 1, col: rand(9) - 1, row: rand(7) - 1 }));
+            const items = Array.from({ length: rand(40) }, () => ({
+                id: pool[rand(pool.length)], page: rand(4) - 1, col: rand(9) - 1, row: rand(7) - 1,
+                w: dirtySizes[rand(dirtySizes.length)], h: dirtySizes[rand(dirtySizes.length)],
+            }));
             const orientation: LauncherOrientation = rand(2) ? 'portrait' : 'landscape';
             const widgets: Record<string, string> = rand(2) ? { tl: 'a', wide: 'b' } : {};
-            const theme = { launcherLayouts: { [orientation]: { items } } as LauncherLayoutThemeFields['launcherLayouts'], launcherMusicVisible: !!rand(2), launcherWidgets: widgets };
-            const { layout } = resolveLauncherLayout(theme, orientation, apps(rand(30)));
+            const theme = {
+                launcherLayouts: { [orientation]: { items } } as LauncherLayoutThemeFields['launcherLayouts'],
+                launcherMusicVisible: !!rand(2), launcherWidgets: widgets,
+                launcherWidgetInstances: Object.fromEntries(instances.filter(() => rand(2)).map(id => [id, {}])),
+                launcherRemovedWidgets: rand(2) ? [W.clock, W.calendar] : undefined,
+                launcherCustomWidgets: rand(2) ? [{ id: 't1', name: '自制', sizes: ['2x6', '9x9', '1x1'], html: '', css: '' }] : undefined,
+            };
+            const gridAppIds = apps(rand(30));
+            const { layout } = resolveLauncherLayout(theme, orientation, gridAppIds);
             expectValid(layout, orientation);
+            // 存回去再读一遍仍然合法
+            const saved = finalizeLayoutForSave(layout, items, [...availableLauncherWidgets(theme), ...gridAppIds], orientation, launcherWidgetKinds(theme));
+            expectValid(resolveLauncherLayout({ ...theme, launcherLayouts: { [orientation]: saved } }, orientation, gridAppIds).layout, orientation);
             const legacy = resolveLauncherLayout({ ...theme, launcherLayouts: undefined }, orientation, apps(rand(30)));
             expectValid(legacy.layout, orientation);
         }
@@ -451,7 +508,7 @@ describe('finalizeLayoutForSave', () => {
             { id: 'app1', page: 0, col: 1, row: 0 },
             { id: 'app2', page: 2, col: 0, row: 0 },
         ] };
-        const saved = finalizeLayoutForSave(edited, stored, ['app0', 'app1', 'app2']);
+        const saved = finalizeLayoutForSave(edited, stored, ['app0', 'app1', 'app2'], 'portrait', KINDS);
         const pageOf = (id: string) => saved.items.find(item => item.id === id)!.page;
         expect(pageOf('app2')).toBe(1);
         expect(pageOf('hidden')).toBe(1);
@@ -460,7 +517,7 @@ describe('finalizeLayoutForSave', () => {
 
     it('只含看不见条目的页留在存储里', () => {
         const stored = { items: [{ id: 'hidden', page: 3, col: 0, row: 0 }] };
-        const saved = finalizeLayoutForSave({ items: [{ id: 'a', page: 0, col: 0, row: 0 }] }, stored, ['a']);
+        const saved = finalizeLayoutForSave({ items: [{ id: 'a', page: 0, col: 0, row: 0 }] }, stored, ['a'], 'portrait', KINDS);
         expect(saved.items).toEqual([{ id: 'hidden', page: 1, col: 0, row: 0 }, { id: 'a', page: 0, col: 0, row: 0 }]);
     });
 });
@@ -536,5 +593,296 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
         const start = launcher.indexOf('const finishLayoutEditing');
         const finish = launcher.slice(start, launcher.indexOf('\n  };', start));
         expect(finish).toContain(calls[0]);
+    });
+});
+
+/** 布局压成一行「id@页,列,行[,宽x高]」，用来钉住整份坐标。 */
+const flat = (layout: LauncherLayout) => layout.items.map(item => `${item.id}@${item.page},${item.col},${item.row}${item.w ? `,${item.w}x${item.h}` : ''}`).join(' ');
+const visibleIds = (theme: LauncherLayoutThemeFields, gridAppIds: readonly string[]) =>
+    [...availableLauncherWidgets(theme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)];
+
+describe('只有默认实例、没换过尺寸的用户', () => {
+    const gridAppIds = apps(12);
+
+    it('没整理过时两个方向的坐标保持原样，组件带上默认尺寸', () => {
+        expect(flat(resolveLauncherLayout({}, 'portrait', gridAppIds).layout)).toBe(
+            'widget:clock@0,0,0,4x2 widget:character@0,0,2,4x1 app0@0,0,3 app1@0,1,3 app2@0,2,3 app3@0,3,3 app4@0,0,4 app5@0,1,4 app6@0,2,4 app7@0,3,4 '
+            + 'widget:schedule@1,0,0,4x2 widget:music@1,0,2,2x2 app8@1,2,2 app9@1,3,2 app10@1,2,3 app11@1,3,3 widget:image@1,2,4,2x2 widget:calendar@2,0,0,4x6');
+        expect(flat(resolveLauncherLayout({}, 'landscape', gridAppIds).layout)).toBe(
+            'widget:clock@0,0,0,4x2 widget:character@0,4,0,4x1 app0@0,4,1 app1@0,5,1 app2@0,6,1 app3@0,7,1 app4@0,0,2 app5@0,1,2 app6@0,2,2 app7@0,3,2 '
+            + 'widget:schedule@0,4,2,4x2 widget:music@1,0,0,2x2 app8@0,0,3 app9@0,1,3 app10@0,2,3 app11@0,3,3 widget:image@1,2,0,2x2 widget:calendar@1,4,0,4x4');
+    });
+
+    it.each<LauncherLayoutThemeFields>([
+        {},
+        { launcherMusicVisible: false },
+        { launcherImageVisible: false, launcherWidgets: { tl: 'a', wide: 'b' } },
+        { launcherPinwheelOrder: ['image', 'appsB'], launcherAppOrder: ['app9', 'app3'], launcherWidgets: { tr: 'x' } },
+        { launcherRemovedWidgets: [W.clock, W.calendar] },
+    ])('竖屏推出来之后再归一化一遍是无操作：%o', theme => {
+        for (const count of [0, 5, 12, 30]) {
+            const ids = apps(count);
+            const derived = deriveLegacyPortraitLayout(normalizeAppOrder(theme.launcherAppOrder, ids), theme.launcherPinwheelOrder, availableLauncherWidgets(theme));
+            expect(resolveLauncherLayout(theme, 'portrait', ids).layout).toEqual(derived);
+        }
+    });
+
+    it('保存出去的数据不含 w / h', () => {
+        for (const orientation of ['portrait', 'landscape'] as const) {
+            const { layout } = resolveLauncherLayout({}, orientation, gridAppIds);
+            const moved = moveLayoutItem(layout, W.clock, { page: layoutPageCount(layout), col: 0, row: 0 }, orientation)!;
+            const saved = finalizeLayoutForSave(moved, undefined, visibleIds({}, gridAppIds), orientation, KINDS);
+            expect(JSON.stringify(saved)).not.toMatch(/"[wh]"/);
+            expect(saved.items.every(item => Object.keys(item).join() === 'id,page,col,row')).toBe(true);
+        }
+    });
+
+    it('非默认尺寸才写 w / h；月历在横屏的 4×4 是横屏默认，不写', () => {
+        const edited: LauncherLayout = { items: [
+            { id: W.clock, page: 0, col: 0, row: 0, w: 2, h: 2 },
+            { id: W.calendar, page: 1, col: 0, row: 0, w: 4, h: 4 },
+            { id: 'a', page: 0, col: 2, row: 0 },
+        ] };
+        expect(mergeLayoutForSave(edited, undefined, [W.clock, W.calendar, 'a'], 'landscape', KINDS).items).toEqual([
+            { id: W.clock, page: 0, col: 0, row: 0, w: 2, h: 2 },
+            { id: W.calendar, page: 1, col: 0, row: 0 },
+            { id: 'a', page: 0, col: 2, row: 0 },
+        ]);
+        // 同样的 4×4 在竖屏不是默认（竖屏只有 4×6），会被写出去；读回来时又落回 4×6
+        expect(mergeLayoutForSave(edited, undefined, [W.calendar], 'portrait', KINDS).items[1]).toEqual({ id: W.calendar, page: 1, col: 0, row: 0, w: 4, h: 4 });
+    });
+});
+
+describe('# 实例', () => {
+    const gridAppIds = apps(12);
+    const chat = 'widget:chatShortcut#k3f9a';
+    const photo = 'widget:photo#p1';
+
+    it('种类认识的 # 实例按对象键顺序接在默认实例后面；不认识的、不带 # 的键不算', () => {
+        const theme = { launcherWidgetInstances: {
+            [photo]: {}, 'widget:nope#x': {}, [chat]: {}, 'widget:chatShortcut': { config: { charId: 'c1' } }, 'widget:character': {}, junk: {},
+        } };
+        expect(availableLauncherWidgets(theme)).toEqual([...DEFAULT_WIDGETS, photo, chat]);
+        // 六种新组件没有恒可用的默认实例
+        expect(DEFAULT_WIDGETS.some(id => id.startsWith('widget:chatShortcut'))).toBe(false);
+        expect(availableLauncherWidgets({ launcherWidgetInstances: 'bad' as never })).toEqual(DEFAULT_WIDGETS);
+    });
+
+    it('没整理过的竖屏把 # 实例补到空位，其余条目不动', () => {
+        const theme = { launcherWidgetInstances: { [chat]: {}, [photo]: {} } };
+        const plain = resolveLauncherLayout({}, 'portrait', gridAppIds).layout;
+        const { layout, customized } = resolveLauncherLayout(theme, 'portrait', gridAppIds);
+        expect(customized).toBe(false);
+        expectValid(layout, 'portrait');
+        expect(layout.items.slice(0, plain.items.length)).toEqual(plain.items);
+        // 2×2 的照片先补（availableIds 里的顺序），1×1 的聊天入口填第 0 页空着的第 5 行
+        expect(box(layout, photo)).toEqual({ page: 1, col: 0, row: 4, w: 2, h: 2 });
+        expect(box(layout, chat)).toEqual({ page: 0, col: 0, row: 5, w: 1, h: 1 });
+    });
+
+    it('横屏从竖屏流式推出时带上 # 实例和它在竖屏选的尺寸', () => {
+        const theme = {
+            launcherWidgetInstances: { [chat]: {} },
+            launcherLayouts: { portrait: { items: [{ id: chat, page: 0, col: 0, row: 0, w: 2, h: 1 }] } },
+        };
+        const { layout } = resolveLauncherLayout(theme, 'landscape', gridAppIds);
+        expectValid(layout, 'landscape');
+        expect(box(layout, chat)).toMatchObject({ w: 2, h: 1 });
+    });
+
+    it('种类不认识的 # 实例不渲染，保存时带着存着的 w / h 原样写回', () => {
+        const stranger = { id: 'widget:fromFuture#zz', page: 0, col: 2, row: 5, w: 2, h: 1 };
+        const theme = {
+            launcherWidgetInstances: { [stranger.id]: {} },
+            launcherLayouts: { portrait: { items: [stranger, { id: 'app0', page: 0, col: 0, row: 0 }] } },
+        };
+        const { layout } = resolveLauncherLayout(theme, 'portrait', gridAppIds);
+        expect(at(layout, stranger.id)).toBeUndefined();
+        const saved = finalizeLayoutForSave(layout, theme.launcherLayouts.portrait, visibleIds(theme, gridAppIds), 'portrait', KINDS);
+        expect(saved.items[0]).toEqual(stranger);
+    });
+});
+
+describe('存储里的尺寸', () => {
+    const read = (item: Record<string, unknown>, orientation: LauncherOrientation = 'portrait') =>
+        box(normalizeLauncherLayout({ items: [item] }, orientation, [item.id as string], KINDS), item.id as string);
+
+    it('可选列表里的尺寸保留，其余（不在列表、非整数、超大、只写一边）回落到默认', () => {
+        expect(read({ id: W.clock, page: 0, col: 0, row: 0, w: 2, h: 2 })).toEqual({ page: 0, col: 0, row: 0, w: 2, h: 2 });
+        for (const [w, h] of [[2, 1], [4, 4], [1.5, 2], [40, 60], ['2', '2'], [2, undefined], [0, 0], [-2, 2]]) {
+            expect(read({ id: W.clock, page: 0, col: 0, row: 0, w, h })).toEqual({ page: 0, col: 0, row: 0, w: 4, h: 2 });
+        }
+        // App 写了尺寸也按 1×1，结果里不带
+        expect(read({ id: 'app0', page: 0, col: 3, row: 5, w: 2, h: 2 })).toEqual({ page: 0, col: 3, row: 5, w: undefined, h: undefined });
+    });
+
+    it('月历竖屏只有 4×6、横屏只有 4×4', () => {
+        expect(read({ id: W.calendar, page: 0, col: 0, row: 0, w: 4, h: 4 }, 'portrait')).toMatchObject({ w: 4, h: 6 });
+        expect(read({ id: W.calendar, page: 0, col: 0, row: 0, w: 4, h: 6 }, 'landscape')).toMatchObject({ w: 4, h: 4 });
+        expect(read({ id: W.calendar, page: 0, col: 4, row: 0 }, 'landscape')).toEqual({ page: 0, col: 4, row: 0, w: 4, h: 4 });
+    });
+
+    it('换了尺寸后原位越界或压到别人的，补到空位', () => {
+        const layout = normalizeLauncherLayout({ items: [
+            { id: 'a', page: 0, col: 1, row: 0 },
+            { id: W.clock, page: 0, col: 0, row: 0, w: 2, h: 2 },
+        ] }, 'portrait', [W.clock, 'a'], KINDS);
+        expectValid(layout, 'portrait');
+        expect(box(layout, W.clock)).toEqual({ page: 0, col: 2, row: 0, w: 2, h: 2 });
+    });
+});
+
+describe('加入、换尺寸、移除条目', () => {
+    // 第 0 页：时钟 (0,0) 4×2，1×1 的照片 p (0,2)、图标 b (1,2)；第 1 页：图标 c (0,0)
+    const p = 'widget:photo#p';
+    const base: LauncherLayout = { items: [
+        { id: W.clock, page: 0, col: 0, row: 0, w: 4, h: 2 },
+        { id: p, page: 0, col: 0, row: 2, w: 1, h: 1 },
+        { id: 'b', page: 0, col: 1, row: 2 },
+        { id: 'c', page: 1, col: 0, row: 0 },
+    ] };
+
+    it('addLayoutItem 从指定页起找第一个放得下的位置，放不下往后找，都没有开新页', () => {
+        const chat = 'widget:chatShortcut#x';
+        expect(box(addLayoutItem(base, { id: chat, w: 2, h: 1 }, 'portrait', 0), chat)).toEqual({ page: 0, col: 2, row: 2, w: 2, h: 1 });
+        expect(box(addLayoutItem(base, { id: chat, w: 2, h: 1 }, 'portrait', 1), chat)).toEqual({ page: 1, col: 1, row: 0, w: 2, h: 1 });
+        // 第 0 页剩 4×4 的空，放不下 4×6，第 1 页也不行，开第 2 页
+        const tall = addLayoutItem(base, { id: 'widget:photo#t', w: 4, h: 6 }, 'portrait', 0);
+        expect(box(tall, 'widget:photo#t')).toEqual({ page: 2, col: 0, row: 0, w: 4, h: 6 });
+        expectValid(tall, 'portrait');
+        // 起始页超出范围时夹到末尾新开的一页，不跳着开页
+        expect(at(addLayoutItem(base, { id: 'z', w: 1, h: 1 }, 'portrait', 9), 'z')).toEqual({ page: 2, col: 0, row: 0 });
+        // 已经在布局里、或尺寸比一页大：原样返回
+        expect(addLayoutItem(base, { id: p, w: 1, h: 1 }, 'portrait', 0)).toBe(base);
+        expect(addLayoutItem(base, { id: 'big', w: 4, h: 6 }, 'landscape', 0)).toBe(base);
+    });
+
+    it('resizeLayoutItem：左上角不动放得下就原地变', () => {
+        const next = resizeLayoutItem(base, W.clock, { w: 2, h: 2 }, 'portrait')!;
+        expect(box(next, W.clock)).toEqual({ page: 0, col: 0, row: 0, w: 2, h: 2 });
+        expectValid(next, 'portrait');
+    });
+
+    it('resizeLayoutItem：原地放不下就在同一页里找第一个放得下的位置', () => {
+        const next = resizeLayoutItem(base, 'c', { w: 2, h: 2 }, 'portrait')!;
+        expect(box(next, 'c')).toEqual({ page: 1, col: 0, row: 0, w: 2, h: 2 });
+        // p 变 2×2 会压到 b，挪到同页第一个空的 2×2
+        const moved = resizeLayoutItem(base, p, { w: 2, h: 2 }, 'portrait')!;
+        expect(box(moved, p)).toEqual({ page: 0, col: 2, row: 2, w: 2, h: 2 });
+        expectValid(moved, 'portrait');
+    });
+
+    it('resizeLayoutItem：同一页放不下、条目不存在或尺寸不合法返回 null', () => {
+        expect(resizeLayoutItem(base, p, { w: 4, h: 6 }, 'portrait')).toBeNull();
+        expect(resizeLayoutItem(base, 'nobody', { w: 1, h: 1 }, 'portrait')).toBeNull();
+        expect(resizeLayoutItem(base, p, { w: 0, h: 1 }, 'portrait')).toBeNull();
+        expect(resizeLayoutItem(base, p, { w: 1.5, h: 1 }, 'portrait')).toBeNull();
+    });
+
+    it('removeLayoutItem 只拿掉这一个', () => {
+        expect(removeLayoutItem(base, 'b').items.map(item => item.id)).toEqual([W.clock, p, 'c']);
+    });
+});
+
+describe('组件的移除与加回', () => {
+    const gridAppIds = apps(12);
+    const apply = <T extends object>(theme: T, patch: Partial<OSTheme> | null | undefined): T => ({ ...theme, ...patch });
+
+    it('音乐和方图沿用旧的可见性开关', () => {
+        expect(removeWidgetPatch({}, W.music)).toEqual({ launcherMusicVisible: false });
+        expect(removeWidgetPatch({}, W.image)).toEqual({ launcherImageVisible: false });
+        expect(addWidgetPatch({ launcherMusicVisible: false }, 'music')).toEqual({ id: W.music, patch: { launcherMusicVisible: true } });
+        expect(addWidgetPatch({ launcherImageVisible: false }, 'image')).toEqual({ id: W.image, patch: { launcherImageVisible: true } });
+        // 方图不在组件库里：开着的时候不另开实例
+        expect(addWidgetPatch({}, 'image')).toBeNull();
+    });
+
+    it('时钟走 launcherRemovedWidgets，加回后回到原来的格子', () => {
+        const stored = { items: [{ id: W.clock, page: 1, col: 0, row: 2 }, { id: 'app0', page: 0, col: 0, row: 0 }] };
+        const theme: LauncherLayoutThemeFields = { launcherLayouts: { portrait: stored } };
+        const removedPatch = removeWidgetPatch(theme, W.clock)!;
+        expect(removedPatch).toEqual({ launcherRemovedWidgets: [W.clock] });
+        // 重复移除不重复登记
+        expect(removeWidgetPatch(apply(theme, removedPatch), W.clock)).toEqual({ launcherRemovedWidgets: [W.clock] });
+
+        const removed = apply(theme, removedPatch);
+        const { layout } = resolveLauncherLayout(removed, 'portrait', gridAppIds);
+        expect(at(layout, W.clock)).toBeUndefined();
+        // 用户整理一次，时钟作为看不见的条目原样留在存储里
+        const saved = finalizeLayoutForSave(layout, stored, visibleIds(removed, gridAppIds), 'portrait', KINDS);
+        expect(saved.items).toContainEqual({ id: W.clock, page: 1, col: 0, row: 2 });
+
+        const added = addWidgetPatch({ ...removed, launcherLayouts: { portrait: saved } }, 'clock')!;
+        expect(added).toEqual({ id: W.clock, patch: { launcherRemovedWidgets: [] } });
+        const back = resolveLauncherLayout({ ...removed, launcherLayouts: { portrait: saved }, ...added.patch }, 'portrait', gridAppIds).layout;
+        expect(box(back, W.clock)).toEqual({ page: 1, col: 0, row: 2, w: 4, h: 2 });
+    });
+
+    it('没被移除时加一个就新建 # 实例，id 避开实例表和存储布局里已有的', () => {
+        const random = () => 0; // 后缀全是 a
+        const theme = {
+            launcherWidgetInstances: { 'widget:clock#aaaaa': {} },
+            launcherLayouts: { landscape: { items: [{ id: 'widget:clock#aaaaaa', page: 0, col: 0, row: 0 }] } },
+        };
+        const added = addWidgetPatch(theme, 'clock', random)!;
+        expect(added.id).toBe('widget:clock#aaaaaaa');
+        expect(added.patch).toEqual({ launcherWidgetInstances: { 'widget:clock#aaaaa': {}, 'widget:clock#aaaaaaa': {} } });
+        expect(availableLauncherWidgets(apply(theme, added.patch))).toContain(added.id);
+        expect(addWidgetPatch({}, 'nope')).toBeNull();
+        expect(addWidgetPatch({}, 'clock#x')).toBeNull();
+    });
+
+    it('# 实例移除后实例表和两个方向的存储都不再含它，其他条目原样', () => {
+        const id = 'widget:photo#p1';
+        const junk = { id: 5 };
+        const theme = {
+            launcherWidgetInstances: { [id]: { config: { image: 'x' } }, 'widget:photo#p2': {} },
+            launcherLayouts: {
+                portrait: { items: [{ id, page: 0, col: 0, row: 0, w: 4, h: 4 }, { id: 'app0', page: 0, col: 0, row: 5 }, junk] as never },
+                landscape: { items: [{ id, page: 0, col: 0, row: 0 }] },
+            },
+        };
+        const patch = removeWidgetPatch(theme, id)!;
+        expect(patch.launcherWidgetInstances).toEqual({ 'widget:photo#p2': {} });
+        expect(patch.launcherLayouts!.portrait!.items).toEqual([{ id: 'app0', page: 0, col: 0, row: 5 }, junk]);
+        expect(patch.launcherLayouts!.landscape!.items).toEqual([]);
+        // 没有存储布局时补丁里不带 launcherLayouts
+        expect('launcherLayouts' in removeWidgetPatch({ launcherWidgetInstances: { [id]: {} } }, id)!).toBe(false);
+    });
+
+    it('不可移除、不认识的、没有默认实例的种类的默认 id：返回 null', () => {
+        expect(removeWidgetPatch({}, W.imageTL)).toBeNull();
+        expect(removeWidgetPatch({}, W.imageWide)).toBeNull();
+        expect(removeWidgetPatch({}, 'widget:nope#x')).toBeNull();
+        expect(removeWidgetPatch({}, 'widget:chatShortcut')).toBeNull();
+        expect(removeWidgetPatch({}, 'app0')).toBeNull();
+    });
+
+    it('setWidgetConfigPatch 整份替换 config，默认实例也能有设置', () => {
+        const theme = { launcherWidgetInstances: { 'widget:chatShortcut#a': { config: { charId: 'c1' } }, 'widget:character': 'junk' as never } };
+        expect(setWidgetConfigPatch(theme, 'widget:character', { charId: 'c2' }).launcherWidgetInstances).toEqual({
+            'widget:chatShortcut#a': { config: { charId: 'c1' } },
+            'widget:character': { config: { charId: 'c2' } },
+        });
+        expect(setWidgetConfigPatch(theme, 'widget:chatShortcut#a', {}).launcherWidgetInstances!['widget:chatShortcut#a']).toEqual({ config: {} });
+    });
+
+    it('删自带模板时连同它的实例一起删', () => {
+        const template = { id: 't1', name: '便签', sizes: ['2x2'], html: '<b>hi</b>', css: '' };
+        const other = { id: 't2', name: '另一个', sizes: ['1x1'], html: '', css: '' };
+        const mine = 'widget:custom:t1#a';
+        const theme = {
+            launcherCustomWidgets: [template, other],
+            launcherWidgetInstances: { [mine]: {}, 'widget:custom:t2#b': {}, 'widget:custom:t10#c': {} },
+            launcherLayouts: { portrait: { items: [{ id: mine, page: 0, col: 0, row: 0 }, { id: 'widget:custom:t2#b', page: 0, col: 2, row: 0 }] } },
+        };
+        expect(availableLauncherWidgets(theme)).toContain(mine);
+        const patch = removeCustomWidgetPatch(theme, 't1');
+        expect(patch.launcherCustomWidgets).toEqual([other]);
+        expect(Object.keys(patch.launcherWidgetInstances!)).toEqual(['widget:custom:t2#b', 'widget:custom:t10#c']);
+        expect(patch.launcherLayouts!.portrait!.items.map(item => item.id)).toEqual(['widget:custom:t2#b']);
+        expect(availableLauncherWidgets(apply(theme, patch))).not.toContain(mine);
+        // 脏数据不抛错
+        expect(() => removeCustomWidgetPatch({ launcherCustomWidgets: 'bad' as never, launcherWidgetInstances: null as never }, 't1')).not.toThrow();
     });
 });
