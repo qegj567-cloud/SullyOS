@@ -1,4 +1,5 @@
 import RecalledSoundNotice from './os/RecalledSoundNotice';
+import UsageReminder from './os/UsageReminder';
 import FirstUseGuide from './FirstUseGuide';
 import DeploymentNotice from './os/DeploymentNotice';
 import { useDeploymentNotice } from '../hooks/useDeploymentNotice';
@@ -347,7 +348,7 @@ const ImportRecoveryPopup: React.FC<{
           <p className="text-[13px] text-slate-600 leading-relaxed">
             {hasError
               ? '系统检测到上一次导入过程中发生了错误。请重新导入同一个备份文件，避免数据只恢复了一半。'
-              : '系统检测到上一次导入没有走到完成步骤，可能是浏览器或系统在导入过程中强制重启了。请重新导入同一个备份文件，避免数据只恢复了一半。'}
+              : `系统检测到上一次导入没有走到完成步骤，可能是${IS_IOS_PACKAGE ? ' App ' : '浏览器'}或系统在导入过程中强制重启了。请重新导入同一个备份文件，避免数据只恢复了一半。`}
           </p>
           {hasError && (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-[12px] text-red-700 leading-relaxed whitespace-pre-wrap break-words select-text">
@@ -1179,6 +1180,7 @@ const PhoneShell: React.FC = () => {
 
        {/* Global error dialog (长报错走它, 替代单行 toast) */}
        <RecalledSoundNotice />
+       <UsageReminder />
        <ErrorDialog
          isOpen={!!errorDialog}
          title={errorDialog?.title ?? ''}

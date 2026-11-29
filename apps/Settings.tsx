@@ -28,6 +28,7 @@ import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { isAnalyticsConfigured, isAnalyticsEnabled, setAnalyticsEnabled, trackEvent } from '../utils/analytics';
+import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import '../components/settings/realtimeSettings.css';
 import SettingsDetailPage from '../components/settings/SettingsDetailPage';
 import Modal from '../components/os/Modal';
@@ -44,7 +45,7 @@ import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
 import WeatherSourceSettings from '../components/settings/WeatherSourceSettings';
 import { XhsMcpClient } from '../utils/xhsMcpClient';
 import { resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
-import { packageHas } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
 import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled as saveMcdEnabled, testMcdConnection, resetMcdSession } from '../utils/mcdMcpClient';
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
 import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
@@ -770,6 +771,7 @@ const Settings: React.FC = () => {
   const [showProxyConfig, setShowProxyConfig] = useState(focusProxyConfigOnMount);
   const proxyConfigSectionRef = useRef<HTMLElement | null>(null);
   const [analyticsEnabled, setAnalyticsEnabledState] = useState(() => isAnalyticsEnabled());
+  const [usageReminderOn, setUsageReminderOn] = useState(isUsageReminderEnabled);
   const [firecrawlKeyInput, setFirecrawlKeyInput] = useState(getFirecrawlApiKey);
   const [firecrawlUsage, setFirecrawlUsage] = useState<FirecrawlCreditUsage | null>(null);
   const [firecrawlChecking, setFirecrawlChecking] = useState(false);
@@ -2481,8 +2483,8 @@ const Settings: React.FC = () => {
                 • <b>纯文字备份</b>: 包含所有聊天记录、角色设定、剧情数据。所有图片会被移除（减小体积）。<br/>
                 • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源和外观配置。<br/>
                 • <b>活动与哔哔</b>: 万圣节收集、装扮选择、恐龙箱庭、哔哔正文与设置、家园串门和秘密记录随纯文字/整合备份保存；哔哔上传配图随媒体/整合备份保存，补导媒体不覆盖正文或活动进度。<br/>
-                • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限、角色搭配和投稿更新绑定。纯文字备份不能完整恢复美化。<br/>
-                • <b>作者搬家</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/>
+                • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限{IS_IOS_PACKAGE ? '和角色搭配' : '、角色搭配和投稿更新绑定'}。纯文字备份不能完整恢复美化。<br/>
+                {!IS_IOS_PACKAGE && <>• <b>作者搬家</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
                 • <b>语音范围</b>: 整合/媒体备份仅包含已收藏语音，以及 Live2D 开机、触摸预设实际引用的语音；未收藏的聊天、通话等临时语音不会导出。<br/>
                 • 兼容旧版 JSON 备份文件的导入。
             </p>
@@ -3425,6 +3427,35 @@ const Settings: React.FC = () => {
             </section>
         )}
 
+        <SettingsSection
+            title="使用提醒"
+            icon={
+                <div className="p-2 bg-slate-100/60 rounded-xl text-slate-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                </div>
+            }
+        >
+            <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <span className="text-sm font-bold text-slate-600">连续使用提醒</span>
+                    <p className="text-xs text-slate-500 leading-relaxed mt-1">连续使用每满 2 小时提醒一次</p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                        type="checkbox"
+                        aria-label="连续使用提醒"
+                        checked={usageReminderOn}
+                        onChange={e => {
+                            setUsageReminderOn(e.target.checked);
+                            setUsageReminderEnabled(e.target.checked);
+                        }}
+                        className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-slate-500"></div>
+                </label>
+            </div>
+        </SettingsSection>
+
         {/* ───────── 使用统计 ─────────
             只在配了统计环境变量的构建里显示。自部署实例本来就一个统计请求都不发，
             给个关不掉也没东西可关的开关只会更让人犯嘀咕。 */}
@@ -3468,7 +3499,7 @@ const Settings: React.FC = () => {
                 <p className="text-[10px] text-slate-400 leading-relaxed">
                     开了 Do Not Track 的话，不用动这个开关也会自动跳过。
                     关掉之后当场就不再发，下次启动起也不会再连统计服务器。想自己核实的话，用网页版按 F12 打开 Network 面板，
-                    每一个请求装了什么都在你自己的浏览器里；安装包发的是同一套事件。
+                    每一个请求装了什么都在{IS_IOS_PACKAGE ? '这台设备上' : '你自己的浏览器里'}；安装包发的是同一套事件。
                 </p>
             </div>
         </SettingsSection>
@@ -3569,7 +3600,7 @@ const Settings: React.FC = () => {
                       <code className="mx-0.5 bg-white px-1 rounded">github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">api.github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>。
-                      不同网络、梯子分流和 iOS PWA 可能只接管其中一部分，所以会出现“网页能进但上传失败”或“开着梯子反而不通”。
+                      {IS_IOS_PACKAGE ? '不同网络和梯子分流可能只接管其中一部分，所以会出现“别的能用但上传失败”或“开着梯子反而不通”。' : '不同网络、梯子分流和 iOS PWA 可能只接管其中一部分，所以会出现“网页能进但上传失败”或“开着梯子反而不通”。'}
                   </p>
               </div>
 
@@ -3666,8 +3697,8 @@ const Settings: React.FC = () => {
                           <span>应用内 Cloudflare 中转（与手机 / 电脑的梯子是两回事）</span>
                       </label>
                       <p className="text-[10px] text-slate-500 leading-relaxed pl-5">
-                          <b>{ghUseProxy ? '当前线路：浏览器 → Cloudflare Worker → GitHub。' : '当前线路：浏览器 → GitHub 直连。'}</b>
-                          勾选状态会立即保存，不必重新连接。系统梯子可能因规则分流、节点或 PWA 未接管而漏掉
+                          <b>{`当前线路：${IS_IOS_PACKAGE ? 'App' : '浏览器'} → ${ghUseProxy ? 'Cloudflare Worker → GitHub。' : 'GitHub 直连。'}`}</b>
+                          勾选状态会立即保存，不必重新连接。系统梯子可能因{IS_IOS_PACKAGE ? '规则分流或节点' : '规则分流、节点或 PWA 未接管'}而漏掉
                           <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>；应用内中转是另一条独立线路，也可能被某些网络拦截。
                       </p>
                       <p className="text-[10px] text-slate-400 leading-relaxed pl-5">
@@ -3778,7 +3809,7 @@ const Settings: React.FC = () => {
               </div>
               <p className="text-sm font-bold text-slate-700">备份文件已生成！</p>
               <div className="text-left"><BackupMissingAssetsNotice items={exportMissingAssets} /></div>
-              <p className="text-xs text-slate-500">如果浏览器没有自动下载，请点击下方链接。</p>
+              <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>
               {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={recordBackupOnce} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>

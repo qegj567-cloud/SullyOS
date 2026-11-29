@@ -8,6 +8,7 @@ import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { canMigrateLocalKey } from './independentUserImport';
 import { importUserSpaces, type ImportUserSpacesOptions } from './userSpaceBackup';
 import { STORY_THEATER_APPEARANCE_STORAGE_KEY } from './storyTheaterBackup';
+import { USAGE_REMINDER_KEY } from './usageReminder';
 import { restoreDecorationMedia } from './decorationMediaBackup';
 import { createLocalId } from './localId';
 
@@ -165,6 +166,8 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     put('spark_char_handles', data.socialAppData?.charHandles, true);
     put('spark_user_id', data.socialAppData?.userId);
     put(STORY_THEATER_APPEARANCE_STORAGE_KEY, data.storyTheaterAppearance);
+    // 开着是缺省（不存键），只有关掉才写 'off'，所以不能走上面 String(value) 的通用映射。
+    if (data.usageReminderEnabled === false) put(USAGE_REMINDER_KEY, 'off');
     restoreSARLocalBackup(data.sarLocalState, { replaceMissing: false }, { getItem: key => local[key] ?? null, setItem: (key, value) => put(key, value), removeItem: key => { delete local[key]; } });
 
     for (const asset of data.collaborationAssetIndex || []) {

@@ -696,8 +696,8 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用', () => {
-        // 37：「云端生成」+「原图提醒关闭」合入后的字段上限。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(37);
+        // 38：「云端生成」+「原图提醒关闭」+「连续使用提醒」合入后的字段上限。
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(38);
     });
 });
 
@@ -711,6 +711,18 @@ it('3D 家园快照只输出档位与内置配色，不泄漏用户内容',()=>{
  const chars=collectCharSettings([{id:POISON.dbId,name:POISON.myName,home3D:{rooms:[{name:POISON.city}],records:[{text:POISON.token}],autonomy:false,directSpeech:true},chibiStudio:{home3D:{state:{selected:{eyes:POISON.key}}}}} as unknown as CharacterProfile],POISON.dbId);
  expect(chars['3D家园角色数']).toBe('1');
  for(const secret of Object.values(POISON))expect(JSON.stringify([appearance,chars])).not.toContain(secret);
+});
+
+it('连续使用提醒只报开/关，默认开', () => {
+    localStorage.removeItem('os_usage_reminder_v1');
+    expect(collectFeatureFlags(poisonedSources()).连续使用提醒).toBe('开');
+    localStorage.setItem('os_usage_reminder_v1', 'off');
+    expect(collectFeatureFlags(poisonedSources()).连续使用提醒).toBe('关');
+    localStorage.setItem('os_usage_reminder_v1', POISON.token);
+    const flags = collectFeatureFlags(poisonedSources());
+    expect(flags.连续使用提醒).toBe('开');
+    expectNoLeak(flags);
+    localStorage.removeItem('os_usage_reminder_v1');
 });
 
 it('original-photo notice preference reports only a fixed enum', () => {
