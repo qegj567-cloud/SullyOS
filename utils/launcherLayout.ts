@@ -383,6 +383,47 @@ export function resetLayoutsForLegacyOrder<T extends Partial<OSTheme>>(updates: 
     return { ...updates, launcherLayouts: undefined };
 }
 
+/**
+ * 一次整理模式里发生过什么，只记「有没有」，不记次数、id 和坐标。
+ * 进入整理时清零，点「完成」时交给 launcherEditAnalytics 汇总成一条使用统计（docs/analytics.md「桌面」）。
+ */
+export interface LauncherEditTally {
+    movedApp: boolean;
+    movedWidget: boolean;
+    movedDock: boolean;
+    /** 在竖屏 / 横屏下成功放下过网格条目 */
+    movedPortrait: boolean;
+    movedLandscape: boolean;
+    /** 拖动后松手，落点放不下（虚线框是红的） */
+    blocked: boolean;
+    /** 拖动后松手在分页区以外（比如底栏上） */
+    outside: boolean;
+}
+
+export const emptyLauncherEditTally = (): LauncherEditTally => ({
+    movedApp: false, movedWidget: false, movedDock: false,
+    movedPortrait: false, movedLandscape: false, blocked: false, outside: false,
+});
+
+/** 「完成桌面整理」的属性：每个值都是这里写死的字面量。 */
+export function launcherEditAnalytics(tally: LauncherEditTally, orientation: LauncherOrientation): Record<string, string> {
+    const moved = tally.movedApp || tally.movedWidget || tally.movedDock;
+    const content = tally.movedApp && tally.movedWidget ? '图标和组件' : tally.movedApp ? '图标' : tally.movedWidget ? '组件' : '无';
+    // 方向看网格条目是在哪个方向下放下的；没放下过网格条目时报点「完成」那一刻的方向
+    const direction = tally.movedPortrait && tally.movedLandscape ? '两个方向'
+        : tally.movedLandscape ? '横屏'
+        : tally.movedPortrait ? '竖屏'
+        : orientation === 'landscape' ? '横屏' : '竖屏';
+    return {
+        结果: moved ? '挪过' : '没挪',
+        内容: content,
+        底栏: tally.movedDock ? '动过' : '没动',
+        方向: direction,
+        // 两种都遇到过时报「放不下」：那是摆放规则本身拦下的，网格外松手多半是用户自己放弃
+        弹回: tally.blocked ? '放不下' : tally.outside ? '落在网格外' : '无',
+    };
+}
+
 export type LauncherLayoutThemeFields = LauncherWidgetThemeFields & Pick<OSTheme, 'launcherLayouts' | 'launcherAppOrder' | 'launcherPinwheelOrder'>;
 
 /**

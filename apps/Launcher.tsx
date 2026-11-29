@@ -24,10 +24,12 @@ import {
     LAUNCHER_GRID,
     LAUNCHER_WIDGET,
     availableLauncherWidgets,
+    emptyLauncherEditTally,
     finalizeLayoutForSave,
     gridCellFromPoint,
     isLauncherWidgetId,
     itemSize,
+    launcherEditAnalytics,
     layoutAppOrder,
     layoutPageCount,
     mergeLayoutForSave,
@@ -444,6 +446,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const layoutPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layoutPointer = useRef<LayoutPointer | null>(null);
   const suppressLayoutClickUntil = useRef(0);
+  const layoutEditTally = useRef(emptyLauncherEditTally());
   const layoutPageTurnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layoutPageTurnDirection = useRef<-1 | 0 | 1>(0);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
@@ -744,27 +747,29 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   };
 
   /** 松手放下网格条目：放得下就采用并保存；放不下（moveLayoutItem 返回 null）就弹回原位、什么都不改。 */
-  const dropGridItem = (target: DropTarget) => {
+  const dropGridItem = (target: DropTarget): boolean => {
       const base = currentEditLayout();
       const source = base.items.find(item => item.id === target.id);
-      if (!source || (source.page === target.page && source.col === target.col && source.row === target.row)) return;
+      if (!source || (source.page === target.page && source.col === target.col && source.row === target.row)) return false;
       const next = moveLayoutItem(base, target.id, target, orientation);
-      if (!next) return;
+      if (!next) return false;
       setWorking({ orientation, layout: next, dirty: true });
       saveLayout(next);
+      return true;
   };
 
-  const reorderDock = (source: string, target: string) => {
+  const reorderDock = (source: string, target: string): boolean => {
       const items = launcherDockOrderRef.current;
       const from = items.indexOf(source);
       const to = items.indexOf(target);
-      if (source === target || from < 0 || to < 0) return;
+      if (source === target || from < 0 || to < 0) return false;
       const next = [...items];
       const [moved] = next.splice(from, 1);
       next.splice(to, 0, moved);
       launcherDockOrderRef.current = next;
       setLauncherDockOrder(next);
       void updateTheme({ launcherDockOrder: next });
+      return true;
   };
 
   const clearLayoutPressTimer = useCallback(() => {
@@ -868,6 +873,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           handleMouseUp();
           suppressLayoutClickUntil.current = Date.now() + 700;
           setWorking({ orientation, layout: resolvedLayout, dirty: false });
+          layoutEditTally.current = emptyLauncherEditTally();
           setLayoutEditing(true);
           trackEvent('进入桌面整理模式');
       }, 520);
@@ -927,13 +933,25 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           pointer.element.classList.remove('launcher-dragging');
           pointer.ghost?.remove();
           pointer.targetElement?.classList.remove('launcher-drop-target');
+          const tally = layoutEditTally.current;
           if (isGridKind(pointer.kind)) {
               // 松手时按最后的指针位置重算一次：翻页动画期间网格还在移动，悬停时算的落点可能过时
-              const target = pointer.lastX === undefined || pointer.lastY === undefined
-                  ? null : gridTargetAt(pointer, pointer.lastX, pointer.lastY);
-              if (target?.ok) dropGridItem(target);
-          } else if (pointer.lastTarget) {
-              reorderDock(pointer.key, pointer.lastTarget);
+              const dragged = pointer.lastX !== undefined && pointer.lastY !== undefined;
+              const target = dragged ? gridTargetAt(pointer, pointer.lastX!, pointer.lastY!) : null;
+              if (target?.ok) {
+                  if (dropGridItem(target)) {
+                      if (pointer.kind === 'widget') tally.movedWidget = true;
+                      else tally.movedApp = true;
+                      if (orientation === 'landscape') tally.movedLandscape = true;
+                      else tally.movedPortrait = true;
+                  }
+              } else if (dragged) {
+                  // 按住没动就松手不算弹回
+                  if (target) tally.blocked = true;
+                  else tally.outside = true;
+              }
+          } else if (pointer.lastTarget && reorderDock(pointer.key, pointer.lastTarget)) {
+              tally.movedDock = true;
           }
       }
       updateDropTarget(null);
@@ -946,6 +964,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       const visible = currentEditLayout();
       // 只有这次整理里真放下过才写：没动过的用户继续每次实时推，存储里不落任何东西
       if (working?.dirty && working.orientation === orientation) saveLayout(visible, { compact: true });
+      // 只在点「完成」时报。没点完成就离开桌面不另报：每次放下都已当场保存，没有丢掉的改动
+      trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
       setWorking(null);
       setLayoutEditing(false);
       // 去空页后内容整体前移，当前页号按「之前有几个非空页」跟着前移

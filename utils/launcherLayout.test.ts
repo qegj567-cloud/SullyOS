@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     LAUNCHER_GRID,
@@ -5,10 +7,12 @@ import {
     availableLauncherWidgets,
     compactLayoutPages,
     deriveLegacyPortraitLayout,
+    emptyLauncherEditTally,
     finalizeLayoutForSave,
     flowLayout,
     gridCellFromPoint,
     itemSize,
+    launcherEditAnalytics,
     layoutAppOrder,
     mergeLayoutForSave,
     moveLayoutItem,
@@ -478,5 +482,59 @@ describe('pageIndexAfterCompact', () => {
         expect(pageIndexAfterCompact(layout, 1)).toBe(1);
         expect(pageIndexAfterCompact(layout, 4)).toBe(2);
         expect(pageIndexAfterCompact({ items: [] }, 2)).toBe(0);
+    });
+});
+
+describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
+    const tally = (patch: Partial<ReturnType<typeof emptyLauncherEditTally>>) => ({ ...emptyLauncherEditTally(), ...patch });
+
+    it('什么都没动：没挪，方向报当前方向', () => {
+        expect(launcherEditAnalytics(emptyLauncherEditTally(), 'landscape')).toEqual({
+            结果: '没挪', 内容: '无', 底栏: '没动', 方向: '横屏', 弹回: '无',
+        });
+    });
+
+    it('挪过图标和组件、动过底栏：内容合并成一格，方向按放下时的方向', () => {
+        expect(launcherEditAnalytics(tally({ movedApp: true, movedWidget: true, movedDock: true, movedPortrait: true }), 'landscape')).toEqual({
+            结果: '挪过', 内容: '图标和组件', 底栏: '动过', 方向: '竖屏', 弹回: '无',
+        });
+        expect(launcherEditAnalytics(tally({ movedWidget: true, movedPortrait: true, movedLandscape: true }), 'portrait').方向).toBe('两个方向');
+    });
+
+    it('只动底栏也算挪过，内容为无', () => {
+        expect(launcherEditAnalytics(tally({ movedDock: true }), 'portrait')).toMatchObject({ 结果: '挪过', 内容: '无', 底栏: '动过' });
+    });
+
+    it('弹回：放不下优先于落在网格外', () => {
+        expect(launcherEditAnalytics(tally({ outside: true }), 'portrait').弹回).toBe('落在网格外');
+        expect(launcherEditAnalytics(tally({ outside: true, blocked: true }), 'portrait').弹回).toBe('放不下');
+    });
+
+    it('取值只来自写死的枚举，脏输入也不会把原值带出去', () => {
+        const allowed: Record<string, string[]> = {
+            结果: ['挪过', '没挪'],
+            内容: ['图标', '组件', '图标和组件', '无'],
+            底栏: ['动过', '没动'],
+            方向: ['竖屏', '横屏', '两个方向'],
+            弹回: ['无', '放不下', '落在网格外'],
+        };
+        const poison = 'PRIVATE_APP_ID' as unknown as boolean;
+        const dirty = { movedApp: poison, movedWidget: poison, movedDock: poison, movedPortrait: false, movedLandscape: false, blocked: poison, outside: poison };
+        for (const props of [
+            launcherEditAnalytics(dirty, 'PRIVATE_ORIENTATION' as LauncherOrientation),
+            launcherEditAnalytics(emptyLauncherEditTally(), 'portrait'),
+        ]) {
+            expect(Object.keys(props).sort()).toEqual(Object.keys(allowed).sort());
+            for (const [key, value] of Object.entries(props)) expect(allowed[key]).toContain(value);
+        }
+    });
+
+    it('桌面只在点「完成」时上报，属性经 launcherEditAnalytics 收敛', () => {
+        const launcher = readFileSync(path.resolve(__dirname, '../apps/Launcher.tsx'), 'utf8');
+        const calls = launcher.match(/trackEvent\('完成桌面整理'[^;]*;/g) ?? [];
+        expect(calls).toEqual(["trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));"]);
+        const start = launcher.indexOf('const finishLayoutEditing');
+        const finish = launcher.slice(start, launcher.indexOf('\n  };', start));
+        expect(finish).toContain(calls[0]);
     });
 });
