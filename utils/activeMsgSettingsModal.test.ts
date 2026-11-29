@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { applyApiSecret, editApiText, readApiSecret } from '../test/helpers/apiField';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -148,10 +149,7 @@ describe('主动消息 2.0 配置入口', () => {
     await click('下一步'); expect(host.textContent).toContain('让消息能送到手机上');
     await click('上一步');
     const address = host.querySelector<HTMLInputElement>('input[placeholder="https://amsg.你的账号.workers.dev"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address, 'https://changed.invalid');
-      address.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    editApiText(address, 'https://changed.invalid');
     expect(continueButton().disabled).toBe(true);
     expect(provision.deploy).not.toHaveBeenCalled();
   });
@@ -162,11 +160,8 @@ describe('主动消息 2.0 配置入口', () => {
     provision.replacement.mockResolvedValue({ accountId: 'chosen-account', scriptName: 'sullyos-amsg', databaseName: 'fixture-new-db', secrets: {} });
     provision.deploy.mockResolvedValue({ ok: false, code: 'CF_ERROR', message: '模拟部署失败' });
     await render(true, 'features'); await click('重新配置'); await click('后台也重新部署');
-    const token = host.querySelector<HTMLInputElement>('input[placeholder="粘贴 Cloudflare API Token"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(token, 'fixture-cf-token');
-      token.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    const token = host.querySelector<HTMLInputElement>('button[aria-label="粘贴 Cloudflare API Token"]')!;
+    applyApiSecret(token, 'fixture-cf-token');
     await click('查找已有后台'); await click('重新部署，不接续旧数据');
     expect(provision.deploy).not.toHaveBeenCalled();
     await click('确认重新部署');
@@ -184,11 +179,8 @@ describe('主动消息 2.0 配置入口', () => {
     provision.discover.mockResolvedValue({ backends: [backend], warnings: [] }); provision.replacement.mockResolvedValue(plan);
     await render(true, 'features');
     await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('第一次使用'))!.click());
-    const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form input[type="password"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(token, 'fixture-cf-token');
-      token.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form [data-api-secret]')!;
+    applyApiSecret(token, 'fixture-cf-token');
     await click('开始部署'); await click('重新部署，不接续旧数据');
     expect(provision.deploy).toHaveBeenCalledOnce(); expect(provision.replacement).not.toHaveBeenCalled();
     await click('确认重新部署');
@@ -207,11 +199,8 @@ describe('主动消息 2.0 配置入口', () => {
     await render(true, 'features');
     const start = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('第一次使用'))!;
     await act(async () => start.click());
-    const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form input[type="password"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(token, '  fixture-cf-token  ');
-      token.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form [data-api-secret]')!;
+    applyApiSecret(token, '  fixture-cf-token  ');
     await click('开始部署');
     expect(provision.deploy).toHaveBeenCalledOnce();
     expect(provision.discover).toHaveBeenCalledOnce();
@@ -219,11 +208,11 @@ describe('主动消息 2.0 配置入口', () => {
     expect(host.querySelector('.amsg-deploy-form')).toBeNull();
     const discovery = [...host.querySelectorAll('details')].find(element => element.querySelector('summary')?.textContent?.includes('查找已有部署'))!;
     expect(discovery.open).toBe(true);
-    expect(discovery.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe('fixture-cf-token');
+    expect(discovery.querySelector<HTMLButtonElement>('[data-api-secret]')!.disabled).toBe(true);
     expect(discovery.textContent).toContain('正在查找');
     await act(async () => lookup.resolve({ backends: [], warnings: [] }));
     expect(discovery.textContent).toContain('没有找到可确认的后台');
-    expect(discovery.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe('fixture-cf-token');
+    expect(readApiSecret(discovery.querySelector<HTMLInputElement>('[data-api-secret]')!)).toBe('fixture-cf-token');
     expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
     expect(client.reconcilePushSubscription).not.toHaveBeenCalled();
   });
@@ -233,15 +222,12 @@ describe('主动消息 2.0 配置入口', () => {
     await render(true, 'features');
     const start = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('第一次使用'))!;
     await act(async () => start.click());
-    const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form input[type="password"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(token, 'fixture-cf-token');
-      token.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form [data-api-secret]')!;
+    applyApiSecret(token, 'fixture-cf-token');
     await click('开始部署');
     expect(provision.discover).not.toHaveBeenCalled();
     expect(host.querySelector('.amsg-deploy-form')).not.toBeNull();
-    expect(token.value).toBe('fixture-cf-token');
+    expect(readApiSecret(token)).toBe('fixture-cf-token');
     expect(host.textContent).toContain('无法确认账号里是否已有后台');
   });
 
@@ -355,11 +341,11 @@ describe('主动消息 2.0 配置入口', () => {
     await render();
     await skipGuide();
     expect(host.querySelector('input[placeholder="https://amsg.你的账号.workers.dev"]')).not.toBeNull();
-    expect(host.querySelector('input[placeholder="worker 配了 AMSG_SERVER_TOKEN 才需要填"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="worker 配了 AMSG_SERVER_TOKEN 才需要填"]')).toBeNull();
     expect(Array.from(host.querySelectorAll('button')).some((item) => item.textContent === '随机')).toBe(false);
     expect(host.textContent).toContain('共享密钥 · 已填好');
     await expand('共享密钥');
-    expect(host.querySelector<HTMLInputElement>('input[placeholder="worker 配了 AMSG_SERVER_TOKEN 才需要填"]')?.value).toBe('deployed-token');
+    expect(readApiSecret(host.querySelector<HTMLInputElement>('button[aria-label="worker 配了 AMSG_SERVER_TOKEN 才需要填"]')!)).toBe('deployed-token');
     expect(Array.from(host.querySelectorAll('button')).some((item) => item.textContent === '随机')).toBe(true);
   });
 
@@ -429,7 +415,7 @@ describe('主动消息 2.0 配置入口', () => {
     const usage = { up: 1024 * 1024 * 1.2, down: 1024 * 1024 * 3.4, requests: 128 };
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ today: usage, last7: usage, last30: usage, issuedDay: '2026-11-01' })));
     vi.stubGlobal('fetch', fetchMock);
-    const tokenInput = () => host.querySelector<HTMLInputElement>('input[placeholder="在 SullyOS 的 Discord 群里发 /中转令牌 领取"]');
+    const tokenInput = () => host.querySelector<HTMLInputElement>('button[aria-label="在 SullyOS 的 Discord 群里发 /中转令牌 领取"]');
     try {
       client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://amsg.example.workers.dev' });
       await render();
@@ -444,11 +430,7 @@ describe('主动消息 2.0 配置入口', () => {
       expect(host.textContent).toContain('填好令牌后才会走中转，现在仍是直连');
 
       const token = 'abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE';
-      await act(async () => {
-        const input = tokenInput()!;
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, ` ${token} `);
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      });
+      applyApiSecret(tokenInput()!, ` ${token} `);
       expect(save).toHaveBeenCalledWith({ relayToken: token });
       expect(host.textContent).not.toContain('填好令牌后才会走中转');
       await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
@@ -553,7 +535,7 @@ describe('主动消息 2.0 引导与面板', () => {
     expect(host.querySelector('input')).toBeNull();
     await click('开始配置');
     expect(host.textContent).toContain('第 1 步，共 4 步');
-    expect(host.querySelector('input[placeholder="粘贴 Cloudflare API Token"]')).not.toBeNull();
+    expect(host.querySelector('button[aria-label="粘贴 Cloudflare API Token"]')).not.toBeNull();
     // 地址和密钥那几栏属于手动配置，没选这条路时不摆出来。
     expect(host.querySelector('input[placeholder="https://amsg.你的账号.workers.dev"]')).toBeNull();
     expect(button('装好后继续')?.disabled).toBe(true);
@@ -628,7 +610,7 @@ describe('主动消息 2.0 引导与面板', () => {
     client.getPushStatus.mockResolvedValue({ ...subscribedPush, transport: 'third-party', hasSubscription: false });
     await render();
     await click('通知设置');
-    expect(host.querySelector<HTMLInputElement>('input[placeholder*="AbCdEfGh"]')?.value).toBe('fixture-key');
+    expect(readApiSecret(host.querySelector<HTMLInputElement>('button[aria-label*="AbCdEfGh"]')!)).toBe('fixture-key');
     expect(save.mock.calls.some(([updates]) => 'pushMode' in updates || 'thirdPartyPush' in updates)).toBe(false);
   });
 

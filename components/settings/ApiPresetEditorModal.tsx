@@ -1,3 +1,4 @@
+import { ApiInput } from './ApiInput';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { APIConfig, ApiPreset, DialogueApiConfig } from '../../types';
 import { useOS } from '../../context/OSContext';
@@ -157,6 +158,7 @@ export default function ApiPresetEditorModal({
     silentIncomplete = false,
   ): 'saved' | 'unchanged' | 'incomplete' => {
     if (mode !== 'edit' || latestStateRef.current.copying || !preset) return 'unchanged';
+    if (!dirtyRef.current && !override) return 'unchanged';
     const nextName = (override?.name ?? latestStateRef.current.name).trim();
     const nextGroup = (override?.group ?? latestStateRef.current.group).trim();
     const nextDraft = override?.draft ?? latestStateRef.current.draft;
@@ -485,7 +487,7 @@ export default function ApiPresetEditorModal({
           <div className="grid grid-cols-1 gap-3">
             <label className="block text-xs text-slate-500">
               预设名称
-              <input
+              <ApiInput
                 aria-label="预设名称"
                 type="text"
                 value={name}
@@ -501,7 +503,7 @@ export default function ApiPresetEditorModal({
             </label>
             <label className="block text-xs text-slate-500">
               分组（选填）
-              <input
+              <ApiInput
                 aria-label="预设分组"
                 type="text"
                 list={datalistId}
@@ -529,7 +531,7 @@ export default function ApiPresetEditorModal({
           <DialogueApiFields
             value={draft}
             onChange={(patch) => {
-              const immediate = patch.apiType !== undefined || patch.stream !== undefined;
+              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined;
               updateDraft(patch, immediate);
             }}
             onUrlBlur={handleUrlBlur}

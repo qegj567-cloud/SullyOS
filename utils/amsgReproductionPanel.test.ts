@@ -57,7 +57,7 @@ describe('复现面板默认沿用当前设置', () => {
     const input = host.querySelector('[data-api-field="base-url"] input') as HTMLInputElement;
     expect(input.value).toBe(initial.baseUrl);
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'https://custom.example/v1');
+      input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'https://custom.example/v1');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));

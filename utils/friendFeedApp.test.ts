@@ -500,7 +500,7 @@ it('keeps API setup inside Bibi, discards incomplete custom drafts on back and t
     await click(host,'单独填写配置');
     await vi.waitFor(()=>expect(host.querySelector('[data-api-field="base-url"] input')).not.toBeNull());
     const urlInput=host.querySelector('[data-api-field="base-url"] input') as HTMLInputElement;
-    await act(async()=>{Object.getOwnPropertyDescriptor(Object.getPrototypeOf(urlInput),'value')!.set!.call(urlInput,'https://half.invalid/v1');urlInput.dispatchEvent(new Event('input',{bubbles:true}));});
+    await act(async()=>{urlInput.focus(); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(urlInput),'value')!.set!.call(urlInput,'https://half.invalid/v1');urlInput.dispatchEvent(new Event('input',{bubbles:true}));});
     await click(host,'返回上一级');
     expect(await readFriendFeedApi()).toBeNull();
     expect(host.querySelector('[aria-label="哔哔入门引导"]')).not.toBeNull();
@@ -513,6 +513,7 @@ it('keeps API setup inside Bibi, discards incomplete custom drafts on back and t
 it('auto-saves an independent preset immediately and retains it when appearance settings change',async()=>{
     const host=await render(React.createElement(FriendFeedApp));
     await click(host,'选择 API');
+    await act(async () => host.querySelector<HTMLButtonElement>('.api-preset-trigger')!.click());
     await click(host,'哔哔测试预设');
     expect(await readFriendFeedApi()).toMatchObject({model:'test-bibi',apiKey:'test-only',presetId:'bibi-test'});
     await click(host,'返回上一级');
