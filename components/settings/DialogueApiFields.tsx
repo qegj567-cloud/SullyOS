@@ -226,7 +226,7 @@ export default function DialogueApiFields({
           <dialog ref={dialog} aria-label="选择模型" tabIndex={-1} autoFocus className="api-model-dialog"
             onCancel={event => { event.preventDefault(); closePicker(); }}
             onClick={event => { if (event.target === event.currentTarget) closePicker(); }}>
-            <div className="bg-white text-slate-800 rounded-[2.5rem] shadow-2xl overflow-y-auto overscroll-contain max-h-full px-6 py-6">
+            <div className="api-model-sheet text-slate-800 px-6 py-6">
               <h3 className="text-lg font-bold text-center mb-4">选择模型</h3>
               <ModelPicker availableModels={models} localModel={modelDraft} setLocalModel={setModelDraft}
                 confirmModelPicker={model => { onSelectModel(model.trim()); closePicker(); }} />

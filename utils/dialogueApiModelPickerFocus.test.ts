@@ -2,6 +2,8 @@
 // 回归守卫：点开「模型」选择弹窗时，焦点不能落进手动输入框（手机上会直接弹输入法，弹窗被挤成一行）。
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import DialogueApiFields from '../components/settings/DialogueApiFields';
 
@@ -48,4 +50,23 @@ it('打开模型选择弹窗后焦点停在弹窗本身，不进手动输入框'
   expect(dialog.hasAttribute('open')).toBe(true);
   expect(document.activeElement).toBe(dialog);
   expect(document.activeElement?.tagName).not.toBe('INPUT');
+  // 卡片挂在铺满可视区的弹窗里，见下方布局守卫。
+  expect(dialog.querySelector(':scope > .api-model-sheet')).not.toBeNull();
+});
+
+// 回归守卫：iOS 26 PWA 上居中、靠内容撑高的弹窗会被算成只剩一行。
+// 弹窗必须铺满可视区，卡片按外层限高并带最小高度。
+it('模型选择弹窗铺满可视区，卡片带最小高度', () => {
+  const css = readFileSync(resolve(process.cwd(), 'components/settings/dialogueApiFields.css'), 'utf8');
+  const rule = (selector: string) => css.match(new RegExp(`${selector.replace(/[.[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const dialogRule = rule('.api-model-dialog');
+  expect(dialogRule).toMatch(/inset:\s*0/);
+  expect(dialogRule).toMatch(/width:\s*100%/);
+  expect(dialogRule).toMatch(/height:\s*var\(--visual-viewport-height/);
+  expect(dialogRule).toMatch(/background:\s*transparent/);
+  expect(rule('.api-model-dialog[open]')).toMatch(/display:\s*flex/);
+  const sheetRule = rule('.api-model-sheet');
+  expect(sheetRule).toMatch(/max-height:\s*100%/);
+  expect(sheetRule).toMatch(/min-height:/);
+  expect(sheetRule).toMatch(/overflow-y:\s*auto/);
 });
