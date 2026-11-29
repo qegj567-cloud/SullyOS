@@ -1,3 +1,4 @@
+import { ApiInput, ApiSecretInput } from './ApiInput';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import AmsgTabBar from './AmsgTabBar';
 import SettingsDetailPage, { focusSettingsBackIfNeeded } from './SettingsDetailPage';
@@ -1607,12 +1608,10 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           </div>
 
           </>}
-          <input
-            type="password"
+          <ApiSecretInput
             value={cfToken}
-            onChange={(e) => setCfToken(e.target.value)}
+            onApply={next => setCfToken(next)}
             placeholder="粘贴 Cloudflare API Token"
-            autoComplete="off"
             className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
           />
 
@@ -1636,12 +1635,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {needsSubdomain ? (
             <div className="space-y-1.5">
               <p className="text-[11px] font-bold text-slate-600">给这个账号起一个 workers.dev 子域名</p>
-              <input
+              <ApiInput
                 type="text"
                 value={desiredSubdomain}
                 onChange={(e) => setDesiredSubdomain(e.target.value)}
                 placeholder="例如 my-name（全 Cloudflare 唯一）"
-                autoComplete="off"
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
               />
               <p className="text-[11px] leading-relaxed text-slate-400">
@@ -1813,10 +1811,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       {relayAllowed && config.useRelay ? (
         <label className="block space-y-1.5">
           <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">中转令牌</span>
-          <input
-            type="password"
+          <ApiSecretInput
             value={config.relayToken || ''}
-            onChange={(event) => void saveRelayToken(event.target.value)}
+            onApply={next => void saveRelayToken(next)}
             placeholder="在 SullyOS 的 Discord 群里发 /中转令牌 领取"
             className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs font-mono"
           />
@@ -1849,7 +1846,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">
               Worker 地址
             </label>
-            <input
+            <ApiInput
               type="text"
               value={config.workerUrl}
               onChange={(event) => patchConfig({ workerUrl: event.target.value })}
@@ -1891,10 +1888,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   一键部署已经自动填好，不用动。改了的话要和 Worker 上的 AMSG_SERVER_TOKEN 保持一致，否则会连不上。
                 </p>
                 <div className="flex gap-2">
-                  <input
-                    type="password"
+                  <ApiSecretInput
                     value={config.serverToken || ''}
-                    onChange={(event) => patchConfig({ serverToken: event.target.value })}
+                    onApply={next => patchConfig({ serverToken: next })}
                     placeholder="worker 配了 AMSG_SERVER_TOKEN 才需要填"
                     className="flex-1 bg-white/70 border border-slate-200 rounded-2xl px-4 py-3 text-sm"
                   />
@@ -2030,22 +2026,19 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   >
                     ↗ 去 Cloudflare 建 Token
                   </a>
-                  <input
-                    type="password"
+                  <ApiSecretInput
                     value={attachToken}
-                    onChange={(e) => setAttachToken(e.target.value)}
+                    onApply={next => setAttachToken(next)}
                     placeholder="粘贴 Cloudflare API Token"
-                    autoComplete="off"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
                   />
 
                   {attachNeedsScriptName ? (
-                    <input
+                    <ApiInput
                       type="text"
                       value={attachScriptName}
                       onChange={(e) => setAttachScriptName(e.target.value)}
                       placeholder="这台 Worker 在 Cloudflare 上的名字"
-                      autoComplete="off"
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
                     />
                   ) : null}
@@ -2203,11 +2196,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         </button>
                       ) : null}
                     </div>
-                    <input
-                      type={showThirdPartyToken ? 'text' : 'password'}
+                    <ApiSecretInput
+                      revealed={showThirdPartyToken}
                       value={tp.token || ''}
-                      onChange={(e) => {
-                        const nextToken = e.target.value;
+                      onApply={next => {
+                        const nextToken = next;
                         if (!nextToken) setShowThirdPartyToken(false);
                         patchConfig({
                           pushMode: 'third-party',
@@ -2219,7 +2212,6 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         });
                       }}
                       placeholder={providerMeta.tokenPlaceholder}
-                      autoComplete="off"
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono"
                     />
                   </div>
@@ -2229,7 +2221,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block pl-1">
                         自定义服务器地址（可选，留空用官方服务器）
                       </label>
-                      <input
+                      <ApiInput
                         type="text"
                         value={tp.serverUrl || ''}
                         onChange={(e) => patchConfig({
@@ -2241,7 +2233,6 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                           },
                         })}
                         placeholder={providerMeta.defaultServerOrigin || 'https://'}
-                        autoComplete="off"
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono"
                       />
                     </div>

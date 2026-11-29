@@ -1,3 +1,4 @@
+import { ApiTextarea, ApiInput, ApiSecretInput } from './ApiInput';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActiveMsg2GlobalConfig } from '../../types';
 import { createAmsgConnectionCode, parseAmsgConnectionCode, verifyAmsgConnection, type AmsgConnection } from '../../utils/amsgConnectionCode';
@@ -119,12 +120,12 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
       {((!found?.length && intent === 'connect') || recovering) && <div ref={codeForm} className="amsg-transfer-form">
       <h3>接回原来的后台</h3>
       <p>在原设备的「连接与迁移」生成连接码，粘贴到这里。</p>
-      <textarea aria-label="粘贴连接码" placeholder="SULLY-AMSG2:…" autoComplete="off" spellCheck={false} value={code} rows={3} disabled={busy} onChange={e => { setCode(e.target.value); setPreview(null); setError(''); }} />
+      <ApiTextarea aria-label="粘贴连接码" placeholder="SULLY-AMSG2:…" value={code} rows={3} disabled={busy} onChange={e => { setCode(e.target.value); setPreview(null); setError(''); }} />
       {!preview ? <button type="button" className="amsg-button-primary" disabled={busy || !code.trim()} onClick={() => {
         try { setPreview(parseAmsgConnectionCode(code)); setError(''); } catch (e) { setError((e as Error).message); }
       }}>读取连接码</button> : <div className="amsg-connection-preview">
         <span className="amsg-eyebrow">即将连接</span><strong className="break-all">{preview.workerUrl.replace(/^https:\/\//, '')}</strong>
-        <label>后台地址（可换成自己的域名）<input type="url" value={preview.workerUrl} disabled={busy} onChange={e => setPreview({ ...preview, workerUrl: e.target.value })} /></label>
+        <label>后台地址（可换成自己的域名）<ApiInput type="url" value={preview.workerUrl} disabled={busy} onChange={e => setPreview({ ...preview, workerUrl: e.target.value })} /></label>
         <p>会沿用原用户身份和云端任务。这台设备登记通知后会替换原设备的通知接收位置，原设备仍可重新登记。</p>
         <p>连接码不包含角色和聊天记录；没有原角色的设备不能自动恢复它们。需要完整接续聊天时，请恢复个人备份。</p>
         <button type="button" className="amsg-button-primary" disabled={busy} onClick={() => {
@@ -164,8 +165,8 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
         <div className="amsg-transfer-form">
           {automaticDiscovery && <p className="amsg-caption">检测到已有部署，已为你转到查找，并带入刚才填写的 Token。</p>}
           <p>查找这枚 Token 有权限访问的后台。此操作只读取部署信息，不会重新安装或清空数据。</p>
-          <label>Cloudflare API Token<input type="password" autoComplete="off" value={token} disabled={busy} onChange={e => { setToken(e.target.value); setFound(null); setWarnings([]); }} placeholder="粘贴 Cloudflare API Token" /></label>
-          <label>Worker 名称<input value={scriptName} disabled={busy} onChange={e => { setScriptName(e.target.value); setFound(null); setWarnings([]); }} /></label>
+          <label>Cloudflare API Token<ApiSecretInput value={token} disabled={busy} onApply={next => { setToken(next); setFound(null); setWarnings([]); }} placeholder="粘贴 Cloudflare API Token" /></label>
+          <label>Worker 名称<ApiInput value={scriptName} disabled={busy} onChange={e => { setScriptName(e.target.value); setFound(null); setWarnings([]); }} /></label>
           <p className="amsg-caption">一键部署默认是 sullyos-amsg。Token 经当前网络代理查询 Cloudflare，本页不保存。</p>
           <button type="button" className="amsg-button-secondary" disabled={busy || !token.trim()} onClick={() => void find(token, scriptName)}>{busy ? '正在查找…' : '查找已有后台'}</button>
           {found && <div role="status" className="amsg-discovery-results">

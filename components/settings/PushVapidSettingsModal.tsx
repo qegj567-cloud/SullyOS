@@ -1,3 +1,4 @@
+import { ApiInput, ApiTextarea } from './ApiInput';
 import React, { useEffect, useState } from 'react';
 import SettingsDetailPage from './SettingsDetailPage';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -193,7 +194,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
               </button>
             )}
           </div>
-          <input
+          <ApiInput
             type="text"
             value={publicKey}
             onChange={(e) => setPublicKey(e.target.value)}
@@ -228,7 +229,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
             </div>
           </div>
           {showPrivateKey ? (
-            <textarea
+            <ApiTextarea
               value={privateKey}
               onChange={(e) => setPrivateKey(e.target.value)}
               rows={3}

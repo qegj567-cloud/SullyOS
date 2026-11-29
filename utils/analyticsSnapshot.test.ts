@@ -719,10 +719,16 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用', () => {
-        // 37：「云端生成」+「原图提醒关闭」合入后的字段上限。加「连续使用提醒」时腾掉了「协同工作」（用过 / 没用过），
-        // 它能从协同窗口数、消息数、文件数三格推出来。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(37);
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(38);
     });
+});
+
+it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义名称', () => {
+    localStorage.setItem('sully_navigation_ball_enabled_v1', '1');
+    localStorage.setItem('sully_navigation_ball_slots_v1', JSON.stringify([{ appId: 'settings', entryId: POISON.key }]));
+    expect(collectFeatureFlags(poisonedSources()).悬浮球设置入口).toBe('未配置设置槽位');
+    localStorage.setItem('sully_navigation_ball_slots_v1', JSON.stringify([{ appId: 'settings', entryId: 'api', targetName: POISON.key }]));
+    expect(collectFeatureFlags(poisonedSources()).悬浮球设置入口).toBe('已配置设置槽位');
 });
 
 

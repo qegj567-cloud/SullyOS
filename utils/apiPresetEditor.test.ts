@@ -66,7 +66,7 @@ it('copies the edit form into a separate preset and only deletes through the edi
         await click(host.querySelector<HTMLButtonElement>('[data-api-preset-editor] button[aria-label="模型"]')!);
         const model = host.querySelector<HTMLInputElement>('[aria-label="手动输入模型名称"]')!;
         await act(async () => {
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(model, 'second');
+            model.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(model, 'second');
             model.dispatchEvent(new Event('input', { bubbles: true }));
         });
         await click(button('确定'));

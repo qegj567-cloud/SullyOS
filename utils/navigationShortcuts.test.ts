@@ -1,11 +1,27 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppID } from '../types';
-import { normalizeNavigationShortcut, matchesShortcutSearch } from './navigationShortcuts';
+import { normalizeNavigationShortcut, matchesShortcutSearch, SETTINGS_SHORTCUTS } from './navigationShortcuts';
+import { trackSettingsPanel } from './navigationSettingsAnalytics';
+import * as analytics from './analytics';
 import { launchNavigationShortcut } from './navigationShortcutLaunch';
 import { roomLaunch } from './roomLaunch';
 import { characterLaunch } from './characterLaunch';
 import { appShortcutLaunch } from './appShortcutLaunch';
 afterEach(() => { roomLaunch.consume(); characterLaunch.consume(); });
+it('opens each saved Settings destination in-place and only reports registered panel names and outcomes', () => {
+  const actions = { characters: [], openApp: vi.fn(), setActiveCharacterId: vi.fn(), onMissingTarget: vi.fn(), openSettingsPanel: vi.fn() };
+  for (const entryId of Object.keys(SETTINGS_SHORTCUTS)) {
+    const saved = normalizeNavigationShortcut({ appId: AppID.Settings, entryId })!;
+    launchNavigationShortcut(saved, actions);
+    expect(actions.openSettingsPanel).toHaveBeenLastCalledWith(entryId);
+  }
+  expect(actions.openApp).not.toHaveBeenCalled();
+  const event = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
+  trackSettingsPanel('private-value' as never, '点击入口'); trackSettingsPanel('api', 'private-value' as never);
+  trackSettingsPanel('api', '已显示');
+  expect(event.mock.calls).toEqual([['悬浮球打开设置面板', { 面板: 'API 配置', 动作: '已显示' }]]);
+  event.mockRestore();
+});
 it('accepts legacy app IDs, allows Settings, constrains targets to their app and searches case/width/words', () => {
   expect(normalizeNavigationShortcut(AppID.Settings)).toEqual({ appId: AppID.Settings });
   expect(normalizeNavigationShortcut({ appId: AppID.Room, roomTab: 'worldHome', worldId: 'w', characterId: 'c' })).toEqual({ appId: AppID.Room, roomTab: 'worldHome', worldId: 'w' });
@@ -15,7 +31,7 @@ it('accepts legacy app IDs, allows Settings, constrains targets to their app and
   expect(matchesShortcutSearch('小小窝', '家园')).toBe(false);
 });
 it('routes room modes/character/world IDs without mixing 2D/3D or changing active character for worlds', () => {
-  const actions = { characters: [{ id: 'c', name: '角色' }], openApp: vi.fn(), setActiveCharacterId: vi.fn(), onMissingTarget: vi.fn() };
+  const actions = { characters: [{ id: 'c', name: '角色' }], openApp: vi.fn(), setActiveCharacterId: vi.fn(), onMissingTarget: vi.fn(), openSettingsPanel: vi.fn() };
   launchNavigationShortcut({ appId: AppID.Room, roomTab: 'home3D', characterId: 'c' }, actions);
   expect(roomLaunch.consume()).toEqual({ tab: 'home3D', charId: 'c', worldId: undefined });
   launchNavigationShortcut({ appId: AppID.Room, roomTab: 'worldHome', worldId: 'world' }, actions);
@@ -42,7 +58,7 @@ it('preserves valid nested entries and prevents mismatched or unsupported target
   expect(normalizeNavigationShortcut({ appId: AppID.CheckPhone, entryId: 'contacts', characterId: 'c', resourceId: 'wrong' })).toEqual({ appId: AppID.CheckPhone, entryId: 'contacts', characterId: 'c' });
   expect(normalizeNavigationShortcut({ appId: AppID.MemoryPalace, entryId: 'globalSettings', characterId: 'wrong' })).toEqual({ appId: AppID.MemoryPalace, entryId: 'globalSettings' });
   expect(normalizeNavigationShortcut({ appId: AppID.Novel, entryId: 'shelf', resourceId: 'book', characterId: 'wrong' })).toEqual({ appId: AppID.Novel, entryId: 'shelf', resourceId: 'book' });
-  const actions = { characters: [{ id: 'c', name: '角色' }], openApp: vi.fn(), setActiveCharacterId: vi.fn(), onMissingTarget: vi.fn() };
+  const actions = { characters: [{ id: 'c', name: '角色' }], openApp: vi.fn(), setActiveCharacterId: vi.fn(), onMissingTarget: vi.fn(), openSettingsPanel: vi.fn() };
   launchNavigationShortcut({ appId: AppID.Character, entryId: 'stats', characterId: 'c' }, actions);
   expect(characterLaunch.consume()).toEqual({ charId: 'c', detailTab: 'stats' });
   launchNavigationShortcut({ appId: AppID.CheckPhone, entryId: 'contacts', characterId: 'c' }, actions);

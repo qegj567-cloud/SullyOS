@@ -1,3 +1,4 @@
+import { ApiInput } from './ApiInput';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiPreset } from '../../types';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
@@ -6,15 +7,17 @@ import SettingsSelect from './SettingsSelect';
 
 const groupOf = (preset: ApiPreset) => preset.group?.trim() || '未分组';
 
-export default function ApiPresetPicker({ presets, activePresetId, children, label = '当前预设', emptyLabel = '自定义配置 · 选择预设', helpText = '（点选立即引用）（长按进行编辑）' }: {
+export default function ApiPresetPicker({ presets, activePresetId, children, onDismiss, label = '当前预设', emptyLabel = '自定义配置 · 选择预设', helpText = '（点选立即引用）（长按进行编辑）' }: {
   presets: ApiPreset[];
   activePresetId?: string | null;
   label?: string;
   emptyLabel?: string;
   helpText?: string;
+  /** When mounted by a shortcut the caller supplies the trigger and owns dismissal. */
+  onDismiss?: () => void;
   children: (preset: ApiPreset, close: () => void) => React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!onDismiss);
   // Mount the input only after a search request so credential autofill cannot filter the initial list.
   const [query, setQuery] = useState<string | null>(null);
   const [group, setGroup] = useState('');
@@ -34,7 +37,7 @@ export default function ApiPresetPicker({ presets, activePresetId, children, lab
     const term = (query ?? '').trim().toLocaleLowerCase();
     return sorted.filter(p => (!group || groupOf(p) === group) && p.name.toLocaleLowerCase().includes(term));
   }, [open, sorted, group, query]);
-  const close = () => setOpen(false);
+  const close = () => { setOpen(false); onDismiss?.(); };
   const back = () => {
     if (document.activeElement === search.current) { search.current?.blur(); dialog.current?.focus(); }
     else close();
@@ -49,12 +52,12 @@ export default function ApiPresetPicker({ presets, activePresetId, children, lab
     return () => { element.close(); trigger.current?.focus({ preventScroll: true }); };
   }, [open]);
   return <>
-    <button ref={trigger} type="button" className="api-preset-trigger" aria-haspopup="dialog" aria-expanded={open}
+    {!onDismiss && <button ref={trigger} type="button" className="api-preset-trigger" aria-haspopup="dialog" aria-expanded={open}
       onClick={() => { setQuery(null); setGroup(''); setOpen(true); }}>
       <span className="api-preset-trigger-label">{label}</span>
       <span className="api-preset-trigger-value">{active ? `${groupOf(active)} · ${active.name}` : emptyLabel}</span>
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.5" /></svg>
-    </button>
+    </button>}
     {open && <dialog ref={dialog} tabIndex={-1} autoFocus className="api-preset-dialog api-preset-library" aria-labelledby="api-preset-title"
       onKeyDownCapture={event => { if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[data-settings-select-open]')) { event.preventDefault(); event.stopPropagation(); back(); } }}
       onCancel={event => { event.preventDefault(); back(); }} onClick={event => { if (event.target === event.currentTarget) close(); }}>
@@ -68,14 +71,14 @@ export default function ApiPresetPicker({ presets, activePresetId, children, lab
             {query === null ? (
               <button type="button" onClick={() => setQuery('')}>搜索预设名称</button>
             ) : (
-              <input ref={search} type="search" autoFocus autoComplete="off" name="preset-name-search"
+              <ApiInput ref={search} type="search" autoFocus name="preset-name-search"
                 aria-label="搜索全部预设" value={query} placeholder="搜索预设名称"
                 onChange={event => { setQuery(event.target.value); setGroup(''); }}
                 onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { search.current?.blur(); dialog.current?.focus(); } }} />
             )}
           </div>
           <div className="api-preset-filter">
-            <SettingsSelect label="分组" value={group} onChange={setGroup} options={[{ value: '', label: '全部分组' }, ...groups.map(name => ({ value: name, label: name }))]} />
+            <SettingsSelect label="分组" value={group} onChange={next => { setQuery(null); setGroup(next); }} options={[{ value: '', label: '全部分组' }, ...groups.map(name => ({ value: name, label: name }))]} />
           </div>
         </div>
         <div className="api-preset-results" key={`${query ?? ''}:${group}`}>

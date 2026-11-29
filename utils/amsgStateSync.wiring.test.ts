@@ -52,7 +52,8 @@ describe('LLM 凭据行的重传接线', () => {
   it('设置页换聊天 API：通过同步队列更新凭据与存量任务', () => {
     const src = read('../apps/Settings.tsx');
     // 主对话 ApiSlotEditor 的自动提交统一汇到 commitApiConfig 这一个出口，凭据接线挂在它身上。
-    const fn = sliceBetween(src, 'const commitApiConfig', 'const applyPreset');
+    expect(src).toContain('const commitApiConfig = useCommitApiConfig()');
+    const fn = read('../hooks/useCommitApiConfig.ts');
     expect(fn).toContain('syncAmsgLlmCredentials(');
     expect(read('./amsgStateSync.ts')).toContain('ActiveMsgClient.refreshApiCredentialsForPendingTasks(');
     expect(sliceBetween(src, 'slotName="主对话"', 'slotName="独立识图"')).toContain('commitApiConfig(');
