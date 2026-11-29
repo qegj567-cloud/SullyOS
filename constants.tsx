@@ -1,6 +1,7 @@
 import React from 'react';
 import BibiIcon from './components/os/BibiIcon';
 import { AppConfig, AppID } from './types';
+import { packageHas } from './utils/iosPackage';
 import {
   UserCircle,
   IdentificationCard,
@@ -69,6 +70,7 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   Songwriting: ({ className }) => <MusicNotes className={className} weight="regular" />,
   Music: ({ className }) => <MusicNotes className={className} weight="regular" />,
   Call: ({ className }) => <PhoneCall className={className} weight="regular" />,
+  Companion: ({ className }) => <Compass className={className} weight="regular" />,
   Guidebook: ({ className }) => <Crosshair className={className} weight="regular" />,
   LifeSim: ({ className }) => <Smiley className={className} weight="regular" />,
   MemoryPalace: ({ className }) => <Brain className={className} weight="regular" />,
@@ -85,6 +87,7 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.MemoryPalace, name: '记忆宫殿', icon: 'MemoryPalace', color: 'violet' },
   { id: AppID.Chat, name: 'Message', icon: 'Chat', color: 'green' },
   { id: AppID.Call, name: '电话', icon: 'Call', color: 'emerald' },
+  { id: AppID.Companion, name: '同行', icon: 'Companion', color: 'emerald' },
   { id: AppID.GroupChat, name: '群聊', icon: 'GroupChat', color: 'violet' },
   { id: AppID.Room, name: '小小窝', icon: 'Room', color: 'rose' },
   // 家园不再做独立桌面图标，改从「小小窝 · 像素家园」里进入（openApp(AppID.WorldHome) 仍可渲染）
@@ -108,8 +111,11 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.HotNews, name: '热点', icon: 'HotNews', color: 'red' },
   { id: AppID.FAQ, name: '使用帮助', icon: 'FAQ', color: 'indigo' },
   { id: AppID.Gallery, name: '相册', icon: 'Gallery', color: 'orange' },
-  { id: AppID.XhsFreeRoam, name: '自由活动', icon: 'XhsFreeRoam', color: 'rose' },
-  { id: AppID.XhsStock, name: '小红书图库', icon: 'XhsStock', color: 'red' },
+  // iOS 包不带小红书，两个 App 不进桌面（docs/ios-package.md）；openApp 里另有一道闸。
+  ...(packageHas('xiaohongshu') ? [
+    { id: AppID.XhsFreeRoam, name: '自由活动', icon: 'XhsFreeRoam', color: 'rose' },
+    { id: AppID.XhsStock, name: '小红书图库', icon: 'XhsStock', color: 'red' },
+  ] : []),
   { id: AppID.Appearance, name: '外观', icon: 'Appearance', color: 'slate' },
   { id: AppID.Settings, name: '设置', icon: 'Settings', color: 'slate' },
   { id: AppID.Guidebook, name: '攻略本', icon: 'Guidebook', color: 'slate' },

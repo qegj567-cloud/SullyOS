@@ -1,4 +1,5 @@
 import CollaborationBeautyLibrary from './CollaborationBeautyLibrary';
+import { packageHas } from '../../utils/iosPackage';
 import type {CollaborationAppearance} from './appearance';
 import {COLLABORATION_UI_THEME_CSS} from './themeCss';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -842,7 +843,7 @@ const ApiSettingsPanel: React.FC<{
                 清空 CSS
               </button>
             </div>
-            <button type="button" onClick={() => setBeautyOpen(true)} className="mb-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-left text-sm text-slate-700">装扮收藏与分享 <span className="float-right">›</span><small className="mt-1 block text-slate-400">保存多套样式、切换、投稿或用分享码领取</small></button>
+            <button type="button" onClick={() => setBeautyOpen(true)} className="mb-3 w-full rounded-2xl border border-slate-200 bg-white p-3 text-left text-sm text-slate-700">装扮收藏与分享 <span className="float-right">›</span><small className="mt-1 block text-slate-400">{packageHas('beautySubmission') ? '保存多套样式、切换、投稿或用分享码领取' : '保存多套样式、切换或用分享码领取'}</small></button>
             <CssCodeEditor
               aria-label="协同自定义 CSS"
               aria-invalid={!cssValidation.isValid}

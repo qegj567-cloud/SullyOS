@@ -1,0 +1,18 @@
+.companion-video-settings { font-size: 13px; line-height: 1.65; color: #30263b; }
+.companion-video-settings :is(label,small,p) { display: block; margin: 8px 0; }
+.companion-video-settings small { color: #64586d; }
+.companion-video-settings :is(select,input:not([type=checkbox])) { display: block; width: 100%; padding: 8px 10px; color: #30263b; background: white; border: 1px solid #c7bacf; border-radius: 7px; }
+.companion-video-settings .companion-setup-actions,.companion-video-settings .companion-setup-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.companion-video-settings a { display: inline-flex; align-items: center; gap: 3px; color: #80436f; text-decoration: underline; }
+.companion-video-settings button { color: #80436f; border: 1px solid #c7bacf; padding: 8px; border-radius: 7px; }
+.companion-video-settings button:disabled { opacity: .5; }
+.companion-video-settings input[type=checkbox] { margin-right: 6px; }
+
+.companion-video-settings details { border-top: 1px solid #d9cfdf; margin-top: 12px; }
+.companion-video-settings summary { padding: 12px 0; min-height: 44px; cursor: pointer; }
+.companion-video-settings input:not([type=checkbox]), .companion-video-settings select { min-height: 44px; font-size: 16px; }
+.companion-video-settings .companion-video-fields { margin: 0; }
+.companion-video-settings .companion-setup-actions button[type=submit] { background: #80436f; color: white; min-height: 44px; width: 100%; }
+.companion-video-settings .companion-api-test .companion-setup-actions button { background: transparent; color: #80436f; min-height: 44px; }
+.companion-video-settings .companion-api-test[data-state=idle] { border: 0; padding-left: 0; }
+.companion-video-settings .companion-api-test[data-state=idle] [role=status] { display: none; }

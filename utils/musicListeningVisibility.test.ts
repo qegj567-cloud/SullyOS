@@ -33,3 +33,29 @@ describe('角色能否知道用户正在听的歌', () => {
         expect(canCharSeeUserListening(charWith(true), { ...listening, songName: '' })).toBe(false);
     });
 });
+
+// 本地导入的音频常常没有歌手：只写歌名，不留「— 」或 undefined。有歌手的照原样。
+describe('提示词里的歌名与歌手', () => {
+    const char = charWith(true);
+    const firstLine = (song: { songName: string; artists: string }, together = false) =>
+        ContextBuilder.buildMusicAtmosphere(char, '用户', { ...song, lyricWindow: [], activeIdx: -1 }, null, together)
+            .split('\n')[1];
+
+    it('没有歌手的本地曲目只写歌名', () => {
+        const song = { songName: '录音 0412', artists: '' };
+        expect(firstLine(song)).toBe('用户 正在听《录音 0412》');
+        expect(firstLine(song, true)).toBe('你正在和 用户 一起听《录音 0412》');
+        const switched = ContextBuilder.buildMusicAtmosphere(char, '用户', listening, null, false, song);
+        expect(switched).toContain('（你们刚才本来在一起听《录音 0412》，播放器切歌后');
+        expect(ContextBuilder.buildMusicAtmosphere(char, '用户', null, { songName: '录音 0412', artists: '' }))
+            .toContain('你正在听《录音 0412》\n');
+    });
+
+    it('有歌手的本地曲目和网易云曲目输出不变', () => {
+        expect(firstLine({ songName: '自己录的歌', artists: '小明' })).toBe('用户 正在听《自己录的歌》— 小明');
+        expect(firstLine(listening)).toBe('用户 正在听《晴天》— 周杰伦');
+        expect(firstLine(listening, true)).toBe('你正在和 用户 一起听《晴天》— 周杰伦');
+        expect(ContextBuilder.buildMusicAtmosphere(char, '用户', { ...listening, songName: '七里香' }, null, false, listening))
+            .toContain('（你们刚才本来在一起听《晴天》— 周杰伦，播放器切歌后');
+    });
+});

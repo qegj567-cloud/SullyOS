@@ -1,4 +1,5 @@
 import RecalledSoundNotice from './os/RecalledSoundNotice';
+import UsageReminder from './os/UsageReminder';
 import FirstUseGuide from './FirstUseGuide';
 import DeploymentNotice from './os/DeploymentNotice';
 import { useDeploymentNotice } from '../hooks/useDeploymentNotice';
@@ -17,6 +18,7 @@ import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
 import StatusBar from './os/StatusBar';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
+import { CompanionSessionSlot } from './companion/CompanionSessionSlot';
 import CompanionLockChrome from './os/CompanionLockChrome';
 import { loadCompanionFrameStyle } from './os/companionFrameStyles';
 import { createPreloadableLazy, type PreloadableLazy } from './os/preloadableLazy';
@@ -61,6 +63,7 @@ const BrowserApp = lazyApp(() => import('../apps/BrowserApp'));
 const SongwritingApp = lazyApp(() => import('../apps/SongwritingApp'));
 const MusicApp = lazyApp(() => import('../apps/MusicApp'));
 const CallApp = lazyApp(() => import('../apps/CallApp'));
+const CompanionApp = lazyApp(() => import('../apps/CompanionApp'));
 const VoiceDesignerApp = lazyApp(() => import('../apps/VoiceDesignerApp'));
 const GuidebookApp = lazyApp(() => import('../apps/GuidebookApp'));
 const LifeSimApp = lazyApp(() => import('../apps/LifeSimApp'));
@@ -91,6 +94,7 @@ let idlePreloadCursor = 0;
 // AppID → 懒加载组件，供「按下即预取」复用同一个模块 Promise。
 // AppID 由下方 import 引入，ES 模块提升后全模块可用。
 const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
+  [AppID.Companion]: CompanionApp,
   [AppID.Settings]: Settings, [AppID.Character]: Character, [AppID.Chat]: Chat,
   [AppID.GroupChat]: GroupChat, [AppID.ThemeMaker]: ThemeMaker, [AppID.Appearance]: Appearance,
   [AppID.Gallery]: Gallery, [AppID.Date]: DateApp, [AppID.User]: UserApp,
@@ -117,13 +121,15 @@ import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
 import { formatBytes } from '../utils/format';
-import { trackEvent } from '../utils/analytics';
+import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
+import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
 import { AppID } from '../types';
 import { shellHandlesSafeArea } from '../utils/safeAreaApps';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
@@ -345,7 +351,7 @@ const ImportRecoveryPopup: React.FC<{
           <p className="text-[13px] text-slate-600 leading-relaxed">
             {hasError
               ? '系统检测到上一次导入过程中发生了错误。请重新导入同一个备份文件，避免数据只恢复了一半。'
-              : '系统检测到上一次导入没有走到完成步骤，可能是浏览器或系统在导入过程中强制重启了。请重新导入同一个备份文件，避免数据只恢复了一半。'}
+              : `系统检测到上一次导入没有走到完成步骤，可能是${IS_IOS_PACKAGE ? ' App ' : '浏览器'}或系统在导入过程中强制重启了。请重新导入同一个备份文件，避免数据只恢复了一半。`}
           </p>
           {hasError && (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-[12px] text-red-700 leading-relaxed whitespace-pre-wrap break-words select-text">
@@ -616,7 +622,14 @@ const PhoneShell: React.FC = () => {
     } catch { /* ignore */ }
   }, [isDataLoaded]);
 
-  const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer;
+  // 使用统计的首次告知：排在免责弹窗之后，点掉之前其余启动弹窗都等着。
+  const [showAnalyticsNotice, setShowAnalyticsNotice] = useState(shouldShowAnalyticsNotice);
+  // 原生安装包要等来源识别完才知道弹不弹，识别完再问一次；网页版问到的和上面那次一样。
+  useEffect(() => {
+    void whenAnalyticsNoticeResolved().then(() => setShowAnalyticsNotice(shouldShowAnalyticsNotice()));
+  }, []);
+
+  const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer || showAnalyticsNotice;
 
   const handleAcceptDisclaimer = () => {
     try {
@@ -806,9 +819,12 @@ const PhoneShell: React.FC = () => {
                 await CapStatusBar.hide();
                 await CapStatusBar.setStyle({ style: StatusBarStyle.Dark });
 
-                const permStatus = await LocalNotifications.checkPermissions();
-                if (permStatus.display !== 'granted') {
-                    await LocalNotifications.requestPermissions();
+                // iOS 包启动时不申请通知权限，用到时再问（角色约好稍后发消息时，见 utils/chatParser.ts）。
+                if (!IS_IOS_PACKAGE) {
+                    const permStatus = await LocalNotifications.checkPermissions();
+                    if (permStatus.display !== 'granted') {
+                        await LocalNotifications.requestPermissions();
+                    }
                 }
             } catch (e) {
                 console.error("Native init failed", e);
@@ -906,7 +922,8 @@ const PhoneShell: React.FC = () => {
       <div 
         onClick={() => {
             // Only ask once when permission is still undecided; don't keep poking blocked/denied browsers.
-            if ('Notification' in window && Notification.permission === 'default') {
+            // iOS 包不在解锁时申请通知权限（docs/ios-package.md「通知权限在用到时申请」）。
+            if (!IS_IOS_PACKAGE && 'Notification' in window && Notification.permission === 'default') {
                 Notification.requestPermission();
             }
             unlock();
@@ -1013,6 +1030,7 @@ const PhoneShell: React.FC = () => {
       case AppID.Songwriting: return <SongwritingApp />;
       case AppID.Music: return <MusicApp />;
       case AppID.Call: return <CallApp />;
+      case AppID.Companion: return null; // Mounted by CompanionSessionSlot below.
       case AppID.VoiceDesigner: return <VoiceDesignerApp />;
       case AppID.Guidebook: return <GuidebookApp />;
       case AppID.LifeSim: return <LifeSimApp />;
@@ -1105,6 +1123,14 @@ const PhoneShell: React.FC = () => {
                 </AppEnterStage>
               </Suspense>
             </AppErrorBoundary>
+            <CompanionSessionSlot foreground={activeApp === AppID.Companion} resume={() => openApp(AppID.Companion)}
+              otherCallBars={Number(Boolean(suspendedCall && activeApp !== AppID.Call)) + Number(Boolean(suspendedDate && activeApp !== AppID.Date))}>
+              {retain => <AppErrorBoundary resetKey={AppID.Companion} onCloseApp={() => { retain(false); closeApp(); }}>
+                <Suspense fallback={<AppLoadingFallback onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false}/>}>
+                  <CompanionApp foreground={activeApp === AppID.Companion} onRetentionChange={retain}/>
+                </Suspense>
+              </AppErrorBoundary>}
+            </CompanionSessionSlot>
           </div>
 
           {/* Overlays: Status Bar (Top) —— 常驻渲染：时钟/电量条由开关+平台默认决定显隐（StatusBar 内部 isStatusBarHidden），
@@ -1166,6 +1192,7 @@ const PhoneShell: React.FC = () => {
 
        {/* Global error dialog (长报错走它, 替代单行 toast) */}
        <RecalledSoundNotice />
+       {IS_IOS_PACKAGE && <UsageReminder />}
        <ErrorDialog
          isOpen={!!errorDialog}
          title={errorDialog?.title ?? ''}
@@ -1182,9 +1209,15 @@ const PhoneShell: React.FC = () => {
          }} />
        )}
        {showDisclaimer && <DisclaimerPopup onAccept={handleAcceptDisclaimer} />}
+       {!showDisclaimer && showAnalyticsNotice && (
+         <AnalyticsNoticePopup onAnswer={participate => {
+           answerAnalyticsNotice(participate);
+           setShowAnalyticsNotice(false);
+         }} />
+       )}
 
        {/* Interrupted import recovery reminder */}
-       {!showDisclaimer && showImportRecoveryPrompt && (
+       {!startupNoticesBlocked && showImportRecoveryPrompt && (
          <ImportRecoveryPopup
            marker={importRecoveryMarker}
            onLater={() => {
@@ -1219,12 +1252,12 @@ const PhoneShell: React.FC = () => {
 
        <FeedbackInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || showDisclaimer || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
        />
 
        <BeautyRepoInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || showDisclaimer || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
        />
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
        {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showUpdateNotification && !showQixiLaunchPopup && !showLike520Popup && showBackupReminder && (

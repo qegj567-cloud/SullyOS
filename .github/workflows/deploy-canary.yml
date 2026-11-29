@@ -88,6 +88,12 @@ jobs:
       - name: Move build under canary/
         run: mkdir -p dist-canary && mv dist dist-canary/canary
 
+      - name: Deploy the Doubao WebSocket route on the public proxy
+        run: npx --yes wrangler@4.122.0 deploy --config worker/wrangler.doubao-asr.toml
+
+      - name: Verify the public speech handshake before releasing the frontend
+        run: node scripts/check-doubao-relay.mjs
+
       - name: Deploy static assets
         run: npx --yes wrangler@4.122.0 deploy --config wrangler.canary.jsonc
 

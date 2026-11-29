@@ -32,7 +32,7 @@ import { dialogueMaxTokens } from './characterApi';
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, RealtimeConfig, GroupProfile } from '../types';
 import { DB } from './db';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
-import { ChatParser, type FrozenMusicSong } from './chatParser';
+import { ChatParser, type CharPlaylistAddResult, type FrozenMusicSong } from './chatParser';
 import { resolveCharTimeZone } from './timezone';
 import { NotionManager, FeishuManager, XhsNote } from './realtimeContext';
 import { enqueuePendingDiary, removePendingDiary } from './pendingDiary';
@@ -491,7 +491,7 @@ export interface PostProcessMusicHooks {
         charId: string,
         song: any,
         target?: any,
-    ) => Promise<{ playlistTitle: string; created: boolean } | null>;
+    ) => Promise<CharPlaylistAddResult | null>;
 }
 
 export interface PostProcessHooks {

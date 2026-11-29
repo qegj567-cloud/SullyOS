@@ -113,6 +113,8 @@
 
 ## 全 App 世界书构建管线
 
+同行的 a′ 复用 `buildChatRequestPayload`，世界书场景是「线下在场 → 同行」（`offline.outing`）。本轮短接话 a 的全文在召回后作为临时 assistant 消息拼入，已允许的世界书可按它触发关键词并按深度插入。轻量接话 a 由 `ContextBuilder.buildCompanionQuickRequest` 组装，只读精简设定、近段交流和现场。详见 [同行 demo](companion-demo.md)。
+
 新 App 的默认入口是 `await ContextBuilder.buildCharacterRequest({ char, user }, messages)`，返回可直接发送的完整消息数组。角色档案、挂载世界书、固定位置和指定深度一次装配；不要先拼 `buildCoreContext` 再调用它，否则会重复人设。App 只负责本次玩法规则、输出格式和本场景历史。
 
 `buildCharacterContext({ char, user, history, instructions })` 是需要拆分主提示词与历史的同一管线接口（聊天、见面、通话使用）。`buildWorldbookRequest` 服务剧场的自定义预设布局，`buildGroupWorldbookRequest` 服务多人布局；这些都在 ContextBuilder 内调用同一解析器和深度放置器。App 不得直接调用世界书解析/插入函数。

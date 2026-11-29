@@ -1,4 +1,4 @@
-// Render original Sully art + CSS. No generated imagery or QR re-encoding.
+// Render the original Sully artwork and preserve the supplied QR image.
 import assert from 'node:assert/strict';
 import { mkdirSync, copyFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

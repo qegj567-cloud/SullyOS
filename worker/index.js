@@ -937,6 +937,8 @@ const NETEASE_CACHE_TTL = {
   //   recommend/songs, personal_fm, daily_signin, check/music
 };
 
+const NETEASE_PER_ACCOUNT_CACHE = new Set(['song/url', 'playlist/detail', 'playlist/track/all']);
+
 // 已知 action → 真实上游路径的特例映射（大多数 api-enhanced 路径和 action 同名，
 // 下面只处理名字不同 / 有特殊参数的那几个）。
 const NETEASE_ACTION_REWRITE = {
@@ -2727,10 +2729,91 @@ export async function handleTikHub(request) {
   }});
 }
 
+// Companion ASR: fixed upstream, per-connection credentials, no storage and no content logging.
+// Shared with local Vite's WebSocket adapter; browser keys travel in the first frame, never the URL.
+export function attachDoubaoAsrRelay(client, connect) {
+  let stopped = false, opening = false, upstream;
+  const handshake = new AbortController();
+  let lastAudio = Date.now();
+  const timers = [];
+  const close = () => {
+    if (stopped) return;
+    stopped = true; timers.forEach(clearTimeout); handshake.abort();
+    try { client.close(1000, 'ended'); } catch {}
+    try { upstream?.close(1000, 'ended'); } catch {}
+  };
+  const fail = code => {
+    if (stopped) return;
+    try { client.send(JSON.stringify({ type: 'error', code })); } catch {}
+    close();
+  };
+  timers.push(setTimeout(() => { if (!upstream) fail('handshake-timeout'); }, 15_000));
+  timers.push(setTimeout(() => fail('session-limit'), 30 * 60_000));
+  const idle = () => {
+    if (stopped) return;
+    if (upstream && Date.now() - lastAudio > 15_000) { fail('audio-timeout'); return; }
+    timers.push(setTimeout(idle, 5000));
+  };
+  timers.push(setTimeout(idle, 5000));
+  client.addEventListener('message', async event => {
+    if (stopped) return;
+    if (!upstream) {
+      if (opening || typeof event.data !== 'string' || event.data.length > 8192) { fail('invalid-start'); return; }
+      let config;
+      try { config = JSON.parse(event.data); } catch { fail('invalid-start'); return; }
+      if (!config || config.type !== 'start' || typeof config.apiKey !== 'string' || !config.apiKey.trim()
+        || config.apiKey.length > 4096 || /[\r\n]/.test(config.apiKey)
+        || !['volc.seedasr.sauc.duration', 'volc.seedasr.sauc.concurrent'].includes(config.resourceId)) { fail('invalid-config'); return; }
+      opening = true;
+      try {
+        const socket = await connect({ 'X-Api-Key': config.apiKey.trim(), 'X-Api-Resource-Id': config.resourceId,
+          'X-Api-Request-Id': crypto.randomUUID(), 'X-Api-Connect-Id': crypto.randomUUID() }, handshake.signal);
+        config = undefined;
+        if (stopped) { socket.close(1000, 'cancelled'); return; }
+        upstream = socket; lastAudio = Date.now();
+        upstream.addEventListener('message', response => {
+          if (stopped) return;
+          if (!(response.data instanceof ArrayBuffer) || response.data.byteLength > 1024 * 1024 || client.bufferedAmount > 1024 * 1024) { fail('upstream-payload'); return; }
+          try { client.send(response.data); } catch { close(); }
+        });
+        upstream.addEventListener('error', () => fail('upstream-error'));
+        upstream.addEventListener('close', () => fail('upstream-closed'));
+        client.send(JSON.stringify({ type: 'ready' }));
+      } catch (error) { fail(Number.isInteger(error?.status) ? `http-${error.status}` : 'upstream-connect'); }
+      return;
+    }
+    if (!(event.data instanceof ArrayBuffer) || event.data.byteLength > 128 * 1024 || event.data.byteLength < 8 || upstream.bufferedAmount > 128 * 1024) { fail('audio-payload'); return; }
+    lastAudio = Date.now();
+    try { upstream.send(event.data); } catch { close(); }
+  });
+  client.addEventListener('close', close);
+  client.addEventListener('error', close);
+  return close;
+}
+
+export async function handleDoubaoAsr(request) {
+  if (new URL(request.url).search) return new Response('Query parameters not allowed', { status: 400 });
+  if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+    return new Response('WebSocket required', { status: 426, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const pair = new WebSocketPair();
+  const client = pair[0], server = pair[1]; server.binaryType = 'arraybuffer'; server.accept();
+  attachDoubaoAsrRelay(server, async (headers, signal) => {
+    const response = await fetch('https://openspeech.bytedance.com/api/v3/sauc/bigmodel_async', { headers: { ...headers, Upgrade: 'websocket' }, redirect: 'manual', signal });
+    if (!response.webSocket) throw Object.assign(new Error('ASR handshake failed'), { status: response.status });
+    const socket = response.webSocket; socket.binaryType = 'arraybuffer'; socket.accept();
+    return socket;
+  });
+  return new Response(null, { status: 101, webSocket: client });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "*";
+
+    if (url.pathname === '/doubao/asr') return handleDoubaoAsr(request);
+    if (url.pathname === '/api/companion/ark-plan/chat/completions') return new Response('视频转发已停用，请更新同行并配置视频直连。', { status: 410, headers: { ...corsHeaders(origin), 'Cache-Control': 'no-store' } });
 
     // CORS preflight
     if (request.method === "OPTIONS") {
@@ -2826,7 +2909,8 @@ export default {
           headers: forwardHeaders,
           body,
         });
-        console.log('webdav', webdavMethod, targetUrl, '→', upstream.status);
+        // 日志不带目标地址：地址里有用户的服务器域名和路径，排查只需要方法和状态码
+        console.log('webdav', webdavMethod, '→', upstream.status);
         const respHeaders = new Headers(corsHeaders(origin));
         const rct = upstream.headers.get('Content-Type');
         if (rct) respHeaders.set('Content-Type', rct);
@@ -2943,7 +3027,7 @@ export default {
         });
         // 日志只留方法 / 路径 / 状态码，排障够用。token 在 header 里、不打；
         // query 也不打（pathname 已经把它切掉了）。路径里的账号 id 会留下。
-        console.log('cf-api', cfMethod, parsedCf.pathname, '→', upstream.status);
+        console.log('cf-api', cfMethod, '→', upstream.status);
         const respHeaders = new Headers(corsHeaders(origin));
         respHeaders.set('Content-Type', upstream.headers.get('Content-Type') || 'application/json; charset=utf-8');
         // 状态码原样透传，前端能直接分辨 401（token 不对）和 403（权限不够）。
@@ -3086,7 +3170,7 @@ export default {
             const d = jj && jj.data;
             const content = (d && typeof d.content === 'string') ? d.content.trim() : '';
             if (content) {
-              console.log('fetch-webpage[jina]', target.toString(), '→', content.length, 'chars');
+              console.log('fetch-webpage[jina] →', content.length, 'chars');
               return jsonResponse({ success: true, data: { mode: 'reader', title: (d.title || '').trim(), content, finalUrl: d.url || target.toString() } }, { origin });
             }
           }
@@ -3117,7 +3201,7 @@ export default {
           return jsonResponse({ error: `不支持的内容类型: ${ct}` }, { status: 415, origin });
         }
         const html = await readBodyCapped(upstream, 2 * 1024 * 1024);
-        console.log('fetch-webpage[raw]', target.toString(), '→', upstream.status, html.length, 'chars');
+        console.log('fetch-webpage[raw] →', upstream.status, html.length, 'chars');
         return jsonResponse({ success: true, data: { mode: 'raw', html, finalUrl: upstream.url || target.toString(), contentType: ct } }, { origin });
       } catch (e) {
         const aborted = e && e.name === 'AbortError';
@@ -3179,7 +3263,7 @@ export default {
           body: ghBody,
           redirect: 'follow',
         });
-        console.log('github', ghMethod, targetUrl, '→', ghUpstream.status);
+        console.log('github', ghMethod, '→', ghUpstream.status);
         const ghRespHeaders = new Headers(corsHeaders(origin));
         const ghForwardedResponseHeaders = [
           'Content-Type', 'Content-Length', 'Content-Range', 'Retry-After',
@@ -4483,8 +4567,9 @@ export default {
       // ── 边缘缓存: 对公共数据(歌词/搜索/song/url 等) 命中直接返回 ──
       const edgeCache = (typeof caches !== 'undefined' && caches && caches.default) ? caches.default : null;
       const ttl = NETEASE_CACHE_TTL[action] || 0;
-      // song/url 受具体账号会员等级影响 → 按凭据单向摘要隔离分桶；其余公共接口用 anon 共享缓存
-      const cookieBucket = action === 'song/url'
+      // song/url 受具体账号会员等级影响；歌单详情带登录凭据时能读到账号自己的私密歌单，
+      // 共用缓存会让知道歌单 id 的其他人命中。这三个按凭据单向摘要隔离分桶，其余公共接口用 anon 共享缓存
+      const cookieBucket = NETEASE_PER_ACCOUNT_CACHE.has(action)
         ? await hashNeteaseCookieBucket(cookie)
         : 'anon';
       const cacheKey = (edgeCache && ttl > 0) ? buildCacheKey(action, body, cookieBucket) : null;

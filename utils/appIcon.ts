@@ -19,6 +19,7 @@
 import appMetadata from '../metadata.json';
 import { getBlobForRef, isBlobRef, blobToDataUrl } from './blobRef';
 import { toSquarePngDataUrl } from './iconRaster';
+import { packageHas } from './iosPackage';
 
 export const PWA_ICON_APP_ID = '_pwa_';
 export const PWA_CLASSIC_ICON_VALUE = 'builtin:classic';
@@ -46,6 +47,9 @@ let dynamicManifestUrl: string | null = null;
  * - 同时更新 manifest，浏览器安装前选择的图标也能生效
  */
 export async function injectPwaIcon(value: string): Promise<void> {
+  // iOS 包不带主屏图标编辑器（原因见 docs/ios-package.md）：网页图标对原生应用无效，
+  // 备份带来的自定义图标留在 customIcons 里不动，启动时也不往页面上接。
+  if (!packageHas('homeIconEditor')) return;
   const revision = ++iconRevision;
   if (value === PWA_CLASSIC_ICON_VALUE) {
     applyHref(APPLE_ICON_SELECTOR, import.meta.env.BASE_URL + 'icons/apple-touch-icon.png', () => createAppleTouchIcon());

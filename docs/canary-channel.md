@@ -167,6 +167,8 @@ cron 检查的间隔也按这条定：正式版 6 小时，canary 30 分钟。ca
 
 ### 成品包同步
 
+金丝雀静态页的豆包语音通过 `wss://proxy.friedsully.com/doubao/asr` 转发。发布任务在前端上线前部署这条单独的 Worker Route，使用与主代理相同的豆包处理函数，只接管该路径。CI 通过真实 WebSocket 发送空凭据，确认收到配置错误后才继续。测试不发送录音。其他 Sully-N 路由由原脚本提供。
+
 `sync-workers-repo.yml` 可以被别的 workflow 调用，参数是目标分支。master push 照旧同步到部署仓库 `main`；`deploy-canary.yml` 先调用它同步到部署仓库的 `canary` 分支，成功后才部署 canary 前端，保持「Worker 先于前端」。用 Sync fork 的人只同步 `main`，不受影响。
 
 GitHub raw 的 CDN 缓存 5 分钟，前端构建和上传本身要几分钟，通常来得及。如果前端先到、Worker 拿到的还是旧 canary 包，下一次检查会再对齐。
@@ -192,5 +194,5 @@ canary 用独立的静态站 Worker，不和正式站一起部署：canary 部�
 ## 联动
 
 - **使用统计**：canary 构建的统计标签是 `v3.x-canary`（`utils/analytics.ts` 的 `analyticsTag`），所有事件、快照和性能数据都能按通道切开，不额外占快照属性；事件「加入 canary」「退出 canary」「canary 自动退回」。进 canary 的新功能要配哪些效果埋点、canary 的数据怎么看，见 [`analytics.md`](./analytics.md)「canary 功能的效果埋点」。
-- **备份**：通道选择和启动计数是这台设备的设置，不进备份；Worker 的通道在云端诊断表里，也不进备份。
+- **备份**：通道选择、启动计数、黄点显隐和更新日志已读都是这台设备的设置，不进备份、恢复时也不改写本机通道；Worker 的通道在云端诊断表里，也不进备份。备份包头记录导出时的 `releaseChannel`：正式版导入 canary 备份时，在写库前弹窗提示可能存在尚未合入正式版的新字段，确认后放行；若某次 canary 含有正式版无法安全读取的同表破坏性数据改动，可在 canary 分支将 `utils/backupImportPolicy.ts` 的 `CANARY_BREAKING_BACKUP` 设为 `true`（导出包带 `canaryOnly: true`），正式版会在写第一行数据库前直接拒绝导入。
 - **Sully-11 手册**：「设置」一区有加入、退出、打不开时怎么办的说明。

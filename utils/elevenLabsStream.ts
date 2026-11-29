@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import type { APIConfig, CharacterProfile } from '../types';
+import type { MessageTtsLookup } from './messageVoiceStorage';
 import { DB } from './db';
 import { hashTtsParams } from './ttsCache';
 import { getProxyWorkerUrl } from './proxyWorker';
@@ -14,6 +15,7 @@ export interface StreamedVoice {
   duration: number;
 }
 export interface VoiceStreamOptions {
+  messageLookup?: MessageTtsLookup;
   signal?: AbortSignal;
   languageBoost?: string;
   emotion?: string;
@@ -107,10 +109,12 @@ async function generate(parts: RequestPart[], config: APIConfig, options: VoiceS
   const apiKey = resolveElevenLabsApiKey(config);
   if (!apiKey) throw new Error('缺少 ElevenLabs API Key');
   const cacheKey = hashTtsParams({ kind: 'elevenlabs-timed-pcm-v1', parts, output_format: 'pcm_24000' });
-  const cached = await DB.getAssetRaw(cacheKey).catch(() => null) as StreamedVoice | null;
+  const cached = await DB.getAssetRaw(cacheKey).catch(() => null) as (StreamedVoice & { version?: string; createdAt?: number }) | null;
   throwIfVoiceAborted(options.signal);
   if (cached?.blob instanceof Blob && Array.isArray(cached.cues)) {
+    options.messageLookup?.({ key: cacheKey, version: cached.version ?? cached.createdAt });
     options.onCues?.(cached.cues);
+    if (!options.onAudio) return cached;
     const pcm = new Uint8Array(await cached.blob.slice(44).arrayBuffer());
     throwIfVoiceAborted(options.signal);
     // Short scheduling blocks keep replay cancellable and avoid huge WebAudio buffers.
@@ -120,6 +124,7 @@ async function generate(parts: RequestPart[], config: APIConfig, options: VoiceS
     }
     return cached;
   }
+  options.messageLookup?.({ key: cacheKey });
   const chunks: Uint8Array[] = [];
   const cues: VoiceCue[] = [];
   const requestIds: string[] = [];
@@ -154,7 +159,7 @@ async function generate(parts: RequestPart[], config: APIConfig, options: VoiceS
   throwIfVoiceAborted(options.signal);
   if (!byteCount) throw new Error('ElevenLabs 返回了空音频');
   const result = { blob: pcmToWav(chunks), cues, duration: byteCount / (VOICE_SAMPLE_RATE * 2) };
-  await DB.saveAssetRaw(cacheKey, { ...result, createdAt: Date.now(), lastUsedAt: Date.now() }).catch(() => {});
+  if (!options.messageLookup) await DB.cacheTtsIfMissing(cacheKey, { ...result, createdAt: Date.now() }).catch(() => {});
   return result;
 }
 

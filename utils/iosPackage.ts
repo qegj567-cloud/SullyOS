@@ -1,0 +1,38 @@
+import { Capacitor } from '@capacitor/core';
+
+/**
+ * 这份构建是不是 iOS 安装包。iOS 包有一批功能不带，清单和每项的原因见 docs/ios-package.md。
+ *
+ * 构建变量由 `pnpm build:ios` 设置，打包时就能把不带的代码摇掉；
+ * 运行时的平台判断兜住没走这条脚本打出来的包。
+ */
+export const IS_IOS_PACKAGE: boolean = import.meta.env.VITE_NATIVE_TARGET === 'ios' || isIosNative();
+
+function isIosNative(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  } catch {
+    return false;
+  }
+}
+
+/** iOS 包不带的功能。名字只用来让调用处可读、可搜。 */
+export type IosOmittedFeature =
+  | 'postOffice' // 彼方 · 邮局 / 漂流瓶
+  | 'signalPoetry' // 彼方 · 信号坠落处诗集
+  | 'neteaseMusic' // 网易云音乐音源
+  | 'xiaohongshu' // 小红书自由活动与图库
+  | 'weibo' // 好友圈的微博接入
+  | 'beautySubmission' // 美化投稿
+  | 'tipping' // 打赏入口
+  | 'builtInStoryPreset' // 内置剧情预设
+  | 'homeIconEditor'; // 主屏图标编辑器
+
+/**
+ * 这份构建带不带某个功能。
+ *
+ * 要用在「这个功能是否生效」的判定处，不能只用来藏入口：
+ * 从网页版导入的备份里可能带着已经开启的配置，在 iOS 包里也必须不生效。
+ * 配置和数据本身原样保留，备份导回网页版后照常可用。
+ */
+export const packageHas = (_feature: IosOmittedFeature): boolean => !IS_IOS_PACKAGE;

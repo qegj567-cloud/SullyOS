@@ -48,6 +48,6 @@ export default function DateExtraPresets({ presets, value, onApply, onChange, ex
                 onChange(presets.filter(preset => preset.id !== current.id)); setSelected(''); setName(''); setConfirmDelete(false); setConfirmUpdate(false);
             }}>{confirmDelete ? '确认删除预设（保留当前补充）' : '删除预设'}</button>
         </div>}
-        <p className="text-[10px] text-slate-400">{experience ? '新预设保存文风、基调、深挖、场景与补充；旧预设仍只应用补充。人称等个人偏好不随预设改变。' : '预设保存在当前角色中；选择即应用，修改正文后可更新预设或另存一份。'}</p>
+        <p className="text-[10px] text-slate-400">{experience ? '选用预设会将其中的补充保存为角色长期要求。完整预设还会应用文风、基调、深挖和场景。' : '预设保存在当前角色中；选择即应用，修改正文后可更新预设或另存一份。'}</p>
     </div>;
 }

@@ -12,6 +12,10 @@ import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { exportUserLocationSettings } from './userLocationBackup';
 import { HELP_HISTORY_KEY } from './sullyHelpBackup';
 import { DATE_STYLE_PRESETS } from './dateStylePresets';
+import { DB } from './db';
+import { outingWriter } from './companion/archive';
+import { isVisibleChatMessage } from './chatMessageVisibility';
+import { pickVoiceHydrationTargets } from './chatPerfHelpers';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -22,10 +26,60 @@ beforeEach(async () => {
     }
 });
 
+it('reopens recorded audio locally, and restores the transcript and camera timeline from portable backup', async () => {
+    const charId = 'voice-camera-archive', writer = outingWriter(charId, 'outing');
+    const voice = await DB.saveMessage({ charId, role: 'user', type: 'text', timestamp: 1500, content: '请听', metadata: { userVoice: 'recorded' } },
+        { originalText: '请听', blob: new Blob(['original microphone bytes'], { type: 'audio/wav' }) });
+    const observation = { text: '镜头扫过招牌', from: 1000, to: 2000 };
+    const clip = await writer.summary(observation);
+    expect(await writer.summary(observation)).toBe(clip);
+    expect(await (await DB.getMessageVoice(voice))?.blob?.text()).toBe('original microphone bytes');
+    const zip = await exportUserSpaces('full', 'current');
+    await DB.deleteMessages([voice, clip]); await importUserSpaces(await openBackupZip(zip));
+    const rows = await DB.getCompanionMessages(charId, 'outing');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ timestamp: 1000, metadata: { clipFrom: 1000, clipTo: 2000 } });
+    expect(rows[0].content).toContain('同行视频摘要'); expect(isVisibleChatMessage(rows[0], true)).toBe(true);
+    expect(await DB.getMessageVoice(voice)).toBeNull();
+    const messages = await DB.getMessagesByCharId(charId);
+    expect(pickVoiceHydrationTargets(messages.filter(m => m.role === 'user'), () => false, new Set()).map(m => m.id)).toEqual([voice]);
+    await DB.deleteMessages(rows.map(m => m.id));
+    expect(await DB.getCompanionMessages(charId)).toEqual([]);
+    expect((await DB.getMessagesByCharId(charId)).find(m => m.id === voice)?.content).toBe('请听');
+});
+
+it.each(['full', 'media_only', 'text_only'] as const)('round-trips independent character camera compositions through a %s backup', async mode => {
+    const db = await openSpaceDB('default');
+    const callPlacements = { video: { x: 18, y: 9, scale: 2, angle: -90 }, companion: { x: -2, y: 5, scale: 0.75, angle: 19 } };
+    const char = { id: 'framed', name: '演示', memories: [], companionAvatar: { version: 1, source: 'date', videoCallCameraChoice: 'chibi', callPlacements } };
+    await commitSpaceRows(db, { characters: [char] });
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, 'current')).arrayBuffer());
+    await commitSpaceRows(db, { characters: [{ ...char, companionAvatar: undefined }] });
+    await importUserSpaces(zip);
+    const restored = (await readSpaceStore(db, 'characters')).find(c => c.id === char.id);
+    expect(restored.companionAvatar?.callPlacements).toEqual(callPlacements);
+    expect(restored.companionAvatar?.videoCallCameraChoice).toBe('chibi');
+    });
+
+it('restores the companion selections and regional video profiles from an all-users backup', async () => {
+    const settings = {
+        companionDialogueApi: { baseUrl: 'https://chat.example/v1', model: 'demo', apiKey: 'local-test' },
+        companionKeepAwake: false, companionContinueAway: false, companionQuickReply: true,
+        companionQuickApi: { baseUrl: 'https://quick.example/v1', model: 'quick-demo', apiKey: 'quick-test' },
+        companionSttProvider: 'elevenlabs', companionTtsProvider: 'fishaudio', companionVideoProvider: 'minimax-overseas',
+        companionVideoProfiles: { 'minimax-overseas': { provider: 'minimax-overseas', baseUrl: 'https://api.minimax.io/v1', model: 'demo', apiKey: 'video-test' } },
+    };
+    localStorage.setItem('os_api_config', JSON.stringify(settings));
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer());
+    localStorage.removeItem('os_api_config');
+    await importUserSpaces(zip);
+    expect(JSON.parse(localStorage.getItem('os_api_config')!)).toEqual(settings);
+});
+
 describe('companion experience backup round trips', () => {
     it('合并后的立绘管理仍沿用原数据：整合导出恢复背景、默认立绘、皮肤、自定义情绪和共享图片', async () => {
         const ref = await putSharedImage(new Blob(['date-artwork-roundtrip'], { type: 'image/png' }));
-        const original = { id: 'date-artwork', name: '立绘备份', memories: [], dateBackground: ref,
+        const original = { id: 'date-artwork', name: '立绘备份', memories: [], dateBackground: 'https://example.com/scene.jpg', dateEntryBackground: ref,
             sprites: { normal: ref, chibi: ref }, customDateSprites: ['excited'], activeSkinSetId: 'winter',
             dateSkinSets: [{ id: 'winter', name: '冬装', sprites: { excited: ref, happy: 'https://example.com/happy.png' } }] };
         for (const scope of ['current', 'all'] as const) {
@@ -37,6 +91,30 @@ describe('companion experience backup round trips', () => {
             expect(await DB.getCharacter(original.id)).toMatchObject(original);
             expect(await (await DB.getBlobAsset(ref.slice(8)))!.text()).toBe('date-artwork-roundtrip');
         }
+    });
+    it('入口背景的链接随文字迁入，本地上传随媒体包补回匹配角色', async () => {
+        const db = await openSpaceDB('default');
+        const image = await putSharedImage(new Blob(['entry-file'], { type: 'image/png' }));
+        const url = 'https://example.com/entry.jpg';
+        const roles = [{ id: 'local', name: '本地图', dateEntryBackground: image }, { id: 'link', name: '链接图', dateEntryBackground: url }];
+        await commitSpaceRows(db, { characters: roles }, true);
+        const text = await openBackupZip(await exportUserSpaces('text_only', 'current'));
+        try {
+            const [space] = await importUserSpaces(text, false, { asNewUsers: true });
+            const imported = await readSpaceStore(await openSpaceDB(space.id), 'characters');
+            expect(imported.find(row => row.name === '链接图')?.dateEntryBackground).toBe(url);
+            expect(imported.find(row => row.name === '本地图')?.dateEntryBackground).toBe('');
+        } finally { await text.close(); }
+        const media = await openBackupZip(await exportUserSpaces('media_only', 'current'));
+        try {
+            await commitSpaceRows(db, { characters: [{ id: 'local', name: '保留本地名字' }, { id: 'other', name: '其他角色' }] }, true);
+            await DB.deleteBlobAsset(image.slice(8));
+            await importUserSpaces(media);
+            expect(await DB.getCharacter('local')).toMatchObject({ name: '保留本地名字', dateEntryBackground: image });
+            expect(await (await DB.getBlobAsset(image.slice(8)))!.text()).toBe('entry-file');
+            expect(await DB.getCharacter('link')).toBeFalsy();
+            expect((await DB.getCharacter('other'))?.dateEntryBackground).toBeUndefined();
+        } finally { await media.close(); }
     });
     const role = {
         id: 'date-backup', name: '陪伴备份', memories: [],

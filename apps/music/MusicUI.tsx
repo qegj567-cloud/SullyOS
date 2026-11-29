@@ -560,8 +560,8 @@ export const SubActions: React.FC<{
 
   return (
     <div className="flex items-end justify-around gap-4 max-w-[280px] mx-auto">
-      <Item onClick={likeStatus === 'loading' ? undefined : onLike} active={liked}
-        label={likeStatus === 'loading' ? '读取中' : likeStatus === 'error' ? '重试' : 'Like'} icon={heartSvg} />
+      {onLike && <Item onClick={likeStatus === 'loading' ? undefined : onLike} active={liked}
+        label={likeStatus === 'loading' ? '读取中' : likeStatus === 'error' ? '重试' : 'Like'} icon={heartSvg} />}
       {showSync && onSync && <Item onClick={onSync} active label="Sync" icon={syncSvg} />}
       {showDownload && onDownload && <Item onClick={onDownload} active label="Save" icon={downloadSvg} />}
       {onCyclePlayMode && <Item onClick={onCyclePlayMode} active={playMode !== 'loop'} label={playModeLabel[playMode]} icon={loopSvg} />}

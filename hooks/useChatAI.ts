@@ -1,4 +1,5 @@
 import { resolveDialogueApi } from '../utils/characterApi';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
 
@@ -2482,7 +2483,7 @@ export const useChatAI = ({
             if (luckinChatRef?.current?.active && /\b400\b|tool|function[_\s-]?call/i.test(errMsg)) {
                 await DB.saveMessage({
                     charId: char.id, role: 'system', type: 'text',
-                    content: `[瑞一杯失败] ${errMsg}\n\n大概率是你当前聊天用的「模型/中转」不支持函数调用(function calling / tools)——瑞一杯靠角色自己调工具点单, 模型不支持就会直接报 400。\n解决: 换一个支持 tools 的模型/中转 (如官方 OpenAI / Claude / 多数主流中转)。\n另外确认: APK 是全新存储, 你的聊天 API 配置(密钥/地址/模型)在 APK 里填好了吗?`,
+                    content: `[瑞一杯失败] ${errMsg}\n\n大概率是你当前聊天用的「模型/中转」不支持函数调用(function calling / tools)——瑞一杯靠角色自己调工具点单, 模型不支持就会直接报 400。\n解决: 换一个支持 tools 的模型/中转 (如官方 OpenAI / Claude / 多数主流中转)。${IS_IOS_PACKAGE ? '' : '\n另外确认: APK 是全新存储, 你的聊天 API 配置(密钥/地址/模型)在 APK 里填好了吗?'}`,
                 });
             } else {
                 await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[回复处理失败: ${errMsg}]` });

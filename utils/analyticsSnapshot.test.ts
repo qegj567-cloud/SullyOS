@@ -10,16 +10,20 @@
  * 然后扫整份上报，一个片段都不许出现。这样以后谁加了新字段忘了收敛，
  * 不用改测试也会被抓到——逐字段断言做不到这一点。
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+// 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
 it('陪伴快照只报固定选项，场景正文与私人预设名称不会外发', () => {
-    const char = { id: 'c', dateActionChoicesEnabled: true, dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
+    const char = { id: 'c', dateActionChoicesEnabled: true, dateEntryBackground: 'https://PRIVATE_ENTRY', dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
         dateExtraPresets: [{ id: 'PRIVATE_ID', name: 'PRIVATE_NAME', content: 'PRIVATE_TEXT', experience: { extra: 'PRIVATE_PACKAGE' } }],
         dateObserve: { enabled: true, style: 'PRIVATE_HUD', fields: { time: { label: 'PRIVATE_LABEL', hint: 'PRIVATE_HINT' } } },
         dateLeaveReminder: { enabled: true, delayMinutes: 17 }, dateSkinSets: [{ id: 'PRIVATE_SKIN', name: 'PRIVATE_NAME', sprites: { normal: 'PRIVATE_URL' } }] } as unknown as CharacterProfile;
     const snapshot = collectCharSettings([char], 'c');
     expect(snapshot).toMatchObject({ 见面写作风格: 'custom', 见面叙事人称: 'custom', 见面互动基调: 'custom', 见面体验配置: '预设、场景与行动选择' });
     expect(JSON.stringify(snapshot)).not.toContain('PRIVATE');
-    expect(snapshot).toMatchObject({ 观测协议: '有人开', 观测HUD样式: 'custom', 见面离开提醒: '有人开' });
+    expect(snapshot).toMatchObject({ 见面轻阅读: '都没开·自定义入口', 观测协议: '有人开', 观测HUD样式: 'custom', 见面离开提醒: '有人开' });
     expect(collectCharSettings([{ ...char, dateLeaveReminder: { enabled: 'PRIVATE_FLAG' } } as unknown as CharacterProfile], 'c').见面离开提醒).toBe('都没开');
     expect(collectCharSettings([{ ...char, dateActionChoicesEnabled: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面体验配置).toBe('预设与场景');
 });
@@ -255,6 +259,11 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         }));
         expect(flags.云端备份服务商).toBe('custom');
         expect(flags.语音合成).toBe('custom');
+        expect(flags.同行短接话).toBe('关');
+        expect(flags.同行保持亮屏).toBe('开');
+        expect(flags.同行暂离继续).toBe('开');
+        expect(flags.同行独立接话线路).toBe('关');
+        expect(flags.同行插话打断).toBe('开');
     });
 
     it('ElevenLabs 是受支持的语音服务商枚举', () => {
@@ -264,10 +273,22 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
                 apiKey: '',
                 model: '',
                 ttsProvider: 'elevenlabs',
+                companionQuickReply: true, companionKeepAwake: false, companionContinueAway: false,
+                companionQuickApi: { baseUrl: 'https://invalid.test', model: 'quick-model', apiKey: POISON.key },
+                companionBargeIn: false,
+                sttProvider: 'doubao',
+                companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' },
                 elevenLabsApiKey: POISON.key,
             } as APIConfig,
         }));
         expect(flags.语音合成).toBe('elevenlabs');
+        expect(flags.同行短接话).toBe('开');
+        expect(flags.同行保持亮屏).toBe('关'); expect(flags.同行暂离继续).toBe('关');
+        expect(flags.同行独立接话线路).toBe('开'); expectNoLeak(flags);
+        expect(flags.同行插话打断).toBe('关');
+        const input = collectSARFeatureFlags({ sttProvider: 'doubao', companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' } });
+        expect(input.豆包连续听).toBe('开'); expect(input.豆包电话听写).toBe('开');
+        expectNoLeak(input);
     });
 });
 
@@ -349,7 +370,6 @@ describe('当前功能启用 · 开关值的判定', () => {
         const flags = collectFeatureFlags(poisonedSources({
             collaborationUsage: { sessions: 2, messages: 18, assets: 1 },
         }));
-        expect(flags.协同工作).toBe('用过');
         expect(flags.协同窗口数).toBe('2-3');
         expect(flags.协同消息数).toBe('4+');
         expect(flags.协同文件数).toBe('1');
@@ -570,6 +590,15 @@ describe('当前角色设置 · 桌面陪伴与通话形象', () => {
 
     const plainChar = (id: string) => ({ id, name: POISON.myName } as unknown as CharacterProfile);
 
+    it('通话构图只报是否改过，不发送角度、坐标或角色信息', () => {
+        const char = plainChar('a');
+        expect(collectAppearance({} as OSTheme, char).通话角色构图).toBe('默认');
+        char.companionAvatar = { version: 1, source: 'date', callPlacements: { companion: { scale: 1, x: 43.789, y: 0, angle: 22.456 } } };
+        const snapshot = collectAppearance({} as OSTheme, char);
+        expect(snapshot.通话角色构图).toBe('调过');
+        expect(JSON.stringify(snapshot)).not.toMatch(/43\.789|22\.456/);
+    });
+
     it('内置 Sully 不算「自己导入」——它是开箱就绑着的，数进去人人至少 1', () => {
         const flags = collectCharSettings([builtinSullyChar(), plainChar('b')], 'sully');
         expect(flags.自己导入形象的角色数).toBe('0');
@@ -701,7 +730,7 @@ describe('快照事件的属性宽度', () => {
     const plainChar = (id: string) => ({ id, name: '小明' } as unknown as CharacterProfile);
 
     it('当前外观', () => {
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(40);
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(41);
     });
 
     it('当前角色设置', () => {
@@ -712,12 +741,12 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('SAR 发布功能保持小快照', () => {
-        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(10);
+        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(12);
     });
 
     it('当前功能启用', () => {
-        // 37：「云端生成」+「原图提醒关闭」合入后的字段上限。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(37);
+        // 金丝雀原有 37 项，加上同行的五个设置开关。
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(42);
     });
 });
 
@@ -731,6 +760,21 @@ it('3D 家园快照只输出档位与内置配色，不泄漏用户内容',()=>{
  const chars=collectCharSettings([{id:POISON.dbId,name:POISON.myName,home3D:{rooms:[{name:POISON.city}],records:[{text:POISON.token}],autonomy:false,directSpeech:true},chibiStudio:{home3D:{state:{selected:{eyes:POISON.key}}}}} as unknown as CharacterProfile],POISON.dbId);
  expect(chars['3D家园角色数']).toBe('1');
  for(const secret of Object.values(POISON))expect(JSON.stringify([appearance,chars])).not.toContain(secret);
+});
+
+it('连续使用提醒只在 iOS 安装包里上报，只报开/关，默认开', () => {
+    localStorage.removeItem('os_usage_reminder_v1');
+    expect('连续使用提醒' in collectFeatureFlags(poisonedSources())).toBe(false);
+    ios.on = true;
+    expect(collectFeatureFlags(poisonedSources()).连续使用提醒).toBe('开');
+    localStorage.setItem('os_usage_reminder_v1', 'off');
+    expect(collectFeatureFlags(poisonedSources()).连续使用提醒).toBe('关');
+    localStorage.setItem('os_usage_reminder_v1', POISON.token);
+    const flags = collectFeatureFlags(poisonedSources());
+    expect(flags.连续使用提醒).toBe('开');
+    expectNoLeak(flags);
+    localStorage.removeItem('os_usage_reminder_v1');
+    ios.on = false;
 });
 
 it('original-photo notice preference reports only a fixed enum', () => {

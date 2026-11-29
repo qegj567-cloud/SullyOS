@@ -9,6 +9,7 @@ import { pageBuildMetadataPlugin } from './scripts/build-metadata';
 import { APP_VERSION_TAG } from './utils/appVersion';
 import { CANARY_BASE, CANARY_HOST, releaseUpdateVersion } from './utils/releaseChannel';
 import { tikhubMiddleware } from './server/tikhub-middleware';
+import { installDoubaoAsrRelay } from './server/doubao-asr-middleware';
 
 // MiniMax 国服 / 海外是两套域名，前端每个请求都带 X-MiniMax-Region 头说明走哪边。
 // Vite 的开发代理底层是 http-proxy，不认 router 选项，所以在 configure 里包一层 proxy.web，
@@ -93,6 +94,10 @@ export default defineConfig({
     ],
   },
   plugins: [
+    { name: 'companion-doubao-asr',
+      configureServer(server) { if (server.httpServer) installDoubaoAsrRelay(server.httpServer); },
+      configurePreviewServer(server) { installDoubaoAsrRelay(server.httpServer); },
+    },
     homeResourcePacksPlugin(),
     startupRecoveryPlugin(appBuildId, releaseChannel, process.env.SULLY_ANDROID_DUAL_CHANNEL === '1' ? 'localhost' : CANARY_HOST),
     pageBuildMetadataPlugin({ buildId: appBuildId, branch: gitInfo.branch, commit: gitInfo.commit, time: buildTime }),
@@ -191,8 +196,6 @@ export default defineConfig({
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
       input: { main: 'index.html', wardrobe: 'chibi-wardrobe.html' },
-      // 关键修复：将这些包排除在打包之外，让浏览器通过 index.html 的 importmap 加载
-      external: ['katex'],
       onwarn(warning, defaultHandler) {
         // 抑制动态导入与静态导入混合的无害警告
         if (warning.message?.includes('dynamic import will not move module into another chunk')) return;
@@ -249,6 +252,8 @@ export default defineConfig({
             if (id.includes('@capacitor')) {
               return 'vendor-capacitor';
             }
+            // 只有自习室用，单独成包才不会进首屏
+            if (/[\\/]node_modules[\\/]katex[\\/]/.test(id)) return 'vendor-katex';
             return 'vendor';
           }
           // Let Rollup place application modules by their real dependency graph.

@@ -1,4 +1,19 @@
 import React, { useId } from 'react';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { THIRD_PARTY_PUSH_PROVIDERS, getThirdPartyPushProviderMeta, type ThirdPartyPushProviderMeta } from '../../utils/amsgThirdPartyPush';
+
+// iOS 包里网页推送不可用，Bark 走苹果推送，排第一并标推荐（docs/ios-package.md「推送」）。
+// provider 元数据和 worker 共用、不能读构建开关，所以 iOS 的名字和说明只在界面这层换。
+const IOS_PROVIDER_TEXT: Record<ThirdPartyPushProviderMeta['id'], Pick<ThirdPartyPushProviderMeta, 'label' | 'helpText'>> = {
+  bark: { label: 'Bark（推荐）', helpText: '走苹果推送，锁屏通知可显示角色头像（需角色头像为公开 http/https 链接）。消息由你的 Worker 发给 Bark 的服务器（默认 api.day.app）再推到手机，消息正文不加密。直接粘贴 Bark 首页复制的链接或 Device Key 即可。' },
+  wxpusher: { label: 'WxPusher', helpText: '个人免费且无需科学上网。在 WxPusher App 或公众号获取 SPT_ 开头的极简推送 Token 填入即可。' },
+  meow: { label: 'MeoW', helpText: '打开 MeoW App 设置好昵称后填入即可。' },
+};
+
+/** 设置页列出的第三方推送 App：网页版和安卓包原样，iOS 包换顺序、名字和说明。 */
+export const thirdPartyPushProvidersForDisplay = (): readonly ThirdPartyPushProviderMeta[] => IS_IOS_PACKAGE
+  ? (['bark', 'wxpusher', 'meow'] as const).map(id => ({ ...getThirdPartyPushProviderMeta(id), ...IOS_PROVIDER_TEXT[id] }))
+  : THIRD_PARTY_PUSH_PROVIDERS;
 
 export default function PushModeSelector({ nativeApp, thirdParty, disabled, onSelect }: {
   nativeApp: boolean;
@@ -9,7 +24,7 @@ export default function PushModeSelector({ nativeApp, thirdParty, disabled, onSe
   // The guide and notification panel can both be mounted; each needs its own radio group.
   const id = useId();
   const options = [
-    { value: 'web-push' as const, title: '系统推送', description: nativeApp ? '仅网页 / PWA 可用，当前 App 不适用' : '直接通过当前浏览器接收通知', selected: !thirdParty, unavailable: nativeApp },
+    { value: 'web-push' as const, title: '系统推送', description: nativeApp ? (IS_IOS_PACKAGE ? 'iOS 版不支持' : '仅网页 / PWA 可用，当前 App 不适用') : '直接通过当前浏览器接收通知', selected: !thirdParty, unavailable: nativeApp },
     { value: 'third-party' as const, title: '第三方推送 App', description: '选择一个推送 App 来接收通知', selected: thirdParty, unavailable: false },
   ];
   return <fieldset className="amsg-push-choice" aria-describedby={`${id}-help`}>

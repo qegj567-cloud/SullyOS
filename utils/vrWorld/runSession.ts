@@ -34,11 +34,12 @@ import { safeFetchJson, extractContent } from '../safeApi';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
 import { loadMusicCfgStandalone } from '../../context/MusicContext';
 import { getCharLyricSnippet } from '../charLyricCache';
-import { getRoom, VR_DEFAULT_INTERVAL_MIN, rollPoemLines, signalActFor, SIGNAL_EVENT_ENDED } from './constants';
+import { getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, rollPoemLines, signalActFor, SIGNAL_EVENT_ENDED } from './constants';
 import { getVRApi, logVRApiCall } from './vrApi';
 import { PostOffice } from './postOffice';
 import { Signal, SignalState, recordMyLine, getMyRecentLines, takeSignalWhisper } from './signal';
 import { getReadingWindow, getBookmark, buildAnnotation } from './novel';
+import { annotationExcerpt } from './libraryAnnotations';
 import { novelReadingMode, readableNovels } from './library';
 import {
     buildVRSystemAddendum, buildLibraryRoomTurn, parseVROutput,
@@ -250,11 +251,12 @@ export function rollRoom(
     const manual = options.manual ?? !!prefer;
     // 信号坠落处【不进随机池】——它是用户自发参与的特殊活动，只在用户点「参与→指定角色」
     // 时以 forcedRoom='signal' 进入，角色不会自己随机逛过去。
-    if (manual && prefer === 'signal') return 'signal';
+    if (manual && prefer === 'signal') return vrRoomInPackage('signal') ? 'signal' : null;
     // 用户手动点“听歌房”时必须尊重选择。即使当前没有歌，听歌房提示词也支持
     // 角色戴着耳机放空；不能因为没有歌单就悄悄随机跳去剧院等其他房间。
     if (manual && prefer === 'music') return 'music';
-    const pool: VRRoomId[] = ['guestbook', 'gym', 'postoffice', 'theater'];
+    // 手动指定邮局在 iOS 包里也落空（不在池里 → 返回 null），不随机换成别的房间。
+    const pool = (['guestbook', 'gym', 'postoffice', 'theater'] as VRRoomId[]).filter(vrRoomInPackage);
     const sarAvailable = options.sarAvailable ?? sarActivityPool(char,false,manual).length > 0;
     if (sarAvailable) pool.push('sar');
     if (readableNovels(novels, char).length > 0) pool.push('library');
@@ -404,7 +406,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             win = getReadingWindow(novel, bm >= novel.segments.length ? 0 : bm);
             allAnn = await DB.getVRAnnotations(novel.id);
             const windowAnn = allAnn.filter(a => a.segIdx >= win!.from && a.segIdx < win!.to);
-            roomTurn = buildLibraryRoomTurn(novel, win, windowAnn, char.id);
+            roomTurn = buildLibraryRoomTurn(novel, win, windowAnn, char.id, char.name);
             recallExtra.push(`小说《${novel.title}》`);
             windowAnn.forEach(a => { if (a.authorId !== char.id) recallNames.add(a.authorName); });
         } else if (room.id === 'music') {
@@ -648,8 +650,9 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             const parsed = parseVROutput(aiContent);
             const label2id = new Map<string, string>();
             for (const a of allAnn) label2id.set(a.id.slice(-4), a.id);
+            const savedIds: string[] = [];
             const savedExcerpts: string[] = [];
-            const savedRefs: { segIdx: number; text: string }[] = [];
+            const savedRefs: { id: string; segIdx: number; text: string }[] = [];
             let written = 0;
             for (const pa of parsed.annotations) {
                 if (pa.segIdx < win!.from || pa.segIdx >= win!.to) continue;
@@ -657,9 +660,10 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 const ann = buildAnnotation({ novelId: novel!.id, segIdx: pa.segIdx, authorId: char.id, authorName: char.name, content: pa.content, targetAnnotationId: targetId });
                 await DB.saveVRAnnotation(ann);
                 label2id.set(ann.id.slice(-4), ann.id);
-                const ex = pa.content.length > 60 ? pa.content.slice(0, 60) + '…' : pa.content;
+                const ex = annotationExcerpt(pa.content);
+                savedIds.push(ann.id);
                 savedExcerpts.push(ex);
-                savedRefs.push({ segIdx: pa.segIdx, text: ex });
+                savedRefs.push({ id: ann.id, segIdx: pa.segIdx, text: ex });
                 written += 1;
             }
             const nextBookmark = win!.reachedEnd ? novel!.segments.length : win!.to;
@@ -675,7 +679,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             activity = parsed.activity || `读了《${novel!.title}》第 ${win!.from + 1}~${win!.to} 段${written ? `，留下了 ${written} 条批注` : '，安静读完没多说什么'}。`;
             cardLines = [`「彼方 · ${room.name}」`, nameLine(char.name, activity)];
             if (savedExcerpts.length) { cardLines.push('批注：'); for (const ex of savedExcerpts) cardLines.push(`· ${ex}`); }
-            meta = { vrCard: true, room: 'library', activity, novelId: novel!.id, novelTitle: novel!.title, segRange: [win!.from, win!.to], annotationExcerpts: savedExcerpts, annotationRefs: savedRefs };
+            meta = { vrCard: true, room: 'library', activity, novelId: novel!.id, novelTitle: novel!.title, segRange: [win!.from, win!.to], annotationIds: savedIds, annotationExcerpts: savedExcerpts, annotationRefs: savedRefs };
         } else if (room.id === 'music') {
             // === 听歌房：点歌进队列 + 乐评 + 推进循环队列 ===
             const parsed = parseMusicOutput(aiContent);

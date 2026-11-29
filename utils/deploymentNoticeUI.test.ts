@@ -5,15 +5,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import DeploymentNotice from '../components/os/DeploymentNotice';
 import { useDeploymentNotice } from '../hooks/useDeploymentNotice';
 import { DEPLOYMENT_NOTICE_KEY } from './deploymentNotice';
-import { detectDeploymentSource } from './deploymentSource';
+import { getDeploymentSource } from './deploymentSource';
 import { handleLocalBack } from './localBackHandlers';
 
-vi.mock('./deploymentSource', () => ({ detectDeploymentSource: vi.fn(async () => 'unofficial') }));
+vi.mock('./deploymentSource', () => ({ getDeploymentSource: vi.fn(async () => 'unofficial') }));
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance'] });
-  vi.mocked(detectDeploymentSource).mockResolvedValue('unofficial');
+  vi.mocked(getDeploymentSource).mockResolvedValue('unofficial');
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -60,21 +60,21 @@ it('does not acknowledge on unmount and requires ten seconds again when reopened
 });
 
 it('shows uncertain wording for unknown sources and emphasizes all chat records and API keys', async () => {
-  vi.mocked(detectDeploymentSource).mockResolvedValue('unknown');
+  vi.mocked(getDeploymentSource).mockResolvedValue('unknown');
   await render();
   expect(host.textContent).toContain('无法确认');
   expect(host.querySelector('strong.text-red-700')?.textContent).toContain('全部聊天记录、API 密钥');
 });
 
 it('continues immediately for official sources without marking the warning read', async () => {
-  vi.mocked(detectDeploymentSource).mockResolvedValue('official');
+  vi.mocked(getDeploymentSource).mockResolvedValue('official');
   await render(); expect(host.textContent).toBe('后续启动流程');
   expect(localStorage.getItem(DEPLOYMENT_NOTICE_KEY)).toBeNull();
 });
 
 it('holds subsequent startup UI while native identity is still pending', async () => {
   let finish!: (source: 'official') => void;
-  vi.mocked(detectDeploymentSource).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  vi.mocked(getDeploymentSource).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   await render(); expect(host.textContent).toBe('正在确认来源');
   await act(async () => finish('official')); expect(host.textContent).toBe('后续启动流程');
 });

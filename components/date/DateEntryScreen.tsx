@@ -3,6 +3,7 @@ import type { CharacterProfile, DateExperienceConfig } from '../../types';
 import { CaretLeft, GearSix, SlidersHorizontal } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { trackEvent } from '../../utils/analytics';
+import { useBlobRefUrl } from '../../utils/blobRef';
 import DateExperiencePicker from './DateExperiencePicker';
 import DateSettings from './DateSettings';
 import Modal from '../os/Modal';
@@ -22,6 +23,7 @@ interface Props {
 
 export default function DateEntryScreen({ char, experience, onExperienceChange, onSaveDefault, onReset, onBack, onConfirm }: Props) {
     const [choice, setChoice] = useState<DateEntryChoice>('approach');
+    const entryBackground = useBlobRefUrl(char.dateEntryBackground);
     const [panel, setPanel] = useState<'experience' | 'settings' | null>(null);
     const [entering, setEntering] = useState(false);
     const [error, setError] = useState('');
@@ -61,8 +63,12 @@ export default function DateEntryScreen({ char, experience, onExperienceChange, 
     };
     const current = DATE_ENTRY_CHOICES.find(item => item.id === choice)!;
     if (panel === 'settings') return <DateSettings char={char} experience={experience} onExperienceChange={onExperienceChange} onBack={() => setPanel(null)} />;
-    return <div ref={root} className="date-entry" style={{ '--date-entry-photo': `url("${rainWindow}")` } as React.CSSProperties}>
-        <div className="date-entry__photo" aria-hidden="true" />
+    return <div ref={root} className="date-entry">
+        <div className="date-entry__photo" data-custom={entryBackground ? true : undefined} aria-hidden="true">
+            <img src={entryBackground || rainWindow} alt="" onError={event => {
+                if (event.currentTarget.getAttribute('src') !== rainWindow) event.currentTarget.src = rainWindow;
+            }} />
+        </div>
         <div className="date-entry__scroll">
             <main className={`date-entry__canvas${entering ? ' is-entering' : ''}`}>
                 <header className="date-entry__header">
@@ -88,7 +94,7 @@ export default function DateEntryScreen({ char, experience, onExperienceChange, 
                         <span className="date-ticket__title">{item.label}</span>
                         <span className="date-ticket__divider" aria-hidden="true"><i /></span>
                         <span className="date-ticket__detail">{item.detail}</span>
-                        <svg className="date-ticket__arrow" viewBox="0 0 18 26" fill="none" aria-hidden="true"><path d="m5 4 9 9-9 9" stroke="currentColor" strokeWidth="1.2" /></svg>
+                        <svg className="date-ticket__arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 15 8-8 8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
                     </button>)}
                 </div>
                 <div className="date-entry__confirmation">
@@ -98,13 +104,13 @@ export default function DateEntryScreen({ char, experience, onExperienceChange, 
                     <p aria-live="polite">{error || `已选择 · ${current.label}`}</p>
                 </div>
                 <footer className="date-entry__controls">
-                    <DateExperiencePicker compact dark value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange} />
+                    <DateExperiencePicker compact dark char={char} value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange} />
                     <button ref={trigger} className="date-entry__tune" type="button" onClick={() => { setPanel('experience'); trackEvent('打开陪伴体验设置', { 范围: '本场' }); }}><SlidersHorizontal className="date-entry__control-icon" size={29} weight="thin" aria-hidden="true" /><span className="date-entry__control-divider" aria-hidden="true" /><span className="date-entry__control-label">场景与微调</span><svg className="date-entry__tune-arrow" viewBox="0 0 10 18" fill="none" aria-hidden="true"><path d="m1 1 8 8-8 8" stroke="currentColor" strokeWidth=".8" /></svg></button>
                 </footer>
             </main>
         </div>
         <Modal isOpen={panel === 'experience'} title="本次体验 · 场景与微调" onClose={() => setPanel(null)} className="date-entry__dialog">
-            <DateExperiencePicker value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange}
+            <DateExperiencePicker char={char} value={experience} presets={char.dateExtraPresets} onChange={onExperienceChange}
                 hidePreset onSaveDefault={onSaveDefault} onReset={onReset} />
         </Modal>
     </div>;

@@ -17,10 +17,23 @@ beforeEach(async () => {
  await act(async()=>root.render(React.createElement(ApiPresetEditorModal,{isOpen:true,mode:'edit',preset:{id:'demo',name:'示例',config:os.apiConfig},onClose:()=>{}})));
 });
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();});
-it('模型原地下拉选择后立即保存，成功反馈短暂显示',async()=>{
- const select=host.querySelector('select[aria-label="模型"]') as HTMLSelectElement;
- expect(select).not.toBeNull();
- await act(async()=>{select.value='two';select.dispatchEvent(new Event('change',{bubbles:true}));});
+async function openModels() {
+ await act(async () => (host.querySelector('button[aria-label="模型"]') as HTMLButtonElement).click());
+ return host.querySelector('dialog[aria-label="选择模型"][open]') as HTMLDialogElement;
+}
+async function typeInto(input: HTMLInputElement, value: string) {
+ await act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+ });
+}
+it('筛选仅更新列表，点选后保存模型，成功反馈短暂显示',async()=>{
+ const dialog = await openModels();
+ await typeInto(dialog.querySelector('input[aria-label="搜索模型"]')!, 'TW');
+ expect(dialog.querySelector('button[title="one"]')).toBeNull();
+ expect(os.updateApiPreset).not.toHaveBeenCalled();
+ await act(async () => (dialog.querySelector('button[title="two"]') as HTMLButtonElement).click());
+ expect(host.contains(dialog)).toBe(false);
  expect(os.updateApiPreset).toHaveBeenCalledWith('demo','示例',expect.objectContaining({model:'two'}),'');
  expect(host.textContent).toContain('修改成功！');
  expect(host.textContent).not.toContain('存为新预设');
@@ -41,7 +54,7 @@ it('新建时沿用预设只填新草稿，创建后保存新条目，不修改�
  await act(async () => (host.querySelector('.api-preset-trigger') as HTMLButtonElement).click());
  await act(async () => (host.querySelector('.api-preset-row button') as HTMLButtonElement).click());
  expect((host.querySelector('[aria-label="预设名称"]') as HTMLInputElement).value).toBe('来源 副本');
- expect((host.querySelector('[aria-label="模型"]') as HTMLSelectElement).value).toBe('source-model');
+ expect(host.querySelector('button[aria-label="模型"]')?.textContent).toBe('source-model');
  expect(os.updateApiPreset).not.toHaveBeenCalled(); expect(os.addApiPreset).not.toHaveBeenCalled();
  await act(async () => Array.from(host.querySelectorAll('button')).find(button => button.textContent?.trim() === '创建并选用')!.click());
  expect(os.addApiPreset).toHaveBeenCalledWith('来源 副本', expect.objectContaining(source.config), '常用');
@@ -89,13 +102,17 @@ it.each([
  await act(async () => { input.focus(); input.blur(); vi.advanceTimersByTime(5000); });
  expect(os.updateApiPreset).toHaveBeenCalledTimes(1);
 });
-it('手动模型输入只在失焦后提交', async () => {
- await act(async () => Array.from(host.querySelectorAll('button')).find(button => button.textContent?.trim() === '手动输入')!.click());
- const input = host.querySelector('input[aria-label="模型"]') as HTMLInputElement;
- await act(async () => { input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'typed-model'); input.dispatchEvent(new Event('input',{bubbles:true})); });
+it('手动模型草稿可取消，只有确定时提交', async () => {
+ let dialog = await openModels();
+ await typeInto(dialog.querySelector('input[aria-label="手动输入模型名称"]')!, 'discard-me');
+ await act(async () => Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === '关闭')!.click());
+ dialog = await openModels();
+ const input = dialog.querySelector<HTMLInputElement>('input[aria-label="手动输入模型名称"]')!;
+ expect(input.value).toBe('one');
+ await typeInto(input, 'typed-model');
  await act(async () => vi.advanceTimersByTime(5000));
  expect(os.updateApiPreset).not.toHaveBeenCalled();
- await act(async () => input.blur());
+ await act(async () => Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.trim() === '确定')!.click());
  expect(os.updateApiPreset).toHaveBeenCalledTimes(1);
  expect(os.updateApiPreset).toHaveBeenCalledWith('demo','示例',expect.objectContaining({model:'typed-model'}),'');
 });

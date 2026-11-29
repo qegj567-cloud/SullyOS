@@ -30,6 +30,9 @@ vi.mock('./activeMsgStore', async () => ({
   maskActiveMsgUserId: (value: string) => value,
 }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
+// 默认按网页版跑；iOS 包的用例单独打开。
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
 const deployment = vi.hoisted(() => ({ source: 'official' as 'official' | 'unofficial' | 'unknown' }));
 vi.mock('./deploymentSource', async (importOriginal) => ({
   ...await importOriginal<typeof import('./deploymentSource')>(),
@@ -90,6 +93,7 @@ async function expand(title: string) {
 
 beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  ios.on = false;
   vi.useFakeTimers();
   client.getGlobalConfig.mockReset().mockResolvedValue(initialConfig);
   client.getPushStatus.mockReset().mockResolvedValue(subscribedPush);
@@ -282,6 +286,25 @@ describe('主动消息 2.0 配置入口', () => {
     expect(selector.value).toBe('ntfy');
     await act(async () => { selector.value = 'wxpusher'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenLastCalledWith(expect.objectContaining({ pushMode: 'third-party', thirdPartyPush: expect.objectContaining({ provider: 'wxpusher' }) }));
+  });
+
+  it('iOS 包推荐 Bark 并说明正文不加密，不出现 ntfy、安卓和建不出订阅的连接按钮', async () => {
+    ios.on = true;
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+    client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1, pushMode: 'web-push' });
+    client.getPushStatus.mockResolvedValue({ supported: false, permission: 'unsupported', hasSubscription: false, vapidConfigured: true });
+    await render(); await click('通知设置');
+    const selector = host.querySelector<HTMLSelectElement>('select')!;
+    expect([...selector.options].map(option => option.textContent)).toEqual(['请选择', 'Bark（推荐）', 'WxPusher', 'MeoW']);
+    expect(selector.value).toBe('ntfy');
+    expect(host.textContent).toContain('推荐 Bark');
+    expect(host.textContent).not.toMatch(/ntfy|安卓|Android|PWA|鸿蒙/);
+    const labels = [...host.querySelectorAll('button')].map(item => item.textContent);
+    expect(labels).not.toContain('开启通知与推送');
+    expect(labels).not.toContain('连接 ntfy 并开启通知');
+    await act(async () => { selector.value = 'bark'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenLastCalledWith(expect.objectContaining({ pushMode: 'third-party', thirdPartyPush: expect.objectContaining({ provider: 'bark' }) }));
+    expect(host.textContent).toContain('消息正文不加密');
   });
 
   it('本地配置还没返回时先显示可关闭的加载面板', async () => {

@@ -259,6 +259,7 @@ export default function ApiPresetEditorModal({
       const saved = writeCachedModelsForEndpoint({ baseUrl: normalizedUrl, apiType }, list);
       setModels(saved);
       setStatus(saved.length ? `获取到 ${saved.length} 个模型` : '模型列表为空，可手动输入');
+      return saved.length > 0;
     } catch (err) {
       if (version === requestVersionRef.current) {
         setStatus(`获取失败：${err instanceof Error ? err.message : '请检查地址或密钥'}`);
@@ -527,7 +528,6 @@ export default function ApiPresetEditorModal({
           </>}
           <DialogueApiFields
             value={draft}
-            modelPlaceholder="模型名称"
             onChange={(patch) => {
               const immediate = patch.apiType !== undefined || patch.stream !== undefined;
               updateDraft(patch, immediate);

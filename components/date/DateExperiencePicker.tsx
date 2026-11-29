@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { FilmSlate } from '@phosphor-icons/react';
-import type { DateExperienceConfig, DateExperiencePreset } from '../../types';
+import type { CharacterProfile, DateExperienceConfig, DateExperiencePreset } from '../../types';
+import DateSupplementField from './DateSupplementField';
+import { useOS } from '../../context/OSContext';
 import DateStylePicker from './DateStylePicker';
 import DatePresetPicker from './DatePresetPicker';
 import { trackEvent } from '../../utils/analytics';
 import { applyDateExperiencePreset, DATE_TONE_PRESETS, savedDatePresetExperience } from '../../utils/dateExperience';
 
 interface Props {
+    char: CharacterProfile;
     value: DateExperienceConfig;
     presets?: DateExperiencePreset[];
     onChange: (value: DateExperienceConfig) => void;
@@ -21,9 +24,9 @@ interface Props {
 }
 
 /** 入口与设置复用；这里只改体验字段，不接管人称、语音或显示偏好。 */
-export default function DateExperiencePicker({ value, presets = [], onChange, onSaveDefault, onReset, dark = false, detailed = true, compact = false, hidePreset = false, hideExtras = false, children }: Props) {
+export default function DateExperiencePicker({ char, value, presets = [], onChange, onSaveDefault, onReset, dark = false, detailed = true, compact = false, hidePreset = false, hideExtras = false, children }: Props) {
     const sceneId = React.useId();
-    const extraId = React.useId();
+    const { updateCharacter } = useOS();
     const [confirmDefault, setConfirmDefault] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -34,6 +37,7 @@ export default function DateExperiencePicker({ value, presets = [], onChange, on
     const applyPreset = (selected: string) => {
         const preset = presets.find(p => p.id === selected);
         if (preset) {
+            updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, extra: preset.content } }));
             setConfirmDefault(false); onChange(applyDateExperiencePreset(value, { ...preset, experience: savedDatePresetExperience(preset) }));
             trackEvent('应用陪伴体验预设', { 来源: preset.experience ? '自定义体验' : '旧补充' });
         }
@@ -57,8 +61,8 @@ export default function DateExperiencePicker({ value, presets = [], onChange, on
         </section>
         {detailed && <section className="date-writing__group"><h4 className="date-writing__heading">文风 · 怎样写</h4><DateStylePicker value={value.style} onChange={style => patch({ style })} dark={dark} /></section>}
         {detailed && !hideExtras && <section className="date-writing__group">
-            <label className="date-writing__heading" htmlFor={extraId}>补充要求 · 还有什么偏好</label>
-            <textarea id={extraId} aria-label="本次陪伴补充" value={value.extra || ''} onChange={e => patch({ extra: e.target.value })} rows={3} className={`${field} resize-y`} placeholder="例如：多些对白，少写心理活动。" />
+            <h4 className="date-writing__heading">补充要求 · 还有什么偏好</h4>
+            <DateSupplementField key={char.id} char={char} className={`${field} resize-y`} />
             <label className="flex items-center gap-2 text-xs py-3"><input type="checkbox" checked={value.digDeeper !== false} onChange={e => patch({ digDeeper: e.target.checked })} />细节深挖引导</label>
         </section>}
         {children}
@@ -66,7 +70,7 @@ export default function DateExperiencePicker({ value, presets = [], onChange, on
             <DatePresetPicker label="选择陪伴体验" presets={presets} onSelect={applyPreset} placeholder="选择已保存的预设…" dark={dark} />
         </details>}
         {onSaveDefault && <div className="space-y-2 border-t border-current/10 pt-3">
-            <p className="text-[11px] opacity-60 leading-relaxed">只用于这一场；人称、语音与观测保持原设置。</p>
+            <p className="text-[11px] opacity-60 leading-relaxed">场景、氛围、文风和细节深挖只用于这一场，也可存为角色默认。</p>
             <div className="flex flex-wrap gap-3 text-xs">
                 {onReset && <button type="button" disabled={saving} onClick={() => { setConfirmDefault(false); onReset(); }} className="min-h-10 underline underline-offset-4">恢复角色默认</button>}
                 <button type="button" disabled={saving} className="min-h-10 underline underline-offset-4 disabled:opacity-40" onClick={async () => {

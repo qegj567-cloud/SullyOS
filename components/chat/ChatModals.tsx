@@ -18,6 +18,7 @@ import type { ContextRangeMode, ContextRangeSnapshot } from '../../utils/chatCon
 import { trackEvent } from '../../utils/analytics';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS } from '../../utils/voiceLanguage';
 import { chatMessageFuzzyMatchesKeyword } from '../../utils/chatMessageSearch';
+import { packageHas } from '../../utils/iosPackage';
 
 interface ChatModalsProps {
     compactHome?: boolean;
@@ -638,9 +639,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             )}
                         </div>
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="扩展功能" summary="小红书与 HTML 卡片">
-                        {/* XHS Toggle */}
-                        <div className="pt-2 border-t border-slate-100">
+                    <ChatSettingsSection title="扩展功能" summary={packageHas('xiaohongshu') ? '小红书与 HTML 卡片' : 'HTML 卡片'}>
+                        {/* XHS Toggle；iOS 包不带小红书（docs/ios-package.md） */}
+                        {packageHas('xiaohongshu') && <div className="pt-2 border-t border-slate-100">
                             <div className="flex justify-between items-center cursor-pointer" onClick={onToggleXhs}>
                                 <label className="text-xs font-bold text-slate-400 uppercase pointer-events-none">小红书</label>
                                 <div className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${xhsEnabled ? 'bg-red-400' : 'bg-slate-200'}`}>
@@ -650,7 +651,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
                                 开启后，角色在聊天中可以搜索、浏览、发帖、评论小红书。需要在全局设置中配置 MCP 或 Cookie。
                             </p>
-                        </div>
+                        </div>}
 
                         {/* HTML 模块模式 */}
                         <div className="pt-2 border-t border-slate-100">
@@ -1001,7 +1002,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             下载语音
                         </button>
                     )}
-                    {voiceCollectable && selectedMessage?.role === 'assistant' && onToggleVoiceFavorite && (
+                    {voiceCollectable && (selectedMessage?.role === 'assistant' || selectedMessage?.metadata?.userVoice === 'recorded') && onToggleVoiceFavorite && (
                         <button onClick={() => { onToggleVoiceFavorite(); setModalType('none'); }} className={`w-full py-3 font-medium rounded-2xl transition-colors flex items-center justify-center gap-2 ${voiceFavorited ? 'bg-amber-100 text-amber-700 active:bg-amber-200' : 'bg-amber-50 text-amber-600 active:bg-amber-100'}`}>
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={voiceFavorited ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.5} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m11.48 3.499-2.13 4.316-4.763.692c-.963.14-1.348 1.323-.651 2.002l3.447 3.36-.814 4.744c-.165.96.842 1.691 1.703 1.238L12.532 17.6l4.26 2.24c.862.453 1.869-.278 1.704-1.238l-.814-4.744 3.447-3.36c.697-.679.312-1.862-.651-2.002l-4.763-.692-2.13-4.316c-.43-.873-1.675-.873-2.105.011Z" /></svg>
                             {voiceFavorited ? '取消收藏语音' : '收藏语音'}

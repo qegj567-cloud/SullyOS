@@ -1,3 +1,8 @@
+import { companionSpeechProvider } from './companion/setup';
+import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
+import { normalizePlacement } from './callRolePlacement';
+import { resolveTtsProvider } from './ttsProvider';
+import { getSttProviderLabel, resolveSttProvider } from './speechToText';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
 import type { CharacterProfile } from '../types';
@@ -10,10 +15,13 @@ import { llmApiType } from './llmEndpoint';
 import { resolveMemoryPalaceWaterline } from './memoryPalace/waterline';
 import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
 import { isAmsg2GloballyEnabled } from './amsgGlobalGate';
+import { domesticMiniMaxVideoKey, videoNeedsOwnEndpoint, isCompanionArkPlan, resolveCompanionVideoApi, selectedVideoProvider, videoProfile } from './companion/videoProviders';
 import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
 import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
 import { reducedBlurSetting } from './blurPolicy';
+import { isUsageReminderEnabled } from './usageReminder';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
@@ -37,6 +45,9 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const input = loadChatInputPreferences();
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
+    const profile = videoProfile(apiConfig, selectedVideoProvider(apiConfig));
+    const videoApi = resolveCompanionVideoApi(profile, domesticMiniMaxVideoKey(apiConfig), apiConfig.minimaxRegion === 'overseas' ? apiConfig.minimaxApiKey : undefined) ?? profile;
+    const speech = companionSpeechProvider(apiConfig);
     const thinking = char && getThinkingChainSettings(char, os.userProfile);
     const mode = char && resolveContextRangeMode(char);
     let translated: boolean | null = null;
@@ -49,6 +60,21 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     return {
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
+        角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
+        电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
+        同行: {
+            保持亮屏: apiConfig.companionKeepAwake !== false,
+            暂离时继续同行: apiConfig.companionContinueAway !== false,
+            接话模型: apiConfig.companionQuickApi?.model || '跟随正式回复',
+            即时接话: apiConfig.companionQuickReply === true,
+            插话打断: apiConfig.companionBargeIn !== false,
+            语音识别: speech === 'browser' ? '浏览器' : getSttProviderLabel(speech),
+            对话模型: apiConfig.companionDialogueApi?.model || '沿用聊天',
+            发声平台: apiConfig.companionTtsProvider || '沿用设置',
+            语音密钥已填: !!apiConfig.companionStt?.apiKey?.trim(),
+            视频配置: videoApi && videoNeedsOwnEndpoint(videoApi.baseUrl) ? '需自配跨域地址，仅本机预览' : videoApi ? endpointFields(videoApi) : '未配置',
+            视频计费入口: isCompanionArkPlan(videoApi?.baseUrl || '') ? '已购 Agent Plan' : '普通或自定义 API',
+        },
         私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
@@ -61,6 +87,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         实时感知: { 天气开关: !!realtimeConfig.weatherEnabled, 热点开关: !!realtimeConfig.newsEnabled },
         // 减弱模糊：「自动」= 开关没开，但浏览器（Firefox）或系统「减弱透明度」已经关掉了毛玻璃。
         外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme) },
+        // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
+        ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。
@@ -79,6 +107,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             原文范围: mode === 'adaptive' ? '自适应' : '手动', 手动条数: mode === 'manual' ? clampManualContextLimit(char.contextLimit) : undefined,
             整理节奏: resolveMemoryPalaceWaterline(char.memoryPalaceWaterline), 小眼睛开启月份数: char.activeMemoryMonths?.length ?? 0,
             允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
+            通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
+            角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
             停用的挂载世界书数: char.mountedWorldbooks?.filter(book => book.disable || book.bookDisabled).length ?? 0,
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,
@@ -105,6 +135,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
                 },
                 离开提醒: { 开启: char.dateLeaveReminder?.enabled === true, 等待分钟: resolveDateLeaveDelayMinutes(char) },
                 背景已设: !!char.dateBackground,
+                入口背景已设: !!char.dateEntryBackground,
                 套装数: (char.dateSkinSets?.length || 0) + 1,
                 当前套装: char.dateSkinSets?.some(skin => skin.id === char.activeSkinSetId) ? '自定义套装' : '默认立绘',
                 自定义情绪数: char.customDateSprites?.length || 0,

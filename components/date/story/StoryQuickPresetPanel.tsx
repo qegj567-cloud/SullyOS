@@ -8,7 +8,7 @@ interface Props {
     document: StoryTheaterPresetDocument;
     hasOverride: boolean;
     onApply: (document: StoryTheaterPresetDocument) => Promise<void> | void;
-    onReset: () => Promise<void> | void;
+    onReset: () => Promise<boolean>;
     onClose: () => void;
 }
 
@@ -53,7 +53,7 @@ const StoryQuickPresetPanel: React.FC<Props> = ({ document, hasOverride, onApply
 
             <footer className='story-safe-sheet shrink-0 px-5 pt-3 border-t border-slate-200'>
                 <div className='flex items-center justify-between'><button disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))} className='w-10 h-10 rounded-full border border-slate-200 bg-white grid place-items-center disabled:opacity-25'><CaretLeft size={17} /></button><div className='flex gap-1'>{pages.map((_item, index) => <button key={index} onClick={() => setPage(index)} className={`h-1.5 rounded-full transition-all ${index === page ? 'w-5 bg-violet-600' : 'w-1.5 bg-slate-300'}`} />)}</div><button disabled={page >= pages.length - 1} onClick={() => setPage(value => Math.min(pages.length - 1, value + 1))} className='w-10 h-10 rounded-full border border-slate-200 bg-white grid place-items-center disabled:opacity-25'><CaretRight size={17} /></button></div>
-                <div className='mt-3 flex gap-2'>{hasOverride && <button onClick={async () => { await onReset(); onClose(); }} className='px-4 py-3 rounded-xl border border-slate-200 text-[10px] font-bold text-slate-500'>恢复原预设</button>}<button disabled={saving || !current} onClick={apply} className='flex-1 py-3 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-40'>{saving ? '应用中' : '应用到本剧情'}</button></div>
+                <div className='mt-3 flex gap-2'>{hasOverride && <button onClick={async () => { if (await onReset()) onClose(); }} className='px-4 py-3 rounded-xl border border-slate-200 text-[10px] font-bold text-slate-500'>重新载入预设</button>}<button disabled={saving || !current} onClick={apply} className='flex-1 py-3 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-40'>{saving ? '应用中' : '应用到本剧情'}</button></div>
             </footer>
         </section>
     </div>;

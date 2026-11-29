@@ -115,6 +115,7 @@ import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHo
 import { withSharedAssetLock } from './sharedAssetLock';
 import { startStepTrace } from './taskTrace';
 import { DEFAULT_SPACE_ID } from './userSpaces';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import type { AppearancePreset, ChatTheme, CharacterProfile, CustomCreatorPart, Emoji, GalleryImage, Message, SongSheet } from '../types';
 
 /** 本工具会写的表。守卫测试断言它 ⊆ blobGc 的 REF_SOURCE_STORES（转出的 Blob 必须在 GC 视野内）。 */
@@ -247,7 +248,7 @@ async function blobPoolSnapshot(): Promise<{ ids: string[]; bytes: number }> {
 async function collectOrphanImages(onChecking: (count: number) => void): Promise<OrphanGcOutcome> {
     const outcome: OrphanGcOutcome = { orphansDeleted: 0, orphanBytesFreed: 0, orphansUndecided: 0, orphanGcSkipped: null };
     if (mergeRewriteStarted) {
-        outcome.orphanGcSkipped = '刚合并过重复图片，等页面刷新后再点一次才会清理';
+        outcome.orphanGcSkipped = IS_IOS_PACKAGE ? '刚合并过重复图片，重新打开 App 后再点一次才会清理' : '刚合并过重复图片，等页面刷新后再点一次才会清理';
         return outcome;
     }
     try {
@@ -568,7 +569,7 @@ export async function optimizeResourceStorage(
             // 聊天页背景与见面场景背景。两个字段的读写端都已改成认令牌
             // （Chat / ChatModals / DateSettings / DateSession / CheckPhone / PersonaSim），
             // 这里收存量。
-            for (const key of ['chatBackground', 'dateBackground'] as const) {
+            for (const key of ['chatBackground', 'dateBackground', 'dateEntryBackground'] as const) {
                 const token = await convert((c as any)[key]);
                 if (token) { (c as any)[key] = token; changed = true; }
             }

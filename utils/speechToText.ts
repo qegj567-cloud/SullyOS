@@ -1,11 +1,11 @@
+import { startDoubaoListening } from './companion/doubaoListening';
 /**
  * Unified speech-to-text (STT) — used by the Call app for voice input.
  *
- * Supports four user-selectable STT routes:
+ * Supports three user-selectable STT routes:
  *   - 'minimax'    → MiniMax official ASR (`POST /v1/speech_to_text`, model `asr-1.0`)
  *   - 'fishaudio'  → Fish Audio official ASR (`POST /v1/asr`, model `transcribe-1-pro`)
  *   - 'elevenlabs' → ElevenLabs official Scribe (`POST /v1/speech-to-text`, model `scribe_v2`)
- *   - 'browser'    → Browser `SpeechRecognition` / Capacitor native speech recognition (free)
  *
  * Strict policy:
  *   - Paid STT providers are only selectable/usable when the corresponding official platform
@@ -22,7 +22,9 @@ import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 
 export interface SttCallbacks {
-  /** Fired repeatedly with the best-so-far transcript (interim + final, browser mode). */
+  /** Keep the same microphone take for playback when composing a chat voice message. */
+  onRecording?: (wav: Blob) => void;
+  onListening?: () => void;
   onPartial?: (text: string) => void;
   /** Fired once with the final transcript when recognition settles. */
   onFinal?: (text: string) => void;
@@ -37,6 +39,7 @@ export interface SttCallbacks {
 export interface SttSession {
   /** Stop listening (and trigger transcription for API providers). Safe to call multiple times. */
   stop: () => void;
+  cancel?: () => void;
 }
 
 export interface SttProviderOption {
@@ -48,6 +51,7 @@ export interface SttProviderOption {
 }
 
 export const STT_PROVIDER_OPTIONS: SttProviderOption[] = [
+  { id: 'doubao', label: '豆包流式语音识别 2.0', shortLabel: '豆包', desc: '边说边转写', keyHint: '请先填写豆包语音 Key' },
   {
     id: 'minimax',
     label: 'MiniMax ASR',
@@ -69,21 +73,11 @@ export const STT_PROVIDER_OPTIONS: SttProviderOption[] = [
     desc: '官方 Scribe v2 · 90+ 语种高精度语音转写',
     keyHint: '需先填写 ElevenLabs API Key',
   },
-  {
-    id: 'browser',
-    label: '浏览器 / 系统自带（免费）',
-    shortLabel: '浏览器自带',
-    desc: '不消耗 API 额度，依赖当前浏览器或系统语音服务（部分浏览器不支持）',
-    keyHint: '',
-  },
 ];
 
 const isNative = (): boolean => {
   try { return Capacitor.isNativePlatform(); } catch { return false; }
 };
-
-const getWebCtor = (): any =>
-  (typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) || null;
 
 const useStaticWorker = (): boolean => {
   if (typeof window === 'undefined') return false;
@@ -129,7 +123,7 @@ export const isSttProviderConfigured = (
   provider: SttProvider,
   apiConfig?: Partial<APIConfig> | null,
 ): boolean => {
-  if (provider === 'browser') return true;
+  if (provider === 'doubao') return !!apiConfig?.companionStt?.apiKey?.trim();
   if (provider === 'minimax') return Boolean(resolveMiniMaxSttApiKey(apiConfig));
   if (provider === 'fishaudio') return Boolean(resolveFishAudioSttApiKey(apiConfig));
   if (provider === 'elevenlabs') return Boolean(resolveElevenLabsSttApiKey(apiConfig));
@@ -143,19 +137,11 @@ export const getConfiguredApiSttProviders = (
   return providers.filter((p) => isSttProviderConfigured(p, apiConfig));
 };
 
-export const hasAnyApiSttConfigured = (apiConfig?: Partial<APIConfig> | null): boolean =>
-  getConfiguredApiSttProviders(apiConfig).length > 0;
-
-/**
- * Resolve the active STT provider:
- * 1. If user explicitly chose `apiConfig.sttProvider` and its Key is configured (or 'browser'), use it.
- * 2. Otherwise, if the current `ttsProvider` has its STT Key configured, follow `ttsProvider`.
- * 3. Otherwise, pick the first configured API STT provider (`elevenlabs` -> `fishaudio` -> `minimax`).
- * 4. Otherwise, fall back to `'browser'`.
- */
-export const resolveSttProvider = (apiConfig?: Partial<APIConfig> | null): SttProvider => {
+/** A saved system-recognition choice requires a new opt-in before using a paid API. */
+export const resolveSttProvider = (apiConfig?: Partial<APIConfig> | null): SttProvider | null => {
   const explicit = apiConfig?.sttProvider;
-  if (explicit === 'browser') return 'browser';
+  if (explicit === 'browser') return null;
+  if (explicit === 'doubao') return isSttProviderConfigured('doubao', apiConfig) ? 'doubao' : null;
   if (explicit && isSttProviderConfigured(explicit, apiConfig)) {
     return explicit;
   }
@@ -167,20 +153,11 @@ export const resolveSttProvider = (apiConfig?: Partial<APIConfig> | null): SttPr
     }
   }
 
-  const configured = getConfiguredApiSttProviders(apiConfig);
-  if (configured.length > 0) return configured[0];
-
-  return 'browser';
+  return getConfiguredApiSttProviders(apiConfig)[0] ?? null;
 };
 
-export const getSttProviderLabel = (provider: SttProvider): string =>
-  STT_PROVIDER_OPTIONS.find((o) => o.id === provider)?.shortLabel || provider;
-
-/** Whether browser/system native SpeechRecognition is available. */
-export const isBrowserSttSupported = (): boolean => {
-  if (isNative()) return true;
-  return !!getWebCtor();
-};
+export const getSttProviderLabel = (provider: SttProvider | null): string =>
+  STT_PROVIDER_OPTIONS.find((option) => option.id === provider)?.shortLabel ?? '未选择语音识别平台';
 
 /** Whether microphone audio capture (`getUserMedia`) is available for API STT. */
 export const isAudioRecordingSupported = (): boolean =>
@@ -188,21 +165,10 @@ export const isAudioRecordingSupported = (): boolean =>
   !!navigator.mediaDevices &&
   typeof navigator.mediaDevices.getUserMedia === 'function';
 
-/** Whether voice input is usable in the current environment. */
-export const isSttSupported = (apiConfig?: Partial<APIConfig> | null): boolean => {
-  if (hasAnyApiSttConfigured(apiConfig) && isAudioRecordingSupported()) return true;
-  return isBrowserSttSupported() || isAudioRecordingSupported();
-};
-
-const friendlyBrowserError = (raw: string, hasPaidConfigured: boolean): string => {
-  const suffix = hasPaidConfigured
-    ? '可在「通话偏好」或「设置 → 语音与写歌」切换为已配置的付费语音识别'
-    : '可在「设置 → 语音与写歌」配置 ElevenLabs、鱼声 Fish 或 MiniMax Key 开启高精度语音转文字';
-  if (/not-allowed|permission|denied/i.test(raw)) return '麦克风权限被拒绝，请在浏览器或系统设置里放行';
-  if (/no-speech/i.test(raw)) return '没听清，再试一次？';
-  if (/audio-capture/i.test(raw)) return '找不到可用麦克风';
-  if (/network|service-not-allowed/i.test(raw)) return `当前浏览器语音服务不可用，${suffix}`;
-  return `语音识别不可用（${raw || 'unknown'}），${suffix}`;
+const microphoneError = (raw: string): string => {
+  if (/not.?allowed|permission|denied/i.test(raw)) return '麦克风权限被拒绝，请在浏览器或系统设置里放行';
+  if (/not.?found|audio-capture/i.test(raw)) return '找不到可用麦克风';
+  return `无法启动麦克风（${raw}）`;
 };
 
 /**
@@ -235,10 +201,19 @@ export const encodeWavFromFloat32 = (
     }
   }
 
-  const numSamples = resampled.length;
-  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const buffer = new ArrayBuffer(resampled.length * 2);
   const view = new DataView(buffer);
+  for (let i = 0; i < resampled.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, resampled[i]));
+    view.setInt16(i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  return pcmWave([buffer], dstRate);
+};
 
+function pcmWave(chunks: ArrayBuffer[], dstRate: number): Blob {
+  const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+  const header = new ArrayBuffer(44);
+  const view = new DataView(header);
   const writeString = (offset: number, str: string) => {
     for (let i = 0; i < str.length; i += 1) {
       view.setUint8(offset + i, str.charCodeAt(i));
@@ -246,7 +221,7 @@ export const encodeWavFromFloat32 = (
   };
 
   writeString(0, 'RIFF');
-  view.setUint32(4, 36 + numSamples * 2, true);
+  view.setUint32(4, 36 + size, true);
   writeString(8, 'WAVE');
   writeString(12, 'fmt ');
   view.setUint32(16, 16, true); // PCM chunk size
@@ -257,17 +232,9 @@ export const encodeWavFromFloat32 = (
   view.setUint16(32, 2, true);  // block align (1 channel * 2 bytes)
   view.setUint16(34, 16, true); // bits per sample = 16
   writeString(36, 'data');
-  view.setUint32(40, numSamples * 2, true);
-
-  let offset = 44;
-  for (let i = 0; i < numSamples; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, resampled[i]));
-    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
-    offset += 2;
-  }
-
-  return new Blob([buffer], { type: 'audio/wav' });
-};
+  view.setUint32(40, size, true);
+  return new Blob([header, ...chunks], { type: 'audio/wav' });
+}
 
 const shouldRetryWithWorker = (res: Response): boolean => {
   if (res.status === 404 || res.status === 405) return true;
@@ -516,7 +483,7 @@ const startApiStt = async (
       },
     });
   } catch (e: any) {
-    cb.onError?.(friendlyBrowserError(e?.name || e?.message || 'permission-denied', true));
+    cb.onError?.(microphoneError(e?.name || e?.message || 'unknown'));
     cb.onEnd?.();
     return { stop: () => {} };
   }
@@ -551,8 +518,9 @@ const startApiStt = async (
 
   source.connect(processor);
   processor.connect(audioCtx.destination);
+  cb.onListening?.();
 
-  const stopRecordingAndTranscribe = async () => {
+  const stopRecordingAndTranscribe = async (discard = false) => {
     if (stopped) return;
     stopped = true;
     window.clearTimeout(autoStopTimer);
@@ -565,6 +533,7 @@ const startApiStt = async (
     const sampleRate = audioCtx.sampleRate || 48000;
     audioCtx.close().catch(() => {});
 
+    if (discard) return;
     const merged = new Float32Array(totalSamples);
     let offset = 0;
     for (const chunk of recordedChunks) {
@@ -574,7 +543,7 @@ const startApiStt = async (
 
     const estimated16kSamples = Math.round((totalSamples / sampleRate) * 16000);
     if (estimated16kSamples < MIN_RECORDING_SAMPLES_AT_16K) {
-      cb.onError?.('录音时间太短啦，点一下麦克风开始说话，说完再点一下结束识别');
+      cb.onError?.('录音时间太短，请再说一次');
       cb.onEnd?.();
       return;
     }
@@ -584,6 +553,7 @@ const startApiStt = async (
       const wavBlob = encodeWavFromFloat32(merged, sampleRate, 16000);
       const transcript = await transcribeAudioWithProvider(wavBlob, provider, lang, apiConfig);
       if (transcript) {
+        cb.onRecording?.(wavBlob);
         cb.onFinal?.(transcript);
       } else {
         cb.onError?.('没听清刚才那句话，请靠近麦克风再试一次');
@@ -601,127 +571,13 @@ const startApiStt = async (
   }, MAX_RECORDING_MS);
 
   return {
+    cancel: () => { void stopRecordingAndTranscribe(true); },
     stop: () => {
       void stopRecordingAndTranscribe();
     },
   };
 };
 
-// No-response watchdog: domestic Android browsers (Via / Quark / UC / Baidu / WeChat X5)
-// expose `webkitSpeechRecognition` on window, but the underlying Google speech service is
-// unreachable or stripped from the WebView — `start()` silently hangs with zero events.
-const SILENT_HANG_WATCHDOG_MS = 7000;
-
-const startWeb = (lang: string, cb: SttCallbacks, hasPaidConfigured: boolean): SttSession => {
-  const Ctor = getWebCtor();
-  if (!Ctor) {
-    const hint = hasPaidConfigured
-      ? '当前浏览器不支持自带语音识别，请在「通话偏好」或「设置 → 语音与写歌」切换为已配置的付费语音转文字'
-      : '当前浏览器不支持自带语音识别，可在「设置 → 语音与写歌」配置 ElevenLabs、鱼声 Fish 或 MiniMax Key 开启高精度语音转文字';
-    cb.onError?.(hint);
-    cb.onEnd?.();
-    return { stop: () => {} };
-  }
-
-  const rec = new Ctor();
-  rec.lang = lang;
-  rec.continuous = true;
-  rec.interimResults = true;
-
-  let finalBuf = '';
-  let lastEmitted = '';
-  let gotAnyResult = false;
-  let watchdog: number | null = null;
-  const clearWatchdog = () => {
-    if (watchdog !== null) { window.clearTimeout(watchdog); watchdog = null; }
-  };
-
-  rec.onresult = (e: any) => {
-    gotAnyResult = true;
-    clearWatchdog();
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      const t = r?.[0]?.transcript || '';
-      if (r.isFinal) finalBuf += t;
-      else interim += t;
-    }
-    const combined = (finalBuf + interim).trim();
-    if (combined) {
-      lastEmitted = combined;
-      cb.onPartial?.(combined);
-    }
-  };
-
-  rec.onerror = (e: any) => {
-    clearWatchdog();
-    if (e?.error === 'aborted') return;
-    cb.onError?.(friendlyBrowserError(e?.error || e?.message || '', hasPaidConfigured));
-  };
-
-  rec.onend = () => {
-    clearWatchdog();
-    if (lastEmitted) cb.onFinal?.(lastEmitted);
-    cb.onEnd?.();
-  };
-
-  try {
-    rec.start();
-  } catch (e: any) {
-    cb.onError?.(friendlyBrowserError(e?.message || 'start-failed', hasPaidConfigured));
-    cb.onEnd?.();
-    return { stop: () => {} };
-  }
-
-  watchdog = window.setTimeout(() => {
-    watchdog = null;
-    if (gotAnyResult) return;
-    try { rec.stop(); } catch { /* ignore */ }
-    cb.onError?.(
-      hasPaidConfigured
-        ? '浏览器自带语音识别无响应，可在「通话偏好」切换为 ElevenLabs / 鱼声 Fish / MiniMax 语音识别'
-        : '浏览器自带语音服务无响应，建议在「设置 → 语音与写歌」配置 ElevenLabs、鱼声 Fish 或 MiniMax Key 使用付费语音转文字'
-    );
-  }, SILENT_HANG_WATCHDOG_MS);
-
-  return { stop: () => { clearWatchdog(); try { rec.stop(); } catch { /* ignore */ } } };
-};
-
-const startNative = async (lang: string, cb: SttCallbacks, hasPaidConfigured: boolean): Promise<SttSession> => {
-  const { SpeechRecognition } = await import('@capacitor-community/speech-recognition');
-
-  const perm = await SpeechRecognition.checkPermissions().catch(() => ({ speechRecognition: 'prompt' as const }));
-  if (perm.speechRecognition !== 'granted') {
-    const req = await SpeechRecognition.requestPermissions();
-    if (req.speechRecognition !== 'granted') throw new Error('麦克风权限被拒绝');
-  }
-
-  let lastPartial = '';
-  let ended = false;
-  const handle = await SpeechRecognition.addListener('partialResults', (data: any) => {
-    const m = data?.matches?.[0];
-    if (m) { lastPartial = m; cb.onPartial?.(m); }
-  });
-
-  const finish = (finalText: string, errMsg?: string) => {
-    if (ended) return;
-    ended = true;
-    handle.remove();
-    if (errMsg) cb.onError?.(friendlyBrowserError(errMsg, hasPaidConfigured));
-    else if (finalText) cb.onFinal?.(finalText);
-    cb.onEnd?.();
-  };
-
-  SpeechRecognition.start({ language: lang, partialResults: true, popup: false, maxResults: 1 })
-    .then((res: any) => finish((res?.matches?.[0] || lastPartial || '').trim()))
-    .catch((e: any) => finish('', e?.message || 'native-error'));
-
-  return { stop: () => { SpeechRecognition.stop().catch(() => { /* ignore */ }); } };
-};
-
-/**
- * Start a speech-to-text session using the resolved provider (`minimax`, `fishaudio`, `elevenlabs`, or `browser`).
- */
 export const startStt = async (
   lang: string,
   cb: SttCallbacks,
@@ -729,10 +585,45 @@ export const startStt = async (
 ): Promise<SttSession> => {
   const language = lang || 'zh-CN';
   const provider = resolveSttProvider(apiConfig);
-  if (provider === 'minimax' || provider === 'fishaudio' || provider === 'elevenlabs') {
-    return startApiStt(provider, language, apiConfig, cb);
+  if (provider === 'doubao') {
+    if (!apiConfig?.companionStt?.apiKey.trim()) throw new Error('请先在「设置 → 语音与写歌」填写豆包语音 Key');
+    // The call microphone is push-to-talk. Keep confirmed segments plus the current
+    // partial in one editable draft until the user stops, including between pauses.
+    let confirmed = '';
+    let partial = '';
+    let ended = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const chunks: ArrayBuffer[] = [];
+    const complete = (snapshot?: string) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      const text = (snapshot || confirmed + partial).trim();
+      if (text && (!cb.onRecording || chunks.length)) {
+        if (cb.onRecording) cb.onRecording(pcmWave(chunks, 16000));
+        cb.onFinal?.(text);
+      } else if (cb.onRecording) cb.onError?.('没听清刚才那句话，请再试一次');
+      cb.onEnd?.();
+    };
+    const publish = () => cb.onPartial?.(confirmed + partial);
+    const release = startDoubaoListening(apiConfig.companionStt, {
+      speech() {},
+      state(label) { if (label === '豆包正在听') cb.onListening?.(); },
+      partial(text) { if (!ended) { partial = text; publish(); } },
+      final(text) { if (!ended) { confirmed += text; publish(); } },
+      error(message) {
+        if (ended) return;
+        ended = true; clearTimeout(timer); cb.onError?.(message); cb.onEnd?.();
+      },
+    }, cb.onRecording ? { onPcm: bytes => chunks.push(bytes), onFinished: complete } : undefined);
+    const stop = () => {
+      if (ended) return;
+      if (cb.onRecording) { cb.onTranscribing?.(true); release.finish(); }
+      else { release(); complete(); }
+    };
+    if (cb.onRecording) timer = setTimeout(stop, MAX_RECORDING_MS);
+    return { stop, cancel() { ended = true; clearTimeout(timer); release(); } };
   }
-  const hasPaid = hasAnyApiSttConfigured(apiConfig);
-  if (isNative()) return startNative(language, cb, hasPaid);
-  return startWeb(language, cb, hasPaid);
+  if (!provider) throw new Error('请先在「语音与写歌」填写平台 Key，并选择通话语音转文字平台');
+  return startApiStt(provider, language, apiConfig, cb);
 };

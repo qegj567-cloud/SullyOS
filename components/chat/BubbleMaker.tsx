@@ -534,7 +534,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const editorBubbleDragRef = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
 
     const activeStyle = editingTheme[activeTab === 'css' ? 'user' : activeTab];
-    // 语音消息只出现在角色侧；无论当前在编辑哪个 tab，语音条控件都写到 ai，
+    // 双方共用角色语音条样式。无论当前编辑哪个 tab，语音条控件都写到 ai，
     // 避免旧版在“用户气泡”页改了颜色却永远不生效的假设置。
     const voiceBarStyle = editingTheme.ai;
     const CONTRAST_LOW_THRESHOLD = 4.5;
@@ -1714,7 +1714,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path d="M7 4a3 3 0 0 1 6 0v6a3 3 0 1 1-6 0V4Z" /><path d="M5.5 9.643a.75.75 0 0 0-1.5 0V10c0 3.06 2.29 5.585 5.25 5.954V17.5h-1.5a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5h-1.5v-1.546A6.001 6.001 0 0 0 16 10v-.357a.75.75 0 0 0-1.5 0V10a4.5 4.5 0 0 1-9 0v-.357Z" /></svg>
                                     语音条样式
                                 </h3>
-                                <p className="mb-3 text-[9px] leading-relaxed text-slate-400">语音只出现在角色侧，因此这里始终写入角色气泡配置；在“用户气泡”页修改也会真实生效。需要改尺寸、圆角或布局，可到“自定义 CSS”使用 .sully-voice-bar。</p>
+                                <p className="mb-3 text-[9px] leading-relaxed text-slate-400">你和角色共用这套语音条样式。可在「自定义 CSS」里用 .sully-voice-bar 调整尺寸、圆角和布局。</p>
                                 <div className="sully-bubble-ai mb-4 rounded-2xl bg-slate-50 p-2">
                                     <button
                                         type="button"

@@ -19,6 +19,8 @@ import {
 } from '../../utils/storageStats';
 import { optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
 import { trackEvent } from '../../utils/analytics';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
 
 /**
  * 算好的结果放模块级缓存：SettingsSection 收起时会把子树整个卸载，
@@ -113,6 +115,9 @@ const StorageUsagePanel: React.FC = () => {
     const [optimizeProgress, setOptimizeProgress] = useState<OptimizeProgress | null>(null);
     const [optimizeResult, setOptimizeResult] = useState<OptimizeResult | null>(null);
     const [optimizeError, setOptimizeError] = useState<string | null>(null);
+    const [voiceScan, setVoiceScan] = useState<VoiceScan | null>(null);
+    const [voiceBusy, setVoiceBusy] = useState(false);
+    const [voiceStatus, setVoiceStatus] = useState('');
 
     const aliveRef = useRef(true);
     useEffect(() => {
@@ -177,6 +182,39 @@ const StorageUsagePanel: React.FC = () => {
             if (aliveRef.current) { setOptimizing(false); setOptimizeProgress(null); }
         }
     }, [optimizing, refreshOverview]);
+
+    const handleVoices = async (plan?: VoiceScan) => {
+        if (voiceBusy || optimizing) return;
+        const action = plan ? '合并' : '扫描';
+        setVoiceBusy(true);
+        setVoiceScan(null);
+        setVoiceStatus(`正在${action}…`);
+        const progress = (done: number, total: number) => {
+            if (aliveRef.current && done % 10 === 0) setVoiceStatus(`正在${action}（${done + 1}/${total}）…`);
+        };
+        try {
+            if (plan) {
+                const { count, bytes } = await mergeDuplicateChatVoices(plan, progress);
+                trackEvent('整理重复语音', { 操作: '合并', 结果: '完成' });
+                cachedBreakdown = null;
+                if (!aliveRef.current) return;
+                setBreakdown(null);
+                setVoiceStatus(count ? `已合并 ${count} 份重复录音，减少约 ${formatBytes(bytes)} 音频数据。` : '录音已变化，无需合并。');
+                await refreshOverview();
+            } else {
+                const result = await scanDuplicateChatVoices(progress);
+                trackEvent('整理重复语音', { 操作: '扫描', 结果: '完成' });
+                if (!aliveRef.current) return;
+                setVoiceScan(result.duplicates.length ? result : null);
+                setVoiceStatus(result.duplicates.length ? `找到 ${result.duplicates.length} 份重复录音，预计可减少 ${formatBytes(result.bytes)}。` : '当前用户空间没有可合并的重复私聊录音。');
+            }
+        } catch {
+            trackEvent('整理重复语音', { 操作: action, 结果: '失败' });
+            if (aliveRef.current) setVoiceStatus(`${action}未完成，可以重新扫描。`);
+        } finally {
+            if (aliveRef.current) setVoiceBusy(false);
+        }
+    };
 
     const handlePersist = useCallback(async () => {
         setPersisting(true);
@@ -266,8 +304,8 @@ const StorageUsagePanel: React.FC = () => {
                     {persisted === true
                         ? '系统清理存储空间时不会动你的数据。'
                         : attempt === 'denied'
-                            ? '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。'
-                            : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。'}
+                            ? (IS_IOS_PACKAGE ? '系统这次没批准，可以稍后再试。' : '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。')
+                            : (IS_IOS_PACKAGE ? '存储吃紧时系统可能把你的数据一起清掉。' : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。')}
                 </p>
             </div>
 
@@ -278,7 +316,7 @@ const StorageUsagePanel: React.FC = () => {
                     <button
                         type="button"
                         onClick={handleOptimize}
-                        disabled={optimizing}
+                        disabled={optimizing || voiceBusy}
                         className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all disabled:opacity-50"
                     >
                         {optimizing ? '优化中…' : '一键优化'}
@@ -295,6 +333,16 @@ const StorageUsagePanel: React.FC = () => {
                                 ? describeOptimizeResult(optimizeResult)
                                 : '把旧版格式的图片和记忆数据转成更省空间的格式，合并重复存了多份的同一张图片，并清理没有任何地方在用的图片（不影响画质与聊天记录；存进来不满三天的图片不会清）。清理只在没开着别的标签页或窗口时进行；合并出来的多余图片要再点一次才会清理。导入过旧备份后也可以再点。'}
                 </p>
+                <div className="mt-3 border-t border-slate-200/70 pt-2">
+                    <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled} onClick={() => void handleVoices()}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 disabled:opacity-50">扫描重复语音</button>
+                    <p role="status" className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                        {voiceStatus || '检查当前用户空间的旧私聊录音，先预估可省空间；合并后仍可从原消息回听。'}
+                    </p>
+                    {voiceScan && <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled}
+                        onClick={() => void handleVoices(voiceScan)}
+                        className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-white">确认合并重复语音</button>}
+                </div>
                 {/* 这个按钮不加二次确认：被清理的图片按定义没有任何地方引用，用户在界面上看不到，
                     弹窗里给不出能让人判断的信息；防误删靠的是清理那一轮的安全阀
                     （见 utils/blobGc.ts），说明文字写明会清理、结果如实报告清了多少。 */}

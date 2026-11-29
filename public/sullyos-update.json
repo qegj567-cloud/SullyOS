@@ -1,14 +1,13 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30526,
-  "versionName": "3.5.26",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.26/SullyOS-Android-v3.5.26.apk",
-  "sha256": "f022aef322ea3945b110ee787f97ad24fca7c5e1e788e183d0a1cc7f0c1db232",
-  "sizeBytes": 202059855,
-  "publishedAt": "2026-11-28T02:36:12Z",
+  "versionCode": 30528,
+  "versionName": "3.5.28",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.28/SullyOS-Android-v3.5.28.apk",
+  "sha256": "1f51b906b43824094ea7134d6dc91b8fea6d95e55fbf6ade612865cdd052a411",
+  "sizeBytes": 202298992,
+  "publishedAt": "2026-11-28T08:10:17Z",
   "releaseNotes": [
-    "切换金丝雀时换上了新的欢迎提示，保留确认，不再倒计时。入口仍在设置底部，连点版本号 5 次即可看到。",
-    "两个版本共用聊天和设置，来回切换都接着当时的进度。无论用哪个版本，重要的聊天记得定期备份。",
-    "可在 App 内直接覆盖升级，无需卸载。"
+    "金丝雀优化手机端 API 预设选择和编辑：首次设置会引导创建预设，选中后可直接编辑，离开输入框时保存。",
+    "正式版同步最新 master；本次没有额外的正式版功能改动。可在 App 内直接覆盖升级，无需卸载。"
   ]
 }

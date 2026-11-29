@@ -5,6 +5,7 @@ import type {CharacterProfile} from '../../types';
 import React, { useEffect, useState } from 'react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { describeDevicePositionError, getCurrentPositionSmart } from '../../utils/geo';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { getUserLocationPreview } from '../../utils/userLocation';
 import { MAX_PRIVACY_REGIONS, type UserLocationConfig, type UserPrivacyRegion } from '../../utils/userLocationPrivacy';
 
@@ -117,20 +118,25 @@ export default function UserLocationSettings({ value, onChange, onSave, page, on
             </> : <p className="text-xs leading-6 text-slate-500">{value.enabled ? '点击预览，查看这次会发给角色的位置。' : '开启真实定位后，可以查看位置预览。'}</p>}
             <button disabled={busy || !value.enabled} onClick={() => void preview()} className="min-h-11 w-full rounded-xl bg-sky-700 px-3 text-xs font-bold text-white disabled:opacity-40">{busy ? '正在定位…' : '定位并预览'}</button>
             <details><summary className="cursor-pointer py-2 text-xs text-sky-700">一直定位超时，或找不到权限开关？</summary><div className="space-y-2 text-xs leading-6 text-slate-600">
+                {IS_IOS_PACKAGE ? <>
+                <p>到 iPhone「设置 → 隐私与安全性 → 定位服务」确认定位服务已打开，再在同一页找到糯米机，选择「使用 App 期间」。需要街道级地址时，打开「精确位置」。</p>
+                <p>室内定位可能不准，打开 Wi-Fi 可以辅助定位；也可以到窗边或室外重试。</p>
+                </> : <>
                 <p>先检查系统给浏览器的定位权限，再检查浏览器「设置 → 网站设置 → 位置信息」中糯米机的权限。安装到桌面的版本（PWA）也使用浏览器定位，不一定有单独的 App 权限开关。</p>
                 <p>手机的「定位精度」服务可能影响室内定位。Wi-Fi／蓝牙扫描可以辅助定位，但不要求必须开蓝牙；也可以到窗边或室外重试。</p>
+                </>}
                 <p>首次取得位置可能需要约 25 秒。如果提示「设备定位超时」，说明还没拿到坐标，更换地图方式或 Key 无法解决这一步；如果提示「地点查询失败」，再检查地图服务和网络。</p>
-                <a href="https://support.google.com/chrome/answer/142065?hl=zh-Hans&co=GENIE.Platform%3DAndroid" target="_blank" rel="noreferrer" className="inline-block text-sky-700 underline">Chrome 定位权限说明 ↗</a>
+                {!IS_IOS_PACKAGE && <a href="https://support.google.com/chrome/answer/142065?hl=zh-Hans&co=GENIE.Platform%3DAndroid" target="_blank" rel="noreferrer" className="inline-block text-sky-700 underline">Chrome 定位权限说明 ↗</a>}
             </div></details>
             <p className="text-[11px] text-slate-500">预览会先保存当前设置。</p>
         </div>
         </>}
         {page === 'characters' && <CharacterLocationAudience characters={characters} value={value.characterIds} onChange={characterIds=>onChange({...value,characterIds})}/>}
         {page === 'about' && <div className="space-y-3 text-xs leading-6 text-slate-600">
-            <p>让角色知道你在哪。首次使用要允许手机或浏览器定位。</p>
+            <p>{IS_IOS_PACKAGE ? '让角色知道你在哪。首次使用要允许糯米机使用定位。' : '让角色知道你在哪。首次使用要允许手机或浏览器定位。'}</p>
             <p>任何形式的 API 中转站，理论上都能看到你发给角色的聊天内容。地址涉及隐私，不想把家、公司等具体地址发出去，就把这些地点隐藏。</p>
             <div className="rounded-xl bg-white/80 p-3 text-xs leading-6 text-slate-700"><div className="font-bold">举个例子，发给角色的内容：</div><div className="mt-1"><span className="text-slate-500">隐藏前：</span>你现在在 XX市XX区XX路123号附近。</div><div><span className="text-sky-700">隐藏后：</span>你现在在家附近。</div></div>
-            <p>先从手机或浏览器拿到你现在的位置，再在这台设备上判断是不是在隐藏地点附近。比如设置了「家周围 3 公里」，范围里就只告诉角色「在家附近」，不会拿这个位置去查地图。</p>
+            <p>{IS_IOS_PACKAGE ? '先从手机' : '先从手机或浏览器'}拿到你现在的位置，再在这台设备上判断是不是在隐藏地点附近。比如设置了「家周围 3 公里」，范围里就只告诉角色「在家附近」，不会拿这个位置去查地图。</p>
             <p>其他地方由你的设备直接查询所选地图服务，不走糯米机后台。免 Key 方式可以查全球大概地区；高德可以查街道和附近地点；Geoapify 适合海外街道地址。地图服务会收到这次定位；免费地区服务 BigDataCloud 还会用定位和 IP 改进自己的数据。</p>
             <p>选了高德或 Geoapify，就使用所选 API 返回的地址。查询失败会在位置预览中说明是哪项服务失败及原因，不会自动换成免费地区查询或另一家地图。设备取坐标的重试也不会更换你选的地图服务。</p>
             <p>地址会跟天气一起发给角色。API 中转站理论上能看到这段聊天内容，所以家、公司等不想发送的地点建议先隐藏。</p>

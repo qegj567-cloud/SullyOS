@@ -6,6 +6,19 @@ import Settings from '../../apps/Settings';
 import { DB } from '../../utils/db';
 import type { ApiCallLogEntry } from '../../utils/apiCallLog';
 import DateSettings from '../../components/date/DateSettings';
+import AmsgReproductionPanel from '../../components/AmsgReproductionPanel';
+import { requestSettingsFocus } from '../../utils/settingsNavigation';
+
+// The demo presets can exercise the real refresh path without credentials.
+const originalFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  if (url === 'https://api-preview.example.invalid/v1/models') {
+    const ids = ['demo-chat-fast', 'demo-chat-long-context', 'demo-vision', 'demo-vision-preview'];
+    return Promise.resolve(Response.json({ data: ids.map(id => ({ id })) }));
+  }
+  return originalFetch(input, init);
+};
 
 function Preview() {
   const os = useOS();
@@ -23,6 +36,7 @@ function Preview() {
       }, group);
     });
     os.setAvailableModels(['default-model', 'default-model-long-name-for-mobile-layout-review']);
+    requestSettingsFocus('api');
   };
   const seedLarge = () => {
     os.apiPresets.filter(p => p.name.startsWith('压力预设 ')).forEach(p => os.removeApiPreset(p.id));
@@ -57,10 +71,11 @@ function Preview() {
       <button onClick={() => void seedLogs()}>加载调用记录占位</button>
       <button onClick={() => setPage('character')}>神经链接</button>
       <button onClick={() => setPage('settings')}>设置</button>
+      <button onClick={() => setPage('push')}>测试推送配置</button>
       <button onClick={() => setPage('date')}>场景布置</button>
     </nav>
     {logHint && <p role="status" className="text-xs px-4 py-1 text-slate-500">{logHint}</p>}
-    <main className="relative min-h-0 flex-1">{page === 'character' ? <Character /> : page === 'date' && os.characters[0] ? <DateSettings char={os.characters[0]} onBack={() => setPage('character')} /> : <Settings />}</main>
+    <main className="relative min-h-0 flex-1">{page === 'push' ? <AmsgReproductionPanel apiConfig={os.apiConfig} apiPresets={os.apiPresets} /> : page === 'character' ? <Character /> : page === 'date' && os.characters[0] ? <DateSettings char={os.characters[0]} onBack={() => setPage('character')} /> : <Settings />}</main>
   </div>;
 }
 createRoot(document.getElementById('root')!).render(<OSProvider><Preview /></OSProvider>);

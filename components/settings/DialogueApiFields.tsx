@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SettingsSelect from './SettingsSelect';
+import ModelPicker from './ModelPicker';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './dialogueApiFields.css';
 import type { DialogueApiConfig } from '../../types';
 import { llmApiType } from '../../utils/llmEndpoint';
@@ -13,17 +15,15 @@ export default function DialogueApiFields({
   onSelectModel,
   onUrlBlur,
   onFieldBlur,
-  modelPlaceholder = '输入或选择模型…',
 }: {
   value: DialogueApiConfig;
   onChange: (patch: Partial<DialogueApiConfig>) => void;
-  fetchModels: () => void;
+  fetchModels: () => Promise<boolean | undefined>;
   isLoadingModels: boolean;
   models?: string[];
-  onSelectModel?: (model: string) => void;
+  onSelectModel: (model: string) => void;
   onUrlBlur?: () => void;
   onFieldBlur?: () => void;
-  modelPlaceholder?: string;
 }) {
   const {
     baseUrl: localUrl,
@@ -32,13 +32,38 @@ export default function DialogueApiFields({
     stream: localStream = false,
     temperature: localTemperature = 0.85,
   } = value;
-  const [manualModel, setManualModel] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [modelDraft, setModelDraft] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const modelButton = useRef<HTMLButtonElement>(null);
+  const pickerVersion = useRef(0);
+  const openPicker = () => {
+    pickerVersion.current++;
+    setModelDraft(localModel);
+    setPickerOpen(true);
+  };
+  const closePicker = () => setPickerOpen(false);
+  useLocalBackHandler(() => { closePicker(); return true; }, 110, pickerOpen);
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const element = dialog.current!;
+    // React 18 的 autoFocus 不会写成 DOM 属性，showModal() 就会把焦点交给第一个输入框，
+    // 手机上一点开就弹输入法、弹窗被挤到只剩一行。焦点先落在弹窗本身，要手输模型名时再点输入框。
+    element.setAttribute('autofocus', '');
+    element.showModal();
+    element.focus({ preventScroll: true });
+    return () => {
+      element.close();
+      modelButton.current?.focus({ preventScroll: true });
+    };
+  }, [pickerOpen]);
   const [showApiAdvanced, setShowApiAdvanced] = useState(false);
   const setLocalUrl = (baseUrl: string) => onChange({ baseUrl });
   const setLocalKey = (apiKey: string) => onChange({ apiKey });
-  const setLocalModel = (model: string) => onChange({ model });
   const setLocalTemperature = (temperature: number) => onChange({ temperature });
   const currentApiType = llmApiType(value);
+  const modelLabel = Array.from(localModel || '选择模型…');
+  const midpoint = Math.ceil(modelLabel.length / 2);
 
   return (
     <div className="dialogue-api-fields text-slate-800">
@@ -177,7 +202,10 @@ export default function DialogueApiFields({
           <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Model</label>
           <button
             type="button"
-            onClick={fetchModels}
+            onClick={async () => {
+              const version = pickerVersion.current;
+              if (await fetchModels() && version === pickerVersion.current) openPicker();
+            }}
             disabled={isLoadingModels}
             className="text-[10px] text-primary font-bold disabled:opacity-50"
           >
@@ -185,23 +213,27 @@ export default function DialogueApiFields({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          {models.length > 0 && !manualModel ? (
-            <select aria-label="模型" value={localModel}
-              onChange={event => (onSelectModel ?? setLocalModel)(event.target.value)}
-              className="min-w-0 w-full bg-white text-slate-800 border border-slate-200/80 rounded-2xl px-3 py-2.5 text-sm font-mono [color-scheme:light]">
-              {!models.includes(localModel) && <option value={localModel}>{localModel || '选择模型'}</option>}
-              {models.map(model => <option key={model} value={model}>{model}</option>)}
-            </select>
-          ) : (
-            <input aria-label="模型" type="text" value={localModel} onChange={event => setLocalModel(event.target.value)}
-              onBlur={() => onFieldBlur?.()} placeholder={modelPlaceholder} autoCapitalize="none" spellCheck={false}
-              className="min-w-0 w-full bg-white text-slate-800 border border-slate-200/80 rounded-2xl px-3 py-2.5 text-sm font-mono" />
-          )}
-          {models.length > 0 && <button type="button" onClick={() => setManualModel(value => !value)} className="shrink-0 min-h-11 px-2 text-xs text-slate-500">
-            {manualModel ? '从列表选择' : '手动输入'}
-          </button>}
-        </div>
+        <button ref={modelButton} type="button" aria-label="模型" aria-haspopup="dialog" aria-expanded={pickerOpen}
+          title={localModel || '选择模型…'} onClick={openPicker}
+          className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-3 text-sm text-slate-700 flex justify-between items-center gap-2 active:bg-white transition-all shadow-sm">
+          <span className="flex min-w-0 flex-1 whitespace-nowrap font-mono text-left" dir="ltr">
+            <span className="min-w-0 truncate">{modelLabel.slice(0, midpoint).join('')}</span>
+            <span className="min-w-0 overflow-hidden" dir="rtl"><bdi dir="ltr">{modelLabel.slice(midpoint).join('')}</bdi></span>
+          </span>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-400 shrink-0"><path d="m5 7 5 5 5-5-1-1-4 4-4-4z" /></svg>
+        </button>
+        {pickerOpen && (
+          <dialog ref={dialog} aria-label="选择模型" tabIndex={-1} autoFocus className="api-model-dialog"
+            onCancel={event => { event.preventDefault(); closePicker(); }}
+            onClick={event => { if (event.target === event.currentTarget) closePicker(); }}>
+            <div className="api-model-sheet text-slate-800 px-6 py-6">
+              <h3 className="text-lg font-bold text-center mb-4">选择模型</h3>
+              <ModelPicker availableModels={models} localModel={modelDraft} setLocalModel={setModelDraft}
+                confirmModelPicker={model => { onSelectModel(model.trim()); closePicker(); }} />
+              <button type="button" onClick={closePicker} className="mt-4 w-full py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">关闭</button>
+            </div>
+          </dialog>
+        )}
       </div>
     </div>
   );

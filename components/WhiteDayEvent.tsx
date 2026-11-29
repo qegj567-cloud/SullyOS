@@ -894,7 +894,7 @@ ${answerSummary}
         if (!char || !apiConfig || !canvasRef.current) return;
         try {
             // 截图必须在 setPhase 之前完成，否则元素会被卸载导致 html2canvas 报错
-            const mod = await import('https://esm.sh/html2canvas@1.4.1');
+            const mod = await import('html2canvas');
             const html2canvas = mod.default;
             const canvas = await html2canvas(canvasRef.current, {
                 backgroundColor: null,
