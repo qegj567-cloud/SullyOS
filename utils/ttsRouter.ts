@@ -8,6 +8,7 @@ import { CharacterProfile, APIConfig } from '../types';
 import {
   synthesizeSpeechDetailed as minimaxSynthesizeDetailed,
   type TtsResult,
+  type TtsSynthesisOptions,
 } from './minimaxTts';
 import { synthesizeSpeechFishDetailed } from './fishAudioTts';
 import { resolveTtsProvider } from './ttsProvider';
@@ -25,8 +26,6 @@ import { resolveMiniMaxApiKey } from './minimaxApiKey';
 import { supportsElevenLabsAudioTags } from './elevenLabsModels';
 
 export type { TtsResult };
-
-type SynthOptions = { languageBoost?: string; groupId?: string; emotion?: string };
 
 /** 粤语并非三家所有模型都支持；在发起计费请求前给出明确错误。 */
 export const assertTtsLanguageSupported = (
@@ -49,7 +48,7 @@ export async function synthesizeSpeechDetailed(
   text: string,
   char: CharacterProfile,
   apiConfig: APIConfig,
-  options?: SynthOptions,
+  options?: TtsSynthesisOptions,
 ): Promise<TtsResult> {
   assertTtsLanguageSupported(char, apiConfig, options?.languageBoost);
   const provider = resolveTtsProvider(apiConfig);
@@ -66,7 +65,7 @@ export async function synthesizeSpeech(
   text: string,
   char: CharacterProfile,
   apiConfig: APIConfig,
-  options?: SynthOptions,
+  options?: TtsSynthesisOptions,
 ): Promise<string> {
   const { url } = await synthesizeSpeechDetailed(text, char, apiConfig, options);
   return url;

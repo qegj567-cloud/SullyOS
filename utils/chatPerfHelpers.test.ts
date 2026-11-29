@@ -11,7 +11,7 @@ import {
     readChatRefreshTail,
 } from './chatPerfHelpers';
 
-const source = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+const source = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const message = (id: number, extra: Partial<Message> = {}): Message =>
     ({ id, charId: 'c', role: 'assistant', type: 'text', content: `m${id}`, timestamp: id, ...extra }) as Message;
 const isVisible = (m: Message) => m.metadata?.source !== 'date';
@@ -94,8 +94,9 @@ describe('语音回填只查没查过的消息', () => {
         expect(chat).toMatch(/await persistVoice\([^\n]+\n[^\n]*\n\s*voiceCheckedEmptyRef\.current\.delete\(msg\.id\);/);
         expect(chat).toMatch(/setVoiceDataMap\(\{\}\);\n\s*voiceCheckedEmptyRef\.current\.clear\(\);/);
         expect(chat).toMatch(/for \(const m of toFetch\) \{\n[^\n]*\n\s*if \(cancelled\) return;/);
-        // 写语音的入口只有这一个；新增别的入口时要同样让查空记录失效。
-        expect(chat.match(/DB\.saveMessageVoiceIfCurrent\(/g)).toHaveLength(1);
+        // 合成落库和旧收藏迁移共两个入口；成功后都使查空记录失效。
+        expect(chat.match(/DB\.saveMessageVoiceIfCurrent\(/g)).toHaveLength(2);
+        expect(chat).toContain('if (saved) checkedEmpty.delete(m.id)');
     });
 });
 

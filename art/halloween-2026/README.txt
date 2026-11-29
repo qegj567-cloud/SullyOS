@@ -2,7 +2,7 @@ SullyOS 万圣节设计包
 
 交付：showroom.png 样板房概念；furniture/ 12 件透明底 PNG；outfits/ 6 套带素体、正面 T 姿的透明底服装图；references/ 当前素体及实装样板房风格参考。
 双击 index.html 可以浏览单图；点击图片可打开或保存。
-所有设计图由内置 image_gen 生成，最终提示词逐项记录在 manifest.json。没有使用 CLI 图像 API。
+本组设计以作者的手绘草稿为底稿。Codex 使用 image_gen 细化画面、补全细节，供 Meshy 建模时参考。manifest.json 记录的是参考图生成阶段的提示词。
 
 风格依据：实装客厅、卧室、书房、厨房、浴室；保留圆润玩偶屋比例，按用户补充将主题色改为南瓜橙、紫、黑和荧光绿，增加造型与层次。
 旧奶油绿配色草稿未纳入交付。

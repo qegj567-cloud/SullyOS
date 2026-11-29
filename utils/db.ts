@@ -1,3 +1,4 @@
+import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
@@ -1299,7 +1300,7 @@ export const DB = {
 
   updateMessage: async (id: number, content: string): Promise<void> => {
     const db = await openDB();
-    const transaction = db.transaction(STORE_MESSAGES, 'readwrite');
+    const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
     const store = transaction.objectStore(STORE_MESSAGES);
     
     // 同 saveAsset：等事务落盘再 resolve。put 发完就 resolve 的话，配额不足
@@ -1309,6 +1310,7 @@ export const DB = {
         req.onsuccess = () => {
             const data = req.result as Message;
             if (data) {
+                if (data.content !== content) deleteMessageVoice(transaction.objectStore(STORE_ASSETS), id);
                 data.content = content;
                 store.put(data);
             } else {
@@ -1380,8 +1382,9 @@ export const DB = {
     await preserveContentFavoritesBeforeMessageDeletion({ ids: [id] });
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_MESSAGES, 'readwrite');
+      const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
       deleteSecretNotesForIds(transaction.objectStore(STORE_MESSAGES), [id]);
+      deleteMessageVoice(transaction.objectStore(STORE_ASSETS), id);
       transaction.objectStore(STORE_MESSAGES).delete(id);
       transaction.oncomplete = () => {announceSecretNotesChanged(); resolve();};
       transaction.onerror = () => reject(transaction.error);
@@ -1394,10 +1397,13 @@ export const DB = {
       const { preserveContentFavoritesBeforeMessageDeletion } = await import('./contentFavorites');
       await preserveContentFavoritesBeforeMessageDeletion({ ids });
       const db = await openDB();
-      const transaction = db.transaction(STORE_MESSAGES, 'readwrite');
+      const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
       const store = transaction.objectStore(STORE_MESSAGES);
       deleteSecretNotesForIds(store, ids);
-      ids.forEach(id => store.delete(id));
+      for (const id of ids) {
+        deleteMessageVoice(transaction.objectStore(STORE_ASSETS), id);
+        store.delete(id);
+      }
       return new Promise((resolve, reject) => {
           transaction.oncomplete = () => {announceSecretNotesChanged(); resolve();};
           transaction.onerror = () => reject(transaction.error);
@@ -1410,7 +1416,7 @@ export const DB = {
     await preserveContentFavoritesBeforeMessageDeletion({ charId });
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_MESSAGES, 'readwrite');
+      const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
       const store = transaction.objectStore(STORE_MESSAGES);
       const index = store.index('charId');
       const request = index.openCursor(IDBKeyRange.only(charId));
@@ -1420,6 +1426,7 @@ export const DB = {
         if (cursor) {
             const m = cursor.value as Message;
             if (!m.groupId) {
+                deleteMessageVoice(transaction.objectStore(STORE_ASSETS), m.id);
                 store.delete(cursor.primaryKey);
             }
             cursor.continue();
@@ -1842,8 +1849,33 @@ export const DB = {
       });
   },
 
+  getMessageVoice: async (id: number): Promise<StoredMessageVoice | null> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_ASSETS);
+      readMessageVoice(tx.objectStore(STORE_ASSETS), id, resolve);
+      tx.onabort = () => reject(tx.error);
+    });
+  },
+
+  // Other callers can synthesize the same request concurrently with a chat.
+  // Keep the first durable take stable for every message that references it.
+  cacheTtsIfMissing: async (id: string, data: { blob: Blob; createdAt: number }): Promise<void> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_ASSETS, 'readwrite');
+      const store = tx.objectStore(STORE_ASSETS);
+      const read = store.get(id);
+      read.onsuccess = () => {
+        if (!(read.result?.data?.blob instanceof Blob)) store.put({ id, data });
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  },
+
   /** A late TTS response cannot attach old audio to an edited or replaced bubble. */
-  saveMessageVoiceIfCurrent: async (message: Message, data: unknown): Promise<boolean> => {
+  saveMessageVoiceIfCurrent: async (message: Message, data: StoredMessageVoice, source?: TtsAudioSource): Promise<boolean> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
@@ -1853,7 +1885,7 @@ export const DB = {
         const row = read.result as Message | undefined;
         if (row?.charId !== message.charId || row.type !== message.type || row.content !== message.content) return;
         matched = true;
-        tx.objectStore(STORE_ASSETS).put({ id: `voice_msg_${message.id}`, data });
+        putMessageVoice(tx.objectStore(STORE_ASSETS), message.id, data, source);
       };
       tx.oncomplete = () => resolve(matched);
       tx.onabort = () => reject(tx.error || new Error('语音缓存保存失败'));
@@ -1875,7 +1907,10 @@ export const DB = {
     const db = await openDB();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_ASSETS, 'readwrite');
-      transaction.objectStore(STORE_ASSETS).delete(id);
+      const store = transaction.objectStore(STORE_ASSETS);
+      const voice = /^voice_msg_(\d+)$/.exec(id);
+      if (voice) deleteMessageVoice(store, Number(voice[1]));
+      else store.delete(id);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error('deleteAsset aborted'));
