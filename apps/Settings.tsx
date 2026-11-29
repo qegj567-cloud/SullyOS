@@ -1,3 +1,4 @@
+import { ApiInput, ApiTextarea, ApiSecretInput } from '../components/settings/ApiInput';
 import AwarenessSwitch from '../components/settings/AwarenessSwitch';
 import { listUserSpaces } from '../utils/userSpaces';
 import { errorDetails } from '../utils/errorSelfCheck';
@@ -10,7 +11,8 @@ import {cleanCharacterWeatherCities} from '../utils/characterWeather';
 import NavigationBallSettings from '../components/settings/NavigationBallSettings';
 import AmsgTabBar from '../components/settings/AmsgTabBar';
 import '../components/settings/amsgSettings.css';
-import { requestSettingsFocus, useSettingsFocus } from '../utils/settingsNavigation';
+import { settingsShortcutSection } from '../utils/floatingSettings';
+import { FloatingSettingsContext, requestSettingsFocus, useSettingsFocus } from '../utils/settingsNavigation';
 import ApiPresetGroups from '../components/settings/ApiPresetGroups';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import VoiceProviderCards from '../components/settings/VoiceProviderCards';
@@ -67,7 +69,8 @@ import {
 import { getDateVoiceGuide } from '../utils/datePrompts';
 import { Sun, Newspaper, NotePencil, Notebook, Book, ForkKnife, Coffee, PlugsConnected } from '@phosphor-icons/react';
 import { loadMcpServers, saveMcpServers, createMcpServer, testMcpConnection, resetMcpSession, getMcpUseNativeTools, setMcpUseNativeTools, type McpServerConfig } from '../utils/mcpClient';
-import { syncAmsgLlmCredentials, syncAmsgToolConfig, syncAmsgToolConfigAndPrompts } from '../utils/amsgStateSync';
+import { syncAmsgToolConfig, syncAmsgToolConfigAndPrompts } from '../utils/amsgStateSync';
+import { useCommitApiConfig } from '../hooks/useCommitApiConfig';
 import { ActiveMsgClient } from '../utils/activeMsgClient';
 import { ActiveMsgStore } from '../utils/activeMsgStore';
 import {
@@ -177,6 +180,7 @@ const SettingsSection: React.FC<{
     onServiceFocus?: (target: string, provider?: string) => void;
     children: React.ReactNode;
 }> = ({ icon, title, badge, actions, sectionProps, onFocusRequest, onServiceFocus, children }) => {
+    const floating = React.useContext(FloatingSettingsContext);
     const guideStep = useFirstUseGuideStep();
     const [open, setOpen] = useState(() => title === 'API 配置' && guideStep === 0);
     const sectionRef = useRef<HTMLElement>(null);
@@ -217,6 +221,13 @@ const SettingsSection: React.FC<{
         window.addEventListener('sully:guide-navigate', reveal);
         return () => window.removeEventListener('sully:guide-navigate', reveal);
     }, [guideStep, title]);
+    useEffect(() => {
+        if (floating?.entry === 'stt') sectionRef.current?.querySelector('[data-stt-settings]')?.scrollIntoView({ block: 'start' });
+    }, [floating?.entry]);
+    if (floating) return <section ref={sectionRef} className="rounded-2xl bg-white p-4" {...sectionProps}>
+        {(badge || actions) && <div className="mb-3 flex items-center justify-end gap-2">{badge}{actions}</div>}
+        {children}
+    </section>;
     return (
         <section {...sectionProps} ref={sectionRef} className="bg-[#fffefe] rounded-3xl p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] border border-slate-200/80">
             <div className={`flex items-center justify-between gap-2 ${open ? 'mb-4' : ''}`}>
@@ -239,6 +250,8 @@ const SettingsSection: React.FC<{
 function SettingsTabs<T extends string>({ prefix, label, tabs, selected, onSelect, children }: {
     prefix: string; label: string; tabs: { id: T; label: string }[]; selected: T; onSelect: (id: T) => void; children: React.ReactNode;
 }) {
+    const floating = React.useContext(FloatingSettingsContext);
+    if (floating) prefix = `floating-${prefix}`;
     return <>
         <div className="mb-4"><AmsgTabBar tabs={tabs} selected={selected} onSelect={id => onSelect(id as T)} label={label} prefix={prefix} /></div>
         <div role="tabpanel" id={`${prefix}-panel-${selected}`} aria-labelledby={`${prefix}-tab-${selected}`}>{children}</div>
@@ -419,15 +432,15 @@ const McpServersCard: React.FC<{
                         <div className="space-y-2 pt-1">
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">名称</label>
-                                <input type="text" value={server.name} onChange={e => update(server.id, { name: e.target.value })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm" placeholder="例如：Notion" />
+                                <ApiInput type="text" value={server.name} onChange={e => update(server.id, { name: e.target.value })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm" placeholder="例如：Notion" />
                             </div>
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">服务器 URL</label>
-                                <input type="text" value={server.url} onChange={e => update(server.id, { url: e.target.value.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="https://mcp.example.com/mcp" />
+                                <ApiInput type="text" value={server.url} onChange={e => update(server.id, { url: e.target.value.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="https://mcp.example.com/mcp" />
                             </div>
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Bearer Token（可选）</label>
-                                <input type="password" value={server.token || ''} onChange={e => update(server.id, { token: e.target.value.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="服务器要求鉴权时填" />
+                                <ApiSecretInput value={server.token || ''} onApply={next => update(server.id, { token: next.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="服务器要求鉴权时填" />
                             </div>
                             <div>
                                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -440,7 +453,7 @@ const McpServersCard: React.FC<{
                                 </div>
                                 {(server.customHeaders || []).map((header, index) => (
                                     <div key={index} className="flex gap-1.5 mb-1.5">
-                                        <input
+                                        <ApiInput
                                             type="text"
                                             value={header.name}
                                             onChange={e => update(server.id, { customHeaders: (server.customHeaders || []).map((item, i) => i === index ? { ...item, name: e.target.value } : item) })}
@@ -448,10 +461,9 @@ const McpServersCard: React.FC<{
                                             placeholder="XBY-APIKEY"
                                             aria-label={`自定义请求头 ${index + 1} 名称`}
                                         />
-                                        <input
-                                            type="password"
+                                        <ApiSecretInput
                                             value={header.value}
-                                            onChange={e => update(server.id, { customHeaders: (server.customHeaders || []).map((item, i) => i === index ? { ...item, value: e.target.value } : item) })}
+                                            onApply={next => update(server.id, { customHeaders: (server.customHeaders || []).map((item, i) => i === index ? { ...item, value: next } : item) })}
                                             className="min-w-0 flex-1 bg-white/80 border border-violet-200 rounded-xl px-2.5 py-2 text-xs font-mono"
                                             placeholder="请求头的值"
                                             aria-label={`自定义请求头 ${index + 1} 值`}
@@ -470,12 +482,12 @@ const McpServersCard: React.FC<{
                             </div>
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">代理 URL（可选，留空 = 直连）</label>
-                                <input type="text" value={server.proxyUrl || ''} onChange={e => update(server.id, { proxyUrl: e.target.value.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="http://localhost:18061 或你的 Worker 地址" />
+                                <ApiInput type="text" value={server.proxyUrl || ''} onChange={e => update(server.id, { proxyUrl: e.target.value.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="http://localhost:18061 或你的 Worker 地址" />
                             </div>
                             {(server.proxyUrl || '').trim() && (
                                 <div>
                                     <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">代理密钥（可选，自部署 Worker 的 PROXY_KEY）</label>
-                                    <input type="password" value={server.proxyKey || ''} onChange={e => update(server.id, { proxyKey: e.target.value.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="没设就留空" />
+                                    <ApiSecretInput value={server.proxyKey || ''} onApply={next => update(server.id, { proxyKey: next.trim() })} className="w-full bg-white/80 border border-violet-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="没设就留空" />
                                 </div>
                             )}
                             <div>
@@ -593,6 +605,9 @@ function PresetNameButton({ onHold, onClick, ...props }: React.ComponentProps<'b
 }
 
 const Settings: React.FC = () => {
+  const floating = React.useContext(FloatingSettingsContext);
+  const entry = floating?.entry;
+  const section = entry && settingsShortcutSection(entry);
   const {
       apiConfig, updateApiConfig, closeApp, availableModels, setAvailableModels,
       theme, updateTheme, resetAppearance,
@@ -701,9 +716,9 @@ const Settings: React.FC = () => {
   /** 云端没清干净时停在这里：本地还一个字节都没动，等用户决定重试还是照样重置。 */
   const [resetCloudFailure, setResetCloudFailure] = useState<{ workerUrl: string; detail: string } | null>(null);
   const [showPresetModal, setShowPresetModal] = useState(false);
-  const [holidaySettingsFocus] = useState(hasHolidaySettingsRequest);
+  const [holidaySettingsFocus] = useState(() => !floating && hasHolidaySettingsRequest());
   useEffect(() => { if (holidaySettingsFocus) consumeHolidaySettings(); }, [holidaySettingsFocus]);
-  const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus);
+  const [showRealtimeModal, setShowRealtimeModal] = useState(holidaySettingsFocus || entry === 'location');
   const [showMcpModal, setShowMcpModal] = useState(false);
   const [showMcpHelp, setShowMcpHelp] = useState(false);
   const [showCloudModal, setShowCloudModal] = useState(false);
@@ -794,7 +809,7 @@ const Settings: React.FC = () => {
 
   // 主代理 Worker 地址（联网搜索 / 备份代理 / Notion / 飞书 / MCD·瑞幸 MCP / 网页抓取 / 小红书 Lite / 音乐都走它）。
   // 入口刻意低调：默认折叠，普通用户不需要碰，开箱即用。
-  const [focusProxyConfigOnMount] = useState(() => consumeProxyWorkerSettingsFocus());
+  const [focusProxyConfigOnMount] = useState(() => !floating && consumeProxyWorkerSettingsFocus());
   const [proxyWorkerInput, setProxyWorkerInput] = useState(getProxyWorkerUrl());
   const [showProxyConfig, setShowProxyConfig] = useState(focusProxyConfigOnMount);
   const proxyConfigSectionRef = useRef<HTMLElement | null>(null);
@@ -884,6 +899,7 @@ const Settings: React.FC = () => {
       else {
           resetRealtimeDraftFromSaved();
           setShowRealtimeModal(false);
+          if (entry === 'location') floating?.close();
       }
   };
   const [rtUserHolidays, setRtUserHolidays] = useState<UserHolidayConfig>(() => ({ ...(realtimeConfig.userHolidays || { enabled: false, countryCode: '' }), ...(holidaySettingsFocus ? { enabled: true } : {}) }));
@@ -951,7 +967,7 @@ const Settings: React.FC = () => {
   const [luckinTestStatus, setLuckinTestStatus] = useState('');
   const [luckinTesting, setLuckinTesting] = useState(false);
 
-  const [amsgPage, setAmsgPage] = useState<AmsgSettingsPage | null>(null);
+  const [amsgPage, setAmsgPage] = useState<AmsgSettingsPage | null>(entry === 'amsg2' ? 'config' : null);
   const amsgEntryFocus = useRef<HTMLElement | null>(null);
   const amsgWasOpen = useRef(false);
   useEffect(() => {
@@ -969,6 +985,7 @@ const Settings: React.FC = () => {
   const [amsgCloudCronPaused, setAmsgCloudCronPaused] = useState(false);
 
   useEffect(() => {
+      if (entry && entry !== 'amsg2') return;
       let alive = true;
       void ActiveMsgStore.getGlobalConfig()
           .then((cfg) => { if (alive) setAmsgGlobalConfig(cfg); })
@@ -995,7 +1012,7 @@ const Settings: React.FC = () => {
           window.removeEventListener(AMSG_GLOBAL_CONFIG_EVENT, onGlobalCfg);
           window.removeEventListener(AMSG_CRON_TRIGGER_EVENT, onCronChanged);
       };
-  }, []);
+  }, [entry]);
 
   useEffect(() => {
       if (!amsgGlobalConfig?.initializedAt || !isAmsg2WorkerActive(amsgGlobalConfig)) {
@@ -1045,7 +1062,7 @@ const Settings: React.FC = () => {
   const [exportUserScope, setExportUserScope] = useState<'current' | 'all'>('current');
   // 卡片内页签：备份默认打开已在用的那一侧
   const [backupTab, setBackupTab] = useState<'local' | 'cloud'>(() => cloudBackupConfig.enabled ? 'cloud' : 'local');
-  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'video' | 'logs'>('chat');
+  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'video' | 'logs'>(entry === 'vision' || entry === 'video' ? entry : 'chat');
   const [videoFocus, setVideoFocus] = useState<CompanionVideoProvider>();
   const [voiceFocus, setVoiceFocus] = useState<{ provider?: TtsProvider }>();
   const [voiceTab, setVoiceTab] = useState<'voice' | 'song'>('voice');
@@ -1102,7 +1119,7 @@ const Settings: React.FC = () => {
           console.warn('[Settings] 读取模型备份清单失败', error);
       }
   }, []);
-  useEffect(() => { void refreshAvatarModelInventory(); }, [refreshAvatarModelInventory]);
+  useEffect(() => { if (!entry || entry === 'backup') void refreshAvatarModelInventory(); }, [entry, refreshAvatarModelInventory]);
 
   // 把已保存的配置同步进上面这些输入框。
   //
@@ -1171,11 +1188,7 @@ const Settings: React.FC = () => {
    * 把一份配置真正切过去。保存按钮和点预设走的是同一条路——除了写进全局配置，
    * 还要把已排程的主动消息凭据一起换掉，否则聊天换了、后台任务还拿旧 Key 打请求。
    */
-  const commitApiConfig = (patch: PresetSwitchPatch | Partial<APIConfig>) => {
-    updateApiConfig(patch);
-    // 凭据行与存量任务统一从同步队列更新，失败自动重试并留底账供下次启动补传。
-    syncAmsgLlmCredentials({ ...apiConfig, ...patch });
-  };
+  const commitApiConfig = useCommitApiConfig();
 
   /**
    * 点预设 = 直接切过去并生效，没有「载入了但还没保存」的中间状态。
@@ -2201,6 +2214,7 @@ const Settings: React.FC = () => {
       syncAmsgToolConfigAndPrompts(nextRealtimeConfig, { characters, userProfile, groups });
       addToast('实时感知配置已保存', 'success');
       setShowRealtimeModal(false);
+      if (entry === 'location') floating?.close();
   };
 
   // 测试Notion连接
@@ -2391,7 +2405,7 @@ const Settings: React.FC = () => {
       )}
 
       {/* Header */}
-      <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--safe-top)' }} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--safe-top)' }} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
         <div className="flex items-center px-4 py-3">
         <div className="flex items-center gap-2 w-full">
             <button onClick={closeApp} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
@@ -2402,13 +2416,13 @@ const Settings: React.FC = () => {
             <h1 className="text-xl font-medium text-slate-700 tracking-wide">系统设置</h1>
         </div>
         </div>
-      </div>
+      </div>}
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20" {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      <div className={floating ? 'flex-1 overflow-y-auto overscroll-contain p-2' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20'} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
 
-        <NavigationBallSettings characters={characters} loadWorlds={() => DB.getWorlds()} />
+        {!floating && <NavigationBallSettings characters={characters} loadWorlds={() => DB.getWorlds()} />}
         {/* 外观救急入口统一放在设置顶部，无需进入已被错误 CSS 遮住的聊天或日记。 */}
-        <SettingsSection
+        {(!entry || section === 'appearance') && <SettingsSection
             title="外观急救"
             badge={hasJournalAppearanceOverride
                 ? <span className="text-[9px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">日记美化已启用</span>
@@ -2466,10 +2480,10 @@ const Settings: React.FC = () => {
                 )}
             </div>
 
-        </SettingsSection>
+        </SettingsSection>}
         
         {/* 数据备份区域 */}
-        <SettingsSection
+        {(!entry || section === 'backup') && <SettingsSection
             // 名字保持「备份与恢复」：提醒弹窗、文档和救援页（Worker 内）都写着「设置 → 备份与恢复」
             title="备份与恢复"
             onFocusRequest={() => setBackupTab('local')}
@@ -2482,7 +2496,7 @@ const Settings: React.FC = () => {
             <SettingsTabs prefix="settings-backup" label="备份方式" selected={backupTab} onSelect={setBackupTab}
                 tabs={[{ id: 'local', label: '本地文件' }, { id: 'cloud', label: '云端' }]}>
             {backupTab === 'local' ? <>
-            {listUserSpaces().length > 1 && <fieldset className="mb-4 p-3 bg-white border border-slate-200 rounded-xl"><legend className="text-xs font-bold">先选择导出范围</legend><div className="flex gap-4 text-sm">{(['current', 'all'] as const).map(scope => <label key={scope} className="flex gap-2 items-center"><input type="radio" name="user-export-scope" checked={exportUserScope === scope} onChange={() => setExportUserScope(scope)} />{scope === 'current' ? '当前用户' : '所有用户'}</label>)}</div><p className="text-xs text-slate-400 mt-2">再选择下面的导出样式。共享素材只打包一次。</p></fieldset>}
+            {listUserSpaces().length > 1 && <fieldset className="mb-4 p-3 bg-white border border-slate-200 rounded-xl"><legend className="text-xs font-bold">先选择导出范围</legend><div className="flex gap-4 text-sm">{(['current', 'all'] as const).map(scope => <label key={scope} className="flex gap-2 items-center"><input type="radio" name={floating ? "floating-user-export-scope" : "user-export-scope"} checked={exportUserScope === scope} onChange={() => setExportUserScope(scope)} />{scope === 'current' ? '当前用户' : '所有用户'}</label>)}</div><p className="text-xs text-slate-400 mt-2">再选择下面的导出样式。共享素材只打包一次。</p></fieldset>}
             <BackupMissingAssetsNotice items={exportMissingAssets} />
 
             <label className="mb-3 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 cursor-pointer">
@@ -2806,11 +2820,11 @@ const Settings: React.FC = () => {
             <button onClick={() => setShowResetConfirm(true)} className="w-full py-3 bg-red-50 border border-red-100 text-red-500 rounded-xl text-xs font-bold flex items-center justify-center gap-2">
                 格式化系统 (出厂设置)
             </button>
-        </SettingsSection>
+        </SettingsSection>}
 
 
         {/* AI 连接设置区域 */}
-        <SettingsSection
+        {(!entry || section === 'api') && <SettingsSection
             title="API 配置"
             onServiceFocus={(target, provider) => {
                 setApiTab(target === 'video' ? 'video' : 'vision');
@@ -2930,10 +2944,10 @@ const Settings: React.FC = () => {
               </div>
             )}
             </SettingsTabs>
-        </SettingsSection>
+        </SettingsSection>}
 
         {/* 语音与写歌 — 非 LLM 类 API，不会跟随预设切换 */}
-        <SettingsSection
+        {(!entry || section === 'audio') && <SettingsSection
             title="语音与写歌"
             onServiceFocus={(_, provider) => {
                 setVoiceTab('voice');
@@ -2959,7 +2973,7 @@ const Settings: React.FC = () => {
                     fishaudio: (
                         <div className="group">
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">鱼声 Fish Audio Key</label>
-                            <input type="password" name="fish-api-key" autoComplete="new-password" spellCheck={false} value={localFishKey} onChange={(e) => { setLocalFishKey(e.target.value); scheduleOtherApisAutoSave({ fishAudioApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="Fish Audio API Key（fish.audio 控制台签发）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
+                            <ApiSecretInput name="fish-api-key" value={localFishKey} onApply={next => { setLocalFishKey(next); commitOtherApisNow({ fishAudioApiKey: next }); }} placeholder="Fish Audio API Key（fish.audio 控制台签发）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
                             <p className="text-[11px] text-slate-400 mt-1 pl-1">在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">fish.audio 开发者页</a> 拿 Key（<span className="text-amber-600 font-medium">需梯子</span>）。角色音色在「角色 → 语音」里填 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
 
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3 mb-1.5 block pl-1">鱼声模型</label>
@@ -3011,13 +3025,13 @@ const Settings: React.FC = () => {
 
                             <div className="group">
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Key (可选)</label>
-                                <input type="password" name="minimax-api-secret" autoComplete="new-password" spellCheck={false} value={localMiniMaxKey} onChange={(e) => { setLocalMiniMaxKey(e.target.value); scheduleOtherApisAutoSave({ minimaxApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="MiniMax API Secret（留空且主 API 为 MiniMax 官方时自动复用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
+                                <ApiSecretInput name="minimax-api-secret" value={localMiniMaxKey} onApply={next => { setLocalMiniMaxKey(next); commitOtherApisNow({ minimaxApiKey: next }); }} placeholder="MiniMax API Secret（留空且主 API 为 MiniMax 官方时自动复用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
                                 <p className="text-[11px] text-slate-400 mt-1 pl-1">填一次，MiniMax 听写、角色语音和同地区的同行官方视频接口都可使用。视频填了专用 Key 时优先用专用 Key。</p>
                             </div>
 
                             <div className="group">
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Group ID (可选)</label>
-                                <input type="text" value={localMiniMaxGroupId} onChange={(e) => { setLocalMiniMaxGroupId(e.target.value); scheduleOtherApisAutoSave({ minimaxGroupId: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="group_id（部分账号/模型需要）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
+                                <ApiInput type="text" value={localMiniMaxGroupId} onChange={(e) => { setLocalMiniMaxGroupId(e.target.value); scheduleOtherApisAutoSave({ minimaxGroupId: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="group_id（部分账号/模型需要）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
                                 <p className="text-[11px] text-slate-400 mt-1 pl-1">如控制台给了 group_id，请填这里；会透传到 TTS 请求体和代理日志。</p>
                             </div>
                             {renderVoicePrompt('minimax', 'MiniMax 语音提示词', '聊天和电话使用 MiniMax 时的语音表演指南。',
@@ -3027,14 +3041,10 @@ const Settings: React.FC = () => {
                     elevenlabs: (
                         <div className="group">
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">ElevenLabs API Key</label>
-                            <input
-                                type="password"
+                            <ApiSecretInput
                                 name="elevenlabs-api-key"
-                                autoComplete="new-password"
-                                spellCheck={false}
                                 value={localElevenLabsKey}
-                                onChange={(e) => { setLocalElevenLabsKey(e.target.value); scheduleOtherApisAutoSave({ elevenLabsApiKey: e.target.value }); }}
-                                onBlur={() => commitOtherApisNow()}
+                                onApply={next => { setLocalElevenLabsKey(next); commitOtherApisNow({ elevenLabsApiKey: next }); }}
                                 placeholder="ElevenLabs API Key"
                                 className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all"
                             />
@@ -3175,7 +3185,7 @@ const Settings: React.FC = () => {
                             </svg>
                         </button>
                     </div>
-                    <input type="password" name="ace-step-api-token" autoComplete="new-password" spellCheck={false} value={localAceStepKey} onChange={(e) => { setLocalAceStepKey(e.target.value); scheduleOtherApisAutoSave({ aceStepApiKey: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="r8_xxx（写歌 App 调 ACE-Step 出整首歌用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
+                    <ApiSecretInput name="ace-step-api-token" value={localAceStepKey} onApply={next => { setLocalAceStepKey(next); commitOtherApisNow({ aceStepApiKey: next }); }} placeholder="r8_xxx（写歌 App 调 ACE-Step 出整首歌用）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
                     <p className="text-[11px] text-slate-400 mt-1 pl-1">填了之后，写歌 App 的歌词页可以一键调用 ACE-Step 生成真人声整首歌（约 ¥0.1/首）。生成时 Token、歌词与风格参数会通过网络 Worker 转发给 Replicate，项目不主动留存。</p>
 
                     {showAceStepGuide && (
@@ -3236,10 +3246,10 @@ const Settings: React.FC = () => {
                 <span>语音与写歌各项修改自动保存生效</span>
                 {otherStatusMsg && <span className="text-emerald-600 font-semibold">{otherStatusMsg}</span>}
             </div>
-        </SettingsSection>
+        </SettingsSection>}
 
         {/* 扩展连接：实时感知（天气、热点等真实世界信息）和 MCP（外部工具服务器）都是把外部信息接进对话，合在一张卡片里用页签切换 */}
-        <SettingsSection
+        {(!entry || section === 'extensions') && <SettingsSection
             title="扩展连接"
             icon={
                 <div className="p-2 bg-violet-100/50 rounded-xl text-violet-600">
@@ -3310,8 +3320,9 @@ const Settings: React.FC = () => {
             </div>
             </>}
             </SettingsTabs>
-        </SettingsSection>
+        </SettingsSection>}
 
+        {!floating && <>
         <ActiveMsgSettingsEntry onOpen={openAmsgPage} connected={Boolean(amsgGlobalConfig?.initializedAt && amsgGlobalConfig.workerUrl?.trim())} enabled={amsgGlobalConfig?.workerUrl?.trim() ? isAmsg2GloballyEnabled(amsgGlobalConfig) : undefined} cronPaused={amsgCloudCronPaused} toggling={amsgGlobalToggling} onToggle={next => void handleToggleAmsg2Global(next)} />
         {packageHas('tipping') && <SullySupportEntry ref={supportEntryRef} onOpen={() => { trackEvent('打开打赏 Sully', { 入口: '设置' }); setShowSupport(true); }} />}
 
@@ -3346,14 +3357,11 @@ const Settings: React.FC = () => {
                     </ol>
                 </div>
 
-                <input
+                <ApiInput
                     type="text"
                     value={proxyWorkerInput}
                     onChange={(e) => setProxyWorkerInput(e.target.value)}
                     placeholder={DEFAULT_PROXY_WORKER}
-                    spellCheck={false}
-                    autoCapitalize="none"
-                    autoCorrect="off"
                     className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-200 mb-2"
                 />
 
@@ -3465,6 +3473,7 @@ const Settings: React.FC = () => {
         </SettingsSection>
 
         <VersionInfo />
+        </>}
 
       </div>
 
@@ -3500,21 +3509,21 @@ const Settings: React.FC = () => {
               </div>
               <div>
                   <label className="text-[11px] text-slate-500 font-medium mb-1 block">WebDAV 地址</label>
-                  <input type="url" value={cbUrl} onChange={(e) => setCbUrl(e.target.value)} placeholder="https://xxx.infini-cloud.net/dav/" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
+                  <ApiInput type="url" value={cbUrl} onChange={(e) => setCbUrl(e.target.value)} placeholder="https://xxx.infini-cloud.net/dav/" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                   <div>
                       <label className="text-[11px] text-slate-500 font-medium mb-1 block">用户名</label>
-                      <input type="text" value={cbUsername} onChange={(e) => setCbUsername(e.target.value)} placeholder="邮箱或用户名" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
+                      <ApiInput type="text" value={cbUsername} onChange={(e) => setCbUsername(e.target.value)} placeholder="邮箱或用户名" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
                   </div>
                   <div>
                       <label className="text-[11px] text-slate-500 font-medium mb-1 block">密码</label>
-                      <input type="password" value={cbPassword} onChange={(e) => setCbPassword(e.target.value)} placeholder="应用专用密码" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
+                      <ApiSecretInput value={cbPassword} onApply={next => setCbPassword(next)} placeholder="应用专用密码" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
                   </div>
               </div>
               <div>
                   <label className="text-[11px] text-slate-500 font-medium mb-1 block">备份目录</label>
-                  <input type="text" value={cbPath} onChange={(e) => setCbPath(e.target.value)} placeholder="/SullyBackup/" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
+                  <ApiInput type="text" value={cbPath} onChange={(e) => setCbPath(e.target.value)} placeholder="/SullyBackup/" className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-sky-400 focus:ring-1 focus:ring-sky-200 outline-none" />
               </div>
               <button onClick={handleTestCloudConnection} disabled={cloudTesting || !cbUrl || !cbUsername || !cbPassword} className="w-full py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 disabled:opacity-40">
                   {cloudTesting ? '测试中...' : '测试连接'}
@@ -3573,10 +3582,9 @@ const Settings: React.FC = () => {
 
               <div>
                   <label className="text-[11px] text-slate-500 font-medium mb-1 block">② Personal Access Token</label>
-                  <input
-                      type="password"
+                  <ApiSecretInput
                       value={ghToken}
-                      onChange={(e) => setGhToken(e.target.value)}
+                      onApply={next => setGhToken(next)}
                       placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
                       className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 font-mono focus:border-slate-500 focus:ring-1 focus:ring-slate-300 outline-none"
                   />
@@ -3626,7 +3634,7 @@ const Settings: React.FC = () => {
                   <div className="space-y-3 bg-slate-50 rounded-xl p-3">
                       <div>
                           <label className="text-[11px] text-slate-500 font-medium mb-1 block">备份仓库名</label>
-                          <input
+                          <ApiInput
                               type="text"
                               value={ghRepo}
                               onChange={(e) => setGhRepo(e.target.value)}
@@ -3800,11 +3808,11 @@ const Settings: React.FC = () => {
                       <div className="space-y-2">
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">OpenWeatherMap API Key（可选）</label>
-                              <input type="password" value={rtWeatherKey} onChange={e => setRtWeatherKey(e.target.value)} className="w-full bg-white/80 border border-emerald-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="留空可选免费源 1 / 2，无需注册" />
+                              <ApiSecretInput value={rtWeatherKey} onApply={next => setRtWeatherKey(next)} className="w-full bg-white/80 border border-emerald-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="留空可选免费源 1 / 2，无需注册" />
                           </div>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">默认天气城市</label>
-                              <input type="text" value={rtWeatherCity} onChange={e => setRtWeatherCity(e.target.value)} className="w-full bg-white/80 border border-emerald-200 rounded-xl px-3 py-2 text-sm" placeholder="北京 / Beijing / Shanghai" />
+                              <ApiInput type="text" value={rtWeatherCity} onChange={e => setRtWeatherCity(e.target.value)} className="w-full bg-white/80 border border-emerald-200 rounded-xl px-3 py-2 text-sm" placeholder="北京 / Beijing / Shanghai" />
                           </div>
                           <WeatherSourceSettings city={rtWeatherCity} apiKey={rtWeatherKey} value={rtWeatherFreeSource} onChange={setRtWeatherFreeSource}
                               onTestResult={ok => trackEvent('测试天气数据源连接', { result: ok ? 'ok' : 'failed' })} />
@@ -3855,7 +3863,7 @@ const Settings: React.FC = () => {
                                       上面的中文热榜在国内场景比 Brave 好用一万倍，<b className="text-slate-500">基本不需要配这个</b>。
                                       它只是热榜彻底拉不到时的英文回落，配了反而可能盖掉中文热点。除非你清楚自己在做什么，否则留空即可。
                                   </p>
-                                  <input type="password" value={rtNewsApiKey} onChange={e => setRtNewsApiKey(e.target.value)} className="w-full bg-white/60 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono text-slate-500" placeholder="（不建议）brave.com/search/api" />
+                                  <ApiSecretInput value={rtNewsApiKey} onApply={next => setRtNewsApiKey(next)} className="w-full bg-white/60 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono text-slate-500" placeholder="（不建议）brave.com/search/api" />
                                   <p className="text-[10px] text-slate-400/70">仅当中文热榜拉取失败时才启用；都不可用时再兜底 Hacker News（英文）。</p>
                               </div>
                           </details>
@@ -3896,19 +3904,15 @@ const Settings: React.FC = () => {
                       </ol>
                   )}
 
-                  <input
-                      type="password"
+                  <ApiSecretInput
                       value={firecrawlKeyInput}
-                      onChange={e => {
-                          setFirecrawlKeyInput(e.target.value);
+                      onApply={next => {
+                          setFirecrawlKeyInput(next);
                           setFirecrawlCheckResult(null);
                           setFirecrawlUsage(null);
                       }}
                       className="w-full bg-white/90 border border-amber-200 rounded-xl px-3 py-2 text-sm font-mono"
                       placeholder="fc-..."
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
                   />
 
                   <div className="grid grid-cols-2 gap-2">
@@ -3965,17 +3969,17 @@ const Settings: React.FC = () => {
                       <div className="space-y-2">
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Notion Integration Token</label>
-                              <input type="password" value={rtNotionKey} onChange={e => setRtNotionKey(e.target.value)} className="w-full bg-white/80 border border-orange-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="ntn_... 或 secret_..." />
+                              <ApiSecretInput value={rtNotionKey} onApply={next => setRtNotionKey(next)} className="w-full bg-white/80 border border-orange-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="ntn_... 或 secret_..." />
                           </div>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Database ID</label>
-                              <input type="text" value={rtNotionDbId} onChange={e => setRtNotionDbId(e.target.value)} className="w-full bg-white/80 border border-orange-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="从数据库URL复制" />
+                              <ApiInput type="text" value={rtNotionDbId} onChange={e => setRtNotionDbId(e.target.value)} className="w-full bg-white/80 border border-orange-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="从数据库URL复制" />
                           </div>
                           <button onClick={testNotionApi} className="w-full py-2 bg-orange-100 text-orange-600 text-xs font-bold rounded-xl active:scale-95 transition-transform">测试Notion连接</button>
                           {renderRtTestStatus('notion')}
                           <div className="border-t border-orange-200/50 pt-2 mt-2">
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">笔记数据库 ID（可选）</label>
-                              <input type="text" value={rtNotionNotesDbId} onChange={e => setRtNotionNotesDbId(e.target.value)} className="w-full bg-white/80 border border-orange-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="用户日常笔记的数据库ID" />
+                              <ApiInput type="text" value={rtNotionNotesDbId} onChange={e => setRtNotionNotesDbId(e.target.value)} className="w-full bg-white/80 border border-orange-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="用户日常笔记的数据库ID" />
                               <p className="text-[10px] text-orange-500/60 leading-relaxed mt-1">
                                   填写后角色可以偶尔看到你的笔记标题，温馨地提起你写的内容。留空则不启用。
                               </p>
@@ -4009,19 +4013,19 @@ const Settings: React.FC = () => {
                           </p>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">飞书 App ID</label>
-                              <input type="text" value={rtFeishuAppId} onChange={e => setRtFeishuAppId(e.target.value)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="cli_xxxxxxxx" />
+                              <ApiInput type="text" value={rtFeishuAppId} onChange={e => setRtFeishuAppId(e.target.value)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="cli_xxxxxxxx" />
                           </div>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">飞书 App Secret</label>
-                              <input type="password" value={rtFeishuAppSecret} onChange={e => setRtFeishuAppSecret(e.target.value)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="xxxxxxxxxxxxxxxx" />
+                              <ApiSecretInput value={rtFeishuAppSecret} onApply={next => setRtFeishuAppSecret(next)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="xxxxxxxxxxxxxxxx" />
                           </div>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">多维表格 App Token</label>
-                              <input type="text" value={rtFeishuBaseId} onChange={e => setRtFeishuBaseId(e.target.value)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="从多维表格URL中获取" />
+                              <ApiInput type="text" value={rtFeishuBaseId} onChange={e => setRtFeishuBaseId(e.target.value)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="从多维表格URL中获取" />
                           </div>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">数据表 Table ID</label>
-                              <input type="text" value={rtFeishuTableId} onChange={e => setRtFeishuTableId(e.target.value)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="tblxxxxxxxx" />
+                              <ApiInput type="text" value={rtFeishuTableId} onChange={e => setRtFeishuTableId(e.target.value)} className="w-full bg-white/80 border border-indigo-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="tblxxxxxxxx" />
                           </div>
                            <button onClick={testFeishuApi} className="w-full py-2 bg-indigo-100 text-indigo-600 text-xs font-bold rounded-xl active:scale-95 transition-transform">测试读取连接</button>
                           {renderRtTestStatus('feishu')}
@@ -4086,7 +4090,7 @@ const Settings: React.FC = () => {
                                       <button type="button" onClick={() => setShowRtXhsCookie(true)} className="text-[10px] font-bold text-rose-500 shrink-0 ml-2">显示 / 编辑</button>
                                   </div>
                               ) : (
-                                  <textarea
+                                  <ApiTextarea
                                       value={rtXhsCookie}
                                       onFocus={() => setShowRtXhsCookie(true)}
                                       onChange={e => {
@@ -4106,11 +4110,11 @@ const Settings: React.FC = () => {
                           <div className="grid grid-cols-2 gap-2">
                               <div>
                                   <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">小红书昵称</label>
-                                  <input value={rtXhsNickname} onChange={e => setRtXhsNickname(e.target.value)} className="w-full bg-white/80 border border-rose-200 rounded-xl px-3 py-2 text-[11px]" placeholder="测试连接后自动获取" />
+                                  <ApiInput value={rtXhsNickname} onChange={e => setRtXhsNickname(e.target.value)} className="w-full bg-white/80 border border-rose-200 rounded-xl px-3 py-2 text-[11px]" placeholder="测试连接后自动获取" />
                               </div>
                               <div>
                                   <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">用户 ID</label>
-                                  <input value={rtXhsUserId} onChange={e => setRtXhsUserId(e.target.value)} className="w-full bg-white/80 border border-rose-200 rounded-xl px-3 py-2 text-[11px] font-mono" placeholder="自动获取" />
+                                  <ApiInput value={rtXhsUserId} onChange={e => setRtXhsUserId(e.target.value)} className="w-full bg-white/80 border border-rose-200 rounded-xl px-3 py-2 text-[11px] font-mono" placeholder="自动获取" />
                               </div>
                           </div>
                           <div>
@@ -4143,18 +4147,18 @@ const Settings: React.FC = () => {
                           </p>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">服务器 URL</label>
-                              <input value={rtXhsLocalUrl} onChange={e => setRtXhsLocalUrl(e.target.value)} className="w-full bg-white/80 border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-mono" placeholder="http://localhost:18060/mcp" />
+                              <ApiInput value={rtXhsLocalUrl} onChange={e => setRtXhsLocalUrl(e.target.value)} className="w-full bg-white/80 border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-mono" placeholder="http://localhost:18060/mcp" />
                           </div>
                           <button onClick={testXhsMcp} className="w-full py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform">测试连接</button>
                           {renderRtTestStatus('xhs-local')}
                           <div className="grid grid-cols-2 gap-2">
                               <div>
                                   <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">小红书昵称</label>
-                                  <input value={rtXhsNickname} onChange={e => setRtXhsNickname(e.target.value)} className="w-full bg-white/80 border border-slate-200 rounded-xl px-3 py-2 text-[11px]" placeholder="手动填写" />
+                                  <ApiInput value={rtXhsNickname} onChange={e => setRtXhsNickname(e.target.value)} className="w-full bg-white/80 border border-slate-200 rounded-xl px-3 py-2 text-[11px]" placeholder="手动填写" />
                               </div>
                               <div>
                                   <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">用户 ID</label>
-                                  <input value={rtXhsUserId} onChange={e => setRtXhsUserId(e.target.value)} className="w-full bg-white/80 border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-mono" placeholder="可选，用于查看主页" />
+                                  <ApiInput value={rtXhsUserId} onChange={e => setRtXhsUserId(e.target.value)} className="w-full bg-white/80 border border-slate-200 rounded-xl px-3 py-2 text-[11px] font-mono" placeholder="可选，用于查看主页" />
                               </div>
                           </div>
                           <p className="text-[10px] text-slate-500 leading-relaxed">
@@ -4184,7 +4188,7 @@ const Settings: React.FC = () => {
                           </p>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">MCP Token (个人)</label>
-                              <input type="password" value={mcdToken} onChange={e => handleMcdTokenChange(e.target.value)} className="w-full bg-white/80 border border-yellow-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="去 open.mcd.cn/mcp 申请" />
+                              <ApiSecretInput value={mcdToken} onApply={next => handleMcdTokenChange(next)} className="w-full bg-white/80 border border-yellow-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="去 open.mcd.cn/mcp 申请" />
                           </div>
                           <button onClick={testMcdApi} disabled={mcdTesting} className="w-full py-2 bg-yellow-100 text-yellow-700 text-xs font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-60">
                               {mcdTesting ? '测试中…' : '测试连接'}
@@ -4222,7 +4226,7 @@ const Settings: React.FC = () => {
                           </p>
                           <div>
                               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">MCP Token (个人)</label>
-                              <input type="password" value={luckinToken} onChange={e => handleLuckinTokenChange(e.target.value)} className="w-full bg-white/80 border border-blue-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="去 open.lkcoffee.com 登录后复制" />
+                              <ApiSecretInput value={luckinToken} onApply={next => handleLuckinTokenChange(next)} className="w-full bg-white/80 border border-blue-200 rounded-xl px-3 py-2 text-sm font-mono" placeholder="去 open.lkcoffee.com 登录后复制" />
                           </div>
                           <button onClick={testLuckinApi} disabled={luckinTesting} className="w-full py-2 bg-blue-100 text-blue-700 text-xs font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-60">
                               {luckinTesting ? '测试中…' : '测试连接'}
@@ -4361,11 +4365,13 @@ const Settings: React.FC = () => {
 
       {amsgPage && <ActiveMsgSettingsPages
         initialPage={amsgPage}
-        onClose={() => setAmsgPage(null)}
+        onClose={() => { setAmsgPage(null); if (entry === 'amsg2') floating?.close(); }}
         onRestoreBackup={() => {
             // This is explicit navigation to restore, not a return to the AMSG entry.
             amsgEntryFocus.current = null;
-            setAmsgPage(null); requestSettingsFocus('backup');
+            setAmsgPage(null);
+            if (floating) floating.open('backup');
+            else requestSettingsFocus('backup');
         }}
         addToast={addToast}
         realtimeConfig={realtimeConfig}

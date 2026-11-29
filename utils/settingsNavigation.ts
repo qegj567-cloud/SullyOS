@@ -1,4 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
+import type { SettingsShortcutId } from './navigationShortcuts';
+
+export const FloatingSettingsContext = createContext<{
+  entry: SettingsShortcutId;
+  close: () => void;
+  open: (entry: SettingsShortcutId) => void;
+} | null>(null);
 
 export type SettingsFocusTarget = 'api' | 'vision' | 'voice' | 'video' | 'stt' | 'navigation' | 'location' | 'amsg2' | 'support' | 'backup';
 let pending: {target: SettingsFocusTarget; detail?: string} | null = null;
@@ -11,12 +18,13 @@ export function requestSettingsFocus(target: SettingsFocusTarget, detail?: strin
   else pending = {target, detail};
 }
 export function useSettingsFocus(target: SettingsFocusTarget | undefined, onFocus: (detail?: string) => void) {
+  const floating = useContext(FloatingSettingsContext);
   const latest = useRef(onFocus); latest.current = onFocus;
   useEffect(() => {
-    if (!target) return;
+    if (!target || floating) return;
     const listener = (detail?: string) => latest.current(detail);
     listeners.set(target, listener);
     if (pending?.target === target) { const { detail } = pending; pending = null; listener(detail); }
     return () => { if (listeners.get(target) === listener) listeners.delete(target); };
-  }, [target]);
+  }, [target, floating]);
 }

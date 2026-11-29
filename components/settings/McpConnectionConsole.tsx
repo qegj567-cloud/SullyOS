@@ -1,3 +1,4 @@
+import { ApiInput, ApiSecretInput } from './ApiInput';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     CaretDown,
@@ -330,11 +331,11 @@ const McpConnectionConsole: React.FC<{
                                         <div className="space-y-3">
                                             <div>
                                                 <FieldLabel>服务器名称</FieldLabel>
-                                                <input className={inputClass} value={server.name} onChange={event => update(server.id, { name: event.target.value })} placeholder="例如：我的资料库" />
+                                                <ApiInput className={inputClass} value={server.name} onChange={event => update(server.id, { name: event.target.value })} placeholder="例如：我的资料库" />
                                             </div>
                                             <div>
                                                 <FieldLabel>Streamable HTTP 端点</FieldLabel>
-                                                <input className={`${inputClass} font-mono`} value={server.url} onChange={event => update(server.id, { url: event.target.value.trim() })} placeholder="https://example.com/mcp" />
+                                                <ApiInput className={`${inputClass} font-mono`} value={server.url} onChange={event => update(server.id, { url: event.target.value.trim() })} placeholder="https://example.com/mcp" />
                                             </div>
                                         </div>
 
@@ -343,22 +344,21 @@ const McpConnectionConsole: React.FC<{
                                             <div className="flex items-center gap-2 text-[11px] font-bold"><LockKey size={14} /> 鉴权</div>
                                             <div>
                                                 <FieldLabel>Bearer Token · 可选</FieldLabel>
-                                                <input type="password" className={`${inputClass} font-mono`} value={server.token || ''} onChange={event => update(server.id, { token: event.target.value.trim() })} placeholder="只保存在本机" />
+                                                <ApiSecretInput className={`${inputClass} font-mono`} value={server.token || ''} onApply={next => update(server.id, { token: next.trim() })} placeholder="只保存在本机" />
                                             </div>
                                             {(server.customHeaders || []).map((header, index) => (
                                                 <div key={index} className="grid grid-cols-[0.8fr_1fr_34px] gap-1.5">
-                                                    <input
+                                                    <ApiInput
                                                         className={`${inputClass} min-w-0 px-2 font-mono text-[10px]`}
                                                         value={header.name}
                                                         onChange={event => update(server.id, { customHeaders: (server.customHeaders || []).map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item) })}
                                                         placeholder="X-API-Key"
                                                         aria-label={`自定义请求头 ${index + 1} 名称`}
                                                     />
-                                                    <input
-                                                        type="password"
+                                                    <ApiSecretInput
                                                         className={`${inputClass} min-w-0 px-2 font-mono text-[10px]`}
                                                         value={header.value}
-                                                        onChange={event => update(server.id, { customHeaders: (server.customHeaders || []).map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value } : item) })}
+                                                        onApply={next => update(server.id, { customHeaders: (server.customHeaders || []).map((item, itemIndex) => itemIndex === index ? { ...item, value: next } : item) })}
                                                         placeholder="value"
                                                         aria-label={`自定义请求头 ${index + 1} 值`}
                                                     />
@@ -379,12 +379,12 @@ const McpConnectionConsole: React.FC<{
                                                 <div className="mt-3 space-y-3">
                                                     <div>
                                                         <FieldLabel>代理 URL · 留空为直连</FieldLabel>
-                                                        <input className={`${inputClass} font-mono`} value={server.proxyUrl || ''} onChange={event => update(server.id, { proxyUrl: event.target.value.trim() })} placeholder="http://localhost:18061 或你的 Worker" />
+                                                        <ApiInput className={`${inputClass} font-mono`} value={server.proxyUrl || ''} onChange={event => update(server.id, { proxyUrl: event.target.value.trim() })} placeholder="http://localhost:18061 或你的 Worker" />
                                                     </div>
                                                     {!!server.proxyUrl?.trim() && (
                                                         <div>
                                                             <FieldLabel>代理密钥 · 可选</FieldLabel>
-                                                            <input type="password" className={`${inputClass} font-mono`} value={server.proxyKey || ''} onChange={event => update(server.id, { proxyKey: event.target.value.trim() })} placeholder="PROXY_KEY" />
+                                                            <ApiSecretInput className={`${inputClass} font-mono`} value={server.proxyKey || ''} onApply={next => update(server.id, { proxyKey: next.trim() })} placeholder="PROXY_KEY" />
                                                         </div>
                                                     )}
                                                     <p className="text-[9px] leading-relaxed text-slate-400">用于解决浏览器 CORS 限制。代理由你自行部署，SullyOS·糯米机 不强制经过中央服务器。</p>

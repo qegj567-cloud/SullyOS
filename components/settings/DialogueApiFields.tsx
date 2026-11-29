@@ -1,3 +1,4 @@
+import { ApiInput, ApiSecretInput } from './ApiInput';
 import React, { useEffect, useRef, useState } from 'react';
 import SettingsSelect from './SettingsSelect';
 import ModelPicker from './ModelPicker';
@@ -82,7 +83,7 @@ export default function DialogueApiFields({
       )}
       <div className="api-field-row" data-api-field="base-url">
         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">URL</label>
-        <input
+        <ApiInput
           type="text"
           value={localUrl}
           onChange={(e) => setLocalUrl(e.target.value)}
@@ -90,8 +91,6 @@ export default function DialogueApiFields({
             onUrlBlur?.();
             onFieldBlur?.();
           }}
-          autoCapitalize="none"
-          spellCheck={false}
           placeholder="https://..."
           className="w-full bg-white/80 text-slate-800 border border-slate-200/80 rounded-xl px-3 py-2 text-sm font-mono placeholder:text-slate-400 focus:bg-white transition-all"
         />
@@ -99,12 +98,9 @@ export default function DialogueApiFields({
 
       <div className="api-field-row">
         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">Key</label>
-        <input
-          type="password"
+        <ApiSecretInput
           value={localKey}
-          onChange={(e) => setLocalKey(e.target.value)}
-          onBlur={() => onFieldBlur?.()}
-          autoComplete="off"
+          onApply={next => setLocalKey(next)}
           placeholder="sk-...（本地免密模型可留空）"
           className="w-full bg-white/80 text-slate-800 border border-slate-200/80 rounded-xl px-3 py-2 text-sm font-mono placeholder:text-slate-400 focus:bg-white transition-all"
         />

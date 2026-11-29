@@ -1,5 +1,7 @@
 import { INSTALLED_APPS } from '../constants';
 import { AppID } from '../types';
+import { SETTINGS_SHORTCUTS, settingsParent, type SettingsShortcutId } from './floatingSettings';
+export { SETTINGS_SHORTCUTS, settingsShortcutSection, isSettingsShortcut, type SettingsShortcutId } from './floatingSettings';
 import { packageHas } from './iosPackage';
 
 export const NAVIGATION_SLOT_APPS = INSTALLED_APPS.filter(app => app.id !== AppID.CharCreatorDev);
@@ -8,11 +10,15 @@ export const ROOM_SHORTCUT_MODES = [
   { id: 'worldHome', name: '家园', detail: '进入共同生活的世界' },
   { id: 'home3D', name: '拜访 3D', detail: '进入角色的 3D 家园（测试版）' },
 ] as const;
-type Entry = { id: string; name: string; detail: string; target?: 'characters' | 'resources' };
+type Entry = { id: string; name: string; detail: string; parent?: string; target?: 'characters' | 'resources' };
 const pages = (...items: [string, string, Entry['target']?][]): Entry[] => items.map(([id, name, target]) => ({ id, name, detail: target === 'characters' ? '继续选择角色' : target === 'resources' ? '继续选择具体内容' : '直接打开这个页面', target }));
 /** Only destinations with a matching App receiver belong here. No App modules are imported.
  * iOS 包不带的页面（docs/ios-package.md）不列出；已保存的这类快捷入口退回到所在 App 的首页。 */
 export const APP_SHORTCUT_ENTRIES: Partial<Record<AppID, Entry[]>> = {
+  [AppID.Settings]: Object.entries(SETTINGS_SHORTCUTS).map(([id, name]) => ({
+    id, name, parent: settingsParent[id as SettingsShortcutId],
+    detail: Object.values(settingsParent).includes(id as SettingsShortcutId) ? '选择此面板或具体功能' : '在当前页面弹出',
+  })),
   [AppID.Character]: pages(['identity', '角色设定', 'characters'], ['memory', '记忆', 'characters'], ['impression', '印象', 'characters'], ['plates', '门牌', 'characters'], ['chibi', '手办柜', 'characters'], ['stats', '角色统计', 'characters']),
   [AppID.Date]: pages(['entry', '见面准备', 'characters'], ['settings', '见面设置', 'characters'], ['history', '见面记录', 'characters'], ['story', '剧情剧场']),
   [AppID.Call]: pages(['role-select', '通话准备', 'characters'], ['history', '通话记录']),
@@ -72,7 +78,8 @@ export function describeNavigationShortcut(shortcut: NavigationShortcut | null, 
   const entry = getShortcutEntry(shortcut.appId, shortcut.entryId);
   const target = shortcut.characterId ? characters.find(item => item.id === shortcut.characterId)?.name || shortcut.targetName || '指定角色'
     : shortcut.worldId || shortcut.resourceId ? shortcut.targetName || '指定内容' : '';
-  return { name: target || mode?.name || entry?.name || app.name, detail: [app.name, mode?.name || entry?.name, target].filter(Boolean).filter((part, index, list) => index === 0 || part !== list[index - 1]).join(' › ') };
+  const parent = getShortcutEntry(shortcut.appId, entry?.parent);
+  return { name: target || mode?.name || entry?.name || app.name, detail: [app.name, parent?.name, mode?.name || entry?.name, target].filter(Boolean).filter((part, index, list) => index === 0 || part !== list[index - 1]).join(' › ') };
 }
 export function matchesShortcutSearch(text: string, query: string) {
   const haystack = normalizeShortcutSearchText(text);

@@ -1,3 +1,4 @@
+import { ApiSecretInput } from './ApiInput';
 import React, { useState } from 'react';
 import type { CompanionSttConfig } from '../../types';
 import { normalizeApiCredential } from '../../utils/apiConfigNormalize';
@@ -30,8 +31,8 @@ export function DoubaoSpeechSettings({ form, save, beforeTest }: {
   const [message, setMessage] = useState('');
   return <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">
     <strong>豆包流式语音识别 2.0</strong>
-    <label className="block">豆包语音 API Key<input aria-label="豆包语音 API Key" type="password" autoComplete="off"
-      className="mt-1 block w-full rounded border p-2" value={key} onChange={e => setKey(e.target.value)}
+    <label className="block">豆包语音 API Key<ApiSecretInput aria-label="豆包语音 API Key"
+      className="mt-1 block w-full rounded border p-2" value={key} onApply={next => setKey(next)}
       placeholder={form.hasSavedKey ? '已保存，留空沿用' : '填写豆包语音控制台的 Key'}/></label>
     {form.hasSavedKey && <label className="flex gap-2"><input type="checkbox" checked={clear} onChange={e => setClear(e.target.checked)}/>移除已保存的 Key</label>}
     <label className="block">服务规格<select aria-label="豆包识别服务规格" className="ml-2 rounded border p-1" value={resourceId} onChange={e => setSpec(e.target.value as typeof resourceId)}>

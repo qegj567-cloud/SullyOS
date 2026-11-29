@@ -1,3 +1,4 @@
+import { ApiSecretInput } from '../components/settings/ApiInput';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
@@ -533,13 +534,10 @@ Generate realistic results linking to hypothetical URLs.`;
                 <div className="space-y-4">
                     <div>
                         <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">Brave Search API Key</label>
-                        <input 
-                            type="password"
+                        <ApiSecretInput
                             name="brave-search-api-key"
-                            autoComplete="new-password"
-                            spellCheck={false}
                             value={braveKey} 
-                            onChange={e => setBraveKey(e.target.value)} 
+                            onApply={setBraveKey}
                             placeholder="BSA-..." 
                             className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-blue-500 font-mono" 
                         />

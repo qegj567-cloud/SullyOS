@@ -8,6 +8,11 @@
 
 import { trackEvent } from './analytics';
 
+const QUICK_PRESET_ACTIONS = ['点击入口', '切换成功', '取消', '无预设', '保存失败'] as const;
+export function trackQuickPreset(action: typeof QUICK_PRESET_ACTIONS[number]) {
+  if (QUICK_PRESET_ACTIONS.includes(action)) trackEvent('悬浮球切换聊天预设', { 动作: action });
+}
+
 export const API_SLOT_NAMES = [
   '主对话',
   '独立识图',

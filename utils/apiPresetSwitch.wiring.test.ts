@@ -55,10 +55,9 @@ describe('点选预设按 ID 引用 + 编辑器全站联动', () => {
 
 describe('换主对话 API 必连带同步主动消息云端凭据', () => {
   it('Settings.commitApiConfig 同时更新本地配置与云端凭据队列', () => {
-    const start = settings.indexOf('const commitApiConfig = ');
-    expect(start).toBeGreaterThan(-1);
-    const end = settings.indexOf('\n  };', start);
-    const fn = settings.slice(start, end);
+    expect(settings).toContain('const commitApiConfig = useCommitApiConfig()');
+    expect(read('../components/settings/QuickChatPresetPicker.tsx')).toContain('useCommitApiConfig()');
+    const fn = read('../hooks/useCommitApiConfig.ts');
     expect(fn).toContain('updateApiConfig(patch)');
     expect(fn).toContain('syncAmsgLlmCredentials({ ...apiConfig, ...patch })');
     expect(stateSync).toContain('refreshApiCredentialsForPendingTasks(snapshot)');
