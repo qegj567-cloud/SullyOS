@@ -416,7 +416,7 @@ export const SAMPLE_CUSTOM_WIDGET: LauncherCustomWidget = {
         '  <div class="info">',
         '    <div class="name">{{char.name}}</div>',
         '    <div class="now">{{schedule.emoji}} {{schedule.activity}}</div>',
-        '    <div class="meta">{{schedule.time}} · {{schedule.location}}</div>',
+        '    <div class="meta">{{schedule.time}} {{schedule.location}}</div>',
         '  </div>',
         '</div>',
     ].join('\n'),
