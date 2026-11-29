@@ -189,7 +189,11 @@ export const DATA_TAGS: Record<string, { describe: string; line: () => string }>
 const LOCK_TAUGHT = '解开你设下的全部锁：';
 const LOCK_CHAT_TAUGHT = '锁聊天窗口时目标写联系人的名字';
 const LOCK_APP_LIST = /能锁的 App 只有这些：([^、。\n]+)/;
-const LOCK_NOT_TAUGHT = '这轮提示词没教应用锁的写法，假模型不写锁标签。';
+// 没写标签时说清缺的是哪一样：测试的人看到这句就知道该去开哪个开关。
+const LOCK_NOT_TAUGHT = '这轮提示词没教应用锁的写法，假模型不写锁标签。（角色资料页的「应用锁」没开，或者设置 › 应用锁里什么都没勾）';
+const LOCK_NO_APP = '这轮提示词里没有可锁的 App，假模型不写锁标签。（设置 › 应用锁里没有勾选 App）';
+const LOCK_NO_CHAT = '这轮提示词没教锁聊天窗口，假模型不写锁标签。（设置 › 应用锁里的「联系人聊天窗口」没开）';
+const lockNotTaught = (ctx: Ctx, missing: string) => ctx.requestText.includes(LOCK_TAUGHT) ? missing : LOCK_NOT_TAUGHT;
 
 /**
  * 应用内锁（docs/app-lock.md）。不放进 SIDE_EFFECT_TAGS、不进合集：合集是一次看全卡片用的，
@@ -202,14 +206,14 @@ export const LOCK_TAGS: Record<string, { describe: string; line: (ctx: Ctx) => s
         describe: '应用内锁：锁教学里第一个可锁的 App 2 分钟',
         line: ctx => {
             const app = ctx.requestText.match(LOCK_APP_LIST)?.[1]?.trim();
-            return app ? `先别玩${app}了，歇一会儿。\n[[ACTION:LOCK | app | ${app} | 2 | 假模型锁的，两分钟后自动解开]]` : LOCK_NOT_TAUGHT;
+            return app ? `先别玩${app}了，歇一会儿。\n[[ACTION:LOCK | app | ${app} | 2 | 假模型锁的，两分钟后自动解开]]` : lockNotTaught(ctx, LOCK_NO_APP);
         },
     },
     'lock-chat': {
         describe: '应用内锁：锁和自己的聊天窗口 2 分钟',
         line: ctx => ctx.requestText.includes(LOCK_CHAT_TAUGHT)
             ? '我先冷静两分钟，等会儿再聊。\n[[ACTION:LOCK | chat | 自己 | 2 | 假模型锁的窗口，两分钟后自动解开]]'
-            : LOCK_NOT_TAUGHT,
+            : lockNotTaught(ctx, LOCK_NO_CHAT),
     },
     unlock: {
         describe: '应用内锁：解开这个角色设下的全部锁',

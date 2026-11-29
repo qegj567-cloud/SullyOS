@@ -81,7 +81,7 @@ export const releaseAllAppLocksByUser = async ({ characters, apps, userProfile }
         if (!char) continue;
         const who = resolveCharacterUser(userProfile, char).name?.trim() || '用户';
         const labels = locks.map(l => appLockTargetLabel(l, { characters, apps })).join('、');
-        await saveNotice(charId, `${who}在设置里解除了 ${char.name} 设下的锁：${labels}`, APP_LOCK_USER_RELEASE_SOURCE);
+        await saveNotice(charId, `${who} 在设置里解除了 ${char.name} 设下的锁：${labels}`, APP_LOCK_USER_RELEASE_SOURCE);
     }
     return active.length;
 };

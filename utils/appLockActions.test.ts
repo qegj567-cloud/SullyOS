@@ -56,8 +56,8 @@ describe('releaseAllAppLocksByUser', () => {
         expect(await releaseAllAppLocksByUser({ characters, apps: [{ id: 'vrworld', name: '彼方' }], userProfile: { name: '小明' } as any })).toBe(4);
         expect(readAppLocks()).toEqual([]);
         expect(h.saveMessage.mock.calls.map(c => [c[0].charId, c[0].content, c[0].metadata.source])).toEqual([
-            ['c1', '小明在设置里解除了 阿澈 设下的锁：彼方、和小明的聊天窗口', APP_LOCK_USER_RELEASE_SOURCE],
-            ['c2', '小明在设置里解除了 小明 设下的锁：和阿澈的聊天窗口', APP_LOCK_USER_RELEASE_SOURCE],
+            ['c1', '小明 在设置里解除了 阿澈 设下的锁：彼方、和小明的聊天窗口', APP_LOCK_USER_RELEASE_SOURCE],
+            ['c2', '小明 在设置里解除了 小明 设下的锁：和阿澈的聊天窗口', APP_LOCK_USER_RELEASE_SOURCE],
         ]);
     });
 });
@@ -72,8 +72,8 @@ describe('releaseAllAppLocksByUser 的用户名', () => {
         const withPersona = [{ id: 'c1', name: '阿澈', userPersona: { name: '明明' } }, { id: 'c2', name: '小明' }];
         await releaseAllAppLocksByUser({ characters: withPersona as any, apps: lockableApps, userProfile: { name: '小明' } as any });
         expect(h.saveMessage.mock.calls.map(c => c[0].content)).toEqual([
-            '明明在设置里解除了 阿澈 设下的锁：彼方',
-            '小明在设置里解除了 小明 设下的锁：彼方',
+            '明明 在设置里解除了 阿澈 设下的锁：彼方',
+            '小明 在设置里解除了 小明 设下的锁：彼方',
         ]);
     });
 });
