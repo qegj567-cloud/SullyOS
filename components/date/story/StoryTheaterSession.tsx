@@ -961,7 +961,13 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             document={effectivePreset.document}
             hasOverride={Boolean(entry.presetOverride)}
             onApply={async document => { await onEntryChange({ ...entry, presetOverride: document, updatedAt: Date.now() }); addToast('快捷预设已应用到本剧情', 'success'); }}
-            onReset={async () => { await onEntryChange({ ...entry, presetOverride: undefined, updatedAt: Date.now() }); addToast('已恢复本剧情的原预设', 'info'); }}
+            onReset={async () => {
+                const ok = await requestConfirm({ title: '重新载入预设？', message: '本剧情保存的预设和快捷选项将替换为预设库里的当前版本。剧情记录会保留。', confirmText: '重新载入' });
+                if (!ok) return false;
+                await onEntryChange({ ...entry, presetOverride: preset.builtIn ? preset.document : undefined, updatedAt: Date.now() });
+                addToast('已重新载入预设', 'info');
+                return true;
+            }}
             onClose={() => setShowQuickPreset(false)}
         />}
         {messageMenu && <div className='fixed inset-0 z-[70] flex items-end bg-slate-900/25' onClick={() => setMessageMenu(null)}>

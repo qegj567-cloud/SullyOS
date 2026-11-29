@@ -23,7 +23,7 @@ interface VoicePointer {
     audioKey: string;
     chatOwned: boolean;
 }
-const isAudioKey = (key: unknown): key is string => typeof key === 'string' && /^tts_[a-f0-9]{16}$/.test(key);
+export const isAudioKey = (key: unknown): key is string => typeof key === 'string' && /^tts_(?:[a-f0-9]{16}|legacy_[a-f0-9]{32})$/.test(key);
 const refPrefix = (key: string) => `tts_ref_${key}_`;
 const voiceId = (id: number) => `voice_msg_${id}`;
 
@@ -94,8 +94,12 @@ export function readMessageVoice(store: IDBObjectStore, id: number, done: (data:
         audio.onsuccess = () => {
             const entry = audio.result?.data;
             if (!(entry?.blob instanceof Blob)) { done(null); return; }
-            const recording = Array.isArray(entry.cues) ? { blob: entry.blob, cues: entry.cues, duration: entry.duration } : undefined;
-            done({ ...data, blob: entry.blob, recording });
+            const { audioKey, chatOwned, recording: savedTiming, ...metadata } = data;
+            // Migrated messages retain their own subtitle timing, even if another
+            // message displayed different subtitles for exactly the same bytes.
+            const timing = 'recording' in data ? savedTiming : entry;
+            const recording = Array.isArray(timing?.cues) ? { ...savedTiming, blob: entry.blob, cues: timing.cues, duration: timing.duration } : undefined;
+            done({ ...metadata, blob: entry.blob, recording });
         };
     };
 }

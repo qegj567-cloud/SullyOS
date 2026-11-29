@@ -48,7 +48,7 @@ describe('CallApp runtime references', () => {
     const preferenceSource = readFileSync(path.resolve(__dirname, './callPreferences.ts'), 'utf8');
     const preferenceSheetSource = readFileSync(path.resolve(__dirname, '../components/call/CallPreferencesSheet.tsx'), 'utf8');
 
-    expect(source).toContain("onFinal: (t) => setDraftInput(t)");
+    expect(source).toContain('onFinal: (text) => setDraftInput(prev => prev.trim() ? `${prev.trim()} ${text}` : text)');
     expect(source).toContain("await requestAssistantReply(input, userDbId, pendingTouchesForTurn, true, userCameraSnapshotForTurn)");
     expect(source).toContain("{sendingBusy ? '…' : '发送'}");
     expect(source).toMatch(/const beginSelectedCall[\s\S]*?setViewMode\('in-call'\);\s+setCallStartedAt\(Date\.now\(\)\);\s+setCallState\('listening'\);/);
@@ -203,7 +203,7 @@ describe('CallApp runtime references', () => {
     expect(exportSource).toContain('collectBlobRefs(s, referencedBlobTokens)');
     expect(exportSource).toContain('await writeBlobsToZip(');
     expect(exportSource).toContain("metadata.cameraSnapshotExpired = true");
-    expect(exportSource).toContain("|| !!m.metadata?.cameraSnapshotRef");
+    expect(exportSource).toMatch(/\|\|\s*(?:!!)?\w+\.metadata\?\.cameraSnapshotRef\b/);
     expect(exportSource).toContain("companionAvatar: c.companionAvatar");
   });
 

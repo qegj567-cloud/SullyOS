@@ -18,7 +18,7 @@ import { canSynthesizeSpeech, stripTtsMarkupForDisplay, synthesizeSpeechDetailed
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS, voiceLanguageAnalyticsValue, voiceLanguagePromptLabel } from '../utils/voiceLanguage';
 import {
   startStt,
-  isSttSupported,
+  isAudioRecordingSupported,
   resolveSttProvider,
   isSttProviderConfigured,
   getSttProviderLabel,
@@ -579,7 +579,6 @@ const CallApp: React.FC = () => {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const sttSessionRef = useRef<SttSession | null>(null);
   const activeSttProvider = resolveSttProvider(apiConfig);
-  const sttSupported = useMemo(() => isSttSupported(apiConfig), [apiConfig]);
   const [audioUrl, setAudioUrl] = useState<string>('');
   const [traceId, setTraceId] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -1547,25 +1546,21 @@ const CallApp: React.FC = () => {
       trackEvent('切换语音输入', { action: 'stop' });
       return;
     }
-    if (!sttSupported) {
-      addToast('当前环境不支持语音输入，可在「设置 → 语音与写歌」配置 ElevenLabs / 鱼声 Fish / MiniMax Key', 'info');
+    if (!activeSttProvider) {
+      addToast('请先在「设置 → 语音与写歌」填写平台 Key，并选择通话语音转文字平台', 'info');
+      return;
+    }
+    if (!isAudioRecordingSupported()) {
+      addToast('当前环境不支持麦克风录音，请检查浏览器权限或使用 HTTPS 访问', 'info');
       return;
     }
     try {
       setIsListening(true);
       trackEvent('切换语音输入', { action: 'start' });
-      const providerAtStart = resolveSttProvider(apiConfig);
       sttSessionRef.current = await startStt(
         voiceLang === 'yue' ? 'yue' : 'zh-CN',
         {
-          onPartial: (t) => setDraftInput(t),
-          onFinal: (t) => {
-            if (providerAtStart === 'browser') {
-              setDraftInput(t);
-            } else {
-              setDraftInput(prev => (prev.trim() ? `${prev.trim()} ${t}` : t));
-            }
-          },
+          onFinal: (text) => setDraftInput(prev => prev.trim() ? `${prev.trim()} ${text}` : text),
           onTranscribing: (busy) => setIsTranscribing(busy),
           onError: (m) => { if (m) addToast(m, 'info'); },
           onEnd: () => { setIsListening(false); sttSessionRef.current = null; },
@@ -4099,9 +4094,7 @@ ${sentencePlan}`;
           {!sendingBusy && pendingCallRetryText && !draftInput.trim() && <div className="text-[10px] text-amber-200/70 mt-1 px-1">上一句话还没得到回复，点击重试即可继续</div>}
           {isListening && (
             <div className="text-[10px] text-white/45 mt-1 px-1 animate-pulse">
-              {activeSttProvider === 'browser'
-                ? '正在聆听，点麦克风结束'
-                : `正在录音（${getSttProviderLabel(activeSttProvider)}），说完再点一下麦克风转成文字`}
+              {`正在录音（${getSttProviderLabel(activeSttProvider)}），说完再点一下麦克风转成文字`}
             </div>
           )}
           {!isListening && isTranscribing && (
