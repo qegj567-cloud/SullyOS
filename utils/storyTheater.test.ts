@@ -132,13 +132,13 @@ describe('多人剧情记忆的人称与归属', () => {
 });
 
 describe('糯米机原生剧情预设边界', () => {
-    it('内置 V6.29 已经是精简的原生文档', () => {
+    it('内置 V6.30 已经是精简的原生文档', () => {
         const document = BUILTIN_NIGHT_SCREENING_PRESET.document;
         expect(document.schema).toBe('sullyos.story-preset');
         expect(document.version).toBe(1);
-        expect(document.name).toContain('V6.29');
-        expect(document.prompts).toHaveLength(122);
-        expect(document.prompts.filter(prompt => prompt.enabled)).toHaveLength(45);
+        expect(document.name).toContain('V6.30');
+        expect(document.prompts).toHaveLength(130);
+        expect(document.prompts.filter(prompt => prompt.enabled)).toHaveLength(53);
         const serialized = JSON.stringify(document);
         expect(serialized).not.toContain('prompt_order');
         expect(serialized).not.toContain('extensions');
@@ -205,47 +205,43 @@ describe('糯米机原生剧情预设边界', () => {
         }
     });
 
-    it('相处场景保留原有距离和余波选项，只发送启用的档位', () => {
+    it('相处场景保留原分区及默认档位，标题说明不进入默认请求', () => {
         const preset = BUILTIN_NIGHT_SCREENING_PRESET;
         const prompts = preset.document.prompts;
         const section = prompts.slice(prompts.findIndex(p => p.id === 'nmj-v64-section-intimacy-start'),
             prompts.findIndex(p => p.id === 'nmj-v64-section-intimacy-end') + 1);
-        expect(section).toHaveLength(11);
-        expect(section[0].name).toContain('相处场景');
-        expect(section.every(p => !p.enabled)).toBe(true);
-        expect(JSON.stringify(preset.document)).not.toContain('亲密');
-        const groups = STORY_PRESET_SIMPLE_CHOICES.filter(choice => choice.label.startsWith('相处场景'));
-        expect(groups).toHaveLength(2);
-        const send = (document: typeof preset.document) => compileStoryPreset({ preset: { ...preset, document },
-            userName: '甲', characterNames: ['乙'], slots: { actors: '乙', persona: '甲', scenario: '重逢', worldBefore: '', worldAfter: '' },
-        }).messages.map(m => m.content).join('\n');
-        const defaultText = send(preset.document);
-        for (const p of section.filter(p => p.content)) expect(defaultText).not.toContain(p.content);
-        for (const group of groups) {
-            for (const option of group.options.filter(option => option.id)) {
-                const selected = applyStoryPresetChoice(preset.document, group.ids, option.id);
-                const sent = send(selected);
-                expect(sent).not.toContain(group.hint);
-                for (const p of section.filter(p => p.content)) expect(sent.includes(p.content)).toBe(p.id === option.id);
-                expect(send(applyStoryPresetChoice(selected, group.ids))).toBe(defaultText);
-            }
-        }
+        expect(section).toHaveLength(19);
+        expect(section[0]).toMatchObject({ enabled: false, content: '本分区的相处场景仅适用于所有参与角色均已成年的情形。' });
+        expect(section[0].name).toContain('↓相处场景');
+        expect(section.find(p => p.id.endsWith('custom-a'))?.name).toContain('相处自填 A');
+        expect(section.find(p => p.id.endsWith('custom-b'))?.name).toContain('相处自填 B');
+        expect(prompts.some(p => p.name.includes('亲密'))).toBe(false);
+        expect(section.filter(p => p.enabled).map(p => p.id)).toEqual([
+            'nmj-v69-intimacy-control', 'nmj-v610-intimacy-follow-through',
+            'nmj-v69-intimacy-contact-note', 'nmj-v69-intimacy-contact-l1',
+            'nmj-v69-intimacy-camera-note', 'nmj-v69-intimacy-camera-m1',
+            'nmj-v69-intimacy-aftermath-note', 'nmj-v69-intimacy-aftermath-a1',
+        ]);
+        const { messages } = compileStoryPreset({ preset, userName: '甲', characterNames: ['乙'],
+            slots: { actors: '乙', persona: '甲', scenario: '重逢', worldBefore: '', worldAfter: '' } });
+        const text = messages.map(message => message.content).join('\n');
+        expect(text).toContain('不让人物逐拍复核。');
+        expect(text).not.toContain('青涩气质');
+        expect(text).not.toContain(section[0].content);
     });
 
     it('本地快照独立于默认预设，历史内置条目的校园例外不会发给模型', () => {
         const preset = BUILTIN_NIGHT_SCREENING_PRESET;
-        const legacy = { ...preset.document, prompts: [...preset.document.prompts, {
-            id: 'nmj-v69-intimacy-control', name: '旧模块', role: 'system' as const, enabled: true, content: '旧场景设置，也不把校园、制服、同学关系或青涩气质作为例外。',
-        }] };
+        const legacy = { ...preset.document, prompts: preset.document.prompts.map(p => p.id === 'nmj-v69-intimacy-control'
+            ? { ...p, content: '旧场景设置，也不把校园、制服、同学关系或青涩气质作为例外。' } : p) };
         const document = resolveStoryPresetDocument(preset, legacy);
-        expect(preset.document.prompts.some(prompt => prompt.id === 'nmj-v69-intimacy-control')).toBe(false);
         const { messages } = compileStoryPreset({ preset: { ...preset, document }, userName: '甲', characterNames: ['乙'],
             slots: { actors: '乙', persona: '甲', scenario: '重逢', worldBefore: '', worldAfter: '' } });
         const text = messages.map(message => message.content).join('\n');
         expect(text).toContain('重逢');
         expect(text).toContain('旧场景设置。');
         expect(text).not.toContain('青涩气质');
-        expect(legacy.prompts.at(-1)?.content).toContain('青涩气质');
+        expect(legacy.prompts.find(p => p.id === 'nmj-v69-intimacy-control')?.content).toContain('青涩气质');
     });
 
     it('只导入 sullyos.story-preset 并归一化参数', () => {
@@ -630,7 +626,7 @@ describe('手机端预设分层', () => {
         expect(theater?.ids).toContain('nmj-v6-side-channel-wrong-reel');
     });
 
-    it('把 V6.29 合并为九个大区并锁定角色与世界', () => {
+    it('把 V6.30 合并为九个大区并锁定角色与世界', () => {
         const groups = getStoryPresetPromptGroups(BUILTIN_NIGHT_SCREENING_PRESET.document);
         expect(groups.map(group => group.key)).toEqual(['startup', 'input', 'sources', 'story', 'tone', 'camera', 'output', 'extras', 'exit']);
         expect(groups.find(group => group.key === 'sources')?.protected).toBe(true);
