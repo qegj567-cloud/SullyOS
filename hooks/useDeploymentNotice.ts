@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { acceptDeploymentNotice, hasAcceptedDeploymentNotice } from '../utils/deploymentNotice';
-import { detectDeploymentSource, type DeploymentSource } from '../utils/deploymentSource';
+import { getDeploymentSource, type DeploymentSource } from '../utils/deploymentSource';
 
 export function useDeploymentNotice() {
   const [accepted, setAccepted] = useState(hasAcceptedDeploymentNotice);
@@ -9,7 +9,7 @@ export function useDeploymentNotice() {
   useEffect(() => {
     if (accepted) return;
     let cancelled = false;
-    void detectDeploymentSource(window.location.href).then(result => {
+    void getDeploymentSource().then(result => {
       if (!cancelled) setSource(result);
     });
     return () => { cancelled = true; };

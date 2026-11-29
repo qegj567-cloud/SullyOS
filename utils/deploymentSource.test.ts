@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Capacitor } from '@capacitor/core';
 import { getInstalledAndroidAppInfo } from './androidAppUpdate';
-import { classifyAndroidDeployment, classifyWebDeployment, detectDeploymentSource } from './deploymentSource';
+import { getInstalledIosAppInfo } from './iosAppIdentity';
+import {
+  classifyAndroidDeployment, classifyIosDeployment, classifyWebDeployment, detectDeploymentSource, getDeploymentSource,
+} from './deploymentSource';
 
 vi.mock('@capacitor/core', () => ({ Capacitor: {
   isNativePlatform: vi.fn(() => false), getPlatform: vi.fn(() => 'web'),
   isPluginAvailable: vi.fn(() => true),
 } }));
 vi.mock('./androidAppUpdate', () => ({ getInstalledAndroidAppInfo: vi.fn() }));
+vi.mock('./iosAppIdentity', () => ({ getInstalledIosAppInfo: vi.fn() }));
 
 const officialApk = {
   packageName: 'com.aetheros.simulator', versionCode: 30511, versionName: '3.5.11',
@@ -70,4 +74,54 @@ it('handles missing, failed and hanging native identity bridges without blocking
 it('keeps ordinary browser localhost unknown and official web pages official', async () => {
   expect(await detectDeploymentSource('http://localhost:5173/')).toBe('unknown');
   expect(await detectDeploymentSource('https://friedsully.com/')).toBe('official');
+});
+
+describe('iOS deployment identity', () => {
+  const team = 'ABCDE12345';
+  const officialIpa = { bundleId: 'com.friedsully.os', teamId: team };
+  const registered = new Set([team]);
+
+  it('requires both the bundle id and a registered signing team', () => {
+    expect(classifyIosDeployment(officialIpa, registered)).toBe('official');
+    expect(classifyIosDeployment({ ...officialIpa, bundleId: 'com.other.app' }, registered)).toBe('unofficial');
+    expect(classifyIosDeployment({ ...officialIpa, teamId: 'ZZZZZ99999' }, registered)).toBe('unofficial');
+  });
+
+  it('treats every package as unofficial while no official team is registered', () => {
+    expect(classifyIosDeployment(officialIpa)).toBe('unofficial');
+  });
+
+  it.each([
+    ['simulator / unsigned (empty team)', { ...officialIpa, teamId: '' }],
+    ['malformed team', { ...officialIpa, teamId: 'abcde12345' }],
+    ['missing team', { bundleId: 'com.friedsully.os' }],
+    ['missing bundle id', { teamId: team }],
+    ['null', null],
+  ])('cannot confirm: %s', (_label, info) => {
+    expect(classifyIosDeployment(info, registered)).toBe('unknown');
+  });
+
+  it('reads the iOS plugin, falls back to unknown on failure, and is not fooled by the WebView hostname', async () => {
+    vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+    vi.mocked(Capacitor.getPlatform).mockReturnValue('ios');
+    vi.mocked(getInstalledIosAppInfo).mockResolvedValue(officialIpa);
+    // 官方团队编号还没登记，正确签名的包也只能是非官方。
+    expect(await detectDeploymentSource('https://friedsully.com/')).toBe('unofficial');
+    expect(Capacitor.isPluginAvailable).toHaveBeenCalledWith('AppIdentity');
+    vi.mocked(getInstalledIosAppInfo).mockRejectedValue(new Error('old build'));
+    expect(await detectDeploymentSource('capacitor://localhost/')).toBe('unknown');
+    vi.mocked(Capacitor.isPluginAvailable).mockReturnValue(false);
+    expect(await detectDeploymentSource('capacitor://localhost/')).toBe('unknown');
+  });
+});
+
+it('reads the native identity once per launch for every caller of getDeploymentSource', async () => {
+  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+  vi.mocked(Capacitor.getPlatform).mockReturnValue('android');
+  vi.mocked(getInstalledAndroidAppInfo).mockResolvedValue(officialApk);
+  const first = getDeploymentSource();
+  expect(getDeploymentSource()).toBe(first);
+  expect(await first).toBe('official');
+  expect(await getDeploymentSource()).toBe('official');
+  expect(getInstalledAndroidAppInfo).toHaveBeenCalledTimes(1);
 });

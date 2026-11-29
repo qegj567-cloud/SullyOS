@@ -4,7 +4,7 @@
  * 这个文件是「会往外发什么」的唯一出口——想知道 SullyOS 到底上报了什么，
  * 读这一个文件加上全仓库对 trackEvent 的调用就够了，没有别的通道。
  *
- * 四条硬约束，改之前先读完：
+ * 六条硬约束，改之前先读完：
  *
  *   1. 只上报「哪个页面被打开了 / 哪个功能被用了一次」，外加一组页面加载快慢的数值
  *      （LCP / INP / CLS / FCP / TTFB，浏览器自己测出来的毫秒数，跟页面内容无关）。
@@ -25,18 +25,25 @@
  *      开关关着就返回空、当场不发。性能指标是 tracker 自己在页面隐藏时发的，
  *      不走 trackEvent，没有这道闸门的话，会话中途关掉开关拦不住它。
  *
- *   5. 要先看告知弹窗的设备（新安装，以及原生安装包），点掉弹窗之前一条都不发。
+ *   5. 要先看告知弹窗的设备（新安装，以及官方原生安装包），点掉弹窗之前一条都不发。
+ *
+ *   6. 原生安装包只有被识别为官方包（utils/deploymentSource.ts 判为 official）才上报。
+ *      非官方和无法确认的包一个请求都不发、不弹告知弹窗、不写告知状态。统计地址随
+ *      .env.capacitor 提交在仓库里，自行构建或重新签名的包不该把数据发到官方统计。
+ *      识别是异步的，结果出来之前的事件只在内存里排队，不是官方就整队丢掉。
+ *      网页版不按来源限制，见 isLocalHostname 的说明。
  *
  * 另外刻意关掉了 umami 自动发的页面访问（data-auto-pageview="false"），改成由本模块
  * 显式发一次。tracker 自己会往外发的就只剩性能指标那一条，其余全部经过 trackEvent，
  * 审计时看这一个函数加它的调用点就够。
  *
- * 原生安装包（iOS / 安卓）不加载远程脚本，由本模块直接向同一个收集接口发同样的事件，
+ * 官方原生安装包（iOS / 安卓）不加载远程脚本，由本模块直接向同一个收集接口发同样的事件，
  * 见 sendDirect。口径与网页版相同，只少页面性能那一条。
  */
 
 import { Capacitor } from '@capacitor/core';
 import { APP_VERSION_TAG } from './buildInfo';
+import { getDeploymentSource } from './deploymentSource';
 import { RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
 
 /** 统计标签：版本号那半截，canary 构建加后缀。取值只有这两种，同一版同一通道的人完全一样。 */
@@ -114,7 +121,8 @@ export function setAnalyticsEnabled(enabled: boolean): void {
 
 /** 统计功能在这次构建里是否可用（用来决定设置页要不要显示这个开关）。 */
 export function isAnalyticsConfigured(): boolean {
-  return Boolean(SCRIPT_URL && WEBSITE_ID);
+  // 识别为非官方的原生安装包不上报（文件头第 6 条），开关在那里没有意义，一并不显示。
+  return Boolean(SCRIPT_URL && WEBSITE_ID) && nativeOfficial !== false;
 }
 
 /**
@@ -179,6 +187,20 @@ function nativeHostname(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+// ===== 原生安装包的来源 =====
+
+/** 原生安装包是不是官方包。null 是还没识别完；只有 true 才上报，见文件头第 6 条。 */
+let nativeOfficial: boolean | null = null;
+let nativeSourceCheck: Promise<void> | undefined;
+
+/**
+ * 「要不要弹告知弹窗」什么时候问得出准话：网页版启动时就知道，原生安装包要等来源识别完。
+ * 界面等它兑现后再问一次 shouldShowAnalyticsNotice。
+ */
+export function whenAnalyticsNoticeResolved(): Promise<void> {
+  return nativeSourceCheck ?? Promise.resolve();
 }
 
 // ===== 告知弹窗 =====
@@ -298,6 +320,7 @@ let loadAttempted = false;
  * 用户关掉开关时整队清空。设上限是因为加载卡住时不该无限攒。
  *
  * 等告知弹窗的那段时间用的也是这个队列：点了参与才开始发，点了关闭整队丢掉。
+ * 原生安装包识别来源的那段时间同样先排在这里：是官方包才往下走，不是就整队丢掉。
  */
 let pendingEvents: Array<[string, Record<string, string | number | boolean> | undefined]> | null = null;
 const MAX_PENDING_EVENTS = 50;
@@ -309,6 +332,7 @@ const MAX_PENDING_EVENTS = 50;
  * 下面任意一条成立就直接返回，什么都不发也不创建 script 标签：
  *   - 构建时没配环境变量（自部署实例）
  *   - 本地开发 / 局域网真机调试（原生安装包的页面也在 localhost 上，但它是正式用户，不算）
+ *   - 原生安装包没被识别为官方包（识别完成前只排队，结果是官方时自己再走一遍这里）
  *   - 用户在设置里关掉了
  *   - 浏览器开了 DNT
  *   - 告知弹窗还没点
@@ -319,6 +343,17 @@ export function initAnalytics(): void {
   if (!isAnalyticsConfigured()) return;
   const native = nativeHostname();
   if (!native && isLocalHostname()) return;
+  if (native && nativeOfficial !== true) {
+    // 不是官方的包到此为止：不发请求、不判告知状态、不往本地写任何东西。
+    if (nativeOfficial === false) return;
+    if (isAnalyticsEnabled() && !hasDoNotTrack()) pendingEvents ??= [];
+    nativeSourceCheck ??= getDeploymentSource().then((source) => {
+      nativeOfficial = source === 'official';
+      if (nativeOfficial) initAnalytics();
+      else pendingEvents = null;
+    });
+    return;
+  }
   // 排在开关和 DNT 前面：新安装的人就算这次因为它们不发，pending 也要先记下，
   // 否则以后打开开关时会被当成老用户，不告知就开始上报。
   noticePending ??= resolveNoticePending(Boolean(native));
@@ -422,7 +457,7 @@ export function trackEvent(
     window.umami.track(name, data);
     return;
   }
-  // 脚本还在路上、或者在等告知弹窗，就先排队；没在加载（没配、关着、DNT、本地开发、加载失败）时队列是 null，照旧空调用。
+  // 脚本还在路上、在等告知弹窗、或者原生安装包还在识别来源，就先排队；没在加载（没配、关着、DNT、本地开发、加载失败）时队列是 null，照旧空调用。
   if (pendingEvents && pendingEvents.length < MAX_PENDING_EVENTS) {
     pendingEvents.push([name, data]);
   }

@@ -24,6 +24,16 @@ vi.mock('@capacitor/core', () => ({
     },
 }));
 
+/** 原生安装包的来源识别结果。默认官方，「非官方安装包」那组自己换。 */
+const deployment = vi.hoisted(() => ({
+    source: 'official' as 'official' | 'unofficial' | 'unknown',
+    /** 非空时识别结果由用例手动给出，用来测识别完成之前的那段时间。 */
+    pending: null as null | Promise<'official' | 'unofficial' | 'unknown'>,
+}));
+vi.mock('./deploymentSource', () => ({
+    getDeploymentSource: () => deployment.pending ?? Promise.resolve(deployment.source),
+}));
+
 /** 规模上报的基线参数，用例只覆盖自己关心的那一项。 */
 const SCALE = {
     characterCount: 1,
@@ -133,6 +143,8 @@ beforeEach(() => {
     // 新安装和原生安装包的用例自己改。
     localStorage.setItem(DISCLAIMER_KEY, '1700000000000');
     native.platform = null;
+    deployment.source = 'official';
+    deployment.pending = null;
     installFakeDom();
 });
 
@@ -849,6 +861,7 @@ describe('原生安装包直发', () => {
         nativeDevice('ios');
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         a.trackEvent('打开见面', { 模式: '剧情' });
 
         expect(appended).toHaveLength(0);
@@ -863,6 +876,7 @@ describe('原生安装包直发', () => {
         nativeDevice('ios');
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
 
         expect(sent[0].init.method).toBe('POST');
         expect(sent[0].init.keepalive).toBe(true);
@@ -891,6 +905,7 @@ describe('原生安装包直发', () => {
         nativeDevice('android');
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         expect(sent[0].body.payload.hostname).toBe('sullyos-android');
         expect(sent[0].init.headers['x-umami-hostname']).toBe('sullyos-android');
     });
@@ -906,6 +921,7 @@ describe('原生安装包直发', () => {
         };
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
 
         expect(sent[0].body.payload.url).toBe('/index.html');
         expect(JSON.stringify(sent[0].body)).not.toContain('POISON');
@@ -915,6 +931,7 @@ describe('原生安装包直发', () => {
         nativeDevice('ios');
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         await settle();
         a.trackEvent('打开见面');
 
@@ -928,6 +945,7 @@ describe('原生安装包直发', () => {
         sendReply = async () => ({ disabled: true });
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         await settle();
         a.trackEvent('打开见面');
         expect(sent).toHaveLength(1);
@@ -942,6 +960,7 @@ describe('原生安装包直发', () => {
         try {
             sendReply = () => Promise.reject(new TypeError('Failed to fetch'));
             expect(() => a.initAnalytics()).not.toThrow();
+            await a.whenAnalyticsNoticeResolved();
             define('fetch', () => ({ then: () => { throw new Error('boom'); } }));
             expect(() => a.trackEvent('打开见面')).not.toThrow();
             define('fetch', () => { throw new Error('fetch 不可用'); });
@@ -958,6 +977,7 @@ describe('原生安装包直发', () => {
         const a = await loadModule(true);
         a.setAnalyticsEnabled(false);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         a.trackEvent('打开见面');
         expect(sent).toHaveLength(0);
         expect(appended).toHaveLength(0);
@@ -967,6 +987,7 @@ describe('原生安装包直发', () => {
         nativeDevice('android');
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         expect(sent).toHaveLength(1);
 
         a.setAnalyticsEnabled(false);
@@ -978,6 +999,7 @@ describe('原生安装包直发', () => {
         nativeDevice('ios', { doNotTrack: '1' });
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         a.trackEvent('打开见面');
         expect(sent).toHaveLength(0);
         expect(appended).toHaveLength(0);
@@ -987,6 +1009,7 @@ describe('原生安装包直发', () => {
         nativeDevice('ios', { noticed: false });
         const a = await loadModule(false);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         a.trackEvent('打开见面');
         expect(sent).toHaveLength(0);
         expect(a.shouldShowAnalyticsNotice()).toBe(false);
@@ -1015,6 +1038,87 @@ describe('原生安装包直发', () => {
 });
 
 /**
+ * 统计地址随 .env.capacitor 提交在仓库里，自行构建或重新签名的安装包也拿得到。
+ * 这一组钉的是：只有识别为官方的原生安装包才上报，其余一个请求都不发、不弹告知、不写告知状态。
+ */
+describe('非官方安装包', () => {
+    function nativeDevice(platform: 'ios' | 'android', opts: { noticed?: boolean } = {}) {
+        native.platform = platform;
+        installFakeDom({ hostname: 'localhost' });
+        if (opts.noticed) localStorage.setItem(NOTICE_KEY, 'done');
+    }
+
+    it.each([
+        ['ios', 'unofficial'], ['ios', 'unknown'], ['android', 'unofficial'], ['android', 'unknown'],
+    ] as const)('%s 包判为 %s：不发请求、不弹告知、不写告知状态', async (platform, source) => {
+        nativeDevice(platform);
+        deployment.source = source;
+        const a = await loadModule(true);
+        a.initAnalytics();
+        a.trackEvent('打开见面');
+        await a.whenAnalyticsNoticeResolved();
+        a.trackEvent('打开记忆宫殿');
+        await settle();
+
+        expect(sent).toHaveLength(0);
+        expect(appended).toHaveLength(0);
+        expect(a.shouldShowAnalyticsNotice()).toBe(false);
+        expect(localStorage.getItem(NOTICE_KEY)).toBeNull();
+    });
+
+    it('点过告知弹窗的设备换成非官方包，照样一条都不发', async () => {
+        nativeDevice('ios', { noticed: true });
+        deployment.source = 'unofficial';
+        const a = await loadModule(true);
+        a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
+        a.trackEvent('打开见面');
+        expect(sent).toHaveLength(0);
+    });
+
+    it('识别完成之前不弹告知、不发；识别为官方后才弹，点了参与再补发排着的事件', async () => {
+        nativeDevice('ios');
+        let finish!: (source: 'official') => void;
+        deployment.pending = new Promise(resolve => { finish = resolve; });
+        const a = await loadModule(true);
+        a.initAnalytics();
+        a.trackEvent('打开见面');
+        await settle();
+        expect(a.shouldShowAnalyticsNotice()).toBe(false);
+        expect(sent).toHaveLength(0);
+
+        finish('official');
+        await a.whenAnalyticsNoticeResolved();
+        expect(a.shouldShowAnalyticsNotice()).toBe(true);
+        expect(sent).toHaveLength(0);
+
+        a.answerAnalyticsNotice(true);
+        expect(sent.map(r => r.body.payload.name)).toEqual([undefined, '打开见面']);
+    });
+
+    it('识别完成之前排着的事件，结果不是官方就整队丢掉', async () => {
+        nativeDevice('android', { noticed: true });
+        let finish!: (source: 'unknown') => void;
+        deployment.pending = new Promise(resolve => { finish = resolve; });
+        const a = await loadModule(true);
+        a.initAnalytics();
+        a.trackEvent('打开见面');
+        finish('unknown');
+        await a.whenAnalyticsNoticeResolved();
+        a.trackEvent('打开记忆宫殿');
+        await settle();
+        expect(sent).toHaveLength(0);
+    });
+
+    it('网页版不看来源识别：非官方域名照旧加载脚本', async () => {
+        deployment.source = 'unofficial';
+        const a = await loadModule(true);
+        a.initAnalytics();
+        expect(appended).toHaveLength(1);
+    });
+});
+
+/**
  * 首次告知弹窗：需要看到弹窗的人，点掉之前一条都不能发。
  * 需要看的是新安装（所有平台）和原生安装包的老用户；一直在用网页版的老用户不弹。
  */
@@ -1036,6 +1140,7 @@ describe('首次告知弹窗', () => {
         nativeOldUser();
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         a.trackEvent('数据规模', { 角色数: '1-3' });
         a.trackEvent('打开见面');
 
@@ -1048,6 +1153,7 @@ describe('首次告知弹窗', () => {
         nativeOldUser('android');
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         a.trackEvent('数据规模', { 角色数: '1-3' });
 
         a.answerAnalyticsNotice(true);
@@ -1063,6 +1169,7 @@ describe('首次告知弹窗', () => {
         nativeOldUser();
         const a = await loadModule(true);
         a.initAnalytics();
+        await a.whenAnalyticsNoticeResolved();
         a.trackEvent('打开见面');
 
         a.answerAnalyticsNotice(false);
@@ -1078,11 +1185,13 @@ describe('首次告知弹窗', () => {
         nativeOldUser();
         const first = await loadModule(true);
         first.initAnalytics();
+        await first.whenAnalyticsNoticeResolved();
         first.answerAnalyticsNotice(true);
         sent = [];
 
         const second = await loadModule(true);
         second.initAnalytics();
+        await second.whenAnalyticsNoticeResolved();
         expect(second.shouldShowAnalyticsNotice()).toBe(false);
         expect(sent).toHaveLength(1);
     });
