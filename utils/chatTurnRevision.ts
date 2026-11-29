@@ -1,3 +1,4 @@
+import { deleteMessageVoice } from './messageVoiceStorage';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
 import type { Message } from '../types';
 import { openDB } from './db';
@@ -115,7 +116,7 @@ function commitTurn(db: IDBDatabase, preview: TurnPreview): Promise<number[]> {
                         const bubble = bubbles[index];
                         if (!bubble || row.content !== bubble.content || row.type !== bubble.type || preview.mode === 'reroll') {
                             changed.push(row.id);
-                            assets.delete(`voice_msg_${row.id}`);
+                            deleteMessageVoice(assets, row.id);
                             deleteLinkedSecretNotes(store, row);
                         }
                         // Pending work (e.g. a secret note) addresses the old reply by message ID.

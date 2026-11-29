@@ -2221,7 +2221,7 @@ Added current furniture names and character action targets, model social executi
 - 最终生产构建通过（5m34s）；游戏 skill 客户端复验四人场景，tmp/home-romance-game/shot-0.png 已目视检查，无错误报告。
 
 2026-10-28 — Meshy hamster/jellyfish and pet wardrobe
-- User requested matching pet reference images, actual Meshy 3D generation, removable Halloween hats; later requested a rounder hamster and no mouth on jellyfish. Built-in image_gen references and two successful Meshy tasks retained in art/pets/halloween-2026 (40 credits).
+- User requested matching pet reference images, actual Meshy 3D generation, removable Halloween hats; later requested a rounder hamster and no mouth on jellyfish. During the workflow review, we updated the asset notes to include the author’s hand-drawn sketches. Codex used image_gen to refine the hamster and jellyfish references for Meshy. The two successful tasks are recorded in art/pets/halloween-2026 (40 credits).
 - Added nine-species catalog with eight palettes each; capacity stays seven. Hamster shortened to 52% source depth; jellyfish mouth removed, clean geometry color bands. Shared pet wardrobe equips witch/pumpkin hats, persists per pet, updates portraits, supports restore/removal undo.
 - Browser verification: all nine species with both hats, mobile wardrobe, actual equip/reload/color/remove/undo passed without console errors. Existing 30 pet tests passed before final asset constraints; final checks underway.
 - Final verification: 31 pet tests passed; isolated Vite build including Home3DView passed (existing chunk/eval warnings). Browser wardrobe flow and both hat galleries passed, no console errors; deterministic skill client final screenshots verified. No publish, no API credential stored.

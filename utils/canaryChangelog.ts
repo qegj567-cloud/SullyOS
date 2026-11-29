@@ -15,6 +15,12 @@ export interface CanaryChangelogDay {
 
 export const CANARY_CHANGELOG: CanaryChangelogDay[] = [
   {
+    date: '2026-11-29',
+    items: [
+      '私聊回听直接读取已保存的录音，减少重复写入。删除或改写消息后，其他消息或收藏里的录音仍可回听。',
+    ],
+  },
+  {
     date: '2026-11-28',
     items: [
       'API 字段改为离开输入框才保存，打字和停顿不触发同步；下拉选定保存一次。',
