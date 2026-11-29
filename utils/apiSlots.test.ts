@@ -16,7 +16,8 @@ import {
 } from './apiSlots';
 import * as analyticsMod from './analytics';
 import { pickMigratedGlobalEmotionApi } from './apiSlotSync';
-import { trackApiConnectionTest, trackApiSlotCommit } from './apiSlotAnalytics';
+import { trackApiConnectionTest, trackApiSlotCommit, trackQuickPreset } from './apiSlotAnalytics';
+import { mergeApiConfigUpdate } from './apiConfigNormalize';
 
 const makePreset = (overrides: Partial<ApiPreset> & { config?: Partial<APIConfig> } = {}): ApiPreset => ({
   id: overrides.id ?? 'preset-claude',
@@ -248,6 +249,7 @@ describe('apiSlots 预设引用、快照指纹与自动保存校验', () => {
   it('统计埋点白名单防泄漏：任何毒药字符串均无法进入上报载荷', () => {
     const spy = vi.spyOn(analyticsMod, 'trackEvent').mockImplementation(() => {});
     const poison = 'sk-poison-secret-https://private.host.internal/char-name';
+    trackQuickPreset(poison as any);
     trackApiSlotCommit({
       slot: poison as any,
       mode: '绑定预设',
@@ -272,4 +274,10 @@ describe('apiSlots 预设引用、快照指纹与自动保存校验', () => {
     spy.mockRestore();
   });
 
+});
+it('切回没有接口类型的旧预设时，恢复 OpenAI 协议并保持指纹绑定', () => {
+  const legacy = { id: 'legacy', name: '旧预设', config: { baseUrl: 'https://legacy.test/v1', apiKey: 'fixture', model: 'demo' } };
+  const next = mergeApiConfigUpdate(makePreset().config, slotFromPreset(legacy));
+  expect(next.apiType).toBe('openai');
+  expect(inspectSlotPresetBinding(next, [legacy]).status).toBe('bound');
 });

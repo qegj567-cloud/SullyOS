@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { applyApiSecret, editApiText, readApiSecret } from '../../test/helpers/apiField';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -38,14 +39,11 @@ it('only uses the saved domestic MiniMax key after an explicit sample test at th
     expect(save).toHaveBeenLastCalledWith(api.companionVideoApi);
     save.mockClear();
     const address = host.querySelector<HTMLInputElement>('[aria-label="视频 API Base URL"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address, 'https://custom.test/v1');
-      address.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    editApiText(address, 'https://custom.test/v1');
     expect(button().disabled).toBe(false); expect(save).not.toHaveBeenCalled();
     await act(async () => button().click());
     expect(testCompanionVideo).toHaveBeenLastCalledWith(expect.objectContaining({ baseUrl: 'https://custom.test/v1', apiKey: '' }), expect.any(AbortSignal), expect.any(Function));
-    expect(host.querySelector<HTMLInputElement>('[aria-label="视频 API Key"]')?.value).toBe('');
+    expect(readApiSecret(host.querySelector<HTMLInputElement>('[aria-label="视频 API Key"]')!)).toBe('');
   } finally { act(() => root.unmount()); host.remove(); vi.clearAllMocks(); }
 });
 it.each([
@@ -78,7 +76,7 @@ it('configures Doubao STT separately, keeps a saved key hidden and supplies dire
     function Settings() { return React.createElement(DoubaoSpeechSettings, { form: useDoubaoSpeechDraft(api.companionStt), save: saveStt }); }
     await act(async () => root.render(React.createElement(Settings)));
     const key = host.querySelector<HTMLInputElement>('[aria-label="豆包语音 API Key"]')!;
-    expect(key.type).toBe('password'); expect(key.value).toBe('');
+    expect(key.hasAttribute('data-api-secret')).toBe(true); expect(readApiSecret(key)).toBe('');
     expect(host.textContent).not.toMatch(/speech-secret|chat-secret/);
     expect(host.querySelector('a[href="https://console.volcengine.com/speech/new/overview"]')).toBeTruthy();
     expect(host.querySelector('a[href*="speech/new/setting/apikeys"]')).toBeTruthy();
@@ -89,12 +87,9 @@ it('configures Doubao STT separately, keeps a saved key hidden and supplies dire
     });
     const submit = async () => act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === '保存并使用豆包')!.click());
     await submit(); expect(saveStt).toHaveBeenLastCalledWith({ provider: 'doubao', apiKey: 'speech-secret', resourceId: 'volc.seedasr.sauc.concurrent' });
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(key, ' new-speech-key ');
-      key.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    applyApiSecret(key, ' new-speech-key ');
     await submit(); expect(saveStt).toHaveBeenLastCalledWith(expect.objectContaining({ apiKey: 'new-speech-key' }));
-    expect(key.value).toBe(''); expect(JSON.stringify(api)).toBe(snapshot);
+    expect(readApiSecret(key)).toBe(''); expect(JSON.stringify(api)).toBe(snapshot);
     await act(async () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
     const remove = [...host.querySelectorAll('button')].find(button => button.textContent === '确认移除豆包 Key')!;
     await act(async () => remove.click());
@@ -153,12 +148,12 @@ it('saves a separate video endpoint and does not reuse a stored key after its UR
     expect(changeImageMode).toHaveBeenCalledWith('direct'); expect(saveVideoApi).not.toHaveBeenCalled();
     await act(async () => root.render(React.createElement(CompanionVideoSettings, { api, saveVideoApi })));
     const key = host.querySelector<HTMLInputElement>('[aria-label="视频 API Key"]')!;
-    expect(key.value).toBe(''); expect(key.type).toBe('password');
+    expect(readApiSecret(key)).toBe(''); expect(key.hasAttribute('data-api-secret')).toBe(true);
     expect(host.textContent).not.toContain('old-video-secret');
 
     await act(async () => {
       const url = host.querySelector<HTMLInputElement>('[aria-label="视频 API Base URL"]')!;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(url, 'https://new-video.test/v1');
+      url.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(url, 'https://new-video.test/v1');
       url.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
@@ -171,11 +166,11 @@ it('switches provider drafts without carrying keys and accepts an explicitly con
   const host = document.createElement('div'), root = createRoot(host); document.body.append(host);
   const saveVideoApi = vi.fn();
   const api = { baseUrl: '', model: '', apiKey: '', companionVideoApi: { provider: 'doubao', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'selected-model', apiKey: 'old-secret' } } as any;
-  const fill = async (label: string, value: string) => act(async () => {
-    const input = host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const fill = (label: string, value: string) => {
+    const field = host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+    if (field.matches('[data-api-secret]')) applyApiSecret(field, value);
+    else editApiText(field, value);
+  };
   const select = async (value: string) => act(async () => {
     host.querySelector<HTMLInputElement>(`.call-choice input[value="${value}"]`)!.click();
   });
@@ -185,7 +180,7 @@ it('switches provider drafts without carrying keys and accepts an explicitly con
     await fill('视频 API Key', 'draft-secret');
     await select('minimax');
     expect(saveVideoApi).not.toHaveBeenCalled();
-    expect(host.querySelector<HTMLInputElement>('[aria-label="视频 API Key"]')!.value).toBe('');
+    expect(readApiSecret(host.querySelector<HTMLInputElement>('[aria-label="视频 API Key"]')!)).toBe('');
     expect(host.querySelector<HTMLInputElement>('[aria-label="视频模型 ID"]')!.value).toBe('MiniMax-M3.1-Flash');
     expect(host.querySelector('a[href="https://platform.minimax.cn/console/keys"]')).toBeTruthy();
     await submit();

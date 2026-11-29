@@ -58,7 +58,8 @@ export function slotFromPreset(preset: ApiPreset): DialogueApiConfig {
   const c = normalized.config;
   const base: DialogueApiConfig = {
     baseUrl: c.baseUrl,
-    ...(c.apiType ? { apiType: c.apiType } : {}),
+    // An older preset without apiType uses OpenAI. A merge must not retain the previous provider's protocol.
+    apiType: llmApiType(c),
     apiKey: c.apiKey,
     model: c.model,
     ...(typeof c.stream === 'boolean' ? { stream: c.stream } : {}),

@@ -1,3 +1,4 @@
+import { ApiInput, ApiSecretInput } from '../settings/ApiInput';
 import { CallChoice } from '../call/CallChoice';
 import React, { useRef, useState } from 'react';
 import { ArrowUpRight } from '@phosphor-icons/react';
@@ -42,13 +43,13 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
     {blocked && <p role="note">这个官方入口需要自行配置跨域地址。开镜头时仅在本机预览。</p>}
     {!blocked && provider === 'doubao' && <small>使用普通方舟 Key，费用单独计算。</small>}
     {provider === 'custom' && <small>视频和专用 Key 会发送到你填写的地址。</small>}
-    <label>视频 API Key<input aria-label="视频 API Key" type="password" autoComplete="off" value={key} onChange={event => { setKey(event.target.value); setMessage(''); }}
+    <label>视频 API Key<ApiSecretInput aria-label="视频 API Key" value={key} onApply={next => { setKey(next); setMessage(''); }}
       placeholder={useSharedKey ? '已沿用设置中同地区的 MiniMax Key' : config?.apiKey && sameEndpoint && !clearKey ? '已保存，留空保留原 Key' : '粘贴视频服务的 Key'}/></label>
     {!blocked && provider !== 'custom' && !useSharedKey && <ExternalLink href={guide.keys}>获取视频模型 Key</ExternalLink>}
     {config?.apiKey && sameEndpoint && <label className="companion-image-choice"><input type="checkbox" checked={clearKey} onChange={event => setClearKey(event.target.checked)}/>保存时移除视频专用 Key</label>}
     <details open={showEndpoint} onToggle={event => setShowEndpoint(event.currentTarget.open)}><summary>模型与接口地址</summary>
-      <label>视频 API Base URL<input aria-label="视频 API Base URL" type="url" required value={baseUrl} onChange={event => { setBaseUrl(event.target.value); setKey(''); setClearKey(true); }} placeholder="https://…/v1"/></label>
-      <label>视频模型 ID<input aria-label="视频模型 ID" required value={model} onChange={event => setModel(event.target.value)}/></label>
+      <label>视频 API Base URL<ApiInput aria-label="视频 API Base URL" type="url" required value={baseUrl} onChange={event => { setBaseUrl(event.target.value); setKey(''); setClearKey(true); }} placeholder="https://…/v1"/></label>
+      <label>视频模型 ID<ApiInput aria-label="视频模型 ID" required value={model} onChange={event => setModel(event.target.value)}/></label>
       <small>{companionVideoRouteLabel(draft)}</small>
     </details>
     <p>开镜头后，每段约 8 秒的视频会直发所选地址。</p>

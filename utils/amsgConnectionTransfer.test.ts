@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { applyApiSecret, editApiText, readApiSecret } from '../test/helpers/apiField';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -27,8 +28,8 @@ async function click(text: string) {
 }
 async function fill(selector: string, value: string) {
   const field = host.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement;
-  const proto = field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value); field.dispatchEvent(new Event('input', { bubbles: true })); });
+  if (field.matches('[data-api-secret]')) applyApiSecret(field, value);
+  else editApiText(field, value);
 }
 async function preview() { await fill('textarea', createAmsgConnectionCode(original)); await click('读取连接码'); }
 
@@ -85,15 +86,15 @@ it('editing a custom domain to an invalid intermediate value does not crash or c
 });
 it('token discovery leaves credentials and subscriptions untouched and explains the next recovery step', async () => {
   vi.mocked(discoverAmsgBackends).mockResolvedValue({ backends: [{ account: { id: 'a', name: 'Personal' }, scriptName: 'sullyos-amsg', urls: ['https://custom.example.test'] }], warnings: [] });
-  await fill('input[type="password"]', 'fixture-cf-token'); await click('查找已有后台');
+  await fill('[data-api-secret]', 'fixture-cf-token'); await click('查找已有后台');
   expect(discoverAmsgBackends).toHaveBeenCalledWith('fixture-cf-token', 'sullyos-amsg');
-  expect(host.querySelector('input[type="password"]')).toBeNull();
+  expect(host.querySelector('[data-api-secret]')).toBeNull();
   expect(host.textContent).toContain('找到 1 个已有后台');
   await click('用连接码接回');
   expect(host.querySelector('textarea')).not.toBeNull();
   await click('返回查找结果');
   await click('换个 Token 或重新查找');
-  expect(host.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe('fixture-cf-token');
+  expect(readApiSecret(host.querySelector<HTMLInputElement>('[data-api-secret]')!)).toBe('fixture-cf-token');
   expect(apply).not.toHaveBeenCalled(); expect(verifyAmsgConnection).not.toHaveBeenCalled();
 });
 
@@ -136,11 +137,11 @@ it('failed automatic discovery keeps the transferred fields for a manual retry',
   const discovery = host.querySelector('details')!;
   expect(discovery.open).toBe(true);
   expect(discovery.querySelector('[role="alert"]')?.textContent).toContain('暂时无法连接');
-  expect(discovery.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe('fixture-handoff-token');
+  expect(readApiSecret(discovery.querySelector<HTMLInputElement>('[data-api-secret]')!)).toBe('fixture-handoff-token');
   await click('查找已有后台');
   expect(discoverAmsgBackends).toHaveBeenNthCalledWith(2, 'fixture-handoff-token', 'custom-amsg');
   expect(discovery.querySelector('[role="alert"]')).toBeNull();
-  expect(discovery.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe('fixture-handoff-token');
+  expect(readApiSecret(discovery.querySelector<HTMLInputElement>('[data-api-secret]')!)).toBe('fixture-handoff-token');
   expect(apply).not.toHaveBeenCalled();
 });
 

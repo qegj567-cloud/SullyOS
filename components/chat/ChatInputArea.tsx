@@ -1,3 +1,4 @@
+import { disableCredentialAutofill } from '../../utils/credentialAutofill';
 import PhotoSendDialog from './PhotoSendDialog';
 import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
@@ -778,6 +779,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                     <div className={`sully-chat-input-wrap flex-1 min-w-0 flex items-center px-1 transition-all ${useIOSStandaloneInputFix ? 'overflow-visible' : 'overflow-hidden'} ${inputWrapClass} ${isPixelStyle ? 'focus-within:bg-[#fff7ed]' : isDiscordStyle ? 'focus-within:bg-slate-800 focus-within:border-white/20' : 'border border-transparent focus-within:bg-white focus-within:border-primary/30'}`}>
                         <textarea
                             ref={textareaRef}
+                            {...disableCredentialAutofill}
                             rows={1}
                             value={input}
                             onChange={(e) => setInput(e.target.value)}

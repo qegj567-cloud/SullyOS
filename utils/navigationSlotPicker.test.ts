@@ -20,6 +20,18 @@ const click = async (name: string) => act(async () => {
 const search = async (text: string) => act(async () => {
   const input = host.querySelector('input')!; input.value = text; Simulate.change(input);
 });
+it('lets a Settings slot bind the API panel itself or its nested chat preset list', async () => {
+  const onSelect = vi.fn();
+  await act(async () => root.render(React.createElement(NavigationSlotPicker, { slot: 0, characters: [], onSelect, onClose: vi.fn() })));
+  await search('设置'); await click('设置');
+  expect(host.textContent).not.toContain('切换聊天 API 预设');
+  await click('API 配置');
+  expect(host.querySelector('.navigation-picker-path')?.textContent).toBe('设置 / API 配置');
+  await click('使用「API 配置」面板'); expect(onSelect).toHaveBeenLastCalledWith({ appId: AppID.Settings, entryId: 'api' });
+  await click('切换聊天 API 预设'); expect(onSelect).toHaveBeenLastCalledWith({ appId: AppID.Settings, entryId: 'chat-presets' });
+  await act(async () => { handleLocalBack(); });
+  expect(host.querySelector('.navigation-picker-path')?.textContent).toBe('设置');
+});
 it('bounds DOM for 10,000 characters and searches/selects the actual stable ID', async () => {
   const onSelect = vi.fn(), loadWorlds = vi.fn();
   const characters = Array.from({ length: 10000 }, (_, index) => ({ id: `c${index}`, name: `角色 ${index}` }));

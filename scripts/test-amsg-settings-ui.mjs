@@ -230,7 +230,7 @@ try {
   await config.getByText('先确认后台连接', { exact: true }).waitFor();
   await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
   await config.getByRole('button', { name: '后台也重新部署', exact: true }).click();
-  await config.getByLabel('Cloudflare API Token', { exact: true }).waitFor();
+  await config.getByRole('button', { name: '粘贴 Cloudflare API Token', exact: true }).waitFor();
   assert.equal(await config.getByRole('textbox', { name: '粘贴连接码', exact: true }).count(), 0);
   await page.screenshot({ path: `${out}/reconfigure-token-390.png`, animations: 'disabled' });
   await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
@@ -462,7 +462,9 @@ try {
   await page.goto(`${base}?new&platform=apk`);
   await page.getByRole('button', { name: /^主动消息 2.0/ }).click();
   await config.getByRole('button', { name: /第一次使用/ }).click();
-  await config.locator('.amsg-deploy-form input[type="password"]').fill('fixture-cf-token');
+  await config.locator('.amsg-deploy-form [data-api-secret]').click();
+  await page.locator('dialog.api-secret-dialog input').fill('fixture-cf-token');
+  await page.locator('dialog.api-secret-dialog').getByRole('button', { name: '应用' }).click();
   await config.getByRole('button', { name: '开始部署', exact: true }).click();
   await config.getByText('找到 1 个已有后台', { exact: true }).waitFor();
   const discovery = config.locator('details').filter({ has: page.locator('summary', { hasText: '查找已有部署' }) });
@@ -470,7 +472,7 @@ try {
   await page.waitForFunction(() => document.activeElement?.classList.contains('amsg-discovery-actions'));
   const lookupPosition = await discovery.locator('.amsg-discovery-actions').boundingBox();
   assert.ok(lookupPosition.y > 100 && lookupPosition.y < 500);
-  assert.equal(await discovery.getByLabel('Cloudflare API Token', { exact: true }).count(), 0);
+  assert.equal(await discovery.getByRole('button', { name: '粘贴 Cloudflare API Token', exact: true }).count(), 0);
   for (const label of ['用连接码接回', '从备份恢复', '重新部署，不接续旧数据']) {
     assert.equal(await discovery.getByRole('button', { name: label, exact: true }).isEnabled(), true);
   }
@@ -503,9 +505,11 @@ try {
   await page.reload();
   await page.getByRole('button', { name: /^主动消息 2.0/ }).click();
   await config.getByRole('button', { name: /继续重新配置/ }).click();
-  const resumedToken = config.getByLabel('Cloudflare API Token', { exact: true });
-  assert.equal(await resumedToken.inputValue(), '');
-  await resumedToken.fill('fixture-cf-token');
+  await config.getByRole('button', { name: '粘贴 Cloudflare API Token', exact: true }).click();
+  const resumedEditor = page.locator('dialog.api-secret-dialog');
+  assert.equal(await resumedEditor.locator('input').inputValue(), '');
+  await resumedEditor.locator('input').fill('fixture-cf-token');
+  await resumedEditor.getByRole('button', { name: '应用' }).click();
   await config.getByRole('button', { name: '查找已有后台', exact: true }).click();
   await config.getByRole('button', { name: '继续重新部署', exact: true }).click();
   drainRemaining = 0;
@@ -520,7 +524,9 @@ try {
   await page.goto(`${base}?full&new`);
   await page.getByRole('button', { name: /^主动消息 2.0/ }).click();
   await config.getByRole('button', { name: /第一次使用/ }).click();
-  await config.locator('.amsg-deploy-form input[type="password"]').fill('fixture-cf-token');
+  await config.locator('.amsg-deploy-form [data-api-secret]').click();
+  await page.locator('dialog.api-secret-dialog input').fill('fixture-cf-token');
+  await page.locator('dialog.api-secret-dialog').getByRole('button', { name: '应用' }).click();
   await config.getByRole('button', { name: '开始部署', exact: true }).click();
   await config.getByRole('button', { name: '从备份恢复', exact: true }).click();
   await detail.waitFor({ state: 'detached' });

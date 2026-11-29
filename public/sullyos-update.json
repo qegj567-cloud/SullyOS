@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30528,
-  "versionName": "3.5.28",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.28/SullyOS-Android-v3.5.28.apk",
-  "sha256": "1f51b906b43824094ea7134d6dc91b8fea6d95e55fbf6ade612865cdd052a411",
-  "sizeBytes": 202298992,
-  "publishedAt": "2026-11-28T08:10:17Z",
+  "versionCode": 30529,
+  "versionName": "3.5.29",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.29/SullyOS-Android-v3.5.29.apk",
+  "sha256": "e77d45f5f3e33661e8a908c36f6b8ff3b8840c5247063cf52c8966330abef4b8",
+  "sizeBytes": 204824231,
+  "publishedAt": "2026-11-29T17:19:00Z",
   "releaseNotes": [
-    "金丝雀优化手机端 API 预设选择和编辑：首次设置会引导创建预设，选中后可直接编辑，离开输入框时保存。",
-    "正式版同步最新 master；本次没有额外的正式版功能改动。可在 App 内直接覆盖升级，无需卸载。"
+    "图书馆批注可以编辑、删除，并与读书动态联动。模型选择和 API 预设操作也有改进。",
+    "金丝雀：更新同行陪伴、私聊语音条和语音转发。",
+    "沿用原签名，可在 App 内覆盖升级，无需卸载。"
   ]
 }

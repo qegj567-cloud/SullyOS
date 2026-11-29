@@ -39,6 +39,15 @@ it('opens with all presets, enables typing on request, and resets after selectio
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(names()).toEqual(['写作']);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, config.baseUrl);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(names()).toEqual([]);
+    click('button[aria-label="分组"]');
+    act(() => Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find(el => el.textContent === '工作')!.click());
+    expect(names()).toEqual(['翻译']);
+    expect(host.querySelector('dialog input')).toBeNull();
     click('.api-preset-row button');
     expect(host.querySelector('dialog')).toBeNull();
     click('.api-preset-trigger');

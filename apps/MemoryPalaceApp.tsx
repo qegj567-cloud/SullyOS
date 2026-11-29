@@ -1,3 +1,4 @@
+import { ApiInput, ApiSecretInput } from '../components/settings/ApiInput';
 import { INIT_SQL, getVectorSyncProgress, subscribeVectorSync, syncLocalToRemote, testConnection } from '../utils/memoryPalace/supabaseVector';
 import { ContextBuilder } from '../utils/context';
 import { formatUnknownError } from '../utils/errorSelfCheck';
@@ -3666,7 +3667,7 @@ export default function MemoryPalaceApp() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                         <div>
                             <label className={labelClass}>BASE URL</label>
-                            <input
+                            <ApiInput
                                 type="text"
                                 value={embUrl}
                                 onChange={e => {
@@ -3687,18 +3688,12 @@ export default function MemoryPalaceApp() {
                         <div>
                             <label className={labelClass}>API KEY</label>
                             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                <input
-                                    type="password"
+                                <ApiSecretInput
                                     value={embKey}
-                                    onChange={e => {
-                                        const nextKey = e.target.value;
+                                    onApply={next => {
+                                        const nextKey = normalizeApiCredential(next);
                                         setEmbKey(nextKey);
-                                        scheduleEmbeddingSave({ url: embUrl, key: nextKey, model: embModel, dimensions: embDimensions });
-                                    }}
-                                    onBlur={() => {
-                                        const cleanKey = normalizeApiCredential(embKey);
-                                        if (cleanKey !== embKey) setEmbKey(cleanKey);
-                                        scheduleEmbeddingSave({ url: embUrl, key: cleanKey, model: embModel, dimensions: embDimensions }, true);
+                                        scheduleEmbeddingSave({ url: embUrl, key: nextKey, model: embModel, dimensions: embDimensions }, true);
                                     }}
                                     placeholder="sk-..."
                                     className={inputClass}
@@ -3768,7 +3763,7 @@ export default function MemoryPalaceApp() {
                             <div style={{ fontSize: 10, color: '#9ca3af', paddingLeft: 4, marginBottom: 4 }}>
                                 或手动输入模型名（支持任何 OpenAI 兼容的 Embedding 端点）
                             </div>
-                            <input
+                            <ApiInput
                                 type="text"
                                 value={embModel}
                                 onChange={e => {
@@ -3956,7 +3951,7 @@ export default function MemoryPalaceApp() {
 
                         <div>
                             <label className={labelClass}>BASE URL</label>
-                            <input
+                            <ApiInput
                                 type="text"
                                 value={rrUrl}
                                 onChange={e => {
@@ -3976,18 +3971,12 @@ export default function MemoryPalaceApp() {
 
                         <div>
                             <label className={labelClass}>API KEY</label>
-                            <input
-                                type="password"
+                            <ApiSecretInput
                                 value={rrKey}
-                                onChange={e => {
-                                    const nextKey = e.target.value;
+                                onApply={next => {
+                                    const nextKey = normalizeApiCredential(next);
                                     setRrKey(nextKey);
-                                    scheduleRerankSave({ enabled: rrEnabled, url: rrUrl, key: nextKey, model: rrModel, topN: rrTopN });
-                                }}
-                                onBlur={() => {
-                                    const cleanKey = normalizeApiCredential(rrKey);
-                                    if (cleanKey !== rrKey) setRrKey(cleanKey);
-                                    scheduleRerankSave({ enabled: rrEnabled, url: rrUrl, key: cleanKey, model: rrModel, topN: rrTopN }, true);
+                                    scheduleRerankSave({ enabled: rrEnabled, url: rrUrl, key: nextKey, model: rrModel, topN: rrTopN }, true);
                                 }}
                                 placeholder="sk-..."
                                 className={inputClass}
@@ -4029,7 +4018,7 @@ export default function MemoryPalaceApp() {
                             <div style={{ fontSize: 10, color: '#9ca3af', paddingLeft: 4, marginBottom: 4 }}>
                                 或手动输入（支持任何遵循 Cohere/Jina 协议的 /rerank 端点）
                             </div>
-                            <input
+                            <ApiInput
                                 type="text"
                                 value={rrModel}
                                 onChange={e => {
@@ -4230,7 +4219,7 @@ export default function MemoryPalaceApp() {
                     {/* Project URL & anon key */}
                     <div style={{ marginTop: 12 }}>
                         <label className={labelClass}>PROJECT URL</label>
-                        <input
+                        <ApiInput
                             type="url"
                             value={rvUrl}
                             onChange={e => {
@@ -4253,21 +4242,15 @@ export default function MemoryPalaceApp() {
                     </div>
                     <div style={{ marginTop: 10 }}>
                         <label className={labelClass}>ANON / PUBLIC KEY</label>
-                        <input
-                            type="password"
+                        <ApiSecretInput
                             value={rvKey}
-                            onChange={e => {
-                                const nextKey = e.target.value;
+                            onApply={next => {
+                                const nextKey = normalizeApiCredential(next);
                                 ++rvTestAttempt.current;
                                 setRvTesting(false);
                                 setRvTestResult('');
                                 setRvKey(nextKey);
-                                scheduleRemoteVectorSave({ url: rvUrl, key: nextKey });
-                            }}
-                            onBlur={() => {
-                                const cleanKey = normalizeApiCredential(rvKey);
-                                if (cleanKey !== rvKey) setRvKey(cleanKey);
-                                scheduleRemoteVectorSave({ url: rvUrl, key: cleanKey }, true);
+                                scheduleRemoteVectorSave({ url: rvUrl, key: nextKey }, true);
                             }}
                             placeholder="eyJhbGciOiJIUzI1NiIs..."
                             className={inputClass}

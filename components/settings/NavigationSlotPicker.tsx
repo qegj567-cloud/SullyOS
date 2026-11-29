@@ -58,7 +58,8 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
   const isWorld = appId === AppID.Room && roomTab === 'worldHome';
   const isRoomMode = appId === AppID.Room && !roomTab;
   const entry = appId ? getShortcutEntry(appId, entryId) : undefined;
-  const isAppMode = !!appId && !!APP_SHORTCUT_ENTRIES[appId] && !entryId;
+  const appEntries = appId && APP_SHORTCUT_ENTRIES[appId];
+  const isAppMode = !!appEntries && (!entryId || appEntries.some(item => item.parent === entryId));
   const isResource = !!appId && (entry?.target === 'resources' || RESOURCE_SHORTCUT_APPS.includes(appId));
   const stage = !appId ? 'apps' : isRoomMode || isAppMode ? 'modes' : isWorld ? 'worlds' : isResource ? 'resources' : 'characters';
   const closeRef = useRef(onClose);
@@ -114,7 +115,12 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
   const options = useMemo<Option[]>(() => {
     if (!appId) return NAVIGATION_SLOT_APPS.map(app => ({ id: app.id, name: app.name, detail: hasShortcutChildren(app.id) ? '可选择具体入口' : '打开 App', icon: app.icon, aliases: APP_SEARCH_ALIASES[app.id], onChoose: () => chooseApp(app.id) }));
     if (isRoomMode) return ROOM_SHORTCUT_MODES.map(mode => ({ id: mode.id, name: mode.name, detail: mode.detail, icon: 'Room', onChoose: () => { setRoomTab(mode.id); setQuery(''); } }));
-    if (isAppMode) return APP_SHORTCUT_ENTRIES[appId]!.map(mode => ({ ...mode, onChoose: () => { if (mode.target) { setEntryId(mode.id); setQuery(''); } else onSelect({ appId, entryId: mode.id }); } }));
+    if (isAppMode && appEntries) return appEntries.filter(mode => mode.parent === entryId).map(mode => ({
+      ...mode, onChoose: () => {
+        if (mode.target || appEntries.some(item => item.parent === mode.id)) { setEntryId(mode.id); setQuery(''); }
+        else onSelect({ appId, entryId: mode.id });
+      },
+    }));
     if (isWorld) return worlds.map(world => ({ id: world.id, name: world.name, detail: '进入这个家园世界', icon: 'WorldHome', onChoose: () => onSelect({ appId, roomTab, worldId: world.id, targetName: world.name }) }));
     if (isResource) return (resources[appId] || []).map(item => ({ id: item.id, name: item.name, detail: `打开${modeName || appName}中的这项内容`, onChoose: () => onSelect({ ...destination(), resourceId: item.id, targetName: item.name }) }));
     return characters.map(character => ({ id: character.id, name: character.name,
@@ -141,7 +147,7 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
         <button type="button" aria-label="收起键盘" title="收起键盘" onClick={dismissSearch}><CaretDown size={18} aria-hidden="true" /></button>
         {query && <button type="button" aria-label="清空搜索" onClick={() => { setQuery(''); search.current?.focus(); }}><X size={16} /></button>}
       </label>
-      {appId && <button type="button" className="navigation-picker-main-entry" onClick={() => onSelect(entry?.target === 'characters' ? { appId } : destination())}>只打开{entry?.target === 'characters' ? appName : modeName || appName}{stage === 'modes' || entry?.target === 'characters' ? '首页' : '列表'}<CaretRight size={16} /></button>}
+      {appId && <button type="button" className="navigation-picker-main-entry" onClick={() => onSelect(entry?.target === 'characters' ? { appId } : destination())}>{isAppMode && entry ? `使用「${entry.name}」面板` : `只打开${entry?.target === 'characters' ? appName : modeName || appName}${stage === 'modes' || entry?.target === 'characters' ? '首页' : '列表'}`}<CaretRight size={16} /></button>}
       <p className="navigation-picker-count" role="status">{worldStatus === 'loading' && isWorld ? '正在读取世界列表…' : `${filtered.length} 个${stage === 'apps' ? 'App' : stage === 'modes' ? '分区' : isWorld ? '世界' : isResource ? '内容' : '角色'}`}</p>
       {isWorld && worldStatus === 'error' ? <div className="navigation-picker-empty">读取失败，未更改槽位。<button type="button" onClick={() => setRetry(value => value + 1)}>重试</button></div>
         : filtered.length ? <OptionList key={`${stage}:${deferredQuery}`} options={filtered} />
