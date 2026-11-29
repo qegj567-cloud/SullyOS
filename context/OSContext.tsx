@@ -29,6 +29,7 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
+import { resetLayoutsForLegacyOrder } from '../utils/launcherLayout';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
@@ -3097,6 +3098,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const updateTheme = async (updates: Partial<OSTheme>) => {
     updates = decorationSelection(theme, updates, 'global');
+    // 恢复不含桌面坐标布局的旧备份时，让备份里的图标顺序生效，别被本机已有的坐标布局盖住（判断条件见 utils/launcherLayout.ts）
+    updates = resetLayoutsForLegacyOrder(updates);
     stopBeautyForThemeChange(updates);
     const { wallpaper, lockWallpaper, launcherWidgetImage, launcherWidgets, desktopDecorations, customFont, ...styleUpdates } = updates;
     // Legacy slots are banned — never let them enter state, regardless of caller intent.

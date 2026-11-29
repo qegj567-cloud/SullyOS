@@ -33,15 +33,23 @@ describe('桌面小组件图的 blobref 读写路径', () => {
     expect(upload).not.toContain('skipCompression');
   });
 
-  it('桌面（Launcher）的三个槽位都走 TokenImg，不是裸 <img>', () => {
-    // 首页方图（DesktopSquareImage）
+  it('桌面（Launcher）的四个槽位都走 TokenImg，不是裸 <img>', () => {
+    // 方图组件（dsq 槽位，DesktopSquareImage）
     expect(launcherSource).toContain('<TokenImg value={image} alt="" className="w-full h-full object-cover" loading="lazy" />');
-    expect(launcherSource).not.toContain('<img src={image} alt="" className="w-full h-full object-cover" loading="lazy" />');
-    // 第三页的 tl / tr 与 wide
-    expect(launcherSource).toContain('<TokenImg value={w[key]}');
-    expect(launcherSource).toContain("<TokenImg value={w['wide']}");
-    expect(launcherSource).not.toContain('<img src={w[key]}');
-    expect(launcherSource).not.toContain("<img src={w['wide']}");
+    // 左上 / 右上 / 宽图三个装饰图组件共用 DesktopWidgetImage
+    expect(launcherSource).toContain('<TokenImg value={image} className="w-full h-full object-cover" alt="" loading="lazy" />');
+    expect(launcherSource).toContain("const imageTL = widgetSlots['tl'];");
+    expect(launcherSource).toContain("const imageTR = widgetSlots['tr'];");
+    expect(launcherSource).toContain("const imageWide = widgetSlots['wide'];");
+    expect(launcherSource).toContain('<DesktopWidgetImage image={imageTL} />');
+    expect(launcherSource).toContain('<DesktopWidgetImage image={imageTR} />');
+    expect(launcherSource).toContain('<DesktopWidgetImage image={imageWide} />');
+    // 方图组件拿的是 dsq 槽位
+    expect(launcherSource).toContain("const squareImage = widgetSlots['dsq'];");
+    expect(launcherSource).toContain('image={squareImage}');
+    // 桌面上唯一的裸 <img> 是自由贴纸（内容是 data: / http，不是令牌）
+    expect(launcherSource.match(/<img\b/g) || []).toHaveLength(1);
+    expect(launcherSource).toContain('src={deco.content}');
   });
 
   it('外观设置页的槽位缩略图与 DIY 预览都走 TokenImg', () => {

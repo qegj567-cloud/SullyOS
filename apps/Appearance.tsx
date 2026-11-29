@@ -1329,7 +1329,7 @@ const Appearance: React.FC = () => {
                     <div className="flex items-center justify-between">
                         <div>
                             <div className="text-sm font-medium text-slate-700">音乐卡片浅色系</div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">桌面第二页「正在播放」卡片改用浅色样式。仅默认皮肤生效。</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">桌面上的「正在播放」卡片改用浅色样式。仅默认皮肤生效。</div>
                         </div>
                         <button
                             onClick={() => updateTheme({ nowPlayingWidgetLight: !theme.nowPlayingWidgetLight })}
@@ -1468,14 +1468,14 @@ const Appearance: React.FC = () => {
                 <BootAnimationSettings theme={theme} updateTheme={updateTheme} />
                 </section>
 
-                {/* Page 1 Desktop Square Image */}
+                {/* Desktop Square Image */}
                 <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
-                    <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-2">首页方形图片</h2>
+                    <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-2">桌面方形图片</h2>
                     <label className="flex items-center gap-2 mb-3 text-sm text-slate-700">
                         <input type="checkbox" checked={theme.launcherImageVisible !== false} onChange={e => updateTheme({ launcherImageVisible: e.target.checked })} />
                         显示图片组件
                     </label>
-                    <p className="text-[10px] text-slate-400 mb-4">桌面第二页的方形图片，长按下方预览可清除图片；取消勾选可隐藏组件。</p>
+                    <p className="text-[10px] text-slate-400 mb-4">桌面上占 2×2 格的方形图片组件，可在桌面整理模式里拖到任意位置。长按下方预览可清除图片；取消勾选可隐藏组件。</p>
                     <div className="flex justify-center bg-slate-50 p-3 rounded-2xl border border-slate-100">
                         {(() => {
                             const slot = 'dsq';
@@ -1794,7 +1794,7 @@ const Appearance: React.FC = () => {
                             </button>
                         </div>
                     )}
-                    <div className="text-[10px] text-slate-400 mt-3 px-1">提示: 装饰会叠加显示在桌面第二页上，可自由调节每个装饰的位置、大小、旋转和透明度。支持上传自定义图片或使用预设贴纸。</div>
+                    <div className="text-[10px] text-slate-400 mt-3 px-1">提示: 装饰会叠加显示在桌面第三页上，可自由调节每个装饰的位置、大小、旋转和透明度。支持上传自定义图片或使用预设贴纸。</div>
                 </section>
             </>
         ) : activeTab === 'icons' ? (

@@ -24,7 +24,10 @@ const palettes = {
     minimal: { background: '#eef2f6', color: '#475569', accent: '#4f46e5', border: '1px solid #d8dfe8' },
 };
 
-/** Only the bounded event list scrolls. Month/day changes reset its page and scroll position. */
+/**
+ * 桌面上的时光契约日历组件，填满桌面给它的格子区域（竖屏 4×6、横屏 4×4）。
+ * 只有事件列表自己滚动；切换月份或日期时列表回到第一页、滚动归零。
+ */
 export default function TimeContractCalendar({ contentColor, openApp, anniversaries, tasks, characters, mode, acnh, paper }: Props) {
     const today = useLocalDateKey();
     const [month, setMonth] = useState(() => today.slice(0, 7));
@@ -50,8 +53,8 @@ export default function TimeContractCalendar({ contentColor, openApp, anniversar
         setMonth(shiftCalendarMonth(month, amount)); setSelectedDate(null); setPage(0);
         trackEvent('浏览时光契约日历', { action: amount < 0 ? 'previous_month' : 'next_month' });
     };
-    return <section aria-label="时光契约桌面日历" className="launcher-page time-contract-calendar w-full flex-shrink-0 snap-center snap-always flex flex-col px-5 pt-16 pb-5 gap-3 h-full min-h-0 overflow-hidden" style={{ color: palette.color }}>
-        <style>{`@media (max-height:700px) { .time-contract-calendar { padding-top: 1.5rem; } .time-contract-calendar .contract-day { height: 1.5rem; } }`}</style>
+    return <section aria-label="时光契约桌面日历" className="time-contract-calendar w-full h-full flex flex-col gap-3 min-h-0 overflow-hidden" style={{ color: palette.color }}>
+        <style>{`@media (max-height:700px) { .time-contract-calendar .contract-day { height: 1.5rem; } }`}</style>
         <div className="rounded-3xl p-4 shrink-0" style={cardStyle}>
             <div className="flex items-center gap-1 mb-2">
                 <h2 className="text-sm font-semibold flex-1 min-w-0">{monthLabel}</h2>

@@ -9,46 +9,51 @@ import type { ChatTheme, Message } from '../types';
 
 const readSource = (rel: string) => readFileSync(path.resolve(__dirname, rel), 'utf8');
 
+// 竖屏下每一页本身不能是纵向滚动容器：否则手指在桌面上竖着一划就被页面滚动吃掉，
+// 横划翻页变得发涩（a4730773 修过一次）。竖屏 6 行平分可用高度，内容不会把页面撑高；
+// 横屏行有最小高度，放不下时才让页面纵向滚动。横屏专用样式挂在根节点的
+// data-launcher-orientation 上，跟 JS 选的网格方向是同一个来源。
 describe('Launcher 桌面分页滚动样式（竖屏不产生纵向滚动手势抢占，横屏保留纵向滚动）', () => {
     const launcherSource = readSource('../apps/Launcher.tsx');
     const styleMatch = launcherSource.match(/<style>\{`([\s\S]*?)`\}<\/style>/);
     const styleContent = styleMatch?.[1] ?? '';
-
-    const stripLandscapeBlocks = (css: string) =>
-        css.replace(/@media\s*\(orientation:\s*landscape\)[^{]*\{(?:[^{}]*|\{[^{}]*\})*\}/g, '');
+    const landscapeScope = '.launcher-desktop[data-launcher-orientation="landscape"]';
+    const ruleBody = (selector: string) => {
+        const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        // 规则体里可能有模板插值 ${...}（行列数取自 LAUNCHER_GRID），它的花括号不算规则结束
+        return styleContent.match(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{((?:[^{}]|\\$\\{[^}]*\\})*)\\}`))?.[1];
+    };
 
     it('提取到了 Launcher 内联样式表', () => {
         expect(styleContent.length).toBeGreaterThan(0);
     });
 
-    it('默认（竖屏）下 .launcher-page 不开启 overflow-y: auto，且不强制子项 flex-shrink: 0', () => {
-        const baseCss = stripLandscapeBlocks(styleContent);
-        const pageRuleMatch = baseCss.match(/\.launcher-page\s*\{([^}]*)\}/);
-        expect(pageRuleMatch).not.toBeNull();
-        expect(pageRuleMatch![1]).not.toMatch(/overflow-y\s*:\s*auto/);
-        expect(pageRuleMatch![1]).not.toMatch(/overscroll-behavior-y\s*:\s*contain/);
-        expect(baseCss).not.toMatch(/\.launcher-page\s*>\s*\*\s*\{[^}]*flex-shrink\s*:\s*0/);
+    it('横屏样式按 data-launcher-orientation 写，不用 @media (orientation)', () => {
+        expect(launcherSource).toContain('data-launcher-orientation={orientation}');
+        expect(styleContent).not.toMatch(/@media[^{]*orientation/);
     });
 
-    it('默认（竖屏）下第 2 页 .launcher-pinwheel-content 保持自适应收缩居中，不撑高页面', () => {
-        const baseCss = stripLandscapeBlocks(styleContent);
-        const pinwheelRuleMatch = baseCss.match(/\.launcher-pinwheel-content\s*\{([^}]*)\}/);
-        expect(pinwheelRuleMatch).not.toBeNull();
-        expect(pinwheelRuleMatch![1]).toContain('flex: 1 1 0%');
-        expect(pinwheelRuleMatch![1]).toContain('min-height: 0');
-        expect(pinwheelRuleMatch![1]).toContain('justify-content: center');
+    it('默认（竖屏）下 .launcher-page 不开启纵向滚动，子项也不强制 flex-shrink: 0', () => {
+        const pageRule = ruleBody('.launcher-page');
+        expect(pageRule).toBeDefined();
+        expect(pageRule).not.toMatch(/overflow-y\s*:\s*auto/);
+        expect(pageRule).not.toMatch(/overscroll-behavior-y\s*:\s*contain/);
+        expect(styleContent).not.toMatch(/\.launcher-page\s*>\s*\*\s*\{[^}]*flex-shrink\s*:\s*0/);
     });
 
-    it('横屏 @media (orientation: landscape) 下为 .launcher-page 开启纵向滚动与子项不收缩', () => {
-        const landscapeMatch = styleContent.match(
-            /@media\s*\(orientation:\s*landscape\)\s*\{((?:[^{}]*|\{[^{}]*\})*)\}/,
-        );
-        expect(landscapeMatch).not.toBeNull();
-        const landscapeCss = landscapeMatch![1];
-        expect(landscapeCss).toMatch(/\.launcher-page\s*\{[^}]*overflow-y:\s*auto/);
-        expect(landscapeCss).toMatch(/\.launcher-page\s*\{[^}]*overscroll-behavior-y:\s*contain/);
-        expect(landscapeCss).toMatch(/\.launcher-page\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/);
-        expect(landscapeCss).toMatch(/\.launcher-pinwheel-content\s*\{[^}]*flex:\s*0\s+0\s+auto/);
+    it('默认（竖屏）下网格高度等于页面、各行平分，不撑高页面', () => {
+        const gridRule = ruleBody('.launcher-grid');
+        expect(gridRule).toBeDefined();
+        expect(gridRule).toMatch(/height:\s*100%/);
+        expect(gridRule).toMatch(/grid-template-rows:\s*repeat\([^,]+,\s*minmax\(0,\s*1fr\)\)/);
+    });
+
+    it('横屏下 .launcher-page 开启纵向滚动，网格行有最小高度', () => {
+        const pageRule = ruleBody(`${landscapeScope} .launcher-page`);
+        expect(pageRule).toMatch(/overflow-y:\s*auto/);
+        expect(pageRule).toMatch(/overscroll-behavior-y:\s*contain/);
+        const gridRule = ruleBody(`${landscapeScope} .launcher-grid`);
+        expect(gridRule).toMatch(/grid-template-rows:\s*repeat\([^,]+,\s*minmax\(\d+(?:\.\d+)?rem,\s*1fr\)\)/);
     });
 });
 
