@@ -15,7 +15,7 @@ const personaSimSource = readFileSync(path.resolve(__dirname, '../apps/PersonaSi
 
 describe('见面背景的 blobref 读写路径', () => {
   it('上传后存的是令牌，不是 base64', () => {
-    expect(artworkSource).toContain("processImageToBlob(file, destination.kind === 'background' ? { skipCompression: true } : undefined)");
+    expect(artworkSource).toContain("processImageToBlob(file, destination.kind === 'sprite' ? undefined : { skipCompression: true })");
     expect(artworkSource).toContain('saveImage(destination, await putImageBlob(blob));');
     expect(artworkSource).toContain("if (destination.kind === 'background') return { dateBackground: value };");
     expect(artworkSource).not.toContain('dateBackground: base64');

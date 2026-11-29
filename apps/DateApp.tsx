@@ -22,7 +22,7 @@ import DateSession from '../components/date/DateSession';
 import DateSettings from '../components/date/DateSettings';
 import DateEntryScreen from '../components/date/DateEntryScreen';
 import ObserveHUD from '../components/date/ObserveHUD';
-import { snapshotDateExperience, withDateExperience } from '../utils/dateExperience';
+import { dateSessionOptions, withDateExperience } from '../utils/dateExperience';
 import { clearDateResumeAttempt } from '../utils/dateSessionRecovery';
 import { BookOpen, Sparkle, CaretLeft, GearSix } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
@@ -151,7 +151,7 @@ const DateApp: React.FC = () => {
     
     const encounterIdRef = useRef(resumed?.encounterId ?? '');
     const [openingMode, setOpeningMode] = useState<'approach' | 'invite'>(resumed?.openingMode || 'approach');
-    const [experience, setExperience] = useState<DateExperienceConfig | undefined>(resumed?.experience);
+    const [experience, setExperience] = useState<DateExperienceConfig | undefined>(() => resumed?.experience && dateSessionOptions(resumed.experience));
     const [showEntryNotice, setShowEntryNotice] = useState(() => !hasSeenDateEntryGuide());
     const dismissEntryNotice = () => {
         setShowEntryNotice(false);
@@ -344,7 +344,7 @@ const DateApp: React.FC = () => {
 
     // 每次进入独立记次；模型上下文仍由共享管线决定。
     const handleCharClick = (c: CharacterProfile) => {
-        setExperience(snapshotDateExperience(c.dateStyleConfig));
+        setExperience(dateSessionOptions(c.dateStyleConfig));
         clearDateResumeAttempt();
         setActiveCharacterId(c.id);
         encounterIdRef.current = crypto.randomUUID();
@@ -842,7 +842,7 @@ const DateApp: React.FC = () => {
         else {
             // Opening a shortcut must not discard savedDateState or generate an opening.
             clearDateResumeAttempt(); encounterIdRef.current = crypto.randomUUID();
-            setExperience(snapshotDateExperience(target.dateStyleConfig));
+            setExperience(dateSessionOptions(target.dateStyleConfig));
             setDateMessages([]); setPeekStatus(''); setHasSavedOpening(false); setMode('entry');
         }
     });
@@ -1185,9 +1185,9 @@ const DateApp: React.FC = () => {
     if (mode === 'entry' && char) {
         return (
             <div className="h-full w-full relative">
-                <DateEntryScreen key={char.id} char={char} experience={experience || snapshotDateExperience(char.dateStyleConfig)}
-                    onExperienceChange={setExperience} onReset={() => setExperience(snapshotDateExperience(char.dateStyleConfig))}
-                    onSaveDefault={() => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...snapshotDateExperience(experience || char.dateStyleConfig) } }))}
+                <DateEntryScreen key={char.id} char={char} experience={experience || dateSessionOptions(char.dateStyleConfig)}
+                    onExperienceChange={next => setExperience(dateSessionOptions(next))} onReset={() => setExperience(dateSessionOptions(char.dateStyleConfig))}
+                    onSaveDefault={() => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(experience || previous.dateStyleConfig) } }))}
                     onBack={showEntryNotice ? dismissEntryNotice : handleBack} onConfirm={choice => {
                         if (choice !== 'direct') return startPeek(char, choice);
                         setPeekStatus(''); setMode('session'); trackEvent('走过去开始见面会话', { 开场: '直接见面' });

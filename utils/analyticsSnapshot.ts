@@ -237,7 +237,9 @@ export function collectCharSettings(
         // 一起，谁也说不清看到的是哪个。角色级的加「角色」前缀，跟角色提示音一个路子。
         角色小红书: anyOn(x => x.xhsEnabled),
         隐藏系统日志: anyOn(x => x.hideSystemLogs),
-        见面轻阅读: anyOn(x => x.dateLightReading),
+        见面轻阅读: characters.some(x => !!x.dateEntryBackground)
+            ? (characters.some(x => x.dateLightReading === true) ? '有人开·自定义入口' : '都没开·自定义入口')
+            : anyOn(x => x.dateLightReading),
         观测协议: anyOn(x => x.dateObserve?.enabled),
         见面离开提醒: anyOn(x => x.dateLeaveReminder?.enabled === true),
         彼方自主登入: anyOn(x => x.vrState?.enabled),

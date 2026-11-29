@@ -4,9 +4,11 @@
 
 `CharacterProfile.dateStyleConfig` 新增 tone、sceneSeed；`dateExtraPresets` 保留旧 id/name/content，完整体验另存 experience（文风、基调、深挖、场景、补充）。均归属角色所在用户空间，沿现有 characters 备份链路进入个人／全部用户的文字和整合备份、云备份及独立用户迁入。无需新表或 localStorage 键；旧文件缺少新增字段时按原默认读取，旧补充预设只替换补充。
 
-媒体包不包含或覆盖这些文字配置，仍只给匹配记录补图。本场临时体验与开场方式随内存中的 SuspendedDate 挂起，不写角色、不进入备份，刷新后消失。角色卡单项分享双向剥离 dateStyleConfig 和 dateExtraPresets，避免带走私人场景、补充及预设；不新增独立体验包分享格式。美化作品仍只带显示字段，不携带这些生成设置。
+角色的长期补充要求沿用 `dateStyleConfig.extra`，所有见面入口共用。挂起与恢复角色默认时都以当前角色档案里的补充为准。媒体包不包含或覆盖这些文字配置，仍只给匹配记录补图。本场临时体验与开场方式随内存中的 SuspendedDate 挂起，不写角色、不进入备份，刷新后消失。角色卡单项分享双向剥离 dateStyleConfig 和 dateExtraPresets，避免带走私人场景、补充及预设；不新增独立体验包分享格式。美化作品仍只带显示字段，不携带这些生成设置。
 
 `utils/userSpaceBackup.test.ts` 用实际导出的包验证个人／全部用户、文字／整合恢复、独立用户迁入和媒体补图不覆盖；`utils/dateExperience.test.ts` 验证临时选择与单项分享边界。
+
+见面入口背景 `dateEntryBackground` 属于角色外观。整合包、云备份和独立用户迁入保留图片与链接；文字包保留外链，媒体包按角色 ID 补回上传图或链接。未设置或旧档默认显示雨夜。公开角色卡沿用见面背景的剥离规则。
 
 行动选择开关 `dateActionChoicesEnabled` 同样归属当前角色，缺省关闭，随文字／整合／云备份、独立用户迁入及角色配置继承保存，角色卡分享剥离。模型建议保存在对应消息的 `metadata.dateActionChoices`，随消息备份与迁入，继承角色不带消息。建议不拼入正文、记忆或聊天上下文；只有用户手动发送的草稿进入实际对话。媒体补图不改开关和建议，不新增表或本地设置键。
 

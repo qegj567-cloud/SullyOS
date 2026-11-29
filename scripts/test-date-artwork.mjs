@@ -53,7 +53,14 @@ try {
     await page.getByRole('button', { name: '使用图片链接', exact: true }).click();
     await page.getByLabel('图片链接', { exact: true }).fill('https://date-art.example.invalid/background.png');
     await page.getByRole('button', { name: '保存图片', exact: true }).click();
+    await page.getByText('入口背景', { exact: true }).click();
+    await page.getByRole('button', { name: '更换入口背景', exact: true }).click();
+    const entryChooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: '从本地选择', exact: true }).click();
+    await (await entryChooser).setFiles({ name: 'entry.png', mimeType: 'image/png', buffer: png });
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
     const saved = await page.evaluate(async () => (await import('/utils/db.ts')).DB.getCharacter('fixture-date-companion'));
+    assert.match(saved.dateEntryBackground, /^blobref:/);
     assert.equal(saved.dateBackground, 'https://date-art.example.invalid/background.png');
     assert.equal(saved.dateSkinSets[0].sprites.happy, 'https://date-art.example.invalid/happy.png');
     assert.match(saved.dateSkinSets[0].sprites.excited, /^blobref:/);
@@ -72,6 +79,10 @@ try {
     assert.equal(await page.getByRole('radiogroup', { name: '立绘套装列表' }).count(), 0);
     assert.equal(await page.getByRole('button', { name: '选择立绘套装', exact: true }).evaluate(el => document.activeElement === el), true);
     await page.getByRole('button', { name: '返回', exact: true }).click();
+    await page.waitForFunction(() => {
+        const image = document.querySelector('.date-entry__photo img');
+        return image?.src.startsWith('blob:') && image.naturalWidth > 0;
+    });
     await page.getByRole('button', { name: '打开见面设置', exact: true }).click();
     await page.getByText('立绘与皮肤', { exact: true }).click();
     assert.match(await page.getByRole('button', { name: '选择立绘套装', exact: true }).textContent(), /冬装.*当前使用/);
