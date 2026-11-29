@@ -63,6 +63,14 @@ it('在同一区管理默认/皮肤情绪，图片链接和本地上传写入正
         await click('更换见面背景'); await uploadFile();
         expect(mocks.process).toHaveBeenLastCalledWith(expect.any(File), { skipCompression: true });
         expect(saved.dateBackground).toBe('blobref:test-image');
+        await click('更换入口背景'); await saveUrl('https://example.com/entry.jpg');
+        expect(saved.dateEntryBackground).toBe('https://example.com/entry.jpg');
+        await click('更换入口背景'); await uploadFile();
+        expect(mocks.process).toHaveBeenLastCalledWith(expect.any(File), { skipCompression: true });
+        expect(saved.dateEntryBackground).toBe('blobref:test-image');
+        await click('恢复默认雨夜');
+        expect(saved.dateEntryBackground).toBe('');
+        expect(saved.dateBackground).toBe('blobref:test-image');
         await click('设置平静立绘'); await uploadFile();
         expect(mocks.process).toHaveBeenLastCalledWith(expect.any(File), undefined);
         expect(saved.dateSkinSets[0].sprites.normal).toBe('blobref:test-image');

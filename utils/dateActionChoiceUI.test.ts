@@ -68,6 +68,8 @@ it('点选只追加到草稿，补充后按发送；原有草稿不被覆盖', a
             messages: [{ id: 1, charId: 'c', role: 'assistant', type: 'text', content: '[happy] "茶好了。"', timestamp: 1, metadata: { dateActionChoices: choices } }], peekStatus: '',
             initialState: { draftInput: '我先坐下。', isNovelMode: true }, onSendMessage: send, onReroll: vi.fn(), onExit: vi.fn(), onSettings: vi.fn(),
         } as any)));
+        expect(host.querySelector('[aria-label="行动建议"]')).toBeNull();
+        await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === '查看行动建议')!.click());
         expect(host.querySelector('[aria-label="行动建议"]')?.querySelectorAll('button')).toHaveLength(5);
         expect(host.querySelector('[aria-label="行动建议"]')?.getAttribute('role')).toBe('dialog');
         expect(host.querySelector('[aria-label="行动建议"]')?.contains(host.querySelector('[aria-label="见面输入"]'))).toBe(false);

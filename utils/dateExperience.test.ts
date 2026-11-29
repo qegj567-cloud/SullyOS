@@ -33,7 +33,9 @@ describe('date experience boundaries', () => {
         expect(char).toEqual(original);
         expect(applyDateExperiencePreset(experience, { id: 'old', name: '旧', content: '旧补充' }))
             .toEqual({ ...experience, extra: '旧补充' });
-        expect(withDateExperience(char, { ...experience, extra: '', sceneSeed: '' }).dateStyleConfig?.extra).toBe('');
+        expect(withDateExperience(char, { ...experience, extra: '', sceneSeed: '' }).dateStyleConfig?.extra).toBe('原补充');
+        const cleared = { ...char, dateStyleConfig: { ...char.dateStyleConfig, extra: '' } };
+        expect(withDateExperience(cleared, { extra: '旧挂起补充' }).dateStyleConfig?.extra).toBe('');
     });
 
     it('private experience contents cannot leave through a character card', () => {
@@ -90,7 +92,8 @@ describe('date experience boundaries', () => {
         const prompt = messages.map(m => m.content).join('\n');
         expect(prompt).toContain(DATE_STYLE_PRESETS[1].block);
         expect(prompt).toContain('房间里有张长凳');
-        expect(prompt).toContain('本场私人补充');
+        expect(prompt).toContain('原补充');
+        expect(prompt).not.toContain('本场私人补充');
         expect(prompt).toContain('不要求对方证明自己“认真拒绝”');
         expect(prompt).toContain('已有且愿意的亲近也可以自然延续');
         expect(prompt).toContain(userText);

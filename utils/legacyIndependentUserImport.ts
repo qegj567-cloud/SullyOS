@@ -102,6 +102,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
             .filter(key => (media as any)[key] !== undefined).map(key => [key, (media as any)[key]])),
             ...restoreDecorationMedia(media.decoration),
             chatBackground: media.backgrounds?.chat || char.chatBackground, dateBackground: media.backgrounds?.date || char.dateBackground,
+            dateEntryBackground: media.backgrounds?.dateEntry ?? char.dateEntryBackground,
             ...(char.roomConfig ? { roomConfig: { ...char.roomConfig, wallImage: media.backgrounds?.roomWall || char.roomConfig.wallImage,
                 floorImage: media.backgrounds?.roomFloor || char.roomConfig.floorImage,
                 items: char.roomConfig.items?.map((item: any) => ({ ...item, image: media.roomItems?.[item.id] || item.image })),

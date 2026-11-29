@@ -237,11 +237,11 @@ it('本场预设进入实际开场请求、挂起后恢复，结束后不覆盖�
     expect(JSON.stringify(request.messages)).toContain('轻快幽默');
     expect(JSON.stringify(request.messages)).not.toContain('### 互动基调：直球偏爱');
     await clickText('见到 TA');
-    expect(mocks.session.experience).toEqual({ style: 'playful', tone: 'character', digDeeper: true, extra: '', sceneSeed: '' });
+    expect(mocks.session.experience).toEqual({ style: 'playful', tone: 'character', digDeeper: true, sceneSeed: '' });
     await act(async () => root.unmount());
     const suspended = mocks.suspendDate.mock.calls.at(-1)![0];
-    expect(suspended).toMatchObject({ experience: { style: 'playful', tone: 'character', digDeeper: true, extra: '', sceneSeed: '' }, openingMode: 'invite' });
-    mocks.suspended = suspended;
+    expect(suspended).toMatchObject({ experience: { style: 'playful', tone: 'character', digDeeper: true, sceneSeed: '' }, openingMode: 'invite' });
+    mocks.suspended = { ...suspended, experience: { ...suspended.experience, extra: '旧挂起副本' } };
     root = createRoot(container);
     await act(async () => root.render(React.createElement(DateApp)));
     expect(mocks.session.experience).toEqual(suspended.experience);
@@ -249,7 +249,7 @@ it('本场预设进入实际开场请求、挂起后恢复，结束后不覆盖�
     await clickText('测试角色');
     await clickText('直接见面');
     await clickText('确认进入');
-    expect(mocks.session.experience).toMatchObject({ style: 'cinematic', tone: 'character', extra: '', sceneSeed: '' });
+    expect(mocks.session.experience).toMatchObject({ style: 'cinematic', tone: 'character', sceneSeed: '' });
     expect(defaultsWrites()).toHaveLength(0);
 });
 

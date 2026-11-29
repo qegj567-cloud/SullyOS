@@ -109,6 +109,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
                 },
                 离开提醒: { 开启: char.dateLeaveReminder?.enabled === true, 等待分钟: resolveDateLeaveDelayMinutes(char) },
                 背景已设: !!char.dateBackground,
+                入口背景已设: !!char.dateEntryBackground,
                 套装数: (char.dateSkinSets?.length || 0) + 1,
                 当前套装: char.dateSkinSets?.some(skin => skin.id === char.activeSkinSetId) ? '自定义套装' : '默认立绘',
                 自定义情绪数: char.customDateSprites?.length || 0,

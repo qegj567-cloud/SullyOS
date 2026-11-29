@@ -569,7 +569,7 @@ export async function optimizeResourceStorage(
             // 聊天页背景与见面场景背景。两个字段的读写端都已改成认令牌
             // （Chat / ChatModals / DateSettings / DateSession / CheckPhone / PersonaSim），
             // 这里收存量。
-            for (const key of ['chatBackground', 'dateBackground'] as const) {
+            for (const key of ['chatBackground', 'dateBackground', 'dateEntryBackground'] as const) {
                 const token = await convert((c as any)[key]);
                 if (token) { (c as any)[key] = token; changed = true; }
             }

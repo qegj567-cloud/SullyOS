@@ -26,15 +26,19 @@ export const DATE_EXPERIENCE_PRESETS: DateExperiencePreset[] = [
     { id: 'tension', name: '心动慢半拍', content: '', experience: { style: 'intense', tone: 'push_pull', digDeeper: true, sceneSeed: '', extra: '让角色自己的心意与顾虑形成拉扯，在回应的位置停一停。' } },
 ];
 
-/** 显式复制全部字段，空串也有意义：临时清空不能回落成角色旧补充。 */
-export function snapshotDateExperience(config?: DateStyleConfig): DateExperienceConfig {
+/** The options a meeting can override, including values read from older suspended sessions. */
+export function dateSessionOptions(config?: DateExperienceConfig): Omit<DateExperienceConfig, 'extra'> {
     return {
         style: config?.style || 'cinematic',
         tone: DATE_TONE_PRESETS.some(t => t.id === config?.tone) ? config!.tone : 'character',
         digDeeper: config?.digDeeper !== false,
         sceneSeed: config?.sceneSeed || '',
-        extra: config?.extra || '',
     };
+}
+
+/** A saved preset also captures the role's supplement, including an explicitly empty one. */
+export function snapshotDateExperience(config?: DateStyleConfig): DateExperienceConfig {
+    return { ...dateSessionOptions(config), extra: config?.extra || '' };
 }
 
 export function applyDateExperiencePreset(current: DateExperienceConfig, preset: DateExperiencePreset): DateExperienceConfig {
@@ -50,6 +54,6 @@ export function savedDatePresetExperience(preset: DateExperiencePreset): DateExp
 
 /** 只构造请求副本，绝不把临时体验或召回写回角色档案。 */
 export function withDateExperience(char: CharacterProfile, experience?: DateExperienceConfig): CharacterProfile {
-    return { ...char, dateStyleConfig: { ...char.dateStyleConfig, ...(experience ? snapshotDateExperience(experience) : {}) },
+    return { ...char, dateStyleConfig: { ...char.dateStyleConfig, ...(experience ? dateSessionOptions(experience) : {}) },
         memoryPalaceInjection: undefined, roomPlatesInjection: undefined };
 }

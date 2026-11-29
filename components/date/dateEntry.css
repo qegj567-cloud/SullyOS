@@ -10,8 +10,10 @@
 .date-entry button { -webkit-tap-highlight-color: transparent; cursor: pointer; }
 .date-entry button:disabled { cursor: wait; }
 .date-entry button:focus-visible, .date-entry select:focus-visible { outline: 2px solid #f1d1a9; outline-offset: 5px; }
-.date-entry__photo { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: linear-gradient(180deg,rgba(0,17,24,.06) 0%,rgba(1,17,23,.02) 60%,rgba(5,22,29,.7) 100%), var(--date-entry-photo); background-size: cover; background-position: center; }
-.date-entry__photo::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 36%, transparent 25%, rgba(0,13,20,.27) 100%); }
+.date-entry__photo { position: absolute; inset: 0; z-index: -1; pointer-events: none; --date-photo-shade: linear-gradient(180deg,rgba(0,17,24,.06) 0%,rgba(1,17,23,.02) 60%,rgba(5,22,29,.7) 100%); }
+.date-entry__photo img { width: 100%; height: 100%; object-fit: cover; }
+.date-entry__photo[data-custom] img { filter: brightness(.62); }
+.date-entry__photo::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 36%, transparent 25%, rgba(0,13,20,.27) 100%), var(--date-photo-shade); }
 .date-entry__scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 .date-entry__canvas { container-type: inline-size; position: relative; width: 100%; max-width: 560px; height: 100%; min-height: calc(650px + var(--chrome-top, var(--safe-top, 0px))); margin: 0 auto; }
 .date-entry__header { position: absolute; inset: calc(var(--chrome-top, var(--safe-top, 0px)) + 18px) 3% auto; height: 44px; display: flex; align-items: center; gap: 12px; }
@@ -67,5 +69,5 @@
 .date-entry__canvas.is-entering .date-entry__tickets { opacity: .7; transition: opacity .25s; pointer-events: none; }
 @keyframes date-ticket-sheen { 0% { transform: translateX(0); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateX(240px); opacity: 0; } }
 @keyframes date-icon-settle { from { transform: translateY(3px) rotate(-4deg); } to { transform: translateY(0) rotate(0); } }
-@media (min-width: 700px) { .date-entry__photo { background-image: linear-gradient(90deg,#051920bd,transparent 40%,transparent 60%,#051920bd),var(--date-entry-photo); } }
+@media (min-width: 700px) { .date-entry__photo { --date-photo-shade: linear-gradient(90deg,#051920bd,transparent 40%,transparent 60%,#051920bd); } }
 @media (prefers-reduced-motion: reduce) { .date-entry *, .date-entry *::before, .date-entry *::after { animation: none !important; transition: none !important; } }
