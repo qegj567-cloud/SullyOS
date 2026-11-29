@@ -117,7 +117,8 @@ import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
 import { formatBytes } from '../utils/format';
-import { trackEvent } from '../utils/analytics';
+import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice } from '../utils/analytics';
+import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
 import { AppID } from '../types';
 import { shellHandlesSafeArea } from '../utils/safeAreaApps';
 import { App as CapApp } from '@capacitor/app';
@@ -616,7 +617,10 @@ const PhoneShell: React.FC = () => {
     } catch { /* ignore */ }
   }, [isDataLoaded]);
 
-  const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer;
+  // 使用统计的首次告知：排在免责弹窗之后，点掉之前其余启动弹窗都等着。
+  const [showAnalyticsNotice, setShowAnalyticsNotice] = useState(shouldShowAnalyticsNotice);
+
+  const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer || showAnalyticsNotice;
 
   const handleAcceptDisclaimer = () => {
     try {
@@ -1182,9 +1186,15 @@ const PhoneShell: React.FC = () => {
          }} />
        )}
        {showDisclaimer && <DisclaimerPopup onAccept={handleAcceptDisclaimer} />}
+       {!showDisclaimer && showAnalyticsNotice && (
+         <AnalyticsNoticePopup onAnswer={participate => {
+           answerAnalyticsNotice(participate);
+           setShowAnalyticsNotice(false);
+         }} />
+       )}
 
        {/* Interrupted import recovery reminder */}
-       {!showDisclaimer && showImportRecoveryPrompt && (
+       {!startupNoticesBlocked && showImportRecoveryPrompt && (
          <ImportRecoveryPopup
            marker={importRecoveryMarker}
            onLater={() => {
@@ -1219,12 +1229,12 @@ const PhoneShell: React.FC = () => {
 
        <FeedbackInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || showDisclaimer || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
        />
 
        <BeautyRepoInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || showDisclaimer || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
        />
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
        {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showUpdateNotification && !showQixiLaunchPopup && !showLike520Popup && showBackupReminder && (

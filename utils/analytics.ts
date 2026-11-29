@@ -18,18 +18,24 @@
  *      自部署实例默认就是这个状态，一个统计请求都不会发。
  *
  *   3. 统计自己不往 localStorage / cookie 写任何记账数据。会话级节流只存内存变量，
- *      标签页一关就没了。localStorage 里只有 os_analytics 一个键，存的是开关本身的
- *      状态（用户偏好），不是追踪状态。
+ *      标签页一关就没了。localStorage 里只有两个键：os_analytics 存开关本身的状态
+ *      （用户偏好），sullyos_notice_analytics_v1 存告知弹窗点没点过。都不是追踪状态。
  *
  *   4. 每条出站都要先过 data-before-send 那道闸门（挂在 window 上的一个函数），
  *      开关关着就返回空、当场不发。性能指标是 tracker 自己在页面隐藏时发的，
  *      不走 trackEvent，没有这道闸门的话，会话中途关掉开关拦不住它。
  *
+ *   5. 要先看告知弹窗的设备（新安装，以及原生安装包），点掉弹窗之前一条都不发。
+ *
  * 另外刻意关掉了 umami 自动发的页面访问（data-auto-pageview="false"），改成由本模块
  * 显式发一次。tracker 自己会往外发的就只剩性能指标那一条，其余全部经过 trackEvent，
  * 审计时看这一个函数加它的调用点就够。
+ *
+ * 原生安装包（iOS / 安卓）不加载远程脚本，由本模块直接向同一个收集接口发同样的事件，
+ * 见 sendDirect。口径与网页版相同，只少页面性能那一条。
  */
 
+import { Capacitor } from '@capacitor/core';
 import { APP_VERSION_TAG } from './buildInfo';
 import { RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
 
@@ -44,6 +50,27 @@ const WEBSITE_ID = (import.meta.env.VITE_UMAMI_WEBSITE_ID || '').trim();
 
 /** 开关状态存这里，跟 os_theme / os_api_config 一样是本地的用户偏好。 */
 const SETTINGS_KEY = 'os_analytics';
+
+/**
+ * 告知弹窗的状态：'pending' 是这台设备要看弹窗但还没点，'done' 是点过了。
+ * 描述的是这台设备，不进备份（utils/userSpaceBackup.ts 的 privateLocalExcluded）。
+ */
+export const ANALYTICS_NOTICE_KEY = 'sullyos_notice_analytics_v1';
+
+/** 免责弹窗点过的标记，由 PhoneShell 写。启动时没有它，说明这次会弹免责，也就是新安装。 */
+const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
+
+/**
+ * 原生安装包上报时填的主机名。两个包的页面主机名都是 localhost，面板上分不开，
+ * 也跟开发机撞名，所以各给一个写死的名字，面板按 Hostname 筛。不带点，撞不上真实域名。
+ */
+const NATIVE_HOSTNAMES: Record<string, string | undefined> = {
+  ios: 'sullyos-ios',
+  android: 'sullyos-android',
+};
+
+/** 收集接口地址。推法跟 tracker 一样：脚本所在目录 + /api/send。 */
+const SEND_URL = `${SCRIPT_URL.split('/').slice(0, -1).join('/')}/api/send`;
 
 /**
  * 出站闸门函数挂在 window 上的名字。umami 只认名字（`window[data-before-send]`），
@@ -145,6 +172,117 @@ function isLocalHostname(): boolean {
   );
 }
 
+/** 在原生安装包里就返回这个平台的固定主机名，否则 undefined。 */
+function nativeHostname(): string | undefined {
+  try {
+    return Capacitor.isNativePlatform() ? NATIVE_HOSTNAMES[Capacitor.getPlatform()] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// ===== 告知弹窗 =====
+
+/** null 是还没判过；true 是这台设备要先看告知弹窗，点掉之前一条都不发。 */
+let noticePending: boolean | null = null;
+
+function resolveNoticePending(native: boolean): boolean {
+  try {
+    const state = localStorage.getItem(ANALYTICS_NOTICE_KEY);
+    if (state === 'done') return false;
+    // 原生安装包的老用户也要看一次：他们手里的旧版从不上报，装上这一版才开始。
+    if (state === 'pending' || native) return true;
+    // 网页版老用户一直在上报、行为没变，不弹，也不写任何东西。
+    if (localStorage.getItem(DISCLAIMER_KEY) !== null) return false;
+    // 网页版新安装：先记一个 pending。免责弹窗点完、告知弹窗还没点就关掉页面的话，
+    // 下次启动免责标记已经在了，没有这个 pending 就会被认成老用户直接开始上报。
+    localStorage.setItem(ANALYTICS_NOTICE_KEY, 'pending');
+    return true;
+  } catch {
+    // 读写不了就当没告知过，宁可多弹一次。
+    return true;
+  }
+}
+
+/** 这次启动要不要弹告知弹窗。开关关着或开了 DNT 时本来就不发，没有可告知的，不弹。 */
+export function shouldShowAnalyticsNotice(): boolean {
+  return noticePending === true && isAnalyticsEnabled() && !hasDoNotTrack();
+}
+
+/**
+ * 告知弹窗两个按钮的落点：继续参与，或者直接关掉统计（等同于关设置里的开关）。
+ * 弹窗自己不发埋点。
+ */
+export function answerAnalyticsNotice(participate: boolean): void {
+  noticePending = false;
+  try {
+    localStorage.setItem(ANALYTICS_NOTICE_KEY, 'done');
+  } catch {
+    // 存不下就下次启动再弹一次。
+  }
+  // 参与：重走一遍启动门禁，弹窗前排着的事件跟在页面访问后面补发。
+  if (participate) {
+    initAnalytics();
+    return;
+  }
+  setAnalyticsEnabled(false);
+  // 队列是为这次弹窗开的，不参与就收掉，免得之后再攒一批永远发不出去的事件。
+  pendingEvents = null;
+}
+
+// ===== 原生安装包直发 =====
+
+/** 非空说明原生直发已经启动，值是这个平台的固定主机名。 */
+let directHostname: string | undefined;
+/** 服务端回的会话令牌，下一条请求带回去。只放内存，跟 tracker 一样。 */
+let directCache: string | undefined;
+let directDisabled = false;
+
+/**
+ * 原生安装包的出站口：直接 POST 到收集接口，不加载远程脚本（安装包里不执行包外代码，
+ * 见 docs/ios-package.md）。请求体和请求头照着 tracker 发的那份写，服务端才认。
+ * 发不出去就算了：不抛错、不重试、不等结果，界面不受影响。
+ */
+function sendDirect(name?: string, data?: Record<string, string | number | boolean>): void {
+  if (!directHostname || directDisabled) return;
+  try {
+    const payload = {
+      website: WEBSITE_ID,
+      screen: `${window.screen.width}x${window.screen.height}`,
+      language: navigator.language,
+      title: document.title,
+      hostname: directHostname,
+      // 只发路径，查询串和 # 后内容不采集，跟网页版 data-exclude-search / data-exclude-hash 同一口径。
+      url: window.location.pathname,
+      referrer: '',
+      tag: analyticsTag(),
+      // 不带 name 的就是页面访问。
+      ...(name ? { name, data } : {}),
+    };
+    fetch(SEND_URL, {
+      keepalive: true,
+      method: 'POST',
+      credentials: 'omit',
+      body: JSON.stringify({ type: 'event', payload }),
+      headers: {
+        'Content-Type': 'application/json',
+        'x-umami-website-id': WEBSITE_ID,
+        'x-umami-hostname': directHostname,
+        ...(directCache === undefined ? {} : { 'x-umami-cache': directCache }),
+      },
+    })
+      .then((res) => res.json())
+      .then((body) => {
+        if (!body) return;
+        directDisabled = Boolean(body.disabled);
+        directCache = body.cache;
+      })
+      .catch(() => {});
+  } catch {
+    // 同上：统计发不出去不该影响任何功能。
+  }
+}
+
 // ===== 加载 =====
 
 let loadAttempted = false;
@@ -158,27 +296,48 @@ let loadAttempted = false;
  *
  * 只在内存里：不落 localStorage / IndexedDB，标签页一关就没了。脚本加载失败、
  * 用户关掉开关时整队清空。设上限是因为加载卡住时不该无限攒。
+ *
+ * 等告知弹窗的那段时间用的也是这个队列：点了参与才开始发，点了关闭整队丢掉。
  */
 let pendingEvents: Array<[string, Record<string, string | number | boolean> | undefined]> | null = null;
 const MAX_PENDING_EVENTS = 50;
 
 /**
- * 挂上统计脚本并发一次页面访问。在 index.tsx 里启动时调用一次。
+ * 启动统计并发一次页面访问：网页版挂上统计脚本，原生安装包直接发。启动时调用一次，
+ * 告知弹窗点了「参与」之后再调一次。
  *
- * 下面任意一条成立就直接返回，什么都不做也什么都不创建：
+ * 下面任意一条成立就直接返回，什么都不发也不创建 script 标签：
  *   - 构建时没配环境变量（自部署实例）
+ *   - 本地开发 / 局域网真机调试（原生安装包的页面也在 localhost 上，但它是正式用户，不算）
  *   - 用户在设置里关掉了
  *   - 浏览器开了 DNT
- *   - 本地开发 / 局域网真机调试
+ *   - 告知弹窗还没点
  */
 export function initAnalytics(): void {
   if (loadAttempted) return;
   if (typeof document === 'undefined') return;
   if (!isAnalyticsConfigured()) return;
+  const native = nativeHostname();
+  if (!native && isLocalHostname()) return;
+  // 排在开关和 DNT 前面：新安装的人就算这次因为它们不发，pending 也要先记下，
+  // 否则以后打开开关时会被当成老用户，不告知就开始上报。
+  noticePending ??= resolveNoticePending(Boolean(native));
   if (!isAnalyticsEnabled()) return;
   if (hasDoNotTrack()) return;
-  if (isLocalHostname()) return;
+  if (noticePending) {
+    pendingEvents ??= [];
+    return;
+  }
   loadAttempted = true;
+
+  if (native) {
+    directHostname = native;
+    const queued = pendingEvents ?? [];
+    pendingEvents = null;
+    sendDirect();
+    for (const [name, data] of queued) sendDirect(name, data);
+    return;
+  }
 
   const script = document.createElement('script');
   script.src = SCRIPT_URL;
@@ -218,7 +377,8 @@ export function initAnalytics(): void {
     payload: unknown
   ) => (isAnalyticsEnabled() ? payload : null);
   script.setAttribute('data-before-send', BEFORE_SEND_HOOK);
-  pendingEvents = [];
+  // 等告知弹窗时已经排着的事件要留着，不能在这里清掉。
+  pendingEvents ??= [];
   script.addEventListener('load', () => {
     const queued = pendingEvents ?? [];
     pendingEvents = null;
@@ -254,11 +414,15 @@ export function trackEvent(
   // 变成 ReferenceError。`window.umami?.` 只挡得住 umami 没加载，挡不住 window 不存在。
   if (typeof window === 'undefined') return;
   if (!isAnalyticsEnabled()) return;
+  if (directHostname) {
+    sendDirect(name, data);
+    return;
+  }
   if (window.umami) {
     window.umami.track(name, data);
     return;
   }
-  // 脚本还在路上就先排队；没在加载（没配、关着、DNT、本地开发、加载失败）时队列是 null，照旧空调用。
+  // 脚本还在路上、或者在等告知弹窗，就先排队；没在加载（没配、关着、DNT、本地开发、加载失败）时队列是 null，照旧空调用。
   if (pendingEvents && pendingEvents.length < MAX_PENDING_EVENTS) {
     pendingEvents.push([name, data]);
   }

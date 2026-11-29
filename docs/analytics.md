@@ -2,6 +2,7 @@
 
 SullyOS 官方部署（`qegj567-cloud.github.io` 和 `sully-os-nu.vercel.app`）接了一套自托管
 [umami](https://umami.is/)，用来数「哪个页面被打开了、哪个功能被用了一次」。
+iOS 和安卓的原生安装包同样参与，口径相同，见[原生安装包](#原生安装包)。
 
 这份文档说清楚三件事：**收什么、怎么关、怎么自己核实**。改任何统计相关的代码前先读完。
 
@@ -44,10 +45,12 @@ SullyOS 的功能已经多到一个人扫不完了，而我们对「哪些功能
 | 启动时决定要不要挂统计脚本 | [`index.tsx`](../index.tsx) |
 | 「打开了哪个 App」+ 五条会话级快照的触发时机 | [`context/OSContext.tsx`](../context/OSContext.tsx) |
 | 设置页的开关 | [`apps/Settings.tsx`](../apps/Settings.tsx) |
+| 首次告知弹窗 | [`components/os/AnalyticsNoticePopup.tsx`](../components/os/AnalyticsNoticePopup.tsx)，挂在 [`components/PhoneShell.tsx`](../components/PhoneShell.tsx) |
 | 回归测试 | [`utils/analytics.test.ts`](../utils/analytics.test.ts)、[`utils/analyticsSnapshot.test.ts`](../utils/analyticsSnapshot.test.ts) |
 
-**全仓库只有一个埋点出口**：`utils/analytics.ts` 里的 `trackEvent()`，它内部是
-`window.umami?.track(...)`。所有埋点都调 `trackEvent`，没有第二条路。想知道到底会发出什么，
+**全仓库只有一个埋点出口**：`utils/analytics.ts` 里的 `trackEvent()`。网页版里它内部是
+`window.umami?.track(...)`，原生安装包里是同一个文件的 `sendDirect()` 直接发请求。
+所有埋点都调 `trackEvent`，没有第二条路。想知道到底会发出什么，
 读这一个文件加上全仓库对 `trackEvent` 的调用就够了。
 
 出站请求里唯一不走这条路的是[页面性能](#页面性能)——那条由 tracker 自己测、自己发。
@@ -67,9 +70,13 @@ SullyOS 的功能已经多到一个人扫不完了，而我们对「哪些功能
 |---|---|
 | GitHub Pages | 仓库 Variables 里的 `UMAMI_SCRIPT_URL` / `UMAMI_WEBSITE_ID`，由 `.github/workflows/deploy-pages.yml` 传给构建 |
 | Vercel | 项目环境变量 `VITE_UMAMI_SCRIPT_URL` / `VITE_UMAMI_WEBSITE_ID` |
+| 原生安装包 | 仓库里的 `.env.capacitor`，`vite build --mode capacitor` 时读入 |
 
 之所以不硬编码：写死在源码或工作流里的话，任何人 fork 过去一构建，他的用户就会朝这个地址发请求。
 放进 Variables 之后 fork 拿不到值，构建出来天然是零统计的版本——**「二改的实例不统计」靠的就是这一层**。
+
+原生安装包是例外：`.env.capacitor` 提交在仓库里，照这份配置自行构建的安装包同样会向这里上报，
+记在同一个平台主机名下。自行构建又不想上报，构建前把这两个值清空。
 
 ## 数据存多久
 
@@ -79,15 +86,17 @@ SullyOS 的功能已经多到一个人扫不完了，而我们对「哪些功能
 
 ## 什么情况下一个请求都不发
 
-`initAnalytics()` 里五道早退，任意一条中了就直接返回，**连 script 标签都不创建**：
+`initAnalytics()` 里六道早退，任意一条中了就直接返回，**不创建 script 标签，也不发任何请求**：
 
 1. **构建时没配环境变量（二改）**。`VITE_UMAMI_SCRIPT_URL` 和 `VITE_UMAMI_WEBSITE_ID` 两个都配齐才会加载。
    官方部署在构建环境里配，自部署默认没有——所以你自己部署的实例是零统计的，不用做任何事。
-2. **用户在设置里关掉了**。
-3. **浏览器开了 Do Not Track**。不用动开关，自动跳过。
-4. **维护者自己的开发机**。hostname 是 `localhost`、`127.x`、`192.168.x` 这类局域网地址时不统计，
+2. **维护者自己的开发机**。hostname 是 `localhost`、`127.x`、`192.168.x` 这类局域网地址时不统计，
    自己跑 build + preview 或者真机联调点出来的数据不进正式库。
-5. 已经挂过一次了（防重复）。
+   原生安装包的页面也在 `localhost` 上，它由 `Capacitor.isNativePlatform()` 认出来，不算开发机。
+3. **用户在设置里关掉了**。
+4. **浏览器开了 Do Not Track**。不用动开关，自动跳过。
+5. **告知弹窗还没点**（见[首次告知弹窗](#首次告知弹窗)）。
+6. 已经启动过一次了（防重复）。
 
 tracker 标签上还挂了 `data-do-not-track="true"`，作为第二道保险——
 万一以后加载路径改了，这层不会跟着一起失效。
@@ -100,7 +109,7 @@ tracker 标签上还挂了 `data-do-not-track="true"`，作为第二道保险—
 脚本插进页面到执行完之间有一段空窗，冷启动时本地数据往往在这段空窗里就加载好了。
 这段时间里触发的事件先放进一个**只在内存里**的队列（最多 50 条），脚本加载完先发页面访问，再按顺序补发。
 排队期间关掉开关、或者脚本加载失败，整个队列直接丢掉，一条都不补。
-没在加载脚本的情况（上面五道早退）不会排队，`trackEvent` 仍然是空调用。
+等告知弹窗的那段时间用的也是这个队列。其余几道早退不会排队，`trackEvent` 仍然是空调用。
 补发的事件在服务端记的是补发那一刻的时间，比实际发生晚几秒。
 
 ## 不按域名做白名单
@@ -110,7 +119,7 @@ umami 的 tracker 支持一份主机名白名单（`data-domains`）：hostname 
 
 原因是有人会因为网络原因挂自己的域名反代官方站，那也是真实用户，按域名卡等于把这批人整个丢掉。
 而「二改的实例不统计」由构建时环境变量那层保证（见[数据发到哪](#数据发到哪)），
-不需要域名再挡一次；开发机由上面第 4 条单独挡。
+不需要域名再挡一次；开发机由上面第 2 条单独挡。
 
 代价是：**你从哪个域名打开的，会跟着记一笔。** umami 每条记录都带 hostname，这一项关不掉。
 官方那两个域名无所谓，但如果你用的是自己的域名，那串字符就进了统计库——它不含你的身份，
@@ -132,6 +141,74 @@ tracker 自己会往外发的就只剩性能指标那一条（见[页面性能](
 `trackEvent`**，别去挂那个属性，不然就绕过了「所有上报都在一个文件里」这层收敛。
 （这两条都有测试钉着，见 `analytics.test.ts` 里「不挂 data-auto-track」那条。）
 
+## 原生安装包
+
+iOS 和安卓的安装包（`vite build --mode capacitor`）参与使用统计：事件、属性、设置里的开关、
+Do Not Track 的口径和网页版相同，只少[页面性能](#页面性能)那一条。
+
+安装包里不加载统计脚本（安装包不执行包外代码，见 [`ios-package.md`](./ios-package.md)），
+由 `utils/analytics.ts` 的 `sendDirect()` 直接向同一个收集接口 `POST /api/send`。
+请求照着 tracker 发的那份写，服务端按同一种记录收下：
+
+| | 内容 |
+|---|---|
+| 请求体 | `{ "type": "event", "payload": { website, screen, language, title, hostname, url, referrer, tag, name, data } }`，不带 `name` 和 `data` 的是页面访问 |
+| 请求头 | `Content-Type: application/json`、`x-umami-website-id`、`x-umami-hostname`；服务端回过会话令牌之后再带上 `x-umami-cache` |
+| 其他 | `keepalive`，不带 cookie（`credentials: 'omit'`） |
+
+和网页版一样的地方：`url` 只有路径，查询串和 `#` 后内容不采集；`tag` 是产品版本号；
+会话令牌只放内存；服务端回 `disabled` 就不再发；开关关着时 `trackEvent` 当场返回；
+启动时先发一次页面访问。请求发不出去（断网、被拦）就丢掉，不重试、不报错、不影响界面。
+（这些有测试钉着，见 `analytics.test.ts` 里「原生安装包直发」那一组。）
+
+### 按平台看数据
+
+安装包的页面主机名都是 `localhost`，所以上报时 `hostname` 填的是写死的平台名：
+
+| 平台 | hostname |
+|---|---|
+| iOS 安装包 | `sullyos-ios` |
+| 安卓安装包 | `sullyos-android` |
+
+面板里用 Hostname 筛选项选其中一个，就是那个平台的数据；把这两个排除掉，剩下的是网页版。
+版本号标签照旧，仍然只有「版本号 × 两个通道」这几种，可以和主机名叠着筛。
+这两个名字是代码里的固定字符串，同一平台的所有人完全一样，不带个人特征；
+不带点，所以不会和谁的真实域名撞上。
+
+### 不发页面性能
+
+页面性能由 tracker 自己测、自己发，安装包里没有 tracker。安装包的页面是从本机读出来的，
+加载耗时和网页版不是一回事，放进同一个 Performance 面板只会把网页版的数字带偏。
+
+## 首次告知弹窗
+
+开始上报之前，应用会弹一次说明：收集哪些使用统计、不碰什么、可以在设置里随时关掉。
+两个按钮：「好的，参与统计」和「不参与，关闭统计」，后者等同于把设置里的开关关掉。
+
+| 谁 | 弹不弹 |
+|---|---|
+| 新安装（网页版、iOS 包、安卓包） | 弹，排在免责弹窗之后 |
+| 装着旧版原生安装包、更新到会上报的版本 | 弹 |
+| 一直在用网页版 | 不弹，上报照旧 |
+| 没配统计的构建、开发机 | 不弹，本来就不发 |
+| 开关已经关着，或开了 Do Not Track | 这次不弹，本来就不发；之后重新打开，下次启动时弹 |
+
+「新安装」看的是启动那一刻本机有没有免责弹窗的已读标记（`sullyos_disclaimer_accepted`）：
+没有的就是这次会弹免责的人。原生安装包不看这个标记，没点过告知弹窗的一律要弹——
+旧版安装包从不上报，对这批人来说上报是这次才开始的。
+
+网页版老用户的 localStorage 被系统清掉时，免责标记跟着没了，会被当成新安装再弹一次。
+开关状态也在那次清理里回到了默认的开，重新告知一次正合适。
+
+**点掉弹窗之前一条都不发**：网页版不加载统计脚本，原生安装包不发请求。这段时间里触发的事件
+进[那个内存队列](#什么情况下一个请求都不发)（最多 50 条）；点了「参与」才开始，先发页面访问再按顺序补发；
+点了「关闭统计」整队丢掉。弹窗本身不发任何埋点。
+
+点没点过记在 `localStorage` 的 `sullyos_notice_analytics_v1` 里（见[本地存了什么](#本地存了什么)）。
+弹窗显示期间，其余启动弹窗（导入恢复、更新公告、备份提醒等）都等着。
+文案和设置页「使用统计」那段、这份文档的[永远不会收集](#永远不会收集)是同一个口径，改一处要对另外两处。
+（这些有测试钉着，见 `analytics.test.ts` 里「首次告知弹窗」那一组。）
+
 ## 每条记录都带产品版本号
 
 tracker 挂了 `data-tag`，值是 `utils/buildInfo.ts` 里 `APP_VERSION` 的版本号那半截（`v3.0`，
@@ -152,8 +229,14 @@ canary 构建的标签带后缀，形如 `v3.0-canary`，canary 的数据能跟�
 
 ## 本地存了什么
 
-只有 `localStorage` 里一个 `os_analytics` 键，内容是 `{"enabled": true/false}`——
-**开关本身的状态**，跟其他设置（`os_theme`、`os_api_config`）一样是你自己的偏好。
+`localStorage` 里两个键：
+
+- `os_analytics`，内容是 `{"enabled": true/false}`——**开关本身的状态**，
+  跟其他设置（`os_theme`、`os_api_config`）一样是你自己的偏好。
+- `sullyos_notice_analytics_v1`，内容是 `pending` 或 `done`——**[告知弹窗](#首次告知弹窗)点没点过**。
+  `pending` 是这台设备要看弹窗但还没点，`done` 是点过了；一直在用网页版的老用户没有这个键。
+  它是设备状态：各用户空间共用，不进备份，也不随「迁入为独立用户」带走——
+  带到另一台设备上，会让那边不告知就开始上报。
 
 统计**不给自己记账**：「数据规模每会话最多报一次」的节流标记只是个内存变量，
 标签页一关就没了，不落 localStorage、不落 IndexedDB、不落 cookie。
@@ -248,6 +331,7 @@ canary 构建的标签带后缀，形如 `v3.0-canary`，canary 的数据能跟�
 
 1. **读源码**。上面那张表，加上全仓库 grep `trackEvent`，就是全部。
 2. **按 F12**，打开 Network 面板。前端跑在你自己的设备上，每个请求装了什么藏不住。
+   原生安装包发的是同一套事件，请求格式见[原生安装包](#原生安装包)。
 3. **看 PR**。所有涉及数据的改动只能走公开 PR。
 
 ## 加新埋点的规矩
@@ -381,14 +465,15 @@ canary 是给新功能找问题、判断值不值的地方，光知道「开了�
 ### 页面访问
 
 - 页面被打开 —— 来源、浏览器 / 系统 / 设备类型、国家级地区、屏幕尺寸，由 umami 自带。
-  URL 只记路径，查询串和 `#` 后内容不采集（见上文 `data-exclude-search` 那段）
+  URL 只记路径，查询串和 `#` 后内容不采集（见上文 `data-exclude-search` 那段）。
+  原生安装包记的主机名是 `sullyos-ios` / `sullyos-android`
 
 下面每一条记录都还带着**当时的产品版本号**（见[每条记录都带产品版本号](#每条记录都带产品版本号)）。
 
 ### 页面性能
 
 这是清单里唯一一条不经过 `trackEvent` 的——tracker 自己测、自己发，在 umami 面板的
-Performance 标签页看：
+Performance 标签页看。只有网页版发，[原生安装包不发](#不发页面性能)：
 
 - 页面性能 —— LCP / INP / FCP / TTFB 和停留时长（毫秒）、CLS（画面跳动的比例）。
   全是浏览器测出来的数字，跟页面上有什么内容无关；跟着的上下文和「页面被打开」那条一样。
