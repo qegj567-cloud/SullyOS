@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect } from 'react';
 import { useOS } from '../context/OSContext';
 import { AppID as ShortcutAppID, Worldbook, WorldbookDepthRole, WorldbookPosition, WorldbookSelectiveLogic } from '../types';
 import Modal from '../components/os/Modal';
@@ -119,6 +119,16 @@ const WorldbookApp: React.FC = () => {
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [showImportConfirm, setShowImportConfirm] = useState(false);
     const importRef = useRef<HTMLInputElement>(null);
+    // 编辑页会整页替换列表，列表卸载后滚动位置会丢；进编辑页前记下，回来时还原，免得每次都回到顶部。
+    const listScrollRef = useRef<HTMLDivElement>(null);
+    const listScrollTopRef = useRef(0);
+    useLayoutEffect(() => {
+        if (!isEditing && listScrollRef.current) listScrollRef.current.scrollTop = listScrollTopRef.current;
+    }, [isEditing]);
+    const openEditor = () => {
+        listScrollTopRef.current = listScrollRef.current?.scrollTop ?? 0;
+        setIsEditing(true);
+    };
     const [tempEnabled, setTempEnabled] = useState(true);
     const [tempConstant, setTempConstant] = useState(true);
     const [tempKeywords, setTempKeywords] = useState('');
@@ -168,7 +178,7 @@ const WorldbookApp: React.FC = () => {
         setTempWholeWords(false);
         setTempScenes(undefined);
         setShowCategoryPicker(false);
-        setIsEditing(true);
+        openEditor();
         trackEvent('打开世界书编辑页', { mode: 'create' });
     };
 
@@ -193,7 +203,7 @@ const WorldbookApp: React.FC = () => {
         setTempWholeWords(book.matchWholeWords === true);
         setTempScenes(book.scenes);
         setShowCategoryPicker(false);
-        setIsEditing(true);
+        openEditor();
         trackEvent('打开世界书编辑页', { mode: 'edit' });
     };
 
@@ -1096,7 +1106,7 @@ const WorldbookApp: React.FC = () => {
             )}
 
             {/* Content List */}
-            <div className="flex-1 overflow-y-auto p-5 pb-24 space-y-4 no-scrollbar relative z-0">
+            <div ref={listScrollRef} className="flex-1 overflow-y-auto p-5 pb-24 space-y-4 no-scrollbar relative z-0">
                 <div className="rounded-2xl border border-indigo-100/80 bg-white/75 backdrop-blur-md p-4 shadow-sm text-slate-600">
                     <div className="flex items-center gap-2 text-xs font-bold text-indigo-600">
                         <BookOpen size={16} weight="bold" /> 世界书是做什么的？
