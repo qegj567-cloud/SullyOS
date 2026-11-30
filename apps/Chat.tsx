@@ -74,6 +74,7 @@ import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
 import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import InstantChatRouteNotice from '../components/chat/InstantChatRouteNotice';
 import { loadMusicPlaybackSnapshot } from '../context/MusicContext';
@@ -1938,6 +1939,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const { token } = await putImageBlobDeduped(blob);
             if (!inputPreferences.autoReply) setShowPanel('none');
             await handleSendText(token, 'image');
+            // 不 await 弹窗：等用户点掉期间不该一直挂着发送暂停。
+            if (await claimLargeImageRoundNotice([...messages, { role: 'user', type: 'image', content: token }])) void requestConfirm(LARGE_IMAGE_ROUND_NOTICE);
         } catch (err: any) {
             addToast(err.message || '图片处理失败', 'error');
         } finally {

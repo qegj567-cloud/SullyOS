@@ -11,7 +11,7 @@ export function serveWardrobeFromDisk(transform:(bytes:Buffer)=>Uint8Array=bytes
  vi.stubGlobal('location',{href:'https://local.test/'});
  const fetch=vi.fn(async(url:RequestInfo|URL)=>{
   const file=String(url).split('/').pop()!.split('?')[0];
-  return new Response(transform(readFileSync(`public/room3d/wardrobe/${file}`)));
+  return new Response(transform(readFileSync(`public/room3d/wardrobe/${file}`)) as BodyInit);
  });
  vi.stubGlobal('fetch',fetch);
  return fetch;
