@@ -31,6 +31,8 @@
 | **备份与恢复 · 内存有界链路** | [`docs/backup-pipeline.md`](./docs/backup-pipeline.md) | 改备份导出/恢复、云端上传下载、备份格式、角色安全快照或故障页抢救导出，或往数据库加新表、新增 localStorage 键前必读；整份备份只以磁盘文件存在，内存只放一片（按字节封页），读包按需随机读，恢复逐页写库，上传一律分片加完成清单并以远端实际大小为准；新表默认进备份、新设置键默认不进，两张分类表都有覆盖测试；新加会跑很久的任务照「中断留痕」接 `utils/taskTrace.ts` |
 | **本机存储用量 · 分类登记** | [`docs/storage-usage.md`](./docs/storage-usage.md) | 往数据库加新表、往 `assets` 表存大块数据、新开独立的库，或改设置里的存储用量面板与清理入口前必读；明细一个 App 一行，主库每张表都要登记类别（有覆盖测试），图片池不带归属只有总数，已删除角色留下的数据由用户亲手清理 |
 | **悬浮球、全局返回与聊天输入栏收起** | [`docs/navigation.md`](./docs/navigation.md) | 改快捷导航开关、拖动安全区、浏览器／Android 返回、美化子页退出、聊天工具栏外部收起或选图挂载前必读 |
+| **默认桌面布局 · 坐标网格与整理模式** | [`docs/launcher-layout.md`](./docs/launcher-layout.md) | 改桌面排布、拖动整理、`launcherLayouts` 存储或桌面 DOM 前必读；横竖屏各存一份，组件尺寸等于默认时不写进数据，没整理过不写入，保存时原样带回看不见的条目，竖屏保存顺带写旧图标顺序，网格列行数改动须配迁移 |
+| **桌面组件库 · 组件、模板组件与组件样式** | [`docs/launcher-widgets.md`](./docs/launcher-widgets.md) | 加内置组件、改组件取数、实例设置、模板组件的校验与渲染、组件样式或照片组件前必读；新组件在种类表和注册表各登记一行，模板只能经 `TemplateWidgetFrame` 显示，它的沙盒永远不开脚本权限、CSP 禁联网，照片的图存在实例设置里、不进 `launcherWidgets` 槽位表 |
 | **iOS 27 主屏幕顶部白雾 / 状态栏底色** | [`docs/ios-status-bar-edge.md`](./docs/ios-status-bar-edge.md) | 改顶部取色、viewport 或 iOS 门禁前必读；manifest standalone 使用 contain，零安全区不回退 44px，异步高度收缩要重建基线；纯色接合不等于壁纸贯穿 |
 | **3D 小屋 · 布局与功能分区** | [`docs/room3d-layout.md`](./docs/room3d-layout.md) | 设计或重排任何房间/样板房、自动摆家具前必读；先划功能区，再按家具组合摆放，保留连续动线，不能逐件随机找空位；本轮统一黑 × 绿 × 白 |
 | **美化分享码与人工审核** | [`docs/beauty-share.md`](./docs/beauty-share.md) | 改美化投稿、作者身份、分享码领取或 `worker/beauty-share` 前必读；未审文件保持私有，更新通过后才替换已发布指针，仅作者明确授权且已审作品进入公开静态装扮库，未授权旧作不公开 |

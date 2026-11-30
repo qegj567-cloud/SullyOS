@@ -1,7 +1,9 @@
 import {parseWhiteboxSound} from './whiteboxSound';
+import {removeCustomWidgetPatch} from './launcherLayout';
 export type BeautyShareSelection = Record<string, boolean>;
 export const DEFAULT_SHARE_SELECTION: BeautyShareSelection = {};
-export interface BeautyShareContent {key:string;label:string;required?:boolean}
+/** optIn：分享时默认不带，要主动勾选才带出去。 */
+export interface BeautyShareContent {key:string;label:string;required?:boolean;optIn?:boolean}
 const soundDirective = /\/\*\s*@sully-sound\b[^{}]*\{[^{}]*\}\s*\*\//gi;
 const stripSound = (css: string) => css.replace(soundDirective, '');
 const block = (kind:string) => new RegExp(`/\\* sully-composer:${kind} \\*/[\\s\\S]*?/\\* end-sully-composer:${kind} \\*/`, 'g');
@@ -9,6 +11,11 @@ const labels:Record<string,string>={collaboration:'协同工作（主题、头�
 const appearanceParts:Record<string,string>={css:'chatChromeCustomCss',background:'chatBackground',psyche:'chatPsyche',profile:'chatProfileAppearance',sound:'chatSound',story:'storyAppearance',schedule:'scheduleCardAppearance',journal:'journalAppearance'};
 const specialChat=new Set([...Object.values(appearanceParts),'chatBackgroundStyle']);
 const isLayout=(key:string)=>(key.startsWith('chat')&&!specialChat.has(key))||key==='acnhChatSync';
+// 「桌面布局与组件」这一项管的主题字段：图标和组件的位置、加出来的组件和各自的设置、被移除的默认组件。
+// 布局条目按 id 引用组件实例，拆开选会留下没有位置的组件或没有组件的位置，所以合成一项。
+const desktopFields=['launcherLayouts','launcherAppOrder','launcherDockOrder','launcherPinwheelOrder','launcherWidgetInstances','launcherRemovedWidgets','launcherMusicVisible','launcherImageVisible'];
+const templatesOf=(theme:any):any[]=>Array.isArray(theme?.launcherCustomWidgets)?theme.launcherCustomWidgets.filter((item:any)=>item&&typeof item==='object'&&typeof item.id==='string'):[];
+const photoConfigs=(theme:any):any[]=>Object.values(theme?.launcherWidgetInstances&&typeof theme.launcherWidgetInstances==='object'?theme.launcherWidgetInstances:{}).map((instance:any)=>instance?.config).filter((config:any)=>config&&typeof config==='object'&&config.image);
 function partsOf(pack:any):any {
   if(pack?.format==='sullyos-chat-decoration')return pack.parts||{};
   if(pack?.type!=='sully_appearance_preset')return {};
@@ -23,6 +30,12 @@ export function beautyShareContents(value: unknown):BeautyShareContent[] {
   if(pack?.type==='sully_appearance_preset'){
     result.push({key:'theme',label:'桌面外观（主体）',required:true});
     if(Object.keys(pack.customIcons||{}).length)result.push({key:'icons',label:'桌面图标'});
+    // 每份预设都列：预设里没存布局时，应用它等于回到默认布局，同样会换掉本机的
+    result.push({key:'desktop',label:'桌面布局与组件'});
+    const templates=templatesOf(pack.theme),photos=photoConfigs(pack.theme).length;
+    if(templates.length)result.push({key:'templates',label:`自制组件模板（${templates.length} 个）：`+templates.map(item=>item.name||item.id).join('、')});
+    if(typeof pack.theme?.launcherWidgetCss==='string'&&pack.theme.launcherWidgetCss.trim())result.push({key:'widgetCss',label:'组件样式'});
+    if(photos)result.push({key:'photos',label:`照片组件里的照片（${photos} 张）`,optIn:true});
   }
   const css=parts.css||'';
   for(const key of Object.keys(labels)){
@@ -54,6 +67,12 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
   const parts=partsOf(pack), embeddedSound=parseWhiteboxSound(parts.css);
   if(pack?.type==='sully_appearance_preset'){
     if(selection.icons===false)delete pack.customIcons;
+    // 照片是用户自己的，分享出去就收不回来，所以要明确勾选才带；没勾时组件留在桌面上，领取的人看到的是「没图」的占位
+    if(selection.photos!==true)for(const config of photoConfigs(pack.theme))delete config.image;
+    // 不带模板时，用这些模板的组件连同它们的位置一起去掉，不留下画不出来的格子
+    if(selection.templates===false){for(const item of templatesOf(pack.theme))Object.assign(pack.theme,removeCustomWidgetPatch(pack.theme,item.id));delete pack.theme.launcherCustomWidgets;}
+    if(selection.widgetCss===false)delete pack.theme.launcherWidgetCss;
+    if(selection.desktop===false)for(const field of desktopFields)delete pack.theme[field];
     if(selection.layout===false){delete pack.chatLayout;for(const key of Object.keys(pack.theme))if(isLayout(key))delete pack.theme[key];}
     for(const [key,field] of Object.entries(appearanceParts))if(key!=='css'&&selection[key]===false)delete pack.theme[field];
     if(selection.background===false)delete pack.theme.chatBackgroundStyle;
@@ -70,4 +89,45 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
     if(selection.css===false&&selection.sound!==false&&embeddedSound&&pack.parts.sound===undefined)pack.parts.sound=embeddedSound;
   }
   return pack;
+}
+/**
+ * 「按内容应用外观预设」「按内容导出外观预设」的统计属性，取值都是这里写死的字面量。
+ * 只报有没有取消过勾选、桌面这一项换没换、照片带没带；勾了哪些别的、预设里是什么都不出去。
+ */
+export function presetSelectionAnalytics(value:unknown,selection:BeautyShareSelection,mode:'apply'|'share'):Record<string,string> {
+  const contents=beautyShareContents(value),off=(key:string)=>selection[key]===false;
+  const partial=contents.some(item=>!item.required&&!(mode==='share'&&item.optIn)&&off(item.key));
+  if(mode==='apply')return {范围:partial?'部分':'全部',桌面布局与组件:off('desktop')?'保留本机的':'换成预设的'};
+  const photos=contents.some(item=>item.key==='photos');
+  return {范围:partial?'部分':'全部',照片:!photos?'没有照片':selection.photos===true&&!off('desktop')?'带':'不带'};
+}
+/**
+ * 应用外观预设时算出最终主题：勾选的部分用预设的，取消勾选的部分保留本机现有的。
+ * 预设里本来就没有的部分不在勾选项里，照旧跟着预设整份替换。
+ * 自制组件模板是本机的模板库，只往里加（同 id 的换成预设里的），应用预设不会删掉本机已有的模板。
+ */
+export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSelection=DEFAULT_SHARE_SELECTION):any {
+  const off=(key:string)=>selection[key]===false;
+  // 应用方向照片默认带上，只有明确取消才去掉
+  const theme=selectBeautyShareContents({type:'sully_appearance_preset',theme:preset},{...selection,photos:!off('photos')}).theme;
+  const keep=(field:string)=>{if(local?.[field]===undefined)delete theme[field];else theme[field]=local[field];};
+  for(const [key,field] of Object.entries(appearanceParts))if(key!=='css'&&off(key))keep(field);
+  if(off('background'))keep('chatBackgroundStyle');
+  if(off('bubbles'))keep('chatDefaultBubbleStyle');
+  if(off('layout'))for(const key of Object.keys(local||{}))if(isLayout(key))keep(key);
+  if(off('widgetCss'))keep('launcherWidgetCss');
+  if(off('desktop'))for(const field of desktopFields)keep(field);
+  if(['css','avatar','background','sound'].some(off)){
+    // 白框 CSS 里的正文、头像框块、背景块、提示音声明各自按勾选取：预设那边已经去掉了没勾的，本机这边只留没勾的
+    const localCss=typeof local?.chatChromeCustomCss==='string'?local.chatChromeCustomCss:'';
+    const kept=selectCss(localCss,{css:off('css'),avatar:off('avatar'),background:off('background'),sound:off('sound')});
+    const css=(off('css')?[kept,theme.chatChromeCustomCss]:[theme.chatChromeCustomCss,kept]).filter(part=>typeof part==='string'&&part.trim()).join('\n');
+    if(css)theme.chatChromeCustomCss=css;else delete theme.chatChromeCustomCss;
+    // 本机的提示音写在白框正文里时（它优先于单独存的那份），正文换成预设的之后要另存，不然就跟着正文一起没了
+    const localSound=parseWhiteboxSound(localCss);
+    if(off('sound')&&!off('css')&&localSound)theme.chatSound=localSound;
+  }
+  const templates=new Map<string,any>([...templatesOf(local),...templatesOf(theme)].map(item=>[item.id,item]));
+  if(templates.size)theme.launcherCustomWidgets=[...templates.values()];else delete theme.launcherCustomWidgets;
+  return theme;
 }

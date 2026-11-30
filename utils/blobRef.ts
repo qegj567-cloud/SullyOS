@@ -26,7 +26,7 @@ import { dataUrlToBlob, blobToDataUrl, hashBlob } from '@rei-standard/blob-store
 import { DB } from './db';
 import { blobStore } from './blobStore';
 import { REF_SOURCE_STORES } from './blobGc';
-import type { AppearancePreset, ChatTheme } from '../types';
+import type { AppearancePreset, ChatTheme, LauncherWidgetInstance } from '../types';
 import { resolveBuiltinRoomAssetUrl } from './roomTemplateAssets';
 
 // 与 SDK 默认前缀一致（DEFAULT_PREFIX），保留字面量避免消费方多绕一层。
@@ -264,6 +264,46 @@ export async function migrateChatThemeBlobRefs(theme: ChatTheme): Promise<ChatTh
     return migrated;
 }
 
+type WidgetInstances = Record<string, LauncherWidgetInstance>;
+
+const isInlineImage = (value: unknown): value is string =>
+    typeof value === 'string' && (value.startsWith('data:') || value.startsWith('blob:'));
+
+/**
+ * 桌面组件实例的图片（`launcherWidgetInstances[*].config.image`，照片组件用）里去掉 data: 和 blob: 值。
+ * 写 localStorage 的 os_theme 前用：data: 会撑爆配额，blob: 是本次会话的临时地址、重启就失效。
+ * 没有要去掉的返回原对象。
+ */
+export function stripInlineWidgetInstanceImages<T extends WidgetInstances | undefined>(instances: T): T {
+    if (!instances || typeof instances !== 'object') return instances;
+    let next: WidgetInstances | undefined;
+    for (const [id, instance] of Object.entries(instances)) {
+        if (!isInlineImage(instance?.config?.image)) continue;
+        const { image: _drop, ...rest } = instance.config!;
+        next ??= { ...instances };
+        next[id] = { ...instance, config: rest };
+    }
+    return (next ?? instances) as T;
+}
+
+/**
+ * 桌面组件实例的图片在进主题之前统一成令牌：data: 转成令牌，转不动的和 blob: 去掉这个键（照片回到「没图」）。
+ * 槽位图（launcherWidgets）的 data: 只在写 localStorage 时剥掉，因为它在 assets 表的 widget_* 里还有一份；
+ * 实例图只存在 os_theme 里，剥了重启就丢，所以要在进主题前就转好。没有要处理的返回原对象。
+ */
+export async function migrateWidgetInstanceImages<T extends WidgetInstances | undefined>(instances: T): Promise<T> {
+    if (stripInlineWidgetInstanceImages(instances) === instances) return instances;
+    const next: WidgetInstances = { ...instances! };
+    for (const [id, instance] of Object.entries(next)) {
+        const image = instance?.config?.image;
+        if (!isInlineImage(image)) continue;
+        const token = image.startsWith('data:') ? await migrateDataUrlToRef(image) : image;
+        const { image: _drop, ...rest } = instance.config!;
+        next[id] = { ...instance, config: isBlobRef(token) ? { ...rest, image: token } : rest };
+    }
+    return next as T;
+}
+
 /**
  * 外观预设导入专用迁移：只转换已经接入 BlobRef 渲染链路的字段，其他 data URL 保持原状。
  *
@@ -292,6 +332,9 @@ export async function migrateAppearancePresetBlobRefs(
         }
         theme.launcherWidgets = widgets;
     }
+
+    // 照片组件各实例的图（导出时被解析成了 data URL）。
+    if (theme.launcherWidgetInstances) theme.launcherWidgetInstances = await migrateWidgetInstanceImages(theme.launcherWidgetInstances);
 
     // launcherWidgetImage 是死字段：types.ts 标了 DEPRECATED，OSContext 加载 / 应用预设时
     // 一律剥掉，永远不会渲染。老美化包的预设里还压着一张几百 KB 的 base64，转成令牌只是

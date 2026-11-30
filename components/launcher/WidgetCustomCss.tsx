@@ -1,0 +1,101 @@
+/**
+ * 桌面组件的自定义 CSS：桌面上挂样式的 LauncherWidgetCssStyle，和组件库面板里的编辑器 LauncherWidgetCssEditor。
+ * 作用域、可用选择器和校验在 utils/launcherWidgetCss.ts。
+ */
+import React, { useMemo, useState } from 'react';
+import { useOS } from '../../context/OSContext';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { trackEvent } from '../../utils/analytics';
+import { runCssRenderabilityCheck } from '../../utils/scopedCss';
+import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, LAUNCHER_WIDGET_CSS_SCOPE_HINT, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
+
+const storedCss = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** 读 theme.launcherWidgetCss，校验通过才输出 <style>。主题可能来自别人分享的外观预设，没经过编辑器，所以这里每次都校验。 */
+export function LauncherWidgetCssStyle(): JSX.Element | null {
+    const { theme } = useOS();
+    const css = storedCss(theme.launcherWidgetCss);
+    const valid = useMemo(() => css.trim() !== '' && validateLauncherWidgetCss(css).isValid, [css]);
+    return valid ? <style>{css}</style> : null;
+}
+
+/** 组件库面板里的「组件样式」编辑器：保存前校验并做一次浏览器渲染检查，清空已保存的内容要确认。 */
+export function LauncherWidgetCssEditor() {
+    const { theme, updateTheme, addToast } = useOS();
+    const saved = storedCss(theme.launcherWidgetCss);
+    const [draft, setDraft] = useState(saved);
+    // 在 Modal 里，确认框要挂到 body 上（docs/destructive-confirmations.md）
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const validation = useMemo(() => validateLauncherWidgetCss(draft), [draft]);
+
+    const save = async () => {
+        const renderability = runCssRenderabilityCheck(draft, validation);
+        if (!renderability.ok) {
+            addToast(renderability.message, 'error');
+            trackEvent('保存桌面组件样式', { 结果: '渲染检查没过' });
+            return;
+        }
+        await updateTheme({ launcherWidgetCss: draft.trim() ? draft : undefined });
+        trackEvent('保存桌面组件样式', { 结果: '保存' });
+        addToast('组件样式已保存', 'success');
+    };
+
+    const clear = async () => {
+        if (saved.trim() && !(await requestConfirm({
+            title: '清空组件样式？',
+            message: '已保存的组件样式会被删除，桌面组件回到默认外观。',
+            confirmText: '清空',
+        }))) return;
+        setDraft('');
+        if (saved) {
+            await updateTheme({ launcherWidgetCss: undefined });
+            trackEvent('保存桌面组件样式', { 结果: '清空' });
+            addToast('组件样式已清空', 'success');
+        }
+    };
+
+    return (
+        <div className="space-y-2">
+            <p className="text-[11px] leading-5 text-[#8a7a66]">
+                给内置组件写 CSS，选择器要以 {LAUNCHER_WIDGET_CSS_SCOPE_HINT.replace(/`/g, '')} 开头，覆盖组件自带的样式时加 !important。
+                不能联网（外链图片、字体和 @import 都不行，图片用 data: 内嵌），也不支持把规则套在规则里写。
+                自制模板组件的样式写在模板自己的 css 里，这里改不到。也可以在「协同工作」里选「桌面组件样式」让角色帮忙写。
+            </p>
+            <textarea
+                value={draft}
+                onChange={event => setDraft(event.target.value)}
+                rows={8}
+                spellCheck={false}
+                aria-label="组件样式 CSS"
+                className="w-full resize-y rounded-2xl border border-[#e3dbcf] bg-[#17141d] p-3 font-mono text-[11px] leading-5 text-violet-100 outline-none focus:border-[#8a7a66]"
+                placeholder={'.sully-widget-card {\n  border-radius: 16px !important;\n}'}
+            />
+            {!validation.isValid && (
+                <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">{validation.errors[0]}</div>
+            )}
+            <details className="text-[11px] text-[#6b5d4d]">
+                <summary className="cursor-pointer font-bold">可用选择器</summary>
+                <div className="mt-2 space-y-2">
+                    {LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS.map(group => (
+                        <div key={group.label}>
+                            <div className="font-semibold">{group.label}</div>
+                            <div className="mt-0.5 font-mono text-[10px] leading-4 break-all opacity-80">{group.selectors.join('  ')}</div>
+                        </div>
+                    ))}
+                </div>
+            </details>
+            <div className="flex gap-2">
+                <button type="button" onClick={() => void clear()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-[#8a7a66]">清空</button>
+                <button
+                    type="button"
+                    disabled={!validation.isValid || draft === saved}
+                    onClick={() => void save()}
+                    className="min-h-[44px] flex-1 rounded-2xl bg-[#4b4136] text-sm font-bold text-white disabled:opacity-40"
+                >
+                    保存
+                </button>
+            </div>
+            {confirmDialog}
+        </div>
+    );
+}

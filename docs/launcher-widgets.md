@@ -1,0 +1,332 @@
+# 桌面组件库
+
+默认皮肤和动森皮肤的主屏上，组件是网格里大于一格的那些块：时钟、角色卡、最近消息、照片……用户在整理模式里点顶部的「组件」打开组件库，可以加组件、给每个组件单独换尺寸和设置、移除组件；还可以导入自己写的模板组件，或者给内置组件写一段样式 CSS。
+
+这份文档讲组件本身：有哪些、一个组件实例在主题里怎么存、各组件从哪取数据、模板组件的安全模型、组件样式、照片组件的图、导入导出。网格、摆放规则、整理模式的拖动和保存见 [`launcher-layout.md`](./launcher-layout.md)。
+
+## 代码在哪
+
+| 文件 | 内容 |
+|---|---|
+| `utils/launcherWidgetKinds.ts` | 内置种类表 `BUILTIN_WIDGET_KINDS`、条目 id 解析、自制模板并进种类表、各方向的可选尺寸 |
+| `utils/launcherLayout.ts` | 布局纯函数；组件库的主题补丁 `addWidgetPatch` `removeWidgetPatch` `setWidgetConfigPatch` `removeCustomWidgetPatch`；使用统计的汇总函数 |
+| `components/launcher/widgetRegistry.tsx` | 种类 → 渲染组件 |
+| `components/launcher/widgetTypes.ts` | 组件的统一接口 `LauncherWidgetProps` |
+| `components/launcher/builtin/` | 时钟、角色卡、日程、音乐、方图与装饰图、月历 |
+| `components/launcher/widgets/` | 聊天快捷入口、最近消息、角色此刻、本月收支、纪念日、照片、模板组件 |
+| `components/launcher/WidgetCard.tsx` | 信息组件共用的卡片外壳、头像、角标，和给组件样式用的类名 |
+| `components/launcher/widgetData.ts`、`utils/launcherWidgetData.ts` | 取数 Hook，和不碰数据库的纯计算 |
+| `components/launcher/WidgetGallery.tsx` | 组件库面板 |
+| `components/launcher/WidgetInstanceSheet.tsx` | 一个组件的设置面板：尺寸、指定角色、图片、删除 |
+| `components/launcher/CustomWidgetManager.tsx` | 自制模板的导入、复制、删除和多尺寸预览 |
+| `utils/launcherWidgetTemplate.ts`、`components/launcher/TemplateWidgetFrame.tsx` | 模板的占位符词表、校验、渲染，和承载模板的隔离 iframe |
+| `utils/launcherWidgetCss.ts`、`components/launcher/WidgetCustomCss.tsx` | 组件样式的作用域、可用选择器、校验，桌面上挂样式的地方和编辑器 |
+
+## 组件清单
+
+尺寸写成「宽x高」，单位是格，第一个是默认尺寸。竖屏一页 4 × 6 格，横屏 8 × 4 格；横屏放不下的尺寸在横屏下不出现。
+
+| 种类 | 名字 | 分组 | 可选尺寸 | 可设置 | 显示的数据 | 点击 |
+|---|---|---|---|---|---|---|
+| `clock` | 时钟 | 基础 | 4x2、2x2 | — | 当前时间、日期 | 无 |
+| `character` | 角色卡 | 角色 | 4x1 | 角色 | 头像、名字、末条私聊消息、未读数 | 打开聊天，指定了角色时先切到 TA |
+| `schedule` | 今日日程 | 角色 | 4x2 | 角色 | 角色今天的日程 | 打开全屏日程面板 |
+| `music` | 正在播放 | 基础 | 2x2 | — | 音乐播放状态 | 打开音乐；卡上的按键控制播放 |
+| `image` | 方图 | 基础 | 2x2 | — | 外观设置里的 `dsq` 槽位图 | 打开外观 |
+| `imageTL` | 左上装饰图 | 基础 | 2x2 | — | `tl` 槽位图 | 无 |
+| `imageTR` | 右上装饰图 | 基础 | 2x2 | — | `tr` 槽位图 | 无 |
+| `imageWide` | 宽图 | 基础 | 4x2 | — | `wide` 槽位图 | 无 |
+| `calendar` | 时光契约月历 | 生活 | 竖屏 4x6，横屏 4x4 | — | 纪念日和待办 | 打开时光契约 |
+| `chatShortcut` | 聊天快捷入口 | 聊天 | 1x1、2x1 | 角色 | 头像、名字、未读数；2x1 另显示末条消息 | 进这个角色的聊天 |
+| `chatPreview` | 最近消息 | 聊天 | 2x2、4x2 | 角色 | 末条私聊消息和时间、未读数；没聊过时显示角色简介 | 进这个角色的聊天 |
+| `charStatus` | 角色此刻 | 角色 | 2x2、4x1 | 角色 | 当前日程项、情绪；4x1 另显示下一项的时间 | 进这个角色的聊天 |
+| `bankMonth` | 本月收支 | 生活 | 2x2、2x1 | — | 本月支出、收入、结余；2x1 只显示支出和结余 | 打开存钱罐 |
+| `anniversary` | 纪念日 | 生活 | 2x2、2x1 | — | 一条纪念日和天数 | 打开时光契约 |
+| `photo` | 照片 | 基础 | 2x2、1x1、2x1、4x2、4x4 | 图片 | 这个组件自己的一张图 | 没图时弹出选图，有图时打开这个组件的设置面板 |
+| `custom:<模板 id>` | 模板里的 `name` | 自制 | 模板声明的尺寸 | 用到角色类占位符时可指定角色 | 占位符换成的数据 | 打开模板 `open` 声明的 App |
+
+不在组件库里出现的：方图和三张装饰图。方图跟着外观设置里的「显示图片组件」开关，装饰图跟着各自槽位里有没有图，它们都不另开实例。三张装饰图在整理模式里也不能移除。
+
+聊天快捷入口、最近消息、角色此刻没有角色时显示「还没有角色」，点击打开神经链接。整理模式里点任何组件都不触发它自己的动作。
+
+## 实例模型
+
+### 条目 id
+
+组件在布局里的 id 有两种写法：
+
+- `widget:<种类>`：这种组件的默认实例。只有九个，就是 `LAUNCHER_WIDGET` 里那几个（时钟、角色卡、日程、音乐、方图、三张装饰图、月历），它们按开关和槽位自动出现在桌面上。
+- `widget:<种类>#<后缀>`：从组件库加出来的实例，后缀是 5 位小写字母和数字（`newWidgetInstanceId`，撞上已有 id 就多加一位）。后来加的六种内置组件和所有模板组件都只以这种形式存在。
+
+模板组件的种类是 `custom:<模板 id>`，所以它的条目 id 形如 `widget:custom:my-card#k3x9a`。解析时去掉 `widget:`，第一个 `#` 之前就是种类；模板 id 不允许带 `#` 和 `:`，免得解析错位。
+
+### 主题里的字段
+
+全部存在主题（`OSTheme`）里：
+
+| 字段 | 内容 |
+|---|---|
+| `launcherWidgetInstances` | 以条目 id 为键的实例表，每项是 `{ config?: Record<string, string> }`。带 `#` 的键同时表示这个实例在桌面上；默认实例也可以有设置（比如默认角色卡指定角色），这时键不带 `#` |
+| `launcherRemovedWidgets` | 被移除的默认组件 id 列表（音乐和方图除外） |
+| `launcherCustomWidgets` | 自制模板列表 |
+| `launcherWidgetCss` | 组件样式 CSS |
+| `launcherLayouts.<方向>.items[*].w / h` | 组件在这个方向上选的尺寸，只在不等于这个方向的默认尺寸时才写 |
+
+尺寸存在布局条目上而不是实例上，是因为同一个组件在竖屏和横屏可以选不同的尺寸。等于默认尺寸时不写，以后调整某种组件的默认尺寸不需要迁移存量数据。
+
+设置项目前有两个：`charId`（指定角色）和 `image`（照片组件的图，是图片池里的令牌）。值都是字符串，`setWidgetConfigPatch` 每次整份替换 `config`。
+
+### 移除与加回
+
+`removeWidgetPatch` 和 `addWidgetPatch` 管这件事：
+
+- **音乐、方图**：移除时把 `launcherMusicVisible` / `launcherImageVisible` 设成 `false`。沿用这两个开关，是因为同一网址下没有组件库的旧版本代码也读它们，两边看到的桌面一致；外观设置里勾回开关也能加回。
+- **其他默认组件**（时钟、角色卡、日程、月历）：移除时把 id 写进 `launcherRemovedWidgets`。
+- 以上两类移除时布局里的坐标都留着。从组件库再加同一种组件时，先恢复这个默认实例，回到原来的格子；原格子被占了，就落在原来那一页第一个放得下的位置。只有默认实例没被移除时，才新建一个 `#` 实例。
+- **`#` 实例**：从实例表删掉，并从竖屏和横屏两份存储布局里一起删掉。不删布局的话，它会被当成「这个环境看不见的条目」一直留在存储里（见 `launcher-layout.md` 的保存规则）。
+- **删除一个自制模板**（`removeCustomWidgetPatch`）：连同这个模板的所有实例和它们在两个方向上的坐标一起删。
+
+移除组件是单击生效的。组件随时能从组件库加回，默认组件还会回到原位。照片组件里放了图时例外，要先确认，因为图会跟着实例一起移除。
+
+## 加一个新的内置组件要动哪几处
+
+1. **种类表**：在 `utils/launcherWidgetKinds.ts` 的 `BUILTIN_WIDGET_KINDS` 里登记一行，写 `kind`、组件库里显示的 `name`、分组、可选尺寸（第一个是默认）；横竖屏尺寸不同时加 `landscapeSizes`，有设置项时写 `fields`。新组件只以 `#` 实例存在，不用改 `LAUNCHER_WIDGET` 和 `deriveLegacyPortraitLayout`；要让它开箱就出现在每个人的桌面上，属于改默认布局，按 `launcher-layout.md` 的规则做。
+2. **组件文件**：在 `components/launcher/widgets/` 下写一个接收 `LauncherWidgetProps` 的组件。
+3. **注册表**：在 `components/launcher/widgetRegistry.tsx` 的 `LAUNCHER_WIDGET_COMPONENTS` 里加一行 `kind: 组件`。
+4. **新设置项**（需要时）：在 `WidgetField` 类型里加一个取值，在 `WidgetInstanceSheet.tsx` 的 `FIELD_EDITORS` 里登记它的编辑器，值存在 `config` 的一个键里。值是图片令牌的话，照「照片组件的图」一节把写主题、预设、备份、清理、投稿几处都过一遍。
+5. **使用统计**：在 `utils/launcherLayout.ts` 的 `WIDGET_ADD_KIND_LABELS` 里登记它的种类名，用了新尺寸就补进 `WIDGET_ADD_SIZE_LABELS`。这是「添加桌面组件」事件的白名单，没登记的种类报「其他」，`utils/launcherLayout.test.ts` 会挂。
+6. **测试**：`utils/launcherWidgetKinds.test.ts` 按完整清单断言种类表，要跟着改；在 `utils/launcherWidgetData.test.ts` 的静态预览用例里加上它，确认每个尺寸都同步渲染出内容；`utils/launcherWidgetCss.test.ts` 会自动检查组件源码里用到的 `sully-widget-*` 类名都在可用选择器清单里。
+7. **文档与手册**：更新本文的组件清单，和 [`sully-11-handbook.md`](./sully-11-handbook.md) 的「桌面」一区。
+
+`scripts/chat-preview.tailwind.cjs` 已经用通配覆盖 `components/launcher/`，新文件里的 Tailwind 类名在美化预览里照样生效，不用改。
+
+写组件时要守的约定：
+
+- **按尺寸给排版**。同一种组件的每个尺寸都要有像样的样子，按 `size` 切换布局，内容撑满父元素。
+- **整理模式不响应点击**。`editing` 为真时什么都不做；用 `WidgetCard` 的话它已经处理好了。长按拖动、点一下进设置都交给桌面。平时在桌面上点一下也该进设置的组件（比如放了图的照片组件），调用 props 里的 `onSettings`。
+- **静态预览要同步渲染**。美化分享的预览走 `renderToStaticMarkup`，不跑 effect。`staticPreview` 为真时直接用 `utils/launcherWidgetData.ts` 里的示例数据排出内容，不能是空白或加载态。
+- **图片用 `TokenImg`**，不写裸 `<img>`：头像和图片可能是图片池令牌。`utils/launcherWidgetsBlobRef.test.ts` 数着整个桌面的裸 `<img>`，只允许自由贴纸那一处。
+- **类名**。信息组件用 `WidgetCard` 和它的部件（`sully-widget-header`、`sully-widget-title`……），用户的组件样式靠这些类名定位，改名等于打断别人的美化。要新增部件类名时同步 `utils/launcherWidgetCss.ts` 的清单。
+- **用户数据只放在文本里，不放进属性**。消息、金额、未读数、日程活动和地点、心情、纪念日标题和天数都只能出现在文本节点里，不能写进 `aria-label`、`title`、`alt`、`data-*` 或内联样式。卡片显示了数据时 `WidgetCard` 不传 `label`，读屏从卡片里的文字取名字；需要补一句时用不含数据的固定文案。角色名、组件名、模板名不算私人数据，可以放在属性里；头像的 `alt` 用空串。理由见「模板组件 · 安全模型」里「属性里不放用户内容」一条，`utils/launcherWidgetPrivacy.test.ts` 用带毒药串的数据渲染每个组件来钉住。
+- **只读用得到的数据**。桌面是热路径：effect 只依赖角色 id 这类原始值，不依赖整个角色数组；某个尺寸用不到的数据就别读（1x1 的聊天快捷入口不读末条消息）。
+
+## 取数规则
+
+取数 Hook 都在 `components/launcher/widgetData.ts`，纯计算在 `utils/launcherWidgetData.ts`。
+
+- **实例对应哪个角色**（`resolveWidgetCharacter`）：设置里指定的角色还在就用它；否则跟随当前聊天角色；再否则第一个角色。指定的角色被删了，自动回落到后两步。今日日程多一层：全屏日程面板里临时切到的角色优先，指定了角色的卡关掉面板后回到指定的那位。
+- **末条消息**：`DB.getRecentMessagesWithCount(角色, 1, isChatPreviewMessage)`，和聊天列表预览同一套来源过滤，只读一条。`lastMsgTimestamp` 变化时重读。
+- **日程**：按角色时区算「今天」和「现在」，跨过角色那边的午夜自动换成新一天的日程。收到这个角色的日程生成或修改事件时回库重读。角色没开日程功能时不读库，组件显示「没有开启日程」。
+- **情绪**：只有开了家园情绪的角色才有，取第一个状态。
+- **本月收支**：按设备时间的自然月。流水表没有按日期的索引，只能整表读；流水写入不派发事件，所以挂载时读一次、窗口回到前台时再读一次。没有类型的旧流水按支出算。存钱罐只有日预算，组件不显示预算。
+- **纪念日**：今天及以后的里面最近的一条；没有就显示最近过去的一条。纪念日是一次性日期，不按年循环；「今天」按设备时间。时光契约改了数据或窗口回到前台时重读。
+- **未读数**：直接取 OSContext 里的未读计数，它只在内存里，刷新页面后清零。
+- **模板组件**：只读模板里用到的那几类占位符的数据（`widgetTemplateNeeds`），没用 `bank.*` 就不读流水。时间类每分钟更新一次。
+
+## 模板组件
+
+用户自带的组件：一段 HTML 加一段 CSS，用 `{{占位符}}` 取数据。可以在组件库的「管理自制模板」里粘贴 JSON 或选 `.json` 文件导入，也可以在协同工作里选「桌面组件」制作器让角色写一个。
+
+### 字段
+
+```json
+{
+  "id": "sample-char-now",
+  "name": "角色此刻",
+  "sizes": ["2x2", "4x2"],
+  "html": "<div class=\"card\">…</div>",
+  "css": ".card{…}",
+  "open": "chat"
+}
+```
+
+| 字段 | 规则 |
+|---|---|
+| `id` | 小写字母、数字、`-`、`_`，1 到 32 个字符。同一个 id 再导入会替换旧模板（先确认），桌面上已经放着的实例跟着变 |
+| `name` | 组件库里显示的名字，去掉首尾空白后 1 到 30 个字 |
+| `sizes` | 1 到 6 个「宽x高」，宽 1 到 4、高 1 到 6，第一个是默认；重复的去掉 |
+| `html` | 不能为空，最多 20000 个字符 |
+| `css` | 可以是空串，最多 50000 个字符 |
+| `open` | 可选。点击后打开的 App id，必须是已安装的 App；写 `chat` 且实例对应某个角色时，进这个角色的聊天 |
+
+完整的示例模板是 `SAMPLE_CUSTOM_WIDGET`（`utils/launcherWidgetTemplate.ts`），制作提示词也用它。
+
+模板的 html 里用到 `char.*`、`chat.*`、`schedule.*`、`mood.*` 任意一类占位符时，实例的设置面板会出现「角色」一项。模板声明的尺寸在横屏下都放不下时（比如只声明了 2x6），横屏用第一个尺寸压进 4 行，渲染时 `data-size` 是压过之后的值。
+
+### 占位符
+
+词表的唯一出处是 `WIDGET_TEMPLATE_FIELDS`，制作提示词和预览的示例值都从那里取。当前的词表：
+
+| 占位符 | 内容 |
+|---|---|
+| `time.hhmm` | 现在的时间，时:分 |
+| `date.month` | 今天是几月（数字） |
+| `date.day` | 今天是几号（数字） |
+| `date.weekday` | 今天星期几 |
+| `user.name` | 用户的名字 |
+| `char.name` | 组件指定的角色的名字 |
+| `char.avatar` | 角色头像的图片地址，只能写在 src 属性或 url() 里 |
+| `chat.lastMessage` | 和这个角色的最近一条消息 |
+| `chat.lastTime` | 最近一条消息的时间 |
+| `chat.unread` | 这个角色的未读消息条数 |
+| `schedule.time` | 角色当前日程的开始时间 |
+| `schedule.activity` | 角色当前在做的事 |
+| `schedule.emoji` | 当前日程的表情符号 |
+| `schedule.location` | 当前日程的地点 |
+| `schedule.nextTime` | 下一项日程的开始时间 |
+| `schedule.nextActivity` | 下一项日程要做的事 |
+| `mood.label` | 角色此刻的心情 |
+| `mood.emoji` | 心情对应的表情符号 |
+| `bank.currency` | 记账用的货币符号 |
+| `bank.expense` | 本月支出 |
+| `bank.income` | 本月收入 |
+| `bank.balance` | 本月结余（收入减支出） |
+| `anniversary.title` | 纪念日的名称 |
+| `anniversary.days` | 距离纪念日还有几天，或已经过了几天 |
+| `anniversary.date` | 纪念日的日期 |
+| `anniversary.state` | 纪念日状态：`future` 还没到 / `today` 就是今天 / `past` 已经过了 / 空表示没有纪念日 |
+
+取不到的值是空串。值一律做 HTML 转义后再替换进去，替换只走一趟，值里的 `{{…}}` 原样显示，不会被二次展开。加占位符时要同时改 `WIDGET_TEMPLATE_FIELDS`、`WIDGET_TEMPLATE_KEYS`、`buildWidgetTemplateValues` 和 `useWidgetTemplateData`，`utils/launcherWidgetTemplate.test.ts` 和 `utils/launcherWidgetData.test.ts` 会对照这几处。
+
+### 校验规则
+
+`validateCustomWidget` 在导入、协同安装和每次渲染前都会跑。除了上面的字段规则，html 和 css 还要过这些：
+
+- html 里不能有这些标签：`script` `iframe` `frame` `frameset` `object` `embed` `applet` `portal` `link` `meta` `base` `form` `style` `foreignObject`，以及 SVG 动画元素 `set` `animate` `animateMotion` `animateTransform` `discard` `mpath`。大小写、标签名里插空白、带命名空间前缀的写法都按同一个名字认。样式统一写在 css 字段，所以 `<style>` 也不行。清单的唯一出处是 `WIDGET_TEMPLATE_BANNED_TAGS`，制作提示词从它生成。
+- html 里不能有 `on` 开头的事件属性，不能有 `srcdoc` 属性。
+- html 和 css 里不能出现 `javascript:`，html 里也不能出现 `vbscript:`。先解码 HTML 实体（`&#106;` 这类）、去掉空白和控制字符再比，挡住拆开或编码过的写法。
+- 地址属性（`href` `src` `srcset` `poster` `background` `action` `formaction` `ping` `data`，含 `xlink:href`）的值只能是空、`data:` 开头的地址，或者恰好一个 `{{char.avatar}}`；`href` 和 `xlink:href` 另外允许 `#id` 片段（SVG 的 `<use>`、渐变引用）。`srcset` 里的每个地址分别检查。
+- html 里（内联样式和 `fill="url(#g)"` 这类属性）和 css 里的 `url(…)` 只能是 `data:` 地址或 `#id` 片段；html 里另外允许 `url({{char.avatar}})`。CSS 转义（`u\72l(` 这类）先解码再查。
+- 放进属性的占位符必须带引号，比如 `src="{{char.avatar}}"`。
+- html 的 `style` 属性里只允许 `url({{char.avatar}})` 这一种占位符写法。要按数据换样式，把占位符放进 class 或 `data-` 属性，再在 css 里写选择器。
+- html 里只能用词表里的占位符，不认识的会在报错里列出名字。
+- css 里不能出现 `</style`、占位符、`@import`、`expression(`、`image-set(`、`javascript:`。这几项和 `url()` 的检查由 `findUnsafeCss` 做，桌面组件样式共用它：先解开 CSS 转义、去掉插在名字中间的注释（`@im/**/port`）再查，两种先后顺序各查一遍。
+- 校验的正则都是线性耗时的：桌面每次拿到模板都要重新校验，`url(` 后面跟一长串空白这类输入不能拖慢渲染。`utils/launcherWidgetTemplate.test.ts` 用 2 万字符的几种输入计时。
+
+每条不通过都返回一句能照着改的中文报错，给用户和协同里的角色看。这些规则在 `features/collaboration/makers.ts` 的 `LAUNCHER_WIDGET_BRIEF` 里也写了一份给模型看，改规则时两边一起改。
+
+### 渲染环境
+
+模板只渲染在 `TemplateWidgetFrame` 的 iframe 里，`renderWidgetTemplate` 拼出整份文档。真实桌面上（`TemplateWidget` 传 `live`）文档放进 `blob:` 临时地址经 `src` 加载，文档内容变了换新地址并回收旧的，卸载时回收，地址生成前的首帧是一个空 iframe；用示例值的预览（美化分享静态预览、组件库导入预览、协同作品预览）不传 `live`，用 `srcdoc`。
+
+- 文档第一项是 CSP：`default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:`。
+- 基础样式固定 `color-scheme: light`、透明背景、`box-sizing: border-box`、页面不滚动。
+- `body` 带 `data-size="2x2"` 这样的当前尺寸，和 `--widget-w`、`--widget-h` 两个变量，模板按它们给每个尺寸写排版。
+- iframe 带 `inert`，不可交互；另外保留 `pointer-events:none`、`tabIndex=-1`、`aria-hidden` 给不支持 `inert` 的旧浏览器兜底。点击、读屏名字由外层的按钮承接。
+- 用 `srcdoc` 时能被 `renderToStaticMarkup` 同步渲染，桌面静态预览和协同里的作品预览都用它。
+
+### 安全模型
+
+模板的来源不可信：可能是 AI 写的，也可能随别人分享的外观预设或美化包原样进来。安全分两层：
+
+1. **隔离是闸**。模板只在 `TemplateWidgetFrame` 的 iframe 里渲染，校验漏掉什么都由这一层兜底。显示模板只能走这个组件，不能用 `dangerouslySetInnerHTML`、裸 `srcDoc` 或别的 iframe，协同窗口的作品预览和组件库的导入预览也走它（`utils/collaborationMakers.test.ts` 钉着）。
+2. **校验只为尽早报错**。安装时给作者一句能照着改的报错，顺带把明显有害的内容挡在存储之外。它是尽力而为的文本扫描，不是安全的依据。
+
+各项设计的理由：
+
+- **沙盒永远不开脚本权限**。iframe 的 `sandbox` 只有 `allow-same-origin` 一项，脚本、事件属性、`javascript:` 链接、`meta refresh` 都不执行，表单、弹窗、顶层跳转也都不开。脚本一旦能跑，就能读到本机存着的 API Key 和全部本地数据；iOS 安装包「不执行包外代码」的口径也靠这一点成立（见 [`ios-package.md`](./ios-package.md)）。`utils/launcherWidgetTemplate.test.ts` 逐字检查这一行，`TemplateWidgetFrame.tsx` 里不能出现别的沙盒权限名。
+- **开同源只为本机图片**。角色头像是 `blob:` 地址，只有同源文档能显示。没有脚本权限时，同源不带来额外能力：CSS 和 HTML 本身读不到父页面的存储和 DOM。
+- **禁联网**。占位符会把角色名、消息、收支这些私人数据换进模板。CSS 属性选择器配外链背景图（比如 `[data-msg^="a"]{background:url(https://…/a)}`）可以把换进去的值逐字带出去，所以 CSP 禁止一切联网，图片只放行 `data:` 和 `blob:`。校验里拒绝外链地址是为了尽早报错，真正拦住请求的是 CSP。
+- **真实数据的文档不进主页面的属性**。`srcdoc` 是主页面上 iframe 元素的一个属性，组件样式和仓库里别的自定义 CSS（比如日程卡的自定义 CSS，它在桌面的日程组件里也会注入主页面）都能用 `iframe[srcdoc*="…"]` 这类属性选择器配外链背景图，把换进去的消息、收支逐字探测出去。所以真实桌面上用 `blob:` 临时地址加载，地址里只有一串随机 id。blob 文档和主页面同源，sandbox 的同源项让头像的 `blob:` 地址照样能显示，文档里的 CSP 照样生效。示例值的预览不含用户数据，继续用 `srcdoc`。
+- **属性里不放用户内容**。上一条防的是同一类问题的一个入口；更一般的线是：主页面上任何元素的属性里都不出现从数据库或用户内容来的值（见「写组件时要守的约定」）。只收紧组件样式这一个入口不够，别的自定义 CSS 也插在主页面上，它们的校验各自不同。
+- **`inert`**。组件样式能用 `pointer-events:auto!important` 盖掉 iframe 的内联样式，模板里通过了校验的 SVG 链接就能被点到；`sandbox` 不拦 iframe 自己导航，CSP 也不管导航，带着数据的地址就跳出去了。`inert` 是 HTML 层面的不可交互，CSS 盖不掉。React 18 不认识这个属性，写成空字符串经展开传入，测试断言它真的出现在渲染结果里。
+- **禁用 SVG 动画元素**。`<set attributeName="href" to="…">` 这类元素能在运行时把地址属性改写成校验时看不到的值（比如拼上 `{{chat.lastMessage}}` 的外站地址），校验只看得到静态文本，所以整类不允许。动画写在 css 里。
+- **地址位置只放行头像占位符**。`char.avatar` 的值在取数时就限定成 `data:` 或 `blob:`，且不能含括号、引号、反斜杠、空白和尖括号（`buildWidgetTemplateValues` 里的 `safeAvatar`）：它会被放进内联样式的 `url(...)`，HTML 转义管不住右括号。其他占位符是消息、日程这类自由文本。把它们放进地址位置，等于让一段任意文字决定去哪加载资源，即使有 CSP 拦着也不放行。
+- **属性里的占位符必须带引号**。转义后的值在引号里逃不出去；不带引号的属性值里，值中的一个空格就能拆出一个新属性。
+- **`style` 属性里只允许 `url({{char.avatar}})`**。值进了 `style` 就成了 CSS，HTML 转义管不住分号和冒号，一段消息就能改写组件的样式。
+- **渲染前再校验一次**。模板会随别人分享的外观预设进来，没经过导入时的校验。`TemplateWidget` 每次拿到模板都先过 `validateCustomWidget`（依赖是模板对象本身，主题里别的字段变了不重跑），不合格的平时不画，整理模式下显示虚线占位「这个模板有问题，无法显示」，好让用户看到这一格、把它删掉；「管理自制模板」的列表里给这类模板标「有问题」和报错的第一句。
+
+已知并接受的剩余风险：
+
+- **模板能在自己那几格里画出以假乱真的界面**，比如一个像系统弹窗的框。它画不出格子，点下去也只会打开它在 `open` 里声明的 App（或不做任何事），拿不到输入。
+- **校验是文本扫描，会误伤**。正文里写了 `javascript:`、`onclick=`、`<style` 这类字样也会被拒，作者需要换个写法。
+
+## 组件样式 CSS
+
+组件库最下面的「组件样式」里可以给内置组件写一段 CSS，存在 `launcherWidgetCss`，也可以在协同工作里选「桌面组件样式」制作器让角色写。
+
+- **作用域**：每条选择器都要以 `.sully-widget` 或 `.sully-widget-<部件>` 开头（`LAUNCHER_WIDGET_CSS_SCOPE_REGEX`），`@media` 里面和逗号后面的选择器同样检查。不能出现 `<script>`、`<style>`、`<html>`、`<iframe>` 字样，最长 1 MB。保存前还会做一次浏览器渲染检查。
+- **可用选择器**：`LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS`，种类和尺寸从内置种类表生成。编辑器里的「可用选择器」和制作提示词都用这份。组件格子 `.sully-widget` 带 `data-widget-kind` 和 `data-widget-size`；信息组件的卡片 `.sully-widget-card` 另带 `data-widget-look`（`paper` 纸感、`acnh` 动森、`glass` 毛玻璃、`reduced` 减弱模糊），跟着桌面外观变。时钟、日程、音乐、月历、照片这些组件没有部件类名，只能用 `.sully-widget[data-widget-kind="…"]` 加后代选择器定位。
+- **覆盖内联样式要加 `!important`**：内置组件的底色、边框大多写在内联样式里。
+- **改不到模板组件**：模板的内容在隔离 iframe 里，只有外框 `.sully-widget-template` 能定位。模板的样式写在模板自己的 css 字段里。
+- **不联网**：不能用 `@import`、`image-set()`、`expression()`，不能出现 `javascript:`；`url()` 里只能放 `data:` 地址或 `#id` 片段，外链图片和字体都会被拒。检查在解开 CSS 转义、去掉注释之后做，和模板的 css 共用 `findUnsafeCss`。理由：样式插在主页面上，属性选择器配外链背景图能把元素属性里的文字逐字探测出去，而桌面组件的可访问名称这类属性可能带用户内容，所以这里不放行任何外链。这道闸只加在组件样式自己的校验里，共用的 `utils/scopedCss.ts` 不动：聊天、日程的自定义 CSS 也在用它，收紧会让用户已经写好的样式失效。
+- **不支持嵌套规则和 `&` 选择器**：按 CSS Nesting 规范，`.sully-widget{ :has(&){…} }` 等于 `:has(.sully-widget)`，能选中 html、body，作用域检查只看最外层的选择器管不住。每条规则单独写；`@media`、`@supports`、`@container`、`@layer` 里放普通规则仍然可以，`@keyframes` 里的关键帧块不受影响。
+- **挂载**：样式只挂在默认桌面上（`LauncherWidgetCssStyle`），每次挂之前都校验一遍，因为它也会随别人的外观预设进来；校验不过就不挂。编辑器保存、桌面挂载和协同安装走的都是 `validateLauncherWidgetCss` 这一个函数。
+
+## 照片组件的图
+
+每个照片组件放一张用户自己选的图，存在这个实例的 `launcherWidgetInstances[<条目 id>].config.image` 里，值是图片池令牌（`blobref:`）。选图时压到最宽 800px、质量 0.9（`savePhotoWidgetImage`）。
+
+图不放进 `launcherWidgets` 那张槽位表：应用外观预设时那张表只认 `tl` `tr` `wide` `dsq` 四个固定槽位，多出来的键会被丢掉；写 IndexedDB 的 `assets` 表时也只落这四个槽位。实例的图只存在主题的 `os_theme` 里，没有 `assets` 表兜底，所以下面每一处都要单独处理：
+
+| 环节 | 行为 |
+|---|---|
+| 写主题 | `updateTheme` 收到 `data:` 图时先转成令牌再进状态（`migrateWidgetInstanceImages`）；写 `os_theme` 前再剥一次 `data:` 和 `blob:`（`stripInlineWidgetInstanceImages`），`data:` 会撑爆配额，`blob:` 重启就失效 |
+| 保存外观预设 | 预设里存的是令牌 |
+| 导出、分享、投稿外观预设 | 默认不带照片组件里的图，要在「本次分享包含」里勾上「照片组件里的照片」才带；勾了的令牌解析成 `data:` 一起导出，没勾时组件本身保留，对方看到的是没图的占位 |
+| 导入外观预设 | `migrateAppearancePresetBlobRefs` 把 `data:` 转回令牌 |
+| 应用外观预设 | 勾了「桌面布局与组件」时实例连同图换成预设里的，取消「照片组件里的照片」则只换组件、不带图；没勾「桌面布局与组件」时本机的实例和图原样留着。还压着 `data:` 的先转成令牌 |
+| 整机备份、多用户空间备份 | 备份按令牌通用扫描主题，图随媒体一起带上 |
+| 仅文字备份 | 令牌被清空，恢复后照片组件显示「点一下选一张图」的占位 |
+| 孤儿清理 | `os_theme` 整段是清理的引用面之一（`utils/blobGc.ts` 文件头的清单），放在照片组件里的图不会被当成孤儿 |
+| 图片去重 | 换图和移除只去掉令牌、不当场删旧图，交给孤儿清理，所以去重合并它是安全的 |
+| 存储优化 | 外观预设里各实例的图也会转成令牌并写回预设（`presetImageFields`） |
+
+## 导入导出与分享
+
+- 模板、实例和它们的设置、移除列表、组件样式都在主题里，跟着整机备份、外观预设和美化分享走。桌面外观按用户空间各自独立。
+- 外观预设在导出、分享、投稿和应用时都按内容勾选，见下面「按内容勾选」。
+- 协同工作有两种制作器：「桌面组件」的作品就是一个模板对象，字段同上；「桌面组件样式」的作品是 `{ "css": "…" }`。安装前在协同窗口的作品预览里校验和预览，模板经 `TemplateWidgetFrame` 按每个声明尺寸预览；会替换同 id 模板或已有组件样式时先确认。
+- 单个模板靠组件库里的「复制」拿到 JSON（剪贴板不可用时显示一个可全选的文本框），再到另一台设备「粘贴导入」或选 `.json` 文件导入。
+
+### 按内容勾选
+
+外观预设往外带（导出文件、分享图片、投稿）和往本机换（应用）时，都先列出这份预设里有什么，让用户勾选。清单由 `beautyShareContents` 生成，界面是 `components/share/BeautyShareContents.tsx`，两个方向共用。桌面组件库占其中四项，其余是图标和聊天相关的各项（白框、聊天布局、气泡、背景、心象、提示音等）。
+
+| 勾选项 | 管的内容 | 什么时候列出 |
+|---|---|---|
+| 桌面布局与组件 | `launcherLayouts`、`launcherAppOrder`、`launcherDockOrder`、`launcherPinwheelOrder`、`launcherWidgetInstances`、`launcherRemovedWidgets`、`launcherMusicVisible`、`launcherImageVisible` | 每份外观预设都列 |
+| 自制组件模板 | `launcherCustomWidgets` | 预设里有模板时 |
+| 组件样式 | `launcherWidgetCss` | 预设里有组件样式时 |
+| 照片组件里的照片 | 各实例的 `config.image` | 预设里有放了图的照片组件时 |
+
+**往外带**（`selectBeautyShareContents`）：没勾的部分从这次带出去的副本里去掉，本机的预设不变。
+
+- 照片要主动勾选才带，其余默认勾上。照片是用户自己的，带出去就收不回来，投稿还可能进公开装扮库。判断写成「明确为 `true` 才带」，所以没有勾选记录的旧投稿关联在一键更新时也不会带出照片。
+- 不带模板时，用这些模板的组件连同它们在两个方向上的位置一起去掉，对方桌面上不会留下画不出来的格子。
+- 不带「桌面布局与组件」时照片也就不在了，因为图存在实例上。
+
+**往本机换**（`mergeAppliedTheme`，由 `applyAppearancePreset` 调用）：勾选的部分用预设的，取消勾选的部分保留本机现有的。应用前的确认框里默认全部勾上，包括照片。
+
+- 预设里没有的部分不出现在勾选项里，照旧跟着预设整份替换。比如预设没带组件样式，应用后本机的组件样式就清空了。「桌面布局与组件」是例外，每份预设都列出来：预设里没存布局时，应用它等于回到默认布局，同样会换掉本机排好的桌面和加出来的组件，用户需要能选择不换。
+- 自制模板是本机的模板库，应用预设只往里加，同 id 的换成预设里的，本机独有的留着；预设里没带模板、或者取消了这一项，本机的模板库都原样不动。模板是用户自己导入或让角色写的东西，不属于「当前外观」，不能因为换了一套外观就没了。气泡预设也是这样合并进本机的。
+- 取消「自制组件模板」时，预设里用这些模板的组件不放到桌面上。
+- 布局和实例合成一项，是因为布局条目按 id 引用实例：只换布局会留下没有组件的位置，只换实例会让本机的组件丢掉位置。
+- 内置桌面主题不出确认框。它只盖桌面样式，别的字段本来就沿用本机当前的。
+
+应用入口有两处，都走同一份清单：外观设置「外观预设」页签里的「应用」，和装扮库里的「立即应用」（领取或导入之后问的「是否立即应用」是同一个确认框）。导出入口同样是「外观预设」页签的「导出」、装扮库收藏卡的导出，以及「分享装扮」页。
+
+回归：`utils/beautyShareContents.test.ts` 钉住两个方向的取舍，`utils/launcherPhotoWidget.test.ts` 用真的 `OSProvider` 走一遍带勾选的导出和应用。
+
+## 使用统计
+
+组件库的事件：「打开桌面组件库」「添加桌面组件」「导入桌面组件模板」「保存桌面组件样式」，以及「完成桌面整理」里汇总的这次整理有没有加过、移除过、换过尺寸、改过设置。冷启动的外观快照报桌面上加了几个组件、有几个自制模板、有没有组件样式、有没有移除过默认组件。只报固定取值和档位，模板名字和内容、CSS、角色 id、图片、实例 id、坐标都不上报。口径见 [`analytics.md`](./analytics.md) 的「桌面」一组。
+
+「导入桌面组件模板」的失败原因分开报读文件失败（`读不了文件`）和写进主题失败（`保存失败`）。
+
+几处会悄悄不做事的分支没有单独打点：选图期间组件被删了，选好的图不写；随外观预设进来、校验不过的模板平时不画（整理模式下有占位，管理面板里有标记）；加组件时补丁或落点算不出来就直接返回。前两种是有意为之，最后一种按现在的规则走不到。
+
+## 已知限制和还没做的
+
+- 同一种读库的组件放多个时，每个各读一次库。
+- 美化分享封面截图里，模板组件那一块是空白：截图工具画不出 iframe 里的内容。
+- 模板组件里的 `prefers-color-scheme` 跟着系统，不跟 App 的深色模式。
+- 照片组件的图被清理掉之后，组件显示一张空白卡片。
+- 组件库和组件设置面板打开时，Android 返回键和悬浮球「上一级」先关面板；浏览器自带的返回在桌面这一页不拦截。
+- 联系人的聊天窗口被应用内锁锁住时，「最近消息」「聊天快捷入口」、角色卡和模板里的 `chat.*` 占位符照常显示末条消息和未读数，点进去是锁的遮罩页。应用内锁拦的是窗口，被锁的联系人照常收消息、计未读、弹通知（见 [`app-lock.md`](./app-lock.md)），桌面组件和通知是同一个口径。
+- 手游、电子宠物、家常、陪伴四套皮肤不接入组件库。
+- 不支持拖拽边角缩放，换尺寸在组件的设置面板里点。
+- 组件库只在整理模式里进得去。
+- 日程全屏面板开着时转屏，面板会关掉：横竖屏下日程卡在不同的页，组件会重新挂载。
+- 布局数据里组件的 `w` / `h` 只有带组件库的版本认识，所以坐标网格和组件库要在同一个版本里发布。
+- 真实桌面上模板 iframe 用 `blob:` 地址加载，在 iOS Safari / WKWebView 里的透明底、头像显示和换地址时会不会闪还没有真机验证过。

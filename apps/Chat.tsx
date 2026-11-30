@@ -159,6 +159,7 @@ import type { CollaborationInstallableArtifact } from '../features/collaboration
 import {
     installableToCharacterPatch,
     installableToChatTheme,
+    installableToLauncherWidget,
     installableToThemePatch,
     installableToWorldbooks,
     validateInstallableArtifact,
@@ -3601,6 +3602,22 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 },
             });
             return '日程卡美化已保存并启用';
+        }
+
+        // 这两种会覆盖已有内容的作品，替换前的确认做在协同窗口的作品预览里（协同窗口盖在聊天页的确认框上面）
+        if (artifact.kind === 'launcher-widget') {
+            const widget = installableToLauncherWidget(artifact);
+            const list = Array.isArray(osTheme.launcherCustomWidgets) ? osTheme.launcherCustomWidgets : [];
+            const exists = list.some(item => item?.id === widget.id);
+            await updateTheme({
+                launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
+            });
+            return `「${widget.name}」已${exists ? '替换组件库里的同名模板' : '加入组件库'}，整理桌面时点「组件」添加`;
+        }
+
+        if (artifact.kind === 'launcher-widget-css') {
+            await updateTheme({ launcherWidgetCss: String(artifact.payload.css || '') });
+            return '桌面组件样式已保存并启用';
         }
 
         if (artifact.kind === 'psyche-css') {

@@ -29,6 +29,7 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
+import { resetLayoutsForLegacyOrder } from '../utils/launcherLayout';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
@@ -40,11 +41,12 @@ import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
 import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../utils/samplingParamCompat';
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
-import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
+import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateWidgetInstanceImages, stripInlineWidgetInstanceImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { readBackupPreferences } from '../utils/backupPreferences';
+import { mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
 import { LEGACY_DEFAULT_WALLPAPER, isLegacyDefaultWallpaper, shouldPreserveLegacyDefaultWallpaper } from '../utils/wallpaperCompat';
 import { migrateSharkpanAssets } from '../utils/sharkpanAssetMigration';
@@ -476,11 +478,13 @@ interface OSContextType {
   // Appearance Presets
   appearancePresets: AppearancePreset[];
   saveAppearancePreset: (name: string, themeOverride?: OSTheme) => void;
-  applyAppearancePreset: (id: string) => Promise<void>;
+  /** selection 里设成 false 的部分保留本机现有的，见 mergeAppliedTheme。 */
+  applyAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<void>;
   deleteAppearancePreset: (id: string) => void;
   replaceAppearancePreset: (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin)=>Promise<void>;
   renameAppearancePreset: (id: string, name: string) => void;
-  exportAppearancePreset: (id: string) => Promise<Blob>;
+  /** 带 selection 时按勾选去掉不导出的部分（照片组件里的图要明确勾选才带）；不带时原样导出整份预设。 */
+  exportAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
   importAppearancePreset: (file: File) => Promise<string>;
 
   toasts: Toast[];
@@ -3117,7 +3121,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const updateTheme = async (updates: Partial<OSTheme>) => {
     updates = decorationSelection(theme, updates, 'global');
+    // 恢复不含桌面坐标布局的旧备份时，让备份里的图标顺序生效，别被本机已有的坐标布局盖住（判断条件见 utils/launcherLayout.ts）
+    updates = resetLayoutsForLegacyOrder(updates);
     stopBeautyForThemeChange(updates);
+    // 照片组件实例的图：从预设、备份带进来的 data: 先转成令牌（为什么不能像槽位图那样只在写 localStorage 时剥，见 migrateWidgetInstanceImages）。
+    // 只在真有要转的值时才 await，平时的组件设置改动照旧同步进 state。
+    if (updates.launcherWidgetInstances && stripInlineWidgetInstanceImages(updates.launcherWidgetInstances) !== updates.launcherWidgetInstances) {
+        updates = { ...updates, launcherWidgetInstances: await migrateWidgetInstanceImages(updates.launcherWidgetInstances) };
+    }
     const { wallpaper, lockWallpaper, launcherWidgetImage, launcherWidgets, desktopDecorations, customFont, ...styleUpdates } = updates;
     // Legacy slots are banned — never let them enter state, regardless of caller intent.
     const sanitizedWidgets = launcherWidgets !== undefined
@@ -3220,6 +3231,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
         lsTheme.launcherWidgets = cleanWidgets;
     }
+    // 照片组件实例的图上面已转成令牌，这里兜底：state 里万一还有 data: / blob:，也不落 localStorage
+    lsTheme.launcherWidgetInstances = stripInlineWidgetInstanceImages(lsTheme.launcherWidgetInstances);
 
     // Strip data URIs from desktop decorations for LS
     if (lsTheme.desktopDecorations) {
@@ -3932,10 +3945,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       addToast(`外观预设「${name}」已保存`, 'success');
   };
 
-  const applyAppearancePreset = async (id: string) => {
+  const applyAppearancePreset = async (id: string, selection: BeautyShareSelection = {}) => {
       const builtin = isBuiltinAppearance(id);
-      const preset = builtin ? await readBuiltinAppearance(id, theme) : appearancePresets.find(p => p.id === id);
-      if (!preset) throw new Error('外观预设不存在，请重新导入');
+      const source = builtin ? await readBuiltinAppearance(id, theme) : appearancePresets.find(p => p.id === id);
+      if (!source) throw new Error('外观预设不存在，请重新导入');
+      // 取消勾选的部分保留本机现有的，本机的自制组件模板不会被删（mergeAppliedTheme）。
+      // 图标和气泡不在主题里，没勾就整项跳过。
+      const preset: AppearancePreset = {
+          ...source,
+          theme: mergeAppliedTheme(source.theme, theme, selection),
+          customIcons: selection.icons === false ? undefined : source.customIcons,
+          chatThemes: selection.bubbles === false ? undefined : source.chatThemes,
+      };
       // Strip banned legacy widget data from preset before applying — old beautification packs
       // may still carry launcherWidgetImage / bl / br, and they must never reach the UI.
       const sanitizedPresetTheme: any = { ...preset.theme, launcherWidgetImage: undefined };
@@ -3962,6 +3983,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           }
           sanitizedPresetTheme.launcherWidgets = Object.keys(persistedWidgets).length > 0 ? persistedWidgets : undefined;
+      }
+      // 照片组件实例的图：实例连同图一起换成预设里的（没勾「桌面布局与组件」时是本机原来的）；还压着的 data: 先转成令牌。
+      // 实例图不放进上面的槽位表：那张表只认四个固定槽位，多出来的键会被丢掉，assets 也只落这四个。
+      if (sanitizedPresetTheme.launcherWidgetInstances) {
+          sanitizedPresetTheme.launcherWidgetInstances = await migrateWidgetInstanceImages(sanitizedPresetTheme.launcherWidgetInstances);
       }
       // 壁纸改存 Blob：把预设里的指针（blobref 令牌 / 旧 data:）落库并解析成 objectURL 再进 state。
       if (sanitizedPresetTheme.wallpaper !== undefined && typeof sanitizedPresetTheme.wallpaper === 'string') {
@@ -3993,6 +4019,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           lsTheme.launcherWidgets = cleanWidgets;
       }
+      lsTheme.launcherWidgetInstances = stripInlineWidgetInstanceImages(lsTheme.launcherWidgetInstances);
       if (lsTheme.desktopDecorations) {
           lsTheme.desktopDecorations = lsTheme.desktopDecorations.map((d: any) => ({
               ...d,
@@ -4140,17 +4167,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       addToast('预设已重命名', 'success');
   };
 
-  const exportAppearancePreset = async (id: string): Promise<Blob> => {
+  const exportAppearancePreset = async (id: string, selection?: BeautyShareSelection): Promise<Blob> => {
       const preset = appearancePresets.find(p => p.id === id);
       if (!preset) throw new Error('预设不存在');
+      const pack = { type: 'sully_appearance_preset', version: 1, ...preset };
       // 预设里的壁纸可能是 blobref 令牌（本机 blob_assets），导出到别的设备会失效——
       // 先深拷贝再把令牌解析回 data:image，保证导出文件自包含可移植。
-      const exportPreset = deepCloneForExport(preset);
+      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : pack);
       await resolveBlobRefsDeep(exportPreset);
       // 保留原始壁纸画质，把整个预设 JSON 塞进 zip 包压体积
       const {readDecorationOrigin} = await import('../utils/decorationLibrary');
       const origin = await readDecorationOrigin(id);
-      const data = JSON.stringify({ type: 'sully_appearance_preset', version: 1, ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
+      const data = JSON.stringify({ ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
       const JSZip = await loadJSZip();
       const zip = new JSZip();
       (zip as any).file('preset.json', data);

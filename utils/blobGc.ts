@@ -61,7 +61,8 @@
 // 头像本身在 characters 表，但它会被抄进帖子、卡片、面具、群资料里长期留着。GC 扫不到
 // 这些面，就会把还被老帖子引用着的图判成孤儿删掉——所以它们必须在清单里，哪怕平时为空。
 // | localStorage 全量值 | tama_board_img_<charId> 与旧单键 / acnh_wallpaper_backup /
-// |                     | sully-call-fake-camera-image-v1 / os_theme（JSON，令牌不剥）等 | 先同步快照再逐条吐 value |
+// |                     | sully-call-fake-camera-image-v1 / os_theme（JSON，令牌不剥；桌面上照片组件
+// |                     |   各实例的图 launcherWidgetInstances[*].config.image 没有 assets 行，只在这里）等 | 先同步快照再逐条吐 value |
 //
 // 上面各行的字段列表只是「这张表里都有哪些图」的说明，**不是枚举依据**——真正的枚举是
 // 整行 JSON.stringify，字段加了删了都自动覆盖。谁要是照着表格改成按字段挑，漏掉的那个

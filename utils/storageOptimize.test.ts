@@ -513,6 +513,26 @@ describe('优化资源存储（一次性批量迁移）', () => {
         }
     });
 
+    it('外观预设里照片组件各实例的图（config.image）也转，且写回了预设', async () => {
+        // presetImageFields 看不见这个位置的话，迁移转了也会被判成「没变」、不写回
+        await DB.saveAsset('appearance_preset_ap5', JSON.stringify({
+            id: 'ap5', name: '带照片组件的预设', createdAt: 1,
+            theme: {
+                wallpaper: 'linear-gradient(#fff,#000)',
+                launcherWidgetInstances: { 'widget:photo#a': { config: { image: TINY_PNG } }, 'widget:clock#b': {} },
+            },
+        }));
+
+        const r = await optimizeResourceStorage();
+
+        const stored = JSON.parse((await DB.getAsset('appearance_preset_ap5'))!);
+        const image = stored.theme.launcherWidgetInstances['widget:photo#a'].config.image;
+        expect(isBlobRef(image)).toBe(true);
+        expect(await getBlobForRef(image)).not.toBeNull();
+        expect(stored.theme.launcherWidgetInstances['widget:clock#b']).toEqual({});
+        expect(r.converted).toBeGreaterThanOrEqual(1);
+    });
+
     it('外观预设内嵌的气泡主题：user / ai 两侧六张图都转，一侧都不漏', async () => {
         // 存预设时 chatThemes 是从 themes 表原样抄过来的。themes 表转了、预设里这份没转，
         // 下次应用预设就把 base64 又灌回 themes 表——两边必须一起转。

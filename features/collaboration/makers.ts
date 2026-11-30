@@ -3,11 +3,15 @@ import type {
   BubbleStyle,
   ChatTheme,
   CharacterProfile,
+  LauncherCustomWidget,
   OSTheme,
   Worldbook,
 } from '../../types';
 import { JOURNAL_CSS_SCOPE_HINT, JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CUSTOM_CSS_SELECTOR_GROUPS } from '../../utils/journalAppearance';
 import { SCHEDULE_CSS_SCOPE_HINT, SCHEDULE_CSS_SCOPE_REGEX, SCHEDULE_CUSTOM_CSS_SELECTOR_GROUPS } from '../../utils/scheduleAppearance';
+import { INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS } from '../../constants';
+import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
+import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
 import { validateScopedCss } from '../../utils/scopedCss';
 import { parseStandardWorldbook, readWorldbookEntries, SULLY_WORLDBOOK_FORMAT, WORLDBOOK_POSITION_LABELS } from '../../utils/worldbook';
 import type {
@@ -70,6 +74,50 @@ ${formatSelectorGroups(selectorGroups)}
 
 ${extra}`;
 
+/** 模板组件点击后能打开的 App，制作提示词和安装校验用同一份（定义在 constants.tsx）。 */
+export { LAUNCHER_WIDGET_ALLOWED_APPS };
+
+// 校验规则逐条对应 utils/launcherWidgetTemplate.ts 的 validateCustomWidget；改那边的规则时同步这里。
+const LAUNCHER_WIDGET_BRIEF = `你要交付的是一个桌面「模板组件」：一段 HTML 加一段 CSS，用 {{占位符}} 取数据，安装后出现在默认桌面组件库的「自制」分组里。先在自然回复里简短说明布局、配色和每个尺寸怎么排；定稿时输出作品块，横线后的 JSON 就是模板对象本身。上面作品块里的 JSON 是一份能通过校验的示例（2x2 竖排、4x2 横排），照着它的结构写，id、name 和内容都换成你自己的。
+
+【字段】
+- id：模板的唯一标识，只能用小写字母、数字、- 和 _，1 到 32 个字符。用同一个 id 再次安装会替换旧模板。
+- name：组件库里显示的名字，1 到 30 个字。
+- sizes：可选尺寸，1 到 6 个，写成「宽x高」（小写 x，例如 "2x2"），单位是桌面格子，宽 1 到 4、高 1 到 6，第一个是默认尺寸。竖屏桌面是 4 列 6 行；横屏桌面只有 4 行，高超过 4 的尺寸在横屏下不可选，所以至少给一个高不超过 4 的尺寸。
+- html：组件内容，最多 20000 个字符。
+- css：组件样式，最多 50000 个字符；不需要样式时写 ""。
+- open：可选，点击组件后打开的 App 的 id，只能从文末清单里选；填 chat 时打开这个组件所指定角色的聊天。不需要点击打开时去掉这一项。
+
+【渲染环境】
+- 模板渲染在隔离的框里：不运行任何脚本，禁止一切联网，组件里的链接和按钮都点不到，整个组件只响应一次点击（打开 open 指定的 App）。
+- 框里除了你的 html 和 css，只有几条基础样式：html 和 body 撑满组件、没有 margin 和 padding、overflow:hidden、背景透明；所有元素 box-sizing:border-box；默认字体是系统无衬线字体；color-scheme 固定为 light。
+- 不能引用外链字体和图片，引了也会被拦下、什么都不显示。图片只能用 data: 内嵌或角色头像占位符，字体只能用系统字体或 data: 内嵌字体。
+- body 带 data-size 属性（例如 data-size="2x2"）和 CSS 变量 --widget-w、--widget-h（宽高的格数，不带单位的数字）。按尺寸换排版写 [data-size="4x2"] .card{...}；需要按格数算长度时写 calc(var(--widget-w) * 12px)。
+
+【占位符】只能用下表里的，写成 {{键}}。值会当纯文本转义后替换进去，拿不到数据时替换成空字符串。
+${WIDGET_TEMPLATE_FIELDS.map(field => `- {{${field.key}}}：${field.label}${field.sample ? `（示例：${field.sample}）` : ''}`).join('\n')}
+用到 char、chat、schedule、mood 开头的占位符时，用户可以给每个组件指定角色，不指定时跟随当前角色。
+
+【校验规则】任何一条不满足都会安装失败：
+1. html 里不能有这些标签：${WIDGET_TEMPLATE_BANNED_TAGS.map(tag => `<${tag}>`).join(' ')}。样式只写在 css 字段里；SVG 动画元素（set、animate 这类）也不能用，要做动画请写在 css 里。
+2. html 里不能有 onclick、onerror 这类 on 开头的事件属性，也不能有 srcdoc 属性；html 的任何地方都不能出现 javascript: 或 vbscript:。
+3. 地址只能是 data: 开头的内嵌内容，或者恰好一个 {{char.avatar}}。这条管 src、srcset、href、xlink:href、poster、background、action、formaction、ping、data 这些属性，也管 html 里的 url()。SVG 里引用自己文档中的元素可以用片段：href="#id"、xlink:href="#id"、fill="url(#id)" 都行。
+4. 占位符放进属性时必须带双引号，例如 src="{{char.avatar}}"、class="ann ann-{{anniversary.state}}"。html 里只要出现等号后面直接跟 {{ 就会被拒。
+5. html 的 style 属性里只允许 url({{char.avatar}}) 这一种占位符写法，例如 style="background-image:url({{char.avatar}})"，其他占位符不能进 style 属性。
+6. css 里不能有任何占位符；不能用 @import、expression()、image-set()，不能出现 javascript: 和 </style；url() 里只能是 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用。拆开写（加注释、CSS 转义）也会被认出来。
+7. 想按数据换样式，就把占位符放进 class 或 data- 属性，再在 css 里写对应的选择器。例如 html 写 <div class="ann" data-state="{{anniversary.state}}">，css 写 .ann[data-state="today"]{...}。
+8. 不能用上表以外的占位符。
+
+【设计要求】
+1. 每个声明的尺寸都要有像样的排版，不能只把同一份内容拉伸或挤压；1x1、2x1 这类小尺寸只放最关键的一两项。
+2. 文字一律不许溢出：单行用 white-space:nowrap、overflow:hidden、text-overflow:ellipsis，多行用 -webkit-line-clamp；flex 子项加 min-width:0。
+3. 组件格子本身是透明的，背景、圆角和阴影都要画在你自己的最外层元素上（height:100% 撑满）。用户的壁纸各不相同，文字和背景要有足够对比度。
+4. 数据可能是空的（还没有角色、此刻没有日程、没有纪念日）。用 :empty、[src=""] 或 data- 属性处理空白，别留下孤零零的分隔符或空图框。
+5. 持续动画只用 transform 和 opacity，并在 @media (prefers-reduced-motion: reduce) 里关掉。
+
+【可以填进 open 的 App id】
+${INSTALLED_APPS.filter(app => LAUNCHER_WIDGET_ALLOWED_APPS.includes(app.id)).map(app => `${app.id}（${app.name}）`).join('、')}`;
+
 const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   {
     kind: 'bubble-theme', label: '气泡制作', shortLabel: '气泡', target: 'character', accent: '#7c3aed',
@@ -116,6 +164,16 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
     kind: 'psyche-css', label: '心象卡制作', shortLabel: '心象卡', target: 'character', accent: '#0891b2',
     description: '角色思考过程的折叠卡片外观。',
     prompt: protocol('psyche-css', '{ "css": ".sully-psyche-card{...}" }', cssDesignBrief('心象折叠卡', PSYCHE_SELECTOR_GROUPS, '心象卡要区分标题、折叠速览和展开正文；必须兼顾短念头与长段落，并确保展开内容仍清晰可读。')),
+  },
+  {
+    kind: 'launcher-widget', label: '桌面组件', shortLabel: '桌面组件', target: 'global', accent: '#0d9488',
+    description: '用占位符取数据的桌面组件模板，可以声明多种尺寸。',
+    prompt: protocol('launcher-widget', JSON.stringify(SAMPLE_CUSTOM_WIDGET, null, 2), LAUNCHER_WIDGET_BRIEF),
+  },
+  {
+    kind: 'launcher-widget-css', label: '桌面组件样式', shortLabel: '组件样式', target: 'global', accent: '#65a30d',
+    description: '默认桌面内置组件的格子、卡片和文字样式。',
+    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('默认桌面的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
   },
   {
     kind: 'character-card', label: '角色卡制作', shortLabel: '角色卡', target: 'new-character', accent: '#4f46e5',
@@ -245,6 +303,14 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
   else if (artifact.kind === 'journal-css') requireCss(JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CSS_SCOPE_HINT);
   else if (artifact.kind === 'schedule-css') requireCss(SCHEDULE_CSS_SCOPE_REGEX, SCHEDULE_CSS_SCOPE_HINT);
   else if (artifact.kind === 'psyche-css') requireCss(psycheSelector, '.sully-psyche*');
+  else if (artifact.kind === 'launcher-widget-css') {
+    const css = cssOf(artifact);
+    if (!css.trim()) errors.push('作品里没有可用的 CSS。');
+    else errors.push(...validateLauncherWidgetCss(css).errors);
+  } else if (artifact.kind === 'launcher-widget') {
+    const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
+    if (!result.ok) errors.push(result.error);
+  }
   else if (artifact.kind === 'appearance-preset' && (!artifact.payload.theme || typeof artifact.payload.theme !== 'object')) errors.push('外观预设缺少 theme 配置。');
   else if (artifact.kind === 'character-card') {
     if (typeof artifact.payload.name !== 'string' || !artifact.payload.name.trim()) errors.push('角色卡缺少名字。');
@@ -341,6 +407,13 @@ export const installableToWorldbooks = (artifact: CollaborationInstallableArtifa
   return parseStandardWorldbook(JSON.stringify(document), category, now);
 };
 
+/** 桌面组件作品 → 校验后的干净模板对象；不合格时抛出给用户看的报错。 */
+export const installableToLauncherWidget = (artifact: CollaborationInstallableArtifact): LauncherCustomWidget => {
+  const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
+  if (!result.ok) throw new Error(result.error);
+  return result.widget;
+};
+
 /** @deprecated Prefer installableToWorldbooks; retained for older single-entry callers. */
 export const installableToWorldbook = (artifact: CollaborationInstallableArtifact): Worldbook => (
   installableToWorldbooks(artifact)[0]
@@ -350,7 +423,8 @@ const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, char => 
 const safeStyleText = (value: string): string => value.replace(/<\/style/gi, '<\\/style');
 
 export const buildInstallablePreviewDocument = (artifact: CollaborationInstallableArtifact): string => {
-  const css = artifact.kind === 'bubble-theme' ? String(artifact.payload.customCss || '') : cssOf(artifact);
+  // 桌面组件模板只在 InstallablePreview 里经 TemplateWidgetFrame 预览，这里不带它的 css
+  const css = artifact.kind === 'bubble-theme' ? String(artifact.payload.customCss || '') : artifact.kind === 'launcher-widget' ? '' : cssOf(artifact);
   const title = escapeHtml(artifact.title);
   const common = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>html,body{margin:0;min-height:100%;font-family:system-ui,'Microsoft YaHei',sans-serif;color:#25314a}*{box-sizing:border-box}body{background:#eef1f7}.phone{width:min(100%,430px);min-height:100vh;margin:auto;background:#f7f8fc;overflow:hidden}.label{font-size:10px;letter-spacing:.16em;text-transform:uppercase;opacity:.5}</style><style>${safeStyleText(css)}</style></head><body>`;
   if (artifact.kind === 'bubble-theme' || artifact.kind === 'whitebox-css') {
@@ -362,6 +436,19 @@ export const buildInstallablePreviewDocument = (artifact: CollaborationInstallab
   if (artifact.kind === 'journal-css') return `${common}<main class="phone sully-journal-root" style="padding:46px 20px"><div class="label">EXCHANGE JOURNAL</div><article class="sully-journal-paper" style="margin-top:18px;padding:28px 24px;min-height:560px;background:#fffdf8;box-shadow:0 18px 50px #5b49601f"><div class="sully-journal-date">2026 · 08 · 29</div><h1 class="sully-journal-title">留给今天的一页</h1><p class="sully-journal-body">她把没有说完的话写在这里。窗外很安静，纸页上留下了一点柔软的光。</p><div class="sully-journal-timeline">22:31 · Noir</div></article></main></body></html>`;
   if (artifact.kind === 'schedule-css') return `${common}<main class="phone" style="padding:70px 18px"><section class="sully-schedule-root sully-schedule-card" style="--schedule-bg:#21192b;--schedule-text:#f8f3ff;--schedule-accent:#c9a7ff;background:var(--schedule-bg);color:var(--schedule-text);border-radius:24px;padding:20px"><header class="sully-schedule-header"><div class="label">TODAY</div><h2>Noir 的日程</h2></header><div class="sully-schedule-list"><div class="sully-schedule-item sully-schedule-item-current" style="padding:14px;border-left:3px solid var(--schedule-accent)"><b class="sully-schedule-time">22:30</b><div class="sully-schedule-activity">整理协同作品</div><small class="sully-schedule-description">检查预览并把作品归档。</small></div><div class="sully-schedule-item" style="padding:14px"><b class="sully-schedule-time">23:20</b><div class="sully-schedule-activity">夜间阅读</div></div></div></section></main></body></html>`;
   if (artifact.kind === 'psyche-css') return `${common}<main class="phone" style="padding:90px 20px"><div class="sully-psyche"><section class="sully-psyche-card" style="padding:18px;border-radius:18px;background:#211b38;color:#f5e9c9;border:1px solid #e7c27666"><div class="sully-psyche-title">心象 · ECHO</div><p class="sully-psyche-preview">她说喜欢……那就再把边缘收得更干净一点。</p><div class="sully-psyche-body">先确认保存位置，再交给她使用。</div></section></div></main></body></html>`;
+  if (artifact.kind === 'launcher-widget-css') {
+    // 结构照 components/launcher/WidgetCard.tsx 与各信息组件实际渲染出的 DOM；外层 div 对应桌面格子 LauncherGridCell
+    const cell = (kind: string, size: string, span: string, inner: string) => `<div class="sully-widget" data-widget-kind="${kind}" data-widget-size="${size}" style="${span}">${inner}</div>`;
+    const card = (kind: string, size: string, layout: string, inner: string) => `<button type="button" class="sully-widget-card" data-widget-kind="${kind}" data-widget-size="${size}" data-widget-look="glass" style="position:relative;width:100%;height:100%;overflow:hidden;text-align:left;border-radius:${size.endsWith('x1') ? 24 : 28}px;color:#fff;font:inherit;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 32px rgba(0,0,0,.15);${layout}">${inner}</button>`;
+    const avatar = (size: number, radius: string, badge = '') => `<span class="sully-widget-avatar" style="position:relative;flex-shrink:0;display:block;width:${size}px;height:${size}px"><span style="position:absolute;inset:0;border-radius:${radius};background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.28);display:grid;place-items:center;font-weight:700">N</span>${badge}</span>`;
+    const badge = '<span class="sully-widget-badge" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">2</span>';
+    const chatPreview = card('chatPreview', '4x2', 'display:flex;align-items:center;gap:14px;padding:16px', `${avatar(68, '16px', badge)}<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><span class="sully-widget-header" style="display:flex;align-items:center;gap:6px"><span class="sully-widget-title" style="flex:1;font-size:14px;font-weight:700">Noir</span><span class="sully-widget-time" style="font-size:10px;opacity:.6">21:18</span></span><span style="font-size:12.5px;line-height:1.6"><span class="sully-widget-text">今天也辛苦啦，早点休息。</span></span></span>`);
+    const charStatus = card('charStatus', '2x2', 'display:flex;flex-direction:column;gap:8px;padding:14px', `<span class="sully-widget-header" style="display:flex;align-items:center;gap:8px">${avatar(32, '50%')}<span class="sully-widget-title" style="flex:1;font-size:12px;font-weight:700">Noir</span></span><span style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:14px"><span class="sully-widget-emoji" style="font-size:26px;line-height:1">📷</span><span class="sully-widget-text" style="font-weight:700">整理照片</span><span class="sully-widget-meta" style="font-size:10.5px;opacity:.65">21:00 · 书房</span></span><span class="sully-widget-row" style="display:inline-flex;width:fit-content;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;background:rgba(255,255,255,.12)"><span class="sully-widget-emoji">😪</span><span class="sully-widget-label">有点困</span></span>`);
+    const bank = card('bankMonth', '2x2', 'display:flex;flex-direction:column;padding:14px', `<span class="sully-widget-title" style="font-size:11px;font-weight:600;opacity:.65">11月支出</span><span class="sully-widget-value" style="margin-top:2px;font-size:24px;font-weight:700">¥1,280</span><span style="flex:1"></span>${[['收入', '¥5,000'], ['结余', '¥3,720']].map(([name, value]) => `<span class="sully-widget-row" style="display:flex;align-items:baseline;gap:8px;padding:4px 0;border-top:1px solid rgba(255,255,255,.14)"><span class="sully-widget-label" style="font-size:10.5px;opacity:.65">${name}</span><span class="sully-widget-value" style="flex:1;text-align:right;font-size:13px;font-weight:600">${value}</span></span>`).join('')}`);
+    const anniversary = card('anniversary', '2x1', 'display:flex;align-items:center;gap:8px;padding:0 14px', `<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="sully-widget-title" style="font-size:13px;font-weight:700">在一起</span><span class="sully-widget-time" style="font-size:10px;opacity:.6">2026-07-25</span></span><span style="flex-shrink:0;display:flex;align-items:baseline;gap:2px;font-size:20px;font-weight:700;line-height:1"><span class="sully-widget-label" style="font-size:11px;opacity:.65">已经</span><span class="sully-widget-value">128</span><span class="sully-widget-label" style="font-size:11px;opacity:.65">天</span></span>`);
+    const shortcut = card('chatShortcut', '1x1', 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent;border:0;box-shadow:none', `${avatar(56, '50%', badge)}<span class="sully-widget-title" style="font-size:11px">Noir</span>`);
+    return `${common}<main class="phone" style="padding:56px 18px;background:linear-gradient(160deg,#59607a,#8d7f9c 55%,#c7a59a)"><div class="label" style="color:#fff">${title}</div><div style="margin-top:16px;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:76px;gap:14px">${cell('chatPreview', '4x2', 'grid-column:span 4;grid-row:span 2', chatPreview)}${cell('charStatus', '2x2', 'grid-column:span 2;grid-row:span 2', charStatus)}${cell('bankMonth', '2x2', 'grid-column:span 2;grid-row:span 2', bank)}${cell('anniversary', '2x1', 'grid-column:span 2', anniversary)}${cell('chatShortcut', '1x1', '', shortcut)}</div></main></body></html>`;
+  }
   if (artifact.kind === 'appearance-preset') {
     const patch = installableToThemePatch(artifact);
     const hue = typeof patch.hue === 'number' ? patch.hue : 260;
