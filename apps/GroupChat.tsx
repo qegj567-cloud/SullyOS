@@ -14,6 +14,8 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { Message, GroupProfile, CharacterProfile, MessageType, ChatTheme, BubbleStyle, EmojiCategory, type OSTheme } from '../types';
 import ChatAvatarTimestamp, { AVATAR_TIMESTAMP_HEIGHT, ChatDayDivider } from '../components/chat/ChatAvatarTimestamp';
+import GroupTopicDate from '../components/chat/GroupTopicDate';
+import { getLocalDateKey } from '../utils/localDate';
 import { safeResponseJson } from '../utils/safeApi';
 import Modal from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
@@ -65,6 +67,7 @@ import {
     GROUP_TOPIC_BUFFER_THRESHOLD,
     GROUP_TOPIC_HOT_ZONE,
     groupTopicPendingCount,
+    groupTopicSummaryText,
     makeGroupTopicBox,
     planGroupTopicBatch,
 } from '../utils/groupChat/topicBoxes';
@@ -160,6 +163,7 @@ const GroupMessageItem = React.memo(({
     timestampPosition = 'below',
     avatarPlacement = 'beside',
     startsTimeSegment = false,
+    startsDay = false,
 }: {
     msg: Message,
     isUser: boolean,
@@ -188,6 +192,7 @@ const GroupMessageItem = React.memo(({
     timestampPosition?: OSTheme['chatTimestampPosition'],
     avatarPlacement?: OSTheme['chatAvatarPlacement'],
     startsTimeSegment?: boolean,
+    startsDay?: boolean,
 }) => {
     const avatar = isUser ? userAvatar : char?.avatar;
     const name = isUser ? '我' : char?.name || '未知成员';
@@ -443,11 +448,12 @@ const GroupMessageItem = React.memo(({
 
     return (
         <>
-            {showAvatarTime && startsTimeSegment && <ChatDayDivider timestamp={msg.timestamp} />}
+            {startsDay && timestampPosition !== 'top_center' && showTimestamp !== 'never' &&
+                <ChatDayDivider timestamp={msg.timestamp} visibleByDefault hover={showTimestamp === 'hover'} />}
             {showTopTimeDivider && (
                 <div className={`sully-chat-time-divider flex justify-center w-full px-3 mt-1.5 mb-3 select-none ${showTimestamp === 'hover' ? 'opacity-0 hover:opacity-100 transition-opacity' : ''}`}>
                     <span className={`sully-chat-timestamp text-[11px] leading-tight font-normal whitespace-nowrap ${isWechatTopCapsule ? 'bg-black/[0.05] text-[#7f7f7f] px-2.5 py-[3px] rounded-[4px]' : 'text-slate-400 px-2 py-0.5 rounded-md'}`}>
-                        {formatChatTimeDivider(msg.timestamp)}
+                        {startsDay ? `${getLocalDateKey(new Date(msg.timestamp))} ${timeStr}` : formatChatTimeDivider(msg.timestamp)}
                     </span>
                 </div>
             )}
@@ -1421,7 +1427,7 @@ ${memberTimeline || '(暂无互动记录)'}
                 charId: memberId,
                 role: 'system',
                 type: 'group_topic_card',
-                content: `[群聊公共话题盒：${groupForArchive.name}｜${box.title}]\n${box.summary}`,
+                content: `[群聊公共话题盒：${groupForArchive.name}｜${box.title}]\n${groupTopicSummaryText(box)}`,
                 metadata: { groupTopicBox: { ...box, groupName: groupForArchive.name } },
             })));
             // 话题盒卡片是直接写进成员私聊历史的，也就是 fire_pack 转写的直接来源
@@ -1462,7 +1468,7 @@ ${memberTimeline || '(暂无互动记录)'}
             const msgs = await DB.getMessagesByCharId(memberId, true);
             const cards = msgs.filter(m => m.type === 'group_topic_card' && m.metadata?.groupTopicBox?.id === boxId);
             await Promise.all(cards.map(async card => {
-                await DB.updateMessage(card.id, `[群聊公共话题盒：${activeGroup.name}｜${edited.title}]\n${edited.summary}`);
+                await DB.updateMessage(card.id, `[群聊公共话题盒：${activeGroup.name}｜${edited.title}]\n${groupTopicSummaryText(edited)}`);
                 await DB.updateMessageMetadata(card.id, prev => ({ ...(prev || {}), groupTopicBox: { ...edited, groupName: activeGroup.name } }));
             }));
         }));
@@ -1870,7 +1876,8 @@ ${memberTimeline || '(暂无互动记录)'}
                 }
                 : { backgroundImage: 'none' };
     const groupFineTuneCss = buildChatFineTuneCss(osTheme);
-    const timeSegmentStarts = computeTimeSegmentStarts(displayMessages, osTheme.chatTimestampPosition === 'below_avatar');
+    const dayStarts = computeTimeSegmentStarts(displayMessages, true);
+    const timeSegmentStarts = osTheme.chatTimestampPosition === 'top_center' ? computeTimeSegmentStarts(displayMessages) : dayStarts;
     const finalGroupRootClass = acnh
         ? 'h-full w-full flex flex-col overflow-hidden font-sans relative transition-[background-color] duration-500'
         : groupChatRootClass;
@@ -2003,9 +2010,9 @@ ${memberTimeline || '(暂无互动记录)'}
                     const sameSpeaker = (other: Message | null) => !!other
                         && other.role === m.role
                         && other.charId === m.charId;
-                    const isFirstInGroup = !sameSpeaker(prevMessage)
+                    const isFirstInGroup = dayStarts[i] || !sameSpeaker(prevMessage)
                         || Math.abs(m.timestamp - prevMessage!.timestamp) > messageGroupGapMs;
-                    const isLastInGroup = !sameSpeaker(nextMessage)
+                    const isLastInGroup = dayStarts[i + 1] || !sameSpeaker(nextMessage)
                         || Math.abs(nextMessage!.timestamp - m.timestamp) > messageGroupGapMs;
                     const memberTheme = memberBubbleThemes.get(m.charId);
 
@@ -2036,7 +2043,8 @@ ${memberTimeline || '(暂无互动记录)'}
                             showTimestamp={osTheme.chatShowTimestamp}
                             timestampPosition={osTheme.chatTimestampPosition}
                             avatarPlacement={osTheme.chatAvatarPlacement}
-                            startsTimeSegment={timeSegmentStarts[i]}
+                            startsDay={dayStarts[i]}
+                            startsTimeSegment={timeSegmentStarts[i] || dayStarts[i]}
                         />
                     );
                 })}
@@ -2342,7 +2350,8 @@ ${memberTimeline || '(暂无互动记录)'}
                                                     <div className="w-8 h-8 rounded-xl bg-violet-50 flex items-center justify-center shrink-0">💬</div>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="text-xs font-bold text-slate-700">{box.title}</div>
-                                                        <div className="text-[9px] text-slate-400 mt-0.5">归档 {box.messageCount} 条 · {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
+                                                        <GroupTopicDate box={box} />
+                                                        <div className="text-[9px] text-slate-400 mt-0.5">{box.messageCount} 条原文 · 归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
                                                     </div>
                                                 </div>
                                                 <p className="mt-2.5 text-[11px] leading-5 text-slate-600 whitespace-pre-wrap">{box.summary}</p>
