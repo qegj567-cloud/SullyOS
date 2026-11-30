@@ -5,16 +5,18 @@ import { AMSG_RECENT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, SULLY_SUPPORT_NOTICE_
 import { SULLY_HELP_DESK_AVATAR } from '../../utils/sullyIdentity';
 import { trackEvent } from '../../utils/analytics';
 import { shouldOfferRelayNotice } from './RelayUpdatePopup';
-import sullyPeeking from '../../assets/sully-support/sully-peeking.webp';
+import receiptCat from '../../assets/sully-support/receipts/cat.webp';
 import silverHaloPreview from '../../assets/presets/silver-halo-preview.webp';
 import './NovemberUpdatePopups.css';
+import './SupportSafeDialog.css';
 
 type NoticeActions = { onDone: () => void; onVisit: () => void };
 
-function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, additionalPages = [], onDone, onVisit, onRead = onDone, support = false }: NoticeActions & {
+function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, additionalPages = [], onDone, onVisit, onRead = onDone, secondary, support = false }: NoticeActions & {
     noticeKey: string; title: string; eyebrow: string; visitLabel: string; children: React.ReactNode; support?: boolean;
     additionalPages?: { title: string; body: React.ReactNode }[];
     onRead?: () => void;
+    secondary?: { label: string; action: () => void };
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const finished = useRef(false);
@@ -40,7 +42,7 @@ function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, addit
         return true;
     };
     useLocalBackHandler(back, 100);
-    return <dialog ref={dialog} className={`november-notice${support ? ' november-notice--support' : ''}`}
+    return <dialog ref={dialog} className={`november-notice${support ? ' november-notice--support support-safe-dialog' : ''}`}
         aria-labelledby={titleId} onCancel={event => { event.preventDefault(); back(); }}>
         <div className="november-notice-layout">
             <header className="november-notice-heading">
@@ -58,7 +60,7 @@ function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, addit
                         ? <button type="button" className="november-notice-primary" onClick={() => setPage(page + 1)}>下一页<ArrowRight size={16} aria-hidden="true" /></button>
                         : <button type="button" className="november-notice-primary" onClick={() => finish(onRead)}>知道了</button>}
                 </> : <>
-                    <button type="button" onClick={() => finish(onDone)}>知道了</button>
+                    <button type="button" onClick={() => finish(secondary?.action ?? onDone)}>{secondary?.label ?? '知道了'}</button>
                     <button type="button" className="november-notice-primary" onClick={() => finish(onVisit)}>{visitLabel}<ArrowRight size={16} aria-hidden="true" /></button>
                 </>}
             </footer>
@@ -132,23 +134,18 @@ export function AmsgRecentUpdatePopup(props: NoticeActions) {
     </NovemberNotice>;
 }
 
-export function SullySupportNotice(props: NoticeActions) {
-    return <NovemberNotice {...props} support noticeKey={SULLY_SUPPORT_NOTICE_KEY} eyebrow="SULLYOS · 一份小小的感谢" title="打赏 Sully" visitLabel="去看看">
-        <div className="november-notice-support-intro">
-            <div><p className="november-notice-thanks">谢谢你，<br />让热爱继续发光。</p><p>设置页最下方，<br />现在可以给 Sully 一点支持。</p></div>
-            <img src={sullyPeeking} alt="Sully 探头向你打招呼" width="118" height="118" />
-        </div>
-        <div className="november-notice-letter">
-            <p>为了给大家带来更好的体验，开发组每月在模型调用与测试上的硬性支出已达<strong>四位数</strong>。</p>
-            <p>所有赞赏将直接用于继续项目的更新与维护。</p>
-            <p><strong>赞赏完全自愿，不影响正常使用。</strong>它是一份单纯支持项目的心意，不附带额外权益、更新承诺或优先服务。请按自己的意愿与余力决定就好。</p>
-            <p>感谢你愿意为这份热爱助力。</p>
-            <p className="november-notice-signature">—— 条 &amp; TO 敬上</p>
-        </div>
-        <section className="november-notice-support-detail">
-            <p>支持微信赞赏，可保存赞赏小票后，在微信扫一扫中从相册识别。</p>
-            <p>想留下名字的话，请在付款时的<strong>【添加备注】</strong>写下希望公开展示的署名。每月更新会收录进「饲养员感谢名单」；未备注默认为「神秘猫奴」。</p>
-            <p className="november-notice-gentle">先照顾好自己，有余力再支持。</p>
-        </section>
+export function SullySupportNotice({ onDone, onVisit, onDonate }: NoticeActions & { onDonate: () => void }) {
+    const shown = useRef(false);
+    useEffect(() => {
+        if (!shown.current) trackEvent('打赏报告提醒', { 操作: '展示' });
+        shown.current = true;
+    }, []);
+    return <NovemberNotice support noticeKey={SULLY_SUPPORT_NOTICE_KEY} eyebrow="SULLYOS / NOV. 2026"
+        title="11月打赏报告已出，快来看看吧！" visitLabel="查看感谢名单"
+        onDone={() => { trackEvent('打赏报告提醒', { 操作: '关闭' }); onDone(); }}
+        onVisit={() => { trackEvent('打赏报告提醒', { 操作: '查看名单' }); onVisit(); }}
+        secondary={{ label: '我要打赏', action: () => { trackEvent('打赏报告提醒', { 操作: '我要打赏' }); onDonate(); } }}>
+        <div className="november-receipt-art"><i>Feeding Receipt</i><img src={receiptCat} alt="抱着爱心的 Sully 黑猫" /></div>
+        <p>叮，猫儿来送回信了。十一月你递来的小鱼干，今天变成了一张可以带走的小票。来找找自己的名字，再叫上你喜欢的角色，挨在一起拍张照吧。</p>
     </NovemberNotice>;
 }

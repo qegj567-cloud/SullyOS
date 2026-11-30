@@ -1,0 +1,128 @@
+.receipt-print .font-serif-display {
+      font-family: "Georgia", "Songti SC", "STSong", "Noto Serif SC", serif;
+    }
+.receipt-print .font-mono-pixel {
+      font-family: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    }
+
+
+.receipt-print .sticker-cut-dark {
+      filter: drop-shadow(0 3px 5px #0006);
+    }
+
+.receipt-print .lcd-scanlines {
+      background-image: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.05) 0px,
+        rgba(0, 0, 0, 0.05) 1px,
+        transparent 1px,
+        transparent 2.5px
+      );
+    }
+
+.receipt-print [data-paper="dark"] .receipt-sheet {
+      background-color: #15141A;
+      background-image:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.038) 0%, rgba(255, 255, 255, 0) 20%, rgba(255, 200, 235, 0.03) 100%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.014) 0px, rgba(255, 255, 255, 0.014) 1px, transparent 1px, transparent 3px);
+}
+
+.receipt-print [data-paper="dark"] .receipt-tear {
+      background: linear-gradient(135deg, #15141A 50%, transparent 50%),
+                  linear-gradient(225deg, #15141A 50%, transparent 50%);
+      background-position: 0 0;
+      background-size: 12px 12px;
+      background-repeat: repeat-x;
+      height: 9px;
+      width: 100%;
+}
+
+.receipt-print [data-paper="dark"] .receipt-photo {
+      background-color: #1D1B25;
+      background-image: radial-gradient(rgba(255, 200, 235, 0.16) 1px, transparent 1px);
+      background-size: 10px 10px;
+}
+
+.receipt-print [data-paper="light"] .receipt-sheet {
+      background-color: #FCFBF8;
+      background-image:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(246, 242, 236, 0.4) 100%),
+        repeating-linear-gradient(0deg, rgba(30, 24, 40, 0.016) 0px, rgba(30, 24, 40, 0.016) 1px, transparent 1px, transparent 3px);
+}
+
+.receipt-print [data-paper="light"] .receipt-tear {
+      background: linear-gradient(135deg, #FCFBF8 50%, transparent 50%),
+                  linear-gradient(225deg, #FCFBF8 50%, transparent 50%);
+      background-position: 0 0;
+      background-size: 12px 12px;
+      background-repeat: repeat-x;
+      height: 9px;
+      width: 100%;
+}
+
+.receipt-print [data-paper="light"] .receipt-photo {
+      background-color: #F4F1F8;
+      background-image: radial-gradient(rgba(122, 92, 152, 0.16) 1px, transparent 1px);
+      background-size: 10px 10px;
+}
+
+.receipt-print [data-paper="pink"] .receipt-sheet {
+      background-color: #FFF4F8;
+      background-image:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 224, 238, 0.34) 100%),
+        repeating-linear-gradient(0deg, rgba(168, 72, 118, 0.018) 0px, rgba(168, 72, 118, 0.018) 1px, transparent 1px, transparent 3px);
+}
+
+.receipt-print [data-paper="pink"] .receipt-tear {
+      background: linear-gradient(135deg, #FFF4F8 50%, transparent 50%),
+                  linear-gradient(225deg, #FFF4F8 50%, transparent 50%);
+      background-position: 0 0;
+      background-size: 12px 12px;
+      background-repeat: repeat-x;
+      height: 9px;
+      width: 100%;
+}
+
+.receipt-print [data-paper="pink"] .receipt-photo {
+      background-color: #FCE9F1;
+      background-image: radial-gradient(rgba(214, 112, 158, 0.2) 1px, transparent 1px);
+      background-size: 10px 10px;
+}
+.receipt-print [data-paper="dark"] {
+    --ticket-ink: #F4F2F8;
+    --ticket-border: #332F40;
+    --ticket-rule: #4B455D;
+    --ticket-muted: #9B94AE;
+    --ticket-lcdBg: #1D1B26;
+    --ticket-lcdBorder: #3D374F;
+    --ticket-memoBg: #1D1B25;
+    --ticket-memoText: #EDE8F7;
+}
+.receipt-print [data-paper="light"] {
+    --ticket-ink: #1A1821;
+    --ticket-border: #D6D0E0;
+    --ticket-rule: #252130;
+    --ticket-muted: #716982;
+    --ticket-lcdBg: #F3F0F7;
+    --ticket-lcdBorder: #D5CEE3;
+    --ticket-memoBg: #F3F0F7;
+    --ticket-memoText: #282334;
+}
+.receipt-print [data-paper="pink"] {
+    --ticket-ink: #271C28;
+    --ticket-border: #EBC7D7;
+    --ticket-rule: #C97FA2;
+    --ticket-muted: #9A7185;
+    --ticket-lcdBg: #FCE8F1;
+    --ticket-lcdBorder: #E6BBD0;
+    --ticket-memoBg: #FCE9F1;
+    --ticket-memoText: #352233;
+}
+
+.receipt-print .receipt-ink { color:var(--ticket-ink); }
+.receipt-print .receipt-muted { color:var(--ticket-muted); }
+.receipt-print .receipt-border { border-color:var(--ticket-border); }
+.receipt-print .receipt-rule { border-color:var(--ticket-rule); }
+.receipt-print .receipt-lcd { background-color:var(--ticket-lcdBg); }
+.receipt-print .receipt-lcd-border { border-color:var(--ticket-lcdBorder); }
+.receipt-print .receipt-memo { background-color:var(--ticket-memoBg); color:var(--ticket-memoText); }

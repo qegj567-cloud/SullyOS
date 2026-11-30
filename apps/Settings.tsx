@@ -663,13 +663,15 @@ const Settings: React.FC = () => {
   
   // UI States
   const [showSupport, setShowSupport] = useState(false);
+  const [supportLanding, setSupportLanding] = useState<'report' | 'payment' | undefined>();
   const supportEntryRef = useRef<HTMLButtonElement>(null);
   const supportWasOpen = useRef(false);
-  useSettingsFocus('support', () => {
+  useSettingsFocus('support', detail => {
       // iOS 包不带打赏入口：打赏须走应用内购买（docs/ios-package.md）。
       if (!packageHas('tipping')) return;
       supportEntryRef.current?.scrollIntoView({ block: 'center' });
       trackEvent('打开打赏 Sully', { 入口: '更新提醒' });
+      setSupportLanding(detail === 'report' || detail === 'payment' ? detail : undefined);
       setShowSupport(true);
   });
   useLocalBackHandler(() => { setShowSupport(false); return true; }, 30, showSupport);
@@ -3277,7 +3279,7 @@ const Settings: React.FC = () => {
 
         {!floating && <>
         <ActiveMsgSettingsEntry onOpen={openAmsgPage} connected={Boolean(amsgGlobalConfig?.initializedAt && amsgGlobalConfig.workerUrl?.trim())} enabled={amsgGlobalConfig?.workerUrl?.trim() ? isAmsg2GloballyEnabled(amsgGlobalConfig) : undefined} cronPaused={amsgCloudCronPaused} toggling={amsgGlobalToggling} onToggle={next => void handleToggleAmsg2Global(next)} />
-        {packageHas('tipping') && <SullySupportEntry ref={supportEntryRef} onOpen={() => { trackEvent('打开打赏 Sully', { 入口: '设置' }); setShowSupport(true); }} />}
+        {packageHas('tipping') && <SullySupportEntry ref={supportEntryRef} onOpen={() => { trackEvent('打开打赏 Sully', { 入口: '设置' }); setSupportLanding(undefined); setShowSupport(true); }} />}
 
         {/* 自定义网络代理 — 刻意低调的高级入口。默认折叠，不主动指引基本发现不了。
             普通用户无需配置：默认走作者部署的公共 Worker，所有功能开箱即用。 */}
@@ -3434,7 +3436,7 @@ const Settings: React.FC = () => {
           <section className="sully-support support-page" aria-label="打赏 Sully" onKeyDown={event => {
               if (event.key === 'Escape') { event.stopPropagation(); setShowSupport(false); }
           }}><div className="support-loading"><header className="support-header"><button autoFocus className="header-back" type="button" onClick={() => setShowSupport(false)} aria-label="返回设置"><SupportIcon name="back" /></button><h1>打赏 Sully</h1><span /></header><p role="status">猫猫正在准备小票…</p></div></section>
-      }><SullySupportPage onClose={() => setShowSupport(false)} /></React.Suspense>}
+      }><SullySupportPage key={supportLanding} initialReport={supportLanding === 'report'} initialPayment={supportLanding === 'payment'} characterGroups={characterGroups} characters={characters} userProfile={userProfile} onClose={() => setShowSupport(false)} /></React.Suspense>}
 
       {/* Cloud Config Modal */}
       <Modal isOpen={showCloudModal} title="云端备份配置" onClose={() => setShowCloudModal(false)}>
