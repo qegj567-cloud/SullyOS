@@ -5,6 +5,7 @@ import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
 import { compactMemoryLink } from './memoryPalace/linkPrecision';
 import { reportDatabaseFailure } from './databaseHealth';
@@ -1959,6 +1960,33 @@ export const DB = {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error('deleteAsset aborted'));
+    });
+  },
+
+  /** 只读键名、不读值，按前缀列出 assets 表里的键。字体库对账用：单个字体文件动辄十几 MB，不能为了数个数整条读出来。 */
+  listAssetKeys: async (prefix: string): Promise<string[]> => {
+    const db = await openDB();
+    // 上界取「前缀末位字符加一」，正好圈住所有以该前缀开头的键。
+    const upper = prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(STORE_ASSETS, 'readonly').objectStore(STORE_ASSETS)
+        .getAllKeys(IDBKeyRange.bound(prefix, upper, false, true));
+      request.onsuccess = () => resolve((request.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string'));
+      request.onerror = () => reject(request.error);
+    });
+  },
+
+  /** 同一个事务里写入并删除若干 assets 行：删文件和改索引要么一起生效，要么都不生效。 */
+  commitAssetChanges: async (puts: Array<{id: string; data: string}>, deletes: string[]): Promise<void> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_ASSETS, 'readwrite');
+      const store = transaction.objectStore(STORE_ASSETS);
+      for (const entry of puts) store.put(entry);
+      for (const id of deletes) store.delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error('Asset changes aborted'));
     });
   },
 
@@ -4665,8 +4693,9 @@ export const DB = {
       });
       await runSection('活动文字记录', data.activityTextAssets !== undefined && !mediaOnly, async () => {
           const records = (await loaded(data.activityTextAssets))!;
+          // 旧版纯文字备份把字体库也放在这一节，照样收下；字体不算这一节的子集，不会因此删掉本机已有的字体。
           if (!Array.isArray(records) || records.some(a => !a || typeof a.id !== 'string'
-              || !isActivityTextAsset(a.id) || a.id === 'friend_feed_v1' || typeof a.data !== 'string')) {
+              || !(isActivityTextAsset(a.id) || isFontLibraryAsset(a.id)) || a.id === 'friend_feed_v1' || typeof a.data !== 'string')) {
               throw new Error('活动文字备份格式不正确');
           }
           // A present section replaces its own subset, including an empty one.

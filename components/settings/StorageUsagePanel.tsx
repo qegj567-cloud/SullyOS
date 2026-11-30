@@ -100,7 +100,8 @@ function describeOptimizeResult(r: OptimizeResult): string {
     return text + vectorNote + reloadNote;
 }
 
-const StorageUsagePanel: React.FC = () => {
+/** onManageFonts：「导入的字体」那一行的「管理」入口，由设置页传入（打开外观并滚到全局字体）；不传就不显示。 */
+const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageFonts }) => {
     const [overview, setOverview] = useState<StorageOverview | null>(null);
     const [persisting, setPersisting] = useState(false);
     const [attempt, setAttempt] = useState<PersistAttempt>('none');
@@ -398,6 +399,10 @@ const StorageUsagePanel: React.FC = () => {
                                 {breakdown.categories.map(c => (
                                     <div key={c.key} className="flex items-baseline justify-between gap-2">
                                         <span className="text-[11px] text-slate-500 truncate">{c.label}</span>
+                                        {/* 字体只能在外观里删（要处理引用它的设置），这里给个直达入口。 */}
+                                        {c.key === 'fonts' && onManageFonts && (
+                                            <button type="button" onClick={onManageFonts} className="mr-auto text-[10px] font-bold text-primary">管理</button>
+                                        )}
                                         <span className="text-[11px] text-slate-600 font-medium tabular-nums shrink-0">
                                             {c.estimated ? '约 ' : ''}{formatBytes(c.bytes)}
                                         </span>

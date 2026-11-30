@@ -132,6 +132,7 @@ export const STORAGE_CATEGORY_LABELS = {
     help: '使用帮助',
     favorites: '收藏',
     ttsCache: '角色语音缓存',
+    fonts: '导入的字体',
     appearance: '外观与系统素材',
     apiLog: 'API 调用记录',
     collaboration: '协同工作',
@@ -253,6 +254,8 @@ const ASSET_KEY_CATEGORY: [prefix: string, category: StorageCategoryKey][] = [
     ['room_custom_assets', 'room'],
     ['home_visits', 'room'],
     ['home_secrets', 'room'],
+    // 外观上传和字幕导入共用的字体库，一个文件常有十几 MB，单列一行，面板上带去外观管理的入口。
+    ['font_library_', 'fonts'],
 ];
 
 export function categoryOfAssetKey(key: unknown): StorageCategoryKey {

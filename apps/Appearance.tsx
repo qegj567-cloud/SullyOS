@@ -22,6 +22,8 @@ import { Check, ImageSquare, Sparkle, Trash, UploadSimple } from '@phosphor-icon
 import AppIconEditor from '../components/appearance/AppIconEditor';
 import BootAnimationSettings from '../components/appearance/BootAnimationSettings';
 import FullscreenSettings from '../components/appearance/FullscreenSettings';
+import FontLibraryPanel from '../components/appearance/FontLibraryPanel';
+import { importFontFile, isSavedFontId } from '../utils/fontLibrary';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { readShareFile } from '../utils/pngShare';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
@@ -518,7 +520,11 @@ const Appearance: React.FC = () => {
   const [reducedBlurOn, setReducedBlurOn] = useState(getReducedBlurPreference);
   // 开关关着、减弱样式却已生效 = 浏览器或系统设置自动关掉了模糊，这时开关不改变画面。
   const reducedBlurAuto = useReducedBlur() && !reducedBlurOn;
-  useAppShortcut(ShortcutAppID.Appearance, intent => setActiveTab((intent.entryId || 'theme') as typeof activeTab));
+  // 存储用量面板的「管理字体」会带 entryId: 'fonts' 打开外观：落在系统主题页并滚到全局字体。
+  useAppShortcut(ShortcutAppID.Appearance, intent => {
+      if (intent.entryId === 'fonts') { setActiveTab('theme'); setFontMode('local'); setFontEntry('storage'); setScrollToFonts(true); return; }
+      setActiveTab((intent.entryId || 'theme') as typeof activeTab);
+  });
   const [shareBusy, setShareBusy] = useState(false);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const [wallpaperUrl, setWallpaperUrl] = useState('');
@@ -534,6 +540,15 @@ const Appearance: React.FC = () => {
   // Font State
   const [fontMode, setFontMode] = useState<'local' | 'web'>('local');
   const [webFontUrl, setWebFontUrl] = useState('');
+  const [fontLibraryVersion, setFontLibraryVersion] = useState(0);
+  const fontSectionRef = useRef<HTMLElement>(null);
+  const [scrollToFonts, setScrollToFonts] = useState(false);
+  const [fontEntry, setFontEntry] = useState<'appearance' | 'storage'>('appearance');
+  useEffect(() => {
+      if (!scrollToFonts || activeTab !== 'theme') return;
+      fontSectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      setScrollToFonts(false);
+  }, [scrollToFonts, activeTab]);
 
   // Desktop Decoration DIY State
   const decoInputRef = useRef<HTMLInputElement>(null);
@@ -818,35 +833,20 @@ const Appearance: React.FC = () => {
 
   const handleFontUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
+      // Clear input so the same file can be picked again
+      if (fontInputRef.current) fontInputRef.current.value = '';
       if (!file) return;
-      
-      const allowedExts = ['.ttf', '.otf', '.woff', '.woff2'];
-      const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-      
-      if (!allowedExts.includes(ext)) {
-          addToast('仅支持 ttf/otf/woff/woff2 格式', 'error');
-          return;
-      }
 
       addToast('正在处理字体文件...', 'info');
-      
-      const reader = new FileReader();
-      reader.onload = async (ev) => {
-          try {
-              const dataUrl = ev.target?.result as string;
-              const { rememberFontDataUrl } = await import('../utils/fontLibrary');
-              await rememberFontDataUrl(dataUrl, file.name.replace(/\.[^.]+$/, ''));
-              updateTheme({ customFont: dataUrl });
-              addToast('系统字体已更新', 'success');
-          } catch(err) {
-              addToast('字体加载失败', 'error');
-          }
-      };
-      reader.onerror = () => addToast('读取失败', 'error');
-      reader.readAsDataURL(file);
-      
-      // Clear input
-      if (fontInputRef.current) fontInputRef.current.value = '';
+      try {
+          // 存进共用字体库（同一个文件只存一份），外观只记字体编号。
+          const font = await importFontFile(file);
+          await updateTheme({ customFont: font.id });
+          setFontLibraryVersion(version => version + 1);
+          addToast('系统字体已更新', 'success');
+      } catch (err) {
+          addToast(err instanceof Error ? err.message : '字体加载失败', 'error');
+      }
   };
 
   const applyWebFont = () => {
@@ -1242,7 +1242,7 @@ const Appearance: React.FC = () => {
                 </section>
 
                 {/* Global Font Section */}
-                <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+                <section ref={fontSectionRef} className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 scroll-mt-4">
                     <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">全局字体 (Global Font)</h2>
                     <div className="mb-5">
                         <div className="text-xs text-slate-500 mb-2">首页时间字体（更换壁纸时保持）</div>
@@ -1267,7 +1267,7 @@ const Appearance: React.FC = () => {
                                 className="w-full h-24 bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-2 group cursor-pointer border-2 border-dashed border-slate-200 hover:border-primary/50 flex items-center justify-center flex-col gap-2" 
                                 onClick={() => fontInputRef.current?.click()}
                             >
-                                {theme.customFont && theme.customFont.startsWith('data:') ? (
+                                {theme.customFont && (theme.customFont.startsWith('data:') || isSavedFontId(theme.customFont)) ? (
                                     <>
                                         <span className="text-lg font-bold text-slate-700">Abc 字体预览</span>
                                         <span className="text-[10px] text-slate-400">已应用本地字体</span>
@@ -1283,6 +1283,17 @@ const Appearance: React.FC = () => {
                                 </div>
                             </div>
                             <input type="file" ref={fontInputRef} className="hidden" accept=".ttf,.otf,.woff,.woff2" onChange={handleFontUpload} />
+                            <FontLibraryPanel
+                                currentFont={theme.customFont}
+                                presets={appearancePresets}
+                                characters={characters}
+                                refreshKey={fontLibraryVersion}
+                                entry={fontEntry}
+                                onUse={fontId => updateTheme({ customFont: fontId })}
+                                onCurrentDeleted={() => updateTheme({ customFont: undefined })}
+                                requestConfirm={requestConfirm}
+                                addToast={addToast}
+                            />
                         </>
                     ) : (
                         <div className="space-y-2">

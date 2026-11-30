@@ -37,9 +37,10 @@ function SaveChangesPrompt({ busy, error, onSave, onDiscard, onCancel }: {
     </dialog>;
 }
 
-export default function SubtitleSettingsDialog({ value, onChange, onClose, appearanceFonts = [] }: {
+export default function SubtitleSettingsDialog({ value, onChange, onClose, appearanceFonts = [], appearanceFontId }: {
     value: ChatSubtitleSettings; onChange: (value: ChatSubtitleSettings) => void; onClose: () => void;
     appearanceFonts?: Array<{ name: string; source: string }>;
+    appearanceFontId?: string;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -74,6 +75,7 @@ export default function SubtitleSettingsDialog({ value, onChange, onClose, appea
         alive.current = true;
         void Promise.all([listSavedFonts(), DB.getAsset('custom_font_data')]).then(([list, current]) => {
             if (!alive.current) return;
+            // 外观字体平时只是字体库编号（走 appearanceFontId）；custom_font_data 只在字体库收不下那份文件时才有。
             setFonts(list); setAppearanceFont(current?.startsWith('data:') ? current : null);
         }).catch(() => { if (alive.current) setError('字体列表读取失败，请返回后重试'); });
         return () => { alive.current = false; };
@@ -122,7 +124,8 @@ export default function SubtitleSettingsDialog({ value, onChange, onClose, appea
                 </label>
                 <label><span>字体</span><select aria-label="字幕字体" disabled={busy} value={draft.font === 'custom' ? draft.fontId : draft.font} onChange={event => {
                     const selected = event.target.value;
-                    if (selected === 'appearance-current' && appearanceFont) void useImported(() => rememberFontDataUrl(appearanceFont, '外观字体'));
+                    if (selected === 'appearance-current' && appearanceFontId) setDraft({ ...draft, font: 'custom', fontId: appearanceFontId });
+                    else if (selected === 'appearance-current' && appearanceFont) void useImported(() => rememberFontDataUrl(appearanceFont, '外观字体'));
                     else if (selected.startsWith('appearance-preset-')) {
                         const font = appearanceFonts[Number(selected.slice('appearance-preset-'.length))];
                         if (font) void useImported(() => rememberFontDataUrl(font.source, font.name));
@@ -131,7 +134,7 @@ export default function SubtitleSettingsDialog({ value, onChange, onClose, appea
                     else setDraft({ ...draft, font: selected as ChatSubtitleSettings['font'] });
                 }}>
                     {Object.entries(SUBTITLE_FONTS).map(([id, font]) => <option key={id} value={id}>{font.label}</option>)}
-                    {appearanceFont && <option value="appearance-current">外观里正在使用的字体</option>}
+                    {((appearanceFontId && fonts.some(font => font.id === appearanceFontId)) || appearanceFont) && <option value="appearance-current">外观里正在使用的字体</option>}
                     {appearanceFonts.length > 0 && <optgroup label="外观预设字体">{appearanceFonts.map((font, index) => <option key={index} value={'appearance-preset-' + index}>{font.name}</option>)}</optgroup>}
                     {fonts.length > 0 && <optgroup label="已导入字体">{fonts.map(font => <option key={font.id} value={font.id}>{font.name}</option>)}</optgroup>}
                     {draft.font === 'custom' && !fonts.some(font => font.id === draft.fontId) && <option value={draft.fontId}>已选字体（文件未找到）</option>}

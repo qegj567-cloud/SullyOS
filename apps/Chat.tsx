@@ -6,6 +6,7 @@ import {avatarFrameLayer} from '../utils/avatarFrameTarget';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { ChatSubtitleLayer } from '../components/chat/ChatSubtitleLayer';
 import { readChatTranslationStyle, readSubtitleSettings, saveSubtitleSettings, type ChatTranslationStyle } from '../utils/chatTranslationStyle';
+import { isSavedFontId } from '../utils/fontLibrary';
 import { subscribePageForeground } from '../utils/pageForeground';
 import {homePhoneAppearance,HOME_PHONE_BUBBLES} from './room3d/homePhoneAppearance';
 
@@ -4564,6 +4565,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 translationStyle={translationStyle}
                 subtitleSettings={subtitleSettings}
                 appearanceFonts={osAppearanceFonts}
+                appearanceFontId={isSavedFontId(baseOsTheme?.customFont) ? baseOsTheme.customFont : undefined}
                 onSetSubtitleSettings={settings => {
                     if (!activeCharacterId) return;
                     saveSubtitleSettings(activeCharacterId, settings);

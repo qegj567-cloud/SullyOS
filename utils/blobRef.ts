@@ -341,6 +341,15 @@ export async function migrateAppearancePresetBlobRefs(
     // 把死重量换个地方存，直接扔掉。
     if ('launcherWidgetImage' in theme) (theme as any).launcherWidgetImage = undefined;
 
+    // 外观字体：导出文件里内嵌的 data URL 收进字体库，预设只记编号，同一个字体不在每套预设里各存一份。
+    // 字体校验不通过时保留 data URL，应用这套预设时照旧能用。
+    if (typeof theme.customFont === 'string' && theme.customFont.startsWith('data:')) {
+        try {
+            const { toSavedFontRef } = await import('./fontLibrary');
+            theme.customFont = await toSavedFontRef(theme.customFont, preset.name || '外观字体', '预设入库');
+        } catch { /* 保留原值 */ }
+    }
+
     let customIcons = preset.customIcons;
     if (customIcons) {
         customIcons = {};
