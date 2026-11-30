@@ -31,7 +31,7 @@ export async function prepareApprovedWardrobe(rig:Rig,value:ApprovedWardrobe,fit
    const g=o.geometry.clone();
    // Fitting and clipping edit packed arrays. Decode normalized/interleaved
    // glTF attributes into independent values before those operations.
-   for(const [name,attribute] of Object.entries(g.attributes))if(attribute.normalized||attribute instanceof T.InterleavedBufferAttribute){
+   for(const [name,attribute] of Object.entries(g.attributes) as [string,T.BufferAttribute|T.InterleavedBufferAttribute][])if(attribute.normalized||attribute instanceof T.InterleavedBufferAttribute){
     const values=Array.from({length:attribute.count*attribute.itemSize},(_,i)=>attribute.getComponent(Math.floor(i/attribute.itemSize),i%attribute.itemSize));
     g.setAttribute(name,name==='skinIndex'?new T.Uint16BufferAttribute(values,attribute.itemSize):new T.Float32BufferAttribute(values,attribute.itemSize));
    }

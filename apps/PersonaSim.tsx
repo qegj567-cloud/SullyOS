@@ -264,7 +264,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                 simLogs: (cur.phoneState?.simLogs || []).map(log => log.id === logId ? {
                     ...log,
                     completedAt: log.completedAt ?? (hasCompletedPersonaSim(log) ? log.timestamp : Date.now()),
-                    playback: { beatIndex: idx, status: 'completed' },
+                    playback: { beatIndex: idx, status: 'completed' as const },
                     ...(applyBuff && newBuff ? { buff: { label: newBuff.label, emoji: newBuff.emoji, color: newBuff.color } } : {}),
                 } : log),
             };
