@@ -8,6 +8,8 @@ import { SupportIcon } from '../SullySupportEntry';
 import { ReceiptDialog, type FigureOwners } from './ReceiptDialog';
 import cat from '../../../assets/sully-support/receipts/cat.webp';
 import './SupportReport.css';
+import NovemberJournal from './NovemberJournal';
+import { NovemberWorkStats } from '../../os/NovemberWorkStats';
 
 interface DirectoryPage { page: number; total: number; version: string; names: string[] }
 function isPage(value: DirectoryPage | undefined): value is DirectoryPage {
@@ -185,6 +187,9 @@ export default function SupportReport({ onClose, ...owners }: FigureOwners & { o
                     </div>
                     <div className="feeding-letter-note">
                         <p>有时候翻到一句「给猫猫加餐」，我们会在屏幕这头偷偷笑很久。也有的小鱼干安安静静，什么话都没留。猫儿都收到啦。</p>
+                        <NovemberWorkStats />
+                        <p>谢谢在 DC 答疑区贴截图、一起试办法的你。这个月的好多改动，就从这样一个帖子开始。</p>
+                        <NovemberJournal />
                         <p>这一页给你留了位置。等你找到自己的名字，就挑几个喜欢的小家伙，拍张合照带回家吧。</p>
                         <p className="feeding-letter-sign">用爪爪按个印，Sully 猫儿 <span aria-hidden="true">♥</span></p>
                     </div>

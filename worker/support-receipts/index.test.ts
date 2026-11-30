@@ -20,6 +20,18 @@ function fixture() {
 }
 
 describe('receipt claims', () => {
+    it('applies a confirmed memo signature to both the directory and the claim for its original edition', async () => {
+        const f = fixture();
+        f.env.NOV_1 = JSON.stringify([[2, 500, minute, '', '🌱', '八号团子']]);
+        Object.assign(f.env, { SIGNATURE_CORRECTION: JSON.stringify({sourceVersion:'test', index:2, signature:'🌱', alias:'八号团子'}) });
+        const get = () => worker.fetch(new Request(url.replace('/lookup', '/names?page=0')), f.env).then(r => r.json());
+        const directory = await get();
+        expect(directory.names).toEqual(['小花🌷','🌱','甲','乙']);
+        expect(directory.version).not.toBe('test');
+        expect(await (await f.post({prefix:'🌱', signature:'🌱'})).json()).toMatchObject({matched:true, index:2, directory});
+        f.env.DIRECTORY_VERSION = 'another-edition';
+        expect((await get()).names).toContain('八号团子');
+    });
     it('matches real instants across month boundaries, independently of the device zone', async () => {
         const f = fixture();
         for (const q of [payment, { cents: 625, minute: '2026-10-31T09:05', zone: 'America/Los_Angeles' }]) {
