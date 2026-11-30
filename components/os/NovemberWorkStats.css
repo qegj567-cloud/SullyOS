@@ -1,0 +1,6 @@
+.november-work-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0 0 14px; border-block:1px dashed #706271; }
+.november-work-stats > div { display:flex; flex-direction:column-reverse; align-items:flex-start; padding:9px 12px; }
+.november-work-stats > div:nth-child(even) { border-left:1px dotted #65576a; }
+.november-work-stats > div:nth-child(n+3) { border-top:1px dotted #65576a; }
+.november-work-stats dt { color:#eee6ee; font-size:13px; line-height:1.5; }
+.november-work-stats dd { margin:0; color:#ffd0eb; font:bold 28px/1.15 ui-monospace,monospace; }

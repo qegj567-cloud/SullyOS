@@ -25,6 +25,9 @@
 .november-notice--support .november-notice-actions button:not(.november-notice-primary) { background:#ecebe6; color:#000; }
 .november-receipt-art { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0 0 14px; padding:12px; border:1px dashed #776181; background:radial-gradient(#ffffff26 1px,transparent 1px) 0 0/9px 9px; }
 .november-receipt-art i { font:bold italic 26px/1 Georgia,serif; color:#ffd0eb; }
+.november-receipt-art > div { min-width:0; }
+.november-receipt-art > div > p { margin:8px 0 0; }
+.november-receipt-art img { max-height:65px; object-fit:contain; }
 .november-receipt-art img { width:40%; max-width:148px; }
 .november-notice-layout { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
 .november-notice-heading { position: relative; flex-shrink: 0; padding: 26px 52px 19px 24px; border-bottom: 1px solid #e4e3de; }
