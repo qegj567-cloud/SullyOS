@@ -1328,7 +1328,7 @@ export const DB = {
         };
         req.onerror = () => reject(req.error);
         transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
+        // 不挂 onerror：事务里的子请求报错时 transaction.error 还是 null，等 onabort 拿到真正的原因再 reject。
         transaction.onabort = () => reject(transaction.error || new Error('updateMessage transaction aborted'));
     });
   },
