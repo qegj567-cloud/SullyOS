@@ -1936,7 +1936,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.5_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.6_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -1956,7 +1956,7 @@ var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
 var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, retry_after, status, retry_count";
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.0/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
 function toUint8(buf) {
@@ -2096,12 +2096,13 @@ function validateLlmMessagesShape(messages) {
   }
   return null;
 }
+var DEFAULT_LLM_TIMEOUT_MS = 6e5;
 var UPSTREAM_ERROR_DETAIL_MAX_CHARS = 300;
 var UPSTREAM_ERROR_CODE_MAX_CHARS = 64;
 var UPSTREAM_ERROR_BODY_MAX_BYTES = 16 * 1024;
 async function callLlm(payload, options = {}) {
   const requireContent = options.requireContent !== false;
-  const timeoutMs = typeof options.timeoutMs === "number" && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : 3e5;
+  const timeoutMs = typeof options.timeoutMs === "number" && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : DEFAULT_LLM_TIMEOUT_MS;
   const fetchImpl = options.fetch || globalThis.fetch;
   const normalizedApiUrl = normalizeAiApiUrl(payload.apiUrl);
   const requestBody = buildLlmRequestBody(payload, options);
@@ -3194,7 +3195,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.5_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-NRKDZY72.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.6_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -5520,7 +5521,7 @@ async function runFireChain({
       hookController,
       makeError: () => totalTimeoutError(totalTimeoutMs, iteration + 1)
     });
-    const roundTimeoutMs = Math.max(1, Math.min(3e5, deadline - nowFn()));
+    const roundTimeoutMs = Math.max(1, Math.min(DEFAULT_LLM_TIMEOUT_MS, deadline - nowFn()));
     progress.llmCalls++;
     const { response: llmResponse } = await callLlm2(
       {
@@ -6494,8 +6495,8 @@ async function processSingleMessage(task, ctx, providedMasterKey, predecrypted =
     };
   }
 }
-var DEFAULT_CLAIM_LEASE_MS = 10 * 60 * 1e3;
 var CLAIM_LEASE_MARGIN_MS = 2 * 60 * 1e3;
+var DEFAULT_CLAIM_LEASE_MS = DEFAULT_LLM_TIMEOUT_MS + CLAIM_LEASE_MARGIN_MS;
 var DEFAULT_LEASE_HEARTBEAT_MS = 30 * 1e3;
 var DEFAULT_HEARTBEAT_LEASE_TTL_MS = 90 * 1e3;
 var STALE_AFTER_MS = 60 * 60 * 1e3;
@@ -10459,7 +10460,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.0.0-next.5" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0-next.6" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -12157,7 +12158,7 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
       // 分组串行：(task) => 分组标识 | null。同一分组的任务同时只跑一条，
       // 跨跳也算（见 lib/run-tick.js）。不配 = 全并发，与以前一致。
       serializeBy: cfg.serializeBy,
-      // 任务占位租期（只在心跳关掉时生效；默认 10 分钟，随 totalTimeoutMs 抬高）。
+      // 任务占位租期（只在心跳关掉时生效；默认 12 分钟，随 totalTimeoutMs 抬高）。
       claimLeaseMs: cfg.claimLeaseMs,
       // 租约心跳间隔（默认 30s；0 = 关掉心跳，退回一次性长租约）。
       leaseHeartbeatMs: cfg.leaseHeartbeatMs,
@@ -12475,7 +12476,7 @@ function extractFriendFeedReplyTags(raw, namespace = "FRIEND_FEED_REPLY") {
   return { text: text2 + raw.slice(cursor), actions };
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
@@ -14710,7 +14711,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-11-27.2";
+var AMSG_BUNDLE_VERSION = "2026-12-01";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

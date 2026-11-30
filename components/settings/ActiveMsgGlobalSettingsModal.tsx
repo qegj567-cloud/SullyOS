@@ -198,6 +198,9 @@ const REQUIRED_WORKER_FEATURES = [
 // 4.0.0-next.5 起推迟可以带 reschedule，离开后消息和见面离开提醒推迟时改期。旧部署上推迟超过
 // 60 分钟会被当成过期作废，见面开一个多小时走开就收不到提醒。
 const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
+// 4.0.0-next.6 把单次模型请求的默认超时从 300 秒放宽到 600 秒。前端不依赖这项变化，旧部署照常能用，
+// 门槛保持 next.5；Worker 自动更新会带上新版。
+const WORKER_VERSION_LAG_ACK = '4.0.0-next.6';
 
 /** 手动配置的图文教程，只在用户展开「我要手动配置」后出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';
