@@ -19,12 +19,15 @@ it('offers image tiles for every outfit and applies its complete items',async()=
  const change=vi.fn();root=createRoot(host);act(()=>root.render(React.createElement(WardrobePicker,{hair:{layers:{},extras:[],bodyShape:'blank'},onChange:change})));
  for(const seasonal of [false,true]){
  act(()=>[...host.querySelectorAll<HTMLButtonElement>('nav button')].find(b=>b.textContent===(seasonal?'万圣节专属衣柜':'套装'))!.click());
- const grid=host.querySelector('[aria-label="套装款式"]')!;
- const presets=Object.entries(approvedPresets).filter(([,p])=>(p.collection==='halloween')===seasonal);
+ // 万圣节衣柜只列每款的经典配色（`-original`），名字去掉「 · 配色」后缀，配色在选中后另选
+ const grid=host.querySelector(seasonal?'[aria-label="万圣节套装款式"]':'[aria-label="套装款式"]')!;
+ const presets=Object.entries(approvedPresets).filter(([id,p])=>seasonal?p.collection==='halloween'&&id.endsWith('-original'):p.collection!=='halloween');
+ expect(presets.length).toBeGreaterThan(0);
  expect(grid.querySelectorAll('button')).toHaveLength(presets.length);
  for(const [id,p] of presets){
-  const tile=grid.querySelector<HTMLButtonElement>(`[aria-label="${p.label}"]`)!;
-  expect(tile.querySelector(`[aria-label="${p.label}整套穿着预览"]`)).not.toBeNull();
+  const name=seasonal?p.label.split(' · ')[0]:p.label;
+  const tile=grid.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
+  expect(tile.querySelector(`[aria-label="${name}整套穿着预览"]`)).not.toBeNull();
   await act(async()=>tile.click());expect(change.mock.lastCall![0].wardrobe).toEqual(p.items);
  }
  }

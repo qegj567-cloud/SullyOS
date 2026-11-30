@@ -20,7 +20,9 @@ function visit(node:ts.Node){
 }
 visit(source);
 const value=(expr:ts.Expression,id:string):string=>{
- if(ts.isIdentifier(expr)&&expr.text==='activeCharacterId'||ts.isPropertyAccessExpression(expr)&&expr.getText(source)==='char.id')return id;
+ if(ts.isIdentifier(expr)&&expr.text==='activeCharacterId'||ts.isPropertyAccessExpression(expr)&&['char.id','wardrobeCharacter?.id'].includes(expr.getText(source)))return id;
+ // `wardrobeCharacter?.id || char.id`: both sides are the current role's id
+ if(ts.isBinaryExpression(expr)&&expr.operatorToken.kind===ts.SyntaxKind.BarBarToken){const left=value(expr.left,id);if(left===value(expr.right,id))return left;}
  if(ts.isTemplateExpression(expr))return expr.head.text+expr.templateSpans.map(span=>value(span.expression,id)+span.literal.text).join('');
  throw Error('Unrecognized chat key: '+expr.getText(source));
 };

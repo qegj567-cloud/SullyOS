@@ -3,16 +3,18 @@ import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {useHomeSchedule} from '../apps/room3d/useHomeSchedule';
-const mocks=vi.hoisted(()=>({read:vi.fn(),position:vi.fn()}));
+const mocks=vi.hoisted(()=>({read:vi.fn(),position:vi.fn(),visits:vi.fn()}));
 vi.mock('./dailySchedule',()=>({getDailyScheduleForChar:mocks.read}));
 vi.mock('./homePresence',()=>({homePresence:mocks.position}));
+// Visits live in IndexedDB; stub the read so fake timers never wait on it.
+vi.mock('./homeVisits',async importOriginal=>({...await importOriginal<typeof import('./homeVisits')>(),readHomeVisits:mocks.visits}));
 vi.mock('./scheduleTime',()=>({getCurrentScheduleSlotIndex:()=>0}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let root:ReturnType<typeof createRoot>,host:HTMLDivElement;
 let enabled=true,busy=false;
 const editor={finishAutonomousAction:vi.fn(),setScheduleLabel:vi.fn(),setResidentRoom:vi.fn(),getState:()=>({autonomy:enabled}),getHomeScene:()=>({present:true,roomId:'r',busy,actions:[{id:'bed',kind:'sleep'}]}),performHomeAction:vi.fn(()=> 'started')};
 function Harness({suspended=false,on=true}:{suspended?:boolean;on?:boolean}){const {away,currentSchedule}=useHomeSchedule(editor as any,{id:'c',scheduleFeatureEnabled:on} as any,true,suspended);return React.createElement('output',{'data-schedule':currentSchedule?`${currentSchedule.startTime} ${currentSchedule.activity}`:''},String(away));}
-beforeEach(()=>{vi.useFakeTimers();enabled=true;busy=false;vi.clearAllMocks();mocks.read.mockResolvedValue({date:'2026-10-03',slots:[{startTime:'00:00',activity:'休息'}]});mocks.position.mockReturnValue({kind:'home',roomId:'r'});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
+beforeEach(()=>{vi.useFakeTimers();enabled=true;busy=false;vi.clearAllMocks();mocks.read.mockResolvedValue({date:'2026-10-03',slots:[{startTime:'00:00',activity:'休息'}]});mocks.position.mockReturnValue({kind:'home',roomId:'r'});mocks.visits.mockResolvedValue([]);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();});
 async function render(props={}){await act(async()=>{root.render(React.createElement(Harness,props));});}
 it('waits for manual activity and runs once per schedule slot',async()=>{busy=true;await render();expect(editor.performHomeAction).not.toHaveBeenCalled();busy=false;await act(async()=>vi.advanceTimersByTime(15000));expect(editor.performHomeAction).toHaveBeenCalledWith('bed','local');await act(async()=>vi.advanceTimersByTime(90000));expect(editor.performHomeAction).toHaveBeenCalledOnce();});

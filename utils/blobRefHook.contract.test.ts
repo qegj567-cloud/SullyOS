@@ -13,7 +13,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { Blob as NodeBlob } from 'node:buffer';
 import { useBlobRefUrl, putImageBlob, dataUrlToBlob } from './blobRef';
+
+// jsdom 的 Blob 经 fake-indexeddb 的 structuredClone 存进去再读出来会变成空对象 {}，
+// 共享素材池读回时要 blob.slice 改类型就会在 IDB 回调里抛错、令牌永远解析不出来。
+// 换成 Node 自带、可结构化克隆的 Blob，跟浏览器里真实 Blob 的行为一致。
+Object.assign(globalThis, { Blob: NodeBlob });
 
 // React 18 下 createRoot + act 必须显式声明 act 环境，否则 act 直接告警且不聚合更新。
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;

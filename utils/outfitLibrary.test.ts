@@ -1,7 +1,6 @@
 import {it,expect,afterEach,vi} from 'vitest';
+import {serveWardrobeFromDisk} from './wardrobeDiskLoader';
 import * as T from 'three';
-import {readFileSync} from 'node:fs';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {makeOutfit,applyOutfit,exportOutfit,importOutfit} from '../apps/room3d/chibi/outfitLibrary';
 import {createBlankBody} from '../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../apps/room3d/chibi/blankRig';
@@ -40,7 +39,7 @@ it('atomically saves the shared wardrobe without stale profile forms erasing it'
  expect((await DB.exportFullData()).userProfile?.wardrobeOutfits).toEqual(saved?.wardrobeOutfits);
 });
 it('binds every animal accessory to the live head or hips and restores the body when removed',async()=>{
- vi.spyOn(GLTFLoader.prototype,'loadAsync').mockImplementation(async url=>{const b=readFileSync(`public/room3d/wardrobe/${String(url).split('/').pop()!.split('?')[0]}`);return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');});
+ serveWardrobeFromDisk();
  for(const animal of ['cat','dog','fox'])for(const height of [.8,1.25]){
   const root=new T.Group(),body=new T.Mesh(createBlankBody('skin',{bodyHeight:height,headSize:1.2}),new T.MeshStandardMaterial()),hair=new T.Group();root.add(body,hair);const rig=bindBlankBody(body,hair,true),index=Array.from(rig.baseGeometry.index!.array);
   const outfit=await dressApprovedWardrobe(rig,{ears:`${animal}-ears`,tail:`${animal}-tail`});

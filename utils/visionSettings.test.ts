@@ -18,6 +18,7 @@ vi.mock('./avatarModelBackup', () => ({ getAvatarModelBackupInventory: async () 
 let context: any;
 let saved: APIConfig;
 const container = document.createElement('div');
+document.body.append(container); // 挂进文档才能聚焦输入框
 const root = createRoot(container);
 function Harness() {
     const [apiConfig, setApiConfig] = useState(saved);
@@ -55,6 +56,8 @@ describe('识图设置开关', () => {
         expect(visionSection().textContent).toContain('未接入');
         const urlInput = visionSection().querySelector<HTMLInputElement>('input[type="text"]')!;
         await act(async () => {
+            // ApiInput 只接受聚焦状态下的输入（挡浏览器自动填充），先像用户一样点进输入框
+            urlInput.focus();
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(urlInput, 'https://draft.test/v1');
             urlInput.dispatchEvent(new Event('input', { bubbles: true }));
         });

@@ -66,7 +66,10 @@ describe('本地音乐统计', () => {
   it('导入成功才计成功，没有音频计空，都不带文件名', async () => {
     await mount();
     await pick([new File(['a'], `${SECRET}.mp3`, { type: 'audio/mpeg' })]);
+    // 真导入要写库，负载高时一次 flush 等不完；先等它上报，免得和下一次导入的顺序颠倒。
+    await vi.waitFor(() => expect(trackEvent).toHaveBeenCalledTimes(1));
     await pick([new File(['x'], `${SECRET}.jpg`, { type: 'image/jpeg' })]);
+    await vi.waitFor(() => expect(trackEvent).toHaveBeenCalledTimes(2));
     expect(trackEvent.mock.calls).toEqual([
       ['导入本地音乐', { result: 'success' }],
       ['导入本地音乐', { result: 'empty' }],

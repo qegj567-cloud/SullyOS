@@ -423,8 +423,14 @@ describe('多层毛玻璃去重与滚动列表滤镜守卫', () => {
                 );
             });
 
-            expect(host.innerHTML).not.toContain('backdrop-blur');
-            expect(host.innerHTML).toContain('bg-white/60');
+            // 胶囊上的 backdrop-blur-* 是给旧白框选择器留的兼容类，实际模糊由 ChatNoticeCompat.css 按稳定钩子类去掉
+            const notice = host.querySelector('.sully-chat-system-notice');
+            const poke = host.querySelector('.sully-chat-poke');
+            expect(notice?.className).toContain('bg-white/60');
+            expect(poke?.className).toContain('bg-white/60');
+            const compatCss = readSource('../components/chat/ChatNoticeCompat.css');
+            expect(compatCss).toMatch(/\.sully-chat-poke,\s*\.sully-chat-system-notice,[^{]*\{[^}]*[^-]backdrop-filter: none;/);
+            expect(readSource('../components/chat/ChatRuntimeStyle.tsx')).toContain("css + '\\n' + noticeCompatCss");
         });
 
         it('bubbleVariant="ios" 在常规环境保留内联 backdropFilter，在 data-reduced-blur 下省略', async () => {
