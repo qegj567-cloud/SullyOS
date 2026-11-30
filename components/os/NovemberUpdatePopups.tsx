@@ -8,6 +8,8 @@ import { shouldOfferRelayNotice } from './RelayUpdatePopup';
 import receiptCat from '../../assets/sully-support/receipts/cat.webp';
 import silverHaloPreview from '../../assets/presets/silver-halo-preview.webp';
 import './NovemberUpdatePopups.css';
+import NovemberJournal from '../settings/receipts/NovemberJournal';
+import { NovemberWorkStats } from './NovemberWorkStats';
 import './SupportSafeDialog.css';
 
 type NoticeActions = { onDone: () => void; onVisit: () => void };
@@ -145,7 +147,9 @@ export function SullySupportNotice({ onDone, onVisit, onDonate }: NoticeActions 
         onDone={() => { trackEvent('打赏报告提醒', { 操作: '关闭' }); onDone(); }}
         onVisit={() => { trackEvent('打赏报告提醒', { 操作: '查看名单' }); onVisit(); }}
         secondary={{ label: '我要打赏', action: () => { trackEvent('打赏报告提醒', { 操作: '我要打赏' }); onDonate(); } }}>
-        <div className="november-receipt-art"><i>Feeding Receipt</i><img src={receiptCat} alt="抱着爱心的 Sully 黑猫" /></div>
-        <p>叮，猫儿来送回信了。十一月你递来的小鱼干，今天变成了一张可以带走的小票。来找找自己的名字，再叫上你喜欢的角色，挨在一起拍张照吧。</p>
+        <div className="november-receipt-art"><div><i>Feeding Receipt</i><p>猫儿的十一月成绩单</p></div><img src={receiptCat} alt="抱着爱心的 Sully 黑猫" /></div>
+        <NovemberWorkStats />
+        <NovemberJournal />
+        <p>投喂过猫儿的你，来领一张和角色的合影小票吧。第一次来，也欢迎翻翻我们的十一月。如果糯米机刚好陪过你一程，你愿意给的小鱼干，会用在它接下来的更新和维护上。♥</p>
     </NovemberNotice>;
 }

@@ -2,6 +2,7 @@ import { RECEIPTS_PER_PAGE, receiptMemoPrefix, type ReceiptQuery } from '../../u
 
 interface ReceiptEnv {
     DIRECTORY_VERSION: string;
+    SIGNATURE_CORRECTION?: string;
     LOOKUPS: { limit(options: { key: string }): Promise<{ success: boolean }> };
     [key: `NOV_${number}`]: string;
 }
@@ -17,11 +18,24 @@ const reply = (status: number, data: unknown) => Response.json(data, { status, h
 const maxBytes = 2048;
 type StoredRow = [index: number, cents: number, beijingMinute: string, signature: string, memo: string, alias: string];
 
-function readRows(env: ReceiptEnv): StoredRow[] {
+function readDirectory(env: ReceiptEnv) {
     if (!env.DIRECTORY_VERSION) throw new Error('Directory unavailable');
     const rows: StoredRow[] = [];
     for (let i = 0; i < 10; i++) rows.push(...JSON.parse(env[`NOV_${i}`]));
-    return rows.sort((a, b) => a[0] - b[0]);
+    rows.sort((a, b) => a[0] - b[0]);
+    let version = env.DIRECTORY_VERSION;
+    if (env.SIGNATURE_CORRECTION) {
+        const fix = JSON.parse(env.SIGNATURE_CORRECTION);
+        if (fix.sourceVersion === version) {
+            const row = rows.find(r => r[0] === fix.index);
+            if (!row || row[3] || row[5] !== fix.alias || typeof fix.signature !== 'string'
+                || !fix.signature.trim() || row[4].trim() !== fix.signature) throw new Error('Invalid signature correction');
+            row[3] = fix.signature;
+            row[5] = '';
+            version += '-signature-' + row[0];
+        }
+    }
+    return { rows, version };
 }
 
 function publicPage(rows: StoredRow[], page: number, version: string) {
@@ -77,9 +91,9 @@ export default {
             if (!/^\?page=(?:0|[1-9]\d{0,4})$/.test(url.search)) return reply(400, {});
             const page = Number(url.searchParams.get('page'));
             try {
-                const rows = readRows(env);
+                const { rows, version } = readDirectory(env);
                 if (page * RECEIPTS_PER_PAGE >= rows.length && page !== 0) return reply(404, {});
-                return reply(200, publicPage(rows, page, env.DIRECTORY_VERSION));
+                return reply(200, publicPage(rows, page, version));
             } catch { return reply(503, {}); }
         }
         if (url.pathname !== '/api/support/202611/lookup' || url.search) return reply(404, {});
@@ -92,7 +106,7 @@ export default {
             if (!success) return new Response(null, { status: 429, headers: { ...headers, 'Retry-After': '60' } });
             const input = parseQuery(await readLookup(request));
             if (!input) return reply(400, {});
-            const rows = readRows(env);
+            const { rows, version } = readDirectory(env);
             const { query, clock } = input;
             let found: StoredRow | undefined;
             for (const row of rows) {
@@ -108,7 +122,7 @@ export default {
                 found = row;
             }
             return reply(200, found
-                ? { matched: true, directory: publicPage(rows, Math.floor(found[0] / RECEIPTS_PER_PAGE), env.DIRECTORY_VERSION), index: found[0], memo: found[4] }
+                ? { matched: true, directory: publicPage(rows, Math.floor(found[0] / RECEIPTS_PER_PAGE), version), index: found[0], memo: found[4] }
                 : { matched: false });
         } catch {
             return reply(503, {});
