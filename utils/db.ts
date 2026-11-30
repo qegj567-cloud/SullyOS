@@ -4,7 +4,7 @@ import { clearEmojiOriginals } from './emojiOriginals';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
-import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, isTextOnlyActivityAsset } from './activityBackup';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
 import { compactMemoryLink } from './memoryPalace/linkPrecision';
 import { reportDatabaseFailure } from './databaseHealth';
@@ -1959,6 +1959,19 @@ export const DB = {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error('deleteAsset aborted'));
+    });
+  },
+
+  /** 只读键名、不读值，按前缀列出 assets 表里的键。字体库对账用：单个字体文件动辄十几 MB，不能为了数个数整条读出来。 */
+  listAssetKeys: async (prefix: string): Promise<string[]> => {
+    const db = await openDB();
+    // 上界取「前缀末位字符加一」，正好圈住所有以该前缀开头的键。
+    const upper = prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(STORE_ASSETS, 'readonly').objectStore(STORE_ASSETS)
+        .getAllKeys(IDBKeyRange.bound(prefix, upper, false, true));
+      request.onsuccess = () => resolve((request.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string'));
+      request.onerror = () => reject(request.error);
     });
   },
 
@@ -4656,7 +4669,7 @@ export const DB = {
                       if (current.result) store.put({ id: HELP_HISTORY_KEY, data: restoreHelpMedia(current.result.data, history.data) });
                   };
               });
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id)), '系统资源', true);
+              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isTextOnlyActivityAsset(a.id)), '系统资源', true);
           } else await clearAndAdd(STORE_ASSETS, data.assets || [], '系统资源', true);
           data.assets = undefined as any;
       }, data.assets?.length || 0);
@@ -4674,7 +4687,7 @@ export const DB = {
           await withStore(STORE_ASSETS, store => {
               const keys = store.getAllKeys();
               keys.onsuccess = () => {
-                  for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isActivityTextAsset(key)) store.delete(key);
+                  for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isTextOnlyActivityAsset(key)) store.delete(key);
                   for (const item of records) store.put(item);
               };
           });

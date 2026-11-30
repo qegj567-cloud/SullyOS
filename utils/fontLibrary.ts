@@ -2,14 +2,25 @@
 export interface SavedFont { id: string; name: string }
 interface FontFile extends SavedFont { mime: string; base64: string }
 const INDEX = 'font_library_index_v1';
-export const isSavedFontId = (value: unknown): value is string => typeof value === 'string' && /^font_library_[a-f0-9]{64}$/.test(value);
+export const isSavedFontId = (value: unknown): value is `font_library_${string}` => typeof value === 'string' && /^font_library_[a-f0-9]{64}$/.test(value);
 let writeQueue: Promise<unknown> = Promise.resolve();
 
 export async function listSavedFonts(): Promise<SavedFont[]> {
     const { DB } = await import('./db');
-    const raw = await DB.getAsset(INDEX);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter(row => isSavedFontId(row?.id) && typeof row.name === 'string').map(({ id, name }) => ({ id, name })) : [];
+    const [raw, keys] = await Promise.all([DB.getAsset(INDEX), DB.listAssetKeys('font_library_')]);
+    const files = new Set(keys.filter(isSavedFontId));
+    let index: unknown;
+    try { index = JSON.parse(raw || '[]'); } catch { index = []; }
+    const rows: SavedFont[] = [];
+    for (const row of Array.isArray(index) ? index : []) {
+        if (typeof row?.name === 'string' && files.delete(row.id)) rows.push({ id: row.id, name: row.name });
+    }
+    // 媒体恢复按行合并，包里的索引可能没有列出本机后来添加的字体。
+    for (const id of files) {
+        const font = await readSavedFont(id);
+        if (font) rows.push({ id, name: font.name });
+    }
+    return rows;
 }
 export async function readSavedFont(id: string): Promise<FontFile | null> {
     if (!isSavedFontId(id)) return null;
@@ -54,6 +65,17 @@ export async function importFontFile(file: File): Promise<SavedFont> {
     });
     // Some OS file pickers provide an empty MIME type.
     return rememberFontDataUrl(dataUrl.replace(/^data:;base64,/, 'data:application/octet-stream;base64,'), file.name.replace(/\.[^.]+$/, ''));
+}
+
+export async function savedFontDataUrl(id: string): Promise<string | null> {
+    const font = await readSavedFont(id);
+    return font ? `data:${font.mime};base64,${font.base64}` : null;
+}
+
+/** 给 @font-face 用的地址。比把几十 MB 的 data URL 塞进样式表省内存；调用方负责 revokeObjectURL。 */
+export async function savedFontObjectUrl(id: string): Promise<string | null> {
+    const font = await readSavedFont(id);
+    return font ? URL.createObjectURL(new Blob([asBytes(font)], { type: font.mime })) : null;
 }
 
 type Loaded = { refs: number; ready: Promise<string>; face?: FontFace };

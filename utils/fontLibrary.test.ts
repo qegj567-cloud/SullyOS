@@ -7,7 +7,7 @@ import { saveUserSpaces } from './userSpaces';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { exportActivityTextAsset } from './activityBackup';
 import { assembleV2Backup, writeV2Backup } from './backupFormat';
-import { listSavedFonts, readSavedFont, rememberFontDataUrl } from './fontLibrary';
+import { listSavedFonts, readSavedFont, rememberFontDataUrl, savedFontObjectUrl } from './fontLibrary';
 import { readSubtitleSettings, saveSubtitleSettings, DEFAULT_SUBTITLE_SETTINGS } from './chatTranslationStyle';
 
 const base64 = readFileSync(new URL('../assets/fonts/subtitle-rounded-bold.woff2', import.meta.url)).toString('base64');
@@ -48,4 +48,35 @@ it('invalid source never overwrites the existing font library', async () => {
     const font = await rememberFontDataUrl(source, '我的字体');
     await expect(rememberFontDataUrl('https://example.invalid/font.woff2', 'bad')).rejects.toThrow();
     expect(await listSavedFonts()).toEqual([font]);
+});
+
+it.each(['single', 'spaces'] as const)('restores appearance font bytes from a %s media ZIP and keeps local fonts selectable', async format => {
+    const font = await rememberFontDataUrl(source, '媒体包字体');
+    localStorage.setItem('os_theme', JSON.stringify({ customFont: font.id }));
+
+    let restore: () => Promise<unknown>;
+    if (format === 'spaces') {
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'all')).arrayBuffer());
+        restore = () => importUserSpaces(zip);
+    } else {
+        const { assets } = await DB.exportFullData();
+        const writer = new JSZip();
+        const manifest = await writeV2Backup(writer, { assets, collaborationBackupMode: 'media_only' }, { mode: 'media_only' });
+        const zip = await JSZip.loadAsync(await writer.generateAsync({ type: 'uint8array' }));
+        restore = async () => DB.importFullData(await assembleV2Backup(zip, manifest) as any);
+    }
+    await commitSpaceRows(await openSpaceDB('default'), { assets: [] }, true);
+    const local = await rememberFontDataUrl('data:font/woff2;base64,AQID', '本机已有字体');
+    await restore();
+    await restore();
+    expect(await listSavedFonts()).toEqual(expect.arrayContaining([font, local]));
+    expect(await listSavedFonts()).toHaveLength(2);
+    const id = JSON.parse(localStorage.getItem('os_theme')!).customFont;
+    const url = await savedFontObjectUrl(id);
+    expect(url).toMatch(/^blob:/);
+    try {
+        expect(Buffer.from(await (await fetch(url!)).arrayBuffer()).toString('base64')).toBe(base64);
+    } finally {
+        URL.revokeObjectURL(url!);
+    }
 });

@@ -11,7 +11,8 @@ import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
 import { readFriendFeed } from '../utils/friendFeed';
-import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset } from '../utils/activityBackup';
+import { collectFriendFeedMedia, exportActivityTextAsset, isTextOnlyActivityAsset } from '../utils/activityBackup';
+import { isSavedFontId, savedFontDataUrl, savedFontObjectUrl } from '../utils/fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory } from '../utils/sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow } from '../utils/emojiBackup';
 import { retireCloudCharacter } from '../utils/amsgCloudRetirement';
@@ -1084,7 +1085,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, []);
 
   // --- Helper to inject custom font ---
-  const applyCustomFont = (fontData: string | undefined) => {
+  // 外观字体可能是字体库编号（读文件换成 objectURL，异步）、网络地址或旧的 data URL。
+  // 连续切换时只让最后一次生效，旧的 objectURL 用完即回收。
+  const customFontApplyRef = useRef<{ generation: number; objectUrl?: string }>({ generation: 0 });
+  const applyCustomFont = (fontValue: string | undefined) => {
+      const generation = ++customFontApplyRef.current.generation;
+      if (!isSavedFontId(fontValue)) { writeCustomFontStyle(fontValue); return; }
+      void savedFontObjectUrl(fontValue).catch(() => null).then(url => {
+          if (generation !== customFontApplyRef.current.generation) { if (url) URL.revokeObjectURL(url); return; }
+          // 文件不在（比如只恢复了纯文字备份）就回到默认字体。
+          writeCustomFontStyle(url || undefined, url || undefined);
+      });
+  };
+  const writeCustomFontStyle = (fontData: string | undefined, objectUrl?: string) => {
+      const previousUrl = customFontApplyRef.current.objectUrl;
+      customFontApplyRef.current.objectUrl = objectUrl;
       let style = document.getElementById('custom-font-style');
       if (!style) {
           style = document.createElement('style');
@@ -1110,6 +1125,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           `;
       }
+      // 新样式已经指向新地址，旧文件可以放掉了。
+      if (previousUrl && previousUrl !== objectUrl) URL.revokeObjectURL(previousUrl);
   };
 
   // --- API 调用记录的环境兜底：当前在哪个 App、当前角色是谁 ---
@@ -1920,7 +1937,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 }
 
                 // If asset exists, it overrides LS (which is empty or old)
-                if (assetMap['custom_font_data']) {
+                if (assetMap['custom_font_data'] && !isSavedFontId(loadedTheme.customFont)) {
                     loadedTheme.customFont = assetMap['custom_font_data'];
                 }
 
@@ -3173,7 +3190,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             // Blob: Save to DB, Apply
             await DB.saveAsset('custom_font_data', customFont);
             applyCustomFont(customFont);
-        } else if (customFont && (customFont.startsWith('http') || customFont.startsWith('https'))) {
+        } else if (isSavedFontId(customFont) || customFont?.startsWith('http')) {
             // Web URL: Clear Blob from DB, Apply, Save to LS (via cleanTheme below)
             await DB.deleteAsset('custom_font_data');
             applyCustomFont(customFont);
@@ -3952,6 +3969,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if ('lockWallpaper' in sanitizedPresetTheme) {
           sanitizedPresetTheme.lockWallpaper = await resolveLockWallpaperStoredValue(sanitizedPresetTheme.lockWallpaper);
       }
+      if (typeof sanitizedPresetTheme.customFont === 'string' && sanitizedPresetTheme.customFont.startsWith('data:')) await DB.saveAsset('custom_font_data', sanitizedPresetTheme.customFont);
+      else await DB.deleteAsset('custom_font_data');
       // Apply theme
       setTheme(sanitizedPresetTheme);
       // 写 LS 前必须剥 data URI / blob: objectURL，否则 base64 壁纸撑爆 quota、blob: 重启即失效
@@ -4121,6 +4140,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 先深拷贝再把令牌解析回 data:image，保证导出文件自包含可移植。
       const exportPreset = deepCloneForExport(preset);
       await resolveBlobRefsDeep(exportPreset);
+      if (isSavedFontId(exportPreset.theme.customFont)) {
+          exportPreset.theme.customFont = await savedFontDataUrl(exportPreset.theme.customFont) ?? undefined;
+      }
       // 保留原始壁纸画质，把整个预设 JSON 塞进 zip 包压体积
       const {readDecorationOrigin} = await import('../utils/decorationLibrary');
       const origin = await readDecorationOrigin(id);
@@ -4789,7 +4811,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               const id = item?.id;
                               if (mode === 'text_only') return exportActivityTextAsset(item);
                               if (mode === 'media_only' && id === HELP_HISTORY_KEY) return { id, data: helpMediaHistory(item.data) };
-                              if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return undefined;
+                              if (mode === 'media_only' && typeof id === 'string' && isTextOnlyActivityAsset(id)) return undefined;
                               if (typeof id === 'string' && (
                                   isRedundantManagedAssetId(id)
                                   || (isCompanionVoiceAssetId(id) && !companionVoiceAssetIdsForBackup.has(id))
