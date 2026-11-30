@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useStreamingVoice } from '../hooks/useStreamingVoice';
 import type { APIConfig, CharacterProfile } from '../types';
 import { DB } from './db';
-vi.mock('./db', () => ({ DB: { getAssetRaw: vi.fn(async () => null), saveAssetRaw: vi.fn(async () => {}) } }));
+vi.mock('./db', () => ({ DB: { getAssetRaw: vi.fn(async () => null), cacheTtsIfMissing: vi.fn(async () => {}) } }));
 vi.mock('./proxyWorker', () => ({ getProxyWorkerUrl: () => 'https://proxy.example.test' }));
 const char = { id: 'a', voiceProfile: { elevenLabsVoiceId: 'voice_abcdefgh' } } as CharacterProfile;
 const config = { elevenLabsApiKey: 'test-only', elevenLabsModel: 'eleven_v4' } as APIConfig;
@@ -69,7 +69,7 @@ describe('streaming voice surface lifecycle', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(cancel).toHaveBeenCalledOnce();
     expect(context.sources[0].stop).toHaveBeenCalledOnce();
-    expect(DB.saveAssetRaw).not.toHaveBeenCalled();
+    expect(DB.cacheTtsIfMissing).not.toHaveBeenCalled();
     expect(host.textContent).toBe('');
     expect(context.close).not.toHaveBeenCalled(); // gesture-unlocked context is reusable across owners
   });

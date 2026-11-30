@@ -44,7 +44,8 @@ function titleTerms(text: string) {
 function sectionsOf(raw: string, heading: RegExp) {
     return raw.split(heading).slice(1).map(section => {
         const [label, ...lines] = section.trim().split(/\r?\n/);
-        return { label, body: lines.join('\n').trim() };
+        // 「核对：」行指向实现文件，是给改代码的人看的，不进答疑资料。
+        return { label, body: lines.filter(line => !line.startsWith('核对：')).join('\n').trim() };
     });
 }
 

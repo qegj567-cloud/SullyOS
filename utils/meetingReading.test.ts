@@ -58,6 +58,14 @@ it('reading shows previous encounters, prepends without jumping to the bottom, a
     };
     const height = vi.spyOn(HTMLElement.prototype,'scrollHeight','get').mockImplementation(function(this:HTMLElement){return this.querySelectorAll('[data-date-message-id]').length*100;});
     const viewport = vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(500);
+    // 阅读页按可见消息锚定位置：每行 100px，按所在滚动容器的 scrollTop 算出屏幕位置
+    const rect = vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement){
+        const page = this.closest<HTMLElement>('.meeting-reading-page');
+        if (!page || this === page) return {top:0,bottom:500} as DOMRect;
+        const rows = [...page.querySelectorAll('[data-date-message-id]')];
+        const top = rows.indexOf(this)*100 - page.scrollTop;
+        return {top,bottom:top+100} as DOMRect;
+    });
     let beforePaint=0;
     function Reading({messages}:{messages:any[]}){
         React.useLayoutEffect(()=>{beforePaint=host.querySelector<HTMLDivElement>('.meeting-reading-page')?.scrollTop??0;});
@@ -81,5 +89,5 @@ it('reading shows previous encounters, prepends without jumping to the bottom, a
         expect(page.scrollTop).toBe(5040);
         // Current encounter has no reply: old history must not enable reroll.
         expect(host.querySelector('button[title="重新生成"]')).toBeNull();
-    } finally { await act(async()=>root.unmount()); host.remove(); height.mockRestore(); viewport.mockRestore(); }
+    } finally { await act(async()=>root.unmount()); host.remove(); height.mockRestore(); viewport.mockRestore(); rect.mockRestore(); }
 });

@@ -33,10 +33,11 @@ describe('meeting appearance presets', () => {
             expect(decorationPreviewScenes(pack)[0].id).toBe(part+'-reading');
             const changes = await decorationPatches(pack,[part],'character',{id:'c'} as any,{} as any);
             if(part==='date') {
-                expect(changes.character).toEqual({dateAppearance:{preset:style.id,name:'我的书页'}});
+                expect(changes.character).toEqual({dateAppearance:{preset:style.id,name:'我的书页'},chatIndependentParts:['date']});
                 expect(changes.theme).toEqual({});
             } else {
-                expect(changes.character).toEqual({});
+                // 角色范围应用会记下本次选择的部件；剧场外观仍只写全局主题
+                expect(changes.character).toEqual({chatIndependentParts:['story']});
                 expect(changes.theme).toEqual({storyAppearance:{preset:style.id,name:'我的书页'}});
             }
             expect(projectWorkshopPreset(pack,part)).toEqual(pack);

@@ -20,7 +20,7 @@ describe('Qixi streaming request wiring', () => {
 
         // Part 1a/1b/1c share the same request body, so one stream flag covers all three calls.
         expect(countOccurrences(part1Source, 'stream: true')).toBe(1);
-        expect(part1Source).toContain("phase === 'second' ? 'b' : 'c-bridge'");
+        expect(part1Source).toContain(": '七夕双层记忆·下篇与鹊桥'");
         expect(part1Source).toContain('normalizeQixiPhaseChunk(');
         expect(part1Source).toContain('parseQixiJsonObject(thirdResponse.content)');
         expect(part1Source).toContain('Incremental SSE reader stops on [DONE]');
@@ -32,7 +32,7 @@ describe('Qixi streaming request wiring', () => {
 
         expect(countOccurrences(part3Source, 'stream: true')).toBe(1);
         expect(countOccurrences(part3Source, 'Do not wait for a Claude proxy to close the socket after [DONE]')).toBe(1);
-        expect(part3Source).toContain("purpose: 'qixi-reunion-and-promise-v5'");
+        expect(part3Source).toContain("purpose: '七夕重逢立约'");
         expect(part3Source).toContain('buildQixiFinalePrompt');
 
         const effectiveRequestCount = countOccurrences(part1Source, 'stream: true') * 3

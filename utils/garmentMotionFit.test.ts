@@ -1,7 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {readFileSync} from 'node:fs';
+import {serveWardrobeFromDisk} from './wardrobeDiskLoader';
 import * as T from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshBVH,StaticGeometryGenerator} from 'three-mesh-bvh';
 import {createBlankBody} from '../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../apps/room3d/chibi/blankRig';
@@ -11,7 +10,7 @@ import {createGarmentMotionFit} from '../apps/room3d/chibi/garmentMotionFit';
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 function setup(){
  vi.stubGlobal('self',globalThis);vi.stubGlobal('createImageBitmap',async()=>({width:1,height:1,close(){}}));
- vi.spyOn(GLTFLoader.prototype,'loadAsync').mockImplementation(async url=>{const b=readFileSync(`public/room3d/wardrobe/${String(url).split('/').pop()!.split('?')[0]}`);return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');});
+ serveWardrobeFromDisk();
  const root=new T.Group(),body=new T.Mesh(createBlankBody('skin'),new T.MeshStandardMaterial()),hair=new T.Group();root.add(body,hair);const rig=bindBlankBody(body,hair,true);
  return {root,rig,dispose(){rig.baseGeometry.dispose();body.material.dispose();rig.skeleton.dispose();}};
 }

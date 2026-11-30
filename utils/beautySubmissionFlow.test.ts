@@ -11,6 +11,8 @@ vi.mock('../components/share/BeautyPresetPreview',()=>({default:({data}:any)=>Re
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 HTMLDialogElement.prototype.showModal=vi.fn();HTMLDialogElement.prototype.close=vi.fn();
 beforeEach(()=>{mocks.assets.clear();mocks.request.mockReset();mocks.session={token:'test-token',authorCode:'test-author'};localStorage.clear();localStorage.setItem('sully-beauty-author-notice-v1','seen');localStorage.setItem('sully-beauty-author-defaults-v1',JSON.stringify({credit:'测试作者',platforms:['糯米机美化群']}));});
+// 投稿前要算内容指纹（crypto.subtle.digest），结果在宏任务里回来，单个 act 不一定等得到：负载高时直接断言会偶发失败
+const settle=(assertion:()=>void)=>vi.waitFor(async()=>{await act(async()=>{});assertion();});
 const pack=()=>({name:'奶油气泡',format:'sullyos-chat-decoration',version:1,parts:{css:'.sully-chat-header{color:red}'}});
 async function mount(read:()=>Promise<unknown>,bindingId?:string,readCurrent?:()=>Promise<unknown>){
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
@@ -56,7 +58,7 @@ it('submits the confirmed snapshot and preserves it for retry after a failed upl
   mocks.request.mockRejectedValueOnce(Error('暂时无法上传'));
   await ui.click('送交审核');expect(ui.host.textContent).toContain('暂时无法上传');expect(ui.host.textContent).toContain('已确认');
   mocks.request.mockResolvedValueOnce({}).mockResolvedValueOnce({submissions:[],offset:0,total:0,pageSize:12,nextOffset:null});
-  await ui.click('送交审核');
+  await ui.click('送交审核');await settle(()=>expect(ui.host.textContent).toContain('作品已送达'));
   expect(mocks.request.mock.calls[1][1].body.package.name).toBe('奶油气泡');expect(read).toHaveBeenCalledTimes(1);expect(ui.host.textContent).toContain('作品已送达');
  }finally{await ui.close();}
 });
@@ -69,7 +71,7 @@ it('binds the submitted snapshot and sends a changed original only after confirm
   mocks.request.mockResolvedValueOnce({id:'work',revision:'r1'}).mockResolvedValueOnce(listing);
   await ui.click('就是这份');
   await act(async()=>{const label=Array.from(ui.host.querySelectorAll('label')).find(x=>x.textContent?.includes('包含聊天提示音'));expect(label).toBeTruthy();label!.querySelector('input')!.click();});
-  await ui.click('送交审核');
+  await ui.click('送交审核');await settle(()=>expect(mocks.assets.get('beauty_binding_test-author_work')).toBeTruthy());
   expect(mocks.request.mock.calls[0][1].body.package.parts.sound).toBeUndefined();
   expect(value.parts.sound.src).toContain('private');
   const key='beauty_binding_test-author_work';expect(JSON.parse(mocks.assets.get(key)!)).toMatchObject({sourceId:'stable-original',revision:'r1',selection:{sound:false}});
@@ -80,6 +82,7 @@ it('binds the submitted snapshot and sends a changed original only after confirm
   value.parts.css='.sully-chat-header{color:green}';
   mocks.request.mockResolvedValueOnce({id:'work',revision:'r2'}).mockResolvedValueOnce({...listing,submissions:[{...item,latestRevision:'r2',pendingRevision:'r2',status:'pending'}]});
   await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='提交审核')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+  await settle(()=>expect(JSON.parse(mocks.assets.get(key)!)).toMatchObject({revision:'r2'}));
   const post=mocks.request.mock.calls[2];expect(post[0]).toBe('/submissions/work');expect(post[1].body.expectedRevision).toBe('r1');expect(post[1].body.package.parts.css).toContain('blue');expect(post[1].body.package.parts.sound).toBeUndefined();
   expect(JSON.parse(mocks.assets.get(key)!)).toMatchObject({revision:'r2'});
   expect(Array.from(ui.host.querySelectorAll('button')).find(b=>b.textContent==='一键更新')?.disabled).toBe(true);
@@ -99,7 +102,7 @@ it('shows every structured section checked by default and submits only the autho
   expect(checks).toHaveLength(6);expect(checks.every(input=>input.checked)).toBe(true);
   for(const text of ['包含聊天布局','包含聊天背景','包含心象'])await act(async()=>{Array.from(ui.host.querySelectorAll('label')).find(label=>label.textContent?.includes(text))!.querySelector('input')!.click();});
   mocks.request.mockResolvedValueOnce({}).mockResolvedValueOnce({submissions:[],offset:0,total:0,pageSize:12,nextOffset:null});
-  await ui.click('送交审核');
+  await ui.click('送交审核');await settle(()=>expect(mocks.request).toHaveBeenCalled());
   expect(Object.keys(mocks.request.mock.calls[0][1].body.package.parts).sort()).toEqual(['bubbles','css','sound']);expect(value).toEqual(original);
  }finally{await ui.close();}
 });
@@ -143,6 +146,7 @@ it('allows the same local original to be resubmitted after withdrawal',async()=>
   await vi.waitFor(async()=>{await act(async()=>{});expect(document.querySelector('dialog')).not.toBeNull();});
   mocks.request.mockResolvedValueOnce({id:'work',revision:'r3'}).mockResolvedValueOnce({...listing,submissions:[{...item,status:'pending',pendingRevision:'r3',latestRevision:'r3'}]});
   await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='提交审核')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+  await settle(()=>expect(ui.host.querySelector('article .beauty-status')?.textContent).toBe('人工审核中'));
   expect(mocks.request).toHaveBeenCalledWith('/submissions/work',expect.objectContaining({body:expect.objectContaining({expectedRevision:'r2'})}));
   expect(ui.host.querySelector('article .beauty-status')?.textContent).toBe('人工审核中');
  }finally{await ui.close();}

@@ -82,7 +82,8 @@ describe('见面场景布置（DateArtworkSettings）的立绘上传写端', () 
   });
 
   it('立绘保持原来的压缩口径（不像背景那样 skipCompression）', () => {
-    expect(source).toContain("const blob = await processImageToBlob(file, destination.kind === 'background' ? { skipCompression: true } : undefined);");
+    // 立绘走默认压缩；见面背景、入口背景才 skipCompression
+    expect(source).toContain("const blob = await processImageToBlob(file, destination.kind === 'sprite' ? undefined : { skipCompression: true });");
   });
 
   it('图床 URL 入口照旧写外链（外链不是本机资源，不该令牌化）', () => {
