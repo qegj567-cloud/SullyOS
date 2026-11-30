@@ -678,6 +678,7 @@ let LIKE520_MODE = 'char';
 let LIKE520_CHAR_NAME = '';
 let LIKE520_IS_SULLY = false;
 let LIKE520_DRAFT_KEY = ''; // 调用方可传唯一 draftKey 做草稿隔离（如彼方按 char.id）
+let creatorDraftEnabled = false;
 let LIKE520_SAVED_STATE = null;
 
 function applyLike520Init(init) {
@@ -691,6 +692,7 @@ function applyLike520Init(init) {
   LIKE520_CHAR_NAME = init.charName || '';
   LIKE520_IS_SULLY = !!init.isSully;
   LIKE520_DRAFT_KEY = init.draftKey || '';
+  creatorDraftEnabled = init.temporary !== true;
   LIKE520_SAVED_STATE = init.savedState?.selected ? JSON.parse(JSON.stringify(init.savedState)) : null;
   document.getElementById('btnRestoreSaved').style.display = LIKE520_SAVED_STATE ? '' : 'none';
   const titleCn = document.querySelector('.title-cn');
@@ -2722,7 +2724,7 @@ function getDraftKey() {
 }
 let saveDraftTimer = null;
 function saveDraft() {
-  if (!IS_EMBEDDED) return;
+  if (!IS_EMBEDDED || !creatorDraftEnabled) return;
   if (saveDraftTimer) clearTimeout(saveDraftTimer);
   saveDraftTimer = setTimeout(() => {
     try {
@@ -2812,7 +2814,7 @@ function applyFullState(d) {
 }
 
 function tryLoadDraft() {
-  if (!IS_EMBEDDED) return false;
+  if (!IS_EMBEDDED || !creatorDraftEnabled) return false;
   try {
     const raw = localStorage.getItem(getDraftKey());
     if (!raw) return false;
@@ -2830,6 +2832,7 @@ function tryLoadDraft() {
 }
 function clearDraft() {
   if (saveDraftTimer) { clearTimeout(saveDraftTimer); saveDraftTimer = null; }
+  if (IS_EMBEDDED && !creatorDraftEnabled) return;
   try { localStorage.removeItem(getDraftKey()); } catch {}
 }
 /* 把所有会改 state 的入口都钩一下：renderPanel / renderColorPicker / renderFlipButton 后的 onclick 改完 state 后调 saveDraft */

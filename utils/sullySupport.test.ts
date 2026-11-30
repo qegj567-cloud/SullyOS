@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import SullySupportPage from '../components/settings/SullySupportPage';
 import { fetchBlobForShare, shareOrDownloadBlob } from './shareExport';
+import { SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import { handleLocalBack } from './localBackHandlers';
 
 vi.mock('./shareExport', () => ({ fetchBlobForShare: vi.fn(), shareOrDownloadBlob: vi.fn() }));
@@ -16,6 +17,7 @@ const click = async (element: HTMLElement) => { await act(async () => element.cl
 
 beforeEach(async () => {
     vi.resetAllMocks();
+    localStorage.setItem(SULLY_SUPPORT_NOTICE_KEY, '1');
     vi.mocked(fetchBlobForShare).mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
     vi.mocked(shareOrDownloadBlob).mockResolvedValue('downloaded');
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
