@@ -45,6 +45,7 @@ import { UsersThree, Money, GearSix, Image as ImageIcon, ArrowsClockwise, PaintB
 import ChatHeaderShell from '../components/chat/ChatHeaderShell';
 import ChatInputArea from '../components/chat/ChatInputArea';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
@@ -1073,7 +1074,10 @@ const GroupChat: React.FC = () => {
             const base64 = original ? (await putImageBlobDeduped(file)).token : await processImage(file, { maxWidth: 600, quality: 0.7, forceJpeg: true });
             // 群聊图消息存令牌，二进制单独躺在 blob_assets 里（省掉 base64 那 ~33% 的膨胀）。
             // 同一张图之前存过就复用它的令牌；转不动时原样还回这条 data URL，图不会丢。
-            await handleSendMessage(await migrateDataUrlToRef(base64), 'image');
+            const content = await migrateDataUrlToRef(base64);
+            await handleSendMessage(content, 'image');
+            // 不 await 弹窗：等用户点掉期间不该一直挂着发送暂停。
+            if (await claimLargeImageRoundNotice([...messages, { role: 'user', type: 'image', content }])) void requestConfirm(LARGE_IMAGE_ROUND_NOTICE);
         } catch (err) {
             addToast('图片发送失败', 'error');
         } finally {
