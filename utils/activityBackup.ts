@@ -4,9 +4,13 @@ import { isLocalFriendImage } from './friendFeedImages';
 import { stripBackupImages } from './backupExport';
 
 /** These records live in assets for historical reasons, but contain user history/settings. */
-export const isActivityTextAsset = (id: string): boolean =>
+export const isTextOnlyActivityAsset = (id: string): boolean =>
     ['friend_feed_v1', 'friend_feed_api', 'home_visits_v1'].includes(id)
-    || id.startsWith('friend_feed_eval_v1_') || id.startsWith('home_secrets_v1_') || id.startsWith('font_library_');
+    || id.startsWith('friend_feed_eval_v1_') || id.startsWith('home_secrets_v1_');
+
+// 正式版的旧文字包包含字体，金丝雀把同一批资源放在媒体包。
+export const isActivityTextAsset = (id: string): boolean =>
+    isTextOnlyActivityAsset(id) || id.startsWith('font_library_');
 
 export type ActivityTextAsset = { id: string; data: string };
 export function exportActivityTextAsset(item: { id: string; data: unknown }): ActivityTextAsset | undefined {
