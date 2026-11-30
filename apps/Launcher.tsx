@@ -48,7 +48,8 @@ const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'))
 const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 
 // 网格里的一个条目。props 全是稳定引用或原始值：翻页、拖动中换落点格、别的组件数据到达时都不重渲染。
-// 组件条目按 kind 从注册表取组件，组件自己取数据；整理模式下的「设置」「删除」做在这一层，各组件不用自己写。
+// 组件条目按 kind 从注册表取组件，组件自己取数据；整理模式下右上角的删除角标做在这一层，各组件不用自己写。
+// 整理模式里点一下组件就打开它的设置（见 finishLayoutPointer），这里那个看不见的「设置」按钮只留给读屏。
 // 组件条目的根元素带 sully-widget / data-widget-kind / data-widget-size，给用户自定义 CSS 定位用。
 const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings }: {
     id: string;
@@ -71,8 +72,7 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
 }) => {
     const size = useMemo(() => ({ w, h }), [w, h]);
     const Widget = widgetKind !== undefined ? launcherWidgetComponent(widgetKind) : null;
-    // 1×1 的格子放不下左右两个 44px 按钮：有「设置」时只留它，删除在设置面板里
-    const showRemove = removable && !(configurable && w === 1 && h === 1);
+    const openSettings = useCallback(() => onSettings?.(id), [onSettings, id]);
     return (
         <div
             data-launcher-item={id}
@@ -83,21 +83,25 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
             style={{ gridColumn: `${col + 1} / span ${w}`, gridRow: `${row + 1} / span ${h}` }}
         >
             {Widget
-                ? <Widget id={id} size={size} config={config} editing={editing} staticPreview={staticPreview} />
+                ? <Widget id={id} size={size} config={config} editing={editing} staticPreview={staticPreview} onSettings={configurable ? openSettings : undefined} />
                 : app && <AppIcon app={app} onClick={() => { if (!editing) openApp(app.id); }} size="md" />}
             {Widget && editing && configurable && (
-                <button type="button" data-launcher-control className="launcher-widget-settings"
+                <button type="button" data-launcher-control className="sr-only"
                     aria-label={`设置${widgetName}`}
-                    onClick={e => { e.stopPropagation(); onSettings?.(id); }}>设置</button>
+                    onClick={e => { e.stopPropagation(); openSettings(); }}>设置</button>
             )}
-            {Widget && editing && showRemove && (
+            {Widget && editing && removable && (
                 <button type="button" data-launcher-control className="launcher-widget-remove"
                     aria-label={`删除${widgetName}`}
-                    onClick={e => { e.stopPropagation(); onRemove?.(id); }}>删除</button>
+                    onClick={e => { e.stopPropagation(); onRemove?.(id); }}><span aria-hidden="true">×</span></button>
             )}
         </div>
     );
 });
+
+/** 这个组件在这个方向上有没有可设置的东西：不止一种尺寸，或者有设置项。 */
+const isConfigurableWidget = (def: ReturnType<typeof widgetKindDef>, orientation: LauncherOrientation): boolean =>
+    !!def && (widgetSizesFor(def, orientation).length > 1 || !!def.fields?.length);
 
 // 翻页位置跨重新挂载保留（比如从 App 回到桌面）
 let _lastPageIndex = 0;
@@ -127,6 +131,10 @@ type LayoutPointer = {
     y: number;
     active: boolean;
     element: HTMLElement;
+    /** 整理模式里按下的：没怎么动就松手算一次轻点。长按进入整理的那一下不算。 */
+    tappable?: boolean;
+    /** 按下后移动超过了轻点的容差 */
+    moved?: boolean;
     ghost?: HTMLElement;
     grabOffsetX?: number;
     grabOffsetY?: number;
@@ -161,7 +169,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const orientation = useLauncherOrientation(staticPreview);
 
   const [layoutEditing, setLayoutEditing] = useState(false);
-  // 整理模式里的组件库面板、正在设置的组件实例 id
+  // 整理模式里的组件库面板；正在设置的组件实例 id（整理模式之外，组件自己也可以要求打开，比如放了图的照片组件）
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [settingsId, setSettingsId] = useState<string | null>(null);
   // 组件盖满屏幕的面板 portal 到这个容器里（见 LauncherOverlayContext）
@@ -459,7 +467,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           addToast('这一页放不下这个尺寸', 'info');
           return;
       }
-      setWorking({ orientation, layout: next, dirty: true });
+      // 工作布局只在整理期间有；整理之外从设置面板换尺寸直接落盘
+      if (layoutEditing) setWorking({ orientation, layout: next, dirty: true });
       saveLayout(next);
       layoutEditTally.current.resizedWidget = true;
   };
@@ -604,13 +613,36 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       if ((e.target as HTMLElement).closest('[data-launcher-control]')) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       const launcherRoot = e.currentTarget;
-      const item = (e.target as HTMLElement).closest<HTMLElement>('[data-launcher-item]');
-      if (!item) return;
+      const target = e.target as HTMLElement;
+      const item = target.closest<HTMLElement>('[data-launcher-item]');
+      const enterLayoutEditing = () => {
+          // 鼠标按住期间翻页拖动关掉了吸附和平滑滚动，这里按松开鼠标的收尾恢复，否则此后翻页不再吸附
+          handleMouseUp();
+          suppressLayoutClickUntil.current = Date.now() + 700;
+          setWorking({ orientation, layout: resolvedLayout, dirty: false });
+          layoutEditTally.current = emptyLauncherEditTally();
+          setLayoutEditing(true);
+          trackEvent('进入桌面整理模式');
+      };
+      if (!item) {
+          // 翻页区里没有图标和组件的空白处，长按同样进入整理模式，只是手里不拖东西。
+          // 只认翻页区：底栏、面板和弹窗里的长按不算。
+          if (layoutEditing || !target.closest('.launcher-pages')) return;
+          clearLayoutPressTimer();
+          // 这条记录只为了沿用「手指一动就取消」的判断，从不进入拖动，element 用不上
+          layoutPointer.current = { pointerId: e.pointerId, key: '', kind: 'empty', x: e.clientX, y: e.clientY, active: false, element: launcherRoot };
+          layoutPressTimer.current = setTimeout(() => {
+              if (layoutPointer.current?.pointerId !== e.pointerId || layoutPointer.current.kind !== 'empty') return;
+              layoutPointer.current = null;
+              enterLayoutEditing();
+          }, 520);
+          return;
+      }
       const key = item.dataset.launcherItem;
       const kind = item.dataset.launcherKind;
       if (!key || !kind) return;
       clearLayoutPressTimer();
-      layoutPointer.current = { pointerId: e.pointerId, key, kind, x: e.clientX, y: e.clientY, active: layoutEditing, element: item };
+      layoutPointer.current = { pointerId: e.pointerId, key, kind, x: e.clientX, y: e.clientY, active: layoutEditing, element: item, tappable: layoutEditing };
       if (layoutEditing) {
           activateLayoutDrag(layoutPointer.current);
           launcherRoot.setPointerCapture(e.pointerId);
@@ -622,13 +654,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           layoutPointer.current.active = true;
           activateLayoutDrag(layoutPointer.current);
           launcherRoot.setPointerCapture(e.pointerId);
-          // 鼠标按住期间翻页拖动关掉了吸附和平滑滚动，这里按松开鼠标的收尾恢复，否则此后翻页不再吸附
-          handleMouseUp();
-          suppressLayoutClickUntil.current = Date.now() + 700;
-          setWorking({ orientation, layout: resolvedLayout, dirty: false });
-          layoutEditTally.current = emptyLauncherEditTally();
-          setLayoutEditing(true);
-          trackEvent('进入桌面整理模式');
+          enterLayoutEditing();
       }, 520);
   };
 
@@ -643,6 +669,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           return;
       }
       e.preventDefault();
+      if (!pointer.moved && Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 9) pointer.moved = true;
       if (pointer.ghost) {
           pointer.ghost.style.left = `${e.clientX - (pointer.grabOffsetX || 0)}px`;
           pointer.ghost.style.top = `${e.clientY - (pointer.grabOffsetY || 0)}px`;
@@ -689,7 +716,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           const tally = layoutEditTally.current;
           if (isGridKind(pointer.kind)) {
               // 松手时按最后的指针位置重算一次：翻页动画期间网格还在移动，悬停时算的落点可能过时
-              const dragged = pointer.lastX !== undefined && pointer.lastY !== undefined;
+              const dragged = !!pointer.moved && pointer.lastX !== undefined && pointer.lastY !== undefined;
               const target = dragged ? gridTargetAt(pointer, pointer.lastX!, pointer.lastY!) : null;
               if (target?.ok) {
                   if (dropGridItem(target)) {
@@ -705,6 +732,10 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
               }
           } else if (pointer.lastTarget && reorderDock(pointer.key, pointer.lastTarget)) {
               tally.movedDock = true;
+          }
+          // 整理中在组件上轻点一下（没拖开）：打开它的设置。没有可设置项的组件点了不做事。
+          if (pointer.tappable && !pointer.moved && pointer.kind === 'widget' && isConfigurableWidget(widgetKindDef(widgetKinds, pointer.key), orientation)) {
+              setSettingsId(pointer.key);
           }
       }
       updateDropTarget(null);
@@ -749,17 +780,17 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const stableRemoveWidget = useCallback((id: string) => { void removeWidgetRef.current(id); }, []);
 
   // 正在设置的组件实例；它被移除或换了方向后找不到时面板自动关掉
-  const settingsItem = layoutEditing && settingsId ? displayLayout.items.find(item => item.id === settingsId) : undefined;
+  const settingsItem = settingsId ? displayLayout.items.find(item => item.id === settingsId) : undefined;
   const settingsDef = settingsItem ? widgetKindDef(widgetKinds, settingsItem.id) : undefined;
   const settingsOpen = !!settingsItem && !!settingsDef;
 
-  // Android 返回键、悬浮球「上一级」先关整理模式里的面板，不直接退出整理
+  // Android 返回键、悬浮球「上一级」先关组件库和设置面板，不直接退出整理
   useLocalBackHandler(() => {
       if (settingsOpen) setSettingsId(null);
       else if (galleryOpen) setGalleryOpen(false);
       else return false;
       return true;
-  }, 30, layoutEditing && (galleryOpen || settingsOpen));
+  }, 30, galleryOpen || settingsOpen);
 
   /** 设置面板改了一个实例的设置。选图要等一会儿，按那时最新的主题写；期间实例被移除了就不写，免得把它加回桌面。 */
   const updateWidgetConfig = (id: string, config: Record<string, string>) => {
@@ -868,14 +899,19 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           color: #e5484d;
           background: rgba(229,72,77,.12);
         }
-        .launcher-widget-remove, .launcher-widget-settings {
-          position: absolute; top: 0; z-index: 30;
-          min-width: 44px; min-height: 44px; border-radius: 999px;
-          background: #fffdf8; color: #a93232; box-shadow: 0 2px 8px #0003;
-          font-size: 12px; touch-action: manipulation;
+        /* 删除角标：看得见的是 22px 的小圆点，按钮本身留 40px 的点击范围，压在组件右上角外沿 */
+        .launcher-widget-remove {
+          position: absolute; top: -10px; right: -10px; z-index: 30;
+          width: 40px; height: 40px;
+          display: flex; align-items: center; justify-content: center;
+          touch-action: manipulation;
         }
-        .launcher-widget-remove { right: 0; }
-        .launcher-widget-settings { left: 0; color: #4b4136; }
+        .launcher-widget-remove > span {
+          width: 22px; height: 22px; border-radius: 999px;
+          display: flex; align-items: center; justify-content: center;
+          background: #fffdf8; color: #4b4136; box-shadow: 0 2px 8px #0003;
+          font-size: 15px; font-weight: 600; line-height: 1;
+        }
         .launcher-edit-item {
           touch-action: none;
           cursor: grab;
@@ -904,7 +940,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       {layoutEditing && (
           <div className="absolute top-[calc(var(--safe-top)+0.65rem)] left-4 right-4 z-50 flex items-center justify-between rounded-full px-3 py-2"
               style={{ background: 'rgba(75,65,54,0.88)', color: '#fffdf8', boxShadow: '0 8px 24px rgba(75,65,54,0.20)' }}>
-              <span className="text-[10px] font-semibold tracking-wide min-w-0">按住拖动，放进空位，或与同样大小的一块互换</span>
+              <span className="text-[10px] font-semibold tracking-wide min-w-0">拖动换位置，点组件改设置</span>
               <button type="button" data-launcher-control aria-label="添加组件" onClick={() => { setGalleryOpen(true); trackEvent('打开桌面组件库'); }}
                   className="ml-2 -my-2 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center active:scale-95">
                   <span className="px-3 py-1 rounded-full text-[10px] font-bold bg-white/15">组件</span>
@@ -974,7 +1010,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                                   widgetName={def?.name}
                                   config={theme.launcherWidgetInstances?.[item.id]?.config ?? EMPTY_WIDGET_CONFIG}
                                   removable={!!def && def.removable !== false}
-                                  configurable={!!def && (widgetSizesFor(def, orientation).length > 1 || !!def.fields?.length)}
+                                  configurable={isConfigurableWidget(def, orientation)}
                                   onRemove={stableRemoveWidget}
                                   onSettings={setSettingsId}
                               />
@@ -1061,10 +1097,10 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       {/* 组件的全屏面板 portal 到这里：在翻页容器和格子外面，固定定位不会被裁掉 */}
       <div ref={setOverlayHost} />
 
-      {/* 整理模式的面板挂在翻页容器外面，不受点击抑制和拖动手势影响；data-launcher-control 防止按下时被当成拖动起手 */}
-      {layoutEditing && (
+      {/* 组件库和设置面板挂在翻页容器外面，不受点击抑制和拖动手势影响；data-launcher-control 防止按下时被当成拖动起手 */}
+      {(layoutEditing || settingsOpen) && (
           <div data-launcher-control>
-              <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />
+              {layoutEditing && <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />}
               {settingsOpen && (
                   <WidgetInstanceSheet
                       name={settingsDef.name}
@@ -1081,7 +1117,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
               )}
           </div>
       )}
-      {layoutEditing && confirmDialog}
+      {confirmDialog}
 
     </div>
     </LauncherOverlayContext.Provider>

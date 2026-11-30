@@ -87,7 +87,7 @@ const FIELD_EDITORS: Partial<Record<WidgetField, { label: string; Editor: React.
     image: { label: '图片', Editor: ImageFieldEditor },
 };
 
-/** 整理模式里一个组件实例的设置面板：尺寸、设置项和移除。 */
+/** 一个组件实例的设置面板：尺寸、设置项和移除。整理模式里点组件打开；放了图的照片组件平时点一下也打开。 */
 export function WidgetInstanceSheet({ name, sizes, size, fields, config, removable, onResize, onConfigChange, onRemove, onClose }: {
     name: string;
     /** 这个方向的可选尺寸 */

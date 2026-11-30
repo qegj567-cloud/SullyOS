@@ -16,6 +16,11 @@ export interface LauncherWidgetProps {
     editing: boolean;
     /** 美化分享的静态预览：走 renderToStaticMarkup，不跑副作用，要同步渲染出像样的内容。 */
     staticPreview: boolean;
+    /**
+     * 打开这个实例的设置面板。整理模式里点组件由桌面统一处理，组件不用管；
+     * 这个回调给「平时在桌面上点一下也该进设置」的组件用，比如放了图的照片组件。没有可设置项的实例不传。
+     */
+    onSettings?: () => void;
 }
 
 export type LauncherWidgetComponent = React.ComponentType<LauncherWidgetProps>;

@@ -202,6 +202,34 @@ describe('仅文字备份后的照片组件', () => {
     });
 });
 
+describe('照片组件点一下', () => {
+    const mount = async (props: { config: Record<string, string>; editing: boolean; onSettings: () => void }) => {
+        const host = document.createElement('div');
+        const root = createRoot(host);
+        await act(async () => root.render(createElement(OSPreviewProvider, { value: { theme: {}, addToast: () => {} } as never },
+            createElement(PhotoWidget, { id: PHOTO, size: { w: 2, h: 2 }, staticPreview: false, ...props }))));
+        return { card: host.querySelector<HTMLButtonElement>('.sully-widget-card')!, unmount: () => act(() => root.unmount()) };
+    };
+
+    it('有图时在桌面上点一下打开设置面板；整理模式里不响应（那时由桌面统一处理）；没图时是选图', async () => {
+        const onSettings = vi.fn();
+        const withImage = await mount({ config: { image: TINY_PNG }, editing: false, onSettings });
+        act(() => withImage.card.click());
+        expect(onSettings).toHaveBeenCalledTimes(1);
+        withImage.unmount();
+
+        const editing = await mount({ config: { image: TINY_PNG }, editing: true, onSettings });
+        act(() => editing.card.click());
+        expect(onSettings).toHaveBeenCalledTimes(1);
+        editing.unmount();
+
+        const empty = await mount({ config: {}, editing: false, onSettings });
+        act(() => empty.card.click());
+        expect(onSettings).toHaveBeenCalledTimes(1);
+        empty.unmount();
+    });
+});
+
 describe('照片组件的选图口径', () => {
     const source = readFileSync(path.resolve(__dirname, '../components/launcher/widgets/PhotoWidget.tsx'), 'utf8');
     it('压缩后存成令牌，不跳过压缩、不写 data URL', () => {

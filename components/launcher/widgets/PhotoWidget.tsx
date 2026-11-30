@@ -1,5 +1,5 @@
 /**
- * 照片：每个实例放一张用户自己选的图，铺满格子。没图时是一个虚线占位，点一下直接弹出系统选图；有图时点击不做任何事，换图、移除在整理模式的设置面板里。
+ * 照片：每个实例放一张用户自己选的图，铺满格子。没图时是一个虚线占位，点一下直接弹出系统选图；有图时点一下打开这个组件的设置面板，换图、移除都在里面。
  *
  * 图存在这个实例的 config.image（blobref 令牌，图本身在图片池里），不放进 theme.launcherWidgets 槽位表：
  * 应用外观预设时那张表只认 tl / tr / wide / dsq 四个固定槽位，多出来的键会被丢掉；写 IndexedDB 时也只落这四个槽位。
@@ -47,7 +47,7 @@ export function usePhotoPicker(onPicked: (token: string) => void) {
     };
 }
 
-const PhotoWidget: React.FC<LauncherWidgetProps> = ({ id, size, config, editing, staticPreview }) => {
+const PhotoWidget: React.FC<LauncherWidgetProps> = ({ id, size, config, editing, staticPreview, onSettings }) => {
     const os = useOS();
     const osRef = useRef(os);
     osRef.current = os;
@@ -64,7 +64,7 @@ const PhotoWidget: React.FC<LauncherWidgetProps> = ({ id, size, config, editing,
     return (
         <>
             {image ? (
-                <WidgetCard kind={KIND} size={size} label="照片" editing={editing}>
+                <WidgetCard kind={KIND} size={size} label="照片，点一下换图或调整" editing={editing} onClick={staticPreview ? undefined : onSettings}>
                     <TokenImg value={image} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" draggable={false} />
                 </WidgetCard>
             ) : (
