@@ -26,7 +26,7 @@ import { shareOrDownloadBlob } from '../utils/shareExport';
 import { readShareFile } from '../utils/pngShare';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
 import { BeautyContentsDialog } from '../components/share/BeautyShareContents';
-import type { BeautyShareSelection } from '../utils/beautyShareContents';
+import { presetSelectionAnalytics, type BeautyShareSelection } from '../utils/beautyShareContents';
 import { hasBeautyReceiveRequest,hasBeautyLibraryRequest } from '../utils/beautyNavigation';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { getReducedBlurPreference, setReducedBlurPreference, useReducedBlur } from '../utils/blurPolicy';
@@ -349,6 +349,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
 
             const result = await shareOrDownloadBlob({ blob, fileName, shareTitle: title, card: { kind: 'appearance', title: preset?.name || '外观预设' } });
             if (result === 'cancelled') return;
+            trackEvent('按内容导出外观预设', presetSelectionAnalytics({ type: 'sully_appearance_preset', ...preset }, selection, 'share'));
             addToast(result === 'shared' ? '已打开预设分享面板' : '预设已导出', 'success');
         } catch (e: any) {
             addToast(e.message || '导出失败', 'error');
@@ -502,6 +503,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                         if (picking.mode === 'share') return handleExport(picking.preset.id, selection);
                         await onApply(picking.preset.id, selection);
                         trackEvent('应用已保存外观预设');
+                        trackEvent('按内容应用外观预设', presetSelectionAnalytics({ type: 'sully_appearance_preset', ...picking.preset }, selection, 'apply'));
                     }}
                 />
             )}

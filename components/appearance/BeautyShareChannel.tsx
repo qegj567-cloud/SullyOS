@@ -41,7 +41,7 @@ import {readLibraryDecorations,deleteLibraryDecoration,replaceReceivedDecoration
 import BeautySharePanel from '../share/BeautySharePanel';
 import BeautyPresetPicker from '../share/BeautyPresetPicker';
 import BeautyShareContents,{BeautyContentsDialog} from '../share/BeautyShareContents';
-import {selectBeautyShareContents,type BeautyShareSelection} from '../../utils/beautyShareContents';
+import {presetSelectionAnalytics,selectBeautyShareContents,type BeautyShareSelection} from '../../utils/beautyShareContents';
 import { BeautyRepoLibrary } from '../share/BeautyRepoInvitation';
 import {useBeautyUpdateHints} from '../../hooks/useBeautyUpdateHints';
 import BeautyWardrobe, { type WardrobeEntry } from './BeautyWardrobe';
@@ -212,7 +212,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
       if(!css?.trim())throw Error('这份装扮没有可单独复制的 CSS，请使用文件或图片分享');
       await navigator.clipboard.writeText(stampBeautyCss(css,{...publicOrigin,name:entry.name,category,...(category==='date'||category==='story'?{readingPreset:preset.parts[category]?.preset}:{})}));setNotice('已复制带署名的 CSS（仅样式，完整素材请用文件分享）');trackBeauty('share','css');return;
     }
-    if(entry.kind==='appearance'){const {default:JSZip}=await import('jszip');const zip=await JSZip.loadAsync(await onExport(entry.id));const presetFile=zip.file('preset.json');if(!presetFile)throw Error('主题文件缺少预设信息');const data=selectBeautyShareContents(JSON.parse(await presetFile.async('string')),selection);zip.file('preset.json',JSON.stringify({...data,beautyOrigin:publicOrigin}));content=await zip.generateAsync({type:'blob'});extension='.zip';}
+    if(entry.kind==='appearance'){const {default:JSZip}=await import('jszip');const zip=await JSZip.loadAsync(await onExport(entry.id));const presetFile=zip.file('preset.json');if(!presetFile)throw Error('主题文件缺少预设信息');const data=selectBeautyShareContents(JSON.parse(await presetFile.async('string')),selection);zip.file('preset.json',JSON.stringify({...data,beautyOrigin:publicOrigin}));content=await zip.generateAsync({type:'blob'});extension='.zip';trackEvent('按内容导出外观预设',presetSelectionAnalytics(presetPack(entry.id),selection,'share'));}
     else content=JSON.stringify({...await portableDecoration(validateDecoration(selectBeautyShareContents(await entry.read(),selection))),beautyOrigin:publicOrigin},null,2);
     trackBeauty('share',image?'image':'file');
     await shareOrDownloadBlob({blob:typeof content==='string'?new Blob([content],{type:'application/json'}):content,fileName:safeShareFileName(entry.name)+extension,...(image?{card:{kind:entry.kind==='appearance'?'appearance' as const:'chat-decoration' as const,title:entry.name,author:credit,restrictions:origin.allowRemix===false?'禁止二改':undefined}}:{})});
@@ -329,7 +329,9 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     setApplying(true); onBusyChange(true); setApplyError('');
     try {
       if (received.kind === 'appearance') {
+        const pack=presetPack(received.id);
         await applyAppearancePreset(received.id,applySelection);
+        trackEvent('按内容应用外观预设',presetSelectionAnalytics(pack,applySelection,'apply'));
         onApplied?.();
         closeApp();
       } else if(received.preset.parts.collaboration){

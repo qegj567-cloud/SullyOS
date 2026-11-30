@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {beautyShareContents,mergeAppliedTheme,selectBeautyShareContents} from './beautyShareContents';
+import {beautyShareContents,mergeAppliedTheme,presetSelectionAnalytics,selectBeautyShareContents} from './beautyShareContents';
 const pack={type:'sully_appearance_preset',version:1,name:'作品',theme:{wallpaper:'image',chatSound:{src:'personal-sound'},chatDefaultBubbleStyle:'b1',chatChromeCustomCss:'/* @sully-sound {"src":"personal"} */ .header{color:red} /* @sully-sound {"src":"second"} */'},chatThemes:[{id:'b1',name:'蓝'},{id:'b2',name:'粉'}]};
 it('keeps all supported contents by default and exposes what will be shared',()=>{
  expect(selectBeautyShareContents(pack)).toEqual(pack);expect(beautyShareContents(pack).map(x=>x.key)).toEqual(['theme','desktop','css','layout','bubbles','sound']);
@@ -119,4 +119,14 @@ it('keeps unticked chat parts from the local theme, splitting marked CSS blocks'
  // 本机提示音写在白框正文里：正文换成预设的，提示音仍是本机那个
  const embedded={...local(),chatSound:undefined,chatChromeCustomCss:'/* @sully-sound {"src":"local-embedded"} */ .header{}'};
  expect(mergeAppliedTheme(preset,embedded,{sound:false}).chatSound.src).toBe('local-embedded');
+});
+it('reports only fixed labels about the selection, never preset contents',()=>{
+ const value=desktopPack();
+ expect(presetSelectionAnalytics(value,{},'apply')).toEqual({范围:'全部',桌面布局与组件:'换成预设的'});
+ expect(presetSelectionAnalytics(value,{desktop:false},'apply')).toEqual({范围:'部分',桌面布局与组件:'保留本机的'});
+ expect(presetSelectionAnalytics(value,{photos:false},'apply')).toEqual({范围:'部分',桌面布局与组件:'换成预设的'});
+ // 分享方向照片本来就默认不带，不勾它不算「部分」
+ expect(presetSelectionAnalytics(value,{},'share')).toEqual({范围:'全部',照片:'不带'});
+ expect(presetSelectionAnalytics(value,{photos:true,widgetCss:false},'share')).toEqual({范围:'部分',照片:'带'});
+ expect(presetSelectionAnalytics(pack,{},'share')).toEqual({范围:'全部',照片:'没有照片'});
 });

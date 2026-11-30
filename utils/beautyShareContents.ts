@@ -91,6 +91,17 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
   return pack;
 }
 /**
+ * 「按内容应用外观预设」「按内容导出外观预设」的统计属性，取值都是这里写死的字面量。
+ * 只报有没有取消过勾选、桌面这一项换没换、照片带没带；勾了哪些别的、预设里是什么都不出去。
+ */
+export function presetSelectionAnalytics(value:unknown,selection:BeautyShareSelection,mode:'apply'|'share'):Record<string,string> {
+  const contents=beautyShareContents(value),off=(key:string)=>selection[key]===false;
+  const partial=contents.some(item=>!item.required&&!(mode==='share'&&item.optIn)&&off(item.key));
+  if(mode==='apply')return {范围:partial?'部分':'全部',桌面布局与组件:off('desktop')?'保留本机的':'换成预设的'};
+  const photos=contents.some(item=>item.key==='photos');
+  return {范围:partial?'部分':'全部',照片:!photos?'没有照片':selection.photos===true&&!off('desktop')?'带':'不带'};
+}
+/**
  * 应用外观预设时算出最终主题：勾选的部分用预设的，取消勾选的部分保留本机现有的。
  * 预设里本来就没有的部分不在勾选项里，照旧跟着预设整份替换。
  * 自制组件模板是本机的模板库，只往里加（同 id 的换成预设里的），应用预设不会删掉本机已有的模板。
