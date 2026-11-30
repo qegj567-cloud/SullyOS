@@ -283,6 +283,8 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 
 ### 客户端直连的服务
 
+群聊小游戏沿用成员的对话 API、人设、群聊场景世界书和记忆召回。画手收到谜底，暗选的成员各自只收到自己的回合；「谁最懂 TA」揭晓时由主角读猜测并评选。角色猜画只向已配置并开启的独立识图 API 发送渲染好的 PNG 和固定猜词说明。用户不启用识图时可以自己猜画。游戏没有独立后端，服务商侧按原 API 的留存方式处理。
+
 | 服务 | 触发 | 带了什么 | 位置 |
 |---|---|---|---|
 | ElevenLabs、Fish Audio（原生包普通合成） | 用户配置语音后 | 文本、Key | `utils/elevenLabsTts.ts:304-326`，`utils/fishAudioTts.ts:356-359` |

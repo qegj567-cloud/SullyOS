@@ -2,6 +2,8 @@
 
 双通道 APK 的两个 Vite 产物分别放在壳工程的 `app/src/main/assets/public/` 和 `public/canary/`。每次发布都从干净的两份构建产物准备输入。
 
+两通道共用一个原生清单。自定义打包流程在 Gradle 构建前运行 `scripts/sync-android-microphone.ps1 -WrapperRoot <安卓壳目录>`，为 WebView 录音声明 `RECORD_AUDIO` 和 `MODIFY_AUDIO_SETTINGS`。
+
 将本目录的 `channel-assets.gradle` 复制到壳工程的 `android/app/`，在应用模块的 `build.gradle` 末尾加入 `apply from: 'channel-assets.gradle'`。这个脚本接管默认的 `src/main/assets` 输入。Gradle 为每个变体单独生成打包目录，保留原始输入供校验。
 
 将 `main/java` 下的 `ChannelAssetRoutes.java` 复制到壳工程对应包，在 `MainActivity.onCreate` 调用 `super.onCreate(savedInstanceState)` 之前注册：

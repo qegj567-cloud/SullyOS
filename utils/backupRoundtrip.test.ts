@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import JSZip from 'jszip';
 import { DB, openDB } from './db';
+import { saveGroupGameRecap } from './groupChat/gameRecap';
+import { importChatRecordText, readChatRecordPage } from './chatRecordManagement';
+import { formatChatTextExport } from './chatTextExport';
 import { putImageBlob, dataUrlToBlob, getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
 import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, BLOBS_INDEX_FILE } from './backupBlobs';
 import { encodeVectorsForBackup, encodeVectorsForBackupChunked, MemoryVectorDB } from './memoryPalace/db';
@@ -74,6 +77,42 @@ function vecValues(v: any): number[] {
 }
 
 describe('v2 真实链路：分片 → 组装 → importFullData', () => {
+    it('群游戏战报只发一次，画稿和可读结果随群消息恢复', async () => {
+        const groupId = 'drawing-table';
+        const recap = { text: '你画我猜：猜中的是小雨，谜底是帽子。', html: '<svg viewBox="0 0 30 20"><path d="M2 14 Q15 1 28 14" /></svg>' };
+        const send = () => saveGroupGameRecap(groupId, 'round-1', recap);
+        const [first, second] = await Promise.all([send(), send()]);
+        expect(first).toBe(second);
+        const zip = new FakeZip();
+        const manifest = await writeV2Backup(zip, await DB.exportFullData() as any);
+        await seedStore('messages', []);
+        await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
+        await send();
+        const rows = await DB.getGroupMessages(groupId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ role: 'user', type: 'html_card', content: recap.text,
+            metadata: { groupGameRecap: true, htmlTextPreview: recap.text, htmlSource: recap.html } });
+        expect(await DB.getGroupMessages('other-group')).toEqual([]);
+        const page = await readChatRecordPage({ id: groupId, group: true });
+        const transcript = formatChatTextExport(page.messages);
+        expect(transcript).toContain(recap.text);
+        expect(transcript).not.toContain('<svg');
+        await importChatRecordText({ id: 'other-group', group: true }, transcript);
+        expect(await DB.getGroupMessages('other-group')).toMatchObject([{ type: 'text', content: recap.text }]);
+    });
+    it('群聊原消息日期随话题盒和已送达的私聊卡恢复', async () => {
+        const box = { id: 'topic', groupId: 'g', sourceDateRange: '2025-12-31 至 2026-01-01', title: '跨年夜', summary: '一起守岁。' };
+        await seedStore('groups', [{ id: 'g', name: '朋友群', members: ['a'], topicBoxes: [box] }]);
+        await seedStore('messages', [{ id: 901, charId: 'a', type: 'group_topic_card', role: 'system', content: box.summary, metadata: { groupTopicBox: box } }]);
+        const zip = new FakeZip();
+        const manifest = await writeV2Backup(zip, await DB.exportFullData() as any);
+        await seedStore('groups', []);
+        await seedStore('messages', []);
+        await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
+        expect((await DB.getGroups())[0].topicBoxes).toEqual([box]);
+        expect((await DB.getMessageById(901))?.metadata?.groupTopicBox).toEqual(box);
+        await seedStore('groups', []);
+    });
     it('restored default home preferences cannot be resurrected by an older storage mirror',async()=>{
         localStorage.setItem('sully-home3d-quality','eco');
         await DB.importFullData({assets:[{id:'ls_mirror_v1',data:{savedAt:1,data:{'sully-home3d-quality':'eco',os_theme:'keep'}}}],home3DLocal:{}} as any);

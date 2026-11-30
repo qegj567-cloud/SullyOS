@@ -97,7 +97,7 @@ function summarizeGroupMsgContent(m: Message): string {
         case 'score_card': return '[评分卡]';
         case 'music_card': return '[分享音乐]';
         case 'mcd_card': return '[麦当劳点餐]';
-        case 'html_card': return '[HTML卡片]';
+        case 'html_card': return meta.groupGameRecap ? String(m.content || '').slice(0, GROUP_MSG_TEXT_CAP) : '[HTML卡片]';
         case 'news_card': return '[新闻卡片]';
         case 'trpg_card': return `[TRPG游戏片段${meta.trpg?.gameTitle ? '：《' + meta.trpg.gameTitle + '》' : ''}]`;
         case 'novel_card': return `[笔友会小说章节${meta.novel?.bookTitle ? '：《' + meta.novel.bookTitle + '》' : ''}]`;
