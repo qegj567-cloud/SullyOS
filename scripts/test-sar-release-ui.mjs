@@ -29,7 +29,7 @@ try {
         await page.evaluate(() => {
             localStorage.setItem('sullyos_update_20261119_help_stickers_seen','1');
             localStorage.setItem('sullyos_update_20261115_amsg2_seen','1');
-            localStorage.setItem('sullyos_update_20261115_support_seen','1');
+            localStorage.setItem('sullyos_update_20261201_receipts_seen','1');
             localStorage.removeItem('sullyos_update_2026_09_11_sar_seen');
         });
         await page.goto(`${base}/test/fixtures/sar-release.html?queue`);

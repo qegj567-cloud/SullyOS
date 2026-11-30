@@ -1,0 +1,14 @@
+/* Native dialogs are positioned in the viewport, outside the phone's layout. */
+dialog.support-safe-dialog {
+    --dialog-top: calc(var(--chrome-top, var(--safe-top, 0px)) + 8px);
+    --dialog-bottom: calc(var(--safe-bottom, 0px) + 8px);
+    --dialog-viewport: min(100dvh, var(--app-visible-height, 100dvh));
+    --dialog-height: calc(var(--dialog-viewport) - var(--dialog-top) - var(--dialog-bottom));
+    position: fixed;
+    inset: var(--dialog-top) env(safe-area-inset-right, 0px)
+        calc(100dvh - var(--dialog-viewport) + var(--dialog-bottom)) env(safe-area-inset-left, 0px);
+    margin: auto;
+    max-height: var(--dialog-height);
+    max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 16px);
+}
+body.ios-keyboard-open dialog.support-safe-dialog { --dialog-bottom: 8px; }
