@@ -1,0 +1,48 @@
+/**
+ * iOS 安装包外壳的回归守卫：键盘、状态栏、选音频文件。三处都在模拟器上踩过坑，取舍见 docs/ios-package.md。
+ *
+ * - 键盘：Keyboard.resize 必须是 native。body 模式只改 body 高度，被 CSS 的 min-height 撑回去，
+ *   网页可视区也不变矮，输入框整个压在键盘下面。
+ * - 状态栏：iOS 包按全屏 PWA 处理，保留系统状态栏、应用自带的那条默认隐藏。
+ * - 选音频：iOS 文件选择器只认 audio/* 时音频文件全部置灰，必须写明扩展名。
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true }));
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+
+describe('iOS 安装包外壳', () => {
+    it('键盘弹出时整个网页窗口缩短', () => {
+        const config = JSON.parse(readFileSync(join(root, 'capacitor.config.json'), 'utf8'));
+        expect(config.plugins.Keyboard.resize).toBe('native');
+    });
+
+    it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {
+        const { isIOSStandaloneWebApp, resolveStatusBarMode, isStatusBarHidden } = await import('./iosStandalone');
+        expect(isIOSStandaloneWebApp()).toBe(true);
+        expect(resolveStatusBarMode()).toBe('hidden');
+        expect(isStatusBarHidden()).toBe(true);
+        // 用户显式选过的照旧
+        expect(resolveStatusBarMode('standard')).toBe('standard');
+    });
+
+    it('选音频文件写明扩展名，不单用 audio/*', async () => {
+        const { AUDIO_FILE_ACCEPT } = await import('./localMusic');
+        for (const ext of ['.mp3', '.m4a', '.aac', '.wav', '.flac']) expect(AUDIO_FILE_ACCEPT.split(',')).toContain(ext);
+
+        const offenders: string[] = [];
+        const walk = (dir: string) => {
+            for (const name of readdirSync(dir)) {
+                const path = join(dir, name);
+                if (statSync(path).isDirectory()) walk(path);
+                else if (/\.tsx?$/.test(name) && /accept=["']audio\/\*["']/.test(readFileSync(path, 'utf8'))) offenders.push(path);
+            }
+        };
+        for (const dir of ['apps', 'components']) walk(join(root, dir));
+        expect(offenders).toEqual([]);
+    });
+});

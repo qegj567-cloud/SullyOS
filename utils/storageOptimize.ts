@@ -468,6 +468,8 @@ export async function optimizeResourceStorage(
                 for (let i = 0; i < beforeFields.length; i++) {
                     if (beforeFields[i] !== afterFields[i]) { changed = true; await tallyPair(beforeFields[i], afterFields[i]); }
                 }
+                // 内嵌字体收进了字体库（不是图片，不记进图片的账），预设也要写回，不然下次还是整份字体。
+                if (preset.theme.customFont !== migrated.theme.customFont) changed = true;
                 if (changed) { await writeRow(() => DB.saveAsset(a.id, JSON.stringify(migrated))); await yieldMain(); }
             } else if (a.id === 'spark_social_profile') {
                 // 社交主页的个人资料 JSON，图只有 avatar 一个字段。

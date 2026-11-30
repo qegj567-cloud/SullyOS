@@ -102,6 +102,8 @@ import {
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '../utils/apiConfigNormalize';
 import { configFromPreset, findActivePresetId, presetDiffersFromConfig, type PresetSwitchPatch } from '../utils/apiPresetSwitch';
 import type { APIConfig, TtsProvider, SttProvider } from '../types';
+import { AppID } from '../types';
+import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import {
     STT_PROVIDER_OPTIONS,
       isSttProviderConfigured,
@@ -621,6 +623,7 @@ const Settings: React.FC = () => {
       characters, characterGroups, groups, userProfile,
       cloudBackupConfig, updateCloudBackupConfig,
       cloudBackupToWebDAV, cloudRestoreFromWebDAV, listCloudBackups,
+      openApp,
   } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   
@@ -2779,7 +2782,10 @@ const Settings: React.FC = () => {
             </>}
             </SettingsTabs>
             {/* 以下本地、云端共用：存储占用、网页缓存、提醒与维护 */}
-            <StorageUsagePanel />
+            <StorageUsagePanel onManageFonts={() => {
+                appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
+                openApp(AppID.Appearance);
+            }} />
             <WebCacheControl />
             {/* 备份提醒频率：糯米机数据只在本机，隔 N 天没导出会弹一次提醒 */}
             <div className="mb-4 p-3.5 bg-gradient-to-br from-rose-50 to-orange-50 border border-rose-100 rounded-xl">

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
 import { readShareText } from '../../utils/pngShare';
 import { shareOrDownloadFile } from '../../utils/shareExport';
+import { AUDIO_FILE_ACCEPT } from '../../utils/localMusic';
 import {
     BUILTIN_SOUNDS,
     WhiteboxSound,
@@ -170,7 +171,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
             <div>
                 <div className="mb-2 text-[11px] font-bold text-slate-500">自定义 <span className="font-normal text-slate-400">· 上传音频（≤200KB）或填直链</span></div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={handleUpload} />
+                    <input ref={fileRef} type="file" accept={AUDIO_FILE_ACCEPT} className="hidden" onChange={handleUpload} />
                     <button
                         onClick={() => fileRef.current?.click()}
                         disabled={busy}
