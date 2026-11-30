@@ -2939,6 +2939,9 @@ export interface CharacterProfile {
   userPersona?: import('./utils/userPersona').CharacterUserPersona;
   /** Local default for this character's dialogue; absent means follow Settings. Never shared in cards. */
   dialogueApi?: DialogueApiConfig;
+  /** 应用内锁：允许这个角色上锁 / 允许主动上锁（docs/app-lock.md）。分享角色时不带。 */
+  appLockEnabled?: boolean;
+  appLockProactive?: boolean;
   id: string;
   name: string;
   avatar: string;
@@ -4247,6 +4250,7 @@ export interface FullBackupData {
     mcpLocal?: Record<string, string>;         // 通用 MCP：用户自配的服务器列表（存 localStorage）
     chatInputPreferences?: import('./utils/chatInputPreferences').ChatInputPreferences;
     usageReminderEnabled?: boolean;            // 连续使用提醒开关（见 docs/in-use-notices.md）
+    appLockSettings?: import('./utils/appLock').AppLockSettings; // 应用内锁的可锁名单；当前的锁是设备状态，不进备份（见 docs/app-lock.md）
     beautyPreferences?: import('./utils/beautyPreferencesBackup').BeautyPreferencesBackup;
     beautyAuthorLocal?: import('./utils/beautyAuthorBackup').BeautyAuthorBackup; // 仅个人完整备份，公开美化包不携带
     desktopSkinLocal?: Record<string, string>; // 桌面皮肤偏好：电子宠物/手游风的界面配色 + 看板 banner（存 localStorage；看板图令牌导出时解析为 data URL）

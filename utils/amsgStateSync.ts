@@ -48,6 +48,7 @@ import { readStoredMainApi, readStoredMemoryLightLlm, resolveGlobalMainApi } fro
 import { trackEvent } from './analytics';
 import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
 import { DB } from './db';
+import { APP_LOCKS_CHANGED_EVENT } from './appLock';
 import { allSpaceCharacters } from './userSpaceCloudSettings';
 
 /** 失败重试的退避起点，逐次翻倍（30s → 60s → 120s）。 */
@@ -245,6 +246,28 @@ export const markAmsgStateDirtyForAll = (scope: {
     });
   }
 };
+
+/**
+ * 应用内锁或可锁名单变了。它们存在 localStorage、不经 updateCharacter，得自己打脏：fire_pack 里
+ * 烤着跟名单走的教学和锁的原始数据，不刷的话角色到点看到的还是旧锁（docs/app-lock.md）。
+ * 只动开了 appLockEnabled 的角色，没开的包里本来就没有这两样。角色开关本身走 updateCharacter，那里已经打脏。
+ */
+const onAppLocksChanged = async () => {
+  try {
+    const [characters, userProfile, groups] = await Promise.all([DB.getAllCharacters(), DB.getUserProfile(), DB.getGroups()]);
+    if (!userProfile) return;
+    const targets = characters.filter((char) => char.appLockEnabled === true);
+    if (targets.length === 0) return;
+    // 不在 React 里，同推送路径从本机设置读实时配置：缺了它重打的模板会少掉工具说明。
+    const { loadRealtimeConfigFromLocalStorage } = await import('./activeMsgRuntime');
+    const realtimeConfig = loadRealtimeConfigFromLocalStorage();
+    for (const char of targets) markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
+  } catch (error) {
+    console.warn(`${HEADER} 应用内锁变化后没能给云端快照打脏`, error);
+  }
+};
+// 只听本页的写入，不听 storage 事件：写锁的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
+if (typeof window !== 'undefined') window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
 
 /**
  * 把没传上去的快照放回待传队列。

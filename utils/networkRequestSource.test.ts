@@ -4,6 +4,7 @@ import {
     extractCallerHint,
     identifyApplicationErrorSource,
     identifyNetworkRequestSource,
+    buildIdentityErrorAdvice,
     readConfiguredEndpointsSnapshot,
     redactRelayTokensInText,
     sanitizeUrlForLog,
@@ -624,5 +625,42 @@ describe('SystemLog 组装与关键排障守卫', () => {
 
         const amsgCapProbe = identifyNetworkRequestSource({ url: 'https://sullyos-amsg.louis810.workers.dev/capabilities', method: 'GET', endpoints: baseEndpoints });
         expect(shouldLogHttpStatusError({ status: 404, identity: amsgCapProbe, method: 'GET' })).toBe(false);
+    });
+});
+
+// iOS 安装包里没有浏览器，传了 isIosPackage 的影响范围和切后台提示不能再提浏览器。
+describe('iOS 安装包的来源提示', () => {
+    const urls = [
+        'https://amsg-relay.friedsully.com/t/abcdefghijklmnopqrstuvwxyz/sullyos-amsg.louis810.workers.dev/instant-chat',
+        'https://sullyos-amsg.louis810.workers.dev/client-state',
+        'https://mcp.amap.com/sse',
+    ];
+
+    it('中转、直连 Worker、直连 MCP 三条影响范围不提浏览器，不传参数时照旧', () => {
+        for (const url of urls) {
+            const ios = identifyNetworkRequestSource({ url, method: 'POST', endpoints: baseEndpoints, isIosPackage: true });
+            const web = identifyNetworkRequestSource({ url, method: 'POST', endpoints: baseEndpoints });
+            expect(ios.impactHint).toContain('应用');
+            expect(ios.impactHint).not.toMatch(/浏览器|扩展|无痕/);
+            expect(web.impactHint).toContain('浏览器');
+            expect(ios.impactHint?.replace('应用', '浏览器')).toBe(web.impactHint);
+        }
+    });
+
+    it('切后台断连的建议不提浏览器', () => {
+        const identity = identifyNetworkRequestSource({ url: urls[1], endpoints: baseEndpoints, isIosPackage: true });
+        const ios = buildIdentityErrorAdvice({ identity, failureKind: 'blocked', backgroundedDuringRequest: true, isIosPackage: true });
+        expect(ios?.action).not.toMatch(/浏览器|扩展|无痕/);
+        expect(buildIdentityErrorAdvice({ identity, failureKind: 'blocked', backgroundedDuringRequest: true })?.action)
+            .toBe('移动端浏览器进入后台或锁屏时会切断进行中的请求，请保持页面在前台重试一次。');
+    });
+
+    it('经 buildFetchFailureSystemLog 自行识别来源时也带上参数', () => {
+        const { log } = buildFetchFailureSystemLog({
+            url: urls[2], method: 'POST', error: new TypeError('Failed to fetch'), startedAtPerf: 0,
+            endpoints: baseEndpoints, online: true, pageOrigin: 'https://sullyos.example.com', pageProtocol: 'https:',
+            perf: { getEntriesByName: () => [] }, isIosPackage: true,
+        });
+        expect(`${log.detail}\n${log.advice?.action ?? ''}`).not.toMatch(/浏览器|无痕/);
     });
 });

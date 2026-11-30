@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30529,
-  "versionName": "3.5.29",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.29/SullyOS-Android-v3.5.29.apk",
-  "sha256": "e77d45f5f3e33661e8a908c36f6b8ff3b8840c5247063cf52c8966330abef4b8",
-  "sizeBytes": 204824231,
-  "publishedAt": "2026-11-29T17:19:00Z",
+  "versionCode": 30530,
+  "versionName": "3.5.30",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.30/SullyOS-Android-v3.5.30.apk",
+  "sha256": "6c16a16d0faf8ce5f36ea226ca8851d6046d7d9a77c76c3aa6d93e2b2440b163",
+  "sizeBytes": 204836480,
+  "publishedAt": "2026-11-29T18:35:39Z",
   "releaseNotes": [
-    "图书馆批注可以编辑、删除，并与读书动态联动。模型选择和 API 预设操作也有改进。",
-    "金丝雀：更新同行陪伴、私聊语音条和语音转发。",
+    "正式版和金丝雀同步更新：改进 API 配置输入，防止浏览器自动填入 API 凭据。",
+    "使用悬浮球快捷入口时，可以在当前页面上方打开相应设置面板。",
     "沿用原签名，可在 App 内覆盖升级，无需卸载。"
   ]
 }

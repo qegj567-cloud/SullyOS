@@ -62,6 +62,11 @@ import { announceScheduleChanges, applyAssistantScheduleChanges } from './schedu
 import { isBlobRef } from './blobRef';
 import { consumeSARChatSurfaceChunk, type SARModuleSurfaceMeta } from './vrWorld/sarModuleRuntime';
 import { stripLeakedSourceTags } from './sanitize';
+import { INSTALLED_APPS } from '../constants';
+import { listLockableApps, type AppLockExecResult } from './appLock';
+import { applyAppLockDirectives } from './appLockActions';
+import { trackAppLockResults } from './appLockAnalytics';
+import { extractAppLockDirectives, formatAppLockTag, type AppLockKind } from './appLockParse';
 import {consumeFriendFeedMainReply} from './friendFeedMain';
 import {consumeHomeVisitReply} from './homeVisitReply';
 import { buildDuplicateToolMessage, buildToolResultMessage, neverRan, toolCallFingerprint, type ToolCallRecord } from './agenticToolFeedback';
@@ -342,6 +347,9 @@ export type PostProcessDirective =
     | { type: 'transfer_return' }
     | { type: 'add_event'; title: string; date: string }
     | { type: 'change_schedule'; time: string; activity: string }
+    // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
+    | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
+    | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
     | { type: 'schedule_message'; time: string; text: string }
     // song 是主动消息 2.0 的定时路径后补的「角色说的是哪首歌」（见 chatParser 的
     // FrozenMusicSong）；标签里只有歌单名带不动它，所以单独走 directive 字段。
@@ -402,6 +410,12 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 break;
             case 'schedule_message':
                 parts.push(`[schedule_message | ${d.time} | fixed | ${d.text}]`);
+                break;
+            case 'app_lock':
+                parts.push(formatAppLockTag({ op: 'lock', kind: d.kind, target: d.target, minutes: d.minutes, note: d.note }));
+                break;
+            case 'app_unlock':
+                parts.push(formatAppLockTag({ op: 'unlock', kind: d.kind, target: d.target }));
                 break;
             case 'music_action': {
                 const tail = d.args && d.args.length > 0 ? `|${d.args.join('|')}` : '';
@@ -1292,6 +1306,9 @@ export async function applyAssistantPostProcessing(
      * isLastRound 决定这一轮没话时补不补一句。
      */
     const processRoundText = async (roundThinkingChain: string | null, isLastRound: boolean): Promise<void> => {
+        // 应用锁排在这一轮所有副作用的最前面：下面的小红书卡片也带继承标记、先于正文落库，
+        // 锁排在它后面的话，卡片落库后中断，重试会当成副作用已跑完、不再重放，锁就丢了。
+        aiContent = await replyStep(async () => consumeAppLocks(aiContent));
         // 只给云端回放的空回复兜底用（见 Step 6）。
         const recallMatch = aiContent.match(/\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/);
         const searchMatch = aiContent.match(/\[\[SEARCH:\s*(.+?)\]\]/);
@@ -1854,6 +1871,41 @@ export async function applyAssistantPostProcessing(
     const traceDroppedDiary = (reason: 'duplicate-limit' | 'request-failed', chars: number): void => {
         console.warn('[PostProcess] 跨轮的长日记没写完就收尾了，这篇没写成', reason);
         appendInstantTraceEntry({ ts: new Date().toISOString(), event: 'diary-carry-dropped', charId: char.id, reason, chars });
+    };
+
+    /**
+     * 应用内锁和转账、改日程一样在每一轮的副作用阶段当场执行、排在这一轮的气泡前面：主动消息重试的前提是
+     * 「留下过任何一条消息就说明副作用整段跑完了」（activeMsgRuntime.prepareInboxRetry）。
+     * 锁的是这个聊天窗口自己时，界面会立刻换成遮罩页、卸载聊天组件；生成闭包照样跑完
+     * （ReplyRun 只在用户点停止时中止），后面的气泡在遮罩页后面照常落库、计未读。
+     *
+     * 每一轮都用这句话说出口的时刻 utteranceAt 计到期，不像改日程那样后几轮改用「现在」：
+     * 锁要幂等，同一条消息重放、回连后几轮照抄同一个标签，算出的到期时刻相同，
+     * executeAppLockDirective 按 duplicate 跳过，不重新计时也不多写系统提示。
+     */
+    const consumeAppLocks = async (text: string): Promise<string> => {
+        const { cleanedText, directives: found, malformedCount } = extractAppLockDirectives(text);
+        let results: AppLockExecResult[] = [];
+        if (found.length > 0) {
+            const characters = await replyStep(async () => DB.getAllCharacters());
+            results = await replyStep(async () => applyAppLockDirectives({
+                char,
+                directives: found,
+                messageTime: utteranceAt.getTime(),
+                characters,
+                lockableApps: listLockableApps(INSTALLED_APPS),
+                metadata: mcdInheritMeta,
+            }));
+        }
+        trackAppLockResults({
+            directives: found,
+            results,
+            // 云端回复带 skipSecondPassLLM 进来（activeMsgRuntime），本地生成和本地离开后消息都不带。
+            fromCloud: !!skipSecondPassLLM,
+            // 没开应用锁的角色不会被教这套写法，它的残缺标签多半是叙述里碰巧带了「上锁」之类的词，不算丢弃。
+            malformedCount: char.appLockEnabled ? malformedCount : 0,
+        });
+        return cleanedText;
     };
 
     const loopMessages: any[] = [...fullMessages];

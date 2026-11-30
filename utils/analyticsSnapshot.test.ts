@@ -43,6 +43,7 @@ import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY } from './vrWorld/
 import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
+import { APP_LOCK_SETTINGS_KEY } from './appLock';
 
 /**
  * 毒药串：每一条都放进某个用户可填字段里。它们只要出现在上报里就是泄漏。
@@ -231,6 +232,21 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         localStorage.setItem(USER_LOCATION_STORAGE_KEY, JSON.stringify({ enabled: POISON.key, regions: [], provider: POISON.url }));
         const flags = collectFeatureFlags(poisonedSources());
         expect(flags.真实定位).toBe('读取失败'); expectNoLeak(flags);
+    });
+    it('应用锁报配置漏斗走到哪一步，不带名单里的 App 和角色', () => {
+        const stage = (characters: CharacterProfile[]) => collectFeatureFlags(poisonedSources({ characters })).应用锁;
+        const enabledChar = { ...untouchedChar('lock-a'), appLockEnabled: true } as CharacterProfile;
+        // 主动开关单独开着、总开关关着时不起作用，不算开了角色
+        const proactiveOnly = { ...untouchedChar('lock-b'), appLockProactive: true } as CharacterProfile;
+        expect(stage([proactiveOnly])).toBe('没配');
+        expect(stage([enabledChar])).toBe('开了角色名单空');
+        localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [POISON.myName], chat: false }));
+        expect(stage([proactiveOnly])).toBe('有名单没开角色');
+        expect(stage([enabledChar, proactiveOnly])).toBe('仅应要求');
+        localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [], chat: true }));
+        expect(stage([{ ...enabledChar, appLockProactive: true } as CharacterProfile])).toBe('可主动上锁');
+        localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [POISON.url, POISON.token], chat: true }));
+        expectNoLeak(collectFeatureFlags(poisonedSources({ characters: [enabledChar] })));
     });
     it('所有配置塞满密钥地址名字，上报里一个片段都不出现', () => {
         localStorage.setItem('aetheros.mcp.servers', JSON.stringify([

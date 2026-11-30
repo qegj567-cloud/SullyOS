@@ -426,3 +426,54 @@ describe('classifyLLMOutput — 日程修改走 directive 通道', () => {
   });
 });
 
+
+// 应用内锁是手机本机的状态，云端只能认出标签、转成指令随消息下发（docs/app-lock.md）。
+// 不认的话标签会被 sanitize 连 raw 剥掉，角色嘴上说「锁上了」而手机上什么都没锁。
+describe('classifyLLMOutput — 应用内锁走 directive 通道', () => {
+  it('规范标签 → app_lock / app_unlock directive，正文里不留痕', () => {
+    const r = classifyLLMOutput(
+      '小明，去睡觉。\n[[ACTION:LOCK | app | 彼方 | 45 | 明天再玩]]\n[[ACTION:UNLOCK | chat | 自己]]\n[[ACTION:UNLOCK]]',
+    );
+    expect(r.kind).toBe('finish');
+    if (r.kind !== 'finish') return;
+    expect(r.directives).toEqual([
+      { type: 'app_lock', kind: 'app', target: '彼方', minutes: 45, note: '明天再玩' },
+      { type: 'app_unlock', kind: 'chat', target: '自己' },
+      { type: 'app_unlock' },
+    ]);
+    expect(r.cleanedText).toBe('小明，去睡觉。');
+    expect(r.sanitizedBody).toBe('小明，去睡觉。');
+  });
+
+  it('掉格式的写法一样认（跟客户端共用同一份容错解析）', () => {
+    for (const raw of [
+      '【【上锁｜应用｜彼方｜４５分钟】】',
+      '[ACTION:LOCK | chat | 自己 | 30]',
+      'ACTION:LOCK | app | 彼方 | 45',
+    ]) {
+      const r = classifyLLMOutput(`好。\n${raw}`);
+      expect(r.kind).toBe('finish');
+      if (r.kind !== 'finish') continue;
+      expect(r.directives.filter((d) => d.type === 'app_lock')).toHaveLength(1);
+      expect(r.cleanedText).toBe('好。');
+    }
+  });
+
+  it('参数残缺的从正文摘掉、不出指令', () => {
+    const r = classifyLLMOutput('哼。\n[[ACTION:LOCK | app | 彼方]]');
+    expect(r.kind).toBe('finish');
+    if (r.kind !== 'finish') return;
+    expect(r.directives).toEqual([]);
+    expect(r.cleanedText).toBe('哼。');
+  });
+
+  it('只输出锁标签时 directive-only，没有可见正文', () => {
+    const r = classifyLLMOutput('[[ACTION:LOCK | chat | 自己 | 30 | 我要冷静一下]]');
+    expect(r.kind).toBe('finish');
+    if (r.kind !== 'finish') return;
+    expect(r.directives).toEqual([
+      { type: 'app_lock', kind: 'chat', target: '自己', minutes: 30, note: '我要冷静一下' },
+    ]);
+    expect(r.cleanedText).toBe('');
+  });
+});

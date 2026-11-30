@@ -197,7 +197,7 @@ const StatusBar: React.FC = () => {
           <div className="mb-2 text-[10px] font-mono text-slate-400">版本：{readCompactBuildString()}</div>
           <div className="space-y-3">
               {[...[...systemLogs.filter(l => !l.silent), ...systemLogs.filter(l => l.silent)].reduce((acc, log) => {
-                  const result = selfCheck(log);
+                  const result = selfCheck(log, IS_IOS_PACKAGE);
                   const key = result.title + '\0' + result.action;
                   const existing = acc.get(key);
                   if (existing) existing.count += 1;

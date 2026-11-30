@@ -18,6 +18,8 @@ import { formatUnknownError } from '../utils/errorSelfCheck';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import AppLockScreen from '../components/os/AppLockScreen';
+import { findAppLock, readAppLockSettings, useAppLocks } from '../utils/appLock';
 import DateSession from '../components/date/DateSession';
 import DateSettings from '../components/date/DateSettings';
 import DateEntryScreen from '../components/date/DateEntryScreen';
@@ -64,6 +66,13 @@ import {
 const DateApp: React.FC = () => {
     const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    // 联系人被锁、设置里勾了「同时拦见面」时只拦新开的见面：挂起恢复的那一场直接进 session，不经过 entry。
+    const appLocks = useAppLocks();
+    const dateLockFor = (charId: string) => readAppLockSettings().chatAlsoDate ? findAppLock(appLocks, 'chat', charId, Date.now()) : null;
+    // 遮罩页盖在选人页上，不切角色、不进 entry：到期或返回后回到选人页，要重新点一次，走完整的开场初始化。
+    const [blockedDateCharId, setBlockedDateCharId] = useState<string | null>(null);
+    const blockedDateLock = blockedDateCharId ? findAppLock(appLocks, 'chat', blockedDateCharId, Date.now()) : null;
+    useEffect(() => { if (blockedDateCharId && !blockedDateLock) setBlockedDateCharId(null); }, [blockedDateCharId, blockedDateLock]);
 
     // 从挂起恢复：对话中途走开时见面留在了内存里，打开见面就回到原来的画面（见 docs/date-leave-reminder.md）。
     // 打开见面的入口会把当前角色一起切回去，所以角色对不上的只能是别处另开了一场见面，那就不恢复。
@@ -344,6 +353,8 @@ const DateApp: React.FC = () => {
 
     // 每次进入独立记次；模型上下文仍由共享管线决定。
     const handleCharClick = (c: CharacterProfile) => {
+        // 被锁时不清 savedDateState、不开新的一场。
+        if (dateLockFor(c.id)) { setBlockedDateCharId(c.id); return; }
         setExperience(dateSessionOptions(c.dateStyleConfig));
         clearDateResumeAttempt();
         setActiveCharacterId(c.id);
@@ -895,6 +906,8 @@ const DateApp: React.FC = () => {
     };
 
     // --- Render ---
+
+    if (blockedDateLock) return <AppLockScreen lock={blockedDateLock} onBack={() => setBlockedDateCharId(null)} />;
 
     if (meetSurface === 'story' && mode === 'select' && !cameFromChat) {
         return <StoryTheater onSwitchCompanion={() => setMeetSurface('companion')} onClose={closeApp} />;

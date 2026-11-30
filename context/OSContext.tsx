@@ -105,6 +105,7 @@ import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../u
 import { autoBindLegacyStorageSlotsOnce, isSlotActivelyBoundToPreset, pickMigratedGlobalEmotionApi, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
 import { fetchLlm } from '../utils/anthropicApi';
 import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp';
+import { demoModelFetch, isDemoModelUrl } from '../utils/demoModel';
 import { getCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
 import { markBackupDone } from '../utils/backupReminder';
 import { collectSARLocalBackup, restoreSARLocalBackup } from '../utils/vrWorld/sarBackup';
@@ -120,6 +121,8 @@ import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { evaluateEmotionBackground } from '../hooks/useChatAI';
 import {HOME_SECRETS_UPDATED} from '../utils/homeSecrets';
 import { CHAT_GEN_EVENTS, setChatViewSnapshot, isEmbeddedChatVisible } from '../utils/chatGenEvents';
+import { findAppLock, readAppLocks, readAppLockSettings, subscribeAppLocks, writeAppLockSettings } from '../utils/appLock';
+import { isViewingChatWith } from '../utils/appLockChatVisibility';
 import { runLocalAwayMessages } from '../utils/awayMessage';
 import { mergePalaceFragmentsIntoMemories } from '../utils/memoryPalace/pipeline';
 import { applyLinkedArchiveDeletion, LINKED_ARCHIVE_DELETED, type LinkedArchiveDeletionDetail } from '../utils/memoryPalace/linkedArchiveDeletion';
@@ -1321,11 +1324,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const identifyFailure = () => identifyNetworkRequestSource({
               url: urlStr, method, headers: effectiveHeaders, body: sendArgs[1]?.body,
               explicitMeta: explicitMetaAtStart, ambientMeta: ambientMetaAtStart,
+              isIosPackage: IS_IOS_PACKAGE,
           });
           const localGen = isChatCompletion ? beginLocalGen({ url: urlStr, method, purpose: (explicitMetaAtStart || ambientMetaAtStart)?.purpose }) : undefined;
 
           try {
-              const modelTransport = useAndroidModelHttp(sendArgs[0], sendArgs[1], routesAtStart.apiConfig.baseUrl)
+              const modelTransport = isDemoModelUrl(urlStr) ? demoModelFetch
+                  : useAndroidModelHttp(sendArgs[0], sendArgs[1], routesAtStart.apiConfig.baseUrl)
                   ? androidModelHttp : originalFetch;
               let response = await fetchLlm(sendArgs[0], sendArgs[1], modelTransport, true);
               receivedResponseHeaders = {
@@ -1448,6 +1453,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       visibilityAtEnd,
                                       backgroundedDuringRequest: lastDocumentHiddenAt >= fetchStartedAt,
                                       caller: callerAtStart,
+                                      isIosPackage: IS_IOS_PACKAGE,
                                       responseHeadersReceived: headersSnapshot,
                                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                                   });
@@ -1606,6 +1612,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       responseHeadersReceived: receivedResponseHeaders,
                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                       advice: routeAdvice,
+                      isIosPackage: IS_IOS_PACKAGE,
                   });
                   const logId = log.id;
                   setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
@@ -1614,7 +1621,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (shouldProbeReachability(kind)) {
                       void (async () => {
                           const verdict = await probeOriginReachability(urlStr, originalFetch);
-                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method);
+                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_IOS_PACKAGE);
                           setSystemLogs(prev => prev.map(item => (
                               item.id === logId
                                   ? {
@@ -2313,8 +2320,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   // 当前聊天视图快照 → 模块级 slot（utils/chatGenEvents）。根级 ChatBroadcast 挂在
   // OSProvider 之外拿不到这两个 state，靠快照判断"用户正看着的会话不弹全局横幅"。
+  // 窗口被锁时屏幕上是遮罩页，横幅要照常出；锁的增删和到期不经过这两个 state，所以单独听一下。
   useEffect(() => {
-      setChatViewSnapshot(activeApp === AppID.Chat, activeCharacterId ?? null);
+      let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+      const sync = () => {
+          clearTimeout(expiryTimer);
+          const charId = activeCharacterId ?? null;
+          const now = Date.now();
+          const lock = activeApp === AppID.Chat && charId ? findAppLock(readAppLocks(), 'chat', charId, now) : null;
+          setChatViewSnapshot(activeApp === AppID.Chat && !lock, charId);
+          if (lock) expiryTimer = setTimeout(sync, lock.until - now + 1);
+      };
+      sync();
+      // 另一个标签页上的锁只会以 storage 事件传过来，订阅两种都听。
+      const unsubscribe = subscribeAppLocks(sync);
+      return () => { clearTimeout(expiryTimer); unsubscribe(); };
   }, [activeApp, activeCharacterId]);
   // 通话状态（含挂起到后台的通话）——主动消息流程读它来判断"是否正在通话"
   const suspendedCallRef = useRef(suspendedCall);
@@ -2361,7 +2381,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       if (cancelled) return;
                       hasNewMessage = true;
                       // Use refs for latest state (avoids stale closure & unnecessary deps)
-                      const isChattingWithThisChar = activeAppRef.current === AppID.Chat && activeCharIdScheduleRef.current === char.id;
+                      const isChattingWithThisChar = isViewingChatWith({ activeApp: activeAppRef.current, activeCharId: activeCharIdScheduleRef.current }, char.id, readAppLocks(), Date.now());
 
                       // If not chatting specifically with this char right now, mark as unread
                       if (!isChattingWithThisChar) {
@@ -2426,7 +2446,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const { charId, charName, body, nativeNotificationHandled } = (e as CustomEvent).detail as { charId: string; charName: string; body?: string; nativeNotificationHandled?: boolean };
           setLastMsgTimestamp(Date.now());
 
-          const isChattingWithThisChar = (activeAppRef.current === AppID.Chat && activeCharIdScheduleRef.current === charId) || isEmbeddedChatVisible(charId);
+          const isChattingWithThisChar = isViewingChatWith({ activeApp: activeAppRef.current, activeCharId: activeCharIdScheduleRef.current }, charId, readAppLocks(), Date.now()) || isEmbeddedChatVisible(charId);
           if (!isChattingWithThisChar) {
               const isVisible = document.visibilityState === 'visible';
               if (isVisible) {
@@ -2534,7 +2554,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const { charId, charName } = ((e as CustomEvent).detail || {}) as { charId?: string; charName?: string };
           if (!charId) return;
           setLastMsgTimestamp(Date.now());
-          const isChattingWithThisChar = (activeAppRef.current === AppID.Chat && activeCharIdScheduleRef.current === charId) || isEmbeddedChatVisible(charId);
+          const isChattingWithThisChar = isViewingChatWith({ activeApp: activeAppRef.current, activeCharId: activeCharIdScheduleRef.current }, charId, readAppLocks(), Date.now()) || isEmbeddedChatVisible(charId);
           if (!isChattingWithThisChar) {
               setUnreadMessages(prev => ({ ...prev, [charId]: (prev[charId] || 0) + 1 }));
               if (document.visibilityState === 'visible') {
@@ -3855,7 +3875,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   : 502)
               : 0);
       const route = endpoint && requestErrorAdvice(errorRoutes.current, endpoint.baseUrl, '', inferredStatus || 0, details, endpoint.model);
-      const resolvedAdvice = textErrorAdvice(title, details) ?? route;
+      const resolvedAdvice = textErrorAdvice(title, details, IS_IOS_PACKAGE) ?? route;
       setErrorDialog({ title, details, advice: resolvedAdvice });
 
       // 弹窗关闭后用户在顶部「报错自检」和设置底部仍可回看与一键复制（例如 HTTP 200 返回 HTML/无效 JSON 等未走网络报错的故障）
@@ -4418,6 +4438,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // SAR 活动室：公告/初见、双卡池及人格推演记录必须跟用户历史一起迁移。
               chatInputPreferences: (mode === 'text_only' || mode === 'full') ? loadChatInputPreferences() : undefined,
               usageReminderEnabled: (mode === 'text_only' || mode === 'full') ? isUsageReminderEnabled() : undefined,
+              appLockSettings: (mode === 'text_only' || mode === 'full') ? readAppLockSettings() : undefined,
               sarLocalState: (mode === 'text_only' || mode === 'full') ? collectSARLocalBackup() : undefined,
 
               // 推送凭据 (VAPID)
@@ -5303,6 +5324,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           restoreSARLocalBackup(data.sarLocalState, { replaceMissing: replacesPrimaryHistory });
           if (data.chatInputPreferences !== undefined) saveChatInputPreferences(data.chatInputPreferences);
           if (typeof data.usageReminderEnabled === 'boolean') setUsageReminderEnabled(data.usageReminderEnabled);
+          if (data.appLockSettings && typeof data.appLockSettings === 'object') writeAppLockSettings(data.appLockSettings);
           if (data.theme) {
               await restoreAssetsInPlace(data.theme, '系统主题');
               await updateTheme(data.theme);

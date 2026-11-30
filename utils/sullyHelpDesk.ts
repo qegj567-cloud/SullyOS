@@ -54,6 +54,7 @@ const handbookPages = handbook.split(/^## /m).slice(1).map(section => {
     return { title, aliases, capabilities: capabilityLine.replace(/^能力：/, ''), sections: sectionsOf(section, /^### /m) };
 });
 const communityTitle = 'Discord 社区规则';
+const platformRule = '设置摘要里的「当前平台」是用户此刻在用的版本。用户在 iOS 安装包时，手册写着「iOS 安装包里没有」的功能，直接说明这个安装包里没有；在网页版或安卓安装包时照常回答，不提 iOS 的差异。';
 const feedbackForum = 'Discord → SullyOS 区 →「Bug反馈与疑问咨询」';
 const joinDiscord = '答疑和官方活动都在 Discord 社区。还没加入的话，去小红书搜作者「糯糯糯糯五」，看定期发布的招募公告，按当期说明加入；这期没开放就等下次。';
 const communityPage = {
@@ -210,7 +211,7 @@ export async function askSullyHelpDesk(api: APIConfig, knowledge: ReturnType<typ
             char: { ...helpDeskCharacter, memoryPalaceInjection: '', roomPlatesInjection: '' },
             user: { name: '用户', bio: '', avatar: '' },
             layout: { deferVolatile: true }, groupOptions: { skipUserProfile: true },
-            instructions: prompt + (settings && scope.category !== 'community' ? '\n\n【本轮设置摘要】\n' + JSON.stringify(settings) : ''),
+            instructions: prompt + (settings && scope.category !== 'community' ? '\n\n' + platformRule + '\n\n【本轮设置摘要】\n' + JSON.stringify(settings) : ''),
         }, turns.messages);
         const base = normalizeLlmBaseUrl(api.baseUrl, api.apiType);
         try {

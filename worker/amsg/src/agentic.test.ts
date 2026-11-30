@@ -196,6 +196,32 @@ describe('processLLMRound — MUSIC_ACTION 冻结这次在听的那首歌', () =
   });
 });
 
+// 锁的可能是这个聊天窗口自己，必须是整条回复最后生效的一步：客户端只在最后一段重放指令。
+describe('processLLMRound — 应用内锁挂在最后一条 push', () => {
+  it('多段正文时只有最后一段带 app_lock', () => {
+    const decision = processLLMRound(
+      createFireSessionState(),
+      '不许玩了。\n去睡觉。\n[[ACTION:LOCK | app | 彼方 | 45]]',
+      build,
+    );
+    expect(decision.decision).toBe('finish');
+    if (decision.decision !== 'finish') return;
+    expect(decision.pushPayloads.map((p) => p.message)).toEqual(['不许玩了。', '去睡觉。']);
+    expect((decision.pushPayloads[0].metadata as any).directives).toBeUndefined();
+    expect((decision.pushPayloads[1].metadata as any).directives).toEqual([
+      { type: 'app_lock', kind: 'app', target: '彼方', minutes: 45 },
+    ]);
+  });
+
+  it('只写了锁标签：照其他副作用不发推送，指令交给 sideEffects 走动作结果', () => {
+    const decision = processLLMRound(createFireSessionState(), '[[ACTION:UNLOCK]]', build);
+    expect(decision.decision).toBe('skip-push');
+    if (decision.decision !== 'skip-push') return;
+    expect(decision.reason).toBe('side-effects-only');
+    expect(decision.sideEffects?.directives).toEqual([{ type: 'app_unlock' }]);
+  });
+});
+
 describe('processLLMRound — 无正文边界', () => {
   // 空正文的 push 连 banner body 都是空的：用户锁屏收到一条只有标题的空横幅、未读 +1、
   // 点进去 0 气泡。所以没正文就整条不发，副作用一起放弃，两种成因分开记进 last_skip。

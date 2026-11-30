@@ -15,6 +15,7 @@ import {
     type WorldbookScanMessage,
 } from './worldbook';
 import { shareOrDownloadFile } from './shareExport';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { hasReliableMessageTimestamp } from './storyTheaterTimeline';
 
 export type StoryApiRole = 'system' | 'user' | 'assistant';
@@ -517,11 +518,28 @@ const mergeNightScreeningBackstageAndDebts = (document: StoryTheaterPresetDocume
     };
 };
 
+/**
+ * iOS 安装包的内置默认：镜头轴停在含蓄档（M0，关键处切镜）。预设里只有镜头轴决定相处场景写到多细，
+ * 所以只动这一轴的默认值；三档都留着，照常切换。已保存的剧情快照和用户自己的预设不经过这里。
+ * 取舍见 docs/ios-package.md「内置剧情预设」。
+ */
+export const tightenNightScreeningForIosPackage = (document: StoryTheaterPresetDocument): StoryTheaterPresetDocument => ({
+    ...document,
+    prompts: document.prompts.map(prompt => {
+        if (prompt.id === 'nmj-v69-intimacy-camera-m0') return { ...prompt, enabled: true, name: prompt.name.replace('｜备选', '｜默认') };
+        if (prompt.id === 'nmj-v69-intimacy-camera-m1') return { ...prompt, enabled: false, name: prompt.name.replace('｜默认', '｜备选') };
+        if (prompt.id === 'nmj-v69-intimacy-camera-note') return { ...prompt, content: prompt.content.replace('默认 M1', '默认 M0') };
+        return prompt;
+    }),
+});
+
+const nightScreeningDocument = mergeNightScreeningBackstageAndDebts(normalizeDocument(nightScreening, '糯米鸡｜夜班放映室 V6.30'));
+
 export const BUILTIN_NIGHT_SCREENING_PRESET: StoryTheaterPreset = {
     id: 'builtin-night-screening',
     name: '糯米鸡｜夜班放映室 V6.30',
     format: 'sullyos-story-preset',
-    document: mergeNightScreeningBackstageAndDebts(normalizeDocument(nightScreening, '糯米鸡｜夜班放映室 V6.30')),
+    document: IS_IOS_PACKAGE ? tightenNightScreeningForIosPackage(nightScreeningDocument) : nightScreeningDocument,
     builtIn: true,
     createdAt: 0,
     updatedAt: 0,

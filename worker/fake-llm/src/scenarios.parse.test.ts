@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { planResponse, SIDE_EFFECT_TAGS, DATA_TAGS, type ReplyPlan } from './scenarios';
+import { planResponse, SIDE_EFFECT_TAGS, DATA_TAGS, LOCK_TAGS, type ReplyPlan } from './scenarios';
 // 下面全是 App 的真实解析代码：标签语法一改，这里跟着挂，假模型的输出就不会变成过期数据。
 import { classifyLLMOutput } from '../../amsg/src/classifier';
 import { extractTransferCommands } from '../../../utils/transferFormat';
@@ -12,6 +12,8 @@ import { ChatParser } from '../../../utils/chatParser';
 import { DB } from '../../../utils/db';
 import { readAssistantMessage, splitInlineThinking } from '../../../utils/assistantThinking';
 import { extractContent } from '../../../utils/safeApi';
+import { extractAppLockDirectives } from '../../../utils/appLockParse';
+import { buildAppLockTeaching } from '../../../utils/appLockPrompt';
 
 
 /** 两种排程标签的教学句（渲染后的样子），合集场景只认它们。 */
@@ -157,8 +159,57 @@ describe('分句与思考链', () => {
     });
 });
 
-it('DATA_TAGS 和 SIDE_EFFECT_TAGS 不重名（场景名 tag-<name> 共用一个命名空间）', () => {
-    expect(Object.keys(DATA_TAGS).filter(k => k in SIDE_EFFECT_TAGS)).toEqual([]);
+describe('应用内锁场景：目标和「教没教」都从真实教学文字里取', () => {
+    // 用真实的 buildAppLockTeaching 拼提示词：教学措辞一改，场景取不到目标，这里跟着挂。
+    const teaching = (appNames: string[], chatLockable: boolean) =>
+        buildAppLockTeaching({ proactive: false, appNames, chatLockable, maxMinutes: 1440 });
+    const lockReply = (tag: string, system: string) => (planResponse({
+        model: `fake/tag-${tag}`, messages: [{ role: 'system', content: `你是小明的朋友。${system}` }, { role: 'user', content: '帮我锁一下' }],
+    }).plan as ReplyPlan).content;
+    const full = teaching(['彼方', '音乐'], true);
+
+    it.each([
+        ['lock', { op: 'lock', kind: 'app', target: '彼方', minutes: 2, note: expect.any(String) }, 'app_lock'],
+        ['lock-chat', { op: 'lock', kind: 'chat', target: '自己', minutes: 2, note: expect.any(String) }, 'app_lock'],
+        ['unlock', { op: 'unlock' }, 'app_unlock'],
+    ])('tag-%s：客户端解析器和云端分类器都认出指令，正文不残留标签', (tag, directive, type) => {
+        const content = lockReply(tag, full);
+        const parsed = extractAppLockDirectives(content);
+        expect(parsed.directives).toEqual([directive]);
+        expect(parsed.cleanedText).not.toContain('[[');
+        expect(parsed.cleanedText.length).toBeGreaterThan(0);
+        const result = classifyLLMOutput(content);
+        expect(result.kind).toBe('finish');
+        if (result.kind !== 'finish') return;
+        expect(result.directives.map(d => d.type)).toEqual([type]);
+        expect(result.sanitizedBody).not.toContain('[[');
+    });
+
+    it('教学里没教 chat 时 tag-lock-chat 不写标签，tag-lock 照常', () => {
+        const appsOnly = teaching(['彼方'], false);
+        expect(extractAppLockDirectives(lockReply('lock-chat', appsOnly)).directives).toEqual([]);
+        expect(extractAppLockDirectives(lockReply('lock', appsOnly)).directives).toEqual([expect.objectContaining({ target: '彼方' })]);
+    });
+
+    it('名单里没有 App 时 tag-lock 不写标签', () => {
+        expect(extractAppLockDirectives(lockReply('lock', teaching([], true))).directives).toEqual([]);
+    });
+
+    it.each(Object.keys(LOCK_TAGS))('没有教学（角色没开应用锁）时 tag-%s 不写标签', tag => {
+        const content = lockReply(tag, '');
+        expect(content).not.toContain('[[');
+        expect(extractAppLockDirectives(content).directives).toEqual([]);
+    });
+
+    it('锁标签不进 side-effects 合集：会把测试的人锁在 App 或窗口外面', () => {
+        const { plan } = planResponse({ model: 'fake/side-effects', messages: [{ role: 'system', content: `${TAUGHT}${full}` }, { role: 'user', content: '在吗' }] }, 0);
+        expect(extractAppLockDirectives((plan as ReplyPlan).content).directives).toEqual([]);
+    });
+});
+
+it('DATA_TAGS、LOCK_TAGS 和 SIDE_EFFECT_TAGS 不重名（场景名 tag-<name> 共用一个命名空间）', () => {
+    const names = [...Object.keys(SIDE_EFFECT_TAGS), ...Object.keys(DATA_TAGS), ...Object.keys(LOCK_TAGS)];
+    expect(new Set(names).size).toBe(names.length);
 });
 
 it('回连那一轮之后，App 交回工具结果时给收尾正文，不再重复打标签', () => {

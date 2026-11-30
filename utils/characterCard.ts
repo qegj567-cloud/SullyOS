@@ -26,6 +26,8 @@ export const CARD_STRIPPED_FIELDS = [
   'activeMsg2Config',
   'awayMessage',             // 离开后消息：发卡人本机的提醒偏好
   'dateLeaveReminder',       // 见面离开提醒：同上
+  'appLockEnabled',          // 应用锁：允许 TA 锁收卡人的手机，要收卡人自己决定开不开
+  'appLockProactive',        // 同上：允许主动上锁
 
   // 2) 美化
   'embeddedTheme',           // CharacterExportData 上的内嵌主题（导入侧一并剥离）
