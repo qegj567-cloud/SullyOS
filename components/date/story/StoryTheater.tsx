@@ -19,7 +19,7 @@ import {
 } from '../../../utils/storyTheater';
 import StoryMaskBox from './StoryMaskBox';
 import StoryPresetMaker from './StoryPresetMaker';
-import { archiveStoryManually } from '../../../utils/storyTheaterArchive';
+import { archiveStoryManually, saveStoryTheaterPreservingArchives } from '../../../utils/storyTheaterArchive';
 import StoryTheaterEditor from './StoryTheaterEditor';
 import StoryTheaterSession from './StoryTheaterSession';
 import StoryVectorMemoryPanel from './StoryVectorMemoryPanel';
@@ -73,17 +73,17 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
 
     const saveEntry = useCallback(async (next: StoryTheaterEntry) => {
         const normalized = normalizeStoryTheater(next);
-        await DB.saveStoryTheater(normalized);
-        setEntries(current => [normalized, ...current.filter(item => item.id !== normalized.id)].sort((a, b) => b.updatedAt - a.updatedAt));
-        setActiveEntry(normalized);
+        const saved = await saveStoryTheaterPreservingArchives(normalized);
+        setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
+        setActiveEntry(saved);
         setView('session');
     }, []);
 
     const persistEntryInSession = useCallback(async (next: StoryTheaterEntry) => {
         const normalized = normalizeStoryTheater(next);
-        await DB.saveStoryTheater(normalized);
-        setActiveEntry(normalized);
-        setEntries(current => [normalized, ...current.filter(item => item.id !== normalized.id)].sort((a, b) => b.updatedAt - a.updatedAt));
+        const saved = await saveStoryTheaterPreservingArchives(normalized);
+        setActiveEntry(saved);
+        setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
     }, []);
 
     const savePreset = useCallback(async (next: StoryTheaterPreset) => {

@@ -2,6 +2,7 @@ import type { APIConfig, Message, StoryTheaterArchive, StoryTheaterEntry } from 
 import type { ApiCallMeta } from './apiCallLog';
 import { getCharNameById } from './charNameRegistry';
 import { DB, openDB } from './db';
+import { getMemoryPalaceHighWaterMark } from './memoryPalace/pipeline';
 import { extractContent, safeResponseJson } from './safeApi';
 import { describeStoryApiError, storyTheaterThreadId, makeStoryTheaterId } from './storyTheater';
 import { hasSummaryReasoningLeak } from './summaryReasoning';
@@ -81,13 +82,628 @@ const sourceKey = (entry: StoryTheaterEntry, archive: StoryTheaterArchive) => JS
 ]);
 const rowsKey = (messages: Message[]) => JSON.stringify(messages.map(message => [message.id, message.role, message.content]));
 const running = new Set<string>();
+const runningByEntry = new Map<string, number>();
+
+function acquireArchiveLock(entryId: string, key: string, duplicateKeyMessage: string): () => void {
+    if (running.has(key)) throw new Error(duplicateKeyMessage);
+    if ((runningByEntry.get(entryId) || 0) > 0) {
+        throw new Error('当前剧情正在整理事件盒，请稍候重试');
+    }
+    running.add(key);
+    runningByEntry.set(entryId, (runningByEntry.get(entryId) || 0) + 1);
+    return () => {
+        running.delete(key);
+        const next = (runningByEntry.get(entryId) || 1) - 1;
+        if (next <= 0) runningByEntry.delete(entryId);
+        else runningByEntry.set(entryId, next);
+    };
+}
+
+function storyRows(rows: Message[], threadId: string): Message[] {
+    return rows
+        .filter(row => row.charId === threadId && !row.groupId && row.metadata?.source === 'story_theater')
+        .sort((a, b) => a.id - b.id);
+}
+
+function stripArchiveFlags(row: Message): Message {
+    const { theaterArchived: _archived, theaterArchiveStrategy: _strategy, ...restMetadata } = row.metadata || {};
+    return { ...row, metadata: restMetadata };
+}
+
+export function isStoryMessageArchived(
+    message: Message,
+    entry: Pick<StoryTheaterEntry, 'writesToCharacterMemory'>,
+): boolean {
+    if (!entry.writesToCharacterMemory) return message.metadata?.theaterArchived === true;
+    const mirrorIds = message.metadata?.theaterMirrorIds as Record<string, number> | undefined;
+    const recipientIds = Object.keys(mirrorIds || {});
+    if (!mirrorIds || recipientIds.length === 0) return false;
+    return recipientIds.every(charId => {
+        const mirrorId = Number(mirrorIds[charId] || 0);
+        return mirrorId > 0 && mirrorId <= getMemoryPalaceHighWaterMark(charId);
+    });
+}
+
+export function collectStoryRelatedMessageIds(messages: Message[]): number[] {
+    const ids = new Set<number>();
+    for (const message of messages) {
+        if (Number.isFinite(message.id) && message.id > 0) ids.add(message.id);
+        const mirrorIds = Object.values((message.metadata?.theaterMirrorIds || {}) as Record<string, number>);
+        for (const rawId of mirrorIds) {
+            const numericId = Number(rawId);
+            if (Number.isFinite(numericId) && numericId > 0) ids.add(numericId);
+        }
+    }
+    return [...ids];
+}
+
+/** UI display numbering counts all summary boxes in order, matching StoryArchivePanel. */
+export function getStorySummaryBoxNumber(
+    entry: Pick<StoryTheaterEntry, 'archives'>,
+    archiveId: string,
+): number {
+    const index = entry.archives.filter(item => item.strategy === 'summary').findIndex(item => item.id === archiveId);
+    return index >= 0 ? index + 1 : 0;
+}
+
+/**
+ * Archived floors always form a contiguous prefix of the timeline.
+ * Only the overall last archive entry (when its strategy is summary) may be unpacked;
+ * unpacking an earlier box behind a newer summary or vector batch would create a gap in history.
+ */
+export function getLatestUnpackableStoryArchive(
+    entry: Pick<StoryTheaterEntry, 'writesToCharacterMemory' | 'archives'>,
+): { archive: StoryTheaterArchive; boxNumber: number } | null {
+    if (entry.writesToCharacterMemory || entry.archives.length === 0) return null;
+    const last = entry.archives[entry.archives.length - 1];
+    if (last.strategy !== 'summary') return null;
+    return {
+        archive: last,
+        boxNumber: getStorySummaryBoxNumber(entry, last.id),
+    };
+}
+
+function formatConvertedMemoryNotice(
+    archive: StoryTheaterArchive,
+    characters: Array<{ id: string; name: string }>,
+): string {
+    const convertedIds = Object.keys(archive.memoryConversions || {});
+    if (convertedIds.length === 0) return '';
+    const names = convertedIds.map(id => characters.find(item => item.id === id)?.name || getCharNameById(id) || '对应角色');
+    return `此前已转化给 ${names.join('、')} 的角色记忆仍保留在神经链接或记忆宫殿中，不会自动撤回；后续若重新转化可能产生重复记录。`;
+}
+
+export function buildUnpackStoryArchiveConfirmMessage(
+    entry: Pick<StoryTheaterEntry, 'writesToCharacterMemory' | 'archiveMode' | 'archiveStrategy' | 'archiveAfter'>,
+    archive: StoryTheaterArchive,
+    characters: Array<{ id: string; name: string }> = [],
+    restorableFloorCount?: number,
+): string {
+    const count = restorableFloorCount ?? archive.messageCount;
+    const parts = [
+        `将移除该事件盒摘要，并把 ${count} 层原文恢复为普通正文；恢复后这批原文会重新计入每次续写的上下文，也可逐层编辑、删除，或给最后一层点「换一种写法」重写。`,
+    ];
+    if (!entry.writesToCharacterMemory && entry.archiveMode !== 'manual') {
+        const threshold = Math.max(2, Math.round(entry.archiveAfter) || 40);
+        parts.push(
+            entry.archiveStrategy === 'vector'
+                ? `当前为自动向量归档：未归档达到 ${threshold} 层后，下一次推进会整理写入专属记忆并消耗 API。`
+                : `当前为自动归档：未归档达到 ${threshold} 层后，下一次推进会重新总结并消耗 1 次 API。`,
+        );
+    }
+    const memoryNotice = formatConvertedMemoryNotice(archive, characters);
+    if (memoryNotice) parts.push(memoryNotice);
+    return parts.join('\n\n');
+}
+
+export function buildDeleteArchiveTailConfirmMessage(
+    archive: StoryTheaterArchive,
+    tailFloorCount: number,
+    characters: Array<{ id: string; name: string }> = [],
+): string {
+    const parts = [
+        `将移除该事件盒摘要，并永久删除从该盒起点起至剧情末尾的全部楼层（共 ${tailFloorCount} 层）。此操作不可撤销。`,
+    ];
+    const memoryNotice = formatConvertedMemoryNotice(archive, characters);
+    if (memoryNotice) parts.push(memoryNotice);
+    return parts.join('\n\n');
+}
+
+export function buildDeleteActiveTailConfirmMessage(
+    entry: Pick<StoryTheaterEntry, 'writesToCharacterMemory'>,
+    tailFloorCount: number,
+): string {
+    return [
+        `将永久删除选中的这一层及之后的全部楼层（共 ${tailFloorCount} 层）。此操作不可撤销。`,
+        entry.writesToCharacterMemory
+            ? '尚未归档的角色陪伴记录会一并删除；已经整理进长期记忆的旧内容不受影响。'
+            : '此前已生成的事件盒或归档记忆不受影响。',
+    ].join('\n\n');
+}
+
+export type StoryMessageFloorActionState =
+    | {
+        kind: 'active';
+        tailFloorCount: number;
+        canDeleteFromHere: boolean;
+    }
+    | {
+        kind: 'latest_summary_box';
+        archive: StoryTheaterArchive;
+        boxNumber: number;
+        restorableFloorCount: number;
+        tailFloorCount: number;
+    }
+    | {
+        kind: 'trailing_orphan';
+        orphanFloorCount: number;
+    }
+    | {
+        kind: 'locked_archived';
+        title: string;
+        reason: string;
+        shortcut?: 'archives' | 'vector';
+    };
+
+export function describeStoryMessageFloorActions(
+    entry: StoryTheaterEntry,
+    messages: Message[],
+    target: Message,
+): StoryMessageFloorActionState {
+    const ordered = [...messages].sort((a, b) => a.id - b.id);
+    if (!isStoryMessageArchived(target, entry)) {
+        const tail = ordered.filter(row => row.id >= target.id);
+        const hasArchivedInTail = tail.some(row => isStoryMessageArchived(row, entry));
+        const hasArchiveCoveringTail = !entry.writesToCharacterMemory
+            && entry.archives.some(item => item.toMessageId >= target.id);
+        return {
+            kind: 'active',
+            tailFloorCount: tail.length,
+            canDeleteFromHere: tail.length >= 2 && !hasArchivedInTail && !hasArchiveCoveringTail,
+        };
+    }
+
+    if (entry.writesToCharacterMemory) {
+        return {
+            kind: 'locked_archived',
+            title: '已作为正常记忆归档',
+            reason: '这一层已进入角色的长期记忆，无法在剧场内直接修改或退回；如需调整记忆内容，请前往对应角色的记忆宫殿或神经链接处理。',
+        };
+    }
+
+    const owner = entry.archives.find(item => target.id >= item.fromMessageId && target.id <= item.toMessageId);
+    if (owner?.strategy === 'vector' || (!owner && target.metadata?.theaterArchiveStrategy === 'vector')) {
+        return {
+            kind: 'locked_archived',
+            title: '已存入本剧情专属记忆',
+            reason: '这一层已切片存入本剧情专属向量记忆，无法退回为普通正文；可在右上角专属记忆入口查看、编辑或删除提炼出的记忆条目。',
+            shortcut: 'vector',
+        };
+    }
+
+    const latest = getLatestUnpackableStoryArchive(entry);
+    const prevEnd = entry.archives[entry.archives.length - 2]?.toMessageId ?? 0;
+    const belongsToLatestUnpackSpan = Boolean(
+        latest && (owner?.id === latest.archive.id || (!owner && target.id > prevEnd && target.id < latest.archive.fromMessageId)),
+    );
+    if (latest && belongsToLatestUnpackSpan) {
+        const archivedAfterPrev = ordered.filter(row => row.id > prevEnd && row.metadata?.theaterArchived === true);
+        const toRestore = archivedAfterPrev.filter(row => row.metadata?.theaterArchiveStrategy !== 'vector');
+        const vectorOrphans = archivedAfterPrev.filter(row => row.metadata?.theaterArchiveStrategy === 'vector');
+        const earliestRestoreId = toRestore[0]?.id ?? latest.archive.fromMessageId;
+        if (vectorOrphans.some(row => row.id >= earliestRestoreId)) {
+            return {
+                kind: 'locked_archived',
+                title: `事件盒 ${latest.boxNumber}`,
+                reason: '这批原文后存在已归档的向量记录，无法拆开事件盒。',
+                shortcut: 'archives',
+            };
+        }
+        return {
+            kind: 'latest_summary_box',
+            archive: latest.archive,
+            boxNumber: latest.boxNumber,
+            restorableFloorCount: toRestore.length || latest.archive.messageCount,
+            tailFloorCount: ordered.filter(row => row.id >= latest.archive.fromMessageId).length,
+        };
+    }
+
+    if (owner?.strategy === 'summary') {
+        const boxNumber = getStorySummaryBoxNumber(entry, owner.id);
+        const overallLast = entry.archives[entry.archives.length - 1];
+        if (overallLast?.strategy === 'vector') {
+            return {
+                kind: 'locked_archived',
+                title: `事件盒 ${boxNumber}`,
+                reason: '后面还有一批独立向量归档，拆开会让时间线中间空一段。',
+                shortcut: 'archives',
+            };
+        }
+        const latestBoxNumber = latest?.boxNumber || entry.archives.filter(item => item.strategy === 'summary').length;
+        return {
+            kind: 'locked_archived',
+            title: `事件盒 ${boxNumber}`,
+            reason: `为保持剧情时间线连续，请先从最新的事件盒 ${latestBoxNumber} 开始依次往回拆开。`,
+            shortcut: 'archives',
+        };
+    }
+
+    const lastArchiveEnd = entry.archives[entry.archives.length - 1]?.toMessageId ?? 0;
+    const trailingArchived = ordered.filter(row => row.id > lastArchiveEnd && row.metadata?.theaterArchived === true);
+    const trailingSummaryOrphans = trailingArchived.filter(row => row.metadata?.theaterArchiveStrategy !== 'vector');
+    const trailingVectorOrphans = trailingArchived.filter(row => row.metadata?.theaterArchiveStrategy === 'vector');
+    if (
+        target.id > lastArchiveEnd
+        && trailingSummaryOrphans.length > 0
+        && !trailingVectorOrphans.some(row => row.id >= trailingSummaryOrphans[0].id)
+    ) {
+        return { kind: 'trailing_orphan', orphanFloorCount: trailingSummaryOrphans.length };
+    }
+    return {
+        kind: 'locked_archived',
+        title: '已归档原文',
+        reason: '这一层之后已有归档批次，无法跨过后续归档单独退回。',
+    };
+}
+
+/**
+ * Saves non-archive fields of a StoryTheaterEntry while preserving the persisted `archives` list
+ * if the entry already exists, so form/preset saves never clobber boxes committed in the background.
+ */
+export async function saveStoryTheaterPreservingArchives(next: StoryTheaterEntry): Promise<StoryTheaterEntry> {
+    const db = await openDB();
+    return new Promise<StoryTheaterEntry>((resolve, reject) => {
+        const tx = db.transaction('story_theaters', 'readwrite');
+        const store = tx.objectStore('story_theaters');
+        const readReq = store.get(next.id);
+        let merged = next;
+        let failure: unknown;
+        tx.oncomplete = () => resolve(merged);
+        tx.onerror = () => reject(failure || tx.error);
+        tx.onabort = () => reject(failure || tx.error || new Error('剧情未保存'));
+        readReq.onsuccess = () => {
+            try {
+                const existing = readReq.result as StoryTheaterEntry | undefined;
+                merged = existing ? { ...next, archives: existing.archives } : next;
+                store.put(merged);
+            } catch (error) {
+                failure = error;
+                tx.abort();
+            }
+        };
+    });
+}
+
+async function runCommitArchiveBatchTx(options: {
+    entryId: string;
+    strategy: 'summary' | 'vector';
+    batch: Message[];
+    summary?: string;
+    requireAutoMode?: boolean;
+}): Promise<StoryTheaterEntry> {
+    const { entryId, strategy, batch, summary, requireAutoMode = false } = options;
+    const threadId = storyTheaterThreadId(entryId);
+    const expectedIds = new Set(batch.map(row => row.id));
+    const db = await openDB();
+    return new Promise<StoryTheaterEntry>((resolve, reject) => {
+        const tx = db.transaction(['story_theaters', 'messages'], 'readwrite');
+        const stories = tx.objectStore('story_theaters');
+        const messages = tx.objectStore('messages');
+        const entryRead = stories.get(entryId);
+        const rowsRead = messages.index('charId').getAll(IDBKeyRange.only(threadId));
+        let pending = 2, updated: StoryTheaterEntry, failure: unknown;
+        tx.oncomplete = () => resolve(updated);
+        tx.onerror = () => reject(failure || tx.error);
+        tx.onabort = () => reject(failure || tx.error || new Error('剧情归档未保存，原文已保留'));
+        const finish = () => {
+            if (--pending) return;
+            try {
+                const fresh = entryRead.result as StoryTheaterEntry | undefined;
+                if (!fresh || fresh.writesToCharacterMemory) {
+                    throw new Error('找不到虚构剧情记录，本次归档未保存');
+                }
+                if (requireAutoMode && fresh.archiveMode === 'manual') {
+                    throw new Error('归档方式已切换为手动总结，本次自动归档已取消');
+                }
+                const lastEnd = fresh.archives[fresh.archives.length - 1]?.toMessageId ?? 0;
+                if (batch[0].id <= lastEnd) {
+                    throw new Error('剧情归档进度已变更，本次未重复保存');
+                }
+                const allStoryRows = storyRows(rowsRead.result, threadId);
+                const freshBatch = allStoryRows.filter(row => expectedIds.has(row.id));
+                if (
+                    freshBatch.length !== batch.length
+                    || freshBatch.some(row => row.metadata?.theaterArchived === true)
+                    || rowsKey(freshBatch) !== rowsKey(batch)
+                ) {
+                    throw new Error('剧情正文在归档期间已变更，本次未保存');
+                }
+                // Guard prefix invariant: never commit an archive batch if any earlier floor was unpacked in the meantime.
+                if (allStoryRows.some(row => row.id < freshBatch[0].id && !row.metadata?.theaterArchived)) {
+                    throw new Error('这批正文之前存在未归档楼层，本次归档未保存');
+                }
+                const nextArchive: StoryTheaterArchive = {
+                    id: makeStoryTheaterId(),
+                    strategy,
+                    fromMessageId: freshBatch[0].id,
+                    toMessageId: freshBatch[freshBatch.length - 1].id,
+                    messageCount: freshBatch.length,
+                    ...(summary !== undefined ? { summary } : {}),
+                    createdAt: Date.now(),
+                };
+                for (const row of freshBatch) {
+                    messages.put({
+                        ...row,
+                        metadata: { ...row.metadata, theaterArchived: true, theaterArchiveStrategy: strategy },
+                    });
+                }
+                updated = {
+                    ...fresh,
+                    archives: [...fresh.archives, nextArchive],
+                    updatedAt: Date.now(),
+                };
+                stories.put(updated);
+            } catch (error) {
+                failure = error;
+                tx.abort();
+            }
+        };
+        entryRead.onsuccess = finish;
+        rowsRead.onsuccess = finish;
+    });
+}
+
+/**
+ * Commits an automatic archive batch and its message flags in one transaction against the latest DB state,
+ * preventing stale component closures from overwriting newly created boxes or leaving orphan archived floors.
+ */
+export async function commitStoryArchiveBatch(options: {
+    entryId: string;
+    strategy: 'summary' | 'vector';
+    batch: Message[];
+    summary?: string;
+}): Promise<StoryTheaterEntry> {
+    if (!options.batch.length) throw new Error('没有可归档的剧情正文');
+    const release = acquireArchiveLock(options.entryId, `auto:${options.entryId}`, '正在归档剧情，请稍候');
+    try {
+        return await runCommitArchiveBatchTx(options);
+    } finally {
+        release();
+    }
+}
+
+/**
+ * Holds the per-story archive lock across the entire automatic archive lifecycle (reading pending rows,
+ * generating summary or vectors, and committing the transaction) so cross-panel unpack/delete cannot interleave.
+ */
+export async function runStoryAutoArchive(
+    entryId: string,
+    produce: (
+        freshEntry: StoryTheaterEntry,
+        unarchivedRows: Message[],
+    ) => Promise<{ strategy: 'summary' | 'vector'; batch: Message[]; summary?: string } | null>,
+): Promise<StoryTheaterEntry | null> {
+    const release = acquireArchiveLock(entryId, `auto:${entryId}`, '正在归档剧情，请稍候');
+    try {
+        const freshEntry = (await DB.getStoryTheaters()).find(item => item.id === entryId);
+        if (!freshEntry || freshEntry.writesToCharacterMemory || freshEntry.archiveMode === 'manual') {
+            return null;
+        }
+        const threadId = storyTheaterThreadId(entryId);
+        const unarchivedRows = storyRows(await DB.getMessagesByCharId(threadId, true), threadId)
+            .filter(row => !row.metadata?.theaterArchived);
+        const produced = await produce(freshEntry, unarchivedRows);
+        if (!produced || produced.batch.length === 0) return null;
+        return await runCommitArchiveBatchTx({
+            entryId,
+            strategy: produced.strategy,
+            batch: produced.batch,
+            summary: produced.summary,
+            requireAutoMode: true,
+        });
+    } finally {
+        release();
+    }
+}
+
+async function runUnpackLatestArchiveTx(
+    entryId: string,
+    expectedArchiveId?: string,
+): Promise<{ entry: StoryTheaterEntry; removedArchive: StoryTheaterArchive; restoredCount: number }> {
+    const threadId = storyTheaterThreadId(entryId);
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(['story_theaters', 'messages'], 'readwrite');
+        const stories = tx.objectStore('story_theaters');
+        const messages = tx.objectStore('messages');
+        const entryRead = stories.get(entryId);
+        const rowsRead = messages.index('charId').getAll(IDBKeyRange.only(threadId));
+        let pending = 2;
+        let result: { entry: StoryTheaterEntry; removedArchive: StoryTheaterArchive; restoredCount: number };
+        let failure: unknown;
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => reject(failure || tx.error);
+        tx.onabort = () => reject(failure || tx.error || new Error('事件盒未拆开，原数据已保留'));
+        const finish = () => {
+            if (--pending) return;
+            try {
+                const fresh = entryRead.result as StoryTheaterEntry | undefined;
+                if (!fresh) throw new Error('找不到剧情记录，请重新打开后重试');
+                if (fresh.writesToCharacterMemory) throw new Error('真实时间陪伴没有剧场事件盒可拆开');
+                const last = fresh.archives[fresh.archives.length - 1];
+                if (!last) throw new Error('当前没有可拆开的事件盒');
+                if (expectedArchiveId && last.id !== expectedArchiveId) {
+                    if (fresh.archives.some(item => item.id === expectedArchiveId)) {
+                        throw new Error(
+                            last.strategy === 'vector'
+                                ? '后面还有一批独立向量归档，拆开会让时间线中间空一段'
+                                : '请先从最新的事件盒开始依次往回拆开',
+                        );
+                    }
+                    throw new Error('找不到这个事件盒，可能已被拆开或删除');
+                }
+                if (last.strategy !== 'summary') {
+                    throw new Error('后面还有一批独立向量归档，拆开会让时间线中间空一段');
+                }
+
+                // Restore from the previous archive boundary so any trailing summary orphans before this box are also recovered.
+                const prevEnd = fresh.archives[fresh.archives.length - 2]?.toMessageId ?? 0;
+                const archivedCandidates = storyRows(rowsRead.result, threadId).filter(
+                    row => row.id > prevEnd && row.metadata?.theaterArchived === true,
+                );
+                const toRestore = archivedCandidates.filter(row => row.metadata?.theaterArchiveStrategy !== 'vector');
+                const vectorOrphans = archivedCandidates.filter(row => row.metadata?.theaterArchiveStrategy === 'vector');
+                const earliestRestoreId = toRestore[0]?.id ?? last.fromMessageId;
+                if (vectorOrphans.some(row => row.id >= earliestRestoreId)) {
+                    throw new Error('这批原文后存在已归档的向量记录，无法拆开事件盒');
+                }
+
+                for (const row of toRestore) {
+                    messages.put(stripArchiveFlags(row));
+                }
+                const updated: StoryTheaterEntry = {
+                    ...fresh,
+                    archives: fresh.archives.slice(0, -1),
+                    updatedAt: Date.now(),
+                };
+                stories.put(updated);
+                result = { entry: updated, removedArchive: last, restoredCount: toRestore.length };
+            } catch (error) {
+                failure = error;
+                tx.abort();
+            }
+        };
+        entryRead.onsuccess = finish;
+        rowsRead.onsuccess = finish;
+    });
+}
+
+export async function unpackLatestStoryArchive(
+    entryId: string,
+    expectedArchiveId?: string,
+): Promise<{ entry: StoryTheaterEntry; removedArchive: StoryTheaterArchive; restoredCount: number }> {
+    const release = acquireArchiveLock(entryId, `unpack:${entryId}`, '正在拆开事件盒，请稍候');
+    try {
+        return await runUnpackLatestArchiveTx(entryId, expectedArchiveId);
+    } finally {
+        release();
+    }
+}
+
+export async function restoreTrailingOrphanStoryMessages(
+    entryId: string,
+): Promise<{ entry: StoryTheaterEntry; restoredCount: number }> {
+    const release = acquireArchiveLock(entryId, `orphan:${entryId}`, '正在恢复归档原文，请稍候');
+    try {
+        const threadId = storyTheaterThreadId(entryId);
+        const db = await openDB();
+        return await new Promise((resolve, reject) => {
+            const tx = db.transaction(['story_theaters', 'messages'], 'readwrite');
+            const stories = tx.objectStore('story_theaters');
+            const messages = tx.objectStore('messages');
+            const entryRead = stories.get(entryId);
+            const rowsRead = messages.index('charId').getAll(IDBKeyRange.only(threadId));
+            let pending = 2, restoredCount = 0, freshEntry: StoryTheaterEntry, failure: unknown;
+            tx.oncomplete = () => resolve({ entry: freshEntry, restoredCount });
+            tx.onerror = () => reject(failure || tx.error);
+            tx.onabort = () => reject(failure || tx.error || new Error('恢复未完成，原数据已保留'));
+            const finish = () => {
+                if (--pending) return;
+                try {
+                    const fresh = entryRead.result as StoryTheaterEntry | undefined;
+                    if (!fresh || fresh.writesToCharacterMemory) {
+                        throw new Error('找不到虚构剧情记录，请重新打开后重试');
+                    }
+                    const lastEnd = fresh.archives[fresh.archives.length - 1]?.toMessageId ?? 0;
+                    const candidates = storyRows(rowsRead.result, threadId).filter(
+                        row => row.id > lastEnd && row.metadata?.theaterArchived === true,
+                    );
+                    const toRestore = candidates.filter(row => row.metadata?.theaterArchiveStrategy !== 'vector');
+                    const vectorOrphans = candidates.filter(row => row.metadata?.theaterArchiveStrategy === 'vector');
+                    if (!toRestore.length) throw new Error('没有需要恢复的孤立归档原文');
+                    if (vectorOrphans.some(row => row.id >= toRestore[0].id)) {
+                        throw new Error('这批原文后存在已归档的向量记录，无法恢复');
+                    }
+                    for (const row of toRestore) messages.put(stripArchiveFlags(row));
+                    restoredCount = toRestore.length;
+                    freshEntry = fresh;
+                } catch (error) {
+                    failure = error;
+                    tx.abort();
+                }
+            };
+            entryRead.onsuccess = finish;
+            rowsRead.onsuccess = finish;
+        });
+    } finally {
+        release();
+    }
+}
+
+/**
+ * Deletes a suffix of the story timeline starting either from an active unarchived floor
+ * or from the latest summary box. If deleting from a summary box, the box is atomically unpacked first
+ * so a failure in message cleanup still leaves the database in a valid unarchived state.
+ */
+export async function truncateStoryTheaterFrom(
+    entryId: string,
+    target: { fromMessageId: number } | { archiveId: string },
+): Promise<{ entry: StoryTheaterEntry; deletedFloorCount: number; removedArchive?: StoryTheaterArchive }> {
+    const release = acquireArchiveLock(entryId, `truncate:${entryId}`, '正在删除剧情楼层，请稍候');
+    try {
+        const threadId = storyTheaterThreadId(entryId);
+        let updatedEntry: StoryTheaterEntry;
+        let removedArchive: StoryTheaterArchive | undefined;
+        let cutoffId: number;
+
+        if ('archiveId' in target) {
+            const unpacked = await runUnpackLatestArchiveTx(entryId, target.archiveId);
+            updatedEntry = unpacked.entry;
+            removedArchive = unpacked.removedArchive;
+            cutoffId = unpacked.removedArchive.fromMessageId;
+        } else {
+            const fresh = (await DB.getStoryTheaters()).find(item => item.id === entryId);
+            if (!fresh) throw new Error('找不到剧情记录，请重新打开后重试');
+            if (!fresh.writesToCharacterMemory && fresh.archives.some(item => item.toMessageId >= target.fromMessageId)) {
+                throw new Error('选中的范围包含已归档批次，请先拆开最新事件盒后再删除');
+            }
+            updatedEntry = fresh;
+            cutoffId = target.fromMessageId;
+        }
+
+        const currentRows = storyRows(await DB.getMessagesByCharId(threadId, true), threadId);
+        if (!('archiveId' in target) && !currentRows.some(row => row.id === cutoffId)) {
+            throw new Error('找不到选中的剧情楼层，可能已被删除');
+        }
+        const tailRows = currentRows.filter(row => row.id >= cutoffId);
+        if (tailRows.some(row => isStoryMessageArchived(row, updatedEntry))) {
+            throw new Error('选中的范围包含已归档内容，无法直接删除');
+        }
+
+        const idsToDelete = collectStoryRelatedMessageIds(tailRows);
+        if (idsToDelete.length > 0) {
+            await DB.deleteMessages(idsToDelete);
+            if (!removedArchive) {
+                updatedEntry = await saveStoryTheaterPreservingArchives({
+                    ...updatedEntry,
+                    updatedAt: Date.now(),
+                });
+            }
+        }
+        return {
+            entry: updatedEntry,
+            deletedFloorCount: tailRows.length,
+            ...(removedArchive ? { removedArchive } : {}),
+        };
+    } finally {
+        release();
+    }
+}
 
 /** Manual archiving includes the newest completed reply, with no automatic keep window. */
 export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>): Promise<StoryTheaterEntry> {
-    const key = `manual:${draft.id}`;
-    if (running.has(key)) throw new Error('正在总结，请稍候');
     if (draft.writesToCharacterMemory) throw new Error('手动总结只用于虚构剧场');
-    running.add(key);
+    const release = acquireArchiveLock(draft.id, `manual:${draft.id}`, '正在总结，请稍候');
     try {
         const threadId = storyTheaterThreadId(draft.id);
         const pendingRows = (rows: Message[]) => rows.filter(row => row.charId === threadId && !row.groupId
@@ -126,13 +742,11 @@ export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<A
             entryRead.onsuccess = finish;
             rowsRead.onsuccess = finish;
         });
-    } finally { running.delete(key); }
+    } finally { release(); }
 }
 
 export async function regenerateStoryArchiveSummary(entryId: string, archiveId: string, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>): Promise<StoryTheaterEntry> {
-    const key = JSON.stringify([entryId, archiveId]);
-    if (running.has(key)) throw new Error('这个事件盒正在重新总结，请稍候');
-    running.add(key);
+    const release = acquireArchiveLock(entryId, JSON.stringify([entryId, archiveId]), '这个事件盒正在重新总结，请稍候');
     try {
         const entry = (await DB.getStoryTheaters()).find(item => item.id === entryId);
         const archive = entry?.archives.find(item => item.id === archiveId);
@@ -165,5 +779,5 @@ export async function regenerateStoryArchiveSummary(entryId: string, archiveId: 
             storyRead.onsuccess = finish;
             rowsRead.onsuccess = finish;
         });
-    } finally { running.delete(key); }
+    } finally { release(); }
 }
