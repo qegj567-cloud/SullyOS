@@ -15,6 +15,12 @@ export interface CanaryChangelogDay {
 
 export const CANARY_CHANGELOG: CanaryChangelogDay[] = [
   {
+    date: '2026-11-30',
+    items: [
+      '角色可以帮你锁住某个 App 或某个联系人的聊天窗口，到点自动解开：先在「设置 › 应用锁」里勾选哪些能锁，再到角色资料页的「应用锁」里打开「允许 TA 上锁」，然后跟 TA 说想让 TA 帮你管一会儿。急用时可以在设置里一键解除。',
+    ],
+  },
+  {
     date: '2026-11-29',
     items: [
       '夜班放映室 V6.30 恢复了完整的「相处场景」和原有默认档位。已保存的剧情可以在快捷预设里手动重新载入。',
