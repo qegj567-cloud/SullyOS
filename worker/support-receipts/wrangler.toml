@@ -1,0 +1,15 @@
+name = "sully-support-receipts"
+main = "index.ts"
+compatibility_date = "2026-08-13"
+account_id = "2cd975a0e2a9d667b85119c456d9478f"
+workers_dev = true
+preview_urls = false
+routes = [{ pattern = "receipts.friedsully.com", custom_domain = true }]
+
+[observability]
+enabled = false
+
+[[ratelimits]]
+name = "LOOKUPS"
+namespace_id = "20261128"
+simple = { limit = 8, period = 60 }

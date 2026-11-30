@@ -26,7 +26,8 @@ const server = createServer((request, response) => {
         const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
         const file = pathname === '/vendor/tailwind-3.4.17.js' ? path.resolve('public/vendor/tailwind-3.4.17.js') : path.resolve(site, '.' + pathname);
         if (pathname !== '/vendor/tailwind-3.4.17.js' && !file.startsWith(site + path.sep)) { response.writeHead(403).end(); return; }
-        response.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' }).end(readFileSync(file));
+        const bytes = readFileSync(file);
+        response.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' }).end(bytes);
     } catch { response.writeHead(404).end(); }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -54,7 +55,30 @@ try {
     const fixture = `${base}test/fixtures/sully-support.html`;
     await page.goto(`${fixture}?notices`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     const notice = page.locator('dialog.november-notice');
+    await notice.getByRole('heading', { name: '11月打赏报告已出，快来看看吧！', exact: true }).waitFor();
+    await notice.locator('img').evaluate(image => image.decode());
+    for (const [width, height, chromeTop, safeBottom] of [[390, 844, 83, 34], [320, 568, 24, 0], [844, 390, 24, 21]]) {
+        await page.setViewportSize({ width, height });
+        await notice.evaluate((el, insets) => {
+            el.style.setProperty('--chrome-top', insets[0] + 'px');
+            el.style.setProperty('--safe-bottom', insets[1] + 'px');
+        }, [chromeTop, safeBottom]);
+        assert.equal(await notice.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        const close = await notice.locator('.november-notice-close').boundingBox();
+        assert.ok(close.y >= chromeTop && close.width >= 44 && close.height >= 44);
+        const footer = await notice.locator('footer').boundingBox();
+        assert.ok(footer.y >= chromeTop && footer.y + footer.height <= height - safeBottom);
+        await page.screenshot({ path: `${out}/notice-support-${width}.png`, animations: 'disabled' });
+    }
+    await page.keyboard.press('Tab');
+    assert.equal(await notice.evaluate(el => el.contains(document.activeElement)), true);
+    await notice.getByRole('button', { name: '我要打赏', exact: true }).click();
+    await notice.waitFor({ state: 'detached' });
+    await page.locator('.support-page .funding-note').waitFor();
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await notice.getByRole('heading', { name: 'Sully-11 答疑与表情包更新' }).waitFor();
+    await notice.getByRole('button', { name: '下一页' }).click();
+    await notice.getByRole('button', { name: '下一页' }).click();
     await notice.getByRole('button', { name: '知道了', exact: true }).click();
     await notice.waitFor({ state: 'detached' });
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -71,21 +95,6 @@ try {
     await notice.locator('.november-notice-body').evaluate(el => { el.scrollTop = 0; });
     await page.screenshot({ path: `${out}/notice-amsg-top.png`, animations: 'disabled' });
     await notice.getByRole('button', { name: '知道了', exact: true }).click();
-    await notice.getByRole('heading', { name: '打赏 Sully', exact: true }).waitFor();
-    await notice.locator('img').evaluate(image => image.decode());
-    for (const [width, height] of [[390, 844], [320, 568]]) {
-        await page.setViewportSize({ width, height });
-        assert.equal(await notice.evaluate(el => el.scrollWidth <= el.clientWidth), true);
-        const footer = await notice.locator('footer').boundingBox();
-        assert.ok(footer.y >= 0 && footer.y + footer.height <= height);
-        await page.screenshot({ path: `${out}/notice-support-${width}.png`, animations: 'disabled' });
-    }
-    await page.keyboard.press('Tab');
-    assert.equal(await notice.evaluate(el => el.contains(document.activeElement)), true);
-    await notice.getByRole('button', { name: '去看看', exact: true }).click();
-    await notice.waitFor({ state: 'detached' });
-    await page.locator('.support-page .funding-note').waitFor();
-    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('button[aria-label="打开打赏 Sully 页面"]').waitFor();
     assert.equal(await notice.count(), 0);
     console.log('Passed: three once-only notices, fixed actions at 320/390/landscape, native focus trap, support CTA, no repeat after reload.');
@@ -96,8 +105,9 @@ try {
     const entry = page.locator('button[aria-label="打开打赏 Sully 页面"]');
     await entry.waitFor();
     console.log('Settings entry rendered.');
-    const apiDraft = page.getByPlaceholder('https://...', { exact: true });
-    await apiDraft.fill('https://unsaved.example.invalid/v1');
+    await page.getByRole('button', { name: '· 自定义网络代理 ·' }).click();
+    const draft = page.locator('section').filter({ has: page.getByRole('heading', { name: '自定义网络代理 (Worker)', exact: true }) }).locator('input').last();
+    await draft.fill('https://unsaved.example.invalid');
     await entry.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${out}/app-settings-entry.png`, animations: 'disabled' });
     const scroll = await entry.evaluate(el => el.closest('.overflow-y-auto').scrollTop);
@@ -155,7 +165,7 @@ try {
     assert.equal(await entry.evaluate(el => Boolean(el.closest('[inert]'))), false);
     assert.equal(await entry.evaluate(el => document.activeElement === el), true);
     assert.equal(await entry.evaluate(el => el.closest('.overflow-y-auto').scrollTop), scroll);
-    assert.equal(await apiDraft.inputValue(), 'https://unsaved.example.invalid/v1');
+    assert.equal(await draft.inputValue(), 'https://unsaved.example.invalid');
     await entry.click();
     await page.getByRole('button', { name: '返回设置', exact: true }).click();
     await panel.waitFor({ state: 'detached' });

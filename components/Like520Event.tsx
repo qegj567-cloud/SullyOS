@@ -134,6 +134,8 @@ export const sullyPresets = (): Record<string, string> => ({
 // ============================================================
 
 export interface CreatorIframeProps {
+    /** One-off receipt portraits use the editor without reading or writing wardrobe drafts. */
+    temporary?: boolean;
     mode: 'char' | 'user';
     charName?: string;
     presets?: Record<string, any>;
@@ -151,9 +153,9 @@ export interface CreatorIframeProps {
 
 const CHAR_CREATOR_URL = (((import.meta as any).env?.BASE_URL ?? '/') + 'like520/character_creator.html').replace(/\/+/g, '/');
 
-export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, presets, savedState, isSully, draftKey, title, subtitle, onConfirm }) => {
+export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, presets, savedState, isSully, draftKey, title, subtitle, onConfirm, temporary = false }) => {
     const iframeRef = useRef<HTMLIFrameElement>(null);
-    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true, zIndex: 10010 });
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: !temporary, zIndex: 10010 });
     const requestConfirmRef = useRef(requestConfirm);
     requestConfirmRef.current = requestConfirm;
     // 自定义部件（开发模式上传）—— 异步从 DB 读出
@@ -193,6 +195,7 @@ export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, pr
             type: 'like520_init',
             payload: {
                 ...p,
+                temporary,
                 draftKey: spaceCreatorDraftKey(p.draftKey, p.mode, p.charName),
                 isSully: !!p.isSully,
                 extraItems: extraItemsRef.current,

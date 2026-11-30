@@ -82,17 +82,19 @@ const AmsgRecentUpdateAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onEx
 
 const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     const { openApp } = useOS();
-    return <SullySupportNotice onDone={onExit} onVisit={() => {
-        requestSettingsFocus('support'); openApp(AppID.Settings); onExit();
+    return <SullySupportNotice onDone={onExit} onDonate={() => {
+        requestSettingsFocus('support', 'payment'); openApp(AppID.Settings); onExit();
+    }} onVisit={() => {
+        requestSettingsFocus('support', 'report'); openApp(AppID.Settings); onExit();
     }} />;
 };
 
 // Only current announcements are eligible, even on a fresh installation.
 const UPDATE_QUEUE = [
+    // 本月感谢信在本轮启动公告里先送达，收件后其余公告留到下次。
+    ...(packageHas('tipping') ? [{ key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> }] : []),
     { key: HELP_STICKERS_UPDATE_KEY, render: (props: UpdatePopupProps) => <HelpStickersAnnouncement {...props} /> },
     { key: AMSG_RECENT_UPDATE_KEY, render: (props: UpdatePopupProps) => <AmsgRecentUpdateAnnouncement {...props} /> },
-    // iOS 包不带打赏入口：打赏须走应用内购买（docs/ios-package.md）。
-    ...(packageHas('tipping') ? [{ key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> }] : []),
 ];
 
 const isPending = (entry: (typeof UPDATE_QUEUE)[number]): boolean => !isUpdateSeen(entry.key);
