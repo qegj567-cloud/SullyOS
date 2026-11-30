@@ -8,6 +8,12 @@
 import type { Song } from '../context/MusicContext';
 
 export const LOCAL_MUSIC_DB = 'sully-local-music';
+
+/**
+ * 选音频文件用的 accept。iOS 的文件选择器只认 `audio/*` 时会把 m4a、wav、aac 等文件全部置灰，
+ * 必须同时写明扩展名才能选中（模拟器实测，见 docs/ios-package.md）。
+ */
+export const AUDIO_FILE_ACCEPT = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.aiff,.aif,.caf';
 const TRACKS = 'tracks';
 const FILES = 'files';
 
