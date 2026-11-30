@@ -1,4 +1,4 @@
-import { defineConfig, type ProxyOptions } from 'vite';
+import { defineConfig, loadEnv, type ProxyOptions, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
 import { bakeVoiceMiddleware } from './server/bake-voice-middleware';
@@ -34,6 +34,7 @@ const routeMinimaxByRegion: ProxyOptions['configure'] = (proxy) => {
 //   - CI detached HEAD 优先读 GITHUB_REF_NAME / VERCEL_GIT_COMMIT_REF / CF_PAGES_BRANCH / BRANCH(Netlify)
 //   - VITE_HIDE_BUILD_BADGE=1 强制隐藏（覆盖默认）
 //   - VITE_SHOW_BUILD_BADGE=1 强制显示（在 master 本地调试用）
+//   两个开关可以写在命令行里，也可以写进 .env.<mode>（如 .env.capacitor），命令行优先
 const RELEASE_BRANCHES = new Set(['main', 'master']);
 const UTC8_OFFSET_MS = 8 * 60 * 60 * 1000;
 
@@ -70,16 +71,20 @@ const buildTime = formatBuildTimeUtc8();
 // 开头是构建时间（36 进制），网页更新靠它比较两个版本谁新谁旧，别改掉这个前缀。
 const appBuildId = `${Date.now().toString(36)}-${gitInfo.commit}`;
 const isReleaseBranch = RELEASE_BRANCHES.has(gitInfo.branch);
-let showBuildBadge = !isReleaseBranch;
-if (process.env.VITE_HIDE_BUILD_BADGE === '1') showBuildBadge = false;
-if (process.env.VITE_SHOW_BUILD_BADGE === '1') showBuildBadge = true;
-// canary 构建不挂开发角标，改由右下角的小黄点标明（components/CanaryDot.tsx）。
-if (process.env.RELEASE_CHANNEL === 'canary') showBuildBadge = false;
+// env 来自 loadEnv：只读 process.env 会漏掉 .env.<mode> 里写的开关。
+const resolveShowBuildBadge = (env: Record<string, string>): boolean => {
+  let show = !isReleaseBranch;
+  if (env.VITE_HIDE_BUILD_BADGE === '1') show = false;
+  if (env.VITE_SHOW_BUILD_BADGE === '1') show = true;
+  // canary 构建不挂开发角标，改由右下角的小黄点标明（components/CanaryDot.tsx）。
+  if (process.env.RELEASE_CHANNEL === 'canary') show = false;
+  return show;
+};
 
 // canary 通道：canary 分支以 RELEASE_CHANNEL=canary 构建，挂在 friedsully.com/canary/（docs/canary-channel.md）。
 const releaseChannel = process.env.RELEASE_CHANNEL === 'canary' ? 'canary' : 'stable';
 
-export default defineConfig({
+const sharedConfig: UserConfig = {
   resolve: {
     // Live2D subclasses Pixi containers, so both the renderer and the engine
     // must share the same Pixi prototype/extension registry in dev and builds.
@@ -108,7 +113,6 @@ export default defineConfig({
   ],
   define: {
     // Keep feature gating compile-time; only descriptive release metadata moves to HTML.
-    __BUILD_BADGE_VISIBLE__: JSON.stringify(showBuildBadge),
     __RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
   },
   // GitHub Pages 发布时使用相对路径，避免仓库子路径导致资源 404
@@ -257,4 +261,12 @@ export default defineConfig({
       }
     }
   }
-});
+};
+
+export default defineConfig(({ mode }) => ({
+  ...sharedConfig,
+  define: {
+    ...sharedConfig.define,
+    __BUILD_BADGE_VISIBLE__: JSON.stringify(resolveShowBuildBadge(loadEnv(mode, process.cwd(), 'VITE_'))),
+  },
+}));
