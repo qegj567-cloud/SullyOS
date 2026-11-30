@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30531,
-  "versionName": "3.5.31",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.31/SullyOS-Android-v3.5.31.apk",
-  "sha256": "bc6f2d9b0d9a8c07732059255e7328039ef7b0b51a18b73499dbdfe32410c03f",
-  "sizeBytes": 111645659,
-  "publishedAt": "2026-11-30T13:06:35Z",
+  "versionCode": 30532,
+  "versionName": "3.5.32",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.32/SullyOS-Android-v3.5.32.apk",
+  "sha256": "09bb897b062add3db5711bcf7de1e7ece9d2b9abe3dd063f3cb801a34e66b629",
+  "sizeBytes": 111781265,
+  "publishedAt": "2026-11-30T20:06:29Z",
   "releaseNotes": [
-    "正式版和金丝雀共用相同的内置资源，安装包从 195.3 MiB 减到 106.5 MiB，两个通道均可离线启动。",
-    "金丝雀包含新版桌面组件库，并支持管理和删除已导入的字体。",
-    "沿用原签名，可在 App 内覆盖升级，无需卸载。"
+    "十一月开屏感谢信和致谢名录加入月报与工作手记。群聊历史和话题摘要可查看日期，正式版兼容金丝雀的字体与媒体备份。",
+    "金丝雀加入群聊小游戏，优化桌面组件尺寸选择，并修复连续发送多张原图时的回复问题。",
+    "补齐安卓 WebView 录音权限，接入系统闹钟。沿用原签名，可直接覆盖安装。"
   ]
 }
