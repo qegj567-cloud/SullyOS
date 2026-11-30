@@ -817,12 +817,14 @@ const PhoneShell: React.FC = () => {
     const initNative = async () => {
         if (!deploymentNotice.blocked && Capacitor.isNativePlatform()) {
             try {
-                await CapStatusBar.setOverlaysWebView({ overlay: true });
-                await CapStatusBar.hide();
-                await CapStatusBar.setStyle({ style: StatusBarStyle.Dark });
-
-                // iOS 包启动时不申请通知权限，用到时再问（角色约好稍后发消息时，见 utils/chatParser.ts）。
+                // 以下只在安卓包里做。iOS 包保留系统状态栏、由系统按底色切换字色，应用自带的那条默认隐藏
+                // （setOverlaysWebView 在 iOS 上未实现，调了会抛错）；通知权限用到时再问（见 utils/chatParser.ts）。
+                // 两处取舍见 docs/ios-package.md。
                 if (!IS_IOS_PACKAGE) {
+                    await CapStatusBar.setOverlaysWebView({ overlay: true });
+                    await CapStatusBar.hide();
+                    await CapStatusBar.setStyle({ style: StatusBarStyle.Dark });
+
                     const permStatus = await LocalNotifications.checkPermissions();
                     if (permStatus.display !== 'granted') {
                         await LocalNotifications.requestPermissions();
