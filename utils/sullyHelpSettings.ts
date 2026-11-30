@@ -1,7 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
-import type { CharacterProfile } from '../types';
+import type { CharacterProfile, OSTheme } from '../types';
+import { BUILTIN_WIDGET_KINDS, widgetKindDef } from './launcherWidgetKinds';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
@@ -23,6 +24,28 @@ import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
+
+/** 这几套皮肤各自渲染主屏，没有组件库。 */
+const SKINS_WITHOUT_WIDGETS = ['mobilegame', 'tamagotchi', 'homely', 'companion'];
+
+/** 默认桌面组件库的概况。只给个数和内置组件的名字；模板的名字和内容、组件样式、指定的角色、照片都不进答疑。 */
+function launcherWidgetSummary(theme: OSTheme) {
+    const instances = theme.launcherWidgetInstances && typeof theme.launcherWidgetInstances === 'object' ? Object.keys(theme.launcherWidgetInstances) : [];
+    const removedIds = Array.isArray(theme.launcherRemovedWidgets) ? theme.launcherRemovedWidgets.filter((id): id is string => typeof id === 'string') : [];
+    const removed = [...new Set([
+        ...(theme.launcherMusicVisible === false ? [BUILTIN_WIDGET_KINDS.music.name] : []),
+        ...(theme.launcherImageVisible === false ? [BUILTIN_WIDGET_KINDS.image.name] : []),
+        // 只认内置种类表里的名字，存储里的其他字符串不原样带出去
+        ...removedIds.map(id => widgetKindDef(BUILTIN_WIDGET_KINDS, id)?.name).filter((name): name is string => !!name),
+    ])];
+    return {
+        当前桌面皮肤有组件库: !SKINS_WITHOUT_WIDGETS.includes(theme.skin ?? 'default'),
+        从组件库加的组件数: instances.filter(id => id.includes('#')).length,
+        自制模板数: Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0,
+        写了组件样式: typeof theme.launcherWidgetCss === 'string' && !!theme.launcherWidgetCss.trim(),
+        移除了的默认组件: removed.length ? removed : '无',
+    };
+}
 
 type SettingsSource = Pick<ReturnType<typeof useOS>, 'apiConfig' | 'memoryPalaceConfig' | 'realtimeConfig' | 'theme' | 'isDataLoaded'> & Partial<Pick<ReturnType<typeof useOS>, 'remoteVectorConfig' | 'userProfile' | 'characters'>>;
 type Endpoint = { baseUrl: string; apiKey: string; model: string };
@@ -71,7 +94,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         },
         实时感知: { 天气开关: !!realtimeConfig.weatherEnabled, 热点开关: !!realtimeConfig.newsEnabled },
         // 减弱模糊：「自动」= 开关没开，但浏览器（Firefox）或系统「减弱透明度」已经关掉了毛玻璃。
-        外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme) },
+        外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme), 桌面组件: launcherWidgetSummary(os.theme) },
         // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
         // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。

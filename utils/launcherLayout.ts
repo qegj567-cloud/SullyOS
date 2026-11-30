@@ -1,0 +1,747 @@
+/**
+ * 默认桌面（apps/Launcher.tsx）的坐标网格布局模型，只有纯函数。
+ *
+ * - 每个方向一张网格：竖屏 4 列 × 6 行，横屏 8 列 × 4 行，可以有很多页。
+ * - 条目是一个字符串 id：App 用 AppID 的值，组件用 `widget:` 前缀的 id（种类和尺寸表在 launcherWidgetKinds.ts）。
+ * - 存储形状是 OSTheme.launcherLayouts.{portrait,landscape}，每条存左上角格子；组件选了非默认尺寸时另存 w / h。底栏（Dock）不在这里。
+ * - resolveLauncherLayout 给出的布局是自描述的：每个组件条目都带 w / h，拖动、互换、找空位只看条目自己。
+ * - 某个方向没存过时每次渲染实时推出来，不写回：竖屏按旧的「图标顺序 + 风车顺序」复现原来的排布，横屏按竖屏的阅读顺序流式排。
+ */
+import type { LauncherLayout, LauncherLayoutItem, LauncherWidgetInstance, OSTheme } from '../types';
+import {
+    BUILTIN_WIDGET_KINDS,
+    LAUNCHER_GRID,
+    isDefaultWidgetInstance,
+    launcherWidgetKinds,
+    newWidgetInstanceId,
+    widgetKindDef,
+    widgetKindOf,
+    widgetSizesFor,
+    type LauncherOrientation,
+    type LauncherWidgetKind,
+    type WidgetSize,
+} from './launcherWidgetKinds';
+
+export type { LauncherLayout, LauncherLayoutItem, LauncherOrientation };
+export { LAUNCHER_GRID };
+
+/** 组件种类表（launcherWidgetKinds 的结果），归一化、流式排布和保存时按它查每种组件的可选尺寸。 */
+export type LauncherWidgetKindTable = Readonly<Record<string, LauncherWidgetKind>>;
+
+/** 默认实例的组件 id。image 对应 launcherWidgets 的 dsq 槽位方图，imageTL / imageTR / imageWide 对应 tl / tr / wide 槽位。 */
+export const LAUNCHER_WIDGET = {
+    clock: 'widget:clock',
+    character: 'widget:character',
+    schedule: 'widget:schedule',
+    music: 'widget:music',
+    image: 'widget:image',
+    imageTL: 'widget:imageTL',
+    imageTR: 'widget:imageTR',
+    imageWide: 'widget:imageWide',
+    calendar: 'widget:calendar',
+} as const;
+
+export type LauncherWidgetId = typeof LAUNCHER_WIDGET[keyof typeof LAUNCHER_WIDGET];
+
+/** 有「默认实例」的组件：只有这九个 id 会按开关、槽位自动出现在桌面上，其余种类只以 `#` 实例存在。 */
+const DEFAULT_INSTANCE_IDS: ReadonlySet<string> = new Set(Object.values(LAUNCHER_WIDGET));
+
+export const isLauncherWidgetId = (id: string): boolean => id.startsWith('widget:');
+
+/** 第二页「风车」四个大格的默认顺序。 */
+export const DEFAULT_PINWHEEL_ORDER = ['music', 'appsA', 'appsB', 'image'] as const;
+export type LauncherPinwheelCell = typeof DEFAULT_PINWHEEL_ORDER[number];
+
+// ---- 尺寸 ----
+
+const isPositiveInt = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0;
+
+/** 条目占几格（宽 × 高）：带合法 w / h 就用它，否则 1 × 1（App 和不认识的 id）。resolveLauncherLayout 的结果里组件都带 w / h。 */
+export function itemSize(item: { w?: number; h?: number }): WidgetSize {
+    return isPositiveInt(item.w) && isPositiveInt(item.h) ? { w: item.w, h: item.h } : { w: 1, h: 1 };
+}
+
+/** id 在这个方向下可选的尺寸（第一个是默认）；不是组件或种类不认识时返回 null，按 1 × 1 的图标处理。 */
+function sizesForId(id: string, orientation: LauncherOrientation, kinds: LauncherWidgetKindTable): WidgetSize[] | null {
+    const def = widgetKindDef(kinds, id);
+    const sizes = def ? widgetSizesFor(def, orientation) : [];
+    return sizes.length ? sizes : null;
+}
+
+/** 只带坐标、w / h 两个都合法时才带上尺寸的条目副本。字段顺序固定为 id、page、col、row，存出去的 JSON 才跟没有尺寸字段时逐字节一致。 */
+function positioned(item: { id: string; w?: number; h?: number }, page: number, col: number, row: number): LauncherLayoutItem {
+    return isPositiveInt(item.w) && isPositiveInt(item.h) ? { id: item.id, page, col, row, w: item.w, h: item.h } : { id: item.id, page, col, row };
+}
+
+/** 按种类表定尺寸：组件的 w / h 在这个方向的可选列表里就保留，否则用默认尺寸；App 和不认识的组件不带 w / h。 */
+function sizedItem(item: LauncherLayoutItem, orientation: LauncherOrientation, kinds: LauncherWidgetKindTable): LauncherLayoutItem {
+    const { id, page, col, row } = item;
+    const options = sizesForId(id, orientation, kinds);
+    if (!options) return { id, page, col, row };
+    const chosen = options.find(size => size.w === item.w && size.h === item.h) || options[0];
+    return { id, page, col, row, w: chosen.w, h: chosen.h };
+}
+
+// ---- 可用性 ----
+
+export type LauncherWidgetThemeFields = Pick<OSTheme,
+    'launcherMusicVisible' | 'launcherImageVisible' | 'launcherWidgets'
+    | 'launcherRemovedWidgets' | 'launcherWidgetInstances' | 'launcherCustomWidgets'>;
+
+/** 主题里的实例表；不是普通对象时当作空表。 */
+const instancesOf = (value: unknown): Record<string, LauncherWidgetInstance> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, LauncherWidgetInstance> : {};
+
+const stringList = (value: unknown): string[] => Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+
+/**
+ * 当前可用的组件 id。
+ *
+ * 默认实例：时钟、角色、日程、日历恒可用；音乐 / 方图看可见性开关（未设置视为开）；三张装饰图看对应槽位有没有图；
+ * 再去掉 launcherRemovedWidgets 里列出的。之后接上 launcherWidgetInstances 里带 `#`、种类认识的实例，按对象键顺序。
+ * 种类不认识的实例（别的构建带来的）不算可用，照「看不见的条目」处理：不渲染，保存时原样带回。
+ */
+export function availableLauncherWidgets(theme: LauncherWidgetThemeFields): string[] {
+    const slots = theme.launcherWidgets || {};
+    const defaults: string[] = [LAUNCHER_WIDGET.clock, LAUNCHER_WIDGET.character, LAUNCHER_WIDGET.schedule];
+    if (theme.launcherMusicVisible !== false) defaults.push(LAUNCHER_WIDGET.music);
+    if (theme.launcherImageVisible !== false) defaults.push(LAUNCHER_WIDGET.image);
+    if (slots.tl) defaults.push(LAUNCHER_WIDGET.imageTL);
+    if (slots.tr) defaults.push(LAUNCHER_WIDGET.imageTR);
+    if (slots.wide) defaults.push(LAUNCHER_WIDGET.imageWide);
+    defaults.push(LAUNCHER_WIDGET.calendar);
+    const removed = new Set(stringList(theme.launcherRemovedWidgets));
+    const kinds = launcherWidgetKinds(theme);
+    const instances = Object.keys(instancesOf(theme.launcherWidgetInstances))
+        .filter(id => !isDefaultWidgetInstance(id) && !!widgetKindDef(kinds, id));
+    return [...defaults.filter(id => !removed.has(id)), ...instances];
+}
+
+/** 旧的图标顺序归一化：存储顺序里可用且不重复的在前，没出现过的可用 id 按 available 顺序接在后面。 */
+export function normalizeAppOrder(saved: readonly unknown[] | undefined, available: readonly string[]): string[] {
+    const valid = new Set(available);
+    const list = Array.isArray(saved) ? saved : [];
+    const kept = list.filter((id, index): id is string => typeof id === 'string' && valid.has(id) && list.indexOf(id) === index);
+    const seen = new Set(kept);
+    return [...kept, ...available.filter(id => !seen.has(id))];
+}
+
+/** 风车顺序归一化：丢掉重复和非法值，缺的按默认顺序补在后面。 */
+export function normalizePinwheelOrder(saved: unknown): LauncherPinwheelCell[] {
+    const list = Array.isArray(saved) ? saved : [];
+    const valid = new Set<string>(DEFAULT_PINWHEEL_ORDER);
+    const kept = list.filter((cell, index): cell is LauncherPinwheelCell => typeof cell === 'string' && valid.has(cell) && list.indexOf(cell) === index);
+    return [...kept, ...DEFAULT_PINWHEEL_ORDER.filter(cell => !kept.includes(cell))];
+}
+
+// ---- 占格工具 ----
+
+type Occupancy = Set<string>;
+const cellKey = (page: number, col: number, row: number) => `${page}:${col}:${row}`;
+
+function rectCells(item: LauncherLayoutItem): string[] {
+    const { w, h } = itemSize(item);
+    const cells: string[] = [];
+    for (let r = item.row; r < item.row + h; r++) for (let c = item.col; c < item.col + w; c++) cells.push(cellKey(item.page, c, r));
+    return cells;
+}
+
+function inBounds(item: LauncherLayoutItem, orientation: LauncherOrientation): boolean {
+    const { cols, rows } = LAUNCHER_GRID[orientation];
+    const { w, h } = itemSize(item);
+    return item.page >= 0 && item.col >= 0 && item.row >= 0 && item.col + w <= cols && item.row + h <= rows;
+}
+
+const isFree = (occ: Occupancy, cells: string[]) => cells.every(cell => !occ.has(cell));
+
+const occupancyOf = (items: readonly LauncherLayoutItem[]): Occupancy => new Set(items.flatMap(rectCells));
+
+/**
+ * 从 startPage 页起、行优先，找第一个放得下 item 的左上角；页不够就落到新的一页。
+ * 调用方保证 item 的尺寸不超过这个方向的一页（否则永远找不到位置）。
+ */
+function firstFit(occ: Occupancy, item: { id: string; w?: number; h?: number }, orientation: LauncherOrientation, startPage = 0): LauncherLayoutItem {
+    const { cols, rows } = LAUNCHER_GRID[orientation];
+    const { w, h } = itemSize(item);
+    for (let page = startPage; ; page++) {
+        for (let row = 0; row + h <= rows; row++) {
+            for (let col = 0; col + w <= cols; col++) {
+                const candidate = positioned(item, page, col, row);
+                if (isFree(occ, rectCells(candidate))) return candidate;
+            }
+        }
+    }
+}
+
+function place(occ: Occupancy, out: LauncherLayoutItem[], item: LauncherLayoutItem) {
+    for (const cell of rectCells(item)) occ.add(cell);
+    out.push(item);
+}
+
+/** 按阅读顺序（页 → 行 → 列）排序后的副本。 */
+function readingOrder(items: readonly LauncherLayoutItem[]): LauncherLayoutItem[] {
+    return [...items].sort((a, b) => a.page - b.page || a.row - b.row || a.col - b.col);
+}
+
+/** 去掉没有任何条目的页，后面的页号前移。条目顺序不变。退出整理模式时调用。 */
+export function compactLayoutPages(layout: LauncherLayout): LauncherLayout {
+    const pages = [...new Set(layout.items.map(item => item.page))].sort((a, b) => a - b);
+    const index = new Map(pages.map((page, i) => [page, i]));
+    return { items: layout.items.map(item => ({ ...item, page: index.get(item.page)! })) };
+}
+
+/** 整个布局一共几页（最大页号 + 1；空布局为 0）。 */
+export function layoutPageCount(layout: LauncherLayout): number {
+    return layout.items.reduce((max, item) => Math.max(max, item.page + 1), 0);
+}
+
+// ---- 存储值解析 ----
+
+const isGridNumber = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+
+/** 存储里是否真有这个方向的布局（items 是数组）。不是的话当作没存过。 */
+function isStoredLayout(stored: unknown): stored is { items: unknown[] } {
+    return !!stored && typeof stored === 'object' && Array.isArray((stored as { items?: unknown }).items);
+}
+
+/**
+ * 把存储值里形状合法的条目挑出来（id 是字符串、坐标是非负整数），其余丢弃；w / h 两个都是正整数时一起读进来。
+ * 不判断越界、重叠，也不判断尺寸是否可选。
+ */
+function parseStoredItems(stored: unknown): LauncherLayoutItem[] {
+    if (!isStoredLayout(stored)) return [];
+    const out: LauncherLayoutItem[] = [];
+    for (const raw of stored.items) {
+        if (!raw || typeof raw !== 'object') continue;
+        const { id, page, col, row, w, h } = raw as Record<string, unknown>;
+        if (typeof id !== 'string' || !id || !isGridNumber(page) || !isGridNumber(col) || !isGridNumber(row)) continue;
+        out.push(positioned({ id, w: w as number, h: h as number }, page, col, row));
+    }
+    return out;
+}
+
+// ---- 推出 / 排布 / 归一化 ----
+
+/**
+ * 没存过竖屏布局时，按旧字段推出跟原来版式一样的排布。只摆内置的默认实例，组件带内置表里的默认尺寸。
+ *
+ * appOrder 是已归一化的非底栏 App 顺序（normalizeAppOrder 的结果），每 8 个一组对应原来的第 1、2、3… 页；
+ * widgets 是当前可用的组件（availableLauncherWidgets 的结果）。没有条目的页会被去掉。
+ */
+export function deriveLegacyPortraitLayout(appOrder: readonly string[], pinwheelOrder: unknown, widgets: Iterable<string>): LauncherLayout {
+    const has = new Set(widgets);
+    const groups: string[][] = [];
+    for (let i = 0; i < appOrder.length; i += 8) groups.push(appOrder.slice(i, i + 8));
+    const items: LauncherLayoutItem[] = [];
+    const add = (id: string, page: number, col: number, row: number) => {
+        if (isLauncherWidgetId(id) ? has.has(id) : true) items.push(sizedItem({ id, page, col, row }, 'portrait', BUILTIN_WIDGET_KINDS));
+    };
+    // 一组 App 从 startRow 起铺满 4 列
+    const addGroup = (apps: readonly string[] | undefined, page: number, startRow: number) => {
+        (apps || []).forEach((id, i) => add(id, page, i % 4, startRow + Math.floor(i / 4)));
+    };
+
+    // 第 0 页：时钟、角色卡、第 1 组 App（第 3、4 行），第 5 行空着
+    add(LAUNCHER_WIDGET.clock, 0, 0, 0);
+    add(LAUNCHER_WIDGET.character, 0, 0, 2);
+    addGroup(groups[0], 0, 3);
+
+    // 第 1 页：日程卡 + 四个 2×2 大格；不可用的音乐 / 方图不占位，后面的往前补
+    add(LAUNCHER_WIDGET.schedule, 1, 0, 0);
+    const bigCells = [[0, 2], [2, 2], [0, 4], [2, 4]];
+    const group2 = groups[1] || [];
+    const cells = normalizePinwheelOrder(pinwheelOrder).filter(cell =>
+        cell === 'music' ? has.has(LAUNCHER_WIDGET.music) : cell === 'image' ? has.has(LAUNCHER_WIDGET.image) : true);
+    cells.forEach((cell, i) => {
+        const [col, row] = bigCells[i];
+        if (cell === 'music') add(LAUNCHER_WIDGET.music, 1, col, row);
+        else if (cell === 'image') add(LAUNCHER_WIDGET.image, 1, col, row);
+        else (cell === 'appsA' ? group2.slice(0, 4) : group2.slice(4, 8)).forEach((id, j) => add(id, 1, col + (j % 2), row + Math.floor(j / 2)));
+    });
+
+    // 第 2 页：左上 / 右上方图，下面宽图，再下面第 3 组 App
+    const hasTop = has.has(LAUNCHER_WIDGET.imageTL) || has.has(LAUNCHER_WIDGET.imageTR);
+    add(LAUNCHER_WIDGET.imageTL, 2, 0, 0);
+    add(LAUNCHER_WIDGET.imageTR, 2, 2, 0);
+    const wideRow = hasTop ? 2 : 0;
+    add(LAUNCHER_WIDGET.imageWide, 2, 0, wideRow);
+    addGroup(groups[2], 2, wideRow + (has.has(LAUNCHER_WIDGET.imageWide) ? 2 : 0));
+
+    // 第 3 页起：每组 8 个占第 0、1 行
+    const plainGroups = groups.slice(3);
+    plainGroups.forEach((apps, i) => addGroup(apps, 3 + i, 0));
+
+    // 最后单独一页：日历
+    add(LAUNCHER_WIDGET.calendar, 3 + plainGroups.length, 0, 0);
+    return compactLayoutPages({ items });
+}
+
+/**
+ * 流式排布：按 items 顺序逐个放到「从第 0 页起、行优先、第一个放得下」的位置，页不够就加页。重复 id 只放第一次。
+ * 条目自带的尺寸在这个方向可选就沿用，否则用这个方向的默认尺寸（竖屏 4×6 的月历到横屏变 4×4）；坐标被忽略。
+ */
+export function flowLayout(
+    items: readonly { id: string; w?: number; h?: number }[],
+    orientation: LauncherOrientation,
+    kinds: LauncherWidgetKindTable,
+): LauncherLayout {
+    const occ: Occupancy = new Set();
+    const out: LauncherLayoutItem[] = [];
+    const seen = new Set<string>();
+    for (const item of items) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        place(occ, out, firstFit(occ, sizedItem(positioned(item, 0, 0, 0), orientation, kinds), orientation));
+    }
+    return { items: out };
+}
+
+/**
+ * 把存储值变成可渲染的布局。
+ *
+ * 按存储顺序，可用、不越界、不与已放下条目重叠的保留原位；其余可用 id（越界、重叠、重复、形状不对被丢掉的，
+ * 以及存储里没有的）依次补到第一个放得下的位置：先按存储顺序，再按 availableIds 顺序。
+ * 组件条目的 w / h 不在这个方向的可选尺寸里（或没写）时按默认尺寸；结果里每个组件条目都带 w / h，App 条目不带。
+ * 当前不可用的 id 不出现在结果里（保存时由 mergeLayoutForSave 放回去）。结果没有空页。
+ */
+export function normalizeLauncherLayout(
+    stored: unknown,
+    orientation: LauncherOrientation,
+    availableIds: readonly string[],
+    kinds: LauncherWidgetKindTable,
+): LauncherLayout {
+    const available = new Set(availableIds);
+    const parsed = parseStoredItems(stored).map(item => sizedItem(item, orientation, kinds));
+    const occ: Occupancy = new Set();
+    const items: LauncherLayoutItem[] = [];
+    const placed = new Set<string>();
+    for (const item of parsed) {
+        if (!available.has(item.id) || placed.has(item.id) || !inBounds(item, orientation)) continue;
+        if (!isFree(occ, rectCells(item))) continue;
+        place(occ, items, item);
+        placed.add(item.id);
+    }
+    const missing = availableIds.map(id => sizedItem({ id, page: 0, col: 0, row: 0 }, orientation, kinds));
+    for (const item of [...parsed, ...missing]) {
+        if (!available.has(item.id) || placed.has(item.id)) continue;
+        place(occ, items, firstFit(occ, item, orientation));
+        placed.add(item.id);
+    }
+    return compactLayoutPages({ items });
+}
+
+/**
+ * 整理模式里把 id 拖到 target（左上角格子）。放不下返回 null，界面据此弹回。不去空页，整理过程中页号保持稳定。
+ * 被拖的条目和被换位的条目都带着自己的 w / h 走。
+ *
+ * 1. 越界返回 null；目标页号最多是「当前最大页号 + 1」（拖到末尾新的一页）。
+ * 2. 目标位置除了自己没有别的条目：直接移过去。
+ * 3. 被压到的条目全部完整落在目标矩形里，且目标矩形与自己原来的矩形不相交（或不在同一页）：互换，
+ *    那些条目保持相对位置整体平移到自己原来的矩形里。图标换图标、4×2 卡换 8 个图标都走这条。
+ * 4. 其余情况返回 null。
+ */
+export function moveLayoutItem(
+    layout: LauncherLayout,
+    id: string,
+    target: { page: number; col: number; row: number },
+    orientation: LauncherOrientation,
+): LauncherLayout | null {
+    const source = layout.items.find(item => item.id === id);
+    if (!source) return null;
+    if (![target.page, target.col, target.row].every(Number.isInteger)) return null;
+    const moved = positioned(source, target.page, target.col, target.row);
+    if (!inBounds(moved, orientation) || moved.page > layoutPageCount(layout)) return null;
+
+    const targetCells = new Set(rectCells(moved));
+    const sourceCells = new Set(rectCells(source));
+    const others = layout.items.filter(item => item.id !== id);
+    const hit = others.filter(item => rectCells(item).some(cell => targetCells.has(cell)));
+    const replace = (changes: Map<string, LauncherLayoutItem>) => ({ items: layout.items.map(item => changes.get(item.id) || item) });
+
+    if (!hit.length) return replace(new Map([[id, moved]]));
+
+    const allInside = hit.every(item => rectCells(item).every(cell => targetCells.has(cell)));
+    const overlapsSource = [...targetCells].some(cell => sourceCells.has(cell));
+    if (!allInside || overlapsSource) return null;
+
+    const changes = new Map<string, LauncherLayoutItem>([[id, moved]]);
+    for (const item of hit) {
+        changes.set(item.id, positioned(item, source.page, item.col - moved.col + source.col, item.row - moved.row + source.row));
+    }
+    return replace(changes);
+}
+
+/**
+ * 把一个还没有坐标的条目加进布局：从 preferPage 页起、行优先找第一个放得下的位置，本页放不下就往后找，都没有就开新页。
+ * id 已经在布局里，或者尺寸比一页还大时，原样返回。
+ */
+export function addLayoutItem(
+    layout: LauncherLayout,
+    item: { id: string; w: number; h: number },
+    orientation: LauncherOrientation,
+    preferPage: number,
+): LauncherLayout {
+    const { cols, rows } = LAUNCHER_GRID[orientation];
+    const { w, h } = itemSize(item);
+    if (w > cols || h > rows || layout.items.some(other => other.id === item.id)) return layout;
+    // 起始页夹在「已有页 + 末尾新开的一页」之内，不跳着开页
+    const start = Number.isInteger(preferPage) ? Math.max(0, Math.min(preferPage, layoutPageCount(layout))) : 0;
+    return { items: [...layout.items, firstFit(occupancyOf(layout.items), item, orientation, start)] };
+}
+
+/**
+ * 给条目换尺寸。左上角不动能放下（不越界、不压别人）就原地变；否则在同一页里行优先找第一个放得下的位置；
+ * 同一页放不下、条目不存在或尺寸不是正整数时返回 null。是否是该组件的可选尺寸由调用方保证。
+ */
+export function resizeLayoutItem(
+    layout: LauncherLayout,
+    id: string,
+    size: WidgetSize,
+    orientation: LauncherOrientation,
+): LauncherLayout | null {
+    const source = layout.items.find(item => item.id === id);
+    if (!source || !isPositiveInt(size.w) || !isPositiveInt(size.h)) return null;
+    const occ = occupancyOf(layout.items.filter(item => item.id !== id));
+    const fits = (item: LauncherLayoutItem) => inBounds(item, orientation) && isFree(occ, rectCells(item));
+    const at = (col: number, row: number): LauncherLayoutItem => ({ id, page: source.page, col, row, w: size.w, h: size.h });
+    const replace = (next: LauncherLayoutItem) => ({ items: layout.items.map(item => item.id === id ? next : item) });
+
+    const inPlace = at(source.col, source.row);
+    if (fits(inPlace)) return replace(inPlace);
+    const { cols, rows } = LAUNCHER_GRID[orientation];
+    for (let row = 0; row + size.h <= rows; row++) {
+        for (let col = 0; col + size.w <= cols; col++) {
+            const candidate = at(col, row);
+            if (fits(candidate)) return replace(candidate);
+        }
+    }
+    return null;
+}
+
+/** 从布局里拿掉一个条目。 */
+export function removeLayoutItem(layout: LauncherLayout, id: string): LauncherLayout {
+    return { items: layout.items.filter(item => item.id !== id) };
+}
+
+/** 写进存储的条目形状：组件尺寸等于这个方向的默认尺寸时不写 w / h，调默认大小不需要迁移存量数据。 */
+function storedForm(item: LauncherLayoutItem, orientation: LauncherOrientation, kinds: LauncherWidgetKindTable): LauncherLayoutItem {
+    const base = positioned({ id: item.id }, item.page, item.col, item.row);
+    const options = sizesForId(item.id, orientation, kinds);
+    if (!options || !isPositiveInt(item.w) || !isPositiveInt(item.h)) return base;
+    if (item.w === options[0].w && item.h === options[0].h) return base;
+    return { ...base, w: item.w, h: item.h };
+}
+
+/**
+ * 保存时的布局：编辑后看得见的条目 + 存储里当前不可用的条目（原样保留坐标和存着的 w / h）。
+ * 用于 iOS 包里没有的小红书两个 App、开发模式外看不见的开发 App、别的构建带来的组件：保存后回到能看见它们的环境，还在原来的格子上。
+ * 不可用的条目排在前面，回到能看见它们的环境时优先占回原位，被它们压到的条目由 normalizeLauncherLayout 补到空位。
+ * 看得见的组件条目尺寸等于默认时不写 w / h。
+ */
+export function mergeLayoutForSave(
+    edited: LauncherLayout,
+    stored: unknown,
+    availableIds: readonly string[],
+    orientation: LauncherOrientation,
+    kinds: LauncherWidgetKindTable,
+): LauncherLayout {
+    const available = new Set(availableIds);
+    const editedIds = new Set(edited.items.map(item => item.id));
+    const seen = new Set<string>();
+    const hidden = parseStoredItems(stored).filter(item => {
+        if (available.has(item.id) || editedIds.has(item.id) || seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+    });
+    return { items: [...hidden, ...edited.items.map(item => storedForm(item, orientation, kinds))] };
+}
+
+/**
+ * 退出整理模式时的保存值：先合并看不见的条目，再对合并结果整体去空页。
+ * 顺序不能反过来：先只对看得见的条目去空页的话，看不见的条目还带着旧页号，跟原来的邻居错开一页。
+ * 只含看不见条目的页会留在存储里，读取时 normalizeLauncherLayout 会再去一次空页。
+ */
+export function finalizeLayoutForSave(
+    edited: LauncherLayout,
+    stored: unknown,
+    availableIds: readonly string[],
+    orientation: LauncherOrientation,
+    kinds: LauncherWidgetKindTable,
+): LauncherLayout {
+    return compactLayoutPages(mergeLayoutForSave(edited, stored, availableIds, orientation, kinds));
+}
+
+/**
+ * 去空页之后，原来停在 page 这一页的人应该落到第几页：page 之前有几个非空页就是几，
+ * 再夹到最后一页（page 本身为空时，比如整理模式末尾那页空页，也落在这个范围里）。
+ */
+export function pageIndexAfterCompact(layout: LauncherLayout, page: number): number {
+    const pages = new Set(layout.items.map(item => item.page));
+    const before = [...pages].filter(p => p < page).length;
+    return Math.max(0, Math.min(before, pages.size - 1));
+}
+
+/** 布局里的 App（不含 widget:）按阅读顺序列出，用来同步旧字段 launcherAppOrder。 */
+export function layoutAppOrder(layout: LauncherLayout): string[] {
+    return readingOrder(layout.items).map(item => item.id).filter(id => !isLauncherWidgetId(id));
+}
+
+/** 网格在屏幕上的位置和尺寸（getBoundingClientRect + 计算后的 column-gap / row-gap）。 */
+export interface LauncherGridRect {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    cols: number;
+    rows: number;
+    colGap: number;
+    rowGap: number;
+}
+
+/**
+ * 拖动时把「被拖条目的左上角」（指针位置减去抓取偏移）换算成最近的左上角格子。
+ * 结果夹在网格内，保证 size 大小的条目放得下；放不放得下（有没有被占）由 moveLayoutItem 判断。
+ */
+export function gridCellFromPoint(point: { x: number; y: number }, grid: LauncherGridRect, size: { w: number; h: number }): { col: number; row: number } {
+    const pitchX = (grid.width - grid.colGap * (grid.cols - 1)) / grid.cols + grid.colGap;
+    const pitchY = (grid.height - grid.rowGap * (grid.rows - 1)) / grid.rows + grid.rowGap;
+    const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
+    return {
+        col: clamp(Math.round((point.x - grid.left) / pitchX), grid.cols - size.w),
+        row: clamp(Math.round((point.y - grid.top) / pitchY), grid.rows - size.h),
+    };
+}
+
+/**
+ * 写主题前调用：updates 带 launcherAppOrder 却不带 launcherLayouts 时，把 launcherLayouts 清掉。
+ * 恢复不含坐标布局的旧备份走 updateTheme(data.theme)，这时应让备份里的图标顺序生效，
+ * 而不是被本机已有的坐标布局盖住；桌面自己保存竖屏布局时两个键总是一起传，不受影响。
+ */
+export function resetLayoutsForLegacyOrder<T extends Partial<OSTheme>>(updates: T): T {
+    if (!('launcherAppOrder' in updates) || 'launcherLayouts' in updates) return updates;
+    return { ...updates, launcherLayouts: undefined };
+}
+
+// ---- 组件库的主题补丁 ----
+
+export type LauncherWidgetPatchFields = LauncherWidgetThemeFields & Pick<OSTheme, 'launcherLayouts'>;
+
+/** 两个方向存储布局里出现过的 id（形状不对的条目跳过）。 */
+function storedLayoutIds(layouts: OSTheme['launcherLayouts']): string[] {
+    return (['portrait', 'landscape'] as const).flatMap(orientation => parseStoredItems(layouts?.[orientation]).map(item => item.id));
+}
+
+/** 从两个方向的存储布局里删掉 drop 判中的条目，其余条目原样保留。没有存储布局时补丁里不带这个键。 */
+function layoutsPatchWithout(layouts: OSTheme['launcherLayouts'], drop: (id: string) => boolean): Pick<OSTheme, 'launcherLayouts'> | Record<string, never> {
+    if (!layouts || typeof layouts !== 'object') return {};
+    const next = { ...layouts };
+    for (const orientation of ['portrait', 'landscape'] as const) {
+        const stored: unknown = layouts[orientation];
+        if (!isStoredLayout(stored)) continue;
+        const items = stored.items.filter(raw => {
+            const id = raw && typeof raw === 'object' ? (raw as { id?: unknown }).id : undefined;
+            return !(typeof id === 'string' && drop(id));
+        });
+        next[orientation] = { ...stored, items } as LauncherLayout;
+    }
+    return { launcherLayouts: next };
+}
+
+/**
+ * 从组件库加一个 kind 的组件。
+ * 这个 kind 的默认实例当前是被移除的状态（音乐 / 方图的开关为 false，或 id 在 launcherRemovedWidgets 里）就恢复它，
+ * 布局里留着的坐标让它回到原位；否则新建一个 `#` 实例。
+ * kind 不存在返回 null；不在组件库里的 kind（方图、装饰图）没有被移除时也返回 null，它们跟着各自的开关和槽位走，不另开实例。
+ */
+export function addWidgetPatch(
+    theme: LauncherWidgetPatchFields,
+    kind: string,
+    random?: () => number,
+): { id: string; patch: Partial<OSTheme> } | null {
+    if (kind.includes('#')) return null;
+    const defaultId = `widget:${kind}`;
+    const def = widgetKindDef(launcherWidgetKinds(theme), defaultId);
+    if (!def) return null;
+    if (DEFAULT_INSTANCE_IDS.has(defaultId)) {
+        const patch: Partial<OSTheme> = {};
+        if (defaultId === LAUNCHER_WIDGET.music && theme.launcherMusicVisible === false) patch.launcherMusicVisible = true;
+        if (defaultId === LAUNCHER_WIDGET.image && theme.launcherImageVisible === false) patch.launcherImageVisible = true;
+        const removed = stringList(theme.launcherRemovedWidgets);
+        if (removed.includes(defaultId)) patch.launcherRemovedWidgets = removed.filter(id => id !== defaultId);
+        if (Object.keys(patch).length) return { id: defaultId, patch };
+    }
+    if (def.inGallery === false) return null;
+    const instances = instancesOf(theme.launcherWidgetInstances);
+    const id = newWidgetInstanceId(kind, [...Object.keys(instances), ...storedLayoutIds(theme.launcherLayouts)], random);
+    return { id, patch: { launcherWidgetInstances: { ...instances, [id]: {} } } };
+}
+
+/**
+ * 从桌面移除一个组件。
+ * 默认实例：音乐写 launcherMusicVisible: false、方图写 launcherImageVisible: false（还没有组件库的旧版本代码也读这两个开关），
+ * 其他加进 launcherRemovedWidgets；布局里的坐标留着，加回时回到原位。
+ * `#` 实例：从实例表删掉，并从两个方向的存储布局里删掉，不然它会作为「看不见的条目」一直留在存储里。
+ * 种类不认识、不可移除（装饰图）、或者是没有默认实例的种类的默认 id 时返回 null。
+ */
+export function removeWidgetPatch(theme: LauncherWidgetPatchFields, id: string): Partial<OSTheme> | null {
+    const def = widgetKindDef(launcherWidgetKinds(theme), id);
+    if (!def || def.removable === false) return null;
+    if (isDefaultWidgetInstance(id)) {
+        if (!DEFAULT_INSTANCE_IDS.has(id)) return null;
+        if (id === LAUNCHER_WIDGET.music) return { launcherMusicVisible: false };
+        if (id === LAUNCHER_WIDGET.image) return { launcherImageVisible: false };
+        const removed = stringList(theme.launcherRemovedWidgets);
+        return { launcherRemovedWidgets: removed.includes(id) ? removed : [...removed, id] };
+    }
+    const instances = { ...instancesOf(theme.launcherWidgetInstances) };
+    delete instances[id];
+    return { launcherWidgetInstances: instances, ...layoutsPatchWithout(theme.launcherLayouts, other => other === id) };
+}
+
+/** 写一个组件实例的设置（整份替换 config）。默认实例也可以有设置，比如默认角色卡指定角色。 */
+export function setWidgetConfigPatch(
+    theme: Pick<OSTheme, 'launcherWidgetInstances'>,
+    id: string,
+    config: Record<string, string>,
+): Partial<OSTheme> {
+    const instances = instancesOf(theme.launcherWidgetInstances);
+    const current: unknown = instances[id];
+    const base = current && typeof current === 'object' && !Array.isArray(current) ? current as LauncherWidgetInstance : {};
+    return { launcherWidgetInstances: { ...instances, [id]: { ...base, config: { ...config } } } };
+}
+
+/** 删一个自带模板，连同它的所有实例（实例表 + 两个方向的存储布局）。 */
+export function removeCustomWidgetPatch(
+    theme: Pick<OSTheme, 'launcherCustomWidgets' | 'launcherWidgetInstances' | 'launcherLayouts'>,
+    templateId: string,
+): Partial<OSTheme> {
+    const kind = `custom:${templateId}`;
+    const ofKind = (id: string) => widgetKindOf(id) === kind;
+    const templates: unknown[] = Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets : [];
+    const instances = Object.fromEntries(Object.entries(instancesOf(theme.launcherWidgetInstances)).filter(([id]) => !ofKind(id)));
+    return {
+        launcherCustomWidgets: templates.filter(raw => !(raw && typeof raw === 'object' && (raw as { id?: unknown }).id === templateId)) as OSTheme['launcherCustomWidgets'],
+        launcherWidgetInstances: instances,
+        ...layoutsPatchWithout(theme.launcherLayouts, ofKind),
+    };
+}
+
+// ---- 使用统计 ----
+
+/**
+ * 一次整理模式里发生过什么，只记「有没有」，不记次数、id 和坐标。
+ * 进入整理时清零，点「完成」时交给 launcherEditAnalytics 汇总成一条使用统计（docs/analytics.md「桌面」）。
+ */
+export interface LauncherEditTally {
+    movedApp: boolean;
+    movedWidget: boolean;
+    movedDock: boolean;
+    /** 在竖屏 / 横屏下成功放下过网格条目 */
+    movedPortrait: boolean;
+    movedLandscape: boolean;
+    /** 拖动后松手，落点放不下（虚线框是红的） */
+    blocked: boolean;
+    /** 拖动后松手在分页区以外（比如底栏上） */
+    outside: boolean;
+    /** 从组件库加过组件 */
+    addedWidget: boolean;
+    /** 移除过组件（格子上的「删除」或设置面板里的「删除」） */
+    removedWidget: boolean;
+    /** 在设置面板里成功换过尺寸 */
+    resizedWidget: boolean;
+    /** 换尺寸时遇到过「这一页放不下」 */
+    resizeBlocked: boolean;
+    /** 在设置面板里改过指定角色或图片 */
+    configuredWidget: boolean;
+}
+
+export const emptyLauncherEditTally = (): LauncherEditTally => ({
+    movedApp: false, movedWidget: false, movedDock: false,
+    movedPortrait: false, movedLandscape: false, blocked: false, outside: false,
+    addedWidget: false, removedWidget: false, resizedWidget: false, resizeBlocked: false, configuredWidget: false,
+});
+
+/** 「完成桌面整理」的属性：每个值都是这里写死的字面量。 */
+export function launcherEditAnalytics(tally: LauncherEditTally, orientation: LauncherOrientation): Record<string, string> {
+    const moved = tally.movedApp || tally.movedWidget || tally.movedDock;
+    const content = tally.movedApp && tally.movedWidget ? '图标和组件' : tally.movedApp ? '图标' : tally.movedWidget ? '组件' : '无';
+    // 方向看网格条目是在哪个方向下放下的；没放下过网格条目时报点「完成」那一刻的方向
+    const direction = tally.movedPortrait && tally.movedLandscape ? '两个方向'
+        : tally.movedLandscape ? '横屏'
+        : tally.movedPortrait ? '竖屏'
+        : orientation === 'landscape' ? '横屏' : '竖屏';
+    return {
+        结果: moved ? '挪过' : '没挪',
+        内容: content,
+        底栏: tally.movedDock ? '动过' : '没动',
+        方向: direction,
+        // 两种都遇到过时报「放不下」：那是摆放规则本身拦下的，网格外松手多半是用户自己放弃
+        弹回: tally.blocked ? '放不下' : tally.outside ? '落在网格外' : '无',
+        加组件: tally.addedWidget ? '加过' : '没加',
+        移除组件: tally.removedWidget ? '移除过' : '没移除',
+        // 遇到过放不下就报「放不下」，哪怕后来换成了：要看的是尺寸选项会不会让人碰壁
+        换尺寸: tally.resizeBlocked ? '放不下' : tally.resizedWidget ? '换过' : '没换',
+        改设置: tally.configuredWidget ? '改过' : '没改',
+    };
+}
+
+/**
+ * 「添加桌面组件」里报的种类名。显式白名单：以后新加的内置种类不会自动进上报，要在这里登记一行（有测试对照组件库里的种类）。
+ * 名字和组件库里显示的一致；自制模板一律报「自制」，绝不带模板 id 或名字。
+ */
+const WIDGET_ADD_KIND_LABELS: Readonly<Record<string, string>> = {
+    clock: '时钟',
+    character: '角色卡',
+    schedule: '今日日程',
+    music: '正在播放',
+    calendar: '时光契约月历',
+    chatShortcut: '聊天快捷入口',
+    chatPreview: '最近消息',
+    charStatus: '角色此刻',
+    bankMonth: '本月收支',
+    anniversary: '纪念日',
+    photo: '照片',
+};
+
+/** 「添加桌面组件」里报的尺寸；不在这里的（自制模板自己声明的 3x3 这类）报「其他」。 */
+const WIDGET_ADD_SIZE_LABELS = ['1x1', '2x1', '2x2', '4x1', '4x2', '4x4', '4x6'] as const;
+
+/** 「添加桌面组件」的属性：命中白名单后取白名单里的字面量，入参原样不出去。 */
+export function launcherWidgetAddAnalytics(kind: string, size: WidgetSize): Record<string, string> {
+    const sizeText = `${size.w}x${size.h}`;
+    return {
+        种类: Object.prototype.hasOwnProperty.call(WIDGET_ADD_KIND_LABELS, kind) ? WIDGET_ADD_KIND_LABELS[kind]
+            : kind.startsWith('custom:') ? '自制' : '其他',
+        尺寸: WIDGET_ADD_SIZE_LABELS.find(label => label === sizeText) ?? '其他',
+    };
+}
+
+export type LauncherLayoutThemeFields = LauncherWidgetThemeFields & Pick<OSTheme, 'launcherLayouts' | 'launcherAppOrder' | 'launcherPinwheelOrder'>;
+
+/**
+ * 总入口：给出某个方向的可渲染布局，以及这个方向是不是用户亲手存过的（customized）。
+ *
+ * gridAppIds 是当前可用的非底栏 App id（顺序同 INSTALLED_APPS）。
+ * 竖屏：存过就归一化存储值；没存过就从旧字段推，再归一化一遍，把用户从组件库加的 `#` 实例补到空位
+ * （只有默认实例时这一步不改任何东西）。横屏：存过就归一化，没存过就把竖屏结果按阅读顺序流式排布。
+ */
+export function resolveLauncherLayout(
+    theme: LauncherLayoutThemeFields,
+    orientation: LauncherOrientation,
+    gridAppIds: readonly string[],
+): { layout: LauncherLayout; customized: boolean } {
+    const kinds = launcherWidgetKinds(theme);
+    const widgets = availableLauncherWidgets(theme);
+    const appOrder = normalizeAppOrder(theme.launcherAppOrder, gridAppIds);
+    // 组件排在 App 前面：一次补进多个缺失条目时，大块先占位，图标再填缝
+    const availableIds = [...widgets, ...appOrder];
+    const stored = theme.launcherLayouts?.[orientation];
+    if (isStoredLayout(stored)) return { layout: normalizeLauncherLayout(stored, orientation, availableIds, kinds), customized: true };
+
+    const storedPortrait = theme.launcherLayouts?.portrait;
+    const portrait = orientation === 'landscape' && isStoredLayout(storedPortrait)
+        ? normalizeLauncherLayout(storedPortrait, 'portrait', availableIds, kinds)
+        : normalizeLauncherLayout(deriveLegacyPortraitLayout(appOrder, theme.launcherPinwheelOrder, widgets), 'portrait', availableIds, kinds);
+    if (orientation === 'portrait') return { layout: portrait, customized: false };
+    return { layout: flowLayout(readingOrder(portrait.items), 'landscape', kinds), customized: false };
+}

@@ -475,6 +475,34 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
         expectNoLeak(flags);
     });
 
+    it('桌面组件库只报个数档位和有没有，模板、CSS、角色 id、图片令牌、实例 id 都不出去', () => {
+        const theme = {
+            launcherWidgetInstances: {
+                [`widget:photo#${POISON.dbId}`]: { config: { image: `blobref:${POISON.token}` } },
+                [`widget:custom:${POISON.key}#a1`]: { config: { charId: POISON.myName } },
+                'widget:character': { config: { charId: POISON.myName } },
+            },
+            launcherCustomWidgets: [{ id: POISON.key, name: POISON.myName, sizes: ['2x2'], html: `<div>${POISON.token}</div>`, css: POISON.css }],
+            launcherWidgetCss: POISON.css,
+            launcherRemovedWidgets: [POISON.url],
+        } as unknown as OSTheme;
+        const flags = collectAppearance(theme, undefined);
+        expectNoLeak(flags);
+        // 默认实例的设置（不带 #）不算加出来的组件
+        expect(flags.桌面加的组件).toBe('2-3');
+        expect(flags.桌面自制模板).toBe('1');
+        expect(flags.桌面组件样式).toBe('用了');
+        expect(flags.移除过默认组件).toBe('是');
+
+        const untouched = collectAppearance({} as OSTheme, undefined);
+        expect(untouched).toMatchObject({ 桌面加的组件: '0', 桌面自制模板: '0', 桌面组件样式: '没用', 移除过默认组件: '否' });
+        expect(collectAppearance({ launcherMusicVisible: false } as OSTheme, undefined).移除过默认组件).toBe('是');
+        // 形状不对的值不抛错，也不原样带出去
+        const dirty = collectAppearance({ launcherWidgetInstances: POISON.url, launcherCustomWidgets: POISON.url, launcherWidgetCss: 42 } as unknown as OSTheme, undefined);
+        expectNoLeak(dirty);
+        expect(dirty).toMatchObject({ 桌面加的组件: '0', 桌面自制模板: '0', 桌面组件样式: '没用' });
+    });
+
     it('没设过的项报默认值，不缺席也不报 undefined', () => {
         const flags = collectAppearance({} as OSTheme, undefined);
         expect(flags.桌面皮肤).toBe('default');
@@ -720,7 +748,8 @@ describe('快照事件的属性宽度', () => {
     const plainChar = (id: string) => ({ id, name: '小明' } as unknown as CharacterProfile);
 
     it('当前外观', () => {
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(40);
+        // 44：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件）。这一组没有留余量，再加先腾格子。
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(44);
     });
 
     it('当前角色设置', () => {

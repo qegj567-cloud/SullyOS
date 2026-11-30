@@ -100,6 +100,17 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     };
 }
 
+/** 用户从组件库加出来的实例数：实例表里带 `#` 的键（不带 `#` 的是默认实例的设置，不算）。 */
+function addedWidgetCount(instances: unknown): number {
+    return instances && typeof instances === 'object' ? Object.keys(instances).filter(id => id.includes('#')).length : 0;
+}
+
+/** 桌面上有没有被移除的默认组件：音乐、方图看两个显隐开关，其余看 launcherRemovedWidgets。 */
+function removedDefaultWidget(theme: OSTheme): boolean {
+    return theme.launcherMusicVisible === false || theme.launcherImageVisible === false
+        || (Array.isArray(theme.launcherRemovedWidgets) && theme.launcherRemovedWidgets.length > 0);
+}
+
 /**
  * 收集「当前在用的是哪套外观」。
  *
@@ -129,6 +140,11 @@ export function collectAppearance(
         减弱模糊: reducedBlurSetting(),
         // 自定义字体是用户上传的文件或自填 URL，只报用没用，绝不报是什么
         自定义字体: theme.customFont ? '用了' : '没用',
+        // 桌面组件库（docs/launcher-widgets.md）：只数个数、报有没有，实例 id、模板名字和内容、CSS、角色 id、图片一概不碰
+        桌面加的组件: bucketFewCount(addedWidgetCount(theme.launcherWidgetInstances)),
+        桌面自制模板: bucketFewCount(Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0),
+        桌面组件样式: typeof theme.launcherWidgetCss === 'string' && theme.launcherWidgetCss.trim() ? '用了' : '没用',
+        移除过默认组件: removedDefaultWidget(theme) ? '是' : '否',
         // ── 聊天外观 ──
         气泡主题: presetOrCustom(activeChar?.bubbleStyle, Object.keys(PRESET_THEMES)),
         气泡样式: theme.chatBubbleStyle ?? 'modern',
