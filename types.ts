@@ -3502,6 +3502,8 @@ export interface GroupTopicBox {
     summary: string;
     sourceStartMessageId: number;
     sourceEndMessageId: number;
+    /** 原消息在归档设备上的日历日期（单日或起止范围）。 */
+    sourceDateRange?: string;
     messageCount: number;
     participants: string[];
     /** 成盒当时收到私聊卡片的成员；成员之后退群，编辑/删除仍能同步其旧卡片。 */
