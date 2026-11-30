@@ -17,7 +17,8 @@ const BankMonthWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticP
     const { openApp } = useOS();
     const ledger = useMonthLedger(staticPreview);
     const { currency, expense, income, balance } = ledger || EMPTY;
-    const money = (value: number) => `${value < 0 ? '−' : ''}${currency}${formatMoney(Math.abs(value))}`;
+    // 负数和存钱罐里一样，写成「¥-12」
+    const money = (value: number) => `${currency}${formatMoney(value)}`;
     const month = new Date().getMonth() + 1;
     // 还在读的时候数字先淡着，免得 0 闪一下当成真的
     const valueOpacity = ledger ? undefined : 0.35;
