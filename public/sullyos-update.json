@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30530,
-  "versionName": "3.5.30",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.30/SullyOS-Android-v3.5.30.apk",
-  "sha256": "6c16a16d0faf8ce5f36ea226ca8851d6046d7d9a77c76c3aa6d93e2b2440b163",
-  "sizeBytes": 204836480,
-  "publishedAt": "2026-11-29T18:35:39Z",
+  "versionCode": 30531,
+  "versionName": "3.5.31",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.31/SullyOS-Android-v3.5.31.apk",
+  "sha256": "bc6f2d9b0d9a8c07732059255e7328039ef7b0b51a18b73499dbdfe32410c03f",
+  "sizeBytes": 111645659,
+  "publishedAt": "2026-11-30T13:06:35Z",
   "releaseNotes": [
-    "正式版和金丝雀同步更新：改进 API 配置输入，防止浏览器自动填入 API 凭据。",
-    "使用悬浮球快捷入口时，可以在当前页面上方打开相应设置面板。",
+    "正式版和金丝雀共用相同的内置资源，安装包从 195.3 MiB 减到 106.5 MiB，两个通道均可离线启动。",
+    "金丝雀包含新版桌面组件库，并支持管理和删除已导入的字体。",
     "沿用原签名，可在 App 内覆盖升级，无需卸载。"
   ]
 }

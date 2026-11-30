@@ -1,0 +1,51 @@
+import java.nio.file.Files
+import groovy.json.JsonOutput
+
+// Feed AGP a generated tree so both original Vite builds remain independently verifiable.
+abstract class PackChannelAssets extends DefaultTask {
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getInputAssets()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputAssets()
+
+    @Inject
+    abstract FileSystemOperations getFileOps()
+
+    @TaskAction
+    void pack() {
+        File input = inputAssets.get().asFile
+        File output = outputAssets.get().asFile
+        File stable = new File(input, 'public')
+        def shared = new TreeSet<String>()
+        fileOps.sync {
+            from input
+            into output
+            includeEmptyDirs = false
+            eachFile { entry ->
+                String path = entry.path
+                if (path == 'channel-assets.json') {
+                    throw new GradleException("Reserved generated asset: " + path)
+                }
+                if (path.startsWith('public/canary/')) {
+                    String relative = path.substring('public/canary/'.length())
+                    File original = new File(stable, relative)
+                    if (original.isFile() && Files.mismatch(original.toPath(), entry.file.toPath()) == -1L) {
+                        shared.add('/canary/' + relative)
+                        entry.exclude()
+                    }
+                }
+            }
+        }
+        new File(output, 'channel-assets.json').setText(JsonOutput.toJson(shared), 'UTF-8')
+        logger.lifecycle("Shared ${shared.size()} identical Android channel assets")
+    }
+}
+
+android.sourceSets.main.assets.setSrcDirs([])
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def packChannels = tasks.register("pack${variant.name.capitalize()}ChannelAssets", PackChannelAssets) {
+        inputAssets.set(layout.projectDirectory.dir('src/main/assets'))
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(packChannels, { it.outputAssets })
+}
