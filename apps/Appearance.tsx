@@ -25,6 +25,8 @@ import FullscreenSettings from '../components/appearance/FullscreenSettings';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { readShareFile } from '../utils/pngShare';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
+import { BeautyContentsDialog } from '../components/share/BeautyShareContents';
+import type { BeautyShareSelection } from '../utils/beautyShareContents';
 import { hasBeautyReceiveRequest,hasBeautyLibraryRequest } from '../utils/beautyNavigation';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { getReducedBlurPreference, setReducedBlurPreference, useReducedBlur } from '../utils/blurPolicy';
@@ -312,10 +314,10 @@ const PresetPreview: React.FC<{ preset: AppearancePreset }> = ({ preset }) => {
 interface PresetManagerProps {
     presets: AppearancePreset[];
     onSave: (name: string) => void;
-    onApply: (id: string) => void;
+    onApply: (id: string, selection?: BeautyShareSelection) => Promise<void>;
     onDelete: (id: string) => void;
     onRename: (id: string, name: string) => void;
-    onExport: (id: string) => Promise<Blob>;
+    onExport: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
     onImport: (file: File) => Promise<unknown>;
     addToast: (msg: string, type?: Toast['type']) => void;
     currentTheme: OSTheme;
@@ -327,6 +329,8 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
     const [editName, setEditName] = useState('');
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const importRef = useRef<HTMLInputElement>(null);
+    // 应用和导出前都先列出预设里的内容让用户勾选
+    const [picking, setPicking] = useState<{ preset: AppearancePreset; mode: 'apply' | 'share' } | null>(null);
 
     const handleSave = () => {
         const name = newName.trim() || `预设 ${new Date().toLocaleDateString('zh-CN')}`;
@@ -334,12 +338,12 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
         setNewName('');
     };
 
-    const handleExport = async (id: string) => {
+    const handleExport = async (id: string, selection: BeautyShareSelection) => {
         try {
             const preset = presets.find(p => p.id === id);
             // 导出前明文密钥体检 + 二次确认（外观预设正常不含密钥 → 提示「安全，可分享」）。
             if (!(await confirmExportSafety(preset))) return;
-            const blob = await onExport(id);
+            const blob = await onExport(id, selection);
             const fileName = `appearance_${preset?.name || 'preset'}.zip`;
             const title = `外观预设 - ${preset?.name || 'preset'}`;
 
@@ -446,11 +450,11 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                                     )}
 
                                     <div className="flex gap-1.5 flex-wrap">
-                                        <button onClick={() => { onApply(preset.id); trackEvent('应用已保存外观预设'); }}
+                                        <button onClick={() => setPicking({ preset, mode: 'apply' })}
                                             className="px-3 py-1.5 bg-primary text-white text-[10px] font-bold rounded-lg active:scale-95 transition-transform shadow-sm">
                                             应用
                                         </button>
-                                        <button onClick={() => handleExport(preset.id)}
+                                        <button onClick={() => setPicking({ preset, mode: 'share' })}
                                             className="px-3 py-1.5 bg-green-50 text-green-600 text-[10px] font-bold rounded-lg border border-green-200 active:scale-95 transition-transform">
                                             导出
                                         </button>
@@ -486,6 +490,21 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
             <div className="text-[10px] text-slate-400 text-center px-4 pb-4">
                 外观预设既可以单独导入/导出，也会随系统整合备份一起保存。你可以保存多个预设并随时切换。
             </div>
+            {picking && (
+                <BeautyContentsDialog
+                    key={`${picking.mode}:${picking.preset.id}`}
+                    mode={picking.mode}
+                    title={`${picking.mode === 'apply' ? '应用' : '导出'}「${picking.preset.name}」`}
+                    confirm={picking.mode === 'apply' ? '应用' : '导出'}
+                    pack={{ type: 'sully_appearance_preset', ...picking.preset }}
+                    onClose={() => setPicking(null)}
+                    onConfirm={async selection => {
+                        if (picking.mode === 'share') return handleExport(picking.preset.id, selection);
+                        await onApply(picking.preset.id, selection);
+                        trackEvent('应用已保存外观预设');
+                    }}
+                />
+            )}
         </div>
     );
 };

@@ -131,6 +131,41 @@ describe('照片组件实例图经过 OSContext 的真实链路', () => {
         }
     });
 
+    it('导出时照片要明确勾选才带；应用时没勾「桌面布局与组件」就保留本机的组件和图', async () => {
+        const { os, unmount } = await mountOS();
+        try {
+            const token = await putImageBlob(dataUrlToBlob(TINY_PNG));
+            await act(async () => { await os().updateTheme({ launcherWidgetInstances: { [PHOTO]: { config: { image: token } } } }); });
+            await act(async () => { await os().saveAppearancePreset('可选内容'); });
+            const saved = os().appearancePresets.find(p => p.name === '可选内容')!;
+
+            const JSZip = (await import('jszip')).default;
+            const exportedImage = async (selection: Record<string, boolean>) => {
+                let blob: Blob | undefined;
+                await act(async () => { blob = await os().exportAppearancePreset(saved.id, selection); });
+                const text = await (await JSZip.loadAsync(Buffer.from(await blob!.arrayBuffer()))).file('preset.json')!.async('string');
+                return JSON.parse(text).theme.launcherWidgetInstances[PHOTO].config.image;
+            };
+            expect(await exportedImage({})).toBeUndefined();
+            expect(await exportedImage({ photos: true })).toBe(TINY_PNG);
+
+            // 本机换成另一个照片组件，再应用预设但不换桌面布局与组件
+            const mine = await putImageBlob(dataUrlToBlob(TINY_PNG.replace('AAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQ', 'AAAAC0lEQVR42mNkYPhfDwAChwGA60e6kg')));
+            const LOCAL = 'widget:photo#mine';
+            await act(async () => { await os().updateTheme({ launcherWidgetInstances: { [LOCAL]: { config: { image: mine } } }, launcherWidgetCss: '.sully-widget{color:red}' }); });
+            await act(async () => { await os().applyAppearancePreset(saved.id, { desktop: false }); });
+            expect(os().theme.launcherWidgetInstances).toEqual({ [LOCAL]: { config: { image: mine } } });
+            expect(storedTheme().launcherWidgetInstances).toEqual({ [LOCAL]: { config: { image: mine } } });
+            // 没在预设里的组件样式不属于勾选项，照旧跟着预设整份替换
+            expect(os().theme.launcherWidgetCss).toBeUndefined();
+
+            await act(async () => { await os().applyAppearancePreset(saved.id); });
+            expect(os().theme.launcherWidgetInstances).toEqual({ [PHOTO]: { config: { image: token } } });
+        } finally {
+            unmount();
+        }
+    });
+
     it('应用一个还压着 data: 的预设（老预设、别处来的）也先转成令牌再落 localStorage', async () => {
         const { os, unmount } = await mountOS();
         try {
