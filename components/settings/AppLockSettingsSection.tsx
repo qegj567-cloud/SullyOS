@@ -42,8 +42,9 @@ export default function AppLockSettingsSection() {
         setSettings(next);
         writeAppLockSettings(next);
     };
-    const toggleApp = (id: string, on: boolean) =>
-        save({ apps: on ? [...settings.apps.filter(a => a !== id), id] : settings.apps.filter(a => a !== id) });
+    const toggleApp = (id: string) =>
+        save({ apps: settings.apps.includes(id) ? settings.apps.filter(a => a !== id) : [...settings.apps, id] });
+    const selectedCount = lockableApps.filter(app => settings.apps.includes(app.id)).length;
 
     const releaseAll = async () => {
         const ok = await requestConfirm({
@@ -68,14 +69,27 @@ export default function AppLockSettingsSection() {
             <p className="text-xs text-slate-500 leading-relaxed">要先在角色资料页给具体角色打开「应用锁」，TA 才能锁下面勾选的内容。</p>
 
             <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-500">可以被锁的 App</div>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                    {lockableApps.map(app => (
-                        <label key={app.id} className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer min-w-0">
-                            <input type="checkbox" checked={settings.apps.includes(app.id)} onChange={e => toggleApp(app.id, e.target.checked)} className="accent-slate-500 shrink-0" />
-                            <span className="truncate">{app.name}</span>
-                        </label>
-                    ))}
+                <div className="flex items-center justify-between gap-3">
+                    <div className="text-xs font-bold text-slate-500">可以被锁的 App</div>
+                    <div className="flex items-center text-xs text-slate-500">
+                        <button type="button" disabled={selectedCount === lockableApps.length} onClick={() => save({ apps: lockableApps.map(app => app.id) })}
+                            className="px-2 py-1.5 rounded-lg active:bg-slate-100 disabled:opacity-40">全选</button>
+                        <button type="button" disabled={selectedCount === 0} onClick={() => save({ apps: [] })}
+                            className="px-2 py-1.5 rounded-lg active:bg-slate-100 disabled:opacity-40">全不选</button>
+                    </div>
+                </div>
+                {/* 整块按钮当点击区：原生小勾选框加文字标签行高只有 20px，手机上容易点到相邻那一格 */}
+                <div className="grid grid-cols-2 gap-2">
+                    {lockableApps.map(app => {
+                        const on = settings.apps.includes(app.id);
+                        return (
+                            <button key={app.id} type="button" aria-pressed={on} onClick={() => toggleApp(app.id)}
+                                className={`min-h-11 px-3 rounded-xl border flex items-center gap-2 text-left text-sm min-w-0 touch-manipulation transition-colors ${on ? 'bg-slate-100 border-slate-400 text-slate-700' : 'bg-white border-slate-200 text-slate-500'}`}>
+                                <span className={`w-4 h-4 shrink-0 rounded-[5px] border flex items-center justify-center text-[10px] leading-none ${on ? 'bg-slate-500 border-slate-500 text-white' : 'border-slate-300'}`}>{on ? '✓' : ''}</span>
+                                <span className="truncate">{app.name}</span>
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
 
