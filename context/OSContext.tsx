@@ -1948,7 +1948,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 }
 
                 // If asset exists, it overrides LS (which is empty or old)
-                if (assetMap['custom_font_data']) {
+                if (assetMap['custom_font_data'] && !isSavedFontId(loadedTheme.customFont)) {
                     const legacyFont = assetMap['custom_font_data'];
                     loadedTheme.customFont = legacyFont;
                     // 旧版把外观字体整份存在这里，字体库里还有一份。迁进字体库后主题只记编号；
