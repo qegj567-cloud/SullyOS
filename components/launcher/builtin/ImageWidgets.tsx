@@ -1,18 +1,19 @@
 import React, { useMemo } from 'react';
+import { ImageSquare } from '@phosphor-icons/react';
 import { useOS } from '../../../context/OSContext';
 import TokenImg from '../../os/TokenImg';
 import { AppID } from '../../../types';
 import { useLauncherLook, type LauncherWidgetComponent, type LauncherWidgetProps } from '../widgetTypes';
 import { SquareSlot } from './SquareSlot';
 
-/** 方图组件：外观设置里 launcherWidgets 的 dsq 槽位，没设图时显示「Add Image」占位，点击打开外观设置。 */
+/** 方图组件：外观设置里 launcherWidgets 的 dsq 槽位，没设图时显示「设置方图」入口，点击打开外观设置。 */
 export const SquareImageWidget = ({ editing }: LauncherWidgetProps) => {
     const { theme, openApp } = useOS();
     const { contentColor, acnh, paper } = useLauncherLook();
     const image = theme.launcherWidgets?.['dsq'];
     return (
         <SquareSlot>
-            <div
+            <button type="button" aria-label="在外观中设置桌面方图"
                 onClick={() => { if (!editing) openApp(AppID.Appearance); }}
                 className="relative w-full h-full rounded-[1.75rem] overflow-hidden cursor-pointer animate-fade-in transition-transform active:scale-[0.98]"
                 style={paper ? {
@@ -35,18 +36,12 @@ export const SquareImageWidget = ({ editing }: LauncherWidgetProps) => {
                 {image ? (
                     <TokenImg value={image} alt="" className="w-full h-full object-cover" loading="lazy" />
                 ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center">
-                        <div className="w-9 h-9 rounded-full flex items-center justify-center"
-                            style={{ background: paper ? 'rgba(120,131,105,0.10)' : 'rgba(255,255,255,0.1)', border: paper ? '1px solid rgba(91,72,51,0.12)' : '1px solid rgba(255,255,255,0.16)' }}>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.6} stroke="currentColor" className="w-4 h-4 opacity-70">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
-                            </svg>
-                        </div>
-                        <div className="text-[8.5px] uppercase font-bold tracking-[0.22em] opacity-55">Add Image</div>
-                        <div className="text-[8.5px] opacity-40 leading-tight">从 外观 · 启动器组件<br/>设置一张方图</div>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
+                        <ImageSquare aria-hidden="true" size={26} />
+                        <span className="text-[11px] leading-snug opacity-65">设置方图</span>
                     </div>
                 )}
-            </div>
+            </button>
         </SquareSlot>
     );
 };

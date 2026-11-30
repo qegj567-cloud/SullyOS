@@ -4,6 +4,7 @@ import TokenImg from '../os/TokenImg';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { usePhotoPicker } from './widgets/PhotoWidget';
+import { WidgetSizeButton } from './WidgetSizeButton';
 import type { WidgetField, WidgetSize } from '../../utils/launcherWidgetKinds';
 
 type WidgetConfig = Readonly<Record<string, string>>;
@@ -125,14 +126,13 @@ export function WidgetInstanceSheet({ name, sizes, size, fields, config, removab
                             {sizes.map(option => {
                                 const active = option.w === size.w && option.h === size.h;
                                 return (
-                                    <button
+                                    <WidgetSizeButton
                                         key={`${option.w}x${option.h}`}
-                                        type="button"
-                                        aria-pressed={active}
-                                        aria-label={`尺寸 ${option.w}×${option.h}`}
+                                        size={option}
+                                        selected={active}
+                                        label={`尺寸 ${option.w}×${option.h}`}
                                         onClick={() => { if (!active) onResize(option); }}
-                                        className={`min-w-[56px] min-h-[44px] px-3 rounded-2xl text-sm font-bold transition-colors ${active ? 'bg-[#4b4136] text-white' : 'bg-[#f6f2ec] text-[#4b4136]'}`}
-                                    >{option.w}×{option.h}</button>
+                                    />
                                 );
                             })}
                         </div>

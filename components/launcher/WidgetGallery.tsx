@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import Modal from '../os/Modal';
 import { CustomWidgetManager } from './CustomWidgetManager';
 import { LauncherWidgetCssEditor } from './WidgetCustomCss';
+import { WidgetSizeButton } from './WidgetSizeButton';
 import { widgetSizesFor, type LauncherOrientation, type LauncherWidgetKind, type WidgetSize } from '../../utils/launcherWidgetKinds';
 
 const GROUP_ORDER: LauncherWidgetKind['group'][] = ['基础', '聊天', '角色', '生活', '自制'];
@@ -37,19 +38,16 @@ export function WidgetGallery({ open, kinds, orientation, onAdd, onClose }: {
                         <h4 className="text-[11px] font-bold tracking-[0.2em] text-[#8a7a66] mb-2 px-1">{group}</h4>
                         <ul className="space-y-2">
                             {entries.map(({ def, sizes }) => (
-                                <li key={def.kind} className="flex items-center justify-between gap-2 rounded-2xl bg-[#f6f2ec] pl-4 pr-1 py-0.5">
-                                    <span className="text-sm font-semibold text-[#4b4136] truncate">{def.name}</span>
-                                    <div className="flex flex-wrap justify-end">
+                                <li key={def.kind} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f6f2ec] p-2.5">
+                                    <span className="min-w-0 max-w-full break-words text-sm font-semibold text-[#4b4136]">{def.name}</span>
+                                    <div className="flex max-w-full flex-wrap gap-1">
                                         {sizes.map(size => (
-                                            <button
+                                            <WidgetSizeButton
                                                 key={`${size.w}x${size.h}`}
-                                                type="button"
-                                                aria-label={`添加${def.name}，${size.w}×${size.h}`}
+                                                size={size}
+                                                label={`添加${def.name}，${size.w}×${size.h}`}
                                                 onClick={() => onAdd(def.kind, size)}
-                                                className="min-w-[44px] min-h-[44px] flex items-center justify-center active:scale-95 transition-transform"
-                                            >
-                                                <span className="px-2 py-1 rounded-lg bg-white text-[11px] font-bold text-[#4b4136] shadow-sm">{size.w}×{size.h}</span>
-                                            </button>
+                                            />
                                         ))}
                                     </div>
                                 </li>

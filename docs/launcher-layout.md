@@ -44,7 +44,9 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 
 列数和行数是固定常量（`LAUNCHER_GRID`）。已存的坐标是按这两个数写下的，改了它们，原来的坐标就对不上了，所以要改必须同时配一次数据迁移。
 
-格子在屏幕上的大小随页面变化。竖屏 6 行平分页面高度，页面本身不做纵向滚动：一旦每页能竖着滚，手指在桌面上一划就容易被纵向滚动吃掉，横划翻页会变涩。横屏每行至少 6rem，屏幕矮放不下时，这一页可以纵向滚动。
+格子在屏幕上的大小随页面变化。竖屏 6 行平分网格高度，高屏按四列的宽度收紧网格，上下页边各分担最多约 5% 的可用高度，页面本身不做纵向滚动：一旦每页能竖着滚，手指在桌面上一划就容易被纵向滚动吃掉，横划翻页会变涩。横屏每行至少 6rem，屏幕矮放不下时，这一页可以纵向滚动。
+
+组件在自己占据的格子里，按所选宽高比显示，与同一行的图标顶边对齐，水平方向居中。以 4 × 2 日程卡为例，卡面宽度是高度的两倍。切全屏后，多出的高度分在页边和各行之间；屏幕较矮时，卡片等比缩小。删除角标跟着卡面右上角，拖动和碰撞仍按完整占格计算，落点虚线显示放下后的卡面大小。
 
 哪些组件「当前可用」由 `availableLauncherWidgets` 决定。默认实例：时钟、角色卡、日程、月历默认可用；正在播放和方图看 `launcherMusicVisible`、`launcherImageVisible`（没设置时算开着）；三张装饰图看 `launcherWidgets` 对应槽位里有没有图；再去掉 `launcherRemovedWidgets` 里列出的。之后按对象键的顺序接上 `launcherWidgetInstances` 里带 `#`、种类认识的实例。种类不认识的实例（比如模板被删了，或者来自别的构建）不算可用。不可用的组件不渲染、不占格。
 
@@ -74,7 +76,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 
 ## 整理模式
 
-长按任意图标、组件或底栏图标约半秒进入整理模式，同时开始拖这一项；长按翻页区里没有图标和组件的空白处也会进入，只是手里不拖东西（底栏、面板和弹窗里的空白不算）。按下后手指移动超过一点点就算翻页滑动，不会进入。整理期间点图标不会打开 App，点组件打开它的设置面板；顶部提示条上的「完成」退出。
+长按任意图标、组件或底栏图标约半秒进入整理模式，同时开始拖这一项；长按翻页区里没有图标和组件的空白处（包括组件占格中露在卡面外的壁纸）也会进入，只是手里不拖东西（底栏、面板和弹窗里的空白不算）。按下后手指移动超过一点点就算翻页滑动，不会进入。整理期间点图标不会打开 App，点组件打开它的设置面板；顶部提示条上的「完成」退出。
 
 网格条目松手时，按被拖条目的左上角算出最近的格子（`gridCellFromPoint`），再交给 `moveLayoutItem` 判断：
 
@@ -133,7 +135,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 | 日程皮肤 CSS（`utils/scheduleAppearance.ts`） | 日程卡上的 `sully-schedule-root sully-schedule-widget` |
 | `scripts/test-desktop-preview.cjs` | 预览页数至少 4 页、每次只显示一个 `.launcher-pages > div` |
 | `scripts/test-time-contract.mjs` | 把 `.launcher-pages` 滚到最右，默认布局下月历在最后一页 |
-| `utils/launcherChatScrollPerf.test.ts` | 读源码断言：竖屏页面不纵向滚动、网格高度等于页面且各行平分；横屏页面可纵向滚动、行有最小高度；横屏样式挂在 `data-launcher-orientation` 下、不用方向媒体查询 |
+| `utils/launcherChatScrollPerf.test.ts` | 读源码断言：竖屏页面不纵向滚动、网格高度不超过页面且各行平分；横屏页面可纵向滚动、行有最小高度；横屏样式挂在 `data-launcher-orientation` 下、不用方向媒体查询 |
 | 用户的组件样式 CSS、「桌面组件样式」制作器的示例预览（`features/collaboration/makers.ts`） | 格子上的 `sully-widget`、`data-widget-kind`、`data-widget-size`，卡片和部件的 `sully-widget-*` 类名、`data-widget-look`；示例预览照着真实 DOM 手写了一份 |
 | `utils/launcherWidgetsBlobRef.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：装饰图和方图用 `TokenImg` 渲染、桌面上唯一的裸 `<img>` 是自由贴纸 |
 | `utils/launcherLayout.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：每一处 `trackEvent` 逐字列在白名单里，「完成桌面整理」只在 `finishLayoutEditing` 里报 |
@@ -167,7 +169,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 - **横屏矮屏幕上整理时页面不会跟着拖动自动滚。** 手机横屏一屏只放得下两行左右，要把条目放到下面的行，得先把页面滚下去再拖。
 - **边缘翻页动画没走完就松手，落点可能算到相邻的列或上一页。** 落点虚线框显示的就是实际会落的位置。
 - **竖屏很矮时格子会被压小。** 6 行平分页面高度，可视高度低于约 600px 时一行不到图标加文字的高度，文字会贴到下一行。
-- **2 × 2 组件的正方形靠容器查询单位取。** iOS Safari 16 以下不支持，会退化成拉满整块格子的长方形。
+- **组件定比显示使用容器查询单位。** 不支持该单位的旧浏览器会按完整占格显示组件。
 
 ## 还没做的
 
