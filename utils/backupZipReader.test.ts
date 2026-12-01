@@ -60,6 +60,7 @@ describe('openBackupZip 校验', () => {
         const reader = await openBackupZip(await tamperedZip());
         await expect(reader.file('data.json')!.async('string')).rejects.toThrow(/损坏的备份包/);
         await expect(reader.file('data.json')!.async('uint8array')).rejects.toThrow(/损坏的备份包/);
+        await expect(reader.file('data.json')!.pagedBlob!()).rejects.toThrow(/损坏的备份包/);
         expect(await reader.file('other.txt')!.async('string')).toBe('ok');
     });
 

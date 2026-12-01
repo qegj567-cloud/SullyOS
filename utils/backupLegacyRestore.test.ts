@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { recoverCharacterFromSafetySnapshot, writeCharacterSafetySnapshotNow } from './characterSafetySnapshots';
+import { SESSION_SPACE_ID } from './userSpaces';
 import JSZip from 'jszip';
 import { DB, openDB } from './db';
 import { putImageBlob, getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
@@ -180,6 +182,25 @@ async function restoreEagerly(source: Uint8Array | Blob, storage = markerStorage
 }
 
 let liveData: Record<string, any[]>;
+
+it('角色首批写入被配额错误中断时保留原表及原安全快照；重试后可从独立快照找回新角色', async () => {
+    const original = { id: 'old-char', name: '本机原有角色' };
+    await writeCharacterSafetySnapshotNow(SESSION_SPACE_ID, original as any);
+    const first = { id: 'import-a', name: '导入甲' }, second = { id: 'import-b', name: '导入乙' };
+    const restore = () => DB.importFullData({ characters: [first, second] } as any);
+    const put = IDBObjectStore.prototype.put;
+    const fault = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function(this: IDBObjectStore, value, key) {
+        if (this.name === 'characters' && value.id === second.id) throw new DOMException('storage full', 'QuotaExceededError');
+        return put.call(this, value, key);
+    });
+    try { await expect(restore()).rejects.toThrow(); } finally { fault.mockRestore(); }
+    expect(await DB.getRawStoreData('characters')).toEqual([original]);
+    expect(await recoverCharacterFromSafetySnapshot(SESSION_SPACE_ID, original.id)).toMatchObject(original);
+    await restore();
+    expect(await recoverCharacterFromSafetySnapshot(SESSION_SPACE_ID, original.id)).toBeNull();
+    expect(await recoverCharacterFromSafetySnapshot(SESSION_SPACE_ID, first.id)).toMatchObject(first);
+    expect(await recoverCharacterFromSafetySnapshot(SESSION_SPACE_ID, second.id)).toMatchObject(second);
+});
 
 beforeEach(async () => {
     // 本机原有的数据：恢复成功后被备份替换，写库前被拒绝的恢复必须让它原样留着。
@@ -421,8 +442,8 @@ describe('懒加载与一次读全写出的库完全一致', () => {
         });
         expect(lazy).toEqual(eager);
         expect(lazy.characters).toEqual([{ id: 'c1', name: '本机角色甲', systemPrompt: '文字不动', avatar: PNG_DATA_URL }, { id: 'c2', name: '本机角色乙', avatar: PNG_DATA_URL }]);
-        // 表情消息只补到本机已有的同一条上，本机没有的 3 号不写入。
-        expect(lazy.messages.map(row => row.id)).toEqual([1, 2, 4]);
+        // 三条媒体消息在本机都没有匹配项。
+        expect(lazy.messages.map(row => row.id)).toEqual([1]);
         expect(lazy.assets.map(row => row.id).sort()).toEqual(['friend_feed_v1', 'icon_chat', 'old-asset', 'wallpaper']);
         expect(lazy.themes).toHaveLength(3);
         // 哔哔只补图片，正文留本机的。
