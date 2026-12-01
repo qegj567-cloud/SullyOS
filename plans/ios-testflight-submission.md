@@ -2,6 +2,8 @@
 
 App Store Connect → 糯米机 → TestFlight 里要填的内容，照抄即可。取舍与依据见 [`docs/ios-package.md`](../docs/ios-package.md)。
 
+App Store Connect 里的 App 名称是「Sully · 糯米机」（商店名称全局唯一），手机主屏显示的仍是「糯米机」。
+
 ## 提交前
 
 1. 先建一个内部测试组，把构建发给内部组，真机装上后确认：
