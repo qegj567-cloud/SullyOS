@@ -87,7 +87,8 @@ describe('iOS deployment identity', () => {
     expect(classifyIosDeployment({ ...officialIpa, teamId: 'ZZZZZ99999' }, registered)).toBe('unofficial');
   });
 
-  it('treats every package as unofficial while no official team is registered', () => {
+  it('recognizes the registered official team by default and rejects other teams', () => {
+    expect(classifyIosDeployment({ bundleId: 'com.friedsully.os', teamId: 'M64BGP2R68' })).toBe('official');
     expect(classifyIosDeployment(officialIpa)).toBe('unofficial');
   });
 
