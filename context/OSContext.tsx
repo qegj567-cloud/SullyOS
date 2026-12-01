@@ -44,7 +44,7 @@ import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
-import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
+import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { readBackupPreferences } from '../utils/backupPreferences';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
@@ -4208,7 +4208,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           if (listUserSpaces().length > 1) {
               const { exportUserSpaces } = await import('../utils/userSpaceBackup');
-              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', message => setSysOperation({ status: 'processing', message, progress: 30 }), includeBackendConnection, items => {
+              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', (message, progress) => setSysOperation({ status: 'processing', message: `${message}\n总进度约 ${Math.floor(progress)}%`, progress }), includeBackendConnection, items => {
                   exportOptions.onMissingAssets?.(items);
                   if (items.length) addToast(missingBackupAssetsSummary(items), 'info');
               }, exportOptions.signal);
@@ -4638,7 +4638,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           }
 
-          const totalSteps = storesToProcess.length + 3;
+          const counts = await Promise.all(storesToProcess.map(name => DB.countStoreRows(name)));
+          const recordBudget = counts.reduce((sum, count) => sum + Math.max(1, count), 0) || 1;
+          const tableNames: Record<string, string> = {
+              messages: '聊天记录', memory_links: '记忆连接', memory_nodes: '记忆节点',
+              memory_vectors: '记忆向量', assets: '应用数据', gallery: '相册', characters: '角色资料',
+          };
+          let completedWeight = 0;
           let currentStep = 0;
 
           // Pre-process specialized image fields (Social App, Theme)。processObject 是
@@ -4785,16 +4791,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               currentStep++;
               const traceStep = `打包第 ${currentStep} / ${storesToProcess.length} 张表 · ${storeName}`;
               exportTrace.step(traceStep);
-              setSysOperation({
-                  status: 'processing',
-                  message: `正在打包: ${storeName} ...`,
-                  progress: (currentStep / totalSteps) * 100
-              });
+              const expected = counts[currentStep - 1];
+              const startWeight = completedWeight;
+              completedWeight += Math.max(1, expected);
+              let lastReport = 0;
+              const reportRows = (done: number) => {
+                  const progress = 80 * (startWeight + Math.min(done, expected)) / recordBudget;
+                  const countsText = done <= expected ? `${done.toLocaleString()} / ${expected.toLocaleString()} 条` : `已读 ${done.toLocaleString()} 条`;
+                  setSysOperation({ status: 'processing', progress,
+                      message: `正在打包${tableNames[storeName] ?? storeName}\n${countsText} · 总进度约 ${Math.floor(progress)}%` });
+                  lastReport = performance.now();
+              };
+              reportRows(0);
 
               if (storeName === 'memory_nodes') graphSnapshot = openBackupReadSnapshot(await openDB(), memoryGraphStores);
               if (storeName === 'memory_vectors') {
                   prewrittenVectors = await streamBackupVectors(zip, exportOptions.signal, graphSnapshot?.scan, rows => {
-                      setSysOperation({ status: 'processing', message: `正在打包 memory_vectors（已读取 ${rows} 条）`, progress: currentStep / totalSteps * 100 });
+                      reportRows(rows);
                   });
                   await new Promise(resolve => setTimeout(resolve, 0));
                   continue;
@@ -4808,7 +4821,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       scan: graphSnapshot?.scan,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
-                          exportTrace?.step(traceStep, index + 1, undefined, '条');
+                          if (performance.now() - lastReport >= 250 || index + 1 === expected) {
+                              reportRows(index + 1);
+                              exportTrace?.step(traceStep, index + 1, expected, '条');
+                          }
                           item = portableEmojiRow(storeName, item, stickerLinks);
                           if (storeName === 'characters') {
                               normalizeCharacterRoomAssetsInPlace(item);
@@ -4910,9 +4926,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await new Promise(resolve => setTimeout(resolve, 10));
           }
 
-          // 进度条停在 70% 让用户看到接下来的"压缩中 X%"实际推进，而不是卡在 95% 干等。
-          // ZIP 逐文件压缩，统一 level 6；媒体原字节 STORE。
-          setSysOperation({ status: 'processing', message: '正在生成压缩包...', progress: 70 });
+          setSysOperation({ status: 'processing', message: '正在写备份目录 · 总进度约 80%', progress: 80 });
           exportTrace.step('写出分片');
 
           // --- v2 分片序列化（替代老的单根 data.json）---
@@ -4941,13 +4955,22 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // base64），附 blobs/index.json。图已丢的令牌跳过——死令牌留在 JSON 里，
           // 恢复端渲染为空，与 v2 置空串的用户可见结果等价。
           if (collectSerialized && referencedBlobTokens.size > 0) {
-              setSysOperation({ status: 'processing', message: '正在打包图片二进制...', progress: 70 });
+              setSysOperation({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
               exportTrace.step('打包图片二进制', 0, referencedBlobTokens.size, '张');
+              let lastBlobReport = 0;
               const { missing } = await writeBlobsToZip(
                   zip as unknown as ZipFileWriter,
                   referencedBlobTokens,
                   getBlobForRef,
-                  { onYield: () => new Promise<void>(r => setTimeout(r, 0)) },
+                  {
+                      onYield: () => new Promise<void>(r => setTimeout(r, 0)),
+                      onProgress: (done, total) => {
+                          if (performance.now() - lastBlobReport < 250 && done < total) return;
+                          lastBlobReport = performance.now();
+                          const progress = 80 + 10 * done / total;
+                          setSysOperation({ status: 'processing', progress, message: `正在打包图片和附件\n${done.toLocaleString()} / ${total.toLocaleString()} 项 · 总进度约 ${Math.floor(progress)}%` });
+                      },
+                  },
               );
               if (missing.length > 0) {
                   console.warn(`备份时 ${missing.length} 个图片令牌已无对应数据，已跳过:`, missing);
@@ -4969,7 +4992,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
 
           // 进度提示：每 ~5% 更新一次（避免高频 React 重渲染），同时让进度
-          // 条从 70% 平滑爬到 99%，用户能确切看到"在动"。
+          // 条按尾段待写字节推进。
           let lastReportedPercent = -10;
           const content = await zip.generateBlob(
               (metadata) => {
@@ -4979,8 +5002,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       lastReportedPercent = p;
                       setSysOperation({
                           status: 'processing',
-                          message: `正在压缩备份数据 ${p.toFixed(0)}%...`,
-                          progress: Math.min(99, 70 + Math.floor(p * 0.29)),
+                          message: `正在写出 ZIP · 总进度约 ${90 + Math.floor(p * 0.09)}%`,
+                          progress: 90 + Math.floor(p * 0.09),
                       });
                   }
               }
@@ -5026,6 +5049,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       let lastCurrentFile: string | undefined;
       let lastCurrentFileSize: number | undefined;
       const importMarker = createImportProgressMarker(sourceName);
+      let lastUiTurn = performance.now();
+      const yieldImportUI = async () => {
+          if (performance.now() - lastUiTurn < 16) return;
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          lastUiTurn = performance.now();
+      };
 
       const buildImportMessage = (headline: string, update: ImportProgressUpdate = {}) => {
           const lines = [headline];
@@ -5145,7 +5174,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               current: `已检查 ${Math.ceil(done / 1048576)} / ${Math.ceil(total / 1048576)} MiB`,
                           });
                       },
-                      onYield: () => new Promise<void>(r => setTimeout(r, 0)),
+                      onYield: yieldImportUI,
                       onShardProgress: (field, idx, total) => {
                           showImportProgress('parsing', '正在解析备份分片...',
                               5 + Math.floor((idx / Math.max(1, total)) * 25),
@@ -5256,7 +5285,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   blobEntries,
                   restoreBlobRef,
                   {
-                      onYield: () => new Promise<void>(r => setTimeout(r, 0)),
+                      onYield: yieldImportUI,
                       onProgress: (done, total, id) => {
                           showImportProgress('assets', '正在恢复图片二进制...',
                               30 + Math.floor((done / Math.max(1, total)) * 5),
@@ -5272,10 +5301,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const hadAppearancePresetsBackup = data.appearancePresets !== undefined;
 
           const skipDamagedAsset = zip ? createDamagedPictureGuard(zip) : null;
+          const restoreImageCache = createRestoreImageCache();
           const restoreAssetsInPlace = async (root: any, label = '数据'): Promise<void> => {
               if (!zip || !skipDamagedAsset) return;
               const progress = (filename: string, size: number | undefined, fileCount: number) => {
-                  showImportProgress('assets', '正在恢复素材...', 35 + Math.floor((restoredAssetFiles.size / Math.max(1, totalAssetFiles || fileCount)) * 35), {
+                  showImportProgress('assets', '正在恢复素材...', Math.max(35, lastProgress), {
                       current: label,
                       currentFile: filename,
                       currentFileSize: size,
@@ -5284,6 +5314,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   });
               };
               await restoreAssetFilesInPlace(zip, root, {
+                  cache: restoreImageCache,
                   skipDamaged: skipDamagedAsset,
                   onFile: progress,
                   onRestored: (filename, size, fileCount) => {
@@ -5291,23 +5322,34 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       progress(filename, size, fileCount);
                   },
                   onDamaged: filename => noteDamagedAsset(`assets/${filename}`),
-                  onYield: () => new Promise<void>(resolve => setTimeout(resolve, 0)),
+                  onYield: yieldImportUI,
               });
           };
 
+          const weights = new Map([
+              ['聊天记录', data.messages?.length ?? 0], ['记忆节点', data.memoryNodes?.length ?? 0],
+              ['记忆关系', data.memoryLinks?.length ?? 0], ['记忆向量', data.memoryVectors?.length ?? 0],
+          ]);
+          const extraWeight = [...weights.values()].reduce((sum, n) => sum + Math.max(0, n - 1), 0);
+          let completedWeight = 0;
+          const verifiedShare = new Map<string, number>();
           showImportProgress('database', '正在写入数据库...', 50, { current: '准备写入数据库', currentFile: '' });
           suppressFeedbackInvitation();
           await DB.importFullData(data, {
               allowBackendConnection,
               beforeWrite: restoreAssetsInPlace,
               onProgress: progress => {
-                  const sectionRatio = progress.sectionTotal > 0
-                      ? progress.sectionDone / progress.sectionTotal
-                      : 0;
-                  const itemRatio = progress.itemTotal && progress.sectionTotal > 0
-                      ? ((progress.itemDone || 0) / progress.itemTotal) / progress.sectionTotal
-                      : 0;
-                  const dbProgress = 50 + Math.floor(Math.min(1, sectionRatio + itemRatio) * 40);
+                  const section = progress.label.replace(/^核对/, '');
+                  const weight = Math.max(1, weights.get(section) ?? 1);
+                  const ratio = progress.itemTotal ? Math.min(1, (progress.itemDone ?? 0) / progress.itemTotal) : 0;
+                  // A comparison can fall back to writing: account for the section once.
+                  const comparing = progress.label.startsWith('核对');
+                  if (comparing) verifiedShare.set(section, 0.5 * ratio);
+                  const verified = verifiedShare.get(section) ?? 0;
+                  const contribution = weight * (comparing ? verified : verified + (1 - verified) * ratio);
+                  if (progress.stage === 'done') completedWeight += weight;
+                  const done = completedWeight + (progress.stage === 'done' ? 0 : contribution);
+                  const dbProgress = 50 + Math.floor(40 * Math.min(1, done / Math.max(1, progress.sectionTotal + extraWeight)));
                   showImportProgress('database', '正在写入数据库...', dbProgress, {
                       current: progress.stage === 'done' ? `${progress.label}完成` : progress.label,
                       currentFile: '',

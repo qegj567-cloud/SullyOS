@@ -166,7 +166,9 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
                 ? new BlobReader(data)
                 : new Uint8ArrayReader(typeof data === 'string' ? encoder.encode(data) : data);
             try {
-                await zip.add(name, reader, { signal: options.signal, level: entryOptions?.compression === 'STORE' ? 0 : 6 });
+                const fastText = /(?:^|\/)(?:messages|memoryLinks|memory_links)\.\d+\.json$/.test(name);
+                const level = entryOptions?.compression === 'STORE' ? 0 : fastText ? 1 : 6;
+                await zip.add(name, reader, { signal: options.signal, level });
                 await finishDiskEntry?.();
             } catch (error) {
                 await fail();

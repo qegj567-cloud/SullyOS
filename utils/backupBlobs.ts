@@ -69,11 +69,13 @@ export async function writeBlobsToZip(
         const id = token.startsWith(DEFAULT_PREFIX) ? token.slice(DEFAULT_PREFIX.length) : '';
         if (!ID_CHARSET.test(id)) {
             missing.push(token);
+            opts.onProgress?.(done, list.length);
             continue;
         }
         const blob = await getBlob(token);
         if (!blob) {
             missing.push(token);
+            opts.onProgress?.(done, list.length);
             continue;
         }
         if (zip.fileBlob) zip.fileBlob(blobEntryPath(id), blob, { compression: 'STORE' });
@@ -186,10 +188,50 @@ const estimateBase64Bytes = (base64: string) => {
  * 就地把 root 里的这些路径换回 data URL。包里没有的文件保留原路径；包里坏了的也保留原路径并报给 onDamaged。
  * skipDamaged 传 createDamagedPictureGuard 的结果，一次恢复共用一个。
  */
+// Called only for parsed JSON message pages. Blob references stay small on
+// restore; legacy assets/ paths can expand into much larger base64 strings.
+export function hasLegacyPicture(value: unknown): boolean {
+    if (typeof value === 'string') return value.startsWith('assets/');
+    if (!value || typeof value !== 'object') return false;
+    const pending: object[] = [value];
+    while (pending.length) {
+        const node = pending.pop()! as Record<string, unknown>;
+        for (const key in node) {
+            if (!Object.prototype.hasOwnProperty.call(node, key)) continue;
+            const item = node[key];
+            if (typeof item === 'string' && item.startsWith('assets/')) return true;
+            if (item && typeof item === 'object') pending.push(item);
+        }
+    }
+    return false;
+}
+
+export function createRestoreImageCache() {
+    const images = new Map<string, string>();
+    let bytes = 0;
+    const limit = 8 * 1024 * 1024;
+    return {
+        get: (name: string) => images.get(name),
+        put(name: string, data: string) {
+            const cost = data.length * 2;
+            if (cost > limit || images.has(name)) return;
+            while (bytes + cost > limit) {
+                const first = images.entries().next().value;
+                if (!first) break;
+                images.delete(first[0]);
+                bytes -= first[1].length * 2;
+            }
+            images.set(name, data);
+            bytes += cost;
+        },
+    };
+}
+
 export async function restoreAssetFilesInPlace(
     zip: { file(name: string): { async(type: 'base64'): Promise<string>; uncompressedSize?: number; compressedSize?: number } | null },
     root: any,
     hooks: {
+        cache?: ReturnType<typeof createRestoreImageCache>;
         skipDamaged: <T>(read: () => Promise<T>) => Promise<T | null>;
         /** 读每个文件之前：文件名、目录里记的大小、这次要处理的文件数 */
         onFile?: (filename: string, size: number | undefined, fileCount: number) => void;
@@ -229,6 +271,11 @@ export async function restoreAssetFilesInPlace(
 
     const fileCount = refsByFile.size;
     for (const [filename, refs] of refsByFile) {
+        const cached = hooks.cache?.get(filename);
+        if (cached !== undefined) {
+            for (const ref of refs) ref.parent[ref.key] = cached;
+            continue;
+        }
         const fileInZip = zip.file(`assets/${filename}`);
         hooks.onFile?.(filename, fileInZip?.uncompressedSize || fileInZip?.compressedSize, fileCount);
         if (!fileInZip) {
@@ -246,6 +293,7 @@ export async function restoreAssetFilesInPlace(
                 : ext === 'webp' ? 'image/webp'
                 : 'image/png';
             const dataUri = `data:${mime};base64,${base64}`;
+            hooks.cache?.put(filename, dataUri);
             for (const ref of refs) ref.parent[ref.key] = dataUri;
             hooks.onRestored?.(filename, estimateBase64Bytes(base64), fileCount);
         }

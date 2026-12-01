@@ -471,7 +471,7 @@ async function openV2Backup(
         }
     }
     const needsHook = (field: string) => !!options.onFieldRead && (!options.onFieldReadFor || options.onFieldReadFor === field);
-    const streamGraph = (field: string) => (field === 'memoryNodes' || field === 'memoryLinks') && !needsHook(field);
+    const streamField = (field: string) => (field === 'memoryNodes' || field === 'memoryLinks' || field === 'messages') && !needsHook(field);
     const readField = async (field: string): Promise<any[]> => {
         const arr: any[] = [];
         for await (const chunk of readPages(field)) {
@@ -532,7 +532,7 @@ async function openV2Backup(
     // 先把每个字段完整读一遍、验完就丢：CRC、解析、条数的问题都在写库前暴露，期间内存里只有一个字段。
     for (let fi = 0; fi < fields.length; fi++) {
         const field = fields[fi];
-        if (streamGraph(field)) {
+        if (streamField(field)) {
             for await (const _page of readPages(field)) { /* validate every shard before the first database write */ }
         } else {
             await readField(field);
@@ -559,7 +559,7 @@ async function openV2Backup(
     // 没有分片的字段就是空数组，不用占位。
     for (const field of fields) {
         data[field] = stores[field].parts > 0 ? createPendingField(field, stores[field].count, () => readField(field),
-            streamGraph(field) ? () => readPages(field) : undefined) : [];
+            streamField(field) ? () => readPages(field) : undefined) : [];
     }
     if (vectorsMeta) data.memoryVectors = createPendingField('memoryVectors', vectorsMeta.count, async () => {
         if (!pages) return readVectors(vectorsMeta);

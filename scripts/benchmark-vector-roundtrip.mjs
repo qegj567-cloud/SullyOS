@@ -219,7 +219,7 @@ async function monitor(page) {
             if (gap >= 1000) stalls++;
             const { status, message } = window.backupBench.os.sysOperation;
             if (gap >= 800) void window.profileBackupPause?.(Math.round(gap), message.slice(0, 140));
-            const phase = /memory_(vectors|nodes|links)/.exec(message)?.[0] ?? status;
+            const phase = Object.entries({ '记忆向量': 'memory_vectors', '记忆节点': 'memory_nodes', '记忆连接': 'memory_links' }).find(([label]) => message.startsWith('正在打包' + label))?.[1] ?? status;
             if (gap >= 250 && slow.length < 100) slow.push({ at: Math.round(last - started), gap: Math.round(gap), message: message.slice(0, 140) });
             phases[phase] = (phases[phase] ?? 0) + gap;
             last = now;
@@ -248,7 +248,7 @@ async function checkCancellation(page) {
         const controller = new AbortController();
         let requested;
         const poll = setInterval(() => {
-            if (!controller.signal.aborted && window.backupBench.os.sysOperation.message.includes('已读取')) {
+            if (!controller.signal.aborted && window.backupBench.os.sysOperation.message.startsWith('正在打包记忆向量')) {
                 requested = performance.now();
                 controller.abort();
             }

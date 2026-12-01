@@ -121,7 +121,7 @@ export async function writeSpaceVectorPage(zip: Pick<BackupArchiveWriter, 'add'>
     await zip.add(path, JSON.stringify({ vectorPage: 1, rows: packed }));
 }
 
-export async function exportUserSpaces(mode: Mode, scope: 'current' | 'all', onProgress?: (text: string) => void, includeBackendConnection = false, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<Blob> {
+export async function exportUserSpaces(mode: Mode, scope: 'current' | 'all', onProgress?: (text: string, percent: number) => void, includeBackendConnection = false, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<Blob> {
     return withSharedAssetLock('shared', () => exportUserSpacesUnderLease(mode, scope, onProgress, includeBackendConnection, onMissingAssets, undefined, signal));
 }
 
@@ -166,7 +166,7 @@ const countRows = (db: IDBDatabase, table: string) => new Promise<number>((resol
     const request = db.transaction(table).objectStore(table).count();
     request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
 });
-async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string) => void) | undefined, includeBackendConnection: boolean, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal): Promise<Blob> {
+async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, includeBackendConnection: boolean, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal): Promise<Blob> {
     signal?.throwIfAborted();
     const stale = previousExport;
     previousExport = undefined;
@@ -191,7 +191,7 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
         trace.clear();
     }
 }
-async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string) => void) | undefined, includeBackendConnection: boolean, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
+async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, includeBackendConnection: boolean, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
     const files = new Set<string>(), refs = new Set<string>();
     const tableStats: ExportTableStats[] = [];
     const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, mode, ...buildBackupChannelMeta(), spaces: [], settings: {}, blobs: [] };
@@ -265,7 +265,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
     const targetSpaces = rescue
         ? await rescue.discoverSpaces()
         : listUserSpaces().filter(s => scope === 'all' || s.id === SESSION_SPACE_ID);
-    for (const space of targetSpaces) {
+    for (const [spaceIndex, space] of targetSpaces.entries()) {
         const db = rescue ? await rescue.openMainDB(space) : await openSpaceDB(space.id);
         if (!db) continue;
         const runPages = (store: string, database: IDBDatabase, tableName: string, visit: (rows: any[], index: number, page: StorePage) => Promise<void> | void, options?: { preScan?: boolean; guard?: { total: number; label: string } }) =>
@@ -292,9 +292,15 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
         const entry = { ...space, local: packedLocal, stores: {} as Record<string, string[]> };
         const collaboration = rescue ? await rescue.openCollabDB(space) : await openCollaborationSpace(space.id);
         const dbSources: Array<readonly [string, IDBDatabase]> = collaboration ? [['', db], ['collab_', collaboration]] : [['', db]];
+        const eligible = (store: string) => store !== 'blob_assets' && store !== 'api_call_log'
+            && (mode !== 'media_only' || mediaStores.has(store));
+        const tableCount = dbSources.reduce((sum, [prefix, database]) =>
+            sum + Array.from(database.objectStoreNames).filter(name => eligible(prefix + name)).length, 0);
+        let tableIndex = 0;
         const readTable = async (prefix: string, database: IDBDatabase, tableName: string, scan?: BackupStoreScan, snapshotTotal?: number) => {
             const store = prefix + tableName;
-            if (store === 'blob_assets' || store === 'api_call_log' || (mode === 'media_only' && !mediaStores.has(store))) return;
+            if (!eligible(store)) return;
+            const position = tableIndex++;
             const paths: string[] = entry.stores[store] = [];
             // 按字节封页，总页数事先不知道，进度用已读 / 总条数表达。
             const total = snapshotTotal ?? (rescue ? await countRows(database, tableName).catch(() => 0) : await countRows(database, tableName));
@@ -305,7 +311,9 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                 read += page.length;
                 maxRowBytes = Math.max(maxRowBytes, info.maxRowBytes);
                 trace.pageRead(info);
-                onProgress?.(`正在读取 ${space.name} · ${store}（${read}${total ? ` / ${total}` : ''} 条）`);
+                const fraction = total ? Math.min(1, read / total) : 0;
+                const percent = 85 * (spaceIndex + (position + fraction) / tableCount) / targetSpaces.length;
+                onProgress?.(`正在读取 ${space.name} · ${store}（${read.toLocaleString()}${total ? ` / ${total.toLocaleString()}` : ''} 条）`, percent);
                 const rows = page.filter(r => r && typeof r === 'object')
                     .filter(r => !(store === 'assets' && (r.id === 'ls_mirror_v1' || r.id === 'user_spaces_catalog_v1')))
                     .filter(r => store !== 'assets' || shouldIncludeVoiceRelatedAssetInBackup(r, mode !== 'text_only') && (!isCompanionVoiceAssetId(r.id) || voiceIds.has(r.id)))
@@ -370,9 +378,19 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
             if (isSharedSpaceKey(key) && !privateLocalExcluded(key)) manifest.settings[key] = sharedSettingForBackup(key, rawSpaceStorage.getItem(key)!);
         }
     }
-    onProgress?.('正在打包共享素材');
+    onProgress?.('正在打包共享素材', 85);
     trace.written(writtenBytes()); trace.assets();
-    if (mode !== 'text_only') for (const ref of refs) await addAsset(ref.slice('blobref:'.length));
+    if (mode !== 'text_only') {
+        let done = 0, lastReport = 0;
+        for (const ref of refs) {
+            await addAsset(ref.slice('blobref:'.length));
+            done++;
+            if (performance.now() - lastReport >= 250 || done === refs.size) {
+                onProgress?.(`正在打包共享素材（${done.toLocaleString()} / ${refs.size.toLocaleString()} 项）`, 85 + 10 * done / refs.size);
+                lastReport = performance.now();
+            }
+        }
+    }
     if (mode !== 'media_only') {
         try {
             manifest.backend = await exportAmsg2GlobalConfig({ includeBackendConnection });
@@ -401,6 +419,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
     if (rescue) {
         for (const [name, text] of rescue.extraFiles()) await zip.add(name, text);
     }
+    onProgress?.('正在写出 ZIP', 99);
     await zip.add('user-spaces.json', JSON.stringify(manifest));
     return { archive: await zip.close(), missing, tables: tableStats };
 }

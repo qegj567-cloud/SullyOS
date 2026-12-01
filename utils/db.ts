@@ -1,8 +1,9 @@
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
-import { openBackupReadSnapshot } from './backupReadSnapshot';
-import { writeBackupPage } from './backupPageWriter';
+import { matchesStoredGraph, openBackupReadSnapshot } from './backupReadSnapshot';
+import { hasLegacyPicture } from './backupBlobs';
+import { groupGraphWrites, writeBackupPage } from './backupPageWriter';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
@@ -4482,7 +4483,9 @@ export const DB = {
           storeName: string,
           items: any[] | undefined | null,
           label: string,
-          restoreAssets = true
+          restoreAssets = true,
+          previous = 0,
+          reportTotal = items?.length ?? 0
       ) => {
           if (!hasStore(storeName) || !items || items.length === 0) return;
           items = await loaded(items);
@@ -4493,7 +4496,7 @@ export const DB = {
               const end = Math.min(i + CHUNK_SIZE, total);
               const chunk = items.slice(i, end).filter(Boolean);
               if (chunk.length === 0) {
-                  report(label, 'items', end, total);
+                  report(label, 'items', previous + end, reportTotal);
                   continue;
               }
               await beforeWrite(chunk, label, restoreAssets);
@@ -4511,7 +4514,7 @@ export const DB = {
               for (let j = i; j < end; j++) {
                   (items as any[])[j] = undefined;
               }
-              report(label, 'items', end, total);
+              report(label, 'items', previous + end, reportTotal);
           }
       };
 
@@ -4524,11 +4527,18 @@ export const DB = {
           if (!hasStore(storeName) || items === undefined || items === null) return;
           const pages = pendingBackupField(items)?.pages;
           if (pages) {
+              if ((storeName === 'memory_nodes' || storeName === 'memory_links')
+                  && await matchesStoredGraph(db, storeName, items.length, pages,
+                      done => report(`核对${label}`, 'items', done, items.length))) {
+                  report(label, 'items', items.length, items.length);
+                  return;
+              }
               // 记忆节点、关联和向量都没有行内媒体。清表与首片写入同事务提交。
               let first = true;
               let written = 0;
-              for await (const page of pages()) {
-                  await writeBackupPage(db, storeName, page, first);
+              const groups = storeName === 'memory_links' || storeName === 'memory_nodes' ? groupGraphWrites(pages()) : pages();
+              for await (const page of groups) {
+                  await writeBackupPage(db, storeName, page, first, done => report(label, 'items', written + done, items.length));
                   first = false;
                   written += page.length;
                   report(label, 'items', written, items.length);
@@ -4621,6 +4631,34 @@ export const DB = {
           if (!hasStore(STORE_MESSAGES)) return;
           try {
               const isPatchMode = !hasCharacterBackup;
+              const pages = pendingBackupField(data.messages)?.pages;
+              if (pages) {
+                  const total = data.messages?.length ?? 0;
+                  let done = 0;
+                  for await (const page of pages()) {
+                      if (!page.length) continue;
+                      const batchSize = hasLegacyPicture(page) ? 50 : 500;
+                      let i = 0;
+                      while (i < page.length) {
+                          const end = Math.min(i + batchSize, page.length);
+                          const batch = page.slice(i, end);
+                          if (mediaOnly) {
+                              // Media patches update existing sent stickers by their original ID.
+                              await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
+                          } else {
+                              await beforeWrite(batch, '聊天记录', true);
+                              await writeBackupPage(db, STORE_MESSAGES, batch, !isPatchMode && done === 0);
+                              report('聊天记录', 'items', done + batch.length, total);
+                          }
+                          done += batch.length;
+                          page.fill(undefined, i, end);
+                          i = end;
+                      }
+                  }
+                  if (!done && !isPatchMode) await clearStore(STORE_MESSAGES);
+                  data.messages = undefined as any;
+                  return;
+              }
               await loaded(data.messages);
               if (!isPatchMode) {
                   await clearStore(STORE_MESSAGES);

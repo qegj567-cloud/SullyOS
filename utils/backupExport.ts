@@ -43,12 +43,11 @@ export function extractImagesInPlace(
     // 处理一个属性/元素：data:image 字符串原地换成路径，对象/数组入栈续遍历，
     // 碰到还在当前路径上的节点（回边）即循环引用，抛错。定义一次，不在循环里反复重建。
     const visit = (container: any, key: string | number, v: unknown, parentPath: BackupObjectPath) => {
-        const path = [...parentPath, key];
         if (typeof v === 'string') {
-            if (v.startsWith('data:image/')) container[key] = resolveImage(v, path);
+            if (v.startsWith('data:image/')) container[key] = resolveImage(v, [...parentPath, key]);
         } else if (v !== null && typeof v === 'object') {
             if (onPath.has(v as object)) throw new Error('备份数据存在循环引用，无法导出');
-            if (!done.has(v as object)) stack.push({ node: v as object, path });
+            if (!done.has(v as object)) stack.push({ node: v as object, path: [...parentPath, key] });
         }
     };
 
