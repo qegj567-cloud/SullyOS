@@ -32,6 +32,17 @@ describe('receipt claims', () => {
         f.env.DIRECTORY_VERSION = 'another-edition';
         expect((await get()).names).toContain('八号团子');
     });
+    it('applies multiple corrections and removes only the memo explicitly moved into a signature', async () => {
+        const f = fixture();
+        f.env.NOV_1 = JSON.stringify([[1, 500, minute, '', '🌱', '小饭团'], [2, 777, minute, '', '铃铃铃', '八号团子']]);
+        const first = {sourceVersion:'test', index:1, signature:'🌱', alias:'小饭团'};
+        const next = {sourceVersion:'test', index:2, signature:'铃铃铃', alias:'八号团子', moveFromMemo:true};
+        Object.assign(f.env, { SIGNATURE_CORRECTION:JSON.stringify([first,next]) });
+        const claim = await (await f.post({...payment,cents:777})).json();
+        expect(claim).toMatchObject({matched:true,index:2,memo:'',directory:{names:['小花🌷','🌱','铃铃铃','甲','乙']}});
+        expect(await (await f.post({prefix:'铃铃',signature:'铃铃铃'})).json()).toEqual({matched:false});
+        expect(await (await f.post({prefix:'🌱',signature:'🌱'})).json()).toMatchObject({matched:true,index:1,memo:'🌱'});
+    });
     it('matches real instants across month boundaries, independently of the device zone', async () => {
         const f = fixture();
         for (const q of [payment, { cents: 625, minute: '2026-10-31T09:05', zone: 'America/Los_Angeles' }]) {

@@ -25,13 +25,15 @@ function readDirectory(env: ReceiptEnv) {
     rows.sort((a, b) => a[0] - b[0]);
     let version = env.DIRECTORY_VERSION;
     if (env.SIGNATURE_CORRECTION) {
-        const fix = JSON.parse(env.SIGNATURE_CORRECTION);
-        if (fix.sourceVersion === version) {
+        const configured = JSON.parse(env.SIGNATURE_CORRECTION);
+        for (const fix of Array.isArray(configured) ? configured : [configured]) {
+            if (fix.sourceVersion !== env.DIRECTORY_VERSION) continue;
             const row = rows.find(r => r[0] === fix.index);
             if (!row || row[3] || row[5] !== fix.alias || typeof fix.signature !== 'string'
                 || !fix.signature.trim() || row[4].trim() !== fix.signature) throw new Error('Invalid signature correction');
             row[3] = fix.signature;
             row[5] = '';
+            if (fix.moveFromMemo === true) row[4] = '';
             version += '-signature-' + row[0];
         }
     }

@@ -1,3 +1,12 @@
+/* html2canvas measures text in the live body, outside the receipt. Tailwind's
+   block image reset puts its 1px probe on the next line. The renderer adds
+   two pixels to offsetTop for the baseline of this one-pixel image. */
+body:has(.feeding-dialog[open]) > div[style*="visibility: hidden"] > img[width="1"][height="1"][style*="vertical-align"] {
+    display: inline;
+    position: relative;
+    top: -1px;
+}
+
 .receipt-print .font-serif-display {
       font-family: "Georgia", "Songti SC", "STSong", "Noto Serif SC", serif;
     }
