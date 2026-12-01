@@ -121,7 +121,7 @@ const StatusBar: React.FC = () => {
          非 iOS standalone（安卓/桌面浏览器无系统状态栏）仍渲染，作为虚拟手机自己的状态栏。 */}
       {!hideOsStatusBar && (
       <div
-          className="w-full flex justify-between items-start px-6 text-[11px] font-bold z-50 absolute top-0 left-0 bg-transparent transition-colors duration-500 select-none pointer-events-none"
+          className="sully-statusbar w-full flex justify-between items-start px-6 text-[11px] font-bold z-50 absolute top-0 left-0 bg-transparent transition-colors duration-500 select-none pointer-events-none"
           style={{
               color: textColor,
               // 紧凑档把状态信息放进硬件安全区左右两侧；内容仍从 --chrome-top 开始，
