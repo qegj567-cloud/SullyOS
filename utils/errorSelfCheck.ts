@@ -6,7 +6,7 @@ export interface ErrorAdvice { title: string; action: string }
 type Endpoint = Pick<DialogueApiConfig, 'baseUrl' | 'model'> & { apiKey?: string };
 type Candidate = { name: string; config: Endpoint; preset?: boolean };
 export interface ErrorRoutes {
-    apiConfig: Endpoint;
+    apiConfig: Endpoint & { visionApi?: Endpoint & { enabled?: boolean }; emotionApi?: Endpoint; thinkingTranslationApi?: Endpoint };
     apiPresets: ApiPreset[];
     characters: Pick<CharacterProfile, 'id' | 'name' | 'dialogueApi' | 'emotionConfig'>[];
     memoryPalaceConfig: { lightLLM: Endpoint; embedding: Endpoint; rerank: Endpoint };
@@ -326,7 +326,12 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
         && [palace.embedding, palace.rerank].some(c => url(c.baseUrl)?.hostname.replace(/^ai\./,'api.') === target.hostname.replace(/^ai\./,'api.'))) {
         return siliconAdvice(status, body);
     }
+    const {visionApi, emotionApi, thinkingTranslationApi} = routes.apiConfig;
+    // 副 API 常与主对话共用服务商和 Key，不列进来会被同主机的主对话预设顶替，报错就算错了对象。
     const candidates: Candidate[] = [{name:'主 API',config:routes.apiConfig},{name:'记忆宫殿副 API',config:palace.lightLLM}];
+    if (visionApi?.enabled) candidates.push({name:'识图 API',config:visionApi});
+    if (emotionApi) candidates.push({name:'情绪副 API',config:emotionApi});
+    if (thinkingTranslationApi) candidates.push({name:'心象翻译 API',config:thinkingTranslationApi});
     for (const char of routes.characters) {
         if (meta?.charId && char.id !== meta.charId) continue;
         if (char.dialogueApi) candidates.push({name:char.name+'的对话 API',config:char.dialogueApi});
