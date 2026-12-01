@@ -8,6 +8,9 @@
 // 主回复的系统提示词，所以先认辅助请求；都不像就当主回复。默认回复尽量是空操作
 // （空数组、changed:false），因为格式对但内容是假的回复会覆盖真实的记忆数据。
 // 改了这些提示词的开头，auxRequests.test.ts 会挂。
+//
+// 会显示出来的文字分两套：demo=true 是应用内演示模式（模型名 fake/demo），审核人员和新用户看得到，
+// 用面向用户的「演示」措辞；其他 fake/* 是开发调试，保留「假模型」字样，一眼认出是假模型写的。
 
 type Message = { role?: string; content?: unknown };
 
@@ -15,10 +18,13 @@ interface AuxDef {
     describe: string;
     /** text = 所有消息拼起来的文字；lastUser = 最后一条 user 消息。 */
     match: (text: string, lastUser: string) => boolean;
-    reply: (text: string, lastUser: string) => string;
+    /** demo = 应用内演示模式，见文件头。 */
+    reply: (text: string, lastUser: string, demo?: boolean) => string;
 }
 
 const has = (...markers: string[]) => (text: string) => markers.some(m => text.includes(m));
+/** 按模式挑文案：调试用的那句在前，演示用的在后。 */
+const say = (demo: boolean | undefined, debug: string, shown: string) => demo ? shown : debug;
 
 export const AUX_KINDS = {
     emotion: {
@@ -26,7 +32,7 @@ export const AUX_KINDS = {
         // utils/activeMsgClient.ts buildEmotionEvalPrompt
         match: has('你是一个角色情绪分析系统。请分析角色「'),
         // utils/emotionApply.ts parseEmotionEvalOutput：changed:false 表示情绪不变
-        reply: () => JSON.stringify({ changed: false, innerState: '假模型：情绪没有变化。' }),
+        reply: (_t, _u, demo) => JSON.stringify({ changed: false, innerState: say(demo, '假模型：情绪没有变化。', '演示模式：心情平稳。') }),
     },
     'memory-extract': {
         describe: '记忆宫殿：记忆提取',
@@ -50,7 +56,7 @@ export const AUX_KINDS = {
         describe: '记忆宫殿：人格审视',
         // utils/memoryPalace/digestion.ts
         match: (text, lastUser) => lastUser.trim() === '请判断。' && text.includes('你是一个性格分析专家。'),
-        reply: () => JSON.stringify({ style: 'emotional', ruminationTendency: 0.3, reasoning: '假模型默认值' }),
+        reply: (_t, _u, demo) => JSON.stringify({ style: 'emotional', ruminationTendency: 0.3, reasoning: say(demo, '假模型默认值', '演示模式的默认性格') }),
     },
     plates: {
         describe: '记忆宫殿：门牌整理（本地与云端 plate-consolidate）',
@@ -62,38 +68,43 @@ export const AUX_KINDS = {
         describe: '日程生成（本地或云端代跑）',
         // utils/scheduleGenerator.ts 两种风格的 Task 标题
         match: has('## Task: 生成角色的今日日程 + 意识流独白', '## Task: 生成角色的今日思绪 + 意识流独白'),
-        reply: () => JSON.stringify({
-            slots: [{ startTime: '08:00', activity: '假模型日程', description: '测试用的一格日程', emoji: '💭', homePosition: { kind: 'away' } }],
-            flowNarrative: { morning: '假模型的上午独白。', afternoon: '假模型的下午独白。', evening: '假模型的晚上独白。' },
+        reply: (_t, _u, demo) => JSON.stringify({
+            slots: [{ startTime: '08:00', activity: say(demo, '假模型日程', '演示日程'), description: say(demo, '测试用的一格日程', '演示模式的示例日程'), emoji: '💭', homePosition: { kind: 'away' } }],
+            flowNarrative: demo
+                ? { morning: '这是演示模式的上午独白。', afternoon: '这是演示模式的下午独白。', evening: '这是演示模式的晚上独白。' }
+                : { morning: '假模型的上午独白。', afternoon: '假模型的下午独白。', evening: '假模型的晚上独白。' },
         }),
     },
     'schedule-narrative': {
         describe: '日程：聊天后进化内心独白',
         // utils/scheduleGenerator.ts
         match: has('请根据以上信息，写一段**进化后的内心独白**'),
-        reply: () => '假模型的内心独白：聊了一会儿，心情还不错。',
+        reply: (_t, _u, demo) => say(demo, '假模型的内心独白：聊了一会儿，心情还不错。', '这是演示模式的示例内心独白。'),
     },
     'persona-sim': {
         describe: '查手机 · 人格模拟（本地或云端代跑）',
         // apps/PersonaSim.tsx；最后一拍必须是 end
         match: has('### [导演任务：手机人生演出 Screenlife]'),
-        reply: () => JSON.stringify({ title: '假模型演出', summary: '测试用的一小段', beats: [{ kind: 'thought', monologue: '这是假模型的演出。' }, { kind: 'end' }] }),
+        reply: (_t, _u, demo) => JSON.stringify({
+            title: say(demo, '假模型演出', '演示'), summary: say(demo, '测试用的一小段', '演示模式的示例片段'),
+            beats: [{ kind: 'thought', monologue: say(demo, '这是假模型的演出。', '这是演示模式的示例内容。') }, { kind: 'end' }],
+        }),
     },
     dream: {
         describe: '潜意识剧场 · 梦境（本地或云端代跑）',
         // apps/DreamTheater.tsx；强制原型时照抄，只有 deepsleep 可以没有碎片
         match: has('### [导演任务：梦境演出 Dream Theater]'),
-        reply: text => JSON.stringify({
+        reply: (text, _u, demo) => JSON.stringify({
             archetype: text.match(/archetype 字段必须为 "(\w+)"/)?.[1] ?? 'starry',
-            title: '假模型的梦', afterglow: '醒来什么也不记得。',
-            fragments: [{ kind: 'line', text: '这是假模型的梦。', emphasis: 'normal' }, { kind: 'silence', pace: 1 }],
+            title: say(demo, '假模型的梦', '演示梦境'), afterglow: '醒来什么也不记得。',
+            fragments: [{ kind: 'line', text: say(demo, '这是假模型的梦。', '这是演示模式的示例梦境。'), emphasis: 'normal' }, { kind: 'silence', pace: 1 }],
         }),
     },
     vision: {
         describe: '独立识图',
         // utils/visionApi.ts
         match: has('请准确、具体地描述图片中实际可见的内容'),
-        reply: () => '假模型看到了一张测试图片。',
+        reply: (_t, _u, demo) => say(demo, '假模型看到了一张测试图片。', '演示模式不识别图片内容，这是一句示例描述。'),
     },
     'friend-feed': {
         describe: '哔哔（好友圈）单独刷新 / 评论区刷新',
@@ -111,16 +122,16 @@ export const AUX_KINDS = {
         describe: '心象翻译',
         // utils/thinkingTranslation.ts：每个 segment id 回一条；系统提示词里有个 id:0 的示例，只看用户那条
         match: has('你是翻译器。用户提供 segments 数组'),
-        reply: (_text, lastUser) => {
+        reply: (_text, lastUser, demo) => {
             const ids = [...lastUser.matchAll(/"id"\s*:\s*(\d+)/g)].map(m => Number(m[1]));
-            return JSON.stringify({ translations: [...new Set(ids)].map(id => ({ id, text: `假模型译文 ${id}` })) });
+            return JSON.stringify({ translations: [...new Set(ids)].map(id => ({ id, text: say(demo, `假模型译文 ${id}`, '演示模式的示例译文。') })) });
         },
     },
     translate: {
         describe: '语音字幕翻译',
         // apps/Chat.tsx
         match: has('把以下内容翻译成中文。只输出翻译结果，不要任何解释。', 'Translate the following text to '),
-        reply: () => '假模型译文。',
+        reply: (_t, _u, demo) => say(demo, '假模型译文。', '演示模式的示例译文。'),
     },
 } satisfies Record<string, AuxDef>;
 
