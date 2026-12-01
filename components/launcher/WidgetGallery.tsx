@@ -3,7 +3,7 @@
  * 点进一个 App 是它的详情页（左右滑看每种组件的每个尺寸，底部「添加组件」）。纯函数在 utils/launcherWidgetGallery.ts。
  */
 import React, { useMemo, useRef, useState } from 'react';
-import { CaretRight, MagnifyingGlass, PaintBrush, PuzzlePiece } from '@phosphor-icons/react';
+import { MagnifyingGlass, PaintBrush, PuzzlePiece } from '@phosphor-icons/react';
 import { HIDDEN_APP_NAMES, INSTALLED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
@@ -21,7 +21,7 @@ import {
 import { CustomWidgetManager } from './CustomWidgetManager';
 import { LauncherWidgetCssEditor } from './WidgetCustomCss';
 import { GalleryAppIcon } from './gallery/GalleryAppIcon';
-import { GalleryCloseButton, GalleryDetailPage, GalleryHeader } from './gallery/GalleryDetailPage';
+import { GalleryDetailPage, GalleryHeader } from './gallery/GalleryDetailPage';
 import { WallpaperLayer, WidgetPreview, useElementSize } from './gallery/WidgetPreview';
 
 /** App 名：已安装的按桌面顺序，再接隐藏 App。顺序决定组件库清单的顺序。 */
@@ -61,16 +61,21 @@ type SubPage = { type: 'app'; app: string; startIndex: number } | { type: 'extra
 /** 局部返回层级：组件库本身由桌面以 30 接管，面板内子页要先退，所以高一层。 */
 const SUBPAGE_BACK_LAYER = 31;
 
-const ROW = 'w-full min-h-[56px] flex items-center gap-3 pl-4 text-left active:bg-[color:var(--wg-fill)]';
+/**
+ * 尺寸照 iOS 26「添加小组件」面板量的（iPhone 16 Pro 截图，按 402pt 宽折算）：
+ * 两侧留白 26、两列间距 23、组件下 8 是两行 12 号字的名字、行间 17；
+ * 清单图标 48、行高 72、图标到文字 17、文字 15 号；搜索框 38 高的胶囊，离面板顶 33。
+ */
+const SIDE = 26;
+const ROW = 'w-full min-h-[72px] flex items-center gap-[17px] text-left active:bg-[color:var(--wg-fill)]';
 
-/** 清单的一行：左图标，右名字，行间细分隔线从文字处起。 */
+/** 清单的一行：左图标，右名字，行间细分隔线从文字处起、通到右边。 */
 function GalleryRow({ icon, label, onClick, first }: { icon: React.ReactNode; label: string; onClick: () => void; first: boolean }) {
     return (
-        <button type="button" onClick={onClick} className={ROW}>
+        <button type="button" onClick={onClick} className={ROW} style={{ paddingLeft: SIDE }}>
             {icon}
-            <span className={`flex-1 min-w-0 self-stretch flex items-center gap-2 pr-3 ${first ? '' : 'border-t border-[color:var(--wg-sep)]'}`}>
-                <span className="flex-1 min-w-0 truncate text-[17px]">{label}</span>
-                <CaretRight aria-hidden="true" className="w-4 h-4 shrink-0 text-[color:var(--wg-muted)]" weight="bold" />
+            <span className={`flex-1 min-w-0 self-stretch flex items-center pr-4 ${first ? '' : 'border-t border-[color:var(--wg-sep)]'}`}>
+                <span className="flex-1 min-w-0 truncate text-[15px] font-semibold">{label}</span>
             </span>
         </button>
     );
@@ -84,31 +89,31 @@ function RecommendedTile({ page, appName, tileWidth, metrics, onOpen }: {
     metrics: LauncherCellMetrics;
     onOpen: () => void;
 }) {
-    const inset = 14;
+    // 推荐的都是 2 × 2，预览铺满整格，和 iOS 一样只看得见组件本身；壁纸垫在底下，给透明底的组件（比如时钟）当背景。
+    // 格子圆角取桌面组件卡片的 1.75rem：比卡片小会在四角露出壁纸，大一点只是把卡片角裁掉
     return (
         <div className="relative min-w-0">
-            <WallpaperLayer className="aspect-square rounded-[22px] flex items-center justify-center">
+            <WallpaperLayer className="aspect-square rounded-[1.75rem] flex items-center justify-center">
                 {tileWidth > 0 && (
                     <WidgetPreview kind={page.def.kind} w={page.size.w} h={page.size.h} metrics={metrics}
-                        maxWidth={tileWidth - inset * 2} maxHeight={tileWidth - inset * 2} />
+                        maxWidth={tileWidth} maxHeight={tileWidth} />
                 )}
             </WallpaperLayer>
-            <div className="mt-2 text-center">
-                <div className="text-[13px] font-semibold truncate">{appName}</div>
-                <div className="text-[12px] text-[color:var(--wg-muted)] truncate">{page.def.name}</div>
+            <div className="mt-2 text-center text-[12px] leading-[15px]">
+                <div className="font-semibold truncate">{appName}</div>
+                <div className="text-[color:var(--wg-muted)] truncate">{page.def.name}</div>
             </div>
-            <button type="button" aria-label={`${appName}：${page.def.name}`} onClick={onOpen} className="absolute inset-0 rounded-[22px]" />
+            <button type="button" aria-label={`${appName}：${page.def.name}`} onClick={onOpen} className="absolute inset-0 rounded-[1.75rem]" />
         </div>
     );
 }
 
 /** 组件库主页：搜索、推荐、App 清单、两个管理入口。 */
-function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra, onClose }: {
+function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
     apps: GalleryApp[];
     metrics: LauncherCellMetrics;
     onOpenApp: (app: string, page?: GalleryPage) => void;
     onOpenExtra: (key: ExtraKey) => void;
-    onClose: () => void;
 }) {
     const [query, setQuery] = useState('');
     const gridRef = useRef<HTMLDivElement>(null);
@@ -117,27 +122,29 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra, onClose }: {
     const results = useMemo(() => searchGalleryApps(apps, query), [apps, query]);
     const searching = query.trim() !== '';
     const appName = (app: string) => apps.find(entry => entry.app === app)?.name ?? '';
-    const gap = 16;
+    const gap = 23;
 
     return (
         <div className="h-full flex flex-col">
-            <div className="shrink-0 flex items-center gap-1 pl-4 pr-2 pt-1 pb-2">
-                <label className="flex-1 min-w-0 h-10 flex items-center gap-2 px-3 rounded-[12px] bg-[color:var(--wg-fill)]">
-                    <MagnifyingGlass aria-hidden="true" className="w-[18px] h-[18px] shrink-0 text-[color:var(--wg-muted)]" weight="bold" />
+            <div className="shrink-0 pt-[13px] pb-3" style={{ paddingInline: SIDE }}>
+                {/* 空着时放大镜和占位字一起居中；输入后放大镜挪到左边 */}
+                <label className="relative h-[38px] flex items-center rounded-full bg-[color:var(--wg-fill)] text-[17px]">
                     <input
                         type="search"
                         value={query}
                         onChange={e => setQuery(e.target.value)}
-                        placeholder="搜索组件"
                         aria-label="搜索组件"
-                        className="flex-1 min-w-0 bg-transparent outline-none text-[17px] placeholder:text-[color:var(--wg-muted)]"
+                        className={`w-full h-full bg-transparent outline-none pr-4 ${searching ? 'pl-10' : 'pl-4'}`}
                     />
+                    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center gap-1.5 text-[color:var(--wg-muted)] ${searching ? 'left-3.5' : 'inset-x-0 justify-center'}`}>
+                        <MagnifyingGlass className="w-[18px] h-[18px] shrink-0" weight="bold" />
+                        {!searching && '搜索组件'}
+                    </span>
                 </label>
-                <GalleryCloseButton onClose={onClose} />
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-5" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1.5rem)' }}>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar" style={{ paddingInline: SIDE, paddingBottom: 'calc(var(--safe-bottom, 0px) + 1.5rem)' }}>
                 {!searching && recommended.length > 0 && (
-                    <div ref={gridRef} className="grid grid-cols-2 gap-x-4 gap-y-5 pt-3 pb-7">
+                    <div ref={gridRef} className="grid grid-cols-2 gap-x-[23px] gap-y-[17px] pt-2 pb-7">
                         {recommended.map(page => (
                             <RecommendedTile
                                 key={page.def.kind}
@@ -154,20 +161,20 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra, onClose }: {
                     <p className="py-10 text-center text-[15px] text-[color:var(--wg-muted)]">没有找到相关组件</p>
                 )}
                 {results.length > 0 && (
-                    <div className="-mx-5">
+                    <div style={{ marginInline: -SIDE }}>
                         {results.map((app, i) => (
                             <GalleryRow key={app.app} first={i === 0} label={app.name}
-                                icon={<GalleryAppIcon app={app.app} size={36} />}
+                                icon={<GalleryAppIcon app={app.app} size={48} />}
                                 onClick={() => onOpenApp(app.app)} />
                         ))}
                     </div>
                 )}
                 {!searching && (
-                    <div className="-mx-5 mt-6">
+                    <div className="mt-6" style={{ marginInline: -SIDE }}>
                         {EXTRA_PANELS.map(({ key, label, Glyph }, i) => (
                             <GalleryRow key={key} first={i === 0} label={label}
                                 icon={(
-                                    <span aria-hidden="true" className="w-9 h-9 shrink-0 rounded-[8px] flex items-center justify-center bg-[#8e8e93] text-white">
+                                    <span aria-hidden="true" className="w-12 h-12 shrink-0 rounded-[11px] flex items-center justify-center bg-[#8e8e93] text-white">
                                         <Glyph className="w-[58%] h-[58%]" />
                                     </span>
                                 )}
@@ -208,16 +215,18 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
     return (
         <div role="dialog" aria-modal="true" aria-label="添加组件"
             className="fixed inset-0 z-[100] flex flex-col justify-end"
-            style={{ ...PALETTE_VARS(!!theme.darkMode), paddingTop: 'calc(var(--safe-top, 0px) + 0.75rem)', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
+            // 面板顶在屏幕高度 20% 处，和 iOS 一样露出桌面第一排；刘海很高的屏幕至少让开安全区
+            style={{ ...PALETTE_VARS(!!theme.darkMode), paddingTop: 'max(calc(var(--safe-top, 0px) + 3rem), calc(var(--visual-viewport-height, 100dvh) * 0.2))', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
             <style>{GALLERY_STYLE}</style>
-            <div className="absolute inset-0 bg-black/40 animate-fade-in" onClick={onClose} />
-            <div className="sully-gallery-sheet relative flex-1 min-h-0 w-full max-w-[640px] mx-auto flex flex-col overflow-hidden rounded-t-[28px] bg-[color:var(--wg-bg)] text-[color:var(--wg-fg)] shadow-2xl">
-                <div aria-hidden="true" className="shrink-0 mx-auto mt-2 mb-1 h-[5px] w-9 rounded-full bg-[color:var(--wg-muted)] opacity-50" />
+            {/* 主页不放关闭按钮（照 iOS），点面板上方露出的桌面关掉 */}
+            <button type="button" aria-label="关闭组件库" className="absolute inset-0 bg-black/40 animate-fade-in cursor-default" onClick={onClose} />
+            <div className="sully-gallery-sheet relative flex-1 min-h-0 w-full max-w-[640px] mx-auto flex flex-col overflow-hidden rounded-t-[22px] bg-[color:var(--wg-bg)] text-[color:var(--wg-fg)] shadow-2xl">
+                <div aria-hidden="true" className="shrink-0 mx-auto mt-[10px] h-[4px] w-[60px] rounded-full bg-[color:var(--wg-muted)] opacity-50" />
                 <div className="relative flex-1 min-h-0">
                     {/* 主页常驻，子页盖在上面：退回来时搜索词和滚动位置都还在 */}
                     <div className="absolute inset-0" {...(subPage ? { inert: '', 'aria-hidden': true } : {})}>
                         <GalleryHome apps={apps} metrics={metrics} onOpenApp={openApp}
-                            onOpenExtra={key => setSubPage({ type: 'extra', key })} onClose={onClose} />
+                            onOpenExtra={key => setSubPage({ type: 'extra', key })} />
                     </div>
                     {detailApp && subPage?.type === 'app' && (
                         <div key={detailApp.app} className="sully-gallery-push absolute inset-0 bg-[color:var(--wg-bg)]">
