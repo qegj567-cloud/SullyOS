@@ -12,6 +12,7 @@
 - iOS 包从 dev / master 构建。安卓「同包内置 canary」那套构建变量（`SULLY_ANDROID_DUAL_CHANNEL`）不用于 iOS：审核后可切换到另一套前端属于审核指南 2.3.1 / 2.5.2 禁止的隐藏功能。
 - `ios/` 原生工程提交进仓库。Xcode 工程不含签名证书，原生改动需要有记录。
 - 只支持 iPhone（Xcode 的 `TARGETED_DEVICE_FAMILY` 为 `1`，主 App 和通知服务扩展一致）。界面按手机竖屏设计，没有在 iPad 上验证过；声明支持 iPad 时审核可能拿 iPad 测。iPad 上仍能以 iPhone 兼容模式安装运行。适配 iPad 的计划见 [`plans/apple-platforms-roadmap.md`](../plans/apple-platforms-roadmap.md)。
+- 图标用 `assets/icon.png` 的粉色水母，缩成 1024 并去掉透明通道；启动图是米白底、水母居中。两者替换了 Capacitor 生成工程时自带的蓝色十字，`utils/iosPackageShell.test.ts` 防止换回默认图。
 - 主屏显示名用「糯米机」，不带「OS」字样（审核指南 5.2.5 不允许让人误以为是系统组件）。
 - 应用包名 `com.friedsully.os`，只写在 Xcode 工程里。`capacitor.config.json` 的 `appId` 是安卓包名，安卓的官方包识别依赖它，两边互不影响。
 - 设置页底部的版本卡在 iOS 包里写平台「iOS TF」和苹果构建号（Xcode 的 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION`，每次上传 TestFlight 要把构建号加一），不显示离线缓存那行，也不查询、不上报 Service Worker 版本：WKWebView 没有 Service Worker。目前只走 TestFlight 分发，Xcode 直装的开发包同样显示「iOS TF」。
