@@ -5,7 +5,7 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { BankFullState, BankTransaction, SavingsGoal, ShopStaff, BankGuestbookItem, DollhouseState } from '../types';
 import { isExpense, parseLedgerAmount } from '../utils/bankLedger';
-import { safeResponseJson } from '../utils/safeApi';
+import { extractJson, safeResponseJson } from '../utils/safeApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
@@ -591,8 +591,9 @@ ${previousGuestbook}
 
             if (response.ok) {
                 const data = await safeResponseJson(response);
-                let jsonStr = data.choices[0].message.content.replace(/```json/g, '').replace(/```/g, '').trim();
-                const result = JSON.parse(jsonStr);
+                // 回复不是 JSON 时原生 JSON.parse 的报错是英文，还会带上回复开头几个字，换成能看懂的提示
+                const result = extractJson(data.choices?.[0]?.message?.content || '', { silent: true });
+                if (!Array.isArray(result)) throw new Error('AI 回复格式不对，请重试');
 
                 const newEntries: BankGuestbookItem[] = result.map((item: any) => ({
                     id: `gb-${Date.now()}-${Math.random()}`,
