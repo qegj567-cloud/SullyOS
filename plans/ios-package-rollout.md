@@ -30,10 +30,6 @@
 
 ## 下一步
 
-### 待确认
-
-- 隐私政策里需要核实的事实：网易云上游接口实例由谁运营。
-
 ### 之后
 
 - 首个内测版之后的原生能力（小组件、闹钟、灵动岛等）和更多设备（iPad、Mac、Apple Watch）记在 [`apple-platforms-roadmap.md`](./apple-platforms-roadmap.md)。

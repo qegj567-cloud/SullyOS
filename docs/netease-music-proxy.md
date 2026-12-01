@@ -6,7 +6,8 @@ iOS 安装包不启用网易云音源，只有[本地音乐](./local-music.md)�
 
 ## 链路分工
 
-- 浏览器将请求发往当前生效的代理 Worker（`POST /netease/<action>`，登录凭据放请求头 `X-Netease-Cookie`），由 Worker 转成 GET 参数转发给部署在 Vercel / Deno Deploy 等平台上的 `api-enhanced` 实例。当前上游写死在 `worker/index.js` 的 `NETEASE_UPSTREAMS`，是 Vercel 实例 `api-enhanced-ochre-kappa.vercel.app`。登录 Cookie 以 `cookie=` 查询参数发出，请求体里的其他字段（搜索词、歌曲 id，验证码登录时的手机号和验证码）也拼进查询参数；每个请求还附带一个写死的国内 IP `realIP`，用来拿内地版权数据。
+- 浏览器将请求发往当前生效的代理 Worker（`POST /netease/<action>`，登录凭据放请求头 `X-Netease-Cookie`），由 Worker 以 POST 表单转发给部署在 Vercel / Deno Deploy 等平台上的 `api-enhanced` 实例。当前上游写死在 `worker/index.js` 的 `NETEASE_UPSTREAMS`，是项目维护者部署在自己 Vercel 账号上的实例 `api-enhanced-ochre-kappa.vercel.app`。登录 Cookie（`cookie=`）、请求体里的其他字段（搜索词、歌曲 id，验证码登录时的手机号和验证码）和一个写死的国内 IP `realIP`（用来拿内地版权数据）都放在表单正文里，请求地址只带一个 `timestamp`。`api-enhanced` 会把每个成功请求的地址打进 Vercel 运行日志，正文不进日志，所以日志里没有凭据和个人信息，说明见 [`data-flows.md`](./data-flows.md#网易云上游)。
+- 转发时带 `x-apicache-bypass: 1` 请求头，让 `api-enhanced` 自带的 apicache 跳过缓存。apicache 对 POST 也缓存 2 分钟，缓存键是「主机名 + 请求地址 + Cookie 请求头」，不看正文；凭据在正文里时，两个用户同一毫秒发出的请求地址可能完全一样，不跳过就会拿到对方的结果。Worker 自己的边缘缓存已按账号分桶，上游不需要再缓存。
 - 音频流本身不经过 Worker：拿到 `*.music.126.net` 签名直链后，全局 `<audio>` 元素（不设 `crossOrigin`，避免缺 CORS 头静默失败）由用户浏览器直连网易云 CDN 播放。
 
 ## 播放直链通道选择与风控兜底
