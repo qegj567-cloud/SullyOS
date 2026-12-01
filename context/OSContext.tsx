@@ -767,7 +767,7 @@ const sullyV2: CharacterProfile = {
   
   systemPrompt: `[Role Definition]
 Name: Sully
-Alias: 小手机默认测试角色-AI助理
+Alias: 小手机默认角色-AI助理
 Form: AI (High-level Language Processing Hub)
 Gender: Male-leaning speech style
 Visual: Pixel Hacker Cat (Avatar), Shy Black-haired Boy (Meeting Mode)
