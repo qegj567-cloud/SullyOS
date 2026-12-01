@@ -1,16 +1,15 @@
-import { ContextBuilder } from '../utils/context';
-import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfile } from '../types';
-import { buildSparkCommentHistory, buildSparkGenerationContext, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
+import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
 import { processImageToBlob } from '../utils/file';
 import { putImageBlob } from '../utils/blobRef';
 import Modal from '../components/os/Modal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
+import { abortSparkRefresh, apiErrorMessage, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_POSTS_ADDED_EVENT, useSparkRefreshing } from '../utils/sparkRefresh';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { House, User, Package, Warning } from '@phosphor-icons/react';
 import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost } from '../utils/socialFeedMerge';
@@ -19,36 +18,6 @@ import TokenImg from '../components/os/TokenImg';
 
 const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
 const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
-
-const apiErrorMessage = async (response: Response): Promise<string> => {
-    let detail = '';
-    try {
-        const text = await response.text();
-        try {
-            const json = JSON.parse(text);
-            detail = json?.error?.message || json?.message || json?.error || '';
-        } catch {
-            detail = text;
-        }
-    } catch { /* ignore unreadable error bodies */ }
-    const compact = String(detail || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-    return `HTTP ${response.status}${compact ? `: ${compact}` : ''}`;
-};
-
-// Convert a twemoji codepoint string (eg "1f388", "1f3d6-fe0f") to the actual emoji character.
-// Falls back to the input if conversion fails, or to ✨ if input itself looks broken.
-const codepointToEmoji = (code: string): string => {
-    if (!code) return '✨';
-    // If it already contains non-hex (likely already a real emoji char), return as-is.
-    if (!/^[0-9a-fA-F-]+$/.test(code)) return code;
-    try {
-        const points = code.split('-').map(c => parseInt(c, 16)).filter(n => Number.isFinite(n));
-        if (points.length === 0) return '✨';
-        return String.fromCodePoint(...points);
-    } catch {
-        return '✨';
-    }
-};
 
 const STICKER_OPTIONS = [
     { code: '2728', label: 'sparkles' },
@@ -65,52 +34,6 @@ const STICKER_OPTIONS = [
 
 // --- Constants & Styles ---
 const BRAND_COLOR = '#ff2442'; // Premium Red
-
-// Advanced Gradients for "Image" backgrounds
-const POST_STYLES = [
-    { name: 'Sunset', bg: 'linear-gradient(135deg, #FF9A9E 0%, #FECFEF 99%, #FECFEF 100%)', text: '#fff' },
-    { name: 'Ocean', bg: 'linear-gradient(120deg, #89f7fe 0%, #66a6ff 100%)', text: '#fff' },
-    { name: 'Peach', bg: 'linear-gradient(to top, #fff1eb 0%, #ace0f9 100%)', text: '#555' },
-    { name: 'Night', bg: 'linear-gradient(to top, #30cfd0 0%, #330867 100%)', text: '#fff' },
-    { name: 'Love', bg: 'linear-gradient(to top, #f43b47 0%, #453a94 100%)', text: '#fff' },
-    { name: 'Fresh', bg: 'linear-gradient(120deg, #d4fc79 0%, #96e6a1 100%)', text: '#444' },
-    { name: 'Lemon', bg: 'linear-gradient(135deg, #f6d365 0%, #fda085 100%)', text: '#fff' },
-    { name: 'Plum', bg: 'linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%)', text: '#fff' },
-];
-
-const getRandomStyle = () => POST_STYLES[Math.floor(Math.random() * POST_STYLES.length)];
-
-// --- Robust JSON Parser ---
-const safeParseJSON = (input: string) => {
-    const clean = input.replace(/```json/g, '').replace(/```/g, '').trim();
-    try {
-        const parsed = JSON.parse(clean);
-        if (!Array.isArray(parsed) && typeof parsed === 'object' && parsed !== null) {
-            const keys = Object.keys(parsed);
-            if (keys.length === 1 && Array.isArray(parsed[keys[0]])) {
-                return parsed[keys[0]];
-            }
-        }
-        return Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-        try {
-            const start = clean.indexOf('[');
-            if (start === -1) return [];
-            let end = clean.lastIndexOf('}');
-            while (end > start) {
-                const attempt = clean.substring(start, end + 1) + ']';
-                try {
-                    const result = JSON.parse(attempt);
-                    if (Array.isArray(result)) return result;
-                } catch (err) {}
-                end = clean.lastIndexOf('}', end - 1);
-            }
-            return [];
-        } catch (e2) {
-            return [];
-        }
-    }
-};
 
 // --- Icons ---
 
@@ -165,7 +88,8 @@ const SocialApp: React.FC = () => {
     const [isCreateOpen, setIsCreateOpen] = useState(false); 
     
     const [selectedPost, setSelectedPost] = useState<SocialPost | null>(null);
-    const [isRefreshing, setIsRefreshing] = useState(false);
+    // 刷新和桌面「Spark 热帖」组件共用一把锁，组件在后台刷新时这里也显示转圈
+    const isRefreshing = useSparkRefreshing();
     const [loadingComments, setLoadingComments] = useState(false);
     
     // Post Creation State
@@ -306,6 +230,17 @@ const SocialApp: React.FC = () => {
 
     }, [characters.length]);
 
+    // 刷新（这里或桌面组件发起的）生成的新帖子已经落库，只并进列表
+    useEffect(() => {
+        const onAdded = (event: Event) => {
+            const next = prependUniqueSocialPosts(feedRef.current, (event as CustomEvent<SocialPost[]>).detail || []);
+            feedRef.current = next;
+            setFeed(next);
+        };
+        window.addEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
+        return () => window.removeEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
+    }, []);
+
     // Save Handles to LocalStorage whenever updated
     useEffect(() => {
         if (Object.keys(characterHandles).length > 0) {
@@ -442,18 +377,11 @@ const SocialApp: React.FC = () => {
     };
 
     // --- AI Logic (Updated for Multi-Handle) ---
-    const buildGenerationContext = async (participants: CharacterProfile[]) => {
-        const recent = await Promise.all(participants.map(async char =>
-            [char.id, await loadCharacterContextMessages(char)] as const));
-        return buildSparkGenerationContext(participants.map(char => ({ ...char, mountedWorldbooks: [] })), userProfile, socialProfile, characterHandles, Object.fromEntries(recent));
-    };
+    const buildGenerationContext = (participants: CharacterProfile[]) =>
+        buildSparkContext(participants, userProfile, { socialProfile, characterHandles });
 
-    const buildGenerationMessages = (members: CharacterProfile[], context: string, prompt: string) => {
-        const history = [{ role: 'user', content: prompt }];
-        return ContextBuilder.buildGroupWorldbookRequest({ scene: 'apps.spark', members, user: userProfile, history,
-            render: (slots, turns) => [{ role: 'system', content: slots.before + context + slots.after }, ...turns],
-        });
-    };
+    const buildGenerationMessages = (members: CharacterProfile[], context: string, prompt: string) =>
+        buildSparkMessages(members, userProfile, context, prompt);
 
     const handleRefresh = async () => {
 
@@ -461,103 +389,16 @@ const SocialApp: React.FC = () => {
         if (refreshRequestRef.current) return;
         const controller = new AbortController();
         refreshRequestRef.current = controller;
-        setIsRefreshing(true);
-        trackEvent('刷新 Spark 推荐流');
         try {
-            const shuffledChars = [...characters].sort(() => 0.5 - Math.random());
-            const selectedChars = shuffledChars.slice(0, Math.min(3, characters.length));
-            
-            const context = await buildGenerationContext(selectedChars);
-            if (controller.signal.aborted) return;
-
-            const prompt = `### 任务: 模拟社交APP "Spark" 的推荐流
-你需要生成 6-8 条新的社交媒体帖子。
-
-### 🎭 内容构成 (混合模式)
-1. **角色发帖 (30%)**: 
-   - 选中的角色: ${selectedChars.map(c => c.name).join(', ')}
-   - **关键规则**: 每个角色有多个马甲(账号)。请根据内容需要，选择最合适的账号身份发帖。
-   - 例如：如果是吐槽，可能用小号；如果是发美照，用大号。请务必使用 **Configured Handle (网名)**。
-   - **内容方向**: 公开发言，生活日常、吐槽、或者暗戳戳的记录。
-
-2. **路人/网友发帖 (70%)**: 
-   - 模拟真实的互联网生态：吃瓜群众、技术宅、美妆博主、情感树洞。
-
-### 🚫 绝对禁令
-1. **禁止扮演用户**: 用户的网名是 "${socialProfile.name}"。绝对禁止生成 \`authorName\` 等于或近似 "${socialProfile.name}" 的帖子（无论是角色帖还是路人帖）。如果你想用类似的名字，请改成完全不同的网名。
-2. **路人不得冒用身份**: 路人的 \`authorName\` 必须是全新的网名，绝对不能与上方【角色身份表】中列出的任何【网名】重合。
-3. **禁止上帝视角**。
-
-### 输出格式 (JSON Array)
-[
-  {
-    "isCharacter": true/false,
-    "charId": "如果是角色填ID, 否则null", 
-    "authorName": "必须填身份表中定义的【网名】",
-    "title": "简短吸睛的标题",
-    "content": "正文内容...",
-    "emojis": ["🎈", "✨"],
-    "likes": 随机数 (0 - 10000)
-  },
-  ...
-]`;
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({ model: apiConfig.model, messages: buildGenerationMessages(selectedChars, context, prompt), temperature: 0.8, max_tokens: 8000 }),
-                signal: controller.signal,
-                __sullyMeta: { appId: 'social', appName: 'Spark', purpose: '刷新推荐流' },
-            } as RequestInit);
-            if (!response.ok) throw new Error(await apiErrorMessage(response));
-            const data = await safeResponseJson(response);
-            if (controller.signal.aborted) return;
-            const json = safeParseJSON(extractContent(data));
-            if (!Array.isArray(json)) throw new Error('Parsed data is not an array');
-            
-            const newPosts: SocialPost[] = json
-                .flatMap((item: any) => {
-                const author = resolveSparkAuthor(item, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
-                if (!author || typeof item.content !== 'string' || !item.content.trim()) return [];
-                item = { ...item, authorName: author.name };
-                let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${item.authorName}`;
-                const matchedChar = author.character;
-                if (matchedChar) avatar = matchedChar.avatar;
-                const isCharacterPost = !!matchedChar;
-                if (!isCharacterPost) {
-                    const seeds = ['micah', 'avataaars', 'bottts', 'notionists'];
-                    avatar = `https://api.dicebear.com/7.x/${seeds[Math.floor(Math.random() * seeds.length)]}/svg?seed=${item.authorName + Math.random()}`;
-                }
-                // Normalize emoji content. AI usually returns real emoji chars; fall back to a ✨ char (not codepoint) for safety.
-                const rawEmojis = Array.isArray(item.emojis) && item.emojis.length > 0 ? item.emojis : ['✨'];
-                const images = rawEmojis.map((e: any) => codepointToEmoji(String(e ?? '✨')));
-                return [{
-                    id: `post-${Date.now()}-${Math.random()}`,
-                    authorName: item.authorName || 'Unknown',
-                    authorAvatar: avatar,
-                    title: typeof item.title === 'string' ? item.title : '无标题',
-                    content: item.content || '...',
-                    images,
-                    likes: item.likes || 0,
-                    isCollected: false,
-                    isLiked: false,
-                    comments: [],
-                    timestamp: Date.now(),
-                    tags: ['Life', 'Vlog'],
-                    bgStyle: getRandomStyle().bg,
-                    authorType: isCharacterPost ? 'character' as const : 'stranger' as const,
-                    authorCharId: matchedChar?.id,
-                }];
+            // 新帖子由 SPARK_POSTS_ADDED_EVENT 并进列表；null = 另一边正在刷新或已取消
+            const newPosts = await refreshSparkFeed({
+                apiConfig, characters, userProfile, identity: { socialProfile, characterHandles }, source: 'app', signal: controller.signal,
             });
-            if (!newPosts.length) throw new Error('模型返回的作者身份不匹配，未添加帖子');
-            prependPostsToFeed(newPosts);
-            addToast('首页已刷新: 冲浪模式开启', 'success');
+            if (newPosts) addToast('首页已刷新: 冲浪模式开启', 'success');
         } catch (e: any) {
-            if (e?.name !== 'AbortError') addToast('刷新失败: ' + e.message, 'error');
+            addToast('刷新失败: ' + e.message, 'error');
         } finally {
-            if (refreshRequestRef.current === controller) {
-                refreshRequestRef.current = null;
-                if (mountedRef.current) setIsRefreshing(false);
-            }
+            if (refreshRequestRef.current === controller) refreshRequestRef.current = null;
         }
     };
 
@@ -861,12 +702,13 @@ ${buildSparkCommentHistory(post)}
         });
         if (!ok) return;
         refreshRequestRef.current?.abort();
+        // 桌面组件发起的刷新也一起停掉，免得清空后又冒出一批
+        abortSparkRefresh();
         commentRequestRef.current?.controller.abort();
         replyRequestRef.current?.controller.abort();
         refreshRequestRef.current = null;
         commentRequestRef.current = null;
         replyRequestRef.current = null;
-        setIsRefreshing(false);
         setLoadingComments(false);
         setIsReplyingToUser(false);
         feedRef.current = [];

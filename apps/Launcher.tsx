@@ -41,6 +41,7 @@ import { EMPTY_WIDGET_CONFIG } from '../components/launcher/widgetTypes';
 import { launcherWidgetComponent } from '../components/launcher/widgetRegistry';
 import { LauncherOverlayContext, isEventFromPortal } from '../components/launcher/builtin/overlayHost';
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
+import { launcherCellMetrics } from '../utils/launcherWidgetGallery';
 import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
 import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
 
@@ -784,6 +785,14 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const settingsDef = settingsItem ? widgetKindDef(widgetKinds, settingsItem.id) : undefined;
   const settingsOpen = !!settingsItem && !!settingsDef;
 
+  /** 组件库预览要照桌面一格的真实大小排版：量当前页的网格（用布局尺寸，不受外层缩放影响）。 */
+  const measureGalleryCell = () => {
+      const grid = scrollContainerRef.current?.children[activePageIndexRef.current]?.querySelector<HTMLElement>('[data-launcher-grid]');
+      if (!grid) return null;
+      const style = getComputedStyle(grid);
+      return launcherCellMetrics({ width: grid.clientWidth, height: grid.clientHeight }, LAUNCHER_GRID[orientation], parseFloat(style.columnGap) || 0, parseFloat(style.rowGap) || 0);
+  };
+
   // Android 返回键、悬浮球「上一级」先关组件库和设置面板，不直接退出整理
   useLocalBackHandler(() => {
       if (settingsOpen) setSettingsId(null);
@@ -1100,7 +1109,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       {/* 组件库和设置面板挂在翻页容器外面，不受点击抑制和拖动手势影响；data-launcher-control 防止按下时被当成拖动起手 */}
       {(layoutEditing || settingsOpen) && (
           <div data-launcher-control>
-              {layoutEditing && <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />}
+              {layoutEditing && <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} measureCell={measureGalleryCell} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />}
               {settingsOpen && (
                   <WidgetInstanceSheet
                       name={settingsDef.name}

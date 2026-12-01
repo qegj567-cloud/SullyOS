@@ -176,8 +176,8 @@ const SettingsSection: React.FC<{
     badge?: React.ReactNode;
     actions?: React.ReactNode;
     sectionProps?: Record<string, any>;
-    /** 被外部定位时先调用，用来切到目标所在的页签 */
-    onFocusRequest?: () => void;
+    /** 被外部定位时先调用，用来切到目标所在的页签；detail 是定位请求带的子目标（比如 API 配置的 'logs'） */
+    onFocusRequest?: (detail?: string) => void;
     children: React.ReactNode;
 }> = ({ icon, title, badge, actions, sectionProps, onFocusRequest, children }) => {
     const floating = React.useContext(FloatingSettingsContext);
@@ -185,8 +185,8 @@ const SettingsSection: React.FC<{
     const [open, setOpen] = useState(() => title === 'API 配置' && guideStep === 0);
     const sectionRef = useRef<HTMLElement>(null);
     const [focusRequest, setFocusRequest] = useState(0);
-    useSettingsFocus(title === 'API 配置' ? 'api' : title === '备份与恢复' ? 'backup' : undefined, () => {
-        onFocusRequest?.(); setOpen(true); setFocusRequest(value => value + 1);
+    useSettingsFocus(title === 'API 配置' ? 'api' : title === '备份与恢复' ? 'backup' : undefined, detail => {
+        onFocusRequest?.(detail); setOpen(true); setFocusRequest(value => value + 1);
     });
     useEffect(() => {
         if (!focusRequest) return;
@@ -2816,7 +2816,7 @@ const Settings: React.FC = () => {
                     </svg>
                 </div>
             }
-            onFocusRequest={() => setApiTab('chat')}
+            onFocusRequest={detail => setApiTab(detail === 'logs' ? 'logs' : 'chat')}
         >
             <SettingsTabs prefix="settings-api" label="API 类型" selected={apiTab} onSelect={setApiTab}
                 tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }, { id: 'logs', label: 'API 调用记录' }]}>

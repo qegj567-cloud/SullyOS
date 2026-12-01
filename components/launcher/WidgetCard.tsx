@@ -5,12 +5,13 @@
  * - 根元素 `sully-widget-card`，带 `data-widget-kind`（组件种类）和 `data-widget-size`（如 `2x2`）。
  * - 部件：`sully-widget-header` `sully-widget-avatar` `sully-widget-badge` `sully-widget-title`
  *   `sully-widget-text` `sully-widget-time` `sully-widget-emoji` `sully-widget-meta`
- *   `sully-widget-label` `sully-widget-value` `sully-widget-row` `sully-widget-placeholder`。
+ *   `sully-widget-label` `sully-widget-value` `sully-widget-row` `sully-widget-placeholder` `sully-widget-glyph`。
  *
  * 外观跟着桌面走：纸感壁纸用暖灰纸卡，动森用奶油卡，其余是毛玻璃（「减弱模糊」时换成不透明一些的纯色卡）。
  */
 import React from 'react';
 import type { CharacterProfile } from '../../types';
+import { INSTALLED_APPS, Icons } from '../../constants';
 import type { WidgetSize } from '../../utils/launcherWidgetKinds';
 import { resolveReducedGlassCardStyle, useReducedBlur } from '../../utils/blurPolicy';
 import { widgetBadgeText } from '../../utils/launcherWidgetData';
@@ -140,3 +141,46 @@ export function WidgetAvatar({ char, className = 'w-10 h-10', rounded = 'rounded
 export const WidgetPlaceholder = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
     <span className={`sully-widget-placeholder block text-[11px] leading-snug opacity-65 ${className}`}>{children}</span>
 );
+
+/**
+ * App 主题色（AppConfig.color 是 Tailwind 色名）。毛玻璃上的字多半是浅色，用亮一档的；纸感、动森、减弱模糊用深一档的。
+ * 没登记的色名按 slate 处理。
+ */
+export const APP_ACCENTS: Readonly<Record<string, readonly [bright: string, deep: string]>> = {
+    indigo: ['#a5b4fc', '#4f46e5'], violet: ['#c4b5fd', '#7c3aed'], purple: ['#d8b4fe', '#9333ea'],
+    fuchsia: ['#f0abfc', '#c026d3'], pink: ['#f9a8d4', '#db2777'], rose: ['#fda4af', '#e11d48'],
+    red: ['#fca5a5', '#dc2626'], orange: ['#fdba74', '#ea580c'], amber: ['#fcd34d', '#d97706'],
+    lime: ['#bef264', '#65a30d'], green: ['#86efac', '#16a34a'], emerald: ['#6ee7b7', '#059669'],
+    cyan: ['#67e8f9', '#0891b2'], blue: ['#93c5fd', '#2563eb'], slate: ['#cbd5e1', '#475569'],
+};
+
+/** 某个 App 在当前桌面外观下的主题色；系统分区和找不到的 App 返回 undefined（跟着卡片文字色走）。 */
+export function useWidgetAccent(appId: string): string | undefined {
+    const { look } = useWidgetLook();
+    const app = INSTALLED_APPS.find(entry => entry.id === appId);
+    if (!app) return undefined;
+    const [bright, deep] = APP_ACCENTS[app.color] || APP_ACCENTS.slate;
+    return look === 'glass' ? bright : deep;
+}
+
+/**
+ * iOS 式的组件抬头：左边是 App 的小图标，旁边一行标题，都用这个 App 的主题色；right 放在最右边（时间、角标之类）。
+ * title 不传时显示 App 名。标题是固定文案或角色名，私人数据别放进来以外的属性里（见文件头）。
+ */
+export function WidgetAppHeader({ app: appId, title, right, className = '' }: {
+    app: string;
+    title?: React.ReactNode;
+    right?: React.ReactNode;
+    className?: string;
+}) {
+    const accent = useWidgetAccent(appId);
+    const app = INSTALLED_APPS.find(entry => entry.id === appId);
+    const Glyph = app ? Icons[app.icon] : undefined;
+    return (
+        <span className={`sully-widget-header flex items-center gap-1.5 min-w-0 ${className}`}>
+            {Glyph && <span className="sully-widget-glyph shrink-0 flex w-[15px] h-[15px]" style={{ color: accent }} aria-hidden="true"><Glyph className="w-full h-full" /></span>}
+            <span className="sully-widget-title flex-1 min-w-0 truncate text-[11.5px] font-bold" style={{ color: accent }}>{title ?? app?.name}</span>
+            {right}
+        </span>
+    );
+}

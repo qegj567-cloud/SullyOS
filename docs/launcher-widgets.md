@@ -1,6 +1,6 @@
 # 桌面组件库
 
-默认皮肤和动森皮肤的主屏上，组件是网格里大于一格的那些块：时钟、角色卡、最近消息、照片……用户在整理模式里点顶部的「组件」打开组件库，可以加组件、给每个组件单独换尺寸和设置、移除组件；还可以导入自己写的模板组件，或者给内置组件写一段样式 CSS。
+默认皮肤和动森皮肤的主屏上，组件是网格里大于一格的那些块：时钟、角色卡、最近消息、照片、天气、热点……用户在整理模式里点顶部的「组件」打开组件库（照 iOS「添加小组件」的样子：搜索、推荐、按 App 列清单，点进 App 左右滑看它的每个组件和尺寸），可以加组件、给每个组件单独换尺寸和设置、移除组件；还可以导入自己写的模板组件，或者给内置组件写一段样式 CSS。
 
 这份文档讲组件本身：有哪些、一个组件实例在主题里怎么存、各组件从哪取数据、模板组件的安全模型、组件样式、照片组件的图、导入导出。网格、摆放规则、整理模式的拖动和保存见 [`launcher-layout.md`](./launcher-layout.md)。
 
@@ -13,11 +13,14 @@
 | `components/launcher/widgetRegistry.tsx` | 种类 → 渲染组件 |
 | `components/launcher/widgetTypes.ts` | 组件的统一接口 `LauncherWidgetProps` |
 | `components/launcher/builtin/` | 时钟、角色卡、日程、音乐、方图与装饰图、月历 |
-| `components/launcher/widgets/` | 聊天快捷入口、最近消息、角色此刻、本月收支、纪念日、照片、模板组件 |
-| `components/launcher/WidgetCard.tsx` | 信息组件共用的卡片外壳、头像、角标，和给组件样式用的类名 |
-| `components/launcher/widgetData.ts`、`utils/launcherWidgetData.ts` | 取数 Hook，和不碰数据库的纯计算 |
-| `components/launcher/WidgetGallery.tsx` | 组件库面板 |
-| `components/launcher/WidgetInstanceSheet.tsx` | 一个组件的设置面板：尺寸、指定角色、图片、删除 |
+| `components/launcher/widgets/` | 其余内置组件（一个组件一个文件）和模板组件 |
+| `components/launcher/WidgetCard.tsx` | 信息组件共用的卡片外壳、iOS 式抬头 `WidgetAppHeader`、App 主题色、头像、角标，和给组件样式用的类名 |
+| `components/launcher/WidgetMeter.tsx` | 进度环、进度条（真实桌面画在 canvas 里） |
+| `components/launcher/widgetData.ts`、`components/launcher/widgetData/<分区>.ts` | 取数 Hook |
+| `utils/launcherWidgetData.ts`、`utils/launcherWidgetData/<分区>.ts` | 不碰数据库的纯计算和静态预览的示例数据 |
+| `utils/launcherWidgetReads/<分区>.ts` | 组件专用的数据库读法（只取一行、只读索引键这类） |
+| `components/launcher/WidgetGallery.tsx`、`components/launcher/gallery/`、`utils/launcherWidgetGallery.ts` | 组件库面板、详情页、实时预览，和分组、推荐、搜索、预览尺寸的纯函数 |
+| `components/launcher/WidgetInstanceSheet.tsx`、`components/launcher/widgetFields/` | 一个组件的设置面板：尺寸、指定角色或群、图片、Spark 刷新方式、删除 |
 | `components/launcher/CustomWidgetManager.tsx` | 自制模板的导入、复制、删除和多尺寸预览 |
 | `utils/launcherWidgetTemplate.ts`、`components/launcher/TemplateWidgetFrame.tsx` | 模板的占位符词表、校验、渲染，和承载模板的隔离 iframe |
 | `utils/launcherWidgetCss.ts`、`components/launcher/WidgetCustomCss.tsx` | 组件样式的作用域、可用选择器、校验，桌面上挂样式的地方和编辑器 |
@@ -26,28 +29,74 @@
 
 尺寸写成「宽x高」，单位是格，第一个是默认尺寸。竖屏一页 4 × 6 格，横屏 8 × 4 格；横屏放不下的尺寸在横屏下不出现。
 
-| 种类 | 名字 | 分组 | 可选尺寸 | 可设置 | 显示的数据 | 点击 |
+分区（`app`）是组件在组件库里归属的 App：`AppID` 的取值，或 `system`（系统）、`custom`（自制）。同一个 App 下的组件按种类表的先后排在详情页里。「角色」= 可以指定角色（没指定时跟随当前聊天角色），「群」= 可以指定群聊。
+
+| 种类 | 名字 | 分区 | 可选尺寸 | 可设置 | 显示的数据 | 点击 |
 |---|---|---|---|---|---|---|
-| `clock` | 时钟 | 基础 | 4x2、2x2 | — | 当前时间、日期 | 无 |
-| `character` | 角色卡 | 角色 | 4x1 | 角色 | 头像、名字、末条私聊消息、未读数 | 打开聊天，指定了角色时先切到 TA |
-| `schedule` | 今日日程 | 角色 | 4x2 | 角色 | 角色今天的日程 | 打开全屏日程面板 |
-| `music` | 正在播放 | 基础 | 2x2 | — | 音乐播放状态 | 打开音乐；卡上的按键控制播放 |
-| `image` | 方图 | 基础 | 2x2 | — | 外观设置里的 `dsq` 槽位图 | 打开外观 |
-| `imageTL` | 左上装饰图 | 基础 | 2x2 | — | `tl` 槽位图 | 无 |
-| `imageTR` | 右上装饰图 | 基础 | 2x2 | — | `tr` 槽位图 | 无 |
-| `imageWide` | 宽图 | 基础 | 4x2 | — | `wide` 槽位图 | 无 |
-| `calendar` | 时光契约月历 | 生活 | 竖屏 4x6，横屏 4x4 | — | 纪念日和待办 | 打开时光契约 |
-| `chatShortcut` | 聊天快捷入口 | 聊天 | 1x1、2x1 | 角色 | 头像、名字、未读数；2x1 另显示末条消息 | 进这个角色的聊天 |
-| `chatPreview` | 最近消息 | 聊天 | 2x2、4x2 | 角色 | 末条私聊消息和时间、未读数；没聊过时显示角色简介 | 进这个角色的聊天 |
-| `charStatus` | 角色此刻 | 角色 | 2x2、4x1 | 角色 | 当前日程项、情绪；4x1 另显示下一项的时间 | 进这个角色的聊天 |
-| `bankMonth` | 本月收支 | 生活 | 2x2、2x1 | — | 本月支出、收入、结余；2x1 只显示支出和结余 | 打开存钱罐 |
-| `anniversary` | 纪念日 | 生活 | 2x2、2x1 | — | 一条纪念日和天数 | 打开时光契约 |
-| `photo` | 照片 | 基础 | 2x2、1x1、2x1、4x2、4x4 | 图片 | 这个组件自己的一张图 | 没图时弹出选图，有图时打开这个组件的设置面板 |
-| `custom:<模板 id>` | 模板里的 `name` | 自制 | 模板声明的尺寸 | 用到角色类占位符时可指定角色 | 占位符换成的数据 | 打开模板 `open` 声明的 App |
+| `clock` | 时钟 | system | 4x2、2x2 | — | 当前时间、日期 | 无 |
+| `weather` | 天气 | system | 2x2、4x2、4x4 | — | 实时感知里设置的城市的当前天气；4x2 加逐时，4x4 加未来几天 | 打开设置的实时感知 |
+| `battery` | 电量 | system | 2x1、2x2 | — | 电量、是否在充电 | 无 |
+| `todaySpecial` | 今天是什么日子 | system | 2x1、2x2 | — | 今天的节日，或距下一个节日几天 | 打开时光契约 |
+| `image` `imageTL` `imageTR` `imageWide` | 方图、三张装饰图 | system | 2x2 / 4x2 | — | 外观设置里的 `dsq` `tl` `tr` `wide` 槽位图 | 方图打开外观，其余无 |
+| `character` | 角色卡 | chat | 4x1 | 角色 | 头像、名字、末条私聊消息、未读数 | 打开聊天，指定了角色时先切到 TA |
+| `chatShortcut` | 聊天快捷入口 | chat | 1x1、2x1 | 角色 | 头像、名字、未读数；2x1 另显示末条消息 | 进这个角色的聊天 |
+| `chatPreview` | 最近消息 | chat | 2x2、4x2 | 角色 | 末条私聊消息和时间、未读数；没聊过时显示角色简介 | 进这个角色的聊天 |
+| `chatDays` | 相识天数 | chat | 2x1、2x2 | 角色 | 从第一条私聊消息算起的天数、消息条数 | 进这个角色的聊天 |
+| `unreadSummary` | 未读消息 | chat | 2x2、4x2 | — | 各角色的未读数一览和总数 | 点某一行进 TA 的聊天，点别处打开 Message |
+| `schedule` | 今日日程 | character | 4x2 | 角色 | 角色今天的日程 | 打开全屏日程面板 |
+| `charStatus` | 角色此刻 | character | 2x2、4x1 | 角色 | 当前日程项、情绪；4x1 另显示下一项的时间 | 进这个角色的聊天 |
+| `charImpression` | TA 眼中的你 | character | 2x2、4x2 | 角色 | 角色对用户的印象：MBTI、一句总结、几个特质 | 进神经链接这个角色的印象页 |
+| `palaceAnticipation` | TA 在期待 | memory_palace | 2x2、4x2 | 角色 | 记忆宫殿里正在期待的事 | 进这个角色的记忆宫殿 |
+| `memoryNote` | 记忆便利贴 | memory_palace | 2x2、4x2 | 角色 | 置顶的记忆；没有置顶时每小时换一条回忆 | 进这个角色的记忆宫殿 |
+| `lastCall` | 最近通话 | call | 2x1、2x2 | 角色 | 上一次通话的时间、时长、语音或视频 | 进电话并选好这个角色 |
+| `groupLatest` | 群聊最新 | group_chat | 2x2、2x1、4x2 | 群 | 群名、末条消息 | 直接进这个群 |
+| `phoneSnoop` | TA 的手机动态 | check_phone | 2x2、4x2 | 角色 | 查手机翻到的最新几条记录 | 进这个角色的手机 |
+| `friendFeedLatest` | 哔哔新动态 | friend_feed | 2x2、4x2、4x4 | — | 最新 1 / 2 / 4 条动态、给用户的未读回复数 | 打开哔哔 |
+| `dateResume` | 继续见面 | date | 2x2、4x2 | 角色 | 挂着的见面：当时的立绘；否则「上次见面 X 天前」 | 切到这个角色打开见面，有挂起的见面时回到那一场 |
+| `userCard` | 我的名片 | user | 2x1、2x2 | — | 用户的头像、名字、简介 | 打开档案 |
+| `bankMonth` | 本月收支 | bank | 2x2、2x1 | — | 本月支出、收入、结余；2x1 只显示支出和结余 | 打开存钱罐 |
+| `bankToday` | 今日预算 | bank | 2x1、2x2 | — | 今天的支出、日预算剩多少 | 打开存钱罐 |
+| `bankGoals` | 存钱目标 | bank | 2x2、4x2 | — | 存钱目标的进度 | 打开存钱罐 |
+| `journalLatest` | 交换日记 | journal | 2x1、2x2 | 角色 | 最新一篇的日期和开头，TA 回信了有标记 | 切到这个角色打开交换日记 |
+| `studyProgress` | 学习进度 | study | 2x1、2x2 | — | 最近学的课程、当前章节、进度 | 打开自习室 |
+| `trpgProgress` | 冒险进度 | game | 2x2、4x2 | — | 最近一局的标题、主题、HP/SAN/金币、地点、GM 最后一句 | 打开 TRPG |
+| `novelLatest` | 正在写的书 | novel | 2x2、4x2 | — | 最近一本书的书名、最新一段的开头、合写角色 | 打开笔友会 |
+| `songLatest` | 我们的歌 | songwriting | 2x2 | — | 最近一首歌的歌名、曲风、状态、合写角色 | 打开写歌 |
+| `vrRecent` | TA 刚才在彼方 | vrworld | 2x2、4x2 | 角色 | 最近一张彼方活动卡、下次登入时间 | 切到这个角色打开彼方 |
+| `vrMusicRoom` | 听歌房 | vrworld | 2x2 | — | 听歌房在放的歌、谁点的 | 打开彼方 |
+| `vrGuestbook` | 留言簿 | vrworld | 2x2、4x2 | — | 留言簿最新几条 | 打开彼方 |
+| `calendar` | 时光契约月历 | schedule | 竖屏 4x6，横屏 4x4 | — | 纪念日和待办 | 打开时光契约 |
+| `anniversary` | 纪念日 | schedule | 2x2、2x1 | — | 一条纪念日和天数 | 打开时光契约 |
+| `taskList` | 待办清单 | schedule | 2x2、4x2 | — | 没完成的待办，按截止时间排，带监督角色头像 | 打开时光契约 |
+| `hotNews` | 热点榜 | hot_news | 2x2、4x2、4x4 | — | 最近一次热点快照的前 3 / 5 / 8 条、更新时间 | 打开热点 |
+| `askSully` | 问 Sully | faq | 1x1、2x1 | — | 固定文案 | 直达使用帮助的咨询台 |
+| `photo` | 照片 | gallery | 2x2、1x1、2x1、4x2、4x4 | 图片 | 这个组件自己的一张图 | 没图时弹出选图，有图时打开这个组件的设置面板 |
+| `charGallery` | TA 的相册 | gallery | 2x2、4x2、4x4 | 角色 | 角色相册里的照片，每到整点按顺序换下一张；宽尺寸下叠一行 TA 的评语 | 切到这个角色打开相册 |
+| `apiUsage` | API 用量 | settings | 2x2 | — | 今天的调用次数、失败次数、Token | 打开设置的 API 调用记录 |
+| `storage` | 存储空间 | settings | 2x1、2x2 | — | 本机已用空间、配额、是否持久化 | 打开设置 |
+| `music` | 正在播放 | music | 2x2 | — | 音乐播放状态 | 打开音乐；卡上的按键控制播放 |
+| `charListening` | TA 在听 | music | 2x1、2x2 | 角色 | 角色此刻在听的歌（不显示远程封面） | 切到这个角色打开音乐 |
+| `sparkHot` | Spark 热帖 | social | 2x2、4x2 | 刷新方式 | 点赞最多的帖子 | 打开 Spark；手动刷新模式下右上角按钮刷新 |
+| `roomTodo` | TA 的今日待办 | room | 2x2、4x2 | 角色 | 角色今天在小小窝里列的待办 | 切到这个角色打开小小窝 |
+| `roomNote` | TA 的小纸条 | room | 2x1、2x2 | 角色 | 小小窝里最新一张纸条 | 切到这个角色打开小小窝 |
+| `guidebookProgress` | 攻略进度 | guidebook | 2x2 | 角色 | 最近一局的好感变化、回合，结束了显示结局 | 打开攻略本 |
+| `custom:<模板 id>` | 模板里的 `name` | custom | 模板声明的尺寸 | 用到角色类占位符时可指定角色 | 占位符换成的数据 | 打开模板 `open` 声明的 App |
+
+都市人生、家园、小红书自由活动、小红书图库、世界书、特别时光、外观没有组件：前两个的存档单条记录只增不减、读一次代价大，家园也没有自己的桌面图标；小红书两个 App 不在 iOS 安装包里，图库的图都是外链；世界书是配置、没有随时间变的状态；特别时光的活动是写死日期的。
 
 不在组件库里出现的：方图和三张装饰图。方图跟着外观设置里的「显示图片组件」开关，装饰图跟着各自槽位里有没有图，它们都不另开实例。三张装饰图在整理模式里也不能移除。
 
 聊天快捷入口、最近消息、角色此刻没有角色时显示「还没有角色」，点击打开神经链接。整理模式里点任何组件都不触发它自己的动作。
+
+## 组件库界面
+
+照 iOS「添加小组件」：几乎全屏的底部面板，深浅色跟着系统主题的深色模式。
+
+- **主页**：搜索框（按组件名、App 名、说明匹配，不分大小写和全半角）、两列 4 个推荐预览（只挑 2x2，先看偏好表，不够按清单补，不挑自制模板）、按 App 列的清单（系统在最前，自制在最后，没有组件的 App 不出现）、最底下「管理自制模板」「组件样式」两个子页。
+- **详情页**：这个 App 每个组件的每个可选尺寸各占一页，左右滑，标题和说明跟着当前页变；「＋ 添加组件」按当前页的种类和尺寸加到桌面。
+- **预览用真组件、真数据**：`launcherWidgetComponent(kind)` 渲染，传 `editing` 让它点了不动作，外层整块 `inert`，推荐格的点击交给盖在上面的透明按钮（组件根元素本身是按钮，按钮不能套按钮）。组件按桌面一格的真实布局尺寸渲染再整体等比缩小，排版和桌面上一致，不用为预览另做一套；格子大小在打开组件库或转屏时量当前桌面的 `[data-launcher-grid]`。预览后面铺用户的壁纸，毛玻璃卡片放在纯色底上看不见。
+- **只挂必要的预览**：详情页只挂当前页和左右相邻页，组件多的 App 不会一次跑十几个组件的取数。子页盖在主页上面，主页一直挂着，退回来时搜索词和滚动位置还在，代价是推荐区那 4 个预览也一直挂着。
+- **返回**：子页的返回处理比关面板高一层，系统返回先退子页再关面板。
 
 ## 实例模型
 
@@ -74,7 +123,7 @@
 
 尺寸存在布局条目上而不是实例上，是因为同一个组件在竖屏和横屏可以选不同的尺寸。等于默认尺寸时不写，以后调整某种组件的默认尺寸不需要迁移存量数据。
 
-设置项目前有两个：`charId`（指定角色）和 `image`（照片组件的图，是图片池里的令牌）。值都是字符串，`setWidgetConfigPatch` 每次整份替换 `config`。
+设置项：`charId`（指定角色）、`groupId`（指定群聊，没指定或群被删了退回第一个群）、`image`（照片组件的图，是图片池里的令牌）、`sparkRefresh` 和 `sparkInterval`（Spark 热帖的刷新方式 `manual` / `auto` 和自动刷新间隔的小时数，只显示缓存时两个键都不写）。值都是字符串，`setWidgetConfigPatch` 每次整份替换 `config`。
 
 ### 移除与加回
 
@@ -90,24 +139,27 @@
 
 ## 加一个新的内置组件要动哪几处
 
-1. **种类表**：在 `utils/launcherWidgetKinds.ts` 的 `BUILTIN_WIDGET_KINDS` 里登记一行，写 `kind`、组件库里显示的 `name`、分组、可选尺寸（第一个是默认）；横竖屏尺寸不同时加 `landscapeSizes`，有设置项时写 `fields`。新组件只以 `#` 实例存在，不用改 `LAUNCHER_WIDGET` 和 `deriveLegacyPortraitLayout`；要让它开箱就出现在每个人的桌面上，属于改默认布局，按 `launcher-layout.md` 的规则做。
-2. **组件文件**：在 `components/launcher/widgets/` 下写一个接收 `LauncherWidgetProps` 的组件。
+1. **种类表**：在 `utils/launcherWidgetKinds.ts` 的 `BUILTIN_WIDGET_KINDS` 里登记一行，写 `kind`、组件库里显示的 `name`、所属 App（`app`）、详情页的一句说明（`description`）、可选尺寸（第一个是默认）；横竖屏尺寸不同时加 `landscapeSizes`，有设置项时写 `fields`。新组件只以 `#` 实例存在，不用改 `LAUNCHER_WIDGET` 和 `deriveLegacyPortraitLayout`；要让它开箱就出现在每个人的桌面上，属于改默认布局，按 `launcher-layout.md` 的规则做。
+2. **组件文件**：在 `components/launcher/widgets/` 下写一个接收 `LauncherWidgetProps` 的组件。取数 Hook 放 `components/launcher/widgetData/<分区>.ts`，纯计算和示例数据放 `utils/launcherWidgetData/<分区>.ts`，专用的数据库读法放 `utils/launcherWidgetReads/<分区>.ts`。
 3. **注册表**：在 `components/launcher/widgetRegistry.tsx` 的 `LAUNCHER_WIDGET_COMPONENTS` 里加一行 `kind: 组件`。
 4. **新设置项**（需要时）：在 `WidgetField` 类型里加一个取值，在 `WidgetInstanceSheet.tsx` 的 `FIELD_EDITORS` 里登记它的编辑器，值存在 `config` 的一个键里。值是图片令牌的话，照「照片组件的图」一节把写主题、预设、备份、清理、投稿几处都过一遍。
 5. **使用统计**：在 `utils/launcherLayout.ts` 的 `WIDGET_ADD_KIND_LABELS` 里登记它的种类名，用了新尺寸就补进 `WIDGET_ADD_SIZE_LABELS`。这是「添加桌面组件」事件的白名单，没登记的种类报「其他」，`utils/launcherLayout.test.ts` 会挂。
-6. **测试**：`utils/launcherWidgetKinds.test.ts` 按完整清单断言种类表，要跟着改；在 `utils/launcherWidgetData.test.ts` 的静态预览用例里加上它，确认每个尺寸都同步渲染出内容；`utils/launcherWidgetCss.test.ts` 会自动检查组件源码里用到的 `sully-widget-*` 类名都在可用选择器清单里。
+6. **测试**：`utils/launcherWidgetKinds.test.ts` 按完整清单断言种类表，要跟着改；给它写静态预览（每个尺寸都同步渲染出内容）和毒药串（属性里没有私人数据）两类用例，放在对应分区的 `utils/launcherWidgets<分区>.test.ts`（vitest 只收 `utils/` 下的测试）；`utils/launcherWidgetCss.test.ts` 会自动检查组件源码里用到的 `sully-widget-*` 类名都在可用选择器清单里。
 7. **文档与手册**：更新本文的组件清单，和 [`sully-11-handbook.md`](./sully-11-handbook.md) 的「桌面」一区。
 
 `scripts/chat-preview.tailwind.cjs` 已经用通配覆盖 `components/launcher/`，新文件里的 Tailwind 类名在美化预览里照样生效，不用改。
 
 写组件时要守的约定：
 
+- **卡片底子跟桌面走，里面照 iOS 排**。底子一律用 `WidgetCard`，跟着纸感、动森、毛玻璃、减弱模糊四种外观变，不自己画底色；卡片里左上角放 `WidgetAppHeader`（App 小图标加标题，用这个 App 的主题色 `useWidgetAccent`），下面是主要内容。iOS 的小组件每个 App 自带一套底色，这里没照搬：纸感和动森桌面上放一排各色卡片会很杂，用户写的组件样式也是按这套外观定位的。强调色只用 App 主题色，例外是电量低于 20% 时环变成角标那种红。
 - **按尺寸给排版**。同一种组件的每个尺寸都要有像样的样子，按 `size` 切换布局，内容撑满父元素。
 - **整理模式不响应点击**。`editing` 为真时什么都不做；用 `WidgetCard` 的话它已经处理好了。长按拖动、点一下进设置都交给桌面。平时在桌面上点一下也该进设置的组件（比如放了图的照片组件），调用 props 里的 `onSettings`。
 - **静态预览要同步渲染**。美化分享的预览走 `renderToStaticMarkup`，不跑 effect。`staticPreview` 为真时直接用 `utils/launcherWidgetData.ts` 里的示例数据排出内容，不能是空白或加载态。
 - **图片用 `TokenImg`**，不写裸 `<img>`：头像和图片可能是图片池令牌。`utils/launcherWidgetsBlobRef.test.ts` 数着整个桌面的裸 `<img>`，只允许自由贴纸那一处。
 - **类名**。信息组件用 `WidgetCard` 和它的部件（`sully-widget-header`、`sully-widget-title`……），用户的组件样式靠这些类名定位，改名等于打断别人的美化。要新增部件类名时同步 `utils/launcherWidgetCss.ts` 的清单。
 - **用户数据只放在文本里，不放进属性**。消息、金额、未读数、日程活动和地点、心情、纪念日标题和天数都只能出现在文本节点里，不能写进 `aria-label`、`title`、`alt`、`data-*` 或内联样式。卡片显示了数据时 `WidgetCard` 不传 `label`，读屏从卡片里的文字取名字；需要补一句时用不含数据的固定文案。角色名、组件名、模板名不算私人数据，可以放在属性里；头像的 `alt` 用空串。理由见「模板组件 · 安全模型」里「属性里不放用户内容」一条，`utils/launcherWidgetPrivacy.test.ts` 用带毒药串的数据渲染每个组件来钉住。
+- **比例和状态也算数据**。进度环、进度条用 `WidgetMeter`：真实桌面上画在 canvas 里，静态预览（示例数据）才退回 SVG 和百分比宽度。勾没勾这类状态写成文本里的字符，不按数据切换 class 或样式。唯一的例外是天气 4x4 的温度条位置写在内联样式里，它只编码几天气温的相对高低，不含城市名。
+- **桌面不联网**。组件只读本机数据；远程封面、外链图片一律不显示，换成主题色渐变。例外只有天气和 Spark 热帖，条件见「取数规则」。
 - **只读用得到的数据**。桌面是热路径：effect 只依赖角色 id 这类原始值，不依赖整个角色数组；某个尺寸用不到的数据就别读（1x1 的聊天快捷入口不读末条消息）。
 
 ## 取数规则
@@ -122,6 +174,18 @@
 - **纪念日**：今天及以后的里面最近的一条；没有就显示最近过去的一条。纪念日是一次性日期，不按年循环；「今天」按设备时间。时光契约改了数据或窗口回到前台时重读。
 - **未读数**：直接取 OSContext 里的未读计数，它只在内存里，刷新页面后清零。
 - **模板组件**：只读模板里用到的那几类占位符的数据（`widgetTemplateNeeds`），没用 `bank.*` 就不读流水。时间类每分钟更新一次。
+- **一般规矩**：没有专门事件的数据，挂载时读一次、窗口回到前台时再读（桌面从 App 回来也会重新挂载）；有事件的照事件重读（日程、时光契约 `time-contract-changed`、彼方 `vr-session-*` 与 `vr-guestbook-updated`、记忆 `sully:memory-nodes-changed`、查手机 `phone-generation-committed`、哔哔 `friend-feed-changed`）。结果带着角色 id，换角色时不闪上一个角色的数据。
+- **一行就够的**：相识天数的第一条私聊消息在 `charId` 索引上正向取一行、跳过群消息；最近通话和「上次见面」在 `charId_source` 索引上按 `[charId,'call-end-popup']` / `[charId,'date']` 倒着取一行；TA 的相册先只取这个角色照片的主键，按小时挑一个再读那一条，整本相册不进内存。「聊了 N 条」用索引计数，会把这个角色在群里的发言也算进去，要分开得整段扫，没做。
+- **学习进度、冒险进度**：课程带整本教材、跑团带全部日志，单条记录就大。保存课程和跑团时，`db.ts` 在记录上顺手写一份几十字的摘要 `widgetDigest`（课程：最近学习时间、课程名、当前章节、进度；跑团：最近游玩时间、标题、主题、HP/SAN/金币、地点、GM 最后一句），并在它上面建同名索引。组件只读索引键（`openKeyCursor`），记录本身不读。摘要跟着记录走，备份、恢复、删除都不会和正文对不上。表里条数和索引条数对不上时，说明有旧记录缺摘要，读的一方补一次再读（旧课程没有学习时间，用创建时间）。「最近学的」按课程最后一次保存的时间。改摘要字段时换字段名和索引名，让旧摘要整体重算。
+- **攻略进度**：按 `charId_lastPlayedAt` 索引倒着取这个角色最近的一局，只读这一条。
+- **记忆便利贴**：角色没开记忆宫殿时不读库。有没过期的置顶时，走 `charId_pinnedUntil` 索引只取这几条。没有置顶时，在 `charId` 索引上数一下条数，按「角色 + 小时」的种子 `advance` 到一条，挑到已归档的就往后顺延，到底了从头接着找。
+- **哔哔新动态**：摘要存在 `friend_feed_v1` 同一行的 `widgetDigest` 字段，由写哔哔的事务顺手写：最新 4 条可见动态和未读回复数，口径与哔哔一致。整行还是要读出来，省掉的是整份 JSON 的解析校验和读全部角色。不单独开一行放摘要，是因为恢复、导入、媒体合并有好几条路径直接写整行，单独那行会悄悄过期；这些路径写的行没有摘要，组件读到缺摘要时按哔哔自己的读法完整读一次，算好写回。
+- **API 用量**：调用记录表里和整份记录并排存一条按天汇总（`usage-daily`），与写记录、清空记录在同一个事务里更新，口径与调用记录页一致。缺汇总时让记录原样重写一遍补上。
+- **今日预算**：今天的支出从流水现算（和本月收支同一套口径），不用存钱罐状态里的 `todaySpent`，它只在打开存钱罐时才按天重置。
+- **TA 在听**：用 `computeCurrentListening` 按角色当天完整日程现算，不联网；没有音乐人格或没开日程的角色不读库。
+- **热点榜**：只读本机最近一次热点快照，不调热点 App 的加载（那个会联网），显示快照时间。
+- **天气**（例外一：会联网）：数据源是设置「实时感知」里的天气：填了 OpenWeatherMap Key 先走 OWM，再走用户选的免费源（wttr / Open-Meteo），另一个免费源兜底。用户没在实时感知里打开天气、或没填城市时一律不联网，只提示去打开。打开了的话先显示本机缓存（`sullyos_weather_widget_cache_v1`，只有城市名和天气数字，不进备份），缓存超过 30 分钟、页面可见时才请求，多个天气组件只发一个请求，失败继续显示旧的。只发城市名，不发设备坐标，设备直连天气服务。各源的预报粒度：Open-Meteo 逐小时、5 天；OWM 免费档 3 小时一档、5 天；wttr 3 小时一档、3 天。
+- **Spark 热帖**（例外二：会调模型 API）：Spark 的刷新是用对话 API 现场生成帖子，会花用户的额度，所以每个实例自己选刷新方式：只显示缓存（默认，从不请求）、手动刷新（卡片右上角的按钮）、自动刷新（1 / 3 / 6 / 12 / 24 小时，组件挂着且页面可见、离最新帖子超过间隔时才生成）。设置里选了后两种会提醒这会消耗额度。生成逻辑在 `utils/sparkRefresh.ts`，App 和组件共用一把锁，同时只会有一次刷新。`social_posts` 不清理、整表读，自动刷新会让它涨得更快。
 
 ## 模板组件
 
@@ -312,6 +376,8 @@
 
 组件库的事件：「打开桌面组件库」「添加桌面组件」「导入桌面组件模板」「保存桌面组件样式」，以及「完成桌面整理」里汇总的这次整理有没有加过、移除过、换过尺寸、改过设置。冷启动的外观快照报桌面上加了几个组件、有几个自制模板、有没有组件样式、有没有移除过默认组件。只报固定取值和档位，模板名字和内容、CSS、角色 id、图片、实例 id、坐标都不上报。口径见 [`analytics.md`](./analytics.md) 的「桌面」一组。
 
+组件自己触发的事件沿用原功能的事件名、加一个固定取值区分来源：「问 Sully」报 `打开 Sully-11`（`入口: 桌面组件`），Spark 热帖的刷新报 `刷新 Spark 推荐流`（`来源: 桌面组件`）。
+
 「导入桌面组件模板」的失败原因分开报读文件失败（`读不了文件`）和写进主题失败（`保存失败`）。
 
 几处会悄悄不做事的分支没有单独打点：选图期间组件被删了，选好的图不写；随外观预设进来、校验不过的模板平时不画（整理模式下有占位，管理面板里有标记）；加组件时补丁或落点算不出来就直接返回。前两种是有意为之，最后一种按现在的规则走不到。
@@ -319,6 +385,10 @@
 ## 已知限制和还没做的
 
 - 同一种读库的组件放多个时，每个各读一次库。
+- 「正在彼方」只认组件挂载之后开始的那一轮：彼方没有对外的「谁正在跑」，只能听开始和结束两个事件。
+- 存储空间组件点开只到设置首页，存储用量面板没有直达入口。
+- wttr 的逐时时刻按设备时区解读，城市和设备不在一个时区时「几时」会错位。
+- 电量在 iOS Safari 里读不到；iOS 和安卓安装包要把 `@capacitor/device` 编进包里才读得到，没编进去时组件显示读不到。
 - 美化分享封面截图里，模板组件那一块是空白：截图工具画不出 iframe 里的内容。
 - 模板组件里的 `prefers-color-scheme` 跟着系统，不跟 App 的深色模式。
 - 照片组件的图被清理掉之后，组件显示一张空白卡片。
