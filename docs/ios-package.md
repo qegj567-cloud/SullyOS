@@ -125,6 +125,10 @@ iOS 包按 iOS 全屏 PWA 处理：`isIOSStandaloneWebApp()`（`utils/iosStandal
 
 `Info.plist` 的 `UIBackgroundModes` 开了 `audio`，本地音乐切到后台或锁屏后继续播放。原生侧不设置 `AVAudioSession` 的类别：网页音频的会话由 WebKit 自己管理，应用设置的类别对它不生效，还可能打断正在播放的声音。
 
+## 震动
+
+iPhone 的网页内核不支持 `navigator.vibrate`。iOS 包启动时把它接到原生触感（`utils/iosHaptics.ts` 与 `ios/App/App/NativeHapticsPlugin.swift`），页面里照旧调用 `navigator.vibrate`。手机马达只能「敲一下」，振动模式里每段「震」换成一下触感，按时长分轻、中、重，停顿照原样排开。用户在系统设置里关了「系统触感」时不震。
+
 ## 首次启动确认页
 
 实现与判定规则见 [`legal-consent.md`](./legal-consent.md)。
@@ -145,6 +149,8 @@ iOS 包按 iOS 全屏 PWA 处理：`isIOSStandaloneWebApp()`（`utils/iosStandal
 ## 屏幕使用时间与健康数据
 
 计划中的两项系统能力：角色锁住用户选定的 App，以及读取睡眠、步数等健康数据。方案、要申请的权限与包名、用途说明草稿和隐私约束见 [`ios-screen-time-health.md`](./ios-screen-time-health.md)。
+
+其他原生能力（小组件、闹钟、灵动岛、来电等）和更多设备（iPad、Mac、Apple Watch）的后续方向记在 [`plans/apple-platforms-roadmap.md`](../plans/apple-platforms-roadmap.md)。
 
 ## 模型请求的跨域
 

@@ -25,7 +25,7 @@
 - Sully-11 的设置摘要写明用户当前所在平台。
 - iOS 包的内置剧情预设：镜头轴默认停在含蓄档，条目与换档保留（`docs/ios-package.md`「内置剧情预设」）。
 - 状态栏报错的诊断文案在 iOS 安装包里不带浏览器字样和浏览器专属建议。
-- 原生推送（APNs）的代码：转发点 `worker/apns-relay/`、通知服务扩展、Worker 分支、App 收件与设置页，连同设置页文案、隐私政策的推送部分（`docs/ios-native-push.md`）；通知按通讯通知样式显示角色头像。还没上真机。
+- 原生推送（APNs）的代码：转发点 `worker/apns-relay/`、通知服务扩展、Worker 分支、App 收件与设置页，连同设置页文案、隐私政策的推送部分（`docs/ios-native-push.md`）；通知按通讯通知样式显示角色头像。2026-12-01 Xcode 直装的真机收到推送。
 - 官方中转（「大陆连接优化」）开放给官方 iOS 包：中转来源名单加上 iOS 安装包，隐私清单申报「用户 ID」（`docs/ios-package.md`「官方包识别」）。
 
 ## 下一步
@@ -36,6 +36,7 @@
 
 ### 之后
 
+- 首个内测版之后的原生能力（小组件、闹钟、灵动岛等）和更多设备（iPad、Mac、Apple Watch）记在 [`apple-platforms-roadmap.md`](./apple-platforms-roadmap.md)。
 - 过 `docs/ios-package.md` 的真机验证清单（2026-12-01 已签名装机，团队编号已在真机读出并登记）。
 
 ### TODO
@@ -46,5 +47,5 @@
 
 - 若日后在 App Store 上架（中国大陆以外的地区）：上架地区包含法国时要补法国的加密声明，见 `docs/ios-package.md`「提审需要的材料」的出口合规一条。
 
-- 原生推送真机走一遍（转发点已部署，Cloudflare 到 APNs 的连接和推送密钥 2026-12-01 实测通过），清单见 `docs/ios-native-push.md`「还没验证的」。
+- 原生推送真机逐项看完（2026-12-01 真机已收到推送），清单见 `docs/ios-native-push.md`「还没验证的」。
 - 屏幕使用时间的分发版权限：2026-12-01 已按团队申请，等审批（Capability Requests 里变成 Assigned）。通过后在各包名上打开这项能力，见 `docs/ios-screen-time-health.md`。审批期间用开发版权限在真机上开发，先验证通知服务扩展能否直接上锁。
