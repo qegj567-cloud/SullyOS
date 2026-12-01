@@ -372,10 +372,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const [pushStatus, setPushStatus] = useState<ActiveMsg2PushStatus | null>(null);
   const [checkingPush, setCheckingPush] = useState(false);
   const [pushCheckError, setPushCheckError] = useState('');
-  // 「生成 Master Key」只在本次打开期间展示，前端不落盘——它是 worker 侧密钥，粘进 CF env 即可。
+  // 生成的 Master Key 明文只在本次打开期间展示；本机另存一份进 config.masterKey，供连接码和一键重装沿用。
   const [generatedMasterKey, setGeneratedMasterKey] = useState('');
   const [generatedServerToken, setGeneratedServerToken] = useState('');
   const [serverTokenOpen, setServerTokenOpen] = useState(false);
+  const [masterKeyOpen, setMasterKeyOpen] = useState(false);
 
   // 一键部署：填一枚 CF Token，剩下的（建库、传 worker、写密钥、加定时）都自动做完。
   // Token 只在这次部署期间留在内存里，成功与否都不落盘——它是能改整个账号 Workers 的
@@ -1354,11 +1355,36 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     }
   };
 
-  const handleGenerateMasterKey = () => {
-    // 只报「生成了哪一个」。密钥本体只在这次面板打开期间存在于 state，前端不落盘，
-    // 更不会进上报。
+  /**
+   * 本机那份 Master Key 立刻落盘，不走地址/共享密钥的去抖自动保存。它只是副本（Worker 上的读不回来），
+   * 用处是连接码带给新设备、一键部署重装时沿用；有了它，一键部署会直接沿用旧库，所以填错的代价是旧数据解不开。
+   */
+  const saveMasterKey = async (raw: string) => {
+    // 手动教程默认复制「变量名=值」整行，粘回来时把变量名去掉。
+    const masterKey = raw.trim().replace(/^AMSG_MASTER_KEY\s*=\s*/, '').trim() || undefined;
+    patchConfig({ masterKey });
+    await ActiveMsgStore.saveGlobalConfig({ masterKey });
+    // Worker 对非 64 位 hex 也照跑（见 inspectWorkerEnv），所以这里只提醒不拦。
+    if (masterKey && !/^[0-9a-f]{64}$/i.test(masterKey)) {
+      addToast('已保存，但它不是 64 位十六进制。请确认和 Worker 上的 AMSG_MASTER_KEY 一字不差。', 'info');
+    }
+  };
+
+  const handleGenerateMasterKey = async () => {
+    if (config?.masterKey) {
+      const ok = await requestConfirm({
+        title: '重新生成主密钥？',
+        message: '会覆盖本机存的那份主密钥。新的那把要同步填到 Cloudflare Worker 的 AMSG_MASTER_KEY；Worker 换成新的之后，用旧主密钥加密的云端任务和数据都解不开。',
+        confirmText: '确认重新生成',
+        variant: 'warning',
+      });
+      if (!ok) return;
+    }
+    // 只报「生成了哪一个」，密钥本体不进上报。
     trackEvent('生成 2.0 Worker 密钥', { which: 'master_key' });
-    return revealAndCopy(ActiveMsgClient.generateMasterKey(), setGeneratedMasterKey, 'AMSG_MASTER_KEY');
+    const masterKey = ActiveMsgClient.generateMasterKey();
+    await saveMasterKey(masterKey);
+    return revealAndCopy(masterKey, setGeneratedMasterKey, 'AMSG_MASTER_KEY');
   };
 
   /**
@@ -1759,7 +1785,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     <SecretReveal value={generatedMasterKey} />
                   ) : (
                     <p className="text-[11px] text-slate-400">
-                      加密任务内容用的密钥，只存在 Worker 侧。本页不保存。
+                      加密任务内容用的密钥。生成后本机也存一份，填在下面「主密钥」里。
                       {copyWholeEnvLine
                         ? <>复制出来是 <code className="font-mono">变量名=值</code> 整行，粘进 CF 的 Variables 会自动分好两栏。</>
                         : <>复制出来只有值本身，直接粘进 CF 里那一项的值那一栏。</>}
@@ -1922,6 +1948,49 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 </div>
                 {generatedServerToken ? (
                   <SecretReveal value={generatedServerToken} className="mt-1.5" />
+                ) : null}
+              </>
+            ) : null}
+          </div>
+
+          {/*
+            主密钥同样默认收着。一键部署自动存好；手动部署的人在这里补一份本机副本，
+            连接码才带得过去，以后改走一键部署也会沿用这把而不是被拦下。「随机」给新装或
+            要换主密钥的人用，本机已有一份时先确认，因为 Worker 换成新的之后旧数据解不开。
+          */}
+          <div className="space-y-2">
+            <button
+              type="button"
+              aria-expanded={masterKeyOpen}
+              onClick={() => setMasterKeyOpen((prev) => !prev)}
+              className="w-full flex items-center justify-between text-left text-[11px] font-bold text-slate-400 pl-1"
+            >
+              <span>主密钥 · {config.masterKey ? '已填好' : '未填'}</span>
+              <span>{masterKeyOpen ? '收起' : '展开'}</span>
+            </button>
+            {masterKeyOpen ? (
+              <>
+                <p className="text-[11px] leading-relaxed text-slate-400 pl-1">
+                  手动部署时填 Worker 上 AMSG_MASTER_KEY 的那一串，必须一字不差。不填也能连接，只是连接码不会带上它，以后改用一键部署重装也会被拦下。
+                </p>
+                <div className="flex gap-2">
+                  <ApiSecretInput
+                    value={config.masterKey || ''}
+                    onApply={next => void saveMasterKey(next)}
+                    placeholder="粘贴 AMSG_MASTER_KEY"
+                    aria-label="主密钥"
+                    className="flex-1 bg-white/70 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-left"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateMasterKey()}
+                    className="shrink-0 px-3 py-3 text-xs rounded-2xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
+                  >
+                    随机
+                  </button>
+                </div>
+                {generatedMasterKey ? (
+                  <SecretReveal value={generatedMasterKey} className="mt-1.5" />
                 ) : null}
               </>
             ) : null}

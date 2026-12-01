@@ -479,9 +479,10 @@ export interface ActiveMsg2GlobalConfig {
   /** 中转令牌，在 SullyOS 的 Discord 群里用 /中转令牌 领取。绑着 Discord 账号，只存在本机，不随默认备份导出 */
   relayToken?: string;
   /**
-   * 一键部署时生成的 AMSG_MASTER_KEY（worker 侧用它加密任务内容）。
-   * 存在这里只为「重装时沿用同一把」——它一换，之前加密进 D1 的任务就全解不开了，
-   * 而 worker 里的值读不回来。手动部署的用户这里是空的，属正常。
+   * Worker 上 AMSG_MASTER_KEY 的本机副本（worker 侧用它加密任务内容）。
+   * 一键部署自动存；手动部署的用户在「后台连接」的「主密钥」一栏自己填，不填也能连接。
+   * 存在这里只为连接码带给新设备、重装时沿用同一把——它一换，之前加密进 D1 的任务就全解不开了，
+   * 而 worker 里的值读不回来。
    */
   masterKey?: string;
   /** 上次「连接」（在 worker 端建表）成功的时间 */
