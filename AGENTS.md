@@ -74,7 +74,7 @@
 | **时光契约 / 安卓系统闹钟** | [`docs/android-system-alarm.md`](./docs/android-system-alarm.md) | 改系统时钟联动或 Capacitor 打包前必读；年月日不能转成每周重复，只报告交接结果，插件须重新编译 APK；文首给打包电脑的接入步骤 |
 | **不可逆操作与二次确认** | [`docs/destructive-confirmations.md`](./docs/destructive-confirmations.md) | 改删除、清空、重置、覆盖或 AI 重生成按钮前必读；禁用原生 `confirm()`，统一用 `useConfirmDialog` / `<BeautyConfirmDialog>` / 行内两步，含高价值渔获阈值、单击归档例外与确认后再埋点规矩 |
 | **性能约定 · 热路径只读用得到的数据** | [`docs/performance.md`](./docs/performance.md) | 改启动装载、定时轮询、聊天回复期间的界面刷新与流式预览、语音回填、群聊背景或记忆整理的取数前必读；少读必须与读全量结果相同，做不到的保留全量；启动要读新的资源键先登记，新增语音写入路径要让回填记账失效 |
-| **二改 / 加 App / 数据流 / 后端 Worker** | [`README.md`](./README.md) 「给想二改的人」一节 | 新增 App、build badge、sfworker 代理替换、开源协议 |
+| **二改 / 加 App / 数据流 / 后端 Worker** | [`README.md`](./README.md) 「给想二改的人」一节、[`docs/modding-guide.md`](./docs/modding-guide.md) | 新增 App、build badge、sfworker 代理替换、开源协议；改 LICENSE、用户协议或首页声明里的二改口径时，几处与二改指南保持一致 |
 
 > README 的「给想二改的人」区域信息量很大（数据流、ContextBuilder、sfworker 清单），动后端 / 加功能前先扫一遍。
 
