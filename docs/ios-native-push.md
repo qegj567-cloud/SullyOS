@@ -92,7 +92,7 @@ iOS 15 及以上，通知按「角色发来的消息」显示（苹果的通讯�
 - 头像不经过推送。主 App 把每个角色的头像渲染成 256 像素的 PNG，存进主 App 和扩展共用的 App Group 文件夹 `group.com.friedsully.os`（屏幕使用时间的扩展以后也用这个组），扩展按推送里的角色 ID 读取。这样本机上传的头像也能显示，转发点和苹果拿不到头像，推送负载也不用变大。
 - 头像要先存过才显示。主 App 在角色列表加载或变化 3 秒后同步一次，只渲染换过头像的角色，每个角色的头像指纹记在 `amsg2_native_apns_avatars_v1`。这次启动里渲染失败的（远程图没给跨域头、图已经丢了）不反复重试，下次启动再试。
 - 没存到头像的角色照普通通知显示，比如别的用户空间里、还没在这台手机上加载过的角色。
-- 两个 target 的 entitlements 都开了 Communication Notifications（`com.apple.developer.usernotifications.communication`）和这个 App Group；主 App 的 `Info.plist` 声明了 `NSUserActivityTypes` = `INSendMessageIntent`，上传 App Store 时会检查。Bark 只在主 App 开了这项权限；也有反馈说扩展没开时头像悄无声息地不显示（home-assistant/iOS#5570），两边都开没有坏处。
+- 两个 target 的 entitlements 都开了 Communication Notifications（`com.apple.developer.usernotifications.communication`）和这个 App Group；主 App 的 `Info.plist` 声明了 `NSUserActivityTypes` = `INSendMessageIntent`，上传 App Store 时会检查。Bark 只在主 App 开了这项权限；也有反馈说扩展没开时头像悄无声息地不显示（home-assistant/iOS#5570），两边都开没有坏处。命令行的自动签名补不全这两项：App Group 要先在开发者后台建好 `group.com.friedsully.os`，再在 Identifiers 里给 `com.friedsully.os` 和 `com.friedsully.os.NotificationService` 都勾上 App Groups（选这个组）和 Communication Notifications，否则构建报描述文件与 entitlements 不符。2026-12-01 已在后台开好。
 - 换样式前要先向系统登记这次「收到消息」（`INInteraction.donate`，Siri 拿这些记录做建议）。登记失败也照样试着换，换不了就按普通通知显示。头像这条路是异步的，和超时兜底谁先到交谁，只交一次。
 - 这类通知默认不进「定时推送摘要」，专注模式里可以按 App 或按角色放行。云端生成完成的提醒（标题也是角色名）同样用这个样式。
 - 删掉的角色留下的头像小图不清理，每张几十 KB。
@@ -133,6 +133,7 @@ iOS 15 及以上，通知按「角色发来的消息」显示（苹果的通讯�
 
 ## 还没验证的
 
-- 推送主题（包名）对不对：上面那个假令牌探测验不出来，要等真机令牌；不对时转发点回 410 `DeviceTokenNotForTopic`。
-- 真机上：扩展解密、钥匙串共享、点通知跳转、前台横幅、通知上的角色头像（含锁屏时到达的通知）。
-- 自动签名能不能把 Communication Notifications 和 App Group 自动加进两个包名的描述文件；加不上就到开发者后台的 Identifiers 里给 `com.friedsully.os` 和 `com.friedsully.os.NotificationService` 手动勾上。模拟器的 `xcrun simctl push` 不会运行通知服务扩展（社区反馈），解密只能在真机上看。
+2026-12-01 用 Xcode 直接装到手机上的包（沙盒环境）收到了设置页的测试推送，通知上是测试正文而不是兜底文字：推送主题、沙盒密钥、扩展解密和钥匙串共享都没问题。生产环境要等 TestFlight 包。测试推送不带角色，下面几项要等角色的真实消息：
+
+- 真机上：点通知跳转、前台横幅、通知上的角色头像（含锁屏时到达的通知）。
+- 模拟器的 `xcrun simctl push` 不会运行通知服务扩展（社区反馈），解密只能在真机上看。
