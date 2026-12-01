@@ -69,7 +69,7 @@ import { exportSubtitleSettings, importSubtitleSettings } from './chatTranslatio
 import { validateUserLocationConfig } from './userLocationPrivacy';
 import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBackup';
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
-import { pendingBackupField, readBackupField } from './backupFormat';
+import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
 
 const DB_NAME = spaceDatabaseName('AetherOS_Data');
@@ -4343,9 +4343,7 @@ export const DB = {
           });
       };
 
-      const mediaOnly = data.collaborationBackupMode === 'media_only';
-      const mediaMessagePatch = mediaOnly || (data.collaborationBackupMode == null
-          && data.characters === undefined && Array.isArray(data.mediaAssets));
+      const mediaOnly = isMediaOnlyBackup(data);
       // Reject a broken privacy circle before writing any restored data; never silently drop protection.
       const userLocationSettings = !mediaOnly && data.userLocationSettings !== undefined
           ? validateUserLocationConfig(data.userLocationSettings) : undefined;
@@ -4519,7 +4517,7 @@ export const DB = {
                   continue;
               }
               await beforeWrite(chunk, label, restoreAssets);
-              if (mediaMessagePatch && storeName === STORE_MESSAGES) {
+              if (mediaOnly && storeName === STORE_MESSAGES) {
                   await restoreMessageMedia(db, chunk);
               } else await writeBackupPage(db, storeName, chunk, clearOnCommit);
               clearOnCommit = false;
@@ -4659,7 +4657,7 @@ export const DB = {
                   ? { pages: pending.pages, orderedRows: pending.orderedRows }
                   : await openLegacyMessageRows(await loaded(data.messages) || []);
               const batches = prepareMessageBatches(source.pages(),
-                  mediaMessagePatch ? undefined : batch => beforeWrite(batch, '聊天记录', true),
+                  mediaOnly ? undefined : batch => beforeWrite(batch, '聊天记录', true),
                   options.beforeWriteOnlyForLegacyPictures);
               if (!isPatchMode) {
                   await restoreBackupTablePages(db, STORE_MESSAGES, batches, source.orderedRows === true,
@@ -4667,7 +4665,7 @@ export const DB = {
               } else {
                   let done = 0;
                   for await (const batch of batches) {
-                      if (mediaMessagePatch) await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
+                      if (mediaOnly) await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
                       else await writeBackupPage(db, STORE_MESSAGES, batch);
                       done += batch.length;
                       report('聊天记录', 'items', done, total);

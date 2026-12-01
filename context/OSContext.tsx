@@ -55,7 +55,7 @@ import { stripCompanionChatStyleResidue } from '../utils/companionThemeIsolation
 import { SULLY_DEFAULT_AVATAR_URL, shouldMigrateSullyAvatar } from '../utils/sullyAvatar';
 import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
-import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
+import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
@@ -5234,10 +5234,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return;
           }
 
-          // 在 importFullData 为释放内存逐项清空 data 字段前冻结“这是否是主历史替换”。
-          // 新版 media_only 明确不动 SAR；旧备份没有 mode 时，只要带 characters/messages
-          // 就按整档恢复处理，避免导入后继续沿用另一份历史的公告/卡池/推演记录。
-          const replacesPrimaryHistory = data.collaborationBackupMode !== 'media_only'
+          // importFullData 会逐项释放字段，在写库前识别旧补图包，供恢复收尾使用。
+          const mediaOnly = isMediaOnlyBackup(data);
+          const replacesPrimaryHistory = !mediaOnly
               && (Object.prototype.hasOwnProperty.call(data, 'characters')
                   || Object.prototype.hasOwnProperty.call(data, 'messages'));
 
@@ -5401,8 +5400,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           
           showImportProgress('settings', '正在恢复系统设置...', 92, { current: '系统设置', currentFile: '' });
-          if (data.sarLocalState) await restoreAssetsInPlace(data.sarLocalState, 'SAR 存档');
-          restoreSARLocalBackup(data.sarLocalState, { replaceMissing: replacesPrimaryHistory });
+          if (!mediaOnly) {
+              if (data.sarLocalState) await restoreAssetsInPlace(data.sarLocalState, 'SAR 存档');
+              restoreSARLocalBackup(data.sarLocalState, { replaceMissing: replacesPrimaryHistory });
+          }
           if (data.chatInputPreferences !== undefined) saveChatInputPreferences(data.chatInputPreferences);
           if (typeof data.usageReminderEnabled === 'boolean') setUsageReminderEnabled(data.usageReminderEnabled);
           if (data.theme) {

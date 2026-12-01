@@ -17,7 +17,15 @@
 // 为什么单根 data.json 会崩：对单个超大数组或整包做 JSON.stringify，文本长度逼近 JS
 // 单字符串 ~512M（2^29）上限会确定性抛 RangeError。分片后每片字符串长度有界，永不触上限。
 
+import type { FullBackupData } from '../types';
+
 export const BACKUP_FORMAT_VERSION = 3;
+
+/** Before mode was recorded, a media patch carried mediaAssets in place of characters. */
+export function isMediaOnlyBackup(data: Pick<FullBackupData, 'collaborationBackupMode' | 'characters' | 'mediaAssets'>): boolean {
+    return data.collaborationBackupMode === 'media_only' || (data.collaborationBackupMode == null
+        && data.characters === undefined && Array.isArray(data.mediaAssets));
+}
 
 /**
  * 备份包里的内容本身坏了：目录读不出、条目 CRC 不符、解压失败。读取适配层（backupZipReader）抛它。
