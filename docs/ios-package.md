@@ -129,6 +129,10 @@ iOS 包按 iOS 全屏 PWA 处理：`isIOSStandaloneWebApp()`（`utils/iosStandal
 
 iPhone 的网页内核不支持 `navigator.vibrate`。iOS 包启动时把它接到原生触感（`utils/iosHaptics.ts` 与 `ios/App/App/NativeHapticsPlugin.swift`），页面里照旧调用 `navigator.vibrate`。手机马达只能「敲一下」，振动模式里每段「震」换成一下触感，按时长分轻、中、重，停顿照原样排开。用户在系统设置里关了「系统触感」时不震。
 
+## 调试工具
+
+设置「关于」里有一行「调试工具」，点「打开」调出调试面板，只在 iOS 安装包里显示。打开后只在这次运行有效，重启 App 收起。iOS 包不认网页版「连点版本号 5 下」的手势：审核指南 2.3.1(a) 不允许隐藏、未写明的功能，入口要看得见，并在提审备注里写明位置。面板只有本机的诊断开关、日志记录和假模型切换，不下载代码，也不会让上文停用的功能生效。
+
 ## 首次启动确认页
 
 实现与判定规则见 [`legal-consent.md`](./legal-consent.md)。

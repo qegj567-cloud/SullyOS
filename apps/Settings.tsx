@@ -80,6 +80,7 @@ import {
 import { flushAmsg2AfterReenable, setAmsg2GlobalEnabled } from '../utils/amsgGlobalSwitch';
 import VersionInfo from '../components/settings/VersionInfo';
 import LegalAboutLinks from '../components/legal/LegalAboutLinks';
+import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
 import SullySupportEntry, { SupportIcon } from '../components/settings/SullySupportEntry';
 import ApiCallLogModal from '../components/settings/ApiCallLogModal';
 import StorageUsagePanel from '../components/settings/StorageUsagePanel';
@@ -3445,6 +3446,7 @@ const Settings: React.FC = () => {
             }
         >
             <LegalAboutLinks />
+            {IS_IOS_PACKAGE && <DevDebugAboutRow />}
         </SettingsSection>
 
         <VersionInfo />

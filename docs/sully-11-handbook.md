@@ -680,9 +680,9 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 备份 | 导出 | 导入备份 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除
-能力：测试模型连接、复制或删除 API 预设、换模型、API 调用记录、备份恢复、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办
-核对：[Settings.tsx](../apps/Settings.tsx)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
+## 设置 | 备份 | 导出 | 导入备份 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具
+能力：测试模型连接、复制或删除 API 预设、换模型、API 调用记录、备份恢复、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
+核对：[Settings.tsx](../apps/Settings.tsx)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
 
 ### API 配置
 想用同一地址和密钥换模型 → 设置 →「API 配置」→ 直接在所选预设下方切换模型，修改自动保存并同步。要另外保留一套模型配置，点「新建预设」→「沿用已有预设」，改好名称和模型后点「创建并选用」。在任意面板编辑某条预设，所有绑定该预设的角色、副 API 和独立应用都会同步更新；要删除某条预设，在编辑预设窗口点「删除预设」并确认，原使用位置会保留当前配置继续工作。
@@ -738,6 +738,7 @@ canary 打不开 → 连续两次没启动成功会自动回到正式版，并�
 
 ### 关于：隐私政策、用户协议与联系邮箱
 设置页最底部、版本信息上方的「关于」→ 点《隐私政策》或《用户协议》打开全文阅读页，返回回到设置。「反馈与联系」显示联系邮箱，点「复制」复制地址，点「写邮件」用邮件 App 打开；复制失败时长按邮箱文字手动复制。
+iOS 安装包的「关于」里还有一行「调试工具」，点「打开」调出排查问题用的调试面板，重启 App 后自动收起；iOS 包里连点版本号不会解锁调试面板。
 新安装第一次打开时先显示「使用前请确认」：本应用仅面向年满 18 周岁的用户；角色的回复由 AI 模型生成，不是真人，内容可能不准确；聊天内容保存在本机，并发送给自己配置的模型服务商，项目方不接收聊天内容。页面上可点开《用户协议》《隐私政策》阅读，勾选「我已年满 18 周岁，并已阅读并同意《用户协议》和《隐私政策》」后，「同意并继续」才能点；不勾选就停在这一页。已经在用的设备更新后不会看到这一页；清掉浏览器站点数据或换到新设备后会再显示一次。
 
 ## 实时感知 | 真实定位 | 隐藏地点 | 可见角色 | 天气城市 | 天气源 | 天气预览 | 不想让他知道我在哪
