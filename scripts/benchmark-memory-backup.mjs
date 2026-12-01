@@ -11,6 +11,21 @@ const count = Number(process.env.BACKUP_BENCH_ROWS || 3_000_000);
 const table = process.env.BACKUP_BENCH_TABLE || 'memory_links';
 assert(Number.isSafeInteger(count) && count > 0);
 assert(['memory_nodes', 'memory_links'].includes(table));
+function installGraphFixture(table) {
+    const prefix = table === 'memory_nodes' ? 'mn_bench_' : 'ml_bench_';
+    window.sampleGraphRow = i => {
+        const id = prefix + String(i).padStart(9, '0');
+        if (table === 'memory_links') return {
+            id, sourceId: 'mn_' + (i % 13711), targetId: 'mn_' + ((i * 7919 + 1) % 58687),
+            type: i % 5 ? 'emotional' : 'temporal', strength: ((i * 131) % 100000) / 100000,
+        };
+        return {
+            id, charId: 'bench', content: '一起在街角聊起从前的事，这是我们第' + i + '次见面。',
+            room: 'living_room', tags: ['见面', '回忆'], importance: 6, mood: 'happy',
+            embedded: false, createdAt: 1700000000000 + i, lastAccessedAt: 1700000000000 + i, accessCount: 1,
+        };
+    };
+}
 const config = { configFile: false, publicDir: false, logLevel: 'error', plugins: [react()],
     define: { __BUILD_BADGE_VISIBLE__: 'false', __BUILD_BRANCH__: '"qa"', __BUILD_COMMIT__: '"benchmark"',
         __BUILD_TIME__: '"benchmark"', __APP_BUILD_ID__: '"memory-backup-benchmark"' },
@@ -21,6 +36,8 @@ const browser = await chromium.launchPersistentContext('', { channel: process.en
 try {
     const base = new URL(server.resolvedUrls.local[0]);
     const page = await browser.newPage();
+    await page.addInitScript(installGraphFixture, table);
+    let singleSpaceZip;
     await page.exposeBinding('downloadBenchFile', async ({ page }, url, expectedBytes) => {
         const received = page.waitForEvent('download');
         await page.evaluate(url => {
@@ -31,6 +48,7 @@ try {
         }, url);
         const path = await (await received).path();
         assert.equal((await stat(path)).size, expectedBytes);
+        singleSpaceZip ??= path;
     });
     await page.route('**/*', route => new URL(route.request().url()).origin === base.origin
         ? route.continue() : route.abort());
@@ -41,19 +59,7 @@ try {
     const result = await page.evaluate(async ({ count, table }) => {
         const { os, openSpaceDB, saveUserSpaces, openBackupZip, shardFileName } = window.backupBench;
         const db = await openSpaceDB('default');
-        const prefix = table === 'memory_nodes' ? 'mn_bench_' : 'ml_bench_';
-        const sample = i => {
-            const id = prefix + String(i).padStart(9, '0');
-            if (table === 'memory_links') return {
-                id, sourceId: 'mn_' + (i % 13711), targetId: 'mn_' + ((i * 7919 + 1) % 58687),
-                type: i % 5 ? 'emotional' : 'temporal', strength: ((i * 131) % 100000) / 100000,
-            };
-            return {
-                id, charId: 'bench', content: '一起在街角聊起从前的事，这是我们第' + i + '次见面。',
-                room: 'living_room', tags: ['见面', '回忆'], importance: 6, mood: 'happy',
-                embedded: false, createdAt: 1700000000000 + i, lastAccessedAt: 1700000000000 + i, accessCount: 1,
-            };
-        };
+        const sample = window.sampleGraphRow;
         for (let start = 0; start < count; start += 5000) {
             if (start % 500000 === 0) console.log('[benchmark] Seeding at row ' + start);
             const tx = db.transaction(table, 'readwrite');
@@ -99,5 +105,71 @@ try {
         return results;
     }, { count, table });
     console.table(result);
+    if (process.env.BACKUP_BENCH_RESTORE === '1') {
+        const target = await chromium.launchPersistentContext('', {
+            channel: process.env.BROWSER_CHANNEL || 'msedge', headless: true, serviceWorkers: 'block',
+        });
+        try {
+            const imported = await target.newPage();
+            await target.route('**/*', route => new URL(route.request().url()).origin === base.origin
+                ? route.continue() : route.abort());
+            await imported.addInitScript(installGraphFixture, table);
+            await imported.goto(page.url());
+            for (const mode of ['fresh', 'changed', 'same']) {
+                await imported.waitForFunction(() => window.backupBench);
+                if (mode === 'changed') {
+                    await imported.evaluate(async table => {
+                        const db = await window.backupBench.openSpaceDB('default');
+                        const tx = db.transaction(table, 'readwrite'), store = tx.objectStore(table);
+                        store.delete(window.sampleGraphRow(0).id);
+                        store.put({ id: 'obsolete-record' });
+                        await new Promise((ok, fail) => { tx.oncomplete = ok; tx.onabort = () => fail(tx.error); });
+                    }, table);
+                }
+                await imported.evaluate(() => {
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.id = 'restore-graph-bench';
+                    document.body.append(input);
+                });
+                await imported.locator('#restore-graph-bench').setInputFiles(singleSpaceZip);
+                await imported.evaluate(async () => {
+                    const start = performance.now();
+                    let last = start, maxGap = 0;
+                    const tick = () => { const now = performance.now(); maxGap = Math.max(maxGap, now - last); last = now; };
+                    const heartbeat = setInterval(tick, 50);
+                    addEventListener('pagehide', () => {
+                        clearInterval(heartbeat);
+                        tick();
+                        sessionStorage.setItem('graph-bench-result', JSON.stringify({ ms: last - start, maxGap }));
+                    }, { once: true });
+                    await window.backupBench.os.importSystem(document.querySelector('#restore-graph-bench').files[0], {
+                        confirmBackendRestore: () => false, confirmCanaryRestore: () => true,
+                    });
+                });
+                await imported.waitForFunction(() => !document.querySelector('#restore-graph-bench') && window.backupBench);
+                const result = await imported.evaluate(async ({ table, count }) => {
+                    const db = await window.backupBench.openSpaceDB('default');
+                    let seen = 0, after;
+                    for (;;) {
+                        const rows = await new Promise((ok, fail) => {
+                            const range = after === undefined ? undefined : IDBKeyRange.lowerBound(after, true);
+                            const q = db.transaction(table).objectStore(table).getAll(range, 512);
+                            q.onsuccess = () => ok(q.result); q.onerror = () => fail(q.error);
+                        });
+                        if (!rows.length) break;
+                        for (const row of rows) {
+                            const expected = window.sampleGraphRow(seen++);
+                            if (JSON.stringify(row) !== JSON.stringify(expected)) throw Error('Restore mismatch at ' + row.id);
+                        }
+                        after = rows.at(-1).id;
+                    }
+                    if (seen !== count) throw Error('Restored ' + seen + ' of ' + count);
+                    return { seen, ...JSON.parse(sessionStorage.getItem('graph-bench-result')) };
+                }, { table, count });
+                console.log('Verified restored graph', { mode, ...result });
+            }
+        } finally { await target.close(); }
+    }
     if (count >= 3_000_000 && result.some(run => run.savedMs > 120_000)) process.exitCode = 1;
 } finally { await browser.close(); server.httpServer.close(); }

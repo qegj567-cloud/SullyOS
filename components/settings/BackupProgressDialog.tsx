@@ -26,11 +26,11 @@ export default function BackupProgressDialog({ startedAt, message, progress, onC
 }) {
     // The same status text is also used in diagnostics and outside Settings.
     const [first, ...lines] = message.replace(/(?: · |\n)总进度约 \d+%/g, '').split('\n');
-    const inline = first.match(/（([\d,]+(?: \/ [\d,]+)? [条项])）$/);
+    const inline = first.match(/（([^（）\n]+ [条项])）$/);
     const heading = (inline ? first.slice(0, inline.index) : first).replace(/(?:\.{3}|…)$/, '');
     const section = lines.find(line => line.startsWith('当前部分：'))?.slice(5);
     const file = lines.find(line => /^(当前文件|备份)：/.test(line))?.replace(/^(当前文件|备份)：/, '');
-    const rawCount = lines.find(line => /^(条目：|已读 |[\d,]+\s*\/)/.test(line));
+    const rawCount = lines.find(line => /^(条目：|已读 )/.test(line) || (line.includes(' / ') && / [条项]$/.test(line)));
     const count = rawCount?.replace(/^条目：(\d+)\/(\d+)$/, (_, a, b) =>
         Number(a).toLocaleString() + ' / ' + Number(b).toLocaleString()) ?? inline?.[1];
     const percent = Math.max(0, Math.min(100, Math.floor(progress)));

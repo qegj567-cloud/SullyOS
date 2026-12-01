@@ -5,6 +5,7 @@ import { openBackupReadSnapshot } from './backupReadSnapshot';
 import { hasLegacyPicture } from './backupBlobs';
 import { restoreGraphPages } from './backupGraphRestore';
 import { writeBackupPage } from './backupPageWriter';
+import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
@@ -4495,25 +4496,36 @@ export const DB = {
           // Large media can expand into data URLs. Plain tables need fewer disk commits.
           const CHUNK_SIZE = restoreAssets ? 50 : 512;
           const total = items.length;
-          for (let i = 0; i < total; i += CHUNK_SIZE) {
-              const end = Math.min(i + CHUNK_SIZE, total);
+          for (let next = 0; next < total;) {
+              const i = next;
+              let end = Math.min(i + CHUNK_SIZE, total);
+              if (!restoreAssets) {
+                  let bytes = 0;
+                  for (let pos = i; pos < end; pos++) {
+                      const size = 2 * approxRecordBytes(items[pos]);
+                      if (pos > i && bytes + size > PAGE_BYTE_BUDGET) { end = pos; break; }
+                      bytes += size;
+                  }
+              }
+              next = end;
               const chunk = items.slice(i, end).filter(Boolean);
               if (chunk.length === 0) {
                   report(label, 'items', previous + end, reportTotal);
                   continue;
               }
               await beforeWrite(chunk, label, restoreAssets);
-              await withStore(storeName, store => {
-                  for (const item of chunk) {
-                      if (mediaOnly && storeName === STORE_MESSAGES && item.type === 'emoji') {
+              if (mediaOnly && storeName === STORE_MESSAGES) {
+                  await withStore(storeName, store => {
+                      for (const item of chunk) {
+                          if (item.type !== 'emoji') { store.put(item); continue; }
                           const read = store.get(item.id);
                           read.onsuccess = () => {
                               const patched = patchSentSticker(read.result, item);
                               if (patched) store.put(patched);
                           };
-                      } else store.put(item);
-                  }
-              });
+                      }
+                  });
+              } else await writeBackupPage(db, storeName, chunk);
               for (let j = i; j < end; j++) {
                   (items as any[])[j] = undefined;
               }
@@ -4542,14 +4554,14 @@ export const DB = {
               return;
           }
           if (pages) {
-              // 记忆节点、关联和向量都没有行内媒体。清表与首片写入同事务提交。
+              const total = items.length;
               let first = true;
               let written = 0;
               for await (const page of pages()) {
-                  await writeBackupPage(db, storeName, page, first, done => report(label, 'items', written + done, items.length));
+                  await writeBackupPage(db, storeName, page, first, done => report(label, 'items', written + done, total));
                   first = false;
                   written += page.length;
-                  report(label, 'items', written, items.length);
+                  report(label, 'items', written, total);
               }
               if (first) await clearStore(storeName);
               return;

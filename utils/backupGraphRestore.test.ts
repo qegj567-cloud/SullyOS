@@ -15,7 +15,7 @@ it('repairs absent, changed and obsolete IDs but leaves equal edges and nested m
         strength: 0.1234567890123, meta: { tags: ['a', 'b'] },
     }));
     const stale = rows.filter((_, i) => i !== 511);
-    stale[2] = { ...stale[2], strength: stale[2].strength + 1e-13 };
+    stale[2] = { ...stale[2], strength: stale[2].strength + 1e-13, targetId: 'old-target' };
     stale[1025] = { ...stale[1025], meta: { tags: ['a'] } };
     const extra = ['a', 'edge0510x', 'zz'].map(id => ({...rows[0], id}));
     await restoreGraphPages(db, table, pages([...stale, ...extra]), false, () => {});
@@ -31,6 +31,8 @@ it('repairs absent, changed and obsolete IDs but leaves equal edges and nested m
             q.onsuccess = () => resolve(q.result); q.onerror = () => reject(q.error);
         });
         expect(actual).toEqual(rows);
+        const lookup = db.transaction(table).objectStore(table).index('targetId').count('old-target');
+        expect(await new Promise(resolve => { lookup.onsuccess = () => resolve(lookup.result); })).toBe(0);
     } finally { put.mockRestore(); }
     await restoreGraphPages(db, table, pages([]), true, () => {});
     const count = db.transaction(table).objectStore(table).count();
@@ -46,6 +48,23 @@ it('detects duplicate or decreasing IDs across ZIP shards before selecting a res
         const data = await openLegacyBackup(zip as any);
         expect(pendingBackupField(data.memoryLinks)?.sortedGraph).toBe(sorted);
     }
+});
+
+it('keeps the unprocessed tail on a read failure and converges when the same backup is retried', async () => {
+    const db = await openDB(), table = 'memory_links';
+    const rows = Array.from({ length: 4100 }, (_, i) => ({ id: String(i).padStart(5, '0'), strength: 0.5 }));
+    const extra = { id: 'tail', strength: 1 };
+    await restoreGraphPages(db, table, pages([extra]), false, () => {});
+    async function* interrupted() {
+        yield rows.slice(0, 4096);
+        throw new Error('Interrupted file read');
+    }
+    await expect(restoreGraphPages(db, table, interrupted(), true, () => {})).rejects.toThrow('Interrupted file read');
+    const tail = db.transaction(table).objectStore(table).get('tail');
+    expect(await new Promise(ok => { tail.onsuccess = () => ok(tail.result); })).toEqual(extra);
+    await restoreGraphPages(db, table, pages(rows), true, () => {});
+    const all = db.transaction(table).objectStore(table).getAll();
+    expect(await new Promise(ok => { all.onsuccess = () => ok(all.result); })).toEqual(rows);
 });
 
 
