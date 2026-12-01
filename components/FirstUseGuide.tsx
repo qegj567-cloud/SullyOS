@@ -13,7 +13,7 @@ const descriptions = [
     '点击 Sully，再点击角色详情右上角的「发消息」，就能进入 Sully 的聊天界面。神经链接也是日后查看和修改角色记忆的入口。',
     '圈出的闪电按钮就是「生成」，默认在聊天页右上角。先在底部输入并发送文字，再用它让 Sully 回复；也可在输入设置中改为发送按钮代替生成。这里只认识位置，不需要点击：生成会调用 API，可能扣费。',
     '已经回到桌面，请点击「聊天」App，再次进入对话。以后退出聊天后，也可以这样回来；聊天页左上角的返回按钮可以回到桌面。',
-    '配置向量记忆并开启全自动后，日常只管聊天，无需再主动整理。查看和更改记忆可到「神经链接」→ Sully →「记忆」或「门牌」；向量节点在「记忆宫殿」查看。原始记忆档案是文字记录，记忆宫殿负责按含义检索，两者不需要重复手动维护。',
+    '以后可以在这里和 Sully 聊天，点「完成引导」回到桌面。配置向量记忆并开启全自动后，日常只管聊天，无需再主动整理。查看和更改记忆可到「神经链接」→ Sully →「记忆」或「门牌」；向量节点在「记忆宫殿」查看。原始记忆档案是文字记录，记忆宫殿负责按含义检索，两者不需要重复手动维护。',
 ];
 
 export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }) {
@@ -146,14 +146,14 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             {targetHint.below ? '↑ ' : '↓ '}{targetHint.text}
         </div>, document.body)}
         <div className="flex items-center justify-between gap-3">
-            <strong className="text-sm">{skippedVector && step > 2 ? step : step + 1}/{skippedVector ? 6 : 7} · {step === 6 && skippedVector ? '先开始聊天，记忆稍后配置' : titles[step]}</strong>
+            <strong className="text-sm">{skippedVector && step > 2 ? step : step + 1}/{skippedVector ? 6 : 7} · {step === 6 && skippedVector ? '以后在这里聊天，记忆稍后配置' : titles[step]}</strong>
             <button className="text-xs shrink-0 text-violet-700" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
         </div>
         <div className="flex justify-end mt-2">
-            <button type="button" onClick={() => setGuideStep('done')} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">直接跳过引导</button>
+            <button type="button" onClick={() => { setGuideStep('done'); openApp(AppID.Launcher); }} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">直接跳过引导</button>
         </div>
         {!collapsed && <>
-            <p className="text-xs leading-relaxed mt-2">{step === 6 && skippedVector ? '你已跳过向量记忆，本次引导没有为你开启全自动记忆。现在可以先聊天；之后到「记忆宫殿」配置 Embedding API，再开启 Sully 的记忆宫殿和全自动记忆。查看和更改角色记忆可到「神经链接」。' : descriptions[step]}</p>
+            <p className="text-xs leading-relaxed mt-2">{step === 6 && skippedVector ? '你已跳过向量记忆，本次引导没有为你开启全自动记忆。以后可以在这里和 Sully 聊天，点「完成引导」回到桌面；之后到「记忆宫殿」配置 Embedding API，再开启 Sully 的记忆宫殿和全自动记忆。查看和更改角色记忆可到「神经链接」。' : descriptions[step]}</p>
             {step === 1 && <>
                 <p className="text-xs leading-relaxed mt-2 text-amber-800">全自动记忆需要副 API 整理文字、Embedding API 检索记忆，两者缺一不可。副 API 可选择「我想暂时只用主 API」；向量记忆可暂时跳过。硅基流动需要先在<a className="underline" href="https://cloud.siliconflow.cn" target="_blank" rel="noreferrer">网页版完成实名认证</a>才能使用。</p>
             </>}
@@ -162,7 +162,7 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             <div className="flex items-center gap-3 mt-3 text-xs">
                 {step > 0 && <button onClick={() => setGuideStep(step === 3 && skippedVector ? 1 : step - 1)}>上一步</button>}
                 <button onClick={() => navigate(step)} className="text-violet-700">回到本步页面</button>
-                <button disabled={!ready} onClick={() => { if (step === 1) setVectorGuideSkipped(false); setGuideStep(step === 6 ? 'done' : step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-violet-600 text-white disabled:opacity-40">{step === 6 ? '完成引导' : step === 4 ? '知道了，回桌面' : '下一步'}</button>
+                <button disabled={!ready} onClick={() => { if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-violet-600 text-white disabled:opacity-40">{step === 6 ? '完成引导' : step === 4 ? '知道了，回桌面' : '下一步'}</button>
             </div>
             {!ready && <p className="mt-2 text-[11px] text-slate-500">{step <= 1 ? '请填写并保存完整配置后继续（保存不代表已验证连通性）。' : step === 2 ? '请开启 Sully 的两个记忆开关后继续。' : step === 4 ? '等待聊天页面显示生成按钮；离开后可点「回到本步页面」。' : '按上面的说明点击页面入口，即可继续引导。'}</p>}
         </>}

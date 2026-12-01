@@ -642,9 +642,8 @@ const PhoneShell: React.FC = () => {
       localStorage.setItem(DISCLAIMER_KEY, Date.now().toString());
     } catch { /* ignore */ }
     // 这台设备第一次用：版本公告写的是「这次更新了什么」，新用户直接记为已读；
-    // 月度信留着，但第一次启动只走确认页和新手引导，下次启动再弹。
+    // 月度信留着，等新手引导完成或跳过后照弹窗链接着弹。
     markUpdateNotificationsSeen();
-    updateNoticeAsked.current = true;
     setShowDisclaimer(false);
   };
 

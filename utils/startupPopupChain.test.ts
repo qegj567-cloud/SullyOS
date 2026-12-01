@@ -20,10 +20,10 @@ describe('启动弹窗链', () => {
         expect(shouldShowUpdateNotification()).toBe(true);
     });
 
-    it('确认使用说明后，本次启动不再弹公告队列，月度信留到下次', () => {
+    it('确认使用说明后，月度信等新手引导结束就接着弹，不留到下次启动', () => {
         const accept = phoneShell.slice(phoneShell.indexOf('const handleAcceptDisclaimer'), phoneShell.indexOf('const [importRecoveryMarker'));
         expect(accept).toContain('markUpdateNotificationsSeen()');
-        expect(accept).toContain('updateNoticeAsked.current = true');
+        expect(accept).not.toContain('updateNoticeAsked.current = true');
     });
 
     it('过期的活动弹窗不再挂在启动链上', () => {

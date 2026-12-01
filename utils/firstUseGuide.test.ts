@@ -65,7 +65,7 @@ describe('first-use memory guide', () => {
         expect(document.activeElement).not.toBe(address.firstElementChild);
     });
 
-    it.each([0, 1, 2, 3, 4, 5, 6])('can directly skip step %s without changing configuration or navigating', async step => {
+    it.each([0, 1, 2, 3, 4, 5, 6])('can directly skip step %s back to the launcher without changing configuration', async step => {
         setGuideStep(step); await render();
         await click('收起');
         const previous = JSON.stringify(mocked.os.memoryPalaceConfig);
@@ -73,7 +73,8 @@ describe('first-use memory guide', () => {
         await click('直接跳过引导');
         expect(localStorage.getItem(GUIDE_KEY)).toBe('done');
         expect(document.querySelector('[aria-label="首次使用引导"]')).toBeNull();
-        expect(mocked.os.openApp).not.toHaveBeenCalled();
+        // 回到桌面，后面只在桌面弹的邀请才排得上。
+        expect(mocked.os.openApp.mock.calls).toEqual([[AppID.Launcher]]);
         expect(mocked.os.updateMemoryPalaceConfig).not.toHaveBeenCalled();
         expect(JSON.stringify(mocked.os.memoryPalaceConfig)).toBe(previous);
         await act(async () => root.unmount()); root = createRoot(host); await render();
@@ -181,6 +182,7 @@ describe('first-use memory guide', () => {
         expect(host.textContent).toContain('全自动用户大部分时候不需要操作');
         await click('完成引导');
         expect(host.textContent).toBe('');
+        expect(mocked.os.openApp).toHaveBeenLastCalledWith(AppID.Launcher);
         expect(generateRequest).not.toHaveBeenCalled();
         expect(generate.classList.contains('first-use-highlight')).toBe(false);
         generate.remove();
