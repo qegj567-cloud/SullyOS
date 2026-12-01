@@ -15,6 +15,7 @@ import { House, User, Package, Warning } from '@phosphor-icons/react';
 import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost } from '../utils/socialFeedMerge';
 import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
+import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
 
 const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
 const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
@@ -105,6 +106,7 @@ const SocialApp: React.FC = () => {
     const [showSettings, setShowSettings] = useState(false);
     const [characterHandles, setCharacterHandles] = useState<Record<string, SubAccount[]>>({});
     const [identityGroupId, setIdentityGroupId] = useState(GROUP_FILTER_ALL); // 身份管理弹窗的角色分组筛选
+    const [retention, setRetention] = useState<SparkRetention | null>(null); // 帖子保留设置，读出来之前不显示
 
     // Sharing State
     const [showShareModal, setShowShareModal] = useState(false);
@@ -230,6 +232,24 @@ const SocialApp: React.FC = () => {
 
     }, [characters.length]);
 
+    // 第一次打开时顺便定下保留设置的默认值（库里已有帖子的老用户是不限）
+    useEffect(() => {
+        loadSparkRetention().then(next => { if (mountedRef.current) setRetention(next); });
+    }, []);
+
+    // 保留清理删掉的帖子从列表里拿掉，正开着的那条也关掉
+    useEffect(() => {
+        const onRemoved = (event: Event) => {
+            const removed = new Set((event as CustomEvent<string[]>).detail || []);
+            const next = feedRef.current.filter(post => !removed.has(post.id));
+            feedRef.current = next;
+            setFeed(next);
+            setSelectedPost(current => (current && removed.has(current.id) ? null : current));
+        };
+        window.addEventListener(SPARK_POSTS_REMOVED_EVENT, onRemoved);
+        return () => window.removeEventListener(SPARK_POSTS_REMOVED_EVENT, onRemoved);
+    }, []);
+
     // 刷新（这里或桌面组件发起的）生成的新帖子已经落库，只并进列表
     useEffect(() => {
         const onAdded = (event: Event) => {
@@ -306,6 +326,51 @@ const SocialApp: React.FC = () => {
             [charId]: (prev[charId] || []).filter(a => a.id !== acctId)
         }));
     };
+
+    // 改保留设置：会马上删掉帖子的先确认删几条，不删任何帖子的直接存
+    const changeRetention = async (next: SparkRetention) => {
+        if (!retention || (next.maxPosts === retention.maxPosts && next.keepDays === retention.keepDays)) return;
+        let count: number;
+        try {
+            // 按库算，不按列表算：列表可能还没读完，少算了就会在下次刷新时不经确认删掉
+            count = selectSparkPostsToPrune(await DB.getSocialPosts(), next, Date.now(), socialProfile.name).length;
+        } catch {
+            addToast('读取帖子失败，设置没有改', 'error');
+            return;
+        }
+        if (count > 0) {
+            const ok = await requestConfirm({
+                title: `删除 ${count} 条帖子？`,
+                message: `改成「最多留 ${sparkMaxPostsLabel(next.maxPosts)} · 保存 ${next.keepDays ? sparkKeepDaysLabel(next.keepDays) : '不限时'}」后，会马上删掉 ${count} 条较早的帖子和它们下面的评论，删了找不回来。收藏的和你自己发的不删。`,
+                confirmText: '删除',
+                variant: 'danger',
+            });
+            if (!ok) return;
+        }
+        try {
+            saveSparkRetention(next);
+            setRetention(next);
+            if (!count) return;
+            const removed = await pruneSparkPosts(socialProfile.name, next);
+            if (removed > 0) {
+                addToast(`已删除 ${removed} 条帖子`, 'success');
+                trackEvent('按保留设置删除 Spark 帖子', { 条数: sparkPruneCountBucket(removed) });
+            }
+        } catch {
+            addToast('清理帖子失败', 'error');
+        }
+    };
+
+    const renderRetentionRow = <T extends number>(label: string, options: readonly T[], value: T, labelOf: (option: T) => string, pick: (option: T) => void) => (
+        <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500 w-14 shrink-0">{label}</span>
+            <div className="flex-1 grid grid-cols-4 gap-1">
+                {options.map(option => (
+                    <button key={option} onClick={() => pick(option)} className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors ${option === value ? 'bg-[#ff2442] text-white' : 'bg-slate-50 text-slate-500 active:bg-slate-100'}`}>{labelOf(option)}</button>
+                ))}
+            </div>
+        </div>
+    );
 
     const handleUserBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -861,7 +926,7 @@ ${buildSparkCommentHistory(post)}
         <div className="h-full w-full bg-gradient-to-br from-rose-50 via-slate-50 to-teal-50 flex flex-col font-sans relative text-slate-900 overflow-hidden">
             
             {/* --- Modals (Settings, Share) --- */}
-            <Modal isOpen={showSettings} title="身份管理" onClose={() => setShowSettings(false)}>
+            <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)}>
                 <div className="space-y-6">
                     <div className="max-h-[50vh] overflow-y-auto no-scrollbar space-y-6 px-1">
                         <p className="text-xs text-slate-400 bg-slate-50 p-2 rounded-lg">
@@ -915,6 +980,14 @@ ${buildSparkCommentHistory(post)}
                             </div>
                         ))}
                     </div>
+                    {retention && (
+                        <div className="space-y-2 pt-3 border-t border-slate-100">
+                            <div className="text-sm font-bold text-slate-700">帖子保留</div>
+                            {renderRetentionRow('最多留', SPARK_MAX_POSTS_OPTIONS, retention.maxPosts, sparkMaxPostsLabel, maxPosts => void changeRetention({ ...retention, maxPosts }))}
+                            {renderRetentionRow('保存多久', SPARK_KEEP_DAYS_OPTIONS, retention.keepDays, sparkKeepDaysLabel, keepDays => void changeRetention({ ...retention, keepDays }))}
+                            <p className="text-[10px] text-slate-400">每次刷新后清理较早的帖子，两条哪条先到按哪条。收藏的和你自己发的不删，也不占条数。</p>
+                        </div>
+                    )}
                     <div className="flex gap-3 pt-2">
                         <button onClick={() => void handleClearFeed()} className="flex-1 py-3 bg-white border border-slate-200 text-slate-500 font-bold rounded-xl text-xs active:bg-slate-50">清空推荐流</button>
                         <button onClick={() => setShowSettings(false)} className="flex-1 py-3 bg-[#ff2442] text-white font-bold rounded-xl text-xs shadow-lg shadow-red-200 active:scale-95 transition-transform">完成</button>

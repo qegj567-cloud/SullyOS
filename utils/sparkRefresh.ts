@@ -4,6 +4,7 @@
  * 同一时间只有一次生成在跑，App 和多个组件实例谁先来谁跑，后来的直接拿到 null。
  *
  * 新帖子落库后派发 SPARK_POSTS_ADDED_EVENT，打开着的 Spark 和桌面组件据此更新，不用回库重读。
+ * 存完新帖再按帖子保留设置清一次旧帖（utils/sparkRetention.ts）。
  */
 import { useSyncExternalStore } from 'react';
 import type { APIConfig, CharacterProfile, SocialAppProfile, SocialPost, SubAccount, UserProfile } from '../types';
@@ -13,6 +14,7 @@ import { buildSparkGenerationContext, resolveSparkAuthor } from './socialGenerat
 import { extractContent, safeResponseJson } from './safeApi';
 import { trackEvent } from './analytics';
 import { DB } from './db';
+import { loadSparkRetention, pruneSparkPosts } from './sparkRetention';
 
 export type SparkHandles = Record<string, SubAccount[]>;
 /** 谁触发的刷新：Spark App 自己，还是桌面组件。也是埋点「来源」属性的取值依据。 */
@@ -184,6 +186,8 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
     trackEvent('刷新 Spark 推荐流', { 来源: source === 'widget' ? '桌面组件' : 'Spark' });
     const { socialProfile, characterHandles } = identity;
     try {
+        // 保留设置要在存新帖之前定下来：第一次刷新的新用户库还是空的，存完再判会被当成老用户
+        await loadSparkRetention();
         const shuffledChars = [...characters].sort(() => 0.5 - Math.random());
         const selectedChars = shuffledChars.slice(0, Math.min(3, characters.length));
 
@@ -270,7 +274,9 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
         });
         if (!newPosts.length) throw new Error('模型返回的作者身份不匹配，未添加帖子');
         // Only persist the new batch. Re-saving a stale feed snapshot could erase comments or user posts that arrived while it was running.
-        Promise.all(newPosts.map(p => DB.saveSocialPost(p))).catch(console.error);
+        Promise.all(newPosts.map(p => DB.saveSocialPost(p)))
+            .then(() => pruneSparkPosts(socialProfile.name))
+            .catch(console.error);
         window.dispatchEvent(new CustomEvent<SocialPost[]>(SPARK_POSTS_ADDED_EVENT, { detail: newPosts }));
         return newPosts;
     } catch (error: any) {

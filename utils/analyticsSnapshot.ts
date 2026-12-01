@@ -55,6 +55,7 @@ import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { readAppLockSettings } from './appLock';
+import { sparkRetentionSnapshotValue } from './sparkRetention';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -590,7 +591,6 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         MCP原生工具调用: getMcpUseNativeTools() ? '开' : '关',
         // 用户有没有放开「云端不经确认执行破坏性工具」。
         MCP云端破坏性工具: onOff(getMcpAllowCloudDestructive()),
-        QQ桥接: triState(hasLocalValue('qqBridge:wsUrl'), isLocalFlagOn('qqBridge:enabled', '1')),
 
         // ── 数据与备份 ──
         云端备份: triState(
@@ -650,6 +650,10 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 应用锁 ──
         应用锁: appLockStage(src.characters),
+
+        // ── Spark ──
+        // 「最多留」和「保存多久」压成一格（如「300条 一直留」），省一格属性宽度；没定过默认值报「未设定」。
+        Spark帖子保留: sparkRetentionSnapshotValue(),
     };
 }
 
