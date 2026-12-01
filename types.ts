@@ -310,6 +310,8 @@ export interface OSTheme {
   chatSound?: { src: string; volume?: number };
   /** 隐藏顶栏的情绪 buff 栏。 */
   chatHideHeaderBuffs?: boolean;
+  /** 隐藏云端即时对话气泡下方的「调用了工具」胶囊。 */
+  chatHideToolTrace?: boolean;
 }
 
 /** 聊天细节微调字段（外观 App「聊天细节微调」区块），可整组按角色覆盖。

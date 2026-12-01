@@ -3773,13 +3773,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         onTranslate: handleTranslateThinking,
     }), [char?.thinkingChainStyle, char?.thinkingChainCustomColors, osTheme.chatPsyche, handleTranslateThinking]);
 
-    // 工具痕迹那行灰字要贴着气泡走，所以把气泡自带的组间距（MessageItem 里那组
-    // mb-3 / mb-6 / mb-8）抵掉大半。组内的气泡本来就挨着，不用抵。
-    const topCenterTimestamp = osTheme.chatTimestampPosition === 'top_center';
-    const toolTracePullClass = osTheme.chatMessageSpacing === 'compact' ? '-mt-2'
-        : osTheme.chatMessageSpacing === 'spacious' ? (topCenterTimestamp ? '-mt-5' : '-mt-6')
-        : (topCenterTimestamp ? '-mt-2.5' : '-mt-5');
-
     // Reset active category if it becomes invisible for the current character
     useEffect(() => {
         if (activeCategory !== 'default' && visibleCategories.length > 0 && !visibleCategories.some(c => c.id === activeCategory)) {
@@ -4088,7 +4081,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     // activeMsgRuntime 的 mcdInheritMeta），所以只在这条推送的最后一条底下画，
                     // 不然一句回复底下能排出三行一模一样的字。
                     // 多选状态下不画：跟旁边那两块浮层一样，让位给选择框。
-                    const toolTraceText = selectionMode
+                    // 「聊天装扮 → 布局」关掉工具记录时也不画（只是不显示，数据照样留在消息里）。
+                    const toolTraceText = selectionMode || osTheme.chatHideToolTrace
                         ? '' : formatAmsgToolTrace((m.metadata as any)?.amsgToolTrace);
                     const pushMessageId = (m.metadata as any)?.activeMsg2?.messageId;
                     const showToolTrace = !!toolTraceText
@@ -4153,14 +4147,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             onOpenCollaborationFile={handleOpenCollaborationFile}
                             thinkingChainOptions={thinkingChainOptions}
                             sendPhase={m.role === 'user' && sendProgress?.messageId === m.id ? sendProgress.phase : undefined}
+                            toolTrace={showToolTrace ? toolTraceText : undefined}
                         />
-                        {showToolTrace && (
-                            <div className={`px-3 mb-4 ${breaksWithNext ? toolTracePullClass : ''}`}>
-                                <div className="ml-12 text-[10px] leading-relaxed text-slate-400">
-                                    调用了工具：{toolTraceText}
-                                </div>
-                            </div>
-                        )}
                         </div>
                     );
                 })}

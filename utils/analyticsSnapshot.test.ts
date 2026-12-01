@@ -748,8 +748,8 @@ describe('快照事件的属性宽度', () => {
     const plainChar = (id: string) => ({ id, name: '小明' } as unknown as CharacterProfile);
 
     it('当前外观', () => {
-        // 44：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件）。这一组没有留余量，再加先腾格子。
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(44);
+        // 45：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件），加上聊天的「隐藏工具调用」。这一组没有留余量，再加先腾格子。
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(45);
     });
 
     it('当前角色设置', () => {

@@ -170,6 +170,7 @@ export function collectAppearance(
         隐藏侧贴边: onOff(theme.chatSnapToEdge),
         // ── 开关 ──
         隐藏情绪栏: onOff(theme.chatHideHeaderBuffs),
+        隐藏工具调用: onOff(theme.chatHideToolTrace),
         // 白框自定义 CSS 是用户写的代码，只报用没用
         自定义白框CSS: theme.chatChromeCustomCss ? '用了' : '没用',
         // ── 提示音：内置音效报 key，用户填的直链或上传的音频一律 custom ──
