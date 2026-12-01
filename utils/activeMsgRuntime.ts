@@ -58,6 +58,7 @@ import {
   settleSarModuleAfterCloudReply,
   stripAmsgSarTransportKeys,
 } from './sarModuleCloudSettle';
+import { isIosNativePushPlatform } from './iosNativePush';
 
 // 同一个 category，两个 tag——保持 console 里现有的 [ActiveMsg] / [amsg] 标签，
 // 方便用户 / 文档里 grep 历史报错信息。两条 tag 都归 amsg 一类。
@@ -2440,6 +2441,14 @@ export const THIRD_PARTY_FOREGROUND_DEBOUNCE_MS = 3_000;
 /** 快档窗口：到点前多早开始勤拉、到点后多久还算「刚到点」（留出云端生成和重试的时间）。 */
 export const THIRD_PARTY_DUE_LEAD_MS = 60_000;
 export const THIRD_PARTY_DUE_TAIL_MS = 5 * 60_000;
+
+/**
+ * 页面只能从账本拿到正文的推送方式：第三方推送 App，以及 iOS 安装包的系统推送——后者的推送只带
+ * 通知栏上那两行字，iOS 包里也没有 Service Worker 写收件箱。这两种都按第三方模式的节奏补收。
+ */
+const deliversOnlyViaOutbox = (config: { pushMode?: string } | null | undefined): boolean =>
+  config?.pushMode === 'third-party' || isIosNativePushPlatform();
+
 const RECURRENCE_PERIOD_MS: Record<ActiveMsg2TaskRecord['recurrenceType'], number> = {
   none: 0,
   daily: 24 * 60 * 60_000,
@@ -2485,7 +2494,7 @@ export const sweepThirdPartyOutbox = async (now = Date.now()): Promise<boolean> 
   try {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
     const config = await ActiveMsgStore.getGlobalConfig();
-    if (config?.pushMode !== 'third-party' || !isAmsg2WorkerActive(config)) return false;
+    if (!deliversOnlyViaOutbox(config) || !isAmsg2WorkerActive(config)) return false;
     const sinceLast = lastOutboxDrainAt > 0 ? now - lastOutboxDrainAt : Infinity;
     if (listInstantChatPendings().length > 0) {
       if (sinceLast < THIRD_PARTY_PENDING_DRAIN_INTERVAL_MS) return false;
@@ -2552,11 +2561,11 @@ export const catchUpMissedPushes = async (
 ): Promise<'drained' | 'throttled' | 'worker-unset' | 'failed'> => {
   // 没配过 Worker 的用户一个请求都不该发。不靠 ensureWorkerReady 抛错来兜：那条路每次
   // 回前台都会 warn 一行，控制台会被刷满，而「没配」根本不是异常。
-  let thirdPartyPush = false;
+  let outboxOnly = false;
   try {
     const config = await ActiveMsgStore.getGlobalConfig();
     if (!isAmsg2WorkerActive(config)) return 'worker-unset';
-    thirdPartyPush = config.pushMode === 'third-party';
+    outboxOnly = deliversOnlyViaOutbox(config);
   } catch (e) {
     log.warn('读不到主动消息配置，这趟补收先跳过', { error: e });
     return 'failed';
@@ -2564,7 +2573,7 @@ export const catchUpMissedPushes = async (
 
   // 手动那趟是用户自己发现丢了消息才点的，不受节流管。第三方推送模式下页面收不到 SW
   // 的消息，切回来、点通知进来正是用户等着看新消息的时刻，只留防抖不套 60 秒节流。
-  const minInterval = thirdPartyPush ? THIRD_PARTY_FOREGROUND_DEBOUNCE_MS : OUTBOX_CATCH_UP_MIN_INTERVAL_MS;
+  const minInterval = outboxOnly ? THIRD_PARTY_FOREGROUND_DEBOUNCE_MS : OUTBOX_CATCH_UP_MIN_INTERVAL_MS;
   if (trigger !== 'manual'
     && lastOutboxDrainAt > 0
     && Date.now() - lastOutboxDrainAt < minInterval) {

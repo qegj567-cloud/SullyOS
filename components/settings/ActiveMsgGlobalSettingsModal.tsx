@@ -67,7 +67,6 @@ import {
 import { formatBytes } from '../../utils/format';
 import {
   getThirdPartyPushProviderMeta,
-  THIRD_PARTY_PUSH_PROVIDERS,
   validateThirdPartyPushConfig,
   type ThirdPartyPushProvider,
 } from '../../utils/amsgThirdPartyPush';
@@ -810,7 +809,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     if (!config) return;
     setShowNtfyInfo(false);
     setShowThirdPartyToken(false);
-    const nextThirdParty = config.thirdPartyPush || { provider: 'wxpusher' as const, token: '' };
+    // 没配过就预选列表第一项（iOS 包里是 Bark）；已有的配置原样保留。
+    const nextThirdParty = config.thirdPartyPush || { provider: thirdPartyPushProvidersForDisplay()[0].id, token: '' };
     patchConfig({ pushMode: nextMode, thirdPartyPush: nextThirdParty });
     await ActiveMsgStore.saveGlobalConfig({
       instantChatEnabled: config.instantChatEnabled,
@@ -2087,12 +2087,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </>
   );
 
-  const nativeApp = detectCapacitorNative() || pushStatus?.transport === 'unified-push';
+  // 安卓 App 只能走 ntfy 等第三方接收；iOS 包的系统推送走 APNs，和网页版一样是「系统推送 / 第三方推送 App」二选一。
+  const nativeApp = !IS_IOS_PACKAGE && (detectCapacitorNative() || pushStatus?.transport === 'unified-push');
   const pushTitle = config.pushMode === 'third-party'
     ? '第三方推送 App'
-    : nativeApp ? (IS_IOS_PACKAGE ? '第三方推送 App' : '第三方推送 · ntfy') : '通知与推送通道';
+    : nativeApp ? '第三方推送 · ntfy' : '通知与推送通道';
   const pushProviders = thirdPartyPushProvidersForDisplay();
-  const nativePermissionMissing = pushStatus?.transport === 'unified-push' && pushStatus.permission !== 'granted';
+  const nativePermissionMissing = (pushStatus?.transport === 'unified-push' || pushStatus?.transport === 'apns') && pushStatus.permission !== 'granted';
   const pushStatusText = globallyPaused ? '已暂停' : checkingPush ? '检查中…' : pushCheckError ? '暂时无法检查' : pushStatus?.hasSubscription ? nativePermissionMissing ? '已连接 · 待允许通知' : '已开启' : '未开启';
   const pushStatusClass = globallyPaused || checkingPush || pushCheckError ? 'text-slate-400' : pushStatus?.hasSubscription && !nativePermissionMissing ? 'text-emerald-600' : 'text-amber-600';
   const pushBody = (
@@ -2101,7 +2102,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             onSelect={mode => { if (!nativeApp) void handleSwitchPushMode(mode); }} />
 
           {nativeApp && <>
-            <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note">{IS_IOS_PACKAGE ? 'iOS 版不支持系统推送，请选择一个第三方推送 App 接收通知，推荐 Bark。Bark 的消息由你的 Worker 发给 Bark 的服务器再推到手机，消息正文不加密。' : '当前为 App 版本，系统推送仅适用于网页 / PWA。请使用 ntfy 等第三方接收方案；通知仍会显示在手机通知栏。'}</p>
+            <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note">当前为 App 版本，系统推送仅适用于网页 / PWA。请使用 ntfy 等第三方接收方案；通知仍会显示在手机通知栏。</p>
             <div className="amsg-native-provider">
               <label htmlFor={`${tabPrefix}-native-provider`}>第三方接收方案</label>
               <select id={`${tabPrefix}-native-provider`} disabled={loading} value={config.pushMode === 'third-party' ? getThirdPartyPushProviderMeta(config.thirdPartyPush?.provider).id : 'ntfy'} onChange={event => {
@@ -2110,8 +2111,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 if (provider === 'ntfy') { if (config.pushMode === 'third-party') void handleSwitchPushMode('web-push'); }
                 else void handleSelectThirdPartyProvider(provider as ThirdPartyPushProvider);
               }}>
-                {/* iOS 包没有 ntfy，这一项只占「还没选」的位置，不能选。 */}
-                <option value="ntfy" disabled={IS_IOS_PACKAGE}>{IS_IOS_PACKAGE ? '请选择' : 'ntfy（UnifiedPush）'}</option>
+                <option value="ntfy">ntfy（UnifiedPush）</option>
                 {pushProviders.map(provider => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
               </select>
             </div>
@@ -2119,7 +2119,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           {config.pushMode === 'third-party' ? (
             (() => {
-              const tp = config.thirdPartyPush || { provider: 'wxpusher' as const, token: '' };
+              const tp = config.thirdPartyPush || { provider: pushProviders[0].id, token: '' };
               const providerMeta = getThirdPartyPushProviderMeta(tp.provider);
               const liveValidation = validateThirdPartyPushConfig(tp);
               const savedAndMatched = Boolean(
@@ -2147,7 +2147,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       选择推送平台
                     </label>
                     <div className="space-y-1.5">
-                      {THIRD_PARTY_PUSH_PROVIDERS.map((item) => {
+                      {pushProviders.map((item) => {
                         const selected = !showNtfyInfo && providerMeta.id === item.id;
                         return (
                           <button
@@ -2169,9 +2169,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                           </button>
                         );
                       })}
-                      <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${showNtfyInfo ? 'bg-violet-50 border-violet-300 text-violet-900' : 'bg-white border-slate-200 text-slate-700'}`}>
+                      {!IS_IOS_PACKAGE && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${showNtfyInfo ? 'bg-violet-50 border-violet-300 text-violet-900' : 'bg-white border-slate-200 text-slate-700'}`}>
                         <span className="text-xs font-bold">ntfy</span><span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">APK 自动连接</span>
-                      </button>
+                      </button>}
                     </div>
                   </div>}
 
@@ -2273,10 +2273,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             })()
           ) : (
             <>
-              {/* iOS 包没有 ntfy，也建不了网页推送订阅：上方的说明已指向第三方推送 App，这段和下面的连接按钮都不显示。 */}
-              {nativeApp ? (IS_IOS_PACKAGE ? null :
+              {nativeApp ? (
                 <p className="text-xs leading-relaxed text-slate-500">
                   保持 ntfy 在后台运行，并允许本 App 发送通知。换设备后，在这里重新连接通知，接收位置会切换到这台设备。
+                </p>
+              ) : IS_IOS_PACKAGE ? (
+                <p className="text-xs leading-relaxed text-slate-500">
+                  通知经苹果推送服务送到这台 iPhone，转发服务器和苹果只经手加密后的内容。
+                  换了手机，在新手机上点一次「开启通知与推送」，之后通知只发到新手机。
                 </p>
               ) : (
                 <p className="text-xs leading-relaxed text-slate-500">
@@ -2306,13 +2310,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 </div>
               ) : null}
               <div className="flex gap-2">
-                {!IS_IOS_PACKAGE && <button
+                <button
                   onClick={handleCreateSubscription}
                   disabled={loading || globallyPaused || !isConnected}
                   className="flex-1 py-3 bg-violet-500 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50"
                 >
                   {loading ? '处理中...' : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : '开启通知与推送'}
-                </button>}
+                </button>
                 {isConnected && pushStatus?.hasSubscription ? (
                   <button
                     type="button"
@@ -2493,7 +2497,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <>
       {stepHeader(
         '让消息能送到手机上',
-        nativeApp ? (IS_IOS_PACKAGE ? '后端写好的消息靠系统通知送过来。iOS 版请选择一个第三方推送 App，推荐 Bark。' : '后端写好的消息靠系统通知送过来。连接 ntfy，并在手机系统弹窗中允许 App 发送通知。') : '后端写好的消息靠系统通知送过来。点下面的按钮，浏览器问要不要允许通知时选「允许」。',
+        nativeApp ? '后端写好的消息靠系统通知送过来。连接 ntfy，并在手机系统弹窗中允许 App 发送通知。'
+          : IS_IOS_PACKAGE ? '后端写好的消息靠系统通知送过来。点下面的按钮，系统问要不要允许通知时选「允许」。'
+            : '后端写好的消息靠系统通知送过来。点下面的按钮，浏览器问要不要允许通知时选「允许」。',
       )}
       <div className={mutedCardClass}>
         {cardHeader(pushTitle, pushStatusText, pushStatusClass)}

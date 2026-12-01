@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildFcmMessage, createHybridPushTransport, fcmTokenFromEndpoint } from './nativeFcm';
+import { buildApnsRelayEndpoint } from '../../../utils/amsgApnsPush';
 import {
   buildThirdPartyPushEndpoint,
   normalizeThirdPartyPushConfig,
@@ -192,4 +193,71 @@ describe('AMSG2 native FCM & third-party push transport', () => {
   });
 });
 
+describe('iOS 原生推送转发点通道', () => {
+  const token = 'ab'.repeat(32);
+  const relay = { endpoint: buildApnsRelayEndpoint(token), keys: { p256dh: 'p', auth: 'a' } };
+  const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+  // RFC 8291 aes128gcm：86 字节头 + 1 字节填充分隔 + 16 字节认证标签。转发点超过 2900 字节的密文拒收。
+  const AES128GCM_OVERHEAD = 103;
 
+  it('转发点只收到精简内容，完整负载（含旁路数据和元数据）一个字都不发', async () => {
+    const sendNotification = vi.fn().mockResolvedValue('relay-ok');
+    const transport = createHybridPushTransport({}, { sendNotification });
+    const raw = JSON.stringify({
+      contactName: 'Sully', message: '在吗', notification: { silent: 'when-visible' },
+      metadata: { charId: 'char-1', amsgEmotionUpdate: '{"secret":1}' },
+    });
+    await expect(transport.sendNotification(relay, raw)).resolves.toBe('relay-ok');
+    const [subscription, sent] = sendNotification.mock.calls[0];
+    expect(subscription).toBe(relay);
+    expect(JSON.parse(sent)).toEqual({ title: 'Sully', body: '在吗', charId: 'char-1' });
+    expect(sent).not.toContain('amsgEmotionUpdate');
+  });
+
+  it('静默类不发，回报跳过；明确静音的带 silent', async () => {
+    const sendNotification = vi.fn().mockResolvedValue('relay-ok');
+    const transport = createHybridPushTransport({}, { sendNotification });
+    for (const raw of [{ notification: { show: 'never' } }, { notification: { show: false } }, { messageKind: 'tool-request', message: 'x' }]) {
+      await expect(transport.sendNotification(relay, JSON.stringify(raw))).resolves.toEqual({ skipped: true, reason: 'silent-payload' });
+    }
+    expect(sendNotification).not.toHaveBeenCalled();
+    await transport.sendNotification(relay, JSON.stringify({ message: '嘘', notification: { silent: true } }));
+    expect(JSON.parse(sendNotification.mock.calls[0][1]).silent).toBe(true);
+  });
+
+  it('长正文截断后补省略号', async () => {
+    const sendNotification = vi.fn().mockResolvedValue(undefined);
+    const transport = createHybridPushTransport({}, { sendNotification });
+    await transport.sendNotification(relay, JSON.stringify({ message: '好'.repeat(3000) }));
+    const { body } = JSON.parse(sendNotification.mock.calls[0][1]);
+    expect(body.endsWith('…')).toBe(true);
+    expect(utf8Bytes(body)).toBeLessThanOrEqual(2000);
+  });
+
+  it('最坏情况（标题正文全是要转义的字符、角色 ID 很长）加密后也不超过转发点的 2900 字节', async () => {
+    const sendNotification = vi.fn().mockResolvedValue(undefined);
+    const transport = createHybridPushTransport({}, { sendNotification });
+    await transport.sendNotification(relay, JSON.stringify({
+      notification: { title: '"\\\u0001'.repeat(500), body: '\u0001\n"'.repeat(5000), silent: true },
+      metadata: { charId: 'c'.repeat(200) },
+    }));
+    const content: string = sendNotification.mock.calls[0][1];
+    expect(JSON.parse(content).charId).toBe('c'.repeat(200));
+    expect(utf8Bytes(content) + AES128GCM_OVERHEAD).toBeLessThanOrEqual(2900);
+  });
+
+  it('不是转发点格式的 https 地址照旧按普通网页推送发完整负载', async () => {
+    const sendNotification = vi.fn().mockResolvedValue('web-ok');
+    const transport = createHybridPushTransport({}, { sendNotification });
+    const raw = '{"message":"hi"}';
+    for (const endpoint of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      `https://apns-relay.friedsully.com/apns/v1/${token.toUpperCase()}`,
+      `https://apns-relay.friedsully.com/apns/v1/${token}?x=1`,
+      'https://apns-relay.friedsully.com/apns/v1/abcd',
+    ]) {
+      await transport.sendNotification({ endpoint }, raw);
+    }
+    expect(sendNotification.mock.calls.map(([, sent]) => sent)).toEqual([raw, raw, raw, raw]);
+  });
+});

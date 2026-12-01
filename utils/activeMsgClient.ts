@@ -168,7 +168,7 @@ import {
   type SubscribeFailureKind,
 } from './pushSubscribeShared';
 import { isUnifiedPushPlatform } from './unifiedPushPlugin';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { ensureIosNativeSubscription, getIosNativePushStatus, isIosNativePushPlatform } from './iosNativePush';
 import {
   buildThirdPartyClickUrl,
   buildThirdPartyPushEndpoint,
@@ -190,7 +190,7 @@ export interface ActiveMsg2PushStatus {
   hasSubscription: boolean;
   vapidConfigured: boolean;
   detail?: string;
-  transport?: 'web-push' | 'unified-push' | 'third-party';
+  transport?: 'web-push' | 'unified-push' | 'third-party' | 'apns';
   distributor?: string | null;
   needsDistributor?: boolean;
   thirdPartyProvider?: ThirdPartyPushProvider;
@@ -2234,6 +2234,16 @@ const subscribeOrThrow = async (
   throw withFailKind(new Error(message), failure ? SUBSCRIBE_FAIL_KIND[failure.kind] : '订阅失败');
 };
 
+/** iOS 安装包的系统推送订阅（APNs），失败按同一张表挂代号。fresh 见 ensureIosNativeSubscription。 */
+const ensureIosNativeOrThrow = async (fresh = false) => {
+  try {
+    return await ensureIosNativeSubscription({ fresh });
+  } catch (error) {
+    const kind = (error as { kind?: SubscribeFailureKind } | null)?.kind;
+    throw withFailKind(error instanceof Error ? error : new Error(String(error)), kind ? SUBSCRIBE_FAIL_KIND[kind] : '订阅失败');
+  }
+};
+
 /**
  * 登记推送订阅。Worker 拒收（400/500 信封）时 amsg-client 只把信封还回来、不抛，
  * 这里转成异常：登记没成功却当成功，重置按钮会先删旧订阅再静默失败，用户从此收不到推送。
@@ -2559,6 +2569,31 @@ export const ActiveMsgClient = {
             : `第三方推送：${providerMeta.shortLabel}`,
       };
     }
+    if (isIosNativePushPlatform()) {
+      try {
+        const { permission, localEndpoint } = await getIosNativePushStatus();
+        return {
+          supported: true,
+          permission,
+          hasSubscription: Boolean(localEndpoint),
+          vapidConfigured: workerConfigured,
+          transport: 'apns',
+          localEndpoint,
+          detail: permission === 'denied'
+            ? '系统没有允许这个 App 发送通知，请到 iPhone 的「设置 → 通知」里打开。'
+            : !workerConfigured ? '请先填写 Worker 地址。' : undefined,
+        };
+      } catch (error) {
+        return {
+          supported: false,
+          permission: 'unsupported',
+          hasSubscription: false,
+          vapidConfigured: workerConfigured,
+          transport: 'apns',
+          detail: `系统推送暂时读不到状态：${(error as Error)?.message || error}`,
+        };
+      }
+    }
     if (isUnifiedPushPlatform()) {
       try {
         const { getUnifiedPushStatus } = await import('./unifiedPushPlugin');
@@ -2603,8 +2638,7 @@ export const ActiveMsgClient = {
         permission: 'unsupported',
         hasSubscription: false,
         vapidConfigured: workerConfigured,
-        // iOS 包的 WKWebView 没有网页推送，原文会引去换浏览器；这里直接指向能用的第三方推送。
-        detail: IS_IOS_PACKAGE ? 'iOS 版不支持系统推送，请在「通知设置」里选择第三方推送 App，推荐 Bark。' : `${capabilityGap}。`,
+        detail: `${capabilityGap}。`,
       };
     }
 
@@ -2643,6 +2677,8 @@ export const ActiveMsgClient = {
         ...(clickUrl ? { clickUrl } : {}),
       };
     }
+
+    if (isIosNativePushPlatform()) return ensureIosNativeOrThrow();
 
     if (isUnifiedPushPlatform()) {
       const config = await ensureWorkerReady();
@@ -2779,7 +2815,8 @@ export const ActiveMsgClient = {
    */
   async resetPushSubscription(): Promise<void> {
     const globalConfig = await ensureGlobalReady();
-    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform()) {
+    const iosNative = globalConfig.pushMode !== 'third-party' && isIosNativePushPlatform();
+    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform() || iosNative) {
       const config = await ensureWorkerReady();
       const client = await initializeClient(config);
       try {
@@ -2787,7 +2824,8 @@ export const ActiveMsgClient = {
       } catch (error) {
         console.warn('[ActiveMsg] 重置推送订阅：删除 Worker 旧订阅失败，继续覆盖', error);
       }
-      const subscription = await this.ensurePushSubscription();
+      // iOS 重新向 APNs 要一次令牌：存下的那个可能已经作废（比如整机恢复到了新手机）。
+      const subscription = iosNative ? await ensureIosNativeOrThrow(true) : await this.ensurePushSubscription();
       await putPushSubscriptionOrThrow(client, subscription);
       return;
     }
@@ -2821,7 +2859,7 @@ export const ActiveMsgClient = {
    */
   async deepResetPushSubscription(): Promise<void> {
     const globalConfig = await ensureGlobalReady();
-    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform()) {
+    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform() || isIosNativePushPlatform()) {
       await this.resetPushSubscription();
       return;
     }
@@ -2881,6 +2919,19 @@ export const ActiveMsgClient = {
         return 'registered';
       } catch (error) {
         console.warn('[ActiveMsg] 连接后补登记第三方推送订阅失败', error);
+        return 'failed';
+      }
+    }
+
+    if (isIosNativePushPlatform()) {
+      try {
+        // 跟网页版一样：只补登记已经开过的，不替用户开推送、也不弹权限框。
+        const { permission, localEndpoint } = await getIosNativePushStatus();
+        if (permission !== 'granted' || !localEndpoint) return 'skipped';
+        await this.registerPushSubscription();
+        return 'registered';
+      } catch (error) {
+        console.warn('[ActiveMsg] 连接后补登记 iOS 系统推送订阅失败', error);
         return 'failed';
       }
     }

@@ -274,23 +274,50 @@ describe('主动消息 2.0 配置入口', () => {
     expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenLastCalledWith(expect.objectContaining({ pushMode: 'third-party', thirdPartyPush: expect.objectContaining({ provider: 'wxpusher' }) }));
   });
 
-  it('iOS 包推荐 Bark 并说明正文不加密，不出现 ntfy、安卓和建不出订阅的连接按钮', async () => {
+  it('iOS 包默认系统推送并能开启，第三方推送 App 作备选（Bark 在前、说明正文不加密），不提 ntfy 和其他平台', async () => {
     ios.on = true;
     vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
     client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1, pushMode: 'web-push' });
-    client.getPushStatus.mockResolvedValue({ supported: false, permission: 'unsupported', hasSubscription: false, vapidConfigured: true });
+    client.getPushStatus.mockResolvedValue({ supported: true, permission: 'default', hasSubscription: false, vapidConfigured: true, transport: 'apns', localEndpoint: null });
     await render(); await click('通知设置');
-    const selector = host.querySelector<HTMLSelectElement>('select')!;
-    expect([...selector.options].map(option => option.textContent)).toEqual(['请选择', 'Bark（推荐）', 'WxPusher', 'MeoW']);
-    expect(selector.value).toBe('ntfy');
-    expect(host.textContent).toContain('推荐 Bark');
+    const system = host.querySelector<HTMLInputElement>('input[aria-label="系统推送"]')!;
+    expect(system.disabled).toBe(false);
+    expect(system.checked).toBe(true);
+    expect(host.textContent).toContain('通过苹果推送接收通知，显示角色头像（推荐）');
+    expect([...host.querySelectorAll('button')].map(item => item.textContent)).toContain('开启通知与推送');
+    expect(host.querySelector('select')).toBeNull();
     expect(host.textContent).not.toMatch(/ntfy|安卓|Android|PWA|鸿蒙/);
-    const labels = [...host.querySelectorAll('button')].map(item => item.textContent);
-    expect(labels).not.toContain('开启通知与推送');
-    expect(labels).not.toContain('连接 ntfy 并开启通知');
-    await act(async () => { selector.value = 'bark'; selector.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenLastCalledWith(expect.objectContaining({ pushMode: 'third-party', thirdPartyPush: expect.objectContaining({ provider: 'bark' }) }));
+
+    await click('第三方推送 App');
+    expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenLastCalledWith(expect.objectContaining({ pushMode: 'third-party', thirdPartyPush: { provider: 'bark', token: '' } }));
+    const providers = [...host.querySelectorAll('button')].map(item => item.textContent).filter(text => /Bark|WxPusher|MeoW/.test(text || ''));
+    expect(providers[0]).toContain('Bark');
     expect(host.textContent).toContain('消息正文不加密');
+    expect(host.textContent).not.toMatch(/ntfy|安卓|Android|PWA|鸿蒙/);
+  });
+
+  it('iOS 包已存的第三方推送配置打开时原样保留，系统推送没开时通知分区标出待允许', async () => {
+    ios.on = true;
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+    client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1, pushMode: 'third-party', thirdPartyPush: { provider: 'bark', token: 'fixture-bark-key' } });
+    client.getPushStatus.mockResolvedValue({ ...subscribedPush, transport: 'third-party', thirdPartyProvider: 'bark' });
+    await render(); await click('通知设置');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="第三方推送 App"]')!.checked).toBe(true);
+    expect(vi.mocked(ActiveMsgStore.saveGlobalConfig).mock.calls.some(([saved]) => 'pushMode' in saved || 'thirdPartyPush' in saved)).toBe(false);
+    expect(client.reconcilePushSubscription).not.toHaveBeenCalled();
+
+    await click('系统推送');
+    expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenLastCalledWith(expect.objectContaining({ pushMode: 'web-push', thirdPartyPush: { provider: 'bark', token: 'fixture-bark-key' } }));
+    expect(client.reconcilePushSubscription).toHaveBeenCalledOnce();
+  });
+
+  it('iOS 系统推送令牌在、权限被关时摘要提示待允许通知', async () => {
+    ios.on = true;
+    client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1 });
+    client.getPushStatus.mockResolvedValue({ ...subscribedPush, transport: 'apns', permission: 'denied' });
+    await render();
+    expect(host.textContent).toContain('已连接 · 待允许通知');
   });
 
   it('本地配置还没返回时先显示可关闭的加载面板', async () => {
