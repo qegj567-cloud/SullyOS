@@ -22,7 +22,7 @@
 | `beauty-library.friedsully.com` | 官方 | 公开装扮库 | 打开装扮库 | 不带用户数据 | 静态文件 | 保留 |
 | `bifang.friedsully.com` | 官方 | 彼方漂流信、诗集 | 用户点；进彼方时自动查回信 | 本机设备 id、笔名、信件正文、IP 哈希 | D1，无期限 | 不带 |
 | `noir2.cc.cd` | 旧后端，已失去控制 | 认领旧诗句 | 用户点认领 | 由彼方服务端代发设备 id | 旧数据原样留着 | 同上 |
-| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 暂不可用 |
+| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 保留（仅官方包） |
 | `apns-relay.friedsully.com` | 官方 | iOS 包的系统通知转交 APNs | 用户在 iOS 包里开了系统推送，用户自己的 Worker 发推送时 | 设备令牌、加密后的通知（角色名与正文）、发送时间 | 不落库、不写日志；限流计数在 Cloudflare 边缘短暂保存 | 只有 iOS 包用 |
 | `stats.friedsully.com` | 官方 | 使用统计 | 默认开，先看告知弹窗 | 页面路径、事件枚举、屏幕、语言、UA、截断后的 IP | 服务器 35 天，网盘归档 12 个月 | 保留，直发 |
 | 静态站托管（Cloudflare、GitHub Pages 等） | 官方 | 加载网页 | 打开网页版 | 平台的普通访问记录 | 平台侧 | 安装包从本机读页面 |
@@ -140,7 +140,7 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 运营方自费的 VPS（`docs/amsg2-relay.md:20`、`:30`），服务端代码 `infra/amsg-relay/relay.py`，配置 `infra/amsg-relay/Caddyfile`。客户端写死在 `utils/amsgRelay.ts:10`。
 
-触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/ActiveMsgGlobalSettingsModal.tsx:2783-2806`）。服务端按 Origin 只放行官方来源（`relay.py:45-46`、`:434-436`）。
+触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/ActiveMsgGlobalSettingsModal.tsx:2783-2806`）。服务端按 Origin 只放行官方来源（`relay.py:46-47`、`:437-439`）。
 
 经过的流量：
 
@@ -168,7 +168,7 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 统计服务器的每日隐私自检（`infra/assert-privacy.sh`）和审计 CI 不连中转机，中转机的配置也不在配置指纹清单里（`infra/README.md:12`）。
 
-iOS 包：`utils/deploymentSource.ts` 按包名 `com.friedsully.os` 加签名的团队编号识别官方 iOS 包，团队编号名单目前为空，所以所有 iOS 包都判为非官方，客户端不走中转。中转服务端的来源白名单（`relay.py` 的 `ALLOWED_ORIGINS`）里也没有 iOS 安装包的来源 `capacitor://localhost`。所以目前 iOS 包用不了中转。
+iOS 包：保留，只有官方包能用。`utils/deploymentSource.ts` 按包名 `com.friedsully.os` 加签名的团队编号识别官方 iOS 包，其他团队签的包客户端不走中转。中转服务端的来源白名单（`relay.py` 的 `ALLOWED_ORIGINS`）里有 iOS 安装包的来源 `capacitor://localhost`，重签的包来源相同，服务端分不出来。隐私清单申报「用户 ID」（关联身份，用途为 App 功能），见 `docs/ios-package.md`「官方包识别」。
 
 ### iOS 通知转发 `apns-relay.friedsully.com`
 

@@ -1,0 +1,35 @@
+name: Test amsg relay
+
+# 主动消息中转（infra/amsg-relay）是 Python 写的，前端的 vitest 跑不到它。
+# 版本对齐中转机：Ubuntu 24.04 的 Python 3.12 + 发行版的 python3-aiohttp 3.9.1。
+on:
+  push:
+    branches: [master, dev]
+    paths:
+      - 'infra/amsg-relay/**'
+      - '.github/workflows/test-amsg-relay.yml'
+  pull_request:
+    paths:
+      - 'infra/amsg-relay/**'
+      - '.github/workflows/test-amsg-relay.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install aiohttp (same version as the relay host)
+        run: pip install aiohttp==3.9.1
+
+      - name: Run relay tests
+        working-directory: infra/amsg-relay
+        run: python -m unittest test_relay.py

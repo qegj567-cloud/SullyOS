@@ -140,9 +140,11 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_reset_and_idle_tokens_rejected(self):
         old = self.issue()
         new = self.issue()  # 重置：旧令牌立即作废
-        async with self.http.get(f"{self.base}/t/{old}/a.b.workers.dev/messages") as r:
-            self.assertEqual(r.status, 401)
-            self.assertEqual(r.headers["Access-Control-Allow-Origin"], "*")
+        for rest in ("a.b.workers.dev/messages", "_deploy/worker.bundle.js", "_cf-api"):
+            async with self.http.get(f"{self.base}/t/{old}/{rest}") as r:
+                self.assertEqual(r.status, 401, rest)
+                self.assertEqual(r.headers["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(self.seen, [])  # 作废的令牌一个都没转出去
         async with self.http.get(f"{self.base}/t/{new}/_usage") as r:
             self.assertEqual(r.status, 200)
             self.assertIn("last30", await r.json())
@@ -173,9 +175,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r.status, 403, origin)
                 self.assertEqual(r.headers["X-Amsg-Relay-Error"], "unofficial_client")
         self.assertEqual(self.seen, [])  # 一个都没转出去
-        async with self.http.get(f"{self.base}/t/{token}/a.b.workers.dev/messages",
-                                 headers={"Origin": "https://localhost"}) as r:
-            self.assertEqual(r.status, 200)  # 官方 APK
+        for origin in ("https://localhost", "capacitor://localhost"):  # 官方 APK、官方 iOS 包
+            async with self.http.get(f"{self.base}/t/{token}/a.b.workers.dev/messages",
+                                     headers={"Origin": origin}) as r:
+                self.assertEqual(r.status, 200, origin)
 
     async def test_streaming_reply_is_not_buffered(self):
         token = self.issue()

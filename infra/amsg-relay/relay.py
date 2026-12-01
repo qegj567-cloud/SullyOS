@@ -41,9 +41,10 @@ HOST_RE = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+
 ALLOWED_METHODS = {"GET", "POST", "PUT", "DELETE", "OPTIONS"}
 # 只放行官方渠道发来的请求：浏览器自己填的 Origin 页面脚本改不了，二改版本部署在别的网址就过不来。
 # 名单对应 utils/deploymentSource.ts 的 OFFICIAL_HOSTS（utils/amsgRelay.test.ts 对照两边）；
-# https://localhost 是官方 APK（Capacitor，androidScheme=https）的来源，本地开发服务器带端口，进不来。
+# https://localhost 是官方 APK（Capacitor，androidScheme=https）的来源，本地开发服务器带端口，进不来；
+# capacitor://localhost 是 iOS 安装包的来源。重签的安装包来源相同，靠客户端核对签名挡。
 ALLOWED_ORIGINS = {"https://qegj567-cloud.github.io", "https://sully-os-nu.vercel.app", "https://friedsully.com",
-                   "https://localhost"}
+                   "https://localhost", "capacitor://localhost"}
 
 # 实测能按 SNI 转发任意 CF 托管域名的公共 IP。不在 CF 上的域名连上来会在握手阶段失败，
 # 所以中转只到得了 Cloudflare，不会变成通往任意网站的开放代理。
@@ -323,6 +324,8 @@ class Relay:
             **CORS_HEADERS, "X-Amsg-Relay-Error": code, **headers})
 
     def check_token_and_quota(self, token: str) -> tuple[str | None, web.Response | None]:
+        """令牌、限速、当日流量都过了返回 (user_id, None)，否则返回 (None, 报错响应)。
+        调用方要用 `is not None` 判断：aiohttp 的响应对象是个空字典，直接当布尔值是假。"""
         auth = self.authenticate(token)
         if not auth:
             return None, self.relay_error(401, "invalid_token", "令牌无效或已过期，请在 Discord 群里重新发 /中转令牌")
@@ -346,7 +349,7 @@ class Relay:
         if not branch:
             return web.json_response({"error": "Invalid channel parameter"}, status=400, headers=CORS_HEADERS)
         user_id, err = self.check_token_and_quota(token)
-        if err:
+        if err is not None:
             return err
         content_type, min_bytes, max_bytes = DEPLOY_FILES[filename]
         cache_key = (filename, branch)
@@ -375,7 +378,7 @@ class Relay:
         if req.method not in ("GET", "POST"):
             return web.json_response({"error": "Method not allowed"}, status=405, headers=CORS_HEADERS)
         user_id, err = self.check_token_and_quota(token)
-        if err:
+        if err is not None:
             return err
         if req.method == "GET":
             payload = json.dumps({
@@ -459,7 +462,7 @@ class Relay:
             return self.relay_error(404, "not_relayable", "中转只转发主动消息 2.0 的接口")
 
         user_id, err = self.check_token_and_quota(token)
-        if err:
+        if err is not None:
             return err
 
         body = await req.read()
