@@ -1001,11 +1001,12 @@ const NETEASE_WEAPI_DIRECT_LEVELS = new Set(["standard", "higher", "exhigh"]);
 function buildNeteaseUpstream(action, body, cookie) {
   if (!NETEASE_ACTION_ALLOWED.has(action)) return null;
 
+  // 所有参数（登录 Cookie、手机号、验证码、密码和业务字段）都放进 POST 表单正文，不进地址栏：
+  // api-enhanced 每处理成功一个请求就把完整请求地址打进控制台，Vercel 运行日志会记下来，正文不会被记录。
+  // 上游对 req.query / req.body 合并取参，正文里的 cookie 字符串和查询参数里的一样走 cookieToJson。
   const p = new URLSearchParams();
   if (cookie && cookie.trim()) p.set("cookie", cookie.trim());
   p.set("realIP", NETEASE_REAL_IP);
-  // cache-buster, 避免 Vercel 边缘缓存干扰登录态
-  p.set("timestamp", Date.now().toString());
 
   // Special-case 几个需要重命名 / 默认值的字段
   if (action === "search") {
@@ -1043,7 +1044,8 @@ function buildNeteaseUpstream(action, body, cookie) {
   }
 
   const upstream = NETEASE_ACTION_REWRITE[action] || `/${action}`;
-  return `${upstream}?${p}`;
+  // 地址里只留 timestamp，日志里能区分每次请求，但不带任何用户数据
+  return { path: `${upstream}?timestamp=${Date.now()}`, form: p.toString() };
 }
 
 // ========== 缓存 Key 构造 ==========
@@ -1108,19 +1110,27 @@ function shuffleCopy(arr) {
   return a;
 }
 
-async function fetchFromAnyUpstream(upstreamPath, timeoutMs = 8000) {
+async function fetchFromAnyUpstream(upstreamReq, timeoutMs = 8000) {
   const order = shuffleCopy(NETEASE_UPSTREAMS);
   const errors = [];
   let riskControlled = false;
   for (const base of order) {
     const host = new URL(base).host;
-    const upstreamUrl = base.replace(/\/+$/, '') + upstreamPath;
+    const upstreamUrl = base.replace(/\/+$/, '') + upstreamReq.path;
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), timeoutMs);
       const res = await fetch(upstreamUrl, {
-        method: "GET",
-        headers: { "Accept": "application/json" },
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
+          // api-enhanced 的 apicache 对 POST 照样缓存 2 分钟，键只有 主机名 + 请求地址 + Cookie 请求头，不含正文。
+          // 凭据挪进正文后，两个用户同一毫秒发出的同参请求地址会完全相同，可能拿到对方的登录结果或歌单。
+          // 这个请求头让 apicache 整个跳过读写缓存；Worker 自己的边缘缓存已按账号分桶，上游不需要再缓存。
+          "x-apicache-bypass": "1",
+        },
+        body: upstreamReq.form,
         signal: ctrl.signal,
       });
       clearTimeout(t);
@@ -4457,7 +4467,7 @@ export default {
 
     // ========== 网易云音乐代理 (转发到 api-enhanced, 带边缘缓存 + 多上游容灾) ==========
     // 前端 POST /netease/<action> { ...body }
-    // Worker 翻译成 api-enhanced 的 GET 参数形式并转发
+    // Worker 翻译成 api-enhanced 的 POST 表单正文并转发（地址里不带用户数据）
     if (url.pathname.startsWith('/netease/')) {
       if (!NETEASE_UPSTREAMS || NETEASE_UPSTREAMS.length === 0) {
         return jsonResponse({
@@ -4475,8 +4485,8 @@ export default {
         body = Object.fromEntries(url.searchParams.entries());
       }
 
-      const upstreamPath = buildNeteaseUpstream(action, body, cookie);
-      if (!upstreamPath) {
+      const upstreamReq = buildNeteaseUpstream(action, body, cookie);
+      if (!upstreamReq) {
         return jsonResponse({
           error: "Unknown or unallowed netease action",
           hint: "支持: search, song/url, lyric, song/detail, login/status, login/cellphone, login/qr/key, login/qr/create, login/qr/check, captcha/sent, captcha/verify, user/detail, user/playlist, user/record, user/cloud, user/subcount, likelist, playlist/detail, playlist/track/all, recommend/songs, recommend/resource, personal_fm, daily_signin, toplist, toplist/detail, top/playlist, personalized, personalized/newsong, banner, comment/music, album, artists, artist/songs, mv/detail, mv/url 等"
@@ -4508,7 +4518,7 @@ export default {
       }
 
       // ── 多上游 + 容灾: 随机打乱后依次尝试, 任意一个成功就返回 ──
-      let result = await fetchFromAnyUpstream(upstreamPath);
+      let result = await fetchFromAnyUpstream(upstreamReq);
       const requestedLevel = (body && body.level) || 'exhigh';
       // lossless / hires 首轮走默认客户端通道；若全部上游因机房 IP / NMTID 触发风控或失败，
       // 自动切到网页端 weapi 通道兜底重试一次，优先保证能放出声音。
@@ -4518,9 +4528,9 @@ export default {
         !(body && body.crypto) &&
         !NETEASE_WEAPI_DIRECT_LEVELS.has(requestedLevel)
       ) {
-        const fallbackPath = buildNeteaseUpstream(action, { ...body, crypto: 'weapi' }, cookie);
-        if (fallbackPath) {
-          result = await fetchFromAnyUpstream(fallbackPath);
+        const fallbackReq = buildNeteaseUpstream(action, { ...body, crypto: 'weapi' }, cookie);
+        if (fallbackReq) {
+          result = await fetchFromAnyUpstream(fallbackReq);
         }
       }
 

@@ -17,7 +17,7 @@
 |---|---|---|---|---|---|---|
 | `receipts.friedsully.com` | 官方 | 翻阅公开署名、认领 11 月投喂小票 | 打开或翻页仅送页码；提交查询时发送线索 | 实付金额、付款分钟与账单时区，或原始留言前两个字搭配实付金额、完整留言署名中的一项 | 月度索引保存在 Worker Secrets；查询不写库 | 不带 |
 | `proxy.friedsully.com` | 官方 | 语音、搜索、Notion、飞书、WebDAV、微博、小红书、网易云、链接展开、作曲、点单、一键部署 | 用户开启对应功能 | 用户的各类凭据、文本、录音、备份文件、Cookie | 不落库；有边缘缓存；日志不带目标地址 | 保留；微博、小红书、网易云三路不带 |
-| 网易云上游（Vercel 上的 api-enhanced 实例） | 待核实 | 网易云接口 | 打开音乐 App | Cookie、搜索词、手机号和验证码，都在 URL 参数里 | 代码看不出 | 不带 |
+| 网易云上游（Vercel 上的 api-enhanced 实例） | 官方 | 网易云接口 | 打开音乐 App | Cookie、搜索词、手机号和验证码，都在 POST 表单正文里，请求地址只带 `timestamp` | 不落库；每个成功的请求把地址写进 Vercel 运行日志，地址里没有用户数据；上游自带缓存被请求头关掉 | 不带 |
 | `beauty.friedsully.com` | 官方 | 美化投稿、凭码领取、读者 Repo | 用户点 | 作者码和密码、作品、署名、联系说明、留言、设备 id 哈希、IP 哈希 | D1 与 R2；作品元数据不删 | 不带投稿；凭码领取、读者 Repo 保留 |
 | `beauty-library.friedsully.com` | 官方 | 公开装扮库 | 打开装扮库 | 不带用户数据 | 静态文件 | 保留 |
 | `bifang.friedsully.com` | 官方 | 彼方漂流信、诗集 | 用户点；进彼方时自动查回信 | 本机设备 id、笔名、信件正文、IP 哈希 | D1，无期限 | 不带 |
@@ -85,7 +85,13 @@
 
 ### 网易云上游
 
-主代理把网易云请求转给写死的 Vercel 实例 `api-enhanced-ochre-kappa.vercel.app`（`worker/index.js:898`）。用户的网易云 Cookie 以 URL 参数 `cookie=` 发出（`:1003`），请求体里的其他字段（含手机号和验证码）也拼进 URL 参数（`:1034-1040`），每个请求另加一个写死的 `realIP`（`:904`）。这个实例由谁运营、日志会不会记下 URL 参数，代码里看不出。
+主代理把网易云请求以 POST 表单转给写死的 Vercel 实例 `api-enhanced-ochre-kappa.vercel.app`（`worker/index.js` 的 `NETEASE_UPSTREAMS`、`buildNeteaseUpstream`、`fetchFromAnyUpstream`）。用户的网易云 Cookie（`cookie=`）、请求体里的其他字段（含手机号、验证码和密码）和一个写死的 `realIP` 都在表单正文里，请求地址只有接口路径和一个 `timestamp`。这个实例是项目维护者在自己的 Vercel 账号上部署的，代码来自维护者 fork 的 `api-enhanced`，线上版本与 fork 一致，没有改动。
+
+`api-enhanced` 每处理成功一个请求，就用 `console.info` 打一行 `Request Success: <解码后的请求地址>`（上游 `server.js`，日志工具 `util/logger.js` 直接写控制台）；Vercel 会把控制台输出和请求路径、查询参数记进运行日志。表单正文不在这两处，所以日志里只有类似 `/cloudsearch?timestamp=…` 的一行。上游取参时把 `req.query` 和 `req.body`（已开 `express.urlencoded`）合并，正文里的 `cookie` 字符串和查询参数里的一样转成键值对，业务行为不变。这些按线上实例的版本 4.31.0 核对过，并在本地跑同版本做过冒烟。
+
+上游请求失败时，`api-enhanced` 会把网易云的返回（状态码、返回正文和网易云下发的 Cookie）打进日志，这是网易云的响应，不是用户发出的凭据。
+
+`api-enhanced` 自带 apicache，对 POST 也缓存 2 分钟，缓存键是主机名、请求地址和 Cookie 请求头，不含正文。凭据挪进正文后，地址相同的两个请求会被当成同一个；Worker 转发时带 `x-apicache-bypass: 1`，让上游完全跳过这层缓存，不会出现一个用户拿到另一个用户的登录结果、歌单或播放直链。Worker 自己的边缘缓存另外按账号分桶。
 
 ### 美化分享 `beauty.friedsully.com`
 
@@ -339,7 +345,6 @@ Service Worker 刷新缓存时会重新请求上面白名单里的字体和素�
 - 官方主代理 `sully-n` 线上跑的是不是当前代码；配没配 `XHS_COOKIE`、`RNOTE_API_KEY`、`JINA_API_KEY`；Workers Logs、Tail Worker、Logpush 实际开没开、日志保留多久。部署脚本沿用面板设置，仓库里的配置不能作证。
 - 美化分享、彼方的日志与 Logpush 是否确实关闭；这两个 Worker 没有部署流水线，线上代码是否与仓库一致。
 - Cloudflare 平台自身对官方 Worker 和静态站请求的元数据（IP、UA、URL）记录与保留期。
-- 网易云上游 Vercel 实例的运营方，以及它的日志会不会记下 URL 参数里的 Cookie、手机号、验证码。
 - 是否存在官方的 Vercel 或 Netlify 前端部署；如果有，`api/*` 函数日志里的文本片段由谁保管、保留多久。
 - GitHub Pages、Cloudflare 静态托管、Vercel 的访问日志与保留期。
 - 网页版构建注入的统计地址与站点 id（来自仓库变量）。统计服务器线上配置与 `infra/` 副本一致，由每日审计 CI 比对，比对结果要看 CI 记录。
