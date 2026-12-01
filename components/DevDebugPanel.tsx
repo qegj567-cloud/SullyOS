@@ -23,6 +23,7 @@ import { runBlobGc } from '../utils/blobGc';
 import { measureFileReads, runOpfsAppendStress, runOpfsProbe, urlProbeUploader, webdavProbeUploader } from '../utils/opfsProbe';
 import type { DevDebugCaptureCategory, DevDebugFlags, DevDebugFloatingPosition } from '../utils/devDebug';
 import { shareOrDownloadFile } from '../utils/shareExport';
+import { readSafeAreaInsets } from '../utils/iosStandalone';
 
 const FLOATING_BUTTON_SIZE = 44;
 const FLOATING_SAFE_MARGIN = 16;
@@ -39,15 +40,25 @@ function getViewportSize() {
     };
 }
 
+// 上下再让开系统安全区：iOS 包里状态栏那一条的点按归系统，面板顶到那里就点不到关闭键。
+function getVerticalBounds(viewportHeight: number) {
+    const insets = readSafeAreaInsets();
+    return {
+        top: insets.top + FLOATING_SAFE_MARGIN,
+        bottom: viewportHeight - insets.bottom - FLOATING_SAFE_MARGIN,
+    };
+}
+
 function clamp(value: number, min: number, max: number): number {
     return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
 function clampFloatingPosition(position: DevDebugFloatingPosition): DevDebugFloatingPosition {
     const viewport = getViewportSize();
+    const bounds = getVerticalBounds(viewport.height);
     return {
         x: clamp(position.x, FLOATING_SAFE_MARGIN, viewport.width - FLOATING_BUTTON_SIZE - FLOATING_SAFE_MARGIN),
-        y: clamp(position.y, FLOATING_SAFE_MARGIN, viewport.height - FLOATING_BUTTON_SIZE - FLOATING_BOTTOM_RESERVED),
+        y: clamp(position.y, bounds.top, viewport.height - FLOATING_BUTTON_SIZE - FLOATING_BOTTOM_RESERVED),
     };
 }
 
@@ -65,9 +76,10 @@ function getPanelPosition(
     panelSize: { width: number; height: number },
 ): DevDebugFloatingPosition {
     const viewport = getViewportSize();
+    const bounds = getVerticalBounds(viewport.height);
     return {
         x: clamp(position.x, FLOATING_SAFE_MARGIN, viewport.width - panelSize.width - FLOATING_SAFE_MARGIN),
-        y: clamp(position.y, FLOATING_SAFE_MARGIN, viewport.height - panelSize.height - FLOATING_SAFE_MARGIN),
+        y: clamp(position.y, bounds.top, bounds.bottom - panelSize.height),
     };
 }
 
@@ -130,6 +142,7 @@ const CheckboxChip: React.FC<{
 );
 
 // 复制 / 下载 / 未来其它日志动作共享同一种胶囊按钮——抽出来免得两套 className 28 行各自跑偏。
+// 文案长（探针说明、换回的网址）时在按钮里折行、按钮跟着长高，不往外溢。
 const LogActionButton: React.FC<{
     onClick: () => void;
     disabled: boolean;
@@ -140,7 +153,7 @@ const LogActionButton: React.FC<{
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className={`flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-colors ${
+        className={`flex min-h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-center text-[11px] font-bold leading-tight transition-colors [overflow-wrap:anywhere] [&>svg]:shrink-0 ${
             disabled
                 ? 'bg-white/5 text-white/25'
                 : 'bg-white/10 text-white/75 active:scale-95'
@@ -461,7 +474,8 @@ const DevDebugPanel: React.FC = () => {
     if (!available) return null;
 
     // 面板最大高度按「实际可视高度」算（visualViewport，避开手机动态工具栏），跟定位口径一致，超出部分中间滚动。
-    const panelMaxHeight = viewport.height - FLOATING_SAFE_MARGIN * 2;
+    const panelBounds = getVerticalBounds(viewport.height);
+    const panelMaxHeight = panelBounds.bottom - panelBounds.top;
 
     // 面板挂在 OSProvider 里（假模型区要用 updateApiConfig），那一层带 transform，
     // fixed 定位和层级都会被它框住，所以渲染到 body。
