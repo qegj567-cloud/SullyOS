@@ -6,7 +6,7 @@ import { createDamagedPictureGuard, loadAllBackupFields } from './backupFormat';
 import { restoreVoiceMessageBlobs } from './voiceMessageBackup';
 import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { canMigrateLocalKey } from './independentUserImport';
-import { importUserSpaces, type ImportUserSpacesOptions } from './userSpaceBackup';
+import { importUserSpaces, isOpaqueStore, mapOpaqueRow, type ImportUserSpacesOptions } from './userSpaceBackup';
 import { STORY_THEATER_APPEARANCE_STORAGE_KEY } from './storyTheaterBackup';
 import { USAGE_REMINDER_KEY } from './usageReminder';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
@@ -29,6 +29,7 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     vrNovels: 'vr_novels', vrAnnotations: 'vr_annotations', customCreatorParts: 'cc_custom_parts', vrScripts: 'vr_scripts',
     vrStagedPlays: 'vr_plays', vrPresets: 'vr_presets', vrLetters: 'vr_letters', vrSettings: 'vr_settings',
     worlds: 'worlds', worldEpisodes: 'world_episodes', pixelHomeAssets: 'pixel_home_assets', pixelHomeLayouts: 'pixel_home_layouts',
+    customApps: 'custom_apps', customAppData: 'custom_app_data',
     collaborationSessions: 'collab_sessions', collaborationMessages: 'collab_messages', collaborationCategories: 'collab_categories',
 };
 
@@ -182,7 +183,9 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     const stores: Record<string, string[]> = Object.create(null);
     for (const [store, rows] of Object.entries(tables)) {
         const path = `spaces/default/${store}.0.json`;
-        files.set(path, JSON.stringify(await encode(rows))); stores[store] = [path];
+        // 自定义 App 的包和数据除图标外原样带过去，理由见 userSpaceBackup.ts 的 OPAQUE_STORE_ASSET_FIELD。
+        const encoded = isOpaqueStore(store) ? await Promise.all(rows.map(row => mapOpaqueRow(store, row, encode))) : await encode(rows);
+        files.set(path, JSON.stringify(encoded)); stores[store] = [path];
     }
     const blobs = [];
     if (zip) for (const entry of await readBlobsIndex(zip)) {

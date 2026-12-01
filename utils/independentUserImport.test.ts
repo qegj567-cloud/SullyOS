@@ -172,6 +172,20 @@ it('migrates a sharded legacy ZIP opened by the on-demand reader, loading every 
     expect(await DB.getCharacter('same')).toMatchObject({ name: '原角色' });
 });
 
+it('migrates custom apps from a legacy ZIP: the icon comes back as a picture, code and data arrive verbatim', async () => {
+    const zip = new JSZip();
+    zip.file('assets/icon.png', new Uint8Array([1, 2, 3]));
+    const app = { id: 'demo.notes', source: 'file', installedAt: 1, updatedAt: 2, disabled: false, icon: 'assets/icon.png', code: '{"__spaceDate":"not-a-date"}',
+        manifest: { id: 'demo.notes', name: '便签', version: '1.0.0', author: '小明', description: '', api: 1, permissions: [], modelPurposes: [] } };
+    // 数据里引用了包里的图片路径和备份标记，也不能被当成素材还原。
+    const value = JSON.stringify({ path: 'assets/icon.png', when: { __spaceDate: 'not-a-date' } });
+    const record = { appId: 'demo.notes', key: 'assets/icon.png', value, size: 1, updatedAt: 3 };
+    const [space] = await importLegacyAsIndependentUser({ characters: [], customApps: [app], customAppData: [record] } as any, zip);
+    const db = await openSpaceDB(space.id);
+    expect(await readSpaceStore(db, 'custom_apps')).toEqual([{ ...app, icon: 'data:image/png;base64,AQID' }]);
+    expect(await readSpaceStore(db, 'custom_app_data')).toEqual([record]);
+});
+
 it('migrates a legacy ZIP whose pictures are corrupt: they are reported and skipped, the history still arrives', async () => {
     const source = new JSZip();
     source.file('assets/avatar.png', 'BROKEN-ASSET-IMAGE-0123456789');

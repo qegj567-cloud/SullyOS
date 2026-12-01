@@ -52,7 +52,7 @@ export interface CustomAppDataRecord {
   key: string;
   /** JSON 文本。只存文本，备份时不会混进二进制。 */
   value: string;
-  /** value 的 UTF-8 字节数，配额按它累计。 */
+  /** 键和值的 UTF-8 字节数之和，配额按它累计。 */
   size: number;
   updatedAt: number;
 }

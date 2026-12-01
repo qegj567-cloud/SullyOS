@@ -4459,7 +4459,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'worlds', 'world_episodes',
               // 生活记录（档案 App：生理期/药盒/锻炼 + 药盒计划 + 设置；记账走 bank_transactions）
               // 导入端 importFullData 已支持恢复，这里必须同步登记，否则备份不含生活记录。
-              'life_records', 'med_plans', 'life_record_settings'
+              'life_records', 'med_plans', 'life_record_settings',
+              // 自定义 App 的包和数据随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
+              'custom_apps', 'custom_app_data'
           ];
 
           if (mode === 'full') {
@@ -4469,7 +4471,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           } else if (mode === 'media_only') {
               // media_only now includes themes/assets for complete media backup
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
-                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts'];
+                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts',
+                  'custom_apps'];
           }
 
           // Fetch Social App & Room Assets (Optional, depends on mode)
@@ -4794,7 +4797,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'xhs_owned_posts',
               'character_groups',
               'story_theaters', 'story_theater_presets',
-              'life_records', 'med_plans', 'life_record_settings'
+              'life_records', 'med_plans', 'life_record_settings',
+              // App 数据的 value 是 App 写的 JSON 文本，原样带走，不剥图也不抽图
+              'custom_app_data'
           ]);
 
           // Array stores share a cursor path in all export modes. Only singleton
@@ -4859,6 +4864,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               life_records: 'lifeRecords',
               med_plans: 'medPlans',
               life_record_settings: 'lifeRecordSettings',
+              custom_apps: 'customApps',
+              custom_app_data: 'customAppData',
           };
           const prewrittenStores: BackupManifest['stores'] = {};
           const stickerLinks = legacyStickerLinks(await DB.getEmojis());
@@ -4889,6 +4896,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const arrayField = backupArrayFieldByStore[storeName];
               if (arrayField) {
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
+                      : storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       onSerialized: collectSerialized,
@@ -4953,6 +4961,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   }
                               };
                               return processObject(extracted, `characters[${index}](id=${String(c.id).slice(0, 80)})`);
+                          }
+                          // 媒体包只带自定义 App 的图标，恢复时补到本机已装的同一个 App 上；代码和数据跟文字包走。
+                          if (mode === 'media_only' && storeName === 'custom_apps') {
+                              return item.icon ? processObject({ id: item.id, icon: item.icon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
                           }
                           if (noImageStores.has(storeName)) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);

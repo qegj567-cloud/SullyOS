@@ -202,6 +202,12 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - **数据库表分类表**登记主库和协同库里的每一张表：怎么备份（全量；仅媒体时保留哪些字段；仅文字时怎么处理），或者为什么不备份（例如 `blob_assets` 走共享图片，`api_call_log` 是本机调用记录）。
   - 导出遍历数据库里实际存在的表，查这张表决定怎么处理。遇到没登记的表，照常全量备份并打警告。
   - 测试从建表定义里取出所有表名，断言每一张都已登记。
+  - 自定义 App 的两张表（`custom_apps` 已安装的包、`custom_app_data` 各 App 自己的数据，见 [`custom-apps.md`](./custom-apps.md)）：
+    - 整合和文字备份带包和数据，单用户和多用户、迁入为独立用户、云备份都一样：包是代码，数据是用户内容。文字包照常清空 `data:image` 开头的字段，所以图标会丢；代码和数据的 `value` 不受影响（`value` 是 JSON 文本，字符串值带着引号）。
+    - 媒体备份只带每个 App 的 `id` 和图标，恢复时补到本机已装、`id` 相同的 App 上，其余字段不动，本机没装的忽略，不新建。数据表不进媒体包。这样「文字包 + 媒体包」先后恢复时图标能补回来，恢复一个旧的媒体包也不会把 App 的代码和数据回滚。单用户媒体包用 `customAppIcons` 字段，多用户走 `spaceMediaRow` 和 `MEDIA_MERGE_STORES`。
+    - 多用户格式和旧格式迁入时，这两张表除图标外原样进出，不经通用打包、恢复检查、还原和迁入改编号（`userSpaceBackup.ts` 的 `OPAQUE_STORE_ASSET_FIELD`）。通用打包会拆开改写像 JSON 的字符串，恢复检查会把 `{"__spaceDate": …}` 这类对象当成备份标记，App 存一条这样的数据就能让整份备份恢复失败。
+    - 单用户格式登记在 `OSContext.tsx` 的 `allStores`、仅媒体清单（只有 `custom_apps`）、`backupArrayFieldByStore`、`noImageStores`（只登记数据表，包那张表要处理图标），`db.ts` 的 `importFullData`，以及 `legacyIndependentUserImport.ts` 的 `tableFields`。
+    - `db.customApps.test.ts`、`userSpaceBackup.test.ts`、`independentUserImport.test.ts`、`backupExportWiring.test.ts` 钉住。
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置分类表**登记每一个要带走的键，或者带走规则（前缀、正则），并标出它属于哪一类：
   - 普通设置：随备份走；

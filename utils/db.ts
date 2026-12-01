@@ -40,6 +40,7 @@ import {
 import { ensureStoryTimelineRepair, invalidateStoryTimelineRepair } from './storyTheaterTimeline';
 
 import { orderWorldEpisodes } from './worldHome/episodeOrder';
+import type { InstalledCustomApp, CustomAppDataRecord } from './customApps/types';
 
 
 
@@ -78,7 +79,8 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v72: home projection reads only home-source rows, never scans private-chat history.
 // v73: direct home-turn lookups for incremental journal writes.
 // v74: merge master delivery lookup with both home indexes, including existing v73 databases.
-const DB_VERSION = 74;
+// v75：自定义 App（custom_apps 已安装的包，custom_app_data 各 App 自己的键值数据，见 docs/custom-apps.md）。
+const DB_VERSION = 75;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -136,6 +138,8 @@ const STORE_LIFE_SETTINGS = 'life_record_settings'; // 生活记录设置单例�
 const STORE_STORY_THEATERS = 'story_theaters';       // 见面·剧情条目（消息用 story-theater:${id}）
 const STORE_STORY_THEATER_PRESETS = 'story_theater_presets'; // 糯米机原生剧情预设
 const STORE_STORY_THEATER_MASKS = 'story_theater_masks'; // 剧场原创人物面具
+const STORE_CUSTOM_APPS = 'custom_apps';           // 自定义 App：已安装的包（主键 id = manifest.id）
+const STORE_CUSTOM_APP_DATA = 'custom_app_data';   // 自定义 App 自己的键值数据（主键 [appId, key]）
 
 // API 调用记录：保留近 5 天，超期丢弃；再加一个硬上限防止异常情况撑爆
 const API_CALL_LOG_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000;
@@ -191,6 +195,21 @@ function clearStaleMemoryMirror(transaction: IDBTransaction, charId: string, new
         if (Number.isFinite(hwm) && hwm >= newId) assets.delete(key);
     };
 }
+
+/** 一个自定义 App 在 custom_app_data 里的那一段。数组键排在字符串之后，所以 [appId, []] 是这一段的上界。 */
+const customAppDataRange = (appId: string) => IDBKeyRange.bound([appId], [appId, []]);
+
+const requestResult = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+});
+
+/** 写事务提交后才 resolve：只等请求成功的话，调用方紧接着读可能还读到旧值，事务中止也发现不了。 */
+const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
+});
 
 function makeSpaceOpener(DB_NAME: string) {
  let dbPromise: Promise<IDBDatabase> | null = null;
@@ -479,6 +498,9 @@ function makeSpaceOpener(DB_NAME: string) {
       createStore(STORE_STORY_THEATERS, { keyPath: 'id' });
       createStore(STORE_STORY_THEATER_PRESETS, { keyPath: 'id' });
       createStore(STORE_STORY_THEATER_MASKS, { keyPath: 'id' });
+      // v75: 自定义 App。数据表按复合主键存，按 App 取一段用 [appId] ~ [appId, []] 的键范围，不需要另建索引。
+      createStore(STORE_CUSTOM_APPS, { keyPath: 'id' });
+      createStore(STORE_CUSTOM_APP_DATA, { keyPath: ['appId', 'key'] });
 
       createStore(STORE_HOTNEWS, { keyPath: 'id' });
 
@@ -3156,6 +3178,83 @@ export const DB = {
       transaction.objectStore(STORE_STORY_THEATER_MASKS).delete(id);
   },
 
+  // ─── 自定义 App（docs/custom-apps.md「数据」）──────────────────
+  // 数据表的方法都只按传进来的 appId 取自己那一段，没有跨 App 读写的入口。
+
+  getCustomApps: async (): Promise<InstalledCustomApp[]> => {
+      const db = await openDB();
+      return requestResult(db.transaction(STORE_CUSTOM_APPS, 'readonly').objectStore(STORE_CUSTOM_APPS).getAll());
+  },
+
+  getCustomApp: async (id: string): Promise<InstalledCustomApp | undefined> => {
+      const db = await openDB();
+      return requestResult(db.transaction(STORE_CUSTOM_APPS, 'readonly').objectStore(STORE_CUSTOM_APPS).get(id));
+  },
+
+  saveCustomApp: async (app: InstalledCustomApp): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_CUSTOM_APPS, 'readwrite');
+      tx.objectStore(STORE_CUSTOM_APPS).put(app);
+      return transactionDone(tx, 'saveCustomApp');
+  },
+
+  /** 卸载：包和它的全部数据在同一个事务里删，不会留下没有主人的数据。 */
+  deleteCustomApp: async (id: string): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction([STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA], 'readwrite');
+      tx.objectStore(STORE_CUSTOM_APPS).delete(id);
+      tx.objectStore(STORE_CUSTOM_APP_DATA).delete(customAppDataRange(id));
+      return transactionDone(tx, 'deleteCustomApp');
+  },
+
+  getCustomAppData: async (appId: string, key: string): Promise<CustomAppDataRecord | undefined> => {
+      const db = await openDB();
+      return requestResult(db.transaction(STORE_CUSTOM_APP_DATA, 'readonly').objectStore(STORE_CUSTOM_APP_DATA).get([appId, key]));
+  },
+
+  putCustomAppData: async (record: CustomAppDataRecord): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_CUSTOM_APP_DATA, 'readwrite');
+      tx.objectStore(STORE_CUSTOM_APP_DATA).put(record);
+      return transactionDone(tx, 'putCustomAppData');
+  },
+
+  deleteCustomAppData: async (appId: string, key: string): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_CUSTOM_APP_DATA, 'readwrite');
+      tx.objectStore(STORE_CUSTOM_APP_DATA).delete([appId, key]);
+      return transactionDone(tx, 'deleteCustomAppData');
+  },
+
+  listCustomAppDataKeys: async (appId: string): Promise<string[]> => {
+      const db = await openDB();
+      const keys = await requestResult(db.transaction(STORE_CUSTOM_APP_DATA, 'readonly').objectStore(STORE_CUSTOM_APP_DATA).getAllKeys(customAppDataRange(appId)));
+      return keys.map(key => (key as [string, string])[1]);
+  },
+
+  clearCustomAppData: async (appId: string): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_CUSTOM_APP_DATA, 'readwrite');
+      tx.objectStore(STORE_CUSTOM_APP_DATA).delete(customAppDataRange(appId));
+      return transactionDone(tx, 'clearCustomAppData');
+  },
+
+  /** 这个 App 全部记录的 size 之和。用游标逐条累加，配额上限是几百 MB，不整段读进内存。 */
+  getCustomAppDataUsage: async (appId: string): Promise<number> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          let used = 0;
+          const request = db.transaction(STORE_CUSTOM_APP_DATA, 'readonly').objectStore(STORE_CUSTOM_APP_DATA).openCursor(customAppDataRange(appId));
+          request.onsuccess = () => {
+              const cursor = request.result;
+              if (!cursor) return resolve(used);
+              used += (cursor.value as CustomAppDataRecord).size;
+              cursor.continue();
+          };
+          request.onerror = () => reject(request.error);
+      });
+  },
+
   getAllNovels: async (): Promise<NovelBook[]> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_NOVELS)) return [];
@@ -4180,7 +4279,7 @@ export const DB = {
           });
       };
 
-      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings] = await Promise.all([
+      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, customApps, customAppData] = await Promise.all([
           getAllFromStore(STORE_CHARACTERS),
           getAllFromStore(STORE_CHAR_GROUPS),
           getAllFromStore(STORE_MESSAGES),
@@ -4234,6 +4333,8 @@ export const DB = {
           getAllFromStore(STORE_LIFE_RECORDS),
           getAllFromStore(STORE_MED_PLANS),
           getAllFromStore(STORE_LIFE_SETTINGS),
+          getAllFromStore(STORE_CUSTOM_APPS),
+          getAllFromStore(STORE_CUSTOM_APP_DATA),
       ]);
 
       // Personal backups retain the whole profile, including Chibi/3D slots.
@@ -4278,6 +4379,8 @@ export const DB = {
           vrSignal: exportSignalLocal(),         // 信号坠落处本机记录（句子归属「你·角色」+ 反复用清单，存 localStorage）
           worlds,
           worldEpisodes,
+          customApps,
+          customAppData,
           worldHomeLocal: exportWorldHomeLocal(), // 家园本机配置：全局 API + 文风收藏（存 localStorage）
           luckinLocal: exportLuckinLocal(),       // 瑞幸 token + 启用状态（存 localStorage）
           mcdLocal: exportMcdLocal(),             // 麦当劳 token + 启用状态（存 localStorage）
@@ -4337,7 +4440,8 @@ export const DB = {
           STORE_WORLDS, STORE_WORLD_EPISODES,
           'memory_nodes', 'memory_vectors', 'memory_links', 'topic_boxes', 'anticipations', 'event_boxes',
           'room_plates', 'digest_reports',
-          'memory_batches', 'pixel_home_assets', 'pixel_home_layouts'
+          'memory_batches', 'pixel_home_assets', 'pixel_home_layouts',
+          STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA,
       ].filter(name => db.objectStoreNames.contains(name));
 
       const hasStore = (storeName: string) => availableStores.includes(storeName);
@@ -4459,6 +4563,9 @@ export const DB = {
           (data as any).mcdLocal !== undefined,
           data.pixelHomeAssets !== undefined,
           data.pixelHomeLayouts !== undefined,
+          !mediaOnly && data.customApps !== undefined,
+          !mediaOnly && data.customAppData !== undefined,
+          data.customAppIcons !== undefined,
           data.userProfile !== undefined,
           data.bankState !== undefined || data.bankDollhouse !== undefined,
       ];
@@ -5061,6 +5168,30 @@ export const DB = {
           await clearAndAdd('pixel_home_layouts', data.pixelHomeLayouts, '像素小屋布局', false);
           data.pixelHomeLayouts = undefined as any;
       }, data.pixelHomeLayouts?.length || 0);
+
+      // 自定义 App：包和数据随整合 / 文字包整表恢复。图标是内嵌图片，整合包里被抽成 assets/*，
+      // 要经 beforeWrite 还原；数据表只有 JSON 文本，不走素材还原。
+      // 媒体包只带图标，补到本机已装、id 相同的 App 上：恢复一个旧媒体包不能把 App 的代码和数据回滚。
+      await runSection('自定义 App', !mediaOnly && data.customApps !== undefined, async () => {
+          await clearAndAdd(STORE_CUSTOM_APPS, data.customApps, '自定义 App', true);
+          data.customApps = undefined as any;
+      }, data.customApps?.length || 0);
+      await runSection('自定义 App 数据', !mediaOnly && data.customAppData !== undefined, async () => {
+          await clearAndAdd(STORE_CUSTOM_APP_DATA, data.customAppData, '自定义 App 数据', false);
+          data.customAppData = undefined as any;
+      }, data.customAppData?.length || 0);
+      await runSection('自定义 App 图标', data.customAppIcons !== undefined, async () => {
+          const icons = (await loaded(data.customAppIcons) || []).filter(item => typeof item?.id === 'string' && typeof item.icon === 'string');
+          if (hasStore(STORE_CUSTOM_APPS) && icons.length) {
+              await beforeWrite(icons, '自定义 App 图标', true);
+              const iconById = new Map(icons.map(item => [item.id, item.icon]));
+              const patched = (await getAllFromStore<InstalledCustomApp>(STORE_CUSTOM_APPS))
+                  .filter(app => iconById.has(app.id))
+                  .map(app => ({ ...app, icon: iconById.get(app.id)! }));
+              await putItems(STORE_CUSTOM_APPS, patched, '自定义 App 图标', false);
+          }
+          data.customAppIcons = undefined as any;
+      }, data.customAppIcons?.length || 0);
 
       await runSection('用户资料', data.userProfile !== undefined, async () => {
           if (!hasStore(STORE_USER)) return;
