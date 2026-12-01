@@ -104,6 +104,7 @@ import { isAnalyticsRequestUrl, trackEvent, shouldReportSnapshot, trackDataScale
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import { collectAppearance, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
+import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
 import { autoBindLegacyStorageSlotsOnce, isSlotActivelyBoundToPreset, pickMigratedGlobalEmotionApi, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
@@ -4517,7 +4518,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   charHandles: JSON.parse(localStorage.getItem('spark_char_handles') || '{}'),
                   userProfile: sparkSocialProfile ? JSON.parse(sparkSocialProfile) : undefined,
                   userId: localStorage.getItem('spark_user_id') || undefined,
-                  userBg: sparkUserBg || undefined
+                  userBg: sparkUserBg || undefined,
+                  retention: readSparkRetention() || undefined,
               } : undefined,
               
               roomCustomAssets: (mode === 'text_only' || mode === 'media_only' || mode === 'full') ? (roomCustomAssets ? JSON.parse(roomCustomAssets) : []) : undefined,
@@ -5557,6 +5559,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await restoreAssetsInPlace(data.socialAppData, '动态设置');
               if (data.socialAppData.charHandles) localStorage.setItem('spark_char_handles', JSON.stringify(data.socialAppData.charHandles));
               if (data.socialAppData.userId) localStorage.setItem('spark_user_id', data.socialAppData.userId);
+              // 备份里没有保留设置（旧版导出）就清掉本机这份，下次用到时按恢复后的库重定默认值：
+              // 否则新装时定下的「最多 300 条」会在下次刷新时删掉刚恢复的旧帖子
+              const sparkRetention = parseSparkRetention(JSON.stringify(data.socialAppData.retention ?? null));
+              if (sparkRetention) saveSparkRetention(sparkRetention);
+              else localStorage.removeItem(SPARK_RETENTION_KEY);
               
               // Restore heavy assets to DB
               if (data.socialAppData.userProfile) await DB.saveAsset('spark_social_profile', JSON.stringify(data.socialAppData.userProfile));

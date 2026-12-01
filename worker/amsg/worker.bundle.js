@@ -476,6 +476,10 @@ var WEATHER_SOURCE_LABELS = {
   wttr: "\u514D\u8D39\u6E90 2 \xB7 wttr.in",
   owm: "OpenWeatherMap"
 };
+var weatherSourceOrder = (apiKey, freeSource) => {
+  const preferred = normalizeFreeWeatherSource(freeSource);
+  return [...apiKey?.trim() ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
+};
 
 // utils/proxyWorker.ts
 var DEFAULT_PROXY_WORKER = "https://proxy.friedsully.com";
@@ -15443,10 +15447,7 @@ var fetchOwmWeather = async (city, apiKey, timeoutMs = WEATHER_REQUEST_TIMEOUT_M
     city: data.name
   };
 };
-var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  city = city.trim();
-  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
-  const deadline = Date.now() + timeoutMs;
+var resolveOpenMeteoPlace = async (city, deadline) => {
   let geo = geocodeCache.get(city);
   if (!geo) {
     const lookup = (name) => fetchWeatherJson(
@@ -15467,6 +15468,13 @@ var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS)
     geo = { latitude: hit.latitude, longitude: hit.longitude, name: hit.name };
     geocodeCache.set(city, geo);
   }
+  return geo;
+};
+var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  city = city.trim();
+  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
+  const deadline = Date.now() + timeoutMs;
+  const geo = await resolveOpenMeteoPlace(city, deadline);
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.latitude}&longitude=${geo.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`;
   const data = await fetchWeatherJson(url, "Open-Meteo \u5929\u6C14\u670D\u52A1", deadline - Date.now());
   const current = data?.current;
@@ -15533,6 +15541,7 @@ var WWO_TO_WMO = {
   392: 95,
   395: 95
 };
+var wttrCondition = (code) => code === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code]];
 var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
   city = city.trim();
   if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
@@ -15544,8 +15553,7 @@ var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
   if (![temp, feelsLike, humidity].every(isWeatherNumber) || humidity < 0 || humidity > 100) {
     throw new Error("wttr.in \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
   }
-  const code = number(current?.weatherCode);
-  const mapped = code === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code]];
+  const mapped = wttrCondition(number(current?.weatherCode));
   const description = current.lang_zh?.[0]?.value || current.lang_xx?.[0]?.value || current.weatherDesc?.[0]?.value;
   return {
     temp: Math.round(temp),
@@ -15566,8 +15574,7 @@ var fetchWeatherOrThrow = async (city, apiKey, freeSource) => {
   city = city.trim();
   if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
   const key = apiKey?.trim() || "";
-  const preferred = normalizeFreeWeatherSource(freeSource);
-  const sources = [...key ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
+  const sources = weatherSourceOrder(key, freeSource);
   const failures = [];
   for (const source of sources) {
     try {

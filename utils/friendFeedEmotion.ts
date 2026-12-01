@@ -13,6 +13,7 @@ import {FRIEND_FEED_MAIN_PROMPT_PREFIX, normalizeFriendFeedAction} from './frien
 import {sourceContext, type FriendFeedSource} from './friendFeedSource';
 import {friendPostImageHint,friendPostText,validFriendImageCards,type FriendImageCard} from './friendFeedImages';
 import {enqueueFriendUserNotice} from './friendFeedInbox';
+import {friendFeedWidgetDigest} from './launcherWidgetData/archive';
 import {enqueueFriendNotices} from './friendFeedActivity';
 import {friendCommunityPrompt, friendRelationshipBlocked} from './friendFeedCommunity';
 import {friendFeedExcerpt as excerpt, friendLocalComments, friendCommentKey, removedCommentFingerprint, FRIEND_FEED_EXCERPT_LIMIT} from './friendFeedMaterial';
@@ -68,7 +69,7 @@ async function transact<T>(charId: string, update: (
                 if (!Array.isArray(state.requests)) throw new Error('哔哔浏览记录无法读取');
                 state.requests = state.requests.filter(r => Number.isFinite(r.createdAt) && Date.now() - r.createdAt < REQUEST_LIFETIME);
                 result = update(feed, state, charsRead.result.find((c: CharacterProfile) => c.id === charId), tx, charsRead.result, userRead.result);
-                assets.put({id: FRIEND_FEED_KEY, data: JSON.stringify(feed)});
+                assets.put({id: FRIEND_FEED_KEY, data: JSON.stringify(feed), widgetDigest: friendFeedWidgetDigest(feed)});
                 assets.put({id: requestKey(charId), data: JSON.stringify(state)});
             } catch (error) { failure = error; tx.abort(); }
         };

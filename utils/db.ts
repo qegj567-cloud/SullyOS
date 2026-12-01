@@ -4,6 +4,7 @@ import { clearEmojiOriginals } from './emojiOriginals';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
+import { getLocalDateKey } from './localDate';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
@@ -78,7 +79,9 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v72: home projection reads only home-source rows, never scans private-chat history.
 // v73: direct home-turn lookups for incremental journal writes.
 // v74: merge master delivery lookup with both home indexes, including existing v73 databases.
-const DB_VERSION = 74;
+// v75：桌面组件只读用得到的那一点——courses/games 加 widgetDigest 覆盖索引，guidebook 加 charId_lastPlayedAt，
+//      memory_nodes 加 charId_pinnedUntil（见 docs/launcher-widgets.md「取数规则」）。都是在已有表上建索引，老数据照常可读。
+const DB_VERSION = 75;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -140,6 +143,61 @@ const STORE_STORY_THEATER_MASKS = 'story_theater_masks'; // 剧场原创人物�
 // API 调用记录：保留近 5 天，超期丢弃；再加一个硬上限防止异常情况撑爆
 const API_CALL_LOG_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000;
 const API_CALL_LOG_MAX_ENTRIES = 2000;
+
+// ─── 桌面组件用的摘要（docs/launcher-widgets.md「取数规则」） ───
+// 课程带整本教材原文、跑团带全部日志，单条记录就很大。保存时顺手算一份几十字的摘要放在记录自己身上，
+// 再在摘要上建索引：读索引键（openKeyCursor）就拿到了要显示的字段，记录本身一行都不读。
+// 摘要跟记录同生同灭，备份、恢复、删除都不会让它和正文对不上；缺摘要的旧记录由读的一方补一次。
+// 改了摘要里的字段就换个字段名和索引名，让旧摘要整体失效重算，不要原地改顺序。
+export const WIDGET_DIGEST_INDEX = 'widgetDigest';
+/** [最近学习时间, 课程名, 当前章节名, 总进度 0–100, 当前章节序号, 章节总数] */
+export type CourseWidgetDigest = [number, string, string, number, number, number];
+/** [最近游玩时间, 标题, 主题, HP, SAN, 金币, 地点, 最后一句 GM 台词] */
+export type GameWidgetDigest = [number, string, string, number, number, number, string, string];
+/** 当天 API 调用的汇总，跟调用记录同一张表、同一个事务写，记录页清空时一起清。 */
+export const API_USAGE_DAILY_ID = 'usage-daily';
+export interface ApiUsageDay { calls: number; failures: number; tokens: number }
+
+// 索引键只收数字和字符串，NaN、undefined 会让这条记录整个不进索引
+const digestNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
+const digestText = (value: unknown, max = 60) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+
+/** 一段话的第一句（到句末标点或换行为止），太长截断。 */
+export function firstSentence(text: string, max = 60): string {
+    const flat = text.replace(/[*_#>`]/g, '').trim();
+    const match = flat.match(/^[^\n。！？!?…]*[。！？!?…]*/);
+    const sentence = (match?.[0] || flat).trim();
+    return sentence.length > max ? `${sentence.slice(0, max)}…` : sentence;
+}
+
+export function courseWidgetDigest(course: StudyCourse, studiedAt: number): CourseWidgetDigest {
+    const chapters = Array.isArray(course.chapters) ? course.chapters : [];
+    const index = Math.min(Math.max(0, digestNumber(course.currentChapterIndex)), Math.max(0, chapters.length - 1));
+    return [digestNumber(studiedAt), digestText(course.title), digestText(chapters[index]?.title), Math.min(100, Math.max(0, Math.round(digestNumber(course.totalProgress)))), index, chapters.length];
+}
+
+export function gameWidgetDigest(game: GameSession): GameWidgetDigest {
+    const logs = Array.isArray(game.logs) ? game.logs : [];
+    let gmLine = '';
+    for (let i = logs.length - 1; i >= 0; i--) {
+        if (logs[i]?.role === 'gm' && typeof logs[i].content === 'string' && logs[i].content.trim()) { gmLine = firstSentence(logs[i].content); break; }
+    }
+    const status = game.status || ({} as GameSession['status']);
+    return [digestNumber(game.lastPlayedAt), digestText(game.title), digestText(game.theme, 20), digestNumber(status.health), digestNumber(status.sanity), digestNumber(status.gold), digestText(status.location), gmLine];
+}
+
+/** 按设备本地日期汇总调用次数、失败次数、Token。被顶替的那轮没有自己的请求，不算一次调用；还在生成的不算失败。 */
+export function apiUsageByDay(entries: any[]): Record<string, ApiUsageDay> {
+    const days: Record<string, ApiUsageDay> = {};
+    for (const entry of entries) {
+        if (!entry || entry.superseded || !Number.isFinite(entry.timestamp)) continue;
+        const day = days[getLocalDateKey(new Date(entry.timestamp))] ||= { calls: 0, failures: 0, tokens: 0 };
+        day.calls += 1;
+        if (!entry.ok && !entry.pending) day.failures += 1;
+        day.tokens += digestNumber(entry.totalTokens);
+    }
+    return days;
+}
 
 export interface ScheduledMessage {
     id: string;
@@ -587,6 +645,17 @@ function makeSpaceOpener(DB_NAME: string) {
           } catch { /* ignore */ }
           console.log(`🗑️ [DB v48] 一次性清空完成：${cleared} 个 store，${hwmCleared} 个高水位（oldVersion=${oldVersion}）`);
       }
+
+      // v75：桌面组件的取数索引。在已有表上补建，老库升级时浏览器顺着已有记录建好；
+      // 取不出合法键的记录（没有 pinnedUntil、旧课程没有 widgetDigest）只是不进索引，不会让升级失败。
+      const ensureIndex = (storeName: string, indexName: string, keyPath: string | string[]) => {
+          const store = upgradeTransaction.objectStore(storeName);
+          if (!store.indexNames.contains(indexName)) store.createIndex(indexName, keyPath, { unique: false });
+      };
+      ensureIndex(STORE_COURSES, WIDGET_DIGEST_INDEX, 'widgetDigest');
+      ensureIndex(STORE_GAMES, WIDGET_DIGEST_INDEX, 'widgetDigest');
+      ensureIndex(STORE_GUIDEBOOK, 'charId_lastPlayedAt', ['charId', 'lastPlayedAt']);
+      ensureIndex('memory_nodes', 'charId_pinnedUntil', ['charId', 'pinnedUntil']);
 
       // ─── Pixel Home（像素家园）stores ───────────────
       if (!db.objectStoreNames.contains('pixel_home_assets')) {
@@ -1586,6 +1655,20 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).delete(id);
+  },
+
+  /** 一个事务删一批帖子（Spark 帖子保留清理用），评论在帖子行里，跟着一起删。 */
+  deleteSocialPosts: async (ids: string[]): Promise<void> => {
+      if (ids.length === 0) return;
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
+          const store = transaction.objectStore(STORE_SOCIAL_POSTS);
+          for (const id of ids) store.delete(id);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error('deleteSocialPosts aborted'));
+      });
   },
 
   clearSocialPosts: async (): Promise<void> => {
@@ -2959,7 +3042,8 @@ export const DB = {
   saveCourse: async (course: StudyCourse): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_COURSES, 'readwrite');
-      transaction.objectStore(STORE_COURSES).put(course);
+      // 自习室每次保存都是在学（换章节、生成讲义、学完一章），保存时间就是「最近学习时间」
+      transaction.objectStore(STORE_COURSES).put({ ...course, widgetDigest: courseWidgetDigest(course, Date.now()) });
   },
 
   deleteCourse: async (id: string): Promise<void> => {
@@ -3008,7 +3092,7 @@ export const DB = {
   saveGame: async (game: GameSession): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GAMES, 'readwrite');
-      transaction.objectStore(STORE_GAMES).put(game);
+      transaction.objectStore(STORE_GAMES).put({ ...game, widgetDigest: gameWidgetDigest(game) });
   },
 
   deleteGame: async (id: string): Promise<void> => {
@@ -3831,6 +3915,7 @@ export const DB = {
                   .sort((a, b) => (b?.timestamp ?? 0) - (a?.timestamp ?? 0))
                   .slice(0, API_CALL_LOG_MAX_ENTRIES);
               store.put({ id: 'log', entries: pruned });
+              store.put({ id: API_USAGE_DAILY_ID, days: apiUsageByDay(pruned) });
           };
           req.onerror = () => tx.abort();
           tx.oncomplete = () => resolve();
@@ -3845,6 +3930,7 @@ export const DB = {
       return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_API_CALL_LOG, 'readwrite');
           tx.objectStore(STORE_API_CALL_LOG).put({ id: 'log', entries: [] });
+          tx.objectStore(STORE_API_CALL_LOG).put({ id: API_USAGE_DAILY_ID, days: {} });
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error || new Error('clearApiCallLog transaction failed'));
           tx.onabort = () => reject(tx.error || new Error('clearApiCallLog transaction aborted'));

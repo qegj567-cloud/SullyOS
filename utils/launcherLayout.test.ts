@@ -650,6 +650,7 @@ describe('组件库的使用统计', () => {
             "trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' });",
             "trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '保存失败' });",
             "trackEvent('导入桌面组件模板', { 结果: exists ? '替换' : '新增' });",
+            "trackEvent('打开 Sully-11', { 入口: '桌面组件' });",
             "trackEvent('打开桌面组件库');",
             "trackEvent('打开角色日程面板');",
             "trackEvent('添加桌面组件', launcherWidgetAddAnalytics(kind, size));",

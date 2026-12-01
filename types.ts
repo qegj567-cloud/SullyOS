@@ -4314,6 +4314,8 @@ export interface FullBackupData {
         userProfile?: SocialAppProfile;
         userId?: string;
         userBg?: string;
+        /** Spark 帖子保留设置（utils/sparkRetention.ts），没有这一项的旧备份恢复后按库里有没有帖子重新定默认值 */
+        retention?: { maxPosts: number; keepDays: number };
     };
     
     mediaAssets?: {
