@@ -15,7 +15,7 @@ export const ROOT_HEAD_ID = '^';
 // ---- Worker → 渲染器 ----
 export type WorkerToRenderer =
   /** 节点树的变化，Remote DOM 的记录格式。 */
-  | { t: 'm'; r: RemoteMutationRecord[] }
+  | { t: 'm'; r: readonly RemoteMutationRecord[] }
   /** 直接设节点属性（value、checked 这类）。seq 是 Worker 见过的最后一个事件序号，用来丢掉过期的回声。 */
   | { t: 'p'; id: string; name: string; value: unknown; seq: number }
   /** 调宿主接口，渲染器原样转给主应用。n 用来对上返回值。 */
