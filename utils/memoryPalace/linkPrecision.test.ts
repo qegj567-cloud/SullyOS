@@ -26,9 +26,9 @@ beforeEach(async () => {
 const link = (id: string, strength: number) => ({ id, sourceId: 'a', targetId: id, type: 'emotional' as const, strength });
 
 describe('连接权重收敛，不删边、不改关联', () => {
-    it('旧备份导入也收敛精度，不把冗长小数重新写回库', async () => {
+    it('恢复旧备份保留原始精度，维持相近分数的排序', async () => {
         await DB.importFullData({ memoryLinks: [link('b', 0.2789476291284245)] } as any);
-        expect(await DB.getRawStoreData('memory_links')).toEqual([link('b', 0.27895)]);
+        expect(await DB.getRawStoreData('memory_links')).toEqual([link('b', 0.2789476291284245)]);
     });
     it('单条和批量写入缩短长小数；不改调用方对象或其它字段', async () => {
         const first = { ...link('b', 0.2789476291284245), extra: '旧字段保留' };

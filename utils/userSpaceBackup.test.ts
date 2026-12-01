@@ -388,6 +388,47 @@ describe('space backup and asset ownership', () => {
         expect((await DB.getCharacter('c'))?.name).toBe('live');
         expect(await DB.getBlobAsset(token.slice(8))).toBeNull();
     });
+    it('两个补图入口均保留同号其他聊天、已有图片和本地编辑', async () => {
+        const db = await openSpaceDB('default');
+        const source = [1,2,3,4,5].map(id => ({
+            id, charId: 'c', role: 'user', timestamp: id, type: 'image', content: 'https://image.test/' + id,
+            metadata: { label: 'old' },
+        }));
+        await commitSpaceRows(db, { messages: source }, true);
+        const media = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+        const target = [
+            { ...source[0], content: '', metadata: { label: 'edited' } },
+            { ...source[1], charId: 'other', type: 'text', content: 'keep' },
+            { ...source[2], content: 'newer image' },
+            { ...source[3], groupId: 'other-group', content: '' },
+        ];
+        for (const restore of [
+            () => importUserSpaces(media),
+            () => DB.importFullData({ collaborationBackupMode: 'media_only', messages: structuredClone(source) } as any),
+        ]) {
+            await commitSpaceRows(db, { messages: target }, true);
+            await restore();
+            expect(await readSpaceStore(db, 'messages')).toEqual([{ ...target[0], content: source[0].content }, ...target.slice(1)]);
+        }
+    });
+
+    it('多空间包第二遍读角色首片失败时保留该表，原包可重试', async () => {
+        const db = await openSpaceDB('default');
+        await commitSpaceRows(db, { characters: [{ id: 'restore', name: 'backup' }] }, true);
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
+        const path = JSON.parse(await zip.file('user-spaces.json')!.async('string')).spaces[0].stores.characters[0];
+        await commitSpaceRows(db, { characters: [{ id: 'live', name: 'original' }] }, true);
+        let writing = false;
+        const fault = { file(name: string) {
+            if (writing && name === path) return { async: async () => { throw new DOMException('file gone', 'NotReadableError'); } };
+            return zip.file(name);
+        } };
+        await expect(importUserSpaces(fault, false, { onBeforeWrite: () => { writing = true; } })).rejects.toThrow('file gone');
+        expect(await readSpaceStore(db, 'characters')).toEqual([{ id: 'live', name: 'original' }]);
+        await importUserSpaces(zip);
+        expect(await readSpaceStore(db, 'characters')).toEqual([{ id: 'restore', name: 'backup' }]);
+    });
+
     it('calls the pre-write hook only after the archive passes every check, before live data changes', async () => {
         await DB.putBlobAsset('img_hook_order', new Blob(['backup-image'], { type: 'image/png' }));
         await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'c', name: 'backup', avatar: 'blobref:img_hook_order', memories: [] }] });
@@ -465,6 +506,15 @@ it('text backup preserves vector types while stripping nested image strings', as
         assets: [{ id: 'nested', data: JSON.stringify({ image: 'data:image/png;base64,eA==', text: 'keep' }) }],
     });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    expect(manifest.version).toBe(2);
+    const sidecar = manifest.spaces[0].stores.memory_vectors[0] + '.bin';
+    const original = await zip.file(sidecar)!.async('uint8array');
+    zip.file(sidecar, original.subarray(0, original.length - 1));
+    const beforeWrite = vi.fn();
+    await expect(importUserSpaces(zip, false, { onBeforeWrite: beforeWrite })).rejects.toThrow(/向量/);
+    expect(beforeWrite).not.toHaveBeenCalled();
+    zip.file(sidecar, original);
     await importUserSpaces(zip);
     expect((await readSpaceStore(await openSpaceDB('default'), 'memory_vectors'))[0].vector).toEqual(new Float32Array([0.25, 0.5]));
     expect(JSON.parse(await DB.getAssetRaw('nested'))).toEqual({ image: '', text: 'keep' });

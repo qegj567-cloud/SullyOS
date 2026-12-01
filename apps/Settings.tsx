@@ -1,3 +1,4 @@
+import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import { ApiInput, ApiTextarea, ApiSecretInput } from '../components/settings/ApiInput';
 import AwarenessSwitch from '../components/settings/AwarenessSwitch';
 import { listUserSpaces } from '../utils/userSpaces';
@@ -33,6 +34,7 @@ import { Capacitor } from '@capacitor/core';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
 import { shareOrDownloadBlob } from '../utils/shareExport';
+import { releaseBackupBlob, retainBrowserBackupDownload } from '../utils/backupArchive';
 import { isAnalyticsConfigured, isAnalyticsEnabled, setAnalyticsEnabled, trackEvent } from '../utils/analytics';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import '../components/settings/realtimeSettings.css';
@@ -583,7 +585,9 @@ function PresetNameButton({ onHold, onClick, ...props }: React.ComponentProps<'b
         }} />;
 }
 
+
 const Settings: React.FC = () => {
+  const backupClockStart = useRef(0);
   const floating = React.useContext(FloatingSettingsContext);
   const entry = floating?.entry;
   const section = entry && settingsShortcutSection(entry);
@@ -691,6 +695,7 @@ const Settings: React.FC = () => {
   const [showVisionModelModal, setShowVisionModelModal] = useState(false);
   const [visionModelFilter, setVisionModelFilter] = useState('');
   const [showExportModal, setShowExportModal] = useState(false); // Used for completion now
+  const [exportController, setExportController] = useState<AbortController | null>(null);
   const [exportMissingAssets, setExportMissingAssets] = useState<BackupMissingAsset[]>([]);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -1678,7 +1683,16 @@ const Settings: React.FC = () => {
 
           // Trigger export (Context handles loading state UI)
           setExportMissingAssets([]);
-          const blob = await exportSystem(mode, { userScope: exportUserScope, onMissingAssets: setExportMissingAssets });
+          const controller = new AbortController();
+          backupClockStart.current = performance.now();
+          setExportController(controller);
+          let blob: Blob;
+          try {
+              blob = await exportSystem(mode, { userScope: exportUserScope, onMissingAssets: setExportMissingAssets, signal: controller.signal });
+          } finally {
+              backupClockStart.current = 0;
+              setExportController(null);
+          }
           backupRecordPendingRef.current = true;
           
           const fileName = `Sully_Backup_${mode}_${new Date().toISOString().slice(0, 10)}.zip`;
@@ -1686,6 +1700,7 @@ const Settings: React.FC = () => {
               // 网页额外保留一条手动下载链接，作为浏览器禁用文件分享/自动下载时的最终救援。
               if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
               const url = URL.createObjectURL(blob);
+              retainBrowserBackupDownload(blob);
               downloadUrlRef.current = url;
               setDownloadUrl(url);
               setDownloadFileName(fileName);
@@ -1697,10 +1712,12 @@ const Settings: React.FC = () => {
               shareTitle: 'Sully Backup',
               nativeChunked: true,
           });
+          if (Capacitor.isNativePlatform() && result !== 'downloaded') await releaseBackupBlob(blob);
           if (result === 'cancelled') return;
           // 分享面板和浏览器下载都无从得知用户是否真的存下了文件，交出文件就算备份过。
           recordBackupOnce();
       } catch (e: any) {
+          if (e?.name === 'AbortError') { addToast('已取消导出', 'info'); return; }
           // 只报导出档位，错误文案是动态串不能进属性
           trackEvent('导出备份失败', { mode });
           addToast(e.message, 'error');
@@ -1757,7 +1774,9 @@ const Settings: React.FC = () => {
 
       // Pass the File object directly to importSystem
       try {
-          await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore });
+          backupClockStart.current = performance.now();
+          try { await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore }); }
+          finally { backupClockStart.current = 0; }
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return;
           console.error(err);
@@ -2369,7 +2388,15 @@ const Settings: React.FC = () => {
       {/* GLOBAL PROGRESS OVERLAY */}
       {sysOperation.status === 'processing' && (
           <div className="absolute inset-0 z-50 bg-black/60 flex items-center justify-center animate-fade-in">
-              <div className="bg-white p-6 rounded-3xl shadow-2xl flex flex-col items-center gap-4 w-64">
+              {backupClockStart.current > 0 ? <BackupProgressDialog
+                  startedAt={backupClockStart.current} message={sysOperation.message} progress={sysOperation.progress}
+                  onCancel={exportController ? () => {
+                      trackEvent('取消正在打包的本地备份');
+                      exportController.abort();
+                      setExportController(null);
+                      addToast('正在停止导出…', 'info');
+                  } : undefined}
+              /> : <div className="relative bg-white px-6 pt-10 pb-6 rounded-3xl shadow-2xl flex flex-col items-center gap-4 w-64">
                   <div className="w-12 h-12 border-4 border-slate-200 border-t-primary rounded-full animate-spin"></div>
                   <div className="text-sm font-bold text-slate-700 text-center leading-relaxed whitespace-pre-wrap break-words max-w-full">{sysOperation.message}</div>
                   {sysOperation.progress > 0 && (
@@ -2379,7 +2406,7 @@ const Settings: React.FC = () => {
                   )}
                   {/* 手机系统会挂起离开太久的页面并中止写库，恢复和导出都会因此失败 */}
                   <div className="text-[10px] text-slate-400 text-center leading-relaxed">请停在这个页面，离开太久会被系统中断</div>
-              </div>
+              </div>}
           </div>
       )}
 

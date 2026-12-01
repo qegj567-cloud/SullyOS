@@ -2,6 +2,7 @@ import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { isSharedSpaceKey } from './userSpaces';
 import { isCanaryDeviceStorageKey } from './releaseChannel';
+import { RECALL_RECEIPT_PREFIX } from './memoryPalace/recallReceipts';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
@@ -66,7 +67,8 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             // Image messages and structured cards carry references in content; ordinary prose does not.
             const dataContent = field === 'content' && value.type && !['text', 'system', 'voice'].includes(value.type);
             const creatorSelection = ['selected', 'itemColor', 'flipped', 'activeItemFocus'].includes(key);
-            result[remapKey(field)] = walk(item, dataContent ? 'data' : creatorSelection ? 'id' : field);
+            const receiptIds = field === 'ids' && key.startsWith(RECALL_RECEIPT_PREFIX);
+            result[remapKey(field)] = walk(item, dataContent ? 'data' : creatorSelection || receiptIds ? 'id' : field);
         }
         return result;
     };
