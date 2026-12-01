@@ -1,0 +1,29 @@
+name = "sullyos-apns-relay"
+# wrangler 自带 esbuild，直接吃 TS 源码，不需要先打包。
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# 首次部署时 Cloudflare 自动建 DNS 记录和证书。
+routes = [{ pattern = "apns-relay.friedsully.com", custom_domain = true }]
+
+# 转发点不写日志：请求地址里就是设备令牌，开了 Workers Logs 会把每次投递的地址记下来。
+# 显式写成关，免得面板上开过的设置随部署保留。
+[observability]
+enabled = false
+
+# 每个设备令牌一分钟最多 30 条（每个机房各自计数），兜住失控的循环。需要 wrangler ≥ 4.36。
+# namespace_id 在整个 Cloudflare 账号里共享计数，别和其他 Worker 撞号。
+[[ratelimits]]
+name = "PER_DEVICE"
+namespace_id = "20261201"
+simple = { limit = 30, period = 60 }
+
+[vars]
+APNS_TOPIC = "com.friedsully.os"
+
+# 密钥（不进仓库），步骤见 docs/ios-native-push.md「部署转发点」：
+#   npx wrangler secret put APNS_TEAM_ID
+#   npx wrangler secret put APNS_KEY_ID                                       # 生产环境那把
+#   cat AuthKey_生产.p8 | npx wrangler secret put APNS_PRIVATE_KEY            # .p8 全文（PKCS#8，BEGIN PRIVATE KEY）
+#   npx wrangler secret put APNS_SANDBOX_KEY_ID                               # 沙盒那把，可选
+#   cat AuthKey_沙盒.p8 | npx wrangler secret put APNS_SANDBOX_PRIVATE_KEY
