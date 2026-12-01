@@ -5,21 +5,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../context/OSContext', () => ({ useOS: () => ({}) }));
 const { markUpdateNotificationsSeen, shouldShowUpdateNotification } = await import('../components/UpdateNotificationEvent');
+const { AMSG_RECENT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } = await import('./novemberNotices');
 
 const phoneShell = readFileSync(path.resolve(__dirname, '../components/PhoneShell.tsx'), 'utf8');
 
 describe('启动弹窗链', () => {
     beforeEach(() => localStorage.clear());
 
-    it('新设备确认使用说明后，现有版本公告全部记为已读', () => {
-        expect(shouldShowUpdateNotification()).toBe(true);
+    it('新设备确认使用说明后，版本公告记为已读，月度信留着', () => {
         markUpdateNotificationsSeen();
-        expect(shouldShowUpdateNotification()).toBe(false);
+        expect(localStorage.getItem(HELP_STICKERS_UPDATE_KEY)).toBe('1');
+        expect(localStorage.getItem(AMSG_RECENT_UPDATE_KEY)).toBe('1');
+        expect(localStorage.getItem(SULLY_SUPPORT_NOTICE_KEY)).toBeNull();
+        expect(shouldShowUpdateNotification()).toBe(true);
     });
 
-    it('确认使用说明的处理里调用了公告已读', () => {
+    it('确认使用说明后，本次启动不再弹公告队列，月度信留到下次', () => {
         const accept = phoneShell.slice(phoneShell.indexOf('const handleAcceptDisclaimer'), phoneShell.indexOf('const [importRecoveryMarker'));
         expect(accept).toContain('markUpdateNotificationsSeen()');
+        expect(accept).toContain('updateNoticeAsked.current = true');
     });
 
     it('过期的活动弹窗不再挂在启动链上', () => {

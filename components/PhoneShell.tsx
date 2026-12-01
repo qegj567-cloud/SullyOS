@@ -628,12 +628,23 @@ const PhoneShell: React.FC = () => {
 
   const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer || showAnalyticsNotice;
 
+  /**
+   * 这次开机已经问过一轮了。
+   *
+   * 更新提醒可能不止一条（见 UpdateNotificationController 的队列），用户点「立刻体验」
+   * 跳去别的 App 时，剩下那几条是故意不标已读、留到下次启动的。少了这道闸，弹窗一关
+   * 后面版本公告的 effect 就会立刻再问一次「还有没有没看的」，然后把下一条糊在刚打开的页面上。
+   */
+  const updateNoticeAsked = useRef(false);
+
   const handleAcceptDisclaimer = () => {
     try {
       localStorage.setItem(DISCLAIMER_KEY, Date.now().toString());
     } catch { /* ignore */ }
-    // 这台设备第一次用：现有的版本公告和月度信都是写给老用户的「这次更新了什么」，新用户直接记为已读。
+    // 这台设备第一次用：版本公告写的是「这次更新了什么」，新用户直接记为已读；
+    // 月度信留着，但第一次启动只走确认页和新手引导，下次启动再弹。
     markUpdateNotificationsSeen();
+    updateNoticeAsked.current = true;
     setShowDisclaimer(false);
   };
 
@@ -686,14 +697,6 @@ const PhoneShell: React.FC = () => {
 
   // 本次版本首映：数据就绪且解锁后出现一次，避免按钮打开的 App 被锁屏挡在背后。
   const [showUpdateNotification, setShowUpdateNotification] = useState(false);
-  /**
-   * 这次开机已经问过一轮了。
-   *
-   * 更新提醒可能不止一条（见 UpdateNotificationController 的队列），用户点「立刻体验」
-   * 跳去别的 App 时，剩下那几条是故意不标已读、留到下次启动的。少了这道闸，弹窗一关
-   * 下面的 effect 就会立刻再问一次「还有没有没看的」，然后把下一条糊在刚打开的页面上。
-   */
-  const updateNoticeAsked = useRef(false);
 
   useEffect(() => {
     if (updateNoticeAsked.current) return;

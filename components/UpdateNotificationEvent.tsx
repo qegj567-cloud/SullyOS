@@ -101,9 +101,13 @@ const isPending = (entry: (typeof UPDATE_QUEUE)[number]): boolean => !isUpdateSe
 
 export const shouldShowUpdateNotification = (): boolean => UPDATE_QUEUE.some(isPending);
 
-/** 新装设备首次确认使用说明时调用：队列里的公告都是给老用户看的更新说明，新用户不弹。 */
+/**
+ * 新装设备首次确认使用说明时调用：版本公告是给老用户看的更新说明，新用户不弹。
+ * 月度信（打赏报告与感谢名单）不是更新说明，新用户也照常收到，所以不记已读。
+ */
 export const markUpdateNotificationsSeen = (): void => {
     for (const { key } of UPDATE_QUEUE) {
+        if (key === SULLY_SUPPORT_NOTICE_KEY) continue;
         try { localStorage.setItem(key, '1'); } catch { /* 写不进去最多多弹一次 */ }
     }
 };
