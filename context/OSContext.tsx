@@ -30,7 +30,7 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
-import { resetLayoutsForLegacyOrder } from '../utils/launcherLayout';
+import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
@@ -552,6 +552,10 @@ interface OSContextType {
   // 自定义 App（docs/custom-apps.md）：运行页按这个标识取包；不是自定义 App 时为 null 或上一次打开的那个
   activeCustomAppId: string | null;
   openCustomApp: (id: string) => void;
+  // 带参数打开应用管理：传自定义 App 的标识就直接停在它的详情页，应用管理挂载时取走
+  appManagerFocusId: string | null;
+  openAppManager: (customAppId?: string) => void;
+  consumeAppManagerFocus: () => void;
 }
 
 const PREVIOUS_DEFAULT_WALLPAPER = [
@@ -1076,6 +1080,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 聊天「见面」按钮 → 见面：记录目标角色，DateApp 挂载后消费一次并自动进入见面
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
+  const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
 
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
       if (!Capacitor.isNativePlatform()) return;
@@ -4234,7 +4239,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const pack = { type: 'sully_appearance_preset', version: 1, ...preset };
       // 预设里的壁纸可能是 blobref 令牌（本机 blob_assets），导出到别的设备会失效——
       // 先深拷贝再把令牌解析回 data:image，保证导出文件自包含可移植。
-      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : pack);
+      // 不带勾选的导出（美化投稿、分享面板先取整份再按勾选裁）也去掉自定义 App 的桌面条目：所有往外走的预设都经过这里
+      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : { ...pack, theme: withoutCustomAppEntries(pack.theme) });
       await resolveBlobRefsDeep(exportPreset);
       // 外观字体在本机只是字体库编号，导出文件要自包含：换回内嵌的字体文件；文件已不在就不带字体。
       const exportTheme = (exportPreset as any).theme;
@@ -5786,6 +5792,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setActiveCustomAppId(id);
     openApp(AppID.CustomApp);
   };
+  // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
+  const openAppManager = (customAppId?: string) => {
+    setAppManagerFocusId(customAppId ?? null);
+    openApp(AppID.AppManager);
+  };
+  const consumeAppManagerFocus = () => setAppManagerFocusId(null);
   const unlock = () => setIsLocked(false);
 
   const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
@@ -5937,6 +5949,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     consumeDateAutoStart,
     activeCustomAppId,
     openCustomApp,
+    appManagerFocusId,
+    openAppManager,
+    consumeAppManagerFocus,
   };
 
   return (

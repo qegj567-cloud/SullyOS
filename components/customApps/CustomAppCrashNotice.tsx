@@ -6,6 +6,7 @@ import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { DB } from '../../utils/db';
 import { takeCustomAppRunning, type RunningCustomApp } from '../../utils/customApps/running';
+import { setCustomAppDisabled } from '../../utils/customApps/installed';
 
 const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
   const { addToast } = useOS();
@@ -38,8 +39,8 @@ const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
     }).then(async (confirmed) => {
       if (!confirmed || !installed) return;
       try {
-        const latest = await DB.getCustomApp(id);
-        if (latest) await DB.saveCustomApp({ ...latest, disabled: true });
+        // 走共享列表，桌面图标当场消失
+        await setCustomAppDisabled(id, true);
         addToast(`已停用「${name}」`, 'success');
       } catch {
         addToast('停用失败，请稍后再试', 'error');

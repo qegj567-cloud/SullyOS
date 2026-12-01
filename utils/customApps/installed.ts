@@ -1,0 +1,158 @@
+// 已安装自定义 App 的共享状态：桌面和应用管理读同一份列表，一处改了另一处立刻跟着变。设计见 docs/custom-apps.md。
+//
+// 列表项是摘要，不带代码：一个包的代码最多 20 MB，不能让所有包常驻内存。运行、查看源码时按标识单独读整行。
+// 第一次有人订阅时才读库（docs/performance.md「启动」）；之后的增删改写库成功后直接改内存里的列表，不再整表重读。
+// 每个页面会话固定属于一个用户空间，切换空间和恢复备份都会整页重载（docs/user-spaces.md「实现边界」），
+// 所以模块级的列表不会带着上一个空间的数据。
+import { useSyncExternalStore } from 'react';
+import { DB } from '../db';
+import { STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
+import type { CustomAppManifest, CustomAppPackage, InstalledCustomApp } from './types';
+
+export interface CustomAppSummary {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  icon: string;
+  source: InstalledCustomApp['source'];
+  disabled: boolean;
+  installedAt: number;
+  updatedAt: number;
+  /** 生效的配额：没单独调过就是默认值。 */
+  storageQuotaBytes: number;
+  permissions: CustomAppManifest['permissions'];
+  modelPurposes: CustomAppManifest['modelPurposes'];
+  /** app.js 的 UTF-8 字节数。 */
+  codeBytes: number;
+}
+
+export interface InstalledCustomAppsSnapshot {
+  apps: CustomAppSummary[];
+  /** 第一次读库完成之前是 false，这时 apps 是空数组，不代表没装。 */
+  loaded: boolean;
+}
+
+/** UTF-8 字节数。代码可能有几十 MB，逐个数码元，不另外编码出一份。 */
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) { bytes += 4; i++; } else bytes += 3;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
+  id: app.id,
+  name: app.manifest.name,
+  version: app.manifest.version,
+  author: app.manifest.author,
+  description: app.manifest.description,
+  icon: app.icon,
+  source: app.source,
+  disabled: app.disabled,
+  installedAt: app.installedAt,
+  updatedAt: app.updatedAt,
+  storageQuotaBytes: app.storageQuotaBytes ?? STORAGE_DEFAULT_QUOTA_BYTES,
+  permissions: app.manifest.permissions,
+  modelPurposes: app.manifest.modelPurposes,
+  codeBytes: utf8Length(app.code),
+});
+
+// 按安装时间排：桌面补位和应用管理的列表都是先装的在前。
+const byInstalledAt = (a: CustomAppSummary, b: CustomAppSummary) => a.installedAt - b.installedAt || a.id.localeCompare(b.id);
+
+let snapshot: InstalledCustomAppsSnapshot = { apps: [], loaded: false };
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function publish(apps: CustomAppSummary[]) {
+  snapshot = { apps: [...apps].sort(byInstalledAt), loaded: true };
+  for (const listener of listeners) listener();
+}
+
+/** 读库一次；失败时清掉，下一个订阅者或动作再试。 */
+function ensureLoaded(): Promise<void> {
+  loading ??= DB.getCustomApps().then(
+    (all) => publish(all.map(toSummary)),
+    (error) => { loading = null; throw error; },
+  );
+  return loading;
+}
+
+export function subscribeInstalledCustomApps(listener: () => void): () => void {
+  listeners.add(listener);
+  ensureLoaded().catch((error) => console.warn('[customApps] 读取已安装列表失败', error));
+  return () => { listeners.delete(listener); };
+}
+
+export const getInstalledCustomAppsSnapshot = (): InstalledCustomAppsSnapshot => snapshot;
+
+export function useInstalledCustomApps(): InstalledCustomAppsSnapshot {
+  return useSyncExternalStore(subscribeInstalledCustomApps, getInstalledCustomAppsSnapshot, getInstalledCustomAppsSnapshot);
+}
+
+/** 写库成功后把这一行换进列表（没有就加上）。 */
+const replaceInList = (app: InstalledCustomApp) =>
+  publish([...snapshot.apps.filter((item) => item.id !== app.id), toSummary(app)]);
+
+/**
+ * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额和全部数据，换掉包的内容。
+ * 只挑这几项往下带，以后加的授权记录这类字段不会被带过去：文件证明不了新包和旧包出自同一个作者。
+ */
+export async function installCustomApp(pkg: CustomAppPackage, source: InstalledCustomApp['source']): Promise<InstalledCustomApp> {
+  await ensureLoaded();
+  const id = pkg.manifest.id;
+  const existing = await DB.getCustomApp(id);
+  const now = Date.now();
+  const app: InstalledCustomApp = {
+    id,
+    manifest: pkg.manifest,
+    code: pkg.code,
+    icon: pkg.icon,
+    source,
+    installedAt: existing?.installedAt ?? now,
+    updatedAt: now,
+    disabled: existing?.disabled ?? false,
+    ...(existing?.storageQuotaBytes !== undefined ? { storageQuotaBytes: existing.storageQuotaBytes } : {}),
+  };
+  await DB.saveCustomApp(app);
+  replaceInList(app);
+  return app;
+}
+
+/** 卸载：包和它的全部数据一起删。 */
+export async function uninstallCustomApp(id: string): Promise<void> {
+  await ensureLoaded();
+  await DB.deleteCustomApp(id);
+  publish(snapshot.apps.filter((item) => item.id !== id));
+}
+
+/** 改已安装那一行的几个字段；这个 App 已经不在了就什么都不做。 */
+async function updateInstalled(id: string, patch: Partial<Pick<InstalledCustomApp, 'disabled' | 'storageQuotaBytes'>>): Promise<void> {
+  await ensureLoaded();
+  const app = await DB.getCustomApp(id);
+  if (!app) return;
+  const next = { ...app, ...patch };
+  await DB.saveCustomApp(next);
+  replaceInList(next);
+}
+
+export const setCustomAppDisabled = (id: string, disabled: boolean): Promise<void> => updateInstalled(id, { disabled });
+
+/** 配额夹在可调范围里，按整字节存。 */
+export const clampCustomAppQuota = (bytes: number): number =>
+  Math.round(Math.min(STORAGE_QUOTA_MAX_BYTES, Math.max(STORAGE_QUOTA_MIN_BYTES, Number.isFinite(bytes) ? bytes : STORAGE_DEFAULT_QUOTA_BYTES)));
+
+export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
+  updateInstalled(id, { storageQuotaBytes: clampCustomAppQuota(bytes) });
+
+/** 清空这个 App 自己存的数据，包和设置不动。摘要里不含用量，列表不变，显示用量的地方自己重读。 */
+export const clearCustomAppData = (id: string): Promise<void> => DB.clearCustomAppData(id);

@@ -8,6 +8,7 @@ import { DB } from '../utils/db';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import CustomAppSandbox from '../components/customApps/CustomAppSandbox';
 import CustomAppSource from '../components/customApps/CustomAppSource';
+import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import { clearCustomAppRunning, markCustomAppRunning } from '../utils/customApps/running';
 import type { CustomAppStopReason } from '../utils/customApps/protocol';
 import type { CustomAppLogEntry } from '../utils/customApps/hostBridge';
@@ -25,16 +26,6 @@ interface LogLine extends CustomAppLogEntry { time: number }
 
 const clock = (time: number) => new Date(time).toLocaleTimeString('zh-CN', { hour12: false });
 
-/** 图标只认包里的内嵌位图；空串（文字备份恢复后会这样）或别的值都换成名字首字。 */
-const CustomAppIcon: React.FC<{ app: InstalledCustomApp; className?: string }> = ({ app, className = 'w-7 h-7' }) =>
-  app.icon.startsWith('data:image/')
-    ? <img src={app.icon} alt="" className={`${className} rounded-lg object-cover shrink-0`} />
-    : (
-      <div className={`${className} rounded-lg bg-slate-200 text-slate-600 text-sm font-bold flex items-center justify-center shrink-0`}>
-        {Array.from(app.manifest.name.trim())[0] ?? '?'}
-      </div>
-    );
-
 /** 盖在隔离框上的提示卡。 */
 const Notice: React.FC<{ title: string; detail?: string; extra?: React.ReactNode; children: React.ReactNode }> = ({ title, detail, extra, children }) => (
   <div className="absolute inset-0 z-20 flex items-center justify-center p-6 bg-black/30">
@@ -49,7 +40,7 @@ const Notice: React.FC<{ title: string; detail?: string; extra?: React.ReactNode
 const noticeButton = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 
 const CustomAppRunner: React.FC = () => {
-  const { activeCustomAppId, closeApp, addToast } = useOS();
+  const { activeCustomAppId, closeApp, addToast, openAppManager } = useOS();
   // undefined：还在读；null：没装这个 App
   const [app, setApp] = useState<InstalledCustomApp | null | undefined>(undefined);
   const [runKey, setRunKey] = useState(0);
@@ -151,6 +142,7 @@ const CustomAppRunner: React.FC = () => {
     ['查看源码', () => setPanel('source')],
     ['运行日志', () => setPanel('logs')],
     ['重新启动', restart],
+    ['应用管理', () => openAppManager(app.id)],
     ['关闭', closeApp],
   ];
 
@@ -162,7 +154,7 @@ const CustomAppRunner: React.FC = () => {
             <X size={22} weight="bold" className="text-slate-600" />
           </button>
           <div className="flex-1 min-w-0 flex items-center justify-center gap-2">
-            <CustomAppIcon app={app} />
+            <CustomAppIcon name={name} icon={app.icon} className="w-7 h-7 rounded-lg text-sm" />
             <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
             {app.source === 'file' && (
               <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>

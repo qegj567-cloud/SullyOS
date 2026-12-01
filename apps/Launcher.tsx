@@ -10,7 +10,9 @@ import { trackEvent } from '../utils/analytics';
 import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { useInstalledCustomApps } from '../utils/customApps/installed';
 import {
+    CUSTOM_APP_ENTRY_PREFIX,
     LAUNCHER_GRID,
     addLayoutItem,
     addWidgetPatch,
@@ -18,6 +20,7 @@ import {
     emptyLauncherEditTally,
     finalizeLayoutForSave,
     gridCellFromPoint,
+    isCustomAppEntryId,
     isLauncherWidgetId,
     itemSize,
     launcherEditAnalytics,
@@ -51,7 +54,7 @@ const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 // 组件条目按 kind 从注册表取组件，组件自己取数据；整理模式下右上角的删除角标做在这一层，各组件不用自己写。
 // 整理模式里点一下组件就打开它的设置（见 finishLayoutPointer），这里那个看不见的「设置」按钮只留给读屏。
 // 组件条目的根元素带 sully-widget / data-widget-kind / data-widget-size，给用户自定义 CSS 定位用。
-const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings }: {
+const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, customAppIcon, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings }: {
     id: string;
     col: number;
     row: number;
@@ -60,6 +63,8 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
     editing: boolean;
     staticPreview: boolean;
     app?: AppConfig;
+    /** 自定义 App 条目的包图标（可能是空串）；内置 App 不传 */
+    customAppIcon?: string;
     openApp: (id: AppID) => void;
     /** 组件条目的种类；App 条目不传 */
     widgetKind?: string;
@@ -84,7 +89,7 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
         >
             {Widget
                 ? <Widget id={id} size={size} config={config} editing={editing} staticPreview={staticPreview} onSettings={configurable ? openSettings : undefined} />
-                : app && <AppIcon app={app} onClick={() => { if (!editing) openApp(app.id); }} size="md" />}
+                : app && <AppIcon app={app} customAppIcon={customAppIcon} onClick={() => { if (!editing) openApp(app.id); }} size="md" />}
             {Widget && editing && configurable && (
                 <button type="button" data-launcher-control className="sr-only"
                     aria-label={`设置${widgetName}`}
@@ -165,7 +170,7 @@ const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
 // --- Main Launcher ---
 
 const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false }) => {
-  const { openApp, theme, updateTheme, unreadMessages, addToast } = useOS();
+  const { openApp, openCustomApp, theme, updateTheme, unreadMessages, addToast } = useOS();
   const orientation = useLauncherOrientation(staticPreview);
 
   const [layoutEditing, setLayoutEditing] = useState(false);
@@ -205,13 +210,24 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   // 会让它锁在 mount 时的初值。
   const [devDebugVisible, setDevDebugVisible] = useState(() => !staticPreview && isDevDebugAvailable());
   useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
-  const gridAppIds = useMemo(() => INSTALLED_APPS
-      .filter(app =>
-          !DOCK_APPS.includes(app.id)
-          // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
-          && (!DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible))
-      .map(app => app.id as string), [devDebugVisible]);
-  const appById = useMemo(() => new Map(INSTALLED_APPS.map(app => [app.id as string, app])), []);
+  // 用户装的自定义 App，没停用的各占一格，条目 id 是 capp: 加包标识（docs/launcher-layout.md「自定义 App」）。
+  // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
+  const { apps: installedCustomApps } = useInstalledCustomApps();
+  const customApps = useMemo(() => staticPreview ? [] : installedCustomApps
+      .filter(app => !app.disabled)
+      .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
+      [installedCustomApps, staticPreview]);
+  const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
+  const gridAppIds = useMemo(() => [
+      ...INSTALLED_APPS
+          .filter(app =>
+              !DOCK_APPS.includes(app.id)
+              // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
+              && (!DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible))
+          .map(app => app.id as string),
+      ...customApps.map(app => app.config.id as string),
+  ], [devDebugVisible, customApps]);
+  const appById = useMemo(() => new Map([...INSTALLED_APPS, ...customApps.map(app => app.config)].map(app => [app.id as string, app])), [customApps]);
 
   const widgetKinds = useMemo(() => launcherWidgetKinds(theme), [theme.launcherCustomWidgets]); // eslint-disable-line react-hooks/exhaustive-deps
   // 当前看得见的网格条目。mergeLayoutForSave 用同一份判断哪些条目「这里看不见、要原样留在存储里」
@@ -776,7 +792,12 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   themeRef.current = theme;
   const removeWidgetRef = useRef(removeWidget);
   removeWidgetRef.current = removeWidget;
-  const stableOpenApp = useCallback((id: AppID) => openAppRef.current(id), []);
+  const openCustomAppRef = useRef(openCustomApp);
+  openCustomAppRef.current = openCustomApp;
+  const stableOpenApp = useCallback((id: AppID) => {
+      if (isCustomAppEntryId(id)) openCustomAppRef.current(id.slice(CUSTOM_APP_ENTRY_PREFIX.length));
+      else openAppRef.current(id);
+  }, []);
   const stableRemoveWidget = useCallback((id: string) => { void removeWidgetRef.current(id); }, []);
 
   // 正在设置的组件实例；它被移除或换了方向后找不到时面板自动关掉
@@ -991,7 +1012,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                           if (!isLauncherWidgetId(item.id)) {
                               return (
                                   <LauncherGridCell key={item.id} id={item.id} col={item.col} row={item.row} w={w} h={h}
-                                      editing={layoutEditing} staticPreview={staticPreview} app={appById.get(item.id)} openApp={stableOpenApp} />
+                                      editing={layoutEditing} staticPreview={staticPreview} app={appById.get(item.id)}
+                                      customAppIcon={customAppIcons.get(item.id)} openApp={stableOpenApp} />
                               );
                           }
                           const def = widgetKindDef(widgetKinds, item.id);
