@@ -85,6 +85,7 @@ export interface BackupManifest {
 
 /** 写端：往 zip 里塞文本文件，或二进制（Uint8Array）文件。二进制直写，绝不经 base64 大字符串。 */
 export interface ZipFileWriter {
+    flushIfNeeded?(): Promise<void> | undefined;
     /** Optional native Blob path: keep large media out of the JS byte heap. */
     fileBlob?(name: string, data: Blob, options?: { compression?: 'STORE' | 'DEFLATE' }): void;
     file(name: string, data: string | Uint8Array, options?: {
@@ -97,6 +98,7 @@ export interface ZipFileWriter {
 /** 读端：按名取文件，能按类型 async 出文本或字节；取不到返回 null */
 export interface ZipFileReader {
     file(name: string): {
+        pagedBlob?(onBytes?: (done: number, total: number) => void): Promise<Blob>;
         async(type: 'string'): Promise<string>;
         async(type: 'uint8array'): Promise<Uint8Array>;
     } | null;
@@ -160,6 +162,8 @@ export interface WriteV2Options {
      *  写进 memory_vectors.bin（二进制直写）+ .index.json，并在 manifest.vectors 记 count/byteLength。
      *  传了这个就不要再把 memoryVectors 放进 backupData（否则会被当普通数组又分片一遍）。 */
     vectors?: { bin: Uint8Array; index: VectorIndexEntry[] };
+    /** 单空间流式导出已写好 bin 和 index，此处只补清单。 */
+    prewrittenVectors?: BackupManifest['vectors'];
     /**
      * 已由调用方增量写进 zip 的数组字段。大数据量导出可用 createV2ArrayFieldWriter 一批批写，
      * 不必先把整个 store 攒进 backupData；writeV2Backup 收尾时会把这些统计合进 manifest。
@@ -305,10 +309,10 @@ export async function writeV2Backup(
     options.onSerialized?.(metaJson);
     zip.file('metadata.json', metaJson);
 
-    // 向量二进制旁路：bin 直写 Uint8Array（不经 base64，bin 多大都不会撞字符串上限），
-    // index 是小 JSON。manifest.vectors 记 count/byteLength 供导入端校验。
-    let vectorsMeta: { count: number; byteLength: number } | undefined;
+    // 流式写入的向量已经有 bin 和 index。持有完整向量载荷的调用方在此写入相同布局。
+    let vectorsMeta = options.prewrittenVectors;
     if (options.vectors) {
+        if (vectorsMeta) throw new Error('记忆向量重复打包');
         // embedding 浮点字节近似随机数据，DEFLATE 几乎压不小，却会在手机上消耗大量 CPU/内存。
         // 直接 STORE 保持字节无损，索引和其它 JSON 仍走外层压缩。
         zip.file(VECTOR_BIN_FILE, options.vectors.bin, { compression: 'STORE' });
@@ -329,30 +333,38 @@ export async function writeV2Backup(
 }
 
 export interface AssembleV2Options {
+    onVectorVerifyProgress?: (done: number, total: number) => void;
     /** React 端传让出主线程的函数；测试端可不传 */
     onYield?: () => Promise<void>;
     /** 进度回调：当前字段、已处理字段序号、字段总数 */
     onShardProgress?: (field: string, fieldIndex: number, fieldTotal: number) => void;
     /** 每读出一个数组字段都过一遍（写库前校验时一次，真正用到时再一次），可就地改写；抛错即中止 */
     onFieldRead?: (field: string, rows: any[]) => Promise<void> | void;
+    /** 指定钩子使用的字段，其余字段可以直接逐页消费。 */
+    onFieldReadFor?: string;
 }
 
-const pendingFields = new WeakMap<object, { field: string; read: () => Promise<any[]> }>();
+interface PendingField {
+    field: string;
+    read: () => Promise<any[]>;
+    pages?: () => AsyncIterable<any[]>;
+}
+const pendingFields = new WeakMap<object, PendingField>();
 
 // 占位只有 length 能读（清单里的条数），够回答「有没有这个字段」「有多少条」；
 // 读内容直接抛错，漏接的使用点不会把它当成空数组写库。
-const createPendingField = (field: string, count: number, read: () => Promise<any[]>): any[] => {
+const createPendingField = (field: string, count: number, read: PendingField['read'], pages?: PendingField['pages']): any[] => {
     const fail = (): never => { throw new Error(`备份字段 ${field} 尚未读入`); };
     const placeholder = new Proxy<any[]>([], {
         get: (_target, key) => (key === 'length' ? count : key === 'then' ? undefined : fail()),
         ownKeys: fail,
     });
-    pendingFields.set(placeholder, { field, read });
+    pendingFields.set(placeholder, { field, read, pages });
     return placeholder;
 };
 
 /** value 是还没读入的分片字段时，返回它的字段名和读取函数；否则返回 undefined。 */
-export const pendingBackupField = (value: unknown): { field: string; read: () => Promise<any[]> } | undefined => (
+export const pendingBackupField = (value: unknown): PendingField | undefined => (
     value !== null && typeof value === 'object' ? pendingFields.get(value) : undefined
 );
 
@@ -432,10 +444,9 @@ async function openV2Backup(
     // 校验那一遍发生在写库前，「数据未改动」成立；之后同一批读取函数在写库途中被调用，改说另一句。
     let aborted = '已中止导入（数据未改动）。';
 
-    // 逐片拼回一个字段的完整数组；parse 完一片即释放该片字符串；组装后条数必须等于 manifest count
-    const readField = async (field: string): Promise<any[]> => {
+    async function* readPages(field: string): AsyncGenerator<any[]> {
         const { parts, count } = stores[field];
-        const arr: any[] = [];
+        let total = 0;
         for (let p = 0; p < parts; p++) {
             const name = shardFileName(field, p);
             let str = await zip.file(name)!.async('string');
@@ -449,15 +460,24 @@ async function openV2Backup(
             if (!Array.isArray(chunk)) {
                 throw new Error(`损坏的备份包：${name} 不是数组，${aborted}`);
             }
-            for (const item of chunk) arr.push(item);
+            total += chunk.length;
+            yield chunk;
             if (options.onYield) await options.onYield();
         }
-        if (arr.length !== count) {
+        if (total !== count) {
             throw new Error(
-                `损坏的备份包：${field} 实际拼出 ${arr.length} 条、manifest 声明 ${count} 条，对不上，${aborted}`,
+                `损坏的备份包：${field} 实际拼出 ${total} 条、manifest 声明 ${count} 条，对不上，${aborted}`,
             );
         }
-        await options.onFieldRead?.(field, arr);
+    }
+    const needsHook = (field: string) => !!options.onFieldRead && (!options.onFieldReadFor || options.onFieldReadFor === field);
+    const streamGraph = (field: string) => (field === 'memoryNodes' || field === 'memoryLinks') && !needsHook(field);
+    const readField = async (field: string): Promise<any[]> => {
+        const arr: any[] = [];
+        for await (const chunk of readPages(field)) {
+            for (const item of chunk) arr.push(item);
+        }
+        if (needsHook(field)) await options.onFieldRead!(field, arr);
         return arr;
     };
 
@@ -505,18 +525,32 @@ async function openV2Backup(
             }
             return { memoryId: e.memoryId, charId: e.charId, dimensions: e.dimensions, model: e.model, vector };
         });
-        await options.onFieldRead?.('memoryVectors', vectors);
+        if (needsHook('memoryVectors')) await options.onFieldRead!('memoryVectors', vectors);
         return vectors;
     };
 
     // 先把每个字段完整读一遍、验完就丢：CRC、解析、条数的问题都在写库前暴露，期间内存里只有一个字段。
     for (let fi = 0; fi < fields.length; fi++) {
-        await readField(fields[fi]);
-        options.onShardProgress?.(fields[fi], fi, fields.length);
+        const field = fields[fi];
+        if (streamGraph(field)) {
+            for await (const _page of readPages(field)) { /* validate every shard before the first database write */ }
+        } else {
+            await readField(field);
+        }
+        options.onShardProgress?.(field, fi, fields.length);
     }
     const vectorsMeta = manifest.vectors;
+    const idxEntry = vectorsMeta && zip.file(VECTOR_INDEX_FILE);
+    const binEntry = vectorsMeta && zip.file(VECTOR_BIN_FILE);
+    let pages: (() => AsyncGenerator<any[]>) | undefined;
     if (vectorsMeta) {
-        await readVectors(vectorsMeta);
+        if (idxEntry?.pagedBlob && binEntry?.pagedBlob && !needsHook('memoryVectors')) {
+            const { validateVectorPages, readVectorPages } = await import('./backupVectorPages');
+            const index = await idxEntry.pagedBlob();
+            const bin = await binEntry.pagedBlob(options.onVectorVerifyProgress);
+            await validateVectorPages(index, bin, vectorsMeta);
+            pages = () => readVectorPages(index, bin, vectorsMeta);
+        } else await readVectors(vectorsMeta);
         options.onShardProgress?.('memoryVectors', fields.length, fields.length + 1);
     }
 
@@ -524,9 +558,15 @@ async function openV2Backup(
 
     // 没有分片的字段就是空数组，不用占位。
     for (const field of fields) {
-        data[field] = stores[field].parts > 0 ? createPendingField(field, stores[field].count, () => readField(field)) : [];
+        data[field] = stores[field].parts > 0 ? createPendingField(field, stores[field].count, () => readField(field),
+            streamGraph(field) ? () => readPages(field) : undefined) : [];
     }
-    if (vectorsMeta) data.memoryVectors = createPendingField('memoryVectors', vectorsMeta.count, () => readVectors(vectorsMeta));
+    if (vectorsMeta) data.memoryVectors = createPendingField('memoryVectors', vectorsMeta.count, async () => {
+        if (!pages) return readVectors(vectorsMeta);
+        const rows: any[] = [];
+        for await (const batch of pages()) for (const row of batch) rows.push(row);
+        return rows;
+    }, pages);
 
     return data;
 }
@@ -551,7 +591,9 @@ export async function openLegacyBackup(zip: ZipFileReader, options: AssembleV2Op
     if (!dataFile) throw new Error('损坏的备份包: 缺少 data.json');
     const data = JSON.parse(await dataFile.async('string'));
     if (data && typeof data === 'object') {
-        for (const [field, rows] of Object.entries(data)) if (Array.isArray(rows)) await options.onFieldRead?.(field, rows);
+        for (const [field, rows] of Object.entries(data)) {
+            if (Array.isArray(rows) && (!options.onFieldReadFor || options.onFieldReadFor === field)) await options.onFieldRead?.(field, rows);
+        }
     }
     return data;
 }

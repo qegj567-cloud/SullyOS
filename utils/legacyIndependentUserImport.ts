@@ -1,12 +1,15 @@
+import { openBackupArchiveWriter, type BackupArchiveFile } from './backupArchiveWriter';
+import { openBackupZip, type BackupZipReader } from './backupZipReader';
 import { HELP_HISTORY_KEY, helpTextHistory } from './sullyHelpBackup';
 import type { FullBackupData } from '../types';
 import { blobToDataUrl } from './blobRef';
 import { readBlobsIndex } from './backupBlobs';
-import { createDamagedPictureGuard, loadAllBackupFields } from './backupFormat';
+import { createDamagedPictureGuard, loadAllBackupFields, pendingBackupField } from './backupFormat';
 import { restoreVoiceMessageBlobs } from './voiceMessageBackup';
 import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { canMigrateLocalKey } from './independentUserImport';
-import { importUserSpaces, type ImportUserSpacesOptions } from './userSpaceBackup';
+import { validatedProgressEntries } from './memoryPalace/backupProgress';
+import { importUserSpaces, writeSpaceVectorPage, type ImportUserSpacesOptions } from './userSpaceBackup';
 import { STORY_THEATER_APPEARANCE_STORAGE_KEY } from './storyTheaterBackup';
 import { USAGE_REMINDER_KEY } from './usageReminder';
 import { restoreDecorationMedia } from './decorationMediaBackup';
@@ -36,7 +39,12 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     if (data.collaborationBackupMode === 'media_only' || !Array.isArray(data.characters)) {
         throw new Error('独立用户迁入需要整合或文字备份，媒体补图包不包含完整存档');
     }
-    // 迁入要给整份存档重新编号，各表得同时在手：分片字段在这里全部读进来。
+    const paged = new Map<string, () => AsyncIterable<any[]>>();
+    data = { ...data };
+    for (const field of ['memoryNodes', 'memoryLinks', 'memoryVectors'] as const) {
+        const pages = pendingBackupField(data[field])?.pages;
+        if (pages) { paged.set(tableFields[field]!, pages); delete data[field]; }
+    }
     await loadAllBackupFields(data);
     const files = new Map<string, string | Uint8Array>();
     let binaryCount = 0;
@@ -144,6 +152,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     for (const field of ['vrPostOffice', 'vrSignal', 'worldHomeLocal', 'home3DLocal', 'desktopSkinLocal', 'memoryPalaceFlags', 'eventNotifFlags'] as const) {
         for (const [key, value] of Object.entries(data[field] || {})) if (typeof value === 'string') put(key, value);
     }
+    for (const [key, value] of validatedProgressEntries(data.memoryPalaceProgress)) put(key, value);
     for (const [key, value] of Object.entries(data.beautyPreferences?.values || {})) put(key, value, typeof value !== 'string');
     const localFields: Partial<Record<keyof FullBackupData, string>> = {
         theme: 'os_theme', scheduleAppTheme: 'schedule_app_theme', handbookLifestreamDepth: 'handbook_lifestream_depth',
@@ -189,15 +198,36 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         if (bytes.byteLength !== entry.size) throw new Error('备份图片文件不完整');
         blobs.push({ ...entry, path: addBinary(bytes) });
     }
-    files.set('user-spaces.json', JSON.stringify({ format: 'sully-user-spaces', version: 1,
-        mode: data.collaborationBackupMode === 'text_only' ? 'text_only' : 'full',
-        spaces: [{ id: 'default', name: data.userProfile?.name || '独立用户', local: await encode(local), stores }], settings: {}, blobs,
-    }));
-    return importUserSpaces({ file: (path: string) => files.has(path) ? {
-        async: async (type: string) => {
-            const value = files.get(path)!;
-            return type === 'string' ? typeof value === 'string' ? value : new TextDecoder().decode(value)
-                : typeof value === 'string' ? new TextEncoder().encode(value) : value;
-        },
-    } : null }, false, { ...hooks, asNewUsers: true });
+    const staging = paged.size ? await openBackupArchiveWriter({ limitMemoryFallback: true }) : undefined;
+    let staged: BackupArchiveFile | undefined, stagedZip: BackupZipReader | undefined;
+    try {
+        if (staging) {
+            for (const [store, pages] of paged) {
+                const paths: string[] = stores[store] = [];
+                for await (const rows of pages()) {
+                    const path = `spaces/default/${store}.${paths.length}.json`;
+                    if (store === 'memory_vectors') await writeSpaceVectorPage(staging, path, rows);
+                    else await staging.add(path, JSON.stringify(await encode(rows)));
+                    paths.push(path);
+                }
+            }
+            staged = await staging.close();
+            stagedZip = await openBackupZip(staged.blob);
+        }
+        files.set('user-spaces.json', JSON.stringify({ format: 'sully-user-spaces', version: paged.has('memory_vectors') ? 2 : 1,
+            mode: data.collaborationBackupMode === 'text_only' ? 'text_only' : 'full',
+            spaces: [{ id: 'default', name: data.userProfile?.name || '独立用户', local: await encode(local), stores }], settings: {}, blobs,
+        }));
+        return await importUserSpaces({ file: (path: string) => files.has(path) ? {
+            async: async (type: string) => {
+                const value = files.get(path)!;
+                return type === 'string' ? typeof value === 'string' ? value : new TextDecoder().decode(value)
+                    : typeof value === 'string' ? new TextEncoder().encode(value) : value;
+            },
+        } : stagedZip?.file(path) ?? null }, false, { ...hooks, asNewUsers: true });
+    } finally {
+        await stagedZip?.close();
+        if (staged) await staged.dispose();
+        else await staging?.abort();
+    }
 }

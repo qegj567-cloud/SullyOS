@@ -36,7 +36,8 @@ import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } 
 import type { VRSARActivity } from '../types';
 import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
 import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
-import { DB } from '../utils/db';
+import { DB, openDB } from '../utils/db';
+import { memoryGraphStores, openBackupReadSnapshot } from '../utils/backupReadSnapshot';
 import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
 import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../utils/samplingParamCompat';
@@ -58,9 +59,9 @@ import type { BackupZipReader } from '../utils/backupZipReader';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
-import { encodeVectorsForBackupChunked, invalidateVectorCompactScan } from '../utils/memoryPalace/db';
-import { createBackupArchive } from '../utils/backupArchive';
-import { streamBackupArrayStore } from '../utils/backupStoreStreaming';
+import { invalidateVectorCompactScan } from '../utils/memoryPalace/db';
+import { createBackupArchive, releaseBackupBlob } from '../utils/backupArchive';
+import { streamBackupArrayStore, streamBackupVectors } from '../utils/backupStoreStreaming';
 import { VRScheduler, type VRSessionOutcome } from '../utils/vrWorld/scheduler';
 import { runVRSession } from '../utils/vrWorld/runSession';
 import { allowsAutomaticVR } from '../utils/vrWorld/participation';
@@ -149,6 +150,7 @@ import { isBenignApplicationConsoleMessage } from '../utils/applicationConsole';
 
 import { initLocalStorageMirror, snapshotLocalStorageMirror } from '../utils/lsMirror';
 import { setReliableMemoryPalaceHighWaterMark } from '../utils/memoryPalace/highWaterMark';
+import { collectMemoryPalaceProgress, restoreMemoryPalaceProgress } from '../utils/memoryPalace/backupProgress';
 import { cleanupInstantPushLegacyData } from '../utils/instantPushLegacyCleanup';
 // 备份用：把存在 localStorage 的本机配置随导出一起带走（键名须与 importFullData 对齐）
 import { exportPostOfficeLocal } from '../utils/vrWorld/postOffice';
@@ -3284,7 +3286,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const filename = `Sully_Backup_${mode}_${Date.now()}.zip`;
           const result = await uploadBackup(cloudBackupConfig, blob, filename, (pct) => {
               setSysOperation(prev => ({ ...prev, message: `上传中 ${pct}%...`, progress: 50 + pct * 0.45 }));
-          });
+          }).finally(() => releaseBackupBlob(blob));
 
           if (!result.ok) {
               throw new Error(result.message);
@@ -4194,9 +4196,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const exportSystem = async (
       mode: 'text_only' | 'media_only' | 'full',
       exportOptions: BackupExportOptions = {},
-  ): Promise<Blob> => {
+  ): Promise<Blob> => withScreenAwake(async () => {
       // 单用户导出的中断留痕：正常结束、报错结束都在 finally 删掉，只有闪退、被系统杀掉时留下（utils/taskTrace.ts）。
       let exportTrace: StepTraceWriter | undefined;
+      let archive: ReturnType<typeof createBackupArchive> | undefined;
+      let graphSnapshot: ReturnType<typeof openBackupReadSnapshot> | undefined;
       try {
           setSysOperation({ status: 'processing', message: '正在初始化打包引擎...', progress: 0 });
           // 文件导出由用户选择是否带连接；个人云备份显式要求完整恢复配置。
@@ -4204,16 +4208,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           if (listUserSpaces().length > 1) {
               const { exportUserSpaces } = await import('../utils/userSpaceBackup');
-              const result = await withScreenAwake(() => exportUserSpaces(mode, exportOptions.userScope || 'current', message => setSysOperation({ status: 'processing', message, progress: 30 }), includeBackendConnection, items => {
+              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', message => setSysOperation({ status: 'processing', message, progress: 30 }), includeBackendConnection, items => {
                   exportOptions.onMissingAssets?.(items);
                   if (items.length) addToast(missingBackupAssetsSummary(items), 'info');
-              }));
+              }, exportOptions.signal);
               setSysOperation({ status: 'idle', message: '', progress: 0 });
               return result;
           }
           exportTrace = startStepTrace('singleExport', { 导出样式: ({ full: '整合备份', text_only: '纯文字备份', media_only: '媒体与美化素材' } as const)[mode] ?? mode });
           exportTrace.step('读取外观与设置');
-          const zip = createBackupArchive();
+          const zip = archive = createBackupArchive(exportOptions.signal);
           const assetsFolder = zip.folder("assets");
           let assetCount = 0;
           let malformedImageCount = 0;
@@ -4443,6 +4447,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               pushVapid: (mode === 'text_only' || mode === 'full') ? (() => { try { const s = localStorage.getItem('push_vapid_v1'); return s ? JSON.parse(s) : undefined; } catch { return undefined; } })() : undefined,
 
 
+              memoryPalaceProgress: mode === 'text_only' || mode === 'full' ? collectMemoryPalaceProgress() : undefined,
               // Memory Palace 水位线
               memoryPalaceHighWaterMarks: (mode === 'text_only' || mode === 'full') ? (() => {
                   const hwm: Record<string, number> = {};
@@ -4771,7 +4776,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const prewrittenStores: BackupManifest['stores'] = {};
           const stickerLinks = legacyStickerLinks(await DB.getEmojis());
           // Vectors retain the existing binary format, read one record at a time.
-          let vectorPayload: Awaited<ReturnType<typeof encodeVectorsForBackupChunked>> | undefined;
+          let prewrittenVectors: BackupManifest['vectors'];
           // Only voice Blobs reachable from the exported Live2D settings are portable.
           // Orphaned/cancelled companion generations must not silently bloat a backup.
           const companionVoiceAssetIdsForBackup = new Set<string>();
@@ -4786,9 +4791,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   progress: (currentStep / totalSteps) * 100
               });
 
+              if (storeName === 'memory_nodes') graphSnapshot = openBackupReadSnapshot(await openDB(), memoryGraphStores);
               if (storeName === 'memory_vectors') {
-                  vectorPayload = await encodeVectorsForBackupChunked(async (onBatch) => {
-                      await DB.streamRawStoreData(storeName, item => onBatch([item]));
+                  prewrittenVectors = await streamBackupVectors(zip, exportOptions.signal, graphSnapshot?.scan, rows => {
+                      setSysOperation({ status: 'processing', message: `正在打包 memory_vectors（已读取 ${rows} 条）`, progress: currentStep / totalSteps * 100 });
                   });
                   await new Promise(resolve => setTimeout(resolve, 0));
                   continue;
@@ -4799,6 +4805,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
+                      scan: graphSnapshot?.scan,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
                           exportTrace?.step(traceStep, index + 1, undefined, '条');
@@ -4867,6 +4874,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           return processObject(item, `${storeName}[${index}]`);
                       },
                   });
+                  if (storeName === 'memory_links') {
+                      await graphSnapshot?.close();
+                      graphSnapshot = undefined;
+                  }
                   // mediaAssets starts as [] in metadata; don't serialize it twice.
                   delete (backupData as Record<string, unknown>)[field];
                   if (storeName === 'characters' && mode !== 'text_only') {
@@ -4917,14 +4928,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   mode,
                   createdAt: Date.now(),
                   assetCount,
-                  vectors: vectorPayload,
+                  prewrittenVectors,
                   prewrittenStores,
                   onYield: () => new Promise<void>(r => setTimeout(r, 0)),
                   onSerialized: collectSerialized,
               },
           );
 
-          vectorPayload = undefined; // archive now owns a Blob snapshot of the binary vectors
           assetDedupMap.clear(); // release old base64 dedup keys before compression
 
           // v3 blob 旁路收尾：被引用令牌的 Blob 直写 blobs/<id>（原文件字节，全程不经
@@ -4965,7 +4975,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               (metadata) => {
                   const p = metadata.percent;
                   exportTrace?.step('压缩', Math.floor(p), 100, '%');
-                  if (p - lastReportedPercent >= 5 || p >= 99) {
+                  if (p - lastReportedPercent >= 5 || (p >= 99 && lastReportedPercent < 99)) {
                       lastReportedPercent = p;
                       setSysOperation({
                           status: 'processing',
@@ -4987,13 +4997,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       } catch (e: any) {
           const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
+          if (exportOptions.signal?.aborted) {
+              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              throw exportOptions.signal.reason;
+          }
           console.error("Export Failed", e ?? errMsg);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
           throw new Error("导出失败: " + errMsg, e != null ? { cause: e } : undefined);
       } finally {
+          await graphSnapshot?.close().catch(() => undefined);
+          await archive?.abort();
           exportTrace?.clear();
       }
-  };
+  });
 
   const importSystem = (
       fileOrJson: File | string,
@@ -5124,6 +5140,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 旧格式三代都从这里进：v2/v3 的分片字段先是占位、写库用到时才读，v1 的 data.json 整个读入。
                   // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
                   data = await openLegacyBackup(loadedZip, {
+                      onVectorVerifyProgress: (done, total) => {
+                          showImportProgress('parsing', '正在校验记忆向量…', 29, {
+                              current: `已检查 ${Math.ceil(done / 1048576)} / ${Math.ceil(total / 1048576)} MiB`,
+                          });
+                      },
                       onYield: () => new Promise<void>(r => setTimeout(r, 0)),
                       onShardProgress: (field, idx, total) => {
                           showImportProgress('parsing', '正在解析备份分片...',
@@ -5132,6 +5153,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       },
                       // 收藏语音的字节在 JSON 之外：assets 每次读出都把标记换回 Blob。
                       // 校验阶段就会读一遍，缺文件或被截断在写库前中止。
+                      onFieldReadFor: 'assets',
                       onFieldRead: async (field, rows) => {
                           if (field === 'assets') {
                               await restoreVoiceMessageBlobs(rows, async path => loadedZip.file(path)?.async('uint8array') ?? null);
@@ -5375,6 +5397,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Restore 推送凭据 (VAPID)
           if (data.pushVapid) localStorage.setItem('push_vapid_v1', JSON.stringify(data.pushVapid));
 
+
+          if (replacesPrimaryHistory) restoreMemoryPalaceProgress(data.memoryPalaceProgress);
 
           // Restore Memory Palace 水位线（同时落盘 localStorage 与 IndexedDB 镜像）
           if (data.memoryPalaceHighWaterMarks) {

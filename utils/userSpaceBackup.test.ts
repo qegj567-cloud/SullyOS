@@ -465,6 +465,15 @@ it('text backup preserves vector types while stripping nested image strings', as
         assets: [{ id: 'nested', data: JSON.stringify({ image: 'data:image/png;base64,eA==', text: 'keep' }) }],
     });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    expect(manifest.version).toBe(2);
+    const sidecar = manifest.spaces[0].stores.memory_vectors[0] + '.bin';
+    const original = await zip.file(sidecar)!.async('uint8array');
+    zip.file(sidecar, original.subarray(0, original.length - 1));
+    const beforeWrite = vi.fn();
+    await expect(importUserSpaces(zip, false, { onBeforeWrite: beforeWrite })).rejects.toThrow(/向量/);
+    expect(beforeWrite).not.toHaveBeenCalled();
+    zip.file(sidecar, original);
     await importUserSpaces(zip);
     expect((await readSpaceStore(await openSpaceDB('default'), 'memory_vectors'))[0].vector).toEqual(new Float32Array([0.25, 0.5]));
     expect(JSON.parse(await DB.getAssetRaw('nested'))).toEqual({ image: '', text: 'keep' });
