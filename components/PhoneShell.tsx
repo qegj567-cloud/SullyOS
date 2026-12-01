@@ -13,6 +13,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense 
 import { IMPORT_IN_PROGRESS_KEY, useOS } from '../context/OSContext';
 import { importPhaseLabel, type ImportProgressMarker } from '../utils/backupImportPolicy';
 import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
+import CustomAppCrashNotice from './customApps/CustomAppCrashNotice';
 import StatusBar from './os/StatusBar';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
@@ -70,6 +71,7 @@ const HotNewsApp = lazyApp(() => import('../apps/HotNewsApp'));
 const VRWorldApp = lazyApp(() => import('../apps/VRWorldApp'));
 const WorldHomeApp = lazyApp(() => import('../apps/WorldHomeApp'));
 const CharCreatorDevApp = lazyApp(() => import('../apps/CharCreatorDevApp'));
+const CustomAppRunner = lazyApp(() => import('../apps/CustomAppRunner'));
 const SpecialMomentsApp = lazyApp(() => import('./ValentineEvent').then(m => ({ default: m.SpecialMomentsApp })));
 
 // 仅供「桌面稳定后的空闲串行预热」。严格 await 前一个再取下一个，且任何用户操作都会停止队列。
@@ -103,7 +105,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Guidebook]: GuidebookApp, [AppID.LifeSim]: LifeSimApp, [AppID.MemoryPalace]: MemoryPalaceApp,
   [AppID.Handbook]: HandbookApp, [AppID.QQBridge]: QQBridge, [AppID.HotNews]: HotNewsApp,
   [AppID.VRWorld]: VRWorldApp, [AppID.CharCreatorDev]: CharCreatorDevApp, [AppID.SpecialMoments]: SpecialMomentsApp,
-  [AppID.WorldHome]: WorldHomeApp,
+  [AppID.WorldHome]: WorldHomeApp, [AppID.CustomApp]: CustomAppRunner,
 };
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
@@ -482,7 +484,7 @@ const AppEnterStage: React.FC<{
 };
 
 const PhoneShell: React.FC = () => {
-  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation } = useOS();
+  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId } = useOS();
   const useIOSStandaloneLayout = isIOSStandaloneWebApp();
   const reducedBlur = useReducedBlur();
   const deploymentNotice = useDeploymentNotice();
@@ -1022,6 +1024,7 @@ const PhoneShell: React.FC = () => {
       case AppID.VRWorld: return <VRWorldApp />;
       case AppID.WorldHome: return <WorldHomeApp />;
       case AppID.CharCreatorDev: return <CharCreatorDevApp />;
+      case AppID.CustomApp: return <CustomAppRunner />;
       case AppID.Launcher:
       default: return <Launcher />;
     }
@@ -1032,6 +1035,8 @@ const PhoneShell: React.FC = () => {
   // 自理名单见 utils/safeAreaApps.ts（迁移一个 App = 把它加进名单 + 顶栏用 --chrome-top 自己让位）。
   // TODO(safe-area-A): 把剩余「未迁移」App 逐个改为自理安全区后，移除外壳这层兜底，实现全屏无色条。
   const shellPadsSafeArea = shellHandlesSafeArea(activeApp);
+  // 从一个自定义 App 切到另一个时 activeApp 不变，把标识拼进 key 让运行页整页重新挂载。
+  const appStageKey = activeApp === AppID.CustomApp ? `${activeApp}:${activeCustomAppId ?? ''}` : activeApp;
   const activeCharacter = characters.find(c => c.id === activeCharacterId);
   const hasCustomChatChromeCss = Boolean(
     theme.chatChromeCustomCss ||
@@ -1091,14 +1096,14 @@ const PhoneShell: React.FC = () => {
           <FirstUseGuide blocked={startupNoticesBlocked || showImportRecoveryPrompt} />
           {/* App Container */}
           <div className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout ? undefined : 'layout style paint' }}>
-            <AppErrorBoundary onCloseApp={closeApp} resetKey={`${activeApp}:${activeCharacterId || 'none'}`}>
+            <AppErrorBoundary onCloseApp={closeApp} resetKey={`${appStageKey}:${activeCharacterId || 'none'}`}>
               <Suspense fallback={<AppLoadingFallback key={activeApp} onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false} />}>
                 {/* 统一「淡入」过渡：每次切换 App 时 key 变化 → 重新挂载并淡入，
                     让所有 App 都像个人档案那样「渐变进去」，而非瞬间咚一下。
                     关键：只动 opacity、不做 scale/translate —— 否则会把整棵（常含大量头像图片的）
                     App 子树栅格化进 transform 图层，角色列表类 App 首帧会卡顿一下（停顿一秒）。
                     时长也压短，进重 App 时不至于多等。 */}
-                <AppEnterStage key={activeApp} appId={activeApp} onSettled={setSettledApp}>
+                <AppEnterStage key={appStageKey} appId={activeApp} onSettled={setSettledApp}>
                   {renderApp()}
                 </AppEnterStage>
               </Suspense>
@@ -1198,6 +1203,9 @@ const PhoneShell: React.FC = () => {
 
        {/* 上次恢复跳过了备份包里已损坏的素材：重启后在这里提示一次 */}
        <RestoreDamagedAssetsStartupNotice blocked={startupNoticesBlocked || showImportRecoveryPrompt} />
+
+       {/* 上次有自定义 App 没正常退出：排在导入恢复和新手引导之后提示一次 */}
+       <CustomAppCrashNotice blocked={beforeUpdateBlocked} />
 
        {/* 版本公告队列：解锁后一次性出现 */}
        {!beforeUpdateBlocked && showUpdateNotification && (

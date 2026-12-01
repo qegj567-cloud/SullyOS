@@ -125,6 +125,8 @@ describe('纯函数', () => {
         expect(out).toContain('vrworld');
         expect(out).toContain('custom_app_1');
         expect(ALWAYS_OPEN_APP_IDS.has('world_home')).toBe(true);
+        // 自定义 App 的运行页（docs/custom-apps.md「桌面图标」）不在角色可锁的名单里
+        expect(ALWAYS_OPEN_APP_IDS.has('custom_app')).toBe(true);
     });
 });
 

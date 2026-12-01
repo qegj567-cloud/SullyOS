@@ -548,6 +548,10 @@ interface OSContextType {
   dateAutoStartCharId: string | null;
   openDateWithChar: (charId: string) => void;
   consumeDateAutoStart: () => void;
+
+  // 自定义 App（docs/custom-apps.md）：运行页按这个标识取包；不是自定义 App 时为 null 或上一次打开的那个
+  activeCustomAppId: string | null;
+  openCustomApp: (id: string) => void;
 }
 
 const PREVIOUS_DEFAULT_WALLPAPER = [
@@ -1071,6 +1075,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   suspendedDateRef.current = suspendedDate;
   // 聊天「见面」按钮 → 见面：记录目标角色，DateApp 挂载后消费一次并自动进入见面
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
+  const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
 
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
       if (!Capacitor.isNativePlatform()) return;
@@ -5777,6 +5782,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setActiveApp(AppID.Date);
   };
   const consumeDateAutoStart = () => setDateAutoStartCharId(null);
+  const openCustomApp = (id: string) => {
+    setActiveCustomAppId(id);
+    openApp(AppID.CustomApp);
+  };
   const unlock = () => setIsLocked(false);
 
   const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
@@ -5925,7 +5934,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     takeSuspendedDate,
     dateAutoStartCharId,
     openDateWithChar,
-    consumeDateAutoStart
+    consumeDateAutoStart,
+    activeCustomAppId,
+    openCustomApp,
   };
 
   return (

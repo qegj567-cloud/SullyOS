@@ -68,15 +68,12 @@ function boot(workerSource: string) {
 
   let pingCount = 0;
   let lastPongAt = now();
-  let responsive = true;
-  const setResponsive = (ok: boolean) => {
-    if (ok === responsive) return;
-    responsive = ok;
-    toHost({ t: 'responsive', ok });
-  };
+  // 收到过这个 Worker 的任何消息，就说明脚本跑起来了。
+  let started = false;
 
   app.onmessage = (event: MessageEvent) => {
     if (stopped) return;
+    started = true;
     if (overRate()) {
       stop('message-rate');
       return;
@@ -96,10 +93,7 @@ function boot(workerSource: string) {
         break;
       }
       case 'pong':
-        if (typeof message.n === 'number') {
-          lastPongAt = now();
-          setResponsive(true);
-        }
+        if (typeof message.n === 'number') lastPongAt = now();
         break;
       case 'log': {
         const { level, text } = message;
@@ -112,7 +106,7 @@ function boot(workerSource: string) {
         break;
     }
   };
-  // 脚本加载失败、顶层抛错和之后没接住的异常都走这里，只记日志；也计入频率，免得 App 靠反复抛错刷屏。
+  // 脚本加载失败、顶层抛错和之后没接住的异常都走这里，记日志；也计入频率，免得 App 靠反复抛错刷屏。
   app.onerror = (event: ErrorEvent) => {
     if (stopped) return;
     if (overRate()) {
@@ -120,6 +114,9 @@ function boot(workerSource: string) {
       return;
     }
     toHost({ t: 'log', level: 'error', text: String(event.message || 'worker error').slice(0, LOG_MAX_LENGTH) });
+    // 还没收到过任何消息就报错，说明整段脚本没跑起来（多半是 app.js 有语法错误），运行库也不在，
+    // 不会再有人回心跳；直接按启动失败停掉，不让用户干等到超时。运行库起来后 App 抛的错由运行库接住，不走这里。
+    if (!started) stop('worker-error');
   };
 
   let lastTickAt = now();
@@ -130,8 +127,13 @@ function boot(workerSource: string) {
     if (time - lastTickAt > HEARTBEAT_INTERVAL_MS * 2) lastPongAt = time;
     lastTickAt = time;
     pingCount += 1;
+    // 超时没回心跳就直接停，不等用户决定：卡死的 App 要么在空转耗电，要么在疯涨内存，
+    // 等用户点按钮的这段时间可能就把页面撑崩了；能卡住这么久的 App 本身也算坏了。
+    if (time - lastPongAt > HEARTBEAT_TIMEOUT_MS) {
+      stop('unresponsive');
+      return;
+    }
     toWorker({ t: 'ping', n: pingCount });
-    setResponsive(now() - lastPongAt <= HEARTBEAT_TIMEOUT_MS);
   }, HEARTBEAT_INTERVAL_MS);
 }
 

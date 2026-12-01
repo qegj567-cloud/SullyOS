@@ -227,6 +227,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - canary 通道系列状态键（`sullyos_release_channel`、`sullyos_channel_arrival` 及 `sullyos_canary_*`，见 `utils/releaseChannel.ts` 的 `isCanaryDeviceStorageKey`）属于设备状态：各用户空间共用，但不进备份、恢复时也不改写当前设备的通道选择。备份包头用 `releaseChannel` / `canaryOnly` 记录来源通道，正式版恢复时在写库前执行二次确认或破坏性改动拦截（`utils/backupImportPolicy.ts`），由 `canaryBackupGate.test.ts` 钉住。
   - 记忆向量开机扫描的完成记录 `mp_vector_compact_scan_v1`（见 `utils/memoryPalace/db.ts`）属于设备状态：它只说明这台设备上这个用户空间的向量表近期完整扫过一遍。恢复或导入开始写库时所有空间的记录一并作废，7 天后也会自动过期。`vectorCompactScan.test.ts` 钉住。
   - 应用内锁当前的锁 `os_app_locks_v1`（见 [`app-lock.md`](./app-lock.md)）属于设备状态：锁最长 24 小时，恢复到别的设备或别的时刻都没有意义。多用户导出由 `privateLocalExcluded` 排除，恢复时也不改写本机正在生效的锁；单用户导出本来就只带白名单。同一功能的可锁名单 `os_app_lock_settings_v1` 是普通设置，多用户备份默认带上，单用户备份走 `appLockSettings` 字段。`appLockBackup.test.ts` 钉住。
+  - 自定义 App 的「运行中」标记 `sullyos_notice_custom_app_running_v1`（见 `utils/customApps/running.ts` 和 [`custom-apps.md`](./custom-apps.md)）属于设备状态：它记的是这台设备上次有没有正常退出。`sullyos_notice_` 前缀让各用户空间共用、不随迁入独立用户带走，多用户导出由 `privateLocalExcluded` 排除。`customApps/running.test.ts` 钉住。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 
 ### 临时文件

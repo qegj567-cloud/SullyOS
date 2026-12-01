@@ -50,11 +50,9 @@ export type HostToRenderer =
   | HostCallResult;
 
 // ---- 渲染器 → 主应用（经 MessagePort）----
-export type CustomAppStopReason = 'node-limit' | 'message-rate' | 'worker-error';
+export type CustomAppStopReason = 'node-limit' | 'message-rate' | 'worker-error' | 'unresponsive';
 export type RendererToHost =
   | { t: 'call'; n: number; method: string; args: unknown[] }
-  /** 心跳结果变化时发一次。 */
-  | { t: 'responsive'; ok: boolean }
   /** 渲染器已经自行终止 Worker。 */
   | { t: 'stopped'; reason: CustomAppStopReason }
   | { t: 'log'; level: 'log' | 'warn' | 'error'; text: string };

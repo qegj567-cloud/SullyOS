@@ -38,6 +38,7 @@ export const DEFAULT_APP_LOCK_SETTINGS: AppLockSettings = { apps: [], chat: fals
 export const ALWAYS_OPEN_APP_IDS: ReadonlySet<string> = new Set<string>([
     AppID.Launcher, AppID.Settings, AppID.FAQ, AppID.Chat,
     AppID.ThemeMaker, AppID.Browser, AppID.Handbook, AppID.QQBridge, AppID.CharCreatorDev, AppID.WorldHome,
+    AppID.CustomApp,
 ]);
 
 export interface LockableApp { id: string; name: string }
