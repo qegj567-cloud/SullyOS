@@ -118,8 +118,14 @@ export async function writeCharacterSafetySnapshotNow(
   spaceId: string,
   character: CharacterProfile,
   now = Date.now(),
+  replaceSlots = false,
 ): Promise<SafetySlot | null> {
   if (!spaceId || !character?.id) return null;
+  if (replaceSlots) {
+    const key = metaKey(spaceId, character.id);
+    const pending = pendingWrites.get(key);
+    if (pending) { clearTimeout(pending.timer); pendingWrites.delete(key); }
+  }
   try {
     const db = await openSafetyDB();
     const cleaned = structuredClone(stripRuntimeFields(character));
@@ -134,7 +140,11 @@ export async function writeCharacterSafetySnapshotNow(
       getReq.onsuccess = () => {
         const prev = getReq.result as SafetyMetaRow | undefined;
         let nextMeta: SafetyMetaRow;
-        if (!prev) {
+        if (replaceSlots) {
+          snapStore.delete(snapshotKey(spaceId, cleaned.id, 1));
+          snapStore.delete(snapshotKey(spaceId, cleaned.id, 2));
+        }
+        if (!prev || replaceSlots) {
           // 首次落盘写 0 号槽，并把后续活动槽拨到 1 号槽：哪怕几秒后立刻再改，0 号槽也保持静置不被覆盖。
           chosenSlot = 0;
           nextMeta = {
@@ -330,10 +340,15 @@ export async function deleteCharacterSafetySnapshots(spaceId: string, charId: st
 }
 
 /** 删除或整表覆盖某个用户空间的角色表时，清理该空间旧的安全快照。 */
-export async function deleteSpaceSafetySnapshots(spaceId: string): Promise<void> {
+export async function deleteSpaceSafetySnapshots(spaceId: string, keep?: ReadonlySet<string>): Promise<void> {
   if (!spaceId) return;
+  const keepMeta = new Set<string>(), keepSlots = new Set<string>();
+  for (const id of keep ?? []) {
+    keepMeta.add(metaKey(spaceId, id));
+    for (const slot of [0, 1, 2] as const) keepSlots.add(snapshotKey(spaceId, id, slot));
+  }
   for (const [key, item] of pendingWrites.entries()) {
-    if (item.spaceId === spaceId) {
+    if (item.spaceId === spaceId && !keep?.has(item.character.id)) {
       clearTimeout(item.timer);
       pendingWrites.delete(key);
     }
@@ -348,7 +363,8 @@ export async function deleteSpaceSafetySnapshots(spaceId: string): Promise<void>
         cursorReq.onsuccess = () => {
           const cursor = cursorReq.result;
           if (!cursor) return;
-          store.delete(cursor.primaryKey);
+          const retained = storeName === STORE_META ? keepMeta : keepSlots;
+          if (!retained.has(String(cursor.primaryKey))) store.delete(cursor.primaryKey);
           cursor.continue();
         };
       }

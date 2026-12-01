@@ -196,6 +196,13 @@ describe('backupFormat v2 校验档（写库前 abort，DB 未动）', () => {
         await expect(assembleV2Backup(zip, tampered)).rejects.toThrow(/对不上|中止导入/);
     });
 
+    it('拒绝负分片数伪装成空表', async () => {
+        const zip = new FakeZip();
+        const manifest = await writeV2Backup(zip, { messages: [] }, {});
+        manifest.stores.messages = { parts: -1, count: 0 };
+        await expect(assembleV2Backup(zip, manifest)).rejects.toThrow('分片数');
+    });
+
     it('formatVersion 不在支持清单（如未来 v4）→ abort，不拿现有 parser 硬解', async () => {
         const zip = new FakeZip();
         const manifest = await writeV2Backup(zip, { messages: [{ id: 1 }] }, {});

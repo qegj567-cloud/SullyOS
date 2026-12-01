@@ -45,6 +45,7 @@ vi.mock('./backupTempFile', () => ({
 }));
 
 import { openBackupArchiveWriter } from './backupArchiveWriter';
+import { createBackupArchive } from './backupArchive';
 import { openBackupZip } from './backupZipReader';
 
 /**
@@ -118,6 +119,16 @@ describe('写入器有界', () => {
 });
 
 describe('条目顺序加入', () => {
+    it('二进制流写满磁盘时，生产者也结束，删除临时文件并保留配额错误', async () => {
+        temp.failAfterWrites = 1;
+        const archive = createBackupArchive();
+        const block = new Uint8Array(1024 * 1024);
+        await expect(archive.writeStoredStream('vectors.bin', async sink => {
+            for (let i = 0; i < 8; i++) await sink.write(block);
+        })).rejects.toMatchObject({ name: 'QuotaExceededError' });
+        await archive.abort();
+        expect(temp.files.every(file => file.removed)).toBe(true);
+    });
     it('上一项没写完时加下一项直接报错；下一项开始读时上一项已全部落盘', async () => {
         const writer = await openBackupArchiveWriter();
         const first = new CountingBlob([randomBytes(3 * MB)]);

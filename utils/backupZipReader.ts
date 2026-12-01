@@ -13,6 +13,7 @@ import {
     type Entry,
 } from '@zip.js/zip.js';
 import { BackupCorruptError } from './backupFormat';
+import { createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
 
 export interface BackupZipEntry {
     name: string;
@@ -22,6 +23,7 @@ export interface BackupZipEntry {
     async(type: 'string' | 'base64'): Promise<string>;
     async(type: 'uint8array'): Promise<Uint8Array>;
     async(type: 'blob'): Promise<Blob>;
+    pagedBlob?(onBytes?: (done: number, total: number) => void): Promise<Blob>;
 }
 
 export interface BackupZipReader {
@@ -175,10 +177,52 @@ export async function openBackupZip(blob: Blob): Promise<BackupZipReader> {
     }
     // 并发读安全（zip.js 2.8.43）：每次 getData 按自己的偏移新建一条读取流，读取器没有共享游标，超出上限的解压任务在 codec-pool 里排队。
     const files: Record<string, BackupZipEntry> = Object.create(null);
+    const temporary: BackupTempFile[] = [];
+    async function readForPaging(entry: Entry, onBytes?: (done: number, total: number) => void): Promise<Blob> {
+        if (entry.directory) throw new BackupCorruptError('期望文件，实际为目录');
+        const verified = async <T,>(read: Promise<T>): Promise<T> => {
+            try { return await read; }
+            catch (error) { throw asCorrupted(error, `${entry.filename} 读取失败或校验不符`); }
+        };
+        if (entry.compressionMethod === 0 && !entry.encrypted && entry.compressedSize === entry.uncompressedSize) {
+            const header = new DataView(await blob.slice(entry.offset, entry.offset + 30).arrayBuffer());
+            if (header.byteLength !== 30 || header.getUint32(0, true) !== 0x04034b50) throw new BackupCorruptError('ZIP 本地文件头无效');
+            const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+            if (start + entry.uncompressedSize > blob.size) throw new BackupCorruptError('ZIP 条目超出文件末尾');
+            // Validate the entire original entry with zip.js before exposing its zero-copy range.
+            // Yield periodically even when the source is already in the browser disk cache.
+            let last = performance.now();
+            let lastReport = last, checked = 0;
+            onBytes?.(0, entry.uncompressedSize);
+            await verified(entry.getData(new WritableStream<Uint8Array>({ async write(chunk) {
+                checked += chunk.length;
+                if (onBytes && performance.now() - lastReport >= 500) {
+                    onBytes(checked, entry.uncompressedSize);
+                    lastReport = performance.now();
+                }
+                if (performance.now() - last >= 24) { await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
+            } })));
+            onBytes?.(checked, entry.uncompressedSize);
+            return blob.slice(start, start + entry.uncompressedSize);
+        }
+        if (entry.uncompressedSize <= 4 * 1024 * 1024) return verified(entry.getData(new BlobWriter()));
+        if (!await isBackupTempFileSupported()) {
+            if (entry.uncompressedSize > 256 * 1024 * 1024) throw new Error('恢复此大文件需要可用的磁盘临时空间');
+            return verified(entry.getData(new BlobWriter()));
+        }
+        const temp = await createBackupTempFile('download');
+        temporary.push(temp);
+        await verified(entry.getData(await temp.openWritable()));
+        const out = await temp.getFile();
+        if (out.size !== entry.uncompressedSize) throw new BackupCorruptError('解压后的临时文件大小不符');
+        return out;
+    }
     for (const entry of entries) {
         const name = normalizeName(entry.filename, entry.directory);
         // 归一后重名时后者覆盖前者，与 JSZip 逐个 zip.file(name, …) 写入的结果一致。
+        let paged: Promise<Blob> | undefined;
         files[name] = {
+            pagedBlob: onBytes => paged ??= readForPaging(entry, onBytes),
             name,
             dir: entry.directory,
             uncompressedSize: entry.uncompressedSize,
@@ -202,6 +246,6 @@ export async function openBackupZip(blob: Blob): Promise<BackupZipReader> {
                 await again.close().catch(() => {});
             }
         },
-        close: () => reader.close(), // 2.8.43 里是空函数，关闭后再读也正常
+        close: async () => { try { await reader.close(); } finally { await Promise.all(temporary.splice(0).map(temp => temp.remove())); } }, // 2.8.43 里是空函数，关闭后再读也正常
     };
 }
