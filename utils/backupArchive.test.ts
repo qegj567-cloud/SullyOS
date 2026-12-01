@@ -18,7 +18,8 @@ it('跨 1 MiB 输出块保留所有媒体字节，JSON 有压缩，中文路径�
     const bytes = await read.file('assets/测试.bin')!.async('uint8array');
     expect(bytes.length).toBe(2200000);
     expect(bytes[0]).toBe(0);
-    expect(await read.file('assets/base64.bin')!.async('uint8array')).toEqual(bytes);
+    // 2 MB 字节数组用 toEqual 逐元素比要好几秒，满载时会超时
+    expect(Buffer.compare(await read.file('assets/base64.bin')!.async('uint8array'), bytes)).toBe(0);
     expect(await read.file('stores/test.json')!.async('string')).toBe(json);
     expect(progress.at(-1)).toBe(100);
     expect(progress.every((p, i) => !i || p >= progress[i - 1])).toBe(true);
