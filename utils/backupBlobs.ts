@@ -69,15 +69,18 @@ export async function writeBlobsToZip(
         const id = token.startsWith(DEFAULT_PREFIX) ? token.slice(DEFAULT_PREFIX.length) : '';
         if (!ID_CHARSET.test(id)) {
             missing.push(token);
+            opts.onProgress?.(done, list.length);
             continue;
         }
         const blob = await getBlob(token);
         if (!blob) {
             missing.push(token);
+            opts.onProgress?.(done, list.length);
             continue;
         }
         if (zip.fileBlob) zip.fileBlob(blobEntryPath(id), blob, { compression: 'STORE' });
         else zip.file(blobEntryPath(id), new Uint8Array(await blob.arrayBuffer()), { compression: 'STORE' });
+        await zip.flushIfNeeded?.();
         entries.push({ id, type: blob.type || '', size: blob.size });
         opts.onProgress?.(done, list.length);
         if (opts.onYield) await opts.onYield();
@@ -115,8 +118,12 @@ export async function readBlobsIndex(zip: ZipFileReader): Promise<BackupBlobInde
             || !Number.isSafeInteger(e.size) || e.size < 0) {
             throw new Error('损坏的备份包：blobs/index.json 含非法条目，已中止导入（数据未改动）。');
         }
-        if (!zip.file(blobEntryPath(e.id))) {
+        const file = zip.file(blobEntryPath(e.id));
+        if (!file) {
             throw new Error(`损坏的备份包：索引声明了 blobs/${e.id} 但 zip 里没有，已中止导入（数据未改动）。`);
+        }
+        if (file.uncompressedSize !== undefined && file.uncompressedSize !== e.size) {
+            throw new Error(`损坏的备份包：blobs/${e.id} 大小与索引不符，已中止导入（数据未改动）。`);
         }
     }
     return parsed as BackupBlobIndexEntry[];
@@ -125,7 +132,7 @@ export async function readBlobsIndex(zip: ZipFileReader): Promise<BackupBlobInde
 /**
  * 把 blobs/* 逐个还原成带 mime 的 Blob，经 restore 按原令牌 id 写回宿主存储。
  * 单个条目在包里坏了（CRC 不符、解压失败）按缺图处理：不写回、报给 onDamaged、继续下一个，
- * 引用它的令牌在恢复后渲染为空图——一张坏图不该挡住其余数据的恢复。第一次遇到时会先确认
+ * 引用它的令牌在恢复后渲染为空图——一张坏图不该挡住其余数据的恢复。每次遇到时会先确认
  * 备份文件本身还读得到（见 createDamagedPictureGuard），读不到就按读文件失败中止。
  * 其余失败（读文件失败、内存不足、写库失败）直接上抛，调用方应中止整个导入——此时主数据
  * （JSON 分片）尚未写库，已写回的部分 blob 只是暂时的孤儿，由孤儿 GC 收口，不构成数据损坏。
@@ -144,33 +151,54 @@ export async function restoreBlobsFromZip(
     let done = 0;
     let handled = 0;
     const skipDamaged = createDamagedPictureGuard(zip);
-    for (const entry of entries) {
-        handled++;
+    async function read(entry: BackupBlobIndexEntry) {
         const file = zip.file(blobEntryPath(entry.id));
         if (!file) {
             // readBlobsIndex 已验过文件都在；走到这说明调用方传了未经校验的索引。
             throw new Error(`损坏的备份包：缺少 blobs/${entry.id}，已中止导入。`);
         }
-        const bytes = await skipDamaged(() => file.async('uint8array'));
-        if (!bytes) {
-            opts.onDamaged?.(entry);
+        return file.async('uint8array');
+    }
+    for (let start = 0; start < entries.length;) {
+        // Legacy adapters may have no ZIP directory sizes. Read those and large
+        // files alone. Only decoding overlaps; all database writes stay in order.
+        let end = start;
+        let byteTotal = 0;
+        while (end < entries.length && end - start < 4) {
+            const entry = entries[end];
+            const size = zip.file(blobEntryPath(entry.id))?.uncompressedSize;
+            if (size === undefined || size !== entry.size || byteTotal + size > 1024 * 1024) break;
+            byteTotal += size;
+            end++;
+        }
+        if (end === start) end++;
+        const batch = entries.slice(start, end);
+        const reads = await Promise.allSettled(batch.map(read));
+        for (const [i, entry] of batch.entries()) {
+            handled++;
+            const result = reads[i];
+            const bytes = result.status === 'fulfilled' ? result.value : await skipDamaged<Uint8Array>(() => Promise.reject(result.reason));
+            if (!bytes) {
+                opts.onDamaged?.(entry);
+                opts.onProgress?.(handled, entries.length, entry.id);
+                continue;
+            }
+            if (bytes.byteLength !== entry.size) {
+                throw new Error(
+                    `损坏的备份包：blobs/${entry.id} 实际 ${bytes.byteLength} 字节、索引声明 ${entry.size} 字节，` +
+                    '备份可能被截断，已中止导入。',
+                );
+            }
+            // Blob snapshots the view. Only copy explicitly for a shared backing buffer.
+            const part = bytes.buffer instanceof ArrayBuffer
+                ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice().buffer;
+            const blob = new Blob([part], { type: entry.type || '' });
+            await restore(DEFAULT_PREFIX + entry.id, blob);
+            done++;
             opts.onProgress?.(handled, entries.length, entry.id);
-            continue;
+            if (opts.onYield) await opts.onYield();
         }
-        if (bytes.byteLength !== entry.size) {
-            throw new Error(
-                `损坏的备份包：blobs/${entry.id} 实际 ${bytes.byteLength} 字节、索引声明 ${entry.size} 字节，` +
-                '备份可能被截断，已中止导入。',
-            );
-        }
-        // zip 读出的视图可能背靠更大的共享 buffer（TS 5.7 起类型上也是 ArrayBufferLike）；
-        // slice() 拷出等长独立 ArrayBuffer 再喂 Blob，与 avatarModelBackup 同款处理。
-        const buf = bytes.slice().buffer;
-        const blob = entry.type ? new Blob([buf], { type: entry.type }) : new Blob([buf]);
-        await restore(DEFAULT_PREFIX + entry.id, blob);
-        done++;
-        opts.onProgress?.(handled, entries.length, entry.id);
-        if (opts.onYield) await opts.onYield();
+        start = end;
     }
     return done;
 }
@@ -185,10 +213,50 @@ const estimateBase64Bytes = (base64: string) => {
  * 就地把 root 里的这些路径换回 data URL。包里没有的文件保留原路径；包里坏了的也保留原路径并报给 onDamaged。
  * skipDamaged 传 createDamagedPictureGuard 的结果，一次恢复共用一个。
  */
+// Called only for parsed JSON message pages. Blob references stay small on
+// restore; legacy assets/ paths can expand into much larger base64 strings.
+export function hasLegacyPicture(value: unknown): boolean {
+    if (typeof value === 'string') return value.startsWith('assets/');
+    if (!value || typeof value !== 'object') return false;
+    const pending: object[] = [value];
+    while (pending.length) {
+        const node = pending.pop()! as Record<string, unknown>;
+        for (const key in node) {
+            if (!Object.prototype.hasOwnProperty.call(node, key)) continue;
+            const item = node[key];
+            if (typeof item === 'string' && item.startsWith('assets/')) return true;
+            if (item && typeof item === 'object') pending.push(item);
+        }
+    }
+    return false;
+}
+
+export function createRestoreImageCache() {
+    const images = new Map<string, string>();
+    let bytes = 0;
+    const limit = 8 * 1024 * 1024;
+    return {
+        get: (name: string) => images.get(name),
+        put(name: string, data: string) {
+            const cost = data.length * 2;
+            if (cost > limit || images.has(name)) return;
+            while (bytes + cost > limit) {
+                const first = images.entries().next().value;
+                if (!first) break;
+                images.delete(first[0]);
+                bytes -= first[1].length * 2;
+            }
+            images.set(name, data);
+            bytes += cost;
+        },
+    };
+}
+
 export async function restoreAssetFilesInPlace(
     zip: { file(name: string): { async(type: 'base64'): Promise<string>; uncompressedSize?: number; compressedSize?: number } | null },
     root: any,
     hooks: {
+        cache?: ReturnType<typeof createRestoreImageCache>;
         skipDamaged: <T>(read: () => Promise<T>) => Promise<T | null>;
         /** 读每个文件之前：文件名、目录里记的大小、这次要处理的文件数 */
         onFile?: (filename: string, size: number | undefined, fileCount: number) => void;
@@ -228,6 +296,11 @@ export async function restoreAssetFilesInPlace(
 
     const fileCount = refsByFile.size;
     for (const [filename, refs] of refsByFile) {
+        const cached = hooks.cache?.get(filename);
+        if (cached !== undefined) {
+            for (const ref of refs) ref.parent[ref.key] = cached;
+            continue;
+        }
         const fileInZip = zip.file(`assets/${filename}`);
         hooks.onFile?.(filename, fileInZip?.uncompressedSize || fileInZip?.compressedSize, fileCount);
         if (!fileInZip) {
@@ -245,6 +318,7 @@ export async function restoreAssetFilesInPlace(
                 : ext === 'webp' ? 'image/webp'
                 : 'image/png';
             const dataUri = `data:${mime};base64,${base64}`;
+            hooks.cache?.put(filename, dataUri);
             for (const ref of refs) ref.parent[ref.key] = dataUri;
             hooks.onRestored?.(filename, estimateBase64Bytes(base64), fileCount);
         }

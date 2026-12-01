@@ -4,7 +4,9 @@ import JSZip from 'jszip';
 import { DB, openDB } from './db';
 import { putImageBlob, dataUrlToBlob, getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
 import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, BLOBS_INDEX_FILE } from './backupBlobs';
-import { encodeVectorsForBackup, encodeVectorsForBackupChunked, MemoryVectorDB } from './memoryPalace/db';
+import { encodeVectorsForBackup, MemoryVectorDB } from './memoryPalace/db';
+import { createBackupArchive } from './backupArchive';
+import { streamBackupVectors } from './backupStoreStreaming';
 import { writeV2Backup, assembleV2Backup, shardFileName, type ShardLimits } from './backupFormat';
 import { ActiveMsgStore } from './activeMsgStore';
 import {loadCreatorPartsForRender} from './creatorPartsBlob';
@@ -292,7 +294,10 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
 
     it('media_only 补丁：文字角色字段 + 文字消息存活，只有媒体被更新（R4·F1）', async () => {
         await seedStore('characters', [{ id: 'c1', name: 'Alice', bio: 'text-bio', avatar: 'old-avatar' }]);
-        await seedStore('messages', [{ id: 1, charId: 'c1', type: 'text', content: 'hello' }]);
+        await seedStore('messages', [
+            { id: 1, charId: 'c1', type: 'text', content: 'hello' },
+            { id: 2, charId: 'c1', role: 'user', timestamp: 10, type: 'image', content: '' },
+        ]);
 
         // media_only 形状：没有 characters 字段（关键！），只有 mediaAssets + 过滤后的 image 消息
         const backupData = {
@@ -316,7 +321,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
                 backgrounds: {},
             }],
             messages: [
-                { id: 2, charId: 'c1', type: 'image', content: 'img' },
+                { id: 2, charId: 'c1', role: 'user', timestamp: 10, type: 'image', content: 'img' },
                 {
                     id: 3,
                     charId: 'c1',
@@ -342,9 +347,8 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         expect(c1.companionTouchSettings.activeTouchPresetId).toBe('touch-preset-1');
         expect(c1.companionTouchSettings.touchPresets[0].reactions.head[0].voiceAssetId)
             .toBe('companion-touch-voice:c1:pack:head:0');
-        // 老文字消息 id1 没被清，新 image id2 加上（patch/merge，不 clear）
-        const msgIds = (await DB.getRawStoreData('messages')).map((m: any) => m.id).sort();
-        expect(msgIds).toEqual([1, 2, 3]);
+        const messages = await DB.getRawStoreData('messages');
+        expect(messages.map(m => [m.id, m.content])).toEqual([[1, 'hello'], [2, 'img']]);
     });
 
     it('空数组按 shape 还原：clear-and-add 清、merge 不动、单例省略不动（test 9）', async () => {
@@ -549,21 +553,11 @@ describe('v2 真实链路：向量二进制旁路', () => {
         const expectedDigest = await seedLargeVectorLibrary();
         const sourceNodes = await DB.getRawStoreData('memory_nodes');
 
-        const payload = await encodeVectorsForBackupChunked(async (onBatch) => {
-            await DB.streamRawStoreData('memory_vectors', item => onBatch([item]));
-        });
-        expect(payload.index).toHaveLength(LARGE_VECTOR_COUNT);
-        expect(payload.bin.byteLength).toBe(LARGE_VECTOR_COUNT * LARGE_VECTOR_DIMENSIONS * 4);
-
-        const zip = new JSZip();
-        await writeV2Backup(zip as any, { memoryNodes: sourceNodes }, { vectors: payload, mode: 'text_only' });
-        const archive = await zip.generateAsync({
-            type: 'uint8array',
-            streamFiles: true,
-            compression: 'DEFLATE',
-            compressionOptions: { level: 6 },
-        });
-        const loaded = await JSZip.loadAsync(archive);
+        const zip = createBackupArchive();
+        const prewrittenVectors = await streamBackupVectors(zip);
+        expect(prewrittenVectors).toEqual({ count: LARGE_VECTOR_COUNT, byteLength: LARGE_VECTOR_COUNT * LARGE_VECTOR_DIMENSIONS * 4 });
+        await writeV2Backup(zip, { memoryNodes: sourceNodes }, { prewrittenVectors, mode: 'text_only' });
+        const loaded = await JSZip.loadAsync(await (await zip.generateBlob()).arrayBuffer(), { checkCRC32: true });
         const manifest = JSON.parse(await loaded.file('manifest.json')!.async('string'));
         const data: any = await assembleV2Backup(loaded as any, manifest);
 

@@ -11,6 +11,7 @@ export interface BackupMissingAsset {
 
 /** 文件导出沿用备份偏好；个人云端备份显式携带完整后台连接。 */
 export interface BackupExportOptions {
+    signal?: AbortSignal;
     userScope?: 'current' | 'all';
     includeBackendConnection?: boolean;
     onMissingAssets?: (items: BackupMissingAsset[]) => void;
