@@ -2,7 +2,7 @@
 
 九月是开始做小手机项目的一周年，不指定某一天。赠礼是一位老玩家提供的两张壁纸和一个头像框，作者均为 **哈基米欠我钱**。原文件保存在 `public/anniversary/`，没有裁切、重绘或压缩。
 
-作品只通过周年弹窗赠送，不作为长期内置素材。外观、聊天背景和气泡工坊没有周年素材的常驻自选或一键安装入口。保留原图的稳定路径，让已应用的壁纸和头像框继续正常显示；用户自己的已保存主题仍可正常编辑。
+活动已于 2026 年九月结束，周年弹窗和「下载全部」打包已从应用中移除。作品只通过当时的周年弹窗赠送，不作为长期内置素材。下面的弹窗、下载、一键应用几节记录的是活动期间的行为，留作已应用装扮的参考。外观、聊天背景和气泡工坊没有周年素材的常驻自选或一键安装入口。保留原图的稳定路径，让已应用的壁纸和头像框继续正常显示；用户自己的已保存主题仍可正常编辑。
 
 - **弹窗**：设备当地的 2026 年九月，数据和开机动画就绪、解锁并处理完免责声明及导入恢复提示后，优先显示 Ta-da 周年赠礼；关闭或成功应用后再显示更新公告及后续提醒，同时将 `sullyos_first_anniversary_seen_v1` 记为已读。本会话还有一次性保护；不依赖角色时区，不会在下一年重复周年活动。
 - **免费赠礼**：累充展示固定为 `¥ 0.00`，仅是赠礼的玩笑文案，不涉及余额、支付或 API。两页弹窗都显示作者署名。
@@ -23,7 +23,7 @@
 ## 验证
 
 ```sh
-pnpm vitest run utils/anniversaryGifts.test.ts utils/anniversaryGiftDownload.test.ts utils/chatBackgroundBlobRef.test.ts utils/bubbleAppearance.test.ts utils/groupChat/theme.test.ts utils/wallpaperCompat.test.ts
+pnpm vitest run utils/anniversaryGifts.test.ts utils/chatBackgroundBlobRef.test.ts utils/bubbleAppearance.test.ts utils/groupChat/theme.test.ts utils/wallpaperCompat.test.ts
 ```
 
 手动检查：九月新浏览器打开、解锁后看到礼炮；下载 ZIP 内三张图片与原文件字节一致且附有署名；只下载时装扮不变；下载失败可重试；选择一个角色换装后刷新，装扮保留且弹窗不重弹。壁纸和头像框设置中不出现常驻周年素材。320px 窄屏下操作按钮应保持可达；系统减少动态效果时不播放礼炮。

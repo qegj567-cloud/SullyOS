@@ -101,6 +101,13 @@ const isPending = (entry: (typeof UPDATE_QUEUE)[number]): boolean => !isUpdateSe
 
 export const shouldShowUpdateNotification = (): boolean => UPDATE_QUEUE.some(isPending);
 
+/** 新装设备首次确认使用说明时调用：队列里的公告都是给老用户看的更新说明，新用户不弹。 */
+export const markUpdateNotificationsSeen = (): void => {
+    for (const { key } of UPDATE_QUEUE) {
+        try { localStorage.setItem(key, '1'); } catch { /* 写不进去最多多弹一次 */ }
+    }
+};
+
 interface UpdateNotificationControllerProps {
     onClose: () => void;
 }
