@@ -1,3 +1,4 @@
+import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from '../utils/phoneGeneration';
@@ -4885,7 +4886,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               };
                               return processObject(extracted, `characters[${index}](id=${String(c.id).slice(0, 80)})`);
                           }
-                          if (noImageStores.has(storeName)) return item;
+                          if (noImageStores.has(storeName) || (storeName === 'messages' && isPlainBackupMessage(item, mode === 'text_only'))) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);
                           return processObject(item, `${storeName}[${index}]`);
                       },

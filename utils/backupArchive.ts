@@ -39,17 +39,31 @@ export function createBackupArchive(signal?: AbortSignal) {
     let started = false;
     let queuedBytes = 0;
     let writer: BackupArchiveWriter | undefined;
-    async function flush(onEntry?: (bytes: number) => void) {
-        if (!entries.size) return;
+    let draining: Promise<void> | undefined;
+    let failure: { error: unknown } | undefined;
+    let stopped = false;
+    let onEntry: ((bytes: number) => void) | undefined;
+    async function drain() {
         writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal });
         for (const [name, entry] of entries) {
+            if (stopped) break;
             await writer.add(name, entry.blob, entry.options);
             entries.delete(name);
             queuedBytes -= entry.blob.size;
             onEntry?.(entry.blob.size);
         }
     }
+    async function flush(): Promise<void> {
+        while (entries.size && !stopped) {
+            if (failure) throw failure.error;
+            draining ??= drain().catch(error => { failure = { error }; throw error; }).finally(() => { draining = undefined; });
+            await draining;
+        }
+        if (failure) throw failure.error;
+    }
     async function abort() {
+        stopped = true;
+        await draining?.catch(() => {});
         entries.clear();
         queuedBytes = 0;
         await writer?.abort();
@@ -57,10 +71,14 @@ export function createBackupArchive(signal?: AbortSignal) {
 
     const fileBlob = (name: string, blob: Blob, options?: FileOptions) => {
         signal?.throwIfAborted();
-        if (started) throw new Error('备份已开始压缩，不能继续添加文件');
+        if (failure) throw failure.error;
+        if (started || stopped) throw new Error('备份已开始压缩，不能继续添加文件');
         if (entries.has(name)) throw new Error(`备份文件重复：${name}`);
         queuedBytes += blob.size;
         entries.set(name, { blob, options });
+        // Start encoding chat shards while the same IndexedDB snapshot reads
+        // the following rows. The outstanding byte budget still applies.
+        if (!draining && name.startsWith('stores/messages.')) void flush().catch(() => {});
     };
     const file: ZipFileWriter['file'] = (name, data, options) => {
         if (options?.base64 && typeof data === 'string') {
@@ -114,10 +132,11 @@ export function createBackupArchive(signal?: AbortSignal) {
             try {
                 const total = queuedBytes;
                 let done = 0;
-                await flush(bytes => {
+                onEntry = bytes => {
                     done += bytes;
                     onProgress?.({ percent: total ? 100 * done / total : 100 });
-                });
+                };
+                await flush();
                 writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal });
                 const file = await writer.close();
                 // An in-flight file may still be in use by native sharing or cloud upload.

@@ -24,6 +24,15 @@ it('跨 1 MiB 输出块保留所有媒体字节，JSON 有压缩，中文路径�
     expect(progress.every((p, i) => !i || p >= progress[i - 1])).toBe(true);
 });
 
+it('聊天分片后台写入失败时整份备份报告失败', async () => {
+    const zip = createBackupArchive();
+    const name = 'stores/messages.000.json';
+    zip.file(name, '[]');
+    await zip.flush();
+    zip.file(name, '[]');
+    await expect(zip.generateBlob()).rejects.toThrow();
+});
+
 it('文件路径冲突不能静默覆盖，生成后不能再写入或返回空的第二份备份', async () => {
     const zip = createBackupArchive();
     zip.file('x', 'original');

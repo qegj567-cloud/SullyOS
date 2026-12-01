@@ -12,7 +12,7 @@ export const PAGE_ROW_LIMIT = 1000;
 
 // 记忆网络可有数百万行。仍按字节封页，小记录才会用到较高的条数上限。
 export const backupPageRowLimit = (table: string, defaultLimit: number) =>
-    table === 'memory_links' || table === 'memory_nodes' ? 8192 : defaultLimit;
+    table === 'memory_links' || table === 'memory_nodes' ? 8192 : table === 'messages' ? 2048 : defaultLimit;
 
 /** 记录体积的粗估，只用来封页：字符串按码元数，二进制按字节数，其余每项按 8 字节。 */
 export function approxRecordBytes(value: unknown): number {

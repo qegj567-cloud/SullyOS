@@ -2,8 +2,8 @@ import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSou
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { openBackupReadSnapshot } from './backupReadSnapshot';
-import { hasLegacyPicture } from './backupBlobs';
-import { restoreGraphPages } from './backupGraphRestore';
+import { openLegacyMessageRows, prepareMessageBatches } from './backupMessageRows';
+import { restoreBackupTablePages } from './backupTableRestore';
 import { writeBackupPage } from './backupPageWriter';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
@@ -4549,7 +4549,7 @@ export const DB = {
               async function* arrayPages() {
                   for (let i = 0; i < records.length; i += 1024) yield records.slice(i, i + 1024);
               }
-              await restoreGraphPages(db, storeName, pages ? pages() : arrayPages(), pending?.sortedGraph === true,
+              await restoreBackupTablePages(db, storeName, pages ? pages() : arrayPages(), pending?.orderedRows === true,
                   done => report(label, 'items', done, records.length));
               return;
           }
@@ -4651,40 +4651,26 @@ export const DB = {
           if (!hasStore(STORE_MESSAGES)) return;
           try {
               const isPatchMode = !hasCharacterBackup;
-              const pages = pendingBackupField(data.messages)?.pages;
-              if (pages) {
-                  const total = data.messages?.length ?? 0;
-                  let done = 0;
-                  for await (const page of pages()) {
-                      if (!page.length) continue;
-                      const legacyImages = hasLegacyPicture(page);
-                      const batchSize = legacyImages ? 50 : 500;
-                      let i = 0;
-                      while (i < page.length) {
-                          const end = Math.min(i + batchSize, page.length);
-                          const batch = page.slice(i, end);
-                          if (mediaOnly) {
-                              // Media patches update existing sent stickers by their original ID.
-                              await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
-                          } else {
-                              await beforeWrite(batch, '聊天记录', legacyImages || !options.beforeWriteOnlyForLegacyPictures);
-                              await writeBackupPage(db, STORE_MESSAGES, batch, !isPatchMode && done === 0);
-                              report('聊天记录', 'items', done + batch.length, total);
-                          }
-                          done += batch.length;
-                          page.fill(undefined, i, end);
-                          i = end;
-                      }
-                  }
-                  if (!done && !isPatchMode) await clearStore(STORE_MESSAGES);
-                  data.messages = undefined as any;
-                  return;
-              }
-              await loaded(data.messages);
+              const total = data.messages?.length ?? 0;
+              const pending = pendingBackupField(data.messages);
+              const source = pending?.pages
+                  ? { pages: pending.pages, orderedRows: pending.orderedRows }
+                  : await openLegacyMessageRows(await loaded(data.messages) || []);
+              const batches = prepareMessageBatches(source.pages(),
+                  mediaOnly ? undefined : batch => beforeWrite(batch, '聊天记录', true),
+                  options.beforeWriteOnlyForLegacyPictures);
               if (!isPatchMode) {
-                  await clearStore(STORE_MESSAGES);
+                  await restoreBackupTablePages(db, STORE_MESSAGES, batches, source.orderedRows === true,
+                      n => report('聊天记录', 'items', n, total));
+              } else {
+                  let done = 0;
+                  for await (const batch of batches) {
+                      if (mediaOnly) await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
+                      else await writeBackupPage(db, STORE_MESSAGES, batch);
+                      done += batch.length;
+                      report('聊天记录', 'items', done, total);
+                  }
               }
-              await putItems(STORE_MESSAGES, data.messages || [], '聊天记录', true);
               data.messages = undefined as any;
           } finally {
               // 分批导入中途失败也可能已覆盖旧记录；中途读取建立的缓存必须作废。

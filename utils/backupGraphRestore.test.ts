@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { openDB } from './db';
-import { restoreGraphPages } from './backupGraphRestore';
+import { restoreBackupTablePages } from './backupTableRestore';
 import { openLegacyBackup, pendingBackupField, writeV2Backup } from './backupFormat';
 import JSZip from 'jszip';
 
@@ -18,13 +18,13 @@ it('repairs absent, changed and obsolete IDs but leaves equal edges and nested m
     stale[2] = { ...stale[2], strength: stale[2].strength + 1e-13, targetId: 'old-target' };
     stale[1025] = { ...stale[1025], meta: { tags: ['a'] } };
     const extra = ['a', 'edge0510x', 'zz'].map(id => ({...rows[0], id}));
-    await restoreGraphPages(db, table, pages([...stale, ...extra]), false, () => {});
+    await restoreBackupTablePages(db, table, pages([...stale, ...extra]), false, () => {});
     const put = vi.spyOn(IDBObjectStore.prototype, 'put');
     try {
-        await restoreGraphPages(db, table, pages(rows), true, () => {});
+        await restoreBackupTablePages(db, table, pages(rows), true, () => {});
         expect(put.mock.calls.map(([row]) => row.id)).toEqual([rows[2].id, rows[511].id, rows[1026].id]);
         put.mockClear();
-        await restoreGraphPages(db, table, pages(rows), true, () => {});
+        await restoreBackupTablePages(db, table, pages(rows), true, () => {});
         expect(put).not.toHaveBeenCalled();
         const actual = await new Promise<any[]>((resolve, reject) => {
             const q = db.transaction(table).objectStore(table).getAll();
@@ -34,7 +34,7 @@ it('repairs absent, changed and obsolete IDs but leaves equal edges and nested m
         const lookup = db.transaction(table).objectStore(table).index('targetId').count('old-target');
         expect(await new Promise(resolve => { lookup.onsuccess = () => resolve(lookup.result); })).toBe(0);
     } finally { put.mockRestore(); }
-    await restoreGraphPages(db, table, pages([]), true, () => {});
+    await restoreBackupTablePages(db, table, pages([]), true, () => {});
     const count = db.transaction(table).objectStore(table).count();
     expect(await new Promise(resolve => { count.onsuccess = () => resolve(count.result); })).toBe(0);
 });
@@ -46,7 +46,7 @@ it('detects duplicate or decreasing IDs across ZIP shards before selecting a res
         const zip = new JSZip();
         await writeV2Backup(zip as any, { memoryLinks: ids.map(id => ({ id })) }, { mode: 'full', limits: { maxItems: 1, maxLen: 2048, hardMaxLen: 8192 } });
         const data = await openLegacyBackup(zip as any);
-        expect(pendingBackupField(data.memoryLinks)?.sortedGraph).toBe(sorted);
+        expect(pendingBackupField(data.memoryLinks)?.orderedRows).toBe(sorted);
     }
 });
 
@@ -54,15 +54,15 @@ it('keeps the unprocessed tail on a read failure and converges when the same bac
     const db = await openDB(), table = 'memory_links';
     const rows = Array.from({ length: 4100 }, (_, i) => ({ id: String(i).padStart(5, '0'), strength: 0.5 }));
     const extra = { id: 'tail', strength: 1 };
-    await restoreGraphPages(db, table, pages([extra]), false, () => {});
+    await restoreBackupTablePages(db, table, pages([extra]), false, () => {});
     async function* interrupted() {
         yield rows.slice(0, 4096);
         throw new Error('Interrupted file read');
     }
-    await expect(restoreGraphPages(db, table, interrupted(), true, () => {})).rejects.toThrow('Interrupted file read');
+    await expect(restoreBackupTablePages(db, table, interrupted(), true, () => {})).rejects.toThrow('Interrupted file read');
     const tail = db.transaction(table).objectStore(table).get('tail');
     expect(await new Promise(ok => { tail.onsuccess = () => ok(tail.result); })).toEqual(extra);
-    await restoreGraphPages(db, table, pages(rows), true, () => {});
+    await restoreBackupTablePages(db, table, pages(rows), true, () => {});
     const all = db.transaction(table).objectStore(table).getAll();
     expect(await new Promise(ok => { all.onsuccess = () => ok(all.result); })).toEqual(rows);
 });
@@ -72,14 +72,14 @@ it('compares vector bytes and metadata, including a single float payload bit', a
     const db = await openDB(), table = 'memory_vectors';
     const saved = ['a','b','c'].map(memoryId => ({ memoryId, charId: 'char', dimensions: 1,
         model: 'm', vector: new Uint8Array([1,0,192,127]) }));
-    await restoreGraphPages(db, table, pages(saved), false, () => {});
+    await restoreBackupTablePages(db, table, pages(saved), false, () => {});
     const put = vi.spyOn(IDBObjectStore.prototype, 'put');
     try {
-        await restoreGraphPages(db, table, pages(saved), true, () => {});
+        await restoreBackupTablePages(db, table, pages(saved), true, () => {});
         expect(put).not.toHaveBeenCalled();
         saved[1].vector[0] = 2;
         saved[2].model = 'legacy';
-        await restoreGraphPages(db, table, pages(saved), true, () => {});
+        await restoreBackupTablePages(db, table, pages(saved), true, () => {});
         expect(put.mock.calls.map(([row]) => row.memoryId)).toEqual(['b','c']);
         const q = db.transaction(table).objectStore(table).getAll();
         expect(await new Promise(ok => { q.onsuccess = () => ok(q.result); })).toEqual(saved);
