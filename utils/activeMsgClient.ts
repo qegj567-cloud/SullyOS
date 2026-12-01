@@ -324,15 +324,42 @@ export interface AmsgWorkerEnvReport {
 }
 
 /**
+ * 「连接并验证」每一跳最多等多久（毫秒）。网络差时 TCP 能干等一两分钟，几跳串起来
+ * 用户就被按在「处理中」里出不来。init-tenant 给得最宽：新库第一次建表、D1 冷启动都慢。
+ */
+const CONNECT_STEP_TIMEOUT_MS = { configCheck: 10_000, initTenant: 30_000, handshake: 15_000, tail: 15_000 } as const;
+
+/** 外部取消和本跳超时谁先到都掐断；超时的原因是 TimeoutError，会被翻成「等太久」那句。 */
+const stepSignal = (outer: AbortSignal | undefined, timeoutMs: number): AbortSignal => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('connect step timed out', 'TimeoutError')), timeoutMs);
+  const forward = () => controller.abort(outer?.reason);
+  if (outer?.aborted) forward(); else outer?.addEventListener('abort', forward, { once: true });
+  controller.signal.addEventListener('abort', () => { clearTimeout(timer); outer?.removeEventListener('abort', forward); }, { once: true });
+  return controller.signal;
+};
+
+/** 给收不了 signal 的 Promise 加个出口：signal 先到就以它的原因 reject，原 Promise 自己跑完。 */
+const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Promise<T>((resolve, reject) => {
+  if (signal.aborted) { reject(signal.reason); return; }
+  const onAbort = () => reject(signal.reason);
+  signal.addEventListener('abort', onAbort, { once: true });
+  work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+});
+
+const isAbortLike = (error: unknown): boolean =>
+  (error as { name?: string } | null)?.name === 'AbortError' || (error as { name?: string } | null)?.name === 'TimeoutError';
+
+/**
  * 问 worker 自己配齐了没。
  *
  * 拿不到结论一律返回 null，不抛：这个端点是后加的，旧 worker 会回 404；而网络本身
  * 不通的话，紧接着的 init-tenant 会用它自己那套分类报出来，在这儿抢先报一遍只会让
  * 用户同时看到两条口径不同的错误。
  */
-const inspectWorkerConfig = async (config: ActiveMsg2GlobalConfig): Promise<AmsgWorkerEnvReport | null> => {
+const inspectWorkerConfig = async (config: ActiveMsg2GlobalConfig, signal?: AbortSignal): Promise<AmsgWorkerEnvReport | null> => {
   try {
-    const { status, body } = await fetchWithAuthRaw('config-check', config, { method: 'GET' }, '配置自检');
+    const { status, body } = await fetchWithAuthRaw('config-check', config, { method: 'GET', signal }, '配置自检');
     if (status !== 200 || !body?.success) return null;
     recordRescueFromConfigCheck(body, config.workerUrl);
     // 只认形状对得上的回执。没有这个端点的 worker 回什么的都有（404 只是其中一种），
@@ -511,7 +538,9 @@ const normalizeActiveMsgApiError = (error: unknown, phase: string, workerUrl?: s
   }
   const described = describeAmsgFetchFailure(error, phase, workerUrl || lastKnownWorkerUrl);
   // 尽量沿用原来那个异常对象（调用方可能还看它别的字段），只把给人看的那句话换掉。
-  const normalized = error instanceof Error ? error : new Error(described.message);
+  // DOMException（超时 / 取消）的 message 是只读的，硬改会在严格模式下抛 TypeError，把「等太久」吞成一句看不懂的报错。
+  const normalized = error instanceof Error && !(typeof DOMException !== 'undefined' && error instanceof DOMException)
+    ? error : new Error(described.message);
   normalized.message = described.message;
   return withFailKind(normalized, described.kind);
 };
@@ -2976,7 +3005,13 @@ export const ActiveMsgClient = {
   // 单用户「连接」：先 POST /init-tenant 让 worker 在自己的 D1 里幂等建表
   // （Dashboard 粘贴部署的用户不用碰 SQL），再拿一次 user key 验证地址与鉴权都通，
   // 最后把推送订阅补登记上去（换 worker 后云端那份是空的，见 reconcilePushSubscription）。
-  async connect() {
+  /**
+   * signal：用户在界面上点「取消」时掐断。不传也有每一跳的超时（CONNECT_STEP_TIMEOUT_MS），
+   * 网络差时不会无限转圈。落盘 initializedAt 之前随时可取消、什么都不留；落盘之后的
+   * 补登记只等一小会儿，慢就留在后台跑完，连接照样算成功。
+   */
+  async connect(options?: { signal?: AbortSignal }) {
+    const signal = options?.signal;
     const config = await ensureWorkerReady({ allowWhenDisabled: true });
     const wasDisabled = !isAmsg2GloballyEnabled(config);
     const hadMasterPausedCron = readMasterPausedCron();
@@ -2984,12 +3019,14 @@ export const ActiveMsgClient = {
     // 先问 worker 配齐了没：缺 D1 绑定或 master key 的话，下面的 init-tenant 必然失败，
     // 而那一步只能按 HTTP 状态猜个大概（三种原因共用「建表失败」）。自检能直接说出
     // 缺的是哪一样、去哪儿补，用户不用再去翻 Cloudflare 的日志。
-    const report = await inspectWorkerConfig(config);
+    const report = await inspectWorkerConfig(config, stepSignal(signal, CONNECT_STEP_TIMEOUT_MS.configCheck));
+    // 自检拿不到结论会吞掉错误返回 null，用户取消也在里面，这里补一道。
+    signal?.throwIfAborted();
     if (report && !report.ok) {
       throw withFailKind(new Error(report.message), '配置缺失');
     }
 
-    const { status, body: initResponse } = await fetchWithAuthRaw('init-tenant', config, { method: 'POST' }, '初始化数据库');
+    const { status, body: initResponse } = await fetchWithAuthRaw('init-tenant', config, { method: 'POST', signal: stepSignal(signal, CONNECT_STEP_TIMEOUT_MS.initTenant) }, '初始化数据库');
     if (!initResponse?.success) {
       throw withFailKind(
         new Error(formatAmsgServerError(initResponse, '主动消息 2.0 初始化数据库失败，请确认 Worker 已绑定 D1（变量名 DB）。')),
@@ -3005,7 +3042,12 @@ export const ActiveMsgClient = {
     // 同理：那台 worker 上的 bundle 可能刚被换过（「更新 Worker」走的是同一个地址），
     // 而「认不认识后台任务」这个结论是按地址缓存的，不作废就还认着升级前那句「不支持」。
     forgetBackgroundJobProbe();
-    await initializeClient(config);
+    // get-user-key 由库发起、收不了 signal：超时或取消时不再等它，请求本身是只读的。
+    try {
+      await untilAborted(initializeClient(config), stepSignal(signal, CONNECT_STEP_TIMEOUT_MS.handshake));
+    } catch (error) {
+      throw normalizeActiveMsgApiError(error, '获取用户密钥', config.workerUrl);
+    }
     // 写回的是握手前的配置快照，两样探测结论必须剔掉：握手顺手发起的能力探测
     // （initializeClient 里那次 probeInstantChatSupport）可能已经抢先落了新结论，
     // 整份写回会把 instantChatSupported / workerBundleVersion 盖回旧值——
@@ -3030,16 +3072,27 @@ export const ActiveMsgClient = {
         throw new Error(`未能恢复云端后台定时触发（${cronRes.message}），暂未启用主动消息 2.0，请稍后重试。`);
       }
     }
+    // 落盘前最后一次看取消：过了这行，连接就算成了。
+    signal?.throwIfAborted();
     await ActiveMsgStore.saveGlobalConfig({ ...handshakeConfig, enabled: true, initializedAt: Date.now() });
     if (wasDisabled) {
       void this.probeInstantChatSupport().catch(() => {});
     }
-    // 「重新连接并验证」是用户显式的一次对表，按特性位存的能力位也当场探准，别等下次握手。
-    // 排在保存之后：上面那句写的是握手前的配置快照，探测结论放它前面会被原样盖回去。
-    await this.probeWorkerFeatures();
-    await this.reconcilePushSubscription();
-    const nativeToken = config.pushMode === 'third-party' ? '' : readNativePushToken();
-    if (nativeToken) await this.registerNativePushToken(nativeToken);
+    const tail = (async () => {
+      // 「重新连接并验证」是用户显式的一次对表，按特性位存的能力位也当场探准，别等下次握手。
+      // 排在保存之后：上面那句写的是握手前的配置快照，探测结论放它前面会被原样盖回去。
+      await this.probeWorkerFeatures();
+      await this.reconcilePushSubscription();
+      const nativeToken = config.pushMode === 'third-party' ? '' : readNativePushToken();
+      if (nativeToken) await this.registerNativePushToken(nativeToken);
+    })();
+    tail.catch(() => {});
+    try {
+      // 不再接收取消：配置已落盘，这时报「已取消」反而骗人。只防网差时一直卡在这里。
+      await untilAborted(tail, stepSignal(undefined, CONNECT_STEP_TIMEOUT_MS.tail));
+    } catch (error) {
+      if (!isAbortLike(error)) throw error;
+    }
     if (wasDisabled || hadMasterPausedCron) {
       void import('./amsgGlobalSwitch')
         .then((mod) => mod.flushAmsg2AfterReenable())

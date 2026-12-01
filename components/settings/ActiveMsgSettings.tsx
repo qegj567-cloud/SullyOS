@@ -16,7 +16,7 @@ const SectionIcon = ({ name }: { name: AmsgSettingsPage }) => <svg viewBox="0 0 
 const SECTIONS: { id: AmsgSettingsPage; label: string }[] = [
   { id: 'overview', label: '功能总览' },
   { id: 'push', label: '通知与设备' },
-  { id: 'features', label: '功能设置' },
+  { id: 'features', label: '后台管理' },
 ];
 
 export function ActiveMsgSettingsEntry({ onOpen, connected = false, enabled, cronPaused = false, toggling, onToggle }: { onOpen: (page: AmsgSettingsPage) => void; connected?: boolean; enabled?: boolean; cronPaused?: boolean; toggling?: boolean; onToggle?: (enabled: boolean) => void }) {

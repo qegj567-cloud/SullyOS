@@ -340,6 +340,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const [panelTab, setPanelTab] = useState('worker');
   const [featureTab, setFeatureTab] = useState('connection');
   const connectionVisible = workspaceSection === 'config' || (workspaceSection === 'features' && featureTab === 'connection');
+  const migrationVisible = workspaceSection === 'features' && featureTab === 'migration';
   useEffect(() => { setFeatureTab('connection'); }, [connectionRequest]);
   const initialDestinationChosen = useRef(false);
   useEffect(() => {
@@ -349,6 +350,10 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     if (!(config.initializedAt && config.workerUrl?.trim())) onSelectWorkspace?.('config');
   }, [isOpen, config, workspaceSection, onSelectWorkspace]);
   const [existingSetup, setExistingSetup] = useState(false);
+  /** 未连接时选了「直接填 Worker 地址」：就地展开地址表单，不进引导。 */
+  const [manualConnect, setManualConnect] = useState(false);
+  /** 正在进行的「连接并验证」；有值时显示「取消连接」。 */
+  const connectAbortRef = useRef<AbortController | null>(null);
   const [reconfigure, setReconfigure] = useState<'choose' | 'review' | 'backend' | null>(null);
   const reconfigureOrigin = useRef<{ view: 'guide' | 'panel' | null; step: number } | null>(null);
   const [verifiedConnection, setVerifiedConnection] = useState<{ workerUrl: string; serverToken: string } | null>(null);
@@ -361,7 +366,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     const scroll = topRef.current?.closest('.amsg-detail-scroll');
     if (scroll) scroll.scrollTop = 0;
     focusSettingsBackIfNeeded(topRef.current);
-  }, [view, guideStep, panelTab, workspaceSection, featureTab, existingSetup, reconfigure]);
+  }, [view, guideStep, panelTab, workspaceSection, featureTab, existingSetup, reconfigure, manualConnect]);
   // 手动配置：只给明确不想走一键部署的人看，默认收着。
   const [manualSetupOpen, setManualSetupOpen] = useState(false);
   const [pushStatus, setPushStatus] = useState<ActiveMsg2PushStatus | null>(null);
@@ -443,6 +448,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const backWithinSettings = () => {
     if (provisioning || loading) return true;
     if (existingSetup) { setExistingSetup(false); return true; }
+    if (manualConnect) { setManualConnect(false); return true; }
     if (reconfigure === 'choose') {
       setView(reconfigureOrigin.current?.view ?? view);
       setGuideStep(reconfigureOrigin.current?.step ?? 0);
@@ -1089,6 +1095,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     }
 
     setLoading(true); setVerifiedConnection(null);
+    const controller = new AbortController();
+    connectAbortRef.current = controller;
     try {
       const wasDisabled = !isAmsg2GloballyEnabled(config);
       await ActiveMsgStore.saveGlobalConfig({
@@ -1100,10 +1108,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       });
       savedWorkerUrlRef.current = config.workerUrl || '';
       savedServerTokenRef.current = config.serverToken || '';
-      const { warnings } = await ActiveMsgClient.connect();
+      const { warnings } = await ActiveMsgClient.connect({ signal: controller.signal });
       if (wasDisabled) onReenabledAfterConnect?.();
       await refresh();
       setVerifiedConnection({ workerUrl: config.workerUrl, serverToken: config.serverToken || '' });
+      // 从「直接填 Worker 地址」连上的：引导停在第 0 步，不收起的话会掉进介绍页。
+      if (manualConnect) { setManualConnect(false); setView('panel'); }
       addToast('已连接成功，主动消息 2.0 可以用了。', 'success');
       // 连上了但有一块是哑的（最典型是 VAPID 没配齐：任务建得成、到点一条都推不出去，
       // 而界面上没有任何异常）。这类问题用户自己发现不了，连接这一刻不说就没人说了。
@@ -1114,9 +1124,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       // 分开是因为「密钥对不上」和「D1 没绑」要用户去改的地方完全不同。
       trackEvent('连接并启用主动消息 2.0', { result: 'ok' });
     } catch (error: any) {
-      addToast(error?.message || '连接失败。', 'error');
-      trackEvent('连接并启用主动消息 2.0', { result: readAmsgFailKind(error) });
+      // 用户自己点的取消不算失败，也不进统计：取消的人多半是网差，混进失败会冲淡真正的故障分布。
+      if (controller.signal.aborted) addToast('已取消连接，本机还是原来的连接状态。', 'info');
+      else {
+        addToast(error?.message || '连接失败。', 'error');
+        trackEvent('连接并启用主动消息 2.0', { result: readAmsgFailKind(error) });
+      }
     } finally {
+      if (connectAbortRef.current === controller) connectAbortRef.current = null;
       setLoading(false);
     }
   };
@@ -1925,8 +1940,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           >
             {provisioning
               ? provisionStep || '部署中…'
-              : loading ? '处理中...' : isConnected ? '重新连接并验证' : '连接并启用'}
+              : loading ? (connectAbortRef.current ? '正在连接…' : '处理中...') : isConnected ? '重新连接并验证' : '连接并启用'}
           </button>
+          {loading && connectAbortRef.current ? (
+            <button type="button" onClick={() => connectAbortRef.current?.abort()} className="w-full py-2.5 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-600">
+              取消连接
+            </button>
+          ) : null}
 
           {isConnected ? (
             <div className="pt-1 space-y-2 border-t border-slate-200">
@@ -2486,7 +2506,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => workspaceSection ? setExistingSetup(true) : setView('panel')}
               className="w-full text-center text-[11px] font-bold text-slate-400"
             >
-              {workspaceSection ? '已有后台／换设备' : '已经有后端地址？去全部设置里填'}
+              {workspaceSection ? '换设备／接回已有后台' : '已经有后端地址？去全部设置里填'}
             </button>
 </>
           )}
@@ -2612,13 +2632,15 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </>
   );
 
+  // 跟 Worker 打交道的（首次连接、体检、地址与更新）都在第一格；换机是偶尔才做的事，排在后面。
   const modernTabs = [
-    { id: 'connection', label: '连接与迁移' },
-    { id: 'maintenance', label: '后台地址与维护', attention: !isConnected || workerOutdated || workerVersion?.state === 'outdated' || cronPaused },
-    { id: 'diagnostics', label: '运行体检', attention: diagnosticLevel === 'bad' || diagnosticLevel === 'warn' },
-    { id: 'cloud', label: '云端数据' },
-    { id: 'advanced', label: '高级维护' },
+    { id: 'connection', label: '后台连接', attention: !isConnected || workerOutdated || workerVersion?.state === 'outdated' || cronPaused || diagnosticLevel === 'bad' || diagnosticLevel === 'warn' },
+    { id: 'migration', label: '换机与迁移' },
+    { id: 'cloud', label: '数据管理' },
+    { id: 'advanced', label: '高级设置' },
   ];
+  // 已连接时临时清空地址（准备换自己的域名）仍算已连接，不能把编辑框换成首次连接的入口。
+  const keepsConnectedView = isConnected || Boolean(config.initializedAt && savedWorkerUrlRef.current.trim());
   const connectionContent = <div className="amsg-section-body">
       {replacementHint && !reconfigure && !existingSetup && <div className="amsg-connect-notice">
         <div><strong>有未完成的重新配置</strong><p>{replacementHint.scriptName}</p></div>
@@ -2640,22 +2662,29 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <AmsgConnectionTransfer config={config} onApply={handleRestoreConnection} receive initialToken={cfToken} discoveryRequest={discoveryRequest} onDiscoveryStarted={() => setDiscoveryRequest(null)} onRestoreBackup={onRestoreBackup} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
         {relayToggle}
         <button type="button" className="amsg-text-button" onClick={() => setExistingSetup(false)}>返回连接选项</button>
-      </> : !isConnected && guideStep === 0 ? <>
-        <div className="amsg-page-heading"><p>首次使用，或在新设备上接回已有配置。</p></div>
+      </> : !keepsConnectedView && guideStep === 0 && manualConnect ? <>
+        <div className="amsg-page-heading"><p>填入已经部署好的 Worker 地址，点「连接并启用」。</p></div>
+        <div className="space-y-4">{workerBody}</div>
+        <button type="button" className="amsg-text-button" disabled={loading} onClick={() => setManualConnect(false)}>返回连接选项</button>
+      </> : !keepsConnectedView && guideStep === 0 ? <>
         <div className="amsg-start-options">
-          <button type="button" onClick={() => { setGuideStep(1); setView('guide'); }}><span className="amsg-option-number">01</span><span><strong>第一次使用</strong><small>准备 Cloudflare Token，一键配置</small></span><span aria-hidden>↗</span></button>
-          <button type="button" onClick={() => setExistingSetup(true)}><span className="amsg-option-number">02</span><span><strong>已有后台／换设备</strong><small>连接码接入，或用 Token 查找部署</small></span><span aria-hidden>→</span></button>
+          <button type="button" onClick={() => { setGuideStep(1); setView('guide'); }}><span><strong>新手引导：一键部署<em className="amsg-option-badge">推荐</em></strong><small>第一次用选这个。准备一枚 Cloudflare Token，后台自动装好</small></span><span aria-hidden>→</span></button>
+          <button type="button" onClick={() => { setManualConnect(true); trackEvent('展开 2.0 部署指引', { mode: '直接填地址' }); }}><span><strong>直接填 Worker 地址</strong><small>后台已经部署好，手里有地址</small></span><span aria-hidden>→</span></button>
+          <button type="button" onClick={() => setExistingSetup(true)}><span><strong>换设备／接回已有后台</strong><small>用原设备的连接码，或凭 Cloudflare Token 查找</small></span><span aria-hidden>→</span></button>
         </div>
-        <div className="amsg-setup-note"><h4>配置前了解一下</h4><p>后台部署在你自己的 Cloudflare 账号里，保存主动消息所需的上下文和 API Key。角色到点生成消息，App 关着也能通过通知收到。</p><p>已导入备份却没有连接？请确认备份包含后端连接，且恢复时选择了恢复连接。</p></div>
+        <p className="amsg-caption">后台装在你自己的 Cloudflare 账号里，会保存主动消息要用的上下文和 API Key。</p>
       </> : view === 'guide' ? guideContent : <>
         <div className="amsg-page-heading"><span className="amsg-connection-state"><i />{isConnected ? '已保存后台连接' : '等待连接验证'}</span><p className="amsg-endpoint">{config.workerUrl}</p></div>
+        {diagnosticsCard}
+        <div className="space-y-4">{workerBody}</div>
         <div className="amsg-next-action"><div><strong>这台设备的通知</strong><p>{pushStatusText}</p></div><button type="button" onClick={onOpenPushStatus}>查看<span aria-hidden> →</span></button></div>
-        <AmsgConnectionTransfer config={config} onApply={handleRestoreConnection} onRestoreBackup={onRestoreBackup} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
-        <p className="amsg-caption">连接成功后，到「功能总览」分别配置角色；聊天里的「+ → 主动消息 2.0」也能进入同一份设置。</p>
       </>}
-      {!reconfigure && !existingSetup && <div className="amsg-action-list amsg-reconfigure-entry">
+      {!reconfigure && !existingSetup && !manualConnect && <div className="amsg-action-list amsg-reconfigure-entry">
         <button type="button" aria-label="重新配置" disabled={loading || provisioning} onClick={() => { reconfigureOrigin.current = { view, step: guideStep }; setReconfigure('choose'); }}><span>重新配置<small>配置出了问题，或想从头开始</small></span><span aria-hidden>→</span></button>
       </div>}
+    </div>;
+  const migrationContent = <div className="amsg-section-body">
+      <AmsgConnectionTransfer config={config} onApply={handleRestoreConnection} onRestoreBackup={onRestoreBackup} onRedeploy={handleRedeploy} active={isOpen && !covered && migrationVisible} />
       <section className="amsg-backup-note" aria-label="数据与备份说明">
         <h4>数据与备份说明</h4>
         <div className="space-y-4">
@@ -2675,9 +2704,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           characters={characters} characterGroups={characterGroups} onConfigureCharacter={isConnected ? onConfigureCharacter : undefined} onToggleEnabled={() => void handleToggleMasterSwitch()} onToggleInstant={() => void handleToggleInstantChat()}
           onToggleCron={() => {
             // 缺钥匙时补钥匙的表单在维护页，带用户过去。
-            if (cronState?.kind === 'token-missing') { setFeatureTab('maintenance'); onSelectWorkspace?.('features'); }
+            if (cronState?.kind === 'token-missing') { setFeatureTab('connection'); onSelectWorkspace?.('features'); }
             handleCronTriggerClick();
-          }} onOpenMaintenance={() => { setFeatureTab('maintenance'); onSelectWorkspace?.('features'); }} />
+          }} onOpenMaintenance={() => { setFeatureTab('connection'); onSelectWorkspace?.('features'); }} />
       </AmsgConnectionGate>
       </AmsgVisitedPanel>
     </div>
@@ -2694,20 +2723,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </div>
     <div hidden={workspaceSection !== 'features' && workspaceSection !== 'config'} className="amsg-section-body">
       <AmsgVisitedPanel active={isOpen && (workspaceSection === 'features' || workspaceSection === 'config')}>
-      <AmsgTabBar tabs={modernTabs} selected={featureTab} onSelect={setFeatureTab} label="功能设置分区" prefix={`${tabPrefix}-features`} />
+      <AmsgTabBar tabs={modernTabs} selected={featureTab} onSelect={setFeatureTab} label="后台管理分区" prefix={`${tabPrefix}-features`} />
       {modernTabs.map(tab => <div key={tab.id} role="tabpanel" id={`${tabPrefix}-features-panel-${tab.id}`} aria-labelledby={`${tabPrefix}-features-tab-${tab.id}`} hidden={featureTab !== tab.id} className="amsg-feature-content space-y-4">
         <AmsgVisitedPanel active={isOpen && (workspaceSection === 'features' || workspaceSection === 'config') && featureTab === tab.id}>
         {tab.id === 'connection' && connectionContent}
-        {tab.id === 'maintenance' && <AmsgConnectionGate
-          // Keep an existing connection editable while its address is being replaced.
-          connected={isConnected || Boolean(config.initializedAt && savedWorkerUrlRef.current.trim())}
-          onConnect={() => setFeatureTab('connection')}
-          description="连接后即可修改后台地址、验证连接和更新后台。"
-        >
-          <p className="amsg-caption">使用自己的域名时，在这里替换后台地址；当前身份和云端数据会保留。</p>
-          <div className="space-y-4">{workerBody}</div>
-        </AmsgConnectionGate>}
-        {tab.id === 'diagnostics' && (diagnosticsCard || <p>连接后台后，可以在这里检查运行状态。</p>)}
+        {tab.id === 'migration' && migrationContent}
         {tab.id === 'cloud' && <><h4>云端保存了什么</h4><p>查看实际保存的任务、角色上下文、凭据和结果，也可以按项清理。本机没有的角色也会显示。</p><button type="button" className="amsg-button-primary" onClick={onOpenCloudData}>打开云端数据管理</button></>}
         {tab.id === 'advanced' && <><p>一键部署已经处理好推送凭据，日常使用无需填写。只有手动部署或排查网页推送时才需要打开。</p><button type="button" className="amsg-button-secondary" onClick={onOpenVapid}>推送凭据（VAPID）</button>{advancedBody}</>}
         </AmsgVisitedPanel>
