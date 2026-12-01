@@ -21,7 +21,7 @@ export const LAYOUT_DEFAULTS = {
  chatAvatarMode:'grouped',chatEmojiSize:'small',chatAvatarShape:'circle',chatAvatarSize:'medium',chatAvatarVisibility:'both',chatAvatarPlacement:'beside',chatAvatarAlign:'bottom',chatAvatarOffsetY:0,
  chatBubbleFontSize:0,chatBubbleLineHeight:0,chatBubbleIndent:0,chatSnapToEdge:false,chatModuleAlign:'center',
  chatBubbleStyle:'modern',chatMessageSpacing:'default',chatShowTimestamp:'always',chatTimestampPosition:'below',chatHeaderStyle:'default',chatInputStyle:'rounded',chatChromeStyle:'soft',
- chatHeaderAlign:'left',chatHeaderDensity:'default',chatStatusStyle:'subtle',chatSendButtonStyle:'circle',chatHideHeaderBuffs:false,
+ chatHeaderAlign:'left',chatHeaderDensity:'default',chatStatusStyle:'subtle',chatSendButtonStyle:'circle',chatHideHeaderBuffs:false,chatHideToolTrace:false,
 } satisfies Partial<OSTheme>;
 export const DEFAULT_AVATAR_POSITION = {
  chatAvatarPlacement:LAYOUT_DEFAULTS.chatAvatarPlacement,chatAvatarAlign:LAYOUT_DEFAULTS.chatAvatarAlign,chatAvatarOffsetY:0,

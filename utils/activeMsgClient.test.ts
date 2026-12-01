@@ -355,6 +355,45 @@ describe('连接失败的归类（AmsgFailKind）', () => {
   });
 });
 
+// 回归守卫：网差时「连接并验证」曾经没有任何超时、也取消不了，几跳串起来能把人按在
+// 「处理中」里一两分钟。现在每一跳有上限，用户取消后不落盘、不再往下发请求。
+describe('连接的超时与取消', () => {
+  /** 永远不回的 fetch，只在 signal 掐断时以它的原因 reject（跟浏览器一致）。 */
+  const hangingFetch = () => vi.fn((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+  }));
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('Worker 一直不回 → 每一跳到点就放弃，报「等太久」而不是一直卡着', async () => {
+    const spy = hangingFetch();
+    vi.stubGlobal('fetch', spy);
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    (ActiveMsgStore.saveGlobalConfig as any).mockClear();
+    const pending = ActiveMsgClient.connect().then(() => null, (e) => e);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const error = await pending as Error;
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toContain('等太久');
+    expect(spy.mock.calls.some(([url]) => String(url).includes('init-tenant'))).toBe(true);
+    expect((ActiveMsgStore.saveGlobalConfig as any).mock.calls.some(([update]: any[]) => 'initializedAt' in update)).toBe(false);
+  });
+
+  it('用户取消 → 立刻结束，不再发 init-tenant，也不写入连接成功', async () => {
+    const spy = hangingFetch();
+    vi.stubGlobal('fetch', spy);
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    (ActiveMsgStore.saveGlobalConfig as any).mockClear();
+    const controller = new AbortController();
+    const pending = ActiveMsgClient.connect({ signal: controller.signal }).then(() => null, (e) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    expect(await pending).toBeTruthy();
+    expect(spy.mock.calls.some(([url]) => String(url).includes('init-tenant'))).toBe(false);
+    expect((ActiveMsgStore.saveGlobalConfig as any).mock.calls.some(([update]: any[]) => 'initializedAt' in update)).toBe(false);
+  });
+});
+
 // 回归守卫：worker 缺 D1 绑定或 master key 时，上游是抛异常 → 被它的全局 catch 吞成
 // 一句「服务器内部错误」，而那个响应不带 CORS 头，浏览器连这句话都不让前端读，用户
 // 只看得到 "Failed to fetch"。connect 先问一次 /config-check，把缺的那一样直接说出来。

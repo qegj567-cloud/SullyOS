@@ -774,8 +774,8 @@ describe('快照事件的属性宽度', () => {
     const plainChar = (id: string) => ({ id, name: '小明' } as unknown as CharacterProfile);
 
     it('当前外观', () => {
-        // 45：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件），加上 canary 上已有的那一项。这一组没有留余量，再加先腾格子。
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(45);
+        // 46：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件），加上「通话角色构图」和聊天的「隐藏工具调用」。这一组没有留余量，再加先腾格子，没用的项该删就删。
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(46);
     });
 
     it('当前角色设置', () => {

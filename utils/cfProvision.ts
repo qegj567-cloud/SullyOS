@@ -1270,7 +1270,7 @@ async function provisionAmsgBackendUnlocked(input: ProvisionInput): Promise<Prov
   if (!existingScript.ok || !Array.isArray(existingScript.body?.result)) return { ok: false, code: 'CF_ERROR', message: '无法确认账号里是否已有后台，请稍后重试。尚未创建或更改任何资源。' };
   const scriptExists = existingScript.body.result.some(script => script.id === scriptName);
   if (scriptExists && !replacement) {
-    return { ok: false, code: 'SCRIPT_EXISTS', message: '这个账号已经部署过主动消息后台。请返回「已有后台／换设备」，在原设备复制连接码接回原来的身份；日常更新请用「更新 Worker」。本次没有覆盖后台或清空数据库。' };
+    return { ok: false, code: 'SCRIPT_EXISTS', message: '这个账号已经部署过主动消息后台。请返回「换设备／接回已有后台」，在原设备复制连接码接回原来的身份；日常更新请用「更新 Worker」。本次没有覆盖后台或清空数据库。' };
   }
 
   let replacementBundle: Awaited<ReturnType<typeof fetchBundle>> | undefined;

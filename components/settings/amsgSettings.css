@@ -104,10 +104,10 @@
 .amsg-start-options { display: flex; flex-direction: column; border-top: 1px solid #eeedf1; }
 .amsg-start-options > button { display: flex; width: 100%; align-items: center; gap: 12px; padding: 24px 0; text-align: left; border-bottom: 1px solid #eeedf1; transition: padding 150ms, color 150ms; }
 .amsg-start-options > button:hover { color: #6b5090; padding-left: 5px; }
-.amsg-start-options > button > span:nth-child(2) { flex: 1; min-width: 0; }
+.amsg-start-options > button > span:first-child { flex: 1; min-width: 0; }
 .amsg-start-options strong { display: block; font-weight: 600; font-size: 16px; color: #36313f; }
 .amsg-start-options small { display: block; font-size: 12px; line-height: 1.7; color: #85808d; margin-top: 5px; }
-.amsg-option-number { color: #a199ad; font-size: 11px; align-self: flex-start; margin-top: 5px; }
+.amsg-option-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #efe8f7; color: #765a8d; font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 2px; }
 .amsg-setup-note { margin-top: 10px; }
 .amsg-setup-note h4 { font-size: 13px; color: #625c6d; margin-bottom: 9px; }
 .amsg-setup-note p { font-size: 12px; color: #8a8492; margin-bottom: 12px; line-height: 1.9; }

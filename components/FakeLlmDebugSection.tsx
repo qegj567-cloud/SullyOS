@@ -3,7 +3,7 @@ import { ArrowCounterClockwise, ArrowsClockwise, Robot } from '@phosphor-icons/r
 import { useOS } from '../context/OSContext';
 import { fetchFakeLlmScenarios, isOnFakeLlm, readFakeLlmState, restoreFromFakeLlm, switchToFakeLlm } from '../utils/fakeLlmSwitch';
 
-const buttonClass = (disabled: boolean) => `flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-colors ${
+const buttonClass = (disabled: boolean) => `flex min-h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-center text-[11px] font-bold leading-tight transition-colors [overflow-wrap:anywhere] [&>svg]:shrink-0 ${
     disabled ? 'bg-white/5 text-white/25' : 'bg-white/10 text-white/75 active:scale-95'
 }`;
 

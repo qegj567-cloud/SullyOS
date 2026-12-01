@@ -1,6 +1,6 @@
 import * as T from 'three';
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import {test} from 'vitest';
 import {extractTwist,constrainForearmTwist} from '../../experiments/chibi/forearmTwist';
 import {createBlankBody} from '../../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../../apps/room3d/chibi/blankRig';

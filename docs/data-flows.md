@@ -22,18 +22,19 @@
 | `beauty-library.friedsully.com` | 官方 | 公开装扮库 | 打开装扮库 | 不带用户数据 | 静态文件 | 保留 |
 | `bifang.friedsully.com` | 官方 | 彼方漂流信、诗集 | 用户点；进彼方时自动查回信 | 本机设备 id、笔名、信件正文、IP 哈希 | D1，无期限 | 不带 |
 | `noir2.cc.cd` | 旧后端，已失去控制 | 认领旧诗句 | 用户点认领 | 由彼方服务端代发设备 id | 旧数据原样留着 | 同上 |
-| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 暂不可用 |
+| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 保留（仅官方包） |
+| `apns-relay.friedsully.com` | 官方 | iOS 包的系统通知转交 APNs | 用户在 iOS 包里开了系统推送，用户自己的 Worker 发推送时 | 设备令牌、加密后的通知（角色名与正文）、发送时间 | 不落库、不写日志；限流计数在 Cloudflare 边缘短暂保存 | 只有 iOS 包用 |
 | `stats.friedsully.com` | 官方 | 使用统计 | 默认开，先看告知弹窗 | 页面路径、事件枚举、屏幕、语言、UA、截断后的 IP | 服务器 35 天，网盘归档 12 个月 | 保留，直发 |
 | 静态站托管（Cloudflare、GitHub Pages 等） | 官方 | 加载网页 | 打开网页版 | 平台的普通访问记录 | 平台侧 | 安装包从本机读页面 |
 | `api/*` serverless | 仅 Vercel 类部署 | 语音合成与识别 | 该部署形态下用语音 | 用户 Key、文本、录音 | 函数日志里有部分文本 | 不适用 |
-| 用户自己的主动消息 Worker | 用户自部署 | 主动消息、即时对话、云端生成 | 填了 Worker 地址后默认每轮 | 完整提示词、聊天、图片、模型凭据、工具凭据、推送订阅 | 用户的 D1；部分无期限 | 保留，无 Web Push |
+| 用户自己的主动消息 Worker | 用户自部署 | 主动消息、即时对话、云端生成 | 填了 Worker 地址后默认每轮 | 完整提示词、聊天、图片、模型凭据、工具凭据、推送订阅 | 用户的 D1；部分无期限 | 保留，推送走 APNs 转发点 |
 | 用户自配 MCP 与其代理 | 用户自部署或第三方 | 工具调用 | 用户添加后 | 工具参数、用户的 token | 用户侧 | 保留 |
 | 用户填的模型、向量、Supabase、WebDAV、GitHub 地址 | 用户选择 | 对话生成、记忆、备份 | 用户配置后 | 聊天全文、记忆、备份文件、Key | 服务商侧 | 保留 |
 | 语音服务商（ElevenLabs、Fish Audio、MiniMax、Replicate） | 第三方 | 合成、识别、作曲 | 用户配置后 | 文本、录音、Key | 服务商侧 | 保留 |
 | 地图（BigDataCloud、高德、Geoapify） | 第三方 | 把定位换成地名 | 用户开启真实定位后 | 设备坐标 | 服务商侧 | 保留 |
 | 天气、热搜、节日数据源 | 第三方 | 实时信息 | 用户开启后 | 城市名、平台名、国家代码 | 服务商侧 | 保留 |
 | `v1.apizero.cn` | 第三方 | 链接卡片的正文提取、视频解析 | 默认开，首次询问 | 用户分享的链接 | 服务商侧 | 保留 |
-| 推送服务（Web Push、FCM、Bark、WxPusher、MeoW） | 第三方 | 主动消息推送 | 用户开启推送后 | 消息正文（Web Push 加密，其余明文） | 服务商侧 | Web Push 不可用；Bark 可用 |
+| 推送服务（Web Push、APNs、FCM、Bark、WxPusher、MeoW） | 第三方 | 主动消息推送 | 用户开启推送后 | 消息正文（Web Push 与 APNs 加密，其余明文） | 服务商侧 | APNs（经官方转发点），Bark 等可选；Web Push 不可用 |
 | CDN、字体、图床 | 第三方 | 静态素材 | 默认 | IP、UA、Referer | 服务商侧 | 保留 |
 | Cloudflare API、GitHub raw | 第三方 | 一键部署、Worker 自动更新 | 用户一键部署后 | 用户的 CF Token 与后端密钥（经官方代理或中转） | 用户的 CF 账号 | 保留 |
 
@@ -145,7 +146,7 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 运营方自费的 VPS（`docs/amsg2-relay.md:20`、`:30`），服务端代码 `infra/amsg-relay/relay.py`，配置 `infra/amsg-relay/Caddyfile`。客户端写死在 `utils/amsgRelay.ts:10`。
 
-触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/ActiveMsgGlobalSettingsModal.tsx:2783-2806`）。服务端按 Origin 只放行官方来源（`relay.py:45-46`、`:434-436`）。
+触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/ActiveMsgGlobalSettingsModal.tsx:2783-2806`）。服务端按 Origin 只放行官方来源（`relay.py:46-47`、`:437-439`）。
 
 经过的流量：
 
@@ -173,7 +174,16 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 统计服务器的每日隐私自检（`infra/assert-privacy.sh`）和审计 CI 不连中转机，中转机的配置也不在配置指纹清单里（`infra/README.md:12`）。
 
-iOS 包：`utils/deploymentSource.ts` 按包名 `com.friedsully.os` 加签名的团队编号识别官方 iOS 包，团队编号名单目前为空，所以所有 iOS 包都判为非官方，客户端不走中转。中转服务端的来源白名单（`relay.py` 的 `ALLOWED_ORIGINS`）里也没有 iOS 安装包的来源 `capacitor://localhost`。所以目前 iOS 包用不了中转。
+iOS 包：保留，只有官方包能用。`utils/deploymentSource.ts` 按包名 `com.friedsully.os` 加签名的团队编号识别官方 iOS 包，其他团队签的包客户端不走中转。中转服务端的来源白名单（`relay.py` 的 `ALLOWED_ORIGINS`）里有 iOS 安装包的来源 `capacitor://localhost`，重签的包来源相同，服务端分不出来。隐私清单申报「用户 ID」（关联身份，用途为 App 功能），见 `docs/ios-package.md`「官方包识别」。
+
+### iOS 通知转发 `apns-relay.friedsully.com`
+
+开发者账号下的 Cloudflare Worker，代码 `worker/apns-relay/`，设计见 [`ios-native-push.md`](./ios-native-push.md)。APNs 的推送签名密钥绑定开发者账号，不能下发到各用户的 Worker，所以 iOS 包的通知由用户自己的 Worker 发到这里，再由它交给 APNs。
+
+- 收到的是标准 Web Push 投递：地址里是设备令牌，请求体是 RFC 8291 加密的密文（`worker/apns-relay/src/index.ts` 的 `handleRequest`）。转发点不解密，原样转成 base64 交给 APNs。
+- 密文里只有角色名、截短的正文、角色 id 和是否静音（`utils/amsgApnsPush.ts` 的 `buildApnsAlertContent`），不带头像、任务 id、思考和情绪等附加信息。解密私钥只在手机钥匙串里。通知上的角色头像由主 App 存在手机本地的共享文件夹里，扩展在本机读取，不联网。
+- 不写数据库，`wrangler.toml` 显式关闭 Workers Logs（请求地址里就是设备令牌）。每个设备令牌每分钟最多 30 条，计数由 Cloudflare 的限流绑定在边缘保存。
+- 返回给用户 Worker 的报错只有苹果的原因代码，不带令牌。
 
 ### 使用统计 `stats.friedsully.com`
 
@@ -232,7 +242,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 | 定位 | 即时对话里带地名文字，前提是该角色被授权看位置；不带坐标。定时任务固定写「位置未知」 | `utils/chatRequestPayload.ts:397`，`utils/userLocation.ts:153-205` |
 | 模型凭据 | 每个角色的 API 地址、Key、模型名；即时对话每轮都带 | `utils/amsgLlmCredentials.ts:29-39`、`:79-85` |
 | 工具配置 | 天气城市和 Key、热搜 Key、Notion Key 和库 id、飞书 app_id 和 app_secret、小红书 Cookie 与账号信息、自配 MCP 的地址和 token 与自定义请求头、代理地址 | `utils/amsgToolPack.ts:133-177`，`utils/mcpClient.ts:176-207` |
-| 推送订阅 | Web Push 的 endpoint 和密钥，或 FCM token，或第三方推送服务的 token | `utils/activeMsgClient.ts:2501`、`:2614-2630` |
+| 推送订阅 | Web Push 的 endpoint 和密钥（iOS 包是 APNs 转发点地址加本机生成的公钥），或 FCM token，或第三方推送服务的 token | `utils/activeMsgClient.ts:2501`、`:2614-2630` |
 | 身份 | `X-User-Id`（本机生成的 UUID）和服务端令牌 | `utils/activeMsgStore.ts:372-379` |
 
 加密方式：请求体用 AES-GCM 加密，钥匙是 `SHA256(主密钥 + 用户 id)`。Worker 自己能算出这把钥匙，并通过 `/get-user-key` 下发给客户端（上游包 `amsg-server` 的 `dist/chunk-NRKDZY72.mjs:377-380`、`:953-977`）。Worker 收到后解开，再加密写进 D1。所以它是传输加密加静态加密，Worker 能读到全部内容。主密钥存两处：用户 Worker 的 secret，和本机 IndexedDB 库 `ActiveMsg` 表 `kv` 的 `global-config`（`utils/activeMsgStore.ts:8-20`、`:345-370`）。
@@ -265,7 +275,7 @@ Worker 之外的出站（都从用户自己的 Worker 发出）：模型服务�
 - 关掉总开关只暂停本机并摘掉云端定时触发，云端数据保留（`utils/amsgGlobalSwitch.ts:88-176`）。
 - 应用里没有删除 Worker 本身的入口，要去用户自己的 Cloudflare 面板删。
 
-iOS 包：保留，包括一键部署。WKWebView 没有 Web Push，第三方推送可用。
+iOS 包：保留，包括一键部署。WKWebView 没有 Web Push，推送走 APNs 转发点（见上文「iOS 通知转发」），第三方推送可选。
 
 ### MCP 代理与 MCP 服务器
 
@@ -321,7 +331,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 - Web Push（Apple、Google、Mozilla 及 UnifiedPush）：推送内容里带消息正文、角色名、头像地址、任务 id、思考与情绪评估等附加信息（`worker/amsg/src/agentic.ts:621-648`、`worker/amsg/src/index.ts:2958-2985`），按 RFC 8291 aes128gcm 加密，推送服务只看到密文和 endpoint。VAPID 密钥由每个用户本地生成（`utils/vapidGen.ts:22`）；Worker 没配联系邮箱时，VAPID 声明里填占位地址 `mailto:noreply@sullyos.app`（`worker/amsg/src/index.ts:3450-3451`）。
 - FCM：用户 Worker 配了 FCM 密钥才启用，推送标题、正文和整条内容是明文（`worker/amsg/src/nativeFcm.ts:98-148`）。官方安卓包用 UnifiedPush，iOS 构建关闭了这条（`package.json:11`）。
 - Bark（`api.day.app`）、WxPusher、MeoW（`api.chuckfang.com`）：用户填了对应 token 后启用，请求体是明文正文加带角色 id 的跳转链接（`utils/amsgThirdPartyPush.ts:17-19`、`:227-244`）。
-- iOS 包：WKWebView 没有 Service Worker 和 Push API，Web Push 不可用（`utils/pushSubscribeShared.ts:54-66`）；Bark 等第三方推送可用；原生 APNs 推送尚未实现。
+- APNs（iOS 包）：订阅地址指向官方转发点时，Worker 只发显示用的精简内容（角色名、截到 2000 字节的正文、角色 id、是否静音），同样按 RFC 8291 加密，静默类不发（`worker/amsg/src/nativeFcm.ts` 的 `createHybridPushTransport`）。转发点与苹果只看到密文和设备令牌。iOS 包的 WKWebView 没有 Service Worker 和 Push API，Web Push 不可用；Bark 等第三方推送仍可选。
 
 ### Cloudflare API 与 GitHub
 

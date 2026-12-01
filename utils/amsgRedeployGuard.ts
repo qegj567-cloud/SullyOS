@@ -22,7 +22,7 @@ export class InstantTickDO extends DurableObject {
   async alarm() { await this.ctx.storage.deleteAlarm(); }
 }
 export default {
-  async fetch() { return Response.json({ ok: false, code: 'AMSG_REDEPLOY_PAUSED', message: '后台正在重新配置，请在连接与迁移中继续。' }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } }); },
+  async fetch() { return Response.json({ ok: false, code: 'AMSG_REDEPLOY_PAUSED', message: '后台正在重新配置，请在「后台连接」中继续。' }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } }); },
   async scheduled() {}
 };`;
 

@@ -6,8 +6,6 @@ import { useDeploymentNotice } from '../hooks/useDeploymentNotice';
 import FeedbackInvitation from './FeedbackInvitation';
 import BeautyRepoInvitation from './share/BeautyRepoInvitation';
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
-import AnniversaryGiftPopup from './os/AnniversaryGiftPopup';
-import { shouldShowAnniversaryGift, markAnniversaryGiftSeen } from '../utils/anniversaryGifts';
 
 
 
@@ -113,10 +111,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
 
-import { Like520Controller, shouldShowLike520Popup } from './Like520Event';
-import { QixiLaunchPopup } from './QixiLaunchPopup';
-import { shouldShowQixiLaunchPopup } from '../utils/qixiLaunchPopup';
-import { UpdateNotificationController, shouldShowUpdateNotification } from './UpdateNotificationEvent';
+import { UpdateNotificationController, shouldShowUpdateNotification, markUpdateNotificationsSeen } from './UpdateNotificationEvent';
 import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
@@ -636,10 +631,22 @@ const PhoneShell: React.FC = () => {
 
   const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer || showAnalyticsNotice;
 
+  /**
+   * 这次开机已经问过一轮了。
+   *
+   * 更新提醒可能不止一条（见 UpdateNotificationController 的队列），用户点「立刻体验」
+   * 跳去别的 App 时，剩下那几条是故意不标已读、留到下次启动的。少了这道闸，弹窗一关
+   * 后面版本公告的 effect 就会立刻再问一次「还有没有没看的」，然后把下一条糊在刚打开的页面上。
+   */
+  const updateNoticeAsked = useRef(false);
+
   const handleAcceptDisclaimer = () => {
     try {
       localStorage.setItem(DISCLAIMER_KEY, Date.now().toString());
     } catch { /* ignore */ }
+    // 这台设备第一次用：版本公告写的是「这次更新了什么」，新用户直接记为已读；
+    // 月度信留着，等新手引导完成或跳过后照弹窗链接着弹。
+    markUpdateNotificationsSeen();
     setShowDisclaimer(false);
   };
 
@@ -684,92 +691,51 @@ const PhoneShell: React.FC = () => {
     trackEvent('点去重新导入', { kind: importRecoveryMarker?.error ? '失败' : '中断' });
   };
 
-  // 「致用户的一封信」已下线：常量置 false，保留变量让下面弹窗链的条件继续成立（恒真/恒不显示）。
-  const showAuthorLetter = false;
-
-  // Ta-da 周年赠礼先于更新公告，等基础启动提示、开机动画与解锁完成。
-  const [showAnniversaryGift, setShowAnniversaryGift] = useState(false);
-  const anniversaryAsked = useRef(false);
+  // 启动弹窗链按下面的顺序一次只出一个：首启确认 → 来源提醒 → 使用与授权说明 → 统计告知 → 导入恢复
+  // → 新手引导 → 版本公告 → 该备份啦 → canary 更新日志 → 反馈/美化库邀请。
+  // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
-  const anniversaryBlocked = firstUseGuideActive || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter;
-  // 待展示也占住顺序，避免同一轮 effects 同时开启赠礼和更新公告。
-  // Complete setup before promotional/release popups; disclaimer/recovery still have priority.
-  const anniversaryHasPriority = firstUseGuideActive || showAnniversaryGift || (!anniversaryAsked.current && shouldShowAnniversaryGift());
-  useEffect(() => {
-    if (anniversaryAsked.current || anniversaryBlocked || !isDataLoaded || isLocked || (!bootDone && bootAnimationEnabled)) return;
-    if (shouldShowAnniversaryGift()) {
-      anniversaryAsked.current = true;
-      setShowAnniversaryGift(true);
-    }
-  }, [anniversaryBlocked, isDataLoaded, isLocked, bootDone, bootAnimationEnabled]);
+  const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || firstUseGuideActive;
 
   // 本次版本首映：数据就绪且解锁后出现一次，避免按钮打开的 App 被锁屏挡在背后。
   const [showUpdateNotification, setShowUpdateNotification] = useState(false);
-  /**
-   * 这次开机已经问过一轮了。
-   *
-   * 更新提醒可能不止一条（见 UpdateNotificationController 的队列），用户点「立刻体验」
-   * 跳去别的 App 时，剩下那几条是故意不标已读、留到下次启动的。少了这道闸，弹窗一关
-   * 下面的 effect 就会立刻再问一次「还有没有没看的」，然后把下一条糊在刚打开的页面上。
-   */
-  const updateNoticeAsked = useRef(false);
 
   useEffect(() => {
     if (updateNoticeAsked.current) return;
-    if (anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification) return;
+    if (beforeUpdateBlocked || showUpdateNotification) return;
     if (!isDataLoaded || isLocked) return;
     if (shouldShowUpdateNotification()) {
       updateNoticeAsked.current = true;
       setShowUpdateNotification(true);
     }
-  }, [anniversaryHasPriority, startupNoticesBlocked, showImportRecoveryPrompt, showAuthorLetter, showUpdateNotification, isDataLoaded, isLocked]);
-
-  // 七夕特别活动推送：严格按北京时间 2026-08-19 判断，用户处理后永久不再弹。
-  // 排在版本更新之后、日常维护提醒之前；按钮只带到「特别时光」，不替用户选择角色。
-  const [showQixiLaunchPopup, setShowQixiLaunchPopup] = useState(false);
-  const qixiLaunchAsked = useRef(false);
-  useEffect(() => {
-    if (qixiLaunchAsked.current) return;
-    if (anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification) return;
-    if (!isDataLoaded || isLocked) return;
-    if (shouldShowQixiLaunchPopup()) {
-      qixiLaunchAsked.current = true;
-      setShowQixiLaunchPopup(true);
-    }
-  }, [anniversaryHasPriority, startupNoticesBlocked, showImportRecoveryPrompt, showAuthorLetter, showUpdateNotification, isDataLoaded, isLocked]);
-
-  // 520 特别活动弹窗（2026-05-20 当天，且没被 dismiss / completed）
-  // 一次性：用户点过任何按钮就标记 dismissed，下次刷新不再出现；
-  // API 配置改成弹窗内嵌，配完直接进活动，不再需要把弹窗暂存让位给 Settings。
-  const [showLike520Popup, setShowLike520Popup] = useState(false);
-  useEffect(() => {
-    if (anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || showQixiLaunchPopup) return;
-    if (!isDataLoaded) return;
-    if (shouldShowLike520Popup()) setShowLike520Popup(true);
-  }, [anniversaryHasPriority, startupNoticesBlocked, showImportRecoveryPrompt, showAuthorLetter, showUpdateNotification, showQixiLaunchPopup, isDataLoaded]);
+  }, [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
+  // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
+  const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || shouldShowUpdateNotification();
 
   // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次
   const [showBackupReminder, setShowBackupReminder] = useState(false);
   useEffect(() => {
-    if (anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || showQixiLaunchPopup || showLike520Popup) return;
+    if (beforeBackupBlocked) return;
     if (!isDataLoaded || isLocked) return;
     if (shouldShowBackupReminder()) {
       setShowBackupReminder(true);
       // 只报「从未备份 / 已过期」这一个二选一，不报具体天数、也不报用户设的提醒间隔。
       trackEvent('弹出该备份啦提醒', { state: daysSinceLastBackup() == null ? '从未备份' : '已过期' });
     }
-  }, [anniversaryHasPriority, startupNoticesBlocked, showImportRecoveryPrompt, showAuthorLetter, showUpdateNotification, showQixiLaunchPopup, showLike520Popup, isDataLoaded, isLocked]);
+  }, [beforeBackupBlocked, isDataLoaded, isLocked]);
+  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder;
 
   // canary 更新日志：排在启动提醒的最后，正式版里永远是空的（docs/canary-channel.md「更新日志」）。
   const [showCanaryChangelog, setShowCanaryChangelog] = useState(false);
   const canaryChangelogAsked = useRef(false);
   useEffect(() => {
     if (canaryChangelogAsked.current || CANARY_CHANGELOG_ON_BOOT.length === 0) return;
-    if (anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder) return;
+    if (beforeChangelogBlocked) return;
     if (!isDataLoaded || isLocked) return;
     canaryChangelogAsked.current = true;
     setShowCanaryChangelog(true);
-  }, [anniversaryHasPriority, startupNoticesBlocked, showImportRecoveryPrompt, showAuthorLetter, showUpdateNotification, showQixiLaunchPopup, showLike520Popup, showBackupReminder, isDataLoaded, isLocked]);
+  }, [beforeChangelogBlocked, isDataLoaded, isLocked]);
+  const invitationBlocked = beforeChangelogBlocked || showCanaryChangelog;
 
   const dismissBackupReminder = () => {
     markBackupReminderShown();
@@ -1126,7 +1092,7 @@ const PhoneShell: React.FC = () => {
             : { bottom: 'var(--standalone-safe-area-bottom, 0px)' }
         }
       >
-          <FirstUseGuide />
+          <FirstUseGuide blocked={startupNoticesBlocked || showImportRecoveryPrompt} />
           {/* App Container */}
           <div className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout ? undefined : 'layout style paint' }}>
             <AppErrorBoundary onCloseApp={closeApp} resetKey={`${activeApp}:${activeCharacterId || 'none'}`}>
@@ -1220,12 +1186,6 @@ const PhoneShell: React.FC = () => {
        />
 
        {/* First-time disclaimer popup */}
-       {!anniversaryBlocked && !isLocked && showAnniversaryGift && (
-         <AnniversaryGiftPopup onClose={() => {
-           markAnniversaryGiftSeen();
-           setShowAnniversaryGift(false);
-         }} />
-       )}
        {showDisclaimer && <DisclaimerPopup onAccept={handleAcceptDisclaimer} />}
        {!showDisclaimer && showAnalyticsNotice && (
          <AnalyticsNoticePopup onAnswer={participate => {
@@ -1251,34 +1211,22 @@ const PhoneShell: React.FC = () => {
        {/* 上次恢复跳过了备份包里已损坏的素材：重启后在这里提示一次 */}
        <RestoreDamagedAssetsStartupNotice blocked={startupNoticesBlocked || showImportRecoveryPrompt} />
 
-       {/* 见面 · 剧情首映：解锁后一次性出现 */}
-       {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && showUpdateNotification && (
+       {/* 版本公告队列：解锁后一次性出现 */}
+       {!beforeUpdateBlocked && showUpdateNotification && (
          <UpdateNotificationController onClose={() => setShowUpdateNotification(false)} />
-       )}
-
-       {/* 七夕特别活动推送（北京时间 2026-08-19，当天至多出现一次） */}
-       {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showUpdateNotification && showQixiLaunchPopup && (
-         <QixiLaunchPopup onClose={() => setShowQixiLaunchPopup(false)} />
-       )}
-
-       {/* 520 特别活动弹窗（2026-05-20 当天，一次性） */}
-       {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showUpdateNotification && !showQixiLaunchPopup && showLike520Popup && (
-         <Like520Controller
-           onClose={() => setShowLike520Popup(false)}
-         />
        )}
 
        <FeedbackInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || invitationBlocked}
        />
 
        <BeautyRepoInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || anniversaryHasPriority || startupNoticesBlocked || showImportRecoveryPrompt || showAuthorLetter || showUpdateNotification || shouldShowUpdateNotification() || showQixiLaunchPopup || showLike520Popup || showBackupReminder || showCanaryChangelog}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || invitationBlocked}
        />
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
-       {!anniversaryHasPriority && !showDisclaimer && !showImportRecoveryPrompt && !showAuthorLetter && !showUpdateNotification && !showQixiLaunchPopup && !showLike520Popup && showBackupReminder && (
+       {!beforeBackupBlocked && showBackupReminder && (
          <BackupReminderController
            onDismiss={dismissBackupReminder}
            onGoBackup={goBackupFromReminder}

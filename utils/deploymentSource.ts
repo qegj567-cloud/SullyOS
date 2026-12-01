@@ -16,9 +16,9 @@ const OFFICIAL_ANDROID_CERTIFICATES = new Set([
 ]);
 
 const OFFICIAL_IOS_BUNDLE_ID = 'com.friedsully.os';
-// 官方苹果开发者团队编号（10 位大写字母和数字），账号可用后在这里登记。
-// 留空期间所有 iOS 包都判为非官方：照常显示来源提示，不上报使用统计，不能用官方中转。
-const OFFICIAL_IOS_TEAM_IDS: ReadonlySet<string> = new Set([]);
+// 官方苹果开发者团队编号（10 位大写字母和数字），已在真机上用原生插件读出核对过。
+// 不在这里的团队签出来的包都判为非官方：照常显示来源提示，不上报使用统计，不能用官方中转。
+const OFFICIAL_IOS_TEAM_IDS: ReadonlySet<string> = new Set(['M64BGP2R68']);
 
 export function classifyWebDeployment(href: string): DeploymentSource {
   try {

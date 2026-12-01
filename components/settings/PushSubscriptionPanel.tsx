@@ -312,7 +312,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
           <div className="space-y-3 text-xs">
             {nativeStatus && <Row label="系统通知权限" value={nativeStatus.permission === 'granted' ? '已授权' : nativeStatus.permission === 'denied' ? '未允许 · 请到系统设置开启' : nativeStatus.permission === 'unsupported' ? '暂时无法确认' : '尚未授权'} warning={nativeStatus.permission !== 'granted'} />}
             <Row label="运行环境" value={IS_IOS_PACKAGE ? 'iOS App' : 'Android App'} />
-            <Row label="通知通道" value={nativeStatus?.transport === 'unified-push' ? '第三方接收 · UnifiedPush / ntfy' : '第三方接收（App）'} />
+            <Row label="通知通道" value={nativeStatus?.transport === 'unified-push' ? '第三方接收 · UnifiedPush / ntfy' : nativeStatus?.transport === 'apns' ? '系统推送（苹果 APNs）' : '第三方接收（App）'} />
             {nativeStatus ? <>
               <Row label="本机通道" value={nativeStatus.hasSubscription ? '已连接' : nativeStatus.needsDistributor ? '等待连接 ntfy' : '尚未连接'} warning={!nativeStatus.hasSubscription} />
               <Row label="云端登记" value={registrationText.value} warning={registrationText.bad} />

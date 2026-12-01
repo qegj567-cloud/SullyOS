@@ -30,6 +30,20 @@ it('scopes SiliconFlow guidance to palace operations and recognizes known balanc
     expect(requestErrorAdvice(routes,cfg.baseUrl+'/chat/completions','',401)?.title).toContain('主 API');
     expect(textErrorAdvice('[记忆宫殿·硅基流动]', 'Embedding API error 401')?.action).toContain('Key');
 });
+// 识图、情绪、心象翻译这些副 API 常和主对话同一家中转、同一把 Key；它们报错时不能被认成主对话那套预设。
+it('副 API 报错时按模型认出副 API，不算到同服务商的主对话预设头上',()=>{
+    const main={baseUrl:'https://api.fuka.win/v1',apiKey:'k',model:'[故人情]gemini-3.8-flash'};
+    const routes={
+        apiConfig:{...main,visionApi:{enabled:true,baseUrl:main.baseUrl,apiKey:'k',model:'[Agy量]gemini-3.8-flash'}},
+        characters:[],
+        apiPresets:[{id:'p',name:'芙卡',config:main}],
+        memoryPalaceConfig:{embedding:main,rerank:main,lightLLM:{...main,baseUrl:''}},
+    } as unknown as ErrorRoutes;
+    const title=requestErrorAdvice(routes,main.baseUrl+'/chat/completions','',503,'','[Agy量]gemini-3.8-flash',undefined,{Authorization:'Bearer k'})?.title;
+    expect(title).toContain('识图 API');
+    expect(title).not.toContain('芙卡');
+    expect(requestErrorAdvice(routes,main.baseUrl+'/chat/completions','',503,'',main.model,undefined,{Authorization:'Bearer k'})?.title).toContain('芙卡');
+});
 it('keeps the error message in front of a Safari-style stack and names a corrupt backup in plain words',()=>{
     const safari=Object.assign(new Error('损坏的备份包：stores/messages.003.json'),{stack:'@https://x/main.js:2683:14064\nasync h@https://x/a.js:1:2193'});
     expect(errorDetails(safari).startsWith('损坏的备份包：stores/messages.003.json\n')).toBe(true);

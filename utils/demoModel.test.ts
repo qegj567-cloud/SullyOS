@@ -48,10 +48,11 @@ it('演示请求在本机作答，不经过网络', async () => {
     const res = await demoModelFetch(`${DEMO_MODEL_BASE}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: DEMO_MODEL_ID, messages: [{ role: 'user', content: '在吗' }] }),
+        body: JSON.stringify({ model: DEMO_MODEL_ID, messages: [{ role: 'user', content: '（电话刚接通。你先开口' }] }),
     });
     const text = extractContent(await res.json());
-    expect(text).toContain('在吗');
+    // 最后一条 user 常常是 App 塞的指令（电话、见面、小屋），复述出来就是把提示词摆给用户看
+    expect(text).not.toContain('电话刚接通');
     expect(text).toContain('演示模式');
     expect(text).not.toContain('假模型');
     expect(network).not.toHaveBeenCalled();

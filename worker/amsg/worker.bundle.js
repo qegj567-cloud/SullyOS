@@ -20091,6 +20091,64 @@ function buildScheduleChangeResult(args) {
   };
 }
 
+// utils/amsgApnsPush.ts
+var APNS_RELAY_ENDPOINT = /^https:\/\/[^/?#]+\/apns\/v1\/[0-9a-f]{64,200}$/;
+var isApnsRelayEndpoint = (endpoint) => typeof endpoint === "string" && APNS_RELAY_ENDPOINT.test(endpoint);
+var isSilentPushPayload = (payload) => {
+  const show = payload.notification?.show;
+  if (show === "never" || show === false) return true;
+  const kind = payload.messageKind;
+  return kind === "reasoning" || kind === "tool-request";
+};
+var readPushDisplay = (rawPayload) => {
+  let payload;
+  try {
+    payload = JSON.parse(rawPayload);
+  } catch {
+    payload = { body: rawPayload };
+  }
+  if (!payload || typeof payload !== "object") payload = { body: rawPayload };
+  if (isSilentPushPayload(payload)) return null;
+  const title = String(
+    payload.notification?.title ?? payload.title ?? payload.contactName ?? payload.metadata?.charName ?? "\u4E3B\u52A8\u6D88\u606F"
+  ).trim() || "\u4E3B\u52A8\u6D88\u606F";
+  const body = String(
+    payload.notification?.body ?? payload.message ?? payload.body ?? ""
+  ).trim() || "\u6709\u4E00\u6761\u65B0\u6D88\u606F";
+  const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
+  return { payload, title, body, charId };
+};
+var utf83 = new TextEncoder();
+var jsonBytes = (text2) => utf83.encode(JSON.stringify(text2)).byteLength - 2;
+var truncateJsonText = (text2, maxBytes) => {
+  if (jsonBytes(text2) <= maxBytes) return text2;
+  const budget = maxBytes - jsonBytes("\u2026");
+  let used = 0;
+  let kept = "";
+  for (const char of text2) {
+    const cost = jsonBytes(char);
+    if (used + cost > budget) break;
+    used += cost;
+    kept += char;
+  }
+  return `${kept}\u2026`;
+};
+var TITLE_MAX_BYTES = 120;
+var BODY_MAX_BYTES = 2e3;
+var CHAR_ID_MAX_BYTES = 200;
+var buildApnsAlertContent = (rawPayload) => {
+  const display = readPushDisplay(rawPayload);
+  if (!display) return null;
+  const { payload, title, body, charId } = display;
+  return JSON.stringify({
+    title: truncateJsonText(title, TITLE_MAX_BYTES),
+    body: truncateJsonText(body, BODY_MAX_BYTES),
+    ...charId && jsonBytes(charId) <= CHAR_ID_MAX_BYTES ? { charId } : {},
+    // 'when-visible' 由 App 前台展示时自己处理，不算静音。
+    ...payload.notification?.silent === true ? { silent: true } : {}
+  });
+};
+
 // utils/amsgThirdPartyPush.ts
 var WXPUSHER_SIMPLE_PUSH_URL = "https://wxpusher.zjiecode.com/api/send/message/simple-push";
 function parseThirdPartyPushEndpoint(endpoint) {
@@ -20143,13 +20201,13 @@ function buildThirdPartyClickUrl(baseUrl, charId) {
 
 // worker/amsg/src/nativeFcm.ts
 var accessTokenCache = null;
-var utf83 = new TextEncoder();
+var utf84 = new TextEncoder();
 var bytesToB64u = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
-var textToB64u = (value) => bytesToB64u(utf83.encode(value));
+var textToB64u = (value) => bytesToB64u(utf84.encode(value));
 var pemToPkcs8 = (raw) => {
   const base64 = raw.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!base64) throw new Error("FCM_SERVICE_ACCOUNT_PRIVATE_KEY \u4E0D\u662F\u6709\u6548\u7684 PKCS#8 PEM");
@@ -20186,7 +20244,7 @@ var fetchFcmAccessToken = async (env) => {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf83.encode(unsigned));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf84.encode(unsigned));
   const assertion = `${unsigned}.${bytesToB64u(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -20239,7 +20297,7 @@ var buildFcmMessage = (token, rawPayload) => {
       }
     }
   };
-  const bytes = utf83.encode(JSON.stringify(result)).byteLength;
+  const bytes = utf84.encode(JSON.stringify(result)).byteLength;
   if (bytes > 4e3) throw new Error(`FCM_PAYLOAD_TOO_LARGE: ${bytes} bytes\uFF08\u5B89\u5168\u4E0A\u9650 4000\uFF09`);
   return result;
 };
@@ -20272,31 +20330,10 @@ var summarizePushErrorText = (raw) => {
   return trimmed.replace(/\s+/g, " ").slice(0, 300);
 };
 var createPushChannelError = (code, status, message) => Object.assign(new Error(message), { code, statusCode: status });
-var isSilentPushPayload = (payload) => {
-  const show = payload.notification?.show;
-  if (show === "never" || show === false) return true;
-  const kind = payload.messageKind;
-  if (kind === "reasoning" || kind === "tool-request") return true;
-  return false;
-};
 var buildThirdPartyPushRequest = (parsed, subscription, rawPayload) => {
-  let payload = {};
-  try {
-    payload = JSON.parse(rawPayload);
-  } catch {
-    payload = { body: rawPayload };
-  }
-  if (isSilentPushPayload(payload)) {
-    return null;
-  }
-  const title = String(
-    payload.notification?.title ?? payload.title ?? payload.contactName ?? payload.metadata?.charName ?? "\u4E3B\u52A8\u6D88\u606F"
-  ).trim() || "\u4E3B\u52A8\u6D88\u606F";
-  const actualBody = String(
-    payload.notification?.body ?? payload.message ?? payload.body ?? ""
-  ).trim();
-  const body = actualBody || "\u6709\u4E00\u6761\u65B0\u6D88\u606F";
-  const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
+  const display = readPushDisplay(rawPayload);
+  if (!display) return null;
+  const { payload, title, body, charId } = display;
   const rawAvatarUrl = String(
     payload.avatarUrl ?? payload.notification?.icon ?? payload.metadata?.avatarUrl ?? ""
   ).trim();
@@ -20394,6 +20431,11 @@ var createHybridPushTransport = (env, webPush) => ({
     if (token) return sendFcmNotification(env, token, payload);
     const thirdParty = parseThirdPartyPushEndpoint(typeof endpoint === "string" ? endpoint : null);
     if (thirdParty) return sendThirdPartyNotification(thirdParty, subscription, payload);
+    if (isApnsRelayEndpoint(endpoint)) {
+      const content = buildApnsAlertContent(payload);
+      if (!content) return { skipped: true, reason: "silent-payload" };
+      return webPush.sendNotification(subscription, content);
+    }
     return webPush.sendNotification(subscription, payload);
   }
 });

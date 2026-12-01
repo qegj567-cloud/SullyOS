@@ -1,5 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { subscribePageForeground } from './pageForeground';
+
+// iOS 包的系统推送和第三方推送一样，页面只能从账本拿正文；默认按网页版跑，个别用例打开。
+const iosNative = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosNativePush', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./iosNativePush')>(),
+  isIosNativePushPlatform: () => iosNative.on,
+}));
 import {
   AMSG2_TASKS_ADOPTED_EVENT,
   INBOX_FRESH_DELIVERY_WINDOW_MS,
@@ -3029,6 +3036,21 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
     vi.spyOn(Date, 'now').mockImplementation(() => realNow() + THIRD_PARTY_FOREGROUND_DEBOUNCE_MS + 100);
     await expect(catchUpMissedPushes('foreground')).resolves.toBe('drained');
     expect(list).toHaveBeenCalledTimes(2);
+  }, 20000);
+
+  it('iOS 系统推送：和第三方推送一样只防抖不套 60 秒节流，前台巡查也去拉账本', async () => {
+    iosNative.on = true;
+    try {
+      const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      const realNow = Date.now.bind(Date);
+      await expect(catchUpMissedPushes('startup')).resolves.toBe('drained');
+      vi.spyOn(Date, 'now').mockImplementation(() => realNow() + THIRD_PARTY_FOREGROUND_DEBOUNCE_MS + 100);
+      await expect(catchUpMissedPushes('foreground')).resolves.toBe('drained');
+      await expect(sweepThirdPartyOutbox(Date.now() + THIRD_PARTY_SLOW_DRAIN_INTERVAL_MS + 100)).resolves.toBe(true);
+      expect(list).toHaveBeenCalledTimes(3);
+    } finally {
+      iosNative.on = false;
+    }
   }, 20000);
 
   // 云端生成的结果靠推送回来；推送丢了、页面又一直开着时，只能靠这一跳自己去账本拉。

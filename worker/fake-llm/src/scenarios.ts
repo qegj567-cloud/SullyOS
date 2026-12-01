@@ -228,12 +228,39 @@ const BASIC_LINES = (ctx: Ctx) => [
     '这是假模型的回复，没有调用真实模型。',
 ];
 
-/** 应用内演示模式（utils/demoModel.ts）的回复：用户和审核人员看得到，不用测试术语。 */
-const DEMO_LINES = (ctx: Ctx) => [
-    `收到啦，你刚才说的是「${userWords(ctx.lastUser) || '你好'}」。`,
+/**
+ * 应用内演示模式（utils/demoModel.ts）的回复：用户和审核人员看得到，不用测试术语。
+ * 不复述用户的话：电话、见面、小屋等场景的最后一条 user 是 App 塞的指令，复述出来就是把提示词摆给人看。
+ */
+const DEMO_LINES = [
+    '你好呀，这里是演示模式。',
     '这是演示模式的固定回复，不是 AI 生成的。',
     '在「设置 → API 配置」里接入自己的模型服务后，就能真正聊起来了。',
 ];
+
+// 群聊导演模式要一份 [{charId, content}] 数组，纯文本会被判成「格式无法解析」。
+// 标题出自 utils/groupChat/prompts.ts buildDirectorInstruction，成员档案头出自 apps/GroupChat.tsx buildMemberBlock。
+// 轮流发言模式每位成员单独请求、要的就是纯文本，不用特殊处理。
+const GROUP_DIRECTOR_MARK = '### 【AI 导演任务指令 (Director Mode)】';
+const GROUP_MEMBER_ID = /<<< 角色档案 START: [^\n]*? \(ID: ([^)\n]+)\) >>>/g;
+
+// 小屋进门（apps/RoomApp.tsx initializeRoomState）要 JSON，纯文本会掉进降级，把每件家具写成英文占位。
+// items 留空：点家具时 App 显示自己的中文默认句，也不往聊天里写记录；不带 todoList / notebookEntry，它们会写进聊天。
+const ROOM_INIT_MARK = '### [Room Initialization - Batch Generation]';
+
+function demoReply(ctx: Ctx): string {
+    if (ctx.requestText.includes(ROOM_INIT_MARK)) {
+        return JSON.stringify({ actorStatus: '在房间里', welcomeMessage: DEMO_LINES.join('\n'), items: {} });
+    }
+    if (!ctx.requestText.includes(GROUP_DIRECTOR_MARK)) return DEMO_LINES.join('\n');
+    const [first, second] = new Set([...ctx.requestText.matchAll(GROUP_MEMBER_ID)].map(m => m[1]));
+    // 认不出成员时只能回纯文本，App 会提示格式无法解析
+    if (!first) return DEMO_LINES.join('\n');
+    // 两位成员各说一段；content 里一行一个气泡
+    return JSON.stringify(second
+        ? [{ charId: first, content: DEMO_LINES[0] }, { charId: second, content: DEMO_LINES.slice(1).join('\n') }]
+        : [{ charId: first, content: DEMO_LINES.join('\n') }]);
+}
 
 const MULTI_PART = [
     '先说第一句。',
@@ -294,7 +321,7 @@ interface ScenarioDef { describe: string; build: Build; /** 带参数的场景�
 
 export const SCENARIOS: Record<string, ScenarioDef> = {
     basic: { describe: '两行普通回复，带上用户最后一句', build: ctx => reply(ctx, BASIC_LINES(ctx).join('\n')) },
-    demo: { describe: '应用内演示模式的固定回复', build: ctx => reply(ctx, DEMO_LINES(ctx).join('\n')) },
+    demo: { describe: '应用内演示模式的固定回复', build: ctx => reply(ctx, demoReply(ctx)) },
     'side-effects': {
         describe: '所有副作用标签一次全出（不含回连标签；两种排程只在提示词教了时才带）',
         build: ctx => reply(ctx, Object.values(SIDE_EFFECT_TAGS)
@@ -428,7 +455,7 @@ export function planResponse(body: Record<string, unknown>, now = Date.now()): P
             : reply(ctx, `假模型不认识场景「${scenarioName}」。可用场景见 GET /v1/models。`);
     } else if (auxKind) {
         scenario = `default@${auxKind}`;
-        plan = reply(ctx, AUX_KINDS[auxKind].reply(ctx.requestText, ctx.lastUser));
+        plan = reply(ctx, AUX_KINDS[auxKind].reply(ctx.requestText, ctx.lastUser, model === MODEL_PREFIX + 'demo'));
     } else {
         scenario = DEFAULT_SCENARIO;
         plan = SCENARIOS.basic.build(ctx);

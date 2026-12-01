@@ -44,7 +44,7 @@ const score=(id:number,type:string,extra:Record<string,unknown>)=>msg(id,'score_
 export const CHAT_PREVIEW_SCENES:ChatPreviewScene[] = [
  scene('conversation','普通聊天',[
   CHAT_TYPE_SAMPLES.text,
-  msg(102,'text','刚才看到一朵很漂亮的云，想等你回来一起看。'),
+  msg(102,'text','刚才看到一朵很漂亮的云，想等你回来一起看。',{amsgToolTrace:[{name:'web_search',count:2},{name:'recall',count:1}]}),
   msg(101,'text','我也有想分享的！',undefined,'user'),
   msg(160,'text','我发现了一套很喜欢的美化，想换上试试。连着说两句，也能看看气泡和头像的间距。',undefined,'user'),
  ]),

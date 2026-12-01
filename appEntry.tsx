@@ -17,6 +17,7 @@ import { installReducedBlurPolicy } from './utils/blurPolicy';
 import { initAnalytics } from './utils/analytics';
 import { installLocalGenInterruptionWatch } from './utils/localGenInterruption';
 import { Capacitor } from '@capacitor/core';
+import { IS_IOS_PACKAGE } from './utils/iosPackage';
 import { RELEASE_CHANNEL, watchCanaryBootHealth } from './utils/releaseChannel';
 import { legalDocFromSearch, needsLegalConsent } from './utils/legalConsent';
 import LegalConsentGate from './components/legal/LegalConsentGate';
@@ -45,6 +46,14 @@ const startApp = () => {
         await initNativeAmsgPush();
       }
     }).catch(() => console.warn('原生推送暂未启动：本地存储或原生桥未就绪'));
+  }
+  if (IS_IOS_PACKAGE) {
+    // iPhone 网页内核没有 navigator.vibrate，接到原生触感上。
+    void import('./utils/iosHaptics').then(({ installIosHaptics }) => installIosHaptics());
+    // iOS 安装包的系统推送走 APNs（docs/ios-native-push.md），收件同样要等本地库就绪。
+    void databaseReady
+      .then(async () => (await import('./utils/iosNativePush')).initIosNativePush())
+      .catch(() => console.warn('iOS 推送暂未启动：本地存储或原生桥未就绪'));
   }
   const keepAliveReady = KeepAlive.init();
   Promise.all([databaseReady, keepAliveReady]).then(() => {

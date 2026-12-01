@@ -1,5 +1,6 @@
-/** Capacitor 原生 FCM 通道与第三方推送 App（WxPusher / Bark / MeoW）通道；普通 Web Push endpoint 完整委托给既有发送器。 */
+/** Capacitor 原生 FCM 通道、第三方推送 App（WxPusher / Bark / MeoW）通道与 iOS 原生推送转发点；普通 Web Push endpoint 完整委托给既有发送器。 */
 
+import { buildApnsAlertContent, isApnsRelayEndpoint, readPushDisplay } from '../../../utils/amsgApnsPush';
 import {
   buildThirdPartyClickUrl,
   parseThirdPartyPushEndpoint,
@@ -163,47 +164,16 @@ const summarizePushErrorText = (raw: string): string => {
 const createPushChannelError = (code: string, status: number, message: string): Error =>
   Object.assign(new Error(message), { code, statusCode: status });
 
-const isSilentPushPayload = (payload: Record<string, any>): boolean => {
-  const show = payload.notification?.show;
-  if (show === 'never' || show === false) return true;
-  const kind = payload.messageKind;
-  if (kind === 'reasoning' || kind === 'tool-request') return true;
-  return false;
-};
-
 export const buildThirdPartyPushRequest = (
   parsed: ParsedThirdPartyPushEndpoint,
   subscription: any,
   rawPayload: string,
 ): { url: string; body: Record<string, any> } | null => {
-  let payload: Record<string, any> = {};
-  try {
-    payload = JSON.parse(rawPayload) as Record<string, any>;
-  } catch {
-    payload = { body: rawPayload };
-  }
+  // 标题、正文、角色与静默判定和 iOS 原生推送共用一套，两边显示的内容不会走岔。
+  const display = readPushDisplay(rawPayload);
+  if (!display) return null;
+  const { payload, title, body, charId } = display;
 
-  if (isSilentPushPayload(payload)) {
-    return null;
-  }
-
-  const title = String(
-    payload.notification?.title
-    ?? payload.title
-    ?? payload.contactName
-    ?? payload.metadata?.charName
-    ?? '主动消息',
-  ).trim() || '主动消息';
-
-  const actualBody = String(
-    payload.notification?.body
-    ?? payload.message
-    ?? payload.body
-    ?? '',
-  ).trim();
-  const body = actualBody || '有一条新消息';
-
-  const charId = String(payload.charId ?? payload.metadata?.charId ?? '').trim() || undefined;
   const rawAvatarUrl = String(
     payload.avatarUrl
     ?? payload.notification?.icon
@@ -320,6 +290,13 @@ export const createHybridPushTransport = (
 
     const thirdParty = parseThirdPartyPushEndpoint(typeof endpoint === 'string' ? endpoint : null);
     if (thirdParty) return sendThirdPartyNotification(thirdParty, subscription, payload);
+
+    // iOS 原生推送：转发点和苹果只经手密文，APNs 又装不下完整负载，只发显示用的精简内容。
+    if (isApnsRelayEndpoint(endpoint)) {
+      const content = buildApnsAlertContent(payload);
+      if (!content) return { skipped: true, reason: 'silent-payload' };
+      return webPush.sendNotification(subscription, content);
+    }
 
     return webPush.sendNotification(subscription, payload);
   },

@@ -21,7 +21,6 @@ import { describeTaskFailureCause } from './amsg2Tasks';
 import { describeD1LimitCode } from './amsgD1Limits';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
-import { IS_IOS_PACKAGE } from './iosPackage';
 
 // ─── 失败归类（给使用统计分档用）───
 //
@@ -865,7 +864,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
           : deliveryVerdict?.detail
             || '第三方推送通道已登记到 Worker。可点击「发送测试通知」确认手机能否收到横幅。'
       : !localPushSubscribed
-        ? (IS_IOS_PACKAGE ? '这台设备还没设置推送，请到「通知设置」里选择一个第三方推送 App。' : '这台设备还没订阅推送，点下面的「开启通知与推送」。')
+        ? '这台设备还没订阅推送，点下面的「开启通知与推送」。'
         : !remoteRegistered
           ? '浏览器订阅好了，但 Worker 上没有登记收件设备——到点的消息发不出去。点下面的「开启通知与推送」补登记一次。'
           : deliveryVerdict?.detail

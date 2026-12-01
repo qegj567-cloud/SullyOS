@@ -164,9 +164,9 @@ describe('只有官方渠道能用官方中转', () => {
     expect(resolveWorkerFetchBase('https://x.y.workers.dev', true, token)).toBe(`${AMSG_RELAY_BASE}/${token}/x.y.workers.dev`);
   });
 
-  it('中转服务按 Origin 放行的名单 = 官方网址 + 官方 APK 的 https://localhost', () => {
+  it('中转服务按 Origin 放行的名单 = 官方网址 + 官方 APK 的 https://localhost + iOS 包的 capacitor://localhost', () => {
     const origins = read('infra/amsg-relay/relay.py').match(/^ALLOWED_ORIGINS = \{([^}]+)\}/m)?.[1] ?? '';
     const listed = [...origins.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
-    expect(listed).toEqual([...[...OFFICIAL_HOSTS].map((host) => `https://${host}`), 'https://localhost'].sort());
+    expect(listed).toEqual([...[...OFFICIAL_HOSTS].map((host) => `https://${host}`), 'https://localhost', 'capacitor://localhost'].sort());
   });
 });

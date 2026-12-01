@@ -52,9 +52,9 @@ export async function measureAmsgSettings(page, base, out) {
   await page.getByRole('combobox', { name: '角色页码', exact: true }).selectOption('250');
   assert.equal(await page.locator('.amsg-overview-character').count(), 2);
   const nav = page.getByRole('tablist', { name: '主动消息分区', exact: true });
-  await nav.getByRole('tab', { name: '功能设置', exact: true }).click();
-  const sections = page.getByRole('tablist', { name: '功能设置分区', exact: true });
-  await sections.getByRole('tab', { name: '高级维护', exact: true }).click();
+  await nav.getByRole('tab', { name: '后台管理', exact: true }).click();
+  const sections = page.getByRole('tablist', { name: '后台管理分区', exact: true });
+  await sections.getByRole('tab', { name: '高级设置', exact: true }).click();
   await nav.getByRole('tab', { name: '通知与设备', exact: true }).click();
   await nav.getByRole('tab', { name: '功能总览', exact: true }).click();
   assert.equal(await page.getByRole('combobox', { name: '角色页码', exact: true }).inputValue(), '250');

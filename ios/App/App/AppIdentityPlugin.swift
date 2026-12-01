@@ -19,10 +19,11 @@ public class AppIdentityPlugin: CAPPlugin, CAPBridgedPlugin {
         ])
     }
 
-    /// 团队编号取自钥匙串默认访问组（`<应用标识前缀>.<包名>`）的前缀。访问组来自签名里的
-    /// application-identifier 权限，由系统按实际签名强制，重新签名后跟着变；
+    /// 团队编号取自钥匙串访问组的前缀。新建条目落在默认访问组，即签名权限 keychain-access-groups 的
+    /// 第一项 `<前缀>.com.friedsully.os.push`（和通知服务扩展共用）；早先建好的这一条在
+    /// `<前缀>.<包名>`，同样读得到。两种前缀都是团队编号，由系统按实际签名强制，重新签名后跟着变；
     /// Info.plist 里的值是构建时写死的，随包原样带走，不能用来认签名。
-    /// 模拟器和没签名的包没有这项权限，读不出来，返回 nil。
+    /// 模拟器和没签名的包没有签名权限，读不出来，返回 nil。
     private static func signingTeamId() -> String? {
         // 这一条本身不存任何数据，只为读它落在哪个访问组；留着不删，下次启动直接查到。
         let item: [String: Any] = [

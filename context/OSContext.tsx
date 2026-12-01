@@ -767,7 +767,7 @@ const sullyV2: CharacterProfile = {
   
   systemPrompt: `[Role Definition]
 Name: Sully
-Alias: 小手机默认测试角色-AI助理
+Alias: 小手机默认角色-AI助理
 Form: AI (High-level Language Processing Hub)
 Gender: Male-leaning speech style
 Visual: Pixel Hacker Cat (Avatar), Shy Black-haired Boy (Meeting Mode)
@@ -2674,7 +2674,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // Dynamic import keeps the native-only handoff off the regular web startup path.
       let disposeNativeOpen: (() => void) | undefined;
       let nativeOpenCancelled = false;
-      if (import.meta.env.VITE_AMSG_NATIVE_PUSH === 'true') {
+      // iOS 包的 VITE_AMSG_NATIVE_PUSH 是 false，但点通知冷启动同样要走这条接力（utils/iosNativePush.ts）。
+      if (import.meta.env.VITE_AMSG_NATIVE_PUSH === 'true' || IS_IOS_PACKAGE) {
           void import('../utils/nativeNotificationNavigation').then(({ subscribeNativeNotificationOpen }) => {
               if (!nativeOpenCancelled) disposeNativeOpen = subscribeNativeNotificationOpen(charId => {
                   void openHandler(new CustomEvent('active-msg-open', { detail: { charId } }));
@@ -2721,6 +2722,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 同步 charId → 角色名 注册表，让 utils 层（群聊背景注入等）能标出真实发言人名。
   useEffect(() => {
     setCharNameRegistry(characters);
+  }, [characters]);
+
+  // iOS 包：角色头像存一份给通知服务扩展，系统推送按角色显示头像（只处理换过头像的角色）。
+  useEffect(() => {
+    if (!IS_IOS_PACKAGE || characters.length === 0) return;
+    const timer = setTimeout(() => {
+      void import('../utils/iosNativePush').then(({ syncIosNotificationAvatars }) => syncIosNotificationAvatars(characters));
+    }, 3000);
+    return () => clearTimeout(timer);
   }, [characters]);
   const apiConfigRef = useRef(apiConfig);
   apiConfigRef.current = apiConfig;
