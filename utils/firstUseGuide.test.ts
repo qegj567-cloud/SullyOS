@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -196,4 +198,30 @@ it('首次 API 引导从新建入口转到创建窗口地址栏', async () => {
  expect(address.classList.contains('first-use-highlight')).toBe(true);
  expect(create.classList.contains('first-use-highlight')).toBe(false);
  expect(mocked.os.apiConfig).toEqual({});
+});
+
+it('首启弹窗开着时引导不出现也不跳页，弹窗关掉后才从记录的步骤开始', async () => {
+ const create = document.createElement('button'); create.dataset.guide = 'api-create-preset';
+ create.getBoundingClientRect = () => ({ left: 200, top: 400, bottom: 440, width: 80, height: 40 } as DOMRect);
+ document.body.append(create);
+ initializeFirstUseGuide(0);
+ const renderGuide = (blocked: boolean) => act(async () => root.render(React.createElement(FirstUseGuide, { blocked })));
+ await renderGuide(true);
+ expect(document.querySelector('[aria-label="首次使用引导"]')).toBeNull();
+ expect(create.classList.contains('first-use-highlight')).toBe(false);
+ expect(document.body.textContent).not.toContain('点击新建预设，开始配置');
+ expect(mocked.os.openApp).not.toHaveBeenCalled();
+ expect(readGuideStep()).toBe(0);
+ await renderGuide(false); await renderGuide(false);
+ expect(document.querySelector('[aria-label="首次使用引导"]')).not.toBeNull();
+ expect(mocked.os.openApp).toHaveBeenCalledWith(AppID.Settings);
+ expect(create.classList.contains('first-use-highlight')).toBe(true);
+ expect(document.body.textContent).toContain('点击新建预设，开始配置');
+ create.remove();
+});
+
+it('PhoneShell 把首启弹窗状态传给引导', () => {
+ const shell = readFileSync(path.resolve(__dirname, '../components/PhoneShell.tsx'), 'utf8');
+ expect(shell).toContain('<FirstUseGuide blocked={startupNoticesBlocked || showImportRecoveryPrompt} />');
+ expect(shell).toMatch(/const startupNoticesBlocked = deploymentNotice\.blocked \|\| showDisclaimer \|\| showAnalyticsNotice;/);
 });

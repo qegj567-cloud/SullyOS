@@ -16,8 +16,11 @@ const descriptions = [
     '配置向量记忆并开启全自动后，日常只管聊天，无需再主动整理。查看和更改记忆可到「神经链接」→ Sully →「记忆」或「门牌」；向量节点在「记忆宫殿」查看。原始记忆档案是文字记录，记忆宫殿负责按含义检索，两者不需要重复手动维护。',
 ];
 
-export default function FirstUseGuide() {
-    const step = useFirstUseGuideStep();
+export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }) {
+    const storedStep = useFirstUseGuideStep();
+    // 首启弹窗（免责、统计告知、导入恢复）开着时整段引导按未开始处理：不跳页、不圈目标、不出提示气泡，
+    // 否则气泡挂在 document.body 上会压到弹窗正文；弹窗都关掉后再从记录的步骤开始。
+    const step = blocked ? null : storedStep;
     const skippedVector = useVectorGuideSkipped();
     const useMainApi = useGuideUseMainApi();
     const { apiConfig, memoryPalaceConfig, characters, activeApp, activeCharacterId, openApp, setActiveCharacterId } = useOS();
