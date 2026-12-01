@@ -1,6 +1,7 @@
 /**
- * iOS 安装包外壳的回归守卫：键盘、状态栏、选音频文件。三处都在模拟器上踩过坑，取舍见 docs/ios-package.md。
+ * iOS 安装包外壳的回归守卫：设备类型、键盘、状态栏、选音频文件。三处都在模拟器上踩过坑，取舍见 docs/ios-package.md。
  *
+ * - 设备类型：只声明 iPhone，iPad 没验证过，声明了审核可能拿 iPad 测。
  * - 键盘：Keyboard.resize 必须是 native。body 模式只改 body 高度，被 CSS 的 min-height 撑回去，
  *   网页可视区也不变矮，输入框整个压在键盘下面。
  * - 状态栏：iOS 包按全屏 PWA 处理，保留系统状态栏、应用自带的那条默认隐藏。
@@ -16,6 +17,13 @@ vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true }));
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 describe('iOS 安装包外壳', () => {
+    it('只声明支持 iPhone，主 App 和扩展一致', () => {
+        const pbxproj = readFileSync(join(root, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8');
+        const families = [...pbxproj.matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].map(m => m[1].replace(/"/g, ''));
+        expect(families.length).toBeGreaterThan(0);
+        for (const family of families) expect(family).toBe('1');
+    });
+
     it('键盘弹出时整个网页窗口缩短', () => {
         const config = JSON.parse(readFileSync(join(root, 'capacitor.config.json'), 'utf8'));
         expect(config.plugins.Keyboard.resize).toBe('native');
