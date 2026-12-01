@@ -93,7 +93,15 @@ async function* vectorRanges(index: Blob, binary: Blob, meta: VectorManifest) {
 /** pagedBlob has already checked the ZIP entry CRC. Preflight only needs index
  * bounds and counts, without reading the same multi-gigabyte file a second time. */
 export async function validateVectorPages(index: Blob, binary: Blob, meta: VectorManifest) {
-    for await (const _ of vectorRanges(index, binary, meta)) { /* exhaust the index */ }
+    let sorted = true, previous: string | undefined;
+    for await (const { entries } of vectorRanges(index, binary, meta)) {
+        if (!sorted) continue;
+        for (const entry of entries) {
+            if (previous !== undefined && entry.memoryId <= previous) { sorted = false; break; }
+            previous = entry.memoryId;
+        }
+    }
+    return sorted;
 }
 
 export async function* readVectorPages(index: Blob, binary: Blob, meta: VectorManifest) {

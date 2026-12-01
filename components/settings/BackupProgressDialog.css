@@ -1,0 +1,42 @@
+.backup-progress-dialog {
+    width: min(22rem, calc(100% - 2rem));
+    box-sizing: border-box;
+    max-height: calc(100% - 1rem);
+    overflow-y: auto;
+    padding: 1.25rem 1.375rem .75rem;
+    border-radius: 1rem;
+    background: #fff;
+    color: #283246;
+    box-shadow: 0 12px 36px rgb(28 22 44 / .18);
+    text-align: left;
+}
+.backup-progress-dialog header, .backup-progress-numbers, .backup-progress-dialog footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .625rem;
+}
+.backup-progress-dialog h2, .backup-progress-detail p, .backup-progress-numbers span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    margin: 0;
+}
+.backup-progress-dialog h2 { font-size: 1rem; font-weight: 650; line-height: 1.5rem; }
+.backup-progress-dialog [role=timer], .backup-progress-numbers, .backup-progress-dialog footer {
+    color: #596277;
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}
+.backup-progress-dialog [role=timer], .backup-progress-numbers span:last-child { flex-shrink: 0; }
+.backup-progress-detail { margin: .875rem 0 1rem; }
+.backup-progress-detail p { height: 1.25rem; line-height: 1.25rem; font-size: .8125rem; color: #4d576c; }
+.backup-progress-detail p + p { font-size: .75rem; color: #596277; }
+.backup-progress-numbers { height: 1.25rem; }
+.backup-progress-track { margin-top: .375rem; height: .375rem; overflow: hidden; border-radius: 1rem; background: #eae8f0; }
+.backup-progress-track > div { height: 100%; }
+.backup-progress-dialog footer { height: 2.75rem; margin-top: .375rem; }
+.backup-progress-dialog button { padding: .625rem .25rem; font-size: .8125rem; text-decoration: underline; text-underline-offset: .2em; }
+.backup-progress-dialog button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

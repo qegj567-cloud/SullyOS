@@ -5,6 +5,7 @@ import { DB, openSpaceDB } from './db';
 import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter } from './backupArchiveWriter';
 import { forEachSnapshotPage, forEachStorePage, type StorePage } from './backupPageReader';
 import { memoryGraphStores, openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
+import { restoreGraphPages } from './backupGraphRestore';
 import { writeBackupPage } from './backupPageWriter';
 import { createExportTrace, type ExportTraceWriter } from './backupExportTrace';
 import { isTaskTraceKey } from './taskTrace';
@@ -502,7 +503,7 @@ const LOCAL_ONLY_ASSETS = ['ls_mirror_v1', 'user_spaces_catalog_v1'];
 /** 仅媒体包里要和本机已有行合并的表；其余媒体表按行覆盖写入。 */
 const MEDIA_MERGE_STORES = new Set(['emojis', 'characters', 'user_profile', 'messages', 'assets', 'daily_schedule']);
 const ARRAY_TYPES = { Float32Array, Float64Array, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array };
-type SpaceTable = { store: string; table: string; collab: boolean; paths: string[] };
+type SpaceTable = { store: string; table: string; collab: boolean; paths: string[]; plainOrderedGraph: boolean };
 
 /**
  * 按 docs/backup-pipeline.md「恢复：逐页写库」的顺序恢复，内存里任何时候最多一页记录：
@@ -610,6 +611,14 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             return { ...item.metadata, vector: item.float32 ? new Float32Array(vector.buffer) : vector };
         });
     }
+    // Plain JSON graphs are common. Encoded fields and JSON-in-strings must
+    // still run the original recursive validation and unpacking.
+    const plainGraphValue = (value: any): boolean => {
+        if (typeof value === 'string') return !/^\s*[\[{]/.test(value);
+        if (!value || typeof value !== 'object') return true;
+        if (value.__spaceBinary || value.__spaceDate || value.__spaceDataURL) return false;
+        return Object.values(value).every(plainGraphValue);
+    };
     const checkedBinaries = new Set<string>();
     const checkPacked = async (v: any): Promise<void> => {
         if (ArrayBuffer.isView(v)) return;
@@ -662,6 +671,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             const collab = store.startsWith('collab_'), storage = collab ? collaboration : db, table = collab ? store.slice(7) : store;
             if (!storage.objectStoreNames.contains(table) || store === 'blob_assets' || !Array.isArray(paths) || mediaOnly && !mediaStores.has(store)) throw new Error('备份数据表无效');
             const { keyPath, autoIncrement } = storage.transaction(table).objectStore(table);
+            let plainOrderedGraph = !remap && !mediaOnly && (store === 'memory_links' || store === 'memory_nodes');
+            let previousId: string | undefined;
             for (const [index, path] of paths.entries()) {
                 report('正在检查', `${space.name} · ${store}`, index + 1, paths.length); unit++;
                 if (!path.startsWith(`spaces/${sourceId}/${store}.`) || !/^spaces\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_]+\.\d+\.json$/.test(path) || !zip.file(path)) throw new Error('备份分片缺失');
@@ -675,12 +686,17 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                     const key = Array.isArray(keyPath) ? keyPath.map(field) : field(String(keyPath));
                     try { if (key !== undefined || !autoIncrement) indexedDB.cmp(key, key); }
                     catch { throw new Error(`备份记录编号无效：${store}`); }
-                    await checkPacked(row);
+                    if (plainOrderedGraph) {
+                        plainOrderedGraph = typeof row.id === 'string' && (previousId === undefined || row.id > previousId)
+                            && plainGraphValue(row);
+                        previousId = row.id;
+                    }
+                    if (!plainOrderedGraph) await checkPacked(row);
                     if (store === 'characters') { charIds!.push(row.id); remap?.noteCharacter(row.id); }
                     if (store === 'memory_nodes' || store === 'memory_vectors') remap?.noteMemory(row);
                 }
             }
-            tables.push({ store, table, collab, paths });
+            tables.push({ store, table, collab, paths, plainOrderedGraph });
         }
         remap?.finish();
         if (remap) space.local = remap.local(space.local);
@@ -737,11 +753,28 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     };
     for (const { space, db, collaboration, tables, remap } of prepared) {
         if (!mediaOnly) prepareUserSpaceRestore(space.id, true);
-        for (const { store, table, collab, paths } of tables) {
+        for (const { store, table, collab, paths, plainOrderedGraph } of tables) {
             if (mediaOnly && store === 'emoji_categories') { unit += paths.length; continue; } // 分类跟着本机已有的表情走
             const storage = collab ? collaboration : db, current = `${space.name} · ${store}`;
             const timing: RestoreTableStats = { space: space.name, store, pages: paths.length, rows: 0, clearMs: 0, readMs: 0, unpackMs: 0, writeMs: 0 };
             stats.tables.push(timing);
+            if (plainOrderedGraph) {
+                async function* graphPages() {
+                    for (const [index, path] of paths.entries()) {
+                        report('正在写入', current, index + 1, paths.length);
+                        unit++;
+                        const since = performance.now();
+                        const text = await reread<string>(() => zip.file(path).async('string'));
+                        const rows = await readRows(path, store, text);
+                        timing.readMs += performance.now() - since;
+                        yield rows;
+                    }
+                }
+                const started = performance.now();
+                await restoreGraphPages(storage, table, graphPages(), true, count => { timing.rows = count; }, retry);
+                timing.writeMs = performance.now() - started - timing.readMs;
+                continue;
+            }
             if (!mediaOnly) {
                 // 带索引的大表光清空就要几十秒，单独报一次，免得看起来卡住。
                 report('正在清空', current);

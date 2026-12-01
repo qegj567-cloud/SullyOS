@@ -54,7 +54,7 @@ import { stripCompanionChatStyleResidue } from '../utils/companionThemeIsolation
 import { SULLY_DEFAULT_AVATAR_URL, shouldMigrateSullyAvatar } from '../utils/sullyAvatar';
 import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
-import { writeV2Backup, openLegacyBackup, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
+import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
@@ -5050,6 +5050,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       let lastCurrentFileSize: number | undefined;
       const importMarker = createImportProgressMarker(sourceName);
       let lastUiTurn = performance.now();
+      let lastDisplayAt = -Infinity, lastDisplayStage = '';
       const yieldImportUI = async () => {
           if (performance.now() - lastUiTurn < 16) return;
           await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -5086,6 +5087,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (update.currentFile !== undefined) lastCurrentFile = update.currentFile;
           if (update.currentFileSize !== undefined) lastCurrentFileSize = update.currentFileSize;
           lastProgress = Math.max(lastProgress, Math.min(99, Math.max(0, progress)));
+          const displayStage = phase + '/' + headline + '/' + lastCurrent;
+          if (displayStage === lastDisplayStage && performance.now() - lastDisplayAt < 160
+              && (update.itemTotal === undefined || update.itemDone !== update.itemTotal)) return;
+          lastDisplayStage = displayStage;
+          lastDisplayAt = performance.now();
           importMarker.update(phase, {
               sourceSize,
               assetDone: restoredAssetFiles.size,
@@ -5169,9 +5175,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 旧格式三代都从这里进：v2/v3 的分片字段先是占位、写库用到时才读，v1 的 data.json 整个读入。
                   // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
                   data = await openLegacyBackup(loadedZip, {
+                      onVerifyRows: (field, done, total, fraction) => {
+                          const label = field === 'memoryLinks' ? '记忆关系' : field === 'memoryNodes' ? '记忆节点' : '聊天记录';
+                          showImportProgress('parsing', '正在校验备份分片…', 5 + Math.floor(25 * fraction),
+                              { current: label, itemDone: done, itemTotal: total, currentFile: '' });
+                      },
                       onVectorVerifyProgress: (done, total) => {
                           showImportProgress('parsing', '正在校验记忆向量…', 29, {
-                              current: `已检查 ${Math.ceil(done / 1048576)} / ${Math.ceil(total / 1048576)} MiB`,
+                              current: '记忆向量（MiB）', itemDone: Math.ceil(done / 1048576), itemTotal: Math.ceil(total / 1048576),
                           });
                       },
                       onYield: yieldImportUI,
@@ -5277,8 +5288,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           // 只读校验到此全部通过，下面第一次写库（先图片库、后各表），从这里起中断才需要提示重新导入。
           importMarker.beginWrite();
-          // 备份可能带进旧格式的记忆向量，重启后要重新扫一遍。
-          invalidateVectorCompactScan();
+          // Validated binary pages restore compact Uint8Arrays. An existing
+          // migration receipt stays valid; legacy arrays still invalidate it.
+          if (data.memoryVectors && !pendingBackupField(data.memoryVectors)?.pages) invalidateVectorCompactScan();
           if (zip && blobEntries.length > 0) {
               await restoreBlobsFromZip(
                   zip as unknown as ZipFileReader,
@@ -5289,7 +5301,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       onProgress: (done, total, id) => {
                           showImportProgress('assets', '正在恢复图片二进制...',
                               30 + Math.floor((done / Math.max(1, total)) * 5),
-                              { current: `图片二进制 ${done}/${total}`, currentFile: id });
+                              { current: '图片与附件', itemDone: done, itemTotal: total, currentFile: id });
                       },
                       onDamaged: entry => noteDamagedAsset(entry.id),
                   },
@@ -5338,6 +5350,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           await DB.importFullData(data, {
               allowBackendConnection,
               beforeWrite: restoreAssetsInPlace,
+              beforeWriteOnlyForLegacyPictures: true,
               onProgress: progress => {
                   const section = progress.label.replace(/^核对/, '');
                   const weight = Math.max(1, weights.get(section) ?? 1);

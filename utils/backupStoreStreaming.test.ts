@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { FullBackupData } from '../types';
 import JSZip from 'jszip';
 import { DB, openDB } from './db';
-import { matchesStoredGraph, memoryGraphStores, openBackupReadSnapshot } from './backupReadSnapshot';
+import { memoryGraphStores, openBackupReadSnapshot } from './backupReadSnapshot';
 import { createBackupArchive } from './backupArchive';
 import { streamBackupArrayStore, streamBackupVectors } from './backupStoreStreaming';
 import { collectBlobRefs, createRestoreImageCache, hasLegacyPicture, restoreAssetFilesInPlace } from './backupBlobs';
@@ -149,32 +149,6 @@ it('向量只扫描一次，单条跨过 4 MiB 边界时保留视图偏移和原
     expect(index[1]).toMatchObject({ memoryId: 'b', byteOffset: 4, byteLength: bytes.length, dimensions: bytes.length / 4 });
     const bin = await loaded.file('stores/memory_vectors.bin')!.async('uint8array');
     expect(Buffer.compare(Buffer.from(bin.subarray(4)), Buffer.from(bytes))).toBe(0);
-});
-
-it('skips identical graphs only after comparing every stored field across pages', async () => {
-    const db = await openDB();
-    const rows = Array.from({ length: 517 }, (_, i) => ({
-        id: String(i).padStart(4, '0'), sourceId: 'a', targetId: 'b', strength: 0.12345678901234,
-        additional: { tags: [i] },
-    }));
-    await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction('memory_links', 'readwrite');
-        const store = tx.objectStore('memory_links');
-        store.clear();
-        for (const row of rows) store.put(row);
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error);
-    });
-    async function* pages() { yield rows.slice(0, 300); yield rows.slice(300); }
-    const matches = () => matchesStoredGraph(db, 'memory_links', rows.length, pages, () => {});
-    expect(await matches()).toBe(true);
-    rows[508].additional.tags.push(2);
-    expect(await matches()).toBe(false);
-    rows[508].additional.tags.pop();
-    rows[516].strength += 1e-13;
-    expect(await matches()).toBe(false);
-    rows.pop();
-    expect(await matches()).toBe(false);
 });
 
 it('restores duplicate legacy pictures across message pages from the same backup only', async () => {

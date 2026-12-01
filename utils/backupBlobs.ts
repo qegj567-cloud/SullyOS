@@ -166,10 +166,10 @@ export async function restoreBlobsFromZip(
                 '备份可能被截断，已中止导入。',
             );
         }
-        // zip 读出的视图可能背靠更大的共享 buffer（TS 5.7 起类型上也是 ArrayBufferLike）；
-        // slice() 拷出等长独立 ArrayBuffer 再喂 Blob，与 avatarModelBackup 同款处理。
-        const buf = bytes.slice().buffer;
-        const blob = entry.type ? new Blob([buf], { type: entry.type }) : new Blob([buf]);
+        // Blob snapshots the view. Only copy explicitly for a shared backing buffer.
+        const part = bytes.buffer instanceof ArrayBuffer
+            ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice().buffer;
+        const blob = new Blob([part], { type: entry.type || '' });
         await restore(DEFAULT_PREFIX + entry.id, blob);
         done++;
         opts.onProgress?.(handled, entries.length, entry.id);

@@ -1,9 +1,10 @@
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
-import { matchesStoredGraph, openBackupReadSnapshot } from './backupReadSnapshot';
+import { openBackupReadSnapshot } from './backupReadSnapshot';
 import { hasLegacyPicture } from './backupBlobs';
-import { groupGraphWrites, writeBackupPage } from './backupPageWriter';
+import { restoreGraphPages } from './backupGraphRestore';
+import { writeBackupPage } from './backupPageWriter';
 import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
@@ -4263,6 +4264,7 @@ export const DB = {
       data: FullBackupData,
       options: {
           beforeWrite?: (root: any, label: string) => Promise<void>;
+          beforeWriteOnlyForLegacyPictures?: boolean;
           onProgress?: (progress: {
               label: string;
               stage: 'start' | 'items' | 'done';
@@ -4490,7 +4492,8 @@ export const DB = {
           if (!hasStore(storeName) || !items || items.length === 0) return;
           items = await loaded(items);
 
-          const CHUNK_SIZE = 50;
+          // Large media can expand into data URLs. Plain tables need fewer disk commits.
+          const CHUNK_SIZE = restoreAssets ? 50 : 512;
           const total = items.length;
           for (let i = 0; i < total; i += CHUNK_SIZE) {
               const end = Math.min(i + CHUNK_SIZE, total);
@@ -4525,19 +4528,24 @@ export const DB = {
           restoreAssets = true
       ) => {
           if (!hasStore(storeName) || items === undefined || items === null) return;
-          const pages = pendingBackupField(items)?.pages;
-          if (pages) {
-              if ((storeName === 'memory_nodes' || storeName === 'memory_links')
-                  && await matchesStoredGraph(db, storeName, items.length, pages,
-                      done => report(`核对${label}`, 'items', done, items.length))) {
-                  report(label, 'items', items.length, items.length);
-                  return;
+          const pending = pendingBackupField(items);
+          const pages = pending?.pages;
+          if (storeName === 'memory_nodes' || storeName === 'memory_links' || (storeName === 'memory_vectors' && pages)) {
+              // A v1 JSON file is already in memory. Never put it through the generic
+              // 50-row/media loop; retain its original order and duplicate-key semantics.
+              const records = pages ? items : await loaded(items);
+              async function* arrayPages() {
+                  for (let i = 0; i < records.length; i += 1024) yield records.slice(i, i + 1024);
               }
+              await restoreGraphPages(db, storeName, pages ? pages() : arrayPages(), pending?.sortedGraph === true,
+                  done => report(label, 'items', done, records.length));
+              return;
+          }
+          if (pages) {
               // 记忆节点、关联和向量都没有行内媒体。清表与首片写入同事务提交。
               let first = true;
               let written = 0;
-              const groups = storeName === 'memory_links' || storeName === 'memory_nodes' ? groupGraphWrites(pages()) : pages();
-              for await (const page of groups) {
+              for await (const page of pages()) {
                   await writeBackupPage(db, storeName, page, first, done => report(label, 'items', written + done, items.length));
                   first = false;
                   written += page.length;
@@ -4637,7 +4645,8 @@ export const DB = {
                   let done = 0;
                   for await (const page of pages()) {
                       if (!page.length) continue;
-                      const batchSize = hasLegacyPicture(page) ? 50 : 500;
+                      const legacyImages = hasLegacyPicture(page);
+                      const batchSize = legacyImages ? 50 : 500;
                       let i = 0;
                       while (i < page.length) {
                           const end = Math.min(i + batchSize, page.length);
@@ -4646,7 +4655,7 @@ export const DB = {
                               // Media patches update existing sent stickers by their original ID.
                               await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
                           } else {
-                              await beforeWrite(batch, '聊天记录', true);
+                              await beforeWrite(batch, '聊天记录', legacyImages || !options.beforeWriteOnlyForLegacyPictures);
                               await writeBackupPage(db, STORE_MESSAGES, batch, !isPatchMode && done === 0);
                               report('聊天记录', 'items', done + batch.length, total);
                           }

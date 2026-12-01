@@ -338,6 +338,7 @@ export interface AssembleV2Options {
     onYield?: () => Promise<void>;
     /** 进度回调：当前字段、已处理字段序号、字段总数 */
     onShardProgress?: (field: string, fieldIndex: number, fieldTotal: number) => void;
+    onVerifyRows?: (field: string, done: number, total: number, fraction: number) => void;
     /** 每读出一个数组字段都过一遍（写库前校验时一次，真正用到时再一次），可就地改写；抛错即中止 */
     onFieldRead?: (field: string, rows: any[]) => Promise<void> | void;
     /** 指定钩子使用的字段，其余字段可以直接逐页消费。 */
@@ -348,18 +349,19 @@ interface PendingField {
     field: string;
     read: () => Promise<any[]>;
     pages?: () => AsyncIterable<any[]>;
+    sortedGraph?: boolean;
 }
 const pendingFields = new WeakMap<object, PendingField>();
 
 // 占位只有 length 能读（清单里的条数），够回答「有没有这个字段」「有多少条」；
 // 读内容直接抛错，漏接的使用点不会把它当成空数组写库。
-const createPendingField = (field: string, count: number, read: PendingField['read'], pages?: PendingField['pages']): any[] => {
+const createPendingField = (field: string, count: number, read: PendingField['read'], pages?: PendingField['pages'], sortedGraph = false): any[] => {
     const fail = (): never => { throw new Error(`备份字段 ${field} 尚未读入`); };
     const placeholder = new Proxy<any[]>([], {
         get: (_target, key) => (key === 'length' ? count : key === 'then' ? undefined : fail()),
         ownKeys: fail,
     });
-    pendingFields.set(placeholder, { field, read, pages });
+    pendingFields.set(placeholder, { field, read, pages, sortedGraph });
     return placeholder;
 };
 
@@ -530,10 +532,30 @@ async function openV2Backup(
     };
 
     // 先把每个字段完整读一遍、验完就丢：CRC、解析、条数的问题都在写库前暴露，期间内存里只有一个字段。
+    const sortedGraphs = new Set<string>();
     for (let fi = 0; fi < fields.length; fi++) {
         const field = fields[fi];
-        if (streamField(field)) {
-            for await (const _page of readPages(field)) { /* validate every shard before the first database write */ }
+        if (!needsHook(field)) {
+            let seen = 0, lastReport = -Infinity;
+            let ordered = field === 'memoryLinks' || field === 'memoryNodes';
+            let previous: string | undefined;
+            for await (const page of readPages(field)) {
+                seen += page.length;
+                if (streamField(field) && options.onVerifyRows && (seen === stores[field].count || performance.now() - lastReport >= 200)) {
+                    lastReport = performance.now();
+                    options.onVerifyRows(field, seen, stores[field].count,
+                        (fi + seen / Math.max(1, stores[field].count)) / fields.length);
+                }
+                if (!ordered) continue;
+                for (const row of page) {
+                    if (typeof row?.id !== 'string' || (previous !== undefined && row.id <= previous)) {
+                        ordered = false;
+                        break;
+                    }
+                    previous = row.id;
+                }
+            }
+            if (ordered) sortedGraphs.add(field);
         } else {
             await readField(field);
         }
@@ -548,7 +570,7 @@ async function openV2Backup(
             const { validateVectorPages, readVectorPages } = await import('./backupVectorPages');
             const index = await idxEntry.pagedBlob();
             const bin = await binEntry.pagedBlob(options.onVectorVerifyProgress);
-            await validateVectorPages(index, bin, vectorsMeta);
+            if (await validateVectorPages(index, bin, vectorsMeta)) sortedGraphs.add('memoryVectors');
             pages = () => readVectorPages(index, bin, vectorsMeta);
         } else await readVectors(vectorsMeta);
         options.onShardProgress?.('memoryVectors', fields.length, fields.length + 1);
@@ -559,14 +581,14 @@ async function openV2Backup(
     // 没有分片的字段就是空数组，不用占位。
     for (const field of fields) {
         data[field] = stores[field].parts > 0 ? createPendingField(field, stores[field].count, () => readField(field),
-            streamField(field) ? () => readPages(field) : undefined) : [];
+            streamField(field) ? () => readPages(field) : undefined, sortedGraphs.has(field)) : [];
     }
     if (vectorsMeta) data.memoryVectors = createPendingField('memoryVectors', vectorsMeta.count, async () => {
         if (!pages) return readVectors(vectorsMeta);
         const rows: any[] = [];
         for await (const batch of pages()) for (const row of batch) rows.push(row);
         return rows;
-    }, pages);
+    }, pages, sortedGraphs.has('memoryVectors'));
 
     return data;
 }

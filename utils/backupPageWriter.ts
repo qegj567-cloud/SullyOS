@@ -49,14 +49,17 @@ export async function* groupGraphWrites(pages: AsyncIterable<any[]>) {
     const rowLimit = 8192, byteLimit = 4 * 1024 * 1024;
     let rows: any[] = [], bytes = 0;
     for await (const page of pages) {
-        // Large native pages go straight to IndexedDB without copying their array.
-        const size = page.length >= rowLimit ? byteLimit
-            : page.reduce((sum, row) => sum + 2 * approxRecordBytes(row), 0);
+        if (page.length >= rowLimit / 2) {
+            if (rows.length) { yield rows; rows = []; bytes = 0; }
+            yield page;
+            continue;
+        }
+        const size = page.reduce((sum, row) => sum + 2 * approxRecordBytes(row), 0);
         if (rows.length && (rows.length + page.length > rowLimit || bytes + size > byteLimit)) {
             yield rows;
             rows = []; bytes = 0;
         }
-        if (page.length >= rowLimit || size >= byteLimit) yield page;
+        if (size >= byteLimit) yield page;
         else {
             for (const row of page) rows.push(row);
             bytes += size;

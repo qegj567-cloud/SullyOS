@@ -1,3 +1,4 @@
+import BackupProgressDialog from '../components/settings/BackupProgressDialog';
 import { ApiInput, ApiTextarea, ApiSecretInput } from '../components/settings/ApiInput';
 import AwarenessSwitch from '../components/settings/AwarenessSwitch';
 import { listUserSpaces } from '../utils/userSpaces';
@@ -579,24 +580,6 @@ function PresetNameButton({ onHold, onClick, ...props }: React.ComponentProps<'b
         }} />;
 }
 
-function BackupElapsedTime({ startedAt }: { startedAt: number }) {
-    const elapsed = () => Math.max(0, Math.floor((performance.now() - startedAt) / 1000));
-    const [seconds, setSeconds] = useState(elapsed);
-    useEffect(() => {
-        const update = () => setSeconds(elapsed());
-        const id = window.setInterval(update, 500);
-        document.addEventListener('visibilitychange', update);
-        return () => {
-            window.clearInterval(id);
-            document.removeEventListener('visibilitychange', update);
-        };
-    }, [startedAt]);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const hours = Math.floor(seconds / 3600);
-    return <span role="timer" aria-label="备份已用时间" className="absolute top-3 right-4 text-xs font-medium text-slate-600 tabular-nums">
-        已用 {hours > 0 && hours + ':'}{pad(Math.floor(seconds / 60) % 60)}:{pad(seconds % 60)}
-    </span>;
-}
 
 const Settings: React.FC = () => {
   const backupClockStart = useRef(0);
@@ -2399,27 +2382,25 @@ const Settings: React.FC = () => {
       {/* GLOBAL PROGRESS OVERLAY */}
       {sysOperation.status === 'processing' && (
           <div className="absolute inset-0 z-50 bg-black/60 flex items-center justify-center animate-fade-in">
-              <div className="relative bg-white px-6 pt-10 pb-6 rounded-3xl shadow-2xl flex flex-col items-center gap-4 w-64">
-                  {backupClockStart.current > 0 && <BackupElapsedTime startedAt={backupClockStart.current} />}
+              {backupClockStart.current > 0 ? <BackupProgressDialog
+                  startedAt={backupClockStart.current} message={sysOperation.message} progress={sysOperation.progress}
+                  onCancel={exportController ? () => {
+                      trackEvent('取消正在打包的本地备份');
+                      exportController.abort();
+                      setExportController(null);
+                      addToast('正在停止导出…', 'info');
+                  } : undefined}
+              /> : <div className="relative bg-white px-6 pt-10 pb-6 rounded-3xl shadow-2xl flex flex-col items-center gap-4 w-64">
                   <div className="w-12 h-12 border-4 border-slate-200 border-t-primary rounded-full animate-spin"></div>
                   <div className="text-sm font-bold text-slate-700 text-center leading-relaxed whitespace-pre-wrap break-words max-w-full">{sysOperation.message}</div>
-                  {backupClockStart.current > 0 && !sysOperation.message.includes('总进度') && sysOperation.progress > 0 && (
-                      <div className="text-xs text-slate-600 tabular-nums">总进度约 {Math.floor(sysOperation.progress)}%</div>
-                  )}
                   {sysOperation.progress > 0 && (
                       <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                           <div className="h-full bg-primary transition-all duration-300" style={{ width: `${sysOperation.progress}%` }}></div>
                       </div>
                   )}
-                  {exportController && <button type="button" className="text-sm text-slate-600 underline" onClick={() => {
-                      trackEvent('取消正在打包的本地备份');
-                      exportController.abort();
-                      setExportController(null);
-                      addToast('正在停止导出…', 'info');
-                  }}>取消导出</button>}
                   {/* 手机系统会挂起离开太久的页面并中止写库，恢复和导出都会因此失败 */}
                   <div className="text-[10px] text-slate-400 text-center leading-relaxed">请停在这个页面，离开太久会被系统中断</div>
-              </div>
+              </div>}
           </div>
       )}
 
