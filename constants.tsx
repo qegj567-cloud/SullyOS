@@ -123,10 +123,23 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.SpecialMoments, name: '特别时光', icon: 'SpecialMoments', color: 'pink' },
   { id: AppID.Music, name: '音乐', icon: 'Music', color: 'rose' },
   // 新 App 接在末尾：没整理过、也没存过图标顺序的桌面按这份顺序排，插在中间会让后面的图标全挪一格
-  { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
+  // iOS 包不带自定义 App，应用管理不进桌面（docs/ios-package.md）；openApp 里另有一道闸。
+  ...(packageHas('customApps') ? [
+    { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
+  ] : []),
   { id: AppID.CharCreatorDev, name: '捏脸·开发', icon: 'CharCreatorDev', color: 'amber' }, // 仅开发模式显示（Launcher 过滤）
   // { id: AppID.QQBridge, name: 'QQ 桥', icon: 'QQBridge', color: 'sky' }, // Hidden temporarily
 ];
+
+/**
+ * 这份构建能不能进这个 App。iOS 包不带的 App 不只是桌面上没图标：快捷导航、旧数据或别处直接打开也不进去
+ * （docs/ios-package.md）。OSContext 的 openApp 用它拦。
+ */
+export const isAppInPackage = (appId: AppID): boolean => {
+  if (appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) return packageHas('xiaohongshu');
+  if (appId === AppID.AppManager || appId === AppID.CustomApp) return packageHas('customApps');
+  return true;
+};
 
 /** 只在开发模式显示的 App：桌面（apps/Launcher.tsx）在开发模式外隐藏它们。 */
 export const DEV_ONLY_APP_IDS: ReadonlySet<string> = new Set([AppID.CharCreatorDev]);

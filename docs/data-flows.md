@@ -9,6 +9,7 @@
 - **官方主代理是默认值。** 很多功能经 `proxy.friedsully.com` 转发（`utils/proxyWorker.ts:25`）。用户可以在「设置 → 网络代理 (Worker)」换成自己部署的地址，换了之后这些流量不再经过官方。下文说「经官方代理」都指默认配置。
 - **部署形态影响路由。** `utils/staticWebDeployment.ts:1-8` 把 `friedsully.com`、`github.io`、`*.workers.dev` 和 `file:` 认作静态部署。官方网页版属于这一类，语音合成与识别在这里走官方主代理；只有 Vercel 这类带 serverless 的部署才走同源 `/api/*`。
 - **iOS 包。** `docs/ios-package.md` 列了 iOS 包不带的功能，各功能在自己的启用判定和请求出口处用 `utils/iosPackage.ts` 的 `packageHas()` 拦截。表中「iOS 包」一列写「不带」的，在 iOS 包里不发出对应请求；从网页版导入的相关配置和凭据留在本机，不使用。
+- **自定义 App 不新增出站请求。** 用户在应用管理里装的第三方小应用，代码只在隔离框里的 Worker 中运行，内容策略禁止它联网；这一期也没有开放调模型的接口。它存的数据在主库里，跟着用户自己的备份走，见 [`custom-apps.md`](./custom-apps.md)。
 - **统计以外没有报错上报。** 仓库里没有 Sentry 之类的报错上报，报错只写本机日志。
 
 ## 总表

@@ -11,6 +11,7 @@ import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { useInstalledCustomApps } from '../utils/customApps/installed';
+import { packageHas } from '../utils/iosPackage';
 import {
     CUSTOM_APP_ENTRY_PREFIX,
     LAUNCHER_GRID,
@@ -212,8 +213,9 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
   // 用户装的自定义 App，没停用的各占一格，条目 id 是 capp: 加包标识（docs/launcher-layout.md「自定义 App」）。
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
+  // iOS 包不带这个功能（docs/ios-package.md），备份带来的 App 留在库里、格子原样留在布局里，只是不画。
   const { apps: installedCustomApps } = useInstalledCustomApps();
-  const customApps = useMemo(() => staticPreview ? [] : installedCustomApps
+  const customApps = useMemo(() => staticPreview || !packageHas('customApps') ? [] : installedCustomApps
       .filter(app => !app.disabled)
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
       [installedCustomApps, staticPreview]);

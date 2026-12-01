@@ -7,6 +7,8 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { DB } from '../../utils/db';
 import { takeCustomAppRunning, type RunningCustomApp } from '../../utils/customApps/running';
 import { setCustomAppDisabled } from '../../utils/customApps/installed';
+import { packageHas } from '../../utils/iosPackage';
+import { trackCustomAppCrashNoticeShown } from '../../utils/customAppAnalytics';
 
 const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
   const { addToast } = useOS();
@@ -16,7 +18,8 @@ const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
 
   // 挂载时立刻取走标记：等到不被别的启动弹窗挡着再取的话，用户这期间打开的 App 会写一笔新的，被误报成崩溃。
   useEffect(() => {
-    if (checked.current) return;
+    // iOS 包不带自定义 App（docs/ios-package.md），跑不起来也就不会留下标记，不提示
+    if (checked.current || !packageHas('customApps')) return;
     checked.current = true;
     const marker = takeCustomAppRunning();
     if (!marker) return;
@@ -30,6 +33,7 @@ const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
     if (blocked || !crashed) return;
     const { id, name, installed } = crashed;
     setCrashed(null);
+    trackCustomAppCrashNoticeShown();
     void requestConfirm({
       title: `上次「${name}」没有正常退出`,
       message: '它可能占用了太多资源，连同页面一起崩溃了。',

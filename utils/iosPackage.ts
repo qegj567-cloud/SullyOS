@@ -26,7 +26,8 @@ export type IosOmittedFeature =
   | 'beautySubmission' // 美化投稿
   | 'tipping' // 打赏入口
   | 'builtInStoryPreset' // 内置剧情预设
-  | 'homeIconEditor'; // 主屏图标编辑器
+  | 'homeIconEditor' // 主屏图标编辑器
+  | 'customApps'; // 应用管理与自定义 App
 
 /**
  * 这份构建带不带某个功能。

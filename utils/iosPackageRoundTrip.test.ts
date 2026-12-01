@@ -46,6 +46,28 @@ it('桌面坐标布局重排后保存，小红书的两个 App 带着原坐标�
     expect(saved.items).toContainEqual({ id: AppID.Music, page: 0, col: 2, row: 3 });
 });
 
+it('应用管理和自定义 App 的格子在 iOS 包里看不见，重排后带着原坐标和原顺序写回', () => {
+    expect(INSTALLED_APPS.map(app => app.id)).not.toContain(AppID.AppManager);
+    const gridAppIds = INSTALLED_APPS.map(app => app.id).filter(id => !DOCK_APPS.includes(id));
+    const customEntry = 'capp:test.ledger';
+    const stored = {
+        items: [
+            { id: AppID.Music, page: 0, col: 0, row: 3 },
+            { id: AppID.AppManager, page: 0, col: 1, row: 3 },
+            { id: customEntry, page: 1, col: 2, row: 4 },
+        ],
+    };
+    const { layout } = resolveLauncherLayout({ launcherLayouts: { portrait: stored } }, 'portrait', gridAppIds);
+    expect(layout.items.map(item => item.id)).not.toContain(customEntry);
+    const edited = moveLayoutItem(layout, AppID.Music, { page: 0, col: 2, row: 3 }, 'portrait')!;
+    const saved = mergeLayoutForSave(edited, stored, [...availableLauncherWidgets({}), ...gridAppIds], 'portrait', launcherWidgetKinds({}));
+    expect(saved.items).toContainEqual({ id: AppID.AppManager, page: 0, col: 1, row: 3 });
+    expect(saved.items).toContainEqual({ id: customEntry, page: 1, col: 2, row: 4 });
+
+    const order = [AppID.Music, AppID.AppManager, AppID.Gallery, customEntry];
+    expect(launcherOrderForSave([AppID.Gallery, AppID.Music], order)).toEqual([AppID.Gallery, AppID.AppManager, AppID.Music, customEntry]);
+});
+
 it('改快捷导航的一格，其余指向 iOS 包没有的入口的格子原样写回', () => {
     const stored = [
         { appId: AppID.XhsFreeRoam, characterId: 'c1', targetName: '小白' },

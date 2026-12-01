@@ -19,6 +19,7 @@ import {
   type CustomAppSummary,
 } from '../utils/customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
+import { trackCustomAppImport, trackCustomAppUninstalled } from '../utils/customAppAnalytics';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
 import CustomAppSource from '../components/customApps/CustomAppSource';
@@ -133,6 +134,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     });
     if (!confirmed) return;
     if (await run(() => uninstallCustomApp(app.id), '卸载失败，请稍后再试')) {
+      trackCustomAppUninstalled();
       addToast(`已卸载「${app.name}」`, 'success');
       onUninstalled();
     }
@@ -225,7 +227,9 @@ const AppManagerApp: React.FC = () => {
     setImporting(true);
     try {
       setPage({ kind: 'install', pkg: await readCustomAppPackage(file) });
+      trackCustomAppImport('review');
     } catch (error) {
+      trackCustomAppImport('invalid');
       addToast(error instanceof Error ? error.message : 'App 包读取失败', 'error');
     } finally {
       setImporting(false);
@@ -236,9 +240,11 @@ const AppManagerApp: React.FC = () => {
     setInstalling(true);
     try {
       await installCustomApp(pkg, 'file');
+      trackCustomAppImport(updating ? 'updated' : 'installed');
       addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
       toList();
     } catch {
+      trackCustomAppImport('failed');
       addToast('安装失败，请稍后再试', 'error');
     } finally {
       setInstalling(false);

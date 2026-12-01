@@ -99,7 +99,7 @@ import {
 import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
 import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
-import { INSTALLED_APPS, HIDDEN_APP_NAMES } from '../constants';
+import { INSTALLED_APPS, HIDDEN_APP_NAMES, isAppInPackage } from '../constants';
 import { isAnalyticsRequestUrl, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
@@ -5771,8 +5771,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   };
   const openApp = (appId: AppID) => {
-    // iOS 包不带小红书（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
-    if ((appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) && !packageHas('xiaohongshu')) return;
+    // iOS 包不带小红书和自定义 App（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
+    if (!isAppInPackage(appId)) return;
     // 有挂起的见面时，不管从哪个入口打开见面都回到它：当前角色和见面一起切回去，
     // 同一次渲染里生效，DateApp 挂载第一帧就是那个角色。
     if (appId === AppID.Date && suspendedDateRef.current) setActiveCharacterId(suspendedDateRef.current.charId);
@@ -5789,11 +5789,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
   const consumeDateAutoStart = () => setDateAutoStartCharId(null);
   const openCustomApp = (id: string) => {
+    if (!packageHas('customApps')) return;
     setActiveCustomAppId(id);
     openApp(AppID.CustomApp);
   };
   // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
   const openAppManager = (customAppId?: string) => {
+    if (!packageHas('customApps')) return;
     setAppManagerFocusId(customAppId ?? null);
     openApp(AppID.AppManager);
   };

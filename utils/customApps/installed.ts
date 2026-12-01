@@ -6,6 +6,7 @@
 // 所以模块级的列表不会带着上一个空间的数据。
 import { useSyncExternalStore } from 'react';
 import { DB } from '../db';
+import { packageHas } from '../iosPackage';
 import { STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
 import type { CustomAppManifest, CustomAppPackage, InstalledCustomApp } from './types';
 
@@ -108,6 +109,8 @@ const replaceInList = (app: InstalledCustomApp) =>
  * 只挑这几项往下带，以后加的授权记录这类字段不会被带过去：文件证明不了新包和旧包出自同一个作者。
  */
 export async function installCustomApp(pkg: CustomAppPackage, source: InstalledCustomApp['source']): Promise<InstalledCustomApp> {
+  // iOS 包不执行包外代码（docs/ios-package.md），装进来的正是包外代码
+  if (!packageHas('customApps')) throw new Error('这个版本不支持安装 App');
   await ensureLoaded();
   const id = pkg.manifest.id;
   const existing = await DB.getCustomApp(id);

@@ -33,6 +33,7 @@ import {
     collectAppearance,
     collectCharSettings,
     collectFeatureFlags,
+    collectFeatureFlagsAsync,
     collectSARFeatureFlags,
     triState,
     type FeatureSources,
@@ -44,6 +45,7 @@ import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
+import { DB } from './db';
 
 /**
  * 毒药串：每一条都放进某个用户可填字段里。它们只要出现在上报里就是泄漏。
@@ -158,6 +160,7 @@ function poisonedSources(overrides: Partial<FeatureSources> = {}): FeatureSource
             cloudGen: { schedule: { enabled: true, notify: POISON.myName as unknown as boolean } },
         },
         collaborationUsage: { sessions: 2, messages: 9, assets: 1 },
+        customAppCount: 3,
         ...overrides,
     };
 }
@@ -764,7 +767,8 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用', () => {
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(38);
+        // 39：加了自定义 App 数。iOS 包少这一格、多「连续使用提醒」，两边一样宽。这一组没有留余量，再加先腾格子。
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(39);
     });
 });
 
@@ -801,6 +805,29 @@ it('连续使用提醒只在 iOS 安装包里上报，只报开/关，默认开'
     expectNoLeak(flags);
     localStorage.removeItem('os_usage_reminder_v1');
     ios.on = false;
+});
+
+it('自定义 App 只报装了几个的档位，iOS 安装包不报这一格', () => {
+    expect(collectFeatureFlags(poisonedSources({ customAppCount: 0 })).自定义App数).toBe('0');
+    expect(collectFeatureFlags(poisonedSources({ customAppCount: 3 })).自定义App数).toBe('2-3');
+    expect(collectFeatureFlags(poisonedSources({ customAppCount: 12 })).自定义App数).toBe('4+');
+    ios.on = true;
+    expect('自定义App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+    ios.on = false;
+});
+
+it('自定义 App 数用 count() 取，不把带代码的包整表读出来', async () => {
+    const count = vi.spyOn(DB, 'countStoreRows').mockResolvedValue(5);
+    const getAll = vi.spyOn(DB, 'getCustomApps');
+    try {
+        const { customAppCount: _count, vrIndependentApi: _vr, amsg2Global: _amsg2, collaborationUsage: _collab, ...src } = poisonedSources();
+        expect((await collectFeatureFlagsAsync(src)).自定义App数).toBe('4+');
+        expect(count).toHaveBeenCalledWith('custom_apps');
+        expect(getAll).not.toHaveBeenCalled();
+    } finally {
+        count.mockRestore();
+        getAll.mockRestore();
+    }
 });
 
 it('original-photo notice preference reports only a fixed enum', () => {

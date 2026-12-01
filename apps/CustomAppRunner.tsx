@@ -13,6 +13,7 @@ import { clearCustomAppRunning, markCustomAppRunning } from '../utils/customApps
 import type { CustomAppStopReason } from '../utils/customApps/protocol';
 import type { CustomAppLogEntry } from '../utils/customApps/hostBridge';
 import type { InstalledCustomApp } from '../utils/customApps/types';
+import { trackCustomAppStopped } from '../utils/customAppAnalytics';
 
 const LOG_LIMIT = 200;
 const STOP_REASON_TEXT: Record<CustomAppStopReason, string> = {
@@ -96,7 +97,10 @@ const CustomAppRunner: React.FC = () => {
       refreshLogs();
     });
   }, []);
-  const handleStopped = useCallback((reason: CustomAppStopReason) => setStopReason(reason), []);
+  const handleStopped = useCallback((reason: CustomAppStopReason) => {
+    trackCustomAppStopped(reason);
+    setStopReason(reason);
+  }, []);
 
   const restart = () => {
     setStopReason(null);
