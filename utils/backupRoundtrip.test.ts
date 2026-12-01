@@ -294,7 +294,10 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
 
     it('media_only 补丁：文字角色字段 + 文字消息存活，只有媒体被更新（R4·F1）', async () => {
         await seedStore('characters', [{ id: 'c1', name: 'Alice', bio: 'text-bio', avatar: 'old-avatar' }]);
-        await seedStore('messages', [{ id: 1, charId: 'c1', type: 'text', content: 'hello' }]);
+        await seedStore('messages', [
+            { id: 1, charId: 'c1', type: 'text', content: 'hello' },
+            { id: 2, charId: 'c1', role: 'user', timestamp: 10, type: 'image', content: '' },
+        ]);
 
         // media_only 形状：没有 characters 字段（关键！），只有 mediaAssets + 过滤后的 image 消息
         const backupData = {
@@ -318,7 +321,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
                 backgrounds: {},
             }],
             messages: [
-                { id: 2, charId: 'c1', type: 'image', content: 'img' },
+                { id: 2, charId: 'c1', role: 'user', timestamp: 10, type: 'image', content: 'img' },
                 {
                     id: 3,
                     charId: 'c1',
@@ -344,9 +347,8 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         expect(c1.companionTouchSettings.activeTouchPresetId).toBe('touch-preset-1');
         expect(c1.companionTouchSettings.touchPresets[0].reactions.head[0].voiceAssetId)
             .toBe('companion-touch-voice:c1:pack:head:0');
-        // 老文字消息 id1 没被清，新 image id2 加上（patch/merge，不 clear）
-        const msgIds = (await DB.getRawStoreData('messages')).map((m: any) => m.id).sort();
-        expect(msgIds).toEqual([1, 2, 3]);
+        const messages = await DB.getRawStoreData('messages');
+        expect(messages.map(m => [m.id, m.content])).toEqual([[1, 'hello'], [2, 'img']]);
     });
 
     it('空数组按 shape 还原：clear-and-add 清、merge 不动、单例省略不动（test 9）', async () => {

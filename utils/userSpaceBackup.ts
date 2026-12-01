@@ -1,4 +1,4 @@
-import { isPlainBackupMessage } from './backupMessageRows';
+import { isPlainBackupMessage, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
@@ -25,7 +25,7 @@ import { openCollaborationSpace, deleteCollaborationSpace } from '../features/co
 import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters, clearSpaceTable, retryAfterSuspend } from './userSpaceData';
 import { collectFriendFeedMedia, applyFriendFeedMedia, isTextOnlyActivityAsset } from './activityBackup';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
-import { legacyStickerLinks, portableEmojiRow, patchEmojiOriginal, patchSentSticker } from './emojiBackup';
+import { legacyStickerLinks, portableEmojiRow, patchEmojiOriginal } from './emojiBackup';
 import { parseFriendFeed } from './friendFeed';
 import { exportDecorationMedia, restoreDecorationMedia } from './decorationMediaBackup';
 import { shouldIncludeVoiceRelatedAssetInBackup } from './voiceMessageBackup';
@@ -504,7 +504,7 @@ const SHARED_PATH = /^shared\/[a-zA-Z0-9_-]+\.bin$/;
 /** 本机专属、导出时被滤掉的 assets 行，替换模式清表时补回（与导出的过滤条件对应）。 */
 const LOCAL_ONLY_ASSETS = ['ls_mirror_v1', 'user_spaces_catalog_v1'];
 /** 仅媒体包里要和本机已有行合并的表；其余媒体表按行覆盖写入。 */
-const MEDIA_MERGE_STORES = new Set(['emojis', 'characters', 'user_profile', 'messages', 'assets', 'daily_schedule']);
+const MEDIA_MERGE_STORES = new Set(['emojis', 'characters', 'user_profile', 'assets', 'daily_schedule']);
 const ARRAY_TYPES = { Float32Array, Float64Array, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array };
 type SpaceTable = { store: string; table: string; collab: boolean; paths: string[]; plainOrderedGraph: boolean; orderedMessages: boolean };
 
@@ -737,11 +737,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     const pictureWriteStarted = performance.now();
     for (const [index, picture] of pictures.entries()) {
         report('正在写入图片', undefined, index + 1, pictures.length); unit++;
-        const bytes = await readPicture(picture.path, picture.id);
-        if (!bytes) continue;
+        const bytes = await reread<Uint8Array<ArrayBuffer>>(() => zip.file(picture.path).async('uint8array'));
         if (bytes.byteLength !== picture.size) throw new Error('共享素材文件不完整');
         const blob = new Blob([bytes], { type: picture.type });
-        await retry(async () => { if (!await DB.getBlobAsset(picture.id)) await DB.putBlobAsset(picture.id, blob); });
+        await retry(() => DB.putBlobAsset(picture.id, blob));
     }
     stats.pictureWriteMs = performance.now() - pictureWriteStarted;
     // 本机已有、核对时跳过的图片不再写，这些格子直接算完成。
@@ -751,13 +750,11 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     const mergeMediaRow = async (db: IDBDatabase, store: string, row: any) => {
         const existing = await new Promise<any>((resolve, reject) => { const req = db.transaction(store).objectStore(store).get(store === 'emojis' ? row.name : row.id); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
         if (store === 'emojis') return patchEmojiOriginal(existing, row);
-        if (store === 'messages' && row.type === 'emoji') return patchSentSticker(existing, row);
         if (store === 'assets') {
             if (row.id === HELP_HISTORY_KEY) return existing ? { id: row.id, data: restoreHelpMedia(existing.data, row.data) } : null;
             if (row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(applyFriendFeedMedia(parseFriendFeed(existing?.data ?? null), JSON.parse(row.data))) };
             return mediaAsset(row.id) ? row : null;
         }
-        if (store === 'messages') return existing ? { ...existing, ...(row.type === 'image' || row.type === 'emoji' ? { content: row.content } : {}), metadata: { ...existing.metadata, ...row.metadata } } : null;
         return existing ? { ...existing, ...spaceMediaRow(store, row), ...(store === 'characters' && row.vrState ? { vrState: { ...existing.vrState, chibi: row.vrState.chibi } } : {}), ...(store === 'characters' && row.home3D ? { home3D: { ...existing.home3D, ...row.home3D } } : {}) } : null;
     };
     for (const { space, db, collaboration, tables, remap } of prepared) {
@@ -798,13 +795,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 timing.writeMs = performance.now() - started - timing.readMs;
                 continue;
             }
-            if (!mediaOnly) {
-                // 带索引的大表光清空就要几十秒，单独报一次，免得看起来卡住。
-                report('正在清空', current);
-                const clearStarted = performance.now();
-                await retry(() => clearSpaceTable(storage, table, store === 'assets' ? LOCAL_ONLY_ASSETS : []));
-                timing.clearMs = performance.now() - clearStarted;
-            }
+            let replaceOnCommit = !mediaOnly;
             for (const [index, path] of paths.entries()) {
                 report('正在写入', current, index + 1, paths.length); unit++;
                 let since = performance.now();
@@ -814,11 +805,22 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 if (remap) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
                 timing.unpackMs += performance.now() - since; since = performance.now();
-                if (rows.length) await retry(() => (memoryGraphStores as readonly string[]).includes(table)
-                    ? writeBackupPage(storage, table, rows) : commitSpaceRows(storage, { [table]: rows }));
+                if (rows.length) {
+                    if (mediaOnly && store === 'messages') {
+                        await retry(() => restoreMessageMedia(storage, rows));
+                    } else if (replaceOnCommit && store === 'assets') {
+                        await retry(() => clearSpaceTable(storage, table, LOCAL_ONLY_ASSETS, rows));
+                    } else if ((memoryGraphStores as readonly string[]).includes(table)) {
+                        await retry(() => writeBackupPage(storage, table, rows, replaceOnCommit));
+                    } else {
+                        await retry(() => commitSpaceRows(storage, { [table]: rows }, replaceOnCommit));
+                    }
+                    replaceOnCommit = false;
+                }
                 timing.writeMs += performance.now() - since;
                 timing.rows += rows.length;
             }
+            if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, store === 'assets' ? LOCAL_ONLY_ASSETS : []));
         }
         if (!mediaOnly && rawSpaceStorage) {
             const view = createSpaceStorage(rawSpaceStorage, space.id);

@@ -4959,12 +4959,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               setSysOperation({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
               exportTrace.step('打包图片二进制', 0, referencedBlobTokens.size, '张');
               let lastBlobReport = 0;
+              let lastBlobYield = performance.now();
               const { missing } = await writeBlobsToZip(
                   zip as unknown as ZipFileWriter,
                   referencedBlobTokens,
                   getBlobForRef,
                   {
-                      onYield: () => new Promise<void>(r => setTimeout(r, 0)),
+                      onYield: async () => {
+                          if (performance.now() - lastBlobYield < 16) return;
+                          await new Promise<void>(resolve => setTimeout(resolve, 0));
+                          lastBlobYield = performance.now();
+                      },
                       onProgress: (done, total) => {
                           if (performance.now() - lastBlobReport < 250 && done < total) return;
                           lastBlobReport = performance.now();
@@ -5697,7 +5702,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               assetTotal: totalAssetFiles || undefined,
               error: msg,
           });
-          throw new Error(`恢复失败: ${msg}`, e != null ? { cause: e } : undefined);
+          const recoveryHint = importMarker.writingStarted && !importOptions.asNewUsers
+              ? '\n已进入写入阶段，部分数据可能已替换。请保留原备份，排除故障后用同一文件重新导入。'
+              : '';
+          throw new Error(`恢复失败: ${msg}${recoveryHint}`, e != null ? { cause: e } : undefined);
       } finally {
           await zip?.close().catch(() => {});
       }

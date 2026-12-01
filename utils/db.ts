@@ -2,11 +2,11 @@ import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSou
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { openBackupReadSnapshot } from './backupReadSnapshot';
-import { openLegacyMessageRows, prepareMessageBatches } from './backupMessageRows';
+import { openLegacyMessageRows, prepareMessageBatches, restoreMessageMedia } from './backupMessageRows';
 import { restoreBackupTablePages } from './backupTableRestore';
 import { writeBackupPage } from './backupPageWriter';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
-import { patchEmojiOriginal, patchSentSticker } from './emojiBackup';
+import { patchEmojiOriginal } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, isTextOnlyActivityAsset } from './activityBackup';
@@ -20,6 +20,7 @@ import {
     recoverCharacterFromSafetySnapshot,
     scheduleCharacterSafetySnapshot,
     seedMissingCharacterSafetySnapshots,
+    writeCharacterSafetySnapshotNow,
 } from './characterSafetySnapshots';
 import { associateDatabaseOpen, beginDatabaseOpen, recordDatabaseOpen } from './databaseOpenDiagnostics';
 import {migrateLegacyWhiteboxPresets} from './legacyWhiteboxPresets';
@@ -4343,6 +4344,8 @@ export const DB = {
       };
 
       const mediaOnly = data.collaborationBackupMode === 'media_only';
+      const mediaMessagePatch = mediaOnly || (data.collaborationBackupMode == null
+          && data.characters === undefined && Array.isArray(data.mediaAssets));
       // Reject a broken privacy circle before writing any restored data; never silently drop protection.
       const userLocationSettings = !mediaOnly && data.userLocationSettings !== undefined
           ? validateUserLocationConfig(data.userLocationSettings) : undefined;
@@ -4488,10 +4491,12 @@ export const DB = {
           label: string,
           restoreAssets = true,
           previous = 0,
-          reportTotal = items?.length ?? 0
+          reportTotal = items?.length ?? 0,
+          replace = false,
       ) => {
-          if (!hasStore(storeName) || !items || items.length === 0) return;
+          if (!hasStore(storeName) || !items) return;
           items = await loaded(items);
+          let clearOnCommit = replace;
 
           // Large media can expand into data URLs. Plain tables need fewer disk commits.
           const CHUNK_SIZE = restoreAssets ? 50 : 512;
@@ -4514,23 +4519,22 @@ export const DB = {
                   continue;
               }
               await beforeWrite(chunk, label, restoreAssets);
-              if (mediaOnly && storeName === STORE_MESSAGES) {
-                  await withStore(storeName, store => {
-                      for (const item of chunk) {
-                          if (item.type !== 'emoji') { store.put(item); continue; }
-                          const read = store.get(item.id);
-                          read.onsuccess = () => {
-                              const patched = patchSentSticker(read.result, item);
-                              if (patched) store.put(patched);
-                          };
-                      }
-                  });
-              } else await writeBackupPage(db, storeName, chunk);
+              if (mediaMessagePatch && storeName === STORE_MESSAGES) {
+                  await restoreMessageMedia(db, chunk);
+              } else await writeBackupPage(db, storeName, chunk, clearOnCommit);
+              clearOnCommit = false;
+              if (storeName === STORE_CHARACTERS) {
+                  for (const char of chunk) {
+                      if (replace) await writeCharacterSafetySnapshotNow(SESSION_SPACE_ID, withoutRuntimeRecall(char), Date.now(), true);
+                      else scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
+                  }
+              }
               for (let j = i; j < end; j++) {
                   (items as any[])[j] = undefined;
               }
               report(label, 'items', previous + end, reportTotal);
           }
+          if (clearOnCommit) await clearStore(storeName);
       };
 
       const clearAndAdd = async (
@@ -4567,8 +4571,7 @@ export const DB = {
               return;
           }
           items = await loaded(items); // 先读到手再清表，读失败时旧数据还在
-          await clearStore(storeName);
-          await putItems(storeName, items, label, restoreAssets);
+          await putItems(storeName, items, label, restoreAssets, 0, items.length, true);
       };
 
       const mergeStore = async (
@@ -4622,9 +4625,9 @@ export const DB = {
                       return media ? applyMediaToChar(c, media) : c;
                   });
               }
+              const restoredIds = new Set<string>(data.characters.filter(Boolean).map(char => char.id));
               await clearAndAdd(STORE_CHARACTERS, data.characters, '角色资料', true);
-              await deleteSpaceSafetySnapshots(SESSION_SPACE_ID);
-              for (const char of data.characters) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
+              await deleteSpaceSafetySnapshots(SESSION_SPACE_ID, restoredIds);
           } else if (data.mediaAssets && hasStore(STORE_CHARACTERS)) {
               await beforeWrite(data.mediaAssets, '角色媒体', true);
               const mediaAssets = data.mediaAssets;
@@ -4635,7 +4638,6 @@ export const DB = {
                       return media ? applyMediaToChar(c, media) : c;
                   });
                   await putItems(STORE_CHARACTERS, updatedChars, '角色资料', false);
-                  for (const char of updatedChars) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
               }
           }
           data.characters = undefined as any;
@@ -4657,7 +4659,7 @@ export const DB = {
                   ? { pages: pending.pages, orderedRows: pending.orderedRows }
                   : await openLegacyMessageRows(await loaded(data.messages) || []);
               const batches = prepareMessageBatches(source.pages(),
-                  mediaOnly ? undefined : batch => beforeWrite(batch, '聊天记录', true),
+                  mediaMessagePatch ? undefined : batch => beforeWrite(batch, '聊天记录', true),
                   options.beforeWriteOnlyForLegacyPictures);
               if (!isPatchMode) {
                   await restoreBackupTablePages(db, STORE_MESSAGES, batches, source.orderedRows === true,
@@ -4665,7 +4667,7 @@ export const DB = {
               } else {
                   let done = 0;
                   for await (const batch of batches) {
-                      if (mediaOnly) await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
+                      if (mediaMessagePatch) await putItems(STORE_MESSAGES, batch, '聊天记录', true, done, total);
                       else await writeBackupPage(db, STORE_MESSAGES, batch);
                       done += batch.length;
                       report('聊天记录', 'items', done, total);

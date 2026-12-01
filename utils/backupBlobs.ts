@@ -118,8 +118,12 @@ export async function readBlobsIndex(zip: ZipFileReader): Promise<BackupBlobInde
             || !Number.isSafeInteger(e.size) || e.size < 0) {
             throw new Error('损坏的备份包：blobs/index.json 含非法条目，已中止导入（数据未改动）。');
         }
-        if (!zip.file(blobEntryPath(e.id))) {
+        const file = zip.file(blobEntryPath(e.id));
+        if (!file) {
             throw new Error(`损坏的备份包：索引声明了 blobs/${e.id} 但 zip 里没有，已中止导入（数据未改动）。`);
+        }
+        if (file.uncompressedSize !== undefined && file.uncompressedSize !== e.size) {
+            throw new Error(`损坏的备份包：blobs/${e.id} 大小与索引不符，已中止导入（数据未改动）。`);
         }
     }
     return parsed as BackupBlobIndexEntry[];
@@ -128,7 +132,7 @@ export async function readBlobsIndex(zip: ZipFileReader): Promise<BackupBlobInde
 /**
  * 把 blobs/* 逐个还原成带 mime 的 Blob，经 restore 按原令牌 id 写回宿主存储。
  * 单个条目在包里坏了（CRC 不符、解压失败）按缺图处理：不写回、报给 onDamaged、继续下一个，
- * 引用它的令牌在恢复后渲染为空图——一张坏图不该挡住其余数据的恢复。第一次遇到时会先确认
+ * 引用它的令牌在恢复后渲染为空图——一张坏图不该挡住其余数据的恢复。每次遇到时会先确认
  * 备份文件本身还读得到（见 createDamagedPictureGuard），读不到就按读文件失败中止。
  * 其余失败（读文件失败、内存不足、写库失败）直接上抛，调用方应中止整个导入——此时主数据
  * （JSON 分片）尚未写库，已写回的部分 blob 只是暂时的孤儿，由孤儿 GC 收口，不构成数据损坏。
@@ -147,33 +151,54 @@ export async function restoreBlobsFromZip(
     let done = 0;
     let handled = 0;
     const skipDamaged = createDamagedPictureGuard(zip);
-    for (const entry of entries) {
-        handled++;
+    async function read(entry: BackupBlobIndexEntry) {
         const file = zip.file(blobEntryPath(entry.id));
         if (!file) {
             // readBlobsIndex 已验过文件都在；走到这说明调用方传了未经校验的索引。
             throw new Error(`损坏的备份包：缺少 blobs/${entry.id}，已中止导入。`);
         }
-        const bytes = await skipDamaged(() => file.async('uint8array'));
-        if (!bytes) {
-            opts.onDamaged?.(entry);
+        return file.async('uint8array');
+    }
+    for (let start = 0; start < entries.length;) {
+        // Legacy adapters may have no ZIP directory sizes. Read those and large
+        // files alone. Only decoding overlaps; all database writes stay in order.
+        let end = start;
+        let byteTotal = 0;
+        while (end < entries.length && end - start < 4) {
+            const entry = entries[end];
+            const size = zip.file(blobEntryPath(entry.id))?.uncompressedSize;
+            if (size === undefined || size !== entry.size || byteTotal + size > 1024 * 1024) break;
+            byteTotal += size;
+            end++;
+        }
+        if (end === start) end++;
+        const batch = entries.slice(start, end);
+        const reads = await Promise.allSettled(batch.map(read));
+        for (const [i, entry] of batch.entries()) {
+            handled++;
+            const result = reads[i];
+            const bytes = result.status === 'fulfilled' ? result.value : await skipDamaged<Uint8Array>(() => Promise.reject(result.reason));
+            if (!bytes) {
+                opts.onDamaged?.(entry);
+                opts.onProgress?.(handled, entries.length, entry.id);
+                continue;
+            }
+            if (bytes.byteLength !== entry.size) {
+                throw new Error(
+                    `损坏的备份包：blobs/${entry.id} 实际 ${bytes.byteLength} 字节、索引声明 ${entry.size} 字节，` +
+                    '备份可能被截断，已中止导入。',
+                );
+            }
+            // Blob snapshots the view. Only copy explicitly for a shared backing buffer.
+            const part = bytes.buffer instanceof ArrayBuffer
+                ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice().buffer;
+            const blob = new Blob([part], { type: entry.type || '' });
+            await restore(DEFAULT_PREFIX + entry.id, blob);
+            done++;
             opts.onProgress?.(handled, entries.length, entry.id);
-            continue;
+            if (opts.onYield) await opts.onYield();
         }
-        if (bytes.byteLength !== entry.size) {
-            throw new Error(
-                `损坏的备份包：blobs/${entry.id} 实际 ${bytes.byteLength} 字节、索引声明 ${entry.size} 字节，` +
-                '备份可能被截断，已中止导入。',
-            );
-        }
-        // Blob snapshots the view. Only copy explicitly for a shared backing buffer.
-        const part = bytes.buffer instanceof ArrayBuffer
-            ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice().buffer;
-        const blob = new Blob([part], { type: entry.type || '' });
-        await restore(DEFAULT_PREFIX + entry.id, blob);
-        done++;
-        opts.onProgress?.(handled, entries.length, entry.id);
-        if (opts.onYield) await opts.onYield();
+        start = end;
     }
     return done;
 }

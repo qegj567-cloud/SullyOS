@@ -1,5 +1,47 @@
 import { hasLegacyPicture } from './backupBlobs';
+import type { Message } from '../types';
+import { patchSentSticker } from './emojiBackup';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
+
+function patchMessageMedia(current: Message | undefined, saved: Message): Message | undefined {
+    if (!current || (!saved.charId && !saved.groupId) || !saved.role || !Number.isFinite(saved.timestamp)
+        || current.id !== saved.id || current.charId !== saved.charId || current.groupId !== saved.groupId
+        || current.type !== saved.type || current.role !== saved.role || current.timestamp !== saved.timestamp) return;
+    let patched = saved.type === 'emoji' ? patchSentSticker(current, saved) : undefined;
+    if (saved.type === 'image' && !current.content && saved.content) patched = { ...current, content: saved.content };
+    const ref = saved.metadata?.cameraSnapshotRef;
+    if (typeof ref === 'string' && ref && !current.metadata?.cameraSnapshotRef) {
+        const metadata = { ...current.metadata, cameraSnapshotRef: ref };
+        delete metadata.cameraSnapshotExpired;
+        patched = { ...(patched ?? current), metadata };
+    }
+    return patched;
+}
+
+/** Match and patch under the same lock, including successive entries with the same ID. */
+export function restoreMessageMedia(db: IDBDatabase, rows: readonly Message[]): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('messages', 'readwrite'), store = tx.objectStore('messages');
+        let index = 0, failure: unknown;
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(failure ?? tx.error ?? new Error('消息补图中断'));
+        function next() {
+            if (index === rows.length) return;
+            const saved = rows[index++];
+            try {
+                const request = store.get(saved.id);
+                request.onsuccess = () => {
+                    try {
+                        const patch = patchMessageMedia(request.result, saved);
+                        if (patch) store.put(patch);
+                        next();
+                    } catch (error) { failure = error; tx.abort(); }
+                };
+            } catch (error) { failure = error; tx.abort(); }
+        }
+        next();
+    });
+}
 
 /** Common messages contain only scalars and a shallow metadata object. Keep
  * the full recursive media handling for nested records or format-specific values. */
