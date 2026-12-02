@@ -1,6 +1,6 @@
 import type { CompanionVideoApiConfig, VisionApiConfig } from '../../types';
 import { safeFetchJson, extractContent } from '../safeApi';
-import { blobDataUrl, extractCompanionFrames, MAX_CLIP_BYTES, type CompanionClip, type CompanionFrame } from './capture';
+import { blobDataUrl, extractCompanionFrames, MAX_CLIP_BYTES, type CompanionVideoClip, type CompanionFrame } from './capture';
 import { companionVideoEndpoint, videoNeedsOwnEndpoint, videoRequestParameters } from './videoProviders';
 
 export type CompanionImageMode = 'none' | 'direct' | 'helper';
@@ -26,16 +26,16 @@ export function parseVideoObservation(text: string, duration: number) {
   return { text, seconds: [Math.max(0, duration - 0.2)] };
 }
 
-export async function observeCompanionVideo(clip: CompanionClip, api: CompanionVideoApiConfig,
+export async function observeCompanionVideo(clip: CompanionVideoClip, api: CompanionVideoApiConfig,
   charId: string, charName: string, signal: AbortSignal,
   images: { mode: CompanionImageMode; helper?: VisionApiConfig } = { mode: 'none' },
   onVideo?: (observation: CompanionObservation) => void,
 ): Promise<CompanionObservation> {
   signal.throwIfAborted();
   if (!companionVideoReady(api)) throw new Error('请配置独立的视频理解 API');
-  if (!clip.blob.size || clip.blob.size > MAX_CLIP_BYTES || clip.blob.type !== 'video/mp4') throw new Error('需要不超过 8 MB 的完整 MP4 视频片段');
+  if ('blob' in clip && (!clip.blob.size || clip.blob.size > MAX_CLIP_BYTES || clip.blob.type !== 'video/mp4')) throw new Error('需要不超过 8 MB 的完整 MP4 视频片段');
   const duration = (clip.to - clip.from) / 1000;
-  const videoUrl = await blobDataUrl(clip.blob, signal);
+  const videoUrl = 'mp4Url' in clip ? clip.mp4Url : await blobDataUrl(clip.blob, signal);
   signal.throwIfAborted();
   const response = await safeFetchJson(companionVideoEndpoint(api), {
     method: 'POST', signal, redirect: 'error', credentials: 'omit',

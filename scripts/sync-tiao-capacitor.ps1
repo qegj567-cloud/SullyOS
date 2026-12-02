@@ -50,6 +50,8 @@ Write-Host '[3/4] Syncing Capacitor Android plugins and assets...'
 if ($LASTEXITCODE -ne 0) { throw "App display name sync failed with exit code $LASTEXITCODE" }
 & node (Join-Path $PSScriptRoot 'sync-native-system-alarm.mjs') $wrapperRoot
 if ($LASTEXITCODE -ne 0) { throw "System alarm native sync failed with exit code $LASTEXITCODE" }
+& node (Join-Path $PSScriptRoot 'sync-native-companion-video.mjs') $wrapperRoot
+if ($LASTEXITCODE -ne 0) { throw "Companion video native sync failed with exit code $LASTEXITCODE" }
 Push-Location $wrapperRoot
 try {
   & pnpm.cmd exec cap sync android

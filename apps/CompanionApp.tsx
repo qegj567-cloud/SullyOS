@@ -473,7 +473,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       observationRef.current = next; setObservation(next); setAnalysisProblem('');
     };
     let record: ReturnType<typeof createCompanionClipRecorder>;
-    try { record = createCompanionClipRecorder(stream, abort.signal); }
+    try { record = createCompanionClipRecorder(stream, abort.signal, videoApi.provider === 'minimax' || videoApi.provider === 'minimax-overseas'); }
     catch (err) { failAnalysis(err, true); return () => abort.abort(); }
     startCompanionVideoLoop({ signal: abort.signal,
       record,

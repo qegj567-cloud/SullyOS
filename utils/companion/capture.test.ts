@@ -85,6 +85,16 @@ it('tries another supported MP4 encoder locally after empty output, then retains
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it.each(['video/mp4;codecs=avc1', 'video/mp4;codecs=h264'])('accepts a recorder advertising only %s', mime => {
+  vi.stubGlobal('MediaRecorder', { isTypeSupported: (candidate: string) => candidate === mime });
+  expect(companionRecordingMime()).toBe(mime);
+});
+
+it('explains local format failure when the recorder cannot report its capabilities', () => {
+  vi.stubGlobal('MediaRecorder', {});
+  expect(() => companionRecordingMime()).toThrow('视频片段尚未发送到服务商');
+});
+
 it('does not silently fall back to screenshots or unsupported webm', () => {
   vi.stubGlobal('MediaRecorder', { isTypeSupported: (mime: string) => mime === 'video/webm' });
   expect(() => companionRecordingMime()).toThrow('MP4');
@@ -93,7 +103,7 @@ it('does not silently fall back to screenshots or unsupported webm', () => {
 it('records while analysis runs, keeps only the latest pending clip and ignores it after abort', async () => {
   const abort = new AbortController(), recordings = Array.from({ length: 5 }, () => deferred<CompanionClip>()), processing = [deferred<void>(), deferred<void>()];
   let recordIndex = 0, observeIndex = 0;
-  const observe = vi.fn((_clip: CompanionClip) => processing[observeIndex++].promise), error = vi.fn();
+  const observe = vi.fn((_clip: { from: number }) => processing[observeIndex++].promise), error = vi.fn();
   startCompanionVideoLoop({ signal: abort.signal, record: () => recordings[recordIndex++].promise, observe, error });
   recordings[0].resolve(clip(0)); await flush();
   recordings[1].resolve(clip(8000)); await flush();

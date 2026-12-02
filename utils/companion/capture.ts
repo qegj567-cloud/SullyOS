@@ -1,4 +1,7 @@
+import { canConvertCompanionWebm, convertCompanionWebm } from './androidVideo';
+
 export interface CompanionClip { blob: Blob; from: number; to: number }
+export type CompanionVideoClip = CompanionClip | { mp4Url: `data:video/mp4;base64,${string}`; from: number; to: number };
 export interface CompanionFrame { image: string; at: number }
 export const CLIP_MS = 8000;
 export const MAX_CLIP_BYTES = 8 * 1024 * 1024;
@@ -9,20 +12,24 @@ export class CompanionRecordingError extends Error {
 
 function recordingMimes(): string[] {
   // Let the browser choose its working MP4 codec before forcing a specific H.264 profile.
-  return typeof MediaRecorder === 'undefined' ? [] : ['video/mp4', 'video/mp4;codecs=avc1.42E01E']
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return [];
+  return ['video/mp4', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4;codecs=h264']
     .filter(value => MediaRecorder.isTypeSupported(value));
 }
 
 /** Only negotiate formats supported by the video API. Never disguise stills as video. */
 export function companionRecordingMime(): string {
   const mime = recordingMimes()[0];
-  if (!mime) throw new Error('此浏览器不能录制 MP4 视频片段，请使用支持 MP4 录制的新版 Chrome、Edge 或 Safari。');
+  if (!mime) throw new Error('当前运行环境未报告可用的 MP4 录制格式，视频片段尚未发送到服务商。安卓 App 使用 MiniMax 时，请确认已安装带本机视频转换功能的版本。');
   return mime;
 }
 
-/** Retry only local encoder failures with another supported MP4 mode; never retry an API here. */
-export function createCompanionClipRecorder(stream: MediaStream, signal: AbortSignal) {
+/** Prefer direct MP4; Android MiniMax can also record WebM for local conversion. */
+export function createCompanionClipRecorder(stream: MediaStream, signal: AbortSignal, miniMax = false) {
   const mimes = recordingMimes();
+  if (miniMax && canConvertCompanionWebm() && typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+    mimes.push(...['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].filter(type => MediaRecorder.isTypeSupported(type)));
+  }
   if (!mimes.length) companionRecordingMime();
   signal.throwIfAborted();
   const recordingStream = stream.clone();
@@ -46,7 +53,7 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
   return new Promise((resolve, reject) => {
     let recorder: MediaRecorder;
     try { recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 700_000 }); }
-    catch { reject(new CompanionRecordingError('encoder', '浏览器未能启动 MP4 编码器')); return; }
+    catch { reject(new CompanionRecordingError('encoder', '浏览器未能启动视频编码器')); return; }
     const parts: Blob[] = [];
     const from = Date.now();
     let timer: ReturnType<typeof setTimeout>, finishTimer: ReturnType<typeof setTimeout>, settled = false, bytes = 0, to: number | undefined;
@@ -66,21 +73,21 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
       if (bytes > MAX_CLIP_BYTES) { fail(new CompanionRecordingError('size', `录制片段超过 8 MB（已收到 ${(bytes / 1024 / 1024).toFixed(1)} MB），本段未发送`)); return; }
       parts.push(event.data);
     };
-    recorder.onerror = () => fail(new CompanionRecordingError('encoder', '浏览器 MP4 编码失败，本段未发送'));
+    recorder.onerror = () => fail(new CompanionRecordingError('encoder', '浏览器视频编码失败，本段未发送'));
     recorder.onstop = () => {
       if (settled) return;
       settled = true; cleanup();
-      const blob = new Blob(parts, { type: 'video/mp4' });
+      const blob = new Blob(parts, { type: mime.split(';')[0] });
       parts.length = 0;
       if (!blob.size) { reject(new CompanionRecordingError('empty', '浏览器录制结果为 0 字节，本段未发送；可重试视频理解或换摄像头后重开')); return; }
       resolve({ blob, from, to: to ?? Date.now() });
     };
     try {
-      // Collect bounded pieces, then join every piece (including the final one) into ONE complete MP4.
+      // Keep the complete container, including the final piece emitted on stop.
       recorder.start(1000);
       timer = setTimeout(() => {
         to = Date.now();
-        finishTimer = setTimeout(() => fail(new CompanionRecordingError('encoder', '浏览器未能完成 MP4 封装，本段未发送')), 5000);
+        finishTimer = setTimeout(() => fail(new CompanionRecordingError('encoder', '浏览器未能完成视频封装，本段未发送')), 5000);
         try { if (recorder.state !== 'inactive') recorder.stop(); }
         catch { fail(new CompanionRecordingError('encoder', '浏览器未能结束视频录制，本段未发送')); }
       }, durationMs);
@@ -88,11 +95,19 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
   });
 }
 
+/** Convert only the next clip being analyzed. Recording can continue during native export. */
+export async function prepareCompanionMp4(clip: CompanionClip, signal: AbortSignal): Promise<CompanionVideoClip> {
+  if (clip.blob.type !== 'video/webm') return clip;
+  const webm = await blobDataUrl(clip.blob, signal);
+  const mp4Url = await convertCompanionWebm(webm, signal, MAX_CLIP_BYTES);
+  return { from: clip.from, to: clip.to, mp4Url };
+}
+
 /** Capture continuously; while one request runs, retain only the latest complete pending clip. */
 export function startCompanionVideoLoop(options: {
   signal: AbortSignal;
   record: () => Promise<CompanionClip>;
-  observe: (clip: CompanionClip) => Promise<void>;
+  observe: (clip: CompanionVideoClip) => Promise<void>;
   error: (error: unknown, fatal: boolean) => void;
 }) {
   const { signal } = options;
@@ -104,7 +119,13 @@ export function startCompanionVideoLoop(options: {
     busy = true;
     try {
       while (pending && !stopped && !signal.aborted) {
-        const clip = pending; pending = undefined;
+        let clip: CompanionVideoClip = pending; pending = undefined;
+        try { clip = await prepareCompanionMp4(clip, signal); }
+        catch (error) {
+          if (!signal.aborted && !stopped) { stop(); options.error(error, true); }
+          break;
+        }
+        if (stopped || signal.aborted) break;
         try { await options.observe(clip); failures = 0; }
         catch (error) {
           if (stopped || signal.aborted) break;
@@ -142,9 +163,9 @@ export function blobDataUrl(blob: Blob, signal: AbortSignal): Promise<string> {
 }
 
 /** Seek the analyzed clip, so optional stills cannot accidentally come from a newer scene. */
-export async function extractCompanionFrames(clip: CompanionClip, seconds: number[], signal: AbortSignal): Promise<CompanionFrame[]> {
+export async function extractCompanionFrames(clip: CompanionVideoClip, seconds: number[], signal: AbortSignal): Promise<CompanionFrame[]> {
   signal.throwIfAborted();
-  const video = document.createElement('video'), url = URL.createObjectURL(clip.blob);
+  const video = document.createElement('video'), url = 'mp4Url' in clip ? clip.mp4Url : URL.createObjectURL(clip.blob);
   video.muted = true; video.playsInline = true; video.preload = 'auto';
   const waitFor = (event: 'loadeddata' | 'seeked', action: () => void) => new Promise<void>((resolve, reject) => {
     const cleanup = () => { clearTimeout(timer); video.removeEventListener(event, done); video.removeEventListener('error', fail); signal.removeEventListener('abort', cancel); };
@@ -171,5 +192,5 @@ export async function extractCompanionFrames(clip: CompanionClip, seconds: numbe
       frames.push({ image: canvas.toDataURL('image/jpeg', 0.7), at: clip.from + target * 1000 });
     }
     return frames;
-  } finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url); }
+  } finally { video.removeAttribute('src'); video.load(); if ('blob' in clip) URL.revokeObjectURL(url); }
 }
