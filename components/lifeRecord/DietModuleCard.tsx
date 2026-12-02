@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { APIConfig, DietMetricKey, LifeRecord, LifeRecordSettings, MealPreset } from '../../types';
 import {
     DIET_METRIC_DEFS,
@@ -6,8 +6,8 @@ import {
     parseMealWithAi,
     sanitizeDietMetrics,
 } from '../../utils/lifeAiParser';
-import { processImage } from '../../utils/file';
-import { migrateDataUrlToRef } from '../../utils/blobRef';
+import { processImageToBlob } from '../../utils/file';
+import { putImageBlob, blobToDataUrl, deleteBlobRefIfUnreferenced } from '../../utils/blobRef';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
 import TokenImg from '../os/TokenImg';
 import FoodQuickLookupModal from './FoodQuickLookupModal';
@@ -18,6 +18,10 @@ import {
     OrnateSectionTitle,
     OrnateTicketPlaque,
 } from './OrnatePrimitives';
+
+const compressMealPhoto = (file: File) => processImageToBlob(file, {
+    maxWidth: 960, quality: 0.7, forceJpeg: true, flattenGif: true,
+});
 
 const MEAL_SLOTS = [
     { key: 'breakfast', label: '晨食 · 早' },
@@ -58,9 +62,16 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
     const [showMetricConfig, setShowMetricConfig] = useState(false);
     const [mealSlot, setMealSlot] = useState<MealSlotKey>('lunch');
     const [mealText, setMealText] = useState('');
-    const [photoRef, setPhotoRef] = useState<string | undefined>(undefined);
+    const [photo, setPhoto] = useState<Blob>();
+    const [previewUrl, setPreviewUrl] = useState<string>();
+    useEffect(() => {
+        const url = photo && URL.createObjectURL(photo);
+        setPreviewUrl(url);
+        return () => { if (url) URL.revokeObjectURL(url); };
+    }, [photo]);
     const [manualMetrics, setManualMetrics] = useState<Record<string, string>>({});
     const [showManualInputs, setShowManualInputs] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
     const [lookupTab, setLookupTab] = useState<'barcode' | 'quickdb' | null>(null);
 
@@ -82,14 +93,22 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         await onSaveSettings({ dietVisibleMetrics: [] });
     };
 
+    const saveMeal = async (payload: Record<string, any>, attachment?: Blob) => {
+        const ref = attachment && await putImageBlob(attachment);
+        try {
+            await onAddMeal(payload, ref);
+        } catch (error) {
+            if (ref) await deleteBlobRefIfUnreferenced(ref).catch(() => {});
+            throw error;
+        }
+    };
+
     const handlePickAttachPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
         try {
-            const base64 = await processImage(file);
-            const ref = await migrateDataUrlToRef(base64);
-            setPhotoRef(ref);
+            setPhoto(await compressMealPhoto(file));
         } catch (err: any) {
             addToast(err?.message || '图片处理失败', 'error');
         }
@@ -103,29 +122,28 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         e.target.value = '';
         if (!file) return;
         setAiBusy(true);
-        let savedRef: string | undefined;
+        let attachment: Blob | undefined;
         try {
-            const base64 = await processImage(file);
-            savedRef = await migrateDataUrlToRef(base64);
+            attachment = await compressMealPhoto(file);
             const parsed = await parseMealWithAi({
                 text: mealText.trim() || undefined,
-                imageUrl: base64,
+                imageUrl: await blobToDataUrl(attachment),
                 apiConfig,
             });
-            await onAddMeal(
+            await saveMeal(
                 {
                     text: parsed.summaryText,
                     mealSlot: parsed.mealSlot || mealSlot,
                     metrics: parsed.metrics,
                     source: 'ai_photo',
                 },
-                savedRef,
+                attachment,
             );
             setMealText('');
             addToast(`AI 已识图记入：${parsed.summaryText}`, 'success');
         } catch (err: any) {
             // 即使识图未配置或报错，也把照片留在输入框方便点「直接记下」不白拍
-            if (savedRef) setPhotoRef(savedRef);
+            if (attachment) setPhoto(attachment);
             addToast(err?.message || 'AI 识图未完成，已为你保留照片，可直接点「直接记下」', 'error');
         } finally {
             setAiBusy(false);
@@ -143,32 +161,39 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
     const resetForm = () => {
         setMealText('');
-        setPhotoRef(undefined);
+        setPhoto(undefined);
         setManualMetrics({});
         setShowManualInputs(false);
     };
 
     const handleDirectSave = async () => {
-        if (!mealText.trim() && !photoRef) {
+        if (!mealText.trim() && !photo) {
             addToast('写一句吃了什么，或点上方「拍餐食直记 / 扫条码」吧', 'error');
             return;
         }
-        const metrics = readTypedMetrics();
-        await onAddMeal(
-            {
-                text: mealText.trim() || '餐食留影记录',
-                mealSlot,
-                ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
-                source: 'manual',
-            },
-            photoRef,
-        );
-        resetForm();
-        addToast('已记下这一餐', 'success');
+        setIsSaving(true);
+        try {
+            const metrics = readTypedMetrics();
+            await saveMeal(
+                {
+                    text: mealText.trim() || '餐食留影记录',
+                    mealSlot,
+                    ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
+                    source: 'manual',
+                },
+                photo,
+            );
+            resetForm();
+            addToast('已记下这一餐', 'success');
+        } catch (err: any) {
+            addToast(err?.message || '餐食保存失败，可重试', 'error');
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     const handleAiSave = async () => {
-        if (!mealText.trim() && !photoRef) {
+        if (!mealText.trim() && !photo) {
             addToast('请先写一句餐食或附图，也可直接点「拍餐食 AI 直记」', 'error');
             return;
         }
@@ -176,17 +201,17 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         try {
             const parsed = await parseMealWithAi({
                 text: mealText.trim(),
-                imageUrl: photoRef,
+                imageUrl: photo ? await blobToDataUrl(photo) : undefined,
                 apiConfig,
             });
-            await onAddMeal(
+            await saveMeal(
                 {
                     text: parsed.summaryText,
                     mealSlot: parsed.mealSlot || mealSlot,
                     metrics: parsed.metrics,
                     source: 'ai',
                 },
-                photoRef,
+                photo,
             );
             resetForm();
             addToast('AI 已估算并记入饮食手札', 'success');
@@ -369,7 +394,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 <div className="lf-meal-tools">
                     <button
                         type="button"
-                        disabled={aiBusy}
+                        disabled={aiBusy || isSaving}
                         onClick={() => instantAiPhotoRef.current?.click()}
                         className="rounded-xl text-[11px] font-bold lf-btn-primary disabled:opacity-60"
                     >
@@ -378,7 +403,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                     </button>
                     <button
                         type="button"
-                        disabled={aiBusy}
+                        disabled={aiBusy || isSaving}
                         onClick={() => setLookupTab('barcode')}
                         className="rounded-xl text-[11px] font-bold lf-btn-brass"
                     >
@@ -387,7 +412,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                     </button>
                     <button
                         type="button"
-                        disabled={aiBusy}
+                        disabled={aiBusy || isSaving}
                         onClick={() => setLookupTab('quickdb')}
                         className="rounded-xl text-[11px] font-bold lf-btn-brass"
                     >
@@ -414,16 +439,16 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                             onClick={() => fileRef.current?.click()}
                             className="shrink-0 px-2 py-1 rounded-xl text-[10px] font-bold lf-btn-brass"
                         >
-                            {photoRef ? '换图' : '+附图'}
+                            {photo ? '换图' : '+附图'}
                         </button>
                     </div>
 
-                    {photoRef && (
+                    {previewUrl && (
                         <div className="relative inline-block mt-1">
-                            <TokenImg value={photoRef} alt="餐食配图" className="w-20 h-20 object-cover rounded-xl border" />
+                            <img src={previewUrl} alt="餐食配图" className="w-20 h-20 object-cover rounded-xl border" />
                             <button
                                 type="button"
-                                onClick={() => setPhotoRef(undefined)}
+                                onClick={() => setPhoto(undefined)}
                                 className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center"
                             >
                                 ✕
@@ -467,7 +492,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                     <div className="flex gap-2 pt-1">
                         <button
                             type="button"
-                            disabled={aiBusy}
+                            disabled={aiBusy || isSaving}
                             onClick={handleDirectSave}
                             className="flex-1 py-2 rounded-xl text-xs font-bold lf-btn-brass disabled:opacity-50"
                         >
@@ -475,7 +500,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         </button>
                         <button
                             type="button"
-                            disabled={aiBusy}
+                            disabled={aiBusy || isSaving}
                             onClick={handleAiSave}
                             className="flex-1 py-2 rounded-xl text-xs font-bold lf-btn-primary disabled:opacity-60"
                         >

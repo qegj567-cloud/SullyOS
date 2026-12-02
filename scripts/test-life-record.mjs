@@ -36,6 +36,16 @@ try {
     const tab = name => page.getByRole('tablist',{name:'生活记录分册'}).getByRole('button',{name,exact:true});
     await page.locator('#studio-view').selectOption('life');
     await tab('饮食').click();
+    const topInsets = await page.locator('.sully-life-folio > header').evaluate(header => {
+        const parent = header.parentElement;
+        try {
+            return ['47px','0px'].map(inset => {
+                parent.style.setProperty('--chrome-top', inset);
+                return getComputedStyle(header).paddingTop;
+            });
+        } finally { parent.style.removeProperty('--chrome-top'); }
+    });
+    assert.deepEqual(topInsets, ['47px','0px']);
     const tools = page.locator('.lf-meal-tools');
     const sizes = await tools.locator('button').evaluateAll(nodes=>nodes.map(el=>({y:el.offsetTop,height:el.offsetHeight,width:el.offsetWidth})));
     assert.equal(sizes.length,3);
@@ -52,6 +62,45 @@ try {
     await button('直接记下').click();
     await page.getByText('手写早餐回归',{exact:true}).last().waitFor();
     assert.equal(await page.evaluate(() => window.diaryHistoryReads),0);
+    const compressedMeal = await page.evaluate(async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1920;
+        canvas.height = 1080;
+        const ctx = canvas.getContext('2d');
+        const pixels = ctx.createImageData(canvas.width, canvas.height);
+        for (let i = 0; i < pixels.data.length; i += 4) {
+            pixels.data[i] = (i >> 3) % 255;
+            pixels.data[i + 1] = (i >> 9) % 255;
+            pixels.data[i + 2] = i % 255;
+            pixels.data[i + 3] = 255;
+        }
+        ctx.putImageData(pixels, 0, 0);
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([png], 'meal.png', {type:'image/png'}));
+        const [, input] = document.querySelectorAll('.lf-meal-tools ~ input[type=file]');
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+        return png.size;
+    });
+    await page.getByAltText('餐食配图', {exact:true}).waitFor();
+    await page.getByLabel('餐食内容').fill('压缩餐食照片回归');
+    await button('直接记下').click();
+    await page.getByText('压缩餐食照片回归', {exact:true}).last().waitFor();
+    const photo = await page.evaluate(async () => {
+        const { DB } = await import('/utils/db.ts');
+        const { getBlobForRef } = await import('/utils/blobRef.ts');
+        const row = (await DB.getAllLifeRecords()).find(rec => rec.payload.text === '压缩餐食照片回归');
+        const blob = await getBlobForRef(row.photoRef);
+        const bitmap = await createImageBitmap(blob);
+        const result = { width:bitmap.width, height:bitmap.height, bytes:blob.size, type:blob.type, ref:row.photoRef };
+        bitmap.close();
+        return result;
+    });
+    assert.match(photo.ref, /^blobref:/);
+    assert.equal(photo.type, 'image/jpeg');
+    assert.deepEqual([photo.width,photo.height], [960,540]);
+    assert(photo.bytes < compressedMeal);
     await button('扫条码').click();
     await page.keyboard.press('Escape');
     await page.locator('#studio-view').selectOption('events');
@@ -95,5 +144,5 @@ try {
     await page.waitForFunction(async ()=>(await (await import('/utils/db.ts')).DB.getAllLifeRecords()).some(r=>r.module==='period'));
     assert.deepEqual(await boundaries(),[[today,'start']]);
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({history:2000, viewport:320, mealButtons:sizes, futureReadOnly:true, periodCorrection:true}));
+    console.log(JSON.stringify({history:2000, viewport:320, mealPhotoBytes:photo.bytes, originalBytes:compressedMeal, mealButtons:sizes, futureReadOnly:true, periodCorrection:true}));
 } finally { await browser.close(); }
