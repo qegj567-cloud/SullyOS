@@ -1,3 +1,5 @@
+import { anniversaryHint } from './contractCard';
+import { getLocalDateKey } from './localDate';
 import { resolveCharacterUser } from './userPersona';
 import { BUILTIN_SULLY_ID, BUILTIN_SULLY_IDENTITY } from './sullyIdentity';
 import {getDailyScheduleForChar} from './dailySchedule';
@@ -70,7 +72,14 @@ function characterInstructions(char: CharacterProfile): string {
 
 export const COMPANION_QUICK_MESSAGE_LIMIT = 20;
 
+async function todayAnniversaryHint(charId: string) {
+    const { DB } = await import('./db');
+    const events = await DB.getCharacterAnniversaries(charId).catch(() => []);
+    return anniversaryHint(events, charId, getLocalDateKey());
+}
+
 export const ContextBuilder = {
+    todayAnniversaryHint,
     /** 同行接话专用例外：只读已准备的简短设定和现场，不读日程/世界书/记忆。
      * 完整续答仍由 buildChatRequestPayload → buildCharacterContext 组装。 */
     buildCompanionQuickRequest: (input: {
@@ -876,7 +885,8 @@ async function buildCharacterRequest(input: Omit<CharacterContextInput, 'history
     const history = messages.filter(message => message.role !== 'system' && message.role !== 'developer');
     const { coreContext, sections } = await resolveCharacterContext({ ...input, history });
     const prepared = placeWorldbooksInRequest(messages, history, sections.atDepth);
-    return [{ role: 'system', content: coreContext }, ...prepared];
+    const todayHint = input.scene === 'chat.private' ? await todayAnniversaryHint(input.char.id) : '';
+    return [{ role: 'system', content: coreContext + todayHint }, ...prepared];
 }
 
 

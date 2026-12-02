@@ -1,68 +1,68 @@
-/**
- * 纪念日：还没到的里面最近的一条，显示「还有 N 天」/「就是今天」；没有未来的就显示最近过去的一条「已经 N 天」。
- * 纪念日是一次性的日期，不按年循环。「今天」按设备时间。一条都没有时引导去时光契约添加。点击打开时光契约。
- */
 import React from 'react';
 import { AppID } from '../../../types';
 import { useOS } from '../../../context/OSContext';
 import type { LauncherWidgetProps } from '../widgetTypes';
+import TokenImg from '../../os/TokenImg';
 import { WidgetCard, WidgetPlaceholder } from '../WidgetCard';
 import { useWidgetAnniversary } from '../widgetData';
+import { appShortcutLaunch } from '../../../utils/appShortcutLaunch';
+import './AnniversaryWidget.css';
 
 const KIND = 'anniversary';
 
-const AnniversaryWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPreview }) => {
-    const { openApp } = useOS();
-    const pick = useWidgetAnniversary(staticPreview);
-    const open = () => openApp(AppID.Schedule);
+const AnniversaryWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, staticPreview, onSettings }) => {
+    const { openApp, characters, userProfile } = useOS();
+    const pick = useWidgetAnniversary(staticPreview, true, config.anniversaryId);
+    const open = () => {
+        appShortcutLaunch.request({ appId: AppID.Schedule, entryId: 'server_events', resourceId: pick?.anniversary.id, characterId: pick?.anniversary.charId });
+        openApp(AppID.Schedule);
+    };
     const compact = size.h < 2;
+    const paper = { bare: true, style: { color: 'var(--anniversary-ink, #302e2b)' } };
 
     if (!pick) {
-        // undefined = 还在读，先留空；null = 一条都没有
+        const missingTarget = pick === null && !!config.anniversaryId;
+        const prompt = missingTarget ? '纪念日已删除，点此重选' : '还没有纪念日，去添加';
         return (
-            <WidgetCard kind={KIND} size={size} label={pick === null ? '还没有纪念日，去添加' : '纪念日'} editing={editing} onClick={open}
-                className={`flex flex-col justify-center ${compact ? 'px-3.5 gap-0.5' : 'p-3.5 gap-1.5'}`}>
+            <WidgetCard {...(config.style === 'classic' ? {} : paper)} kind={KIND} size={size} label={pick === null ? prompt : '纪念日'} editing={editing} onClick={missingTarget ? onSettings : open}
+                className={(config.style === 'classic' ? 'anniversary-classic' : 'anniversary-paper') + ' flex flex-col justify-center gap-1'}>
                 <span className="sully-widget-title block text-[11px] font-semibold opacity-65">纪念日</span>
-                {pick === null && <WidgetPlaceholder>还没有纪念日{compact ? '' : '，点这里去时光契约添加一个'}</WidgetPlaceholder>}
+                {pick === null && <WidgetPlaceholder>{prompt}</WidgetPlaceholder>}
             </WidgetCard>
         );
     }
 
-    const { anniversary, days, state } = pick;
-    const prefix = state === 'future' ? '还有' : state === 'past' ? '已经' : '';
-    const value = state === 'today'
-        ? <span className="sully-widget-value">就是今天</span>
-        : (
-            <>
-                <span className="sully-widget-label text-[11px] font-semibold opacity-65">{prefix}</span>
-                <span className="sully-widget-value tabular-nums">{Math.abs(days)}</span>
-                <span className="sully-widget-label text-[11px] font-semibold opacity-65">天</span>
-            </>
-        );
-
-    if (compact) {
-        return (
-            <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
-                className="flex items-center gap-2 px-3.5">
-                <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                    <span className="sully-widget-title block text-[13px] font-bold truncate">{anniversary.title}</span>
-                    <span className="sully-widget-time block text-[10px] opacity-60 tabular-nums">{anniversary.date}</span>
-                </span>
-                <span className="shrink-0 flex items-baseline gap-0.5 text-[20px] font-bold leading-none">{value}</span>
-            </WidgetCard>
-        );
-    }
-
+    const { anniversary, days, state, date } = pick;
+    const photo = config.image || anniversary.coverImage;
+    const classic = !photo && config.style === 'classic';
+    const surface = photo ? { bare:true, style:{color:'white'} } : classic ? {} : paper;
+    const count = String(Math.abs(days)).padStart(2, '0');
+    const unit = state === 'future' ? '天后' : state === 'past' ? '天前' : '天';
+    const role = anniversary.charId ? characters.find(c => c.id === anniversary.charId) : undefined;
+    const showPair = config.showAvatars === '1' && !!role;
+    const userAvatar = role ? (userProfile.perCharAvatars?.[role.id] || userProfile.avatar) : userProfile.avatar;
     return (
-        <WidgetCard kind={KIND} size={size} editing={editing} onClick={open}
-            className="flex flex-col p-3.5">
-            <span className="sully-widget-header flex items-center justify-between gap-2 text-[10.5px] font-semibold opacity-65">
-                <span className="truncate">纪念日</span>
-                <span className="sully-widget-time shrink-0 tabular-nums">{anniversary.date}</span>
+        <WidgetCard {...surface} kind={KIND} size={size} editing={editing} onClick={open}
+            className={(photo ? 'anniversary-photo' : classic ? 'anniversary-classic' : 'anniversary-paper ' + (compact ? 'anniversary-compact' : 'anniversary-square')) + (showPair ? ' has-pair' : '')}>
+            {photo ? <TokenImg value={photo} alt="" className="anniversary-photo-image" /> : !classic && <span className="anniversary-tape" aria-hidden="true" />}
+            {showPair && role && (
+                <span className="anniversary-pair" aria-hidden="true">
+                    <span className="anniversary-avatar">{userAvatar ? <TokenImg value={userAvatar} alt="" /> : (userProfile.name || '我').slice(0, 1)}</span>
+                    <span className="anniversary-pair-star">✦</span>
+                    <span className="anniversary-avatar">{role.avatar ? <TokenImg value={role.avatar} alt="" /> : role.name.slice(0, 1)}</span>
+                </span>
+            )}
+            <span className="anniversary-figures">
+                {days === 0 ? <span className="sully-widget-value anniversary-today">{pick.label}</span> : <>
+                    <span className="sr-only">{pick.label}</span>
+                    <span aria-hidden="true" className={'sully-widget-value anniversary-counter' + (count.length > 3 ? ' anniversary-many-digits' : '')}>{count}</span>
+                    <span aria-hidden="true" className="sully-widget-label anniversary-unit">{unit}</span>
+                </>}
             </span>
-            <span className="sully-widget-title mt-1.5 text-[15px] font-bold leading-snug line-clamp-2 break-words">{anniversary.title}</span>
-            <span className="flex-1" />
-            <span className={`flex items-baseline gap-1 font-bold leading-none ${state === 'today' ? 'text-[22px]' : 'text-[34px]'}`}>{value}</span>
+            <span className="sully-widget-header anniversary-caption">
+                <span className="sully-widget-title">{anniversary.title}</span>
+                <span className="sully-widget-time">{date.replaceAll('-', '.')}</span>
+            </span>
         </WidgetCard>
     );
 };

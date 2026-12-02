@@ -5,6 +5,7 @@
 import type {
     BankTransaction, CharacterProfile, CharCurrentListening, DiaryEntry, HotNewsItem, RoomNote, RoomTodo, SavingsGoal, Task,
 } from '../../types';
+import { isPersonalTodo } from '../timeContract';
 import { isExpense } from '../bankLedger';
 import { sumMoney } from '../format';
 import { addLocalDays, getLocalDateKey, getVirtualDayKey, parseLocalDateKey } from '../localDate';
@@ -58,7 +59,7 @@ export interface WidgetTask { id: string; title: string; supervisorId: string; /
  * 有日期的按日期排在前面，没日期的按创建时间新的在前排在后面。截止日早于今天（设备日期）的标成过期。
  */
 export function pendingTasks(tasks: readonly Task[], todayKey: string): WidgetTask[] {
-    const rows = tasks.filter(task => !task.isCompleted).map(task => {
+    const rows = tasks.filter(task => !task.isCompleted && isPersonalTodo(task)).map(task => {
         const date = task.deadline?.slice(0, 10) || '';
         const valid = !!date && !!parseLocalDateKey(date);
         return { task, date: valid ? date : '' };
@@ -151,10 +152,9 @@ export const PREVIEW_GOALS: WidgetGoal[] = [
 ];
 export const previewDiary = (todayKey: string = getLocalDateKey()): WidgetDiary =>
     ({ date: todayKey, opening: '今天下了一整天的雨，窝在窗边把那本书看完了。', replied: true });
-export const PREVIEW_TASK_SUPERVISOR_ID = 'preview';
 export function previewTasks(todayKey: string = getLocalDateKey()): WidgetTask[] {
     const row = (id: string, title: string, date: string): WidgetTask =>
-        ({ id, title, supervisorId: PREVIEW_TASK_SUPERVISOR_ID, date, overdue: !!date && date < todayKey });
+        ({ id, title, supervisorId: '', date, overdue: !!date && date < todayKey });
     return [
         row('t1', '交读书笔记', addLocalDays(todayKey, -1)),
         row('t2', '给猫咪买罐头', todayKey),

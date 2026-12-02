@@ -113,13 +113,21 @@ function removedDefaultWidget(theme: OSTheme): boolean {
         || (Array.isArray(theme.launcherRemovedWidgets) && theme.launcherRemovedWidgets.length > 0);
 }
 
-/**
- * 收集「当前在用的是哪套外观」。
- *
- * 报的是**现在用的是哪个**，不是**点过哪个**——后者只有折腾的人会出现，
- * 拿来决定砍哪个预设会砍反。所有取值都必须是内置预设的 id，
- * 用户自己捏的一律 'custom'，绝不能带他起的名字。
- */
+/** 只投影配置是否启用，编号与照片始终留在本机。 */
+export function collectContractAppearance(theme: OSTheme, characters: CharacterProfile[] = []): Record<string,string> {
+    const cards = Object.entries(theme.launcherWidgetInstances || {});
+    const calendars = cards.filter(([id])=>id.split('#')[0] === 'widget:calendar');
+    return {
+        待办注入: onOff(characters.some(char=>char.lifeRecordEnabled && char.lifeRecordTodoEnabled !== false)),
+        置顶封面: onOff(Object.values(theme.timeContractPinnedCovers || {}).some(Boolean)),
+        经典小卡: onOff(cards.some(([id,instance])=>id.split('#')[0] === 'widget:anniversary' && instance?.config?.style === 'classic')),
+        独立配图: onOff(cards.some(([id,instance])=>id.split('#')[0] === 'widget:anniversary' && !!instance?.config?.image)),
+        跟随角色月历: onOff(calendars.some(([,instance])=>instance?.config?.scope === '__active__')),
+        固定角色月历: onOff(calendars.some(([,instance])=>!!instance?.config?.scope && instance.config.scope !== '__active__')),
+    };
+}
+
+/** 收集当前实际使用的外观。自定义项只报是否启用或 custom。 */
 export function collectAppearance(
     theme: OSTheme,
     activeChar: CharacterProfile | undefined,

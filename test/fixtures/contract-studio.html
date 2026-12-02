@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light">
+    <title>时光契约 · 本地试用</title>
+    <link rel="icon" href="/themes/sully/icon-schedule.webp">
+    <script src="/vendor/tailwind-3.4.17.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: 'hsl(var(--primary-hue, 206), var(--primary-sat, 28%), var(--primary-lightness, 52%))',
+                    },
+                },
+            },
+        };
+    </script>
+    <style>
+        html,body,#root{height:100%;margin:0}*{box-sizing:border-box}:root{--safe-top:0px;--safe-bottom:0px}
+        body{font-family:system-ui,sans-serif;background:#e7e6e4;color:#263650}
+        .studio{display:grid;grid-template-columns:144px minmax(320px,470px);align-content:center;justify-content:center;gap:28px;height:100%;padding:16px}
+        .studio-nav{align-self:center;display:flex;flex-direction:column;gap:4px;font-size:13px}
+        .studio-nav button,.studio-nav select{padding:10px 12px;text-align:left;border-radius:8px}
+        .studio-nav button[aria-pressed=true]{background:#f9f8f5;color:#23449a;font-weight:700}
+        .studio-nav p{font-size:11px;line-height:1.55;color:#54586a;margin:12px 0}
+        .studio-screen{height:min(890px,calc(100dvh - 32px));min-height:0;overflow:hidden;position:relative;background:#faf7ef;border-radius:15px;box-shadow:0 14px 50px #292d4424}
+        .studio-widgets{padding:24px;overflow:auto;height:100%;background:#ebe7df}
+        .studio-widgets h2{font-weight:650;margin:10px 0 18px}.studio-widget{height:145px;width:200px;margin-bottom:8px}.studio-widget.compact{height:83px;width:200px}
+        .studio-config{font-size:12px;text-decoration:underline;padding:8px 0;margin-bottom:10px}
+        .studio-nav .studio-picker,.studio-nav .studio-mode-label{display:none}
+        @media(max-width:720px){.studio{display:flex;flex-direction:column;gap:0;padding:0}.studio-nav{align-self:stretch;flex-direction:row;align-items:center;gap:2px;flex:none;height:40px;padding:0 10px;border-bottom:1px solid #d5d2cf;background:#f4f2ec}.studio-nav strong,.studio-nav p,.studio-nav button{display:none}.studio-nav .studio-picker,.studio-nav .studio-mode-label{display:inline-block}.studio-nav .studio-mode-label{color:#6b6471;font-size:11px}.studio-nav select{background:transparent;padding:5px 3px;font-size:12px}.studio-nav #studio-theme{margin-left:auto}.studio-screen{height:auto;flex:1;border-radius:0;box-shadow:none}}
+    </style>
+</head>
+<body><div id="root"></div><script type="module" src="./contract-studio.tsx"></script></body>
+</html>

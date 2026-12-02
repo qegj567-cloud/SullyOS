@@ -2,7 +2,7 @@ import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import React, { useEffect, useRef, useState } from 'react';
 import Modal from '../os/Modal';
 import { checkNativeAlarm, createNativeAlarm } from '../../utils/nativeAlarm';
-import { trackEvent } from '../../utils/analytics';
+import { trackDiaryEvent } from '../../utils/analytics';
 
 export interface AlarmTarget { title: string; date?: string; kind: 'task' | 'anniversary' }
 export default function SystemAlarmDialog({ target, onClose, onOpened }: { target: AlarmTarget | null; onClose: () => void; onOpened: () => void }) {
@@ -16,9 +16,9 @@ export default function SystemAlarmDialog({ target, onClose, onOpened }: { targe
         if (!target) return;
         let cancelled = false;
         setReady(false); setError(''); setTime('09:00');
-        trackEvent('打开时光契约系统闹钟', { kind: target.kind });
+        trackDiaryEvent('打开时光契约系统闹钟', { kind: target.kind });
         void checkNativeAlarm().then(() => { if (!cancelled) setReady(true); }).catch(error => {
-            if (!cancelled) { setError(error instanceof Error ? error.message : '无法读取系统时钟'); trackEvent('时光契约系统闹钟结果', { outcome: 'unavailable' }); }
+            if (!cancelled) { setError(error instanceof Error ? error.message : '无法读取系统时钟'); trackDiaryEvent('时光契约系统闹钟结果', { outcome: 'unavailable' }); }
         });
         return () => { cancelled = true; };
     }, [target]);
@@ -27,11 +27,11 @@ export default function SystemAlarmDialog({ target, onClose, onOpened }: { targe
         inFlight.current = true; setBusy(true); setError('');
         try {
             await createNativeAlarm(time, target.title);
-            trackEvent('时光契约系统闹钟结果', { outcome: 'opened' });
+            trackDiaryEvent('时光契约系统闹钟结果', { outcome: 'opened' });
             onOpened(); onClose();
         } catch (error) {
             setError(error instanceof Error ? error.message : '打开系统闹钟失败，请重试');
-            trackEvent('时光契约系统闹钟结果', { outcome: 'failed' });
+            trackDiaryEvent('时光契约系统闹钟结果', { outcome: 'failed' });
         } finally { inFlight.current = false; setBusy(false); }
     };
     return <Modal isOpen={!!target} title="添加到系统闹钟" onClose={busy ? () => {} : onClose}

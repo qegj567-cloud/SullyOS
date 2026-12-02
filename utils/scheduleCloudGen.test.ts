@@ -121,6 +121,32 @@ describe('本机与云端用同一份请求', () => {
         expect(mocks.markDirty).toHaveBeenCalledOnce();
     });
 
+    it('云端在飞时改期，落地时插入新约定，重放的旧约定不变成普通时段', async () => {
+        const char = makeChar('schedule-booking-race');
+        await DB.saveCharacter(char);
+        const date = getScheduleDateKey(char);
+        const appointment = { charId: char.id, activity: '一起看展', time: '16:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+        const entry = { id: 'cloud-booking', charId: char.id, title: '只给我看的标题', date, appointment };
+        await DB.saveAnniversary(entry);
+        await DB.saveAnniversary({ ...entry, id: 'private-note', appointment: undefined, title: '不要进入日程的私人待办' });
+        mocks.submit.mockResolvedValue({ route: 'cloud', jobId: 'j-fixed' });
+        await requestDailySchedule(char, user, config);
+        const request: CloudGenSubmitInput = mocks.submit.mock.calls[0][0];
+        const text = JSON.stringify(request.messages);
+        expect(text).toContain('一起看展');
+        expect(text).not.toContain('只给我看的标题');
+        expect(text).not.toContain('不要进入日程的私人待办');
+
+        await DB.saveAnniversary({ ...entry, appointment: { ...appointment, time: '17:00', activity: '一起喝茶' } });
+        const job = record(char.id, request.context);
+        const echoed = { ...PAYLOAD, slots: [...PAYLOAD.slots, { startTime: '16:00', activity: '一起看展' }] };
+        expect(await lander.land(reply(echoed), job, info(char.id))).toBe('landed');
+        const { getDailyScheduleForChar } = await import('./dailySchedule');
+        const result = await getDailyScheduleForChar(char);
+        expect(result?.slots.map(slot => [slot.startTime, slot.activity])).toEqual([['09:00', '买菜'], ['14:00','画草稿'], ['17:00','一起喝茶']]);
+        expect(mocks.submit).toHaveBeenCalledOnce();
+    });
+
     it('busy 时既不交也不在本机生成', async () => {
         const fetch = okFetch();
         vi.stubGlobal('fetch', fetch);

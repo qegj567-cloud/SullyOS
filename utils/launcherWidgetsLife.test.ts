@@ -85,9 +85,10 @@ describe('latestDiary', () => {
 
 describe('pendingTasks', () => {
     const task = (id: string, deadline: string | undefined, createdAt: number, isCompleted = false): Task =>
-        ({ id, title: id, supervisorId: 'c1', tone: 'gentle', deadline, isCompleted, createdAt });
+        ({ id, title: id, supervisorId: '', tone: 'gentle', deadline, isCompleted, createdAt });
     it('只要没完成的；有日期的按日期在前，没日期（含写错的）按创建新的在前排后面；早于今天的标过期', () => {
         const rows = pendingTasks([
+            {...task('contract', undefined, 1),supervisorId:'c1'},
             task('noDateOld', undefined, 1),
             task('later', '2026-12-05', 1),
             task('done', '2026-11-01', 1, true),

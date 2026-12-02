@@ -18,7 +18,7 @@ export const LAUNCHER_GRID: Record<LauncherOrientation, { cols: number; rows: nu
 export interface WidgetSize { w: number; h: number }
 
 /** 每个实例可以单独设置的项：character = 指定角色，group = 指定群聊，image = 指定图片，sparkRefresh = Spark 热帖的刷新方式。 */
-export type WidgetField = 'character' | 'group' | 'image' | 'sparkRefresh';
+export type WidgetField = 'character' | 'group' | 'image' | 'sparkRefresh' | 'anniversary' | 'anniversaryStyle' | 'calendarScope';
 
 /**
  * 组件在组件库里归到哪个 App 下：App 的 id（types.ts 的 AppID），或两个不对应 App 的分区。
@@ -79,12 +79,12 @@ export const BUILTIN_WIDGET_KINDS: Readonly<Record<string, LauncherWidgetKind>> 
     { kind: 'imageTL', name: '左上装饰图', app: 'system', description: '外观设置里的左上装饰图。', sizes: sizes('2x2'), inGallery: false, removable: false },
     { kind: 'imageTR', name: '右上装饰图', app: 'system', description: '外观设置里的右上装饰图。', sizes: sizes('2x2'), inGallery: false, removable: false },
     { kind: 'imageWide', name: '宽图', app: 'system', description: '外观设置里的宽图。', sizes: sizes('4x2'), inGallery: false, removable: false },
-    { kind: 'calendar', name: '时光契约月历', app: 'schedule', description: '这个月的纪念日和待办。', sizes: sizes('4x6'), landscapeSizes: sizes('4x4') },
+    { kind: 'calendar', name: '时光契约月历', app: 'schedule', description: '按范围浏览本月纪念日、约定和个人待办。', sizes: sizes('4x6'), landscapeSizes: sizes('4x4'), fields: ['calendarScope'] },
     { kind: 'chatShortcut', name: '聊天快捷入口', app: 'chat', description: '一点就进这个角色的聊天。', sizes: sizes('1x1', '2x1'), fields: ['character'] },
     { kind: 'chatPreview', name: '最近消息', app: 'chat', description: '和角色的最近一条消息。', sizes: sizes('2x2', '4x2'), fields: ['character'] },
     { kind: 'charStatus', name: '角色此刻', app: 'character', description: '角色现在在做什么、心情怎么样。', sizes: sizes('2x2', '4x1'), fields: ['character'] },
     { kind: 'bankMonth', name: '本月收支', app: 'bank', description: '这个月花了多少、进了多少。', sizes: sizes('2x2', '2x1') },
-    { kind: 'anniversary', name: '纪念日', app: 'schedule', description: '最近的一个纪念日还有几天。', sizes: sizes('2x2', '2x1') },
+    { kind: 'anniversary', name: '纪念日', app: 'schedule', description: '查看最近或指定纪念日的倒数与累计天数。', sizes: sizes('2x2', '2x1'), fields: ['anniversary', 'image', 'anniversaryStyle'] },
     { kind: 'photo', name: '照片', app: 'gallery', description: '放一张你自己挑的图。', sizes: sizes('2x2', '1x1', '2x1', '4x2', '4x4'), fields: ['image'] },
     // —— 以下按 App 分区 ——
     { kind: 'charImpression', name: 'TA 眼中的你', app: 'character', description: '角色对你的印象：MBTI 和一句总结。', sizes: sizes('2x2', '4x2'), fields: ['character'] },

@@ -38,6 +38,15 @@ async function seedStore(name: string, records: any[]): Promise<void> {
 }
 
 /** 让回收以为只有这一个页面开着（每个真实页面都拿着一把会话锁，测试进程里没有）。 */
+if (typeof navigator !== 'undefined' && !navigator.locks) {
+    Object.defineProperty(navigator, 'locks', {
+        value: Object.create({
+            query: async () => ({ held: [], pending: [] }),
+            request: async (_name: string, optsOrCb: any, cb?: any) => (typeof optsOrCb === 'function' ? optsOrCb({}) : cb({})),
+        }),
+        configurable: true,
+    });
+}
 const pretendPages = (...clientIds: string[]) => vi.spyOn(navigator.locks, 'query').mockResolvedValue({
     held: clientIds.map(clientId => ({ name: 'sully-user-space-session:default', mode: 'shared' as const, clientId })),
     pending: [],
@@ -47,7 +56,7 @@ beforeEach(async () => {
     pretendPages('this-page');
     // 每条用例都从干净的世界出发：blob 库、本组会写的引用面表、localStorage 全清，
     // 避免上一条用例的令牌 / 引用串味（GC 是全库扫描，残留会直接改变 deleted/kept 计数）
-    for (const s of ['blob_assets', 'characters', 'songs', 'daily_schedule']) {
+    for (const s of ['blob_assets', 'characters', 'songs', 'anniversaries', 'daily_schedule', 'life_records', 'workout_routines']) {
         await clearStore(s);
     }
     localStorage.clear();
@@ -81,11 +90,26 @@ describe('混用表守卫（GC 的世界观边界）', () => {
 });
 
 describe('GC 基础三件', () => {
+    it('纪念日独占的封面仍在图片池中', async () => {
+        await DB.putBlobAsset('img_pinned_cover', tinyBlob());
+        await seedStore('anniversaries', [{id:'day',coverImage:'blobref:img_pinned_cover'}]);
+        expect(await runBlobGc({minAgeMs:0})).toMatchObject({deleted:0,kept:1,aborted:false});
+        expect(await DB.getBlobAsset('img_pinned_cover')).not.toBeNull();
+    });
     it('日程头图独占引用也不会被清理', async () => {
         await DB.putBlobAsset('img_schedule_cover', tinyBlob());
         await seedStore('daily_schedule', [{ id: 'c_2026-10-01', charId: 'c', coverImage: 'blobref:img_schedule_cover' }]);
         expect(await runBlobGc({ minAgeMs: 0 })).toMatchObject({ deleted: 0, aborted: false });
         expect(await DB.getBlobAsset('img_schedule_cover')).not.toBeNull();
+    });
+    it('生活记录餐食照片与跟练动作缩略图独占引用不会被清理', async () => {
+        await DB.putBlobAsset('img_meal_photo', tinyBlob());
+        await DB.putBlobAsset('img_move_thumb', tinyBlob());
+        await seedStore('life_records', [{ id: 'lr-1', module: 'diet', kind: 'meal', date: '2026-12-02', timestamp: 1, payload: { text: '早餐' }, photoRef: 'blobref:img_meal_photo', recordedBy: 'user', reviewStatus: 'confirmed' }]);
+        await seedStore('workout_routines', [{ id: 'rt-1', title: '肩背拉伸', totalDurationSec: 45, createdAt: 1, updatedAt: 1, moves: [{ id: 'm1', name: '扩胸', durationSec: 45, thumbRef: 'blobref:img_move_thumb' }] }]);
+        expect(await runBlobGc({ minAgeMs: 0 })).toMatchObject({ deleted: 0, kept: 2, aborted: false });
+        expect(await DB.getBlobAsset('img_meal_photo')).not.toBeNull();
+        expect(await DB.getBlobAsset('img_move_thumb')).not.toBeNull();
     });
     it('老孤儿删：img_ 前缀、无任何引用 → 被回收', async () => {
         await DB.putBlobAsset('img_orphan_dead', tinyBlob());

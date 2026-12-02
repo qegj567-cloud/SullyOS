@@ -77,6 +77,51 @@ function vecValues(v: any): number[] {
 }
 
 describe('v2 真实链路：分片 → 组装 → importFullData', () => {
+    it('纪念日规则、固定时段及待确认提议随原表导出并恢复', async () => {
+        const booking = {charId:'role-test', time:'15:00', activity:'去取蛋糕', timeZone:'Asia/Shanghai'};
+        const cover = await putImageBlob(new Blob([new Uint8Array([1,2,3])], {type:'image/png'}));
+        const event = {coverImage:cover,id:'cake-day', title:'生日', charId:booking.charId, date:'2000-02-29', kind:'annual' as const, appointment:booking};
+        const proposed = {id:'book-sale', title:'一起逛书店', charId:booking.charId, date:'2027-06-08', proposedAppointment:booking};
+        const task = {id:'send-letter',title:'寄信',deadline:'2027-01-03',supervisorId:booking.charId,createdAt:1,isCompleted:false,tone:'gentle' as const,appointment:booking};
+        try {
+            const habit: import('../types').Task = {...task,id:'habit',appointment:undefined,pactKind:'habit',targetCount:3,checkInDates:['2026-12-01']};
+            await DB.saveTask(habit);
+            const cardId = await DB.saveMessage({type:'contract_card',charId:booking.charId,role:'assistant',content:'见证',metadata:{contractCard:{action:'pact_witness',entryId:'capsule',entryKind:'capsule',title:'寄信',body:'一起拆信',author:'char'}}});
+            await DB.saveCharacter({id:booking.charId,name:'试用角色',lifeRecordTodoEnabled:false} as import('../types').CharacterProfile);
+            await DB.saveTask({...habit,createdBy:'char',witnessMessageId:cardId,startDate:'2026-12-01',timeSlot:'晚上',id:'capsule',pactKind:'capsule',capsuleNote:'冬日来信',witnessNote:'一起拆信',witnessedAt:32});
+            await DB.saveAnniversary(event);
+            await DB.saveAnniversary(proposed);
+            await DB.saveAnniversaryThought(proposed,'一起纪念');
+            const thought = (await DB.getAllAnniversaries(proposed.id))[0];
+            await DB.saveTask(task);
+            const zip = new FakeZip();
+            const refs = new Set<string>();
+            const manifest = await writeV2Backup(zip, await DB.exportFullData() as any, {onSerialized: text => collectBlobRefs(text,refs)});
+            expect(refs.has(cover)).toBe(true);
+            await writeBlobsToZip(zip,refs,getBlobForRef);
+            await DB.deleteAsset('time_contract_cover');
+            await deleteBlobRef(cover);
+            await restoreBlobsFromZip(zip, await readBlobsIndex(zip), restoreBlobRef);
+            await seedStore('anniversaries', []);
+            await seedStore('tasks', []);
+            await seedStore('messages', []);
+            await seedStore('characters', []);
+            await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
+            expect(await DB.getAllAnniversaries()).toEqual(expect.arrayContaining([event, thought]));
+            const restored = await DB.getMessagesByCharId(booking.charId,true);
+            expect(restored.find(m=>m.id===thought.thoughtMessageId)?.metadata.contractCard.body).toBe('一起纪念');
+            expect(restored.find(m=>m.id===cardId)?.metadata.contractCard.entryId).toBe('capsule');
+            expect((await DB.getCharacter(booking.charId))?.lifeRecordTodoEnabled).toBe(false);
+            expect(await DB.getAllTasks()).toContainEqual(task);
+            expect(await DB.getAllTasks()).toEqual(expect.arrayContaining([expect.objectContaining({id:'habit',targetCount:3,checkInDates:['2026-12-01']}),expect.objectContaining({createdBy:'char',witnessMessageId:cardId,startDate:'2026-12-01',timeSlot:'晚上',pactKind:'capsule',capsuleNote:'冬日来信',witnessNote:'一起拆信',witnessedAt:32})]));
+            expect((await getBlobForRef(cover))?.size).toBe(3);
+        } finally {
+            await DB.deleteAsset('time_contract_cover');
+            await deleteBlobRef(cover);
+            await seedStore('anniversaries', []);
+            await seedStore('tasks', []);
+        }
+    });
     it('群游戏战报只发一次，画稿和可读结果随群消息恢复', async () => {
         const groupId = 'drawing-table';
         const recap = { text: '你画我猜：猜中的是小雨，谜底是帽子。', html: '<svg viewBox="0 0 30 20"><path d="M2 14 Q15 1 28 14" /></svg>' };
@@ -410,7 +455,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             id: 'ft1', name: '小调', avatar: '',
             chatFineTune: { enabled: true, chatBubbleFontSize: 15, chatAvatarVisibility: 'hide_ai' },
         };
-        const theme = { chatAvatarVisibility: 'hide_both', chatSnapToEdge: true, chatBubbleLineHeight: 1.5, chatEmojiSize: 'large' };
+        const theme = { timeContractPinnedCovers:{all:'day',c1:'event'},launcherWidgetInstances:{'widget:calendar':{config:{scope:'c1'}},'widget:anniversary':{config:{style:'classic'}}}, chatAvatarVisibility: 'hide_both', chatSnapToEdge: true, chatBubbleLineHeight: 1.5, chatEmojiSize: 'large' };
         // 分角色聊天头像（URL 形态）随 user_profile 单例走；data: 形态在 full/media 模式
         // 走 assets 抽取回填（restoreAssetsInPlace），text_only 剥掉——与整体头像同规则。
         const userProfile = { name: 'me', avatar: 'https://img.example/me.png', bio: '', perCharAvatars: { ft1: 'https://img.example/me-ft1.png' } };

@@ -35,6 +35,7 @@ import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
 import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
+import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -121,7 +122,7 @@ import { unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import { normalizeTranslationLangLabel, isTranslationLangPreset } from '../utils/translationLang';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-import { trackEvent, noteMessageSent } from '../utils/analytics';
+import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
 import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending } from '../utils/amsgInstantChat';
 import { formatAmsgToolTrace } from '../utils/amsgToolTrace';
@@ -1273,9 +1274,21 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const detail = (event as CustomEvent<ScheduleLandedEventDetail>).detail;
             if (detail?.charId === activeCharIdRef.current) setScheduleData(detail.schedule);
         };
+        let readVersion = 0;
+        const onAppointment = (event: Event) => {
+            const current = charRef.current;
+            if (!current || !isScheduleFeatureOn(current) || !(event as CustomEvent<{charIds: string[]}>).detail?.charIds.includes(current.id)) return;
+            const version = ++readVersion;
+            void getDailyScheduleForChar(current).then(schedule => {
+                if (version === readVersion && current.id === activeCharIdRef.current) setScheduleData(schedule);
+            }).catch(error => console.warn('刷新固定约定失败', error));
+        };
+        window.addEventListener(CONTRACT_APPOINTMENTS_CHANGED, onAppointment);
         window.addEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
         window.addEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
         return () => {
+            readVersion++;
+            window.removeEventListener(CONTRACT_APPOINTMENTS_CHANGED, onAppointment);
             window.removeEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
             window.removeEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
         };
@@ -1294,7 +1307,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         let current = true;
         getDailyScheduleForChar(char).then(existing => {
             if (!current) return;
-            if (!existing) {
+            if (!existing?.generatedAt) {
+                if (existing) setScheduleData(existing);
                 // Generate in background, don't block chat
                 generateDailySchedule(char, false);
             } else {
@@ -1821,7 +1835,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 否决会把这条记录踢出注入摘要、回滚银行流水，生活记录是注入给所有开了开关的
             // 角色的共享素材，所以逐个打脏（同表情库）。
             markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
-            trackEvent('处理角色代记的生活记录', { result: action });
+            trackDiaryEvent('处理角色代记的生活记录', { result: action });
             addToast(action === 'confirmed' ? '已确认记录' : '已否决，记录撤销', action === 'confirmed' ? 'success' : 'info');
         } catch (e) {
             console.error('[LifeRecord] resolve failed:', e);
@@ -2270,7 +2284,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 日程表随 fire_pack 一起上云（角色到点按它说自己在干嘛），改完要让云端那份跟上：
     // 用户把「健身」改成「在家养病」，角色晚上还说「刚从健身房回来」就穿帮了。
     const handleScheduleEdit = async (index: number, slot: ScheduleSlot) => {
-        if (!scheduleData) return;
+        if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
         const newSlots = [...scheduleData.slots];
         newSlots[index] = slot;
         const updated = { ...scheduleData, slots: newSlots };
@@ -2280,7 +2294,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleScheduleDelete = async (index: number) => {
-        if (!scheduleData) return;
+        if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
         const newSlots = scheduleData.slots.filter((_, i) => i !== index);
         const updated = { ...scheduleData, slots: newSlots };
         setScheduleData(updated);
@@ -2433,7 +2447,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         const updatedChar = { ...char, ...patch };
         if (updatedChar.scheduleStyle) {
             const existing = await getDailyScheduleForChar(updatedChar).catch(() => null);
-            if (existing) {
+            if (existing?.generatedAt) {
                 setScheduleData(existing);
             } else {
                 generateDailySchedule(updatedChar, false);

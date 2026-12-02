@@ -26,7 +26,7 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     memoryNodes: 'memory_nodes', memoryVectors: 'memory_vectors', memoryLinks: 'memory_links', topicBoxes: 'topic_boxes',
     anticipations: 'anticipations', eventBoxes: 'event_boxes', roomPlates: 'room_plates', digestReports: 'digest_reports', memoryBatches: 'memory_batches',
     dailySchedules: 'daily_schedule', handbooks: 'handbook', trackers: 'trackers', trackerEntries: 'tracker_entries',
-    lifeRecords: 'life_records', medPlans: 'med_plans', lifeRecordSettings: 'life_record_settings', hotNewsSnapshots: 'hotnews_snapshots',
+    lifeRecords: 'life_records', medPlans: 'med_plans', lifeRecordSettings: 'life_record_settings', workoutRoutines: 'workout_routines', hotNewsSnapshots: 'hotnews_snapshots',
     vrNovels: 'vr_novels', vrAnnotations: 'vr_annotations', customCreatorParts: 'cc_custom_parts', vrScripts: 'vr_scripts',
     vrStagedPlays: 'vr_plays', vrPresets: 'vr_presets', vrLetters: 'vr_letters', vrSettings: 'vr_settings',
     worlds: 'worlds', worldEpisodes: 'world_episodes', pixelHomeAssets: 'pixel_home_assets', pixelHomeLayouts: 'pixel_home_layouts',

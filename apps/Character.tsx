@@ -48,7 +48,7 @@ import { stripSensitiveCardFields } from '../utils/characterCard';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
 import { confirmExportSafety } from '../utils/exportGuard';
-import { trackEvent } from '../utils/analytics';
+import { trackDiaryEvent, trackEvent } from '../utils/analytics';
 import { sortCharacterGroups, GROUP_FILTER_UNGROUPED } from '../components/character/CharacterGroupFilter';
 import { sanitizeWorldbookScenes } from '../utils/worldbookScenes';
 import {
@@ -1569,7 +1569,7 @@ ${isInitialGeneration ? `
                            <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 space-y-4">
                                <div>
                                    <label className="text-[10px] font-bold text-rose-500 uppercase tracking-widest block">生活记录注入</label>
-                                   <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">把你在「档案 → 生活记录」里的生理期 / 药盒 / 记账 / 锻炼作为潜意识背景注入给该角色；你明确说出相关事实时，ta 还能帮你顺手记一笔（聊天里会出卡片，可确认 / 否决）。</p>
+                                   <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">把你在桌面「生活记录」App 里的饮食、饮水、睡眠、锻炼、待办、生理期、药盒与记账作为潜意识背景注入给该角色；你明确说出相关事实时，ta 还能帮你顺手记一笔（聊天里会出卡片，可确认 / 否决）。</p>
                                </div>
 
                                {/* 总开关 */}
@@ -1580,7 +1580,7 @@ ${isInitialGeneration ? `
                                            <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">默认关。关闭时不注入任何生活记录内容，连代记指令的用法都不会教给角色。</p>
                                        </div>
                                        <button
-                                           onClick={() => { handleChange('lifeRecordEnabled', !formData.lifeRecordEnabled); trackEvent('开启角色生活记录注入', { state: formData.lifeRecordEnabled ? 'off' : 'on' }); }}
+                                           onClick={() => { handleChange('lifeRecordEnabled', !formData.lifeRecordEnabled); trackDiaryEvent('开启角色生活记录注入', { state: formData.lifeRecordEnabled ? 'off' : 'on' }); }}
                                            className={`w-12 h-7 rounded-full transition-colors relative shrink-0 ${formData.lifeRecordEnabled ? 'bg-primary' : 'bg-slate-200'}`}
                                        >
                                            <div className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform ${formData.lifeRecordEnabled ? 'translate-x-5' : 'translate-x-0.5'}`}></div>
@@ -1591,10 +1591,15 @@ ${isInitialGeneration ? `
                                {/* 模块小开关（总开关关闭时整体置灰） */}
                                <div className={`border-t border-slate-100 pt-3 space-y-3 ${formData.lifeRecordEnabled ? '' : 'opacity-40 pointer-events-none'}`}>
                                    {([
+                                       ['lifeRecordDietEnabled', 'diet', '饮食', '今日餐食与你勾选的关注指标 + 代记「吃了什么」'],
+                                       ['lifeRecordExerciseEnabled', 'exercise', '锻炼与手环', '今日 / 本周锻炼、手环步数 + 代记「做了 xx 运动」'],
+                                       ['lifeRecordWaterEnabled', 'water', '饮水', '今日饮水进度 + 代记「喝了多少水/茶/咖」'],
+                                       ['lifeRecordSleepEnabled', 'sleep', '睡眠与早睡', '睡眠时长与早睡目标 + 代记睡眠情况'],
+                                       ['lifeRecordTodoEnabled', 'todo', '待办', '可了解用户本地今天的未完成排期与时段'],
                                        ['lifeRecordPeriodEnabled', 'period', '生理期', '经期状态 / 周期预测 + 代记「来了 / 结束了」'],
                                        ['lifeRecordMedEnabled', 'med', '药盒', '今日用药计划与打卡情况 + 代记「吃了 xx 药」'],
                                        ['lifeRecordExpenseEnabled', 'expense', '记账', '今日收支（与银行 App 打通）+ 代记花费与到账收入'],
-                                       ['lifeRecordExerciseEnabled', 'exercise', '锻炼', '今日 / 本周锻炼情况 + 代记「做了 xx 运动」'],
+                                       ['lifeRecordCustomEnabled', 'custom', '自定义日常', '仅注入你在自定义模块里显式勾选「角色可感知」的项目'],
                                    ] as const).filter(([, moduleKey]) => !hiddenLifeModules.includes(moduleKey)).map(([field, , label, desc]) => (
                                        <div key={field} className="flex items-center justify-between gap-3">
                                            <div className="min-w-0">

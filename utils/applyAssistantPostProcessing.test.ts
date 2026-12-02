@@ -593,6 +593,22 @@ describe('directive 重放: life_record / news_card', () => {
         expect(text).not.toContain('NEWS_CARD');
     }, 20000);
 
+    it('密封正文从完整回复和离线回执进入信匣，私聊只显示普通文本及信封', async () => {
+        for (const replay of [false,true]) {
+            const id = 'sealed-reply-' + replay;
+            const ctx = makeCtx(id, []);
+            ctx.skipSecondPassLLM = true;
+            const fields = '胶囊 | 冬日 | 2099-12-30 | 第一行\n另一行封存正文';
+            if (replay) ctx.directives = [{type:'contract',fields}];
+            await applyAssistantPostProcessing('收好啦。' + (replay ? '' : '\n[[ACTION:CONTRACT | '+fields+']]'),ctx);
+            const msgs = await DB.getRecentMessagesByCharId(id,50);
+            expect(msgs.filter(m=>m.type==='contract_card')).toHaveLength(1);
+            expect(JSON.stringify(msgs)).not.toContain('另一行封存正文');
+            expect(msgs.some(m=>m.content.includes('收好啦。'))).toBe(true);
+            expect((await DB.getAllTasks()).find(t=>t.supervisorId===id)?.capsuleNote).toContain('另一行封存正文');
+        }
+    });
+
     it('life_record directive → 落一张 life_card, 正文不留标签', async () => {
         const charId = `c-liferecord-${Date.now()}`;
         await DB.saveCharacter({

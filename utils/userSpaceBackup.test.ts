@@ -12,7 +12,6 @@ import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { exportUserLocationSettings } from './userLocationBackup';
 import { HELP_HISTORY_KEY } from './sullyHelpBackup';
 import { DATE_STYLE_PRESETS } from './dateStylePresets';
-import { DB } from './db';
 import { outingWriter } from './companion/archive';
 import { isVisibleChatMessage } from './chatMessageVisibility';
 import { pickVoiceHydrationTargets } from './chatPerfHelpers';
@@ -556,16 +555,22 @@ it('media restoration preserves text and metadata on camera messages', async () 
     await commitSpaceRows(db, {
         messages: [{ id: 1, charId: 'c', role: 'user', type: 'text', content: 'private text', metadata: { cameraSnapshotRef: token, memo: 'private memo' } }],
         characters: [{ id: 'c', name: 'C', memories: [], home3D: { version: 1, rooms: [{ id: 'r' }], records: [{ text: 'old home text' }] } }],
+        anniversaries: [{id:'a',title:'old',coverImage:token},{id:'deleted',title:'removed',coverImage:token}],
         daily_schedule: [{ id: 'schedule', charId: 'c', coverImage: token, slots: ['old plan'] }],
     });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
     const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
     const page = await zip.file(manifest.spaces[0].stores.messages[0])!.async('string');
+    await commitSpaceRows(db,{anniversaries:[{id:'a',title:'new'}]},true);
+    expect(JSON.parse(await zip.file(manifest.spaces[0].stores.anniversaries[0])!.async('string'))).toEqual([
+        {id:'a',coverImage:token},{id:'deleted',coverImage:token}
+    ]);
     expect(page).not.toContain('private text'); expect(page).not.toContain('private memo');
     await commitSpaceRows(db, { characters: [{ id: 'c', name: 'C', memories: [], home3D: { version: 1, rooms: [], records: [{ text: 'new home text' }] } }], daily_schedule: [{ id: 'schedule', charId: 'c', slots: ['new plan'] }] });
     await importUserSpaces(zip);
     expect((await readSpaceStore(db, 'messages'))[0]).toMatchObject({ content: 'private text', metadata: { memo: 'private memo', cameraSnapshotRef: token } });
     expect((await DB.getCharacter('c'))?.home3D).toMatchObject({ rooms: [{ id: 'r' }], records: [{ text: 'new home text' }] });
+    expect(await readSpaceStore(db,'anniversaries')).toEqual([{id:'a',title:'new',coverImage:token}]);
     expect((await readSpaceStore(db, 'daily_schedule'))[0]).toMatchObject({ coverImage: token, slots: ['new plan'] });
 });
 it('deduplicates inline activity canvases but restores their required data URL representation', async () => {
@@ -686,4 +691,26 @@ it('exports and restores around malformed inline images, reports damage and pres
     await importUserSpaces(zip);
     expect(JSON.parse((await DB.getAsset('appearance_preset_broken'))!)).toMatchObject({text:'保留文字',image:''});
     await zip.close();
+});
+
+it('restores diary facts and routine photos while preserving later edits during media repair', async () => {
+    const db = await openSpaceDB('default');
+    const photo = await putSharedImage(new Blob(['one'], {type:'image/png'}));
+    const other = await putSharedImage(new Blob(['two'], {type:'image/png'}));
+    const routine = {id:'stretch', title:'拉伸', moves:[{id:'arm', name:'抬手', thumbRefs:[photo, other]}]};
+    const fact = {id:'dinner', module:'diet', date:'2026-01-01', photoRef:photo, payload:{text:'晚饭'}};
+    await commitSpaceRows(db, {workout_routines:[routine], life_records:[fact]});
+    const full = await openBackupZip(await exportUserSpaces('full','current'));
+    const media = await openBackupZip(await exportUserSpaces('media_only','current'));
+    try {
+        await commitSpaceRows(db, {workout_routines:[], life_records:[]}, true);
+        await importUserSpaces(full);
+        expect((await readSpaceStore(db, 'life_records'))[0]).toMatchObject(fact);
+        expect((await readSpaceStore(db, 'workout_routines'))[0]).toMatchObject(routine);
+        await commitSpaceRows(db, {workout_routines:[{...routine, moves:[{id:'arm', name:'改过动作名'}, {id:'new', name:'新动作'}]}]}, true);
+        await importUserSpaces(media);
+        expect((await readSpaceStore(db, 'workout_routines'))[0].moves).toEqual([
+            {id:'arm', name:'改过动作名', thumbRefs:[photo, other], thumbRef:photo}, {id:'new', name:'新动作'},
+        ]);
+    } finally { await full.close(); await media.close(); }
 });

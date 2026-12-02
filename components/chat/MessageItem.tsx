@@ -1,3 +1,4 @@
+import ContractCardMessage from './ContractCardMessage';
 import { renderContent } from './renderChatText';
 import { ChatLocationPin } from './ChatLocationPin';
 import { SullyHelpCard } from './SullyHelpCard';
@@ -601,10 +602,14 @@ const SullyPayMark: React.FC<{ className?: string }> = ({ className }) => (
 
 // ─── 生活记录代记卡（角色 [[LIFE:...]] 落库后插入；用户可确认 / 否决）───
 const LIFE_CARD_STYLE: Record<string, { icon: string; ring: string; bg: string; label: string }> = {
+    diet: { icon: '🥗', ring: '#86efac', bg: 'linear-gradient(135deg,#f0fdf4 0%,#dcfce7 100%)', label: '饮食' },
+    water: { icon: '💧', ring: '#7dd3fc', bg: 'linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 100%)', label: '饮水' },
+    sleep: { icon: '💤', ring: '#a5b4fc', bg: 'linear-gradient(135deg,#eef2ff 0%,#e0e7ff 100%)', label: '睡眠' },
     period: { icon: '🌙', ring: '#fda4af', bg: 'linear-gradient(135deg,#fff1f2 0%,#ffe4e6 100%)', label: '生理期' },
-    med: { icon: '💊', ring: '#7dd3fc', bg: 'linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 100%)', label: '药盒' },
+    med: { icon: '💊', ring: '#5eead4', bg: 'linear-gradient(135deg,#f0fdfa 0%,#ccfbf1 100%)', label: '药盒' },
     expense: { icon: '🧾', ring: '#fcd34d', bg: 'linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%)', label: '记账' },
     exercise: { icon: '🏃', ring: '#6ee7b7', bg: 'linear-gradient(135deg,#ecfdf5 0%,#d1fae5 100%)', label: '锻炼' },
+    custom: { icon: '✦', ring: '#d8b4fe', bg: 'linear-gradient(135deg,#faf5ff 0%,#f3e8ff 100%)', label: '日常' },
 };
 
 const LifeRecordCard: React.FC<{
@@ -3184,6 +3189,8 @@ const MessageItem = React.memo(({
     if (m.type === 'transfer') {
         return <TransferCard m={m} isUser={isUser} charName={charName} commonLayout={commonLayout} selectionMode={selectionMode} onResolveTransfer={onResolveTransfer} initiallyOpen={previewTransferOpen} />;
     }
+
+    if (m.type === 'contract_card') return commonLayout(<ContractCardMessage message={m} selecting={selectionMode} />);
 
     if (m.type === 'life_card') {
         return <LifeRecordCard m={m} charName={charName} commonLayout={commonLayout} selectionMode={selectionMode} onResolveLifeRecord={onResolveLifeRecord} />;

@@ -1,3 +1,4 @@
+import { DB } from './db';
 import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
@@ -47,6 +48,10 @@ function launcherWidgetSummary(theme: OSTheme) {
     return {
         当前桌面皮肤有组件库: !SKINS_WITHOUT_WIDGETS.includes(theme.skin ?? 'default'),
         从组件库加的组件数: instances.filter(id => id.includes('#')).length,
+        指定了纪念日的组件数: instances.filter(id => id.split('#')[0] === 'widget:anniversary' && theme.launcherWidgetInstances?.[id]?.config?.anniversaryId).length,
+        置顶纪念日的分册数: Object.keys(theme.timeContractPinnedCovers || {}).length,
+        经典半透明纪念日小卡数: instances.filter(id=>id.split('#')[0] === 'widget:anniversary' && theme.launcherWidgetInstances?.[id]?.config?.style === 'classic').length,
+        已限制范围的月历数: instances.filter(id=>id.split('#')[0] === 'widget:calendar' && theme.launcherWidgetInstances?.[id]?.config?.scope).length,
         自制模板数: Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0,
         写了组件样式: typeof theme.launcherWidgetCss === 'string' && !!theme.launcherWidgetCss.trim(),
         移除了的默认组件: removed.length ? removed : '无',
@@ -72,6 +77,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
     const input = loadChatInputPreferences();
+    const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
     const profile = videoProfile(apiConfig, selectedVideoProvider(apiConfig));
@@ -89,6 +95,10 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const appLockSettings = readAppLockSettings();
     return {
         当前平台: platform,
+        生活记录设置: lifeSettings === undefined ? '未能读取' : {
+            主题: lifeSettings?.uiTheme || '默认', 收起的内置便签: lifeSettings?.hiddenModules || [],
+            自定义便签数: lifeSettings?.customTrackers?.length || 0,
+        },
         悬浮球设置入口: readFloatingSettingsUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
@@ -140,6 +150,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             },
         } : '未能读取',
         指定角色设置: char ? {
+            生活记录总开关: char.lifeRecordEnabled === true,
+            待办分项开关: char.lifeRecordTodoEnabled !== false,
             对话来源: char.dialogueApi ? '角色独立 API' : '跟随全局',
             对话配置: { ...endpointFields(chatApi), 接口: llmApiType(chatApi), 流式: !!chatApi.stream, 输出上限: dialogueMaxTokens(chatApi) },
             记忆宫殿: !!char.memoryPalaceEnabled, 全自动记忆开关: !!char.autoArchiveEnabled,

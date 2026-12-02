@@ -47,6 +47,7 @@
 // | assets 表 | wallpaper / lock_wallpaper / wallpaper_user_backup / icon_* /
 // |           | appearance_preset_*（JSON）/ room_custom_assets_list（JSON）/
 // |           | ls_mirror_v1（localStorage 镜像，最容易漏）/ spark_* 等 | 分页逐行 |
+// | anniversaries 表 | 纪念日封面 coverImage，与桌面小卡共用 | 分页逐行 |
 // | themes 表 | 聊天气泡主题：user / ai 两侧各自的 backgroundImage / decoration / avatarDecoration | 分页逐行 |
 // | user_profile 表 | avatar（我方头像）/ perCharAvatars（分角色头像） | 分页逐行 |
 // | social_posts 表 | authorAvatar（帖子作者）/ comments[].authorAvatar（评论作者） | 分页逐行 |
@@ -77,7 +78,7 @@ import { blobStore } from './blobStore';
 import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHolder } from './maintenanceLock';
 import { userSpaceSessionLock } from './userSpaces';
 
-// 引用面里的 17 张表。名字与 db.ts 的 STORE_* 常量值一一对应
+// 引用面的数据表。名字与 db.ts 的 STORE_* 常量值一一对应
 // （STORE_CHARACTERS / STORE_MESSAGES / STORE_CC_PARTS / STORE_SONGS / STORE_GALLERY /
 //   STORE_ASSETS / STORE_THEMES / STORE_EMOJIS / STORE_USER / STORE_SOCIAL_POSTS /
 //   STORE_GROUPS / STORE_CHAR_GROUPS / STORE_STORY_THEATER_MASKS / STORE_BANK_DATA /
@@ -87,6 +88,9 @@ import { userSpaceSessionLock } from './userSpaces';
 // 等于那个面没扫、无任何报错——blobGc.test.ts 有一条守卫断言每个名字真实存在。
 export const REF_SOURCE_STORES = [
     'daily_schedule',
+    'anniversaries',
+    'life_records',
+    'workout_routines',
     'characters',
     'messages',
     'cc_custom_parts',

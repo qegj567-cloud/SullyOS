@@ -1961,7 +1961,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.6_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -3220,7 +3220,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.6_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_059af75bf5056a8e485dc2d3044b5791/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -13131,6 +13131,19 @@ var extractAppLockDirectives = (text2) => {
   };
 };
 
+// utils/contractDirective.ts
+function extractContractDirectives(input) {
+  const actions = [];
+  const text2 = input.replace(
+    /\[\[ACTION:CONTRACT\s*\|([\s\S]*?)(\]\]|$)/gi,
+    (tag2, fields, closed, index) => {
+      if (closed) actions.push({ fields: fields.trim(), index, tag: tag2 });
+      return "";
+    }
+  );
+  return { text: text2, actions };
+}
+
 // worker/amsg/src/classifier.ts
 var DATA_TAGS = [
   // [[RECALL: 2024-05]] / [[RECALL: 2024年5]]
@@ -13319,7 +13332,8 @@ function parseDiaryShort(m, type) {
   return { type, title, content };
 }
 function classifyLLMOutput(text2) {
-  const social = extractFriendFeedReplyTags(text2);
+  const contracts = extractContractDirectives(text2);
+  const social = extractFriendFeedReplyTags(contracts.text);
   const visits = extractFriendFeedReplyTags(social.text, "HOME_VISIT_REPLY");
   text2 = visits.text;
   const toolCalls = [];
@@ -13339,12 +13353,14 @@ function classifyLLMOutput(text2) {
     let prefix = text2;
     for (const spec of DATA_TAGS) prefix = prefix.replace(spec.re, "");
     prefix = prefix.trim();
+    if (contracts.actions.length) prefix += "\n" + contracts.actions.map((action) => action.tag).join("\n");
     if (social.actions.length) prefix += "\n" + social.actions.map((action) => "[[FRIEND_FEED_REPLY:" + JSON.stringify(action) + "]]").join("\n");
     if (visits.actions.length) prefix += "\n" + visits.actions.map((action) => "[[HOME_VISIT_REPLY:" + JSON.stringify(action) + "]]").join("\n");
     const sanitizedPrefix = sanitizeForNotification(prefix);
     return { kind: "tool-request", prefix, sanitizedPrefix, toolCalls };
   }
   const directives = social.actions.map((action) => ({ type: "friend_feed_reply", action }));
+  directives.push(...contracts.actions.map((action) => ({ type: "contract", fields: action.fields })));
   directives.push(...visits.actions.map((action) => ({ type: "home_visit_reply", action })));
   const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(visits.text);
   for (const ev of transferEvents) {
@@ -14822,7 +14838,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-01";
+var AMSG_BUNDLE_VERSION = "2026-12-02";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

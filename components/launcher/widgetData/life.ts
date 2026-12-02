@@ -12,6 +12,7 @@ import { computeCurrentListening } from '../../../utils/charMusicSchedule';
 import { getDailyScheduleForChar } from '../../../utils/dailySchedule';
 import { isScheduleFeatureOn } from '../../../utils/scheduleFeature';
 import { SCHEDULE_LANDED_EVENT } from '../../../utils/scheduleGenerator';
+import { CONTRACT_APPOINTMENTS_CHANGED } from '../../../utils/contractAppointments';
 import { SCHEDULE_CHANGE_EVENT } from '../../../utils/scheduleChange';
 import { resolveCharTimeZone } from '../../../utils/timezone';
 import { getHourlyGalleryImage } from '../../../utils/launcherWidgetReads/life';
@@ -159,7 +160,7 @@ export function useCharListening(char: CharacterProfile | null, staticPreview: b
     const schedule = useWidgetRead(
         staticPreview || !needsSchedule || !charId ? null : `${charId}|${dateKey}`,
         () => getDailyScheduleForChar({ id: charId!, customTimezoneEnabled: tzEnabled, customTimezone: tz }),
-        [SCHEDULE_LANDED_EVENT, SCHEDULE_CHANGE_EVENT],
+        [SCHEDULE_LANDED_EVENT, SCHEDULE_CHANGE_EVENT, CONTRACT_APPOINTMENTS_CHANGED],
         'Widget listening schedule',
     );
     return useMemo(() => {

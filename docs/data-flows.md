@@ -306,6 +306,10 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 
 群聊小游戏沿用成员的对话 API、人设、群聊场景世界书和记忆召回。画手收到谜底，暗选的成员各自只收到自己的回合；「谁最懂 TA」揭晓时由主角读猜测并评选。角色猜画只向已配置并开启的独立识图 API 发送渲染好的 PNG 和固定猜词说明。用户不启用识图时可以自己猜画。游戏没有独立后端，服务商侧按原 API 的留存方式处理。
 
+私聊与记忆总结按原消息范围读取契约卡片。创建胶囊只记标题、作者和解锁日，主动拆封才将正文写入私聊。角色在云端回复中写的信会作为待执行动作随回执送回本机。已开启生活记录和待办分项的角色可读取覆盖用户当天的未完成个人待办；全局隐藏优先。
+
+时光契约中的查看、计数、编辑、选择桌面纪念日均使用本机数据。手动要求角色留言、见证或拆封回信时，条目标题及相应的打卡次数或已拆胶囊正文沿角色对话 API 发送。生成角色日程时包含该角色当天已确认的约定时间和活动；已配置日程云端代跑时，这部分内容随该次请求发给用户自己的 Worker。关闭网页后的通知与安卓闹钟沿用各自已有的设置。
+
 | 服务 | 触发 | 带了什么 | 位置 |
 |---|---|---|---|
 | ElevenLabs、Fish Audio（原生包普通合成） | 用户配置语音后 | 文本、Key | `utils/elevenLabsTts.ts:304-326`，`utils/fishAudioTts.ts:356-359` |
@@ -320,6 +324,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 | `v1.apizero.cn` | 聊天里发链接（默认开，首次询问） | 用户分享的链接、项目方共享的 Key（URL 参数） | `utils/videoParser.ts:96-103`，`utils/webpageExtractor.ts:379-386` |
 | Firecrawl | 用户填了 Key | 要抓取的链接、Key | `utils/firecrawl.ts:89-94` |
 | Brave Search（浏览器 App） | 实验开关加用户 Key | 搜索词、Key | `apps/BrowserApp.tsx:243-247` |
+| Open Food Facts（`world.openfoodfacts.org`） | 用户在生活记录「饮食」主动扫描或输入商品条码查询时 | 商品条码数字（EAN/UPC URL 路径）；`credentials: 'omit'`，不带账号身份或饮食记录 | `utils/foodBarcodeApi.ts` |
 | 微博图片 CDN | 好友圈显示微博图片 | IP | `utils/friendFeedWeibo.ts:65` |
 
 定位的规则：默认关闭；落在用户设置的隐藏地点圈内时不发任何地图请求；三家地图都由设备直连，不经 Worker 或代理；原始坐标不进提示词，模型只看到地名文字（`docs/user-location.md`）。

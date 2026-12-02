@@ -116,10 +116,10 @@ function installFakeDom(
 }
 
 /**
- * 五组快照的槽位顺序，跟 analytics.ts 里的 SNAPSHOT_SLOTS 一致。
- * 不用手动核对是否同步：那边顺序一改，「五个槽位各报各的」那条就会挂。
+ * 六组快照的槽位顺序，跟 analytics.ts 里的 SNAPSHOT_SLOTS 一致。
+ * 不用手动核对是否同步：那边顺序一改，「六个槽位各报各的」那条就会挂。
  */
-const SLOT_ORDER = ['data-scale', 'appearance', 'char-settings', 'features', 'sar'] as const;
+const SLOT_ORDER = ['data-scale', 'appearance', 'char-settings', 'features', 'sar', 'contracts'] as const;
 type Slot = (typeof SLOT_ORDER)[number];
 
 /** 每个用例都要重新 import：环境变量是在模块加载那一刻读死的。 */
@@ -127,7 +127,7 @@ async function loadModule(configured: boolean, slot: Slot = 'data-scale') {
     vi.resetModules();
     vi.stubEnv('VITE_UMAMI_SCRIPT_URL', configured ? SCRIPT_URL : '');
     vi.stubEnv('VITE_UMAMI_WEBSITE_ID', configured ? WEBSITE_ID : '');
-    // 模块加载那一刻会掷一次骰子，决定这次冷启动报五组快照里的哪一组。用例要能稳定
+    // 模块加载那一刻会掷一次骰子，决定这次冷启动报六组快照里的哪一组。用例要能稳定
     // 测到指定的那组，这里把骰子按住，import 完就松手——别影响到用例自己的代码。
     const dice = vi.spyOn(Math, 'random').mockReturnValue(SLOT_ORDER.indexOf(slot) / SLOT_ORDER.length);
     try {
@@ -582,7 +582,7 @@ describe('规模档位', () => {
 });
 
 /**
- * 回归守卫：五组快照事件轮流报，一次页面加载只出一组。
+ * 回归守卫：六组快照事件轮流报，一次页面加载只出一组。
  *
  * 外观、角色设置、功能启用是主要属性开销；SAR 发布状态参与同一次抽签，
  * 不额外上报一条，也不扩大已有功能事件。
@@ -591,24 +591,25 @@ describe('规模档位', () => {
  * 交叉分析好做一点，把某一组挪出轮转变成每次都报，这里就会挂。
  */
 describe('快照事件的槽位轮转', () => {
-    /** 五组挨个调一遍，返回实际发出去的事件名。 */
+    /** 六组挨个调一遍，返回实际发出去的事件名。 */
     const fireAll = (a: Awaited<ReturnType<typeof loadModule>>) => {
         a.trackDataScaleOnce({ ...SCALE });
         a.trackCurrentAppearanceOnce({ 深色模式: '开' });
         a.trackCurrentCharSettingsOnce({ 记忆宫殿: '有人开' });
         a.trackCurrentFeaturesOnce({ 天气: '开' });
         a.trackCurrentSARFeaturesOnce({ 自动回复: '开' });
+        a.trackContractSettingsOnce({ 置顶封面: '开' });
         return tracked.map(([name]) => name);
     };
 
-    it('一次页面加载只报一组，另外四组静默跳过', async () => {
+    it('一次页面加载只报一组，其余组静默跳过', async () => {
         installFakeDom({ withUmami: true });
         const a = await loadModule(true, 'appearance');
         expect(fireAll(a)).toEqual(['当前外观']);
     });
 
-    it('五个槽位各报各的那一条，没有哪组被永久锁死', async () => {
-        const expected = ['数据规模', '当前外观', '当前角色设置', '当前功能启用', '当前SAR与聊天输入'];
+    it('六个槽位各报各的那一条，没有哪组被永久锁死', async () => {
+        const expected = ['数据规模', '当前外观', '当前角色设置', '当前功能启用', '当前SAR与聊天输入', '当前时光契约设置'];
         for (let i = 0; i < SLOT_ORDER.length; i++) {
             installFakeDom({ withUmami: true });
             const a = await loadModule(true, SLOT_ORDER[i]);

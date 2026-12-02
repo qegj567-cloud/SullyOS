@@ -1,0 +1,204 @@
+/* ==========================================================================
+   时光契约私聊票根 / 封蜡信卡 (ContractCardMessage)
+   Self-contained theme variables for ChatApp & Shadow DOM decoration preview.
+   ========================================================================== */
+
+.tc-chat-ticket {
+    --tc-card: #fdfaf3;
+    --tc-card-alt: #f4efe6;
+    --tc-ink: #4b3d37;
+    --tc-ink-soft: #6a5a52;
+    --tc-muted: #908077;
+    --tc-line: #dfd7cb;
+    --tc-line-strong: #c8bdb0;
+    --tc-frame-inner: #c4d5e3;
+    --tc-accent: #688da8;
+    --tc-accent-soft: #eaf1f7;
+    --tc-accent-border: #bfd2e1;
+    --tc-shadow-sm: 0 2px 10px rgba(75, 61, 55, 0.08);
+    --tc-serif: Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    --tc-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: clamp(224px, 66vw, 282px);
+    max-width: 100%;
+    padding: 12px 14px 11px;
+    border-radius: 15px;
+    border: 1px solid var(--tc-line-strong);
+    background-color: var(--tc-card);
+    color: var(--tc-ink);
+    box-shadow: inset 0 0 0 3px var(--tc-card), inset 0 0 0 4px var(--tc-frame-inner), var(--tc-shadow-sm);
+    text-align: start;
+    font-family: var(--tc-sans);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.tc-chat-ticket[data-theme="soft"] {
+    --tc-card: #fffcf9;
+    --tc-card-alt: #faf0f1;
+    --tc-ink: #5a3c3e;
+    --tc-ink-soft: #7a585b;
+    --tc-muted: #9c7c80;
+    --tc-line: #ebd6dc;
+    --tc-line-strong: #d9bcc5;
+    --tc-frame-inner: #e7c6d0;
+    --tc-accent: #b36b7e;
+    --tc-accent-soft: #faedf0;
+    --tc-accent-border: #e3bfc8;
+    --tc-shadow-sm: 0 2px 10px rgba(90, 60, 62, 0.08);
+}
+
+.tc-chat-ticket[data-theme="minimal"] {
+    --tc-card: #fdfcf9;
+    --tc-card-alt: #f3f1eb;
+    --tc-ink: #35312e;
+    --tc-ink-soft: #59534e;
+    --tc-muted: #847d76;
+    --tc-line: #e2ded6;
+    --tc-line-strong: #cbc5ba;
+    --tc-frame-inner: #cad6df;
+    --tc-accent: #68869c;
+    --tc-accent-soft: #ecf1f5;
+    --tc-accent-border: #c4d3de;
+}
+
+.tc-chat-ticket[data-dark="true"] {
+    --tc-card: #1d2638;
+    --tc-card-alt: #242f45;
+    --tc-ink: #f1ebe0;
+    --tc-ink-soft: #cbc5bc;
+    --tc-muted: #939aa8;
+    --tc-line: #2d384f;
+    --tc-line-strong: #3e4d69;
+    --tc-frame-inner: #394a66;
+    --tc-accent: #91b6d6;
+    --tc-accent-soft: rgba(145, 182, 214, 0.14);
+    --tc-accent-border: rgba(145, 182, 214, 0.34);
+    --tc-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+.tc-chat-ticket[data-theme="cyber"] {
+    --tc-card: #162033;
+    --tc-card-alt: #1d2a42;
+    --tc-ink: #ebf2fa;
+    --tc-ink-soft: #bfd0e2;
+    --tc-muted: #869db5;
+    --tc-line: #253652;
+    --tc-line-strong: #344b70;
+    --tc-frame-inner: #344f75;
+    --tc-accent: #7ec2ee;
+    --tc-accent-soft: rgba(126, 194, 238, 0.14);
+    --tc-accent-border: rgba(126, 194, 238, 0.34);
+    --tc-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.36);
+}
+
+.tc-chat-ticket:hover {
+    border-color: var(--tc-accent-border);
+}
+
+.tc-chat-ticket:active {
+    transform: scale(0.985);
+}
+
+.tc-chat-ticket-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 7px;
+    border-bottom: 1px dashed var(--tc-line);
+}
+
+.tc-chat-ticket-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: 600 11px/1.2 var(--tc-serif);
+    letter-spacing: 0.12em;
+    color: var(--tc-ink-soft);
+}
+
+.tc-chat-ticket-brand i {
+    font-style: normal;
+    font-size: 9px;
+    color: var(--tc-accent);
+}
+
+.tc-chat-ticket-badge {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--tc-accent-soft);
+    border: 1px solid var(--tc-accent-border);
+    color: var(--tc-accent);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.tc-chat-ticket-title {
+    margin: 1px 0 0;
+    font: 600 15px/1.4 var(--tc-serif);
+    letter-spacing: 0.03em;
+    color: var(--tc-ink);
+}
+
+.tc-chat-ticket-meta {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--tc-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.tc-chat-ticket-seal {
+    margin-top: 2px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background-color: var(--tc-accent-soft);
+    background-image: radial-gradient(color-mix(in srgb, var(--tc-accent) 12%, transparent) 1px, transparent 1px);
+    background-size: 10px 10px;
+    border: 1px dashed var(--tc-accent-border);
+    color: var(--tc-accent);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.tc-chat-ticket-note {
+    margin: 2px 0 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background-color: var(--tc-card-alt);
+    background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0 21px,
+        color-mix(in srgb, var(--tc-line-strong) 42%, transparent) 21px 22px
+    );
+    border: 1px solid var(--tc-line);
+    color: var(--tc-ink-soft);
+    font: 400 13px/22px var(--tc-serif);
+    white-space: pre-wrap;
+}
+
+.tc-chat-ticket-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+    padding-top: 6px;
+    border-top: 1px dashed color-mix(in srgb, var(--tc-line) 72%, transparent);
+    font-size: 10.5px;
+    color: var(--tc-muted);
+}
+
+.tc-chat-ticket-foot em {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--tc-accent);
+}

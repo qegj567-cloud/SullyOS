@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 330" fill="none" aria-hidden="true">
+                <!-- 复古拱门花窗与星月藤蔓 -->
+                <path d="M22 254 Q92 222 154 246 T282 214" stroke="#ffffff" stroke-opacity="0.82" stroke-width="1.6"/>
+                <path d="M14 266 Q88 234 150 258 T288 228" stroke="#64829c" stroke-opacity="0.2" stroke-width="1"/>
+                <!-- 外拱框 -->
+                <path d="M46 284 V142 A104 104 0 0 1 254 142 V284" stroke="#64829c" stroke-opacity="0.38" stroke-width="1.3" fill="#fffdf9" fill-opacity="0.62"/>
+                <path d="M56 284 V144 A94 94 0 0 1 244 144 V284" stroke="#bfa080" stroke-opacity="0.48" stroke-width="1" stroke-dasharray="3 2.5"/>
+                <!-- 拱门花藤 -->
+                <path d="M62 126 Q74 96 102 74 M238 126 Q226 96 198 74" stroke="#64829c" stroke-opacity="0.42" stroke-width="1.1" stroke-linecap="round"/>
+                <circle cx="76" cy="100" r="2.2" fill="#bfa080" fill-opacity="0.55"/>
+                <circle cx="224" cy="100" r="2.2" fill="#bfa080" fill-opacity="0.55"/>
+                <circle cx="90" cy="84" r="1.6" fill="#64829c" fill-opacity="0.45"/>
+                <circle cx="210" cy="84" r="1.6" fill="#64829c" fill-opacity="0.45"/>
+                <!-- 窗棂 -->
+                <line x1="150" y1="50" x2="150" y2="254" stroke="#64829c" stroke-opacity="0.16" stroke-width="1"/>
+                <line x1="56" y1="156" x2="244" y2="156" stroke="#64829c" stroke-opacity="0.16" stroke-width="1"/>
+                <!-- 星月与雪花星芒 -->
+                <path d="M188 88 A17 17 0 1 0 205 107 A13 13 0 1 1 188 88 Z" fill="#bfa080" fill-opacity="0.42" stroke="#64829c" stroke-opacity="0.6" stroke-width="1"/>
+                <path d="M104 86 L106.2 92.8 L113 95 L106.2 97.2 L104 104 L101.8 97.2 L95 95 L101.8 92.8 Z" fill="#64829c" fill-opacity="0.48"/>
+                <path d="M126 118 L127.5 122.5 L132 124 L127.5 125.5 L126 130 L124.5 125.5 L120 124 L124.5 122.5 Z" fill="#bfa080" fill-opacity="0.6"/>
+                <circle cx="176" cy="130" r="1.6" fill="#64829c" fill-opacity="0.45"/>
+                <!-- 细雨 -->
+                <line x1="92" y1="168" x2="84" y2="190" stroke="#64829c" stroke-opacity="0.28" stroke-width="1" stroke-linecap="round"/>
+                <line x1="208" y1="170" x2="200" y2="192" stroke="#64829c" stroke-opacity="0.28" stroke-width="1" stroke-linecap="round"/>
+                <!-- 暖意地面 -->
+                <ellipse cx="150" cy="284" rx="82" ry="9" fill="#bfa080" fill-opacity="0.2"/>
+                <line x1="56" y1="284" x2="244" y2="284" stroke="#64829c" stroke-opacity="0.35" stroke-width="1.1" stroke-linecap="round"/>
+                <!-- 门边两把伞 -->
+                <path d="M128 188 C114 218, 110 246, 115 262 C122 264, 130 262, 135 258 C135 238, 132 212, 128 188 Z" fill="#64829c" fill-opacity="0.24" stroke="#64829c" stroke-opacity="0.78" stroke-width="1.3" stroke-linejoin="round"/>
+                <path d="M128 180 L120 278 C119 285, 112 285, 112 279" stroke="#64829c" stroke-opacity="0.86" stroke-width="1.4" stroke-linecap="round"/>
+                <path d="M170 194 C162 222, 162 248, 168 264 C175 265, 183 263, 188 258 C184 238, 177 214, 170 194 Z" fill="#bfa080" fill-opacity="0.28" stroke="#7d6552" stroke-opacity="0.78" stroke-width="1.3" stroke-linejoin="round"/>
+                <path d="M170 186 L177 278 C178 285, 185 285, 185 279" stroke="#7d6552" stroke-opacity="0.86" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>

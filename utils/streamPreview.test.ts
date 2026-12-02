@@ -10,6 +10,9 @@ import type { Message } from '../types';
 // 只展示控制标记前的安全正文。最终渲染仍由 applyAssistantPostProcessing 负责。
 
 describe('computeStreamPreviewBubbles', () => {
+    it('多行胶囊的未完成正文也保持封存',()=>{
+        expect(computeStreamPreviewBubbles('聊点别的\n[[ACTION:CONTRACT | 胶囊 | 信 | 2099-01-01 |\n第二行信文')).toEqual(['聊点别的']);
+    });
     it('无换行的当前尾句也实时展示', () => {
         expect(computeStreamPreviewBubbles('今天天气真好')).toEqual(['今天天气真好']);
     });
