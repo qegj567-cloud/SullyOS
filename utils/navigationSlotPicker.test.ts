@@ -100,7 +100,7 @@ it('does not reopen input when parent callbacks change, and Escape uses the late
   const props={slot:0,characters:[],onSelect:vi.fn(),onClose:first};
   await act(async () => root.render(React.createElement(NavigationSlotPicker,props)));
   const input=host.querySelector('input')!; await act(async () => input.focus()); await search('聊天');
-  await click('收起键盘');
+  await press(input,'Enter');
   expect(document.activeElement).toBe(host.querySelector('[role=dialog]')); expect(input.value).toBe('聊天');
   await act(async () => root.render(React.createElement(NavigationSlotPicker,{...props,onClose:latest})));
   expect(document.activeElement).not.toBe(input); expect(input.value).toBe('聊天');
@@ -133,7 +133,7 @@ it('keeps reverse Tab inside the dialog from its initial non-editable focus', as
   await act(async () => root.render(React.createElement(NavigationSlotPicker,{slot:0,characters:[],onSelect:vi.fn(),onClose:vi.fn()})));
   const dialog=host.querySelector('[role=dialog]')!;
   await press(dialog,'Tab',{shiftKey:true});
-  expect(document.activeElement?.textContent).toBe('取消');
+  expect(document.activeElement?.textContent).toBe('清空槽位');
 });
 
 it('does not restore an editable opener and reopen its keyboard on close', async () => {

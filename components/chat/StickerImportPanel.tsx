@@ -16,6 +16,7 @@ import {
     type StickerFiles,
 } from '../../utils/emojiLibrary';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import Switch from '../os/Switch';
 
 type Draft = ImportSticker & { hash: string; size: number; compact?: { blob: Blob; hash: string }; error?: string; done?: boolean; savedName?: string; savedHash?: string };
 const createFolder = '__new_sticker_folder__';
@@ -395,7 +396,7 @@ export default function StickerImportPanel({
             </> : <>
             <label className="st-check">
                 <span>压缩较大的静态图片</span>
-                <input type="checkbox" checked={compress} disabled={busy || rows.some(r => r.done)} onChange={e => setCompress(e.target.checked)} />
+                <Switch aria-label="压缩较大的静态图片" checked={compress} disabled={busy || rows.some(r => r.done)} onChange={setCompress} />
             </label>
             <p>省空间模式会缩小较大的静态照片和 PNG，保留透明背景。动图和从糯米机导出的 ZIP 会保留原文件。</p>
             {!rows.length && !busy && (

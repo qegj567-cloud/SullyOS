@@ -1,6 +1,6 @@
 import { trackEvent } from '../utils/analytics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BookOpenText, CaretRight, ChatsCircle, ClockCounterClockwise, Compass, Lightning, MagnifyingGlass, Paperclip, PaperPlaneTilt, Smiley, SquaresFour, X } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowUpRight, BookOpenText, CaretRight, ChatsCircle, ClockCounterClockwise, Compass, NotePencil, Lightning, MagnifyingGlass, Paperclip, PaperPlaneTilt, Smiley, SquaresFour, X } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { askSullyHelpDesk, automaticScope, helpDeskCatalog, helpTopicLabel, isAvailableHelpScope, type buildHelpDeskKnowledge, type HelpDeskScope } from '../utils/sullyHelpDesk';
 import { appendHelpRecord, CONSULTATION_IDLE_MS, currentConsultation, HELP_HISTORY_LIMIT, HELP_QUESTION_LIMIT, loadHelpHistory, newConsultation, recordConsultation, rememberConsultation, sameHelpThread, type HelpRecord, type HelpConsultation } from '../utils/sullyHelpHistory';
@@ -234,7 +234,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
             <button type="button" disabled={busy || !ready} aria-pressed={panel === 'history'} onClick={() => setPanel(panel === 'history' ? null : 'history')}>
                 <ClockCounterClockwise /> 最近咨询
             </button>
-            <button type="button" disabled={busy || !ready} onClick={() => startNew(true)}>新咨询</button>
+            <button type="button" disabled={busy || !ready} onClick={() => startNew(true)}><NotePencil /> 新咨询</button>
         </div>
         {panel ? <div className="s11-scroll s11-sheet">
             <h2>{panel === 'catalog' ? '功能目录' : '最近咨询'}</h2>
@@ -313,7 +313,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
                 </div>
                 <p className="s11-disclosure">{!configured ? '生成前请在设置中配置对话 API' : last?.role === 'user'
                     ? '点闪电回复时，你的 API 会收到相关对话、附件、手册和' + (scope.category === 'community' ? '社区规则。' : '设置摘要。')
-                    : 'Enter 或纸飞机发送 · Shift + Enter 换行 · 闪电回复'}{(pendingImages || attachment?.kind === 'image') && (os.apiConfig.visionApi?.enabled ? ' 图片由独立识图 API 读取。' : ' 图片需要支持识图的对话模型。')}</p>
+                    : '点闪电让 11 号回复'}{(pendingImages || attachment?.kind === 'image') && (os.apiConfig.visionApi?.enabled ? ' 图片由独立识图 API 读取。' : ' 图片需要支持识图的对话模型。')}</p>
             </form>
         </>}
     </section>;

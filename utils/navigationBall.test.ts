@@ -109,6 +109,19 @@ it('clamps dragging and restored position to safe bounds, saves only on release 
   vi.mocked(host.getBoundingClientRect).mockReturnValue({ width: 180, height: 180, left: 0, top: 0 } as DOMRect);
   await act(async () => resize()); expect(panel.style.maxHeight).toBe('112px'); expect(panel.style.overflowY).toBe('auto');
 });
+it('外壳挂载时还没排版（0×0）：等尺寸正常后仍在右下角，不被夹到左上；尺寸临时变小后恢复原位', async () => {
+  vi.mocked(host.getBoundingClientRect).mockReturnValue({ width: 0, height: 0, left: 0, top: 0 } as DOMRect);
+  await render(React.createElement(DraggableNavigationBall, { onBack: vi.fn(), onHome: vi.fn(), onApi: vi.fn(), onShortcut: vi.fn(), onConfigure: vi.fn() }));
+  const wrapper = host.querySelector('.navigation-ball') as HTMLElement;
+  vi.mocked(host.getBoundingClientRect).mockReturnValue({ width: 320, height: 600, left: 0, top: 0 } as DOMRect);
+  await act(async () => resize());
+  expect(wrapper.style.left).toBe('264px'); expect(wrapper.style.top).toBe('460px');
+  vi.mocked(host.getBoundingClientRect).mockReturnValue({ width: 320, height: 200, left: 0, top: 0 } as DOMRect);
+  await act(async () => resize());
+  vi.mocked(host.getBoundingClientRect).mockReturnValue({ width: 320, height: 600, left: 0, top: 0 } as DOMRect);
+  await act(async () => resize());
+  expect(wrapper.style.left).toBe('264px'); expect(wrapper.style.top).toBe('460px');
+});
 it('opens API directly, migrates and persists four slots including Settings and rejects hidden/invalid entries', async () => {
   const apiFocus = vi.fn(), navigationFocus = vi.fn();
   function FocusTargets() {

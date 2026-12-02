@@ -68,7 +68,7 @@ it('defaults to the entry character, supports switching and explicit apply to al
   await click('测试应用');await click('立即应用');
   expect(mocks.update).toHaveBeenLastCalledWith('b',{thinkingChainStyle:'echo'});
   mocks.update.mockClear();await click('测试应用');
-  await act(async()=>Simulate.change(host.querySelector('[role=dialog] input[type=checkbox]')!,{target:{checked:true}} as any));
+  await act(async()=>host.querySelector<HTMLButtonElement>('[role=dialog] [role=checkbox]')!.click());
   await click('立即应用');expect(mocks.update).toHaveBeenCalledTimes(2);
   expect(host.textContent).toContain('已应用到全部 2 个角色');
  }finally{await act(async()=>root.unmount());}

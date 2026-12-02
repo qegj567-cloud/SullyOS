@@ -332,7 +332,7 @@ const FAQApp: React.FC = () => {
     return (
         <div className="h-full w-full bg-slate-50 flex flex-col font-light">
             {/* Header */}
-            <div className="bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--safe-top)' }}>
+            <div className="bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center px-4 py-3">
                     <div className="flex items-center gap-2 w-full">
                         <button onClick={handleBack} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">

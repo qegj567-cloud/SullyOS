@@ -70,8 +70,10 @@ export default function AmsgOverview({ connected, active, enabled, cronEnabled, 
   }), [connected, enabled, worker, push, cronEnabled, instantEnabled, instantCapabilityBlocked, cloudGenOn.join(), cloudGenNotify, cloudGenSupport, characters, mcpServers]);
   const focusSwitch = (id: string) => {
     const target = document.getElementById(id);
+    // 云端生成那几行的 id 在开关外面那层壳上
+    const control = target?.matches('[role="switch"]') ? target : target?.querySelector<HTMLElement>('[role="switch"]');
     target?.scrollIntoView?.({ block: 'nearest' });
-    target?.focus({ preventScroll: true });
+    control?.focus({ preventScroll: true });
   };
   // 红叉按原因去对应的开关或页面；其余按这一行自己的设置位置。
   const selectCapability = ({ id, cause }: AmsgCapabilityRow) => {

@@ -49,7 +49,7 @@ export function LibraryView({ novels, categories, characters, onOpen, onAdd, onD
             </article>; })}
         </div>
         {pages > 1 && <div className="vrl-pagination"><button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>上一页</button><span>{currentPage + 1} / {pages}</span><button disabled={currentPage === pages - 1} onClick={() => setPage(currentPage + 1)}>下一页</button></div>}
-        <details className="vrl-readers"><summary>谁来读这些书 <span>角色阅读偏好</span></summary><p>选择分类后，新归入的书也会自动进入 ta 的阅读范围。</p><input aria-label="查找阅读角色" placeholder="查找角色" value={readerQuery} onChange={e => setReaderQuery(e.target.value)}/><div className="vrl-reader-list">{readers.map(c => <button key={c.id} onClick={() => onPreference(c)}><span>{c.name}</span><small>{readingPreferenceLabel(c)} ›</small></button>)}{!readers.length && <p>没有找到角色。</p>}</div></details>
+        <details className="vrl-readers"><summary>谁来读这些书 <span>角色阅读偏好</span></summary><p>选择分类后，新归入的书也会自动进入 TA 的阅读范围。</p><input aria-label="查找阅读角色" placeholder="查找角色" value={readerQuery} onChange={e => setReaderQuery(e.target.value)}/><div className="vrl-reader-list">{readers.map(c => <button key={c.id} onClick={() => onPreference(c)}><span>{c.name}</span><small>{readingPreferenceLabel(c)} ›</small></button>)}{!readers.length && <p>没有找到角色。</p>}</div></details>
         {confirmDialog}
     </section>;
 }

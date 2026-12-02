@@ -372,7 +372,7 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
         const slotMeta = SLOTS.find(s => s.id === editing)!;
         const slotView = views.find(v => v.meta.id === editing);
         return (
-            <div className="fixed inset-0 z-[70] flex flex-col bg-black">
+            <div className="fixed inset-0 z-[70] flex flex-col bg-black" data-statusbar-tone="light">
                 <div className="flex items-center gap-2 px-4 pb-2 shrink-0 text-white"
                     style={{ background: 'linear-gradient(180deg,#241b3f 0%,#120d24 100%)', paddingTop: STUDIO_TOP }}>
                     <button onClick={() => setEditing(null)} className="p-1.5 -ml-1.5 rounded-full active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
@@ -397,7 +397,7 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
 
     // ── 展示柜主页 ──
     return (
-        <div className="fixed inset-0 z-[60] flex flex-col" style={{ background: 'linear-gradient(180deg, #241b3f 0%, #171130 55%, #120d24 100%)' }}>
+        <div className="fixed inset-0 z-[60] flex flex-col" data-statusbar-tone="light" style={{ background: 'linear-gradient(180deg, #241b3f 0%, #171130 55%, #120d24 100%)' }}>
             <StudioStyle />
             {/* 顶栏 */}
             <div className="shrink-0 px-5 pb-3" style={{ paddingTop: STUDIO_TOP }}>

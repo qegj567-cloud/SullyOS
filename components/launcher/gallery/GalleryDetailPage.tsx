@@ -17,16 +17,19 @@ const PAGE_BUTTON_DOT = 'w-7 h-7 rounded-full flex items-center justify-center b
 export function GalleryHeader({ title, icon, onBack, onClose }: {
     title: string;
     icon?: React.ReactNode;
-    onBack: () => void;
+    /** 不传就只留右上角关闭（一个面板只有一个出口）；系统返回手势照样退回组件库主页 */
+    onBack?: () => void;
     onClose: () => void;
 }) {
     return (
-        <div className="shrink-0 flex items-center gap-1 px-2 pt-1 pb-1">
-            <button type="button" aria-label="返回" onClick={onBack} className="w-11 h-11 flex items-center justify-center rounded-full active:opacity-60">
-                <CaretLeft className="w-[22px] h-[22px]" weight="bold" />
-            </button>
+        <div className={`shrink-0 flex items-center gap-1 pt-1 pb-1 ${onBack ? 'px-2' : 'pl-5 pr-2'}`}>
+            {onBack && (
+                <button type="button" aria-label="返回" onClick={onBack} className="w-11 h-11 flex items-center justify-center rounded-full active:opacity-60">
+                    <CaretLeft className="w-[22px] h-[22px]" weight="bold" />
+                </button>
+            )}
             {icon}
-            <span className="flex-1 min-w-0 truncate text-[17px] font-semibold ml-1.5">{title}</span>
+            <span className={`flex-1 min-w-0 truncate text-[17px] font-semibold ${onBack ? 'ml-1.5' : ''}`}>{title}</span>
             <GalleryCloseButton onClose={onClose} />
         </div>
     );

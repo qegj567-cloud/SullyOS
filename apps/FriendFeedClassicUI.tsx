@@ -1,8 +1,9 @@
 import {friendPostImages,friendPostMediaCount} from '../utils/friendFeedImages';
 import React, {useState} from 'react';
-import {ArrowLeft, ChatCircle, DotsThree, GearSix, PlusCircle, Trash, UserCircle} from '@phosphor-icons/react';
+import {ChatCircle, DotsThree, GearSix, PlusCircle, Trash, UserCircle} from '@phosphor-icons/react';
 import type {CharacterProfile, UserProfile} from '../types';
 import type {FriendPost} from '../utils/friendFeed';
+import BackButton from '../components/os/BackButton';
 import FriendFeedAvatar from './FriendFeedAvatar';
 import FriendFeedImages from './FriendFeedImages';
 import {FriendFeedCoverLayer} from './FriendFeedCover';
@@ -12,7 +13,7 @@ type Theme = 'island' | 'moments' | 'insta' | 'journal';
 
 export function ClassicHeader({theme, onBack, onSettings, onProfile, onHome, notifications, backLabel}: {notifications?: React.ReactNode; theme: Theme; onBack: () => void; onSettings: () => void; onProfile: () => void; onHome: () => void; backLabel?: string}) {
     return <header className={`ff-classic-header ff-${theme}-header`}>
-        <div className="ff-header-leading"><button aria-label={backLabel || '返回桌面或小手机'} onClick={onBack}><ArrowLeft size={22}/></button>{notifications}</div>
+        <div className="ff-header-leading"><BackButton aria-label={backLabel || '返回桌面或小手机'} onClick={onBack}/>{notifications}</div>
         <h1><button className="ff-feed-title" aria-label="朋友动态" title="返回首页；在首页再次点击刷新" onClick={onHome}>{theme === 'island' ? '岛上来信' : theme === 'moments' ? (IS_IOS_PACKAGE ? '好友动态' : '朋友圈') : theme === 'insta' ? 'Instants' : 'SIDE B'}</button></h1>
         <div className="ff-header-trailing"><button aria-label="哔哔设置" onClick={onSettings}><GearSix size={21}/></button>
         <button aria-label="我的主页" onClick={onProfile}><UserCircle size={24}/></button></div>
@@ -64,7 +65,7 @@ export function ClassicPost({theme, post, index, user, characters, onProfile, on
         {theme === 'journal' && <div className="ff-editorial-index"><span>{String(index + 1).padStart(2, '0')}</span><small>{media ? 'PHOTO DIARY' : 'FIELD NOTES'}</small></div>}
         <header className="ff-classic-byline"><button onClick={() => onProfile(post.authorId,post.accountId)} aria-label={`查看${name}的主页`}><FriendFeedAvatar name={name} avatar={avatar}/></button>
             <div><button onClick={() => onProfile(post.authorId,post.accountId)}><strong>{name}</strong></button><time dateTime={new Date(post.createdAt).toISOString()}>{time}</time></div>
-            {onDelete&&<details className="ff-post-menu"><summary aria-label="动态操作"><DotsThree size={22}/></summary><button aria-label={`删除动态：${post.text.slice(0, 12)}`} onClick={onDelete}><Trash size={15}/>删除动态</button></details>}
+            {onDelete&&<details className="ff-post-menu"><summary aria-label="动态操作"><DotsThree size={22}/></summary><button aria-label={`删除动态：${post.text.slice(0, 12)}`} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');onDelete();}}><Trash size={15}/>删除动态</button></details>}
         </header>
         <div className="ff-classic-content">
             {theme === 'insta' && media}

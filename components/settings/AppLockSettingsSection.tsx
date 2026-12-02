@@ -2,18 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { INSTALLED_APPS } from '../../constants';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import Switch from '../os/Switch';
+import Checkbox from '../os/Checkbox';
 import { appLockTargetLabel, listLockableApps, readAppLockSettings, useAppLocks, writeAppLockSettings, type AppLockSettings } from '../../utils/appLock';
 import { releaseAllAppLocksByUser } from '../../utils/appLockActions';
 import { trackAppLockReleaseAll } from '../../utils/appLockAnalytics';
 
-const Switch: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (next: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
-    <label className={`flex items-center justify-between gap-3 ${disabled ? 'opacity-40 pointer-events-none' : 'cursor-pointer'}`}>
+const SwitchRow: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (next: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
+    <div className={`flex items-center justify-between gap-3 ${disabled ? 'opacity-40' : ''}`}>
         <span className="text-sm text-slate-600">{label}</span>
-        <span className="relative inline-flex items-center shrink-0">
-            <input type="checkbox" aria-label={label} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} className="sr-only peer" />
-            <span className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-slate-500"></span>
-        </span>
-    </label>
+        <Switch aria-label={label} checked={checked} disabled={disabled} onChange={onChange} />
+    </div>
 );
 
 const formatMinutesLeft = (ms: number) => {
@@ -84,8 +83,8 @@ export default function AppLockSettingsSection() {
                         const on = settings.apps.includes(app.id);
                         return (
                             <button key={app.id} type="button" aria-pressed={on} onClick={() => toggleApp(app.id)}
-                                className={`min-h-11 px-3 rounded-xl border flex items-center gap-2 text-left text-sm min-w-0 touch-manipulation transition-colors ${on ? 'bg-slate-100 border-slate-400 text-slate-700' : 'bg-white border-slate-200 text-slate-500'}`}>
-                                <span className={`w-4 h-4 shrink-0 rounded-[5px] border flex items-center justify-center text-[10px] leading-none ${on ? 'bg-slate-500 border-slate-500 text-white' : 'border-slate-300'}`}>{on ? '✓' : ''}</span>
+                                className={`min-h-11 px-3 rounded-xl border flex items-center gap-2 text-left text-sm min-w-0 touch-manipulation transition-colors ${on ? 'bg-primary/5 border-primary text-slate-700' : 'bg-white border-slate-200 text-slate-500'}`}>
+                                <Checkbox checked={on} />
                                 <span className="truncate">{app.name}</span>
                             </button>
                         );
@@ -94,10 +93,10 @@ export default function AppLockSettingsSection() {
             </div>
 
             <div className="border-t border-slate-100 pt-3 space-y-3">
-                <Switch label="联系人聊天窗口" checked={settings.chat} onChange={chat => save({ chat })} />
+                <SwitchRow label="联系人聊天窗口" checked={settings.chat} onChange={chat => save({ chat })} />
                 <div className="pl-3 space-y-3">
-                    <Switch label="同时拦电话" checked={settings.chatAlsoCall} disabled={!settings.chat} onChange={chatAlsoCall => save({ chatAlsoCall })} />
-                    <Switch label="同时拦见面" checked={settings.chatAlsoDate} disabled={!settings.chat} onChange={chatAlsoDate => save({ chatAlsoDate })} />
+                    <SwitchRow label="同时拦电话" checked={settings.chatAlsoCall} disabled={!settings.chat} onChange={chatAlsoCall => save({ chatAlsoCall })} />
+                    <SwitchRow label="同时拦见面" checked={settings.chatAlsoDate} disabled={!settings.chat} onChange={chatAlsoDate => save({ chatAlsoDate })} />
                 </div>
             </div>
 

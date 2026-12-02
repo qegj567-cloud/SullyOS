@@ -751,7 +751,8 @@ describe('设置面板的启用开关落盘', () => {
   const toggleHandler = modal.match(/const handleToggleEnabled[\s\S]*?\n  \};/)?.[0] ?? '';
 
   it('开关接的是会写库的 handler，不是裸 setEnabled', () => {
-    expect(modal).toMatch(/onClick=\{handleToggleEnabled\}/);
+    // 开关是全站 Switch，回调挂在 onChange 上。
+    expect(modal).toMatch(/onChange=\{handleToggleEnabled\}/);
     expect(modal).not.toMatch(/onClick=\{\(\) => setEnabled\(!enabled\)\}/);
   });
 
@@ -760,7 +761,7 @@ describe('设置面板的启用开关落盘', () => {
     expect(toggleHandler).toMatch(/onSave\(/);
   });
 
-  it('只有「开」就地落盘，「关」留给「关闭 2.0」按钮先取消远端任务', () => {
+  it('只有「开」就地落盘，「关」留给底部「确认关闭」按钮先取消远端任务', () => {
     // 就地写 enabled:false 的话，该角色在远端的任务没人取消，会变成面板看不见、
     // 却照样到点触发的幽灵任务。
     expect(toggleHandler).toMatch(/if \(turningOn\)[\s\S]*?onSave\(/);

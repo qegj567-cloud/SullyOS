@@ -5,6 +5,7 @@ import { createAmsgConnectionCode, parseAmsgConnectionCode, verifyAmsgConnection
 import { discoverAmsgBackends, type ExistingAmsgBackend } from '../../utils/cfProvision';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { focusSettingsBackIfNeeded } from './SettingsDetailPage';
+import { AmsgIcon } from './AmsgArtwork';
 
 export interface AmsgDiscoveryRequest { token: string; scriptName: string; }
 
@@ -134,7 +135,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
       </div>}
       {recovering && <button type="button" className="amsg-text-button" disabled={busy} onClick={() => { setRecovering(false); setPreview(null); setDiscoveryOpen(true); setFocusTarget('results'); }}>返回查找结果</button>}
       </div>}
-      {!recovering && <details ref={discovery} className="amsg-disclosure" open={discoveryOpen} onToggle={event => setDiscoveryOpen(event.currentTarget.open)}><summary>{intent === 'redeploy' ? '查找要重新部署的后台' : automaticDiscovery ? '查找已有部署' : '只记得 Cloudflare Token？查找已有部署'}</summary>
+      {!recovering && <details ref={discovery} className="amsg-disclosure amsg-details" open={discoveryOpen} onToggle={event => setDiscoveryOpen(event.currentTarget.open)}><summary>{intent === 'redeploy' ? '查找要重新部署的后台' : automaticDiscovery ? '查找已有部署' : '只记得 Cloudflare Token？查找已有部署'}<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
         {found?.length ? <div ref={resultsRef} tabIndex={-1} className="amsg-discovery-actions" aria-label="已有后台的下一步">
           <h4>找到 {found.length} 个已有后台</h4>
           {found.length > 1 && <label>选择后台<select aria-label="选择已有后台" disabled={busy || !!pendingRedeploy} value={selectedAccount} onChange={event => setSelectedAccount(event.target.value)}><option value="">请选择账号</option>{found.map(item => <option key={item.account.id} value={item.account.id}>{item.account.name} · {item.scriptName}</option>)}</select></label>}
@@ -179,7 +180,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
         {discoveryError && <p role="alert" className="amsg-form-error">{discoveryError}</p>}
         {warnings.map(warning => <p key={warning} role="status">{warning}</p>)}
       </details>}
-      {intent === 'connect' && (!found?.length || recovering) && <details className="amsg-disclosure"><summary>原设备不在身边，或已经导入备份</summary><p>个人备份导出时需勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。如果没带上，可回原设备复制连接码。只凭 Token 和地址无法恢复旧密钥；没有连接码、原设备或带连接的备份时，可选择重新部署。</p>{onRestoreBackup && <button type="button" className="amsg-button-secondary" disabled={busy} onClick={onRestoreBackup}>从备份恢复</button>}<p>「迁入独立用户」会保留目的地的后台连接，不接续来源任务。</p></details>}
+      {intent === 'connect' && (!found?.length || recovering) && <details className="amsg-disclosure amsg-details"><summary>原设备不在身边，或已经导入备份<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><p>个人备份导出时需勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。如果没带上，可回原设备复制连接码。只凭 Token 和地址无法恢复旧密钥；没有连接码、原设备或带连接的备份时，可选择重新部署。</p>{onRestoreBackup && <button type="button" className="amsg-button-secondary" disabled={busy} onClick={onRestoreBackup}>从备份恢复</button>}<p>「迁入独立用户」会保留目的地的后台连接，不接续来源任务。</p></details>}
     </div>}
     {error && <p role="alert" className="amsg-form-error">{error}</p>}
     {notice && <p role="status" className="amsg-form-notice">{notice}</p>}

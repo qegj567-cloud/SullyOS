@@ -32,9 +32,9 @@
 
 /* 顶栏沿用系统状态区、会话切换、用量和闪电按钮。 */
 .sully-chat-root .sully-chat-header {
-    min-height: max(calc(228 * var(--halo-v)), calc(var(--safe-top, 0px) + 54px)) !important;
-    padding: max(var(--safe-top, 0px), calc(55 * var(--halo-v))) 3.65% calc(26 * var(--halo-v));
-    padding-top: max(var(--safe-top, 0px), calc(55 * var(--halo-v))) !important;
+    min-height: max(calc(228 * var(--halo-v)), calc(var(--chrome-top, var(--safe-top, 0px)) + 54px)) !important;
+    padding: max(var(--chrome-top, var(--safe-top, 0px)), calc(55 * var(--halo-v))) 3.65% calc(26 * var(--halo-v));
+    padding-top: max(var(--chrome-top, var(--safe-top, 0px)), calc(55 * var(--halo-v))) !important;
     background: transparent !important;
     border: 0; box-shadow: none; backdrop-filter: none;
 }

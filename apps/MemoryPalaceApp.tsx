@@ -20,6 +20,8 @@ import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm } from '../utils/mem
 import { useFirstUseGuideStep, GUIDE_SULLY_ID } from '../utils/firstUseGuide';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
+import BackButton from '../components/os/BackButton';
+import Switch from '../components/os/Switch';
 import {
     MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_LABELS, getRoomLabel,
     MemoryNodeDB, AnticipationDB, MemoryLinkDB, EventBoxDB,
@@ -75,9 +77,10 @@ import {
 
 const PixelHomeView = React.lazy(() => import('./pixelHome/PixelHomeView'));
 
+// 两个页签共用同一套浅色样式，pixel 只决定哪一页是选中态（像素家园的顶栏也跟着用浅色）
 function CharacterHomePages({pixel=false,onChange}:{pixel?:boolean;onChange:(page:'palace'|'pixelHome')=>void}) {
-    return <nav aria-label="角色房间页面" style={{display:'flex',gap:4,padding:4,margin:'12px 0',borderRadius:14,background:pixel?'#1e293b':'#f3f0fa'}}>
-        {([{id:'palace',label:'记忆房间'},{id:'pixelHome',label:'像素家园'}] as const).map(page=><button key={page.id} type="button" aria-pressed={(page.id==='pixelHome')===pixel} onClick={()=>onChange(page.id)} style={{flex:1,padding:'10px 8px',border:0,borderRadius:10,fontSize:12,fontWeight:600,cursor:'pointer',background:(page.id==='pixelHome')===pixel?(pixel?'#475569':'#fff'):'transparent',color:pixel?'#e2e8f0':'#715588'}}>{page.label}</button>)}
+    return <nav aria-label="角色房间页面" style={{display:'flex',gap:4,padding:4,margin:'12px 0',borderRadius:14,background:'#f3f0fa'}}>
+        {([{id:'palace',label:'记忆房间'},{id:'pixelHome',label:'像素家园'}] as const).map(page=><button key={page.id} type="button" aria-pressed={(page.id==='pixelHome')===pixel} onClick={()=>onChange(page.id)} style={{flex:1,padding:'10px 8px',border:0,borderRadius:10,fontSize:12,fontWeight:600,cursor:'pointer',background:(page.id==='pixelHome')===pixel?'#fff':'transparent',color:'#715588'}}>{page.label}</button>)}
     </nav>;
 }
 
@@ -167,11 +170,13 @@ type LinkedMemoryUI = {
 // ─── 房间图标映射 ─────────────────────────────────────
 
 /**
- * 顶部安全区 padding：用项目统一的 --safe-top（含刘海/灵动岛高度与 standalone PWA 回退），
+ * 顶部安全区 padding：用 --chrome-top（安全区 + SullyOS 状态栏，状态栏隐藏时自动收回成安全区），
  * 再加 16px 呼吸间距，并保证至少 40px，避免状态栏遮挡按钮。
  * 各视图的最外层滚动容器（自带背景）直接套这个 paddingTop，让背景顺着填到刘海下方。
  */
-const SAFE_PAD_TOP: React.CSSProperties['paddingTop'] = 'max(40px, calc(var(--safe-top) + 16px))';
+const SAFE_PAD_TOP: React.CSSProperties['paddingTop'] = 'max(40px, calc(var(--chrome-top) + 16px))';
+// 宫殿各层（含像素家园顶栏）的返回键统一用全站 BackButton，颜色沿用原来的灰色文字返回
+const MP_BACK_CLS = 'text-slate-500';
 
 /** 房间图标：用纯线条 SVG 代替 emoji，用 currentColor 跟随房间主题色 */
 const RoomIcon: React.FC<{ room: MemoryRoom; size?: number; style?: React.CSSProperties }> = ({ room, size = 20, style }) => {
@@ -1356,7 +1361,7 @@ export default function MemoryPalaceApp() {
             setAllBoxes(boxes);
             loadStats();
         } catch (e: any) {
-            alert(`复活失败：${e?.message || e}`);
+            addToast(`复活失败：${e?.message || e}`, 'error');
         }
     };
 
@@ -1388,7 +1393,7 @@ export default function MemoryPalaceApp() {
             setAllBoxes(boxes);
             cancelEditBoxMeta();
         } catch (e: any) {
-            alert(`保存失败：${e?.message || e}`);
+            addToast(`保存失败：${e?.message || e}`, 'error');
         } finally {
             setSavingBox(false);
         }
@@ -1506,7 +1511,7 @@ export default function MemoryPalaceApp() {
             }
             loadStats();
         } catch (e: any) {
-            alert(`移出失败：${e?.message || e}`);
+            addToast(`移出失败：${e?.message || e}`, 'error');
         }
     };
 
@@ -2800,19 +2805,7 @@ export default function MemoryPalaceApp() {
                 />
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, position: 'relative', zIndex: 1 }}>
-                    <div
-                        onClick={closeApp}
-                        style={{
-                            fontSize: 12, color: '#7c3aed', cursor: 'pointer',
-                            padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 6,
-                            borderRadius: 999, background: 'rgba(124,58,237,0.08)',
-                            border: '1px solid rgba(124,58,237,0.15)', fontWeight: 600,
-                            letterSpacing: '0.04em',
-                        }}
-                    >
-                        <Icon name="arrow-left" size={11} />
-                        <span>退出</span>
-                    </div>
+                    <BackButton onClick={closeApp} aria-label="退出记忆宫殿" className={MP_BACK_CLS} />
                     <div
                         onClick={() => setView('globalSettings')}
                         title="记忆宫殿全局配置（API 等）"
@@ -2905,7 +2898,7 @@ export default function MemoryPalaceApp() {
                         记忆宫殿
                     </div>
                     <div style={{ fontSize: 12, color: '#8b5cf6', opacity: 0.8, letterSpacing: '0.04em' }}>
-                        选择一个角色 · 开启 Ta 的七房间思维空间
+                        选择一个角色 · 开启 TA 的七房间思维空间
                     </div>
                 </div>
 
@@ -3369,7 +3362,7 @@ export default function MemoryPalaceApp() {
     // The pixel home keeps its existing per-character IndexedDB records. Opening
     // it does not require enabling memory extraction or changing the active owner.
     if (view === 'pixelHome' && char) {
-        return <React.Suspense fallback={<div role="status" className="h-full grid place-items-center bg-slate-900 text-slate-200">正在打开像素家园…</div>}>
+        return <React.Suspense fallback={<div role="status" className="h-full grid place-items-center bg-slate-900 text-slate-200" data-statusbar-tone="light">正在打开像素家园…</div>}>
             <PixelHomeView key={char.id} charId={char.id} charName={char.name} charAvatar={char.avatar} userName={userProfile?.name || '用户'} onBack={()=>setView('palace')} navigation={<CharacterHomePages pixel onChange={setView}/>} />
         </React.Suspense>;
     }
@@ -3381,11 +3374,8 @@ export default function MemoryPalaceApp() {
     if (char && !char.memoryPalaceEnabled && view !== 'globalSettings') {
         return (
             <div style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
-                <div
-                    onClick={() => setView('picker')}
-                    style={{ fontSize: 13, color: '#6b7280', cursor: 'pointer', marginBottom: 16, padding: '4px 0' }}
-                >
-                    ← 返回
+                <div style={{ marginBottom: 8 }}>
+                    <BackButton onClick={() => setView('picker')} aria-label="返回选择角色" className={MP_BACK_CLS} />
                 </div>
                 <CharacterHomePages onChange={setView} />
                 <div style={{ textAlign: 'center', color: '#9ca3af' }}>
@@ -3571,15 +3561,12 @@ export default function MemoryPalaceApp() {
         const isGlobal = view === 'globalSettings';
         const guideSetup = isGlobal && guideStep === 1;
         const backTarget: 'palace' | 'picker' = isGlobal ? 'picker' : 'palace';
-        const backLabel = isGlobal ? '← 返回选择角色' : '← 返回宫殿';
+        const backLabel = isGlobal ? '返回选择角色' : '返回宫殿';
         return (
             <div data-guide={guideSetup ? 'memory-apis' : undefined} style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: guideSetup ? 16 : SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
                 {!guideSetup && <>
-                <div
-                    onClick={() => setView(backTarget)}
-                    style={{ fontSize: 13, color: '#6b7280', cursor: 'pointer', marginBottom: 16 }}
-                >
-                    {backLabel}
+                <div style={{ marginBottom: 8 }}>
+                    <BackButton onClick={() => setView(backTarget)} aria-label={backLabel} className={MP_BACK_CLS} />
                 </div>
 
                 <div style={{ textAlign: 'center', marginBottom: 20 }}>
@@ -3600,8 +3587,8 @@ export default function MemoryPalaceApp() {
 
                 {!guideSetup && <div style={{ padding: 16, marginBottom: 16, borderRadius: 12, background: '#f5f3ff' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600 }}>
-                        <input type="checkbox" checked={memoryPalaceConfig.relativeTimeAnnotations === true}
-                            onChange={e => updateMemoryPalaceConfig({ relativeTimeAnnotations: e.target.checked })} />
+                        <Switch size="sm" checked={memoryPalaceConfig.relativeTimeAnnotations === true}
+                            onChange={next => updateMemoryPalaceConfig({ relativeTimeAnnotations: next })} />
                         相对时间补注
                     </label>
                     <p style={{ fontSize: 12, lineHeight: 1.7, margin: '8px 0 0', color: '#6b7280' }}>
@@ -3900,11 +3887,10 @@ export default function MemoryPalaceApp() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
                         {/* 启用开关 */}
                         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                            <input
-                                type="checkbox"
+                            <Switch
+                                size="sm"
                                 checked={rrEnabled}
-                                onChange={e => {
-                                    const nextEnabled = e.target.checked;
+                                onChange={nextEnabled => {
                                     setRrEnabled(nextEnabled);
                                     scheduleRerankSave(
                                         { enabled: nextEnabled, url: rrUrl, key: rrKey, model: rrModel, topN: rrTopN },
@@ -3912,7 +3898,6 @@ export default function MemoryPalaceApp() {
                                         true,
                                     );
                                 }}
-                                style={{ accentColor: '#0369a1' }}
                             />
                             <span style={{ fontSize: 12, fontWeight: 600, color: '#0369a1' }}>
                                 启用 Rerank 通道
@@ -5382,15 +5367,8 @@ export default function MemoryPalaceApp() {
                 {/* 标题 + 返回 + 设置 */}
                 <div style={{ textAlign: 'center', marginBottom: 20, position: 'relative' }}>
                     {/* 返回（到选角界面）按钮 */}
-                    <div
-                        onClick={() => setView('picker')}
-                        style={{
-                            position: 'absolute', left: 0, top: 0,
-                            fontSize: 13, color: '#6b7280', cursor: 'pointer',
-                            padding: '4px 0',
-                        }}
-                    >
-                        ← 返回
+                    <div style={{ position: 'absolute', left: 0, top: -4 }}>
+                        <BackButton onClick={() => setView('picker')} aria-label="返回选择角色" className={MP_BACK_CLS} />
                     </div>
                     {/* 设置齿轮 */}
                     <div
@@ -5928,12 +5906,7 @@ export default function MemoryPalaceApp() {
                 style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <div
-                        onClick={() => { resetSelectionState(false); setView('palace'); }}
-                        style={{ fontSize: 13, color: '#6b7280', cursor: 'pointer' }}
-                    >
-                        ← 返回宫殿
-                    </div>
+                    <BackButton onClick={() => { resetSelectionState(false); setView('palace'); }} aria-label="返回宫殿" className={MP_BACK_CLS} />
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span style={{ fontSize: 12, color: '#9ca3af' }}>{allNodes.length} 条记忆</span>
                         {allNodes.length > 0 && (
@@ -6045,12 +6018,7 @@ export default function MemoryPalaceApp() {
                 style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <div
-                        onClick={() => { setView('palace'); }}
-                        style={{ fontSize: 13, color: '#6b7280', cursor: 'pointer' }}
-                    >
-                        ← 返回宫殿
-                    </div>
+                    <BackButton onClick={() => { setView('palace'); }} aria-label="返回宫殿" className={MP_BACK_CLS} />
                     <div style={{ fontSize: 12, color: '#9ca3af' }}>{allBoxes.length} 个事件盒</div>
                 </div>
 
@@ -6352,12 +6320,7 @@ export default function MemoryPalaceApp() {
                 style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <div
-                        onClick={() => { setView('palace'); setSelectedRoom(null); resetSelectionState(false); }}
-                        style={{ fontSize: 13, color: '#6b7280', cursor: 'pointer' }}
-                    >
-                        ← 返回宫殿
-                    </div>
+                    <BackButton onClick={() => { setView('palace'); setSelectedRoom(null); resetSelectionState(false); }} aria-label="返回宫殿" className={MP_BACK_CLS} />
                     {roomNodes.length > 0 && (
                         <div
                             onClick={() => resetSelectionState(!selectMode)}
@@ -6434,12 +6397,11 @@ export default function MemoryPalaceApp() {
                 style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <div
+                    <BackButton
                         onClick={() => { setView(prevView); setSelectedNode(null); setEditing(false); }}
-                        style={{ fontSize: 13, color: '#6b7280', cursor: 'pointer' }}
-                    >
-                        ← 返回 {prevView === 'palace' ? '记忆宫殿' : prevView === 'all' ? '全部记忆' : prevView === 'boxes' ? '事件盒' : getRoomLabel(selectedRoom || selectedNode.room, userProfile?.name)}
-                    </div>
+                        aria-label={`返回${prevView === 'palace' ? '记忆宫殿' : prevView === 'all' ? '全部记忆' : prevView === 'boxes' ? '事件盒' : getRoomLabel(selectedRoom || selectedNode.room, userProfile?.name)}`}
+                        className={MP_BACK_CLS}
+                    />
                     {!editing && (
                         <div
                             onClick={() => setEditing(true)}
@@ -6756,7 +6718,7 @@ export default function MemoryPalaceApp() {
                                                             setLinkedMemories(prev => prev.filter(l => l.id !== id));
                                                         }
                                                     } else if (isSummary) {
-                                                        alert('整合回忆是事件盒的压缩产物，不能单独解除；若要重建请删除事件盒所有成员。');
+                                                        addToast('整合回忆是事件盒的压缩产物，不能单独解除；若要重建请删除事件盒所有成员。', 'info');
                                                     } else {
                                                         const confirmed = await requestConfirm({
                                                             title: '移出事件盒？',

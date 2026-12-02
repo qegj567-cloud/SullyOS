@@ -57,8 +57,8 @@ export interface DiveBuff {
 }
 
 export const BUFF_META: Record<BuffType, { label: string; icon: string; description: string }> = {
-  empathy: { label: '共情', icon: '💗', description: '你认真倾听了ta的记忆' },
-  trust:   { label: '信任', icon: '🤝', description: '你尊重了ta的边界' },
+  empathy: { label: '共情', icon: '💗', description: '你认真倾听了TA的记忆' },
+  trust:   { label: '信任', icon: '🤝', description: '你尊重了TA的边界' },
   insight: { label: '洞察', icon: '🔍', description: '你发现了隐藏的细节' },
   bond:    { label: '羁绊', icon: '✨', description: '你们一起重温了珍贵的回忆' },
 };

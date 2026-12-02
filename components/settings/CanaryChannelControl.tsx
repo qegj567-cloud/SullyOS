@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Switch from '../os/Switch';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -190,18 +191,13 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
                 </>)}
             </div>
             {inCanary && (
-                <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <input
-                        type="checkbox"
-                        checked={!dotHidden}
-                        onChange={(event) => {
-                            const hidden = !event.target.checked;
-                            writeCanaryDotHidden(hidden);
-                            setDotHidden(hidden);
-                        }}
-                    />
-                    右下角显示 canary 黄点
-                </label>
+                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                    <span>右下角显示 canary 黄点</span>
+                    <Switch size="sm" aria-label="右下角显示 canary 黄点" checked={!dotHidden} onChange={next => {
+                        writeCanaryDotHidden(!next);
+                        setDotHidden(!next);
+                    }} />
+                </div>
             )}
             <div role="status" aria-live="polite" aria-atomic="true" className="max-w-xs text-center text-sm text-slate-700 dark:text-slate-200">
                 {leaveStage && <>

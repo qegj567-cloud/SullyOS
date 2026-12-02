@@ -3,6 +3,7 @@
  * 作用域、可用选择器和校验在 utils/launcherWidgetCss.ts。
  */
 import React, { useMemo, useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
@@ -27,6 +28,7 @@ export function LauncherWidgetCssEditor() {
     // 在 Modal 里，确认框要挂到 body 上（docs/destructive-confirmations.md）
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const validation = useMemo(() => validateLauncherWidgetCss(draft), [draft]);
+    const [selectorsOpen, setSelectorsOpen] = useState(false);
 
     const save = async () => {
         const renderability = runCssRenderabilityCheck(draft, validation);
@@ -73,17 +75,28 @@ export function LauncherWidgetCssEditor() {
             {!validation.isValid && (
                 <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">{validation.errors[0]}</div>
             )}
-            <details className="text-[11px] text-[#6b5d4d]">
-                <summary className="cursor-pointer font-bold">可用选择器</summary>
-                <div className="mt-2 space-y-2">
-                    {LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS.map(group => (
-                        <div key={group.label}>
-                            <div className="font-semibold">{group.label}</div>
-                            <div className="mt-0.5 font-mono text-[10px] leading-4 break-all opacity-80">{group.selectors.join('  ')}</div>
-                        </div>
-                    ))}
-                </div>
-            </details>
+            {/* 自己画的折叠行，不用原生 details 的小三角；选择器拆成一个个小块，换行时不会挤成一团 */}
+            <div className="rounded-2xl bg-[#f6f2ec] text-[11px] text-[#6b5d4d]">
+                <button type="button" aria-expanded={selectorsOpen} onClick={() => setSelectorsOpen(open => !open)}
+                    className="flex min-h-[44px] w-full items-center justify-between px-3 font-bold">
+                    可用选择器
+                    <CaretDown weight="bold" className={`h-3.5 w-3.5 transition-transform ${selectorsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                </button>
+                {selectorsOpen && (
+                    <div className="space-y-3 px-3 pb-3">
+                        {LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS.map(group => (
+                            <div key={group.label}>
+                                <div className="font-semibold">{group.label}</div>
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                    {group.selectors.map(selector => (
+                                        <code key={selector} className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] leading-4 break-all">{selector}</code>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
             <div className="flex gap-2">
                 <button type="button" onClick={() => void clear()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-[#8a7a66]">清空</button>
                 <button

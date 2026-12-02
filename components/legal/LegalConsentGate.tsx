@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { acceptLegalConsent, type LegalDocId } from '../../utils/legalConsent';
 import LegalDocumentPage, { LEGAL_DOC_TITLES } from './LegalDocumentPage';
+import Checkbox from '../os/Checkbox';
 
 const DocLink: React.FC<{ doc: LegalDocId; onOpen: (doc: LegalDocId) => void }> = ({ doc, onOpen }) => (
-    <button type="button" onClick={() => onOpen(doc)} className="font-medium text-indigo-600 underline underline-offset-2 dark:text-indigo-300">
-        《{LEGAL_DOC_TITLES[doc]}》
+    // 书名号自带半格空白，下划线只画在标题文字下面，不然看着像链接前多了个空格
+    <button type="button" onClick={() => onOpen(doc)} className="font-medium text-primary">
+        《<span className="underline underline-offset-2">{LEGAL_DOC_TITLES[doc]}</span>》
     </button>
 );
 
@@ -37,20 +39,17 @@ const LegalConsentGate: React.FC<{ needed: boolean; children: React.ReactNode }>
                 </p>
 
                 <div className="mt-auto pt-10">
-                    <label className="flex cursor-pointer items-start gap-3 text-sm leading-6">
-                        <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={e => setChecked(e.target.checked)}
-                            className="mt-1 h-4 w-4 shrink-0 accent-indigo-600"
-                        />
-                        <span>我已年满 18 周岁，并已阅读并同意《用户协议》和《隐私政策》</span>
-                    </label>
+                    <Checkbox
+                        checked={checked}
+                        onChange={setChecked}
+                        className="items-start gap-3 text-sm leading-6 [&>span:first-child]:mt-1"
+                        label="我已年满 18 周岁，并已阅读并同意《用户协议》和《隐私政策》"
+                    />
                     <button
                         type="button"
                         disabled={!checked}
                         onClick={() => { acceptLegalConsent(); setPending(false); }}
-                        className="mt-5 w-full rounded-2xl bg-indigo-600 py-3.5 text-sm font-bold text-white transition active:scale-[.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
+                        className="mt-5 w-full rounded-2xl bg-primary py-3.5 text-sm font-bold text-white transition active:scale-[.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
                     >
                         同意并继续
                     </button>

@@ -145,7 +145,8 @@ const VersionInfo: React.FC = () => {
             )}
             <CanaryChannelControl unlocked={available} />
             <AndroidUpdateControl />
-            <div className="mt-3 w-full max-w-md text-xs text-slate-500">
+            {/* 三项诊断收进一张卡片，用分隔线隔开，间距一致 */}
+            <div className="mt-3 w-full max-w-md rounded-2xl border border-slate-100 bg-white px-4 text-xs text-slate-500 divide-y divide-slate-100">
                 <SystemErrorDiagnosticDetails />
                 <DatabaseDiagnosticDetails />
                 <StartupDiagnosticDetails />

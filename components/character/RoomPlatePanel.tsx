@@ -57,9 +57,9 @@ function tagIcon(tag?: string): React.ReactNode {
 
 /** 区块之间的小装饰分隔 */
 const SectionDivider: React.FC = () => (
-    <div className="flex items-center justify-center gap-2 py-1 text-violet-200">
+    <div className="flex items-center justify-center gap-2 py-1 text-primary/30">
         <Sparkle size={10} weight="fill" />
-        <Sparkle size={14} weight="fill" className="text-violet-300" />
+        <Sparkle size={14} weight="fill" className="text-primary/50" />
         <Sparkle size={10} weight="fill" />
     </div>
 );
@@ -217,7 +217,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
     if (loading) {
         return (
             <div className="flex items-center justify-center h-40">
-                <div className="w-8 h-8 border-4 border-violet-100 border-t-violet-400 rounded-full animate-spin"></div>
+                <div className="w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
             </div>
         );
     }
@@ -227,13 +227,13 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
     return (
         <div className="space-y-4 animate-fade-in pb-10">
             {/* 顶部说明卡 */}
-            <div className="relative overflow-hidden bg-gradient-to-br from-white via-violet-50/70 to-purple-100/50 p-5 rounded-3xl border border-violet-100/80 shadow-[0_10px_35px_-18px_rgba(139,92,246,0.45)]">
-                <Feather size={72} weight="duotone" className="absolute -right-3 -bottom-4 text-violet-200/50 rotate-12 pointer-events-none" />
-                <div className="text-[10px] text-violet-300 uppercase tracking-[0.25em] font-bold">Resident Knowledge</div>
+            <div className="relative overflow-hidden bg-gradient-to-br from-white via-primary/5 to-primary/5 p-5 rounded-3xl border border-primary/15 shadow-[0_10px_35px_-18px_rgba(15,23,42,0.18)]">
+                <Feather size={72} weight="duotone" className="absolute -right-3 -bottom-4 text-primary/15 rotate-12 pointer-events-none" />
+                <div className="text-[10px] text-primary/50 uppercase tracking-[0.25em] font-bold">Resident Knowledge</div>
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed relative z-10">
                     门牌是角色从相处中自己蒸馏出的常驻认知——事件盒封存、认知消化时自动整理，每轮对话都在场。
                 </p>
-                <p className="text-xs text-violet-400/90 mt-1.5 relative z-10">蒸馏的条目可以在这里改写或删除。</p>
+                <p className="text-xs text-primary/65 mt-1.5 relative z-10">蒸馏的条目可以在这里改写或删除。</p>
             </div>
 
             {notice && (
@@ -244,10 +244,10 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
             )}
 
             {totalEntries === 0 && (
-                <div className="text-center py-12 bg-gradient-to-b from-white to-violet-50/50 rounded-3xl border border-dashed border-violet-200">
-                    <Sparkle size={28} weight="duotone" className="mx-auto text-violet-300 mb-3" />
+                <div className="text-center py-12 bg-gradient-to-b from-white to-primary/5 rounded-3xl border border-dashed border-primary/30">
+                    <Sparkle size={28} weight="duotone" className="mx-auto text-primary/50 mb-3" />
                     <p className="text-sm text-slate-400">门牌还是空的</p>
-                    <p className="text-xs text-slate-300 mt-2 max-w-xs mx-auto leading-relaxed">
+                    <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto leading-relaxed">
                         继续相处：事件盒被压缩/封存、或触发一次认知消化后，角色会自己把沉淀下来的认知写上门牌。
                     </p>
                 </div>
@@ -261,20 +261,20 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                 return (
                     <React.Fragment key={room}>
                         {roomIdx > 0 && totalEntries > 0 && <SectionDivider />}
-                        <div className="bg-gradient-to-b from-white to-violet-50/40 rounded-3xl p-5 border border-violet-100/80 shadow-[0_8px_30px_-16px_rgba(139,92,246,0.35)]">
+                        <div className="bg-gradient-to-b from-white to-primary/5 rounded-3xl p-5 border border-primary/15 shadow-[0_8px_30px_-16px_rgba(15,23,42,0.14)]">
                             {/* 区块头：圆形徽章 + 标题 + 容量 */}
                             <div className="flex items-center gap-3 mb-1">
-                                <div className="shrink-0 w-11 h-11 rounded-full bg-gradient-to-br from-violet-100 to-purple-200/80 border border-white shadow-inner flex items-center justify-center text-violet-500">
+                                <div className="shrink-0 w-11 h-11 rounded-full bg-gradient-to-br from-primary/10 to-primary/15 border border-white shadow-inner flex items-center justify-center text-primary">
                                     {ROOM_ICON[room]}
                                 </div>
                                 <div className="min-w-0 flex-1">
                                     <h3 className="text-[15px] font-bold text-slate-700 flex items-center gap-1.5">
                                         {title}
-                                        <Sparkle size={11} weight="fill" className="text-violet-300" />
+                                        <Sparkle size={11} weight="fill" className="text-primary/50" />
                                     </h3>
                                     <p className="text-[10px] text-slate-400 truncate">{ROOM_HINT[room]}</p>
                                 </div>
-                                <span className="shrink-0 text-[11px] font-bold text-violet-300">{entries.length}/{PLATE_ENTRY_CAPS[room]}</span>
+                                <span className="shrink-0 text-[11px] font-bold text-primary/50">{entries.length}/{PLATE_ENTRY_CAPS[room]}</span>
                             </div>
 
                             {entries.length === 0 ? (
@@ -282,7 +282,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                             ) : (
                                 <ul className="space-y-2.5 mt-4">
                                     {entries.map((e: PlateEntry) => (
-                                        <li key={e.id} className="bg-white/80 rounded-2xl border border-violet-100/70 shadow-sm">
+                                        <li key={e.id} className="bg-white/80 rounded-2xl border border-primary/15 shadow-sm">
                                             {editing?.room === room && editing.entryId === e.id ? (
                                                 /* 编辑态：羽毛笔 + 取消/保存 */
                                                 <div className="p-3">
@@ -291,20 +291,20 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                                         onChange={ev => setEditing({ ...editing, draft: ev.target.value })}
                                                         autoFocus
                                                         rows={2}
-                                                        className="w-full bg-white border-2 border-violet-200 rounded-xl px-3 py-2 text-sm text-slate-700 resize-none focus:ring-2 focus:ring-violet-200 focus:border-violet-300 focus:outline-none"
+                                                        className="w-full bg-white border-2 border-primary/30 rounded-xl px-3 py-2 text-sm text-slate-700 resize-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 focus:outline-none"
                                                     />
                                                     <div className="flex items-center justify-between mt-2">
-                                                        <Feather size={16} weight="duotone" className="text-violet-300 ml-1" />
+                                                        <Feather size={16} weight="duotone" className="text-primary/50 ml-1" />
                                                         <div className="flex gap-2">
-                                                            <button onClick={() => setEditing(null)} className="text-xs font-bold text-slate-400 px-4 py-1.5 rounded-xl bg-violet-50 border border-violet-100">取消</button>
-                                                            <button onClick={commitEdit} className="text-xs font-bold text-white px-5 py-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-purple-500 shadow-md shadow-violet-200">保存</button>
+                                                            <button onClick={() => setEditing(null)} className="text-xs font-bold text-slate-400 px-4 py-1.5 rounded-xl bg-primary/5 border border-primary/20">取消</button>
+                                                            <button onClick={commitEdit} className="text-xs font-bold text-white px-5 py-1.5 rounded-xl bg-gradient-to-r from-primary to-primary shadow-md shadow-primary/20">保存</button>
                                                         </div>
                                                     </div>
                                                 </div>
                                             ) : (
                                                 <div className="flex items-start gap-2.5 p-3">
                                                     {/* 条目图标（按 tag 匹配） */}
-                                                    <div className="shrink-0 w-8 h-8 rounded-full bg-violet-50 border border-violet-100/80 flex items-center justify-center text-violet-400 mt-0.5">
+                                                    <div className="shrink-0 w-8 h-8 rounded-full bg-primary/5 border border-primary/15 flex items-center justify-center text-primary/70 mt-0.5">
                                                         {tagIcon(e.tag)}
                                                     </div>
                                                     <div className="min-w-0 flex-1">
@@ -315,19 +315,19 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                                         >
                                                             {e.text}
                                                         </p>
-                                                        <p className="text-[10px] text-violet-300/90 mt-1">
+                                                        <p className="text-[10px] text-primary/45 mt-1">
                                                             {fmtDate(e.firstLearnedAt)} · 得知{e.sourceCount > 1 ? ` · 印证 ${e.sourceCount} 次` : ''}
                                                         </p>
                                                     </div>
                                                     <div className="shrink-0 flex flex-col items-end gap-1.5">
                                                         {e.tag && (
-                                                            <span className="text-[10px] text-violet-500 bg-violet-50 border border-violet-100 rounded-full px-2.5 py-0.5 whitespace-nowrap">
+                                                            <span className="text-[10px] text-primary bg-primary/5 border border-primary/20 rounded-full px-2.5 py-0.5 whitespace-nowrap">
                                                                 {e.tag}
                                                             </span>
                                                         )}
                                                         <button
                                                             onClick={() => setMenuEntryId(menuEntryId === e.id ? null : e.id)}
-                                                            className="text-violet-300 hover:text-violet-500 p-0.5"
+                                                            className="text-primary/50 hover:text-primary p-0.5"
                                                             title="更多操作"
                                                         >
                                                             <DotsThree size={18} weight="bold" />
@@ -340,7 +340,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                                 <div className="flex justify-end gap-2 px-3 pb-3 -mt-1 animate-fade-in">
                                                     <button
                                                         onClick={() => { setMenuEntryId(null); setEditing({ room, entryId: e.id, draft: e.text }); }}
-                                                        className="flex items-center gap-1 text-[11px] font-bold text-violet-500 bg-violet-50 border border-violet-100 rounded-xl px-3 py-1.5"
+                                                        className="flex items-center gap-1 text-[11px] font-bold text-primary bg-primary/5 border border-primary/20 rounded-xl px-3 py-1.5"
                                                     >
                                                         <PencilSimple size={12} weight="bold" /> 改写
                                                     </button>

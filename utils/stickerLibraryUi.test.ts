@@ -158,19 +158,19 @@ it('imports files and a downloaded ZIP through the manager controls and only rep
         await pick('.zip,application/zip', [downloaded!]);
         expect(await DB.getEmojis()).toEqual(before);
         await click('角色分配');
-        const roleGroup = document.querySelector<HTMLInputElement>('.st-check input')!;
-        expect(roleGroup.checked).toBe(false);
+        const roleGroup = document.querySelector<HTMLButtonElement>('.st-check [role=checkbox]')!;
+        expect(roleGroup.getAttribute('aria-checked')).toBe('false');
         await act(async () => {
             roleGroup.click();
         });
-        await wait(() => expect(roleGroup.checked).toBe(true));
+        await wait(() => expect(roleGroup.getAttribute('aria-checked')).toBe('true'));
         expect((await DB.getEmojiCategories())[0].allowedCharacterIds).toEqual(['test']);
         await click('选择角色角色私密名称');
         expect(document.querySelectorAll('.st-picker-list button')).toHaveLength(30);
         await click('按分组筛选 · 全部角色');
         await click('最后一个分组');
         await click('角色私密名称最后一个分组');
-        expect(roleGroup.checked).toBe(false);
+        expect(roleGroup.getAttribute('aria-checked')).toBe('false');
         expect(document.body.textContent).toContain('另一个模型');
         expect(vision).not.toHaveBeenCalled();
         await click('表情库');
@@ -259,4 +259,12 @@ it('imports files and a downloaded ZIP through the manager controls and only rep
         act(() => root.unmount());
         host.remove();
     }
+});
+
+it('always reserves the status line so a save notice does not push the list under the next tap', async () => {
+    // jsdom 不算布局，只能钉住样式：状态行空着也要占高度，不能只在有字时才撑开
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${process.cwd()}/components/chat/StickerLibrary.css`, 'utf8');
+    expect(css).not.toMatch(/\.st-status:not\(:empty\)/);
+    expect(css).toMatch(/\.st-status\s*\{[^}]*min-height:/);
 });

@@ -39,5 +39,8 @@ export async function readBuiltinAppearance(id: string, currentTheme: OSTheme): 
     Promise.all(Object.entries(preset.theme.launcherWidgets || {}).map(async ([slot, url]) => [slot, await image(url)])),
     Promise.all(Object.entries(preset.customIcons || {}).map(async ([app, url]) => [app, await image(url)])),
   ]);
-  return { ...preset, theme: { ...currentTheme, ...preset.theme, wallpaper, launcherWidgets: Object.fromEntries(widgets) }, customIcons: Object.fromEntries(icons) };
+  // 内置主题的 dsq 是它自带的那张图，要摆上桌面。本机的 launcherImageVisible 迁移后恒为 false，
+  // 叠加时不覆盖它，方图迁移就会当成「用户关掉的方图」丢掉这张图（utils/launcherSquareImageMigration.ts）。
+  const imageVisible = preset.theme.launcherWidgets?.dsq ? { launcherImageVisible: true } : {};
+  return { ...preset, theme: { ...currentTheme, ...preset.theme, ...imageVisible, wallpaper, launcherWidgets: Object.fromEntries(widgets) }, customIcons: Object.fromEntries(icons) };
 }

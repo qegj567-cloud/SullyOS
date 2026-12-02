@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '../os/Modal';
+import Switch from '../os/Switch';
+import { confirmButtonClass } from '../os/ConfirmDialog';
 import SettingsDetailPage from '../settings/SettingsDetailPage';
 import {
   type AmsgPacingSettings,
@@ -55,19 +57,6 @@ const Field: React.FC<{ label: string; hint: string; children: React.ReactNode; 
     <p className="amsg-pacing-hint">{hint}</p>
     {warning ? <p className="amsg-pacing-warning">{warning}</p> : null}
   </div>
-);
-
-const Toggle: React.FC<{ label: string; on: boolean; onClick: () => void }> = ({ label, on, onClick }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-label={label}
-    aria-checked={on}
-    onClick={onClick}
-    className="amsg-overview-switch"
-  >
-    <span />
-  </button>
 );
 
 const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
@@ -128,11 +117,12 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
       onClose={() => { if (!fullPage || !saving) onClose(); }}
       footer={(
         <>
-          <button onClick={onClose} disabled={fullPage && saving} className="amsg-pacing-action amsg-pacing-back flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform">
+          {/* 按钮尺寸跟 ConfirmDialog 一档（px-4 py-2 / text-sm），颜色跟主题色走。 */}
+          <button onClick={onClose} disabled={fullPage && saving} className="flex-1 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition-transform disabled:opacity-50">
             返回角色设置
           </button>
-          <button onClick={() => void handleSave()} disabled={saving} className="amsg-pacing-action amsg-pacing-save flex-1 py-3 bg-fuchsia-500 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50">
-            {saving ? '保存中...' : '保存'}
+          <button onClick={() => void handleSave()} disabled={saving} className={`flex-1 ${confirmButtonClass('info')}`}>
+            {saving ? '保存中…' : '保存'}
           </button>
         </>
       )}
@@ -206,7 +196,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           <div className="amsg-pacing-permission">
             <div className="amsg-pacing-row">
               <span>允许每天／每周重复</span>
-              <Toggle label="允许每天／每周重复" on={allowRecurring} onClick={() => setAllowRecurring(!allowRecurring)} />
+              <Switch size="sm" aria-label="允许每天／每周重复" checked={allowRecurring} onChange={next => setAllowRecurring(next)} />
             </div>
             <p className="amsg-pacing-hint">关闭时，TA 只能安排一次性的消息。</p>
               {willCancelRecurring ? (
@@ -219,7 +209,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           <div className="amsg-pacing-permission">
             <div className="amsg-pacing-row">
               <span>允许到点必发</span>
-              <Toggle label="允许到点必发" on={allowForce} onClick={() => setAllowForce(!allowForce)} />
+              <Switch size="sm" aria-label="允许到点必发" checked={allowForce} onChange={next => setAllowForce(next)} />
             </div>
             <p className="amsg-pacing-hint">开启后，约好的消息到点照发；关闭时，TA 会结合聊天决定是否开口。</p>
           </div>

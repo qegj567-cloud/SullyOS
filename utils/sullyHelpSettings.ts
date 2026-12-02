@@ -34,7 +34,6 @@ function launcherWidgetSummary(theme: OSTheme) {
     const removedIds = Array.isArray(theme.launcherRemovedWidgets) ? theme.launcherRemovedWidgets.filter((id): id is string => typeof id === 'string') : [];
     const removed = [...new Set([
         ...(theme.launcherMusicVisible === false ? [BUILTIN_WIDGET_KINDS.music.name] : []),
-        ...(theme.launcherImageVisible === false ? [BUILTIN_WIDGET_KINDS.image.name] : []),
         // 只认内置种类表里的名字，存储里的其他字符串不原样带出去
         ...removedIds.map(id => widgetKindDef(BUILTIN_WIDGET_KINDS, id)?.name).filter((name): name is string => !!name),
     ])];

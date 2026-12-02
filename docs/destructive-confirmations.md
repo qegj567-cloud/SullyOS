@@ -11,7 +11,7 @@
 | 常规 App 主页面 / 列表 | `useConfirmDialog()` + `<ConfirmDialog />` | 基于 [`hooks/useConfirmDialog.tsx`](../hooks/useConfirmDialog.tsx) 与 [`components/os/ConfirmDialog.tsx`](../components/os/ConfirmDialog.tsx)。保留 `.bg-white.text-slate-800.rounded-2xl` 显式亮底深字契约以隔离外层主题继承；打开时通过 `useLocalBackHandler` 占用 `120` 优先级拦截返回键；支持连续两步链式确认（先清 `resolverRef` 与 `pending` 再 `resolve`）；卸载时自动按 `false` 结算。 |
 | `<Modal>` 或原生 `<dialog>` 内的弹窗 | `useConfirmDialog({ portal: true, zIndex? })` | [`components/os/Modal.tsx`](../components/os/Modal.tsx) 的 `animate-slide-up` 与局部浮层会制造 `transform` 包含块，传 `portal: true` 挂载到 `document.body`；若确认触发时页面已存在打开的原生 `<dialog>`（如聊天角色名片 `ChatCharacterProfile`），[`components/os/ConfirmDialog.tsx`](../components/os/ConfirmDialog.tsx) 会自动外包一层透明 `<dialog data-sully-confirm-top-layer>` 进入浏览器 Top Layer，同时阻断合成事件冒泡与 `Escape` 键穿透。若宿主本身是高 `z-index` 全屏活动浮层（如 `z-[9997]` 档位），需传入更高的 `zIndex`（如 `10010`）。 |
 | Chat / GroupChat 舞台外边界 | 非 Portal 的 `useConfirmDialog()` 放在 `.sully-chat-root` 外 | 为满足 [聊天装扮契约](./chat-decoration.md) 并兼容家园手机预览裁切，`<ConfirmDialog />` 需挂载在 `.sully-chat-root` 外侧且同处视口根容器内。 |
-| 装扮 / 美化浮动面板 | `<BeautyConfirmDialog />` | [`components/share/BeautyConfirmDialog.tsx`](../components/share/BeautyConfirmDialog.tsx) 使用原生 `<dialog>.showModal()` 进入浏览器顶层（Top Layer），可直接越过面板 `transform` 与最高 `z-index`（如手账外观编辑器）。 |
+| 装扮 / 美化浮动面板 | `<BeautyConfirmDialog />` | [`components/share/BeautyConfirmDialog.tsx`](../components/share/BeautyConfirmDialog.tsx) 使用原生 `<dialog>.showModal()` 进入浏览器顶层（Top Layer），可直接越过面板 `transform` 与最高 `z-index`（如手账外观编辑器）。外观与 `ConfirmDialog` 一致：两者共用 [`ConfirmDialog.tsx`](../components/os/ConfirmDialog.tsx) 导出的 `ConfirmDialogCard` 与按钮样式，`danger` 走红色警示档，其余走主题色档。 |
 | 紧凑工具条 / `.friend-feed` / 独立 JS 模块 | 行内两步确认或原生 `<dialog>.showModal()` | 在小浮层、底部动作条、受独立按钮样式重置影响的页面（`.friend-feed`）以及原生 DOM 面板（如 `apps/room3d/editor.js` 的 `confirmWithDialog`、`petSystem.js`）中使用，避免全屏遮罩冲突。 |
 
 ## 二、必须加二次确认的范围
@@ -30,7 +30,7 @@
 - **彼方钓鱼集市（[`apps/vrWorld/FishingMarketOverlay.tsx`](../apps/vrWorld/FishingMarketOverlay.tsx)）**：
   - **1–2★ 无节日帽的普通/罕见鱼**：直接按行情卖出（`needsSaleConfirm === false`），因为单次钓鱼后高频清理低星普通鱼，逐条弹窗会打断游玩节奏；`>= 3★`、稀有（`rare`/`epic`/`relic`）、佩戴万圣节帽子、时空遗物类以及 0 金币`放生`、`把这只送给 ta` 均保留二次确认。
   - **委托板`撤下并存档`**：是将委托收入`往期便笺`而非删除记录，属于无损归档，保持单击完成。
-- **界面失效急救按钮**：群聊/聊天装扮的 `#sully-safe-reset`、交换日记的 `#sully-journal-saved-style-rescue` 与悬浮球复位抢救用于在自定义样式/位置失效挡住界面时一键脱困，必须单击生效，不得加确认拦路。
+- **界面失效急救按钮**：群聊/聊天装扮的 `#sully-safe-reset`、交换日记的 `#sully-journal-saved-style-rescue` 与悬浮球复位抢救用于在自定义样式/位置失效挡住界面时一键脱困，必须单击生效，不得加确认拦路。设置「外观急救」里的「还原为初始外观」不属于这一类：它会清掉整套主题、壁纸和图标，不是界面被挡住时的脱困手段，所以先弹确认。
 - **可逆开关、「跟随全局」切换与退出登录**：如便利贴取消置顶、停用主动消息 2.0 开关、角色「跟随设置中的 API」/「恢复整体头像」、锁屏恢复「跟随桌面壁纸」、设置恢复默认代理地址、网易云退出登录、悬浮球位置/排障日志/提前结束单次模块，以及仅切换选中态、筛选条件或内置样式（内置水母/经典 PWA 图标互切、内置提示音与直链互切）的操作均保持单击直达。
 - **轻量化微调与自带撤销栈（Undo）的操作**：如删除单个印象标签、删除单行自定义请求头、清除临时情绪状态（buff）、恢复 3D 相纸默认文案，以及已接入整屋撤销栈的 3D 小屋整屋备份导入（`apps/room3d/editor.js` 的 `import`，可点撤销还原），保持单击流畅操作。
 - **默认桌面整理模式里的「删除」组件（[`apps/Launcher.tsx`](../apps/Launcher.tsx)）**：单击移除，因为组件随时能从组件库加回，默认组件还会回到原来的格子。照片组件里放了图时例外，先确认，图会跟着实例一起移除。删除自制模板、清空组件样式、在设置里移除照片组件的图、导入时替换同 id 模板都先确认，见 [`launcher-widgets.md`](./launcher-widgets.md)。

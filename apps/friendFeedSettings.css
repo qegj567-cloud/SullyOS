@@ -63,6 +63,7 @@
 .ff-consent input { accent-color: var(--ff-control-accent); width: 15px; height: 15px; }
 .friend-feed .friend-feed-profile-controls { margin: 12px 22px 16px; padding: 0; border-block: 1px solid var(--ff-line); font-size: 12px; }
 .ff-disclosure-body { padding: 4px 0 18px; }
+.friend-feed .ff-npc-prompt { border-top: 1px solid var(--ff-line); }
 .friend-feed .ff-disclosure-body > p, .friend-feed .ff-settings-section > p { font-size: 11px; line-height: 1.8; margin: 0 0 12px; }
 .friend-feed .ff-setting-field { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin: 12px 0; font-size: 12px; font-weight: 650; }
 .friend-feed .ff-setting-field :is(input,textarea) { box-sizing: border-box; width: 100%; border: 1px solid var(--ff-line); border-radius: var(--ff-control-radius); background: color-mix(in srgb, var(--ff-ink) 3%, var(--ff-paper)); color: var(--ff-ink); padding: 12px; font: inherit; font-weight: 400; line-height: 1.7; transition: border-color .16s ease; }
@@ -76,11 +77,12 @@
 .friend-feed .ff-toggle-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 16px; margin: 0; min-height: 64px; padding: 14px 0; font-size: 12px; cursor: pointer; }
 .ff-toggle-row > span { min-width: 0; flex: 1; font-weight: 600; }
 .ff-toggle-row small { display: block; font-size: 10px; font-weight: 400; color: var(--ff-muted); margin-top: 5px; line-height: 1.7; }
-.friend-feed .ff-toggle-row input { appearance: none; -webkit-appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--ff-ink) 20%, var(--ff-paper)); cursor: pointer; transition: background .18s ease; }
-.ff-toggle-row input::before { content: ''; display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; margin: 3px; box-shadow: 0 1px 3px #0002; transition: transform .18s ease; }
-.friend-feed .ff-toggle-row input:checked { background: var(--ff-control-accent); }
-.ff-toggle-row input:checked::before { transform: translateX(14px); }
-.ff-toggle-row input:disabled { opacity: .45; cursor: default; }
+/* 关系页的「关注 / 知道是谁」和设置里的开关同一个样子，同页不混用勾选框 */
+.friend-feed :is(.ff-toggle-row, .ff-relation-edges) input { appearance: none; -webkit-appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--ff-ink) 20%, var(--ff-paper)); cursor: pointer; transition: background .18s ease; }
+:is(.ff-toggle-row, .ff-relation-edges) input::before { content: ''; display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; margin: 3px; box-shadow: 0 1px 3px #0002; transition: transform .18s ease; }
+.friend-feed :is(.ff-toggle-row, .ff-relation-edges) input:checked { background: var(--ff-control-accent); }
+:is(.ff-toggle-row, .ff-relation-edges) input:checked::before { transform: translateX(14px); }
+:is(.ff-toggle-row, .ff-relation-edges) input:disabled { opacity: .45; cursor: default; }
 .friend-feed .ff-follow-options { margin: 22px 0 0; padding: 0; border: 0; min-width: 0; }
 .ff-follow-options legend, .ff-sync-limit legend { font-size: 12px; font-weight: 650; }
 .friend-feed .ff-follow-options p { font-size: 11px; }
@@ -115,9 +117,8 @@
 .ff-preferences .friend-feed-font-options label:has(:focus-visible) { outline: 2px solid var(--ff-control-accent); outline-offset: 2px; }
 .friend-feed .ff-preferences .friend-feed-settings-hint { margin: -12px 0 0; font-size: 11px; line-height: 1.8; }
 .ff-preferences .ff-setting-field { margin: 0; }
+/* 设置页只让按钮栏吸底（页面长），按钮本身和发动态、写评论页同一套样式 */
 .friend-feed .ff-settings-page > .friend-feed-form-actions { position: sticky; bottom: 0; padding: 14px 0; background: var(--ff-paper); border-top: 1px solid var(--ff-line); z-index: 2; }
-.friend-feed .ff-settings-page > .friend-feed-form-actions .friend-feed-primary { border-radius: var(--ff-control-radius)!important; background: var(--ff-control-accent)!important; color: #fff!important; box-shadow: none; flex: 1; }
-.friend-feed .ff-settings-page > .friend-feed-form-actions > button:first-child { min-width: 68px; }
 .friend-feed-embedded .friend-feed-form.ff-settings-page { padding: 20px 16px 12px; }
 .friend-feed-embedded .friend-feed-profile-controls { margin-inline: 16px; }
 .friend-feed-embedded .ff-settings-intro h2 { font-size: 23px; }

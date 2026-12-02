@@ -140,7 +140,8 @@
         --safe-top: max(env(safe-area-inset-top, 0px), var(--standalone-safe-area-top, 0px));
         --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--standalone-safe-area-bottom, 0px));
         /* 全屏界面顶栏让开「安全区 + SullyOS 顶部状态栏(时间/电量, 约 1.5rem)」；背景仍铺满，只挪控件。 */
-        --chrome-top: calc(var(--safe-top) + 1.5rem);
+        /* --sully-top-banners：通话中／见面中横条显示时由 PhoneShell 写在根节点上，横条并进顶部预留区，App 顶栏跟着下移、不被横条盖住。 */
+        --chrome-top: calc(var(--safe-top) + 1.5rem + var(--sully-top-banners, 0px));
         --app-height: 100lvh;
         --keyboard-inset: 0px;
         --app-font: 'Quicksand', sans-serif;
@@ -182,12 +183,25 @@
          chrome-top 不再需要那 1.5rem 状态栏预留，退化成 safe-top，
          避免用 --chrome-top 让位的顶栏（交换日记/彼方/剧场等）顶部多留空白。 */
       html.sully-statusbar-hidden {
-        --chrome-top: var(--safe-top);
+        --chrome-top: calc(var(--safe-top) + var(--sully-top-banners, 0px));
       }
       /* 紧凑显示：时间/电量嵌入安全区左右两侧，App 顶栏从安全区底部开始。
          无刘海设备仍至少留 1.5rem 给时间栏；有灵动岛时不把按钮顶进遮挡区。 */
       html.sully-statusbar-compact {
-        --chrome-top: max(var(--safe-top), 1.5rem);
+        --chrome-top: calc(max(var(--safe-top), 1.5rem) + var(--sully-top-banners, 0px));
+      }
+      /* 深色／浅色顶栏声明：App 在当前显示的顶栏节点上标 data-statusbar-tone，SullyOS 状态栏字色跟着换（见 docs/ui-conventions.md「顶栏与状态栏」）。
+         只认前台 App 容器（PhoneShell 的 data-sully-foreground-app）里的声明：桌面组件、悬浮设置等别处挂着的 App 片段不该改状态栏。 */
+      /* 进了 App 桌面字色就没意义了（深色外观的白字落在 App 浅色顶栏上看不清），App 里默认深字；桌面仍跟桌面字色。
+         这条必须写在 light/dark 两条之前：优先级相同，靠先后让 App 自己的声明盖过它。 */
+      html:has([data-sully-foreground-app]:not([data-sully-foreground-app="launcher"])) {
+        --sully-statusbar-fg: #1f2937;
+      }
+      html:has([data-sully-foreground-app] [data-statusbar-tone="light"]) {
+        --sully-statusbar-fg: #fff;
+      }
+      html:has([data-sully-foreground-app] [data-statusbar-tone="dark"]) {
+        --sully-statusbar-fg: #1f2937;
       }
       /* 外壳本身可多画一段 home 安全区，但不能因此把根页面变成可拖动的滚动容器。 */
       html.ios-standalone {

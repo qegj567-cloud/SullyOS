@@ -1,4 +1,6 @@
-button[data-api-secret] { text-align: start; overflow-wrap: anywhere; }
+/* min-width: 0 让占位文字在 flex 行里能被截断，而不是把按钮撑出去 */
+button[data-api-secret] { text-align: start; overflow-wrap: anywhere; min-width: 0; }
+.api-secret-placeholder { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #94a3b8; font-family: var(--app-font), sans-serif; font-weight: 400; }
 .api-secret-dialog { position: fixed; inset: 0; margin: auto; width: min(22rem, 88vw); height: fit-content; max-height: 80dvh; overflow: auto; padding: 20px; border: 0; border-radius: 18px; color: #1e293b; background: white; color-scheme: light; }
 .api-secret-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .api-secret-dialog input { display: block; width: 100%; margin: 14px 0; padding: 10px; font-size: 16px; color: #1e293b; background: white; border: 1px solid #94a3b8; border-radius: 8px; }

@@ -155,6 +155,9 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
     );
 };
 
+/** 还没有今天的日程时，卡片下方说一句怎么才会有（开了「日程与情绪」的角色进私聊时自动生成） */
+const NO_SCHEDULE_HINT = '开启「日程与情绪」后，进私聊就会生成';
+
 interface ScheduleHomeWidgetProps {
     schedule: DailySchedule | null;
     character: CharacterProfile | null;
@@ -177,9 +180,8 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
     const avatarUrl = useBlobRefUrl(character?.avatar);
     const currentIdx = schedule ? getCurrentScheduleSlotIndex(schedule.slots, character) : -1;
     const currentSlot = currentIdx >= 0 ? schedule!.slots[currentIdx] : null;
-    const nextSlot = schedule && currentIdx < schedule.slots.length - 1
-        ? schedule.slots[currentIdx + 1]
-        : null;
+    // 卡片上列出接下来的两项；currentIdx 为 -1 表示还没到第一项，从第一项开始列
+    const upcoming = schedule ? schedule.slots.slice(currentIdx + 1, currentIdx + 3) : [];
 
     const palette = resolveScheduleDesktopPalette(
         theme.scheduleCardAppearance,
@@ -257,13 +259,14 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                     {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
                                 </span>
                             </div>
-                            {nextSlot && (
-                                <div className="sully-schedule-description text-[10.5px] mt-0.5 truncate" style={{ color: '#a89878' }}>
-                                    → {nextSlot.startTime} {nextSlot.emoji ? `${nextSlot.emoji} ` : ''}{nextSlot.activity}
+                            {upcoming.map((slot, i) => (
+                                <div key={i} className="sully-schedule-description text-[10.5px] mt-0.5 truncate" style={{ color: '#a89878' }}>
+                                    → {slot.startTime} {slot.emoji ? `${slot.emoji} ` : ''}{slot.activity}
                                 </div>
-                            )}
+                            ))}
                         </div>
                     </div>
+                    {!schedule && <div className="sully-schedule-description text-[10.5px] font-bold truncate" style={{ color: '#a89878' }}>{NO_SCHEDULE_HINT}</div>}
                     {timelineSlots.length > 0 && (
                         <div className="sully-schedule-timeline flex items-end gap-1.5 pt-0.5">
                             {timelineSlots.slice(0, 10).map((slot, i) => {
@@ -343,11 +346,6 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                 className={`absolute -top-12 -right-12 w-32 h-32 rounded-full pointer-events-none ${effectivePaper ? 'opacity-10' : 'opacity-40'}`}
                 style={{ background: `radial-gradient(circle, ${accentHsl}, transparent 70%)` }}
             />
-            {/* Accent vertical stripe */}
-            <div
-                className="absolute left-0 top-0 bottom-0 w-[3px]"
-                style={{ background: effectivePaper ? 'linear-gradient(to bottom, #788369, rgba(120,131,105,0.12))' : `linear-gradient(to bottom, ${accentHsl}, transparent)` }}
-            />
 
             <div className="relative flex flex-col justify-center h-full p-4 gap-3">
                 {/* Header row: label + character name + time */}
@@ -408,18 +406,15 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                                 {currentSlot?.activity || (schedule ? '休息中 · 暂无安排' : '尚未生成日程')}
                             </span>
                         </div>
-                        {(currentSlot?.description || nextSlot) && (
-                            <div className="sully-schedule-description text-[10.5px] opacity-55 truncate mt-0.5 leading-snug">
-                                {currentSlot?.description ? (
-                                    currentSlot.description
-                                ) : nextSlot ? (
-                                    <>
-                                        <span className="opacity-70 mr-1">→ {nextSlot.startTime}</span>
-                                        {nextSlot.emoji ? `${nextSlot.emoji} ` : ''}{nextSlot.activity}
-                                    </>
-                                ) : null}
+                        {/* 接下来两项优先；后面没有安排了才显示当前这项的说明 */}
+                        {upcoming.length > 0 ? upcoming.map((slot, i) => (
+                            <div key={i} className="sully-schedule-description text-[10.5px] opacity-55 truncate mt-0.5 leading-snug">
+                                <span className="opacity-70 mr-1">→ {slot.startTime}</span>
+                                {slot.emoji ? `${slot.emoji} ` : ''}{slot.activity}
                             </div>
-                        )}
+                        )) : currentSlot?.description ? (
+                            <div className="sully-schedule-description text-[10.5px] opacity-55 truncate mt-0.5 leading-snug">{currentSlot.description}</div>
+                        ) : null}
                     </div>
 
                     {/* Open indicator */}
@@ -433,6 +428,7 @@ export const ScheduleHomeWidget: React.FC<ScheduleHomeWidgetProps> = ({
                     </div>
                 </div>
 
+                {!schedule && <div className="sully-schedule-description text-[11px] opacity-55 truncate">{NO_SCHEDULE_HINT}</div>}
                 {/* Timeline footer */}
                 {timelineSlots.length > 0 && (
                     <div className="sully-schedule-timeline flex items-center gap-1.5 pt-1">

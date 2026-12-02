@@ -67,7 +67,8 @@ export const formatWidgetSize = ({ w, h }: WidgetSize): string => `${w}x${h}`;
 const sizes = (...list: string[]): WidgetSize[] => list.map(text => parseWidgetSize(text)!);
 
 /**
- * 内置组件种类。前九种的默认实例就是原来那九个 `widget:` id；其余只以 `#` 实例的形式存在。
+ * 内置组件种类。前八种的默认实例就是那八个 `widget:` id；其余只以 `#` 实例的形式存在。
+ * 原来的方图（`image`）已并入照片组件，旧数据由 utils/launcherSquareImageMigration.ts 迁成照片实例。
  * 同一个 App 下的组件按这里的先后排在组件库的详情页里。
  */
 export const BUILTIN_WIDGET_KINDS: Readonly<Record<string, LauncherWidgetKind>> = Object.fromEntries(([
@@ -75,7 +76,6 @@ export const BUILTIN_WIDGET_KINDS: Readonly<Record<string, LauncherWidgetKind>> 
     { kind: 'character', name: '角色卡', app: 'chat', description: '角色的头像、最近一条消息和未读数。', sizes: sizes('4x1'), fields: ['character'] },
     { kind: 'schedule', name: '今日日程', app: 'character', description: '角色今天一整天的安排。', sizes: sizes('4x2'), fields: ['character'] },
     { kind: 'music', name: '正在播放', app: 'music', description: '正在放的歌，可以直接暂停和切歌。', sizes: sizes('2x2') },
-    { kind: 'image', name: '方图', app: 'system', description: '外观设置里的方图。', sizes: sizes('2x2'), inGallery: false },
     { kind: 'imageTL', name: '左上装饰图', app: 'system', description: '外观设置里的左上装饰图。', sizes: sizes('2x2'), inGallery: false, removable: false },
     { kind: 'imageTR', name: '右上装饰图', app: 'system', description: '外观设置里的右上装饰图。', sizes: sizes('2x2'), inGallery: false, removable: false },
     { kind: 'imageWide', name: '宽图', app: 'system', description: '外观设置里的宽图。', sizes: sizes('4x2'), inGallery: false, removable: false },

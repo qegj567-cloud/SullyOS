@@ -674,7 +674,7 @@ const MemoryDiveMode: React.FC<Props> = ({
 
   if (showResult) {
     return (
-      <div className="h-full w-full flex flex-col items-center justify-center bg-slate-950 p-6">
+      <div className="h-full w-full flex flex-col items-center justify-center bg-slate-950 p-6" data-statusbar-tone="light">
         <div className="max-w-sm w-full space-y-6 text-center">
           <div className="text-3xl">✨</div>
           <h2 className="text-lg font-bold text-slate-100">记忆潜行结束</h2>
@@ -711,7 +711,7 @@ const MemoryDiveMode: React.FC<Props> = ({
 
   if (!session) {
     return (
-      <div className="h-full w-full flex items-center justify-center bg-slate-950">
+      <div className="h-full w-full flex items-center justify-center bg-slate-950" data-statusbar-tone="light">
         <span className="text-xs text-slate-500">正在下沉……</span>
       </div>
     );
@@ -738,8 +738,9 @@ const MemoryDiveMode: React.FC<Props> = ({
     >
       {/* 顶栏（薄） */}
       <div
+        data-statusbar-tone="light"
         className="shrink-0 flex items-center justify-between px-3 pb-1.5 bg-black/70 backdrop-blur-sm border-b border-slate-800 z-20"
-        style={{ paddingTop: 'max(2.75rem, var(--safe-top, 0px))' }}
+        style={{ paddingTop: 'max(2.75rem, var(--chrome-top))' }}
       >
         <div className="flex items-center gap-1">
           <button onClick={handleUserExit}

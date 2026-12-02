@@ -1285,7 +1285,7 @@ const McdMiniApp: React.FC<McdMiniAppProps> = ({ open, onClose, char, userProfil
     if (!open) return null;
     if (!isMcdConfigured()) {
         return (
-            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" data-statusbar-tone="light" onClick={onClose}>
                 <div className="bg-white text-slate-800 rounded-2xl p-6 max-w-sm w-full text-center" onClick={(e: any) => e.stopPropagation()}>
                     <div className="text-3xl mb-2">🍔</div>
                     <div className="font-bold text-slate-800 mb-2">麦当劳还没开启</div>

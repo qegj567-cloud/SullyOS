@@ -1,7 +1,7 @@
 .st-library {
     --st-ink: #27322e;
     --st-soft: #f0f3ef;
-    --st-accent: var(--primary-color, #35634e);
+    --st-accent: hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness));
     position: fixed;
     inset: 0;
     z-index: 92;
@@ -37,7 +37,8 @@
     color: inherit;
 }
 
-.st-library button {
+/* 公共开关 / 勾选框自带样式，不套库里的通用按钮外观 */
+.st-library button:where(:not([role='switch'], [role='checkbox'])) {
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -61,7 +62,7 @@
 .st-library input:focus-visible,
 .st-library textarea:focus-visible,
 .st-library select:focus-visible {
-    outline: 2px solid #43855f;
+    outline: 2px solid var(--st-accent);
     outline-offset: 2px;
 }
 
@@ -164,8 +165,12 @@
     margin: 10px 0;
 }
 
-.st-status:not(:empty) {
-    padding: 8px 0;
+/* 空着也占住一行：保存提示出现、消失时下面的列表不能跟着跳，否则连点会点错行 */
+.st-status {
+    margin: 0;
+    min-height: 28px;
+    padding: 4px 0;
+    line-height: 20px;
     color: #435d4f;
     font-size: 13px;
 }
@@ -296,7 +301,7 @@
 }
 
 .st-tile[aria-pressed='true'] i {
-    background: #326945;
+    background: var(--st-accent);
     color: white;
 }
 
@@ -326,12 +331,6 @@
     border-bottom: 1px solid #dde3dc;
     background: none;
     border-radius: 0;
-}
-
-.st-check input {
-    accent-color: var(--st-accent);
-    width: 18px;
-    height: 18px;
 }
 
 .st-check small {
@@ -441,7 +440,7 @@
 .st-library .st-text {
     background: none;
     padding-left: 0;
-    color: #376146;
+    color: var(--st-accent);
 }
 
 .st-empty {

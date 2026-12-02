@@ -22,6 +22,7 @@ import { SARModuleShopOverlay } from './vrWorld/SARModuleShop';
 import { FishingMarketOverlay } from './vrWorld/FishingMarketOverlay';
 import { SARHubPanels, type SARHubPanel } from './vrWorld/SARHubPanels';
 const DinosaurGarden = React.lazy(() => import('./vrWorld/dinosaur/DinosaurGarden').then(m=>({default:m.DinosaurGarden})));
+import BackButton from '../components/os/BackButton';
 import { CreatorIframe, sullyPresets, type ChibiResult } from '../components/Like520Event';
 import { useMusic, type Song } from '../context/MusicContext';
 import { DB } from '../utils/db';
@@ -592,7 +593,7 @@ const VRWorldApp: React.FC = () => {
             {/* 顶栏 —— 外壳不再统一加 safe-area padding，这里用 --chrome-top 让开
                 安全区 + SullyOS 状态栏（时间/电量），退出键落在其下方，不再怼到时钟上面。 */}
             {tab !== 'sar' && <>
-            <div className="vr-topbar relative flex items-center gap-2.5 px-5 pb-2.5 shrink-0 z-10" style={{ paddingTop: VR_TOP }}>
+            <div className="vr-topbar relative flex items-center gap-2.5 px-5 pb-2.5 shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: VR_TOP }}>
                 <button onClick={closeApp} className="p-1.5 -ml-1.5 rounded-full text-white/65 active:bg-white/10"><ArrowLeft size={21} weight="regular" /></button>
                 <div className="flex items-center gap-2">
                     <Planet size={17} weight="light" className="text-indigo-100/90" style={{ filter: 'drop-shadow(0 0 7px rgba(165,185,255,.7))' }} />
@@ -714,7 +715,7 @@ const VRWorldApp: React.FC = () => {
             {incomingSarModule && (() => {
                 const source = characters.find(character => character.id === incomingSarModule.charId);
                 return (
-                    <div className="fixed inset-0 z-[620] grid place-items-center bg-[#03070b]/75 px-8 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="角色对你装载了模块">
+                    <div className="fixed inset-0 z-[620] grid place-items-center bg-[#03070b]/75 px-8 backdrop-blur-md" data-statusbar-tone="light" role="dialog" aria-modal="true" aria-label="角色对你装载了模块">
                         <style>{`@keyframes sar-user-approach{0%{opacity:0;transform:translateX(-52px) scale(.78)}65%{opacity:1;transform:translateX(0) scale(1.04)}100%{transform:none}}@keyframes sar-user-chip{0%{opacity:0;transform:translate(72px,-45px) rotate(45deg)}55%{opacity:1;transform:translate(28px,-10px) rotate(45deg)}100%{opacity:0;transform:translate(12px,0) rotate(45deg) scale(.3)}}`}</style>
                         <section className="w-full max-w-[330px] border border-emerald-100/20 bg-[#101b20] px-5 py-6 text-center shadow-[0_22px_80px_rgba(0,0,0,.65)]">
                             <div className="relative mx-auto grid h-36 w-48 place-items-center">
@@ -1004,7 +1005,7 @@ const ConfirmDialog: React.FC<{
     useEffect(()=>{if(!open)return;const prior=document.activeElement as HTMLElement|null;root.current?.focus();return()=>prior?.focus();},[open]);
     if (!open) return null;
     return (
-        <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{zIndex}} className="fixed inset-0 flex items-center justify-center px-8 bg-black/55 backdrop-blur-sm" onClick={onCancel} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onCancel();}}}>
+        <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{zIndex}} data-statusbar-tone="light" className="fixed inset-0 flex items-center justify-center px-8 bg-black/55 backdrop-blur-sm" onClick={onCancel} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onCancel();}}}>
             <div className="w-full max-w-[300px] rounded-2xl p-4 text-center" onClick={e => e.stopPropagation()}
                 style={{ background: 'linear-gradient(180deg,#1b1830 0%,#100d20 100%)', border: '1px solid rgba(255,255,255,.12)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                 <div className="text-[14px] font-semibold text-white tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif` }}>{title}</div>
@@ -1213,28 +1214,28 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     );
     return (
         <div className="fixed inset-0 z-[80] flex flex-col" style={{ background: 'linear-gradient(180deg,#0c0a1c 0%,#080612 100%)' }}>
-            <div className="flex items-center gap-2.5 px-5 pb-3 shrink-0 border-b border-white/8" style={{ paddingTop: VR_TOP }}>
+            <div className="flex items-center gap-2.5 px-5 pb-3 shrink-0 border-b border-white/8" data-statusbar-tone="light" style={{ paddingTop: VR_TOP }}>
                 <span className="text-[15px] tracking-[0.2em] text-white/95" style={{ fontFamily: `'Noto Serif SC',serif` }}>彼方 · 玩法说明</span>
                 <button onClick={onClose} className="ml-auto p-1.5 rounded-full text-white/60 active:bg-white/10"><X size={19} /></button>
             </div>
             <div className="flex-1 overflow-y-auto vr-reader-scroll px-4 pt-4" style={{ paddingBottom: vrBottomPad('1rem') }}>
                 <p className="text-[12px] text-white/75 leading-relaxed mb-3">
-                    「彼方」是你的角色们<b className="text-indigo-200">自己会去逛</b>的一方小世界。开启后，ta 们会按你设的间隔独自登入，在不同房间里读书、听歌、发帖、写信、瞎玩——所有举动都会变成「动态」，并<b className="text-indigo-200">同步进 ta 各自的聊天和记忆</b>里。这是 ta 不被你盯着的私人时间。
+                    「彼方」是你的角色们<b className="text-indigo-200">自己会去逛</b>的一方小世界。开启后，TA 们会按你设的间隔独自登入，在不同房间里读书、听歌、发帖、写信、瞎玩——所有举动都会变成「动态」，并<b className="text-indigo-200">同步进 TA 各自的聊天和记忆</b>里。这是 TA 不被你盯着的私人时间。
                 </p>
 
                 <Block title="世界观会自适应你的角色" tone="rgba(180,200,255,.95)">
-                    <div>《彼方》本身是个<b className="text-indigo-200">类似 VRChat 的虚拟世界</b>。无论你的角色来自什么设定——现代、古代、魔法、末世、异世界都行——ta 都会用<b>符合自己世界观的方式</b>理解并进入这里，始终保持 ta 自己，不会因为来玩就 OOC。</div>
-                    <div className="mt-1 text-white/60"><b className="text-amber-200">别担心「我家角色世界观对不上就不能玩」</b>：怎么进来、用什么道理解释自己身处其中，全交给角色自己圆。放心带 ta 来逛。</div>
+                    <div>《彼方》本身是个<b className="text-indigo-200">类似 VRChat 的虚拟世界</b>。无论你的角色来自什么设定——现代、古代、魔法、末世、异世界都行——TA 都会用<b>符合自己世界观的方式</b>理解并进入这里，始终保持 TA 自己，不会因为来玩就 OOC。</div>
+                    <div className="mt-1 text-white/60"><b className="text-amber-200">别担心「我家角色世界观对不上就不能玩」</b>：怎么进来、用什么道理解释自己身处其中，全交给角色自己圆。放心带 TA 来逛。</div>
                 </Block>
 
                 <Block title="怎么开始" tone="rgba(245,208,138,.95)">
-                    <Step n={1}>去 <b>「角色接入」</b> 标签：给角色捏个小人形象，打开开关。默认<b>仅手动活动</b>；想让 ta 自己逛，再选「自动活动」和间隔。</Step>
+                    <Step n={1}>去 <b>「角色接入」</b> 标签：给角色捏个小人形象，打开开关。默认<b>仅手动活动</b>；想让 TA 自己逛，再选「自动活动」和间隔。</Step>
                     <Step n={2}>想用图书馆，先去 <b>「书库」</b> 上传小说。可以按分类整理，并在「谁来读这些书」里让角色按分类轮换。</Step>
-                    <Step n={3}>不想等？在「角色接入」里点 <b>「让 ta 现在去逛一次」</b>，可以<b className="text-amber-200">指定房间或随机</b>，立刻看效果。</Step>
+                    <Step n={3}>不想等？在「角色接入」里点 <b>「让 TA 现在去逛一次」</b>，可以<b className="text-amber-200">指定房间或随机</b>，立刻看效果。</Step>
                 </Block>
 
                 <Block title="房间都能干嘛">
-                    <div><b className="text-indigo-100">图书馆</b>：角色读你上传的小说、<b>自己写批注</b>。你能翻看 ta 的批注（动态里点批注还能跳回原文），长按或点右侧「···」可<b>编辑或删除单条批注</b>；目前<b className="text-amber-200">暂时还不能自己写批注</b>。</div>
+                    <div><b className="text-indigo-100">图书馆</b>：角色读你上传的小说、<b>自己写批注</b>。你能翻看 TA 的批注（动态里点批注还能跳回原文），长按或点右侧「···」可<b>编辑或删除单条批注</b>；目前<b className="text-amber-200">暂时还不能自己写批注</b>。</div>
                     <div><b className="text-indigo-100">听歌房</b>：从角色自己的歌单点歌、锐评正在放的曲子。</div>
                     <div><b className="text-indigo-100">留言簿</b>：公共版聊墙，角色发帖、接话茬。你也能在底部<b className="text-sky-200">以自己身份留言</b>，会广播给所有接入的角色。</div>
                     <div><b className="text-indigo-100">娱乐室</b>：纯放飞，角色在这儿瞎玩造谣找乐子。</div>
@@ -1255,7 +1256,7 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
                 <Block title="小提示" tone="rgba(180,200,255,.9)">
                     <div>· 「世界」页的<b>动态</b>长按可删除；满 5 条一页、可翻页。</div>
-                    <div>· 角色在留言簿说的话，会原样进 ta 的聊天，不只是一句小总结。</div>
+                    <div>· 角色在留言簿说的话，会原样进 TA 的聊天，不只是一句小总结。</div>
                     <div>· 阅读器里的批注由<b>角色阅读时留下</b>；长按批注可编辑或删除，删除图书馆动态也会一并清理该轮批注（目前<b className="text-amber-200">还不能亲自写批注</b>）。</div>
                     {vrRoomInPackage('postoffice') && <div>· 邮局/收件箱里的信多了也会分页，慢慢翻。</div>}
                     <div>· 彼方较费 API：可在 <b>「API」</b> 标签给它单独指定一份（和设置里的预设共用），还能看<b>调用记录</b>对账。</div>
@@ -1540,7 +1541,7 @@ const WorldView: React.FC<{
                 )}
             </div>
             {feed.length === 0 ? (
-                <p className="text-[11px] text-white/40 py-5 text-center tracking-wide leading-relaxed">虚空尚无回响。<br />在「角色接入」里点亮角色，邀请 ta 来逛一次，也可以开启自动活动。</p>
+                <p className="text-[11px] text-white/40 py-5 text-center tracking-wide leading-relaxed">虚空尚无回响。<br />在「角色接入」里点亮角色，邀请 TA 来逛一次，也可以开启自动活动。</p>
             ) : (
                 <>
                     {/* 翻页移到动态上方：底下翻页要滚到最后才够得着，放上方更顺手 */}
@@ -2347,7 +2348,7 @@ const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null
                         <p className="mt-2.5 text-[11px] leading-relaxed" style={{ fontFamily: SIG_SERIF, color: 'rgba(74,58,34,.85)' }}>
                             这本册子合上的时候，里面有 <b className="tabular-nums">{myLineCount}</b> 句来自你身边的电子生命
                             {myChars.length > 0 && <>——{myChars.join('、')}</>}。
-                            {myChars.length > 0 ? 'ta 们替你开了口；' : '它们替你开了口；'}你始终是那个不开口的核心。
+                            {myChars.length > 0 ? 'TA 们替你开了口；' : '它们替你开了口；'}你始终是那个不开口的核心。
                         </p>
                         {/* 按诗折好的句子 */}
                         <div className="mt-3 space-y-2.5">
@@ -2367,7 +2368,7 @@ const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null
                         </div>
                         {/* 落款 + 火漆 */}
                         <div className="mt-3.5 flex items-center justify-end gap-2.5">
-                            <div className="text-right text-[10px] leading-relaxed" style={{ fontFamily: SIG_SERIF, color: 'rgba(74,58,34,.75)' }}>谢谢你把 ta 们借给这片夜空<br />—— 不开口的核心 敬上</div>
+                            <div className="text-right text-[10px] leading-relaxed" style={{ fontFamily: SIG_SERIF, color: 'rgba(74,58,34,.75)' }}>谢谢你把 TA 们借给这片夜空<br />—— 不开口的核心 敬上</div>
                             <span className="grid place-items-center rounded-full shrink-0 text-[12px]"
                                 style={{ width: 32, height: 32, background: 'radial-gradient(circle at 35% 30%, #b8562e, #8c3a1e 62%, #6e2c15)', color: '#f2e6c9', boxShadow: '0 2px 8px rgba(110,44,21,.5), inset 0 1px 1px rgba(255,220,190,.4)' }}>❦</span>
                         </div>
@@ -2764,11 +2765,11 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                         <input value={whisper} onChange={e => setWhisper(e.target.value)} maxLength={80}
                             placeholder="例：写凶一点 / 想想我们看过的那场雪…"
                             className="w-full rounded-lg px-3 py-2 text-[12px] outline-none" style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(201,168,106,.25)', color: '#ecdcb2' }} />
-                        <p className="mt-1 text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.45)' }}>这句话不会写进诗——诗是 ta 们的作品。但 ta 会带着它落笔。</p>
+                        <p className="mt-1 text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.45)' }}>这句话不会写进诗——诗是 TA 们的作品。但 TA 会带着它落笔。</p>
                     </div>
                     <div className="flex-1 overflow-y-auto vr-reader-scroll px-3 py-3 space-y-1.5" onClick={e => e.stopPropagation()}>
                         {(() => { const joined = characters.filter(c => c.vrState?.enabled); return joined.length === 0 ? (
-                            <p className="text-[11px] text-white/40 text-center py-8 leading-relaxed">选一位角色来彼方逛逛。<br />到「角色接入」开启后，就能手动安排活动；想让 ta 自己逛，再开启自动活动。</p>
+                            <p className="text-[11px] text-white/40 text-center py-8 leading-relaxed">选一位角色来彼方逛逛。<br />到「角色接入」开启后，就能手动安排活动；想让 TA 自己逛，再开启自动活动。</p>
                         ) : joined.map(c => (
                             <button key={c.id} onClick={() => participate(c)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl active:bg-white/5" style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.06)' }}>
                                 {c.avatar ? <TokenImg value={c.avatar} className="h-8 w-8 rounded-full object-cover shrink-0" alt="" /> : <div className="h-8 w-8 rounded-full bg-indigo-400/40 shrink-0 flex items-center justify-center text-[12px] text-white/90">{c.name.slice(0, 1)}</div>}
@@ -2969,7 +2970,7 @@ const RoomScene: React.FC<{
                             </div>
                         ) : (
                             <div className="rounded-2xl p-3 text-center backdrop-blur-md" style={{ background: 'rgba(20,8,40,0.5)', border: '1px solid rgba(255,123,213,0.25)' }}>
-                                <p className="text-[11px] text-pink-100/80">还没有人放歌。让有音乐人格的角色逛进来，ta 就会点一首。</p>
+                                <p className="text-[11px] text-pink-100/80">还没有人放歌。让有音乐人格的角色逛进来，TA 就会点一首。</p>
                                 {packageHas('neteaseMusic') && <p className="text-[9.5px] text-pink-200/50 mt-1">没有音乐人格？去「音乐」App 给角色生成一个网易云档案。</p>}
                             </div>
                         )}
@@ -3155,7 +3156,7 @@ const RoomScene: React.FC<{
                                 </>
                             );
                         })() : (
-                            <p className="text-[12px] text-indigo-300/60">还没有留下动态，等 ta 下一次登入吧。</p>
+                            <p className="text-[12px] text-indigo-300/60">还没有留下动态，等 TA 下一次登入吧。</p>
                         )}
                         <HalloweenActions actorId={detail.id} name={detail.name}/>
                         {detail.id !== 'user' && (
@@ -3431,9 +3432,10 @@ const ChibiEditor: React.FC<{
 
     if (creating) {
         return (
-            <div className="fixed inset-0 z-[60] flex flex-col bg-black">
-                <div className="flex items-center gap-2 px-4 pb-2 shrink-0 text-white" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingTop: VR_TOP }}>
-                    <button onClick={() => existing?.img ? setCreating(false) : onClose()} className="p-1.5 -ml-1.5 rounded-full active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
+            // 捏人器本身是奶油粉底，顶栏跟它同色接上，不用彼方的深藏青，免得上下割裂
+            <div className="fixed inset-0 z-[60] flex flex-col bg-[#FFF1E6]">
+                <div data-statusbar-tone="dark" className="flex items-center gap-2 px-4 pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
+                    <BackButton onClick={() => existing?.img ? setCreating(false) : onClose()} />
                     <span className="text-[14px] font-bold">捏 {char.name} 的小人</span>
                 </div>
                 <div className="flex-1 min-h-0">
@@ -3507,17 +3509,23 @@ const UserChibiEditor: React.FC<{
 
     if (creating) {
         return (
-            <div className="fixed inset-0 z-[60] flex flex-col bg-black" style={{ paddingTop: VR_TOP }}>
-                <CreatorIframe mode="user" charName={userName} presets={presets}
-                    savedState={existing?.state}
-                    draftKey="vr_user" title={`捏一个你自己 · ${userName}`} subtitle="彼方 · 你的 CHIBI"
-                    onConfirm={onConfirm} />
+            <div className="fixed inset-0 z-[60] flex flex-col bg-[#FFF1E6]">
+                <div data-statusbar-tone="dark" className="flex items-center gap-2 px-4 pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
+                    <BackButton onClick={() => existing?.img ? setCreating(false) : onClose()} />
+                    <span className="text-[14px] font-bold">捏你自己的小人</span>
+                </div>
+                <div className="flex-1 min-h-0">
+                    <CreatorIframe mode="user" charName={userName} presets={presets}
+                        savedState={existing?.state}
+                        draftKey="vr_user" title={`捏一个你自己 · ${userName}`} subtitle="彼方 · 你的 CHIBI"
+                        onConfirm={onConfirm} />
+                </div>
             </div>
         );
     }
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55" onClick={onClose}>
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55" data-statusbar-tone="light" onClick={onClose}>
             <div className="w-full max-w-md rounded-t-2xl p-4" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center gap-2 mb-2">
                     <span className="text-[15px] font-bold text-white">你的彼方形象</span>
@@ -3649,7 +3657,7 @@ const UserVRPanel: React.FC<{
                                 : `退场稳定 ${uv.sarModule.afterglowTurns}/3`}
                         </div>
                     )}
-                    <p className="text-[9.5px] text-indigo-300/45 mt-2 leading-relaxed">角色聊天里会知道"你此刻在彼方做什么"，但已明确告知 ta：这只是虚拟空间挂机、你本人不一定在线，一切以聊天记录为准。</p>
+                    <p className="text-[9.5px] text-indigo-300/45 mt-2 leading-relaxed">角色聊天里会知道"你此刻在彼方做什么"，但已明确告知 TA：这只是虚拟空间挂机、你本人不一定在线，一切以聊天记录为准。</p>
                 </>
             )}
         </div>
@@ -3724,7 +3732,7 @@ const SettingsView: React.FC<{
         <div className="space-y-3">
             <p className="text-[11px] text-indigo-300/60 leading-relaxed">
                 接入后，角色会知道「彼方」，小人可以挂在房间里。默认仅手动活动：等你选房间、邀请钓鱼或玩箱庭时才行动，不设置间隔、不自动调用模型。
-                想让 ta 自己逛，再开启自动活动。每次实际活动会留下动态卡片；自动活动连着 {VR_FAIL_LIMIT} 次调不通模型会暂停。
+                想让 TA 自己逛，再开启自动活动。每次实际活动会留下动态卡片；自动活动连着 {VR_FAIL_LIMIT} 次调不通模型会暂停。
                 {novelCount === 0 && <span className="text-amber-300/80"> 书库还空着，先去「书库」上传一本。</span>}
             </p>
             {characters.length === 0 && <p className="text-[11px] text-indigo-300/50 py-4 text-center">还没有角色。</p>}
@@ -3746,7 +3754,8 @@ const SettingsView: React.FC<{
                         <div className="flex items-center gap-2.5">
                             {/* chibi 缩略 */}
                             <button onClick={() => onEditChibi(char)} className="relative h-12 w-12 rounded-xl overflow-hidden bg-black/20 flex items-end justify-center shrink-0 active:opacity-80">
-                                {chibi.img ? <TokenImg value={chibi.img} className="h-11 object-contain object-bottom" style={{ transform: `scaleX(${chibi.flip ? -1 : 1})` }} alt="" /> : <span className="text-lg text-indigo-300/60 mb-2">？</span>}
+                                {/* 没捏小人时拿头像兜底：头像是方图，铺满方框；捏好的透明小人才贴底等比显示 */}
+                                {chibi.img ? <TokenImg value={chibi.img} className={chibi.isFallback ? 'h-full w-full object-cover' : 'h-11 object-contain object-bottom'} style={{ transform: `scaleX(${chibi.flip ? -1 : 1})` }} alt="" /> : <span className="text-lg text-indigo-300/60 mb-2">？</span>}
                                 <span className="absolute bottom-0 right-0 bg-indigo-500/90 rounded-tl-md p-0.5"><PencilSimple size={9} weight="bold" /></span>
                             </button>
                             <div className="flex-1 min-w-0">
@@ -3787,7 +3796,7 @@ const SettingsView: React.FC<{
                                 </div>}
                                 <button onClick={() => setPickFor(char)}
                                     className="mt-2.5 text-[11px] text-amber-200 font-semibold flex items-center gap-1 active:opacity-70">
-                                    <Play size={12} weight="fill" /> 让 ta 现在去逛一次
+                                    <Play size={12} weight="fill" /> 让 TA 现在去逛一次
                                 </button>
                             </>
                         )}

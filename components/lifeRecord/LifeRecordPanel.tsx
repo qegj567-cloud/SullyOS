@@ -308,6 +308,9 @@ const LifeRecordPanel: React.FC = () => {
         if (mutated) markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
     };
     useEffect(() => { reload(false); }, []);
+    // 和银行 App 同一本账，金额前的货币符号也跟银行设置走
+    const [currency, setCurrency] = useState('¥');
+    useEffect(() => { DB.getBankState().then(b => { if (b?.config?.currencySymbol) setCurrency(b.config.currencySymbol); }).catch(() => {}); }, []);
 
     const saveSettings = async (patch: Partial<LifeRecordSettings>) => {
         await DB.saveLifeRecordSettings({ id: 'main', ...(settings || {}), ...patch });
@@ -915,19 +918,29 @@ const LifeRecordPanel: React.FC = () => {
                             <div className="flex-1">
                                 <div className="text-[9px] mb-0.5" style={{ color: FADE, letterSpacing: '0.25em' }}>{recordDateLabel}支出</div>
                                 <div style={{ fontFamily: SERIF, color: THEMES.expense.accent }}>
-                                    <span className="text-[34px] font-bold leading-none tabular-nums">{formatMoney(dayTotal)}</span>
+                                    <span className="text-[34px] font-bold leading-none tabular-nums">{currency}{formatMoney(dayTotal)}</span>
                                 </div>
                             </div>
                             <span className="w-px mx-3" style={{ background: THEMES.expense.soft }} />
                             <div className="text-right flex flex-col justify-end pb-1">
                                 <div className="text-[9px] mb-0.5" style={{ color: FADE, letterSpacing: '0.16em' }}>{recordMonthLabel}支出</div>
-                                <div className="text-sm font-bold tabular-nums" style={{ fontFamily: SERIF, color: INK }}>{formatMoney(monthTotal)}</div>
+                                <div className="text-sm font-bold tabular-nums" style={{ fontFamily: SERIF, color: INK }}>{currency}{formatMoney(monthTotal)}</div>
                             </div>
                         </div>
                         <p className="text-[9px] italic mt-2 px-1" style={{ color: FAINT, fontFamily: SERIF }}>
-                            当日收入 {formatMoney(dayIncome)} · 结余 {formatMoney(dayIncome - dayTotal)} · 与银行 App 共用一本账
+                            当日收入 {currency}{formatMoney(dayIncome)} · 结余 {currency}{formatMoney(dayIncome - dayTotal)} · 与银行 App 共用一本账
                         </p>
-                        <label className="text-xs">类型 <select aria-label="生活记录收支类型" value={txType} onChange={e => setTxType(e.target.value as 'expense' | 'income')} className="bg-transparent p-2"><option value="expense">支出</option><option value="income">收入</option></select></label>
+                        <div role="radiogroup" aria-label="生活记录收支类型" className="flex gap-1.5 mt-3 px-1">
+                            {([['expense', '支出'], ['income', '收入']] as const).map(([value, label]) => (
+                                <button key={value} type="button" role="radio" aria-checked={txType === value} onClick={() => setTxType(value)}
+                                    className="px-3 py-1 rounded-full text-[11px] transition-colors"
+                                    style={txType === value
+                                        ? { background: THEMES.expense.accent, color: '#fdfbf7', fontFamily: SERIF }
+                                        : { color: FADE, fontFamily: SERIF, boxShadow: `inset 0 0 0 1px ${THEMES.expense.soft}` }}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
                         <div className="flex items-end gap-2.5 mt-3 pt-3" style={{ borderTop: `1px dashed ${THEMES.expense.soft}` }}>
                             <input value={txAmount} onChange={e => setTxAmount(e.target.value)} inputMode="decimal" placeholder="金额"
                                 className={`w-16 ${inkInputCls}`} style={inkInputStyle(THEMES.expense)} />
@@ -953,12 +966,12 @@ const LifeRecordPanel: React.FC = () => {
                                     <div key={t.id} className="flex items-center gap-2 py-2 text-[11px]"
                                         style={{ fontFamily: SERIF, borderBottom: `1px dashed ${THEMES.expense.soft}` }}>
                                         <span className="flex-1 truncate" style={{ color: INK }}>{t.note || '未备注'}</span>
-                                        <span className="font-bold tabular-nums" style={{ color: isExpense(t) ? THEMES.expense.accent : '#388667' }}>{isExpense(t) ? '支出 −' : '收入 +'}{formatMoney(t.amount)}</span>
+                                        <span className="font-bold tabular-nums" style={{ color: isExpense(t) ? THEMES.expense.accent : '#388667' }}>{isExpense(t) ? '−' : '+'}{currency}{formatMoney(t.amount)}</span>
                                         <button
                                             onClick={async () => {
                                                 const confirmed = await requestConfirm({
                                                     title: '删除这条账目？',
-                                                    message: `确定删除「${t.note || '未备注'}」（${formatMoney(t.amount)}）吗？`,
+                                                    message: `确定删除「${t.note || '未备注'}」（${currency}${formatMoney(t.amount)}）吗？`,
                                                     confirmText: '删除',
                                                     variant: 'danger',
                                                 });
@@ -967,6 +980,7 @@ const LifeRecordPanel: React.FC = () => {
                                                 await reload();
                                                 addToast('记录已删除', 'success');
                                             }}
+                                            aria-label="删除这条账目"
                                             className="px-1 text-slate-300 hover:text-rose-400"
                                         >✕</button>
                                     </div>

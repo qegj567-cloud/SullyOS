@@ -3,10 +3,11 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { NovelBook, NovelProtagonist, CharacterProfile } from '../types';
 import Modal from '../components/os/Modal';
-import ConfirmDialog from '../components/os/ConfirmDialog';
+import BackButton from '../components/os/BackButton';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { processImage } from '../utils/file';
-import { NOVEL_THEMES, analyzeWriterPersonaSimple } from '../utils/novelUtils';
-import NovelWriter from '../components/novel/NovelWriter';
+import { NOVEL_THEMES, analyzeWriterPersonaSimple, parsePersonaMarkdown } from '../utils/novelUtils';
+import NovelWriter, { PersonaSections } from '../components/novel/NovelWriter';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { Robot, MaskHappy, PenNib, Books, FolderOpen } from '@phosphor-icons/react';
 import { trackEvent } from '../utils/analytics';
@@ -73,7 +74,7 @@ const NovelApp: React.FC = () => {
     };
 
     // Dialog
-    const [confirmDialog, setConfirmDialog] = useState<{ isOpen: boolean; title: string; message: string; variant: 'danger' | 'warning' | 'info'; confirmText?: string; onConfirm: () => void; } | null>(null);
+    const { requestConfirm, confirmDialog } = useConfirmDialog();
 
     // Writer State (Lifted slightly for init)
     const [targetCharId, setTargetCharId] = useState<string | null>(null);
@@ -174,10 +175,17 @@ const NovelApp: React.FC = () => {
     };
 
     const handleDeleteBook = async (id: string) => {
-        setConfirmDialog({
-            isOpen: true, title: '删除作品', message: '确定要删除这本小说吗？此操作无法撤销。', variant: 'danger',
-            onConfirm: () => { deleteNovel(id); if (activeBook?.id === id) setView('shelf'); addToast('已删除', 'success'); setConfirmDialog(null); trackEvent('删除一本书稿'); }
+        const confirmed = await requestConfirm({
+            title: '删除这本书稿？',
+            message: '删除后无法恢复。',
+            confirmText: '删除',
+            variant: 'danger',
         });
+        if (!confirmed) return;
+        deleteNovel(id);
+        if (activeBook?.id === id) setView('shelf');
+        addToast('已删除', 'success');
+        trackEvent('删除一本书稿');
     };
 
     // --- Cover Image Logic ---
@@ -231,7 +239,7 @@ const NovelApp: React.FC = () => {
         <div onClick={onClick} className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm relative group cursor-pointer hover:border-slate-400 transition-colors">
             <div className="font-bold text-slate-800 text-sm flex justify-between"><span>{p.name}</span><span className="text-[10px] bg-slate-100 px-1.5 rounded text-slate-500 font-normal">{p.role}</span></div>
             <div className="text-xs text-slate-500 mt-1 line-clamp-2">{p.description || "暂无描述"}</div>
-            {onDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="absolute top-1 right-1 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity">×</button>}
+            {onDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(); }} aria-label="删除" className="absolute top-1 right-1 w-5 h-5 flex items-center justify-center text-slate-400 hover:text-red-500 transition-colors">×</button>}
         </div>
     );
 
@@ -244,9 +252,7 @@ const NovelApp: React.FC = () => {
                 <div className="bg-white/80 backdrop-blur-md border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                     <div className="flex justify-between items-center w-full">
-                        <button onClick={() => setView('shelf')} className="p-2 -ml-2 rounded-full hover:bg-slate-100 active:scale-90 transition-transform">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                        </button>
+                        <BackButton onClick={() => setView('shelf')} className="text-slate-600" />
                         <span className="font-bold text-slate-800 text-lg tracking-wide">角色库</span>
                         <div className="w-8"></div>
                     </div>
@@ -290,7 +296,14 @@ const NovelApp: React.FC = () => {
                                     <button onClick={() => { setPersonaDraft(analyzeWriterPersonaSimple(libraryChar)); trackEvent('重置创作档案为自动分析'); }} className="text-xs text-slate-400 underline">重置为自动分析</button>
                                 </div>
                             ) : (
-                                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{libraryChar.writerPersona || analyzeWriterPersonaSimple(libraryChar)}</div>
+                                (() => {
+                                    const rawPersona = libraryChar.writerPersona || analyzeWriterPersonaSimple(libraryChar);
+                                    const sections = parsePersonaMarkdown(rawPersona);
+                                    // 手写的档案可能没有「标题: 内容」结构，拆不出分区时照原文显示
+                                    return sections.length > 0
+                                        ? <div className="space-y-3"><PersonaSections sections={sections} /></div>
+                                        : <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{rawPersona}</div>;
+                                })()
                             )
                         ) : null}
                     </div>
@@ -303,10 +316,10 @@ const NovelApp: React.FC = () => {
     if (view === 'shelf') {
         return (
             <div className="h-full w-full bg-slate-50 flex flex-col font-sans relative">
-                <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText || (confirmDialog?.onConfirm ? '确认' : 'OK')} onConfirm={confirmDialog?.onConfirm || (() => setConfirmDialog(null))} onCancel={() => setConfirmDialog(null)} />
+                {confirmDialog}
                 <div className="bg-white/80 backdrop-blur-md z-20 shrink-0 border-b border-slate-100" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center justify-between px-6 py-3">
-                    <button onClick={closeApp} className="p-3 -ml-3 rounded-full hover:bg-slate-100 active:scale-95 transition-all"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6 text-slate-600"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
+                    <BackButton onClick={closeApp} className="text-slate-600" />
                     <span className="font-black text-2xl text-slate-800 tracking-tight">我的手稿</span>
                     <div className="flex gap-2">
                         <button onClick={() => { setView('library'); trackEvent('打开角色库'); }} className="w-10 h-10 bg-white text-slate-600 border border-slate-200 rounded-full flex items-center justify-center shadow-sm active:scale-95 transition-transform hover:bg-slate-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" /></svg></button>
@@ -329,11 +342,11 @@ const NovelApp: React.FC = () => {
                                     <p className="text-xs text-slate-500 line-clamp-3 leading-relaxed mb-3">{book.summary || '暂无简介...'}</p>
                                     <div className="flex items-center justify-between pt-3 border-t border-slate-50"><div className="flex -space-x-2">{characters.filter(c => book.collaboratorIds.includes(c.id)).map(c => (<TokenImg key={c.id} value={c.avatar} className="w-6 h-6 rounded-full border-2 border-white object-cover" />))}</div><span className="text-[10px] text-slate-400 font-mono bg-slate-50 px-2 py-0.5 rounded-full">{(wordCount/1000).toFixed(1)}k 字</span></div>
                                 </div>
-                                <button onClick={(e) => { e.stopPropagation(); handleDeleteBook(book.id); }} className="absolute top-2 right-2 text-slate-400/50 hover:text-red-500 p-2 opacity-0 group-hover:opacity-100 transition-opacity bg-white/20 backdrop-blur rounded-full">×</button>
+                                <button onClick={(e) => { e.stopPropagation(); handleDeleteBook(book.id); }} aria-label="删除" className="absolute top-2 right-2 w-6 h-6 flex items-center justify-center text-xs text-slate-500 hover:text-red-500 transition-colors bg-white/70 backdrop-blur rounded-full">×</button>
                             </div>
                         );
                     })}
-                    {novels.length === 0 && <div className="col-span-2 flex flex-col items-center justify-center h-64 text-slate-300 gap-3"><PenNib size={48} className="opacity-50" /><span className="text-sm font-sans">点击右上角，开始创作</span></div>}
+                    {novels.length === 0 && <div className="col-span-2 flex flex-col items-center justify-center h-64 gap-3"><PenNib size={48} className="text-slate-300" /><span className="text-sm text-slate-500">还没有书稿</span><span className="text-xs text-slate-400">和角色轮流执笔，一起写一本小说</span></div>}
                 </div>
             </div>
         );
@@ -343,7 +356,6 @@ const NovelApp: React.FC = () => {
     if (view === 'create' || view === 'settings') {
         return (
             <div className="h-full w-full bg-slate-50 flex flex-col font-sans relative">
-                <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText || (confirmDialog?.onConfirm ? '确认' : 'OK')} onConfirm={confirmDialog?.onConfirm || (() => setConfirmDialog(null))} onCancel={() => setConfirmDialog(null)} />
                 <div className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 flex items-center justify-between px-4">
                     <button onClick={() => setView(view === 'create' ? 'shelf' : 'write')} className="text-slate-500 text-sm">取消</button>

@@ -16,7 +16,7 @@ input.awareness-switch {
 }
 .awareness-switch::before {
     inset: 11px 3px;
-    background: #dfd9e5;
+    background: #e2e8f0;
     box-shadow: inset 0 1px 2px #2c253314;
 }
 .awareness-switch::after {
@@ -27,9 +27,10 @@ input.awareness-switch {
     background: white;
     box-shadow: 0 1px 3px #2c253329;
 }
-.awareness-switch:checked::before { background: #8e6c9f }
+/* 打开态跟随主题色，和全站 Switch 一致 */
+.awareness-switch:checked::before { background: hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness)) }
 .awareness-switch:checked::after { transform: translateX(16px) }
-.awareness-switch:focus-visible { outline: 2px solid #8a699c; outline-offset: -2px; border-radius: 8px }
+.awareness-switch:focus-visible { outline: 2px solid hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness)); outline-offset: -2px; border-radius: 8px }
 .awareness-switch:disabled { cursor: default; opacity: .45 }
 @media (prefers-reduced-motion: no-preference) {
     .awareness-switch::before { transition: background .2s }

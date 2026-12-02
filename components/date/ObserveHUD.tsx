@@ -253,8 +253,10 @@ const PanelHeader: React.FC<{ theme: Theme; charName?: string; right?: React.Rea
                 {theme.pulse && <span className={`absolute inline-flex h-full w-full rounded-full opacity-70 animate-ping ${theme.dotClass}`} />}
                 <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${theme.dotClass}`} />
             </span>
-            <span className={`text-[10px] font-bold tracking-[0.34em] ${theme.headerLabelClass}`}>{theme.headerLabel}</span>
-            <span className={`text-[9px] tracking-[0.2em] truncate ${theme.headerSubClass}`}>观测协议{charName ? ` · ${charName}` : ''}</span>
+            <span className={`text-[10px] font-bold tracking-[0.34em] shrink-0 ${theme.headerLabelClass}`}>{theme.headerLabel}</span>
+            {/* 窄屏只截角色名，「观测协议」四个字保持完整 */}
+            <span className={`text-[9px] tracking-[0.2em] shrink-0 ${theme.headerSubClass}`}>观测协议</span>
+            {charName && <span className={`text-[9px] tracking-[0.2em] truncate min-w-0 ${theme.headerSubClass}`}>· {charName}</span>}
         </div>
         {right}
     </div>
@@ -337,6 +339,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
             {expanded && (
                 <div
                     onClick={(e) => { e.stopPropagation(); setExpanded(false); }}
+                    data-statusbar-tone="light"
                     className="fixed inset-0 z-[300] flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm animate-fade-in"
                 >
                     <div onClick={stop} className={`relative w-full max-w-sm overflow-hidden ${theme.containerClass} ${theme.fontClass}`} style={theme.container}>

@@ -7,6 +7,8 @@ import { safeResponseJson } from '../utils/safeApi';
 import { parseSnippetHtml } from '../utils/searchSnippet';
 import { packageHas } from '../utils/iosPackage';
 import Modal from '../components/os/Modal';
+import BackButton from '../components/os/BackButton';
+import Switch from '../components/os/Switch';
 import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
 
 const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
@@ -42,7 +44,7 @@ const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
                                         <span className="text-[10px] text-slate-500 truncate w-12">{noteMatch[2]}</span>
                                     </div>
                                     <div className="flex items-center gap-0.5 text-slate-400">
-                                        <span className="text-[10px] flex items-center gap-0.5"><img src={twemojiUrl('2764-fe0f')} alt="heart" className="w-3 h-3 inline" /> {noteMatch[3]}</span>
+                                        <span className="text-[10px] flex items-center gap-0.5"><img src={twemojiUrl('2764')} alt="heart" className="w-3 h-3 inline" /> {noteMatch[3]}</span>
                                     </div>
                                 </div>
                             </div>
@@ -99,7 +101,7 @@ const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
                             {/* Placeholder for images since AI can't generate real URLs reliably without tool use */}
                             <div className="h-40 flex items-center justify-center bg-slate-200 text-slate-400 gap-2 flex-col">
                                 <ImageSquare size={28} />
-                                <span className="text-xs text-slate-500">{imgMatch[1] || 'External Image'}</span>
+                                <span className="text-xs text-slate-500">{imgMatch[1] || '外部图片'}</span>
                             </div>
                         </div>
                     );
@@ -120,7 +122,7 @@ const BrowserApp: React.FC = () => {
     // Browser State
     const [urlInput, setUrlInput] = useState('');
     const [currentUrl, setCurrentUrl] = useState('home://start');
-    const [pageTitle, setPageTitle] = useState('New Tab');
+    const [pageTitle, setPageTitle] = useState('新标签页');
     const [content, setContent] = useState('');
     const [searchResults, setSearchResults] = useState<any[] | null>(null); // New: Store raw search results
     const [isLoading, setIsLoading] = useState(false);
@@ -141,10 +143,17 @@ const BrowserApp: React.FC = () => {
         if (currentUrl === 'home://start') {
             setContent(""); 
             setSearchResults(null);
-            setPageTitle("New Tab");
+            setPageTitle("新标签页");
             setIsRealNet(false);
         }
     }, [currentUrl]);
+
+    // 取消 / 点遮罩：丢掉没保存的改动，回到已存的配置
+    const closeSettings = () => {
+        setBraveKey(localStorage.getItem('browser_brave_key') || '');
+        setUseRealSearch(localStorage.getItem('browser_use_real_search') === 'true');
+        setShowSettings(false);
+    };
 
     const handleSaveSettings = () => {
         localStorage.setItem('browser_brave_key', braveKey);
@@ -177,7 +186,7 @@ const BrowserApp: React.FC = () => {
         }
 
         if (targetUrl === 'home://start') {
-            setPageTitle("New Tab");
+            setPageTitle("新标签页");
             setContent("");
             setSearchResults(null);
             return;
@@ -194,7 +203,7 @@ const BrowserApp: React.FC = () => {
             setCurrentUrl(prevUrl);
             setUrlInput(prevUrl);
             if (prevUrl === 'home://start') {
-                setPageTitle("New Tab");
+                setPageTitle("新标签页");
                 setContent("");
                 setSearchResults(null);
             } else {
@@ -316,7 +325,7 @@ Generate realistic results linking to hypothetical URLs.`;
                 __sullyMeta: { appId: 'browser', appName: '浏览器', purpose: '生成虚拟网页' },
             } as RequestInit);
 
-            if (!response.ok) throw new Error('Network Error');
+            if (!response.ok) throw new Error('网络请求失败');
             
             const data = await safeResponseJson(response);
             const raw = data.choices[0].message.content;
@@ -407,7 +416,7 @@ Generate realistic results linking to hypothetical URLs.`;
                     <input 
                         value={urlInput}
                         onChange={(e) => setUrlInput(e.target.value)}
-                        placeholder="Search or type URL"
+                        placeholder="搜索或输入网址"
                         className="w-full bg-slate-100 border border-slate-200 rounded-full py-4 pl-12 pr-4 shadow-sm focus:shadow-md focus:bg-white focus:border-blue-300 outline-none transition-all text-slate-700"
                         autoFocus
                     />
@@ -443,7 +452,7 @@ Generate realistic results linking to hypothetical URLs.`;
                     className="text-xs text-slate-400 flex items-center gap-1 hover:text-blue-500 transition-colors"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M7.84 1.804A1 1 0 0 1 8.82 1h2.36a1 1 0 0 1 .98.804l.331 1.652a6.993 6.993 0 0 1 1.929 1.115l1.598-.54a1 1 0 0 1 1.186.447l1.18 2.044a1 1 0 0 1-.205 1.251l-1.267 1.113a7.047 7.047 0 0 1 0 2.228l1.267 1.113a1 1 0 0 1 .206 1.25l-1.18 2.045a1 1 0 0 1-1.187.447l-1.598-.54a6.993 6.993 0 0 1-1.929 1.115l-.33 1.652a1 1 0 0 1-.98.804H8.82a1 1 0 0 1-.98-.804l-.331-1.652a6.993 6.993 0 0 1-1.929-1.115l-1.598.54a1 1 0 0 1-1.186-.447l-1.18-2.044a1 1 0 0 1 .205-1.251l1.267-1.114a7.05 7.05 0 0 1 0-2.227L1.821 7.773a1 1 0 0 1-.206-1.25l1.18-2.045a1 1 0 0 1 1.187-.447l1.598.54A6.992 6.992 0 0 1 7.51 3.456l.33-1.652ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clipRule="evenodd" /></svg>
-                    配置真实搜索引擎 (Brave API)
+                    配置真实搜索引擎
                 </button>
             </div>
         </div>
@@ -452,11 +461,11 @@ Generate realistic results linking to hypothetical URLs.`;
     return (
         <div className="h-full w-full bg-white flex flex-col font-sans relative">
             {/* Top Bar (Address) */}
-            <div className="bg-slate-50 border-b border-slate-200 shrink-0 z-20 sticky top-0 shadow-sm" style={{ paddingTop: 'var(--safe-top)' }}>
+            <div className="bg-slate-50 border-b border-slate-200 shrink-0 z-20 sticky top-0 shadow-sm" style={{ paddingTop: 'var(--chrome-top)' }}>
               <div className="flex flex-col px-4 pt-2 pb-3">
                 {/* Controls Row */}
                 <div className="flex justify-between items-center mb-2">
-                    <button onClick={closeApp} className="text-slate-400 hover:text-slate-600 text-xs font-bold px-2">Close</button>
+                    <BackButton onClick={closeApp} className="text-slate-600" />
                     
                     <div className="flex items-center gap-1.5 overflow-hidden">
                         {/* Status Indicator */}
@@ -490,7 +499,7 @@ Generate realistic results linking to hypothetical URLs.`;
                         value={urlInput}
                         onChange={(e) => setUrlInput(e.target.value)}
                         onFocus={() => { if(currentUrl === 'home://start') setUrlInput(''); }}
-                        placeholder="Search or enter website name"
+                        placeholder="搜索或输入网址"
                     />
                 </form>
               </div>
@@ -528,12 +537,15 @@ Generate realistic results linking to hypothetical URLs.`;
             <Modal 
                 isOpen={showSettings} 
                 title="网络设置" 
-                onClose={() => setShowSettings(false)}
-                footer={<button onClick={handleSaveSettings} className="w-full py-3 bg-blue-500 text-white font-bold rounded-2xl">保存配置</button>}
+                onClose={closeSettings}
+                footer={<>
+                    <button onClick={closeSettings} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">取消</button>
+                    <button onClick={handleSaveSettings} className="flex-1 py-3 bg-primary hover:bg-primary-focus text-white font-bold rounded-2xl">保存配置</button>
+                </>}
             >
                 <div className="space-y-4">
                     <div>
-                        <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">Brave Search API Key</label>
+                        <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">Brave Search 密钥</label>
                         <ApiSecretInput
                             name="brave-search-api-key"
                             value={braveKey} 
@@ -547,16 +559,11 @@ Generate realistic results linking to hypothetical URLs.`;
                         </p>
                     </div>
                     <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        <input 
-                            type="checkbox" 
-                            checked={useRealSearch} 
-                            onChange={e => setUseRealSearch(e.target.checked)}
-                            className="w-5 h-5 accent-blue-500 rounded"
-                        />
                         <div className="flex-1">
-                            <span className="text-sm font-bold text-slate-700 block">启用真实搜索 (Experimental)</span>
+                            <span className="text-sm font-bold text-slate-700 block">启用真实搜索</span>
                             <span className="text-[10px] text-slate-400 block">搜真实网络内容；搜不到时改由 AI 模拟生成。</span>
                         </div>
+                        <Switch checked={useRealSearch} onChange={setUseRealSearch} aria-label="启用真实搜索" />
                     </div>
                 </div>
             </Modal>

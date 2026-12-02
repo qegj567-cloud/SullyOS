@@ -3,14 +3,15 @@ import {HOME_DEFINITIONS, type HomeDefinition, type HomeDefinitionKind} from './
 import './homeDefinition.css';
 import {House,Intersect,Robot} from '@phosphor-icons/react';
 import HomeScheduleTip from './HomeScheduleTip';
+import BackButton from '../../components/os/BackButton';
 
-export default function HomeDefinitionForm({value, onSave, onBack, recommendSchedule=false}: {value?: HomeDefinition; onSave: (value: HomeDefinition) => void; onBack: () => void; recommendSchedule?: boolean}) {
+export default function HomeDefinitionForm({value, onSave, onBack, recommendSchedule=false, style}: {value?: HomeDefinition; onSave: (value: HomeDefinition) => void; onBack: () => void; recommendSchedule?: boolean; style?: React.CSSProperties}) {
   const [kind, setKind] = useState<HomeDefinitionKind | undefined>(value?.kind);
   const [notes, setNotes] = useState(value?.notes ?? '');
   const selected = HOME_DEFINITIONS.find(option => option.kind === kind);
-  return <section className="home-definition" aria-labelledby="home-definition-title">
+  return <section className="home-definition" style={style} aria-labelledby="home-definition-title">
     <div className="home-definition-content">
-      <button type="button" className="home-definition-back" onClick={onBack}>{value ? '取消修改' : '返回'}</button>
+      <BackButton onClick={onBack} className="home-definition-back" aria-label={value ? '取消修改' : '返回'} />
       <p className="home-definition-eyebrow">入住 · 认识这个家</p>
       <h1 id="home-definition-title">这里，是你们怎样的家？</h1>
       <p className="home-definition-intro">选一个你们都自在的解释。</p>

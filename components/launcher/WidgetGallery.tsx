@@ -7,6 +7,7 @@ import { MagnifyingGlass, PaintBrush, PuzzlePiece } from '@phosphor-icons/react'
 import { HIDDEN_APP_NAMES, INSTALLED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { useModalOpenMarker } from '../../utils/modalOpenMarker';
 import type { LauncherOrientation, LauncherWidgetKind, WidgetSize } from '../../utils/launcherWidgetKinds';
 import {
     DEFAULT_CELL_METRICS,
@@ -236,7 +237,7 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
                     )}
                     {extra && (
                         <div key={extra.key} className="sully-gallery-push absolute inset-0 flex flex-col bg-[color:var(--wg-bg)]">
-                            <GalleryHeader title={extra.label} onBack={() => setSubPage(null)} onClose={onClose} />
+                            <GalleryHeader title={extra.label} onClose={onClose} />
                             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-2" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1.5rem)' }}>
                                 {/* 这两个面板按浅色底设计，深色模式下也放在白卡里 */}
                                 <div className="rounded-[20px] bg-white text-slate-800 p-4" style={{ colorScheme: 'light' }}>
@@ -260,5 +261,6 @@ export function WidgetGallery({ open, ...props }: {
     onAdd: (kind: string, size: WidgetSize) => void;
     onClose: () => void;
 }) {
+    useModalOpenMarker(open);
     return open ? <GallerySheet {...props} /> : null;
 }

@@ -220,7 +220,7 @@ describe('MemoryPalaceApp single and multi-select partial date UI', () => {
             await new Promise(resolve => setTimeout(resolve, 30));
         });
         await act(async () => {
-            findClickable('← 返回 全部记忆').click();
+            host.querySelector<HTMLElement>('button[aria-label="返回全部记忆"]')!.click();
         });
 
         expect(host.textContent).toContain('2025/7/15');

@@ -55,6 +55,13 @@ const ActionPanel: React.FC<{
     const [npcEmoji, setNpcEmoji] = useState(NPC_STYLE_OPTIONS[0]);
     const [personalities, setPersonalities] = useState<string[]>([]);
     const [familyId, setFamilyId] = useState('');
+    // 点「入住」时还没填完：在按钮上方列出还差哪几项（不弹系统对话框）
+    const [showMissing, setShowMissing] = useState(false);
+    const missingFields = [
+        !npcName.trim() && '名字',
+        personalities.length === 0 && '性格',
+        !familyId && '入住公寓',
+    ].filter((field): field is string => !!field);
 
     const handleStir = () => {
         const shuffledNpcs = [...gameState.npcs].sort(() => Math.random() - 0.5);
@@ -71,8 +78,8 @@ const ActionPanel: React.FC<{
     };
 
     const handleAdd = () => {
-        if (!familyId || !npcName.trim() || personalities.length === 0) {
-            alert('请填写名字、选择性格、并选择入住公寓！'); return;
+        if (missingFields.length > 0) {
+            setShowMissing(true); return;
         }
         onAdd({ name: npcName.trim(), emoji: npcEmoji, personalities, familyId });
         // 只发事件名：名字/头像/性格/公寓都是用户自己填选的，一律不采。
@@ -207,6 +214,11 @@ const ActionPanel: React.FC<{
                                 ))}
                             </div>
 
+                            {showMissing && missingFields.length > 0 && (
+                                <p role="alert" style={{ fontSize: 10, color: '#c0504d', fontWeight: 700 }}>
+                                    还没填完：{missingFields.join('、')}
+                                </p>
+                            )}
                             <button onClick={handleAdd}
                                 className="retro-btn retro-btn-primary w-full flex items-center justify-center gap-1"
                                 style={{ padding: '7px 12px', marginTop: 4, background: 'linear-gradient(180deg, #7badc4, #5b8fa8)', borderColor: '#5b8fa8' }}>

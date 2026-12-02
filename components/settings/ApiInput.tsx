@@ -60,7 +60,9 @@ export function ApiSecretInput({ value, revealed, onApply, placeholder, ...props
   const title = props['aria-label'] || '编辑密钥';
   return <>
     <button {...props} type="button" data-api-secret="" aria-label={props['aria-label'] || placeholder || title} aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => setDraft(value)}>{value ? (revealed ? value : '••••••••') : (placeholder || '填写密钥')}</button>
+      onClick={() => setDraft(value)}>{value ? (revealed ? value : '••••••••')
+      // 没填时要看得出是空的：按普通输入框的占位文字画，不沿用调用方给已填值的等宽字体和颜色
+      : <span className="api-secret-placeholder">{placeholder || '填写密钥'}</span>}</button>
     {open && createPortal(<dialog ref={dialog} className="api-secret-dialog" aria-label={title}
       onCancel={e => { e.preventDefault(); close(); }}>
       <strong>{title}</strong>

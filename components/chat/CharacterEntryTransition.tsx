@@ -54,6 +54,7 @@ const CharacterEntryTransition: React.FC<Props> = ({ name, avatar, onDone }) => 
     <div
       onClick={skip}
       aria-hidden
+      data-statusbar-tone="light"
       className="absolute inset-0 z-[140] overflow-hidden flex items-center justify-center cursor-pointer"
       style={{ opacity: exiting ? 0 : 1, transition: `opacity ${EXIT}ms ease-in`, willChange: 'opacity' }}
     >

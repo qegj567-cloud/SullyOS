@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Switch from '../os/Switch';
 import { CaretRight, CheckCircle, Circle, MinusCircle, WarningCircle } from '@phosphor-icons/react';
 import {
     WORLDBOOK_SCENE_APP_MANAGED_HINT,
@@ -24,14 +25,14 @@ const pillClass = 'px-2 py-1 rounded-full text-[11px] font-bold border active:sc
 
 const OnOffButtons: React.FC<{ onAll: () => void; onNone: () => void; scope: string }> = ({ onAll, onNone, scope }) => (
     <div className="flex shrink-0 gap-1">
-        <button type="button" aria-label={`${scope}全选开`} onClick={onAll} className={`${pillClass} bg-indigo-50 text-indigo-600 border-indigo-100`}>全选开</button>
+        <button type="button" aria-label={`${scope}全选开`} onClick={onAll} className={`${pillClass} bg-primary-light text-primary border-primary/20`}>全选开</button>
         <button type="button" aria-label={`${scope}全选关`} onClick={onNone} className={`${pillClass} bg-white text-slate-500 border-slate-200`}>全选关</button>
     </div>
 );
 
 const CategoryIndicator: React.FC<{ state: 'all' | 'some' | 'none' }> = ({ state }) => {
-    if (state === 'all') return <CheckCircle size={16} weight="fill" className="shrink-0 text-indigo-500" aria-label="全部开启" />;
-    if (state === 'some') return <MinusCircle size={16} weight="fill" className="shrink-0 text-indigo-300" aria-label="部分开启" />;
+    if (state === 'all') return <CheckCircle size={16} weight="fill" className="shrink-0 text-primary" aria-label="全部开启" />;
+    if (state === 'some') return <MinusCircle size={16} weight="fill" className="shrink-0 text-primary/50" aria-label="部分开启" />;
     return <Circle size={16} className="shrink-0 text-slate-300" aria-label="全部关闭" />;
 };
 
@@ -107,16 +108,11 @@ const WorldbookSceneEditor: React.FC<WorldbookSceneEditorProps> = ({ value, onCh
                                             return (
                                                 <div key={row.key} className="flex items-center justify-between gap-3 py-1.5">
                                                     <span className="text-xs text-slate-600">{row.label}</span>
-                                                    <button
-                                                        type="button"
-                                                        role="switch"
-                                                        aria-checked={on}
+                                                    <Switch
+                                                        checked={on}
                                                         aria-label={row.summaryLabel}
-                                                        onClick={() => onChange(setWorldbookScene(value, row.sceneIds, !on))}
-                                                        className={`relative inline-flex w-10 h-6 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-100 ${on ? 'bg-indigo-500' : 'bg-slate-200'}`}
-                                                    >
-                                                        <span className={`block w-5 h-5 rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200 ${on ? 'translate-x-4' : 'translate-x-0'}`} />
-                                                    </button>
+                                                        onChange={next => onChange(setWorldbookScene(value, row.sceneIds, next))}
+                                                    />
                                                 </div>
                                             );
                                         })}

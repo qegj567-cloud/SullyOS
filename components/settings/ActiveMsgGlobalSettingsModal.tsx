@@ -19,6 +19,7 @@ import { AmsgIcon } from './AmsgArtwork';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import ConfirmDialog from '../os/ConfirmDialog';
+import Switch from '../os/Switch';
 import AmsgIntroDemo from './AmsgIntroDemo';
 import { ActiveMsg2GlobalConfig, CharacterGroup, CharacterProfile, RealtimeConfig } from '../../types';
 import {
@@ -1435,7 +1436,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
   if (!config) {
     return (
-      <SettingsDetailPage isOpen={isOpen} hidden={covered} title="主动消息设置" onClose={onClose}>
+      <SettingsDetailPage isOpen={isOpen} hidden={covered} title="主动消息 2.0" onClose={onClose}>
         <div className="space-y-3 text-sm text-slate-600">
           <p role={configLoadError ? 'alert' : 'status'}>
             {configLoadError || '正在读取本地配置…'}
@@ -1444,7 +1445,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <button
               type="button"
               onClick={() => void refresh().catch(() => {})}
-              className="w-full py-3 bg-violet-500 text-white font-bold rounded-2xl active:scale-95 transition-transform"
+              className="w-full py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform"
             >
               重试读取配置
             </button>
@@ -1574,8 +1575,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                             <div key={index} className="border-l-2 border-slate-100 pl-2 text-[11px] leading-relaxed text-slate-500">
                               <p className="whitespace-pre-line">{item.text}</p>
                               {item.raw ? (
-                                <details className="mt-0.5">
-                                  <summary className="cursor-pointer text-[10px] font-bold text-slate-400">原文</summary>
+                                <details className="amsg-details mt-0.5">
+                                  <summary className="text-[10px] font-bold text-slate-400">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
                                   <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[10px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
                                     {item.raw}
                                   </pre>
@@ -1635,7 +1636,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
-                className="inline-block text-[11px] font-bold text-violet-600"
+                className="inline-block text-[11px] font-bold text-primary"
               >
                 ↗ 去 Cloudflare 建 Token
               </a>
@@ -1644,7 +1645,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => trackEvent('打开 2.0 部署外链', { target: 'Token图文教程' })}
-                className="inline-block text-[11px] font-bold text-violet-600"
+                className="inline-block text-[11px] font-bold text-primary"
               >
                 ↗ 图文教程
               </a>
@@ -1656,7 +1657,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             value={cfToken}
             onApply={next => setCfToken(next)}
             placeholder="粘贴 Cloudflare API Token"
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
+            className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
           />
 
           {provisionAccounts?.length ? (
@@ -1684,7 +1685,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 value={desiredSubdomain}
                 onChange={(e) => setDesiredSubdomain(e.target.value)}
                 placeholder="例如 my-name（全 Cloudflare 唯一）"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
               />
               <p className="text-[11px] leading-relaxed text-slate-400">
                 后端地址会长这样：<code className="font-mono">sullyos-amsg.你填的.workers.dev</code>。
@@ -1697,7 +1698,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             type="button"
             disabled={provisioning || !cfToken.trim()}
             onClick={() => void handleOneClickDeploy()}
-            className="w-full py-3 rounded-xl text-sm font-bold bg-violet-500 text-white active:scale-95 transition-transform disabled:opacity-50"
+            className="w-full py-3 rounded-xl text-sm font-bold bg-primary text-white active:scale-95 transition-transform disabled:opacity-50"
           >
             {provisioning ? provisionStep || '部署中…' : replacementNotice ? '检查并继续重新部署' : '开始部署'}
           </button>
@@ -1833,7 +1834,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           checked={relayAllowed && !!config.useRelay}
           disabled={!relayAllowed}
           onChange={(event) => handleToggleRelay(event.target.checked)}
-          className="mt-0.5 shrink-0 disabled:opacity-40"
+          className="mt-0.5 shrink-0 accent-primary disabled:opacity-40"
         />
         <span className="space-y-1">
           <span className="block text-xs font-bold text-slate-700">大陆连接优化</span>
@@ -1941,7 +1942,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   <button
                     type="button"
                     onClick={() => void handleGenerateServerToken()}
-                    className="shrink-0 px-3 py-3 text-xs rounded-2xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
+                    className="shrink-0 px-3 py-2.5 text-xs rounded-xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
                   >
                     随机
                   </button>
@@ -1984,7 +1985,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   <button
                     type="button"
                     onClick={() => void handleGenerateMasterKey()}
-                    className="shrink-0 px-3 py-3 text-xs rounded-2xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
+                    className="shrink-0 px-3 py-2.5 text-xs rounded-xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
                   >
                     随机
                   </button>
@@ -2005,7 +2006,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           <button
             onClick={handleConnect}
             disabled={loading || provisioning}
-            className="w-full py-3 bg-slate-900 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50"
+            className="w-full py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50"
           >
             {provisioning
               ? provisionStep || '部署中…'
@@ -2029,7 +2030,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 disabled={loading || globallyPaused}
                 className={`w-full py-2.5 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 ${
                   workerVersion?.state === 'outdated'
-                    ? 'bg-emerald-600 text-white border border-emerald-600'
+                    ? 'bg-primary text-white border border-primary'
                     : 'bg-white border border-slate-300 text-slate-700'
                 }`}
               >
@@ -2114,7 +2115,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
-                    className="inline-block text-[11px] font-bold text-violet-600"
+                    className="inline-block text-[11px] font-bold text-primary"
                   >
                     ↗ 去 Cloudflare 建 Token
                   </a>
@@ -2122,7 +2123,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     value={attachToken}
                     onApply={next => setAttachToken(next)}
                     placeholder="粘贴 Cloudflare API Token"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
                   />
 
                   {attachNeedsScriptName ? (
@@ -2131,7 +2132,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       value={attachScriptName}
                       onChange={(e) => setAttachScriptName(e.target.value)}
                       placeholder="这台 Worker 在 Cloudflare 上的名字"
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-violet-400"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
                     />
                   ) : null}
 
@@ -2156,7 +2157,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     type="button"
                     disabled={attaching || !attachToken.trim()}
                     onClick={() => void handleAttachUpdateKey()}
-                    className="w-full py-2.5 rounded-xl text-xs font-bold bg-violet-500 text-white active:scale-95 transition-transform disabled:opacity-50"
+                    className="w-full py-2.5 rounded-xl text-xs font-bold bg-primary text-white active:scale-95 transition-transform disabled:opacity-50"
                   >
                     {attaching ? '装钥匙中…' : '装上钥匙'}
                   </button>
@@ -2245,20 +2246,20 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                             onClick={() => void handleSelectThirdPartyProvider(item.id as ThirdPartyPushProvider)}
                             className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${
                               selected
-                                ? 'bg-violet-50 border-violet-300 text-violet-900'
+                                ? 'bg-primary/10 border-primary/50 text-slate-800'
                                 : 'bg-white border-slate-200 text-slate-700'
                             }`}
                           >
                             <span className="text-xs font-bold">{item.label}</span>
                             <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                              selected ? 'bg-violet-200/70 text-violet-800' : 'bg-slate-100 text-slate-500'
+                              selected ? 'bg-primary/15 text-primary' : 'bg-slate-100 text-slate-500'
                             }`}>
                               {item.badge}
                             </span>
                           </button>
                         );
                       })}
-                      {!IS_IOS_PACKAGE && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${showNtfyInfo ? 'bg-violet-50 border-violet-300 text-violet-900' : 'bg-white border-slate-200 text-slate-700'}`}>
+                      {!IS_IOS_PACKAGE && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${showNtfyInfo ? 'bg-primary/10 border-primary/50 text-slate-800' : 'bg-white border-slate-200 text-slate-700'}`}>
                         <span className="text-xs font-bold">ntfy</span><span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">APK 自动连接</span>
                       </button>}
                     </div>
@@ -2341,7 +2342,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       type="button"
                       onClick={() => void handleSaveThirdPartyPush()}
                       disabled={loading}
-                      className="flex-1 py-3 bg-violet-500 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
+                      className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
                     >
                       {loading ? '处理中...' : '保存并登记推送'}
                     </button>
@@ -2350,7 +2351,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         type="button"
                         onClick={() => void handleSendTestPush()}
                         disabled={loading || globallyPaused}
-                        className="shrink-0 px-3.5 py-3 bg-white border border-slate-300 text-slate-700 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
+                        className="shrink-0 px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
                       >
                         发送测试通知
                       </button>
@@ -2382,7 +2383,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   href="https://docs.ntfy.sh/subscribe/phone/"
                   target="_blank"
                   rel="noreferrer"
-                  className="block text-xs font-bold text-violet-600 underline"
+                  className="block text-xs font-bold text-primary underline"
                 >
                   安装并打开 ntfy（选择无 Firebase 版本）
                 </a>
@@ -2402,16 +2403,17 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <button
                   onClick={handleCreateSubscription}
                   disabled={loading || globallyPaused || !isConnected}
-                  className="flex-1 py-3 bg-violet-500 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50"
+                  className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50"
                 >
-                  {loading ? '处理中...' : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : '开启通知与推送'}
+                  {/* 按钮文案按当前状态写：已经开着时点它是重建一遍订阅，不写成「开启」 */}
+                  {loading ? '处理中...' : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : pushStatus?.hasSubscription ? '重新连接通知' : '开启通知与推送'}
                 </button>
                 {isConnected && pushStatus?.hasSubscription ? (
                   <button
                     type="button"
                     onClick={() => void handleSendTestPush()}
                     disabled={loading || globallyPaused}
-                    className="shrink-0 px-3.5 py-3 bg-white border border-slate-300 text-slate-700 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
+                    className="shrink-0 px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
                   >
                     发送测试通知
                   </button>
@@ -2419,7 +2421,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               </div>
             </>
           )}
-          {onOpenPushStatus && !workspaceSection && <button type="button" onClick={onOpenPushStatus} className="block w-full py-3 text-left text-xs font-semibold text-violet-600">查看通知状态与补收 →</button>}
+          {onOpenPushStatus && !workspaceSection && <button type="button" onClick={onOpenPushStatus} className="block w-full py-3 text-left text-xs font-semibold text-primary">查看通知状态与补收 →</button>}
     </>
   );
 
@@ -2442,7 +2444,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           <p>在这台设备的页面里写。写完之前页面得一直开着，切到后台、锁屏，或者 App 被杀后台，这次生成就断了。</p>
         </div>
         <div className="px-3 py-2.5">
-          <p className="font-bold text-violet-600">云端生成</p>
+          <p className="font-bold text-primary">云端生成</p>
           <p>在你的云端后端里写，写好了送回这台设备。交出去之后就算把 App 杀后台也没关系，回来时内容已经在那儿了。</p>
         </div>
       </div>
@@ -2467,10 +2469,10 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
   const advancedBody = (
             <div className="space-y-3 text-xs">
-              <div className="bg-violet-50 border border-violet-100 rounded-2xl p-3 space-y-2">
+              <div className="bg-primary/5 border border-primary/20 rounded-2xl p-3 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-semibold text-slate-700">X-User-Id</span>
-                  <span className="font-mono text-violet-600">{maskActiveMsgUserId(config.userId)}</span>
+                  <span className="font-mono text-primary">{maskActiveMsgUserId(config.userId)}</span>
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed text-slate-500">
@@ -2510,10 +2512,10 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <div className="space-y-2">
       <div className="flex gap-1.5" aria-hidden="true">
         {GUIDE_STEPS.map((name, index) => (
-          <span key={name} className={`h-1 flex-1 rounded-full ${index < guideStep ? 'bg-violet-500' : 'bg-slate-200'}`} />
+          <span key={name} className={`h-1 flex-1 rounded-full ${index < guideStep ? 'bg-primary' : 'bg-slate-200'}`} />
         ))}
       </div>
-      <p className="text-[11px] font-bold text-violet-600">
+      <p className="text-[11px] font-bold text-primary">
         第 {guideStep} 步，共 {GUIDE_STEPS.length} 步 · {GUIDE_STEPS[guideStep - 1]}
       </p>
       <h4 className="text-base font-bold text-slate-800">{title}</h4>
@@ -2528,7 +2530,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <p className="text-xs leading-relaxed text-slate-500">
         平时角色只能在你开着页面的时候说话，App 一被杀后台就什么都收不到了。主动消息 2.0 给你装一个一直醒着的云端小后台：到了时间，它替角色把话写好，再用通知送到你手机上。
       </p>
-      <ul className="bg-violet-50 border border-violet-100 rounded-2xl p-4 space-y-2 text-xs leading-relaxed text-slate-600">
+      <ul className="bg-primary/5 border border-primary/20 rounded-2xl p-4 space-y-2 text-xs leading-relaxed text-slate-600">
         <li><strong>TA 自己约时间来找你</strong>，你也可以替 TA 定好每天几点发。</li>
         <li><strong>你很久没说话时</strong>，TA 的「离开后消息」能直接推到手机上。</li>
         <li><strong>聊天也能交给云端</strong>：发完消息就算把 App 杀后台，回复写好了也会推给你。</li>
@@ -2611,7 +2613,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         '在每个角色那里单独打开',
         '前面装的后端和通知是所有角色共用的，但主动消息要一个角色一个角色地开。没开的角色不会来找你。',
       )}
-      <ol className="bg-violet-50 border border-violet-100 rounded-2xl p-4 space-y-2 text-xs leading-relaxed text-slate-600 list-decimal list-outside pl-8">
+      <ol className="bg-primary/5 border border-primary/20 rounded-2xl p-4 space-y-2 text-xs leading-relaxed text-slate-600 list-decimal list-outside pl-8">
         <li>回到和 TA 的聊天。</li>
         <li>点输入框旁边的<strong>「+」</strong>，打开功能菜单。</li>
         <li>找到<strong>「主动消息 2.0」</strong>，把<strong>「启用主动消息 2.0」</strong>的开关打开。</li>
@@ -2653,23 +2655,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 : '当前已暂停全部 Worker / 中转请求，聊天在本机直接生成。想恢复云端主动消息或修改远端配置时打开即可。'}
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={globallyEnabled}
+          <Switch
+            checked={globallyEnabled}
             aria-label="主动消息 2.0 总开关"
             disabled={loading || provisioning}
-            onClick={() => void handleToggleMasterSwitch()}
-            className={`w-12 h-7 rounded-full transition-colors relative shrink-0 disabled:opacity-50 ${
-              globallyEnabled ? 'bg-violet-500' : 'bg-slate-300'
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-all duration-200 ${
-                globallyEnabled ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
+            onChange={() => void handleToggleMasterSwitch()}
+          />
         </div>
       ) : null;
   const panelContent = (
@@ -2785,7 +2776,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <p className="amsg-caption">选择接收方案，检查设备通知。</p>
       <div className="amsg-notification-controls space-y-4">{pushBody}</div>
       {workspaceSection === 'push' && <section className="amsg-device-card"><h4><AmsgIcon name="device" />设备与状态</h4><PushSubscriptionPanel workspace active={!covered && isConnected} addToast={addToast} testResult={testPushResult} />
-        <details className="amsg-faq"><summary><AmsgIcon name="info" />常见问题</summary><div><h5>显示已连接，为什么没弹通知？</h5><p>先点「发送测试通知」并查看手机通知栏。连接状态只说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5>换设备后，旧设备还会收到吗？</h5><p>同一个身份只登记一个接收位置，后登记的设备会替换之前的。需要切回来时，在原设备重新连接通知即可。</p></div></details>
+        <details className="amsg-faq amsg-details"><summary><AmsgIcon name="info" />常见问题<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><div><h5>显示已连接，为什么没弹通知？</h5><p>先点「发送测试通知」并查看手机通知栏。连接状态只说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5>换设备后，旧设备还会收到吗？</h5><p>同一个身份只登记一个接收位置，后登记的设备会替换之前的。需要切回来时，在原设备重新连接通知即可。</p></div></details>
       </section>}
       </AmsgConnectionGate>
       </AmsgVisitedPanel>
@@ -2808,7 +2799,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const closeButton = (
     <button
       onClick={onClose}
-      className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform"
+      className="flex-1 py-2.5 bg-slate-100 text-slate-500 font-bold rounded-xl active:scale-95 transition-transform"
     >
       返回设置
     </button>
@@ -2827,7 +2818,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <button
               onClick={backWithinSettings}
               disabled={loading || provisioning}
-              className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform"
+              className="flex-1 py-2.5 bg-slate-100 text-slate-500 font-bold rounded-xl active:scale-95 transition-transform"
             >
               上一步
             </button>
@@ -2839,7 +2830,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               else { setView('panel'); setReconfigure(null); reconfigureOrigin.current = null; setGuideStep(0); onSelectWorkspace?.('overview'); }
             }}
             disabled={loading || provisioning || (guideStep === 1 && !canContinueConnection)}
-            className="flex-1 py-3 bg-violet-500 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-40"
+            className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-40"
           >
             {guideStep === 0 ? '开始配置'
               : guideStep === 1 ? (canContinueConnection ? '下一步' : reconfigure === 'review' ? '验证后继续' : '装好后继续')

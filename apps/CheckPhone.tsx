@@ -5,6 +5,8 @@ import { DB } from '../utils/db';
 import { CharacterProfile, PhoneEvidence, PhoneCustomApp, PhoneContact, PhoneSimLog, ConvTopic, AiSession, AiServiceKind, TavernCard, APIConfig, DialogueApiConfig } from '../types';
 import { ContextBuilder } from '../utils/context';
 import Modal from '../components/os/Modal';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import TokenImg from '../components/os/TokenImg';
 import { useBlobRefUrl } from '../utils/blobRef';
 import { safeResponseJson, extractContent, extractJson } from '../utils/safeApi';
@@ -164,21 +166,10 @@ const TAVERN_STYLES: TavernStyle[] = [
 //   on every render, which remounted whole sub-app subtrees → list items kept
 //   re-playing their entrance animation (闪烁) and chat scroll snapped back.)
 // ============================================================
-const StatusStrip: React.FC = () => {
-    const clock = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    return (
-        <div className="shrink-0" style={{ paddingTop: 'var(--safe-top)' }}>
-            <div className="h-9 flex justify-between px-6 items-center z-30 relative pt-2 text-white/70">
-            <span className="text-[12px] font-semibold tracking-tight tabular-nums">{clock}</span>
-            <div className="flex gap-1.5 items-center">
-                <svg viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3"><path d="M2 22h3V10H2v12zm6 0h3V6H8v16zm6 0h3V2h-3v20zm6 0h3v-8h-3v8z" /></svg>
-                <svg viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M1.371 8.143c5.858-5.857 15.356-5.857 21.213 0a.75.75 0 0 1 0 1.061l-.53.53a.75.75 0 0 1-1.06 0c-4.98-4.979-13.053-4.979-18.032 0a.75.75 0 0 1-1.06 0l-.53-.53a.75.75 0 0 1 0-1.06Zm3.182 3.182c4.1-4.1 10.749-4.1 14.85 0a.75.75 0 0 1 0 1.061l-.53.53a.75.75 0 0 1-1.062 0 8.25 8.25 0 0 0-11.667 0 .75.75 0 0 1-1.06 0l-.53-.53a.75.75 0 0 1 0-1.06Zm3.204 3.182a6 6 0 0 1 8.486 0 .75.75 0 0 1 0 1.061l-.53.53a.75.75 0 0 1-1.061 0 3.75 3.75 0 0 0-5.304 0 .75.75 0 0 1-1.06 0l-.53-.53a.75.75 0 0 1 0-1.06Zm3.182 3.182a1.5 1.5 0 0 1 2.122 0 .75.75 0 0 1 0 1.061l-.53.53a.75.75 0 0 1-1.061 0l-.53-.53a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" /></svg>
-                <div className="w-5 h-2.5 border border-current rounded-[3px] relative px-px flex items-center"><div className="h-1.5 bg-current w-3/4 rounded-[1px]" /></div>
-            </div>
-            </div>
-        </div>
-    );
-};
+// 查手机深色页面的顶部留白：让开安全区和 SullyOS 状态栏。不画时间电量，免得和系统状态栏叠成两条、时间对不上。
+const StatusStrip: React.FC = () => (
+    <div className="shrink-0" data-statusbar-tone="light" style={{ height: 'calc(var(--chrome-top) + 0.5rem)' }} />
+);
 
 const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack: () => void; right?: React.ReactNode }> =
     ({ title, sub, accent, onBack, right }) => (
@@ -362,10 +353,16 @@ const CheckPhone: React.FC = () => {
     const [showInner, setShowInner] = useState(false);
 
     // 二次确认弹窗：所有删除/移除/清空都先走这里
-    const [confirmState, setConfirmState] = useState<{
-        title: string; desc?: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void;
-    } | null>(null);
-    const askConfirm = (opts: { title: string; desc?: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void }) => setConfirmState(opts);
+    const { requestConfirm, confirmDialog } = useConfirmDialog();
+    useModalOpenMarker(showContactModal);
+    const askConfirm = (opts: { title: string; desc?: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void }) => {
+        void requestConfirm({
+            title: opts.title,
+            message: opts.desc || '此操作无法撤销。',
+            confirmText: opts.confirmLabel || '确定',
+            variant: opts.danger ? 'danger' : 'warning',
+        }).then(ok => { if (ok) opts.onConfirm(); });
+    };
     // Messages 详情：长 transcript 默认只渲染最新 50 行，其余折叠
     const [transcriptExpanded, setTranscriptExpanded] = useState(false);
     // 联系人详情的对话预览同样：超 50 条折叠，点开看更早
@@ -2078,34 +2075,34 @@ ${olderText}
         }
     };
 
-    const fmtClock = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const fmtClock = (t: number) => new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
     const lastSeenText = (() => {
-        if (!lastTs) return 'Awaiting first sync';
+        if (!lastTs) return '等待首次同步';
         const d = Date.now() - lastTs;
         const days = Math.floor(d / 86400000);
         const hrs = Math.floor(d / 3600000);
         const mins = Math.floor(d / 60000);
-        if (days > 0) return `Last seen ${days}d ago`;
-        if (hrs > 0) return `Last seen ${hrs}h ago`;
-        if (mins > 0) return `Last seen ${mins}m ago`;
-        return 'Online now';
+        if (days > 0) return `${days} 天前在线`;
+        if (hrs > 0) return `${hrs} 小时前在线`;
+        if (mins > 0) return `${mins} 分钟前在线`;
+        return '刚刚在线';
     })();
 
     const foodSub = deliveryRecords.length
         ? (() => {
             const t = Math.max(...deliveryRecords.map(r => r.timestamp));
             const days = Math.floor((Date.now() - t) / 86400000);
-            return days <= 0 ? 'ordered today' : `last order ${days}d ago`;
+            return days <= 0 ? '今天下过单' : `${days} 天前下过单`;
         })()
-        : 'no orders yet';
+        : '还没有外卖订单';
 
-    const momentsSub = socialRecords.length ? `${socialRecords.length} new posts` : 'nothing shared';
-    const taobaoSub = orderRecords.length ? `${orderRecords.length} items in cart` : 'cart is empty';
+    const momentsSub = socialRecords.length ? `${socialRecords.length} 条动态` : '还没有动态';
+    const taobaoSub = orderRecords.length ? `${orderRecords.length} 笔订单` : '还没有订单';
     // 「联系人」主卡副标题：TA 通讯录里的人数（不含用户自己）
     const contactCount = contacts.filter(c => !isUserName(c.name)).length;
-    const contactsSub = contactCount ? `${contactCount} 位联系人` : 'tap to scan';
-    const aiSub = aiSessions.length ? `${aiSessions.length} 段对话 · TA 的小手机` : 'tap to peek';
+    const contactsSub = contactCount ? `${contactCount} 位联系人` : '轻触扫描通讯录';
+    const aiSub = aiSessions.length ? `${aiSessions.length} 段对话 · TA 的小手机` : '轻触偷看';
 
     // pseudo screen-time + weather (decorative, deterministic per char)
     const seed = charName.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -2123,8 +2120,8 @@ ${olderText}
     })();
 
     const now = new Date();
-    const clockNow = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    const dateNow = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    const clockNow = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const dateNow = now.toLocaleDateString('zh-CN', { weekday: 'long', month: 'long', day: 'numeric' });
     const fallbackQuote = targetChar?.socialProfile?.bio || '“有些话，隔着屏幕，反而更接近真实。”';
     const innerQuote = lastInner.trim();
 
@@ -2140,7 +2137,7 @@ ${olderText}
         const list = records.filter(r => r.type === 'chat').sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title="Messages" sub="已归档 · 只读" accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title="消息" sub="已归档 · 只读" accent={accent} onBack={() => setActiveAppId('home')}
                     right={list.length > 0 ? (
                         <button onClick={() => askConfirm({
                             title: '清空全部聊天记录？', desc: `将删除这台手机里归档的全部 ${list.length} 段聊天记录，且无法恢复。`,
@@ -2288,7 +2285,7 @@ ${olderText}
 
         return (
             <SubAppShell>
-                <TermHeader title={title} sub="record detail" accent={accent}
+                <TermHeader title={title} sub="记录详情" accent={accent}
                     onBack={() => { setSelectedEvidenceRecord(null); setActiveAppId(evidenceBackAppId); }}
                     right={<span style={{ color: accent }}>{detailIcon}</span>} />
                 <div className="flex-1 overflow-y-auto no-scrollbar overscroll-contain px-5 pt-3 pb-10">
@@ -2383,7 +2380,7 @@ ${olderText}
         const list = records.filter(r => r.type === 'call').sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title="Recents" sub="call log" accent={accent} onBack={() => setActiveAppId('home')} />
+                <TermHeader title="通话" sub="最近通话" accent={accent} onBack={() => setActiveAppId('home')} />
                 <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-2">
                     {list.length === 0 && <EmptyState text="暂无通话记录" />}
                     {list.map(r => {
@@ -2421,7 +2418,7 @@ ${olderText}
         const list = records.filter(r => r.type === 'order').sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title="淘宝" sub="my orders" accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title="淘宝" sub="我的订单" accent={accent} onBack={() => setActiveAppId('home')}
                     right={<ShoppingBag size={20} weight="fill" style={{ color: accent }} />} />
                 {/* banner */}
                 <div className="px-4 pb-2 shrink-0">
@@ -2465,7 +2462,7 @@ ${olderText}
         const list = records.filter(r => r.type === 'delivery').sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title="外卖" sub="recent orders" accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title="外卖" sub="最近订单" accent={accent} onBack={() => setActiveAppId('home')}
                     right={<Hamburger size={20} weight="fill" style={{ color: accent }} />} />
                 <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="还没有外卖记录" />}
@@ -2500,7 +2497,7 @@ ${olderText}
         const list = records.filter(r => r.type === 'social').sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title="Moments" sub="朋友圈" accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title="朋友圈" sub="动态" accent={accent} onBack={() => setActiveAppId('home')}
                     right={<ImagesSquare size={20} weight="fill" style={{ color: accent }} />} />
                 <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="还没有动态" />}
@@ -2546,7 +2543,7 @@ ${olderText}
         const list = contacts.filter(c => !isUserName(c.name)).sort((a, b) => (b.lastInteraction || b.createdAt) - (a.lastInteraction || a.createdAt));
         return (
             <SubAppShell>
-                <TermHeader title={contactSelectMode ? `已选 ${selectedContactIds.length}` : '联系人'} sub={contactSelectMode ? '长按进入了多选' : `${list.length} contacts`} accent={accent}
+                <TermHeader title={contactSelectMode ? `已选 ${selectedContactIds.length}` : '联系人'} sub={contactSelectMode ? '长按进入了多选' : `${list.length} 位联系人`} accent={accent}
                     onBack={() => { if (contactSelectMode) exitContactSelect(); else setActiveAppId('home'); }}
                     right={contactSelectMode
                         ? <button onClick={exitContactSelect} className="text-[12px] font-semibold text-white/80 active:scale-90 transition">取消</button>
@@ -2752,7 +2749,6 @@ ${olderText}
                 userBg: `linear-gradient(135deg,${tStyle.accent},${tStyle.accent}bb)`, userText: '#fff',
                 aiBg: tStyle.dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.04)', aiText: tStyle.text }
             : getVendorTheme(s.serviceName, s.service);
-        const clock = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
         const hairline = t.dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)';
         const inputBg = t.dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
         const aiAvatarBg = t.key === 'gpt' ? '#000' : t.key === 'claude' ? '#f0e9da' : t.dark ? 'rgba(255,255,255,0.08)' : '#fff';
@@ -2774,16 +2770,8 @@ ${olderText}
         return (
             <div className="absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden"
                 style={{ background: t.bg, color: t.text, fontFamily: t.font }}>
-                {/* 状态栏（按明暗着色） */}
-                <div className="shrink-0" style={{ paddingTop: 'var(--safe-top)' }}>
-                    <div className="h-9 flex justify-between px-6 items-center pt-2" style={{ color: t.text, opacity: 0.65 }}>
-                        <span className="text-[12px] font-semibold tabular-nums">{clock}</span>
-                        <div className="flex gap-1.5 items-center">
-                            <svg viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3"><path d="M2 22h3V10H2v12zm6 0h3V6H8v16zm6 0h3V2h-3v20zm6 0h3v-8h-3v8z" /></svg>
-                            <div className="w-5 h-2.5 border border-current rounded-[3px] relative px-px flex items-center"><div className="h-1.5 bg-current w-3/4 rounded-[1px]" /></div>
-                        </div>
-                    </div>
-                </div>
+                {/* 顶部留白：让开安全区和 SullyOS 状态栏，不自己画时间电量 */}
+                <div className="shrink-0" data-statusbar-tone={t.dark ? 'light' : undefined} style={{ height: 'calc(var(--chrome-top) + 0.5rem)' }} />
                 {/* 顶栏：返回 + logo + 服务名 + 删除 */}
                 <div className="shrink-0 h-14 flex items-center justify-between px-3" style={{ borderBottom: `1px solid ${hairline}` }}>
                     <button onClick={() => setActiveAppId('aiagent')} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.text }}>
@@ -3347,7 +3335,7 @@ ${olderText}
         const list = records.filter(r => r.type === app.id).sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title={app.name} sub={layoutMeta?.name || 'custom app'} accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title={app.name} sub={layoutMeta?.name || '自定义 App'} accent={accent} onBack={() => setActiveAppId('home')}
                     right={<button onClick={() => openCustomAppEditor(app)} className="px-3 py-2 text-xs" aria-label={`编辑${app.name}`}>编辑</button>} />
                 <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无数据" />}
@@ -3414,11 +3402,11 @@ ${olderText}
             <div className="grid grid-cols-2 gap-3.5 mb-3.5">
                 <HomeCard icon={<UsersThree size={24} weight="light" />} label="联系人" sub={contactsSub} accent="#f472b6"
                     onClick={() => { setActiveAppId('contacts'); trackEvent('打开查手机子应用', { subApp: 'contacts' }); }} />
-                <HomeCard icon={<ImagesSquare size={24} weight="light" />} label="Moments" sub={momentsSub} accent="#c084fc"
+                <HomeCard icon={<ImagesSquare size={24} weight="light" />} label="朋友圈" sub={momentsSub} accent="#c084fc"
                     onClick={() => { setActiveAppId('social'); trackEvent('打开查手机子应用', { subApp: 'social' }); }} />
-                <HomeCard icon={<Hamburger size={24} weight="light" />} label="Food" sub={foodSub} accent="#fbbf24"
+                <HomeCard icon={<Hamburger size={24} weight="light" />} label="外卖" sub={foodSub} accent="#fbbf24"
                     onClick={() => { setActiveAppId('waimai'); trackEvent('打开查手机子应用', { subApp: 'waimai' }); }} />
-                <HomeCard icon={<ShoppingBag size={24} weight="light" />} label="Taobao" sub={taobaoSub} accent="#ff7a45"
+                <HomeCard icon={<ShoppingBag size={24} weight="light" />} label="淘宝" sub={taobaoSub} accent="#ff7a45"
                     onClick={() => { setActiveAppId('taobao'); trackEvent('打开查手机子应用', { subApp: 'taobao' }); }} />
             </div>
 
@@ -3444,13 +3432,13 @@ ${olderText}
                 <button onClick={() => openCustomAppEditor()}
                     className={`${customApps.length ? '' : 'col-span-2'} rounded-[20px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]`}>
                     <Plus size={22} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">Add App</span>
+                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">添加 App</span>
                 </button>
                 {customApps.length > 0 && (
                     <button onClick={() => setPage(1)}
                         className="rounded-[20px] p-4 border border-white/[0.07] bg-white/[0.03] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]">
                         <DotsThree size={26} weight="bold" className="text-white/60" />
-                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">My Apps · {customApps.length}</span>
+                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">我的 App · {customApps.length}</span>
                     </button>
                 )}
             </div>
@@ -3458,8 +3446,8 @@ ${olderText}
             {/* Today's activity */}
             <div className="rounded-[22px] p-4 border border-white/[0.07] bg-white/[0.025] backdrop-blur-xl mb-6">
                 <div className="flex items-center justify-between mb-3.5">
-                    <span className="text-[10px] tracking-[0.25em] uppercase text-white/45">Today's Activity</span>
-                    <span className="text-[10px] text-white/35 flex items-center gap-0.5">More <CaretRight size={10} weight="bold" /></span>
+                    <span className="text-[10px] tracking-[0.25em] uppercase text-white/45">今日活动</span>
+                    <span className="text-[10px] text-white/35 flex items-center gap-0.5">更多 <CaretRight size={10} weight="bold" /></span>
                 </div>
                 <div className="flex gap-4">
                     <div className="flex-1 min-w-0 space-y-2.5">
@@ -3485,7 +3473,7 @@ ${olderText}
                             </defs>
                         </svg>
                         <div className="absolute inset-0 flex flex-col items-center justify-center">
-                            <span className="text-[8px] tracking-[0.15em] uppercase text-white/40">Screen</span>
+                            <span className="text-[8px] tracking-[0.15em] uppercase text-white/40">屏幕时间</span>
                             <span className="text-[14px] font-light text-white tabular-nums">{stH}h {stM}m</span>
                         </div>
                     </div>
@@ -3506,7 +3494,7 @@ ${olderText}
                 <button onClick={() => setPage(0)} className="flex items-center gap-1 text-white/50 text-[12px]">
                     <CaretLeft size={14} weight="bold" /> Home
                 </button>
-                <span className="text-[11px] tracking-[0.3em] uppercase text-white/45">Installed Apps</span>
+                <span className="text-[11px] tracking-[0.3em] uppercase text-white/45">已安装的 App</span>
                 <div className="w-12" />
             </div>
             <div className="grid grid-cols-2 gap-3.5">
@@ -3537,7 +3525,7 @@ ${olderText}
                 <button onClick={() => openCustomAppEditor()}
                     className="rounded-[24px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[130px]">
                     <Plus size={24} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">Add App</span>
+                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">添加 App</span>
                 </button>
             </div>
         </div>
@@ -3615,10 +3603,11 @@ ${olderText}
                         <button onClick={() => setActiveAppId('social')} className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
                             <Compass size={22} weight="light" />
                         </button>
-                        <button onClick={toggleSendToChat} aria-label="同步到私聊"
+                        {/* 这颗是「同步到私聊」开关：图标和底栏其他几颗一样用白色线框，开关状态只看右下角的小圆点 */}
+                        <button onClick={toggleSendToChat} aria-label="同步到私聊" aria-pressed={sendToChat}
                             className="relative flex items-center justify-center p-2.5 hover:text-white rounded-2xl transition active:scale-90"
-                            style={{ color: sendToChat ? '#7dd3fc' : 'rgba(255,255,255,0.4)' }}>
-                            <GearSix size={22} weight={sendToChat ? 'fill' : 'light'} />
+                            style={{ color: sendToChat ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.4)' }}>
+                            <ChatCircleDots size={22} weight="light" />
                             <span className="absolute bottom-1 right-1.5 w-1.5 h-1.5 rounded-full"
                                 style={{ background: sendToChat ? '#7dd3fc' : 'rgba(255,255,255,0.25)', boxShadow: sendToChat ? '0 0 6px #7dd3fc' : 'none' }} />
                         </button>
@@ -3640,7 +3629,7 @@ ${olderText}
                     <button onClick={closeApp} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
                         <CaretLeft size={18} weight="bold" />
                     </button>
-                    <span className="font-semibold tracking-[0.25em] uppercase text-[13px] text-white/80">Target Device</span>
+                    <span className="font-semibold tracking-[0.25em] uppercase text-[13px] text-white/80">选择机主</span>
                     <button onClick={() => setShowApiSettings(true)} aria-label="查手机 API 设置"
                         className="relative w-9 h-9 rounded-full flex items-center justify-center text-white/75 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
                         <GearSix size={17} weight={phoneApiFollowsDefault ? 'regular' : 'fill'} />
@@ -3984,42 +3973,49 @@ ${olderText}
                 </div>
             </Modal>
 
-            {/* 新建联系人 / 智能体 Modal */}
-            <Modal isOpen={showContactModal} title="添加联系人" onClose={() => setShowContactModal(false)}
-                footer={<button onClick={handleCreateContact} className="w-full py-3 bg-pink-500 text-white font-bold rounded-2xl">添加</button>}>
-                <div className="space-y-4">
-                    <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-2">类型</label>
-                        <div className="grid grid-cols-2 gap-2">
-                            {([
-                                { id: 'npc', name: 'NPC', desc: '虚构路人' },
-                                { id: 'real', name: '真人', desc: '绑定神经链接角色' },
-                            ] as const).map(opt => {
-                                const active = ncKind === opt.id;
-                                return (
-                                    <button key={opt.id} type="button" onClick={() => setNcKind(opt.id)}
-                                        className={`text-left rounded-xl p-2.5 border transition ${active ? 'border-transparent bg-pink-500 text-white' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
-                                        <div className="text-[12px] font-bold leading-tight">{opt.name}</div>
-                                        <div className={`text-[9px] leading-tight ${active ? 'text-white/80' : 'text-slate-400'}`}>{opt.desc}</div>
-                                    </button>
-                                );
-                            })}
+            {/* 新建联系人：查手机通体深色，这里用 App 自己的深色面板（同长按菜单），不用白底通用 Modal；底部「取消」是出口 */}
+            {showContactModal && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 animate-fade-in">
+                    <div className="absolute inset-0 bg-black/40" onClick={() => setShowContactModal(false)} />
+                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up">
+                        <h3 className="text-[16px] font-semibold text-center text-white/90">添加联系人</h3>
+                        <div>
+                            <label className="text-[10px] font-bold text-white/40 block mb-2">类型</label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {([
+                                    { id: 'npc', name: 'NPC', desc: '虚构路人' },
+                                    { id: 'real', name: '真人', desc: '绑定神经链接角色' },
+                                ] as const).map(opt => {
+                                    const active = ncKind === opt.id;
+                                    return (
+                                        <button key={opt.id} type="button" onClick={() => setNcKind(opt.id)}
+                                            className={`text-left rounded-xl p-2.5 border transition ${active ? 'border-transparent bg-pink-500 text-white' : 'border-white/10 bg-white/[0.04] text-white/70'}`}>
+                                            <div className="text-[12px] font-bold leading-tight">{opt.name}</div>
+                                            <div className={`text-[9px] leading-tight ${active ? 'text-white/80' : 'text-white/40'}`}>{opt.desc}</div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                        {ncKind === 'real' ? (
+                            <div>
+                                <label className="text-[10px] font-bold text-white/40 block mb-1">绑定真实角色</label>
+                                <select value={ncLinkedId} onChange={e => setNcLinkedId(e.target.value)} className="w-full px-3 py-2 bg-white/[0.05] border border-white/10 rounded-lg text-sm text-white/85 [color-scheme:dark] [&_option]:bg-[#1c1d22] [&_option]:text-white">
+                                    <option value="">— 选择一个角色 —</option>
+                                    {characters.filter(c => c.id !== targetChar?.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                </select>
+                                <p className="text-[9px] text-white/40 mt-1">真人之间可发起双向对话，对话会同步进对方的手机。</p>
+                            </div>
+                        ) : (
+                            <input value={ncName} onChange={e => setNcName(e.target.value)} placeholder="联系人名字（虚构）" className="w-full px-3 py-2 bg-white/[0.05] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-pink-400/60" />
+                        )}
+                        <div className="flex gap-2.5 pt-1">
+                            <button onClick={() => setShowContactModal(false)} className="flex-1 py-3 rounded-2xl bg-white/[0.06] border border-white/10 text-white/70 font-semibold active:scale-95 transition-transform">取消</button>
+                            <button onClick={handleCreateContact} className="flex-1 py-3 rounded-2xl bg-pink-500 text-white font-bold active:scale-95 transition-transform">添加</button>
                         </div>
                     </div>
-                    {ncKind === 'real' ? (
-                        <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">绑定真实角色</label>
-                            <select value={ncLinkedId} onChange={e => setNcLinkedId(e.target.value)} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm">
-                                <option value="">— 选择一个角色 —</option>
-                                {characters.filter(c => c.id !== targetChar?.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                            </select>
-                            <p className="text-[9px] text-slate-400 mt-1">真人之间可发起双向对话，对话会同步进对方的手机。</p>
-                        </div>
-                    ) : (
-                        <input value={ncName} onChange={e => setNcName(e.target.value)} placeholder="联系人名字（虚构）" className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
-                    )}
                 </div>
-            </Modal>
+            )}
 
             {/* 改绑定 Modal：把联系人改绑到正确的真实角色 / 转为虚构（保留对话+备注+了解+好感） */}
             <Modal isOpen={showRebindModal} title="改绑定" onClose={() => setShowRebindModal(false)}>
@@ -4101,22 +4097,7 @@ ${olderText}
             </Modal>
 
             {/* 通用二次确认弹窗：删除 / 移除 / 拉黑 / 清空都走这里 */}
-            <Modal
-                isOpen={!!confirmState}
-                title={confirmState?.title || ''}
-                onClose={() => setConfirmState(null)}
-                footer={
-                    <div className="flex gap-3 w-full">
-                        <button onClick={() => setConfirmState(null)}
-                            className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform">取消</button>
-                        <button onClick={() => { const cb = confirmState?.onConfirm; setConfirmState(null); cb?.(); }}
-                            className={`flex-1 py-3 font-bold rounded-2xl text-white active:scale-95 transition-transform ${confirmState?.danger ? 'bg-rose-500' : 'bg-pink-500'}`}>
-                            {confirmState?.confirmLabel || '确定'}
-                        </button>
-                    </div>
-                }>
-                <p className="text-[13px] text-slate-500 leading-relaxed text-center">{confirmState?.desc || '此操作无法撤销。'}</p>
-            </Modal>
+            {confirmDialog}
         </div>
     );
 };

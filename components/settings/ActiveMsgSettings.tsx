@@ -5,6 +5,7 @@ import AmsgCloudDataModal from './AmsgCloudDataModal';
 import { PushVapidSettingsModal } from './PushVapidSettingsModal';
 import SettingsDetailPage, { SettingsPageEmbedded } from './SettingsDetailPage';
 import AmsgTabBar from './AmsgTabBar';
+import Switch from '../os/Switch';
 
 const CharacterSettings = React.lazy(() => import('../chat/ActiveMsg2SettingsModal'));
 export type AmsgSettingsPage = 'overview' | 'config' | 'push' | 'features';
@@ -29,7 +30,7 @@ export function ActiveMsgSettingsEntry({ onOpen, connected = false, enabled, cro
       ) : null}
     </span>
     <svg className="amsg-entry-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
-  </button>{enabled !== undefined && <button type="button" role="switch" aria-label="主动消息 2.0 总开关" aria-checked={enabled} disabled={toggling} onClick={() => onToggle?.(!enabled)} className="amsg-entry-switch"><span /></button>}</div>;
+  </button>{enabled !== undefined && <Switch checked={enabled} aria-label="主动消息 2.0 总开关" disabled={toggling} onChange={next => onToggle?.(next)} className="amsg-entry-switch" />}</div>;
 }
 
 export function ActiveMsgSettingsPages({ initialPage, onClose, addToast, realtimeConfig, characters, characterGroups = [], characterSettings, onToggleGlobalEnabled, onReenabledAfterConnect, onRestoreBackup }: {

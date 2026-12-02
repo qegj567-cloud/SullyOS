@@ -4,6 +4,7 @@ import FriendFeedCharacterPicker, {FriendFeedGroupedList} from './FriendFeedGrou
 import type {FriendFeedState} from '../utils/friendFeed';
 import {updateFriendRelation} from '../utils/friendFeed';
 import {activeFriendAccounts,friendAccountName,friendAccountRef,knowsFriendAccount} from '../utils/friendFeedGraph';
+import FriendFeedAvatar from './FriendFeedAvatar';
 import './friendFeedRelations.css';
 
 export default function FriendFeedRelations({feed,characters,groups=[],user,onProfile,onChange=updateFriendRelation,initialOwner='user',onOwnerChange}:{feed:FriendFeedState;characters:CharacterProfile[];groups?:CharacterGroup[];user:UserProfile;onProfile?:(id:string)=>void;onChange?:typeof updateFriendRelation;initialOwner?:string;onOwnerChange?:(id:string)=>void}) {
@@ -44,18 +45,19 @@ export default function FriendFeedRelations({feed,characters,groups=[],user,onPr
             </label>}/>
         </section>}
         <div className="ff-relation-list" aria-label={preview?'角色可见账号':'账号关系列表'}>
+            {source&&<h3>{preview?`${ownerName(owner)} 能看到的账号`:`「${name(source)}」的关注`}</h3>}
             {source&&<FriendFeedGroupedList key={`${owner}:${preview}`} stateKey={`relations:${owner}:${preview}`} items={targetRows} groups={[{id:'__bibi_user__',name:'我',order:-1},...groups]}
                 label="关系账号" searchLabel="搜索账号" showGroups={!preview} disabled={busy} renderItem={a=>{
                 const following=graph?.follows[source.id]?.includes(a.id)===true,back=graph?.follows[a.id]?.includes(source.id)===true,known=knowsFriendAccount(feed,owner,a);
                 return <article className="ff-relation-item" key={a.id}>
-                    <div className="ff-relation-person"><span className="ff-relation-face" aria-hidden="true">{name(a).slice(0,1)}</span>
+                    <div className="ff-relation-person"><FriendFeedAvatar name={name(a)} avatar={a.accountId==='main'?(a.ownerId==='user'?user.avatar:characterMap.get(a.ownerId)?.avatar):undefined}/>
                         <div><strong>{name(a)}</strong><small>{preview?(known?`你知道是 ${ownerName(a.ownerId)}`:'身份未知'):`${ownerName(a.ownerId)} · ${a.accountId==='main'?'主号':'小号'}`}</small></div>
                         {onProfile&&!preview&&<button type="button" className="ff-setting-link" onClick={()=>onProfile(a.id)}>主页 ↗</button>}
                     </div>
                     <div className="ff-relation-edges">
                         {preview?<><span>{following?'已关注':'未关注'}{following&&back?' · 互关':''}</span><span>{known?'认得身份':'只认网名'}</span></>:<>
-                            <label><input type="checkbox" aria-label={`关注 ${name(a)}`} checked={following} disabled={busy} onChange={e=>void change({kind:'follow',sourceId:source.id,targetId:a.id,value:e.target.checked})}/>{following&&back?'互相关注':'关注这个号'}</label>
-                            {owner!=='user'&&<label><input type="checkbox" aria-label={`知道 ${name(a)} 是谁`} checked={known} disabled={busy} onChange={e=>void change({kind:'known',viewerId:owner,targetId:a.id,value:e.target.checked})}/>知道是 {ownerName(a.ownerId)}</label>}
+                            <label><input type="checkbox" role="switch" aria-label={`关注 ${name(a)}`} checked={following} disabled={busy} onChange={e=>void change({kind:'follow',sourceId:source.id,targetId:a.id,value:e.target.checked})}/>{following&&back?'互相关注':'关注这个号'}</label>
+                            {owner!=='user'&&<label><input type="checkbox" role="switch" aria-label={`知道 ${name(a)} 是谁`} checked={known} disabled={busy} onChange={e=>void change({kind:'known',viewerId:owner,targetId:a.id,value:e.target.checked})}/>知道是 {ownerName(a.ownerId)}</label>}
                         </>}
                     </div>
                 </article>;

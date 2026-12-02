@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChatFineTuneFields } from '../../types';
+import Switch from '../os/Switch';
 
 /**
  * 聊天细节微调控件组（头像显隐/位置/贴边/对齐/垂直微调、字号、行距、气泡缩进等）。
@@ -33,7 +34,7 @@ export const ChatFineTunePanel: React.FC<Props> = ({ value, onChange }) => {
                 </div>
                 {(value.chatAvatarVisibility || 'both') !== 'both' && (
                     <label className="flex items-center gap-2 mt-2 text-[11px] text-slate-500">
-                        <input type="checkbox" checked={!!value.chatSnapToEdge} onChange={(e) => onChange({ chatSnapToEdge: e.target.checked })} className="accent-current" />
+                        <Switch size="sm" checked={!!value.chatSnapToEdge} onChange={(next) => onChange({ chatSnapToEdge: next })} />
                         隐藏的一侧气泡贴边（收回头像空位）
                     </label>
                 )}

@@ -47,10 +47,10 @@ describe('装扮库与批量协议交互',()=>{
     await click(button('交互预览'));expect(mocks.preview).toHaveBeenCalledTimes(1);expect(mocks.paint).toHaveBeenCalled();
     const entry=mocks.preview.mock.calls[0][0],latest={...entry,revision:'c'.repeat(32),metadata:{...entry.metadata,allowRemix:true}};
     mocks.request.mockResolvedValue(latest);mocks.download.mockResolvedValue({parts:{}});
-    await click(document.querySelector('.catalog-accept input')!);await click(button('领取装扮'));
-    expect(receive).not.toHaveBeenCalled();expect((document.querySelector('.catalog-accept input') as HTMLInputElement).checked).toBe(false);
+    await click(document.querySelector<HTMLElement>('.catalog-accept [role=checkbox]')!);await click(button('领取装扮'));
+    expect(receive).not.toHaveBeenCalled();expect(document.querySelector('.catalog-accept [role=checkbox]')!.getAttribute('aria-checked')).toBe('false');
     expect(document.body.textContent).toContain('请重新阅读并确认');
-    await click(document.querySelector('.catalog-accept input')!);await click(button('领取装扮'));
+    await click(document.querySelector<HTMLElement>('.catalog-accept [role=checkbox]')!);await click(button('领取装扮'));
     expect(receive).toHaveBeenCalledTimes(1);expect(mocks.download).toHaveBeenCalledWith(latest,latest.kind);expect(mocks.catalog).toHaveBeenCalledTimes(1);
   });
   it('批量默认保持协议，只提交选择字段，重试不重复提交成功项',async()=>{

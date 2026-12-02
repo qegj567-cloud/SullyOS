@@ -7,6 +7,7 @@ import { XhsFreeRoamEngine, FreeRoamCallbacks } from '../utils/xhsFreeRoam';
 import { XhsMcpClient, extractNotesFromMcpData, normalizeNote } from '../utils/xhsMcpClient';
 import { collectOwnedPostsFromActivities } from '../utils/xhsFreeRoamOwnership';
 import ConfirmDialog from '../components/os/ConfirmDialog';
+import BackButton from '../components/os/BackButton';
 import { trackEvent } from '../utils/analytics';
 import { Book, PencilSimple, MagnifyingGlass, DeviceMobileCamera, ChatCircleDots, PushPin, Moon, House } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
@@ -284,10 +285,8 @@ const XhsFreeRoamApp: React.FC = () => {
     if (characters.length === 0) {
         return (
             <div className="h-full flex flex-col bg-gradient-to-b from-rose-50 to-white">
-                <div className="flex items-center px-4 py-3 border-b border-slate-100" style={{ paddingTop: 'max(0.75rem, var(--safe-top))' }}>
-                    <button onClick={closeApp} className="w-8 h-8 flex items-center justify-center text-slate-400 active:scale-90">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    </button>
+                <div className="flex items-center px-4 py-3 border-b border-slate-100" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
+                    <BackButton onClick={closeApp} className="text-slate-600" />
                     <h1 className="text-base font-bold text-slate-800 ml-1">自由活动</h1>
                 </div>
                 <div className="flex-1 flex items-center justify-center">
@@ -304,7 +303,7 @@ const XhsFreeRoamApp: React.FC = () => {
         return (
             <div
                 className="fixed inset-0 z-50 bg-black/40 flex items-end justify-center"
-                style={{ paddingBottom: 'var(--safe-bottom)', paddingTop: 'var(--safe-top)' }}
+                style={{ paddingBottom: 'var(--safe-bottom)', paddingTop: 'var(--chrome-top)' }}
                 onClick={() => setShowDetail(null)}
             >
                 <div className="w-full max-w-lg bg-white rounded-t-3xl p-5 space-y-3 max-h-[75vh] overflow-y-auto animate-slide-up" onClick={e => e.stopPropagation()}>
@@ -424,7 +423,7 @@ const XhsFreeRoamApp: React.FC = () => {
         return (
             <div
                 className="fixed inset-0 z-50 bg-black/40 flex items-end justify-center"
-                style={{ paddingBottom: 'var(--safe-bottom)', paddingTop: 'var(--safe-top)' }}
+                style={{ paddingBottom: 'var(--safe-bottom)', paddingTop: 'var(--chrome-top)' }}
                 onClick={() => setShowOwnedPost(null)}
             >
                 <div className="w-full max-w-lg bg-white rounded-t-3xl px-5 pt-5 pb-6 max-h-[78vh] overflow-y-auto animate-slide-up" onClick={e => e.stopPropagation()}>
@@ -452,7 +451,7 @@ const XhsFreeRoamApp: React.FC = () => {
 
                     <div className="mt-4 space-y-1 text-[10px] text-slate-400">
                         <p>发布于 {new Date(post.publishedAt).toLocaleString()}</p>
-                        <p className="font-mono break-all">note_id: {post.noteId}</p>
+                        <p className="break-all">笔记编号：<span className="font-mono">{post.noteId}</span></p>
                     </div>
                 </div>
             </div>
@@ -464,7 +463,7 @@ const XhsFreeRoamApp: React.FC = () => {
         return (
             <div
                 className="fixed inset-0 z-50 bg-black/40 flex items-end justify-center"
-                style={{ paddingBottom: 'var(--safe-bottom)', paddingTop: 'var(--safe-top)' }}
+                style={{ paddingBottom: 'var(--safe-bottom)', paddingTop: 'var(--chrome-top)' }}
                 onClick={() => setShowClaimPicker(false)}
             >
                 <div className="w-full max-w-lg bg-white rounded-t-3xl max-h-[82vh] flex flex-col animate-slide-up" onClick={e => e.stopPropagation()}>
@@ -582,7 +581,7 @@ const XhsFreeRoamApp: React.FC = () => {
                     </div>
 
                     <p className="text-[11px] text-slate-500 leading-relaxed mt-4 border-l-2 border-rose-200 pl-3">
-                        真实账号可以与其他角色共用；这里仅保存{char?.name || '该角色'}亲自发布的 note_id。清除活动记录不会删除主页归属。
+                        真实账号可以与其他角色共用；这里只收{char?.name || '该角色'}亲自发布的笔记。清除活动记录不会删除主页归属。
                     </p>
                     <button
                         onClick={handleLoadClaimCandidates}
@@ -603,7 +602,7 @@ const XhsFreeRoamApp: React.FC = () => {
                     <div className="px-6 py-14 text-center">
                         <PencilSimple size={36} weight="thin" className="text-slate-300 mx-auto" />
                         <p className="text-sm font-medium text-slate-500 mt-3">还没有发布过笔记</p>
-                        <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">下一次成功发帖后，会用唯一 note_id 自动出现在这里。</p>
+                        <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">下一次成功发帖后，笔记会自动出现在这里。</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 gap-px bg-slate-100 border-y border-slate-100">
@@ -643,10 +642,10 @@ const XhsFreeRoamApp: React.FC = () => {
                         <p className="text-xs font-bold text-slate-600">自由活动是什么？</p>
                         <p className="text-[11px] text-slate-500 leading-relaxed">
                             让{char?.name || '角色'}自主使用小红书 — 就像一个真实的人在刷手机。
-                            ta会根据自己的性格和最近的聊天内容，决定要做什么。
+                            TA会根据自己的性格和最近的聊天内容，决定要做什么。
                         </p>
                         <div className="space-y-1.5">
-                            <p className="text-[10px] font-bold text-slate-400">ta可能会：</p>
+                            <p className="text-[10px] font-bold text-slate-400">TA可能会：</p>
                             <div className="grid grid-cols-2 gap-1.5">
                                 {[
                                     { code: '270d', text: '发一条笔记' },
@@ -665,7 +664,7 @@ const XhsFreeRoamApp: React.FC = () => {
                         </div>
                         <div className="bg-rose-50 rounded-xl p-2.5">
                             <p className="text-[10px] text-rose-400 leading-relaxed">
-                                活动结束后，{char?.name || '角色'}会记住看到的内容。下次聊天时，ta可能会主动跟你分享在小红书上看到的有趣东西。
+                                活动结束后，{char?.name || '角色'}会记住看到的内容。下次聊天时，TA可能会主动跟你分享在小红书上看到的有趣东西。
                             </p>
                         </div>
                     </div>
@@ -709,11 +708,9 @@ const XhsFreeRoamApp: React.FC = () => {
     return (
         <div className="h-full flex flex-col bg-gradient-to-b from-rose-50 to-white">
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0" style={{ paddingTop: 'max(0.75rem, var(--safe-top))' }}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
                 <div className="flex items-center gap-2">
-                    <button onClick={closeApp} className="w-8 h-8 flex items-center justify-center text-slate-400 active:scale-90">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    </button>
+                    <BackButton onClick={closeApp} className="text-slate-600" />
                     {/* Character selector */}
                     <button
                         onClick={() => !isRunning && setShowCharPicker(true)}

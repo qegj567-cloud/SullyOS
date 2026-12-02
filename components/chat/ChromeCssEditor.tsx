@@ -5,6 +5,7 @@ import {WHITEBOX_AI_PROMPT as AI_PROMPT} from '../../utils/chatWhitebox';
 import {portableCssImages} from '../../utils/cssImageAssets';
 import React, { useEffect, useRef, useState } from 'react';
 import { DB } from '../../utils/db';
+import { useOS } from '../../context/OSContext';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { readShareText } from '../../utils/pngShare';
 import { FileOrImageImport } from '../share/FileOrImageImport';
@@ -123,7 +124,7 @@ const PRESETS: Preset[] = [
 }
 .sully-chat-header::before{
   content:"" !important;position:absolute !important;
-  top:calc(var(--safe-top) + 4px) !important;right:14px !important;
+  top:calc(var(--chrome-top, var(--safe-top, 0px)) + 4px) !important;right:14px !important;
   width:60px !important;height:60px !important;border-radius:50% !important;
   background:radial-gradient(circle, rgba(255,255,255,.55) 0%, transparent 70%) !important;
   filter:blur(2px) !important;pointer-events:none !important;
@@ -171,7 +172,7 @@ const PRESETS: Preset[] = [
     linear-gradient(165deg,#ffe3c4 0%, #ffd0b0 38%, #ffb9ad 62%, #f7a9b0 84%, #ef9bb0 100%) !important;
 }
 .sully-chat-header::before{
-  content:"";position:absolute;left:.6rem;right:.6rem;top:calc(var(--safe-top) + .1rem);height:2.6rem;pointer-events:none;z-index:0;
+  content:"";position:absolute;left:.6rem;right:.6rem;top:calc(var(--chrome-top, var(--safe-top, 0px)) + .1rem);height:2.6rem;pointer-events:none;z-index:0;
   background:
     radial-gradient(42% 60% at 22% 80%, rgba(255,255,255,.55), transparent 70%),
     radial-gradient(36% 55% at 52% 85%, rgba(255,255,255,.48), transparent 70%),
@@ -247,6 +248,9 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     const [pendingApply, setPendingApply] = useState<Preset | null>(null);
     const [confirmClearOpen, setConfirmClearOpen] = useState(false);
     const presetImageRef = useRef<HTMLInputElement>(null);
+    const { addToast } = useOS();
+    // 起名和粘贴导出码用就地展开的一行输入框，不用原生 prompt（iOS 全屏 PWA 里会打断操作、也不跟主题）
+    const [inlineInput, setInlineInput] = useState<null | { kind: 'save' | 'import'; text: string }>(null);
     const [previewOpen,setPreviewOpen]=useState(false);
     const previewPack=React.useMemo(()=>({format:'sullyos-chat-decoration',version:1,name:'白框预览',parts:{css:value}}),[value]);
 
@@ -262,10 +266,16 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
         if (await copyText(AI_PROMPT)) { setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
     };
     const handleSavePreset = () => {
-        if (!value.trim() || typeof window === 'undefined') return;
-        const name = window.prompt('给这套装扮 CSS 预设起个名字（所有角色通用）：', '我的预设')?.trim();
-        if (!name) return;
-        commitCustom([...custom.filter((p) => p.name !== name), { name, code: value }]);
+        if (!value.trim()) return;
+        setInlineInput({ kind: 'save', text: '我的预设' });
+    };
+    const submitInlineInput = () => {
+        if (!inlineInput) return;
+        const text = inlineInput.text.trim();
+        setInlineInput(null);
+        if (!text) return;
+        if (inlineInput.kind === 'save') commitCustom([...custom.filter((p) => p.name !== text), { name: text, code: value }]);
+        else importPresetCode(text);
     };
     const handleDeletePreset = (preset: Preset) => setPendingDeletePreset(preset);
     const applyPreset = (presetName: string, targetCss: string) => {
@@ -282,12 +292,12 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
         try {
             const css = (await readShareText(file, 'chrome-css')).replace(/^\uFEFF/, '');
             if (!css.trim()) {
-                window.alert('TXT 文件内容为空。');
+                addToast('TXT 文件内容为空。', 'error');
                 return;
             }
             onChange(css);
         } catch (error: any) {
-            window.alert(error?.message || '样式导入失败，请确认文件可以正常读取。');
+            addToast(error?.message || '样式导入失败，请确认文件可以正常读取。', 'error');
         } finally {
             event.target.value = '';
         }
@@ -305,21 +315,16 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             await shareOrDownloadFile({card:{kind:'chrome-css',title:'白框样式',author},content,fileName:'sullyos-whitebox.css',mimeType:'text/css;charset=utf-8',shareTitle:'SullyOS·糯米机 白框样式'});
         }
     };
-    const handleImport = () => {
-        if (typeof window === 'undefined') return;
-        const code = window.prompt('粘贴预设导出码（SULLYCSS1:...）：', '')?.trim();
-        if (!code) return;
-        importPresetCode(code);
-    };
+    const handleImport = () => setInlineInput({ kind: 'import', text: '' });
     const importPresetCode = (code: string) => {
         let incoming: Preset[] = [];
-        try { incoming = decodePresets(code); } catch { window.alert('导出码无法识别，请确认完整粘贴。'); return; }
-        if (!incoming.length) { window.alert('没解析到有效预设。'); return; }
+        try { incoming = decodePresets(code); } catch { addToast('导出码无法识别，请确认完整粘贴。', 'error'); return; }
+        if (!incoming.length) { addToast('没解析到有效预设。', 'error'); return; }
         // 同名覆盖，其余追加
         const map = new Map(custom.map((p) => [p.name, p] as const));
         incoming.forEach((p) => map.set(p.name, p));
         commitCustom(Array.from(map.values()));
-        window.alert(`已导入 ${incoming.length} 套预设。`);
+        addToast(`已导入 ${incoming.length} 套预设。`, 'success');
     };
 
     const cardCls = 'group relative h-14 w-[78px] shrink-0 overflow-hidden rounded-xl border border-black/5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-95';
@@ -371,11 +376,11 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             <details className="mb-4 text-slate-600" onToggle={event=>setPreviewOpen(event.currentTarget.open)}><summary className="cursor-pointer text-sm text-slate-600 py-2">预览完整聊天 · 虚构示例</summary>{previewOpen&&<BeautyPresetPreview data={previewPack}/>}</details>
             {/* 需要灵感：复制提示词给 AI */}
             <button onClick={handleCopyPrompt}
-                className="flex w-full items-center gap-2.5 rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50 to-violet-50 px-3.5 py-3 text-left transition-all hover:from-indigo-100 hover:to-violet-100 active:scale-[0.99]">
+                className="flex w-full items-center gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 px-3.5 py-3 text-left transition-all hover:bg-primary/10 active:scale-[0.99]">
                 <span className="text-lg leading-none">{copied ? '✓' : '🪄'}</span>
                 <span className="min-w-0">
-                    <span className="block text-[12px] font-bold text-indigo-700">{copied ? '已复制！丢给任意 AI 即可' : '让 AI 帮你写一套'}</span>
-                    <span className="block text-[10px] leading-snug text-indigo-400">复制提示词 → 发给任何 AI，说出你想要的风格，把它给的 CSS 粘回来</span>
+                    <span className="block text-[12px] font-bold text-primary">{copied ? '已复制！丢给任意 AI 即可' : '让 AI 帮你写一套'}</span>
+                    <span className="block text-[10px] leading-snug text-slate-500">复制提示词 → 发给任何 AI，说出你想要的风格，把它给的 CSS 粘回来</span>
                 </span>
             </button>
 
@@ -400,15 +405,15 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                         <input ref={presetImageRef} type="file" accept=".png,.txt,image/png,text/plain" hidden onChange={async event => {
                             const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
                             try { importPresetCode(await readShareText(file, 'chrome-presets')); }
-                            catch (error: any) { window.alert(error?.message || '预设导入失败'); }
+                            catch (error: any) { addToast(error?.message || '预设导入失败', 'error'); }
                         }} />
-                        <button onClick={() => presetImageRef.current?.click()} className="rounded-md px-2 py-1 text-[10px] font-semibold text-indigo-500">图片导入</button>
+                        <button onClick={() => presetImageRef.current?.click()} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片导入</button>
                         <button disabled={!custom.length} onClick={async () => {
                             try { await shareOrDownloadFile({ content: encodePresets(custom), fileName: '白框预设集.txt', mimeType: 'text/plain', card: { kind: 'chrome-presets', title: '白框预设集' } }); }
-                            catch (error: any) { window.alert(error?.message || '预设导出失败'); }
-                        }} className="rounded-md px-2 py-1 text-[10px] font-semibold text-indigo-500 disabled:opacity-30">图片分享</button>
-                        <button onClick={handleImport} className="rounded-md px-2 py-1 text-[10px] font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-600">导入</button>
-                        <button onClick={handleExport} disabled={!custom.length} className={`rounded-md px-2 py-1 text-[10px] font-semibold ${custom.length ? 'text-slate-400 hover:bg-slate-100 hover:text-slate-600' : 'text-slate-300'}`}>导出</button>
+                            catch (error: any) { addToast(error?.message || '预设导出失败', 'error'); }
+                        }} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片分享</button>
+                        <button onClick={handleImport} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">导入</button>
+                        <button onClick={handleExport} disabled={!custom.length} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">导出</button>
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -424,10 +429,24 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     ))}
                     {/* 保存当前为预设 */}
                     <button onClick={handleSavePreset} disabled={!value.trim()} title={value.trim() ? '把当前 CSS 存为预设' : '先写点 CSS'}
-                        className={`flex h-14 w-[78px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed text-[10px] font-bold transition-all active:scale-95 ${value.trim() ? 'border-emerald-300 text-emerald-600 hover:bg-emerald-50' : 'border-slate-200 text-slate-300'}`}>
+                        className={`flex h-14 w-[78px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed text-[10px] font-bold transition-all active:scale-95 ${value.trim() ? 'border-primary/40 text-primary hover:bg-primary/5' : 'border-slate-200 text-slate-300'}`}>
                         <span className="text-lg leading-none">＋</span>存当前
                     </button>
                 </div>
+                {inlineInput && (
+                    <div className="mt-2 flex items-center gap-1.5">
+                        <input
+                            autoFocus
+                            value={inlineInput.text}
+                            onChange={(e) => setInlineInput({ ...inlineInput, text: e.target.value })}
+                            onKeyDown={(e) => { if (e.key === 'Enter') submitInlineInput(); else if (e.key === 'Escape') setInlineInput(null); }}
+                            placeholder={inlineInput.kind === 'save' ? '预设名称（所有角色通用）' : '粘贴预设导出码'}
+                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-800 placeholder:text-slate-400 outline-none focus:border-primary/50"
+                        />
+                        <button onClick={submitInlineInput} className="shrink-0 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-white">{inlineInput.kind === 'save' ? '保存' : '导入'}</button>
+                        <button onClick={() => setInlineInput(null)} className="shrink-0 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">取消</button>
+                    </div>
+                )}
             </div>
 
             {/* CSS 代码区 */}
@@ -435,9 +454,9 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手改 / 粘贴</span></span>
                     <div className="flex items-center gap-1">
-                        <FileOrImageImport onChange={handleTxtImport} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-indigo-500 hover:bg-indigo-50" />
-                        <button onClick={handleTxtExport} disabled={!value.trim()} className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${value.trim() ? 'text-indigo-500 hover:bg-indigo-50' : 'text-slate-300'}`}>导出分享</button>
-                        {value && <button onClick={() => setConfirmClearOpen(true)} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-rose-400 hover:bg-rose-50 hover:text-rose-500">清空</button>}
+                        <FileOrImageImport onChange={handleTxtImport} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10" />
+                        <button onClick={handleTxtExport} disabled={!value.trim()} className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${value.trim() ? 'text-primary hover:bg-primary/10' : 'text-slate-300'}`}>导出分享</button>
+                        {value && <button onClick={() => setConfirmClearOpen(true)} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-red-500 hover:bg-red-50">清空</button>}
                     </div>
                 </div>
                 <textarea

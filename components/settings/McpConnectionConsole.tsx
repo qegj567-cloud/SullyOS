@@ -11,6 +11,7 @@ import {
     WarningCircle,
 } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
+import Switch from '../os/Switch';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
 import {
@@ -43,17 +44,7 @@ const PortToggle: React.FC<{
     onChange: (checked: boolean) => void;
     label: string;
 }> = ({ checked, onChange, label }) => (
-    <label className="relative inline-flex shrink-0 cursor-pointer items-center">
-        <span className="sr-only">{label}</span>
-        <input
-            type="checkbox"
-            checked={checked}
-            onChange={event => onChange(event.target.checked)}
-            className="peer sr-only"
-        />
-        <span className="h-6 w-11 rounded-full bg-slate-200 transition-colors peer-checked:bg-violet-500" />
-        <span className="absolute left-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5" />
-    </label>
+    <Switch checked={checked} onChange={next => onChange(next)} aria-label={label} />
 );
 
 const stageCopy = (stage: McpConnectionStage): string => (
@@ -205,11 +196,11 @@ const McpConnectionConsole: React.FC<{
         }
     };
 
-    const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 outline-none transition placeholder:text-slate-300 focus:border-violet-400 focus:ring-2 focus:ring-violet-100';
+    const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 outline-none transition placeholder:text-slate-300 focus:border-primary focus:ring-2 focus:ring-primary/10';
 
     return (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-700">
-            <header className="border-b border-violet-100 bg-violet-50/60 px-4 py-4">
+            <header className="border-b border-primary/10 bg-primary/5 px-4 py-4">
                 <div className="flex items-start justify-between gap-4">
                     <div>
                         <h3 className="text-sm font-bold text-slate-800">MCP 工具服务器</h3>
@@ -221,13 +212,13 @@ const McpConnectionConsole: React.FC<{
                     <button
                         type="button"
                         onClick={addServer}
-                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-violet-100 px-3 text-[10px] font-bold text-violet-700 transition-transform active:scale-95"
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-primary/10 px-3 text-[10px] font-bold text-primary transition-transform active:scale-95"
                     >
                         <Plus size={14} weight="bold" /> 添加服务器
                     </button>
                 </div>
                 <div className="mt-3 flex items-center gap-3 text-[10px] text-slate-500">
-                    <span><b className="text-violet-700">{summary.live}</b> 个已启用</span>
+                    <span><b className="text-primary">{summary.live}</b> 个已启用</span>
                     <span><b className="text-slate-700">{summary.tools}</b> 个工具</span>
                     <span className="ml-auto">配置保存在本机</span>
                 </div>
@@ -277,7 +268,7 @@ const McpConnectionConsole: React.FC<{
             <div>
                 {!servers.length && (
                     <div className="px-6 py-10 text-center">
-                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-violet-50 text-violet-500">
+                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
                             <Plus size={20} />
                         </div>
                         <p className="text-xs font-bold text-slate-700">还没有 MCP 服务器</p>
@@ -327,7 +318,7 @@ const McpConnectionConsole: React.FC<{
                             {expanded && (
                                 <div className="border-t border-slate-100 bg-slate-50/60 px-4 pb-5 pt-4">
                                     <div className="grid grid-cols-[28px_1fr] gap-x-2 gap-y-4">
-                                        <span className="pt-6 text-[9px] font-bold text-violet-400">01</span>
+                                        <span className="pt-6 text-[9px] font-bold text-primary/60">01</span>
                                         <div className="space-y-3">
                                             <div>
                                                 <FieldLabel>服务器名称</FieldLabel>
@@ -339,7 +330,7 @@ const McpConnectionConsole: React.FC<{
                                             </div>
                                         </div>
 
-                                        <span className="pt-6 text-[9px] font-bold text-violet-400">02</span>
+                                        <span className="pt-6 text-[9px] font-bold text-primary/60">02</span>
                                         <div className="space-y-3 border-t border-slate-200 pt-4">
                                             <div className="flex items-center gap-2 text-[11px] font-bold"><LockKey size={14} /> 鉴权</div>
                                             <div>
@@ -370,9 +361,9 @@ const McpConnectionConsole: React.FC<{
                                                     >×</button>
                                                 </div>
                                             ))}
-                                            <button type="button" onClick={() => update(server.id, { customHeaders: [...(server.customHeaders || []), { name: '', value: '' }] })} className="text-[10px] font-bold text-violet-600">+ 添加自定义请求头</button>
+                                            <button type="button" onClick={() => update(server.id, { customHeaders: [...(server.customHeaders || []), { name: '', value: '' }] })} className="text-[10px] font-bold text-primary">+ 添加自定义请求头</button>
                                             <details className="group border-t border-dashed border-slate-200 pt-3">
-                                                <summary className="flex cursor-pointer list-none items-center gap-2 text-[10px] font-bold text-slate-500">
+                                                <summary className="flex cursor-pointer list-none items-center gap-2 text-[10px] font-bold text-slate-500 [&::-webkit-details-marker]:hidden">
                                                     <GlobeHemisphereWest size={14} /> 跨域代理（可选）
                                                     <CaretDown size={12} className="ml-auto transition-transform group-open:rotate-180" />
                                                 </summary>
@@ -392,24 +383,24 @@ const McpConnectionConsole: React.FC<{
                                             </details>
                                         </div>
 
-                                        <span className="pt-6 text-[9px] font-bold text-violet-400">03</span>
+                                        <span className="pt-6 text-[9px] font-bold text-primary/60">03</span>
                                         <div className="border-t border-slate-200 pt-4">
                                             <div className="mb-2 text-[11px] font-bold">适用聊天</div>
                                             <div className="flex flex-wrap gap-1.5">
-                                                <button type="button" onClick={() => update(server.id, { charIds: [] })} className={`rounded-lg border px-2.5 py-1 text-[9px] font-bold ${!server.charIds?.length ? 'border-violet-500 bg-violet-500 text-white' : 'border-slate-200 bg-white text-slate-500'}`}>全部聊天</button>
+                                                <button type="button" onClick={() => update(server.id, { charIds: [] })} className={`rounded-lg border px-2.5 py-1 text-[9px] font-bold ${!server.charIds?.length ? 'border-primary bg-primary text-white' : 'border-slate-200 bg-white text-slate-500'}`}>全部聊天</button>
                                                 {characters.map(character => {
                                                     const selected = !!server.charIds?.includes(character.id);
                                                     return <button key={character.id} type="button" onClick={() => {
                                                         const current = server.charIds || [];
                                                         update(server.id, { charIds: selected ? current.filter(id => id !== character.id) : [...current, character.id] });
-                                                    }} className={`rounded-lg border px-2.5 py-1 text-[9px] font-bold ${selected ? 'border-violet-500 bg-violet-500 text-white' : 'border-slate-200 bg-white text-slate-500'}`}>{character.name}</button>;
+                                                    }} className={`rounded-lg border px-2.5 py-1 text-[9px] font-bold ${selected ? 'border-primary bg-primary text-white' : 'border-slate-200 bg-white text-slate-500'}`}>{character.name}</button>;
                                                 })}
                                                 {groups.map(group => {
                                                     const selected = !!server.charIds?.includes(group.id);
                                                     return <button key={group.id} type="button" onClick={() => {
                                                         const current = server.charIds || [];
                                                         update(server.id, { charIds: selected ? current.filter(id => id !== group.id) : [...current, group.id] });
-                                                    }} className={`rounded-lg border px-2.5 py-1 text-[9px] font-bold ${selected ? 'border-violet-500 bg-violet-500 text-white' : 'border-slate-200 bg-white text-slate-500'}`}>{group.name}</button>;
+                                                    }} className={`rounded-lg border px-2.5 py-1 text-[9px] font-bold ${selected ? 'border-primary bg-primary text-white' : 'border-slate-200 bg-white text-slate-500'}`}>{group.name}</button>;
                                                 })}
                                             </div>
                                         </div>
@@ -421,7 +412,7 @@ const McpConnectionConsole: React.FC<{
                                             type="button"
                                             disabled={testingId === server.id}
                                             onClick={() => discover(server)}
-                                            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-violet-500 py-2.5 text-[10px] font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
+                                            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-[10px] font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-60"
                                         >
                                             {testingId === server.id ? <SpinnerGap size={14} className="animate-spin" /> : <CheckCircle size={14} weight="bold" />}
                                             {testingId === server.id ? '正在测试连接' : ready ? '重新测试连接' : '测试并读取工具'}
@@ -445,7 +436,7 @@ const McpConnectionConsole: React.FC<{
                                             <div className="mt-2 divide-y divide-slate-100 border-y border-slate-100">
                                                 {(server.tools || []).slice(0, 12).map(tool => (
                                                     <div key={tool.name} className="flex items-start gap-2 py-1.5 text-[9px]">
-                                                        <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-violet-400" />
+                                                        <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-primary/60" />
                                                         <span className="min-w-0 flex-1 font-mono text-slate-600">{tool.title || tool.name}</span>
                                                     </div>
                                                 ))}

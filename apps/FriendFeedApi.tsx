@@ -40,7 +40,8 @@ export default function FriendFeedApi(_props: { onSaved?: () => void; onBack?: (
         <p>用于首页刷新、刷新评论区和用户评论后的即时接话。</p>
       </header>
       {loaded && (
-        <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/80 text-slate-800">
+        // ff-system-ui：让好友圈的按钮/输入框重置跳过这块，统一 API 组件保持全站样式（friendFeed.css）
+        <div className="ff-system-ui rounded-2xl bg-white p-4 shadow-sm border border-slate-200/80 text-slate-800">
           <ApiSlotEditor
             slotName="哔哔"
             value={savedSlot}

@@ -40,19 +40,20 @@ const TabStrip: React.FC<{ tab: TabSpec }> = ({ tab }) => {
             onClick={tab.onClick}
             className="relative flex flex-col items-center justify-center transition active:scale-95"
             style={{
-                width: tab.isActive ? 30 : 22,
+                // 内容区至少要放得下 14px 的图标：原来 22px 宽减去左右留白只剩 6px，字被 clipPath 切掉半边。
+                // 激活态靠外层 items-end 向左凸出，不再用负边距往屏幕外推
+                width: tab.isActive ? 34 : 28,
                 minHeight: 64,
-                marginRight: tab.isActive ? -10 : 0,
                 background: tab.color,
                 color: PAPER_TONES.ink,
                 clipPath: 'polygon(40% 0, 100% 0, 100% 100%, 40% 100%, 0 50%)',
-                paddingLeft: 12,
+                paddingLeft: tab.isActive ? 14 : 10,
                 paddingRight: 4,
                 paddingTop: 8,
                 paddingBottom: 8,
                 boxShadow: tab.isActive
-                    ? '0 2px 8px -2px rgba(122,90,114,0.3)'
-                    : '0 1px 3px rgba(122,90,114,0.15)',
+                    ? '0 2px 8px -2px rgba(122,90,114,0.4)'
+                    : '0 1px 3px rgba(122,90,114,0.25)',
                 transition: 'all 0.2s ease',
             }}
             aria-label={tab.label}
@@ -96,7 +97,7 @@ const HandbookSideTabs: React.FC<Props> = ({
             key: t.id,
             label: t.name.length > 2 ? t.name.slice(0, 2) : t.name,
             icon: t.icon,
-            color: t.color + 'cc', // 半透明
+            color: t.color,
             isActive: activeSection.kind === 'tracker' && activeSection.trackerId === t.id,
             onClick: () => onSwitch({ kind: 'tracker', trackerId: t.id }),
         })),
@@ -107,7 +108,7 @@ const HandbookSideTabs: React.FC<Props> = ({
             className="absolute top-20 right-0 z-30 flex flex-col gap-2 pointer-events-none"
             aria-label="手账分区标签"
         >
-            <div className="pointer-events-auto flex flex-col gap-2">
+            <div className="pointer-events-auto flex flex-col items-end gap-2">
                 {tabs.map(t => (
                     <TabStrip key={t.key} tab={t} />
                 ))}
@@ -116,7 +117,7 @@ const HandbookSideTabs: React.FC<Props> = ({
                     onClick={onAddTracker}
                     className="flex items-center justify-center transition active:scale-95"
                     style={{
-                        width: 22,
+                        width: 28,
                         minHeight: 36,
                         background: 'rgba(255,255,255,0.85)',
                         border: `1.5px dashed ${PAPER_TONES.spine}`,

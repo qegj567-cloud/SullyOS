@@ -166,6 +166,24 @@ describe('chatMessageGrouping & timestamp position', () => {
         expect((html.match(/14:32/g) || [])).toHaveLength(1);
     });
 
+    it.each([
+        ['below', true],
+        ['below_avatar', true],
+        ['top_center', false],
+    ] as const)('私聊每天第一条对话默认带日期分隔（%s）', (timestampPosition, expected) => {
+        const msg: Message = { id: 2, charId: 'char-1', role: 'assistant', type: 'text', content: '早', timestamp: new Date(2026, 10, 17, 8, 0).getTime() };
+        const html = renderToStaticMarkup(React.createElement(MessageItem, {
+            msg, isFirstInGroup: true, isLastInGroup: true, activeTheme: PRESET_THEMES.default,
+            charAvatar: '', charName: '角色', userAvatar: '', onLongPress: noop, onReply: noop,
+            selectionMode: false, isSelected: false, onToggleSelect: noop,
+            showTimestamp: 'always', timestampPosition, startsTimeSegment: true, startsDay: true,
+            timestampNow: new Date(2026, 10, 17, 9, 0),
+        }));
+        // 白框仍可通过 --sully-chat-day-divider-display 隐藏它
+        expect(html.includes('var(--sully-chat-day-divider-display, grid)')).toBe(expected);
+        if (expected) expect(html).toContain('今日 · 11月17日');
+    });
+
     it('accepts timestamp hooks in scoped whitebox CSS validation', () => {
         const css = `
             .sully-chat-time-divider { margin: 14px 0 !important; }

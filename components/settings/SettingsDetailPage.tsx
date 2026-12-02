@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useId, useLayoutEffect, useRef } from 'react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { handleLocalBack } from '../../utils/localBackHandlers';
+import BackButton from '../os/BackButton';
 import './amsgSettings.css';
 
 interface Props {
   isOpen: boolean;
   hidden?: boolean;
   title: string;
+  /** 已不显示：顶栏和设置首页一样只留标题，调用方传了也不影响。 */
   sectionLabel?: string;
   className?: string;
   onClose: () => void;
@@ -24,18 +26,18 @@ export function focusSettingsBackIfNeeded(anchor: HTMLElement | null) {
 }
 
 /** A settings subpage fills the app. Covered pages stay mounted to retain drafts. */
-export default function SettingsDetailPage({ isOpen, hidden = false, title, className = '', sectionLabel = '主动消息 2.0', onClose, children, footer, navigation }: Props) {
+export default function SettingsDetailPage({ isOpen, hidden = false, title, className = '', onClose, children, footer, navigation }: Props) {
   const embedded = useContext(SettingsPageEmbedded);
   const titleId = useId();
   const page = useRef<HTMLElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
   const visible = isOpen && !hidden;
   const goBack = () => { if (!handleLocalBack()) onClose(); };
   useLocalBackHandler(() => { onClose(); return true; }, 30, visible && !embedded);
   useLayoutEffect(() => {
     if (!visible || embedded) return;
     const previous = document.activeElement as HTMLElement | null;
-    back.current?.focus({ preventScroll: true });
+    // BackButton 不转发 ref，按 class 找到它再聚焦（focusSettingsBackIfNeeded 也靠这个 class）。
+    page.current?.querySelector<HTMLButtonElement>('.amsg-back')?.focus({ preventScroll: true });
     return () => {
       if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({ preventScroll: true });
     };
@@ -63,12 +65,10 @@ export default function SettingsDetailPage({ isOpen, hidden = false, title, clas
       }}
     >
       {embedded ? (title ? <header className="amsg-embedded-header"><h2 id={titleId}>{title}</h2></header> : null) : <header className="amsg-detail-header">
-        <div className="amsg-detail-header-inner">
-          <button ref={back} type="button" onClick={goBack} className="amsg-back" aria-label="返回上一级">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m14 6-6 6 6 6" /></svg>
-            <span>返回</span>
-          </button>
-          <div className="amsg-detail-heading min-w-0">{!navigation && <p className="text-[10px] text-slate-400">系统设置 · {sectionLabel}</p>}<h2 id={titleId} className="text-base font-semibold text-slate-800">{title}</h2></div>
+        {/* 和设置首页顶栏同一个样子：左上返回键 + 左对齐标题 */}
+        <div className="amsg-detail-header-inner flex items-center gap-2 px-4 py-3">
+          <BackButton onClick={goBack} className="amsg-back text-slate-600" />
+          <h2 id={titleId} className="min-w-0 truncate text-xl font-medium text-slate-700 tracking-wide">{title}</h2>
         </div>
       </header>}
       {navigation ? <div className="amsg-workspace">

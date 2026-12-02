@@ -2,6 +2,7 @@ import {COLLABORATION_UI_THEMES} from '../../features/collaboration/appearance';
 import {AVATAR_FRAME_TARGETS,setAvatarFrameSlot,type AvatarFrameTarget} from '../../utils/avatarFrameTarget';
 import type {WardrobeUsageReader} from '../../utils/wardrobeUsage';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import Switch from '../os/Switch';
 import {MEETING_APPEARANCES} from '../../utils/meetingAppearance';
 import {PROFILE_SELECTORS} from '../../utils/chatProfileAppearance';
 import CssCodeEditor from './CssCodeEditor';
@@ -197,7 +198,7 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
    {!maker&&<p className="decoration-current-character">当前角色：{characterName||'当前角色'} · 点选预设搭配</p>}
    {maker&&<label className="decoration-name">名称<input disabled={busy} value={draft.name} maxLength={60} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>}
    {(maker==='story'||maker==='date')&&onShareSaved&&<div><button className="decoration-save-outfit" disabled={busy||locked||combinedOrigin.allowRedistribute===false} onClick={()=>void save(false,true)}>保存并投稿云端</button><p>先保存到本机，再确认作品、署名和使用规范。人工审核通过后获得分享码；公开展示需另行勾选。</p></div>}
-   {originalKey&&['self','remix'].includes(origin.kind)&&<label><input disabled={busy} type="checkbox" checked={update} onChange={e=>setUpdate(e.target.checked)}/>更新原预设，否则另存一份</label>}
+   {originalKey&&['self','remix'].includes(origin.kind)&&<label className="flex items-center gap-2"><Switch size="sm" disabled={busy} checked={update} onChange={setUpdate}/>更新原预设，否则另存一份</label>}
    {!maker&&<button className="decoration-save-outfit" disabled={busy||locked} onClick={()=>setSaveOpen(true)}>保存当前搭配</button>}
    {!maker&&<div className="decoration-current-grid">{shelves.filter(([id])=>id!=='schedule'&&id!=='journal'&&id!=='date'&&id!=='story'&&id!=='collaboration').map(([id,label])=><button key={id} disabled={busy||locked} onClick={()=>{setShelf(id);setQuery('');setPage(0);setError('');}}><span className="decoration-current-image"><DecorationMiniPreview preset={renderedPreview} category={id}/></span><small>{labels[id]||'当前使用'}</small><strong>{label}</strong></button>)}</div>}
    {maker&&<div key={category} className="decoration-category-panel" aria-label={`${shelves.find(([id])=>id===category)?.[1]}设置`}>

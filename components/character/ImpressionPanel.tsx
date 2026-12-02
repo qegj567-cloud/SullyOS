@@ -53,7 +53,6 @@ interface ImpressionPanelProps {
 
 const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerating, onGenerate, onUpdateImpression, onDelete }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
     const safeImpression = React.useMemo(() => normalizeUserImpression(impression), [impression]);
 
     const removeTag = (path: string[], tag: string) => {
@@ -73,7 +72,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
     if (!safeImpression && !isGenerating) {
         return (
             <div className="flex flex-col items-center justify-center h-full text-center p-8 space-y-6">
-                <div className="w-24 h-24 bg-indigo-50 rounded-full flex items-center justify-center text-indigo-200">
+                <div className="w-24 h-24 bg-primary/5 rounded-full flex items-center justify-center text-primary/30">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-12 h-12">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M15.042 21.672 13.684 16.6m0 0-2.51 2.225.569-9.47 5.227 7.917-3.286-.672ZM12 2.25V4.5m5.834.166-1.591 1.591M20.25 10.5H18M7.757 14.743l-1.59 1.59M6 10.5H3.75m4.007-4.243-1.59-1.59" />
                     </svg>
@@ -84,7 +83,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 </div>
                 <button
                     onClick={() => onGenerate('initial')}
-                    className="px-8 py-3 bg-indigo-600 text-white rounded-full font-bold shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition-all"
+                    className="px-8 py-3 bg-primary text-white rounded-full font-bold shadow-lg shadow-primary/20 hover:bg-primary/90 active:scale-95 transition-all"
                 >
                     开始深度分析
                 </button>
@@ -97,7 +96,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
             <div className="flex flex-col items-center justify-center h-full space-y-4">
                 <div className="relative w-20 h-20">
                     <div className="absolute inset-0 border-4 border-slate-100 rounded-full"></div>
-                    <div className="absolute inset-0 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+                    <div className="absolute inset-0 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
                 </div>
                 <p className="text-sm text-slate-500 font-medium animate-pulse">正在整理你们的长期互动印象...</p>
                 <p className="text-xs text-slate-400">构建思维侧写 / 梳理情绪轨迹</p>
@@ -115,7 +114,15 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                     <div className="text-xs text-slate-600">上次更新: {new Date(safeImpression.lastUpdated || Date.now()).toLocaleDateString()}</div>
                 </div>
                 <div className="flex gap-2">
-                    {onDelete && <button onClick={() => setShowDeleteConfirm(true)} className="px-3 py-1.5 text-xs font-bold text-red-400 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
+                    {onDelete && <button onClick={async () => {
+                        // 删整份印象档案走统一确认框；单个印象标签的删除仍是单击直达（见 docs/destructive-confirmations.md 第三节）。
+                        const ok = await requestConfirm({
+                            title: '删除印象档案？',
+                            message: '这份深度分析报告将被彻底删除，删除后可以重新生成。',
+                            confirmText: '删除',
+                        });
+                        if (ok) onDelete?.();
+                    }} className="px-3 py-1.5 text-xs font-bold text-red-400 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
                     <button onClick={async () => {
                         const ok = await requestConfirm({
                             title: '重置印象档案？',
@@ -125,11 +132,11 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                         });
                         if (ok) onGenerate('initial');
                     }} className="px-3 py-1.5 text-xs font-bold text-slate-400 bg-slate-50 rounded-lg hover:bg-slate-100">重置</button>
-                    <button onClick={() => onGenerate('update')} className="px-4 py-1.5 text-xs font-bold text-white bg-indigo-500 rounded-lg shadow-md shadow-indigo-200 hover:bg-indigo-600 active:scale-95 transition-all">追加/更新</button>
+                    <button onClick={() => onGenerate('update')} className="px-4 py-1.5 text-xs font-bold text-white bg-primary rounded-lg shadow-md shadow-primary/20 hover:bg-primary/90 active:scale-95 transition-all">追加/更新</button>
                 </div>
             </div>
 
-            <div className="relative bg-gradient-to-br from-indigo-500 to-purple-600 rounded-3xl p-6 text-white shadow-lg overflow-hidden">
+            <div className="relative bg-gradient-to-br from-primary to-primary rounded-3xl p-6 text-white shadow-lg overflow-hidden">
                 <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
                 <h3 className="text-xs font-bold text-white/60 uppercase tracking-widest mb-3">核心印象</h3>
                 <p className="text-lg font-light leading-relaxed italic opacity-95">"{safeImpression.personality_core.summary}"</p>
@@ -173,7 +180,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
 
             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
                 <h3 className="text-sm font-bold text-slate-700 mb-6 flex items-center gap-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-500" viewBox="0 0 20 20" fill="currentColor">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-primary" viewBox="0 0 20 20" fill="currentColor">
                         <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4a1 1 0 001.414 0l4-4a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                     </svg>
                     价值地图
@@ -212,7 +219,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                     </div>
                 </div>
                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
-                    <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-2">舒适区</div>
+                    <div className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mb-2">舒适区</div>
                     <p className="text-sm text-slate-600">{safeImpression.emotion_schema.comfort_zone}</p>
                 </div>
             </div>
@@ -231,18 +238,6 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 </div>
             )}
 
-            {showDeleteConfirm && (
-                <div className="fixed inset-0 z-[999] bg-black/40 backdrop-blur-sm flex items-center justify-center px-6">
-                    <div className="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl">
-                        <div className="text-base font-bold text-slate-700">删除印象档案？</div>
-                        <p className="mt-2 text-sm text-slate-500 leading-relaxed">这份深度分析报告将被彻底删除，删除后可以重新生成。</p>
-                        <div className="mt-5 flex gap-3">
-                            <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold text-sm">取消</button>
-                            <button onClick={() => { setShowDeleteConfirm(false); onDelete?.(); }} className="flex-1 py-2.5 rounded-2xl bg-red-500 text-white font-bold text-sm shadow-lg shadow-red-200">删除</button>
-                        </div>
-                    </div>
-                </div>
-            )}
             {confirmDialog}
         </div>
     );

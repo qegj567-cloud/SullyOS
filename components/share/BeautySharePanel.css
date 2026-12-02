@@ -9,7 +9,8 @@
 .beauty-share-panel label{display:block;margin:12px 0}
 .beauty-share-panel input:not([type=checkbox]),.beauty-share-panel select,.beauty-share-panel textarea{display:block;box-sizing:border-box;width:100%;min-width:0;margin-top:5px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#1e293b;padding:9px;font-size:16px;line-height:1.5}
 .beauty-share-panel textarea{max-height:240px;overflow-y:auto;touch-action:pan-y;resize:vertical}
-.beauty-share-panel .beauty-share-check{display:flex;align-items:flex-start;gap:9px}
+/* 勾选行也出现在面板外的确认框里（装扮应用、外观预设应用），间距和面板保持一致；确认框的 label{display:block} 要压过去 */
+.beauty-share-check,.beauty-share-panel .beauty-share-check,.beauty-confirm-dialog .beauty-share-check{display:flex;align-items:flex-start;gap:9px}
 .beauty-share-check input{margin-top:5px;flex-shrink:0;width:16px;height:16px}
 .beauty-share-panel p{margin:8px 0}
 .beauty-share-panel article{border-top:1px solid #e2e8f0;margin-top:18px;padding-top:14px}

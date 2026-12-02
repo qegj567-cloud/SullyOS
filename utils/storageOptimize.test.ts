@@ -498,8 +498,8 @@ describe('优化资源存储（一次性批量迁移）', () => {
             id: 'ap4', name: '带小组件的预设', createdAt: 1,
             theme: {
                 wallpaper: 'linear-gradient(#fff,#000)',
-                // polaroid_* 是老美化包留下的历史槽位，桌面只认 tl/tr/wide/dsq，
-                // 但它一样占着预设 JSON 的体积，一起转
+                // polaroid_* 是老美化包留下的历史槽位，桌面只认 tl/tr/wide；dsq 是方图的旧槽位，
+                // 迁成照片组件之前（旧预设、迁移前的 assets 行）还会存在。它们一样占体积，一起转
                 launcherWidgets: { dsq: TINY_JPEG, wide: TINY_PNG, polaroid_tl: TINY_JPEG },
             },
         }));

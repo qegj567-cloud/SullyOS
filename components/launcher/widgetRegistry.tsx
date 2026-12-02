@@ -10,7 +10,7 @@ import { ClockWidget } from './builtin/ClockWidget';
 import { CharacterCardWidget } from './builtin/CharacterCardWidget';
 import { ScheduleWidget } from './builtin/ScheduleWidget';
 import { MusicWidget } from './builtin/MusicWidget';
-import { SquareImageWidget, decorImageWidget } from './builtin/ImageWidgets';
+import { decorImageWidget } from './builtin/ImageWidgets';
 import { CalendarWidget } from './builtin/CalendarWidget';
 import ChatShortcutWidget from './widgets/ChatShortcutWidget';
 import ChatPreviewWidget from './widgets/ChatPreviewWidget';
@@ -60,7 +60,6 @@ const LAUNCHER_WIDGET_COMPONENTS: Readonly<Record<string, LauncherWidgetComponen
     character: CharacterCardWidget,
     schedule: ScheduleWidget,
     music: MusicWidget,
-    image: SquareImageWidget,
     imageTL: decorImageWidget('tl', true),
     imageTR: decorImageWidget('tr', true),
     imageWide: decorImageWidget('wide', false),

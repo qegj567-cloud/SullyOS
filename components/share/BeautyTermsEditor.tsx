@@ -3,6 +3,8 @@ import {createPortal} from 'react-dom';
 import type {BeautySubmission,BeautyMetadata} from '../../utils/beautyShareContract';
 import {beautyRequest,type BeautySession} from '../../utils/beautyShareClient';
 import {readBeautyBinding,bindBeautySource} from '../../utils/beautySourceBinding';
+import Checkbox from '../os/Checkbox';
+import {BEAUTY_CHECKBOX_CLASS} from './BeautyShareContents';
 import './BeautyConfirmDialog.css';
 
 type Result={ok:boolean;message:string};
@@ -24,7 +26,7 @@ export default function BeautyTermsEditor({items,session,onClose,onDone}:{items:
         <label>二改许可<select value={remix} onChange={e=>setRemix(e.target.value)}><option value="keep">保持各作品原设置</option><option value="true">允许二改</option><option value="false">禁止二改</option></select></label>
         <label>二次传播<select value={redistribute} onChange={e=>setRedistribute(e.target.value)}><option value="keep">保持各作品原设置</option><option value="true">允许二次传播</option><option value="false">禁止二次传播</option></select></label>
         <label>Bug 反馈<select value={feedback} onChange={e=>setFeedback(e.target.value)}><option value="keep">保持各作品原设置</option><option value="welcome">欢迎反馈</option><option value="self-fix">请自行修复处理</option></select></label>
-        <label className="beauty-share-check"><input type="checkbox" checked={editMessage} onChange={e=>setEditMessage(e.target.checked)}/>{single?'修改作者留言 / 补充约定':'统一替换作者留言 / 补充约定'}</label>
+        <label className="beauty-share-check"><Checkbox className={BEAUTY_CHECKBOX_CLASS} checked={editMessage} onChange={next=>setEditMessage(next)}/>{single?'修改作者留言 / 补充约定':'统一替换作者留言 / 补充约定'}</label>
         {editMessage&&<textarea aria-label="作者留言与补充约定" rows={4} maxLength={2000} value={message} onChange={e=>setMessage(e.target.value)}/>}
       </fieldset>
       <p>公开展示授权保持各作品原设置。已领取的用户需要检查更新并确认新协议，本机旧副本不会被远程改写。</p>

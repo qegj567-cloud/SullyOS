@@ -26,7 +26,7 @@
 每个条目有页号 `page`、左上角所在的列 `col` 和行 `row`（都从 0 开始），和一个 `id`。`id` 有三种写法：
 
 - App 直接用 `AppID` 的值，比如 `"music"`、`"gallery"`。
-- 组件的默认实例用 `widget:<种类>`，比如 `"widget:clock"`。这样的 id 只有九个，列在 `LAUNCHER_WIDGET` 里。
+- 组件的默认实例用 `widget:<种类>`，比如 `"widget:clock"`。这样的 id 只有八个，列在 `LAUNCHER_WIDGET` 里。旧数据里的方图 `widget:image` 已并入照片组件，见 [`launcher-widgets.md`](./launcher-widgets.md#方图并入照片组件)。
 - 从组件库加出来的组件实例用 `widget:<种类>#<后缀>`，比如 `"widget:chatPreview#k3x9a"`。写法和实例的设置存在哪见 [`launcher-widgets.md`](./launcher-widgets.md)。
 
 组件条目还可以带 `w`、`h`：用户在这个方向上给它选了非默认的尺寸。等于这个方向的默认尺寸时不写，App 条目从来不写。默认尺寸由种类表给出，所以以后调整某种组件的默认大小，不需要迁移已存的数据；变大后越界或和别人重叠的条目，会在读取时被补到空位上。
@@ -46,7 +46,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 
 格子在屏幕上的大小随页面变化。竖屏 6 行平分页面高度，页面本身不做纵向滚动：一旦每页能竖着滚，手指在桌面上一划就容易被纵向滚动吃掉，横划翻页会变涩。横屏每行至少 6rem，屏幕矮放不下时，这一页可以纵向滚动。
 
-哪些组件「当前可用」由 `availableLauncherWidgets` 决定。默认实例：时钟、角色卡、日程、月历默认可用；正在播放和方图看 `launcherMusicVisible`、`launcherImageVisible`（没设置时算开着）；三张装饰图看 `launcherWidgets` 对应槽位里有没有图；再去掉 `launcherRemovedWidgets` 里列出的。之后按对象键的顺序接上 `launcherWidgetInstances` 里带 `#`、种类认识的实例。种类不认识的实例（比如模板被删了，或者来自别的构建）不算可用。不可用的组件不渲染、不占格。
+哪些组件「当前可用」由 `availableLauncherWidgets` 决定。默认实例：时钟、角色卡、日程、月历默认可用；正在播放看 `launcherMusicVisible`（没设置时算开着）；三张装饰图看 `launcherWidgets` 对应槽位里有没有图；再去掉 `launcherRemovedWidgets` 里列出的。之后按对象键的顺序接上 `launcherWidgetInstances` 里带 `#`、种类认识的实例。种类不认识的实例（比如模板被删了，或者来自别的构建）不算可用。不可用的组件不渲染、不占格。
 
 ## 一个方向的布局是怎么得出来的
 
@@ -56,15 +56,15 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 
 这套归一化要对任何输入都不出错。外观预设和美化分享带的是整份主题，布局可能来自别的构建、带着这里不认识的 id、坐标越界或互相重叠；测试里有一组脏数据和随机输入的用例钉住这一点。
 
-**竖屏没存过**：从旧字段推出来（`deriveLegacyPortraitLayout`），排出来的样子和桌面改成坐标网格之前一致。用到的旧字段是图标顺序 `launcherAppOrder`、第二页四个大格的顺序 `launcherPinwheelOrder`、音乐和方图的显隐、三张装饰图的槽位。推法：
+**竖屏没存过**：从旧字段推出来（`deriveLegacyPortraitLayout`），排出来的样子和桌面改成坐标网格之前一致。用到的旧字段是图标顺序 `launcherAppOrder`、第二页四个大格的顺序 `launcherPinwheelOrder`、音乐的显隐、三张装饰图的槽位。推法：
 
 - 第 0 页：时钟、角色卡、第 1 组 8 个 App。
-- 第 1 页：日程卡，下面四个 2 × 2 大格，按风车顺序放音乐、第 2 组前 4 个 App、后 4 个 App、方图；音乐或方图关掉时不占位，后面的往前补。
+- 第 1 页：日程卡，下面四个 2 × 2 大格，按风车顺序放音乐、第 2 组前 4 个 App、后 4 个 App、方图格；音乐关掉时不占位，后面的往前补。方图格原来放方图，现在平时不占位；只有方图迁移落盘布局时（`deriveLegacyPortraitLayout` 的 `squareImageId`），这一格放迁出来的照片实例。
 - 第 2 页：左上、右上装饰图，下面宽图，再往下第 3 组 App；没有的图不占位，App 往上提。
 - 第 3 页起：每页 8 个 App。
 - 最后单独一页：月历。
 
-推的时候只摆默认实例，组件用种类表里的默认尺寸。推完再按上面的归一化走一遍，把用户从组件库加的 `#` 实例补到从第 0 页起的第一个空位；只有默认实例时这一步什么都不改。没有条目的页会去掉。没整理过的用户每次打开都是实时推出来的，存储里什么都不落；加组件时布局会当场存下来（见「整理模式」）。
+推的时候只摆默认实例，组件用种类表里的默认尺寸。推完再按上面的归一化走一遍，把用户从组件库加的 `#` 实例补到从第 0 页起的第一个空位；只有默认实例时这一步什么都不改。没有条目的页会去掉。没整理过的用户每次打开都是实时推出来的，存储里什么都不落；加组件时布局会当场存下来（见「整理模式」）。例外是方图迁移：方图有图时要原位换成照片，而实时推出来的布局里没有可换的坐标，所以迁移会把推出来的竖屏布局落盘一次（横屏仍从竖屏推）。落盘用的桌面 App 清单要和桌面当时看得见的一致（开发用 App 只在开发模式下算）：差一个 App 的话，桌面会把它补进第 0 页的空格，没存过的横屏跟着竖屏推，整页都会挪位。
 
 **横屏没存过**：取竖屏那份（存过的就用存的，没存过就用推出来的），按阅读顺序（页 → 行 → 列）逐个流式排进横屏网格（`flowLayout`）。组件在竖屏选的尺寸在横屏也可选就沿用，否则用横屏的默认尺寸。用户在横屏下第一次成功拖放之后，横屏才有自己的一份，从此两边互不影响。
 
@@ -145,7 +145,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 | `scripts/test-time-contract.mjs` | 把 `.launcher-pages` 滚到最右，默认布局下月历在最后一页 |
 | `utils/launcherChatScrollPerf.test.ts` | 读源码断言：竖屏页面不纵向滚动、网格高度等于页面且各行平分；横屏页面可纵向滚动、行有最小高度；横屏样式挂在 `data-launcher-orientation` 下、不用方向媒体查询 |
 | 用户的组件样式 CSS、「桌面组件样式」制作器的示例预览（`features/collaboration/makers.ts`） | 格子上的 `sully-widget`、`data-widget-kind`、`data-widget-size`，卡片和部件的 `sully-widget-*` 类名、`data-widget-look`；示例预览照着真实 DOM 手写了一份 |
-| `utils/launcherWidgetsBlobRef.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：装饰图和方图用 `TokenImg` 渲染、桌面上唯一的裸 `<img>` 是自由贴纸 |
+| `utils/launcherWidgetsBlobRef.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：装饰图用 `TokenImg` 渲染、桌面上不再读方图的 `dsq` 槽位、桌面上唯一的裸 `<img>` 是自由贴纸 |
 | `utils/launcherLayout.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：每一处 `trackEvent` 逐字列在白名单里，「完成桌面整理」只在 `finishLayoutEditing` 里报 |
 | `utils/launcherWidgetData.test.ts` | 读 `WidgetCard.tsx` 和 `widgets/` 下的组件：没有裸 `<img>` |
 | `utils/launcherWidgetCss.test.ts` | 读 `components/launcher/` 下全部 `.tsx`：用到的 `sully-widget-*` 类名都在可用选择器清单里，`WidgetLook` 的取值和清单一致 |

@@ -70,6 +70,9 @@ const at = (layout: LauncherLayout, id: string) => {
 
 const apps = (n: number) => Array.from({ length: n }, (_, i) => `app${i}`);
 const DEFAULT_WIDGETS = availableLauncherWidgets({});
+/** 从方图迁出来的照片实例：只在迁移落盘时传给 deriveLegacyPortraitLayout，占风车的 image 格。 */
+const SQ = 'widget:photo#sq001';
+const WITH_SQ = [...DEFAULT_WIDGETS, SQ];
 const KINDS = launcherWidgetKinds({});
 /** 条目的坐标和尺寸，App 不带尺寸。 */
 const box = (layout: LauncherLayout, id: string) => {
@@ -78,8 +81,8 @@ const box = (layout: LauncherLayout, id: string) => {
 };
 
 describe('从旧数据推竖屏布局', () => {
-    it('25 个 App、默认风车、音乐和方图可见、没有装饰图', () => {
-        const layout = deriveLegacyPortraitLayout(apps(25), undefined, DEFAULT_WIDGETS);
+    it('25 个 App、默认风车、音乐可见、方图格放迁出来的照片、没有装饰图', () => {
+        const layout = deriveLegacyPortraitLayout(apps(25), undefined, WITH_SQ, SQ);
         expectValid(layout, 'portrait');
         // 第 0 页
         expect(at(layout, W.clock)).toEqual({ page: 0, col: 0, row: 0 });
@@ -97,7 +100,8 @@ describe('从旧数据推竖屏布局', () => {
         expect(at(layout, 'app13')).toEqual({ page: 1, col: 1, row: 4 });
         expect(at(layout, 'app14')).toEqual({ page: 1, col: 0, row: 5 });
         expect(at(layout, 'app15')).toEqual({ page: 1, col: 1, row: 5 });
-        expect(at(layout, W.image)).toEqual({ page: 1, col: 2, row: 4 });
+        expect(at(layout, SQ)).toEqual({ page: 1, col: 2, row: 4 });
+        expect(box(layout, SQ)).toMatchObject({ w: 2, h: 2 });
         // 第 2 页：没有装饰图，第 3 组从第 0 行起
         expect(at(layout, 'app16')).toEqual({ page: 2, col: 0, row: 0 });
         expect(at(layout, 'app23')).toEqual({ page: 2, col: 3, row: 1 });
@@ -107,20 +111,29 @@ describe('从旧数据推竖屏布局', () => {
         expect(layout.items).toHaveLength(25 + 6);
     });
 
+    it('不传迁出来的照片时，方图格不占位、后面的往前补', () => {
+        const layout = deriveLegacyPortraitLayout(apps(16), ['image', 'music', 'appsA', 'appsB'], DEFAULT_WIDGETS);
+        expectValid(layout, 'portrait');
+        expect(at(layout, W.music)).toEqual({ page: 1, col: 0, row: 2 });
+        expect(at(layout, 'app8')).toEqual({ page: 1, col: 2, row: 2 });
+        expect(at(layout, 'app12')).toEqual({ page: 1, col: 0, row: 4 });
+        expect(layout.items.some(item => item.id === 'widget:image')).toBe(false);
+    });
+
     it('关掉音乐后四宫格往前补', () => {
-        const widgets = availableLauncherWidgets({ launcherMusicVisible: false });
-        const layout = deriveLegacyPortraitLayout(apps(16), undefined, widgets);
+        const widgets = [...availableLauncherWidgets({ launcherMusicVisible: false }), SQ];
+        const layout = deriveLegacyPortraitLayout(apps(16), undefined, widgets, SQ);
         expectValid(layout, 'portrait');
         expect(at(layout, W.music)).toBeUndefined();
         expect(at(layout, 'app8')).toEqual({ page: 1, col: 0, row: 2 }); // appsA 到第一个大格
         expect(at(layout, 'app12')).toEqual({ page: 1, col: 2, row: 2 }); // appsB 到第二个
-        expect(at(layout, W.image)).toEqual({ page: 1, col: 0, row: 4 });
+        expect(at(layout, SQ)).toEqual({ page: 1, col: 0, row: 4 });
     });
 
     it('自定义风车顺序，旧值里的重复和非法值丢掉、缺的补在后面', () => {
-        const layout = deriveLegacyPortraitLayout(apps(16), ['image', 'image', 'bogus', 'appsB'], DEFAULT_WIDGETS);
+        const layout = deriveLegacyPortraitLayout(apps(16), ['image', 'image', 'bogus', 'appsB'], WITH_SQ, SQ);
         expectValid(layout, 'portrait');
-        expect(at(layout, W.image)).toEqual({ page: 1, col: 0, row: 2 });
+        expect(at(layout, SQ)).toEqual({ page: 1, col: 0, row: 2 });
         expect(at(layout, 'app12')).toEqual({ page: 1, col: 2, row: 2 });
         expect(at(layout, W.music)).toEqual({ page: 1, col: 0, row: 4 });
         expect(at(layout, 'app8')).toEqual({ page: 1, col: 2, row: 4 });
@@ -163,8 +176,9 @@ describe('从旧数据推竖屏布局', () => {
 
 describe('组件可用性', () => {
     it('恒可用的四个，加上按开关和槽位决定的几个', () => {
-        expect(availableLauncherWidgets({ launcherMusicVisible: false, launcherImageVisible: false })).toEqual([W.clock, W.character, W.schedule, W.calendar]);
-        expect(availableLauncherWidgets({ launcherWidgets: { tl: 'a', tr: '', wide: 'c', dsq: 'd' } })).toEqual([W.clock, W.character, W.schedule, W.music, W.image, W.imageTL, W.imageWide, W.calendar]);
+        expect(availableLauncherWidgets({ launcherMusicVisible: false })).toEqual([W.clock, W.character, W.schedule, W.calendar]);
+        // dsq 是方图的旧槽位，方图已并入照片组件，有图也不再出默认实例
+        expect(availableLauncherWidgets({ launcherWidgets: { tl: 'a', tr: '', wide: 'c', dsq: 'd' } })).toEqual([W.clock, W.character, W.schedule, W.music, W.imageTL, W.imageWide, W.calendar]);
     });
 });
 
@@ -673,16 +687,16 @@ describe('只有默认实例、没换过尺寸的用户', () => {
     it('没整理过时两个方向的坐标保持原样，组件带上默认尺寸', () => {
         expect(flat(resolveLauncherLayout({}, 'portrait', gridAppIds).layout)).toBe(
             'widget:clock@0,0,0,4x2 widget:character@0,0,2,4x1 app0@0,0,3 app1@0,1,3 app2@0,2,3 app3@0,3,3 app4@0,0,4 app5@0,1,4 app6@0,2,4 app7@0,3,4 '
-            + 'widget:schedule@1,0,0,4x2 widget:music@1,0,2,2x2 app8@1,2,2 app9@1,3,2 app10@1,2,3 app11@1,3,3 widget:image@1,2,4,2x2 widget:calendar@2,0,0,4x6');
+            + 'widget:schedule@1,0,0,4x2 widget:music@1,0,2,2x2 app8@1,2,2 app9@1,3,2 app10@1,2,3 app11@1,3,3 widget:calendar@2,0,0,4x6');
         expect(flat(resolveLauncherLayout({}, 'landscape', gridAppIds).layout)).toBe(
             'widget:clock@0,0,0,4x2 widget:character@0,4,0,4x1 app0@0,4,1 app1@0,5,1 app2@0,6,1 app3@0,7,1 app4@0,0,2 app5@0,1,2 app6@0,2,2 app7@0,3,2 '
-            + 'widget:schedule@0,4,2,4x2 widget:music@1,0,0,2x2 app8@0,0,3 app9@0,1,3 app10@0,2,3 app11@0,3,3 widget:image@1,2,0,2x2 widget:calendar@1,4,0,4x4');
+            + 'widget:schedule@0,4,2,4x2 widget:music@1,0,0,2x2 app8@0,0,3 app9@0,1,3 app10@0,2,3 app11@0,3,3 widget:calendar@1,2,0,4x4');
     });
 
     it.each<LauncherLayoutThemeFields>([
         {},
         { launcherMusicVisible: false },
-        { launcherImageVisible: false, launcherWidgets: { tl: 'a', wide: 'b' } },
+        { launcherWidgets: { tl: 'a', wide: 'b' } },
         { launcherPinwheelOrder: ['image', 'appsB'], launcherAppOrder: ['app9', 'app3'], launcherWidgets: { tr: 'x' } },
         { launcherRemovedWidgets: [W.clock, W.calendar] },
     ])('竖屏推出来之后再归一化一遍是无操作：%o', theme => {
@@ -854,12 +868,13 @@ describe('组件的移除与加回', () => {
     const gridAppIds = apps(12);
     const apply = <T extends object>(theme: T, patch: Partial<OSTheme> | null | undefined): T => ({ ...theme, ...patch });
 
-    it('音乐和方图沿用旧的可见性开关', () => {
+    it('音乐沿用旧的可见性开关', () => {
         expect(removeWidgetPatch({}, W.music)).toEqual({ launcherMusicVisible: false });
-        expect(removeWidgetPatch({}, W.image)).toEqual({ launcherImageVisible: false });
         expect(addWidgetPatch({ launcherMusicVisible: false }, 'music')).toEqual({ id: W.music, patch: { launcherMusicVisible: true } });
-        expect(addWidgetPatch({ launcherImageVisible: false }, 'image')).toEqual({ id: W.image, patch: { launcherImageVisible: true } });
-        // 方图不在组件库里：开着的时候不另开实例
+    });
+
+    it('方图已并入照片组件：旧 id 既移除不了也加不回', () => {
+        expect(removeWidgetPatch({}, 'widget:image')).toBeNull();
         expect(addWidgetPatch({}, 'image')).toBeNull();
     });
 

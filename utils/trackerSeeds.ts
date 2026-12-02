@@ -134,10 +134,11 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
 ];
 
 // 把模板实例化成一个具体 Tracker(写进 DB 的形态)
-export function instantiateTemplate(tpl: TrackerTemplate, sortOrder: number = 0): Tracker {
+// id 默认带时间戳:用户可以把同一个模板启用多份;种子传固定 id
+export function instantiateTemplate(tpl: TrackerTemplate, sortOrder: number = 0, id?: string): Tracker {
     const now = Date.now();
     return {
-        id: `tracker-${tpl.templateId}-${now}`,
+        id: id ?? `tracker-${tpl.templateId}-${now}`,
         name: tpl.name,
         icon: tpl.icon,
         color: tpl.color,
@@ -150,6 +151,9 @@ export function instantiateTemplate(tpl: TrackerTemplate, sortOrder: number = 0)
     };
 }
 
+/** 种子「心情」的固定 id:「查空表再写入」并发跑两遍时,第二次写只会覆盖同一条,不会多出一个心情 */
+export const SEED_MOOD_TRACKER_ID = 'tracker-mood-seed';
+
 /**
  * 首次进 Tracker 区时调用:
  * - 如果 DB 里完全没有 tracker → 种一个"心情"作为示范
@@ -159,5 +163,5 @@ export async function ensureSeedTrackers(): Promise<void> {
     const all = await DB.getAllTrackers();
     if (all.length > 0) return;
     const moodTpl = TRACKER_TEMPLATES.find(t => t.templateId === 'mood')!;
-    await DB.saveTracker(instantiateTemplate(moodTpl, 0));
+    await DB.saveTracker(instantiateTemplate(moodTpl, 0, SEED_MOOD_TRACKER_ID));
 }

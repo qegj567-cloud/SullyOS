@@ -12,7 +12,7 @@
   font-size: 14px;
   line-height: 1.8;
 }
-.deployment-notice::backdrop { background: #090f1dcc; backdrop-filter: blur(8px); }
+.deployment-notice::backdrop { background: rgb(0 0 0 / .4); }
 .deployment-notice header { padding: 24px 24px 12px; }
 .deployment-notice-brand { margin: 0 0 6px; color: #64748b; font-size: 11px; letter-spacing: .08em; }
 .deployment-notice h2 { margin: 0; color: #991b1b; font-size: 21px; font-weight: 800; outline: none; }

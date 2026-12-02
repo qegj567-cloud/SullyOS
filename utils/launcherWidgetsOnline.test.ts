@@ -234,7 +234,7 @@ describe('天气组件的联网条件', () => {
         fetchSpy.mockRejectedValue(new Error('boom'));
         view = await mount(1);
         expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(view.container.textContent).toContain('-');
+        expect(view.container.textContent).toContain('暂时取不到天气');
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         await view.unmount();

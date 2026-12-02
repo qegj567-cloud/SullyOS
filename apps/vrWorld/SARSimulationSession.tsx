@@ -260,7 +260,7 @@ export const SARSimulationSession: React.FC<{
     const latest = () => { followEndRef.current = true; logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); setHasNewText(false); };
     return (
         <main className={`sars-session is-${theme}`}>
-            <header className="sars-reader-header">
+            <header className="sars-reader-header" data-statusbar-tone={theme === 'dark' ? 'light' : undefined}>
                 <button type="button" disabled={page==='story'&&sending} aria-label={page==='details'?'返回故事':'返回身份卡'} onClick={page==='details'?()=>setPage('story'):onBack}><ArrowLeft size={21}/></button>
                 <div><h1>{page==='details'?'演绎资料':card.profile.title}</h1><p>{worldline.worldName} · {card.charName}</p></div>
                 {page==='story'&&<button type="button" aria-label="演绎资料与设置" onClick={()=>setPage('details')}><DotsThree size={25} weight="bold"/></button>}
