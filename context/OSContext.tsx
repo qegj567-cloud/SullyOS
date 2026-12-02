@@ -2111,7 +2111,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
         // Never continue seeding, migrations or cloud sync after a failed core read.
         if (!charactersReadSucceeded) return;
-        let finalChars = dbChars;
+        const refreshedMounts = await DB.repairMountedWorldbookSwitches(dbChars, dbWorldbooks);
+        let finalChars = dbChars.map(char => refreshedMounts.get(char.id) ?? char);
 
         // A failed read is not an empty installation: never overwrite the saved Sully with defaults.
         if (SESSION_SPACE_ID === DEFAULT_SPACE_ID && charactersReadSucceeded && !finalChars.some(c => c.id === sullyV2.id)) {
@@ -2255,7 +2256,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             ? { ...defaultRealtimeConfig, ...JSON.parse(savedRealtime) }
             : defaultRealtimeConfig);
           for (const char of finalChars) {
-            if (storyTimelineRepair.repairedCharacterIds.includes(char.id)) {
+            if (refreshedMounts.has(char.id) || storyTimelineRepair.repairedCharacterIds.includes(char.id)) {
               markAmsgStateDirty({ char, userProfile: dbUser ?? defaultUserProfile, groups: dbGroups, realtimeConfig: restoredRealtime });
             }
           }
@@ -5561,11 +5562,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await DB.saveAsset('room_custom_assets_list', JSON.stringify(migratedAssets));
           }
 
-          const chars = await DB.getAllCharacters();
+          const restoredChars = await DB.getAllCharacters();
           const groupsList = await DB.getGroups();
           const themes = await DB.getThemes();
           const user = await DB.getUserProfile();
           const books = await DB.getAllWorldbooks();
+          const refreshedMounts = await DB.repairMountedWorldbookSwitches(restoredChars, books);
+          const chars = restoredChars.map(char => refreshedMounts.get(char.id) ?? char);
           const novelList = await DB.getAllNovels();
           const songList = await DB.getAllSongs();
           
