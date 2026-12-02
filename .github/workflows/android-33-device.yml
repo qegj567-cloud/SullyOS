@@ -1,0 +1,61 @@
+name: Android 3.5.33 upgrade and device tests
+on:
+  push:
+    branches: [codex/android-3-5-33-device-qa]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve release packages and check their digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir packages
+          gh release download android-v3.5.32 -p '*.apk' -D packages
+          for i in {1..45}; do
+            if gh release download android-v3.5.33 -p '*.apk' -D packages --clobber; then break; fi
+            sleep 15
+          done
+          cd packages
+          echo '7941fc21d347382ec32cb1019a2ccab507fe7a7b92a62ad6098afac85b13de99  SullyOS-Android-v3.5.33.apk' | sha256sum -c -
+          prev=$(gh release view android-v3.5.32 --json assets --jq '.assets[0].digest')
+          echo "${prev#sha256:}  SullyOS-Android-v3.5.32.apk" | sha256sum -c -
+      - name: Prepare independent instrumentation with a disposable test key
+        run: |
+          set -euo pipefail
+          cd packages
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in SullyOS-Android-*.apk; do
+            "$bt/apksigner" verify --print-certs "$apk" > "$apk.cert"
+            grep -q 'd644dddeeb6e00191f90cf621cca2649f372a653c2c37066def2f8f9c81ef1c8' "$apk.cert"
+          done
+          keytool -genkeypair -keystore "$RUNNER_TEMP/device-qa.jks" -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Ephemeral Device QA'
+          for name in 3.5.32 3.5.33 tests; do
+            if [[ "$name" == tests ]]; then
+              "$bt/zipalign" -f 4 ../.github/android-33/instrumentation-unsigned.zip tests-aligned.apk
+              src=tests-aligned.apk
+            else
+              src="SullyOS-Android-v$name.apk"
+            fi
+            "$bt/apksigner" sign --ks "$RUNNER_TEMP/device-qa.jks" --ks-pass pass:android --key-pass pass:android --out "qa-$name.apk" "$src"
+          done
+      - name: Enable hardware acceleration on this runner
+        run: sudo chmod a+rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 3072M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash .github/android-33/device-tests.sh
