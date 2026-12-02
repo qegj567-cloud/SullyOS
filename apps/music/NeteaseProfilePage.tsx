@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOS } from '../../context/OSContext';
 import { useMusic, musicApi, toHttps, Song } from '../../context/MusicContext';
 import {
-  C, Sparkle, MizuHeader, BokehBg, MiniPlayer,
+  C, Sparkle, MizuHeader, BokehBg, MiniPlayer, CoverArt,
 } from './MusicUI';
 import { MagnifyingGlass, Gear, User as UserIcon, MusicNote } from '@phosphor-icons/react';
 import NeteaseLoginPanel from './NeteaseLoginPanel';
@@ -721,7 +721,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                           trackEvent('播放「我的」页列表里的一首歌', { source: 'playlist' });
                         }}
                         className="w-full text-left flex items-center gap-2 py-1.5 px-1">
-                        <TokenImg value={s.albumPic} alt="" className="w-7 h-7 rounded-md object-cover" />
+                        <CoverArt value={s.albumPic} iconSize={12} className="w-7 h-7 rounded-md object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-[11px] truncate" style={{ color: C.text }}>{s.name}</div>
                           <div className="text-[9px] truncate" style={{ color: C.muted }}>{s.artists}</div>
@@ -755,7 +755,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                 style={{ background: 'rgba(255,255,255,0.06)' }}
               >
                 <div className="text-[10px] w-5 text-center shrink-0" style={{ color: C.faint }}>{i + 1}</div>
-                <TokenImg value={r.song.albumPic} alt="" className="w-10 h-10 rounded-lg object-cover" />
+                <CoverArt value={r.song.albumPic} iconSize={16} className="w-10 h-10 rounded-lg object-cover shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate" style={{ color: C.text }}>{r.song.name}</div>
                   <div className="text-[10px] truncate" style={{ color: C.muted }}>{r.song.artists}</div>

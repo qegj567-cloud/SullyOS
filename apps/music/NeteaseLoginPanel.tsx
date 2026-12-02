@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useMusic, musicApi, normalizeCookie } from '../../context/MusicContext';
-import { C, Sparkle, MizuHeader, BokehBg } from './MusicUI';
+import { C, Sparkle, MizuHeader, BokehBg, FIELD_BORDER } from './MusicUI';
 import { trackEvent } from '../../utils/analytics';
 
 type Mode = 'qr' | 'phone' | 'manual';
@@ -26,7 +26,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
   /* ── 扫码 ── */
   const [qrKey, setQrKey] = useState('');
   const [qrImg, setQrImg] = useState('');
-  const [qrStatus, setQrStatus] = useState<'idle' | 'waiting' | 'scanned' | 'expired' | 'done'>('idle');
+  const [qrStatus, setQrStatus] = useState<'idle' | 'waiting' | 'scanned' | 'expired' | 'failed' | 'done'>('idle');
   const pollRef = useRef<number | null>(null);
 
   const stopPoll = () => {
@@ -69,7 +69,8 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
         } catch { /* transient — 下次再试 */ }
       }, 2500);
     } catch (e: any) {
-      setQrStatus('idle');
+      // 停在失败态并给重试按钮；回到 idle 会让界面一直显示「准备中」转圈
+      setQrStatus('failed');
       addToast(`扫码失败：${e.message}`, 'error');
     }
   }, [cfg, addToast, onLoggedIn]);
@@ -143,6 +144,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
   const statusText: Record<string, string> = {
     idle: '准备中...', waiting: '请用网易云 App 扫描上方二维码',
     scanned: '已扫描，请在手机上确认', expired: '二维码已过期，请刷新',
+    failed: '二维码没有拿到，检查网络后重试',
     done: '登录中...',
   };
 
@@ -181,8 +183,12 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               ) : (
                 <div className="w-48 h-48 rounded-xl flex items-center justify-center"
                   style={{ background: C.glass }}>
-                  <span className="w-5 h-5 border-2 rounded-full animate-spin"
-                    style={{ borderColor: `${C.faint}40`, borderTopColor: C.primary }} />
+                  {qrStatus === 'failed' ? (
+                    <span className="text-2xl" style={{ color: C.faint }}>!</span>
+                  ) : (
+                    <span className="w-5 h-5 border-2 rounded-full animate-spin"
+                      style={{ borderColor: `${C.faint}40`, borderTopColor: C.primary }} />
+                  )}
                 </div>
               )}
               <div className="absolute -top-1 -right-1"><Sparkle size={12} color={C.glow} delay={0} /></div>
@@ -192,11 +198,11 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               <div className="text-[11px] tracking-wide" style={{ color: C.primary }}>
                 {statusText[qrStatus]}
               </div>
-              {qrStatus === 'expired' && (
+              {(qrStatus === 'expired' || qrStatus === 'failed') && (
                 <button onClick={startQr}
                   className="mt-3 px-4 py-1.5 rounded-full text-[10px] text-white"
                   style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})` }}>
-                  刷新二维码
+                  {qrStatus === 'failed' ? '重试' : '刷新二维码'}
                 </button>
               )}
               <div className="text-[9px] mt-2 italic max-w-[220px] mx-auto" style={{ color: C.faint }}>
@@ -213,7 +219,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               <div className="text-[10px] mb-1.5 tracking-wider" style={{ color: C.muted }}>手机号 (仅中国)</div>
               <input
                 className="w-full rounded-xl px-3 py-2 outline-none text-sm shizuku-glass"
-                style={{ color: C.text }}
+                style={{ color: C.text, border: FIELD_BORDER }}
                 placeholder="13800138000"
                 value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))}
                 inputMode="numeric"
@@ -233,7 +239,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               </div>
               <input
                 className="w-full rounded-xl px-3 py-2 outline-none text-sm shizuku-glass tracking-widest"
-                style={{ color: C.text }}
+                style={{ color: C.text, border: FIELD_BORDER }}
                 placeholder="6 位验证码"
                 value={captcha} onChange={e => setCaptcha(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 inputMode="numeric"
@@ -271,7 +277,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
                 autoComplete="new-password"
                 spellCheck={false}
                 className="w-full rounded-xl px-3 py-2.5 outline-none text-[10px] shizuku-glass"
-                style={{ color: C.text, fontFamily: 'monospace' }}
+                style={{ color: C.text, fontFamily: 'monospace', border: FIELD_BORDER }}
                 placeholder="MUSIC_U=xxx... 或直接粘贴 cookie 值"
                 value={manualCookie}
                 onChange={e => {

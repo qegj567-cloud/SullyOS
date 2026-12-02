@@ -49,7 +49,7 @@ describe('条目 id 解析', () => {
 });
 
 describe('内置种类表', () => {
-    it('按设计登记50种，一个不多一个不少', () => {
+    it('按设计登记49种，一个不多一个不少', () => {
         const rows = Object.values(BUILTIN_WIDGET_KINDS).map(def => [
             def.kind, def.name, def.app, sizeList(def.sizes).join(','), def.landscapeSizes ? sizeList(def.landscapeSizes).join(',') : '',
             (def.fields || []).join(','), def.inGallery === false ? '不进库' : '', def.removable === false ? '不可移除' : '',
@@ -59,7 +59,6 @@ describe('内置种类表', () => {
             'character|角色卡|chat|4x1||character||',
             'schedule|今日日程|character|4x2||character||',
             'music|正在播放|music|2x2||||',
-            'image|方图|system|2x2|||不进库|',
             'imageTL|左上装饰图|system|2x2|||不进库|不可移除',
             'imageTR|右上装饰图|system|2x2|||不进库|不可移除',
             'imageWide|宽图|system|4x2|||不进库|不可移除',

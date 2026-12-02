@@ -42,21 +42,30 @@ export function createWardrobeUsageReader(theme: OSTheme, char: CharacterProfile
   return value;
  };
  const equal=async(a:any,b:any)=>a===b || JSON.stringify(await normalize(a))===JSON.stringify(await normalize(b));
- const effective=resolveDecorationTheme(theme,char);
- const current:Record<string,any>={
-  layout:{...LAYOUT_DEFAULTS,...pickDecorationLayout({...effective,...(char?mergeChatFineTune(effective,char.chatFineTune):{})})},
-  bubbles:bubble(activeBubble),background:{image:(char?.chatBackground??theme.chatBackground)||null,style:effective.chatBackgroundStyle||'plain'},
-  sound:sound(resolveActiveSound(char?.chromeCustomCss,char?.chatSound,effective.chatChromeCustomCss,theme.chatSound)),
-  css:[effective.chatChromeCustomCss,char?.chromeCustomCss].filter(Boolean).join('\n'),
-  profile:char?.chatProfileAppearance || theme.chatProfileAppearance || {customCss:''},
-  psyche:psyche(resolvePsycheAppearance(theme,char)),date:app(char?.dateAppearance,'none'),story:app(theme.storyAppearance,'none'),
-  ...(collaborationAppearance?{collaboration:validateCollaborationAppearance(collaborationAppearance)}:{}),
-  schedule:app(theme.scheduleCardAppearance,'original'),journal:app(theme.journalAppearance,'original'),
+ const snapshot=(theme:OSTheme,char:CharacterProfile|undefined):Record<string,any>=>{
+  const effective=resolveDecorationTheme(theme,char);
+  return {
+   layout:{...LAYOUT_DEFAULTS,...pickDecorationLayout({...effective,...(char?mergeChatFineTune(effective,char.chatFineTune):{})})},
+   background:{image:(char?.chatBackground??theme.chatBackground)||null,style:effective.chatBackgroundStyle||'plain'},
+   sound:sound(resolveActiveSound(char?.chromeCustomCss,char?.chatSound,effective.chatChromeCustomCss,theme.chatSound)),
+   css:[effective.chatChromeCustomCss,char?.chromeCustomCss].filter(Boolean).join('\n'),
+   profile:char?.chatProfileAppearance || theme.chatProfileAppearance || {customCss:''},
+   psyche:psyche(resolvePsycheAppearance(theme,char)),date:app(char?.dateAppearance,'none'),story:app(theme.storyAppearance,'none'),
+   schedule:app(theme.scheduleCardAppearance,'original'),journal:app(theme.journalAppearance,'original'),
+  };
  };
+ const current:Record<string,any>={
+  ...snapshot(theme,char),bubbles:bubble(activeBubble),
+  ...(collaborationAppearance?{collaboration:validateCollaborationAppearance(collaborationAppearance)}:{}),
+ };
+ // 什么都没装扮时各部件的样子。内置白框常带「无背景」这类等于默认值的部件，
+ // 没设背景的角色必然对得上，不能凭这种部件就判成「部分使用中」，所以它对上了也不算命中。
+ const defaults=snapshot({} as OSTheme,undefined);
  const results=new WeakMap<object,Promise<WardrobeUsage>>();
  const read=async(pack:any):Promise<WardrobeUsage>=>{
   if(!object(pack))return '';
   const matches:boolean[]=[];
+  let defaultHits=0;
   if(pack.format==='sullyos-chat-decoration'&&object(pack.parts)){
    for(const [key,value] of Object.entries(pack.parts)){
     if(!(key in current))continue;
@@ -118,7 +127,9 @@ export function createWardrobeUsageReader(theme: OSTheme, char: CharacterProfile
      }
      expected=css(source);actual=css(actual);
     }
-    matches.push(await equal(expected,actual));
+    const hit=await equal(expected,actual);
+    if(hit&&key in defaults&&await equal(expected,defaults[key])){defaultHits++;continue;}
+    matches.push(hit);
    }
   }else if(object(pack.theme)){
    // Only fields present in the saved theme take part; unrelated later settings do not.
@@ -128,7 +139,9 @@ export function createWardrobeUsageReader(theme: OSTheme, char: CharacterProfile
    matches.push(await equal(expected,actual));
    if(pack.customIcons)matches.push(await equal(pack.customIcons,icons));
   }
-  return matches.length&&matches.every(Boolean)?'使用中':matches.some(Boolean)?'部分使用中':'';
+  // 整份都是默认值且都对得上，说明它描述的就是现在的样子
+  if(!matches.length)return defaultHits?'使用中':'';
+  return matches.every(Boolean)?'使用中':matches.some(Boolean)?'部分使用中':'';
  };
  return pack=>{
   if(!object(pack))return Promise.resolve('');

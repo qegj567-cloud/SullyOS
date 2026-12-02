@@ -8,7 +8,8 @@ import {
     buildPrompt, parsePersonaMarkdown
 } from '../../utils/novelUtils';
 import Modal from '../os/Modal';
-import ConfirmDialog from '../os/ConfirmDialog';
+import BackButton from '../os/BackButton';
+import { useConfirmDialog, type ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { useOS } from '../../context/OSContext';
 import { safeResponseJson } from '../../utils/safeApi';
 import { DB } from '../../utils/db';
@@ -16,6 +17,7 @@ import { injectMemoryPalace } from '../../utils/memoryPalace/pipeline';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../character/CharacterGroupFilter';
 import { getLocalDateKey } from '../../utils/localDate';
 import TokenImg from '../os/TokenImg';
+import { useSegmentMenuGesture } from './useSegmentMenuGesture';
 
 interface NovelWriterProps {
     activeBook: NovelBook;
@@ -31,6 +33,18 @@ interface NovelWriterProps {
     onOpenSettings: () => void;
 }
 
+/** 创作人格档案按分区卡片显示（档案原文是 Markdown，不直接露出来） */
+export const PersonaSections: React.FC<{ sections: ReturnType<typeof parsePersonaMarkdown> }> = ({ sections }) => (
+    <>
+        {sections.map((sec, idx) => (
+            <div key={idx} className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100"><span className="text-base">{sec.icon}</span><h4 className="text-sm font-bold text-slate-800">{sec.title}</h4></div>
+                <div className="space-y-1.5">{sec.content.map((line, lIdx) => <p key={lIdx} className="text-sm text-slate-600 leading-relaxed">{line}</p>)}</div>
+            </div>
+        ))}
+    </>
+);
+
 // Extracted Component: PersonaPanel
 // Moving this outside ensures React doesn't re-mount it on every render of parent, preserving scroll state.
 interface PersonaPanelProps {
@@ -39,14 +53,14 @@ interface PersonaPanelProps {
     targetCharId: string | null;
     isTyping: boolean;
     setIsTyping: (v: boolean) => void;
-    setConfirmDialog: (v: any) => void;
+    requestConfirm: (req: ConfirmRequestOptions) => Promise<boolean>;
     addToast: (msg: string, type: 'success' | 'error' | 'info') => void;
     apiConfig: any;
     updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void;
 }
 
 const PersonaPanel: React.FC<PersonaPanelProps> = ({
-    char, userProfile, targetCharId, isTyping, setIsTyping, setConfirmDialog, addToast, apiConfig, updateCharacter
+    char, userProfile, targetCharId, isTyping, setIsTyping, requestConfirm, addToast, apiConfig, updateCharacter
 }) => {
     const rawPersona = char.writerPersona || analyzeWriterPersonaSimple(char);
     const sections = parsePersonaMarkdown(rawPersona);
@@ -82,38 +96,30 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
         <div className="bg-gradient-to-b from-slate-50 to-white border-b border-black/5 overflow-hidden">
             <div className="max-h-[45vh] overflow-y-auto p-4 space-y-3 overscroll-contain">
                 {sections.length === 0 ? <div className="text-center py-8 text-slate-400 text-sm">暂无详细风格数据<br/><span className="text-xs">点击下方按钮生成</span></div> :
-                    sections.map((sec, idx) => (
-                        <div key={idx} className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
-                            <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100"><span className="text-base">{sec.icon}</span><h4 className="text-sm font-bold text-slate-800">{sec.title}</h4></div>
-                            <div className="space-y-1.5">{sec.content.map((line, lIdx) => <p key={lIdx} className="text-sm text-slate-600 leading-relaxed">{line}</p>)}</div>
-                        </div>
-                    ))
+                    <PersonaSections sections={sections} />
                 }
             </div>
             <div className="px-4 py-3 border-t border-slate-100 bg-white/80 flex gap-2">
                 <button onClick={() => { setDraft(rawPersona); setIsEditing(true); }} disabled={isTyping} className="flex-1 bg-white border border-slate-200 text-slate-600 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-95 hover:bg-slate-50 disabled:opacity-50">手动编辑</button>
                 <button onClick={async () => {
                     if(!targetCharId) return; 
-                    setConfirmDialog({ 
-                        isOpen: true, 
-                        title: '重新生成风格', 
-                        message: '确定要重新分析该角色的写作人格吗？这将消耗一定量的 Token。', 
-                        variant: 'info', 
-                        confirmText: '重新生成', 
-                        onConfirm: async () => { 
-                            setConfirmDialog(null); 
-                            addToast('正在分析...', 'info'); 
-                            setIsTyping(true); 
-                            try { 
-                                await generateWriterPersonaDeep(char, userProfile, apiConfig, updateCharacter, true); 
-                                addToast('风格已更新', 'success'); 
-                            } catch (e) { 
-                                addToast(e instanceof Error ? e.message : '分析失败，请重试', 'error');
-                            } finally { 
-                                setIsTyping(false); 
-                            } 
-                        } 
-                    }); 
+                    const confirmed = await requestConfirm({
+                        title: '重新生成风格',
+                        message: '确定要重新分析该角色的写作人格吗？这将消耗一定量的 Token。',
+                        variant: 'info',
+                        confirmText: '重新生成',
+                    });
+                    if (!confirmed) return;
+                    addToast('正在分析...', 'info'); 
+                    setIsTyping(true); 
+                    try { 
+                        await generateWriterPersonaDeep(char, userProfile, apiConfig, updateCharacter, true); 
+                        addToast('风格已更新', 'success'); 
+                    } catch (e) { 
+                        addToast(e instanceof Error ? e.message : '分析失败，请重试', 'error');
+                    } finally { 
+                        setIsTyping(false); 
+                    } 
                 }} disabled={isTyping} className="flex-1 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50">
                     {isTyping ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <>深度分析写作风格</>}
                 </button>
@@ -140,9 +146,11 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
 
     // Modals & Dialogs
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [menuSegment, setMenuSegment] = useState<NovelSegment | null>(null);
+    const segmentMenuGesture = useSegmentMenuGesture<NovelSegment>(setMenuSegment);
     const [editingSegment, setEditingSegment] = useState<NovelSegment | null>(null);
     const [editSegmentContent, setEditSegmentContent] = useState('');
-    const [confirmDialog, setConfirmDialog] = useState<{ isOpen: boolean; title: string; message: string; variant: 'danger' | 'warning' | 'info'; confirmText?: string; onConfirm: () => void; } | null>(null);
+    const { requestConfirm, confirmDialog } = useConfirmDialog();
     
     // Summary States
     const [showSummaryModal, setShowSummaryModal] = useState(false);
@@ -309,7 +317,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         await runGeneration(selectedChar, userPrompt, currentSegments);
     };
 
-    const handleReroll = () => {
+    const handleReroll = async () => {
         if (!targetCharId) return;
         const selectedChar = characters.find(c => c.id === targetCharId);
         if (!selectedChar) return;
@@ -321,19 +329,17 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             if (last.authorId !== 'user') { newSegments.pop(); deletedCount++; } else { break; }
         }
         if (deletedCount === 0) { addToast('没有可重随的 AI 内容', 'info'); return; }
-        setConfirmDialog({
-            isOpen: true,
+        const confirmed = await requestConfirm({
             title: '重新生成最后一段？',
             message: `将删除末尾的 ${deletedCount} 段 AI 内容，并让 ${selectedChar.name} 重新生成。`,
+            confirmText: '重新生成',
             variant: 'warning',
-            onConfirm: () => {
-                setConfirmDialog(null);
-                setSegments(newSegments);
-                updateNovel(activeBook.id, { segments: newSegments });
-                addToast('正在重随...', 'info');
-                void runGeneration(selectedChar, "", newSegments);
-            }
         });
+        if (!confirmed) return;
+        setSegments(newSegments);
+        updateNovel(activeBook.id, { segments: newSegments });
+        addToast('正在重随...', 'info');
+        void runGeneration(selectedChar, "", newSegments);
     };
 
     const handleEditSegment = (seg: NovelSegment) => {
@@ -351,19 +357,17 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         setEditingSegment(null);
     };
 
-    const handleDeleteSegment = (id: string) => {
-        setConfirmDialog({
-            isOpen: true,
-            title: '删除段落',
-            message: '确定要删除这个段落吗？',
+    const handleDeleteSegment = async (id: string) => {
+        const confirmed = await requestConfirm({
+            title: '删除这个段落？',
+            message: '删除后无法恢复。',
+            confirmText: '删除',
             variant: 'danger',
-            onConfirm: () => {
-                const newSegments = segments.filter(s => s.id !== id);
-                setSegments(newSegments);
-                updateNovel(activeBook.id, { segments: newSegments });
-                setConfirmDialog(null);
-            }
         });
+        if (!confirmed) return;
+        const newSegments = segments.filter(s => s.id !== id);
+        setSegments(newSegments);
+        updateNovel(activeBook.id, { segments: newSegments });
     };
 
     // Chapter Summary Logic
@@ -516,24 +520,23 @@ ${chapterText.substring(0, 200000)}
 
     return (
         <div className={`h-full w-full flex flex-col font-serif ${activeTheme.bg} transition-colors duration-500 relative`}>
-            <ConfirmDialog isOpen={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} variant={confirmDialog?.variant} confirmText={confirmDialog?.confirmText || (confirmDialog?.onConfirm ? '确认' : 'OK')} onConfirm={confirmDialog?.onConfirm || (() => setConfirmDialog(null))} onCancel={() => setConfirmDialog(null)} />
+            {confirmDialog}
 
             {/* Header */}
             {/* Removed 'sticky top-0' to fix layout overlap. It is now a standard flex child. */}
             <div
                 className={`flex flex-col border-b border-black/5 shrink-0 z-20 backdrop-blur-md ${activeTheme.bg}/90 transition-all`}
+                data-statusbar-tone={activeTheme.id === 'midnight' ? 'light' : undefined}
                 style={{ paddingTop: 'var(--chrome-top)' }}
             >
                 <div className="h-16 flex items-center justify-between px-4 pt-2">
-                    <button onClick={onBack} className="p-3 -ml-3 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-6 h-6 ${activeTheme.text}`}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    </button>
+                    <BackButton onClick={onBack} className={activeTheme.text} />
                     {/* Title is clickable to open settings */}
                     <div className="flex flex-col items-center cursor-pointer active:opacity-70 transition-opacity" onClick={onOpenSettings}>
                         <span className={`font-bold text-base ${activeTheme.text} truncate max-w-[150px]`}>{activeBook.title}</span>
                         <div className="flex items-center gap-2">
                             <span className={`text-[10px] opacity-60 ${activeTheme.text}`}>第 {chapterCount} 章</span>
-                            {lastTokenUsage && <span className={`text-[9px] px-1.5 py-0.5 rounded opacity-50 font-mono border border-current ${activeTheme.text}`}>{lastTokenUsage}</span>}
+                            {!!lastTokenUsage && <span className={`text-[9px] px-1.5 py-0.5 rounded opacity-50 font-mono border border-current ${activeTheme.text}`} title="上一轮用量">{lastTokenUsage} tok</span>}
                         </div>
                     </div>
                     <div className="flex items-center gap-1">
@@ -579,7 +582,7 @@ ${chapterText.substring(0, 200000)}
                         targetCharId={targetCharId}
                         isTyping={isTyping}
                         setIsTyping={setIsTyping}
-                        setConfirmDialog={setConfirmDialog}
+                        requestConfirm={requestConfirm}
                         addToast={addToast}
                         apiConfig={apiConfig}
                         updateCharacter={updateCharacter}
@@ -594,18 +597,17 @@ ${chapterText.substring(0, 200000)}
                     const isUser = seg.authorId === 'user';
                     const char = !isUser ? characters.find(c => c.id === seg.authorId) : null;
                     const role = seg.role || (seg.type === 'story' ? 'writer' : (seg.type === 'analysis' ? 'analyst' : 'commenter'));
-                    const hoverMenu = (
-                        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1 z-10 bg-white/80 backdrop-blur rounded-lg p-1 shadow-sm border border-slate-100">
-                            <button onClick={() => handleEditSegment(seg)} className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-indigo-500"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path d="m5.433 13.917 1.262-3.155A4 4 0 0 1 7.58 9.42l6.92-6.918a2.121 2.121 0 0 1 3 3l-6.92 6.918c-.383.383-.84.685-1.343.886l-3.154 1.262a.5.5 0 0 1-.65-.65Z" /></svg></button>
-                            <button onClick={() => handleDeleteSegment(seg.id)} className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-red-500"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z" clipRule="evenodd" /></svg></button>
-                        </div>
-                    );
+                    // 触屏上不选字、不弹系统气泡菜单，长按留给段落菜单（同聊天气泡）；电脑上照常拖选
+                    const menuProps = {
+                        ...segmentMenuGesture(seg),
+                        style: { WebkitTouchCallout: 'none' } as React.CSSProperties,
+                    };
+                    const touchNoSelect = '[@media(hover:none)]:select-none';
 
                     if (role === 'writer') return (
-                        <div key={seg.id} className={`p-6 rounded-sm shadow-sm leading-loose text-justify text-[17px] relative group transition-all ${activeTheme.paper} ${activeTheme.text} ${isUser ? 'border-l-4 border-slate-300' : ''}`}>
-                            {hoverMenu}
+                        <div key={seg.id} {...menuProps} className={`p-6 rounded-sm shadow-sm leading-loose text-justify text-[17px] relative transition-all ${touchNoSelect} ${activeTheme.paper} ${activeTheme.text} ${isUser ? 'border-l-4 border-slate-300' : ''}`}>
                             <div className="absolute -top-3 left-4 bg-white/90 border border-black/5 px-2 py-0.5 rounded text-[9px] font-sans font-bold uppercase tracking-wider text-slate-500 shadow-sm flex items-center gap-1.5">
-                                {isUser ? null : <TokenImg value={char?.avatar} className="w-3 h-3 rounded-full object-cover" />}<span>{isUser ? '我 (User)' : char?.name} 执笔</span>{!isUser && seg.meta?.mood && <span className="bg-slate-100 px-1.5 rounded text-[9px] text-slate-600 normal-case">{seg.meta.mood}</span>}
+                                {isUser ? null : <TokenImg value={char?.avatar} className="w-3 h-3 rounded-full object-cover" />}<span>{isUser ? '我' : char?.name} 执笔</span>{!isUser && seg.meta?.mood && <span className="bg-slate-100 px-1.5 rounded text-[9px] text-slate-600 normal-case">{seg.meta.mood}</span>}
                             </div>
                             <div className="whitespace-pre-wrap">{seg.content}</div>
                         </div>
@@ -613,12 +615,12 @@ ${chapterText.substring(0, 200000)}
                     if (role === 'commenter') return (
                         <div key={seg.id} className={`flex gap-3 max-w-[85%] font-sans ml-auto flex-row-reverse animate-slide-up group relative`}>
                             <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 border-2 border-white shadow-sm mt-1"><TokenImg value={isUser ? userProfile.avatar : char?.avatar} className="w-full h-full object-cover" /></div>
-                            <div className={`p-3 rounded-xl text-sm shadow-sm relative bg-[#fff9c4] text-slate-700 transform rotate-1 border border-yellow-200/50`}>{hoverMenu}{seg.content}</div>
+                            <div {...menuProps} className={`p-3 rounded-xl text-sm shadow-sm relative bg-[#fff9c4] text-slate-700 transform rotate-1 border border-yellow-200/50 ${touchNoSelect}`}>{seg.content}</div>
                         </div>
                     );
                     if (role === 'analyst') return (
-                        <div key={seg.id} className="mx-4 bg-gradient-to-br from-slate-50 to-blue-50/30 rounded-xl border border-slate-200 p-4 text-xs font-sans text-slate-600 shadow-sm group relative">
-                            {hoverMenu}<div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-200"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f9e0.png" alt="" className="w-5 h-5" /><span className="font-bold text-slate-800">{char?.name} 的分析</span>{seg.focus && <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[10px] font-bold">{seg.focus}</span>}</div>
+                        <div key={seg.id} {...menuProps} className={`mx-4 bg-gradient-to-br from-slate-50 to-blue-50/30 rounded-xl border border-slate-200 p-4 text-xs font-sans text-slate-600 shadow-sm relative ${touchNoSelect}`}>
+                            <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-200"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f9e0.png" alt="" className="w-5 h-5" /><span className="font-bold text-slate-800">{char?.name} 的分析</span>{seg.focus && <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[10px] font-bold">{seg.focus}</span>}</div>
                             {seg.meta?.reaction && <div className="mb-2 pb-2 border-b border-dashed border-slate-200"><span className="text-slate-400 text-[10px] uppercase">第一反应</span><p className="text-sm font-bold text-slate-700 mt-0.5">"{seg.meta.reaction}"</p></div>}<p className="leading-relaxed whitespace-pre-wrap">{seg.content}</p>
                         </div>
                     );
@@ -642,6 +644,18 @@ ${chapterText.substring(0, 200000)}
             </div>
 
             {/* Modals */}
+            <Modal isOpen={!!menuSegment} title="这一段" onClose={() => setMenuSegment(null)}>
+                <div className="space-y-2">
+                    <button
+                        onClick={() => { const seg = menuSegment; setMenuSegment(null); if (seg) handleEditSegment(seg); }}
+                        className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold active:scale-[0.98] transition-transform"
+                    >编辑</button>
+                    <button
+                        onClick={() => { const seg = menuSegment; setMenuSegment(null); if (seg) void handleDeleteSegment(seg.id); }}
+                        className="w-full py-3 rounded-2xl bg-red-50 text-red-600 font-bold active:scale-[0.98] transition-transform"
+                    >删除</button>
+                </div>
+            </Modal>
             <Modal isOpen={isEditModalOpen} title="编辑段落" onClose={() => setIsEditModalOpen(false)} footer={<button onClick={saveSegmentEdit} className="w-full py-3 bg-slate-800 text-white font-bold rounded-2xl">保存</button>}>
                 <textarea value={editSegmentContent} onChange={e => setEditSegmentContent(e.target.value)} className="w-full h-48 bg-slate-100 rounded-xl p-3 text-sm resize-none focus:outline-none leading-relaxed" />
             </Modal>

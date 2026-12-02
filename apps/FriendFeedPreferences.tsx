@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {CaretDown} from '@phosphor-icons/react';
 import type {CharacterGroup, CharacterProfile} from '../types';
 import FriendFeedAccounts from './FriendFeedAccounts';
 import {FriendFeedTikHubSettings} from './FriendFeedTikHub';
@@ -61,7 +62,8 @@ export default function FriendFeedPreferences({value, onChange, disabled, embedd
         <label className="ff-setting-field">哔哔提示词<textarea value={value.interactionPrompt} disabled={disabled} rows={5} maxLength={3000}
             placeholder={DEFAULT_FRIEND_FEED_PROMPT} onChange={e => change({interactionPrompt: e.target.value})}/></label>
         <p className="friend-feed-settings-hint">控制发动态和评论的语气、互动偏好。所有角色共用这份风格提示词，也可规定首页的话题与内容偏好。留空使用默认风格。保存后从下一次生成起生效。</p>
-        <details className="ff-npc-prompt"><summary>路人提示词</summary>
+        <details className="ff-disclosure ff-npc-prompt"><summary><span>路人提示词</span><CaretDown size={16} aria-hidden="true"/></summary>
+            <div className="ff-disclosure-body">
             <p className="friend-feed-settings-hint">专门控制网友的口吻、长短和参与方式。可以只发个表情，也可以认真聊几句。留空使用默认提示词。</p>
             <label className="ff-setting-field">路人怎么说话<textarea value={value.npcPrompt} disabled={disabled} rows={9} maxLength={3000} placeholder={DEFAULT_FRIEND_NPC_PROMPT} onChange={e=>change({npcPrompt:e.target.value})}/></label>
             {confirmingAction === 'npcPrompt' ? (
@@ -72,6 +74,7 @@ export default function FriendFeedPreferences({value, onChange, disabled, embedd
             ) : (
                 <button type="button" className="ff-setting-link" disabled={disabled} onClick={()=>setConfirmingAction('npcPrompt')}>恢复默认路人口吻</button>
             )}
+            </div>
         </details>
         </section>}
         {section === 'content' && <section className="ff-preferences-section" aria-label="真实内容权限">

@@ -7,6 +7,7 @@ import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants }
 import { processImageToBlob } from '../utils/file';
 import { putImageBlob } from '../utils/blobRef';
 import Modal from '../components/os/Modal';
+import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { abortSparkRefresh, apiErrorMessage, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_POSTS_ADDED_EVENT, useSparkRefreshing } from '../utils/sparkRefresh';
@@ -18,7 +19,15 @@ import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
 
 const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
+// twemoji 的文件名不带 FE0F（带 ZWJ 的组合除外），如 1f3d6-fe0f 要取 1f3d6.png；贴纸 code 本身保留 FE0F，存进帖子的 emoji 才按彩色显示
+const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint.includes('200d') ? codepoint : codepoint.replace(/-fe0f/g, '')}.png`;
+
+// 「我的」页三个数字：用户可在编辑资料里改，没填时显示这里的默认数
+const SPARK_PROFILE_STATS = [
+    ['followingCount', '关注', '142'],
+    ['followerCount', '粉丝', '12.5k'],
+    ['likeCount', '获赞与收藏', '8902'],
+] as const;
 
 const STICKER_OPTIONS = [
     { code: '2728', label: 'sparkles' },
@@ -57,11 +66,6 @@ const Icons = {
     ChatBubble: ({ className }: { className?: string }) => (
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={className || "w-6 h-6"}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 0 1-.923 1.785A5.969 5.969 0 0 0 6 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337Z" />
-        </svg>
-    ),
-    Back: ({ onClick, className }: { onClick?: () => void, className?: string }) => (
-        <svg onClick={onClick} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className={className || "w-6 h-6 cursor-pointer text-slate-800"}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
         </svg>
     ),
     Plus: ({ className }: { className?: string }) => (
@@ -832,9 +836,9 @@ ${buildSparkCommentHistory(post)}
                    We ensure this doesn't re-render on state changes like comments.
                 */}
                 <div className="flex-1 w-full h-full flex flex-col animate-slide-up relative overflow-hidden">
-                    {/* Header —— 自理安全区：--safe-top 让开刘海（带 iOS env 偶发返回 0 的 JS 兜底；非刘海设备保底 12px） */}
-                    <div className="flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--safe-top))', paddingBottom: '12px' }}>
-                        <button onClick={handleClosePost} className="p-2 -m-2 active:opacity-60"><Icons.Back /></button>
+                    {/* Header —— 自理安全区：--chrome-top 让开刘海和 SullyOS 状态栏（非刘海设备保底 12px） */}
+                    <div className="flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
+                        <BackButton onClick={handleClosePost} className="text-slate-800" />
                         <div className="flex items-center gap-2">
                             <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />
                             <span className="text-sm font-bold text-slate-800">{selectedPost.authorName}</span>
@@ -926,11 +930,15 @@ ${buildSparkCommentHistory(post)}
         <div className="h-full w-full bg-gradient-to-br from-rose-50 via-slate-50 to-teal-50 flex flex-col font-sans relative text-slate-900 overflow-hidden">
             
             {/* --- Modals (Settings, Share) --- */}
-            <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)}>
+            {/* 整个弹窗只用 Modal 自己的一层滚动；「完成」放进 footer，替掉 Modal 默认的「关闭」，只留一个出口 */}
+            <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)} footer={<>
+                <button onClick={() => void handleClearFeed()} className="flex-1 py-3 bg-white border border-slate-200 text-slate-500 font-bold rounded-xl text-xs active:bg-slate-50">清空推荐流</button>
+                <button onClick={() => setShowSettings(false)} className="flex-1 py-3 bg-[#ff2442] text-white font-bold rounded-xl text-xs shadow-lg shadow-red-200 active:scale-95 transition-transform">完成</button>
+            </>}>
                 <div className="space-y-6">
-                    <div className="max-h-[50vh] overflow-y-auto no-scrollbar space-y-6 px-1">
+                    <div className="space-y-6 px-1">
                         <p className="text-xs text-slate-400 bg-slate-50 p-2 rounded-lg">
-                            为角色添加“马甲”(Sub-Accounts)。AI 发帖时会根据内容选择合适的身份。
+                            为角色添加“马甲”。AI 发帖时会根据内容选择合适的身份。
                         </p>
                         {/* 分组筛选（没建分组时不渲染） */}
                         <CharacterGroupFilterBar characters={characters} groups={characterGroups} value={identityGroupId} onChange={setIdentityGroupId} className="!mt-3 -mx-1 px-1" />
@@ -947,7 +955,7 @@ ${buildSparkCommentHistory(post)}
                                         <div key={acct.id} className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm space-y-2 relative group">
                                             <div className="flex gap-2">
                                                 <div className="flex-1">
-                                                    <label className="text-[9px] text-slate-400 uppercase font-bold">网名 (Handle)</label>
+                                                    <label className="text-[9px] text-slate-400 uppercase font-bold">网名</label>
                                                     <input 
                                                         value={acct.handle} 
                                                         onChange={(e) => updateSubAccount(c.id, acct.id, 'handle', e.target.value)} 
@@ -963,7 +971,7 @@ ${buildSparkCommentHistory(post)}
                                                 </button>
                                             </div>
                                             <div>
-                                                <label className="text-[9px] text-slate-400 uppercase font-bold">备注 (Context Note)</label>
+                                                <label className="text-[9px] text-slate-400 uppercase font-bold">备注</label>
                                                 <input 
                                                     value={acct.note} 
                                                     onChange={(e) => updateSubAccount(c.id, acct.id, 'note', e.target.value)} 
@@ -988,10 +996,6 @@ ${buildSparkCommentHistory(post)}
                             <p className="text-[10px] text-slate-400">每次刷新后清理较早的帖子，两条哪条先到按哪条。收藏的和你自己发的不删，也不占条数。</p>
                         </div>
                     )}
-                    <div className="flex gap-3 pt-2">
-                        <button onClick={() => void handleClearFeed()} className="flex-1 py-3 bg-white border border-slate-200 text-slate-500 font-bold rounded-xl text-xs active:bg-slate-50">清空推荐流</button>
-                        <button onClick={() => setShowSettings(false)} className="flex-1 py-3 bg-[#ff2442] text-white font-bold rounded-xl text-xs shadow-lg shadow-red-200 active:scale-95 transition-transform">完成</button>
-                    </div>
                 </div>
             </Modal>
 
@@ -1011,8 +1015,8 @@ ${buildSparkCommentHistory(post)}
             {/* --- Create Post Modal (Full Screen Overlay) --- */}
             {isCreateOpen && (
                 <div className="absolute inset-0 z-50 bg-white flex flex-col animate-slide-up">
-                    {/* Create Header —— 自理安全区：外层扛 safe-top + 背景，内层保持 h-14 内容栏（同主栏，避开 border-box 吃 padding） */}
-                    <div className="sticky top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--safe-top)' }}>
+                    {/* Create Header —— 自理安全区：外层扛 chrome-top + 背景，内层保持 h-14 内容栏（同主栏，避开 border-box 吃 padding） */}
+                    <div className="sticky top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
                         <div className="h-14 flex items-center justify-between px-4">
                             <button onClick={() => setIsCreateOpen(false)} className="text-slate-600 text-sm font-bold px-2 py-1">取消</button>
                             <span className="text-sm font-bold text-slate-800">发布笔记</span>
@@ -1043,7 +1047,7 @@ ${buildSparkCommentHistory(post)}
                         
                         {/* Sticker Selector - Flowing after text */}
                         <div className="mt-4 pt-4 border-t border-slate-50">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">添加心情贴纸 (Sticker)</p>
+                            <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">添加心情贴纸</p>
                             <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
                                 {STICKER_OPTIONS.map(sticker => (
                                     <button
@@ -1063,12 +1067,12 @@ ${buildSparkCommentHistory(post)}
             {/* --- Main Feed View --- */}
             <div className={`flex-col h-full ${selectedPost || isCreateOpen ? 'hidden' : 'flex'}`}>
                 
-                {/* Top Nav - Glass —— 自理安全区：外层扛 safe-top + 背景（无固定高度，padding 正常撑开到刘海/灵动岛下），
+                {/* Top Nav - Glass —— 自理安全区：外层扛 chrome-top + 背景（无固定高度，padding 正常撑开到刘海/灵动岛下），
                     内层保持 h-11 内容栏、文字居中。不能把 paddingTop 直接加到 h-11 上：border-box 会把 padding 吃进
                     固定高度，content-box 塌成 0，文字被挤到白条下沿、跨在白/渐变交界上被劈开。sticky 必须留在外层。 */}
-                <div className="sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--safe-top)' }}>
+                <div className="sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-11 flex items-center justify-between px-4">
-                        <button onClick={closeApp} className="p-1"><Icons.Back onClick={closeApp} /></button>
+                        <BackButton onClick={closeApp} className="text-slate-800" />
                         <div className="flex gap-6 text-base font-bold text-slate-300">
                             <button className={`${activeTab === 'home' ? 'text-slate-800 scale-110 border-b-2 border-[#ff2442] pb-1' : 'hover:text-slate-500'} transition-all`} onClick={() => { setActiveTab('home'); trackEvent('切换 Spark 主标签', { tab: 'home' }); }}>发现</button>
                             <button className={`${activeTab === 'me' ? 'text-slate-800 scale-110 border-b-2 border-[#ff2442] pb-1' : 'hover:text-slate-500'} transition-all`} onClick={() => { setActiveTab('me'); trackEvent('切换 Spark 主标签', { tab: 'me' }); }}>我的</button>
@@ -1148,7 +1152,7 @@ ${buildSparkCommentHistory(post)}
                                 )}
 
                                 <div className="flex items-center gap-2 mt-1">
-                                    <span className="text-xs text-slate-400 font-mono">Spark ID: </span>
+                                    <span className="text-xs text-slate-400">Spark 号：</span>
                                     {isEditingId ? (
                                         <input 
                                             value={userSparkId} 
@@ -1169,13 +1173,29 @@ ${buildSparkCommentHistory(post)}
                                         placeholder="填写你的个人简介..."
                                     />
                                 ) : (
-                                    <p className="text-sm text-slate-600 mt-3 leading-relaxed font-light">{socialProfile.bio}</p>
+                                    socialProfile.bio?.trim()
+                                        ? <p className="text-sm text-slate-600 mt-3 leading-relaxed font-light">{socialProfile.bio}</p>
+                                        : <p className="text-sm text-slate-400 mt-3">还没有简介</p>
                                 )}
 
                                 <div className="flex gap-6 mt-5 bg-white/40 p-4 rounded-2xl border border-white/50 shadow-sm">
-                                    <div className="text-center"><span className="block font-bold text-slate-800">142</span><span className="text-[10px] text-slate-400">关注</span></div>
-                                    <div className="text-center"><span className="block font-bold text-slate-800">12.5k</span><span className="text-[10px] text-slate-400">粉丝</span></div>
-                                    <div className="text-center"><span className="block font-bold text-slate-800">8902</span><span className="text-[10px] text-slate-400">获赞与收藏</span></div>
+                                    {SPARK_PROFILE_STATS.map(([key, label, fallback]) => (
+                                        <div key={key} className="text-center">
+                                            {isEditingId ? (
+                                                <input
+                                                    value={socialProfile[key] ?? ''}
+                                                    onChange={e => setSocialProfile({ ...socialProfile, [key]: e.target.value })}
+                                                    placeholder={fallback}
+                                                    aria-label={label}
+                                                    maxLength={12}
+                                                    className="block w-16 text-center font-bold text-slate-800 placeholder:text-slate-300 bg-slate-100/50 rounded outline-none border-b border-dashed border-slate-300"
+                                                />
+                                            ) : (
+                                                <span className="block font-bold text-slate-800">{socialProfile[key]?.trim() || fallback}</span>
+                                            )}
+                                            <span className="text-[10px] text-slate-400">{label}</span>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
 
@@ -1201,8 +1221,8 @@ ${buildSparkCommentHistory(post)}
                                     ))}
                                 </div>
                                 {feed.filter(p => profileTab === 'notes' ? (p.authorType === 'user' || (!p.authorType && p.authorName === socialProfile.name)) : p.isCollected).length === 0 && (
-                                    <div className="flex flex-col items-center justify-center py-20 text-slate-300 gap-2">
-                                        <Package size={48} className="text-slate-300 opacity-30" />
+                                    <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-2">
+                                        <Package size={48} className="text-slate-300" />
                                         <span className="text-xs">空空如也</span>
                                     </div>
                                 )}

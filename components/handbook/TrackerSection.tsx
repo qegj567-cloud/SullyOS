@@ -100,7 +100,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
 
     return (
         <div
-            className="flex-1 overflow-y-auto pb-12 relative"
+            className="flex-1 overflow-y-auto no-scrollbar pb-12 relative"
             style={{
                 background: `${PAPER_TONES.paperWarm} radial-gradient(circle at 20% 10%, ${tracker.color}25 0%, transparent 40%), radial-gradient(circle at 80% 70%, rgba(185,211,224,0.15) 0%, transparent 40%)`,
             }}

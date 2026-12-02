@@ -15,6 +15,7 @@ import { shareOrDownloadFile } from '../../utils/shareExport';
 import { readShareText } from '../../utils/pngShare';
 import { migrateDataUrlToRef, resolveBlobRefsDeep, useBlobRefUrl } from '../../utils/blobRef';
 import TokenImg from '../../components/os/TokenImg';
+import Switch from '../os/Switch';
 
 const cloneTheme = (theme: ChatTheme): ChatTheme => {
     if (typeof structuredClone === 'function') {
@@ -1312,11 +1313,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
                     <div className="flex flex-wrap gap-3 text-[11px] text-slate-500 mb-2">
                         <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" checked={showPreviewBgImage} onChange={(e) => setShowPreviewBgImage(e.target.checked)} className="accent-primary" />
+                            <Switch size="sm" checked={showPreviewBgImage} onChange={setShowPreviewBgImage} />
                             显示背景图层
                         </label>
                         <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" checked={isPreviewDark} onChange={(e) => setIsPreviewDark(e.target.checked)} className="accent-primary" />
+                            <Switch size="sm" checked={isPreviewDark} onChange={setIsPreviewDark} />
                             深色聊天背景
                         </label>
                     </div>
@@ -1551,7 +1552,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 <div className="text-[10px] font-bold text-slate-400 uppercase mb-2">快速联动</div>
                                 <div className="flex items-center gap-2 flex-wrap">
                                     <label className="text-xs text-slate-600 flex items-center gap-2">
-                                        <input type="checkbox" checked={userFollowAi} onChange={(e) => setUserFollowAi(e.target.checked)} className="accent-primary" />
+                                        <Switch size="sm" checked={userFollowAi} onChange={setUserFollowAi} />
                                         用户气泡跟随角色气泡
                                     </label>
                                     <button onClick={mirrorToOtherBubble} className="text-[10px] px-2.5 py-1 rounded-full bg-white text-slate-700 border border-slate-200 hover:border-primary/30">镜像参数到另一个气泡</button>
@@ -1899,7 +1900,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
             {/* Discard unsaved changes confirm */}
             {pendingDiscardAction && (
-                <div className="absolute inset-0 z-[999] bg-black/40 backdrop-blur-sm flex items-center justify-center px-6">
+                <div className="absolute inset-0 z-[999] bg-black/40 flex items-center justify-center px-6">
                     <div className="w-full max-w-sm bg-white text-slate-800 rounded-3xl p-5 shadow-2xl">
                         <div className="text-base font-bold text-slate-700">有未保存的改动</div>
                         <p className="mt-2 text-sm text-slate-500">继续操作将丢失当前未保存的改动。</p>
@@ -1913,7 +1914,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
             {/* Delete saved theme confirm */}
             {pendingDeleteTheme && (
-                <div className="absolute inset-0 z-[999] bg-black/40 backdrop-blur-sm flex items-center justify-center px-6">
+                <div className="absolute inset-0 z-[999] bg-black/40 flex items-center justify-center px-6">
                     <div className="w-full max-w-sm bg-white text-slate-800 rounded-3xl p-5 shadow-2xl">
                         <div className="text-base font-bold text-slate-700">删除这套气泡？</div>
                         <p className="mt-2 text-sm text-slate-500">「{pendingDeleteTheme.name}」将从气泡库中移除，正在使用它的角色会回落到默认气泡。此操作无法撤销，删除前可先导出备份。</p>
@@ -1927,7 +1928,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
             {/* Low contrast confirm */}
             {showLowContrastConfirm && (
-                <div className="absolute inset-0 z-[999] bg-black/40 backdrop-blur-sm flex items-center justify-center px-6">
+                <div className="absolute inset-0 z-[999] bg-black/40 flex items-center justify-center px-6">
                     <div className="w-full max-w-sm bg-white text-slate-800 rounded-3xl p-5 shadow-2xl">
                         <div className="text-base font-bold text-slate-700">可读性评分极低</div>
                         <p className="mt-2 text-sm text-slate-500">当前文字与背景的对比度过低，可能导致聊天内容难以辨认。仍要保存此样式吗？</p>
@@ -1941,7 +1942,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
             {/* 保存后的「应用到角色」弹层：保存只是进气泡库，指派给角色才会真正在聊天里生效 */}
             {showApplySheet && (
-                <div className="absolute inset-0 z-[999] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => setShowApplySheet(false)}>
+                <div className="absolute inset-0 z-[999] bg-black/40 flex items-end sm:items-center justify-center" onClick={() => setShowApplySheet(false)}>
                     <div
                         className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[80%] flex flex-col"
                         onClick={e => e.stopPropagation()}

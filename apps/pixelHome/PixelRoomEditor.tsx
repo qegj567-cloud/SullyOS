@@ -1079,7 +1079,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                             <div key={i} className="w-1.5 h-1.5" style={{ backgroundColor: moodColor, imageRendering: 'pixelated' as any }} />
                           ))}
                         </div>
-                        <span className="text-[7px] text-slate-500">{mem.importance}</span>
+                        <span className="text-[10px] text-slate-400">{mem.importance}</span>
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-[10px] text-slate-300 leading-tight line-clamp-2">{mem.content}</p>

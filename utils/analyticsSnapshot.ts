@@ -107,9 +107,12 @@ function addedWidgetCount(instances: unknown): number {
     return instances && typeof instances === 'object' ? Object.keys(instances).filter(id => id.includes('#')).length : 0;
 }
 
-/** 桌面上有没有被移除的默认组件：音乐、方图看两个显隐开关，其余看 launcherRemovedWidgets。 */
+/**
+ * 桌面上有没有被移除的默认组件：音乐看显隐开关，其余看 launcherRemovedWidgets。
+ * 方图的开关不算：方图已并入照片组件，迁移后人人都是 false。
+ */
 function removedDefaultWidget(theme: OSTheme): boolean {
-    return theme.launcherMusicVisible === false || theme.launcherImageVisible === false
+    return theme.launcherMusicVisible === false
         || (Array.isArray(theme.launcherRemovedWidgets) && theme.launcherRemovedWidgets.length > 0);
 }
 

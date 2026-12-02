@@ -429,7 +429,7 @@ export default function ScheduleApp() {
     };
     const isDark = appearance === 'cyber' || (appearance === 'system' && theme.darkMode);
     return <div className="tc-app" data-theme={appearance} data-dark={isDark}>
-        <div className="tc-chrome">
+        <div className="tc-chrome" data-statusbar-tone={isDark ? 'light' : undefined}>
             <div className="tc-chrome-inner">
                 <header className="tc-nav">
                     <button className="tc-icon-btn" onClick={() => { if (!back()) closeApp(); }} aria-label={choosing ? '返回桌面' : '返回选角'}><CaretLeft size={19} weight="bold" /></button>

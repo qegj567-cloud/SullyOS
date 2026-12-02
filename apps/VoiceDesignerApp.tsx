@@ -58,7 +58,14 @@ const fetchRemoteAudioBlob = async (sourceUrl: string): Promise<Blob> => {
 
 type DesignerTab = 'mix' | 'modify';
 
+// 下面这些状态只在挂载时从角色读一次；换了角色就按角色 id 重新挂载，免得把上一个角色的配方带过来。
 const VoiceDesignerApp: React.FC = () => {
+  const { characters, activeCharacterId } = useOS();
+  const selectedCharId = (characters.find(c => c.id === activeCharacterId) || characters[0])?.id;
+  return <VoiceDesignerEditor key={selectedCharId ?? 'none'} />;
+};
+
+const VoiceDesignerEditor: React.FC = () => {
   const { closeApp, apiConfig, addToast, characters, activeCharacterId, updateCharacter } = useOS();
   const selectedChar = useMemo(() => characters.find(c => c.id === activeCharacterId) || characters[0], [characters, activeCharacterId]);
 
@@ -428,7 +435,7 @@ const VoiceDesignerApp: React.FC = () => {
   return (
     <div className="h-full w-full bg-gradient-to-b from-violet-50 to-white flex flex-col">
       {/* Header */}
-      <header className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white/80 backdrop-blur-sm shrink-0" style={{ paddingTop: 'max(0.75rem, var(--safe-top))' }}>
+      <header className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white/80 backdrop-blur-sm shrink-0" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
         <div>
           <h2 className="text-sm font-bold text-slate-800">捏声音</h2>
           <p className="text-[10px] text-slate-400">
@@ -657,12 +664,13 @@ const VoiceDesignerApp: React.FC = () => {
 
         {/* Summary */}
         <div className="bg-slate-50 rounded-2xl p-3 text-[10px] text-slate-400 space-y-1">
-          <div>声线数: {timberWeights.filter(tw => tw.voice_id.trim()).length}</div>
+          {/* 只数填了音色编号的声线，刚点「加声线」还没选音色的空槽只算进总数 */}
+          <div>已填声线 {timberWeights.filter(tw => tw.voice_id.trim()).length} / 共 {timberWeights.length}</div>
           {timberWeights.filter(tw => tw.voice_id.trim()).length > 1 && (
             <div>配方: {timberWeights.filter(tw => tw.voice_id.trim()).map(tw => `${tw.voice_id}×${tw.weight}`).join(' + ')}</div>
           )}
           {(modifyPitch !== 0 || modifyIntensity !== 0 || modifyTimbre !== 0) && (
-            <div>微调: pitch={modifyPitch} intensity={modifyIntensity} timbre={modifyTimbre}</div>
+            <div>微调：音调偏移 {modifyPitch} · 强度 {modifyIntensity} · 音色 {modifyTimbre}</div>
           )}
           {soundEffect && <div>音效: {soundEffect}</div>}
           {emotion && <div>情感: {emotion}</div>}

@@ -144,7 +144,7 @@ describe('MemoryPalaceApp list scroll preservation and return sync', () => {
 
         // 左上角返回「全部记忆」：滚动位置仍为 420，且新标签立即展示在列表中
         await act(async () => {
-            findClickableByText('← 返回 全部记忆').click();
+            host.querySelector<HTMLElement>('button[aria-label="返回全部记忆"]')!.click();
         });
 
         const restoredScroll = host.querySelector<HTMLDivElement>('[data-mp-scroll-view="all"]');
@@ -180,9 +180,9 @@ describe('MemoryPalaceApp list scroll preservation and return sync', () => {
             findClickableByText('便利贴里的约定事项').click();
         });
 
-        expect(host.textContent).toContain('← 返回 记忆宫殿');
+        expect(host.querySelector('button[aria-label="返回记忆宫殿"]')).not.toBeNull();
         await act(async () => {
-            findClickableByText('← 返回 记忆宫殿').click();
+            host.querySelector<HTMLElement>('button[aria-label="返回记忆宫殿"]')!.click();
         });
 
         const restoredPalace = host.querySelector<HTMLDivElement>('[data-mp-scroll-view="palace"]');

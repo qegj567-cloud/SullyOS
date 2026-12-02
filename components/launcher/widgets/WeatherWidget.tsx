@@ -2,6 +2,7 @@
  * 天气：照 iOS 的天气组件。2×2 是城市、当前气温、天气和最高最低；4×2 再加 6 个时刻的逐时预报；4×4 再加未来几天。
  * 数据来自实时感知里设置的城市，取数和联网条件见 components/launcher/widgetData/online.ts。
  * 卡片底子跟着桌面皮肤走，只有天气图标带颜色。点击打开实时感知设置。
+ * 没打开天气、正在取数或取不到时，用示例天气画出完整样式并调淡，中间叠一句状态提示。
  */
 import React from 'react';
 import { Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, NavigationArrow, Sun } from '@phosphor-icons/react';
@@ -11,7 +12,7 @@ import { requestSettingsFocus } from '../../../utils/settingsNavigation';
 import type { LauncherWidgetProps } from '../widgetTypes';
 import { WidgetCard, WidgetPlaceholder } from '../WidgetCard';
 import { useWidgetWeather } from '../widgetData/online';
-import { pickDaily, pickHourly, weatherAgeLabel, weatherIconKind, type WeatherIconKind } from '../../../utils/launcherWidgetData/online';
+import { pickDaily, pickHourly, previewWeather, weatherAgeLabel, weatherIconKind, type WeatherIconKind } from '../../../utils/launcherWidgetData/online';
 
 const KIND = 'weather';
 const DIVIDER = 'color-mix(in srgb, currentColor 14%, transparent)';
@@ -44,20 +45,22 @@ const WeatherWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
     const wide = size.w >= 4;
     const tall = size.h >= 4;
 
-    if (weather.status !== 'ready') {
-        return (
-            <WidgetCard kind={KIND} size={size} editing={editing} onClick={openSettings} className="flex flex-col p-3.5">
-                <span className="sully-widget-header flex items-center gap-1 min-w-0">
-                    <span className="sully-widget-title truncate text-[12px] font-bold">天气</span>
-                </span>
-                {weather.status === 'off'
-                    ? <><span className="flex-1" /><WidgetPlaceholder>在实时感知里打开天气</WidgetPlaceholder></>
-                    : <span className="sully-widget-value block mt-0.5 text-[40px] font-light leading-none tabular-nums" style={{ opacity: weather.status === 'loading' ? 0.35 : 0.65 }}>-</span>}
-            </WidgetCard>
-        );
-    }
-
-    const { data, fetchedAt, stale, now } = weather;
+    const sampleNow = Date.now();
+    const { data, fetchedAt, stale, now } = weather.status === 'ready'
+        ? weather
+        : { data: previewWeather(sampleNow), fetchedAt: sampleNow, stale: false, now: sampleNow };
+    const hint = weather.status === 'off' ? '在实时感知里打开天气' : weather.status === 'loading' ? '正在获取天气…' : weather.status === 'empty' ? '暂时取不到天气' : '';
+    /** 示例数据只当样式示意：整块调淡、读屏跳过，提示放在中间压暗的胶囊里，壁纸深浅都看得清 */
+    const card = (body: React.ReactNode) => hint ? (
+        <WidgetCard kind={KIND} size={size} editing={editing} onClick={openSettings} className="flex flex-col p-3.5">
+            <span className="flex flex-1 flex-col min-h-0 opacity-35" aria-hidden="true">{body}</span>
+            <span className="absolute inset-0 flex items-center justify-center p-3 pointer-events-none">
+                <WidgetPlaceholder className="!opacity-100 rounded-full bg-black/45 px-2.5 py-1 text-center font-semibold text-white">{hint}</WidgetPlaceholder>
+            </span>
+        </WidgetCard>
+    ) : (
+        <WidgetCard kind={KIND} size={size} editing={editing} onClick={openSettings} className="flex flex-col p-3.5">{body}</WidgetCard>
+    );
     const hourly = wide ? pickHourly(data, now, 6) : [];
     const daily = tall ? pickDaily(data, now, 5) : [];
 
@@ -73,20 +76,20 @@ const WeatherWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
     const range = <span className="sully-widget-meta block text-[11px] font-semibold tabular-nums">最高{data.high}° 最低{data.low}°</span>;
 
     if (!wide) {
-        return (
-            <WidgetCard kind={KIND} size={size} editing={editing} onClick={openSettings} className="flex flex-col p-3.5">
+        return card(
+            <>
                 {header}
                 <span className="mt-0.5">{temp}</span>
                 <span className="flex-1" />
                 <WeatherIcon icon={data.icon} className="w-5 h-5" />
                 <span className="sully-widget-text block mt-0.5 text-[11px] font-semibold truncate">{data.description}</span>
                 {range}
-            </WidgetCard>
+            </>
         );
     }
 
-    return (
-        <WidgetCard kind={KIND} size={size} editing={editing} onClick={openSettings} className="flex flex-col p-3.5">
+    return card(
+        <>
             <span className="flex items-start gap-2 min-w-0">
                 <span className="flex-1 min-w-0">
                     {header}
@@ -130,7 +133,7 @@ const WeatherWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
                     ))}
                 </span>
             )}
-        </WidgetCard>
+        </>
     );
 };
 

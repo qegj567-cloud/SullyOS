@@ -82,7 +82,7 @@ export default function DialogueApiFields({
         </p>
       )}
       <div className="api-field-row" data-api-field="base-url">
-        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">URL</label>
+        <label>URL</label>
         <ApiInput
           type="text"
           value={localUrl}
@@ -97,7 +97,7 @@ export default function DialogueApiFields({
       </div>
 
       <div className="api-field-row">
-        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">Key</label>
+        <label>Key</label>
         <ApiSecretInput
           value={localKey}
           onApply={next => setLocalKey(next)}
@@ -193,9 +193,18 @@ export default function DialogueApiFields({
         )}
       </div>
 
-      <div className="pt-2">
-        <div className="flex justify-between items-center mb-1.5 pl-1">
-          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Model</label>
+      <div className="api-field-row">
+        <span>模型</span>
+        <div className="min-w-0">
+          <button ref={modelButton} type="button" aria-label="模型" aria-haspopup="dialog" aria-expanded={pickerOpen}
+            title={localModel || '选择模型…'} onClick={openPicker}
+            className="w-full min-h-10 bg-white/80 border border-slate-200/80 rounded-xl px-3 py-2 text-sm text-slate-700 flex justify-between items-center gap-2 active:bg-white transition-all">
+            <span className="flex min-w-0 flex-1 whitespace-nowrap font-mono text-left" dir="ltr">
+              <span className="min-w-0 truncate">{modelLabel.slice(0, midpoint).join('')}</span>
+              <span className="min-w-0 overflow-hidden" dir="rtl"><bdi dir="ltr">{modelLabel.slice(midpoint).join('')}</bdi></span>
+            </span>
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-400 shrink-0"><path d="m5 7 5 5 5-5-1-1-4 4-4-4z" /></svg>
+          </button>
           <button
             type="button"
             onClick={async () => {
@@ -203,21 +212,11 @@ export default function DialogueApiFields({
               if (await fetchModels() && version === pickerVersion.current) openPicker();
             }}
             disabled={isLoadingModels}
-            className="text-[10px] text-primary font-bold disabled:opacity-50"
+            className="mt-1 block ml-auto text-[10px] text-primary font-bold disabled:opacity-50"
           >
             {isLoadingModels ? '正在拉取…' : '刷新模型列表'}
           </button>
         </div>
-
-        <button ref={modelButton} type="button" aria-label="模型" aria-haspopup="dialog" aria-expanded={pickerOpen}
-          title={localModel || '选择模型…'} onClick={openPicker}
-          className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-3 text-sm text-slate-700 flex justify-between items-center gap-2 active:bg-white transition-all shadow-sm">
-          <span className="flex min-w-0 flex-1 whitespace-nowrap font-mono text-left" dir="ltr">
-            <span className="min-w-0 truncate">{modelLabel.slice(0, midpoint).join('')}</span>
-            <span className="min-w-0 overflow-hidden" dir="rtl"><bdi dir="ltr">{modelLabel.slice(midpoint).join('')}</bdi></span>
-          </span>
-          <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-400 shrink-0"><path d="m5 7 5 5 5-5-1-1-4 4-4-4z" /></svg>
-        </button>
         {pickerOpen && (
           <dialog ref={dialog} aria-label="选择模型" tabIndex={-1} autoFocus className="api-model-dialog"
             onCancel={event => { event.preventDefault(); closePicker(); }}

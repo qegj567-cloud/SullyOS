@@ -259,7 +259,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
 
   return (
     <div className="sully-stage-dark [color-scheme:dark] absolute inset-0 z-[90] flex flex-col bg-[#08070d]/95 text-white backdrop-blur-xl">
-      <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 pb-3" style={{ paddingTop: 'max(1.25rem, var(--safe-top))' }}>
+      <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 pb-3" data-statusbar-tone="light" style={{ paddingTop: 'max(1.25rem, var(--chrome-top))' }}>
         <div className="min-w-0">
           <div className="text-[10px] tracking-[0.2em] text-white/35">{setupMode === 'import' ? 'LIVE2D IMPORT · WARDROBE SETUP' : 'LIVE2D ACTION LIBRARY · ADVANCED'}</div>
           <h2 className="mt-1 truncate text-lg font-semibold">{characterName} · {setupMode === 'import' ? '标记服装动作' : '动作库'}</h2>
@@ -336,7 +336,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         className={`fixed z-[94] flex h-12 w-12 items-center justify-center rounded-full shadow-[0_12px_34px_rgba(0,0,0,.48)] transition-colors active:scale-90 ${settingsPanelOpen ? 'bg-violet-500 text-white ring-4 ring-violet-300/20' : 'border border-violet-300/35 bg-[#16111f]/95 text-violet-200 backdrop-blur-xl'}`}
         style={settingsBubblePos
           ? { left: settingsBubblePos.x, top: settingsBubblePos.y, touchAction: 'none' }
-          : { right: 12, top: 'calc(max(1.25rem, var(--safe-top)) + 34vh)', touchAction: 'none' }}
+          : { right: 12, top: 'calc(max(1.25rem, var(--chrome-top)) + 34vh)', touchAction: 'none' }}
         aria-label={settingsPanelOpen ? '收起动作与参数设置' : '展开动作与参数设置'}
         aria-expanded={settingsPanelOpen}
         data-testid="live2d-floating-settings-toggle"
@@ -528,7 +528,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       {customDraft && (
         <div
           className="absolute inset-x-0 bottom-0 z-[95] flex flex-col overflow-hidden rounded-t-[2rem] border-t border-white/10 bg-[#0b0a11]/[0.98] shadow-[0_-24px_70px_rgba(0,0,0,0.6)] backdrop-blur-xl"
-          style={{ top: 'min(46vh, calc(max(1.25rem, var(--safe-top)) + max(min(31vh, 250px), 180px) + 4.25rem))' }}
+          style={{ top: 'min(46vh, calc(max(1.25rem, var(--chrome-top)) + max(min(31vh, 250px), 180px) + 4.25rem))' }}
         >
           <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-3">
             <div className="flex items-center gap-3">

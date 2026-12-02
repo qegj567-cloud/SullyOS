@@ -226,16 +226,16 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const availableIds = useMemo(
       () => [...availableLauncherWidgets(theme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherMusicVisible, theme.launcherImageVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, theme.launcherAppOrder, gridAppIds],
+      [theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, theme.launcherAppOrder, gridAppIds],
   );
   const availableSet = useMemo(() => new Set(availableIds), [availableIds]);
   // 没存过布局时每次渲染实时推，不写回
   const resolvedLayout = useMemo(
       () => resolveLauncherLayout(theme, orientation, gridAppIds).layout,
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherImageVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, orientation, gridAppIds],
+      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, orientation, gridAppIds],
   );
-  // 整理期间显示工作布局；被关掉的组件（音乐 / 方图点了删除）当场从里面消失
+  // 整理期间显示工作布局；被关掉的组件（音乐点了删除）当场从里面消失
   const editLayout = useMemo(() => {
       if (!layoutEditing || !workingLayout || workingLayout.orientation !== orientation) return null;
       return { items: workingLayout.layout.items.filter(item => availableSet.has(item.id)) };
@@ -1065,8 +1065,9 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       
       {/* Visual Elements (Decorative Background - Static, low-cost gradients instead of blur) */}
       {/* 动森模式跳过；底部暖色光斑仅用于纸张壁纸，避免给其他壁纸染色。 */}
+      {/* 光斑故意探出边外，这一层必须自己裁掉，否则会给桌面撑出可横向滚动的 80px */}
       {!acnh && (
-      <div className="absolute inset-0 pointer-events-none">
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full" style={{ background: paper ? 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 68%)' : 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%)' }}></div>
           {paper && <div className="absolute -bottom-20 -left-20 w-80 h-80 rounded-full" style={{ background: 'radial-gradient(circle, rgba(123,104,78,0.06) 0%, transparent 68%)' }}></div>}
       </div>

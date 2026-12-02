@@ -46,3 +46,5 @@
 .wardrobe-update-dot{display:inline-block;width:7px;height:7px;margin-inline-start:4px;vertical-align:super;border-radius:50%;background:#cf3347}
 
 .wardrobe-tile .wardrobe-usage,.decoration-preset-tile .wardrobe-usage{display:inline-block;margin:6px 0 2px;padding:3px 7px;border-radius:6px;background:#e5eee8;color:#356548;font-size:11px;line-height:1.5;font-weight:600}
+/* 预览页底部：「立即应用」是主操作（深色实底），「试用」是次要操作（浅灰底） */
+.wardrobe-detail footer>button.is-secondary{background:#ececec;color:#222}

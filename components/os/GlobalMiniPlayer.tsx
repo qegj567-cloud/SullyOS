@@ -7,7 +7,7 @@
  * 小球可拖动、可长按隐藏；切到新歌时会自动再出现。
  */
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Play, Pause, SkipForward, SkipBack, CaretDown, X } from '@phosphor-icons/react';
+import { Play, Pause, SkipForward, SkipBack, CaretDown, X, MusicNote } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useMusic } from '../../context/MusicContext';
 import { AppID } from '../../types';
@@ -18,7 +18,16 @@ import {
   resolveInsets,
   resolveSafeTopInset,
 } from '../../utils/floatingBallBounds';
+// 弹窗打开时压暗、关点击的规则和快捷导航悬浮球共用
+import './NavigationBall.css';
 import TokenImg from './TokenImg';
+
+// 本地曲目没有封面（albumPic 为空），不渲染 <img>，免得露出浏览器裂图
+const CoverFallback: React.FC<{ className: string }> = ({ className }) => (
+  <div className={`${className} flex items-center justify-center bg-gradient-to-br from-violet-200 to-fuchsia-200`}>
+    <MusicNote size={16} weight="duotone" className="text-violet-500" />
+  </div>
+);
 
 const STORAGE_KEY = 'globalMiniPlayer.bubblePos.v1';
 const HIDDEN_KEY = 'globalMiniPlayer.hidden.v1';
@@ -297,7 +306,7 @@ const GlobalMiniPlayer: React.FC = () => {
     return (
       <div
         ref={wrapRef}
-        className="absolute z-[55] pointer-events-none"
+        className="sully-floating-ball absolute z-[55] pointer-events-none"
         style={positional}
       >
         <button
@@ -314,12 +323,14 @@ const GlobalMiniPlayer: React.FC = () => {
           aria-label="音乐播放器（点击展开，拖动移位，长按隐藏）"
           title="点击展开 · 拖动移位 · 长按隐藏"
         >
-          <TokenImg
-            value={current.albumPic}
-            alt=""
-            draggable={false}
-            className="w-full h-full object-cover pointer-events-none"
-          />
+          {current.albumPic ? (
+            <TokenImg
+              value={current.albumPic}
+              alt=""
+              draggable={false}
+              className="w-full h-full object-cover pointer-events-none"
+            />
+          ) : <CoverFallback className="w-full h-full" />}
           {/* 播放/暂停小指示 */}
           <div
             className="absolute inset-0 flex items-center justify-center pointer-events-none"
@@ -347,7 +358,7 @@ const GlobalMiniPlayer: React.FC = () => {
   return (
     <div
       ref={expandedRef}
-      className="absolute left-3 right-3 z-[55] pointer-events-none"
+      className="sully-floating-ball absolute left-3 right-3 z-[55] pointer-events-none"
       style={{ bottom: expandedBottom != null ? expandedBottom : 12 }}
     >
       <div
@@ -374,12 +385,14 @@ const GlobalMiniPlayer: React.FC = () => {
           <div className="w-1 h-7 rounded-full" style={{ background: 'rgba(255,255,255,0.25)' }} />
         </div>
         {/* 封面 */}
-        <TokenImg
-          value={current.albumPic}
-          alt=""
-          className="w-9 h-9 rounded-lg object-cover shrink-0"
-          style={{ border: '1px solid rgba(255,255,255,0.2)' }}
-        />
+        {current.albumPic ? (
+          <TokenImg
+            value={current.albumPic}
+            alt=""
+            className="w-9 h-9 rounded-lg object-cover shrink-0"
+            style={{ border: '1px solid rgba(255,255,255,0.2)' }}
+          />
+        ) : <CoverFallback className="w-9 h-9 rounded-lg shrink-0" />}
 
         {/* 文字 */}
         <div className="flex-1 min-w-0 text-left">

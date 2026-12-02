@@ -6,6 +6,7 @@ import BankAssetIcon from './BankAssetIcon';
 import { processImage } from '../../utils/file';
 import { isBlobRef } from '../../utils/blobRef';
 import TokenImg from '../os/TokenImg';
+import { formatMoney } from '../../utils/format';
 import { UsersThree, Target, Sparkle, PawPrint, Link as LinkIcon, Camera, Check, Lightbulb, Confetti, Briefcase, CookingPot, HandWaving, Dog, Cat, Rabbit } from '@phosphor-icons/react';
 
 interface Props {
@@ -467,7 +468,7 @@ const BankGameMenu: React.FC<Props> = ({
                         state.goals.map(g => {
                             const progress = Math.min(100, (g.currentAmount / g.targetAmount) * 100);
                             return (
-                                <div key={g.id} className="bg-white p-5 rounded-2xl border border-[#E8DCC8] shadow-sm relative group overflow-hidden">
+                                <div key={g.id} className="bg-white p-5 rounded-2xl border border-[#E8DCC8] shadow-sm relative overflow-hidden">
                                     {/* Background progress */}
                                     <div
                                         className="absolute inset-0 bg-gradient-to-r from-[#C8E6C9] to-[#A5D6A7] opacity-20 transition-all duration-700"
@@ -476,11 +477,21 @@ const BankGameMenu: React.FC<Props> = ({
 
                                     <div className="relative z-10">
                                         <div className="flex justify-between items-start mb-3">
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
                                                 {g.icon ? (g.icon.startsWith('http') ? <img src={g.icon} className="w-6 h-6" /> : <span className="text-2xl">{g.icon}</span>) : <Target size={24} weight="duotone" className="text-[#FF7043]" />}
-                                                <span className="font-bold text-[#5D4037]">{g.name}</span>
+                                                <span className="font-bold text-[#5D4037] truncate">{g.name}</span>
                                             </div>
-                                            <span className="font-mono font-bold text-[#FF7043] text-lg">{state.config.currencySymbol}{g.targetAmount}</span>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                <span className="font-mono font-bold text-[#FF7043] text-lg">{state.config.currencySymbol}{formatMoney(g.targetAmount)}</span>
+                                                {/* 删除键常驻在金额右侧：手机上没有悬停，也不能压住金额 */}
+                                                <button
+                                                    onClick={() => onDeleteGoal(g.id)}
+                                                    aria-label="删除储蓄目标"
+                                                    className="-mr-1 w-6 h-6 rounded-full text-[#BCAAA4] hover:bg-red-50 hover:text-red-400 active:scale-90 flex items-center justify-center transition-all"
+                                                >
+                                                    ×
+                                                </button>
+                                            </div>
                                         </div>
 
                                         {/* Progress bar */}
@@ -494,18 +505,10 @@ const BankGameMenu: React.FC<Props> = ({
                                         </div>
 
                                         <div className="flex justify-between mt-2 text-[10px]">
-                                            <span className="text-[#A1887F]">已存 {state.config.currencySymbol}{g.currentAmount}</span>
+                                            <span className="text-[#A1887F]">已存 {state.config.currencySymbol}{formatMoney(g.currentAmount)}</span>
                                             <span className="text-[#66BB6A] font-bold">{progress.toFixed(0)}%</span>
                                         </div>
                                     </div>
-
-                                    {/* Delete button */}
-                                    <button
-                                        onClick={() => onDeleteGoal(g.id)}
-                                        className="absolute top-3 right-3 w-6 h-6 rounded-full bg-red-50 text-red-400 hover:bg-red-100 hover:text-red-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
-                                    >
-                                        ×
-                                    </button>
                                 </div>
                             );
                         })

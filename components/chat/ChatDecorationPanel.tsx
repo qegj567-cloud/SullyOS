@@ -1,5 +1,6 @@
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
+import Switch from '../os/Switch';
 import PsycheAppearanceEditor from './PsycheAppearanceEditor';
 import {resolvePsycheAppearance} from '../../utils/psycheAppearance';
 import React, {useState} from 'react';
@@ -70,7 +71,7 @@ export default function ChatDecorationPanel({character:char,theme,themes,updateC
      {tab==='presets'&&<ChatDecorationPresets onBusyChange={setPresetBusy} target={global?'全局默认':`${char.name}专属`} scope={scope} currentBubble={activeBubble} exportCurrent={name=>exportDecoration(name,theme,global?undefined:char,activeBubble)} onApply={async(preset,parts)=>{const changes=await decorationPatches(preset,parts,scope,char,theme);if(changes.bubble)await onSaveBubble(changes.bubble);if(global)await updateTheme(changes.theme);else await updateCharacter(changes.character);await startBeautyUsage(await decorationSourceKey(preset),global?'chat:global':'chat:'+char.id);}}/>}
      {tab==='layout'&&<>
       <h3>界面与头像</h3>
-      {!global&&<label className="chat-decoration-toggle"><span>为 {char.name} 单独调整布局<small>关闭后跟随全局，已调好的内容会保留。</small></span><input type="checkbox" checked={customized} onChange={()=>updateCharacter({chatFineTune:{...override,enabled:!customized}})}/></label>}
+      {!global&&<label className="chat-decoration-toggle"><span>为 {char.name} 单独调整布局<small>关闭后跟随全局，已调好的内容会保留。</small></span><Switch aria-label={`为 ${char.name} 单独调整布局`} checked={customized} onChange={()=>updateCharacter({chatFineTune:{...override,enabled:!customized}})}/></label>}
       {(global||customized)?<ChatLayoutSettings theme={effective} updateTheme={patch=>{if(global){void updateTheme(patch);return;}const fine=Object.fromEntries(Object.entries(patch).filter(([key])=>(CHAT_FINE_TUNE_KEYS as readonly string[]).includes(key)));void updateCharacter({chatAppearance:{...char.chatAppearance,...patch},chatFineTune:{...override,...fine,enabled:true}});}}/>:<p className="chat-decoration-note">想一起调整所有聊天，可以在上方切换到「全局默认」。</p>}
       <p className="chat-decoration-note">单换部件后，聊天会使用最后选择的样式。</p>
      </>}
@@ -128,7 +129,7 @@ export default function ChatDecorationPanel({character:char,theme,themes,updateC
    </BeautyConfirmDialog>
   )}
   {tab==='css'&&<>
-   <style>{`#sully-safe-reset{position:fixed!important;top:calc(var(--safe-top,0px) + 6px)!important;left:50%!important;transform:translateX(-50%)!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;display:flex!important;z-index:2147483647!important;}`}</style>
+   <style>{`#sully-safe-reset{position:fixed!important;top:calc(var(--chrome-top, var(--safe-top,0px)) + 6px)!important;left:50%!important;transform:translateX(-50%)!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;display:flex!important;z-index:2147483647!important;}`}</style>
    <button id="sully-safe-reset" style={{padding:'7px 12px',borderRadius:20,background:'#272537',color:'#fff',border:'1px solid #fff6',fontSize:11}} onClick={()=>setCss('',true)}>还原{global?'全局':'此角色'} CSS</button>
   </>}
  </>,document.body);

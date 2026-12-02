@@ -71,7 +71,8 @@ export default function DateEntryScreen({ char, experience, onExperienceChange, 
         </div>
         <div className="date-entry__scroll">
             <main className={`date-entry__canvas${entering ? ' is-entering' : ''}`}>
-                <header className="date-entry__header">
+                {/* 入口页整体是压暗的照片配浅色字，状态栏跟着换白字 */}
+                <header className="date-entry__header" data-statusbar-tone="light">
                     <button type="button" aria-label="返回" onClick={onBack} disabled={entering}><CaretLeft size={25} weight="thin" /></button>
                     <div className="date-entry__masthead"><span aria-hidden="true" /><h1>见面</h1><span aria-hidden="true" /></div>
                     <button type="button" aria-label="打开见面设置" disabled={entering} onClick={() => { setPanel('settings'); trackEvent('打开见面设置面板', { from: 'entry' }); }}><GearSix size={25} weight="thin" /></button>

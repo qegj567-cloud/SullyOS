@@ -10,10 +10,14 @@ import {createStarterHome} from './starterHome.js';
 import {HomePalettePicker} from './HomePalettePicker';
 import {markAmsgStateDirty} from '../../utils/amsgStateSync';
 import TokenImg from '../../components/os/TokenImg';
+import BackButton from '../../components/os/BackButton';
 import {UserCircle,CheckCircle} from '@phosphor-icons/react';
+import {homelyPaletteStyle} from '../../components/os/homelyPalette';
 
 export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home3DEntry>) {
-    const {userProfile, apiConfig, groups, realtimeConfig} = useOS();
+    const {userProfile, apiConfig, groups, realtimeConfig, theme} = useOS();
+    // 入住引导、双方手办柜和捏人器共用居家配色，整个流程底色一致
+    const homelyStyle = homelyPaletteStyle(theme?.homelyPalette);
     const char = props.character;
     const homely = props.presentation === 'homely';
     const [figureOwner, setFigureOwner] = useState<'user' | 'char' | 'choose' | null>(null);
@@ -68,8 +72,8 @@ export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home
     let gate: React.ReactNode;
     const button = 'min-h-[48px] w-full rounded-xl border border-[#b0b0b0] px-4 py-3 mt-3 disabled:opacity-40';
     if (!charReady || !userReady || !hasRooms || needsSchedule === null || needsSchedule && !skipSchedule) {
-        gate = <section className="home-definition"><div className="home-definition-content">
-            <button className="home-definition-back" disabled={busy} onClick={props.onBack}>返回</button>
+        gate = <section className="home-definition" style={homelyStyle}><div className="home-definition-content">
+            <BackButton onClick={() => {if (!busy) props.onBack();}} />
             <p className="home-definition-eyebrow">入住 · {!charReady || !userReady?'认识住客':'安排日常'}</p>
             <h1>{!charReady || !userReady ? '谁住在这里？' : '让日程找到房间'}</h1>
             {!charReady || !userReady ? <><p className="home-definition-intro">{homely?'为角色准备一份家园形象，就可以面对面相处。':'各选一份形象，也可以沿用手办柜里的自己。'}</p>
@@ -81,8 +85,8 @@ export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home
             {error && <div role="alert" className="mt-4 text-sm text-red-700">{error}<button className={button} disabled={busy} onClick={() => {setError(''); setRetry(n => n + 1);}}>重新检查</button></div>}
         </div></section>;
     }
-    if(!hasRooms&&charReady&&userReady)gate=<section className="home-definition"><div className="home-definition-content"><button className="home-definition-back" onClick={props.onBack}>返回</button><HomePalettePicker busy={busy} onChoose={id=>void choosePalette(id)}/>{error&&<p role="alert">{error}</p>}</div></section>;
-    return <><Home3DEntry {...props} suspended={props.suspended||figureOwner!==null} user={userProfile} api={apiConfig} conversationContext={{groups,realtimeConfig}} residents={residents} beforeEnter={gate} onFigures={() => setFigureOwner(homely?'char':'choose')} />
-        {figureOwner==='choose'?<div className="home-cabinet-choose" role="dialog" aria-label="双方手办柜"><button className="home-definition-back" onClick={()=>setFigureOwner(null)}>返回家园</button><h2>打开谁的手办柜？</h2><div className="home-resident-choices"><button onClick={()=>setFigureOwner('char')}><UserCircle size={52}/><strong>{char.name}</strong></button><button onClick={()=>setFigureOwner('user')}><UserCircle size={52}/><strong>{userProfile.name||'你'}</strong></button></div></div>:figureOwner&&<HomeFigureStudio key={figureOwner} charId={figureOwner === 'char' ? char.id : undefined} onClose={() => setFigureOwner(null)} startEditing={figureOwner === 'char' ? !charReady : !userReady} />}
+    if(!hasRooms&&charReady&&userReady)gate=<section className="home-definition" style={homelyStyle}><div className="home-definition-content"><BackButton onClick={props.onBack} /><HomePalettePicker busy={busy} onChoose={id=>void choosePalette(id)}/>{error&&<p role="alert">{error}</p>}</div></section>;
+    return <><Home3DEntry {...props} suspended={props.suspended||figureOwner!==null} user={userProfile} api={apiConfig} conversationContext={{groups,realtimeConfig}} residents={residents} formStyle={homelyStyle} beforeEnter={gate} onFigures={() => setFigureOwner(homely?'char':'choose')} />
+        {figureOwner==='choose'?<div className="home-cabinet-choose" style={homelyStyle} role="dialog" aria-label="双方手办柜"><BackButton onClick={()=>setFigureOwner(null)} aria-label="返回家园" /><h2>打开谁的手办柜？</h2><div className="home-resident-choices"><button onClick={()=>setFigureOwner('char')}><UserCircle size={52}/><strong>{char.name}</strong></button><button onClick={()=>setFigureOwner('user')}><UserCircle size={52}/><strong>{userProfile.name||'你'}</strong></button></div></div>:figureOwner&&<HomeFigureStudio key={figureOwner} charId={figureOwner === 'char' ? char.id : undefined} onClose={() => setFigureOwner(null)} startEditing={figureOwner === 'char' ? !charReady : !userReady} />}
     </>;
 }

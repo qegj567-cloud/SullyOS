@@ -4,20 +4,20 @@ import React from 'react';
 const DEMO_CSS = `
 .amsg-demo{display:flex;flex-direction:column;align-items:center;gap:10px}
 .amsg-demo-phone{position:relative;width:132px;height:204px;border-radius:26px;background:#0f172a;padding:6px;box-shadow:0 10px 24px rgba(15,23,42,.18)}
-.amsg-demo-screen{position:relative;width:100%;height:100%;border-radius:20px;overflow:hidden;background:linear-gradient(160deg,#ddd6fe,#e0f2fe)}
-.amsg-demo-clock{position:absolute;top:52px;left:0;right:0;text-align:center;font-size:26px;font-weight:700;color:#fff;text-shadow:0 1px 6px rgba(76,29,149,.35)}
+.amsg-demo-screen{position:relative;width:100%;height:100%;border-radius:20px;overflow:hidden;background:linear-gradient(160deg,hsl(var(--primary-hue),var(--primary-sat),88%),#e0f2fe)}
+.amsg-demo-clock{position:absolute;top:52px;left:0;right:0;text-align:center;font-size:26px;font-weight:700;color:#fff;text-shadow:0 1px 6px rgba(15,23,42,.35)}
 .amsg-demo-app{position:absolute;inset:0;background:#fff;display:flex;flex-direction:column;gap:6px;padding-bottom:8px;animation:amsg-demo-app 10s infinite}
 .amsg-demo-bar{padding:9px 0 7px;text-align:center;font-size:10px;font-weight:700;color:#334155;border-bottom:1px solid #f1f5f9}
 .amsg-demo-bubble{max-width:74%;margin:0 8px;padding:5px 8px;border-radius:10px;font-size:9px;line-height:1.4}
 .amsg-demo-them{align-self:flex-start;background:#f1f5f9;color:#334155}
-.amsg-demo-me{align-self:flex-end;background:#8b5cf6;color:#fff}
+.amsg-demo-me{align-self:flex-end;background:hsl(var(--primary-hue),var(--primary-sat),var(--primary-lightness));color:#fff}
 .amsg-demo-banner{position:absolute;top:8px;left:6px;right:6px;display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 4px 12px rgba(15,23,42,.18);animation:amsg-demo-banner 10s infinite}
-.amsg-demo-avatar{flex:none;width:18px;height:18px;border-radius:6px;background:linear-gradient(135deg,#a78bfa,#f0abfc)}
+.amsg-demo-avatar{flex:none;width:18px;height:18px;border-radius:6px;background:linear-gradient(135deg,hsl(var(--primary-hue),var(--primary-sat),var(--primary-lightness)),hsl(var(--primary-hue),var(--primary-sat),82%))}
 .amsg-demo-banner div{min-width:0}
 .amsg-demo-banner b{display:block;font-size:9px;color:#1e293b}
 .amsg-demo-banner span{display:block;font-size:8.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .amsg-demo-captions{position:relative;width:100%;height:18px}
-.amsg-demo-captions span{position:absolute;inset:0;text-align:center;font-size:12px;font-weight:700;color:#6d28d9;opacity:0;animation:10s infinite}
+.amsg-demo-captions span{position:absolute;inset:0;text-align:center;font-size:12px;font-weight:700;color:hsl(var(--primary-hue),var(--primary-sat),calc(var(--primary-lightness) - 10%));opacity:0;animation:10s infinite}
 .amsg-demo-captions span:nth-child(1){animation-name:amsg-demo-c1}
 .amsg-demo-captions span:nth-child(2){animation-name:amsg-demo-c2}
 .amsg-demo-captions span:nth-child(3){animation-name:amsg-demo-c3}

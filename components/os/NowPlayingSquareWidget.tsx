@@ -221,8 +221,8 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             style={{
               height: `${h * 1.2}px`,
               background: 'currentColor',
-              animation: playing ? `pulse ${1.2 + (i * 0.1)}s ease-in-out infinite` : 'none',
-              animationDelay: `${i * 70}ms`,
+              // 延迟写进 animation 简写里：简写和 animationDelay 混用时，每次切换播放 React 都会报样式冲突警告
+              animation: playing ? `pulse ${1.2 + (i * 0.1)}s ease-in-out ${i * 70}ms infinite` : 'none',
             }}
           />
         ))}

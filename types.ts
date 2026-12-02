@@ -4193,6 +4193,10 @@ export interface SocialAppProfile {
     name: string;
     avatar: string;
     bio: string;
+    /** Spark「我的」页展示的关注 / 粉丝 / 获赞与收藏数，用户自己填的文字（可写「12.5k」）；没填时用页面默认数字 */
+    followingCount?: string;
+    followerCount?: string;
+    likeCount?: string;
 }
 
 export interface StudyChapter {

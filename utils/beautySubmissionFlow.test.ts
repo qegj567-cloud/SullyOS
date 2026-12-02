@@ -70,7 +70,7 @@ it('binds the submitted snapshot and sends a changed original only after confirm
  try{
   mocks.request.mockResolvedValueOnce({id:'work',revision:'r1'}).mockResolvedValueOnce(listing);
   await ui.click('就是这份');
-  await act(async()=>{const label=Array.from(ui.host.querySelectorAll('label')).find(x=>x.textContent?.includes('包含聊天提示音'));expect(label).toBeTruthy();label!.querySelector('input')!.click();});
+  await act(async()=>{const label=Array.from(ui.host.querySelectorAll('label')).find(x=>x.textContent?.includes('包含聊天提示音'));expect(label).toBeTruthy();label!.querySelector<HTMLElement>('[role=checkbox]')!.click();});
   await ui.click('送交审核');await settle(()=>expect(mocks.assets.get('beauty_binding_test-author_work')).toBeTruthy());
   expect(mocks.request.mock.calls[0][1].body.package.parts.sound).toBeUndefined();
   expect(value.parts.sound.src).toContain('private');
@@ -98,9 +98,9 @@ it('shows every structured section checked by default and submits only the autho
  const original=structuredClone(value);const ui=await mount(async()=>value);
  try{
   await ui.click('就是这份');
-  const checks=Array.from(ui.host.querySelectorAll<HTMLInputElement>('.beauty-share-contents input'));
-  expect(checks).toHaveLength(6);expect(checks.every(input=>input.checked)).toBe(true);
-  for(const text of ['包含聊天布局','包含聊天背景','包含心象'])await act(async()=>{Array.from(ui.host.querySelectorAll('label')).find(label=>label.textContent?.includes(text))!.querySelector('input')!.click();});
+  const checks=Array.from(ui.host.querySelectorAll('.beauty-share-contents [role=checkbox]'));
+  expect(checks).toHaveLength(6);expect(checks.every(box=>box.getAttribute('aria-checked')==='true')).toBe(true);
+  for(const text of ['包含聊天布局','包含聊天背景','包含心象'])await act(async()=>{Array.from(ui.host.querySelectorAll('label')).find(label=>label.textContent?.includes(text))!.querySelector<HTMLElement>('[role=checkbox]')!.click();});
   mocks.request.mockResolvedValueOnce({}).mockResolvedValueOnce({submissions:[],offset:0,total:0,pageSize:12,nextOffset:null});
   await ui.click('送交审核');await settle(()=>expect(mocks.request).toHaveBeenCalled());
   expect(Object.keys(mocks.request.mock.calls[0][1].body.package.parts).sort()).toEqual(['bubbles','css','sound']);expect(value).toEqual(original);

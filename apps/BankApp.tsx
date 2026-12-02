@@ -8,6 +8,7 @@ import { isExpense, parseLedgerAmount } from '../utils/bankLedger';
 import { extractJson, safeResponseJson } from '../utils/safeApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import Modal from '../components/os/Modal';
+import BackButton from '../components/os/BackButton';
 import TokenImg from '../components/os/TokenImg';
 import { isBlobRef } from '../utils/blobRef';
 import BankShopScene from '../components/bank/BankShopScene';
@@ -780,23 +781,18 @@ ${previousGuestbook}
         setShowGoalModal(false);
         setGoalName('');
         setGoalTarget('');
-        addToast('心愿已添加', 'success');
+        addToast('储蓄目标已添加', 'success');
     };
 
     return (
         <div className="h-full w-full flex flex-col font-sans relative overflow-hidden" style={{ background: 'linear-gradient(180deg, #FDF6E3 0%, #FFF8E1 100%)' }}>
 
             {/* Premium Header */}
-            <div className="pt-[calc(var(--safe-top)+1.5rem)] pb-3 px-4 sticky top-0 z-[50] shrink-0"
+            <div className="pt-[var(--chrome-top)] pb-3 px-4 sticky top-0 z-[50] shrink-0" data-statusbar-tone="light"
                  style={{ background: 'linear-gradient(180deg, rgba(141, 110, 99, 0.95) 0%, rgba(109, 76, 65, 0.95) 100%)', backdropFilter: 'blur(10px)' }}>
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <button
-                            onClick={closeApp}
-                            className="w-9 h-9 rounded-xl bg-white/15 text-white/90 flex items-center justify-center hover:bg-white/25 active:scale-95 transition-all"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                        </button>
+                        <BackButton onClick={closeApp} className="text-white/90" />
                         <div className="flex flex-col">
                             <span className="font-bold text-[10px] text-white/60 uppercase tracking-widest">☕ Coffee Tycoon</span>
                             <div className="flex items-center gap-2">
@@ -890,8 +886,8 @@ ${previousGuestbook}
                             onDeleteGoal={async (id) => {
                                 const goal = stateRef.current.goals.find(g => g.id === id);
                                 const confirmed = await requestConfirm({
-                                    title: '删除存钱心愿？',
-                                    message: goal ? `确定删除心愿「${goal.name}」吗？` : '确定删除这个存钱心愿吗？',
+                                    title: '删除储蓄目标？',
+                                    message: goal ? `确定删除储蓄目标「${goal.name}」吗？` : '确定删除这个储蓄目标吗？',
                                     confirmText: '删除',
                                     variant: 'danger',
                                 });
@@ -925,7 +921,7 @@ ${previousGuestbook}
             {showGuestbook && (
                 <div className="absolute inset-0 z-[100] flex flex-col animate-slide-up" style={{ background: 'linear-gradient(180deg, #FDF6E3 0%, #FFF8E1 100%)' }}>
                     {/* Header */}
-                    <div className="pt-[calc(var(--safe-top)+0.75rem)] pb-3 px-4 shrink-0"
+                    <div className="pt-[max(0.75rem,var(--chrome-top))] pb-3 px-4 shrink-0" data-statusbar-tone="light"
                          style={{ background: 'linear-gradient(180deg, rgba(141, 110, 99, 0.95) 0%, rgba(109, 76, 65, 0.95) 100%)', backdropFilter: 'blur(10px)' }}>
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
@@ -1010,8 +1006,8 @@ ${previousGuestbook}
                                             <div className="flex items-center gap-1.5">
                                                 <button
                                                     onClick={() => handleDeleteGuestbookEntry(msg.id)}
-                                                    className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity text-[#E53935] text-xs font-bold px-1.5 py-0.5 rounded-lg hover:bg-[#FFEBEE]"
-                                                    title="删除留言"
+                                                    className="opacity-60 hover:opacity-100 transition-opacity text-[#E53935] text-xs font-bold px-1.5 py-0.5 rounded-lg hover:bg-[#FFEBEE]"
+                                                    aria-label="删除留言"
                                                 >
                                                     ×
                                                 </button>
@@ -1077,13 +1073,29 @@ ${previousGuestbook}
                 </button>
             }>
                 <div className="space-y-5">
-                    <label className="block text-sm text-[#5D4037]">类型 <select aria-label="收支类型" value={txType} onChange={e => setTxType(e.target.value as 'expense' | 'income')} className="ml-2 rounded-xl p-3 bg-[#FDF6E3]"><option value="expense">支出</option><option value="income">收入</option></select></label>
+                    <div>
+                        <div className="text-xs font-bold text-[#A1887F] uppercase tracking-wider mb-2">类型</div>
+                        <div role="radiogroup" aria-label="收支类型" className="flex gap-2">
+                            {([['expense', '支出'], ['income', '收入']] as const).map(([value, label]) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={txType === value}
+                                    onClick={() => setTxType(value)}
+                                    className={`flex-1 py-3 rounded-2xl border-2 text-sm font-bold transition-colors ${txType === value ? 'border-[#FF7043] bg-[#FFF3E0] text-[#E64A19]' : 'border-[#E8DCC8] bg-[#FDF6E3] text-[#A1887F]'}`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                     <div>
                         <label className="text-xs font-bold text-[#A1887F] uppercase tracking-wider mb-2 block">金额</label>
                         <div className="relative">
                             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A1887F] text-lg font-bold">{state.config.currencySymbol}</span>
                             <input
-                                type="number"
+                                inputMode="decimal"
                                 value={txAmount}
                                 onChange={e => setTxAmount(e.target.value)}
                                 className="w-full bg-[#FDF6E3] border-2 border-[#E8DCC8] rounded-2xl pl-10 pr-4 py-4 text-2xl font-black text-[#5D4037] focus:border-[#FF7043] outline-none transition-colors"
@@ -1123,7 +1135,7 @@ ${previousGuestbook}
                         <div className="relative">
                             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A1887F] text-lg font-bold">{state.config.currencySymbol}</span>
                             <input
-                                type="number"
+                                inputMode="decimal"
                                 value={goalTarget}
                                 onChange={e => setGoalTarget(e.target.value)}
                                 placeholder="2000"

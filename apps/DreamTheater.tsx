@@ -486,7 +486,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
 //  SHELL
 // ============================================================
 const Shell: React.FC<{ children: React.ReactNode; bg: string }> = ({ children, bg }) => (
-    <div className="absolute inset-0 z-[400] flex flex-col overflow-hidden text-white" style={{ background: bg }}>
+    <div className="absolute inset-0 z-[400] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: bg }}>
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(120% 90% at 50% 50%, transparent 40%, rgba(0,0,0,0.55) 100%)' }} />
         <div className="relative z-10 flex flex-col flex-1 min-h-0">{children}</div>
     </div>
@@ -600,7 +600,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             const outcome = await trySubmitCloudGeneration({
                 purpose: 'dream', char: { id: cid, name: cname }, messages, params: DREAM_REQUEST_PARAMS,
                 api: apiConfig, context: { archetype: chosenArchetype }, apiMeta: dreamApiMeta(char),
-                notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 ta 梦见了什么' },
+                notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么' },
             }).catch((e): { route: 'local' } => {
                 // 云端那道门自己出错不能连累本机生成
                 console.warn('[cloud-gen] 梦境交云端出错，改在本机生成', e);
@@ -805,10 +805,10 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         偷看一场<br />{char.name} 已经忘记的梦
                     </h1>
                     <p className="text-[12px] text-white/45 leading-relaxed max-w-[270px] mb-1" style={{ fontFamily: SERIF }}>
-                        ta 睡着了。<br />
+                        TA 睡着了。<br />
                         梦不讲道理，也不必当真——<br />
                         散落的画面、矛盾的时间、不可能的人。<br />
-                        看完，ta 不会记得，但你会。
+                        看完，TA 不会记得，但你会。
                     </p>
 
                     {phase === 'error' && (
@@ -818,10 +818,10 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <button onClick={() => start()}
                         className="mt-9 w-full max-w-[280px] py-3.5 rounded-2xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition"
                         style={{ background: '#cdd6ff', color: '#15121c' }}>
-                        <Eye size={16} weight="fill" /> {forcedArchetype ? `测试：${THEMES[forcedArchetype].label}` : '走进 ta 的梦'}
+                        <Eye size={16} weight="fill" /> {forcedArchetype ? `测试：${THEMES[forcedArchetype].label}` : '走进 TA 的梦'}
                     </button>
                     <p className="text-[10px] text-white/25 mt-3 max-w-[250px] leading-relaxed">
-                        将读取 ta 的设定、记忆与最近的对话，编织成一场梦。可能需要一点时间。
+                        将读取 TA 的设定、记忆与最近的对话，编织成一场梦。可能需要一点时间。
                     </p>
 
                     {/* 入口：盲盒收藏册 / 梦的残页 */}
@@ -877,7 +877,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <p>· 但同一天对同一个人，最多只能看到 <b className="text-white/80">{DREAM_DAILY_TYPE_CAP} 种</b>不同类型的梦——看满了就明天再来。</p>
                             <p>· 一共有 <b className="text-white/80">{ALL_ARCHETYPES.length}</b> 种梦，其中含 <b style={{ color: '#ffe08a' }}>1 个隐藏款 · 深眠</b>，小概率才会遇到。</p>
                             <p>· 做完一场梦会抽到对应的梦境小猫，集进收藏册。</p>
-                            <p>· ta 不会记得这些梦，但醒来会残留一层说不清的情绪。「梦的残页」里可长按删除某一页。</p>
+                            <p>· TA 不会记得这些梦，但醒来会残留一层说不清的情绪。「梦的残页」里可长按删除某一页。</p>
                         </div>
                     </DreamPopup>
                 )}
@@ -898,7 +898,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <TopBar onBack={() => setPhase('idle')} />
                 <div className="px-7 pb-3 shrink-0">
                     <h2 className="text-[18px] font-light text-white" style={{ fontFamily: SERIF }}>梦的残页</h2>
-                    <p className="text-[11px] text-white/40 mt-1 leading-relaxed">那些你偷看到、而 ta 早已忘记的梦。<span className="text-white/30">长按一页可撕掉。</span></p>
+                    <p className="text-[11px] text-white/40 mt-1 leading-relaxed">那些你偷看到、而 TA 早已忘记的梦。<span className="text-white/30">长按一页可撕掉。</span></p>
                 </div>
                 <div className="flex-1 overflow-y-auto no-scrollbar px-6 pb-10 space-y-3">
                     {dreamLogs.map(log => {
@@ -1039,7 +1039,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         <MoonStars size={42} weight="light" style={{ color: '#cdd6ff' }} className="animate-pulse" />
                         <div className="absolute inset-0 blur-2xl rounded-full" style={{ background: '#cdd6ff55' }} />
                     </div>
-                    <div className="text-[13px] text-white/70" style={{ fontFamily: SERIF }}>ta 正在坠入梦里…</div>
+                    <div className="text-[13px] text-white/70" style={{ fontFamily: SERIF }}>TA 正在坠入梦里…</div>
                     <div className="text-[11px] text-white/35 leading-relaxed" style={{ fontFamily: SERIF }}>
                         把记忆、对话与情绪揉成一场<br />说不清的梦，可能需要一点时间。
                     </div>
@@ -1073,7 +1073,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <span className="text-base">{script.buff.emoji || '✨'}</span>
                             <div className="text-left">
                                 <div className="text-[12px] font-semibold text-white">{script.buff.label}</div>
-                                <div className="text-[9px] text-white/45">一层说不清来由的情绪，留在了 ta 身上</div>
+                                <div className="text-[9px] text-white/45">一层说不清来由的情绪，留在了 TA 身上</div>
                             </div>
                         </div>
                     )}
@@ -1100,7 +1100,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     )}
 
                     <p className="text-[10px] text-white/30 mt-6 max-w-[260px] leading-relaxed">
-                        ta 醒来后不会记得这场梦，<br />但梦与小猫，都被你悄悄收下了。
+                        TA 醒来后不会记得这场梦，<br />但梦与小猫，都被你悄悄收下了。
                     </p>
 
                     <div className="flex gap-3 mt-6">
@@ -1143,7 +1143,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
 
             {/* exit（放弃，不收束） */}
             <button onClick={() => void handlePlayExit()} className="absolute top-0 left-0 m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
-                style={{ marginTop: 'max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem))' }}>
+                style={{ marginTop: 'max(0.75rem, calc(var(--chrome-top) + 0.5rem))' }}>
                 <X size={16} />
             </button>
 

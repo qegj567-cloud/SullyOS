@@ -296,6 +296,9 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         setSettings(next);
         if (mutated) dirty();
     };
+    // 和银行 App 同一本账，金额前的货币符号也跟银行设置走
+    const [currency, setCurrency] = useState('¥');
+    useEffect(() => { DB.getBankState().then(b => { if (b?.config?.currencySymbol) setCurrency(b.config.currencySymbol); }).catch(() => {}); }, []);
 
     const currentTheme = normalizeTheme(settings?.uiTheme);
     useEffect(() => {
@@ -1430,7 +1433,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             style={{ color: 'var(--lf-ink)' }}
                                         >
                                             <strong style={{ color: 'var(--lf-crimson)' }}>账本：</strong>
-                                            支出 {formatMoney(dayTotal)} ›
+                                            支出 {currency}{formatMoney(dayTotal)} ›
                                         </button>
                                     )}
                                 </div>
@@ -1905,34 +1908,28 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     <div className="flex-1">
                                         <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>{recordDateLabel}支出</div>
                                         <div className="text-3xl font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--lf-ink)' }}>
-                                            {formatMoney(dayTotal)}
+                                            {currency}{formatMoney(dayTotal)}
                                         </div>
                                     </div>
                                     <span className="w-px mx-3" style={{ background: 'var(--lf-rule)' }} />
                                     <div className="text-right flex flex-col justify-end">
                                         <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>{recordMonthLabel}支出</div>
-                                        <div className="text-sm font-bold tabular-nums" style={{ color: 'var(--lf-crimson)' }}>{formatMoney(monthTotal)}</div>
+                                        <div className="text-sm font-bold tabular-nums" style={{ color: 'var(--lf-crimson)' }}>{currency}{formatMoney(monthTotal)}</div>
                                     </div>
                                 </div>
 
                                 <p className="text-xs" style={{ color: 'var(--lf-muted)' }}>
-                                    当日收入 {formatMoney(dayIncome)} · 结余 {formatMoney(dayIncome - dayTotal)} · 与存钱罐实时同步
+                                    当日收入 {currency}{formatMoney(dayIncome)} · 结余 {currency}{formatMoney(dayIncome - dayTotal)} · 与存钱罐实时同步
                                 </p>
 
-                                <div className="flex items-center gap-2 pt-1">
-                                    <label className="text-xs flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
-                                        <span>类型</span>
-                                        <select
-                                            aria-label="生活记录收支类型"
-                                            value={txType}
-                                            onChange={e => setTxType(e.target.value as 'expense' | 'income')}
-                                            className="rounded-full px-3 py-1 text-xs font-bold outline-none"
-                                            style={{ background: 'var(--lf-chip-bg)', border: '1px solid var(--lf-rule)', color: 'var(--lf-crimson)' }}
-                                        >
-                                            <option value="expense">支出</option>
-                                            <option value="income">收入</option>
-                                        </select>
-                                    </label>
+                                <div role="radiogroup" aria-label="生活记录收支类型" className="flex items-center gap-1.5 pt-1">
+                                    {([['expense', '支出'], ['income', '收入']] as const).map(([value, label]) => (
+                                        <button key={value} type="button" role="radio" aria-checked={txType === value} onClick={() => setTxType(value)}
+                                            className={`px-3 py-1 text-xs font-bold transition-colors ${txType === value ? 'lf-btn-primary' : 'rounded-full'}`}
+                                            style={txType === value ? undefined : { background: 'var(--lf-chip-bg)', border: '1px solid var(--lf-rule)', color: 'var(--lf-muted)' }}>
+                                            {label}
+                                        </button>
+                                    ))}
                                 </div>
 
                                 <div className="flex items-end gap-2 pt-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
@@ -1976,14 +1973,14 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     className="font-bold tabular-nums"
                                                     style={{ color: isExpense(t) ? 'var(--lf-crimson)' : 'var(--lf-sage)' }}
                                                 >
-                                                    {isExpense(t) ? '支出 −' : '收入 +'}{formatMoney(t.amount)}
+                                                    {isExpense(t) ? '−' : '+'}{currency}{formatMoney(t.amount)}
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={async () => {
                                                         const confirmed = await requestConfirm({
                                                             title: '删除这条账目？',
-                                                            message: `确定删除「${t.note || '未备注'}」（${formatMoney(t.amount)}）吗？`,
+                                                            message: `确定删除「${t.note || '未备注'}」（${currency}${formatMoney(t.amount)}）吗？`,
                                                             confirmText: '删除',
                                                             variant: 'danger',
                                                         });
@@ -1992,6 +1989,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                         await readTransactions(); dirty();
                                                         addToast('账目已删除', 'success');
                                                     }}
+                                                    aria-label="删除这条账目"
                                                     className="px-1 opacity-60 hover:opacity-100"
                                                     style={{ color: 'var(--lf-muted)' }}
                                                 >

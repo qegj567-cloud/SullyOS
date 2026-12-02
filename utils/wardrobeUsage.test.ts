@@ -1,6 +1,7 @@
 import {mergeAvatarFrameCss,withAvatarFrameTarget} from './avatarFrameTarget';
 import {describe,it,expect,vi} from 'vitest';
 import {createWardrobeUsageReader} from './wardrobeUsage';
+import {BUILTIN_WHITEBOX_PRESETS} from './builtinWhitebox';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import type {OSTheme,CharacterProfile} from '../types';
 const pack=(parts:object)=>({format:'sullyos-chat-decoration',parts});
@@ -77,6 +78,13 @@ describe('wardrobe current usage',()=>{
   expect(await read(item)).toBe('使用中');expect(await read(item)).toBe('使用中');
   expect(normalize.mock.calls.filter(c=>c[0]==='blobref:image')).toHaveLength(1);
   expect(item.parts).toEqual({background:{image:'data:image/png;base64,A',style:'plain'}});
+ });
+ it('does not count parts that only equal the defaults as in use',async()=>{
+  // 内置白框带「无背景」等默认值部件，没设背景的角色以前会被判成「部分使用中」
+  for(const item of BUILTIN_WHITEBOX_PRESETS)expect(await reader()(item.read())).toBe('');
+  expect(await reader()(pack({background:{image:null,style:'plain'},sound:{src:'pop'}}))).toBe('');
+  expect(await reader({}, {chatSound:{src:'pop'}})(pack({background:{image:null,style:'plain'},sound:{src:'pop'}}))).toBe('使用中');
+  expect(await reader({}, {chatBackground:'data:image/png;base64,A'})(pack({background:{image:null,style:'plain'},sound:{src:'none'}}))).toBe('');
  });
  it('matches desktop theme fields and icons independently',async()=>{
   expect(await reader({skin:'default'})({theme:{skin:'default'},customIcons:{}})).toBe('使用中');

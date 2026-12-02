@@ -33,6 +33,11 @@ import { trackEvent } from '../utils/analytics';
 import { CaretLeft, Plus, Sparkle } from '@phosphor-icons/react';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
+// 种子是「先查空表再写入」：两次并发调用（手账被快速挂载两遍）都会看到空表。种子 id 固定，重复写只覆盖同一条；
+// 这里再让并发的调用共用同一次种子，省掉多余的写，结束后清空，下次照常按空表判断。
+let seedingTrackers: Promise<void> | null = null;
+const seedTrackersShared = () => (seedingTrackers ??= ensureSeedTrackers().finally(() => { seedingTrackers = null; }));
+
 const HandbookApp: React.FC = () => {
     const { closeApp, characters, apiConfig, userProfile, addToast } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
@@ -79,7 +84,7 @@ const HandbookApp: React.FC = () => {
     }, []);
 
     const refreshTrackers = useCallback(async () => {
-        await ensureSeedTrackers(); // 首次自动种"心情"作为示范
+        await seedTrackersShared(); // 首次自动种"心情"作为示范
         const list = await DB.getAllTrackers();
         list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
         setTrackers(list);
@@ -346,7 +351,7 @@ const HandbookApp: React.FC = () => {
         return (
             <div
                 className="flex items-center justify-between px-4 pb-2 shrink-0"
-                style={{ background: 'transparent', paddingTop: 'max(3rem, var(--safe-top))' }}
+                style={{ background: 'transparent', paddingTop: 'max(3rem, var(--chrome-top))' }}
             >
                 <button
                     onClick={handleBack}
@@ -395,7 +400,7 @@ const HandbookApp: React.FC = () => {
         return (
             <div
                 className="absolute z-30 left-0 right-0 px-3 pointer-events-none"
-                style={{ top: 'max(var(--safe-top), 12px)' }}
+                style={{ top: 'max(var(--chrome-top), 12px)' }}
             >
                 <div className="flex items-center justify-between gap-2 pointer-events-auto">
                     <button
@@ -489,7 +494,8 @@ const HandbookApp: React.FC = () => {
                         style={{
                             ...SERIF_STACK,
                             background: PAPER_TONES.cover,
-                            color: '#fdf6e7',
+                            // 奶白字压在樱花粉上看不清，换成手账正文的深色
+                            color: PAPER_TONES.ink,
                             boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
                         }}
                     >

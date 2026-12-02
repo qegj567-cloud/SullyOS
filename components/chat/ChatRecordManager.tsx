@@ -26,7 +26,7 @@ export default function ChatRecordManager({ owner, name, onClose, onImported }: 
     return <>{confirmDialog}<Modal isOpen title={view ? '查看聊天记录' : '聊天记录管理'} onClose={() => { if (!busy) onClose(); }}>
         <div className="space-y-4 text-slate-800 [color-scheme:light]">
             <p className="text-sm">{name} · 共 {total === null ? '…' : total} 条</p>
-            {status && <p role="status" className="text-sm text-violet-700">{status}</p>}
+            {status && <p role="status" className="text-sm text-primary">{status}</p>}
             {!view ? <div className="flex flex-col gap-3">
                 <button disabled={busy} onClick={() => fileInput.current?.click()} className="p-3 rounded-xl bg-slate-100">导入聊天记录</button>
                 <p className="text-xs text-slate-500">支持本应用导出的 TXT，追加到当前会话，不覆盖原记录、不自动生成回复。重复导入会产生重复记录；图片、表情和语音附件只能还原文字占位。时间按本机时区解释。</p>
@@ -40,7 +40,7 @@ export default function ChatRecordManager({ owner, name, onClose, onImported }: 
                         setStatus(String(result) === 'cancelled' ? '已取消导出' : '聊天记录已导出');
                     } catch { setStatus('导出失败，请重试'); } finally { setBusy(false); }
                 }}>导出聊天记录</button>
-                <button disabled={busy} className="p-3 rounded-xl bg-violet-600 text-white" onClick={() => { setView(true); trackEvent('查看聊天记录'); }}>查看聊天记录</button>
+                <button disabled={busy} className="p-3 rounded-xl bg-primary text-white" onClick={() => { setView(true); trackEvent('查看聊天记录'); }}>查看聊天记录</button>
                 <input ref={fileInput} type="file" accept=".txt,text/plain" className="hidden" onChange={async e => {
                     const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
                     setBusy(true); setStatus('');

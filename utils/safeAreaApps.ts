@@ -10,7 +10,7 @@ export const SELF_SAFE_AREA_APPS: ReadonlySet<AppID> = new Set<AppID>([
     AppID.Chat,
     AppID.GroupChat,
     AppID.Social,
-    // 批量迁移（顶栏自理 safe-top，外层/内层拆见各 App）：
+    // 批量迁移（顶栏用 --chrome-top 让开安全区和 SullyOS 状态栏，外层/内层拆见各 App）：
     AppID.Settings,
     AppID.Character,
     AppID.ThemeMaker,

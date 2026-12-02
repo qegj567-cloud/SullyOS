@@ -1442,7 +1442,8 @@ const BankDollhouse: React.FC<Props> = ({
                                                 </button>
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); handleDeleteCustomAsset(asset.id); }}
-                                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#FF5252] text-white text-[10px] font-bold flex items-center justify-center shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
+                                                    aria-label="删除自定义家具"
+                                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#FF5252] text-white text-[10px] font-bold flex items-center justify-center shadow-sm active:scale-90 transition-transform"
                                                 >
                                                     ×
                                                 </button>

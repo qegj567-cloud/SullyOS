@@ -423,7 +423,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         )}
 
         {native && !isThirdParty ? (
-          onOpenSettings && <button type="button" onClick={onOpenSettings} className="mt-4 w-full py-3 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-violet-700">打开配置与通知测试</button>
+          onOpenSettings && <button type="button" onClick={onOpenSettings} className="mt-4 w-full py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-primary">打开配置与通知测试</button>
         ) : <><button
           disabled={globallyPaused || resetting || refreshing || (!isThirdParty && browser?.capacitorNative)}
           onClick={() => void handleReset()}

@@ -30,6 +30,7 @@ import {
     Cards,
 } from '@phosphor-icons/react';
 import TokenImg from '../components/os/TokenImg';
+import BackButton from '../components/os/BackButton';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
@@ -145,16 +146,14 @@ const GameHeader: React.FC<{
 }> = ({ title, subtitle, onBack, affinity, charAvatar }) => (
     <div className="shrink-0 relative">
         {/* Decorative spiral dots */}
-        <div className="absolute left-1 top-0 bottom-0 flex flex-col items-center justify-center gap-1.5 z-10" style={{ paddingTop: 'var(--safe-top)' }}>
+        <div className="absolute left-1 top-0 bottom-0 flex flex-col items-center justify-center gap-1.5 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
             {[0, 1, 2, 3, 4].map(i => (
                 <div key={i} className="w-2 h-2 rounded-full" style={{ background: 'rgba(180,165,170,0.4)', border: '1px solid rgba(160,145,150,0.2)' }} />
             ))}
         </div>
         <div className="flex items-center gap-2.5 pl-5 pr-3 py-2.5"
-            style={{ background: 'linear-gradient(135deg, rgba(200,185,190,0.3) 0%, rgba(190,175,195,0.2) 100%)', borderBottom: '2px solid rgba(180,165,170,0.2)', paddingTop: 'calc(var(--safe-top) + 0.625rem)' }}>
-            <button onClick={onBack} className="w-7 h-7 rounded-full bg-white/60 flex items-center justify-center text-xs font-bold active:scale-90 transition-transform shadow-sm backdrop-blur-sm" style={{ color: '#9b8a8e' }}>
-                <ArrowLeft size={14} />
-            </button>
+            style={{ background: 'linear-gradient(135deg, rgba(200,185,190,0.3) 0%, rgba(190,175,195,0.2) 100%)', borderBottom: '2px solid rgba(180,165,170,0.2)', paddingTop: 'calc(var(--chrome-top) + 0.625rem)' }}>
+            <BackButton onClick={onBack} className="text-[#9b8a8e]" />
             {charAvatar && (
                 <TokenImg value={charAvatar} className="w-8 h-8 rounded-full object-cover shadow-md" style={{ boxShadow: '0 0 0 2px rgba(180,165,170,0.4)' }} />
             )}
@@ -1127,12 +1126,10 @@ const GuidebookApp: React.FC = () => {
         return (
             <GameFrame>
                 {/* Cinematic header - no standard GameHeader */}
-                <div className="shrink-0 relative overflow-hidden" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--safe-top)' }}>
+                <div className="shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
                     <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.03) 3px, rgba(255,255,255,0.03) 4px)' }} />
                     <div className="flex items-center gap-3 px-4 py-3 relative z-10">
-                        <button onClick={closeApp} className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/60 text-xs active:scale-90 transition-transform backdrop-blur-sm border border-white/10">
-                            <ArrowLeft size={14} />
-                        </button>
+                        <BackButton onClick={closeApp} className="text-white/70" />
                         <div className="flex-1">
                             <div className="text-xs tracking-[0.3em] text-white/40 font-light" style={{ fontFamily: 'Georgia, serif' }}>CHARACTER SELECT</div>
                             <div className="text-base font-bold text-white/90 tracking-wider mt-0.5">攻略本</div>
@@ -1363,12 +1360,10 @@ const GuidebookApp: React.FC = () => {
         return (
             <GameFrame>
                 {/* Cinematic header matching lobby style */}
-                <div className="shrink-0 relative overflow-hidden" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--safe-top)' }}>
+                <div className="shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
                     <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.03) 3px, rgba(255,255,255,0.03) 4px)' }} />
                     <div className="flex items-center gap-3 px-4 py-3 relative z-10">
-                        <button onClick={backToLobby} className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/60 text-xs active:scale-90 transition-transform backdrop-blur-sm border border-white/10">
-                            <ArrowLeft size={14} />
-                        </button>
+                        <BackButton onClick={backToLobby} className="text-white/70" />
                         <div className="flex-1">
                             <div className="text-xs tracking-[0.3em] text-white/40 font-light" style={{ fontFamily: 'Georgia, serif' }}>GAME SETUP</div>
                             <div className="text-base font-bold text-white/90 tracking-wider mt-0.5">新游戏</div>
@@ -1464,7 +1459,7 @@ const GuidebookApp: React.FC = () => {
                                         className="w-14 rounded-xl px-2 py-1.5 text-center text-xs font-bold focus:outline-none"
                                         style={{ color: '#8b6f6f', background: 'rgba(255,255,255,0.6)', border: '1px solid rgba(200,180,175,0.2)' }} />
                                 </div>
-                                <div className="text-[9px]" style={{ color: 'rgba(160,130,130,0.5)' }}>支持负数，随便填（角色会看到并做出反应）</div>
+                                <div className="text-[9px]" style={{ color: '#8b6f6f' }}>支持负数，随便填（角色会看到并做出反应）</div>
                             </div>
                         </div>
 
@@ -1486,7 +1481,7 @@ const GuidebookApp: React.FC = () => {
                                                 boxShadow: '0 2px 6px rgba(180,130,130,0.2)',
                                             } : {
                                                 background: 'rgba(255,255,255,0.5)',
-                                                color: 'rgba(160,130,130,0.6)',
+                                                color: '#7a5f5f',
                                                 border: '1px solid rgba(200,180,175,0.2)',
                                             }}>{n}</button>
                                     ))}
@@ -1500,7 +1495,7 @@ const GuidebookApp: React.FC = () => {
                                 <div className="flex items-center gap-1.5">
                                     <div className="w-5 h-5 rounded-full flex items-center justify-center text-[10px]" style={{ background: 'linear-gradient(135deg, #c5b8c9, #b5a3bb)', color: 'white' }}><FlowerLotus size={12} weight="fill" /></div>
                                     <span className="text-xs font-bold" style={{ color: '#8b6f6f' }}>幻想场景</span>
-                                    <span className="text-[9px] ml-0.5" style={{ color: 'rgba(160,130,130,0.4)' }}>选一个或自己写</span>
+                                    <span className="text-[9px] ml-0.5" style={{ color: '#8b6f6f' }}>选一个或自己写</span>
                                 </div>
                                 {/* Fantasy Presets */}
                                 <div className="grid grid-cols-3 gap-1.5">
@@ -1521,7 +1516,7 @@ const GuidebookApp: React.FC = () => {
                                                 boxShadow: '0 2px 6px rgba(180,130,130,0.2)',
                                             } : {
                                                 background: 'rgba(255,255,255,0.5)',
-                                                color: 'rgba(120,100,100,0.6)',
+                                                color: '#7a5f5f',
                                                 border: '1px solid rgba(200,180,175,0.2)',
                                             }}>
                                             <img src={preset.icon} className="w-4 h-4 inline" alt="" />{' '}{preset.label}
@@ -1533,7 +1528,7 @@ const GuidebookApp: React.FC = () => {
                                     className="w-full rounded-xl px-3 py-2.5 text-xs focus:outline-none placeholder-stone-300"
                                     style={{ color: '#6b5555', background: 'rgba(255,255,255,0.5)', border: '1px solid rgba(200,180,175,0.2)' }}
                                     />
-                                <div className="text-[9px]" style={{ color: 'rgba(160,130,130,0.4)' }}>大胆设想！这是游戏，不用拘束于现实</div>
+                                <div className="text-[9px]" style={{ color: '#8b6f6f' }}>大胆设想！这是游戏，不用拘束于现实</div>
                             </div>
                         </div>
 

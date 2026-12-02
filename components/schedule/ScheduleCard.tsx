@@ -5,7 +5,7 @@ import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/s
 import { useTickingNow } from '../../hooks/useTickingNow';
 import { resolveCharTimeZone, tzShortLabel } from '../../utils/timezone';
 import { useOS } from '../../context/OSContext';
-import { resolveScheduleCardPalette } from '../../utils/scheduleAppearance';
+import { resolveScheduleCardPalette, type ScheduleCardPalette } from '../../utils/scheduleAppearance';
 import ScheduleAppearanceButton, { ScheduleCustomCssStyle } from './ScheduleAppearanceButton';
 import TokenImg from '../os/TokenImg';
 import ScheduleTheaterButton from './ScheduleTheaterButton';
@@ -25,7 +25,21 @@ interface ScheduleCardProps {
     onCoverImageChange?: (imageRef: string) => void | Promise<void>;
     onPlayTheater?: (index: number) => void; // 点某个「已过去/正在进行」时段的播放按钮 → 小剧场
     isGenerating?: boolean;
+    /** 嵌在浅色面板里（小小窝「生活碎片」抽屉）：深色配色换成同色相的浅色，头像以圆形完整显示。别处不传，保持原样。 */
+    lightSurface?: boolean;
 }
+
+// 嵌入浅色面板时用的浅色配色：沿用系统主题色相，只把底换浅、字换深
+const lightSurfacePalette = (hue: number): ScheduleCardPalette => ({
+    preset: 'original',
+    background: `linear-gradient(145deg, hsl(${hue}, 45%, 98%), hsl(${hue}, 35%, 94%))`,
+    base: `hsl(${hue}, 35%, 94%)`,
+    text: '#334155',
+    accent: `hsl(${hue}, 55%, 45%)`,
+    accentSoft: `hsla(${hue}, 60%, 55%, 0.14)`,
+    line: 'rgba(51,65,85,0.12)',
+    isOriginal: true,
+});
 
 const formatDate = (now: Date): string => {
     const days = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -48,6 +62,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
     onCoverImageChange,
     onPlayTheater,
     isGenerating = false,
+    lightSurface = false,
 }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -128,23 +143,27 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         } catch { setCoverUploadError('头图保存失败，请重试'); }
     };
 
-    const palette = resolveScheduleCardPalette(
+    const chosenPalette = resolveScheduleCardPalette(
         theme.scheduleCardAppearance,
         theme.hue || 260,
         inheritedContentColor,
     );
-    const contentColor = palette.text;
-    const accentHsl = palette.accent;
-    const accentBg = palette.accentSoft;
-    const cardBg = palette.base;
-    const isDarkScheduleSurface = (() => {
-        if (palette.preset === 'cream' || palette.preset === 'sakura' || palette.preset === 'mint') return false;
-        if (palette.preset === 'original' || palette.preset === 'twilight' || palette.preset === 'midnight') return true;
-        const m = /^#([0-9a-f]{6})$/i.exec(palette.text.trim());
+    const isDarkChosenPalette = (() => {
+        if (chosenPalette.preset === 'cream' || chosenPalette.preset === 'sakura' || chosenPalette.preset === 'mint') return false;
+        if (chosenPalette.preset === 'original' || chosenPalette.preset === 'twilight' || chosenPalette.preset === 'midnight') return true;
+        const m = /^#([0-9a-f]{6})$/i.exec(chosenPalette.text.trim());
         if (!m) return true;
         const v = Number.parseInt(m[1], 16);
         return (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) > 140;
     })();
+    // 用户本来就选了浅色配色时照用；深色配色嵌进浅色面板太突兀，换成浅色版
+    const useLightSurface = lightSurface && isDarkChosenPalette;
+    const palette = useLightSurface ? lightSurfacePalette(theme.hue || 260) : chosenPalette;
+    const isDarkScheduleSurface = !useLightSurface && isDarkChosenPalette;
+    const contentColor = palette.text;
+    const accentHsl = palette.accent;
+    const accentBg = palette.accentSoft;
+    const cardBg = palette.base;
     const scheduleVars = {
         '--schedule-bg': palette.background,
         '--schedule-text': palette.text,
@@ -192,7 +211,8 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                         >
                             {formatDate(wallClock)}
                         </span>
-                        {!previewNow&&<ScheduleAppearanceButton compact />}
+                        {/* 浅色嵌入时卡片不跟随所选配色，在这里换配色看不到效果；入口留在聊天和桌面的日程卡上 */}
+                        {!previewNow&&!useLightSurface&&<ScheduleAppearanceButton compact />}
                     </div>
                     {charTzName && (
                         <span className="text-[9px] font-bold opacity-40 tracking-wide">
@@ -228,7 +248,12 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
             <div className="flex flex-col">
                 {/* Character Image Banner */}
                 <div className="sully-schedule-cover relative w-full h-32 overflow-hidden flex-shrink-0">
-                    {(coverImage || charAvatar) ? (
+                    {lightSurface && !coverImage && charAvatar ? (
+                        // 没设看板图、拿头像顶上时，横幅会把头像裁得只剩一角；嵌入时改成完整的圆形头像
+                        <div className="absolute inset-0 z-[15] flex items-center justify-center">
+                            <TokenImg value={charAvatar} alt="" className="w-20 h-20 rounded-full object-cover border-2 shadow-sm" style={{ borderColor: palette.line }} />
+                        </div>
+                    ) : (coverImage || charAvatar) ? (
                         <TokenImg
                             value={coverImage || charAvatar}
                             alt=""

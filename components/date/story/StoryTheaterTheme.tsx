@@ -132,7 +132,7 @@ const STORY_THEME_CSS = `
 .story-theme :is(input, textarea, select) { color: var(--story-ink); }
 .story-theme :is(input, textarea)::placeholder { color: var(--story-muted); opacity: 1; }
 .story-theme-dark select option { background-color: var(--story-raised); color: var(--story-ink); }
-.story-theme .story-safe-header { padding-top: max(1.25rem, var(--safe-top)); }
+.story-theme .story-safe-header { padding-top: max(1.25rem, var(--chrome-top)); }
 .story-theme .story-safe-footer { padding-bottom: calc(var(--safe-bottom) + 12px); }
 .story-theme .story-safe-sheet { padding-bottom: calc(var(--safe-bottom) + 18px); }
 .story-theme .story-quick-preset { bottom: calc(var(--safe-bottom) + 112px); }
@@ -193,7 +193,7 @@ export const StoryTheaterThemeProvider: React.FC<React.PropsWithChildren> = ({ c
     }), [appearance]);
 
     return <StoryThemeContext.Provider value={value}>
-        <div className={`story-theme story-theme-${color} story-decor-${appearance.decor} h-full w-full min-h-0 ${reading.id!=='none'?'meeting-reading':''}`} data-reading-preset={reading.id}>
+        <div className={`story-theme story-theme-${color} story-decor-${appearance.decor} h-full w-full min-h-0 ${reading.id!=='none'?'meeting-reading':''}`} data-reading-preset={reading.id} data-statusbar-tone={color === 'dark' ? 'light' : undefined}>
             <style>{STORY_THEME_CSS + MEETING_READING_CSS + '\n' + meetingCustomCss(theme.storyAppearance)}</style>
             {children}
         </div>

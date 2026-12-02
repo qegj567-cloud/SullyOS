@@ -32,8 +32,11 @@ import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
 import { resetLayoutsForLegacyOrder } from '../utils/launcherLayout';
+import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
+import { isDevDebugAvailable } from '../utils/devDebug';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
+import { DEFAULT_CHARACTER_NAME, DEFAULT_USER_NAME, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
 import type { VRSARActivity } from '../types';
 import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
@@ -101,7 +104,7 @@ import {
 import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
 import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
-import { INSTALLED_APPS, HIDDEN_APP_NAMES } from '../constants';
+import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
@@ -648,6 +651,8 @@ const replaceWallpaperAssetPointer = async (assetId: 'wallpaper' | 'lock_wallpap
 /**
  * 桌面小组件的槽位。每个槽位在 assets 表里是一行 `widget_<slot>`，值是 blobref 令牌。
  * 'bl' / 'br' 是已停用的老槽位，加载与写入时一律剥掉，不在这份清单里。
+ * 'dsq' 是方图的槽位，方图已并入照片组件；留在清单里是为了旧预设、旧备份带进来的 dsq 照常落库，
+ * 等迁移（utils/launcherSquareImageMigration.ts）把它变成照片实例后，再经同一条路把 widget_dsq 删掉。
  */
 const LAUNCHER_WIDGET_SLOTS = ['tl', 'tr', 'wide', 'dsq'] as const;
 
@@ -757,10 +762,11 @@ const defaultApiConfig: APIConfig = {
   temperature: 0.85,
 };
 
+// 简介留空：它会作为用户设定发给模型，空着时界面显示输入框的占位提示，拼提示词的地方按「无」处理
 const defaultUserProfile: UserProfile = {
-    name: 'User',
-    avatar: generateAvatar('User'),
-    bio: 'No description yet.'
+    name: DEFAULT_USER_NAME,
+    avatar: generateAvatar(DEFAULT_USER_NAME),
+    bio: ''
 };
 
 const sullyV2: CharacterProfile = {
@@ -926,6 +932,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // ... (State declarations same as before) ...
   const [activeApp, setActiveApp] = useState<AppID>(AppID.Launcher);
   const [theme, setTheme] = useState<OSTheme>(defaultTheme);
+  // 主题（连同 assets 表里的小组件图）真的从存储读全了没有。启动读取中途出错时 isDataLoaded 照样会变 true，
+  // 此时 state 里可能还是默认主题或缺图的主题，自动写主题的迁移要等这个标记，否则会把它写回存储、盖掉用户自己的
+  const themeLoadedRef = useRef(false);
   const [apiConfig, setApiConfig] = useState<APIConfig>(defaultApiConfig);
   const [isLocked, setIsLocked] = useState(true);
   
@@ -1928,10 +1937,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             }
         }
 
+        let startupAssetsRead = false;
         try {
             // 只读下面用得到的键（清单在 DB.getStartupAssets 里）：这段要读新的键时先去那边登记，否则读不到。
             const assets = await DB.getStartupAssets();
             const assetMap: Record<string, string> = {};
+            startupAssetsRead = Array.isArray(assets);
             if (Array.isArray(assets)) {
                 assets.forEach(a => assetMap[a.id] = a.data);
 
@@ -2041,6 +2052,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
 
         setTheme(loadedTheme);
+        // 小组件图在 assets 表里；没读到时主题不完整，自动迁移不能拿它去改写槽位
+        themeLoadedRef.current = startupAssetsRead;
         // Apply font
         applyCustomFont(loadedTheme.customFont);
         // initData 后续还要用同一份预设做情绪副 API 迁移和旧槽位自动绑定，局部变量出了本函数就访问不到，只能显式返回
@@ -2273,7 +2286,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         setNovels(dbNovels);
         setSongs(dbSongs);
         setCustomThemes(dbThemes);
-        if (dbUser) setUserProfile(dbUser);
+        // 旧版默认名和默认简介是英文实际值，会被当成人设发给模型；只改完全等于旧默认值的，用户写过的不动
+        const loadedUser = dbUser ? upgradeLegacyDefaultUser(dbUser) : null;
+        if (loadedUser) {
+            if (loadedUser !== dbUser) void DB.saveUserProfile(loadedUser);
+            setUserProfile(loadedUser);
+        }
 
         // amsg2 脏标记兜底补传：上次会话打了脏、但请求还没落地（在飞或躺在退避重排里）
         // 就被杀进程的角色，按 localStorage 底账用刚从 DB 读回的数据重建快照传一次。
@@ -2286,12 +2304,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             : defaultRealtimeConfig);
           for (const char of finalChars) {
             if (refreshedMounts.has(char.id) || storyTimelineRepair.repairedCharacterIds.includes(char.id)) {
-              markAmsgStateDirty({ char, userProfile: dbUser ?? defaultUserProfile, groups: dbGroups, realtimeConfig: restoredRealtime });
+              markAmsgStateDirty({ char, userProfile: loadedUser ?? defaultUserProfile, groups: dbGroups, realtimeConfig: restoredRealtime });
             }
           }
           resumePendingAmsgStateSync({
             characters: finalChars,
-            userProfile: dbUser ?? defaultUserProfile,
+            userProfile: loadedUser ?? defaultUserProfile,
             groups: dbGroups,
             realtimeConfig: restoredRealtime,
             // 上次没传成功的 LLM 凭据行按这份重算补传；没有就跳过那一项。
@@ -3326,6 +3344,27 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         addToast('主题没能保存到本地（存储空间可能已满），重启后可能会还原', 'error');
     }
   };
+
+  // 方图并入照片组件（utils/launcherSquareImageMigration.ts）。挂在主题变化上而不是逐个入口：启动加载、套用带 dsq 的旧外观预设、
+  // 恢复旧备份都只是把带 dsq 的主题写进 state，这里统一接住。迁移会把 dsq 消费掉，迁完不会再触发。
+  // 竖屏布局没存过时要按桌面网格上的 App 落盘推出来的布局，取法同 apps/Launcher.tsx 的 gridAppIds（开发用 App 只在开发模式下算）。
+  // 两边差一个 App 的话，桌面会把它补进第 0 页的空格，没整理过的横屏跟着竖屏推，整页都会挪位。
+  const squareImageMigratingRef = useRef(false);
+  useEffect(() => {
+      if (!isDataLoaded || !themeLoadedRef.current || squareImageMigratingRef.current || !needsSquareImageMigration(theme)) return;
+      const gridAppIds = INSTALLED_APPS
+          .filter(app => !DOCK_APPS.includes(app.id) && (!DEV_ONLY_APP_IDS.has(app.id) || isDevDebugAvailable()))
+          .map(app => app.id as string);
+      const patch = squareImageMigrationPatch(theme, gridAppIds);
+      if (!patch) return;
+      // updateTheme 里有 await，写进 state 之前主题再变一次会让这里再跑一遍、多出一个照片实例
+      squareImageMigratingRef.current = true;
+      void updateTheme(patch)
+          .catch(e => console.warn('[squareImageMigration] 方图迁移失败，下次启动再试', e))
+          .finally(() => { squareImageMigratingRef.current = false; });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDataLoaded, theme.launcherWidgets, theme.launcherImageVisible, theme.launcherLayouts]);
+
   const updateApiConfig = (updates: Partial<APIConfig>) => {
     const touchedMainConn = 'baseUrl' in updates || 'apiKey' in updates || 'model' in updates || 'apiType' in updates;
     const newConfig = mergeApiConfigUpdate(apiConfigRef.current, updates);
@@ -3590,7 +3629,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     bumpApiConfigVersion();
   };
   const addCharacter = async () => {
-    const name = 'New Character';
+    const name = DEFAULT_CHARACTER_NAME;
     // 默认开启 emotionConfig.enabled，让"开日程 = 开情绪"这条隐含约定对新角色也成立。
     // 真正的闸门是 (isScheduleFeatureOn && emotionConfig.enabled)，schedule 没开
     // 时副 API 不会触发，所以这里默认 true 安全。
@@ -3616,7 +3655,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const updateCharacter = async (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => {
     if (typeof updates !== 'function' && Object.keys(updates).some(key => ['chatAppearance','chatFineTune','bubbleStyle','chatBackground','chromeCustomCss','chatSound','chatSoundBound','chatDecorationCssIsolated'].includes(key))) stopBeautyUsage('chat:' + id);
     setCharacters(prev => {
-      const updated = prev.map(c => c.id === id ? normalizeCharacterImpression({ ...c, ...decorationSelection(c, typeof updates === 'function' ? updates(c) : updates, 'character') }) : c);
+      const updated = prev.map(c => {
+        if (c.id !== id) return c;
+        const merged = normalizeCharacterImpression({ ...c, ...decorationSelection(c, typeof updates === 'function' ? updates(c) : updates, 'character') });
+        // 改名时自动生成的字母头像跟着新名字变，用户上传的头像不动
+        const avatar = avatarAfterRename(c, merged);
+        return avatar === merged.avatar ? merged : { ...merged, avatar };
+      });
       const target = updated.find(c => c.id === id);
       if (target) {
         const before = prev.find(c => c.id === id);
@@ -3924,7 +3969,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const updateUserProfile = async (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => {
        setUserProfile(prev => {
            const patch = typeof updates === 'function' ? updates(prev) : updates;
-           const next = { ...prev, ...patch };
+           const merged = { ...prev, ...patch };
+           // 改名时自动生成的字母头像跟着新名字变，用户上传的头像不动
+           const next = { ...merged, avatar: avatarAfterRename(prev, merged) };
           // 用户资料是所有角色共享的素材（名字、人设直接烤进 fire_pack 模板），改完不打脏的话
           // 角色到点还按旧名字叫你。仿表情库：逐个打脏，没开 2.0 的角色被 markDirty 的门筛掉。
           DB.saveUserProfile(next).then(() => {

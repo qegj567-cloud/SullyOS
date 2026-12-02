@@ -46,7 +46,7 @@
 
 正文是仓库里的 `legal/privacy-policy.md` 和 `legal/user-agreement.md`，以 `?raw` 打包进应用，由 `utils/legalMarkdown.ts` 解析，只支持 `#`～`###` 标题、段落、`- ` 无序列表（不嵌套）和 `**加粗**`，其余写法原样显示为文字。
 
-阅读页（`components/legal/LegalDocumentPage.tsx`）全屏、自带滚动，配色写死、跟随系统深浅色，不受聊天装扮影响。
+阅读页（`components/legal/LegalDocumentPage.tsx`）全屏、自带滚动，固定浅色，和设置页一个色调，不受聊天装扮影响。从设置「关于」打开时挂到 `document.body`，盖在 SullyOS 状态栏上面；顶部按 `--safe-top` 让位，首次启动确认页在外壳之前显示，同一份页面在那里也适用。
 
 ## 打开协议的入口
 
