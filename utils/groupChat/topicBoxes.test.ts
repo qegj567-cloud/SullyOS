@@ -34,14 +34,21 @@ describe('群公共话题盒批处理', () => {
         expect(buildGroupTopicContext({ ...group, topicBoxes: [box] })).toContain(box.sourceDateRange!);
     });
 
-    it('始终保留最近 200 条，热区以前满 100 条后处理前 85%', () => {
+    it('始终保留最近 200 条，热区以前满 100 条后整批成盒', () => {
         const all = messages(300);
         const plan = planGroupTopicBatch(all, 0, false);
         expect(GROUP_TOPIC_HOT_ZONE).toBe(200);
         expect(plan?.pendingCount).toBe(100);
-        expect(plan?.messages).toHaveLength(85);
+        expect(plan?.messages).toHaveLength(100);
         expect(plan?.messages[0].id).toBe(1);
-        expect(plan?.messages.at(-1)?.id).toBe(85);
+        expect(plan?.messages.at(-1)?.id).toBe(100);
+    });
+
+    it('旧版成盒到第 85 条，未成盒的尾部与下一批连续', () => {
+        expect(planGroupTopicBatch(messages(384), 85)).toBeNull();
+        const next = planGroupTopicBatch(messages(385), 85);
+        expect(next?.messages.map(m => m.id)).toEqual(messages(385).slice(85, 185).map(m => m.id));
+        expect(planGroupTopicBatch(messages(685), 185)?.messages).toHaveLength(200);
     });
 
     it('公共游标推进后不会重复处理已经成盒的消息', () => {

@@ -5,7 +5,6 @@ import { getLocalDateKey } from '../localDate';
 
 export const GROUP_TOPIC_HOT_ZONE = 200;
 export const GROUP_TOPIC_BUFFER_THRESHOLD = 100;
-export const GROUP_TOPIC_PROCESS_RATIO = 0.85;
 export const GROUP_TOPIC_MAX_BATCH = 200;
 
 export type GroupTopicBatch = {
@@ -28,12 +27,8 @@ export function planGroupTopicBatch(
     const pending = semantic.filter(m => m.id > archivedThroughMessageId && m.id < hotZoneStartId);
     const threshold = force ? 1 : GROUP_TOPIC_BUFFER_THRESHOLD;
     if (pending.length < threshold) return null;
-    const processCount = Math.min(
-        force ? pending.length : Math.ceil(pending.length * GROUP_TOPIC_PROCESS_RATIO),
-        GROUP_TOPIC_MAX_BATCH,
-    );
     return {
-        messages: pending.slice(0, processCount),
+        messages: pending.slice(0, GROUP_TOPIC_MAX_BATCH),
         pendingCount: pending.length,
         hotZoneCount: Math.min(GROUP_TOPIC_HOT_ZONE, semantic.length),
     };

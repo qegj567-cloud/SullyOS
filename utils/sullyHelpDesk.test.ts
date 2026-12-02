@@ -218,7 +218,7 @@ it('gives the selected memory system current storage, reading and recall rules e
     for (const preset of Object.values(MEMORY_PALACE_WATERLINE_PRESETS)) {
         expect(text).toContain(preset.hotZoneSize + ' / ' + preset.bufferThreshold);
     }
-    expect(text).toContain('整理最早 85 条');
+    expect(text).toContain('整理最早 100 条');
     expect(text).toContain('这个月的日度详细条目');
     expect(text).toContain('无需再等 100 或 200 条新聊天');
     expect(text).toContain('最多 15 个名额');
