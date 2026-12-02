@@ -219,6 +219,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     const [tasks, setTasks] = useState<Task[]>([]);
     const [routines, setRoutines] = useState<WorkoutRoutine[]>([]);
     const [loaded, setLoaded] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     const [shortcutTodo, setShortcutTodo] = useState(false);
     const [hideCandidate, setHideCandidate] = useState<BuiltinModule | null>(null);
@@ -275,11 +276,15 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     const readTransactions = async () => setTxs((await DB.getAllTransactions()).sort((a, b) => b.timestamp - a.timestamp));
     const readTasks = async () => setTasks(await DB.getAllTasks());
     const readRoutines = async () => setRoutines(await DB.getAllWorkoutRoutines());
-    useEffect(() => {
+    const loadDiary = () => {
+        setLoadFailed(false);
         void Promise.all([readRecords(), readPlans(), readTransactions(), readTasks(), readRoutines(),
             DB.getLifeRecordSettings().then(setSettings)]).then(() => setLoaded(true)).catch(() => {
-            addToast('生活记录读取失败，请重新打开', 'error');
+            setLoadFailed(true);
         });
+    };
+    useEffect(() => {
+        loadDiary();
         const onTasksChanged = () => { void readTasks().catch(() => addToast('待办读取失败', 'error')); };
         window.addEventListener('time-contract-changed', onTasksChanged);
         return () => window.removeEventListener('time-contract-changed', onTasksChanged);
@@ -753,7 +758,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     if (!loaded) {
         return (
             <div className="py-16 text-center text-xs" style={{ color: 'var(--lf-muted)' }}>
-                ✦ 正在翻开手账页… ✦
+                {loadFailed ? <button type="button" onClick={loadDiary}>生活记录读取失败 · 点此重试</button> : '✦ 正在翻开手账页… ✦'}
             </div>
         );
     }
@@ -1598,7 +1603,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                     {/* ═════════ 分册 4：区间待办 ═════════ */}
                     {tab === 'todo' && visibleModules.includes('todo') && (
                         <OrnateTicketPlaque withTape>
-                            <PersonalTodoModule day={recordDate} onSelectDay={setRecordDate} />
+                            <PersonalTodoModule allTasks={tasks} day={recordDate} onSelectDay={setRecordDate} />
                         </OrnateTicketPlaque>
                     )}
 

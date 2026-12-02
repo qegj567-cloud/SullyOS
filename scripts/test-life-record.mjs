@@ -13,9 +13,17 @@ try {
     await page.locator('#studio-view').waitFor({timeout:120000});
     await page.getByLabel('搜索角色').waitFor({timeout:120000});
     const {today, yesterday, tomorrow} = await page.evaluate(async () => {
-        const {DB} = await import('/utils/db.ts');
+        const {DB,openDB} = await import('/utils/db.ts');
         const {getLocalDateKey,addLocalDays} = await import('/utils/localDate.ts');
         await DB.deleteLifeRecord('demo-period-1');
+        const database = await openDB();
+        await new Promise((resolve,reject) => {
+            const tx = database.transaction('tasks','readwrite');
+            const store = tx.objectStore('tasks');
+            for (let i=0;i<120;i++) store.put({id:'page-'+i, title:'历史待办'+i, supervisorId:'',pactKind:'personal',createdAt:i,isCompleted:true});
+            tx.oncomplete = resolve;
+            tx.onabort = () => reject(tx.error);
+        });
         const today = getLocalDateKey();
         const yesterday = addLocalDays(today,-1);
         await DB.saveLifeRecords(Array.from({length:2000}, (_,i) => ({
@@ -60,6 +68,13 @@ try {
     }
     assert(await button('手环识图').isDisabled());
     await tab('待办').click();
+    const completed = page.locator('details').filter({hasText:'已完成 ·'});
+    assert.equal(await completed.locator('li').count(),0);
+    await completed.locator('summary').click();
+    await completed.getByRole('checkbox').first().waitFor();
+    assert.equal(await completed.locator('li').count(),40);
+    await completed.getByRole('button',{name:'下一页'}).click();
+    assert.match(await completed.innerText(),/2 \/ \d+/);
     await tab('生理期').click();
     await button('回今天').first().click();
     await selectDate(yesterday,-1);

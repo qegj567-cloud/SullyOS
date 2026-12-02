@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { Task } from '../../types';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -27,10 +27,27 @@ const fmtRange = (start?: string, end?: string) => {
     return parts.map(d => d.slice(5).replace('-', '/')).join(' – ');
 };
 
-export default function PersonalTodoModule({ day, onSelectDay }: { day: string; onSelectDay: (day: string) => void }) {
+function TodoList({ tasks, render }: { tasks: Task[]; render: (task: Task, index: number) => React.ReactNode }) {
+    const [selectedPage, setPage] = useState(0);
+    const pages = Math.ceil(tasks.length / 40);
+    const page = Math.min(selectedPage, Math.max(0, pages - 1));
+    const first = page * 40;
+    return <>
+        <ul>{tasks.slice(first, first + 40).map((task, i) => render(task, first + i))}</ul>
+        {pages > 1 && <div className="flex items-center justify-between text-xs">
+            <button type="button" disabled={!page} onClick={() => setPage(page - 1)}>上一页</button>
+            <span>{page + 1} / {pages}</span>
+            <button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
+        </div>}
+    </>;
+}
+
+export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { allTasks: Task[]; day: string; onSelectDay: (day: string) => void }) {
     const { addToast, characters, userProfile, groups, realtimeConfig } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const [tasks, setTasks] = useState<Task[]>([]);
+    const tasks = useMemo(() => allTasks.filter(isPersonalTodo).sort((a,b) =>
+        (a.deadline || '9999').localeCompare(b.deadline || '9999') || b.createdAt - a.createdAt), [allTasks]);
+    const [showCompleted, setShowCompleted] = useState(false);
     const [showEditor, setShowEditor] = useState(false);
     const [editing, setEditing] = useState<Task | null>(null);
     const [title, setTitle] = useState('');
@@ -42,24 +59,6 @@ export default function PersonalTodoModule({ day, onSelectDay }: { day: string; 
     const [deadline, setDeadline] = useState('');
     const [alarm, setAlarm] = useState<AlarmTarget | null>(null);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
-
-    useEffect(() => {
-        let generation = 0;
-        async function refresh() {
-            const current = ++generation;
-            try {
-                const rows = await DB.getAllTasks();
-                if (generation === current) {
-                    setTasks(rows.filter(isPersonalTodo).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || b.createdAt - a.createdAt));
-                    setError('');
-                }
-            } catch { if (generation === current) setError('读取失败，请重试'); }
-        }
-        void refresh();
-        window.addEventListener('time-contract-changed', refresh);
-        return () => { generation++; window.removeEventListener('time-contract-changed', refresh); };
-    }, []);
 
     function openCreateModal() {
         setEditing(null);
@@ -296,7 +295,7 @@ export default function PersonalTodoModule({ day, onSelectDay }: { day: string; 
                     <span className="text-[10.5px] tabular-nums" style={{ color: FAINT }}>{dayTasks.length} 项</span>
                 </div>
                 {dayTasks.length > 0 ? (
-                    <ul>{dayTasks.map((t, idx) => row(t, idx))}</ul>
+                    <TodoList key={day} tasks={dayTasks} render={row} />
                 ) : (
                     <p className="py-3 text-center text-xs" style={{ color: FADE }}>
                         当天暂无排期，点右上角「＋ 新建待办」添加吧
@@ -304,16 +303,6 @@ export default function PersonalTodoModule({ day, onSelectDay }: { day: string; 
                 )}
             </div>
 
-            {error && (
-                <button
-                    type="button"
-                    role="alert"
-                    onClick={notifyTimeContractChanged}
-                    className="w-full py-1.5 text-center text-xs text-rose-500 underline"
-                >
-                    {error}
-                </button>
-            )}
 
             {pendingTasks.length > 0 && (
                 <div>
@@ -321,11 +310,11 @@ export default function PersonalTodoModule({ day, onSelectDay }: { day: string; 
                         <h3 className="text-xs font-bold" style={{ color: ACCENT }}>全部未完成清单</h3>
                         <span className="text-[10.5px] tabular-nums" style={{ color: FAINT }}>{pendingTasks.length} 项</span>
                     </div>
-                    <ul>{pendingTasks.map((t, idx) => row(t, idx))}</ul>
+                    <TodoList tasks={pendingTasks} render={row} />
                 </div>
             )}
 
-            <details className="pt-1 text-xs group">
+            <details onToggle={e => setShowCompleted(e.currentTarget.open)} className="pt-1 text-xs group">
                 <summary
                     className="cursor-pointer select-none py-1.5 text-[11px] font-semibold flex items-center justify-between list-none [&::-webkit-details-marker]:hidden"
                     style={{ color: FADE, borderTop: `1px dashed ${RULE}` }}
@@ -334,7 +323,7 @@ export default function PersonalTodoModule({ day, onSelectDay }: { day: string; 
                     <span className="text-[10px] transition-transform group-open:rotate-90" style={{ color: FAINT }}>›</span>
                 </summary>
                 {done.length > 0 ? (
-                    <ul className="pt-1">{done.map((t, idx) => row(t, idx))}</ul>
+                    showCompleted && <TodoList tasks={done} render={row} />
                 ) : (
                     <p className="py-2 text-center text-xs" style={{ color: FAINT }}>暂无已完成项</p>
                 )}
