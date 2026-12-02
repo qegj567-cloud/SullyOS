@@ -1,6 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { safeFetchJson } from './safeApi';
 afterEach(() => vi.restoreAllMocks());
+it('detaches each completed request from a long-running session after success or failure', async () => {
+  const { signal } = new AbortController();
+  const add = vi.spyOn(signal, 'addEventListener');
+  const remove = vi.spyOn(signal, 'removeEventListener');
+  vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response('{"ok":true}'))
+    .mockRejectedValueOnce(new TypeError('offline'));
+  const request = () => safeFetchJson('https://example.test/video', { signal }, 0, 30_000);
+  await expect(request()).resolves.toMatchObject({ok: true});
+  await expect(request()).rejects.toThrow('offline');
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(remove.mock.calls).toEqual(add.mock.calls.map(([event, listener]) => [event, listener]));
+});
 it.each([false, true])('keeps the caller cancellation reason with timeout wrapping (already stopped: %s)', async alreadyStopped => {
   const controller = new AbortController();
   const reason = new DOMException('同行已停止：识别到新的语音输入', 'AbortError');

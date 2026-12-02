@@ -475,9 +475,11 @@ const buildCustomSummary = (
     const sharedTrackers = (settings?.customTrackers || []).filter(t => t.injectToChar === true);
     if (sharedTrackers.length === 0) return null;
     const sharedIds = new Set(sharedTrackers.map(t => t.id));
-    const sharedNames = new Set(sharedTrackers.map(t => t.name));
+    // Legacy rows only have a name. An ambiguous name must never expose a private tracker.
+    const allTrackers = settings?.customTrackers || [];
+    const sharedNames = new Set(sharedTrackers.filter(t => allTrackers.filter(other => other.name === t.name).length === 1).map(t => t.name));
     const items = effective(records).filter(
-        r => r.module === 'custom' && (sharedIds.has(r.payload?.trackerId) || sharedNames.has(r.payload?.name)),
+        r => r.module === 'custom' && (r.payload?.trackerId ? sharedIds.has(r.payload.trackerId) : sharedNames.has(r.payload?.name)),
     );
     if (absolute) {
         const recent = groupRecentByDate(items, r => r.date, today, 3);
@@ -534,7 +536,7 @@ export const buildLifeRecordInjection = async (
     ]);
 
     let s = `\n### ${userName} 的生活记录（潜意识背景）\n`;
-    s += `以下是 ${userName} 的近期生活状态。这些信息沉淀在你的潜意识里，是你理解 TA 的身体、情绪与状态的背景依据——**不要主动点破、不要逐条复述、不要表现得像在看报表**。只在自然的时机让关心自然流露（例如 TA 说累了，而你"隐约记得"TA 正处在生理期第 2 天）。\n\n`;
+    s += `以下是 ${userName} 的近期生活状态。这些信息沉淀在你的潜意识里，是你理解 TA 的身体、情绪与状态的背景依据——**不要主动点破、不要逐条复述、不要表现得像在看报表**。只在自然的时机让关心自然流露。\n\n`;
 
     // fire_pack 里一律写绝对日期：这份摘要是打包那一刻存下来的，到点渲染时可能已经隔了
     // 几小时甚至几天，「今日待服」「第 N 天」那种说法会被角色照着念成过时的事实。
@@ -776,7 +778,9 @@ export const executeLifeDirectives = async (
     let executed = 0;
     const MAX_PER_MESSAGE = 4; // 防 LLM 发疯连打十几条
     // 全局隐藏的模块：即使角色开关全开也不记（用户长按隐藏 = 不想看到这类内容），但会留条提示
-    const hidden = getHiddenLifeModules(await replyStep(async () => DB.getLifeRecordSettings().catch(() => null)));
+    const settings = await replyStep(async () => DB.getLifeRecordSettings().catch(() => undefined));
+    if (settings === undefined) return content.replace(new RegExp(LIFE_TAG_RE.source, 'g'), '').trim();
+    const hidden = getHiddenLifeModules(settings);
 
     /**
      * 想记但没记成（开关关了 / 模块被隐藏）时留一条系统提示。
@@ -818,6 +822,12 @@ export const executeLifeDirectives = async (
         if (!isLifeModuleOn(char, d.module) || hidden.has(d.module)) {
             await replyStep(async () => noteSkipped(skipSummary, `「${LIFE_MODULE_LABELS[d.module]}」已关闭`));
             continue;
+        }
+
+        if (d.module === 'custom') {
+            const matches = settings?.customTrackers?.filter(t => t.name === d.payload.name) || [];
+            if (matches.length !== 1 || !matches[0].injectToChar) continue;
+            d.payload.trackerId = matches[0].id;
         }
 
         try {

@@ -9,7 +9,7 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
-import { AppID, CharacterProfile, CharacterExportData, UserImpression, MemoryFragment } from '../types';
+import { AppID, CharacterProfile, CharacterExportData, UserImpression, MemoryFragment, type Worldbook } from '../types';
 import { SlidersHorizontal, SpeakerHigh, Books, BookOpen } from '@phosphor-icons/react';
 import Modal from '../components/os/Modal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -43,7 +43,7 @@ import {
     disableCharacterAmsg2Schedule,
     shouldPromptDisableAmsg2OnTimeAwarenessOff,
 } from '../utils/amsg2TimeAwarenessGate';
-import { buildWorldbookCatalog, toMountedWorldbook, WORLDBOOK_DEFAULT_CATEGORY, type WorldbookPackage } from '../utils/worldbook';
+import { buildWorldbookCatalog, resolveWorldbookCategoryMeta, toMountedWorldbook, WORLDBOOK_DEFAULT_CATEGORY, type WorldbookPackage } from '../utils/worldbook';
 import { stripSensitiveCardFields } from '../utils/characterCard';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
@@ -1180,22 +1180,32 @@ ${isInitialGeneration ? `
           // Sync mounted worldbooks into the global worldbook app so they
           // appear under their original category (or the character's name
           // as a sensible fallback when the card has no category set).
-          const incomingMounted = (data.mountedWorldbooks || []).map(wb => ({ ...wb, scenes: sanitizeWorldbookScenes(wb.scenes) }));
+          const library = new Map(worldbooks.map(book => [book.id, book]));
+          const incomingMounted: NonNullable<CharacterProfile['mountedWorldbooks']> = [];
           const fallbackCategory = `${data.name || '导入角色'} 的世界书`;
           let importedWbCount = 0;
-          for (const wb of incomingMounted) {
-              if (!wb.id || worldbooks.some(existing => existing.id === wb.id)) continue;
+          for (const wb of safeData.mountedWorldbooks || []) {
+              if (!wb?.id) continue;
+              const existing = library.get(wb.id);
+              if (existing) {
+                  incomingMounted.push(toMountedWorldbook(existing));
+                  continue;
+              }
               const category = wb.category && wb.category.trim() ? wb.category : fallbackCategory;
-              wb.category = category;
-              await addWorldbook({
+              const book: Worldbook = {
                   ...wb,
+                  ...resolveWorldbookCategoryMeta(worldbooks, category),
+                  scenes: sanitizeWorldbookScenes(wb.scenes),
                   id: wb.id,
                   title: wb.title || '未命名设定',
                   content: wb.content || '',
                   category,
                   createdAt: Date.now(),
                   updatedAt: Date.now(),
-              });
+              };
+              await addWorldbook(book);
+              library.set(book.id, book);
+              incomingMounted.push(toMountedWorldbook(book));
               importedWbCount++;
           }
 

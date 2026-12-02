@@ -4514,6 +4514,7 @@ export interface FullBackupData {
     roomPlates?: any[];      // 房间门牌（情景→语义固化层）
     digestReports?: any[];   // 消化日志（每角色最近 30 条）
     memoryPalaceHighWaterMarks?: Record<string, number>; // charId → lastProcessedMsgId
+    memoryPalaceProgress?: Record<string, string>; // 每角色的消化进度和最近召回回执
     memoryPalaceFlags?: Record<string, string>; // mp_personality_tried_* / mp_first_archive_notice_* 等 UI 标记
     cloudBackupConfig?: CloudBackupConfig;
     remoteVectorConfig?: { enabled: boolean; supabaseUrl: string; supabaseAnonKey: string; initialized: boolean };

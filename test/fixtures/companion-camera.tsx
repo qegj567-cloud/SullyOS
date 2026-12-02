@@ -65,6 +65,7 @@ navigator.mediaDevices.getUserMedia = async constraints => {
   return stream;
 };
 const observer: typeof observeCompanionVideo = async (clip, _api, _id, _name, signal) => {
+  if (!('blob' in clip)) throw new Error('浏览器样片应直接录制为 MP4');
   const video = document.createElement('video'), url = URL.createObjectURL(clip.blob);
   video.muted = true; video.src = url;
   try {

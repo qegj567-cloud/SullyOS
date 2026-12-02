@@ -12,7 +12,7 @@ import { executeLifeDirectives } from './lifeRecords';
 import { contractTimestamp, deviceContractMinute, deviceContractTimeZone } from './contractAppointments';
 import { getLocalDateKey, parseLocalDateKey } from './localDate';
 import { extractContractDirectives } from './contractDirective';
-import { trackDiaryEvent, trackEvent } from './analytics';
+import { trackDiaryEvent } from './analytics';
 import { notifyTimeContractChanged } from './timeContract';
 import { createLocalId } from './localId';
 import { wallClockToTimestamp } from './timezone';

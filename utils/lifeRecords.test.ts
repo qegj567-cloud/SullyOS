@@ -494,3 +494,28 @@ describe('饮食、饮水与睡眠扩展（关注指标白名单 & 代记）', (
         }
     });
 });
+
+it('never injects private or ambiguous same-name tracker values', async () => {
+    const settings = await DB.getLifeRecordSettings();
+    const rows = ['public', 'private', 'legacy'].map(id => ({
+        id: 'scope-' + id, module: 'custom' as const, kind: 'choice', date: lifeToday(), timestamp: 1,
+        payload: {name:'同名便签', value:id + '-value', ...(id === 'legacy' ? {} : {trackerId:id})},
+        reviewStatus: 'confirmed' as const, recordedBy:'user',
+    }));
+    try {
+        await DB.saveLifeRecordSettings({id:'main',customTrackers:[
+            {id:'public',name:'同名便签',kind:'choice',injectToChar:true},
+            {id:'private',name:'同名便签',kind:'choice',injectToChar:false},
+        ]});
+        await DB.saveLifeRecords(rows);
+        for (const forFirePack of [false,true]) {
+            const text = await buildLifeRecordInjection(mkChar(),'用户',{forFirePack});
+            expect(text).toContain('public-value');
+            expect(text).not.toContain('private-value');
+            expect(text).not.toContain('legacy-value');
+        }
+    } finally {
+        for (const row of rows) await DB.deleteLifeRecord(row.id);
+        await DB.saveLifeRecordSettings(settings || {id:'main'});
+    }
+});

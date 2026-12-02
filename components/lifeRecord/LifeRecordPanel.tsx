@@ -518,7 +518,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
 
     // ─── 生理期 ───
     const periodStatus = useMemo(() => computePeriodStatus(records, settings, recordDate), [records, settings, recordDate]);
-    const editingBoundaries = dayBoundaries(periodBackfillDay || recordDate);
+    const editingBoundaries = periodBackfillDay ? dayBoundaries(periodBackfillDay) : [];
     function dayBoundaries(date: string) {
         return effectiveRecords.filter(r => r.module === 'period' && r.date === date);
     }
@@ -533,10 +533,13 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         const label = kind === 'start' ? '开始' : kind === 'end' ? '结束' : '清除';
         periodBusy.current = true;
         try {
+            const previousStart = kind === 'end' && effectiveRecords.some(r => r.module === 'period' && r.kind === 'start'
+                && (r.date < date || (append && r.date === date)));
+            const endNote = kind === 'end' && !previousStart ? '此前没有开始记录，只会保存结束日期。' : '';
             const ok = await requestConfirm({
                 title: kind === 'clear' ? '清除当日生理期记录？' : '确认生理期日期',
                 message: kind === 'clear' ? `清除 ${date} 的生理期开始和结束记录？`
-                    : `${date} · ${!append && existing.length ? '将当天已有节点更正为' : '记录生理期'}${label}。`,
+                    : `${date} · ${!append && existing.length ? '将当天已有节点更正为' : '记录生理期'}${label}。${endNote}`,
                 confirmText: kind === 'clear' ? '确认清除' : '确认保存',
                 ...(kind === 'clear' ? { variant: 'danger' as const } : {}),
             });
@@ -740,7 +743,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         }
         if (!entries.length) throw new Error('请至少填写一项运动或睡眠数据');
         await DB.saveLifeRecords(entries);
-        setRecords(current => [...entries.reverse(), ...current]);
+        setRecords(current => [...entries, ...current]);
         dirty();
         trackDiaryEvent('导入手环健康截图');
         setRecordDate(targetDate);
@@ -1692,15 +1695,13 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     >
                                         {recordDateLabel} · 记录{periodStatus.inPeriod ? '结束' : '开始'}
                                     </button>
-                                    {(
-                                        <button
+                                    <button
                                             type="button"
                                             onClick={() => setPeriodBackfillDay(recordDate)}
                                             className="px-4 py-2.5 text-xs font-bold lf-btn-brass"
                                         >
                                             更正生理期记录
-                                        </button>
-                                    )}
+                                    </button>
                                 </div>
                             </div>
 

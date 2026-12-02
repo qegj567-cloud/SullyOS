@@ -15,6 +15,12 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
+    const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
+    expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))
+        .toEqual(["trackEvent('取消正在打包的本地备份')"]);
+});
+
 /** 当前模拟的原生平台。null 是普通浏览器。 */
 const native = vi.hoisted(() => ({ platform: null as null | 'ios' | 'android' }));
 vi.mock('@capacitor/core', () => ({
@@ -136,6 +142,20 @@ async function loadModule(configured: boolean, slot: Slot = 'data-scale') {
         dice.mockRestore();
     }
 }
+
+it('keeps diary and contract activity off the shared canary Umami site', async () => {
+    vi.doMock('./releaseChannel', async importOriginal => ({ ...await importOriginal<typeof import('./releaseChannel')>(), RELEASE_CHANNEL:'canary' }));
+    try {
+        installFakeDom({withUmami:true});
+        const analytics = await loadModule(true, 'contracts');
+        analytics.trackDiaryEvent('记录生活条目', {module:'period'});
+        analytics.trackDiaryEvent('打开时光契约');
+        expect(analytics.shouldReportSnapshot('contracts')).toBe(false);
+        expect(tracked).toEqual([]);
+        analytics.trackEvent('其他应用');
+        expect(tracked).toHaveLength(1);
+    } finally { vi.doUnmock('./releaseChannel'); }
+});
 
 beforeEach(() => {
     localStorage.clear();

@@ -104,7 +104,7 @@ describe('私聊与记忆中的时光契约',()=>{
         const task:Task = {...capsule('todo-range'),pactKind:'personal',supervisorId:'',startDate:addLocalDays(today,-1),deadline:addLocalDays(today,1),title:'画稿',timeSlot:'晚上'};
         await DB.saveTask(task);
         await DB.saveTask({...task,id:'done',title:'已经做完',isCompleted:true});
-        const char = {id:'reader',lifeRecordEnabled:true,lifeRecordExpenseEnabled:false,lifeRecordPeriodEnabled:false,lifeRecordMedEnabled:false,lifeRecordExerciseEnabled:false} as CharacterProfile;
+        const char = {id:'reader',lifeRecordEnabled:true,lifeRecordWaterEnabled:false,lifeRecordSleepEnabled:false,lifeRecordDietEnabled:false,lifeRecordCustomEnabled:false,lifeRecordExpenseEnabled:false,lifeRecordPeriodEnabled:false,lifeRecordMedEnabled:false,lifeRecordExerciseEnabled:false} as CharacterProfile;
         const summary = ()=>buildLifeRecordInjection(char,'我',{forFirePack:false});
         expect(await summary()).toContain('今日用户待办：晚上 画稿（预计');
         expect(await summary()).not.toContain('已经做完');

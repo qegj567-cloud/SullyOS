@@ -152,6 +152,12 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         指定角色设置: char ? {
             生活记录总开关: char.lifeRecordEnabled === true,
             待办分项开关: char.lifeRecordTodoEnabled !== false,
+            生活记录分项开关: {
+                饮食: char.lifeRecordDietEnabled !== false, 饮水: char.lifeRecordWaterEnabled !== false,
+                睡眠: char.lifeRecordSleepEnabled !== false, 锻炼: char.lifeRecordExerciseEnabled !== false,
+                生理期: char.lifeRecordPeriodEnabled !== false, 药盒: char.lifeRecordMedEnabled !== false,
+                记账: char.lifeRecordExpenseEnabled !== false, 自定义: char.lifeRecordCustomEnabled !== false,
+            },
             对话来源: char.dialogueApi ? '角色独立 API' : '跟随全局',
             对话配置: { ...endpointFields(chatApi), 接口: llmApiType(chatApi), 流式: !!chatApi.stream, 输出上限: dialogueMaxTokens(chatApi) },
             记忆宫殿: !!char.memoryPalaceEnabled, 全自动记忆开关: !!char.autoArchiveEnabled,

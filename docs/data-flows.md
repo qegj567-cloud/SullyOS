@@ -287,6 +287,7 @@ iOS 包：保留，包括一键部署。WKWebView 没有 Web Push，推送走 AP
 |---|---|---|---|
 | 模型 API（OpenAI 兼容或 Anthropic） | 所有对话与生成 | 聊天内容、角色设定、世界书、记忆、图片；Key 在请求头 | `hooks/useChatAI.ts:361`，`utils/anthropicApi.ts:223-245` |
 | Embedding、Rerank | 记忆宫殿 | 记忆文本、Key | `utils/memoryPalace/embedding.ts:138-145`，`rerank.ts:54` |
+| 同行视频 API | 摄像头片段理解 | 向配置的服务商发送无声 MP4 和观察提示，Key 放在请求头。安卓 MiniMax 必要时在 App 私有缓存里将 WebM 转成 MP4；转换插件只处理片段，不接收 Key 或地址。 | `utils/companion/vision.ts`，`utils/companion/androidVideo.ts` |
 | Supabase | 远程向量库 | 记忆向量与 id、anon key | `utils/memoryPalace/supabaseVector.ts:20-32` |
 | WebDAV、GitHub | 云备份 | 整份备份（含主动消息后端连接）、凭据 | `utils/webdavClient.ts`，`utils/githubClient.ts` |
 | 本机程序（`localhost:6677`、`localhost:3001`、QQ 桥） | 外置大脑、工具箱、QQ 桥 | QQ 桥会把聊天内容发给本机 NapCat | `utils/brainAgent.ts:38`，`utils/toolbox.ts:3`，`apps/QQBridge.tsx:60` |

@@ -439,6 +439,7 @@ it('uses the stored domestic key for real camera observations and switches an ex
   await render({ minimaxApiKey: 'rotated-key', companionVideoApi: switched });
   expect(first.signal.aborted).toBe(true);
   const next = currentLoop();
+  expect(vi.mocked(createCompanionClipRecorder).mock.calls.at(-1)?.[2]).toBe(true);
   await act(async () => { await next.observe(clip); });
   expect(observe).toHaveBeenLastCalledWith(clip, { ...DEFAULT_COMPANION_VIDEO, apiKey: 'rotated-key' }, 'c', '同行伙伴', next.signal, expect.anything(), expect.any(Function));
   await render({ minimaxRegion: 'overseas', minimaxApiKey: 'overseas-key', companionVideoApi: switched });
@@ -466,7 +467,7 @@ it('keeps the same live preview through recording, analysis failure and retry; c
   expect(scene.querySelector('.companion-foreground')).toBe(characterLayer);
   expect(characterLayer.style.transform).toBe(placement);
   expect(video.srcObject).toBe(stream); expect(video.classList.contains('is-on')).toBe(true);
-  expect(createCompanionClipRecorder).toHaveBeenCalledWith(stream, expect.any(AbortSignal));
+  expect(createCompanionClipRecorder).toHaveBeenCalledWith(stream, expect.any(AbortSignal), false);
   const loop = vi.mocked(startCompanionVideoLoop).mock.calls.at(-1)![0];
   expect(scene.querySelector('.companion-call-background')).toBeNull();
   expect(video.nextElementSibling?.querySelector('img')?.getAttribute('src')).toBe('/portrait.png');

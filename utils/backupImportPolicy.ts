@@ -131,6 +131,7 @@ export function createImportProgressMarker(source: string, storage: Pick<Storage
         } catch { /* ignore */ }
     };
     return {
+        get writingStarted() { return startedAt !== null; },
         beginWrite: (phase = 'database') => {
             if (startedAt !== null) return;
             startedAt = Date.now();

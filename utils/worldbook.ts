@@ -10,6 +10,10 @@ import { isWorldbookSceneAllowed, sanitizeWorldbookScenes, type WorldbookSceneId
 
 export type WorldbookLike = Worldbook | MountedWorldbook;
 
+export function worldbookSwitchesDiffer(entry: MountedWorldbook, book?: WorldbookLike): boolean {
+    return !!book && (!!book.bookDisabled !== !!entry.bookDisabled || !!book.disable !== !!entry.disable);
+}
+
 export interface WorldbookScanMessage {
     role?: string;
     content: unknown;

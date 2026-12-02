@@ -69,16 +69,17 @@ try {
     await view('calendar');
     await button('待办').click();
     await page.locator('[data-calendar-list]').getByText('还图书馆的书').click();
-    await page.getByRole('heading',{name:'我的待办'}).waitFor();
+    await page.getByRole('heading',{name:'我的区间待办'}).waitFor();
+    await button('新建待办').click();
     await page.getByLabel('我的待办名称').fill('个人清单验收');
-    await button('添加').click();
+    await button('✦ 记入待办').click();
     const todo = page.getByRole('checkbox',{name:'个人清单验收'});
-    await todo.click();
+    await todo.first().click();
     await page.getByText('已完成 · 1',{exact:true}).click();
-    assert.equal(await todo.isChecked(),true);
-    await todo.click();
+    assert.equal(await todo.first().isChecked(),true);
+    await todo.first().click();
     await page.getByText('已完成 · 0',{exact:true}).waitFor();
-    assert.equal(await todo.isChecked(),false);
+    assert.equal(await todo.first().isChecked(),false);
     await view('calendar');
     for (const [setting,role] of [['跟随当前聊天角色','艾文'],['凯安','凯安'],['全部日程与待办','']]) {
         await button('月历范围设置').click();

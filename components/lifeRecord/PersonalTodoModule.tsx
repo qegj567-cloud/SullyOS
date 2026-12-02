@@ -111,8 +111,10 @@ export default function PersonalTodoModule({ day, onSelectDay }: { day: string; 
             >
                 <button
                     type="button"
-                    disabled={saving}
-                    disabled={day > today}
+                    role="checkbox"
+                    aria-label={task.title}
+                    aria-checked={task.isCompleted}
+                    disabled={saving || day > today}
                     onClick={() => void write('update', { ...task, isCompleted: !task.isCompleted, completedAt: task.isCompleted ? undefined : Date.now() }, task)}
                     className="flex items-start gap-2.5 flex-1 min-w-0 text-left pt-0.5"
                 >
