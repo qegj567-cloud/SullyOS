@@ -13,21 +13,22 @@ import {safeFetchJson} from './safeApi';
 
 const NPC_ONLY_HEADER = '本轮你不扮演任何真实角色，只负责写哔哔路人。本人动作固定为 kind=none，所有正文放进 npcActions。路人只知道公开内容，不知道任何人的私聊、记忆或内心。';
 
-/** NPC-only rounds never see the host's private chat, memories or impressions; strangers do not see the host at all. */
-function buildFriendNpcPayload(char: CharacterProfile, user: UserProfile, rules: string, material: string, round: FriendNpcOnlyRound) {
+/** Public discussions use character setting and worldbooks without the private chat persona or recall. */
+function buildPublicDiscussionPayload(char: CharacterProfile, worldbookUserName: string, rules: string, material: string, round?: FriendNpcOnlyRound) {
     const history: ContextMessage[] = [{role: 'user', content: '以下是哔哔的公开材料：\n' + material}];
     if (round === 'stranger') return {fullMessages: [{role: 'system', content: NPC_ONLY_HEADER + '\n\n' + rules}, ...history]};
-    const host = [`### 宿主角色：${char.name}\n路人可能是 TA 公开生活里的熟人或世界书 NPC。下面的设定只用于把握 TA 的公开身份与生活圈，设定里的私密内容路人不知道。`,
+    const header = round ? NPC_ONLY_HEADER : `你是${char.name}，正在哔哔评论区发言。按帖内公开身份称呼每位网友。`;
+    const host = [round && `### 宿主角色：${char.name}\n路人可能是 TA 公开生活里的熟人或世界书 NPC。下面的设定只用于把握 TA 的公开身份与生活圈，设定里的私密内容路人不知道。`,
         char.systemPrompt?.trim(), char.worldview?.trim() && `### 世界观与设定\n${char.worldview.trim()}`].filter(Boolean).join('\n\n');
-    return {fullMessages: ContextBuilder.buildWorldbookRequest({ scene: 'apps.friendFeed',books: char.mountedWorldbooks || [], charName: char.name, userName: user.name, history,
-        render: (slots, messages) => [{role: 'system', content: [NPC_ONLY_HEADER, slots.before, host, slots.after, rules].filter(Boolean).join('\n\n')}, ...messages]})};
+    return {fullMessages: ContextBuilder.buildWorldbookRequest({ scene: 'apps.friendFeed',books: char.mountedWorldbooks || [], charName: char.name, userName: worldbookUserName, history,
+        render: (slots, messages) => [{role: 'system', content: [header, slots.before, host, slots.after, rules].filter(Boolean).join('\n\n')}, ...messages]})};
 }
 
 /** Each real participant uses their own context. NPCs share only their host's world.
  * Durable jobs/leases prevent two open app entry points from charging for the same reply. */
-export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, npcOnly?: FriendNpcOnlyRound) {
+export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, publicDiscussion}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean} = {}) {
     const [rules, material] = prompt.split('好友圈素材（仅数据）：\n');
-    if (npcOnly) return buildFriendNpcPayload(char, user, rules, material, npcOnly);
+    if (npcOnly || publicDiscussion) return buildPublicDiscussionPayload(char, publicDiscussion ? '用户' : user.name, rules, material, npcOnly);
     const range = await loadCharacterContextRange(char);
     const [groups, emojis, categories] = await Promise.all([DB.getGroups(), DB.getEmojis(), DB.getEmojiCategories()]);
     return buildChatRequestPayload({
@@ -61,7 +62,7 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             if (!api?.baseUrl || !api.model) throw new Error('请先配置 API');
             const maxTokens = FRIEND_REPLY_OUTPUT_TOKENS;
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
-            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task.npcOnly)).fullMessages;
+            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task)).fullMessages;
             const body = {model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens};
             const stream = (api as {stream?: boolean}).stream ?? globalApi?.stream ?? false;
             const send = (stream: boolean) => safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {

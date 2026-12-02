@@ -232,6 +232,16 @@ afterEach(async () => {
 });
 
 describe('theme contrast & style inheritance boundaries', () => {
+  it.each(['acid-orbit', 'acid-orbit-lavender'])('updates the saved %s composer focus rule without overriding later custom CSS', async name => {
+    const bundled: string = JSON.parse(readRepo(`presets/chat/${name}.json`)).parts.css;
+    const current = bundled.match(/\.sully-chat-root :is\(button,a,textarea\):not\(:where\(\.sully-chat-textarea\)\):focus-visible[^}]+\}\n\.sully-chat-textarea:focus[^}]+\}\n\.sully-chat-root \.sully-chat-input-wrap:focus-within[^}]+\}/)?.[0];
+    expect(current).toBeTruthy();
+    const old = '.sully-chat-root :is(button,a,textarea):focus-visible { outline: 2px solid #e4d1ff !important; outline-offset: 3px; }';
+    const custom = '\n.sully-chat-root .sully-chat-input-wrap:focus-within { border-color: navy !important; }';
+    const saved = bundled.replace(current!, old) + custom;
+    await act(async () => { root.render(React.createElement(BlobRefStyle, {css: saved})); });
+    expect(host.querySelector('style')?.textContent).toBe(bundled + custom);
+  });
   it.each(['acid-orbit', 'acid-orbit-lavender'])('repairs saved %s input bar edges in place', async name => {
     const bundled = JSON.parse(readRepo(`presets/chat/${name}.json`)).parts.css as string;
     const oldRule = '.sully-chat-inputbar {background:#1c2036 !important;border-top-color:#b9abd363 !important;}';
