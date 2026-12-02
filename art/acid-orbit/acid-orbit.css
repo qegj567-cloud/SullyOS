@@ -203,7 +203,9 @@
 .sully-chat-panel .sully-chat-bubble-danger { background: #dc2626 !important; color: #ffffff !important; border-color: #f87171 !important; }
 .sully-chat-panel .sully-chat-page-dot { background: #d3c3ff40 !important; border: 0 !important; padding: 0 !important; }
 .sully-chat-panel .sully-chat-page-dot[data-active="true"] { background: #dccbff !important; }
-.sully-chat-root :is(button,a,textarea):focus-visible { outline: 2px solid #e4d1ff !important; outline-offset: 3px; }
+.sully-chat-root :is(button,a,textarea):not(:where(.sully-chat-textarea)):focus-visible { outline: 2px solid #e4d1ff !important; outline-offset: 3px; }
+.sully-chat-textarea:focus { outline: none; }
+.sully-chat-root .sully-chat-input-wrap:focus-within { border-color: currentColor !important; }
 .sully-chat-send-button, .sully-chat-actions-button, .sully-chat-transfer-card { transition: transform .18s ease, box-shadow .18s ease !important; }
 @media (hover:hover) {
   .sully-chat-send-button:hover, .sully-chat-actions-button:hover { transform: translateY(-2px); }

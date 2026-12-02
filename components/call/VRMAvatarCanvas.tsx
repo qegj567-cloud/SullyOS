@@ -229,12 +229,14 @@ const VRMAvatarCanvas: React.FC<VRMAvatarCanvasProps> = ({
       });
     };
 
-    const hemi = new THREE.HemisphereLight(0xe8edff, 0x17101e, 2.35);
+    // MToon adds each directional light even on the shaded side. Keep the rim
+    // subtle so pale skin and blush retain their original texture contrast.
+    const hemi = new THREE.HemisphereLight(0xf5f7ff, 0xd2cbc6, 0.95);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffe9dc, 3.1);
+    const key = new THREE.DirectionalLight(0xfffaf5, 2.25);
     key.position.set(1.7, 2.8, 2.6);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x8297ff, 2.4);
+    const rim = new THREE.DirectionalLight(0xe3ebff, 0.3);
     rim.position.set(-2.2, 1.8, -1.5);
     scene.add(rim);
 

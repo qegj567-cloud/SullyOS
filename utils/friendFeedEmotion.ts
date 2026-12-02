@@ -85,7 +85,7 @@ export async function prepareFriendFeedEmotionTask(
     refreshKind?: FriendRefreshKind,
     commentPostId?: string,
     userDisclosure?:FriendUserDisclosure,
-): Promise<{id: string; prompt: string; npcOnly?: FriendNpcOnlyRound} | undefined> {
+): Promise<{id: string; prompt: string; npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean} | undefined> {
     if (forceJobId && source !== 'immediate') return;
     if (!forceJobId && source === 'emotion' && random() >= FRIEND_FEED_BROWSE_PROBABILITY) return;
     // Only the selected character's readable candidates may be hydrated. No extra LLM request.
@@ -140,6 +140,13 @@ export async function prepareFriendFeedEmotionTask(
         const identityStamp=friendGraphStamp(feed);
         const identityEvidence=friendIdentityEvidence(feed,charId,characters,userName,candidates,source==='main'?userDisclosure:undefined);
         const publicCandidates=candidates.map(p=>projectFriendPost(feed,charId,p));
+        // Decide locally. The model must not receive a flag that identifies the owner of an alias.
+        const publicDiscussion = (source === 'immediate' || source === 'comments') && candidates.some(post =>
+            [post, ...post.comments].some(author => {
+                if (author.authorId !== 'user') return false;
+                const account = friendAccountRef(feed, author);
+                return !account || !knowsFriendAccount(feed, charId, account);
+            }));
         const published = socialReadingClock(resolveCharTimeZone(char));
         const publicComments=(p:typeof candidates[number])=>friendLocalComments(projectFriendPost(feed,charId,p)).map((c,i)=>({...c,publishedAt:published(p.comments[i].createdAt),identity:friendKnownIdentity(feed,charId,p.comments[i],characters,userName)}));
         const identity=(p:typeof candidates[number])=>friendKnownIdentity(feed,charId,p,characters,userName);
@@ -187,7 +194,7 @@ export async function prepareFriendFeedEmotionTask(
             +identityRecall+friendRecognitionPrompt(feed,characters,userName,identityEvidence)
             +'\n有确切新认识，在正常回复末尾输出 [[FRIEND_FEED_REPLY:'+JSON.stringify({requestId:id,kind:'none',learnIdentities:[{accountId:'材料中的账号 ID',personName:'用户明确说的人名',evidenceId:'材料中的证据 ID',quote:'确认身份的原话'}]})+']]。没有确切说明就省略。整段 JSON 模式将该对象放顶层 friendFeedAction；SAR 放 CHAR_TRUE。'};
         const npcOnly:FriendNpcOnlyRound|undefined=manual?(refreshKind==='self'?undefined:refreshKind):job?.replySelf===false?'related':undefined;
-        if(source==='comments')return {id,npcOnly,prompt:[
+        if(source==='comments')return {id,npcOnly,publicDiscussion,prompt:[
             '这条动态的评论区已刷新。本轮仅一次请求，角色与内容类型已抽取，不再抽签。不评估情绪、不回复私聊、不发新帖、不转发、不关注。',
             accountRules,'互动风格：'+style,actorRules,
             refreshKind==='self'?'只以本人账号评论这条帖子，最多一条 1–2000 字评论；不生成 NPC。':
@@ -225,14 +232,14 @@ export async function prepareFriendFeedEmotionTask(
         const actionExample = {requestId:id,kind:exampleKind,...(exampleKind==='none'?{}:{accountId:'main'}),
             ...(exampleKind==='post'?{text:'填写本人动态正文'}:exampleKind==='comment'?{postId:job?.postId||candidates[0]?.id,comment:'填写本人评论'}:{}),
             npcActions:source==='refresh'?Array.from({length:npcCount},(_,i)=>({kind:'post',name:`第${i+1}位路人的独立网名`,text:`第${i+1}条不同的新动态正文`})) : !npcOnly?[]:job?[{kind:'comment',name:'路人网名',postId:job.postId,text:'填写路人评论'}]:[{kind:'post',name:'路人网名',text:'填写路人动态正文'}]};
-        return {id, npcOnly, prompt: `
+        return {id, npcOnly, publicDiscussion, prompt: `
 
-## 参与哔哔（${source === 'refresh' ? '用户主动刷新，角色与内容类型均已抽取，不要再次抽签' : forceJobId ? '用户选择立刻接话' : '本轮已由程序命中 20%，不要再次抽签'}）
+## 参与哔哔（${source === 'refresh' ? '用户主动刷新，角色与内容类型均已抽取，不要再次抽签' : forceJobId ? '公开评论接话' : '本轮已由程序命中 20%，不要再次抽签'}）
 ${accountRules}
 ${imageCardRules}
 ${actorRules}
 ${source === 'refresh' ? `这是用户主动刷新，不评估情绪。${refreshKind === 'self' ? `本轮目标生成 ${npcCount ? refreshPostCount : 1} 条新动态：本人最多一条，自选账号；另用 npcActions 生成 ${npcCount} 位${extraNpcKind}的帖子。禁用路人或仅启用本人类型时只发本人一条。不评论。` : refreshKind === 'related' ? `本轮目标生成 ${refreshPostCount} 位与你公开生活或职业有关的路人/世界书 NPC 的新帖子，本人 kind=none。` : `本轮目标生成 ${refreshPostCount} 位完全无关的陌生网友新帖子，不认识你、不引用你的私聊或生活，不借用你认识的 NPC。本人 kind=none。`}以上是程序为本轮抽出的具体目标，不再从 2～5 中重新选人数，也不要固定停在两条。先按目标安排不同作者各自的公开日常，再逐项写入数组；不能把几位作者写进同一条正文。确实没有合适内容或会重复旧帖时才少发或返回空动作，不为凑数编造与用户的经历。` : ''}
-${npcOnly ? `本轮只写路人：上面若有「${char.name}」的设定，${npcOnly==='stranger'?'不从 TA 的设定中借用熟人、经历或人物身份':'只用来把握 TA 的公开生活圈'}；你不是 TA，不替 TA 发言。下面最多 5 条动态是路人能看到的公开内容。` : `沿用上面的角色设定、世界书和记忆。你正在以「${char.name}」的身份读最近最多 5 条动态。`}
+${npcOnly ? `本轮只写路人：上面若有「${char.name}」的设定，${npcOnly==='stranger'?'不从 TA 的设定中借用熟人、经历或人物身份':'只用来把握 TA 的公开生活圈'}；你不是 TA，不替 TA 发言。下面最多 5 条动态是路人能看到的公开内容。` : `你正在以「${char.name}」的身份浏览下方公开动态。`}
 用户设置的哔哔互动风格：
 ${style}
 ${circleStyle ? `本圈补充（风格冲突时优先采用本圈偏好）：\n${circleStyle}\n` : ''}

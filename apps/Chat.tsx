@@ -261,7 +261,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // Reply Logic
     const [replyTarget, setReplyTarget] = useState<Message | null>(null);
 
-    const [modalType, setModalType] = useState<'none' | 'transfer' | 'chat-settings' | 'message-options' | 'edit-message' | 'delete-emoji' | 'delete-category' | 'add-category' | 'history-manager' | 'archive-settings' | 'archive-legacy-warning' | 'prompt-editor' | 'category-options' | 'category-visibility' | 'emoji-options' | 'rename-emoji' | 'rename-category' | 'schedule' | 'chrome-css' | 'chrome-sound' | 'memory-vectorize-confirm' | 'memory-vectorize-result'>('none');
+    const [modalType, setModalType] = useState<'none' | 'transfer' | 'chat-settings' | 'message-options' | 'edit-message' | 'delete-emoji' | 'delete-category' | 'add-category' | 'history-manager' | 'memory-line-calibration' | 'archive-settings' | 'archive-legacy-warning' | 'prompt-editor' | 'category-options' | 'category-visibility' | 'emoji-options' | 'rename-emoji' | 'rename-category' | 'schedule' | 'chrome-css' | 'chrome-sound' | 'memory-vectorize-confirm' | 'memory-vectorize-result'>('none');
     // 「聊天装扮」悬浮态：不走全屏 modal——圆气泡挂在聊天上，点开小面板边看真聊天边调。
     const [decorationTab, setDecorationTab] = useState<DecorationTab>('layout');
     // 切换角色时收掉装扮气泡：定制是 per-character 的，避免误改到下一个角色
@@ -276,6 +276,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 按角色判断（含云端在飞的那份）：聊天组件切角色时是复用的，共用一个标记会让下一个角色被跳过。
     const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(activeCharacterId), () => false);
     const [allHistoryMessages, setAllHistoryMessages] = useState<Message[]>([]);
+    const [historyLoadedFor, setHistoryLoadedFor] = useState<string | null>(null);
     const [transferAmt, setTransferAmt] = useState('');
     const [transferNote, setTransferNote] = useState('');
     const [settingsContextLimit, setSettingsContextLimit] = useState(500);
@@ -1311,13 +1312,24 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // Load all messages when history-manager modal opens
     useEffect(() => {
+        let current = true;
+        setHistoryLoadedFor(null);
         if (modalType === 'history-manager' && activeCharacterId) {
             DB.getMessagesByCharId(activeCharacterId, true).then(allMsgs => {
                 // 范围管理必须使用 AI 可能读取的完整私聊序列，不能先按聊天界面显示偏好
                 // 隐掉系统/约会/通话消息，否则「最近 N 条」起点会与真实 prompt 发生偏移。
-                setAllHistoryMessages(allMsgs);
+                if (current) {
+                    setAllHistoryMessages(allMsgs);
+                    setHistoryLoadedFor(activeCharacterId);
+                }
+            }).catch(() => {
+                if (current) {
+                    setAllHistoryMessages([]);
+                    addToast('读取聊天记录失败，请重新打开原文范围。', 'error');
+                }
             });
         }
+        return () => { current = false; };
     }, [modalType, activeCharacterId]);
 
     useEffect(() => {
@@ -4513,6 +4525,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 editingPrompt={editingPrompt} setEditingPrompt={setEditingPrompt} isSummarizing={isSummarizing} archiveProgress={archiveProgress}
                 selectedMessage={selectedMessage} selectedEmoji={selectedEmoji} activeCharacter={char} messages={messages}
                 allHistoryMessages={allHistoryMessages}
+                historyLoaded={historyLoadedFor === char.id}
+                onWaterlineSaved={() => {
+                    markAmsgStateDirty({ char, userProfile, groups, realtimeConfig }, 'invalidate');
+                    if (activeCharIdRef.current !== char.id) return;
+                    setModalType('chat-settings');
+                    addToast('水位线已校准，后续整理从选中消息的下一条开始。', 'success');
+                }}
                 contextRangeSnapshot={historyContextRange}
 
                 newCategoryName={newCategoryName} setNewCategoryName={setNewCategoryName} onAddCategory={handleAddCategory}
