@@ -1,0 +1,145 @@
+diff --git a/components/settings/CanaryChannelControl.tsx b/components/settings/CanaryChannelControl.tsx
+index bcfc2c43..8e7b10c6 100644
+--- a/components/settings/CanaryChannelControl.tsx
++++ b/components/settings/CanaryChannelControl.tsx
+@@ -6,6 +6,7 @@ import { trackEvent } from '../../utils/analytics';
+ import { CANARY_NAMES, CanaryBird } from '../CanaryBird';
+ import {
+   RELEASE_CHANNEL,
++  BUNDLED_ANDROID_CHANNELS,
+   describeCanaryJoinBlocker,
+   readCanaryDotHidden,
+   writeCanaryDotHidden,
+@@ -102,7 +103,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) =>
+     const leave = async () => {
+         const confirmed = await requestConfirm({
+             title: '回到正式版',
+-            message: '会切回正式版并刷新页面。开着主动消息 2.0 的话，Worker 也会一起换回正式版。',
++            message: '切回后，聊天和设置会接着现在的进度，不会回到加入金丝雀之前。如果开着主动消息 2.0，也会尝试把 Worker 切回正式版。',
+             confirmText: '回到正式版',
+             variant: 'info',
+         });
+@@ -128,14 +129,19 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) =>
+         setBusy(true);
+         setNote(null);
+         try {
+-            const blocker = describeCanaryJoinBlocker(await loadCanaryJoinContext());
++            const context = await loadCanaryJoinContext();
++            const blocker = describeCanaryJoinBlocker(context);
+             if (blocker) { setNote(blocker); return; }
+             const confirmed = await requestConfirm({
+-                title: '加入 canary',
+-                message: 'canary 类似测试版。通常情况下加入不会导致数据损坏，但仍然推荐勤备份。此版本能给我们对新功能的开发带来更宝贵的真实测试反馈。开着主动消息 2.0 的话，Worker 会先换成 canary 版本。',
+-                confirmText: '加入',
+-                variant: 'warning',
+-                confirmDelaySeconds: 3,
++                title: '想先试试金丝雀的新功能吗？',
++                message: <>
++                    <p>两个版本共用同一份聊天和设置，不用重新导入。以后切回正式版，也会从那时的进度接着用。</p>
++                    {context.amsg && <p>你已启用主动消息 2.0，对应的 Worker 也会一起切换。</p>}
++                    <p>顺便提醒：无论用哪个版本，日常操作都可能遇到意外，重要的聊天记得定期备份。</p>
++                </>,
++                cancelText: '先不切换',
++                confirmText: '切换到金丝雀',
++                variant: 'info',
+             });
+             if (!confirmed) return;
+             setGlowing(true);
+@@ -150,7 +156,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) =>
+         }
+     };
+ 
+-    if (!inCanary && (!unlocked || Capacitor.isNativePlatform())) return null;
++    if (!inCanary && (!unlocked || (Capacitor.isNativePlatform() && !BUNDLED_ANDROID_CHANNELS))) return null;
+ 
+     const tab = (channel: 'stable' | 'canary', label: React.ReactNode) => {
+         const active = (channel === 'canary') === inCanary;
+diff --git a/public/release-channel-gate.js b/public/release-channel-gate.js
+index 9e3c430a..32372815 100644
+--- a/public/release-channel-gate.js
++++ b/public/release-channel-gate.js
+@@ -43,7 +43,8 @@
+       return;
+     }
+     localStorage.setItem(ATTEMPTS, String(attempts + 1));
+-    go(PREFIX + url.pathname);
++    // Capacitor serves the stable SPA for bare directory paths.
++    go(host === 'localhost' ? '/canary/index.html' : PREFIX + url.pathname);
+   } catch (_) {
+     // localStorage 不可用就留在当前版本。
+   }
+diff --git a/utils/releaseChannel.ts b/utils/releaseChannel.ts
+index 6038ecf0..fc50efec 100644
+--- a/utils/releaseChannel.ts
++++ b/utils/releaseChannel.ts
+@@ -6,6 +6,7 @@
+  */
+ 
+ export type ReleaseChannel = 'stable' | 'canary';
++export const BUNDLED_ANDROID_CHANNELS = typeof __BUNDLED_ANDROID_CHANNELS__ !== 'undefined' && __BUNDLED_ANDROID_CHANNELS__;
+ 
+ /** 这一份前端是哪个通道，构建时由 RELEASE_CHANNEL 决定。测试环境没有注入，按正式版算。 */
+ export const RELEASE_CHANNEL: ReleaseChannel =
+@@ -133,8 +134,9 @@ export interface CanaryJoinContext {
+ 
+ /** 为什么不能加入；能加入返回 null。文案直接显示在按钮下面。 */
+ export const describeCanaryJoinBlocker = (context: CanaryJoinContext): string | null => {
+-  if (context.native) return 'canary 只提供网页版。';
+-  if (context.hostname !== CANARY_HOST) return `canary 只在 ${CANARY_HOST} 上提供，这里的数据去不了那边。`;
++  if (context.native) {
++    if (!BUNDLED_ANDROID_CHANNELS || context.hostname !== 'localhost') return 'canary 只提供网页版。';
++  } else if (context.hostname !== CANARY_HOST) return `canary 只在 ${CANARY_HOST} 上提供，这里的数据去不了那边。`;
+   if (context.amsg) {
+     if (!context.amsg.selfUpdateSupported) return '主动消息 2.0 的 Worker 没有开启自动更新，换不成 canary 版本。';
+     if (!context.amsg.workerChannel) return '主动消息 2.0 的 Worker 版本太旧，先更新 Worker。';
+diff --git a/utils/releaseChannelSwitch.ts b/utils/releaseChannelSwitch.ts
+index 41c7eabc..27e69116 100644
+--- a/utils/releaseChannelSwitch.ts
++++ b/utils/releaseChannelSwitch.ts
+@@ -10,6 +10,7 @@ import { ActiveMsgStore } from './activeMsgStore';
+ import { isAmsg2WorkerActive } from './amsgGlobalGate';
+ import {
+   channelHomeUrl,
++  BUNDLED_ANDROID_CHANNELS,
+   describeCanaryJoinBlocker,
+   writeChosenChannel,
+   type CanaryJoinContext,
+@@ -41,7 +42,7 @@ export type ChannelSwitchResult = { ok: true } | { ok: false; message: string };
+ 
+ const goTo = (channel: ReleaseChannel): void => {
+   writeChosenChannel(channel);
+-  globalThis.location.replace(channelHomeUrl(channel));
++  globalThis.location.replace(BUNDLED_ANDROID_CHANNELS ? '/' : channelHomeUrl(channel));
+ };
+ 
+ /**
+diff --git a/vite-env.d.ts b/vite-env.d.ts
+index 723c4bf6..1549e987 100644
+--- a/vite-env.d.ts
++++ b/vite-env.d.ts
+@@ -6,3 +6,4 @@ declare const __BUILD_TIME__: string;
+ declare const __BUILD_BADGE_VISIBLE__: boolean;
+ declare const __APP_BUILD_ID__: string;
+ declare const __RELEASE_CHANNEL__: 'stable' | 'canary';
++declare const __BUNDLED_ANDROID_CHANNELS__: boolean;
+diff --git a/vite.config.ts b/vite.config.ts
+index 4ebe814c..8c5fbd2e 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -94,7 +94,7 @@ export default defineConfig({
+   },
+   plugins: [
+     homeResourcePacksPlugin(),
+-    startupRecoveryPlugin(appBuildId, releaseChannel, CANARY_HOST),
++    startupRecoveryPlugin(appBuildId, releaseChannel, process.env.SULLY_ANDROID_DUAL_CHANNEL === '1' ? 'localhost' : CANARY_HOST),
+     pageBuildMetadataPlugin({ buildId: appBuildId, branch: gitInfo.branch, commit: gitInfo.commit, time: buildTime }),
+     react(),
+     staticCachePlugin({ buildId: appBuildId, appVersion: releaseUpdateVersion(APP_VERSION_TAG, releaseChannel, appBuildId) }),
+@@ -110,6 +110,7 @@ export default defineConfig({
+     // Keep feature gating compile-time; only descriptive release metadata moves to HTML.
+     __BUILD_BADGE_VISIBLE__: JSON.stringify(showBuildBadge),
+     __RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
++    __BUNDLED_ANDROID_CHANNELS__: JSON.stringify(process.env.SULLY_ANDROID_DUAL_CHANNEL === '1'),
+   },
+   // GitHub Pages 发布时使用相对路径，避免仓库子路径导致资源 404
+   base: releaseChannel === 'canary' ? CANARY_BASE : process.env.GITHUB_PAGES ? './' : '/',
