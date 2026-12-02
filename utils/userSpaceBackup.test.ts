@@ -750,9 +750,15 @@ it('restores diary facts and routine photos while preserving later edits during 
     const routine = {id:'stretch', title:'拉伸', moves:[{id:'arm', name:'抬手', thumbRefs:[photo, other]}]};
     const fact = {id:'dinner', module:'diet', date:'2026-01-01', photoRef:photo, payload:{text:'晚饭'}};
     await commitSpaceRows(db, {workout_routines:[routine], life_records:[fact]});
+    const textOnly = await openBackupZip(await exportUserSpaces('text_only','all'));
     const full = await openBackupZip(await exportUserSpaces('full','current'));
     const media = await openBackupZip(await exportUserSpaces('media_only','current'));
     try {
+        const copies = await importUserSpaces(textOnly, false, {asNewUsers:true});
+        expect(copies).toHaveLength(2);
+        const copy = await openSpaceDB(copies[0].id);
+        expect((await readSpaceStore(copy,'life_records'))[0]).toMatchObject({payload:{text:'晚饭'},photoRef:''});
+        expect((await readSpaceStore(copy,'workout_routines'))[0].moves[0]).toMatchObject({name:'抬手',thumbRefs:['','']});
         await commitSpaceRows(db, {workout_routines:[], life_records:[]}, true);
         await importUserSpaces(full);
         expect((await readSpaceStore(db, 'life_records'))[0]).toMatchObject(fact);
@@ -762,5 +768,5 @@ it('restores diary facts and routine photos while preserving later edits during 
         expect((await readSpaceStore(db, 'workout_routines'))[0].moves).toEqual([
             {id:'arm', name:'改过动作名', thumbRefs:[photo, other], thumbRef:photo}, {id:'new', name:'新动作'},
         ]);
-    } finally { await full.close(); await media.close(); }
+    } finally { await full.close(); await media.close(); await textOnly.close(); }
 });

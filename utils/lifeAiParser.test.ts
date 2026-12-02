@@ -89,13 +89,10 @@ describe('lifeAiParser & videoRoutineExtractor', () => {
         expect(moveTimestamps).toEqual([12, 40]);
 
         expect(MAX_MOVE_THUMBS).toBe(4);
-        expect(getMoveThumbs({ id: 'm0', name: '空图', durationSec: 30 })).toEqual([]);
-        expect(getMoveThumbs({ id: 'm1', name: '旧单图', durationSec: 30, thumbRef: 'blob:1' })).toEqual(['blob:1']);
+        expect(getMoveThumbs({})).toEqual([]);
+        expect(getMoveThumbs({ thumbRef: 'blob:1' })).toEqual(['blob:1']);
         expect(
             getMoveThumbs({
-                id: 'm2',
-                name: '多步参考图',
-                durationSec: 30,
                 thumbRef: 'blob:1',
                 thumbRefs: ['blob:a', 'blob:b', 'blob:c', 'blob:d', 'blob:e'],
             }),
