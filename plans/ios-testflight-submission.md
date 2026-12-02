@@ -24,7 +24,7 @@ App Store Connect 里的 App 名称是「Sully · 糯米机」（商店名称全
 ```
 糯米机是一个装在手机里的虚拟手机：和你自己设定的 AI 角色私聊、打电话、见面、群聊，一起听歌、写日记、布置小屋。角色的回复由你自己配置的 AI 模型服务生成，聊天内容保存在本机。
 
-本测试版仅面向 Discord 社区中经过人工确认的成年用户。
+本测试版仅面向成年用户，首次启动时需确认已满 18 周岁。
 ```
 
 ### What to Test（加构建时填）
@@ -47,7 +47,7 @@ How to review without an API key (Demo Mode):
 4. Demo Mode also works in 电话 (Call), 见面 (Date), 群聊 (Group Chat) and 小小窝 (Room). Demo replies are fixed sentences that explain how to connect a real model. Some other mini apps need a real model and will say so.
 5. To leave Demo Mode, tap 退出演示 (Exit Demo) on the same row.
 
-Distribution: this beta is only distributed to members of our Discord community whom we have manually verified as adults. The in-app "Usage & License" notice refers to that community.
+Distribution: this beta is shared through a public TestFlight link posted in our Discord community. Age is confirmed by the user on first launch (see "Age" above). The in-app "Usage & License" notice refers to that community.
 
 Diagnostics: Settings > 关于 (About) > 调试工具 (Debug Tools) opens a diagnostics panel for troubleshooting (logs and connection switches). It stays open only for the current session.
 
