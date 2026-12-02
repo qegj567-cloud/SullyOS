@@ -597,16 +597,19 @@ export async function safeFetchJson(
         // 调用方自己的 options.signal 仍然有效，两者任一触发就 abort
         let attemptOptions = { ...sendOptions, __sullyApiCallId: requestId } as RequestInit;
         let timeoutHandle: any = null;
+        const callerSignal = options.signal;
+        let forwardAbort: (() => void) | undefined;
         if (timeoutMs > 0) {
             const ac = new AbortController();
             timeoutHandle = setTimeout(() => ac.abort(new Error(`timeout ${timeoutMs}ms`)), timeoutMs);
-            if (options.signal) {
+            if (callerSignal) {
                 // 串联外部 signal：外部 abort 也触发内部
-                if (options.signal.aborted) {
+                if (callerSignal.aborted) {
                     clearTimeout(timeoutHandle);
-                    throw new Error('aborted');
+                    throw callerSignal.reason ?? new DOMException('aborted', 'AbortError');
                 }
-                options.signal.addEventListener('abort', () => ac.abort(), { once: true });
+                forwardAbort = () => ac.abort(callerSignal.reason);
+                callerSignal.addEventListener('abort', forwardAbort, { once: true });
             }
             attemptOptions = { ...attemptOptions, signal: ac.signal };
         }
@@ -712,6 +715,8 @@ export async function safeFetchJson(
                 });
             }
             throw e;
+        } finally {
+            if (forwardAbort) callerSignal?.removeEventListener('abort', forwardAbort);
         }
     }
 
