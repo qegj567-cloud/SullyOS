@@ -1,9 +1,11 @@
 import {beforeEach, expect, it, vi} from 'vitest';
 import {DB} from './db';
-import {ensurePublicFriendFeed, friendPostsForCharacter, mutateFriendFeed, publishFriendPost, readFriendFeed, saveFriendCircle, saveFriendFeedSettings} from './friendFeed';
+import {commentOnFriendPost, ensurePublicFriendFeed, friendPostsForCharacter, mutateFriendFeed, publishFriendPost, readFriendFeed, saveFriendCircle, saveFriendFeedSettings, updateFriendRelation} from './friendFeed';
 import {defaultFriendFeedSettings, resolveFriendFeedSettings} from './friendFeedSettings';
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction} from './friendFeedEmotion';
 import {refreshFriendFeed, weightedFriendPick} from './friendFeedRefresh';
+import {runImmediateFriendReplies} from './friendFeedReplies';
+import {friendAccountRef, knowsFriendAccount} from './friendFeedGraph';
 import {safeFetchJson} from './safeApi';
 import {syncWeibo,syncWeiboHome,readWeiboConnection} from './friendFeedWeibo';
 import type {CharacterProfile, APIConfig, UserProfile} from '../types';
@@ -36,6 +38,31 @@ function response(action: object) {
         return reply({requestId: id, ...action});
     });
 }
+it.each(['immediate', 'refresh', 'recognized'] as const)('uses the observer’s account knowledge in the actual %s comment request', async mode => {
+    await publicSettings({userAccounts: [{id:'private-alt', name:'岛上风', bio:'收集贝壳', purpose:'秘密用途', tags:[]}]});
+    await DB.saveMessage({charId:a.id, role:'user', type:'text', content:'只有私聊才说过的暗号', timestamp:Date.now()});
+    await mutateFriendFeed(feed => {
+        feed.posts.push({id:'beach', circleId:'public', authorId:b.id, authorName:b.name, text:'退潮了',
+            audienceIds:[a.id,b.id], createdAt:1, comments:[{id:'sand',authorId:b.id, authorName:b.name, text:'沙滩上有什么？', createdAt:2}]});
+    });
+    const alias = friendAccountRef(await readFriendFeed(), {authorId:'user', accountId:'private-alt'})!;
+    if (mode === 'recognized') await updateFriendRelation({kind:'known', viewerId:a.id, targetId:alias.id, value:true});
+    const trigger = await commentOnFriendPost('beach', user.name, '看到了小螃蟹', undefined, () => 0, {kind:'local', id:'sand'}, 'private-alt');
+    response({kind:'comment', postId:'beach', comment:'岛上风，螃蟹是什么颜色？', replyToCommentId:trigger});
+    if (mode === 'refresh') await refreshFriendFeed(user, api, undefined, undefined, () => 0, 'beach');
+    else await runImmediateFriendReplies('beach', user, api, undefined, trigger);
+    expect(safeFetchJson).toHaveBeenCalledTimes(1);
+    const request = JSON.parse(vi.mocked(safeFetchJson).mock.calls[0][1]!.body as string);
+    const sent = JSON.stringify(request.messages);
+    for (const expected of ['岛上风','收集贝壳','看到了小螃蟹','只有阿白的设定']) expect(sent).toContain(expected);
+    for (const secret of ['private-alt','秘密用途']) expect(sent).not.toContain(secret);
+    for (const personal of [user.name,'只有私聊才说过的暗号']) expect(sent.includes(personal)).toBe(mode === 'recognized');
+    expect(knowsFriendAccount(await readFriendFeed(), a.id, alias)).toBe(mode === 'recognized');
+    const cards = (await DB.getMessagesByCharId(a.id,true)).filter(m => m.type === 'friend_feed_card');
+    expect(cards).toHaveLength(1);
+    expect(cards[0].content).toContain('岛上风');
+    expect(cards[0].content).not.toContain(user.name);
+});
 it.each(['main','evening'])('publishes a manual refresh when the model echoes its own public %s account ID',async accountId=>{
     await publicSettings({identities:{[a.id]:{nickname:'白桃汽水',tags:[],accounts:[{id:'evening',name:'晚间茶话',purpose:'日常',tags:[]}]}}});
     const feed=await readFriendFeed(),id=feed.accountGraph!.accounts.find(r=>r.ownerId===a.id&&r.accountId===accountId)!.id;

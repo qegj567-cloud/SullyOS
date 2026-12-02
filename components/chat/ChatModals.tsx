@@ -12,6 +12,7 @@ import TranslationStylePicker from './TranslationStylePicker';
 import { DEFAULT_SUBTITLE_SETTINGS, type ChatTranslationStyle, type ChatTranslationMode, type ChatSubtitleSettings } from '../../utils/chatTranslationStyle';
 import SubtitleSettingsDialog from './SubtitleSettingsDialog';
 import SecretNote from './SecretNote';
+import WaterlineCalibrationModal from './WaterlineCalibrationModal';
 import type { ChatInputPreferences } from '../../utils/chatInputPreferences';
 import { isTranslationLangPreset, normalizeTranslationLangLabel, TRANSLATION_LANG_MAX_LENGTH, TRANSLATION_LANG_PRESETS } from '../../utils/translationLang';
 import type { ContextRangeMode, ContextRangeSnapshot } from '../../utils/chatContextRange';
@@ -69,6 +70,8 @@ interface ChatModalsProps {
     activeCharacter: CharacterProfile;
     messages: Message[];
     allHistoryMessages?: Message[];
+    historyLoaded?: boolean;
+    onWaterlineSaved?: () => void;
     contextRangeSnapshot?: ContextRangeSnapshot;
 
     // Handlers
@@ -263,7 +266,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     archivePrompts, selectedPromptId, setSelectedPromptId,
     editingPrompt, setEditingPrompt, isSummarizing, archiveProgress,
     selectedMessage, selectedEmoji, selectedCategory, activeCharacter, messages,
-    allHistoryMessages = [],
+    allHistoryMessages = [], historyLoaded, onWaterlineSaved,
     contextRangeSnapshot,
     onTransfer, onSaveSettings,
     onOpenHistoryCleanup,
@@ -840,6 +843,11 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                 </div>
             </Modal>
 
+            {modalType === 'memory-line-calibration' && isMemoryPalaceEnabled && onWaterlineSaved && (
+                <WaterlineCalibrationModal key={activeCharacter.id} charId={activeCharacter.id} name={activeCharacter.name}
+                    messages={allHistoryMessages} onClose={() => setModalType('history-manager')} onSaved={onWaterlineSaved} />
+            )}
+
             {/* History Manager Modal */}
             <Modal
                 isOpen={modalType === 'history-manager'} title="AI 原文读取范围" onClose={() => { setModalType('none'); setHistoryPage(0); setHistorySearch(''); }}
@@ -850,6 +858,13 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                     <div className="grid gap-2 mb-2">
                         <div className="bg-violet-50 border border-violet-200 rounded-xl p-2.5 text-[11px] text-violet-800 leading-relaxed">
                             <b>紫色 · 记忆宫殿水位线</b>：此前消息已经处理，不会因调整上下文再次向量化。
+                            {isMemoryPalaceEnabled && onWaterlineSaved && <details className="mt-1">
+                                <summary className="cursor-pointer">高级工具</summary>
+                                <button type="button" disabled={!historyLoaded} className="mt-1 py-1 font-bold underline disabled:opacity-40" onClick={() => {
+                                    trackEvent('手动线校准', { 结果: '打开' });
+                                    setModalType('memory-line-calibration');
+                                }}>手动线校准</button>
+                            </details>}
                         </div>
                         <div className="bg-orange-50 border border-orange-200 rounded-xl p-2.5 text-[11px] text-orange-800 leading-relaxed">
                             <b>橙色 · 最大范围起点</b>：由{contextRangeSnapshot?.mode === 'adaptive' ? (activeCharacter.contextFollowsMemoryPalaceHwm ? '记忆水位线' : '全自动记忆') : `拉杆 ${settingsContextLimit} 条`}决定，用户断点不能越过它读取更早内容。

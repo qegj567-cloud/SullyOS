@@ -125,7 +125,7 @@ import {
 import {
     getLocalMemoryPalaceHighWaterMark,
     getReliableMemoryPalaceHighWaterMark,
-    setReliableMemoryPalaceHighWaterMark,
+    advanceProcessedWaterline,
 } from './highWaterMark';
 
 // ─── 轻量 LLM 配置类型 ───────────────────────────────
@@ -2207,7 +2207,7 @@ export async function processNewMessages(
 
             // 边界内只有纯媒体/系统壳时没有内容需要送 LLM，但这些原文本身也无需继续注入。
             if (buffer.length === 0) {
-                await setReliableMemoryPalaceHighWaterMark(charId, targetHighWaterMark);
+                await advanceProcessedWaterline(charId, targetHighWaterMark);
                 onProgress?.('聊天原文边界已同步');
                 return {
                     stored: 0,
@@ -2273,7 +2273,7 @@ export async function processNewMessages(
             const allBatchesSucceeded = core.batches.length > 0 && core.batches.every(batch => batch.ok);
             if (drainBuffer && options.requireAllBatches && allBatchesSucceeded) {
                 // LLM 成功读完但判断没有值得长期保存的记忆，仍可视为完成了本次记忆处理。
-                await setReliableMemoryPalaceHighWaterMark(charId, targetHighWaterMark);
+                await advanceProcessedWaterline(charId, targetHighWaterMark);
                 onProgress?.('记忆整理完成，本段没有新增长期记忆');
                 return {
                     stored: 0,
@@ -2300,7 +2300,7 @@ export async function processNewMessages(
         const storedNodes = (await Promise.all(core.memories.map(memory => MemoryNodeDB.getById(memory.id))))
             .filter((node): node is import('./types').MemoryNode => !!node);
         const autoArchive = buildAutoArchiveFragments(storedNodes, newHighWaterMark, true);
-        await setReliableMemoryPalaceHighWaterMark(charId, newHighWaterMark);
+        await advanceProcessedWaterline(charId, newHighWaterMark);
         console.log(`✅ [Pipeline] 缓冲区处理完成：${core.stored} 条记忆, hwm ${lastProcessedId} → ${newHighWaterMark}`);
         onProgress?.(`记忆整理完成！新增 ${core.stored} 条记忆`);
 
