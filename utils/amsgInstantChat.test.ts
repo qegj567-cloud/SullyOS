@@ -684,18 +684,19 @@ describe('即时对话的图片按哈希外置', () => {
   it('拼装后总量超上限 → 从最老的开始拍平，最新用户消息的图不动', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const posts = mockSequence([accepted]);
-    // 每张都在单张上限以内，三张合起来超过拼装后总量
+    // 每张都在单张上限以内，四张合起来超过拼装后总量
     const kb = Math.floor(BLOB_MAX_KB * 0.9);
-    expect(3 * kb * 1024).toBeGreaterThan(CHAT_ASSEMBLED_BUDGET_BYTES);
+    expect(4 * kb * 1024).toBeGreaterThan(CHAT_ASSEMBLED_BUDGET_BYTES);
     await send([
       imageMessage('user', kb, '很早那张', 'R'),
       imageMessage('assistant', kb, '角色那张', 'S'),
       imageMessage('user', kb, '再一张', 'T'),
+      imageMessage('assistant', kb, '又一张', 'Y'),
       imageMessage('user', 1024, '刚发的', 'U'),
     ]);
     const chat = await chatOf(posts[0].state);
     expect(chat.messages[0].content).toBe('很早那张');
-    expect(chat.messages[3].content[1].image_url.url).toMatch(/^amsgblob:/);
+    expect(chat.messages[4].content[1].image_url.url).toMatch(/^amsgblob:/);
     expect(utf8Bytes(JSON.stringify(chat.messages))).toBeLessThan(2 * MB);
     warn.mockRestore();
   });
