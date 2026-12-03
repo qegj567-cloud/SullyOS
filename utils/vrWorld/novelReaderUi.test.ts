@@ -41,6 +41,30 @@ describe('VRNovelReader · 书内批注编辑与删除交互', () => {
         });
     };
 
+    it.each([
+        ['page', false], ['scroll', false], ['page', true],
+    ] as const)('在 %s 模式（原文预览 %s）逐段缩进，同一片段内的换行不改变批注锚点', async (mode, peek) => {
+        localStorage.setItem('vr_reader_mode', mode);
+        const lines = ['顶格的第一段。', '“带 引号的第二段。”', '原有缩进的第三段。'];
+        const text = lines[0] + '\r\n  ' + lines[1] + '\n\n　　' + lines[2];
+        const stored = { ...novel, segments: [{ idx: 0, chars: text.length, text }] };
+        const ann = buildAnnotation({ novelId: novel.id, segIdx: 0, authorId: 'char_1', authorName: '苏离', content: '这段的批注' });
+        await DB.saveVRAnnotation(ann);
+        try {
+            await act(async () => {
+                root.render(React.createElement(VRNovelReader, { novel: stored, characters, initialSeg: 0, peek, onClose: () => {} }));
+            });
+            await flush();
+            const anchor = container.querySelector('[data-seg="0"]')!;
+            const paragraphs = Array.from(anchor.querySelectorAll<HTMLParagraphElement>('p')).filter(p => p.style.textIndent === '2em');
+            expect(paragraphs.map(p => p.textContent)).toEqual(lines);
+            expect(container.querySelectorAll('[data-seg]')).toHaveLength(1);
+            expect(anchor.querySelector(`[data-annotation-id="${ann.id}"]`)).toBeTruthy();
+        } finally {
+            localStorage.removeItem('vr_reader_mode');
+        }
+    });
+
     it('支持右键/长按打开批注菜单，编辑保存后即时刷新，删除需二次确认且取消保留现场', async () => {
         const ann1 = {
             ...buildAnnotation({ novelId: novel.id, segIdx: 0, authorId: 'char_1', authorName: '苏离', content: '抽风的OOC原批注' }),

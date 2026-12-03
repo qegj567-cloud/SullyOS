@@ -238,7 +238,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 | 内容 | 说明 | 位置 |
 |---|---|---|
 | 角色快照 | 完整系统提示词：角色设定、世界书、用户资料（名字、简介）、群聊背景、生活记录摘要（经期、用药、记账、运动）、Notion 和飞书日记标题、记忆召回、最近对话转写、作息、歌单、角色与设备时区 | `utils/activeMsgClient.ts:1127-1416`，`utils/lifeRecords.ts:404-410` |
-| 即时对话 | 本轮发给模型的完整消息，图片还原成 base64（超过 2MB 时从最老的开始降成文字）；角色名、公网头像地址 | `utils/activeMsgClient.ts:3703-3949`、`:1500-1541` |
+| 即时对话 | 本轮发给模型的完整消息，图片还原成 base64；Worker 认图片外置时，图片按内容哈希单独上传（大图切成 2 MiB 一段）、只传云端还没有的，消息里换成令牌（带图总量超过 16 MiB 时从最老的开始降成文字）；Worker 太旧时图片内联（超过 2 MiB 时降级）；角色名、公网头像地址 | `utils/activeMsgClient.ts` 的 `sendInstantChat`、`packInstantChatMessages`，`utils/amsgChatBlobs.ts` |
 | 定位 | 即时对话里带地名文字，前提是该角色被授权看位置；不带坐标。定时任务固定写「位置未知」 | `utils/chatRequestPayload.ts:397`，`utils/userLocation.ts:153-205` |
 | 模型凭据 | 每个角色的 API 地址、Key、模型名；即时对话每轮都带 | `utils/amsgLlmCredentials.ts:29-39`、`:79-85` |
 | 工具配置 | 天气城市和 Key、热搜 Key、Notion Key 和库 id、飞书 app_id 和 app_secret、小红书 Cookie 与账号信息、自配 MCP 的地址和 token 与自定义请求头、代理地址 | `utils/amsgToolPack.ts:133-177`，`utils/mcpClient.ts:176-207` |
@@ -256,6 +256,7 @@ D1 表与保留（建表在上游包 `chunk-NRKDZY72.mjs:5094-5356`，清理在�
 | 已发送或失败的定时任务 | 7 天；一次性任务发送成功后立即删 |
 | 待收消息 `message_outbox` | 客户端确认收到后 7 天，最长 28 天 |
 | 即时对话输入 | 本轮结束即删，7 天兜底（`worker/amsg/src/index.ts:1360-1376`） |
+| 即时对话的聊天图片 `amsg:chat-blob` | 按最后一次被引用保留 7 天：每轮对话受理时给超过一天没动的图续期，不再被引用后 7 天内清掉；全部图片在库里最多占 250 MB，超了从最久没被引用的清起（`worker/amsg/src/index.ts` 的 `clientStateTtl` 与 `clientStateQuota`，`docs/amsg2-chat-blobs.md`） |
 | 后台任务输入 `amsg:job`、`amsg:cloud-gen` | 跑完即删，3 天兜底 |
 | 诊断 `amsg:diagnostic` | 7 天 |
 | 推送附件 | 30 天 |
@@ -270,7 +271,7 @@ Worker 之外的出站（都从用户自己的 Worker 发出）：模型服务�
 删除：
 
 - 「云端数据管理」可以按选中项清，也可以按角色彻底移除（`components/settings/AmsgCloudDataModal.tsx:193-214`）。
-- 删角色时同步清云端数据（`context/OSContext.tsx:3519-3600`，`utils/amsg2CharCleanup.ts:124-192`）；总开关关着时先记在本机，开启后补送。
+- 删角色时同步清云端数据（`context/OSContext.tsx:3519-3600`，`utils/amsg2CharCleanup.ts:124-192`）；总开关关着时先记在本机，开启后补送。即时对话的聊天图片不归单个角色，删角色不清，按保留期过期。
 - 「重置全部数据」会调用 `wipeAmsgCloudData`（`utils/amsgStateSync.ts:878-920`），清任务、快照、凭据、推送订阅，不清已投递的待收消息、`cloud_data_*`、`worker_diagnostics`；总开关关着时跳过云端（`:941`）。
 - 关掉总开关只暂停本机并摘掉云端定时触发，云端数据保留（`utils/amsgGlobalSwitch.ts:88-176`）。
 - 应用里没有删除 Worker 本身的入口，要去用户自己的 Cloudflare 面板删。
