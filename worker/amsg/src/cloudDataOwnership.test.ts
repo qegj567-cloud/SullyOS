@@ -10,6 +10,11 @@ describe('云端资源归属（不读取本地角色）', async () => {
       .toEqual({ owner: { type: 'character', id: 'char-gone' }, kind: 'context' });
   });
 
+  it('聊天图片不归任何单个角色（同一张可能被几个角色引用）', async () => {
+    expect(await resolveSullyCloudOwnership({ type: 'state', namespace: 'amsg:chat-blob', key: 'f'.repeat(64), value: 'data:image/png;base64,AAAA' }))
+      .toEqual({ owner: null, kind: 'chat-blob' });
+  });
+
   it('从任务自身恢复稳定 ID 和名称，不按同名联系人猜归属', async () => {
     expect(await resolveSullyCloudOwnership({ type: 'task', payload: {
       metadata: { charId: 'char-1' }, contactName: '小满', messageSubtype: 'instant-chat',

@@ -61,6 +61,7 @@ const makeUpstream = (opts: {
   clientState?: { status: number; body?: unknown };
   scheduleMessage?: { status: number; body?: unknown };
   llmCredentials?: { status: number; body?: unknown };
+  presence?: { status: number; body?: unknown };
 } = {}) => {
   const calls: Array<{ method: string; path: string; search: string; headers: Record<string, string>; body: string }> = [];
   const reply = (spec: { status: number; body?: unknown } | undefined, fallback: unknown) =>
@@ -75,6 +76,9 @@ const makeUpstream = (opts: {
         headers: Object.fromEntries(request.headers),
         body: await request.text(),
       });
+      if (url.pathname.endsWith('/client-state/presence')) {
+        return reply(opts.presence, { success: true, data: { present: [], missing: [] } });
+      }
       if (url.pathname.endsWith('/client-state')) {
         return reply(opts.clientState, { success: true, data: { upserted: 3, skipped: 0 } });
       }
@@ -834,4 +838,71 @@ it('a 200 failure body cannot advance to credentials or task creation', async ()
   const response = await run({ request: post(validBody()), upstream });
   expect(response.status).toBe(502);
   expect(calls.map(call => call.path)).toEqual(['/client-state']);
+});
+
+describe('POST /instant-chat — 聊天图片查缺', () => {
+  const KEY_A = 'a'.repeat(64);
+  const KEY_B = 'b'.repeat(64);
+  const stateWithBlobs = (chatBlobKeys: unknown) => envelope('state-blobs', {
+    entries: [
+      { namespace: 'amsg:char:c1', key: 'fire_pack', value: JSON.stringify(INPUT_PACK), updatedAt: INPUT_PACK.builtAt },
+    ],
+    chatBlobKeys,
+  });
+
+  it('查缺排在任何写入之前；缺图回 409、点名缺哪几张，一个字节都不落库', async () => {
+    const { upstream, calls, paths } = makeUpstream({
+      presence: { status: 200, body: { success: true, data: { present: [{ key: KEY_A, updatedAt: 1 }], missing: [KEY_B] } } },
+    });
+    const response = await run({
+      request: post(validBody({ statePayload: stateWithBlobs([KEY_A, KEY_B, KEY_A]), credPayload: envelope('cred') })),
+      upstream,
+    });
+    expect(response.status).toBe(409);
+    const body = await response.json() as any;
+    expect(body).toMatchObject({ success: false, error: { code: 'CHAT_BLOBS_MISSING', details: { missing: [KEY_B] } } });
+    // 回归守卫：查缺挪到状态、凭据、建任务之后的话，缺图的这一轮已经把东西写进库了。
+    expect(paths()).toEqual(['POST /client-state/presence']);
+    const query = await readForwarded(calls[0]);
+    expect(query).toEqual({ namespace: 'amsg:chat-blob', keys: [KEY_A, KEY_B], touchOlderThanMs: 24 * 60 * 60 * 1000 });
+    expect(calls[0].headers['x-payload-encrypted']).toBe('true');
+    expect(calls[0].headers['x-encryption-version']).toBe('1');
+  });
+
+  it('不缺 → 照常落库，chatBlobKeys 从转发给上游的状态里摘掉', async () => {
+    const { upstream, calls, paths } = makeUpstream();
+    const response = await run({ request: post(validBody({ statePayload: stateWithBlobs([KEY_A]) })), upstream });
+    expect(response.status).toBe(202);
+    expect(paths()).toEqual(['POST /client-state/presence', 'PUT /client-state', 'POST /schedule-message']);
+    const forwarded = await readForwarded(calls[1]);
+    expect(forwarded.chatBlobKeys).toBeUndefined();
+  });
+
+  it('没带 chatBlobKeys 不查缺（老客户端、没图的轮次）', async () => {
+    const { upstream, paths } = makeUpstream();
+    const response = await run({ request: post(validBody()), upstream });
+    expect(response.status).toBe(202);
+    expect(paths()).not.toContain('POST /client-state/presence');
+  });
+
+  it.each([
+    ['不是数组', 'nope'],
+    ['不是 64 位 hex', ['xyz']],
+    ['大写 hex', ['A'.repeat(64)]],
+    ['超过 200 个', Array.from({ length: 201 }, (_, i) => i.toString(16).padStart(64, '0'))],
+  ])('chatBlobKeys 形状不对（%s）→ 400，什么都不转发', async (_label, keys) => {
+    const { upstream, calls } = makeUpstream();
+    const response = await run({ request: post(validBody({ statePayload: stateWithBlobs(keys) })), upstream });
+    expect(response.status).toBe(400);
+    expect((await response.json() as any).error.code).toBe('INVALID_CHAT_BLOB_KEYS');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('上游查缺失败 → 转述上游的错，不落库', async () => {
+    const { upstream, paths } = makeUpstream({ presence: { status: 404, body: { success: false, error: { code: 'NOT_FOUND' } } } });
+    const response = await run({ request: post(validBody({ statePayload: stateWithBlobs([KEY_A]) })), upstream });
+    expect(response.status).toBe(404);
+    expect((await response.json() as any).error).toMatchObject({ code: 'INSTANT_CHAT_BLOBS_CHECK_FAILED', step: 'client-state-presence' });
+    expect(paths()).toEqual(['POST /client-state/presence']);
+  });
 });

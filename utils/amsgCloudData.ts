@@ -129,7 +129,11 @@ export async function readCloudPageSummary(session: Pick<CloudDataSession, 'summ
 /** 名字来自云端；本地只能补充识别，不能把“本机没有”改写为“已删除”。 */
 export function cloudResourceIdentity(resource: CloudResource, characters: ReadonlyArray<{ id: string; name: string }>) {
   const owner = resource.owner;
-  if (!owner) return { name: resource.kind === 'global-state' || resource.kind === 'global-subscription' ? '全局共享' : '归属未知', detail: resource.id, local: false };
+  if (!owner) {
+    const name = resource.kind === 'global-state' || resource.kind === 'global-subscription' ? '全局共享'
+      : resource.kind === 'chat-blob' ? '聊天图片' : '归属未知';
+    return { name, detail: resource.id, local: false };
+  }
   const local = owner.type === 'character' ? characters.find(char => char.id === owner.id) : undefined;
   return {
     name: owner.label || local?.name || (owner.type === 'character' ? '未命名角色' : owner.type === 'global' ? '全局共享' : owner.type),
