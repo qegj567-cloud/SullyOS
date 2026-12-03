@@ -62,4 +62,4 @@ jobs:
           if [ "$RELEASE_CHANNEL" = canary ]; then
             extras=(utils/companion/androidVideo.test.ts utils/companion/capture.test.ts utils/launcherWidgetsExtra.test.ts utils/timeContract.test.ts)
           fi
-          pnpm vitest run utils/androidAppUpdate.test.ts utils/releaseChannel.test.ts utils/backupMediaImport.test.ts utils/backupRoundtrip.test.ts utils/backupArchiveWriter.test.ts utils/memoryPalace/pipelineDailyRead.test.ts utils/worldbookPersistence.test.ts "${extras[@]}" --minWorkers=1 --maxWorkers=2
+          pnpm vitest run utils/groupChat/gameTable.test.ts utils/groupChat/gameRounds.test.ts utils/groupChat/gameModel.test.ts utils/gameNightUpdatePopup.test.ts utils/appLock.test.ts utils/androidAppUpdate.test.ts utils/releaseChannel.test.ts utils/backupMediaImport.test.ts utils/backupRoundtrip.test.ts utils/backupArchiveWriter.test.ts utils/memoryPalace/pipelineDailyRead.test.ts utils/worldbookPersistence.test.ts "${extras[@]}" --minWorkers=1 --maxWorkers=2
