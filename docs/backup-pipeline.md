@@ -294,6 +294,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 配额：浏览器里每个网站最多可用磁盘的 60%；加到主屏幕的网页应用和 Safari 一样；其他 WebKit 应用（包括原生壳）每个网站 15%（[WebKit 存储策略](https://webkit.org/blog/14403/updates-to-storage-policy/)）。
   - 真机（iPhone 17 Pro，Safari 27.2）：Safari 标签页和加到主屏幕后打开两种环境下，页面里用 `createWritable()` 写 4MB 再读回，内容一致；两种环境报的配额相同，约 41GB。
   - 真机 iOS 安装包（`capacitor:` 协议，2026-12）：建文件、写入 4MB 读回校验、删除都通过，追加写写满 2GB 没有被拒；开始时报的配额约 10GB，写的过程中涨到约 38GB，用量账面同样乱跳（见下面 `estimate()` 一条）。安装包里的 UA 固定写 `iPhone OS 18_7`，不代表真实系统版本；`createWritable()` 能用，说明至少是 iOS 26。
+  - 每次 `createWritable()` 都会在 WebKit 的临时目录留一份同样大小的副本，关闭、删除正式文件后也不清。iOS 安装包在冷启动时由原生代码清掉，见 [`ios-package.md`](./ios-package.md#webkit-残留的临时文件)；Safari 和主屏幕网页是否同样残留没有核对过，网页侧也清不到。
 - **WebKit 319985**：在 iOS / macOS Safari 26.5 到 27.x 上，把一个落在磁盘上的 File（文件选择器选来的、从 IndexedDB 读回的、从文件 App 拖进来的）直接交给 XHR 或 fetch 上传，实际发出去的是 0 字节，页面这边没有任何报错。
   - 修复 2026-10-10 合入主干，并挑进了 safari-7626 分支（[bug 319985](https://bugs.webkit.org/show_bug.cgi?id=319985)）。
   - 绕法：上传前做一次 `slice()`，不复制数据。

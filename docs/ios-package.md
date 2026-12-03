@@ -127,6 +127,14 @@ iOS 包按 iOS 全屏 PWA 处理：`isIOSStandaloneWebApp()`（`utils/iosStandal
 - **键盘浅色、窗口底色白色**：网页声明的配色方案是浅色，Safari 里键盘因此是浅色，`Keyboard.style` 也写 `light`，两边一致（这个选项也只对 iOS 生效）。WebView 缩短后，键盘底部地球仪和麦克风那一排是半透明的，透出来的是原生窗口的底色；窗口默认没有底色、显示成黑色，第三方输入法下尤其明显，所以在 `AppDelegate` 里把窗口底色设成白色。
 - 回归守卫在 `utils/iosPackageShell.test.ts`。
 
+## WebKit 残留的临时文件
+
+网页每次用 `createWritable()` 往私有文件区（OPFS）写文件，WebKit 都先在 App 的 `tmp/com.apple.WebKit.Networking/` 下写一份同样大小的 `FileSystemWritableStream*` 副本。写完关闭、连正式文件也删掉以后，这份副本仍然留着。文件选择器选中的文件也会被拷到 `tmp/WKFileUploadPanel-*`，用完同样不删。2026-12 真机实测：这些文件放了 3 天、经过多次冷启动都还在，系统也没有清理，计入设置里的「文稿与数据」。备份导出、云端下载都会写 OPFS，所以每做一次就多占一份和备份一样大的空间。
+
+网页碰不到 `tmp`，所以由 `AppDelegate` 在冷启动时删掉这两类文件。这个时候页面还没开始运行，不会有正在写的流，也不会有正在读的选中文件。从后台切回前台不清，残留留到下次冷启动。回归守卫在 `utils/iosPackageShell.test.ts`。
+
+App 容器里有哪些文件、各多大，可以用 `xcrun devicectl device info files --device <设备> --domain-type appDataContainer --domain-identifier com.friedsully.os` 查看。TestFlight 装的包也能列出来，不需要装开发版。
+
 ## 后台音频
 
 `Info.plist` 的 `UIBackgroundModes` 开了 `audio`，本地音乐切到后台或锁屏后继续播放。原生侧不设置 `AVAudioSession` 的类别：网页音频的会话由 WebKit 自己管理，应用设置的类别对它不生效，还可能打断正在播放的声音。
