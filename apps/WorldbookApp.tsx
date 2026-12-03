@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useLayoutEffect } from 'react';
 import { useOS } from '../context/OSContext';
 import { AppID as ShortcutAppID, Worldbook, WorldbookDepthRole, WorldbookPosition, WorldbookSelectiveLogic } from '../types';
 import Modal from '../components/os/Modal';
-import { Check, DiamondsFour, BookOpen, DownloadSimple, Trash, UploadSimple, WarningCircle, X } from '@phosphor-icons/react';
+import { Books, CaretRight, Check, FolderSimplePlus, Info, ListChecks, Plus, BookOpen, DownloadSimple, Trash, UploadSimple, WarningCircle, X } from '@phosphor-icons/react';
 import {
     buildWorldbookCatalog,
     computeWorldbookGroupMembershipChanges,
@@ -26,6 +26,7 @@ import WorldbookSceneEditor from '../components/worldbook/WorldbookSceneEditor';
 import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import Switch from '../components/os/Switch';
+import './worldbookLibrary.css';
 import BackButton from '../components/os/BackButton';
 
 const WorldbookApp: React.FC = () => {
@@ -543,24 +544,20 @@ const WorldbookApp: React.FC = () => {
         const isExpanded = expandedCategory === category;
 
         return (
-            <div key={category} className={`animate-slide-up rounded-2xl border p-3 transition-colors ${bookDisabled ? 'bg-white/40 border-slate-200/60' : 'bg-white/75 border-white/80 shadow-sm'}`}>
-                {/* Worldbook Header */}
-                <div
-                    onClick={() => toggleCategory(category)}
-                    className="flex items-center gap-2 py-1 px-1 cursor-pointer select-none group"
-                >
-                    <div className={`transition-transform duration-300 ${isExpanded ? 'rotate-90' : ''}`}>
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-400 group-hover:text-primary"><path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" /></svg>
-                    </div>
-                    <h3 className={`min-w-0 flex-1 break-words text-xs font-bold tracking-wider transition-colors ${bookDisabled ? 'text-slate-400' : 'text-slate-700 group-hover:text-primary'}`}>{category}</h3>
-                    {bookDisabled && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-500 font-bold shrink-0">已停用</span>
-                    )}
-                    <span className="text-[9px] bg-slate-100/80 px-1.5 py-0.5 rounded text-slate-400 shrink-0">{books.length} 条</span>
+            <div key={category} className="wb-book">
+                <div className="wb-book-head">
+                    <button type="button" className="wb-book-title" aria-expanded={isExpanded} onClick={() => toggleCategory(category)}>
+                        <BookOpen size={22} weight="duotone" aria-hidden="true" />
+                        <span>
+                            <b>{category}</b>
+                            <small>{books.length} 条词条{bookDisabled && ' · 已停用'}</small>
+                        </span>
+                        <CaretRight size={15} className={isExpanded ? 'rotate-90' : ''} aria-hidden="true" />
+                    </button>
                     <button
                         type="button"
                         onClick={(event) => handleExportGroup(event, category, books)}
-                        className="p-1.5 -my-1 rounded-full text-slate-400 hover:text-primary hover:bg-primary/10 active:scale-90 transition-all shrink-0"
+                        className="wb-export"
                         title="导出该本世界书"
                     >
                         <DownloadSimple size={15} weight="bold" />
@@ -580,7 +577,7 @@ const WorldbookApp: React.FC = () => {
                     <div className="flex justify-end gap-3 px-2 pt-1">
                         <button
                             type="button"
-                            className="text-[11px] text-primary py-0.5"
+                            className="wb-book-command"
                             onClick={() => setGroupEditor({
                                 category,
                                 name: category,
@@ -594,7 +591,7 @@ const WorldbookApp: React.FC = () => {
                         </button>
                         <button
                             type="button"
-                            className="text-[11px] text-slate-400 py-0.5"
+                            className="wb-book-command"
                             onClick={() => void requestBulkDelete(books.map(book => book.id), category)}
                         >
                             删除整本
@@ -603,7 +600,7 @@ const WorldbookApp: React.FC = () => {
                 )}
 
                 {/* Entries inside this Worldbook */}
-                <div className={`space-y-2.5 pl-1 transition-all duration-300 ${isExpanded ? 'opacity-100 mt-2.5' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+                <div hidden={!isExpanded} className="space-y-2.5 mt-2.5">
                     {pagedBooks.map(book => (
                         <div key={book.id} className={`backdrop-blur-md rounded-2xl border shadow-sm transition-all group relative overflow-hidden ${book.disable || bookDisabled ? 'bg-slate-50/70 border-slate-200/60' : 'bg-white/85 border-slate-100 hover:shadow-md'}`}>
                             <div
@@ -972,72 +969,29 @@ const WorldbookApp: React.FC = () => {
         );
     }
 
-    // LIST VIEW
+    // Library actions are shared by the first-use page and the populated toolbar.
+    const hasBooks = catalog.packages.length > 0;
+    const libraryActions = (
+        <div className="wb-actions">
+            <button type="button" className="wb-action wb-primary" title="新建词条" onClick={handleCreate}>
+                <Plus size={18} weight="bold" /> 新建词条
+            </button>
+            <button type="button" className="wb-action wb-secondary" title="导入糯米机、旧版或酒馆世界书"
+                onClick={() => { setShowImportConfirm(true); trackEvent('打开导入世界书弹窗'); }}>
+                <UploadSimple size={18} /> 导入世界书
+            </button>
+        </div>
+    );
     return (
-        <div className="h-full w-full relative overflow-hidden font-sans bg-slate-100 flex flex-col">
+        <div className="wb-library h-full w-full relative overflow-hidden font-sans flex flex-col">
             {confirmDialog}
-
-            {/* Background Atmosphere */}
-            <div className="absolute inset-0 bg-gradient-to-br from-indigo-50 via-slate-100 to-violet-50 pointer-events-none" />
-            <div className="absolute -top-20 -right-20 w-64 h-64 bg-indigo-200/20 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-white/80 to-transparent pointer-events-none z-10" />
-
-            {/* Header */}
-            <div className="bg-white/70 backdrop-blur-xl border-b border-white/40 shrink-0 sticky top-0 z-20 shadow-sm" style={{ paddingTop: 'var(--chrome-top)' }}>
-                <div className="flex items-center px-5 py-3">
-                    <div className="flex justify-between items-center w-full gap-2">
-                        <BackButton onClick={closeApp} className="shrink-0 text-slate-600" />
-                        <span className="font-bold text-slate-700 text-lg tracking-wide flex items-center gap-2 shrink-0">
-                            <DiamondsFour size={18} className="text-primary" /> 世界书
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                            {worldbooks.length > 0 && !isSelecting && (
-                                <button
-                                    type="button"
-                                    onClick={openCreateFolderModal}
-                                    className="h-9 px-3 rounded-full border bg-white/80 text-primary border-white text-xs font-bold shadow-sm flex items-center gap-1 active:scale-90 transition-all"
-                                    title="新建分组归类多本世界书"
-                                >
-                                    分组
-                                </button>
-                            )}
-                            {worldbooks.length > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        if (isSelecting) { leaveSelectionMode(); return; }
-                                        setSelectedBookIds(new Set());
-                                        setIsSelecting(true);
-                                        trackEvent('进入批量管理模式');
-                                    }}
-                                    className={`h-9 px-3 rounded-full border text-xs font-bold shadow-sm flex items-center gap-1.5 active:scale-90 transition-all ${isSelecting ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-white/80 text-primary border-white'}`}
-                                    title={isSelecting ? '退出批量管理' : '批量管理世界书'}
-                                >
-                                    {isSelecting ? <X size={15} weight="bold" /> : <Check size={15} weight="bold" />}
-                                    {isSelecting ? '取消' : '管理'}
-                                </button>
-                            )}
-                            <input ref={importRef} type="file" accept=".json,.png,application/json,image/png" className="hidden" onChange={handleImport} />
-                            <button
-                                type="button"
-                                onClick={() => { setShowImportConfirm(true); trackEvent('打开导入世界书弹窗'); }}
-                                className="w-9 h-9 bg-white/80 text-primary border border-white rounded-full shadow-sm flex items-center justify-center active:scale-90 transition-transform"
-                                title="导入糯米机、旧版或酒馆世界书"
-                            >
-                                <UploadSimple size={18} weight="bold" />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleCreate}
-                                className="w-9 h-9 bg-primary text-white rounded-full shadow-lg shadow-primary/20 flex items-center justify-center active:scale-90 transition-transform hover:bg-primary/90"
-                                title="新建词条"
-                            >
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                            </button>
-                        </div>
-                    </div>
+            <input ref={importRef} type="file" accept=".json,.png,application/json,image/png" className="hidden" onChange={handleImport} />
+            <header className="wb-nav" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="wb-width wb-nav-inner">
+                    <BackButton onClick={closeApp} className="wb-back" />
+                    <h1>世界书</h1>
                 </div>
-            </div>
+            </header>
 
             {isSelecting && (
                 <div className="relative z-10 shrink-0 bg-white/90 backdrop-blur-xl border-b border-primary/20 px-5 py-2.5 flex items-center gap-3 shadow-sm">
@@ -1063,38 +1017,69 @@ const WorldbookApp: React.FC = () => {
                 </div>
             )}
 
-            {/* Content List */}
-            <div ref={listScrollRef} className="flex-1 overflow-y-auto p-5 pb-24 space-y-4 no-scrollbar relative z-0">
-                <div className="rounded-2xl border border-primary/20 bg-white/75 backdrop-blur-md p-4 shadow-sm text-slate-600">
-                    <div className="flex items-center gap-2 text-xs font-bold text-primary">
-                        <BookOpen size={16} weight="bold" /> 世界书是做什么的？
+            <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
+              <div className="wb-width wb-content">
+                {hasBooks ? (
+                    <div className="wb-intro">
+                        <h2 className="wb-title">我的书库</h2>
+                        <p className="wb-count">{catalog.packages.length} 本世界书 · {worldbooks.length} 条词条</p>
+                        {libraryActions}
                     </div>
-                    <p className="mt-2 text-[11px] leading-relaxed">
-                        世界书是一组按条件提供给 AI 的补充设定，可用于世界观、人物关系、地点和规则等内容。它不会自己发消息，也不等同于角色记忆。
-                    </p>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-                        可点击顶部「分组」将多本世界书归入同一组一键全开或全关，也可在组内单独开关某一本。创建或导入后需在角色编辑页“扩展设定”中挂载才对该角色生效。
-                    </p>
-                    <p className="mt-2 rounded-xl bg-primary/10 px-3 py-2 text-[10px] leading-relaxed text-primary">
-                        注意：“启用随机概率”未点亮 = 不使用随机抽取，条件满足时按 100% 通过；并不是“未激活”。
-                    </p>
-                </div>
-
-                {catalog.packages.length === 0 && (
-                    <div className="flex flex-col items-center justify-center h-64 gap-3 text-center">
-                        <BookOpen size={44} className="text-slate-300" />
-                        <span className="text-sm font-bold text-slate-500">还没有世界书</span>
-                        <span className="text-xs text-slate-400 leading-relaxed">点右上角的 + 新建词条，<br />或用旁边的导入按钮读入现成的世界书文件</span>
+                ) : (
+                    <section className="wb-empty">
+                        <Books size={72} weight="duotone" aria-hidden="true" />
+                        <h2 className="wb-title">还没有世界书</h2>
+                        <p>把地点、人物关系或世界规则写成词条，挂载到角色后，TA 就能在对话中用上这些设定。</p>
+                        {libraryActions}
+                    </section>
+                )}
+                <details className="wb-help">
+                    <summary><Info size={18} aria-hidden="true" />使用说明<CaretRight size={16} aria-hidden="true" /></summary>
+                    <div>
+                        <p><strong>挂载到角色</strong>在「神经链接」的角色编辑页打开「扩展设定」，挂载整本书或单条词条。世界书按条件提供补充设定，与角色记忆独立。</p>
+                        <p><strong>按组管理</strong>有书后可用「分组」归类，一次启停整组，也可以单独开关一本书。</p>
+                        <p><strong>随机概率</strong>关闭「启用随机概率」时，满足其他条件的词条会按 100% 通过。</p>
+                    </div>
+                </details>
+                {hasBooks && (
+                    <div className="wb-list-heading">
+                        <h3>书目</h3>
+                        <div className="wb-tools">
+                            {!isSelecting && (
+                                <button
+                                    type="button"
+                                    onClick={openCreateFolderModal}
+                                    className="wb-tool"
+                                    title="新建分组归类多本世界书"
+                                >
+                                    <FolderSimplePlus size={17} /> 分组
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (isSelecting) { leaveSelectionMode(); return; }
+                                    setSelectedBookIds(new Set());
+                                    setIsSelecting(true);
+                                    trackEvent('进入批量管理模式');
+                                }}
+                                className="wb-tool"
+                                aria-pressed={isSelecting}
+                                title={isSelecting ? '退出批量管理' : '批量管理世界书'}
+                            >
+                                {isSelecting ? <X size={15} weight="bold" /> : <ListChecks size={17} />}
+                                {isSelecting ? '取消' : '管理'}
+                            </button>
+                        </div>
                     </div>
                 )}
-
-                {catalog.packages.length > 0 && !catalog.hasNamedGroups && (
+                {hasBooks && !catalog.hasNamedGroups && (
                     <div className="space-y-3">
                         {catalog.packages.map(pkg => renderWorldbookPackage(pkg))}
                     </div>
                 )}
 
-                {catalog.packages.length > 0 && catalog.hasNamedGroups && (
+                {hasBooks && catalog.hasNamedGroups && (
                     <div className="space-y-4">
                         {catalog.groups.map(section => {
                             const isGroupCollapsed = collapsedOuterGroups.has(section.key);
@@ -1102,29 +1087,20 @@ const WorldbookApp: React.FC = () => {
                                 <section
                                     key={section.key}
                                     data-worldbook-outer-group={section.name}
-                                    className="rounded-[1.4rem] border border-primary/20 bg-white/55 backdrop-blur-md p-3.5 shadow-sm space-y-3"
+                                    className="wb-group"
                                 >
-                                    <div
-                                        onClick={() => toggleOuterGroupCollapse(section.key)}
-                                        className="flex items-center gap-2 px-1 cursor-pointer select-none"
-                                    >
-                                        <span className={`transition-transform duration-200 text-primary/70 ${isGroupCollapsed ? '' : 'rotate-90'}`}>
-                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" /></svg>
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <h2 className="text-sm font-bold text-slate-800 break-words">{section.name}</h2>
-                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
-                                                    {section.enabledPackageCount}/{section.packages.length} 本启用
-                                                </span>
-                                            </div>
-                                        </div>
+                                    <div className="wb-group-head">
+                                        <button type="button" className="wb-group-title" aria-expanded={!isGroupCollapsed} onClick={() => toggleOuterGroupCollapse(section.key)}>
+                                            <CaretRight size={16} className={isGroupCollapsed ? '' : 'rotate-90'} aria-hidden="true" />
+                                            <span>{section.name}</span>
+                                            <small>{section.enabledPackageCount}/{section.packages.length} 本启用</small>
+                                        </button>
                                         {!isSelecting && !section.isUngrouped && (
-                                            <div className="flex items-center gap-2 shrink-0" onClick={e => e.stopPropagation()}>
+                                            <div className="wb-group-tools">
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditFolderModal(section.name)}
-                                                    className="text-[11px] font-semibold text-primary hover:text-primary px-1.5 py-1"
+                                                    className="wb-book-command"
                                                 >
                                                     编辑分组
                                                 </button>
@@ -1132,7 +1108,7 @@ const WorldbookApp: React.FC = () => {
                                                     type="button"
                                                     data-dissolve-group={section.name}
                                                     onClick={(e) => void handleDissolveGroup(e, section.name, section.packages.length)}
-                                                    className="text-[11px] text-slate-400 hover:text-slate-600 px-1 py-1"
+                                                    className="wb-book-command"
                                                 >
                                                     解散
                                                 </button>
@@ -1156,6 +1132,7 @@ const WorldbookApp: React.FC = () => {
                         })}
                     </div>
                 )}
+              </div>
             </div>
 
             {/* Import Notice Modal */}
