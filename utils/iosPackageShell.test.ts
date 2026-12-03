@@ -3,7 +3,7 @@
  *
  * - 设备类型：只声明 iPhone，iPad 没验证过，声明了审核可能拿 iPad 测。
  * - 键盘：Keyboard.resize 必须是 native。body 模式只改 body 高度，被 CSS 的 min-height 撑回去，
- *   网页可视区也不变矮，输入框整个压在键盘下面。
+ *   网页可视区也不变矮，输入框整个压在键盘下面。键盘用浅色、窗口底铺白，否则键盘底部那排透出黑底。
  * - 状态栏：iOS 包按全屏 PWA 处理，保留系统状态栏、应用自带的那条默认隐藏。
  * - 选音频：iOS 文件选择器只认 audio/* 时音频文件全部置灰，必须写明扩展名。
  */
@@ -37,6 +37,13 @@ describe('iOS 安装包外壳', () => {
     it('键盘弹出时整个网页窗口缩短', () => {
         const config = JSON.parse(readFileSync(join(root, 'capacitor.config.json'), 'utf8'));
         expect(config.plugins.Keyboard.resize).toBe('native');
+    });
+
+    it('键盘底部不透出黑色窗口底', () => {
+        const config = JSON.parse(readFileSync(join(root, 'capacitor.config.json'), 'utf8'));
+        expect(config.plugins.Keyboard.style).toBe('light');
+        const appDelegate = readFileSync(join(root, 'ios/App/App/AppDelegate.swift'), 'utf8');
+        expect(appDelegate).toMatch(/window\?\.backgroundColor = \.white/);
     });
 
     it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {
