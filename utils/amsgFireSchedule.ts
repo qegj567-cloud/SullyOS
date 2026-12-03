@@ -295,6 +295,8 @@ export const buildTaskInstruction = (mode: ActiveMsg2Mode, promptHint?: string):
 /** 任务 metadata 上的标记与等待时长（分钟）。worker 认这两个键。 */
 export const AMSG_AWAY_MESSAGE_META = 'amsgAwayMessage';
 export const AMSG_AWAY_DELAY_META = 'amsgAwayDelayMinutes';
+/** 勿扰时段 { start, end, zone? }（一天中的分钟，zone 'char' 按角色时区），worker 到点落在里面就推迟到结束。 */
+export const AMSG_AWAY_QUIET_META = 'amsgAwayQuietHours';
 
 /**
  * 任务 metadata 里的兜底指令：fire_pack 没带 awayAnchor（旧包）时 worker 用它；新包到点按

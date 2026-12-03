@@ -142,6 +142,7 @@ import {
   resolveFireTargetTask,
   buildTaskInstruction,
   AMSG_AWAY_DELAY_META,
+  AMSG_AWAY_QUIET_META,
   AMSG_AWAY_MESSAGE_META,
   AMSG_DATE_LEAVE_META,
   AMSG_DATE_LEAVE_DELAY_META,
@@ -164,6 +165,7 @@ import {
 import { buildRealtimeWorldBlock, buildUserHolidayBlock } from './realtimeWorld';
 import { insertUserHolidayInProfile } from '../../../utils/userHolidays';
 import { buildAwayFireInstruction } from '../../../utils/awayMessagePrompt';
+import { awayQuietHoursEndAt, readAwayQuietHours } from '../../../utils/awayMessageCore';
 import { renderWorldbookRolls } from '../../../utils/worldbook';
 import { authorizeSelfUpdate, handleSelfUpdate, resolveScriptName } from './selfUpdate';
 import {
@@ -2322,6 +2324,16 @@ export const amsgHooks = {
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'away-not-due', dueAt });
         return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } } as const;
+      }
+      // 到点落在用户设的勿扰时段里（按用户或角色时区，用户选）：推迟到勿扰结束，连发上限、每日上限都到那时再算。
+      const quietEndAt = awayQuietHoursEndAt(
+        ctx.now.getTime(),
+        readAwayQuietHours(taskMeta[AMSG_AWAY_QUIET_META]),
+        { userTzId: pack.userTzId, charTzId: pack.tzId },
+      );
+      if (quietEndAt != null) {
+        console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'away-quiet-hours', dueAt: quietEndAt });
+        return { defer: { afterMs: Math.min(quietEndAt - ctx.now.getTime(), AWAY_MAX_DEFER_MS), reschedule: true } } as const;
       }
     }
 

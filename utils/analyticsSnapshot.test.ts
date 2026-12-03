@@ -544,6 +544,11 @@ describe('当前角色设置 · 不泄漏角色内容', () => {
             'c1',
         );
         expect(flags.离开后消息).toBe('有人开');
+        const quiet = collectCharSettings(
+            [poisonedChar({ awayMessage: { enabled: true, delayMinutes: 90, quietHours: { start: 1380, end: 420 } } })],
+            'c1',
+        );
+        expect(quiet.离开后消息).toBe('有人开·带勿扰');
     });
 
     it('世界书限定场景只报有没有，不带条目标题、正文或场景令牌', () => {

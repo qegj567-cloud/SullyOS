@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   AWAY_SEGMENT_MARK,
+  awayQuietHoursEndAt,
   decideAwayTaskAction,
+  deferAwaySlotsPastQuietHours,
   findAwayGapStart,
   getLastAwayAnchorAt,
   planAwaySlots,
+  readAwayQuietHours,
   splitAwaySegments,
 } from './awayMessageCore';
 
@@ -123,5 +126,46 @@ describe('decideAwayTaskAction（云端版每轮发不发请求）', () => {
 
   it('排期已经过了（可能发过，也可能被 worker 推迟着）→ 去改期，远端没了再新建', () => {
     expect(decideAwayTaskAction(NOW - MIN, NOW + DELAY, NOW)).toBe('renew');
+  });
+});
+
+describe('勿扰时段（按用户时区）', () => {
+  const TZ = { userTzId: 'Asia/Shanghai', charTzId: 'Asia/Shanghai' };
+  const at = (iso: string) => Date.parse(iso);
+  const night = { start: 23 * 60, end: 7 * 60 };
+
+  it('跨零点的时段：23:30 推到次日 07:00，07:00 整与 22:59 不在里面', () => {
+    expect(awayQuietHoursEndAt(at('2026-07-25T15:30:20Z'), night, TZ)).toBe(at('2026-07-25T23:00:00Z'));
+    expect(awayQuietHoursEndAt(at('2026-07-25T18:00:00Z'), night, TZ)).toBe(at('2026-07-25T23:00:00Z'));
+    expect(awayQuietHoursEndAt(at('2026-07-25T23:00:00Z'), night, TZ)).toBeNull();
+    expect(awayQuietHoursEndAt(at('2026-07-25T14:59:00Z'), night, TZ)).toBeNull();
+  });
+
+  it('不跨零点的时段同样生效；没设、首尾相同或不合法都当没设', () => {
+    expect(awayQuietHoursEndAt(at('2026-07-25T05:10:00Z'), { start: 13 * 60, end: 14 * 60 }, TZ)).toBe(at('2026-07-25T06:00:00Z'));
+    expect(awayQuietHoursEndAt(at('2026-07-25T15:30:00Z'), null, TZ)).toBeNull();
+    expect(readAwayQuietHours({ start: 600, end: 600 })).toBeNull();
+    expect(readAwayQuietHours({ start: 1440, end: 60 })).toBeNull();
+    expect(readAwayQuietHours(undefined)).toBeNull();
+    expect(readAwayQuietHours(night)).toEqual(night);
+  });
+
+  it('选了角色时区就按角色的钟算：上海 23:30 是东京 00:30，东京勿扰 00:00–08:00 推到东京 08:00', () => {
+    const clocks = { userTzId: 'Asia/Shanghai', charTzId: 'Asia/Tokyo' };
+    const ms = at('2026-07-25T15:30:00Z');
+    const tokyoNight = { start: 0, end: 8 * 60 };
+    expect(awayQuietHoursEndAt(ms, { ...tokyoNight, zone: 'char' }, clocks)).toBe(at('2026-07-25T23:00:00Z'));
+    // 同一个时段按用户的钟：上海 23:30 不在 00:00–08:00 里
+    expect(awayQuietHoursEndAt(ms, tokyoNight, clocks)).toBeNull();
+    expect(readAwayQuietHours({ start: 0, end: 480, zone: 'char' })).toEqual({ start: 0, end: 480, zone: 'char' });
+    expect(readAwayQuietHours({ start: 0, end: 480, zone: 'bogus' })).toEqual({ start: 0, end: 480 });
+  });
+
+  it('本地补发：落在勿扰里的时刻挪到结束、重合的并成一次；勿扰还没结束就先不补', () => {
+    const slots = [at('2026-07-25T15:30:00Z'), at('2026-07-25T18:00:00Z'), at('2026-07-26T01:00:00Z')];
+    expect(deferAwaySlotsPastQuietHours(slots, night, TZ, at('2026-07-26T02:00:00Z')))
+      .toEqual([at('2026-07-25T23:00:00Z'), at('2026-07-26T01:00:00Z')]);
+    expect(deferAwaySlotsPastQuietHours(slots.slice(0, 1), night, TZ, at('2026-07-25T20:00:00Z'))).toEqual([]);
+    expect(deferAwaySlotsPastQuietHours(slots, null, TZ, at('2026-07-26T02:00:00Z'))).toEqual(slots);
   });
 });

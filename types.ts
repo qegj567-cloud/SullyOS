@@ -3305,7 +3305,7 @@ export interface CharacterProfile {
    * 离开后消息：对方多久没说话，角色就来找对方（见 docs/away-message.md）。
    * 开着主动消息 2.0 的角色走云端推送，其余在下次打开页面时本地补上。
    */
-  awayMessage?: { enabled: boolean; delayMinutes?: number };
+  awayMessage?: { enabled: boolean; delayMinutes?: number; /** 勿扰时段（用户时区一天中的分钟），见 awayMessageCore.AwayQuietHours */ quietHours?: { start: number; end: number; zone?: 'char' } };
   /** 见面离开提醒：见面对话中走开多久，角色在私聊里找对方（见 docs/date-leave-reminder.md）。 */
   dateLeaveReminder?: { enabled: boolean; delayMinutes?: number };
   activeBuffs?: CharacterBuff[];

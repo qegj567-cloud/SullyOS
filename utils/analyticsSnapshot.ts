@@ -266,7 +266,10 @@ export function collectCharSettings(
         观测协议: anyOn(x => x.dateObserve?.enabled),
         见面离开提醒: anyOn(x => x.dateLeaveReminder?.enabled === true),
         彼方自主登入: anyOn(x => x.vrState?.enabled),
-        离开后消息: anyOn(x => x.awayMessage?.enabled),
+        // 有人开且设了勿扰时报「有人开·带勿扰」；只报有没有，不带时段。
+        离开后消息: characters.some(x => x.awayMessage?.enabled && x.awayMessage.quietHours)
+            ? '有人开·带勿扰'
+            : anyOn(x => x.awayMessage?.enabled),
         // 有没有角色挂着限定了启用场景的世界书（[] 也算限定）。看挂载缓存：没挂的条目不影响任何生成。
         世界书限定场景: anyOn(x => x.mountedWorldbooks?.some(book => book.scenes != null)),
         // ── 开关：默认开的，问有没有人特意关掉 ──
