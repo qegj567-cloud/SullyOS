@@ -17,7 +17,7 @@ export default function ContractCardMessage({ message, selecting }: { message: M
     const days = capsule && card.unlockDate ? getCalendarDayDifference(today, card.unlockDate) : null;
     const labels = { created: '新约定', capsule_opened: '已拆封', habit_completed: '打卡达成', appointment_done: '已赴约', anniversary_note: '纪念日留言', pact_witness: '履约见证' };
     const meta = [card.entryKind === 'anniversary' ? '纪念日' : pactLabels[card.entryKind], card.date, card.time, card.targetCount && card.targetCount + '次'].filter(Boolean).join(' · ');
-    return <button type="button" className="sully-chat-card-face tc-chat-ticket" data-theme={appearance} data-dark={appearance === 'cyber' || (appearance === 'system' && os?.theme.darkMode)}
+    return <button type="button" className="tc-chat-ticket" data-theme={appearance} data-dark={appearance === 'cyber' || (appearance === 'system' && os?.theme.darkMode)}
         onClick={event => {
             if (selecting || !os) return;
             event.stopPropagation();
