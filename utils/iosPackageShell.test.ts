@@ -46,6 +46,14 @@ describe('iOS 安装包外壳', () => {
         expect(appDelegate).toMatch(/window\?\.backgroundColor = \.white/);
     });
 
+    it('冷启动时清掉 WebKit 留在 tmp 里的临时文件', () => {
+        const appDelegate = readFileSync(join(root, 'ios/App/App/AppDelegate.swift'), 'utf8');
+        const launch = appDelegate.slice(appDelegate.indexOf('didFinishLaunchingWithOptions'), appDelegate.indexOf('return true'));
+        expect(launch).toContain('removeWebKitTempLeftovers()');
+        expect(appDelegate).toContain('"com.apple.WebKit.Networking"), "FileSystemWritableStream"');
+        expect(appDelegate).toContain('"WKFileUploadPanel-"');
+    });
+
     it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {
         const { isIOSStandaloneWebApp, resolveStatusBarMode, isStatusBarHidden } = await import('./iosStandalone');
         expect(isIOSStandaloneWebApp()).toBe(true);
