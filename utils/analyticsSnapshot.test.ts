@@ -251,6 +251,17 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         localStorage.setItem(APP_LOCK_SETTINGS_KEY, JSON.stringify({ apps: [POISON.url, POISON.token], chat: true }));
         expectNoLeak(collectFeatureFlags(poisonedSources({ characters: [enabledChar] })));
     });
+    it('Spark 帖子保留只报写死的档位，存档里的怪值不原样带出去', () => {
+        expect(collectFeatureFlags(poisonedSources()).Spark帖子保留).toBe('未设定');
+        localStorage.setItem('spark_post_retention_v1', JSON.stringify({ maxPosts: 300, keepDays: 0 }));
+        expect(collectFeatureFlags(poisonedSources()).Spark帖子保留).toBe('300条 一直留');
+        localStorage.setItem('spark_post_retention_v1', JSON.stringify({ maxPosts: 0, keepDays: 30 }));
+        expect(collectFeatureFlags(poisonedSources()).Spark帖子保留).toBe('不限 30天');
+        localStorage.setItem('spark_post_retention_v1', JSON.stringify({ maxPosts: POISON.key, keepDays: POISON.url }));
+        expect(collectFeatureFlags(poisonedSources()).Spark帖子保留).toBe('未设定');
+        expectNoLeak(collectFeatureFlags(poisonedSources()));
+    });
+
     it('所有配置塞满密钥地址名字，上报里一个片段都不出现', () => {
         localStorage.setItem('aetheros.mcp.servers', JSON.stringify([
             { id: 'a', name: POISON.myName, url: POISON.url, enabled: true, tools: [{ name: 'x' }] },
@@ -375,15 +386,6 @@ describe('当前功能启用 · 开关值的判定', () => {
         expect(flags.协同窗口数).toBe('2-3');
         expect(flags.协同消息数).toBe('4+');
         expect(flags.协同文件数).toBe('1');
-    });
-
-    it("QQ 桥的 enabled 存 '0' 时算关着，不能当成「有值就是开」", () => {
-        localStorage.setItem('qqBridge:wsUrl', POISON.url);
-        localStorage.setItem('qqBridge:enabled', '0');
-        expect(collectFeatureFlags(poisonedSources()).QQ桥接).toBe('配了没开');
-
-        localStorage.setItem('qqBridge:enabled', '1');
-        expect(collectFeatureFlags(poisonedSources()).QQ桥接).toBe('开');
     });
 
     it('MCP 分开数「配了几个 / 启用几个 / 连通几个」', () => {
@@ -767,7 +769,8 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用', () => {
-        // 39：加了自定义 App 数。iOS 包少这一格、多「连续使用提醒」，两边一样宽。这一组没有留余量，再加先腾格子。
+        // 39：加了 Spark 帖子保留（两个设置压成一格），腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），又加了自定义 App 数。
+        // iOS 包少「自定义 App 数」、多「连续使用提醒」，两边一样宽。这一组没有留余量，再加先腾格子。
         expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(39);
     });
 });

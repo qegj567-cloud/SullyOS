@@ -49,27 +49,61 @@ describe('条目 id 解析', () => {
 });
 
 describe('内置种类表', () => {
-    it('按设计登记十五种，一个不多一个不少', () => {
+    it('按设计登记49种，一个不多一个不少', () => {
         const rows = Object.values(BUILTIN_WIDGET_KINDS).map(def => [
-            def.kind, def.name, def.group, sizeList(def.sizes).join(','), def.landscapeSizes ? sizeList(def.landscapeSizes).join(',') : '',
+            def.kind, def.name, def.app, sizeList(def.sizes).join(','), def.landscapeSizes ? sizeList(def.landscapeSizes).join(',') : '',
             (def.fields || []).join(','), def.inGallery === false ? '不进库' : '', def.removable === false ? '不可移除' : '',
         ].join('|'));
         expect(rows).toEqual([
-            'clock|时钟|基础|4x2,2x2||||',
-            'character|角色卡|角色|4x1||character||',
-            'schedule|今日日程|角色|4x2||character||',
-            'music|正在播放|基础|2x2||||',
-            'image|方图|基础|2x2|||不进库|',
-            'imageTL|左上装饰图|基础|2x2|||不进库|不可移除',
-            'imageTR|右上装饰图|基础|2x2|||不进库|不可移除',
-            'imageWide|宽图|基础|4x2|||不进库|不可移除',
-            'calendar|时光契约月历|生活|4x6|4x4|||',
-            'chatShortcut|聊天快捷入口|聊天|1x1,2x1||character||',
-            'chatPreview|最近消息|聊天|2x2,4x2||character||',
-            'charStatus|角色此刻|角色|2x2,4x1||character||',
-            'bankMonth|本月收支|生活|2x2,2x1||||',
-            'anniversary|纪念日|生活|2x2,2x1||||',
-            'photo|照片|基础|2x2,1x1,2x1,4x2,4x4||image||',
+            'clock|时钟|system|4x2,2x2||||',
+            'character|角色卡|chat|4x1||character||',
+            'schedule|今日日程|character|4x2||character||',
+            'music|正在播放|music|2x2||||',
+            'imageTL|左上装饰图|system|2x2|||不进库|不可移除',
+            'imageTR|右上装饰图|system|2x2|||不进库|不可移除',
+            'imageWide|宽图|system|4x2|||不进库|不可移除',
+            'calendar|时光契约月历|schedule|4x6|4x4|||',
+            'chatShortcut|聊天快捷入口|chat|1x1,2x1||character||',
+            'chatPreview|最近消息|chat|2x2,4x2||character||',
+            'charStatus|角色此刻|character|2x2,4x1||character||',
+            'bankMonth|本月收支|bank|2x2,2x1||||',
+            'anniversary|纪念日|schedule|2x2,2x1||||',
+            'photo|照片|gallery|2x2,1x1,2x1,4x2,4x4||image||',
+            'charImpression|TA 眼中的你|character|2x2,4x2||character||',
+            'palaceAnticipation|TA 在期待|memory_palace|2x2,4x2||character||',
+            'memoryNote|记忆便利贴|memory_palace|2x2,4x2||character||',
+            'chatDays|相识天数|chat|2x1,2x2||character||',
+            'unreadSummary|未读消息|chat|2x2,4x2||||',
+            'lastCall|最近通话|call|2x1,2x2||character||',
+            'groupLatest|群聊最新|group_chat|2x2,2x1,4x2||group||',
+            'phoneSnoop|TA 的手机动态|check_phone|2x2,4x2||character||',
+            'friendFeedLatest|哔哔新动态|friend_feed|2x2,4x2,4x4||||',
+            'dateResume|继续见面|date|2x2,4x2||character||',
+            'userCard|我的名片|user|2x1,2x2||||',
+            'bankToday|今日预算|bank|2x1,2x2||||',
+            'bankGoals|存钱目标|bank|2x2,4x2||||',
+            'journalLatest|交换日记|journal|2x1,2x2||character||',
+            'studyProgress|学习进度|study|2x1,2x2||||',
+            'trpgProgress|冒险进度|game|2x2,4x2||||',
+            'novelLatest|正在写的书|novel|2x2,4x2||||',
+            'songLatest|我们的歌|songwriting|2x2||||',
+            'vrRecent|TA 刚才在彼方|vrworld|2x2,4x2||character||',
+            'vrMusicRoom|听歌房|vrworld|2x2||||',
+            'vrGuestbook|留言簿|vrworld|2x2,4x2||||',
+            'taskList|待办清单|schedule|2x2,4x2||||',
+            'hotNews|热点榜|hot_news|2x2,4x2,4x4||||',
+            'askSully|问 Sully|faq|1x1,2x1||||',
+            'charGallery|TA 的相册|gallery|2x2,4x2,4x4||character||',
+            'apiUsage|API 用量|settings|2x2||||',
+            'storage|存储空间|settings|2x1,2x2||||',
+            'guidebookProgress|攻略进度|guidebook|2x2||character||',
+            'charListening|TA 在听|music|2x1,2x2||character||',
+            'roomTodo|TA 的今日待办|room|2x2,4x2||character||',
+            'roomNote|TA 的小纸条|room|2x1,2x2||character||',
+            'battery|电量|system|2x1,2x2||||',
+            'weather|天气|system|2x2,4x2,4x4||||',
+            'sparkHot|Spark 热帖|social|2x2,4x2||sparkRefresh||',
+            'todaySpecial|今天是什么日子|system|2x1,2x2||||',
         ]);
     });
 
@@ -78,7 +112,7 @@ describe('内置种类表', () => {
         expect(sizeList(widgetSizesFor(kinds.calendar, 'portrait'))).toEqual(['4x6']);
         expect(sizeList(widgetSizesFor(kinds.calendar, 'landscape'))).toEqual(['4x4']);
         expect(sizeList(widgetSizesFor(kinds.photo, 'landscape'))).toEqual(['2x2', '1x1', '2x1', '4x2', '4x4']);
-        const tall = { kind: 'custom:t', name: 't', group: '自制' as const, sizes: [{ w: 2, h: 6 }, { w: 1, h: 2 }] };
+        const tall = { kind: 'custom:t', name: 't', app: 'custom', description: '', sizes: [{ w: 2, h: 6 }, { w: 1, h: 2 }] };
         expect(sizeList(widgetSizesFor(tall, 'landscape'))).toEqual(['1x2']);
         // 一个都放不下时压到网格里，保证有位置
         expect(sizeList(widgetSizesFor({ ...tall, sizes: [{ w: 3, h: 6 }] }, 'landscape'))).toEqual(['3x4']);
@@ -88,10 +122,10 @@ describe('内置种类表', () => {
 describe('自带模板', () => {
     const good = { id: 'abc', name: '便签', sizes: ['2x2', '9x9', '1x1', 'nope'], html: '<b>{{char.name}}</b>', css: 'b{}' };
 
-    it('登记成 custom:<id>，组 自制，丢掉不合法的尺寸；用到角色类占位符时可以指定角色', () => {
+    it('登记成 custom:<id>，归到自制分区，丢掉不合法的尺寸；用到角色类占位符时可以指定角色', () => {
         const kinds = launcherWidgetKinds({ launcherCustomWidgets: [good, { ...good, id: 'plain', html: '<i>{{time}}</i>' }] });
         expect(kinds['custom:abc']).toEqual({
-            kind: 'custom:abc', name: '便签', group: '自制', sizes: [{ w: 2, h: 2 }, { w: 1, h: 1 }], fields: ['character'],
+            kind: 'custom:abc', name: '便签', app: 'custom', description: '导入的自制模板。', sizes: [{ w: 2, h: 2 }, { w: 1, h: 1 }], fields: ['character'],
         });
         expect(kinds['custom:plain'].fields).toBeUndefined();
         for (const html of ['{{chat.last}}', '{{schedule.now}}']) {

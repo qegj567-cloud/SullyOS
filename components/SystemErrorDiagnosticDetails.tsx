@@ -15,9 +15,10 @@ export default function SystemErrorDiagnosticDetails() {
         : '当前会话暂无系统错误或接口异常记录。';
 
     return (
-        <details className="mt-3 w-full text-left" onToggle={() => setCopyStatus('')}>
-            <summary className="cursor-pointer">
+        <details className="group w-full py-3 text-left" onToggle={() => setCopyStatus('')}>
+            <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-slate-600 [&::-webkit-details-marker]:hidden">
                 本次运行错误记录（{systemLogs.length} 条，不含聊天正文与密钥）
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true" className="ml-auto h-3 w-3 shrink-0 text-slate-300 transition-transform group-open:rotate-180"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
             </summary>
             <p className="mt-2 leading-relaxed">
                 顶部报错胶囊关闭后仍可在此回看和复制本次打开期间的接口及运行错误记录。
@@ -26,7 +27,7 @@ export default function SystemErrorDiagnosticDetails() {
                 aria-label="本次运行错误记录"
                 readOnly
                 value={exportText}
-                className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono text-xs"
+                className="mt-2 h-44 w-full select-text rounded-lg border border-slate-200 bg-white p-2 font-mono font-normal text-xs"
             />
             <div className="mt-2 flex gap-2">
                 <button

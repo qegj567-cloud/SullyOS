@@ -1,7 +1,7 @@
 .decoration-draft{position:fixed;inset:0;z-index:12000;display:flex;flex-direction:column;height:var(--visual-viewport-height,100dvh);box-sizing:border-box;padding-top:max(var(--safe-top,0px),env(safe-area-inset-top,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#f5f5f5;color:#222;font:14px/1.5 system-ui}
 .decoration-draft>header,.decoration-layout-popover>header,.decoration-shelf-overlay header{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;flex-shrink:0;border-bottom:1px solid #e8e8e8}
 /* 开关按钮自带尺寸和底色，不吃这里的通用按钮样式；:where 保持原来的优先级，免得压过后面的 .decoration-layout-fields button。 */
-.decoration-draft button:where(:not(.chat-layout-switch)){min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:#fff;color:#222;font:inherit;cursor:pointer}.decoration-draft button:disabled{opacity:.4}
+.decoration-draft button:where(:not(.chat-layout-switch,[role=switch])){min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:#fff;color:#222;font:inherit;cursor:pointer}.decoration-draft button:disabled{opacity:.4}
 .decoration-composer-preview{position:relative;flex:1 1 54%;min-height:200px;overflow:auto;padding:8px 60px 8px 12px;overscroll-behavior:contain;container-type:size;scrollbar-width:none}
 .decoration-composer-preview::-webkit-scrollbar{display:none}
 .decoration-composer-preview>.beauty-preset-preview{width:min(100%,calc((var(--visual-viewport-height,100dvh) - 270px)*.52));max-width:360px;margin:0 auto!important}

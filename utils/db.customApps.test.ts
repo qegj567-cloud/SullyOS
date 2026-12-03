@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
 import { stripBackupImages } from './backupExport';
 import type { CustomAppDataRecord, InstalledCustomApp } from './customApps/types';
@@ -85,5 +85,57 @@ describe('自定义 App 的单用户备份', () => {
         expect(strippedApp.code).toBe(app.code);
         expect(strippedApp.manifest).toEqual(app.manifest);
         for (const row of rows) expect(stripBackupImages(row)).toEqual(row);
+    });
+});
+
+// v75 有两种来历：正式开发线上的库只补了桌面组件的索引，自定义 App 的测试站点在 v75 只建了两张表。
+// 升到 v76 时两种都要补齐，所以建表和建索引都只看「有没有」，不看 oldVersion。
+describe('主库从两种 v75 升到 v76', () => {
+    const widgetIndexes = [['courses', 'widgetDigest'], ['games', 'widgetDigest'], ['guidebook', 'charId_lastPlayedAt'], ['memory_nodes', 'charId_pinnedUntil']] as const;
+    const seeds: Record<string, (db: IDBDatabase) => void> = {
+        '只有组件索引': db => {
+            db.createObjectStore('courses', { keyPath: 'id' }).createIndex('widgetDigest', 'widgetDigest');
+            db.createObjectStore('games', { keyPath: 'id' }).createIndex('widgetDigest', 'widgetDigest');
+            db.createObjectStore('guidebook', { keyPath: 'id' }).createIndex('charId_lastPlayedAt', ['charId', 'lastPlayedAt']);
+            const nodes = db.createObjectStore('memory_nodes', { keyPath: 'id' });
+            nodes.createIndex('charId', 'charId');
+            nodes.createIndex('charId_pinnedUntil', ['charId', 'pinnedUntil']);
+        },
+        '只有自定义 App 的两张表': db => {
+            for (const name of ['courses', 'games', 'guidebook']) db.createObjectStore(name, { keyPath: 'id' });
+            db.createObjectStore('memory_nodes', { keyPath: 'id' }).createIndex('charId', 'charId');
+            db.createObjectStore('custom_apps', { keyPath: 'id' }).put(app);
+            db.createObjectStore('custom_app_data', { keyPath: ['appId', 'key'] }).put(rows[0]);
+        },
+    };
+    it.each(Object.keys(seeds))('%s的 v75 库升级后两张表和四个索引都在，已有数据不丢', async seed => {
+        const { IDBFactory } = await import('fake-indexeddb');
+        const factory = new IDBFactory();
+        vi.stubGlobal('indexedDB', factory);
+        try {
+            await new Promise<void>((resolve, reject) => {
+                const request = factory.open('AetherOS_Data', 75);
+                request.onupgradeneeded = () => seeds[seed](request.result);
+                request.onsuccess = () => { request.result.close(); resolve(); };
+                request.onerror = () => reject(request.error);
+            });
+            vi.resetModules();
+            const { DB: freshDB, openDB } = await import('./db');
+            const db = await openDB();
+            try {
+                expect(db.version).toBe(76);
+                expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['custom_apps', 'custom_app_data']));
+                for (const [store, index] of widgetIndexes) expect(Array.from(db.transaction(store).objectStore(store).indexNames)).toContain(index);
+                if (seed === '只有自定义 App 的两张表') {
+                    expect(await freshDB.getCustomApp(app.id)).toEqual(app);
+                    expect(await freshDB.getCustomAppData(app.id, 'cover')).toEqual(rows[0]);
+                }
+                await freshDB.saveCustomApp({ ...app, id: 'after.upgrade' });
+                expect(await freshDB.getCustomApp('after.upgrade')).toBeTruthy();
+            } finally { db.close(); }
+        } finally {
+            vi.unstubAllGlobals();
+            vi.resetModules();
+        }
     });
 });

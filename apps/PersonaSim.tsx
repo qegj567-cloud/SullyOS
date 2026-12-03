@@ -575,7 +575,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     return (
         <Shell wallpaper={wallpaper}>
             {/* phone status time */}
-            <div className="h-8 flex justify-between items-center px-6 pt-2 text-white/55 text-[11px] z-30 relative shrink-0">
+            <div className="h-8 flex justify-between items-center px-6 pt-2 text-white/55 text-[11px] z-30 relative shrink-0" style={{ marginTop: 'var(--chrome-top)' }}>
                 <span className="font-semibold tabular-nums">{beat?.time || ''}</span>
                 <div className="flex items-center gap-1">
                     <Lock size={11} weight="fill" className="opacity-50" />
@@ -996,7 +996,7 @@ const Shell: React.FC<{ children: React.ReactNode; wallpaper?: string }> = ({ ch
     // 令牌喂不了 CSS url()，在这儿解析一次；非令牌值原样透传。
     const wallpaperUrl = useBlobRefUrl(wallpaper);
     return (
-    <div className="absolute inset-0 z-[80] flex flex-col overflow-hidden text-white" style={{ background: '#07080c' }}>
+    <div className="absolute inset-0 z-[80] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: '#07080c' }}>
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(130% 80% at 50% 0%, #1a1726 0%, #0a0b12 60%, #07080c 100%)' }} />
         {wallpaperUrl && <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: `url("${wallpaperUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' }} />}
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'linear-gradient(to bottom, rgba(7,8,12,0.4), rgba(7,8,12,0.2) 40%, rgba(7,8,12,0.9))' }} />
@@ -1006,9 +1006,9 @@ const Shell: React.FC<{ children: React.ReactNode; wallpaper?: string }> = ({ ch
 };
 
 const TopBar: React.FC<{ onBack: () => void; right?: React.ReactNode; title?: string }> = ({ onBack, right, title }) => (
-    // 顶部安全区：iOS 刘海/状态栏会盖住返回键和「生活记录」，给个 safe-area-inset 兜底
+    // 顶部让开安全区和 SullyOS 状态栏，否则返回键和「生活记录」会被盖住
     <div className="flex items-center justify-between px-4 shrink-0 pb-2"
-        style={{ paddingTop: 'max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem))' }}>
+        style={{ paddingTop: 'max(0.75rem, calc(var(--chrome-top) + 0.5rem))' }}>
         <button onClick={onBack} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition">
             <CaretLeft size={18} weight="bold" />
         </button>

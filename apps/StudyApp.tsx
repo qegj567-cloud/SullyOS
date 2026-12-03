@@ -14,6 +14,8 @@ import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { Notepad, Check, X, CheckCircle, XCircle, Hand } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import TokenImg from '../components/os/TokenImg';
+import { isImageValue } from '../utils/blobRef';
+import BackButton from '../components/os/BackButton';
 import { trackEvent } from '../utils/analytics';
 import { extractPdfText, isPdfFile } from '../utils/pdfText';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -35,7 +37,7 @@ const loadKatex = (): Promise<KatexLike> => {
 const GRADIENTS = [
     'linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%)',
     'linear-gradient(120deg, #f093fb 0%, #f5576c 100%)',
-    'linear-gradient(to top, #cfd9df 0%, #e2ebf0 100%)',
+    'linear-gradient(135deg, #8e9eab 0%, #5f7389 100%)',
     'linear-gradient(135deg, #f6d365 0%, #fda085 100%)',
     'linear-gradient(to top, #5ee7df 0%, #b490ca 100%)',
     'linear-gradient(to right, #43e97b 0%, #38f9d7 100%)'
@@ -346,7 +348,6 @@ const StudyApp: React.FC = () => {
     const effectiveApi: APIConfig = resolveAuxiliaryApi(studyApi, apiConfig, apiPresets);
 
     // Delete Confirmation State
-    const [deleteTarget, setDeleteTarget] = useState<StudyCourse | null>(null);
 
     // Quiz State
     const [quizSession, setQuizSession] = useState<QuizSession | null>(null);
@@ -358,13 +359,12 @@ const StudyApp: React.FC = () => {
     // Practice Book State
     const [allQuizzes, setAllQuizzes] = useState<QuizSession[]>([]);
     const [reviewingQuiz, setReviewingQuiz] = useState<QuizSession | null>(null);
-    const [deleteQuizTarget, setDeleteQuizTarget] = useState<QuizSession | null>(null);
     // Follow-up Q&A state
     const [askingQuestionId, setAskingQuestionId] = useState<string>(''); // which question is being asked about
     const [followUpInput, setFollowUpInput] = useState('');
     const [followUpLoading, setFollowUpLoading] = useState(false);
 
-    const currentSprite = selectedChar?.sprites?.['normal'] || selectedChar?.avatar;
+    const currentSprite = selectedChar?.sprites?.['normal'];
 
     useEffect(() => {
         loadCourses();
@@ -925,16 +925,17 @@ Note: Use "我" (I) to refer to yourself.
         setShowChapterMenu(false);
     };
 
-    const requestDeleteCourse = (e: React.MouseEvent, course: StudyCourse) => {
+    const requestDeleteCourse = async (e: React.MouseEvent, course: StudyCourse) => {
         e.stopPropagation();
-        setDeleteTarget(course);
-    };
-
-    const confirmDeleteCourse = async () => {
-        if (!deleteTarget) return;
-        await DB.deleteCourse(deleteTarget.id);
-        setCourses(prev => prev.filter(c => c.id !== deleteTarget.id));
-        setDeleteTarget(null);
+        const ok = await requestConfirm({
+            title: '删除课程',
+            message: `确定要删除课程「${course.title}」吗？删除后无法恢复，学习进度将丢失。`,
+            confirmText: '删除',
+            variant: 'danger',
+        });
+        if (!ok) return;
+        await DB.deleteCourse(course.id);
+        setCourses(prev => prev.filter(c => c.id !== course.id));
         trackEvent('删除一门课程');
         addToast('课程已删除', 'success');
     };
@@ -1198,11 +1199,16 @@ ${resultsText}
         }
     };
 
-    const confirmDeleteQuiz = async () => {
-        if (!deleteQuizTarget) return;
-        await DB.deleteQuiz(deleteQuizTarget.id);
-        setAllQuizzes(prev => prev.filter(q => q.id !== deleteQuizTarget.id));
-        setDeleteQuizTarget(null);
+    const confirmDeleteQuiz = async (quiz: QuizSession) => {
+        const ok = await requestConfirm({
+            title: '删除试卷',
+            message: '确定要删除这份试卷吗？试卷和锐评内容将被永久删除。',
+            confirmText: '删除',
+            variant: 'danger',
+        });
+        if (!ok) return;
+        await DB.deleteQuiz(quiz.id);
+        setAllQuizzes(prev => prev.filter(q => q.id !== quiz.id));
         trackEvent('删除一份试卷');
         addToast('试卷已删除', 'success');
     };
@@ -1326,12 +1332,10 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
     if (mode === 'practice_book') {
         return (
             <div className="h-full w-full bg-[#fdfbf7] flex flex-col font-sans relative">
-                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--safe-top)' }}>
+                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                         <div className="flex justify-between items-center w-full">
-                            <button onClick={() => setMode('bookshelf')} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                            </button>
+                            <BackButton onClick={() => setMode('bookshelf')} className="text-slate-600" />
                             <span className="font-bold text-slate-800 text-lg tracking-wide">练习册</span>
                             <div className="w-10" />
                         </div>
@@ -1364,7 +1368,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                                 <span className="text-[10px] text-slate-400">{new Date(quiz.createdAt).toLocaleDateString()}</span>
                                             </div>
                                         </div>
-                                        <button onClick={(e) => { e.stopPropagation(); setDeleteQuizTarget(quiz); }} className="p-2 text-slate-300 hover:text-red-400 transition-colors">
+                                        <button onClick={(e) => { e.stopPropagation(); void confirmDeleteQuiz(quiz); }} aria-label="删除试卷" className="p-2 text-slate-300 hover:text-red-400 transition-colors">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                                         </button>
                                     </div>
@@ -1374,18 +1378,6 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     )}
                 </div>
 
-                {/* Delete Quiz Confirmation */}
-                <Modal isOpen={!!deleteQuizTarget} title="删除试卷" onClose={() => setDeleteQuizTarget(null)} footer={
-                    <div className="flex gap-2 w-full">
-                        <button onClick={() => setDeleteQuizTarget(null)} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">取消</button>
-                        <button onClick={confirmDeleteQuiz} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-2xl shadow-lg shadow-red-200">确认删除</button>
-                    </div>
-                }>
-                    <div className="py-4 text-center">
-                        <p className="text-sm text-slate-600 mb-2">确定要删除这份试卷吗？</p>
-                        <p className="text-xs text-red-400">试卷和锐评内容将被永久删除。</p>
-                    </div>
-                </Modal>
                 {confirmDialog}
             </div>
         );
@@ -1399,10 +1391,8 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                 <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)', backgroundSize: '40px 40px' }}></div>
 
                 {/* Header */}
-                <div className="bg-[#1a1a1a]/80 backdrop-blur-md px-4 pb-4 flex items-center justify-between z-30 border-b border-white/10" style={{ paddingTop: 'max(1rem, var(--safe-top))' }}>
-                    <button onClick={() => { setMode('classroom'); setReviewingQuiz(null); }} className="bg-black/30 text-white/80 p-2 rounded-full hover:bg-black/50 transition-colors border border-white/10">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    </button>
+                <div className="bg-[#1a1a1a]/80 backdrop-blur-md px-4 pb-4 flex items-center justify-between z-30 border-b border-white/10" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
+                    <BackButton onClick={() => { setMode('classroom'); setReviewingQuiz(null); }} className="text-white/80 hover:text-white" />
                     <div className="text-center">
                         <div className="text-white font-bold text-sm">批改结果</div>
                         <div className={`text-xs font-bold mt-0.5 ${viewQuiz.score === viewQuiz.totalQuestions ? 'text-emerald-400' : viewQuiz.score >= viewQuiz.totalQuestions * 0.6 ? 'text-amber-400' : 'text-red-400'}`}>
@@ -1501,7 +1491,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     {viewQuiz.aiReview && (
                         <div className="mb-6">
                             <div className="flex items-center gap-2 mb-3">
-                                {selectedChar && <TokenImg value={selectedChar.avatar} className="w-8 h-8 rounded-full object-cover border-2 border-emerald-500/30" />}
+                                {selectedChar && <TokenImg value={selectedChar?.avatar} className="w-8 h-8 rounded-full object-cover border-2 border-emerald-500/30" />}
                                 <span className="text-emerald-400 text-sm font-bold">{selectedChar?.name || '助教'} 的锐评</span>
                             </div>
                             <div className="bg-white/5 rounded-2xl p-5 border border-white/10">
@@ -1527,19 +1517,17 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
         return (
             <div className="h-full w-full bg-[#fdfbf7] flex flex-col font-sans relative">
                 {/* Header */}
-                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--safe-top)' }}>
+                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                         <div className="flex justify-between items-center w-full">
-                            <button onClick={() => {
+                            <BackButton onClick={() => {
                                 // Save progress before leaving
                                 if (quizSession && quizSession.status === 'in_progress') {
                                     const updated = { ...quizSession, questions: quizSession.questions.map(q => ({ ...q, userAnswer: quizUserAnswers[q.id] || q.userAnswer })) };
                                     DB.saveQuiz(updated);
                                 }
                                 setMode('classroom');
-                            }} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                            </button>
+                            }} className="text-slate-600" />
                             <span className="font-bold text-slate-800 text-sm tracking-wide">{quizSession?.chapterTitle || '做题中'}</span>
                             <div className="text-xs text-slate-400 font-bold">
                                 {Object.keys(quizUserAnswers).length}/{quizSession?.questions.length || 0}
@@ -1636,12 +1624,10 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
     if (mode === 'bookshelf') {
         return (
             <div className="h-full w-full bg-[#fdfbf7] flex flex-col font-sans relative">
-                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--safe-top)' }}>
+                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                     <div className="flex justify-between items-center w-full">
-                        <button onClick={closeApp} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                        </button>
+                        <BackButton onClick={closeApp} className="text-slate-600" />
                         <span className="font-bold text-slate-800 text-lg tracking-wide">自习室</span>
                         <div className="flex gap-1">
                             <button onClick={() => { trackEvent('打开练习册'); loadQuizzes(); setMode('practice_book'); }} className="p-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform" title="练习册">
@@ -1696,8 +1682,10 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         {courses.map(course => (
                             <div key={course.id} onClick={() => startSession(course)} className="aspect-[3/4] rounded-r-xl rounded-l-sm shadow-md relative group cursor-pointer overflow-hidden transition-transform active:scale-95" style={{ background: course.coverStyle }}>
                                 <div className="absolute left-0 top-0 bottom-0 w-2 bg-black/10"></div> {/* Spine */}
+                                {/* 封面有浅色渐变（含旧课程存下的），上下压一层暗色，白字在哪种封面上都看得清 */}
+                                <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/5 to-black/25 pointer-events-none"></div>
                                 <div className="p-4 flex flex-col h-full text-white relative z-10">
-                                    <div className="flex-1 font-serif font-bold text-lg leading-tight line-clamp-3 drop-shadow-md">{course.title}</div>
+                                    <div className="flex-1 pr-5 font-serif font-bold text-lg leading-tight line-clamp-3 drop-shadow-md">{course.title}</div>
                                     <div className="mt-2">
                                         <div className="text-[10px] font-bold opacity-80 mb-1">进度 {course.totalProgress}%</div>
                                         <div className="h-1 bg-white/30 rounded-full overflow-hidden">
@@ -1706,7 +1694,8 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                     </div>
                                 </div>
                                 <button 
-                                    onClick={(e) => requestDeleteCourse(e, course)} 
+                                    onClick={(e) => void requestDeleteCourse(e, course)}
+                                    aria-label="删除课程"
                                     className="absolute top-2 right-2 bg-black/20 hover:bg-red-500 text-white w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md transition-all z-20"
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -1800,23 +1789,6 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     </div>
                 </Modal>
 
-                {/* Delete Confirmation Modal */}
-                <Modal 
-                    isOpen={!!deleteTarget} 
-                    title="删除课程" 
-                    onClose={() => setDeleteTarget(null)} 
-                    footer={
-                        <div className="flex gap-2 w-full">
-                            <button onClick={() => setDeleteTarget(null)} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">取消</button>
-                            <button onClick={confirmDeleteCourse} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-2xl shadow-lg shadow-red-200">确认删除</button>
-                        </div>
-                    }
-                >
-                    <div className="py-4 text-center">
-                        <p className="text-sm text-slate-600 mb-2">确定要删除课程 <br/><span className="font-bold text-slate-800">"{deleteTarget?.title}"</span> 吗？</p>
-                        <p className="text-xs text-red-400">删除后无法恢复，学习进度将丢失。</p>
-                    </div>
-                </Modal>
                 {confirmDialog}
             </div>
         );
@@ -1830,10 +1802,8 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)', backgroundSize: '40px 40px' }}></div>
 
             {/* Header Overlay */}
-            <div className="absolute top-0 w-full px-4 pb-4 flex justify-between z-30 pointer-events-none" style={{ paddingTop: 'max(1rem, var(--safe-top))' }}>
-                <button onClick={() => setMode('bookshelf')} className="bg-black/30 text-white/80 p-2 rounded-full backdrop-blur-md hover:bg-black/50 transition-colors pointer-events-auto border border-white/10">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                </button>
+            <div className="absolute top-0 w-full px-4 pb-4 flex justify-between z-30 pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
+                <BackButton onClick={() => setMode('bookshelf')} className="text-white/80 hover:text-white pointer-events-auto" />
                 <div className="flex gap-2">
                     <div onClick={() => { trackEvent('打开章节目录'); setShowChapterMenu(true); }} className="bg-black/30 text-white/90 px-4 py-1.5 rounded-full backdrop-blur-md text-xs font-bold border border-white/10 shadow-sm pointer-events-auto cursor-pointer flex items-center gap-2 hover:bg-black/50">
                         <span className="truncate max-w-[150px]">{activeCourse?.chapters[activeCourse.currentChapterIndex]?.title}</span>
@@ -1880,10 +1850,19 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             {/* Character Sprite - Toggable */}
             {showAssistant && (
                 <div className="absolute bottom-20 right-[-20px] w-[160px] h-[220px] z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || classroomState === 'teaching' ? 1 : 0.8 }}>
-                     <TokenImg
-                        value={currentSprite}
-                        className="max-h-full max-w-full object-contain drop-shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
-                    />
+                     {currentSprite ? (
+                        <TokenImg
+                            value={currentSprite}
+                            className="max-h-full max-w-full object-contain drop-shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
+                        />
+                    ) : isImageValue(selectedChar?.avatar) ? (
+                        // 没有立绘时退回圆形头像；头像多是方图，按立绘那样整张铺开会变成一块方形占位
+                        <TokenImg
+                            value={selectedChar.avatar}
+                            alt=""
+                            className="w-20 h-20 mb-4 mr-6 rounded-full object-cover border-2 border-white/20 shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
+                        />
+                    ) : null}
                 </div>
             )}
 
@@ -1903,6 +1882,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                             <input 
                                 value={userQuestion}
                                 onChange={e => setUserQuestion(e.target.value)}
+                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleAskQuestion(); }}
                                 placeholder="输入你的问题..."
                                 className="flex-1 bg-transparent px-4 py-2 text-white text-sm outline-none placeholder:text-white/30"
                                 autoFocus

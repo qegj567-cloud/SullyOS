@@ -390,7 +390,7 @@ const LIKE520_CSS = `
 .l520-topbar {
   position: relative; z-index: 5;
   /* in-flow 自吃刘海让位（外壳 .l520-root 不能加 padding，否则 absolute mask/装饰被推出露色块） */
-  padding: calc(14px + var(--safe-top)) 18px 6px;
+  padding: calc(14px + var(--chrome-top)) 18px 6px;
   display: flex; flex-direction: column; gap: 8px;
   flex-shrink: 0;
 }
@@ -1034,7 +1034,7 @@ const LIKE520_CSS = `
 .l520-letter-stage {
   flex: 1; overflow-y: auto;
   /* in-flow 自吃刘海 + home 条让位 */
-  padding: calc(14px + var(--safe-top)) 18px calc(18px + var(--safe-bottom));
+  padding: calc(14px + var(--chrome-top)) 18px calc(18px + var(--safe-bottom));
   position: relative; z-index: 5;
 }
 .l520-letter-paper {
@@ -1301,6 +1301,7 @@ const WishPaperOverlay: React.FC<{
     return (
         <div
             onClick={onDismiss}
+            data-statusbar-tone="light"
             style={{
                 position: 'absolute',
                 inset: 0,
@@ -1484,6 +1485,7 @@ const EyesOpeningOverlay: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     return (
         <div
             onClick={() => { setPhase(3); setTimeout(onDone, 400); }}
+            data-statusbar-tone={phase < 2 ? 'light' : undefined}
             style={{
                 position: 'absolute',
                 inset: 0,
@@ -1570,6 +1572,7 @@ const EyesClosingOverlay: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 
     return (
         <div
+            data-statusbar-tone={phase >= 1 ? 'light' : undefined}
             style={{
                 position: 'absolute',
                 inset: 0,
@@ -2137,6 +2140,7 @@ const WakeUpView: React.FC<{
     return (
         <div
             className="l520-root"
+            data-statusbar-tone={stage !== 'dialog' ? 'light' : undefined}
             style={{
                 background: bg,
                 transition: 'background 1.8s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -2363,7 +2367,7 @@ const EndingScreen: React.FC<{
     }, [step]);
 
     return (
-        <div className="absolute inset-0 bg-black flex flex-col items-center justify-center px-6">
+        <div className="absolute inset-0 bg-black flex flex-col items-center justify-center px-6" data-statusbar-tone="light">
             {step >= 1 && (
                 <div className="flex items-end justify-center gap-2 mb-8 animate-fade-in">
                     <img src={charChibi} alt="char" className="h-40 object-contain" style={{ filter: 'drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 3px rgba(255,255,255,0.85))' }} />
@@ -2406,7 +2410,7 @@ const ExitButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
         onClick={onClick}
         title="关闭"
         style={{
-            position: 'absolute', top: 'calc(10px + var(--safe-top))', right: 10, zIndex: 50,
+            position: 'absolute', top: 'calc(10px + var(--chrome-top))', right: 10, zIndex: 50,
             width: 30, height: 30, borderRadius: '50%',
             background: 'rgba(255,248,236,0.92)',
             border: '1px solid #b8923f',
@@ -2635,7 +2639,7 @@ const PuzzleView: React.FC<{
             <CornerOrnaments />
             <AmbientLayer />
             <ExitButton onClick={onClose} />
-            <div style={{ flex: 1, overflowY: 'auto', padding: 'calc(24px + var(--safe-top)) 16px calc(24px + var(--safe-bottom))', position: 'relative', zIndex: 5, display: 'flex', flexDirection: 'column', alignItems: 'center', maxWidth: 420, margin: '0 auto' }}>
+            <div style={{ flex: 1, overflowY: 'auto', padding: 'calc(24px + var(--chrome-top)) 16px calc(24px + var(--safe-bottom))', position: 'relative', zIndex: 5, display: 'flex', flexDirection: 'column', alignItems: 'center', maxWidth: 420, margin: '0 auto' }}>
                 <div style={{ color: '#7a2e3a', fontFamily: "'Noto Serif SC', serif", fontSize: 13, letterSpacing: 5, marginBottom: 4 }}>♥ 拼 图 卡 片 ♥</div>
                 <div style={{ color: '#9D7585', fontFamily: "'Cormorant Garamond', serif", fontStyle: 'italic', fontSize: 11, letterSpacing: 3, marginBottom: 14 }}>{title}</div>
                 {photoUrl ? (
@@ -2787,8 +2791,8 @@ const DoneView: React.FC<{
                         letterSpacing: 0.5,
                     }}>
                         醒过来之后，<br />
-                        身上还带着一点 ta 的温度。<br />
-                        ——好像 ta 还在看着。
+                        身上还带着一点 TA 的温度。<br />
+                        ——好像 TA 还在看着。
                     </p>
                 </div>
 
@@ -2815,7 +2819,7 @@ const DoneView: React.FC<{
                 >回到日常</button>
 
                 <div style={{ marginTop: 10, fontSize: 10, color: '#9D7585', letterSpacing: 1 }}>
-                    ta 一直在的 ♥
+                    TA 一直在的 ♥
                 </div>
             </div>
         </div>
@@ -3417,7 +3421,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                             </button>
                             <button className="l520-choice-row" onClick={() => void pickMode('skip-to-letter')}>
                                 <span className="num">II</span>
-                                <span className="text">看 信 — 直接打开 ta 写的信</span>
+                                <span className="text">看 信 — 直接打开 TA 写的信</span>
                             </button>
                             <button className="l520-choice-row" onClick={() => void pickMode('fresh')}>
                                 <span className="num">III</span>
@@ -3458,7 +3462,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                     <div className="text-[#C76182] text-xl font-bold mb-1 tracking-widest">特别活动</div>
                     <div className="text-[#5C3A4A] text-lg leading-relaxed text-center my-8">
                         如果<span className="mx-1 text-[#C76182]">{char.name}</span>变得小小的，<br />
-                        那ta会是——？
+                        那TA会是——？
                     </div>
                     <button
                         onClick={() => { startCallA(); setPhase('char_creator'); }}
@@ -3479,7 +3483,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                 // wrapper 顶让位刘海给 iframe 用，背景染成跟 iframe 内顶部同色，看不出色块；
                 // 底由 iframe 内 .panel 自己的 calc(12px + env(safe-area-inset-bottom)) 让位 home 条（viewport-fit=cover 已开）。
                 // 浮动 X 退出 —— iframe HTML 自身没有返回键，不给的话进了捏脸只能"出件"才能往下走。
-                <div className="absolute inset-0" style={{ paddingTop: 'var(--safe-top)', background: '#FFF1E6' }}>
+                <div className="absolute inset-0" style={{ paddingTop: 'var(--chrome-top)', background: '#FFF1E6' }}>
                     <ExitButton onClick={onClose} />
                     <CreatorIframe
                         mode="char"
@@ -3492,7 +3496,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                 </div>
             )}
 
-            {phase === 'loading_a' && <LoadingView hint="ta 在准备这个下午…" />}
+            {phase === 'loading_a' && <LoadingView hint="TA 在准备这个下午…" />}
 
             {phase === 'yangcheng' && callA && charChibi && (
                 <Y520Scene
@@ -3514,7 +3518,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
             )}
 
             {phase === 'user_creator' && (
-                <div className="absolute inset-0" style={{ paddingTop: 'var(--safe-top)', background: '#FFF1E6' }}>
+                <div className="absolute inset-0" style={{ paddingTop: 'var(--chrome-top)', background: '#FFF1E6' }}>
                     <ExitButton onClick={onClose} />
                     <CreatorIframe
                         mode="user"
@@ -3696,7 +3700,7 @@ export const Like520Controller: React.FC<Like520ControllerProps> = ({ onClose, i
             : '特别活动';
         const popupBody = defaultChar
             ? (isSullyDefault
-                ? 'ta 突然变得小小的——\n要不要去看看？'
+                ? 'TA 突然变得小小的——\n要不要去看看？'
                 : `${charName} 今天有点不一样——\nta 突然变得小小的。`)
             : '今天是 5 月 20 号——\n但还没有可以陪你的角色。';
 
@@ -3715,7 +3719,7 @@ export const Like520Controller: React.FC<Like520ControllerProps> = ({ onClose, i
                         <p className="text-[12px] text-slate-500 mt-3 leading-relaxed whitespace-pre-line">{popupBody}</p>
                         <p className="text-[10px] text-slate-400 mt-3 leading-relaxed">
                             {defaultChar && !isSullyDefault
-                                ? '（想换个 ta？桌面「特别时光」里所有 ta 都在）'
+                                ? '（想换个 TA？桌面「特别时光」里所有 TA 都在）'
                                 : '（这条提醒只会出现一次，活动随时可以在桌面「特别时光」里找到）'}
                         </p>
                     </div>
@@ -3772,7 +3776,7 @@ export const Like520Controller: React.FC<Like520ControllerProps> = ({ onClose, i
                 <div className="absolute inset-0 bg-black/40 backdrop-blur" onClick={onClose} />
                 <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2rem] shadow-2xl border border-white/40 overflow-hidden max-h-[80vh] flex flex-col">
                     <div className="px-6 pt-6 pb-3 text-center shrink-0">
-                        <h3 className="text-lg font-bold text-[#5C3A4A]">选一个 ta</h3>
+                        <h3 className="text-lg font-bold text-[#5C3A4A]">选一个 TA</h3>
                         <p className="text-[11px] text-[#9D7585] mt-1">一起度过这个下午</p>
                     </div>
                     <div className="px-4 pb-4 overflow-y-auto flex-1">

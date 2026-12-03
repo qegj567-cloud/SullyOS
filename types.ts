@@ -4007,6 +4007,10 @@ export interface SocialAppProfile {
     name: string;
     avatar: string;
     bio: string;
+    /** Spark「我的」页展示的关注 / 粉丝 / 获赞与收藏数，用户自己填的文字（可写「12.5k」）；没填时用页面默认数字 */
+    followingCount?: string;
+    followerCount?: string;
+    likeCount?: string;
 }
 
 export interface StudyChapter {
@@ -4273,6 +4277,8 @@ export interface FullBackupData {
         userProfile?: SocialAppProfile;
         userId?: string;
         userBg?: string;
+        /** Spark 帖子保留设置（utils/sparkRetention.ts），没有这一项的旧备份恢复后按库里有没有帖子重新定默认值 */
+        retention?: { maxPosts: number; keepDays: number };
     };
     
     mediaAssets?: {
@@ -4326,6 +4332,7 @@ export interface FullBackupData {
     roomPlates?: any[];      // 房间门牌（情景→语义固化层）
     digestReports?: any[];   // 消化日志（每角色最近 30 条）
     memoryPalaceHighWaterMarks?: Record<string, number>; // charId → lastProcessedMsgId
+    memoryPalaceProgress?: Record<string, string>; // 每角色的消化进度和最近召回回执
     memoryPalaceFlags?: Record<string, string>; // mp_personality_tried_* / mp_first_archive_notice_* 等 UI 标记
     cloudBackupConfig?: CloudBackupConfig;
     remoteVectorConfig?: { enabled: boolean; supabaseUrl: string; supabaseAnonKey: string; initialized: boolean };

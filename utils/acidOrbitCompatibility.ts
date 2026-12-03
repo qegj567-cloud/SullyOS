@@ -6,6 +6,14 @@ const legacyRule = '.sully-chat-card[data-card-kind]:not(:where([data-card-kind=
 
 export function resolveAcidOrbitCss(css: string): string {
     if (css.includes('/* ACID GOTHIC LACE */')) {
+        // The clipped textarea ends inside the pill, next to the emoji button.
+        // Keep the focus indicator on the whole composer field for both palettes.
+        css = css.replace(
+            '.sully-chat-root :is(button,a,textarea):focus-visible { outline: 2px solid #e4d1ff !important; outline-offset: 3px; }',
+            '.sully-chat-root :is(button,a,textarea):not(:where(.sully-chat-textarea)):focus-visible { outline: 2px solid #e4d1ff !important; outline-offset: 3px; }\n' +
+            '.sully-chat-textarea:focus { outline: none; }\n' +
+            '.sully-chat-root .sully-chat-input-wrap:focus-within { border-color: currentColor !important; }',
+        );
         css = css.replace(
             '.sully-chat-inputbar {background:#1c2036 !important;border-top-color:#b9abd363 !important;}',
             '.sully-chat-inputbar {background:#1c2036 !important;border:0 !important;box-shadow:none !important;}\n.sully-chat-panel {border-top:0 !important;}',

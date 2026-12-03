@@ -85,7 +85,7 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
         if (!task) return {warnings, message: '已刷新，这位朋友刚刚参与过，稍后再试'};
         const maxTokens = commentPostId ? FRIEND_REPLY_OUTPUT_TOKENS : FRIEND_FEED_OUTPUT_TOKENS;
         const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
-        const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task.npcOnly)).fullMessages;
+        const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task)).fullMessages;
         const data = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
             body: JSON.stringify({model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens, stream: api.stream ?? false,

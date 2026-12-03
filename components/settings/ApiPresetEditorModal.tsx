@@ -484,9 +484,10 @@ export default function ApiPresetEditorModal({
           </div>}
 
           {!inline && <>
-          <div className="grid grid-cols-1 gap-3">
-            <label className="block text-xs text-slate-500">
-              预设名称
+          {/* 名称、分组和下面的接口类型 / URL / Key 用同一种「左侧标签」排法 */}
+          <div className="dialogue-api-fields">
+            <label className="api-field-row">
+              <span>名称</span>
               <ApiInput
                 aria-label="预设名称"
                 type="text"
@@ -498,11 +499,11 @@ export default function ApiPresetEditorModal({
                 }}
                 onBlur={() => flushEditCommit()}
                 placeholder="预设名称"
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
               />
             </label>
-            <label className="block text-xs text-slate-500">
-              分组（选填）
+            <label className="api-field-row">
+              <span>分组</span>
               <ApiInput
                 aria-label="预设分组"
                 type="text"
@@ -514,8 +515,8 @@ export default function ApiPresetEditorModal({
                   markEditDirty({ group: next });
                 }}
                 onBlur={() => flushEditCommit()}
-                placeholder="例如：主力对话 / 轻量后台"
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800"
+                placeholder="选填，例如：主力对话"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
               />
               {existingGroups.length > 0 && (
                 <datalist id={datalistId}>

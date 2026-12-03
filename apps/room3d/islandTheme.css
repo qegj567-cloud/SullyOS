@@ -48,7 +48,7 @@
 .home-island .h3-home-map[data-collapsed=true] .h3-map-heading{margin:0;gap:6px;font-size:12px}
 .home-island .h3-home-map em{font-style:normal;color:#bd8725}
 .home-island .home3d.h3-playing .h3-camera-tools>.h3-wall-cycle{display:flex!important;width:66px;height:auto;min-height:30px;padding:6px 7px;border-radius:16px;font-size:11px;order:3;white-space:nowrap}
-.home-island .h3-top{padding-top:max(10px,env(safe-area-inset-top));align-items:center;gap:8px}
+.home-island .h3-top{padding-top:10px;align-items:center;gap:8px}
 .home-island .h3-top .h3-back{width:38px;height:38px;padding:8px;flex:none;justify-content:center}
 .home-island .h3-title strong{font-size:18px}.home-island .h3-title small{font-size:10px}
 .home-island .home3d:not(.h3-playing) .h3-top{background:var(--animal-bg-color);padding:12px;border-bottom:1px solid var(--animal-border-color)}
@@ -167,3 +167,7 @@
 .home-island .h3-home-map .h3-room-star svg{width:100%;height:100%;display:block}
 
 .home-island .h3-resident-rail .h3-summon-all{border-radius:16px;font-size:10px;line-height:1.35;height:48px}.home-island .h3-resident-rail>button>svg{width:26px;height:26px;margin:auto}.home-island .h3-top .h3-title .h3-schedule-label{display:block!important;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}.home-island .h3-top .h3-title .h3-schedule-label:empty{display:none!important}
+/* 布置模式右上的工具条：复位和撤销/重做都用和「自由视角」同一套描线图标、同一高度，只放图标的复位按钮保持正方形 */
+.home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools .h3-recenter{justify-content:center;min-width:34px}
+.home-island .h3-formal-home:not(.h3-playing) .h3-history button{display:flex;align-items:center;gap:5px;height:34px;min-height:34px;padding:0 12px 0 9px;border:1px solid var(--animal-border-color);border-radius:16px;background:var(--animal-bg-color);color:var(--animal-text-color);font-size:11px}
+.home-island .h3-formal-home:not(.h3-playing) .h3-history svg{width:16px;height:16px}

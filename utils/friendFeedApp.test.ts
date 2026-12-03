@@ -60,6 +60,13 @@ async function click(host: HTMLElement, text: string) {
     await act(async () => {button!.click(); await new Promise(resolve => setTimeout(resolve, 15));});
     await settle(host);
 }
+// 删除确认是挂在 body 上的全站确认弹窗，不在 host 里
+async function confirmDialog(host: HTMLElement, text: string) {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent?.trim() === text);
+    expect(button, text).toBeTruthy();
+    await act(async () => {button!.click(); await new Promise(resolve => setTimeout(resolve, 30));});
+    await settle(host);
+}
 beforeEach(async () => {
     hosts = []; roots = []; vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     localStorage.clear();sessionStorage.clear();
@@ -198,7 +205,7 @@ it('automatically reads identity and the home timeline immediately after QR conf
             :{session:account,posts:[],nextCursor:null});
     });vi.stubGlobal('fetch',fetcher);
     const host=await render(React.createElement(FriendFeedWeiboConnection,{circleId}));
-    await act(async()=>{host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();});await click(host,'扫码连接微博');
+    await act(async()=>{host.querySelector<HTMLButtonElement>('[role=checkbox]')!.click();});await click(host,'扫码连接微博');
     await act(async()=>{await new Promise(r=>setTimeout(r,2650));});
     expect(fetcher.mock.calls.map(([,o])=>JSON.parse(o.body).action).sort()).toEqual(['home','poll','posts','profile','start']);
     expect(host.textContent).toContain('返回 0 条');expect((await readFriendFeed()).weiboStreams?.[0].enabled).toBe(true);
@@ -286,6 +293,15 @@ it('filters real and local posts visually without changing either model context 
     await click(host,'本地动态');expect(host.querySelector('.friend-feed-posts')?.textContent).toContain('本地生活动态');expect(host.querySelector('.friend-feed-posts')?.textContent).not.toContain('真实平台原帖');
     const after=await readFriendFeed();expect(after.settings).toEqual(before.settings);expect(after.weiboBindings).toEqual(before.weiboBindings);expect(friendPostsForCharacter(after,m.chars[0].id)).toEqual(contextBefore);
     await click(host,'全部');expect(host.querySelectorAll('.ff-classic-post')).toHaveLength(2);
+});
+it('keeps one filter row in the Weibo and Twitter themes instead of two rows that both start with 全部',async()=>{
+    await saveFriendCircle({name:'单排筛选',description:'',memberIds:m.chars.map(c=>c.id)});
+    for(const theme of ['weibo','twitter'] as const){
+        await saveFriendFeedSettings({...defaultFriendFeedSettings(),theme});
+        const host=await render(React.createElement(FriendFeedApp));
+        expect(host.querySelector('.ff-source-filter')).toBeNull();
+        expect([...host.querySelectorAll('.ff-social-filter button')].map(b=>b.textContent)).toEqual(['全部','图片','真实微博','本地动态']);
+    }
 });
 it('allows another real Weibo refresh while the character API is still pending',async()=>{
     await mutateFriendFeed(f=>{f.weiboStreams=[{circleId:'public',enabled:true,generation:'g',since:0}];});
@@ -395,7 +411,7 @@ it('restores an expanded thread and its reading position after reply, edit and d
     await act(async()=>{requestFriendInbox({postId:id});});await settle(host);
     await click(host,'查看全部 8 条回复');
     const scroll=host.querySelector<HTMLElement>('.friend-feed-scroll')!;
-    for(const [action,submit] of [['回复','发表评论'],['编辑','保存修改'],['删除','确认删除']]){
+    for(const [action,submit] of [['回复','发表评论'],['编辑','保存修改'],['删除','删除']]){
         scroll.scrollTop=513;
         await click(host,action+'楼内6的评论');
         if(action!=='删除') await act(async()=>{
@@ -403,7 +419,7 @@ it('restores an expanded thread and its reading position after reply, edit and d
             Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,'更新'+action);
             textarea.dispatchEvent(new Event('input',{bubbles:true}));
         });
-        await click(host,submit);
+        if(action==='删除') await confirmDialog(host,submit); else await click(host,submit);
         expect(scroll.scrollTop).toBe(513);
         expect(host.querySelector('[data-comment-id="leaf-7"]')).not.toBeNull();
         expect(host.querySelector('.ff-thread-toggle')?.getAttribute('aria-expanded')).toBe('true');
@@ -612,8 +628,12 @@ it('publishes as the user and requires confirmation before deleting a post', asy
     expect((await readFriendFeed()).posts[0]).toMatchObject({authorId: 'user', authorName: '小雨', text: '你好，朋友们'});
     await click(host, '删除动态：你好，朋友们');
     expect((await readFriendFeed()).posts).toHaveLength(1);
-    await click(host, '确认删除');
-    expect((await readFriendFeed()).posts).toHaveLength(0);
+    // 确认框挂在 body 上、不在 .friend-feed 里，好友圈的按钮重置吃不到它；确认键是红色危险档
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.closest('.friend-feed')).toBeNull();
+    expect([...dialog.querySelectorAll('button')].find(b => b.textContent?.trim() === '删除')?.className).toContain('red');
+    await confirmDialog(host, '删除');
+    await vi.waitFor(async () => expect((await readFriendFeed()).posts).toHaveLength(0));
 });
 it('previews settings locally, discards cancelled edits and shares saved preferences with the embedded entry', async () => {
     await saveFriendCircle({name: '客厅', description: '', memberIds: [m.chars[0].id]});
@@ -855,7 +875,7 @@ it.each(['island','moments','insta','journal','weibo','twitter'] as const)('edit
     const input=host.querySelector('textarea')!;expect(input.value).toBe('原来的评论');expect(input.maxLength).toBe(2000);
     await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(input,'修改后的评论');input.dispatchEvent(new Event('input',{bubbles:true}));});
     await click(host,'保存修改');expect(host.querySelector('.ff-post-detail')?.textContent).toContain('修改后的评论');
-    await click(host,'删除小白的评论');await click(host,'取消');expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
-    await click(host,'删除小白的评论');await click(host,'确认删除');expect((await readFriendFeed()).posts[0].comments).toHaveLength(0);
+    await click(host,'删除小白的评论');await confirmDialog(host,'取消');expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
+    await click(host,'删除小白的评论');await confirmDialog(host,'删除');await vi.waitFor(async()=>expect((await readFriendFeed()).posts[0].comments).toHaveLength(0));
     expect(host.querySelector('.ff-post-detail')).not.toBeNull();expect(runImmediateFriendReplies).not.toHaveBeenCalled();
 });

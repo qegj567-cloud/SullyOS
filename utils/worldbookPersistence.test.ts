@@ -1,11 +1,38 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
+import { ContextBuilder } from './context';
 import { toMountedWorldbook, isWorldbookEntryActive } from './worldbook';
 import type { CharacterProfile, Worldbook } from '../types';
 const book = (id: string, category = '同组'): Worldbook => ({ id, title: id, content: '内容', category, createdAt: 1, updatedAt: 1, key: ['月亮'], keysecondary: ['海边'], constant: false, selective: true, selectiveLogic: 3 });
 const char = (id: string, books: Worldbook[]): CharacterProfile => ({ id, name: id, avatar: '', systemPrompt: '保持人设', mountedWorldbooks: books.map(toMountedWorldbook) } as CharacterProfile);
 afterEach(() => vi.restoreAllMocks());
 describe('世界书库与角色缓存事务', () => {
+  it('恢复开关不一致的旧包后，首次私聊请求就遵守两层开关，并保留同名的独立词条', async () => {
+    const html = { ...book('stale-html'), content: '必须输出特定HTML格式', constant: true, bookDisabled: true };
+    const divider = { ...book('stale-divider'), content: '停用的说明词条', constant: true, disable: true };
+    const embedded = { ...book('only-in-this-card'), content: '角色自己挂载的设定', constant: true };
+    const profile = char('worldbook-recovery', [{ ...html, bookDisabled: false }, { ...divider, disable: false }, embedded]);
+    await DB.saveWorldbook(html);
+    await DB.saveWorldbook(divider);
+    await DB.saveCharacter(profile);
+    const archive = JSON.parse(JSON.stringify(await DB.exportFullData()));
+    await DB.deleteWorldbook(html.id);
+    await DB.saveCharacter(char(profile.id, []));
+    await DB.importFullData(archive, {});
+    const chars = await DB.getAllCharacters(), books = await DB.getAllWorldbooks();
+    const repaired = await DB.repairMountedWorldbookSwitches(chars, books);
+    const restored = (await DB.getCharacter(profile.id))!;
+    expect(restored.mountedWorldbooks).toEqual(repaired.get(profile.id)?.mountedWorldbooks);
+    const request = await ContextBuilder.buildCharacterContext({
+      scene: 'chat.private', char: restored, user: { name: '用户', avatar: '', bio: '' }, history: [],
+    });
+    const payload = JSON.stringify(request.messages);
+    expect(payload).not.toContain(html.content);
+    expect(payload).not.toContain(divider.content);
+    expect(payload).toContain(embedded.content);
+    expect((await DB.getAllWorldbooks()).find(w => w.id === html.id)).toEqual(html);
+    expect((await DB.repairMountedWorldbookSwitches(await DB.getAllCharacters(), books)).size).toBe(0);
+  });
   it('整组改名/切换保留 ID、两层关键词和部分挂载，不给未挂载角色加条目', async () => {
     const a=book('batch-a'), b=book('batch-b'), local=book('card-only');
     await DB.saveWorldbook(a); await DB.saveWorldbook(b);

@@ -28,7 +28,7 @@ const VRoidBetaWarning: React.FC<VRoidBetaWarningProps> = ({
   }, [busy, onCancel]);
 
   return (
-    <div className="sully-stage-dark fixed inset-0 z-[260] flex items-end justify-center bg-[#05030b]/76 px-4 pb-[max(1rem,var(--safe-bottom))] pt-[max(1rem,var(--safe-top))] text-white backdrop-blur-sm sm:items-center">
+    <div data-statusbar-tone="light" className="sully-stage-dark fixed inset-0 z-[260] flex items-end justify-center bg-[#05030b]/76 px-4 pb-[max(1rem,var(--safe-bottom))] pt-[max(1rem,var(--safe-top))] text-white backdrop-blur-sm sm:items-center">
       <button
         type="button"
         aria-label="关闭 VRoid 测试版说明"

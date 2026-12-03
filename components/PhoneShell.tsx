@@ -268,13 +268,12 @@ const getImportPhaseLabel = importPhaseLabel;
 
 const DisclaimerPopup: React.FC<{ onAccept: () => void }> = ({ onAccept }) => (
   <div className="fixed inset-0 z-[9999] flex items-center justify-center p-5 animate-fade-in">
-    <div className="absolute inset-0 bg-black/60 backdrop-blur-md" />
-    <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up">
+    <div className="absolute inset-0 bg-black/40" />
+    <div className="relative w-full max-w-sm bg-white text-slate-800 rounded-[2.5rem] shadow-2xl overflow-hidden animate-slide-up">
       {/* Header */}
       <div className="pt-7 pb-3 px-6 text-center">
-        <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4e2.png" alt="announcement" className="w-8 h-8 mb-2" />
         <h2 className="text-lg font-extrabold text-slate-800">使用与授权说明</h2>
-        <p className="text-[11px] text-slate-400 mt-1">Usage & License · SullyOS·糯米机</p>
+        <p className="text-[11px] text-slate-400 mt-1">SullyOS · 糯米机</p>
       </div>
 
       {/* Content */}
@@ -306,7 +305,7 @@ const DisclaimerPopup: React.FC<{ onAccept: () => void }> = ({ onAccept }) => (
       <div className="px-6 pb-7 pt-2">
         <button
           onClick={onAccept}
-          className="w-full py-3.5 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 active:scale-95 transition-transform text-sm"
+          className="w-full py-3 bg-primary text-white font-bold rounded-2xl active:scale-95 transition-transform text-sm"
         >
           我已知悉，继续使用
         </button>
@@ -409,7 +408,7 @@ const AppLoadingFallback: React.FC<{ onReturn?: () => void; animationEnabled?: b
   }, 15_000), []);
   if (stalled) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900/95 text-white p-6 text-center space-y-4" style={{ animation: 'appLoadIn 320ms ease-out both' }}>
+      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900/95 text-white p-6 text-center space-y-4" data-statusbar-tone="light" style={{ animation: 'appLoadIn 320ms ease-out both' }}>
         <style>{`@keyframes appLoadIn{from{opacity:0}to{opacity:1}}`}</style>
         <h2 className="text-base font-bold">加载有点慢…</h2>
         <p className="text-xs text-slate-300 max-w-xs leading-relaxed">
@@ -484,6 +483,9 @@ const AppEnterStage: React.FC<{
   );
 };
 
+// 通话中／见面中横条的高度（h-7），也是每条横条在 --chrome-top 里占的预留
+const TOP_BANNER_REM = 1.75;
+
 const PhoneShell: React.FC = () => {
   const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId } = useOS();
   const useIOSStandaloneLayout = isIOSStandaloneWebApp();
@@ -507,6 +509,17 @@ const PhoneShell: React.FC = () => {
     document.documentElement.classList.toggle('sully-statusbar-hidden', statusBarMode === 'hidden');
     document.documentElement.classList.toggle('sully-statusbar-compact', statusBarMode === 'compact');
   }, [statusBarMode]);
+
+  // 通话中／见面中横条的高度并进 --chrome-top：按 --chrome-top 让位的顶栏整体下移，横条画在多出来的那段里，
+  // 盖不到 App 的返回键和右上按钮。外壳兜底的 App 见下方 paddingTop。layout effect 免得横条先压在顶栏上闪一帧。
+  const showCallBanner = !!suspendedCall && activeApp !== AppID.Call;
+  const showDateBanner = !!suspendedDate && activeApp !== AppID.Date;
+  const topBannerCount = Number(showCallBanner) + Number(showDateBanner);
+  useLayoutEffect(() => {
+    const rootStyle = document.documentElement.style;
+    if (topBannerCount) rootStyle.setProperty('--sully-top-banners', `${topBannerCount * TOP_BANNER_REM}rem`);
+    else rootStyle.removeProperty('--sully-top-banners');
+  }, [topBannerCount]);
 
   // 冷启动「世界入场」是否已结束。结束前由 BootSequence 接管整屏（同时取代旧的黑屏 spinner）。
   const [spaceArrival] = useState(isUserSpaceArrival);
@@ -1091,13 +1104,17 @@ const PhoneShell: React.FC = () => {
         className="sully-shell-content absolute top-0 left-0 right-0 z-10 overflow-hidden bg-transparent overscroll-none flex flex-col"
         style={
           shellPadsSafeArea
-            ? { bottom: 0, paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }
+            // 有横条时让到 --chrome-top 底下：横条在状态栏下面那段，只让出安全区的话会被它盖住
+            ? { bottom: 0, paddingTop: topBannerCount ? 'var(--chrome-top)' : 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }
             : { bottom: 'var(--standalone-safe-area-bottom, 0px)' }
         }
       >
           <FirstUseGuide blocked={startupNoticesBlocked || showImportRecoveryPrompt} />
           {/* App Container */}
-          <div className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout ? undefined : 'layout style paint' }}>
+          {/* data-sully-foreground-app：前台 App 只挂在这一个容器里（AppEnterStage 按 appStageKey 换 key），
+              index.html 的状态栏字色规则只认这里面的 data-statusbar-tone，别处残留的声明不生效；
+              值是当前 App 的 id，桌面（launcher）之外状态栏默认深字 */}
+          <div data-sully-foreground-app={activeApp} className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout ? undefined : 'layout style paint' }}>
             <AppErrorBoundary onCloseApp={closeApp} resetKey={`${appStageKey}:${activeCharacterId || 'none'}`}>
               <Suspense fallback={<AppLoadingFallback key={activeApp} onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false} />}>
                 {/* 统一「淡入」过渡：每次切换 App 时 key 变化 → 重新挂载并淡入，
@@ -1116,26 +1133,25 @@ const PhoneShell: React.FC = () => {
               错误指示器、系统调试终端与开关无关、始终在。 */}
           <StatusBar />
           
-          {/* 通话条跟随安全区和状态栏高度，避免被灵动岛遮挡；无安全区时保留原来的顶部间距。 */}
-          {suspendedCall && activeApp !== AppID.Call && (
+          {/* 两条横条画在 --chrome-top 末尾多出来的那段里（预留见上方 --sully-top-banners），通话条在上、见面条在下。 */}
+          {showCallBanner && (
             <button
               onClick={resumeCall}
-              className="absolute left-0 w-full z-[55] flex items-center justify-center gap-2 bg-emerald-500 text-white text-xs font-bold py-1.5 animate-pulse cursor-pointer active:bg-emerald-600 transition-colors"
-              style={{ top: 'max(1.75rem, calc(var(--chrome-top, 1.5rem) + 0.25rem))' }}
+              className="absolute left-0 w-full h-7 z-[55] flex items-center justify-center gap-2 bg-emerald-500 text-white text-xs font-bold animate-pulse cursor-pointer active:bg-emerald-600 transition-colors"
+              style={{ top: 'calc(var(--chrome-top) - var(--sully-top-banners, 0px))' }}
             >
               <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-              <span>通话中 · {suspendedCall.charName}</span>
+              <span>通话中 · {suspendedCall!.charName}</span>
               <span className="opacity-70">点击返回</span>
             </button>
           )}
-          {/* 挂起的见面：和通话条同一个位置，两条都在时排在通话条下面。 */}
-          {suspendedDate && activeApp !== AppID.Date && (
+          {showDateBanner && (
             <button
               onClick={resumeDate}
-              className="absolute left-0 w-full z-[55] flex items-center justify-center gap-2 bg-rose-400 text-white text-xs font-bold py-1.5 cursor-pointer active:bg-rose-500 transition-colors"
-              style={{ top: `calc(max(1.75rem, calc(var(--chrome-top, 1.5rem) + 0.25rem))${suspendedCall && activeApp !== AppID.Call ? ' + 1.75rem' : ''})` }}
+              className="absolute left-0 w-full h-7 z-[55] flex items-center justify-center gap-2 bg-rose-400 text-white text-xs font-bold cursor-pointer active:bg-rose-500 transition-colors"
+              style={{ top: `calc(var(--chrome-top) - var(--sully-top-banners, 0px)${showCallBanner ? ` + ${TOP_BANNER_REM}rem` : ''})` }}
             >
-              <span>见面中 · {suspendedDate.charName}</span>
+              <span>见面中 · {suspendedDate!.charName}</span>
               <span className="opacity-70">点击返回</span>
             </button>
           )}

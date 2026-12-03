@@ -23,7 +23,7 @@ export const SARUpdateModal: React.FC<{
     onContinue: () => void;
     onChoose: (preference: SARNpcPreference) => void;
 }> = ({ step, onContinue, onChoose }) => (
-    <div className="fixed inset-0 z-[360] flex items-center justify-center px-6 bg-black/70 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="sar-update-title">
+    <div className="fixed inset-0 z-[360] flex items-center justify-center px-6 bg-black/70 backdrop-blur-md" data-statusbar-tone="light" role="dialog" aria-modal="true" aria-labelledby="sar-update-title">
         <div className="relative w-full max-w-[340px] overflow-hidden rounded-[26px]" style={{ background: 'linear-gradient(165deg,#211d38 0%,#11101f 58%,#0a0a13 100%)', border: '1px solid rgba(203,198,255,.22)', boxShadow: '0 24px 80px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.07)' }}>
             <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: 'radial-gradient(ellipse at 50% 0%,rgba(144,127,235,.3),transparent 72%)' }} />
             <div className="relative px-6 pt-6 pb-5">

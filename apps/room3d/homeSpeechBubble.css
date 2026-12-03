@@ -11,3 +11,5 @@
 @keyframes home-thought-in{from{opacity:0;transform:translate(-50%,-90%) scale(.8)}to{opacity:1;transform:translate(-50%,-100%) scale(1)}}
 @media(prefers-reduced-motion:reduce){.home-presence-bubble,.home-speech-retiring{animation:none}.home-speech-retiring{opacity:.35;transform:translate(-50%,calc(-100% - 75px))}}
 .home-presence-listen{border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;width:100%;height:100%;padding:0;cursor:pointer;border-radius:inherit}.home-presence-dismiss{position:absolute;right:-7px;top:-9px;width:25px;height:25px;border:1px solid #d4a748;border-radius:50%;background:#fffaf0;color:#987132;font:18px/1 sans-serif;display:grid;place-items:center;cursor:pointer;padding:0;letter-spacing:0;box-shadow:0 2px 5px #765a3114}.home-presence-dismiss:before{content:'';position:absolute;inset:-6px}
+/* 气泡挂在 3D 画布外面，层级天然高过宠物面板；面板打开时先收起头顶的想法气泡，别压住面板 */
+.home-island:has(.h3-pets-overlay:not([hidden])) .home-presence-bubble{display:none}

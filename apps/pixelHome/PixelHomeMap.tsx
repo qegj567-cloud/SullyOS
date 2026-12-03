@@ -463,7 +463,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
 
                 {/* 房间名 */}
                 <div className="absolute inset-x-0 bottom-1 flex justify-center pointer-events-none z-50">
-                  <span className="text-[7px] font-bold px-1.5 py-0.5 rounded bg-black/60 text-white/90 whitespace-nowrap">
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/60 text-white/90 whitespace-nowrap">
                     {getRoomName(roomId)}
                   </span>
                 </div>

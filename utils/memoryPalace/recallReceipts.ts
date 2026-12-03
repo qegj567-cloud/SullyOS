@@ -16,7 +16,7 @@
  */
 
 const RECEIPT_MAX = 100;
-const STORAGE_KEY_PREFIX = 'os_mp_recall_receipts_';
+export const RECALL_RECEIPT_PREFIX = 'os_mp_recall_receipts_';
 
 export interface RecallReceipt {
     /** 召回发生的时间戳（ms） */
@@ -26,7 +26,19 @@ export interface RecallReceipt {
 }
 
 function storageKey(charId: string): string {
-    return `${STORAGE_KEY_PREFIX}${charId}`;
+    return `${RECALL_RECEIPT_PREFIX}${charId}`;
+}
+
+/** Backups carry only the bounded history of IDs and timestamps, including empty rerolls. */
+export function backupRecallReceipts(raw: string): string | undefined {
+    try {
+        const entries = JSON.parse(raw);
+        if (!Array.isArray(entries)) return undefined;
+        return JSON.stringify(entries.slice(-RECEIPT_MAX).filter(entry =>
+            Number.isSafeInteger(entry?.ts) && entry.ts >= 0 && Array.isArray(entry.ids)
+            && entry.ids.every((id: unknown) => typeof id === 'string')
+        ).map(({ ts, ids }) => ({ ts, ids })));
+    } catch { return undefined; }
 }
 
 function readAll(charId: string): RecallReceipt[] {

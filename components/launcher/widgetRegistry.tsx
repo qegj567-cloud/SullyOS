@@ -10,7 +10,7 @@ import { ClockWidget } from './builtin/ClockWidget';
 import { CharacterCardWidget } from './builtin/CharacterCardWidget';
 import { ScheduleWidget } from './builtin/ScheduleWidget';
 import { MusicWidget } from './builtin/MusicWidget';
-import { SquareImageWidget, decorImageWidget } from './builtin/ImageWidgets';
+import { decorImageWidget } from './builtin/ImageWidgets';
 import { CalendarWidget } from './builtin/CalendarWidget';
 import ChatShortcutWidget from './widgets/ChatShortcutWidget';
 import ChatPreviewWidget from './widgets/ChatPreviewWidget';
@@ -19,13 +19,47 @@ import BankMonthWidget from './widgets/BankMonthWidget';
 import AnniversaryWidget from './widgets/AnniversaryWidget';
 import TemplateWidget from './widgets/TemplateWidget';
 import PhotoWidget from './widgets/PhotoWidget';
+import BankTodayWidget from './widgets/BankTodayWidget';
+import BankGoalsWidget from './widgets/BankGoalsWidget';
+import JournalLatestWidget from './widgets/JournalLatestWidget';
+import TaskListWidget from './widgets/TaskListWidget';
+import HotNewsWidget from './widgets/HotNewsWidget';
+import CharListeningWidget from './widgets/CharListeningWidget';
+import RoomTodoWidget from './widgets/RoomTodoWidget';
+import RoomNoteWidget from './widgets/RoomNoteWidget';
+import CharGalleryWidget from './widgets/CharGalleryWidget';
+import CharImpressionWidget from './widgets/CharImpressionWidget';
+import PalaceAnticipationWidget from './widgets/PalaceAnticipationWidget';
+import ChatDaysWidget from './widgets/ChatDaysWidget';
+import UnreadSummaryWidget from './widgets/UnreadSummaryWidget';
+import LastCallWidget from './widgets/LastCallWidget';
+import GroupLatestWidget from './widgets/GroupLatestWidget';
+import PhoneSnoopWidget from './widgets/PhoneSnoopWidget';
+import DateResumeWidget from './widgets/DateResumeWidget';
+import UserCardWidget from './widgets/UserCardWidget';
+import NovelLatestWidget from './widgets/NovelLatestWidget';
+import SongLatestWidget from './widgets/SongLatestWidget';
+import VRRecentWidget from './widgets/VRRecentWidget';
+import VRMusicRoomWidget from './widgets/VRMusicRoomWidget';
+import VRGuestbookWidget from './widgets/VRGuestbookWidget';
+import AskSullyWidget from './widgets/AskSullyWidget';
+import StorageWidget from './widgets/StorageWidget';
+import BatteryWidget from './widgets/BatteryWidget';
+import TodaySpecialWidget from './widgets/TodaySpecialWidget';
+import WeatherWidget from './widgets/WeatherWidget';
+import SparkHotWidget from './widgets/SparkHotWidget';
+import MemoryNoteWidget from './widgets/MemoryNoteWidget';
+import FriendFeedLatestWidget from './widgets/FriendFeedLatestWidget';
+import StudyProgressWidget from './widgets/StudyProgressWidget';
+import TrpgProgressWidget from './widgets/TrpgProgressWidget';
+import GuidebookProgressWidget from './widgets/GuidebookProgressWidget';
+import ApiUsageWidget from './widgets/ApiUsageWidget';
 
 const LAUNCHER_WIDGET_COMPONENTS: Readonly<Record<string, LauncherWidgetComponent>> = {
     clock: ClockWidget,
     character: CharacterCardWidget,
     schedule: ScheduleWidget,
     music: MusicWidget,
-    image: SquareImageWidget,
     imageTL: decorImageWidget('tl', true),
     imageTR: decorImageWidget('tr', true),
     imageWide: decorImageWidget('wide', false),
@@ -36,6 +70,41 @@ const LAUNCHER_WIDGET_COMPONENTS: Readonly<Record<string, LauncherWidgetComponen
     bankMonth: BankMonthWidget,
     anniversary: AnniversaryWidget,
     photo: PhotoWidget,
+    bankToday: BankTodayWidget,
+    bankGoals: BankGoalsWidget,
+    journalLatest: JournalLatestWidget,
+    taskList: TaskListWidget,
+    hotNews: HotNewsWidget,
+    charListening: CharListeningWidget,
+    roomTodo: RoomTodoWidget,
+    roomNote: RoomNoteWidget,
+    charGallery: CharGalleryWidget,
+    charImpression: CharImpressionWidget,
+    palaceAnticipation: PalaceAnticipationWidget,
+    chatDays: ChatDaysWidget,
+    unreadSummary: UnreadSummaryWidget,
+    lastCall: LastCallWidget,
+    groupLatest: GroupLatestWidget,
+    phoneSnoop: PhoneSnoopWidget,
+    dateResume: DateResumeWidget,
+    userCard: UserCardWidget,
+    novelLatest: NovelLatestWidget,
+    songLatest: SongLatestWidget,
+    vrRecent: VRRecentWidget,
+    vrMusicRoom: VRMusicRoomWidget,
+    vrGuestbook: VRGuestbookWidget,
+    askSully: AskSullyWidget,
+    storage: StorageWidget,
+    battery: BatteryWidget,
+    todaySpecial: TodaySpecialWidget,
+    weather: WeatherWidget,
+    sparkHot: SparkHotWidget,
+    memoryNote: MemoryNoteWidget,
+    friendFeedLatest: FriendFeedLatestWidget,
+    studyProgress: StudyProgressWidget,
+    trpgProgress: TrpgProgressWidget,
+    guidebookProgress: GuidebookProgressWidget,
+    apiUsage: ApiUsageWidget,
     // 新的内置组件在这里登记，写成 `kind: 组件`
 };
 

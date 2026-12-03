@@ -12,6 +12,7 @@ import {friendCommentPool, friendRelationshipBlocked, weightedFriendPick} from '
 import {addFriendFeedNote, announceFriendFeedHistory} from './friendFeedNotes';
 import type {FriendUserNotice} from './friendFeedInbox';
 import {isFriendFeedSource, type FriendFeedSource} from './friendFeedSource';
+import {friendFeedWidgetDigest} from './launcherWidgetData/archive';
 import {isWeiboCommentPage, isFriendSourceReply, type WeiboCommentPage, type FriendSourceReply} from './friendFeedSourceComments';
 import {enqueueFriendNotices, followedAuthors, syncedPostEnabled, type FriendNotice, type FriendWeiboBinding, type FriendWeiboStream} from './friendFeedActivity';
 
@@ -240,7 +241,8 @@ export async function mutateFriendFeed(update: (state: FriendFeedState, characte
                     normalizePublicFriendFeed(state, chars.result);
                     update(state, chars.result, tx);
                     normalizePublicFriendFeed(state, chars.result);
-                    assets.put({id: FRIEND_FEED_KEY, data: JSON.stringify(state)});
+                    // 桌面「哔哔新动态」只读这份摘要，跟整份数据同一行、同一个事务写（utils/launcherWidgetReads/archive.ts）
+                    assets.put({id: FRIEND_FEED_KEY, data: JSON.stringify(state), widgetDigest: friendFeedWidgetDigest(state)});
                 } catch (error) { failure = error; tx.abort(); }
             };
         };

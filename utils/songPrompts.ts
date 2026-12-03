@@ -56,7 +56,7 @@ export const LYRIC_CO_WRITING_STYLES: LyricCoWritingStyleOption[] = [
         label: '智能适配',
         shortLabel: '自适应',
         category: 'adaptive',
-        desc: 'C 根据曲风、情绪和现有歌词决定写法',
+        desc: '根据曲风、情绪和现有歌词决定写法',
         prompt: '先从现有歌词归纳其独特写法，再延续用户已经建立的语言密度、意象和口吻；不要主动套用某个地域流派的刻板印象。',
     },
     {

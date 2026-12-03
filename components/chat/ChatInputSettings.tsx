@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Question } from '@phosphor-icons/react';
 import type { ChatInputPreferences } from '../../utils/chatInputPreferences';
 import { packageHas } from '../../utils/iosPackage';
+import Switch from '../os/Switch';
 
 interface ChatInputSettingsProps {
     value: ChatInputPreferences;
@@ -23,7 +24,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                 {
                     key: 'enterToSend',
                     label: '回车发送文字',
-                    help: '勾选时，按回车发送文字，Shift + 回车换行；不勾选时，回车只换行，点发送按钮发出文字。输入法选字时按回车不会误发。',
+                    help: '开启时，按回车发送文字，Shift + 回车换行；关闭时，回车只换行，点发送按钮发出文字。输入法选字时按回车不会误发。',
                 },
                 {
                     key: 'autoReply',
@@ -46,15 +47,15 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
             ] as const).filter(item => scope === 'private' || !['linkCards', 'xhsCards'].includes(item.key)).map(({ key, label, help }) => (
                 <div key={key}>
                     <div className="flex items-center gap-1">
-                        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 text-xs font-bold text-slate-600">
+                        <div className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-xs font-bold text-slate-600">
                             <span>{label}</span>
-                            <input
-                                type="checkbox"
+                            <Switch
+                                size="sm"
+                                aria-label={label}
                                 checked={key === 'linkCards' || key === 'xhsCards' ? value[key] !== false : value[key] === true}
-                                onChange={event => onChange({ ...value, [key]: event.target.checked })}
-                                className="h-5 w-5 shrink-0 cursor-pointer accent-primary"
+                                onChange={next => onChange({ ...value, [key]: next })}
                             />
-                        </label>
+                        </div>
                         <button
                             type="button"
                             aria-label={`${label}说明`}

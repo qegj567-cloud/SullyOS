@@ -6,6 +6,7 @@ import { createCameraAnalytics } from '../../utils/cameraAnalytics';
 import type { CharacterProfile } from '../../types';
 import { cameraStickerSources, type CameraStickerGroup, type CameraStickerSource } from '../../utils/cameraStickerSources';
 import TokenImg from '../os/TokenImg';
+import Switch from '../os/Switch';
 import { getBlobForRef, isBlobRef } from '../../utils/blobRef';
 import { lightCameraSticker, trimCameraSticker } from '../../utils/cameraLighting';
 import { applyCameraPhotoEffects, CAMERA_FILTERS, DEFAULT_CAMERA_EFFECTS } from '../../utils/cameraPhotoEffects';
@@ -416,7 +417,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
                         <button type="button" disabled={loadingSticker || stickers.length >= 12} onClick={() => stickerUpload.current?.click()}><ImageSquare size={18} />上传图片</button>
                         {sources.length > 0 && <button type="button" aria-expanded={sourcePicker} disabled={loadingSticker || stickers.length >= 12} onClick={() => { setSourcePicker(v => !v); setLivePreview(false); }}>{loadingSticker ? '读取中…' : '角色贴纸'}</button>}
                         {liveConfig && <button type="button" disabled={stickers.length >= 12} onClick={() => { setLivePreview(v => !v); setLiveReady(false); }}>Live2D</button>}
-                        {active?.image && <label><input type="checkbox" checked={!!active.light} onChange={e => { if (e.target.checked) trackCamera('lighting'); updateSticker({ light: e.target.checked }); }} />匹配环境光</label>}
+                        {active?.image && <label><Switch size="sm" checked={!!active.light} onChange={next => { if (next) trackCamera('lighting'); updateSticker({ light: next }); }} />匹配环境光</label>}
                     </div>
                     {sourcePicker && <div className="chat-camera-source-picker">
                         <select aria-label="贴纸来源" value={shownGroup} onChange={e => setSourceGroup(e.target.value as CameraStickerGroup)}>{sourceGroups.map(group => <option key={group}>{group}</option>)}</select>

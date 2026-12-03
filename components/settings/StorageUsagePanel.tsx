@@ -239,7 +239,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
     const barColor = percent == null ? 'bg-slate-300'
         : percent >= 90 ? 'bg-gradient-to-r from-rose-400 to-red-500'
         : percent >= 70 ? 'bg-gradient-to-r from-amber-400 to-orange-500'
-        : 'bg-gradient-to-r from-violet-400 to-purple-500';
+        : 'bg-primary';
 
     // estimate() 的总量还包含 Cache Storage（离线缓存的 JS / 图片）这类我们碰不到的东西，
     // 所以分类合计天然会少一截。差得多的时候单独列一行，省得用户以为数字对不上。
@@ -379,7 +379,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                 <div className="mt-2">
                     {computing ? (
                         <div className="flex items-center gap-2 px-1 py-3">
-                            <span className="w-3 h-3 rounded-full border-2 border-slate-200 border-t-violet-400 animate-spin shrink-0" />
+                            <span className="w-3 h-3 rounded-full border-2 border-slate-200 border-t-primary animate-spin shrink-0" />
                             <span className="text-[10px] text-slate-400">
                                 {progress && progress.total > 0
                                     ? `计算中…（${progress.done}/${progress.total}）`

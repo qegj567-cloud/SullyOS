@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
-import { ArrowLeft, ArrowClockwise, Newspaper, WarningCircle, ArrowSquareOut } from '@phosphor-icons/react';
+import BackButton from '../components/os/BackButton';
+import { ArrowClockwise, Newspaper, WarningCircle, ArrowSquareOut } from '@phosphor-icons/react';
 import { DB } from '../utils/db';
 import { RealtimeContextManager } from '../utils/realtimeContext';
 import { trackEvent } from '../utils/analytics';
@@ -81,12 +82,10 @@ const HotNewsApp: React.FC = () => {
     return (
         <div className="h-full w-full bg-[#f4efe4] flex flex-col font-serif text-stone-900">
             {/* 顶栏 */}
-            <div className="bg-[#f4efe4] border-b-2 border-stone-800 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--safe-top)' }}>
+            <div className="bg-[#f4efe4] border-b-2 border-stone-800 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center px-4 py-3">
                     <div className="flex items-center gap-2 w-full">
-                        <button onClick={closeApp} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-                            <ArrowLeft size={22} weight="bold" className="text-stone-700" />
-                        </button>
+                        <BackButton onClick={closeApp} className="text-stone-700" />
                         <h1 className="text-xl font-bold tracking-wide text-stone-800 flex items-center gap-2">
                             <Newspaper size={22} weight="fill" /> 热点日报
                         </h1>
@@ -177,7 +176,7 @@ const HotNewsApp: React.FC = () => {
 
                 {snapshot && (
                     <p className="text-center text-[10px] text-stone-400 mt-6 tracking-wide">
-                        — 数据来自 hot_news（news.orz.ai）多平台热榜 · 每天 6 个时段自动更新 · 点右上角可手动真·刷新 —
+                        — 数据来自 news.orz.ai 多平台热榜 · 每天 6 个时段自动更新 · 点右上角可手动刷新 —
                     </p>
                 )}
             </div>

@@ -1,8 +1,9 @@
 import {friendPostImages,friendPostMediaCount} from '../utils/friendFeedImages';
 import React, {useState} from 'react';
-import {ArrowLeft, ArrowSquareOut, ChatCircle, DotsThree, GearSix, House, PencilSimple, Plus, Trash, UserCircle, UsersThree} from '@phosphor-icons/react';
+import {ArrowSquareOut, ChatCircle, DotsThree, GearSix, House, PencilSimple, Plus, Trash, UserCircle, UsersThree} from '@phosphor-icons/react';
 import type {CharacterProfile, UserProfile} from '../types';
 import type {FriendCircle, FriendPost} from '../utils/friendFeed';
+import BackButton from '../components/os/BackButton';
 import FriendFeedAvatar from './FriendFeedAvatar';
 import FriendFeedImages from './FriendFeedImages';
 import {FriendFeedCoverLayer} from './FriendFeedCover';
@@ -14,7 +15,7 @@ export function SocialHeader({theme, profileId, profileName, count, onBack, onPr
     theme:SocialTheme;profileId:string;profileName:string;count:number;onBack:()=>void;onProfile:(id:string)=>void;onSettings:()=>void;
 }) {
     return <header className={`ff-social-header ff-${theme}-header`}>
-        <button onClick={onBack} aria-label={profileId?'返回哔哔':'返回桌面'}><ArrowLeft size={23}/></button>
+        <BackButton onClick={onBack} aria-label={profileId?'返回哔哔':'返回桌面'}/>
         {theme==='weibo'&&!profileId ? <div className="ff-weibo-top-tabs"><button className="is-active" onClick={()=>onProfile('')}>关注</button>
             <button onClick={()=>onProfile('user')}>我的</button><small>哔哔</small></div>
             : <div className="ff-social-title"><h1>{profileId?profileName:'主页'}</h1><small>{profileId?`${count} 条动态`:'哔哔'}</small></div>}
@@ -51,12 +52,13 @@ export function SocialProfile({theme,name,avatar,posts,circle,onSettings,canMana
     </section>;
 }
 
-export function SocialToolbar({theme,filter,onFilter}: {
-    theme:SocialTheme;filter:'all'|'photos';onFilter:(filter:'all'|'photos')=>void;
+/** 微博/推特主题只有这一排筛选：内容（图片）和来源（真实微博/本地）合成一组单选，避免上下两排都有「全部」。 */
+export function SocialToolbar<T extends string>({theme,filter,options,onFilter}: {
+    theme:SocialTheme;filter:T;options:readonly (readonly [T,string])[];onFilter:(filter:T)=>void;
 }) {
     return <div className={`ff-social-toolbar ff-${theme}-toolbar`}>
-        <nav className="ff-social-filter" aria-label="动态内容筛选"><button aria-pressed={filter==='all'} onClick={()=>onFilter('all')}>全部动态</button>
-            <button aria-pressed={filter==='photos'} title="只看带图片的动态" onClick={()=>onFilter('photos')}>图片</button></nav>
+        <nav className="ff-social-filter" aria-label="动态筛选">{options.map(([value,label])=>
+            <button key={value} aria-pressed={filter===value} onClick={()=>onFilter(value)}>{label}</button>)}</nav>
     </div>;
 }
 
@@ -85,7 +87,7 @@ export function SocialPost({theme,post,user,characters,onProfile,onComment,onDel
             <div className="ff-byline-identity"><button onClick={()=>onProfile(post.authorId,post.accountId)}>{name}</button>
                 <time dateTime={new Date(post.createdAt).toISOString()}>{time}</time>
                 {theme==='weibo'&&post.synced&&<span>来自真实微博</span>}</div>
-            {onDelete&&<details className="ff-post-menu"><summary aria-label="动态操作"><DotsThree size={23}/></summary><button onClick={onDelete}><Trash size={15}/>删除动态</button></details>}
+            {onDelete&&<details className="ff-post-menu"><summary aria-label="动态操作"><DotsThree size={23}/></summary><button onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');onDelete();}}><Trash size={15}/>删除动态</button></details>}
         </header>
         <div className="ff-post-content">
             {!!post.accountTags?.length&&<small className="ff-account-tags">{post.accountTags.map(t=>`#${t}`).join(' · ')}</small>}

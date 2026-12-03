@@ -2,12 +2,17 @@
 // 只读事务跨不过异步写盘（一回到事件循环就自动提交），所以没有整表快照；代价见 docs/backup-pipeline.md「取舍」第 1 条。
 
 import { IS_IOS_PACKAGE } from './iosPackage';
+import type { BackupStoreScan } from './backupReadSnapshot';
 
 /** 一页的字节预算。单条超过预算时独占一页。 */
 export const PAGE_BYTE_BUDGET = 4 * 1024 * 1024;
 /** 一页的条数上限。内存由字节预算管住，这条只防小记录很多的表一页塞进几十万条；
  * 设得太小，上百万行的表（如记忆关联）会分出上万页：导出上万个只读事务和压缩包条目，恢复上万个写事务。 */
 export const PAGE_ROW_LIMIT = 1000;
+
+// 记忆网络可有数百万行。仍按字节封页，小记录才会用到较高的条数上限。
+export const backupPageRowLimit = (table: string, defaultLimit: number) =>
+    table === 'memory_links' || table === 'memory_nodes' ? 8192 : table === 'messages' ? 2048 : defaultLimit;
 
 /** 记录体积的粗估，只用来封页：字符串按码元数，二进制按字节数，其余每项按 8 字节。 */
 export function approxRecordBytes(value: unknown): number {
@@ -35,10 +40,11 @@ export function readStorePage(db: IDBDatabase, table: string, after?: IDBValidKe
         const tx = db.transaction(table);
         const request = tx.objectStore(table).openCursor(after === undefined ? undefined : IDBKeyRange.lowerBound(after, true));
         const page: StorePage = { rows: [], done: false, bytes: 0, maxRowBytes: 0 };
+        const rowLimit = backupPageRowLimit(table, PAGE_ROW_LIMIT);
         request.onsuccess = () => {
             const cursor = request.result;
             if (!cursor) { page.done = true; return; }
-            if (page.rows.length >= PAGE_ROW_LIMIT) return;
+            if (page.rows.length >= rowLimit) return;
             const size = approxRecordBytes(cursor.value);
             if (page.rows.length && page.bytes + size > PAGE_BYTE_BUDGET) return;
             if (!page.rows.length) page.firstKey = cursor.primaryKey;
@@ -56,6 +62,33 @@ export function readStorePage(db: IDBDatabase, table: string, after?: IDBValidKe
 
 /** 翻页护栏用：导出前取的总条数和报错里称呼这张表的名字。 */
 export interface StorePageGuard { total: number; label: string }
+
+/** Vector, node and link pages share a transaction. The producer waits for each
+ * completed page to reach disk before consuming the following rows. */
+export async function forEachSnapshotPage(scan: BackupStoreScan, table: string,
+    visit: (rows: any[], index: number, page: StorePage) => Promise<void> | void) {
+    const empty = (): StorePage => ({ rows: [], bytes: 0, maxRowBytes: 0, done: false });
+    const limit = backupPageRowLimit(table, PAGE_ROW_LIMIT);
+    let page = empty(), index = 0;
+    await scan(table, (row, key) => {
+        const size = approxRecordBytes(row);
+        const append = () => {
+            if (!page.rows.length) page.firstKey = key;
+            page.lastKey = key;
+            page.rows.push(row);
+            page.bytes += size;
+            if (size > page.maxRowBytes) { page.maxRowBytes = size; page.maxRowKey = key; }
+        };
+        if (page.rows.length && (page.rows.length >= limit || page.bytes + size > PAGE_BYTE_BUDGET)) {
+            const full = page;
+            page = empty();
+            return Promise.resolve(visit(full.rows, index++, full)).then(append);
+        }
+        append();
+    });
+    page.done = true;
+    await visit(page.rows, index, page);
+}
 
 const RETRY_HINT = IS_IOS_PACKAGE ? '请重新打开 App 后重试；如果还是这样，请把这条信息发给开发者。' : '请刷新页面后重试；如果还是这样，请把这条信息发给开发者。';
 

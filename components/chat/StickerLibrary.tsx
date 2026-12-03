@@ -22,6 +22,8 @@ import StickerImportPanel from './StickerImportPanel';
 import StickerPicker from './StickerPicker';
 import { GROUP_FILTER_UNGROUPED, sortCharacterGroups } from '../character/CharacterGroupFilter';
 import StickerNames from './StickerNames';
+import Checkbox from '../os/Checkbox';
+import Switch from '../os/Switch';
 import './StickerLibrary.css';
 
 type Props = {
@@ -411,29 +413,25 @@ export default function StickerLibrary({
                                         <span>
                                             {g.name} <small>{counts.get(g.id) || 0} 张</small>
                                         </span>
-                                        <input
-                                            type="checkbox"
+                                        <Checkbox
                                             checked={visible(g, roleId)}
                                             disabled={busy || !role}
-                                            onChange={(e) => void setRoleGroup(g, e.target.checked)}
+                                            onChange={(next) => void setRoleGroup(g, next)}
                                         />
                                     </label>
                                 ))}
                                 <h2>私聊看图</h2>
                                 <label className="st-check">
                                     <span>让 TA 看懂我发的表情图片</span>
-                                    <input
-                                        type="checkbox"
+                                    <Switch
+                                        aria-label="让 TA 看懂我发的表情图片"
                                         checked={!!role?.stickerVision}
                                         disabled={
                                             !role ||
                                             busy ||
                                             (!role.stickerVision && (!roleApi.baseUrl || !roleApi.model))
                                         }
-                                        onChange={(e) => {
-                                            const checked = e.target.checked;
-                                            void change(() => onVision(roleId, checked));
-                                        }}
+                                        onChange={(checked) => void change(() => onVision(roleId, checked))}
                                     />
                                 </label>
                                 <p>

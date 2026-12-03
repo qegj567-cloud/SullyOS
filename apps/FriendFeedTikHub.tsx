@@ -1,12 +1,14 @@
 import React, {useState} from 'react';
+import {CaretDown} from '@phosphor-icons/react';
 import {readTikHubKey, saveTikHubKey} from '../utils/tikhub';
 import {sourceLabel, type FriendFeedSource} from '../utils/friendFeedSource';
 
 export function FriendFeedTikHubSettings() {
     const [hasKey, setHasKey] = useState(() => !!readTikHubKey()), [status, setStatus] = useState('');
     const [confirmingClear, setConfirmingClear] = useState(false);
-    return <details className="friend-feed-advanced">
-        <summary>旧版导入<span>兼容设置</span></summary>
+    return <details className="friend-feed-advanced ff-disclosure">
+        <summary><span>旧版导入</span><small>兼容设置</small><CaretDown size={16} aria-hidden="true"/></summary>
+        <div className="ff-disclosure-body">
         <p>TikHub 付费接入已停用，已导入的帖子仍可查看和参与圈内讨论。微博连接和绑定请在主页设置或首页「微博同步」中管理。</p>
         {hasKey && (confirmingClear ? (
             <div className="ff-setting-actions">
@@ -21,6 +23,7 @@ export function FriendFeedTikHubSettings() {
             <button type="button" className="ff-setting-link" onClick={() => setConfirmingClear(true)}>移除旧 Key</button>
         ))}
         {status && <p role="status">{status}</p>}
+        </div>
     </details>;
 }
 

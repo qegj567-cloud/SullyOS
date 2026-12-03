@@ -22,6 +22,9 @@ const paths={
  rooms:'<path d="m4 14 12-11 12 11v15H4zm-1 0h2m22 0h2"/>',
  style:'<path d="m16 3 4 3 5 1 1 5 3 4-3 4-1 5-5 1-4 3-4-3-5-1-1-5-3-4 3-4 1-5 5-1z"/>',
  quality:'<path d="m16 3 13 13-13 13L3 16z"/>',
+ recenter:'<circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="2.5"/><path d="M16 3v5m0 16v5M3 16h5m16 0h5"/>',
+ undo:'<path d="M12 7 6 13l6 6"/><path d="M6 13h13a7 7 0 0 1 0 14h-4"/>',
+ redo:'<path d="m20 7 6 6-6 6"/><path d="M26 13H13a7 7 0 0 0 0 14h4"/>',
 };
 export function interactionIcon(kind){return `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[kind]||paths.jelly}</svg>`;}
 export function actionIcon(action,kind){if(action==='chibi-kitchen')return interactionIcon(kind==='coffee'?'rest':kind);return interactionIcon({'chibi-bath':'water','chibi-mirror':'mirror','chibi-bed':'bed','chibi-sit':'seat','chibi-water':'water','chibi-game':'game','chibi-kitchen':'rest','chibi-hug':'hug','plush-put-back':'hug','fridge-toggle':'fridge','chibi-stand':'stand','chibi-game-stop':'rest'}[action]);}

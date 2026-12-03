@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { APIConfig, CharacterProfile } from '../../types';
+import Switch from '../os/Switch';
 import type { MemoryPalaceGlobalConfig } from '../../context/OSContext';
 import { processNewMessagesWithAutoArchive } from '../../utils/memoryPalace/autoArchive';
 import { EventBoxDB } from '../../utils/memoryPalace/db';
@@ -59,8 +60,8 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
     return <details style={{ marginTop: 24, fontSize: 12, color: '#64748b' }}>
         <summary style={{ cursor: 'pointer' }}>低频维护 · API 有频率限制时使用</summary>
         <div style={{ padding: 12, background: '#f8fafc', borderRadius: 12, marginTop: 8 }}>
-            <label><input type="checkbox" checked={config.manualMaintenance === true} disabled={busy}
-                onChange={event => update({ manualMaintenance: event.target.checked })} /> 手动分步维护（所有角色）</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Switch size="sm" checked={config.manualMaintenance === true} disabled={busy}
+                onChange={next => update({ manualMaintenance: next })} />手动分步维护（所有角色）</label>
             <p>默认关闭。开启后暂停聊天后的自动提取和认知消化，到角色记忆设置中手动推进。已启动的任务会继续结束。聊天召回照常使用已有记忆；待提取原文会继续保留。</p>
             <label>宫殿请求最小间隔（秒） <input type="number" min={1} max={3600} value={config.maintenanceIntervalSeconds || 60} disabled={busy}
                 onChange={event => update({ maintenanceIntervalSeconds: Math.max(1, Math.min(3600, Number(event.target.value) || 60)) })}

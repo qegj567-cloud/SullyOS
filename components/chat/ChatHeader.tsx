@@ -165,15 +165,15 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
     const onlineStatusNode =
         statusStyle === 'pill' ? (
             <div className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold border ${isDarkHeader ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/20' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/25' : 'bg-emerald-50 text-emerald-500 border-emerald-100'}`}>
-                online
+                在线
             </div>
         ) : statusStyle === 'dot' ? (
             <div className={`flex items-center gap-1 text-[10px] ${secondaryTextClass}`}>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>Online</span>
+                <span>在线</span>
             </div>
         ) : (
-            <div className={`text-[10px] uppercase ${secondaryTextClass}`}>Online</div>
+            <div className={`text-[10px] uppercase ${secondaryTextClass}`}>在线</div>
         );
 
     return (
@@ -195,10 +195,10 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
                         <div className="flex-1 min-w-0">
                             <div className="font-bold text-slate-800 break-words [overflow-wrap:anywhere]">{chatCharacterDisplayName(activeCharacter)}</div>
                             <div className="flex items-center gap-2">
-                                <div className="text-[10px] text-slate-400 uppercase">Online</div>
+                                <div className="text-[10px] text-slate-400 uppercase">在线</div>
                                 {lastTokenUsage && (
                                     <div className="text-[9px] px-1.5 py-0.5 bg-slate-100 text-slate-400 rounded-md font-mono border border-slate-200" title={tokenBreakdown ? `prompt: ${tokenBreakdown.prompt} | completion: ${tokenBreakdown.completion} | msgs: ${tokenBreakdown.msgCount} | pass: ${tokenBreakdown.pass}` : ''}>
-                                        {lastTokenUsage}
+                                        {lastTokenUsage} tok
                                     </div>
                                 )}
                                 {isEmotionEvaluating && (
@@ -301,7 +301,7 @@ const ChatHeader: React.FC<ChatHeaderProps> = ({
 
             {/* Delete confirmation dialog */}
             {confirmDeleteBuff && typeof document !== 'undefined' && createPortal(
-                <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-[100]" onClick={() => setConfirmDeleteBuff(null)}>
+                <div className="fixed inset-0 bg-black/40 z-[100]" onClick={() => setConfirmDeleteBuff(null)}>
                     <div className="absolute left-1/2 top-1/2 w-[min(88vw,360px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-white/40 bg-white/95 text-slate-800 p-5 shadow-2xl shadow-slate-900/25" onClick={e => e.stopPropagation()}>
                         <div className="text-center mb-4">
                             <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-100 to-red-100 text-xl shadow-inner">

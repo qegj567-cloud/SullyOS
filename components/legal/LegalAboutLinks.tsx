@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { LEGAL_CONTACT_EMAIL, LEGAL_OPERATOR, type LegalDocId } from '../../utils/legalConsent';
 import LegalDocumentPage, { LEGAL_DOC_TITLES } from './LegalDocumentPage';
@@ -34,7 +35,8 @@ const LegalAboutLinks: React.FC = () => {
                 <p className="mt-3 text-xs text-slate-400">{LEGAL_OPERATOR}</p>
             </div>
         </div>
-        {reading && <LegalDocumentPage doc={reading} onBack={() => setReading(null)} />}
+        {/* 挂到 body：留在设置 App 容器里会被外壳的状态栏压住 */}
+        {reading && createPortal(<LegalDocumentPage doc={reading} onBack={() => setReading(null)} />, document.body)}
     </>);
 };
 

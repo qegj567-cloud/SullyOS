@@ -17,7 +17,8 @@
 .s11 button:disabled { opacity: .48; cursor: default; }
 .s11 button:focus-visible, .s11 select:focus-visible, .s11 input:focus-visible, .s11 textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .s11-bar { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 14px; border-bottom: 1px solid var(--line); background: white; }
-.s11-bar button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; min-width: 0; padding: 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; }
+/* 三个入口等分、各自居中，都带图标，不贴边 */
+.s11-bar button { flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; min-width: 0; padding: 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; }
 .s11-bar button:first-child { color: var(--accent); }
 .s11-bar svg, .s11-search svg { flex: none; width: 17px; height: 17px; }
 .s11-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }

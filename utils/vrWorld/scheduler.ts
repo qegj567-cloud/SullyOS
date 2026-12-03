@@ -76,6 +76,11 @@ function setLastFire(charId: string, ts: number) {
     m[charId] = ts;
     saveLastFire(m);
 }
+/** 某排程下次到点的时刻：上次触发 + 间隔。还没有触发记录时为 null（这时精确定时器从「现在」起算）。 */
+function dueAt(s: VRSchedule): number | null {
+    const lastFire = getLastFire(s.charId);
+    return lastFire > 0 ? lastFire + s.intervalMs : null;
+}
 function removeLastFire(charId: string) {
     const m = loadLastFire();
     delete m[charId];
@@ -95,8 +100,8 @@ function checkOverdue() {
     const schedules = Object.values(loadSchedules());
     const now = Date.now();
     for (const s of schedules) {
-        const lastFire = getLastFire(s.charId);
-        if (lastFire > 0 && now - lastFire >= s.intervalMs) {
+        const due = dueAt(s);
+        if (due !== null && now >= due) {
             setLastFire(s.charId, now);
             void triggerCallback(s.charId);
         }
@@ -116,9 +121,7 @@ function schedulePreciseTimer() {
     const now = Date.now();
     let nextDue = Infinity;
     for (const s of schedules) {
-        const lastFire = getLastFire(s.charId);
-        const base = lastFire > 0 ? lastFire : now;
-        const due = base + s.intervalMs;
+        const due = dueAt(s) ?? now + s.intervalMs;
         if (due < nextDue) nextDue = due;
     }
     if (!Number.isFinite(nextDue)) return;
@@ -292,6 +295,12 @@ export const VRScheduler = {
     getIntervalMinutes(charId: string): number | null {
         const s = loadSchedules()[charId];
         return s ? s.intervalMs / 60000 : null;
+    },
+
+    /** 下次自主登入的时刻（和调度器判断到点用同一份计算）；没有排程或还没有触发记录时为 null。 */
+    getNextFireAt(charId: string): number | null {
+        const s = loadSchedules()[charId];
+        return s ? dueAt(s) : null;
     },
 
     /** 立刻触发一次（UI 上"现在去逛逛"按钮用），不影响计划。room 可指定房间，省略则随机；letterId 可指定要回复的来信。 */

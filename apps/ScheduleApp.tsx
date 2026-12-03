@@ -18,6 +18,7 @@ import { trackEvent } from '../utils/analytics';
 import { splitInlineThinking } from '../utils/assistantThinking';
 import { resolveTimeContractTheme, notifyTimeContractChanged } from '../utils/timeContract';
 import TokenImg from '../components/os/TokenImg';
+import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 
 
@@ -37,7 +38,8 @@ const THEMES: Record<ThemeMode, any> = {
         font: 'font-mono',
         iconDone: 'text-green-500',
         decoLine: 'bg-slate-800',
-        modalBg: 'bg-[#0f172a] border border-cyan-500',
+        // shortcut: Modal 没有面板样式参数，借外层 className 用后代选择器给面板换底色；Modal 支持面板样式后改用正式参数
+        modal: '[&>div:last-child]:!bg-[#0f172a] [&>div:last-child]:!text-slate-200 [&>div:last-child]:!border-cyan-500/60 [&_h3]:!text-cyan-400',
         input: 'bg-slate-800 text-white [color-scheme:dark] placeholder:text-slate-400 border-none rounded-none',
         label: 'QUEST LOG',
         eventLabel: 'SERVER EVENTS'
@@ -54,7 +56,7 @@ const THEMES: Record<ThemeMode, any> = {
         font: 'font-sans',
         iconDone: 'text-pink-400',
         decoLine: 'bg-pink-200',
-        modalBg: 'bg-white/90 rounded-[2.5rem]',
+        modal: '',
         input: 'bg-pink-50 text-slate-700 border border-pink-100 rounded-xl',
         label: '心愿单',
         eventLabel: '纪念日'
@@ -73,7 +75,7 @@ const THEMES: Record<ThemeMode, any> = {
         font: 'font-sans',
         iconDone: 'text-slate-400',
         decoLine: 'bg-slate-300',
-        modalBg: 'bg-[#eef2f6] rounded-2xl shadow-2xl',
+        modal: '[&>div:last-child]:!bg-[#eef2f6]',
         input: 'bg-[#eef2f6] text-slate-700 rounded-xl shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]',
         label: 'Focus',
         eventLabel: 'Timeline'
@@ -101,6 +103,9 @@ const ScheduleApp: React.FC = () => {
     const selectedTheme = resolveTimeContractTheme(osTheme.scheduleAppTheme);
     const currentThemeMode: ThemeMode = selectedTheme === 'system' ? (osTheme.darkMode ? 'cyber' : 'minimal') : selectedTheme;
     const theme = THEMES[currentThemeMode];
+    // 两个页签共用的空状态框、两个弹窗共用的字段标签
+    const emptyBoxClass = `text-center py-12 border-2 border-dashed rounded-xl ${currentThemeMode === 'cyber' ? 'border-slate-800' : 'border-slate-200'}`;
+    const modalLabelClass = 'text-[10px] font-bold text-slate-400 uppercase mb-2 block tracking-widest';
 
     const [alarmTarget, setAlarmTarget] = useState<AlarmTarget | null>(null);
     const androidAlarm = isAndroidAlarm();
@@ -448,11 +453,9 @@ const ScheduleApp: React.FC = () => {
              )}
 
              {/* Header */}
-             <div className={`border-b ${theme.border} backdrop-blur-sm sticky top-0 z-20 shrink-0 relative transition-colors duration-300`} style={{ paddingTop: 'var(--safe-top)' }}>
+             <div className={`border-b ${theme.border} backdrop-blur-sm sticky top-0 z-20 shrink-0 relative transition-colors duration-300`} data-statusbar-tone={currentThemeMode === 'cyber' ? 'light' : undefined} style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="pt-8 pb-3 px-4 flex items-center justify-between gap-2 min-h-20 box-border">
-                <button onClick={closeApp} className={`p-2 -ml-2 rounded-full active:scale-90 transition-transform ${currentThemeMode === 'minimal' ? 'bg-[#eef2f6] shadow-[4px_4px_8px_#d1d9e6,-4px_-4px_8px_#ffffff]' : 'hover:bg-black/5'}`}>
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={`w-6 h-6 ${theme.accent}`}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                </button>
+                <BackButton onClick={closeApp} className={`${theme.accent} ${currentThemeMode === 'minimal' ? 'bg-[#eef2f6] shadow-[4px_4px_8px_#d1d9e6,-4px_-4px_8px_#ffffff]' : ''}`} />
 
                 {/* Tabs */}
                 <div className={`flex gap-1 p-1 rounded-lg ${currentThemeMode === 'cyber' ? 'bg-black/40 border border-cyan-900/50' : (currentThemeMode === 'minimal' ? 'bg-[#eef2f6] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]' : 'bg-white/50')}`}>
@@ -510,7 +513,7 @@ const ScheduleApp: React.FC = () => {
                         </div>
                         
                         {tasks.filter(t => !t.isCompleted).length === 0 && (
-                            <div className={`text-center py-12 border-2 border-dashed rounded-xl ${currentThemeMode === 'cyber' ? 'border-slate-800' : 'border-slate-200'}`}>
+                            <div className={emptyBoxClass}>
                                 <div className={theme.textSub}>暂无任务</div>
                             </div>
                         )}
@@ -522,14 +525,17 @@ const ScheduleApp: React.FC = () => {
                             return (
                                 <div key={task.id} className={`${theme.card} p-4 grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-3 group relative overflow-hidden transition-all duration-300`}>
                                     {/* Supervisor Icon */}
-                                    <div className="w-10 h-10 rounded-full overflow-hidden shrink-0 relative border border-white/10">
-                                        {supervisor ? <TokenImg value={supervisor.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" /> : <span className="text-xs">?</span>}
-                                        <div className={`absolute -bottom-0 -right-0 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${currentThemeMode === 'soft' ? 'bg-white text-pink-500' : 'bg-black text-cyan-500'}`}>!</div>
+                                    {/* 徽章放在裁圆的头像外面，否则会被 overflow-hidden 切掉一半 */}
+                                    <div className="w-10 h-10 shrink-0 relative">
+                                        <div className="w-full h-full rounded-full overflow-hidden border border-white/10 flex items-center justify-center">
+                                            {supervisor ? <TokenImg value={supervisor.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" /> : <span className="text-xs">?</span>}
+                                        </div>
+                                        <div className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${currentThemeMode === 'soft' ? 'bg-white text-pink-500' : 'bg-black text-cyan-500'}`}>!</div>
                                     </div>
                                     
                                     <div className="flex-1 min-w-0">
                                         <div className={`${theme.text} font-bold text-sm tracking-wide break-words`}>{task.title}</div>
-                                        <div className={`text-[10px] ${theme.textSub} mt-1 font-mono uppercase`}>
+                                        <div className={`text-[10px] ${theme.textSub} mt-1 font-mono`}>
                                             监督人: {supervisor?.name || '未选择'}
                                             {task.deadline && <span className="block mt-1">日期：{task.deadline.slice(0, 10)}</span>}
                                         </div>
@@ -579,7 +585,11 @@ const ScheduleApp: React.FC = () => {
                         <div>
                              <h3 className={`text-xs font-bold uppercase tracking-widest mb-6 -ml-6 pl-6 ${theme.textSub}`}>纪念日</h3>
                              <div className="space-y-4">
-                                 {!anniversaries.length && <p className="text-sm opacity-70 py-5">还没有纪念日，点右上角添加。</p>}
+                                 {!anniversaries.length && (
+                                     <div className={emptyBoxClass}>
+                                         <div className={theme.textSub}>暂无纪念日</div>
+                                     </div>
+                                 )}
                                  {anniversaries.map(a => (
                                      <div key={a.id} className="relative group">
                                          <div className={`absolute -left-[20px] top-4 w-2 h-2 rounded-full z-10 ${currentThemeMode === 'cyber' ? 'bg-black border border-purple-500' : 'bg-pink-400'}`}></div>
@@ -609,21 +619,24 @@ const ScheduleApp: React.FC = () => {
             </div>
 
             {/* Task Modal */}
-            <Modal isOpen={showTaskModal} title={currentThemeMode === 'cyber' ? "INITIALIZE QUEST" : "新建任务"} onClose={() => setShowTaskModal(false)} footer={<button onClick={handleAddTask} className={`w-full py-3 font-bold transition-all ${theme.buttonPrimary}`}>确认添加</button>}>
+            <Modal isOpen={showTaskModal} title="新建任务" className={theme.modal} onClose={() => setShowTaskModal(false)} footer={<button onClick={handleAddTask} className={`w-full py-3 font-bold transition-all ${theme.buttonPrimary}`}>确认添加</button>}>
                 <div className={`space-y-6 ${currentThemeMode === 'minimal' ? 'p-2' : ''}`}>
                     <input autoFocus value={newTaskTitle} onChange={e => setNewTaskTitle(e.target.value)} placeholder="任务目标 (例如: 背单词)" className={`w-full px-4 py-3 text-sm focus:outline-none ${theme.input}`} />
-                    <label className="block text-xs text-slate-600">日期（可选，设置后会显示在桌面日历）<input aria-label="待办日期" type="date" value={newTaskDate} onChange={e => setNewTaskDate(e.target.value)} className={`w-full mt-2 px-4 py-3 text-sm min-w-0 focus:outline-none ${theme.input}`} /></label>
+                    <div>
+                        <label className={modalLabelClass}>日期（可选）</label>
+                        <input aria-label="待办日期" type="date" value={newTaskDate} onChange={e => setNewTaskDate(e.target.value)} className={`w-full px-4 py-3 text-sm min-w-0 focus:outline-none ${theme.input}`} />
+                    </div>
                     
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block tracking-widest">选择监督人</label>
-                        {/* 分组筛选（没建分组时不渲染）。Modal 恒为白底，走浅色配色 */}
+                        <label className={modalLabelClass}>选择监督人</label>
+                        {/* 分组筛选（没建分组时不渲染）。弹窗底色跟主题走，赛博深色用深色配色 */}
                         <CharacterGroupFilterBar characters={characters} groups={characterGroups}
-                            value={supervisorGroupId} onChange={setSupervisorGroupId} className="mb-2" />
+                            value={supervisorGroupId} onChange={setSupervisorGroupId} dark={currentThemeMode === 'cyber'} className="mb-2" />
                         <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
                             {filterCharactersByGroup(characters, characterGroups, supervisorGroupId).map(c => (
                                 <button key={c.id} onClick={() => setNewTaskSupervisor(c.id)} className={`flex flex-col items-center gap-2 p-2 rounded-lg border transition-all min-w-[60px] ${newTaskSupervisor === c.id ? `${currentThemeMode === 'minimal' ? 'shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]' : 'border-current'}` : 'border-transparent opacity-50'}`}>
                                     <TokenImg value={c.avatar} className="w-10 h-10 rounded-md object-cover" />
-                                    <span className="text-[10px] font-bold whitespace-nowrap text-slate-700">{c.name}</span>
+                                    <span className={`text-[10px] font-bold whitespace-nowrap ${theme.text}`}>{c.name}</span>
                                 </button>
                             ))}
                         </div>
@@ -632,21 +645,24 @@ const ScheduleApp: React.FC = () => {
             </Modal>
 
             {/* Anniversary Modal */}
-            <Modal isOpen={showAnniModal} title={currentThemeMode === 'cyber' ? "REGISTER EVENT" : "添加纪念日"} onClose={() => setShowAnniModal(false)} footer={<button onClick={handleAddAnni} className={`w-full py-3 font-bold transition-all ${theme.buttonPrimary}`}>保存记录</button>}>
+            <Modal isOpen={showAnniModal} title="添加纪念日" className={theme.modal} onClose={() => setShowAnniModal(false)} footer={<button onClick={handleAddAnni} className={`w-full py-3 font-bold transition-all ${theme.buttonPrimary}`}>保存记录</button>}>
                 <div className={`space-y-4 ${currentThemeMode === 'minimal' ? 'p-2' : ''}`}>
                     <input value={newAnniTitle} onChange={e => setNewAnniTitle(e.target.value)} placeholder="事件名称 (例如: 第一次见面)" className={`w-full px-4 py-3 text-sm focus:outline-none ${theme.input}`} />
-                    <input type="date" value={newAnniDate} onChange={e => setNewAnniDate(e.target.value)} className={`w-full px-4 py-3 text-sm focus:outline-none ${theme.input}`} />
+                    <div>
+                        <label className={modalLabelClass}>日期</label>
+                        <input aria-label="纪念日日期" type="date" value={newAnniDate} onChange={e => setNewAnniDate(e.target.value)} className={`w-full px-4 py-3 text-sm min-w-0 focus:outline-none ${theme.input}`} />
+                    </div>
                     
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block tracking-widest">关联对象</label>
-                        {/* 分组筛选（没建分组时不渲染）。Modal 恒为白底，走浅色配色 */}
+                        <label className={modalLabelClass}>关联对象</label>
+                        {/* 分组筛选（没建分组时不渲染）。弹窗底色跟主题走，赛博深色用深色配色 */}
                         <CharacterGroupFilterBar characters={characters} groups={characterGroups}
-                            value={anniCharGroupId} onChange={setAnniCharGroupId} className="mb-2" />
+                            value={anniCharGroupId} onChange={setAnniCharGroupId} dark={currentThemeMode === 'cyber'} className="mb-2" />
                         <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
                             {filterCharactersByGroup(characters, characterGroups, anniCharGroupId).map(c => (
                                 <button key={c.id} onClick={() => setNewAnniChar(c.id)} className={`flex flex-col items-center gap-2 p-2 rounded-lg border transition-all min-w-[60px] ${newAnniChar === c.id ? `${currentThemeMode === 'minimal' ? 'shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]' : 'border-current'}` : 'border-transparent opacity-50'}`}>
                                     <TokenImg value={c.avatar} className="w-10 h-10 rounded-md object-cover" />
-                                    <span className="text-[10px] font-bold whitespace-nowrap text-slate-700">{c.name}</span>
+                                    <span className={`text-[10px] font-bold whitespace-nowrap ${theme.text}`}>{c.name}</span>
                                 </button>
                             ))}
                         </div>

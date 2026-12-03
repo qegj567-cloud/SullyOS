@@ -41,7 +41,7 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
       </div>
       <h2 className="text-sm font-semibold text-slate-600 tracking-wider">悬浮球设置</h2>
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}
-        className={`w-3 h-3 text-slate-300 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}>
+        className={`ml-auto w-3 h-3 text-slate-300 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}>
         <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
       </svg>
     </button>}

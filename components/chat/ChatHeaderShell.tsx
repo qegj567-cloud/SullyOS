@@ -5,6 +5,7 @@ import { CharacterBuff, CharacterProfile } from '../../types';
 import TokenImg from '../os/TokenImg';
 import { chatCharacterDisplayName } from '../../utils/characterRemark';
 import { useReducedBlur } from '../../utils/blurPolicy';
+import { probeElementTone, type StatusBarTone } from '../../utils/statusBarToneProbe';
 
 /** header 实际只用到这些字段——放宽类型让群聊传合成对象（群名/群头像）复用本组件 */
 type HeaderCharacter = Pick<CharacterProfile, 'id' | 'name' | 'avatar'> & Partial<Pick<CharacterProfile, 'description' | 'chatShowRemark'>> & { activeBuffs?: CharacterBuff[] };
@@ -24,7 +25,7 @@ interface ChatHeaderShellProps {
     activeCharacter: HeaderCharacter;
     isTyping: boolean;
     isSummarizing: boolean;
-    /** 覆盖状态区的 "Online" 文案（群聊传 "N 成员"）。不传 = 原行为 */
+    /** 覆盖状态区的「在线」文案（群聊传 "N 成员"）。不传 = 原行为 */
     statusText?: string;
     /** 可选的附加操作，群聊用来放置“记忆规则”帮助入口。 */
     extraAction?: { label: string; icon: React.ReactNode; onClick: () => void };
@@ -51,6 +52,8 @@ interface ChatHeaderShellProps {
     chromeStyle?: 'soft' | 'flat' | 'floating' | 'pixel';
     /** 动森彩蛋模式：头部换成木质草绿栏。 */
     acnh?: boolean;
+    /** 装扮、白框、主题等会改顶栏颜色的输入变了就换一个新值；传了才实测顶栏深浅定状态栏字色（预览小样不传）。 */
+    toneProbeKey?: unknown;
 }
 
 const COLLAPSED_BUFF_MIN = 2;
@@ -95,6 +98,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     statusStyle = 'subtle',
     chromeStyle = 'soft',
     acnh = false,
+    toneProbeKey,
 }) => {
     const buffs: CharacterBuff[] = hideBuffs ? [] : (activeCharacter.activeBuffs || []);
     const [openBuff, setOpenBuff] = useState<CharacterBuff | null>(null);
@@ -234,11 +238,22 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     const headerBaseHeight = headerDensity === 'compact' ? '5rem' : headerDensity === 'airy' ? '7rem' : '6rem';
     // 两种对齐都用对称 py，让内容垂直居中（原标准布局只给 pb → 底贴、上方留白、整体不居中）。
     const headerDensityClass = headerDensity === 'compact' ? 'px-4 py-2' : headerDensity === 'airy' ? 'px-6 py-4' : 'px-5 py-3';
-    // 顶栏背景自己铺到刘海下：paddingTop 让出 safe-top，背景随 .sully-chat-header 一起从 y=0 延伸，
-    // 刘海段就是顶栏自己的颜色，和其余 App 统一无缝（取代旧的「透明 spacer」方案）。
+    // 顶栏背景自己铺到刘海下：paddingTop 让出 chrome-top（安全区 + SullyOS 状态栏 + 通话/见面横条），
+    // 背景随 .sully-chat-header 一起从 y=0 延伸，刘海段就是顶栏自己的颜色，和其余 App 统一无缝。
     // minHeight 是地板不是固定高度——border-box 下 padding 在它之上叠加把元素撑高、不挤压内容（区别于固定 h-NN 会劈开）。
-    // Chat 在 SELF_SAFE_AREA_APPS 名单里，外壳不再加 safe-top，这里加一次不会重复。
-    const headerSafeStyle: React.CSSProperties = { minHeight: headerBaseHeight, paddingTop: 'var(--safe-top)' };
+    // Chat / GroupChat 在 SELF_SAFE_AREA_APPS 名单里，外壳不再让位，这里加一次不会重复。
+    const headerSafeStyle: React.CSSProperties = { minHeight: headerBaseHeight, paddingTop: 'var(--chrome-top)' };
+    // 白框和装扮用 CSS 把顶栏染深时代码里没有条件可挂，只能渲染后实测；量不出来（图片、认不得的颜色）退回静态声明。
+    // 只在输入变化时量一次，不跟消息或每帧走。
+    const headerRef = useRef<HTMLDivElement>(null);
+    const [probedTone, setProbedTone] = useState<StatusBarTone>('unknown');
+    useEffect(() => {
+        if (toneProbeKey === undefined || !headerRef.current) return;
+        setProbedTone(probeElementTone(headerRef.current));
+    }, [toneProbeKey, headerToneClass]);
+    const staticTone = isDarkHeader && !acnh ? 'light' : undefined;
+    // 浅底不写 dark：App 里默认就是深字，写了反而会压过同屏弹窗自己的 light 声明
+    const statusBarTone = probedTone === 'unknown' ? staticTone : probedTone === 'light' ? 'light' : undefined;
     const primaryTextClass = acnh ? 'text-[#6b5a3e]' : isDarkHeader ? 'text-white' : isPixelHeader ? 'text-[#fff7ed]' : 'text-slate-800';
     const secondaryTextClass = acnh ? 'text-[#5a9e7a]' : isDarkHeader ? 'text-slate-400' : isPixelHeader ? 'text-[#f3ddc7]' : 'text-slate-400';
     const iconButtonClass = acnh
@@ -261,15 +276,15 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     const statusKindClass = isOnlineStatus ? 'sully-chat-online-status' : 'sully-chat-custom-status';
     const onlineStatusNode = statusStyle === 'pill' ? (
             <div className={`${statusKindClass} text-[9px] px-1.5 py-0.5 rounded-full font-semibold border ${isDarkHeader ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/20' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/25' : 'bg-emerald-50 text-emerald-500 border-emerald-100'}`}>
-                {statusText ?? 'online'}
+                {statusText ?? '在线'}
             </div>
         ) : statusStyle === 'dot' ? (
             <div className={`${statusKindClass} flex items-center gap-1 text-[10px] ${secondaryTextClass}`}>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>{statusText ?? 'Online'}</span>
+                <span>{statusText ?? '在线'}</span>
             </div>
         ) : (
-            <div className={`${statusKindClass} text-[10px] uppercase ${secondaryTextClass}`}>{statusText ?? 'Online'}</div>
+            <div className={`${statusKindClass} text-[10px] uppercase ${secondaryTextClass}`}>{statusText ?? '在线'}</div>
         );
 
     const triggerIconNode = triggerIcon === 'stop'
@@ -336,7 +351,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
         <div className={`absolute ${extraAction ? 'right-20' : 'right-12'} top-1/2 -translate-y-1/2 flex items-center gap-1.5 pointer-events-none`}>
             {lastTokenUsage && (
                 <div className={`sully-chat-token text-[9px] px-1.5 py-0.5 rounded-md font-mono border ${isDarkHeader ? 'bg-slate-800 text-slate-300 border-white/10' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/20' : 'bg-slate-100/95 text-slate-400 border-slate-200'}`}>
-                    {lastTokenUsage}
+                    {lastTokenUsage} tok
                 </div>
             )}
             {isEmotionEvaluating && (
@@ -376,7 +391,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                     {onlineStatusNode}
                     {lastTokenUsage && (
                         <div className={`sully-chat-token text-[9px] px-1.5 py-0.5 rounded-md font-mono border ${isDarkHeader ? 'bg-slate-800 text-slate-300 border-white/10' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/20' : 'bg-slate-100 text-slate-400 border-slate-200'}`} title={tokenBreakdown ? `prompt: ${tokenBreakdown.prompt} | completion: ${tokenBreakdown.completion} | msgs: ${tokenBreakdown.msgCount} | pass: ${tokenBreakdown.pass}` : ''}>
-                            {lastTokenUsage}
+                            {lastTokenUsage} tok
                         </div>
                     )}
                     {isEmotionEvaluating && (
@@ -396,8 +411,8 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
 
     return (
         <div className="shrink-0 z-30 sticky top-0">
-        {/* header 主体：sully-chat-header 钩子背景从 y=0 铺起、paddingTop 让出 safe-top，刘海段即顶栏自己的背景（无缝，和其余 App 统一）；内容垂直居中 */}
-        <div className={`sully-chat-header ${headerDensityClass} flex items-center relative ${headerToneClass}`} style={headerSafeStyle}>
+        {/* header 主体：sully-chat-header 钩子背景从 y=0 铺起、paddingTop 让出 chrome-top，刘海段即顶栏自己的背景（无缝，和其余 App 统一）；内容垂直居中 */}
+        <div className={`sully-chat-header ${headerDensityClass} flex items-center relative ${headerToneClass}`} ref={headerRef} data-statusbar-tone={statusBarTone} style={headerSafeStyle}>
             {/* 动森彩蛋：顶栏右下角纯色松树剪影（z-[-1] 在内容之下，不挡按钮）。塞在 header 主体内而非外层 spacer，否则会飘到刘海上 */}
             {acnh && !selectionMode && (
                 <svg viewBox="0 0 140 46" className="absolute right-2 bottom-[5px] h-9 w-auto pointer-events-none" style={{ zIndex: -1, opacity: 0.9 }} fill="#76b48f" aria-hidden>
@@ -511,7 +526,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
             )}
 
             {confirmDeleteBuff && typeof document !== 'undefined' && createPortal(
-                <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-[100]" onClick={() => setConfirmDeleteBuff(null)}>
+                <div className="fixed inset-0 bg-black/40 z-[100]" onClick={() => setConfirmDeleteBuff(null)}>
                     <div className="absolute left-1/2 top-1/2 w-[min(88vw,360px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-white/40 bg-white/95 text-slate-800 p-5 shadow-2xl shadow-slate-900/25" onClick={(e) => e.stopPropagation()}>
                         <div className="text-center mb-4">
                             <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-100 to-red-100 text-xl shadow-inner">

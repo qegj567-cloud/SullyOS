@@ -54,6 +54,6 @@ export default function FriendFeedWeiboHome({circleId,mode,theme,user,cache,scro
         {error&&<p className="friend-feed-error" role="alert">{error}</p>}
         <div className="friend-feed-posts">{batch?.posts.filter(source=>!hiddenIds.includes(source.externalId)).map((source,index)=><WeiboPostCard key={source.externalId} source={source} index={index} theme={theme} user={user} onComment={()=>onPost(source)}/>)}</div>
         {!!batch?.cursor&&batch.posts.length<200&&<button className="friend-feed-more" disabled={busy} onClick={()=>void load(true)}>继续看微博</button>}
-        {!readWeiboConnection()&&<button className="ff-setting-button" onClick={onSettings}>连接微博</button>}
+        {!readWeiboConnection()&&<button className="ff-setting-button ff-setting-primary" onClick={onSettings}>连接微博</button>}
     </section>;
 }

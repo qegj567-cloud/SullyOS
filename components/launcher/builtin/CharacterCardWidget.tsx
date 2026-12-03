@@ -29,7 +29,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
             // SAFEGUARD: If characters array is empty, reset widget char
             if (!characters || characters.length === 0) {
                 setChar(null);
-                setLastMessage('No Character Connected');
+                setLastMessage('');
                 return;
             }
 
@@ -41,7 +41,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                 const recent = await DB.getRecentMessagesWithCount(targetChar.id, 1, isChatPreviewMessage);
                 if (cancelled) return;
                 const last = recent.messages[0];
-                setLastMessage(last ? chatPreviewText(last) : targetChar.description || 'System Ready.');
+                setLastMessage(last ? chatPreviewText(last) : targetChar.description || '');
             } catch (e) {
                 console.error(e);
             }
@@ -83,10 +83,10 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                         <div className="relative rounded-2xl px-3.5 py-2.5"
                             style={{ background: '#FFFBF2', border: '2px solid #ece0c8', boxShadow: '0 4px 12px -5px rgba(120,90,40,0.25)' }}>
                             <div className="flex items-center gap-1.5 mb-0.5">
-                                <span className="text-[13px] font-extrabold truncate" style={{ color: '#725d42' }}>{char?.name || 'Resident'}</span>
+                                <span className="text-[13px] font-extrabold truncate" style={{ color: '#725d42' }}>{char?.name || '还没有角色'}</span>
                                 <span className="text-[11px] leading-none">{unreadCount > 0 ? '💬' : '🍃'}</span>
                             </div>
-                            <div className="text-[11px] leading-snug line-clamp-2" style={{ color: '#9f8b68' }}>{lastMessage}</div>
+                            {lastMessage && <div className="text-[11px] leading-snug line-clamp-2" style={{ color: '#9f8b68' }}>{lastMessage}</div>}
                         </div>
                     </div>
                 </div>
@@ -146,24 +146,24 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                     <div className="flex-1 min-w-0 flex flex-col justify-center gap-1" style={{ color: contentColor }}>
                         <div className="flex items-center gap-1.5">
                             <h3 className={`text-[15px] font-bold tracking-wide truncate ${paper ? '' : 'drop-shadow-md'}`}>
-                                {char?.name || 'NO SIGNAL'}
+                                {char?.name || '还没有角色'}
                             </h3>
                             {unreadCount > 0 ? (
                                 <div className="px-1.5 py-px rounded-full text-[8px] font-bold uppercase tracking-[0.15em]"
-                                    style={{ background: 'rgba(239,68,68,0.9)', color: 'white' }}>NEW</div>
+                                    style={{ background: 'rgba(239,68,68,0.9)', color: 'white' }}>新消息</div>
                             ) : (
                                 <div className="px-1.5 py-px rounded-full text-[8px] font-bold uppercase tracking-[0.15em]"
-                                    style={paper ? { background: 'rgba(120,131,105,0.16)', color: '#68725b' } : { background: 'rgba(255,255,255,0.18)' }}>Online</div>
+                                    style={paper ? { background: 'rgba(120,131,105,0.16)', color: '#68725b' } : { background: 'rgba(255,255,255,0.18)' }}>在线</div>
                             )}
                         </div>
-                        <div className="text-xs font-medium leading-relaxed opacity-85 flex items-start gap-1.5">
+                        {lastMessage && <div className="text-xs font-medium leading-relaxed opacity-85 flex items-start gap-1.5">
                             <span
                                 aria-hidden="true"
                                 className="shrink-0 mt-[0.42em] opacity-45"
                                 style={{ width: 0, height: 0, borderTop: '3px solid transparent', borderBottom: '3px solid transparent', borderLeft: '4px solid currentColor' }}
                             />
                             <span className="line-clamp-2">{lastMessage}</span>
-                        </div>
+                        </div>}
                     </div>
                 </div>
             </div>

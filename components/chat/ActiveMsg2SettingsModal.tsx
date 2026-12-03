@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import Modal from '../os/Modal';
+import Switch from '../os/Switch';
+import { confirmButtonClass } from '../os/ConfirmDialog';
 import SettingsDetailPage from '../settings/SettingsDetailPage';
 import {
   ActiveMsg2CharacterConfig,
@@ -111,6 +113,45 @@ const describePacingSummary = (config: AmsgPacingSettings | undefined): string =
   ].join(' · ');
 };
 
+/**
+ * 底部主按钮写什么、什么颜色；null = 不显示。
+ *
+ * 面板上的开关关着时，这颗按钮实际做的是「关掉 2.0 并取消该角色在云端的全部排期」。
+ * 已保存的就是关、名下也没有排期（比如从没开过）时，它没有可做的事，整颗不显示，
+ * 免得两个开关都关着、最显眼的按钮却写着「关闭」。已保存是关、列表里还挂着排期时，
+ * 它做的就只剩取消排期，按这件事来写。
+ */
+export const describeFooterSubmit = (state: {
+  enabled: boolean;
+  savedEnabled: boolean;
+  globalReady: boolean;
+  taskCount: number;
+  taskEditorOpen: boolean;
+  editing: boolean;
+}): { label: string; danger: boolean } | null => {
+  if (!state.enabled) {
+    if (state.savedEnabled) return { label: '确认关闭', danger: true };
+    // 后台没连上时取消不了远端排期，按了也只是再存一次「关」，不给这颗按钮。
+    return state.taskCount > 0 && state.globalReady ? { label: '取消全部排期', danger: true } : null;
+  }
+  if (!state.taskEditorOpen) return null;
+  return { label: state.editing ? '保存修改' : '新建任务', danger: false };
+};
+
+/** 后台没连上时给的那一句提示；权限、订阅这些排障细节不放在普通界面上。 */
+const describeSetupHint = (pushStatus: Awaited<ReturnType<typeof ActiveMsgClient.getPushStatus>>): string => {
+  const pushProblem = pushStatus.transport === 'third-party'
+    ? (pushStatus.hasSubscription ? '' : '第三方推送还没配置好。')
+    : !pushStatus.supported
+      ? '当前浏览器收不到网页推送，可以在系统设置里改用第三方推送 App。'
+      : pushStatus.permission === 'denied'
+        ? '通知权限被拒绝了，需要在浏览器设置里重新允许。'
+        : pushStatus.permission !== 'granted'
+          ? '还没开通知权限。'
+          : pushStatus.hasSubscription ? '' : '这台设备还没开启推送。';
+  return `还没连上主动消息后台，先到系统设置里完成「主动消息 2.0」的配置。${pushProblem}`;
+};
+
 const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
   isOpen,
   fullPage = false,
@@ -142,7 +183,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
   // 「主动频率」那一页开没开（它自带保存按钮，见 ActiveMsg2PacingModal）。
   const [pacingOpen, setPacingOpen] = useState(false);
   const [globalReady, setGlobalReady] = useState(false);
-  const [pushSummary, setPushSummary] = useState('');
+  const [setupHint, setSetupHint] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   // editingTaskUuid=null → 新建；非 null → 编辑该任务（保存时 replaceTaskUuid）。
   const [editingTaskUuid, setEditingTaskUuid] = useState<string | null>(null);
@@ -241,19 +282,10 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       const pushStatus = await ActiveMsgClient.getPushStatus();
       const active = isAmsg2WorkerActive(globalConfig);
       setGlobalReady(active);
-      setGlobalPaused(Boolean(globalConfig.workerUrl?.trim()) && !isAmsg2GloballyEnabled(globalConfig));
-      const permLabel = pushStatus.permission === 'granted'
-        ? '已允许'
-        : pushStatus.permission === 'denied'
-          ? '已拒绝'
-          : '未授权';
-      setPushSummary(
-        pushStatus.transport === 'third-party'
-          ? `${pushStatus.detail || '第三方推送'} / 状态：${pushStatus.hasSubscription ? '已就绪' : '未配置'}`
-          : pushStatus.supported
-            ? `权限：${permLabel} / 订阅：${pushStatus.hasSubscription ? '已就绪' : '未创建'}`
-            : '当前环境不支持 Web Push（可在全局设置改用第三方推送 App）',
-      );
+      const paused = Boolean(globalConfig.workerUrl?.trim()) && !isAmsg2GloballyEnabled(globalConfig);
+      setGlobalPaused(paused);
+      // 总开关暂停时上面已有横幅说明，这里不再重复。
+      setSetupHint(active || paused ? '' : describeSetupHint(pushStatus));
       if (!active) {
         setLastSkip(null);
         setDailySends(null);
@@ -371,7 +403,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
    *
    * 只有「开」这一侧就地落盘（但若角色关着「聊天 · 时间感知强化」且未经显式覆盖确认，
    * 默认拦住并展开风险确认卡片，防止现实定时与架空剧情时间打架）。
-   * 「关」要走底部那颗「关闭 2.0」按钮：关掉的同时得把该角色在远端的任务全部取消，
+   * 「关」要走底部那颗「确认关闭」按钮：关掉的同时得把该角色在远端的任务全部取消，
    * 这里就地写一个 enabled:false，远端任务没人管，会变成面板看不见却照样到点触发的幽灵任务。
    */
   const handleToggleEnabled = () => {
@@ -715,9 +747,18 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       value={promptHint}
       onChange={(event) => setPromptHint(event.target.value)}
       placeholder={mode === 'prompted' ? '例如：问问我今天的考试怎么样' : '例如：今天下雨，想聊一点轻松的'}
-      className="w-full h-24 bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm resize-none"
+      className="w-full h-24 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm resize-none"
     />
   );
+
+  const footerSubmit = describeFooterSubmit({
+    enabled,
+    savedEnabled: isAmsg2EnabledForChar(char),
+    globalReady,
+    taskCount: tasks.length,
+    taskEditorOpen,
+    editing: Boolean(editingTaskUuid),
+  });
 
   const Panel = fullPage ? SettingsDetailPage : Modal;
   return (
@@ -729,15 +770,16 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       onClose={() => { if (isSubmitting) return; if (taskEditorOpen) closeTaskEditor(); else onClose(); }}
       footer={(
         <>
-          <button onClick={taskEditorOpen ? closeTaskEditor : onClose} disabled={isSubmitting} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform">
+          {/* 按钮尺寸跟 ConfirmDialog 一档（px-4 py-2 / text-sm），不用整块大按钮撑满底部。 */}
+          <button onClick={taskEditorOpen ? closeTaskEditor : onClose} disabled={isSubmitting} className="flex-1 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition-transform disabled:opacity-50">
             {taskEditorOpen ? '返回角色设置' : '完成'}
           </button>
-          {(taskEditorOpen || !enabled) && <button
+          {footerSubmit && <button
             onClick={handleSubmit}
             disabled={isSubmitting || (enabled && globalPaused)}
-            className="amsg-character-save flex-1 py-3 bg-fuchsia-500 text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50"
+            className={`flex-1 ${confirmButtonClass(footerSubmit.danger ? 'danger' : 'info')}`}
           >
-            {isSubmitting ? '保存中...' : !enabled ? '关闭 2.0' : (editingTaskUuid ? '保存修改' : '新建任务')}
+            {isSubmitting ? (footerSubmit.danger ? '处理中…' : '保存中…') : footerSubmit.label}
           </button>}
         </>
       )}
@@ -745,11 +787,11 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       <div ref={contentRef} tabIndex={-1} className="space-y-4 text-sm text-slate-600 amsg-character-settings">
         {!taskEditorOpen && <>
         {globalPaused ? (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs leading-relaxed text-amber-700">
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-xs leading-relaxed text-amber-700">
             系统设置里的「主动消息 2.0」总开关当前处于暂停状态，恢复总开关后才会重新连接云端并生效。
           </div>
         ) : cloudCronPaused ? (
-          <div role="status" className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 space-y-2.5 text-xs leading-relaxed text-amber-800">
+          <div role="status" className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 space-y-2.5 text-xs leading-relaxed text-amber-800">
             <div className="font-bold text-amber-950">云端后台任务已被暂停</div>
             <p>
               定时主动消息到点不会发，私聊云端生成不受影响。恢复后只补发晚到一小时以内的，更早的作废，重复任务跳到下一次。可在此直接恢复，或前往「设置 → 主动消息 2.0 → 后台管理 → 后台连接」恢复。
@@ -758,7 +800,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
               type="button"
               onClick={() => void handleResumeCloudCron()}
               disabled={resumingCron || isSubmitting}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 text-white font-bold active:scale-95 transition-transform disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-bold active:scale-95 transition-transform disabled:opacity-50"
             >
               {resumingCron ? '恢复中…' : '立即恢复后台任务'}
             </button>
@@ -767,45 +809,39 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         <section className="amsg-overview-controls" aria-label="角色功能开关">
         <div className="amsg-overview-control">
           <h4>启用主动消息 2.0</h4>
-          <button
-            role="switch"
+          <Switch
+            size="sm"
             aria-label="角色主动消息"
-            aria-checked={enabled}
-            onClick={handleToggleEnabled}
+            checked={enabled}
+            onChange={handleToggleEnabled}
             disabled={isSubmitting}
-            className="amsg-overview-switch"
-          >
-            <span />
-          </button>
+          />
         </div>
 
         {/* 即时对话按角色单独关，和上面的排程开关互相独立（只排程不即时、只即时不排程
             都行），所以不裹在 enabled 里。全局那道门没开时这里只置灰说明，不代替它。 */}
         <div className="amsg-character-instant"><div className="amsg-overview-control">
           <h4>私聊云端生成</h4>
-          <button
-            role="switch"
+          <Switch
+            size="sm"
             aria-label="角色私聊云端生成"
-            aria-checked={globalInstantChatOn && instantChatOn}
-            onClick={handleToggleInstantChat}
+            checked={globalInstantChatOn && instantChatOn}
+            onChange={handleToggleInstantChat}
             disabled={!globalInstantChatOn || isSubmitting}
-            className="amsg-overview-switch"
-          >
-            <span />
-          </button>
+          />
         </div></div>
         </section>
         <div className="amsg-overview-footnote">
           <p>仅调整 {char.name}，与系统设置中的角色开关同步。</p>
           {!globalInstantChatOn && <p>私聊云端生成需先在系统设置的「云端生成」里开启。</p>}
-          {!globalReady && <p>{pushSummary || '正在检查后台连接…'}</p>}
-          {!enabled && isAmsg2EnabledForChar(char) && <p>关闭尚未保存，请点击下方「关闭 2.0」。</p>}
+          {!globalReady && setupHint ? <p>{setupHint}</p> : null}
+          {!enabled && isAmsg2EnabledForChar(char) && <p>关闭尚未保存，请点击下方「确认关闭」。</p>}
         </div>
 
         {/* 角色关了聊天时间感知时，主动消息 2.0 仍按现实时间触发和读取作息；默认拦下开启，
             要求用户显式确认已知时间错乱风险才放行，存量已开未确认的也在此引导处理。 */}
         {!enabled && timeAwareConfirmOpen && isChatTimeAwarenessOff(char) ? (
-          <div role="region" aria-label="时间感知冲突确认" className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3 text-xs leading-relaxed text-amber-900">
+          <div role="region" aria-label="时间感知冲突确认" className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5 text-xs leading-relaxed text-amber-900">
             <div className="font-bold text-amber-950">当前角色已关闭「聊天 · 时间感知强化」</div>
             <p className="text-amber-800">
               主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情里的虚拟时段推进。强行开启后，可能出现早晚问候、作息状态与剧情时间错乱等问题。
@@ -814,14 +850,14 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setTimeAwareConfirmOpen(false)}
-                className="px-3.5 py-2 rounded-xl bg-amber-900 text-white font-bold active:scale-95 transition-transform"
+                className="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-bold active:scale-95 transition-transform"
               >
                 保持关闭
               </button>
               <button
                 type="button"
                 onClick={confirmEnableWithoutTimeAwareness}
-                className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-800 font-bold active:scale-95 transition-transform"
+                className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 font-bold active:scale-95 transition-transform"
               >
                 我知道自己在做什么，仍然开启
               </button>
@@ -831,11 +867,11 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
         {enabled && isChatTimeAwarenessOff(char) ? (
           saved?.allowWithoutTimeAwareness === true ? (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs leading-relaxed text-amber-800">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-xs leading-relaxed text-amber-800">
               当前角色已关闭聊天时间感知；主动消息 2.0 仍按现实时间（或角色时区）运行，可能与架空剧情时段不一致。
             </div>
           ) : (
-            <div role="region" aria-label="时间感知冲突提示" className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3 text-xs leading-relaxed text-amber-900">
+            <div role="region" aria-label="时间感知冲突提示" className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5 text-xs leading-relaxed text-amber-900">
               <div className="font-bold text-amber-950">当前角色已关闭「聊天 · 时间感知强化」</div>
               <p className="text-amber-800">
                 主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情时段，容易出现早晚问候或作息错乱。建议停用主动消息 2.0。
@@ -845,7 +881,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => void runDisableAmsg2(false)}
-                  className="px-3.5 py-2 rounded-xl bg-amber-900 text-white font-bold active:scale-95 transition-transform disabled:opacity-50"
+                  className="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-bold active:scale-95 transition-transform disabled:opacity-50"
                 >
                   {isSubmitting ? '停用中…' : '停用主动消息 2.0'}
                 </button>
@@ -853,7 +889,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={confirmEnableWithoutTimeAwareness}
-                  className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-800 font-bold active:scale-95 transition-transform disabled:opacity-50"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 font-bold active:scale-95 transition-transform disabled:opacity-50"
                 >
                   我知道自己在做什么，继续使用
                 </button>
@@ -869,7 +905,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
             <div className="min-w-0 pr-3">
               <div className="font-bold text-slate-700">主动频率</div>
               <div className="text-xs text-slate-400 mt-1 leading-relaxed">{describePacingSummary(saved)}</div>
-              {todayLine ? <div className="text-xs text-fuchsia-600 mt-1 leading-relaxed">{todayLine}</div> : null}
+              {todayLine ? <div className="text-xs text-primary mt-1 leading-relaxed">{todayLine}</div> : null}
               {/* 「可以排重复的」没开、TA 名下却还挂着重复消息（多半是这项设置出现之前排的）：
                   这些到点会被跳过。不替用户删，说清楚两条路让用户自己选。 */}
               {selfRecurringTaskCount > 0 && !resolveAmsgLimits(saved).allowSelfRecurring ? (
@@ -887,13 +923,13 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         {/* 闸拦下一次触发时不发任何推送，远端那行任务却照样被消费掉——不说一声的话，
             「让路了」在用户看来跟「没发出去 / 功能坏了」完全一样。 */}
         {enabled && lastSkip ? (
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs leading-relaxed text-slate-600">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs leading-relaxed text-slate-600">
             {describeLastSkip(lastSkip, (ms) => formatTaskTime(new Date(ms).toISOString()))}
           </div>
         ) : null}
 
         {/* 关着 2.0 也照样列出来：关闭时没取消掉的任务还会响，藏起来的话用户只能对着
-            一个空面板盲点「关闭 2.0」重试。关着时只给「取消」，不给编辑。 */}
+            一个空面板盲点底部按钮重试。关着时只给「取消」，不给编辑。 */}
           <section className="amsg-character-schedule" aria-label="消息排期">
             <div className="amsg-schedule-heading"><h4>消息排期</h4><span>{tasks.length} 项</span></div>
             {tasks.length === 0 && <div className="amsg-schedule-empty">
@@ -912,7 +948,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 const progress = describeTaskProgress(t, knownRemoteUuids, now, remoteInfo?.status, cloudCronPaused);
                 const isPausedProgress = progress === '后台已暂停' || progress === '已暂停·待恢复';
                 return (
-                  <div key={t.taskUuid} className={`rounded-2xl border px-4 py-3 text-xs ${editingTaskUuid === t.taskUuid ? 'border-fuchsia-400 bg-fuchsia-50' : 'border-slate-200 bg-white'}`}>
+                  <div key={t.taskUuid} className={`rounded-xl border px-3 py-2.5 text-xs ${editingTaskUuid === t.taskUuid ? 'border-primary bg-primary/5' : 'border-slate-200 bg-white'}`}>
                     {/* 按钮只跟时间共用第一行，下面的标签和内容占满整宽，不被按钮那一列挤窄。
                         卡片不显示短编号：用户靠时间和内容认任务，编号只在给角色看的清单里有用。 */}
                     <div className="flex items-center justify-between gap-2">
@@ -943,7 +979,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                       {(() => {
                         const tone = progress === '发送失败' ? 'bg-red-50 text-red-500'
                           : isPausedProgress ? 'bg-amber-50 text-amber-700'
-                          : progress === '待触发' ? 'bg-fuchsia-50 text-fuchsia-600' : 'bg-slate-100 text-slate-500';
+                          : progress === '待触发' ? 'bg-primary/10 text-primary' : 'bg-slate-100 text-slate-500';
                         return <span className={`px-1.5 py-0.5 rounded-md font-bold ${tone}`}>{progress}</span>;
                       })()}
                       {[describeRecurrence(t.recurrenceType), describeExpirePolicy(t.expirePolicy), t.source === 'character' ? '角色创建' : '手动创建'].map((label) => (
@@ -1020,7 +1056,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 type="datetime-local"
                 value={firstSendTime}
                 onChange={(event) => setFirstSendTime(event.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
               />
             </div>
 
@@ -1031,7 +1067,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   <button
                     key={option.id}
                     onClick={() => setRecurrenceType(option.id)}
-                    className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${recurrenceType === option.id ? 'bg-fuchsia-500 text-white border-fuchsia-500' : 'bg-white border-slate-200 text-slate-600'}`}
+                    className={`py-2 rounded-lg text-xs font-bold border transition-all ${recurrenceType === option.id ? 'bg-primary text-white border-primary' : 'bg-white border-slate-200 text-slate-600'}`}
                   >
                     {option.label}
                   </button>
@@ -1053,10 +1089,10 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                     <button
                       key={option.id}
                       onClick={() => setExpirePolicy(option.id)}
-                      className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${expirePolicy === option.id ? 'bg-fuchsia-500 text-white border-fuchsia-500' : 'bg-white border-slate-200 text-slate-600'}`}
+                      className={`py-2 rounded-lg text-xs font-bold border transition-all ${expirePolicy === option.id ? 'bg-primary text-white border-primary' : 'bg-white border-slate-200 text-slate-600'}`}
                     >
                       {option.label}
-                      <div className={`font-normal mt-0.5 ${expirePolicy === option.id ? 'text-fuchsia-100' : 'text-slate-400'}`}>{option.desc}</div>
+                      <div className={`font-normal mt-0.5 ${expirePolicy === option.id ? 'text-white/80' : 'text-slate-400'}`}>{option.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -1070,7 +1106,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   value={userMessage}
                   onChange={(event) => setUserMessage(event.target.value)}
                   placeholder="写下要发送的原文，TA 不会用 AI 改写"
-                  className="w-full h-28 bg-white border border-slate-200 rounded-2xl px-4 py-3 text-sm resize-none"
+                  className="w-full h-28 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm resize-none"
                 />
               </div>
             ) : (

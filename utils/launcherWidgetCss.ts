@@ -28,7 +28,7 @@ export const LAUNCHER_WIDGET_LOOKS = ['paper', 'acnh', 'glass', 'reduced'] as co
 
 /** 信息组件共用的部件类名，和 components/launcher/WidgetCard.tsx 文件头的清单一致（有测试扫描组件源码对照）。 */
 export const LAUNCHER_WIDGET_PART_CLASSES = [
-    'header', 'avatar', 'badge', 'title', 'text', 'time', 'emoji', 'meta', 'label', 'value', 'row', 'placeholder',
+    'header', 'avatar', 'badge', 'title', 'text', 'time', 'emoji', 'meta', 'label', 'value', 'row', 'placeholder', 'glyph',
 ].map(part => `.sully-widget-${part}`);
 
 const builtinKinds = Object.keys(BUILTIN_WIDGET_KINDS);

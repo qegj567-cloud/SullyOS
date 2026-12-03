@@ -48,15 +48,17 @@ export default function WeatherSourceSettings({ city, apiKey, value, onChange, o
         }
     };
     const status = (target: TestTarget) => statuses[target] && <p role="status" data-weather-status={target} className={`text-xs leading-5 break-words ${statuses[target]?.ok === false ? 'text-rose-600' : 'text-emerald-700'}`}>{statuses[target]?.text}</p>;
-    const button = (target: TestTarget, label: string, full = false) => <button type="button" disabled={statuses[target]?.busy} onClick={() => void test(target)} className={`${full ? 'w-full' : 'shrink-0'} min-h-10 px-3 py-2 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-xl disabled:opacity-50`}>{statuses[target]?.busy ? '查询中…' : label}</button>;
+    const button = (target: TestTarget, label: string, full = false) => <button type="button" disabled={statuses[target]?.busy} onClick={() => void test(target)} className={`${full ? 'w-full' : 'shrink-0'} min-h-9 px-3 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl disabled:opacity-50`}>{statuses[target]?.busy ? '查询中…' : label}</button>;
 
     return <div className="space-y-3">
+        {/* 原生单选框只留给读屏和键盘（sr-only），看得见的是自己画的圆点，选中态跟随主题色 */}
         {!apiKey.trim() ? <fieldset className="space-y-2">
-            <legend className="text-xs font-bold text-emerald-800 mb-2">首选免费天气源</legend>
-            {(['open-meteo', 'wttr'] as const).map((source, index) => <div key={source} className="rounded-xl border border-emerald-200 bg-white/80 p-3 space-y-2">
+            <legend className="text-xs font-bold text-slate-700 mb-2">首选免费天气源</legend>
+            {(['open-meteo', 'wttr'] as const).map((source, index) => <div key={source} className={`rounded-xl border bg-white/80 p-3 space-y-2 ${value === source ? 'border-primary' : 'border-slate-200'}`}>
                 <div className="flex items-center justify-between gap-2">
-                    <label className="flex min-w-0 items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                        <input type="radio" name={group} value={source} checked={value === source} onChange={() => onChange(source)} className="accent-emerald-600" />
+                    <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input type="radio" name={group} value={source} checked={value === source} onChange={() => onChange(source)} className="peer sr-only" />
+                        <span aria-hidden="true" className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border peer-focus-visible:ring-2 peer-focus-visible:ring-primary/30 ${value === source ? 'border-primary' : 'border-slate-300'}`}>{value === source && <span className="h-2 w-2 rounded-full bg-primary" />}</span>
                         <span><strong className="block">免费源 {index + 1}{source === 'wttr' ? '（默认）' : ''}</strong><span className="text-slate-500">{source === 'wttr' ? 'wttr.in' : 'Open-Meteo'}</span></span>
                     </label>
                     {button(source, `测试源 ${index + 1}`)}

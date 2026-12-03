@@ -1,6 +1,7 @@
 import {readLibraryDecorations,saveLibraryDecoration,deleteLibraryDecoration,type LibraryDecoration} from '../../utils/decorationLibrary';
 import React,{useEffect,useRef,useState} from 'react';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
+import Checkbox from '../os/Checkbox';
 import BeautySharePanel from '../share/BeautySharePanel';
 import { useOS } from '../../context/OSContext';
 import { AppID } from '../../types';
@@ -38,7 +39,7 @@ export default function ChatDecorationPresets({target,scope,currentBubble,export
   {pending&&<section className="chat-decoration-import-review">
    <h3>{pending.kind==='image'?'这张图片用在哪里？':pending.preset.name}</h3>
    {pending.kind==='image'?<><img src={pending.image} className="chat-decoration-background" alt="待导入图片"/><div className="chat-decoration-image-choices">{([['background','聊天背景'],['user','我的气泡贴图'],['ai','角色气泡贴图']] as const).map(([id,label])=><button disabled={busy} key={id} aria-pressed={imageUse===id} onClick={()=>setImageUse(id)}>{label}</button>)}</div></>:<>
-    {(Object.keys(pending.preset.parts) as DecorationPart[]).map(key=><label key={key} className="chat-decoration-part"><input disabled={busy} type="checkbox" checked={parts.includes(key)} onChange={()=>setParts(value=>value.includes(key)?value.filter(k=>k!==key):[...value,key])}/><span>{PART_LABELS[key]} <small>{pending.preset.parts[key]===null?'清除 / 静音':key==='css'&&!pending.preset.parts.css?'清空 CSS':'替换这一项'}</small></span></label>)}
+    {(Object.keys(pending.preset.parts) as DecorationPart[]).map(key=><Checkbox key={key} className="chat-decoration-part" disabled={busy} checked={parts.includes(key)} onChange={()=>setParts(value=>value.includes(key)?value.filter(k=>k!==key):[...value,key])} label={<>{PART_LABELS[key]} <small>{pending.preset.parts[key]===null?'清除 / 静音':key==='css'&&!pending.preset.parts.css?'清空 CSS':'替换这一项'}</small></>}/>)}
     <details className="chat-decoration-sources"><summary>查看导入内容</summary>{pending.preset.parts.background?.image&&<img className="chat-decoration-background" alt="预设背景" src={pending.preset.parts.background.image}/>}<p>布局：{pending.preset.parts.layout?Object.keys(pending.preset.parts.layout).length+' 项':'未包含'}<br/>气泡：{pending.preset.parts.bubbles?.name||'未包含'}<br/>提示音：{pending.preset.parts.sound?.src?.startsWith('data:')?'内嵌音频':pending.preset.parts.sound?.src||'未包含或静音'}</p>{pending.preset.parts.css!==undefined&&<pre className="chat-decoration-code-preview">{pending.preset.parts.css||'（空）'}</pre>}</details>
    </>}
    <p className="chat-decoration-note">应用范围：{target}{scope==='global'?'，已有专属设置的角色仍保留自己的选择。':''}</p>

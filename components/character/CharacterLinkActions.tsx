@@ -31,10 +31,10 @@ export default function CharacterLinkActions({ onCreate }: { onCreate: () => voi
     const sections = [...sortCharacterGroups(groups).map(g => ({ id: g.id, name: g.name })), { id: GROUP_FILTER_UNGROUPED, name: '未分组' }]
         .map(g => ({ ...g, characters: filterCharactersByGroup(chars, groups, g.id) })).filter(g => g.characters.length);
     const toggle = (ids: string[], checked: boolean) => setSelected(old => checked ? [...new Set([...old, ...ids])] : old.filter(id => !ids.includes(id)));
-    return <>{confirmDialog}<div className="shrink-0"><button onClick={onCreate} className="w-full py-4 rounded-3xl border border-dashed border-violet-300/70 text-violet-400 text-sm bg-white/50 hover:bg-white transition-colors flex items-center justify-center gap-2">
+    return <>{confirmDialog}<div className="shrink-0"><button onClick={onCreate} className="w-full py-4 rounded-3xl border border-dashed border-primary/35 text-primary/70 text-sm bg-white/50 hover:bg-white transition-colors flex items-center justify-center gap-2">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>新建链接
     </button>
-        {spaces.length > 0 && <div className="text-center mt-1"><button onClick={() => { setChat(false); setMemory(false); setRemove(false); setOpen(true); trackEvent('打开跨用户角色载入'); }} className="px-3 py-2 text-xs text-violet-400 hover:text-violet-600 transition-colors">从其他用户载入角色</button></div>}
+        {spaces.length > 0 && <div className="text-center mt-1"><button onClick={() => { setChat(false); setMemory(false); setRemove(false); setOpen(true); trackEvent('打开跨用户角色载入'); }} className="px-3 py-2 text-xs text-primary/70 hover:text-primary transition-colors">从其他用户载入角色</button></div>}
         </div>
         {open && <div role="dialog" aria-modal="true" aria-label="从其他用户继承角色" className="fixed inset-0 z-[200] bg-black/40 flex items-center justify-center p-5">
             <div className="w-full max-w-md bg-white rounded-2xl p-5 space-y-4 max-h-[80vh] overflow-y-auto">

@@ -28,13 +28,12 @@ export { LAUNCHER_GRID };
 /** 组件种类表（launcherWidgetKinds 的结果），归一化、流式排布和保存时按它查每种组件的可选尺寸。 */
 export type LauncherWidgetKindTable = Readonly<Record<string, LauncherWidgetKind>>;
 
-/** 默认实例的组件 id。image 对应 launcherWidgets 的 dsq 槽位方图，imageTL / imageTR / imageWide 对应 tl / tr / wide 槽位。 */
+/** 默认实例的组件 id。imageTL / imageTR / imageWide 对应 launcherWidgets 的 tl / tr / wide 槽位。 */
 export const LAUNCHER_WIDGET = {
     clock: 'widget:clock',
     character: 'widget:character',
     schedule: 'widget:schedule',
     music: 'widget:music',
-    image: 'widget:image',
     imageTL: 'widget:imageTL',
     imageTR: 'widget:imageTR',
     imageWide: 'widget:imageWide',
@@ -43,7 +42,7 @@ export const LAUNCHER_WIDGET = {
 
 export type LauncherWidgetId = typeof LAUNCHER_WIDGET[keyof typeof LAUNCHER_WIDGET];
 
-/** 有「默认实例」的组件：只有这九个 id 会按开关、槽位自动出现在桌面上，其余种类只以 `#` 实例存在。 */
+/** 有「默认实例」的组件：只有这八个 id 会按开关、槽位自动出现在桌面上，其余种类只以 `#` 实例存在。 */
 const DEFAULT_INSTANCE_IDS: ReadonlySet<string> = new Set(Object.values(LAUNCHER_WIDGET));
 
 export const isLauncherWidgetId = (id: string): boolean => id.startsWith('widget:');
@@ -52,7 +51,10 @@ export const isLauncherWidgetId = (id: string): boolean => id.startsWith('widget
 export const CUSTOM_APP_ENTRY_PREFIX = 'capp:';
 export const isCustomAppEntryId = (id: unknown): boolean => typeof id === 'string' && id.startsWith(CUSTOM_APP_ENTRY_PREFIX);
 
-/** 第二页「风车」四个大格的默认顺序。 */
+/**
+ * 第二页「风车」四个大格的默认顺序。image 格原来放方图，方图并入照片组件后只在迁移落盘时放迁出来的照片实例
+ * （deriveLegacyPortraitLayout 的 squareImageId），平时这一格不占位。
+ */
 export const DEFAULT_PINWHEEL_ORDER = ['music', 'appsA', 'appsB', 'image'] as const;
 export type LauncherPinwheelCell = typeof DEFAULT_PINWHEEL_ORDER[number];
 
@@ -89,7 +91,7 @@ function sizedItem(item: LauncherLayoutItem, orientation: LauncherOrientation, k
 // ---- 可用性 ----
 
 export type LauncherWidgetThemeFields = Pick<OSTheme,
-    'launcherMusicVisible' | 'launcherImageVisible' | 'launcherWidgets'
+    'launcherMusicVisible' | 'launcherWidgets'
     | 'launcherRemovedWidgets' | 'launcherWidgetInstances' | 'launcherCustomWidgets'>;
 
 /** 主题里的实例表；不是普通对象时当作空表。 */
@@ -101,7 +103,7 @@ const stringList = (value: unknown): string[] => Array.isArray(value) ? value.fi
 /**
  * 当前可用的组件 id。
  *
- * 默认实例：时钟、角色、日程、日历恒可用；音乐 / 方图看可见性开关（未设置视为开）；三张装饰图看对应槽位有没有图；
+ * 默认实例：时钟、角色、日程、日历恒可用；音乐看可见性开关（未设置视为开）；三张装饰图看对应槽位有没有图；
  * 再去掉 launcherRemovedWidgets 里列出的。之后接上 launcherWidgetInstances 里带 `#`、种类认识的实例，按对象键顺序。
  * 种类不认识的实例（别的构建带来的）不算可用，照「看不见的条目」处理：不渲染，保存时原样带回。
  */
@@ -109,7 +111,6 @@ export function availableLauncherWidgets(theme: LauncherWidgetThemeFields): stri
     const slots = theme.launcherWidgets || {};
     const defaults: string[] = [LAUNCHER_WIDGET.clock, LAUNCHER_WIDGET.character, LAUNCHER_WIDGET.schedule];
     if (theme.launcherMusicVisible !== false) defaults.push(LAUNCHER_WIDGET.music);
-    if (theme.launcherImageVisible !== false) defaults.push(LAUNCHER_WIDGET.image);
     if (slots.tl) defaults.push(LAUNCHER_WIDGET.imageTL);
     if (slots.tr) defaults.push(LAUNCHER_WIDGET.imageTR);
     if (slots.wide) defaults.push(LAUNCHER_WIDGET.imageWide);
@@ -204,7 +205,7 @@ export function layoutPageCount(layout: LauncherLayout): number {
 const isGridNumber = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
 /** 存储里是否真有这个方向的布局（items 是数组）。不是的话当作没存过。 */
-function isStoredLayout(stored: unknown): stored is { items: unknown[] } {
+export function isStoredLayout(stored: unknown): stored is { items: unknown[] } {
     return !!stored && typeof stored === 'object' && Array.isArray((stored as { items?: unknown }).items);
 }
 
@@ -231,8 +232,9 @@ function parseStoredItems(stored: unknown): LauncherLayoutItem[] {
  *
  * appOrder 是已归一化的非底栏 App 顺序（normalizeAppOrder 的结果），每 8 个一组对应原来的第 1、2、3… 页；
  * widgets 是当前可用的组件（availableLauncherWidgets 的结果）。没有条目的页会被去掉。
+ * squareImageId 是从方图迁出来的照片实例，只在迁移落盘时传，放在风车的 image 格；不传时这一格不占位。
  */
-export function deriveLegacyPortraitLayout(appOrder: readonly string[], pinwheelOrder: unknown, widgets: Iterable<string>): LauncherLayout {
+export function deriveLegacyPortraitLayout(appOrder: readonly string[], pinwheelOrder: unknown, widgets: Iterable<string>, squareImageId?: string): LauncherLayout {
     const has = new Set(widgets);
     const groups: string[][] = [];
     for (let i = 0; i < appOrder.length; i += 8) groups.push(appOrder.slice(i, i + 8));
@@ -250,16 +252,16 @@ export function deriveLegacyPortraitLayout(appOrder: readonly string[], pinwheel
     add(LAUNCHER_WIDGET.character, 0, 0, 2);
     addGroup(groups[0], 0, 3);
 
-    // 第 1 页：日程卡 + 四个 2×2 大格；不可用的音乐 / 方图不占位，后面的往前补
+    // 第 1 页：日程卡 + 四个 2×2 大格；不可用的音乐 / 方图格不占位，后面的往前补
     add(LAUNCHER_WIDGET.schedule, 1, 0, 0);
     const bigCells = [[0, 2], [2, 2], [0, 4], [2, 4]];
     const group2 = groups[1] || [];
     const cells = normalizePinwheelOrder(pinwheelOrder).filter(cell =>
-        cell === 'music' ? has.has(LAUNCHER_WIDGET.music) : cell === 'image' ? has.has(LAUNCHER_WIDGET.image) : true);
+        cell === 'music' ? has.has(LAUNCHER_WIDGET.music) : cell === 'image' ? !!squareImageId && has.has(squareImageId) : true);
     cells.forEach((cell, i) => {
         const [col, row] = bigCells[i];
         if (cell === 'music') add(LAUNCHER_WIDGET.music, 1, col, row);
-        else if (cell === 'image') add(LAUNCHER_WIDGET.image, 1, col, row);
+        else if (cell === 'image') add(squareImageId!, 1, col, row);
         else (cell === 'appsA' ? group2.slice(0, 4) : group2.slice(4, 8)).forEach((id, j) => add(id, 1, col + (j % 2), row + Math.floor(j / 2)));
     });
 
@@ -531,7 +533,7 @@ export function resetLayoutsForLegacyOrder<T extends Partial<OSTheme>>(updates: 
 export type LauncherWidgetPatchFields = LauncherWidgetThemeFields & Pick<OSTheme, 'launcherLayouts'>;
 
 /** 两个方向存储布局里出现过的 id（形状不对的条目跳过）。 */
-function storedLayoutIds(layouts: OSTheme['launcherLayouts']): string[] {
+export function storedLayoutIds(layouts: OSTheme['launcherLayouts']): string[] {
     return (['portrait', 'landscape'] as const).flatMap(orientation => parseStoredItems(layouts?.[orientation]).map(item => item.id));
 }
 
@@ -585,9 +587,9 @@ export function carryCustomAppEntries(incoming: OSTheme['launcherLayouts'], loca
 
 /**
  * 从组件库加一个 kind 的组件。
- * 这个 kind 的默认实例当前是被移除的状态（音乐 / 方图的开关为 false，或 id 在 launcherRemovedWidgets 里）就恢复它，
+ * 这个 kind 的默认实例当前是被移除的状态（音乐的开关为 false，或 id 在 launcherRemovedWidgets 里）就恢复它，
  * 布局里留着的坐标让它回到原位；否则新建一个 `#` 实例。
- * kind 不存在返回 null；不在组件库里的 kind（方图、装饰图）没有被移除时也返回 null，它们跟着各自的开关和槽位走，不另开实例。
+ * kind 不存在返回 null；不在组件库里的 kind（装饰图）没有被移除时也返回 null，它们跟着各自的槽位走，不另开实例。
  */
 export function addWidgetPatch(
     theme: LauncherWidgetPatchFields,
@@ -601,7 +603,6 @@ export function addWidgetPatch(
     if (DEFAULT_INSTANCE_IDS.has(defaultId)) {
         const patch: Partial<OSTheme> = {};
         if (defaultId === LAUNCHER_WIDGET.music && theme.launcherMusicVisible === false) patch.launcherMusicVisible = true;
-        if (defaultId === LAUNCHER_WIDGET.image && theme.launcherImageVisible === false) patch.launcherImageVisible = true;
         const removed = stringList(theme.launcherRemovedWidgets);
         if (removed.includes(defaultId)) patch.launcherRemovedWidgets = removed.filter(id => id !== defaultId);
         if (Object.keys(patch).length) return { id: defaultId, patch };
@@ -614,7 +615,7 @@ export function addWidgetPatch(
 
 /**
  * 从桌面移除一个组件。
- * 默认实例：音乐写 launcherMusicVisible: false、方图写 launcherImageVisible: false（还没有组件库的旧版本代码也读这两个开关），
+ * 默认实例：音乐写 launcherMusicVisible: false（还没有组件库的旧版本代码也读这个开关），
  * 其他加进 launcherRemovedWidgets；布局里的坐标留着，加回时回到原位。
  * `#` 实例：从实例表删掉，并从两个方向的存储布局里删掉，不然它会作为「看不见的条目」一直留在存储里。
  * 种类不认识、不可移除（装饰图）、或者是没有默认实例的种类的默认 id 时返回 null。
@@ -625,7 +626,6 @@ export function removeWidgetPatch(theme: LauncherWidgetPatchFields, id: string):
     if (isDefaultWidgetInstance(id)) {
         if (!DEFAULT_INSTANCE_IDS.has(id)) return null;
         if (id === LAUNCHER_WIDGET.music) return { launcherMusicVisible: false };
-        if (id === LAUNCHER_WIDGET.image) return { launcherImageVisible: false };
         const removed = stringList(theme.launcherRemovedWidgets);
         return { launcherRemovedWidgets: removed.includes(id) ? removed : [...removed, id] };
     }
@@ -737,6 +737,41 @@ const WIDGET_ADD_KIND_LABELS: Readonly<Record<string, string>> = {
     bankMonth: '本月收支',
     anniversary: '纪念日',
     photo: '照片',
+    charImpression: 'TA 眼中的你',
+    palaceAnticipation: 'TA 在期待',
+    memoryNote: '记忆便利贴',
+    chatDays: '相识天数',
+    unreadSummary: '未读消息',
+    lastCall: '最近通话',
+    groupLatest: '群聊最新',
+    phoneSnoop: 'TA 的手机动态',
+    friendFeedLatest: '哔哔新动态',
+    dateResume: '继续见面',
+    userCard: '我的名片',
+    bankToday: '今日预算',
+    bankGoals: '存钱目标',
+    journalLatest: '交换日记',
+    studyProgress: '学习进度',
+    trpgProgress: '冒险进度',
+    novelLatest: '正在写的书',
+    songLatest: '我们的歌',
+    vrRecent: 'TA 刚才在彼方',
+    vrMusicRoom: '听歌房',
+    vrGuestbook: '留言簿',
+    taskList: '待办清单',
+    hotNews: '热点榜',
+    askSully: '问 Sully',
+    charGallery: 'TA 的相册',
+    apiUsage: 'API 用量',
+    storage: '存储空间',
+    guidebookProgress: '攻略进度',
+    charListening: 'TA 在听',
+    roomTodo: 'TA 的今日待办',
+    roomNote: 'TA 的小纸条',
+    battery: '电量',
+    weather: '天气',
+    sparkHot: 'Spark 热帖',
+    todaySpecial: '今天是什么日子',
 };
 
 /** 「添加桌面组件」里报的尺寸；不在这里的（自制模板自己声明的 3x3 这类）报「其他」。 */

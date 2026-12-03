@@ -109,6 +109,12 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
         {tracks?.length === 0 && (
           <div className="text-center mt-16 space-y-4">
             <Sparkle size={24} className="mx-auto" color={C.glow} delay={0} />
+            <div className="space-y-1.5">
+              <div className="text-sm" style={{ color: C.text }}>还没有导入的音乐</div>
+              <div className="text-[11px] leading-relaxed" style={{ color: C.muted }}>
+                文件只存在这台设备上，不进备份
+              </div>
+            </div>
             <button
               onClick={() => inputRef.current?.click()}
               disabled={importing}

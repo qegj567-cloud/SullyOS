@@ -29,7 +29,7 @@ try{
  await page.keyboard.press('Escape');assert.equal(await page.locator('.h3-pets-overlay').isVisible(),false);
  await page.setViewportSize({width:1240,height:850});
  await page.goto('http://127.0.0.1:5174/test/fixtures/room3d-building.html');await page.waitForFunction(()=>window.__homeEditor,{timeout:120000});
- await page.locator('.h3-pets-entry').click();await page.locator('select[name=asset]').selectOption('pet_cat');await page.locator('input[name=name]').fill('新来的团子');await page.locator('input[name=trait][value=clingy]').check();await page.locator('form[data-pet-adopt] button').click();
+ await page.locator('.h3-pets-entry').click();await page.locator('input[name=asset][value=pet_cat]').check({force:true});await page.locator('input[name=name]').fill('新来的团子');await page.locator('input[name=trait][value=clingy]').check({force:true});await page.locator('form[data-pet-adopt] button').click();
  assert.equal(await page.evaluate(()=>window.__homeEditor.getState().petLife.pets[0].name),'新来的团子');
  await page.locator('[data-pet-action=close]').click();
  await page.goto('http://127.0.0.1:5174/test/fixtures/home-pets.html');await page.waitForFunction(()=>window.__homeEditor?.inspect().social.residents.some(r=>r.id==='user'&&r.visible),{timeout:120000});

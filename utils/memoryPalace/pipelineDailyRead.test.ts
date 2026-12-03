@@ -3,7 +3,9 @@ import { DB } from '../db';
 import type { Message } from '../../types';
 import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { processNewMessages } from './pipeline';
-import { setReliableMemoryPalaceHighWaterMark } from './highWaterMark';
+import * as extraction from './extraction';
+import * as related from './relatedMemories';
+import { getReliableMemoryPalaceHighWaterMark, setReliableMemoryPalaceHighWaterMark } from './highWaterMark';
 
 // 每次角色回复后都会跑一遍日常整理，绝大多数时候结论是「还没攒够」。
 // 这里钉住两件事：日常路径不把整段聊天读出来；结论与按全量算出来的逐项相同。
@@ -35,8 +37,7 @@ function expectedFromFullRead(all: Message[], hwm: number): Outcome {
     const hotZoneStartId = text[text.length - HOT].id;
     const buffer = text.filter(m => m.id > hwm && m.id < hotZoneStartId);
     if (buffer.length < THRESHOLD) return { skip: 'threshold' };
-    const toProcess = buffer.slice(0, Math.ceil(buffer.length * 0.85));
-    return { count: toProcess.length, firstId: toProcess[0].id, lastId: toProcess[toProcess.length - 1].id };
+    return { count: buffer.length, firstId: buffer[0].id, lastId: buffer[buffer.length - 1].id };
 }
 
 async function runDaily(charId: string, force = false): Promise<Outcome> {
@@ -76,6 +77,23 @@ describe('记忆整理 · 日常路径只读水位线之后的一段', () => {
         const fullRead = vi.spyOn(DB, 'getMessagesByCharId');
         expect(await runDaily(charId)).toEqual(expected);
         expect(fullRead).not.toHaveBeenCalled();
+    });
+
+    it.each(['local', 'numeric-mirror'])('默认档从旧版 %s 水位接回全部尾部', async (format) => {
+        const charId = 'legacy-tail-' + format;
+        const ids: number[] = [];
+        for (let i = 1; i <= 385; i++) {
+            ids.push(await DB.saveMessage({ charId, role: 'user', type: 'text', content: String(i), timestamp: i }));
+        }
+        if (format === 'local') localStorage.setItem('mp_lastMsgId_' + charId, String(ids[84]));
+        else await DB.saveAssetRaw('mp_hwm_v1_' + charId, ids[84]);
+        vi.spyOn(related, 'fetchRelatedMemoriesForExtraction').mockResolvedValue([]);
+        const extract = vi.spyOn(extraction, 'extractMemoriesFromBuffer').mockRejectedValue(new Error('test: extraction failed'));
+        for (let attempt = 0; attempt < 2; attempt++) {
+            await processNewMessages([], charId, 'C', emb, llm, 'U');
+            expect(extract.mock.calls[attempt][0].map(message => message.id)).toEqual(ids.slice(85, 185));
+            expect(await getReliableMemoryPalaceHighWaterMark(charId)).toBe(ids[84]);
+        }
     });
 
     it('force 仍按全量读取', async () => {

@@ -1,4 +1,5 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
+import Checkbox from '../components/os/Checkbox';
 import {ArrowRight,CaretDown,CheckCircle,QrCode,LinkSimple,ArrowClockwise} from '@phosphor-icons/react';
 import {getProxyWorkerUrl,PROXY_WORKER_CHANGED_EVENT} from '../utils/proxyWorker';
 import {disconnectWeibo,readWeiboConnection,startWeiboLogin,pollWeiboLogin,WEIBO_CONNECTION_CHANGED,
@@ -70,7 +71,7 @@ export function FriendFeedWeiboConnection({circleId,onTimeline}:{circleId?:strin
                 <button type="button" className="ff-setting-button ff-setting-secondary ff-full-width" onClick={()=>setConfirmingDisconnect(true)}>断开连接</button>
             )}
         </>:<>
-            <label className="friend-feed-cover-option ff-consent"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)} disabled={busy}/>
+            <label className="friend-feed-cover-option ff-consent"><Checkbox checked={accepted} onChange={setAccepted} disabled={busy}/>
                 <span>我了解登录凭据和读取内容会经过上述代理，愿意连接</span></label>
             {!busy&&<button type="button" className="ff-setting-button ff-setting-primary ff-full-width" disabled={!accepted} onClick={()=>void connect()}>扫码连接微博<ArrowRight size={17} aria-hidden="true"/></button>}
             {busy&&<button type="button" className="ff-setting-button ff-setting-secondary ff-full-width" onClick={()=>{controller.current?.abort();clearTimeout(timer.current);setBusy(false);setImage('');setStatus('已取消扫码');}}>取消扫码</button>}

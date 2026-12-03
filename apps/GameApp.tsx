@@ -13,6 +13,10 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { Planet, RocketLaunch, Lightning, LockSimple, DiceFive, Toolbox, FloppyDisk, ArrowsClockwise, DoorOpen } from '@phosphor-icons/react';
 import TokenImg from '../components/os/TokenImg';
+import BackButton from '../components/os/BackButton';
+import Switch from '../components/os/Switch';
+import { swallowLiftClick } from '../components/novel/useSegmentMenuGesture';
+import { displayGameLocation } from '../components/game/gameLocation';
 
 // --- Themes Configuration (Enhanced) ---
 const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string, font: string, border: string, cardBg: string, gradient: string, optionNormal: string, optionChaotic: string, optionEvil: string }> = {
@@ -242,13 +246,11 @@ const GameApp: React.FC = () => {
 
     // 长按删除存档卡片
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const longPressFired = useRef(false);
     // 长按日志进入多选
     const logPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // UI Toggles
     const [showSystemMenu, setShowSystemMenu] = useState(false);
-    const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
     const [isArchiving, setIsArchiving] = useState(false);
     const [showTools, setShowTools] = useState(false); // Default hidden
     const [showParty, setShowParty] = useState(true);  // Default visible
@@ -567,7 +569,7 @@ ${playerContext}
                 playerCharIds: Array.from(selectedPlayers),
                 logs: initialLogs,
                 status: {
-                    location: res?.startLocation || 'Unknown',
+                    location: res?.startLocation || '',
                     health: 100,
                     sanity: 100,
                     gold: 0,
@@ -707,7 +709,7 @@ ${playerContext}
 
             const prompt = `### TRPG 跑团模式: ${activeGame.title}
 **当前剧本**: ${activeGame.worldSetting}
-**当前场景**: ${activeGame.status.location}
+**当前场景**: ${displayGameLocation(activeGame.status.location) || '未定'}
 **队伍资源**:
 - HP: ${activeGame.status.health}%
 - SAN: ${activeGame.status.sanity || 100}%
@@ -1021,7 +1023,7 @@ ${logText}
             // 漏清 summaries 会让旧前情提要继续显示在「已归档剧情」并被注入下一轮 GM prompt → 串档。一并清掉 UI 展开状态。
             summaries: [],
             status: {
-                location: 'Start Point',
+                location: '',
                 health: 100,
                 sanity: 100,
                 gold: 0,
@@ -1170,19 +1172,31 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
         }
     };
 
-    const handleDeleteGame = (e: React.MouseEvent, id: string) => {
-        e.stopPropagation();
-        setDeleteConfirmId(id);
+    const requestDeleteGame = async (id: string) => {
+        if (!await requestConfirm({
+            title: '删除存档？',
+            message: '这个存档的剧情记录和进度会一起删除，无法恢复。',
+            confirmText: '删除',
+            variant: 'danger',
+        })) return;
+        await DB.deleteGame(id);
+        setGames(prev => prev.filter(g => g.id !== id));
+        addToast('存档已删除', 'success');
+        trackEvent('删除跑团存档');
     };
 
-    // 长按卡片删除：按住约 550ms 触发删除确认，并抑制随后的点击进入
-    const startLongPress = (id: string) => {
-        longPressFired.current = false;
+    const handleDeleteGame = (e: React.MouseEvent, id: string) => {
+        e.stopPropagation();
+        void requestDeleteGame(id);
+    };
+
+    // 长按卡片删除：按住约 550ms 触发删除确认；抬手带出的 click 被吞掉，既不进存档也不会点到确认框上
+    const startLongPress = (id: string, pointerId: number) => {
         cancelLongPress();
         longPressTimer.current = setTimeout(() => {
-            longPressFired.current = true;
+            swallowLiftClick(pointerId);
             if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(30);
-            setDeleteConfirmId(id);
+            void requestDeleteGame(id);
         }, 550);
     };
     const cancelLongPress = () => {
@@ -1192,19 +1206,9 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
         }
     };
     const handleCardOpen = (g: GameSession) => {
-        if (longPressFired.current) { longPressFired.current = false; return; } // 长按已触发删除，忽略点击
         setActiveGame(g);
         setView('play');
         trackEvent('打开存档继续冒险');
-    };
-
-    const confirmDeleteGame = async () => {
-        if (!deleteConfirmId) return;
-        await DB.deleteGame(deleteConfirmId);
-        setGames(prev => prev.filter(g => g.id !== deleteConfirmId));
-        setDeleteConfirmId(null);
-        addToast('存档已删除', 'success');
-        trackEvent('删除跑团存档');
     };
 
     // --- Renderers ---
@@ -1218,11 +1222,9 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                 <div className="absolute inset-0 z-0 opacity-20" style={{ backgroundImage: 'url("https://www.transparenttextures.com/patterns/stardust.png")' }}></div>
 
                 {/* Header */}
-                <div className="shrink-0 z-10" style={{ paddingTop: 'var(--safe-top)' }}>
+                <div className="shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center justify-between px-6 py-3">
-                        <button onClick={closeApp} className="p-2 -ml-2 hover:bg-white/10 rounded-full text-white/70 transition-colors">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                        </button>
+                        <BackButton onClick={closeApp} className="text-white/70" />
                         <span className="font-black tracking-[0.2em] text-xl text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-600">TRPG ADVENTURE</span>
                         <button onClick={() => setView('create')} className="w-10 h-10 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center text-white border border-white/10 shadow-lg active:scale-95 transition-all hover:bg-white/20">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
@@ -1235,11 +1237,11 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     {games.length === 0 && (
                         <div className="flex flex-col items-center justify-center h-64 text-slate-500 gap-4">
                             <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center border border-white/5 animate-pulse"><Planet size={48} className="text-indigo-400" /></div>
-                            <p className="text-xs tracking-widest uppercase">No Active Adventures</p>
+                            <div className="text-center space-y-1.5">
+                                <p className="text-sm font-bold text-white/70 tracking-wider">还没有冒险</p>
+                                <p className="text-xs text-white/40">点右上角的 + 创建一个世界，邀请角色一起跑团</p>
+                            </div>
                         </div>
-                    )}
-                    {games.length > 0 && (
-                        <p className="text-[10px] text-white/30 tracking-widest uppercase text-center -mt-2">长按卡片可删除</p>
                     )}
                     {games.slice(lobbyPage * LOBBY_PAGE_SIZE, lobbyPage * LOBBY_PAGE_SIZE + LOBBY_PAGE_SIZE).map(g => {
                         const themeStyle = GAME_THEMES[g.theme] || GAME_THEMES.fantasy;
@@ -1247,7 +1249,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                             <div
                                 key={g.id}
                                 onClick={() => handleCardOpen(g)}
-                                onPointerDown={() => startLongPress(g.id)}
+                                onPointerDown={(e) => startLongPress(g.id, e.pointerId)}
                                 onPointerUp={cancelLongPress}
                                 onPointerLeave={cancelLongPress}
                                 onPointerCancel={cancelLongPress}
@@ -1321,15 +1323,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     );
                 })()}
 
-                {/* Delete Save Confirm Modal (lobby) */}
-                <Modal isOpen={!!deleteConfirmId} title="删除存档" onClose={() => setDeleteConfirmId(null)} footer={
-                    <div className="flex gap-3 w-full">
-                        <button onClick={() => setDeleteConfirmId(null)} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl">取消</button>
-                        <button onClick={confirmDeleteGame} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-2xl shadow-lg shadow-red-200">删除</button>
-                    </div>
-                }>
-                    <p className="text-sm text-slate-600 text-center py-4">确定要删除这个存档吗？<br/><span className="text-xs text-red-400 mt-1 block">此操作不可恢复。</span></p>
-                </Modal>
+                {confirmDialog}
             </div>
         );
     }
@@ -1351,9 +1345,9 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                 <div className="absolute inset-0 z-0 opacity-20" style={{ backgroundImage: 'url("https://www.transparenttextures.com/patterns/stardust.png")' }}></div>
 
                 {/* Header */}
-                <div className="shrink-0 z-10" style={{ paddingTop: 'var(--safe-top)' }}>
+                <div className="shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-5 py-3">
-                        <button onClick={() => setView('lobby')} className="p-2 -ml-2 rounded-full text-white/70 hover:bg-white/10 transition-colors"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
+                        <BackButton onClick={() => setView('lobby')} className="text-white/70" />
                         <span className="font-black tracking-[0.15em] text-base ml-1 mb-1 text-transparent bg-clip-text bg-gradient-to-r from-purple-300 to-pink-500">创建新世界</span>
                     </div>
                 </div>
@@ -1536,20 +1530,21 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
         <div className={`h-full w-full relative flex flex-col ${theme.bg} ${theme.text} ${theme.font} transition-colors duration-500 overflow-hidden`}>
             
             {/* Header */}
-            <div className={`border-b ${theme.border} shrink-0 bg-opacity-90 backdrop-blur z-20 relative`} style={{ paddingTop: 'var(--safe-top)' }}>
+            <div className={`border-b ${theme.border} shrink-0 bg-opacity-90 backdrop-blur z-20 relative`} data-statusbar-tone={activeGame.theme === 'modern' ? undefined : 'light'} style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center justify-between px-4 py-3">
                     <div className="flex items-center gap-2">
-                        <button onClick={handleLeave} className={`p-2 -ml-2 rounded ${activeGame.theme === 'modern' ? 'hover:bg-black/5' : 'hover:bg-white/10'} active:scale-95 transition-transform`}>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                        </button>
+                        <BackButton onClick={handleLeave} />
                         <div className="flex flex-col mb-0.5">
                             <span className="font-bold text-sm tracking-wide line-clamp-1 max-w-[150px]">{activeGame.title}</span>
                             <div className="flex items-center gap-2">
-                                <span className="text-[9px] opacity-60 flex items-center gap-1">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
-                                    {activeGame.status.location}
-                                </span>
-                                {lastTokenUsage && <span className="text-[8px] opacity-40 font-mono inline-flex items-center gap-0.5" title={`Prompt: ${lastTokenUsage.prompt || '?'} | Completion: ${lastTokenUsage.completion || '?'} | Total session: ${totalTokensUsed}`}><Lightning size={10} weight="fill" />{lastTokenUsage.prompt || '?'}/{lastTokenUsage.completion || '?'} (∑{totalTokensUsed})</span>}
+                                {displayGameLocation(activeGame.status.location) && (
+                                    <span className="text-[9px] opacity-60 flex items-center gap-1">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+                                        {displayGameLocation(activeGame.status.location)}
+                                    </span>
+                                )}
+                                {/* token 用量只在这里显示一处：本局累计 */}
+                                {lastTokenUsage && <span className="text-[8px] opacity-40 font-mono inline-flex items-center gap-0.5"><Lightning size={10} weight="fill" />{totalTokensUsed} tok</span>}
                             </div>
                         </div>
                     </div>
@@ -1572,7 +1567,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     {/* User Avatar */}
                     <div className="relative group shrink-0">
                         <TokenImg value={userProfile.avatar} className={`w-10 h-10 rounded-full border-2 ${activeGame.theme === 'modern' ? 'border-slate-300' : 'border-white/20'} object-cover shadow-sm`} />
-                        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-black/60 text-white text-[8px] px-1.5 rounded-full backdrop-blur-sm whitespace-nowrap">YOU</div>
+                        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-black/60 text-white text-[8px] px-1.5 rounded-full backdrop-blur-sm whitespace-nowrap">我</div>
                     </div>
                     {/* Teammates */}
                     {activePlayers.map(p => (
@@ -1607,13 +1602,6 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         <span className={`text-xs font-mono font-bold ${activeGame.theme === 'modern' ? 'text-amber-800' : 'text-yellow-100'}`}>{activeGame.status.gold || 0}</span>
                     </div>
                 </div>
-                {/* Token Statistics */}
-                {lastTokenUsage && (
-                    <div className={`mt-1.5 flex items-center justify-between rounded px-2 py-1 border ${activeGame.theme === 'modern' ? 'bg-slate-100 border-slate-200' : 'bg-white/5 border-white/10'}`}>
-                        <span className={`text-[8px] font-mono inline-flex items-center gap-0.5 ${activeGame.theme === 'modern' ? 'text-slate-500' : 'text-white/40'}`}><Lightning size={10} weight="fill" /> 上下文: {lastTokenUsage.prompt ?? '?'} | 回复: {lastTokenUsage.completion ?? '?'} | 本次: {lastTokenUsage.total}</span>
-                        <span className={`text-[8px] font-mono ${activeGame.theme === 'modern' ? 'text-slate-500' : 'text-white/40'}`}>∑ {totalTokensUsed}</span>
-                    </div>
-                )}
             </div>
 
             {/* Stage / Log Area */}
@@ -1868,81 +1856,68 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
 
             {/* System Menu Modal */}
             <Modal isOpen={showSystemMenu} title="系统菜单" onClose={() => setShowSystemMenu(false)}>
-                <div className="space-y-4">
+                {/* 菜单项多，按钮压成紧凑高度，让整块在常见屏高下一屏放得下，不必滚到底才看见最后一项 */}
+                <div className="space-y-3">
                     {/* UI Settings */}
-                    <div className="bg-slate-100 p-3 rounded-xl">
-                        <label className="text-xs text-slate-500 font-bold mb-3 block border-b border-slate-200 pb-1">阅读设置 (Display)</label>
-                        <div className="space-y-3">
-                            <div className="flex items-center gap-3">
-                                <span className="text-xs text-slate-400 w-8">字号</span>
-                                <input 
-                                    type="range" 
-                                    min="12" 
-                                    max="24" 
-                                    step="1"
-                                    value={uiSettings.fontSize} 
-                                    onChange={e => setUiSettings({...uiSettings, fontSize: parseInt(e.target.value)})} 
-                                    className="flex-1 h-1.5 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-orange-500" 
-                                />
-                                <span className="text-xs font-mono text-slate-600 w-6 text-right">{uiSettings.fontSize}</span>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <span className="text-xs text-slate-400 w-8">颜色</span>
-                                <input 
-                                    type="color" 
-                                    value={uiSettings.color || '#e5e5e5'} 
-                                    onChange={e => setUiSettings({...uiSettings, color: e.target.value})} 
-                                    className="w-full h-8 rounded cursor-pointer bg-white border border-slate-200 p-0.5" 
-                                />
-                            </div>
-                            <button onClick={() => { setUiSettings({ fontSize: 14, color: '' }); trackEvent('恢复默认阅读外观'); }} className="w-full py-1.5 bg-white border border-slate-200 text-slate-500 text-xs rounded-lg active:scale-95 transition-transform">恢复默认</button>
+                    <div className="bg-slate-100 p-3 rounded-xl space-y-3">
+                        <div className="text-xs text-slate-500 font-bold">阅读设置</div>
+                        <div className="flex items-center gap-3">
+                            <span className="text-xs text-slate-400 w-8">字号</span>
+                            <input 
+                                type="range" 
+                                min="12" 
+                                max="24" 
+                                step="1"
+                                value={uiSettings.fontSize} 
+                                onChange={e => setUiSettings({...uiSettings, fontSize: parseInt(e.target.value)})} 
+                                className="flex-1 h-1.5 bg-slate-300 rounded-lg appearance-none cursor-pointer accent-orange-500" 
+                            />
+                            <span className="text-xs font-mono text-slate-600 w-6 text-right">{uiSettings.fontSize}</span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <span className="text-xs text-slate-400 w-8">颜色</span>
+                            {/* 全站没有自定义取色器，这里沿用原生的；只露出一块色块，并钉住浅色 color-scheme，弹出的系统面板跟白底菜单一致 */}
+                            <input 
+                                type="color" 
+                                value={uiSettings.color || '#e5e5e5'} 
+                                onChange={e => setUiSettings({...uiSettings, color: e.target.value})} 
+                                aria-label="文字颜色"
+                                className="w-9 h-7 shrink-0 rounded-lg cursor-pointer bg-white border border-slate-200 p-0.5 [color-scheme:light] [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none [&::-webkit-color-swatch]:rounded-md [&::-moz-color-swatch]:border-none [&::-moz-color-swatch]:rounded-md" 
+                            />
+                            <span className="flex-1 text-xs font-mono text-slate-500">{uiSettings.color ? uiSettings.color.toUpperCase() : '跟随主题'}</span>
+                            <button onClick={() => { setUiSettings({ fontSize: 14, color: '' }); trackEvent('恢复默认阅读外观'); }} className="px-3 py-1 bg-white border border-slate-200 text-slate-500 text-xs rounded-lg active:scale-95 transition-transform shrink-0">恢复默认</button>
                         </div>
                     </div>
 
                     {/* 玩法设置 */}
                     <div className="bg-slate-100 p-3 rounded-xl">
-                        <label className="text-xs text-slate-500 font-bold mb-3 block border-b border-slate-200 pb-1">玩法设置 (Gameplay)</label>
-                        <div className="flex items-center justify-between">
+                        <div className="text-xs text-slate-500 font-bold mb-2">玩法设置</div>
+                        <div className="flex items-center justify-between gap-3">
                             <div className="flex flex-col">
                                 <span className="text-sm text-slate-700 font-medium flex items-center gap-1.5"><DiceFive size={16} weight="fill" /> 骰子判定 (D20)</span>
-                                <span className="text-[10px] text-slate-400 mt-0.5">关闭后，每次行动不再自动骰点</span>
+                                <span className="text-[10px] text-slate-400 mt-0.5">{activeGame.diceDisabled ? '已关闭：行动默认直接成功' : '开启：每次行动自动骰点定成败'}</span>
                             </div>
-                            <button
-                                onClick={toggleDice}
-                                role="switch"
-                                aria-checked={!activeGame.diceDisabled}
-                                className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${activeGame.diceDisabled ? 'bg-slate-300' : 'bg-emerald-500'}`}
-                            >
-                                <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${activeGame.diceDisabled ? '' : 'translate-x-6'}`}></span>
-                            </button>
+                            <Switch checked={!activeGame.diceDisabled} onChange={toggleDice} aria-label="骰子判定" />
                         </div>
                     </div>
 
-                    <button onClick={handleArchiveAndQuit} className="w-full py-3 bg-emerald-500 text-white font-bold rounded-2xl shadow-lg flex items-center justify-center gap-2">
-                        <FloppyDisk size={18} /> 归档记忆并退出
+                    <button onClick={handleArchiveAndQuit} className="w-full py-2.5 bg-emerald-500 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-transform">
+                        <FloppyDisk size={16} /> 归档记忆并退出
                     </button>
-                    <button onClick={handleRestart} className="w-full py-3 bg-orange-500 text-white font-bold rounded-2xl shadow-lg flex items-center justify-center gap-2">
-                        <ArrowsClockwise size={18} /> 重置当前游戏
-                    </button>
-                    <button onClick={handleLeave} className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl flex items-center justify-center gap-2">
-                        <DoorOpen size={18} /> 暂时离开 (不归档)
-                    </button>
+                    <div className="flex gap-2">
+                        <button onClick={handleLeave} className="flex-1 py-2.5 bg-slate-100 text-slate-600 text-sm font-bold rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform">
+                            <DoorOpen size={16} /> 暂时离开
+                        </button>
+                        <button onClick={handleRestart} className="flex-1 py-2.5 bg-red-50 text-red-500 text-sm font-bold rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform">
+                            <ArrowsClockwise size={16} /> 重置游戏
+                        </button>
+                    </div>
                 </div>
-            </Modal>
-
-            {/* Delete Save Confirm Modal */}
-            <Modal isOpen={!!deleteConfirmId} title="删除存档" onClose={() => setDeleteConfirmId(null)} footer={
-                <div className="flex gap-3 w-full">
-                    <button onClick={() => setDeleteConfirmId(null)} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl">取消</button>
-                    <button onClick={confirmDeleteGame} className="flex-1 py-3 bg-red-500 text-white font-bold rounded-2xl shadow-lg shadow-red-200">删除</button>
-                </div>
-            }>
-                <p className="text-sm text-slate-600 text-center py-4">确定要删除这个存档吗？<br/><span className="text-xs text-red-400 mt-1 block">此操作不可恢复。</span></p>
             </Modal>
 
             {/* Archive Overlay */}
             {isArchiving && (
-                <div className="absolute inset-0 bg-black/80 z-50 flex items-center justify-center text-white flex-col gap-4 animate-fade-in">
+                <div className="absolute inset-0 bg-black/80 z-50 flex items-center justify-center text-white flex-col gap-4 animate-fade-in" data-statusbar-tone="light">
                     <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
                     <span className="text-xs tracking-widest font-mono">正在传递记忆...</span>
                 </div>
@@ -1950,7 +1925,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
 
             {/* Auto-Summary Overlay (每 20 条自动总结的全屏反馈) */}
             {isSummarizing && (
-                <div className="absolute inset-0 bg-black/85 z-50 flex items-center justify-center text-white flex-col gap-5 animate-fade-in px-8 text-center">
+                <div className="absolute inset-0 bg-black/85 z-50 flex items-center justify-center text-white flex-col gap-5 animate-fade-in px-8 text-center" data-statusbar-tone="light">
                     <div className="w-10 h-10 border-4 border-purple-400 border-t-transparent rounded-full animate-spin"></div>
                     <span className="text-sm tracking-widest font-bold">正在总结前文内容…</span>
                     <span className="text-[11px] opacity-50 font-mono leading-relaxed">归档剧情 · 提炼起因经过结果 · 记录人物关系变化</span>

@@ -80,12 +80,12 @@ it('ledger all-history and month views separate income and export their actual s
  const txs:BankTransaction[]=[{id:'old',amount:12.35,note:'去年午餐',category:'food',dateStr:'2025-01-02',timestamp:1},{id:'new',amount:3000,type:'income',note:'稿费',category:'general',dateStr:'2026-10-27',timestamp:2}];
  vi.spyOn(DB,'getAllTransactions').mockResolvedValue(txs);
  await act(async()=>root.render(React.createElement(BankAnalytics,{transactions:txs,goals:[],currency:'¥',onDeleteTx:()=>{}})));
- await click('全部'); expect(host.textContent).toContain('收入 ¥3000 · 结余 ¥2987.65');
- await click('按月');await change(host.querySelector('input[type="month"]')!,'2025-01');
+ await click('📒全部'); expect(host.textContent).toContain('收入 ¥3000 · 结余 ¥2987.65');
+ await click('📅按月');await change(host.querySelector('input[type="month"]')!,'2025-01');
  expect(host.textContent).toContain('去年午餐');expect(host.textContent).not.toContain('稿费');
  await click('导出当前范围 CSV');
  expect(vi.mocked(shareOrDownloadFile).mock.calls.at(-1)![0].content).not.toContain('稿费');
- await click('导出全部CSV');
+ await click('导出全部 CSV');
  expect(vi.mocked(shareOrDownloadFile).mock.calls.at(-1)![0].content).toContain('稿费');
 });
 

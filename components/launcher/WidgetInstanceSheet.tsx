@@ -5,6 +5,7 @@ import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { usePhotoPicker } from './widgets/PhotoWidget';
 import type { WidgetField, WidgetSize } from '../../utils/launcherWidgetKinds';
+import { SparkRefreshFieldEditor } from './widgetFields/sparkRefresh';
 
 type WidgetConfig = Readonly<Record<string, string>>;
 
@@ -14,33 +15,50 @@ interface FieldEditorProps {
     onChange: (config: Record<string, string>) => void;
 }
 
+/** 选项列表里的一行；avatar 不是 undefined 时左边带一个圆头像。 */
+const PickOption = ({ label, active, onPick, avatar }: { label: string; active: boolean; onPick: () => void; avatar?: string }) => (
+    <button
+        type="button"
+        aria-pressed={active}
+        onClick={onPick}
+        className={`w-full min-h-[44px] flex items-center gap-3 px-3 rounded-2xl text-left text-sm transition-colors ${active ? 'bg-[#4b4136] text-white font-semibold' : 'bg-[#f6f2ec] text-[#4b4136]'}`}
+    >
+        {avatar !== undefined && (
+            <span className="w-8 h-8 shrink-0 rounded-full overflow-hidden bg-[#e3dbcf]">
+                <TokenImg value={avatar} alt="" className="w-full h-full object-cover" loading="lazy" />
+            </span>
+        )}
+        <span className="truncate">{label}</span>
+    </button>
+);
+
 /** 指定角色：存在 config.charId；选「跟随当前角色」就去掉这个键。 */
 const CharacterFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     const { characters } = useOS();
     const selected = config.charId && characters.some(c => c.id === config.charId) ? config.charId : null;
-    const option = (key: string, label: string, active: boolean, onPick: () => void, avatar?: string) => (
-        <button
-            key={key}
-            type="button"
-            aria-pressed={active}
-            onClick={onPick}
-            className={`w-full min-h-[44px] flex items-center gap-3 px-3 rounded-2xl text-left text-sm transition-colors ${active ? 'bg-[#4b4136] text-white font-semibold' : 'bg-[#f6f2ec] text-[#4b4136]'}`}
-        >
-            {avatar !== undefined && (
-                <span className="w-8 h-8 shrink-0 rounded-full overflow-hidden bg-[#e3dbcf]">
-                    <TokenImg value={avatar} alt="" className="w-full h-full object-cover" loading="lazy" />
-                </span>
-            )}
-            <span className="truncate">{label}</span>
-        </button>
-    );
     return (
         <div className="space-y-1.5">
-            {option('follow', '跟随当前角色', !selected, () => {
+            <PickOption label="跟随当前角色" active={!selected} onPick={() => {
                 const { charId: _drop, ...rest } = config;
                 onChange(rest);
-            })}
-            {characters.map(c => option(c.id, c.name, selected === c.id, () => onChange({ ...config, charId: c.id }), c.avatar || ''))}
+            }} />
+            {characters.map(c => <PickOption key={c.id} label={c.name} active={selected === c.id} onPick={() => onChange({ ...config, charId: c.id })} avatar={c.avatar || ''} />)}
+        </div>
+    );
+};
+
+/** 指定群聊：存在 config.groupId；选「第一个群」就去掉这个键。指定的群被删了，组件自动退回第一个群。 */
+const GroupFieldEditor = ({ config, onChange }: FieldEditorProps) => {
+    const { groups } = useOS();
+    if (!groups.length) return <p className="px-1 text-sm text-[#8a7a66]">还没有群聊</p>;
+    const selected = config.groupId && groups.some(g => g.id === config.groupId) ? config.groupId : null;
+    return (
+        <div className="space-y-1.5">
+            <PickOption label="第一个群" active={!selected} onPick={() => {
+                const { groupId: _drop, ...rest } = config;
+                onChange(rest);
+            }} />
+            {groups.map(g => <PickOption key={g.id} label={g.name} active={selected === g.id} onPick={() => onChange({ ...config, groupId: g.id })} avatar={g.avatar || ''} />)}
         </div>
     );
 };
@@ -84,7 +102,9 @@ const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
 /** 每种设置项的编辑器。没有登记的设置项不显示。 */
 const FIELD_EDITORS: Partial<Record<WidgetField, { label: string; Editor: React.ComponentType<FieldEditorProps> }>> = {
     character: { label: '角色', Editor: CharacterFieldEditor },
+    group: { label: '群聊', Editor: GroupFieldEditor },
     image: { label: '图片', Editor: ImageFieldEditor },
+    sparkRefresh: { label: '刷新方式', Editor: SparkRefreshFieldEditor },
 };
 
 /** 一个组件实例的设置面板：尺寸、设置项和移除。整理模式里点组件打开；放了图的照片组件平时点一下也打开。 */

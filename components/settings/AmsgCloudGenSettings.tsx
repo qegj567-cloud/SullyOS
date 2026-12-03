@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import OsSwitch from '../os/Switch';
 import type { ActiveMsg2GlobalConfig } from '../../types';
 import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META, type CloudGenPurpose } from '../../utils/cloudGen/types';
 import { resolveCloudGenFeatureSwitches, type CloudGenFeatureSwitches } from '../../utils/cloudGen/settings';
@@ -28,8 +29,9 @@ type Props = {
   onChangeCloudGen: (purpose: CloudGenPurpose, patch: Partial<CloudGenFeatureSwitches>) => void;
 };
 
+// 全站开关不收 id，套一层带 id 的壳给能力表定位（AmsgOverview 的 focusSwitch 会找壳里的开关）。
 const Switch = ({ id, label, checked, disabled, onClick }: { id?: string; label: string; checked: boolean; disabled: boolean; onClick: () => void }) =>
-  <button type="button" id={id} role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={onClick} className="amsg-overview-switch"><span /></button>;
+  <span id={id} className="inline-flex"><OsSwitch size="sm" checked={checked} aria-label={label} disabled={disabled} onChange={onClick} /></span>;
 
 /**
  * 「云端生成」按功能的开关列表：私聊一个开关；日程、人格模拟、梦境各有「云端生成」和「完成时通知」。

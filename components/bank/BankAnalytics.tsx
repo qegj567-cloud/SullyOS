@@ -17,16 +17,16 @@ interface Props {
     dailyBudget?: number;
 }
 
-// Category definitions with icons and colors
+// Category definitions with icons and colors（图标用 emoji 字符，断网时不会裂图）
 const CATEGORIES: Record<string, { icon: string; label: string; color: string; gradient: string }> = {
-    food: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f354.png', label: '餐饮', color: '#FF7043', gradient: 'from-orange-400 to-red-500' },
-    transport: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f697.png', label: '交通', color: '#42A5F5', gradient: 'from-blue-400 to-indigo-500' },
-    shopping: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f6cd.png', label: '购物', color: '#AB47BC', gradient: 'from-purple-400 to-pink-500' },
-    entertainment: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f3ae.png', label: '娱乐', color: '#66BB6A', gradient: 'from-green-400 to-teal-500' },
-    bills: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4f1.png', label: '账单', color: '#FFA726', gradient: 'from-yellow-400 to-orange-500' },
-    health: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f48a.png', label: '医疗', color: '#EF5350', gradient: 'from-red-400 to-rose-500' },
-    education: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4da.png', label: '学习', color: '#5C6BC0', gradient: 'from-indigo-400 to-purple-500' },
-    other: { icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4e6.png', label: '其他', color: '#78909C', gradient: 'from-gray-400 to-slate-500' }
+    food: { icon: '🍔', label: '餐饮', color: '#FF7043', gradient: 'from-orange-400 to-red-500' },
+    transport: { icon: '🚗', label: '交通', color: '#42A5F5', gradient: 'from-blue-400 to-indigo-500' },
+    shopping: { icon: '🛍️', label: '购物', color: '#AB47BC', gradient: 'from-purple-400 to-pink-500' },
+    entertainment: { icon: '🎮', label: '娱乐', color: '#66BB6A', gradient: 'from-green-400 to-teal-500' },
+    bills: { icon: '📱', label: '账单', color: '#FFA726', gradient: 'from-yellow-400 to-orange-500' },
+    health: { icon: '💊', label: '医疗', color: '#EF5350', gradient: 'from-red-400 to-rose-500' },
+    education: { icon: '📚', label: '学习', color: '#5C6BC0', gradient: 'from-indigo-400 to-purple-500' },
+    other: { icon: '📦', label: '其他', color: '#78909C', gradient: 'from-gray-400 to-slate-500' }
 };
 
 const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDeleteTx, apiConfig, dailyBudget = 100 }) => {
@@ -186,10 +186,10 @@ ${txList}
                     {/* Period Selector */}
                     <div className="flex bg-white/10 backdrop-blur-sm p-1 rounded-2xl mb-5">
                         {[
-                            { key: 'today', label: '今日', icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2600.png' },
-                            { key: 'week', label: '本周', icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4c6.png' },
-                            { key: 'month', label: '按月', icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4c5.png' },
-                            { key: 'all', label: '全部', icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d2.png' }
+                            { key: 'today', label: '今日', icon: '☀️' },
+                            { key: 'week', label: '本周', icon: '📆' },
+                            { key: 'month', label: '按月', icon: '📅' },
+                            { key: 'all', label: '全部', icon: '📒' }
                         ].map(p => (
                             <button
                                 key={p.key}
@@ -200,7 +200,7 @@ ${txList}
                                         : 'text-white/70 hover:text-white'
                                 }`}
                             >
-                                <img src={p.icon} className="w-4 h-4" alt="" />
+                                <span className="text-base leading-none" aria-hidden="true">{p.icon}</span>
                                 <span>{p.label}</span>
                             </button>
                         ))}
@@ -230,13 +230,13 @@ ${txList}
                         }`}>
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
-                                    <img src={budgetStatus === 'good' ? 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4aa.png' : 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f631.png'} className="w-6 h-6" alt="" />
+                                    <span className="text-2xl leading-none" aria-hidden="true">{budgetStatus === 'good' ? '💪' : '😱'}</span>
                                     <span className="text-sm text-white font-medium">
                                         {budgetStatus === 'good' ? '预算还剩' : '已超支'}
                                     </span>
                                 </div>
                                 <span className={`text-2xl font-black font-mono ${budgetStatus === 'good' ? 'text-green-300' : 'text-red-300'}`}>
-                                    {budgetStatus === 'good' ? '+' : ''}{currency}{Math.abs(budgetRemaining).toFixed(0)}
+                                    {budgetStatus === 'good' ? '+' : ''}{currency}{formatMoney(Math.abs(budgetRemaining))}
                                 </span>
                             </div>
                             <div className="mt-2 h-2 bg-black/20 rounded-full overflow-hidden">
@@ -248,7 +248,7 @@ ${txList}
                                 ></div>
                             </div>
                             <div className="text-[10px] text-white/50 mt-1 text-right">
-                                预算 {currency}{dailyBudget}
+                                预算 {currency}{formatMoney(dailyBudget)}
                             </div>
                         </div>
                     )}
@@ -265,7 +265,7 @@ ${txList}
 
                         <div className="flex items-center justify-between mb-3 relative z-10">
                             <div className="flex items-center gap-2">
-                                <span className="w-8 h-8 bg-gradient-to-br from-[#FFD54F] to-[#FFB300] rounded-xl flex items-center justify-center text-lg shadow-md"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f916.png" className="w-5 h-5" alt="" /></span>
+                                <span className="w-8 h-8 bg-gradient-to-br from-[#FFD54F] to-[#FFB300] rounded-xl flex items-center justify-center text-lg shadow-md"><span className="text-xl leading-none" aria-hidden="true">🤖</span></span>
                                 <span className="text-sm font-bold text-[#5D4037]">AI 消费分析</span>
                             </div>
                             <button
@@ -288,7 +288,7 @@ ${txList}
 
                         {aiSummary ? (
                             <div className="bg-gradient-to-r from-[#FFF8E1] to-[#FFF3E0] p-4 rounded-2xl text-sm text-[#5D4037] leading-relaxed relative z-10">
-                                <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4a1.png" className="w-5 h-5 inline mr-2" alt="" />
+                                <span className="text-xl inline mr-2 leading-none" aria-hidden="true">💡</span>
                                 {aiSummary}
                             </div>
                         ) : (
@@ -303,7 +303,7 @@ ${txList}
                 {categoryData.length > 0 && (
                     <div className="bg-white rounded-3xl p-5 shadow-md border border-[#E8DCC8]">
                         <div className="flex items-center gap-2 mb-4">
-                            <span className="w-8 h-8 bg-gradient-to-br from-[#AB47BC] to-[#7B1FA2] rounded-xl flex items-center justify-center text-lg shadow-md"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4ca.png" className="w-5 h-5" alt="" /></span>
+                            <span className="w-8 h-8 bg-gradient-to-br from-[#AB47BC] to-[#7B1FA2] rounded-xl flex items-center justify-center text-lg shadow-md"><span className="text-xl leading-none" aria-hidden="true">📊</span></span>
                             <span className="text-sm font-bold text-[#5D4037]">消费分类</span>
                         </div>
 
@@ -314,11 +314,11 @@ ${txList}
                                     <div key={category} className="group">
                                         <div className="flex items-center justify-between mb-1.5">
                                             <div className="flex items-center gap-2">
-                                                <img src={cat.icon} className="w-5 h-5" alt="" />
+                                                <span className="text-xl leading-none" aria-hidden="true">{cat.icon}</span>
                                                 <span className="text-sm font-bold text-[#5D4037]">{cat.label}</span>
                                                 <span className="text-[10px] text-[#A1887F] bg-[#FDF6E3] px-2 py-0.5 rounded-full">{count}笔</span>
                                             </div>
-                                            <span className="font-mono font-bold text-[#5D4037]">{currency}{total.toFixed(0)}</span>
+                                            <span className="font-mono font-bold text-[#5D4037]">{currency}{formatMoney(total)}</span>
                                         </div>
                                         <div className="h-3 bg-[#EFEBE9] rounded-full overflow-hidden">
                                             <div
@@ -340,22 +340,25 @@ ${txList}
                 <div className="bg-white rounded-3xl p-5 shadow-md border border-[#E8DCC8]">
                     <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">
-                            <span className="w-8 h-8 bg-gradient-to-br from-[#66BB6A] to-[#43A047] rounded-xl flex items-center justify-center text-lg shadow-md"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4dd.png" className="w-5 h-5" alt="" /></span>
+                            <span className="w-8 h-8 bg-gradient-to-br from-[#66BB6A] to-[#43A047] rounded-xl flex items-center justify-center text-lg shadow-md"><span className="text-xl leading-none" aria-hidden="true">📝</span></span>
                             <span className="text-sm font-bold text-[#5D4037]">收支明细</span>
                         </div>
-                        {transactions.length > 0 && (
-                            <button disabled={exportBusy} onClick={() => void handleExportCSV('all')} className="flex items-center gap-1 px-3 py-1.5 bg-[#FDF6E3] hover:bg-[#FFF8E1] border border-[#E8DCC8] rounded-xl text-[10px] font-bold text-[#8D6E63] active:scale-95 transition-all">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
-                                {exportBusy ? '导出中…' : '导出全部CSV'}
-                            </button>
-                        )}
                     </div>
 
-                    <button disabled={exportBusy || !filteredTx.length} className="text-xs text-[#8D6E63] mb-3 disabled:opacity-40" onClick={() => void handleExportCSV('current')}>导出当前范围 CSV</button>
+                    {transactions.length > 0 && (
+                        <div className="flex gap-2 mb-3">
+                            {([['current', '导出当前范围 CSV'], ['all', '导出全部 CSV']] as const).map(([scope, label]) => (
+                                <button key={scope} disabled={exportBusy || (scope === 'current' && !filteredTx.length)} onClick={() => void handleExportCSV(scope)} className="flex-1 flex items-center justify-center gap-1 px-3 py-1.5 bg-[#FDF6E3] hover:bg-[#FFF8E1] border border-[#E8DCC8] rounded-xl text-[10px] font-bold text-[#8D6E63] active:scale-95 transition-all disabled:opacity-40">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     {exportError && <p role="alert" className="text-xs text-red-600">{exportError}</p>}
                     {filteredTx.length === 0 ? (
                         <div className="text-center py-12">
-                            <div className="mb-3 opacity-40"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4ed.png" className="w-16 h-16 mx-auto" alt="" /></div>
+                            <div className="mb-3 opacity-40"><span className="text-6xl mx-auto leading-none" aria-hidden="true">📭</span></div>
                             <div className="text-sm text-[#A1887F]">
                                 这个范围暂无收支记录
                             </div>
@@ -366,24 +369,24 @@ ${txList}
                             {filteredTx.map(tx => {
                                 const cat = CATEGORIES[categorizedTx[tx.id] || guessCategory(tx.note)] || CATEGORIES.other;
                                 return (
-                                    <div key={tx.id} className="flex items-center justify-between p-3 rounded-2xl bg-[#FDF6E3] hover:bg-[#FFF8E1] transition-colors group relative">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-11 h-11 rounded-xl bg-white flex items-center justify-center shadow-inner">
-                                                <img src={cat.icon} className="w-6 h-6" alt="" />
-                                            </div>
-                                            <div>
-                                                <div className="font-bold text-[#5D4037] text-sm">{tx.note}</div>
-                                                <div className="text-[10px] text-[#A1887F] flex items-center gap-2">
-                                                    <span>{tx.dateStr} {new Date(tx.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
-                                                    <span className="px-1.5 py-0.5 bg-white rounded text-[9px]" style={{ color: cat.color }}>{isExpense(tx) ? cat.label : '收入'}</span>
-                                                </div>
+                                    <div key={tx.id} className="flex items-center gap-3 p-3 rounded-2xl bg-[#FDF6E3] hover:bg-[#FFF8E1] transition-colors">
+                                        <div className="w-11 h-11 shrink-0 rounded-xl bg-white flex items-center justify-center shadow-inner text-2xl leading-none">
+                                            {cat.icon}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="font-bold text-[#5D4037] text-sm truncate">{tx.note}</div>
+                                            <div className="text-[10px] text-[#A1887F] flex items-center gap-2">
+                                                <span>{tx.dateStr} {new Date(tx.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
+                                                <span className="px-1.5 py-0.5 bg-white rounded text-[9px]" style={{ color: cat.color }}>{isExpense(tx) ? cat.label : '收入'}</span>
                                             </div>
                                         </div>
-                                        <div className={`font-mono font-bold ${isExpense(tx) ? 'text-[#E64A19]' : 'text-[#388667]'}`}>{isExpense(tx) ? '−' : '+'}{currency}{formatMoney(tx.amount)}</div>
+                                        <div className={`shrink-0 font-mono font-bold ${isExpense(tx) ? 'text-[#E64A19]' : 'text-[#388667]'}`}>{isExpense(tx) ? '−' : '+'}{currency}{formatMoney(tx.amount)}</div>
 
+                                        {/* 删除键常驻：手机上没有悬停，只在悬停时出现等于没有入口 */}
                                         <button
                                             onClick={() => onDeleteTx(tx.id)}
-                                            className="absolute right-1 top-1 w-5 h-5 rounded-full bg-red-50 text-red-400 hover:bg-red-100 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-xs"
+                                            aria-label="删除这笔记录"
+                                            className="shrink-0 -mr-1 w-6 h-6 rounded-full text-[#BCAAA4] hover:bg-red-50 hover:text-red-400 active:scale-90 flex items-center justify-center transition-all"
                                         >
                                             ×
                                         </button>
@@ -400,11 +403,11 @@ ${txList}
                         <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
 
                         <div className="flex items-center gap-2 mb-3 relative z-10">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f3af.png" className="w-5 h-5" alt="" />
+                            <span className="text-xl leading-none" aria-hidden="true">🎯</span>
                             <span className="text-sm font-bold">储蓄进度</span>
                         </div>
 
-                        <div className="text-3xl font-black font-mono mb-3 relative z-10">{currency}{totalSaved.toFixed(0)}</div>
+                        <div className="text-3xl font-black font-mono mb-3 relative z-10">{currency}{formatMoney(totalSaved)}</div>
 
                         {nextGoal && (
                             <div className="bg-white/15 backdrop-blur-sm rounded-xl p-3 relative z-10">

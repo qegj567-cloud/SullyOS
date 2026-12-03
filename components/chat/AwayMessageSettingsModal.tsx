@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '../os/Modal';
+import Switch from '../os/Switch';
+import { confirmButtonClass } from '../os/ConfirmDialog';
 import { CharacterProfile } from '../../types';
 import { AWAY_DELAY_OPTIONS, resolveAwayDelayMinutes } from '../../utils/awayMessageCore';
 import { isAwayCloudRoute } from '../../utils/awayMessage';
@@ -35,27 +37,23 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
     return (
         <Modal isOpen={isOpen} title="离开后消息" onClose={onClose} footer={
             <>
-                <button onClick={onClose} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform">
+                {/* 按钮尺寸跟 ConfirmDialog 一档（px-4 py-2 / text-sm），颜色跟主题色走。 */}
+                <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition-transform">
                     取消
                 </button>
-                <button onClick={handleSave} className="flex-1 py-3 bg-violet-500 text-white font-bold rounded-2xl active:scale-95 transition-transform shadow-lg">
+                <button onClick={handleSave} className={`flex-1 ${confirmButtonClass('info')}`}>
                     保存
                 </button>
             </>
         }>
-            <div className="space-y-5">
+            <div className="space-y-4">
                 <p className="text-xs text-slate-400 leading-relaxed">
                     你超过设定的时间没说话，{char.name} 就会来找你。一次离开只找一次，你开口后重新计时。
                 </p>
 
                 <div className="flex items-center justify-between">
                     <span className="text-sm font-bold text-slate-700">启用离开后消息</span>
-                    <button
-                        onClick={() => setEnabled(!enabled)}
-                        className={`w-12 h-7 rounded-full transition-colors relative ${enabled ? 'bg-violet-500' : 'bg-slate-200'}`}
-                    >
-                        <span className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-all duration-200 ${enabled ? 'translate-x-5' : 'translate-x-0'}`} />
-                    </button>
+                    <Switch aria-label="启用离开后消息" checked={enabled} onChange={next => setEnabled(next)} />
                 </div>
 
                 {enabled && (
@@ -67,8 +65,8 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
                                     <button
                                         key={minutes}
                                         onClick={() => setDelay(minutes)}
-                                        className={`py-2 px-1 rounded-xl text-xs font-bold transition-all ${delay === minutes
-                                            ? 'bg-violet-500 text-white shadow-md'
+                                        className={`py-2 px-1 rounded-lg text-xs font-bold transition-all ${delay === minutes
+                                            ? 'bg-primary text-white shadow-md'
                                             : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                                         }`}
                                     >
