@@ -77,6 +77,8 @@ import { isAmsgServerVersionAtLeast } from '../../../utils/amsgWorkerVersion';
 import { AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
 import { TOOL_LOOP_FINAL_ROUND_PROMPT } from '../../../utils/toolLoopFinalRound';
+import { CHAT_BLOB_NAMESPACE, externalizeChatBlobs } from '../../../utils/amsgChatBlobs';
+import { INSTANT_INPUT_NAMESPACE } from './instantInput';
 
 const CHAR_ID = 'preset-nyah';
 const TASK_UUID = '3637dae1-1461-4444-a747-34e406f67acc';
@@ -191,6 +193,80 @@ const makeCtx = (opts: {
     writeState,
   };
 };
+
+describe('即时对话到点填回聊天图片', () => {
+  const IMAGE_A = `data:image/png;base64,${'Z'.repeat(20_000)}`;
+  const IMAGE_B = `data:image/jpeg;base64,${'Y'.repeat(20_000)}`;
+  const original = [
+    { role: 'system', content: '设定' },
+    { role: 'user', content: [{ type: 'text', text: '老图' }, { type: 'image_url', image_url: { url: IMAGE_A } }] },
+    { role: 'assistant', content: '收到' },
+    { role: 'user', content: [{ type: 'text', text: '新图' }, { type: 'image_url', image_url: { url: IMAGE_B } }] },
+    { role: 'user', content: [{ type: 'text', text: '又是老图' }, { type: 'image_url', image_url: { url: IMAGE_A } }] },
+  ];
+  const INPUT_KEY = '9b2d3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+
+  /** 新客户端那种：本轮输入在 instant-input 里，共享 fire_pack 是更早的一份。 */
+  const setup = async (stored: 'all' | 'missing-one') => {
+    const { messages: tokenized, blobs } = await externalizeChatBlobs(original);
+    const boundPack = firePackValue(null, { builtAt: PACK_BUILT_AT + 1, chat: { messages: tokenized, builtAt: PACK_BUILT_AT + 1 } });
+    const { ctx, scratch, writeState } = makeCtx({ metadata: { amsgInstantChat: true } });
+    ctx.task.taskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: INPUT_KEY }, firePackUpdatedAt: PACK_BUILT_AT + 1 };
+    const blobRows = [...blobs].map(([key, value]) => ({ key, value }));
+    if (stored === 'missing-one') blobRows.pop();
+    const readState = vi.fn(async (namespace: string, _options?: { key?: string; keys?: string[] }) => {
+      if (namespace === CHAT_BLOB_NAMESPACE) return blobRows;
+      if (namespace === INSTANT_INPUT_NAMESPACE) {
+        return [{ key: INPUT_KEY, value: JSON.stringify({ v: 1, charId: CHAR_ID, packedFirePack: boundPack }) }];
+      }
+      return namespace.startsWith('amsg:char:')
+        ? [{ key: AMSG_FIRE_PACK_KEY, value: firePackValue() }, { key: AMSG_TOOL_PACK_KEY, value: toolPackValue }]
+        : [{ key: AMSG_TOOL_CONFIG_KEY, value: toolConfigValue }];
+    });
+    ctx.readState = readState;
+    return { ctx, scratch, writeState, readState, blobs };
+  };
+
+  it('一次 readState 读回全部图片，发给模型的消息与图片内联时逐字节一致', async () => {
+    const { ctx, readState, blobs } = await setup('all');
+    const result = fired(await amsgHooks.onBeforeFire(ctx));
+    const blobReads = readState.mock.calls.filter(([namespace]) => namespace === CHAT_BLOB_NAMESPACE);
+    // 回归守卫：逐张 { key } 读的话每张两次 D1 查询，十几张就撞上免费套餐每次调用 50 次的上限。
+    expect(blobReads).toHaveLength(1);
+    expect(blobReads[0][1]).toEqual({ keys: [...blobs.keys()] });
+    for (const message of original) {
+      expect(result.messages.some((m) => JSON.stringify(m) === JSON.stringify(message))).toBe(true);
+    }
+  });
+
+  it('填回的图不进任何会落库的地方：回写的共享 fire_pack、挂进 stash 的 pack 都还是令牌', async () => {
+    const { ctx, scratch, writeState } = await setup('all');
+    await amsgHooks.onBeforeFire(ctx);
+    const written = JSON.stringify(writeState.mock.calls);
+    expect(writeState.mock.calls.some(([namespace, entries]) => namespace.startsWith('amsg:char:')
+      && entries.some((e) => e.key === AMSG_FIRE_PACK_KEY))).toBe(true);
+    expect(written).not.toContain('ZZZZ');
+    expect(written).not.toContain('YYYY');
+    const stashed = JSON.stringify(scratch);
+    expect(stashed).toContain('amsgblob:');
+    expect(stashed).not.toContain('ZZZZ');
+    expect(stashed).not.toContain('YYYY');
+  });
+
+  it('有一张读不到 → 走确定性失败（写 chat_fail），不把令牌发给模型', async () => {
+    const { ctx, writeState } = await setup('missing-one');
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已经不存在/);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const call = writeState.mock.calls.find(([, entries]) => entries.some((e) => e.key === AMSG_CHAT_FAIL_KEY));
+    expect(call, '应该写过 chat_fail').toBeTruthy();
+  });
+
+  it('不是即时对话不读图片', async () => {
+    const { ctx, readState } = makeCtx({});
+    await amsgHooks.onBeforeFire(ctx);
+    expect(readState.mock.calls.some(([namespace]) => namespace === CHAT_BLOB_NAMESPACE)).toBe(false);
+  });
+});
 
 describe('取消中的 instant hook', () => {
   it.each([false, true])('自主月度查阅关闭后不进入工具循环，仍发送正常正文（instant=%s）', async instant => {

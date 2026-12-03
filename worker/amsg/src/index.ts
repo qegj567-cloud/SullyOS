@@ -98,6 +98,7 @@ import {
   packStateValue,
   type AmsgFirePack,
 } from '../../../utils/amsgFirePack';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_TTL_DAYS, collectChatBlobKeys, inlineChatBlobs } from '../../../utils/amsgChatBlobs';
 import {
   AMSG_DAILY_SENDS_KEY,
   AMSG_LIMITS_KEY,
@@ -333,7 +334,11 @@ interface FireCtx {
   resolveLlmCredential?: (
     credId: string,
   ) => Promise<{ apiUrl: string; apiKey: string; primaryModel: string } | null>;
-  readState: (namespace: string, options?: { key: string }) => Promise<Array<{ key: string; value: string }>>;
+  /**
+   * `keys`：一次取回一组 key（只返回存在的那些），查询次数是常数。到点读聊天图片用它——
+   * 免费套餐每次调用最多 50 次 D1 查询，逐张 `key` 读十几张就会撞上限。
+   */
+  readState: (namespace: string, options?: { key?: string; keys?: string[] }) => Promise<Array<{ key: string; value: string }>>;
   /** 与每轮 sessionCtx 上那个是同一套写口（到点跳过时用它留一句原因）。 */
   writeState?: WriteState;
   /** 与每轮 sessionCtx 上那个是同一个出口（到点跳过时用它把「这次没发」送回客户端）。 */
@@ -2219,6 +2224,21 @@ export const amsgHooks = {
       throw fail('即时对话任务的 fire_pack 里没有 chat 段（云端状态没跟上）');
     }
 
+    // 即时对话的图片按哈希另存（docs/amsg2-chat-blobs.md），这里一次读回、填进本次发给模型的
+    // 那串消息。填好的只放在这个局部变量里：pack 要挂进 stash，自排任务另存的输入、回写的共享
+    // fire_pack 都从 pack 出，那几处必须保持令牌形态，不能把几 MB 的图写回云端。
+    let instantChatMessages = pack.chat?.messages ?? [];
+    const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
+    if (chatBlobKeys.length > 0) {
+      const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys });
+      const blobs = new Map(blobRows.filter((row) => typeof row.value === 'string').map((row) => [row.key, row.value]));
+      const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
+      if (missingBlobs.length > 0) {
+        throw fail('这一轮带的图片在云端已经不存在了（超过保留期被清理），重发一次即可', { missingBlobs: missingBlobs.length });
+      }
+      instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
+    }
+
     // 定时轮撞上占位模板：角色 2.0 关着且无任务时，即时对话上传的轻量包把 template 填成
     // 占位串（AMSG2_INSTANT_STUB_TEMPLATE）；欠着即时回复期间用户新排了定时任务、真模板
     // 的补传又被挡到销账之后时，任务可能先到点——照渲就是把那句占位自白当系统提示词发出去。
@@ -2718,7 +2738,7 @@ export const amsgHooks = {
           taskListBlock, mcpBlock, scheduleBlock, replyScopeBlock,
         ],
       });
-      const chatMessages = pack.chat!.messages;
+      const chatMessages = instantChatMessages;
       // 时效块（排程清单/额度/时钟等）插在本地「实时状态」段前面，与本地路径同位；
       // 旧前端没给下标或下标越界时追加到末尾。
       const insertAt = pack.chat!.timelyInsertAt;
@@ -3494,6 +3514,8 @@ export const buildWorkerConfig = (env: Env) => {
     // 角色的云端状态抹掉。判据是行本来就有的 updated_at 列，不加列、不动表结构。
     clientStateTtl: {
       [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS,
+      // 聊天图片按最后一次被引用算：每轮对话受理时会给超过一天没动的图续期（见 instantChat.ts 的查缺）。
+      [CHAT_BLOB_NAMESPACE]: CHAT_BLOB_TTL_DAYS,
       [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
       [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
       [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS,

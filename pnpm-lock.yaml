@@ -145,8 +145,8 @@ importers:
         specifier: ^6.0.0
         version: 6.2.1
       '@rei-standard/amsg-server':
-        specifier: 4.0.0-next.6
-        version: 4.0.0-next.6(@neondatabase/serverless@1.1.0)(pg@8.22.0)
+        specifier: 4.0.0-next.7
+        version: 4.0.0-next.7(@neondatabase/serverless@1.1.0)(pg@8.22.0)
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
@@ -800,8 +800,8 @@ packages:
     resolution: {integrity: sha512-viqaiAX9YtWwM/x3z3xrupxWzIf2N55VjqBnkYxfxNM29szyKxSFpMmUK+YzfmR0+CmRxM8IzsYXwVoCwsUwPQ==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-server@4.0.0-next.6':
-    resolution: {integrity: sha512-xtezUAEtVI+AAJHSu58T0jJw8ET/E4A3tlHwERHjpLyP2aeZ8KsWf0JrnCXNXu7P8wusGTcDgJuxPIiQnQ7/KA==}
+  '@rei-standard/amsg-server@4.0.0-next.7':
+    resolution: {integrity: sha512-0OtIfKxpgGe2GjrulDiDM9fkZJGANppGlZyhqZK88cXd2AMSdBmyLwWG2xWMMs1YVdQZmbshwYjQx+910k3VaQ==}
     engines: {node: '>=20.3.0'}
     peerDependencies:
       '@neondatabase/serverless': '>=0.9.0'
@@ -3234,7 +3234,7 @@ snapshots:
     dependencies:
       '@rei-standard/amsg-shared': 0.5.0-next.1
 
-  '@rei-standard/amsg-server@4.0.0-next.6(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
+  '@rei-standard/amsg-server@4.0.0-next.7(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
     dependencies:
       '@netlify/blobs': 10.7.13
       '@rei-standard/amsg-shared': 0.5.0-next.1

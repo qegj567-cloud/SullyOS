@@ -89,6 +89,8 @@ const setup = async () => {
     { namespace: 'amsg:char:c1', key: 'tool_pack', value: JSON.stringify(toolPack), updatedAt: now },
     { namespace: 'amsg:char:c2', key: 'fire_pack', value: bigValue, updatedAt: now },
     { namespace: 'amsg:instant-input', key: 'turn-1', value: JSON.stringify(instantInput), updatedAt: now },
+    // 聊天图片不进导出清单（下面那份清单的精确比对会把它拦下来）。
+    { namespace: 'amsg:chat-blob', key: 'f'.repeat(64), value: `data:image/png;base64,${'A'.repeat(300_000)}`, updatedAt: now },
   ]);
   expect(put?.success, JSON.stringify(put?.error)).toBe(true);
   const creds = await client.putLlmCredentials([
