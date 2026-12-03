@@ -20,6 +20,7 @@ jobs:
     # main/master can both exist, but one production site must have one history.
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -34,17 +35,17 @@ jobs:
       VITE_UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: Install dependencies
@@ -52,7 +53,7 @@ jobs:
 
       - name: Build
         env:
-          # The full Vite build plus static-cache manifest can exceed Node 20's default heap.
+          # The full Vite build plus static-cache manifest can exceed default V8 heap.
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm run build
 
@@ -63,7 +64,7 @@ jobs:
       # Restore after build so historical files never enter the new SW manifest.
       - name: Restore previous build assets
         id: retained-assets
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .cache/retained-build-assets
           key: site-assets-pages-v1-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -73,19 +74,19 @@ jobs:
         run: node scripts/prepare-retained-build-assets.mjs --dist dist --history .cache/retained-build-assets
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: ./dist
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         with:
           artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
 
       - name: Save deployed build assets
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .cache/retained-build-assets
           key: ${{ steps.retained-assets.outputs.cache-primary-key }}
