@@ -26,7 +26,7 @@ vi.mock('./db', () => ({ DB: {
 } }));
 vi.mock('./context', () => ({ ContextBuilder: { buildCharacterRequest: async (_: unknown, messages: unknown) => messages } }));
 vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: m.recall }));
-vi.mock('./analytics', () => ({ trackEvent: m.track }));
+vi.mock('./analytics', () => ({ trackEvent: m.track, trackDiaryEvent: m.track }));
 vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ requestConfirm: m.confirm, confirmDialog: null }) }));
 vi.mock('../components/schedule/SystemAlarmDialog', () => ({ default: () => null }));
 

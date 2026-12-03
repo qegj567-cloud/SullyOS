@@ -196,9 +196,13 @@ describe('其余打脏入口接线', () => {
 
   it('LifeRecordPanel：写库后打脏，首次进面板（只读）不打', () => {
     const src = read('../components/lifeRecord/LifeRecordPanel.tsx');
-    const reload = sliceBetween(src, 'const reload = async', 'useEffect(() => { reload(');
-    expect(reload).toContain('if (mutated) markAmsgStateDirtyForAll(');
-    expect(src, '首次加载只是读库，不该把所有角色的快照都推一遍').toContain('useEffect(() => { reload(false); }, []);');
+    expect(src).toContain('const dirty = () => markAmsgStateDirtyForAll(');
+    const load = sliceBetween(src, 'const loadDiary = () => {', 'const saveSettings = async');
+    expect(load).toMatch(/useEffect\(\(\) => \{\s*loadDiary\(\);/);
+    expect(load, '首次加载只是读库，不该把所有角色的快照都推一遍').not.toMatch(/dirty\(|markAmsgStateDirty/);
+    expect(sliceBetween(src, 'const saveSettings = async', '// 和银行 App')).toContain('if (mutated) dirty();');
+    expect(sliceBetween(src, 'const addUserRecord = async', 'const removeRecord = async')).toMatch(/DB\.saveLifeRecord\([\s\S]*?dirty\(\)/);
+    expect(sliceBetween(src, 'const removeRecord = async', 'const recordedByLabel')).toMatch(/DB\.deleteLifeRecord\([\s\S]*?dirty\(\)/);
   });
 
   it('ValentineEvent：节日事件消息落库后打脏', () => {

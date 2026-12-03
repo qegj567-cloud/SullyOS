@@ -6,7 +6,7 @@
 //
 // ─── 实际喂给 SDK 的引用面有两层 ───
 // 图片二进制放在默认库的 blob_assets 里，所有用户空间共用同一份，所以只扫当前空间不够：
-//   1. 下面这份清单：当前用户空间主库的 18 张表 + 当前空间看得到的 localStorage；
+//   1. 下面这份清单：当前用户空间主库的 21 张表 + 当前空间看得到的 localStorage；
 //   2. utils/spaceAssets.ts 的 allSpaceReferenceSources：每个用户空间的主库和协同工作库的
 //      全部表（不按清单挑）+ 未经空间过滤的 localStorage 全量。
 // SDK 筛出来的只是候选：真正删之前，DB.deleteUnreferencedBlobAssets 在共享池独占锁里拿第二层
@@ -48,6 +48,8 @@
 // |           | appearance_preset_*（JSON）/ room_custom_assets_list（JSON）/
 // |           | ls_mirror_v1（localStorage 镜像，最容易漏）/ spark_* 等 | 分页逐行 |
 // | anniversaries 表 | 纪念日封面 coverImage，与桌面小卡共用 | 分页逐行 |
+// | life_records 表 | 饮食等记录的配图 photoRef | 分页逐行 |
+// | workout_routines 表 | 跟练动作缩略图 moves[].thumbRef / thumbRefs | 分页逐行 |
 // | themes 表 | 聊天气泡主题：user / ai 两侧各自的 backgroundImage / decoration / avatarDecoration | 分页逐行 |
 // | user_profile 表 | avatar（我方头像）/ perCharAvatars（分角色头像） | 分页逐行 |
 // | social_posts 表 | authorAvatar（帖子作者）/ comments[].authorAvatar（评论作者） | 分页逐行 |
@@ -82,7 +84,8 @@ import { userSpaceSessionLock } from './userSpaces';
 // （STORE_CHARACTERS / STORE_MESSAGES / STORE_CC_PARTS / STORE_SONGS / STORE_GALLERY /
 //   STORE_ASSETS / STORE_THEMES / STORE_EMOJIS / STORE_USER / STORE_SOCIAL_POSTS /
 //   STORE_GROUPS / STORE_CHAR_GROUPS / STORE_STORY_THEATER_MASKS / STORE_BANK_DATA /
-//   STORE_GUIDEBOOK / STORE_LIFE_SIM / pixel_home_assets）。
+//   STORE_GUIDEBOOK / STORE_LIFE_SIM / STORE_ANNIVERSARIES / STORE_LIFE_RECORDS /
+//   STORE_WORKOUT_ROUTINES / pixel_home_assets）。
 // 全部是 inline keyPath（都用 'id'），所以 blobDedupe 的 putStoreRows 能原样写回。
 // 导出仅供测试核对拼写：名字写错时 getStoreRowsPage 的 contains 兜底会静默返回空页，
 // 等于那个面没扫、无任何报错——blobGc.test.ts 有一条守卫断言每个名字真实存在。
