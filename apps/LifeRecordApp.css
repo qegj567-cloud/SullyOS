@@ -1,0 +1,531 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   生活记录独立 App · 三层景深手账系统（水色 / 淡雾紫 / 樱粉 / 极简纯白）
+   层级结构：
+     Layer 0 (--lf-desk)  柔和有色底板，衬托前景白纸
+     Layer 1 (--lf-sheet) 半透柔雾活页纸面，承托当前分册
+     Layer 2 (--lf-card)  纯白高光浮起手贴与斜角票券卡（主次分明）
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.sully-life-folio {
+  --lf-sans: 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --lf-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
+
+  /* 主题 1：水色 (Mizuiro — 纯净冷调冰水蓝 × 纯白贴纸，绝不泛黄) */
+  --lf-desk-top: #dff0fc;
+  --lf-desk-bot: #f0f8ff;
+  --lf-header-bg: rgba(248, 252, 255, 0.9);
+  --lf-sheet: rgba(255, 255, 255, 0.82);
+  --lf-card: #ffffff;
+  --lf-card-alt: #f2f8fe;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #f1f8ff 100%);
+  --lf-tape: rgba(145, 198, 238, 0.44);
+
+  --lf-chip-bg: #eaf5fd;
+  --lf-chip-active-bg: #68a8dc;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #2f4358;
+  --lf-crimson: #4982b8;
+  --lf-rose: #72a4d4;
+  --lf-brass: #7bb3e0;
+  --lf-sage: #5ba392;
+  --lf-slate: #658eb8;
+  --lf-plum: #8d84c8;
+  --lf-muted: #6c8299;
+  --lf-faint: #9cb1c7;
+
+  --lf-rule: #d6eaf9;
+  --lf-rule-strong: #b6d7f2;
+  --lf-rule-soft: #e7f3fc;
+  --lf-hero-shadow: 0 14px 30px -12px rgba(73, 130, 184, 0.2), 0 3px 8px -3px rgba(73, 130, 184, 0.08);
+  --lf-card-shadow: 0 8px 20px -10px rgba(73, 130, 184, 0.14), 0 2px 5px -2px rgba(73, 130, 184, 0.06);
+  --lf-sheet-shadow: 0 16px 36px -18px rgba(64, 118, 168, 0.16);
+  --lf-overlay: rgba(40, 62, 86, 0.28);
+
+  font-family: var(--lf-sans);
+  color: var(--lf-ink);
+  background-color: var(--lf-desk-bot);
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.78) 1.25px, transparent 1.25px),
+    linear-gradient(180deg, var(--lf-desk-top) 0%, var(--lf-desk-bot) 100%);
+  background-size: 20px 20px, 100% 100%;
+  color-scheme: light;
+}
+
+/* 主题 2：雾紫 (Lilac — 纯净冷调丁香雾紫 × 冰透珠光，去除暖黄底) */
+.sully-life-folio[data-life-theme='lilac'] {
+  --lf-desk-top: #e9e4fa;
+  --lf-desk-bot: #f6f4ff;
+  --lf-header-bg: rgba(251, 250, 255, 0.9);
+  --lf-sheet: rgba(255, 255, 255, 0.82);
+  --lf-card: #ffffff;
+  --lf-card-alt: #f5f3fd;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #f5f2ff 100%);
+  --lf-tape: rgba(180, 166, 232, 0.44);
+
+  --lf-chip-bg: #f0edfc;
+  --lf-chip-active-bg: #8b7ac9;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #3b3552;
+  --lf-crimson: #6d5ab0;
+  --lf-rose: #9484cf;
+  --lf-brass: #a190db;
+  --lf-sage: #66a39a;
+  --lf-slate: #7688c4;
+  --lf-plum: #8b7ac9;
+  --lf-muted: #766f96;
+  --lf-faint: #a8a0c7;
+
+  --lf-rule: #e2ddf7;
+  --lf-rule-strong: #cbc2ee;
+  --lf-rule-soft: #eeebfb;
+  --lf-hero-shadow: 0 14px 30px -12px rgba(109, 90, 176, 0.2), 0 3px 8px -3px rgba(109, 90, 176, 0.08);
+  --lf-card-shadow: 0 8px 20px -10px rgba(109, 90, 176, 0.14), 0 2px 5px -2px rgba(109, 90, 176, 0.06);
+  --lf-sheet-shadow: 0 16px 36px -18px rgba(100, 82, 164, 0.16);
+  --lf-overlay: rgba(50, 42, 78, 0.28);
+}
+
+/* 主题 3：樱粉 (Sakura — 珠光淡樱粉 × 香槟浅金) */
+.sully-life-folio[data-life-theme='sakura'] {
+  --lf-desk-top: #fce4ec;
+  --lf-desk-bot: #fff5f8;
+  --lf-header-bg: rgba(255, 250, 252, 0.86);
+  --lf-sheet: rgba(255, 249, 251, 0.8);
+  --lf-card: #ffffff;
+  --lf-card-alt: #fef3f6;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #fff2f6 100%);
+  --lf-tape: rgba(240, 182, 201, 0.44);
+
+  --lf-chip-bg: #fdeef3;
+  --lf-chip-active-bg: #de879e;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #4f3c42;
+  --lf-crimson: #c26a82;
+  --lf-rose: #dc8fa4;
+  --lf-brass: #cfa97e;
+  --lf-sage: #71a692;
+  --lf-slate: #8198c2;
+  --lf-plum: #b388b6;
+  --lf-muted: #8c737b;
+  --lf-faint: #bda4ac;
+
+  --lf-rule: #f4dce4;
+  --lf-rule-strong: #ebc0ce;
+  --lf-rule-soft: #fbecef;
+  --lf-hero-shadow: 0 14px 30px -12px rgba(194, 106, 130, 0.22), 0 3px 8px -3px rgba(194, 106, 130, 0.1);
+  --lf-card-shadow: 0 8px 20px -10px rgba(194, 106, 130, 0.15), 0 2px 5px -2px rgba(194, 106, 130, 0.07);
+  --lf-sheet-shadow: 0 16px 36px -18px rgba(182, 96, 120, 0.18);
+  --lf-overlay: rgba(78, 52, 60, 0.26);
+}
+
+/* 主题 4：海盐薄荷 (Mint — 清透冰薄荷 × 纯白手贴，冷调清爽不泛黄) */
+.sully-life-folio[data-life-theme='mint'] {
+  --lf-desk-top: #daf5ec;
+  --lf-desk-bot: #eefbf6;
+  --lf-header-bg: rgba(246, 253, 250, 0.9);
+  --lf-sheet: rgba(255, 255, 255, 0.82);
+  --lf-card: #ffffff;
+  --lf-card-alt: #effaf6;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #edfaf5 100%);
+  --lf-tape: rgba(132, 214, 190, 0.44);
+
+  --lf-chip-bg: #e5f7f1;
+  --lf-chip-active-bg: #4ea892;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #29463f;
+  --lf-crimson: #3d8f7b;
+  --lf-rose: #64b39f;
+  --lf-brass: #6bc0ab;
+  --lf-sage: #4ea892;
+  --lf-slate: #5c98a6;
+  --lf-plum: #7f8ac4;
+  --lf-muted: #61827a;
+  --lf-faint: #94b5ad;
+
+  --lf-rule: #d0efe5;
+  --lf-rule-strong: #b0e2d2;
+  --lf-rule-soft: #e4f7f1;
+  --lf-hero-shadow: 0 14px 30px -12px rgba(61, 143, 123, 0.2), 0 3px 8px -3px rgba(61, 143, 123, 0.08);
+  --lf-card-shadow: 0 8px 20px -10px rgba(61, 143, 123, 0.14), 0 2px 5px -2px rgba(61, 143, 123, 0.06);
+  --lf-sheet-shadow: 0 16px 36px -18px rgba(52, 130, 111, 0.16);
+  --lf-overlay: rgba(34, 62, 55, 0.27);
+}
+
+/* 主题 5：白桃乌龙 (Peach — 蜜桃杏粉 × 柔雾奶白) */
+.sully-life-folio[data-life-theme='peach'] {
+  --lf-desk-top: #ffe8de;
+  --lf-desk-bot: #fff6f2;
+  --lf-header-bg: rgba(255, 250, 248, 0.9);
+  --lf-sheet: rgba(255, 255, 255, 0.82);
+  --lf-card: #ffffff;
+  --lf-card-alt: #fff4ef;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #fff2ec 100%);
+  --lf-tape: rgba(242, 182, 158, 0.44);
+
+  --lf-chip-bg: #ffede5;
+  --lf-chip-active-bg: #de8568;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #4f3a34;
+  --lf-crimson: #c76f53;
+  --lf-rose: #df9178;
+  --lf-brass: #d9a17c;
+  --lf-sage: #6ea38d;
+  --lf-slate: #7e95bd;
+  --lf-plum: #b085ad;
+  --lf-muted: #8c6f66;
+  --lf-faint: #bfa299;
+
+  --lf-rule: #f7dcd1;
+  --lf-rule-strong: #efc2b1;
+  --lf-rule-soft: #fcede7;
+  --lf-hero-shadow: 0 14px 30px -12px rgba(199, 111, 83, 0.2), 0 3px 8px -3px rgba(199, 111, 83, 0.08);
+  --lf-card-shadow: 0 8px 20px -10px rgba(199, 111, 83, 0.14), 0 2px 5px -2px rgba(199, 111, 83, 0.06);
+  --lf-sheet-shadow: 0 16px 36px -18px rgba(186, 98, 72, 0.16);
+  --lf-overlay: rgba(74, 50, 42, 0.26);
+}
+
+/* 主题 6：奶盐柠檬 (Butter — 轻盈奶酪黄 × 清透暖白) */
+.sully-life-folio[data-life-theme='butter'] {
+  --lf-desk-top: #fbf1cc;
+  --lf-desk-bot: #fffcf0;
+  --lf-header-bg: rgba(255, 253, 245, 0.9);
+  --lf-sheet: rgba(255, 255, 255, 0.84);
+  --lf-card: #ffffff;
+  --lf-card-alt: #fdf9ea;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #fef9e7 100%);
+  --lf-tape: rgba(235, 206, 126, 0.45);
+
+  --lf-chip-bg: #faf2d4;
+  --lf-chip-active-bg: #c79c3e;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #473f2b;
+  --lf-crimson: #ad8328;
+  --lf-rose: #cca44b;
+  --lf-brass: #d4ae56;
+  --lf-sage: #6a9e85;
+  --lf-slate: #758fb8;
+  --lf-plum: #a483b0;
+  --lf-muted: #827659;
+  --lf-faint: #b5a889;
+
+  --lf-rule: #f0e3b9;
+  --lf-rule-strong: #e3ce8f;
+  --lf-rule-soft: #f8f0d6;
+  --lf-hero-shadow: 0 14px 30px -12px rgba(173, 131, 40, 0.18), 0 3px 8px -3px rgba(173, 131, 40, 0.08);
+  --lf-card-shadow: 0 8px 20px -10px rgba(173, 131, 40, 0.13), 0 2px 5px -2px rgba(173, 131, 40, 0.06);
+  --lf-sheet-shadow: 0 16px 36px -18px rgba(160, 120, 32, 0.15);
+  --lf-overlay: rgba(66, 56, 34, 0.25);
+}
+
+/* 主题 7：星夜雾蓝 (Starlight — 清冷雾霭星蓝 × 纯白珠光) */
+.sully-life-folio[data-life-theme='starlight'] {
+  --lf-desk-top: #dde4f8;
+  --lf-desk-bot: #f1f4fd;
+  --lf-header-bg: rgba(247, 249, 255, 0.9);
+  --lf-sheet: rgba(255, 255, 255, 0.82);
+  --lf-card: #ffffff;
+  --lf-card-alt: #f1f4fc;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #eff3fe 100%);
+  --lf-tape: rgba(152, 168, 226, 0.44);
+
+  --lf-chip-bg: #e7ecfb;
+  --lf-chip-active-bg: #6577bf;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #2d3552;
+  --lf-crimson: #5264ad;
+  --lf-rose: #7989c9;
+  --lf-brass: #8494d1;
+  --lf-sage: #5d9e96;
+  --lf-slate: #6577bf;
+  --lf-plum: #8878c2;
+  --lf-muted: #687399;
+  --lf-faint: #9aa4c7;
+
+  --lf-rule: #d9e0f5;
+  --lf-rule-strong: #bfc9ec;
+  --lf-rule-soft: #eaeeff;
+  --lf-hero-shadow: 0 14px 30px -12px rgba(82, 100, 173, 0.2), 0 3px 8px -3px rgba(82, 100, 173, 0.08);
+  --lf-card-shadow: 0 8px 20px -10px rgba(82, 100, 173, 0.14), 0 2px 5px -2px rgba(82, 100, 173, 0.06);
+  --lf-sheet-shadow: 0 16px 36px -18px rgba(74, 92, 162, 0.16);
+  --lf-overlay: rgba(38, 46, 76, 0.28);
+}
+
+/* 主题 8：云朵纯白 (Airy iOS — 清透云白 × 灰蓝玻璃层次) */
+.sully-life-folio[data-life-theme='ios'] {
+  --lf-desk-top: #e9edf5;
+  --lf-desk-bot: #f4f6fa;
+  --lf-header-bg: rgba(255, 255, 255, 0.85);
+  --lf-sheet: rgba(248, 250, 253, 0.82);
+  --lf-card: #ffffff;
+  --lf-card-alt: #f4f6fb;
+  --lf-vow-tint: linear-gradient(135deg, #ffffff 0%, #f5f8fd 100%);
+  --lf-tape: rgba(186, 200, 222, 0.45);
+
+  --lf-chip-bg: #eef2f8;
+  --lf-chip-active-bg: #6382b8;
+  --lf-chip-active-fg: #ffffff;
+
+  --lf-ink: #2b3648;
+  --lf-crimson: #506fa3;
+  --lf-rose: #7c95bf;
+  --lf-brass: #8aa2c9;
+  --lf-sage: #5d9e89;
+  --lf-slate: #6382b8;
+  --lf-plum: #8b80ba;
+  --lf-muted: #6e7c91;
+  --lf-faint: #9eadc2;
+
+  --lf-rule: #e2e8f2;
+  --lf-rule-strong: #cdd7e8;
+  --lf-rule-soft: #eef2f8;
+  --lf-hero-shadow: 0 14px 30px -14px rgba(45, 62, 90, 0.16), 0 3px 8px -3px rgba(45, 62, 90, 0.07);
+  --lf-card-shadow: 0 6px 18px -8px rgba(45, 62, 90, 0.11), 0 2px 4px -2px rgba(45, 62, 90, 0.05);
+  --lf-sheet-shadow: 0 14px 32px -18px rgba(45, 62, 90, 0.13);
+  --lf-overlay: rgba(30, 41, 59, 0.25);
+}
+
+/* 背景桌面定位层（不覆盖 .sully-life-folio 的双层实底渐变，避免透出外部暖色底） */
+.lf-parchment-page {
+  position: relative;
+}
+
+/* 横向鼠标拖拽滑动游标与滚动条隐藏 */
+.lf-drag-strip {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lf-drag-strip::-webkit-scrollbar {
+  display: none;
+}
+.lf-drag-strip:active,
+.lf-drag-strip[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+/* ─── Layer 2A：主视觉焦点卡（带顶部半透和纸胶带 + 立体投影） ─── */
+.lf-hero-note {
+  position: relative;
+  background: var(--lf-card);
+  border: 1px solid #ffffff;
+  outline: 1px solid var(--lf-rule);
+  border-radius: 22px;
+  padding: 18px 16px 16px;
+  box-shadow: var(--lf-hero-shadow);
+}
+.lf-washi-tape {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.5deg);
+  width: 66px;
+  height: 15px;
+  border-radius: 3px;
+  background: var(--lf-tape);
+  backdrop-filter: blur(2px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  pointer-events: none;
+}
+
+/* ─── Layer 2B：斜切角宣誓手账票券卡（双线内框，轻盈精致） ─── */
+.lf-vow-card {
+  position: relative;
+  background: var(--lf-vow-tint);
+  border: 1px solid var(--lf-rule-strong);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: var(--lf-card-shadow);
+}
+.lf-vow-card::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 13px;
+  pointer-events: none;
+}
+
+/* ─── 兼容通用精致白纸卡片 ─── */
+.lf-ticket-plaque {
+  position: relative;
+  background: var(--lf-card);
+  border: 1px solid var(--lf-rule);
+  border-radius: 20px;
+  box-shadow: var(--lf-hero-shadow);
+  padding: 16px;
+}
+
+.lf-fan-card {
+  position: relative;
+  background: var(--lf-card);
+  border: 1px solid var(--lf-rule);
+  border-radius: 18px;
+  padding: 14px 15px;
+  box-shadow: var(--lf-card-shadow);
+}
+.lf-fan-card-alt {
+  background: var(--lf-card-alt);
+  box-shadow: none;
+}
+
+/* ─── 轻柔图钉便签条 ─── */
+.lf-luggage-tag {
+  position: relative;
+  background: var(--lf-card);
+  border: 1px dashed var(--lf-rule-strong);
+  border-radius: 14px;
+  padding: 10px 13px 10px 30px;
+  box-shadow: var(--lf-card-shadow);
+}
+.lf-luggage-grommet {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: var(--lf-chip-active-bg);
+  box-shadow: 0 0 0 3px var(--lf-chip-bg);
+  pointer-events: none;
+}
+
+/* ─── 顶部活页便签标签（未选中后退半透，选中上浮高亮） ─── */
+.lf-binder-tab {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-top: 1px solid rgba(255, 255, 255, 0.7);
+  border-left: 1px solid rgba(255, 255, 255, 0.7);
+  border-right: 1px solid rgba(255, 255, 255, 0.7);
+  border-bottom: 0;
+  background: rgba(255, 255, 255, 0.48);
+  color: var(--lf-muted);
+  border-radius: 14px 14px 0 0;
+}
+.lf-binder-tab[data-active='true'] {
+  background: #ffffff;
+  color: var(--lf-crimson);
+  font-weight: 700;
+  padding-top: 9px;
+  border-top: 2.5px solid var(--lf-chip-active-bg);
+  border-left-color: var(--lf-rule);
+  border-right-color: var(--lf-rule);
+  box-shadow: 0 -4px 12px -6px rgba(76, 131, 181, 0.18);
+  margin-bottom: -1px;
+  z-index: 3;
+}
+.lf-binder-tab-add {
+  padding: 7px 11px 8px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px dashed var(--lf-rule-strong);
+  border-bottom: 0;
+  color: var(--lf-crimson);
+  font-weight: 700;
+}
+.lf-binder-tab-add:hover {
+  background: #ffffff;
+}
+
+/* ─── 书写横线输入框 ─── */
+.lf-ruled-input {
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--lf-rule-strong);
+  border-radius: 0;
+  padding: 5px 4px;
+  font-size: 12.5px;
+  color: var(--lf-ink);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.lf-ruled-input::placeholder {
+  color: var(--lf-faint);
+}
+.lf-ruled-input:focus {
+  border-bottom-color: var(--lf-chip-active-bg);
+}
+
+/* ─── 清透糖果斜纹进度槽 ─── */
+.lf-harlequin-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--lf-chip-bg);
+  overflow: hidden;
+  padding: 1.5px;
+}
+.lf-harlequin-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--lf-chip-active-bg);
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.32) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(255, 255, 255, 0.32) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 12px 12px;
+  transition: width 0.28s ease;
+}
+
+/* ─── 按钮体系 ─── */
+.lf-btn-primary {
+  background: var(--lf-chip-active-bg);
+  color: var(--lf-chip-active-fg);
+  border: 1px solid var(--lf-chip-active-bg);
+  border-radius: 999px;
+  font-weight: 700;
+  box-shadow: 0 5px 14px -5px var(--lf-rule-strong);
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+.lf-btn-primary:active {
+  transform: scale(0.96);
+}
+
+.lf-btn-brass {
+  background: var(--lf-chip-bg);
+  color: var(--lf-crimson);
+  border: 1px solid var(--lf-rule);
+  border-radius: 999px;
+  font-weight: 600;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+.lf-btn-brass:active {
+  transform: scale(0.96);
+}
+
+/* ─── 自定义细滚动条 ─── */
+.sully-life-folio ::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.sully-life-folio ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sully-life-folio ::-webkit-scrollbar-thumb {
+  background: var(--lf-rule-strong);
+  border-radius: 999px;
+}
+
+.lf-meal-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.lf-meal-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; padding: 0 9px; }
+.lf-meal-tools svg { width: 15px; height: 15px; flex: none; }

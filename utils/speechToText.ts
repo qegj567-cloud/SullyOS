@@ -1,3 +1,4 @@
+import { startDoubaoListening } from './companion/doubaoListening';
 /**
  * Unified speech-to-text (STT) — used by the Call app for voice input.
  *
@@ -21,6 +22,10 @@ import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 
 export interface SttCallbacks {
+  /** Keep the same microphone take for playback when composing a chat voice message. */
+  onRecording?: (wav: Blob) => void;
+  onListening?: () => void;
+  onPartial?: (text: string) => void;
   /** Fired once with the final transcript when recognition settles. */
   onFinal?: (text: string) => void;
   /** Fired when an API provider starts/finishes uploading & transcribing recorded audio. */
@@ -34,6 +39,7 @@ export interface SttCallbacks {
 export interface SttSession {
   /** Stop listening (and trigger transcription for API providers). Safe to call multiple times. */
   stop: () => void;
+  cancel?: () => void;
 }
 
 export interface SttProviderOption {
@@ -45,6 +51,7 @@ export interface SttProviderOption {
 }
 
 export const STT_PROVIDER_OPTIONS: SttProviderOption[] = [
+  { id: 'doubao', label: '豆包流式语音识别 2.0', shortLabel: '豆包', desc: '边说边转写', keyHint: '请先填写豆包语音 Key' },
   {
     id: 'minimax',
     label: 'MiniMax ASR',
@@ -116,6 +123,7 @@ export const isSttProviderConfigured = (
   provider: SttProvider,
   apiConfig?: Partial<APIConfig> | null,
 ): boolean => {
+  if (provider === 'doubao') return !!apiConfig?.companionStt?.apiKey?.trim();
   if (provider === 'minimax') return Boolean(resolveMiniMaxSttApiKey(apiConfig));
   if (provider === 'fishaudio') return Boolean(resolveFishAudioSttApiKey(apiConfig));
   if (provider === 'elevenlabs') return Boolean(resolveElevenLabsSttApiKey(apiConfig));
@@ -133,6 +141,7 @@ export const getConfiguredApiSttProviders = (
 export const resolveSttProvider = (apiConfig?: Partial<APIConfig> | null): SttProvider | null => {
   const explicit = apiConfig?.sttProvider;
   if (explicit === 'browser') return null;
+  if (explicit === 'doubao') return isSttProviderConfigured('doubao', apiConfig) ? 'doubao' : null;
   if (explicit && isSttProviderConfigured(explicit, apiConfig)) {
     return explicit;
   }
@@ -192,10 +201,19 @@ export const encodeWavFromFloat32 = (
     }
   }
 
-  const numSamples = resampled.length;
-  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const buffer = new ArrayBuffer(resampled.length * 2);
   const view = new DataView(buffer);
+  for (let i = 0; i < resampled.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, resampled[i]));
+    view.setInt16(i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  return pcmWave([buffer], dstRate);
+};
 
+function pcmWave(chunks: ArrayBuffer[], dstRate: number): Blob {
+  const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+  const header = new ArrayBuffer(44);
+  const view = new DataView(header);
   const writeString = (offset: number, str: string) => {
     for (let i = 0; i < str.length; i += 1) {
       view.setUint8(offset + i, str.charCodeAt(i));
@@ -203,7 +221,7 @@ export const encodeWavFromFloat32 = (
   };
 
   writeString(0, 'RIFF');
-  view.setUint32(4, 36 + numSamples * 2, true);
+  view.setUint32(4, 36 + size, true);
   writeString(8, 'WAVE');
   writeString(12, 'fmt ');
   view.setUint32(16, 16, true); // PCM chunk size
@@ -214,17 +232,9 @@ export const encodeWavFromFloat32 = (
   view.setUint16(32, 2, true);  // block align (1 channel * 2 bytes)
   view.setUint16(34, 16, true); // bits per sample = 16
   writeString(36, 'data');
-  view.setUint32(40, numSamples * 2, true);
-
-  let offset = 44;
-  for (let i = 0; i < numSamples; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, resampled[i]));
-    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
-    offset += 2;
-  }
-
-  return new Blob([buffer], { type: 'audio/wav' });
-};
+  view.setUint32(40, size, true);
+  return new Blob([header, ...chunks], { type: 'audio/wav' });
+}
 
 const shouldRetryWithWorker = (res: Response): boolean => {
   if (res.status === 404 || res.status === 405) return true;
@@ -508,8 +518,9 @@ const startApiStt = async (
 
   source.connect(processor);
   processor.connect(audioCtx.destination);
+  cb.onListening?.();
 
-  const stopRecordingAndTranscribe = async () => {
+  const stopRecordingAndTranscribe = async (discard = false) => {
     if (stopped) return;
     stopped = true;
     window.clearTimeout(autoStopTimer);
@@ -522,6 +533,7 @@ const startApiStt = async (
     const sampleRate = audioCtx.sampleRate || 48000;
     audioCtx.close().catch(() => {});
 
+    if (discard) return;
     const merged = new Float32Array(totalSamples);
     let offset = 0;
     for (const chunk of recordedChunks) {
@@ -531,7 +543,7 @@ const startApiStt = async (
 
     const estimated16kSamples = Math.round((totalSamples / sampleRate) * 16000);
     if (estimated16kSamples < MIN_RECORDING_SAMPLES_AT_16K) {
-      cb.onError?.('录音时间太短啦，点一下麦克风开始说话，说完再点一下结束识别');
+      cb.onError?.('录音时间太短，请再说一次');
       cb.onEnd?.();
       return;
     }
@@ -541,6 +553,7 @@ const startApiStt = async (
       const wavBlob = encodeWavFromFloat32(merged, sampleRate, 16000);
       const transcript = await transcribeAudioWithProvider(wavBlob, provider, lang, apiConfig);
       if (transcript) {
+        cb.onRecording?.(wavBlob);
         cb.onFinal?.(transcript);
       } else {
         cb.onError?.('没听清刚才那句话，请靠近麦克风再试一次');
@@ -558,6 +571,7 @@ const startApiStt = async (
   }, MAX_RECORDING_MS);
 
   return {
+    cancel: () => { void stopRecordingAndTranscribe(true); },
     stop: () => {
       void stopRecordingAndTranscribe();
     },
@@ -571,6 +585,45 @@ export const startStt = async (
 ): Promise<SttSession> => {
   const language = lang || 'zh-CN';
   const provider = resolveSttProvider(apiConfig);
+  if (provider === 'doubao') {
+    if (!apiConfig?.companionStt?.apiKey.trim()) throw new Error('请先在「设置 → 语音与写歌」填写豆包语音 Key');
+    // The call microphone is push-to-talk. Keep confirmed segments plus the current
+    // partial in one editable draft until the user stops, including between pauses.
+    let confirmed = '';
+    let partial = '';
+    let ended = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const chunks: ArrayBuffer[] = [];
+    const complete = (snapshot?: string) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      const text = (snapshot || confirmed + partial).trim();
+      if (text && (!cb.onRecording || chunks.length)) {
+        if (cb.onRecording) cb.onRecording(pcmWave(chunks, 16000));
+        cb.onFinal?.(text);
+      } else if (cb.onRecording) cb.onError?.('没听清刚才那句话，请再试一次');
+      cb.onEnd?.();
+    };
+    const publish = () => cb.onPartial?.(confirmed + partial);
+    const release = startDoubaoListening(apiConfig.companionStt, {
+      speech() {},
+      state(label) { if (label === '豆包正在听') cb.onListening?.(); },
+      partial(text) { if (!ended) { partial = text; publish(); } },
+      final(text) { if (!ended) { confirmed += text; publish(); } },
+      error(message) {
+        if (ended) return;
+        ended = true; clearTimeout(timer); cb.onError?.(message); cb.onEnd?.();
+      },
+    }, cb.onRecording ? { onPcm: bytes => chunks.push(bytes), onFinished: complete } : undefined);
+    const stop = () => {
+      if (ended) return;
+      if (cb.onRecording) { cb.onTranscribing?.(true); release.finish(); }
+      else { release(); complete(); }
+    };
+    if (cb.onRecording) timer = setTimeout(stop, MAX_RECORDING_MS);
+    return { stop, cancel() { ended = true; clearTimeout(timer); release(); } };
+  }
   if (!provider) throw new Error('请先在「语音与写歌」填写平台 Key，并选择通话语音转文字平台');
   return startApiStt(provider, language, apiConfig, cb);
 };

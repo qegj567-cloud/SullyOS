@@ -128,6 +128,12 @@ const ACNH_ICON_MAP: Partial<Record<AppID, React.ReactNode>> = {
   [AppID.Study]: draw([21, 24, 79, 77], bookGlyph),
   [AppID.Worldbook]: draw([21, 24, 79, 77], bookGlyph),
   [AppID.Guidebook]: draw([21, 24, 79, 77], bookGlyph),
+  [AppID.LifeRecord]: draw([21, 22, 79, 79], <>
+    <rect x="23" y="24" width="54" height="54" rx="10" fill={CREAM} />
+    <path d="M56 36 C65 36 68 46 60 55 C53 62 43 60 40 54 C42 44 48 36 56 36Z" fill="#82D5BB" />
+    <path d="M40 58 Q49 50 58 41" stroke={BROWN} strokeWidth="3.2" fill="none" strokeLinecap="round" />
+    <rect x="33" y="66" width="34" height="4.5" rx="2.2" fill="#B7A98C" />
+  </>),
   [AppID.Schedule]: draw([22, 20, 78, 80], <>
     <rect x="22" y="26" width="56" height="54" rx="8" fill={CREAM} />
     <rect x="22" y="26" width="56" height="16" rx="8" fill="#FC736D" />

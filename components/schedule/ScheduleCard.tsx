@@ -275,7 +275,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                     </div>
 
                     {/* Cover image upload (non-compact) */}
-                    {!compact && onCoverImageChange && (
+                    {!compact && !!schedule?.generatedAt && onCoverImageChange && (
                         <button
                             onClick={() => coverInputRef.current?.click()}
                             className="absolute top-2 right-2 z-20 w-6 h-6 rounded-full bg-black/40 flex items-center justify-center text-white/60 hover:text-white/90 transition-colors text-[10px]"
@@ -299,7 +299,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             const isCurrent = idx === currentIdx;
                             const isPast = currentIdx >= 0 && idx < currentIdx;
                             const isFuture = !isPast && !isCurrent; // 还没到的时段：按钮灰着，点了给提示
-                            const isEditing = editingIdx === idx;
+                            const isEditing = editingIdx === idx && !slot.contractSourceId;
 
                             if (isEditing && !compact) {
                                 return (
@@ -343,7 +343,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                 );
                             }
 
-                            const editable = !compact && !!onEdit;
+                            const editable = !compact && !!onEdit && !slot.contractSourceId;
                             const pressHandlers = editable ? {
                                 onPointerDown: (e: React.PointerEvent) => {
                                     // 只对主指针（鼠标左键 / 触屏首指）起反应，忽略右键
@@ -405,6 +405,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                             {slot.emoji && <span className="text-sm flex-shrink-0">{slot.emoji}</span>}
                                             <span className="sully-schedule-activity text-sm font-bold">{slot.activity}</span>
                                         </div>
+                                        {slot.contractSourceId && <p className="text-[11px] opacity-70 mt-1">固定约定 · 在时光契约中编辑</p>}
                                         {slot.homePosition && <p className="text-[11px] opacity-60 mt-1">{homePositionLabel(slot, character)}</p>}
                                         {slot.description && (
                                             <p className="sully-schedule-description text-[11px] opacity-50 mt-0.5 leading-tight">{slot.description}</p>
@@ -413,7 +414,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
 
                                     {/* 小剧场播放按钮：全程都在，已过去/正在进行的可点（▶ 生成 / ↻ 重看）；
                                         还没到的时段灰着，点了冒个「还没到这个时间哦」的小提示。 */}
-                                    {!compact && onPlayTheater && (
+                                    {!compact && !slot.contractSourceId && onPlayTheater && (
                                         <ScheduleTheaterButton slot={slot} future={isFuture} onPress={cancelLongPress}
                                             onPlay={() => { longPressTriggeredRef.current = false; onPlayTheater(idx); }} />
                                     )}

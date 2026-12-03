@@ -8,13 +8,16 @@ const providers = [
   { id: 'elevenlabs', name: 'ElevenLabs' },
 ] as const;
 
-export default function VoiceProviderCards({ selected, onSelect, panels }: {
+export default function VoiceProviderCards({ selected, onSelect, panels, requested }: {
+  requested?: {provider?: TtsProvider};
   selected: TtsProvider;
   onSelect: (provider: TtsProvider) => void;
   panels: Record<TtsProvider, React.ReactNode>;
 }) {
   const groupId = useId();
   const [expanded, setExpanded] = useState<TtsProvider | null>(null);
+
+  React.useEffect(() => { if (requested?.provider) setExpanded(requested.provider); }, [requested]);
 
   return (
     <fieldset className="min-w-0 space-y-2">
@@ -24,7 +27,7 @@ export default function VoiceProviderCards({ selected, onSelect, panels }: {
         const open = expanded === id;
         const panelId = `${groupId}-${id}`;
         return (
-          <div key={id} className={`rounded-2xl border bg-white ${checked ? 'border-primary/60' : 'border-slate-200'}`}>
+          <div key={id} data-voice-provider={id} className={`rounded-2xl border bg-white ${checked ? 'border-primary/60' : 'border-slate-200'}`}>
             <div className="flex items-center gap-2 px-3 py-1">
               <label className="relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                 <input type="radio" name={groupId} value={id} checked={checked}

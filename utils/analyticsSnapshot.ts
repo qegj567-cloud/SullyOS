@@ -1,3 +1,4 @@
+import { hasCustomPlacement } from './callRolePlacement';
 import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
@@ -137,13 +138,21 @@ function removedDefaultWidget(theme: OSTheme): boolean {
         || (Array.isArray(theme.launcherRemovedWidgets) && theme.launcherRemovedWidgets.length > 0);
 }
 
-/**
- * 收集「当前在用的是哪套外观」。
- *
- * 报的是**现在用的是哪个**，不是**点过哪个**——后者只有折腾的人会出现，
- * 拿来决定砍哪个预设会砍反。所有取值都必须是内置预设的 id，
- * 用户自己捏的一律 'custom'，绝不能带他起的名字。
- */
+/** 只投影配置是否启用，编号与照片始终留在本机。 */
+export function collectContractAppearance(theme: OSTheme, characters: CharacterProfile[] = []): Record<string,string> {
+    const cards = Object.entries(theme.launcherWidgetInstances || {});
+    const calendars = cards.filter(([id])=>id.split('#')[0] === 'widget:calendar');
+    return {
+        待办注入: onOff(characters.some(char=>char.lifeRecordEnabled && char.lifeRecordTodoEnabled !== false)),
+        置顶封面: onOff(Object.values(theme.timeContractPinnedCovers || {}).some(Boolean)),
+        经典小卡: onOff(cards.some(([id,instance])=>id.split('#')[0] === 'widget:anniversary' && instance?.config?.style === 'classic')),
+        独立配图: onOff(cards.some(([id,instance])=>id.split('#')[0] === 'widget:anniversary' && !!instance?.config?.image)),
+        跟随角色月历: onOff(calendars.some(([,instance])=>instance?.config?.scope === '__active__')),
+        固定角色月历: onOff(calendars.some(([,instance])=>!!instance?.config?.scope && instance.config.scope !== '__active__')),
+    };
+}
+
+/** 收集当前实际使用的外观。自定义项只报是否启用或 custom。 */
 export function collectAppearance(
     theme: OSTheme,
     activeChar: CharacterProfile | undefined,
@@ -187,6 +196,8 @@ export function collectAppearance(
         发送键样式: theme.chatSendButtonStyle ?? 'circle',
         卡片对齐: theme.chatModuleAlign ?? 'center',
         // ── 头像与表情 ──
+        通话角色构图: hasCustomPlacement(activeChar?.companionAvatar?.callPlacements?.video)
+            || hasCustomPlacement(activeChar?.companionAvatar?.callPlacements?.companion) ? '调过' : '默认',
         头像形状: theme.chatAvatarShape ?? 'circle',
         头像尺寸: theme.chatAvatarSize ?? 'medium',
         头像显示: theme.chatAvatarVisibility ?? 'both',
@@ -490,11 +501,13 @@ function collectSARDialogueCounts(): Record<string, string> {
 }
 
 /** SAR 发布功能单独参与冷启动轮转，不加宽原有功能快照。 */
-export function collectSARFeatureFlags(): Record<string, string> {
+export function collectSARFeatureFlags(api?: Partial<APIConfig>): Record<string, string> {
     const input = loadChatInputPreferences();
     const sar = readSARClubState();
     return {
         // ── SAR / 输入习惯 / 周年赠礼：只上报固定状态 ──
+        豆包连续听: onOff((api?.companionSttProvider === 'settings' ? api.sttProvider : api?.companionSttProvider ?? api?.companionStt?.provider ?? api?.sttProvider) === 'doubao'),
+        豆包电话听写: onOff(api?.sttProvider === 'doubao'),
         发送键生成: onOff(input.sendButtonGenerates),
         回车发送: onOff(input.enterToSend),
         自动回复: onOff(input.autoReply),
@@ -649,6 +662,11 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         语音合成: src.apiConfig.apiKey || src.apiConfig.minimaxApiKey || src.apiConfig.fishAudioApiKey || src.apiConfig.elevenLabsApiKey
             ? enumOrCustom(src.apiConfig.ttsProvider, TTS_PROVIDERS, 'minimax')
             : '没配',
+        同行保持亮屏: onOff(src.apiConfig.companionKeepAwake !== false),
+        同行暂离继续: onOff(src.apiConfig.companionContinueAway !== false),
+        同行独立接话线路: onOff(!!src.apiConfig.companionQuickApi),
+        同行短接话: onOff(src.apiConfig.companionQuickReply === true),
+        同行插话打断: onOff(src.apiConfig.companionBargeIn !== false),
         API线路预设数: bucketFewCount(src.apiPresetCount),
         自习室独立线路: hasLocalJsonConfig('study_api_config') ? '配了' : '没配',
         彼方独立线路: src.vrIndependentApi ? '配了' : '没配',

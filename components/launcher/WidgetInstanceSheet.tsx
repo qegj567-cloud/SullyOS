@@ -1,9 +1,12 @@
 import React, { useRef } from 'react';
+import AnniversaryChoices from '../schedule/AnniversaryChoices';
 import Modal from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { usePhotoPicker } from './widgets/PhotoWidget';
+import { WidgetSizeButton } from './WidgetSizeButton';
+import { useWidgetAnniversaryList } from './widgetData';
 import type { WidgetField, WidgetSize } from '../../utils/launcherWidgetKinds';
 import { SparkRefreshFieldEditor } from './widgetFields/sparkRefresh';
 
@@ -63,6 +66,20 @@ const GroupFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     );
 };
 
+const AnniversaryFieldEditor = ({ config, onChange }: FieldEditorProps) => {
+    const events = useWidgetAnniversaryList(true);
+    return <div className="space-y-1.5">
+        <PickOption label="自动选择最近的纪念日" active={!config.anniversaryId} onPick={() => {
+            const { anniversaryId: _drop, ...rest } = config;
+            onChange(rest);
+        }} />
+        {events && config.anniversaryId && !events.some(a => a.id === config.anniversaryId)
+            && <p className="px-1 text-sm text-[#685a49]">原纪念日已删除，请重新选择。</p>}
+        <AnniversaryChoices events={events || []}>{a => <PickOption key={a.id} label={`${a.title} · ${a.date}`} active={config.anniversaryId === a.id}
+            onPick={() => onChange({ ...config, anniversaryId: a.id })} />}</AnniversaryChoices>
+    </div>;
+};
+
 /** 指定图片：存在 config.image（blobref 令牌）；移除就去掉这个键。 */
 const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     // 面板在 Modal 里，确认框要 portal 出去才不被裁住
@@ -74,7 +91,7 @@ const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     const remove = async () => {
         const confirmed = await requestConfirm({
             title: '移除这张图片？',
-            message: '照片组件会变回空白，之后可以重新选一张。',
+            message: '移除这张独立配图后，组件会恢复默认显示。',
             confirmText: '移除',
         });
         if (!confirmed) return;
@@ -100,9 +117,27 @@ const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
 };
 
 /** 每种设置项的编辑器。没有登记的设置项不显示。 */
+const CalendarScopeEditor = ({config, onChange}: FieldEditorProps) => {
+    const {characters} = useOS();
+    return <div className="space-y-1.5">{[{id:'',name:'全部日程与待办',avatar:undefined},
+        {id:'__active__',name:'跟随当前聊天角色',avatar:undefined}, ...characters].map(c=>
+        <PickOption key={c.id} label={c.name} avatar={c.avatar} active={(config.scope || '') === c.id}
+            onPick={()=>onChange({...config,scope:c.id})} />)}</div>;
+};
+
 const FIELD_EDITORS: Partial<Record<WidgetField, { label: string; Editor: React.ComponentType<FieldEditorProps> }>> = {
     character: { label: '角色', Editor: CharacterFieldEditor },
     group: { label: '群聊', Editor: GroupFieldEditor },
+    calendarScope: { label:'月历范围', Editor:CalendarScopeEditor },
+    anniversaryStyle: { label:'卡片样式', Editor:({config,onChange})=><div className="space-y-1.5">
+        <PickOption label="复古纸笺" active={config.style !== 'classic'} onPick={()=>onChange({...config,style:'paper'})} />
+        <PickOption label="经典半透明" active={config.style === 'classic'} onPick={()=>onChange({...config,style:'classic'})} />
+        <PickOption label="显示双人头像" active={config.showAvatars === '1'} onPick={()=>{
+            const next = { ...config };
+            if (config.showAvatars === '1') delete next.showAvatars; else next.showAvatars = '1';
+            onChange(next);
+        }} /></div> },
+    anniversary: { label: '显示的纪念日', Editor: AnniversaryFieldEditor },
     image: { label: '图片', Editor: ImageFieldEditor },
     sparkRefresh: { label: '刷新方式', Editor: SparkRefreshFieldEditor },
 };
@@ -145,14 +180,13 @@ export function WidgetInstanceSheet({ name, sizes, size, fields, config, removab
                             {sizes.map(option => {
                                 const active = option.w === size.w && option.h === size.h;
                                 return (
-                                    <button
+                                    <WidgetSizeButton
                                         key={`${option.w}x${option.h}`}
-                                        type="button"
-                                        aria-pressed={active}
-                                        aria-label={`尺寸 ${option.w}×${option.h}`}
+                                        size={option}
+                                        selected={active}
+                                        label={`尺寸 ${option.w}×${option.h}`}
                                         onClick={() => { if (!active) onResize(option); }}
-                                        className={`min-w-[56px] min-h-[44px] px-3 rounded-2xl text-sm font-bold transition-colors ${active ? 'bg-[#4b4136] text-white' : 'bg-[#f6f2ec] text-[#4b4136]'}`}
-                                    >{option.w}×{option.h}</button>
+                                    />
                                 );
                             })}
                         </div>

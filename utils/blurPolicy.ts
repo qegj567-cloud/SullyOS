@@ -157,7 +157,7 @@ const srgbChannelToLinear = (byte: number): number => {
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 
-const parseColorLuminance = (color: string): number | null => {
+export const parseColorLuminance = (color: string): number | null => {
     const trimmed = color.trim();
     const hex = trimmed.match(/^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i)?.[1];
     if (hex) {
@@ -216,6 +216,7 @@ const OPAQUE_FULLSCREEN_APPS: ReadonlySet<AppID> = new Set<AppID>([
     AppID.Appearance,
     AppID.Gallery,
     AppID.User,
+    AppID.LifeRecord,
     AppID.Schedule,
     AppID.Room,
     AppID.CheckPhone,

@@ -3,7 +3,6 @@ import type { Anniversary, BankTransaction, ScheduleSlot } from '../types';
 import {
     PREVIEW_MESSAGE_TEXT,
     WIDGET_TEMPLATE_KEYS,
-    anniversaryDaysText,
     buildWidgetTemplateValues,
     formatWidgetMessageTime,
     monthLedgerTotals,
@@ -35,21 +34,31 @@ describe('pickAnniversary', () => {
         const pick = pickAnniversary([anni('远', '2027-02-01'), anni('近', '2026-12-05'), anni('过', '2026-11-29')], today);
         expect(pick?.anniversary.id).toBe('近');
         expect(pick?.state).toBe('future');
-        expect(anniversaryDaysText(pick!)).toBe('还有 5 天');
+        expect(pick?.label).toBe('还有 5 天');
     });
     it('今天的那条算「就是今天」', () => {
         const pick = pickAnniversary([anni('明', '2026-12-01'), anni('今', today)], today);
         expect(pick).toMatchObject({ days: 0, state: 'today' });
-        expect(anniversaryDaysText(pick!)).toBe('就是今天');
+        expect(pick?.label).toBe('就是今天');
     });
     it('没有未来的就挑最近过去的一条', () => {
         const pick = pickAnniversary([anni('久', '2025-01-01'), anni('上周', '2026-11-23')], today);
         expect(pick).toMatchObject({ days: -7, state: 'past' });
-        expect(anniversaryDaysText(pick!)).toBe('已经 7 天');
+        expect(pick?.label).toBe('已过去 7 天');
     });
     it('日期写错的跳过，全没有返回 null', () => {
         expect(pickAnniversary([anni('坏', 'not-a-date')], today)).toBeNull();
         expect(pickAnniversary([], today)).toBeNull();
+    });
+    it('自动年度倒数与模板共用日期；固定累计记录被删除后不替换成其他记录', () => {
+        const elapsed: Anniversary = { ...anni('相识', '2026-11-28'), kind: 'elapsed' };
+        const annual: Anniversary = { ...anni('生日', '2000-12-01'), kind: 'annual' };
+        const events = [elapsed, annual];
+        const automatic = pickAnniversary(events, today);
+        expect(automatic).toMatchObject({ anniversary: annual, days: 1, state: 'future' });
+        expect(buildWidgetTemplateValues({ now: new Date(), anniversary: automatic })['anniversary.date']).toBe('2026-12-01');
+        expect(pickAnniversary(events, today, elapsed.id)).toMatchObject({ anniversary: elapsed, days: 2, state: 'elapsed' });
+        expect(pickAnniversary([annual], today, elapsed.id)).toBeNull();
     });
 });
 
@@ -123,7 +132,7 @@ describe('buildWidgetTemplateValues', () => {
             schedule: { current: { startTime: '09:00', activity: '散步', emoji: '🌿', location: '河边' }, next: { startTime: '12:00', activity: '午饭' } },
             mood: { label: '开心', emoji: '☀️' },
             ledger: { currency: '$', expense: 12.5, income: 0, balance: -12.5 },
-            anniversary: { anniversary: anni('纪念', '2026-11-20'), days: -10, state: 'past' },
+            anniversary: { anniversary: anni('纪念', '2026-11-20'), date: '2026-11-20', days: -10, state: 'past', label: '已过去 10 天' },
         });
         expect(Object.keys(values).sort()).toEqual(expectedKeys);
         expect(values).toMatchObject({

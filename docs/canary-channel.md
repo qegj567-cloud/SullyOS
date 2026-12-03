@@ -52,6 +52,8 @@ canary 前端挂在 `friedsully.com/canary/`，和正式版同一个网址。浏
 
 代价写在加入确认框里：canary 的 bug 会直接碰到真数据，加入前先导出备份。canary 升级过的数据库，回到正式版也能打开（`utils/db.ts` 遇到库版本比代码新时不带版本号重开），但 canary 新加的字段正式版不认识。
 
+本轮时光契约和生活记录将主库从正式版 v74、上一版 canary v75 升到 v78，增加索引和跟练动作表。回到同网址的正式版仍可读写已有记录。将备份导入另一台从未升级过的设备时，含跟练动作表的包请在 canary 恢复；旧正式版会在写入前拦截它不认识的表。
+
 只在 `friedsully.com` 上提供 canary。github.io、Vercel 上的数据存在各自的网址下，去不了 `friedsully.com/canary/`，那些站点上的加入按钮置灰并说明原因。原生 App 也不提供。
 
 正式版 Service Worker 的作用域是整个站点，但它只接管自己清单里的文件和 `assets/build/` 下的哈希文件，`/canary/` 下的请求一律放行给网络。canary 构建以 `/canary/` 为部署路径，注册自己的 SW，作用域是 `/canary/`，更窄的作用域优先。两个 SW 互不接管。
@@ -166,6 +168,8 @@ cron 检查的间隔也按这条定：正式版 6 小时，canary 30 分钟。ca
 已知限制：canary 用户如果同时在 github.io、Vercel 或原生 App 上开着正式版，两个前端会轮流把 Worker 拉向各自的通道。这和一台 Worker 配两台设备是同一类情况，不做处理，手册里提醒 canary 用户只用 friedsully.com。
 
 ### 成品包同步
+
+金丝雀静态页的豆包语音通过 `wss://proxy.friedsully.com/doubao/asr` 转发。发布任务在前端上线前部署这条单独的 Worker Route，使用与主代理相同的豆包处理函数，只接管该路径。CI 通过真实 WebSocket 发送空凭据，确认收到配置错误后才继续。测试不发送录音。其他 Sully-N 路由由原脚本提供。
 
 `sync-workers-repo.yml` 可以被别的 workflow 调用，参数是目标分支。master push 照旧同步到部署仓库 `main`；`deploy-canary.yml` 先调用它同步到部署仓库的 `canary` 分支，成功后才部署 canary 前端，保持「Worker 先于前端」。用 Sync fork 的人只同步 `main`，不受影响。
 

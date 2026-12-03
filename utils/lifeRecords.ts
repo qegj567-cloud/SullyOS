@@ -1,5 +1,6 @@
 import { withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 
+import { todoCoversDate } from './timeContract';
 import { DB } from './db';
 import {
     BankTransaction, CharacterProfile, LifeRecord, LifeRecordModule,
@@ -8,6 +9,7 @@ import {
 import { addLocalDays, getLocalDateKey } from './localDate';
 import { formatMoney } from './format';
 import { isExpense, ledgerTotals, parseLedgerAmount, transactionType } from './bankLedger';
+import { DIET_METRIC_DEFS, normalizeVisibleDietMetrics } from './lifeAiParser';
 
 /**
  * 生活记录（档案 App：生理期 / 药盒 / 记账 / 锻炼）
@@ -32,10 +34,15 @@ export const isLifeRecordOn = (char: CharacterProfile): boolean => char.lifeReco
 export const isLifeModuleOn = (char: CharacterProfile, module: LifeRecordModule): boolean => {
     if (!isLifeRecordOn(char)) return false;
     switch (module) {
+        case 'todo': return char.lifeRecordTodoEnabled !== false;
+        case 'diet': return char.lifeRecordDietEnabled !== false;
+        case 'exercise': return char.lifeRecordExerciseEnabled !== false;
+        case 'water': return char.lifeRecordWaterEnabled !== false;
+        case 'sleep': return char.lifeRecordSleepEnabled !== false;
         case 'period': return char.lifeRecordPeriodEnabled !== false;
         case 'med': return char.lifeRecordMedEnabled !== false;
         case 'expense': return char.lifeRecordExpenseEnabled !== false;
-        case 'exercise': return char.lifeRecordExerciseEnabled !== false;
+        case 'custom': return char.lifeRecordCustomEnabled !== false;
     }
 };
 
@@ -177,15 +184,38 @@ export const medFreqLabel = (plan: MedPlan): string => {
 // ─── 摘要文案（卡片 & 注入共用） ───
 export const summarizeLifeRecord = (module: LifeRecordModule, kind: string, payload: Record<string, any>): string => {
     switch (module) {
+        case 'todo': return '个人待办';
+        case 'diet': return `饮食 · ${payload.text || '一餐'}`;
+        case 'water': return `饮水 · ${payload.amountMl || 200}ml${payload.drinkType ? `（${payload.drinkType}）` : ''}`;
+        case 'sleep': {
+            const dur = Number(payload.durationMin);
+            const durStr = Number.isFinite(dur) && dur > 0
+                ? `${Math.floor(dur / 60)}h${dur % 60 ? `${dur % 60}m` : ''}`
+                : '';
+            const label = payload.note || [durStr, payload.sleepAt && payload.wakeAt ? `${payload.sleepAt}~${payload.wakeAt}` : ''].filter(Boolean).join(' ') || (kind === 'early_bed' ? '早睡打卡' : '睡眠记录');
+            return `睡眠 · ${label}`;
+        }
         case 'period': return kind === 'start' ? '生理期开始' : '生理期结束';
         case 'med': return `吃药 · ${payload.name || '药'}`;
         case 'expense': return `${kind === 'income' ? '收入' : '支出'} ${formatMoney(payload.amount)}${payload.note ? `（${payload.note}）` : ''}`;
-        case 'exercise': return `锻炼 · ${payload.activity || '运动'}${payload.duration ? ` ${payload.duration}` : ''}`;
+        case 'exercise': {
+            if (kind === 'band_summary') {
+                const parts = [
+                    payload.steps ? `${payload.steps}步` : '',
+                    payload.activeKcal ? `${payload.activeKcal}kcal` : '',
+                    payload.duration ? `${payload.duration}` : '',
+                ].filter(Boolean).join(' · ');
+                return `手环活动 · ${parts || payload.activity || '今日活动'}`;
+            }
+            return `锻炼 · ${payload.activity || '运动'}${payload.duration ? ` ${payload.duration}` : ''}`;
+        }
+        case 'custom':
+            return `${payload.name || '日常记录'} · ${payload.value ?? '已打卡'}${payload.unit || ''}`;
     }
 };
 
 export const LIFE_MODULE_LABELS: Record<LifeRecordModule, string> = {
-    period: '生理期', med: '药盒', expense: '记账', exercise: '锻炼',
+    todo: '待办', diet: '饮食', exercise: '锻炼', water: '饮水', sleep: '睡眠', period: '生理期', med: '药盒', expense: '记账', custom: '自定义',
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -318,7 +348,9 @@ export const weekStartOf = (today: string): string => {
 const buildExerciseSummary = (
     records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
 ): string => {
-    const ex = effective(records).filter(r => r.module === 'exercise');
+    const allEx = effective(records).filter(r => r.module === 'exercise');
+    const ex = allEx.filter(r => r.kind !== 'band_summary');
+    const band = allEx.filter(r => r.kind === 'band_summary');
     const goalNum = settings?.exerciseWeeklyGoal;
     const planNote = (settings?.exercisePlanNote || '').trim();
     if (absolute) {
@@ -329,6 +361,14 @@ const buildExerciseSummary = (
         let s = recent.length > 0 ? `- 最近锻炼：${detail}` : '- 最近锻炼：近期没有记录';
         if (goalNum) s += `（周目标 ${goalNum} 次）`;
         s += '。';
+        const recentBand = groupRecentByDate(band, r => r.date, today, 2);
+        if (recentBand.length > 0) {
+            const bandStr = recentBand.map(g => {
+                const last = g.items[g.items.length - 1]?.payload || {};
+                return `${fmtCN(g.date)} ${[last.steps ? `${last.steps}步` : '', last.activeKcal ? `活动消耗${last.activeKcal}kcal` : ''].filter(Boolean).join('、')}`;
+            }).filter(Boolean).join('；');
+            if (bandStr) s += `手环记录：${bandStr}。`;
+        }
         if (planNote) s += `TA 的每周锻炼规划：「${planNote}」。`;
         if (goalNum || planNote) {
             s += `这份计划 TA 希望你帮忙盯着执行：对着上面的日期和当前时间估一下进度，落后时按你的方式自然地督促、约练或鼓励（有温度地推一把，不是教练查岗）；跟上了就替 TA 高兴。`;
@@ -336,6 +376,7 @@ const buildExerciseSummary = (
         return s;
     }
     const todayEx = ex.filter(r => r.date === today);
+    const todayBand = band.filter(r => r.date === today).pop();
     const ws = weekStartOf(today);
     const weekSessions = ex.filter(r => r.date >= ws && r.date <= today).length;
     const todayPart = todayEx.length > 0
@@ -352,7 +393,102 @@ const buildExerciseSummary = (
     } else {
         s += '。';
     }
+    if (todayBand?.payload) {
+        const bp = [
+            todayBand.payload.steps ? `${todayBand.payload.steps} 步` : '',
+            todayBand.payload.activeKcal ? `活动消耗 ${todayBand.payload.activeKcal} kcal` : '',
+        ].filter(Boolean).join('、');
+        if (bp) s += `今日手环数据：${bp}。`;
+    }
     return s;
+};
+
+const formatSelectedMetrics = (items: LifeRecord[], settings: LifeRecordSettings | null): string => {
+    const visible = normalizeVisibleDietMetrics(settings?.dietVisibleMetrics);
+    if (visible.length === 0) return '';
+    const parts: string[] = [];
+    for (const key of visible) {
+        const def = DIET_METRIC_DEFS.find(d => d.key === key);
+        if (!def) continue;
+        const total = items.reduce((sum, r) => sum + (Number(r.payload?.metrics?.[key]) || 0), 0);
+        if (total > 0) parts.push(`${def.shortLabel}约${Math.round(total * 10) / 10}${def.unit}`);
+    }
+    return parts.length > 0 ? `（关注指标：${parts.join('、')}）` : '';
+};
+
+const buildDietSummary = (
+    records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
+): string => {
+    const meals = effective(records).filter(r => r.module === 'diet');
+    if (absolute) {
+        const recent = groupRecentByDate(meals, r => r.date, today, 3);
+        if (recent.length === 0) return '- 饮食：近期暂无记录。';
+        const parts = recent.map(g => `${fmtCN(g.date)} ${g.items.map(r => r.payload.text).filter(Boolean).join('、')}${formatSelectedMetrics(g.items, settings)}`);
+        return `- 最近饮食：${parts.join('；')}。`;
+    }
+    const todayMeals = meals.filter(r => r.date === today);
+    if (todayMeals.length === 0) return '- 饮食：今日暂未记录三餐。';
+    const list = todayMeals.map(r => r.payload.text).filter(Boolean).join('、');
+    return `- 今日饮食：${list}${formatSelectedMetrics(todayMeals, settings)}。`;
+};
+
+const buildWaterSummary = (
+    records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
+): string => {
+    const drinks = effective(records).filter(r => r.module === 'water');
+    const goal = settings?.waterDailyGoalMl || 1600;
+    if (absolute) {
+        const recent = groupRecentByDate(drinks, r => r.date, today, 3);
+        if (recent.length === 0) return '- 饮水：近期暂无记录。';
+        const parts = recent.map(g => `${fmtCN(g.date)} 共 ${g.items.reduce((sum, r) => sum + (Number(r.payload.amountMl) || 0), 0)}ml`);
+        return `- 最近饮水：${parts.join('；')}（日目标 ${goal}ml）。`;
+    }
+    const todayMl = drinks.filter(r => r.date === today).reduce((sum, r) => sum + (Number(r.payload.amountMl) || 0), 0);
+    if (todayMl === 0) return `- 饮水：今日暂未打卡（日目标 ${goal}ml）。`;
+    return `- 今日饮水：已喝 ${todayMl}ml / 目标 ${goal}ml。`;
+};
+
+const buildSleepSummary = (
+    records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
+): string => {
+    const sleeps = effective(records).filter(r => r.module === 'sleep');
+    const recent = groupRecentByDate(sleeps, r => r.date, today, 3);
+    const target = settings?.sleepTargetBedtime ? `（早睡目标 ${settings.sleepTargetBedtime}）` : '';
+    if (recent.length === 0) return `- 睡眠：近期暂无记录${target}。`;
+    const fmtItem = (r: LifeRecord) => {
+        const dur = Number(r.payload.durationMin);
+        const durStr = Number.isFinite(dur) && dur > 0 ? `${Math.floor(dur / 60)}小时${dur % 60 ? `${dur % 60}分` : ''}` : '';
+        const span = r.payload.sleepAt && r.payload.wakeAt ? `${r.payload.sleepAt}~${r.payload.wakeAt}` : '';
+        return [durStr, span, r.payload.note, r.kind === 'early_bed' && !r.payload.note ? '已早睡打卡' : ''].filter(Boolean).join(' ') || '已记录';
+    };
+    if (absolute) {
+        return `- 最近睡眠${target}：${recent.map(g => `${fmtCN(g.date)} ${g.items.map(fmtItem).join('、')}`).join('；')}。`;
+    }
+    const latest = recent[0];
+    const prefix = latest.date === today ? '今日记录' : `${fmtCN(latest.date)}`;
+    return `- 睡眠${target}：${prefix} ${latest.items.map(fmtItem).join('、')}。`;
+};
+
+const buildCustomSummary = (
+    records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
+): string | null => {
+    const sharedTrackers = (settings?.customTrackers || []).filter(t => t.injectToChar === true);
+    if (sharedTrackers.length === 0) return null;
+    const sharedIds = new Set(sharedTrackers.map(t => t.id));
+    // Legacy rows only have a name. An ambiguous name must never expose a private tracker.
+    const allTrackers = settings?.customTrackers || [];
+    const sharedNames = new Set(sharedTrackers.filter(t => allTrackers.filter(other => other.name === t.name).length === 1).map(t => t.name));
+    const items = effective(records).filter(
+        r => r.module === 'custom' && (r.payload?.trackerId ? sharedIds.has(r.payload.trackerId) : sharedNames.has(r.payload?.name)),
+    );
+    if (absolute) {
+        const recent = groupRecentByDate(items, r => r.date, today, 3);
+        if (recent.length === 0) return null;
+        return `- 自定义日常记录：${recent.map(g => `${fmtCN(g.date)} ${g.items.map(r => `${r.payload.name}:${r.payload.value ?? '已打卡'}${r.payload.unit || ''}`).join('、')}`).join('；')}。`;
+    }
+    const todayHits = items.filter(r => r.date === today);
+    if (todayHits.length === 0) return null;
+    return `- 今日自定义记录：${todayHits.map(r => `${r.payload.name}（${r.payload.value ?? '已打卡'}${r.payload.unit || ''}）`).join('、')}。`;
 };
 
 /** 医疗 / 生理期话题的分寸引导（生理期或药盒任一开启时注入） */
@@ -384,39 +520,61 @@ export const buildLifeRecordInjection = async (
     const today = lifeToday();
 
     // 全局隐藏优先级高于角色小开关：隐藏的模块数据、指令说明、医疗引导一律不注入
-    const settings = await DB.getLifeRecordSettings().catch(() => null);
+    const settings = await DB.getLifeRecordSettings().catch(() => undefined);
+    if (settings === undefined) return '';
     const hidden = getHiddenLifeModules(settings);
     const moduleActive = (m: LifeRecordModule) => isLifeModuleOn(char, m) && !hidden.has(m);
-    if (!(['period', 'med', 'expense', 'exercise'] as LifeRecordModule[]).some(moduleActive)) return '';
+    const ALL_MODULES: LifeRecordModule[] = ['todo', 'diet', 'exercise', 'water', 'sleep', 'period', 'med', 'expense', 'custom'];
+    const NON_TODO_MODULES = ['diet', 'exercise', 'water', 'sleep', 'period', 'med', 'expense', 'custom'] as const;
+    if (!ALL_MODULES.some(moduleActive)) return '';
 
-    const [records, plans, txs] = await Promise.all([
-        DB.getAllLifeRecords().catch(() => [] as LifeRecord[]),
+    const [records, plans, txs, tasks] = await Promise.all([
+        NON_TODO_MODULES.some(moduleActive) ? DB.getAllLifeRecords().catch(() => [] as LifeRecord[]) : [],
         moduleActive('med') ? DB.getAllMedPlans().catch(() => [] as MedPlan[]) : Promise.resolve([] as MedPlan[]),
         moduleActive('expense') ? DB.getAllTransactions().catch(() => [] as BankTransaction[]) : Promise.resolve([] as BankTransaction[]),
+        moduleActive('todo') ? DB.getAllTasks().catch(() => []) : [],
     ]);
 
     let s = `\n### ${userName} 的生活记录（潜意识背景）\n`;
-    s += `以下是 ${userName} 的近期生活状态。这些信息沉淀在你的潜意识里，是你理解 TA 的身体、情绪与状态的背景依据——**不要主动点破、不要逐条复述、不要表现得像在看报表**。只在自然的时机让关心自然流露（例如 TA 说累了，而你"隐约记得"TA 正处在生理期第 2 天）。\n\n`;
+    s += `以下是 ${userName} 的近期生活状态。这些信息沉淀在你的潜意识里，是你理解 TA 的身体、情绪与状态的背景依据——**不要主动点破、不要逐条复述、不要表现得像在看报表**。只在自然的时机让关心自然流露。\n\n`;
 
     // fire_pack 里一律写绝对日期：这份摘要是打包那一刻存下来的，到点渲染时可能已经隔了
     // 几小时甚至几天，「今日待服」「第 N 天」那种说法会被角色照着念成过时的事实。
     const dataLines: string[] = [];
+    const todos = tasks.filter(t=>todoCoversDate(t,today)).map(t=>{
+        const end = t.deadline?.slice(0,10) || t.startDate;
+        const range = t.startDate && t.startDate !== end ? '（预计 ' + t.startDate.slice(5).replace('-','/') + '–' + end?.slice(5).replace('-','/') + '）' : '';
+        return (t.timeSlot ? t.timeSlot + ' ' : '') + t.title + range;
+    });
+    if (todos.length) dataLines.push((forFirePack ? today + ' 用户待办：' : '今日用户待办：') + todos.join('；'));
+    else if (!NON_TODO_MODULES.some(moduleActive)) return '';
+    if (moduleActive('diet')) dataLines.push(buildDietSummary(records, settings, today, forFirePack));
+    if (moduleActive('water')) dataLines.push(buildWaterSummary(records, settings, today, forFirePack));
+    if (moduleActive('sleep')) dataLines.push(buildSleepSummary(records, settings, today, forFirePack));
     if (moduleActive('period')) dataLines.push(buildPeriodSummary(records, settings, today, forFirePack));
     if (moduleActive('med')) dataLines.push(buildMedSummary(plans, records, today, forFirePack));
     if (moduleActive('expense')) dataLines.push(buildExpenseSummary(txs, today, forFirePack));
     if (moduleActive('exercise')) dataLines.push(buildExerciseSummary(records, settings, today, forFirePack));
+    if (moduleActive('custom')) {
+        const customLine = buildCustomSummary(records, settings, today, forFirePack);
+        if (customLine) dataLines.push(customLine);
+    }
+    if (dataLines.length === 0) return '';
     s += `${dataLines.join('\n')}\n`;
     if (forFirePack) {
         s += `\n（以上记录截至 ${fmtCN(today)}。请对照当前时间自行判断这些事离现在有多久，不要默认它们就发生在今天。）\n`;
     }
     s += '\n';
 
-    if (moduleActive('period') || moduleActive('med')) {
+    if (moduleActive('period') || moduleActive('med') || moduleActive('sleep') || moduleActive('diet')) {
         s += `${MEDICAL_TONE_GUIDE}\n\n`;
     }
 
     // 代记指令说明（按小开关裁剪；关掉的模块连用法都不教）
     const tools: string[] = [];
+    if (moduleActive('diet')) tools.push(`- TA 明确说刚吃了什么饭 / 点心 → \`[[LIFE:MEAL|食物内容]]\`（只记食物本身，不要擅自编造热量）`);
+    if (moduleActive('water')) tools.push(`- TA 明确说刚喝了多少水 / 茶 / 咖啡 → \`[[LIFE:WATER|毫升数字|饮品名]]\`（未提容量默认填 200，饮品名可省略）`);
+    if (moduleActive('sleep')) tools.push(`- TA 明确说睡了多久或准备早睡打卡 → \`[[LIFE:SLEEP|睡眠情况]]\``);
     if (moduleActive('period')) {
         tools.push(`- TA 明确说生理期来了 → \`[[LIFE:PERIOD_START]]\`；明确说结束了 → \`[[LIFE:PERIOD_END]]\``);
     }
@@ -432,7 +590,7 @@ export const buildLifeRecordInjection = async (
     // 否决反馈（一次性）：上次代记被用户否决 → 告诉角色它弄错了，注入后即清除
     const pendingFb = forFirePack
         ? []
-        : records.filter(r => r.recordedBy === char.id && r.reviewStatus === 'rejected' && r.pendingFeedback);
+        : records.filter(r => moduleActive(r.module) && r.recordedBy === char.id && r.reviewStatus === 'rejected' && r.pendingFeedback);
     if (pendingFb.length > 0) {
         s += `\n**【记录反馈】**你之前帮 ${userName} 记的这些被 TA **否决**了——你理解错了，这些事并没有发生（记录已撤销）：\n`;
         pendingFb.forEach(r => { s += `- ${summarizeLifeRecord(r.module, r.kind, r.payload)}（${fmtCN(r.date)}）\n`; });
@@ -452,13 +610,28 @@ const LIFE_TAG_RE = /\[\[LIFE:([A-Z_]+)((?:\|[^\]|]*)*)\]\]/;
 const LIFE_TAG_GLOBAL_RE = /\[\[LIFE:[^\]]*\]\]/g;
 
 interface LifeDirective {
-    module: LifeRecordModule;
+    module: Exclude<LifeRecordModule, 'todo'>;
     kind: string;
     payload: Record<string, any>;
 }
 
 const parseLifeDirective = (verb: string, args: string[]): LifeDirective | null => {
     switch (verb) {
+        case 'MEAL':
+        case 'DIET': {
+            const text = (args[0] || '').trim();
+            return text ? { module: 'diet', kind: 'meal', payload: { text, source: 'char' } } : null;
+        }
+        case 'WATER': {
+            const rawMl = parseInt((args[0] || '').replace(/[^\d]/g, ''), 10);
+            const amountMl = Number.isFinite(rawMl) && rawMl > 0 ? Math.min(5000, Math.max(10, rawMl)) : 200;
+            const drinkType = (args[1] || '').trim();
+            return { module: 'water', kind: 'drink', payload: { amountMl, ...(drinkType ? { drinkType } : {}) } };
+        }
+        case 'SLEEP': {
+            const note = [args[0], args[1]].map(s => (s || '').trim()).filter(Boolean).join(' · ');
+            return note ? { module: 'sleep', kind: 'sleep_log', payload: { note, source: 'char' } } : null;
+        }
         case 'PERIOD_START': return { module: 'period', kind: 'start', payload: {} };
         case 'PERIOD_END': return { module: 'period', kind: 'end', payload: {} };
         case 'MED': {
@@ -476,6 +649,11 @@ const parseLifeDirective = (verb: string, args: string[]): LifeDirective | null 
             const activity = (args[0] || '').trim();
             const duration = (args[1] || '').trim();
             return activity ? { module: 'exercise', kind: 'session', payload: { activity, ...(duration ? { duration } : {}) } } : null;
+        }
+        case 'CUSTOM': {
+            const name = (args[0] || '').trim();
+            const value = (args[1] || '已完成').trim();
+            return name ? { module: 'custom', kind: 'choice', payload: { name, value } } : null;
         }
         default: return null;
     }
@@ -529,6 +707,28 @@ const findDuplicate = async (
             const rec = eff.filter(r => r.module === 'expense' && r.bankTxId === hit.id).pop();
             return rec ? byName(rec) : { byName: '你自己' };
         }
+        case 'diet': {
+            const DUP_WINDOW_MS = 15 * 60 * 1000;
+            const now = Date.now();
+            const rec = eff.filter(r => r.module === 'diet' && r.date === today
+                && r.payload.text === d.payload.text
+                && (typeof r.timestamp !== 'number' || now - r.timestamp <= DUP_WINDOW_MS)).pop();
+            return rec ? byName(rec) : null;
+        }
+        case 'water': {
+            const DUP_WINDOW_MS = 15 * 60 * 1000;
+            const now = Date.now();
+            const rec = eff.filter(r => r.module === 'water' && r.date === today
+                && r.payload.amountMl === d.payload.amountMl
+                && (r.payload.drinkType || '') === (d.payload.drinkType || '')
+                && (typeof r.timestamp !== 'number' || now - r.timestamp <= DUP_WINDOW_MS)).pop();
+            return rec ? byName(rec) : null;
+        }
+        case 'sleep': {
+            const rec = eff.filter(r => r.module === 'sleep' && r.date === today
+                && (r.payload.note || '') === (d.payload.note || '')).pop();
+            return rec ? byName(rec) : null;
+        }
         case 'exercise': {
             // 只按「同日 + 同活动」判重，不再要求时长逐字一致——模型下一轮把「30分钟」
             // 写成「半小时」或干脆省略是常态，旧判据一漏就真重复入库（用户实报）。
@@ -536,6 +736,12 @@ const findDuplicate = async (
             // 与药盒同口径：同日同名即重。
             const rec = eff.filter(r => r.module === 'exercise' && r.date === today
                 && r.payload.activity === d.payload.activity).pop();
+            return rec ? byName(rec) : null;
+        }
+        case 'custom': {
+            const rec = eff.filter(r => r.module === 'custom' && r.date === today
+                && r.payload.name === d.payload.name
+                && String(r.payload.value ?? '') === String(d.payload.value ?? '')).pop();
             return rec ? byName(rec) : null;
         }
     }
@@ -572,7 +778,9 @@ export const executeLifeDirectives = async (
     let executed = 0;
     const MAX_PER_MESSAGE = 4; // 防 LLM 发疯连打十几条
     // 全局隐藏的模块：即使角色开关全开也不记（用户长按隐藏 = 不想看到这类内容），但会留条提示
-    const hidden = getHiddenLifeModules(await replyStep(async () => DB.getLifeRecordSettings().catch(() => null)));
+    const settings = await replyStep(async () => DB.getLifeRecordSettings().catch(() => undefined));
+    if (settings === undefined) return content.replace(new RegExp(LIFE_TAG_RE.source, 'g'), '').trim();
+    const hidden = getHiddenLifeModules(settings);
 
     /**
      * 想记但没记成（开关关了 / 模块被隐藏）时留一条系统提示。
@@ -614,6 +822,12 @@ export const executeLifeDirectives = async (
         if (!isLifeModuleOn(char, d.module) || hidden.has(d.module)) {
             await replyStep(async () => noteSkipped(skipSummary, `「${LIFE_MODULE_LABELS[d.module]}」已关闭`));
             continue;
+        }
+
+        if (d.module === 'custom') {
+            const matches = settings?.customTrackers?.filter(t => t.name === d.payload.name) || [];
+            if (matches.length !== 1 || !matches[0].injectToChar) continue;
+            d.payload.trackerId = matches[0].id;
         }
 
         try {

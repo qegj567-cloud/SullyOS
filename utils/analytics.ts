@@ -430,6 +430,12 @@ export function initAnalytics(): void {
   document.head.appendChild(script);
 }
 
+// Canary currently shares the stable Umami website ID. Diary and contract events
+// have no independent destination on that channel.
+export function trackDiaryEvent(name: string, data?: Record<string, string | number | boolean>): void {
+  if (RELEASE_CHANNEL !== 'canary') trackEvent(name, data);
+}
+
 // ===== 上报 =====
 
 /**
@@ -475,17 +481,16 @@ export function trackEvent(
 const reportedScales = new Set<string>();
 
 /** 每次冷启动只选一组，新增 SAR 槽位也参与同一次选择。 */
-const SNAPSHOT_SLOTS = ['data-scale', 'appearance', 'char-settings', 'features', 'sar'] as const;
+const SNAPSHOT_SLOTS = ['data-scale', 'appearance', 'char-settings', 'features', 'sar', 'contracts'] as const;
 export type SnapshotSlot = (typeof SNAPSHOT_SLOTS)[number];
 
 /**
- * 五组快照随机选一组：数据规模最多 20、外观 36、角色设置 36、功能 33、SAR 10 个属性。
- * 每次平均约 24 行，避免加宽已有功能事件；未选中的组也不读取数据。
+ * 六组快照随机选一组；未选中的组不读取数据。
  * 轮转与上报标记只留在内存，不在用户设备保存统计账本。样本量足够时各组均匀出现；
  * 跨组关联仍需要同一 session 多次冷启动，不把多组重新合成一条事件。
  */
 const activeSnapshotSlot: SnapshotSlot =
-  SNAPSHOT_SLOTS[Math.floor(Math.random() * SNAPSHOT_SLOTS.length)];
+  SNAPSHOT_SLOTS[Math.floor(Math.random() * (RELEASE_CHANNEL === 'canary' ? SNAPSHOT_SLOTS.length - 1 : SNAPSHOT_SLOTS.length))];
 
 /**
  * 这次冷启动轮到的是不是这一组。
@@ -695,6 +700,12 @@ export function trackCurrentAppearanceOnce(params: Record<string, string>): void
   if (reportedScales.has('appearance')) return;
   reportedScales.add('appearance');
   trackEvent('当前外观', params);
+}
+
+export function trackContractSettingsOnce(params: Record<string,string>): void {
+  if (!shouldReportSnapshot('contracts') || reportedScales.has('contracts')) return;
+  reportedScales.add('contracts');
+  trackDiaryEvent('当前时光契约设置', params);
 }
 
 /**

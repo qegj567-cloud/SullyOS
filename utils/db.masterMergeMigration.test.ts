@@ -24,13 +24,14 @@ async function seedLegacy(factory:IDBFactory,version:number){
  });
 }
 
-it.each([72,73])('upgrades v%s without losing records and installs both branches of message indexes',async version=>{
+it.each([72,73,74,75,77])('upgrades v%s without losing records and installs both branches of message indexes',async version=>{
  vi.resetModules();
  const factory=new IDBFactory();vi.stubGlobal('indexedDB',factory);
  await seedLegacy(factory,version);
  const {openDB,DB}=await import('./db');const db=await openDB();
  try {
-  expect(db.version).toBe(75);
+  expect(db.version).toBe(78);
+  expect(db.objectStoreNames.contains('workout_routines')).toBe(true);
   const names=Array.from(db.transaction('messages').objectStore('messages').indexNames);
   expect(names).toEqual(expect.arrayContaining(['charId_source','charId_homeTurn','charId_deliveryId']));
   expect((await DB.getMessagesByCharId('c',true)).map(m=>m.content)).toEqual(['保留原来的聊天','保留原来的家园']);
@@ -40,7 +41,7 @@ it.each([72,73])('upgrades v%s without losing records and installs both branches
   expect(await DB.getMessagesByCharId('c',true)).toHaveLength(3);
   expect((await DB.getAllCharacters())[0].name).toBe('旧角色');
   expect(await DB.getAsset('old-wallpaper')).toBe('原图片');
- } finally {db.close();}
+ } finally {(await import('./databaseOpenDiagnostics')).flushDatabaseOpenDiagnostics();db.close();}
 });
 
 it('rolls back an interrupted v72 home-index upgrade, preserves the archive and retries once',async()=>{
@@ -78,10 +79,27 @@ it('rolls back an interrupted v72 home-index upgrade, preserves the archive and 
  expect(databaseOpenDiagnostic()).not.toContain('upgrade-committed');
  const retried=await openDB();
  try {
-  expect(retried.version).toBe(75);
+  expect(retried.version).toBe(78);
   expect((await DB.getAllCharacters())[0].name).toBe('旧角色');
   expect(await DB.getAsset('old-wallpaper')).toBe('原图片');
   expect((await DB.getMessagesByCharId('c',true)).map(row=>row.id)).toEqual([1,2]);
   expect(databaseOpenDiagnostic()).toContain('upgrade-committed');
  } finally {retried.close();}
+});
+
+it('rejects invalid diary dates and stale period corrections without changing other facts', async () => {
+ vi.resetModules();
+ vi.stubGlobal('indexedDB', new IDBFactory());
+ const { DB, openDB } = await import('./db');
+ const date = '2025-03-03';
+ const row = {id:'start', module:'period', kind:'start', date, timestamp:1, payload:{}, recordedBy:'user',reviewStatus:'confirmed'} as const;
+ try {
+  await expect(DB.saveLifeRecords([row,{...row,id:'future',date:'2999-01-01'}])).rejects.toThrow();
+  await expect(DB.saveLifeRecord({...row,date:'2025-02-31'})).rejects.toThrow();
+  expect(await DB.getAllLifeRecords()).toEqual([]);
+  await DB.saveLifeRecords([row,{...row,id:'ignored',reviewStatus:'rejected'},{...row,id:'water',module:'water'}]);
+  const changes = await Promise.allSettled(['a','b'].map(id=>DB.correctPeriodDay(date,['start'],{...row,id,kind:'end'})));
+  expect(changes.filter(c=>c.status==='fulfilled')).toHaveLength(1);
+  expect((await DB.getAllLifeRecords()).map(r=>r.id).sort()).toEqual(['a','ignored','water']);
+ } finally { (await openDB()).close(); }
 });

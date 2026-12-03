@@ -34,7 +34,7 @@ export function pickVoiceHydrationTargets(
     hasVoice: (id: number) => boolean,
     checkedEmpty: ReadonlySet<number>,
 ): Message[] {
-    return messages.filter(m => m.id && m.type === 'text' && m.role !== 'user' && !hasVoice(m.id) && !checkedEmpty.has(m.id));
+    return messages.filter(m => m.id && m.type === 'text' && (m.role !== 'user' || m.metadata?.userVoice === 'recorded') && !hasVoice(m.id) && !checkedEmpty.has(m.id));
 }
 
 /**

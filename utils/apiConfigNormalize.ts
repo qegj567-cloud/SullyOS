@@ -1,4 +1,4 @@
-import type { APIConfig, ApiPreset, DialogueApiConfig, VisionApiConfig } from '../types';
+import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DialogueApiConfig, VisionApiConfig } from '../types';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 
 // Clipboard contents can carry zero-width characters that String.trim() does not
@@ -69,8 +69,19 @@ function normalizeVisionSlot(visionApi: VisionApiConfig): VisionApiConfig {
   };
 }
 
+const videoIds = ['doubao', 'minimax', 'minimax-overseas', 'zhipu', 'custom'] as const;
+// Never restore retired external-upload addresses or tokens from imported profiles.
+function normalizeVideo(video: CompanionVideoApiConfig): CompanionVideoApiConfig {
+  const provider = videoIds.find(id => id === video.provider);
+  return { ...(video.preferSharedMiniMax === true ? { preferSharedMiniMax: true } : {}),
+    ...(provider ? { provider } : {}), baseUrl: normalizeApiBaseUrl(video.baseUrl),
+    apiKey: normalizeApiCredential(video.apiKey), model: normalizeApiModel(video.model) };
+}
+
 export function normalizeApiConfig(config: APIConfig): APIConfig {
   const visionApi = config.visionApi;
+  const videoApi = config.companionVideoApi;
+  const stt = config.companionStt;
   const emotionApi = normalizeOptionalDialogueSlot(config.emotionApi);
   const thinkingTranslationApi = normalizeOptionalDialogueSlot(config.thinkingTranslationApi);
   const meta = normalizePresetMeta(config);
@@ -79,6 +90,21 @@ export function normalizeApiConfig(config: APIConfig): APIConfig {
     baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(config.baseUrl), config.apiType),
     apiKey: normalizeApiCredential(config.apiKey),
     model: normalizeApiModel(config.model),
+    ...(stt ? { companionStt: {
+      provider: stt.provider === 'doubao' ? 'doubao' as const : 'browser' as const,
+      apiKey: normalizeApiCredential(stt.apiKey),
+      resourceId: stt.resourceId === 'volc.seedasr.sauc.concurrent' ? 'volc.seedasr.sauc.concurrent' as const : 'volc.seedasr.sauc.duration' as const,
+    } } : {}),
+    companionDialogueApi: normalizeOptionalDialogueSlot(config.companionDialogueApi),
+    companionQuickApi: normalizeOptionalDialogueSlot(config.companionQuickApi),
+    companionVideoProvider: videoIds.find(id => id === config.companionVideoProvider),
+    companionTtsProvider: ['elevenlabs', 'minimax', 'fishaudio'].includes(config.companionTtsProvider ?? '') ? config.companionTtsProvider : undefined,
+    companionSttProvider: ['settings', 'browser', 'doubao', 'elevenlabs', 'minimax', 'fishaudio'].includes(config.companionSttProvider ?? '') ? config.companionSttProvider : undefined,
+    ...(videoApi ? { companionVideoApi: normalizeVideo(videoApi) } : {}),
+    ...(config.companionVideoProfiles ? { companionVideoProfiles: Object.fromEntries(videoIds.flatMap(id => {
+      const profile = config.companionVideoProfiles?.[id];
+      return profile ? [[id, normalizeVideo({ ...profile, provider: id })]] : [];
+    })) } : {}),
     presetId: meta.presetId,
     presetFp: meta.presetFp,
     emotionApi,

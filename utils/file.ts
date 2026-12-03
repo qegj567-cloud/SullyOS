@@ -94,12 +94,12 @@ export const processImage = (file: File, options?: { maxWidth?: number, quality?
  * 场景（壁纸、小屋等，见 utils/blobRef.ts）使用，省掉一次 base64 编码 + 常驻内存。
  * GIF / skipCompression 直接返回原文件（File 本身即 Blob，不经 Canvas 重绘）。
  */
-export const processImageToBlob = async (file: Blob, options?: { maxWidth?: number, quality?: number, forceJpeg?: boolean, skipCompression?: boolean, outputType?: 'image/webp' }): Promise<Blob> => {
+export const processImageToBlob = async (file: Blob, options?: { maxWidth?: number, quality?: number, forceJpeg?: boolean, flattenGif?: boolean, skipCompression?: boolean, outputType?: 'image/webp' }): Promise<Blob> => {
     if (!file.type.startsWith('image/')) throw new Error('请上传图片文件');
     if (options?.skipCompression) return file;
     if (file.type === 'image/gif') {
         if (file.size > 50 * 1024 * 1024) throw new Error('GIF 图片过大(>50MB)，可能导致应用崩溃');
-        return file;
+        if (!options?.flattenGif) return file;
     }
     const url = URL.createObjectURL(file);
     try {

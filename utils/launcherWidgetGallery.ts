@@ -136,11 +136,16 @@ export function launcherCellMetrics(
     return { cellW, cellH, colGap, rowGap };
 }
 
-/** 一个 w×h 的组件在桌面上实际占的像素宽高（含中间的格子间距）。 */
-export const widgetPreviewBox = ({ w, h }: WidgetSize, m: LauncherCellMetrics): { width: number; height: number } => ({
-    width: w * m.cellW + (w - 1) * m.colGap,
-    height: h * m.cellH + (h - 1) * m.rowGap,
-});
+/**
+ * 一个 w×h 的组件在桌面上卡面的像素宽高。占格是 w 列 × h 行（含中间的格子间距），卡面在占格里按 w:h 定比、
+ * 取放得下的最大尺寸，和 Launcher.tsx 里 `.launcher-widget-face` 的算法一致。
+ */
+export const widgetPreviewBox = ({ w, h }: WidgetSize, m: LauncherCellMetrics): { width: number; height: number } => {
+    const slotW = w * m.cellW + (w - 1) * m.colGap;
+    const slotH = h * m.cellH + (h - 1) * m.rowGap;
+    const ratio = w / h;
+    return { width: Math.min(slotW, slotH * ratio), height: Math.min(slotH, slotW / ratio) };
+};
 
 /** 放进 maxWidth × maxHeight 要缩多少；放得下就不放大（1）。 */
 export function fitScale(box: { width: number; height: number }, maxWidth: number, maxHeight: number): number {

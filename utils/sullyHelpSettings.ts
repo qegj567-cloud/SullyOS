@@ -1,4 +1,10 @@
+import { DB } from './db';
 import { Capacitor } from '@capacitor/core';
+import { companionSpeechProvider } from './companion/setup';
+import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
+import { normalizePlacement } from './callRolePlacement';
+import { resolveTtsProvider } from './ttsProvider';
+import { getSttProviderLabel, resolveSttProvider } from './speechToText';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
 import type { CharacterProfile, OSTheme } from '../types';
@@ -13,6 +19,7 @@ import { llmApiType } from './llmEndpoint';
 import { resolveMemoryPalaceWaterline } from './memoryPalace/waterline';
 import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
 import { isAmsg2GloballyEnabled } from './amsgGlobalGate';
+import { domesticMiniMaxVideoKey, videoNeedsOwnEndpoint, isCompanionArkPlan, resolveCompanionVideoApi, selectedVideoProvider, videoProfile } from './companion/videoProviders';
 import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
 import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
@@ -40,6 +47,10 @@ function launcherWidgetSummary(theme: OSTheme) {
     return {
         当前桌面皮肤有组件库: !SKINS_WITHOUT_WIDGETS.includes(theme.skin ?? 'default'),
         从组件库加的组件数: instances.filter(id => id.includes('#')).length,
+        指定了纪念日的组件数: instances.filter(id => id.split('#')[0] === 'widget:anniversary' && theme.launcherWidgetInstances?.[id]?.config?.anniversaryId).length,
+        置顶纪念日的分册数: Object.keys(theme.timeContractPinnedCovers || {}).length,
+        经典半透明纪念日小卡数: instances.filter(id=>id.split('#')[0] === 'widget:anniversary' && theme.launcherWidgetInstances?.[id]?.config?.style === 'classic').length,
+        已限制范围的月历数: instances.filter(id=>id.split('#')[0] === 'widget:calendar' && theme.launcherWidgetInstances?.[id]?.config?.scope).length,
         自制模板数: Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0,
         写了组件样式: typeof theme.launcherWidgetCss === 'string' && !!theme.launcherWidgetCss.trim(),
         移除了的默认组件: removed.length ? removed : '无',
@@ -65,8 +76,12 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
     const input = loadChatInputPreferences();
+    const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
+    const profile = videoProfile(apiConfig, selectedVideoProvider(apiConfig));
+    const videoApi = resolveCompanionVideoApi(profile, domesticMiniMaxVideoKey(apiConfig), apiConfig.minimaxRegion === 'overseas' ? apiConfig.minimaxApiKey : undefined) ?? profile;
+    const speech = companionSpeechProvider(apiConfig);
     const thinking = char && getThinkingChainSettings(char, os.userProfile);
     const mode = char && resolveContextRangeMode(char);
     let translated: boolean | null = null;
@@ -79,9 +94,28 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const appLockSettings = readAppLockSettings();
     return {
         当前平台: platform,
+        生活记录设置: lifeSettings === undefined ? '未能读取' : {
+            主题: lifeSettings?.uiTheme || '默认', 收起的内置便签: lifeSettings?.hiddenModules || [],
+            自定义便签数: lifeSettings?.customTrackers?.length || 0,
+        },
         悬浮球设置入口: readFloatingSettingsUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
+        角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
+        电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
+        同行: {
+            保持亮屏: apiConfig.companionKeepAwake !== false,
+            暂离时继续同行: apiConfig.companionContinueAway !== false,
+            接话模型: apiConfig.companionQuickApi?.model || '跟随正式回复',
+            即时接话: apiConfig.companionQuickReply === true,
+            插话打断: apiConfig.companionBargeIn !== false,
+            语音识别: speech === 'browser' ? '浏览器' : getSttProviderLabel(speech),
+            对话模型: apiConfig.companionDialogueApi?.model || '沿用聊天',
+            发声平台: apiConfig.companionTtsProvider || '沿用设置',
+            语音密钥已填: !!apiConfig.companionStt?.apiKey?.trim(),
+            视频配置: videoApi && videoNeedsOwnEndpoint(videoApi.baseUrl) ? '需自配跨域地址，仅本机预览' : videoApi ? endpointFields(videoApi) : '未配置',
+            视频计费入口: isCompanionArkPlan(videoApi?.baseUrl || '') ? '已购 Agent Plan' : '普通或自定义 API',
+        },
         私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
@@ -115,12 +149,22 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             },
         } : '未能读取',
         指定角色设置: char ? {
+            生活记录总开关: char.lifeRecordEnabled === true,
+            待办分项开关: char.lifeRecordTodoEnabled !== false,
+            生活记录分项开关: {
+                饮食: char.lifeRecordDietEnabled !== false, 饮水: char.lifeRecordWaterEnabled !== false,
+                睡眠: char.lifeRecordSleepEnabled !== false, 锻炼: char.lifeRecordExerciseEnabled !== false,
+                生理期: char.lifeRecordPeriodEnabled !== false, 药盒: char.lifeRecordMedEnabled !== false,
+                记账: char.lifeRecordExpenseEnabled !== false, 自定义: char.lifeRecordCustomEnabled !== false,
+            },
             对话来源: char.dialogueApi ? '角色独立 API' : '跟随全局',
             对话配置: { ...endpointFields(chatApi), 接口: llmApiType(chatApi), 流式: !!chatApi.stream, 输出上限: dialogueMaxTokens(chatApi) },
             记忆宫殿: !!char.memoryPalaceEnabled, 全自动记忆开关: !!char.autoArchiveEnabled,
             原文范围: mode === 'adaptive' ? '自适应' : '手动', 手动条数: mode === 'manual' ? clampManualContextLimit(char.contextLimit) : undefined,
             整理节奏: resolveMemoryPalaceWaterline(char.memoryPalaceWaterline), 小眼睛开启月份数: char.activeMemoryMonths?.length ?? 0,
             允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
+            通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
+            角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
             停用的挂载世界书数: char.mountedWorldbooks?.filter(book => book.disable || book.bookDisabled).length ?? 0,
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,

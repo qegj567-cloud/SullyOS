@@ -14,7 +14,7 @@ import './SupportSafeDialog.css';
 
 type NoticeActions = { onDone: () => void; onVisit: () => void };
 
-function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, additionalPages = [], onDone, onVisit, onRead = onDone, secondary, support = false }: NoticeActions & {
+export function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, additionalPages = [], onDone, onVisit, onRead = onDone, secondary, support = false }: NoticeActions & {
     noticeKey: string; title: string; eyebrow: string; visitLabel: string; children: React.ReactNode; support?: boolean;
     additionalPages?: { title: string; body: React.ReactNode }[];
     onRead?: () => void;

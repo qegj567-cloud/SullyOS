@@ -29,6 +29,7 @@ export const APP_SHORTCUT_ENTRIES: Partial<Record<AppID, Entry[]>> = {
   [AppID.Songwriting]: pages(['shelf', '乐谱', 'resources'], ['create', '新建乐谱', 'characters']),
   [AppID.Appearance]: pages(['theme', '系统主题'], ['icons', '应用图标'], ['presets', '外观预设'], ['sharing', '外观装扮']),
   [AppID.Bank]: pages(['game', '存钱小屋'], ['manage', '收支管理'], ['report', '统计报告']),
+  [AppID.LifeRecord]: pages(['overview', '速记总览'], ['diet', '饮食'], ['exercise', '锻炼与跟练'], ['todo', '个人待办'], ['water', '饮水'], ['sleep', '睡眠'], ['period', '生理期'], ['med', '药盒'], ['expense', '记账']),
   [AppID.Social]: pages(['home', '动态首页'], ['me', '我的主页']),
   [AppID.Schedule]: pages(['quest', '任务契约'], ['server_events', '纪念日']),
   [AppID.VRWorld]: pages(['world', '世界大厅'], ['library', '图书馆'], ['music', '听歌房'], ['guestbook', '留言簿'], ['gym', '娱乐室'], ['postoffice', '邮局'], ['theater', '剧院'], ['signal', '信号坠落处'], ['sar', 'SAR 活动空间'], ['settings', '接入设置'], ['api', 'API 设置']).filter(entry => (entry.id !== 'postoffice' || packageHas('postOffice')) && (entry.id !== 'signal' || packageHas('signalPoetry'))),

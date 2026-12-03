@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOS } from '../../../context/OSContext';
 import { ScheduleHomeWidget, ScheduleFullscreenViewer } from '../../schedule/ScheduleHomeWidget';
+import { CONTRACT_APPOINTMENTS_CHANGED } from '../../../utils/contractAppointments';
 import { getDailyScheduleForChar } from '../../../utils/dailySchedule';
 import { useLocalDateKey } from '../../../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../../../utils/timezone';
@@ -33,7 +34,14 @@ export const ScheduleWidget = ({ config, editing }: LauncherWidgetProps) => {
 
     useEffect(() => {
         if (!scheduleChar || !isDataLoaded) return;
-        getDailyScheduleForChar(scheduleChar).then(s => setScheduleData(s)).catch(() => {});
+        let readVersion = 0;
+        const load = () => {
+            const version = ++readVersion;
+            void getDailyScheduleForChar(scheduleChar).then(s => { if (readVersion === version) setScheduleData(s); }).catch(() => {});
+        };
+        load();
+        window.addEventListener(CONTRACT_APPOINTMENTS_CHANGED, load);
+        return () => { readVersion++; window.removeEventListener(CONTRACT_APPOINTMENTS_CHANGED, load); };
     }, [scheduleChar, isDataLoaded, scheduleDateKey]);
 
     return (

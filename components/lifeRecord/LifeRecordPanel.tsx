@@ -1,73 +1,100 @@
-
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    AppID,
+    BankTransaction,
+    CustomLifeTracker,
+    LifeRecord,
+    LifeRecordModule,
+    LifeRecordSettings,
+    LifeRecordThemeId,
+    MedPlan,
+    Task,
+    WorkoutRoutine,
+} from '../../types';
 import { useOS } from '../../context/OSContext';
 import { DB } from '../../utils/db';
 import { isExpense, ledgerTotals, parseLedgerAmount } from '../../utils/bankLedger';
-import { BankTransaction, LifeRecord, LifeRecordModule, LifeRecordSettings, MedPlan } from '../../types';
 import {
-    DEFAULT_CYCLE_LENGTH, DEFAULT_PERIOD_LENGTH, computePeriodStatus, getPeriodIntervals,
-    isMedPlanDueToday, lifeAddDays, medFreqLabel, weekStartOf,
+    DEFAULT_CYCLE_LENGTH,
+    computePeriodStatus,
+    isLifeRecordOn,
+    isMedPlanDueToday,
+    lifeAddDays,
+    medFreqLabel,
+    weekStartOf,
 } from '../../utils/lifeRecords';
+import { DIET_METRIC_DEFS, normalizeVisibleDietMetrics, type ParsedBandSummary } from '../../utils/lifeAiParser';
+import { getMoveThumbs } from '../../utils/videoRoutineExtractor';
+import { isPersonalTodo, notifyTimeContractChanged, todoCoversDate } from '../../utils/timeContract';
+import { isRecordableLifeDate } from '../../utils/localDate';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
+import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
 import { markAmsgStateDirtyForAll } from '../../utils/amsgStateSync';
-import { formatMoney, sumMoney } from '../../utils/format';
+import { formatMoney } from '../../utils/format';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { deleteBlobRefIfUnreferenced } from '../../utils/blobRef';
+import { trackDiaryEvent } from '../../utils/analytics';
+import PersonalTodoModule from './PersonalTodoModule';
+import UnifiedLifeCalendar from './UnifiedLifeCalendar';
+import DietModuleCard from './DietModuleCard';
+import WorkoutRoutineStudio from './WorkoutRoutineStudio';
+import RoutineIntervalPlayer from './RoutineIntervalPlayer';
+import { HydrationPanel, SleepPanel } from './HydrationSleepSection';
+import BandScreenshotImportSheet from './BandScreenshotImportSheet';
+import { AddCustomTabModal, CustomTrackerSheet } from './CustomTrackersPanel';
+import {
+    BotanicalSprig,
+    CenteredEditorialHead,
+    FourPointStar,
+    LifeIcons,
+    OrnateFanCard,
+    OrnateSectionTitle,
+    OrnateTicketPlaque,
+    WaxSealStamp,
+} from './OrnatePrimitives';
 
-/**
- * 档案 App「生活记录」面板 —— 复古优雅浅色系，但四个模块各有独立版式：
- *  - 生理期（CYCLE）  ：柔圆卡 + 状态徽章 + 可展开小日历（点日期可补记/清除，含排卵期预测）
- *  - 药盒（PHARMACY） ：药签脊条卡 —— 长期闹钟式计划（每天/隔N天；长期 vs 短期疗程），每天只列"今日待服"
- *  - 记账（LEDGER）   ：账簿双栏线 + 右对齐衬线数字（与银行同一本账）
- *  - 锻炼（TRAINING） ：车票虚线框 —— 每周规划（目标次数 + 文字计划，注入给角色监督执行）+ 打卡
- *
- * 长按模块页签 →「是否不需要这个功能？」→ 全局隐藏（前端不显示 + 断掉对所有角色的注入与代记）。
- */
+type BuiltinModule = Exclude<LifeRecordModule, 'custom'>;
+type BinderTab = 'overview' | BuiltinModule | `custom:${string}`;
 
-const SERIF = "'Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',Georgia,serif";
-const INK = '#4a4039';
-const FADE = '#8b8378';
-const FAINT = '#b3aca1';
-
-interface ModuleTheme {
-    cn: string;           // 页签中文名（直白命名）
-    en: string;
-    accent: string;
-    deep: string;
-    soft: string;
-    paper: string;
-    icon: React.ReactNode;
+interface ModuleMeta {
+    cn: string;
+    icon: (color?: string) => React.ReactNode;
 }
 
-const iconStroke = (accent: string): React.SVGProps<SVGSVGElement> => ({
-    viewBox: '0 0 24 24', fill: 'none', stroke: accent, strokeWidth: 1.6,
-    strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const,
-    width: 17, height: 17,
-});
-
-const THEMES: Record<LifeRecordModule, ModuleTheme> = {
-    period: {
-        cn: '生理期', en: 'CYCLE', accent: '#a34a5e', deep: '#7d3646', soft: '#e7c3ca',
-        paper: 'linear-gradient(160deg,#fdf8f6 0%,#faeef0 100%)',
-        icon: <svg {...iconStroke('#a34a5e')}><circle cx="12" cy="12" r="8.2" /><path d="M12 7.5v4.5l3 2" /></svg>,
-    },
-    med: {
-        cn: '药盒', en: 'PHARMACY', accent: '#3e7c6f', deep: '#2e5f55', soft: '#bfdcd3',
-        paper: 'linear-gradient(160deg,#f7fbf8 0%,#eaf4ef 100%)',
-        icon: <svg {...iconStroke('#3e7c6f')}><path d="M9.5 3h5M10 3v4.2L5.8 14a4.6 4.6 0 0 0 4 7h4.4a4.6 4.6 0 0 0 4-7L14 7.2V3M7.5 15.5h9" /></svg>,
-    },
-    expense: {
-        cn: '记账', en: 'LEDGER', accent: '#9a7433', deep: '#775724', soft: '#e2d0a8',
-        paper: 'linear-gradient(160deg,#fdfaf2 0%,#f8f1de 100%)',
-        icon: <svg {...iconStroke('#9a7433')}><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5v15A1.5 1.5 0 0 1 17.5 21h-11A1.5 1.5 0 0 1 5 19.5v-15ZM9 3v18M12.5 8h3.5M12.5 12h3.5" /></svg>,
-    },
-    exercise: {
-        cn: '锻炼', en: 'TRAINING', accent: '#5d7345', deep: '#465936', soft: '#ccd8b6',
-        paper: 'linear-gradient(160deg,#f9fbf3 0%,#eef4e2 100%)',
-        icon: <svg {...iconStroke('#5d7345')}><path d="M7 8v8M4.5 10v4M17 8v8M19.5 10v4M7 12h10" /></svg>,
-    },
+const MODULE_META: Record<BuiltinModule, ModuleMeta> = {
+    diet: { cn: '饮食', icon: LifeIcons.diet },
+    exercise: { cn: '锻炼', icon: LifeIcons.exercise },
+    todo: { cn: '待办', icon: LifeIcons.todo },
+    water: { cn: '饮水', icon: LifeIcons.water },
+    sleep: { cn: '睡眠', icon: LifeIcons.sleep },
+    period: { cn: '生理期', icon: LifeIcons.period },
+    med: { cn: '药盒', icon: LifeIcons.med },
+    expense: { cn: '记账', icon: LifeIcons.expense },
 };
 
-const MODULE_ORDER: LifeRecordModule[] = ['period', 'med', 'expense', 'exercise'];
+const BUILTIN_ORDER: BuiltinModule[] = [
+    'diet',
+    'exercise',
+    'todo',
+    'water',
+    'sleep',
+    'period',
+    'med',
+    'expense',
+];
+
+const VALID_THEMES = new Set<string>([
+    'mizuiro',
+    'lilac',
+    'sakura',
+    'mint',
+    'peach',
+    'butter',
+    'starlight',
+    'ios',
+]);
+const normalizeTheme = (raw?: string): LifeRecordThemeId =>
+    (raw && VALID_THEMES.has(raw) ? raw : 'mizuiro') as LifeRecordThemeId;
 
 const fmtCN = (s: string): string => {
     const p = (s || '').split('-');
@@ -80,197 +107,157 @@ const fmtMD = (s: string): string => {
 
 const newId = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
 
-// ─── 装饰组件：每个模块一种画框，拉开版式差异 ───
-
-/** 生理期：柔圆无角饰，顶部一道弧形渐晕 */
-const SoftCard: React.FC<{ theme: ModuleTheme; children: React.ReactNode; className?: string }> = ({ theme, children, className }) => (
-    <div className={`relative overflow-hidden rounded-[22px] p-[18px] ${className || ''}`}
-        style={{ background: theme.paper, border: `1px solid ${theme.soft}`, boxShadow: `0 14px 30px -20px ${theme.accent}66` }}>
-        <div aria-hidden className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-[130%] h-20 rounded-[100%]"
-            style={{ background: `radial-gradient(ellipse at center, ${theme.accent}14 0%, transparent 70%)` }} />
-        {children}
-    </div>
-);
-
-/** 药盒：左侧药签脊条 */
-const LabelCard: React.FC<{ theme: ModuleTheme; children: React.ReactNode; className?: string }> = ({ theme, children, className }) => (
-    <div className={`relative rounded-[6px] p-[18px] pl-[22px] ${className || ''}`}
-        style={{ background: theme.paper, border: `1px solid ${theme.soft}`, boxShadow: `0 10px 24px -18px ${theme.accent}66` }}>
-        <span aria-hidden className="absolute left-0 top-3 bottom-3 w-[5px] rounded-r"
-            style={{ background: `linear-gradient(${theme.accent}, ${theme.soft})`, opacity: 0.75 }} />
-        {children}
-    </div>
-);
-
-/** 记账：账簿式上下双细线 */
-const LedgerCard: React.FC<{ theme: ModuleTheme; children: React.ReactNode; className?: string }> = ({ theme, children, className }) => (
-    <div className={`relative p-[18px] ${className || ''}`}
-        style={{
-            background: theme.paper,
-            borderTop: `2.5px double ${theme.accent}88`,
-            borderBottom: `2.5px double ${theme.accent}88`,
-            borderLeft: `1px solid ${theme.soft}`,
-            borderRight: `1px solid ${theme.soft}`,
-            boxShadow: `0 10px 24px -18px ${theme.accent}66`,
-        }}>
-        {children}
-    </div>
-);
-
-/** 锻炼：车票虚线框 + 两侧半圆缺口 */
-const TicketCard: React.FC<{ theme: ModuleTheme; children: React.ReactNode; className?: string }> = ({ theme, children, className }) => (
-    <div className={`relative rounded-[10px] p-[3px] ${className || ''}`} style={{ background: `${theme.soft}55` }}>
-        <span aria-hidden className="absolute left-[-6px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full" style={{ background: '#f6f3ec' }} />
-        <span aria-hidden className="absolute right-[-6px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full" style={{ background: '#f6f3ec' }} />
-        <div className="rounded-[8px] p-[15px]" style={{ background: theme.paper, border: `1.5px dashed ${theme.accent}66` }}>
-            {children}
-        </div>
-    </div>
-);
-
-const SectionHead: React.FC<{ theme: ModuleTheme; cn: string; en?: string }> = ({ theme, cn, en }) => (
-    <div className="mb-3.5">
-        {en && (
-            <div className="text-center text-[8px] font-semibold mb-0.5"
-                style={{ color: theme.accent, opacity: 0.55, letterSpacing: '0.4em', textIndent: '0.4em' }}>
-                {en}
-            </div>
-        )}
-        <div className="flex items-center gap-3">
-            <span className="flex-1 h-px" style={{ background: `linear-gradient(to right, transparent, ${theme.soft})` }} />
-            <span className="text-[13px] font-bold" style={{ fontFamily: SERIF, color: INK }}>{cn}</span>
-            <span className="flex-1 h-px" style={{ background: `linear-gradient(to left, transparent, ${theme.soft})` }} />
-        </div>
-    </div>
-);
-
-const RecordDateBar: React.FC<{
-    theme: ModuleTheme;
-    date: string;
-    today: string;
-    onChange: (date: string) => void;
-}> = ({ theme, date, today, onChange }) => {
-    const isToday = date === today;
-    const isYesterday = date === lifeAddDays(today, -1);
-    const label = isToday ? '今天' : isYesterday ? '昨天' : fmtCN(date);
-    return (
-        <div className="rounded-[10px] px-3.5 py-3"
-            style={{ background: theme.paper, border: `1px solid ${theme.soft}`, boxShadow: `0 8px 20px -18px ${theme.accent}66` }}>
-            <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                    <div className="text-[8px] font-semibold mb-0.5" style={{ color: theme.accent, letterSpacing: '0.28em' }}>记录日期</div>
-                    <div className="text-[12px] font-bold" style={{ color: INK, fontFamily: SERIF }}>
-                        {label}{!isToday && <span className="text-[9px] font-normal ml-1.5" style={{ color: theme.accent }}>补记模式</span>}
-                    </div>
-                </div>
-                <button type="button" aria-label="前一天" onClick={() => onChange(lifeAddDays(date, -1))}
-                    className="w-7 h-7 rounded-full text-[15px] active:scale-90 transition-transform"
-                    style={{ color: theme.accent, border: `1px solid ${theme.soft}`, background: '#ffffff88' }}>‹</button>
-                <input
-                    type="date"
-                    value={date}
-                    max={today}
-                    onChange={(event) => {
-                        const next = event.target.value;
-                        if (next) onChange(next > today ? today : next);
-                    }}
-                    className="min-w-0 w-[118px] bg-white/70 rounded-[6px] px-2 py-1.5 text-[10px] outline-none"
-                    style={{ color: INK, border: `1px solid ${theme.soft}`, fontFamily: SERIF }}
-                />
-                <button type="button" aria-label="后一天" disabled={isToday}
-                    onClick={() => onChange(lifeAddDays(date, 1) > today ? today : lifeAddDays(date, 1))}
-                    className="w-7 h-7 rounded-full text-[15px] active:scale-90 transition-transform disabled:opacity-25"
-                    style={{ color: theme.accent, border: `1px solid ${theme.soft}`, background: '#ffffff88' }}>›</button>
-            </div>
-            {!isToday && (
-                <div className="flex items-center justify-between gap-2 mt-2 pt-2" style={{ borderTop: `1px dashed ${theme.soft}` }}>
-                    <span className="text-[9px]" style={{ color: FADE, fontFamily: SERIF }}>新增内容会记到 {fmtCN(date)}</span>
-                    <button type="button" onClick={() => onChange(today)}
-                        className="text-[9px] font-bold px-2.5 py-1 rounded-full active:scale-95 transition-transform"
-                        style={{ color: theme.deep, background: `${theme.accent}12`, border: `1px solid ${theme.accent}44`, fontFamily: SERIF }}>
-                        回到今天
-                    </button>
-                </div>
-            )}
-        </div>
-    );
-};
-
-const inkInputCls = 'bg-transparent border-0 outline-none text-xs px-1 py-1.5 transition-colors placeholder:text-slate-300';
-const inkInputStyle = (theme: ModuleTheme): React.CSSProperties => ({
-    borderBottom: `1px solid ${theme.soft}`, fontFamily: SERIF, color: INK, borderRadius: 0,
-});
-
-const useLongPress = (onLongPress: () => void, ms = 600) => {
+const useLongPress = (onLongPress: () => void, ms = 700) => {
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const origin = useRef({ x: 0, y: 0 });
-    const clear = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+    const cleanupRef = useRef<(() => void) | null>(null);
+    const clear = () => {
+        if (timer.current) {
+            clearTimeout(timer.current);
+            timer.current = null;
+        }
+        if (cleanupRef.current) {
+            cleanupRef.current();
+            cleanupRef.current = null;
+        }
+    };
     useEffect(() => clear, []);
     return {
-        onPointerDown: (e: React.PointerEvent) => {
-            origin.current = { x: e.clientX, y: e.clientY };
+        onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const el = e.currentTarget;
             clear();
-            timer.current = setTimeout(onLongPress, ms);
-        },
-        onPointerMove: (e: React.PointerEvent) => {
-            if (Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > 12) clear();
+
+            const stripEl = el.closest('.lf-drag-strip');
+            const onWinMove = (ev: MouseEvent | PointerEvent) => {
+                if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5 || el.closest('[data-dragging="true"]')) {
+                    clear();
+                }
+            };
+            const onWinEnd = () => clear();
+
+            window.addEventListener('pointermove', onWinMove, { passive: true });
+            window.addEventListener('mousemove', onWinMove, { passive: true });
+            window.addEventListener('pointerup', onWinEnd);
+            window.addEventListener('mouseup', onWinEnd);
+            window.addEventListener('wheel', onWinEnd, { passive: true });
+            stripEl?.addEventListener('scroll', onWinEnd, { passive: true });
+            cleanupRef.current = () => {
+                window.removeEventListener('pointermove', onWinMove);
+                window.removeEventListener('mousemove', onWinMove);
+                window.removeEventListener('pointerup', onWinEnd);
+                window.removeEventListener('mouseup', onWinEnd);
+                window.removeEventListener('wheel', onWinEnd);
+                stripEl?.removeEventListener('scroll', onWinEnd);
+            };
+
+            timer.current = setTimeout(() => {
+                if (el.closest('[data-dragging="true"]')) {
+                    clear();
+                    return;
+                }
+                clear();
+                onLongPress();
+            }, ms);
         },
         onPointerUp: clear,
-        onPointerLeave: clear,
         onPointerCancel: clear,
         onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     };
 };
 
-const ModuleTab: React.FC<{
-    module: LifeRecordModule;
+const DieCutBinderTab: React.FC<{
+    label: string;
+    icon?: React.ReactNode;
     active: boolean;
     onSelect: () => void;
-    onRequestHide: () => void;
-}> = ({ module, active, onSelect, onRequestHide }) => {
-    const theme = THEMES[module];
-    const longPress = useLongPress(onRequestHide);
+    onLongPress?: () => void;
+}> = ({ label, icon, active, onSelect, onLongPress }) => {
+    const lp = useLongPress(() => { onLongPress?.(); });
     return (
         <button
-            {...longPress}
+            type="button"
+            {...(onLongPress ? lp : {})}
             onClick={onSelect}
-            className="flex-1 select-none touch-manipulation flex flex-col items-center gap-1 pt-2.5 pb-2 rounded-[4px] transition-all active:scale-[0.97]"
-            style={active ? {
-                background: theme.paper,
-                border: `1px solid ${theme.soft}`,
-                boxShadow: `0 8px 18px -12px ${theme.accent}66, inset 0 0 0 1px #ffffffa0`,
-            } : {
-                background: 'transparent',
-                border: '1px solid transparent',
-                opacity: 0.55,
-            }}
+            aria-pressed={active}
+            data-active={active ? 'true' : 'false'}
+            className="lf-binder-tab select-none touch-manipulation"
         >
-            {theme.icon}
-            <span className="text-[11px] font-bold leading-none" style={{ fontFamily: SERIF, color: active ? theme.accent : FADE }}>
-                {theme.cn}
-            </span>
-            <span className="text-[7px] font-semibold leading-none" style={{ letterSpacing: '0.2em', textIndent: '0.2em', color: active ? theme.accent : FAINT, opacity: 0.7 }}>
-                {theme.en}
-            </span>
-            <span aria-hidden className="h-[2px] w-5 rounded-full mt-0.5"
-                style={{ background: active ? theme.accent : 'transparent', opacity: 0.65 }} />
+            {icon}
+            <span>{label}</span>
         </button>
     );
 };
 
-// ─── 主面板 ───
+export interface LifeRecordPanelProps {
+    todoLaunch?: number;
+    launchModule?: 'overview' | LifeRecordModule | null;
+    externalBandTrigger?: number;
+    onFutureDayChange?: (future: boolean) => void;
+    onHiddenCountChange?: (count: number, openRestore: () => void) => void;
+    onThemeSync?: (theme: LifeRecordThemeId, applyTheme: (next: LifeRecordThemeId) => void) => void;
+}
 
-const LifeRecordPanel: React.FC = () => {
-    const { addToast, characters, userProfile, groups, realtimeConfig } = useOS();
+const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
+    todoLaunch,
+    launchModule,
+    externalBandTrigger,
+    onFutureDayChange,
+    onHiddenCountChange,
+    onThemeSync,
+}) => {
+    const { addToast, characters, userProfile, groups, realtimeConfig, apiConfig, openApp } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const [tab, setTab] = useState<LifeRecordModule>('period');
+    const { dragScrollProps: binderDragProps } = useHorizontalDragScroll<HTMLDivElement>();
+
+    const [tab, setTab] = useState<BinderTab>('overview');
     const [records, setRecords] = useState<LifeRecord[]>([]);
     const [plans, setPlans] = useState<MedPlan[]>([]);
     const [settings, setSettings] = useState<LifeRecordSettings | null>(null);
     const [txs, setTxs] = useState<BankTransaction[]>([]);
+    const [tasks, setTasks] = useState<Task[]>([]);
+    const [routines, setRoutines] = useState<WorkoutRoutine[]>([]);
     const [loaded, setLoaded] = useState(false);
-    const [hideCandidate, setHideCandidate] = useState<LifeRecordModule | null>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
+
+    const [shortcutTodo, setShortcutTodo] = useState(false);
+    const [hideCandidate, setHideCandidate] = useState<BuiltinModule | null>(null);
     const [showRestore, setShowRestore] = useState(false);
+    const [showBandSheet, setShowBandSheet] = useState(false);
+    const [showAddCustomModal, setShowAddCustomModal] = useState(false);
+    const [showHeroPicker, setShowHeroPicker] = useState(false);
+    const [showQuickTodoModal, setShowQuickTodoModal] = useState(false);
+    const [quickTodoText, setQuickTodoText] = useState('');
+    const [quickTodoStart, setQuickTodoStart] = useState('');
+    const [quickTodoEnd, setQuickTodoEnd] = useState('');
+    const [quickTodoSlot, setQuickTodoSlot] = useState('');
+    const [playingRoutine, setPlayingRoutine] = useState<WorkoutRoutine | null>(null);
+    const [periodBackfillDay, setPeriodBackfillDay] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (todoLaunch) {
+            setShortcutTodo(true);
+            setTab('todo');
+        }
+    }, [todoLaunch]);
+
+    useEffect(() => {
+        if (launchModule) {
+            if (launchModule === 'todo') setShortcutTodo(true);
+            if (launchModule === 'custom') {
+                const first = settings?.customTrackers?.[0];
+                if (first) setTab(`custom:${first.id}`);
+                else setShowAddCustomModal(true);
+            } else {
+                setTab(launchModule);
+            }
+        }
+    }, [launchModule]);
+
+    useEffect(() => {
+        if (externalBandTrigger) setShowBandSheet(true);
+    }, [externalBandTrigger]);
 
     const today = useLocalDateKey();
     const [recordDate, setRecordDate] = useState(today);
@@ -283,81 +270,118 @@ const LifeRecordPanel: React.FC = () => {
         ? '本月累计'
         : `${parseInt(recordDate.slice(0, 4), 10)}年${parseInt(recordDate.slice(5, 7), 10)}月累计`;
 
-    useEffect(() => {
-        setRecordDate(current => current > today ? today : current);
-    }, [today]);
-
-    /**
-     * 重新读库刷新面板。面板里每个写库点写完都调它，所以顺带在这里给主动消息 2.0 打脏：
-     * 生活记录（生理期 / 药盒 / 记账 / 锻炼）会注入给所有开了开关的角色，改完不刷云端的话，
-     * 角色到点还照着改之前那份说话（比如药已经停了还催你吃）。
-     * 首次进面板只是读，不算改动，所以 mutated 传 false。
-     */
-    const reload = async (mutated = true) => {
-        const [r, p, s, t] = await Promise.all([
-            DB.getAllLifeRecords().catch(() => [] as LifeRecord[]),
-            DB.getAllMedPlans().catch(() => [] as MedPlan[]),
-            DB.getLifeRecordSettings().catch(() => null),
-            DB.getAllTransactions().catch(() => [] as BankTransaction[]),
-        ]);
-        setRecords(r.sort((a, b) => b.timestamp - a.timestamp));
-        setPlans(p.sort((a, b) => a.time.localeCompare(b.time)));
-        setSettings(s);
-        setTxs(t.sort((a, b) => b.timestamp - a.timestamp));
-        setLoaded(true);
-        if (mutated) markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
+    const dirty = () => markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
+    const readRecords = async () => setRecords((await DB.getAllLifeRecords()).sort((a, b) => b.timestamp - a.timestamp));
+    const readPlans = async () => setPlans((await DB.getAllMedPlans()).sort((a, b) => a.time.localeCompare(b.time)));
+    const readTransactions = async () => setTxs((await DB.getAllTransactions()).sort((a, b) => b.timestamp - a.timestamp));
+    const readTasks = async () => setTasks(await DB.getAllTasks());
+    const readRoutines = async () => setRoutines(await DB.getAllWorkoutRoutines());
+    const loadDiary = () => {
+        setLoadFailed(false);
+        void Promise.all([readRecords(), readPlans(), readTransactions(), readTasks(), readRoutines(),
+            DB.getLifeRecordSettings().then(setSettings)]).then(() => setLoaded(true)).catch(() => {
+            setLoadFailed(true);
+        });
     };
-    useEffect(() => { reload(false); }, []);
+    useEffect(() => {
+        loadDiary();
+        const onTasksChanged = () => { void readTasks().catch(() => addToast('待办读取失败', 'error')); };
+        window.addEventListener('time-contract-changed', onTasksChanged);
+        return () => window.removeEventListener('time-contract-changed', onTasksChanged);
+    }, []);
+
+    const saveSettings = async (patch: Partial<LifeRecordSettings>, mutated = true) => {
+        const next = { id: 'main' as const, ...(settings || {}), ...patch };
+        await DB.saveLifeRecordSettings(next);
+        setSettings(next);
+        if (mutated) dirty();
+    };
     // 和银行 App 同一本账，金额前的货币符号也跟银行设置走
     const [currency, setCurrency] = useState('¥');
     useEffect(() => { DB.getBankState().then(b => { if (b?.config?.currencySymbol) setCurrency(b.config.currencySymbol); }).catch(() => {}); }, []);
 
-    const saveSettings = async (patch: Partial<LifeRecordSettings>) => {
-        await DB.saveLifeRecordSettings({ id: 'main', ...(settings || {}), ...patch });
-        await reload();
-    };
+    const currentTheme = normalizeTheme(settings?.uiTheme);
+    useEffect(() => {
+        if (!onThemeSync) return;
+        onThemeSync(currentTheme, (nextTheme: LifeRecordThemeId) => {
+            void saveSettings({ uiTheme: nextTheme }, false);
+        });
+    }, [currentTheme, settings, onThemeSync]);
 
     const hiddenModules = useMemo(() => settings?.hiddenModules || [], [settings]);
-    const visibleModules = useMemo(() => MODULE_ORDER.filter(m => !hiddenModules.includes(m)), [hiddenModules]);
+    const hiddenBuiltin = useMemo(
+        () => hiddenModules.filter((m): m is BuiltinModule => m !== 'custom'),
+        [hiddenModules],
+    );
+    const visibleModules = useMemo(
+        () => BUILTIN_ORDER.filter(m => !hiddenModules.includes(m) || (m === 'todo' && shortcutTodo)),
+        [hiddenModules, shortcutTodo],
+    );
+    const customTrackers = useMemo(() => settings?.customTrackers || [], [settings?.customTrackers]);
 
     useEffect(() => {
-        if (hiddenModules.includes(tab) && visibleModules.length > 0) setTab(visibleModules[0]);
-    }, [hiddenModules, tab, visibleModules]);
+        onHiddenCountChange?.(hiddenBuiltin.length, () => setShowRestore(true));
+    }, [hiddenBuiltin.length, onHiddenCountChange]);
 
-    const confirmHide = async (m: LifeRecordModule) => {
+    useEffect(() => {
+        if (tab === 'overview') return;
+        if (tab.startsWith('custom:')) {
+            const cid = tab.slice('custom:'.length);
+            if (!customTrackers.some(t => t.id === cid)) setTab('overview');
+            return;
+        }
+        if (!visibleModules.includes(tab as BuiltinModule)) {
+            setTab('overview');
+        }
+    }, [tab, visibleModules, customTrackers]);
+
+    const activeCharCount = useMemo(() => characters.filter(isLifeRecordOn).length, [characters]);
+
+    const confirmHide = async (m: BuiltinModule) => {
         const next = Array.from(new Set([...(settings?.hiddenModules || []), m]));
+        if (m === 'todo') setShortcutTodo(false);
         await saveSettings({ hiddenModules: next });
         setHideCandidate(null);
-        addToast('已隐藏，该功能不会再注入给任何角色', 'success');
+        addToast(m === 'todo' ? '已收起待办便签' : '已收起该便签，不再注入给任何角色', 'success');
     };
 
-    const restoreModule = async (m: LifeRecordModule) => {
+    const restoreModule = async (m: BuiltinModule) => {
         await saveSettings({ hiddenModules: (settings?.hiddenModules || []).filter(x => x !== m) });
-        addToast(`已恢复「${THEMES[m].cn}」`, 'success');
+        addToast(`已恢复「${MODULE_META[m].cn}」便签`, 'success');
     };
 
     const effectiveRecords = useMemo(() => records.filter(r => r.reviewStatus !== 'rejected'), [records]);
 
     const addUserRecord = async (module: LifeRecordModule, kind: string, payload: Record<string, any>, extra?: Partial<LifeRecord>) => {
+        const targetDate = extra?.date ?? recordDate;
         const rec: LifeRecord = {
             id: newId('life'),
-            module, kind, date: today, timestamp: Date.now(),
+            module,
+            kind,
+            date: targetDate,
+            timestamp: Date.now(),
             payload,
             recordedBy: 'user',
             reviewStatus: 'confirmed',
             ...extra,
         };
         await DB.saveLifeRecord(rec);
-        await reload();
+        trackDiaryEvent('记录生活条目', { module });
+        setRecords(current => [rec, ...current]);
+        dirty();
         return rec;
     };
 
     const removeRecord = async (rec: LifeRecord) => {
         const label = rec.module === 'med'
             ? (rec.payload?.name || '这条用药记录')
-            : rec.module === 'exercise'
-                ? `${fmtCN(rec.date)} · ${rec.payload?.activity || '这条锻炼记录'}`
-                : '这条记录';
+            : rec.module === 'diet'
+                ? (rec.payload?.text || '这餐饮食记录')
+                : rec.module === 'exercise'
+                    ? `${fmtCN(rec.date)} · ${rec.payload?.activity || '这条锻炼记录'}`
+                    : rec.module === 'custom'
+                        ? `${rec.payload?.name || '自定义记录'}（${rec.payload?.value ?? '已打卡'}）`
+                        : '这条记录';
         const confirmed = await requestConfirm({
             title: '删除这条记录？',
             message: `确定删除「${label}」吗？`,
@@ -367,98 +391,182 @@ const LifeRecordPanel: React.FC = () => {
         if (!confirmed) return;
         if (rec.bankTxId) await DB.deleteTransaction(rec.bankTxId).catch(() => {});
         await DB.deleteLifeRecord(rec.id);
-        await reload();
+        if (rec.photoRef) await deleteBlobRefIfUnreferenced(rec.photoRef).catch(() => {});
+        setRecords(current => current.filter(r => r.id !== rec.id));
+        if (rec.bankTxId) await readTransactions();
+        dirty();
         addToast('记录已删除', 'success');
     };
 
     const recordedByLabel = (r: LifeRecord) => r.recordedBy === 'user' ? '' : ` · ${r.recordedByName || '角色'}代记`;
 
-    // ─── 生理期 ───
-    const periodStatus = useMemo(() => computePeriodStatus(records, settings, today), [records, settings, today]);
-    const periodIntervals = useMemo(() => getPeriodIntervals(records, today), [records, today]);
-    const [calOpen, setCalOpen] = useState(false);
-    const [calMonth, setCalMonth] = useState(() => today.slice(0, 7)); // 'YYYY-MM'
-    const [daySheet, setDaySheet] = useState<string | null>(null);    // 点中的日期
-
-    const periodDaySet = useMemo(() => {
-        const set = new Set<string>();
-        periodIntervals.forEach(iv => {
-            for (let d = iv.start; d <= iv.end; d = lifeAddDays(d, 1)) set.add(d);
+    // ─── 各模块按选中日期过滤 ───
+    const futureDay = recordDate > today;
+    useEffect(() => { onFutureDayChange?.(futureDay); }, [futureDay, onFutureDayChange]);
+    const dayRecords = useMemo(() => effectiveRecords.filter(r => r.date === recordDate), [effectiveRecords, recordDate]);
+    const dayDiet = useMemo(() => dayRecords.filter(r => r.module === 'diet'), [dayRecords]);
+    const dayWater = useMemo(() => dayRecords.filter(r => r.module === 'water'), [dayRecords]);
+    const daySleep = useMemo(() => dayRecords.filter(r => r.module === 'sleep'), [dayRecords]);
+    const dayCustom = useMemo(() => dayRecords.filter(r => r.module === 'custom'), [dayRecords]);
+    const dayAllTodos = useMemo(() => {
+        const matched = tasks.filter(task => {
+            if (!isPersonalTodo(task)) return false;
+            const end = task.deadline?.slice(0, 10) || task.startDate;
+            const start = task.startDate || end;
+            if (start && end) return start <= recordDate && recordDate <= end;
+            return !task.isCompleted && recordDate === today;
         });
-        return set;
-    }, [periodIntervals]);
+        return matched.sort((a, b) => Number(a.isCompleted) - Number(b.isCompleted) || b.createdAt - a.createdAt);
+    }, [tasks, recordDate, today]);
+    const dayOpenTodoCount = useMemo(() => dayAllTodos.filter(t => !t.isCompleted).length, [dayAllTodos]);
 
-    const predictedDaySet = useMemo(() => {
-        const set = new Set<string>();
-        if (periodStatus.nextPredicted && !periodStatus.inPeriod) {
-            const span = settings?.periodLength || DEFAULT_PERIOD_LENGTH;
-            for (let i = 0; i < span; i++) set.add(lifeAddDays(periodStatus.nextPredicted, i));
-        }
-        return set;
-    }, [periodStatus, settings]);
-
-    const ovulationDaySet = useMemo(() => {
-        const set = new Set<string>();
-        if (periodStatus.ovulationStart && periodStatus.ovulationEnd) {
-            for (let d = periodStatus.ovulationStart; d <= periodStatus.ovulationEnd; d = lifeAddDays(d, 1)) set.add(d);
-        }
-        return set;
-    }, [periodStatus]);
-
-    const handlePeriodToggle = async () => {
-        if (periodStatus.inPeriod) {
-            await addUserRecord('period', 'end', {});
-            addToast('已记录：生理期结束', 'success');
-        } else {
-            await addUserRecord('period', 'start', {});
-            addToast('已记录：生理期开始', 'success');
-        }
+    const handleToggleTodoItem = async (task: Task) => {
+        const next: Task = {
+            ...task,
+            isCompleted: !task.isCompleted,
+            completedAt: task.isCompleted ? undefined : Date.now(),
+        };
+        await DB.saveTask(next, task);
+        notifyTimeContractChanged();
+        markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
+        trackDiaryEvent('保存时光契约条目', { kind: 'task', action: 'update', outcome: 'success' });
     };
 
-    /** 日历补记：把某天记为开始/结束，或清掉该天的生理期记录 */
-    const backfillPeriod = async (date: string, kind: 'start' | 'end') => {
-        await addUserRecord('period', kind, {}, { date });
-        setDaySheet(null);
-        addToast(`已补记：${fmtCN(date)} 生理期${kind === 'start' ? '开始' : '结束'}`, 'success');
+    const openQuickTodoModal = () => {
+        setQuickTodoText('');
+        setQuickTodoStart(recordDate);
+        setQuickTodoEnd(recordDate);
+        setQuickTodoSlot('');
+        setShowQuickTodoModal(true);
     };
-    const clearPeriodDay = async (date: string) => {
-        const confirmed = await requestConfirm({
-            title: '清除生理期记录？',
-            message: `确定清除 ${fmtCN(date)} 的生理期记录吗？`,
-            confirmText: '清除',
+
+    const handleQuickAddTodo = async () => {
+        const trimmed = quickTodoText.trim();
+        if (!trimmed) {
+            addToast('请先填写待办事项内容', 'error');
+            return;
+        }
+        const s = quickTodoStart || recordDate;
+        const e = quickTodoEnd || s;
+        if (s && e && s > e) {
+            addToast('开始日期不能晚于截止日期', 'error');
+            return;
+        }
+        const created: Task = {
+            id: crypto.randomUUID(),
+            title: trimmed,
+            pactKind: 'personal',
+            supervisorId: '',
+            tone: 'gentle',
+            startDate: s !== e ? s : undefined,
+            deadline: e || recordDate,
+            timeSlot: quickTodoSlot.trim() || undefined,
+            isCompleted: false,
+            createdAt: Date.now(),
+        };
+        await DB.saveTask(created);
+        setQuickTodoText('');
+        setQuickTodoSlot('');
+        setShowQuickTodoModal(false);
+        notifyTimeContractChanged();
+        markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
+        trackDiaryEvent('保存时光契约条目', { kind: 'task', action: 'create', outcome: 'success' });
+        addToast(`已记入${recordDateLabel}待办`, 'success');
+    };
+
+    // ─── 自定义便签页签动作 ───
+    const handleCreateCustomTab = async (tracker: CustomLifeTracker) => {
+        await saveSettings({ customTrackers: [...customTrackers, tracker] });
+        setTab(`custom:${tracker.id}`);
+        addToast(`已添加「${tracker.name}」便签`, 'success');
+    };
+
+    const handleLogCustomTracker = async (tracker: CustomLifeTracker, value: string | number | boolean) => {
+        const existing = dayCustom.find(r => r.payload?.trackerId === tracker.id);
+        if (existing && (tracker.kind === 'choice' || tracker.kind === 'check')) {
+            await DB.saveLifeRecord({
+                ...existing,
+                timestamp: Date.now(),
+                payload: {
+                    ...existing.payload,
+                    trackerId: tracker.id,
+                    name: tracker.name,
+                    value,
+                    ...(tracker.unit ? { unit: tracker.unit } : {}),
+                },
+            });
+            await readRecords();
+            dirty();
+            addToast(`已记入：${tracker.name} · ${value}`, 'success');
+            return;
+        }
+        await addUserRecord('custom', tracker.kind, {
+            trackerId: tracker.id,
+            name: tracker.name,
+            value,
+            ...(tracker.unit ? { unit: tracker.unit } : {}),
+        }, { date: recordDate });
+        addToast(`已记入：${tracker.name} · ${value}${tracker.unit || ''}`, 'success');
+    };
+
+    const handleDeleteCustomTrackerDef = async (tracker: CustomLifeTracker) => {
+        const ok = await requestConfirm({
+            title: `移除「${tracker.name}」便签？`,
+            message: `确定从便签栏取下「${tracker.name}」吗？以往已记录的历史条目会保留。`,
+            confirmText: '取下',
             variant: 'danger',
         });
-        if (!confirmed) return;
-        const hits = records.filter(r => r.module === 'period' && r.date === date);
-        for (const h of hits) await DB.deleteLifeRecord(h.id);
-        await reload();
-        setDaySheet(null);
-        addToast(`已清除 ${fmtCN(date)} 的生理期记录`, 'success');
+        if (!ok) return;
+        await saveSettings({
+            customTrackers: customTrackers.filter(t => t.id !== tracker.id),
+        });
+        if (tab === `custom:${tracker.id}`) setTab('overview');
+        addToast(`已取下「${tracker.name}」便签`, 'success');
     };
 
-    /** 当前展示月份的日历格（周一起始） */
-    const calendarCells = useMemo(() => {
-        const [y, m] = calMonth.split('-').map(n => parseInt(n, 10));
-        const first = `${calMonth}-01`;
-        const firstDow = new Date(`${first}T00:00:00Z`).getUTCDay(); // 0=周日
-        const lead = (firstDow + 6) % 7; // 周一起始的前置空格
-        const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-        const cells: (string | null)[] = Array.from({ length: lead }, () => null);
-        for (let d = 1; d <= daysInMonth; d++) cells.push(`${calMonth}-${String(d).padStart(2, '0')}`);
-        while (cells.length % 7 !== 0) cells.push(null);
-        return cells;
-    }, [calMonth]);
-
-    const shiftMonth = (delta: number) => {
-        const [y, m] = calMonth.split('-').map(n => parseInt(n, 10));
-        const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-        setCalMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
-    };
-
-    const handleCycleChange = async (v: string) => {
-        const n = parseInt(v, 10);
-        if (isNaN(n) || n < 15 || n > 90) return;
-        await saveSettings({ cycleLength: n });
+    // ─── 生理期 ───
+    const periodStatus = useMemo(() => computePeriodStatus(records, settings, recordDate), [records, settings, recordDate]);
+    const editingBoundaries = periodBackfillDay ? dayBoundaries(periodBackfillDay) : [];
+    function dayBoundaries(date: string) {
+        return effectiveRecords.filter(r => r.module === 'period' && r.date === date);
+    }
+    const periodBusy = useRef(false);
+    const changePeriod = async (date: string, kind: 'start' | 'end' | 'clear', append = false) => {
+        if (periodBusy.current || !isRecordableLifeDate(date)) return;
+        const existing = dayBoundaries(date);
+        if (append && existing.some(r => r.kind === kind)) {
+            addToast('当天已记过这个节点，可以点「更正生理期记录」修改', 'info');
+            return;
+        }
+        const label = kind === 'start' ? '开始' : kind === 'end' ? '结束' : '清除';
+        periodBusy.current = true;
+        try {
+            const previousStart = kind === 'end' && effectiveRecords.some(r => r.module === 'period' && r.kind === 'start'
+                && (r.date < date || (append && r.date === date)));
+            const endNote = kind === 'end' && !previousStart ? '此前没有开始记录，只会保存结束日期。' : '';
+            const ok = await requestConfirm({
+                title: kind === 'clear' ? '清除当日生理期记录？' : '确认生理期日期',
+                message: kind === 'clear' ? `清除 ${date} 的生理期开始和结束记录？`
+                    : `${date} · ${!append && existing.length ? '将当天已有节点更正为' : '记录生理期'}${label}。${endNote}`,
+                confirmText: kind === 'clear' ? '确认清除' : '确认保存',
+                ...(kind === 'clear' ? { variant: 'danger' as const } : {}),
+            });
+            if (!ok) return;
+            const replacement: LifeRecord | null = kind === 'clear' ? null : {
+                id: newId('life'), module: 'period', kind, date, timestamp: Date.now(),
+                payload: {}, recordedBy: 'user', reviewStatus: 'confirmed',
+            };
+            await DB.correctPeriodDay(date, existing.map(r => r.id), replacement, append);
+            await readRecords();
+            dirty();
+            setPeriodBackfillDay(null);
+            addToast(`已保存 ${date} 的更改`, 'success');
+        } catch (error) {
+            await readRecords();
+            addToast(error instanceof Error ? error.message : '保存失败，请重试', 'error');
+        } finally {
+            periodBusy.current = false;
+        }
     };
 
     // ─── 药盒 ───
@@ -471,27 +579,11 @@ const LifeRecordPanel: React.FC = () => {
     const [planEnd, setPlanEnd] = useState(today);
 
     const dayMeds = useMemo(
-        () => effectiveRecords.filter(r => r.module === 'med' && r.date === recordDate),
-        [effectiveRecords, recordDate],
+        () => dayRecords.filter(r => r.module === 'med'), [dayRecords],
     );
     const duePlans = useMemo(() => plans.filter(p => isMedPlanDueToday(p, recordDate)), [plans, recordDate]);
     const longtermPlans = useMemo(() => plans.filter(p => (p.planKind || 'longterm') === 'longterm'), [plans]);
     const coursePlans = useMemo(() => plans.filter(p => p.planKind === 'course'), [plans]);
-
-    const handleAddPlan = async () => {
-        if (!planName.trim()) { addToast('先填药名哦', 'error'); return; }
-        if (planKind === 'course' && planEnd < planStart) { addToast('疗程结束日期要晚于开始哦', 'error'); return; }
-        await DB.saveMedPlan({
-            id: newId('med'), name: planName.trim(), time: planTime,
-            dosage: planDosage.trim() || undefined, enabled: true, createdAt: Date.now(),
-            planKind, intervalDays: planInterval,
-            startDate: planStart,
-            ...(planKind === 'course' ? { endDate: planEnd } : {}),
-        });
-        setPlanName(''); setPlanDosage('');
-        await reload();
-        addToast('已加入药盒，之后每天自动出现在待服清单', 'success');
-    };
 
     const planTakenRecord = (p: MedPlan) =>
         dayMeds.find(r => (r.payload.planId && r.payload.planId === p.id) || r.payload.name === p.name);
@@ -500,50 +592,37 @@ const LifeRecordPanel: React.FC = () => {
         const taken = planTakenRecord(p);
         if (taken) {
             await DB.deleteLifeRecord(taken.id);
-            await reload();
+            setRecords(current => current.filter(r => r.id !== taken.id));
+            dirty();
         } else {
             await addUserRecord('med', 'taken', { name: p.name, planId: p.id, time: p.time }, { date: recordDate });
             addToast(recordDate === today ? `已打卡：${p.name}` : `已补记：${fmtCN(recordDate)} ${p.name}`, 'success');
         }
     };
 
-    const renderPlanRow = (p: MedPlan) => (
-        <div key={p.id} className="flex items-center gap-2 text-[11px] py-1.5"
-            style={{ fontFamily: SERIF, opacity: p.enabled ? 1 : 0.45, borderBottom: `1px dashed ${THEMES.med.soft}` }}>
-            <span className="tabular-nums w-10 shrink-0" style={{ color: THEMES.med.accent }}>{p.time}</span>
-            <span className="flex-1 min-w-0 truncate font-medium" style={{ color: INK }}>
-                {p.name}{p.dosage ? ` · ${p.dosage}` : ''}
-                <span className="text-[9px] ml-1" style={{ color: FAINT }}>
-                    {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · ${fmtMD(p.startDate || '')}~${fmtMD(p.endDate)}` : ''}
-                </span>
-            </span>
-            <button
-                onClick={async () => { await DB.saveMedPlan({ ...p, enabled: !p.enabled }); await reload(); }}
-                className="text-[9px] px-2 py-0.5 rounded-full shrink-0"
-                style={p.enabled
-                    ? { color: THEMES.med.accent, border: `1px solid ${THEMES.med.accent}55` }
-                    : { color: FAINT, border: '1px solid #e5ddcd' }}
-            >
-                {p.enabled ? '启用' : '停用'}
-            </button>
-            <button
-                onClick={async () => {
-                    const confirmed = await requestConfirm({
-                        title: '移除这项用药计划？',
-                        message: `确定从药盒移除「${p.name}」吗？已打卡的历史记录会保留。`,
-                        confirmText: '移除',
-                        variant: 'danger',
-                    });
-                    if (!confirmed) return;
-                    await DB.deleteMedPlan(p.id);
-                    await reload();
-                }}
-                className="px-1 text-slate-300 hover:text-rose-400 shrink-0"
-            >✕</button>
-        </div>
-    );
+    const handleAddPlan = async () => {
+        if (!planName.trim()) { addToast('先填写药名或保健品名哦', 'error'); return; }
+        if (planKind === 'course' && planEnd < planStart) { addToast('疗程结束日期需不早于起始日期', 'error'); return; }
+        await DB.saveMedPlan({
+            id: newId('med'),
+            name: planName.trim(),
+            time: planTime,
+            dosage: planDosage.trim() || undefined,
+            enabled: true,
+            createdAt: Date.now(),
+            planKind,
+            intervalDays: planInterval,
+            startDate: planStart,
+            ...(planKind === 'course' ? { endDate: planEnd } : {}),
+        });
+        setPlanName('');
+        setPlanDosage('');
+        await readPlans();
+        dirty();
+        addToast('已放入药盒，将按频率出现在待服清单', 'success');
+    };
 
-    // ─── 记账（银行同一本账） ───
+    // ─── 记账 ───
     const [txAmount, setTxAmount] = useState('');
     const [txType, setTxType] = useState<'expense' | 'income'>('expense');
     const [txNote, setTxNote] = useState('');
@@ -556,662 +635,1661 @@ const LifeRecordPanel: React.FC = () => {
     }, [txs, recordDate]);
 
     const handleAddTx = async () => {
+        if (!isRecordableLifeDate(recordDate)) return;
         const amount = parseLedgerAmount(txAmount);
-        if (amount === null || !txNote.trim()) { addToast('请填写正数金额（最多两位小数）和备注哦', 'error'); return; }
+        if (amount === null || !txNote.trim()) { addToast('请填写正数金额（最多两位小数）和备注', 'error'); return; }
         await DB.saveTransaction({
-            id: newId('tx-life'), amount, type: txType, category: 'general',
-            note: txNote.trim(), timestamp: Date.now(), dateStr: recordDate,
+            id: newId('tx-life'),
+            amount,
+            type: txType,
+            category: 'general',
+            note: txNote.trim(),
+            timestamp: Date.now(),
+            dateStr: recordDate,
         });
-        setTxAmount(''); setTxNote('');
-        await reload();
-        addToast(recordDate === today ? '记账成功' : `已补记到 ${fmtCN(recordDate)}`, 'success');
+        setTxAmount('');
+        setTxNote('');
+        trackDiaryEvent('记录生活条目', { module: 'expense' });
+        await readTransactions();
+        dirty();
+        addToast(recordDate === today ? '已入账' : `已补记至 ${fmtCN(recordDate)}`, 'success');
     };
 
-    // ─── 锻炼 ───
+    // ─── 锻炼与跟练 ───
     const [exActivity, setExActivity] = useState('');
     const [exDuration, setExDuration] = useState('');
     const exerciseRecords = useMemo(() => effectiveRecords.filter(r => r.module === 'exercise'), [effectiveRecords]);
+    const sessionExerciseRecords = useMemo(() => exerciseRecords.filter(r => r.kind !== 'band_summary'), [exerciseRecords]);
+    const dayBandRecord = useMemo(
+        () => exerciseRecords.filter(r => r.kind === 'band_summary' && r.date === recordDate).pop(),
+        [exerciseRecords, recordDate],
+    );
     const weekStart = useMemo(() => weekStartOf(recordDate), [recordDate]);
     const weekEnd = useMemo(() => lifeAddDays(weekStart, 6), [weekStart]);
     const weekSessions = useMemo(
-        () => exerciseRecords.filter(r => r.date >= weekStart && r.date <= weekEnd).length,
-        [exerciseRecords, weekStart, weekEnd],
+        () => sessionExerciseRecords.filter(r => r.date >= weekStart && r.date <= weekEnd).length,
+        [sessionExerciseRecords, weekStart, weekEnd],
     );
     const weekGoal = settings?.exerciseWeeklyGoal || 0;
-    const weekDots = useMemo(() => {
-        const names = ['一', '二', '三', '四', '五', '六', '日'];
-        const done = new Set(exerciseRecords.map(r => r.date));
-        return Array.from({ length: 7 }, (_, i) => {
-            const ds = lifeAddDays(weekStart, i);
-            return { date: ds, done: done.has(ds), label: names[i], future: ds > today };
-        });
-    }, [exerciseRecords, weekStart, today]);
 
     const handleAddExercise = async () => {
-        if (!exActivity.trim()) { addToast('先填运动项目哦', 'error'); return; }
+        if (!exActivity.trim()) { addToast('请填写运动项目名称', 'error'); return; }
         await addUserRecord('exercise', 'session', {
             activity: exActivity.trim(),
             ...(exDuration.trim() ? { duration: exDuration.trim() } : {}),
         }, { date: recordDate });
-        setExActivity(''); setExDuration('');
-        addToast(recordDate === today ? '已记录锻炼' : `已补记：${fmtCN(recordDate)} 锻炼`, 'success');
+        setExActivity('');
+        setExDuration('');
+        addToast(recordDate === today ? '锻炼已记录' : `已补记：${fmtCN(recordDate)} 锻炼`, 'success');
     };
 
-    if (!loaded) return <div className="py-16 text-center text-xs text-slate-300" style={{ fontFamily: SERIF }}>翻开记事簿…</div>;
+    const handleSaveRoutine = async (routine: WorkoutRoutine) => {
+        await DB.saveWorkoutRoutine(routine);
+        trackDiaryEvent('保存跟练动作单', {
+            mode: routine.moves.some(m => getMoveThumbs(m).length > 0) ? 'with_thumb' : 'text_only',
+        });
+        await readRoutines();
+    };
 
-    const accentBtn = (t: ModuleTheme): React.CSSProperties => ({
-        background: t.accent, color: '#fdfbf7', fontFamily: SERIF,
-        boxShadow: `0 8px 16px -8px ${t.accent}99, inset 0 0 0 1px #ffffff30`,
-    });
+    const handleDeleteRoutine = async (routine: WorkoutRoutine) => {
+        const ok = await requestConfirm({
+            title: '删除跟练动作单？',
+            message: `确定删除「${routine.title}」吗？以往已完成的锻炼打卡会保留。`,
+            confirmText: '删除',
+            variant: 'danger',
+        });
+        if (!ok) return;
+        await DB.deleteWorkoutRoutine(routine.id);
+        for (const mv of routine.moves) {
+            for (const ref of getMoveThumbs(mv)) {
+                await deleteBlobRefIfUnreferenced(ref).catch(() => {});
+            }
+        }
+        await readRoutines();
+        addToast('已删除跟练动作单', 'success');
+    };
 
-    return (
-        <div className="space-y-4">
-            {visibleModules.length > 0 && (
-                <div className="flex gap-1.5 rounded-[6px] p-1.5"
-                    style={{ background: '#f2ede4', border: '1px solid #e5ddcd', boxShadow: 'inset 0 1px 3px #0000000a' }}>
-                    {visibleModules.map(m => (
-                        <ModuleTab
-                            key={m}
-                            module={m}
-                            active={tab === m}
-                            onSelect={() => setTab(m)}
-                            onRequestHide={() => setHideCandidate(m)}
-                        />
+    const handleCompleteRoutineWorkout = async (routine: WorkoutRoutine, elapsedMinutes: number) => {
+        if (!isRecordableLifeDate(recordDate)) return;
+        await DB.saveWorkoutRoutine({ ...routine, lastCompletedAt: Date.now(), updatedAt: Date.now() });
+        await addUserRecord('exercise', 'session', {
+            activity: routine.title,
+            duration: `${elapsedMinutes}分钟`,
+            routineId: routine.id,
+        }, { date: recordDate });
+        await readRoutines();
+        trackDiaryEvent('完成原地跟练');
+        setPlayingRoutine(null);
+        addToast(`已完成跟练「${routine.title}」 ✓`, 'success');
+    };
+
+    // ─── 手环截图导入落库 ───
+    const handleConfirmBandImport = async (summary: ParsedBandSummary) => {
+        const targetDate = summary.date;
+        if (!isRecordableLifeDate(targetDate)) throw new Error('请选择今天或更早的记录日期');
+        const entries: LifeRecord[] = [];
+        const collect = (module: LifeRecordModule, kind: string, payload: LifeRecord['payload']) => entries.push({
+            id: newId('life'), module, kind, date: targetDate, timestamp: Date.now(), payload,
+            recordedBy: 'user', reviewStatus: 'confirmed',
+        });
+        if (summary.steps || summary.activeKcal || summary.exerciseMinutes) {
+            collect('exercise', summary.activityName ? 'session' : 'band_summary', {
+                activity: summary.activityName || `${summary.sourceApp || '手环'}活动汇总`,
+                ...(summary.steps ? { steps: summary.steps } : {}),
+                ...(summary.activeKcal ? { activeKcal: summary.activeKcal } : {}),
+                ...(summary.exerciseMinutes ? { duration: `${summary.exerciseMinutes}分钟` } : {}),
+            });
+        }
+        if (summary.sleepDurationMin || (summary.sleepAt && summary.wakeAt)) {
+            collect('sleep', 'band_sleep', {
+                ...(summary.sleepDurationMin ? { durationMin: summary.sleepDurationMin } : {}),
+                ...(summary.sleepAt ? { sleepAt: summary.sleepAt } : {}),
+                ...(summary.wakeAt ? { wakeAt: summary.wakeAt } : {}),
+                note: `${summary.sourceApp || '手环'}同步`,
+                source: 'band',
+            });
+        }
+        if (!entries.length) throw new Error('请至少填写一项运动或睡眠数据');
+        await DB.saveLifeRecords(entries);
+        setRecords(current => [...entries, ...current]);
+        dirty();
+        trackDiaryEvent('导入手环健康截图');
+        setRecordDate(targetDate);
+        addToast(`已将手环数据记入 ${fmtCN(targetDate)}`, 'success');
+    };
+
+    if (!loaded) {
+        return (
+            <div className="py-16 text-center text-xs" style={{ color: 'var(--lf-muted)' }}>
+                {loadFailed ? <button type="button" onClick={loadDiary}>生活记录读取失败 · 点此重试</button> : '✦ 正在翻开手账页… ✦'}
+            </div>
+        );
+    }
+
+    const waterGoal = settings?.waterDailyGoalMl || 1600;
+    const dayWaterTotal = dayWater.reduce((s, r) => s + (Number(r.payload?.amountMl) || 0), 0);
+    const waterPct = Math.min(100, Math.round((dayWaterTotal / waterGoal) * 100));
+    const visibleDietMetrics = normalizeVisibleDietMetrics(settings?.dietVisibleMetrics);
+
+    const activeCustomTracker = tab.startsWith('custom:')
+        ? customTrackers.find(t => t.id === tab.slice('custom:'.length)) || null
+        : null;
+
+    type HeroModuleKey = 'todo' | 'water' | 'diet' | 'exercise' | 'sleep';
+    const heroCandidates = (
+        [
+            ['todo', '待办'],
+            ['water', '饮水'],
+            ['diet', '三餐'],
+            ['exercise', '跟练'],
+            ['sleep', '睡眠'],
+        ] as Array<[HeroModuleKey, string]>
+    ).filter(([k]) => !hiddenModules.includes(k));
+
+    const preferredHero = settings?.overviewHeroModule || 'todo';
+    const effectiveHero: HeroModuleKey | null = heroCandidates.some(([k]) => k === preferredHero)
+        ? preferredHero
+        : (heroCandidates[0]?.[0] || null);
+    const effectiveHeroLabel = heroCandidates.find(([k]) => k === effectiveHero)?.[1] || '待办';
+
+    const renderHeroSwitcherBtn = () =>
+        heroCandidates.length > 1 ? (
+            <button
+                type="button"
+                onClick={() => setShowHeroPicker(v => !v)}
+                className="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold lf-btn-brass"
+                title="自选首页置顶主卡"
+            >
+                置顶 · {effectiveHeroLabel} ▾
+            </button>
+        ) : null;
+
+    const renderHeroPickerRow = () =>
+        showHeroPicker && heroCandidates.length > 1 ? (
+            <div
+                className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 text-[11px]"
+                style={{ background: 'var(--lf-card-alt)', border: '1px solid var(--lf-rule)' }}
+            >
+                <span style={{ color: 'var(--lf-muted)' }}>置顶主卡：</span>
+                <div className="flex flex-wrap gap-1">
+                    {heroCandidates.map(([k, lbl]) => (
+                        <button
+                            key={k}
+                            type="button"
+                            onClick={() => {
+                                setShowHeroPicker(false);
+                                void saveSettings({ overviewHeroModule: k }, false);
+                            }}
+                            className={`px-2.5 py-0.5 text-[10.5px] ${effectiveHero === k ? 'lf-btn-primary' : 'lf-btn-brass bg-white'}`}
+                        >
+                            {lbl}
+                        </button>
                     ))}
                 </div>
-            )}
+            </div>
+        ) : null;
 
-            {tab !== 'period' && visibleModules.includes(tab) && (
-                <RecordDateBar
-                    theme={THEMES[tab]}
-                    date={recordDate}
-                    today={today}
-                    onChange={setRecordDate}
-                />
-            )}
+    const renderCeremonialTodoCard = (asHero: boolean) => (
+        <div className={asHero ? 'lf-hero-note space-y-2.5' : 'lf-fan-card space-y-2.5'}>
+            {asHero && <span aria-hidden className="lf-washi-tape" />}
 
-            {visibleModules.length === 0 && (
-                <LedgerCard theme={THEMES.expense} className="text-center py-10">
-                    <div className="text-2xl mb-2" style={{ color: FAINT }}>❧</div>
-                    <p className="text-xs" style={{ fontFamily: SERIF, color: FADE }}>所有功能均已隐藏</p>
-                </LedgerCard>
-            )}
-
-            {/* ═══ 生理期 ═══ */}
-            {tab === 'period' && visibleModules.includes('period') && (
-                <>
-                    <SoftCard theme={THEMES.period}>
-                        <SectionHead theme={THEMES.period} cn="生理期" en="CYCLE" />
-                        <div className="relative text-center py-1">
-                            {periodStatus.inPeriod ? (
-                                <>
-                                    <div className="text-[10px] mb-1.5" style={{ color: THEMES.period.accent, opacity: 0.75, fontFamily: SERIF }}>
-                                        {fmtCN(periodStatus.lastStart!)} 开始
-                                    </div>
-                                    <div style={{ fontFamily: SERIF, color: THEMES.period.accent }}>
-                                        <span className="text-sm align-[0.5em] mr-1">第</span>
-                                        <span className="text-[44px] font-bold leading-none tracking-tight">{periodStatus.dayN}</span>
-                                        <span className="text-sm align-[0.5em] ml-1">天</span>
-                                    </div>
-                                    <div className="text-[10px] mt-2" style={{ color: FADE }}>生理期进行中 · 对自己好一点</div>
-                                </>
-                            ) : periodStatus.lastStart ? (
-                                <>
-                                    <div className="text-[15px] font-bold" style={{ fontFamily: SERIF, color: INK }}>当前不在生理期</div>
-                                    <div className="text-[10px] mt-1" style={{ color: FADE }}>
-                                        上次 {fmtCN(periodStatus.lastStart)}{periodStatus.lastEnd ? ` ～ ${fmtCN(periodStatus.lastEnd)}` : ''}
-                                    </div>
-                                </>
-                            ) : (
-                                <>
-                                    <div className="text-[15px] font-bold" style={{ fontFamily: SERIF, color: INK }}>尚无记录</div>
-                                    <div className="text-[10px] mt-1.5" style={{ color: FADE }}>来了就点下面记一笔；以前的可以在日历里补</div>
-                                </>
-                            )}
-
-                            {/* 预测徽章：下次生理期 / 排卵期（日历法估算，只作身体周期信息） */}
-                            {periodStatus.lastStart && !periodStatus.inPeriod && periodStatus.daysUntilNext !== undefined && (
-                                <div className="flex flex-wrap justify-center gap-1.5 mt-3">
-                                    {periodStatus.daysUntilNext >= 0 ? (
-                                        <span className="text-[9px] px-2.5 py-1 rounded-full" style={{ fontFamily: SERIF, color: THEMES.period.deep, background: `${THEMES.period.accent}14`, border: `1px solid ${THEMES.period.soft}` }}>
-                                            下次 {fmtCN(periodStatus.nextPredicted!)} · {periodStatus.daysUntilNext}天后
-                                        </span>
-                                    ) : (
-                                        <span className="text-[9px] px-2.5 py-1 rounded-full" style={{ fontFamily: SERIF, color: THEMES.period.deep, background: `${THEMES.period.accent}14`, border: `1px solid ${THEMES.period.soft}` }}>
-                                            比预测晚了 {-periodStatus.daysUntilNext} 天
-                                        </span>
-                                    )}
-                                    {periodStatus.ovulationDate && periodStatus.ovulationEnd! >= today && (
-                                        <span className="text-[9px] px-2.5 py-1 rounded-full" style={{ fontFamily: SERIF, color: '#8a6a2f', background: '#f4e9d2aa', border: '1px solid #e2d0a8' }}>
-                                            排卵期约 {fmtMD(periodStatus.ovulationStart!)}~{fmtMD(periodStatus.ovulationEnd!)}
-                                        </span>
-                                    )}
-                                </div>
-                            )}
-
-                            <button
-                                onClick={handlePeriodToggle}
-                                className="mt-4 px-9 py-2.5 rounded-full text-[13px] font-bold active:scale-95 transition-transform"
-                                style={accentBtn(THEMES.period)}
-                            >
-                                {periodStatus.inPeriod ? '记录结束' : '记录开始'}
-                            </button>
-                        </div>
-
-                        <div className="relative mt-4 pt-3 flex items-center justify-between"
-                            style={{ borderTop: `1px dashed ${THEMES.period.soft}` }}>
-                            <span className="text-[10px]" style={{ color: FADE, fontFamily: SERIF }}>平均周期（用于预测）</span>
-                            <span className="flex items-baseline gap-1">
-                                <input
-                                    type="number"
-                                    defaultValue={settings?.cycleLength || DEFAULT_CYCLE_LENGTH}
-                                    onBlur={(e) => handleCycleChange(e.target.value)}
-                                    className="w-12 text-center bg-transparent outline-none text-sm font-bold"
-                                    style={{ fontFamily: SERIF, color: THEMES.period.accent, borderBottom: `1px solid ${THEMES.period.soft}` }}
-                                />
-                                <span className="text-[10px]" style={{ color: FADE }}>天</span>
-                            </span>
-                        </div>
-                    </SoftCard>
-
-                    {/* 可展开小日历：补记 / 清除 / 看预测 */}
-                    <SoftCard theme={THEMES.period}>
-                        <button onClick={() => setCalOpen(o => !o)} className="w-full flex items-center justify-between">
-                            <span className="text-[12px] font-bold" style={{ fontFamily: SERIF, color: INK }}>周期日历</span>
-                            <span className="text-[10px]" style={{ color: FADE, fontFamily: SERIF }}>
-                                {calOpen ? '收起 ▴' : '展开 · 可补记以前的日子 ▾'}
-                            </span>
-                        </button>
-                        {calOpen && (
-                            <div className="mt-3">
-                                <div className="flex items-center justify-between mb-2">
-                                    <button onClick={() => shiftMonth(-1)} className="px-2.5 py-1 text-[12px]" style={{ color: THEMES.period.accent }}>‹</button>
-                                    <span className="text-[12px] font-bold tabular-nums" style={{ fontFamily: SERIF, color: INK }}>
-                                        {parseInt(calMonth.split('-')[0], 10)}年{parseInt(calMonth.split('-')[1], 10)}月
-                                    </span>
-                                    <button onClick={() => shiftMonth(1)} className="px-2.5 py-1 text-[12px]" style={{ color: THEMES.period.accent }}>›</button>
-                                </div>
-                                <div className="grid grid-cols-7 gap-y-1 text-center mb-1">
-                                    {['一', '二', '三', '四', '五', '六', '日'].map(w => (
-                                        <span key={w} className="text-[8px]" style={{ color: FAINT, fontFamily: SERIF }}>{w}</span>
-                                    ))}
-                                </div>
-                                <div className="grid grid-cols-7 gap-y-1.5 text-center">
-                                    {calendarCells.map((d, i) => {
-                                        if (!d) return <span key={`e${i}`} />;
-                                        const isPeriod = periodDaySet.has(d);
-                                        const isPred = predictedDaySet.has(d);
-                                        const isOvu = d === periodStatus.ovulationDate;
-                                        const isOvuWindow = ovulationDaySet.has(d) && !isPeriod;
-                                        const isToday = d === today;
-                                        const clickable = d <= today;
-                                        return (
-                                            <button
-                                                key={d}
-                                                disabled={!clickable}
-                                                onClick={() => setDaySheet(d)}
-                                                className="relative mx-auto w-7 h-7 rounded-full flex items-center justify-center text-[10px] tabular-nums transition-transform active:scale-90"
-                                                style={{
-                                                    fontFamily: SERIF,
-                                                    color: isPeriod ? '#fdfbf7' : isOvu ? '#8a6a2f' : clickable ? INK : FAINT,
-                                                    background: isPeriod ? THEMES.period.accent : isOvuWindow ? '#f4e9d2aa' : 'transparent',
-                                                    border: isPred ? `1.5px dashed ${THEMES.period.accent}88`
-                                                        : isOvu ? '1.5px solid #cfa75f'
-                                                        : isToday ? `1.5px solid ${THEMES.period.soft}` : '1.5px solid transparent',
-                                                    fontWeight: isToday || isPeriod ? 700 : 400,
-                                                    opacity: clickable || isPred || isOvu || isOvuWindow ? 1 : 0.45,
-                                                }}
-                                            >
-                                                {parseInt(d.split('-')[2], 10)}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 mt-3 text-[8px]" style={{ color: FADE, fontFamily: SERIF }}>
-                                    <span><span className="inline-block w-2 h-2 rounded-full align-[-1px] mr-1" style={{ background: THEMES.period.accent }} />生理期</span>
-                                    <span><span className="inline-block w-2 h-2 rounded-full align-[-1px] mr-1" style={{ border: `1.5px dashed ${THEMES.period.accent}88` }} />预测</span>
-                                    <span><span className="inline-block w-2 h-2 rounded-full align-[-1px] mr-1" style={{ border: '1.5px solid #cfa75f' }} />排卵日</span>
-                                    <span><span className="inline-block w-2 h-2 rounded-full align-[-1px] mr-1" style={{ background: '#f4e9d2' }} />排卵期</span>
-                                    <span>点过去的日期可补记</span>
-                                </div>
-                                <p className="text-[8px] text-center mt-1.5" style={{ color: FAINT, fontFamily: SERIF }}>预测为日历法估算，仅供参考</p>
-                            </div>
-                        )}
-                    </SoftCard>
-                </>
-            )}
-
-            {/* ═══ 药盒 ═══ */}
-            {tab === 'med' && visibleModules.includes('med') && (
-                <>
-                    <LabelCard theme={THEMES.med}>
-                        <SectionHead theme={THEMES.med} cn={`${recordDateLabel}待服`} en={`PHARMACY · ${recordDate === today ? 'TODAY' : recordDate}`} />
-                        {duePlans.length === 0 ? (
-                            <p className="text-[11px] text-center py-3" style={{ color: FADE, fontFamily: SERIF }}>
-                                {plans.filter(p => p.enabled).length === 0 ? '药盒还是空的——先在下面放一样进去' : `按频率，${recordDate === today ? '今天' : '这一天'}不用吃药 ❧`}
-                            </p>
-                        ) : (
-                            <div className="space-y-2">
-                                {duePlans.map(p => {
-                                    const taken = !!planTakenRecord(p);
-                                    return (
-                                        <button
-                                            key={p.id}
-                                            onClick={() => handleTogglePlanTaken(p)}
-                                            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[4px] text-left transition-all active:scale-[0.99]"
-                                            style={{
-                                                background: taken ? '#eef6f1' : '#ffffffa8',
-                                                border: `1px solid ${taken ? THEMES.med.accent + '55' : THEMES.med.soft}`,
-                                            }}
-                                        >
-                                            <span className="text-[11px] tabular-nums shrink-0 w-10" style={{ fontFamily: SERIF, color: THEMES.med.accent }}>{p.time}</span>
-                                            <span className="min-w-0 flex-1">
-                                                <span className="block text-xs font-bold truncate" style={{ fontFamily: SERIF, color: taken ? THEMES.med.accent : INK }}>
-                                                    {p.name}{p.dosage ? ` · ${p.dosage}` : ''}
-                                                </span>
-                                                <span className="text-[9px]" style={{ color: FADE }}>
-                                                    {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · 疗程至${fmtCN(p.endDate)}` : ' · 长期'}
-                                                </span>
-                                            </span>
-                                            <span className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-[13px] transition-all"
-                                                style={taken ? {
-                                                    background: THEMES.med.accent, color: '#fdfbf7', transform: 'rotate(-8deg)',
-                                                    boxShadow: `inset 0 0 0 2px #ffffff40, 0 3px 8px -3px ${THEMES.med.accent}`,
-                                                } : {
-                                                    border: `1.5px dashed ${THEMES.med.soft}`, color: '#c9c2b5',
-                                                }}>
-                                                {taken ? '✓' : ''}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                        {dayMeds.filter(r => !r.payload.planId).length > 0 && (
-                            <div className="mt-3 pt-3" style={{ borderTop: `1px dashed ${THEMES.med.soft}` }}>
-                                <div className="text-[9px] mb-1.5" style={{ color: FADE, letterSpacing: '0.2em' }}>计划之外</div>
-                                {dayMeds.filter(r => !r.payload.planId).map(r => (
-                                    <div key={r.id} className="flex items-center justify-between text-[11px] py-1" style={{ fontFamily: SERIF }}>
-                                        <span style={{ color: INK }}>{r.payload.name}<span className="text-[9px]" style={{ color: FAINT }}>{recordedByLabel(r)}</span></span>
-                                        <button onClick={() => removeRecord(r)} className="px-1.5 text-slate-300 hover:text-rose-400">✕</button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </LabelCard>
-
-                    <LabelCard theme={THEMES.med}>
-                        <SectionHead theme={THEMES.med} cn="我的药盒" en="CABINET" />
-                        <p className="text-[9px] italic mb-3 -mt-1 text-center" style={{ color: FAINT, fontFamily: SERIF }}>
-                            像设闹钟一样只写一次：长期的每天/隔几天自动出现在待服清单；短期疗程到期自动消失
-                        </p>
-                        {longtermPlans.length > 0 && (
-                            <div className="mb-3">
-                                <div className="text-[9px] mb-1" style={{ color: THEMES.med.accent, letterSpacing: '0.25em' }}>长期 · 保健品等</div>
-                                {longtermPlans.map(renderPlanRow)}
-                            </div>
-                        )}
-                        {coursePlans.length > 0 && (
-                            <div className="mb-3">
-                                <div className="text-[9px] mb-1" style={{ color: THEMES.med.accent, letterSpacing: '0.25em' }}>短期疗程</div>
-                                {coursePlans.map(renderPlanRow)}
-                            </div>
-                        )}
-
-                        {/* 添加：类型 + 频率 + 时间 + 名称/剂量 +（疗程）日期段 */}
-                        <div className="space-y-2.5 pt-1">
-                            <div className="flex gap-2">
-                                {([['longterm', '长期'], ['course', '短期疗程']] as const).map(([k, label]) => (
-                                    <button key={k} onClick={() => setPlanKind(k)}
-                                        className="flex-1 py-1.5 rounded-full text-[10px] font-bold transition-colors"
-                                        style={planKind === k
-                                            ? { background: `${THEMES.med.accent}18`, color: THEMES.med.deep, border: `1px solid ${THEMES.med.accent}66`, fontFamily: SERIF }
-                                            : { color: FAINT, border: '1px solid #e5ddcd', fontFamily: SERIF }}>
-                                        {label}
-                                    </button>
-                                ))}
-                                <select value={planInterval} onChange={e => setPlanInterval(parseInt(e.target.value, 10))}
-                                    className="w-[74px] text-[10px] bg-transparent outline-none text-center"
-                                    style={{ ...inkInputStyle(THEMES.med), border: '1px solid #e5ddcd', borderRadius: 999, color: THEMES.med.deep }}>
-                                    <option value={1}>每天</option>
-                                    <option value={2}>隔天</option>
-                                    <option value={3}>每3天</option>
-                                    <option value={7}>每周</option>
-                                </select>
-                            </div>
-                            <div className="flex items-end gap-2.5">
-                                <input type="time" value={planTime} onChange={e => setPlanTime(e.target.value)}
-                                    className={`w-[74px] ${inkInputCls}`} style={inkInputStyle(THEMES.med)} />
-                                <input value={planName} onChange={e => setPlanName(e.target.value)} placeholder="药名 / 保健品"
-                                    className={`flex-1 min-w-0 ${inkInputCls}`} style={inkInputStyle(THEMES.med)} />
-                                <input value={planDosage} onChange={e => setPlanDosage(e.target.value)} placeholder="剂量"
-                                    className={`w-14 ${inkInputCls}`} style={inkInputStyle(THEMES.med)} />
-                            </div>
-                            {planKind === 'course' && (
-                                <div className="flex items-end gap-2.5">
-                                    <span className="text-[9px] pb-1.5 shrink-0" style={{ color: FADE, fontFamily: SERIF }}>从</span>
-                                    <input type="date" value={planStart} onChange={e => setPlanStart(e.target.value)}
-                                        className={`flex-1 min-w-0 ${inkInputCls}`} style={inkInputStyle(THEMES.med)} />
-                                    <span className="text-[9px] pb-1.5 shrink-0" style={{ color: FADE, fontFamily: SERIF }}>到</span>
-                                    <input type="date" value={planEnd} onChange={e => setPlanEnd(e.target.value)}
-                                        className={`flex-1 min-w-0 ${inkInputCls}`} style={inkInputStyle(THEMES.med)} />
-                                </div>
-                            )}
-                            <div className="flex justify-end">
-                                <button onClick={handleAddPlan}
-                                    className="px-5 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition-transform"
-                                    style={accentBtn(THEMES.med)}>
-                                    放进药盒
-                                </button>
-                            </div>
-                        </div>
-                    </LabelCard>
-                </>
-            )}
-
-            {/* ═══ 记账 ═══ */}
-            {tab === 'expense' && visibleModules.includes('expense') && (
-                <>
-                    <LedgerCard theme={THEMES.expense}>
-                        <SectionHead theme={THEMES.expense} cn="记账" en="LEDGER" />
-                        <div className="flex items-stretch px-1">
-                            <div className="flex-1">
-                                <div className="text-[9px] mb-0.5" style={{ color: FADE, letterSpacing: '0.25em' }}>{recordDateLabel}支出</div>
-                                <div style={{ fontFamily: SERIF, color: THEMES.expense.accent }}>
-                                    <span className="text-[34px] font-bold leading-none tabular-nums">{currency}{formatMoney(dayTotal)}</span>
-                                </div>
-                            </div>
-                            <span className="w-px mx-3" style={{ background: THEMES.expense.soft }} />
-                            <div className="text-right flex flex-col justify-end pb-1">
-                                <div className="text-[9px] mb-0.5" style={{ color: FADE, letterSpacing: '0.16em' }}>{recordMonthLabel}支出</div>
-                                <div className="text-sm font-bold tabular-nums" style={{ fontFamily: SERIF, color: INK }}>{currency}{formatMoney(monthTotal)}</div>
-                            </div>
-                        </div>
-                        <p className="text-[9px] italic mt-2 px-1" style={{ color: FAINT, fontFamily: SERIF }}>
-                            当日收入 {currency}{formatMoney(dayIncome)} · 结余 {currency}{formatMoney(dayIncome - dayTotal)} · 与银行 App 共用一本账
-                        </p>
-                        <div role="radiogroup" aria-label="生活记录收支类型" className="flex gap-1.5 mt-3 px-1">
-                            {([['expense', '支出'], ['income', '收入']] as const).map(([value, label]) => (
-                                <button key={value} type="button" role="radio" aria-checked={txType === value} onClick={() => setTxType(value)}
-                                    className="px-3 py-1 rounded-full text-[11px] transition-colors"
-                                    style={txType === value
-                                        ? { background: THEMES.expense.accent, color: '#fdfbf7', fontFamily: SERIF }
-                                        : { color: FADE, fontFamily: SERIF, boxShadow: `inset 0 0 0 1px ${THEMES.expense.soft}` }}>
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="flex items-end gap-2.5 mt-3 pt-3" style={{ borderTop: `1px dashed ${THEMES.expense.soft}` }}>
-                            <input value={txAmount} onChange={e => setTxAmount(e.target.value)} inputMode="decimal" placeholder="金额"
-                                className={`w-16 ${inkInputCls}`} style={inkInputStyle(THEMES.expense)} />
-                            <input value={txNote} onChange={e => setTxNote(e.target.value)} placeholder={txType === 'income' ? '来源（工资 / 奖金…）' : '用途（奶茶 / 午饭…）'}
-                                className={`flex-1 min-w-0 ${inkInputCls}`} style={inkInputStyle(THEMES.expense)} />
-                            <button onClick={handleAddTx}
-                                className="shrink-0 px-4 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition-transform"
-                                style={accentBtn(THEMES.expense)}>
-                                入账
-                            </button>
-                        </div>
-                    </LedgerCard>
-
-                    <LedgerCard theme={THEMES.expense}>
-                        <SectionHead theme={THEMES.expense} cn={`${recordDateLabel}流水`} en="ENTRIES" />
-                        {dayTxs.length === 0 ? (
-                            <p className="text-[11px] text-center py-4" style={{ color: FADE, fontFamily: SERIF }}>
-                                {recordDate === today ? '今日' : '当日'}账面清白 ❧
-                            </p>
-                        ) : (
-                            <div>
-                                {dayTxs.map(t => (
-                                    <div key={t.id} className="flex items-center gap-2 py-2 text-[11px]"
-                                        style={{ fontFamily: SERIF, borderBottom: `1px dashed ${THEMES.expense.soft}` }}>
-                                        <span className="flex-1 truncate" style={{ color: INK }}>{t.note || '未备注'}</span>
-                                        <span className="font-bold tabular-nums" style={{ color: isExpense(t) ? THEMES.expense.accent : '#388667' }}>{isExpense(t) ? '−' : '+'}{currency}{formatMoney(t.amount)}</span>
-                                        <button
-                                            onClick={async () => {
-                                                const confirmed = await requestConfirm({
-                                                    title: '删除这条账目？',
-                                                    message: `确定删除「${t.note || '未备注'}」（${currency}${formatMoney(t.amount)}）吗？`,
-                                                    confirmText: '删除',
-                                                    variant: 'danger',
-                                                });
-                                                if (!confirmed) return;
-                                                await DB.deleteTransaction(t.id);
-                                                await reload();
-                                                addToast('记录已删除', 'success');
-                                            }}
-                                            aria-label="删除这条账目"
-                                            className="px-1 text-slate-300 hover:text-rose-400"
-                                        >✕</button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </LedgerCard>
-                </>
-            )}
-
-            {/* ═══ 锻炼 ═══ */}
-            {tab === 'exercise' && visibleModules.includes('exercise') && (
-                <>
-                    <TicketCard theme={THEMES.exercise}>
-                        <SectionHead theme={THEMES.exercise} cn="每周规划" en="WEEKLY PLAN" />
-                        <div className="flex items-center justify-between mb-2.5">
-                            <span className="text-[10px]" style={{ color: FADE, fontFamily: SERIF }}>每周目标次数（0 = 不设）</span>
-                            <input
-                                type="number" min={0} max={21}
-                                defaultValue={weekGoal}
-                                onBlur={async (e) => {
-                                    const n = parseInt(e.target.value, 10);
-                                    if (!isNaN(n) && n >= 0 && n <= 21 && n !== weekGoal) await saveSettings({ exerciseWeeklyGoal: n });
-                                }}
-                                className="w-12 text-center bg-transparent outline-none text-sm font-bold"
-                                style={{ fontFamily: SERIF, color: THEMES.exercise.accent, borderBottom: `1px solid ${THEMES.exercise.soft}` }}
-                            />
-                        </div>
-                        <textarea
-                            defaultValue={settings?.exercisePlanNote || ''}
-                            onBlur={async (e) => {
-                                const v = e.target.value.trim();
-                                if (v !== (settings?.exercisePlanNote || '')) await saveSettings({ exercisePlanNote: v });
-                            }}
-                            placeholder="写下你的每周规划（如：周一慢跑 30 分钟 / 周四力量 / 周末爬山）——开启注入的角色会盯着你执行"
-                            className="w-full h-16 text-[11px] leading-relaxed bg-white/60 rounded-[6px] p-2.5 outline-none resize-none placeholder:text-slate-300"
-                            style={{ fontFamily: SERIF, color: INK, border: `1px solid ${THEMES.exercise.soft}` }}
-                        />
-                        {/* 本周进度 */}
-                        <div className="mt-3">
-                            <div className="flex items-center justify-between text-[10px] mb-1.5" style={{ fontFamily: SERIF }}>
-                                <span style={{ color: FADE }}>{recordDate === today ? '本周进度' : `${fmtCN(recordDate)}所在周`}（周一起）</span>
-                                <span style={{ color: THEMES.exercise.deep, fontWeight: 700 }}>
-                                    {weekSessions}{weekGoal > 0 ? ` / ${weekGoal} 次` : ' 次'}{weekGoal > 0 && weekSessions >= weekGoal ? ' · 已达标 ✓' : ''}
-                                </span>
-                            </div>
-                            {weekGoal > 0 && (
-                                <div className="h-1.5 rounded-full overflow-hidden" style={{ background: `${THEMES.exercise.soft}66` }}>
-                                    <div className="h-full rounded-full transition-all"
-                                        style={{ width: `${Math.min(100, (weekSessions / weekGoal) * 100)}%`, background: THEMES.exercise.accent }} />
-                                </div>
-                            )}
-                            <div className="flex justify-between px-1 mt-2.5">
-                                {weekDots.map(d => (
-                                    <div key={d.date} className="flex flex-col items-center gap-1">
-                                        <span aria-hidden className="w-3 h-3 rotate-45 transition-colors"
-                                            style={d.done
-                                                ? { background: THEMES.exercise.accent, boxShadow: `0 2px 6px -2px ${THEMES.exercise.accent}` }
-                                                : { border: `1px solid ${THEMES.exercise.soft}`, background: d.future ? 'transparent' : '#ffffff90', opacity: d.future ? 0.4 : 1 }} />
-                                        <span className="text-[8px]" style={{ color: d.date === recordDate || d.date === today ? THEMES.exercise.accent : FAINT, fontFamily: SERIF }}>
-                                            {d.date === recordDate ? (d.date === today ? '今' : '选') : d.date === today ? '今' : d.label}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </TicketCard>
-
-                    <TicketCard theme={THEMES.exercise}>
-                        <SectionHead theme={THEMES.exercise} cn={`${recordDateLabel}打卡`} en={`CHECK-IN · ${recordDate === today ? 'TODAY' : recordDate}`} />
-                        <div className="flex items-end gap-2.5">
-                            <input value={exActivity} onChange={e => setExActivity(e.target.value)} placeholder="项目（跑步 / 瑜伽…）"
-                                className={`flex-1 min-w-0 ${inkInputCls}`} style={inkInputStyle(THEMES.exercise)} />
-                            <input value={exDuration} onChange={e => setExDuration(e.target.value)} placeholder="时长"
-                                className={`w-16 ${inkInputCls}`} style={inkInputStyle(THEMES.exercise)} />
-                            <button onClick={handleAddExercise}
-                                className="shrink-0 px-4 py-1.5 rounded-full text-[11px] font-bold active:scale-95 transition-transform"
-                                style={accentBtn(THEMES.exercise)}>
-                                盖章
-                            </button>
-                        </div>
-                        {exerciseRecords.length > 0 && (
-                            <div className="space-y-0.5 mt-3 pt-2" style={{ borderTop: `1px dashed ${THEMES.exercise.soft}` }}>
-                                {exerciseRecords.slice(0, 14).map(r => (
-                                    <div key={r.id} className="flex items-center gap-2 py-1.5 text-[11px]"
-                                        style={{ fontFamily: SERIF, borderBottom: `1px dashed ${THEMES.exercise.soft}55` }}>
-                                        <span aria-hidden className="w-2 h-2 rotate-45 shrink-0" style={{ background: THEMES.exercise.accent, opacity: 0.6 }} />
-                                        <span className="flex-1 truncate" style={{ color: INK }}>
-                                            {fmtCN(r.date)} · {r.payload.activity}{r.payload.duration ? ` ${r.payload.duration}` : ''}
-                                            <span className="text-[9px]" style={{ color: FAINT }}>{recordedByLabel(r)}</span>
-                                        </span>
-                                        <button onClick={() => removeRecord(r)} className="px-1 text-slate-300 hover:text-rose-400">✕</button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </TicketCard>
-                </>
-            )}
-
-            {/* 页脚注释 + 恢复入口 */}
-            <div className="text-center space-y-1 pb-1">
-                <p className="text-[9px] italic leading-relaxed px-4" style={{ color: FAINT, fontFamily: SERIF }}>
-                    想让某个角色「隐约知道」这些，去神经链接里打开对应角色的「生活记录注入」；
-                    <br />长按上方页签，可隐藏你不需要的功能。
-                </p>
-                {hiddenModules.length > 0 && (
-                    <button
-                        onClick={() => setShowRestore(true)}
-                        className="text-[9px] underline underline-offset-2"
-                        style={{ color: FADE, fontFamily: SERIF }}
+            <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                    <FourPointStar size={8} color="var(--lf-brass)" />
+                    <span className="text-[13.5px] font-bold whitespace-nowrap" style={{ color: 'var(--lf-ink)' }}>
+                        {recordDateLabel}待办
+                    </span>
+                    <span
+                        className="text-[10.5px] px-2 py-0.5 rounded-full font-semibold tabular-nums whitespace-nowrap"
+                        style={{ background: 'var(--lf-chip-bg)', color: 'var(--lf-crimson)' }}
                     >
-                        已隐藏 {hiddenModules.length} 项功能 · 查看与恢复
+                        {dayOpenTodoCount > 0 ? `${dayOpenTodoCount} 项待办` : (dayAllTodos.length > 0 ? '全部达成 ✓' : '轻手账')}
+                    </span>
+                    {asHero && !hiddenModules.includes('period') && periodStatus.inPeriod && (
+                        <button
+                            type="button"
+                            onClick={() => setTab('period')}
+                            className="px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+                            style={{ background: '#fff1f5', color: '#c96f89', border: '1px solid #f2c2d0' }}
+                        >
+                            经期 D{periodStatus.dayN}
+                        </button>
+                    )}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                    {asHero && renderHeroSwitcherBtn()}
+                    <button
+                        type="button"
+                        aria-label="新建待办"
+                        onClick={openQuickTodoModal}
+                        className="w-7 h-7 rounded-full flex items-center justify-center lf-btn-primary active:scale-90 transition-transform"
+                        title="新建待办事项"
+                    >
+                        {LifeIcons.plus ? LifeIcons.plus('currentColor') : '+'}
+                    </button>
+                </div>
+            </div>
+
+            {asHero && renderHeroPickerRow()}
+
+            {/* 仪式感编号横线手账清单 */}
+            <div
+                className="rounded-2xl px-3 py-1.5"
+                style={{ background: 'var(--lf-card-alt)', border: '1px solid var(--lf-rule)' }}
+            >
+                {dayAllTodos.length > 0 ? (
+                    dayAllTodos.slice(0, 5).map((task, idx) => (
+                        <div
+                            key={task.id}
+                            className="flex items-center gap-2.5 py-2 border-b border-dashed last:border-0"
+                            style={{ borderColor: 'var(--lf-rule-strong)' }}
+                        >
+                            <span
+                                className="text-[11px] font-bold tabular-nums w-5 shrink-0"
+                                style={{ color: task.isCompleted ? 'var(--lf-faint)' : 'var(--lf-rose)' }}
+                            >
+                                {String(idx + 1).padStart(2, '0')}.
+                            </span>
+                            <button
+                                type="button"
+                                disabled={futureDay}
+                                onClick={() => void handleToggleTodoItem(task)}
+                                className="flex items-center gap-2.5 flex-1 min-w-0 text-left group"
+                            >
+                                <span
+                                    className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                                    style={task.isCompleted ? {
+                                        background: 'var(--lf-chip-active-bg)',
+                                        color: '#ffffff',
+                                    } : {
+                                        background: '#ffffff',
+                                        border: '1.5px solid var(--lf-rule-strong)',
+                                        color: 'transparent',
+                                    }}
+                                >
+                                    ✓
+                                </span>
+                                <span
+                                    className={`text-[13px] truncate ${task.isCompleted ? 'line-through' : 'font-semibold'}`}
+                                    style={{ color: task.isCompleted ? 'var(--lf-faint)' : 'var(--lf-ink)' }}
+                                >
+                                    {task.title}
+                                </span>
+                            </button>
+                            {task.timeSlot && (
+                                <span
+                                    className="text-[10px] px-2 py-0.5 rounded-full shrink-0"
+                                    style={{ background: '#ffffff', color: 'var(--lf-muted)', border: '1px solid var(--lf-rule)' }}
+                                >
+                                    {task.timeSlot}
+                                </span>
+                            )}
+                        </div>
+                    ))
+                ) : (
+                    <button
+                        type="button"
+                        onClick={openQuickTodoModal}
+                        className="w-full py-2.5 text-left"
+                    >
+                        <div
+                            className="flex items-center gap-2 pb-2 border-b border-dashed text-xs"
+                            style={{ borderColor: 'var(--lf-rule-strong)', color: 'var(--lf-muted)' }}
+                        >
+                            <span className="text-[11px] font-bold tabular-nums" style={{ color: 'var(--lf-rose)' }}>01.</span>
+                            <span>{recordDateLabel}还没有排期，轻点「＋ 记待办」添一件小目标吧</span>
+                        </div>
                     </button>
                 )}
             </div>
 
-            {/* 日历点选：补记 / 清除 */}
-            {daySheet && (
-                <div className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-sm flex items-center justify-center p-8 animate-fade-in"
-                    onClick={() => setDaySheet(null)}>
-                    <div onClick={e => e.stopPropagation()}>
-                        <SoftCard theme={THEMES.period} className="w-[270px] !p-6 text-center">
-                            <h3 className="text-[14px] font-bold mb-1" style={{ fontFamily: SERIF, color: INK }}>{fmtCN(daySheet)}</h3>
-                            <p className="text-[10px] mb-4" style={{ color: FADE, fontFamily: SERIF }}>
-                                {periodDaySet.has(daySheet) ? '这一天在生理期内' : '为这一天补一笔记录'}
-                            </p>
-                            <div className="space-y-2">
-                                <button onClick={() => backfillPeriod(daySheet, 'start')}
-                                    className="w-full py-2 rounded-full text-[12px] font-bold active:scale-95 transition-transform"
-                                    style={accentBtn(THEMES.period)}>
-                                    记为生理期开始
-                                </button>
-                                <button onClick={() => backfillPeriod(daySheet, 'end')}
-                                    className="w-full py-2 rounded-full text-[12px] font-bold"
-                                    style={{ fontFamily: SERIF, color: THEMES.period.deep, border: `1px solid ${THEMES.period.soft}`, background: '#ffffff90' }}>
-                                    记为生理期结束
-                                </button>
-                                {records.some(r => r.module === 'period' && r.date === daySheet) && (
-                                    <button onClick={() => clearPeriodDay(daySheet)}
-                                        className="w-full py-2 rounded-full text-[12px] font-bold"
-                                        style={{ fontFamily: SERIF, color: FADE, border: '1px solid #e5ddcd', background: '#ffffff90' }}>
-                                        清除这一天的记录
-                                    </button>
-                                )}
-                                <button onClick={() => setDaySheet(null)}
-                                    className="w-full py-1.5 text-[11px]" style={{ fontFamily: SERIF, color: FAINT }}>
-                                    取消
-                                </button>
-                            </div>
-                        </SoftCard>
-                    </div>
-                </div>
-            )}
+            <div className="flex items-center justify-between pt-0.5 px-0.5">
+                <span className="text-[10.5px]" style={{ color: 'var(--lf-faint)' }}>
+                    {dayAllTodos.length > 5 ? `还有 ${dayAllTodos.length - 5} 项待办收在分册内` : '轻点圆圈即可勾选完成'}
+                </span>
+                <button
+                    type="button"
+                    onClick={() => setTab('todo')}
+                    className="text-[11px] font-semibold"
+                    style={{ color: 'var(--lf-crimson)' }}
+                >
+                    区间排期与闹钟 ›
+                </button>
+            </div>
+        </div>
+    );
 
-            {/* 隐藏确认弹窗 */}
-            {hideCandidate && (
-                <div className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-sm flex items-center justify-center p-8 animate-fade-in"
-                    onClick={() => setHideCandidate(null)}>
-                    <div onClick={e => e.stopPropagation()}>
-                        <SoftCard theme={THEMES[hideCandidate]} className="w-[280px] !p-6 text-center">
-                            <div className="flex justify-center mb-2 opacity-80">{THEMES[hideCandidate].icon}</div>
-                            <h3 className="text-[15px] font-bold mb-2" style={{ fontFamily: SERIF, color: INK }}>
-                                是否不需要这个功能？
-                            </h3>
-                            <p className="text-[11px] leading-relaxed mb-5" style={{ color: FADE, fontFamily: SERIF }}>
-                                隐藏「{THEMES[hideCandidate].cn}」后，这里不再显示它，
-                                也不会把相关内容注入给任何角色。
-                                <br />之后随时可以从页脚恢复。
-                            </p>
-                            <div className="flex gap-2.5">
-                                <button
-                                    onClick={() => setHideCandidate(null)}
-                                    className="flex-1 py-2 rounded-full text-[12px] font-bold"
-                                    style={{ fontFamily: SERIF, color: FADE, border: '1px solid #e5ddcd', background: '#ffffff90' }}
-                                >
-                                    先留着
-                                </button>
-                                <button
-                                    onClick={() => confirmHide(hideCandidate)}
-                                    className="flex-1 py-2 rounded-full text-[12px] font-bold active:scale-95 transition-transform"
-                                    style={accentBtn(THEMES[hideCandidate])}
-                                >
-                                    确定隐藏
-                                </button>
-                            </div>
-                        </SoftCard>
-                    </div>
-                </div>
-            )}
+    return (
+        <div className="space-y-3.5">
+            {/* Layer 0：悬浮串联圆泡周历（点「月历 ▾」展开整月） */}
+            <UnifiedLifeCalendar
+                selectedDate={recordDate}
+                today={today}
+                onSelectDate={setRecordDate}
+                records={records}
+                tasks={tasks}
+                txs={txs}
+                settings={settings}
+                hiddenModules={hiddenModules}
+                activeCharacterCount={activeCharCount}
+                onPeriodDayTap={setPeriodBackfillDay}
+            />
 
-            {/* 恢复弹窗 */}
-            {showRestore && (
-                <div className="fixed inset-0 z-[100] bg-black/35 backdrop-blur-sm flex items-center justify-center p-8 animate-fade-in"
-                    onClick={() => setShowRestore(false)}>
-                    <div onClick={e => e.stopPropagation()}>
-                        <LedgerCard theme={THEMES.expense} className="w-[280px] !p-6">
-                            <h3 className="text-[14px] font-bold mb-4 text-center" style={{ fontFamily: SERIF, color: INK }}>
-                                已隐藏的功能
-                            </h3>
-                            <div className="space-y-2 mb-4">
-                                {hiddenModules.map(m => (
-                                    <div key={m} className="flex items-center justify-between px-3 py-2 rounded-[4px]"
-                                        style={{ background: '#ffffff90', border: '1px solid #e5ddcd' }}>
-                                        <span className="flex items-center gap-2 text-[12px] font-bold" style={{ fontFamily: SERIF, color: INK }}>
-                                            {THEMES[m].icon}{THEMES[m].cn}
+            {/* Layer 1：半透柔光活页纸面 + 顶部便签栏（末位带「＋」直建自定义便签） */}
+            <div>
+                <div
+                    {...binderDragProps}
+                    role="tablist"
+                    aria-label="生活记录分册"
+                    className="lf-drag-strip flex items-end gap-1.5 px-2 pt-1"
+                >
+                    <DieCutBinderTab
+                        label="今日"
+                        icon={LifeIcons.overview('currentColor')}
+                        active={tab === 'overview'}
+                        onSelect={() => setTab('overview')}
+                    />
+                    {visibleModules.map(m => (
+                        <DieCutBinderTab
+                            key={m}
+                            label={MODULE_META[m].cn}
+                            icon={MODULE_META[m].icon('currentColor')}
+                            active={tab === m}
+                            onSelect={() => {
+                                if (m !== 'todo') setShortcutTodo(false);
+                                setTab(m);
+                            }}
+                            onLongPress={() => setHideCandidate(m)}
+                        />
+                    ))}
+                    {customTrackers.map(ct => (
+                        <DieCutBinderTab
+                            key={ct.id}
+                            label={ct.name}
+                            icon={LifeIcons.custom('currentColor')}
+                            active={tab === `custom:${ct.id}`}
+                            onSelect={() => setTab(`custom:${ct.id}`)}
+                            onLongPress={() => void handleDeleteCustomTrackerDef(ct)}
+                        />
+                    ))}
+                    <button
+                        type="button"
+                        aria-label="新建自定义便签"
+                        onClick={() => setShowAddCustomModal(true)}
+                        className="lf-binder-tab lf-binder-tab-add select-none touch-manipulation"
+                        title="添加自定义便签页"
+                    >
+                        {LifeIcons.plus ? LifeIcons.plus('currentColor') : '+'}
+                    </button>
+                </div>
+
+                {/* 柔雾活页纸面（承载浮起的纯白手贴卡片，形成鲜明的前后景深） */}
+                <div
+                    className="rounded-b-[24px] rounded-tr-[24px] rounded-tl-[16px] p-3.5 space-y-3.5"
+                    style={{
+                        background: 'var(--lf-sheet)',
+                        border: '1px solid rgba(255, 255, 255, 0.85)',
+                        boxShadow: 'var(--lf-sheet-shadow)',
+                    }}
+                >
+                    {/* 非今日查阅/补记条 */}
+                    {recordDate !== today && (
+                        <div className="lf-luggage-tag flex items-center justify-between gap-2 text-xs">
+                            <span className="lf-luggage-grommet" />
+                            <span style={{ color: 'var(--lf-ink)' }}>
+                                {recordDate < today
+                                    ? `正在查阅 / 补记 ${fmtCN(recordDate)} 的记录`
+                                    : `正在查看 ${fmtCN(recordDate)} 的排期`}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setRecordDate(today)}
+                                className="px-3 py-1 text-[10.5px] font-bold lf-btn-primary shrink-0"
+                            >
+                                回今天
+                            </button>
+                        </div>
+                    )}
+
+                    {futureDay && tab !== 'todo' ? (
+                        <div className="space-y-3">
+                            {tab === 'overview' && !hiddenModules.includes('todo') && renderCeremonialTodoCard(false)}
+                            {tab === 'med' && duePlans.map(plan => <div key={plan.id}>{plan.time} · {plan.name}</div>)}
+                            <button type="button" disabled className="w-full rounded-xl py-3 text-xs lf-btn-brass opacity-60">待记录 · 当天可填写</button>
+                        </div>
+                    ) : <>
+                    {/* ═════════ 分册 0：今日（默认置顶仪式感待办手账，支持用户自选任意置顶主卡，药盒/待办/账本各自独立） ═════════ */}
+                    {tab === 'overview' && (
+                        <div className="space-y-3.5">
+                            {/* ─── 1. 用户自选置顶主卡（默认：仪式感编号横线待办） ─── */}
+                            {effectiveHero === 'todo' && !hiddenModules.includes('todo') && renderCeremonialTodoCard(true)}
+
+                            {effectiveHero === 'water' && !hiddenModules.includes('water') && (
+                                <div className="lf-hero-note space-y-3">
+                                    <span aria-hidden className="lf-washi-tape" />
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[13.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
+                                            {LifeIcons.water('var(--lf-crimson)')}
+                                            <span>{recordDateLabel}元气补水</span>
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                            {!hiddenModules.includes('period') && periodStatus.inPeriod && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setTab('period')}
+                                                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                                    style={{ background: '#fff1f5', color: '#c96f89', border: '1px solid #f2c2d0' }}
+                                                >
+                                                    经期 D{periodStatus.dayN}
+                                                </button>
+                                            )}
+                                            {renderHeroSwitcherBtn()}
+                                        </div>
+                                    </div>
+                                    {renderHeroPickerRow()}
+                                    <div className="flex items-end justify-between gap-3">
+                                        <button type="button" onClick={() => setTab('water')} className="text-left">
+                                            <div className="flex items-baseline gap-1.5">
+                                                <span className="text-[30px] font-extrabold leading-none tabular-nums" style={{ color: 'var(--lf-ink)' }}>
+                                                    {dayWaterTotal}
+                                                </span>
+                                                <span className="text-xs font-medium tabular-nums" style={{ color: 'var(--lf-muted)' }}>
+                                                    / {waterGoal} ml
+                                                </span>
+                                            </div>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                await addUserRecord('water', 'drink', { amountMl: 200, drinkType: '温水' }, { date: recordDate });
+                                                addToast('+200ml 饮水已打卡', 'success');
+                                            }}
+                                            className="px-4 py-2 text-xs font-bold lf-btn-primary"
+                                        >
+                                            +200ml 喝一杯
+                                        </button>
+                                    </div>
+                                    <div className="lf-harlequin-track">
+                                        <div className="lf-harlequin-fill" style={{ width: `${waterPct}%` }} />
+                                    </div>
+                                </div>
+                            )}
+
+                            {effectiveHero === 'diet' && !hiddenModules.includes('diet') && (
+                                <div className="lf-hero-note space-y-3">
+                                    <span aria-hidden className="lf-washi-tape" />
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[13.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
+                                            {LifeIcons.diet('var(--lf-crimson)')}
+                                            <span>{recordDateLabel}三餐风味</span>
+                                        </span>
+                                        {renderHeroSwitcherBtn()}
+                                    </div>
+                                    {renderHeroPickerRow()}
+                                    <div className="text-xs leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+                                        {dayDiet.length > 0
+                                            ? dayDiet.map(r => r.payload?.text).filter(Boolean).join(' · ')
+                                            : '支持拍照 AI 直记、扫商品条码与常见食物速查'}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs tabular-nums font-semibold" style={{ color: 'var(--lf-sage)' }}>
+                                            {visibleDietMetrics.length > 0 && dayDiet.length > 0
+                                                ? visibleDietMetrics.slice(0, 3).map(k => {
+                                                    const def = DIET_METRIC_DEFS.find(d => d.key === k)!;
+                                                    const sum = Math.round(dayDiet.reduce((s, r) => s + (Number(r.payload?.metrics?.[k]) || 0), 0));
+                                                    return `${def.shortLabel} ${sum}${def.unit}`;
+                                                }).join(' · ')
+                                                : `已记 ${dayDiet.length} 餐`}
                                         </span>
                                         <button
-                                            onClick={() => restoreModule(m)}
-                                            className="text-[10px] px-3 py-1 rounded-full font-bold"
-                                            style={{ color: THEMES[m].accent, border: `1px solid ${THEMES[m].accent}66` }}
+                                            type="button"
+                                            onClick={() => setTab('diet')}
+                                            className="px-4 py-2 text-xs font-bold lf-btn-primary"
                                         >
-                                            恢复
+                                            拍餐食 / 扫码 ›
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {effectiveHero === 'exercise' && !hiddenModules.includes('exercise') && (
+                                <div className="lf-hero-note space-y-3">
+                                    <span aria-hidden className="lf-washi-tape" />
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[13.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
+                                            {LifeIcons.exercise('var(--lf-crimson)')}
+                                            <span>跟练与运动</span>
+                                        </span>
+                                        {renderHeroSwitcherBtn()}
+                                    </div>
+                                    {renderHeroPickerRow()}
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <div className="text-sm font-bold truncate" style={{ color: 'var(--lf-ink)' }}>
+                                                {routines[0] ? routines[0].title : '逐动作配图跟练本'}
+                                            </div>
+                                            <div className="text-xs mt-0.5" style={{ color: 'var(--lf-muted)' }}>
+                                                本周已练 {weekSessions}{weekGoal ? ` / ${weekGoal}` : ''} 次
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => (routines[0] ? setPlayingRoutine(routines[0]) : setTab('exercise'))}
+                                            className="px-4 py-2 text-xs font-bold lf-btn-primary shrink-0"
+                                        >
+                                            {routines[0] ? '原地开练 ›' : '新建动作单 ›'}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {effectiveHero === 'sleep' && !hiddenModules.includes('sleep') && (
+                                <div className="lf-hero-note space-y-3">
+                                    <span aria-hidden className="lf-washi-tape" />
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[13.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
+                                            {LifeIcons.sleep('var(--lf-crimson)')}
+                                            <span>睡眠与早睡约定</span>
+                                        </span>
+                                        {renderHeroSwitcherBtn()}
+                                    </div>
+                                    {renderHeroPickerRow()}
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <div className="text-base font-bold" style={{ color: 'var(--lf-ink)' }}>
+                                                {daySleep.length > 0
+                                                    ? (daySleep[0].payload?.durationMin
+                                                        ? `${Math.floor(daySleep[0].payload.durationMin / 60)}小时${daySleep[0].payload.durationMin % 60 ? `${daySleep[0].payload.durationMin % 60}分` : ''}`
+                                                        : (daySleep[0].payload?.note || '已签晚安 ✓'))
+                                                    : `目标入睡 ${settings?.sleepTargetBedtime || '23:30'}`}
+                                            </div>
+                                            <div className="text-xs mt-0.5" style={{ color: 'var(--lf-muted)' }}>温柔收尾，规律作息</div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTab('sleep')}
+                                            className="px-4 py-2 text-xs font-bold lf-btn-primary shrink-0"
+                                        >
+                                            晚安 / 补记 ›
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* ─── 2. 若置顶切到了其他项，待办仍作为独立仪式感横格卡展示，绝不塞进药盒 ─── */}
+                            {effectiveHero !== 'todo' && !hiddenModules.includes('todo') && renderCeremonialTodoCard(false)}
+
+                            {/* ─── 3. 独立的待服药盒贴片（仅在有待服药时独立显示） ─── */}
+                            {!hiddenModules.includes('med') && duePlans.length > 0 && (
+                                <OrnateFanCard className="space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--lf-crimson)' }}>
+                                            {LifeIcons.med('currentColor')}
+                                            <span>{recordDateLabel}待服药盒</span>
+                                        </span>
+                                        <button type="button" onClick={() => setTab('med')} className="text-[11px]" style={{ color: 'var(--lf-muted)' }}>
+                                            管理 ›
+                                        </button>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {duePlans.map(p => {
+                                            const taken = !!planTakenRecord(p);
+                                            return (
+                                                <button
+                                                    key={p.id}
+                                                    type="button"
+                                                    onClick={() => void handleTogglePlanTaken(p)}
+                                                    className={`px-3 py-1 text-xs ${taken ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                                >
+                                                    {taken ? '✓ ' : '○ '}{p.time} {p.name}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </OrnateFanCard>
+                            )}
+
+                            {/* ─── 4. 清爽横版手账票券（自动跳过已升为置顶主卡的那一项，不重复堆叠） ─── */}
+                            {effectiveHero !== 'water' && !hiddenModules.includes('water') && (
+                                <div className="lf-vow-card flex items-center justify-between gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setTab('water')}
+                                        className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                                    >
+                                        <span
+                                            className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+                                            style={{ background: 'var(--lf-chip-bg)', color: 'var(--lf-crimson)' }}
+                                        >
+                                            {LifeIcons.water('currentColor')}
+                                        </span>
+                                        <span className="min-w-0 flex-1 space-y-1">
+                                            <span className="flex items-center justify-between gap-2">
+                                                <strong className="text-[13px] font-bold" style={{ color: 'var(--lf-ink)' }}>
+                                                    {recordDateLabel}饮水
+                                                </strong>
+                                                <small className="text-xs font-bold tabular-nums" style={{ color: 'var(--lf-crimson)' }}>
+                                                    {dayWaterTotal} <span className="font-normal" style={{ color: 'var(--lf-muted)' }}>/ {waterGoal}ml</span>
+                                                </small>
+                                            </span>
+                                            <div className="lf-harlequin-track !h-2">
+                                                <div className="lf-harlequin-fill" style={{ width: `${waterPct}%` }} />
+                                            </div>
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            await addUserRecord('water', 'drink', { amountMl: 200, drinkType: '温水' }, { date: recordDate });
+                                            addToast('+200ml 饮水已打卡', 'success');
+                                        }}
+                                        className="shrink-0 px-3 py-2 text-xs lf-btn-primary"
+                                    >
+                                        +200ml
+                                    </button>
+                                </div>
+                            )}
+
+                            {effectiveHero !== 'diet' && !hiddenModules.includes('diet') && (
+                                <div className="lf-vow-card flex items-center justify-between gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setTab('diet')}
+                                        className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                                    >
+                                        <span
+                                            className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+                                            style={{ background: 'var(--lf-chip-bg)', color: 'var(--lf-crimson)' }}
+                                        >
+                                            {LifeIcons.diet('currentColor')}
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex items-center gap-1.5">
+                                                <strong className="text-[13px] font-bold" style={{ color: 'var(--lf-ink)' }}>
+                                                    {recordDateLabel}三餐
+                                                </strong>
+                                                {dayDiet.length > 0 && (
+                                                    <small className="text-[10.5px] px-2 py-0.5 rounded-full font-semibold" style={{ background: 'var(--lf-chip-bg)', color: 'var(--lf-crimson)' }}>
+                                                        已记 {dayDiet.length} 餐
+                                                    </small>
+                                                )}
+                                            </span>
+                                            <span className="block text-xs truncate mt-0.5" style={{ color: 'var(--lf-muted)' }}>
+                                                {dayDiet.length > 0
+                                                    ? dayDiet[0].payload?.text
+                                                    : '拍照直记 · 扫条码 · 常见食物库'}
+                                            </span>
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setTab('diet')}
+                                        className="shrink-0 px-3.5 py-2 text-xs lf-btn-brass bg-white"
+                                    >
+                                        记餐食 ›
+                                    </button>
+                                </div>
+                            )}
+
+                            {effectiveHero !== 'exercise' && !hiddenModules.includes('exercise') && (
+                                <div className="lf-vow-card flex items-center justify-between gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setTab('exercise')}
+                                        className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                                    >
+                                        <span
+                                            className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+                                            style={{ background: 'var(--lf-chip-bg)', color: 'var(--lf-crimson)' }}
+                                        >
+                                            {LifeIcons.exercise('currentColor')}
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex items-center gap-1.5">
+                                                <strong className="text-[13px] font-bold" style={{ color: 'var(--lf-ink)' }}>
+                                                    跟练与运动
+                                                </strong>
+                                                <small className="text-[10.5px] tabular-nums" style={{ color: 'var(--lf-muted)' }}>
+                                                    本周 {weekSessions}{weekGoal ? `/${weekGoal}` : ''} 次
+                                                </small>
+                                            </span>
+                                            <span className="block text-xs truncate mt-0.5" style={{ color: 'var(--lf-muted)' }}>
+                                                {routines[0]
+                                                    ? routines[0].title
+                                                    : (dayBandRecord?.payload?.steps ? `今日 ${dayBandRecord.payload.steps} 步` : '逐动作配图编排，免开视频跟练')}
+                                            </span>
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => (routines[0] ? setPlayingRoutine(routines[0]) : setTab('exercise'))}
+                                        className="shrink-0 px-3.5 py-2 text-xs lf-btn-brass bg-white"
+                                    >
+                                        {routines[0] ? '开练 ›' : '去编排 ›'}
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* 若用户通过「＋」自建了便签页，独立展示一行快捷入口 */}
+                            {customTrackers.length > 0 && (
+                                <OrnateFanCard className="space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-bold" style={{ color: 'var(--lf-crimson)' }}>
+                                            我的自定义便签
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowAddCustomModal(true)}
+                                            className="text-[11px] font-semibold"
+                                            style={{ color: 'var(--lf-muted)' }}
+                                        >
+                                            + 添加
+                                        </button>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {customTrackers.map(ct => {
+                                            const hit = dayCustom.find(r => r.payload?.trackerId === ct.id || r.payload?.name === ct.name);
+                                            return (
+                                                <button
+                                                    key={ct.id}
+                                                    type="button"
+                                                    onClick={() => setTab(`custom:${ct.id}`)}
+                                                    className={`px-3 py-1.5 text-xs ${hit ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                                >
+                                                    {ct.name}
+                                                    {hit ? ` · ${hit.payload?.value ?? '✓'}${ct.unit || ''}` : ' ›'}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </OrnateFanCard>
+                            )}
+
+                            {/* ─── 5. 底部轻便签条（睡眠与账本各自清爽收尾） ─── */}
+                            {(effectiveHero !== 'sleep' && !hiddenModules.includes('sleep')) || !hiddenModules.includes('expense') ? (
+                                <div className="lf-luggage-tag flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <span className="lf-luggage-grommet" />
+                                    {effectiveHero !== 'sleep' && !hiddenModules.includes('sleep') && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setTab('sleep')}
+                                            className="font-medium text-left"
+                                            style={{ color: 'var(--lf-ink)' }}
+                                        >
+                                            <strong style={{ color: 'var(--lf-crimson)' }}>夜休：</strong>
+                                            {daySleep.length > 0
+                                                ? (daySleep[0].payload?.durationMin
+                                                    ? `${Math.floor(daySleep[0].payload.durationMin / 60)}h`
+                                                    : '已签晚安 ✓')
+                                                : `晚安约定 ${settings?.sleepTargetBedtime || '23:30'} ›`}
+                                        </button>
+                                    )}
+                                    {!hiddenModules.includes('expense') && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setTab('expense')}
+                                            className="tabular-nums font-medium text-right ml-auto"
+                                            style={{ color: 'var(--lf-ink)' }}
+                                        >
+                                            <strong style={{ color: 'var(--lf-crimson)' }}>账本：</strong>
+                                            支出 {currency}{formatMoney(dayTotal)} ›
+                                        </button>
+                                    )}
+                                </div>
+                            ) : null}
+                        </div>
+                    )}
+
+                    {/* ═════════ 分册 1：饮食 ═════════ */}
+                    {tab === 'diet' && visibleModules.includes('diet') && (
+                        <DietModuleCard
+                            dateLabel={recordDateLabel}
+                            records={dayDiet}
+                            settings={settings}
+                            apiConfig={apiConfig}
+                            onSaveSettings={saveSettings}
+                            onAddMeal={async (payload, photoRef) => {
+                                await addUserRecord('diet', 'meal', payload, {
+                                    date: recordDate,
+                                    ...(photoRef ? { photoRef } : {}),
+                                });
+                            }}
+                            onDeleteRecord={removeRecord}
+                            addToast={addToast}
+                        />
+                    )}
+
+                    {/* ═════════ 分册 2：锻炼与图文跟练动作本 ═════════ */}
+                    {tab === 'exercise' && visibleModules.includes('exercise') && (
+                        <div className="space-y-3.5">
+                            <WorkoutRoutineStudio
+                                routines={routines}
+                                apiConfig={apiConfig}
+                                onSaveRoutine={handleSaveRoutine}
+                                onDeleteRoutine={handleDeleteRoutine}
+                                onStartRoutine={r => setPlayingRoutine(r)}
+                                addToast={addToast}
+                            />
+
+                            <OrnateFanCard className="space-y-3">
+                                <OrnateSectionTitle title={`${recordDateLabel}运动打卡与手环`} />
+                                <div className="flex items-end gap-2">
+                                    <input
+                                        value={exActivity}
+                                        onChange={e => setExActivity(e.target.value)}
+                                        placeholder="项目（跑步 / 普拉提 / 羽毛球 / 散步…）"
+                                        className="lf-ruled-input flex-1 min-w-0"
+                                    />
+                                    <input
+                                        value={exDuration}
+                                        onChange={e => setExDuration(e.target.value)}
+                                        placeholder="时长"
+                                        className="lf-ruled-input w-16 text-center"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddExercise}
+                                        className="shrink-0 px-4 py-1.5 text-xs font-bold lf-btn-primary"
+                                    >
+                                        打卡
+                                    </button>
+                                </div>
+
+                                <div className="lf-luggage-tag flex items-center justify-between gap-2">
+                                    <span className="lf-luggage-grommet" />
+                                    <span className="text-[11.5px] flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
+                                        {LifeIcons.watch('var(--lf-crimson)')}
+                                        <span>
+                                            {dayBandRecord?.payload
+                                                ? [
+                                                    dayBandRecord.payload.steps ? `${dayBandRecord.payload.steps} 步` : '',
+                                                    dayBandRecord.payload.activeKcal ? `${dayBandRecord.payload.activeKcal} kcal` : '',
+                                                ].filter(Boolean).join(' · ')
+                                                : '有运动手环或圆环截图？'}
+                                        </span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowBandSheet(true)}
+                                        className="shrink-0 text-[10.5px] font-bold px-2.5 py-1 lf-btn-brass"
+                                    >
+                                        识图导入 ›
+                                    </button>
+                                </div>
+
+                                {exerciseRecords.length > 0 && (
+                                    <div className="space-y-1 pt-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
+                                        {exerciseRecords.slice(0, 12).map(r => (
+                                            <div
+                                                key={r.id}
+                                                className="flex items-center gap-2 py-1.5 text-xs border-b border-dashed last:border-0"
+                                                style={{ borderColor: 'var(--lf-rule-soft)' }}
+                                            >
+                                                <FourPointStar size={7} color="var(--lf-chip-active-bg)" className="shrink-0" />
+                                                <span className="flex-1 truncate" style={{ color: 'var(--lf-ink)' }}>
+                                                    {fmtCN(r.date)} · {r.kind === 'band_summary'
+                                                        ? [r.payload.steps ? `${r.payload.steps}步` : '', r.payload.activeKcal ? `${r.payload.activeKcal}kcal` : '', r.payload.duration].filter(Boolean).join(' ')
+                                                        : `${r.payload.activity}${r.payload.duration ? ` ${r.payload.duration}` : ''}`}
+                                                    <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>{recordedByLabel(r)}</span>
+                                                </span>
+                                                <button type="button" onClick={() => removeRecord(r)} className="px-1 opacity-60 hover:opacity-100" style={{ color: 'var(--lf-muted)' }}>✕</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </OrnateFanCard>
+
+                            <OrnateFanCard alt className="space-y-2">
+                                <OrnateSectionTitle title="每周运动小目标（角色陪伴鼓励）" />
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs" style={{ color: 'var(--lf-muted)' }}>
+                                        每周目标次数（本周已练 {weekSessions} 次）
+                                    </span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={21}
+                                        defaultValue={weekGoal}
+                                        onBlur={async e => {
+                                            const n = parseInt(e.target.value, 10);
+                                            if (!isNaN(n) && n >= 0 && n <= 21 && n !== weekGoal) await saveSettings({ exerciseWeeklyGoal: n });
+                                        }}
+                                        className="lf-ruled-input w-12 text-center font-bold tabular-nums !py-0.5"
+                                    />
+                                </div>
+                                <textarea
+                                    defaultValue={settings?.exercisePlanNote || ''}
+                                    onBlur={async e => {
+                                        const v = e.target.value.trim();
+                                        if (v !== (settings?.exercisePlanNote || '')) await saveSettings({ exercisePlanNote: v });
+                                    }}
+                                    placeholder="写下每周运动约定（如：周二周四拉伸 / 周末散步）——开启注入的角色会自然陪伴督促"
+                                    className="w-full h-16 text-xs leading-relaxed rounded-xl p-2.5 outline-none resize-none bg-white"
+                                    style={{ color: 'var(--lf-ink)', border: '1px solid var(--lf-rule)' }}
+                                />
+                            </OrnateFanCard>
+                        </div>
+                    )}
+
+                    {/* ═════════ 自定义便签独立页 ═════════ */}
+                    {activeCustomTracker && (
+                        <CustomTrackerSheet
+                            tracker={activeCustomTracker}
+                            dateLabel={recordDateLabel}
+                            dayRecords={dayCustom.filter(
+                                r => r.payload?.trackerId === activeCustomTracker.id || r.payload?.name === activeCustomTracker.name,
+                            )}
+                            allTrackerRecords={effectiveRecords.filter(
+                                r => r.module === 'custom'
+                                    && (r.payload?.trackerId === activeCustomTracker.id || r.payload?.name === activeCustomTracker.name),
+                            )}
+                            onLogValue={val => handleLogCustomTracker(activeCustomTracker, val)}
+                            onDeleteRecord={removeRecord}
+                            onToggleShareWithChar={async () => {
+                                const next = customTrackers.map(t =>
+                                    t.id === activeCustomTracker.id ? { ...t, injectToChar: !t.injectToChar } : t,
+                                );
+                                await saveSettings({ customTrackers: next });
+                                addToast(
+                                    !activeCustomTracker.injectToChar
+                                        ? `已允许角色感知「${activeCustomTracker.name}」`
+                                        : `已将「${activeCustomTracker.name}」设为仅自己可见`,
+                                    'info',
+                                );
+                            }}
+                            onDeleteTracker={() => handleDeleteCustomTrackerDef(activeCustomTracker)}
+                            addToast={addToast}
+                        />
+                    )}
+
+                    {/* ═════════ 分册 4：区间待办 ═════════ */}
+                    {tab === 'todo' && visibleModules.includes('todo') && (
+                        <OrnateTicketPlaque withTape>
+                            <PersonalTodoModule allTasks={tasks} day={recordDate} onSelectDay={setRecordDate} />
+                        </OrnateTicketPlaque>
+                    )}
+
+                    {/* ═════════ 分册 5：饮水 ═════════ */}
+                    {tab === 'water' && visibleModules.includes('water') && (
+                        <HydrationPanel
+                            dateLabel={recordDateLabel}
+                            records={dayWater}
+                            settings={settings}
+                            onSaveSettings={saveSettings}
+                            onAddDrink={async (ml, drinkType) => {
+                                await addUserRecord('water', 'drink', { amountMl: ml, ...(drinkType ? { drinkType } : {}) }, { date: recordDate });
+                                addToast(`+${ml}ml 已记入饮水`, 'success');
+                            }}
+                            onDeleteRecord={removeRecord}
+                        />
+                    )}
+
+                    {/* ═════════ 分册 6：睡眠与夜休 ═════════ */}
+                    {tab === 'sleep' && visibleModules.includes('sleep') && (
+                        <SleepPanel
+                            dateLabel={recordDateLabel}
+                            records={daySleep}
+                            settings={settings}
+                            onSaveSettings={saveSettings}
+                            onAddSleep={async (kind, payload) => {
+                                await addUserRecord('sleep', kind, payload, { date: recordDate });
+                                addToast('睡眠记录已保存', 'success');
+                            }}
+                            onDeleteRecord={removeRecord}
+                            onOpenBandImport={() => setShowBandSheet(true)}
+                        />
+                    )}
+
+                    {/* ═════════ 分册 7：生理期 ═════════ */}
+                    {tab === 'period' && visibleModules.includes('period') && (
+                        <OrnateTicketPlaque withTape>
+                            <CenteredEditorialHead label="身体周期与预测" en="CYCLE CARE" />
+                            <div className="text-center py-2">
+                                {periodStatus.inPeriod ? (
+                                    <>
+                                        <div className="text-xs mb-1" style={{ color: 'var(--lf-muted)' }}>
+                                            {fmtCN(periodStatus.lastStart!)} 开始
+                                        </div>
+                                        <div style={{ color: 'var(--lf-crimson)' }}>
+                                            <span className="text-sm mr-1">第</span>
+                                            <span className="text-[40px] font-extrabold leading-none tabular-nums">{periodStatus.dayN}</span>
+                                            <span className="text-sm ml-1">天</span>
+                                        </div>
+                                        <div className="mt-2">
+                                            <WaxSealStamp text="生理期中 · 多喝温热饮" active />
+                                        </div>
+                                    </>
+                                ) : periodStatus.lastStart ? (
+                                    <>
+                                        <div className="text-[15px] font-bold" style={{ color: 'var(--lf-ink)' }}>当前不在生理期</div>
+                                        <div className="text-xs mt-1" style={{ color: 'var(--lf-muted)' }}>
+                                            上次 {fmtCN(periodStatus.lastStart)}{periodStatus.lastEnd ? ` ～ ${fmtCN(periodStatus.lastEnd)}` : ''}
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="text-[15px] font-bold" style={{ color: 'var(--lf-ink)' }}>尚无周期记录</div>
+                                        <div className="text-xs mt-1" style={{ color: 'var(--lf-muted)' }}>来了轻点下方按钮即可；以前的日子也可补记</div>
+                                    </>
+                                )}
+
+                                {periodStatus.lastStart && periodStatus.daysUntilNext !== undefined && (
+                                    <div className="flex flex-wrap justify-center gap-1.5 mt-3">
+                                        <span
+                                            className="text-xs px-3 py-1 rounded-full font-semibold"
+                                            style={{ color: 'var(--lf-crimson)', background: 'var(--lf-chip-bg)' }}
+                                        >
+                                            {periodStatus.daysUntilNext >= 0
+                                                ? `下次经期约 ${fmtCN(periodStatus.nextPredicted!)} · ${periodStatus.daysUntilNext} 天后`
+                                                : `较预测推迟 ${-periodStatus.daysUntilNext} 天`}
+                                        </span>
+                                        {periodStatus.ovulationDate && (
+                                            <span
+                                                className="text-xs px-3 py-1 rounded-full font-semibold"
+                                                style={{ color: '#6b5aa8', background: '#f5f2ff', border: '1px solid #d5cef0' }}
+                                            >
+                                                排卵期预测 {fmtMD(periodStatus.ovulationStart!)}~{fmtMD(periodStatus.ovulationEnd!)}（✦排卵日 {fmtMD(periodStatus.ovulationDate)}）
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+
+                                <div className="flex flex-wrap justify-center gap-2 mt-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => void changePeriod(recordDate, periodStatus.inPeriod ? 'end' : 'start', true)}
+                                        className="px-6 py-2.5 text-xs font-bold lf-btn-primary"
+                                    >
+                                        {recordDateLabel} · 记录{periodStatus.inPeriod ? '结束' : '开始'}
+                                    </button>
+                                    <button
+                                            type="button"
+                                            onClick={() => setPeriodBackfillDay(recordDate)}
+                                            className="px-4 py-2.5 text-xs font-bold lf-btn-brass"
+                                        >
+                                            更正生理期记录
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="mt-4 pt-3 flex items-center justify-between border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
+                                <span className="text-xs" style={{ color: 'var(--lf-muted)' }}>平均周期天数（参考估算）</span>
+                                <span className="flex items-baseline gap-1">
+                                    <input
+                                        type="number"
+                                        defaultValue={settings?.cycleLength || DEFAULT_CYCLE_LENGTH}
+                                        onBlur={e => {
+                                            const n = parseInt(e.target.value, 10);
+                                            if (!isNaN(n) && n >= 15 && n <= 90) void saveSettings({ cycleLength: n });
+                                        }}
+                                        className="lf-ruled-input w-12 text-center font-bold tabular-nums !py-0.5"
+                                    />
+                                    <span className="text-xs" style={{ color: 'var(--lf-muted)' }}>天</span>
+                                </span>
+                            </div>
+                        </OrnateTicketPlaque>
+                    )}
+
+                    {/* ═════════ 分册 8：药盒 ═════════ */}
+                    {tab === 'med' && visibleModules.includes('med') && (
+                        <div className="space-y-3.5">
+                            <OrnateTicketPlaque withTape className="space-y-2.5">
+                                <OrnateSectionTitle title={`${recordDateLabel}待服清单`} />
+                                {duePlans.length === 0 ? (
+                                    <p className="text-xs text-center py-3" style={{ color: 'var(--lf-muted)' }}>
+                                        {plans.filter(p => p.enabled).length === 0
+                                            ? '药盒还是空的，可在下方添加常服维生素或短期药方'
+                                            : `按频率，${recordDateLabel}轮空无需服药`}
+                                    </p>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {duePlans.map(p => {
+                                            const taken = !!planTakenRecord(p);
+                                            return (
+                                                <button
+                                                    key={p.id}
+                                                    type="button"
+                                                    onClick={() => handleTogglePlanTaken(p)}
+                                                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left"
+                                                    style={{
+                                                        background: taken ? 'var(--lf-chip-bg)' : 'var(--lf-card-alt)',
+                                                        border: `1px solid ${taken ? 'var(--lf-rule-strong)' : 'var(--lf-rule)'}`,
+                                                    }}
+                                                >
+                                                    <span className="text-xs font-bold tabular-nums shrink-0 w-11" style={{ color: 'var(--lf-crimson)' }}>
+                                                        {p.time}
+                                                    </span>
+                                                    <span className="min-w-0 flex-1">
+                                                        <span className="block text-xs font-bold truncate" style={{ color: 'var(--lf-ink)' }}>
+                                                            {p.name}{p.dosage ? ` · ${p.dosage}` : ''}
+                                                        </span>
+                                                        <span className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>
+                                                            {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · 疗程至${fmtCN(p.endDate)}` : ' · 长期'}
+                                                        </span>
+                                                    </span>
+                                                    <WaxSealStamp text={taken ? '已服' : '待服'} active={taken} />
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                {dayMeds.filter(r => !r.payload.planId).length > 0 && (
+                                    <div className="pt-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
+                                        <div className="text-[10.5px] mb-1" style={{ color: 'var(--lf-muted)' }}>计划外服药</div>
+                                        {dayMeds.filter(r => !r.payload.planId).map(r => (
+                                            <div key={r.id} className="flex items-center justify-between text-xs py-1">
+                                                <span style={{ color: 'var(--lf-ink)' }}>
+                                                    {r.payload.name}
+                                                    <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>{recordedByLabel(r)}</span>
+                                                </span>
+                                                <button type="button" onClick={() => removeRecord(r)} className="px-1.5 opacity-60 hover:opacity-100" style={{ color: 'var(--lf-muted)' }}>✕</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </OrnateTicketPlaque>
+
+                            <OrnateFanCard className="space-y-2.5">
+                                <OrnateSectionTitle title="我的药盒计划" />
+                                {[...longtermPlans, ...coursePlans].map(p => (
+                                    <div
+                                        key={p.id}
+                                        className="flex items-center gap-2 text-xs py-2 border-b border-dashed"
+                                        style={{ opacity: p.enabled ? 1 : 0.45, borderColor: 'var(--lf-rule-soft)' }}
+                                    >
+                                        <span className="tabular-nums w-10 shrink-0 font-bold" style={{ color: 'var(--lf-crimson)' }}>{p.time}</span>
+                                        <span className="flex-1 min-w-0 truncate font-semibold" style={{ color: 'var(--lf-ink)' }}>
+                                            {p.name}{p.dosage ? ` · ${p.dosage}` : ''}
+                                            <span className="text-[10.5px] ml-1 font-normal" style={{ color: 'var(--lf-muted)' }}>
+                                                {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · ${fmtMD(p.startDate || '')}~${fmtMD(p.endDate)}` : ''}
+                                            </span>
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={async () => { await DB.saveMedPlan({ ...p, enabled: !p.enabled }); await readPlans(); dirty(); }}
+                                            className="text-[10.5px] px-2.5 py-0.5 lf-btn-brass shrink-0"
+                                        >
+                                            {p.enabled ? '启用' : '停用'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                const confirmed = await requestConfirm({
+                                                    title: '移除这项用药计划？',
+                                                    message: `确定从药盒移除「${p.name}」吗？已打卡历史会保留。`,
+                                                    confirmText: '移除',
+                                                    variant: 'danger',
+                                                });
+                                                if (!confirmed) return;
+                                                await DB.deleteMedPlan(p.id);
+                                                await readPlans(); dirty();
+                                            }}
+                                            className="px-1 opacity-60 hover:opacity-100 shrink-0"
+                                            style={{ color: 'var(--lf-muted)' }}
+                                        >
+                                            ✕
                                         </button>
                                     </div>
                                 ))}
-                                {hiddenModules.length === 0 && (
-                                    <p className="text-[11px] text-center py-2" style={{ color: FADE, fontFamily: SERIF }}>没有隐藏中的功能</p>
+
+                                <div className="space-y-2.5 pt-1">
+                                    <div className="flex gap-1.5">
+                                        {([['longterm', '长期常服'], ['course', '短期疗程']] as const).map(([k, label]) => (
+                                            <button
+                                                key={k}
+                                                type="button"
+                                                onClick={() => setPlanKind(k)}
+                                                className={`flex-1 py-1.5 text-xs ${planKind === k ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                        <select
+                                            value={planInterval}
+                                            onChange={e => setPlanInterval(parseInt(e.target.value, 10))}
+                                            className="w-[84px] text-xs px-2 rounded-full outline-none font-bold"
+                                            style={{ background: 'var(--lf-chip-bg)', border: '1px solid var(--lf-rule)', color: 'var(--lf-crimson)' }}
+                                        >
+                                            <option value={1}>每天</option>
+                                            <option value={2}>隔天</option>
+                                            <option value={3}>每3天</option>
+                                            <option value={7}>每周</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="flex items-end gap-2">
+                                        <input type="time" value={planTime} onChange={e => setPlanTime(e.target.value)} className="lf-ruled-input w-[84px] tabular-nums" />
+                                        <input value={planName} onChange={e => setPlanName(e.target.value)} placeholder="药名 / 维生素" className="lf-ruled-input flex-1 min-w-0" />
+                                        <input value={planDosage} onChange={e => setPlanDosage(e.target.value)} placeholder="剂量" className="lf-ruled-input w-16" />
+                                    </div>
+
+                                    {planKind === 'course' && (
+                                        <div className="flex items-end gap-2">
+                                            <span className="text-xs pb-1" style={{ color: 'var(--lf-muted)' }}>自</span>
+                                            <input type="date" value={planStart} onChange={e => setPlanStart(e.target.value)} className="lf-ruled-input flex-1 min-w-0 tabular-nums" />
+                                            <span className="text-xs pb-1" style={{ color: 'var(--lf-muted)' }}>至</span>
+                                            <input type="date" value={planEnd} onChange={e => setPlanEnd(e.target.value)} className="lf-ruled-input flex-1 min-w-0 tabular-nums" />
+                                        </div>
+                                    )}
+
+                                    <div className="flex justify-end">
+                                        <button
+                                            type="button"
+                                            onClick={handleAddPlan}
+                                            className="px-5 py-2 text-xs font-bold lf-btn-primary"
+                                        >
+                                            放进药盒
+                                        </button>
+                                    </div>
+                                </div>
+                            </OrnateFanCard>
+                        </div>
+                    )}
+
+                    {/* ═════════ 分册 9：记账（与存钱罐同本账） ═════════ */}
+                    {tab === 'expense' && visibleModules.includes('expense') && (
+                        <div className="space-y-3.5">
+                            <OrnateTicketPlaque withTape className="space-y-2.5">
+                                <OrnateSectionTitle
+                                    title={`${recordDateLabel}收支账页`}
+                                    rightSlot={
+                                        <button
+                                            type="button"
+                                            onClick={() => openApp(AppID.Bank)}
+                                            className="px-3 py-1 text-[11px] font-bold lf-btn-brass"
+                                        >
+                                            打开存钱罐 ›
+                                        </button>
+                                    }
+                                />
+
+                                <div className="flex items-stretch px-1">
+                                    <div className="flex-1">
+                                        <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>{recordDateLabel}支出</div>
+                                        <div className="text-3xl font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--lf-ink)' }}>
+                                            {currency}{formatMoney(dayTotal)}
+                                        </div>
+                                    </div>
+                                    <span className="w-px mx-3" style={{ background: 'var(--lf-rule)' }} />
+                                    <div className="text-right flex flex-col justify-end">
+                                        <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>{recordMonthLabel}支出</div>
+                                        <div className="text-sm font-bold tabular-nums" style={{ color: 'var(--lf-crimson)' }}>{currency}{formatMoney(monthTotal)}</div>
+                                    </div>
+                                </div>
+
+                                <p className="text-xs" style={{ color: 'var(--lf-muted)' }}>
+                                    当日收入 {currency}{formatMoney(dayIncome)} · 结余 {currency}{formatMoney(dayIncome - dayTotal)} · 与存钱罐实时同步
+                                </p>
+
+                                <div role="radiogroup" aria-label="生活记录收支类型" className="flex items-center gap-1.5 pt-1">
+                                    {([['expense', '支出'], ['income', '收入']] as const).map(([value, label]) => (
+                                        <button key={value} type="button" role="radio" aria-checked={txType === value} onClick={() => setTxType(value)}
+                                            className={`px-3 py-1 text-xs font-bold transition-colors ${txType === value ? 'lf-btn-primary' : 'rounded-full'}`}
+                                            style={txType === value ? undefined : { background: 'var(--lf-chip-bg)', border: '1px solid var(--lf-rule)', color: 'var(--lf-muted)' }}>
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="flex items-end gap-2 pt-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
+                                    <input
+                                        value={txAmount}
+                                        onChange={e => setTxAmount(e.target.value)}
+                                        inputMode="decimal"
+                                        placeholder="金额"
+                                        className="lf-ruled-input w-20 tabular-nums font-bold"
+                                    />
+                                    <input
+                                        value={txNote}
+                                        onChange={e => setTxNote(e.target.value)}
+                                        placeholder={txType === 'income' ? '来源（稿费 / 工资…）' : '用途（午饭 / 咖啡…）'}
+                                        className="lf-ruled-input flex-1 min-w-0"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddTx}
+                                        className="shrink-0 px-4 py-2 text-xs font-bold lf-btn-primary"
+                                    >
+                                        入账
+                                    </button>
+                                </div>
+                            </OrnateTicketPlaque>
+
+                            <OrnateFanCard>
+                                <OrnateSectionTitle title={`${recordDateLabel}账目明细`} />
+                                {dayTxs.length === 0 ? (
+                                    <p className="text-xs text-center py-3" style={{ color: 'var(--lf-muted)' }}>当日暂无收支记录</p>
+                                ) : (
+                                    <div>
+                                        {dayTxs.map(t => (
+                                            <div
+                                                key={t.id}
+                                                className="flex items-center gap-2 py-2 text-xs border-b border-dashed last:border-0"
+                                                style={{ borderColor: 'var(--lf-rule-soft)' }}
+                                            >
+                                                <span className="flex-1 truncate" style={{ color: 'var(--lf-ink)' }}>{t.note || '未备注'}</span>
+                                                <span
+                                                    className="font-bold tabular-nums"
+                                                    style={{ color: isExpense(t) ? 'var(--lf-crimson)' : 'var(--lf-sage)' }}
+                                                >
+                                                    {isExpense(t) ? '−' : '+'}{currency}{formatMoney(t.amount)}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        const confirmed = await requestConfirm({
+                                                            title: '删除这条账目？',
+                                                            message: `确定删除「${t.note || '未备注'}」（${currency}${formatMoney(t.amount)}）吗？`,
+                                                            confirmText: '删除',
+                                                            variant: 'danger',
+                                                        });
+                                                        if (!confirmed) return;
+                                                        await DB.deleteTransaction(t.id);
+                                                        await readTransactions(); dirty();
+                                                        addToast('账目已删除', 'success');
+                                                    }}
+                                                    aria-label="删除这条账目"
+                                                    className="px-1 opacity-60 hover:opacity-100"
+                                                    style={{ color: 'var(--lf-muted)' }}
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
                                 )}
-                            </div>
+                            </OrnateFanCard>
+                        </div>
+                    )}
+                    </>}
+                </div>
+            </div>
+
+            {/* 轻巧页脚提示 */}
+            <footer className="text-center space-y-1 pt-1 pb-2">
+                <div className="flex items-center justify-center gap-2" style={{ color: 'var(--lf-rose)' }}>
+                    <BotanicalSprig />
+                    <span className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>
+                        点便签栏「＋」可自建任意日常页签 · 长按便签可收起
+                    </span>
+                    <BotanicalSprig flip />
+                </div>
+                {hiddenBuiltin.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setShowRestore(true)}
+                        className="text-[11px] font-semibold underline underline-offset-2"
+                        style={{ color: 'var(--lf-crimson)' }}
+                    >
+                        已收起 {hiddenBuiltin.length} 枚便签 · 点击恢复
+                    </button>
+                )}
+            </footer>
+
+            {/* 新建自定义便签弹窗（点击便签栏末位「＋」） */}
+            {showAddCustomModal && (
+                <AddCustomTabModal
+                    existingTrackers={customTrackers}
+                    onClose={() => setShowAddCustomModal(false)}
+                    onCreateTracker={handleCreateCustomTab}
+                    addToast={addToast}
+                />
+            )}
+
+            {/* 生理期过去日期补记弹窗 */}
+            {periodBackfillDay && (
+                <div
+                    className="absolute inset-0 z-[105] flex items-center justify-center p-5 animate-fade-in"
+                    style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
+                    onClick={() => setPeriodBackfillDay(null)}
+                >
+                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[285px] text-center space-y-3">
+                        <span aria-hidden className="lf-washi-tape" />
+                        <div>
+                            <h3 className="text-sm font-bold" style={{ color: 'var(--lf-ink)' }}>{fmtCN(periodBackfillDay)}</h3>
+                            <p className="text-xs mt-0.5" style={{ color: 'var(--lf-muted)' }}>当前记录 · {editingBoundaries.length ? editingBoundaries.map(r => r.kind === 'start' ? '开始' : '结束').join('、') : '未记录'}</p>
+                        </div>
+                        <label className="block text-xs">要更正的日期 <input type="date" max={today} value={periodBackfillDay}
+                            onChange={e => { if (isRecordableLifeDate(e.target.value)) setPeriodBackfillDay(e.target.value); }} /></label>
+                        <div className="space-y-2">
                             <button
-                                onClick={() => setShowRestore(false)}
-                                className="w-full py-2 rounded-full text-[12px] font-bold"
-                                style={{ fontFamily: SERIF, color: FADE, border: '1px solid #e5ddcd', background: '#ffffff90' }}
+                                type="button"
+                                onClick={() => changePeriod(periodBackfillDay, 'start')}
+                                className="w-full py-2 text-xs font-bold lf-btn-primary"
                             >
-                                收起
+                                记为生理期开始
                             </button>
-                        </LedgerCard>
+                            <button
+                                type="button"
+                                onClick={() => changePeriod(periodBackfillDay, 'end')}
+                                className="w-full py-2 text-xs font-bold lf-btn-brass"
+                            >
+                                记为生理期结束
+                            </button>
+                            {editingBoundaries.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => changePeriod(periodBackfillDay, 'clear')}
+                                    className="w-full py-2 text-xs font-bold lf-btn-brass"
+                                >
+                                    清除当日记录
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setPeriodBackfillDay(null)}
+                                className="w-full py-1 text-xs"
+                                style={{ color: 'var(--lf-faint)' }}
+                            >
+                                取消
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
+
+            {/* 长按内置便签收起确认弹窗 */}
+            {hideCandidate && (
+                <div
+                    className="absolute inset-0 z-[105] flex items-center justify-center p-5 animate-fade-in"
+                    style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
+                    onClick={() => setHideCandidate(null)}
+                >
+                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[295px] text-center space-y-3">
+                        <span aria-hidden className="lf-washi-tape" />
+                        <div className="flex justify-center" style={{ color: 'var(--lf-crimson)' }}>
+                            {MODULE_META[hideCandidate].icon('currentColor')}
+                        </div>
+                        <h3 className="text-[15px] font-bold" style={{ color: 'var(--lf-ink)' }}>
+                            收起「{MODULE_META[hideCandidate].cn}」便签？
+                        </h3>
+                        <p className="text-xs leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+                            收起后便签栏与日历不再展示该模块，也不会向任何角色注入或代记。随时可在底部恢复。
+                        </p>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setHideCandidate(null)}
+                                className="flex-1 py-2 text-xs font-bold lf-btn-brass"
+                            >
+                                先留着
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => confirmHide(hideCandidate)}
+                                className="flex-1 py-2 text-xs font-bold lf-btn-primary"
+                            >
+                                确认收起
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 恢复已收起便签弹窗 */}
+            {showRestore && (
+                <div
+                    className="absolute inset-0 z-[105] flex items-center justify-center p-5 animate-fade-in"
+                    style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
+                    onClick={() => setShowRestore(false)}
+                >
+                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[295px] space-y-3">
+                        <span aria-hidden className="lf-washi-tape" />
+                        <h3 className="text-sm font-bold text-center" style={{ color: 'var(--lf-ink)' }}>
+                            已收起的便签模块
+                        </h3>
+                        <div className="space-y-2">
+                            {hiddenBuiltin.map(m => (
+                                <div
+                                    key={m}
+                                    className="flex items-center justify-between px-3 py-2 rounded-xl"
+                                    style={{ background: 'var(--lf-card-alt)', border: '1px solid var(--lf-rule)' }}
+                                >
+                                    <span className="flex items-center gap-2 text-xs font-bold" style={{ color: 'var(--lf-ink)' }}>
+                                        {MODULE_META[m]?.icon('var(--lf-crimson)')}
+                                        <span>{MODULE_META[m]?.cn || m}</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => restoreModule(m)}
+                                        className="text-[11px] px-3 py-1 font-bold lf-btn-primary"
+                                    >
+                                        恢复
+                                    </button>
+                                </div>
+                            ))}
+                            {hiddenBuiltin.length === 0 && (
+                                <p className="text-xs text-center py-2" style={{ color: 'var(--lf-muted)' }}>暂无已收起的便签</p>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowRestore(false)}
+                            className="w-full py-2 text-xs font-bold lf-btn-brass"
+                        >
+                            关闭
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* 点击「＋ 记待办」弹出的新建待办手贴弹窗 */}
+            {showQuickTodoModal && (
+                <div
+                    className="fixed inset-0 z-[108] flex items-center justify-center p-5 animate-fade-in"
+                    style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
+                    onClick={() => setShowQuickTodoModal(false)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="新建待办事项"
+                        onClick={e => e.stopPropagation()}
+                        className="lf-hero-note w-full max-w-[332px] space-y-3"
+                    >
+                        <span aria-hidden className="lf-washi-tape" />
+                        <div className="flex items-center justify-between">
+                            <span className="text-[14px] font-bold flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
+                                <FourPointStar size={8} color="var(--lf-brass)" />
+                                <span>新建待办要事</span>
+                            </span>
+                            <button
+                                type="button"
+                                aria-label="关闭新建待办弹窗"
+                                onClick={() => setShowQuickTodoModal(false)}
+                                className="text-xs px-1.5 py-0.5 rounded-full hover:bg-black/5"
+                                style={{ color: 'var(--lf-muted)' }}
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <div className="space-y-2.5">
+                            <input
+                                autoFocus
+                                value={quickTodoText}
+                                onChange={e => setQuickTodoText(e.target.value)}
+                                onKeyDown={e => { if (e.key === 'Enter') void handleQuickAddTodo(); }}
+                                placeholder="写下一件想完成的小事…"
+                                className="lf-ruled-input w-full !text-[13px] font-semibold"
+                            />
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                                <label className="block">
+                                    <span className="block text-[10px] mb-1" style={{ color: 'var(--lf-muted)' }}>开始日期</span>
+                                    <input
+                                        type="date"
+                                        value={quickTodoStart}
+                                        onChange={e => {
+                                            const v = e.target.value;
+                                            setQuickTodoStart(v);
+                                            if (quickTodoEnd && v > quickTodoEnd) setQuickTodoEnd(v);
+                                        }}
+                                        className="lf-ruled-input w-full !text-xs"
+                                    />
+                                </label>
+                                <label className="block">
+                                    <span className="block text-[10px] mb-1" style={{ color: 'var(--lf-muted)' }}>截止日期</span>
+                                    <input
+                                        type="date"
+                                        value={quickTodoEnd}
+                                        onChange={e => setQuickTodoEnd(e.target.value)}
+                                        className="lf-ruled-input w-full !text-xs"
+                                    />
+                                </label>
+                            </div>
+                            <label className="block text-xs">
+                                <span className="block text-[10px] mb-1" style={{ color: 'var(--lf-muted)' }}>具体时段（选填）</span>
+                                <input
+                                    value={quickTodoSlot}
+                                    onChange={e => setQuickTodoSlot(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') void handleQuickAddTodo(); }}
+                                    placeholder="如 14:30、午饭后、睡前"
+                                    className="lf-ruled-input w-full !text-xs"
+                                />
+                            </label>
+                        </div>
+
+                        <div className="flex gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setShowQuickTodoModal(false)}
+                                className="flex-1 py-2 text-xs font-bold lf-btn-brass"
+                            >
+                                取消
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleQuickAddTodo()}
+                                className="flex-1 py-2 text-xs font-bold lf-btn-primary"
+                            >
+                                添入待办
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 手环截图识别弹窗 */}
+            {showBandSheet && !futureDay && (
+                <BandScreenshotImportSheet
+                    defaultDate={recordDate}
+                    apiConfig={apiConfig}
+                    onClose={() => setShowBandSheet(false)}
+                    onConfirmImport={handleConfirmBandImport}
+                    addToast={addToast}
+                />
+            )}
+
+            {/* 原地节拍跟练计时器 */}
+            {playingRoutine && (
+                <RoutineIntervalPlayer
+                    routine={playingRoutine}
+                    onClose={() => setPlayingRoutine(null)}
+                    onCompleteWorkout={handleCompleteRoutineWorkout}
+                />
+            )}
+
             {confirmDialog}
         </div>
     );

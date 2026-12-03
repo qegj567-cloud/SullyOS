@@ -12,9 +12,9 @@ export const canMigrateLocalKey = (key: string) => !isSharedSpaceKey(key) && !is
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
-    || ['id', 'key', 'sender', 'author', 'owner', 'speaker', 'target', 'from', 'to', 'members', 'participants', 'romanticPairs', 'relatedTo', 'bubbleStyle'].includes(key);
+    || ['id', 'key', 'sender', 'author', 'owner', 'speaker', 'target', 'from', 'to', 'members', 'participants', 'romanticPairs', 'relatedTo', 'bubbleStyle', 'recordedBy'].includes(key);
 const opaque = (value: unknown) => value instanceof Blob || value instanceof Date || value instanceof ArrayBuffer || ArrayBuffer.isView(value);
-const proseFields = new Set(['name', 'title', 'description', 'systemPrompt', 'prompt', 'instructions', 'text', 'content', 'summary', 'body', 'reason', 'thought']);
+const proseFields = new Set(['name', 'title', 'description', 'systemPrompt', 'prompt', 'instructions', 'text', 'content', 'summary', 'capsuleNote', 'witnessNote', 'body', 'reason', 'thought']);
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export type IndependentUserRemap = ReturnType<typeof createIndependentUserRemap>;
@@ -69,6 +69,9 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             const creatorSelection = ['selected', 'itemColor', 'flipped', 'activeItemFocus'].includes(key);
             const receiptIds = field === 'ids' && key.startsWith(RECALL_RECEIPT_PREFIX);
             result[remapKey(field)] = walk(item, dataContent ? 'data' : creatorSelection || receiptIds ? 'id' : field);
+        }
+        if (key.split('#')[0] === 'widget:calendar' && charIds.has(value.config?.scope)) {
+            result.config.scope = charIds.get(value.config.scope);
         }
         return result;
     };

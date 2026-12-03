@@ -21,6 +21,7 @@ import { splitInlineThinking } from './assistantThinking';
 
 /** 跨行块规则：open 命中进入抑制态，直到 close 命中（含闭合行本身）。 */
 const BLOCK_RULES: Array<{ open: RegExp; close: RegExp }> = [
+    { open: /\[\[ACTION:CONTRACT\b/i, close: /\]\]/ },
     // Notion / 飞书日记多行块 —— 正文是日记内容，不是聊天气泡
     { open: /\[\[(?:FS_)?DIARY_START/i, close: /\[\[(?:FS_)?DIARY_END\]\]/i },
     // HTML 卡片块

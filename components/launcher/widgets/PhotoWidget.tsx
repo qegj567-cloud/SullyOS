@@ -4,7 +4,8 @@
  * 图存在这个实例的 config.image（blobref 令牌，图本身在图片池里），不放进 theme.launcherWidgets 槽位表：
  * 应用外观预设时那张表只认 tl / tr / wide / dsq 四个固定槽位，多出来的键会被丢掉；写 IndexedDB 时也只落这四个槽位。
  */
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
+import { ImageSquare } from '@phosphor-icons/react';
 import { useOS } from '../../../context/OSContext';
 import TokenImg from '../../os/TokenImg';
 import { processImageToBlob } from '../../../utils/file';
@@ -28,6 +29,7 @@ export async function savePhotoWidgetImage(file: File): Promise<string> {
 export function usePhotoPicker(onPicked: (token: string) => void) {
     const { addToast } = useOS();
     const inputRef = useRef<HTMLInputElement>(null);
+    const [reading,setReading] = useState(false);
     const onPickedRef = useRef(onPicked);
     onPickedRef.current = onPicked;
     const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -35,14 +37,16 @@ export function usePhotoPicker(onPicked: (token: string) => void) {
         // 清掉选择，同一张图之后还能再选
         e.target.value = '';
         if (!file) return;
+        setReading(true);
         try {
             onPickedRef.current(await savePhotoWidgetImage(file));
         } catch (err) {
             addToast(err instanceof Error && err.message ? err.message : '图片没能读取，换一张试试', 'error');
-        }
+        } finally { setReading(false); }
     };
     return {
-        open: () => inputRef.current?.click(),
+        reading,
+        open: () => { if (!reading) inputRef.current?.click(); },
         input: <input ref={inputRef} type="file" accept="image/*" className="hidden" tabIndex={-1} aria-hidden="true" onChange={handleChange} />,
     };
 }
@@ -70,9 +74,10 @@ const PhotoWidget: React.FC<LauncherWidgetProps> = ({ id, size, config, editing,
             ) : (
                 <WidgetCard kind={KIND} size={size} label="选一张照片" editing={editing}
                     onClick={staticPreview ? undefined : picker.open}
-                    className="flex items-center justify-center p-3">
-                    <span aria-hidden="true" className="absolute inset-1.5 rounded-[inherit] border-[1.5px] border-dashed border-current opacity-40" />
-                    <WidgetPlaceholder className="relative text-center">点一下选一张图</WidgetPlaceholder>
+                    className="flex flex-col items-center justify-center gap-1">
+                    {editing && <span aria-hidden="true" className="absolute inset-1.5 rounded-[inherit] border border-dashed border-current opacity-30" />}
+                    <ImageSquare aria-hidden="true" size={size.h > 1 ? 26 : 19} weight="regular" />
+                    <WidgetPlaceholder className="text-center whitespace-nowrap">选照片</WidgetPlaceholder>
                 </WidgetCard>
             )}
             {!staticPreview && picker.input}

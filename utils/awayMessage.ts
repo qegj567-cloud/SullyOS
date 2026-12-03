@@ -29,6 +29,7 @@ import { applyAssistantPostProcessing, hasSecondPassTag } from './applyAssistant
 import { resolveDialogueApi } from './characterApi';
 import { resolveDialogueLlmParams } from './dialogueLlmParams';
 import { extractContent, safeFetchJson } from './safeApi';
+import { isCompanionPresent, subscribeCompanionPresence } from './companion/presence';
 import { buildAwayFireInstruction, readAwayAnchorInfo } from './awayMessagePrompt';
 import { formatFireTimeShort, renderFirePack, type AmsgFirePack } from './amsgFirePack';
 import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder, insertUserHolidayInProfile } from './userHolidays';
@@ -213,13 +214,23 @@ export const runLocalAwayMessages = async (deps: LocalAwayDeps): Promise<void> =
   localRunning = true;
   try {
     for (const char of deps.getCharacters().filter(c => c.awayMessage?.enabled)) {
-      if ((localCooldownUntil.get(char.id) ?? 0) > Date.now() || deps.isBusyWith(char.id)) continue;
+      if ((localCooldownUntil.get(char.id) ?? 0) > Date.now() || deps.isBusyWith(char.id) || isCompanionPresent(char.id)) continue;
+      const controller = new AbortController();
+      const unsubscribe = subscribeCompanionPresence(charId => {
+        if (charId === char.id && isCompanionPresent(charId)) {
+          controller.abort(new DOMException('已进入同行，停止同角色的离开后消息', 'AbortError'));
+        }
+      });
       try {
         if (await isAwayCloudRoute(char)) continue;
-        await generateLocalAwayMessages(char, deps);
+        controller.signal.throwIfAborted();
+        await generateLocalAwayMessages(char, deps, controller.signal);
       } catch (error) {
+        if (controller.signal.aborted) continue;
         console.warn(`[AwayMessage] ${char.name} 的离开后消息生成失败`, error);
         localCooldownUntil.set(char.id, Date.now() + FAILURE_COOLDOWN_MS);
+      } finally {
+        unsubscribe();
       }
     }
   } finally {
@@ -227,10 +238,11 @@ export const runLocalAwayMessages = async (deps: LocalAwayDeps): Promise<void> =
   }
 };
 
-const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAwayDeps): Promise<void> => {
+const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAwayDeps, signal: AbortSignal): Promise<void> => {
   const delayMs = resolveAwayDelayMinutes(char) * 60_000;
   const now = Date.now();
   const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+  signal.throwIfAborted();
   const lastUserAt = findAwayGapStart(recent, delayMs, now);
   if (lastUserAt == null) return;
   const userProfile = deps.getUserProfile();
@@ -255,6 +267,7 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
   });
 
   await runLocalProactiveTurn(char, {
+    signal,
     apiConfig: deps.getApiConfig(),
     userProfile,
     groups: deps.getGroups(),
@@ -267,8 +280,11 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
     meta: { awayMessage: true },
     place: text => splitAwaySegments(text, slots.length).map((segment, i) => ({ text: segment, at: slots[i] })),
     // 生成期间对方回来说了话：这段离开已经结束，补的消息作废。
-    stillWanted: async () =>
-      findAwayGapStart(await DB.getRecentMessagesByCharId(char.id, 50, true), delayMs, Date.now()) === lastUserAt,
+    stillWanted: async () => {
+      const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+      return !signal.aborted && !deps.isBusyWith(char.id) && !isCompanionPresent(char.id)
+        && findAwayGapStart(recent, delayMs, Date.now()) === lastUserAt;
+    },
   });
 };
 
@@ -299,6 +315,7 @@ const buildMultiSendLines = (userName: string, slots: number[], showClock: boole
 // 本地这一轮也不跑 MCP 工具循环，不执行的就不教。逐字对照见 awayMessage.parity.test.ts。
 
 export interface LocalProactiveTurn {
+  signal?: AbortSignal;
   apiConfig: APIConfig;
   userProfile: UserProfile;
   groups: GroupProfile[];
@@ -390,6 +407,7 @@ const evaluateLocalTurnEmotion = async (
 
 /** 用云端模板生成并落库，返回有没有真的发出去。 */
 export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalProactiveTurn): Promise<boolean> => {
+  turn.signal?.throwIfAborted();
   const api = resolveDialogueApi(turn.apiConfig, char);
   if (!api.baseUrl) return false;
   const { userProfile, groups, realtimeConfig } = turn;
@@ -427,8 +445,9 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
   });
   const baseUrl = api.baseUrl.replace(/\/+$/, '');
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` };
+  turn.signal?.throwIfAborted();
   const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-    method: 'POST', headers,
+    method: 'POST', headers, signal: turn.signal,
     body: JSON.stringify({
       model: llm.model || api.model,
       messages,
@@ -438,6 +457,7 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
       ...llm.extraBody,
     }),
   }, 2, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: turn.purpose });
+  turn.signal?.throwIfAborted();
 
   const raw = extractContent(data);
   let placed = turn.place(raw).filter(p => p.text.trim());

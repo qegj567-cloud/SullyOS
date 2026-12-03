@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="crest-top" viewBox="0 0 200 28" fill="none" aria-hidden="true">
+          <path d="M12 14 H74 M126 14 H188" stroke="#bfa080" stroke-opacity="0.65" stroke-width="1"/>
+          <path d="M74 14 C82 6, 90 6, 94 14 C90 22, 82 22, 74 14 Z" stroke="#64829c" stroke-opacity="0.55" stroke-width="1"/>
+          <path d="M126 14 C118 6, 110 6, 106 14 C110 22, 118 22, 126 14 Z" stroke="#64829c" stroke-opacity="0.55" stroke-width="1"/>
+          <path d="M100 4 L102 12 L110 14 L102 16 L100 24 L98 16 L90 14 L98 12 Z" fill="#bfa080" fill-opacity="0.45" stroke="#64829c" stroke-width="1"/>
+        </svg>

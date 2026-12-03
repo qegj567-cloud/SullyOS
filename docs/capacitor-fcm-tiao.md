@@ -37,6 +37,8 @@ powershell -ExecutionPolicy Bypass -File scripts\sync-tiao-capacitor.ps1
 
 `D:\CHICK\CHICK2\android\app\build\outputs\apk\debug\app-debug.apk`
 
+私聊录音使用 Capacitor WebView 的麦克风授权。壳的 Manifest 需同时声明 `RECORD_AUDIO` 和 `MODIFY_AUDIO_SETTINGS`，缺少后一项时即使系统显示已允许录音也会被 WebView 拒绝。上述脚本会补齐两项。自定义打包流程在构建 APK 前运行 `scripts/sync-android-microphone.ps1 -WrapperRoot <安卓壳目录>`，并用 `aapt dump permissions` 核对成包。用户需覆盖安装含此修复的 APK。
+
 本分支的 `.env.capacitor` 会为私有 App 预设
 `https://amsg.noir2.cc.cd`。首次启动会申请通知权限，随后把 FCM token 登记到该 AMSG
 Worker。普通生产构建不会包含这个地址。

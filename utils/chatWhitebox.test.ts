@@ -49,7 +49,7 @@ describe('complete whitebox contract',()=>{
   const chat=document.createElement('div');
   chat.innerHTML=renderChatDecorationSample(preset,'all').markup;
   for(const card of chat.querySelectorAll<HTMLElement>('[data-card-kind]')){
-   const dedicated=['transfer','html_card'].includes(card.dataset.cardKind!)
+   const dedicated=['transfer','html_card','contract_card'].includes(card.dataset.cardKind!)
     || ['like520_card','qixi_event_card'].includes(card.dataset.cardVariant!);
    expect(card.querySelectorAll('.sully-chat-card-face'),card.dataset.cardVariant || card.dataset.cardKind)
     .toHaveLength(dedicated ? 0 : 1);

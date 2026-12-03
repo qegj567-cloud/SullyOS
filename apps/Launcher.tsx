@@ -51,7 +51,7 @@ const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 // 网格里的一个条目。props 全是稳定引用或原始值：翻页、拖动中换落点格、别的组件数据到达时都不重渲染。
 // 组件条目按 kind 从注册表取组件，组件自己取数据；整理模式下右上角的删除角标做在这一层，各组件不用自己写。
 // 整理模式里点一下组件就打开它的设置（见 finishLayoutPointer），这里那个看不见的「设置」按钮只留给读屏。
-// 组件条目的根元素带 sully-widget / data-widget-kind / data-widget-size，给用户自定义 CSS 定位用。
+// sully-widget 和部件放在同一个定比外框里，格子的完整区域留给拖动定位。
 const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings }: {
     id: string;
     col: number;
@@ -78,24 +78,25 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
         <div
             data-launcher-item={id}
             data-launcher-kind={Widget ? 'widget' : 'app'}
-            data-widget-kind={Widget ? widgetKind : undefined}
-            data-widget-size={Widget ? `${w}x${h}` : undefined}
-            className={`launcher-cell ${Widget ? 'sully-widget' : 'launcher-cell-app'} ${editing ? 'launcher-edit-item' : ''}`}
+            className={`launcher-cell ${Widget ? 'launcher-widget-slot' : 'launcher-cell-app'} ${editing ? 'launcher-edit-item' : ''}`}
             style={{ gridColumn: `${col + 1} / span ${w}`, gridRow: `${row + 1} / span ${h}` }}
         >
-            {Widget
-                ? <Widget id={id} size={size} config={config} editing={editing} staticPreview={staticPreview} onSettings={configurable ? openSettings : undefined} />
-                : app && <AppIcon app={app} onClick={() => { if (!editing) openApp(app.id); }} size="md" />}
-            {Widget && editing && configurable && (
-                <button type="button" data-launcher-control className="sr-only"
-                    aria-label={`设置${widgetName}`}
-                    onClick={e => { e.stopPropagation(); openSettings(); }}>设置</button>
-            )}
-            {Widget && editing && removable && (
-                <button type="button" data-launcher-control className="launcher-widget-remove"
-                    aria-label={`删除${widgetName}`}
-                    onClick={e => { e.stopPropagation(); onRemove?.(id); }}><span aria-hidden="true">×</span></button>
-            )}
+            {Widget ? (
+              <div className="launcher-widget-face sully-widget" data-widget-kind={widgetKind} data-widget-size={`${w}x${h}`}
+                  style={widgetRatioStyle(w, h)}>
+                <Widget id={id} size={size} config={config} editing={editing} staticPreview={staticPreview} onSettings={configurable ? openSettings : undefined} />
+                {editing && configurable && (
+                    <button type="button" data-launcher-control className="sr-only"
+                        aria-label={`设置${widgetName}`}
+                        onClick={e => { e.stopPropagation(); openSettings(); }}>设置</button>
+                )}
+                {editing && removable && (
+                    <button type="button" data-launcher-control className="launcher-widget-remove"
+                        aria-label={`删除${widgetName}`}
+                        onClick={e => { e.stopPropagation(); onRemove?.(id); }}><span aria-hidden="true">×</span></button>
+                )}
+              </div>
+            ) : app && <AppIcon app={app} onClick={() => { if (!editing) openApp(app.id); }} size="md" />}
         </div>
     );
 });
@@ -157,6 +158,8 @@ type DropTarget = { id: string; page: number; col: number; row: number; w: numbe
 type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout; dirty: boolean };
 
 const isGridKind = (kind: string) => kind === 'app' || kind === 'widget';
+
+const widgetRatioStyle = (w: number, h: number) => ({ '--launcher-widget-ratio': w / h } as React.CSSProperties);
 
 const gridArea = (item: { col: number; row: number; w?: number; h?: number }): React.CSSProperties => {
     const { w, h } = itemSize(item);
@@ -333,7 +336,9 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       if (isEventFromPortal(e)) return;
       if (!scrollContainerRef.current) return;
       // 整理中按在条目上是拖条目，按在空白处照样拖着翻页
-      if (layoutEditing && (e.target as HTMLElement).closest('[data-launcher-item], [data-launcher-control]')) return;
+      // 组件占格里露在卡面外的壁纸（.launcher-widget-slot 本身）算空白
+      const target = e.target as HTMLElement;
+      if (layoutEditing && !target.matches('.launcher-widget-slot') && target.closest('[data-launcher-item], [data-launcher-control]')) return;
       isDragging.current = true;
       dragMoved.current = 0;
       startX.current = e.pageX - scrollContainerRef.current.offsetLeft;
@@ -641,7 +646,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       const launcherRoot = e.currentTarget;
       const target = e.target as HTMLElement;
-      const item = target.closest<HTMLElement>('[data-launcher-item]');
+      // 卡面之外的留白也属于网格占位。点到占位本身，按壁纸空白处理。
+      const item = target.matches('.launcher-widget-slot') ? null : target.closest<HTMLElement>('[data-launcher-item]');
       const enterLayoutEditing = () => {
           // 鼠标按住期间翻页拖动关掉了吸附和平滑滚动，这里按松开鼠标的收尾恢复，否则此后翻页不再吸附
           handleMouseUp();
@@ -924,6 +930,11 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           transition: transform 120ms ease;
         }
         .launcher-edit-button:active > span { transform: scale(.92); }
+        .launcher-desktop[data-launcher-orientation="portrait"] .launcher-page {
+          container-type: inline-size;
+          padding-left: max(1rem, env(safe-area-inset-left));
+          padding-right: max(1rem, env(safe-area-inset-right));
+        }
         .launcher-grid {
           position: relative;
           flex: none;
@@ -934,6 +945,11 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           grid-template-rows: repeat(${portraitGrid.rows}, minmax(0, 1fr));
           column-gap: 0.75rem;
           row-gap: 0.375rem;
+        }
+        /* 六行正方格约为四列总宽的 1.5 倍。高屏让出少量页边留白，避免大卡之间累积整条空带。 */
+        .launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid {
+          max-height: max(90%, calc(150cqw + 4rem));
+          margin-block: auto;
         }
         .launcher-desktop[data-launcher-orientation="landscape"] .launcher-page {
           overflow-y: auto;
@@ -949,8 +965,24 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           row-gap: 0.5rem;
         }
         .launcher-cell { position: relative; min-width: 0; min-height: 0; }
-        .launcher-cell-app { display: flex; align-items: center; justify-content: center; }
+        .launcher-cell-app { display: flex; align-items: flex-start; justify-content: center; }
         .launcher-cell-app > * { max-width: 100%; }
+        .launcher-widget-slot {
+          container-type: size;
+          display: grid; place-items: start center;
+          grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+          min-width: 0; min-height: 0;
+        }
+        .launcher-widget-face {
+          position: relative;
+          width: 100%; height: 100%;
+        }
+        @supports (width: 1cqw) {
+          .launcher-widget-face {
+            width: min(100cqw, calc(100cqh * var(--launcher-widget-ratio)));
+            height: min(100cqh, calc(100cqw / var(--launcher-widget-ratio)));
+          }
+        }
         .launcher-square-slot {
           width: 100%; height: 100%;
           container-type: size;
@@ -967,8 +999,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           border: 1.5px dashed currentColor; border-radius: 1.5rem;
           opacity: .45; font-size: 11px; letter-spacing: .2em;
         }
+        .launcher-drop-slot { pointer-events: none; z-index: 15; }
         .launcher-drop-preview {
-          pointer-events: none; z-index: 15;
           border: 2px dashed currentColor; border-radius: 1.35rem;
           background: color-mix(in srgb, currentColor 14%, transparent);
         }
@@ -1102,9 +1134,12 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                       {dropTarget?.page === pageIndex && (
                           <div
                               aria-hidden="true"
-                              className={`launcher-drop-preview ${dropTarget.ok ? '' : 'is-blocked'}`}
+                              className={`launcher-drop-slot ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-slot' : ''}`}
                               style={{ ...gridArea(dropTarget), color: contentColor }}
-                          />
+                          >
+                              <div className={`launcher-drop-preview ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-face' : 'w-full h-full'} ${dropTarget.ok ? '' : 'is-blocked'}`}
+                                  style={widgetRatioStyle(dropTarget.w, dropTarget.h)} />
+                          </div>
                       )}
                       {/* 自由贴纸：一层叠在内容上的装饰，不进网格模型（z-20 浮在组件之上） */}
                       {pageIndex === decorationPage && theme.desktopDecorations && theme.desktopDecorations.length > 0 && (

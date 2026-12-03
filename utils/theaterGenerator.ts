@@ -1,3 +1,4 @@
+import { startContractActivity } from './contractActivity';
 /**
  * 日程小剧场（窥视演出）生成器。
  *
@@ -177,23 +178,24 @@ export async function generateSlotTheater(
 
     if (!isScheduleFeatureOn(char)) return null;
     const slot = schedule.slots[slotIndex];
-    if (!slot) return null;
+    if (!slot || slot.contractSourceId) return null;
 
     // 命中缓存直接返回（重看不烧 token）
     if (!forceRegenerate && slot.theater && slot.theater.lines.length > 0) {
         return schedule;
     }
 
-    // 召回结果只挂在本次请求的副本上：角色对象上不存召回，也不能读别处留下的旧值。
-    const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
-    await injectMemoryPalace(recallChar, undefined, slot.activity, userProfile.name);
-    const characterContextInput = { char: recallChar, user: userProfile, includeDetailedMemories: true };
-
-    const backdrop = pickNarrativeBackdrop(schedule, slot);
-    const styleHint = pickStyleHint(char);
-    const prompt = buildTheaterPrompt('', char, userProfile, slot, backdrop, styleHint);
-
+    const finish = startContractActivity('正在生成日程小剧场');
     try {
+        // 召回结果只挂在本次请求的副本上：角色对象上不存召回，也不能读别处留下的旧值。
+        const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
+        await injectMemoryPalace(recallChar, undefined, slot.activity, userProfile.name);
+        const characterContextInput = { char: recallChar, user: userProfile, includeDetailedMemories: true };
+
+        const backdrop = pickNarrativeBackdrop(schedule, slot);
+        const styleHint = pickStyleHint(char);
+        const prompt = buildTheaterPrompt('', char, userProfile, slot, backdrop, styleHint);
+
         const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
@@ -230,5 +232,5 @@ export async function generateSlotTheater(
     } catch (e) {
         console.error('[Theater] Generation failed:', e);
         return null;
-    }
+    } finally { finish(); }
 }

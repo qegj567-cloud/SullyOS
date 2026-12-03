@@ -83,7 +83,7 @@ export const applyScheduleChanges = (
         if (slotIndex < 0 && targetMinutes != null && targetMinutes > currentMinutes) {
             slotIndex = slots.findIndex((slot) => slot.startTime === directive.startTime);
         }
-        if (slotIndex < 0) {
+        if (slotIndex < 0 || slots[slotIndex].contractSourceId) {
             rejectedCount += 1;
             continue;
         }

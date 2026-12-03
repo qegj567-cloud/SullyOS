@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./db', () => ({
     DB: {
         getDailySchedule: vi.fn(),
+        getContractRecords: vi.fn(async () => []),
         saveDailySchedule: vi.fn(),
         deleteDailySchedule: vi.fn(),
     },

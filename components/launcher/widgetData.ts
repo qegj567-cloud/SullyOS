@@ -8,6 +8,7 @@ import { useOS } from '../../context/OSContext';
 import { AppID, type CharacterProfile } from '../../types';
 import { DB } from '../../utils/db';
 import { chatPreviewText, isChatPreviewMessage } from '../../utils/chatMessageVisibility';
+import { CONTRACT_APPOINTMENTS_CHANGED } from '../../utils/contractAppointments';
 import { getDailyScheduleForChar } from '../../utils/dailySchedule';
 import { getCurrentScheduleSlotIndex } from '../../utils/scheduleTime';
 import { isScheduleFeatureOn } from '../../utils/scheduleFeature';
@@ -114,13 +115,16 @@ export function useCharSchedule(char: CharacterProfile | null, staticPreview: bo
         };
         // 事件里带的日程可能是别的日期的，统一回库按角色今天的日期重读
         const onChange = (event: Event) => {
-            if ((event as CustomEvent<{ charId?: string }>).detail?.charId === charId) load();
+            const detail = (event as CustomEvent<{ charId?: string; charIds?: string[] }>).detail;
+            if (detail?.charId === charId || detail?.charIds?.includes(charId)) load();
         };
         load();
+        window.addEventListener(CONTRACT_APPOINTMENTS_CHANGED, onChange);
         window.addEventListener(SCHEDULE_LANDED_EVENT, onChange);
         window.addEventListener(SCHEDULE_CHANGE_EVENT, onChange);
         return () => {
             cancelled = true;
+            window.removeEventListener(CONTRACT_APPOINTMENTS_CHANGED, onChange);
             window.removeEventListener(SCHEDULE_LANDED_EVENT, onChange);
             window.removeEventListener(SCHEDULE_CHANGE_EVENT, onChange);
         };
@@ -171,21 +175,19 @@ export function useMonthLedger(staticPreview: boolean, enabled = true): WidgetMo
     return loaded && loaded.month === monthKey ? loaded.value : undefined;
 }
 
-/**
- * 纪念日组件显示的那一条（规则见 pickAnniversary），「今天」按设备时间。
- * 返回 undefined = 还在读，null = 一条都没有。enabled 为 false 时不读。
- */
-export function useWidgetAnniversary(staticPreview: boolean, enabled = true): AnniversaryPick | null | undefined {
+/** 组件与设置面板共用；指定了 ID 时只从 IndexedDB 读那一条。 */
+export function useWidgetAnniversaryList(enabled: boolean, pinnedId?: string): Anniversary[] | undefined {
     const { isDataLoaded } = useOS();
-    const todayKey = useLocalDateKey();
-    const [list, setList] = useState<Anniversary[] | null>(null);
+    const [loaded, setLoaded] = useState<{ pinnedId?: string; events: Anniversary[] }>();
     useEffect(() => {
-        if (staticPreview || !enabled || !isDataLoaded) return;
+        if (!enabled || !isDataLoaded) return;
         let cancelled = false;
+        let generation = 0;
         const refresh = async () => {
+            const request = ++generation;
             try {
-                const events = await DB.getAllAnniversaries();
-                if (!cancelled) setList(events);
+                const events = await DB.getAllAnniversaries(pinnedId);
+                if (!cancelled && request === generation) setLoaded({ pinnedId, events });
             } catch (error) { console.warn('Widget anniversaries could not load', error); }
         };
         void refresh();
@@ -196,11 +198,17 @@ export function useWidgetAnniversary(staticPreview: boolean, enabled = true): An
             window.removeEventListener('time-contract-changed', refresh);
             window.removeEventListener('focus', refresh);
         };
-    }, [enabled, isDataLoaded, staticPreview]);
+    }, [enabled, isDataLoaded, pinnedId]);
+    return enabled && isDataLoaded && loaded && loaded.pinnedId === pinnedId ? loaded.events : undefined;
+}
+
+export function useWidgetAnniversary(staticPreview: boolean, enabled = true, pinnedId?: string): AnniversaryPick | null | undefined {
+    const todayKey = useLocalDateKey();
+    const list = useWidgetAnniversaryList(enabled && !staticPreview, pinnedId);
     return useMemo(() => {
         if (staticPreview) return previewAnniversary(todayKey);
-        return list ? pickAnniversary(list, todayKey) : undefined;
-    }, [staticPreview, list, todayKey]);
+        return list ? pickAnniversary(list, todayKey, pinnedId) : undefined;
+    }, [staticPreview, list, todayKey, pinnedId]);
 }
 
 const CHARACTER_NEEDS = ['char', 'chat', 'schedule', 'mood'];

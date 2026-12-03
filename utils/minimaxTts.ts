@@ -462,6 +462,8 @@ export const fetchRemoteAudioBlob = async (sourceUrl: string): Promise<Blob> => 
 };
 
 export interface TtsSynthesisOptions {
+  skipCache?: boolean;
+  signal?: AbortSignal;
   languageBoost?: string;
   groupId?: string;
   emotion?: string;

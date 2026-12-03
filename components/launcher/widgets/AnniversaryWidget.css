@@ -1,0 +1,118 @@
+@font-face {
+    font-family:"Anniversary Baskervville";
+    src:url("../../../assets/fonts/baskervville-digits.ttf") format("truetype");
+    font-weight:400;
+    font-style:normal;
+    font-display:swap;
+    unicode-range:U+0030-0039;
+}
+
+button.anniversary-paper {
+    position:relative;
+    container-type:size;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:stretch;
+    gap:5px;
+    padding:12px 12%;
+    background-color:var(--anniversary-paper,#f1e4cf);
+    background-image:url("./anniversary-grain.png");
+    background-size:88px 88px;
+    color:var(--anniversary-ink,#302e2b);
+    border:0;
+    border-radius:4px;
+    box-shadow:0 1px 2px #50361a28;
+    text-shadow:none;
+    text-align:start;
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+}
+:where(.anniversary-square) {
+    clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);
+}
+:where(.anniversary-square)::after {
+    content:""; position:absolute; top:0; right:0;
+    width:18px; height:18px; background:#d3bea0;
+    clip-path:polygon(0 0,100% 100%,0 100%);
+}
+:where(.anniversary-tape) {
+    position:absolute; left:12%; top:0; width:12px; height:16px;
+    border-radius:0 0 1px 1px; background:#768c9e url("./anniversary-grain.png") center / 50px;
+}
+:where(.anniversary-figures) { display:flex; gap:5px; align-items:baseline; }
+:where(.anniversary-counter) {
+    font:400 clamp(31px,min(46cqh,48cqw),62px)/.98 "Anniversary Baskervville",Georgia,serif;
+    font-synthesis:none; font-variant-numeric:lining-nums proportional-nums; letter-spacing:-.035em;
+}
+:where(.anniversary-many-digits) { font-size:clamp(20px,min(36cqh,24cqw),46px); }
+:where(.anniversary-unit) { font-size:10px; font-weight:400; line-height:1.25; color:var(--anniversary-ink,#534d43); }
+:where(.anniversary-today) { font-size:clamp(18px,19cqh,27px); line-height:1.1; font-weight:500; }
+:where(.anniversary-caption) { display:grid; gap:4px; min-width:0; }
+:where(.anniversary-paper .sully-widget-title) {
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+    overflow-wrap:anywhere; font-size:clamp(13px,16cqh,20px); font-weight:500; line-height:1.27;
+}
+:where(.anniversary-paper .sully-widget-time) {
+    font:400 clamp(10px,8cqh,12px)/1.25 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    letter-spacing:.045em; color:var(--anniversary-ink,#574e42);
+}
+button.anniversary-compact { padding:5px 8% 5px 20%; gap:2px; }
+:where(.anniversary-compact)::before {
+    content:""; position:absolute; top:0; bottom:0; left:13%; border-left:1px dashed #c8b69b;
+}
+:where(.anniversary-compact .anniversary-tape) { top:15%; left:0; width:9%; max-width:19px; height:9px; }
+:where(.anniversary-compact .anniversary-counter) { font-size:clamp(18px,40cqh,34px); }
+:where(.anniversary-compact .anniversary-many-digits) { font-size:clamp(17px,min(38cqh,23cqw),32px); }
+:where(.anniversary-compact .anniversary-caption) { gap:2px; }
+:where(.anniversary-compact .sully-widget-title) { -webkit-line-clamp:1; font-size:clamp(11px,19cqh,15px); }
+:where(.anniversary-compact .sully-widget-time) { font-size:10px; }
+:where(.anniversary-compact .anniversary-today) { font-size:clamp(14px,28cqh,20px); }
+button.anniversary-paper:focus-visible { outline:2px solid #5d7281; outline-offset:-3px; }
+
+button.anniversary-classic,button.anniversary-photo { display:flex; flex-direction:column; justify-content:center; gap:.25rem; padding:5% 9%; container-type:size; }
+button.anniversary-photo { justify-content:flex-end; isolation:isolate; border-radius:.5rem; }
+.anniversary-photo-image,.anniversary-photo::after { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
+.anniversary-photo::after { content:""; z-index:-1; background:linear-gradient(transparent,rgba(0,0,0,.73)); }
+.anniversary-photo .anniversary-unit,.anniversary-classic .anniversary-unit { color:inherit; }
+:is(.anniversary-classic,.anniversary-photo) .sully-widget-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(12px,15cqh,18px); }
+:is(.anniversary-classic,.anniversary-photo) .sully-widget-time { font-size:10px; }
+
+.anniversary-pair {
+    position:absolute;
+    top:10px;
+    right:12px;
+    display:inline-flex;
+    align-items:center;
+    gap:3px;
+    z-index:1;
+}
+.anniversary-square .anniversary-pair {
+    top:11px;
+    right:18px;
+}
+.anniversary-compact .anniversary-pair {
+    top:50%;
+    right:7%;
+    transform:translateY(-50%);
+}
+.anniversary-avatar {
+    display:grid;
+    place-items:center;
+    width:30px;
+    height:30px;
+    border-radius:50%;
+    overflow:hidden;
+    border:1.75px solid rgba(255,255,255,0.9);
+    background:rgba(104,141,168,0.22);
+    color:inherit;
+    font:600 11px/1 Georgia,"Songti SC",serif;
+    box-shadow:0 2px 6px rgba(0,0,0,0.18);
+}
+.anniversary-compact .anniversary-avatar {
+    width:26px;
+    height:26px;
+}
+.anniversary-avatar img { width:100%; height:100%; object-fit:cover; }
+.anniversary-pair-star { font-size:8px; opacity:0.85; line-height:1; }
+.anniversary-compact.has-pair .anniversary-figures,
+.anniversary-compact.has-pair .anniversary-caption { padding-right:70px; }

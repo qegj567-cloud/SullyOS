@@ -126,7 +126,7 @@ const ChatBroadcast: React.FC = () => {
     };
 
     return (
-        <div className="fixed left-1/2 -translate-x-1/2 z-[999]"
+        <div data-sully-top-notice className="fixed left-1/2 -translate-x-1/2 z-[999]"
             style={{ top: 'calc(var(--safe-top) + 44px)' }}>
             <style>{`@keyframes chatbcin{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
                      @keyframes chatbcdot{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}`}</style>

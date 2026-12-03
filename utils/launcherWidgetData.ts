@@ -5,7 +5,8 @@
 import type { Anniversary, BankTransaction, CharacterBuff, CharacterProfile, ScheduleSlot } from '../types';
 import { ledgerTotals } from './bankLedger';
 import { formatMoney } from './format';
-import { addLocalDays, getCalendarDayDifference, getLocalDateKey } from './localDate';
+import { addLocalDays, getLocalDateKey } from './localDate';
+import { describeAnniversary, type AnniversaryDescription } from './timeContract';
 
 /**
  * 实例对应的角色：设置里指定的角色还在就用它；否则跟随当前聊天角色；再否则第一个角色。
@@ -47,33 +48,27 @@ export function monthLedgerTotals(transactions: readonly BankTransaction[], mont
     return ledgerTotals(transactions.filter(tx => typeof tx.dateStr === 'string' && tx.dateStr.startsWith(monthKey)));
 }
 
-export type AnniversaryState = 'future' | 'today' | 'past';
-export interface AnniversaryPick { anniversary: Anniversary; days: number; state: AnniversaryState }
+export interface AnniversaryPick extends AnniversaryDescription { anniversary: Anniversary }
 
 /**
  * 纪念日组件显示哪一条：今天及以后的里面最近的一条；没有就挑最近过去的一条。
  * days 是带符号的天数差（今天 → 纪念日），日期写错的条目跳过。同一天有多条时取列表里靠前的。
  */
-export function pickAnniversary(list: readonly Anniversary[], todayKey: string): AnniversaryPick | null {
-    let future: { anniversary: Anniversary; days: number } | null = null;
-    let past: { anniversary: Anniversary; days: number } | null = null;
+export function pickAnniversary(list: readonly Anniversary[], todayKey: string, pinnedId?: string): AnniversaryPick | null {
+    let future: AnniversaryPick | null = null;
+    let past: AnniversaryPick | null = null;
     for (const anniversary of list) {
-        const days = getCalendarDayDifference(todayKey, anniversary.date);
-        if (days === null) continue;
-        if (days >= 0) {
-            if (!future || days < future.days) future = { anniversary, days };
-        } else if (!past || days > past.days) {
-            past = { anniversary, days };
+        if (pinnedId && anniversary.id !== pinnedId) continue;
+        const hit = { anniversary, ...describeAnniversary(anniversary, todayKey) };
+        if (!hit.date) continue;
+        if (hit.date >= todayKey) {
+            if (!future || hit.date < future.date) future = hit;
+        } else if (!past || hit.date > past.date) {
+            past = hit;
         }
     }
-    const hit = future || past;
-    if (!hit) return null;
-    return { ...hit, state: hit.days > 0 ? 'future' : hit.days === 0 ? 'today' : 'past' };
+    return future || past;
 }
-
-/** 「还有 N 天」/「就是今天」/「已经 N 天」。 */
-export const anniversaryDaysText = ({ days, state }: Pick<AnniversaryPick, 'days' | 'state'>): string =>
-    state === 'today' ? '就是今天' : state === 'future' ? `还有 ${days} 天` : `已经 ${-days} 天`;
 
 /** 当前日程项和下一项。index 是 getCurrentScheduleSlotIndex 的结果，-1 表示今天的第一项还没开始。 */
 export function scheduleCurrentAndNext(slots: readonly ScheduleSlot[], index: number): { current: ScheduleSlot | null; next: ScheduleSlot | null } {
@@ -94,7 +89,8 @@ export const PREVIEW_SCHEDULE = { current: PREVIEW_SLOTS[0], next: PREVIEW_SLOTS
 export const PREVIEW_MOOD: Pick<CharacterBuff, 'label' | 'emoji'> = { label: '心情不错', emoji: '☀️' };
 export const PREVIEW_LEDGER: WidgetMonthLedger = { currency: '¥', expense: 1286.5, income: 3200, balance: 1913.5 };
 export function previewAnniversary(todayKey: string = getLocalDateKey()): AnniversaryPick {
-    return { anniversary: { id: 'preview', title: '第一次见面', date: addLocalDays(todayKey, 12), charId: '' }, days: 12, state: 'future' };
+    const anniversary = { id: 'preview', title: '第一次见面', date: addLocalDays(todayKey, 12), charId: '' };
+    return { anniversary, ...describeAnniversary(anniversary, todayKey) };
 }
 
 // ---- 模板组件的占位符 ----
@@ -160,7 +156,7 @@ export function buildWidgetTemplateValues(input: WidgetTemplateInput): Record<Wi
         'bank.balance': ledger ? formatMoney(ledger.balance) : '',
         'anniversary.title': anniversary?.anniversary.title || '',
         'anniversary.days': anniversary ? String(Math.abs(anniversary.days)) : '',
-        'anniversary.date': anniversary?.anniversary.date || '',
+        'anniversary.date': anniversary?.date || '',
         'anniversary.state': anniversary?.state || '',
     };
 }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="cal-crest" viewBox="0 0 240 62" fill="none" aria-hidden="true">
+            <path d="M18 44 Q60 18 102 36 M222 44 Q180 18 138 36" stroke="#64829c" stroke-opacity="0.45" stroke-width="1.1" stroke-linecap="round"/>
+            <path d="M44 28 C48 22, 56 22, 58 28 C52 30, 48 30, 44 28 Z M196 28 C192 22, 184 22, 182 28 C188 30, 192 30, 196 28 Z" fill="#bfa080" fill-opacity="0.32"/>
+            <path d="M120 12 A12 12 0 1 0 132 25 A9.5 9.5 0 1 1 120 12 Z" fill="#bfa080" fill-opacity="0.45" stroke="#64829c" stroke-opacity="0.6" stroke-width="1"/>
+            <path d="M90 18 L91.5 22.5 L96 24 L91.5 25.5 L90 30 L88.5 25.5 L84 24 L88.5 22.5 Z" fill="#64829c" fill-opacity="0.45"/>
+            <path d="M150 18 L151.5 22.5 L156 24 L151.5 25.5 L150 30 L148.5 25.5 L144 24 L148.5 22.5 Z" fill="#64829c" fill-opacity="0.45"/>
+          </svg>

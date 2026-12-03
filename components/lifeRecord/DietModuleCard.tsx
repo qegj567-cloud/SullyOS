@@ -1,0 +1,630 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { APIConfig, DietMetricKey, LifeRecord, LifeRecordSettings, MealPreset } from '../../types';
+import {
+    DIET_METRIC_DEFS,
+    normalizeVisibleDietMetrics,
+    parseMealWithAi,
+    sanitizeDietMetrics,
+} from '../../utils/lifeAiParser';
+import { processImageToBlob } from '../../utils/file';
+import { putImageBlob, blobToDataUrl, deleteBlobRefIfUnreferenced } from '../../utils/blobRef';
+import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
+import TokenImg from '../os/TokenImg';
+import FoodQuickLookupModal from './FoodQuickLookupModal';
+import {
+    FourPointStar,
+    LifeIcons,
+    OrnateFanCard,
+    OrnateSectionTitle,
+    OrnateTicketPlaque,
+} from './OrnatePrimitives';
+
+const compressMealPhoto = (file: File) => processImageToBlob(file, {
+    maxWidth: 960, quality: 0.7, forceJpeg: true, flattenGif: true,
+});
+
+const MEAL_SLOTS = [
+    { key: 'breakfast', label: '晨食 · 早' },
+    { key: 'lunch', label: '午膳 · 午' },
+    { key: 'dinner', label: '暮食 · 晚' },
+    { key: 'snack', label: '茶点 · 加餐' },
+] as const;
+
+type MealSlotKey = typeof MEAL_SLOTS[number]['key'];
+
+export interface DietModuleCardProps {
+    dateLabel: string;
+    records: LifeRecord[];
+    settings: LifeRecordSettings | null;
+    apiConfig: APIConfig;
+    onSaveSettings: (patch: Partial<LifeRecordSettings>) => Promise<void>;
+    onAddMeal: (payload: Record<string, any>, photoRef?: string) => Promise<void>;
+    onDeleteRecord: (rec: LifeRecord) => Promise<void>;
+    addToast: (msg: string, type: 'info' | 'success' | 'error') => void;
+}
+
+export const DietModuleCard: React.FC<DietModuleCardProps> = ({
+    dateLabel,
+    records,
+    settings,
+    apiConfig,
+    onSaveSettings,
+    onAddMeal,
+    onDeleteRecord,
+    addToast,
+}) => {
+    const visibleMetrics = useMemo(
+        () => normalizeVisibleDietMetrics(settings?.dietVisibleMetrics),
+        [settings?.dietVisibleMetrics],
+    );
+    const presets = useMemo(() => settings?.mealPresets || [], [settings?.mealPresets]);
+
+    const [showMetricConfig, setShowMetricConfig] = useState(false);
+    const [mealSlot, setMealSlot] = useState<MealSlotKey>('lunch');
+    const [mealText, setMealText] = useState('');
+    const [photo, setPhoto] = useState<Blob>();
+    const [previewUrl, setPreviewUrl] = useState<string>();
+    useEffect(() => {
+        const url = photo && URL.createObjectURL(photo);
+        setPreviewUrl(url);
+        return () => { if (url) URL.revokeObjectURL(url); };
+    }, [photo]);
+    const [manualMetrics, setManualMetrics] = useState<Record<string, string>>({});
+    const [showManualInputs, setShowManualInputs] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [aiBusy, setAiBusy] = useState(false);
+    const [lookupTab, setLookupTab] = useState<'barcode' | 'quickdb' | null>(null);
+
+    const fileRef = useRef<HTMLInputElement>(null);
+    const instantAiPhotoRef = useRef<HTMLInputElement>(null);
+
+    const { dragScrollProps: presetDragProps } = useHorizontalDragScroll<HTMLDivElement>();
+    const { dragScrollProps: slotDragProps } = useHorizontalDragScroll<HTMLDivElement>();
+
+    const toggleMetric = async (key: DietMetricKey) => {
+        const exists = visibleMetrics.includes(key);
+        const next = exists
+            ? visibleMetrics.filter(k => k !== key)
+            : [...visibleMetrics, key];
+        await onSaveSettings({ dietVisibleMetrics: next });
+    };
+
+    const clearAllMetrics = async () => {
+        await onSaveSettings({ dietVisibleMetrics: [] });
+    };
+
+    const saveMeal = async (payload: Record<string, any>, attachment?: Blob) => {
+        const ref = attachment && await putImageBlob(attachment);
+        try {
+            await onAddMeal(payload, ref);
+        } catch (error) {
+            if (ref) await deleteBlobRefIfUnreferenced(ref).catch(() => {});
+            throw error;
+        }
+    };
+
+    const handlePickAttachPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+            setPhoto(await compressMealPhoto(file));
+        } catch (err: any) {
+            addToast(err?.message || '图片处理失败', 'error');
+        }
+    };
+
+    /**
+     * 懒人一键拍餐食直记：选完照片立刻调 AI 识别菜品与营养并直接入库，完全不用先敲字！
+     */
+    const handleInstantPhotoAiLog = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        setAiBusy(true);
+        let attachment: Blob | undefined;
+        try {
+            attachment = await compressMealPhoto(file);
+            const parsed = await parseMealWithAi({
+                text: mealText.trim() || undefined,
+                imageUrl: await blobToDataUrl(attachment),
+                apiConfig,
+            });
+            await saveMeal(
+                {
+                    text: parsed.summaryText,
+                    mealSlot: parsed.mealSlot || mealSlot,
+                    metrics: parsed.metrics,
+                    source: 'ai_photo',
+                },
+                attachment,
+            );
+            setMealText('');
+            addToast(`AI 已识图记入：${parsed.summaryText}`, 'success');
+        } catch (err: any) {
+            // 即使识图未配置或报错，也把照片留在输入框方便点「直接记下」不白拍
+            if (attachment) setPhoto(attachment);
+            addToast(err?.message || 'AI 识图未完成，已为你保留照片，可直接点「直接记下」', 'error');
+        } finally {
+            setAiBusy(false);
+        }
+    };
+
+    const readTypedMetrics = (): Partial<Record<DietMetricKey, number>> => {
+        const raw: Record<string, number> = {};
+        for (const key of visibleMetrics) {
+            const v = parseFloat(manualMetrics[key] || '');
+            if (Number.isFinite(v) && v >= 0) raw[key] = v;
+        }
+        return sanitizeDietMetrics(raw);
+    };
+
+    const resetForm = () => {
+        setMealText('');
+        setPhoto(undefined);
+        setManualMetrics({});
+        setShowManualInputs(false);
+    };
+
+    const handleDirectSave = async () => {
+        if (!mealText.trim() && !photo) {
+            addToast('写一句吃了什么，或点上方「拍餐食直记 / 扫条码」吧', 'error');
+            return;
+        }
+        setIsSaving(true);
+        try {
+            const metrics = readTypedMetrics();
+            await saveMeal(
+                {
+                    text: mealText.trim() || '餐食留影记录',
+                    mealSlot,
+                    ...(Object.keys(metrics).length > 0 ? { metrics } : {}),
+                    source: 'manual',
+                },
+                photo,
+            );
+            resetForm();
+            addToast('已记下这一餐', 'success');
+        } catch (err: any) {
+            addToast(err?.message || '餐食保存失败，可重试', 'error');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleAiSave = async () => {
+        if (!mealText.trim() && !photo) {
+            addToast('请先写一句餐食或附图，也可直接点「拍餐食 AI 直记」', 'error');
+            return;
+        }
+        setAiBusy(true);
+        try {
+            const parsed = await parseMealWithAi({
+                text: mealText.trim(),
+                imageUrl: photo ? await blobToDataUrl(photo) : undefined,
+                apiConfig,
+            });
+            await saveMeal(
+                {
+                    text: parsed.summaryText,
+                    mealSlot: parsed.mealSlot || mealSlot,
+                    metrics: parsed.metrics,
+                    source: 'ai',
+                },
+                photo,
+            );
+            resetForm();
+            addToast('AI 已估算并记入饮食手札', 'success');
+        } catch (err: any) {
+            addToast(err?.message || 'AI 估算未完成，可直接点「直接记下」保存文字', 'error');
+        } finally {
+            setAiBusy(false);
+        }
+    };
+
+    const handleAddFromPreset = async (preset: MealPreset) => {
+        await onAddMeal({
+            text: preset.name,
+            mealSlot: preset.mealSlot || mealSlot,
+            ...(preset.metrics ? { metrics: preset.metrics } : {}),
+            source: 'preset',
+        });
+        addToast(`已一键复刻：${preset.name}`, 'success');
+    };
+
+    const handleSaveAsPreset = async (rec: LifeRecord) => {
+        const name = (rec.payload?.text || '').trim();
+        if (!name) return;
+        if (presets.some(p => p.name === name)) {
+            addToast('已在「常吃清单」里啦', 'info');
+            return;
+        }
+        const next: MealPreset[] = [
+            ...presets,
+            {
+                id: `mp-${Date.now()}`,
+                name,
+                mealSlot: rec.payload?.mealSlot,
+                metrics: rec.payload?.metrics,
+            },
+        ];
+        await onSaveSettings({ mealPresets: next });
+        addToast(`已加入常吃：${name}`, 'success');
+    };
+
+    const handleRemovePreset = async (id: string) => {
+        await onSaveSettings({ mealPresets: presets.filter(p => p.id !== id) });
+    };
+
+    const totals = useMemo(() => {
+        return visibleMetrics.map(key => {
+            const def = DIET_METRIC_DEFS.find(d => d.key === key)!;
+            const sum = records.reduce((acc, r) => acc + (Number(r.payload?.metrics?.[key]) || 0), 0);
+            return { ...def, sum: Math.round(sum * 10) / 10 };
+        });
+    }, [records, visibleMetrics]);
+
+    const slotLabel = (s?: string) => MEAL_SLOTS.find(x => x.key === s)?.label.split(' · ')[0] || '餐食';
+
+    return (
+        <div className="space-y-3">
+            {/* 01 — 关注指标与当日汇总 */}
+            <OrnateTicketPlaque>
+                <OrnateSectionTitle
+                    numeral="01"
+                    title={`${dateLabel}三餐与关注营养`}
+                    rightSlot={
+                        <button
+                            type="button"
+                            onClick={() => setShowMetricConfig(v => !v)}
+                            className="px-2.5 py-1 rounded-xl text-[10.5px] font-bold lf-btn-brass"
+                        >
+                            {visibleMetrics.length === 0 ? '纯手账模式 ▾' : `只看 ${visibleMetrics.length} 项指标 ▾`}
+                        </button>
+                    }
+                />
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {visibleMetrics.length === 0 ? (
+                        <span className="text-[11px] italic" style={{ color: 'var(--lf-muted)' }}>
+                            已开启「零数字纯手账模式」——只记三餐风味，不显示任何热量与克重。
+                        </span>
+                    ) : (
+                        totals.map(t => (
+                            <span
+                                key={t.key}
+                                className="px-2.5 py-1 rounded-xl text-[11px] font-bold tabular-nums"
+                                style={{
+                                    background: 'var(--lf-chip-bg)',
+                                    color: 'var(--lf-crimson)',
+                                    border: '1px solid var(--lf-rule)',
+                                }}
+                            >
+                                {t.shortLabel} {t.sum}{t.unit}
+                            </span>
+                        ))
+                    )}
+                </div>
+
+                {showMetricConfig && (
+                    <div className="mt-3 pt-2.5 space-y-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
+                        <p className="text-[10.5px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+                            只勾选你在意的指标；未勾选的在卡片、扫码结果与角色潜意识里一律隐藏：
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                onClick={clearAllMetrics}
+                                className={`px-2.5 py-1 rounded-xl text-[10.5px] font-bold ${visibleMetrics.length === 0 ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                            >
+                                纯文字（全隐）
+                            </button>
+                            {DIET_METRIC_DEFS.map(def => {
+                                const on = visibleMetrics.includes(def.key);
+                                return (
+                                    <button
+                                        key={def.key}
+                                        type="button"
+                                        onClick={() => toggleMetric(def.key)}
+                                        className={`px-2.5 py-1 rounded-xl text-[10.5px] font-bold ${on ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                    >
+                                        {def.shortLabel} ({def.unit})
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+            </OrnateTicketPlaque>
+
+            {/* 常吃横向复刻条（鼠标左键可拖拽滑动） */}
+            {presets.length > 0 && (
+                <div className="lf-luggage-tag">
+                    <span className="lf-luggage-grommet" />
+                    <div className="text-[9.5px] font-bold tracking-[0.16em] mb-1" style={{ color: 'var(--lf-rose)' }}>
+                        FAVORITES · 常吃一键复刻
+                    </div>
+                    <div {...presetDragProps} className="lf-drag-strip flex items-center gap-1.5 py-0.5">
+                        {presets.map(p => (
+                            <span
+                                key={p.id}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-xl pl-2.5 pr-1.5 py-1 text-[11px]"
+                                style={{ background: 'var(--lf-card)', border: '1px solid var(--lf-rule)' }}
+                            >
+                                <button type="button" onClick={() => handleAddFromPreset(p)} className="font-semibold" style={{ color: 'var(--lf-ink)' }}>
+                                    + {p.name}
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label={`移除常吃 ${p.name}`}
+                                    onClick={() => handleRemovePreset(p.id)}
+                                    className="text-[10px] px-1 opacity-60 hover:opacity-100"
+                                    style={{ color: 'var(--lf-muted)' }}
+                                >
+                                    ✕
+                                </button>
+                            </span>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* 02 — 免打字快捷入口 + 手写录入 */}
+            <OrnateFanCard className="space-y-3">
+                <OrnateSectionTitle numeral="02" title="记录餐食" />
+
+                {/* 餐次选择（支持横滑） */}
+                <div {...slotDragProps} className="lf-drag-strip flex items-center gap-1.5">
+                    {MEAL_SLOTS.map(s => {
+                        const active = mealSlot === s.key;
+                        return (
+                            <button
+                                key={s.key}
+                                type="button"
+                                onClick={() => setMealSlot(s.key)}
+                                className={`shrink-0 px-2.5 py-1 rounded-xl text-[10.5px] font-bold ${active ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                            >
+                                {s.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* 三大零输入懒人入口 */}
+                <div className="lf-meal-tools">
+                    <button
+                        type="button"
+                        disabled={aiBusy || isSaving}
+                        onClick={() => instantAiPhotoRef.current?.click()}
+                        className="rounded-xl text-[11px] font-bold lf-btn-primary disabled:opacity-60"
+                    >
+                        {LifeIcons.camera('currentColor')}
+                        <span>{aiBusy ? '识别中…' : '拍餐食'}</span>
+                    </button>
+                    <button
+                        type="button"
+                        disabled={aiBusy || isSaving}
+                        onClick={() => setLookupTab('barcode')}
+                        className="rounded-xl text-[11px] font-bold lf-btn-brass"
+                    >
+                        {LifeIcons.barcode('currentColor')}
+                        <span>扫条码</span>
+                    </button>
+                    <button
+                        type="button"
+                        disabled={aiBusy || isSaving}
+                        onClick={() => setLookupTab('quickdb')}
+                        className="rounded-xl text-[11px] font-bold lf-btn-brass"
+                    >
+                        {LifeIcons.diet('currentColor')}
+                        <span>食物库</span>
+                    </button>
+                </div>
+                <input ref={instantAiPhotoRef} type="file" accept="image/*" className="hidden" onChange={handleInstantPhotoAiLog} />
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePickAttachPhoto} />
+
+                {/* 手写横线输入区 */}
+                <div className="pt-1 space-y-2">
+                    <div className="flex items-end gap-2">
+                        <span className="text-xs font-bold pb-1 select-none" style={{ color: 'var(--lf-rose)' }}>1.</span>
+                        <input
+                            value={mealText}
+                            onChange={e => setMealText(e.target.value)}
+                            aria-label="餐食内容"
+                            placeholder="或者随手写一句（如：全麦贝果 + 水煮蛋 + 冰美式）"
+                            className="lf-ruled-input flex-1 min-w-0"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => fileRef.current?.click()}
+                            className="shrink-0 px-2 py-1 rounded-xl text-[10px] font-bold lf-btn-brass"
+                        >
+                            {photo ? '换图' : '+附图'}
+                        </button>
+                    </div>
+
+                    {previewUrl && (
+                        <div className="relative inline-block mt-1">
+                            <img src={previewUrl} alt="餐食配图" className="w-20 h-20 object-cover rounded-xl border" />
+                            <button
+                                type="button"
+                                onClick={() => setPhoto(undefined)}
+                                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                    )}
+
+                    {visibleMetrics.length > 0 && (
+                        <div>
+                            <button
+                                type="button"
+                                onClick={() => setShowManualInputs(v => !v)}
+                                className="text-[10px] underline underline-offset-2"
+                                style={{ color: 'var(--lf-muted)' }}
+                            >
+                                {showManualInputs ? '收起手填数值 ▴' : '想自己手填营养数值？展开 ▾'}
+                            </button>
+                            {showManualInputs && (
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">
+                                    {visibleMetrics.map(k => {
+                                        const def = DIET_METRIC_DEFS.find(d => d.key === k)!;
+                                        return (
+                                            <label key={k} className="flex items-baseline gap-1.5 px-2 py-1 rounded-xl" style={{ background: 'var(--lf-card-alt)', border: '1px solid var(--lf-rule)' }}>
+                                                <span className="text-[10px] shrink-0" style={{ color: 'var(--lf-muted)' }}>{def.shortLabel}</span>
+                                                <input
+                                                    inputMode="decimal"
+                                                    value={manualMetrics[k] || ''}
+                                                    onChange={e => setManualMetrics(prev => ({ ...prev, [k]: e.target.value }))}
+                                                    placeholder={def.unit}
+                                                    className="w-full min-w-0 bg-transparent text-xs font-bold text-right outline-none tabular-nums"
+                                                    style={{ color: 'var(--lf-ink)' }}
+                                                />
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="flex gap-2 pt-1">
+                        <button
+                            type="button"
+                            disabled={aiBusy || isSaving}
+                            onClick={handleDirectSave}
+                            className="flex-1 py-2 rounded-xl text-xs font-bold lf-btn-brass disabled:opacity-50"
+                        >
+                            直接记下
+                        </button>
+                        <button
+                            type="button"
+                            disabled={aiBusy || isSaving}
+                            onClick={handleAiSave}
+                            className="flex-1 py-2 rounded-xl text-xs font-bold lf-btn-primary disabled:opacity-60"
+                        >
+                            {aiBusy ? 'AI 估算中…' : '✦ 文字/附图 AI 估算'}
+                        </button>
+                    </div>
+                </div>
+            </OrnateFanCard>
+
+            {/* 03 — 当日餐食手札 */}
+            <OrnateFanCard alt>
+                <OrnateSectionTitle numeral="03" title={`${dateLabel}已记餐食（${records.length}）`} />
+                {records.length === 0 ? (
+                    <p className="text-[11px] text-center py-4 italic" style={{ color: 'var(--lf-muted)' }}>
+                        ✦ 尚无记录 · 拍张照片、扫个条码或和角色顺口提一句皆可 ✦
+                    </p>
+                ) : (
+                    <div className="space-y-2">
+                        {records.map(rec => {
+                            const m = rec.payload?.metrics || {};
+                            const shownBadges = visibleMetrics
+                                .map(k => {
+                                    const def = DIET_METRIC_DEFS.find(d => d.key === k);
+                                    const val = Number(m[k]);
+                                    return def && Number.isFinite(val) && val > 0
+                                        ? `${def.shortLabel} ${val}${def.unit}`
+                                        : null;
+                                })
+                                .filter(Boolean);
+                            const srcTag = rec.recordedBy !== 'user'
+                                ? `${rec.recordedByName || '角色'}代记`
+                                : rec.payload?.source === 'barcode'
+                                    ? '条码同步'
+                                    : rec.payload?.source === 'ai_label'
+                                        ? '营养表识读'
+                                        : rec.payload?.source === 'quick_db'
+                                            ? '常见食物库'
+                                            : (rec.payload?.source === 'ai' || rec.payload?.source === 'ai_photo')
+                                                ? 'AI 估算'
+                                                : '';
+
+                            return (
+                                <div
+                                    key={rec.id}
+                                    className="rounded-xl p-2.5 flex items-start gap-2.5"
+                                    style={{ background: 'var(--lf-card)', border: '1px solid var(--lf-rule)' }}
+                                >
+                                    {rec.photoRef && (
+                                        <TokenImg
+                                            value={rec.photoRef}
+                                            alt=""
+                                            className="w-14 h-14 rounded-xl object-cover shrink-0 border"
+                                        />
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                                                style={{ background: 'var(--lf-chip-bg)', color: 'var(--lf-crimson)', border: '1px solid var(--lf-rule)' }}
+                                            >
+                                                <FourPointStar size={6} color="currentColor" className="inline mr-1 -mt-0.5" />
+                                                {slotLabel(rec.payload?.mealSlot)}
+                                                {srcTag ? ` · ${srcTag}` : ''}
+                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSaveAsPreset(rec)}
+                                                    className="text-[10px] px-1.5 py-0.5 font-semibold"
+                                                    style={{ color: 'var(--lf-brass)' }}
+                                                >
+                                                    +常吃
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onDeleteRecord(rec)}
+                                                    className="text-[11px] px-1 opacity-60 hover:opacity-100"
+                                                    style={{ color: 'var(--lf-muted)' }}
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div className="text-xs font-semibold mt-1 leading-snug" style={{ color: 'var(--lf-ink)' }}>
+                                            {rec.payload?.text || '餐食记录'}
+                                        </div>
+                                        {shownBadges.length > 0 && (
+                                            <div className="flex flex-wrap gap-1 mt-1.5">
+                                                {shownBadges.map((b, i) => (
+                                                    <span
+                                                        key={i}
+                                                        className="text-[10px] px-1.5 py-0.5 rounded-lg tabular-nums"
+                                                        style={{ background: 'var(--lf-card-alt)', color: 'var(--lf-sage)', border: '1px solid var(--lf-rule-soft)' }}
+                                                    >
+                                                        {b}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </OrnateFanCard>
+
+            {lookupTab && (
+                <FoodQuickLookupModal
+                    initialTab={lookupTab}
+                    mealSlot={mealSlot}
+                    visibleMetrics={visibleMetrics}
+                    settings={settings}
+                    apiConfig={apiConfig}
+                    onSaveSettings={onSaveSettings}
+                    onClose={() => setLookupTab(null)}
+                    onLogFood={async payload => {
+                        await onAddMeal(payload);
+                    }}
+                    addToast={addToast}
+                />
+            )}
+        </div>
+    );
+};
+
+export default DietModuleCard;

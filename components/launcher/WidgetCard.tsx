@@ -67,12 +67,13 @@ export interface WidgetCardProps {
     onClick?: () => void;
     /** true = 不画卡片底，只放内容（1×1 聊天入口要和旁边的 App 图标一个样） */
     bare?: boolean;
+    style?: React.CSSProperties;
     className?: string;
     children: React.ReactNode;
 }
 
 /** 整张卡片是一个按钮。整理模式下点击什么都不做，长按拖动交给桌面。 */
-export function WidgetCard({ kind, size, label, editing, onClick, bare = false, className = '', children }: WidgetCardProps) {
+export function WidgetCard({ kind, size, label, editing, onClick, bare = false, className = '', style, children }: WidgetCardProps) {
     const { look, color } = useWidgetLook();
     const radius = size.h >= 2 ? 'rounded-[1.75rem]' : 'rounded-3xl';
     return (
@@ -84,7 +85,7 @@ export function WidgetCard({ kind, size, label, editing, onClick, bare = false, 
             data-widget-look={look}
             aria-label={label}
             onClick={() => { if (!editing) onClick?.(); }}
-            style={{ color, WebkitTapHighlightColor: 'transparent', ...(bare ? {} : surfaceStyle(look, color)) }}
+            style={{ color, WebkitTapHighlightColor: 'transparent', ...(bare ? {} : surfaceStyle(look, color)), ...style }}
         >
             {children}
         </button>

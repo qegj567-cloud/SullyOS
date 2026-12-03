@@ -165,6 +165,7 @@ const MG_ART: Partial<Record<AppID, React.FC>> = {
     [AppID.CheckPhone]: Smartphone,
     [AppID.Date]: Diary,
     [AppID.User]: Folder,
+    [AppID.LifeRecord]: Diary,
     [AppID.Bank]: Jar,
     [AppID.Schedule]: Calendar,
     [AppID.Settings]: Gear,
