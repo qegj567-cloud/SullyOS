@@ -573,6 +573,7 @@ SAR 活动室 → 可进钓鱼、恐龙箱庭等设施。想卖鱼 → 找艾文
 核对：[worldbook-management.md](worldbook-management.md)、[WorldbookApp.tsx](../apps/WorldbookApp.tsx)、[启用场景面板](../components/worldbook/WorldbookSceneEditor.tsx)、[场景登记表](../utils/worldbookScenes.ts)
 
 ### 创建与挂载
+已有 TXT 或 Word（.docx）设定稿时，在「导入世界书」里选文件，一份文件会打开一条新词条，只填正文。自己填标题、所属世界书及触发条件，点「保存」才加入书库；取消可丢弃草稿。
 桌面「世界书」→「新建词条」 → 写背景内容，填所属世界书名称，设常驻或关键词、开关与概率 → 保存。要给 TA 用 →「神经链接」选角色 →「设定」下找到「扩展设定 (Worldbooks)」→「+ 挂载」→ 搜索标题/书名/分组，可点外层分组的「挂载全组」、单本书的「挂载整本」或展开点单条词条。库里有同名条目并不会自动挂载。
 
 ### 触发与插入深度

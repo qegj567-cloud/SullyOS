@@ -3,6 +3,9 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Worldbook } from '../types';
+import { File as NodeFile } from 'node:buffer';
+import JSZip from 'jszip';
+import { parseStandardWorldbook, serializeSullyWorldbook } from './worldbook';
 
 const trackEventMock = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({
@@ -89,6 +92,79 @@ describe('WorldbookApp 分组与全开全关交互', () => {
         await act(async () => root.unmount());
         host.remove();
         document.body.innerHTML = '';
+    });
+
+    const importFile = async (file: NodeFile) => {
+        const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+        Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+        const before = trackEventMock.mock.calls.length;
+        await act(async () => {
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            await vi.waitFor(() => expect(trackEventMock.mock.calls.slice(before).some(([name]) =>
+                name === '打开世界书编辑页' || name === '世界书文档导入')).toBe(true));
+        });
+    };
+
+    const clickButton = async (label: string) => {
+        const button = Array.from(host.querySelectorAll('button')).find(item => item.textContent === label);
+        expect(button).toBeDefined();
+        await act(async () => { button!.click(); });
+    };
+
+    it.each(['TXT', 'DOCX'])('%s 只填正文，取消不写库，自行命名后保存并可导出恢复', async format => {
+        await renderApp();
+        const content = '私有第一段\n私有第二段';
+        const filename = '私人草稿.' + format.toLowerCase();
+        const zip = new JSZip().file('word/document.xml',
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+            content.split('\n').map(line => '<w:p><w:r><w:t>' + line + '</w:t></w:r></w:p>').join('') +
+            '</w:body></w:document>');
+        const file = new NodeFile([format === 'TXT' ? content : await zip.generateAsync({ type: 'nodebuffer' })], filename);
+        await importFile(file);
+        expect(host.querySelector('textarea')?.value).toBe(content);
+        expect(Array.from(host.querySelectorAll<HTMLInputElement>('input[placeholder^="例如"]')).map(input => input.value)).toEqual(['', '']);
+        expect(osMock.addWorldbook).not.toHaveBeenCalled();
+        await clickButton('取消');
+        expect(osMock.addWorldbook).not.toHaveBeenCalled();
+        expect(trackEventMock).toHaveBeenCalledWith('世界书文档导入', { 格式: format, 结果: '放弃' });
+        await importFile(file);
+        await setInputValue(host.querySelector<HTMLInputElement>('input[placeholder*="魔法体系"]')!, '自己的标题');
+        await setInputValue(host.querySelector<HTMLInputElement>('input[placeholder*="赛博世界观"]')!, '自己的书');
+        await clickButton('保存');
+        expect(osMock.addWorldbook).toHaveBeenCalledTimes(1);
+        const saved = state.worldbooks.at(-1)!;
+        expect(saved).toMatchObject({ title: '自己的标题', category: '自己的书', content, key: [] });
+        expect(parseStandardWorldbook(serializeSullyWorldbook([saved]), '恢复')[0]).toMatchObject({ title: saved.title, content, key: [] });
+        expect(trackEventMock).toHaveBeenCalledWith('世界书文档导入', { 格式: format, 结果: '保存' });
+        const events = JSON.stringify(trackEventMock.mock.calls);
+        for (const privateValue of [filename, saved.title, saved.category, '私有第一段']) expect(events).not.toContain(privateValue);
+    });
+
+    it('空文本和损坏的 Word 文件留在书库并提示失败', async () => {
+        await renderApp();
+        for (const [name, value, format, reason] of [
+            ['empty.txt', '   ', 'TXT', '无正文'],
+            ['broken.docx', 'invalid', 'DOCX', '读取失败'],
+        ]) {
+            await importFile(new NodeFile([value], name));
+            expect(osMock.addToast).toHaveBeenLastCalledWith(expect.any(String), 'error');
+            expect(trackEventMock).toHaveBeenCalledWith('世界书文档导入', { 格式: format, 结果: '失败', 原因: reason });
+            expect(host.querySelector('textarea')).toBeNull();
+        }
+        expect(osMock.addWorldbook).not.toHaveBeenCalled();
+    });
+
+    it('写入失败保留手填标题和正文，重试成功才记为已导入', async () => {
+        await renderApp();
+        await importFile(new NodeFile(['保留这段正文'], 'draft.txt'));
+        await setInputValue(host.querySelector<HTMLInputElement>('input[placeholder*="魔法体系"]')!, '重试标题');
+        osMock.addWorldbook.mockImplementationOnce(() => { throw new Error('写入失败'); });
+        await clickButton('保存');
+        expect(host.querySelector('textarea')?.value).toBe('保留这段正文');
+        expect(trackEventMock).not.toHaveBeenCalledWith('导入世界书文件');
+        await clickButton('保存');
+        expect(state.worldbooks.at(-1)).toMatchObject({ title: '重试标题', content: '保留这段正文' });
+        expect(trackEventMock).toHaveBeenCalledWith('导入世界书文件');
     });
 
     it('未建分组时不套未分组外框；建组后支持整组全开全关、组内单本微调与安全解散', async () => {

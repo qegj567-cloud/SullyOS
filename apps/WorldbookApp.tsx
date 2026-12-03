@@ -20,6 +20,7 @@ import {
 import { confirmExportSafety } from '../utils/exportGuard';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareFile } from '../utils/pngShare';
+import { decodeTextFile } from '../utils/vrWorld/decodeText';
 import { trackEvent } from '../utils/analytics';
 import { summarizeWorldbookScenes, type WorldbookScenes } from '../utils/worldbookScenes';
 import WorldbookSceneEditor from '../components/worldbook/WorldbookSceneEditor';
@@ -36,11 +37,21 @@ const WorldbookApp: React.FC = () => {
     // View State
     const [isEditing, setIsEditing] = useState(false);
     const [editingBook, setEditingBook] = useState<Worldbook | null>(null);
+    const [savingEntry, setSavingEntry] = useState(false);
+    const importingDocument = useRef<{ format: 'TXT' | 'DOCX'; saving: boolean } | null>(null);
+    const abandonDocument = () => {
+        if (importingDocument.current) {
+            if (!importingDocument.current.saving) trackEvent('世界书文档导入', { 格式: importingDocument.current.format, 结果: '放弃' });
+            importingDocument.current = null;
+        }
+    };
+    useLayoutEffect(() => abandonDocument, []);
     const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
     const [collapsedOuterGroups, setCollapsedOuterGroups] = useState<Set<string>>(new Set());
     const [previewBookId, setPreviewBookId] = useState<string | null>(null);
 
     useAppShortcut(ShortcutAppID.Worldbook, intent => {
+        abandonDocument();
         const target = worldbooks.find(book => book.id === intent.resourceId);
         setIsEditing(false);
         setIsSelecting(false);
@@ -132,10 +143,10 @@ const WorldbookApp: React.FC = () => {
         return categoryNames.filter(cat => cat.toLowerCase().includes(query));
     }, [categoryNames, tempCategory]);
 
-    const handleCreate = () => {
+    const handleCreate = (content = '') => {
         setEditingBook(null);
         setTempTitle('');
-        setTempContent('');
+        setTempContent(content);
         setTempCategory('');
         setTempEnabled(true);
         setTempConstant(true);
@@ -158,6 +169,7 @@ const WorldbookApp: React.FC = () => {
     };
 
     const handleEdit = (book: Worldbook) => {
+        abandonDocument();
         setEditingBook(book);
         setTempTitle(book.title);
         setTempContent(book.content);
@@ -236,7 +248,26 @@ const WorldbookApp: React.FC = () => {
                 createdAt: Date.now(),
                 updatedAt: Date.now(),
             };
-            addWorldbook(newBook);
+            const draft = importingDocument.current;
+            if (draft) draft.saving = true;
+            setSavingEntry(true);
+            try {
+                await addWorldbook(newBook);
+            } catch {
+                if (draft) {
+                    draft.saving = false;
+                    trackEvent('世界书文档导入', { 格式: draft.format, 结果: '失败', 原因: '写入失败' });
+                }
+                addToast('词条保存失败，正文仍在编辑页，可以重试', 'error');
+                return;
+            } finally {
+                setSavingEntry(false);
+            }
+            if (draft) {
+                trackEvent('世界书文档导入', { 格式: draft.format, 结果: '保存' });
+                trackEvent('导入世界书文件');
+                if (draft === importingDocument.current) importingDocument.current = null;
+            }
             addToast('新词条已创建', 'success');
         }
         setIsEditing(false);
@@ -245,6 +276,33 @@ const WorldbookApp: React.FC = () => {
     const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) return;
+        event.target.value = '';
+        abandonDocument();
+        const format = /\.docx$/i.test(file.name) ? 'DOCX' : /\.txt$/i.test(file.name) ? 'TXT' : null;
+        if (format) {
+            const attempt = { format, saving: false } as const;
+            importingDocument.current = attempt;
+            trackEvent('选择世界书文档', { 格式: format });
+            try {
+                const content = format === 'TXT'
+                    ? (await decodeTextFile(file)).text
+                    : await (await import('../utils/docxText')).extractDocxText(file);
+                if (importingDocument.current !== attempt) return;
+                if (!content.trim()) {
+                    importingDocument.current = null;
+                    trackEvent('世界书文档导入', { 格式: format, 结果: '失败', 原因: '无正文' });
+                    addToast('这个文件没有可导入的文字', 'error');
+                    return;
+                }
+                handleCreate(content);
+            } catch {
+                if (importingDocument.current !== attempt) return;
+                importingDocument.current = null;
+                trackEvent('世界书文档导入', { 格式: format, 结果: '失败', 原因: '读取失败' });
+                addToast(`无法读取 ${format} 文件，请检查文件是否损坏或加密`, 'error');
+            }
+            return;
+        }
         try {
             const source = await readShareFile(file, 'worldbook');
             const text = await source.text();
@@ -257,8 +315,6 @@ const WorldbookApp: React.FC = () => {
             setExpandedCategory(category);
         } catch (error: any) {
             addToast(error?.message || '世界书导入失败', 'error');
-        } finally {
-            if (importRef.current) importRef.current.value = '';
         }
     };
 
@@ -709,12 +765,12 @@ const WorldbookApp: React.FC = () => {
             <div className="h-full w-full bg-[#f5f6fa] flex flex-col font-sans animate-fade-in">
                 <div className="bg-white/90 backdrop-blur-xl border-b border-slate-200/70 shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 max-w-2xl mx-auto w-full flex items-center justify-between px-5">
-                        <button onClick={() => setIsEditing(false)} className="px-3 py-2 -ml-3 rounded-xl text-slate-500 font-semibold text-sm hover:bg-slate-100 active:scale-95 transition-all">取消</button>
+                        <button disabled={savingEntry} onClick={() => { abandonDocument(); setIsEditing(false); }} className="px-3 py-2 -ml-3 rounded-xl text-slate-500 font-semibold text-sm hover:bg-slate-100 active:scale-95 transition-all">取消</button>
                         <div className="text-center">
                             <div className="text-[10px] font-bold tracking-[0.16em] text-primary/70 uppercase">Worldbook</div>
                             <div className="text-sm font-bold text-slate-800 mt-0.5">{editingBook ? '编辑词条' : '新建词条'}</div>
                         </div>
-                        <button onClick={handleSave} className="px-4 py-2 -mr-1 bg-primary text-white rounded-xl text-xs font-bold shadow-sm shadow-primary/20 active:scale-95 transition-all hover:bg-primary/90">保存</button>
+                        <button disabled={savingEntry} onClick={handleSave} className="px-4 py-2 -mr-1 bg-primary text-white rounded-xl text-xs font-bold shadow-sm shadow-primary/20 active:scale-95 transition-all hover:bg-primary/90">{savingEntry ? '保存中…' : '保存'}</button>
                     </div>
                 </div>
 
@@ -973,10 +1029,10 @@ const WorldbookApp: React.FC = () => {
     const hasBooks = catalog.packages.length > 0;
     const libraryActions = (
         <div className="wb-actions">
-            <button type="button" className="wb-action wb-primary" title="新建词条" onClick={handleCreate}>
+            <button type="button" className="wb-action wb-primary" title="新建词条" onClick={() => { abandonDocument(); handleCreate(); }}>
                 <Plus size={18} weight="bold" /> 新建词条
             </button>
-            <button type="button" className="wb-action wb-secondary" title="导入糯米机、旧版或酒馆世界书"
+            <button type="button" className="wb-action wb-secondary" title="导入世界书或文档正文"
                 onClick={() => { setShowImportConfirm(true); trackEvent('打开导入世界书弹窗'); }}>
                 <UploadSimple size={18} /> 导入世界书
             </button>
@@ -985,7 +1041,7 @@ const WorldbookApp: React.FC = () => {
     return (
         <div className="wb-library h-full w-full relative overflow-hidden font-sans flex flex-col">
             {confirmDialog}
-            <input ref={importRef} type="file" accept=".json,.png,application/json,image/png" className="hidden" onChange={handleImport} />
+            <input ref={importRef} type="file" accept=".json,.png,.txt,.docx,application/json,image/png,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={handleImport} />
             <header className="wb-nav" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="wb-width wb-nav-inner">
                     <BackButton onClick={closeApp} className="wb-back" />
@@ -1022,7 +1078,7 @@ const WorldbookApp: React.FC = () => {
                 {hasBooks ? (
                     <div className="wb-intro">
                         <h2 className="wb-title">我的书库</h2>
-                        <p className="wb-count">{catalog.packages.length} 本世界书 · {worldbooks.length} 条词条</p>
+                        <p className="wb-count">{catalog.packages.length} 本 · {worldbooks.length} 条词条</p>
                         {libraryActions}
                     </div>
                 ) : (
@@ -1166,7 +1222,8 @@ const WorldbookApp: React.FC = () => {
                     <p className="text-center leading-6">
                         请注意，如果导入的不是您的作品，请确定该世界书的作者允许该世界书用于免费小手机。
                     </p>
-                    <p className="text-center text-xs leading-5">支持糯米机新版和旧版世界书 JSON、酒馆世界书 JSON，以及糯米机世界书分享图。</p>
+                    <p className="text-xs leading-5">糯米机或酒馆的世界书 JSON、糯米机世界书分享图会按原文件导入词条。</p>
+                    <p className="text-xs leading-5">TXT、DOCX 每个文件读入一条正文。请在编辑页填写标题，设置所属世界书和触发规则后保存。</p>
                 </div>
             </Modal>
 
