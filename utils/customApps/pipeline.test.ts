@@ -190,6 +190,21 @@ describe('正常 App', () => {
     expect(byId(app, 'echo').textContent).toBe('');
   });
 
+  it('App 没监听输入框的任何事件，点按钮时读到的仍是用户刚打的字', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<input id="text"><button id="go">读</button><p id="out"></p>';
+      const text = document.getElementById('text');
+      document.getElementById('go').addEventListener('click', () => {
+        document.getElementById('out').textContent = text.value;
+      });
+    `);
+    await app.settle();
+    type(app, byId(app, 'text') as HTMLInputElement, '小明你好');
+    byId(app, 'go').click();
+    await app.settle();
+    expect(byId(app, 'out').textContent).toBe('小明你好');
+  });
+
   it('自动转大写的框里输入小写，变成大写', async () => {
     const app = await launchVanilla();
     const upper = byId(app, 'upper') as HTMLInputElement;

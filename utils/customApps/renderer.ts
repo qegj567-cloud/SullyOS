@@ -196,6 +196,9 @@ export function createRenderer(options: RendererOptions): { handle(data: unknown
     listened.add(type);
     root.addEventListener(type, forward, true);
   }
+  // 这两种不等 App 来要：App 可能只在点按钮时读 input.value，Worker 那边的值得一直跟着用户的输入走。
+  listen('input');
+  listen('change');
 
   function forward(event: Event) {
     if (stopped) return;
