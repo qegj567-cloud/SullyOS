@@ -28,7 +28,7 @@ function ActivityOutlet() {
     if (!labels.length && cloud === '[]') return null;
     const visible = new Set<string>([...labels, ...JSON.parse(cloud)]);
     return createPortal(<div className="sully-contract-activity" role="status" aria-live="polite" aria-atomic="true">
-        <PencilLine className="sully-contract-activity-pen" size={18} weight="bold" aria-hidden="true" />
+        <PencilLine className="sully-contract-activity-pen" size={14} aria-hidden="true" />
         <div>{Array.from(visible).map(label => <div key={label}>{label}</div>)}</div>
     </div>, document.body);
 }

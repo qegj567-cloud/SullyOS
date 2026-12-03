@@ -111,7 +111,7 @@ const CloudGenIndicator: React.FC = () => {
 
     const ready = pill.kind === 'landed';
     return (
-        <div className="absolute left-0 w-full flex justify-center px-4 z-[65] pointer-events-none"
+        <div data-sully-top-notice className="absolute left-0 w-full flex justify-center px-4 z-[65] pointer-events-none"
             style={{ top: 'max(1.75rem, calc(var(--chrome-top, 1.5rem) + 0.25rem))' }}>
             <button onClick={() => void onTap()}
                 onPointerDown={(e) => {
