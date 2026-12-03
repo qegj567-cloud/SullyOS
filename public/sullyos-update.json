@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30533,
-  "versionName": "3.5.33",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.33/SullyOS-Android-v3.5.33.apk",
-  "sha256": "7941fc21d347382ec32cb1019a2ccab507fe7a7b92a62ad6098afac85b13de99",
-  "sizeBytes": 114142247,
-  "publishedAt": "2026-12-02T15:50:19Z",
+  "versionCode": 30534,
+  "versionName": "3.5.34",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.34/SullyOS-Android-v3.5.34.apk",
+  "sha256": "da4cbf624a85e5d93839e2b4da55ec7e73834a282558f31194575e6c709059d8",
+  "sizeBytes": 113855325,
+  "publishedAt": "2026-12-03T17:16:34Z",
   "releaseNotes": [
-    "正式版改进大型备份导出与恢复，修复旧媒体补图影响记忆进度和 SAR 存档的问题。",
-    "修复角色请求仍会使用已关闭的世界书，以及记忆归档从上次位置继续处理时遗漏消息的问题。",
-    "金丝雀新增 35 种桌面组件，支持在整理模式中翻页，更新时光契约与生活记录。",
-    "安卓恢复沉浸式系统栏。金丝雀的同行可按需在本机将 WebM 转成无声 MP4，再交给 MiniMax。"
+    "Game Night 转正。群聊新增默契避雷、谁最懂 TA、你画我猜，战报和手绘图可以发回群里。私聊支持按住说话、回听和查看转写。",
+    "桌面支持自由摆放图标和组件，横竖屏分别保存布局，并可添加三十多种新组件。",
+    "同行支持镜头与语音互动，生活记录和时光契约加入角色分册、习惯打卡与时光胶囊。",
+    "可以按角色开启应用锁，允许角色临时锁定选定的 App 或聊天窗口。"
   ]
 }
