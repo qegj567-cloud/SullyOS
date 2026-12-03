@@ -4355,8 +4355,8 @@ export interface FullBackupData {
     // 自定义 App：已安装的包和各 App 自己的数据（docs/custom-apps.md「数据」）
     customApps?: import('./utils/customApps/types').InstalledCustomApp[];
     customAppData?: import('./utils/customApps/types').CustomAppDataRecord[];
-    /** 媒体包：只带各 App 的图标，恢复时补到本机已装、id 相同的 App 上。 */
-    customAppIcons?: Array<{ id: string; icon: string }>;
+    /** 媒体包：只带各 App 的图标（用户换过的再带上包里原图标的留底），恢复时补到本机已装、id 相同的 App 上。 */
+    customAppIcons?: Array<{ id: string; icon: string; packageIcon?: string }>;
 
     // Chat 设置（翻译 / 归档 / 润色 prompts）
     chatTranslateSourceLang?: string;

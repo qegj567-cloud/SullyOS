@@ -9,6 +9,7 @@ vi.mock('./analytics', async (orig) => ({ ...(await orig<object>()), trackEvent 
 
 import {
     trackCustomAppCrashNoticeShown,
+    trackCustomAppIconChanged,
     trackCustomAppImport,
     trackCustomAppStopped,
     trackCustomAppUninstalled,
@@ -40,6 +41,15 @@ describe('自定义 App 统计', () => {
         for (const reason of ['node-limit', 'message-rate', 'worker-error', 'unresponsive', SECRET, 'constructor', 42]) trackCustomAppStopped(reason);
         expect(trackEvent.mock.calls.map(([, data]) => data.原因)).toEqual([
             'node-limit', 'message-rate', 'worker-error', 'unresponsive', '其他', '其他', '其他',
+        ]);
+    });
+
+    it('换图标只报是换了还是恢复了', () => {
+        trackCustomAppIconChanged(false);
+        trackCustomAppIconChanged(true);
+        expect(trackEvent.mock.calls).toEqual([
+            ['应用管理换 App 图标', { 动作: '换图标' }],
+            ['应用管理换 App 图标', { 动作: '恢复原图标' }],
         ]);
     });
 

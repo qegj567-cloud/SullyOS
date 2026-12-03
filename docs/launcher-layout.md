@@ -124,7 +124,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 - **看不见的时候坐标原样留着。** 安装列表是异步读出来的（`utils/customApps/installed.ts`），桌面首帧还没有它们；停用的 App 不显示；卸载后再装回来要回到原来的格子。这三种情况下 `capp:` 条目都不在当前可用的 id 里，靠 `mergeLayoutForSave` 把看不见的条目原样写回。这一条对自定义 App 是硬依赖，`utils/launcherLayout.test.ts` 的「自定义 App 的条目」钉着。卸载不清布局里的条目。
 - **外观预设和美化分享不带 `capp:` 条目。** 布局存在主题里，原样分享出去等于告诉别人自己装了哪些 App。往外走的预设都经过 `exportAppearancePreset` 或 `selectBeautyShareContents`，两处都用 `withoutCustomAppEntries` 去掉两个方向布局和 `launcherAppOrder`、`launcherDockOrder` 里的 `capp:` 条目。本机保存的预设、各种备份照常带。
 - **应用别人的预设不丢自己的位置。** 预设里夹带的 `capp:` 条目不认（同样经过 `selectBeautyShareContents`）。换桌面布局时 `mergeAppliedTheme` 用 `carryCustomAppEntries` 把本机布局里的 `capp:` 条目接在预设布局后面：预设的条目先占位，自定义 App 原来的格子空着就回去，被占了补到第一个空位。预设在某个方向没存布局时，那个方向照旧从旧字段推，自定义 App 按顺序补在末尾，原来的坐标不留。
-- 图标用包里的图（只认 `data:image/` 开头的内嵌位图），没有就用名字首字，外形和内置 App 一样，由 `components/os/AppIcon.tsx` 的 `customAppIcon` 画。用户给内置 App 换图标的 `customIcons` 不管它们。
+- 图标用包里的图（只认 `data:image/` 开头的内嵌位图），没有就用名字首字，外形和内置 App 一样，由 `components/os/AppIcon.tsx` 的 `customAppIcon` 画。用户给内置 App 换图标的 `customIcons` 不管它们；自定义 App 的图标在应用管理里换，换完存在 App 自己那一行的 `icon` 里。
 - 手游、电子宠物、陪伴、家常这几套皮肤读的是内置 App 清单，没有自定义 App 的图标。美化分享的静态预览也不画本机装的 App。
 
 ## 不在这个模型里的东西

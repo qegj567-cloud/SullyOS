@@ -34,6 +34,11 @@ export function trackCustomAppUninstalled(): void {
     trackEvent('应用管理卸载 App');
 }
 
+/** 在详情页给 App 换了图标，或恢复成包里的；写库成功之后才报。 */
+export function trackCustomAppIconChanged(reset: boolean): void {
+    trackEvent('应用管理换 App 图标', { 动作: reset ? '恢复原图标' : '换图标' });
+}
+
 /** App 运行中被宿主自动停掉。分母是「打开自定义 App」。 */
 export function trackCustomAppStopped(reason: unknown): void {
     const known = typeof reason === 'string' && Object.prototype.hasOwnProperty.call(STOP_REASON, reason);

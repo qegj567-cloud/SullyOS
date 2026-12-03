@@ -183,7 +183,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     const stores: Record<string, string[]> = Object.create(null);
     for (const [store, rows] of Object.entries(tables)) {
         const path = `spaces/default/${store}.0.json`;
-        // 自定义 App 的包和数据除图标外原样带过去，理由见 userSpaceBackup.ts 的 OPAQUE_STORE_ASSET_FIELD。
+        // 自定义 App 的包和数据除图标外原样带过去，理由见 userSpaceBackup.ts 的 OPAQUE_STORE_ASSET_FIELDS。
         const encoded = isOpaqueStore(store) ? await Promise.all(rows.map(row => mapOpaqueRow(store, row, encode))) : await encode(rows);
         files.set(path, JSON.stringify(encoded)); stores[store] = [path];
     }

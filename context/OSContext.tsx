@@ -4975,7 +4975,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           }
                           // 媒体包只带自定义 App 的图标，恢复时补到本机已装的同一个 App 上；代码和数据跟文字包走。
                           if (mode === 'media_only' && storeName === 'custom_apps') {
-                              return item.icon ? processObject({ id: item.id, icon: item.icon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
+                              // 用户换过图标的再带上包里原图标的留底（packageIcon），没换过的没有这个字段。
+                              return item.icon ? processObject({ id: item.id, icon: item.icon, packageIcon: item.packageIcon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
                           }
                           if (noImageStores.has(storeName)) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);

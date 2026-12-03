@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from 'react';
 import { DB } from '../db';
 import { packageHas } from '../iosPackage';
-import { STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
+import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
 import type { CustomAppManifest, CustomAppPackage, InstalledCustomApp } from './types';
 
 export interface CustomAppSummary {
@@ -17,6 +17,8 @@ export interface CustomAppSummary {
   author: string;
   description: string;
   icon: string;
+  /** 用户换过图标，可以恢复成包里的。 */
+  iconCustomized: boolean;
   source: InstalledCustomApp['source'];
   disabled: boolean;
   installedAt: number;
@@ -57,6 +59,7 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   author: app.manifest.author,
   description: app.manifest.description,
   icon: app.icon,
+  iconCustomized: app.packageIcon !== undefined,
   source: app.source,
   disabled: app.disabled,
   installedAt: app.installedAt,
@@ -105,7 +108,7 @@ const replaceInList = (app: InstalledCustomApp) =>
   publish([...snapshot.apps.filter((item) => item.id !== app.id), toSummary(app)]);
 
 /**
- * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额和全部数据，换掉包的内容。
+ * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额、用户换的图标和全部数据，换掉包的内容。
  * 只挑这几项往下带，以后加的授权记录这类字段不会被带过去：文件证明不了新包和旧包出自同一个作者。
  */
 export async function installCustomApp(pkg: CustomAppPackage, source: InstalledCustomApp['source']): Promise<InstalledCustomApp> {
@@ -125,6 +128,8 @@ export async function installCustomApp(pkg: CustomAppPackage, source: InstalledC
     updatedAt: now,
     disabled: existing?.disabled ?? false,
     ...(existing?.storageQuotaBytes !== undefined ? { storageQuotaBytes: existing.storageQuotaBytes } : {}),
+    // 用户换过图标的继续显示他选的那张，新包的图标只换掉留底。
+    ...(existing?.packageIcon !== undefined ? { icon: existing.icon, packageIcon: pkg.icon } : {}),
   };
   await DB.saveCustomApp(app);
   replaceInList(app);
@@ -139,23 +144,37 @@ export async function uninstallCustomApp(id: string): Promise<void> {
 }
 
 /** 改已安装那一行的几个字段；这个 App 已经不在了就什么都不做。 */
-async function updateInstalled(id: string, patch: Partial<Pick<InstalledCustomApp, 'disabled' | 'storageQuotaBytes'>>): Promise<void> {
+async function updateInstalled(id: string, change: (app: InstalledCustomApp) => InstalledCustomApp): Promise<void> {
   await ensureLoaded();
   const app = await DB.getCustomApp(id);
   if (!app) return;
-  const next = { ...app, ...patch };
+  const next = change(app);
   await DB.saveCustomApp(next);
   replaceInList(next);
 }
 
-export const setCustomAppDisabled = (id: string, disabled: boolean): Promise<void> => updateInstalled(id, { disabled });
+export const setCustomAppDisabled = (id: string, disabled: boolean): Promise<void> => updateInstalled(id, (app) => ({ ...app, disabled }));
+
+// 和包里的图标同一个上限，按 base64 之后的长度算。
+const USER_ICON_MAX_LENGTH = Math.ceil(PACKAGE_ICON_MAX_BYTES / 3) * 4 + 64;
+
+/** 用户给 App 换图标。只收内嵌图片，和包里的图标一样只会进 <img src>。包里原来的图标在第一次换时留底。 */
+export async function setCustomAppIcon(id: string, icon: string): Promise<void> {
+  if (!icon.startsWith('data:image/')) throw new Error('请选择图片文件');
+  if (icon.length > USER_ICON_MAX_LENGTH) throw new Error('图片太大，换一张小一点的');
+  await updateInstalled(id, (app) => ({ ...app, icon, packageIcon: app.packageIcon ?? app.icon }));
+}
+
+/** 恢复成包里的图标。 */
+export const resetCustomAppIcon = (id: string): Promise<void> =>
+  updateInstalled(id, ({ packageIcon, ...app }) => (packageIcon === undefined ? app : { ...app, icon: packageIcon }));
 
 /** 配额夹在可调范围里，按整字节存。 */
 export const clampCustomAppQuota = (bytes: number): number =>
   Math.round(Math.min(STORAGE_QUOTA_MAX_BYTES, Math.max(STORAGE_QUOTA_MIN_BYTES, Number.isFinite(bytes) ? bytes : STORAGE_DEFAULT_QUOTA_BYTES)));
 
 export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
-  updateInstalled(id, { storageQuotaBytes: clampCustomAppQuota(bytes) });
+  updateInstalled(id, (app) => ({ ...app, storageQuotaBytes: clampCustomAppQuota(bytes) }));
 
 /** 清空这个 App 自己存的数据，包和设置不动。摘要里不含用量，列表不变，显示用量的地方自己重读。 */
 export const clearCustomAppData = (id: string): Promise<void> => DB.clearCustomAppData(id);

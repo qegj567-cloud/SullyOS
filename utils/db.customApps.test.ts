@@ -63,6 +63,22 @@ describe('自定义 App 的单用户备份', () => {
         expect(await DB.getCustomAppData(app.id, 'fresh')).toEqual(fresh);
     });
 
+    it('用户换过图标的 App：文字包清空两张图，媒体包把用户选的和包里原来的一起补回来', async () => {
+        const customized = { ...app, id: 'demo.customized', icon: 'data:image/png;base64,MINE', packageIcon: ICON };
+        await DB.saveCustomApp(customized);
+        const text = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        text.collaborationBackupMode = 'text_only';
+        text.customApps = stripBackupImages(text.customApps);
+        await DB.importFullData(text);
+        expect(await DB.getCustomApp(customized.id)).toMatchObject({ icon: '', packageIcon: '' });
+
+        await DB.importFullData({
+            collaborationBackupMode: 'media_only',
+            customAppIcons: [{ id: customized.id, icon: customized.icon, packageIcon: ICON }],
+        } as any);
+        expect(await DB.getCustomApp(customized.id)).toEqual(customized);
+    });
+
     it('文字备份的剥图规则只清空图标，代码和数据的 value 不受影响', () => {
         const strippedApp = stripBackupImages(app);
         expect(strippedApp.icon).toBe('');

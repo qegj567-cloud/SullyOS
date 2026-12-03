@@ -12,14 +12,17 @@ import { readCustomAppPackage } from '../utils/customApps/package';
 import {
   clearCustomAppData,
   installCustomApp,
+  resetCustomAppIcon,
   setCustomAppDisabled,
+  setCustomAppIcon,
   setCustomAppQuota,
   uninstallCustomApp,
   useInstalledCustomApps,
   type CustomAppSummary,
 } from '../utils/customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
-import { trackCustomAppImport, trackCustomAppUninstalled } from '../utils/customAppAnalytics';
+import { trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppUninstalled } from '../utils/customAppAnalytics';
+import { processImage } from '../utils/file';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
 import CustomAppSource from '../components/customApps/CustomAppSource';
@@ -113,6 +116,22 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     try { await action(); return true; } catch { addToast(failure, 'error'); return false; }
   };
 
+  const iconInputRef = useRef<HTMLInputElement>(null);
+  const pickIcon = async (file: File | undefined) => {
+    if (iconInputRef.current) iconInputRef.current.value = '';
+    if (!file) return;
+    try {
+      // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
+      await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
+      trackCustomAppIconChanged(false);
+    } catch (error) {
+      addToast(error instanceof Error && error.message ? error.message : '图标没换成，请稍后再试', 'error');
+    }
+  };
+  const resetIcon = async () => {
+    if (await run(() => resetCustomAppIcon(app.id), '没改成功，请稍后再试')) trackCustomAppIconChanged(true);
+  };
+
   const clearData = async () => {
     const confirmed = await requestConfirm({
       title: `清空「${app.name}」的数据？`,
@@ -152,6 +171,15 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         </button>
       </AppHeading>
       <Description text={app.description} />
+
+      <section className={`${card} flex items-center justify-between gap-3`}>
+        <span className="text-sm text-slate-700">图标</span>
+        <div className="flex items-center gap-4 text-sm font-bold">
+          {app.iconCustomized && <button onClick={() => void resetIcon()} className="text-slate-400 active:opacity-60">恢复原图标</button>}
+          <button onClick={() => iconInputRef.current?.click()} className="text-slate-800 active:opacity-60">换一张</button>
+        </div>
+        <input ref={iconInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickIcon(event.target.files?.[0])} />
+      </section>
 
       <section className={card}>
         <h2 className={sectionTitle}>存储</h2>

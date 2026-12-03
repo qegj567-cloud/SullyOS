@@ -5184,10 +5184,14 @@ export const DB = {
           const icons = (await loaded(data.customAppIcons) || []).filter(item => typeof item?.id === 'string' && typeof item.icon === 'string');
           if (hasStore(STORE_CUSTOM_APPS) && icons.length) {
               await beforeWrite(icons, '自定义 App 图标', true);
-              const iconById = new Map(icons.map(item => [item.id, item.icon]));
+              const iconById = new Map(icons.map(item => [item.id, item]));
+              // 用户换过图标的，包里原图标的留底跟着一起补。
               const patched = (await getAllFromStore<InstalledCustomApp>(STORE_CUSTOM_APPS))
                   .filter(app => iconById.has(app.id))
-                  .map(app => ({ ...app, icon: iconById.get(app.id)! }));
+                  .map(app => {
+                      const { icon, packageIcon } = iconById.get(app.id)!;
+                      return { ...app, icon, ...(typeof packageIcon === 'string' ? { packageIcon } : {}) };
+                  });
               await putItems(STORE_CUSTOM_APPS, patched, '自定义 App 图标', false);
           }
           data.customAppIcons = undefined as any;

@@ -695,6 +695,21 @@ describe('自定义 App 在多用户备份里原样进出', () => {
         } finally { await text.close(); await media.close(); }
     });
 
+    it('用户换过图标的 App：文字包清空两张图，媒体包把用户选的和包里原来的一起补回来', async () => {
+        const mine = `data:image/png;base64,${Buffer.from([137, 80, 78, 71, 9, 9, 9]).toString('base64')}`;
+        const customized = { ...app, icon: mine, packageIcon: icon };
+        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [customized], custom_app_data: [] }, true);
+        const text = await openBackupZip(await exportUserSpaces('text_only', 'current'));
+        const media = await openBackupZip(await exportUserSpaces('media_only', 'current'));
+        try {
+            await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+            await importUserSpaces(text);
+            expect((await restored()).apps).toEqual([{ ...customized, icon: '', packageIcon: '' }]);
+            await importUserSpaces(media);
+            expect((await restored()).apps).toEqual([customized]);
+        } finally { await text.close(); await media.close(); }
+    });
+
     it('迁入为独立用户时同样原样带过去', async () => {
         await seed();
         const zip = await openBackupZip(await exportUserSpaces('full', 'current'));

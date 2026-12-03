@@ -55,12 +55,16 @@ const mediaStores = new Set(['characters', 'user_profile', 'themes', 'emojis', '
 // 在文字包里清空 data: / blobref: 开头的值，恢复时还会把 {"__spaceDate": …} 这类对象当成备份标记去还原或校验——
 // App 存一条这样的数据就能改坏自己的数据，甚至让整份备份恢复失败。所以这两张表除图标外原样进出，
 // 不经打包、检查、还原和迁入改编号，也不从中收集图片引用。
-const OPAQUE_STORE_ASSET_FIELD: Record<string, string | undefined> = { custom_apps: 'icon', custom_app_data: undefined };
-export const isOpaqueStore = (store: string) => Object.hasOwn(OPAQUE_STORE_ASSET_FIELD, store);
+// 图标有两个字段：显示用的 icon，和用户换过图标时包里原图标的留底 packageIcon。
+const OPAQUE_STORE_ASSET_FIELDS: Record<string, string[]> = { custom_apps: ['icon', 'packageIcon'], custom_app_data: [] };
+export const isOpaqueStore = (store: string) => Object.hasOwn(OPAQUE_STORE_ASSET_FIELDS, store);
 /** 原样表的一行：只有图标字段交给 map，其余字段不动。 */
 export async function mapOpaqueRow(store: string, row: any, map: (value: any) => Promise<any>) {
-    const field = OPAQUE_STORE_ASSET_FIELD[store];
-    return field && row?.[field] !== undefined ? { ...row, [field]: await map(row[field]) } : row;
+    const fields = OPAQUE_STORE_ASSET_FIELDS[store].filter(field => row?.[field] !== undefined);
+    if (!fields.length) return row;
+    const mapped = { ...row };
+    for (const field of fields) mapped[field] = await map(row[field]);
+    return mapped;
 }
 const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (id === 'friend_feed_v1' || !isActivityTextAsset(id));
 // 导入中标记（(im|ex)port.*progress）、各项长任务的中断留痕（taskTrace.ts 的 isTaskTraceKey）、
@@ -94,7 +98,7 @@ export function spaceMediaRow(store: string, row: any) {
     if (store === 'user_profile') return { id: row.id, avatar: row.avatar, perCharAvatars: row.perCharAvatars, chibiStudio: row.chibiStudio };
     if (store === 'daily_schedule') return { id: row.id, coverImage: row.coverImage };
     // 媒体包只带自定义 App 的图标，补到本机已装的同一个 App 上；代码和数据跟文字包走，不随补图回滚。
-    if (store === 'custom_apps') return { id: row.id, icon: row.icon };
+    if (store === 'custom_apps') return { id: row.id, icon: row.icon, ...(row.packageIcon !== undefined ? { packageIcon: row.packageIcon } : {}) };
     if (store === 'assets' && row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(collectFriendFeedMedia(parseFriendFeed(row.data))) };
     return row;
 }

@@ -5,13 +5,15 @@ import {
   clearCustomAppData,
   getInstalledCustomAppsSnapshot,
   installCustomApp,
+  resetCustomAppIcon,
   setCustomAppDisabled,
+  setCustomAppIcon,
   setCustomAppQuota,
   subscribeInstalledCustomApps,
   uninstallCustomApp,
   utf8Length,
 } from './installed';
-import { STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
+import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
 import type { CustomAppPackage } from './types';
 
 const ICON = 'data:image/png;base64,iVBORw0KGgo=';
@@ -100,6 +102,37 @@ describe('已安装列表', () => {
     await setCustomAppQuota(id, STORAGE_QUOTA_MAX_BYTES * 10);
     expect((await DB.getCustomApp(id))!.storageQuotaBytes).toBe(STORAGE_QUOTA_MAX_BYTES);
     expect(summaryOf(id)!.storageQuotaBytes).toBe(STORAGE_QUOTA_MAX_BYTES);
+  });
+
+  it('换图标：显示用户选的，包里的原图标留底；更新不冲掉，恢复后用的是新包的图标', async () => {
+    const id = freshId();
+    const mine = 'data:image/png;base64,AAAA';
+    const another = 'data:image/png;base64,BBBB';
+    const newPackageIcon = 'data:image/png;base64,CCCC';
+    await installCustomApp(pkg(id), 'file');
+    expect(summaryOf(id)!.iconCustomized).toBe(false);
+
+    await setCustomAppIcon(id, mine);
+    await setCustomAppIcon(id, another);
+    expect(await DB.getCustomApp(id)).toMatchObject({ icon: another, packageIcon: ICON });
+    expect(summaryOf(id)).toMatchObject({ icon: another, iconCustomized: true });
+
+    await installCustomApp({ ...pkg(id, '2.0.0'), icon: newPackageIcon }, 'file');
+    expect(await DB.getCustomApp(id)).toMatchObject({ icon: another, packageIcon: newPackageIcon });
+
+    await resetCustomAppIcon(id);
+    const saved = await DB.getCustomApp(id);
+    expect(saved!.icon).toBe(newPackageIcon);
+    expect(saved).not.toHaveProperty('packageIcon');
+    expect(summaryOf(id)).toMatchObject({ icon: newPackageIcon, iconCustomized: false });
+  });
+
+  it('换图标只收内嵌图片，太大的不收', async () => {
+    const id = freshId();
+    await installCustomApp(pkg(id), 'file');
+    await expect(setCustomAppIcon(id, 'https://example.com/a.png')).rejects.toThrow();
+    await expect(setCustomAppIcon(id, 'data:image/png;base64,' + 'A'.repeat(2 * PACKAGE_ICON_MAX_BYTES))).rejects.toThrow();
+    expect((await DB.getCustomApp(id))!.icon).toBe(ICON);
   });
 
   it('停用一个已经不在的 App 什么都不做', async () => {
