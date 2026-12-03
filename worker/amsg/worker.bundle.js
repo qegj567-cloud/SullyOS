@@ -476,10 +476,6 @@ var WEATHER_SOURCE_LABELS = {
   wttr: "\u514D\u8D39\u6E90 2 \xB7 wttr.in",
   owm: "OpenWeatherMap"
 };
-var weatherSourceOrder = (apiKey, freeSource) => {
-  const preferred = normalizeFreeWeatherSource(freeSource);
-  return [...apiKey?.trim() ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
-};
 
 // utils/proxyWorker.ts
 var DEFAULT_PROXY_WORKER = "https://proxy.friedsully.com";
@@ -772,25 +768,6 @@ var renderFireSceneBlock = (scene, nowMs, tz, options) => {
   return `
 
 ${lines.join("\n")}`;
-};
-
-// utils/appLockPrompt.ts
-var formatRemaining = (ms) => {
-  const minutes = Math.max(1, Math.ceil(ms / 6e4));
-  if (minutes < 60) return `\u7EA6 ${minutes} \u5206\u949F`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `\u7EA6 ${hours} \u5C0F\u65F6 ${rest} \u5206\u949F` : `\u7EA6 ${hours} \u5C0F\u65F6`;
-};
-var buildAppLockStatus = (locks, now) => {
-  const active = locks.filter((l) => l.until > now).sort((a, b) => a.until - b.until);
-  if (active.length === 0) return "\n### \u4F60\u8BBE\u4E0B\u7684\u9501\n\u4F60\u73B0\u5728\u6CA1\u6709\u9501\u7740\u4EFB\u4F55\u4E1C\u897F\u3002\n";
-  const rows = active.map((l) => `- ${l.label}\uFF1A\u8FD8\u5269${formatRemaining(l.until - now)}`);
-  return `
-### \u4F60\u8BBE\u4E0B\u7684\u9501
-${rows.join("\n")}
-\uFF08\u8BA9\u4F60\u5FC3\u91CC\u6709\u6570\u5C31\u597D\uFF0C\u4E0D\u7528\u6BCF\u53E5\u8BDD\u90FD\u63D0\u3002\u5DF2\u7ECF\u9501\u7740\u7684\u4E0D\u7528\u518D\u5199\u6807\u7B7E\uFF0C\u518D\u5199\u4E00\u6B21\u4F1A\u4ECE\u73B0\u5728\u91CD\u65B0\u8BA1\u65F6\u3002\uFF09
-`;
 };
 
 // utils/amsgLimits.ts
@@ -1355,7 +1332,7 @@ var renderFirePack = (pack, nowMs, taskInstruction, extras) => {
   out = fillSlot(out, AMSG_SLOT_TASK_LIST, extras?.taskListBlock ?? "");
   out = fillSlot(out, AMSG_SLOT_SCENE, renderFireSceneBlock(pack.scene, nowMs, tz, {
     includeClock: extras?.includeClock !== false
-  }) + (pack.appLocks ? buildAppLockStatus(pack.appLocks, nowMs) : ""));
+  }));
   const realtimeWorld = extras?.realtimeWorldBlock?.trim();
   out = fillSlot(out, AMSG_SLOT_REALTIME_WORLD, realtimeWorld ? `
 
@@ -1393,9 +1370,7 @@ var chatFieldOk = (chat) => {
 var parseFirePack = (value) => {
   try {
     const parsed = JSON.parse(value);
-    if (parsed && typeof parsed === "object" && parsed.v === FIRE_PACK_VERSION && chatFieldOk(parsed.chat) && typeof parsed.template === "string" && parsed.template.length > 0 && (parsed.lastUserMessageAt === null || typeof parsed.lastUserMessageAt === "number") && (parsed.lastAwayAnchorAt === void 0 || parsed.lastAwayAnchorAt === null || typeof parsed.lastAwayAnchorAt === "number") && typeof parsed.tzId === "string" && parsed.tzId.length > 0 && typeof parsed.userTzId === "string" && parsed.userTzId.length > 0 && typeof parsed.targetName === "string" && typeof parsed.builtAt === "number" && Array.isArray(parsed.pendingTasks) && (parsed.scene === null || typeof parsed.scene === "object") && (parsed.appLocks === void 0 || Array.isArray(parsed.appLocks) && parsed.appLocks.every(
-      (l) => !!l && typeof l.label === "string" && Number.isFinite(l.until)
-    )) && typeof parsed.selfScheduleEnabled === "boolean") {
+    if (parsed && typeof parsed === "object" && parsed.v === FIRE_PACK_VERSION && chatFieldOk(parsed.chat) && typeof parsed.template === "string" && parsed.template.length > 0 && (parsed.lastUserMessageAt === null || typeof parsed.lastUserMessageAt === "number") && (parsed.lastAwayAnchorAt === void 0 || parsed.lastAwayAnchorAt === null || typeof parsed.lastAwayAnchorAt === "number") && typeof parsed.tzId === "string" && parsed.tzId.length > 0 && typeof parsed.userTzId === "string" && parsed.userTzId.length > 0 && typeof parsed.targetName === "string" && typeof parsed.builtAt === "number" && Array.isArray(parsed.pendingTasks) && (parsed.scene === null || typeof parsed.scene === "object") && typeof parsed.selfScheduleEnabled === "boolean") {
       return parsed;
     }
   } catch {
@@ -13688,88 +13663,6 @@ var extractScheduleChangeDirectives = (text2) => {
   };
 };
 
-// utils/appLockParse.ts
-var APP_LOCK_MAX_MINUTES = 1440;
-var KEYWORD_RE2 = /^\s*(?:ACTION\s*[:：]\s*)?(UNLOCK|LOCK|解除(?:锁定)?|解锁|上锁|锁定)(?=\s|[:：|｜]|$)/iu;
-var KIND_ALIASES = {
-  app: "app",
-  \u5E94\u7528: "app",
-  chat: "chat",
-  contact: "chat",
-  \u8054\u7CFB\u4EBA: "chat",
-  \u804A\u5929: "chat",
-  \u7A97\u53E3: "chat",
-  \u804A\u5929\u7A97\u53E3: "chat"
-};
-var cleanField = (value) => value.replace(/[|｜]/gu, "/").replace(/[\[\]【】]/gu, "").replace(/\s+/gu, " ").trim();
-var toHalfWidthDigits = (value) => value.replace(/[０-９．]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 65248));
-var parseMinutes = (input) => {
-  const match = toHalfWidthDigits(input.trim()).match(/^(\d+(?:\.\d+)?)\s*(?:分钟|分|mins?|minutes?|m)?$/iu);
-  if (!match) return null;
-  const value = Number(match[1]);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return Math.min(APP_LOCK_MAX_MINUTES, Math.max(1, Math.round(value)));
-};
-var parseDirectiveBody2 = (input, tagLike) => {
-  const parsed = parseDirectiveBodyLoose(input);
-  if (tagLike || !parsed.recognized) return parsed;
-  const full = parsed.directive && (parsed.directive.op === "lock" || parsed.directive.kind);
-  return full ? parsed : { recognized: false };
-};
-var parseDirectiveBodyLoose = (input) => {
-  const body = input.replace(/^[\s【\[]+|[\s】\]]+$/gu, "").trim();
-  const keyword = body.match(KEYWORD_RE2);
-  if (!keyword) return { recognized: false };
-  const isUnlock = /^(?:unlock|解除|解锁)/iu.test(keyword[1]);
-  const rest = body.slice(keyword[0].length).replace(/^\s*[:：|｜]+\s*/u, "").trim();
-  const fields = rest ? rest.split(/[|｜]/u).map((f) => f.trim()) : [];
-  if (isUnlock) {
-    if (fields.length === 0) return { recognized: true, directive: { op: "unlock" } };
-    const kind2 = KIND_ALIASES[fields[0].toLowerCase()];
-    const target2 = cleanField(fields.slice(1).join("/"));
-    if (!kind2 || !target2) return { recognized: true, directive: null };
-    return { recognized: true, directive: { op: "unlock", kind: kind2, target: target2.slice(0, 60) } };
-  }
-  if (fields.length < 3) return { recognized: true, directive: null };
-  const kind = KIND_ALIASES[fields[0].toLowerCase()];
-  const target = cleanField(fields[1]);
-  const minutes = parseMinutes(fields[2]);
-  if (!kind || !target || minutes == null) return { recognized: true, directive: null };
-  const note = cleanField(fields.slice(3).join("/")).slice(0, 120);
-  return {
-    recognized: true,
-    directive: { op: "lock", kind, target: target.slice(0, 60), minutes, ...note ? { note } : {} }
-  };
-};
-var extractAppLockDirectives = (text2) => {
-  const directives = [];
-  let malformedCount = 0;
-  const consumeBody = (body, original) => {
-    const tagLike = /^\s*(?:\[\[|【【)/u.test(original) || /^[\s【\[]*ACTION\s*[:：]/iu.test(original);
-    const parsed = parseDirectiveBody2(body, tagLike);
-    if (!parsed.recognized) return original;
-    if (parsed.directive) directives.push(parsed.directive);
-    else malformedCount += 1;
-    return "";
-  };
-  let cleanedText = (text2 || "").replace(
-    /(?:【{1,2}|\[{1,2})([^【】\[\]\r\n]{1,360})(?:】{1,2}|\]{1,2})/gu,
-    (whole, body) => consumeBody(body ?? "", whole)
-  );
-  cleanedText = cleanedText.replace(
-    /^[ \t]*(?:【【?|\[\[?)?[ \t]*ACTION[ \t]*[:：][ \t]*(?:UN)?LOCK(?=[ \t]|[:：|｜]|$)[^\r\n]{0,360}/gimu,
-    (whole) => consumeBody(whole, whole)
-  );
-  if (directives.length === 0 && malformedCount === 0) {
-    return { cleanedText: text2 || "", directives, malformedCount };
-  }
-  return {
-    cleanedText: cleanedText.replace(/[ \t]+\r?\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(),
-    directives,
-    malformedCount
-  };
-};
-
 // worker/amsg/src/classifier.ts
 var DATA_TAGS = [
   // [[RECALL: 2024-05]] / [[RECALL: 2024年5]]
@@ -13997,13 +13890,9 @@ function classifyLLMOutput(text2) {
     }
   }
   const scheduleParsed = extractScheduleChangeDirectives(textAfterTransfers);
+  const textAfterSchedule = scheduleParsed.cleanedText;
   for (const d of scheduleParsed.directives) {
     directives.push({ type: "change_schedule", time: d.startTime, activity: d.activity });
-  }
-  const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
-  const textAfterSchedule = lockParsed.cleanedText;
-  for (const d of lockParsed.directives) {
-    directives.push(d.op === "lock" ? { type: "app_lock", kind: d.kind, target: d.target, minutes: d.minutes, ...d.note ? { note: d.note } : {} } : { type: "app_unlock", ...d.kind ? { kind: d.kind } : {}, ...d.target ? { target: d.target } : {} });
   }
   for (const spec of SIDE_EFFECT_TAGS) {
     const matches = Array.from(textAfterSchedule.matchAll(spec.re));
@@ -14811,7 +14700,6 @@ var buildTaskInstruction = (mode, promptHint) => {
 };
 var AMSG_AWAY_MESSAGE_META = "amsgAwayMessage";
 var AMSG_AWAY_DELAY_META = "amsgAwayDelayMinutes";
-var AMSG_AWAY_QUIET_META = "amsgAwayQuietHours";
 var AMSG_DATE_LEAVE_META = "amsgDateLeave";
 var AMSG_DATE_LEAVE_DELAY_META = "amsgDateLeaveDelayMinutes";
 var pad22 = (n) => n.toString().padStart(2, "0");
@@ -16087,7 +15975,10 @@ var fetchOwmWeather = async (city, apiKey, timeoutMs = WEATHER_REQUEST_TIMEOUT_M
     city: data.name
   };
 };
-var resolveOpenMeteoPlace = async (city, deadline) => {
+var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
+  city = city.trim();
+  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
+  const deadline = Date.now() + timeoutMs;
   let geo = geocodeCache.get(city);
   if (!geo) {
     const lookup = (name) => fetchWeatherJson(
@@ -16108,13 +15999,6 @@ var resolveOpenMeteoPlace = async (city, deadline) => {
     geo = { latitude: hit.latitude, longitude: hit.longitude, name: hit.name };
     geocodeCache.set(city, geo);
   }
-  return geo;
-};
-var fetchOpenMeteoWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
-  city = city.trim();
-  if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
-  const deadline = Date.now() + timeoutMs;
-  const geo = await resolveOpenMeteoPlace(city, deadline);
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.latitude}&longitude=${geo.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&timezone=auto`;
   const data = await fetchWeatherJson(url, "Open-Meteo \u5929\u6C14\u670D\u52A1", deadline - Date.now());
   const current = data?.current;
@@ -16181,7 +16065,6 @@ var WWO_TO_WMO = {
   392: 95,
   395: 95
 };
-var wttrCondition = (code) => code === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code]];
 var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
   city = city.trim();
   if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
@@ -16193,7 +16076,8 @@ var fetchWttrWeather = async (city, timeoutMs = WEATHER_REQUEST_TIMEOUT_MS) => {
   if (![temp, feelsLike, humidity].every(isWeatherNumber) || humidity < 0 || humidity > 100) {
     throw new Error("wttr.in \u5929\u6C14\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
   }
-  const mapped = wttrCondition(number(current?.weatherCode));
+  const code = number(current?.weatherCode);
+  const mapped = code === 149 ? { description: "\u973E", icon: "50d" } : [182, 317, 320, 362, 365].includes(code) ? { description: "\u96E8\u5939\u96EA", icon: "13d" } : [392, 395].includes(code) ? { description: "\u96F7\u9635\u96EA", icon: "13d" } : WMO_WEATHER_CODES[WWO_TO_WMO[code]];
   const description = current.lang_zh?.[0]?.value || current.lang_xx?.[0]?.value || current.weatherDesc?.[0]?.value;
   return {
     temp: Math.round(temp),
@@ -16214,7 +16098,8 @@ var fetchWeatherOrThrow = async (city, apiKey, freeSource) => {
   city = city.trim();
   if (!city) throw new Error("\u8BF7\u5148\u586B\u5199\u57CE\u5E02");
   const key = apiKey?.trim() || "";
-  const sources = weatherSourceOrder(key, freeSource);
+  const preferred = normalizeFreeWeatherSource(freeSource);
+  const sources = [...key ? ["owm"] : [], preferred, preferred === "wttr" ? "open-meteo" : "wttr"];
   const failures = [];
   for (const source of sources) {
     try {
@@ -17032,22 +16917,6 @@ var buildRealtimeWorldBlock = async (args) => {
 
 // utils/awayMessageCore.ts
 var AWAY_RENEW_SLACK_MS = 10 * 6e4;
-var DEFAULT_AWAY_QUIET_HOURS = { start: 23 * 60, end: 7 * 60 };
-var isMinuteOfDay = (v) => Number.isInteger(v) && v >= 0 && v < 1440;
-var readAwayQuietHours = (value) => {
-  const v = value;
-  if (!v || !isMinuteOfDay(v.start) || !isMinuteOfDay(v.end) || v.start === v.end) return null;
-  return v.zone === "char" ? { start: v.start, end: v.end, zone: "char" } : { start: v.start, end: v.end };
-};
-var awayQuietHoursEndAt = (ms, quiet, clocks) => {
-  if (!quiet) return null;
-  const tzId = quiet.zone === "char" ? clocks.charTzId : clocks.userTzId;
-  const { hour, minute } = wallClockPartsInZone(ms, { tzId });
-  const m = hour * 60 + minute;
-  const inside = quiet.start < quiet.end ? m >= quiet.start && m < quiet.end : m >= quiet.start || m < quiet.end;
-  if (!inside) return null;
-  return ms - ms % 6e4 + (quiet.end - m + 1440) % 1440 * 6e4;
-};
 
 // utils/awayMessagePrompt.ts
 var DATE_AFTERGLOW_MS = 3 * 60 * 6e4;
@@ -20801,64 +20670,6 @@ function buildScheduleChangeResult(args) {
   };
 }
 
-// utils/amsgApnsPush.ts
-var APNS_RELAY_ENDPOINT = /^https:\/\/[^/?#]+\/apns\/v1\/[0-9a-f]{64,200}$/;
-var isApnsRelayEndpoint = (endpoint) => typeof endpoint === "string" && APNS_RELAY_ENDPOINT.test(endpoint);
-var isSilentPushPayload = (payload) => {
-  const show = payload.notification?.show;
-  if (show === "never" || show === false) return true;
-  const kind = payload.messageKind;
-  return kind === "reasoning" || kind === "tool-request";
-};
-var readPushDisplay = (rawPayload) => {
-  let payload;
-  try {
-    payload = JSON.parse(rawPayload);
-  } catch {
-    payload = { body: rawPayload };
-  }
-  if (!payload || typeof payload !== "object") payload = { body: rawPayload };
-  if (isSilentPushPayload(payload)) return null;
-  const title = String(
-    payload.notification?.title ?? payload.title ?? payload.contactName ?? payload.metadata?.charName ?? "\u4E3B\u52A8\u6D88\u606F"
-  ).trim() || "\u4E3B\u52A8\u6D88\u606F";
-  const body = String(
-    payload.notification?.body ?? payload.message ?? payload.body ?? ""
-  ).trim() || "\u6709\u4E00\u6761\u65B0\u6D88\u606F";
-  const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
-  return { payload, title, body, charId };
-};
-var utf84 = new TextEncoder();
-var jsonBytes = (text2) => utf84.encode(JSON.stringify(text2)).byteLength - 2;
-var truncateJsonText = (text2, maxBytes) => {
-  if (jsonBytes(text2) <= maxBytes) return text2;
-  const budget = maxBytes - jsonBytes("\u2026");
-  let used = 0;
-  let kept = "";
-  for (const char of text2) {
-    const cost = jsonBytes(char);
-    if (used + cost > budget) break;
-    used += cost;
-    kept += char;
-  }
-  return `${kept}\u2026`;
-};
-var TITLE_MAX_BYTES = 120;
-var BODY_MAX_BYTES = 2e3;
-var CHAR_ID_MAX_BYTES = 200;
-var buildApnsAlertContent = (rawPayload) => {
-  const display = readPushDisplay(rawPayload);
-  if (!display) return null;
-  const { payload, title, body, charId } = display;
-  return JSON.stringify({
-    title: truncateJsonText(title, TITLE_MAX_BYTES),
-    body: truncateJsonText(body, BODY_MAX_BYTES),
-    ...charId && jsonBytes(charId) <= CHAR_ID_MAX_BYTES ? { charId } : {},
-    // 'when-visible' 由 App 前台展示时自己处理，不算静音。
-    ...payload.notification?.silent === true ? { silent: true } : {}
-  });
-};
-
 // utils/amsgThirdPartyPush.ts
 var WXPUSHER_SIMPLE_PUSH_URL = "https://wxpusher.zjiecode.com/api/send/message/simple-push";
 function parseThirdPartyPushEndpoint(endpoint) {
@@ -20911,13 +20722,13 @@ function buildThirdPartyClickUrl(baseUrl, charId) {
 
 // worker/amsg/src/nativeFcm.ts
 var accessTokenCache = null;
-var utf85 = new TextEncoder();
+var utf84 = new TextEncoder();
 var bytesToB64u = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
-var textToB64u = (value) => bytesToB64u(utf85.encode(value));
+var textToB64u = (value) => bytesToB64u(utf84.encode(value));
 var pemToPkcs8 = (raw) => {
   const base64 = raw.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!base64) throw new Error("FCM_SERVICE_ACCOUNT_PRIVATE_KEY \u4E0D\u662F\u6709\u6548\u7684 PKCS#8 PEM");
@@ -20954,7 +20765,7 @@ var fetchFcmAccessToken = async (env) => {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf85.encode(unsigned));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf84.encode(unsigned));
   const assertion = `${unsigned}.${bytesToB64u(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -21007,7 +20818,7 @@ var buildFcmMessage = (token, rawPayload) => {
       }
     }
   };
-  const bytes = utf85.encode(JSON.stringify(result)).byteLength;
+  const bytes = utf84.encode(JSON.stringify(result)).byteLength;
   if (bytes > 4e3) throw new Error(`FCM_PAYLOAD_TOO_LARGE: ${bytes} bytes\uFF08\u5B89\u5168\u4E0A\u9650 4000\uFF09`);
   return result;
 };
@@ -21040,10 +20851,31 @@ var summarizePushErrorText = (raw) => {
   return trimmed.replace(/\s+/g, " ").slice(0, 300);
 };
 var createPushChannelError = (code, status, message) => Object.assign(new Error(message), { code, statusCode: status });
+var isSilentPushPayload = (payload) => {
+  const show = payload.notification?.show;
+  if (show === "never" || show === false) return true;
+  const kind = payload.messageKind;
+  if (kind === "reasoning" || kind === "tool-request") return true;
+  return false;
+};
 var buildThirdPartyPushRequest = (parsed, subscription, rawPayload) => {
-  const display = readPushDisplay(rawPayload);
-  if (!display) return null;
-  const { payload, title, body, charId } = display;
+  let payload = {};
+  try {
+    payload = JSON.parse(rawPayload);
+  } catch {
+    payload = { body: rawPayload };
+  }
+  if (isSilentPushPayload(payload)) {
+    return null;
+  }
+  const title = String(
+    payload.notification?.title ?? payload.title ?? payload.contactName ?? payload.metadata?.charName ?? "\u4E3B\u52A8\u6D88\u606F"
+  ).trim() || "\u4E3B\u52A8\u6D88\u606F";
+  const actualBody = String(
+    payload.notification?.body ?? payload.message ?? payload.body ?? ""
+  ).trim();
+  const body = actualBody || "\u6709\u4E00\u6761\u65B0\u6D88\u606F";
+  const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
   const rawAvatarUrl = String(
     payload.avatarUrl ?? payload.notification?.icon ?? payload.metadata?.avatarUrl ?? ""
   ).trim();
@@ -21141,11 +20973,6 @@ var createHybridPushTransport = (env, webPush) => ({
     if (token) return sendFcmNotification(env, token, payload);
     const thirdParty = parseThirdPartyPushEndpoint(typeof endpoint === "string" ? endpoint : null);
     if (thirdParty) return sendThirdPartyNotification(thirdParty, subscription, payload);
-    if (isApnsRelayEndpoint(endpoint)) {
-      const content = buildApnsAlertContent(payload);
-      if (!content) return { skipped: true, reason: "silent-payload" };
-      return webPush.sendNotification(subscription, content);
-    }
     return webPush.sendNotification(subscription, payload);
   }
 });
@@ -22782,15 +22609,6 @@ var amsgHooks = {
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-not-due", dueAt });
         return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
-      }
-      const quietEndAt = awayQuietHoursEndAt(
-        ctx.now.getTime(),
-        readAwayQuietHours(taskMeta[AMSG_AWAY_QUIET_META]),
-        { userTzId: pack.userTzId, charTzId: pack.tzId }
-      );
-      if (quietEndAt != null) {
-        console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-quiet-hours", dueAt: quietEndAt });
-        return { defer: { afterMs: Math.min(quietEndAt - ctx.now.getTime(), AWAY_MAX_DEFER_MS), reschedule: true } };
       }
     }
     if (!instant && typeof taskMeta.amsgTaskInstruction !== "string") {
