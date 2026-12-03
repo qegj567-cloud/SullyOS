@@ -13,14 +13,15 @@ jobs:
   check-local-links:
     name: 禁止指向仓库外的本地依赖
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
 
       # 脚本零依赖，不用 pnpm install
       - name: 检查 pnpm-lock.yaml

@@ -213,7 +213,7 @@ it('schedules or renews 2.0 cloud away task from recent meeting/call records eve
   expect(ActiveMsgClient.scheduleCharacterTask).toHaveBeenCalledWith(expect.objectContaining({
     task: expect.objectContaining({
       firstSendTime: new Date(dateAt + 90 * 60_000).toISOString(),
-      away: { delayMinutes: 90 },
+      away: { delayMinutes: 90, quietHours: null },
     }),
   }));
   expect(updateCharacter).toHaveBeenCalledOnce();

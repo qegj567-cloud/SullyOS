@@ -7,7 +7,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // 键盘弹出时 WebView 整体缩短（Keyboard.resize = native），键盘半透明的底部那排会透出窗口底色；
+        // 窗口默认没有底色、显示成黑色，跟网页版透出浅色页面对不上，所以铺成白色，配合浅色键盘。
+        window?.backgroundColor = .white
         // 后台播放只靠 Info.plist 的 UIBackgroundModes audio，这里不设 AVAudioSession：
         // 网页 <audio> 的音频会话由 WebKit 自己管，应用设的 category 对它不生效，切换时反而可能打断网页里正在放的声音。
         return true

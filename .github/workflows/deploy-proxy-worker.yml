@@ -5,6 +5,8 @@ on:
     branches: [master]
     paths:
       - 'worker/index.js'
+      - 'scripts/deploy-proxy-worker.mjs'
+      - '.github/workflows/deploy-proxy-worker.yml'
   workflow_dispatch:
     inputs:
       mode:
@@ -25,7 +27,7 @@ concurrency:
 
 jobs:
   deploy-proxy:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'list')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -36,10 +38,10 @@ jobs:
       PROXY_DEPLOY_MODE: ${{ inputs.mode || 'deploy' }}
     steps:
       - name: Checkout master
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 

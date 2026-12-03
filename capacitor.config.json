@@ -15,7 +15,7 @@
     },
     "Keyboard": {
       "resize": "native",
-      "style": "dark",
+      "style": "light",
       "resizeOnFullScreen": true
     }
   }

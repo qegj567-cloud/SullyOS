@@ -1,0 +1,47 @@
+# GitHub Actions 与 PR 自动打标签
+
+仓库自动化工作流位于 [`.github/workflows/`](../.github/workflows/)，PR 模块标签规则位于 [`.github/labeler.yml`](../.github/labeler.yml)，PR 规模统计脚本位于 [`scripts/pr-size-labeler.mjs`](../scripts/pr-size-labeler.mjs)。
+
+## 工作流一览
+
+| 文件 | 触发时机 | 作用 |
+|------|----------|------|
+| `pr-labeler.yml` | `pull_request`（打开、更新、重开） | 按改动路径贴模块与平台标签，按有效改动行数贴五档规模标签 |
+| `on-close-cleanup.yml` | `issues` / `pull_request`（关闭） | 摘除 `needs triage`、`needs info`、`needs design` 流程标签 |
+| `pr-lockfile-guard.yml` | `pull_request`（动到 `pnpm-lock.yaml`） | 拦截指向仓库外部目录的本地 `link:` 依赖 |
+| `test-amsg-relay.yml` | `push` / `pull_request`（动到 `infra/amsg-relay/**`） | 在 Python 3.12 + aiohttp 3.9.1 下跑主动消息中转单测 |
+| `deploy-cloudflare-worker.yml` | `master` 推送 / 手动触发 | 构建正式版静态站并部署到 Cloudflare Workers（`sully-os-site`） |
+| `deploy-pages.yml` | 默认分支推送 / 手动触发 | 构建相对路径版静态站并部署到 GitHub Pages |
+| `deploy-canary.yml` | `canary` 推送 / 手动触发 | 先把 Worker 包同步到部署仓库 `canary` 分支，再部署 `friedsully.com/canary*` |
+| `sync-workers-repo.yml` | `master` 推送（命中 Worker 相关路径）/ `canary` 调用 / 手动触发 | 从源码重打 `amsg`、`mcp-proxy` 等用户自部署包并同步到 `Tosd0/sullyos-workers` |
+| `deploy-proxy-worker.yml` | `master` 推送（动到 `worker/index.js` 或部署脚本）/ 手动触发 | 更新主代理 Worker 正文并保留线上已有绑定；支持手动只读 `list` 盘点 |
+| `deploy-apns-relay.yml` | `master` 或 `dev` 推送（动到 `worker/apns-relay/**`）/ 手动触发 | 部署 iOS 原生推送转发点；`dev` 同步触发供 TestFlight 内测联调 |
+| `privacy-audit.yml` | 每日定时 / `master` 动到审计配置与脚本 / 手动触发 | 公网外部核对与 SSH 受限通道内部核对 Umami 实例隐私约束 |
+
+## PR 触发器与外部 Fork 边界
+
+GitHub 在公开仓库默认拦截未配置放行策略的 `pull_request_target` 事件。`pr-labeler.yml` 与 `on-close-cleanup.yml` 统一使用 `pull_request`：
+
+- **同仓分支 PR**：`GITHUB_TOKEN` 具备 `issues: write` 与 `pull-requests: write`，正常增删标签。
+- **外部 fork PR**：GitHub 强制下发只读令牌，工作流通过 `github.event.pull_request.head.repo.full_name == github.repository` 自动跳过写标签步骤，保持状态绿灯而不触发 `403`。
+
+`pr-labeler.yml` 通过稀疏检出（只拉取 `.github/` 与 `scripts/`）在同一个 Job 内串行执行模块贴标与规模贴标，避免拉取大型静态资源，也防止两个并发任务同时写标签互相覆盖。
+
+## 模块与平台标签（`.github/labeler.yml`）
+
+- **先建标签再配规则**：新增规则前先在 GitHub 仓库 Labels 中创建带颜色和中文说明的同名标签，避免被自动创建成无描述灰标。
+- **匹配语义**：
+  - 模块与平台标签使用 `any-glob-to-any-file`（任意改动文件命中即贴标），保证每条 glob 在当前仓库都有实际跟踪文件对应，避免残留空模式或跨模块误匹配（例如 `utils/amsgWorkerVersion.ts` 归属 `scope: amsg`，不进 `scope: sw`）。
+  - 纯文档标签 `documentation` 使用 `any-glob-to-all-files`（所有改动文件都满足文档后缀列表中的某一条才贴标），后续扩展其他文档后缀时仍保持「或」关系。
+
+## 规模标签统计口径（`scripts/pr-size-labeler.mjs`）
+
+规模标签衡量需要人工审阅的实现改动量，按有效 `additions + deletions` 闭区间分五档（`≤ 50`、`51 ~ 500`、`501 ~ 1000`、`1001 ~ 2500`、`> 2500`）：
+
+1. **排除锁文件与生成产物**：`pnpm-lock.yaml`、`ios/App/Podfile.lock`、`dist/**`、`public/sw-keep-alive.js`、`*.bundle.{js,css}`（如 `worker/amsg/worker.bundle.js`）以及 `*.generated.{css,ts,js}` 不计入行数。
+2. **排除测试与 QA 文件**：`*.{test,spec}.*`、`scripts/test-*`、`art/**/*-qa.ts`、Python `test_*.py` 以及大小写不敏感的 `test/`、`tests/`、`__tests__/` 目录（含 `ios/App/Tests/`）不计入行数。
+3. **翻页与容错**：GitHub `/pulls/:number/files` 接口最多返回 3000 个文件；累计有效改动超过 `2500` 行即提前停止翻页，触及 3000 文件分页上限时回退读取 PR 总增删行数。移除旧规模标签时对 `HTTP 404` 按已移除处理。
+
+## 静态站部署为什么不按 `docs/` 或 `legal/` 跳过
+
+`deploy-cloudflare-worker.yml`、`deploy-pages.yml` 与 `deploy-canary.yml` 不对 `docs/**` 或 `legal/**` 设置全局 `paths-ignore`：前端通过 `?raw` 直接将 `legal/privacy-policy.md`、`legal/user-agreement.md`、`docs/sully-11-handbook.md`、`docs/sully-11-discord.md` 与 `docs/supabase-memory-vectors.sql` 打包进应用产物，单独修改这些文稿同样需要重新构建并发布静态站。

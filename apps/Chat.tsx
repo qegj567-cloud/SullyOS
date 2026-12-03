@@ -4871,8 +4871,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onSave={(next) => {
                         const prev = char.awayMessage;
                         updateCharacter(char.id, { awayMessage: next });
-                        // 关掉或改了等待时长：云端那条按旧设置排的作废，对方下次开口时按新设置重建。
-                        if (prev?.enabled && (!next.enabled || prev.delayMinutes !== next.delayMinutes)) {
+                        // 关掉、改了等待时长或勿扰时段：云端那条按旧设置排的作废，对方下次开口时按新设置重建。
+                        const quietChanged = JSON.stringify(prev?.quietHours ?? null) !== JSON.stringify(next.quietHours ?? null);
+                        if (prev?.enabled && (!next.enabled || prev.delayMinutes !== next.delayMinutes || quietChanged)) {
                             void cancelCloudAwayTasks(char, updateCharacter);
                         }
                     }}

@@ -124,6 +124,7 @@ iOS 包按 iOS 全屏 PWA 处理：`isIOSStandaloneWebApp()`（`utils/iosStandal
 
 - **状态栏用系统的**。应用自带的时间电量条默认隐藏，用户在外观里显式选过的照旧。系统状态栏的字色不设置，由系统按底下的颜色自动切换（iOS 26 模拟器上深色底显示白字、浅色底显示黑字）。启动时隐藏系统状态栏、改字色那几步只在安卓包里做；`setOverlaysWebView` 在 iOS 上没有实现，调用会抛错。
 - **键盘弹出时整个网页窗口缩短**：`capacitor.config.json` 的 `Keyboard.resize` 是 `native`（这个选项只对 iOS 生效）。`body` 模式只改 body 的高度，会被样式里的 `min-height` 撑回去，网页可视区也不变矮，输入框整个压在键盘下面。`native` 模式下可视区跟着变矮，全屏 PWA 的「应用高度跟随可视区」直接生效。
+- **键盘浅色、窗口底色白色**：网页声明的配色方案是浅色，Safari 里键盘因此是浅色，`Keyboard.style` 也写 `light`，两边一致（这个选项也只对 iOS 生效）。WebView 缩短后，键盘底部地球仪和麦克风那一排是半透明的，透出来的是原生窗口的底色；窗口默认没有底色、显示成黑色，第三方输入法下尤其明显，所以在 `AppDelegate` 里把窗口底色设成白色。
 - 回归守卫在 `utils/iosPackageShell.test.ts`。
 
 ## 后台音频

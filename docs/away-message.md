@@ -6,6 +6,15 @@
 
 入口：聊天「＋」→「离开后消息」（`components/chat/AwayMessageSettingsModal.tsx`）。按角色设开关和等待时长（30 分钟到 6 小时，默认 90 分钟），存在 `CharacterProfile.awayMessage` 上，导出角色卡时剥掉。
 
+## 勿扰时间
+
+同一个弹窗里可以按角色开「勿扰时间」，填开始和结束（默认 23:00–07:00，可以跨零点）。存在 `awayMessage.quietHours`，记的是一天中的第几分钟。默认按**用户这台设备的时区**算，因为勿扰多半是为了不在用户睡觉时打扰。角色开了自定义时区、且和设备不在同一时区时，弹窗里可以改成按角色时区算（`zone: 'char'`），适合想让角色「在自己那边的夜里不发消息」的玩法。角色没开自定义时区时两只钟一样，不显示这个选项。
+
+落在勿扰里的离开后消息推迟到勿扰结束时再发，两条路都管：
+
+- **云端**：排期时直接避开勿扰；之后起点变了又落进勿扰的，worker 到点时按 `fire_pack.userTzId`（选了角色时区则按 `fire_pack.tzId`）再判一次，`defer` 到勿扰结束（任务 metadata 的 `amsgAwayQuietHours`）。这道推迟排在连发上限、每日上限之前，那两道闸到勿扰结束真正要发时才算，免得半夜按前一天的次数拦掉早上本该发的那条。改了勿扰时段等同改了等待时长，云端那条作废重建。
+- **本地**：补发的各个时刻里，落在勿扰里的挪到勿扰结束，挪完重合的并成一次。用户在勿扰还没结束时打开页面，挪过去的时刻还在未来，这次就不补，勿扰结束后再打开时补上。
+
 ## 两条路，按角色二选一
 
 | 角色状态 | 走哪条 | 用户看到的 |
@@ -50,7 +59,7 @@
 
 | 改什么 | 位置 |
 |---|---|
-| 判定、分时刻、切分、要不要改期 | `utils/awayMessageCore.ts`（有单测） |
+| 判定、分时刻、切分、要不要改期、勿扰时段 | `utils/awayMessageCore.ts`（有单测） |
 | 云端维护、本地生成（`runLocalProactiveTurn`） | `utils/awayMessage.ts`；本地与云端提示词逐字对照在 `utils/awayMessage.parity.test.ts` |
 | 「本次任务」说法（按起点类型、刚分开的语境，云端本地共用） | `utils/awayMessagePrompt.ts` 的 `buildAwayFireInstruction` |
 | 起点类型随包上云 | `utils/activeMsgClient.ts` 的 `buildFirePack`（`awayAnchor`）；字段定义在 `utils/amsgFirePack.ts` |

@@ -2006,7 +2006,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -2026,7 +2026,7 @@ var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
 var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, retry_after, status, retry_count";
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.2/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.2/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
 function toUint8(buf) {
@@ -3310,7 +3310,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
+// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -13050,7 +13050,7 @@ function extractFriendFeedReplyTags(raw, namespace = "FRIEND_FEED_REPLY") {
   return { text: text2 + raw.slice(cursor), actions };
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER2 = new TextEncoder();
 var TEXT_DECODER2 = new TextDecoder("utf-8", { fatal: false });
 function utf83(str) {
@@ -13140,7 +13140,7 @@ var PUSH_SOURCE2 = Object.freeze({
 var REASONING_CHUNK_ENCODER2 = new TextEncoder();
 var REASONING_CHUNK_DECODER2 = new TextDecoder("utf-8", { fatal: true });
 
-// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
+// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
@@ -14827,6 +14827,7 @@ var buildTaskInstruction = (mode, promptHint) => {
 };
 var AMSG_AWAY_MESSAGE_META = "amsgAwayMessage";
 var AMSG_AWAY_DELAY_META = "amsgAwayDelayMinutes";
+var AMSG_AWAY_QUIET_META = "amsgAwayQuietHours";
 var AMSG_DATE_LEAVE_META = "amsgDateLeave";
 var AMSG_DATE_LEAVE_DELAY_META = "amsgDateLeaveDelayMinutes";
 var pad22 = (n) => n.toString().padStart(2, "0");
@@ -17047,6 +17048,22 @@ var buildRealtimeWorldBlock = async (args) => {
 
 // utils/awayMessageCore.ts
 var AWAY_RENEW_SLACK_MS = 10 * 6e4;
+var DEFAULT_AWAY_QUIET_HOURS = { start: 23 * 60, end: 7 * 60 };
+var isMinuteOfDay = (v) => Number.isInteger(v) && v >= 0 && v < 1440;
+var readAwayQuietHours = (value) => {
+  const v = value;
+  if (!v || !isMinuteOfDay(v.start) || !isMinuteOfDay(v.end) || v.start === v.end) return null;
+  return v.zone === "char" ? { start: v.start, end: v.end, zone: "char" } : { start: v.start, end: v.end };
+};
+var awayQuietHoursEndAt = (ms, quiet, clocks) => {
+  if (!quiet) return null;
+  const tzId = quiet.zone === "char" ? clocks.charTzId : clocks.userTzId;
+  const { hour, minute } = wallClockPartsInZone(ms, { tzId });
+  const m = hour * 60 + minute;
+  const inside = quiet.start < quiet.end ? m >= quiet.start && m < quiet.end : m >= quiet.start || m < quiet.end;
+  if (!inside) return null;
+  return ms - ms % 6e4 + (quiet.end - m + 1440) % 1440 * 6e4;
+};
 
 // utils/awayMessagePrompt.ts
 var DATE_AFTERGLOW_MS = 3 * 60 * 6e4;
@@ -22782,6 +22799,15 @@ var amsgHooks = {
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-not-due", dueAt });
         return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
+      }
+      const quietEndAt = awayQuietHoursEndAt(
+        ctx.now.getTime(),
+        readAwayQuietHours(taskMeta[AMSG_AWAY_QUIET_META]),
+        { userTzId: pack.userTzId, charTzId: pack.tzId }
+      );
+      if (quietEndAt != null) {
+        console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "away-quiet-hours", dueAt: quietEndAt });
+        return { defer: { afterMs: Math.min(quietEndAt - ctx.now.getTime(), AWAY_MAX_DEFER_MS), reschedule: true } };
       }
     }
     if (!instant && typeof taskMeta.amsgTaskInstruction !== "string") {

@@ -16,6 +16,10 @@ import {
   findAwayGapStart,
   getLastAwayAnchorAt,
   planAwaySlots,
+  readAwayQuietHours,
+  awayQuietHoursEndAt,
+  deferAwaySlotsPastQuietHours,
+  type AwayQuietClocks,
   resolveAwayDelayMinutes,
   splitAwaySegments,
 } from './awayMessageCore';
@@ -53,6 +57,12 @@ export const isAwayCloudRoute = async (char: CharacterProfile): Promise<boolean>
 
 // ─── 云端 ───
 
+/** 勿扰判定的两只钟，与 buildFirePack 给 worker 的 userTzId / tzId 同一口径。 */
+const awayQuietClocks = (char: CharacterProfile): AwayQuietClocks => {
+  const userTzId = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return { userTzId, charTzId: resolveCharTimeZone(char) ?? userTzId };
+};
+
 const cloudInFlight = new Set<string>();
 const cloudCooldownUntil = new Map<string, number>();
 
@@ -82,8 +92,11 @@ export const syncCloudAwayTask = async (deps: {
   cloudInFlight.add(char.id);
   try {
     const delayMinutes = resolveAwayDelayMinutes(char);
+    const quietHours = readAwayQuietHours(char.awayMessage.quietHours);
     const now = Date.now();
-    const targetMs = Math.max(deps.lastUserAt + delayMinutes * 60_000, now + 60_000);
+    const dueMs = Math.max(deps.lastUserAt + delayMinutes * 60_000, now + 60_000);
+    // 排期直接避开勿扰；之后起点变了落进勿扰的，由 worker 到点再推迟兜住。
+    const targetMs = awayQuietHoursEndAt(dueMs, quietHours, awayQuietClocks(char)) ?? dueMs;
     const sendAt = new Date(targetMs).toISOString();
     const record = (char.activeMsg2Config.tasks ?? []).filter(t => t.away).at(-1);
     const action = decideAwayTaskAction(record ? awaySendAtMs(record) : null, targetMs, now);
@@ -107,7 +120,7 @@ export const syncCloudAwayTask = async (deps: {
     const result = await ActiveMsgClient.scheduleCharacterTask({
       char,
       config: char.activeMsg2Config,
-      task: { mode: 'auto', firstSendTime: sendAt, recurrenceType: 'none', expirePolicy: 'force', away: { delayMinutes } },
+      task: { mode: 'auto', firstSendTime: sendAt, recurrenceType: 'none', expirePolicy: 'force', away: { delayMinutes, quietHours } },
       userProfile: deps.userProfile,
       groups: deps.groups,
       realtimeConfig: deps.realtimeConfig,
@@ -237,7 +250,14 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
 
   // 时刻不早于最后一条消息：显示顺序看 id，时间戳倒挂会让气泡上的钟跳回去。
   const lastMsgAt = recent.at(-1)?.timestamp ?? lastUserAt;
-  const slots = planAwaySlots(lastUserAt, delayMs, now).map(t => Math.max(t, lastMsgAt + 1));
+  const slots = deferAwaySlotsPastQuietHours(
+    planAwaySlots(lastUserAt, delayMs, now),
+    readAwayQuietHours(char.awayMessage?.quietHours),
+    awayQuietClocks(char),
+    now,
+  ).map(t => Math.max(t, lastMsgAt + 1));
+  // 全落在还没结束的勿扰里：这次不补，勿扰结束后下次打开再补。
+  if (!slots.length) return;
   const userName = userProfile.name || '对方';
   const showClock = char.timeAwarenessEnabled !== false;
   const tzId = resolveCharTimeZone(char) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;

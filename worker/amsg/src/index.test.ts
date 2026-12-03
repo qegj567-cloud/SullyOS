@@ -958,6 +958,42 @@ describe('离开后消息（到点）', () => {
     });
     await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 90 * 60_000 - 5_000, reschedule: true } });
   });
+
+  it('到点落在勿扰时段里（用户时区 20:00，勿扰 19:00–07:00）→ 推迟到次日 07:00，不消费', async () => {
+    const { ctx, writeState } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 19 * 60, end: 7 * 60 } },
+      charRows: rows(NOW.getTime() - 91 * 60_000),
+    });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 11 * 60 * 60_000, reschedule: true } });
+    expect(writeState).not.toHaveBeenCalled();
+  });
+
+  it('勿扰选了按角色时区 → 用 fire_pack.tzId 判（用户 20:00 不在里面，角色那边在里面）', async () => {
+    // NOW = 12:00Z：上海 20:00，纽约（夏令时）08:00
+    const { ctx } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 23 * 60, end: 9 * 60, zone: 'char' } },
+      charRows: [
+        {
+          key: AMSG_FIRE_PACK_KEY,
+          value: firePackValue(NOW.getTime() - 91 * 60_000, {
+            tzId: 'America/New_York',
+            template: `${BEFORE_SPEAK_LINES.join('\n')}\n${AMSG_SLOT_TASK_INSTRUCTION}`,
+          }),
+        },
+        { key: AMSG_TOOL_PACK_KEY, value: toolPackValue },
+        limitsRow({ minSendGapMinutes: 0 }),
+      ],
+    });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 60 * 60_000, reschedule: true } });
+  });
+
+  it('勿扰时段没罩住到点时刻 → 照发', async () => {
+    const { ctx } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 23 * 60, end: 7 * 60 } },
+      charRows: rows(NOW.getTime() - 91 * 60_000),
+    });
+    fired(await amsgHooks.onBeforeFire(ctx));
+  });
 });
 
 // ─── 用户定的「频率与额度」：到点那几道闸 ───
