@@ -158,3 +158,42 @@ export const collectCharacterCompanionVoiceAssetIds = (characters: CharacterProf
   });
   return ids;
 };
+
+/** Apply only to the new role copy. Saved presets have their own playback metadata. */
+export function omitMissingCompanionRecordings(character: CharacterProfile, missing: Set<string>): string[] {
+  const settings = character.companionTouchSettings;
+  if (!settings || !missing.size) return [];
+  const locations: string[] = [];
+  function cleanStartup(startup: CompanionStartupSettings | undefined, label: string) {
+    if (!startup?.voiceAssetId || !missing.has(startup.voiceAssetId)) return;
+    locations.push(label);
+    delete startup.voiceAssetId;
+    delete startup.voiceText;
+    delete startup.voiceMimeType;
+    delete startup.voiceGeneratedAt;
+    delete startup.voiceGeneratedLanguage;
+  }
+  function cleanTouch(pack: Pick<CompanionTouchSettings, 'reactions' | 'voiceGeneratedCount'>, label: string) {
+    let lost = 0, kept = 0;
+    for (const lines of Object.values(pack.reactions || {})) {
+      for (const line of lines || []) {
+        if (!line.voiceAssetId) continue;
+        if (!missing.has(line.voiceAssetId)) { kept++; continue; }
+        lost++;
+        delete line.voiceAssetId;
+        delete line.voiceText;
+        delete line.voiceMimeType;
+        delete line.voiceLanguage;
+      }
+    }
+    if (lost) {
+      pack.voiceGeneratedCount = kept;
+      locations.push(`${label}（${lost} 条）`);
+    }
+  }
+  cleanStartup(settings.startup, '当前开场');
+  cleanTouch(settings, '当前触摸反馈');
+  for (const preset of settings.startupPresets || []) cleanStartup(preset.startup, `开场预设「${preset.name}」`);
+  for (const preset of settings.touchPresets || []) cleanTouch(preset, `触摸预设「${preset.name}」`);
+  return locations;
+}

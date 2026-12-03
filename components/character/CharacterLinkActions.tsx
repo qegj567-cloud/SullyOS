@@ -3,7 +3,7 @@ import { transferSpaceCharacters } from '../../utils/characterTransfer';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import React, { useEffect, useState } from 'react';
 import { listUserSpaces, SESSION_SPACE_ID, isUserSpaceDeleting } from '../../utils/userSpaces';
-import { readSpaceStore } from '../../utils/userSpaceData';
+import { MissingCompanionRecordingsError, readSpaceStore } from '../../utils/userSpaceData';
 import { openSpaceDB } from '../../utils/db';
 import type { CharacterProfile, CharacterGroup } from '../../types';
 import { useOS } from '../../context/OSContext';
@@ -20,7 +20,7 @@ export default function CharacterLinkActions({ onCreate }: { onCreate: () => voi
     const [chars, setChars] = useState<CharacterProfile[]>([]), [selected, setSelected] = useState<string[]>([]);
     const [groups, setGroups] = useState<CharacterGroup[]>([]);
     const [loading, setLoading] = useState(false);
-    const [busy, setBusy] = useState(false), [error, setError] = useState('');
+    const [busy, setBusy] = useState(false), [error, setError] = useState<string | MissingCompanionRecordingsError>('');
     useLocalBackHandler(() => { if (!busy) setOpen(false); return true; }, 60, open);
     useEffect(() => {
         if (!open || !source) return;
@@ -30,7 +30,30 @@ export default function CharacterLinkActions({ onCreate }: { onCreate: () => voi
     }, [open, source]);
     const sections = [...sortCharacterGroups(groups).map(g => ({ id: g.id, name: g.name })), { id: GROUP_FILTER_UNGROUPED, name: '未分组' }]
         .map(g => ({ ...g, characters: filterCharactersByGroup(chars, groups, g.id) })).filter(g => g.characters.length);
-    const toggle = (ids: string[], checked: boolean) => setSelected(old => checked ? [...new Set([...old, ...ids])] : old.filter(id => !ids.includes(id)));
+    const toggle = (ids: string[], checked: boolean) => {
+        setError('');
+        setSelected(old => checked ? [...new Set([...old, ...ids])] : old.filter(id => !ids.includes(id)));
+    };
+    const inherit = async (skipMissingVoices = false) => {
+        setBusy(true);
+        try {
+            if (remove && !await requestConfirm({ title: '复制后删除来源角色', message: '复制成功后，将删除来源用户下所选角色。未勾选的聊天和记忆不会复制。请确认已选择需要保留的内容。', confirmText: '确认复制并删除', confirmDelaySeconds: 5, variant: 'danger' })) return;
+            setError('');
+            const result = await transferSpaceCharacters(source, selected, { chat, memory, remove, skipMissingVoices });
+            trackEvent('跨用户角色载入完成');
+            if (result.retained) {
+                trackEvent('跨用户来源角色删除失败');
+                await requestConfirm({ title: '复制成功，来源未删除', message: '来源角色删除未完成，源角色已保留。请勿重复复制；可稍后在来源用户中删除角色。', confirmText: '知道了', variant: 'warning' });
+            }
+            addToast('角色已载入', 'success');
+            window.location.reload();
+        } catch (e) {
+            trackEvent('跨用户角色载入失败');
+            setError(e instanceof MissingCompanionRecordingsError ? e : e instanceof Error ? e.message : '继承失败');
+        } finally {
+            setBusy(false);
+        }
+    };
     return <>{confirmDialog}<div className="shrink-0"><button onClick={onCreate} className="w-full py-4 rounded-3xl border border-dashed border-violet-300/70 text-violet-400 text-sm bg-white/50 hover:bg-white transition-colors flex items-center justify-center gap-2">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>新建链接
     </button>
@@ -54,14 +77,12 @@ export default function CharacterLinkActions({ onCreate }: { onCreate: () => voi
                 <label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy} checked={chat} onChange={e => setChat(e.target.checked)} />携带聊天记录</label>
                 <label className="flex gap-2 text-sm"><input type="checkbox" disabled={busy} checked={memory} onChange={e => setMemory(e.target.checked)} />携带记忆（含记忆宫殿）</label>
                 <label className="flex gap-2 text-sm text-red-600"><input type="checkbox" disabled={busy} checked={remove} onChange={e => setRemove(e.target.checked)} />同时删除来源用户下的角色</label>
-                {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-                <div className="flex gap-3"><button disabled={busy} onClick={() => setOpen(false)} className="flex-1 py-2 rounded-xl bg-slate-100">取消</button><button disabled={busy || loading || !selected.length} className="flex-1 py-2 rounded-xl bg-primary text-white disabled:opacity-40" onClick={async () => {
-                    setBusy(true);
-                    if (remove && !await requestConfirm({ title: '复制后删除来源角色', message: '复制成功后，将删除来源用户下所选角色。未勾选的聊天和记忆不会复制。请确认已选择需要保留的内容。', confirmText: '确认复制并删除', confirmDelaySeconds: 5, variant: 'danger' })) { setBusy(false); return; }
-                    setBusy(true); setError('');
-                    try { const result = await transferSpaceCharacters(source, selected, { chat, memory, remove }); trackEvent('跨用户角色载入完成'); if (result.retained) { trackEvent('跨用户来源角色删除失败'); await requestConfirm({ title: '复制成功，来源未删除', message: '来源角色删除未完成，源角色已保留。请勿重复复制；可稍后在来源用户中删除角色。', confirmText: '知道了', variant: 'warning' }); } addToast('角色已载入', 'success'); window.location.reload(); }
-                    catch (e) { trackEvent('跨用户角色载入失败'); setError(e instanceof Error ? e.message : '继承失败'); setBusy(false); }
-                }}>{busy ? '正在继承…' : `继承 ${selected.length} 位`}</button></div>
+                {error && <p role="alert" className="text-xs text-red-600">{typeof error === 'string' ? error : error.message}</p>}
+                {error instanceof MissingCompanionRecordingsError && (
+                    remove ? <p className="text-xs text-slate-600">取消勾选「同时删除来源用户下的角色」后，可跳过缺失录音。</p>
+                        : <button disabled={busy || loading} onClick={() => inherit(true)} className="w-full rounded-xl border border-primary/35 py-2 text-sm text-primary">仅跳过缺失录音并载入</button>
+                )}
+                <div className="flex gap-3"><button disabled={busy} onClick={() => setOpen(false)} className="flex-1 py-2 rounded-xl bg-slate-100">取消</button><button disabled={busy || loading || !selected.length} className="flex-1 py-2 rounded-xl bg-primary text-white disabled:opacity-40" onClick={() => inherit()}>{busy ? '正在继承…' : `继承 ${selected.length} 位`}</button></div>
             </div>
         </div>}</>;
 }
