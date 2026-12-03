@@ -200,7 +200,9 @@ const REQUIRED_WORKER_FEATURES = [
 const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
 // 4.0.0-next.6 把单次模型请求的默认超时从 300 秒放宽到 600 秒。前端不依赖这项变化，旧部署照常能用，
 // 门槛保持 next.5；Worker 自动更新会带上新版。
-const WORKER_VERSION_LAG_ACK = '4.0.0-next.6';
+// 4.0.0-next.7 加了「一批 key 在不在」的查询和一次读多个 key，即时对话的聊天图片靠它们按哈希只存一份
+// （docs/amsg2-chat-blobs.md）。认不认这套由 bundle 版本单独把关，旧部署上图片照旧内联上传，门槛不抬。
+const WORKER_VERSION_LAG_ACK = '4.0.0-next.7';
 
 /** 手动配置的图文教程，只在用户展开「我要手动配置」后出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';

@@ -100,6 +100,13 @@ import { getAppLockPromptContext } from './appLockPromptContext';
 import { readAwayAnchorInfo } from './awayMessagePrompt';
 import { resolveBlobRefsDeep } from './blobRef';
 import {
+  CHAT_ASSEMBLED_BUDGET_BYTES,
+  CHAT_BLOB_MAX_BYTES,
+  CHAT_BLOB_NAMESPACE,
+  chatBlobLeaves,
+  externalizeChatBlobs,
+} from './amsgChatBlobs';
+import {
   AMSG_FIRE_PACK_KEY,
   FIRE_PACK_VERSION,
   AMSG_SLOT_AWAY_HINT,
@@ -295,6 +302,8 @@ export const toRemoteAvatarUrl = (avatar: string | undefined | null): string | u
 export type { AmsgFailKind } from './amsgDiagnostics';
 
 const FAIL_KIND_PROP = '__amsgFailKind';
+/** fetchWithAuthRaw 拿到了响应、却读不出 JSON 时，把 HTTP 状态挂在抛出的错误上。 */
+const HTTP_STATUS_PROP = '__amsgHttpStatus';
 
 /** 给错误挂一个失败代号，原样抛回去（不改 message、不改类型）。 */
 const withFailKind = <T extends Error>(error: T, kind: AmsgFailKind): T => {
@@ -695,20 +704,29 @@ const resolveTaskLlmParamUpdates = (char: CharacterProfile, api: APIConfig): Rec
 const WORLDBOOK_ROLLS_MIN_BUNDLE = '2026-11-23';
 
 /**
- * 那台 Worker 认不认模板里的到点标记（世界书概率条目 {{AMSG_WB_IF}}、回执块 {{AMSG_NOTICES}}）。
- * 版本读 /config-check 体检记下的那份（rememberWorkerBundleVersion），而且只认记给当前这个
- * Worker 地址的：换过地址之后旧的那份不算数，等下一次体检；没探过或读不出来都按不认处理。
+ * Worker 认即时对话图片外置（state 里的 chatBlobKeys、受理时查缺、到点填回）的最低 bundle 版本。
+ * 这是图片外置唯一的版本歪斜处理：不够就整条走老路（图片内联、2 MiB），别处不再判。
  */
-const workerSupportsTemplateMarkers = async (): Promise<boolean> => {
+const CHAT_BLOBS_MIN_BUNDLE = '2026-12-03';
+
+/**
+ * 那台 Worker 的 bundle 是不是至少 minBundle。版本读 /config-check 体检记下的那份
+ * （rememberWorkerBundleVersion），而且只认记给当前这个 Worker 地址的：换过地址之后旧的
+ * 那份不算数，等下一次体检；没探过或读不出来都按不够处理。
+ */
+const workerBundleAtLeast = async (minBundle: string): Promise<boolean> => {
   try {
     const config = await ActiveMsgStore.getGlobalConfig();
     const deployed = config.workerBundleVersion;
     return typeof deployed === 'string' && !!config.workerUrl && config.anthropicMessagesWorkerUrl === config.workerUrl
-      && (compareBundleVersions(deployed, WORLDBOOK_ROLLS_MIN_BUNDLE) ?? -1) >= 0;
+      && (compareBundleVersions(deployed, minBundle) ?? -1) >= 0;
   } catch {
     return false;
   }
 };
+
+/** 那台 Worker 认不认模板里的到点标记（世界书概率条目 {{AMSG_WB_IF}}、回执块 {{AMSG_NOTICES}}）。 */
+const workerSupportsTemplateMarkers = (): Promise<boolean> => workerBundleAtLeast(WORLDBOOK_ROLLS_MIN_BUNDLE);
 
 // 定时类到点的工具环境（思考门用，见 dialogueLlmParams.resolveScheduledLlmParams）：读的是
 // 浏览器里的 MCP 设置，那份文件进了 worker bundle、不能自己读，在这里注册进去。
@@ -1495,7 +1513,9 @@ const AMSG2_PLACEHOLDER_PROMPT =
   'AMSG2_PLACEHOLDER_PROMPT（正式 prompt 到点由 worker onBeforeFire 下发；看到这条说明 fire hooks 未生效）';
 
 /**
- * fire_pack 里 `chat.messages` 的体积上限（对 `JSON.stringify(messages)` 按 UTF-8 字节算）。
+ * fire_pack 这一条 client_state 里 chat 段的体积上限（对 `JSON.stringify(messages)` 按 UTF-8 字节算）。
+ * 图片外置之后（见 utils/amsgChatBlobs.ts）这里量的是只剩文字和图片令牌的那一份；Worker 还不认
+ * 外置的老路上，图片内联在里面，量的是带图的整串。
  *
  * 上限是这么推出来的：
  *   1. 上游按**条目**卡体积：PUT /client-state 的 validateEntry 拿
@@ -1510,6 +1530,9 @@ const AMSG2_PLACEHOLDER_PROMPT =
  *      AES-GCM + base64（涨三分之一）；而这么大的 body 走手机上行，往往在服务端
  *      来得及判它超没超之前就先被上行超时掐掉了。
  * → 2 MiB。
+ *
+ * 图片外置之后，带图的整串另有一道「拼装后总量」的闸（CHAT_ASSEMBLED_BUDGET_BYTES），
+ * 单张图另有 CHAT_BLOB_MAX_BYTES。
  */
 const CHAT_CONTENT_BUDGET_BYTES = 2 * 1024 * 1024;
 
@@ -1555,16 +1578,17 @@ export const resolveChatMessagesForUpload = async (
 };
 
 /**
- * 本地那串 fullMessages → fire_pack 的 `chat.messages`。
+ * 本地那串 fullMessages → fire_pack 的 `chat.messages`（图片仍内联，体积按 budgetBytes 算）。
  *
  * **原样搬运**：带图片的消息本地是结构化的（`[{type:'text'},{type:'image_url'}]`，
  * 图片是 base64 data URL），这里一个字都不动地带上云——即时对话的整个前提就是
  * 「云端跑出来的回复和本地跑出来的一模一样」，模型看不看得见图片是这里面差别最大的一项。
  *
- * 唯一的例外是体积：一条 client_state 有硬上限（见 CHAT_CONTENT_BUDGET_BYTES）。
- * 超了就**从最老的消息开始**丢图片本体（换成它自己的文字段，也就是以前那种拍平结果），
- * 一条一条丢到进预算为止。最新那条用户消息的图片永远不丢——用户刚发的这张图正是
- * 这一轮要聊的东西，把它丢了等于答非所问，而用户完全看不出来。
+ * 唯一的例外是体积。超了就**从最老的消息开始**丢图片本体（换成它自己的文字段，也就是
+ * 以前那种拍平结果），一条一条丢到进预算为止。最新那条用户消息的图片永远不丢——用户刚发的
+ * 这张图正是这一轮要聊的东西，把它丢了等于答非所问，而用户完全看不出来。
+ * 给了 maxBlobBytes 时先按单张过一遍：旧消息里超过单张上限的图同样拍平，最新那条用户消息
+ * 里的超限图直接报错（补传那一步会被逐条拒掉，拖到那时再失败只会白传别的图）。
  *
  * 丢到只剩最新那条还是超预算 → 抛错，走「即时对话发送失败」那条明路，绝不悄悄把
  * 当前这轮截断。报错分两种：删掉最新那张图能救回来的，指向图片；纯文本本身就超限的
@@ -1572,7 +1596,10 @@ export const resolveChatMessagesForUpload = async (
  */
 export const toFirePackChatMessages = (
   messages: Array<{ role: string; content: unknown }>,
+  options: { budgetBytes?: number; maxBlobBytes?: number } = {},
 ): Array<{ role: string; content: AmsgFirePackChatContent }> => {
+  const budgetBytes = options.budgetBytes ?? CHAT_CONTENT_BUDGET_BYTES;
+  const mb = formatMegabytes;
   const result: Array<{ role: string; content: AmsgFirePackChatContent }> = messages.map((message) => {
     if (typeof message.content === 'string') return { role: message.role, content: message.content };
     // 结构化分段整段原样带走（分段内部长什么样是 chat API 的方言，这里不解释也不改写）。
@@ -1582,6 +1609,31 @@ export const toFirePackChatMessages = (
     return { role: message.role, content: String(message.content ?? '') };
   });
 
+  // 最新那条用户消息 = 用户刚发出去、正在等回复的这一条。它的图片是这一轮的题面。
+  let protectedIdx = -1;
+  for (let i = result.length - 1; i >= 0; i -= 1) {
+    if (result[i].role === 'user') { protectedIdx = i; break; }
+  }
+  const flattenAt = (i: number) => {
+    result[i] = { role: result[i].role, content: flattenContentPartsToText(result[i].content as unknown[]) };
+  };
+
+  const maxBlobBytes = options.maxBlobBytes;
+  if (maxBlobBytes !== undefined) {
+    for (let i = 0; i < result.length; i += 1) {
+      const oversized = chatBlobLeaves(result[i].content).find((leaf) => utf8ByteLength(leaf) > maxBlobBytes);
+      if (oversized === undefined) continue;
+      if (i === protectedIdx) {
+        throw new Error(
+          `即时对话发不出去：这一轮有一张图片太大（约 ${mb(utf8ByteLength(oversized))} MB，单张上限 ${mb(maxBlobBytes)} MB）。`
+          + '换一张小一点的再发。',
+        );
+      }
+      flattenAt(i);
+      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 即时对话第 ${i + 1} 条消息的图片超过单张上限，图片本体没带上云（文字段保留）`);
+    }
+  }
+
   // 体积账做增量：全量 stringify 只做这一次。整串 JSON 是「[ 条目,条目,… ]」，
   // 换掉第 i 条时分隔符一个字节都不动，总字节的变化就恰好是这条自身序列化字节的差。
   // 把全量 stringify 放进下面循环的条件里的话，每压平一条都要翻搅一遍整串
@@ -1589,26 +1641,19 @@ export const toFirePackChatMessages = (
   const entryBytes = (entry: { role: string; content: AmsgFirePackChatContent }) =>
     utf8ByteLength(JSON.stringify(entry));
   let totalBytes = utf8ByteLength(JSON.stringify(result));
-  if (totalBytes <= CHAT_CONTENT_BUDGET_BYTES) return result;
-
-  // 最新那条用户消息 = 用户刚发出去、正在等回复的这一条。它的图片是这一轮的题面。
-  let protectedIdx = -1;
-  for (let i = result.length - 1; i >= 0; i -= 1) {
-    if (result[i].role === 'user') { protectedIdx = i; break; }
-  }
+  if (totalBytes <= budgetBytes) return result;
 
   // 从最老的开始丢：越老的图片对这一轮越不重要，而正文那句「用户发来一张图片」还在，
   // 模型至少知道当时发生过这件事。
-  for (let i = 0; i < result.length && totalBytes > CHAT_CONTENT_BUDGET_BYTES; i += 1) {
+  for (let i = 0; i < result.length && totalBytes > budgetBytes; i += 1) {
     if (i === protectedIdx || !hasNonTextPart(result[i].content)) continue;
     const bytesBefore = entryBytes(result[i]);
-    result[i] = { role: result[i].role, content: flattenContentPartsToText(result[i].content as unknown[]) };
+    flattenAt(i);
     totalBytes -= bytesBefore - entryBytes(result[i]);
     console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 即时对话这轮体积超标，第 ${i + 1} 条消息的图片本体没带上云（文字段保留）`);
   }
 
-  if (totalBytes > CHAT_CONTENT_BUDGET_BYTES) {
-    const mb = formatMegabytes;
+  if (totalBytes > budgetBytes) {
     // 走到这里，能拍的图全拍平了，还带着图的只可能是受保护的最新那条用户消息。
     // 报错前先算一笔账：把它的图也拍掉能不能进预算。能 → 罪魁确实是这张图，让用户
     // 删图/换小图是条真出路；不能 → 超限的是纯文本本身（长角色卡 + 世界书 + 近史），
@@ -1620,18 +1665,44 @@ export const toFirePackChatMessages = (
           content: flattenContentPartsToText(protectedEntry.content as unknown[]),
         })
       : 0;
-    if (totalBytes - protectedImageBytes <= CHAT_CONTENT_BUDGET_BYTES) {
+    if (totalBytes - protectedImageBytes <= budgetBytes) {
       throw new Error(
-        `即时对话发不出去：这一轮要带的图片太大（约 ${mb(totalBytes)} MB，上限 ${mb(CHAT_CONTENT_BUDGET_BYTES)} MB）。`
+        `即时对话发不出去：这一轮要带的图片太大（约 ${mb(totalBytes)} MB，上限 ${mb(budgetBytes)} MB）。`
         + '删掉图片、或者换一张小一点的再发。',
       );
     }
-    throw new Error(
-      `即时对话发不出去：这一轮上下文太大（约 ${mb(totalBytes)} MB，即时对话单轮上限 ${mb(CHAT_CONTENT_BUDGET_BYTES)} MB）。`
-      + '精简一下上下文（比如角色设定、世界书或携带的历史条数），或先关掉即时对话走本地生成。',
-    );
+    throw contextTooLargeError(totalBytes, budgetBytes);
   }
   return result;
+};
+
+const contextTooLargeError = (bytes: number, budgetBytes: number) => new Error(
+  `即时对话发不出去：这一轮上下文太大（约 ${formatMegabytes(bytes)} MB，即时对话单轮上限 ${formatMegabytes(budgetBytes)} MB）。`
+  + '精简一下上下文（比如角色设定、世界书或携带的历史条数），或先关掉即时对话走本地生成。',
+);
+
+/**
+ * 即时对话这一轮的 chat 段：Worker 认图片外置时，图片换成令牌、本体另交（见 utils/amsgChatBlobs.ts），
+ * 返回带令牌的消息和「哈希 → 图片原串」；不认时走老路，图片内联、按 2 MiB 算。
+ *
+ * 外置时有三道闸，各管一件事：带图的整串 ≤ CHAT_ASSEMBLED_BUDGET_BYTES（云端到点要把图填回去），
+ * 单张 ≤ CHAT_BLOB_MAX_BYTES（补传一张图在 Worker 上的 CPU 开销），换成令牌之后的 chat 段 ≤
+ * CHAT_CONTENT_BUDGET_BYTES（它跟着 fire_pack 一起进那一条 client_state）。
+ */
+export const packInstantChatMessages = async (
+  messages: Array<{ role: string; content: unknown }>,
+  chatBlobsReady: boolean,
+): Promise<{ messages: Array<{ role: string; content: AmsgFirePackChatContent }>; blobs: Map<string, string> }> => {
+  if (!chatBlobsReady) return { messages: toFirePackChatMessages(messages), blobs: new Map() };
+  const assembled = toFirePackChatMessages(messages, {
+    budgetBytes: CHAT_ASSEMBLED_BUDGET_BYTES,
+    maxBlobBytes: CHAT_BLOB_MAX_BYTES,
+  });
+  const externalized = await externalizeChatBlobs(assembled);
+  // 令牌只有几十字节，这里还超就只能是文字本身太多，没有图可删。
+  const entryBytes = utf8ByteLength(JSON.stringify(externalized.messages));
+  if (entryBytes > CHAT_CONTENT_BUDGET_BYTES) throw contextTooLargeError(entryBytes, CHAT_CONTENT_BUDGET_BYTES);
+  return externalized;
 };
 
 /**
@@ -1829,6 +1900,10 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
   }
   // 走到这里说明连自愈那一轮（读回云端时间戳对齐再发一次）都没盖上去：要么云端状态
   // 读不回来，要么真的有另一台设备/另一个标签页在同时写同一个角色。
+  // 补传过一轮，云端还说缺：多半是补传那几张又被清掉了（另一台设备点了清空云端数据之类）。
+  if (code === 'CHAT_BLOBS_MISSING') {
+    return '即时对话没发出去：图片补传之后云端仍然说缺图，重发一次试试。';
+  }
   if (code === 'INSTANT_CHAT_STATE_STALE') {
     return '即时对话没发出去：云端那份状态比这台设备的新，对齐之后重发也没能盖上去。'
       + '另一台设备或另一个标签页开着同一个角色的话，先关掉再发；只有这一台的话，'
@@ -1911,6 +1986,106 @@ export const putClientStateOrThrow = async (
   }
 
   throw normalizeActiveMsgApiError(lastError, phase);
+};
+
+/**
+ * 补传一张图拿到 503 后，等多久再传这一张（最多再试这么多次）。
+ *
+ * 免费套餐上，补传一张图的 CPU 开销约每 MiB 250～450 ms，而 CPU 上限是一份会被用尽、慢慢
+ * 恢复的短时额度：连着传几张大图会把它耗光，之后哪怕很轻的请求也会被平台直接掐掉，回 503 和
+ * 一张 HTML 错误页。立刻重试只会接着被掐，所以要等额度回来一些再传；已经传上去的那几张不用重传。
+ */
+const CHAT_BLOB_BUSY_BACKOFF_MS = [10_000, 30_000, 60_000];
+
+/** 等 ms 毫秒，中止信号一到立刻抛出。 */
+const waitUnlessAborted = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) { reject(signal.reason); return; }
+  const onAbort = () => { clearTimeout(timer); reject(signal!.reason); };
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+  signal?.addEventListener('abort', onAbort, { once: true });
+});
+
+/**
+ * 补传一张图：一个加密的 PUT /client-state。
+ *
+ * 不走 SDK 的 putClientState：平台回 HTML 错误页时它只会抛 JSON 解析错误，状态码丢了，分不出
+ * 503（额度用尽，要等）和别的失败，最后报给用户的还是一句「拿到了一个网页」。
+ * 503 按 CHAT_BLOB_BUSY_BACKOFF_MS 等着重试；其余失败沿用 putClientStateOrThrow 的做法
+ * （CLIENT_STATE_BACKOFF_MS 快速重试、被点名拒掉直接报原因、条件写跳过算成功），两种重试各算各的次数。
+ */
+const uploadChatBlob = async (
+  config: ActiveMsg2GlobalConfig,
+  client: ReiClient,
+  key: string,
+  value: string,
+  signal?: AbortSignal,
+): Promise<void> => {
+  const phase = '即时对话补传图片';
+  let busyRetries = 0;
+  let attempts = 0;
+  let lastError: unknown;
+  for (;;) {
+    signal?.throwIfAborted();
+    let status: number | undefined;
+    let body: any;
+    try {
+      const encrypted = await encryptPayload(client, {
+        entries: [{ namespace: CHAT_BLOB_NAMESPACE, key, value, updatedAt: Date.now() }],
+      });
+      ({ status, body } = await fetchWithAuthRaw('client-state', config, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Payload-Encrypted': 'true', 'X-Encryption-Version': '1' },
+        body: JSON.stringify(encrypted),
+      }, phase));
+    } catch (error) {
+      status = (error as Record<string, unknown> | null)?.[HTTP_STATUS_PROP] as number | undefined;
+      lastError = error;
+    }
+    if (status === 503) {
+      if (busyRetries >= CHAT_BLOB_BUSY_BACKOFF_MS.length) {
+        throw new Error('即时对话没发出去：云端这会儿处理不过来（免费套餐的计算额度暂时用完了），过一会儿再发一次。');
+      }
+      await waitUnlessAborted(CHAT_BLOB_BUSY_BACKOFF_MS[busyRetries++], signal);
+      continue;
+    }
+    if (status !== undefined && status < 300 && body?.success) {
+      const rejected = body.data?.rejected as Array<{ key: string; message?: string }> | undefined;
+      if (rejected?.length) {
+        throw new Error(
+          `${phase}被 Worker 拒绝：${rejected.map((r) => `${r.key}(${formatAmsgErrorObject(r) || 'rejected'})`).join('、')}。`,
+        );
+      }
+      return;
+    }
+    if (body !== undefined) lastError = new Error(formatAmsgServerError(body, `${phase}失败。`));
+    attempts += 1;
+    if (attempts >= CLIENT_STATE_BACKOFF_MS.length) throw normalizeActiveMsgApiError(lastError, phase);
+    await delay(CLIENT_STATE_BACKOFF_MS[attempts]);
+  }
+};
+
+/**
+ * 即时对话补传云端缺的图片：一张一个请求、顺序传，每张之间都看一眼中止信号。
+ * 一张就是一条 client_state（内容寻址，key 是哈希）；一张失败时，前面传上去的已经在云端了，
+ * 下一次重发云端不会再要它们。
+ */
+const uploadMissingChatBlobs = async (
+  config: ActiveMsg2GlobalConfig,
+  client: ReiClient,
+  blobs: ReadonlyMap<string, string>,
+  missing: unknown,
+  signal?: AbortSignal,
+): Promise<void> => {
+  const keys = Array.isArray(missing) ? missing.filter((key): key is string => typeof key === 'string') : [];
+  const unknown = keys.filter((key) => !blobs.has(key));
+  if (keys.length === 0 || unknown.length > 0) {
+    throw new Error('即时对话没发出去：云端要补传的图片跟这一轮带的对不上，重发一次试试。');
+  }
+  for (const key of keys) {
+    signal?.throwIfAborted();
+    await uploadChatBlob(config, client, key, blobs.get(key)!, signal);
+  }
+  signal?.throwIfAborted();
 };
 
 /**
@@ -2389,16 +2564,20 @@ const fetchWithAuthRaw = async (
   const { body, gzipped } = await maybeGzipRequestBody(init.body);
   if (gzipped) headers.set('Content-Encoding', 'gzip');
 
+  let status: number | undefined;
   try {
     const response = await fetch(`${resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken)}/${path}`, {
       ...init,
       headers,
       body,
     });
-
-    return { status: response.status, body: await safeResponseJson(response) };
+    status = response.status;
+    return { status, body: await safeResponseJson(response) };
   } catch (error) {
-    throw normalizeActiveMsgApiError(error, phase, config.workerUrl);
+    const normalized = normalizeActiveMsgApiError(error, phase, config.workerUrl);
+    // 响应体读不成 JSON 时（平台回的 HTML 错误页）状态码只剩这一处还知道，挂在错误上交给要分辨它的调用方。
+    if (status !== undefined) (normalized as unknown as Record<string, unknown>)[HTTP_STATUS_PROP] = status;
+    throw normalized;
   }
 };
 
@@ -3880,12 +4059,16 @@ export const ActiveMsgClient = {
     // 构建与上传。2.0 开着 / 还挂着任务（含取消失败的幽灵行）就老老实实带真模板。
     const templateStub = !isAmsg2EnabledForChar(char)
       && (char.activeMsg2Config?.tasks?.length ?? 0) === 0;
+    // 先还原图片令牌再算体积预算——反过来会让一份「看着没超」的包在云端胀成几 MB，
+    // 而 worker 那边根本解不开令牌（见 resolveChatMessagesForUpload）。
+    const packedChat = await packInstantChatMessages(
+      await resolveChatMessagesForUpload(chatMessages),
+      await workerBundleAtLeast(CHAT_BLOBS_MIN_BUNDLE),
+    );
     const firePack: AmsgFirePack = {
       ...(await buildFirePack(char, userProfile, groups, realtimeConfig, undefined, { templateStub, palaceRecall: params.palaceRecall, forCloud: true })),
-      // 先还原图片令牌再算体积预算——反过来会让一份「看着没超」的包在云端胀成几 MB，
-      // 而 worker 那边根本解不开令牌（见 resolveChatMessagesForUpload）。
       chat: {
-        messages: toFirePackChatMessages(await resolveChatMessagesForUpload(chatMessages)),
+        messages: packedChat.messages,
         builtAt: now,
         ...(params.timelyInsertAt !== undefined && params.timelyInsertAt >= 0 ? { timelyInsertAt: params.timelyInsertAt } : {}),
       },
@@ -4003,9 +4186,12 @@ export const ActiveMsgClient = {
       ...(await buildCharStateEntries(char, firePack, stampedAt)),
       await buildToolConfigEntry(realtimeConfig, stampedAt),
     ];
+    // 本轮引用的图片哈希：包装层先拿它问云端缺哪几张，缺了就回 409，一个字都不落库。
+    const chatBlobKeys = [...packedChat.blobs.keys()];
     // 自愈那一轮只换戳、不重打包：value 里那份压好的 fire_pack 原样复用。
     const encryptStateEntries = (updatedAt: number) => encryptPayload(client, {
       entries: stateEntries.map((entry) => ({ ...entry, updatedAt })),
+      ...(chatBlobKeys.length > 0 ? { chatBlobKeys } : {}),
     });
     // 凭据行随这一轮一起交给 worker，由它在建任务前照这份覆盖——每一轮都带，不看底账。
     // 底账只记得「这台设备传过什么」，云端那行被别的入口（iOS 上 Safari 和主屏 App 各存
@@ -4025,7 +4211,7 @@ export const ActiveMsgClient = {
     params.signal?.throwIfAborted();
     if (credRows.length > 0) await putLlmCredentialRows(credRows, { client });
 
-    const postInstantChat = () => {
+    const postInstantChatOnce = () => {
       params.signal?.throwIfAborted();
       // 已发出的受理请求读完 UUID 后再取消，避免请求断开却留下不知道身份的任务。
       return fetchWithAuthRaw('instant-chat', globalConfig, {
@@ -4034,6 +4220,19 @@ export const ActiveMsgClient = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ statePayload, taskPayload: encryptedTask, ...(credPayload ? { credPayload } : {}) }),
       }, '即时对话');
+    };
+    // 云端说缺哪几张图就补哪几张，补完重发一次。有没有、缺哪张只听云端的：本机不记
+    // 「传过什么」，那本账跟云端对不上的时候（清过云端、换过 Worker、过了保留期）只会坏事。
+    // 补过一次还缺就照失败报，别在这儿来回打转。
+    let chatBlobsUploaded = false;
+    const postInstantChat = async () => {
+      let result = await postInstantChatOnce();
+      if (!chatBlobsUploaded && result.status === 409 && result.body?.error?.code === 'CHAT_BLOBS_MISSING') {
+        chatBlobsUploaded = true;
+        await uploadMissingChatBlobs(globalConfig, client, packedChat.blobs, result.body?.error?.details?.missing, params.signal);
+        result = await postInstantChatOnce();
+      }
+      return result;
     };
 
     let { status, body } = await postInstantChat();
