@@ -45,6 +45,9 @@
 
 阅读器位于 [`apps/vrWorld/VRNovelReader.tsx`](../apps/vrWorld/VRNovelReader.tsx)，联动规则集中在 [`utils/vrWorld/libraryAnnotations.ts`](../utils/vrWorld/libraryAnnotations.ts) 与 [`utils/db.ts`](../utils/db.ts)。
 
+- 彼方动态按每轮阅读单独展示前三条批注摘要。点「展开其余 … 条批注」可查看该轮其余摘要，带「↗原文」的条目可跳回对应阅读片段。仅保存了摘要的旧卡片也可展开。
+- 阅读器在每个阅读片段内按换行排自然段，每段首行缩进两字，段间留白；翻页、滚动和原文预览共用此排版，书签与批注继续按原片段编号定位。
+
 - **书内单条批注编辑与删除**：在阅读器（翻页、滚动及从动态跳入的预览模式）中长按批注、右键或点右侧「···」可编辑或删除单条批注，删除带应用内二次确认。`DB.editVRAnnotation` 在同一事务中更新 `vr_annotations` 与对应 `vr_card` 消息的 `annotationRefs`、`annotationExcerpts` 及正文摘要段，保证聊天上下文不残留旧批注文本；删除批注时同步剥离其他批注指向它的悬空 `targetAnnotationId`。
 - **删除动态连带清理批注与书签回退边界**：图书馆会话落库时在 `VRCardMeta.annotationIds` 记录当轮批注 ID（未带 `annotationIds` 的历史卡片仅在同书、同角色、同段落区间、摘要一致且时间戳邻近 60 秒内匹配，防止误删重读轮次）。在彼方动态流或私聊中通过 `DB.deleteMessage` / `DB.deleteMessages` 删除图书馆动态卡片时，同一事务连带删除该轮批注；仅当角色的 `novelBookmarks[novelId]` 仍停在该轮末尾 `segRange[1]` 时才把书签回退到 `segRange[0]`（连续多轮一起批量删除时按倒序逐级退回），已继续往后读过新一轮时不倒退阅读进度。
 - **清空整段聊天不回退书签**：`DB.clearMessages` 清掉聊天记录中的 `vr_card` 时一并清理其关联批注，但保留角色当前的 `novelBookmarks`，避免清理聊天历史导致角色从头重读已读完的章节。

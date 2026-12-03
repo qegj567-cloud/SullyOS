@@ -3,12 +3,13 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CharacterLinkActions from '../components/character/CharacterLinkActions';
+import { MissingCompanionRecordingsError } from './userSpaceData';
 const fixture = vi.hoisted(() => ({ load: vi.fn(), inherit: vi.fn() }));
 vi.mock('../context/OSContext', () => ({ useOS: () => ({ addToast: vi.fn() }) }));
 vi.mock('../hooks/useLocalBackHandler', () => ({ useLocalBackHandler: vi.fn() }));
 vi.mock('../components/os/TokenImg', () => ({ default: () => null }));
 vi.mock('./db', () => ({ openSpaceDB: async (id: string) => id }));
-vi.mock('./userSpaceData', () => ({ readSpaceStore: (...args: any[]) => fixture.load(...args), inheritSpaceCharacters: (...args: any[]) => fixture.inherit(...args) }));
+vi.mock('./userSpaceData', () => ({ MissingCompanionRecordingsError: class extends Error {}, readSpaceStore: (...args: any[]) => fixture.load(...args), inheritSpaceCharacters: (...args: any[]) => fixture.inherit(...args) }));
 vi.mock('./userSpaces', () => ({ SESSION_SPACE_ID: 'default', isUserSpaceDeleting: () => false, userSpaceSessionLock: () => '', listUserSpaces: () => [{ id: 'default', name: '当前' }, { id: 'u_a', name: 'A' }, { id: 'u_b', name: 'B' }] }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, host: HTMLDivElement;
@@ -22,6 +23,21 @@ beforeEach(async () => {
     await act(async () => button('从其他用户载入角色').click());
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.clearAllMocks(); });
+it('offers an explicit copy-only retry for missing recordings and leaves other read errors visible', async () => {
+    act(() => group('朋友').click());
+    fixture.inherit.mockRejectedValueOnce(new MissingCompanionRecordingsError('甲：开场预设「雨天」'));
+    await act(async () => button('继承 2 位').click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('雨天');
+    const remove = Array.from(host.querySelectorAll('label')).find(label => label.textContent?.includes('同时删除'))!.querySelector('input')!;
+    act(() => remove.click());
+    expect(button('仅跳过缺失录音并载入')).toBeUndefined();
+    act(() => remove.click());
+    fixture.inherit.mockRejectedValueOnce(new Error('读取失败'));
+    await act(async () => button('仅跳过缺失录音并载入').click());
+    expect(fixture.inherit).toHaveBeenLastCalledWith('u_a', ['a', 'b'], expect.objectContaining({ skipMissingVoices: true, remove: false }));
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('读取失败');
+    expect(button('仅跳过缺失录音并载入')).toBeUndefined();
+});
 it('selects whole groups, includes orphaned groups as ungrouped, and preserves independent choices', () => {
     act(() => group('朋友').click()); expect(button('继承 2 位').disabled).toBe(false);
     act(() => group('未分组').click()); expect(button('继承 3 位').disabled).toBe(false);

@@ -28,6 +28,7 @@ import { useMusic, type Song } from '../context/MusicContext';
 import { DB } from '../utils/db';
 import { LibraryView, NovelPreferenceModal } from './vrWorld/VRLibrary';
 import { VRNovelReader } from './vrWorld/VRNovelReader';
+import { VRFeedAnnotations } from './vrWorld/VRFeedAnnotations';
 import { VR_ANNOTATIONS_UPDATED } from '../utils/vrWorld/libraryAnnotations';
 import { VRActivityPicker, VRActivityRestrictions } from './vrWorld/VRActivityPicker';
 import type { VRSARActivity } from '../types';
@@ -1609,22 +1610,7 @@ const FeedCard: React.FC<{ item: FeedItem; onJump: (novelId: string | undefined,
                 </div>
                 <p className="text-[11.5px] text-indigo-50/90 mt-0.5 leading-snug">{stripSelfName(item.meta.activity, item.charName)}</p>
                 {item.meta.behavior && <p className="text-[10.5px] text-pink-200/80 mt-1 leading-snug">{stripSelfName(item.meta.behavior, item.charName)}</p>}
-                {item.meta.annotationRefs && item.meta.annotationRefs.length > 0 ? (
-                    <div className="mt-1 space-y-0.5">
-                        {item.meta.annotationRefs.slice(0, 3).map((ref, i) => (
-                            <button key={i} onClick={() => { if (manageMode) { onToggleSelect?.(item.msgId); return; } onJump(item.meta.novelId, ref.segIdx); }}
-                                className="block w-full text-left text-[10.5px] text-indigo-200/80 pl-2 border-l-2 border-amber-300/50 leading-snug active:opacity-60 hover:text-amber-100">
-                                {stripLeakedAttrs(ref.text)} <span className="text-amber-300/60">↗原文</span>
-                            </button>
-                        ))}
-                    </div>
-                ) : item.meta.annotationExcerpts && item.meta.annotationExcerpts.length > 0 ? (
-                    <div className="mt-1 space-y-0.5">
-                        {item.meta.annotationExcerpts.slice(0, 2).map((ex, i) => (
-                            <div key={i} className="text-[10.5px] text-indigo-200/70 pl-2 border-l-2 border-amber-300/40 leading-snug">{stripLeakedAttrs(ex)}</div>
-                        ))}
-                    </div>
-                ) : null}
+                <VRFeedAnnotations meta={item.meta} manageMode={manageMode} onJump={onJump} />
                 {item.meta.room === 'postoffice' && item.meta.letterExcerpt && (
                     <div className="mt-1 text-[10.5px] text-amber-100/75 pl-2 border-l-2 border-amber-300/45 leading-snug" style={{ fontStyle: 'italic' }}>
                         「{item.meta.letterExcerpt.length > 70 ? item.meta.letterExcerpt.slice(0, 70) + '…' : item.meta.letterExcerpt}」
