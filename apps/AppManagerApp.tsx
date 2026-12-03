@@ -184,7 +184,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       <section className={card}>
         <h2 className={sectionTitle}>存储</h2>
         <div className="space-y-1 text-sm text-slate-700">
-          <p className="flex justify-between"><span>数据</span><span>{usage === null ? '…' : formatBytes(usage)} / {formatBytes(app.storageQuotaBytes)}</span></p>
+          <p className="flex justify-between"><span>数据</span><span>{usage === null ? '…' : formatBytes(usage) || '0 B'} / {formatBytes(app.storageQuotaBytes)}</span></p>
           <p className="flex justify-between text-slate-500"><span>App 本身</span><span>{formatBytes(app.codeBytes + app.icon.length)}</span></p>
         </div>
         {usage !== null && usage > app.storageQuotaBytes && (
