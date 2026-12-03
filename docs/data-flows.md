@@ -228,7 +228,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 | 内容 | 说明 | 位置 |
 |---|---|---|
 | 角色快照 | 完整系统提示词：角色设定、世界书、用户资料（名字、简介）、群聊背景、生活记录摘要（经期、用药、记账、运动）、Notion 和飞书日记标题、记忆召回、最近对话转写、作息、歌单、角色与设备时区 | `utils/activeMsgClient.ts:1127-1416`，`utils/lifeRecords.ts:404-410` |
-| 即时对话 | 本轮发给模型的完整消息，图片还原成 base64；Worker 认图片外置时，图片按内容哈希单独上传、只传云端还没有的，消息里换成令牌（带图总量超过 8 MiB 时从最老的开始降成文字）；Worker 太旧时图片内联（超过 2 MiB 时降级）；角色名、公网头像地址 | `utils/activeMsgClient.ts` 的 `sendInstantChat`、`packInstantChatMessages`，`utils/amsgChatBlobs.ts` |
+| 即时对话 | 本轮发给模型的完整消息，图片还原成 base64；Worker 认图片外置时，图片按内容哈希单独上传（大图切成 2 MiB 一段）、只传云端还没有的，消息里换成令牌（带图总量超过 16 MiB 时从最老的开始降成文字）；Worker 太旧时图片内联（超过 2 MiB 时降级）；角色名、公网头像地址 | `utils/activeMsgClient.ts` 的 `sendInstantChat`、`packInstantChatMessages`，`utils/amsgChatBlobs.ts` |
 | 定位 | 即时对话里带地名文字，前提是该角色被授权看位置；不带坐标。定时任务固定写「位置未知」 | `utils/chatRequestPayload.ts:397`，`utils/userLocation.ts:153-205` |
 | 模型凭据 | 每个角色的 API 地址、Key、模型名；即时对话每轮都带 | `utils/amsgLlmCredentials.ts:29-39`、`:79-85` |
 | 工具配置 | 天气城市和 Key、热搜 Key、Notion Key 和库 id、飞书 app_id 和 app_secret、小红书 Cookie 与账号信息、自配 MCP 的地址和 token 与自定义请求头、代理地址 | `utils/amsgToolPack.ts:133-177`，`utils/mcpClient.ts:176-207` |

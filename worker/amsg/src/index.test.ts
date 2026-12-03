@@ -77,7 +77,7 @@ import { isAmsgServerVersionAtLeast } from '../../../utils/amsgWorkerVersion';
 import { AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
 import { TOOL_LOOP_FINAL_ROUND_PROMPT } from '../../../utils/toolLoopFinalRound';
-import { CHAT_BLOB_NAMESPACE, externalizeChatBlobs } from '../../../utils/amsgChatBlobs';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_PART_BYTES, externalizeChatBlobs } from '../../../utils/amsgChatBlobs';
 import { INSTANT_INPUT_NAMESPACE } from './instantInput';
 
 const CHAR_ID = 'preset-nyah';
@@ -207,15 +207,15 @@ describe('即时对话到点填回聊天图片', () => {
   const INPUT_KEY = '9b2d3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
 
   /** 新客户端那种：本轮输入在 instant-input 里，共享 fire_pack 是更早的一份。 */
-  const setup = async (stored: 'all' | 'missing-one') => {
-    const { messages: tokenized, blobs } = await externalizeChatBlobs(original);
+  const setup = async (stored: 'all' | 'missing-one', messages: Array<{ role: string; content: unknown }> = original) => {
+    const { messages: tokenized, blobs } = await externalizeChatBlobs(messages);
     const boundPack = firePackValue(null, { builtAt: PACK_BUILT_AT + 1, chat: { messages: tokenized, builtAt: PACK_BUILT_AT + 1 } });
     const { ctx, scratch, writeState } = makeCtx({ metadata: { amsgInstantChat: true } });
     ctx.task.taskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: INPUT_KEY }, firePackUpdatedAt: PACK_BUILT_AT + 1 };
     const blobRows = [...blobs].map(([key, value]) => ({ key, value }));
     if (stored === 'missing-one') blobRows.pop();
-    const readState = vi.fn(async (namespace: string, _options?: { key?: string; keys?: string[] }) => {
-      if (namespace === CHAT_BLOB_NAMESPACE) return blobRows;
+    const readState = vi.fn(async (namespace: string, options?: { key?: string; keys?: string[] }) => {
+      if (namespace === CHAT_BLOB_NAMESPACE) return blobRows.filter((row) => options?.keys?.includes(row.key));
       if (namespace === INSTANT_INPUT_NAMESPACE) {
         return [{ key: INPUT_KEY, value: JSON.stringify({ v: 1, charId: CHAR_ID, packedFirePack: boundPack }) }];
       }
@@ -227,16 +227,61 @@ describe('即时对话到点填回聊天图片', () => {
     return { ctx, scratch, writeState, readState, blobs };
   };
 
-  it('一次 readState 读回全部图片，发给模型的消息与图片内联时逐字节一致', async () => {
+  const blobReadsOf = (readState: { mock: { calls: Array<[string, { keys?: string[] }?]> } }) =>
+    readState.mock.calls.filter(([namespace]) => namespace === CHAT_BLOB_NAMESPACE);
+
+  it('几张小图一次 readState 读回，发给模型的消息与图片内联时逐字节一致', async () => {
     const { ctx, readState, blobs } = await setup('all');
     const result = fired(await amsgHooks.onBeforeFire(ctx));
-    const blobReads = readState.mock.calls.filter(([namespace]) => namespace === CHAT_BLOB_NAMESPACE);
-    // 回归守卫：逐张 { key } 读的话每张两次 D1 查询，十几张就撞上免费套餐每次调用 50 次的上限。
+    const blobReads = blobReadsOf(readState as any);
     expect(blobReads).toHaveLength(1);
     expect(blobReads[0][1]).toEqual({ keys: [...blobs.keys()] });
     for (const message of original) {
       expect(result.messages.some((m) => JSON.stringify(m) === JSON.stringify(message))).toBe(true);
     }
+  });
+
+  it('切成几段的大图：分批读回、按顺序拼好，与原图逐字节一致', async () => {
+    let seed = 0;
+    const fill = (length: number) => {
+      const out: string[] = [];
+      while (out.length * 8 < length) out.push((seed++).toString(36).padStart(8, '0'));
+      return out.join('').slice(0, length);
+    };
+    const huge = { role: 'user', content: [{ type: 'text', text: '原图' }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${fill(CHAT_BLOB_PART_BYTES * 5 + 7)}` } }] };
+    const messages = [...original, huge];
+    const { ctx, readState, blobs } = await setup('all', messages);
+    expect(blobs.size).toBe(2 + 6);
+    const result = fired(await amsgHooks.onBeforeFire(ctx));
+    // 8 段 → 一批 4 段、读两次
+    expect(blobReadsOf(readState as any).map(([, options]) => options?.keys?.length)).toEqual([4, 4]);
+    expect(result.messages.some((m) => JSON.stringify(m) === JSON.stringify(huge))).toBe(true);
+  });
+
+  // 回归守卫：一次读全部的话，整轮十几 MiB 图片挤进一次 D1 查询会撞单次结果 50 MB 的上限；
+  // 逐段 { key } 读的话每段两次 D1 查询，几十段就撞上免费套餐每次调用 50 次的上限。
+  it.each([
+    [3, [3]],
+    [9, [4, 4, 1]],
+    [40, [5, 5, 5, 5, 5, 5, 5, 5]],
+    [200, [25, 25, 25, 25, 25, 25, 25, 25]],
+  ])('%i 段分批读：一批 max(4, ceil(n/8)) 段，最多 8 次', async (count, batches) => {
+    const images = Array.from({ length: count }, (_, i) => ({
+      role: 'user',
+      content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${String(i).padStart(9_000, 'Q')}` } }],
+    }));
+    const { ctx, readState, blobs } = await setup('all', [...images, { role: 'user', content: '看看' }]);
+    expect(blobs.size).toBe(count);
+    await amsgHooks.onBeforeFire(ctx);
+    const blobReads = blobReadsOf(readState as any);
+    expect(blobReads.map(([, options]) => options?.keys?.length)).toEqual(batches);
+    expect(blobReads.flatMap(([, options]) => options?.keys ?? [])).toEqual([...blobs.keys()]);
+  });
+
+  it('大图少了一段 → 整张按缺图失败', async () => {
+    const huge = { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${'P'.repeat(CHAT_BLOB_PART_BYTES)}${'R'.repeat(CHAT_BLOB_PART_BYTES)}` } }] };
+    const { ctx } = await setup('missing-one', [huge]);
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已经不存在/);
   });
 
   it('填回的图不进任何会落库的地方：回写的共享 fire_pack、挂进 stash 的 pack 都还是令牌', async () => {

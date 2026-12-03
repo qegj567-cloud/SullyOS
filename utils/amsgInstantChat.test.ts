@@ -97,7 +97,8 @@ import {
 } from './amsgInstantChat';
 import { FIRE_PACK_VERSION, unpackStateValue } from './amsgFirePack';
 import { AMSG_BUNDLE_VERSION } from './amsgBundleVersion';
-import { CHAT_ASSEMBLED_BUDGET_BYTES, CHAT_BLOB_MAX_BYTES } from './amsgChatBlobs';
+import { CHAT_ASSEMBLED_BUDGET_BYTES, CHAT_BLOB_PART_BYTES } from './amsgChatBlobs';
+import { randomBytes } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -457,7 +458,6 @@ describe('即时对话的图片按哈希外置', () => {
     ],
   });
   const MB = 1024 * 1024;
-  const BLOB_MAX_KB = CHAT_BLOB_MAX_BYTES / 1024;
 
   type Reply = { status: number; body?: unknown; html?: string };
   /** 补传那一跳（PUT /client-state）怎么回；默认成功。 */
@@ -684,8 +684,8 @@ describe('即时对话的图片按哈希外置', () => {
   it('拼装后总量超上限 → 从最老的开始拍平，最新用户消息的图不动', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const posts = mockSequence([accepted]);
-    // 每张都在单张上限以内，四张合起来超过拼装后总量
-    const kb = Math.floor(BLOB_MAX_KB * 0.9);
+    // 四张合起来超过拼装后总量
+    const kb = Math.floor((CHAT_ASSEMBLED_BUDGET_BYTES / 1024) * 0.3);
     expect(4 * kb * 1024).toBeGreaterThan(CHAT_ASSEMBLED_BUDGET_BYTES);
     await send([
       imageMessage('user', kb, '很早那张', 'R'),
@@ -701,19 +701,18 @@ describe('即时对话的图片按哈希外置', () => {
     warn.mockRestore();
   });
 
-  it('单张超上限：旧消息里的拍平，最新用户消息里的直接报单张太大', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const posts = mockSequence([accepted]);
-    const tooBigKb = BLOB_MAX_KB + 64;
-    await send([imageMessage('user', tooBigKb, '老的巨图', 'V'), imageMessage('user', BLOB_KB, '刚发的', 'W')]);
-    const chat = await chatOf(posts[0].state);
-    expect(chat.messages[0].content).toBe('老的巨图');
-    expect(posts[0].state.chatBlobKeys).toHaveLength(1);
-
-    const err = await send([imageMessage('user', tooBigKb, '刚发的巨图', 'X')]).catch((e) => e);
-    expect(err).toBeInstanceOf(Error);
-    expect(err.message).toContain(`单张上限 ${(CHAT_BLOB_MAX_BYTES / MB).toFixed(1)} MB`);
-    warn.mockRestore();
+  it('8 MB 的原图照常上云：切成几段、逐段补传，拼回与原图逐字节一致', async () => {
+    const url = `data:image/jpeg;base64,${randomBytes(8_000_000).toString('base64')}`;
+    const messages = [{ role: 'user', content: [{ type: 'text', text: '原图' }, { type: 'image_url', image_url: { url } }] }];
+    const keys = await keysOf(messages);
+    expect(keys.length).toBe(Math.ceil(url.length / CHAT_BLOB_PART_BYTES));
+    const posts = mockSequence([missing(keys), accepted]);
+    await expect(send(messages)).resolves.toMatchObject({ uuid: 'uuid-blob' });
+    const chat = await chatOf(posts[1].state);
+    expect(chat.messages[0].content[1].image_url.url).toBe(`amsgblob:${keys.join(',')}`);
+    expect(uploads.map((e) => e.key)).toEqual(keys);
+    for (const entry of uploads) expect(utf8Bytes(entry.value)).toBeLessThanOrEqual(CHAT_BLOB_PART_BYTES);
+    expect(uploads.map((e) => e.value).join('')).toBe(url);
   });
 
   it('换成令牌之后 chat 段仍超 2 MiB（纯文字太多）→ 报上下文太大', async () => {

@@ -100,9 +100,7 @@ import { readAwayAnchorInfo } from './awayMessagePrompt';
 import { resolveBlobRefsDeep } from './blobRef';
 import {
   CHAT_ASSEMBLED_BUDGET_BYTES,
-  CHAT_BLOB_MAX_BYTES,
   CHAT_BLOB_NAMESPACE,
-  chatBlobLeaves,
   externalizeChatBlobs,
 } from './amsgChatBlobs';
 import {
@@ -1495,8 +1493,7 @@ const AMSG2_PLACEHOLDER_PROMPT =
  *      来得及判它超没超之前就先被上行超时掐掉了。
  * → 2 MiB。
  *
- * 图片外置之后，带图的整串另有一道「拼装后总量」的闸（CHAT_ASSEMBLED_BUDGET_BYTES），
- * 单张图另有 CHAT_BLOB_MAX_BYTES。
+ * 图片外置之后，带图的整串另有一道「拼装后总量」的闸（CHAT_ASSEMBLED_BUDGET_BYTES）。
  */
 const CHAT_CONTENT_BUDGET_BYTES = 2 * 1024 * 1024;
 
@@ -1551,8 +1548,6 @@ export const resolveChatMessagesForUpload = async (
  * 唯一的例外是体积。超了就**从最老的消息开始**丢图片本体（换成它自己的文字段，也就是
  * 以前那种拍平结果），一条一条丢到进预算为止。最新那条用户消息的图片永远不丢——用户刚发的
  * 这张图正是这一轮要聊的东西，把它丢了等于答非所问，而用户完全看不出来。
- * 给了 maxBlobBytes 时先按单张过一遍：旧消息里超过单张上限的图同样拍平，最新那条用户消息
- * 里的超限图直接报错（补传那一步会被逐条拒掉，拖到那时再失败只会白传别的图）。
  *
  * 丢到只剩最新那条还是超预算 → 抛错，走「即时对话发送失败」那条明路，绝不悄悄把
  * 当前这轮截断。报错分两种：删掉最新那张图能救回来的，指向图片；纯文本本身就超限的
@@ -1560,7 +1555,7 @@ export const resolveChatMessagesForUpload = async (
  */
 export const toFirePackChatMessages = (
   messages: Array<{ role: string; content: unknown }>,
-  options: { budgetBytes?: number; maxBlobBytes?: number } = {},
+  options: { budgetBytes?: number } = {},
 ): Array<{ role: string; content: AmsgFirePackChatContent }> => {
   const budgetBytes = options.budgetBytes ?? CHAT_CONTENT_BUDGET_BYTES;
   const mb = formatMegabytes;
@@ -1581,22 +1576,6 @@ export const toFirePackChatMessages = (
   const flattenAt = (i: number) => {
     result[i] = { role: result[i].role, content: flattenContentPartsToText(result[i].content as unknown[]) };
   };
-
-  const maxBlobBytes = options.maxBlobBytes;
-  if (maxBlobBytes !== undefined) {
-    for (let i = 0; i < result.length; i += 1) {
-      const oversized = chatBlobLeaves(result[i].content).find((leaf) => utf8ByteLength(leaf) > maxBlobBytes);
-      if (oversized === undefined) continue;
-      if (i === protectedIdx) {
-        throw new Error(
-          `即时对话发不出去：这一轮有一张图片太大（约 ${mb(utf8ByteLength(oversized))} MB，单张上限 ${mb(maxBlobBytes)} MB）。`
-          + '换一张小一点的再发。',
-        );
-      }
-      flattenAt(i);
-      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 即时对话第 ${i + 1} 条消息的图片超过单张上限，图片本体没带上云（文字段保留）`);
-    }
-  }
 
   // 体积账做增量：全量 stringify 只做这一次。整串 JSON 是「[ 条目,条目,… ]」，
   // 换掉第 i 条时分隔符一个字节都不动，总字节的变化就恰好是这条自身序列化字节的差。
@@ -1649,19 +1628,16 @@ const contextTooLargeError = (bytes: number, budgetBytes: number) => new Error(
  * 即时对话这一轮的 chat 段：Worker 认图片外置时，图片换成令牌、本体另交（见 utils/amsgChatBlobs.ts），
  * 返回带令牌的消息和「哈希 → 图片原串」；不认时走老路，图片内联、按 2 MiB 算。
  *
- * 外置时有三道闸，各管一件事：带图的整串 ≤ CHAT_ASSEMBLED_BUDGET_BYTES（云端到点要把图填回去），
- * 单张 ≤ CHAT_BLOB_MAX_BYTES（补传一张图在 Worker 上的 CPU 开销），换成令牌之后的 chat 段 ≤
- * CHAT_CONTENT_BUDGET_BYTES（它跟着 fire_pack 一起进那一条 client_state）。
+ * 外置时有两道闸，各管一件事：带图的整串 ≤ CHAT_ASSEMBLED_BUDGET_BYTES（云端到点要把图填回去），
+ * 换成令牌之后的 chat 段 ≤ CHAT_CONTENT_BUDGET_BYTES（它跟着 fire_pack 一起进那一条 client_state）。
+ * 大图在外置时切成几段分别存，单张不另设上限。
  */
 export const packInstantChatMessages = async (
   messages: Array<{ role: string; content: unknown }>,
   chatBlobsReady: boolean,
 ): Promise<{ messages: Array<{ role: string; content: AmsgFirePackChatContent }>; blobs: Map<string, string> }> => {
   if (!chatBlobsReady) return { messages: toFirePackChatMessages(messages), blobs: new Map() };
-  const assembled = toFirePackChatMessages(messages, {
-    budgetBytes: CHAT_ASSEMBLED_BUDGET_BYTES,
-    maxBlobBytes: CHAT_BLOB_MAX_BYTES,
-  });
+  const assembled = toFirePackChatMessages(messages, { budgetBytes: CHAT_ASSEMBLED_BUDGET_BYTES });
   const externalized = await externalizeChatBlobs(assembled);
   // 令牌只有几十字节，这里还超就只能是文字本身太多，没有图可删。
   const entryBytes = utf8ByteLength(JSON.stringify(externalized.messages));
@@ -1953,12 +1929,12 @@ export const putClientStateOrThrow = async (
 };
 
 /**
- * 补传一张图拿到 503 后，等多久再传这一张（最多再试这么多次）。
+ * 补传一段图片拿到 503 后，等多久再传这一段（最多再试这么多次）。
  *
  * 免费套餐的 CPU 上限是一份会被用尽、慢慢恢复的短时额度：耗光之后哪怕很轻的请求也会被平台
- * 直接掐掉，回 503 和一张 HTML 错误页。补传一张图约每 MiB 45～65 ms，单独跑碰不到这条线，
- * 这里兜的是额度已经被耗掉的时候：立刻重试只会接着被掐，所以要等额度回来一些再传；已经传上去的
- * 那几张不用重传。
+ * 直接掐掉，回 503 和一张 HTML 错误页。补传一段（最多 2 MiB）实测 60～270 ms，一轮以内碰不到
+ * 这条线，这里兜的是额度已经被耗掉的时候：立刻重试只会接着被掐，所以要等额度回来一些再传；已经
+ * 传上去的那几段不用重传。
  */
 const CHAT_BLOB_BUSY_BACKOFF_MS = [10_000, 30_000, 60_000];
 
@@ -1971,7 +1947,7 @@ const waitUnlessAborted = (ms: number, signal?: AbortSignal) => new Promise<void
 });
 
 /**
- * 补传一张图：一个加密的 PUT /client-state。
+ * 补传一段图片：一个加密的 PUT /client-state。
  *
  * 不走 SDK 的 putClientState：平台回 HTML 错误页时它只会抛 JSON 解析错误，状态码丢了，分不出
  * 503（额度用尽，要等）和别的失败，最后报给用户的还是一句「拿到了一个网页」。
@@ -2030,9 +2006,9 @@ const uploadChatBlob = async (
 };
 
 /**
- * 即时对话补传云端缺的图片：一张一个请求、顺序传，每张之间都看一眼中止信号。
- * 一张就是一条 client_state（内容寻址，key 是哈希）；一张失败时，前面传上去的已经在云端了，
- * 下一次重发云端不会再要它们。
+ * 即时对话补传云端缺的图片：一段一个请求、顺序传，每段之间都看一眼中止信号。
+ * 一段就是一条 client_state（内容寻址，key 是哈希；大图切成几段，见 utils/amsgChatBlobs.ts）；
+ * 一段失败时，前面传上去的已经在云端了，下一次重发云端不会再要它们。
  */
 const uploadMissingChatBlobs = async (
   config: ActiveMsg2GlobalConfig,

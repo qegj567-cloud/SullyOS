@@ -315,7 +315,7 @@ const readMaybeGzippedBody = async (request: Request): Promise<string> => {
   return new Response(stream).text();
 };
 
-/** 一轮最多引用多少张图（chatBlobKeys 的条数上限）。 */
+/** 一轮最多引用多少段图片（chatBlobKeys 的条数上限；大图切成几段，每段一个哈希）。 */
 const MAX_CHAT_BLOB_KEYS = 200;
 
 /** state.chatBlobKeys → 去重后的哈希列表；形状不对回 null。 */
