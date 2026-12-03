@@ -46,6 +46,10 @@ const SCALE = {
     memoryCount: 1,
     maxMemoryCount: 1,
     maxMessageCount: 1,
+    yearReview: {
+        totalMessages: 1, groupMessages: 1, dateMessages: 1, calls: 1, palaceMemories: 1,
+        diaries: 1, galleryImages: 1, emojis: 1, bankTransactions: 1, songs: 1,
+    },
     storageBytes: 0,
     storageQuotaBytes: 1024 * 1024 * 1024,
     persistedStorage: false,
@@ -514,6 +518,10 @@ describe('规模档位', () => {
             memoryCount: 412,
             maxMemoryCount: 388,
             maxMessageCount: 6431,
+            yearReview: {
+                totalMessages: 73_519, groupMessages: 8_642, dateMessages: 3_917, calls: 37, palaceMemories: 1_337,
+                diaries: 13, galleryImages: 268, emojis: 743, bankTransactions: 86, songs: 4,
+            },
             storageBytes: 137_428_992,
             storageQuotaBytes: 2_147_483_648,
             persistedStorage: true,
@@ -521,9 +529,53 @@ describe('规模档位', () => {
         });
 
         const payload = JSON.stringify(tracked[0][1]);
-        for (const raw of ['412', '388', '6431', '137428992', '2147483648']) {
+        for (const raw of ['412', '388', '6431', '73519', '8642', '3917', '37', '1337', '13', '268', '743', '86', '137428992', '2147483648']) {
             expect(payload).not.toContain(raw);
         }
+        expect(tracked[0][1]).toMatchObject({
+            总消息条数: '50001-100000',
+            群聊消息条数: '5001-10000',
+            见面消息条数: '2001-5000',
+            记忆条数细档: '201-500',
+            记忆宫殿条数: '1001-2000',
+            角色数细档: '6-10',
+            通话次数: '21-50',
+            日记篇数: '11-20',
+            相册张数: '201-500',
+            表情包数: '501-1000',
+            记账笔数: '51-100',
+            写歌数: '3-5',
+        });
+    });
+
+    it('年终细档的边界：下界-上界，超过最后一个边界归进「N+」', async () => {
+        const a = await loadModule(true);
+        const msg = (n: number) => a.bucketFineCount(n, a.YEAR_REVIEW_MESSAGE_EDGES);
+        expect(msg(0)).toBe('0');
+        expect(msg(1)).toBe('1-100');
+        expect(msg(100)).toBe('1-100');
+        expect(msg(101)).toBe('101-200');
+        expect(msg(10000)).toBe('5001-10000');
+        expect(msg(10001)).toBe('10001-20000');
+        expect(msg(500000)).toBe('200001-500000');
+        expect(msg(500001)).toBe('500000+');
+        const mem = (n: number) => a.bucketFineCount(n, a.YEAR_REVIEW_MEMORY_EDGES);
+        expect(mem(20)).toBe('1-20');
+        expect(mem(21)).toBe('21-50');
+        expect(mem(5001)).toBe('5000+');
+        const small = (n: number) => a.bucketFineCount(n, a.YEAR_REVIEW_SMALL_EDGES);
+        expect(small(1)).toBe('1');
+        expect(small(2)).toBe('2');
+        expect(small(3)).toBe('3-5');
+    });
+
+    it('行数数不出来时细档缺席，不填 0', async () => {
+        installFakeDom({ withUmami: true });
+        const a = await loadModule(true);
+        a.trackDataScaleOnce({ ...SCALE, yearReview: { ...SCALE.yearReview, totalMessages: null, calls: null } });
+        expect(tracked[0][1]).not.toHaveProperty('总消息条数');
+        expect(tracked[0][1]).not.toHaveProperty('通话次数');
+        expect(tracked[0][1]).toHaveProperty('日记篇数', '1');
     });
 
     it('持久化许可只报「已获得 / 未获得」两个写死的值', async () => {

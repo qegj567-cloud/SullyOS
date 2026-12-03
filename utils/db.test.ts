@@ -161,3 +161,20 @@ it('upgrades v71 delivery metadata into the index without changing stored record
   expect(await DB.getMessagesByCharId('legacy-delivery',true)).toEqual([original]);
   expect(await DB.getAsset('wallpaper')).toBe('kept-image');
 });
+
+// 使用统计的规模档位靠这个数群聊、见面和通话：数错了会悄悄把全体分布带歪。
+it('countMessagesByIndex 只数索引里的消息：群消息看 groupId，见面和通话看 [角色, 来源]', async () => {
+  const charId = 'count-by-index';
+  const base = { charId, role: 'assistant' as const, type: 'text' as const, content: 'x' };
+  const groupsBefore = await DB.countMessagesByIndex('groupId');
+  await DB.saveMessage(base);
+  await DB.saveMessage({ ...base, groupId: 'g1' });
+  await DB.saveMessage({ ...base, metadata: { source: 'date' } });
+  await DB.saveMessage({ ...base, metadata: { source: 'date' } });
+  await DB.saveMessage({ ...base, metadata: { source: 'call-end-popup' } });
+
+  expect(await DB.countMessagesByIndex('groupId') - groupsBefore).toBe(1);
+  expect(await DB.countMessagesByIndex('charId_source', [charId, 'date'])).toBe(2);
+  expect(await DB.countMessagesByIndex('charId_source', [charId, 'call-end-popup'])).toBe(1);
+  expect(await DB.countMessagesByIndex('charId_source', ['someone-else', 'date'])).toBe(0);
+});

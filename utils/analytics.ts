@@ -479,7 +479,7 @@ const SNAPSHOT_SLOTS = ['data-scale', 'appearance', 'char-settings', 'features',
 export type SnapshotSlot = (typeof SNAPSHOT_SLOTS)[number];
 
 /**
- * 五组快照随机选一组：数据规模最多 8、外观 36、角色设置 36、功能 33、SAR 10 个属性。
+ * 五组快照随机选一组：数据规模最多 20、外观 36、角色设置 36、功能 33、SAR 10 个属性。
  * 每次平均约 24 行，避免加宽已有功能事件；未选中的组也不读取数据。
  * 轮转与上报标记只留在内存，不在用户设备保存统计账本。样本量足够时各组均匀出现；
  * 跨组关联仍需要同一 session 多次冷启动，不把多组重新合成一条事件。
@@ -526,6 +526,68 @@ export function bucketMessageCount(count: number): string {
   if (count <= 2000) return '501-2000';
   if (count <= 10000) return '2001-10000';
   return '10000+';
+}
+
+/**
+ * 年终报告排名用的细档边界，都按 1-2-5 的步子切，只是范围不同：
+ * 消息类从 100 到 50 万，记忆类从 20 到 5000，其余小计数从 1 到 5000。
+ * 报告在本机拿这几张边界表对照全体分布做插值，所以导出。
+ * 这组细档只为攒 2026 年 12 月的分布，取完数后连同 YearReviewCounts 和「数据规模」里的细档属性一起删。
+ */
+export const YEAR_REVIEW_MESSAGE_EDGES = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000] as const;
+export const YEAR_REVIEW_MEMORY_EDGES = [20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
+export const YEAR_REVIEW_SMALL_EDGES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
+
+/**
+ * 按给定的上边界切档：「下界-上界」（上下界相同时只写一个数），超过最后一个边界归进「N+」。
+ * 边界表写死，取值仍是有限的固定枚举。
+ */
+export function bucketFineCount(count: number, edges: readonly number[]): string {
+  if (count <= 0) return '0';
+  let lower = 1;
+  for (const edge of edges) {
+    if (count <= edge) return lower === edge ? `${edge}` : `${lower}-${edge}`;
+    lower = edge + 1;
+  }
+  return `${edges[edges.length - 1]}+`;
+}
+
+/** 年终报告排名要的几个行数。全部是 count() 数出来的，数不出来记 null，上报时那一项缺席。 */
+export interface YearReviewCounts {
+  totalMessages: number | null;
+  groupMessages: number | null;
+  dateMessages: number | null;
+  calls: number | null;
+  palaceMemories: number | null;
+  diaries: number | null;
+  galleryImages: number | null;
+  emojis: number | null;
+  bankTransactions: number | null;
+  songs: number | null;
+}
+
+/** 把行数换成细档属性。数不出来的不填 0：假的 0 会把分布的低位垫高。 */
+function yearReviewProps(params: { characterCount: number; memoryCount: number; yearReview: YearReviewCounts }): Record<string, string> {
+  const y = params.yearReview;
+  const rows: [string, number | null, readonly number[]][] = [
+    ['总消息条数', y.totalMessages, YEAR_REVIEW_MESSAGE_EDGES],
+    ['群聊消息条数', y.groupMessages, YEAR_REVIEW_MESSAGE_EDGES],
+    ['见面消息条数', y.dateMessages, YEAR_REVIEW_MESSAGE_EDGES],
+    ['记忆条数细档', params.memoryCount, YEAR_REVIEW_MEMORY_EDGES],
+    ['记忆宫殿条数', y.palaceMemories, YEAR_REVIEW_MEMORY_EDGES],
+    ['角色数细档', params.characterCount, YEAR_REVIEW_SMALL_EDGES],
+    ['通话次数', y.calls, YEAR_REVIEW_SMALL_EDGES],
+    ['日记篇数', y.diaries, YEAR_REVIEW_SMALL_EDGES],
+    ['相册张数', y.galleryImages, YEAR_REVIEW_SMALL_EDGES],
+    ['表情包数', y.emojis, YEAR_REVIEW_SMALL_EDGES],
+    ['记账笔数', y.bankTransactions, YEAR_REVIEW_SMALL_EDGES],
+    ['写歌数', y.songs, YEAR_REVIEW_SMALL_EDGES],
+  ];
+  const props: Record<string, string> = {};
+  for (const [label, count, edges] of rows) {
+    if (count !== null) props[label] = bucketFineCount(count, edges);
+  }
+  return props;
 }
 
 /**
@@ -588,6 +650,7 @@ export function trackDataScaleOnce(params: {
   memoryCount: number;
   maxMemoryCount: number;
   maxMessageCount: number;
+  yearReview: YearReviewCounts;
   storageBytes: number | null;
   storageQuotaBytes: number | null;
   persistedStorage: boolean | null;
@@ -601,6 +664,8 @@ export function trackDataScaleOnce(params: {
     记忆条数: bucketMemoryCount(params.memoryCount),
     单角色最大记忆条数: bucketMemoryCount(params.maxMemoryCount),
     单角色最大聊天条数: bucketMessageCount(params.maxMessageCount),
+    // 年终报告排名用的细档，取完 2026 年 12 月的分布后删。
+    ...yearReviewProps(params),
     // 浏览器不给配额信息时（Safari 部分版本、隐私模式）这一项直接缺席，不猜、不填 0。
     ...(params.storageBytes === null ? {} : { 本地存储占用: bucketStorageBytes(params.storageBytes) }),
     // 占了配额的百分之多少。配额读不到、或者浏览器回了个 0（隐私模式下有这种），
