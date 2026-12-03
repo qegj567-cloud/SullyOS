@@ -66,7 +66,7 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
           style={{ backgroundColor: tileColor, borderRadius: '34%' }}
         >
           {packageIconUrl
-            ? <img src={packageIconUrl} alt="" className="w-full h-full object-cover" />
+            ? <img src={packageIconUrl} alt="" className="w-full h-full object-cover pointer-events-none" />
             : (
               <div className="w-[78%] h-[78%] relative" style={initial ? { color: '#FFF8E7' } : undefined}>
                 {initial ?? getAcnhIcon(app.id)}
@@ -111,12 +111,13 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
         } : undefined}
       >
 
+        {/* 图标里的图都不接触摸：手指按到的是外面的按钮，长按才会进整理模式，而不是弹出系统的图片菜单。 */}
         {packageIconUrl ? (
-            <img src={packageIconUrl} className="w-full h-full object-cover rounded-[1.2rem]" alt={app.name} loading="lazy" />
+            <img src={packageIconUrl} className="w-full h-full object-cover rounded-[1.2rem] pointer-events-none" alt={app.name} loading="lazy" />
         ) : customIconUrl ? (
             <img
               src={customIconUrl}
-              className={`w-full h-full ${preserveCustomOutline ? 'object-contain' : 'object-cover rounded-[1.2rem]'}`}
+              className={`pointer-events-none w-full h-full ${preserveCustomOutline ? 'object-contain' : 'object-cover rounded-[1.2rem]'}`}
               alt={app.name}
               loading="lazy"
             />
