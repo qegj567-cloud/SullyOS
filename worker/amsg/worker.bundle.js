@@ -1832,11 +1832,12 @@ function buildCloudGenResult(args) {
 // utils/amsgChatBlobs.ts
 var CHAT_BLOB_NAMESPACE = "amsg:chat-blob";
 var CHAT_BLOB_TTL_DAYS = 7;
+var CHAT_BLOB_POOL_STORED_BYTES = 250 * 1024 * 1024;
 var CHAT_BLOB_TOUCH_OLDER_THAN_MS = 24 * 60 * 60 * 1e3;
 var CHAT_BLOB_MIN_BYTES = 8 * 1024;
-var CHAT_BLOB_MAX_BYTES = 4 * 1024 * 1024;
-var CHAT_ASSEMBLED_BUDGET_BYTES = 12 * 1024 * 1024;
-var TOKEN_RE = /^amsgblob:([0-9a-f]{64})$/;
+var CHAT_BLOB_PART_BYTES = 2 * 1024 * 1024;
+var CHAT_ASSEMBLED_BUDGET_BYTES = 16 * 1024 * 1024;
+var TOKEN_RE = /^amsgblob:([0-9a-f]{64}(?:,[0-9a-f]{64})*)$/;
 var CHAT_BLOB_KEY_RE = /^[0-9a-f]{64}$/;
 var encoder = new TextEncoder();
 var mapLeaves = (value, visit) => {
@@ -1853,7 +1854,7 @@ var collectChatBlobKeys = (messages) => {
   for (const message of messages) {
     mapNonTextLeaves(message.content, (leaf) => {
       const match = TOKEN_RE.exec(leaf);
-      if (match) keys.add(match[1]);
+      if (match) match[1].split(",").forEach((key) => keys.add(key));
       return leaf;
     });
   }
@@ -1864,9 +1865,11 @@ var inlineChatBlobs = (messages, lookup) => messages.map((message) => ({
   content: mapNonTextLeaves(message.content, (leaf) => {
     const match = TOKEN_RE.exec(leaf);
     if (!match) return leaf;
-    const value = lookup.get(match[1]);
-    if (value === void 0) throw new Error(`\u804A\u5929\u56FE\u7247\u7F3A\u5931\uFF1A${match[1]}`);
-    return value;
+    return match[1].split(",").map((key) => {
+      const value = lookup.get(key);
+      if (value === void 0) throw new Error(`\u804A\u5929\u56FE\u7247\u7F3A\u5931\uFF1A${key}`);
+      return value;
+    }).join("");
   })
 }));
 
@@ -2003,7 +2006,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.8_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -3307,7 +3310,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.8_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-H7K32GWW.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -4499,7 +4502,82 @@ function planClientStateCleanup(ttl, now) {
   }
   return targets;
 }
-async function writeClientStateEntries({ db, userId, userKey, entries, now }) {
+var warnedInvalidQuota = /* @__PURE__ */ new Set();
+var warnedQuotaUnsupported = false;
+function planClientStateQuota(quota) {
+  const limits = /* @__PURE__ */ new Map();
+  if (!quota || typeof quota !== "object" || Array.isArray(quota)) return limits;
+  for (const [namespace, rule] of Object.entries(quota)) {
+    const max = rule && typeof rule === "object" ? rule.maxStoredBytes : void 0;
+    if (!Number.isSafeInteger(max) || max <= 0) {
+      if (!warnedInvalidQuota.has(namespace)) {
+        warnedInvalidQuota.add(namespace);
+        console.warn(
+          `[amsg-server] clientStateQuota['${namespace}'].maxStoredBytes \u4E0D\u662F\u6B63\u6574\u6570\uFF08\u6536\u5230 ${JSON.stringify(max)}\uFF09\uFF0C\u8FD9\u4E2A\u547D\u540D\u7A7A\u95F4\u4E0D\u9650\u91CF`
+        );
+      }
+      continue;
+    }
+    limits.set(namespace, max);
+  }
+  return limits;
+}
+var ENCRYPTED_ROW_OVERHEAD = 66;
+function storedStateBytes(value) {
+  const bytes = stateValueBytes(value);
+  if (bytes <= STATE_CHUNK_SLICE_BYTES) return 2 * bytes + ENCRYPTED_ROW_OVERHEAD;
+  const sliceCount = splitStateValue(value).length;
+  return buildChunkedRootValue(sliceCount).length + 2 * bytes + sliceCount * ENCRYPTED_ROW_OVERHEAD;
+}
+function findOversizeQuotaNamespaces(entries, limits) {
+  const totals = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    if (typeof entry.value !== "string" || !limits.has(entry.namespace)) continue;
+    totals.set(entry.namespace, (totals.get(entry.namespace) || 0) + storedStateBytes(entry.value));
+  }
+  const oversize = /* @__PURE__ */ new Map();
+  for (const [namespace, storedBytes] of totals) {
+    const maxStoredBytes = limits.get(namespace);
+    if (storedBytes > maxStoredBytes) oversize.set(namespace, { storedBytes, maxStoredBytes });
+  }
+  return oversize;
+}
+async function enforceClientStateQuota({ db, userId, limits, protectedKeys }) {
+  if (protectedKeys.size === 0) return 0;
+  if (typeof db.getClientStateUsage !== "function" || typeof db.evictClientState !== "function") {
+    if (!warnedQuotaUnsupported) {
+      warnedQuotaUnsupported = true;
+      console.warn("[amsg-server] \u914D\u4E86 clientStateQuota\uFF0C\u4F46\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u6309\u914D\u989D\u6DD8\u6C70\uFF0C\u914D\u989D\u4E0D\u751F\u6548");
+    }
+    return 0;
+  }
+  const namespaces = [...protectedKeys.keys()];
+  const usage = await db.getClientStateUsage(userId, namespaces.map((namespace) => ({
+    namespace,
+    chunkNamespace: chunkNamespaceFor(namespace)
+  })));
+  const victims = [];
+  namespaces.forEach((namespace, i) => {
+    const own = protectedKeys.get(namespace);
+    const roots = usage[i] || [];
+    let total = roots.reduce((sum, root) => sum + root.storedBytes, 0);
+    for (const root of roots) {
+      if (total <= limits.get(namespace)) break;
+      if (own.has(root.key)) continue;
+      victims.push({
+        namespace,
+        key: root.key,
+        updatedAt: root.updatedAt,
+        chunkNamespace: chunkNamespaceFor(namespace),
+        chunkKeyPrefix: chunkKeyPrefixFor(root.key)
+      });
+      total -= root.storedBytes;
+    }
+  });
+  if (victims.length === 0) return 0;
+  return db.evictClientState(userId, victims);
+}
+async function writeClientStateEntries({ db, userId, userKey, entries, now, quota }) {
   const nowFn = typeof now === "function" ? now : Date.now;
   const at = nowFn();
   const physicalRows = [];
@@ -4598,7 +4676,27 @@ async function writeClientStateEntries({ db, userId, userKey, entries, now }) {
       deleted++;
     }
   }
-  return { upserted, skipped, deleted, skippedEntries, ...unknown > 0 ? { unknown } : {} };
+  const limits = planClientStateQuota(quota);
+  const protectedKeys = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    if (entry.value === null || !limits.has(entry.namespace)) continue;
+    if (!protectedKeys.has(entry.namespace)) protectedKeys.set(entry.namespace, /* @__PURE__ */ new Set());
+    protectedKeys.get(entry.namespace).add(entry.key);
+  }
+  let evicted = 0;
+  try {
+    evicted = await enforceClientStateQuota({ db, userId, limits, protectedKeys });
+  } catch (error) {
+    console.warn("[amsg-server] clientStateQuota \u6DD8\u6C70\u5931\u8D25\uFF08\u5199\u5165\u5DF2\u5B8C\u6210\uFF09:", error && error.message);
+  }
+  return {
+    upserted,
+    skipped,
+    deleted,
+    skippedEntries,
+    ...unknown > 0 ? { unknown } : {},
+    ...evicted > 0 ? { evicted } : {}
+  };
 }
 async function queryClientStatePresence({ db, userId, namespace, keys, touchBefore, now }) {
   const roots = await db.getClientStateStamps(userId, namespace, { keys });
@@ -4635,7 +4733,7 @@ async function queryClientStatePresence({ db, userId, namespace, keys, touchBefo
   }
   return { present, missing };
 }
-function createStateAccessors({ db, userId, userKey, maxStateValueBytes, now }) {
+function createStateAccessors({ db, userId, userKey, maxStateValueBytes, clientStateQuota, now }) {
   const nowFn = typeof now === "function" ? now : Date.now;
   const valueCeiling = Number.isInteger(maxStateValueBytes) && maxStateValueBytes > 0 ? maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
   const invalidKey = (key) => typeof key !== "string" || !key.trim() || key.length > MAX_KEY_CHARS || INTERNAL_STATE_CHAR_RE.test(key);
@@ -4738,7 +4836,14 @@ function createStateAccessors({ db, userId, userKey, maxStateValueBytes, now }) 
         ...entry.version !== void 0 ? { version: entry.version } : {}
       };
     });
-    return writeClientStateEntries({ db, userId, userKey, entries: normalized, now: nowFn });
+    const over = findOversizeQuotaNamespaces(normalized, planClientStateQuota(clientStateQuota)).get(namespace);
+    if (over) {
+      throw Object.assign(
+        new RangeError(`writeState: \u5199\u8FDB ${namespace} \u7684\u5185\u5BB9\u5B58\u50A8\u540E\u7EA6 ${over.storedBytes} \u5B57\u8282\uFF0C\u8D85\u8FC7\u5B83\u7684\u914D\u989D ${over.maxStoredBytes} \u5B57\u8282`),
+        { code: "STATE_QUOTA_EXCEEDED", ...over }
+      );
+    }
+    return writeClientStateEntries({ db, userId, userKey, entries: normalized, now: nowFn, quota: clientStateQuota });
   };
   return { readState, writeState };
 }
@@ -5209,6 +5314,7 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     userId: task.user_id,
     userKey,
     maxStateValueBytes: ctx.maxStateValueBytes,
+    clientStateQuota: ctx.clientStateQuota,
     now: nowFn
   });
   const writeState = async (namespace, entries) => {
@@ -7199,7 +7305,8 @@ async function deliverTasks(ctx, tasks, fixedLeaseToken = null) {
           db: guardedDb,
           userId: task.user_id,
           userKey,
-          maxStateValueBytes: ctx.maxStateValueBytes
+          maxStateValueBytes: ctx.maxStateValueBytes,
+          clientStateQuota: ctx.clientStateQuota
         });
         const { emitResult } = createResultEmitter({
           db: guardedDb,
@@ -9914,6 +10021,91 @@ var D1Adapter = class {
     return rootIndexes.map((i) => (results[i].meta.changes || 0) > 0);
   }
   /**
+   * 几个命名空间各自的逻辑条目占了多少存储字节（`clientStateQuota` 守配额用）。
+   *
+   * 每个根行回 key、updated_at 和 stored_bytes = 根行 value 的字节数 + 它名下切片行
+   * value 的字节数合计，按 updated_at、key 升序（淘汰顺序）。不取 value 本体。
+   *
+   * 口径用 `octet_length(value)`：SQLite 文档写明参数是表的列时它不读内容，只看记录
+   * 头里登记的长度（3.43 起有；workerd 的函数白名单里有它）。`length()` 对 TEXT 要把
+   * 整段内容读出来数字符，`length(CAST(value AS BLOB))` 也要读内容；几百 MB 的命名空
+   * 间每次 PUT 读一遍等于把 value 全扫一次。本地实测 600 条 × 400KB：octet_length
+   * 不到 1ms，length 约 80ms。
+   *
+   * 读到的行数 = 根行数 + 切片行数（根行走 (namespace, updated_at) 索引，切片走主键
+   * 范围），和存储字节数无关。没有根行的孤儿切片不计——它们挂不到任何条目上，淘汰
+   * 也删不到。全部语句一次 batch()，算一次 D1 查询。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, chunkNamespace: string }>} targets
+   * @returns {Promise<Array<Array<{ key: string, updatedAt: number, storedBytes: number }>>>} 与 targets 一一对应
+   */
+  async getClientStateUsage(userId, targets) {
+    if (!Array.isArray(targets) || targets.length === 0) return [];
+    const SQL = `SELECT r.key AS key, r.updated_at AS updated_at,
+         octet_length(r.value) + COALESCE((
+           SELECT SUM(octet_length(c.value)) FROM client_state c
+           WHERE c.user_id = r.user_id AND c.namespace = ?
+             AND c.key >= r.key || char(31) AND c.key < r.key || char(32)
+         ), 0) AS stored_bytes
+       FROM client_state r
+       WHERE r.user_id = ? AND r.namespace = ?
+       ORDER BY r.updated_at ASC, r.key ASC`;
+    const statements = targets.map((t) => this._db.prepare(SQL).bind(t.chunkNamespace, userId, t.namespace));
+    let results;
+    if (statements.length === 1) {
+      results = [await statements[0].all()];
+    } else if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.all());
+    }
+    return results.map((res) => (res.results || []).map((row) => ({
+      key: row.key,
+      updatedAt: Number(row.updated_at),
+      storedBytes: Number(row.stored_bytes || 0)
+    })));
+  }
+  /**
+   * 为守配额整条淘汰几个逻辑条目，一次 batch()（D1 的 batch 是事务），不会删出半截。
+   *
+   * 每个 victim 两条语句：根行按 key 删，带「updated_at 仍等于 victim.updatedAt」——
+   * 查完用量到这里之间被重写或续期过的条目不删；切片行按 key 前缀删，带
+   * `changes() > 0`，紧挨着的根行删掉了才删（那时这个前缀下的切片不是它的就是孤儿）。
+   * 删除触发器同步清掉云端归属元数据，和其他删除路径一样。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, key: string, updatedAt: number, chunkNamespace: string, chunkKeyPrefix: string }>} victims
+   * @returns {Promise<number>} 删掉的根行数（= 淘汰的逻辑条目数）
+   */
+  async evictClientState(userId, victims) {
+    if (!Array.isArray(victims) || victims.length === 0) return 0;
+    const ROOT_SQL = `DELETE FROM client_state
+       WHERE user_id = ? AND namespace = ? AND key = ? AND updated_at = ?`;
+    const CHUNKS_SQL = `DELETE FROM client_state
+       WHERE user_id = ? AND namespace = ? AND key >= ? AND key < ?
+         AND changes() > 0`;
+    const statements = [];
+    for (const v of victims) {
+      statements.push(this._db.prepare(ROOT_SQL).bind(userId, v.namespace, v.key, v.updatedAt));
+      statements.push(this._db.prepare(CHUNKS_SQL).bind(
+        userId,
+        v.chunkNamespace,
+        v.chunkKeyPrefix,
+        prefixRangeEnd(v.chunkKeyPrefix)
+      ));
+    }
+    let results;
+    if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.run());
+    }
+    return results.filter((_, i) => i % 2 === 0).reduce((n, res) => n + ((res.meta.changes || 0) > 0 ? 1 : 0), 0);
+  }
+  /**
    * 例行清理：把指定命名空间下太久没更新的条目删掉（run-tick 每跳顺手调，
    * 附件默认保留 30 天，宿主 `clientStateTtl` 可覆盖或配置其他命名空间）。
    *
@@ -10637,7 +10829,7 @@ function createClientStateHandler(ctx) {
       return err3(400, "TOO_MANY_STATE_ENTRIES", `\u5355\u6B21\u6700\u591A ${MAX_STATE_ENTRIES_PER_REQUEST} \u6761`, { count: entries.length });
     }
     const maxValueBytes = Number.isInteger(ctx.maxStateValueBytes) && ctx.maxStateValueBytes > 0 ? ctx.maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
-    const accepted = [];
+    const valid = [];
     const rejected = [];
     for (let i = 0; i < entries.length; i++) {
       const rejection = validateEntry(entries[i], i, maxValueBytes);
@@ -10646,16 +10838,41 @@ function createClientStateHandler(ctx) {
       } else {
         const entry = entries[i];
         const guard = entry.version ?? entry.builtAt;
-        accepted.push(guard !== void 0 ? { ...entry, version: guard } : entry);
+        valid.push({ index: i, entry: guard !== void 0 ? { ...entry, version: guard } : entry });
       }
     }
+    const quotaLimits = planClientStateQuota(ctx.clientStateQuota);
+    const oversize = findOversizeQuotaNamespaces(valid.map((item) => item.entry), quotaLimits);
+    const accepted = [];
+    for (const { index, entry } of valid) {
+      const over = typeof entry.value === "string" ? oversize.get(entry.namespace) : void 0;
+      if (over) {
+        rejected.push(rejectEntry(
+          entry,
+          index,
+          "STATE_QUOTA_EXCEEDED",
+          `entries[${index}]\uFF1A\u8FD9\u6279\u5199\u8FDB\u547D\u540D\u7A7A\u95F4 ${entry.namespace} \u7684\u5185\u5BB9\u5408\u8BA1\u8D85\u8FC7\u5B83\u7684\u5B58\u50A8\u914D\u989D`,
+          over
+        ));
+      } else {
+        accepted.push(entry);
+      }
+    }
+    rejected.sort((a, b) => a.index - b.index);
     if (typeof db.upsertClientState !== "function") {
       return err3(501, "CLIENT_STATE_NOT_SUPPORTED", "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301 client_state");
     }
-    const { upserted, skipped, deleted, skippedEntries, unknown } = await writeClientStateEntries({ db, userId, userKey, entries: accepted });
+    const { upserted, skipped, deleted, evicted, skippedEntries, unknown } = await writeClientStateEntries({
+      db,
+      userId,
+      userKey,
+      entries: accepted,
+      quota: ctx.clientStateQuota
+    });
     const data = { upserted, skipped };
     if (unknown > 0) data.unknown = unknown;
     if (deleted > 0) data.deleted = deleted;
+    if (evicted > 0) data.evicted = evicted;
     if (skippedEntries.length > 0) data.skippedEntries = skippedEntries;
     if (rejected.length > 0) data.rejected = rejected;
     return { status: 200, body: { success: true, data } };
@@ -10802,7 +11019,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.0.0-next.8" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0-next.9" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -10898,6 +11115,9 @@ var SERVER_FEATURES = Object.freeze([
   "client-state-delete-namespace",
   // POST /client-state/presence：一批 key 在不在（不读 value、不解密），可选给够旧的续期。
   "client-state-presence",
+  // config 的 clientStateQuota：按命名空间限制存储字节，PUT 写完超限就淘汰最久没用
+  // 的条目（data.evicted）；这批自己就超限的写入以 STATE_QUOTA_EXCEEDED 拒掉。
+  "client-state-quota",
   // hook 的 readState(ns, { keys })：一次读多个 key，库里查询次数是常数（根行一次、切片一次）。
   "read-state-keys",
   // DELETE /llm-credentials 认 credIdPrefix：按 cred_id 前缀删（`char:<charId>/`
@@ -12234,6 +12454,9 @@ function createSingleUserServer(config) {
     maxToolIterations: config.maxToolIterations,
     totalTimeoutMs: config.totalTimeoutMs,
     maxStateValueBytes: config.maxStateValueBytes,
+    // client_state 按命名空间的存储配额（PUT 与 hook 的 writeState 共用，见
+    // lib/client-state-store.js 的 enforceClientStateQuota）。
+    clientStateQuota: config.clientStateQuota,
     // 推送发出（或发挂）之后的 hook（见 lib/agentic-fire.js 的 notifyAfterSend）。
     onAfterSend: config.onAfterSend,
     // 一次 fire 收尾的 hook，什么结局都会调一次（见 lib/agentic-fire.js 的
@@ -12480,6 +12703,8 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
       totalTimeoutMs: cfg.totalTimeoutMs,
       // hook 的 ctx.writeState() 用它判断单条 value 的上限，和 PUT /client-state 同一个配置。
       maxStateValueBytes: cfg.maxStateValueBytes,
+      // hook 的 ctx.writeState() 守的命名空间存储配额，和 PUT /client-state 同一个配置。
+      clientStateQuota: cfg.clientStateQuota,
       // hook 的 ctx.scheduleTask() 单次 fire 建任务的条数上限（默认 2）。
       maxScheduledTasksPerFire: cfg.maxScheduledTasksPerFire,
       // 任务错过触发时刻太久（> 60 分钟）不再补发时的回执 hook：
@@ -22499,8 +22724,12 @@ var amsgHooks = {
     let instantChatMessages = pack.chat?.messages ?? [];
     const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
     if (chatBlobKeys.length > 0) {
-      const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys });
-      const blobs = new Map(blobRows.filter((row) => typeof row.value === "string").map((row) => [row.key, row.value]));
+      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
+      const blobs = /* @__PURE__ */ new Map();
+      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
+        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
+        for (const row of blobRows) if (typeof row.value === "string") blobs.set(row.key, row.value);
+      }
       const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
       if (missingBlobs.length > 0) {
         throw fail3("\u8FD9\u4E00\u8F6E\u5E26\u7684\u56FE\u7247\u5728\u4E91\u7AEF\u5DF2\u7ECF\u4E0D\u5B58\u5728\u4E86\uFF08\u8D85\u8FC7\u4FDD\u7559\u671F\u88AB\u6E05\u7406\uFF09\uFF0C\u91CD\u53D1\u4E00\u6B21\u5373\u53EF", { missingBlobs: missingBlobs.length });
@@ -23423,6 +23652,11 @@ var buildWorkerConfig = (env) => {
       [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
       [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
       [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS
+    },
+    // 聊天图片的总量上限：保留期按时间清，这一条按空间兜底，库不会被图片写满。写入图片后超了
+    // 就从最久没被引用的开始清（判据同样是 updated_at），被清的图下次用到时前端会补传。
+    clientStateQuota: {
+      [CHAT_BLOB_NAMESPACE]: { maxStoredBytes: CHAT_BLOB_POOL_STORED_BYTES }
     },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +

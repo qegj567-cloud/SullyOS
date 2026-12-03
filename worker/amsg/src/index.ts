@@ -98,7 +98,7 @@ import {
   packStateValue,
   type AmsgFirePack,
 } from '../../../utils/amsgFirePack';
-import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_TTL_DAYS, collectChatBlobKeys, inlineChatBlobs } from '../../../utils/amsgChatBlobs';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_POOL_STORED_BYTES, CHAT_BLOB_TTL_DAYS, collectChatBlobKeys, inlineChatBlobs } from '../../../utils/amsgChatBlobs';
 import {
   AMSG_DAILY_SENDS_KEY,
   AMSG_LIMITS_KEY,
@@ -337,8 +337,8 @@ interface FireCtx {
     credId: string,
   ) => Promise<{ apiUrl: string; apiKey: string; primaryModel: string } | null>;
   /**
-   * `keys`：一次取回一组 key（只返回存在的那些），查询次数是常数。到点读聊天图片用它——
-   * 免费套餐每次调用最多 50 次 D1 查询，逐张 `key` 读十几张就会撞上限。
+   * `keys`：一次取回一组 key（只返回存在的那些），查询次数是常数。到点读聊天图片用它（分批，
+   * 见 onBeforeFire）——免费套餐每次调用最多 50 次 D1 查询，逐段 `key` 读十几段就会撞上限。
    */
   readState: (namespace: string, options?: { key?: string; keys?: string[] }) => Promise<Array<{ key: string; value: string }>>;
   /** 与每轮 sessionCtx 上那个是同一套写口（到点跳过时用它留一句原因）。 */
@@ -2226,14 +2226,23 @@ export const amsgHooks = {
       throw fail('即时对话任务的 fire_pack 里没有 chat 段（云端状态没跟上）');
     }
 
-    // 即时对话的图片按哈希另存（docs/amsg2-chat-blobs.md），这里一次读回、填进本次发给模型的
+    // 即时对话的图片按哈希分段另存（docs/amsg2-chat-blobs.md），这里读回、填进本次发给模型的
     // 那串消息。填好的只放在这个局部变量里：pack 要挂进 stash，自排任务另存的输入、回写的共享
     // fire_pack 都从 pack 出，那几处必须保持令牌形态，不能把几 MB 的图写回云端。
     let instantChatMessages = pack.chat?.messages ?? [];
     const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
     if (chatBlobKeys.length > 0) {
-      const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys });
-      const blobs = new Map(blobRows.filter((row) => typeof row.value === 'string').map((row) => [row.key, row.value]));
+      // 分批读：D1 单次查询结果最多 50 MB，库里是十六进制密文（约为原文两倍），整轮 16 MiB 一次读
+      // 会贴着上限。一批 max(4, ceil(n/8)) 段，最多 8 次调用；2 MiB 一段时一批 4 段约 8 MiB 原文、
+      // 17 MB 密文（段数多到单批变大时，单批也大不过整轮的 16 MiB，约 34 MB 密文）。上游一次
+      // readState({ keys }) 只查两次 D1：根行一次、分块切片一次，各自的多条语句都放进同一次
+      // batch()、按一次计。最坏 8 × 2 = 16 次，离免费套餐每次调用 50 次的上限还远。
+      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
+      const blobs = new Map<string, string>();
+      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
+        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
+        for (const row of blobRows) if (typeof row.value === 'string') blobs.set(row.key, row.value);
+      }
       const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
       if (missingBlobs.length > 0) {
         throw fail('这一轮带的图片在云端已经不存在了（超过保留期被清理），重发一次即可', { missingBlobs: missingBlobs.length });
@@ -3531,6 +3540,11 @@ export const buildWorkerConfig = (env: Env) => {
       [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
       [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
       [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS,
+    },
+    // 聊天图片的总量上限：保留期按时间清，这一条按空间兜底，库不会被图片写满。写入图片后超了
+    // 就从最久没被引用的开始清（判据同样是 updated_at），被清的图下次用到时前端会补传。
+    clientStateQuota: {
+      [CHAT_BLOB_NAMESPACE]: { maxStoredBytes: CHAT_BLOB_POOL_STORED_BYTES },
     },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
