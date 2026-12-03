@@ -3,7 +3,7 @@
  */
 
 /** 当前《用户协议》《隐私政策》的版本。只随确认记录存下来，版本变了不会要求重新确认。 */
-export const LEGAL_VERSION = '2026-12-01';
+export const LEGAL_VERSION = '2026-12-03';
 
 /**
  * 确认记录。`sullyos_notice_` 前缀让它各用户空间共用；它描述的是这台设备，
