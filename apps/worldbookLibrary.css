@@ -17,15 +17,9 @@
 .wb-title { margin: 0; font-size: clamp(1.65rem, 5vw, 2.15rem); line-height: 1.25; font-weight: 700; }
 .wb-empty { padding-block: clamp(2rem, 8vh, 5rem) 2.25rem; }
 .wb-empty > svg { color: var(--wb-cover); margin-bottom: 1.25rem; }
-.wb-empty > p { margin-top: .65rem; font-size: .9375rem; line-height: 1.75; color: var(--wb-muted); }
+.wb-empty > p, .wb-count { margin-top: .65rem; font-size: .9375rem; line-height: 1.75; color: var(--wb-muted); }
 .wb-empty > p { max-width: 28rem; text-wrap: pretty; }
-.wb-intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding-block: 1rem .5rem; }
-.wb-intro .wb-title { font-size: 1rem; font-weight: 600; }
-.wb-count { font-size: .8125rem; color: var(--wb-muted); }
-.wb-intro .wb-actions { flex-basis: 100%; margin-top: 0; gap: 1rem; }
-.wb-intro .wb-action { padding: 0; border: 0; background: transparent; border-radius: .25rem; font-size: .875rem; font-weight: 500; color: var(--wb-muted); }
-.wb-intro .wb-primary { color: var(--wb-ink); }
-.wb-intro .wb-primary svg { color: var(--wb-cover); }
+.wb-intro { padding-block: 1.75rem 1.25rem; }
 .wb-actions, .wb-tools, .wb-group-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .wb-actions { gap: .75rem; margin-top: 1.25rem; }
 .wb-action, .wb-tool {

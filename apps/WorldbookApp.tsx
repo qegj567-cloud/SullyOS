@@ -1078,7 +1078,7 @@ const WorldbookApp: React.FC = () => {
                 {hasBooks ? (
                     <div className="wb-intro">
                         <h2 className="wb-title">我的书库</h2>
-                        <p className="wb-count">{catalog.packages.length} 本 · {worldbooks.length} 条词条</p>
+                        <p className="wb-count">{catalog.packages.length} 本世界书 · {worldbooks.length} 条词条</p>
                         {libraryActions}
                     </div>
                 ) : (
