@@ -674,8 +674,10 @@ const WORLDBOOK_ROLLS_MIN_BUNDLE = '2026-11-23';
 /**
  * Worker 认即时对话图片外置（state 里的 chatBlobKeys、受理时查缺、到点填回）的最低 bundle 版本。
  * 这是图片外置唯一的版本歪斜处理：不够就整条走老路（图片内联、2 MiB），别处不再判。
+ * 门槛是第一版认「大图切段、令牌带多个哈希」的 bundle：发给不认多段令牌的 Worker，令牌会被
+ * 原样交给模型。
  */
-const CHAT_BLOBS_MIN_BUNDLE = '2026-12-03';
+const CHAT_BLOBS_MIN_BUNDLE = '2026-12-03.3';
 
 /**
  * 那台 Worker 的 bundle 是不是至少 minBundle。版本读 /config-check 体检记下的那份
