@@ -6,6 +6,7 @@ import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
 import { AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY } from '../utils/novemberNotices';
 import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
+import { GameNightUpdatePopup, GAME_NIGHT_UPDATE_KEY } from './os/GameNightUpdatePopup';
 import { trackEvent } from '../utils/analytics';
 import { packageHas } from '../utils/iosPackage';
 
@@ -80,6 +81,11 @@ const AmsgRecentUpdateAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onEx
     }} />;
 };
 
+const GameNightAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
+    const { openApp } = useOS();
+    return <GameNightUpdatePopup onDone={onDone} onVisit={() => { openApp(AppID.GroupChat); onExit(); }} />;
+};
+
 const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     const { openApp } = useOS();
     return <SullySupportNotice onDone={onExit} onDonate={() => {
@@ -93,6 +99,7 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 const UPDATE_QUEUE = [
     // 本月感谢信在本轮启动公告里先送达，收件后其余公告留到下次。
     ...(packageHas('tipping') ? [{ key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> }] : []),
+    { key: GAME_NIGHT_UPDATE_KEY, render: (props: UpdatePopupProps) => <GameNightAnnouncement {...props} /> },
     { key: HELP_STICKERS_UPDATE_KEY, render: (props: UpdatePopupProps) => <HelpStickersAnnouncement {...props} /> },
     { key: AMSG_RECENT_UPDATE_KEY, render: (props: UpdatePopupProps) => <AmsgRecentUpdateAnnouncement {...props} /> },
 ];
