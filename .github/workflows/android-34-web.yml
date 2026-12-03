@@ -1,0 +1,65 @@
+name: Android 3.5.34 web bundles
+on:
+  push:
+    branches: [codex/android-3-5-34-web-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: stable
+            commit: 2700c20f4daed422914d79d62139018c52f5eb3d
+          - channel: canary
+            commit: 2700c20f4daed422914d79d62139018c52f5eb3d
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      SULLY_ANDROID_DUAL_CHANNEL: '1'
+      VITE_HIDE_BUILD_BADGE: '1'
+      RELEASE_CHANNEL: ${{ matrix.channel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: recipe
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: app
+          ref: ${{ matrix.commit }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: Build bundled native channel
+        working-directory: app
+        run: |
+          git apply "../recipe/.github/android-34/channels.patch"
+          pnpm install --frozen-lockfile
+          node scripts/build-chat-preview-css.mjs
+          node scripts/build-workers.mjs
+          GITHUB_SHA="$(git rev-parse HEAD)" GITHUB_REF_NAME="$RELEASE_CHANNEL" pnpm exec vite build --mode capacitor
+          python ../recipe/.github/android-34/pack.py "$RELEASE_CHANNEL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ matrix.channel }}
+          path: ${{ matrix.channel }}.tar.gz
+          compression-level: 0
+          retention-days: 2
+      - name: Release regressions
+        working-directory: app
+        shell: bash
+        run: |
+          extras=()
+          if [ "$RELEASE_CHANNEL" = canary ]; then
+            extras=(utils/companion/androidVideo.test.ts utils/companion/capture.test.ts utils/launcherWidgetsExtra.test.ts utils/timeContract.test.ts)
+          fi
+          pnpm vitest run utils/androidAppUpdate.test.ts utils/releaseChannel.test.ts utils/backupMediaImport.test.ts utils/backupRoundtrip.test.ts utils/backupArchiveWriter.test.ts utils/memoryPalace/pipelineDailyRead.test.ts utils/worldbookPersistence.test.ts "${extras[@]}" --minWorkers=1 --maxWorkers=2
