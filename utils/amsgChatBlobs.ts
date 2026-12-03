@@ -23,18 +23,18 @@ export const CHAT_BLOB_MIN_BYTES = 8 * 1024;
 
 /**
  * 单张上限。补传一张图就是一次 PUT /client-state，跑在 Worker 的普通请求里：免费套餐上实测
- * CPU 约每 MiB 250～450 ms，而 CPU 上限是一份会被用尽、慢慢恢复的短时额度。3 MiB 约 1 秒、
- * 实测稳定；3.5～5 MiB 就时过时不过，在被平台掐掉的边缘。它也低于上游 client_state 单条
- * 5 MiB 的硬上限（maxStateValueBytes），所以补传不会被上游拒掉。
+ * CPU 约每 MiB 45～65 ms，1～5 MiB 单发、连发都没被平台掐过。上游 client_state 单条的硬上限是
+ * 5 MiB（maxStateValueBytes），4 MiB 给它留一档余量，补传不会被上游拒掉。
  */
-export const CHAT_BLOB_MAX_BYTES = 3 * 1024 * 1024;
+export const CHAT_BLOB_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
- * 把图全部填回去之后的 chat 段总量上限。云端到点要在 Worker 内存里把图读回来、填进消息、再拼
- * 请求体，同一批字节会同时存在好几份。免费套餐实测：2～14 MiB 都能跑完，CPU 约每 MiB 60～80 ms
- * （8 MiB 约 0.5～1 秒）；16 MiB 三次都在回复产出之后被平台重置。8 MiB 离出事的量有一倍余量。
+ * 把图全部填回去之后的 chat 段总量上限。云端到点用一次查询把这一轮的图全部读回来，再填进消息、
+ * 拼请求体。卡住它的是 D1 单次查询结果最多 50 MB：图片在库里存的是十六进制密文，约为原来的两倍。
+ * 免费套餐实测 8～20 MiB 都能跑完（CPU 约每 MiB 20～30 ms），24 MiB 每次都因查询结果超限而失败。
+ * 12 MiB 离失败的量有一倍余量，也装得下本地生成不弹提醒的最大一轮（8 MB 图片转成 base64 约 10.7 MiB）。
  */
-export const CHAT_ASSEMBLED_BUDGET_BYTES = 8 * 1024 * 1024;
+export const CHAT_ASSEMBLED_BUDGET_BYTES = 12 * 1024 * 1024;
 
 const TOKEN_PREFIX = 'amsgblob:';
 const TOKEN_RE = /^amsgblob:([0-9a-f]{64})$/;
