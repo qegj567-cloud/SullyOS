@@ -48,7 +48,8 @@ function pairSentences(source: string[], target: string[]) {
       consumed += candidates[cursor++].length;
     }
     const group = candidates.slice(start, cursor);
-    const clauses = anchor.split(/(?<=[，,；;])/u).filter(Boolean);
+    // 不用后行断言：旧版 iOS Safari 解析到就报语法错误。标点留在前一段。
+    const clauses = (anchor.match(/[^，,；;]*[，,；;]|[^，,；;]+/gu) ?? []).filter(Boolean);
     const short = clauses.length === group.length ? clauses : [anchor];
     return reverse ? { source: group, target: short } : { source: short, target: group };
   });
