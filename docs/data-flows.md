@@ -256,7 +256,7 @@ D1 表与保留（建表在上游包 `chunk-NRKDZY72.mjs:5094-5356`，清理在�
 | 已发送或失败的定时任务 | 7 天；一次性任务发送成功后立即删 |
 | 待收消息 `message_outbox` | 客户端确认收到后 7 天，最长 28 天 |
 | 即时对话输入 | 本轮结束即删，7 天兜底（`worker/amsg/src/index.ts:1360-1376`） |
-| 即时对话的聊天图片 `amsg:chat-blob` | 按最后一次被引用保留 7 天：每轮对话受理时给超过一天没动的图续期，不再被引用后 7 天内清掉（`worker/amsg/src/index.ts` 的 `clientStateTtl`，`docs/amsg2-chat-blobs.md`） |
+| 即时对话的聊天图片 `amsg:chat-blob` | 按最后一次被引用保留 7 天：每轮对话受理时给超过一天没动的图续期，不再被引用后 7 天内清掉；全部图片在库里最多占 250 MB，超了从最久没被引用的清起（`worker/amsg/src/index.ts` 的 `clientStateTtl` 与 `clientStateQuota`，`docs/amsg2-chat-blobs.md`） |
 | 后台任务输入 `amsg:job`、`amsg:cloud-gen` | 跑完即删，3 天兜底 |
 | 诊断 `amsg:diagnostic` | 7 天 |
 | 推送附件 | 30 天 |
