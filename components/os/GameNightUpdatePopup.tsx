@@ -38,7 +38,7 @@ export function GameNightUpdatePopup({ onDone, onVisit }: { onDone: () => void; 
                 <h3>时光契约</h3>
                 <p>新增角色分册、习惯打卡和可以拆封的时光胶囊。聊天里的约定卡能回到分册，确认赴约后才会加进角色日程。</p>
             </section>
-        </> }, { title: '让 TA 帮你管住手', body: <section>
+        </> }, { title: 'TA 可以管你的糯米机了', body: <section>
             <p>角色可以帮你锁住某个 App 或某个联系人的聊天窗口，到点自动解开。</p>
             <ul>
                 <li>先在「设置 › 应用锁」里勾选哪些能锁。</li>

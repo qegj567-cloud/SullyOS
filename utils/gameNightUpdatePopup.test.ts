@@ -33,7 +33,7 @@ it('comes before older notices, pages through, and hands over to the next one af
     const close = await renderQueue();
     expect(title()).toBe('群聊小游戏来了');
     expect(host.textContent).toContain('1 / 5');
-    for (const next of ['桌面可以自由摆了', '同行与生活记录', '让 TA 帮你管住手', '还有这些']) {
+    for (const next of ['桌面可以自由摆了', '同行与生活记录', 'TA 可以管你的糯米机了', '还有这些']) {
         act(() => button('下一页').click());
         expect(title()).toBe(next);
     }
