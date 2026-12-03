@@ -665,6 +665,39 @@ it('inherits voice bytes by reference without losing the original voice', async 
 });
 
 
+it('identifies missing preset recordings, then copies surviving audio and lines through backup and restore', async () => {
+    const source = await openSpaceDB('u_backup');
+    const missing = 'companion-startup-voice:absent', good = 'companion-touch-voice:legacy-present';
+    const startup = { line: '早上好', translation: 'Morning', voiceLanguage: 'en', voiceAssetId: missing, voiceGeneratedAt: 1 };
+    const reactions = { head: [{ id: 'a', text: '晚安', voiceAssetId: missing }, { id: 'b', text: '你好', voiceAssetId: good }] };
+    const settings = { startupPresets: [{ name: '清晨', startup }], reactions, voiceGeneratedCount: 2,
+        touchPresets: [{ name: '摸头', reactions, voiceGeneratedCount: 2 }] };
+    await DB.putBlobAsset(good, new Blob(['playable'], { type: 'audio/mpeg' }));
+    await commitSpaceRows(source, { characters: [{ id: 'mixed-role', name: '阿白', voiceId: 'voice-model', memories: [], companionTouchSettings: settings }],
+        assets: [{ id: missing, data: { blobRef: 'blobref:b_missing_audio' } }] });
+    await expect(inheritSpaceCharacters('u_backup', ['mixed-role'])).rejects.toThrow(/阿白.*当前触摸反馈.*清晨.*摸头/);
+    expect(await readSpaceStore(await openSpaceDB('default'), 'characters')).toHaveLength(0);
+    const [copy] = await inheritSpaceCharacters('u_backup', ['mixed-role'], { skipMissingVoices: true });
+    expect((await readSpaceStore(source, 'characters'))[0].companionTouchSettings).toEqual(settings);
+    const zip = await exportUserSpaces('full', 'current');
+    const archive = await JSZip.loadAsync(await zip.arrayBuffer());
+    const manifest = JSON.parse(await archive.file('user-spaces.json')!.async('string'));
+    const audioId = copy.companionTouchSettings!.reactions.head![1].voiceAssetId!;
+    const { blobRef } = await DB.getAssetRaw(audioId);
+    const audioEntry = manifest.blobs.find((asset: { id: string }) => asset.id === blobRef.slice(8));
+    expect(await archive.file(audioEntry.path)!.async('string')).toBe('playable');
+    await importUserSpaces(await openBackupZip(zip));
+    const [restored] = await readSpaceStore(await openSpaceDB('default'), 'characters');
+    expect(restored).toMatchObject({ id: copy.id, voiceId: 'voice-model' });
+    const copied = restored.companionTouchSettings;
+    expect(copied.startupPresets[0].startup).toEqual({ line: '早上好', translation: 'Morning', voiceLanguage: 'en' });
+    expect(copied.reactions.head[0]).toEqual({ id: 'a', text: '晚安' });
+    expect(copied.touchPresets[0].voiceGeneratedCount).toBe(1);
+    expect(copied.touchPresets[0].reactions).toEqual(copied.reactions);
+    const voice = await DB.getAssetRaw(copied.reactions.head[1].voiceAssetId);
+    expect(await (await DB.getBlobAsset(voice.blobRef.slice(8)))?.text()).toBe('playable');
+});
+
 it('restores inherited chat, memory and voice configuration from an actual full export', async () => {
     localStorage.setItem('chat_original_photo_notice_dismissed', '1');
     const source = await openSpaceDB('u_backup');
