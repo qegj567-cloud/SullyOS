@@ -183,7 +183,7 @@ function fromAnthropicMessage(message) {
 }
 function convertAnthropicStream(response) {
   const reader = response.body.getReader();
-  const decoder = new TextDecoder(), encoder2 = new TextEncoder();
+  const decoder = new TextDecoder(), encoder3 = new TextEncoder();
   let pending = "", eventData = [], stopped = false, id = "", model = "", usage = {}, emitted = 0;
   const toolIndices = /* @__PURE__ */ new Map();
   const thinking = /* @__PURE__ */ new Map();
@@ -254,11 +254,11 @@ function convertAnthropicStream(response) {
     if (Object.keys(delta).length || stopped || event.type === "message_delta") {
       emitted++;
       const { __stop_reason, ...reportedUsage } = usage;
-      controller.enqueue(encoder2.encode(`data: ${JSON.stringify({ id, model, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: end }], usage: anthropicUsage(reportedUsage) })}
+      controller.enqueue(encoder3.encode(`data: ${JSON.stringify({ id, model, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: end }], usage: anthropicUsage(reportedUsage) })}
 
 `));
     }
-    if (stopped) controller.enqueue(encoder2.encode("data: [DONE]\n\n"));
+    if (stopped) controller.enqueue(encoder3.encode("data: [DONE]\n\n"));
   };
   const stream = new ReadableStream({
     async pull(controller) {
@@ -1804,6 +1804,50 @@ function buildCloudGenResult(args) {
   };
 }
 
+// utils/amsgChatBlobs.ts
+var CHAT_BLOB_NAMESPACE = "amsg:chat-blob";
+var CHAT_BLOB_TTL_DAYS = 7;
+var CHAT_BLOB_POOL_STORED_BYTES = 250 * 1024 * 1024;
+var CHAT_BLOB_TOUCH_OLDER_THAN_MS = 24 * 60 * 60 * 1e3;
+var CHAT_BLOB_MIN_BYTES = 8 * 1024;
+var CHAT_BLOB_PART_BYTES = 2 * 1024 * 1024;
+var CHAT_ASSEMBLED_BUDGET_BYTES = 16 * 1024 * 1024;
+var TOKEN_RE = /^amsgblob:([0-9a-f]{64}(?:,[0-9a-f]{64})*)$/;
+var CHAT_BLOB_KEY_RE = /^[0-9a-f]{64}$/;
+var encoder = new TextEncoder();
+var mapLeaves = (value, visit) => {
+  if (typeof value === "string") return visit(value);
+  if (Array.isArray(value)) return value.map((item) => mapLeaves(item, visit));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapLeaves(item, visit)]));
+  }
+  return value;
+};
+var mapNonTextLeaves = (content, visit) => Array.isArray(content) ? content.map((part) => part?.type === "text" ? part : mapLeaves(part, visit)) : content;
+var collectChatBlobKeys = (messages) => {
+  const keys = /* @__PURE__ */ new Set();
+  for (const message of messages) {
+    mapNonTextLeaves(message.content, (leaf) => {
+      const match = TOKEN_RE.exec(leaf);
+      if (match) match[1].split(",").forEach((key) => keys.add(key));
+      return leaf;
+    });
+  }
+  return [...keys];
+};
+var inlineChatBlobs = (messages, lookup) => messages.map((message) => ({
+  ...message,
+  content: mapNonTextLeaves(message.content, (leaf) => {
+    const match = TOKEN_RE.exec(leaf);
+    if (!match) return leaf;
+    return match[1].split(",").map((key) => {
+      const value = lookup.get(key);
+      if (value === void 0) throw new Error(`\u804A\u5929\u56FE\u7247\u7F3A\u5931\uFF1A${key}`);
+      return value;
+    }).join("");
+  })
+}));
+
 // worker/amsg/src/cloudDataOwnership.ts
 var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text = (value) => typeof value === "string" && value.trim() ? value : void 0;
@@ -1815,6 +1859,7 @@ async function resolveSullyCloudOwnership(input) {
   const diagnosticId = input.type === "state" && input.namespace === DIAGNOSTIC_NAMESPACE ? diagnosticRunId({ amsgDiagnosticRunId: input.key?.split(":")[0] }) : diagnosticRunId(record(record(input.payload).metadata)) ?? diagnosticRunId(record(record(input.task).metadata));
   if (diagnosticId) return { owner: { type: "diagnostic", id: diagnosticId, label: "\u4E3B\u52A8\u6D88\u606F\u590D\u73B0" }, kind: "diagnostic" };
   if (input.type === "state") {
+    if (input.namespace === CHAT_BLOB_NAMESPACE) return { owner: null, kind: "chat-blob" };
     if (input.namespace === INSTANT_INPUT_NAMESPACE && typeof input.value === "string") {
       const envelope = parseInstantInputEnvelope(input.value);
       return envelope ? character(envelope.charId, "instant-input") : null;
@@ -1936,7 +1981,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.6_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -1956,7 +2001,7 @@ var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
 var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, retry_after, status, retry_count";
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
-// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.2/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
 function toUint8(buf) {
@@ -1982,13 +2027,31 @@ function utf8(str) {
 function utf8Decode(buf) {
   return TEXT_DECODER.decode(toUint8(buf));
 }
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+var BASE64_CODES = new Uint8Array(64);
+for (let i = 0; i < 64; i++) BASE64_CODES[i] = BASE64_ALPHABET.charCodeAt(i);
+var BASE64_PAD = 61;
 function bytesToBase642(buf) {
   const bytes = toUint8(buf);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
+  const tail = bytes.length % 3;
+  const full = bytes.length - tail;
+  const out = new Uint8Array(Math.ceil(bytes.length / 3) * 4);
+  let o = 0;
+  for (let i = 0; i < full; i += 3) {
+    const v = bytes[i] << 16 | bytes[i + 1] << 8 | bytes[i + 2];
+    out[o++] = BASE64_CODES[v >> 18];
+    out[o++] = BASE64_CODES[v >> 12 & 63];
+    out[o++] = BASE64_CODES[v >> 6 & 63];
+    out[o++] = BASE64_CODES[v & 63];
   }
-  return typeof btoa === "function" ? btoa(bin) : Buffer.from(bin, "binary").toString("base64");
+  if (tail > 0) {
+    const v = bytes[full] << 16 | (tail === 2 ? bytes[full + 1] << 8 : 0);
+    out[o++] = BASE64_CODES[v >> 18];
+    out[o++] = BASE64_CODES[v >> 12 & 63];
+    out[o++] = tail === 2 ? BASE64_CODES[v >> 6 & 63] : BASE64_PAD;
+    out[o++] = BASE64_PAD;
+  }
+  return TEXT_DECODER.decode(out);
 }
 function bytesToBase64Url(buf) {
   return bytesToBase642(buf).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -2005,16 +2068,43 @@ function base64UrlToBytes(input) {
 function jsonToBase64Url(value) {
   return bytesToBase64Url(utf8(JSON.stringify(value)));
 }
+var IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+var HEX_PAIR_CODES = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+  const pair = i.toString(16).padStart(2, "0");
+  const first = pair.charCodeAt(0);
+  const second = pair.charCodeAt(1);
+  HEX_PAIR_CODES[i] = IS_LITTLE_ENDIAN ? first | second << 8 : first << 8 | second;
+}
+var HEX_NIBBLE_VALUES = new Int8Array(256).fill(-1);
+for (let i = 0; i < 16; i++) {
+  HEX_NIBBLE_VALUES[i.toString(16).charCodeAt(0)] = i;
+  HEX_NIBBLE_VALUES[i.toString(16).toUpperCase().charCodeAt(0)] = i;
+}
 function bytesToHex(buf) {
   const bytes = toUint8(buf);
-  let out = "";
-  for (let i = 0; i < bytes.length; i++) {
-    out += bytes[i].toString(16).padStart(2, "0");
-  }
-  return out;
+  const pairs = new Uint16Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) pairs[i] = HEX_PAIR_CODES[bytes[i]];
+  return TEXT_DECODER.decode(new Uint8Array(pairs.buffer));
 }
 function hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);
+  if (typeof hex === "string") {
+    const codes = TEXT_ENCODER.encode(hex);
+    if (codes.length === hex.length) {
+      let ok = true;
+      for (let i = 0; i < out.length; i++) {
+        const hi = HEX_NIBBLE_VALUES[codes[i * 2]];
+        const lo = HEX_NIBBLE_VALUES[codes[i * 2 + 1]];
+        if ((hi | lo) < 0) {
+          ok = false;
+          break;
+        }
+        out[i] = hi << 4 | lo;
+      }
+      if (ok) return out;
+    }
+  }
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
@@ -3195,7 +3285,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.6_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-3XOIP54U.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -4315,6 +4405,15 @@ function parseChunkedRootCount(value) {
 function splitStateValue(value) {
   return chunkReasoningByUtf8Bytes(value, STATE_CHUNK_SLICE_BYTES);
 }
+function completeChunkRows(root, count2, chunkMap) {
+  const chunkRows = [];
+  for (let i = 0; i < count2; i++) {
+    const chunk = chunkMap.get(chunkKeyFor(root.key, i));
+    if (!chunk || chunk.updated_at !== root.updated_at) return null;
+    chunkRows.push(chunk);
+  }
+  return chunkRows;
+}
 async function resolveClientStateEntries(rows, fetchChunkRows, decryptValue, onUndecryptable) {
   let chunkMap = null;
   const loadChunks = async () => {
@@ -4329,14 +4428,8 @@ async function resolveClientStateEntries(rows, fetchChunkRows, decryptValue, onU
     const count2 = parseChunkedRootCount(row.value);
     let valueSources = [row.value];
     if (count2 !== null) {
-      const map = await loadChunks();
-      const chunkRows = [];
-      for (let i = 0; i < count2; i++) {
-        const chunk = map.get(chunkKeyFor(row.key, i));
-        if (!chunk || chunk.updated_at !== row.updated_at) break;
-        chunkRows.push(chunk);
-      }
-      if (chunkRows.length !== count2) continue;
+      const chunkRows = completeChunkRows(row, count2, await loadChunks());
+      if (chunkRows === null) continue;
       valueSources = chunkRows.map((chunk) => chunk.value);
     }
     let value;
@@ -4384,7 +4477,82 @@ function planClientStateCleanup(ttl, now) {
   }
   return targets;
 }
-async function writeClientStateEntries({ db, userId, userKey, entries, now }) {
+var warnedInvalidQuota = /* @__PURE__ */ new Set();
+var warnedQuotaUnsupported = false;
+function planClientStateQuota(quota) {
+  const limits = /* @__PURE__ */ new Map();
+  if (!quota || typeof quota !== "object" || Array.isArray(quota)) return limits;
+  for (const [namespace, rule] of Object.entries(quota)) {
+    const max = rule && typeof rule === "object" ? rule.maxStoredBytes : void 0;
+    if (!Number.isSafeInteger(max) || max <= 0) {
+      if (!warnedInvalidQuota.has(namespace)) {
+        warnedInvalidQuota.add(namespace);
+        console.warn(
+          `[amsg-server] clientStateQuota['${namespace}'].maxStoredBytes \u4E0D\u662F\u6B63\u6574\u6570\uFF08\u6536\u5230 ${JSON.stringify(max)}\uFF09\uFF0C\u8FD9\u4E2A\u547D\u540D\u7A7A\u95F4\u4E0D\u9650\u91CF`
+        );
+      }
+      continue;
+    }
+    limits.set(namespace, max);
+  }
+  return limits;
+}
+var ENCRYPTED_ROW_OVERHEAD = 66;
+function storedStateBytes(value) {
+  const bytes = stateValueBytes(value);
+  if (bytes <= STATE_CHUNK_SLICE_BYTES) return 2 * bytes + ENCRYPTED_ROW_OVERHEAD;
+  const sliceCount = splitStateValue(value).length;
+  return buildChunkedRootValue(sliceCount).length + 2 * bytes + sliceCount * ENCRYPTED_ROW_OVERHEAD;
+}
+function findOversizeQuotaNamespaces(entries, limits) {
+  const totals = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    if (typeof entry.value !== "string" || !limits.has(entry.namespace)) continue;
+    totals.set(entry.namespace, (totals.get(entry.namespace) || 0) + storedStateBytes(entry.value));
+  }
+  const oversize = /* @__PURE__ */ new Map();
+  for (const [namespace, storedBytes] of totals) {
+    const maxStoredBytes = limits.get(namespace);
+    if (storedBytes > maxStoredBytes) oversize.set(namespace, { storedBytes, maxStoredBytes });
+  }
+  return oversize;
+}
+async function enforceClientStateQuota({ db, userId, limits, protectedKeys }) {
+  if (protectedKeys.size === 0) return 0;
+  if (typeof db.getClientStateUsage !== "function" || typeof db.evictClientState !== "function") {
+    if (!warnedQuotaUnsupported) {
+      warnedQuotaUnsupported = true;
+      console.warn("[amsg-server] \u914D\u4E86 clientStateQuota\uFF0C\u4F46\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301\u6309\u914D\u989D\u6DD8\u6C70\uFF0C\u914D\u989D\u4E0D\u751F\u6548");
+    }
+    return 0;
+  }
+  const namespaces = [...protectedKeys.keys()];
+  const usage = await db.getClientStateUsage(userId, namespaces.map((namespace) => ({
+    namespace,
+    chunkNamespace: chunkNamespaceFor(namespace)
+  })));
+  const victims = [];
+  namespaces.forEach((namespace, i) => {
+    const own = protectedKeys.get(namespace);
+    const roots = usage[i] || [];
+    let total = roots.reduce((sum, root) => sum + root.storedBytes, 0);
+    for (const root of roots) {
+      if (total <= limits.get(namespace)) break;
+      if (own.has(root.key)) continue;
+      victims.push({
+        namespace,
+        key: root.key,
+        updatedAt: root.updatedAt,
+        chunkNamespace: chunkNamespaceFor(namespace),
+        chunkKeyPrefix: chunkKeyPrefixFor(root.key)
+      });
+      total -= root.storedBytes;
+    }
+  });
+  if (victims.length === 0) return 0;
+  return db.evictClientState(userId, victims);
+}
+async function writeClientStateEntries({ db, userId, userKey, entries, now, quota }) {
   const nowFn = typeof now === "function" ? now : Date.now;
   const at = nowFn();
   const physicalRows = [];
@@ -4483,24 +4651,104 @@ async function writeClientStateEntries({ db, userId, userKey, entries, now }) {
       deleted++;
     }
   }
-  return { upserted, skipped, deleted, skippedEntries, ...unknown > 0 ? { unknown } : {} };
+  const limits = planClientStateQuota(quota);
+  const protectedKeys = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    if (entry.value === null || !limits.has(entry.namespace)) continue;
+    if (!protectedKeys.has(entry.namespace)) protectedKeys.set(entry.namespace, /* @__PURE__ */ new Set());
+    protectedKeys.get(entry.namespace).add(entry.key);
+  }
+  let evicted = 0;
+  try {
+    evicted = await enforceClientStateQuota({ db, userId, limits, protectedKeys });
+  } catch (error) {
+    console.warn("[amsg-server] clientStateQuota \u6DD8\u6C70\u5931\u8D25\uFF08\u5199\u5165\u5DF2\u5B8C\u6210\uFF09:", error && error.message);
+  }
+  return {
+    upserted,
+    skipped,
+    deleted,
+    skippedEntries,
+    ...unknown > 0 ? { unknown } : {},
+    ...evicted > 0 ? { evicted } : {}
+  };
 }
-function createStateAccessors({ db, userId, userKey, maxStateValueBytes, now }) {
+async function queryClientStatePresence({ db, userId, namespace, keys, touchBefore, now }) {
+  const roots = await db.getClientStateStamps(userId, namespace, { keys });
+  const chunkCounts = /* @__PURE__ */ new Map();
+  for (const root of roots) {
+    const count2 = parseChunkedRootCount(root.value_prefix);
+    if (count2 !== null) chunkCounts.set(root.key, count2);
+  }
+  const chunkNamespace = chunkNamespaceFor(namespace);
+  const chunkRows = chunkCounts.size === 0 ? [] : await db.getClientStateStamps(userId, chunkNamespace, {
+    keyPrefixes: [...chunkCounts.keys()].map(chunkKeyPrefixFor)
+  });
+  const chunkMap = new Map(chunkRows.map((row) => [row.key, row]));
+  const stamps = /* @__PURE__ */ new Map();
+  for (const root of roots) {
+    const count2 = chunkCounts.get(root.key);
+    if (count2 === void 0 || completeChunkRows(root, count2, chunkMap) !== null) {
+      stamps.set(root.key, root.updated_at);
+    }
+  }
+  if (touchBefore !== void 0) {
+    const targets = [...stamps].filter(([, updatedAt]) => updatedAt < touchBefore).map(([key, updatedAt]) => chunkCounts.has(key) ? { namespace, key, updatedAt, chunkNamespace, chunkKeyPrefix: chunkKeyPrefixFor(key) } : { namespace, key, updatedAt });
+    const touched = await db.touchClientState(userId, targets, now);
+    targets.forEach((target, i) => {
+      if (touched[i]) stamps.set(target.key, now);
+      else stamps.delete(target.key);
+    });
+  }
+  const present = [];
+  const missing = [];
+  for (const key of keys) {
+    if (stamps.has(key)) present.push({ key, updatedAt: stamps.get(key) });
+    else missing.push(key);
+  }
+  return { present, missing };
+}
+function createStateAccessors({ db, userId, userKey, maxStateValueBytes, clientStateQuota, now }) {
   const nowFn = typeof now === "function" ? now : Date.now;
   const valueCeiling = Number.isInteger(maxStateValueBytes) && maxStateValueBytes > 0 ? maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
-  const readState = async (namespace, { key } = {}) => {
+  const invalidKey = (key) => typeof key !== "string" || !key.trim() || key.length > MAX_KEY_CHARS || INTERNAL_STATE_CHAR_RE.test(key);
+  const readState = async (namespace, { key, keys } = {}) => {
     if (typeof namespace !== "string" || !namespace.trim()) {
       throw new TypeError("readState(namespace) requires a non-empty string");
     }
-    if (key !== void 0 && (typeof key !== "string" || !key.trim() || key.length > MAX_KEY_CHARS || INTERNAL_STATE_CHAR_RE.test(key))) {
+    if (key !== void 0 && keys !== void 0) {
+      throw new TypeError("readState: key and keys cannot be used together");
+    }
+    if (key !== void 0 && invalidKey(key)) {
       throw new TypeError(`readState key must be a non-empty string of at most ${MAX_KEY_CHARS} characters without control characters`);
     }
+    if (keys !== void 0) {
+      if (!Array.isArray(keys) || keys.length === 0 || keys.length > MAX_STATE_ENTRIES_PER_BATCH) {
+        throw new TypeError(`readState keys must be a non-empty array of at most ${MAX_STATE_ENTRIES_PER_BATCH} keys`);
+      }
+      if (keys.some(invalidKey)) {
+        throw new TypeError(`readState keys must be non-empty strings of at most ${MAX_KEY_CHARS} characters without control characters`);
+      }
+    }
     if (!db || typeof db.getClientState !== "function") return [];
+    const chunkNamespace = chunkNamespaceFor(namespace);
+    if (keys !== void 0) {
+      const wanted = new Set(keys);
+      const rows2 = await db.getClientState(userId, namespace, { keys: [...wanted] });
+      const roots = rows2.filter((row) => wanted.has(row.key));
+      return resolveClientStateEntries(
+        roots,
+        () => db.getClientState(userId, chunkNamespace, {
+          keyPrefixes: roots.filter((row) => parseChunkedRootCount(row.value) !== null).map((row) => chunkKeyPrefixFor(row.key))
+        }),
+        (value) => decryptFromStorage(value, userKey)
+      );
+    }
     const rows = await db.getClientState(userId, namespace, key === void 0 ? void 0 : { key });
     return resolveClientStateEntries(
       // 老适配器可能忽略第三个参数，仍在解密前过滤根行，保持返回契约。
       key === void 0 ? rows : rows.filter((row) => row.key === key),
-      () => db.getClientState(userId, chunkNamespaceFor(namespace), key === void 0 ? void 0 : { keyPrefix: chunkKeyPrefixFor(key) }),
+      () => db.getClientState(userId, chunkNamespace, key === void 0 ? void 0 : { keyPrefix: chunkKeyPrefixFor(key) }),
       (value) => decryptFromStorage(value, userKey)
     );
   };
@@ -4563,7 +4811,14 @@ function createStateAccessors({ db, userId, userKey, maxStateValueBytes, now }) 
         ...entry.version !== void 0 ? { version: entry.version } : {}
       };
     });
-    return writeClientStateEntries({ db, userId, userKey, entries: normalized, now: nowFn });
+    const over = findOversizeQuotaNamespaces(normalized, planClientStateQuota(clientStateQuota)).get(namespace);
+    if (over) {
+      throw Object.assign(
+        new RangeError(`writeState: \u5199\u8FDB ${namespace} \u7684\u5185\u5BB9\u5B58\u50A8\u540E\u7EA6 ${over.storedBytes} \u5B57\u8282\uFF0C\u8D85\u8FC7\u5B83\u7684\u914D\u989D ${over.maxStoredBytes} \u5B57\u8282`),
+        { code: "STATE_QUOTA_EXCEEDED", ...over }
+      );
+    }
+    return writeClientStateEntries({ db, userId, userKey, entries: normalized, now: nowFn, quota: clientStateQuota });
   };
   return { readState, writeState };
 }
@@ -5034,6 +5289,7 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     userId: task.user_id,
     userKey,
     maxStateValueBytes: ctx.maxStateValueBytes,
+    clientStateQuota: ctx.clientStateQuota,
     now: nowFn
   });
   const writeState = async (namespace, entries) => {
@@ -7024,7 +7280,8 @@ async function deliverTasks(ctx, tasks, fixedLeaseToken = null) {
           db: guardedDb,
           userId: task.user_id,
           userKey,
-          maxStateValueBytes: ctx.maxStateValueBytes
+          maxStateValueBytes: ctx.maxStateValueBytes,
+          clientStateQuota: ctx.clientStateQuota
         });
         const { emitResult } = createResultEmitter({
           db: guardedDb,
@@ -9594,13 +9851,38 @@ var D1Adapter = class {
     return result;
   }
   /**
-   * Entries of one namespace (values still encrypted); optional exact/prefix selection.
+   * Entries of one namespace (values still encrypted); optional selection.
+   *
+   * 选法（最多一种）：
+   *   - `key`：精确匹配这一个 key；
+   *   - `keyPrefix`：这个前缀名下的全部行；
+   *   - `keys`：精确匹配这几个 key。多时按 D1 单条语句 100 个绑定参数的上限切成
+   *     几条 IN（见 chunkForBoundParams）；
+   *   - `keyPrefixes`：每个前缀名下的全部行，每个前缀一条语句（取大值切片用）。
+   * 前缀一律走字典序范围，不用 LIKE，理由同 upsertClientState。多条语句放进一次
+   * batch()：Cloudflare 按调用次数算 D1 查询（免费套餐每次 Worker 调用 50 次），
+   * 一次 batch 只算一次，查询次数不随 key 数增长。
+   *
+   * 单条语句内按 key 升序；`keys` / `keyPrefixes` 切成多条时只是逐条拼接，不保证
+   * 整体有序。
    *
    * @param {string} userId
    * @param {string} namespace
+   * @param {{ key?: string, keyPrefix?: string, keys?: string[], keyPrefixes?: string[] }} [options]
    * @returns {Promise<Array<{ namespace: string, key: string, value: string, updated_at: number }>>}
    */
   async getClientState(userId, namespace, options = {}) {
+    const SELECT = "SELECT namespace, key, value, updated_at FROM client_state WHERE user_id = ? AND namespace = ?";
+    if (options.keys !== void 0) {
+      return this._allStatements(this._prepareInClauseStatements(
+        (placeholders) => `${SELECT} AND key IN (${placeholders}) ORDER BY key ASC`,
+        [userId, namespace],
+        options.keys
+      ));
+    }
+    if (options.keyPrefixes !== void 0) {
+      return this._allStatements(options.keyPrefixes.map((prefix) => this._db.prepare(`${SELECT} AND key >= ? AND key < ? ORDER BY key ASC`).bind(userId, namespace, prefix, prefixRangeEnd(prefix))));
+    }
     const params = [userId, namespace];
     let selector = "";
     if (options.key !== void 0) {
@@ -9610,13 +9892,193 @@ var D1Adapter = class {
       selector = " AND key >= ? AND key < ?";
       params.push(options.keyPrefix, prefixRangeEnd(options.keyPrefix));
     }
-    const res = await this._db.prepare(
-      `SELECT namespace, key, value, updated_at
-       FROM client_state
-       WHERE user_id = ? AND namespace = ?${selector}
-       ORDER BY key ASC`
-    ).bind(...params).all();
+    const res = await this._db.prepare(`${SELECT}${selector} ORDER BY key ASC`).bind(...params).all();
     return res.results || [];
+  }
+  /**
+   * 跑一组只读语句，结果逐条拼接。一条就单发；多条进一次 batch()（D1 按一次
+   * 查询计）；没有 batch() 的绑定退回顺序执行。
+   *
+   * @private
+   * @param {any[]} statements - 已经 bind 好的 SELECT
+   * @returns {Promise<any[]>}
+   */
+  async _allStatements(statements) {
+    if (statements.length === 0) return [];
+    if (statements.length === 1) return (await statements[0].all()).results || [];
+    let results;
+    if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.all());
+    }
+    return results.flatMap((res) => res.results || []);
+  }
+  /**
+   * 只取时间戳、不读 value 本体的查询（`POST /client-state/presence` 用，判断
+   * 一批 key 在不在）。两种选法二选一：
+   *   - `keys`：精确匹配这几个 key，额外回 `value_prefix`（value 的前 64 个字符）。
+   *     分块根行的 marker 远短于 64 个字符，调用方够用它认出 marker；普通行的
+   *     前缀只是密文开头，不解密。
+   *   - `keyPrefixes`：每个前缀名下的全部行，只回 key 和 updated_at（取大值的
+   *     切片行用）。前缀走字典序范围，不用 LIKE，理由同 upsertClientState。
+   *
+   * keys 多时按 D1 单条语句 100 个绑定参数的上限切成几条 IN（见
+   * chunkForBoundParams）；前缀每个一条语句。多条语句放进一次 batch()，一个来回。
+   *
+   * @param {string} userId
+   * @param {string} namespace
+   * @param {{ keys?: string[], keyPrefixes?: string[] }} selector
+   * @returns {Promise<Array<{ key: string, updated_at: number, value_prefix?: string }>>}
+   */
+  async getClientStateStamps(userId, namespace, { keys, keyPrefixes } = {}) {
+    return this._allStatements(keys ? this._prepareInClauseStatements(
+      (placeholders) => `SELECT key, updated_at, substr(value, 1, 64) AS value_prefix
+          FROM client_state
+          WHERE user_id = ? AND namespace = ? AND key IN (${placeholders})`,
+      [userId, namespace],
+      keys
+    ) : (keyPrefixes || []).map((prefix) => this._db.prepare(
+      `SELECT key, updated_at FROM client_state
+         WHERE user_id = ? AND namespace = ? AND key >= ? AND key < ?`
+    ).bind(userId, namespace, prefix, prefixRangeEnd(prefix))));
+  }
+  /**
+   * 给还在用的条目续期：`updated_at` 改成 `now`，value 不动，TTL 清理
+   * （cleanupClientState）就不会按旧时间戳把它扫走。
+   *
+   * 每个 target 一条根行 UPDATE；带 `chunkNamespace` 的再跟一条，把
+   * `chunkKeyPrefix` 名下的切片行一起改。两条都带「updated_at 仍等于
+   * target.updatedAt」：查完到续期之间有并发写入的话，这个 target 不动，
+   * 新写入自己带着新时间戳。切片那条另加 `changes() > 0`（紧挨着的根行 UPDATE
+   * 改到了才动切片）：根行刚被删掉或改掉时，不给留下的孤儿切片续命。
+   *
+   * 根行和切片必须同戳，否则读取的完整性判据（lib/state-chunks.js 的
+   * completeChunkRows）会把这个 key 判成不存在，所以全部语句进同一次 batch()
+   * （D1 的 batch 是事务）。没有 batch() 的绑定退回顺序执行。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, key: string, updatedAt: number, chunkNamespace?: string, chunkKeyPrefix?: string }>} targets
+   * @param {number} now - 服务端当前时刻（epoch 毫秒），续期后的新 updated_at
+   * @returns {Promise<boolean[]>} targets[i] 的根行是否续上了
+   */
+  async touchClientState(userId, targets, now) {
+    if (!Array.isArray(targets) || targets.length === 0) return [];
+    const ROOT_SQL = `UPDATE client_state SET updated_at = ?
+       WHERE user_id = ? AND namespace = ? AND key = ? AND updated_at = ?`;
+    const CHUNKS_SQL = `UPDATE client_state SET updated_at = ?
+       WHERE user_id = ? AND namespace = ? AND key >= ? AND key < ? AND updated_at = ?
+         AND changes() > 0`;
+    const statements = [];
+    const rootIndexes = [];
+    for (const t of targets) {
+      rootIndexes.push(statements.length);
+      statements.push(this._db.prepare(ROOT_SQL).bind(now, userId, t.namespace, t.key, t.updatedAt));
+      if (t.chunkNamespace !== void 0) {
+        statements.push(this._db.prepare(CHUNKS_SQL).bind(
+          now,
+          userId,
+          t.chunkNamespace,
+          t.chunkKeyPrefix,
+          prefixRangeEnd(t.chunkKeyPrefix),
+          t.updatedAt
+        ));
+      }
+    }
+    let results;
+    if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.run());
+    }
+    return rootIndexes.map((i) => (results[i].meta.changes || 0) > 0);
+  }
+  /**
+   * 几个命名空间各自的逻辑条目占了多少存储字节（`clientStateQuota` 守配额用）。
+   *
+   * 每个根行回 key、updated_at 和 stored_bytes = 根行 value 的字节数 + 它名下切片行
+   * value 的字节数合计，按 updated_at、key 升序（淘汰顺序）。不取 value 本体。
+   *
+   * 口径用 `octet_length(value)`：SQLite 文档写明参数是表的列时它不读内容，只看记录
+   * 头里登记的长度（3.43 起有；workerd 的函数白名单里有它）。`length()` 对 TEXT 要把
+   * 整段内容读出来数字符，`length(CAST(value AS BLOB))` 也要读内容；几百 MB 的命名空
+   * 间每次 PUT 读一遍等于把 value 全扫一次。本地实测 600 条 × 400KB：octet_length
+   * 不到 1ms，length 约 80ms。
+   *
+   * 读到的行数 = 根行数 + 切片行数（根行走 (namespace, updated_at) 索引，切片走主键
+   * 范围），和存储字节数无关。没有根行的孤儿切片不计——它们挂不到任何条目上，淘汰
+   * 也删不到。全部语句一次 batch()，算一次 D1 查询。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, chunkNamespace: string }>} targets
+   * @returns {Promise<Array<Array<{ key: string, updatedAt: number, storedBytes: number }>>>} 与 targets 一一对应
+   */
+  async getClientStateUsage(userId, targets) {
+    if (!Array.isArray(targets) || targets.length === 0) return [];
+    const SQL = `SELECT r.key AS key, r.updated_at AS updated_at,
+         octet_length(r.value) + COALESCE((
+           SELECT SUM(octet_length(c.value)) FROM client_state c
+           WHERE c.user_id = r.user_id AND c.namespace = ?
+             AND c.key >= r.key || char(31) AND c.key < r.key || char(32)
+         ), 0) AS stored_bytes
+       FROM client_state r
+       WHERE r.user_id = ? AND r.namespace = ?
+       ORDER BY r.updated_at ASC, r.key ASC`;
+    const statements = targets.map((t) => this._db.prepare(SQL).bind(t.chunkNamespace, userId, t.namespace));
+    let results;
+    if (statements.length === 1) {
+      results = [await statements[0].all()];
+    } else if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.all());
+    }
+    return results.map((res) => (res.results || []).map((row) => ({
+      key: row.key,
+      updatedAt: Number(row.updated_at),
+      storedBytes: Number(row.stored_bytes || 0)
+    })));
+  }
+  /**
+   * 为守配额整条淘汰几个逻辑条目，一次 batch()（D1 的 batch 是事务），不会删出半截。
+   *
+   * 每个 victim 两条语句：根行按 key 删，带「updated_at 仍等于 victim.updatedAt」——
+   * 查完用量到这里之间被重写或续期过的条目不删；切片行按 key 前缀删，带
+   * `changes() > 0`，紧挨着的根行删掉了才删（那时这个前缀下的切片不是它的就是孤儿）。
+   * 删除触发器同步清掉云端归属元数据，和其他删除路径一样。
+   *
+   * @param {string} userId
+   * @param {Array<{ namespace: string, key: string, updatedAt: number, chunkNamespace: string, chunkKeyPrefix: string }>} victims
+   * @returns {Promise<number>} 删掉的根行数（= 淘汰的逻辑条目数）
+   */
+  async evictClientState(userId, victims) {
+    if (!Array.isArray(victims) || victims.length === 0) return 0;
+    const ROOT_SQL = `DELETE FROM client_state
+       WHERE user_id = ? AND namespace = ? AND key = ? AND updated_at = ?`;
+    const CHUNKS_SQL = `DELETE FROM client_state
+       WHERE user_id = ? AND namespace = ? AND key >= ? AND key < ?
+         AND changes() > 0`;
+    const statements = [];
+    for (const v of victims) {
+      statements.push(this._db.prepare(ROOT_SQL).bind(userId, v.namespace, v.key, v.updatedAt));
+      statements.push(this._db.prepare(CHUNKS_SQL).bind(
+        userId,
+        v.chunkNamespace,
+        v.chunkKeyPrefix,
+        prefixRangeEnd(v.chunkKeyPrefix)
+      ));
+    }
+    let results;
+    if (typeof this._db.batch === "function") {
+      results = await this._db.batch(statements);
+    } else {
+      results = [];
+      for (const stmt of statements) results.push(await stmt.run());
+    }
+    return results.filter((_, i) => i % 2 === 0).reduce((n, res) => n + ((res.meta.changes || 0) > 0 ? 1 : 0), 0);
   }
   /**
    * 例行清理：把指定命名空间下太久没更新的条目删掉（run-tick 每跳顺手调，
@@ -10258,21 +10720,24 @@ function rejectEntry(entry, index, code, message, extra) {
   }
   return rejection;
 }
+function stateNameProblem(value, maxChars) {
+  if (typeof value !== "string" || !value.trim() || value.length > maxChars) {
+    return `\u5FC5\u987B\u662F 1-${maxChars} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`;
+  }
+  if (INTERNAL_STATE_CHAR_RE.test(value)) return "\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09";
+  return null;
+}
 function validateEntry(entry, index, maxValueBytes) {
   if (!isPlainObject(entry)) {
     return rejectEntry(entry, index, "INVALID_STATE_ENTRY", `entries[${index}] \u5FC5\u987B\u662F\u5BF9\u8C61`);
   }
-  if (typeof entry.namespace !== "string" || !entry.namespace.trim() || entry.namespace.length > MAX_NAMESPACE_CHARS) {
-    return rejectEntry(entry, index, "INVALID_STATE_NAMESPACE", `entries[${index}].namespace \u5FC5\u987B\u662F 1-${MAX_NAMESPACE_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
+  const namespaceProblem = stateNameProblem(entry.namespace, MAX_NAMESPACE_CHARS);
+  if (namespaceProblem) {
+    return rejectEntry(entry, index, "INVALID_STATE_NAMESPACE", `entries[${index}].namespace ${namespaceProblem}`);
   }
-  if (INTERNAL_STATE_CHAR_RE.test(entry.namespace)) {
-    return rejectEntry(entry, index, "INVALID_STATE_NAMESPACE", `entries[${index}].namespace \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
-  }
-  if (typeof entry.key !== "string" || !entry.key.trim() || entry.key.length > MAX_KEY_CHARS) {
-    return rejectEntry(entry, index, "INVALID_STATE_KEY", `entries[${index}].key \u5FC5\u987B\u662F 1-${MAX_KEY_CHARS} \u5B57\u7B26\u7684\u5B57\u7B26\u4E32`);
-  }
-  if (INTERNAL_STATE_CHAR_RE.test(entry.key)) {
-    return rejectEntry(entry, index, "INVALID_STATE_KEY", `entries[${index}].key \u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\uFF08\\u0000-\\u001f \u4E3A\u5E93\u5185\u90E8\u4FDD\u7559\uFF09`);
+  const keyProblem = stateNameProblem(entry.key, MAX_KEY_CHARS);
+  if (keyProblem) {
+    return rejectEntry(entry, index, "INVALID_STATE_KEY", `entries[${index}].key ${keyProblem}`);
   }
   if (entry.value !== null && typeof entry.value !== "string") {
     return rejectEntry(entry, index, "INVALID_STATE_VALUE", `entries[${index}].value \u5FC5\u987B\u662F\u5B57\u7B26\u4E32\uFF08\u5BBF\u4E3B\u81EA\u884C\u5E8F\u5217\u5316\uFF09\uFF0C\u6216 null \u8868\u793A\u5220\u9664`);
@@ -10298,33 +10763,39 @@ function validateEntry(entry, index, maxValueBytes) {
   }
   return null;
 }
+async function openEncryptedRequest(ctx, headers, body) {
+  const tenantResult = await ctx.tenantManager.resolveTenant(headers);
+  if (!tenantResult.ok) return { error: tenantResult.error };
+  const { db, masterKey } = tenantResult.context;
+  if (getHeader(headers, "x-payload-encrypted") !== "true") {
+    return { error: err3(400, "ENCRYPTION_REQUIRED", "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6") };
+  }
+  const gate = requireUserId(headers);
+  if (gate.error) return { error: gate.error };
+  const { userId } = gate;
+  if (getHeader(headers, "x-encryption-version") !== "1") {
+    return { error: err3(400, "UNSUPPORTED_ENCRYPTION_VERSION", "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301") };
+  }
+  const parsedBody = parseEncryptedBody(body);
+  if (!parsedBody.ok) return { error: { status: 400, body: { success: false, error: parsedBody.error } } };
+  const userKey = await deriveUserEncryptionKey(userId, masterKey);
+  let payload;
+  try {
+    payload = await decryptPayload(parsedBody.data, userKey);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { error: err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON") };
+    }
+    return { error: err3(400, "DECRYPTION_FAILED", "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25") };
+  }
+  if (!isPlainObject(payload)) return { error: err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61") };
+  return { db, userId, userKey, payload };
+}
 function createClientStateHandler(ctx) {
   async function PUT(headers, body) {
-    const tenantResult = await ctx.tenantManager.resolveTenant(headers);
-    if (!tenantResult.ok) return tenantResult.error;
-    const { db, masterKey } = tenantResult.context;
-    if (getHeader(headers, "x-payload-encrypted") !== "true") {
-      return err3(400, "ENCRYPTION_REQUIRED", "\u8BF7\u6C42\u4F53\u5FC5\u987B\u52A0\u5BC6");
-    }
-    const gate = requireUserId(headers);
-    if (gate.error) return gate.error;
-    const { userId } = gate;
-    if (getHeader(headers, "x-encryption-version") !== "1") {
-      return err3(400, "UNSUPPORTED_ENCRYPTION_VERSION", "\u52A0\u5BC6\u7248\u672C\u4E0D\u652F\u6301");
-    }
-    const parsedBody = parseEncryptedBody(body);
-    if (!parsedBody.ok) return { status: 400, body: { success: false, error: parsedBody.error } };
-    const userKey = await deriveUserEncryptionKey(userId, masterKey);
-    let payload;
-    try {
-      payload = await decryptPayload(parsedBody.data, userKey);
-    } catch (error) {
-      if (error instanceof SyntaxError) {
-        return err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u4E0D\u662F\u6709\u6548 JSON");
-      }
-      return err3(400, "DECRYPTION_FAILED", "\u8BF7\u6C42\u4F53\u89E3\u5BC6\u5931\u8D25");
-    }
-    if (!isPlainObject(payload)) return err3(400, "INVALID_PAYLOAD_FORMAT", "\u89E3\u5BC6\u540E\u7684\u6570\u636E\u5FC5\u987B\u662F JSON \u5BF9\u8C61");
+    const opened = await openEncryptedRequest(ctx, headers, body);
+    if (opened.error) return opened.error;
+    const { db, userId, userKey, payload } = opened;
     const entries = payload.entries;
     if (!Array.isArray(entries) || entries.length === 0) {
       return err3(400, "INVALID_STATE_ENTRIES", "entries \u5FC5\u987B\u662F\u975E\u7A7A\u6570\u7EC4");
@@ -10333,7 +10804,7 @@ function createClientStateHandler(ctx) {
       return err3(400, "TOO_MANY_STATE_ENTRIES", `\u5355\u6B21\u6700\u591A ${MAX_STATE_ENTRIES_PER_REQUEST} \u6761`, { count: entries.length });
     }
     const maxValueBytes = Number.isInteger(ctx.maxStateValueBytes) && ctx.maxStateValueBytes > 0 ? ctx.maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
-    const accepted = [];
+    const valid = [];
     const rejected = [];
     for (let i = 0; i < entries.length; i++) {
       const rejection = validateEntry(entries[i], i, maxValueBytes);
@@ -10342,16 +10813,41 @@ function createClientStateHandler(ctx) {
       } else {
         const entry = entries[i];
         const guard = entry.version ?? entry.builtAt;
-        accepted.push(guard !== void 0 ? { ...entry, version: guard } : entry);
+        valid.push({ index: i, entry: guard !== void 0 ? { ...entry, version: guard } : entry });
       }
     }
+    const quotaLimits = planClientStateQuota(ctx.clientStateQuota);
+    const oversize = findOversizeQuotaNamespaces(valid.map((item) => item.entry), quotaLimits);
+    const accepted = [];
+    for (const { index, entry } of valid) {
+      const over = typeof entry.value === "string" ? oversize.get(entry.namespace) : void 0;
+      if (over) {
+        rejected.push(rejectEntry(
+          entry,
+          index,
+          "STATE_QUOTA_EXCEEDED",
+          `entries[${index}]\uFF1A\u8FD9\u6279\u5199\u8FDB\u547D\u540D\u7A7A\u95F4 ${entry.namespace} \u7684\u5185\u5BB9\u5408\u8BA1\u8D85\u8FC7\u5B83\u7684\u5B58\u50A8\u914D\u989D`,
+          over
+        ));
+      } else {
+        accepted.push(entry);
+      }
+    }
+    rejected.sort((a, b) => a.index - b.index);
     if (typeof db.upsertClientState !== "function") {
       return err3(501, "CLIENT_STATE_NOT_SUPPORTED", "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301 client_state");
     }
-    const { upserted, skipped, deleted, skippedEntries, unknown } = await writeClientStateEntries({ db, userId, userKey, entries: accepted });
+    const { upserted, skipped, deleted, evicted, skippedEntries, unknown } = await writeClientStateEntries({
+      db,
+      userId,
+      userKey,
+      entries: accepted,
+      quota: ctx.clientStateQuota
+    });
     const data = { upserted, skipped };
     if (unknown > 0) data.unknown = unknown;
     if (deleted > 0) data.deleted = deleted;
+    if (evicted > 0) data.evicted = evicted;
     if (skippedEntries.length > 0) data.skippedEntries = skippedEntries;
     if (rejected.length > 0) data.rejected = rejected;
     return { status: 200, body: { success: true, data } };
@@ -10421,6 +10917,44 @@ function createClientStateHandler(ctx) {
   }
   return { PUT, GET, DELETE };
 }
+function createClientStatePresenceHandler(ctx) {
+  async function POST(headers, body) {
+    const opened = await openEncryptedRequest(ctx, headers, body);
+    if (opened.error) return opened.error;
+    const { db, userId, payload } = opened;
+    const namespaceProblem = stateNameProblem(payload.namespace, MAX_NAMESPACE_CHARS);
+    if (namespaceProblem) return err3(400, "INVALID_STATE_NAMESPACE", `namespace ${namespaceProblem}`);
+    const keys = payload.keys;
+    if (!Array.isArray(keys) || keys.length === 0) {
+      return err3(400, "INVALID_STATE_KEYS", "keys \u5FC5\u987B\u662F\u975E\u7A7A\u6570\u7EC4");
+    }
+    if (keys.length > MAX_STATE_ENTRIES_PER_BATCH) {
+      return err3(400, "TOO_MANY_STATE_KEYS", `\u5355\u6B21\u6700\u591A ${MAX_STATE_ENTRIES_PER_BATCH} \u4E2A key`, { count: keys.length });
+    }
+    for (let i = 0; i < keys.length; i++) {
+      const keyProblem = stateNameProblem(keys[i], MAX_KEY_CHARS);
+      if (keyProblem) return err3(400, "INVALID_STATE_KEY", `keys[${i}] ${keyProblem}`, { index: i });
+    }
+    const touchOlderThanMs = payload.touchOlderThanMs ?? void 0;
+    if (touchOlderThanMs !== void 0 && (!Number.isSafeInteger(touchOlderThanMs) || touchOlderThanMs <= 0)) {
+      return err3(400, "INVALID_TOUCH_OLDER_THAN_MS", "touchOlderThanMs \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF08\u6BEB\u79D2\uFF09");
+    }
+    if (typeof db.getClientStateStamps !== "function" || touchOlderThanMs !== void 0 && typeof db.touchClientState !== "function") {
+      return err3(501, "CLIENT_STATE_PRESENCE_NOT_SUPPORTED", "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301 client_state \u5B58\u5728\u6027\u67E5\u8BE2");
+    }
+    const now = Date.now();
+    const data = await queryClientStatePresence({
+      db,
+      userId,
+      namespace: payload.namespace,
+      keys: [...new Set(keys)],
+      touchBefore: touchOlderThanMs === void 0 ? void 0 : now - touchOlderThanMs,
+      now
+    });
+    return { status: 200, body: { success: true, data } };
+  }
+  return { POST };
+}
 var MAX_CLIENT_STATE_NAMESPACES = 200;
 function err4(status, code, message, details) {
   const error = details === void 0 ? { code, message } : { code, message, details };
@@ -10460,7 +10994,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.0.0-next.6" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0-next.9" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -10554,6 +11088,13 @@ var SERVER_FEATURES = Object.freeze([
   // DELETE /client-state?namespace=<ns>：只清这一个命名空间（连它的切片行一起）。
   // 不带参数仍是整表全清。
   "client-state-delete-namespace",
+  // POST /client-state/presence：一批 key 在不在（不读 value、不解密），可选给够旧的续期。
+  "client-state-presence",
+  // config 的 clientStateQuota：按命名空间限制存储字节，PUT 写完超限就淘汰最久没用
+  // 的条目（data.evicted）；这批自己就超限的写入以 STATE_QUOTA_EXCEEDED 拒掉。
+  "client-state-quota",
+  // hook 的 readState(ns, { keys })：一次读多个 key，库里查询次数是常数（根行一次、切片一次）。
+  "read-state-keys",
   // DELETE /llm-credentials 认 credIdPrefix：按 cred_id 前缀删（`char:<charId>/`
   // 一把清掉一个角色名下的几行）。
   "llm-credentials-delete-prefix",
@@ -10599,9 +11140,9 @@ function createCapabilitiesHandler(ctx) {
   }
   return { GET };
 }
-var encoder = new TextEncoder();
+var encoder2 = new TextEncoder();
 async function cloudDataHash(value) {
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
+  const digest = await crypto.subtle.digest("SHA-256", encoder2.encode(value));
   return Array.from(
     new Uint8Array(digest),
     (byte) => byte.toString(16).padStart(2, "0")
@@ -10630,7 +11171,7 @@ function objectOrText(value) {
 }
 function utf8ByteLength(text2) {
   if (typeof text2 !== "string" || text2.length === 0) return 0;
-  return /[^\x00-\x7f]/.test(text2) ? encoder.encode(text2).length : text2.length;
+  return /[^\x00-\x7f]/.test(text2) ? encoder2.encode(text2).length : text2.length;
 }
 function rowByteSize(row) {
   if (typeof row.byte_size === "number") return row.byte_size;
@@ -10658,7 +11199,7 @@ function isValidStorageCiphertext(fullText, prefix, suffix, byteSize) {
 }
 function hasCompleteStoredMetadata(stored) {
   return Boolean(
-    stored && safeOwner(stored.owner) !== null && typeof stored.kind === "string" && stored.kind.length > 0
+    stored && (stored.owner === null || safeOwner(stored.owner) !== null) && typeof stored.kind === "string" && stored.kind.length > 0
   );
 }
 async function buildCloudDataInventory({
@@ -11888,6 +12429,9 @@ function createSingleUserServer(config) {
     maxToolIterations: config.maxToolIterations,
     totalTimeoutMs: config.totalTimeoutMs,
     maxStateValueBytes: config.maxStateValueBytes,
+    // client_state 按命名空间的存储配额（PUT 与 hook 的 writeState 共用，见
+    // lib/client-state-store.js 的 enforceClientStateQuota）。
+    clientStateQuota: config.clientStateQuota,
     // 推送发出（或发挂）之后的 hook（见 lib/agentic-fire.js 的 notifyAfterSend）。
     onAfterSend: config.onAfterSend,
     // 一次 fire 收尾的 hook，什么结局都会调一次（见 lib/agentic-fire.js 的
@@ -11914,6 +12458,7 @@ function createSingleUserServer(config) {
       vapidPublicKey: createVapidPublicKeyHandler(ctx),
       clientState: createClientStateHandler(ctx),
       clientStateNamespaces: createClientStateNamespacesHandler(ctx),
+      clientStatePresence: createClientStatePresenceHandler(ctx),
       pushSubscription: createPushSubscriptionHandler(ctx),
       llmCredentials: createLlmCredentialsHandler(ctx),
       capabilities: createCapabilitiesHandler(ctx),
@@ -12133,6 +12678,8 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
       totalTimeoutMs: cfg.totalTimeoutMs,
       // hook 的 ctx.writeState() 用它判断单条 value 的上限，和 PUT /client-state 同一个配置。
       maxStateValueBytes: cfg.maxStateValueBytes,
+      // hook 的 ctx.writeState() 守的命名空间存储配额，和 PUT /client-state 同一个配置。
+      clientStateQuota: cfg.clientStateQuota,
       // hook 的 ctx.scheduleTask() 单次 fire 建任务的条数上限（默认 2）。
       maxScheduledTasksPerFire: cfg.maxScheduledTasksPerFire,
       // 任务错过触发时刻太久（> 60 分钟）不再补发时的回执 hook：
@@ -12236,6 +12783,8 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
         result = await server.handlers.clientStateNamespaces.GET(url, headers);
       } else if (method === "GET" && pathname.endsWith("/client-state")) {
         result = await server.handlers.clientState.GET(url, headers);
+      } else if (method === "POST" && pathname.endsWith("/client-state/presence")) {
+        result = await server.handlers.clientStatePresence.POST(headers, body);
       } else if (method === "DELETE" && pathname.endsWith("/client-state")) {
         result = await server.handlers.clientState.DELETE(url, headers);
       } else if (method === "GET" && pathname.endsWith("/outbox")) {
@@ -12476,13 +13025,103 @@ function extractFriendFeedReplyTags(raw, namespace = "FRIEND_FEED_REPLY") {
   return { text: text2 + raw.slice(cursor), actions };
 }
 
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+var TEXT_ENCODER2 = new TextEncoder();
+var TEXT_DECODER2 = new TextDecoder("utf-8", { fatal: false });
+function utf83(str) {
+  return TEXT_ENCODER2.encode(String(str));
+}
+var LLM_MESSAGES_ERROR2 = Object.freeze({
+  MESSAGES_NOT_ARRAY: "MESSAGES_NOT_ARRAY",
+  MESSAGE_NOT_OBJECT: "MESSAGE_NOT_OBJECT",
+  INVALID_ROLE: "INVALID_ROLE",
+  TOOL_CALL_MALFORMED: "TOOL_CALL_MALFORMED",
+  TOOL_CONTENT_INVALID: "TOOL_CONTENT_INVALID",
+  TOOL_CALL_ID_MISSING: "TOOL_CALL_ID_MISSING",
+  CONTENT_EMPTY_STRING: "CONTENT_EMPTY_STRING",
+  CONTENT_EMPTY_ARRAY: "CONTENT_EMPTY_ARRAY",
+  CONTENT_INVALID_TYPE: "CONTENT_INVALID_TYPE"
+});
+var UPSTREAM_ERROR_BODY_MAX_BYTES2 = 16 * 1024;
+var KEY_INFO_PREFIX2 = utf83("WebPush: info\0");
+var CEK_INFO2 = utf83("Content-Encoding: aes128gcm\0");
+var NONCE_INFO2 = utf83("Content-Encoding: nonce\0");
+var VAPID_TOKEN_LIFETIME2 = 12 * 3600;
+var VAPID_MAX_TOKEN_LIFETIME2 = 24 * 3600;
+var RESPONSE_BODY_MAX_BYTES2 = 16 * 1024;
+var REI_SW_EVENT2 = Object.freeze({
+  CONTENT_RECEIVED: "rei-amsg-content-received",
+  REASONING_RECEIVED: "rei-amsg-reasoning-received",
+  TOOL_REQUEST_RECEIVED: "rei-amsg-tool-request-received",
+  ERROR_RECEIVED: "rei-amsg-error-received",
+  /** 宿主自定义的一条结果（`messageKind: 'result'`），不是聊天内容。 */
+  RESULT_RECEIVED: "rei-amsg-result-received",
+  MULTIPART_EXPIRED: "rei-amsg-multipart-expired",
+  UNKNOWN_RECEIVED: "rei-amsg-unknown-received"
+});
+var MULTIPART_FAILURE_REASON2 = Object.freeze({
+  /** TTL 到期仍未收齐，或收到的分片本身已经过期。 */
+  TTL_EXPIRED: "ttl-expired",
+  /** 分片信封不合规：version / encoding 对不上、index 越界、chunk 不是合法 base64url。 */
+  INVALID_CHUNK: "invalid-chunk",
+  /** 同一个 id 的分片报了不一样的 total / encoding，已收的部分拼不回去。 */
+  CHUNK_CONFLICT: "chunk-conflict",
+  /** 累计字节数超过 maxTotalBytes。 */
+  SIZE_LIMIT_EXCEEDED: "size-limit-exceeded",
+  /** 收齐了但拼不回原 payload（缺片、超限、JSON 解不开）。 */
+  RESTORE_FAILED: "restore-failed",
+  /** 分片仓库（IndexedDB）读写失败。 */
+  STORAGE_FAILED: "storage-failed",
+  /** 接收端把 multipart 关了（`multipart.enabled === false`），分片没法重组。 */
+  DISABLED: "disabled"
+});
+var REI_SW_MESSAGE_TYPE2 = Object.freeze({
+  ENQUEUE_REQUEST: "REI_ENQUEUE_REQUEST",
+  DELIVER: "REI_AMSG_DELIVER",
+  FLUSH_QUEUE: "REI_FLUSH_QUEUE",
+  /**
+   * 入队的点对点回执：谁发的 ENQUEUE_REQUEST 就回给谁一条，一次一条。
+   * 没转 MessagePort 过来时会落到全局的 `navigator.serviceWorker` message
+   * 监听器上。
+   */
+  QUEUE_RESULT: "REI_QUEUE_RESULT",
+  /**
+   * 队列请求被永久拒绝、即将从队列里删掉时广播给所有窗口的一条。
+   *
+   * 跟 QUEUE_RESULT 分开是因为两者的收信人不是一回事：这条是广播，可能来自后台
+   * `sync` 冲刷、说的也可能是另一条八竿子打不着的旧请求。共用一个 type 的话，
+   * 页面等自己那条入队回执时会先收到这一条、当成自己的结果处理。
+   */
+  QUEUE_DROPPED: "REI_QUEUE_DROPPED"
+});
+var REI_AMSG_DELIVER_MESSAGE_TYPE2 = REI_SW_MESSAGE_TYPE2.DELIVER;
+var MESSAGE_KIND2 = Object.freeze({
+  CONTENT: "content",
+  REASONING: "reasoning",
+  TOOL_REQUEST: "tool_request",
+  ERROR: "error",
+  RESULT: "result"
+});
+var MESSAGE_TYPE2 = Object.freeze({
+  INSTANT: "instant",
+  FIXED: "fixed",
+  PROMPTED: "prompted",
+  AUTO: "auto"
+});
+var PUSH_SOURCE2 = Object.freeze({
+  INSTANT: "instant",
+  SCHEDULED: "scheduled"
+});
+var REASONING_CHUNK_ENCODER2 = new TextEncoder();
+var REASONING_CHUNK_DECODER2 = new TextDecoder("utf-8", { fatal: true });
+
 // node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
 var MAX_PUSH_PAYLOAD_BYTES2 = WEB_PUSH_MAX_BODY_BYTES2 - WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2;
 var PROBE_BYTE_ENCODER = new TextEncoder();
-var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
+var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND2).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
 var PUSH_PAYLOAD_BYTE_ENCODER = new TextEncoder();
 function segmentTextWithProtectedBlocks(text2, options) {
   if (!text2) return [];
@@ -14711,7 +15350,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-01";
+var AMSG_BUNDLE_VERSION = "2026-12-03.3";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -16515,6 +17154,12 @@ var readMaybeGzippedBody = async (request) => {
   const stream = new Response(raw).body.pipeThrough(new DecompressionStream("gzip"));
   return new Response(stream).text();
 };
+var MAX_CHAT_BLOB_KEYS = 200;
+var readChatBlobKeys = (value) => {
+  if (!Array.isArray(value) || !value.every((key) => typeof key === "string" && CHAT_BLOB_KEY_RE.test(key))) return null;
+  const keys = [...new Set(value)];
+  return keys.length <= MAX_CHAT_BLOB_KEYS ? keys : null;
+};
 var isEncryptedEnvelope2 = (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const env = value;
@@ -16553,13 +17198,24 @@ var handleInstantChat = async (args) => {
     return fail3(400, "INVALID_CRED_PAYLOAD", "credPayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
   }
   let inputKey = "";
+  let userKey = "";
+  let chatBlobKeys = [];
   try {
     if (!env.AMSG_MASTER_KEY) throw new Error("Worker \u7F3A\u5C11 AMSG_MASTER_KEY");
     const key = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY);
+    userKey = key;
     const [state, task] = await Promise.all([
       decryptPayload(body.statePayload, key),
       decryptPayload(body.taskPayload, key)
     ]);
+    if (state && typeof state === "object" && state.chatBlobKeys !== void 0) {
+      const keys = readChatBlobKeys(state.chatBlobKeys);
+      if (!keys) {
+        return fail3(400, "INVALID_CHAT_BLOB_KEYS", `chatBlobKeys \u5FC5\u987B\u662F\u4E0D\u8D85\u8FC7 ${MAX_CHAT_BLOB_KEYS} \u4E2A 64 \u4F4D\u5C0F\u5199 hex \u7684\u6570\u7EC4`);
+      }
+      chatBlobKeys = keys;
+      delete state.chatBlobKeys;
+    }
     const charId = task?.metadata?.charId;
     if (typeof charId !== "string" || !charId || !Array.isArray(state?.entries)) throw new Error("\u7F3A\u5C11\u89D2\u8272\u72B6\u6001");
     const inputEntry = state.entries.find((entry) => entry.namespace === amsgStateNamespace(charId) && entry.key === AMSG_FIRE_PACK_KEY);
@@ -16609,7 +17265,7 @@ var handleInstantChat = async (args) => {
       return null;
     }
   };
-  const forwardIdempotentPut = async (path, envelope, label) => {
+  const forwardIdempotentPut = async (path, envelope, label, method = "PUT") => {
     let response;
     let responseBody = null;
     let cause = null;
@@ -16620,7 +17276,7 @@ var handleInstantChat = async (args) => {
       }
       response = await upstream2.fetch(
         new Request(internalUrl(path), {
-          method: "PUT",
+          method,
           headers: encryptedHeaders,
           body: JSON.stringify(envelope)
         }),
@@ -16632,6 +17288,37 @@ var handleInstantChat = async (args) => {
     }
     return { response, body: responseBody, cause };
   };
+  if (chatBlobKeys.length > 0) {
+    const presenceEnvelope = await encryptPayload({
+      namespace: CHAT_BLOB_NAMESPACE,
+      keys: chatBlobKeys,
+      touchOlderThanMs: CHAT_BLOB_TOUCH_OLDER_THAN_MS
+    }, userKey);
+    const {
+      response: presenceResponse,
+      body: presenceBody,
+      cause: presenceCause
+    } = await forwardIdempotentPut("/client-state/presence", presenceEnvelope, "\u804A\u5929\u56FE\u7247\u67E5\u8BE2", "POST");
+    const presenceData = presenceBody;
+    const missingRaw = presenceData?.data?.missing;
+    if (!presenceResponse.ok || presenceData?.success === false || !Array.isArray(missingRaw)) {
+      return json(presenceResponse.ok ? 502 : presenceResponse.status, {
+        success: false,
+        error: {
+          code: "INSTANT_CHAT_BLOBS_CHECK_FAILED",
+          message: "\u6CA1\u80FD\u786E\u8BA4\u4E91\u7AEF\u5DF2\u6709\u7684\u804A\u5929\u56FE\u7247\uFF0C\u8FD9\u6761\u6CA1\u53D1\u51FA\u53BB",
+          step: "client-state-presence",
+          upstream: presenceBody,
+          ...presenceCause ? { upstreamLog: presenceCause } : {}
+        }
+      });
+    }
+    const requested = new Set(chatBlobKeys);
+    const missing = missingRaw.filter((key) => typeof key === "string" && requested.has(key));
+    if (missing.length > 0) {
+      return fail3(409, "CHAT_BLOBS_MISSING", "\u4E91\u7AEF\u7F3A\u8FD9\u4E00\u8F6E\u8981\u7528\u7684\u56FE\u7247\uFF0C\u8865\u4F20\u540E\u91CD\u53D1", { details: { missing } });
+    }
+  }
   const {
     response: stateResponse,
     body: stateBody,
@@ -20035,13 +20722,13 @@ function buildThirdPartyClickUrl(baseUrl, charId) {
 
 // worker/amsg/src/nativeFcm.ts
 var accessTokenCache = null;
-var utf83 = new TextEncoder();
+var utf84 = new TextEncoder();
 var bytesToB64u = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
-var textToB64u = (value) => bytesToB64u(utf83.encode(value));
+var textToB64u = (value) => bytesToB64u(utf84.encode(value));
 var pemToPkcs8 = (raw) => {
   const base64 = raw.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!base64) throw new Error("FCM_SERVICE_ACCOUNT_PRIVATE_KEY \u4E0D\u662F\u6709\u6548\u7684 PKCS#8 PEM");
@@ -20078,7 +20765,7 @@ var fetchFcmAccessToken = async (env) => {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf83.encode(unsigned));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf84.encode(unsigned));
   const assertion = `${unsigned}.${bytesToB64u(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -20131,7 +20818,7 @@ var buildFcmMessage = (token, rawPayload) => {
       }
     }
   };
-  const bytes = utf83.encode(JSON.stringify(result)).byteLength;
+  const bytes = utf84.encode(JSON.stringify(result)).byteLength;
   if (bytes > 4e3) throw new Error(`FCM_PAYLOAD_TOO_LARGE: ${bytes} bytes\uFF08\u5B89\u5168\u4E0A\u9650 4000\uFF09`);
   return result;
 };
@@ -20619,9 +21306,9 @@ var buildRescueManifest = async (db, nowMs) => {
   if (tables.has("client_state")) {
     const { results } = await db.prepare(
       `SELECT user_id, namespace, key, updated_at, length(value) AS bytes, substr(value, 1, ?) = ? AS chunked
-         FROM client_state WHERE substr(namespace, 1, 1) <> ?
+         FROM client_state WHERE substr(namespace, 1, 1) <> ? AND namespace <> ?
          ORDER BY user_id, namespace, key`
-    ).bind(ROOT_MARKER_PREFIX2.length, ROOT_MARKER_PREFIX2, SEP2).all();
+    ).bind(ROOT_MARKER_PREFIX2.length, ROOT_MARKER_PREFIX2, SEP2, CHAT_BLOB_NAMESPACE).all();
     for (const row of results ?? []) {
       items.push({
         id: `cs:${base64UrlEncode(JSON.stringify([row.user_id, row.namespace, row.key]))}`,
@@ -21861,6 +22548,21 @@ var amsgHooks = {
     if (instant && !pack.chat) {
       throw fail3("\u5373\u65F6\u5BF9\u8BDD\u4EFB\u52A1\u7684 fire_pack \u91CC\u6CA1\u6709 chat \u6BB5\uFF08\u4E91\u7AEF\u72B6\u6001\u6CA1\u8DDF\u4E0A\uFF09");
     }
+    let instantChatMessages = pack.chat?.messages ?? [];
+    const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
+    if (chatBlobKeys.length > 0) {
+      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
+      const blobs = /* @__PURE__ */ new Map();
+      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
+        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
+        for (const row of blobRows) if (typeof row.value === "string") blobs.set(row.key, row.value);
+      }
+      const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
+      if (missingBlobs.length > 0) {
+        throw fail3("\u8FD9\u4E00\u8F6E\u5E26\u7684\u56FE\u7247\u5728\u4E91\u7AEF\u5DF2\u7ECF\u4E0D\u5B58\u5728\u4E86\uFF08\u8D85\u8FC7\u4FDD\u7559\u671F\u88AB\u6E05\u7406\uFF09\uFF0C\u91CD\u53D1\u4E00\u6B21\u5373\u53EF", { missingBlobs: missingBlobs.length });
+      }
+      instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
+    }
     if (!instant && pack.template === AMSG2_INSTANT_STUB_TEMPLATE) {
       console.warn("[amsg:fire-pack-stub] fire_pack \u8FD8\u662F\u5373\u65F6\u5BF9\u8BDD\u7684\u5360\u4F4D\u6A21\u677F\uFF0C\u7B49\u5BA2\u6237\u7AEF\u8865\u4F20\u540E\u91CD\u8BD5", {
         taskId: ctx.task.id,
@@ -22198,7 +22900,7 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
           replyScopeBlock
         ]
       });
-      const chatMessages = pack.chat.messages;
+      const chatMessages = instantChatMessages;
       const insertAt = pack.chat.timelyInsertAt;
       const timelyAt = Number.isInteger(insertAt) && insertAt >= 1 && insertAt <= chatMessages.length ? insertAt : chatMessages.length;
       const instantMessages = [
@@ -22763,9 +23465,16 @@ var buildWorkerConfig = (env) => {
     // 角色的云端状态抹掉。判据是行本来就有的 updated_at 列，不加列、不动表结构。
     clientStateTtl: {
       [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS,
+      // 聊天图片按最后一次被引用算：每轮对话受理时会给超过一天没动的图续期（见 instantChat.ts 的查缺）。
+      [CHAT_BLOB_NAMESPACE]: CHAT_BLOB_TTL_DAYS,
       [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
       [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
       [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS
+    },
+    // 聊天图片的总量上限：保留期按时间清，这一条按空间兜底，库不会被图片写满。写入图片后超了
+    // 就从最久没被引用的开始清（判据同样是 updated_at），被清的图下次用到时前端会补传。
+    clientStateQuota: {
+      [CHAT_BLOB_NAMESPACE]: { maxStoredBytes: CHAT_BLOB_POOL_STORED_BYTES }
     },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +

@@ -30,6 +30,11 @@ import {
   type AmsgTzRef,
 } from '../../../utils/amsgFirePack';
 import { TIME_AWARENESS_NOTE, TIME_FRAMING_CONVERSATIONAL } from '../../../utils/timeFramingNote';
+import {
+  CHAT_BLOB_KEY_RE,
+  CHAT_BLOB_NAMESPACE,
+  CHAT_BLOB_TOUCH_OLDER_THAN_MS,
+} from '../../../utils/amsgChatBlobs';
 
 // ─── 时间参数 ───
 
@@ -310,6 +315,16 @@ const readMaybeGzippedBody = async (request: Request): Promise<string> => {
   return new Response(stream).text();
 };
 
+/** 一轮最多引用多少段图片（chatBlobKeys 的条数上限；大图切成几段，每段一个哈希）。 */
+const MAX_CHAT_BLOB_KEYS = 200;
+
+/** state.chatBlobKeys → 去重后的哈希列表；形状不对回 null。 */
+const readChatBlobKeys = (value: unknown): string[] | null => {
+  if (!Array.isArray(value) || !value.every((key) => typeof key === 'string' && CHAT_BLOB_KEY_RE.test(key))) return null;
+  const keys = [...new Set(value as string[])];
+  return keys.length <= MAX_CHAT_BLOB_KEYS ? keys : null;
+};
+
 /** 客户端预加密的信封形状（上游 parseEncryptedBody 认的就是这三个字段）。 */
 const isEncryptedEnvelope = (value: unknown): boolean => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -324,7 +339,8 @@ const isEncryptedEnvelope = (value: unknown): boolean => {
  *
  * 顺序不能换：云端状态先落地，任务才允许存在。反过来的话，状态那一步失败时 D1 里
  * 已经躺着一条注定拿旧上下文答话的任务，而且没人拦得住它。带了 credPayload 的话，
- * 凭据行同样要在建任务之前覆盖好。
+ * 凭据行同样要在建任务之前覆盖好。state 里带了 chatBlobKeys 的话，最先问云端这几张图在不在，
+ * 缺了就回 409（CHAT_BLOBS_MISSING），后面几步一步都不走。
  *
  * 任务体是 `messageType: 'instant'`（客户端 sendInstantChat 固定写）：上游落库即到期，
  * 落库后自己叫醒起跳器，生成在起跳器的 alarm 里跑；顶替上一条也在任务体里
@@ -382,12 +398,25 @@ export const handleInstantChat = async (args: {
 
   // 绑定不可变输入后再写任何共享状态。旧客户端也走这条转换，凭据仍独立热更新。
   let inputKey = '';
+  let userKey = '';
+  // 本轮引用的聊天图片（见 utils/amsgChatBlobs.ts），下面在写任何东西之前先问云端缺哪几张。
+  let chatBlobKeys: string[] = [];
   try {
     if (!env.AMSG_MASTER_KEY) throw new Error('Worker 缺少 AMSG_MASTER_KEY');
     const key = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY);
+    userKey = key;
     const [state, task] = await Promise.all([
       decryptPayload(body.statePayload as any, key), decryptPayload(body.taskPayload as any, key),
     ]);
+    if (state && typeof state === 'object' && state.chatBlobKeys !== undefined) {
+      const keys = readChatBlobKeys(state.chatBlobKeys);
+      if (!keys) {
+        return fail(400, 'INVALID_CHAT_BLOB_KEYS', `chatBlobKeys 必须是不超过 ${MAX_CHAT_BLOB_KEYS} 个 64 位小写 hex 的数组`);
+      }
+      chatBlobKeys = keys;
+      // 这是给包装层的，上游的 PUT /client-state 不认识它。
+      delete state.chatBlobKeys;
+    }
     const charId = task?.metadata?.charId;
     if (typeof charId !== 'string' || !charId || !Array.isArray(state?.entries)) throw new Error('缺少角色状态');
     const inputEntry = state.entries.find((entry: any) => entry.namespace === amsgStateNamespace(charId) && entry.key === AMSG_FIRE_PACK_KEY);
@@ -443,7 +472,7 @@ export const handleInstantChat = async (args: {
    * 4xx 是上游判出来的业务错（体积超限、时间戳不合法……），重试多少次都是同一个答案，立刻打回。
    * 响应体只能读一次，这里读完一起交回：失败分支要拿它报原因，成功分支还要查里面的字段。
    */
-  const forwardIdempotentPut = async (path: string, envelope: unknown, label: string) => {
+  const forwardIdempotentPut = async (path: string, envelope: unknown, label: string, method = 'PUT') => {
     let response!: Response;
     let responseBody: unknown = null;
     let cause: string | null = null;
@@ -454,7 +483,7 @@ export const handleInstantChat = async (args: {
       }
       response = await upstream.fetch(
         new Request(internalUrl(path), {
-          method: 'PUT',
+          method,
           headers: encryptedHeaders,
           body: JSON.stringify(envelope),
         }),
@@ -466,6 +495,41 @@ export const handleInstantChat = async (args: {
     }
     return { response, body: responseBody, cause };
   };
+
+  // ⓪ 这一轮引用的图片云端有没有：缺哪张就回 409 让客户端补传后重发，这一轮什么都不落库
+  //    （先写状态再发现缺图的话，到点只能硬失败）。有的顺手续期：保留期按最后一次被引用算，
+  //    只碰超过一天没动的，免得每轮把窗口里的每张图都重写一遍。只读加续期，5xx 照样重试。
+  if (chatBlobKeys.length > 0) {
+    const presenceEnvelope = await encryptPayload({
+      namespace: CHAT_BLOB_NAMESPACE,
+      keys: chatBlobKeys,
+      touchOlderThanMs: CHAT_BLOB_TOUCH_OLDER_THAN_MS,
+    }, userKey);
+    const {
+      response: presenceResponse,
+      body: presenceBody,
+      cause: presenceCause,
+    } = await forwardIdempotentPut('/client-state/presence', presenceEnvelope, '聊天图片查询', 'POST');
+    const presenceData = (presenceBody as { success?: unknown; data?: { missing?: unknown } } | null);
+    const missingRaw = presenceData?.data?.missing;
+    if (!presenceResponse.ok || presenceData?.success === false || !Array.isArray(missingRaw)) {
+      return json(presenceResponse.ok ? 502 : presenceResponse.status, {
+        success: false,
+        error: {
+          code: 'INSTANT_CHAT_BLOBS_CHECK_FAILED',
+          message: '没能确认云端已有的聊天图片，这条没发出去',
+          step: 'client-state-presence',
+          upstream: presenceBody,
+          ...(presenceCause ? { upstreamLog: presenceCause } : {}),
+        },
+      });
+    }
+    const requested = new Set(chatBlobKeys);
+    const missing = missingRaw.filter((key): key is string => typeof key === 'string' && requested.has(key));
+    if (missing.length > 0) {
+      return fail(409, 'CHAT_BLOBS_MISSING', '云端缺这一轮要用的图片，补传后重发', { details: { missing } });
+    }
+  }
 
   // ① 云端状态必须先落地：这一步失败就绝不落任务（否则任务到点会拿旧上下文答话）。
   const {

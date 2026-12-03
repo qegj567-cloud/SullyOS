@@ -328,7 +328,7 @@
 |---|---|
 | 单条 Web Push 明文 | 3993 字节。超了走附件，push 只带引用 |
 | client_state 单条 value | 默认 5 MB，>200KB 自动透明分块 |
-| `chat.messages` 请求体 | 2 MiB。超了先降级图片，还超就整轮明确报错 |
+| `chat.messages` 请求体 | 图片外置后：文字和令牌 2 MiB、带图总量 16 MiB（大图切成 2 MiB 一段存，单张不另设上限），见 [`docs/amsg2-chat-blobs.md`](../docs/amsg2-chat-blobs.md)。超了先降级图片，还超就整轮明确报错 |
 | 手机上行 | 大 body 走手机上行会撞 ~42s 上行超时，往往在服务端来得及判超时之前就被掐掉 |
 | 单次 fire 总超时 | 默认 240s，`onBeforeFire` 返回值里可按次放宽（要同步调 `claimLeaseMs`）。即时对话放宽到 600s（`worker/amsg/src/instantChat.ts` 的 `INSTANT_TOTAL_TIMEOUT_MS`） |
 | DO alarm / Cron / Queue 单次墙钟 | 15 分钟 |

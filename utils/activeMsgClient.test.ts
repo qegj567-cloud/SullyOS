@@ -150,6 +150,16 @@ describe('putClientStateOrThrow', () => {
     await expect(runWithTimers(putClientStateOrThrow(clientWith(put), ENTRIES, '上传云端状态')))
       .rejects.toThrow(/没有打到 Worker/);
   });
+
+  // 现状钉在这里：SDK 的 putClientState 对 HTML 错误页只抛 JSON 解析错误，状态码丢了，
+  // 平台回 503（免费套餐计算额度用尽）时这条路只会快速重试三次、报「没打到 Worker」。
+  // 即时对话补传图片因此不走它，见 activeMsgClient 的 uploadChatBlob。
+  it('平台回 HTML 503 时分不出是额度用尽：快速重试三次，报成「没打到 Worker」', async () => {
+    const put = vi.fn().mockRejectedValue(new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`));
+    await expect(runWithTimers(putClientStateOrThrow(clientWith(put), ENTRIES, '即时对话补传图片')))
+      .rejects.toThrow(/没有打到 Worker/);
+    expect(put).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('ActiveMsgClient.cancelTask', () => {

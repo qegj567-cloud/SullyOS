@@ -1760,7 +1760,7 @@ describe('图片令牌进提示词：靠前缀判图的地方必须认得令牌'
 describe('主动消息上云：先还原令牌再算体积预算', () => {
     // worker 那边没有 IndexedDB，`blobref:` 令牌到了云端谁也解不开；而令牌只有几十字节，
     // 先算预算再还原的话，一份「看着没超」的包还原后可能是几 MB。所以顺序是死的：
-    // 先还原，再交给 toFirePackChatMessages 算预算。
+    // 先还原，再交给 packInstantChatMessages 算预算。
     it('还原发生在副本上：调用方那串消息一个字节都不变，令牌换成了 data URL', async () => {
         const { resolveChatMessagesForUpload } = await import('./activeMsgClient');
         const token = await putImageBlob(dataUrlToBlob(TINY_PNG));
@@ -1785,9 +1785,9 @@ describe('主动消息上云：先还原令牌再算体积预算', () => {
         // 那样打上云的还是令牌，worker 解不开，图在云端悄悄消失。
         // 真调一次 sendInstantChat 要把整个 worker 客户端立起来，这里用源码锚。
         const src = readFileSync(new URL('./activeMsgClient.ts', import.meta.url), 'utf8');
-        expect(src).toMatch(/messages:\s*toFirePackChatMessages\(await resolveChatMessagesForUpload\(chatMessages\)\)/);
+        expect(src).toMatch(/packInstantChatMessages\(\s*await resolveChatMessagesForUpload\(chatMessages\)/);
         // 别处不许再把没还原过的那串直接塞进去
-        expect(src).not.toMatch(/toFirePackChatMessages\(chatMessages\)/);
+        expect(src).not.toMatch(/(?:toFirePackChatMessages|packInstantChatMessages)\(\s*chatMessages\b/);
     });
 });
 
