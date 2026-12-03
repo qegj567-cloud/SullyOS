@@ -1087,7 +1087,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
 
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
-      if (!Capacitor.isNativePlatform()) return;
+      // iOS 包的消息通知全由推送弹（系统推送或第三方推送），这里收到的是打开 App 后补收的同一条，
+      // 再排本机通知就会重复；App 退到后台后网页代码不跑，本机通知也补不上漏掉的。见 docs/ios-native-push.md。
+      if (!Capacitor.isNativePlatform() || IS_IOS_PACKAGE) return;
       try {
           const permStatus = await LocalNotifications.checkPermissions();
           if (permStatus.display !== 'granted') return;
