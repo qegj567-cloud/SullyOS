@@ -35,7 +35,9 @@ export function shouldAutoPlayGeneratedVoice(opts: {
   return !!opts.autoPlayEnabled;
 }
 
-const SILENT_AUDIO = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
+// 解锁播放用的静音：16 位单声道 8kHz、0.1 秒（800 个采样，后面一串 A 全是零）。
+// iOS 解不开 8 位、只有 4 个采样的 WAV，play() 会一直悬着不返回，元素永远停在「正在解锁」。
+export const SILENT_AUDIO = `data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAA${'A'.repeat(2132)}`;
 const audioOperations = new WeakMap<HTMLAudioElement, { priming: boolean; source?: string }>();
 
 export const isVoiceAudioPriming = (audio: HTMLAudioElement): boolean => {

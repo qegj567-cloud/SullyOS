@@ -176,9 +176,6 @@ const VIDEO_CALL_LAYOUT_KEY = 'sully-call-video-layout-v1';
 const FAKE_USER_CAMERA_IMAGE_KEY = 'sully-call-fake-camera-image-v1';
 const USER_CAMERA_PREVIEW_SIZE_KEY = 'sully-call-camera-preview-size-v1';
 const CALL_SETUP_GUIDE_KEY = 'sully-call-setup-guide-v2';
-// Four 8-bit PCM silent samples. Playing this exact call audio element from the
-// user's “接通” gesture primes iOS media playback before the async TTS response arrives.
-const SILENT_CALL_AUDIO_DATA_URL = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
 const VIDEO_CALL_LAYOUTS: Array<{ id: VideoCallLayout; name: string; hint: string }> = [
   { id: 'stage', name: '沉浸', hint: '角色最大，聊天收成字幕' },
   { id: 'story', name: '剧情', hint: '角色与完整对话均衡展示' },
@@ -1755,7 +1752,8 @@ const CallApp: React.FC = () => {
     for (const element of [localCallAudioRef.current, remoteCallAudioRef.current]) {
       if (!element) continue;
       element.muted = false;
-      primeVoiceAudio(element, SILENT_CALL_AUDIO_DATA_URL);
+      // 在「接通」这次点按里先放一段静音，iOS 才允许稍后异步拿到的语音直接播放
+      primeVoiceAudio(element);
     }
   };
   const beginSelectedCall = (cameraMode: UserCameraMode = 'off') => {

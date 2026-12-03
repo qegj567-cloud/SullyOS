@@ -71,7 +71,7 @@ describe('CallApp runtime references', () => {
 
     expect(preferenceSource).toContain('voiceAutoPlay: true');
     expect(source).toContain('primeCallAudioFromGesture();');
-    expect(source).toContain('SILENT_CALL_AUDIO_DATA_URL');
+    expect(source).toContain('primeVoiceAudio(element);');
     expect(source).toContain('if (callPreferences.voiceAutoPlay)');
     expect(source).toContain('if (!callPreferences.voiceAutoPlay || !canSpeakVoice()) return');
     expect(source).toMatch(/if \(!callPreferences\.voiceAutoPlay\) \{\s+setCallState\('listening'\);\s+return;/);
