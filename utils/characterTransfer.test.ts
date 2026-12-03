@@ -16,6 +16,11 @@ it('never retires or deletes sources when copying fails', async () => {
     await expect(transferSpaceCharacters('source', ['old'], { remove: true })).rejects.toThrow('quota');
     expect(fixture.retire).not.toHaveBeenCalled(); expect(fixture.clear).not.toHaveBeenCalled();
 });
+it('requires keeping the source when skipping missing recordings', async () => {
+    await expect(transferSpaceCharacters('source', ['old'], { remove: true, skipMissingVoices: true })).rejects.toThrow('取消');
+    expect(fixture.copy).not.toHaveBeenCalled();
+    expect(fixture.retire).not.toHaveBeenCalled();
+});
 it('keeps the successful copy and reports retained source when cloud deletion fails', async () => {
     fixture.retire.mockResolvedValue({ status: 'failed' });
     const result = await transferSpaceCharacters('source', ['old'], { remove: true });

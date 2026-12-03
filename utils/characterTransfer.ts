@@ -5,7 +5,8 @@ import { retireCloudCharacter } from './amsgCloudRetirement';
 import { ActiveMsgStore } from './activeMsgStore';
 import { withSharedAssetLock } from './sharedAssetLock';
 
-export async function transferSpaceCharacters(source: string, ids: string[], options: { chat?: boolean; memory?: boolean; remove?: boolean }) {
+export async function transferSpaceCharacters(source: string, ids: string[], options: { chat?: boolean; memory?: boolean; remove?: boolean; skipMissingVoices?: boolean }) {
+    if (options.skipMissingVoices && options.remove) throw new Error('跳过缺失录音时请取消「同时删除来源用户下的角色」');
     const run = async () => {
         const copies = await inheritSpaceCharacters(source, ids, options);
         if (!options.remove) return { copies, retained: false };
