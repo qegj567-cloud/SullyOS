@@ -36,7 +36,7 @@ import { readFishingMarketState } from './vrWorld/fishingMarket';
 
 import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
-import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
+import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault, type YearReviewCounts } from './analytics';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
@@ -77,6 +77,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     memoryCount: number;
     maxMemoryCount: number;
     maxMessageCount: number;
+    yearReview: YearReviewCounts;
     storageBytes: number | null;
     storageQuotaBytes: number | null;
     persistedStorage: boolean | null;
@@ -85,6 +86,26 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     const messageCounts = await Promise.all(
         characters.map(c => DB.countMessagesByCharId(c.id).catch(() => 0)),
     );
+    // 年终报告排名要的行数：整表或索引各数一次 count()，不读任何一行。数不出来记 null。
+    const orNull = (counting: Promise<number>) => counting.catch(() => null);
+    // 见面和通话按消息来源数，索引是 [角色, 来源]，所以逐个角色数完再加起来。
+    const bySource = (source: string) => orNull(
+        Promise.all(characters.map(c => DB.countMessagesByIndex('charId_source', [c.id, source])))
+            .then(counts => counts.reduce((sum, n) => sum + n, 0)),
+    );
+    const [totalMessages, groupMessages, dateMessages, calls, palaceMemories, diaries, galleryImages, emojis, bankTransactions, songs] = await Promise.all([
+        orNull(DB.countStoreRows('messages')),
+        orNull(DB.countMessagesByIndex('groupId')),
+        bySource('date'),
+        // 每通打完的电话留一条结束标记，数它就是通话次数。
+        bySource('call-end-popup'),
+        orNull(DB.countStoreRows('memory_nodes')),
+        orNull(DB.countStoreRows('diaries')),
+        orNull(DB.countStoreRows('gallery')),
+        orNull(DB.countStoreRows('emojis')),
+        orNull(DB.countStoreRows('bank_transactions')),
+        orNull(DB.countStoreRows('songs')),
+    ]);
     const memoryCounts = characters.map(c => c.memories?.length ?? 0);
     // 用量和持久化许可一次取回：两者都出自同一个 StorageManager，分两次问纯属浪费。
     const storage = await readStorageOverview();
@@ -93,6 +114,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
         memoryCount: memoryCounts.reduce((a, b) => a + b, 0),
         maxMemoryCount: Math.max(0, ...memoryCounts),
         maxMessageCount: Math.max(0, ...messageCounts),
+        yearReview: { totalMessages, groupMessages, dateMessages, calls, palaceMemories, diaries, galleryImages, emojis, bankTransactions, songs },
         storageBytes: storage.usageBytes,
         storageQuotaBytes: storage.quotaBytes,
         persistedStorage: storage.persisted,
