@@ -41,8 +41,8 @@ export const WIDGET_TEMPLATE_FIELDS: ReadonlyArray<{ key: string; label: string;
     { key: 'bank.balance', label: '本月结余（收入减支出）', sample: '3,720.00' },
     { key: 'anniversary.title', label: '纪念日的名称', sample: '在一起' },
     { key: 'anniversary.days', label: '距离纪念日还有几天，或已经过了几天', sample: '128' },
-    { key: 'anniversary.date', label: '纪念日的日期', sample: '2026-07-25' },
-    { key: 'anniversary.state', label: '纪念日状态：future 还没到 / today 就是今天 / past 已经过了 / 空表示没有纪念日', sample: 'past' },
+    { key: 'anniversary.date', label: '纪念日的日期；每年重复时为下一次日期，累计天数时为开始日', sample: '2026-07-25' },
+    { key: 'anniversary.state', label: '纪念日状态：future 还没到 / today 就是今天 / past 已过去 / elapsed 正在累计 / 空表示没有纪念日', sample: 'past' },
 ];
 
 const FIELD_KEYS: ReadonlySet<string> = new Set(WIDGET_TEMPLATE_FIELDS.map(field => field.key));

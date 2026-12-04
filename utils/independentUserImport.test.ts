@@ -26,16 +26,18 @@ async function archive(mode = 'full', malformed = false) {
     const zip = new JSZip();
     const stores: Record<string, string[]> = {};
     const rows: Record<string, any[]> = {
-        characters: [{ id: 'same', name: 'same', systemPrompt: 'same', avatar: 'blobref:img_same',
+        characters: [{ id: 'same', lifeRecordTodoEnabled:false, name: 'same', systemPrompt: 'same', avatar: 'blobref:img_same',
             chatBackground: 'blobref:img_missing', videoAvatar: { format: 'vrm', assetId: 'model_same' },
             awayMessage: { enabled: true, delayMinutes: 120 },
             memories: [{ id: 'long-term', content: 'same' }], activeMsg2Config: { enabled: true, instantChatEnabled: true, tasks: [{ id: 'cloud-task' }], lastSyncedAt: 9 } }],
         user_profile: [{ id: 'me', name: '迁入用户', perCharAvatars: { same: 'blobref:img_same' } }],
-        messages: [{ id: 1, charId: 'same', senderName: 'same', type: 'text', content: 'same' }],
+        messages: [{ id: 1, charId: 'same', senderName: 'same', type: 'text', content: 'same' }, {id:2, charId:'same', type:'contract_card',role:'assistant', metadata:{contractCard:{entryId:'appointment-task',action:'pact_witness',entryKind:'appointment',body:'same',author:'char',title:'same'}}}, {id:3,charId:'same',type:'contract_card',role:'assistant',metadata:{contractCard:{entryId:'proposal',action:'anniversary_note',entryKind:'anniversary',author:'char',title:'same',body:'留言'}}}],
         groups: [{ id: 'group', memberIds: ['same'] }],
         memory_nodes: [{ id: 'memory', charId: 'same', content: 'same memory' }],
         memory_vectors: [{ memoryId: 'memory', charId: 'same', vector: [0.5, 0.25] }],
         memory_links: [{ id: 'link', sourceId: 'memory', targetId: 'memory', strength: 0.75 }],
+        tasks: [{ id: 'appointment-task', createdBy:'char', witnessMessageId:2, startDate:'2026-12-31',timeSlot:'晚上',pactKind:'appointment', witnessNote:'same', title: 'same', supervisorId: 'same', deadline: '2027-01-01', appointment: { charId: 'same', activity: 'same', time: '10:00', timeZone: 'Asia/Shanghai' } }],
+        anniversaries: [{ id: 'proposal', thoughtMessageId:3, aiThought:'留言', coverImage:'blobref:img_same', charId: 'same', title: 'same', date: '2027-01-01', proposedAppointment: { charId: 'same', activity: 'same', time: '12:00', timeZone: 'UTC' } }],
         daily_schedule: [{ id: 'same_2026-11-07', charId: 'same', content: 'same' }],
         assets: [{ id: 'mp_hwm_v1_same', data: '12' }, { id: 'ls_mirror_v1', data: { data: { os_api_config: 'source-api', os_last_active_char_id: 'same', mp_hwm_v1_same: '12' } } }],
         collab_sessions: [{ id: 'session', charId: 'same' }], collab_messages: [{ id: 'reply', sessionId: 'session', text: 'same' }],
@@ -45,7 +47,7 @@ async function archive(mode = 'full', malformed = false) {
     }
     zip.file('shared/image.bin', 'new-image'); zip.file('shared/model.bin', 'new-model');
     zip.file('user-spaces.json', JSON.stringify({ format: 'sully-user-spaces', version: 1, mode,
-        spaces: [{ id: 'default', name: '来源用户', stores, local: { os_last_active_char_id: 'same', mp_hwm_v1_same: '12', amsg2_inbox: 'old-delivery' } }],
+        spaces: [{ id: 'default', name: '来源用户', stores, local: { os_theme:JSON.stringify({timeContractPinnedCovers:{same:'proposal',all:'proposal'},launcherWidgetInstances:{'widget:calendar':{config:{scope:'same'}},'widget:anniversary':{config:{style:'classic'}}}}), os_last_active_char_id: 'same', mp_hwm_v1_same: '12', amsg2_inbox: 'old-delivery' } }],
         settings: { os_api_config: 'source-api' }, backend: { workerUrl: 'https://source.example' },
         blobs: [{ id: 'img_same', path: 'shared/image.bin', type: 'image/png', size: malformed ? 999 : 9 },
             { id: 'model_same', path: 'shared/model.bin', type: 'model/gltf-binary', size: 9 }],
@@ -66,10 +68,16 @@ it('migrates a complete user with colliding character/media IDs, preserving hist
     expect(char.awayMessage).toEqual({ enabled: false, delayMinutes: 120 });
     expect((await readSpaceStore(db, 'messages'))[0]).toMatchObject({ id: 1, charId: char.id, content: 'same', senderName: 'same' });
     expect((await readSpaceStore(db, 'groups'))[0].memberIds).toEqual([char.id]);
+    expect((await readSpaceStore(db,'messages')).find(m=>m.id === 3)).toMatchObject({charId:char.id,metadata:{contractCard:{entryId:'proposal',action:'anniversary_note'}}});
     const [memory] = await readSpaceStore(db, 'memory_nodes');
     expect(memory.id).not.toBe('memory'); expect(memory.content).toBe('same memory');
     expect((await readSpaceStore(db, 'memory_vectors'))[0]).toMatchObject({ memoryId: memory.id, charId: char.id });
     expect((await readSpaceStore(db, 'memory_links'))[0]).toMatchObject({ sourceId: memory.id, targetId: memory.id });
+    expect(char.lifeRecordTodoEnabled).toBe(false);
+    const note = (await readSpaceStore(db,'messages')).find(m=>m.type==='contract_card');
+    expect(note).toMatchObject({id:2,charId:char.id,metadata:{contractCard:{entryId:'appointment-task',body:'same'}}});
+    expect((await readSpaceStore(db, 'tasks'))[0]).toMatchObject({ createdBy:'char',witnessMessageId:note.id,startDate:'2026-12-31',timeSlot:'晚上',pactKind:'appointment',witnessNote:'same',supervisorId: char.id, appointment: { charId: char.id, activity: 'same' } });
+    expect((await readSpaceStore(db, 'anniversaries'))[0]).toMatchObject({thoughtMessageId:3,aiThought:'留言',coverImage:char.avatar, charId: char.id, proposedAppointment: { charId: char.id, activity: 'same' } });
     expect((await readSpaceStore(db, 'daily_schedule'))[0].id).toBe(`${char.id}_2026-11-07`);
     expect((await readSpaceStore(db, 'user_profile'))[0].perCharAvatars).toEqual({ [char.id]: char.avatar });
     expect(await (await DB.getBlobAsset(char.avatar.slice(8)))!.text()).toBe('new-image');
@@ -80,6 +88,7 @@ it('migrates a complete user with colliding character/media IDs, preserving hist
     expect(await DB.getCharacter('same')).toMatchObject({ name: '原角色' });
     expect((await readSpaceStore(await openSpaceDB('default'), 'messages'))[0].content).toBe('原聊天');
     expect(readSpaceLocal(space.id)).toMatchObject({ os_last_active_char_id: char.id, [`mp_hwm_v1_${char.id}`]: '12' });
+    expect(JSON.parse(readSpaceLocal(space.id).os_theme)).toMatchObject({timeContractPinnedCovers:{[char.id]:'proposal',all:'proposal'},launcherWidgetInstances:{'widget:calendar':{config:{scope:char.id}},'widget:anniversary':{config:{style:'classic'}}}});
     expect(readSpaceLocal(space.id).amsg2_inbox).toBeUndefined();
     const mirror = (await readSpaceStore(db, 'assets')).find(row => row.id === 'ls_mirror_v1').data.data;
     expect(mirror.os_api_config).toBeUndefined(); expect(mirror.os_last_active_char_id).toBe(char.id);

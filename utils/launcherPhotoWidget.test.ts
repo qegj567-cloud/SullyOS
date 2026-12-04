@@ -190,7 +190,7 @@ describe('仅文字备份后的照片组件', () => {
         expect(config.image).toBe('');
         const html = renderToStaticMarkup(createElement(OSPreviewProvider, { value: { theme: {}, addToast: () => {} } as never },
             createElement(PhotoWidget, { id: PHOTO, size: { w: 2, h: 2 }, config, editing: false, staticPreview: true })));
-        expect(html).toContain('点一下选一张图');
+        expect(html).toContain('选照片');
         expect(html).not.toContain('<img');
     });
 

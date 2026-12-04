@@ -50,7 +50,7 @@ vi.mock('../components/launcher/widgetData', () => ({
     }),
     useCharMood: () => ({ label: POISON.mood, emoji: '☀️' }),
     useMonthLedger: () => ({ currency: '¥', expense: POISON.expense, income: POISON.income, balance: POISON.balance }),
-    useWidgetAnniversary: () => ({ anniversary: { id: 'a1', title: POISON.anniversary, date: '2026-12-25', charId: 'c1' }, days: POISON.days, state: 'future' }),
+    useWidgetAnniversary: () => ({ anniversary: { id: 'a1', title: POISON.anniversary, date: '2026-12-25', charId: 'c1' }, date:'2026-12-25', label:'还有 '+POISON.days+' 天',days: POISON.days, state: 'future' }),
     useWidgetTemplateData: () => state.templateData,
 }));
 

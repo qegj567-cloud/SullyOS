@@ -2,11 +2,16 @@ name: 关闭时清理流程标签
 
 # issue / PR 一关闭，就把「还在走流程」类的标签摘掉，
 # 已关闭列表里不会再留着一堆 needs xxx。
+# 来自外部 fork 的 PR 关闭时只有只读令牌，由 job 条件跳过避免权限报错。
 on:
   issues:
     types: [closed]
-  pull_request_target:
+  pull_request:
     types: [closed]
+
+concurrency:
+  group: on-close-cleanup-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -16,7 +21,9 @@ permissions:
 jobs:
   remove-pending-labels:
     name: 摘掉 needs 系列标签
+    if: github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: 移除标签
         env:

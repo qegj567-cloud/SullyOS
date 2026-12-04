@@ -3,6 +3,7 @@
  * 以及云端任务要不要往后推。不碰 DB / 网络，方便单测。说明见 docs/away-message.md。
  */
 import type { CharacterProfile } from '../types';
+import { wallClockPartsInZone } from './amsgFirePack';
 
 export const AWAY_DELAY_OPTIONS = [30, 60, 90, 120, 180, 240, 360] as const;
 export const DEFAULT_AWAY_DELAY_MINUTES = 90;
@@ -20,6 +21,48 @@ export const resolveAwayDelayMinutes = (char: Pick<CharacterProfile, 'awayMessag
   const minutes = char.awayMessage?.delayMinutes;
   return typeof minutes === 'number' && minutes > 0 ? minutes : DEFAULT_AWAY_DELAY_MINUTES;
 };
+
+/**
+ * 勿扰时段：一天中的第几分钟，start > end 表示跨过零点（如 23:00–07:00）。
+ * 默认按用户设备的时区算；zone 为 'char' 时按角色时区（角色没开自定义时区时两者相同）。
+ */
+export interface AwayQuietHours { start: number; end: number; zone?: 'char' }
+
+/** 勿扰判定要用的两只钟：用户设备的、角色的（没开自定义时区时与用户相同）。 */
+export interface AwayQuietClocks { userTzId: string; charTzId: string }
+
+export const DEFAULT_AWAY_QUIET_HOURS: AwayQuietHours = { start: 23 * 60, end: 7 * 60 };
+
+const isMinuteOfDay = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1440;
+
+/** 从角色设置或任务 metadata 读勿扰时段；不合法或首尾相同时视为没设。 */
+export const readAwayQuietHours = (value: unknown): AwayQuietHours | null => {
+  const v = value as Partial<AwayQuietHours> | null | undefined;
+  if (!v || !isMinuteOfDay(v.start) || !isMinuteOfDay(v.end) || v.start === v.end) return null;
+  return v.zone === 'char' ? { start: v.start, end: v.end, zone: 'char' } : { start: v.start, end: v.end };
+};
+
+/**
+ * ms 落在勿扰时段里时，返回这段勿扰结束的时刻；不在里面（或没设）返回 null。
+ * 按时段选定那只钟的墙上时间算。shortcut: 夏令时切换那一夜可能差一小时，真有人在意再按时区逐段算。
+ */
+export const awayQuietHoursEndAt = (ms: number, quiet: AwayQuietHours | null, clocks: AwayQuietClocks): number | null => {
+  if (!quiet) return null;
+  const tzId = quiet.zone === 'char' ? clocks.charTzId : clocks.userTzId;
+  const { hour, minute } = wallClockPartsInZone(ms, { tzId });
+  const m = hour * 60 + minute;
+  const inside = quiet.start < quiet.end ? m >= quiet.start && m < quiet.end : m >= quiet.start || m < quiet.end;
+  if (!inside) return null;
+  return ms - (ms % 60_000) + (((quiet.end - m + 1440) % 1440) * 60_000);
+};
+
+/**
+ * 本地版：落在勿扰时段里的时刻挪到时段结束；挪完重合的并成一次，挪到现在之后的这次先不补，
+ * 等勿扰结束后下次打开再补。挪动不改变先后顺序（时段里的点都挪到同一个结束时刻）。
+ */
+export const deferAwaySlotsPastQuietHours = (
+  slots: number[], quiet: AwayQuietHours | null, clocks: AwayQuietClocks, nowMs: number,
+): number[] => [...new Set(slots.map(t => awayQuietHoursEndAt(t, quiet, clocks) ?? t))].filter(t => t <= nowMs);
 
 interface MessageLike {
   role: string;

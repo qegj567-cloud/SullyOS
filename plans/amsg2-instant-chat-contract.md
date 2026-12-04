@@ -75,7 +75,9 @@
   独立输入在这一轮结束（送达、跳过、取消，或失败且不再重试）后由 `onFireSettled` 立刻删除；
   命名空间上配的 7 天 TTL 只兜删除失败或这一轮一直没结束的情况。独立输入按角色归属参与云端清理。
   大值继续走 client_state 的 5 MiB 分块能力，
-  不受任务行约 996 KB 明文容量限制，现有 `chat.messages` 2 MiB 预算保持不变。
+  不受任务行约 996 KB 明文容量限制。`chat.messages` 里的图片按内容哈希外置成令牌，
+  状态信封带 `chatBlobKeys` 时包装层最先查缺、缺图回 `409 CHAT_BLOBS_MISSING`，
+  体积上限与补传流程见 [`docs/amsg2-chat-blobs.md`](../docs/amsg2-chat-blobs.md)。
   Worker 使用 `readState(namespace,{key})` 定点读取，不能扫描同命名空间下的全部历史输入。
 - `export default` 的 `fetch` 收第三个参数 `ctx`，只给 `/self-update/check` 在 `waitUntil`
   里跑几秒的检查用；`/instant-chat` 不用它，`scheduled` 只收 `(event, env)`。

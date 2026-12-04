@@ -58,6 +58,7 @@ export type Directive =
   // 它们留在正文里被 sanitize 剥成空块然后整块丢掉 —— push 路径上收/退根本不生效。
   | { type: 'transfer_accept' }
   | { type: 'transfer_return' }
+  | { type: 'contract'; fields: string }
   | { type: 'add_event'; title: string; date: string }
   // 角色改自己今天的日程 [[ACTION:CHANGE_SCHEDULE | 22:00 | 陪你聊天]]。不在 SIDE_EFFECT_TAGS
   // 里而走旁路，理由同转账：解析要认中文别名 / 全角标点 / 漏括号那一堆写法，那份容错
@@ -339,8 +340,11 @@ function parseDiaryShort(m: RegExpMatchArray, type: DiaryDirectiveType): Directi
  *              不会进 SullyOS 分类器, 因为 SullyOS 走的是文本协议 [[...]], 不是 OpenAI tool
  *              格式. 但保留兼容性: 空字符串 → finish + 空 cleanedText)
  */
+import { extractContractDirectives } from '../../../utils/contractDirective';
+
 export function classifyLLMOutput(text: string): ClassificationResult {
-  const social = extractFriendFeedReplyTags(text);
+  const contracts = extractContractDirectives(text);
+  const social = extractFriendFeedReplyTags(contracts.text);
   const visits = extractFriendFeedReplyTags(social.text,'HOME_VISIT_REPLY');
   text = visits.text; // JSON action bodies are data, never tool instructions.
   // 1. 先扫数据标签. 任意一个命中就走 tool-request, 同一轮多个 SEARCH/RECALL 也一次性收集.
@@ -365,6 +369,7 @@ export function classifyLLMOutput(text: string): ClassificationResult {
     let prefix = text;
     for (const spec of DATA_TAGS) prefix = prefix.replace(spec.re, '');
     prefix = prefix.trim();
+    if (contracts.actions.length) prefix += '\n' + contracts.actions.map(action => action.tag).join('\n');
     if (social.actions.length) prefix += '\n' + social.actions.map(action =>
       '[[FRIEND_FEED_REPLY:' + JSON.stringify(action) + ']]').join('\n');
     if (visits.actions.length) prefix += '\n' + visits.actions.map(action =>
@@ -375,6 +380,7 @@ export function classifyLLMOutput(text: string): ClassificationResult {
 
   // 2. 没数据标签 → 扫副作用标签, 凑成 directives.
   const directives: Directive[] = social.actions.map(action => ({type: 'friend_feed_reply', action}));
+  directives.push(...contracts.actions.map(action=>({type:'contract' as const, fields:action.fields})));
   directives.push(...visits.actions.map(action=>({type:'home_visit_reply' as const,action})));
 
   // 2.0 转账先走 utils/transferFormat —— 跟客户端 chatParser 共用同一份解析, 规范标签

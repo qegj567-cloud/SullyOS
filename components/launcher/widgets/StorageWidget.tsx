@@ -1,10 +1,11 @@
 /**
  * 存储空间：浏览器估算的本机用量和上限、有没有拿到持久化许可。只问 navigator.storage.estimate，不逐表统计（那个要几秒）。
- * 2×1 是横条，2×2 是圆环。浏览器不给用量时显示「这台设备读不到」。窗口回到前台时重读。点击打开设置（存储用量在「备份与恢复」页底下）。
+ * 2×1 是横条，2×2 是圆环。浏览器不给用量时显示「这台设备读不到」。窗口回到前台时重读。点击直达设置的「使用情况」页（存储用量在页面下半）。
  */
 import React from 'react';
 import { AppID } from '../../../types';
 import { useOS } from '../../../context/OSContext';
+import { requestSettingsFocus } from '../../../utils/settingsNavigation';
 import type { LauncherWidgetProps } from '../widgetTypes';
 import { WidgetAppHeader, WidgetCard, WidgetPlaceholder, useWidgetAccent, useWidgetLook } from '../WidgetCard';
 import { useStorageView } from '../widgetData/extra';
@@ -17,7 +18,7 @@ const StorageWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
     const { color } = useWidgetLook();
     const accent = useWidgetAccent(AppID.Settings) || color;
     const view = useStorageView(staticPreview);
-    const open = () => openApp(AppID.Settings);
+    const open = () => { requestSettingsFocus('usage'); openApp(AppID.Settings); };
     const compact = size.h < 2;
     const header = <WidgetAppHeader app={AppID.Settings} title="存储空间"
         right={compact && view?.percentText ? <span className="sully-widget-value shrink-0 text-[12px] font-bold tabular-nums">{view.percentText}</span> : undefined} />;

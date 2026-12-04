@@ -77,6 +77,8 @@ import { isAmsgServerVersionAtLeast } from '../../../utils/amsgWorkerVersion';
 import { AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
 import { TOOL_LOOP_FINAL_ROUND_PROMPT } from '../../../utils/toolLoopFinalRound';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_PART_BYTES, externalizeChatBlobs } from '../../../utils/amsgChatBlobs';
+import { INSTANT_INPUT_NAMESPACE } from './instantInput';
 
 const CHAR_ID = 'preset-nyah';
 const TASK_UUID = '3637dae1-1461-4444-a747-34e406f67acc';
@@ -191,6 +193,125 @@ const makeCtx = (opts: {
     writeState,
   };
 };
+
+describe('即时对话到点填回聊天图片', () => {
+  const IMAGE_A = `data:image/png;base64,${'Z'.repeat(20_000)}`;
+  const IMAGE_B = `data:image/jpeg;base64,${'Y'.repeat(20_000)}`;
+  const original = [
+    { role: 'system', content: '设定' },
+    { role: 'user', content: [{ type: 'text', text: '老图' }, { type: 'image_url', image_url: { url: IMAGE_A } }] },
+    { role: 'assistant', content: '收到' },
+    { role: 'user', content: [{ type: 'text', text: '新图' }, { type: 'image_url', image_url: { url: IMAGE_B } }] },
+    { role: 'user', content: [{ type: 'text', text: '又是老图' }, { type: 'image_url', image_url: { url: IMAGE_A } }] },
+  ];
+  const INPUT_KEY = '9b2d3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+
+  /** 新客户端那种：本轮输入在 instant-input 里，共享 fire_pack 是更早的一份。 */
+  const setup = async (stored: 'all' | 'missing-one', messages: Array<{ role: string; content: unknown }> = original) => {
+    const { messages: tokenized, blobs } = await externalizeChatBlobs(messages);
+    const boundPack = firePackValue(null, { builtAt: PACK_BUILT_AT + 1, chat: { messages: tokenized, builtAt: PACK_BUILT_AT + 1 } });
+    const { ctx, scratch, writeState } = makeCtx({ metadata: { amsgInstantChat: true } });
+    ctx.task.taskInput = { firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: INPUT_KEY }, firePackUpdatedAt: PACK_BUILT_AT + 1 };
+    const blobRows = [...blobs].map(([key, value]) => ({ key, value }));
+    if (stored === 'missing-one') blobRows.pop();
+    const readState = vi.fn(async (namespace: string, options?: { key?: string; keys?: string[] }) => {
+      if (namespace === CHAT_BLOB_NAMESPACE) return blobRows.filter((row) => options?.keys?.includes(row.key));
+      if (namespace === INSTANT_INPUT_NAMESPACE) {
+        return [{ key: INPUT_KEY, value: JSON.stringify({ v: 1, charId: CHAR_ID, packedFirePack: boundPack }) }];
+      }
+      return namespace.startsWith('amsg:char:')
+        ? [{ key: AMSG_FIRE_PACK_KEY, value: firePackValue() }, { key: AMSG_TOOL_PACK_KEY, value: toolPackValue }]
+        : [{ key: AMSG_TOOL_CONFIG_KEY, value: toolConfigValue }];
+    });
+    ctx.readState = readState;
+    return { ctx, scratch, writeState, readState, blobs };
+  };
+
+  const blobReadsOf = (readState: { mock: { calls: Array<[string, { keys?: string[] }?]> } }) =>
+    readState.mock.calls.filter(([namespace]) => namespace === CHAT_BLOB_NAMESPACE);
+
+  it('几张小图一次 readState 读回，发给模型的消息与图片内联时逐字节一致', async () => {
+    const { ctx, readState, blobs } = await setup('all');
+    const result = fired(await amsgHooks.onBeforeFire(ctx));
+    const blobReads = blobReadsOf(readState as any);
+    expect(blobReads).toHaveLength(1);
+    expect(blobReads[0][1]).toEqual({ keys: [...blobs.keys()] });
+    for (const message of original) {
+      expect(result.messages.some((m) => JSON.stringify(m) === JSON.stringify(message))).toBe(true);
+    }
+  });
+
+  it('切成几段的大图：分批读回、按顺序拼好，与原图逐字节一致', async () => {
+    let seed = 0;
+    const fill = (length: number) => {
+      const out: string[] = [];
+      while (out.length * 8 < length) out.push((seed++).toString(36).padStart(8, '0'));
+      return out.join('').slice(0, length);
+    };
+    const huge = { role: 'user', content: [{ type: 'text', text: '原图' }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${fill(CHAT_BLOB_PART_BYTES * 5 + 7)}` } }] };
+    const messages = [...original, huge];
+    const { ctx, readState, blobs } = await setup('all', messages);
+    expect(blobs.size).toBe(2 + 6);
+    const result = fired(await amsgHooks.onBeforeFire(ctx));
+    // 8 段 → 一批 4 段、读两次
+    expect(blobReadsOf(readState as any).map(([, options]) => options?.keys?.length)).toEqual([4, 4]);
+    expect(result.messages.some((m) => JSON.stringify(m) === JSON.stringify(huge))).toBe(true);
+  });
+
+  // 回归守卫：一次读全部的话，整轮十几 MiB 图片挤进一次 D1 查询会撞单次结果 50 MB 的上限；
+  // 逐段 { key } 读的话每段两次 D1 查询，几十段就撞上免费套餐每次调用 50 次的上限。
+  it.each([
+    [3, [3]],
+    [9, [4, 4, 1]],
+    [40, [5, 5, 5, 5, 5, 5, 5, 5]],
+    [200, [25, 25, 25, 25, 25, 25, 25, 25]],
+  ])('%i 段分批读：一批 max(4, ceil(n/8)) 段，最多 8 次', async (count, batches) => {
+    const images = Array.from({ length: count }, (_, i) => ({
+      role: 'user',
+      content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${String(i).padStart(9_000, 'Q')}` } }],
+    }));
+    const { ctx, readState, blobs } = await setup('all', [...images, { role: 'user', content: '看看' }]);
+    expect(blobs.size).toBe(count);
+    await amsgHooks.onBeforeFire(ctx);
+    const blobReads = blobReadsOf(readState as any);
+    expect(blobReads.map(([, options]) => options?.keys?.length)).toEqual(batches);
+    expect(blobReads.flatMap(([, options]) => options?.keys ?? [])).toEqual([...blobs.keys()]);
+  });
+
+  it('大图少了一段 → 整张按缺图失败', async () => {
+    const huge = { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${'P'.repeat(CHAT_BLOB_PART_BYTES)}${'R'.repeat(CHAT_BLOB_PART_BYTES)}` } }] };
+    const { ctx } = await setup('missing-one', [huge]);
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已经不存在/);
+  });
+
+  it('填回的图不进任何会落库的地方：回写的共享 fire_pack、挂进 stash 的 pack 都还是令牌', async () => {
+    const { ctx, scratch, writeState } = await setup('all');
+    await amsgHooks.onBeforeFire(ctx);
+    const written = JSON.stringify(writeState.mock.calls);
+    expect(writeState.mock.calls.some(([namespace, entries]) => namespace.startsWith('amsg:char:')
+      && entries.some((e) => e.key === AMSG_FIRE_PACK_KEY))).toBe(true);
+    expect(written).not.toContain('ZZZZ');
+    expect(written).not.toContain('YYYY');
+    const stashed = JSON.stringify(scratch);
+    expect(stashed).toContain('amsgblob:');
+    expect(stashed).not.toContain('ZZZZ');
+    expect(stashed).not.toContain('YYYY');
+  });
+
+  it('有一张读不到 → 走确定性失败（写 chat_fail），不把令牌发给模型', async () => {
+    const { ctx, writeState } = await setup('missing-one');
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已经不存在/);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const call = writeState.mock.calls.find(([, entries]) => entries.some((e) => e.key === AMSG_CHAT_FAIL_KEY));
+    expect(call, '应该写过 chat_fail').toBeTruthy();
+  });
+
+  it('不是即时对话不读图片', async () => {
+    const { ctx, readState } = makeCtx({});
+    await amsgHooks.onBeforeFire(ctx);
+    expect(readState.mock.calls.some(([namespace]) => namespace === CHAT_BLOB_NAMESPACE)).toBe(false);
+  });
+});
 
 describe('取消中的 instant hook', () => {
   it.each([false, true])('自主月度查阅关闭后不进入工具循环，仍发送正常正文（instant=%s）', async instant => {
@@ -836,6 +957,42 @@ describe('离开后消息（到点）', () => {
       ]),
     });
     await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 90 * 60_000 - 5_000, reschedule: true } });
+  });
+
+  it('到点落在勿扰时段里（用户时区 20:00，勿扰 19:00–07:00）→ 推迟到次日 07:00，不消费', async () => {
+    const { ctx, writeState } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 19 * 60, end: 7 * 60 } },
+      charRows: rows(NOW.getTime() - 91 * 60_000),
+    });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 11 * 60 * 60_000, reschedule: true } });
+    expect(writeState).not.toHaveBeenCalled();
+  });
+
+  it('勿扰选了按角色时区 → 用 fire_pack.tzId 判（用户 20:00 不在里面，角色那边在里面）', async () => {
+    // NOW = 12:00Z：上海 20:00，纽约（夏令时）08:00
+    const { ctx } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 23 * 60, end: 9 * 60, zone: 'char' } },
+      charRows: [
+        {
+          key: AMSG_FIRE_PACK_KEY,
+          value: firePackValue(NOW.getTime() - 91 * 60_000, {
+            tzId: 'America/New_York',
+            template: `${BEFORE_SPEAK_LINES.join('\n')}\n${AMSG_SLOT_TASK_INSTRUCTION}`,
+          }),
+        },
+        { key: AMSG_TOOL_PACK_KEY, value: toolPackValue },
+        limitsRow({ minSendGapMinutes: 0 }),
+      ],
+    });
+    await expect(amsgHooks.onBeforeFire(ctx)).resolves.toEqual({ defer: { afterMs: 60 * 60_000, reschedule: true } });
+  });
+
+  it('勿扰时段没罩住到点时刻 → 照发', async () => {
+    const { ctx } = makeCtx({
+      metadata: { ...awayMeta, amsgAwayQuietHours: { start: 23 * 60, end: 7 * 60 } },
+      charRows: rows(NOW.getTime() - 91 * 60_000),
+    });
+    fired(await amsgHooks.onBeforeFire(ctx));
   });
 });
 

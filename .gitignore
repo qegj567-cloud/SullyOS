@@ -68,6 +68,7 @@ xiaohongshu-skills/
 .android-sdk/
 .gradle-user-home/
 
+/.cache/retained-build-assets-test/
 # Local workbenches, previews, QA and builds. Keep the shared 48-bone fitting reference.
 /output/*
 !/output/clothing-rebuild-0920/

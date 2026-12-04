@@ -34,6 +34,7 @@ on:
       - 'patches/**'
       - 'scripts/build-workers.mjs'
       - 'scripts/worker-bundle-options.mjs'
+      - 'docs/self-deploy-workers.md'
       - '.github/workflows/sync-workers-repo.yml'
   workflow_dispatch:
   # deploy-canary.yml 调用它把包推到部署仓库的 canary 分支（见 docs/canary-channel.md）。
@@ -57,13 +58,14 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # 放在 job 级：被调用时也一定生效。按目标分支分组，canary 和 main 互不取消。
     concurrency:
       group: sync-workers-repo-${{ inputs.target_branch || 'main' }}
       cancel-in-progress: true
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Skip if deploy repo token is not configured
         id: guard
@@ -77,15 +79,15 @@ jobs:
 
       - name: Install pnpm
         if: steps.guard.outputs.ready == 'true'
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Setup Node
         if: steps.guard.outputs.ready == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: Install dependencies

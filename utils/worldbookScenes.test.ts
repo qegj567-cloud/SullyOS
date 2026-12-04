@@ -123,10 +123,13 @@ describe('世界书生效场景 · 存取', () => {
     it('糯米机导出往返保留 scenes（含 []），酒馆文件不读这个字段', async () => {
         const { serializeSullyWorldbook, parseStandardWorldbook } = await import('./worldbook');
         const base = { title: 't', content: 'c', category: 'g', createdAt: 0, updatedAt: 0 };
+        const outing = getWorldbookSceneRows('offline').find(row => row.label === '同行')!;
+        const outingOnly = setWorldbookScene([], outing.sceneIds[0], true);
         const text = serializeSullyWorldbook([
             { ...base, id: 'a', scenes: ['apps', 'offline.date'] }, { ...base, id: 'b', scenes: [] }, { ...base, id: 'c' },
+            { ...base, id: 'd', scenes: outingOnly },
         ]);
-        expect(parseStandardWorldbook(text, 'g').map(b => b.scenes)).toEqual([['apps', 'offline.date'], [], undefined]);
+        expect(parseStandardWorldbook(text, 'g').map(b => b.scenes)).toEqual([['apps', 'offline.date'], [], undefined, ['offline.outing']]);
         const tavern = JSON.stringify({ entries: { 0: { content: 'c', scenes: ['apps'] } } });
         expect(parseStandardWorldbook(tavern, 'g')[0].scenes).toBeUndefined();
     });

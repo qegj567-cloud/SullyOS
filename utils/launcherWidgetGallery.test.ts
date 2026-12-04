@@ -105,9 +105,11 @@ describe('预览尺寸', () => {
         expect(launcherCellMetrics({ width: 340, height: 606 }, { cols: 4, rows: 6 }, 12, 6)).toEqual({ cellW: 76, cellH: 96, colGap: 12, rowGap: 6 });
         expect(launcherCellMetrics({ width: 0, height: 0 }, { cols: 4, rows: 6 }, 12, 6)).toBeNull();
     });
-    it('预览框含格子间距；放不下等比缩小，放得下不放大', () => {
-        const box = widgetPreviewBox({ w: 2, h: 2 }, { cellW: 76, cellH: 96, colGap: 12, rowGap: 6 });
-        expect(box).toEqual({ width: 164, height: 198 });
+    it('预览框是占格里按 w:h 定比的卡面；放不下等比缩小，放得下不放大', () => {
+        const metrics = { cellW: 76, cellH: 96, colGap: 12, rowGap: 6 };
+        const box = widgetPreviewBox({ w: 2, h: 2 }, metrics);
+        expect(box).toEqual({ width: 164, height: 164 });
+        expect(widgetPreviewBox({ w: 4, h: 2 }, metrics)).toEqual({ width: 340, height: 170 });
         expect(fitScale(box, 82, 400)).toBeCloseTo(0.5);
         expect(fitScale(box, 1000, 1000)).toBe(1);
         expect(fitScale(box, 0, 100)).toBe(1);

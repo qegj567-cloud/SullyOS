@@ -41,11 +41,14 @@ describe('Launcher 桌面分页滚动样式（竖屏不产生纵向滚动手势�
         expect(styleContent).not.toMatch(/\.launcher-page\s*>\s*\*\s*\{[^}]*flex-shrink\s*:\s*0/);
     });
 
-    it('默认（竖屏）下网格高度等于页面、各行平分，不撑高页面', () => {
+    it('竖屏六行平分网格，高屏收紧行距并在页边分配余量', () => {
         const gridRule = ruleBody('.launcher-grid');
         expect(gridRule).toBeDefined();
         expect(gridRule).toMatch(/height:\s*100%/);
         expect(gridRule).toMatch(/grid-template-rows:\s*repeat\([^,]+,\s*minmax\(0,\s*1fr\)\)/);
+        const portraitGrid = ruleBody('.launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid');
+        expect(portraitGrid).toContain('max-height: max(90%, calc(150cqw + 4rem))');
+        expect(portraitGrid).toContain('margin-block: auto');
     });
 
     it('横屏下 .launcher-page 开启纵向滚动，网格行有最小高度', () => {

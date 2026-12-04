@@ -75,8 +75,8 @@ importers:
         specifier: 0.12.0-next.1
         version: 0.12.0-next.1
       '@rei-standard/amsg-shared':
-        specifier: 0.5.0-next.1
-        version: 0.5.0-next.1
+        specifier: 0.5.0-next.2
+        version: 0.5.0-next.2
       '@rei-standard/amsg-sw':
         specifier: 2.4.0
         version: 2.4.0
@@ -148,8 +148,8 @@ importers:
         specifier: ^6.0.0
         version: 6.2.1
       '@rei-standard/amsg-server':
-        specifier: 4.0.0-next.6
-        version: 4.0.0-next.6(@neondatabase/serverless@1.1.0)(pg@8.22.0)
+        specifier: 4.0.0-next.9
+        version: 4.0.0-next.9(@neondatabase/serverless@1.1.0)(pg@8.22.0)
       '@remote-dom/core':
         specifier: 1.12.1
         version: 1.12.1
@@ -165,6 +165,9 @@ importers:
       '@types/three':
         specifier: ^0.185.1
         version: 0.185.1
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       '@vitejs/plugin-react':
         specifier: ^4.2.1
         version: 4.7.0(vite@5.4.21(@types/node@25.9.0))
@@ -192,6 +195,9 @@ importers:
       vitest:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@25.9.0)(jsdom@30.0.1)
+      ws:
+        specifier: ^8.23.0
+        version: 8.23.0
 
 packages:
 
@@ -811,8 +817,8 @@ packages:
     resolution: {integrity: sha512-viqaiAX9YtWwM/x3z3xrupxWzIf2N55VjqBnkYxfxNM29szyKxSFpMmUK+YzfmR0+CmRxM8IzsYXwVoCwsUwPQ==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-server@4.0.0-next.6':
-    resolution: {integrity: sha512-xtezUAEtVI+AAJHSu58T0jJw8ET/E4A3tlHwERHjpLyP2aeZ8KsWf0JrnCXNXu7P8wusGTcDgJuxPIiQnQ7/KA==}
+  '@rei-standard/amsg-server@4.0.0-next.9':
+    resolution: {integrity: sha512-WzVOD8RLxCXCuw8cZ5zGHUS8CXWBJAdqiddIJDqs5sxi5gTV9GVwVwcqhVfPw/WY2jEpsaRPNKeezTcLis+hkg==}
     engines: {node: '>=20.3.0'}
     peerDependencies:
       '@neondatabase/serverless': '>=0.9.0'
@@ -829,6 +835,10 @@ packages:
 
   '@rei-standard/amsg-shared@0.5.0-next.1':
     resolution: {integrity: sha512-bFvpUJiLSHkVSw7QAHfHcmTsuZhMIt76egLEE0TPFpz4cWgFt5t7NJyf95SqGs5irbMiHufuDTRchHOADZEutg==}
+    engines: {node: '>=20.3.0'}
+
+  '@rei-standard/amsg-shared@0.5.0-next.2':
+    resolution: {integrity: sha512-WDPcP7V7YEt0wtGZYN+qLUjbyaqczEnEAOKnfzpITg9xALWgATJ68DsEXa5ZxbilzN8yusClVPZmVoKRo5I0LA==}
     engines: {node: '>=20.3.0'}
 
   '@rei-standard/amsg-sw@2.4.0':
@@ -1056,6 +1066,9 @@ packages:
 
   '@types/webxr@0.5.24':
     resolution: {integrity: sha512-h8fgEd/DpoS9CBrjEQXR+dIDraopAEfu4wYVNY2tEPwk60stPWhvZMf4Foo5FakuQ7HFZoa8WceaWFervK2Ovg==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@vitejs/plugin-react@4.7.0':
     resolution: {integrity: sha512-gUu9hwfWvvEDBBmgtAowQCojwZmJ5mcLn3aufeCsitijs3+f2NsrPtlAWIR6OPiqljl96GVCUbLe0HyqIpVaoA==}
@@ -2545,6 +2558,18 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
+  ws@8.23.0:
+    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   xml-name-validator@5.0.0:
     resolution: {integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==}
     engines: {node: '>=18'}
@@ -3268,10 +3293,10 @@ snapshots:
     dependencies:
       '@rei-standard/amsg-shared': 0.5.0-next.1
 
-  '@rei-standard/amsg-server@4.0.0-next.6(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
+  '@rei-standard/amsg-server@4.0.0-next.9(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
     dependencies:
       '@netlify/blobs': 10.7.13
-      '@rei-standard/amsg-shared': 0.5.0-next.1
+      '@rei-standard/amsg-shared': 0.5.0-next.2
       web-push: 3.6.7
     optionalDependencies:
       '@neondatabase/serverless': 1.1.0
@@ -3282,6 +3307,8 @@ snapshots:
   '@rei-standard/amsg-shared@0.4.0': {}
 
   '@rei-standard/amsg-shared@0.5.0-next.1': {}
+
+  '@rei-standard/amsg-shared@0.5.0-next.2': {}
 
   '@rei-standard/amsg-sw@2.4.0':
     dependencies:
@@ -3441,6 +3468,10 @@ snapshots:
       meshoptimizer: 1.1.1
 
   '@types/webxr@0.5.24': {}
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 25.9.0
 
   '@vitejs/plugin-react@4.7.0(vite@5.4.21(@types/node@25.9.0))':
     dependencies:
@@ -4947,6 +4978,8 @@ snapshots:
 
   wrappy@1.0.2:
     optional: true
+
+  ws@8.23.0: {}
 
   xml-name-validator@5.0.0: {}
 

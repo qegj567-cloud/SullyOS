@@ -76,6 +76,7 @@ export const CharacterGroupFilterBar: React.FC<FilterBarProps> = ({ characters, 
             {chips.map(chip => (
                 <button
                     key={chip.id}
+                    aria-pressed={value === chip.id}
                     onClick={() => onChange(chip.id)}
                     className={`${base} ${value === chip.id ? active : idle}`}
                 >

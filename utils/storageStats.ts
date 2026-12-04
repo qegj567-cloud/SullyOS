@@ -121,7 +121,8 @@ export const STORAGE_CATEGORY_LABELS = {
     date: '见面',
     room: '小小窝',
     roomPacks: '小屋资源包',
-    bank: '存钱罐与生活记录',
+    bank: '存钱罐',
+    lifeRecord: '生活记录',
     social: 'Spark',
     friendFeed: '哔哔',
     xhs: '小红书',
@@ -203,9 +204,10 @@ const STORE_CATEGORY: Record<string, StorageCategoryKey> = {
     hotnews_snapshots: 'hotNews',
     bank_transactions: 'bank',
     bank_data: 'bank',
-    life_records: 'bank',
-    med_plans: 'bank',
-    life_record_settings: 'bank',
+    life_records: 'lifeRecord',
+    med_plans: 'lifeRecord',
+    life_record_settings: 'lifeRecord',
+    workout_routines: 'lifeRecord',
     room_todos: 'room',
     room_notes: 'room',
     pixel_home_assets: 'room',
@@ -243,6 +245,7 @@ export function categoryOfStore(storeName: string): StorageCategoryKey {
  */
 const ASSET_KEY_CATEGORY: [prefix: string, category: StorageCategoryKey][] = [
     ['voice_msg_', 'chat'],
+    ['usage_stats_', 'chat'],           // 使用统计的分段缓存，从聊天记录算出来，聊得多的人能到几百 KB
     ['tts_', 'ttsCache'],
     ['acestep_', 'songwriting'],
     ['mmmusic_', 'songwriting'],

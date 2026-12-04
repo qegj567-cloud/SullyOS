@@ -141,7 +141,11 @@ const SegBlock: React.FC<{
         className="mb-5 rounded-lg transition-colors"
         style={highlight ? { background: `${theme.accent}1f`, boxShadow: `0 0 0 2px ${theme.accent}66`, padding: '8px 10px', margin: '0 -10px 20px' } : undefined}
     >
-        <p className="whitespace-pre-wrap" style={{ color: theme.text, fontSize, lineHeight: 1.9, textIndent: '2em' }}>{seg.text}</p>
+        <div className="space-y-2" style={{ color: theme.text, fontSize, lineHeight: 1.9 }}>
+            {seg.text.split(/\r\n|[\r\n]/).map(line => line.trimStart()).filter(Boolean).map((paragraph, i) => (
+                <p key={i} className="whitespace-pre-wrap" style={{ textIndent: '2em' }}>{paragraph}</p>
+            ))}
+        </div>
         {anns.map(a => (
             <AnnotationCard
                 key={a.id}

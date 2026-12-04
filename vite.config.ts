@@ -10,6 +10,7 @@ import { pageBuildMetadataPlugin } from './scripts/build-metadata';
 import { APP_VERSION_TAG } from './utils/appVersion';
 import { CANARY_BASE, CANARY_HOST, releaseUpdateVersion } from './utils/releaseChannel';
 import { tikhubMiddleware } from './server/tikhub-middleware';
+import { installDoubaoAsrRelay } from './server/doubao-asr-middleware';
 
 // MiniMax 国服 / 海外是两套域名，前端每个请求都带 X-MiniMax-Region 头说明走哪边。
 // Vite 的开发代理底层是 http-proxy，不认 router 选项，所以在 configure 里包一层 proxy.web，
@@ -99,6 +100,10 @@ const sharedConfig: UserConfig = {
     ],
   },
   plugins: [
+    { name: 'companion-doubao-asr',
+      configureServer(server) { if (server.httpServer) installDoubaoAsrRelay(server.httpServer); },
+      configurePreviewServer(server) { installDoubaoAsrRelay(server.httpServer); },
+    },
     homeResourcePacksPlugin(),
     startupRecoveryPlugin(appBuildId, releaseChannel, CANARY_HOST),
     pageBuildMetadataPlugin({ buildId: appBuildId, branch: gitInfo.branch, commit: gitInfo.commit, time: buildTime }),

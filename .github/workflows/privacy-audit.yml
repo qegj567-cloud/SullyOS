@@ -18,6 +18,8 @@ on:
     branches: [master, main]
     paths:
       - '.github/workflows/privacy-audit.yml'
+      - 'scripts/audit-online-bundle.mjs'
+      - 'infra/**'
 
 permissions:
   contents: read
@@ -37,7 +39,12 @@ jobs:
       VAR_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
 
       - name: 外部隐私断言
         shell: bash
@@ -277,7 +284,7 @@ jobs:
       VAR_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 装审计钥匙
         env:
@@ -467,7 +474,7 @@ jobs:
       # 保留期跟 Actions 历史窗口对齐。
       - name: 存档 schema
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: umami-schema
           path: /tmp/umami-schema.sql
@@ -475,7 +482,7 @@ jobs:
 
       - name: 存档完整审计输出
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: privacy-audit-log
           path: |

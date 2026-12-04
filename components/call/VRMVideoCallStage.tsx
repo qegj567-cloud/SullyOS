@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { RolePlacementLayer, type RolePlacementControl } from './RolePlacement';
+import { DEFAULT_PLACEMENT, unplacePoint } from '../../utils/callRolePlacement';
 import { ArrowClockwise, ArrowsOutCardinal, CaretDown, FileZip, FolderOpen, ImageSquare, Play, SlidersHorizontal, UploadSimple, WarningCircle } from '@phosphor-icons/react';
 import type { AvatarTouchRegion, CharacterProfile } from '../../types';
 import { getAvatarModelBlob } from '../../utils/avatarModelStore';
@@ -41,7 +43,7 @@ interface VRMVideoCallStageProps {
   accentColor: string;
   /** 已解析成可渲染 URL 的自定义背景（blobref → objectURL 在 CallApp 完成）。 */
   backgroundUrl?: string;
-  onChooseModel: () => void;
+  onChooseModel?: () => void;
   onChooseLive2DFolder?: () => void;
   onConfigureActions?: () => void;
   onConfigureBackground?: () => void;
@@ -62,10 +64,12 @@ interface VRMVideoCallStageProps {
   externalManualAction?: Live2DActionTrigger | null;
   /** Minimal chrome for the always-on launcher companion. */
   companionMode?: boolean;
+  immersiveCompanion?: boolean;
   /** 基准构图覆盖：陪伴桌面传 companionFraming，优先于 model.framing 作为静息构图。 */
   baseFraming?: AvatarStageFraming;
   /** 布置模式：companionMode 下重新启用拖拽/捏合/滚轮调构图（默认 = !companionMode）。 */
   framingEditable?: boolean;
+  rolePlacement?: RolePlacementControl;
   /** Optional companion-only mask. Insets are percentages of the full stage. */
   stageCrop?: AvatarStageCrop;
   /** Shows the exact crop window while the desktop composition editor is open. */
@@ -120,8 +124,10 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   touchImpulseNonce,
   externalManualAction,
   companionMode = false,
+  immersiveCompanion = false,
   baseFraming,
   framingEditable,
+  rolePlacement,
   stageCrop = DEFAULT_STAGE_CROP,
   showCropGuide = false,
   touchRegions,
@@ -129,7 +135,6 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   onTouchRegionsChange,
   maxFps,
 }) => {
-  const canAdjustFraming = !touchRegionEditingZone && (framingEditable ?? !companionMode);
   // 动作/表情快捷按钮默认收起——一排药丸浮在模型上视觉太吵，想用再展开。
   const [actionChipsOpen, setActionChipsOpen] = useState(() => {
     try { return localStorage.getItem('sully-call-action-chips-v1') === 'open'; } catch { return false; }
@@ -148,6 +153,11 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   const [stageToolsOpen, setStageToolsOpen] = useState(false);
   const [manualAction, setManualAction] = useState<Live2DActionTrigger | null>(null);
   const [touchRequest, setTouchRequest] = useState<AvatarTouchRequest | null>(null);
+  const screenTouch = useRef<{ nonce: number; normalizedX: number; normalizedY: number }>();
+  const publishModelTouch = (hit: AvatarTouchHit) => {
+    const point = screenTouch.current;
+    onAvatarTouch?.(point?.nonce === hit.nonce ? { ...hit, ...point } : hit);
+  };
 
   // ── 舞台构图：拖拽移动、双指捏合/滚轮缩放，手势结束时统一提交持久化 ──
   const [framing, setFraming] = useState<AvatarStageFraming>(baseFraming || model?.framing || DEFAULT_STAGE_FRAMING);
@@ -185,6 +195,8 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
 
   // ── 脸部锚定校准模式：拖/缩到理想特写后保存；校准中的构图不写回 base ──
   const [calibratingFace, setCalibratingFace] = useState(false);
+  const [calibrationAngle, setCalibrationAngle] = useState(0);
+  const canAdjustFraming = !touchRegionEditingZone && (rolePlacement ? calibratingFace : (framingEditable ?? !companionMode));
   const calibratingFaceRef = useRef(false);
   const preCalibrationFramingRef = useRef<AvatarStageFraming>(DEFAULT_STAGE_FRAMING);
 
@@ -211,6 +223,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
     setFraming(next);
   };
   const beginFaceCalibration = () => {
+    setCalibrationAngle(rolePlacement?.value.angle ?? 0);
     preCalibrationFramingRef.current = framingRef.current;
     calibratingFaceRef.current = true;
     setCalibratingFace(true);
@@ -224,6 +237,9 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   const endFaceCalibration = (save: boolean, clear = false) => {
     if (clear) onFaceAnchorChange?.(null);
     else if (save) onFaceAnchorChange?.(framingRef.current);
+    if (save && rolePlacement && calibrationAngle !== rolePlacement.value.angle) {
+      rolePlacement.save({ ...rolePlacement.value, angle: calibrationAngle });
+    }
     calibratingFaceRef.current = false;
     setCalibratingFace(false);
     setFramingLocal(preCalibrationFramingRef.current);
@@ -257,7 +273,9 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       gesture.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
       gesture.pointers.forEach(pointer => { pointer.maxDistance = Number.POSITIVE_INFINITY; });
     }
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    // Keep mobile pointer capture on the touched canvas inside the placement layer.
+    const placementMouse = event.pointerType === 'mouse' && (event.target as Element).closest('.call-placement-host');
+    if (!placementMouse && (!rolePlacement || event.pointerType !== 'touch')) event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = gestureRef.current;
@@ -271,13 +289,14 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       maxDistance: Math.max(previous.maxDistance, moved),
       maxPressure: Math.max(previous.maxPressure, Math.max(0, Math.min(1, event.pressure || 0))),
     });
+    if (!canAdjustFraming || (rolePlacement && (event.pointerType === 'touch' || event.pointerType === 'mouse'))) return;
     const rect = stageBoxRef.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;
-    if (gesture.pointers.size === 1 && canAdjustFraming) {
+    if (gesture.pointers.size === 1) {
       const dx = event.clientX - previous.x;
       const dy = event.clientY - previous.y;
       if (dx || dy) applyFraming(current => ({ ...current, offsetX: current.offsetX + dx / rect.width, offsetY: current.offsetY + dy / rect.height }));
-    } else if (gesture.pointers.size === 2 && canAdjustFraming) {
+    } else if (gesture.pointers.size === 2) {
       const [a, b] = [...gesture.pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (gesture.pinchDist > 1 && dist > 1) {
@@ -306,12 +325,17 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
     ) {
       const rect = stageBoxRef.current?.getBoundingClientRect();
       if (!rect?.width || !rect.height) return;
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
+      const screenX = event.clientX - rect.left, screenY = event.clientY - rect.top;
+      const { x, y } = rolePlacement
+        ? unplacePoint(screenX, screenY, rect.width, rect.height, rolePlacement.value)
+        : { x: screenX, y: screenY };
       const durationMs = Math.max(0, window.performance.now() - pointer.startedAt);
       if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+      const nonce = Date.now() + Math.random();
+      const surface = event.currentTarget.closest('[data-call-touch-surface]')?.getBoundingClientRect() ?? rect;
+      screenTouch.current = rolePlacement ? { nonce, normalizedX: (event.clientX - surface.left) / surface.width, normalizedY: (event.clientY - surface.top) / surface.height } : undefined;
       setTouchRequest({
-        nonce: Date.now() + Math.random(),
+        nonce,
         x,
         y,
         normalizedX: x / rect.width,
@@ -396,6 +420,26 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   const staticAvatarActive = staticAvatarSource === 'upload' || staticAvatarSource === 'date';
   const hasRenderableModel = Boolean(model && !modelError && (model.format === 'live2d' || modelUrl));
   const hasRenderableAvatar = staticAvatarActive || hasRenderableModel;
+  const placementControl: RolePlacementControl | undefined = rolePlacement && calibratingFace ? {
+    value: { ...DEFAULT_PLACEMENT, angle: calibrationAngle },
+    save: next => {
+      applyFraming(current => ({ scale: current.scale * next.scale, offsetX: current.offsetX + next.x / 100, offsetY: current.offsetY + next.y / 100 }));
+      setCalibrationAngle(next.angle);
+    },
+  } : rolePlacement;
+  const placeCharacter = (content: React.ReactNode) => placementControl
+    ? <RolePlacementLayer control={placementControl}>{content}</RolePlacementLayer>
+    : content;
+
+  const fallbackPortrait = fallbackAvatar ? (
+    <div className={`relative overflow-hidden rounded-full border border-white/15 ${companionMode ? 'h-36 w-36' : 'h-20 w-20'}`} style={{ animation: 'vrm-stage-drift 5.5s ease-in-out infinite', boxShadow: `0 0 55px ${accentColor}4d` }}>
+      {/* 兜底头像来自 char.avatar：上传的头像存的是 blobref 令牌，裸 <img> 会裂图，
+          交给 TokenImg 统一解析（旧的 data: / http 外链原样透传） */}
+      <TokenImg value={fallbackAvatar} alt={characterName} className="h-full w-full object-cover" />
+    </div>
+  ) : (
+    <div className="flex h-28 w-28 items-center justify-center rounded-full border border-white/15 text-5xl font-light" style={{ background: `${accentColor}22`, color: accentColor }}>{characterName[0] || '角'}</div>
+  );
 
   return (
     <div
@@ -437,7 +481,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       {hasRenderableAvatar ? (
         <div
           ref={stageBoxRef}
-          className="absolute inset-0 touch-none"
+          className="call-model-plane absolute inset-0 touch-none"
           style={{
             animation: companionMode
               ? 'companion-stage-fade 180ms ease-out both'
@@ -450,7 +494,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
           onPointerCancel={staticAvatarActive ? undefined : handleStagePointerEnd}
           onWheel={staticAvatarActive ? undefined : handleStageWheel}
         >
-          {staticAvatarActive ? (
+          {placeCharacter(staticAvatarActive ? (
             <StaticCompanionPortrait
               value={staticPortraitValue}
               characterName={characterName}
@@ -468,7 +512,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               motionState={motionState}
               audioFeed={audioFeed}
               headMotionLocked={headMotionLocked}
-              ambientAutonomyDisabled={companionMode}
+              ambientAutonomyDisabled={companionMode && !immersiveCompanion}
               framing={framing}
               faceFraming={calibratingFace ? undefined : model.faceFraming}
               performance={performance}
@@ -477,7 +521,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               preserveActiveWardrobe
               touchRequest={touchRequest}
               touchImpulseNonce={touchImpulseNonce}
-              onAvatarTouch={onAvatarTouch}
+              onAvatarTouch={onAvatarTouch ? publishModelTouch : undefined}
               touchRegions={touchRegions}
               touchRegionEditingZone={touchRegionEditingZone}
               onTouchRegionsChange={onTouchRegionsChange}
@@ -496,13 +540,13 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               emotion={emotion}
               audioFeed={audioFeed}
               headMotionLocked={headMotionLocked}
-              ambientAutonomyDisabled={companionMode}
+              ambientAutonomyDisabled={companionMode && !immersiveCompanion}
               framing={framing}
               faceFraming={calibratingFace ? undefined : model?.faceFraming}
               performance={performance}
               touchImpulseNonce={touchImpulseNonce}
               touchRequest={touchRequest}
-              onAvatarTouch={onAvatarTouch}
+              onAvatarTouch={onAvatarTouch ? publishModelTouch : undefined}
               maxFps={maxFps}
               onLoadingChange={setModelLoading}
               onError={message => {
@@ -512,31 +556,25 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               onExpressionsDiscovered={onExpressionsDiscovered}
               onReady={onModelReady}
             />
-          )}
+          ))}
         </div>
       ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
-          {fallbackAvatar ? (
-            <div className={`relative overflow-hidden rounded-full border border-white/15 ${companionMode ? 'h-36 w-36' : 'h-20 w-20'}`} style={{ animation: 'vrm-stage-drift 5.5s ease-in-out infinite', boxShadow: `0 0 55px ${accentColor}4d` }}>
-              {/* 兜底头像来自 char.avatar：上传的头像存的是 blobref 令牌，裸 <img> 会裂图，
-                  交给 TokenImg 统一解析（旧的 data: / http 外链原样透传） */}
-              <TokenImg value={fallbackAvatar} alt={characterName} className="h-full w-full object-cover" />
-            </div>
-          ) : (
-            <div className="flex h-28 w-28 items-center justify-center rounded-full border border-white/15 text-5xl font-light" style={{ background: `${accentColor}22`, color: accentColor }}>{characterName[0] || '角'}</div>
-          )}
-          <div className={`${companionMode ? 'mt-5' : 'mt-3'} text-sm font-medium text-white/85`}>
+        <>
+        {rolePlacement && placeCharacter(<div className="flex h-full items-center justify-center">{fallbackPortrait}</div>)}
+        <div className={`absolute inset-0 flex flex-col items-center px-8 text-center ${rolePlacement ? 'pointer-events-none justify-end pb-14 [&_button]:pointer-events-auto' : 'justify-center'}`}>
+          {!rolePlacement && fallbackPortrait}
+          {(modelMissing || modelError || onChooseModel) && <div className={`${companionMode ? 'mt-5' : 'mt-3'} text-sm font-medium text-white/85`}>
             {modelMissing ? '模型文件已丢失，需要重新导入' : modelError ? '模型暂时加载失败' : companionMode ? '给 ta 换上陪伴形象' : '给这个角色装上视频模型'}
-          </div>
-          <p className="mt-1.5 max-w-[17rem] text-xs leading-relaxed text-white/45">
+          </div>}
+          {onChooseModel && <p className="mt-1.5 max-w-[17rem] text-xs leading-relaxed text-white/45">
             {modelError && !modelMissing ? '模型仍保存在本地，可以直接重新加载，不必重复导入。' : companionMode && !modelMissing ? '图片或 GIF 可以在「外观」中设置，也能沿用见面立绘。想使用动态模型，可以在这里导入。' : '支持 VRM 0.x / 1.0，以及 Cubism model3.json 文件夹或 ZIP。'}
-          </p>
+          </p>}
           {model?.format === 'live2d' && modelError && !modelMissing ? (
             <div className={`${companionMode ? 'mt-4' : 'mt-2.5'} flex items-center gap-2`}>
               <button onClick={retryLive2D} className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-[11px] font-medium text-white transition active:scale-95">
                 <ArrowClockwise size={15} weight="bold" /> 重新加载模型
               </button>
-              <button onClick={onChooseModel} className="px-2 py-2 text-[10px] text-white/40">重新导入</button>
+              {onChooseModel && <button onClick={onChooseModel} className="px-2 py-2 text-[10px] text-white/40">重新导入</button>}
             </div>
           ) : onChooseLive2DFolder ? (
             <div className={`${companionMode ? 'mt-4' : 'mt-2.5'} grid w-full max-w-[18rem] grid-cols-1 gap-2 sm:grid-cols-2`}>
@@ -548,12 +586,13 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               </button>
               <p className="col-span-full text-[9px] leading-relaxed text-white/35">文件夹导入要选择包含 model3.json 的整个文件夹，不要只点 model3.json。</p>
             </div>
-          ) : (
+          ) : onChooseModel && (
             <button onClick={onChooseModel} className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-medium text-white transition active:scale-95">
               <UploadSimple size={15} weight="bold" /> 导入模型
             </button>
           )}
         </div>
+        </>
       )}
 
       {showCropGuide && hasRenderableModel && (
@@ -593,7 +632,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       {!companionMode && hasRenderableModel && !modelLoading && calibratingFace && (
         <div className="absolute inset-x-3 top-12 z-40 rounded-2xl border border-amber-200/25 bg-black/55 px-3 py-2 backdrop-blur-md">
           <div className="text-[10px] leading-relaxed text-amber-100/90">
-            锚定脸部：拖动 / 缩放，把<b>脸</b>摆到画面中心的理想特写位置，之后 AI 拉近镜头都会精确落到这里。
+            {rolePlacement ? '用双指移动或缩放，把' : '拖动或缩放，把'}<b>脸</b>摆到画面中心，再保存锚点。
           </div>
           <div className="mt-1.5 flex items-center gap-1.5">
             <button onClick={() => endFaceCalibration(true)} className="rounded-full bg-amber-300/25 border border-amber-200/40 px-3 py-1 text-[10px] font-medium text-amber-50 active:scale-95">
@@ -629,7 +668,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                   <div className="text-[10px] font-medium text-white/75">舞台工具</div>
                   <div className="mt-0.5 max-w-[10rem] truncate text-[8px] text-white/28">{model?.fileName}</div>
                 </div>
-                <span className="text-[8px] text-white/25">直接拖动角色可调构图</span>
+                <span className="text-[9px] text-white/65">{rolePlacement ? '双指调整角色构图' : '拖动调整构图'}</span>
               </div>
 
               <div className="divide-y divide-white/[0.06]">
@@ -682,13 +721,13 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
                     <span className="text-[8px] text-white/25">{model.actions.filter(action => action.permission !== 'blocked' && !action.wardrobe).length}</span>
                   </button>
                 )}
-                <button
+                {onChooseModel && <button
                   onClick={() => { setStageToolsOpen(false); onChooseModel(); }}
                   className="flex w-full items-center gap-2.5 py-2.5 text-left text-[10px] text-white/62 active:text-white"
                 >
                   <UploadSimple size={14} weight="bold" className="text-white/35" />
                   <span className="flex-1">更换角色形象</span>
-                </button>
+                </button>}
               </div>
             </div>
           )}

@@ -1,6 +1,7 @@
 name = "sully-proxy"
 main = "index.js"
 compatibility_date = "2026-03-01"
+compatibility_flags = ["enable_request_signal"]
 # /weibo relays client-owned credentials. No storage bindings required. Optional operator
 # fallback credentials: XHS_COOKIE, RNOTE_API_KEY, JINA_API_KEY (the worker runs without them).
 # Do not log request bodies or credentials.

@@ -1,3 +1,5 @@
+import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
+import { stripContractSlots } from './contractAppointments';
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
@@ -10,7 +12,7 @@ import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { patchEmojiOriginal } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
-import { getLocalDateKey } from './localDate';
+import { getLocalDateKey, isRecordableLifeDate } from './localDate';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
@@ -57,7 +59,7 @@ import {
     GalleryImage, FullBackupData, GroupProfile, SocialPost, StudyCourse, GameSession, Worldbook, NovelBook, Emoji, EmojiCategory,
     BankTransaction, SavingsGoal, BankFullState, DollhouseState, XhsStockImage, XhsActivityRecord, XhsOwnedPost, SongSheet, QuizSession, GuidebookSession,
     LifeSimState, HandbookEntry, Tracker, TrackerEntry, HotNewsSnapshot,
-    LifeRecord, MedPlan, LifeRecordSettings, CharacterGroup,
+    LifeRecord, MedPlan, LifeRecordSettings, WorkoutRoutine, CharacterGroup,
     VRWorldNovel, VRLibraryCategory, VRNovelAnnotation, CustomCreatorPart, VRMusicRoomState, VRGuestbookState, VRScript, VRStagedPlay, VRLetter,
     WorldProfile, WorldEpisode, StoryTheaterEntry, StoryTheaterPreset, StoryTheaterMask
 } from '../types';
@@ -88,9 +90,11 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v74: merge master delivery lookup with both home indexes, including existing v73 databases.
 // v75：桌面组件只读用得到的那一点——courses/games 加 widgetDigest 覆盖索引，guidebook 加 charId_lastPlayedAt，
 //      memory_nodes 加 charId_pinnedUntil（见 docs/launcher-widgets.md「取数规则」）。都是在已有表上建索引，老数据照常可读。
-// v76：自定义 App（custom_apps 已安装的包，custom_app_data 各 App 自己的键值数据，见 docs/custom-apps.md）。
-//      有的测试库在 v75 就建了这两张表、没有上面的索引，所以建表和建索引都按「不存在才建」写，不看 oldVersion。
-const DB_VERSION = 76;
+// v76：只索引用户明确排入角色日程的记录。未关联和待确认的记录没有索引项。
+// v78：生活记录独立 App 新增 workout_routines（跟练动作本）。
+// v79：自定义 App（custom_apps 已安装的包，custom_app_data 各 App 自己的键值数据，见 docs/custom-apps.md）。
+//      有的测试库在更早的版本号上就建了这两张表，所以建表和建索引都按「不存在才建」写，不看 oldVersion。
+const DB_VERSION = 79;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -142,9 +146,10 @@ const STORE_VR_SETTINGS = 'vr_settings';          // 彼方设置单例：独立
 const STORE_API_CALL_LOG = 'api_call_log';        // 全局 API 调用记录单例（id='log'，保留近 5 天）
 const STORE_WORLDS = 'worlds';                    // 家园·世界定义（成员/NPC/居住/关系/模式）
 const STORE_WORLD_EPISODES = 'world_episodes';    // 家园·演绎历史（每轮一条，index worldId）
-const STORE_LIFE_RECORDS = 'life_records';        // 生活记录：生理期/药盒打卡/锻炼（记账走 bank_transactions）
+const STORE_LIFE_RECORDS = 'life_records';        // 生活记录：饮食/饮水/睡眠/生理期/药盒打卡/锻炼（记账走 bank_transactions）
 const STORE_MED_PLANS = 'med_plans';              // 药盒计划（每天几点吃什么药）
-const STORE_LIFE_SETTINGS = 'life_record_settings'; // 生活记录设置单例（id='main'：周期长度等）
+const STORE_LIFE_SETTINGS = 'life_record_settings'; // 生活记录设置单例（id='main'：周期长度/关注营养指标等）
+const STORE_WORKOUT_ROUTINES = 'workout_routines'; // 跟练动作本（视频抽帧/AI 拆解的动作清单与时长）
 const STORE_STORY_THEATERS = 'story_theaters';       // 见面·剧情条目（消息用 story-theater:${id}）
 const STORE_STORY_THEATER_PRESETS = 'story_theater_presets'; // 糯米机原生剧情预设
 const STORE_STORY_THEATER_MASKS = 'story_theater_masks'; // 剧场原创人物面具
@@ -560,10 +565,11 @@ function makeSpaceOpener(DB_NAME: string) {
       }
       createStore(STORE_MED_PLANS, { keyPath: 'id' });
       createStore(STORE_LIFE_SETTINGS, { keyPath: 'id' });
+      createStore(STORE_WORKOUT_ROUTINES, { keyPath: 'id' });
       createStore(STORE_STORY_THEATERS, { keyPath: 'id' });
       createStore(STORE_STORY_THEATER_PRESETS, { keyPath: 'id' });
       createStore(STORE_STORY_THEATER_MASKS, { keyPath: 'id' });
-      // v76: 自定义 App。数据表按复合主键存，按 App 取一段用 [appId] ~ [appId, []] 的键范围，不需要另建索引。
+      // v79: 自定义 App。数据表按复合主键存，按 App 取一段用 [appId] ~ [appId, []] 的键范围，不需要另建索引。
       createStore(STORE_CUSTOM_APPS, { keyPath: 'id' });
       createStore(STORE_CUSTOM_APP_DATA, { keyPath: ['appId', 'key'] });
 
@@ -681,6 +687,9 @@ function makeSpaceOpener(DB_NAME: string) {
           const store = upgradeTransaction.objectStore(storeName);
           if (!store.indexNames.contains(indexName)) store.createIndex(indexName, keyPath, { unique: false });
       };
+      ensureIndex(STORE_TASKS, appointmentIndex, 'appointment.charId');
+      ensureIndex(STORE_ANNIVERSARIES, 'charId', 'charId');
+      ensureIndex(STORE_ANNIVERSARIES, appointmentIndex, 'appointment.charId');
       ensureIndex(STORE_COURSES, WIDGET_DIGEST_INDEX, 'widgetDigest');
       ensureIndex(STORE_GAMES, WIDGET_DIGEST_INDEX, 'widgetDigest');
       ensureIndex(STORE_GUIDEBOOK, 'charId_lastPlayedAt', ['charId', 'lastPlayedAt']);
@@ -1049,6 +1058,69 @@ export const DB = {
     });
   },
 
+  /**
+   * 消息表某个索引下有多少条，同样只走 count()，不读行。
+   * 不给 key 数的是索引里的全部：没有该字段的消息不进索引，所以 groupId 索引的总数就是群消息数。
+   */
+  countMessagesByIndex: async (indexName: string, key?: IDBValidKey): Promise<number> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_MESSAGES, 'readonly');
+      const index = transaction.objectStore(STORE_MESSAGES).index(indexName);
+      const request = key === undefined ? index.count() : index.count(IDBKeyRange.only(key));
+      request.onsuccess = () => resolve(request.result || 0);
+      request.onerror = () => reject(request.error);
+    });
+  },
+
+  /**
+   * 消息表按主键每 size 个编号一段，给出每段现有行数和最大编号，只走主键、不读行。
+   * 使用统计（utils/usageStats.ts）拿它判断哪一段变过。游标落进一段后直接跳到下一段开头，
+   * 编号中间的大片空洞不会逐段空转。表不存在时按空处理。
+   */
+  getMessageSegmentFingerprints: async (size: number): Promise<{ segment: number; count: number; maxId: number }[]> => {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_MESSAGES)) return [];
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_MESSAGES, 'readonly');
+      const store = transaction.objectStore(STORE_MESSAGES);
+      const segments: { segment: number; count: number; maxId: number }[] = [];
+      const cursorRequest = store.openKeyCursor();
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        // 数字键排在字符串键前面，遇到非数字键就到头了
+        if (!cursor || typeof cursor.key !== 'number') return;
+        const segment = Math.floor(cursor.key / size);
+        const range = IDBKeyRange.bound(segment * size, (segment + 1) * size, false, true);
+        const entry = { segment, count: 0, maxId: cursor.key };
+        segments.push(entry);
+        const countRequest = store.count(range);
+        countRequest.onsuccess = () => { entry.count = countRequest.result || 0; };
+        const lastRequest = store.openKeyCursor(range, 'prev');
+        lastRequest.onsuccess = () => { if (lastRequest.result) entry.maxId = lastRequest.result.key as number; };
+        cursor.continue((segment + 1) * size);
+      };
+      transaction.oncomplete = () => resolve(segments);
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error('getMessageSegmentFingerprints aborted'));
+    });
+  },
+
+  /**
+   * 按主键读一页消息：编号大于 afterId、小于 beforeId，最多 limit 条，升序。
+   * 不看记忆水位线，表里有的都读出来。表不存在时返回空页。
+   */
+  getMessagesInIdRange: async (afterId: number, beforeId: number, limit: number): Promise<Message[]> => {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_MESSAGES)) return [];
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_MESSAGES, 'readonly');
+      const request = transaction.objectStore(STORE_MESSAGES).getAll(IDBKeyRange.bound(afterId, beforeId, true, true), limit);
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  },
+
   // Performance: Load only the most recent N messages for a character
   getRecentMessagesByCharId: async (charId: string, limit: number, includeProcessed: boolean = false, beforeId?: number): Promise<Message[]> => {
     const db = await openDB();
@@ -1132,6 +1204,19 @@ export const DB = {
       direction: limit === undefined && indexed ? 'next' : 'prev',
       limit: limit ?? (indexed ? undefined : 80),
       accept: m => !m.groupId && m.type === 'vr_card' && m.metadata?.vrCard && accept(m),
+    });
+  },
+
+  getCompanionMessages: async (charId: string, sessionId?: string): Promise<Message[]> => {
+    const db = await openDB();
+    const indexed = db.transaction(STORE_MESSAGES).objectStore(STORE_MESSAGES).indexNames.contains('charId_deliveryId');
+    return readLocalCursor<Message>(db, STORE_MESSAGES, {
+      index: indexed ? 'charId_deliveryId' : 'charId',
+      query: indexed ? IDBKeyRange.bound([charId, sessionId ? 'companion:' + sessionId + ':' : 'companion:'],
+        [charId, sessionId ? 'companion:' + sessionId + ';' : 'companion;'], false, true) : IDBKeyRange.only(charId),
+      accept: m => !m.groupId && m.metadata?.source === 'companion' && typeof m.metadata.companionSessionId === 'string'
+        && (!sessionId || m.metadata.companionSessionId === sessionId),
+      map: m => sessionId ? m : { ...m, content: m.content.slice(0, 64) },
     });
   },
 
@@ -1332,7 +1417,7 @@ export const DB = {
     });
   },
 
-  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }): Promise<number> => {
+  saveMessage: async (msg: Omit<Message, 'id' | 'timestamp'> & { timestamp?: number }, voice?: StoredMessageVoice): Promise<number> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
         const transaction = db.transaction([STORE_MESSAGES, STORE_ASSETS], 'readwrite');
@@ -1340,7 +1425,11 @@ export const DB = {
         const timestamp = typeof msg.timestamp === 'number' ? msg.timestamp : Date.now();
         const { timestamp: _ignored, ...payload } = msg;
         const request = store.add({ ...payload, timestamp });
-        request.onsuccess = () => clearStaleMemoryMirror(transaction, msg.charId, request.result as number);
+        request.onsuccess = () => {
+            const id = request.result as number;
+            clearStaleMemoryMirror(transaction, msg.charId, id);
+            if (voice) putMessageVoice(transaction.objectStore(STORE_ASSETS), id, voice);
+        };
         // request 成功后事务仍可能回滚。主动消息通知和定时任务销账都必须等提交。
         transaction.oncomplete = () => {
             const newId = request.result as number;
@@ -2636,6 +2725,8 @@ export const DB = {
       transaction.objectStore(STORE_DIARIES).delete(id);
   },
 
+  getContractRecords: async (charId: string) => readContractRecords(await openDB(), charId),
+
   getAllTasks: async (): Promise<Task[]> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_TASKS)) return [];
@@ -2649,62 +2740,55 @@ export const DB = {
       });
   },
 
-  saveTask: async (task: Task): Promise<void> => {
-      const db = await openDB();
-      const transaction = db.transaction(STORE_TASKS, 'readwrite');
-      await new Promise<void>((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error('日程保存失败'));
-          transaction.onabort = () => reject(transaction.error || new Error('日程保存已中断'));
-          transaction.objectStore(STORE_TASKS).put(task);
-      });
+  saveTask: async (task: Task, expected?: Task): Promise<void> =>
+      writeCalendarRecord(await openDB(), 'tasks', task.id, task, undefined, expected),
+
+  saveContractTask: async (task: Task, expected?: Task, replay = false, stamp?: { timestamp?: number; metadata?: Message['metadata'] }): Promise<void> =>
+      writeCalendarRecord(await openDB(), 'tasks', task.id, task, replay ? 'insert-only' : undefined, expected, stamp ?? {}),
+
+  saveTaskWitness: async (original: Task, text?: string, charId?: string, _content?: string): Promise<boolean> => {
+      if (charId && charId !== (original.appointment?.charId || original.supervisorId)) return false;
+      return syncContractNote(await openDB(), original, text);
   },
 
-  deleteTask: async (id: string): Promise<void> => {
-      const db = await openDB();
-      const transaction = db.transaction(STORE_TASKS, 'readwrite');
-      await new Promise<void>((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error('日程保存失败'));
-          transaction.onabort = () => reject(transaction.error || new Error('日程保存已中断'));
-          transaction.objectStore(STORE_TASKS).delete(id);
-      });
-  },
+  deleteTask: async (id: string): Promise<void> =>
+      writeCalendarRecord(await openDB(), 'tasks', id),
 
-  getAllAnniversaries: async (): Promise<Anniversary[]> => {
+  getAllAnniversaries: async (id?: string): Promise<Anniversary[]> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_ANNIVERSARIES)) return [];
 
       return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_ANNIVERSARIES, 'readonly');
           const store = transaction.objectStore(STORE_ANNIVERSARIES);
-          const request = store.getAll();
+          const request = store.getAll(id);
           request.onsuccess = () => resolve(request.result || []);
           request.onerror = () => reject(request.error);
       });
   },
 
-  saveAnniversary: async (anniversary: Anniversary): Promise<void> => {
+  getCharacterAnniversaries: async (charId: string): Promise<Anniversary[]> => {
       const db = await openDB();
-      const transaction = db.transaction(STORE_ANNIVERSARIES, 'readwrite');
-      await new Promise<void>((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error('日程保存失败'));
-          transaction.onabort = () => reject(transaction.error || new Error('日程保存已中断'));
-          transaction.objectStore(STORE_ANNIVERSARIES).put(anniversary);
+      const store = db.transaction(STORE_ANNIVERSARIES).objectStore(STORE_ANNIVERSARIES);
+      const indexed = store.indexNames.contains('charId');
+      const request = indexed ? store.index('charId').getAll(charId) : store.getAll();
+      return new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(indexed ? request.result : request.result.filter(row => row.charId === charId));
+          request.onerror = () => reject(request.error);
       });
   },
 
-  deleteAnniversary: async (id: string): Promise<void> => {
-      const db = await openDB();
-      const transaction = db.transaction(STORE_ANNIVERSARIES, 'readwrite');
-      await new Promise<void>((resolve, reject) => {
-          transaction.oncomplete = () => resolve();
-          transaction.onerror = () => reject(transaction.error || new Error('日程保存失败'));
-          transaction.onabort = () => reject(transaction.error || new Error('日程保存已中断'));
-          transaction.objectStore(STORE_ANNIVERSARIES).delete(id);
-      });
-  },
+  saveAnniversary: async (anniversary: Anniversary, preserveThought = false, expected?: Anniversary): Promise<void> =>
+      writeCalendarRecord(await openDB(), 'anniversaries', anniversary.id, anniversary, preserveThought ? 'preserve-thought' : undefined, expected),
+
+  addChatCalendarEvent: async (anniversary: Anniversary): Promise<void> =>
+      writeCalendarRecord(await openDB(), 'anniversaries', anniversary.id, anniversary, 'insert-only'),
+
+  saveAnniversaryThought: async (original: Anniversary, text?: string): Promise<boolean> =>
+      syncContractNote(await openDB(), original, text),
+
+  deleteAnniversary: async (id: string): Promise<void> =>
+      writeCalendarRecord(await openDB(), 'anniversaries', id),
 
   getRoomTodo: async (charId: string, date: string): Promise<RoomTodo | null> => {
       const db = await openDB();
@@ -2764,7 +2848,9 @@ export const DB = {
       });
   },
 
-  saveDailySchedule: async (schedule: DailySchedule): Promise<void> => {
+  saveDailySchedule: async (projection: DailySchedule): Promise<void> => {
+      if (!projection.generatedAt) return; // 只有确认约定，还没有当天的生成记录
+      const schedule = stripContractSlots(projection);
       const db = await openDB();
       return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_DAILY_SCHEDULE, 'readwrite');
@@ -2995,16 +3081,54 @@ export const DB = {
       });
   },
 
-  saveLifeRecord: async (record: LifeRecord): Promise<void> => {
+  saveLifeRecord: async (record: LifeRecord): Promise<void> => DB.saveLifeRecords([record]),
+
+  saveLifeRecords: async (records: LifeRecord[]): Promise<void> => {
+      if (records.some(record => !isRecordableLifeDate(record.date))) throw new Error('请选择今天或更早的记录日期');
       const db = await openDB();
-      const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
-      tx.objectStore(STORE_LIFE_RECORDS).put(record);
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
+          const store = tx.objectStore(STORE_LIFE_RECORDS);
+          for (const record of records) store.put(record);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('生活记录保存失败'));
+      });
   },
 
   deleteLifeRecord: async (id: string): Promise<void> => {
       const db = await openDB();
-      const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
-      tx.objectStore(STORE_LIFE_RECORDS).delete(id);
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
+          tx.objectStore(STORE_LIFE_RECORDS).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('生活记录删除失败'));
+      });
+  },
+
+  // Replace only the reviewed day's active boundaries. A simultaneous edit must be shown again.
+  correctPeriodDay: async (date: string, expectedIds: string[], replacement: LifeRecord | null, append = false): Promise<void> => {
+      if (!isRecordableLifeDate(date) || (replacement && (replacement.date !== date ||
+          replacement.module !== 'period' || !['start', 'end'].includes(replacement.kind)))) throw new Error('经期记录日期或类型有误');
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
+          const store = tx.objectStore(STORE_LIFE_RECORDS);
+          const query = store.index('date').getAll(date);
+          let conflict = false;
+          query.onsuccess = () => {
+              const active = (query.result as LifeRecord[]).filter(r => r.module === 'period' && r.reviewStatus !== 'rejected');
+              const expected = new Set(expectedIds);
+              if (active.length !== expected.size || active.some(r => !expected.has(r.id))) {
+                  conflict = true;
+                  tx.abort();
+                  return;
+              }
+              if (!append) for (const row of active) store.delete(row.id);
+              if (replacement) store.add(replacement);
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(conflict ? new Error('这一天的记录刚刚有变动，请重新核对') : tx.error || new Error('经期更正未保存'));
+      });
   },
 
   getAllMedPlans: async (): Promise<MedPlan[]> => {
@@ -3020,14 +3144,22 @@ export const DB = {
 
   saveMedPlan: async (plan: MedPlan): Promise<void> => {
       const db = await openDB();
-      const tx = db.transaction(STORE_MED_PLANS, 'readwrite');
-      tx.objectStore(STORE_MED_PLANS).put(plan);
+      return new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE_MED_PLANS, 'readwrite');
+          tx.objectStore(STORE_MED_PLANS).put(plan);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('保存失败'));
+      });
   },
 
   deleteMedPlan: async (id: string): Promise<void> => {
       const db = await openDB();
-      const tx = db.transaction(STORE_MED_PLANS, 'readwrite');
-      tx.objectStore(STORE_MED_PLANS).delete(id);
+      return new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE_MED_PLANS, 'readwrite');
+          tx.objectStore(STORE_MED_PLANS).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('保存失败'));
+      });
   },
 
   getLifeRecordSettings: async (): Promise<LifeRecordSettings | null> => {
@@ -3043,8 +3175,43 @@ export const DB = {
 
   saveLifeRecordSettings: async (settings: LifeRecordSettings): Promise<void> => {
       const db = await openDB();
-      const tx = db.transaction(STORE_LIFE_SETTINGS, 'readwrite');
-      tx.objectStore(STORE_LIFE_SETTINGS).put({ ...settings, id: 'main' });
+      return new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_SETTINGS, 'readwrite');
+          tx.objectStore(STORE_LIFE_SETTINGS).put({ ...settings, id: 'main' });
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('保存失败'));
+      });
+  },
+
+  getAllWorkoutRoutines: async (): Promise<WorkoutRoutine[]> => {
+      const db = await openDB();
+      if (!db.objectStoreNames.contains(STORE_WORKOUT_ROUTINES)) return [];
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_WORKOUT_ROUTINES, 'readonly');
+          const req = tx.objectStore(STORE_WORKOUT_ROUTINES).getAll();
+          req.onsuccess = () => resolve((req.result || []).sort((a: WorkoutRoutine, b: WorkoutRoutine) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+          req.onerror = () => reject(req.error);
+      });
+  },
+
+  saveWorkoutRoutine: async (routine: WorkoutRoutine): Promise<void> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_WORKOUT_ROUTINES, 'readwrite');
+          tx.objectStore(STORE_WORKOUT_ROUTINES).put(routine);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+      });
+  },
+
+  deleteWorkoutRoutine: async (id: string): Promise<void> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_WORKOUT_ROUTINES, 'readwrite');
+          tx.objectStore(STORE_WORKOUT_ROUTINES).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+      });
   },
 
   getAllCourses: async (): Promise<StudyCourse[]> => {
@@ -4387,7 +4554,7 @@ export const DB = {
           });
       };
 
-      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, customApps, customAppData] = await Promise.all([
+      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, customApps, customAppData, workoutRoutines] = await Promise.all([
           getAllFromStore(STORE_CHARACTERS),
           getAllFromStore(STORE_CHAR_GROUPS),
           getAllFromStore(STORE_MESSAGES),
@@ -4443,6 +4610,7 @@ export const DB = {
           getAllFromStore(STORE_LIFE_SETTINGS),
           getAllFromStore(STORE_CUSTOM_APPS),
           getAllFromStore(STORE_CUSTOM_APP_DATA),
+          getAllFromStore(STORE_WORKOUT_ROUTINES),
       ]);
 
       // Personal backups retain the whole profile, including Chibi/3D slots.
@@ -4472,6 +4640,7 @@ export const DB = {
           lifeRecords,
           medPlans,
           lifeRecordSettings,
+          workoutRoutines,
           hotNewsSnapshots,
           vrNovels,
           vrAnnotations,
@@ -4544,6 +4713,7 @@ export const DB = {
           STORE_LIFE_RECORDS,
           STORE_MED_PLANS,
           STORE_LIFE_SETTINGS,
+          STORE_WORKOUT_ROUTINES,
           STORE_HOTNEWS,
           STORE_VR_NOVELS, STORE_VR_ANNOTATIONS, STORE_CC_PARTS, STORE_VR_MUSIC, STORE_VR_GUESTBOOK, STORE_VR_SCRIPTS, STORE_VR_PLAYS, STORE_VR_PRESETS, STORE_VR_LETTERS, STORE_VR_SETTINGS,
           STORE_WORLDS, STORE_WORLD_EPISODES,
@@ -4653,6 +4823,7 @@ export const DB = {
           data.lifeRecords !== undefined,
           data.medPlans !== undefined,
           data.lifeRecordSettings !== undefined,
+          data.workoutRoutines !== undefined,
           data.hotNewsSnapshots !== undefined,
           data.vrNovels !== undefined,
           data.vrAnnotations !== undefined,
@@ -5320,6 +5491,10 @@ export const DB = {
           await clearAndAdd(STORE_LIFE_SETTINGS, data.lifeRecordSettings, '生活记录设置', false);
           data.lifeRecordSettings = undefined as any;
       }, data.lifeRecordSettings?.length || 0);
+      await runSection('跟练动作本', data.workoutRoutines !== undefined, async () => {
+          await clearAndAdd(STORE_WORKOUT_ROUTINES, data.workoutRoutines, '跟练动作本', false);
+          data.workoutRoutines = undefined as any;
+      }, data.workoutRoutines?.length || 0);
 
       // 热点快照（全角色共享缓存）
       await runSection('热点快照', data.hotNewsSnapshots !== undefined, async () => {

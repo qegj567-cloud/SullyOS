@@ -227,3 +227,14 @@ describe('本机存储归属', () => {
     }
   });
 });
+
+describe('补收后不重复通知', () => {
+  it('iOS 包收到补收的消息不再排本机通知（推送已经弹过一次）', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(`${__dirname}/../context/OSContext.tsx`, 'utf8');
+    const start = src.indexOf('const sendProactiveNativeNotification');
+    const body = src.slice(start, src.indexOf('LocalNotifications.schedule', start));
+    expect(start).toBeGreaterThan(-1);
+    expect(body).toMatch(/IS_IOS_PACKAGE\) return;/);
+  });
+});

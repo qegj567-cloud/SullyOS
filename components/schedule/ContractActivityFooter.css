@@ -1,0 +1,29 @@
+.sully-contract-activity {
+    position: fixed;
+    z-index: 60;
+    top: max(3rem, calc(var(--chrome-top, env(safe-area-inset-top, 0px)) + 0.5rem));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    max-width: min(85vw, 420px);
+    padding: 5px 12px;
+    color: #334155;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+    border-radius: 999px;
+    font: 500 12px/1.5 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+.sully-contract-activity-pen {
+    color: #64748b;
+    flex: none;
+}
+/* A foreground notification owns the top slot while it is visible. */
+body:has([data-sully-top-notice]) .sully-contract-activity {
+    visibility: hidden;
+}

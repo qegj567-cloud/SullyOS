@@ -35,6 +35,7 @@ import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
 import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
+import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -122,7 +123,7 @@ import { unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import { normalizeTranslationLangLabel, isTranslationLangPreset } from '../utils/translationLang';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-import { trackEvent, noteMessageSent } from '../utils/analytics';
+import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
 import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending } from '../utils/amsgInstantChat';
 import { formatAmsgToolTrace } from '../utils/amsgToolTrace';
@@ -223,7 +224,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showEntry, setShowEntry] = useState(false);
     const [input, setInput] = useState('');
     const [isInputFocused, setIsInputFocused] = useState(false);
-    const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars'>('none');
+    const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars' | 'voice'>('none');
     const [collaborationOpen, setCollaborationOpen] = useState(false);
     const [collaborationPreviewAssetId, setCollaborationPreviewAssetId] = useState<string | null>(null);
     const [calibrationTab, setCalibrationTab] = useState<CalibrationTab>('memory');
@@ -655,7 +656,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!data) {
             // No voice data yet — trigger TTS generation (e.g. placeholder voice bar clicked)
             const msg = messages.find(m => m.id === msgId);
-            if (msg) handleManualTts(msg, false);
+            if (msg && !msg.metadata?.userVoice) handleManualTts(msg, false);
             return;
         }
         const audio = prepareChatAudio();
@@ -866,12 +867,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             if (!blob && stored?.remoteUrl) {
                 try { blob = await fetchBlobForShare(stored.remoteUrl, 'audio/mpeg'); } catch { /* 下面给出明确提示 */ }
             }
-            const fname = `${(char?.name || '语音').replace(/[\\/:*?"<>|]/g, '_')}_语音_${msg.id}.${blob?.type === 'audio/wav' ? 'wav' : 'mp3'}`;
+            const speaker = msg.role === 'user' ? '我' : (char?.name || '角色');
+            const fname = `${speaker.replace(/[\\/:*?"<>|]/g, '_')}_语音_${msg.id}.${blob?.type === 'audio/wav' ? 'wav' : 'mp3'}`;
             if (!blob) {
                 addToast('这条还没有可下载的语音', 'error');
                 return;
             }
-            const result = await shareOrDownloadBlob({ blob, fileName: fname, shareTitle: `${char?.name || '角色'}的语音` });
+            const result = await shareOrDownloadBlob({ blob, fileName: fname, shareTitle: `${speaker}的语音` });
             if (result === 'cancelled') return;
             addToast(result === 'shared' ? '已打开系统保存/分享' : '语音已开始下载', 'success');
             trackEvent('下载语音条');
@@ -892,7 +894,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 return;
             }
             let current: GeneratedVoiceData | VoiceData | undefined = voiceDataMap[msg.id];
-            if (!current) current = await handleManualTts(msg, false) || undefined;
+            if (!current && msg.role === 'assistant') current = await handleManualTts(msg, false) || undefined;
             if (!current) return;
             const stored = await DB.getMessageVoice(msg.id);
 
@@ -1280,9 +1282,21 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const detail = (event as CustomEvent<ScheduleLandedEventDetail>).detail;
             if (detail?.charId === activeCharIdRef.current) setScheduleData(detail.schedule);
         };
+        let readVersion = 0;
+        const onAppointment = (event: Event) => {
+            const current = charRef.current;
+            if (!current || !isScheduleFeatureOn(current) || !(event as CustomEvent<{charIds: string[]}>).detail?.charIds.includes(current.id)) return;
+            const version = ++readVersion;
+            void getDailyScheduleForChar(current).then(schedule => {
+                if (version === readVersion && current.id === activeCharIdRef.current) setScheduleData(schedule);
+            }).catch(error => console.warn('刷新固定约定失败', error));
+        };
+        window.addEventListener(CONTRACT_APPOINTMENTS_CHANGED, onAppointment);
         window.addEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
         window.addEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
         return () => {
+            readVersion++;
+            window.removeEventListener(CONTRACT_APPOINTMENTS_CHANGED, onAppointment);
             window.removeEventListener(SCHEDULE_CHANGE_EVENT, onScheduleChange);
             window.removeEventListener(SCHEDULE_LANDED_EVENT, onScheduleLanded);
         };
@@ -1301,7 +1315,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         let current = true;
         getDailyScheduleForChar(char).then(existing => {
             if (!current) return;
-            if (!existing) {
+            if (!existing?.generatedAt) {
+                if (existing) setScheduleData(existing);
                 // Generate in background, don't block chat
                 generateDailySchedule(char, false);
             } else {
@@ -1535,7 +1550,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Actions ---
 
-    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any) => {
+    const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
         if (!char || (!input.trim() && !customContent)) return;
         // 只累加内存里的计数，这里不发任何请求；页面切走时才按区间报一次。见 utils/analytics.ts
         noteMessageSent();
@@ -1622,7 +1637,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setReplyTarget(null);
         }
 
-        const savedUserMsgId = await DB.saveMessage(msgPayload);
+        const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
 
         if (type === 'image') {
             // 相册是消息的附带记录：保留来源消息引用供收藏/去重使用，但相册写入失败
@@ -1647,7 +1662,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // 小红书链接 → xhs_card。主路径不依赖任何后端：小红书分享文案自带标题（【标题】）
         // 和笔记 id/token，直接解析就能建卡，让「没部署小红书 MCP」的用户也能让角色看到分享了哪篇笔记。
         // 配了 MCP 的话再抓详情补正文/封面/作者（锦上添花，抓失败也不影响基础卡）。
-        if (type === 'text') {
+        if (type === 'text' && !metadata?.userVoice) {
             let xhsCardCreated = false;
             let webpageCardCreated = false;
             const xhsFullNote = extractXhsNoteLink(text);
@@ -1789,12 +1804,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return true;
     };
 
-    const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any) => {
+    const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
         // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，结果不进记录、不发给模型、不埋点。
         if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
         const finish = autoReply.beginSend(char?.id || null);
         try {
-            const sent = await sendText(customContent, customType, metadata);
+            const sent = await sendText(customContent, customType, metadata, recording);
             finish(sent === true && (!customType || ['text', 'image', 'emoji'].includes(customType)));
         } catch (error) {
             finish(false);
@@ -1839,7 +1854,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 否决会把这条记录踢出注入摘要、回滚银行流水，生活记录是注入给所有开了开关的
             // 角色的共享素材，所以逐个打脏（同表情库）。
             markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
-            trackEvent('处理角色代记的生活记录', { result: action });
+            trackDiaryEvent('处理角色代记的生活记录', { result: action });
             addToast(action === 'confirmed' ? '已确认记录' : '已否决，记录撤销', action === 'confirmed' ? 'success' : 'info');
         } catch (e) {
             console.error('[LifeRecord] resolve failed:', e);
@@ -2286,7 +2301,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 日程表随 fire_pack 一起上云（角色到点按它说自己在干嘛），改完要让云端那份跟上：
     // 用户把「健身」改成「在家养病」，角色晚上还说「刚从健身房回来」就穿帮了。
     const handleScheduleEdit = async (index: number, slot: ScheduleSlot) => {
-        if (!scheduleData) return;
+        if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
         const newSlots = [...scheduleData.slots];
         newSlots[index] = slot;
         const updated = { ...scheduleData, slots: newSlots };
@@ -2296,7 +2311,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleScheduleDelete = async (index: number) => {
-        if (!scheduleData) return;
+        if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
         const newSlots = scheduleData.slots.filter((_, i) => i !== index);
         const updated = { ...scheduleData, slots: newSlots };
         setScheduleData(updated);
@@ -2449,7 +2464,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         const updatedChar = { ...char, ...patch };
         if (updatedChar.scheduleStyle) {
             const existing = await getDailyScheduleForChar(updatedChar).catch(() => null);
-            if (existing) {
+            if (existing?.generatedAt) {
                 setScheduleData(existing);
             } else {
                 generateDailySchedule(updatedChar, false);
@@ -3808,6 +3823,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // Memoize ChatInputArea callbacks
     const handleSendCallback = useCallback(() => handleSendText(), [char, input, replyTarget, inputPreferences]);
+    const toggleVoicePanel = useCallback(() => setShowPanel(panel => panel === 'voice' ? 'none' : 'voice'), []);
+    const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
+    sendVoiceRef.current = async (text, blob) => {
+        if (!char || activeCharIdRef.current !== char.id) throw new Error('对话已切换');
+        await handleSendText(text, 'text', { userVoice: blob ? 'recorded' : 'typed' }, blob);
+        if (activeCharIdRef.current === char.id) setShowPanel('none');
+    };
+    const voiceCharId = char?.id;
+    const sendVoice = useCallback((text: string, blob?: Blob) => {
+        if (activeCharIdRef.current !== voiceCharId) return Promise.reject(new Error('对话已切换'));
+        return sendVoiceRef.current(text, blob);
+    }, [voiceCharId]);
     const handleCharSelectCallback = useCallback((id: string) => { setActiveCharacterId(id); setShowPanel('none'); }, []);
     const autoReply = useChatAutoReply({
         enabled: inputPreferences.autoReply,
@@ -4349,6 +4376,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     isTyping={isTyping || instantChatPending} selectionMode={selectionMode}
                     showPanel={showPanel} setShowPanel={setShowPanel}
                     onSend={handleSendCallback}
+                    voiceConfig={apiConfig}
+                    onToggleVoice={toggleVoicePanel}
+                    onSendVoice={sendVoice}
                     onGenerate={handleManualTrigger}
                     sendButtonGenerates={inputPreferences.sendButtonGenerates}
                     enterToSend={inputPreferences.enterToSend}
@@ -4841,8 +4871,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onSave={(next) => {
                         const prev = char.awayMessage;
                         updateCharacter(char.id, { awayMessage: next });
-                        // 关掉或改了等待时长：云端那条按旧设置排的作废，对方下次开口时按新设置重建。
-                        if (prev?.enabled && (!next.enabled || prev.delayMinutes !== next.delayMinutes)) {
+                        // 关掉、改了等待时长或勿扰时段：云端那条按旧设置排的作废，对方下次开口时按新设置重建。
+                        const quietChanged = JSON.stringify(prev?.quietHours ?? null) !== JSON.stringify(next.quietHours ?? null);
+                        if (prev?.enabled && (!next.enabled || prev.delayMinutes !== next.delayMinutes || quietChanged)) {
                             void cancelCloudAwayTasks(char, updateCharacter);
                         }
                     }}

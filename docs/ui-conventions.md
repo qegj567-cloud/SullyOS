@@ -49,6 +49,7 @@
 3. **尺寸跟内容走。** 内容只有一两行的确认框，用 `ConfirmDialog` 那种紧凑排版（按钮靠右、`px-4 py-2`），不要用整宽的大按钮和大圆角卡片把两行字撑成半屏。设置类弹窗里的卡片 padding、按钮高度也和里面的字号匹配。
 4. **能滚动要看得出来。** 内容区限高时，最后一项不能被切掉半截贴着底部按钮；要么让内容区留出底部空间，要么显示滚动提示。
 5. **层级要压得住 App 自己的浮动栏。** App 里有 `z-index` 很高的底栏、工具条时，弹窗要么挂到 `document.body`，要么把那条栏在弹窗打开时收起来，不能让弹窗下半截被盖住。
+6. **原生 `<dialog>` 的直接子元素不写百分比高度。** `<dialog>` 默认高度随内容（`fit-content`），iOS 的 WebKit 会把它直接子元素的百分比 `height` / `max-height`（含 `h-full`、`max-h-full`、带 % 的 `calc()`）算成 0，整块内容塌没、只剩灰色背景；Chrome 不会这样，电脑上看不出来。要限高就写在 `<dialog>` 自己身上，子元素用 `max-height:inherit` 或 dvh / px；或者先给 `<dialog>` 定一个确定的 `height`，子元素再用百分比。参考 `components/share/BeautyConfirmDialog.css` 末尾那条。
 
 ## 五、顶栏与状态栏
 

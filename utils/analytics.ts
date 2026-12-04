@@ -45,6 +45,7 @@ import { Capacitor } from '@capacitor/core';
 import { APP_VERSION_TAG } from './buildInfo';
 import { getDeploymentSource } from './deploymentSource';
 import { RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
+import type { YearReviewCounts } from './usageStats';
 
 /** 统计标签：版本号那半截，canary 构建加后缀。取值只有这两种，同一版同一通道的人完全一样。 */
 export const analyticsTag = (channel: ReleaseChannel = RELEASE_CHANNEL): string =>
@@ -430,6 +431,12 @@ export function initAnalytics(): void {
   document.head.appendChild(script);
 }
 
+// Canary currently shares the stable Umami website ID. Diary and contract events
+// have no independent destination on that channel.
+export function trackDiaryEvent(name: string, data?: Record<string, string | number | boolean>): void {
+  if (RELEASE_CHANNEL !== 'canary') trackEvent(name, data);
+}
+
 // ===== 上报 =====
 
 /**
@@ -475,17 +482,16 @@ export function trackEvent(
 const reportedScales = new Set<string>();
 
 /** 每次冷启动只选一组，新增 SAR 槽位也参与同一次选择。 */
-const SNAPSHOT_SLOTS = ['data-scale', 'appearance', 'char-settings', 'features', 'sar'] as const;
+const SNAPSHOT_SLOTS = ['data-scale', 'appearance', 'char-settings', 'features', 'sar', 'contracts'] as const;
 export type SnapshotSlot = (typeof SNAPSHOT_SLOTS)[number];
 
 /**
- * 五组快照随机选一组：数据规模最多 8、外观 36、角色设置 36、功能 33、SAR 10 个属性。
- * 每次平均约 24 行，避免加宽已有功能事件；未选中的组也不读取数据。
+ * 六组快照随机选一组；未选中的组不读取数据。
  * 轮转与上报标记只留在内存，不在用户设备保存统计账本。样本量足够时各组均匀出现；
  * 跨组关联仍需要同一 session 多次冷启动，不把多组重新合成一条事件。
  */
 const activeSnapshotSlot: SnapshotSlot =
-  SNAPSHOT_SLOTS[Math.floor(Math.random() * SNAPSHOT_SLOTS.length)];
+  SNAPSHOT_SLOTS[Math.floor(Math.random() * (RELEASE_CHANNEL === 'canary' ? SNAPSHOT_SLOTS.length - 1 : SNAPSHOT_SLOTS.length))];
 
 /**
  * 这次冷启动轮到的是不是这一组。
@@ -526,6 +532,55 @@ export function bucketMessageCount(count: number): string {
   if (count <= 2000) return '501-2000';
   if (count <= 10000) return '2001-10000';
   return '10000+';
+}
+
+/**
+ * 年终报告排名用的细档边界，都按 1-2-5 的步子切，只是范围不同：
+ * 消息类从 100 到 50 万，记忆类从 20 到 5000，其余小计数从 1 到 5000。
+ * 报告在本机拿这几张边界表对照全体分布做插值，所以导出。
+ * 这组细档只为攒 2026 年 12 月的分布，取完数后连同「数据规模」里的细档属性一起删；
+ * 取数的 countYearReviewRows 和 YearReviewCounts 在 utils/usageStats.ts，报告还要用，留下。
+ */
+export const YEAR_REVIEW_MESSAGE_EDGES = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000] as const;
+export const YEAR_REVIEW_MEMORY_EDGES = [20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
+export const YEAR_REVIEW_SMALL_EDGES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
+
+/**
+ * 按给定的上边界切档：「下界-上界」（上下界相同时只写一个数），超过最后一个边界归进「N+」。
+ * 边界表写死，取值仍是有限的固定枚举。
+ */
+export function bucketFineCount(count: number, edges: readonly number[]): string {
+  if (count <= 0) return '0';
+  let lower = 1;
+  for (const edge of edges) {
+    if (count <= edge) return lower === edge ? `${edge}` : `${lower}-${edge}`;
+    lower = edge + 1;
+  }
+  return `${edges[edges.length - 1]}+`;
+}
+
+/** 把行数换成细档属性。数不出来的不填 0：假的 0 会把分布的低位垫高。 */
+function yearReviewProps(params: { characterCount: number; memoryCount: number; yearReview: YearReviewCounts }): Record<string, string> {
+  const y = params.yearReview;
+  const rows: [string, number | null, readonly number[]][] = [
+    ['总消息条数', y.totalMessages, YEAR_REVIEW_MESSAGE_EDGES],
+    ['群聊消息条数', y.groupMessages, YEAR_REVIEW_MESSAGE_EDGES],
+    ['见面消息条数', y.dateMessages, YEAR_REVIEW_MESSAGE_EDGES],
+    ['记忆条数细档', params.memoryCount, YEAR_REVIEW_MEMORY_EDGES],
+    ['记忆宫殿条数', y.palaceMemories, YEAR_REVIEW_MEMORY_EDGES],
+    ['角色数细档', params.characterCount, YEAR_REVIEW_SMALL_EDGES],
+    ['通话次数', y.calls, YEAR_REVIEW_SMALL_EDGES],
+    ['日记篇数', y.diaries, YEAR_REVIEW_SMALL_EDGES],
+    ['相册张数', y.galleryImages, YEAR_REVIEW_SMALL_EDGES],
+    ['表情包数', y.emojis, YEAR_REVIEW_SMALL_EDGES],
+    ['记账笔数', y.bankTransactions, YEAR_REVIEW_SMALL_EDGES],
+    ['写歌数', y.songs, YEAR_REVIEW_SMALL_EDGES],
+  ];
+  const props: Record<string, string> = {};
+  for (const [label, count, edges] of rows) {
+    if (count !== null) props[label] = bucketFineCount(count, edges);
+  }
+  return props;
 }
 
 /**
@@ -588,6 +643,7 @@ export function trackDataScaleOnce(params: {
   memoryCount: number;
   maxMemoryCount: number;
   maxMessageCount: number;
+  yearReview: YearReviewCounts;
   storageBytes: number | null;
   storageQuotaBytes: number | null;
   persistedStorage: boolean | null;
@@ -601,6 +657,8 @@ export function trackDataScaleOnce(params: {
     记忆条数: bucketMemoryCount(params.memoryCount),
     单角色最大记忆条数: bucketMemoryCount(params.maxMemoryCount),
     单角色最大聊天条数: bucketMessageCount(params.maxMessageCount),
+    // 年终报告排名用的细档，取完 2026 年 12 月的分布后删。
+    ...yearReviewProps(params),
     // 浏览器不给配额信息时（Safari 部分版本、隐私模式）这一项直接缺席，不猜、不填 0。
     ...(params.storageBytes === null ? {} : { 本地存储占用: bucketStorageBytes(params.storageBytes) }),
     // 占了配额的百分之多少。配额读不到、或者浏览器回了个 0（隐私模式下有这种），
@@ -630,6 +688,12 @@ export function trackCurrentAppearanceOnce(params: Record<string, string>): void
   if (reportedScales.has('appearance')) return;
   reportedScales.add('appearance');
   trackEvent('当前外观', params);
+}
+
+export function trackContractSettingsOnce(params: Record<string,string>): void {
+  if (!shouldReportSnapshot('contracts') || reportedScales.has('contracts')) return;
+  reportedScales.add('contracts');
+  trackDiaryEvent('当前时光契约设置', params);
 }
 
 /**

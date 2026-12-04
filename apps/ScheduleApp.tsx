@@ -1,680 +1,561 @@
-import SystemAlarmDialog, { type AlarmTarget } from '../components/schedule/SystemAlarmDialog';
-import { isAndroidAlarm } from '../utils/nativeAlarm';
-
-
-
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Bell, CalendarCheck, CaretDown, CaretLeft, Check, DotsThree, EnvelopeOpen, EnvelopeSimple, PencilSimple, Plus, Repeat, SlidersHorizontal, Sparkle, Trash } from '@phosphor-icons/react';
+import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
+import TokenImg from '../components/os/TokenImg';
+import ContractChronicle, { ContractPager, PAGE_SIZE } from '../components/schedule/ContractChronicle';
+import { applyHabitCheckIn, canCheckInToday, isContractPact, isCapsuleUnlocked, pactCharId, pickFeaturedAnniversary, resolveTaskPactKind, pactLabels } from '../utils/timeContract';
+import ContractEntryRow from '../components/schedule/ContractEntryRow';
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import ContractCover, { DualAvatars } from '../components/schedule/ContractCover';
+import ContractNote from '../components/schedule/ContractNote';
+import ContractWidgetPage from '../components/schedule/ContractWidgetPage';
+import TimeContractCalendar from '../components/schedule/TimeContractCalendar';
+import { AppID, type Anniversary, type Task } from '../types';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { Task, Anniversary, CharacterProfile } from '../types';
-import Modal from '../components/os/Modal';
 import { ContextBuilder } from '../utils/context';
-import { safeResponseJson, extractContent } from '../utils/safeApi';
+import { extractContent, safeFetchJson } from '../utils/safeApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
+import { llmApiType, normalizeLlmBaseUrl } from '../utils/llmEndpoint';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
-import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
+import { splitInlineThinking } from '../utils/assistantThinking';
+import { describeAnniversary, notifyTimeContractChanged, resolveTimeContractTheme, taskDeadlineLabel } from '../utils/timeContract';
+import { contractTimestamp, findContractConflict, nextContractDate, previewContractAppointment } from '../utils/contractAppointments';
+import { startContractActivity } from '../utils/contractActivity';
 import { getCalendarDayDifference, getLocalDateKey } from '../utils/localDate';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
-import { trackEvent } from '../utils/analytics';
-import { splitInlineThinking } from '../utils/assistantThinking';
-import { resolveTimeContractTheme, notifyTimeContractChanged } from '../utils/timeContract';
-import TokenImg from '../components/os/TokenImg';
-import BackButton from '../components/os/BackButton';
+import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { trackDiaryEvent } from '../utils/analytics';
+import { isAndroidAlarm } from '../utils/nativeAlarm';
+import { tzShortLabel } from '../utils/timezone';
+import SystemAlarmDialog, { type AlarmTarget } from '../components/schedule/SystemAlarmDialog';
+import ContractActivityFooter from '../components/schedule/ContractActivityFooter';
+import ContractEditor, { anniversaryKinds, type ContractEntry, type SavedEntry } from '../components/schedule/ContractEditor';
+import './ScheduleApp.css';
 
-
-type ThemeMode = 'cyber' | 'soft' | 'minimal';
-
-// Theme Configuration Definitions
-const THEMES: Record<ThemeMode, any> = {
-    cyber: {
-        id: 'cyber',
-        bg: 'bg-[#0f172a]',
-        text: 'text-slate-200',
-        textSub: 'text-slate-500',
-        accent: 'text-cyan-400',
-        border: 'border-cyan-900/30',
-        card: 'bg-slate-900/50 backdrop-blur-md border border-slate-700/50',
-        buttonPrimary: 'bg-cyan-600 hover:bg-cyan-500 text-white rounded-none skew-x-[-10deg]',
-        font: 'font-mono',
-        iconDone: 'text-green-500',
-        decoLine: 'bg-slate-800',
-        // shortcut: Modal 没有面板样式参数，借外层 className 用后代选择器给面板换底色；Modal 支持面板样式后改用正式参数
-        modal: '[&>div:last-child]:!bg-[#0f172a] [&>div:last-child]:!text-slate-200 [&>div:last-child]:!border-cyan-500/60 [&_h3]:!text-cyan-400',
-        input: 'bg-slate-800 text-white [color-scheme:dark] placeholder:text-slate-400 border-none rounded-none',
-        label: 'QUEST LOG',
-        eventLabel: 'SERVER EVENTS'
-    },
-    soft: {
-        id: 'soft',
-        bg: 'bg-[#fff0f5]', // Lavender Blush
-        text: 'text-slate-700',
-        textSub: 'text-slate-400',
-        accent: 'text-pink-500',
-        border: 'border-pink-100',
-        card: 'bg-white/80 backdrop-blur-xl rounded-[2rem] shadow-sm border border-white',
-        buttonPrimary: 'bg-pink-400 hover:bg-pink-500 text-white rounded-2xl shadow-lg shadow-pink-200',
-        font: 'font-sans',
-        iconDone: 'text-pink-400',
-        decoLine: 'bg-pink-200',
-        modal: '',
-        input: 'bg-pink-50 text-slate-700 border border-pink-100 rounded-xl',
-        label: '心愿单',
-        eventLabel: '纪念日'
-    },
-    minimal: {
-        id: 'minimal',
-        bg: 'bg-[#eef2f6]', // Classic Neumorphism base
-        text: 'text-slate-600',
-        textSub: 'text-slate-400',
-        accent: 'text-indigo-500',
-        border: 'border-transparent',
-        // Neumorphism Outer Shadow
-        card: 'bg-[#eef2f6] rounded-2xl shadow-[6px_6px_12px_#d1d9e6,-6px_-6px_12px_#ffffff]',
-        // Neumorphism Pressed State simulation for buttons usually, but here flat prompt
-        buttonPrimary: 'bg-[#eef2f6] text-slate-600 font-bold rounded-xl shadow-[6px_6px_12px_#d1d9e6,-6px_-6px_12px_#ffffff] active:shadow-[inset_4px_4px_8px_#d1d9e6,inset_-4px_-4px_8px_#ffffff]',
-        font: 'font-sans',
-        iconDone: 'text-slate-400',
-        decoLine: 'bg-slate-300',
-        modal: '[&>div:last-child]:!bg-[#eef2f6]',
-        input: 'bg-[#eef2f6] text-slate-700 rounded-xl shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]',
-        label: 'Focus',
-        eventLabel: 'Timeline'
-    }
+type Tab = 'quest' | 'server_events';
+type Filter = 'all' | 'upcoming' | 'elapsed' | 'past';
+const filters: Record<Filter, string> = { all: '全部', upcoming: '即将到来', elapsed: '累积中', past: '已过去' };
+const AI_CHANGED = 'time-contract-ai-changed';
+const pendingAI = new Set<string>();
+const subscribeAI = (callback: () => void) => {
+    window.addEventListener(AI_CHANGED, callback);
+    return () => window.removeEventListener(AI_CHANGED, callback);
 };
+const notifyAI = () => window.dispatchEvent(new Event(AI_CHANGED));
+const rowId = (kind: string, id: string) => 'time-contract-' + kind + '-' + id;
 
-const ScheduleApp: React.FC = () => {
-    const { closeApp, openApp, theme: osTheme, characters, activeCharacterId, apiConfig, addToast, userProfile, characterGroups } = useOS();
+export default function ScheduleApp() {
+    const { closeApp, openApp, theme, updateTheme, characters, characterGroups, activeCharacterId, userProfile, apiConfig, addToast } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
-    const localDateKey = useLocalDateKey();
+    const today = useLocalDateKey();
+    const appearance = resolveTimeContractTheme(theme.scheduleAppTheme);
+    const [tab, setTab] = useState<Tab>('server_events');
+    const [extraPage, setExtraPage] = useState<'calendar' | 'widgets' | null>(null);
+    const [filter, setFilter] = useState<Filter>('all');
+    const [scope, setScope] = useState('all');
+    const [choosing, setChoosing] = useState(true);
+    const [roleQuery, setRoleQuery] = useState('');
+    const [group, setGroup] = useState(GROUP_FILTER_ALL);
+    const [section, setSection] = useState<'active'|'capsules'|'history'>('active');
+    const back = () => {
+        if (choosing) return false;
+        setChoosing(true); setExtraPage(null); selectScope('all'); return true;
+    };
+    useLocalBackHandler(back, 32, !choosing);
+    const [page, setPage] = useState(0);
+    const [search, setSearch] = useState('');
+    function selectScope(id: string) {
+        setSection('active'); setTab('server_events'); setFilter('all'); setScope(id); setSearch(''); setPage(0); setFocus(null);
+    }
+    const [editor, setEditor] = useState<ContractEntry | null>(null);
+    const [menu, setMenu] = useState<{ entry: SavedEntry; alarmDate?: string } | null>(null);
+    const menuDialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        if (!menu) return;
+        const dialog = menuDialog.current;
+        dialog?.showModal?.();
+        return () => dialog?.close?.();
+    }, [menu]);
+    useLocalBackHandler(() => { setMenu(null); return true; }, 45, !!menu);
+    const [alarm, setAlarm] = useState<AlarmTarget | null>(null);
+    const [focus, setFocus] = useState<{ id: string; tab: Tab } | null>(null);
     const [tasks, setTasks] = useState<Task[]>([]);
     const [anniversaries, setAnniversaries] = useState<Anniversary[]>([]);
-    const [activeTab, setActiveTab] = useState<'quest' | 'server_events'>('quest');
-    useAppShortcut(ShortcutAppID.Schedule, intent => setActiveTab(intent.entryId === 'server_events' ? 'server_events' : 'quest'));
-    
-    // Processing State for feedback
-    const [processingTaskIds, setProcessingTaskIds] = useState<Set<string>>(new Set());
+    const [loaded, setLoaded] = useState(false);
+    const [loadError, setLoadError] = useState(false);
+    const [aiError, setAIError] = useState<{ key: string; message: string } | null>(null);
+    const writeLocks = useRef(new Set<string>());
+    useSyncExternalStore(subscribeAI, () => [...pendingAI].sort().join('\n'));
+    useEffect(() => {
+        let generation = 0;
+        async function refresh() {
+            const current = ++generation;
+            try {
+                const [ts, as] = await Promise.all([DB.getAllTasks(), DB.getAllAnniversaries()]);
+                if (current !== generation) return;
+                setTasks(ts);
+                setAnniversaries(as);
+                setLoaded(true);
+                setLoadError(false);
+            } catch {
+                if (current === generation) setLoadError(true);
+            }
+        }
+        void refresh();
+        window.addEventListener('time-contract-changed', refresh);
+        return () => { ++generation; window.removeEventListener('time-contract-changed', refresh); };
+    }, []);
 
-    const [generatingComment, setGeneratingComment] = useState<string | null>(null);
-    const commentBusy = useRef(false);
-    const [commentError, setCommentError] = useState<{ id: string; message: string } | null>(null);
-    const deletedAnniversaries = useRef(new Set<string>());
+    useAppShortcut(AppID.Schedule, intent => {
+        const dest = intent.entryId === 'server_events' ? 'server_events' : 'quest';
+        selectScope(intent.characterId ? characters.some(c=>c.id === intent.characterId) ? intent.characterId : 'unbound' : 'all');
+        setChoosing(!intent.characterId && !intent.resourceId); setTab(dest); setExtraPage(null); setFilter('all'); setEditor(null);
+        setFocus(intent.resourceId ? { id: intent.resourceId, tab: dest } : null);
+    });
 
-    // Theme State
-    const selectedTheme = resolveTimeContractTheme(osTheme.scheduleAppTheme);
-    const currentThemeMode: ThemeMode = selectedTheme === 'system' ? (osTheme.darkMode ? 'cyber' : 'minimal') : selectedTheme;
-    const theme = THEMES[currentThemeMode];
-    // 两个页签共用的空状态框、两个弹窗共用的字段标签
-    const emptyBoxClass = `text-center py-12 border-2 border-dashed rounded-xl ${currentThemeMode === 'cyber' ? 'border-slate-800' : 'border-slate-200'}`;
-    const modalLabelClass = 'text-[10px] font-bold text-slate-400 uppercase mb-2 block tracking-widest';
 
-    const [alarmTarget, setAlarmTarget] = useState<AlarmTarget | null>(null);
-    const androidAlarm = isAndroidAlarm();
-
-    // Add Modal States
-    const [showTaskModal, setShowTaskModal] = useState(false);
-    const [showAnniModal, setShowAnniModal] = useState(false);
-
-    // Forms
-    const [newTaskTitle, setNewTaskTitle] = useState('');
-    const [newTaskDate, setNewTaskDate] = useState('');
-    const [newTaskSupervisor, setNewTaskSupervisor] = useState<string>(activeCharacterId || '');
-    const [supervisorGroupId, setSupervisorGroupId] = useState<string>(GROUP_FILTER_ALL); // 选监督人的分组筛选
-
-    const [newAnniTitle, setNewAnniTitle] = useState('');
-    const [newAnniDate, setNewAnniDate] = useState('');
-    const [newAnniChar, setNewAnniChar] = useState<string>(activeCharacterId || '');
-    const [anniCharGroupId, setAnniCharGroupId] = useState<string>(GROUP_FILTER_ALL); // 纪念日关联对象的分组筛选
-
-    useEffect(() => { void loadData().catch(() => addToast('时光契约读取失败，请重新打开', 'error')); }, []);
-
-    const loadData = async () => {
-        const [t, a] = await Promise.all([DB.getAllTasks(), DB.getAllAnniversaries()]);
-        setTasks(t.sort((a, b) => b.createdAt - a.createdAt));
-        setAnniversaries(a.sort((a, b) => a.date.localeCompare(b.date)));
+    const changeTab = (next: Tab) => {
+        setTab(next); setExtraPage(null); setFocus(null);
+        trackDiaryEvent('切换日程标签页', { tab: next });
     };
-
-    // --- AI Logic ---
-
-    const generateTaskReward = async (task: Task) => {
-
-        const sourceSupervisor = characters.find(c => c.id === task.supervisorId);
-        const supervisor = sourceSupervisor ? structuredClone(sourceSupervisor) : undefined;
-        if (!supervisor || !apiConfig.apiKey) {
-            addToast('任务已完成', 'success');
-            return;
-        }
-
-        // FEEDBACK: Show loading state immediately
-        // Note: The caller handles setting processingTaskIds, but we can also add a toast
-        addToast(`${supervisor.name} 正在确认你的成果...`, 'info');
-
-        try {
-            // 1. Build Persona Context
-            // RESTORED: Full context
-            await injectMemoryPalace(supervisor, undefined, task.title);
-            const characterContextInput = { char: supervisor, user: userProfile };
-
-
-            const userPrompt = `
-### 场景：任务完成 (Task Completed)
-用户 (${userProfile.name}) 刚刚在现实生活中完成了一个任务/契约： "${task.title}"。
-你是监督人。
-
-### 任务
-请根据你的人设，对用户完成任务这一行为做出反应。
-- 如果你是严厉的：勉强认可，或者催促下一个。
-- 如果你是温柔的：给予温暖的夸奖。
-- 如果你是傲娇的：别扭地表示一下。
-- **关键**：不要问我用什么语气，**你自己**根据你的人设决定。
-
-**输出要求**:
-- 仅输出一句话（类似气泡通知）。
-- **必须使用用户常用语言**。
-- 不要有引号。`;
-
-            // 2. Separate System and User roles
-            const messages = [
-                { role: "system", content: '' },
-                { role: "user", content: userPrompt }
-            ];
-
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.timeContract' }, messages)),
-                    temperature: 0.9, 
-                    max_tokens: 8000 
-                }),
-                __sullyMeta: {
-                    appId: 'schedule',
-                    appName: '日程表',
-                    charId: supervisor.id,
-                    charName: supervisor.name,
-                    purpose: '待办完成反馈',
-                },
-            } as RequestInit);
-
-            if (!response.ok) {
-                const errorText = await response.text();
-                throw new Error(`API Error ${response.status}: ${errorText.slice(0, 100)}`);
-            }
-
-            const data = await safeResponseJson(response);
-            
-            // Extract content, handling potential reasoning_content or empty standard content
-            let text = extractContent(data);
-            if (!text && data.choices?.[0]?.message?.reasoning_content) {
-                // If standard content is empty but model "thought" about it, try to use thought or fallback
-                console.warn("AI returned empty content but has reasoning.");
-            }
-            
-            if (text) {
-                text = text.replace(/^["']|["']$/g, '');
-                addToast(`${supervisor.name}: ${text}`, 'success');
-                // Inject into Chat Memory (Localized & Personalized)
-                await DB.saveMessage({
-                    charId: supervisor.id,
-                    role: 'system',
-                    type: 'text',
-                    content: `[系统: ${userProfile.name} 完成了任务 "${task.title}"。${supervisor.name} 评价道: "${text}"]`
-                });
-            } else {
-                console.warn("AI returned empty content", data);
-                addToast('任务完成 (AI 未返回评价)', 'success');
-            }
-
-        } catch (e: any) {
-            console.error("Task Reward Error:", e);
-            addToast(`评价生成失败: ${e.message}`, 'error');
-        }
+    const showExtra = (next: 'calendar' | 'widgets') => {
+        setChoosing(false); setExtraPage(next); setFocus(null);
+        trackDiaryEvent('切换日程标签页', { tab: next });
     };
-
-    const generateAnniversaryThought = async (anni: Anniversary) => {
-
-        if (commentBusy.current) return;
-        const sourceCharacter = characters.find(c => c.id === anni.charId);
-        if (!sourceCharacter) { addToast('请先为这条纪念日关联角色', 'error'); return; }
-        if (!apiConfig.apiKey) { addToast('请先配置对话 API，再生成留言', 'error'); return; }
-        commentBusy.current = true;
-        if (anni.aiThought?.trim() && !await requestConfirm({ title: '重新生成留言？', message: '会调用 AI 消耗额度，并在成功后替换现有留言。失败保留原留言。', confirmText: '重新生成', variant: 'danger' })) {
-            commentBusy.current = false; return;
-        }
-        if (deletedAnniversaries.current.has(anni.id)) { commentBusy.current = false; return; }
-        setGeneratingComment(anni.id);
-        setCommentError(null);
-        trackEvent('手动生成纪念日留言');
-        const char = structuredClone(sourceCharacter);
-        const daysDiff = getCalendarDayDifference(getLocalDateKey(), anni.date) ?? 0;
-        const dayText = daysDiff > 0 ? `还有 ${daysDiff} 天` : (daysDiff === 0 ? '就是今天!' : `已经过去 ${Math.abs(daysDiff)} 天了`);
-
-        // RESTORED: Full context
-
-        const characterContextInput = { char, user: userProfile };
-
-
-        const userPrompt = `
-### 场景：纪念日提醒
-事件: "${anni.title}"
-时间状态: ${dayText}
-
-### 任务
-请根据你的人设，针对这个日期发表一句简短的感想。
-**输出要求**:
-- 仅输出一句话。
-- **必须使用用户常用语言**。`;
-
-        const messages = [
-            { role: "system", content: '' },
-            { role: "user", content: userPrompt }
-        ];
-
-        try {
-            await injectMemoryPalace(char, undefined, anni.title);
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.timeContract' }, messages)),
-                    temperature: 0.8,
-                    max_tokens: 8000
-                }),
-                __sullyMeta: {
-                    appId: 'schedule',
-                    appName: '日程表',
-                    charId: char.id,
-                    charName: char.name,
-                    purpose: '纪念日感想生成',
-                },
-            } as RequestInit);
-
-            if (!response.ok) {
-                 const errorText = await response.text();
-                 throw new Error(`API Error ${response.status}: ${errorText.slice(0, 50)}`);
-            }
-
-            const data = await safeResponseJson(response);
-            const text = extractContent(data).replace(/^["']|["']$/g, '');
-            
-            if (!text) throw new Error('AI 未返回留言正文，请重试');
-            if (!deletedAnniversaries.current.has(anni.id)) {
-                const updatedAnni = { ...anni, aiThought: text, lastThoughtGeneratedAt: Date.now() };
-                await DB.saveAnniversary(updatedAnni);
-                notifyTimeContractChanged();
-                setAnniversaries(prev => prev.map(a => a.id === anni.id ? updatedAnni : a));
-                trackEvent('生成纪念日留言完成');
-                addToast('角色留言已保存', 'success');
-            }
-        } catch (e: any) {
-            const message = e instanceof Error ? e.message : '留言生成失败，请重试';
-            setCommentError({ id: anni.id, message });
-            addToast(message, 'error');
-            trackEvent('生成纪念日留言失败');
-        } finally {
-            commentBusy.current = false;
-            setGeneratingComment(null);
-        }
-    };
-
-    // --- Actions ---
-    const pendingWrites = useRef(new Set<string>());
-    const persist = async (kind: 'task' | 'anniversary', action: 'create' | 'update' | 'delete', id: string, write: () => Promise<unknown>) => {
-        const key = action === 'create' ? kind + ':create' : kind + ':' + id;
-        if (pendingWrites.current.has(key)) return false;
-        pendingWrites.current.add(key);
+    async function persist(type: SavedEntry['type'], action: 'create' | 'update' | 'delete', id: string, write: () => Promise<void>, onError?: (message: string) => void) {
+        const key = type + ':' + id;
+        if (writeLocks.current.has(key)) return false;
+        writeLocks.current.add(key);
         try {
             await write();
             notifyTimeContractChanged();
-            trackEvent('保存时光契约条目', { kind, action, outcome: 'success' });
+            trackDiaryEvent('保存时光契约条目', { kind: type, action, outcome: 'success' });
             return true;
-        } catch {
-            trackEvent('保存时光契约条目', { kind, action, outcome: 'failed' });
-            addToast('保存失败，请重试；原记录仍保留', 'error');
+        } catch (err) {
+            trackDiaryEvent('保存时光契约条目', { kind: type, action, outcome: 'failed' });
+            const message = err instanceof Error ? err.message : '保存失败，请重试';
+            if (onError) onError(message); else addToast(message, 'error');
             return false;
-        } finally { pendingWrites.current.delete(key); }
-    };
+        } finally { writeLocks.current.delete(key); }
+    }
+    async function save(entry: SavedEntry, isEdit: boolean, onError?: (message: string) => void, original?: ContractEntry) {
+        return persist(entry.type, isEdit ? 'update' : 'create', entry.record.id, async () => {
+            if (findContractConflict(entry.record, tasks, anniversaries)) throw new Error('这位角色在同一时刻已有约定，请调整时间');
+            if (entry.type === 'task') await DB.saveContractTask(entry.record, original?.type === 'task' ? original.record : isEdit ? tasks.find(t => t.id === entry.record.id) : undefined);
+            else await DB.saveAnniversary(entry.record, isEdit, original?.type === 'anniversary' ? original.record : undefined);
+        }, onError);
+    }
+    async function remove(entry: SavedEntry) {
+        const noun = entry.type === 'task' ? '约定' : '纪念日';
+        if (!await requestConfirm({ title: '删除' + noun + '？', message: '确定删除「' + entry.record.title + '」吗？', confirmText: '删除', variant: 'danger' })) return;
+        await persist(entry.type, 'delete', entry.record.id, () => entry.type === 'task' ? DB.deleteTask(entry.record.id) : DB.deleteAnniversary(entry.record.id));
+    }
 
-    const handleAddTask = async () => {
-        if (!newTaskTitle.trim()) return;
-        const task: Task = {
-            id: `task-${Date.now()}`,
-            title: newTaskTitle.trim(),
-            supervisorId: newTaskSupervisor || characters[0]?.id || '',
-            deadline: newTaskDate || undefined,
-            tone: 'gentle', // Deprecated but kept for type compatibility
-            isCompleted: false,
-            createdAt: Date.now()
-        };
-        if (!await persist('task', 'create', task.id, () => DB.saveTask(task))) return;
-        setTasks(prev => [task, ...prev]);
-        setShowTaskModal(false);
-        setNewTaskTitle('');
-        setNewTaskDate('');
-    };
+    async function deleteNote(entry: SavedEntry) {
+        if (!await requestConfirm({title:'删除这段留言？',message:'对应的未归档私聊卡片也会删除。',confirmText:'删除',variant:'danger'})) return;
+        try {
+            const saved = entry.type === 'task' ? await DB.saveTaskWitness(entry.record) : await DB.saveAnniversaryThought(entry.record);
+            if (!saved) throw new Error('条目已变更，请重新打开');
+            notifyTimeContractChanged();
+            trackDiaryEvent('删除时光契约留言', { outcome: 'success' });
+        } catch { addToast('未能删除，请重新打开后重试','error'); trackDiaryEvent('删除时光契约留言', { outcome: 'failed' }); }
+    }
 
-    const handleToggleTask = async (task: Task) => {
-        const updated = { ...task, isCompleted: !task.isCompleted, completedAt: !task.isCompleted ? Date.now() : undefined };
-        if (!await persist('task', 'update', task.id, () => DB.saveTask(updated))) return;
-        setTasks(prev => prev.map(t => t.id === task.id ? updated : t));
-        
-        if (updated.isCompleted) {
-            // Start Visual Loading State on the Item
-            setProcessingTaskIds(prev => new Set(prev).add(task.id));
-            try {
-                await generateTaskReward(updated);
-            } finally {
-                // End Visual Loading State
-                setProcessingTaskIds(prev => {
-                    const next = new Set(prev);
-                    next.delete(task.id);
-                    return next;
-                });
+    async function generate(entry: SavedEntry) {
+        const key = entry.type + ':' + entry.record.id;
+        if (pendingAI.has(key)) return;
+        const isTask = entry.type === 'task';
+        const charId = isTask ? pactCharId(entry.record) : entry.record.charId;
+        const source = characters.find(c => c.id === charId);
+        if (!source) { addToast(isTask ? '请先选择关联角色' : '请先为这条纪念日关联角色', 'error'); return; }
+        const capsule = isTask && resolveTaskPactKind(entry.record) === 'capsule';
+        if (isTask && !entry.record.isCompleted) return;
+        const api = resolveDialogueApi(apiConfig, source);
+        if (!api.baseUrl?.trim() || !api.model?.trim()) { addToast('请先配置该角色或设置中的对话 API', 'error'); return; }
+        pendingAI.add(key);
+        notifyAI();
+        let finish: (() => void) | undefined;
+        try {
+            if (!isTask && entry.record.aiThought?.trim() && !await requestConfirm({
+                title: '让' + source.name + '再说一句？', message: '这会使用对话 API 额度。收到新留言后会替换原来那句。', confirmText: '再听一句', variant: 'danger',
+            })) return;
+            if (isTask && entry.record.witnessNote && !await requestConfirm({title:'重新写见证？', message:'新回复会替换履约册中的这段见证。',confirmText:'重新写'})) return;
+            finish = startContractActivity(source.name + (isTask ? '正在读你的完成记录…' : '正在为你写纪念日留言…'));
+            setAIError(null);
+            trackDiaryEvent(isTask ? '手动生成待办评价' : '手动生成纪念日留言');
+            const char = structuredClone(source);
+            await injectMemoryPalace(char, undefined, entry.record.title);
+            const subject = isTask
+                ? capsule ? '今天是' + today + '。请结合当下，为拆开的时光胶囊「' + entry.record.title + '」回信。封存正文：' + entry.record.capsuleNote
+                    : userProfile.name + ' 完成了约定「' + entry.record.title + '」。' + (entry.record.checkInDates?.length ? '共打卡 ' + entry.record.checkInDates.length + ' 次。' : '') + '请以你的口吻写下见证。'
+                : '纪念日「' + entry.record.title + '」，' + describeAnniversary(entry.record, getLocalDateKey()).label + '。请以你的口吻留一句感想。';
+            const messages = await ContextBuilder.buildCharacterRequest({ char, user: userProfile, scene: 'apps.timeContract' }, [
+                { role: 'system', content: '' }, { role: 'user', content: subject + '仅输出一句话，使用用户常用语言。' },
+            ]);
+            const base = normalizeLlmBaseUrl(api.baseUrl, llmApiType(api));
+            const meta = { appId: 'schedule', appName: '时光契约', charId: char.id, charName: char.name,
+                purpose: isTask ? '待办完成反馈' : '纪念日感想生成', slotStream: !!api.stream };
+            const data = await safeFetchJson(base + '/chat/completions', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (api.apiKey || 'sk-none') },
+                body: JSON.stringify({ model: api.model, messages, temperature: api.temperature ?? (isTask ? 0.9 : 0.8), max_tokens: dialogueMaxTokens(api), stream: !!api.stream }),
+            }, 0, 0, meta);
+            const text = extractContent(data).replace(/^["']|["']$/g, '').trim();
+            if (!text) throw new Error('AI 未返回正文，请重试');
+            if (isTask) {
+                if (!await DB.saveTaskWitness(entry.record, text)) {
+                    trackDiaryEvent('丢弃过期待办评价'); addToast('待办已变更，本次评价未保存', 'info'); return;
+                }
+                notifyTimeContractChanged();
+                trackDiaryEvent('生成待办评价完成');
+                addToast(char.name + '：' + text + '（已存入与 TA 的私聊）', 'success');
+            } else {
+                if (!await DB.saveAnniversaryThought(entry.record, text)) {
+                    trackDiaryEvent('丢弃过期纪念日留言'); addToast('纪念日已变更，本次留言未保存', 'info'); return;
+                }
+                notifyTimeContractChanged();
+                trackDiaryEvent('生成纪念日留言完成');
+                addToast('角色留言已保存', 'success');
             }
+        } catch (err) {
+            const message = err instanceof Error ? err.message : '生成失败，请重试';
+            setAIError({ key, message }); addToast(message, 'error');
+            if (finish) trackDiaryEvent(isTask ? '生成待办评价失败' : '生成纪念日留言失败');
+        } finally { finish?.(); pendingAI.delete(key); notifyAI(); }
+    }
+
+    const knownIds = new Set(characters.map(c=>c.id));
+    const matchesScope = (owner:string) => scope === 'all' || owner === scope || (scope === 'unbound' && !knownIds.has(owner));
+    const scopedEvents = anniversaries.filter(a => matchesScope(a.charId));
+    const scopedTasks = tasks.filter(t => isContractPact(t) && matchesScope(pactCharId(t)));
+    const counts = new Map<string,{events:number; pending:number}>();
+    function count(owner:string, field:'events'|'pending') {
+        const key = knownIds.has(owner) ? owner : 'unbound';
+        const value = counts.get(key) || {events:0,pending:0};
+        value[field]++; counts.set(key,value);
+    }
+    for (const a of anniversaries) count(a.charId,'events');
+    for (const t of tasks) if (isContractPact(t) && !t.isCompleted) count(pactCharId(t),'pending');
+    const recorded = new Set([...anniversaries.map(a=>a.charId), ...tasks.filter(isContractPact).map(pactCharId)]);
+    const rankRole = (id: string) => id === activeCharacterId ? 0 : recorded.has(id) ? 1 : 2;
+    const roles = [...characters].sort((a,b)=>rankRole(a.id)-rankRole(b.id));
+    const selectedRole = characters.find(c=>c.id === scope);
+    const pair = selectedRole && {userAvatar:userProfile.perCharAvatars?.[scope] || userProfile.avatar, roleAvatar:selectedRole.avatar};
+    const dated = scopedEvents.map(record => ({ record, info: describeAnniversary(record, today) }));
+    const pending = scopedTasks.filter(t => !t.isCompleted).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || b.createdAt - a.createdAt);
+    const completed = scopedTasks.filter(t => t.isCompleted).sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt));
+    const shown = dated.filter(({record})=>record.title.includes(search.trim())).filter(({ info }) => filter === 'all' || (filter === 'upcoming' ? info.state === 'today' || info.state === 'future' : info.state === filter))
+        .sort((a, b) => {
+            const rank = { today: 0, future: 1, elapsed: 2, past: 3 };
+            return rank[a.info.state] - rank[b.info.state] || (a.info.state === 'past' || a.info.state === 'elapsed'
+                ? b.info.date.localeCompare(a.info.date) : a.info.date.localeCompare(b.info.date)) || a.record.title.localeCompare(b.record.title);
+        });
+    const featured = pickFeaturedAnniversary(scopedEvents, today, scope === 'unbound' ? 'all' : scope, activeCharacterId, theme.timeContractPinnedCovers);
+    const currentPage = Math.min(page, Math.max(0, Math.ceil(shown.length/PAGE_SIZE)-1));
+    useEffect(() => {
+        if (!focus || !loaded || focus.tab !== tab) return;
+        if (scope === 'all') {
+            const task = tasks.find(t=>t.id === focus.id);
+            const owner = tab === 'server_events' ? anniversaries.find(a=>a.id === focus.id)?.charId : task && pactCharId(task);
+            setScope(owner && knownIds.has(owner) ? owner : 'unbound');
+            return;
         }
-    };
-
-    const handleDeleteTask = async (id: string) => {
-        const task = tasks.find(t => t.id === id);
-        const confirmed = await requestConfirm({
-            title: '删除任务？',
-            message: task ? `确定删除任务「${task.title}」吗？` : '确定删除这条任务吗？',
-            confirmText: '删除',
-            variant: 'danger',
-        });
-        if (!confirmed) return;
-        if (!await persist('task', 'delete', id, () => DB.deleteTask(id))) return;
-        setTasks(prev => prev.filter(t => t.id !== id));
-    };
-
-    const handleAddAnni = async () => {
-        if (!newAnniTitle.trim() || !newAnniDate) return;
-        const anni: Anniversary = {
-            id: `anni-${Date.now()}`,
-            title: newAnniTitle.trim(),
-            date: newAnniDate,
-            charId: newAnniChar || characters[0]?.id || ''
+        if (!(tab === 'server_events' ? scopedEvents : scopedTasks).some(t=>t.id === focus.id)) {
+            setFocus(null); addToast('原条目已删除或已移到其他分册','info'); return;
+        }
+        if (tab === 'server_events') {
+            const index = shown.findIndex(a=>a.record.id === focus.id);
+            if (index >= 0 && Math.floor(index/PAGE_SIZE) !== currentPage) { setPage(Math.floor(index/PAGE_SIZE)); return; }
+        }
+        if (tab === 'quest') {
+            const task = scopedTasks.find(t => t.id === focus.id);
+            const next = task && (resolveTaskPactKind(task) === 'capsule' ? 'capsules' : task.isCompleted ? 'history' : 'active');
+            if (next && next !== section) { setSection(next); return; }
+        }
+        const target = document.getElementById(rowId(tab, focus.id));
+        target?.scrollIntoView?.({block:'center'}); target?.focus({preventScroll:true});
+        if (target) setFocus(null);
+    }, [focus, loaded, tab, currentPage, shown]);
+    const android = isAndroidAlarm();
+    function renderAppointment(entry: SavedEntry) {
+        const proposal = !entry.record.appointment ? entry.record.proposedAppointment : undefined;
+        const appt = entry.record.appointment ?? proposal;
+        if (!appt) return null;
+        const date = nextContractDate({ ...entry.record, appointment: appt });
+        const char = characters.find(c => c.id === appt.charId);
+        const preview = char && date ? previewContractAppointment(date, appt, char) : undefined;
+        const decide = (accept:boolean) => {
+            if (entry.type === 'anniversary') return save({ type:'anniversary',record:{...entry.record, appointment:accept ? proposal : undefined, proposedAppointment:undefined}},true);
+            return save({type:'task',record:{...entry.record, appointment:accept ? proposal : undefined, proposedAppointment:undefined,
+                pactKind:accept ? 'appointment' : 'goal'}},true);
         };
-        if (!await persist('anniversary', 'create', anni.id, () => DB.saveAnniversary(anni))) return;
-        setAnniversaries(prev => [...prev, anni].sort((a, b) => a.date.localeCompare(b.date)));
-        setShowAnniModal(false);
-        setNewAnniTitle('');
-        setNewAnniDate('');
-        
-        // Adding a date never generates a paid AI comment.
-    };
-
-    const handleDeleteAnni = async (id: string) => {
-        const anni = anniversaries.find(a => a.id === id);
-        const confirmed = await requestConfirm({
-            title: '删除纪念日？',
-            message: anni ? `确定删除纪念日「${anni.title}」吗？` : '确定删除这条纪念日吗？',
-            confirmText: '删除',
-            variant: 'danger',
-        });
-        if (!confirmed) return;
-        deletedAnniversaries.current.add(id);
-        if (!await persist('anniversary', 'delete', id, () => DB.deleteAnniversary(id))) { deletedAnniversaries.current.delete(id); return; }
-        setAnniversaries(prev => prev.filter(a => a.id !== id));
-    };
-
-    // --- Render Helpers ---
-
-    const getDaysUntil = (dateStr: string) => {
-        return getCalendarDayDifference(localDateKey, dateStr) ?? Number.POSITIVE_INFINITY;
-    };
-
-    const upcomingAnni = useMemo(() => {
-        return anniversaries.filter(a => getDaysUntil(a.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
-    }, [anniversaries, localDateKey]);
-
-    return (
-        <div className={`h-full w-full flex flex-col ${theme.font} ${theme.bg} ${theme.text} relative overflow-hidden transition-colors duration-500`}>
-             
-             {/* Tech Background Grid (Only for Cyber) */}
-             {currentThemeMode === 'cyber' && (
-                 <div className="absolute inset-0 pointer-events-none opacity-20" 
-                      style={{ 
-                          backgroundImage: 'linear-gradient(rgba(56, 189, 248, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(56, 189, 248, 0.1) 1px, transparent 1px)', 
-                          backgroundSize: '40px 40px' 
-                      }}>
-                 </div>
-             )}
-             
-             {/* Soft Background Pattern (Only for Soft) */}
-             {currentThemeMode === 'soft' && (
-                 <div className="absolute inset-0 pointer-events-none opacity-30" 
-                      style={{ 
-                          backgroundImage: 'radial-gradient(#fbcfe8 2px, transparent 2px)', 
-                          backgroundSize: '20px 20px' 
-                      }}>
-                 </div>
-             )}
-
-             {/* Header */}
-             <div className={`border-b ${theme.border} backdrop-blur-sm sticky top-0 z-20 shrink-0 relative transition-colors duration-300`} data-statusbar-tone={currentThemeMode === 'cyber' ? 'light' : undefined} style={{ paddingTop: 'var(--chrome-top)' }}>
-                <div className="pt-8 pb-3 px-4 flex items-center justify-between gap-2 min-h-20 box-border">
-                <BackButton onClick={closeApp} className={`${theme.accent} ${currentThemeMode === 'minimal' ? 'bg-[#eef2f6] shadow-[4px_4px_8px_#d1d9e6,-4px_-4px_8px_#ffffff]' : ''}`} />
-
-                {/* Tabs */}
-                <div className={`flex gap-1 p-1 rounded-lg ${currentThemeMode === 'cyber' ? 'bg-black/40 border border-cyan-900/50' : (currentThemeMode === 'minimal' ? 'bg-[#eef2f6] shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]' : 'bg-white/50')}`}>
-                    <button onClick={() => { setActiveTab('quest'); trackEvent('切换日程标签页', { tab: 'quest' }); }} className={`px-3 py-2.5 whitespace-nowrap rounded text-xs font-bold transition-all ${activeTab === 'quest' ? `${theme.accent} ${currentThemeMode === 'cyber' ? 'bg-cyan-900/50 shadow-sm' : (currentThemeMode === 'minimal' ? 'shadow-[2px_2px_5px_#d1d9e6,-2px_-2px_5px_#ffffff] bg-[#eef2f6]' : 'bg-white shadow-sm')}` : `${theme.textSub}`}`}>待办事项</button>
-                    <button onClick={() => { setActiveTab('server_events'); trackEvent('切换日程标签页', { tab: 'server_events' }); }} className={`px-3 py-2.5 whitespace-nowrap rounded text-xs font-bold transition-all ${activeTab === 'server_events' ? `${theme.accent} ${currentThemeMode === 'cyber' ? 'bg-cyan-900/50 shadow-sm' : (currentThemeMode === 'minimal' ? 'shadow-[2px_2px_5px_#d1d9e6,-2px_-2px_5px_#ffffff] bg-[#eef2f6]' : 'bg-white shadow-sm')}` : `${theme.textSub}`}`}>纪念日</button>
-                </div>
-
-                {/* Right Actions */}
-                <div className="flex gap-2">
-                    <button onClick={() => openApp(ShortcutAppID.Appearance)} className="min-h-10 px-1 text-xs shrink-0" aria-label="外观设置">外观</button>
-
-                    {/* Add Button */}
-                    <button onClick={() => { activeTab === 'quest' ? setShowTaskModal(true) : setShowAnniModal(true); trackEvent('打开新建条目弹窗', { kind: activeTab }); }} className={`p-2 rounded-full active:scale-90 transition-transform ${theme.accent} ${currentThemeMode === 'minimal' ? 'shadow-[4px_4px_8px_#d1d9e6,-4px_-4px_8px_#ffffff]' : 'hover:bg-white/10'}`}>
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                    </button>
-                </div>
-                </div>
-
-                {/* Decoration Line */}
-                {currentThemeMode === 'cyber' && <div className="absolute bottom-0 left-0 h-[1px] w-full bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent"></div>}
+        return <div className={'tc-appointment-note' + (proposal ? ' is-proposal' : '')}>
+            <div className="tc-appointment-head">
+                <CalendarCheck size={14} weight="bold" aria-hidden="true" />
+                <strong>{proposal ? '待确认的约定' : '角色日程约定'} · {char?.name || '角色已移除'}</strong>
             </div>
-
-            {(generatingComment || processingTaskIds.size > 0) && <div role="status" aria-live="polite" className="relative z-20 shrink-0 mx-4 mt-3 rounded-xl border border-cyan-700 bg-slate-900 text-white px-4 py-3 flex items-center gap-3">
-                <span aria-hidden className="h-4 w-4 shrink-0 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                <span className="text-sm">{generatingComment ? '正在调用 AI 生成纪念日留言…' : '正在调用 AI 生成完成评价…'}<small className="block mt-1 text-xs text-slate-300">正在使用 API 额度，请勿重复提交</small></span>
+            <div className="tc-appointment-body">
+                <span>{appt.activity} · {date} <span className="tc-appointment-zone">{appt.time}（{tzShortLabel(appt.timeZone)}）</span></span>
+                {preview && (preview.date !== date || preview.time !== appt.time) && <span className="tc-appointment-local">角色当地 {preview.date} {preview.time}{preview.date !== date && '（跨日）'}</span>}
+            </div>
+            {proposal && <div className="tc-actions">
+                <button className="tc-btn-accept" disabled={!char || !preview} onClick={() => void decide(true)}>加入 TA 日程</button>
+                <button className="tc-btn-dismiss" onClick={() => void decide(false)}>忽略提议</button>
             </div>}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-6 z-10">
-                
-                {/* Hero Anniversary Card */}
-                {activeTab === 'server_events' && upcomingAnni && (
-                    <div className={`w-full rounded-2xl p-5 relative overflow-hidden group transition-all duration-300 ${currentThemeMode === 'minimal' ? 'bg-[#eef2f6] shadow-[inset_5px_5px_10px_#d1d9e6,inset_-5px_-5px_10px_#ffffff]' : (currentThemeMode === 'soft' ? 'bg-gradient-to-r from-pink-300 to-purple-300 text-white shadow-lg shadow-pink-200' : 'bg-gradient-to-r from-slate-900 to-slate-800 border border-purple-500/30')}`}>
-                        <div className="relative z-10">
-                            <div className="flex justify-between items-start mb-2">
-                                <div className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded ${currentThemeMode === 'minimal' ? 'text-slate-400' : 'text-white/80 bg-white/20'}`}>即将到来</div>
-                                <div className="text-3xl font-bold tracking-tighter">{getDaysUntil(upcomingAnni.date)} <span className="text-xs opacity-60 font-normal">天后</span></div>
-                            </div>
-                            <div className="text-xl font-bold mb-4">{upcomingAnni.title}</div>
-                            
-                            {/* AI Thought Bubble */}
-                            <div className={`flex items-start gap-3 p-3 rounded-xl ${currentThemeMode === 'minimal' ? 'bg-[#eef2f6] shadow-[5px_5px_10px_#d1d9e6,-5px_-5px_10px_#ffffff]' : 'bg-white/20 backdrop-blur-md'}`}>
-                                <TokenImg value={characters.find(c => c.id === upcomingAnni.charId)?.avatar} className="w-8 h-8 rounded-full object-cover" />
-                                <div className={`text-xs font-medium leading-relaxed italic ${currentThemeMode === 'minimal' ? 'text-slate-500' : 'text-white/90'}`}>
-                                    "{splitInlineThinking(upcomingAnni.aiThought || "").content.trim() || "还没有纪念日感想"}"
-                                </div>
-                            </div>
-                        </div>
+        </div>;
+    }
+    function rowActions(entry: SavedEntry, alarmDate?: string) {
+        const noun = entry.type === 'task' ? '约定' : '纪念日';
+        return <>
+            {entry.type === 'anniversary' && <button onClick={async () => {
+                const pins = {...theme.timeContractPinnedCovers};
+                if (pins[scope] === entry.record.id) delete pins[scope]; else pins[scope] = entry.record.id;
+                try {
+                    await updateTheme({timeContractPinnedCovers:pins});
+                    trackDiaryEvent('选择分册封面',{mode:pins[scope] ? 'pinned' : 'auto',outcome:'success'}); setMenu(null);
+                }
+                catch { trackDiaryEvent('选择分册封面',{mode:pins[scope] ? 'pinned' : 'auto',outcome:'failed'}); addToast('封面选择未保存，请再试一次','error'); }
+            }}>{theme.timeContractPinnedCovers?.[scope] === entry.record.id ? '取消置顶' : '设为封面'}</button>}
+            <button aria-label={'编辑' + noun + ' ' + entry.record.title} autoFocus onClick={() => { setMenu(null); setEditor(entry); }}><PencilSimple size={17} />编辑</button>
+            {android && !(entry.type === 'task' && entry.record.isCompleted) && <button aria-label={'为' + noun + ' ' + entry.record.title + ' 设置系统闹钟'} onClick={() => { setMenu(null); setAlarm({ title: entry.record.title, date: alarmDate, kind: entry.type }); }}><Bell size={17} />闹钟</button>}
+            <button className="tc-trash" title={'删除' + noun} aria-label={'删除' + (entry.type === 'task' && entry.record.isCompleted ? '已完成' : '') + noun + ' ' + entry.record.title} onClick={() => { setMenu(null); void remove(entry); }}><Trash size={17} />删除</button>
+        </>;
+    }
+    function roleBubble(entry: SavedEntry) {
+        const role = characters.find(c => c.id === (entry.type === 'task' ? pactCharId(entry.record) : entry.record.charId));
+        const doing = pendingAI.has(entry.type + ':' + entry.record.id);
+        const note = splitInlineThinking((entry.type === 'anniversary' ? entry.record.aiThought : entry.record.witnessNote) || '').content.trim();
+        if (!role) return note ? <div className="tc-speech"><ContractNote text={note} /><div className="tc-note-actions"><button className="tc-reinvite is-danger" onClick={()=>void deleteNote(entry)}>删除留言</button></div></div> : null;
+        const invite = entry.type === 'task' && entry.record.pactKind === 'capsule' ? '请 TA 结合当下回信' : note ? '听' + role.name + '再说一句' : '让' + role.name + '说点什么';
+        return <div className={'tc-role-line' + (note ? ' has-note' : '')}>
+            <span className="tc-role-face" aria-hidden="true">{role.avatar ? <TokenImg value={role.avatar} alt="" loading="lazy" /> : Array.from(role.name)[0]}</span>
+            <div className="tc-speech">
+                {note ? <>
+                    <ContractNote text={note} />
+                    <div className="tc-note-actions">
+                        <button className="tc-reinvite" disabled={doing} aria-label={invite + '：' + entry.record.title} onClick={() => void generate(entry)}>
+                            <span>{doing ? role.name + '正在想…' : invite}</span>
+                        </button>
+                        <button className="tc-reinvite is-danger" disabled={doing} onClick={()=>void deleteNote(entry)}>删除{entry.type === 'anniversary' ? '留言' : '见证'}</button>
                     </div>
-                )}
-
-                {activeTab === 'quest' && (
-                    <div className="space-y-4">
-                        <div className="flex items-center gap-2 mb-2 px-1">
-                            <div className={`w-2 h-2 rounded-full animate-pulse ${currentThemeMode === 'cyber' ? 'bg-cyan-500' : (currentThemeMode === 'soft' ? 'bg-pink-400' : 'bg-slate-400')}`}></div>
-                            <h3 className={`text-xs font-bold uppercase tracking-[0.2em] ${theme.accent}`}>进行中任务</h3>
-                        </div>
-                        
-                        {tasks.filter(t => !t.isCompleted).length === 0 && (
-                            <div className={emptyBoxClass}>
-                                <div className={theme.textSub}>暂无任务</div>
-                            </div>
-                        )}
-
-                        {tasks.filter(t => !t.isCompleted).map(task => {
-                            const supervisor = characters.find(c => c.id === task.supervisorId);
-                            const isProcessing = processingTaskIds.has(task.id);
-                            
-                            return (
-                                <div key={task.id} className={`${theme.card} p-4 grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-3 group relative overflow-hidden transition-all duration-300`}>
-                                    {/* Supervisor Icon */}
-                                    {/* 徽章放在裁圆的头像外面，否则会被 overflow-hidden 切掉一半 */}
-                                    <div className="w-10 h-10 shrink-0 relative">
-                                        <div className="w-full h-full rounded-full overflow-hidden border border-white/10 flex items-center justify-center">
-                                            {supervisor ? <TokenImg value={supervisor.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity" /> : <span className="text-xs">?</span>}
-                                        </div>
-                                        <div className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${currentThemeMode === 'soft' ? 'bg-white text-pink-500' : 'bg-black text-cyan-500'}`}>!</div>
-                                    </div>
-                                    
-                                    <div className="flex-1 min-w-0">
-                                        <div className={`${theme.text} font-bold text-sm tracking-wide break-words`}>{task.title}</div>
-                                        <div className={`text-[10px] ${theme.textSub} mt-1 font-mono`}>
-                                            监督人: {supervisor?.name || '未选择'}
-                                            {task.deadline && <span className="block mt-1">日期：{task.deadline.slice(0, 10)}</span>}
-                                        </div>
-                                    </div>
-
-                                    <div className="col-span-2 flex items-center justify-end gap-2">
-                                    {/* Action Button Area */}
-                                    {isProcessing ? (
-                                        <div className="flex items-center gap-2 px-2 py-2">
-                                            <div className={`w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin ${theme.accent}`}></div>
-                                            <span className={`text-[10px] font-bold animate-pulse ${theme.accent}`}>验收中...</span>
-                                        </div>
-                                    ) : (
-                                        <button 
-                                            onClick={() => handleToggleTask(task)}
-                                            className={`px-4 py-2 text-[10px] font-bold uppercase tracking-wider rounded transition-all active:scale-95 ${currentThemeMode === 'minimal' ? 'shadow-[4px_4px_8px_#d1d9e6,-4px_-4px_8px_#ffffff] text-slate-500 active:shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]' : (currentThemeMode === 'soft' ? 'bg-pink-100 text-pink-500' : 'bg-cyan-900/30 text-cyan-400 border border-cyan-800')}`}
-                                        >
-                                            完成
-                                        </button>
-                                    )}
-                                    
-                                    {androidAlarm && <button aria-label={`为待办 ${task.title} 设置系统闹钟`} onClick={() => setAlarmTarget({ title: task.title, date: task.deadline, kind: 'task' })} className="min-h-10 px-2 text-xs shrink-0">闹钟</button>}
-                                    <button onClick={() => handleDeleteTask(task.id)} aria-label={`删除待办 ${task.title}`} className="shrink-0 min-h-10 px-2 text-xs opacity-75 hover:text-red-500">删除</button>
-                                    </div>
-                                </div>
-                            );
-                        })}
-
-                        {tasks.filter(t => t.isCompleted).length > 0 && (
-                            <div className="pt-6">
-                                <h3 className={`text-xs font-bold uppercase tracking-[0.2em] px-1 mb-4 ${theme.textSub}`}>已完成</h3>
-                                {tasks.filter(t => t.isCompleted).map(task => (
-                                    <div key={task.id} className={`flex items-center gap-3 py-2 px-2 border-b ${currentThemeMode === 'cyber' ? 'border-slate-800/50' : 'border-slate-100'}`}>
-                                        <div className={`${theme.iconDone} text-xs font-mono`}>[DONE]</div>
-                                        <span className={`text-sm flex-1 min-w-0 break-words line-through ${theme.text}`}>{task.title}</span>
-                                        <button onClick={() => handleDeleteTask(task.id)} aria-label={`删除已完成待办 ${task.title}`} className="shrink-0 min-h-10 px-2 opacity-75 hover:text-red-500 text-xs">删除</button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {activeTab === 'server_events' && (
-                    <div className={`relative pl-4 space-y-6 border-l ${theme.border}`}>
-                        {/* Anniversaries List */}
-                        <div>
-                             <h3 className={`text-xs font-bold uppercase tracking-widest mb-6 -ml-6 pl-6 ${theme.textSub}`}>纪念日</h3>
-                             <div className="space-y-4">
-                                 {!anniversaries.length && (
-                                     <div className={emptyBoxClass}>
-                                         <div className={theme.textSub}>暂无纪念日</div>
-                                     </div>
-                                 )}
-                                 {anniversaries.map(a => (
-                                     <div key={a.id} className="relative group">
-                                         <div className={`absolute -left-[20px] top-4 w-2 h-2 rounded-full z-10 ${currentThemeMode === 'cyber' ? 'bg-black border border-purple-500' : 'bg-pink-400'}`}></div>
-                                         <div className={`${theme.card} p-4 flex flex-wrap gap-2 justify-between items-center transition-colors`}>
-                                             <div className="min-w-0 basis-full break-words">
-                                                 <div className={`text-sm font-bold ${theme.text}`}>{a.title}</div>
-                                                 <div className={`text-[10px] ${theme.textSub} font-mono mt-1`}>{a.date} · {characters.find(c => c.id === a.charId)?.name}</div>
-                                             </div>
-                                             <button aria-label={`${a.aiThought?.trim() ? '重新生成' : '生成'}留言：${a.title}`} disabled={generatingComment !== null} onClick={() => void generateAnniversaryThought(a)} className="min-h-10 px-2 text-xs shrink-0 disabled:opacity-50">
-                                                 {generatingComment === a.id ? '生成中…' : a.aiThought?.trim() ? '重新生成留言 · AI' : '生成留言 · AI'}
-                                             </button>
-                                             {androidAlarm && <button aria-label={`为纪念日 ${a.title} 设置系统闹钟`} onClick={() => setAlarmTarget({ title: a.title, date: a.date, kind: 'anniversary' })} className="min-h-10 px-2 text-xs shrink-0">闹钟</button>}
-                                             <button onClick={() => handleDeleteAnni(a.id)} aria-label={`删除纪念日 ${a.title}`} className="shrink-0 min-h-10 px-2 text-xs opacity-75 hover:text-red-500">删除</button>
-                                             <div className="basis-full min-w-0 text-xs leading-relaxed">
-                                                 {a.aiThought?.trim() ? <p className="whitespace-pre-wrap break-words">{splitInlineThinking(a.aiThought).content.trim()}</p> : <p className="opacity-70">点「生成留言」才会调用 AI，消耗 API 额度。</p>}
-                                                 {commentError?.id === a.id && <p role="alert" className="mt-2 text-red-500">{commentError.message}</p>}
-                                             </div>
-                                         </div>
-                                     </div>
-                                 ))}
-                             </div>
-                        </div>
-
-                    </div>
-                )}
-
+                </> : <button className="tc-invite" disabled={doing} aria-label={invite + '：' + entry.record.title} onClick={() => void generate(entry)}>
+                    <Sparkle size={13} weight="fill" aria-hidden="true" />
+                    <span>{doing ? role.name + '正在想…' : invite}</span>
+                </button>}
             </div>
+        </div>;
+    }
+    function errorFor(key: string) {
+        return aiError?.key === key && <p role="alert" className="tc-error">{aiError.message}</p>;
+    }
+    function taskDeadlineTone(task: Task): 'overdue' | 'today' | 'upcoming' | 'undated' | 'done' {
+        if (task.isCompleted) return 'done';
+        const label = taskDeadlineLabel(task, today);
+        if (label.startsWith('已逾期')) return 'overdue';
+        if (label === '今天截止') return 'today';
+        if (label.startsWith('还有')) return 'upcoming';
+        return 'undated';
+    }
+    function taskRow(task: Task) {
+        const entry = { type: 'task', record: task } as const;
+        const id = rowId('quest', task.id);
+        const kind = resolveTaskPactKind(task);
+        const unlocked = isCapsuleUnlocked(task, today);
+        const opened = task.isCompleted;
+        const count = task.checkInDates?.length || 0;
+        const target = Math.max(1, task.targetCount || 1);
+        const pastAppointment = !!task.appointment && contractTimestamp(task.deadline?.slice(0,10) || '', task.appointment.time, task.appointment.timeZone) <= Date.now();
+        const finish = () => save({type:'task',record:{...task,isCompleted:true,completedAt:Date.now()}},true);
+        const tone = kind === 'habit' && !task.isCompleted ? 'upcoming' : taskDeadlineTone(task);
+        const metaText = [kind === 'capsule' && (task.createdBy === 'char' ? 'TA 写给我' : '我写给 TA'), task.deadline?.slice(0, 10), characters.find(c => c.id === pactCharId(task))?.name].filter(Boolean).join(' · ');
+        return <ContractEntryRow key={task.id} id={id} title={task.title} onOptions={() => setMenu({entry, alarmDate:task.deadline})}>
+            <div className={'tc-task-layout' + (task.isCompleted ? ' is-done' : '')}>
+                {kind === 'goal' ? (
+                    <button className="tc-complete" aria-pressed={task.isCompleted} aria-label={(task.isCompleted ? '恢复约定 ' : '完成约定 ') + task.title}
+                        onClick={() => void save({ type: 'task', record: { ...task, isCompleted: !task.isCompleted, completedAt: task.isCompleted ? undefined : Date.now() } }, true)}>{task.isCompleted && <Check size={12} weight="bold" />}</button>
+                ) : (
+                    <span className={'tc-pact-emblem' + (task.isCompleted ? ' is-done' : '')} data-kind={kind} aria-hidden="true">
+                        {kind === 'capsule' ? (opened || task.isCompleted ? <EnvelopeOpen size={13} weight="bold" /> : <EnvelopeSimple size={13} weight="bold" />)
+                            : kind === 'habit' ? <Repeat size={13} weight="bold" />
+                            : <CalendarCheck size={13} weight="bold" />}
+                    </span>
+                )}
+                <div className="tc-task-body">
+                    <div className="tc-row-head">
+                        <h3>{task.title}</h3>
+                        <span className="tc-relative" data-tone={tone}>{kind === 'goal' ? taskDeadlineLabel(task, today) : kind !== 'personal' && pactLabels[kind]}</span>
+                        <button className="tc-row-more" aria-label={'更多操作：' + task.title} onClick={() => setMenu({ entry, alarmDate: task.deadline })}><DotsThree size={18} weight="bold" /></button>
+                    </div>
+                    {metaText && <p className="tc-meta">{metaText}</p>}
+                    {renderAppointment(entry)}
+                    {kind === 'habit' && <div className="tc-habit-bar">
+                        {target <= 7 ? (
+                            <span className="tc-habit-pips" role="progressbar" aria-label="打卡进度" aria-valuemin={0} aria-valuemax={target} aria-valuenow={count}>
+                                {Array.from({ length: target }, (_, i) => <span key={i} className={'tc-habit-pip' + (i < count ? ' is-filled' : '')} />)}
+                            </span>
+                        ) : (
+                            <span className="tc-habit-track" role="progressbar" aria-label="打卡进度" aria-valuemin={0} aria-valuemax={target} aria-valuenow={count}>
+                                <span className="tc-habit-fill" style={{ width: `${Math.min(100, Math.round((count / target) * 100))}%` }} />
+                            </span>
+                        )}
+                        <span className="tc-habit-count">{count} / {target} 次</span>
+                        {!task.isCompleted && <button className="tc-checkin-btn" disabled={!canCheckInToday(task,today)} onClick={async () => {
+                            const next = applyHabitCheckIn(task,today);
+                            const saved = await save({type:'task',record:next},true);
+                            trackDiaryEvent('契约打卡结果',{outcome:saved ? next.isCompleted ? 'completed' : 'progress' : 'write_failed'});
+                            if (saved && next.isCompleted) addToast('契约达成，已收进履约册','success');
+                        }}>{canCheckInToday(task,today) ? '今日打卡' : '今日已打卡'}</button>}
+                    </div>}
+                    {kind === 'capsule' && <div className={'tc-capsule-sealed' + (opened ? ' is-open' : '')}>
+                        {opened ? <p>{task.capsuleNote}</p>
+                            : unlocked ? <div className="tc-capsule-ready"><span>✦ 时光胶囊已到期，可以拆封</span><button className="tc-checkin-btn" onClick={async()=>{if (await finish()) trackDiaryEvent('手动拆开时光胶囊');}}>拆开胶囊</button></div>
+                            : <span>✦ 距拆封还有 {getCalendarDayDifference(today,task.deadline?.slice(0,10) || '') ?? '—'} 天 · {task.deadline?.slice(0,10).replaceAll('-','.')} 解锁</span>}
+                    </div>}
+                    {kind === 'appointment' && task.appointment && !task.isCompleted && <div className="tc-actions">
+                        {pastAppointment && <small>已过约定时刻</small>}<button disabled={!pastAppointment} onClick={finish}>已赴约</button>
+                    </div>}
 
-            {/* Task Modal */}
-            <Modal isOpen={showTaskModal} title="新建任务" className={theme.modal} onClose={() => setShowTaskModal(false)} footer={<button onClick={handleAddTask} className={`w-full py-3 font-bold transition-all ${theme.buttonPrimary}`}>确认添加</button>}>
-                <div className={`space-y-6 ${currentThemeMode === 'minimal' ? 'p-2' : ''}`}>
-                    <input autoFocus value={newTaskTitle} onChange={e => setNewTaskTitle(e.target.value)} placeholder="任务目标 (例如: 背单词)" className={`w-full px-4 py-3 text-sm focus:outline-none ${theme.input}`} />
-                    <div>
-                        <label className={modalLabelClass}>日期（可选）</label>
-                        <input aria-label="待办日期" type="date" value={newTaskDate} onChange={e => setNewTaskDate(e.target.value)} className={`w-full px-4 py-3 text-sm min-w-0 focus:outline-none ${theme.input}`} />
-                    </div>
-                    
-                    <div>
-                        <label className={modalLabelClass}>选择监督人</label>
-                        {/* 分组筛选（没建分组时不渲染）。弹窗底色跟主题走，赛博深色用深色配色 */}
-                        <CharacterGroupFilterBar characters={characters} groups={characterGroups}
-                            value={supervisorGroupId} onChange={setSupervisorGroupId} dark={currentThemeMode === 'cyber'} className="mb-2" />
-                        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
-                            {filterCharactersByGroup(characters, characterGroups, supervisorGroupId).map(c => (
-                                <button key={c.id} onClick={() => setNewTaskSupervisor(c.id)} className={`flex flex-col items-center gap-2 p-2 rounded-lg border transition-all min-w-[60px] ${newTaskSupervisor === c.id ? `${currentThemeMode === 'minimal' ? 'shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]' : 'border-current'}` : 'border-transparent opacity-50'}`}>
-                                    <TokenImg value={c.avatar} className="w-10 h-10 rounded-md object-cover" />
-                                    <span className={`text-[10px] font-bold whitespace-nowrap ${theme.text}`}>{c.name}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    {(kind === 'capsule' ? opened : task.isCompleted) && roleBubble(entry)}
+                    {errorFor('task:' + task.id)}
                 </div>
-            </Modal>
+            </div>
+        </ContractEntryRow>;
+    }
 
-            {/* Anniversary Modal */}
-            <Modal isOpen={showAnniModal} title="添加纪念日" className={theme.modal} onClose={() => setShowAnniModal(false)} footer={<button onClick={handleAddAnni} className={`w-full py-3 font-bold transition-all ${theme.buttonPrimary}`}>保存记录</button>}>
-                <div className={`space-y-4 ${currentThemeMode === 'minimal' ? 'p-2' : ''}`}>
-                    <input value={newAnniTitle} onChange={e => setNewAnniTitle(e.target.value)} placeholder="事件名称 (例如: 第一次见面)" className={`w-full px-4 py-3 text-sm focus:outline-none ${theme.input}`} />
-                    <div>
-                        <label className={modalLabelClass}>日期</label>
-                        <input aria-label="纪念日日期" type="date" value={newAnniDate} onChange={e => setNewAnniDate(e.target.value)} className={`w-full px-4 py-3 text-sm min-w-0 focus:outline-none ${theme.input}`} />
-                    </div>
-                    
-                    <div>
-                        <label className={modalLabelClass}>关联对象</label>
-                        {/* 分组筛选（没建分组时不渲染）。弹窗底色跟主题走，赛博深色用深色配色 */}
-                        <CharacterGroupFilterBar characters={characters} groups={characterGroups}
-                            value={anniCharGroupId} onChange={setAnniCharGroupId} dark={currentThemeMode === 'cyber'} className="mb-2" />
-                        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
-                            {filterCharactersByGroup(characters, characterGroups, anniCharGroupId).map(c => (
-                                <button key={c.id} onClick={() => setNewAnniChar(c.id)} className={`flex flex-col items-center gap-2 p-2 rounded-lg border transition-all min-w-[60px] ${newAnniChar === c.id ? `${currentThemeMode === 'minimal' ? 'shadow-[inset_2px_2px_5px_#d1d9e6,inset_-2px_-2px_5px_#ffffff]' : 'border-current'}` : 'border-transparent opacity-50'}`}>
-                                    <TokenImg value={c.avatar} className="w-10 h-10 rounded-md object-cover" />
-                                    <span className={`text-[10px] font-bold whitespace-nowrap ${theme.text}`}>{c.name}</span>
-                                </button>
-                            ))}
+    const newEntry = () => {
+        setEditor(tab === 'quest' ? { type: 'task', initialPact: section === 'capsules' ? 'capsule' : 'goal' } : { type: 'anniversary' });
+        trackDiaryEvent('打开新建条目弹窗', { kind: tab });
+    };
+    const isDark = appearance === 'cyber' || (appearance === 'system' && theme.darkMode);
+    return <div className="tc-app" data-theme={appearance} data-dark={isDark}>
+        <div className="tc-chrome" data-statusbar-tone={isDark ? 'light' : undefined}>
+            <div className="tc-chrome-inner">
+                <header className="tc-nav">
+                    <button className="tc-icon-btn" onClick={() => { if (!back()) closeApp(); }} aria-label={choosing ? '返回桌面' : '返回选角'}><CaretLeft size={19} weight="bold" /></button>
+                    <div className="tc-masthead">
+                        <div className="tc-masthead-title">
+                            <span className="tc-ornament" aria-hidden="true">✦</span>
+                            <h1>时光契约</h1>
+                            <span className="tc-ornament" aria-hidden="true">✦</span>
                         </div>
+                        <small>{selectedRole?.name || (choosing ? '选择角色分册' : '全部册页')} · {today}</small>
                     </div>
-                </div>
-            </Modal>
-            <SystemAlarmDialog target={alarmTarget} onClose={() => setAlarmTarget(null)} onOpened={() => addToast('已交给系统时钟，请核对闹钟是否保存', 'info')} />
-            {confirmDialog}
+                    <button className="tc-icon-btn" onClick={() => openApp(AppID.Appearance)} aria-label="外观设置"><SlidersHorizontal size={18} /></button>
+                </header>
+                {!choosing && (selectedRole || scope === 'unbound') && <nav className="tc-tabs" aria-label="时光契约栏目">
+                    <button aria-current={!extraPage && tab === 'server_events' ? 'page' : undefined} onClick={() => changeTab('server_events')}>纪念日</button>
+                    <button aria-label="待办事项" aria-current={!extraPage && tab === 'quest' ? 'page' : undefined} onClick={() => changeTab('quest')}>约定</button>
+                    <button aria-current={extraPage === 'calendar' ? 'page' : undefined} onClick={() => showExtra('calendar')}>月历</button>
+                    <button aria-current={extraPage === 'widgets' ? 'page' : undefined} onClick={() => showExtra('widgets')}>桌面小卡</button>
+                </nav>}
+            </div>
         </div>
-    );
-};
-
-export default ScheduleApp;
-import { useAppShortcut } from '../utils/appShortcutLaunch';
-import { AppID as ShortcutAppID } from '../types';
+        <main className="tc-scroll"><div className="tc-album">
+            <div className="tc-page" key={extraPage || tab}>
+                {choosing ? (() => {
+                    const filteredRoles = filterCharactersByGroup(roles, characterGroups, group)
+                        .filter(c => c.name.toLocaleLowerCase().includes(roleQuery.trim().toLocaleLowerCase()));
+                    const hasUnbound = [...recorded].some(id => !knownIds.has(id));
+                    return <section className="tc-chooser" aria-label="选择契约角色">
+                        <div className="tc-chooser-toolbar">
+                            <span className="tc-chooser-lead">翻开与 TA 的专属契约分册</span>
+                            <div className="tc-chooser-shortcuts">
+                                <button type="button" onClick={() => showExtra('calendar')}>全局月历</button>
+                                <button type="button" onClick={() => showExtra('widgets')}>桌面小卡</button>
+                            </div>
+                        </div>
+                        <input className="tc-chooser-search" placeholder="搜索角色" aria-label="搜索角色" value={roleQuery} onChange={e => setRoleQuery(e.target.value)} />
+                        <CharacterGroupFilterBar className="tc-role-groups" characters={characters} groups={characterGroups} value={group} onChange={setGroup} dark={isDark} />
+                        {(filteredRoles.length > 0 || hasUnbound) ? <div className="tc-chooser-card">
+                            {filteredRoles.map(c => {
+                                const evCount = counts.get(c.id)?.events || 0;
+                                const pdCount = counts.get(c.id)?.pending || 0;
+                                const hasRecords = evCount > 0 || pdCount > 0;
+                                return <button key={c.id} type="button" className="tc-chooser-row" onClick={() => { selectScope(c.id); setChoosing(false); setExtraPage(null); }}>
+                                    <span className="tc-chooser-avatar">{c.avatar ? <TokenImg value={c.avatar} alt="" loading="lazy" /> : c.name.slice(0, 1)}</span>
+                                    <span className="tc-chooser-main">
+                                        <span className="tc-chooser-name">
+                                            <strong>{c.name}</strong>
+                                            {c.id === activeCharacterId && <em className="tc-chooser-tag">当前聊天</em>}
+                                        </span>
+                                        <small className={hasRecords ? 'is-recorded' : ''}>{evCount} 个纪念日 · {pdCount} 项进行中</small>
+                                    </span>
+                                    <span className="tc-chooser-arrow" aria-hidden="true">›</span>
+                                </button>;
+                            })}
+                            {hasUnbound && !roleQuery.trim() && <button type="button" className="tc-chooser-row is-unbound" onClick={() => { selectScope('unbound'); setChoosing(false); }}>
+                                <span className="tc-chooser-avatar">?</span>
+                                <span className="tc-chooser-main">
+                                    <strong>待认领的旧记录</strong>
+                                    <small>为历史条目重新指定所属角色</small>
+                                </span>
+                                <span className="tc-chooser-arrow" aria-hidden="true">›</span>
+                            </button>}
+                        </div> : <p className="tc-empty">没有找到匹配的角色。</p>}
+                        {loadError && <p className="tc-error" role="alert">读取失败 <button onClick={notifyTimeContractChanged}>重新读取</button></p>}
+                    </section>;
+                })() : extraPage === 'calendar' ? <div className="tc-calendar-spread"><TimeContractCalendar contentColor="currentColor" openApp={id => {
+                    if (id === AppID.Schedule) setExtraPage(null); else openApp(id);
+                }} key={scope} contractsOnly scopeLabel={selectedRole?.name} anniversaries={scopedEvents} tasks={scopedTasks} characters={characters} mode={appearance} dark={theme.darkMode} paper /></div>
+                : extraPage === 'widgets' ? <ContractWidgetPage events={anniversaries} /> : <>
+                {tab === 'server_events' && filter === 'all' && loaded && !featured && selectedRole && pair &&
+                    <section className="tc-cover" aria-label="角色分册封面"><div className="tc-cover-frame"><div className="tc-cover-stage" data-photo="false">
+                        <DualAvatars pair={pair} user={userProfile.name} person={selectedRole.name} />
+                        <h2 className="tc-cover-title text-center">{userProfile.name}与{selectedRole.name}的纪念日</h2>
+                    </div></div></section>}
+                {tab === 'server_events' && filter === 'all' && featured && <ContractCover key={featured.id} record={featured} pair={pair}
+                    onChangeCoverImage={async (record,token)=>{await DB.saveAnniversary({...record,coverImage:token},true,record); notifyTimeContractChanged();}} today={today} user={userProfile.name}
+                    person={characters.find(c => c.id === featured.charId)?.name} onError={message => addToast(message,'error')} onOpen={() => setFocus({id:featured.id,tab})} />}
+                <div className="tc-list-heading"><h2>{tab === 'quest' ? '我们立下的约定' : '一起记住的日子'}</h2>
+                    {selectedRole && <button className="tc-add" onClick={newEntry} aria-label={tab === 'quest' ? '新建约定' : '新建纪念日'}><Plus size={14} weight="bold" />{tab === 'quest' ? '立个约' : '记一笔'}</button>}
+                </div>
+                {loadError && <p className="tc-error" role="alert">读取失败 <button onClick={notifyTimeContractChanged}>重新读取</button></p>}
+                {tab === 'quest' ? <>
+                    <div className="tc-filters" aria-label="约定分类">{([['active','进行中'],['capsules','时光胶囊'],['history','履约册']] as const).map(([key,label]) =>
+                        <button key={key} aria-pressed={section === key} onClick={()=>setSection(key)}>{label}</button>)}</div>
+                    {section === 'history' ? <ContractChronicle key={scope} focusId={focus?.id} onFocused={()=>setFocus(null)} tasks={completed} renderTask={taskRow} /> :
+                        section === 'capsules' ? <>{[false,true].map(done => {
+                            const letters = (done ? completed : pending).filter(t=>resolveTaskPactKind(t)==='capsule');
+                            return <section key={String(done)} className="tc-capsule-group"><h2 className="tc-section">{done ? '已拆封' : '封蜡信匣'} <span>{letters.length}</span></h2>
+                                {letters.length > 0 ? <div className="tc-capsule-list">{letters.map(taskRow)}</div> : <p className="tc-empty">{done ? '还没有已拆封的信' : '暂无待拆的信'}</p>}</section>;
+                        })}</> : <div className="tc-task-list">{pending.filter(t=>resolveTaskPactKind(t)!=='capsule').map(taskRow)}
+                            {!pending.some(t=>resolveTaskPactKind(t)!=='capsule') && <p className="tc-empty">还没有进行中的约定。</p>}</div>}
+                </> : <>
+                    <div className="tc-filters" role="group" aria-label="筛选纪念日">{Object.entries(filters).map(([value, label]) =>
+                        <button key={value} aria-pressed={filter === value} onClick={() => {setFilter(value as Filter); setPage(0);}}>{label}</button>)}{(scopedEvents.length > 20 || search) && <input className="tc-search" aria-label="搜索纪念日" placeholder="按标题查找" value={search} onChange={e=>{setSearch(e.target.value); setPage(0);}} />}</div>
+                    {loaded && !shown.length && <p className="tc-empty">{anniversaries.length ? '这个分类还没有纪念日。' : '还没有纪念日，点右上角「记一笔」留住第一个日子吧。'}</p>}
+                    <div className="tc-keepsakes">{shown.slice(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE).map(({ record, info }) => {
+                        const entry = { type: 'anniversary', record } as const;
+                        return <ContractEntryRow key={record.id} id={rowId('server_events', record.id)} title={record.title} onOptions={() => setMenu({entry, alarmDate:info.date})}>
+                            {info.date && <time className="tc-margin-date" data-state={info.state} dateTime={info.date}><span>{Number(info.date.slice(5,7))}月</span><b>{info.date.slice(-2)}</b></time>}
+                            <div className="tc-entry">
+                                <div className="tc-row-head">
+                                    <h3>{record.title}</h3>
+                                    <span className="tc-relative" data-state={info.state}>{info.label}</span>
+                                    <button className="tc-row-more" aria-label={'更多操作：' + record.title} onClick={() => setMenu({ entry, alarmDate: info.date })}><DotsThree size={18} weight="bold" /></button>
+                                </div>
+                                <p className="tc-meta">{[anniversaryKinds[record.kind ?? 'once'], record.kind === 'annual' ? undefined : record.date.slice(0,4), characters.find(c => c.id === record.charId)?.name].filter(Boolean).join(' · ')}</p>
+                                {renderAppointment(entry)}
+                                {roleBubble(entry)}
+                                {errorFor('anniversary:' + record.id)}
+                            </div>
+                        </ContractEntryRow>;
+                    })}</div><ContractPager page={currentPage} count={shown.length} onPage={setPage} />
+                </>}</>}
+            </div></div>
+        </main>
+        <ContractActivityFooter />
+        {menu && <dialog ref={menuDialog} className="tc-option-sheet" aria-labelledby="tc-option-title"
+            onCancel={e => { e.preventDefault(); setMenu(null); }}
+            onClick={e => { if (e.target === e.currentTarget) setMenu(null); }}>
+            <section><h2 id="tc-option-title">{menu.entry.record.title}</h2>
+                <div className="tc-entry-options">{rowActions(menu.entry, menu.alarmDate)}</div>
+                <button className="tc-option-close" onClick={() => setMenu(null)}>关闭</button>
+            </section>
+        </dialog>}
+        {editor && <ContractEditor entry={editor} characters={selectedRole ? [selectedRole] : characters} groups={characterGroups} activeCharacterId={selectedRole?.id || activeCharacterId} today={today} dark={isDark} onClose={() => setEditor(null)} onSave={(entry, onError) => save(entry, !!editor.record, onError, editor)} />}
+        <SystemAlarmDialog target={alarm} onClose={() => setAlarm(null)} onOpened={() => addToast('已交给系统时钟，请核对闹钟是否保存', 'info')} />
+        {confirmDialog}
+    </div>;
+}

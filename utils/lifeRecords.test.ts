@@ -344,7 +344,7 @@ describe('全局隐藏模块（长按页签隐藏）', () => {
     });
 
     it('全部模块隐藏：整段注入为空', async () => {
-        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: ['period', 'med', 'expense', 'exercise'] });
+        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: ['diet', 'water', 'sleep', 'period', 'med', 'expense', 'exercise'] });
         const char = mkChar();
         const text = await buildLifeRecordInjection(char, '小鱼', { forFirePack: false });
         expect(text).toBe('');
@@ -441,4 +441,81 @@ describe('注入文本里的金额只到分位', () => {
         expect(text).toContain('支出 49.86');
         expect(text).not.toMatch(/\d+\.\d{3,}/);
     });
+});
+
+describe('饮食、饮水与睡眠扩展（关注指标白名单 & 代记）', () => {
+    afterAll(async () => {
+        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+    });
+
+    it('饮食纯文字模式（dietVisibleMetrics=[]）不向提示词泄露任何卡路里或宏量数字', async () => {
+        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [], dietVisibleMetrics: [] });
+        await DB.saveLifeRecord({
+            id: `life-diet-pure-${Date.now()}`,
+            module: 'diet',
+            kind: 'meal',
+            date: lifeToday(),
+            timestamp: Date.now(),
+            payload: { text: '牛肉面一碗', metrics: { kcal: 680, carb: 85, protein: 32, sodium: 1400 } },
+            recordedBy: 'user',
+            reviewStatus: 'confirmed',
+        });
+        const live = await buildLifeRecordInjection(mkChar(), '小满', { forFirePack: false });
+        expect(live).toContain('牛肉面一碗');
+        expect(live).not.toContain('680');
+        expect(live).not.toContain('1400');
+
+        // 只开启蛋白质与碳水时，只注入这两项，不出现热量与钠
+        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [], dietVisibleMetrics: ['carb', 'protein'] });
+        const selective = await buildLifeRecordInjection(mkChar(), '小满', { forFirePack: false });
+        expect(selective).toContain('碳水约');
+        expect(selective).toContain('蛋白质约');
+        expect(selective).not.toContain('680');
+        expect(selective).not.toContain('1400');
+    });
+
+    it('[[LIFE:MEAL]] / [[LIFE:WATER]] / [[LIFE:SLEEP]] 解析落卡且 fire_pack 保持绝对日期', async () => {
+        await DB.saveLifeRecordSettings({ id: 'main', hiddenModules: [] });
+        const char = mkChar();
+        const cleaned = await executeLifeDirectives(
+            '多喝点温水[[LIFE:WATER|300|柠檬水]]\n[[LIFE:MEAL|全麦三明治]]\n[[LIFE:SLEEP|昨晚睡了7个半小时]]',
+            char,
+            noToast,
+        );
+        expect(cleaned).toBe('多喝点温水');
+        const all = (await DB.getAllLifeRecords()).filter(r => r.recordedBy === char.id);
+        expect(all.some(r => r.module === 'water' && r.payload.amountMl === 300 && r.payload.drinkType === '柠檬水')).toBe(true);
+        expect(all.some(r => r.module === 'diet' && r.payload.text === '全麦三明治')).toBe(true);
+        expect(all.some(r => r.module === 'sleep' && r.payload.note === '昨晚睡了7个半小时')).toBe(true);
+
+        const packed = await buildLifeRecordInjection(char, '小满', { forFirePack: true });
+        for (const stale of ['今日饮食', '今日饮水', '今日记录']) {
+            expect(packed).not.toContain(stale);
+        }
+    });
+});
+
+it('never injects private or ambiguous same-name tracker values', async () => {
+    const settings = await DB.getLifeRecordSettings();
+    const rows = ['public', 'private', 'legacy'].map(id => ({
+        id: 'scope-' + id, module: 'custom' as const, kind: 'choice', date: lifeToday(), timestamp: 1,
+        payload: {name:'同名便签', value:id + '-value', ...(id === 'legacy' ? {} : {trackerId:id})},
+        reviewStatus: 'confirmed' as const, recordedBy:'user',
+    }));
+    try {
+        await DB.saveLifeRecordSettings({id:'main',customTrackers:[
+            {id:'public',name:'同名便签',kind:'choice',injectToChar:true},
+            {id:'private',name:'同名便签',kind:'choice',injectToChar:false},
+        ]});
+        await DB.saveLifeRecords(rows);
+        for (const forFirePack of [false,true]) {
+            const text = await buildLifeRecordInjection(mkChar(),'用户',{forFirePack});
+            expect(text).toContain('public-value');
+            expect(text).not.toContain('private-value');
+            expect(text).not.toContain('legacy-value');
+        }
+    } finally {
+        for (const row of rows) await DB.deleteLifeRecord(row.id);
+        await DB.saveLifeRecordSettings(settings || {id:'main'});
+    }
 });

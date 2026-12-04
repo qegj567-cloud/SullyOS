@@ -4,6 +4,9 @@ import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
 import EmojiImage from './EmojiImage';
 import ChatCamera from './ChatCamera';
+import ChatVoiceInput from './ChatVoiceInput';
+import { Microphone } from '@phosphor-icons/react';
+import type { APIConfig } from '../../types';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { ShareNetwork, Trash, Plus, Smiley, PaperPlaneTilt, Lightning, Money, BookOpenText, GearSix, Image, Lock, ArrowsClockwise, CalendarBlank, ForkKnife, Coffee, Code, Brain, PencilSimple, BellSimpleRinging, Alarm, HandTap, ChatCircleDots, Sparkle, FadersHorizontal, LinkSimple, Star, Briefcase } from '@phosphor-icons/react';
 import { CharacterProfile, ChatTheme, EmojiCategory, Emoji } from '../../types';
@@ -31,7 +34,10 @@ interface ChatInputAreaProps {
     setInput: (v: string) => void;
     isTyping: boolean;
     selectionMode: boolean;
-    showPanel: 'none' | 'actions' | 'emojis' | 'chars';
+    showPanel: 'none' | 'actions' | 'emojis' | 'chars' | 'voice';
+    voiceConfig?: APIConfig;
+    onToggleVoice?: () => void;
+    onSendVoice?: (text: string, recording?: Blob) => Promise<void>;
     setShowPanel: (v: 'none' | 'actions' | 'emojis' | 'chars') => void;
     onSend: () => void;
     /** 私聊可把底部发送按钮切换为手动生成入口；其他复用方保持原行为。 */
@@ -97,7 +103,7 @@ interface ChatInputAreaProps {
 const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     input, setInput, isTyping, selectionMode, compactHome=false, awayMessageOn=false,
     showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, favoriteSelectedCount = 0, selectedCount,
-    sendButtonGenerates = false, enterToSend = true, onGenerate,
+    sendButtonGenerates = false, enterToSend = true, onGenerate, voiceConfig, onToggleVoice, onSendVoice,
     autoReplyEnabled = false, autoReplySeconds = null, onCancelAutoReply, onInputFocusChange,
     emojis, characters = [], activeCharacterId = '', onCharSelect = () => {},
     emojiSuggestionsEnabled = false, suggestionEmojis = emojis, onManageEmojis, fullEmojiLibrary, onRemoveInvalidEmojis,
@@ -698,6 +704,9 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         {emojiSelectionMode && (
             <div className={`fixed inset-0 z-[-1] ${isPixelStyle ? 'bg-[#eadfce]/70 backdrop-blur-[2px]' : isDiscordStyle ? 'bg-slate-950/70 backdrop-blur-[2px]' : 'bg-white/60 backdrop-blur-[2px]'}`} />
         )}
+        {showPanel === 'voice' && !selectionMode && voiceConfig && onSendVoice && (
+            <ChatVoiceInput key={activeCharacterId} config={voiceConfig} onSend={onSendVoice} onClose={() => setShowPanel('none')} />
+        )}
         {exportEmojis && <EmojiExportDialog emojis={exportEmojis} groups={categories} onClose={() => setExportEmojis(null)} />}
         {scanItems && onRemoveInvalidEmojis && <EmojiHealthDialog emojis={scanItems} onRemove={onRemoveInvalidEmojis}
             onClose={() => setScanItems(null)} onRefreshed={refreshThumbnails} />}
@@ -788,6 +797,10 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             placeholder={IS_IOS_PACKAGE ? '回复由 AI 生成' : '发消息'}
                             style={{ height: 'auto' }}
                         />
+                        {!compactHome && onToggleVoice && <button type="button" aria-label="语音输入" aria-haspopup="dialog" aria-expanded={showPanel === 'voice'} onClick={onToggleVoice}
+                            className={`shrink-0 grid place-items-center w-9 h-11 rounded-full ${showPanel === 'voice' ? 'text-primary' : isPixelStyle ? 'text-[#8f674a]' : 'text-slate-400 hover:text-primary'}`}>
+                            <Microphone aria-hidden size={22} weight="regular" />
+                        </button>}
                         <button hidden={compactHome} aria-label="表情包面板" onClick={() => setShowPanel(showPanel === 'emojis' ? 'none' : 'emojis')} className={`p-2 shrink-0 ${isDiscordStyle ? 'text-slate-400 hover:text-sky-300' : isPixelStyle ? 'text-[#8f674a] hover:text-[#a16207]' : 'text-slate-400 hover:text-primary'}`}>
                             <Smiley className="w-6 h-6" weight="regular" />
                         </button>
@@ -823,7 +836,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             {!selectionMode && (
                 <div
                     className={`sully-chat-panel ${panelClass} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
-                    style={{ maxHeight: showPanel !== 'none' ? '18rem' : '0px' }}
+                    style={{ maxHeight: showPanel !== 'none' && showPanel !== 'voice' ? '18rem' : '0px' }}
                 >
 
                     {/* Emojis Panel with Categories */}

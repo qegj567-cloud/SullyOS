@@ -24,6 +24,7 @@
 
 import { decryptFromStorage, deriveUserEncryptionKey } from '@rei-standard/amsg-server/cloudflare';
 import { unpackStateValue } from '../../../utils/amsgFirePack';
+import { CHAT_BLOB_NAMESPACE } from '../../../utils/amsgChatBlobs';
 import {
   AMSG_RESCUE_RESULT_KIND,
   AMSG_RESCUE_TOKEN_MIN_LENGTH,
@@ -492,10 +493,11 @@ export const buildRescueManifest = async (db: TickReportDb, nowMs: number): Prom
     const { results } = await db
       .prepare(
         `SELECT user_id, namespace, key, updated_at, length(value) AS bytes, substr(value, 1, ?) = ? AS chunked
-         FROM client_state WHERE substr(namespace, 1, 1) <> ?
+         FROM client_state WHERE substr(namespace, 1, 1) <> ? AND namespace <> ?
          ORDER BY user_id, namespace, key`,
       )
-      .bind(ROOT_MARKER_PREFIX.length, ROOT_MARKER_PREFIX, SEP)
+      // 聊天图片不导出：本机原本就有这些图，导回时图片也只会变成「[图片]」，整包带上只会让文件胀成几十 MB。
+      .bind(ROOT_MARKER_PREFIX.length, ROOT_MARKER_PREFIX, SEP, CHAT_BLOB_NAMESPACE)
       .all<{ user_id: string; namespace: string; key: string; updated_at: number; bytes: number; chunked: number }>();
     for (const row of results ?? []) {
       items.push({

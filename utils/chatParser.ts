@@ -5,10 +5,16 @@ import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW } from './sullyHelpCommand';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { IS_IOS_PACKAGE } from './iosPackage';
-import { CharacterProfile, CharPlaylistSong } from '../types';
+import { CharacterProfile, CharPlaylistSong, type Task } from '../types';
 import { sanitizeForBubble } from './sanitize';
 import { extractTransferCommands } from './transferFormat';
 import { executeLifeDirectives } from './lifeRecords';
+import { contractTimestamp, deviceContractMinute, deviceContractTimeZone } from './contractAppointments';
+import { getLocalDateKey, parseLocalDateKey } from './localDate';
+import { extractContractDirectives } from './contractDirective';
+import { trackDiaryEvent } from './analytics';
+import { notifyTimeContractChanged } from './timeContract';
+import { createLocalId } from './localId';
 import { wallClockToTimestamp } from './timezone';
 import { CollaborationStore } from '../features/collaboration/store';
 import {
@@ -181,6 +187,47 @@ export const ChatParser = {
             // 卡片自己的字段优先，inheritMeta 只补它没有的键（两边键名本来就不重叠，这里是防御）
             ...(inheritMeta ? { metadata: { ...inheritMeta, ...(msg.metadata || {}) } } : {}),
         });
+
+        const directives = extractContractDirectives(content);
+        content = directives.text;
+        for (const directive of directives.actions) {
+            const [kind, title, spec, ...body] = directive.fields.split('|').map(s => s.trim());
+            const pactKind = ({ 目标:'goal', 打卡:'habit', 胶囊:'capsule', 日程:'appointment' } as const)[kind as '目标'|'打卡'|'胶囊'|'日程'];
+            if (!pactKind || !title || !spec) continue;
+            const delivery = inheritMeta?.activeMsg2?.messageId;
+            const task: Task = { id: delivery ? 'pact-' + charId + '-' + delivery + '-' + directive.index : createLocalId(),
+                title, supervisorId: charId, tone: 'gentle', isCompleted: false, createdBy: 'char', pactKind, createdAt: messageTimestamp ?? Date.now() };
+            if (pactKind === 'habit') {
+                const count = /^(\d{1,3})次?$/.exec(spec);
+                if (!count || Number(count[1]) < 1) continue;
+                task.targetCount = Number(count[1]); task.checkInDates = [];
+            } else if (pactKind === 'appointment') {
+                const when = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})$/.exec(spec);
+                if (!when) continue;
+                const timeZone = deviceContractTimeZone();
+                const stamp = contractTimestamp(when[1], when[2], charTz || timeZone);
+                const local = deviceContractMinute(stamp);
+                if (!local || stamp <= task.createdAt || contractTimestamp(local.date, local.time, timeZone) !== stamp) continue;
+                task.deadline = local.date;
+                task.proposedAppointment = { time: local.time, timeZone, activity: title, charId };
+            } else {
+                if (!parseLocalDateKey(spec)) continue;
+                task.deadline = spec;
+                if (pactKind === 'capsule') {
+                    task.capsuleNote = body.join(' | ').trim();
+                    if (!task.capsuleNote || spec <= getLocalDateKey(new Date(task.createdAt))) continue;
+                }
+            }
+            try {
+                await replyStep(() => DB.saveContractTask(task, undefined, !!delivery, { timestamp: messageTimestamp,
+                    metadata: delivery ? { deliveryId: task.id, source: inheritMeta?.source, activeMsg2: inheritMeta?.activeMsg2 } : undefined }));
+                notifyTimeContractChanged();
+            } catch (error) {
+                replyRun?.check();
+                trackDiaryEvent('角色发起时光契约', { outcome: 'write_failed' });
+                addToast(error instanceof Error ? error.message : '约定保存失败', 'error');
+            }
+        }
 
         const withoutHandoff = content.replace(SULLY_HELP_COMMAND, '');
         if (withoutHandoff !== content) {
@@ -476,18 +523,45 @@ export const ChatParser = {
             content = content.replace(NEWS_CARD_GLOBAL_RE, '').trim();
         }
 
-        // ADD_EVENT
-        const eventMatch = content.match(/\[\[ACTION:ADD_EVENT\s*\|\s*(.*?)\s*\|\s*(.*?)\]\]/);
-        if (eventMatch) {
-            const title = eventMatch[1].trim();
-            const date = eventMatch[2].trim();
-            if (title && date) {
-                const anni: any = { id: `anni-${Date.now()}`, title: title, date: date, charId };
-                await replyStep(async () => DB.saveAnniversary(anni));
-                addToast(`${charName} 添加了新日程: ${title}`, 'success');
-                await replyStep(async () => persist({ charId, role: 'system', type: 'text', content: `[系统: ${charName} 新增了日程 "${title}" (${date})]` }));
+        // 云端 classifier 保留 date 余下的整段文本，旧 Worker 也能回放带时刻的提议。
+        const eventTag = /\[\[ACTION:ADD_EVENT\s*\|\s*([^|\]\n]+?)\s*\|\s*([^\]\n]+?)\]\]/g;
+        for (const match of content.matchAll(eventTag)) {
+            const title = match[1].trim(), raw = match[2].trim();
+            const when = /^(\d{4}-\d{2}-\d{2})(?:[ T|]+(\d{2}:\d{2}))?$/.exec(raw);
+            content = content.replace(match[0], '').trim();
+            if (!title || !when || !parseLocalDateKey(when[1])) continue;
+            let date = when[1];
+            let proposedAppointment;
+            if (when[2]) {
+                const timeZone = deviceContractTimeZone();
+                const stamp = contractTimestamp(date, when[2], charTz || timeZone);
+                const local = deviceContractMinute(stamp);
+                if (!local || stamp <= Date.now()) {
+                    addToast('这项约定的时间无效或已过，未加入日历', 'info');
+                    continue;
+                }
+                // 设备时区回拨时同一分钟出现两次。固定约定取第一次，第二次不能悄悄提前一小时。
+                if (contractTimestamp(local.date, local.time, timeZone) !== stamp) {
+                    const note = `${title} 遇到本地夏令时回拨，请在时光契约另选时间。`;
+                    addToast(note, 'info');
+                    await replyStep(() => persist({ charId, role: 'system', type: 'text', content: `[系统: ${note}]` }));
+                    continue;
+                }
+                date = local.date;
+                proposedAppointment = { charId, activity: title, time: local.time, timeZone };
             }
-            content = content.replace(eventMatch[0], '').trim();
+            // 离线结果可能在系统提示落库前中断重放。稳定 ID 和只插入保留用户随后作出的确认/忽略。
+            const delivery = inheritMeta?.activeMsg2?.messageId;
+            const replay = typeof delivery === 'string' && !!delivery;
+            const id = replay ? `anni-push-${charId}-${delivery}-${match.index}` : `anni-${createLocalId()}`;
+            const entry = { id, title, date, charId, ...(proposedAppointment ? { proposedAppointment } : {}) };
+            await replyStep(() => replay ? DB.addChatCalendarEvent(entry) : DB.saveAnniversary(entry));
+            if (typeof window !== 'undefined') notifyTimeContractChanged();
+            const note = proposedAppointment
+                ? `${charName} 提议在 ${date} ${proposedAppointment.time}（${proposedAppointment.timeZone}）「${title}」。可在时光契约确认加入 TA 的日程。`
+                : `${charName} 新增了日程 "${title}" (${date})`;
+            addToast(proposedAppointment ? '收到角色的约定提议，可在时光契约确认' : `${charName} 添加了新日程: ${title}`, 'success');
+            await replyStep(() => persist({ charId, role: 'system', type: 'text', content: `[系统: ${note}]` }));
         }
 
         // SCHEDULE

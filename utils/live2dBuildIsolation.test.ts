@@ -40,7 +40,7 @@ describe('Live2D production chunk isolation', () => {
     expect(canvasSource).toContain('findIndex(texture => !isUsableLive2DTexture(texture))');
     expect(canvasSource).not.toContain("textureOptions: { lod: 'full'");
     expect(canvasSource).not.toContain('memorySizeMB: 128');
-    expect(callSource).toContain("model={!showLive2DSettings && selectedVisualSource === 'model'");
+    expect(callSource).toContain("model={!showLive2DSettings && roleCamera.view === 'model'");
     expect(companionSource).toContain('model={wardrobeLive2DSettings ? undefined : character.videoAvatar}');
   });
 });

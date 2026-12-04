@@ -22,6 +22,6 @@ describe('世界书生效场景 · 界面摘要', () => {
     it('整类开着且不多时列分类名，多了只报个数', () => {
         expect(summarizeWorldbookScenes(['offline', 'group']).text).toBe('多人、线下在场');
         const mixed = setWorldbookSceneCategory(['apps.trpg', 'apps.spark', 'apps.dream'], 'offline', true);
-        expect(summarizeWorldbookScenes(mixed).text).toBe('已选 8 个场景');
+        expect(summarizeWorldbookScenes(mixed).text).toBe('已选 9 个场景');
     });
 });

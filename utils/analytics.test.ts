@@ -46,6 +46,10 @@ const SCALE = {
     memoryCount: 1,
     maxMemoryCount: 1,
     maxMessageCount: 1,
+    yearReview: {
+        totalMessages: 1, groupMessages: 1, dateMessages: 1, calls: 1, palaceMemories: 1,
+        diaries: 1, galleryImages: 1, emojis: 1, bankTransactions: 1, songs: 1,
+    },
     storageBytes: 0,
     storageQuotaBytes: 1024 * 1024 * 1024,
     persistedStorage: false,
@@ -122,10 +126,10 @@ function installFakeDom(
 }
 
 /**
- * 五组快照的槽位顺序，跟 analytics.ts 里的 SNAPSHOT_SLOTS 一致。
- * 不用手动核对是否同步：那边顺序一改，「五个槽位各报各的」那条就会挂。
+ * 六组快照的槽位顺序，跟 analytics.ts 里的 SNAPSHOT_SLOTS 一致。
+ * 不用手动核对是否同步：那边顺序一改，「六个槽位各报各的」那条就会挂。
  */
-const SLOT_ORDER = ['data-scale', 'appearance', 'char-settings', 'features', 'sar'] as const;
+const SLOT_ORDER = ['data-scale', 'appearance', 'char-settings', 'features', 'sar', 'contracts'] as const;
 type Slot = (typeof SLOT_ORDER)[number];
 
 /** 每个用例都要重新 import：环境变量是在模块加载那一刻读死的。 */
@@ -133,7 +137,7 @@ async function loadModule(configured: boolean, slot: Slot = 'data-scale') {
     vi.resetModules();
     vi.stubEnv('VITE_UMAMI_SCRIPT_URL', configured ? SCRIPT_URL : '');
     vi.stubEnv('VITE_UMAMI_WEBSITE_ID', configured ? WEBSITE_ID : '');
-    // 模块加载那一刻会掷一次骰子，决定这次冷启动报五组快照里的哪一组。用例要能稳定
+    // 模块加载那一刻会掷一次骰子，决定这次冷启动报六组快照里的哪一组。用例要能稳定
     // 测到指定的那组，这里把骰子按住，import 完就松手——别影响到用例自己的代码。
     const dice = vi.spyOn(Math, 'random').mockReturnValue(SLOT_ORDER.indexOf(slot) / SLOT_ORDER.length);
     try {
@@ -142,6 +146,20 @@ async function loadModule(configured: boolean, slot: Slot = 'data-scale') {
         dice.mockRestore();
     }
 }
+
+it('keeps diary and contract activity off the shared canary Umami site', async () => {
+    vi.doMock('./releaseChannel', async importOriginal => ({ ...await importOriginal<typeof import('./releaseChannel')>(), RELEASE_CHANNEL:'canary' }));
+    try {
+        installFakeDom({withUmami:true});
+        const analytics = await loadModule(true, 'contracts');
+        analytics.trackDiaryEvent('记录生活条目', {module:'period'});
+        analytics.trackDiaryEvent('打开时光契约');
+        expect(analytics.shouldReportSnapshot('contracts')).toBe(false);
+        expect(tracked).toEqual([]);
+        analytics.trackEvent('其他应用');
+        expect(tracked).toHaveLength(1);
+    } finally { vi.doUnmock('./releaseChannel'); }
+});
 
 beforeEach(() => {
     localStorage.clear();
@@ -514,6 +532,10 @@ describe('规模档位', () => {
             memoryCount: 412,
             maxMemoryCount: 388,
             maxMessageCount: 6431,
+            yearReview: {
+                totalMessages: 73_519, groupMessages: 8_642, dateMessages: 3_917, calls: 37, palaceMemories: 1_337,
+                diaries: 13, galleryImages: 268, emojis: 743, bankTransactions: 86, songs: 4,
+            },
             storageBytes: 137_428_992,
             storageQuotaBytes: 2_147_483_648,
             persistedStorage: true,
@@ -521,9 +543,53 @@ describe('规模档位', () => {
         });
 
         const payload = JSON.stringify(tracked[0][1]);
-        for (const raw of ['412', '388', '6431', '137428992', '2147483648']) {
+        for (const raw of ['412', '388', '6431', '73519', '8642', '3917', '37', '1337', '13', '268', '743', '86', '137428992', '2147483648']) {
             expect(payload).not.toContain(raw);
         }
+        expect(tracked[0][1]).toMatchObject({
+            总消息条数: '50001-100000',
+            群聊消息条数: '5001-10000',
+            见面消息条数: '2001-5000',
+            记忆条数细档: '201-500',
+            记忆宫殿条数: '1001-2000',
+            角色数细档: '6-10',
+            通话次数: '21-50',
+            日记篇数: '11-20',
+            相册张数: '201-500',
+            表情包数: '501-1000',
+            记账笔数: '51-100',
+            写歌数: '3-5',
+        });
+    });
+
+    it('年终细档的边界：下界-上界，超过最后一个边界归进「N+」', async () => {
+        const a = await loadModule(true);
+        const msg = (n: number) => a.bucketFineCount(n, a.YEAR_REVIEW_MESSAGE_EDGES);
+        expect(msg(0)).toBe('0');
+        expect(msg(1)).toBe('1-100');
+        expect(msg(100)).toBe('1-100');
+        expect(msg(101)).toBe('101-200');
+        expect(msg(10000)).toBe('5001-10000');
+        expect(msg(10001)).toBe('10001-20000');
+        expect(msg(500000)).toBe('200001-500000');
+        expect(msg(500001)).toBe('500000+');
+        const mem = (n: number) => a.bucketFineCount(n, a.YEAR_REVIEW_MEMORY_EDGES);
+        expect(mem(20)).toBe('1-20');
+        expect(mem(21)).toBe('21-50');
+        expect(mem(5001)).toBe('5000+');
+        const small = (n: number) => a.bucketFineCount(n, a.YEAR_REVIEW_SMALL_EDGES);
+        expect(small(1)).toBe('1');
+        expect(small(2)).toBe('2');
+        expect(small(3)).toBe('3-5');
+    });
+
+    it('行数数不出来时细档缺席，不填 0', async () => {
+        installFakeDom({ withUmami: true });
+        const a = await loadModule(true);
+        a.trackDataScaleOnce({ ...SCALE, yearReview: { ...SCALE.yearReview, totalMessages: null, calls: null } });
+        expect(tracked[0][1]).not.toHaveProperty('总消息条数');
+        expect(tracked[0][1]).not.toHaveProperty('通话次数');
+        expect(tracked[0][1]).toHaveProperty('日记篇数', '1');
     });
 
     it('持久化许可只报「已获得 / 未获得」两个写死的值', async () => {
@@ -588,7 +654,7 @@ describe('规模档位', () => {
 });
 
 /**
- * 回归守卫：五组快照事件轮流报，一次页面加载只出一组。
+ * 回归守卫：六组快照事件轮流报，一次页面加载只出一组。
  *
  * 外观、角色设置、功能启用是主要属性开销；SAR 发布状态参与同一次抽签，
  * 不额外上报一条，也不扩大已有功能事件。
@@ -597,24 +663,25 @@ describe('规模档位', () => {
  * 交叉分析好做一点，把某一组挪出轮转变成每次都报，这里就会挂。
  */
 describe('快照事件的槽位轮转', () => {
-    /** 五组挨个调一遍，返回实际发出去的事件名。 */
+    /** 六组挨个调一遍，返回实际发出去的事件名。 */
     const fireAll = (a: Awaited<ReturnType<typeof loadModule>>) => {
         a.trackDataScaleOnce({ ...SCALE });
         a.trackCurrentAppearanceOnce({ 深色模式: '开' });
         a.trackCurrentCharSettingsOnce({ 记忆宫殿: '有人开' });
         a.trackCurrentFeaturesOnce({ 天气: '开' });
         a.trackCurrentSARFeaturesOnce({ 自动回复: '开' });
+        a.trackContractSettingsOnce({ 置顶封面: '开' });
         return tracked.map(([name]) => name);
     };
 
-    it('一次页面加载只报一组，另外四组静默跳过', async () => {
+    it('一次页面加载只报一组，其余组静默跳过', async () => {
         installFakeDom({ withUmami: true });
         const a = await loadModule(true, 'appearance');
         expect(fireAll(a)).toEqual(['当前外观']);
     });
 
-    it('五个槽位各报各的那一条，没有哪组被永久锁死', async () => {
-        const expected = ['数据规模', '当前外观', '当前角色设置', '当前功能启用', '当前SAR与聊天输入'];
+    it('六个槽位各报各的那一条，没有哪组被永久锁死', async () => {
+        const expected = ['数据规模', '当前外观', '当前角色设置', '当前功能启用', '当前SAR与聊天输入', '当前时光契约设置'];
         for (let i = 0; i < SLOT_ORDER.length; i++) {
             installFakeDom({ withUmami: true });
             const a = await loadModule(true, SLOT_ORDER[i]);

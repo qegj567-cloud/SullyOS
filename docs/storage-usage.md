@@ -1,6 +1,6 @@
 # 本机存储用量：怎么量、怎么分类
 
-设置「备份与恢复」顶部的用量面板（`components/settings/StorageUsagePanel.tsx`）回答两个问题：数据一共多大、都是些什么占的。测量和分类都在 `utils/storageStats.ts`。
+设置「使用情况」页「存储用量」页签里的用量面板（`components/settings/StorageUsagePanel.tsx`）回答两个问题：数据一共多大、都是些什么占的。测量和分类都在 `utils/storageStats.ts`。「备份与恢复」里的「存储用量」一行和桌面的「存储空间」组件都直接打开这个页签。
 
 ## 一行对应一个 App
 

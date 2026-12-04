@@ -105,10 +105,10 @@ import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identi
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
 import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
 import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
-import { isAnalyticsRequestUrl, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
+import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
-import { collectAppearance, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
+import { collectContractAppearance, collectAppearance, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
@@ -148,6 +148,7 @@ import { exportSubtitleSettings } from '../utils/chatTranslationStyle';
 import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById } from '../utils/amsg2CharCleanup';
 import { parseCharCredId } from '../utils/amsgLlmCredentials';
 import { SAR_MODULE_RUNTIME_CHANGED_EVENT, type SarModuleRuntimeChangedDetail } from '../utils/sarModuleRuntimeEvents';
+import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll, resumePendingAmsgStateSync, scheduleAmsgLlmCredentialSync, syncAmsgLlmCredentials, syncAmsgToolConfig, syncAmsgToolConfigAndPrompts, wipeAmsgCloudDataForReset } from '../utils/amsgStateSync';
 import { setCharNameRegistry } from '../utils/charNameRegistry';
 import { setMinimaxRegion } from '../utils/minimaxEndpoint';
@@ -427,7 +428,7 @@ interface OSContextType {
   
   // Worldbooks
   worldbooks: Worldbook[];
-  addWorldbook: (wb: Worldbook) => void;
+  addWorldbook: (wb: Worldbook) => Promise<void>;
   updateWorldbook: (id: string, updates: Partial<Worldbook>) => Promise<void>;
   deleteWorldbook: (id: string) => Promise<void>;
   updateWorldbooks: (ids: string[], updates: Partial<Worldbook>) => Promise<void>;
@@ -1096,7 +1097,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
 
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
-      if (!Capacitor.isNativePlatform()) return;
+      // iOS 包的消息通知全由推送弹（系统推送或第三方推送），这里收到的是打开 App 后补收的同一条，
+      // 再排本机通知就会重复；App 退到后台后网页代码不跑，本机通知也补不上漏掉的。见 docs/ios-native-push.md。
+      if (!Capacitor.isNativePlatform() || IS_IOS_PACKAGE) return;
       try {
           const permStatus = await LocalNotifications.checkPermissions();
           if (permStatus.display !== 'granted') return;
@@ -1176,7 +1179,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (activeApp === AppID.Launcher) return;
       const appName = INSTALLED_APPS.find(a => a.id === activeApp)?.name ?? HIDDEN_APP_NAMES[activeApp];
       if (!appName) return;
-      trackEvent(`打开${appName}`);
+      if (activeApp === AppID.LifeRecord || activeApp === AppID.Schedule) trackDiaryEvent(`打开${appName}`);
+      else trackEvent(`打开${appName}`);
   }, [activeApp]);
 
   // --- 使用统计：数据规模档位 ---
@@ -1199,8 +1203,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 拿来决定砍哪个预设会砍反。取数和收敛都在 utils/analyticsSnapshot.ts 里，
   // 用户自己捏的主题、字体、白框 CSS 一律收敛成 custom / 用了，不带他起的名字。
   useEffect(() => {
-      if (!isDataLoaded || !shouldReportSnapshot('appearance')) return;
-      trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId)));
+      if (!isDataLoaded) return;
+      if (shouldReportSnapshot('contracts')) trackContractSettingsOnce(collectContractAppearance(theme, characters));
+      if (shouldReportSnapshot('appearance')) trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId)));
   }, [isDataLoaded, characters, activeCharacterId, theme]);
 
   useEffect(() => {
@@ -1237,8 +1242,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   useEffect(() => {
       if (!isDataLoaded || !shouldReportSnapshot('sar')) return;
-      trackCurrentSARFeaturesOnce(collectSARFeatureFlags());
-  }, [isDataLoaded]);
+      trackCurrentSARFeaturesOnce(collectSARFeatureFlags(apiConfig));
+  }, [isDataLoaded, apiConfig]);
 
   // --- Global Error Interception ---
   useEffect(() => {
@@ -2720,6 +2725,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const char = charactersRef.current.find(c => c.id === charId);
           if (char) markAmsgStateDirty({char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current});
       };
+      const syncAppointments = (event: Event) => {
+          const ids = (event as CustomEvent<{charIds: string[]}>).detail?.charIds;
+          if (!Array.isArray(ids)) return;
+          for (const char of charactersRef.current) {
+              if (ids.includes(char.id) && char.activeMsg2Config?.enabled) {
+                  markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current }, 'invalidate');
+              }
+          }
+      };
+      window.addEventListener(CONTRACT_APPOINTMENTS_CHANGED, syncAppointments);
       window.addEventListener(HOME_SECRETS_UPDATED, secretSyncHandler);
       window.addEventListener('friend-feed-history-updated', secretSyncHandler);
       window.addEventListener('emotion-updated', buffSyncHandler);
@@ -2737,6 +2752,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener('active-msg-open', openHandler);
           nativeOpenCancelled = true;
           disposeNativeOpen?.();
+          window.removeEventListener(CONTRACT_APPOINTMENTS_CHANGED, syncAppointments);
           window.removeEventListener(HOME_SECRETS_UPDATED, secretSyncHandler);
           window.removeEventListener('friend-feed-history-updated', secretSyncHandler);
           window.removeEventListener('emotion-updated', buffSyncHandler);
@@ -3575,6 +3591,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       syncEmotionApiToAllCharacters(freshSlot);
       apiChanged = true;
     }
+    for (const key of ['companionDialogueApi', 'companionQuickApi'] as const) {
+      if (prevApi[key] && isSlotActivelyBoundToPreset(prevApi[key], id)) {
+        nextApi[key] = freshSlot;
+        apiChanged = true;
+      }
+    }
     if (prevApi.thinkingTranslationApi && isSlotActivelyBoundToPreset(prevApi.thinkingTranslationApi, id)) {
       nextApi = { ...nextApi, thinkingTranslationApi: freshSlot };
       apiChanged = true;
@@ -3890,8 +3912,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   // Worldbook Methods
   const addWorldbook = async (wb: Worldbook) => {
-      setWorldbooks(prev => [...prev, wb]);
       await DB.saveWorldbook(wb);
+      setWorldbooks(prev => [...prev, wb]);
   };
 
   const mutateWorldbooks = async (ids: string[], updates: Partial<Worldbook> | null) => {
@@ -4522,9 +4544,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // （worldHomeLocal 本机配置也已随导出带走），但这两个 store 之前漏在清单外，
               // 导致导出的备份不含家园数据。
               'worlds', 'world_episodes',
-              // 生活记录（档案 App：生理期/药盒/锻炼 + 药盒计划 + 设置；记账走 bank_transactions）
+              // 生活记录（生活记录独立 App：饮食/饮水/睡眠/生理期/药盒/锻炼/跟练动作本 + 设置；记账走 bank_transactions）
               // 导入端 importFullData 已支持恢复，这里必须同步登记，否则备份不含生活记录。
-              'life_records', 'med_plans', 'life_record_settings',
+              'life_records', 'med_plans', 'life_record_settings', 'workout_routines',
               // 自定义 App 的包和数据随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
               'custom_apps', 'custom_app_data'
           ];
@@ -4870,7 +4892,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'xhs_owned_posts',
               'character_groups',
               'story_theaters', 'story_theater_presets',
-              'life_records', 'med_plans', 'life_record_settings',
+              'med_plans', 'life_record_settings',
               // App 数据的 value 是 App 写的 JSON 文本，原样带走，不剥图也不抽图
               'custom_app_data'
           ]);
@@ -4937,6 +4959,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               life_records: 'lifeRecords',
               med_plans: 'medPlans',
               life_record_settings: 'lifeRecordSettings',
+              workout_routines: 'workoutRoutines',
               custom_apps: 'customApps',
               custom_app_data: 'customAppData',
           };
@@ -6109,6 +6132,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     </OSContext.Provider>
   );
 };
+
+/** Static chat-decoration previews render without a running phone. */
+export const useOptionalOS = () => useContext(OSContext);
 
 export const useOS = () => {
   const context = useContext(OSContext);

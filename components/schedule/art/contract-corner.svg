@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="plate-corner pc-tl" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+      <path d="M2 52 C2 20, 20 2, 52 2" stroke="#64829c" stroke-width="1.5"/>
+      <path d="M8 62 C8 26, 26 8, 62 8" stroke="#bfa080" stroke-width="1"/>
+      <path d="M16 32 C16 20, 20 16, 32 16 M18 18 L24 24 M14 44 C18 40, 22 40, 24 44 M44 14 C40 18, 40 22, 44 24" stroke="#64829c" stroke-width="1" stroke-linecap="round"/>
+      <circle cx="28" cy="28" r="2" fill="#bfa080"/>
+    </svg>

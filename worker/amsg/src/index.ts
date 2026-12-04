@@ -98,6 +98,7 @@ import {
   packStateValue,
   type AmsgFirePack,
 } from '../../../utils/amsgFirePack';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_POOL_STORED_BYTES, CHAT_BLOB_TTL_DAYS, collectChatBlobKeys, inlineChatBlobs } from '../../../utils/amsgChatBlobs';
 import {
   AMSG_DAILY_SENDS_KEY,
   AMSG_LIMITS_KEY,
@@ -141,6 +142,7 @@ import {
   resolveFireTargetTask,
   buildTaskInstruction,
   AMSG_AWAY_DELAY_META,
+  AMSG_AWAY_QUIET_META,
   AMSG_AWAY_MESSAGE_META,
   AMSG_DATE_LEAVE_META,
   AMSG_DATE_LEAVE_DELAY_META,
@@ -163,6 +165,7 @@ import {
 import { buildRealtimeWorldBlock, buildUserHolidayBlock } from './realtimeWorld';
 import { insertUserHolidayInProfile } from '../../../utils/userHolidays';
 import { buildAwayFireInstruction } from '../../../utils/awayMessagePrompt';
+import { awayQuietHoursEndAt, readAwayQuietHours } from '../../../utils/awayMessageCore';
 import { renderWorldbookRolls } from '../../../utils/worldbook';
 import { authorizeSelfUpdate, handleSelfUpdate, resolveScriptName } from './selfUpdate';
 import {
@@ -333,7 +336,11 @@ interface FireCtx {
   resolveLlmCredential?: (
     credId: string,
   ) => Promise<{ apiUrl: string; apiKey: string; primaryModel: string } | null>;
-  readState: (namespace: string, options?: { key: string }) => Promise<Array<{ key: string; value: string }>>;
+  /**
+   * `keys`：一次取回一组 key（只返回存在的那些），查询次数是常数。到点读聊天图片用它（分批，
+   * 见 onBeforeFire）——免费套餐每次调用最多 50 次 D1 查询，逐段 `key` 读十几段就会撞上限。
+   */
+  readState: (namespace: string, options?: { key?: string; keys?: string[] }) => Promise<Array<{ key: string; value: string }>>;
   /** 与每轮 sessionCtx 上那个是同一套写口（到点跳过时用它留一句原因）。 */
   writeState?: WriteState;
   /** 与每轮 sessionCtx 上那个是同一个出口（到点跳过时用它把「这次没发」送回客户端）。 */
@@ -2219,6 +2226,30 @@ export const amsgHooks = {
       throw fail('即时对话任务的 fire_pack 里没有 chat 段（云端状态没跟上）');
     }
 
+    // 即时对话的图片按哈希分段另存（docs/amsg2-chat-blobs.md），这里读回、填进本次发给模型的
+    // 那串消息。填好的只放在这个局部变量里：pack 要挂进 stash，自排任务另存的输入、回写的共享
+    // fire_pack 都从 pack 出，那几处必须保持令牌形态，不能把几 MB 的图写回云端。
+    let instantChatMessages = pack.chat?.messages ?? [];
+    const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
+    if (chatBlobKeys.length > 0) {
+      // 分批读：D1 单次查询结果最多 50 MB，库里是十六进制密文（约为原文两倍），整轮 16 MiB 一次读
+      // 会贴着上限。一批 max(4, ceil(n/8)) 段，最多 8 次调用；2 MiB 一段时一批 4 段约 8 MiB 原文、
+      // 17 MB 密文（段数多到单批变大时，单批也大不过整轮的 16 MiB，约 34 MB 密文）。上游一次
+      // readState({ keys }) 只查两次 D1：根行一次、分块切片一次，各自的多条语句都放进同一次
+      // batch()、按一次计。最坏 8 × 2 = 16 次，离免费套餐每次调用 50 次的上限还远。
+      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
+      const blobs = new Map<string, string>();
+      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
+        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
+        for (const row of blobRows) if (typeof row.value === 'string') blobs.set(row.key, row.value);
+      }
+      const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
+      if (missingBlobs.length > 0) {
+        throw fail('这一轮带的图片在云端已经不存在了（超过保留期被清理），重发一次即可', { missingBlobs: missingBlobs.length });
+      }
+      instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
+    }
+
     // 定时轮撞上占位模板：角色 2.0 关着且无任务时，即时对话上传的轻量包把 template 填成
     // 占位串（AMSG2_INSTANT_STUB_TEMPLATE）；欠着即时回复期间用户新排了定时任务、真模板
     // 的补传又被挡到销账之后时，任务可能先到点——照渲就是把那句占位自白当系统提示词发出去。
@@ -2302,6 +2333,16 @@ export const amsgHooks = {
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'away-not-due', dueAt });
         return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } } as const;
+      }
+      // 到点落在用户设的勿扰时段里（按用户或角色时区，用户选）：推迟到勿扰结束，连发上限、每日上限都到那时再算。
+      const quietEndAt = awayQuietHoursEndAt(
+        ctx.now.getTime(),
+        readAwayQuietHours(taskMeta[AMSG_AWAY_QUIET_META]),
+        { userTzId: pack.userTzId, charTzId: pack.tzId },
+      );
+      if (quietEndAt != null) {
+        console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'away-quiet-hours', dueAt: quietEndAt });
+        return { defer: { afterMs: Math.min(quietEndAt - ctx.now.getTime(), AWAY_MAX_DEFER_MS), reschedule: true } } as const;
       }
     }
 
@@ -2718,7 +2759,7 @@ export const amsgHooks = {
           taskListBlock, mcpBlock, scheduleBlock, replyScopeBlock,
         ],
       });
-      const chatMessages = pack.chat!.messages;
+      const chatMessages = instantChatMessages;
       // 时效块（排程清单/额度/时钟等）插在本地「实时状态」段前面，与本地路径同位；
       // 旧前端没给下标或下标越界时追加到末尾。
       const insertAt = pack.chat!.timelyInsertAt;
@@ -3494,9 +3535,16 @@ export const buildWorkerConfig = (env: Env) => {
     // 角色的云端状态抹掉。判据是行本来就有的 updated_at 列，不加列、不动表结构。
     clientStateTtl: {
       [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS,
+      // 聊天图片按最后一次被引用算：每轮对话受理时会给超过一天没动的图续期（见 instantChat.ts 的查缺）。
+      [CHAT_BLOB_NAMESPACE]: CHAT_BLOB_TTL_DAYS,
       [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
       [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
       [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS,
+    },
+    // 聊天图片的总量上限：保留期按时间清，这一条按空间兜底，库不会被图片写满。写入图片后超了
+    // 就从最久没被引用的开始清（判据同样是 updated_at），被清的图下次用到时前端会补传。
+    clientStateQuota: {
+      [CHAT_BLOB_NAMESPACE]: { maxStoredBytes: CHAT_BLOB_POOL_STORED_BYTES },
     },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +

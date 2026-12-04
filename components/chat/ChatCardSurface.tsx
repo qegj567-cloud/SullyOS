@@ -9,6 +9,7 @@ export function isChatCard(type: Message['type']) {
 /** One stable styling boundary for cards, without changing their actions or payloads. */
 export function ChatCardSurface({message, children}: {message: Message; children: React.ReactNode}) {
   if (!isChatCard(message.type)) return <>{children}</>;
+  if (message.type === 'contract_card') return <div className="sully-chat-contract-card" data-card-kind="contract_card" data-role={message.role}>{children}</div>;
   const meta = message.metadata || {};
   let score=meta.scoreCard;
   if(message.type==='score_card'&&!score){try{score=JSON.parse(message.content);}catch{/* Legacy malformed cards keep their fallback renderer. */}}

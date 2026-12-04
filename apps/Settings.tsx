@@ -62,6 +62,10 @@ import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, set
 import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
 import { VOICE_ACTING_GUIDE } from '../utils/minimaxTts';
 import { FISH_VOICE_ACTING_GUIDE } from '../utils/fishAudioTts';
+import { DoubaoSpeechSettings, useDoubaoSpeechDraft } from '../components/settings/DoubaoSpeechSettings';
+import { COMPANION_VIDEO_PROVIDERS, videoProfilePatch, type CompanionVideoProvider } from '../utils/companion/videoProviders';
+import { CompanionVideoSettings } from '../components/companion/CompanionVideoSettings';
+import { FishVoiceTest } from '../components/companion/FishVoiceTest';
 import {
     DEFAULT_ELEVENLABS_MODEL,
     ELEVENLABS_MODEL_OPTIONS,
@@ -88,7 +92,6 @@ import LegalAboutLinks from '../components/legal/LegalAboutLinks';
 import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
 import SullySupportEntry, { SupportIcon } from '../components/settings/SullySupportEntry';
 import ApiCallLogModal from '../components/settings/ApiCallLogModal';
-import StorageUsagePanel from '../components/settings/StorageUsagePanel';
 import AppLockSettingsSection from '../components/settings/AppLockSettingsSection';
 import WebCacheControl from '../components/settings/WebCacheControl';
 import McpConnectionConsole from '../components/settings/McpConnectionConsole';
@@ -108,7 +111,7 @@ import { AppID } from '../types';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import {
     STT_PROVIDER_OPTIONS,
-    isSttProviderConfigured,
+      isSttProviderConfigured,
     resolveSttProvider,
     getSttProviderLabel,
 } from '../utils/speechToText';
@@ -122,6 +125,8 @@ import {
 } from '../utils/firecrawl';
 
 const SullySupportPage = React.lazy(() => import('../components/settings/SullySupportPage'));
+const UsageStatsPage = React.lazy(() => import('../components/settings/UsageStatsPage'));
+import UsageLoading from '../components/settings/UsageLoading';
 
 // hot_news（news.orz.ai）可选热榜平台。key 必须与 API 的 ?platform= 完全一致。
 const HOTNEWS_PLATFORM_OPTIONS: { key: string; label: string }[] = [
@@ -183,8 +188,9 @@ const SettingsSection: React.FC<{
     sectionProps?: Record<string, any>;
     /** 被外部定位时先调用，用来切到目标所在的页签；detail 是定位请求带的子目标（比如 API 配置的 'logs'） */
     onFocusRequest?: (detail?: string) => void;
+    onServiceFocus?: (target: string, provider?: string) => void;
     children: React.ReactNode;
-}> = ({ icon, title, badge, actions, sectionProps, onFocusRequest, children }) => {
+}> = ({ icon, title, badge, actions, sectionProps, onFocusRequest, onServiceFocus, children }) => {
     const floating = React.useContext(FloatingSettingsContext);
     const guideStep = useFirstUseGuideStep();
     const [open, setOpen] = useState(() => title === 'API 配置' && guideStep === 0);
@@ -193,8 +199,29 @@ const SettingsSection: React.FC<{
     useSettingsFocus(title === 'API 配置' ? 'api' : title === '备份与恢复' ? 'backup' : undefined, detail => {
         onFocusRequest?.(detail); setOpen(true); setFocusRequest(value => value + 1);
     });
+    const detailSelector = useRef('');
+    const focusDetail = (selector: string) => {
+        detailSelector.current = selector;
+        setOpen(true); setFocusRequest(value => value + 1);
+    };
+    useSettingsFocus(title === 'API 配置' ? 'video' : undefined, provider => { onServiceFocus?.('video', provider); focusDetail('[data-companion-video]'); });
+    useSettingsFocus(title === 'API 配置' ? 'vision' : undefined, () => { onServiceFocus?.('vision'); focusDetail('[data-vision-settings]'); });
+    const focusVoice = (target: 'stt' | 'voice', provider?: string) => {
+        onServiceFocus?.(target, provider);
+        const platform = provider === 'minimax' || provider === 'fishaudio' || provider === 'elevenlabs';
+        focusDetail(platform ? `[data-voice-provider="${provider}"]` : target === 'voice' ? '[data-role-voice]' : provider === 'doubao' ? '[data-doubao-stt]' : '[data-stt-settings]');
+    };
+    useSettingsFocus(title === '语音与写歌' ? 'voice' : undefined, provider => focusVoice('voice', provider));
+    useSettingsFocus(title === '语音与写歌' ? 'stt' : undefined, provider => focusVoice('stt', provider));
     useEffect(() => {
         if (!focusRequest) return;
+        if (detailSelector.current) {
+            const detail = sectionRef.current?.querySelector<HTMLElement>(detailSelector.current);
+            detailSelector.current = '';
+            if (detail instanceof HTMLDetailsElement) detail.open = true;
+            detail?.scrollIntoView({ block: 'start' });
+            return;
+        }
         const restore = sectionRef.current?.querySelector<HTMLButtonElement>('[data-amsg-backup-restore]');
         if (restore) { restore.scrollIntoView({ block: 'center' }); restore.focus({ preventScroll: true }); }
         else sectionRef.current?.scrollIntoView({ block: 'start' });
@@ -632,6 +659,7 @@ const Settings: React.FC = () => {
       ? apiConfig.ttsProvider
       : 'minimax'
   );
+  const doubaoSpeech = useDoubaoSpeechDraft(apiConfig.companionStt);
   const [localSttProvider, setLocalSttProvider] = useState<APIConfig['sttProvider']>(apiConfig.sttProvider);
   const [localFishKey, setLocalFishKey] = useState(apiConfig.fishAudioApiKey || '');
   const [localFishModel, setLocalFishModel] = useState(apiConfig.fishAudioModel || 's2.1-pro');
@@ -686,6 +714,20 @@ const Settings: React.FC = () => {
       if (!showSupport && supportWasOpen.current) supportEntryRef.current?.focus({ preventScroll: true });
       supportWasOpen.current = showSupport;
   }, [showSupport]);
+  const [showUsage, setShowUsage] = useState(false);
+  // 从找存储的两个入口进来，直接落在「存储用量」页签
+  const [usageTab, setUsageTab] = useState<'stats' | 'storage'>('stats');
+  const openUsage = (entrance: '设置' | '备份与恢复' | '存储空间组件') => {
+      trackEvent('打开使用情况', { 入口: entrance });
+      setUsageTab(entrance === '设置' ? 'stats' : 'storage');
+      setShowUsage(true);
+  };
+  useSettingsFocus('usage', () => openUsage('存储空间组件'));
+  // 存储用量面板「导入的字体」一行的「管理」：打开外观并滚到全局字体
+  const manageFonts = () => {
+      appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
+      openApp(AppID.Appearance);
+  };
   const [showModelModal, setShowModelModal] = useState(false);
   // 打开模型弹窗那一刻的模型名：点 × 关掉时退回它，只有「确定」/点选列表才算数。
   const modelBeforePickerRef = useRef('');
@@ -1054,7 +1096,9 @@ const Settings: React.FC = () => {
   const [exportUserScope, setExportUserScope] = useState<'current' | 'all'>('current');
   // 卡片内页签：备份默认打开已在用的那一侧
   const [backupTab, setBackupTab] = useState<'local' | 'cloud'>(() => cloudBackupConfig.enabled ? 'cloud' : 'local');
-  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'logs'>(entry === 'vision' ? 'vision' : 'chat');
+  const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'video' | 'logs'>(entry === 'vision' || entry === 'video' ? entry : 'chat');
+  const [videoFocus, setVideoFocus] = useState<CompanionVideoProvider>();
+  const [voiceFocus, setVoiceFocus] = useState<{ provider?: TtsProvider }>();
   const [voiceTab, setVoiceTab] = useState<'voice' | 'song'>('voice');
   const [extensionTab, setExtensionTab] = useState<'realtime' | 'mcp'>('realtime');
   /**
@@ -2417,7 +2461,7 @@ const Settings: React.FC = () => {
       )}
 
       {/* Header */}
-      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
         <div className="flex items-center px-4 py-3">
         <div className="flex items-center gap-2 w-full">
             <BackButton onClick={closeApp} className="text-slate-600" />
@@ -2426,7 +2470,7 @@ const Settings: React.FC = () => {
         </div>
       </div>}
 
-      <div className={floating ? 'flex-1 overflow-y-auto overscroll-contain p-2' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20'} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      <div className={floating ? 'flex-1 overflow-y-auto overscroll-contain p-2' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20'} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
 
         {!floating && <NavigationBallSettings characters={characters} loadWorlds={() => DB.getWorlds()} />}
         {/* 外观救急入口统一放在设置顶部，无需进入已被错误 CSS 遮住的聊天或日记。 */}
@@ -2760,11 +2804,11 @@ const Settings: React.FC = () => {
             </p>
             </>}
             </SettingsTabs>
-            {/* 以下本地、云端共用：存储占用、网页缓存、提醒与维护 */}
-            <StorageUsagePanel onManageFonts={() => {
-                appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
-                openApp(AppID.Appearance);
-            }} />
+            {/* 以下本地、云端共用：存储用量入口、网页缓存、提醒与维护。存储用量面板在「使用情况」页，悬浮球浮窗里也从这一行打开 */}
+            <button type="button" onClick={() => openUsage('备份与恢复')} className="mb-4 w-full p-3.5 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-2 text-left">
+                <span className="text-xs font-bold text-slate-600">存储用量</span>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
+            </button>
             <WebCacheControl />
             {/* 备份提醒频率：糯米机数据只在本机，隔 N 天没导出会弹一次提醒 */}
             <div className="mb-4 p-3.5 bg-white border border-slate-200 rounded-xl">
@@ -2813,6 +2857,10 @@ const Settings: React.FC = () => {
         {/* AI 连接设置区域 */}
         {(!entry || section === 'api') && <SettingsSection
             title="API 配置"
+            onServiceFocus={(target, provider) => {
+                setApiTab(target === 'video' ? 'video' : 'vision');
+                if (provider && Object.hasOwn(COMPANION_VIDEO_PROVIDERS, provider)) setVideoFocus(provider as CompanionVideoProvider);
+            }}
             sectionProps={{ 'data-guide': 'api' }}
             icon={
                 <div className="p-2 bg-emerald-100/50 rounded-xl text-emerald-600">
@@ -2824,7 +2872,7 @@ const Settings: React.FC = () => {
             onFocusRequest={detail => setApiTab(detail === 'logs' ? 'logs' : 'chat')}
         >
             <SettingsTabs prefix="settings-api" label="API 类型" selected={apiTab} onSelect={setApiTab}
-                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }, { id: 'logs', label: 'API 调用记录' }]}>
+                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }, { id: 'video', label: '视频理解' }, { id: 'logs', label: 'API 调用记录' }]}>
             {apiTab === 'chat' ? (
               <div className="api-connection-compact">
                 <ApiSlotEditor
@@ -2849,8 +2897,9 @@ const Settings: React.FC = () => {
                   当前使用独立模型的角色为：{characters.filter(c => c.dialogueApi).map(c => c.name).join('、') || '暂无'}
                 </p>
               </div>
-            ) : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
-              <div className="api-connection-compact">
+            ) : apiTab === 'video' ? <div data-companion-video><CompanionVideoSettings key={videoFocus} initialProvider={videoFocus} api={apiConfig}
+              saveVideoApi={config => updateApiConfig(videoProfilePatch(apiConfig, config))}/></div> : apiTab === 'logs' ? <ApiCallLogModal embedded isOpen onClose={() => setApiTab('chat')} /> : (
+              <div data-vision-settings className="api-connection-compact">
                 <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -2924,6 +2973,10 @@ const Settings: React.FC = () => {
         {/* 语音与写歌 — 非 LLM 类 API，不会跟随预设切换 */}
         {(!entry || section === 'audio') && <SettingsSection
             title="语音与写歌"
+            onServiceFocus={(_, provider) => {
+                setVoiceTab('voice');
+                setVoiceFocus({ provider: provider === 'minimax' || provider === 'fishaudio' || provider === 'elevenlabs' ? provider : undefined });
+            }}
             icon={
                 <div className="p-2 bg-amber-100/50 rounded-xl text-amber-600">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
@@ -2940,7 +2993,7 @@ const Settings: React.FC = () => {
                 tabs={[{ id: 'voice', label: '语音' }, { id: 'song', label: '写歌' }]}>
             <div className="space-y-4">
                 {voiceTab === 'voice' ? <>
-                <VoiceProviderCards selected={localTtsProvider} onSelect={selectTtsProvider} panels={{
+                <div data-role-voice/><VoiceProviderCards requested={voiceFocus} selected={localTtsProvider} onSelect={selectTtsProvider} panels={{
                     fishaudio: (
                         <div className="group">
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">鱼声 Fish Audio Key</label>
@@ -2997,7 +3050,7 @@ const Settings: React.FC = () => {
                             <div className="group">
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">MiniMax Key (可选)</label>
                                 <ApiSecretInput name="minimax-api-secret" value={localMiniMaxKey} onApply={next => { setLocalMiniMaxKey(next); commitOtherApisNow({ minimaxApiKey: next }); }} placeholder="MiniMax API Secret（可留空）" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono font-normal focus:bg-white transition-all" />
-                                <p className="text-[11px] text-slate-400 mt-1 pl-1">电话 / 音色查询优先使用这个 Key，留空时仅在主对话地址也是 MiniMax 官方域名时复用主 Key。</p>
+                                <p className="text-[11px] text-slate-400 mt-1 pl-1">填一次，MiniMax 听写、角色语音和同地区的同行官方视频接口都可使用。视频填了专用 Key 时优先用专用 Key。</p>
                             </div>
 
                             <div className="group">
@@ -3020,7 +3073,7 @@ const Settings: React.FC = () => {
                                 className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all"
                             />
                             <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                                在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">ElevenLabs API Keys</a> 创建。角色音色在「角色 → 语音」填写 Voice ID；网页端合成会通过项目代理转发，不写入服务端存储。
+                                在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold">ElevenLabs API Keys</a> 创建。听写和角色语音共用此 Key，同时使用时请授权语音转文字和文字转语音。角色音色在「角色 → 语音」填写 Voice ID。网页端合成经项目代理转发，不写入服务端存储。
                             </p>
 
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3 mb-1.5 block pl-1">ElevenLabs 模型</label>
@@ -3082,11 +3135,20 @@ const Settings: React.FC = () => {
                 }} />
 
                 {/* 通话语音转文字（你开口说话 → 转文字）三选一 —— 可与角色发声平台自由搭配，填了 Key 才能选对应平台 */}
-                <div data-stt-settings className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
+                <div className="group rounded-2xl border border-slate-200/70 bg-slate-50/60 p-3">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5 block">语音转文字 · 通话麦克风</label>
                     <p className="text-[11px] text-slate-400 mb-2.5">
                         先在上方对应平台的「配置」里填好 Key，再点选下方的识别平台。通话麦克风和角色发声可以各用一家。
                     </p>
+                    <div data-stt-settings/><div data-doubao-stt className="mb-3">
+                        <DoubaoSpeechSettings form={doubaoSpeech} save={config => {
+                            const provider = config.apiKey ? 'doubao' : localSttProvider === 'doubao' ? 'browser' : localSttProvider;
+                            setLocalSttProvider(provider);
+                            commitOtherApisNow({ companionStt: config, sttProvider: provider });
+                            doubaoSpeech.reset();
+                            addToast(config.apiKey ? '已保存，电话和同行均使用豆包识别' : '已移除豆包语音 Key', 'success');
+                        }}/>
+                    </div>
                     <div className="space-y-2">
                         {STT_PROVIDER_OPTIONS.map((opt) => {
                             const configured = isSttProviderConfigured(opt.id, draftSttLookupConfig);
@@ -3277,6 +3339,12 @@ const Settings: React.FC = () => {
         </SettingsSection>}
 
         {!floating && <>
+        <button type="button" className="amsg-settings-entry" onClick={() => openUsage('设置')}>
+            <span className="amsg-entry-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" /></svg></span>
+            <span className="min-w-0 flex-1 text-left text-sm font-semibold text-slate-600 tracking-wider">使用情况</span>
+            <svg className="amsg-entry-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
+        </button>
+
         <ActiveMsgSettingsEntry onOpen={openAmsgPage} connected={Boolean(amsgGlobalConfig?.initializedAt && amsgGlobalConfig.workerUrl?.trim())} enabled={amsgGlobalConfig?.workerUrl?.trim() ? isAmsg2GloballyEnabled(amsgGlobalConfig) : undefined} cronPaused={amsgCloudCronPaused} toggling={amsgGlobalToggling} onToggle={next => void handleToggleAmsg2Global(next)} />
 
         {/* 自定义网络代理 — 刻意低调的高级入口。默认折叠，不主动指引基本发现不了。
@@ -3706,6 +3774,13 @@ const Settings: React.FC = () => {
               {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={recordBackupOnce} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>
+
+      {/* 使用情况：浮窗模式下也挂在这里，从「备份与恢复」的存储用量一行打开时盖住浮窗内容 */}
+      <SettingsDetailPage isOpen={showUsage} title="使用情况" onClose={() => setShowUsage(false)}>
+          <React.Suspense fallback={<UsageLoading text="正在打开" />}>
+              <UsageStatsPage initialTab={usageTab} onManageFonts={manageFonts} />
+          </React.Suspense>
+      </SettingsDetailPage>
 
       {/* 实时感知全屏设置 */}
       <SettingsDetailPage className="realtime-design" sectionLabel="实时感知"

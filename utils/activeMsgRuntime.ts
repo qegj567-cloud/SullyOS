@@ -762,7 +762,7 @@ const processInboxMessageWithPostProcessing = async (
       // SAR 临时模块那几个回程载具键（快照 / 这一段的外显 / USER_SURFACE 原文）剔掉：
       // 外显由下面的 sarModuleSurface 按气泡对齐后写成 metadata.sarModuleSurface，
       // 快照在销账时一次性收尾，都不该永久挂在每个气泡上。
-      ...stripAmsgSarTransportKeys(message.metadata),
+      ...chatDeliveryMetadata(message.metadata),
     },
     xhsCaches: pushXhsCaches,
     lastXhsNotesRef: pushLastXhsNotesRef,
@@ -1020,6 +1020,13 @@ async function applyRemoteTaskMutations(message: ActiveMsg2InboxMessage): Promis
   } catch (e) {
     console.warn('[ActiveMsg] apply remote task mutations failed', charId, e);
   }
+}
+
+// A sealed letter travels in the directive for execution. Do not persist that transport payload on visible chat bubbles.
+function chatDeliveryMetadata(metadata: ActiveMsg2InboxMessage['metadata']) {
+  const next = stripAmsgSarTransportKeys(metadata);
+  if (Array.isArray(next.directives)) next.directives = next.directives.filter((d: any) => d?.type !== 'contract');
+  return next;
 }
 
 /** 把 worker 推给的 directives 从 inbox message metadata 里挖出来; 没有就空数组. */
@@ -1866,7 +1873,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
                 receivedAt: message.receivedAt,
               },
               // 同主路径：SAR 回程载具键不进气泡；这一段的角色外显原稿整段挂上。
-              ...stripAmsgSarTransportKeys(message.metadata),
+              ...chatDeliveryMetadata(message.metadata),
               ...(() => {
                 const sarSurface = readAmsgSarSurface(message.metadata);
                 return sarSurface ? { sarModuleSurface: sarSurface } : {};

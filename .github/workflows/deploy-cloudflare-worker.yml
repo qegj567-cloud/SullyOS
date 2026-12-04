@@ -27,15 +27,15 @@ jobs:
 
     steps:
       - name: Checkout master
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -45,13 +45,15 @@ jobs:
 
       - name: Verify assets-first configuration
         run: >-
-          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8'));
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''));
           if(c.main!=='worker/static-site-not-found.ts'||c.assets?.binding||c.assets?.run_worker_first||fs.existsSync('worker/site/index.ts'))
           throw new Error('Real files must be served directly; only missing paths may invoke the 404 worker');
           if(c.assets?.not_found_handling!=='none')
           throw new Error('Missing scripts must return 404, never an immutable HTML fallback')"
 
       - name: Build site
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm run build
 
       - name: Verify build asset retention
@@ -61,7 +63,7 @@ jobs:
       # Merge only after the current SW manifest has been generated.
       - name: Restore previous build assets
         id: retained-assets
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .cache/retained-build-assets
           key: site-assets-cloudflare-v1-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -74,7 +76,7 @@ jobs:
         run: npx --yes wrangler@4.122.0 deploy
 
       - name: Save deployed build assets
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .cache/retained-build-assets
           key: ${{ steps.retained-assets.outputs.cache-primary-key }}

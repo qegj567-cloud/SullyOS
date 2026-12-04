@@ -91,6 +91,7 @@ describe('云端清单显示边界', () => {
     expect(cloudResourceIdentity(resource('r2', { type: 'character', id: 'gone' }), []))
       .toEqual({ name: '未命名角色', detail: 'gone', local: false });
     expect(cloudResourceIdentity(resource('unknown'), [])).toEqual({ name: '归属未知', detail: 'unknown', local: false });
+    expect(cloudResourceIdentity({ ...resource('img'), kind: 'chat-blob' }, [])).toEqual({ name: '聊天图片', detail: 'img', local: false });
   });
 
   it('翻页保留已读取记录，以资源 ID 去重，不按同名角色合并', () => {

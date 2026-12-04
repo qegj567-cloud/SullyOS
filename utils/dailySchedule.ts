@@ -1,4 +1,5 @@
 import { CharacterProfile, DailySchedule } from '../types';
+import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { DB } from './db';
 import { getLocalDateKey } from './localDate';
 import { nowInTimeZone, resolveCharTimeZone } from './timezone';
@@ -10,7 +11,7 @@ import { nowInTimeZone, resolveCharTimeZone } from './timezone';
  * key is absent, a legacy record is reused only when its generatedAt belongs to
  * today in the requested timezone. Historical records are deliberately untouched.
  */
-export async function getLocalDailySchedule(
+async function readGeneratedSchedule(
     charId: string,
     at: Date = new Date(),
     timeZone?: string,
@@ -53,6 +54,15 @@ export async function getLocalDailySchedule(
         return migrated;
     }
     return null;
+}
+
+export async function getLocalDailySchedule(charId: string, at: Date = new Date(), timeZone?: string): Promise<DailySchedule | null> {
+    const day = getLocalDateKey(nowInTimeZone(timeZone, at));
+    const [base, records] = await Promise.all([readGeneratedSchedule(charId, at, timeZone), DB.getContractRecords(charId)]);
+    const fixed = contractSlotsForDay(records, charId, day, timeZone);
+    if (!base && !fixed.length) return null;
+    // 即使还没调过模型，已确认的约定也能查看。generatedAt=0 的投影不冒充已经生成的整日作息。
+    return overlayContractSlots(base || { id: `${charId}_${day}`, charId, date: day, slots: [], generatedAt: 0 }, fixed);
 }
 
 /** 按角色自己的日历日读取日程；未开启自定义时区时保持原本的手机时间行为。 */
