@@ -34,7 +34,7 @@
 
 Live2D 的处理依据是 Live2D Proprietary Software License Agreement 第 5 条：Redistributable Code 可以随作品分发给最终用户，但须原样分发，且不得置于要求公开源码的许可之下。所以它能进安装包，不能进仓库；用户协议里要有一句不得提取、再分发该组件（5.2.2）。
 
-AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制模板组件都是不可执行的内容（卡片和模板组件的 iframe 不带 `allow-scripts`，作品与装扮只有样式和数据），不在此限。模板组件的沙盒为什么永远不开脚本权限，见 [`launcher-widgets.md`](./launcher-widgets.md) 的「安全模型」。
+AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制模板组件都是不可执行的内容（卡片和模板组件的 iframe 不带 `allow-scripts`，作品与装扮只有样式和数据），不在此限。协同工作里唯一带代码的作品是「App 制作」：这个制作器在 iOS 包里不出现，备份恢复来的这类作品只能看静态预览、装不了。模板组件的沙盒为什么永远不开脚本权限，见 [`launcher-widgets.md`](./launcher-widgets.md) 的「安全模型」。
 
 ## iOS 包不带的功能
 
