@@ -2,7 +2,7 @@
 // 包里的名字、作者、描述、图标都不可信：只当纯文本显示，图标只进 <img src>。
 // 这一期安装来源只有文件导入，一律算未经审核。
 import React, { useEffect, useRef, useState } from 'react';
-import { CaretLeft, CaretRight, CircleNotch, DownloadSimple } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, CircleNotch, DownloadSimple, PencilSimple } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -43,16 +43,24 @@ const UnreviewedBadge = () => (
   <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
 );
 
-/** 名字、作者、版本，安装页和详情页的头部。 */
-const AppHeading: React.FC<{ name: string; icon: string; author: string; version: string; unreviewed: boolean; children?: React.ReactNode }> = ({ name, icon, author, version, unreviewed, children }) => (
+/** 名字、作者、版本，安装页和详情页的头部。详情页传 onIconClick：点图标就是换图标；note 放在作者那行下面。 */
+const AppHeading: React.FC<{ name: string; icon: string; author: string; version: string; unreviewed: boolean; onIconClick?: () => void; note?: React.ReactNode; children?: React.ReactNode }> = ({ name, icon, author, version, unreviewed, onIconClick, note, children }) => (
   <div className={`${card} flex items-center gap-3`}>
-    <CustomAppIcon name={name} icon={icon} className="w-14 h-14 rounded-2xl text-2xl" />
+    {onIconClick ? (
+      <button onClick={onIconClick} aria-label="更换图标" className="relative shrink-0 active:scale-95 transition-transform">
+        <CustomAppIcon name={name} icon={icon} className="w-14 h-14 rounded-2xl text-2xl" />
+        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-500 shadow-sm">
+          <PencilSimple size={11} weight="bold" />
+        </span>
+      </button>
+    ) : <CustomAppIcon name={name} icon={icon} className="w-14 h-14 rounded-2xl text-2xl" />}
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
         {unreviewed && <UnreviewedBadge />}
       </div>
       <p className="mt-0.5 truncate text-xs text-slate-500">{author} · v{version}</p>
+      {note}
     </div>
     {children}
   </div>
@@ -162,7 +170,17 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-      <AppHeading name={app.name} icon={app.icon} author={app.author} version={app.version} unreviewed={app.source === 'file'}>
+      <AppHeading
+        name={app.name}
+        icon={app.icon}
+        author={app.author}
+        version={app.version}
+        unreviewed={app.source === 'file'}
+        onIconClick={() => iconInputRef.current?.click()}
+        note={app.iconCustomized && (
+          <button onClick={() => void resetIcon()} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">恢复原图标</button>
+        )}
+      >
         <button
           onClick={() => openCustomApp(app.id)}
           disabled={app.disabled}
@@ -173,14 +191,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       </AppHeading>
       <Description text={app.description} />
 
-      <section className={`${card} flex items-center justify-between gap-3`}>
-        <span className="text-sm text-slate-700">图标</span>
-        <div className="flex items-center gap-4 text-sm font-bold">
-          {app.iconCustomized && <button onClick={() => void resetIcon()} className="text-slate-400 active:opacity-60">恢复原图标</button>}
-          <button onClick={() => iconInputRef.current?.click()} className="text-slate-800 active:opacity-60">换一张</button>
-        </div>
-        <input ref={iconInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickIcon(event.target.files?.[0])} />
-      </section>
+      <input ref={iconInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickIcon(event.target.files?.[0])} />
 
       <section className={card}>
         <h2 className={sectionTitle}>存储</h2>
