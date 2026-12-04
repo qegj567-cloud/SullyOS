@@ -1,4 +1,4 @@
-import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DecisionApiConfig, DialogueApiConfig, VisionApiConfig } from '../types';
+import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DecisionApiConfig, DecisionUse, DialogueApiConfig, VisionApiConfig } from '../types';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 
 // Clipboard contents can carry zero-width characters that String.trim() does not
@@ -79,12 +79,28 @@ function normalizeVideo(video: CompanionVideoApiConfig): CompanionVideoApiConfig
 }
 
 // 导入的旧备份或手改的存档里格式认不出时，退回第一种格式；Key 和地址只清掉首尾不可见字符。
-const normalizeDecision = (decision: DecisionApiConfig): DecisionApiConfig => ({
-  format: decision.format === 'openrouter' ? 'openrouter' : 'gemini',
-  apiKey: normalizeApiCredential(decision.apiKey),
-  baseUrl: normalizeApiBaseUrl(decision.baseUrl),
-  model: normalizeApiModel(decision.model),
-});
+// 这份文件会打进 Worker，不能引用带浏览器依赖的 decisionApi.ts，所以用途白名单在这里另列一份；
+// 和 DECISION_USE_DEFAULTS 的键一致由 apiConfigNormalize.test.ts 钉住。
+export const DECISION_USE_KEYS: readonly DecisionUse[] = ['study', 'smartContext', 'memoryLinks'];
+
+const normalizeDecisionUses = (uses: unknown): DecisionApiConfig['uses'] => {
+  if (!uses || typeof uses !== 'object') return undefined;
+  const kept = Object.fromEntries(DECISION_USE_KEYS
+    .filter(key => typeof (uses as Record<string, unknown>)[key] === 'boolean')
+    .map(key => [key, (uses as Record<string, boolean>)[key]]));
+  return Object.keys(kept).length ? kept : undefined;
+};
+
+const normalizeDecision = (decision: DecisionApiConfig): DecisionApiConfig => {
+  const uses = normalizeDecisionUses(decision.uses);
+  return {
+    format: decision.format === 'openrouter' ? 'openrouter' : 'gemini',
+    apiKey: normalizeApiCredential(decision.apiKey),
+    baseUrl: normalizeApiBaseUrl(decision.baseUrl),
+    model: normalizeApiModel(decision.model),
+    ...(uses ? { uses } : {}),
+  };
+};
 
 export function normalizeApiConfig(config: APIConfig): APIConfig {
   const visionApi = config.visionApi;

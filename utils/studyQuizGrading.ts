@@ -1,5 +1,5 @@
 import type { APIConfig, QuizQuestion } from '../types';
-import { askDecisions, isDecisionApiReady, type DecisionQuestion, type DecisionSettled } from './decisionApi';
+import { askDecisions, isDecisionApiReady, isDecisionUseEnabled, type DecisionQuestion, type DecisionSettled } from './decisionApi';
 import { trackFillBlankReview } from './decisionAnalytics';
 
 // shortcut: 阈值没有用真实答题数据校准（只试过八道题：同义答案 0.945–0.953，错答与夹带指令的答案 ≤0.029，
@@ -29,8 +29,8 @@ export async function gradeQuizQuestions(
         q.type === 'fill_blank' && !q.isCorrect && q.userAnswer.trim() ? [{ key: `q${index + 1}`, question: q }] : []
     ));
     if (!pending.length) return graded;
-    // 没配的人也报一条：既是对照组，也是配了能受益的那部分交卷。
-    if (!isDecisionApiReady(api.decisionApi)) {
+    // 没配的人也报一条：既是对照组，也是配了能受益的那部分交卷。用途关着同样算「没经决策模型复核」。
+    if (!isDecisionApiReady(api.decisionApi) || !isDecisionUseEnabled(api.decisionApi, 'study')) {
         trackFillBlankReview({ result: '没配' });
         return graded;
     }
@@ -44,7 +44,7 @@ export async function gradeQuizQuestions(
     }]));
     // 写成断言：回调里的赋值 TS 看不到，直接声明会被收窄成 undefined。
     let settled = undefined as DecisionSettled | undefined;
-    const answers = await askDecisions(input, decisionQuestions, { api, onSettled: outcome => { settled = outcome; } });
+    const answers = await askDecisions(input, decisionQuestions, { api, use: 'study', onSettled: outcome => { settled = outcome; } });
     // 没回调 = 请求没发出去（演示模式），不报。
     if (!settled) return graded;
     const answered = answers ? pending.filter(({ key }) => answers[key]?.type === 'yesno') : [];

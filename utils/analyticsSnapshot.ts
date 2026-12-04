@@ -34,7 +34,8 @@ import { readFishingMarketState } from './vrWorld/fishingMarket';
  * 这条硬约束。想知道大家在用什么模型是真的，但收不了。
  */
 
-import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
+import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, DecisionApiConfig, UserProfile, OSTheme, RealtimeConfig } from '../types';
+import { isDecisionUseEnabled } from './decisionApi';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
 import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
 import { countYearReviewRows, type YearReviewCounts } from './usageStats';
@@ -566,6 +567,26 @@ function appLockStage(characters: CharacterProfile[]): string {
     return enabled.some(c => c.appLockProactive === true) ? '可主动上锁' : '仅应要求';
 }
 
+/**
+ * 决策模型这一格：没填 Key 报「没配」，填了按三个用途开没开报一个写死的组合。
+ * 快照不能再加宽，所以用途和配没配压成一格（参照主动消息三项压成一格的做法）。
+ */
+export function decisionModelUses(config: DecisionApiConfig | undefined): string {
+    if (!config?.apiKey?.trim()) return '没配';
+    const study = isDecisionUseEnabled(config, 'study');
+    const context = isDecisionUseEnabled(config, 'smartContext');
+    const links = isDecisionUseEnabled(config, 'memoryLinks');
+    if (study && context && links) return '自习室+语境+关联';
+    if (study && context) return '自习室+语境';
+    if (study && links) return '自习室+关联';
+    if (context && links) return '语境+关联';
+    if (study) return '自习室';
+    if (context) return '语境';
+    if (links) return '关联';
+    return '全关';
+}
+
+
 export function collectFeatureFlags(src: FeatureSources): Record<string, string> {
     const rt = src.realtimeConfig;
     const mcpServers = loadMcpServers();
@@ -656,8 +677,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         API线路预设数: bucketFewCount(src.apiPresetCount),
         自习室独立线路: hasLocalJsonConfig('study_api_config') ? '配了' : '没配',
         彼方独立线路: src.vrIndependentApi ? '配了' : '没配',
-        // 只看 Key 填没填；格式、地址、模型都不报。
-        决策模型: src.apiConfig.decisionApi?.apiKey?.trim() ? '配了' : '没配',
+        // 只看 Key 填没填和三个用途开没开，压成一格；格式、地址、模型都不报。
+        决策模型: decisionModelUses(src.apiConfig.decisionApi),
 
         // ── 主动消息 2.0 ──
         // 四态（见 amsg2Stage）衡量配置漏斗走到哪一关，不随总开关临时暂停退回：三关里卡在哪一关，要修的引导完全不是一回事。

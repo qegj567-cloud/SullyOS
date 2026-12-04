@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
 import { useOS } from '../../context/OSContext';
-import type { DecisionApiConfig } from '../../types';
+import type { DecisionApiConfig, DecisionUse } from '../../types';
+import Switch from '../os/Switch';
 import { ApiInput, ApiSecretInput } from './ApiInput';
 import { normalizeApiBaseUrl, normalizeApiModel } from '../../utils/apiConfigNormalize';
-import { DECISION_FORMATS, DecisionApiError, testDecisionApi } from '../../utils/decisionApi';
+import { DECISION_FORMATS, DecisionApiError, isDecisionUseEnabled, testDecisionApi } from '../../utils/decisionApi';
+import { trackDecisionUseToggle } from '../../utils/decisionAnalytics';
 import { classifyApiTestError, trackApiConnectionTest, trackApiSlotCommit } from '../../utils/apiSlotAnalytics';
 
 // 决策接口和对话接口形态不同，对话预设套过来也打不通，所以用专用小表单，不接 ApiSlotEditor 的预设联动。
 const FORMAT_LABELS: Record<DecisionApiConfig['format'], string> = { gemini: 'Gemini', openrouter: 'OpenRouter' };
 const EMPTY: DecisionApiConfig = { format: 'gemini', apiKey: '', baseUrl: '', model: '' };
+// 说明只写发出去的是什么：这是用户决定开不开时要知道的。
+const USE_ROWS: { use: DecisionUse; label: string; sends: string }[] = [
+    { use: 'study', label: '自习室填空题', sends: '发送题目与作答' },
+    { use: 'smartContext', label: '聊天智能语境', sends: '发送最近几轮对话' },
+    { use: 'memoryLinks', label: '记忆关联', sends: '发送记忆片段' },
+];
 const labelClass = 'text-[10px] font-bold text-slate-400 tracking-widest mb-1.5 block pl-1';
 const fieldClass = 'w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all';
 
@@ -64,6 +72,22 @@ export default function DecisionModelSettings() {
 
     return (
         <div className="space-y-3">
+            <div className="rounded-xl border border-slate-200/60 bg-white/50 divide-y divide-slate-100">
+                {USE_ROWS.map(({ use, label, sends }) => (
+                    <div key={use} className="flex items-center gap-3 px-4 py-2.5">
+                        <div className="min-w-0 flex-1">
+                            <div className={`text-sm font-semibold ${saved.apiKey.trim() ? 'text-slate-700' : 'text-slate-400'}`}>{label}</div>
+                            <p className="text-[10px] text-slate-400 mt-0.5">{sends}</p>
+                        </div>
+                        <Switch size="sm" aria-label={label} disabled={!saved.apiKey.trim()}
+                            checked={isDecisionUseEnabled(saved, use)}
+                            onChange={next => {
+                                save({ uses: { ...saved.uses, [use]: next } });
+                                trackDecisionUseToggle(use, next);
+                            }} />
+                    </div>
+                ))}
+            </div>
             <div>
                 <span className={labelClass}>格式</span>
                 <div className="flex bg-white/50 border border-slate-200/60 rounded-xl p-1 gap-1">

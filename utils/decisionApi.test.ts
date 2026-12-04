@@ -4,7 +4,8 @@ vi.mock('./amsgStateSync', () => ({ syncAmsgLlmCredentials: vi.fn() }));
 
 import type { APIConfig, DecisionApiConfig } from '../types';
 import { DEMO_MODEL_BASE } from './demoModel';
-import { askDecisions, buildDecisionRequest, DecisionApiError, parseDecisionAnswer, requestDecisions, type DecisionQuestion } from './decisionApi';
+import { askDecisions, buildDecisionRequest, canAskDecisions, DECISION_USE_DEFAULTS, DecisionApiError, isDecisionUseEnabled, parseDecisionAnswer, requestDecisions, type DecisionQuestion } from './decisionApi';
+import { DECISION_USE_KEYS, normalizeApiConfig } from './apiConfigNormalize';
 
 const gemini: DecisionApiConfig = { format: 'gemini', apiKey: 'test-key', baseUrl: '', model: '' };
 const openrouter: DecisionApiConfig = { format: 'openrouter', apiKey: 'test-key', baseUrl: '', model: '' };
@@ -102,32 +103,32 @@ describe('askDecisions 整次回退与按题回退', () => {
             plain: { type: 'refusal' },
             topic: { type: 'noul', noul: 0.5 },
         } }));
-        const answers = await askDecisions('输入', questions, { api: api(gemini) });
+        const answers = await askDecisions('输入', questions, { use: 'study', api: api(gemini) });
         expect(answers).toEqual({ same: { type: 'yesno', probability: 0.95, confidence: 0.95 } });
     });
 
     it('没配置或只有空 Key：不发请求，返回 null', async () => {
         const fetchSpy = mockFetch(async () => jsonResponse({ answers: {} }));
-        expect(await askDecisions('输入', questions, { api: api() })).toBeNull();
-        expect(await askDecisions('输入', questions, { api: api({ ...gemini, apiKey: '  ' }) })).toBeNull();
+        expect(await askDecisions('输入', questions, { use: 'study', api: api() })).toBeNull();
+        expect(await askDecisions('输入', questions, { use: 'study', api: api({ ...gemini, apiKey: '  ' }) })).toBeNull();
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('演示模式：不发请求，返回 null', async () => {
         const fetchSpy = mockFetch(async () => jsonResponse({ answers: {} }));
-        expect(await askDecisions('输入', questions, { api: { baseUrl: DEMO_MODEL_BASE, decisionApi: gemini } })).toBeNull();
+        expect(await askDecisions('输入', questions, { use: 'study', api: { baseUrl: DEMO_MODEL_BASE, decisionApi: gemini } })).toBeNull();
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('fetch 抛错、HTTP 400 安全拦截、响应没有答案表：返回 null 不抛', async () => {
         mockFetch(async () => { throw new TypeError('Failed to fetch'); });
-        await expect(askDecisions('输入', questions, { api: api(gemini) })).resolves.toBeNull();
+        await expect(askDecisions('输入', questions, { use: 'study', api: api(gemini) })).resolves.toBeNull();
         mockFetch(async () => jsonResponse({ error: { code: 'safety', message: 'Input blocked' } }, 400));
-        await expect(askDecisions('输入', questions, { api: api(gemini) })).resolves.toBeNull();
+        await expect(askDecisions('输入', questions, { use: 'study', api: api(gemini) })).resolves.toBeNull();
         mockFetch(async () => jsonResponse({ usage: { total_tokens: 1 } }));
-        await expect(askDecisions('输入', questions, { api: api(openrouter) })).resolves.toBeNull();
+        await expect(askDecisions('输入', questions, { use: 'study', api: api(openrouter) })).resolves.toBeNull();
         mockFetch(async () => new Response('<html>bad gateway</html>', { status: 200 }));
-        await expect(askDecisions('输入', questions, { api: api(gemini) })).resolves.toBeNull();
+        await expect(askDecisions('输入', questions, { use: 'study', api: api(gemini) })).resolves.toBeNull();
     });
 
     it('超时：到点中止请求并返回 null', async () => {
@@ -135,7 +136,7 @@ describe('askDecisions 整次回退与按题回退', () => {
         mockFetch((_url, init) => new Promise((_resolve, reject) => {
             init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
         }));
-        const pending = askDecisions('输入', questions, { api: api(gemini), timeoutMs: 500 });
+        const pending = askDecisions('输入', questions, { use: 'study', api: api(gemini), timeoutMs: 500 });
         await vi.advanceTimersByTimeAsync(500);
         await expect(pending).resolves.toBeNull();
     });
@@ -162,5 +163,42 @@ describe('requestDecisions 给测试连接的报错', () => {
         const aborted = requestDecisions(gemini, '输入', questions, { signal: controller.signal }).catch(e => e);
         controller.abort();
         expect(await aborted).toMatchObject({ timedOut: false });
+    });
+});
+
+describe('用途开关', () => {
+    const base = { format: 'gemini' as const, apiKey: 'test-key', baseUrl: '', model: '' };
+
+    it('没有 uses 字段的旧配置：三项全开', () => {
+        expect(['study', 'smartContext', 'memoryLinks'].map(use => isDecisionUseEnabled(base, use as never))).toEqual([true, true, true]);
+        expect(isDecisionUseEnabled({ ...base, uses: { study: false, memoryLinks: true } }, 'study')).toBe(false);
+        expect(isDecisionUseEnabled({ ...base, uses: { study: false, memoryLinks: true } }, 'memoryLinks')).toBe(true);
+    });
+
+    it('用途关着时 askDecisions 不发请求、不回调，测试连接不受影响', async () => {
+        const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ answers: { probe: { type: 'noul', noul: 0.9 } } }), { status: 200 }));
+        vi.stubGlobal('fetch', fetchSpy);
+        const onSettled = vi.fn();
+        const api = { baseUrl: 'https://chat.example.invalid/v1', decisionApi: { ...base, uses: { study: false, smartContext: false } } };
+        expect(canAskDecisions(api, 'study')).toBe(false);
+        expect(await askDecisions('输入', { q: { type: 'yesno', prompt: '？' } }, { api, use: 'study', onSettled })).toBeNull();
+        expect(await askDecisions('输入', { q: { type: 'yesno', prompt: '？' } }, { api, use: 'smartContext', onSettled })).toBeNull();
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(onSettled).not.toHaveBeenCalled();
+        const { testDecisionApi } = await import('./decisionApi');
+        await testDecisionApi(api.decisionApi);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        vi.unstubAllGlobals();
+    });
+
+    it('规范化只留白名单里的用途键和布尔值；白名单与默认表的键一致', () => {
+        const normalized = normalizeApiConfig({
+            baseUrl: '', apiKey: '', model: '',
+            decisionApi: { ...base, uses: { study: false, smartContext: 'yes', evil: true, memoryLinks: true } as never },
+        });
+        expect(normalized.decisionApi?.uses).toEqual({ study: false, memoryLinks: true });
+        expect(normalizeApiConfig({ baseUrl: '', apiKey: '', model: '', decisionApi: { ...base, uses: { evil: true } as never } }).decisionApi)
+            .not.toHaveProperty('uses');
+        expect([...DECISION_USE_KEYS].sort()).toEqual(Object.keys(DECISION_USE_DEFAULTS).sort());
     });
 });

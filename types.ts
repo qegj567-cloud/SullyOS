@@ -412,11 +412,16 @@ export interface VisionApiConfig {
 }
 
 /** 决策模型：只回答封闭题、返回带概率的答案，见 docs/decision-model.md。地址和模型留空用该格式的默认值。 */
+/** 决策模型的用途；各自的默认开关见 utils/decisionApi.ts 的 DECISION_USE_DEFAULTS。 */
+export type DecisionUse = 'study' | 'smartContext' | 'memoryLinks';
+
 export interface DecisionApiConfig {
   format: 'gemini' | 'openrouter';
   apiKey: string;
   baseUrl: string;
   model: string;
+  /** 用户按用途点过的开关；没点过的用途取默认表。 */
+  uses?: Partial<Record<DecisionUse, boolean>>;
 }
 
 /** A complete dialogue endpoint, separate from TTS/vision configuration. */

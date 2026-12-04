@@ -42,7 +42,7 @@
 | **API 配置交互设计** | [`docs/api-settings-design.md`](./docs/api-settings-design.md) | 修改预设、对话／识图表单或调用记录前必读；预设默认跟随更新，不新增引用同步概念 |
 | **角色默认对话 API** | [`docs/character-api.md`](./docs/character-api.md) | 改角色独立 API、API 预设分组或对话模型路由前必读；App 优先，单角色回复才使用角色默认，凭据整套选择 |
 | **全站 API 槽位、预设引用与自动保存** | [`docs/api-slots.md`](./docs/api-slots.md) | 改任何 API 配置面板、预设增删改、副 API 回退或流式升级前必读；统一复用 `ApiSlotEditor`，预设按 `presetId` 引用联动并保留内联快照兼容双通道，自动保存仅在完整合法或全空时提交 |
-| **决策模型 · 封闭题判断** | [`docs/decision-model.md`](./docs/decision-model.md) | 改决策模型设置、`utils/decisionApi.ts`、加新厂商格式或新接入点前必读；可选增强，整次失败返回 null、缺题按题回退，调用方一律落回原规则；不回退主对话 API，演示模式不发；目前只接自习室填空题 |
+| **决策模型 · 封闭题判断** | [`docs/decision-model.md`](./docs/decision-model.md) | 改决策模型设置、`utils/decisionApi.ts`、加新厂商格式或新接入点前必读；可选增强，整次失败返回 null、缺题按题回退，调用方一律落回原规则；不回退主对话 API，演示模式不发；每种用途各有开关，目前接了自习室填空题、聊天智能语境和记忆关联，文末列了还没接的候选和评估过不接的位置 |
 | **Anthropic 原生接口 / Prompt Caching** | [`docs/anthropic-messages.md`](./docs/anthropic-messages.md) | 改 Messages 转换、SSE、缓存或 amsg 原生模型调用前必读；原生端点随整套凭据保存，不新增代理，旧 Worker 先更新并验证能力 |
 | **私聊可见范围 / 模型上下文顺序** | [`docs/chat-message-visibility.md`](./docs/chat-message-visibility.md) | 改私聊取数、来源过滤、上下文排序或「接着说」续写前必读；界面按 id、模型按时间戳，时间戳偏晚的旧记录要挪回原轮次，家园记录除外 |
 | **心象 / 思考摘要与正文分离** | [`docs/thinking-response.md`](./docs/thinking-response.md) | 改 thinking 解析、心象显示或排查思考漏进气泡前必读；只按明确字段和标签分流，不凭语言猜测，空正文不得用思考补齐 |
