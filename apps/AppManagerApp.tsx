@@ -1,6 +1,6 @@
 // 应用管理：安装和管理自定义 App 的唯一入口。设计见 docs/custom-apps.md「应用管理」。
 // 包里的名字、作者、描述、图标都不可信：只当纯文本显示，图标只进 <img src>。
-// 这一期安装来源只有文件导入，一律算未经审核。
+// 这一期安装来源只有文件导入和协同工作做的 App，一律算未经审核。
 import React, { useEffect, useRef, useState } from 'react';
 import { CaretLeft, CaretRight, CircleNotch, DownloadSimple, PencilSimple } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
@@ -21,7 +21,7 @@ import {
   type CustomAppSummary,
 } from '../utils/customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
-import { trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppUninstalled } from '../utils/customAppAnalytics';
+import { trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppUninstalled, type CustomAppImportOrigin } from '../utils/customAppAnalytics';
 import { processImage } from '../utils/file';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
@@ -33,7 +33,7 @@ import CustomAppGrants from '../components/customApps/CustomAppGrants';
 const MB = 1024 * 1024;
 const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
 
-type Page = { kind: 'list' } | { kind: 'install'; pkg: CustomAppPackage } | { kind: 'detail'; id: string };
+type Page = { kind: 'list' } | { kind: 'install'; pkg: CustomAppPackage; origin: CustomAppImportOrigin } | { kind: 'detail'; id: string };
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
 const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
@@ -82,7 +82,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
           </p>
         )}
         <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed />
-        <p className="px-1 text-xs text-slate-500">这个包来自文件，没有经过审核。</p>
+        <p className="px-1 text-xs text-slate-500">这个 App 没有经过审核。</p>
         <Description text={manifest.description} />
         <section className={card}>
           <h2 className={sectionTitle}>它会用到</h2>
@@ -248,16 +248,20 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 };
 
 const AppManagerApp: React.FC = () => {
-  const { closeApp, addToast, appManagerFocusId, consumeAppManagerFocus } = useOS();
+  const { closeApp, addToast, appManagerFocusId, appManagerInstallPackage, consumeAppManagerFocus } = useOS();
   const { apps, loaded } = useInstalledCustomApps();
-  // 从运行页菜单跳过来时直接停在那个 App 的详情页
-  const [page, setPage] = useState<Page>(() => appManagerFocusId ? { kind: 'detail', id: appManagerFocusId } : { kind: 'list' });
+  // 从协同工作带着包过来时直接进安装页；从运行页菜单跳过来时直接停在那个 App 的详情页
+  const [page, setPage] = useState<Page>(() => appManagerInstallPackage ? { kind: 'install', pkg: appManagerInstallPackage, origin: 'maker' }
+    : appManagerFocusId ? { kind: 'detail', id: appManagerFocusId } : { kind: 'list' });
   const [source, setSource] = useState<InstalledCustomApp | null>(null);
   const [importing, setImporting] = useState(false);
   const [installing, setInstalling] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (appManagerFocusId) consumeAppManagerFocus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (appManagerInstallPackage) trackCustomAppImport('review', 'maker');
+    if (appManagerFocusId || appManagerInstallPackage) consumeAppManagerFocus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toList = () => setPage({ kind: 'list' });
   // 源码页自己注册返回（层级 30）；安装页和详情页先回列表
@@ -268,25 +272,25 @@ const AppManagerApp: React.FC = () => {
     if (!file) return;
     setImporting(true);
     try {
-      setPage({ kind: 'install', pkg: await readCustomAppPackage(file) });
-      trackCustomAppImport('review');
+      setPage({ kind: 'install', pkg: await readCustomAppPackage(file), origin: 'file' });
+      trackCustomAppImport('review', 'file');
     } catch (error) {
-      trackCustomAppImport('invalid');
+      trackCustomAppImport('invalid', 'file');
       addToast(error instanceof Error ? error.message : 'App 包读取失败', 'error');
     } finally {
       setImporting(false);
     }
   };
 
-  const install = async (pkg: CustomAppPackage, updating: boolean) => {
+  const install = async (pkg: CustomAppPackage, updating: boolean, origin: CustomAppImportOrigin) => {
     setInstalling(true);
     try {
       await installCustomApp(pkg, 'file');
-      trackCustomAppImport(updating ? 'updated' : 'installed');
+      trackCustomAppImport(updating ? 'updated' : 'installed', origin);
       addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
       toList();
     } catch {
-      trackCustomAppImport('failed');
+      trackCustomAppImport('failed', origin);
       addToast('安装失败，请稍后再试', 'error');
     } finally {
       setInstalling(false);
@@ -346,7 +350,7 @@ const AppManagerApp: React.FC = () => {
           existing={existing}
           busy={installing}
           onCancel={toList}
-          onInstall={() => void install(pkg, !!existing)}
+          onInstall={() => void install(pkg, !!existing, page.origin)}
           // 源码页只读 manifest 和代码，其余字段随便填
           onViewSource={() => setSource({ ...pkg, id: pkg.manifest.id, source: 'file', installedAt: 0, updatedAt: 0, disabled: false })}
         />

@@ -13,6 +13,13 @@ const IMPORT_RESULT = {
     failed: '安装失败',
 } as const;
 
+/** 包是从哪来的：选的文件，还是协同工作里让模型做的。 */
+const IMPORT_ORIGIN = {
+    file: '文件',
+    maker: '协同',
+} as const;
+export type CustomAppImportOrigin = keyof typeof IMPORT_ORIGIN;
+
 // 值和代码里的停止原因同名；仍按表重新取字面量，不把收到的字符串原样带出去。
 const STOP_REASON: Record<string, string> = {
     'node-limit': 'node-limit',
@@ -24,10 +31,12 @@ const STOP_REASON: Record<string, string> = {
 /**
  * 从应用管理导入一个包，每走到一个结局报一次。进入安装页之后没有下文的，就是在安装页点了取消或返回，
  * 所以「进入安装页」减去「新装 + 更新 + 安装失败」就是取消的次数，不另记。
+ * 带上来源，才分得出协同工作做出来的 App 最后装上了多少。
  */
-export function trackCustomAppImport(result: keyof typeof IMPORT_RESULT): void {
-    if (!Object.prototype.hasOwnProperty.call(IMPORT_RESULT, result)) return;
-    trackEvent('应用管理导入 App', { 结果: IMPORT_RESULT[result] });
+export function trackCustomAppImport(result: keyof typeof IMPORT_RESULT, origin: CustomAppImportOrigin): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(IMPORT_RESULT, result) || !has(IMPORT_ORIGIN, origin)) return;
+    trackEvent('应用管理导入 App', { 结果: IMPORT_RESULT[result], 来源: IMPORT_ORIGIN[origin] });
 }
 
 /** 卸载在确认之后、真删掉之后才报（docs/destructive-confirmations.md）。 */

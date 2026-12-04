@@ -23,19 +23,23 @@ beforeEach(() => { trackEvent.mockClear(); });
 
 describe('自定义 App 统计', () => {
     it('导入的每个结局只报固定的结果', () => {
-        for (const result of ['invalid', 'review', 'installed', 'updated', 'failed'] as const) trackCustomAppImport(result);
+        for (const result of ['invalid', 'review', 'installed', 'updated', 'failed'] as const) trackCustomAppImport(result, 'file');
+        trackCustomAppImport('installed', 'maker');
         expect(trackEvent.mock.calls).toEqual([
-            ['应用管理导入 App', { 结果: '没通过校验' }],
-            ['应用管理导入 App', { 结果: '进入安装页' }],
-            ['应用管理导入 App', { 结果: '新装' }],
-            ['应用管理导入 App', { 结果: '更新' }],
-            ['应用管理导入 App', { 结果: '安装失败' }],
+            ['应用管理导入 App', { 结果: '没通过校验', 来源: '文件' }],
+            ['应用管理导入 App', { 结果: '进入安装页', 来源: '文件' }],
+            ['应用管理导入 App', { 结果: '新装', 来源: '文件' }],
+            ['应用管理导入 App', { 结果: '更新', 来源: '文件' }],
+            ['应用管理导入 App', { 结果: '安装失败', 来源: '文件' }],
+            ['应用管理导入 App', { 结果: '新装', 来源: '协同' }],
         ]);
     });
 
-    it('认不出的导入结果不报，原型链上的名字也不算', () => {
-        trackCustomAppImport(SECRET as any);
-        trackCustomAppImport('toString' as any);
+    it('认不出的导入结果或来源不报，原型链上的名字也不算', () => {
+        trackCustomAppImport(SECRET as any, 'file');
+        trackCustomAppImport('toString' as any, 'file');
+        trackCustomAppImport('installed', SECRET as any);
+        trackCustomAppImport('installed', 'toString' as any);
         expect(trackEvent).not.toHaveBeenCalled();
     });
 

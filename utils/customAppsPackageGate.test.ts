@@ -11,6 +11,7 @@ import { AppID } from '../types';
 import { DB } from './db';
 import { installCustomApp } from './customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from './customApps/types';
+import { COLLABORATION_MAKER_MAP, COLLABORATION_MAKERS, buildInstallablePreviewDocument, validateInstallableArtifact } from '../features/collaboration/makers';
 
 const pkg = (id: string, version: string): CustomAppPackage => ({
     manifest: { id, name: '小明的记账本', version, author: '小明', description: '', api: 1, permissions: [], modelPurposes: [] },
@@ -32,9 +33,9 @@ describe('iOS 包：没有应用管理和自定义 App', () => {
         expect(isAppInPackage(AppID.Settings)).toBe(true);
     });
 
-    it('三个打开入口都过闸：openApp 查 isAppInPackage，另外两个在改状态之前先查', () => {
+    it('四个打开入口都过闸：openApp 查 isAppInPackage，另外三个在改状态之前先查', () => {
         expect(bodyOf('openApp')).toContain('if (!isAppInPackage(appId)) return;');
-        for (const name of ['openCustomApp', 'openAppManager']) {
+        for (const name of ['openCustomApp', 'openAppManager', 'openAppManagerToInstall']) {
             const body = bodyOf(name);
             expect(body.indexOf("if (!packageHas('customApps')) return;")).toBeGreaterThan(-1);
             expect(body.indexOf("if (!packageHas('customApps')) return;")).toBeLessThan(body.indexOf('set'));
@@ -50,5 +51,13 @@ describe('iOS 包：没有应用管理和自定义 App', () => {
         await DB.saveCustomApp(restored);
         await expect(installCustomApp(pkg('test.ios-gate-restored', '2.0.0'), 'file')).rejects.toThrow();
         expect(await DB.getCustomApp('test.ios-gate-restored')).toEqual(restored);
+    });
+
+    it('协同工作里没有「App 制作」；备份恢复来的 App 作品能预览，安装按钮被校验报错挡住', () => {
+        expect(COLLABORATION_MAKERS.map(maker => maker.kind)).not.toContain('custom-app');
+        expect(COLLABORATION_MAKER_MAP['custom-app']).toBeDefined();
+        const artifact = { kind: 'custom-app' as const, title: '小明的记账本', payload: { manifest: pkg('test.ios-gate-collab', '1.0.0').manifest, code: 'sully.storage.get("k");' } };
+        expect(validateInstallableArtifact(artifact)).toEqual(['这个版本不支持安装 App']);
+        expect(buildInstallablePreviewDocument(artifact)).toContain('小明的记账本');
     });
 });

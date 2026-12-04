@@ -32,6 +32,7 @@ import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
 import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
+import type { CustomAppPackage } from '../utils/customApps/types';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
@@ -563,6 +564,9 @@ interface OSContextType {
   // 带参数打开应用管理：传自定义 App 的标识就直接停在它的详情页，应用管理挂载时取走
   appManagerFocusId: string | null;
   openAppManager: (customAppId?: string) => void;
+  // 带着待安装的包打开应用管理（协同工作做的 App），应用管理挂载时取走、直接进安装页
+  appManagerInstallPackage: CustomAppPackage | null;
+  openAppManagerToInstall: (pkg: CustomAppPackage) => void;
   consumeAppManagerFocus: () => void;
 }
 
@@ -1095,6 +1099,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
   const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
+  const [appManagerInstallPackage, setAppManagerInstallPackage] = useState<CustomAppPackage | null>(null);
 
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
       // iOS 包的消息通知全由推送弹（系统推送或第三方推送），这里收到的是打开 App 后补收的同一条，
@@ -5969,7 +5974,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setAppManagerFocusId(customAppId ?? null);
     openApp(AppID.AppManager);
   };
-  const consumeAppManagerFocus = () => setAppManagerFocusId(null);
+  const openAppManagerToInstall = (pkg: CustomAppPackage) => {
+    if (!packageHas('customApps')) return;
+    setAppManagerInstallPackage(pkg);
+    openApp(AppID.AppManager);
+  };
+  const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); };
   const unlock = () => setIsLocked(false);
 
   const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
@@ -6123,6 +6133,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     openCustomApp,
     appManagerFocusId,
     openAppManager,
+    appManagerInstallPackage,
+    openAppManagerToInstall,
     consumeAppManagerFocus,
   };
 

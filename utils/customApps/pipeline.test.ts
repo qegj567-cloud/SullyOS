@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { runtimeSource } from 'virtual:custom-app-sandbox';
+import { CUSTOM_APP_SAMPLE } from './devGuide';
 import { RENDER_MAX_NODES } from './limits';
 import { HOST_METHODS, type CustomAppStopReason, type RendererToWorker } from './protocol';
 import { createRenderer } from './renderer';
@@ -95,6 +96,17 @@ function launch(appSource: string) {
       appTimers.delete(timer);
       clearTimeout(timer);
     },
+    setInterval: (callback: () => void, ms?: number) => {
+      const timer = setInterval(() => {
+        if (!terminated) callback();
+      }, ms);
+      appTimers.add(timer);
+      return timer;
+    },
+    clearInterval: (timer: ReturnType<typeof setInterval>) => {
+      appTimers.delete(timer);
+      clearInterval(timer);
+    },
     queueMicrotask,
     structuredClone,
     console: { log() {}, info() {}, warn() {}, error() {}, debug() {} },
@@ -109,7 +121,7 @@ function launch(appSource: string) {
 
   function terminate() {
     terminated = true;
-    for (const timer of appTimers) clearTimeout(timer);
+    for (const timer of appTimers) clearTimeout(timer); // 对 setInterval 的句柄同样有效
     appTimers.clear();
   }
 
@@ -334,5 +346,228 @@ describe('宿主接口', () => {
     app.reply({ t: 'ret', n: calls[4].n, ok: false, error: 'not_user_triggered' });
     await app.settle();
     expect(app.root.textContent).toBe('not_user_triggered');
+  });
+});
+
+// ---- 开发文档（devGuide.ts）里「可以用 / 不要用」的依据：每一条都在这套真实链路里跑过 ----
+describe('写 App 时能用的页面接口', () => {
+  it('查找、增删改、属性和样式的写法都生效，画出来的页面和预期一致', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<div id="a" class="x y" data-k="v"><span class="s">hi</span></div><ul id="l"><li>old</li></ul>';
+      const a = document.getElementById('a');
+      const list = document.getElementById('l');
+      const facts = [
+        a.classList.contains('y'), a.dataset.k === 'v', document.querySelector('#a .s').textContent === 'hi',
+        document.querySelectorAll('span').length === 1, a.querySelector('.s').closest('#a') === a, a.matches('.y'),
+        document.body.contains(a), a.children.length === 1, a.firstElementChild.tagName === 'SPAN',
+        document.getElementsByClassName('s').length === 1, a.cloneNode(true).querySelector('.s') !== null,
+        typeof a.innerHTML === 'string',
+      ];
+      console.log('facts:' + facts.every(Boolean));
+      a.classList.add('z');
+      a.classList.toggle('x');
+      a.classList.remove('y');
+      a.dataset.fooBar = '1';
+      a.className += ' w';
+      a.title = 't';
+      a.setAttribute('role', 'note');
+      a.toggleAttribute('hidden');
+      a.removeAttribute('hidden');
+      a.style.setProperty('color', 'red');
+      a.style.cssText += '; padding: 4px';
+      list.replaceChildren(document.createElement('li'));
+      list.append('t', document.createElement('li'));
+      list.prepend(document.createElement('li'));
+      const fragment = document.createDocumentFragment();
+      fragment.appendChild(document.createElement('li'));
+      list.insertBefore(fragment, list.firstChild);
+      list.removeChild(list.lastChild);
+      a.after(document.createElement('hr'));
+      a.before(document.createElement('br'));
+      const gone = document.createElement('i');
+      document.body.appendChild(gone);
+      gone.remove();
+      const swapped = document.createElement('i');
+      document.body.appendChild(swapped);
+      swapped.replaceWith(document.createElement('u'));
+      document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+    `);
+    await app.settle();
+    expect(app.side).toContainEqual({ t: 'log', level: 'log', text: 'facts:true' });
+    expect(app.root.innerHTML).toBe(
+      '<br><div id="a" class="z w" data-k="v" data-foo-bar="1" title="t" role="note" style="color: red; padding: 4px"><span class="s">hi</span></div>'
+      + '<hr><ul id="l"><li></li><li></li><li></li>t</ul><u></u><svg></svg>',
+    );
+    expect(app.workerErrors).toEqual([]);
+  });
+
+  it('事件：委托、closest、dataset、点击坐标、勾选框、下拉框、回车、range 的字符串值都拿得到；名单外的 dblclick 不触发', async () => {
+    const app = launch(`
+      const out = [];
+      document.body.innerHTML = '<ul id="l"><li data-id="7"><span id="sp">x</span></li></ul><input id="cb" type="checkbox">'
+        + '<select id="se"><option value="a">A</option><option value="b">B</option></select><input id="k"><input id="rg" type="range" value="3">';
+      document.body.addEventListener('click', (e) => {
+        const li = e.target.closest('li');
+        if (li) out.push('deleg:' + li.dataset.id + ':' + (e.currentTarget === document.body));
+      });
+      document.getElementById('sp').addEventListener('click', (e) => out.push('sp:' + e.clientX + ',' + e.clientY));
+      document.getElementById('cb').addEventListener('click', (e) => e.stopPropagation());
+      document.getElementById('cb').addEventListener('change', (e) => out.push('cb:' + e.target.checked));
+      document.getElementById('se').addEventListener('change', (e) => out.push('se:' + e.target.value));
+      document.getElementById('k').addEventListener('keydown', (e) => out.push('key:' + e.key + ':' + e.isComposing));
+      document.getElementById('k').addEventListener('dblclick', () => out.push('dbl'));
+      document.getElementById('rg').addEventListener('input', (e) => out.push('rg:' + typeof e.target.value + ':' + e.target.value));
+      setTimeout(() => console.log(out.join('|')), 30);
+    `);
+    await app.settle();
+    const { window } = app;
+    byId(app, 'sp').dispatchEvent(new window.MouseEvent('click', { bubbles: true, clientX: 12, clientY: 34 }));
+    byId(app, 'cb').click();
+    const select = byId(app, 'se') as HTMLSelectElement;
+    select.value = 'b';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    byId(app, 'k').dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+    byId(app, 'k').dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+    type(app, byId(app, 'rg') as HTMLInputElement, '7');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await app.settle();
+    // stopPropagation 让勾选框的 click 没冒泡到 body 上的委托监听
+    expect(app.side).toContainEqual({ t: 'log', level: 'log', text: 'sp:12,34|deleg:7:true|cb:true|se:b|key:Enter:undefined|rg:string:7' });
+  });
+
+  it('document.head 只留下 <style>', async () => {
+    const app = launch(`
+      const style = document.createElement('style');
+      style.textContent = '.q { color: red }';
+      document.head.appendChild(style);
+      document.head.appendChild(document.createElement('meta'));
+    `);
+    await app.settle();
+    expect(app.head.querySelector('style')?.textContent).toBe('.q { color: red }');
+    expect(app.head.querySelector('meta')).toBeNull();
+  });
+});
+
+describe('写 App 时不要用的页面接口', () => {
+  it('量尺寸、滚动和 insertAdjacent 系列在 Worker 里不存在', async () => {
+    const app = launch(`
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const missing = {
+        insertAdjacentHTML: el.insertAdjacentHTML, insertAdjacentElement: el.insertAdjacentElement, innerText: el.innerText,
+        getBoundingClientRect: el.getBoundingClientRect, offsetWidth: el.offsetWidth, clientWidth: el.clientWidth,
+        scrollTop: el.scrollTop, scrollIntoView: el.scrollIntoView, innerWidth: window.innerWidth,
+        getComputedStyle: window.getComputedStyle, matchMedia: window.matchMedia,
+      };
+      console.log(Object.keys(missing).filter((name) => missing[name] !== undefined).join(',') || 'none');
+    `);
+    await app.settle();
+    expect(app.side).toContainEqual({ t: 'log', level: 'log', text: 'none' });
+  });
+
+  it('改 document.body 自身的属性和样式不生效', async () => {
+    const app = launch(`
+      document.body.className = 'dark';
+      document.body.style.background = 'black';
+      document.body.setAttribute('title', 'x');
+      document.body.appendChild(document.createElement('p'));
+    `);
+    await app.settle();
+    expect(app.root.querySelector('p')).not.toBeNull();
+    expect(app.root.getAttribute('class')).toBeNull();
+    expect(app.root.getAttribute('style')).toBeNull();
+    expect(app.root.getAttribute('title')).toBeNull();
+  });
+});
+
+// ---- 开发文档里的完整示例：在真实链路里跑一遍，宿主接口用内存假实现回答 ----
+describe('开发文档的完整示例', () => {
+  type Reply = { value: unknown } | { error: string };
+
+  function fakeHost(app: App, options: { stored: Map<string, string>; profile: Reply; model: Reply }) {
+    const answered = new Set<number>();
+    const calls: Message[] = [];
+    const answer = (method: string, args: any[]): Reply => {
+      const [key, value] = args;
+      if (method === 'storage.get') return { value: options.stored.has(key) ? JSON.parse(options.stored.get(key)!) : null };
+      if (method === 'storage.set') {
+        options.stored.set(key, JSON.stringify(value));
+        return { value: undefined };
+      }
+      if (method === 'user.profile') return options.profile;
+      if (method === 'model.generate') return options.model;
+      return { error: 'unknown_method' };
+    };
+    return {
+      calls,
+      /** 回答新发来的调用，直到两边都安静下来。 */
+      async serve() {
+        for (let round = 0; round < 20; round++) {
+          await app.settle();
+          const fresh = app.side.filter((message) => message.t === 'call' && !answered.has(message.n));
+          if (fresh.length === 0) return;
+          for (const call of fresh) {
+            answered.add(call.n);
+            calls.push(call);
+            const reply = answer(call.method, call.args);
+            app.reply('error' in reply ? { t: 'ret', n: call.n, ok: false, error: reply.error } : { t: 'ret', n: call.n, ok: true, value: reply.value });
+          }
+        }
+      },
+    };
+  }
+
+  const moodTexts = (app: App) => Array.from(app.root.querySelectorAll('#list span'), (span) => span.textContent);
+  const storedTexts = (stored: Map<string, string>) => JSON.parse(stored.get('moods')!).map((mood: { text: string }) => mood.text);
+
+  it('读回存过的数据，用户资料被拒绝时用默认称呼；记下、删除会存，点按钮调登记过的用途', async () => {
+    const stored = new Map([['moods', JSON.stringify([{ text: '早上有点困', time: 1 }])]]);
+    const app = launch(CUSTOM_APP_SAMPLE.code);
+    const host = fakeHost(app, { stored, profile: { error: 'denied' }, model: { value: { text: ' 困意是清晨的薄雾 ' } } });
+    await host.serve();
+
+    expect(app.root.querySelector('style')?.textContent).toContain('.app');
+    expect(moodTexts(app)).toEqual(['早上有点困']);
+    expect(byId(app, 'hello').textContent).toBe('你好');
+    // 拒绝是预料之中的，不进运行日志
+    expect(app.side.filter((message) => message.t === 'log')).toEqual([]);
+
+    type(app, byId(app, 'text') as HTMLInputElement, '小明今天很开心');
+    byId(app, 'add').click();
+    await host.serve();
+    expect(moodTexts(app)).toEqual(['小明今天很开心', '早上有点困']);
+    expect(storedTexts(stored)).toEqual(['小明今天很开心', '早上有点困']);
+    expect((byId(app, 'text') as HTMLInputElement).value).toBe('');
+
+    byId(app, 'poem').click();
+    await host.serve();
+    const generate = host.calls.find((call) => call.method === 'model.generate')!;
+    expect(CUSTOM_APP_SAMPLE.manifest.modelPurposes.map((purpose) => purpose.id)).toContain(generate.args[0].purpose);
+    expect(generate.args[0].prompt).toContain('小明今天很开心');
+    expect(byId(app, 'result').textContent).toBe('困意是清晨的薄雾');
+    expect(byId(app, 'result').hasAttribute('hidden')).toBe(false);
+
+    (app.root.querySelector('#list button') as HTMLElement).click();
+    await host.serve();
+    expect(moodTexts(app)).toEqual(['早上有点困']);
+    expect(storedTexts(stored)).toEqual(['早上有点困']);
+    expect(app.workerErrors).toEqual([]);
+
+    // 重新打开：从存储里恢复
+    const reopened = launch(CUSTOM_APP_SAMPLE.code);
+    await fakeHost(reopened, { stored, profile: { value: { name: '小明', persona: '' } }, model: { error: 'no_api' } }).serve();
+    expect(moodTexts(reopened)).toEqual(['早上有点困']);
+    expect(byId(reopened, 'hello').textContent).toBe('你好，小明');
+  });
+
+  it('调模型失败时按短码给出提示，按钮恢复可点', async () => {
+    const stored = new Map([['moods', JSON.stringify([{ text: '下雨了', time: 1 }])]]);
+    const app = launch(CUSTOM_APP_SAMPLE.code);
+    const host = fakeHost(app, { stored, profile: { error: 'denied' }, model: { error: 'limit_reached' } });
+    await host.serve();
+    byId(app, 'poem').click();
+    await host.serve();
+    expect(byId(app, 'result').textContent).toBe('今天的次数用完了。');
+    expect(byId(app, 'poem').hasAttribute('disabled')).toBe(false);
   });
 });

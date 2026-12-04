@@ -2,7 +2,7 @@ import type { Message } from '../../types';
 import { CollaborationStore } from './store';
 import type { CollaborationLibraryFile } from './types';
 
-export type CollaborationLibraryGroup = 'beautification' | 'character' | 'document';
+export type CollaborationLibraryGroup = 'beautification' | 'character' | 'app' | 'document';
 
 const BEAUTIFICATION_KINDS = new Set([
   'bubble-theme',
@@ -17,12 +17,14 @@ const BEAUTIFICATION_KINDS = new Set([
 
 export const collaborationLibraryGroupOf = (file: CollaborationLibraryFile): CollaborationLibraryGroup => {
   if (file.kind !== 'installable') return 'document';
+  if (file.installableKind === 'custom-app') return 'app';
   return BEAUTIFICATION_KINDS.has(String(file.installableKind)) ? 'beautification' : 'character';
 };
 
 export const COLLABORATION_LIBRARY_GROUP_LABELS: Record<CollaborationLibraryGroup, string> = {
   beautification: '美化作品',
   character: '角色与世界观',
+  app: 'App',
   document: '文档与资料',
 };
 
@@ -156,7 +158,7 @@ export const buildCollaborationFileCabinetBlock = (
   }
 
   const fullContextFiles = selectFilesForFullContext(files, historyMessages);
-  const inventory = (['beautification', 'character', 'document'] as CollaborationLibraryGroup[])
+  const inventory = (['beautification', 'character', 'app', 'document'] as CollaborationLibraryGroup[])
     .map(group => {
       const groupFiles = files.filter(file => collaborationLibraryGroupOf(file) === group);
       if (groupFiles.length === 0) return '';

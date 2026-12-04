@@ -268,7 +268,8 @@ const formatAttachmentContext = (message: CollaborationMessage): string => {
     const isImage = /^image\//i.test(attachment.mimeType);
     if (!text && isImage) return `\n\n[用户上传参考图片：${attachment.name}；图片数据将作为视觉输入发送]`;
     if (!text) return `\n\n[附件：${attachment.name}，未提取到可读正文]`;
-    const label = attachment.kind === 'artifact'
+    // 可安装作品里只有 App 带正文（上一版的 manifest 和源码）
+    const label = attachment.kind === 'artifact' || attachment.kind === 'installable'
       ? '本会话已生成文件'
       : isImage
         ? '用户上传参考图片（已识图）'

@@ -63,6 +63,13 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** app.js 原文的检查，zip 导入和协同工作做的 App 共用；合格时返回 null，否则返回给用户看的报错。 */
+export function validateCustomAppCode(code: string): string | null {
+  if (!code.trim()) return 'app.js 是空的';
+  if (new TextEncoder().encode(code).byteLength > PACKAGE_CODE_MAX_BYTES) return `app.js 最多 ${PACKAGE_CODE_MAX_BYTES / 1024 / 1024} MB`;
+  return null;
+}
+
 /** 读取 App 包；不合规时抛出给用户看的中文错误。 */
 export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage> {
   if (file.size > PACKAGE_MAX_BYTES) throw new Error('App 包最多 20 MB');
@@ -97,7 +104,8 @@ export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage
     await readEntryCapped(codeEntry, PACKAGE_CODE_MAX_BYTES, `app.js 解压后超过 ${PACKAGE_CODE_MAX_BYTES / 1024 / 1024} MB`),
     'app.js 不是 UTF-8 文本',
   );
-  if (!code.trim()) throw new Error('app.js 是空的');
+  const codeError = validateCustomAppCode(code);
+  if (codeError) throw new Error(codeError);
 
   let icon = '';
   for (const format of ICON_FORMATS) {
