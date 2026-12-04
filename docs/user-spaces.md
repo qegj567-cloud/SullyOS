@@ -14,7 +14,7 @@
 
 应用内锁（[`app-lock.md`](./app-lock.md)）的角色开关 `appLockEnabled`、`appLockProactive` 存在角色上，随文字／整合／云备份、独立用户迁入保存，角色卡分享剥离。可锁名单 `os_app_lock_settings_v1` 按用户空间保存，随个人／全部用户的文字和整合备份、云备份及独立用户迁入（含旧版单用户包的 `appLockSettings` 字段）；媒体补图不改它，旧文件没有这一项时多用户恢复后名单为空、单用户恢复保留本机名单。当前的锁 `os_app_locks_v1` 也按用户空间保存，但属于设备状态，不进任何备份，恢复时保留本机正在生效的锁。不新增表。
 
-自定义 App（[`custom-apps.md`](./custom-apps.md)）的两张表 `custom_apps`（已安装的包）、`custom_app_data`（各 App 自己的数据）在主库里，按用户空间隔离：每个用户装自己的 App，数据互不相通。两张表随个人／全部用户的文字和整合备份、云备份、故障页抢救导出及独立用户迁入保存；媒体备份只给本机已装的同一个 App 补图标，不新建、不改代码和数据。备份时这两张表除图标外原样进出，不经通用打包和迁入改编号，原因见 [`backup-pipeline.md`](./backup-pipeline.md) 的「备份范围」。「运行中」标记 `sullyos_notice_custom_app_running_v1` 是设备状态，各空间共用、不进备份。继承角色不涉及自定义 App；没有单个 App 的分享，外观预设和美化分享不带桌面上的 `capp:` 条目。
+自定义 App（[`custom-apps.md`](./custom-apps.md)）的两张表 `custom_apps`（已安装的包）、`custom_app_data`（各 App 自己的数据）在主库里，按用户空间隔离：每个用户装自己的 App，数据互不相通。两张表随个人／全部用户的文字和整合备份、云备份、故障页抢救导出及独立用户迁入保存；媒体备份只给本机已装的同一个 App 补图标，不新建、不改代码和数据。备份时这两张表除图标外原样进出，不经通用打包和迁入改编号，原因见 [`backup-pipeline.md`](./backup-pipeline.md) 的「备份范围」。授权记录和调模型的两个每日上限存在 `custom_apps` 那一行里，跟着包走；授权里记的是角色标识，迁入为独立用户后角色换了新标识，旧授权指向的角色都不存在，应用管理里显示成已删除的角色、可以收回，不会指到别的角色上。「运行中」标记 `sullyos_notice_custom_app_running_v1` 和调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1` 是设备状态，各空间共用、不进备份；同一个 App 在几个空间里合用一份每日计数，只会更保守。继承角色不涉及自定义 App；没有单个 App 的分享，外观预设和美化分享不带桌面上的 `capp:` 条目。
 
 ## 已确认需求
 
