@@ -126,6 +126,7 @@ import {
 
 const SullySupportPage = React.lazy(() => import('../components/settings/SullySupportPage'));
 const UsageStatsPage = React.lazy(() => import('../components/settings/UsageStatsPage'));
+import UsageLoading from '../components/settings/UsageLoading';
 
 // hot_news（news.orz.ai）可选热榜平台。key 必须与 API 的 ?platform= 完全一致。
 const HOTNEWS_PLATFORM_OPTIONS: { key: string; label: string }[] = [
@@ -3776,7 +3777,7 @@ const Settings: React.FC = () => {
 
       {/* 使用情况：浮窗模式下也挂在这里，从「备份与恢复」的存储用量一行打开时盖住浮窗内容 */}
       <SettingsDetailPage isOpen={showUsage} title="使用情况" onClose={() => setShowUsage(false)}>
-          <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">正在读取…</p>}>
+          <React.Suspense fallback={<UsageLoading text="正在打开" />}>
               <UsageStatsPage initialTab={usageTab} onManageFonts={manageFonts} />
           </React.Suspense>
       </SettingsDetailPage>

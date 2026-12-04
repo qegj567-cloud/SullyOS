@@ -7,13 +7,13 @@ import { useOS } from '../../context/OSContext';
 import { trackEvent } from '../../utils/analytics';
 import { readCachedUsageStats, readFeatureCounts, refreshUsageStats, summarizeUsage, type FeatureCount, type FeatureCounts, type UsageStats } from '../../utils/usageStats';
 import { buildUsageRanking } from '../../utils/usageRanking';
-import AmsgTabBar from './AmsgTabBar';
 import StorageUsagePanel from './StorageUsagePanel';
+import UsageLoading from './UsageLoading';
 
 export type UsageTab = 'stats' | 'storage';
-const PAGE_TABS = [{ id: 'stats', label: '统计' }, { id: 'storage', label: '存储用量' }];
-type Range = 'all' | 'year';
-const RANGES: { id: Range; label: string }[] = [{ id: 'all', label: '全部时间' }, { id: 'year', label: '今年' }];
+const PAGE_TABS: { id: UsageTab; label: string }[] = [{ id: 'stats', label: '统计' }, { id: 'storage', label: '存储用量' }];
+/** 全部时间，或某一年 */
+type Range = 'all' | number;
 /** 排行默认显示的名次 */
 const RANKING_PREVIEW = 5;
 
@@ -32,9 +32,21 @@ export default function UsageStatsPage({ initialTab, onManageFonts }: { initialT
     const [tab, setTab] = useState<UsageTab>(initialTab);
     // 统计要扫消息表，第一次切到「统计」才开始算；算过就留着，切回来时间范围不重置
     const [statsShown, setStatsShown] = useState(initialTab === 'stats');
-    const selectTab = (id: string) => { setTab(id as UsageTab); if (id === 'stats') setStatsShown(true); };
+    const selectTab = (id: UsageTab) => { setTab(id); if (id === 'stats') setStatsShown(true); };
     return <div className="space-y-5">
-        <AmsgTabBar tabs={PAGE_TABS} selected={tab} onSelect={selectTab} label="使用情况" prefix="usage" />
+        <div role="tablist" aria-label="使用情况" className="flex gap-1 rounded-2xl border border-slate-200 bg-slate-100/80 p-1">
+            {PAGE_TABS.map(item => <button key={item.id} type="button" role="tab" id={`usage-tab-${item.id}`} aria-controls={`usage-panel-${item.id}`}
+                aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1} onClick={() => selectTab(item.id)}
+                onKeyDown={event => {
+                    // 只有两个页签，左右方向键都是换到另一个
+                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                    event.preventDefault();
+                    const other = PAGE_TABS.find(t => t.id !== item.id)!.id;
+                    selectTab(other);
+                    document.getElementById(`usage-tab-${other}`)?.focus({ preventScroll: true });
+                }}
+                className={`flex-1 rounded-xl py-2.5 text-sm font-bold transition-all ${tab === item.id ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 active:bg-white/60'}`}>{item.label}</button>)}
+        </div>
         {statsShown && <div role="tabpanel" id="usage-panel-stats" aria-labelledby="usage-tab-stats" hidden={tab !== 'stats'}><UsageStatsTab /></div>}
         {tab === 'storage' && <div role="tabpanel" id="usage-panel-storage" aria-labelledby="usage-tab-storage">
             <Card><StorageUsagePanel onManageFonts={onManageFonts} /></Card>
@@ -82,8 +94,10 @@ function UsageStatsTab() {
         return () => { alive.current = false; };
     }, [refresh]);
 
-    const year = new Date().getFullYear();
-    const summary = useMemo(() => (stats ? summarizeUsage(stats, range === 'all' ? 'all' : year) : null), [stats, range, year]);
+    const thisYear = new Date().getFullYear();
+    const summary = useMemo(() => (stats ? summarizeUsage(stats, range) : null), [stats, range]);
+    // 有记录的年份各一个选项，今年总在；年份多了横向滑动
+    const years = useMemo(() => [...new Set([thisYear, ...(summary?.years ?? [])])].sort((a, b) => b - a), [summary, thisYear]);
     const ranking = useMemo(() => (summary ? buildUsageRanking(summary.objects, characters, groups) : []), [summary, characters, groups]);
     const topMessages = ranking[0]?.messages || 1;
     const visibleRanking = showAllRanking ? ranking : ranking.slice(0, RANKING_PREVIEW);
@@ -91,16 +105,16 @@ function UsageStatsTab() {
 
     const selectRange = (next: Range) => {
         if (next === range) return;
-        trackEvent('切换使用情况时间范围', { 范围: next === 'all' ? '全部时间' : '今年' });
+        trackEvent('切换使用情况时间范围', { 范围: next === 'all' ? '全部时间' : next === thisYear ? '今年' : '往年' });
         setRange(next);
     };
 
-    /** 分不了年的表在「今年」下也给总数，并标出是全部时间的数 */
+    /** 分不了年的表选了某一年也给总数，并标出是全部时间的数 */
     const featureValue = (count: FeatureCount | undefined) => {
         if (!count) return { value: null, allTime: false };
         if (range === 'all') return { value: count.total, allTime: false };
         if (!count.byYear) return { value: count.total, allTime: true };
-        return { value: count.byYear[year] ?? 0, allTime: false };
+        return { value: count.byYear[range] ?? 0, allTime: false };
     };
     const featureRows: { label: string; unit: string; value: number | null; allTime?: boolean }[] = [
         { label: '见面', unit: '场', value: summary ? summary.objects.reduce((sum, o) => sum + o.encounters, 0) : null },
@@ -119,86 +133,89 @@ function UsageStatsTab() {
         { label: '字数', value: countText(summary.userChars + summary.assistantChars, '字') },
         { label: '聊天天数', value: countText(summary.chatDays, '天') },
         { label: '最长连续', value: countText(summary.longestStreak, '天') },
-        { label: range === 'all' ? '第一次发言' : '今年第一次发言', value: summary.firstUserMessageAt === null ? '还没有' : formatDate(summary.firstUserMessageAt) },
+        { label: range === 'all' ? '第一次发言' : '这一年第一次发言', value: summary.firstUserMessageAt === null ? '还没有' : formatDate(summary.firstUserMessageAt) },
     ];
 
-    // 还没有任何结果时，总览和排行的位置显示进度或失败
-    const pendingBlock = statsFailed
-        ? <p className="text-xs leading-relaxed text-slate-500">聊天记录没能统计出来，可以点下方「重新统计」再试。</p>
-        : <div role="status" className="space-y-2">
-            <p className="text-xs text-slate-500">正在统计聊天记录{progress ? ` · ${formatNumber(progress.read)} / ${formatNumber(progress.total)} 条` : '…'}</p>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent ?? 0}%` }} />
-            </div>
-        </div>;
-
     return <div className="space-y-5">
-        <div role="radiogroup" aria-label="时间范围" className="flex gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
-            {RANGES.map(item => <button key={item.id} type="button" role="radio" aria-checked={range === item.id} onClick={() => selectRange(item.id)}
-                className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${range === item.id ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}>{item.label}</button>)}
+        <div role="radiogroup" aria-label="时间范围" className="-mx-1 flex gap-2 overflow-x-auto px-1 no-scrollbar">
+            {(['all', ...years] as Range[]).map(item => <button key={item} type="button" role="radio" aria-checked={range === item} onClick={() => selectRange(item)}
+                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all ${range === item ? 'border-primary bg-primary text-white' : 'border-slate-200 bg-white text-slate-600 active:bg-slate-50'}`}>
+                {item === 'all' ? '全部时间' : `${item} 年`}
+            </button>)}
         </div>
-        <div className="space-y-5">
-            <Card title="总览">
-                {overview ? <>
-                    {statsFailed && <p className="mb-3 text-[11px] text-slate-500">这次没能更新，显示的是上次统计的结果。</p>}
-                    <dl className="grid grid-cols-2 gap-2">
-                        {overview.map(item => <div key={item.label} className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5 last:odd:col-span-2">
-                            <dt className="text-[11px] text-slate-500">{item.label}</dt>
-                            <dd className="mt-0.5 truncate text-sm font-bold tabular-nums text-slate-700">{item.value}</dd>
-                        </div>)}
-                    </dl>
-                </> : pendingBlock}
-            </Card>
 
-            <Card title="角色排行">
-                {!summary ? pendingBlock : ranking.length === 0
-                    ? <p className="text-xs text-slate-500">{range === 'all' ? '还没有聊天记录' : '今年还没有聊天记录'}</p>
-                    : <>
-                        <ol className="space-y-3">
-                            {visibleRanking.map((row, index) => {
-                                const meta = [
-                                    row.encounters > 0 && `见面 ${formatNumber(row.encounters)} 场`,
-                                    row.calls > 0 && `通话 ${formatNumber(row.calls)} 次`,
-                                    row.firstChatAt !== null && `${formatDate(row.firstChatAt)}第一次聊天`,
-                                ].filter(Boolean).join(' · ');
-                                return <li key={row.key} className="min-w-0">
-                                    <div className="flex items-baseline gap-2">
-                                        <span className="w-5 shrink-0 text-xs tabular-nums text-slate-400">{index + 1}</span>
-                                        <span className={`min-w-0 flex-1 truncate text-sm font-semibold ${row.deleted ? 'text-slate-400' : 'text-slate-700'}`}>{row.name}</span>
-                                        <span className="shrink-0 text-xs font-bold tabular-nums text-slate-600">{formatNumber(row.messages)} 条</span>
-                                    </div>
-                                    <div className="ml-7 mt-1 h-1 overflow-hidden rounded-full bg-slate-100">
-                                        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (row.messages / topMessages) * 100)}%` }} />
-                                    </div>
-                                    {meta && <p className="ml-7 mt-1 truncate text-[11px] text-slate-500">{meta}</p>}
-                                </li>;
-                            })}
-                        </ol>
-                        {ranking.length > RANKING_PREVIEW && <button type="button" onClick={() => setShowAllRanking(value => !value)}
-                            className="mt-3 w-full rounded-xl bg-slate-100 py-2 text-xs font-bold text-slate-600">
-                            {showAllRanking ? '收起' : `查看全部 ${ranking.length} 个`}
-                        </button>}
+        {/* 还没有任何结果时，总览和排行合成一张卡，显示进度或失败 */}
+        {!summary && <Card>
+            {statsFailed
+                ? <p className="py-6 text-center text-xs leading-relaxed text-slate-500">聊天记录没能统计出来，可以点下方「重新统计」再试。</p>
+                : <UsageLoading text="正在统计聊天记录">
+                    {progress && <>
+                        <p className="text-[11px] tabular-nums text-slate-400">{formatNumber(progress.read)} / {formatNumber(progress.total)} 条</p>
+                        <div className="h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent ?? 0}%` }} />
+                        </div>
                     </>}
-            </Card>
+                </UsageLoading>}
+        </Card>}
 
-            <Card title="各功能">
-                <dl className="divide-y divide-slate-100">
-                    {featureRows.map(item => <div key={item.label} className="flex items-baseline justify-between gap-3 py-2">
-                        <dt className="text-xs text-slate-600">{item.label}</dt>
-                        <dd className="text-right text-xs font-bold tabular-nums text-slate-700">
-                            {item.value === null ? <span className="font-normal text-slate-400">—</span> : countText(item.value, item.unit)}
-                            {item.allTime && item.value !== null && <span className="ml-1 font-normal text-slate-400">（全部时间）</span>}
-                        </dd>
-                    </div>)}
-                </dl>
-                {featuresFailed && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">记忆宫殿、日记、相册、记账、写歌、好友圈这几项没能读出来。</p>}
-            </Card>
+        {overview && <Card title="总览">
+            {statsFailed && <p className="mb-3 text-[11px] text-slate-500">这次没能更新，显示的是上次统计的结果。</p>}
+            <dl className="grid grid-cols-2 gap-2">
+                {overview.map(item => <div key={item.label} className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5 last:odd:col-span-2">
+                    <dt className="text-[11px] text-slate-500">{item.label}</dt>
+                    <dd className="mt-0.5 truncate text-sm font-bold tabular-nums text-slate-700">{item.value}</dd>
+                </div>)}
+            </dl>
+        </Card>}
 
-            <button type="button" disabled={refreshing} onClick={() => { trackEvent('重新统计使用情况'); void refresh(true); }}
-                className="w-full rounded-xl bg-slate-100 py-3 text-xs font-bold text-slate-600 disabled:opacity-50">
-                {refreshing ? `正在统计${percent !== null ? ` ${percent}%` : '…'}` : '重新统计'}
-            </button>
-        </div>
+        {summary && <Card title="角色排行">
+            {ranking.length === 0
+                ? <p className="text-xs text-slate-500">{range === 'all' ? '还没有聊天记录' : '这一年还没有聊天记录'}</p>
+                : <>
+                    <ol className="space-y-3">
+                        {visibleRanking.map((row, index) => {
+                            const meta = [
+                                row.encounters > 0 && `见面 ${formatNumber(row.encounters)} 场`,
+                                row.calls > 0 && `通话 ${formatNumber(row.calls)} 次`,
+                                row.firstChatAt !== null && `${formatDate(row.firstChatAt)}第一次聊天`,
+                            ].filter(Boolean).join(' · ');
+                            return <li key={row.key} className="min-w-0">
+                                <div className="flex items-baseline gap-2">
+                                    <span className="w-5 shrink-0 text-xs tabular-nums text-slate-400">{index + 1}</span>
+                                    <span className={`min-w-0 flex-1 truncate text-sm font-semibold ${row.deleted ? 'text-slate-400' : 'text-slate-700'}`}>{row.name}</span>
+                                    <span className="shrink-0 text-xs font-bold tabular-nums text-slate-600">{formatNumber(row.messages)} 条</span>
+                                </div>
+                                <div className="ml-7 mt-1 h-1 overflow-hidden rounded-full bg-slate-100">
+                                    <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (row.messages / topMessages) * 100)}%` }} />
+                                </div>
+                                {meta && <p className="ml-7 mt-1 truncate text-[11px] text-slate-500">{meta}</p>}
+                            </li>;
+                        })}
+                    </ol>
+                    {ranking.length > RANKING_PREVIEW && <button type="button" onClick={() => setShowAllRanking(value => !value)}
+                        className="mt-3 w-full rounded-xl bg-slate-100 py-2 text-xs font-bold text-slate-600">
+                        {showAllRanking ? '收起' : `查看全部 ${ranking.length} 个`}
+                    </button>}
+                </>}
+        </Card>}
+
+        <Card title="各功能">
+            <dl className="divide-y divide-slate-100">
+                {featureRows.map(item => <div key={item.label} className="flex items-baseline justify-between gap-3 py-2">
+                    <dt className="text-xs text-slate-600">{item.label}</dt>
+                    <dd className="text-right text-xs font-bold tabular-nums text-slate-700">
+                        {item.value === null ? <span className="font-normal text-slate-400">—</span> : countText(item.value, item.unit)}
+                        {item.allTime && item.value !== null && <span className="ml-1 font-normal text-slate-400">（全部时间）</span>}
+                    </dd>
+                </div>)}
+            </dl>
+            {featuresFailed && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">记忆宫殿、日记、相册、记账、写歌、好友圈这几项没能读出来。</p>}
+        </Card>
+
+        <button type="button" disabled={refreshing} onClick={() => { trackEvent('重新统计使用情况'); void refresh(true); }}
+            className="w-full rounded-xl bg-slate-100 py-3 text-xs font-bold text-slate-600 disabled:opacity-50">
+            {refreshing ? `正在统计${percent !== null ? ` ${percent}%` : '…'}` : '重新统计'}
+        </button>
 
         <p className="text-center text-[11px] text-slate-400">数的是这台设备上现有的记录。</p>
     </div>;

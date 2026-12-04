@@ -45,7 +45,7 @@ describe('使用情况页的埋点', () => {
     it('页面里只有切换范围和重新统计两条，属性是写死的值', () => {
         const page = readFileSync(path.resolve(__dirname, '../components/settings/UsageStatsPage.tsx'), 'utf8');
         expect(page.match(/trackEvent\([^)]*\)/g)).toEqual([
-            "trackEvent('切换使用情况时间范围', { 范围: next === 'all' ? '全部时间' : '今年' })",
+            "trackEvent('切换使用情况时间范围', { 范围: next === 'all' ? '全部时间' : next === thisYear ? '今年' : '往年' })",
             "trackEvent('重新统计使用情况')",
         ]);
     });
