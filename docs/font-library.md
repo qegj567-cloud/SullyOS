@@ -1,6 +1,6 @@
 # 字体库：导入的字体存在哪、怎么备份、怎么删
 
-外观的「全局字体」和聊天的「外挂字幕」都能导入本地字体文件（TTF / OTF / WOFF / WOFF2，30 MB 内）。两边共用一个字体库：`utils/fontLibrary.ts`。管理界面在「外观 → 系统主题 → 全局字体 → 本地文件」下方（`components/appearance/FontLibraryPanel.tsx`），设置的存储用量面板「导入的字体」一行有「管理」入口直达这里。
+外观的「全局字体」和聊天的「外挂字幕」都能导入本地字体文件（TTF / OTF / WOFF / WOFF2，30 MB 内）。两边共用一个字体库：`utils/fontLibrary.ts`。管理界面在「外观 → 系统主题 → 全局字体 → 本地文件」下方（`components/appearance/FontLibraryPanel.tsx`），设置「使用情况」页的存储用量面板里，「导入的字体」一行有「管理」入口直达这里。
 
 ## 存法
 

@@ -241,6 +241,7 @@ export function categoryOfStore(storeName: string): StorageCategoryKey {
  */
 const ASSET_KEY_CATEGORY: [prefix: string, category: StorageCategoryKey][] = [
     ['voice_msg_', 'chat'],
+    ['usage_stats_', 'chat'],           // 使用统计的分段缓存，从聊天记录算出来，聊得多的人能到几百 KB
     ['tts_', 'ttsCache'],
     ['acestep_', 'songwriting'],
     ['mmmusic_', 'songwriting'],

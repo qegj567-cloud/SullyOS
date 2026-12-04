@@ -92,7 +92,6 @@ import LegalAboutLinks from '../components/legal/LegalAboutLinks';
 import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
 import SullySupportEntry, { SupportIcon } from '../components/settings/SullySupportEntry';
 import ApiCallLogModal from '../components/settings/ApiCallLogModal';
-import StorageUsagePanel from '../components/settings/StorageUsagePanel';
 import AppLockSettingsSection from '../components/settings/AppLockSettingsSection';
 import WebCacheControl from '../components/settings/WebCacheControl';
 import McpConnectionConsole from '../components/settings/McpConnectionConsole';
@@ -126,6 +125,7 @@ import {
 } from '../utils/firecrawl';
 
 const SullySupportPage = React.lazy(() => import('../components/settings/SullySupportPage'));
+const UsageStatsPage = React.lazy(() => import('../components/settings/UsageStatsPage'));
 
 // hot_news（news.orz.ai）可选热榜平台。key 必须与 API 的 ?platform= 完全一致。
 const HOTNEWS_PLATFORM_OPTIONS: { key: string; label: string }[] = [
@@ -713,6 +713,17 @@ const Settings: React.FC = () => {
       if (!showSupport && supportWasOpen.current) supportEntryRef.current?.focus({ preventScroll: true });
       supportWasOpen.current = showSupport;
   }, [showSupport]);
+  const [showUsage, setShowUsage] = useState(false);
+  const openUsage = (entrance: '设置' | '备份与恢复' | '存储空间组件') => {
+      trackEvent('打开使用情况', { 入口: entrance });
+      setShowUsage(true);
+  };
+  useSettingsFocus('usage', () => openUsage('存储空间组件'));
+  // 存储用量面板「导入的字体」一行的「管理」：打开外观并滚到全局字体
+  const manageFonts = () => {
+      appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
+      openApp(AppID.Appearance);
+  };
   const [showModelModal, setShowModelModal] = useState(false);
   // 打开模型弹窗那一刻的模型名：点 × 关掉时退回它，只有「确定」/点选列表才算数。
   const modelBeforePickerRef = useRef('');
@@ -2446,7 +2457,7 @@ const Settings: React.FC = () => {
       )}
 
       {/* Header */}
-      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
         <div className="flex items-center px-4 py-3">
         <div className="flex items-center gap-2 w-full">
             <BackButton onClick={closeApp} className="text-slate-600" />
@@ -2455,7 +2466,7 @@ const Settings: React.FC = () => {
         </div>
       </div>}
 
-      <div className={floating ? 'flex-1 overflow-y-auto overscroll-contain p-2' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20'} {...(showSupport || amsgPage || showRealtimeModal ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal) || undefined}>
+      <div className={floating ? 'flex-1 overflow-y-auto overscroll-contain p-2' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar pb-20'} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
 
         {!floating && <NavigationBallSettings characters={characters} loadWorlds={() => DB.getWorlds()} />}
         {/* 外观救急入口统一放在设置顶部，无需进入已被错误 CSS 遮住的聊天或日记。 */}
@@ -2789,11 +2800,11 @@ const Settings: React.FC = () => {
             </p>
             </>}
             </SettingsTabs>
-            {/* 以下本地、云端共用：存储占用、网页缓存、提醒与维护 */}
-            <StorageUsagePanel onManageFonts={() => {
-                appShortcutLaunch.request({ appId: AppID.Appearance, entryId: 'fonts' });
-                openApp(AppID.Appearance);
-            }} />
+            {/* 以下本地、云端共用：存储用量入口、网页缓存、提醒与维护。存储用量面板在「使用情况」页，悬浮球浮窗里也从这一行打开 */}
+            <button type="button" onClick={() => openUsage('备份与恢复')} className="mb-4 w-full p-3.5 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-2 text-left">
+                <span className="text-xs font-bold text-slate-600">存储用量</span>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
+            </button>
             <WebCacheControl />
             {/* 备份提醒频率：糯米机数据只在本机，隔 N 天没导出会弹一次提醒 */}
             <div className="mb-4 p-3.5 bg-white border border-slate-200 rounded-xl">
@@ -3324,6 +3335,12 @@ const Settings: React.FC = () => {
         </SettingsSection>}
 
         {!floating && <>
+        <button type="button" className="amsg-settings-entry" onClick={() => openUsage('设置')}>
+            <span className="amsg-entry-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" /></svg></span>
+            <span className="min-w-0 flex-1 text-left text-sm font-semibold text-slate-600 tracking-wider">使用情况</span>
+            <svg className="amsg-entry-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>
+        </button>
+
         <ActiveMsgSettingsEntry onOpen={openAmsgPage} connected={Boolean(amsgGlobalConfig?.initializedAt && amsgGlobalConfig.workerUrl?.trim())} enabled={amsgGlobalConfig?.workerUrl?.trim() ? isAmsg2GloballyEnabled(amsgGlobalConfig) : undefined} cronPaused={amsgCloudCronPaused} toggling={amsgGlobalToggling} onToggle={next => void handleToggleAmsg2Global(next)} />
 
         {/* 自定义网络代理 — 刻意低调的高级入口。默认折叠，不主动指引基本发现不了。
@@ -3753,6 +3770,13 @@ const Settings: React.FC = () => {
               {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={recordBackupOnce} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>
+
+      {/* 使用情况：浮窗模式下也挂在这里，从「备份与恢复」的存储用量一行打开时盖住浮窗内容 */}
+      <SettingsDetailPage isOpen={showUsage} title="使用情况" onClose={() => setShowUsage(false)}>
+          <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">正在读取…</p>}>
+              <UsageStatsPage onManageFonts={manageFonts} />
+          </React.Suspense>
+      </SettingsDetailPage>
 
       {/* 实时感知全屏设置 */}
       <SettingsDetailPage className="realtime-design" sectionLabel="实时感知"

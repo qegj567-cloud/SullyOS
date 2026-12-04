@@ -519,7 +519,7 @@ const Appearance: React.FC = () => {
   const [reducedBlurOn, setReducedBlurOn] = useState(getReducedBlurPreference);
   // 开关关着、减弱样式却已生效 = 浏览器或系统设置自动关掉了模糊，这时开关不改变画面。
   const reducedBlurAuto = useReducedBlur() && !reducedBlurOn;
-  // 存储用量面板的「管理字体」会带 entryId: 'fonts' 打开外观：落在系统主题页并滚到全局字体。
+  // 设置「使用情况」页里存储用量面板的「管理」会带 entryId: 'fonts' 打开外观：落在系统主题页并滚到全局字体。
   useAppShortcut(ShortcutAppID.Appearance, intent => {
       if (intent.entryId === 'fonts') { setActiveTab('theme'); setFontMode('local'); setFontEntry('storage'); setScrollToFonts(true); return; }
       setActiveTab((intent.entryId || 'theme') as typeof activeTab);

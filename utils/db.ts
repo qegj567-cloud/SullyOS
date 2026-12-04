@@ -1050,6 +1050,54 @@ export const DB = {
     });
   },
 
+  /**
+   * 消息表按主键每 size 个编号一段，给出每段现有行数和最大编号，只走主键、不读行。
+   * 使用统计（utils/usageStats.ts）拿它判断哪一段变过。游标落进一段后直接跳到下一段开头，
+   * 编号中间的大片空洞不会逐段空转。表不存在时按空处理。
+   */
+  getMessageSegmentFingerprints: async (size: number): Promise<{ segment: number; count: number; maxId: number }[]> => {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_MESSAGES)) return [];
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_MESSAGES, 'readonly');
+      const store = transaction.objectStore(STORE_MESSAGES);
+      const segments: { segment: number; count: number; maxId: number }[] = [];
+      const cursorRequest = store.openKeyCursor();
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        // 数字键排在字符串键前面，遇到非数字键就到头了
+        if (!cursor || typeof cursor.key !== 'number') return;
+        const segment = Math.floor(cursor.key / size);
+        const range = IDBKeyRange.bound(segment * size, (segment + 1) * size, false, true);
+        const entry = { segment, count: 0, maxId: cursor.key };
+        segments.push(entry);
+        const countRequest = store.count(range);
+        countRequest.onsuccess = () => { entry.count = countRequest.result || 0; };
+        const lastRequest = store.openKeyCursor(range, 'prev');
+        lastRequest.onsuccess = () => { if (lastRequest.result) entry.maxId = lastRequest.result.key as number; };
+        cursor.continue((segment + 1) * size);
+      };
+      transaction.oncomplete = () => resolve(segments);
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error('getMessageSegmentFingerprints aborted'));
+    });
+  },
+
+  /**
+   * 按主键读一页消息：编号大于 afterId、小于 beforeId，最多 limit 条，升序。
+   * 不看记忆水位线，表里有的都读出来。表不存在时返回空页。
+   */
+  getMessagesInIdRange: async (afterId: number, beforeId: number, limit: number): Promise<Message[]> => {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_MESSAGES)) return [];
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_MESSAGES, 'readonly');
+      const request = transaction.objectStore(STORE_MESSAGES).getAll(IDBKeyRange.bound(afterId, beforeId, true, true), limit);
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  },
+
   // Performance: Load only the most recent N messages for a character
   getRecentMessagesByCharId: async (charId: string, limit: number, includeProcessed: boolean = false, beforeId?: number): Promise<Message[]> => {
     const db = await openDB();

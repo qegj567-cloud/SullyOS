@@ -22,7 +22,7 @@ const FontLibraryPanel: React.FC<{
     onCurrentDeleted: () => Promise<void>;
     requestConfirm: (req: ConfirmRequestOptions) => Promise<boolean>;
     addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
-    /** 这次打开外观是从哪来的：存储用量面板的「管理」会带 'storage'。只用于统计。 */
+    /** 这次打开外观是从哪来的：设置「使用情况」页里存储用量面板的「管理」会带 'storage'。只用于统计。 */
     entry?: 'appearance' | 'storage';
 }> = ({ currentFont, presets, characters, refreshKey, onUse, onCurrentDeleted, requestConfirm, addToast, entry = 'appearance' }) => {
     const [fonts, setFonts] = useState<SavedFont[] | null>(null);
