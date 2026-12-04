@@ -44,6 +44,14 @@ export function trackCustomAppUninstalled(): void {
     trackEvent('应用管理卸载 App');
 }
 
+const GUIDE_RESULT = { saved: '已保存', cancelled: '取消', failed: '失败' } as const;
+
+/** 在应用管理里下载开发文档，每次点按报一个结局。 */
+export function trackCustomAppGuideDownload(result: keyof typeof GUIDE_RESULT): void {
+    if (!Object.prototype.hasOwnProperty.call(GUIDE_RESULT, result)) return;
+    trackEvent('应用管理下载开发文档', { 结果: GUIDE_RESULT[result] });
+}
+
 /** 在详情页给 App 换了图标，或恢复成包里的；写库成功之后才报。 */
 export function trackCustomAppIconChanged(reset: boolean): void {
     trackEvent('应用管理换 App 图标', { 动作: reset ? '恢复原图标' : '换图标' });

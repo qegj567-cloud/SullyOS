@@ -16,6 +16,8 @@ import {
   MODEL_USER_PER_DAY_DEFAULT,
   MODEL_USER_PER_MINUTE_DEFAULT,
   PACKAGE_CODE_MAX_BYTES,
+  PACKAGE_ICON_MAX_BYTES,
+  PACKAGE_MAX_BYTES,
   PROMPT_TIMEOUT_MS,
   RENDER_MAX_MESSAGES_PER_SECOND,
   RENDER_MAX_NODES,
@@ -27,6 +29,7 @@ import {
   STORAGE_WRITES_PER_WINDOW,
   USER_TAP_WINDOW_MS,
 } from './limits';
+import { PACKAGE_ICON_NAMES } from './package';
 import { HOST_ERROR_CODES, type HostErrorCode } from './protocol';
 import { EVENTS, GLOBAL_ATTRS, HTML_TAGS, INPUT_TYPES, SVG_ATTRS, SVG_TAGS, TAG_ATTRS } from './renderer';
 import { CUSTOM_APP_PERMISSIONS, type CustomAppManifest, type CustomAppPermission } from './types';
@@ -422,4 +425,17 @@ ${JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2)}
 【app.js】
 ${CUSTOM_APP_SAMPLE.code}
 【示例结束】
+`;
+
+// 应用管理里下载的那份给 App 外面的模型用：协同工作的交付格式它用不上，补一节怎么打成 zip、怎么装。
+/** 应用管理里「下载开发文档」存出的全文。 */
+export const CUSTOM_APP_DEV_GUIDE_DOWNLOAD = `${CUSTOM_APP_DEV_GUIDE}
+## 13. 打包和安装
+
+1. 把 manifest 存成 manifest.json，源码存成 app.js，都用 UTF-8。
+2. 想要图标就放一张位图，文件名是 ${PACKAGE_ICON_NAMES.join('、')} 之一，不超过 ${mb(PACKAGE_ICON_MAX_BYTES)}，方形为宜；不放图标时用名字首字。
+3. 把这几个文件压缩成一个 .zip，整包不超过 ${mb(PACKAGE_MAX_BYTES)}。文件要在 zip 的最外层：选中文件本身压缩，不要压缩装着它们的文件夹。
+4. 在 SullyOS 里打开「应用管理」，点右上角「导入 App 包」选这个 zip，核对后点「安装」。改版时 id 保持不变、version 往上加，再导入一次就是更新。
+
+如果你没法直接生成文件，就分别给出 manifest.json 和 app.js 的完整内容，并告诉用户按上面的步骤保存、压缩、导入。
 `;

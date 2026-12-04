@@ -1,7 +1,8 @@
 // 开发文档的回归守卫：接口、名单、短码新增了文档要跟上；数值跟着代码走；示例的包能装上。
 // 示例能不能在运行库里真的跑起来，在 pipeline.test.ts 的「开发文档的完整示例」里测。
+import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { CUSTOM_APP_DEV_GUIDE, CUSTOM_APP_SAMPLE, HOST_ERROR_HELP, MANIFEST_RULES } from './devGuide';
+import { CUSTOM_APP_DEV_GUIDE, CUSTOM_APP_DEV_GUIDE_DOWNLOAD, CUSTOM_APP_SAMPLE, HOST_ERROR_HELP, MANIFEST_RULES } from './devGuide';
 import {
   CHAT_RECENT_MAX,
   HEARTBEAT_TIMEOUT_MS,
@@ -9,6 +10,8 @@ import {
   MODEL_INPUT_MAX_LENGTH,
   MODEL_USER_PER_DAY_DEFAULT,
   MODEL_USER_PER_MINUTE_DEFAULT,
+  PACKAGE_ICON_MAX_BYTES,
+  PACKAGE_MAX_BYTES,
   PROMPT_TIMEOUT_MS,
   RENDER_MAX_NODES,
   STORAGE_DEFAULT_QUOTA_BYTES,
@@ -17,6 +20,7 @@ import {
   USER_TAP_WINDOW_MS,
 } from './limits';
 import { validateManifest } from './manifest';
+import { PACKAGE_ICON_NAMES, readCustomAppPackage } from './package';
 import { HOST_ERROR_CODES, HOST_METHODS } from './protocol';
 import { EVENTS, HTML_TAGS, INPUT_TYPES, SVG_TAGS } from './renderer';
 import { CUSTOM_APP_PERMISSIONS } from './types';
@@ -118,5 +122,23 @@ describe('完整示例', () => {
   it('文档里的示例就是 CUSTOM_APP_SAMPLE 本身', () => {
     expect(doc).toContain(JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2));
     expect(doc).toContain(CUSTOM_APP_SAMPLE.code);
+  });
+});
+
+describe('下载版的打包说明', () => {
+  it('写到的每个图标文件名和上限都和读包的代码一致', () => {
+    expect(CUSTOM_APP_DEV_GUIDE_DOWNLOAD.startsWith(CUSTOM_APP_DEV_GUIDE)).toBe(true);
+    for (const name of PACKAGE_ICON_NAMES) expect(CUSTOM_APP_DEV_GUIDE_DOWNLOAD).toContain(name);
+    expect(CUSTOM_APP_DEV_GUIDE_DOWNLOAD).toContain(`${PACKAGE_ICON_MAX_BYTES / MB} MB`);
+    expect(CUSTOM_APP_DEV_GUIDE_DOWNLOAD).toContain(`${PACKAGE_MAX_BYTES / MB} MB`);
+  });
+
+  it('照说明把示例打成 zip（文件在最外层），能直接导入', async () => {
+    const zip = new JSZip();
+    zip.file('manifest.json', JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2));
+    zip.file('app.js', CUSTOM_APP_SAMPLE.code);
+    const pack = await readCustomAppPackage(new Blob([await zip.generateAsync({ type: 'arraybuffer' })]));
+    expect(pack.manifest.id).toBe(CUSTOM_APP_SAMPLE.manifest.id);
+    expect(pack.code).toBe(CUSTOM_APP_SAMPLE.code);
   });
 });

@@ -21,7 +21,9 @@ import {
   type CustomAppSummary,
 } from '../utils/customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
-import { trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppUninstalled, type CustomAppImportOrigin } from '../utils/customAppAnalytics';
+import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppUninstalled, type CustomAppImportOrigin } from '../utils/customAppAnalytics';
+import { CUSTOM_APP_DEV_GUIDE_DOWNLOAD } from '../utils/customApps/devGuide';
+import { shareOrDownloadBlob } from '../utils/shareExport';
 import { processImage } from '../utils/file';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
@@ -282,6 +284,21 @@ const AppManagerApp: React.FC = () => {
     }
   };
 
+  // 给 App 外面的模型用：存成文件交给它，它照着写出能导入的包
+  const downloadGuide = async () => {
+    try {
+      const result = await shareOrDownloadBlob({
+        blob: new Blob([CUSTOM_APP_DEV_GUIDE_DOWNLOAD], { type: 'text/markdown;charset=utf-8' }),
+        fileName: 'SullyOS-App开发文档.md',
+        preferDownloadOnWeb: true,
+      });
+      trackCustomAppGuideDownload(result === 'cancelled' ? 'cancelled' : 'saved');
+    } catch {
+      trackCustomAppGuideDownload('failed');
+      addToast('开发文档保存失败', 'error');
+    }
+  };
+
   const install = async (pkg: CustomAppPackage, updating: boolean, origin: CustomAppImportOrigin) => {
     setInstalling(true);
     try {
@@ -334,9 +351,12 @@ const AppManagerApp: React.FC = () => {
           </button>
         ))}
       </div>
-      <p className="shrink-0 px-6 py-3 text-[11px] leading-relaxed text-slate-400 text-center">
-        未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。
-      </p>
+      <div className="shrink-0 px-6 py-3 text-center">
+        <button onClick={() => void downloadGuide()} className="text-xs font-bold text-primary active:opacity-60">下载开发文档</button>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+          未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。
+        </p>
+      </div>
     </>
   );
 

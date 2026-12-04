@@ -11,6 +11,7 @@ import {
     createCustomAppUsageTracker,
     trackCustomAppCrashNoticeShown,
     trackCustomAppFullscreen,
+    trackCustomAppGuideDownload,
     trackCustomAppIconChanged,
     trackCustomAppImport,
     trackCustomAppStopped,
@@ -56,6 +57,15 @@ describe('自定义 App 统计', () => {
         expect(trackEvent.mock.calls).toEqual([
             ['应用管理换 App 图标', { 动作: '换图标' }],
             ['应用管理换 App 图标', { 动作: '恢复原图标' }],
+        ]);
+    });
+
+    it('下载开发文档只报三种结局', () => {
+        for (const result of ['saved', 'cancelled', 'failed', SECRET, 'toString']) trackCustomAppGuideDownload(result as any);
+        expect(trackEvent.mock.calls).toEqual([
+            ['应用管理下载开发文档', { 结果: '已保存' }],
+            ['应用管理下载开发文档', { 结果: '取消' }],
+            ['应用管理下载开发文档', { 结果: '失败' }],
         ]);
     });
 
