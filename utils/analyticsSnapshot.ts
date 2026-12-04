@@ -56,6 +56,7 @@ import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { readAppLockSettings } from './appLock';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
+import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -663,7 +664,19 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         // ── 自定义 App ──
         // 只报个数的档位，装了哪些 App 是隐私。iOS 包不带这个功能，不报这一格。
         ...(packageHas('customApps') ? { 自定义App数: bucketFewCount(src.customAppCount) } : {}),
+        ...customAppNoAskFlag(),
     };
+}
+
+/**
+ * 有几个自定义 App 被用户关了调模型的逐次询问。只读安装列表已经在内存里的那份（桌面或应用管理订阅时读的），
+ * 还没读出来就不报这一格：为一条统计去整表读包不值得，包里的代码一个就能有 20 MB。
+ */
+function customAppNoAskFlag(): Record<string, string> {
+    if (!packageHas('customApps')) return {};
+    const installed = getInstalledCustomAppsSnapshot();
+    if (!installed.loaded) return {};
+    return { 调模型不询问的App数: bucketFewCount(installed.apps.filter((app) => app.grants.modelNoAsk === true).length) };
 }
 
 /**

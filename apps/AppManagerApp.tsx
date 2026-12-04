@@ -27,7 +27,8 @@ import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import SettingsSelect from '../components/settings/SettingsSelect';
-import AwarenessSwitch from '../components/settings/AwarenessSwitch';
+import Switch from '../components/os/Switch';
+import CustomAppGrants from '../components/customApps/CustomAppGrants';
 
 const MB = 1024 * 1024;
 const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
@@ -77,7 +78,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
         <Description text={manifest.description} />
         <section className={card}>
           <h2 className={sectionTitle}>它会用到</h2>
-          <CustomAppPermissions permissions={manifest.permissions} modelPurposes={manifest.modelPurposes} />
+          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} />
         </section>
         <button onClick={onViewSource} className={rowButton}>
           查看源码 <CaretRight size={16} className="text-slate-400" />
@@ -85,7 +86,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
       </div>
       <div className="shrink-0 flex gap-3 border-t border-slate-100 bg-white p-4">
         <button onClick={onCancel} disabled={busy} className="flex-1 py-3 rounded-2xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-[0.98] transition-transform disabled:opacity-40">取消</button>
-        <button onClick={onInstall} disabled={busy} className="flex-1 py-3 rounded-2xl bg-slate-800 text-sm font-bold text-white active:scale-[0.98] transition-transform disabled:opacity-40">
+        <button onClick={onInstall} disabled={busy} className="flex-1 py-3 rounded-2xl bg-primary text-sm font-bold text-white active:scale-[0.98] transition-transform disabled:opacity-40">
           {busy ? '正在安装…' : existing ? '更新' : '安装'}
         </button>
       </div>
@@ -165,7 +166,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         <button
           onClick={() => openCustomApp(app.id)}
           disabled={app.disabled}
-          className="shrink-0 rounded-full bg-slate-800 px-4 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-30"
+          className="shrink-0 rounded-full bg-primary px-4 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-30"
         >
           打开
         </button>
@@ -208,17 +209,19 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
           <p className="text-sm text-slate-700">停用</p>
           <p className="mt-0.5 text-xs text-slate-400">停用后桌面上不显示，也打不开</p>
         </div>
-        <AwarenessSwitch
+        <Switch
           aria-label="停用"
           checked={app.disabled}
-          onChange={(event) => void run(() => setCustomAppDisabled(app.id, event.target.checked), '没改成功，请稍后再试')}
+          onChange={(next) => void run(() => setCustomAppDisabled(app.id, next), '没改成功，请稍后再试')}
         />
       </section>
 
       <section className={card}>
         <h2 className={sectionTitle}>申请的权限</h2>
-        <CustomAppPermissions permissions={app.permissions} modelPurposes={app.modelPurposes} />
+        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} />
       </section>
+
+      <CustomAppGrants app={app} run={run} requestConfirm={requestConfirm} />
 
       <button onClick={onViewSource} className={rowButton}>
         查看源码 <CaretRight size={16} className="text-slate-400" />
@@ -317,7 +320,7 @@ const AppManagerApp: React.FC = () => {
         ))}
       </div>
       <p className="shrink-0 px-6 py-3 text-[11px] leading-relaxed text-slate-400 text-center">
-        未经审核的 App 不能联网，也碰不到你的聊天和角色数据，只能读写它自己的存储。它的界面是它自己画的，别在里面填密码和 API Key。
+        未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。
       </p>
     </>
   );
@@ -350,7 +353,7 @@ const AppManagerApp: React.FC = () => {
   return (
     <div className="h-full w-full bg-slate-50 flex flex-col relative">
       <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
-      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--safe-top)' }}>
+      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <button onClick={page.kind === 'list' ? closeApp : toList} aria-label="返回" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
             <CaretLeft size={22} className="text-slate-600" />
@@ -360,7 +363,7 @@ const AppManagerApp: React.FC = () => {
             <button
               onClick={() => fileRef.current?.click()}
               disabled={importing}
-              className="shrink-0 flex items-center gap-1 rounded-full bg-slate-800 px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
+              className="shrink-0 flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
             >
               {importing ? <CircleNotch size={14} className="animate-spin" /> : <DownloadSimple size={14} weight="bold" />} 导入 App 包
             </button>

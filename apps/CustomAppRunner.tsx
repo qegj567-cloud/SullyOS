@@ -1,4 +1,4 @@
-// 自定义 App 的运行页：宿主画的标题栏 + 下面整块隔离框。设计见 docs/custom-apps.md。
+// 自定义 App 的运行页：宿主画的标题栏 + 下面整块隔离框；全屏时标题栏收成右上角一颗按钮。设计见 docs/custom-apps.md。
 // 标题栏、菜单和各种提示层都画在主应用这一层，App 够不着。App 的名字、图标、manifest 来自不可信的包，
 // 这里只当文本显示，图标只进 <img src>。
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
@@ -9,11 +9,13 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import CustomAppSandbox from '../components/customApps/CustomAppSandbox';
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
+import CustomAppPromptLayer from '../components/customApps/CustomAppPromptLayer';
 import { clearCustomAppRunning, markCustomAppRunning } from '../utils/customApps/running';
+import { setCustomAppFullscreen } from '../utils/customApps/installed';
 import type { CustomAppStopReason } from '../utils/customApps/protocol';
 import type { CustomAppLogEntry } from '../utils/customApps/hostBridge';
 import type { InstalledCustomApp } from '../utils/customApps/types';
-import { trackCustomAppStopped } from '../utils/customAppAnalytics';
+import { trackCustomAppFullscreen, trackCustomAppStopped } from '../utils/customAppAnalytics';
 
 const LOG_LIMIT = 200;
 const STOP_REASON_TEXT: Record<CustomAppStopReason, string> = {
@@ -46,6 +48,7 @@ const CustomAppRunner: React.FC = () => {
   const [app, setApp] = useState<InstalledCustomApp | null | undefined>(undefined);
   const [runKey, setRunKey] = useState(0);
   const [stopReason, setStopReason] = useState<CustomAppStopReason | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const [panel, setPanel] = useState<'menu' | 'source' | 'logs' | null>(null);
 
   // 日志放在 ref 里：App 刷日志时不让整页跟着重渲染，只有日志页开着才按帧刷新。
@@ -59,7 +62,7 @@ const CustomAppRunner: React.FC = () => {
     let alive = true;
     if (!activeCustomAppId) { setApp(null); return; }
     DB.getCustomApp(activeCustomAppId).then(
-      (found) => { if (alive) setApp(found ?? null); },
+      (found) => { if (alive) { setApp(found ?? null); setFullscreen(found?.fullscreen === true); } },
       () => { if (alive) setApp(null); },
     );
     return () => { alive = false; };
@@ -130,11 +133,11 @@ const CustomAppRunner: React.FC = () => {
 
   if (app === null || app.disabled) {
     return (
-      <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--safe-top)' }}>
+      <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
         <p className="text-sm text-slate-600">
           {app === null ? '找不到这个 App，它可能已经被卸载了。' : `「${app.manifest.name}」已停用，可以在应用管理里重新启用。`}
         </p>
-        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-slate-800 text-white text-sm font-bold active:scale-95 transition-transform">
+        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>
       </div>
@@ -142,7 +145,16 @@ const CustomAppRunner: React.FC = () => {
   }
 
   const name = app.manifest.name;
+  const unreviewed = app.source === 'file';
+  const toggleFullscreen = () => {
+    const next = !fullscreen;
+    setFullscreen(next);
+    trackCustomAppFullscreen(next);
+    // 存不上只影响下次打开时的样子
+    setCustomAppFullscreen(app.id, next).catch(() => {});
+  };
   const menuItems: Array<[string, () => void]> = [
+    [fullscreen ? '退出全屏' : '全屏', toggleFullscreen],
     ['查看源码', () => setPanel('source')],
     ['运行日志', () => setPanel('logs')],
     ['重新启动', restart],
@@ -152,7 +164,9 @@ const CustomAppRunner: React.FC = () => {
 
   return (
     <div className="h-full w-full bg-white flex flex-col relative">
-      <div className="bg-white border-b border-slate-100 shrink-0 z-10" style={{ paddingTop: 'var(--safe-top)' }}>
+      {/* 全屏：标题栏收起，只留状态栏那一条的高度，App 的内容不会顶到状态栏和刘海下面。 */}
+      {fullscreen && <div className="shrink-0" style={{ height: 'var(--chrome-top)' }} />}
+      <div hidden={fullscreen} className="bg-white border-b border-slate-100 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <button onClick={closeApp} aria-label="关闭" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
             <X size={22} weight="bold" className="text-slate-600" />
@@ -160,7 +174,7 @@ const CustomAppRunner: React.FC = () => {
           <div className="flex-1 min-w-0 flex items-center justify-center gap-2">
             <CustomAppIcon name={name} icon={app.icon} className="w-7 h-7 rounded-lg text-sm" />
             <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
-            {app.source === 'file' && (
+            {unreviewed && (
               <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
             )}
           </div>
@@ -175,8 +189,10 @@ const CustomAppRunner: React.FC = () => {
           key={runKey}
           app={app}
           onStopped={handleStopped}
+          onRequiredDenied={closeApp}
           onLog={handleLog}
         />
+        <CustomAppPromptLayer appId={app.id} unreviewed={unreviewed} />
         {stopReason && (
           <Notice
             title={`「${name}」停止运行了`}
@@ -188,18 +204,37 @@ const CustomAppRunner: React.FC = () => {
             )}
           >
             <button onClick={closeApp} className={`${noticeButton} bg-slate-100 text-slate-600`}>关闭</button>
-            <button onClick={restart} className={`${noticeButton} bg-slate-800 text-white`}>重新启动</button>
+            <button onClick={restart} className={`${noticeButton} bg-primary text-white`}>重新启动</button>
           </Notice>
         )}
       </div>
 
+      {/* 全屏时唯一的出口。画在宿主这一层、压在隔离框和各种确认之上：App 盖不住也拿不掉它，退出不依赖 App 自己画返回键。 */}
+      {fullscreen && (
+        <button
+          onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
+          aria-label="更多"
+          className="absolute right-3 z-[26] flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 transition-transform"
+          style={{ top: 'calc(var(--chrome-top) + 0.5rem)' }}
+        >
+          <DotsThree size={22} weight="bold" />
+        </button>
+      )}
+
       {panel === 'menu' && (
         <div className="absolute inset-0 z-30" onClick={() => setPanel(null)}>
           <div
-            className="absolute right-3 w-36 overflow-hidden rounded-xl bg-white shadow-xl border border-slate-100"
-            style={{ top: 'calc(var(--safe-top) + 3.25rem)' }}
+            className="absolute right-3 w-44 overflow-hidden rounded-xl bg-white shadow-xl border border-slate-100"
+            style={{ top: fullscreen ? 'calc(var(--chrome-top) + 3rem)' : 'calc(var(--chrome-top) + 3.25rem)' }}
             onClick={(event) => event.stopPropagation()}
           >
+            {/* 全屏时标题栏不在，是哪个 App、审没审过写在菜单顶上 */}
+            {fullscreen && (
+              <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-500">{name}</span>
+                {unreviewed && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>}
+              </div>
+            )}
             {menuItems.map(([label, action]) => (
               <button
                 key={label}
@@ -217,7 +252,7 @@ const CustomAppRunner: React.FC = () => {
 
       {panel === 'logs' && (
         <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
-          <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--safe-top)' }}>
+          <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
             <div className="h-14 flex items-center gap-2 px-4">
               <button onClick={() => setPanel(null)} aria-label="返回" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
                 <ArrowLeft size={22} weight="bold" className="text-slate-600" />
@@ -226,7 +261,7 @@ const CustomAppRunner: React.FC = () => {
               <button
                 onClick={copyLogs}
                 disabled={logsRef.current.length === 0}
-                className="flex items-center gap-1 rounded-full bg-slate-800 px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
+                className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
               >
                 <Copy size={14} weight="bold" /> 复制全部
               </button>

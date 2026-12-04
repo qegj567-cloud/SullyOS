@@ -15,6 +15,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 // 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
 const ios = vi.hoisted(() => ({ on: false }));
 vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+// 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
+const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown> }>, loaded: false } }));
+vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));
 it('陪伴快照只报固定选项，场景正文与私人预设名称不会外发', () => {
     const char = { id: 'c', dateActionChoicesEnabled: true, dateEntryBackground: 'https://PRIVATE_ENTRY', dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
         dateExtraPresets: [{ id: 'PRIVATE_ID', name: 'PRIVATE_NAME', content: 'PRIVATE_TEXT', experience: { extra: 'PRIVATE_PACKAGE' } }],
@@ -769,9 +772,15 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用', () => {
-        // 39：加了 Spark 帖子保留（两个设置压成一格），腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），又加了自定义 App 数。
-        // iOS 包少「自定义 App 数」、多「连续使用提醒」，两边一样宽。这一组没有留余量，再加先腾格子。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(39);
+        // 40：加了 Spark 帖子保留（两个设置压成一格），腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），又加了自定义 App 数
+        // 和关了调模型逐次询问的自定义 App 数。按安装列表已加载的最宽情形数。
+        // iOS 包少自定义 App 那两格、多「连续使用提醒」，比网页窄一格。这一组没有留余量，再加先腾格子。
+        installedApps.snapshot = { apps: [], loaded: true };
+        try {
+            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(40);
+        } finally {
+            installedApps.snapshot = { apps: [], loaded: false };
+        }
     });
 });
 
@@ -817,6 +826,31 @@ it('自定义 App 只报装了几个的档位，iOS 安装包不报这一格', (
     ios.on = true;
     expect('自定义App数' in collectFeatureFlags(poisonedSources())).toBe(false);
     ios.on = false;
+});
+
+it('关了调模型逐次询问的自定义 App 只报档位，安装列表没加载完或 iOS 安装包不报这一格', () => {
+    try {
+        expect('调模型不询问的App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+        installedApps.snapshot = {
+            loaded: true,
+            apps: [
+                { grants: { modelNoAsk: true, characters: [POISON.myName] } },
+                { grants: { modelNoAsk: POISON.token } },
+                { grants: {} },
+                { grants: { modelNoAsk: true } },
+            ],
+        };
+        const flags = collectFeatureFlags(poisonedSources());
+        expect(flags.调模型不询问的App数).toBe('2-3');
+        expectNoLeak(flags);
+        installedApps.snapshot = { loaded: true, apps: [] };
+        expect(collectFeatureFlags(poisonedSources()).调模型不询问的App数).toBe('0');
+        ios.on = true;
+        expect('调模型不询问的App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+    } finally {
+        ios.on = false;
+        installedApps.snapshot = { apps: [], loaded: false };
+    }
 });
 
 it('自定义 App 数用 count() 取，不把带代码的包整表读出来', async () => {

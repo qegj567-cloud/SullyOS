@@ -10,7 +10,7 @@ const CustomAppSource: React.FC<{ app: InstalledCustomApp; onClose: () => void }
 
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
-      <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--safe-top)' }}>
+      <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <button onClick={onClose} aria-label="返回" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
             <ArrowLeft size={22} weight="bold" className="text-slate-600" />

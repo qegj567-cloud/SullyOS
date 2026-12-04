@@ -95,7 +95,7 @@ const isPlaceholder = (node: Node | undefined) => node?.nodeType === 8 && (node 
 describe('源码里没有会解析字符串的入口', () => {
   // jsdom 环境里 import.meta.url 不是文件地址，按仓库根目录找。
   const read = (name: string) => readFileSync(join(process.cwd(), 'utils/customApps', name), 'utf8');
-  for (const file of ['renderer.ts', 'rendererEntry.ts']) {
+  for (const file of ['renderer.ts', 'rendererEntry.ts', 'tapGate.ts']) {
     it(file, () => {
       const source = read(file);
       for (const token of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'DOMParser', 'createContextualFragment', 'eval', 'new Function', 'setAttributeNode']) {
@@ -104,9 +104,10 @@ describe('源码里没有会解析字符串的入口', () => {
     });
   }
 
-  it('入口只依赖同目录的渲染器、协议和上限', () => {
+  it('入口只依赖同目录的渲染器、协议、上限和点按认定', () => {
     const imports = [...read('rendererEntry.ts').matchAll(/from '([^']+)'/g)].map((match) => match[1]).sort();
-    expect(imports).toEqual(['./limits', './protocol', './renderer']);
+    expect(imports).toEqual(['./limits', './protocol', './renderer', './tapGate']);
+    expect(read('tapGate.ts')).not.toMatch(/from '/);
     const rendererImports = [...read('renderer.ts').matchAll(/from '([^']+)'/g)].map((match) => match[1]).sort();
     expect(rendererImports).toEqual(['./limits', './protocol']);
   });

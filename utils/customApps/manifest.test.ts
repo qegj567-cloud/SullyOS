@@ -10,6 +10,7 @@ const validRaw = () => ({
   description: '记点小事',
   api: 1,
   permissions: ['characters', 'model'],
+  requiredPermissions: ['characters'],
   modelPurposes: [{ id: 'summarize', label: '总结今天的日记', trigger: 'user' }],
 });
 
@@ -26,9 +27,9 @@ describe('validateManifest', () => {
   });
 
   it('可缺省的字段补上默认值，文字先 trim，权限去重', () => {
-    const { description, permissions, modelPurposes, ...rest } = validRaw();
+    const { description, permissions, requiredPermissions, modelPurposes, ...rest } = validRaw();
     const result = validateManifest({ ...rest, name: '  小明的日记 ', permissions: ['characters', 'characters'] });
-    expect(result).toEqual({ ok: true, manifest: { ...rest, description: '', permissions: ['characters'], modelPurposes: [] } });
+    expect(result).toEqual({ ok: true, manifest: { ...rest, description: '', permissions: ['characters'], requiredPermissions: [], modelPurposes: [] } });
   });
 
   it('不是对象', () => {
@@ -72,6 +73,17 @@ describe('validateManifest', () => {
   it('不认识的权限直接判不合规', () => {
     expect(errorOf({ ...validRaw(), permissions: ['characters', 'network'] })).toContain('"network"');
     expect(errorOf({ ...validRaw(), permissions: 'characters' })).toContain('列表');
+  });
+
+  it('必需的权限：只能从申请过的读取类里挑，调模型不能标，按角色的两项要配着挑角色', () => {
+    const raw = { ...validRaw(), permissions: ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model'] };
+    const ok = validateManifest({ ...raw, requiredPermissions: ['user.profile', 'chat.read', 'chat.read'] });
+    expect(ok.ok && ok.manifest.requiredPermissions).toEqual(['user.profile', 'chat.read']);
+    expect(errorOf({ ...raw, requiredPermissions: 'characters' })).toContain('列表');
+    expect(errorOf({ ...raw, requiredPermissions: ['model'] })).toContain('不能标成必需');
+    expect(errorOf({ ...raw, requiredPermissions: ['network'] })).toContain('"network"');
+    expect(errorOf({ ...raw, permissions: ['user.profile', 'model'], requiredPermissions: ['characters'] })).toContain('先写进 permissions');
+    expect(errorOf({ ...raw, permissions: ['chat.read', 'model'], requiredPermissions: ['chat.read'] })).toContain('挑角色');
   });
 
   it('申请了 model 却没登记用途', () => {

@@ -1,12 +1,13 @@
-// 内层隔离框的启动脚本。打包成一段自执行脚本内嵌进隔离框文档，所以只依赖同目录的三个文件。
+// 内层隔离框的启动脚本。打包成一段自执行脚本内嵌进隔离框文档，所以只依赖同目录的几个文件。
 // 设计见 docs/custom-apps.md「运行环境」「生命周期和资源上限」。
 //
 // 它做三件事：从父窗口接过和主应用通信的端口；起 Worker 并把它的消息按类型分发；管心跳和上限。
 // 造节点的逻辑全在 renderer.ts。Worker 发来的每一条都当不可信输入，逐字段检查形状后才转出去。
 
-import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS, RENDER_MAX_MESSAGES_PER_SECOND } from './limits';
-import { PORT_HANDOFF, type CustomAppStopReason, type HostToRenderer, type RendererToHost, type RendererToWorker } from './protocol';
+import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS, RENDER_MAX_MESSAGES_PER_SECOND, USER_TAP_WINDOW_MS } from './limits';
+import { PORT_HANDOFF, TAP_GATED_METHOD, type CustomAppStopReason, type HostToRenderer, type RendererToHost, type RendererToWorker } from './protocol';
 import { createRenderer } from './renderer';
+import { createTapGate } from './tapGate';
 
 /** 转给主应用的日志截断到这么长，防止 App 用超长日志撑爆主应用那边。 */
 const LOG_MAX_LENGTH = 2000;
@@ -16,6 +17,12 @@ const LOG_LEVELS = new Set(['log', 'warn', 'error']);
 // 能遮住 EventTarget 上的方法；渲染器之后造的节点再多也碰不到这里已经拿到手的引用。
 const parentWindow = window.parent;
 const now = () => Date.now();
+
+// 记下真实的点按，调模型时用来认「用户触发」。监听在 App 造出任何节点之前就挂好，挂在捕获阶段，
+// App 拦不住也摘不掉。
+const tapGate = createTapGate(USER_TAP_WINDOW_MS, now);
+document.addEventListener('click', (event) => tapGate.note(event), true);
+document.addEventListener('keydown', (event) => tapGate.note(event), true);
 
 let port: MessagePort | null = null;
 let worker: Worker | null = null;
@@ -89,7 +96,10 @@ function boot(workerSource: string) {
       case 'call': {
         const { n, method, args } = message;
         // 只转这三个字段，Worker 多塞的东西不带过去。method 在不在开放名单里由主应用判断。
-        if (typeof n === 'number' && typeof method === 'string' && Array.isArray(args)) toHost({ t: 'call', n, method, args });
+        if (typeof n !== 'number' || typeof method !== 'string' || !Array.isArray(args)) break;
+        // tap 由这里填，Worker 自己带来的同名字段不转。一次点按只抵一次调模型，别的接口不消耗它。
+        if (method === TAP_GATED_METHOD && tapGate.take()) toHost({ t: 'call', n, method, args, tap: true });
+        else toHost({ t: 'call', n, method, args });
         break;
       }
       case 'pong':

@@ -293,6 +293,22 @@ const sully = Object.freeze({
     clear: () => callHost('storage.clear', []),
     usage: () => callHost('storage.usage', []),
   }),
+  characters: Object.freeze({
+    pick: () => callHost('characters.pick', []),
+    list: () => callHost('characters.list', []),
+  }),
+  user: Object.freeze({
+    profile: () => callHost('user.profile', []),
+  }),
+  chat: Object.freeze({
+    recent: (characterId: string, options?: { limit?: number }) => callHost('chat.recent', [characterId, options]),
+  }),
+  memory: Object.freeze({
+    recall: (characterId: string, query: string) => callHost('memory.recall', [characterId, query]),
+  }),
+  model: Object.freeze({
+    generate: (request: unknown) => callHost('model.generate', [request]),
+  }),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 

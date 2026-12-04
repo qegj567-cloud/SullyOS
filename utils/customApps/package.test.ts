@@ -11,6 +11,7 @@ const manifest = {
   description: '',
   api: 1,
   permissions: [],
+  requiredPermissions: [],
   modelPurposes: [],
 };
 const code = 'document.body.textContent = "你好";\n';

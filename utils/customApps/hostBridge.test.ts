@@ -14,7 +14,7 @@ function setup(storageCall: (method: string, args: unknown[]) => Promise<unknown
   channel.port2.onmessage = (event) => received.push(event.data);
   const storage = { call: vi.fn(storageCall) };
   const handlers = callbacks();
-  bridge = createHostBridge({ port: channel.port1, workerSource: 'SRC', storage, ...handlers });
+  bridge = createHostBridge({ port: channel.port1, workerSource: 'SRC', host: storage, ...handlers });
   return { storage, ...handlers };
 }
 
@@ -40,11 +40,20 @@ describe('createHostBridge', () => {
     expect(received[0]).toEqual({ t: 'boot', workerSource: 'SRC' });
   });
 
+  it('tap 只认渲染器填的 true', async () => {
+    const { storage } = setup(async () => 'ok');
+    send({ t: 'call', n: 1, method: 'model.generate', args: [], tap: true });
+    send({ t: 'call', n: 2, method: 'model.generate', args: [], tap: 'true' });
+    send({ t: 'call', n: 3, method: 'model.generate', args: [], tap: 1 });
+    await waitFor(4);
+    expect(storage.call.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ tap: true }, { tap: false }, { tap: false }]);
+  });
+
   it('合法的 call 交给存储并回 ret', async () => {
     const { storage } = setup(async () => ({ hello: '小明' }));
     send({ t: 'call', n: 7, method: 'storage.get', args: ['k'], extra: 'ignored' });
     await waitFor(2);
-    expect(storage.call).toHaveBeenCalledWith('storage.get', ['k']);
+    expect(storage.call).toHaveBeenCalledWith('storage.get', ['k'], { tap: false });
     expect(received[1]).toEqual({ t: 'ret', n: 7, ok: true, value: { hello: '小明' } });
   });
 

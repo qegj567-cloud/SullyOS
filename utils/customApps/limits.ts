@@ -1,5 +1,5 @@
 // 自定义 App 各项上限的默认值，全部集中在这里。
-// 用户能调的只有单个 App 的存储配额（以及第二期的调模型上限），其余是固定的。
+// 用户能调的只有单个 App 的存储配额和调模型的三个次数上限，其余是固定的。
 
 const MB = 1024 * 1024;
 
@@ -36,3 +36,25 @@ export const RENDER_MAX_STRING_LENGTH = 8 * MB;
 /** 心跳间隔，以及多久没回算无响应。 */
 export const HEARTBEAT_INTERVAL_MS = 2_000;
 export const HEARTBEAT_TIMEOUT_MS = 8_000;
+
+// ---- 读取 ----
+/** `chat.recent` 一次最多给多少条，以及不指定时给多少条。 */
+export const CHAT_RECENT_MAX = 50;
+export const CHAT_RECENT_DEFAULT = 20;
+export const MEMORY_QUERY_MAX_LENGTH = 500;
+/** 调模型的确认胶囊多久没人点算拒绝。挑角色、授权这些盖住 App 的弹窗不设超时。 */
+export const PROMPT_TIMEOUT_MS = 60_000;
+
+// ---- 调模型 ----
+/** 渲染器看到一次真实点按之后，这么久以内的一次调模型算用户触发。 */
+export const USER_TAP_WINDOW_MS = 5_000;
+/** 自动触发的每日次数，用户可调。 */
+export const MODEL_AUTO_PER_DAY_DEFAULT = 25;
+/** 用户触发的不计入上面那个数，另有两道保险：防连点的频率上限，和一个正常使用碰不到的每日上限。两个都可以由用户调。 */
+export const MODEL_USER_PER_MINUTE_DEFAULT = 10;
+export const MODEL_USER_PER_DAY_DEFAULT = 150;
+/** 单次输入（system 加全部消息）的总字数上限。 */
+export const MODEL_INPUT_MAX_LENGTH = 30_000;
+/** 单次输出的 token 上限，App 可以要得更少。 */
+export const MODEL_OUTPUT_MAX_TOKENS = 4_000;
+export const MODEL_MAX_MESSAGES = 60;

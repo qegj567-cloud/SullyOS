@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { DB } from '../db';
 import { packageHas } from '../iosPackage';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
-import type { CustomAppManifest, CustomAppPackage, InstalledCustomApp } from './types';
+import type { CustomAppGrants, CustomAppManifest, CustomAppModelLimits, CustomAppPackage, InstalledCustomApp } from './types';
 
 export interface CustomAppSummary {
   id: string;
@@ -26,9 +26,15 @@ export interface CustomAppSummary {
   /** 生效的配额：没单独调过就是默认值。 */
   storageQuotaBytes: number;
   permissions: CustomAppManifest['permissions'];
+  /** 包里标成必需的权限；没标就是空数组。 */
+  requiredPermissions: CustomAppManifest['permissions'];
   modelPurposes: CustomAppManifest['modelPurposes'];
   /** app.js 的 UTF-8 字节数。 */
   codeBytes: number;
+  /** 已经给出的授权；一项都没给过时是空对象。 */
+  grants: CustomAppGrants;
+  /** 用户调过的调模型上限；没调过的项不在里面。 */
+  modelLimits: CustomAppModelLimits;
 }
 
 export interface InstalledCustomAppsSnapshot {
@@ -66,8 +72,11 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   updatedAt: app.updatedAt,
   storageQuotaBytes: app.storageQuotaBytes ?? STORAGE_DEFAULT_QUOTA_BYTES,
   permissions: app.manifest.permissions,
+  requiredPermissions: app.manifest.requiredPermissions ?? [],
   modelPurposes: app.manifest.modelPurposes,
   codeBytes: utf8Length(app.code),
+  grants: app.grants ?? {},
+  modelLimits: app.modelLimits ?? {},
 });
 
 // 按安装时间排：桌面补位和应用管理的列表都是先装的在前。
@@ -108,8 +117,8 @@ const replaceInList = (app: InstalledCustomApp) =>
   publish([...snapshot.apps.filter((item) => item.id !== app.id), toSummary(app)]);
 
 /**
- * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额、用户换的图标和全部数据，换掉包的内容。
- * 只挑这几项往下带，以后加的授权记录这类字段不会被带过去：文件证明不了新包和旧包出自同一个作者。
+ * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额（存储和调模型次数）、用户换的图标和全部数据，换掉包的内容。
+ * 只挑这几项往下带，授权记录（grants）不带：文件证明不了新包和旧包出自同一个作者，给过的授权要重新问。
  */
 export async function installCustomApp(pkg: CustomAppPackage, source: InstalledCustomApp['source']): Promise<InstalledCustomApp> {
   // iOS 包不执行包外代码（docs/ios-package.md），装进来的正是包外代码
@@ -128,6 +137,8 @@ export async function installCustomApp(pkg: CustomAppPackage, source: InstalledC
     updatedAt: now,
     disabled: existing?.disabled ?? false,
     ...(existing?.storageQuotaBytes !== undefined ? { storageQuotaBytes: existing.storageQuotaBytes } : {}),
+    ...(existing?.modelLimits !== undefined ? { modelLimits: existing.modelLimits } : {}),
+    ...(existing?.fullscreen ? { fullscreen: true } : {}),
     // 用户换过图标的继续显示他选的那张，新包的图标只换掉留底。
     ...(existing?.packageIcon !== undefined ? { icon: existing.icon, packageIcon: pkg.icon } : {}),
   };
@@ -175,6 +186,14 @@ export const clampCustomAppQuota = (bytes: number): number =>
 
 export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, storageQuotaBytes: clampCustomAppQuota(bytes) }));
+
+/** 整份换掉授权记录。运行中的 App 新拿到授权、用户在权限页收回授权都走这里。 */
+export const setCustomAppGrants = (id: string, grants: CustomAppGrants): Promise<void> => updateInstalled(id, (app) => ({ ...app, grants }));
+
+export const setCustomAppModelLimits = (id: string, modelLimits: CustomAppModelLimits): Promise<void> =>
+  updateInstalled(id, (app) => ({ ...app, modelLimits }));
+
+export const setCustomAppFullscreen = (id: string, fullscreen: boolean): Promise<void> => updateInstalled(id, (app) => ({ ...app, fullscreen }));
 
 /** 清空这个 App 自己存的数据，包和设置不动。摘要里不含用量，列表不变，显示用量的地方自己重读。 */
 export const clearCustomAppData = (id: string): Promise<void> => DB.clearCustomAppData(id);

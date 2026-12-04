@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { runtimeSource } from 'virtual:custom-app-sandbox';
 import { RENDER_MAX_NODES } from './limits';
-import type { CustomAppStopReason, RendererToWorker } from './protocol';
+import { HOST_METHODS, type CustomAppStopReason, type RendererToWorker } from './protocol';
 import { createRenderer } from './renderer';
 
 const fixture = (name: string) => readFileSync(new URL(`./testApps/${name}`, import.meta.url), 'utf8');
@@ -310,5 +310,29 @@ describe('宿主接口', () => {
     app.reply({ t: 'ret', n: call!.n, ok: true, value: { bytes: 7 } });
     await app.settle();
     expect(app.root.textContent).toBe('存好了：{"bytes":7}');
+  });
+
+  it('读取和调模型的接口按名单里的 method 发出 call，失败时 App 拿到短码', async () => {
+    const app = launch(`
+      sully.characters.pick();
+      sully.user.profile();
+      sully.chat.recent('c1', { limit: 5 });
+      sully.memory.recall('c1', '问题');
+      sully.model.generate({ purpose: 'ask', prompt: 'hi' }).catch((error) => { document.body.textContent = error.message; });
+    `);
+    await app.settle();
+    const calls = app.side.filter((message) => message.t === 'call');
+    expect(calls.map((call) => [call.method, call.args])).toEqual([
+      ['characters.pick', []],
+      ['user.profile', []],
+      ['chat.recent', ['c1', { limit: 5 }]],
+      ['memory.recall', ['c1', '问题']],
+      ['model.generate', [{ purpose: 'ask', prompt: 'hi' }]],
+    ]);
+    for (const call of calls) expect(HOST_METHODS).toContain(call.method);
+
+    app.reply({ t: 'ret', n: calls[4].n, ok: false, error: 'not_user_triggered' });
+    await app.settle();
+    expect(app.root.textContent).toBe('not_user_triggered');
   });
 });

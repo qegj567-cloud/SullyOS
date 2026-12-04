@@ -38,6 +38,23 @@ function readPermissions(value: unknown): CustomAppPermission[] {
   return [...permissions];
 }
 
+function readRequiredPermissions(value: unknown, permissions: CustomAppPermission[]): CustomAppPermission[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ManifestError('必需的权限（requiredPermissions）要写成列表');
+  const required = new Set<CustomAppPermission>();
+  for (const item of value) {
+    if (!(permissions as unknown[]).includes(item)) throw new ManifestError(`必需的权限（requiredPermissions）里的每一项都要先写进 permissions：${quote(item)}`);
+    // 调模型每次都要用户当场确认，不能在启动时一次给掉
+    if (item === 'model') throw new ManifestError('调模型（model）不能标成必需的权限');
+    required.add(item as CustomAppPermission);
+  }
+  // 聊天和记忆是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项
+  if ((required.has('chat.read') || required.has('memory.recall')) && !permissions.includes('characters')) {
+    throw new ManifestError('把读聊天（chat.read）或召回记忆（memory.recall）标成必需，就要同时申请挑角色（characters）权限');
+  }
+  return [...required];
+}
+
 function readModelPurposes(value: unknown): CustomAppModelPurpose[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new ManifestError('调模型的用途（modelPurposes）要写成列表');
@@ -69,11 +86,12 @@ function buildManifest(raw: unknown): CustomAppManifest {
   if (typeof api !== 'number' || !Number.isInteger(api) || api < 1) throw new ManifestError('接口版本（api）要填不小于 1 的整数');
   if (api > CUSTOM_APP_API_VERSION) throw new ManifestError('这个 App 需要更新版本的应用才能安装');
   const permissions = readPermissions(source.permissions);
+  const requiredPermissions = readRequiredPermissions(source.requiredPermissions, permissions);
   const modelPurposes = readModelPurposes(source.modelPurposes);
   const wantsModel = permissions.includes('model');
   if (wantsModel && modelPurposes.length === 0) throw new ManifestError('申请了调模型（model）权限，就要在 modelPurposes 里登记至少一条用途');
   if (!wantsModel && modelPurposes.length > 0) throw new ManifestError('登记了调模型的用途，却没有申请调模型（model）权限');
-  return { id: source.id, name, version, author, description, api, permissions, modelPurposes };
+  return { id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes };
 }
 
 /** 校验 manifest.json 解析出的值，返回只含契约字段的干净对象；未知字段丢掉。 */

@@ -2,17 +2,10 @@
 //
 // 渲染器是宿主写的，但它转来的 call 内容出自 App，所以端口上的每条消息都按不可信输入逐字段检查。
 
-import type { CustomAppStopReason, HostToRenderer } from './protocol';
+import { HOST_ERROR_CODES, type CustomAppStopReason, type HostToRenderer } from './protocol';
 
-/** storage.ts 抛出的稳定短码，原样回给 App；其他任何异常统一成 internal_error，宿主内部的报错原文不外漏。 */
-const STORAGE_ERROR_CODES = new Set([
-  'unknown_method',
-  'invalid_key',
-  'not_serializable',
-  'value_too_large',
-  'quota_exceeded',
-  'rate_limited',
-]);
+/** 接口实现抛出的稳定短码原样回给 App；其他任何异常统一成 internal_error，宿主内部的报错原文不外漏。 */
+const ERROR_CODES = new Set<string>(HOST_ERROR_CODES);
 const STOP_REASONS = new Set<string>(['node-limit', 'message-rate', 'worker-error', 'unresponsive']);
 const LOG_LEVELS = new Set<string>(['log', 'warn', 'error']);
 
@@ -27,11 +20,12 @@ export interface CustomAppLogEntry {
 export function createHostBridge(options: {
   port: MessagePort;
   workerSource: string;
-  storage: { call(method: string, args: unknown[]): Promise<unknown> };
+  /** tap：这次调用是不是紧跟着一次真实点按，由渲染器认定。 */
+  host: { call(method: string, args: unknown[], context: { tap: boolean }): Promise<unknown> };
   onStopped(reason: CustomAppStopReason): void;
   onLog(entry: CustomAppLogEntry): void;
 }): { dispose(): void } {
-  const { port, storage } = options;
+  const { port, host } = options;
   let disposed = false;
   let pending = 0;
 
@@ -53,9 +47,10 @@ export function createHostBridge(options: {
           return;
         }
         pending += 1;
-        // 先包一层，storage.call 同步抛错也走同一条失败路径。
+        const tap = message.tap === true;
+        // 先包一层，host.call 同步抛错也走同一条失败路径。
         Promise.resolve()
-          .then(() => storage.call(method, args))
+          .then(() => host.call(method, args, { tap }))
           .then(
             (value) => {
               pending -= 1;
@@ -63,7 +58,7 @@ export function createHostBridge(options: {
             },
             (error: unknown) => {
               pending -= 1;
-              const code = error instanceof Error && STORAGE_ERROR_CODES.has(error.message) ? error.message : 'internal_error';
+              const code = error instanceof Error && ERROR_CODES.has(error.message) ? error.message : 'internal_error';
               send({ t: 'ret', n, ok: false, error: code });
             },
           );

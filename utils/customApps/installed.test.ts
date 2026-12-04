@@ -12,6 +12,9 @@ import {
   subscribeInstalledCustomApps,
   uninstallCustomApp,
   utf8Length,
+  setCustomAppGrants,
+  setCustomAppFullscreen,
+  setCustomAppModelLimits,
 } from './installed';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
 import type { CustomAppPackage } from './types';
@@ -55,6 +58,20 @@ describe('已安装列表', () => {
     expect(saved!.manifest.version).toBe('2.0.0');
     expect(summaryOf(id)).toMatchObject({ version: '2.0.0', disabled: true, storageQuotaBytes: 50 * 1024 * 1024 });
     expect(await createCustomAppStorage(id, STORAGE_DEFAULT_QUOTA_BYTES).call('storage.get', ['k'])).toBe('旧数据');
+  });
+
+  it('从文件更新：给过的授权整份清空，调模型的上限和全屏保留', async () => {
+    const id = freshId();
+    await installCustomApp(pkg(id), 'file');
+    await setCustomAppGrants(id, { characters: ['c1'], chatRead: ['c1'], userProfile: true, modelNoAsk: true });
+    await setCustomAppModelLimits(id, { autoPerDay: 10 });
+    await setCustomAppFullscreen(id, true);
+    expect(summaryOf(id)).toMatchObject({ grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 10 } });
+
+    await installCustomApp(pkg(id, '2.0.0'), 'file');
+    expect(await DB.getCustomApp(id)).toMatchObject({ fullscreen: true });
+    expect((await DB.getCustomApp(id))!.grants).toBeUndefined();
+    expect(summaryOf(id)).toMatchObject({ grants: {}, modelLimits: { autoPerDay: 10 } });
   });
 
   it('卸载连数据一起删掉，列表里也没了', async () => {
