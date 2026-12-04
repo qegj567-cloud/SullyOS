@@ -31,7 +31,7 @@
 | 用户自己的主动消息 Worker | 用户自部署 | 主动消息、即时对话、云端生成 | 填了 Worker 地址后默认每轮 | 完整提示词、聊天、图片、模型凭据、工具凭据、推送订阅 | 用户的 D1；部分无期限 | 保留，推送走 APNs 转发点 |
 | 用户自配 MCP 与其代理 | 用户自部署或第三方 | 工具调用 | 用户添加后 | 工具参数、用户的 token | 用户侧 | 保留 |
 | 用户填的模型、向量、Supabase、WebDAV、GitHub 地址 | 用户选择 | 对话生成、记忆、备份 | 用户配置后；自定义 App 调模型时经用户确认 | 聊天全文、记忆、备份文件、Key；自定义 App 的提示词和已授权的角色数据 | 服务商侧 | 保留（iOS 包没有自定义 App） |
-| 决策模型（默认 `generativelanguage.googleapis.com` 或 `openrouter.ai`，地址可改） | 第三方，用户配置 | 自习室填空题批改时复核同义答案 | 用户配了决策模型、交卷时有没精确对上的填空题 | 这几道题的题干、标准答案和用户答案；Key 在请求头 | 服务商侧；Gemini 免费额度的请求内容会被服务商用于改进产品 | 保留 |
+| 决策模型（默认 `generativelanguage.googleapis.com` 或 `openrouter.ai`，地址可改） | 第三方，用户配置 | 自习室填空题批改时复核同义答案；开着智能语境时判断每条私聊消息的语境；日常记忆整理时判断记忆之间的关联 | 用户配了决策模型，且对应用途开关开着（三项默认开，可在决策模型设置里逐项关掉）；交卷时有没精确对上的填空题（自习室填空题）／开着智能语境发私聊消息（聊天智能语境）／自动整理出新记忆（记忆关联） | 题目的题干、标准答案和用户答案；或最近几轮对话（当前用户轮和之前 6 条，用「用户 / 角色」标注，不带名字）；或新旧记忆的房间、心情和正文前 80 字；Key 在请求头 | 服务商侧；Gemini 免费额度的请求内容会被服务商用于改进产品 | 保留 |
 | 语音服务商（ElevenLabs、Fish Audio、MiniMax、Replicate） | 第三方 | 合成、识别、作曲 | 用户配置后 | 文本、录音、Key | 服务商侧 | 保留 |
 | 地图（BigDataCloud、高德、Geoapify） | 第三方 | 把定位换成地名 | 用户开启真实定位后 | 设备坐标 | 服务商侧 | 保留 |
 | 天气、热搜、节日数据源 | 第三方 | 实时信息 | 用户开启后 | 城市名、平台名、国家代码 | 服务商侧 | 保留 |
@@ -330,7 +330,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 | Brave Search（浏览器 App） | 实验开关加用户 Key | 搜索词、Key | `apps/BrowserApp.tsx:243-247` |
 | Open Food Facts（`world.openfoodfacts.org`） | 用户在生活记录「饮食」主动扫描或输入商品条码查询时 | 商品条码数字（EAN/UPC URL 路径）；`credentials: 'omit'`，不带账号身份或饮食记录 | `utils/foodBarcodeApi.ts` |
 | 微博图片 CDN | 好友圈显示微博图片 | IP | `utils/friendFeedWeibo.ts:65` |
-| 决策模型：Google Gemini（`generativelanguage.googleapis.com/v1beta/decisions`）、OpenRouter（`openrouter.ai/api/alpha/decisions`），或用户改填的地址 | 用户在「设置 → API 配置 → 决策模型」填了 Key；自习室交卷时有写了答案、又没精确对上的填空题；设置页点「测试连接」 | 这些题的题干、标准答案、用户答案（合成一份 JSON）和固定的判断问题；Gemini 的 Key 在 `x-goog-api-key` 头，OpenRouter 的在 `Authorization` 头。测试连接只发一句固定的天气描述。演示模式下不发；直连，不经过 Worker 或代理 | `utils/decisionApi.ts`，`utils/studyQuizGrading.ts` |
+| 决策模型：Google Gemini（`generativelanguage.googleapis.com/v1beta/decisions`）、OpenRouter（`openrouter.ai/api/alpha/decisions`），或用户改填的地址 | 用户在「设置 → API 配置 → 决策模型」填了 Key，且对应用途开关开着（默认开）：自习室交卷时有写了答案、又没精确对上的填空题（自习室填空题）；开着智能语境时每条私聊消息（聊天智能语境）（含 3D 家园、同行、协同工作和主动消息打包，同一条消息重复构建不重发）；日常记忆整理出新记忆、又有旧记忆可比时（记忆关联）；设置页点「测试连接」（不看用途开关） | 填空题：题干、标准答案、用户答案（合成一份 JSON）和固定的判断问题。智能语境：清洗后的当前用户轮和之前 6 条消息（去掉图片和 data URI，每条最多 500 字）和固定的是非题。记忆关联：新记忆和最近 8 条旧记忆的房间、心情、正文前 80 字和固定的是非题。Gemini 的 Key 在 `x-goog-api-key` 头，OpenRouter 的在 `Authorization` 头。测试连接只发一句固定的天气描述。演示模式下不发；直连，不经过 Worker 或代理 | `utils/decisionApi.ts`，`utils/studyQuizGrading.ts`，`utils/memoryPalace/contextDecisions.ts`，`utils/memoryPalace/links.ts` |
 
 定位的规则：默认关闭；落在用户设置的隐藏地点圈内时不发任何地图请求；三家地图都由设备直连，不经 Worker 或代理；原始坐标不进提示词，模型只看到地名文字（`docs/user-location.md`）。
 

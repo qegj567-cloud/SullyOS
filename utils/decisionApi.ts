@@ -3,7 +3,7 @@
  * 题目与答案用厂商无关的类型；各家请求格式在 DECISION_FORMATS 里各占一项。
  * 约定、接入点清单与加新格式的步骤见 docs/decision-model.md。
  */
-import type { APIConfig, DecisionApiConfig } from '../types';
+import type { APIConfig, DecisionApiConfig, DecisionUse } from '../types';
 import { isOnDemoModel } from './demoModel';
 
 export type DecisionQuestion =
@@ -59,6 +59,36 @@ export const DEFAULT_DECISION_TIMEOUT_MS = 10_000;
 
 export const isDecisionApiReady = (config?: DecisionApiConfig): config is DecisionApiConfig =>
     !!config?.apiKey?.trim() && Object.hasOwn(DECISION_FORMATS, config.format);
+
+/**
+ * 各用途没点过开关时的默认值。配了决策模型就是想用它，所以默认都开；
+ * 逐项开关留给用户按「发出去什么、要不要多等」取舍。
+ */
+export const DECISION_USE_DEFAULTS: Record<DecisionUse, boolean> = {
+    study: true,
+    smartContext: true,
+    memoryLinks: true,
+};
+
+export const isDecisionUseEnabled = (config: DecisionApiConfig | undefined, use: DecisionUse): boolean =>
+    config?.uses?.[use] ?? DECISION_USE_DEFAULTS[use];
+
+/**
+ * 配了、不在演示模式、这个用途开着：只有这时 askDecisions 才会真的发请求。
+ * 发出去的内容（题目、聊天、记忆）和带来的等待因用途而异，所以由用户按用途决定，闸门只在这里。
+ */
+export const canAskDecisions = (api: Pick<APIConfig, 'baseUrl' | 'decisionApi'>, use: DecisionUse): boolean =>
+    isDecisionApiReady(api.decisionApi) && !isOnDemoModel(api) && isDecisionUseEnabled(api.decisionApi, use);
+
+/** React 之外的接入点（记忆宫殿管线）从本机保存的主对话配置里读决策模型这一块。 */
+export function readStoredDecisionApi(): Pick<APIConfig, 'baseUrl' | 'decisionApi'> {
+    try {
+        const parsed = JSON.parse(localStorage.getItem('os_api_config') || '{}');
+        return { baseUrl: typeof parsed?.baseUrl === 'string' ? parsed.baseUrl : '', decisionApi: parsed?.decisionApi };
+    } catch {
+        return { baseUrl: '' };
+    }
+}
 
 export function buildDecisionRequest(config: DecisionApiConfig, input: string, questions: Record<string, DecisionQuestion>) {
     const format = DECISION_FORMATS[config.format];
@@ -167,17 +197,21 @@ export async function requestDecisions<Q extends Record<string, DecisionQuestion
 }
 
 /**
- * 业务调用点用这个。返回 null = 整次没问成（没配、演示模式、网络错、超时、非 2xx、响应整体不对），
+ * 业务调用点用这个。返回 null = 整次没问成（没配、演示模式、用途关着、网络错、超时、非 2xx、响应整体不对），
  * 调用方全部按原来的办法处理；某道题不在返回表里 = 这道题按原来的办法处理。
  * 决策模型是可选增强，任何失败都不能改变原有行为，所以这里不抛异常。
  */
 export async function askDecisions<Q extends Record<string, DecisionQuestion>>(
     input: string, questions: Q,
-    opts: DecisionRequestOptions & { api: Pick<APIConfig, 'baseUrl' | 'decisionApi'>; onSettled?: (outcome: DecisionSettled) => void },
+    opts: DecisionRequestOptions & {
+        api: Pick<APIConfig, 'baseUrl' | 'decisionApi'>;
+        use: DecisionUse;
+        onSettled?: (outcome: DecisionSettled) => void;
+    },
 ): Promise<DecisionAnswers<Q> | null> {
     const config = opts.api.decisionApi;
-    // 演示模式承诺不联网，决策请求也不发。
-    if (!isDecisionApiReady(config) || isOnDemoModel(opts.api)) return null;
+    // 演示模式承诺不联网，决策请求也不发；用途关着同样不发。
+    if (!canAskDecisions(opts.api, opts.use) || !config) return null;
     const startedAt = Date.now();
     let answers: DecisionAnswers<Q> | null = null;
     let error: DecisionApiError | undefined;

@@ -38,6 +38,7 @@ import {
     collectCharSettings,
     collectFeatureFlags,
     collectFeatureFlagsAsync,
+    decisionModelUses,
     collectSARFeatureFlags,
     triState,
     type FeatureSources,
@@ -224,13 +225,21 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         localStorage.setItem(USER_LOCATION_STORAGE_KEY, JSON.stringify({ ...location, enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).真实定位).toBe('关');
     });
-    it('决策模型只报配没配，不带格式、Key、地址或模型', () => {
+    it('决策模型只报配没配和用途组合，不带格式、Key、地址或模型', () => {
         const flags = collectFeatureFlags(poisonedSources());
-        expect(flags.决策模型).toBe('配了');
+        // 毒药配置没有 uses 字段，三个用途按默认全开。
+        expect(flags.决策模型).toBe('自习室+语境+关联');
         expectNoLeak(flags);
         const empty = poisonedSources();
         empty.apiConfig = { ...empty.apiConfig, decisionApi: { format: 'gemini', apiKey: '  ', baseUrl: '', model: '' } };
         expect(collectFeatureFlags(empty).决策模型).toBe('没配');
+    });
+
+    it('决策模型这一格：8 种用途组合各有一个写死的值', () => {
+        const values = [true, false].flatMap(study => [true, false].flatMap(smartContext => [true, false].map(memoryLinks =>
+            decisionModelUses({ format: 'gemini', apiKey: POISON.key, baseUrl: POISON.url, model: POISON.token, uses: { study, smartContext, memoryLinks } }))));
+        expect(values).toEqual(['自习室+语境+关联', '自习室+语境', '自习室+关联', '自习室', '语境+关联', '语境', '关联', '全关']);
+        expect(decisionModelUses(undefined)).toBe('没配');
     });
     it('云端执行破坏性 MCP 工具只报开/关，默认关', () => {
         localStorage.removeItem('aetheros.mcp.allowCloudDestructive');

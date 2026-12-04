@@ -1,10 +1,12 @@
 /**
  * Local Context Analyzer + 预留的 Recall Resolver 协议。
  *
- * Analyzer 不调 LLM、不做检索，只回答：当前话语在这一刻像什么交流动作。
+ * Analyzer 本身不调 LLM、不做检索，只回答：当前话语在这一刻像什么交流动作。
  * 关键词只是一组加分证据，最终连续信号还会同时看长度、论元是否完整、
  * 近邻上下文是否已有明确先行词、整句是否自足，以及表面的互动能量。
- * 主回复管线只消费本地分析；下方轻量 Resolver 协议暂时保留，但不在回复前调用。
+ * 配了决策模型时，pipeline 把它对三个提示条件（是否承接、是否报结果、承接对象是否不明）
+ * 的判断作为覆盖表传进来（contextDecisions.ts 发请求）；数值信号照旧按规则算，只进 Trace。
+ * 下方轻量 Resolver 协议暂时保留，但不在回复前调用。
  */
 
 import type { Message } from '../../types';
@@ -101,6 +103,11 @@ export interface ContextSignals {
     energy: number;
 }
 
+/** 决策模型能复核的三个提示条件：continuation 对应 shouldGuide，另两个对应【语境承接】里的附加句。 */
+export type LocalContextDecisionKey = 'continuation' | 'resultUpdate' | 'ambiguity';
+/** 已按置信度挑过的模型答案；表里没有的条件照规则算。 */
+export type LocalContextOverrides = Partial<Record<LocalContextDecisionKey, boolean>>;
+
 export interface LocalContextAnalysis {
     analyzable: boolean;
     /** 兼容旧 Gate 调试字段；现在只表示“值得给主模型语境提示”，不再触发副 API。 */
@@ -111,6 +118,8 @@ export interface LocalContextAnalysis {
     features: RecallGateFeatures;
     gateContributions: RecallGateContributions;
     signals: ContextSignals;
+    /** 只在用了决策模型答案时出现：采纳了的条件及其取值；revised 是和规则结论不同的条件。 */
+    decision?: Partial<Record<LocalContextDecisionKey, boolean>> & { revised: LocalContextDecisionKey[] };
 }
 
 /** @deprecated 请使用 LocalContextAnalysis。 */
@@ -145,6 +154,8 @@ export interface RecallRouterTrace {
 export const RECALL_ROUTER_TIMEOUT_MS = 1_800;
 export const RECALL_ROUTER_MIN_CONFIDENCE = 0.55;
 export const RECALL_GATE_ROUTE_THRESHOLD = 0.62;
+const RESULT_UPDATE_GUIDE_THRESHOLD = 0.4;
+const AMBIGUITY_GUIDE_THRESHOLD = 0.5;
 
 const REFERENCE_SIGNAL_RE = /(?:那个|这个|那些|这些|那件事|这件事|之前那个|之前的|还是那个|这样|那样|怎么又|果然|又来|又是|\bta\b|她|他|它)/iu;
 const RESULT_PREDICATE_RE = /(?:过了|通过了|成了|没成|成功了|失败了|好了|搞定了|结束了|出来了|到了|来了|走了|没了|赢了|输了|批了|拒了|录取了|挂了|崩了|修好了|办好了)(?:[!！?？。…]*)$/u;
@@ -237,6 +248,7 @@ export function analyzeLocalContext(
     charName?: string,
     userName?: string,
     explicitEntityPresent: boolean = false,
+    overrides?: LocalContextOverrides,
 ): LocalContextAnalysis {
     const { current, context } = splitCurrentUserBurst(messages);
     const safeCurrent = sanitizeQuerySourceMessages(current, charName, userName);
@@ -354,10 +366,24 @@ export function analyzeLocalContext(
     else reasons.push('recent_context_insufficient');
     if (selfContained) reasons.push('self_contained_structure');
 
+    const ruleConditions: Record<LocalContextDecisionKey, boolean> = {
+        continuation: shouldRoute,
+        resultUpdate: signals.resultUpdate >= RESULT_UPDATE_GUIDE_THRESHOLD,
+        ambiguity: signals.ambiguity >= AMBIGUITY_GUIDE_THRESHOLD,
+    };
+    const decidedKeys = (Object.keys(ruleConditions) as LocalContextDecisionKey[])
+        .filter(key => overrides?.[key] !== undefined);
+    const decision = decidedKeys.length
+        ? {
+            ...Object.fromEntries(decidedKeys.map(key => [key, overrides![key]])),
+            revised: decidedKeys.filter(key => overrides![key] !== ruleConditions[key]),
+        }
+        : undefined;
+
     return {
         analyzable: true,
         shouldRoute,
-        shouldGuide: shouldRoute,
+        shouldGuide: overrides?.continuation ?? shouldRoute,
         score,
         reasons,
         features: {
@@ -374,6 +400,7 @@ export function analyzeLocalContext(
         },
         gateContributions,
         signals,
+        ...(decision ? { decision } : {}),
     };
 }
 
@@ -399,10 +426,10 @@ export function renderLocalContextGuidance(analysis: LocalContextAnalysis | unde
         '### 【语境承接】',
         '对方这轮在承接刚才或既有事件（可能省略了对象）。请结合紧邻对话和已召回记忆理解，不要因句子短就当成无关新话题。',
     ];
-    if (analysis.signals.resultUpdate >= 0.4) {
+    if (analysis.decision?.resultUpdate ?? (analysis.signals.resultUpdate >= RESULT_UPDATE_GUIDE_THRESHOLD)) {
         lines.push('这像一次结果落地或进展更新。先按你的性格接住结果和对方此刻的情绪，再决定是否追问细节，不要先输出分析报告。');
     }
-    if (analysis.signals.ambiguity >= 0.5) {
+    if (analysis.decision?.ambiguity ?? (analysis.signals.ambiguity >= AMBIGUITY_GUIDE_THRESHOLD)) {
         // ambiguity 是指代/对象不明确的信号，不代表确实查到了相互冲突的记忆。
         lines.push('若现有线索互相冲突，保留不确定或按你的方式自然确认，不要擅自补成唯一答案。');
     }
