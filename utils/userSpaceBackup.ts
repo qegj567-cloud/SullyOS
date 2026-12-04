@@ -12,6 +12,8 @@ import { createExportTrace, type ExportTraceWriter } from './backupExportTrace';
 import { isTaskTraceKey } from './taskTrace';
 import { isCloudGenStorageKey } from './cloudGen/types';
 import { LOCAL_GEN_INFLIGHT_KEY } from './localGenInterruption';
+import { CUSTOM_APP_RUNNING_KEY } from './customApps/running';
+import { CUSTOM_APP_MODEL_USAGE_KEY } from './customApps/modelUsage';
 import { RESTORE_DAMAGED_ASSETS_KEY, buildBackupChannelMeta, enforceCanaryBackupGate, isBackupImportCancelled } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
 import { LEGAL_CONSENT_KEY } from './legalConsent';
@@ -52,7 +54,22 @@ interface SpaceArchive {
     blobs: Array<{ id: string; path: string; type: string; size: number }>;
     missingAssets?: BackupMissingAsset[];
 }
-const mediaStores = new Set(['characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'bank_data']);
+const mediaStores = new Set(['characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'bank_data', 'custom_apps']);
+// 自定义 App 的包和数据是第三方写的任意文本（docs/custom-apps.md「数据」）。通用打包会把像 JSON 的字符串拆开重写、
+// 在文字包里清空 data: / blobref: 开头的值，恢复时还会把 {"__spaceDate": …} 这类对象当成备份标记去还原或校验——
+// App 存一条这样的数据就能改坏自己的数据，甚至让整份备份恢复失败。所以这两张表除图标外原样进出，
+// 不经打包、检查、还原和迁入改编号，也不从中收集图片引用。
+// 图标有两个字段：显示用的 icon，和用户换过图标时包里原图标的留底 packageIcon。
+const OPAQUE_STORE_ASSET_FIELDS: Record<string, string[]> = { custom_apps: ['icon', 'packageIcon'], custom_app_data: [] };
+export const isOpaqueStore = (store: string) => Object.hasOwn(OPAQUE_STORE_ASSET_FIELDS, store);
+/** 原样表的一行：只有图标字段交给 map，其余字段不动。 */
+export async function mapOpaqueRow(store: string, row: any, map: (value: any) => Promise<any>) {
+    const fields = OPAQUE_STORE_ASSET_FIELDS[store].filter(field => row?.[field] !== undefined);
+    if (!fields.length) return row;
+    const mapped = { ...row };
+    for (const field of fields) mapped[field] = await map(row[field]);
+    return mapped;
+}
 const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (id === 'friend_feed_v1' || !isActivityTextAsset(id));
 // 导入中标记（(im|ex)port.*progress）、各项长任务的中断留痕（taskTrace.ts 的 isTaskTraceKey）、
 // 云端生成的在飞登记（cloudGen/types.ts 的 isCloudGenStorageKey）和本机生成的在飞标记（localGenInterruption.ts）都是本机进度，不进备份。
@@ -67,7 +84,9 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 应用内锁当前的锁（utils/appLock.ts）是最长 24 小时的设备状态；可锁名单是用户设置，照常随备份走。
 // iOS 系统推送的设备令牌和登记记录（utils/iosNativePush.ts 的 amsg2_native_apns_ 前缀）只属于这台手机，带到别的设备会登记一个推不到的地址。
 // 按前缀判断而不引那个模块：它带着原生插件，备份模块不该为一个键名牵进来。
-export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+// 自定义 App 的「运行中」标记（utils/customApps/running.ts）记的是这台设备上次有没有正常退出，带到别的设备没有意义。
+// 自定义 App 调模型的每日计数（utils/customApps/modelUsage.ts）记的是这台设备今天花了多少次，过一天就作废。
+export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 export function spaceMediaRow(store: string, row: any) {
     if (store === 'assets' && row.id === HELP_HISTORY_KEY) return { id: row.id, data: helpMediaHistory(row.data) };
     if (store === 'characters') {
@@ -85,6 +104,8 @@ export function spaceMediaRow(store: string, row: any) {
     if (store === 'daily_schedule' || store === 'anniversaries') return { id: row.id, coverImage: row.coverImage };
     if (store === 'life_records') return { id: row.id, photoRef: row.photoRef };
     if (store === 'workout_routines') return { id: row.id, moves: Array.isArray(row.moves) ? row.moves.map((m: any) => ({ id: m.id, thumbRef: m.thumbRef, thumbRefs: m.thumbRefs })) : [] };
+    // 媒体包只带自定义 App 的图标，补到本机已装的同一个 App 上；代码和数据跟文字包走，不随补图回滚。
+    if (store === 'custom_apps') return { id: row.id, icon: row.icon, ...(row.packageIcon !== undefined ? { packageIcon: row.packageIcon } : {}) };
     if (store === 'assets' && row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(collectFriendFeedMedia(parseFriendFeed(row.data))) };
     return row;
 }
@@ -333,6 +354,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                     .filter(r => mode !== 'media_only' || (store !== 'daily_schedule' && store !== 'anniversaries') || r.coverImage)
                     .filter(r => mode !== 'media_only' || store !== 'life_records' || r.photoRef)
                     .filter(r => mode !== 'media_only' || store !== 'workout_routines' || (Array.isArray(r.moves) && r.moves.some((m: any) => m?.thumbRef || m?.thumbRefs?.length)))
+                    .filter(r => mode !== 'media_only' || store !== 'custom_apps' || r.icon)
                     .filter(r => mode !== 'media_only' || store !== 'messages' || r.type === 'image' || r.type === 'emoji' || r.metadata?.cameraSnapshotRef || r.metadata?.cameraSnapshotExpired);
                 const path = `spaces/${space.id}/${store}.${index}.json`;
                 // Extensions may contain Dates, nested media or binary fields; the regular
@@ -351,6 +373,11 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                         const row = stored;
                         const value = mode === 'media_only' ? spaceMediaRow(store, row)
                             : mode === 'text_only' && store === 'assets' && row.id === HELP_HISTORY_KEY ? { id: row.id, data: helpTextHistory(row.data) } : row;
+                        if (isOpaqueStore(store)) {
+                            const location = backupAssetSource(space.name, store, row, characterNames);
+                            processed.push(await mapOpaqueRow(store, value, field => pack(field, '', location)));
+                            continue;
+                        }
                         const portable = portableEmojiRow(store, value, stickerLinks);
                         processed.push(store === 'messages' && isPlainBackupMessage(portable, mode === 'text_only', true)
                             ? portable : await pack(portable, '', backupAssetSource(space.name, store, row, characterNames)));
@@ -359,7 +386,8 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                         rescue.onUnreadableRow(space, store, stored, error);
                     }
                 }
-                const text = JSON.stringify(processed); collectBlobRefs(text, refs);
+                const text = JSON.stringify(processed);
+                if (!isOpaqueStore(store)) collectBlobRefs(text, refs);
                 await zip.add(path, text); paths.push(path);
                 trace.written(writtenBytes()); trace.pageWritten();
             };
@@ -515,7 +543,7 @@ const SHARED_PATH = /^shared\/[a-zA-Z0-9_-]+\.bin$/;
 /** 本机专属、导出时被滤掉的 assets 行，替换模式清表时补回（与导出的过滤条件对应）。 */
 const LOCAL_ONLY_ASSETS = ['ls_mirror_v1', 'user_spaces_catalog_v1'];
 /** 仅媒体包里要和本机已有行合并的表；其余媒体表按行覆盖写入。 */
-const MEDIA_MERGE_STORES = new Set(['emojis', 'characters', 'user_profile', 'assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines']);
+const MEDIA_MERGE_STORES = new Set(['emojis', 'characters', 'user_profile', 'assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'custom_apps']);
 const ARRAY_TYPES = { Float32Array, Float64Array, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array };
 type SpaceTable = { store: string; table: string; collab: boolean; paths: string[]; plainOrderedGraph: boolean; orderedMessages: boolean };
 
@@ -711,7 +739,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                         orderedMessages = typeof row.id === 'number' && Number.isFinite(row.id) && row.id > previousMessageId;
                         previousMessageId = row.id;
                     }
-                    if (!plainOrderedGraph && !(store === 'messages' && plainGraphValue(row))) await checkPacked(row);
+                    if (isOpaqueStore(store)) await mapOpaqueRow(store, row, async field => { await checkPacked(field); return field; });
+                    else if (!plainOrderedGraph && !(store === 'messages' && plainGraphValue(row))) await checkPacked(row);
                     if (store === 'characters') { charIds!.push(row.id); remap?.noteCharacter(row.id); }
                     if (store === 'memory_nodes' || store === 'memory_vectors') remap?.noteMemory(row);
                 }
@@ -822,8 +851,11 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 let since = performance.now();
                 const text = await reread<string>(() => zip.file(path).async('string'));
                 timing.readMs += performance.now() - since; since = performance.now();
-                let rows: any[] = await unpack(await readRows(path, store, text));
-                if (remap) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
+                const parsed = await readRows(path, store, text);
+                let rows: any[] = isOpaqueStore(store)
+                    ? await Promise.all(parsed.map((row: any) => mapOpaqueRow(store, row, unpack)))
+                    : await unpack(parsed);
+                if (remap && !isOpaqueStore(store)) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
                 timing.unpackMs += performance.now() - since; since = performance.now();
                 if (rows.length) {

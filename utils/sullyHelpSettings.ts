@@ -25,10 +25,11 @@ import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 import { isDecisionApiReady } from './decisionApi';
+import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
@@ -55,6 +56,20 @@ function launcherWidgetSummary(theme: OSTheme) {
         自制模板数: Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0,
         写了组件样式: typeof theme.launcherWidgetCss === 'string' && !!theme.launcherWidgetCss.trim(),
         移除了的默认组件: removed.length ? removed : '无',
+    };
+}
+
+/**
+ * 应用管理里的自定义 App。只给个数：装了哪些 App、名字、授权给了哪些角色都不进答疑。
+ * 只读已经在内存里的安装列表，不为答疑整表读包（包里的代码一个就能有 20 MB）。
+ */
+function customAppSummary() {
+    const installed = getInstalledCustomAppsSnapshot();
+    if (!installed.loaded) return '列表还没载入，本轮不可判断';
+    return {
+        已安装数: installed.apps.length,
+        停用数: installed.apps.filter(app => app.disabled).length,
+        关了调模型逐次询问的数: installed.apps.filter(app => app.grants.modelNoAsk === true).length,
     };
 }
 
@@ -140,6 +155,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
         },
+        // 应用管理 → 自定义 App。iOS 安装包没有这个功能，不给这一项。
+        ...(packageHas('customApps') ? { 自定义App: customAppSummary() } : {}),
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。

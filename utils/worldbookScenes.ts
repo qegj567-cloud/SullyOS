@@ -88,6 +88,7 @@ export const WORLDBOOK_SCENE_CATEGORIES = [
             { id: 'apps.qixi', label: '特别时光·七夕' },
             { id: 'apps.valentine', label: '特别时光·情人节' },
             { id: 'apps.whiteDay', label: '特别时光·白色情人节' },
+            { id: 'apps.customApps', label: '自定义 App' },
             { id: 'apps.bank', label: '存钱罐', hidden: true },
             { id: 'apps.handbook', label: '手账', hidden: true },
         ],

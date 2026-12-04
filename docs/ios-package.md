@@ -34,7 +34,7 @@
 
 Live2D 的处理依据是 Live2D Proprietary Software License Agreement 第 5 条：Redistributable Code 可以随作品分发给最终用户，但须原样分发，且不得置于要求公开源码的许可之下。所以它能进安装包，不能进仓库；用户协议里要有一句不得提取、再分发该组件（5.2.2）。
 
-AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制模板组件都是不可执行的内容（卡片和模板组件的 iframe 不带 `allow-scripts`，作品与装扮只有样式和数据），不在此限。模板组件的沙盒为什么永远不开脚本权限，见 [`launcher-widgets.md`](./launcher-widgets.md) 的「安全模型」。
+AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制模板组件都是不可执行的内容（卡片和模板组件的 iframe 不带 `allow-scripts`，作品与装扮只有样式和数据），不在此限。协同工作里唯一带代码的作品是「App 制作」：这个制作器在 iOS 包里不出现，备份恢复来的这类作品只能看静态预览、装不了。模板组件的沙盒为什么永远不开脚本权限，见 [`launcher-widgets.md`](./launcher-widgets.md) 的「安全模型」。
 
 ## iOS 包不带的功能
 
@@ -48,6 +48,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 | 美化投稿 | 投稿有作者账号，但没有删除账号的途径（5.1.1(v)）；凭码领取与装扮库浏览保留，装扮库补举报入口 |
 | 打赏入口（赞赏码） | 给开发者的打赏须走应用内购买（3.1.1） |
 | 主屏图标编辑器 | 注入网页图标对原生应用无效 |
+| 应用管理与自定义 App | 用户导入的 App 包是包外代码，装上就会执行，不符合 2.5.2 |
 
 这些功能在网页版和安卓包里不受影响。
 
@@ -55,6 +56,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
+- 自定义 App（[`custom-apps.md`](./custom-apps.md)）的闸落在每个入口和安装处：应用管理不进内置 App 清单；`isAppInPackage`（`constants.tsx`）让 `openApp` 打不开应用管理和运行页，`openCustomApp`、`openAppManager` 一开头就返回；`installCustomApp` 直接拒装；桌面不画 `capp:` 图标；启动时不出「上次没有正常退出」的提示；冷启动快照不报安装数。从网页版备份恢复来的 App 和它们的数据照常留在库里、照常进出备份，桌面上的格子按「数据往返无损」原样写回。运行库和渲染器仍在包里，但没有入口能走到它们，判断放在「是否生效」处，构建时不另外剔除。`utils/customAppsPackageGate.test.ts` 钉住。
 - 音乐 App 在 iOS 包里只有本地导入的音频，见 [`local-music.md`](./local-music.md)。
 - 公开装扮库的举报入口见 [`beauty-share.md`](./beauty-share.md)。读者给作者的留言（Repo）经人工审核后才转交，iOS 包保留。
 
@@ -75,8 +77,8 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 
 | 数据 | 保存时怎么保留 | 实现 |
 |---|---|---|
-| 桌面图标顺序 | 小红书两个 App 留在存储顺序里原来的格子上 | `launcherOrderForSave`（`utils/packageHiddenEntries.ts`） |
-| 桌面坐标布局 | 小红书两个 App 带着原来的页号和格子写回存储，回到网页版优先占回原位 | `mergeLayoutForSave`（`utils/launcherLayout.ts`） |
+| 桌面图标顺序 | 小红书两个 App、应用管理和自定义 App 留在存储顺序里原来的格子上 | `launcherOrderForSave`（`utils/packageHiddenEntries.ts`） |
+| 桌面坐标布局 | 小红书两个 App、应用管理和自定义 App 带着原来的页号和格子写回存储，回到网页版优先占回原位 | `mergeLayoutForSave`（`utils/launcherLayout.ts`） |
 | 悬浮球快捷导航 | 只写改动的那一格，其余格子按存储原值写回 | `setNavigationBallSlot`（`utils/navigationBall.ts`） |
 | 音乐播放队列 | 网易云歌留在原位置，本地歌那几格换成现在的；没在放本地歌时仍指向原来那首 | `saveState`（`context/MusicContext.tsx`） |
 | 哔哔接话任务 | 挂在微博帖子上的任务不因「帖子看不到」被标记结束 | `prepareFriendFeedEmotionTask`（`utils/friendFeedEmotion.ts`） |

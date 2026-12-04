@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
+import { customAppSandboxPlugin } from './scripts/custom-app-sandbox-plugin';
 
 export default defineConfig({
+  plugins: [customAppSandboxPlugin()],
   test: {
     // These inline styles are part of the chat appearance compatibility contract.
     css: { include: [/ChatNoticeCompat\.css/, /ChatCharacterProfile\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo\.css/, /lavender-card-palette\.css/] },

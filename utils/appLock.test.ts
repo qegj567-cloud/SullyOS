@@ -122,9 +122,14 @@ describe('纯函数', () => {
     it('可锁名单去掉桌面、设置、使用帮助和聊天 App；id 按字符串保留自定义 App', () => {
         const out = listLockableApps([...INSTALLED_APPS, { id: 'custom_app_1', name: '自定义' }]).map(a => a.id);
         for (const id of ['launcher', 'settings', 'faq', 'chat']) expect(out).not.toContain(id);
+        // 应用管理里有停用和卸载，锁住它等于拿走用户的刹车
+        expect(out).not.toContain('app_manager');
+        expect(ALWAYS_OPEN_APP_IDS.has('app_manager')).toBe(true);
         expect(out).toContain('vrworld');
         expect(out).toContain('custom_app_1');
         expect(ALWAYS_OPEN_APP_IDS.has('world_home')).toBe(true);
+        // 自定义 App 的运行页（docs/custom-apps.md「桌面图标」）不在角色可锁的名单里
+        expect(ALWAYS_OPEN_APP_IDS.has('custom_app')).toBe(true);
     });
 });
 

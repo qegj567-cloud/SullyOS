@@ -14,6 +14,12 @@ import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, validateLauncherWidgetCss } from '
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
 import { validateScopedCss } from '../../utils/scopedCss';
 import { parseStandardWorldbook, readWorldbookEntries, SULLY_WORLDBOOK_FORMAT, WORLDBOOK_POSITION_LABELS } from '../../utils/worldbook';
+import { CUSTOM_APP_DEV_GUIDE_RULES, CUSTOM_APP_SAMPLE } from '../../utils/customApps/devGuide';
+import { validateManifest } from '../../utils/customApps/manifest';
+import { validateCustomAppCode } from '../../utils/customApps/package';
+import type { CustomAppPackage } from '../../utils/customApps/types';
+import { packageHas } from '../../utils/iosPackage';
+import { CUSTOM_APP_PERMISSION_TEXT, CUSTOM_APP_TRIGGER_TEXT } from '../../components/customApps/CustomAppPermissions';
 import type {
   CollaborationAttachment,
   CollaborationInstallableArtifact,
@@ -118,6 +124,28 @@ ${WIDGET_TEMPLATE_FIELDS.map(field => `- {{${field.key}}}：${field.label}${fiel
 【可以填进 open 的 App id】
 ${INSTALLED_APPS.filter(app => LAUNCHER_WIDGET_ALLOWED_APPS.includes(app.id)).map(app => `${app.id}（${app.name}）`).join('、')}`;
 
+// App 的作品块和其他种类不同：横线后先是 manifest 的 JSON，再隔一行这个分隔线写源码原文。
+// 整份源码塞进 JSON 字符串要大量转义，模型容易写坏。
+const CUSTOM_APP_SOURCE_DIVIDER = '--- app.js ---';
+const CUSTOM_APP_SOURCE_LINE = /^--- app\.js ---[ \t\r]*$/m;
+
+const CUSTOM_APP_DELIVERY = `### 当前制作任务（最高优先级）
+用户选择了「custom-app」制作。先在自然回复里简短说明这个 App 做什么、申请了哪些权限以及为什么需要；定稿时必须再输出一个可安装作品块：
+
+\`\`\`sully-artifact
+kind: custom-app
+title: App 名字
+---
+${JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2)}
+${CUSTOM_APP_SOURCE_DIVIDER}
+${CUSTOM_APP_SAMPLE.code.trim()}
+\`\`\`
+
+横线后先写 manifest，必须是严格 JSON，不能写注释、不能省略双引号；再单独一行写「${CUSTOM_APP_SOURCE_DIVIDER}」，下面是 app.js 的完整源码原文，不用转义，也不要再套代码块。源码里不能出现连续三个反引号，需要时用字符串拼接代替。上面的示例是一个能安装的完整 App，照着它的结构写，id、名字和内容都换成你自己的。
+每次修改都输出完整的 manifest 和完整的源码，不要只给改动的片段。改版时 id 保持不变，version 往上加。不要把内部块格式解释给用户。
+
+${CUSTOM_APP_DEV_GUIDE_RULES}`;
+
 const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   {
     kind: 'bubble-theme', label: '气泡制作', shortLabel: '气泡', target: 'character', accent: '#7c3aed',
@@ -205,13 +233,20 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   } }
 }`, '每个作品块代表一个分组。category 是安装到糯米机时的分组名。新作使用糯米机 v1 JSON，将条目写在 worldbook.entries。新建条目省略 uid，comment 作为本机标题。改编导入作品时保留原有的 uid，使原注释仅用于编辑。position 的 0 至 6 依次表示角色设定前、角色设定后、作者注释顶部、作者注释底部、聊天记录指定深度、示例消息前、示例消息后。只有 position=4 时 role 才使用 0/System、1/User、2/Assistant。常驻条目 constant=true 且 key=[]，关键词条目 constant=false 并填写 key。'),
   },
+  {
+    kind: 'custom-app', label: 'App 制作', shortLabel: 'App', target: 'global', accent: '#0284c7',
+    description: '装到桌面上的小应用。',
+    prompt: CUSTOM_APP_DELIVERY,
+  },
 ];
 
 // The all-in-one appearance preset overpromises what one generated artifact can
 // safely control. Keep its definition only so older saved works still preview,
 // validate and install; do not expose it as a new-work maker.
 export const COLLABORATION_MAKERS = ALL_COLLABORATION_MAKERS.filter(
-  definition => definition.kind !== 'appearance-preset',
+  definition => definition.kind !== 'appearance-preset'
+    // iOS 包不带自定义 App（docs/ios-package.md）：不让做新的，旧作品仍能预览
+    && (definition.kind !== 'custom-app' || packageHas('customApps')),
 );
 
 export const COLLABORATION_MAKER_MAP = Object.fromEntries(
@@ -222,7 +257,18 @@ export const getCollaborationMakerPrompt = (kind?: CollaborationMakerKind): stri
   kind ? COLLABORATION_MAKER_MAP[kind].prompt : ''
 );
 
+// shortcut: 源码里出现三个反引号会被当成块结束，提示词已让模型避开；真有 App 非用不可（比如要生成 Markdown 代码块）时，给 custom-app 换成带长度标记的围栏
 const INSTALLABLE_BLOCK = /```sully-artifact\s*\n([\s\S]*?)```/gi;
+
+/** custom-app 横线后的部分 → { manifest, code }；没有源码分隔线时返回 null，manifest 不是 JSON 时抛出。 */
+const parseCustomAppPayload = (text: string): Record<string, unknown> | null => {
+  const divider = CUSTOM_APP_SOURCE_LINE.exec(text);
+  if (!divider) return null;
+  return {
+    manifest: JSON.parse(text.slice(0, divider.index)),
+    code: text.slice(divider.index + divider[0].length).trim(),
+  };
+};
 
 export const parseInstallableArtifactBlocks = (response: string): {
   visibleText: string;
@@ -241,7 +287,7 @@ export const parseInstallableArtifactBlocks = (response: string): {
     const kind = values.kind as CollaborationMakerKind;
     if (!COLLABORATION_MAKER_MAP[kind]) return raw;
     try {
-      const payload = JSON.parse(payloadText);
+      const payload = kind === 'custom-app' ? parseCustomAppPayload(payloadText) : JSON.parse(payloadText);
       if (!payload || Array.isArray(payload) || typeof payload !== 'object') return raw;
       artifacts.push({ kind, title: values.title || COLLABORATION_MAKER_MAP[kind].label, payload });
       return '';
@@ -268,6 +314,10 @@ export const materializeInstallableArtifact = (artifact: CollaborationInstallabl
       mimeType: blob.type,
       size: blob.size,
       createdAt: Date.now(),
+      // App 改版要在上一版的基础上改：把它按作品块的写法放进附件正文，下一轮随附件进上下文
+      ...(artifact.kind === 'custom-app' ? {
+        extractedText: `${JSON.stringify(artifact.payload.manifest, null, 2)}\n${CUSTOM_APP_SOURCE_DIVIDER}\n${String(artifact.payload.code ?? '')}`,
+      } : {}),
     },
   };
 };
@@ -310,6 +360,10 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
   } else if (artifact.kind === 'launcher-widget') {
     const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
     if (!result.ok) errors.push(result.error);
+  } else if (artifact.kind === 'custom-app') {
+    // iOS 包不带自定义 App：备份恢复来的旧作品照样能预览，安装按钮由这条报错挡住
+    if (!packageHas('customApps')) errors.push('这个版本不支持安装 App');
+    try { installableToCustomAppPackage(artifact); } catch (error) { errors.push((error as Error).message); }
   }
   else if (artifact.kind === 'appearance-preset' && (!artifact.payload.theme || typeof artifact.payload.theme !== 'object')) errors.push('外观预设缺少 theme 配置。');
   else if (artifact.kind === 'character-card') {
@@ -414,6 +468,16 @@ export const installableToLauncherWidget = (artifact: CollaborationInstallableAr
   return result.widget;
 };
 
+/** App 作品 → 校验后的包，交给应用管理的安装页；不合格时抛出给用户看的报错。 */
+export const installableToCustomAppPackage = (artifact: CollaborationInstallableArtifact): CustomAppPackage => {
+  const result = validateManifest(artifact.payload.manifest);
+  if (!result.ok) throw new Error(result.error);
+  const code = typeof artifact.payload.code === 'string' ? artifact.payload.code : '';
+  const codeError = validateCustomAppCode(code);
+  if (codeError) throw new Error(codeError);
+  return { manifest: result.manifest, code, icon: '' };
+};
+
 /** @deprecated Prefer installableToWorldbooks; retained for older single-entry callers. */
 export const installableToWorldbook = (artifact: CollaborationInstallableArtifact): Worldbook => (
   installableToWorldbooks(artifact)[0]
@@ -465,6 +529,17 @@ export const buildInstallablePreviewDocument = (artifact: CollaborationInstallab
       return `<article style="padding:18px 0;border-top:1px solid #dfe4ec"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px">${escapeHtml(book.title)}</b><span style="font-size:10px;padding:3px 7px;border-radius:999px;background:#e8f5ee;color:#17734a">${mode}</span></div><div style="margin-top:7px;font-size:11px;color:#758096">${escapeHtml(position)} · 顺序 ${book.order ?? 100}</div><p style="margin:10px 0 0;white-space:pre-wrap;font-size:13px;line-height:1.65;color:#44506a">${escapeHtml(book.content)}</p></article>`;
     }).join('');
     return `${common}<main class="phone" style="padding:46px 22px"><div class="label">SULLYOS WORLDBOOK</div><h1 style="margin:9px 0 4px;font-size:25px">${category}</h1><p style="margin:0 0 24px;color:#8791a5;font-size:12px">${books.length} 个条目 · 将作为同一分类保存</p><section style="background:white;padding:0 18px;border-radius:22px">${rows || '<p style="padding:24px;color:#9aa3b3">没有可预览的有效条目</p>'}</section></main></body></html>`;
+  }
+  if (artifact.kind === 'custom-app') {
+    // 只静态展示，不运行 App；不合格时校验报错显示在预览下方，这里退回通用兜底
+    let pkg: CustomAppPackage | null = null;
+    try { pkg = installableToCustomAppPackage(artifact); } catch { /* 走下面的兜底 */ }
+    if (pkg) {
+      const { manifest } = pkg;
+      const tag = (text: string) => ` <span style="font-size:10px;padding:2px 6px;border-radius:999px;background:#eef1f7;color:#5b6478">${text}</span>`;
+      const permissions = manifest.permissions.map(permission => `<li>${escapeHtml(CUSTOM_APP_PERMISSION_TEXT[permission])}${manifest.requiredPermissions?.includes(permission) ? tag('必需') : ''}${permission === 'model' ? `<ul>${manifest.modelPurposes.map(purpose => `<li>${escapeHtml(purpose.label)}${tag(CUSTOM_APP_TRIGGER_TEXT[purpose.trigger])}</li>`).join('')}</ul>` : ''}</li>`).join('');
+      return `${common}<main class="phone" style="padding:46px 22px"><h1 style="margin:0;font-size:24px">${escapeHtml(manifest.name)}</h1><p style="margin:6px 0 0;font-size:12px;color:#8791a5">${escapeHtml(manifest.author)} · v${escapeHtml(manifest.version)}</p>${manifest.description ? `<p style="white-space:pre-wrap;font-size:13px;line-height:1.65">${escapeHtml(manifest.description)}</p>` : ''}<section style="margin-top:18px;background:white;padding:14px 18px;border-radius:18px;font-size:13px;line-height:1.7"><b style="font-size:12px;color:#758096">它会用到</b>${permissions ? `<ul style="margin:6px 0 0;padding-left:18px">${permissions}</ul>` : '<p style="margin:6px 0 0">只使用它自己的存储</p>'}</section><pre style="margin-top:18px;white-space:pre-wrap;word-break:break-all;font:12px/1.6 ui-monospace,Menlo,monospace;background:white;padding:16px;border-radius:18px">${escapeHtml(pkg.code)}</pre></main></body></html>`;
+    }
   }
   return `${common}<main class="phone" style="padding:54px 24px"><div class="label">${escapeHtml(COLLABORATION_MAKER_MAP[artifact.kind].label)}</div><h1>${title}</h1><pre style="white-space:pre-wrap;font:14px/1.7 system-ui;background:white;padding:20px;border-radius:20px">${escapeHtml(JSON.stringify(artifact.payload, null, 2))}</pre></main></body></html>`;
 };

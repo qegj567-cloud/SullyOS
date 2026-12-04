@@ -7,6 +7,7 @@ import {
     addLayoutItem,
     addWidgetPatch,
     availableLauncherWidgets,
+    carryCustomAppEntries,
     compactLayoutPages,
     deriveLegacyPortraitLayout,
     emptyLauncherEditTally,
@@ -31,6 +32,7 @@ import {
     resizeLayoutItem,
     resolveLauncherLayout,
     setWidgetConfigPatch,
+    withoutCustomAppEntries,
     type LauncherLayout,
     type LauncherLayoutThemeFields,
     type LauncherOrientation,
@@ -384,6 +386,64 @@ describe('保存与反推', () => {
         expect(layoutAppOrder(deriveLegacyPortraitLayout(order, ['appsB', 'appsA'], DEFAULT_WIDGETS)).length).toBe(25);
         // 第 2 组在风车里按大格摆，阅读顺序不等于原顺序；第 1、3、4 组不受影响
         expect(layoutAppOrder(deriveLegacyPortraitLayout(order, undefined, DEFAULT_WIDGETS)).slice(0, 8)).toEqual(order.slice(0, 8));
+    });
+});
+
+describe('自定义 App 的条目', () => {
+    // 安装列表异步读出、停用或卸载后又装回：这期间保存布局，看不见的 capp: 条目必须原地留着
+    it('当前看不见的 capp: 条目保存后还在原位，看得见时按 1 × 1 的图标排', () => {
+        const stored = { items: [{ id: 'a', page: 0, col: 0, row: 0 }, { id: 'capp:demo.ledger', page: 1, col: 3, row: 5 }] };
+        const edited = normalizeLauncherLayout(stored, 'portrait', ['a'], KINDS);
+        expect(at(edited, 'capp:demo.ledger')).toBeUndefined();
+        const moved = moveLayoutItem(edited, 'a', { page: 0, col: 2, row: 1 }, 'portrait')!;
+        for (const saved of [
+            mergeLayoutForSave(moved, stored, ['a'], 'portrait', KINDS),
+            finalizeLayoutForSave(moved, stored, ['a'], 'portrait', KINDS),
+        ]) {
+            expect(saved.items).toContainEqual({ id: 'capp:demo.ledger', page: 1, col: 3, row: 5 });
+            const back = normalizeLauncherLayout(saved, 'portrait', ['a', 'capp:demo.ledger'], KINDS);
+            expect(box(back, 'capp:demo.ledger')).toEqual({ page: 1, col: 3, row: 5, w: undefined, h: undefined });
+        }
+    });
+
+    it('导出用的主题去掉两个方向布局和两个顺序字段里的 capp: 条目，别的不动', () => {
+        const theme: Partial<OSTheme> = {
+            wallpaper: 'w',
+            launcherLayouts: {
+                portrait: { items: [{ id: 'capp:x', page: 0, col: 0, row: 0 }, { id: 'music', page: 0, col: 1, row: 0 }] },
+                landscape: { items: [{ id: 'capp:y', page: 0, col: 0, row: 0 }] },
+            },
+            launcherAppOrder: ['music', 'capp:x'],
+            launcherDockOrder: ['chat', 'capp:y'],
+        };
+        const original = structuredClone(theme);
+        const out = withoutCustomAppEntries(theme);
+        expect(JSON.stringify(out)).not.toContain('capp:');
+        expect(out.launcherLayouts?.portrait?.items).toEqual([{ id: 'music', page: 0, col: 1, row: 0 }]);
+        expect(out.launcherLayouts?.landscape?.items).toEqual([]);
+        expect(out.launcherAppOrder).toEqual(['music']);
+        expect(out.launcherDockOrder).toEqual(['chat']);
+        expect(out.wallpaper).toBe('w');
+        expect(theme).toEqual(original);
+        expect(withoutCustomAppEntries({ wallpaper: 'w' })).toEqual({ wallpaper: 'w' });
+    });
+
+    it('应用预设时本机的 capp: 条目接在预设布局后面：原格空着就回原格，被占了补到空位', () => {
+        const incoming = { portrait: { items: [{ id: 'music', page: 0, col: 0, row: 0 }] } };
+        const local = {
+            portrait: { items: [{ id: 'gallery', page: 0, col: 2, row: 0 }, { id: 'capp:x', page: 0, col: 3, row: 0 }, { id: 'capp:y', page: 0, col: 0, row: 0 }] },
+            landscape: { items: [{ id: 'capp:x', page: 0, col: 7, row: 3 }] },
+        };
+        const merged = carryCustomAppEntries(incoming, local)!;
+        expect(merged.portrait?.items).toEqual([...incoming.portrait.items, { id: 'capp:x', page: 0, col: 3, row: 0 }, { id: 'capp:y', page: 0, col: 0, row: 0 }]);
+        // 预设没存横屏：横屏跟着竖屏推，不另造一份只有 capp: 的布局
+        expect(merged.landscape).toBeUndefined();
+        const shown = normalizeLauncherLayout(merged.portrait, 'portrait', ['music', 'capp:x', 'capp:y'], KINDS);
+        expect(at(shown, 'music')).toEqual({ page: 0, col: 0, row: 0 });
+        expect(at(shown, 'capp:x')).toEqual({ page: 0, col: 3, row: 0 });
+        expect(at(shown, 'capp:y')).toEqual({ page: 0, col: 1, row: 0 });
+        expect(carryCustomAppEntries(incoming, undefined)).toBe(incoming);
+        expect(carryCustomAppEntries(undefined, local)).toBeUndefined();
     });
 });
 

@@ -1,0 +1,39 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { readHelpDeskSettings } from './sullyHelpSettings';
+
+vi.mock('./activeMsgStore', async importOriginal => {
+    const actual = await importOriginal<typeof import('./activeMsgStore')>();
+    return { ...actual, ActiveMsgStore: { ...actual.ActiveMsgStore, getGlobalConfig: vi.fn(async () => null) } };
+});
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+const installed = vi.hoisted(() => ({ snapshot: { apps: [] as unknown[], loaded: false } }));
+vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installed.snapshot }));
+
+const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
+
+afterEach(() => {
+    ios.on = false;
+    installed.snapshot = { apps: [], loaded: false };
+});
+
+it('Sully-11 读到自定义 App 的个数，App 的名字、标识和授权给了哪些角色都不带', async () => {
+    installed.snapshot = {
+        loaded: true,
+        apps: [
+            { id: 'PRIVATE_ID', name: 'PRIVATE_NAME', disabled: false, grants: { modelNoAsk: true, characters: ['PRIVATE_CHAR'] } },
+            { id: 'PRIVATE_ID2', name: 'PRIVATE_NAME2', disabled: true, grants: { modelNoAsk: 'PRIVATE_FLAG' } },
+            { id: 'PRIVATE_ID3', name: 'PRIVATE_NAME3', disabled: false, grants: {} },
+        ],
+    };
+    const result = await readHelpDeskSettings(base);
+    expect((result as Record<string, unknown>).自定义App).toEqual({ 已安装数: 3, 停用数: 1, 关了调模型逐次询问的数: 1 });
+    expect(JSON.stringify(result)).not.toContain('PRIVATE');
+});
+
+it('安装列表还没载入时说明不可判断，iOS 安装包不给这一项', async () => {
+    expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toBe('列表还没载入，本轮不可判断');
+    ios.on = true;
+    installed.snapshot = { apps: [], loaded: true };
+    expect('自定义App' in await readHelpDeskSettings(base)).toBe(false);
+});

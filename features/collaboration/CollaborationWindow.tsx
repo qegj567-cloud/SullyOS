@@ -1490,7 +1490,7 @@ const CollaborationFileLibrary: React.FC<{
   const shown = normalizedQuery
     ? files.filter(file => `${file.name} ${file.sessionTitle} ${file.format || ''} ${file.installableKind || ''} ${COLLABORATION_LIBRARY_GROUP_LABELS[collaborationLibraryGroupOf(file)]}`.toLocaleLowerCase().includes(normalizedQuery))
     : files;
-  const grouped = (['beautification', 'character', 'document'] as CollaborationLibraryGroup[])
+  const grouped = (['beautification', 'character', 'app', 'document'] as CollaborationLibraryGroup[])
     .map(group => ({ group, files: shown.filter(file => collaborationLibraryGroupOf(file) === group) }))
     .filter(section => section.files.length > 0);
   return (
@@ -2988,7 +2988,8 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
               类型: analyticsMakerKind(previewArtifact.kind),
               目标: targetCharacterId ? '角色' : '全局',
             });
-            notify(message, 'success');
+            // 空消息：作品只是交给了别处（App 转到应用管理的安装页），还没装上，不报「已完成」
+            if (message) notify(message, 'success');
             setPreviewArtifact(null);
           }}
         />

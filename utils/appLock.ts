@@ -32,12 +32,14 @@ export const DEFAULT_APP_LOCK_SETTINGS: AppLockSettings = { apps: [], chat: fals
 
 /**
  * 始终打得开、不进可锁名单的 App。设置必须在这里：一键解除在设置里。
+ * 应用管理也必须在这里：停用、卸载自定义 App（以后还有收回授权）都在里面，锁住它等于拿走用户的刹车。
  * 聊天 App 本身只能按联系人锁。后几项没有桌面图标，只从别处跳进去，用户在名单里看不到它们，
  * 也就不该被角色凭名字锁上。
  */
 export const ALWAYS_OPEN_APP_IDS: ReadonlySet<string> = new Set<string>([
-    AppID.Launcher, AppID.Settings, AppID.FAQ, AppID.Chat,
+    AppID.Launcher, AppID.Settings, AppID.AppManager, AppID.FAQ, AppID.Chat,
     AppID.ThemeMaker, AppID.Browser, AppID.Handbook, AppID.QQBridge, AppID.CharCreatorDev, AppID.WorldHome,
+    AppID.CustomApp,
 ]);
 
 export interface LockableApp { id: string; name: string }

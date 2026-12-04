@@ -9,12 +9,17 @@ import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
 import { AppID } from '../types';
 import { parseStandardWorldbook, serializeSullyWorldbook, upsertMountedWorldbooks } from './worldbook';
+import { CUSTOM_APP_SAMPLE } from './customApps/devGuide';
+import { validateManifest } from './customApps/manifest';
+import { buildCollaborationModelMessages } from '../features/collaboration/context';
 import {
   COLLABORATION_MAKER_MAP,
   COLLABORATION_MAKERS,
   LAUNCHER_WIDGET_ALLOWED_APPS,
   buildInstallablePreviewDocument,
+  installableToCustomAppPackage,
   installableToLauncherWidget,
+  materializeInstallableArtifact,
   installableToThemePatch,
   installableToWorldbooks,
   parseInstallableArtifactBlocks,
@@ -166,7 +171,7 @@ title: 夜航日记
 
   it('covers every user-facing maker in the registry', () => {
     expect(Object.keys(COLLABORATION_MAKER_MAP).sort()).toEqual([
-      'appearance-preset', 'bubble-theme', 'character-card', 'journal-css',
+      'appearance-preset', 'bubble-theme', 'character-card', 'custom-app', 'journal-css',
       'launcher-widget', 'launcher-widget-css',
       'psyche-css', 'schedule-css', 'whitebox-css', 'worldbook',
     ]);
@@ -329,5 +334,123 @@ describe('launcher-widget-css maker (桌面组件样式)', () => {
     expect(used.length).toBeGreaterThan(10);
     for (const name of used) expect(known.has(name), name).toBe(true);
     for (const name of ['sully-widget-avatar', 'sully-widget-badge', 'sully-widget-title', 'sully-widget-value', 'sully-widget-row']) expect(used).toContain(name);
+  });
+});
+
+describe('custom-app maker (App 制作)', () => {
+  const prompt = COLLABORATION_MAKER_MAP['custom-app'].prompt;
+  const block = (manifest: string, code: string | null) => [
+    '这一版做好了。',
+    '```sully-artifact',
+    'kind: custom-app',
+    'title: 小账本',
+    '---',
+    manifest,
+    ...(code === null ? [] : ['--- app.js ---', code]),
+    '```',
+  ].join('\n');
+  const manifestJson = JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2);
+
+  it('is a global maker at the end of the list', () => {
+    expect(COLLABORATION_MAKER_MAP['custom-app']).toMatchObject({ label: 'App 制作', shortLabel: 'App', target: 'global' });
+    expect(COLLABORATION_MAKERS.at(-1)?.kind).toBe('custom-app');
+  });
+
+  it('the sample block in the prompt parses into { manifest, code }, validates and becomes an installable package', () => {
+    const [artifact] = parseInstallableArtifactBlocks(prompt).artifacts;
+    expect(artifact.kind).toBe('custom-app');
+    expect(artifact.payload).toEqual({ manifest: CUSTOM_APP_SAMPLE.manifest, code: CUSTOM_APP_SAMPLE.code.trim() });
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const pkg = installableToCustomAppPackage(artifact);
+    expect(pkg).toEqual({ manifest: (validateManifest(CUSTOM_APP_SAMPLE.manifest) as { manifest: unknown }).manifest, code: CUSTOM_APP_SAMPLE.code.trim(), icon: '' });
+  });
+
+  it('keeps source with JSON-unfriendly characters byte for byte', () => {
+    const code = [
+      'const quote = "他说：\\"你好\\"";',
+      "const path = 'C:\\\\temp\\\\new';",
+      'const greet = `hi ${quote}`;',
+      '/*',
+      '---',
+      '*/',
+      'document.body.textContent = greet + "\\n" + path;',
+    ].join('\n');
+    const parsed = parseInstallableArtifactBlocks(block(manifestJson, code));
+    expect(parsed.visibleText).toBe('这一版做好了。');
+    expect(parsed.artifacts[0].payload.code).toBe(code);
+    expect(installableToCustomAppPackage(parsed.artifacts[0]).code).toBe(code);
+  });
+
+  it('only the first own-line divider splits; later dividers stay in the source', () => {
+    const code = 'var a = 1;\n--- app.js ---\nvar b = 2;';
+    expect(parseInstallableArtifactBlocks(block(manifestJson, code)).artifacts[0].payload.code).toBe(code);
+  });
+
+  it('keeps the raw block visible when the divider is missing or the manifest is not JSON', () => {
+    for (const reply of [block(manifestJson, null), block('{ id: sample }', 'var a = 1;')]) {
+      const parsed = parseInstallableArtifactBlocks(reply);
+      expect(parsed.artifacts).toEqual([]);
+      expect(parsed.visibleText).toBe(reply);
+    }
+  });
+
+  it('reports an invalid manifest or empty source through validation, and refuses to build a package', () => {
+    const [badManifest] = parseInstallableArtifactBlocks(block(JSON.stringify({ ...CUSTOM_APP_SAMPLE.manifest, id: 'X' }), 'var a = 1;')).artifacts;
+    expect(validateInstallableArtifact(badManifest)[0]).toContain('id');
+    expect(() => installableToCustomAppPackage(badManifest)).toThrow('id');
+    expect(buildInstallablePreviewDocument(badManifest)).toContain('<pre');
+
+    const [emptyCode] = parseInstallableArtifactBlocks(block(manifestJson, '   ')).artifacts;
+    expect(validateInstallableArtifact(emptyCode)).toEqual(['app.js 是空的']);
+    expect(() => installableToCustomAppPackage(emptyCode)).toThrow('app.js 是空的');
+  });
+
+  it('previews statically: no script runs, every value is escaped, permissions show their labels', () => {
+    const manifest = {
+      ...CUSTOM_APP_SAMPLE.manifest,
+      name: '<b>小账本</b>',
+      permissions: ['characters', 'chat.read', 'model'],
+      requiredPermissions: ['characters'],
+      modelPurposes: [{ id: 'sum', label: '总结<一周>', trigger: 'auto' }],
+    };
+    const doc = buildInstallablePreviewDocument({ kind: 'custom-app', title: '小账本', payload: { manifest, code: '</pre><script>alert(1)</script>' } });
+    expect(doc).toContain("default-src 'none'");
+    expect(doc).not.toContain('<script>');
+    expect(doc).not.toContain('<b>小账本</b>');
+    expect(doc).toContain('&lt;/pre&gt;&lt;script&gt;');
+    expect(doc).toContain('读取你亲手挑选的角色的名字、头像和设定');
+    expect(doc).toContain('必需');
+    expect(doc).toContain('总结&lt;一周&gt;');
+    expect(doc).toContain('自动');
+  });
+
+  it('carries the previous version into the next turn through the attachment text', () => {
+    const [artifact] = parseInstallableArtifactBlocks(prompt).artifacts;
+    const { attachment } = materializeInstallableArtifact(artifact);
+    expect(attachment.extractedText).toContain('--- app.js ---');
+    expect(attachment.extractedText).toContain(CUSTOM_APP_SAMPLE.code.trim());
+    const messages = buildCollaborationModelMessages('', [
+      { id: 'm1', sessionId: 's', role: 'assistant', content: '做好了。', createdAt: 1, attachments: [attachment] },
+    ], 'custom-app');
+    expect(String(messages.at(-1)?.content)).toContain(CUSTOM_APP_SAMPLE.code.trim());
+    // 其他种类的作品照旧不带正文
+    const widget = materializeInstallableArtifact({ kind: 'launcher-widget', title: '组件', payload: { ...SAMPLE_CUSTOM_WIDGET } });
+    expect(widget.attachment.extractedText).toBeUndefined();
+  });
+
+  it('ChatApp installs every maker kind through its own branch; nothing falls into the worldbook installer', () => {
+    const chat = fs.readFileSync(path.resolve(process.cwd(), 'apps/Chat.tsx'), 'utf8');
+    const handler = chat.slice(chat.indexOf('const handleCollaborationInstall = '), chat.indexOf('// hideBeforeMessageId 不在视觉层过滤'));
+    for (const kind of Object.keys(COLLABORATION_MAKER_MAP).filter(kind => kind !== 'worldbook')) {
+      expect(handler, kind).toContain(`if (artifact.kind === '${kind}')`);
+    }
+    expect(handler.indexOf("if (artifact.kind !== 'worldbook') throw")).toBeGreaterThan(-1);
+    expect(handler.indexOf("if (artifact.kind !== 'worldbook') throw")).toBeLessThan(handler.indexOf('installableToWorldbooks(artifact)'));
+    // App 只交给应用管理的安装页，不在这里装，也不谎报已完成
+    const branch = handler.slice(handler.indexOf("if (artifact.kind === 'custom-app')"));
+    expect(branch.slice(0, branch.indexOf('}'))).toMatch(/openAppManagerToInstall\(installableToCustomAppPackage\(artifact\)\);\s*return '';/);
+    expect(handler).not.toContain('installCustomApp');
+    const windowSource = fs.readFileSync(path.resolve(process.cwd(), 'features/collaboration/CollaborationWindow.tsx'), 'utf8');
+    expect(windowSource).toContain("if (message) notify(message, 'success');");
   });
 });

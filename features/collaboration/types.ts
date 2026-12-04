@@ -27,7 +27,8 @@ export type CollaborationMakerKind =
   | 'launcher-widget'
   | 'launcher-widget-css'
   | 'character-card'
-  | 'worldbook';
+  | 'worldbook'
+  | 'custom-app';
 
 export type CollaborationArtifactFormat = 'txt' | 'md' | 'html' | 'json' | 'docx' | 'pdf';
 

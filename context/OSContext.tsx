@@ -31,7 +31,8 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
-import { resetLayoutsForLegacyOrder } from '../utils/launcherLayout';
+import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
+import type { CustomAppPackage } from '../utils/customApps/types';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
@@ -104,7 +105,7 @@ import {
 import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
 import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
-import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
+import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
@@ -556,6 +557,17 @@ interface OSContextType {
   dateAutoStartCharId: string | null;
   openDateWithChar: (charId: string) => void;
   consumeDateAutoStart: () => void;
+
+  // 自定义 App（docs/custom-apps.md）：运行页按这个标识取包；不是自定义 App 时为 null 或上一次打开的那个
+  activeCustomAppId: string | null;
+  openCustomApp: (id: string) => void;
+  // 带参数打开应用管理：传自定义 App 的标识就直接停在它的详情页，应用管理挂载时取走
+  appManagerFocusId: string | null;
+  openAppManager: (customAppId?: string) => void;
+  // 带着待安装的包打开应用管理（协同工作做的 App），应用管理挂载时取走、直接进安装页
+  appManagerInstallPackage: CustomAppPackage | null;
+  openAppManagerToInstall: (pkg: CustomAppPackage) => void;
+  consumeAppManagerFocus: () => void;
 }
 
 const PREVIOUS_DEFAULT_WALLPAPER = [
@@ -1085,6 +1097,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   suspendedDateRef.current = suspendedDate;
   // 聊天「见面」按钮 → 见面：记录目标角色，DateApp 挂载后消费一次并自动进入见面
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
+  const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
+  const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
+  const [appManagerInstallPackage, setAppManagerInstallPackage] = useState<CustomAppPackage | null>(null);
 
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
       // iOS 包的消息通知全由推送弹（系统推送或第三方推送），这里收到的是打开 App 后补收的同一条，
@@ -4303,7 +4318,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const pack = { type: 'sully_appearance_preset', version: 1, ...preset };
       // 预设里的壁纸可能是 blobref 令牌（本机 blob_assets），导出到别的设备会失效——
       // 先深拷贝再把令牌解析回 data:image，保证导出文件自包含可移植。
-      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : pack);
+      // 不带勾选的导出（美化投稿、分享面板先取整份再按勾选裁）也去掉自定义 App 的桌面条目：所有往外走的预设都经过这里
+      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : { ...pack, theme: withoutCustomAppEntries(pack.theme) });
       await resolveBlobRefsDeep(exportPreset);
       // 外观字体在本机只是字体库编号，导出文件要自包含：换回内嵌的字体文件；文件已不在就不带字体。
       const exportTheme = (exportPreset as any).theme;
@@ -4535,7 +4551,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'worlds', 'world_episodes',
               // 生活记录（生活记录独立 App：饮食/饮水/睡眠/生理期/药盒/锻炼/跟练动作本 + 设置；记账走 bank_transactions）
               // 导入端 importFullData 已支持恢复，这里必须同步登记，否则备份不含生活记录。
-              'life_records', 'med_plans', 'life_record_settings', 'workout_routines'
+              'life_records', 'med_plans', 'life_record_settings', 'workout_routines',
+              // 自定义 App 的包和数据随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
+              'custom_apps', 'custom_app_data'
           ];
 
           if (mode === 'full') {
@@ -4545,7 +4563,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           } else if (mode === 'media_only') {
               // media_only now includes themes/assets for complete media backup
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
-                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts'];
+                  'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts',
+                  'custom_apps'];
           }
 
           // Fetch Social App & Room Assets (Optional, depends on mode)
@@ -4878,7 +4897,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'xhs_owned_posts',
               'character_groups',
               'story_theaters', 'story_theater_presets',
-              'med_plans', 'life_record_settings'
+              'med_plans', 'life_record_settings',
+              // App 数据的 value 是 App 写的 JSON 文本，原样带走，不剥图也不抽图
+              'custom_app_data'
           ]);
 
           // Array stores share a cursor path in all export modes. Only singleton
@@ -4944,6 +4965,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               med_plans: 'medPlans',
               life_record_settings: 'lifeRecordSettings',
               workout_routines: 'workoutRoutines',
+              custom_apps: 'customApps',
+              custom_app_data: 'customAppData',
           };
           const prewrittenStores: BackupManifest['stores'] = {};
           const stickerLinks = legacyStickerLinks(await DB.getEmojis());
@@ -4982,6 +5005,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const arrayField = backupArrayFieldByStore[storeName];
               if (arrayField) {
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
+                      : storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
@@ -5050,6 +5074,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   }
                               };
                               return processObject(extracted, `characters[${index}](id=${String(c.id).slice(0, 80)})`);
+                          }
+                          // 媒体包只带自定义 App 的图标，恢复时补到本机已装的同一个 App 上；代码和数据跟文字包走。
+                          if (mode === 'media_only' && storeName === 'custom_apps') {
+                              // 用户换过图标的再带上包里原图标的留底（packageIcon），没换过的没有这个字段。
+                              return item.icon ? processObject({ id: item.id, icon: item.icon, packageIcon: item.packageIcon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
                           }
                           if (noImageStores.has(storeName) || (storeName === 'messages' && isPlainBackupMessage(item, mode === 'text_only'))) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);
@@ -5917,8 +5946,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   };
   const openApp = (appId: AppID) => {
-    // iOS 包不带小红书（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
-    if ((appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) && !packageHas('xiaohongshu')) return;
+    // iOS 包不带小红书和自定义 App（docs/ios-package.md）：快捷入口或旧代码直接打开也不进去。
+    if (!isAppInPackage(appId)) return;
     // 有挂起的见面时，不管从哪个入口打开见面都回到它：当前角色和见面一起切回去，
     // 同一次渲染里生效，DateApp 挂载第一帧就是那个角色。
     if (appId === AppID.Date && suspendedDateRef.current) setActiveCharacterId(suspendedDateRef.current.charId);
@@ -5934,6 +5963,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setActiveApp(AppID.Date);
   };
   const consumeDateAutoStart = () => setDateAutoStartCharId(null);
+  const openCustomApp = (id: string) => {
+    if (!packageHas('customApps')) return;
+    setActiveCustomAppId(id);
+    openApp(AppID.CustomApp);
+  };
+  // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
+  const openAppManager = (customAppId?: string) => {
+    if (!packageHas('customApps')) return;
+    setAppManagerFocusId(customAppId ?? null);
+    openApp(AppID.AppManager);
+  };
+  const openAppManagerToInstall = (pkg: CustomAppPackage) => {
+    if (!packageHas('customApps')) return;
+    setAppManagerInstallPackage(pkg);
+    openApp(AppID.AppManager);
+  };
+  const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); };
   const unlock = () => setIsLocked(false);
 
   const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
@@ -6082,7 +6128,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     takeSuspendedDate,
     dateAutoStartCharId,
     openDateWithChar,
-    consumeDateAutoStart
+    consumeDateAutoStart,
+    activeCustomAppId,
+    openCustomApp,
+    appManagerFocusId,
+    openAppManager,
+    appManagerInstallPackage,
+    openAppManagerToInstall,
+    consumeAppManagerFocus,
   };
 
   return (

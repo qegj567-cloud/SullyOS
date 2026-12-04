@@ -241,6 +241,13 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - **数据库表分类表**登记主库和协同库里的每一张表：怎么备份（全量；仅媒体时保留哪些字段；仅文字时怎么处理），或者为什么不备份（例如 `blob_assets` 走共享图片，`api_call_log` 是本机调用记录）。
   - 导出遍历数据库里实际存在的表，查这张表决定怎么处理。遇到没登记的表，照常全量备份并打警告。
   - 测试从建表定义里取出所有表名，断言每一张都已登记。
+  - 自定义 App 的两张表（`custom_apps` 已安装的包、`custom_app_data` 各 App 自己的数据，见 [`custom-apps.md`](./custom-apps.md)）：
+    - 整合和文字备份带包和数据，单用户和多用户、迁入为独立用户、云备份都一样：包是代码，数据是用户内容。文字包照常清空 `data:image` 开头的字段，所以图标会丢；代码和数据的 `value` 不受影响（`value` 是 JSON 文本，字符串值带着引号）。
+    - 媒体备份只带每个 App 的 `id` 和图标，恢复时补到本机已装、`id` 相同的 App 上，其余字段不动，本机没装的忽略，不新建。数据表不进媒体包。这样「文字包 + 媒体包」先后恢复时图标能补回来，恢复一个旧的媒体包也不会把 App 的代码和数据回滚。单用户媒体包用 `customAppIcons` 字段，多用户走 `spaceMediaRow` 和 `MEDIA_MERGE_STORES`。
+    - 多用户格式和旧格式迁入时，这两张表除图标外原样进出，不经通用打包、恢复检查、还原和迁入改编号（`userSpaceBackup.ts` 的 `OPAQUE_STORE_ASSET_FIELDS`）。图标有两个字段：显示用的 `icon`，和用户换过图标时包里原图标的留底 `packageIcon`，两个都按图标处理，媒体包里成对带着。通用打包会拆开改写像 JSON 的字符串，恢复检查会把 `{"__spaceDate": …}` 这类对象当成备份标记，App 存一条这样的数据就能让整份备份恢复失败。
+    - 单用户格式登记在 `OSContext.tsx` 的 `allStores`、仅媒体清单（只有 `custom_apps`）、`backupArrayFieldByStore`、`noImageStores`（只登记数据表，包那张表要处理图标），`db.ts` 的 `importFullData`，以及 `legacyIndependentUserImport.ts` 的 `tableFields`。
+    - 授权记录（`grants`）、调模型的三个次数上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
+    - `db.customApps.test.ts`、`userSpaceBackup.test.ts`、`independentUserImport.test.ts`、`backupExportWiring.test.ts` 钉住。
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置分类表**登记每一个要带走的键，或者带走规则（前缀、正则），并标出它属于哪一类：
   - 普通设置：随备份走；
@@ -260,6 +267,8 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - canary 通道系列状态键（`sullyos_release_channel`、`sullyos_channel_arrival` 及 `sullyos_canary_*`，见 `utils/releaseChannel.ts` 的 `isCanaryDeviceStorageKey`）属于设备状态：各用户空间共用，但不进备份、恢复时也不改写当前设备的通道选择。备份包头用 `releaseChannel` / `canaryOnly` 记录来源通道，正式版恢复时在写库前执行二次确认或破坏性改动拦截（`utils/backupImportPolicy.ts`），由 `canaryBackupGate.test.ts` 钉住。
   - 记忆向量开机扫描的完成记录 `mp_vector_compact_scan_v1`（见 `utils/memoryPalace/db.ts`）属于设备状态：它只说明这台设备上这个用户空间的向量表近期完整扫过一遍。恢复或导入开始写库时所有空间的记录一并作废，7 天后也会自动过期。`vectorCompactScan.test.ts` 钉住。
   - 应用内锁当前的锁 `os_app_locks_v1`（见 [`app-lock.md`](./app-lock.md)）属于设备状态：锁最长 24 小时，恢复到别的设备或别的时刻都没有意义。多用户导出由 `privateLocalExcluded` 排除，恢复时也不改写本机正在生效的锁；单用户导出本来就只带白名单。同一功能的可锁名单 `os_app_lock_settings_v1` 是普通设置，多用户备份默认带上，单用户备份走 `appLockSettings` 字段。`appLockBackup.test.ts` 钉住。
+  - 自定义 App 的「运行中」标记 `sullyos_notice_custom_app_running_v1`（见 `utils/customApps/running.ts` 和 [`custom-apps.md`](./custom-apps.md)）属于设备状态：它记的是这台设备上次有没有正常退出。`sullyos_notice_` 前缀让各用户空间共用、不随迁入独立用户带走，多用户导出由 `privateLocalExcluded` 排除。`customApps/running.test.ts` 钉住。
+  - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`customApps/modelUsage.test.ts` 钉住。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 
 ### 临时文件

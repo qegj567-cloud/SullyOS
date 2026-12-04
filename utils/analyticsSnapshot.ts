@@ -55,9 +55,10 @@ import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { readAppLockSettings } from './appLock';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
+import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -524,6 +525,8 @@ export interface FeatureSources {
     amsg2Global: { enabled?: boolean; workerUrl?: string; initializedAt?: number; instantChatEnabled?: boolean; cloudGen?: ActiveMsg2GlobalConfig['cloudGen'] };
     /** 协同 sidecar 只用 count() 取出的行数，不读取窗口标题、消息、文件名或 Blob。 */
     collaborationUsage: { sessions: number; messages: number; assets: number };
+    /** 装了几个自定义 App，用 count() 取，不读包的内容。 */
+    customAppCount: number;
 }
 
 /** 快照里的功能简称：值要短（「上报值全是短枚举」那条守卫限 12 个字），所以人格模拟写成人格。 */
@@ -685,7 +688,23 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         // ── Spark ──
         // 「最多留」和「保存多久」压成一格（如「300条 一直留」），省一格属性宽度；没定过默认值报「未设定」。
         Spark帖子保留: sparkRetentionSnapshotValue(),
+
+        // ── 自定义 App ──
+        // 只报个数的档位，装了哪些 App 是隐私。iOS 包不带这个功能，不报这一格。
+        ...(packageHas('customApps') ? { 自定义App数: bucketFewCount(src.customAppCount) } : {}),
+        ...customAppNoAskFlag(),
     };
+}
+
+/**
+ * 有几个自定义 App 被用户关了调模型的逐次询问。只读安装列表已经在内存里的那份（桌面或应用管理订阅时读的），
+ * 还没读出来就不报这一格：为一条统计去整表读包不值得，包里的代码一个就能有 20 MB。
+ */
+function customAppNoAskFlag(): Record<string, string> {
+    if (!packageHas('customApps')) return {};
+    const installed = getInstalledCustomAppsSnapshot();
+    if (!installed.loaded) return {};
+    return { 调模型不询问的App数: bucketFewCount(installed.apps.filter((app) => app.grants.modelNoAsk === true).length) };
 }
 
 /**
@@ -694,15 +713,17 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
  * 存在哪、要不要 await。
  */
 export async function collectFeatureFlagsAsync(
-    src: Omit<FeatureSources, 'vrIndependentApi' | 'amsg2Global' | 'collaborationUsage'>,
+    src: Omit<FeatureSources, 'vrIndependentApi' | 'amsg2Global' | 'collaborationUsage' | 'customAppCount'>,
 ): Promise<Record<string, string>> {
     // 读不出来就当没配。为一条统计去打断启动流程不值得。
-    const [vrIndependentApi, amsg2Global, collaborationUsage] = await Promise.all([
+    const [vrIndependentApi, amsg2Global, collaborationUsage, customAppCount] = await Promise.all([
         getVRApi().then(cfg => Boolean(cfg)).catch(() => false),
         ActiveMsgStore.getGlobalConfig().catch(() => ({ workerUrl: '' })),
         import('../features/collaboration/store')
             .then(module => module.CollaborationStore.getUsageCounts())
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
+        // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
+        packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
     ]);
-    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage });
+    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
 }

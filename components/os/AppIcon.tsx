@@ -7,6 +7,7 @@ import { useBlobRefUrl } from '../../utils/blobRef';
 import { getAcnhIcon } from './acnhIcons';
 import { preloadApp } from './appPreload';
 import { isReducedBlurActive } from '../../utils/blurPolicy';
+import { customAppIconSrc, customAppInitial } from '../customApps/CustomAppIcon';
 
 interface AppIconProps {
   app: AppConfig;
@@ -15,6 +16,8 @@ interface AppIconProps {
   hideLabel?: boolean;
   variant?: 'default' | 'minimal' | 'dock';
   contentColorOverride?: string;
+  /** 自定义 App 的包图标（可能是空串）。传了就不用内置图标，没有可用的图时显示名字首字。 */
+  customAppIcon?: string;
 }
 
 // 动森（NookPhone）风格瓦片配色 —— 直接用 animal-island-ui 的应用色板（精确 hex）。
@@ -25,11 +28,16 @@ const NOOK_TILE_COLORS: Record<string, string> = {
   cyan: '#82D5BB', blue: '#889DF0', slate: '#9A835A',
 };
 
-const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md', hideLabel = false, variant = 'default', contentColorOverride }) => {
+const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md', hideLabel = false, variant = 'default', contentColorOverride, customAppIcon }) => {
   const { customIcons, theme } = useOS();
   const reducedBlur = isReducedBlurActive();
   const IconComponent = Icons[app.icon] || Icons.Settings;
   const customIconUrl = useBlobRefUrl(customIcons[app.id]);
+  const isCustomApp = customAppIcon !== undefined;
+  const packageIconUrl = isCustomApp ? customAppIconSrc(customAppIcon) : undefined;
+  const initial = isCustomApp && !packageIconUrl
+    ? <span className="w-full h-full flex items-center justify-center text-[1.5rem] font-bold leading-none">{customAppInitial(app.name)}</span>
+    : null;
   const isNook = theme.skin === 'animalcrossing';
   const isPaperDesktop = theme.skin !== 'animalcrossing' && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper);
   const preserveCustomOutline = !!customIconUrl && theme.preserveCustomIconOutlines === true;
@@ -57,9 +65,13 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
           className={`${sizeClasses} relative flex items-center justify-center overflow-hidden`}
           style={{ backgroundColor: tileColor, borderRadius: '34%' }}
         >
-          <div className="w-[78%] h-[78%] relative">
-            {getAcnhIcon(app.id)}
-          </div>
+          {packageIconUrl
+            ? <img src={packageIconUrl} alt="" className="w-full h-full object-cover pointer-events-none" />
+            : (
+              <div className="w-[78%] h-[78%] relative" style={initial ? { color: '#FFF8E7' } : undefined}>
+                {initial ?? getAcnhIcon(app.id)}
+              </div>
+            )}
         </div>
         {!hideLabel && (
           <span
@@ -99,10 +111,13 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
         } : undefined}
       >
 
-        {customIconUrl ? (
+        {/* 图标里的图都不接触摸：手指按到的是外面的按钮，长按才会进整理模式，而不是弹出系统的图片菜单。 */}
+        {packageIconUrl ? (
+            <img src={packageIconUrl} className="w-full h-full object-cover rounded-[1.2rem] pointer-events-none" alt={app.name} loading="lazy" />
+        ) : customIconUrl ? (
             <img
               src={customIconUrl}
-              className={`w-full h-full ${preserveCustomOutline ? 'object-contain' : 'object-cover rounded-[1.2rem]'}`}
+              className={`pointer-events-none w-full h-full ${preserveCustomOutline ? 'object-contain' : 'object-cover rounded-[1.2rem]'}`}
               alt={app.name}
               loading="lazy"
             />
@@ -115,7 +130,7 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
                     : 'w-[50%] h-[50%] drop-shadow-[0_2px_5px_rgba(0,0,0,0.3)] opacity-90'}
                 style={{ color: contentColor }}
             >
-                 <IconComponent className="w-full h-full" />
+                 {initial ?? <IconComponent className="w-full h-full" />}
             </div>
         )}
       </div>
@@ -133,7 +148,10 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
 }, (prev, next) => {
     // Custom comparison to prevent re-render unless specific props change
     // We don't check 'onClick' deeply assuming it's stable or we want to ignore function ref changes
-    return prev.app.id === next.app.id && 
+    return prev.app.id === next.app.id &&
+           // 自定义 App 更新后名字和图标会变
+           prev.app.name === next.app.name &&
+           prev.customAppIcon === next.customAppIcon &&
            prev.size === next.size && 
            prev.hideLabel === next.hideLabel &&
            prev.variant === next.variant &&
