@@ -570,8 +570,8 @@ iOS 安装包里没有微博接入，哔哔设置里没有「微博与真实内�
 首页右上角「管理」→「帖子保留」→ 选「最多留」（100 / 300 / 1000 条 / 不限）和「保存多久」（7 / 30 / 90 天 / 一直留）。每次刷新推荐流（包括桌面「Spark 热帖」组件刷新）后清掉较早的帖子，两条哪条先到按哪条；帖子下面的评论一起删。收藏的帖子和自己发的帖子不删，也不占条数。新用户默认最多留 300 条、一直留；更新前就有帖子的默认不限，什么都不删。改成会马上删帖的档位时先弹窗说删几条，确认后立刻删，删了找不回来。想一次删光用同一面板里的「清空推荐流」。
 
 ## 自习室 | 助教 | 课程 | 学习
-能力：导入教材、扫描 PDF、课堂提问、出题交卷、错题练习册
-核对：[StudyApp.tsx](../apps/StudyApp.tsx)
+能力：导入教材、扫描 PDF、课堂提问、出题交卷、填空题同义判对、错题练习册
+核对：[StudyApp.tsx](../apps/StudyApp.tsx)、[studyQuizGrading.ts](../utils/studyQuizGrading.ts)
 
 ### 导入教材与 OCR
 选助教 → 从该角色书架选课，或导入 PDF 教材 → 提取正文 → 课程设置 → 开始生成。扫描件只有图片、提不出足够文字 → 先做 OCR 文字识别，再导入有文本层的 PDF。
@@ -581,6 +581,7 @@ iOS 安装包里没有微博接入，哔哔设置里没有「微博与真实内�
 
 ### 出题与错题本
 要出试卷 → 在当前章节出题，设题数和题型（四选一、判断、填空）→ 作答、交卷 → 先按答案判分，再由助教讲评。练习册里可翻旧卷、对错题继续追问。
+填空题默认只认和标准答案一字不差（不分大小写、不计首尾空格）的答案。在「设置 → API 配置 → 决策模型」配好后，意思相同的写法（如「北京市」对「北京」）也会算对；没配、请求失败或判断不确定时照原规则判，选择题和判断题不受影响。交卷后按钮显示「正在批改试卷...」，期间不能重复交卷。
 
 ## TRPG | 跑团 | 骰子 | 冒险
 能力：创建冒险世界、D20 判定、回退剧情、冒险归档
@@ -811,13 +812,14 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 备份 | 导出 | 导入备份 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具
-能力：测试模型连接、复制或删除 API 预设、换模型、API 调用记录、备份恢复、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
-核对：[Settings.tsx](../apps/Settings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
+## 设置 | 决策模型 | 备份 | 导出 | 导入备份 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具
+能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
+核对：[Settings.tsx](../apps/Settings.tsx)、[decision-model.md](decision-model.md)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
 
 ### API 配置
 想用同一地址和密钥换模型 → 设置 →「API 配置」→ 直接在所选预设下方切换模型，修改自动保存并同步。要另外保留一套模型配置，点「新建预设」→「沿用已有预设」，改好名称和模型后点「创建并选用」。在任意面板编辑某条预设，所有绑定该预设的角色、副 API 和独立应用都会同步更新；要删除某条预设，在编辑预设窗口点「删除预设」并确认，原使用位置会保留当前配置继续工作。
 配置聊天 → API 配置填接口类型、地址、凭据、模型，填写完整或拉取选定模型后自动保存生效。主对话、识图、语音与向量化按用途分别排查。
+想让自习室填空题认出同义答案 → 设置 →「API 配置」→「决策模型」页签，选格式（Gemini 或 OpenRouter），填 API Key；地址和模型留空用默认值，点「测试连接」确认。决策模型只做判断、不生成回复，不会回退到对话的 API，演示模式下不使用。Gemini 免费额度下的请求内容会被服务商用于改进产品，付费层不会。
 还没有模型服务、想先看看聊天流程 → iOS 安装包里，设置 →「API 配置」→「对话」页签的「演示模式」点「开启」。之后角色回的是三句固定的演示内容，不是 AI 生成的，回复在本机生成、不联网。要接入自己的模型 → 先点「退出演示」，再填地址、凭据和模型。主对话 API 已经填完整时不显示这一行；网页版和安卓包没有这个入口。
 
 ### 赞赏入口

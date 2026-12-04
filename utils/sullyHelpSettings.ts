@@ -28,6 +28,7 @@ import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
+import { isDecisionApiReady } from './decisionApi';
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
@@ -101,6 +102,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         悬浮球设置入口: readFloatingSettingsUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
+        // 设置 → API 配置 → 决策模型。只说配没配，Key、地址和模型都不进答疑。
+        决策模型: isDecisionApiReady(apiConfig.decisionApi) ? '已配置' : '未配置',
         角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
         电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
         同行: {

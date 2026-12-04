@@ -19,6 +19,7 @@ import BackButton from '../components/os/BackButton';
 import { trackEvent } from '../utils/analytics';
 import { extractPdfText, isPdfFile } from '../utils/pdfText';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { gradeQuizQuestions } from '../utils/studyQuizGrading';
 
 type KatexLike = {
     renderToString: (latex: string, options: any) => string;
@@ -1090,20 +1091,8 @@ ${chunkText.substring(0, 10000)}
         trackEvent('交卷让老师批改');
         setQuizLoading('正在批改试卷...');
 
-        // Grade locally first
-        const gradedQuestions = quizSession.questions.map(q => {
-            const userAns = quizUserAnswers[q.id] || '';
-            let isCorrect = false;
-            if (q.type === 'choice') {
-                isCorrect = userAns.toUpperCase() === q.answer.toUpperCase();
-            } else if (q.type === 'true_false') {
-                isCorrect = userAns.toLowerCase() === q.answer.toLowerCase();
-            } else {
-                // fill_blank: fuzzy match (case insensitive, trimmed)
-                isCorrect = userAns.trim().toLowerCase() === q.answer.trim().toLowerCase();
-            }
-            return { ...q, userAnswer: userAns, isCorrect };
-        });
+        // 先判完对错（填空题可能经决策模型复核），评语请求拿到的是最终结果；交卷按钮在 quizLoading 期间一直禁用。
+        const gradedQuestions = await gradeQuizQuestions(quizSession.questions, quizUserAnswers, apiConfig);
 
         const score = gradedQuestions.filter(q => q.isCorrect).length;
         const scorePercent = Math.round((score / gradedQuestions.length) * 100);

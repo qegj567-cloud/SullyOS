@@ -35,6 +35,7 @@ export interface NetworkRequestIdentity {
         | 'llm'
         | 'embedding'
         | 'rerank'
+        | 'decision'
         | 'vector-db'
         | 'amsg2'
         | 'music'
@@ -731,6 +732,18 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             configSource: '记忆宫殿 → Rerank 重排 API',
             model: bodyHints.model,
             impactHint: '仅影响记忆宫殿的二次重排增强，与主对话 API 和主动消息推送无关。',
+        };
+    }
+
+    if (/\/decisions\/?$/i.test(pathname)) {
+        return {
+            source: '决策模型',
+            category: 'decision',
+            via: isSameOrigin ? 'same-origin' : 'direct',
+            operation: '封闭题判断 (/decisions)',
+            configSource: '设置 → API 配置 → 决策模型',
+            model: bodyHints.model,
+            impactHint: '决策模型失败时，用到它的地方（如自习室填空题批改）照原来的规则判断，不影响主对话 API 和主动消息推送。',
         };
     }
 

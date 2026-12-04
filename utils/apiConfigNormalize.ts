@@ -1,4 +1,4 @@
-import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DialogueApiConfig, VisionApiConfig } from '../types';
+import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DecisionApiConfig, DialogueApiConfig, VisionApiConfig } from '../types';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 
 // Clipboard contents can carry zero-width characters that String.trim() does not
@@ -78,6 +78,14 @@ function normalizeVideo(video: CompanionVideoApiConfig): CompanionVideoApiConfig
     apiKey: normalizeApiCredential(video.apiKey), model: normalizeApiModel(video.model) };
 }
 
+// 导入的旧备份或手改的存档里格式认不出时，退回第一种格式；Key 和地址只清掉首尾不可见字符。
+const normalizeDecision = (decision: DecisionApiConfig): DecisionApiConfig => ({
+  format: decision.format === 'openrouter' ? 'openrouter' : 'gemini',
+  apiKey: normalizeApiCredential(decision.apiKey),
+  baseUrl: normalizeApiBaseUrl(decision.baseUrl),
+  model: normalizeApiModel(decision.model),
+});
+
 export function normalizeApiConfig(config: APIConfig): APIConfig {
   const visionApi = config.visionApi;
   const videoApi = config.companionVideoApi;
@@ -110,6 +118,7 @@ export function normalizeApiConfig(config: APIConfig): APIConfig {
     emotionApi,
     thinkingTranslationApi,
     ...(visionApi ? { visionApi: normalizeVisionSlot(visionApi) } : {}),
+    ...(config.decisionApi ? { decisionApi: normalizeDecision(config.decisionApi) } : {}),
     ...(config.minimaxApiKey !== undefined ? { minimaxApiKey: normalizeApiCredential(config.minimaxApiKey) } : {}),
     ...(config.minimaxGroupId !== undefined ? { minimaxGroupId: normalizeApiCredential(config.minimaxGroupId) } : {}),
     ...(config.fishAudioApiKey !== undefined ? { fishAudioApiKey: normalizeApiCredential(config.fishAudioApiKey) } : {}),
@@ -143,6 +152,7 @@ export function normalizeApiPreset(preset: ApiPreset): ApiPreset {
   delete normalizedConfig.presetId;
   delete normalizedConfig.presetFp;
   delete normalizedConfig.visionApi;
+  delete normalizedConfig.decisionApi;
   delete normalizedConfig.emotionApi;
   delete normalizedConfig.thinkingTranslationApi;
   return {

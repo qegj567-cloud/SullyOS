@@ -409,6 +409,14 @@ export interface VisionApiConfig {
   presetFp?: string;
 }
 
+/** 决策模型：只回答封闭题、返回带概率的答案，见 docs/decision-model.md。地址和模型留空用该格式的默认值。 */
+export interface DecisionApiConfig {
+  format: 'gemini' | 'openrouter';
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
 /** A complete dialogue endpoint, separate from TTS/vision configuration. */
 export type DialogueApiConfig = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature' | 'maxTokens' | 'apiType'> & {
   /** 绑定的预设 ID；存在且指纹匹配时实时解析该预设的最新配置。 */
@@ -428,6 +436,8 @@ export interface APIConfig {
   apiKey: string;
   // 可选识图中转：给不支持 image_url 的主模型补视觉能力。
   visionApi?: VisionApiConfig;
+  // 可选决策模型：不回退主对话 API，没配就走各接入点原来的判断。
+  decisionApi?: DecisionApiConfig;
   companionVideoApi?: CompanionVideoApiConfig;
   companionVideoProfiles?: Partial<Record<NonNullable<CompanionVideoApiConfig['provider']>, CompanionVideoApiConfig>>;
   companionVideoProvider?: CompanionVideoApiConfig['provider'];

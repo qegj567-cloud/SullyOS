@@ -147,7 +147,8 @@ function poisonedSources(overrides: Partial<FeatureSources> = {}): FeatureSource
             baseUrl: POISON.url,
             apiKey: POISON.key,
             ttsProvider: 'minimax',
-        } as APIConfig,
+            decisionApi: { format: POISON.myName, apiKey: POISON.key, baseUrl: POISON.url, model: POISON.token },
+        } as unknown as APIConfig,
         apiPresetCount: 2,
         vrIndependentApi: true,
         characters: [],
@@ -216,6 +217,14 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expectNoLeak(flags);
         localStorage.setItem(USER_LOCATION_STORAGE_KEY, JSON.stringify({ ...location, enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).真实定位).toBe('关');
+    });
+    it('决策模型只报配没配，不带格式、Key、地址或模型', () => {
+        const flags = collectFeatureFlags(poisonedSources());
+        expect(flags.决策模型).toBe('配了');
+        expectNoLeak(flags);
+        const empty = poisonedSources();
+        empty.apiConfig = { ...empty.apiConfig, decisionApi: { format: 'gemini', apiKey: '  ', baseUrl: '', model: '' } };
+        expect(collectFeatureFlags(empty).决策模型).toBe('没配');
     });
     it('云端执行破坏性 MCP 工具只报开/关，默认关', () => {
         localStorage.removeItem('aetheros.mcp.allowCloudDestructive');
@@ -799,7 +808,8 @@ describe('快照事件的属性宽度', () => {
 
     it('当前功能启用', () => {
         // 加 Spark 帖子保留（两个设置压成一格）时腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），总数不变。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(43);
+        // 44：加「决策模型」配没配时没找到能腾掉的格子，先加宽一格；以后再加这里先腾格子。
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(44);
     });
 });
 

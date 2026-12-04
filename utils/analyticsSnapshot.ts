@@ -653,6 +653,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         API线路预设数: bucketFewCount(src.apiPresetCount),
         自习室独立线路: hasLocalJsonConfig('study_api_config') ? '配了' : '没配',
         彼方独立线路: src.vrIndependentApi ? '配了' : '没配',
+        // 只看 Key 填没填；格式、地址、模型都不报。
+        决策模型: src.apiConfig.decisionApi?.apiKey?.trim() ? '配了' : '没配',
 
         // ── 主动消息 2.0 ──
         // 四态（见 amsg2Stage）衡量配置漏斗走到哪一关，不随总开关临时暂停退回：三关里卡在哪一关，要修的引导完全不是一回事。

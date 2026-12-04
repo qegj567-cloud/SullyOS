@@ -260,6 +260,17 @@ describe('identifyNetworkRequestSource（多来源精确识别）', () => {
         expect(supa.category).toBe('vector-db');
     });
 
+    it('决策模型两种格式的 /decisions 都标成决策模型，失败只静默留记录', () => {
+        for (const url of ['https://generativelanguage.googleapis.com/v1beta/decisions', 'https://openrouter.ai/api/alpha/decisions']) {
+            const identity = identifyNetworkRequestSource({
+                url, method: 'POST', body: JSON.stringify({ model: 'gemini-decision-1', input: '小明的答案' }), endpoints: baseEndpoints,
+            });
+            expect(identity).toMatchObject({ source: '决策模型', category: 'decision', model: 'gemini-decision-1' });
+            expect(shouldLogHttpStatusError({ status: 400, identity })).toBe(true);
+            expect(isSilentHttpStatusError({ status: 400, identity })).toBe(true);
+        }
+    });
+
     it('识别主动消息 2.0 直连 Worker 与经大陆中转的各种子接口', () => {
         const token = 'abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE';
         const relayedInstant = identifyNetworkRequestSource({
