@@ -1,6 +1,6 @@
 /**
- * 设置 →「使用情况」页的内容（外壳是 Settings.tsx 里的 SettingsDetailPage）。
- * 数据来自 utils/usageStats.ts：先显示上次存下的结果，同时后台核对刷新，设计见 docs/year-review.md「使用情况页」。
+ * 设置 →「使用情况」页的内容（外壳是 Settings.tsx 里的 SettingsDetailPage）。两个页签：统计、存储用量。
+ * 统计的数据来自 utils/usageStats.ts：先显示上次存下的结果，同时后台核对刷新，设计见 docs/year-review.md「使用情况页」。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
@@ -10,8 +10,10 @@ import { buildUsageRanking } from '../../utils/usageRanking';
 import AmsgTabBar from './AmsgTabBar';
 import StorageUsagePanel from './StorageUsagePanel';
 
+export type UsageTab = 'stats' | 'storage';
+const PAGE_TABS = [{ id: 'stats', label: '统计' }, { id: 'storage', label: '存储用量' }];
 type Range = 'all' | 'year';
-const RANGE_TABS = [{ id: 'all', label: '全部时间' }, { id: 'year', label: '今年' }];
+const RANGES: { id: Range; label: string }[] = [{ id: 'all', label: '全部时间' }, { id: 'year', label: '今年' }];
 /** 排行默认显示的名次 */
 const RANKING_PREVIEW = 5;
 
@@ -19,14 +21,28 @@ const formatNumber = (n: number) => n.toLocaleString('zh-CN');
 const formatDate = (timestamp: number) => new Date(timestamp).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
 const countText = (n: number, unit: string) => (n > 0 ? `${formatNumber(n)} ${unit}` : '还没有');
 
-const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+const Card: React.FC<{ title?: string; children: React.ReactNode }> = ({ title, children }) => (
     <section className="rounded-3xl border border-slate-200/80 bg-[#fffefe] p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
-        <h3 className="mb-3 text-sm font-semibold tracking-wider text-slate-600">{title}</h3>
+        {title && <h3 className="mb-3 text-sm font-semibold tracking-wider text-slate-600">{title}</h3>}
         {children}
     </section>
 );
 
-export default function UsageStatsPage({ onManageFonts }: { onManageFonts: () => void }) {
+export default function UsageStatsPage({ initialTab, onManageFonts }: { initialTab: UsageTab; onManageFonts: () => void }) {
+    const [tab, setTab] = useState<UsageTab>(initialTab);
+    // 统计要扫消息表，第一次切到「统计」才开始算；算过就留着，切回来时间范围不重置
+    const [statsShown, setStatsShown] = useState(initialTab === 'stats');
+    const selectTab = (id: string) => { setTab(id as UsageTab); if (id === 'stats') setStatsShown(true); };
+    return <div className="space-y-5">
+        <AmsgTabBar tabs={PAGE_TABS} selected={tab} onSelect={selectTab} label="使用情况" prefix="usage" />
+        {statsShown && <div role="tabpanel" id="usage-panel-stats" aria-labelledby="usage-tab-stats" hidden={tab !== 'stats'}><UsageStatsTab /></div>}
+        {tab === 'storage' && <div role="tabpanel" id="usage-panel-storage" aria-labelledby="usage-tab-storage">
+            <Card><StorageUsagePanel onManageFonts={onManageFonts} /></Card>
+        </div>}
+    </div>;
+}
+
+function UsageStatsTab() {
     const { characters, groups } = useOS();
     const [range, setRange] = useState<Range>('all');
     const [stats, setStats] = useState<UsageStats | null>(null);
@@ -117,8 +133,11 @@ export default function UsageStatsPage({ onManageFonts }: { onManageFonts: () =>
         </div>;
 
     return <div className="space-y-5">
-        <AmsgTabBar tabs={RANGE_TABS} selected={range} onSelect={id => selectRange(id as Range)} label="时间范围" prefix="usage-range" />
-        <div role="tabpanel" id={`usage-range-panel-${range}`} aria-labelledby={`usage-range-tab-${range}`} className="space-y-5">
+        <div role="radiogroup" aria-label="时间范围" className="flex gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+            {RANGES.map(item => <button key={item.id} type="button" role="radio" aria-checked={range === item.id} onClick={() => selectRange(item.id)}
+                className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${range === item.id ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}>{item.label}</button>)}
+        </div>
+        <div className="space-y-5">
             <Card title="总览">
                 {overview ? <>
                     {statsFailed && <p className="mb-3 text-[11px] text-slate-500">这次没能更新，显示的是上次统计的结果。</p>}
@@ -180,10 +199,6 @@ export default function UsageStatsPage({ onManageFonts }: { onManageFonts: () =>
                 {refreshing ? `正在统计${percent !== null ? ` ${percent}%` : '…'}` : '重新统计'}
             </button>
         </div>
-
-        <Card title="存储用量">
-            <StorageUsagePanel onManageFonts={onManageFonts} />
-        </Card>
 
         <p className="text-center text-[11px] text-slate-400">数的是这台设备上现有的记录。</p>
     </div>;

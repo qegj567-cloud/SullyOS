@@ -714,8 +714,11 @@ const Settings: React.FC = () => {
       supportWasOpen.current = showSupport;
   }, [showSupport]);
   const [showUsage, setShowUsage] = useState(false);
+  // 从找存储的两个入口进来，直接落在「存储用量」页签
+  const [usageTab, setUsageTab] = useState<'stats' | 'storage'>('stats');
   const openUsage = (entrance: '设置' | '备份与恢复' | '存储空间组件') => {
       trackEvent('打开使用情况', { 入口: entrance });
+      setUsageTab(entrance === '设置' ? 'stats' : 'storage');
       setShowUsage(true);
   };
   useSettingsFocus('usage', () => openUsage('存储空间组件'));
@@ -3774,7 +3777,7 @@ const Settings: React.FC = () => {
       {/* 使用情况：浮窗模式下也挂在这里，从「备份与恢复」的存储用量一行打开时盖住浮窗内容 */}
       <SettingsDetailPage isOpen={showUsage} title="使用情况" onClose={() => setShowUsage(false)}>
           <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">正在读取…</p>}>
-              <UsageStatsPage onManageFonts={manageFonts} />
+              <UsageStatsPage initialTab={usageTab} onManageFonts={manageFonts} />
           </React.Suspense>
       </SettingsDetailPage>
 
