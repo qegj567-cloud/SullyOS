@@ -166,6 +166,17 @@ export const MemoryNodeDB = {
     getByCharId: (charId: string) =>
         getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'charId', charId),
 
+    /** 全部角色合计某个房间有多少条记忆，只走 room 索引 count()，不读行。年度报告用。 */
+    countByRoom: async (room: MemoryRoom): Promise<number> => {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+            const req = db.transaction(STORE_MEMORY_NODES, 'readonly').objectStore(STORE_MEMORY_NODES)
+                .index('room').count(IDBKeyRange.only(room));
+            req.onsuccess = () => resolve(req.result || 0);
+            req.onerror = () => reject(req.error);
+        });
+    },
+
     getByRoom: (charId: string, room: MemoryRoom): Promise<MemoryNode[]> =>
         getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'charId', charId)
             .then(nodes => nodes.filter(n => n.room === room)),

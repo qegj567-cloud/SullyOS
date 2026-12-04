@@ -133,6 +133,19 @@ export const AUX_KINDS = {
         match: has('把以下内容翻译成中文。只输出翻译结果，不要任何解释。', 'Translate the following text to '),
         reply: (_t, _u, demo) => say(demo, '假模型译文。', '演示模式的示例译文。'),
     },
+    'year-review': {
+        describe: '特别时光 · 年度报告点评',
+        // utils/yearReview/ai.ts YEAR_REVIEW_PROMPT_MARKER；letter 必填，其余字段可空
+        match: has('### [年度报告点评任务]'),
+        reply: (_t, _u, demo) => JSON.stringify({
+            opening: say(demo, '假模型的开场白。', '这是演示模式的开场白。'),
+            comments: { total: '', topChar: '', time: '', meet: '', life: '' },
+            memories: [],
+            keywords: [{ word: say(demo, '假模型', '演示'), reason: say(demo, '测试用的关键词。', '演示模式的示例关键词。') }],
+            title: say(demo, '假模型称号', '演示称号'),
+            letter: say(demo, '这是假模型写的寄语。', '这是演示模式的示例寄语。'),
+        }),
+    },
 } satisfies Record<string, AuxDef>;
 
 export type AuxKind = keyof typeof AUX_KINDS;

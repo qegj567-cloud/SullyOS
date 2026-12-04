@@ -37,6 +37,11 @@ import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { createQixiChatMessagePair } from '../utils/qixiChatCard';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { swallowLiftClick } from './novel/useSegmentMenuGesture';
+import { trackEvent } from '../utils/analytics';
+import { useAppShortcut } from '../utils/appShortcutLaunch';
+import { isYearReviewOpen, YEAR_REVIEW_YEAR } from '../utils/yearReview/opening';
+
+const YearReviewSession = React.lazy(() => import('./yearReview/YearReviewSession'));
 
 // ============================================================
 // 情人节立绘 Sprite 映射 (占位 emoji，等图片整理好后替换为图床URL)
@@ -1302,6 +1307,10 @@ export const SpecialMomentsApp: React.FC = () => {
     const [qixiSessionMode, setQixiSessionMode] = useState<QixiSessionMode>('fresh');
     const [qixiReplaySnapshot, setQixiReplaySnapshot] = useState<QixiReplaySnapshot | null>(null);
 
+    // 年度报告：卡片点开，或者开场页「去看看」带着 entryId 'yearReview' 直接进
+    const [showYearReview, setShowYearReview] = useState(false);
+    useAppShortcut(AppID.SpecialMoments, intent => { if (intent.entryId === 'yearReview') setShowYearReview(true); });
+
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     // 长按后先高亮被选中的角色，再弹统一确认框；取消时撤掉高亮。
     // 安卓长按会同时触发计时器和 contextmenu，连弹两次时前一次会被当成取消，
@@ -1324,6 +1333,8 @@ export const SpecialMomentsApp: React.FC = () => {
             like520: { show: isLike520EventAvailable() || isLike520Past(), past: isLike520Past() },
             whiteday: { show: isWhiteDayEventAvailable() || wdPast, past: wdPast },
             valentine: { show: isValentineEventAvailable() || isValentinePast(), past: isValentinePast() },
+            // 开放后一直留着，过了开场期也能回看和继续生成
+            yearReview: isYearReviewOpen(),
         };
     }, []);
 
@@ -1469,6 +1480,14 @@ export const SpecialMomentsApp: React.FC = () => {
         );
     }
 
+    if (showYearReview) {
+        return (
+            <React.Suspense fallback={<div className="h-full w-full bg-[#f5f6f4]" />}>
+                <YearReviewSession onClose={() => setShowYearReview(false)} />
+            </React.Suspense>
+        );
+    }
+
     if (showSession && selectedCharId) {
         return (
             <ValentineSession
@@ -1509,6 +1528,19 @@ export const SpecialMomentsApp: React.FC = () => {
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto p-6">
+                {/* 年度报告：纯色卡，不跟其它活动一样用渐变 */}
+                {visibility.yearReview && (
+                    <button
+                        type="button"
+                        onClick={() => { trackEvent('打开年度报告', { 入口: '特别时光' }); setShowYearReview(true); }}
+                        className="mb-6 block w-full rounded-3xl bg-[#66735a] p-6 text-left text-white shadow-lg shadow-[#66735a]/25 active:scale-[0.99] transition-transform"
+                    >
+                        <div className="mb-1 text-[10px] font-semibold tracking-[6px] opacity-90">{YEAR_REVIEW_YEAR}</div>
+                        <h2 className="mb-1 text-xl font-bold">年度报告</h2>
+                        <p className="text-xs text-white/85">你和糯米机的这一年</p>
+                    </button>
+                )}
+
                 {/* 七夕 */}
                 <SpecialEventCard
                     theme={THEME_QIXI}

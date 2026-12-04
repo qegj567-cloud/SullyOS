@@ -6,7 +6,7 @@ import { defaultFriendFeedSettings } from './friendFeedSettings';
 
 /** These records live in assets for historical reasons, but contain user history/settings. */
 export const isActivityTextAsset = (id: string): boolean =>
-    ['friend_feed_v1', 'friend_feed_api', 'home_visits_v1'].includes(id)
+    ['friend_feed_v1', 'friend_feed_api', 'home_visits_v1', 'year_review_history_v1'].includes(id)
     || id.startsWith('friend_feed_eval_v1_') || id.startsWith('home_secrets_v1_');
 
 export type ActivityTextAsset = { id: string; data: string };

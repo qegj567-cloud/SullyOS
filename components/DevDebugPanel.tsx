@@ -24,6 +24,7 @@ import { measureFileReads, runOpfsAppendStress, runOpfsProbe, urlProbeUploader, 
 import type { DevDebugCaptureCategory, DevDebugFlags, DevDebugFloatingPosition } from '../utils/devDebug';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readSafeAreaInsets } from '../utils/iosStandalone';
+import { resetYearReviewIntroSeen } from '../utils/yearReview/opening';
 
 const FLOATING_BUTTON_SIZE = 44;
 const FLOATING_SAFE_MARGIN = 16;
@@ -168,6 +169,7 @@ const DevDebugPanel: React.FC = () => {
     const [open, setOpen] = useState(false);
     const [available, setAvailable] = useState(() => isDevDebugAvailable());
     const [flags, setFlags] = useState<DevDebugFlags>(() => readDevDebugFlags());
+    const [yearReviewIntroReset, setYearReviewIntroReset] = useState(false);
     const [logCount, setLogCount] = useState(() => readDevDebugLog().length);
     const [copied, setCopied] = useState(false);
     // 孤儿图片 GC 是一次性动作不是行为开关，状态只在本次会话内有效——不进 DevDebugFlags，不持久化。
@@ -255,6 +257,7 @@ const DevDebugPanel: React.FC = () => {
             + (flags.skipEmotionEval ? 1 : 0)
             + (flags.forceHomeSecretRoll ? 1 : 0)
             + (flags.mergeSystemMessages ? 1 : 0)
+            + (flags.yearReviewPreview ? 1 : 0)
             // 「在录」= 总开关开 且 至少勾了一类——否则浮球红点会骗人「在录」其实 isCaptureEnabled
             // 任何类别都返 false。
             + (flags.captureEnabled && flags.captureLogs.length > 0 ? 1 : 0)
@@ -579,6 +582,21 @@ const DevDebugPanel: React.FC = () => {
                             <ToggleRow title="SAR 剧情与表情校对" detail="临时开放名册回顾，不改变真实星级或奖励。" checked={flags.sarExpressionReview} onChange={checked => updateFlag('sarExpressionReview', checked)} />
                             <div className="h-px bg-white/10" />
                         </>}
+                        <ToggleRow
+                            title="提前看年度报告"
+                            detail="按已开放处理；没有正式的对比数据时用示例数据。"
+                            checked={flags.yearReviewPreview}
+                            onChange={(checked) => updateFlag('yearReviewPreview', checked)}
+                        />
+                        <div className="mb-3 flex">
+                            <LogActionButton
+                                onClick={() => { resetYearReviewIntroSeen(); setYearReviewIntroReset(true); }}
+                                disabled={false}
+                                icon={<ArrowsClockwise size={13} weight="bold" />}
+                                label={yearReviewIntroReset ? '开场页已重置，下次启动会出' : '重置年度报告开场页'}
+                            />
+                        </div>
+                        <div className="h-px bg-white/10" />
                         {/* 只是入口：打开后由 Amsg2DebugPanel 自己在页面上挂小窗，本面板不渲染它的内容。 */}
                         <ToggleRow
                             title="主动消息观察窗"

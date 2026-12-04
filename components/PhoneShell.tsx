@@ -51,6 +51,7 @@ const RoomApp = lazyApp(() => import('../apps/RoomApp'));
 const CheckPhone = lazyApp(() => import('../apps/CheckPhone'));
 const FriendFeedApp = lazyApp(() => import('../apps/FriendFeedApp'));
 const FriendFeedNotification = React.lazy(() => import('./os/FriendFeedNotification'));
+const YearReviewIntro = React.lazy(() => import('./yearReview/YearReviewIntro'));
 const SocialApp = lazyApp(() => import('../apps/SocialApp'));
 const StudyApp = lazyApp(() => import('../apps/StudyApp'));
 const FAQApp = lazyApp(() => import('../apps/FAQApp'));
@@ -120,6 +121,8 @@ import { UpdateNotificationController, shouldShowUpdateNotification, markUpdateN
 import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
+import { markYearReviewIntroSeen, shouldShowYearReviewIntro } from '../utils/yearReview/opening';
+import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { formatBytes } from '../utils/format';
 import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
 import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
@@ -710,7 +713,7 @@ const PhoneShell: React.FC = () => {
   };
 
   // 启动弹窗链按下面的顺序一次只出一个：首启确认 → 来源提醒 → 使用与授权说明 → 统计告知 → 导入恢复
-  // → 新手引导 → 版本公告 → 该备份啦 → canary 更新日志 → 反馈/美化库邀请。
+  // → 新手引导 → 版本公告 → 年度报告开场页 → 该备份啦 → canary 更新日志 → 反馈/美化库邀请。
   // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
   const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || firstUseGuideActive;
@@ -728,7 +731,26 @@ const PhoneShell: React.FC = () => {
     }
   }, [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
   // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
-  const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || shouldShowUpdateNotification();
+  const beforeYearReviewBlocked = beforeUpdateBlocked || showUpdateNotification || shouldShowUpdateNotification();
+
+  // 年度报告开场页：开放期内每个用户空间只出一次（docs/year-review.md「入口和开放时间」）
+  const [showYearReviewIntro, setShowYearReviewIntro] = useState(false);
+  useEffect(() => {
+    if (beforeYearReviewBlocked || showYearReviewIntro) return;
+    if (!isDataLoaded || isLocked) return;
+    if (shouldShowYearReviewIntro()) setShowYearReviewIntro(true);
+  }, [beforeYearReviewBlocked, showYearReviewIntro, isDataLoaded, isLocked]);
+  const closeYearReviewIntro = (go: boolean) => {
+    markYearReviewIntroSeen();
+    setShowYearReviewIntro(false);
+    trackEvent('年度报告开场页', { 操作: go ? '去看看' : '以后再说' });
+    if (!go) return;
+    trackEvent('打开年度报告', { 入口: '开场页' });
+    appShortcutLaunch.request({ appId: AppID.SpecialMoments, entryId: 'yearReview' });
+    openApp(AppID.SpecialMoments);
+  };
+  // 同上：开场页还没出、但这一轮该出时，后面的提醒先让位
+  const beforeBackupBlocked = beforeYearReviewBlocked || showYearReviewIntro || shouldShowYearReviewIntro();
 
   // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次
   const [showBackupReminder, setShowBackupReminder] = useState(false);
@@ -1257,6 +1279,11 @@ const PhoneShell: React.FC = () => {
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
          blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || invitationBlocked}
        />
+       {!beforeYearReviewBlocked && showYearReviewIntro && (
+         <Suspense fallback={null}>
+           <YearReviewIntro onGo={() => closeYearReviewIntro(true)} onLater={() => closeYearReviewIntro(false)} />
+         </Suspense>
+       )}
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
        {!beforeBackupBlocked && showBackupReminder && (
          <BackupReminderController

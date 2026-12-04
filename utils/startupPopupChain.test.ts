@@ -26,6 +26,21 @@ describe('启动弹窗链', () => {
         expect(accept).not.toContain('updateNoticeAsked.current = true');
     });
 
+    it('年度报告开场页排在版本公告之后、该备份啦之前', () => {
+        expect(phoneShell).toContain('版本公告 → 年度报告开场页 → 该备份啦');
+        // 只看「版本公告处理完没有」，自己没处理完时让后面的该备份啦先等着
+        expect(phoneShell).toContain('const beforeYearReviewBlocked = beforeUpdateBlocked || showUpdateNotification || shouldShowUpdateNotification();');
+        expect(phoneShell).toContain('const beforeBackupBlocked = beforeYearReviewBlocked || showYearReviewIntro || shouldShowYearReviewIntro();');
+        const effect = phoneShell.slice(phoneShell.indexOf('const [showYearReviewIntro'), phoneShell.indexOf('const closeYearReviewIntro'));
+        expect(effect).toContain('if (!isDataLoaded || isLocked) return;');
+        expect(phoneShell).toContain('{!beforeYearReviewBlocked && showYearReviewIntro && (');
+    });
+
+    it('开场页两个按钮都记为已看', () => {
+        const close = phoneShell.slice(phoneShell.indexOf('const closeYearReviewIntro'), phoneShell.indexOf('const beforeBackupBlocked'));
+        expect(close.indexOf('markYearReviewIntroSeen()')).toBeLessThan(close.indexOf('if (!go) return;'));
+    });
+
     it('过期的活动弹窗不再挂在启动链上', () => {
         for (const gone of ['AnniversaryGiftPopup', 'QixiLaunchPopup', 'Like520Controller', 'showAuthorLetter']) {
             expect(phoneShell).not.toContain(gone);

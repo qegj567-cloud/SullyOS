@@ -254,6 +254,7 @@ describe('categoryOfAssetKey', () => {
     it('认识的前缀归到各自的 App，其余算外观与系统素材', () => {
         expect(categoryOfAssetKey('tts_1a2b')).toBe('ttsCache');
         expect(categoryOfAssetKey('voice_msg_123')).toBe('chat');
+        expect(categoryOfAssetKey('year_review_history_v1')).toBe('chat');
         expect(categoryOfAssetKey('voice_favorite_audio_x')).toBe('favorites');
         expect(categoryOfAssetKey('friend_feed_v1')).toBe('friendFeed');
         expect(categoryOfAssetKey('mp_hwm_v1_c1')).toBe('memory');

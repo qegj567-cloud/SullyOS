@@ -75,6 +75,8 @@ export interface DevDebugFlags {
      * 纯观察不改行为，所以不计进浮球的「生效开关数」红点——它自己就有个可见的角标。
      */
     amsg2Panel: boolean;
+    /** 年度报告按已开放处理；没有正式分位点表时用示例表（docs/year-review.md「提前预览」）。 */
+    yearReviewPreview: boolean;
 }
 
 export interface DevDebugLogEntry {
@@ -111,6 +113,7 @@ export const DEFAULT_DEV_DEBUG_FLAGS: DevDebugFlags = {
     captureLogs: [],
     exposeLogDetail: false,
     amsg2Panel: false,
+    yearReviewPreview: false,
 };
 
 const MAX_LOG_ENTRIES = 100;
@@ -167,6 +170,7 @@ function normalizeFlags(value: unknown): DevDebugFlags {
         captureLogs,
         exposeLogDetail: source.exposeLogDetail === true,
         amsg2Panel: source.amsg2Panel === true,
+        yearReviewPreview: source.yearReviewPreview === true,
     };
 }
 
@@ -286,6 +290,10 @@ export function isEmotionEvalSkipped(): boolean {
 
 export function isHomeSecretRollForced(): boolean {
     return readDevDebugFlags().forceHomeSecretRoll;
+}
+
+export function isYearReviewPreviewForced(): boolean {
+    return readDevDebugFlags().yearReviewPreview;
 }
 
 export function isSystemMessageMergeEnabled(): boolean {
