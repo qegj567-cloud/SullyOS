@@ -1247,7 +1247,7 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 {vrRoomInPackage('postoffice') && <Block title="邮局怎么玩（重点）" tone="rgba(243,208,138,.95)">
                     <div className="text-white/60 mb-1">像扔漂流瓶/交笔友：角色把信寄给一个跟你们毫无关系的陌生人，对方也可能回信。流程是：</div>
                     <Step n={1}>角色逛到邮局，会<b>写一封漂流信</b>，或<b>回一封陌生来信</b> → 落进「待寄出 / 待发送回信」，<b className="text-amber-200">等你确认</b>。</Step>
-                    <Step n={2}>你在邮局面板点 <b>「一键寄出」</b>，信才真正漂出去（笔名自动匿名）。</Step>
+                    <Step n={2}>你在「待寄出」选 <b>「只寄这封」</b> 或 <b>「一键寄出」</b>，信才真正漂出去（笔名自动匿名）。</Step>
                     <Step n={3}>点 <b>「刷新收件箱」</b>，捞回陌生人寄来的信；角色下次逛邮局时可能回它。</Step>
                     <Step n={4}>你寄出的信有人回了，点 <b>「收取回复」</b> 收回 → 角色读完写下感触，信<b>封存进「信匣」</b>。</Step>
                     <div className="mt-1.5 text-white/60">· 待寄出的信、待发送的回信都能点 <b className="text-amber-200">「···」编辑 / 删除</b>。</div>
@@ -1644,7 +1644,7 @@ const ExpandText: React.FC<{ text: string; limit?: number }> = ({ text, limit = 
 };
 
 // ============ 邮局信件管理面板 ============
-const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void; characters: CharacterProfile[]; userName: string }> = ({ addToast, characters, userName }) => {
+export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void; characters: CharacterProfile[]; userName: string }> = ({ addToast, characters, userName }) => {
     const [letters, setLetters] = useState<VRLetter[]>([]);
     const [busy, setBusy] = useState<string | null>(null);
     const [menuFor, setMenuFor] = useState<VRLetter | null>(null);
@@ -1689,24 +1689,30 @@ const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void; chara
     const sentAwaiting = letters.filter(l => l.box === 'outbox' && l.status === 'sent');
     const archived = letters.filter(l => l.box === 'outbox' && (l.status === 'archived' || l.status === 'sealed'));
 
-    const sendOutbox = async () => {
-        if (outQueued.length === 0) return;
+    const sendingLetters = useRef(false);
+    const sendOutbox = async (letterId?: string) => {
+        if (busy || sendingLetters.current) return;
+        const selected = letterId === undefined ? outQueued : outQueued.filter(letter => letter.id === letterId);
+        if (!selected.length) return;
         // A：正文超长就拦下，让用户先编辑精简，不静默截断
-        const tooLong = outQueued.filter(l => charLen(l.content) > MAX_LETTER_CHARS);
+        if (selected.some(letter => !letter.content.trim())) { addToast?.('所选信件里有空白正文，请长按编辑后再寄', 'error'); return; }
+        const tooLong = selected.filter(l => charLen(l.content) > MAX_LETTER_CHARS);
         if (tooLong.length) { addToast?.(`有 ${tooLong.length} 封超过 ${MAX_LETTER_CHARS} 字，请长按编辑精简后再寄`, 'error'); return; }
         // B：前端日额度（给后端减负），额度不够就只寄能寄的那几封，其余留队列
         const q = readQuota(PO_SEND_QUOTA);
         const remaining = Math.max(0, PO_SEND_QUOTA.limit - q.count);
         if (remaining <= 0) { addToast?.(`寄信暂时到上限（${PO_SEND_QUOTA.limit} 封/${PO_SEND_QUOTA.windowMs / 3600_000} 小时），约 ${quotaResetHours(q.windowStart, PO_SEND_QUOTA.windowMs)} 小时后恢复`, 'info'); return; }
-        const batch = outQueued.slice(0, remaining);
-        const heldBack = outQueued.length - batch.length;
+        const batch = selected.slice(0, remaining);
+        const heldBack = selected.length - batch.length;
+        sendingLetters.current = true;
         setBusy('send');
         try {
             const ids = await PostOffice.uploadLetters(batch.map(l => ({ pen: l.pen, content: l.content })));
+            if (ids.length !== batch.length || ids.some(id => typeof id !== 'string' || !id)) throw Error('邮局返回的寄信回执不完整，请先核对寄送结果');
             await DB.saveVRLetters(batch.map((l, i) => ({ ...l, status: 'sent', remoteId: ids[i], sentAt: Date.now() })));
             bumpQuota(PO_SEND_QUOTA, batch.length);
             await load();
-            trackEvent('一键寄出漂流信');
+            trackEvent(letterId === undefined ? '一键寄出漂流信' : '单封寄出漂流信');
             addToast?.(heldBack > 0
                 ? `已寄出 ${ids.length} 封，额度用完，还剩 ${heldBack} 封约 ${quotaResetHours(readQuota(PO_SEND_QUOTA).windowStart, PO_SEND_QUOTA.windowMs)} 小时后再寄`
                 : `已寄出 ${ids.length} 封漂流信`, 'success');
@@ -1715,7 +1721,7 @@ const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void; chara
                 ? '后端每 5 小时限 5 封，刚寄太猛被挡了，待会儿再寄剩下的（信都还在队列）'
                 : '寄出失败：' + (e?.message || '检查网络');
             addToast?.(msg, 'error');
-        } finally { setBusy(null); }
+        } finally { sendingLetters.current = false; setBusy(null); }
     };
     const refreshInbox = async () => {
         setBusy('inbox');
@@ -1837,7 +1843,7 @@ const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void; chara
         if (!composeNew) return;
         await DB.saveVRLetter({ ...composeNew, pen: pen.trim() || userName, content: content.trim() });
         setComposeNew(null); await load();
-        addToast?.('写好了，去「待寄出」一键寄出', 'success');
+        addToast?.('写好了，可在「待寄出」选择要寄的信', 'success');
     };
 
     // 导入身份码
@@ -1916,10 +1922,15 @@ const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void; chara
                                     <span className="text-white/55">已寄 <b className={full ? 'text-red-300' : 'text-amber-200/90'}>{q.count}</b><span className="text-white/35"> / {PO_SEND_QUOTA.limit}（每 {PO_SEND_QUOTA.windowMs / 3600_000} 小时）</span></span>
                                     {q.count > 0 && <span className="text-white/35">约 {quotaResetHours(q.windowStart, PO_SEND_QUOTA.windowMs)} 小时后{full ? '恢复' : '归零'}</span>}
                                 </div>
-                                {outQueued.length === 0 ? <p className="text-[10.5px] text-white/35 leading-relaxed">角色在邮局写的漂流信会排在这里，你确认后一键寄出。也可以自己写一封。寄出时笔名会自动匿名。</p> : (
+                                {outQueued.length === 0 ? <p className="text-[10.5px] text-white/35 leading-relaxed">角色在邮局写的漂流信会排在这里，可逐封选择或一键寄出。也可以自己写一封。寄出时笔名会自动匿名。</p> : (
                                     <>
-                                        <PagedList items={outQueued} perPage={6} render={l => <PendingLetterRow key={l.id} l={l} onMenu={setMenuFor} />} />
-                                        <button onClick={sendOutbox} disabled={!!busy || full} className="w-full mt-1 rounded-full py-2 text-[12px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{busy === 'send' ? '寄出中…' : full ? `寄信已到上限（${PO_SEND_QUOTA.limit} 封/${PO_SEND_QUOTA.windowMs / 3600_000}h）` : `一键寄出（${outQueued.length}）`}</button>
+                                        <PagedList items={outQueued} perPage={6} render={l => <div key={l.id} className="mb-2">
+                                            <PendingLetterRow l={l} onMenu={setMenuFor} />
+                                            <button type="button" disabled={!!busy || full || charLen(l.content) > MAX_LETTER_CHARS}
+                                                className="min-h-10 px-3 rounded-lg text-xs text-amber-200 bg-white/5 disabled:opacity-40"
+                                                onClick={() => void sendOutbox(l.id)}>只寄这封</button>
+                                        </div>} />
+                                        <button onClick={() => void sendOutbox()} disabled={!!busy || full} className="w-full mt-1 rounded-full py-2 text-[12px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{busy === 'send' ? '寄出中…' : full ? `寄信已到上限（${PO_SEND_QUOTA.limit} 封/${PO_SEND_QUOTA.windowMs / 3600_000}h）` : `一键寄出（${outQueued.length}）`}</button>
                                     </>
                                 )}
                                 <button onClick={startCompose} className="w-full mt-1.5 rounded-full py-1.5 text-[11px] text-amber-100/90" style={{ border: '1px solid rgba(220,190,120,.3)' }}>自己写一封新漂流信</button>
