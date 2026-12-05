@@ -3966,7 +3966,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                />
              )}
 
-             {activeTheme.customCss && <style>{activeTheme.customCss}</style>}
+             {activeTheme.customCss && <BlobRefStyle css={activeTheme.customCss}/>}
              {!homePhone && selectedAvatarFrameCss && <BlobRefStyle css={selectedAvatarFrameCss} />}
              {/* 气泡工坊的尾巴频率依赖直接挂在气泡上的稳定类。用户 CSS 即使给
                  ::before/::after 写了 !important，中间气泡仍会按“仅组末/隐藏”设置收起尾巴。 */}
