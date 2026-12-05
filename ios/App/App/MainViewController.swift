@@ -8,5 +8,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AppIdentityPlugin())
         bridge?.registerPluginInstance(NativePushPlugin())
         bridge?.registerPluginInstance(NativeHapticsPlugin())
+        bridge?.registerPluginInstance(AutoBackupPlugin())
     }
 }

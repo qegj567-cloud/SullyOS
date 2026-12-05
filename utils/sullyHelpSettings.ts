@@ -25,11 +25,23 @@ import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
+import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
+
 import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
+
+/** 设置摘要里的自动备份。 */
+function autoBackupHelpSummary() {
+    const state = readAutoBackupState();
+    return {
+        开关: state.enabled, 频率: AUTO_BACKUP_INTERVAL_LABELS[state.intervalDays], 保留份数: state.keep,
+        上次成功: state.lastSuccessAt ? formatAutoBackupTime(state.lastSuccessAt) : '无',
+        上次结果: state.lastResult ?? '无',
+    };
+}
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
@@ -154,6 +166,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme), 桌面组件: launcherWidgetSummary(os.theme) },
         // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
+        // 设置 → 备份与恢复 → 自动备份。只有 iOS 安装包有；「怎么没自动备份」先看开没开、上次结果。
+        ...(IS_IOS_PACKAGE ? { 自动备份: autoBackupHelpSummary() } : {}),
         // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。
         应用锁: {
             可被锁的App数: appLockSettings.apps.length, 联系人聊天窗口: appLockSettings.chat,

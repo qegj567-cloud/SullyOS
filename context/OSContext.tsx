@@ -68,6 +68,7 @@ import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
 import { invalidateVectorCompactScan } from '../utils/memoryPalace/db';
 import { createBackupArchive, releaseBackupBlob } from '../utils/backupArchive';
+import type { NativeBackupFile, NativeBackupFileTarget } from '../utils/backupArchiveWriter';
 import { streamBackupArrayStore, streamBackupVectors } from '../utils/backupStoreStreaming';
 import { VRScheduler, type VRSessionOutcome } from '../utils/vrWorld/scheduler';
 import { runVRSession } from '../utils/vrWorld/runSession';
@@ -104,7 +105,7 @@ import {
 } from '../utils/networkFailureDiagnosis';
 import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
-import { startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
+import { DISCARD_TRACE_STORAGE, startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
 import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
@@ -527,7 +528,10 @@ interface OSContextType {
   listCloudBackups: () => Promise<CloudBackupFile[]>;
 
   // System
-  exportSystem: (mode: 'text_only' | 'media_only' | 'full', options?: BackupExportOptions) => Promise<Blob>;
+  exportSystem: {
+    (mode: 'text_only' | 'media_only' | 'full', options: BackupExportOptions & { nativeFile: NativeBackupFileTarget }): Promise<NativeBackupFile>;
+    (mode: 'text_only' | 'media_only' | 'full', options?: BackupExportOptions): Promise<Blob>;
+  };
   importSystem: (fileOrJson: File | string, options?: ImportSystemOptions) => Promise<void>; // Accept File or String
   resetSystem: (options?: { force?: boolean }) => Promise<ResetSystemResult>;
   sysOperation: { status: 'idle' | 'processing', message: string, progress: number }; // Progress state
@@ -4372,31 +4376,39 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   // --- MODIFIED EXPORT SYSTEM WITH SEPARATED ASSETS ZIP ---
-  const exportSystem = async (
+  const exportSystem = (async (
       mode: 'text_only' | 'media_only' | 'full',
       exportOptions: BackupExportOptions = {},
-  ): Promise<Blob> => withScreenAwake(async () => {
+  ): Promise<Blob | NativeBackupFile> => {
+    // 写原生文件就是 iOS 自动备份：不出声，不弹进度和提示、不申请常亮、不留中断留痕（docs/auto-backup.md）。
+    const quiet = !!exportOptions.nativeFile;
+    const setOp: typeof setSysOperation = quiet ? () => undefined : setSysOperation;
+    const toast: typeof addToast = quiet ? () => undefined : addToast;
+    const run = async (): Promise<Blob | NativeBackupFile> => {
       // 单用户导出的中断留痕：正常结束、报错结束都在 finally 删掉，只有闪退、被系统杀掉时留下（utils/taskTrace.ts）。
       let exportTrace: StepTraceWriter | undefined;
       let archive: ReturnType<typeof createBackupArchive> | undefined;
       let graphSnapshot: ReturnType<typeof openBackupReadSnapshot> | undefined;
       try {
-          setSysOperation({ status: 'processing', message: '正在初始化打包引擎...', progress: 0 });
+          setOp({ status: 'processing', message: '正在初始化打包引擎...', progress: 0 });
           // 文件导出由用户选择是否带连接；个人云备份显式要求完整恢复配置。
           const includeBackendConnection = exportOptions.includeBackendConnection ?? readBackupPreferences().includeBackendConnection;
 
           if (listUserSpaces().length > 1) {
-              const { exportUserSpaces } = await import('../utils/userSpaceBackup');
-              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', (message, progress) => setSysOperation({ status: 'processing', message: `${message}\n总进度约 ${Math.floor(progress)}%`, progress }), includeBackendConnection, items => {
+              const { exportUserSpaces, exportUserSpacesToFile } = await import('../utils/userSpaceBackup');
+              if (exportOptions.nativeFile) {
+                  return await exportUserSpacesToFile(mode, exportOptions.userScope || 'current', includeBackendConnection, exportOptions.nativeFile, exportOptions.onMissingAssets, exportOptions.signal);
+              }
+              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', (message, progress) => setOp({ status: 'processing', message: `${message}\n总进度约 ${Math.floor(progress)}%`, progress }), includeBackendConnection, items => {
                   exportOptions.onMissingAssets?.(items);
-                  if (items.length) addToast(missingBackupAssetsSummary(items), 'info');
+                  if (items.length) toast(missingBackupAssetsSummary(items), 'info');
               }, exportOptions.signal);
-              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              setOp({ status: 'idle', message: '', progress: 0 });
               return result;
           }
-          exportTrace = startStepTrace('singleExport', { 导出样式: ({ full: '整合备份', text_only: '纯文字备份', media_only: '媒体与美化素材' } as const)[mode] ?? mode });
+          exportTrace = startStepTrace('singleExport', { 导出样式: ({ full: '整合备份', text_only: '纯文字备份', media_only: '媒体与美化素材' } as const)[mode] ?? mode }, quiet ? DISCARD_TRACE_STORAGE : undefined);
           exportTrace.step('读取外观与设置');
-          const zip = archive = createBackupArchive(exportOptions.signal);
+          const zip = archive = createBackupArchive(exportOptions.signal, exportOptions.nativeFile);
           const assetsFolder = zip.folder("assets");
           let assetCount = 0;
           let malformedImageCount = 0;
@@ -4987,7 +4999,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const reportRows = (done: number) => {
                   const progress = 80 * (startWeight + Math.min(done, expected)) / recordBudget;
                   const countsText = done <= expected ? `${done.toLocaleString()} / ${expected.toLocaleString()} 条` : `已读 ${done.toLocaleString()} 条`;
-                  setSysOperation({ status: 'processing', progress,
+                  setOp({ status: 'processing', progress,
                       message: `正在打包${tableNames[storeName] ?? storeName}\n${countsText} · 总进度约 ${Math.floor(progress)}%` });
                   lastReport = performance.now();
               };
@@ -5121,7 +5133,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await new Promise(resolve => setTimeout(resolve, 10));
           }
 
-          setSysOperation({ status: 'processing', message: '正在写备份目录 · 总进度约 80%', progress: 80 });
+          setOp({ status: 'processing', message: '正在写备份目录 · 总进度约 80%', progress: 80 });
           exportTrace.step('写出分片');
 
           // --- v2 分片序列化（替代老的单根 data.json）---
@@ -5150,7 +5162,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // base64），附 blobs/index.json。图已丢的令牌跳过——死令牌留在 JSON 里，
           // 恢复端渲染为空，与 v2 置空串的用户可见结果等价。
           if (collectSerialized && referencedBlobTokens.size > 0) {
-              setSysOperation({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
+              setOp({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
               exportTrace.step('打包图片二进制', 0, referencedBlobTokens.size, '张');
               let lastBlobReport = 0;
               let lastBlobYield = performance.now();
@@ -5168,7 +5180,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (performance.now() - lastBlobReport < 250 && done < total) return;
                           lastBlobReport = performance.now();
                           const progress = 80 + 10 * done / total;
-                          setSysOperation({ status: 'processing', progress, message: `正在打包图片和附件\n${done.toLocaleString()} / ${total.toLocaleString()} 项 · 总进度约 ${Math.floor(progress)}%` });
+                          setOp({ status: 'processing', progress, message: `正在打包图片和附件\n${done.toLocaleString()} / ${total.toLocaleString()} 项 · 总进度约 ${Math.floor(progress)}%` });
                       },
                   },
               );
@@ -5194,45 +5206,46 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 进度提示：每 ~5% 更新一次（避免高频 React 重渲染），同时让进度
           // 条按尾段待写字节推进。
           let lastReportedPercent = -10;
-          const content = await zip.generateBlob(
-              (metadata) => {
-                  const p = metadata.percent;
-                  exportTrace?.step('压缩', Math.floor(p), 100, '%');
-                  if (p - lastReportedPercent >= 5 || (p >= 99 && lastReportedPercent < 99)) {
-                      lastReportedPercent = p;
-                      setSysOperation({
-                          status: 'processing',
-                          message: `正在写出 ZIP · 总进度约 ${90 + Math.floor(p * 0.09)}%`,
-                          progress: 90 + Math.floor(p * 0.09),
-                      });
-                  }
+          const onZipProgress = (metadata: { percent: number }) => {
+              const p = metadata.percent;
+              exportTrace?.step('压缩', Math.floor(p), 100, '%');
+              if (p - lastReportedPercent >= 5 || (p >= 99 && lastReportedPercent < 99)) {
+                  lastReportedPercent = p;
+                  setOp({
+                      status: 'processing',
+                      message: `正在写出 ZIP · 总进度约 ${90 + Math.floor(p * 0.09)}%`,
+                      progress: 90 + Math.floor(p * 0.09),
+                  });
               }
-          );
+          };
+          const content = exportOptions.nativeFile ? await zip.generateFile(onZipProgress) : await zip.generateBlob(onZipProgress);
 
-          setSysOperation({ status: 'idle', message: '', progress: 100 });
+          setOp({ status: 'idle', message: '', progress: 100 });
           exportOptions.onMissingAssets?.(missingAssets);
-          if (missingAssets.length) addToast(missingBackupAssetsSummary(missingAssets), 'info');
+          if (missingAssets.length) toast(missingBackupAssetsSummary(missingAssets), 'info');
           if (malformedImageCount > 0) {
               console.warn(`[Backup] 备份已完成，已从导出副本跳过 ${malformedImageCount} 处损坏图片`, malformedImageDiagnostics);
-              addToast(`备份已生成，已跳过 ${malformedImageCount} 处无法恢复的损坏图片；其他数据已正常保存`, 'info');
+              toast(`备份已生成，已跳过 ${malformedImageCount} 处无法恢复的损坏图片；其他数据已正常保存`, 'info');
           }
           return content;
 
       } catch (e: any) {
           const errMsg = e == null ? 'IndexedDB transaction aborted' : formatUnknownError(e, '未知错误');
           if (exportOptions.signal?.aborted) {
-              setSysOperation({ status: 'idle', message: '', progress: 0 });
+              setOp({ status: 'idle', message: '', progress: 0 });
               throw exportOptions.signal.reason;
           }
           console.error("Export Failed", e ?? errMsg);
-          setSysOperation({ status: 'idle', message: '', progress: 0 });
+          setOp({ status: 'idle', message: '', progress: 0 });
           throw new Error("导出失败: " + errMsg, e != null ? { cause: e } : undefined);
       } finally {
           await graphSnapshot?.close().catch(() => undefined);
           await archive?.abort();
           exportTrace?.clear();
       }
-  });
+    };
+    return quiet ? run() : withScreenAwake(run);
+  }) as OSContextType['exportSystem'];
 
   const importSystem = (
       fileOrJson: File | string,

@@ -1,4 +1,5 @@
 import type { ZipFileWriter } from './backupFormat';
+import type { NativeBackupFileTarget } from './backupArchiveWriter';
 
 export interface BackupMissingAsset {
     id: string;
@@ -15,6 +16,8 @@ export interface BackupExportOptions {
     userScope?: 'current' | 'all';
     includeBackendConnection?: boolean;
     onMissingAssets?: (items: BackupMissingAsset[]) => void;
+    /** 写进 App 的 Documents（iOS 自动备份）。给了就不出声：不弹进度和提示、不申请常亮、不留中断留痕。 */
+    nativeFile?: NativeBackupFileTarget;
 }
 
 const names: Record<string, string> = {

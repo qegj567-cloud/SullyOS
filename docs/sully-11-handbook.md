@@ -888,9 +888,9 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 决策模型 | 备份 | 导出 | 导入备份 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具
-能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
-核对：[Settings.tsx](../apps/Settings.tsx)、[decision-model.md](decision-model.md)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
+## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具
+能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
+核对：[Settings.tsx](../apps/Settings.tsx)、[decision-model.md](decision-model.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
 
 ### API 配置
 想用同一地址和密钥换模型 → 设置 →「API 配置」→ 直接在所选预设下方切换模型，修改自动保存并同步。要另外保留一套模型配置，点「新建预设」→「沿用已有预设」，改好名称和模型后点「创建并选用」。在任意面板编辑某条预设，所有绑定该预设的角色、副 API 和独立应用都会同步更新；要删除某条预设，在编辑预设窗口点「删除预设」并确认，原使用位置会保留当前配置继续工作。
@@ -910,7 +910,7 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 
 ### 使用情况与存储用量
 看自己聊了多少、和谁聊得最多 → 设置 →「使用情况」→「统计」页签，上方可选「全部时间」或某一年。「总览」是消息条数、字数、聊天天数、最长连续天数和第一次发言的日期；「角色排行」按条数排，每行带见面场次、通话次数和第一次聊天的日期，群聊显示群名，删掉的角色合成一行「已删除的角色」，删掉的群合成「已删除的群聊」，默认只列前几名，点「查看全部」展开；「各功能」列见面、通话、群聊、记忆宫殿、日记、相册、记账、写歌、好友圈。选了某一年时相册分不了年，显示的是全部时间的张数，并标着「全部时间」。数的是这台设备上当前用户空间里现有的记录，清空过的聊天、删掉的消息不算。打开时先显示上次的结果，再在后台更新；改过旧消息后数字有出入，点「重新统计」从头数一遍。
-看本机数据占多大、腾空间 → 同一页下半的「存储用量」：本机总量、持久化许可、「一键优化」、扫描重复语音、按 App 分行的明细。「备份与恢复」里的「存储用量」一行、桌面的「存储空间」组件都直接打开这一页。
+看本机数据占多大、腾空间 → 同一页下半的「存储用量」：本机总量、持久化许可（iOS 安装包里这一行是自动备份上次成功的时间）、「一键优化」、扫描重复语音、按 App 分行的明细。「备份与恢复」里的「存储用量」一行、桌面的「存储空间」组件都直接打开这一页。
 
 ### 备份恢复与迁移
 
@@ -928,6 +928,12 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 腾出本机空间 → 设置 → 使用情况 → 存储用量 →「一键优化」会把旧格式图片和记忆数据转成省空间的格式、合并重复图片，并清理没有任何地方在用的图片（存进来不满三天的不清）。清理只在没开着别的标签页或窗口时进行；合并出来的多余图片要等页面刷新后再点一次才会清理。结果会写明清理了几张、释放多少；写着「这一步没有执行」时其余优化照常完成，按提示的原因处理后再点。
 
 打开时停在「暂时无法读取本地数据」→ 不要卸载应用或清除数据 → 点「生成抢救备份包」，逐条扫描后点「保存抢救备份 (.zip)」。抢救包沿用标准备份格式，包内报告列出跳过的损坏项。无法读取且没有安全快照的角色会按原编号保留占位档案，让仍可读取的聊天和记忆保留归属；已经丢失的内容无法保证恢复。安卓用户先用相同包名和签名的新 APK 覆盖安装，再从故障页导出。
+
+### 自动备份（iOS 安装包）
+只有 iOS 安装包有，网页版和安卓包没有。第一次打开时会弹一次「自动备份」设置（已经在用的和新装的都弹一次）：开关默认开、频率默认每天、保留份数默认 3 份（1–10），点「完成」后不再弹，之后在设置 → 备份与恢复 →「本地文件」最上面的「自动备份」里改。
+开着时，每次打开 App 或回到前台，距上次成功满一个间隔就在后台备份一份整合备份（含媒体、全部用户、主动消息 2.0 的后端连接），不弹进度。同一块里能看到上次备份的时间和大小、上次没成功时的结果（失败 / 空间不足 / 中断）、现有的文件列表；「立即备份」马上备份一份，不看间隔。失败、中断或空间不足后隔 1 小时才自动再试。备份进行中开始手动导出、导入、一键优化或删图片，自动备份会让路中断，之后再跑。
+文件在「文件」App → 我的 iPhone → 糯米机 → 自动备份，名字像 `SullyOS-自动备份-20261205-093012.zip`。只留最近几份，多出来的旧自动备份在下一次成功后删掉，文件夹里自己放的别的文件不动。删除 App 时这个文件夹一起删，换手机前先把 ZIP 拷到别处。恢复 → 设置 → 备份与恢复 →「导入备份 (.zip / .json)」，在「文件」里选这里的 ZIP。
+自动备份每成功一次都算备份过，「该备份啦」提醒不会出现；关掉自动备份或者一直没成功时，提醒照原来的规则弹。设置摘要里的「自动备份」是当前开关、频率、份数和上次结果。
 
 ### canary 抢先体验
 canary 类似测试版，只在 friedsully.com 上提供，和正式版共用同一份数据。通常情况下加入不会导致数据损坏，但仍然推荐勤备份。

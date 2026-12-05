@@ -268,6 +268,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 记忆向量开机扫描的完成记录 `mp_vector_compact_scan_v1`（见 `utils/memoryPalace/db.ts`）属于设备状态：它只说明这台设备上这个用户空间的向量表近期完整扫过一遍。恢复或导入开始写库时所有空间的记录一并作废，7 天后也会自动过期。`vectorCompactScan.test.ts` 钉住。
   - 应用内锁当前的锁 `os_app_locks_v1`（见 [`app-lock.md`](./app-lock.md)）属于设备状态：锁最长 24 小时，恢复到别的设备或别的时刻都没有意义。多用户导出由 `privateLocalExcluded` 排除，恢复时也不改写本机正在生效的锁；单用户导出本来就只带白名单。同一功能的可锁名单 `os_app_lock_settings_v1` 是普通设置，多用户备份默认带上，单用户备份走 `appLockSettings` 字段。`appLockBackup.test.ts` 钉住。
   - 自定义 App 的「运行中」标记 `sullyos_notice_custom_app_running_v1`（见 `utils/customApps/running.ts` 和 [`custom-apps.md`](./custom-apps.md)）属于设备状态：它记的是这台设备上次有没有正常退出。`sullyos_notice_` 前缀让各用户空间共用、不随迁入独立用户带走，多用户导出由 `privateLocalExcluded` 排除。`customApps/running.test.ts` 钉住。
+  - iOS 自动备份的设置和状态 `sullyos_auto_backup_v1`（见 [`auto-backup.md`](./auto-backup.md)）属于设备状态：各用户空间共用，多用户导出由 `privateLocalExcluded` 排除；它记的是这台设备文件夹里的备份，带到别的设备上对不上。`autoBackupState.test.ts` 钉住。
   - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`customApps/modelUsage.test.ts` 钉住。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 
@@ -289,6 +290,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 ### 并发
 
 - 导出从读库到压缩结束，全程持有共享素材锁的共享租约（`utils/sharedAssetLock.ts`，多空间导出现在已经这样做）。删图、一键优化、导入持有独占租约，彼此等待。上传阶段只读临时文件，不持锁。
+- iOS 自动备份是例外：它登记成「让路」的任务，有人申请独占租约就立刻中止，独占操作不等它（见 [`auto-backup.md`](./auto-backup.md)「和别的操作撞上时」）。
 - 记忆整理这类「删旧插新」的后台重写，在导出租约存在期间延后执行，避免一行在按页读的过程中被搬到已经读过的位置（见「取舍」第 1 条）。
 - 页面刷新（网页更新、切换空间）会打断备份。数据不受影响，残留的临时文件由启动清理收掉。
 
@@ -597,9 +599,11 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 
 根据第零期的探明结果：OPFS 能用就沿用网页的做法；不能用就改用原生文件接口写临时文件，并用原生上传。
 
+iOS 安装包的自动备份已经用上原生文件：归档写入器的 `nativeFile` 选项把压缩包直接写进 App 的 `Documents`，不经 OPFS，写完核对大小再改名，见 [`auto-backup.md`](./auto-backup.md)。手动导出、云端上传下载仍走 OPFS。
+
 ### 之后
 
-增量云备份、备份引擎搬进 Worker、后台备份。后台备份依赖第四期。
+增量云备份、备份引擎搬进 Worker、后台备份。后台备份依赖第四期。iOS 安装包的定期本地备份已经做了，见 [`auto-backup.md`](./auto-backup.md)：它在页面回到前台时跑，不是系统唤起的后台任务。
 
 ## 损坏库抢救导出与角色档案多槽安全快照
 

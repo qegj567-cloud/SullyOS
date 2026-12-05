@@ -17,6 +17,9 @@ export type TraceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** 同一步里两次留痕至少隔这么久，几千页、几千次进度回调不会每次都写一遍 localStorage。 */
 const TRACE_INTERVAL_MS = 500;
 
+/** 不留痕的存储：给不需要中断留痕的后台任务用（iOS 自动备份自己记「中断」）。 */
+export const DISCARD_TRACE_STORAGE: TraceStorage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+
 export const isTaskTraceKey = (key: string) => /^sullyos_notice_[a-z0-9_]+_progress_v\d+$/.test(key);
 
 export interface TaskTraceBase { version: 1; startedAt: number; updatedAt: number; build?: string }

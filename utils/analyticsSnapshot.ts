@@ -57,6 +57,7 @@ import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
+import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
@@ -610,6 +611,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         原图提醒关闭: isLocalFlagOn('chat_original_photo_notice_dismissed', '1') ? '是' : '否',
         // 只有 iOS 安装包有这个开关，其他平台不报。默认开，只有明确关掉才记关；提醒弹出本身不埋点。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: onOff(isUsageReminderEnabled()) } : {}),
+        // 自动备份也只有 iOS 安装包有：`关`，或频率和保留份数压成一格（如 `每天 3份`），快照不能再加宽。
+        ...(IS_IOS_PACKAGE ? { 自动备份: autoBackupSnapshotValue(readAutoBackupState()) } : {}),
         // ── 外部服务接入 ──
         // 天气和热点走免鉴权的公共源，没有「配了」这一态，只有开没开。
         天气: rt.weatherEnabled ? '开' : '关',

@@ -1,4 +1,6 @@
 import BackupProgressDialog from '../components/settings/BackupProgressDialog';
+import AutoBackupSettings from '../components/settings/AutoBackupSettings';
+import { isAutoBackupSupported } from '../utils/autoBackup';
 import { ApiInput, ApiTextarea, ApiSecretInput } from '../components/settings/ApiInput';
 import AwarenessSwitch from '../components/settings/AwarenessSwitch';
 import { listUserSpaces } from '../utils/userSpaces';
@@ -2529,6 +2531,8 @@ const Settings: React.FC = () => {
             <SettingsTabs prefix="settings-backup" label="备份方式" selected={backupTab} onSelect={setBackupTab}
                 tabs={[{ id: 'local', label: '本地文件' }, { id: 'cloud', label: '云端' }]}>
             {backupTab === 'local' ? <>
+            {/* 自动备份目前只有 iOS 安装包有，见 docs/auto-backup.md */}
+            {isAutoBackupSupported() && <AutoBackupSettings />}
             {listUserSpaces().length > 1 && <fieldset className="mb-4 p-3 bg-white border border-slate-200 rounded-xl"><legend className="text-xs font-bold">先选择导出范围</legend><div role="radiogroup" aria-label="导出范围" className="mt-2 flex bg-slate-50 border border-slate-200 rounded-xl p-1 gap-1">{(['current', 'all'] as const).map(scope => <button key={scope} type="button" role="radio" aria-checked={exportUserScope === scope} onClick={() => setExportUserScope(scope)} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${exportUserScope === scope ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}>{scope === 'current' ? '当前用户' : '所有用户'}</button>)}</div><p className="text-xs text-slate-400 mt-2">再选择下面的导出样式。共享素材只打包一次。</p></fieldset>}
             <BackupMissingAssetsNotice items={exportMissingAssets} />
 

@@ -137,6 +137,14 @@ iOS 包按 iOS 全屏 PWA 处理：`isIOSStandaloneWebApp()`（`utils/iosStandal
 
 App 容器里有哪些文件、各多大，可以用 `xcrun devicectl device info files --device <设备> --domain-type appDataContainer --domain-identifier com.friedsully.os` 查看。TestFlight 装的包也能列出来，不需要装开发版。
 
+## 自动备份与「文件」App
+
+iOS 包定期把整合备份写进 `Documents/自动备份`，只留最近几份，细节见 [`auto-backup.md`](./auto-backup.md)。
+
+- `Info.plist` 打开了 `UIFileSharingEnabled` 和 `LSSupportsOpeningDocumentsInPlace`，`Documents` 出现在「文件」App 的 我的 iPhone › 糯米机 里，用户可以直接拷走或在导入时选中。
+- 原生插件 `ios/App/App/AutoBackupPlugin.swift`（页面里叫 `AutoBackup`，在 `MainViewController.swift` 注册）提供可用空间、建文件夹并排除出 iCloud 设备备份、`beginBackgroundTask` 续时三样；写文件用 `@capacitor/filesystem`。
+- 网页数据（IndexedDB 等）在 WKWebView 里拿不到持久化许可，存储用量面板和存储空间组件里原来的「持久化许可」在 iOS 包里换成自动备份的状态。
+
 ## 后台音频
 
 `Info.plist` 的 `UIBackgroundModes` 开了 `audio`，本地音乐切到后台或锁屏后继续播放。原生侧不设置 `AVAudioSession` 的类别：网页音频的会话由 WebKit 自己管理，应用设置的类别对它不生效，还可能打断正在播放的声音。
@@ -182,7 +190,7 @@ iOS 包不接原生网络通道，模型请求和网页版一样直接从网页�
 
 ## 真机验证清单
 
-模拟器（iOS 26.4）上已经确认：复制按钮、首启确认页与告知弹窗、演示模式聊天、备份导出拉起分享面板、本地音频的文件选择器、麦克风 / 语音识别 / 定位三条用途说明的显示、模型服务商的跨域（见上文）、系统界面语言（见「提审需要的材料」）、键盘弹出与收起时的布局。
+模拟器（iOS 26.4）上已经确认：自动备份写出、改名、保留份数和「文件」可见的标记（见 [`auto-backup.md`](./auto-backup.md)）、复制按钮、首启确认页与告知弹窗、演示模式聊天、备份导出拉起分享面板、本地音频的文件选择器、麦克风 / 语音识别 / 定位三条用途说明的显示、模型服务商的跨域（见上文）、系统界面语言（见「提审需要的材料」）、键盘弹出与收起时的布局。
 
 还要装到真机上确认的：
 
@@ -196,3 +204,4 @@ iOS 包不接原生网络通道，模型请求和网页版一样直接从网页�
 - 上传 TestFlight 后后台有没有隐私清单或推送权限相关的警告邮件
 - 原生推送整条链路，清单见 [`ios-native-push.md`](./ios-native-push.md#还没验证的)
 - 装扮库举报入口的复制按钮与邮件链接
+- 自动备份，清单见 [`auto-backup.md`](./auto-backup.md#还没在真机上验证的)

@@ -826,7 +826,7 @@ describe('快照事件的属性宽度', () => {
         // 加 Spark 帖子保留（两个设置压成一格）时腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），总数不变。
         // 加「决策模型」配没配时没找到能腾掉的格子，先加宽一格。
         // 自定义 App 数和关了调模型逐次询问的自定义 App 数占两格，按安装列表已加载的最宽情形数。
-        // iOS 包少自定义 App 那两格、多「连续使用提醒」，比网页窄一格。这一组没有留余量，再加先腾格子。
+        // iOS 包少自定义 App 那两格、多「连续使用提醒」和「自动备份」，和网页一样宽。这一组没有留余量，再加先腾格子。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
             expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(46);
@@ -869,6 +869,25 @@ it('连续使用提醒只在 iOS 安装包里上报，只报开/关，默认开'
     expectNoLeak(flags);
     localStorage.removeItem('os_usage_reminder_v1');
     ios.on = false;
+});
+
+it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包的宽度不超过网页', () => {
+    localStorage.removeItem('sullyos_auto_backup_v1');
+    expect('自动备份' in collectFeatureFlags(poisonedSources())).toBe(false);
+    ios.on = true;
+    try {
+        expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('每天 3份');
+        localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: true, intervalDays: POISON.token, keep: POISON.token }));
+        const flags = collectFeatureFlags(poisonedSources());
+        expect(flags.自动备份).toBe('每天 3份');
+        expectNoLeak(flags);
+        localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: false }));
+        expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('关');
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(46);
+    } finally {
+        localStorage.removeItem('sullyos_auto_backup_v1');
+        ios.on = false;
+    }
 });
 
 it('自定义 App 只报装了几个的档位，iOS 安装包不报这一格', () => {
