@@ -24,7 +24,7 @@ export default function FriendFeedSetup({characters,api,appApi,settings,onApi,on
         <ol>
             <li><div><strong>哔哔 API</strong><span>{appApi?'已使用哔哔独立 API。':'当前跟随角色 API，未设置则跟随全局。'}{participants.length?`${ready}/${participants.length} 位参与角色已填写地址和模型`:'添加角色后检查配置'}，尚未测试连通性。可以在这里单独选一份。</span></div><button type="button" onClick={onApi}>选择 API</button></li>
             <li><div><strong>朋友与小号</strong><span>当前 {participants.length} 位角色参与。可以设置抽取权重、话题标签、小号和路人比例；权重为 0 的角色不参与抽取。</span></div><button type="button" onClick={characters.length?()=>onPreferences('accounts'):onCharacters}>{characters.length?'调整朋友':'添加角色'}</button></li>
-            <li><div><strong>互动与图片</strong><span>刷新首页、发表评论会调用一次对话 API。自主刷帖搭情绪副 API 的便车，概率 20%；当前 {emotion} 位参与角色已开启情绪功能。分享配图需要模型支持识图。</span></div><button type="button" onClick={()=>onPreferences('interaction')}>设置互动</button></li>
+            <li><div><strong>互动与图片</strong><span>刷新首页、发表评论会调用一次对话 API。自主刷帖搭情绪副 API 的便车，概率 20%；当前 {emotion} 位参与角色已开启情绪功能。在自己发的图帖下接话时，评论模型会收到原帖配图；开启聊天的独立识图后，首次会逐图识别。</span></div><button type="button" onClick={()=>onPreferences('interaction')}>设置互动</button></li>
             {onWeibo&&<li><div><strong>真实微博 · 可选</strong><span>想混入真实帖子再扫码连接自己的账号。使用公共代理无需自己部署；角色阅读真实内容需另行开启；评论只留在本地。</span></div><button type="button" onClick={onWeibo}>连接微博</button></li>}
         </ol>
         <p className="ff-setup-note">角色实际发帖、评论和转发会留下轻量记忆卡；单纯同步微博不会写成角色记忆。这里只检查配置，不会自动生成内容或测试 API。</p>

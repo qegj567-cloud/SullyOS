@@ -14,6 +14,8 @@ export const isFriendImage = (image: FriendFeedImage) => !!image &&
 export function friendPostImages(post: {images?: FriendFeedImage[]; source?: {images?: FriendFeedImage[]}}): FriendFeedImage[] {
     return [...(post.images || []), ...(post.source?.images || [])].filter(isFriendImage).slice(0,18);
 }
+/** Public image metadata omits locally cached vision results. */
+export const publicFriendPhotos = (images?: FriendFeedImage[]) => images?.map(({url, thumbnail}) => ({url, thumbnail}));
 export const friendPostMediaCount=(post:Parameters<typeof friendPostImages>[0]&{imageCards?:FriendImageCard[]})=>friendPostImages(post).length+(post.imageCards?.length||0);
 export function friendPostImageHint(post: Parameters<typeof friendPostImages>[0]&{imageCards?:FriendImageCard[]}) {
     const count=friendPostImages(post).length;

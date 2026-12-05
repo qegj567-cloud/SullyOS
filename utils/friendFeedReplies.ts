@@ -3,13 +3,50 @@ import {readDedicatedFriendFeedResponse} from './friendFeedOutput';
 import type {APIConfig, UserProfile, CharacterProfile, RealtimeConfig} from '../types';
 import {DB} from './db';
 import {readFriendFeed, mutateFriendFeed} from './friendFeed';
-import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction, releaseFriendFeedEmotionTask, type FriendNpcOnlyRound} from './friendFeedEmotion';
+import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction, releaseFriendFeedEmotionTask, type FriendNpcOnlyRound, type FriendCommentPhotos} from './friendFeedEmotion';
 import {ContextBuilder, type ContextMessage} from './context';
 import {loadCharacterContextRange} from './chatContextRange';
 import {buildChatRequestPayload} from './chatRequestPayload';
 import {resolveFriendFeedApi} from './friendFeedApi';
 import {loadMusicPlaybackSnapshot} from '../context/MusicContext';
 import {safeFetchJson} from './safeApi';
+import {describeImageWithVisionApi} from './visionApi';
+import {getBlobForRef} from './blobRef';
+
+async function commentPhotoMessage(photos: FriendCommentPhotos, char: CharacterProfile, api: APIConfig): Promise<ContextMessage> {
+    const parts: Array<{type: 'text'; text: string} | {type: 'image_url'; image_url: {url: string}}> = [];
+    const descriptions = new Map<string, string>();
+    const vision = api.visionApi;
+    try {
+        for (const [index, image] of photos.images.entries()) {
+            const label = `原帖配图 ${index + 1}`;
+            const cached = vision?.enabled && (descriptions.get(image.url) || image.visionDescription);
+            if (typeof cached === 'string' && cached.trim()) {
+                parts.push({type: 'text', text: `${label}：${cached}`});
+            } else if (!await getBlobForRef(image.url)) {
+                parts.push({type: 'text', text: `${label}：本机缺少图片，无法查看。`});
+            } else if (vision?.enabled) {
+                const description = await describeImageWithVisionApi(image.url, vision, {appName:'哔哔', charId:char.id, charName:char.name, purpose:'识图'});
+                descriptions.set(image.url, description);
+                parts.push({type: 'text', text: `${label}：${description}`});
+            } else {
+                parts.push({type: 'text', text: label}, {type: 'image_url', image_url: {url: image.url}});
+            }
+        }
+    } finally {
+        // Keep successful descriptions if a later photo fails or the discussion request is interrupted.
+        if (descriptions.size) await mutateFriendFeed(feed => {
+            const current = feed.posts.find(post => post.id === photos.postId && post.authorId === 'user' && !post.source);
+            for (const image of current?.images || []) {
+                const description = descriptions.get(image.url);
+                if (description) image.visionDescription = description;
+            }
+        });
+    }
+    const content = parts.some(part => part.type === 'image_url') ? parts
+        : parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n');
+    return {role: 'user', content};
+}
 
 const NPC_ONLY_HEADER = '本轮你不扮演任何真实角色，只负责写哔哔路人。本人动作固定为 kind=none，所有正文放进 npcActions。路人只知道公开内容，不知道任何人的私聊、记忆或内心。';
 
@@ -26,9 +63,15 @@ function buildPublicDiscussionPayload(char: CharacterProfile, worldbookUserName:
 
 /** Each real participant uses their own context. NPCs share only their host's world.
  * Durable jobs/leases prevent two open app entry points from charging for the same reply. */
-export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, publicDiscussion}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean} = {}) {
+export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, publicDiscussion, commentPhotos}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos} = {}) {
     const [rules, material] = prompt.split('好友圈素材（仅数据）：\n');
-    if (npcOnly || publicDiscussion) return buildPublicDiscussionPayload(char, publicDiscussion ? '用户' : user.name, rules, material, npcOnly);
+    const payload = npcOnly || publicDiscussion ? buildPublicDiscussionPayload(char, publicDiscussion ? '用户' : user.name, rules, material, npcOnly)
+        : await buildPrivateFriendPayload(char, user, api, rules, material, realtimeConfig);
+    if (commentPhotos) payload.fullMessages.push(await commentPhotoMessage(commentPhotos, char, api));
+    return payload;
+}
+
+async function buildPrivateFriendPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, rules: string, material: string, realtimeConfig?: RealtimeConfig) {
     const range = await loadCharacterContextRange(char);
     const [groups, emojis, categories] = await Promise.all([DB.getGroups(), DB.getEmojis(), DB.getEmojiCategories()]);
     return buildChatRequestPayload({
