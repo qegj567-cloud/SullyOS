@@ -9,7 +9,7 @@ const app: InstalledCustomApp = {
     id: 'demo.ledger', source: 'file', installedAt: 10, updatedAt: 20, disabled: false, storageQuotaBytes: 2 * 1024 * 1024,
     code: 'const note = "data:image/png;base64,AAAA"; sully.storage.set("k", note);',
     icon: ICON,
-    manifest: { id: 'demo.ledger', name: '记账本', version: '1.0.0', author: '小明', description: '', api: 1, permissions: ['model'], modelPurposes: [{ id: 'sum', label: '总结本月账单', trigger: 'user' }] },
+    manifest: { id: 'demo.ledger', name: '记账本', version: '1.0.0', author: '小明', description: '', api: 1, permissions: ['model'], requiredPermissions: [], modelPurposes: [{ id: 'sum', label: '总结本月账单', trigger: 'user' }] },
 };
 const record = (key: string, value: unknown): CustomAppDataRecord => {
     const text = JSON.stringify(value);
@@ -64,7 +64,7 @@ describe('自定义 App 的单用户备份', () => {
     });
 
     it('用户换过图标的 App：文字包清空两张图，媒体包把用户选的和包里原来的一起补回来', async () => {
-        const customized = { ...app, id: 'demo.customized', icon: 'data:image/png;base64,MINE', packageIcon: ICON };
+        const customized = { ...app, id: 'demo.customized', manifest: { ...app.manifest, id: 'demo.customized' }, icon: 'data:image/png;base64,MINE', packageIcon: ICON };
         await DB.saveCustomApp(customized);
         const text = JSON.parse(JSON.stringify(await DB.exportFullData()));
         text.collaborationBackupMode = 'text_only';
@@ -77,6 +77,20 @@ describe('自定义 App 的单用户备份', () => {
             customAppIcons: [{ id: customized.id, icon: customized.icon, packageIcon: ICON }],
         } as any);
         expect(await DB.getCustomApp(customized.id)).toEqual(customized);
+    });
+
+    it('恢复时清洗包里的行：逐次询问回到询问、上限夹回档位、来源记成文件，manifest 不合法的连同数据不入库', async () => {
+        const broken = { ...app, id: 'demo.broken', manifest: { ...app.manifest, id: 'demo.broken', api: 999 } };
+        await DB.importFullData({
+            customApps: [
+                { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 1e9 } },
+                broken,
+            ],
+            customAppData: [rows[0], { ...rows[1], appId: broken.id }],
+        } as any);
+        expect(await DB.getCustomApps()).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200 } }]);
+        expect(await DB.listCustomAppDataKeys(app.id)).toEqual(['cover']);
+        expect(await DB.listCustomAppDataKeys(broken.id)).toEqual([]);
     });
 
     it('文字备份的剥图规则只清空图标，代码和数据的 value 不受影响', () => {

@@ -40,6 +40,7 @@ function setup(overrides: {
     userProfile: vi.fn(async () => ({ name: '小明', persona: '人设' })),
     recentChat: vi.fn(async () => [{ role: 'user' as const, text: '你好', time: 1 }]),
     recallMemory: vi.fn(async () => ['一条记忆']),
+    hasModelApi: vi.fn((_characterId?: string) => true),
     generate: vi.fn(async (_request: CustomAppModelRequest) => '生成的文字'),
   };
   const storage = { call: vi.fn(async () => 'stored') };
@@ -386,6 +387,19 @@ describe('调模型：用户触发与次数', () => {
     answer('once');
     await first;
     await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).resolves.toBeTruthy();
+  });
+
+  it('还没配可用的 API：先报 no_api，不查上限、不弹确认、不计数', async () => {
+    const ctx = setup({ usage: { auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0 } });
+    ctx.data.hasModelApi.mockReturnValue(false);
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi', character: 'c1' }, true)).rejects.toThrow('character_not_granted');
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).rejects.toThrow('no_api');
+    await expect(generate(ctx, { purpose: 'tick', prompt: 'hi' })).rejects.toThrow('no_api');
+    expect(ctx.data.hasModelApi).toHaveBeenLastCalledWith(undefined);
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    expect(ctx.ui.notifyAutoLimit).not.toHaveBeenCalled();
+    expect(ctx.data.generate).not.toHaveBeenCalled();
+    expect(ctx.counts).toEqual({ auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0 });
   });
 
   it('请求失败也计数，指示照常关掉，之后还能再调', async () => {

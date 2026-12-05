@@ -50,6 +50,7 @@ import { ensureStoryTimelineRepair, invalidateStoryTimelineRepair } from './stor
 
 import { orderWorldEpisodes } from './worldHome/episodeOrder';
 import type { InstalledCustomApp, CustomAppDataRecord } from './customApps/types';
+import { sanitizeRestoredCustomApps } from './customApps/restoredApps';
 
 
 
@@ -267,7 +268,7 @@ function clearStaleMemoryMirror(transaction: IDBTransaction, charId: string, new
 }
 
 /** 一个自定义 App 在 custom_app_data 里的那一段。数组键排在字符串之后，所以 [appId, []] 是这一段的上界。 */
-const customAppDataRange = (appId: string) => IDBKeyRange.bound([appId], [appId, []]);
+export const customAppDataRange = (appId: string) => IDBKeyRange.bound([appId], [appId, []]);
 
 const requestResult = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -5515,12 +5516,20 @@ export const DB = {
       // 自定义 App：包和数据随整合 / 文字包整表恢复。图标是内嵌图片，整合包里被抽成 assets/*，
       // 要经 beforeWrite 还原；数据表只有 JSON 文本，不走素材还原。
       // 媒体包只带图标，补到本机已装、id 相同的 App 上：恢复一个旧媒体包不能把 App 的代码和数据回滚。
+      // 包的行先过一遍清洗（utils/customApps/restoredApps.ts）；被丢掉的 App，它的数据也不入库。
+      let droppedCustomAppIds = new Set<string>();
       await runSection('自定义 App', !mediaOnly && data.customApps !== undefined, async () => {
-          await clearAndAdd(STORE_CUSTOM_APPS, data.customApps, '自定义 App', true);
+          const rows = await loaded(data.customApps);
+          if (Array.isArray(rows)) {
+              const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+              droppedCustomAppIds = droppedIds;
+              await clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true);
+          }
           data.customApps = undefined as any;
       }, data.customApps?.length || 0);
       await runSection('自定义 App 数据', !mediaOnly && data.customAppData !== undefined, async () => {
-          await clearAndAdd(STORE_CUSTOM_APP_DATA, data.customAppData, '自定义 App 数据', false);
+          const rows = await loaded(data.customAppData);
+          await clearAndAdd(STORE_CUSTOM_APP_DATA, Array.isArray(rows) ? rows.filter(row => !droppedCustomAppIds.has(row?.appId)) : rows, '自定义 App 数据', false);
           data.customAppData = undefined as any;
       }, data.customAppData?.length || 0);
       await runSection('自定义 App 图标', data.customAppIcons !== undefined, async () => {

@@ -55,6 +55,8 @@ export interface CustomAppHostData {
   userProfile(): Promise<{ name: string; persona: string }>;
   recentChat(characterId: string, limit: number): Promise<CustomAppChatMessage[]>;
   recallMemory(characterId: string, query: string): Promise<string[]>;
+  /** 以这个角色（或不指定角色）发请求时，有没有可用的对话 API。 */
+  hasModelApi(characterId?: string): boolean;
   generate(request: CustomAppModelRequest): Promise<string>;
 }
 
@@ -309,6 +311,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     // 声明成用户触发却没有对应的点按：直接拒，不占自动触发的名额，安装页上写的和实际做的才对得上。
     if (request.purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered');
     const kind = tap ? 'user' : 'auto';
+    // 发不出去的请求不该弹确认、占次数
+    if (!data.hasModelApi(request.characterId)) throw blocked('no_api');
     // 从这里到请求结束算「在跑」，等用户确认的这段也算，确认胶囊不会叠起来。
     if (modelBusy) throw blocked('busy');
     modelBusy = true;

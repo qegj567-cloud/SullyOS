@@ -55,7 +55,8 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
         const before = await currentUsage();
         const previous = await DB.getCustomAppData(appId, key);
         const after = before - (previous?.size ?? 0) + size;
-        if (after > quotaBytes) throw new Error('quota_exceeded');
+        // 配额被调小、用量已经超了的 App，改小或原样覆盖照常放行，不然它连腾地方都做不到
+        if (after > quotaBytes && after > before) throw new Error('quota_exceeded');
         await DB.putCustomAppData({ appId, key, value: text, size, updatedAt: Date.now() });
         used = after;
         return undefined;

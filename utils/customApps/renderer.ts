@@ -154,9 +154,11 @@ export function createRenderer(options: RendererOptions): { handle(data: unknown
   const listened = new Set<string>();
   const composing = new WeakSet<EventTarget>();
   const pendingValue = new WeakMap<EventTarget, { value: string; seq: number }>();
+  // 按控件各记各的：用户在 A 框打字时，App 对 B 框和进度条的写入不算过期。
+  const lastInputSeq = new WeakMap<EventTarget, number>();
+  const inputSeqOf = (target: EventTarget) => lastInputSeq.get(target) ?? 0;
   let liveNodes = 0;
   let seq = 0;
-  let lastInputSeq = 0;
   let stopped = false;
 
   function stop(reason: CustomAppStopReason) {
@@ -217,7 +219,7 @@ export function createRenderer(options: RendererOptions): { handle(data: unknown
     }
     if (isComposing === true) detail.isComposing = true;
     seq += 1;
-    if (event.type === 'input') lastInputSeq = seq;
+    if (event.type === 'input' && event.target) lastInputSeq.set(event.target, seq);
     toWorker({ t: 'ev', id, type: event.type, detail, seq });
   }
 
@@ -348,7 +350,7 @@ export function createRenderer(options: RendererOptions): { handle(data: unknown
     if (name === 'value') {
       const field = el as HTMLInputElement;
       // 过期的回声：用户在 Worker 写回之前又打了新字，这次写回作废，否则会吞字。
-      if (echoSeq < lastInputSeq) return;
+      if (echoSeq < inputSeqOf(field)) return;
       if (field.value === value) return;
       // 输入法组字途中改值会打断组字，先记着，组字结束再补。
       if (composing.has(field)) {
@@ -369,7 +371,7 @@ export function createRenderer(options: RendererOptions): { handle(data: unknown
     const pending = pendingValue.get(target);
     pendingValue.delete(target);
     // 组字期间又有了新的输入事件，记着的值就过期了，等 Worker 对新输入的写回。
-    if (pending && pending.seq >= lastInputSeq && !stopped) (target as HTMLInputElement).value = pending.value;
+    if (pending && pending.seq >= inputSeqOf(target) && !stopped) (target as HTMLInputElement).value = pending.value;
   }, true);
 
   return {

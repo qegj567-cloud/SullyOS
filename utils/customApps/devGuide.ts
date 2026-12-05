@@ -249,6 +249,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 没有声音、震动和系统通知，提醒只能显示在屏幕上。
 - 用原生写法，不要内嵌压缩过的第三方库。
 - 界面挂在 document.body 下。document.head 只接受 <style>，别的标签会被丢掉。
+- innerHTML 里的标签都写上结束标签（input、br、img 这类单标签除外）。Worker 里的解析器只会替你补 </option>、</li>、</p> 这几种，别的漏写会把后面的内容套进前一个元素里。
 
 可以用：
 - 建节点和查找：createElement、createTextNode、createDocumentFragment、createElementNS（SVG）、getElementById、querySelector、querySelectorAll、getElementsByClassName、closest、matches、contains、children、firstElementChild、cloneNode。

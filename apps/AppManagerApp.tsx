@@ -2,7 +2,7 @@
 // 包里的名字、作者、描述、图标都不可信：只当纯文本显示，图标只进 <img src>。
 // 这一期安装来源只有文件导入和协同工作做的 App，一律算未经审核。
 import React, { useEffect, useRef, useState } from 'react';
-import { CaretLeft, CaretRight, CircleNotch, DownloadSimple, PencilSimple } from '@phosphor-icons/react';
+import { CaretRight, CircleNotch, DownloadSimple, PencilSimple } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -30,6 +30,7 @@ import CustomAppPermissions from '../components/customApps/CustomAppPermissions'
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import SettingsSelect from '../components/settings/SettingsSelect';
 import Switch from '../components/os/Switch';
+import BackButton from '../components/os/BackButton';
 import CustomAppGrants from '../components/customApps/CustomAppGrants';
 
 const MB = 1024 * 1024;
@@ -390,9 +391,7 @@ const AppManagerApp: React.FC = () => {
       <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
       <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
-          <button onClick={page.kind === 'list' ? closeApp : toList} aria-label="返回" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-            <CaretLeft size={22} className="text-slate-600" />
-          </button>
+          <BackButton onClick={page.kind === 'list' ? closeApp : toList} className="text-slate-600" />
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">{title}</h1>
           {page.kind === 'list' && (
             <button

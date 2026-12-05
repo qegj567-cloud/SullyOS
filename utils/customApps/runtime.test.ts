@@ -60,6 +60,30 @@ describe('节点变化', () => {
     });
   });
 
+  it('往已挂上的元素里写漏了结束标签的 innerHTML，发给渲染器的和先离线拼好再插入的一样', async () => {
+    const html = '<ul>' + '<li>x'.repeat(50) + '</ul>';
+    const offline = document.createElement('div');
+    offline.innerHTML = html;
+    document.body.appendChild(offline);
+    await settle();
+    const offlineRecords = mutationRecords();
+    sent.length = 0;
+
+    const live = document.createElement('div');
+    document.body.appendChild(live);
+    await settle();
+    sent.length = 0;
+    live.innerHTML = html;
+    await settle();
+    const records = mutationRecords();
+    // 离线那条插入的是外层 div，这里插入的是 ul 本身。
+    expect(offlineRecords).toHaveLength(1);
+    expect(records).toHaveLength(1);
+    expect(records[0][2]).toEqual(expect.objectContaining({ element: 'ul' }));
+    expect(records[0][2].children).toHaveLength(50);
+    expect(records[0][2].children.map((li: any) => li.children.length)).toEqual(offlineRecords[0][2].children[0].children.map((li: any) => li.children.length));
+  });
+
   it('el.style.color 落到 style 属性上', async () => {
     const div = document.createElement('div');
     document.body.appendChild(div);
@@ -130,6 +154,16 @@ describe('表单控件与事件', () => {
     expect(seen).toEqual(['abc']);
     expect(ofType('p')).toEqual([{ t: 'p', id, name: 'value', value: 'ABC', seq: 7 }]);
     expect(input.value).toBe('ABC');
+  });
+
+  it('目标已被删掉的事件也记下序号，之后写回带的是它', async () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    await settle();
+    sent.length = 0;
+    deliver({ t: 'ev', id: 'gone', type: 'input', detail: { value: 'x' }, seq: 42 });
+    input.value = '小明';
+    expect(ofType('p')).toEqual([expect.objectContaining({ value: '小明', seq: 42 })]);
   });
 
   it('el.onclick 和 click()', () => {

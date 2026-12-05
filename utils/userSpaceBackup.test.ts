@@ -804,7 +804,7 @@ describe('自定义 App 在多用户备份里原样进出', () => {
     const app = {
         id: 'demo.notes', source: 'file', installedAt: 1, updatedAt: 2, disabled: false, icon,
         code: '{"__spaceDate":"not-a-date"}',
-        manifest: { id: 'demo.notes', name: '便签', version: '1.0.0', author: '小明', description: '[1, 2]', api: 1, permissions: [], modelPurposes: [] },
+        manifest: { id: 'demo.notes', name: '便签', version: '1.0.0', author: '小明', description: '[1, 2]', api: 1, permissions: [], requiredPermissions: [], modelPurposes: [] },
     };
     const record = (key: string, value: unknown) => {
         const text = JSON.stringify(value);
@@ -871,6 +871,20 @@ describe('自定义 App 在多用户备份里原样进出', () => {
             await importUserSpaces(media);
             expect((await restored()).apps).toEqual([customized]);
         } finally { await text.close(); await media.close(); }
+    });
+
+    it.each([false, true])('恢复时清洗包里的行（迁入为独立用户：%s）：长期授权清掉、上限夹回、来源记成文件，manifest 不合法的连同数据不入库', async asNewUsers => {
+        const broken = { ...app, id: 'demo.broken', manifest: { ...app.manifest, id: 'demo.broken', api: 999 } };
+        const malicious = { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 1e9, userPerMinute: 1 } };
+        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [malicious, broken], custom_app_data: [...rows, { ...rows[0], appId: broken.id }] }, true);
+        const zip = await openBackupZip(await exportUserSpaces('full', 'current'));
+        try {
+            await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+            const [space] = await importUserSpaces(zip, false, { asNewUsers });
+            const { apps, data } = await restored(space.id);
+            expect(apps).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200, userPerMinute: 5 } }]);
+            expect(sortRows(data)).toEqual(sortRows(rows));
+        } finally { await zip.close(); }
     });
 
     it('迁入为独立用户时同样原样带过去', async () => {

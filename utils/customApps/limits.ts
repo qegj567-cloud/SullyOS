@@ -20,6 +20,9 @@ export const STORAGE_DEFAULT_QUOTA_BYTES = 20 * MB;
 /** 用户可调的范围。 */
 export const STORAGE_QUOTA_MIN_BYTES = 1 * MB;
 export const STORAGE_QUOTA_MAX_BYTES = 200 * MB;
+/** 配额夹到可调范围内；不是有限数字的用默认值。 */
+export const clampCustomAppQuota = (bytes: number): number =>
+  Math.round(Math.min(STORAGE_QUOTA_MAX_BYTES, Math.max(STORAGE_QUOTA_MIN_BYTES, Number.isFinite(bytes) ? bytes : STORAGE_DEFAULT_QUOTA_BYTES)));
 export const STORAGE_VALUE_MAX_BYTES = 4 * MB;
 export const STORAGE_KEY_MAX_LENGTH = 256;
 /** 写入频率：每个窗口内最多多少次写入，超了直接拒绝。 */
@@ -53,6 +56,10 @@ export const MODEL_AUTO_PER_DAY_DEFAULT = 25;
 /** 用户触发的不计入上面那个数，另有两道保险：防连点的频率上限，和一个正常使用碰不到的每日上限。两个都可以由用户调。 */
 export const MODEL_USER_PER_MINUTE_DEFAULT = 10;
 export const MODEL_USER_PER_DAY_DEFAULT = 150;
+/** 应用管理里三个次数上限可选的档位。恢复备份时超出首尾两档的值夹回这个范围。 */
+export const MODEL_AUTO_PER_DAY_STEPS = [0, 10, 25, 50, 100, 200];
+export const MODEL_USER_PER_DAY_STEPS = [50, 150, 300, 1000];
+export const MODEL_USER_PER_MINUTE_STEPS = [5, 10, 20, 30];
 /** 单次输入（system 加全部消息）的总字数上限。 */
 export const MODEL_INPUT_MAX_LENGTH = 30_000;
 /** 单次输出的 token 上限，App 可以要得更少。 */

@@ -3,7 +3,8 @@ import { isPlainBackupMessage, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
-import { DB, openSpaceDB } from './db';
+import { DB, customAppDataRange, openSpaceDB } from './db';
+import { sanitizeRestoredCustomApps } from './customApps/restoredApps';
 import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter, type NativeBackupFile, type NativeBackupFileTarget } from './backupArchiveWriter';
 import { forEachSnapshotPage, forEachStorePage, type StorePage } from './backupPageReader';
 import { memoryGraphStores, openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
@@ -845,6 +846,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     };
     for (const { space, db, collaboration, tables, remap } of prepared) {
         if (!mediaOnly) prepareUserSpaceRestore(space.id, true);
+        const droppedCustomAppIds = new Set<string>();
         for (const { store, table, collab, paths, plainOrderedGraph, orderedMessages } of tables) {
             if (mediaOnly && store === 'emoji_categories') { unit += paths.length; continue; } // 分类跟着本机已有的表情走
             const storage = collab ? collaboration : db, current = `${space.name} · ${store}`;
@@ -893,6 +895,12 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                     : await unpack(parsed);
                 if (remap && !isOpaqueStore(store)) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
+                // 包的行先过一遍清洗（utils/customApps/restoredApps.ts）；媒体包只补本机行的图标，不经过这里。
+                if (!mediaOnly && store === 'custom_apps') {
+                    const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+                    rows = apps;
+                    for (const id of droppedIds) droppedCustomAppIds.add(id);
+                }
                 timing.unpackMs += performance.now() - since; since = performance.now();
                 if (rows.length) {
                     if (mediaOnly && store === 'messages') {
@@ -911,6 +919,13 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             }
             if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, store === 'assets' ? LOCAL_ONLY_ASSETS : []));
         }
+        // 被丢掉的 App，它的数据也删掉；数据表在包里排在包之前，所以等整个空间写完再删。
+        if (droppedCustomAppIds.size) await retry(() => new Promise<void>((resolve, reject) => {
+            const tx = db.transaction('custom_app_data', 'readwrite');
+            for (const id of droppedCustomAppIds) tx.objectStore('custom_app_data').delete(customAppDataRange(id));
+            tx.oncomplete = () => resolve();
+            tx.onerror = tx.onabort = () => reject(tx.error || new Error('删除自定义 App 数据失败'));
+        }));
         if (!mediaOnly && rawSpaceStorage) {
             const view = createSpaceStorage(rawSpaceStorage, space.id);
             for (const key of Object.keys(readSpaceLocal(space.id))) if (!privateLocalExcluded(key)) view.removeItem(key);

@@ -227,6 +227,266 @@ describe('正常 App', () => {
   });
 });
 
+describe('表单控件在两边保持一致', () => {
+  const lastLog = (app: App) => app.side.filter((message) => message.t === 'log').at(-1)?.text;
+
+  it('App 挪动填过的输入框和勾过的勾选框，屏幕上的内容和 App 读到的都还在', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<div id="a"><input id="t"><input id="c" type="checkbox"></div><div id="b"></div>'
+        + '<button id="mv">挪</button><button id="rd">读</button>';
+      const t = document.getElementById('t');
+      const c = document.getElementById('c');
+      document.getElementById('mv').addEventListener('click', () => document.getElementById('b').append(t, c));
+      document.getElementById('rd').addEventListener('click', () => console.log(t.value + '|' + c.checked));
+    `);
+    await app.settle();
+    type(app, byId(app, 't') as HTMLInputElement, '小明');
+    byId(app, 'c').click();
+    await app.settle();
+    byId(app, 'mv').click();
+    await app.settle();
+    expect(byId(app, 't').parentElement?.id).toBe('b');
+    expect((byId(app, 't') as HTMLInputElement).value).toBe('小明');
+    expect((byId(app, 'c') as HTMLInputElement).checked).toBe(true);
+    byId(app, 'rd').click();
+    await app.settle();
+    expect(lastLog(app)).toBe('小明|true');
+  });
+
+  it('用户没动过的 textarea 和下拉框，App 读到的是屏幕上的初始值', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<textarea id="t">hello</textarea>'
+        + '<select id="s"><option value="a">A</option><option value="b" selected>B</option></select>'
+        + '<select id="s2"><option>甲</option><option>乙</option></select>';
+      const $ = (id) => document.getElementById(id);
+      console.log([$('t').value, $('s').value, $('s2').value].join('|'));
+    `);
+    await app.settle();
+    expect((byId(app, 't') as HTMLTextAreaElement).value).toBe('hello');
+    expect((byId(app, 's') as HTMLSelectElement).value).toBe('b');
+    expect(lastLog(app)).toBe('hello|b|甲');
+  });
+
+  it('单选框换了选项，之前选中的那个在 App 这边变成未选中', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<input type="radio" name="g" id="r1" checked><input type="radio" name="g" id="r2">'
+        + '<input type="radio" name="other" id="r3" checked><button id="rd">读</button><button id="back">换回</button>';
+      const $ = (id) => document.getElementById(id);
+      const read = () => console.log([$('r1').checked, $('r2').checked, $('r3').checked].join('|'));
+      $('rd').addEventListener('click', read);
+      $('back').addEventListener('click', () => { $('r1').checked = true; read(); });
+    `);
+    await app.settle();
+    byId(app, 'r2').click();
+    byId(app, 'rd').click();
+    await app.settle();
+    expect(lastLog(app)).toBe('false|true|true');
+    byId(app, 'back').click();
+    await app.settle();
+    expect(lastLog(app)).toBe('true|false|true');
+    expect((byId(app, 'r2') as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('下拉框里选中一项会挤掉其余项：App 改 option.selected、用户改选，两边读到的一致', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<select id="s"><option id="oa" value="a">A</option><option id="ob" value="b" selected>B</option></select>'
+        + '<button id="pick">选 A</button><button id="rd">读</button>';
+      const $ = (id) => document.getElementById(id);
+      const read = () => console.log([$('s').value, $('oa').selected, $('ob').selected].join('|'));
+      $('pick').addEventListener('click', () => { $('oa').selected = true; read(); });
+      $('rd').addEventListener('click', read);
+    `);
+    await app.settle();
+    byId(app, 'pick').click();
+    await app.settle();
+    expect(lastLog(app)).toBe('a|true|false');
+    expect((byId(app, 's') as HTMLSelectElement).value).toBe('a');
+
+    const select = byId(app, 's') as HTMLSelectElement;
+    select.value = 'b';
+    select.dispatchEvent(new app.window.Event('change', { bubbles: true }));
+    byId(app, 'rd').click();
+    await app.settle();
+    expect(lastLog(app)).toBe('b|false|true');
+  });
+
+  it('App 写 select.value 之后再改 option.selected，或写一个没有的值，两边读到的一致', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<select id="s"><option id="oa" value="a">A</option><option id="ob" value="b">B</option>'
+        + '<option id="oc" value="c">C</option></select><button id="b1">1</button><button id="b2">2</button><button id="b3">3</button>';
+      const $ = (id) => document.getElementById(id);
+      const read = () => console.log([$('s').value, $('oa').selected, $('ob').selected, $('oc').selected].join('|'));
+      $('b1').addEventListener('click', () => { $('s').value = 'c'; $('oa').selected = true; read(); });
+      $('b2').addEventListener('click', () => { $('s').value = 'b'; $('ob').selected = false; read(); });
+      $('b3').addEventListener('click', () => { $('s').value = 'zzz'; read(); });
+    `);
+    await app.settle();
+    const select = byId(app, 's') as HTMLSelectElement;
+    const screen = () => [select.value, ...Array.from(select.options, (option) => option.selected)].join('|');
+    for (const [button, expected] of [['b1', 'a|true|false|false'], ['b2', 'a|true|false|false'], ['b3', '|false|false|false']]) {
+      byId(app, button).click();
+      await app.settle();
+      expect(screen()).toBe(expected);
+      expect(lastLog(app)).toBe(expected);
+    }
+  });
+
+  it('App 增删 option 之后，下拉框的选中状态两边仍然一致', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<select id="s"><option id="oa" value="a">A</option><option id="ob" value="b">B</option></select>'
+        + '<button id="b1">1</button><button id="b2">2</button><button id="b3">3</button>';
+      const $ = (id) => document.getElementById(id);
+      const read = () => console.log([$('s').value, ...Array.from($('s').querySelectorAll('option'), (option) => option.selected)].join('|'));
+      $('b1').addEventListener('click', () => {
+        const added = document.createElement('option');
+        added.id = 'od'; added.value = 'd'; added.selected = true;
+        $('s').appendChild(added);
+        read();
+      });
+      $('b2').addEventListener('click', () => { $('od').remove(); read(); });
+      $('b3').addEventListener('click', () => { $('s').value = 'b'; $('ob').remove(); read(); });
+    `);
+    await app.settle();
+    const select = byId(app, 's') as HTMLSelectElement;
+    const screen = () => [select.value, ...Array.from(select.options, (option) => option.selected)].join('|');
+    select.value = 'b';
+    select.dispatchEvent(new app.window.Event('change', { bubbles: true }));
+    await app.settle();
+    for (const [button, expected] of [['b1', 'd|false|false|true'], ['b2', 'a|true|false'], ['b3', 'a|true']]) {
+      byId(app, button).click();
+      await app.settle();
+      expect(screen()).toBe(expected);
+      expect(lastLog(app)).toBe(expected);
+    }
+  });
+
+  it('innerHTML 里没写结束标签的 option、li、p 按网页的规矩自动结束', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<select id="s"><option value="a">A<option value="b" selected>B</select>'
+        + '<ul id="l"><li>1<li>2</li><li>3</ul><div id="d"><p>x<p>y</div>';
+      console.log(document.getElementById('s').value);
+    `);
+    await app.settle();
+    expect(lastLog(app)).toBe('b');
+    expect((byId(app, 's') as HTMLSelectElement).value).toBe('b');
+    expect(byId(app, 's').children).toHaveLength(2);
+    expect(Array.from(byId(app, 'l').children, (li) => li.textContent)).toEqual(['1', '2', '3']);
+    expect(byId(app, 'd').innerHTML).toBe('<p>x</p><p>y</p>');
+  });
+
+  it('没写 value 的勾选框读到 on；option 的文字去掉多余空白；第一项禁用时下拉框取第一个能选的', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<input id="c" type="checkbox"><input id="r" type="radio">'
+        + '<select id="s"><option>  小明 \\n 你好 </option></select>'
+        + '<select id="s2"><option disabled>请选</option><option>甲</option></select>'
+        + '<select id="s3"><optgroup label="g" disabled><option>丙</option></optgroup><option>丁</option></select>';
+      const $ = (id) => document.getElementById(id);
+      console.log([$('c').value, $('r').value, $('s').value, $('s2').value, $('s3').value].join('|'));
+    `);
+    await app.settle();
+    const screen = (id: string) => (byId(app, id) as HTMLInputElement).value;
+    expect(lastLog(app)).toBe(['c', 'r', 's', 's2', 's3'].map(screen).join('|'));
+    expect(lastLog(app)).toBe('on|on|小明 你好|甲|丁');
+  });
+
+  it('document.onclick = fn 能收到点击', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<button id="go">点</button><p id="out"></p>';
+      document.onclick = (e) => { document.getElementById('out').textContent = e.target.id; };
+    `);
+    await app.settle();
+    byId(app, 'go').click();
+    await app.settle();
+    expect(byId(app, 'out').textContent).toBe('go');
+  });
+
+  it('App 在异步回调里挪走输入框，用户同时在旧位置打的字不会从屏幕上丢掉', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<div id="a"><input id="t"></div><div id="b"></div><button id="go">挪</button><button id="rd">读</button>';
+      const t = document.getElementById('t');
+      document.getElementById('go').addEventListener('click', () => {
+        sully.storage.get('k').then(() => document.getElementById('b').append(t));
+      });
+      document.getElementById('rd').addEventListener('click', () => console.log(t.value));
+    `);
+    await app.settle();
+    byId(app, 'go').click();
+    await app.settle();
+    const call = app.side.find((message) => message.t === 'call')!;
+    // 回复先到 Worker、App 挪走输入框；用户在旧的那个框里打的字随后才到。
+    app.reply({ t: 'ret', n: call.n, ok: true, value: null });
+    type(app, byId(app, 't') as HTMLInputElement, '小明');
+    await app.settle();
+    expect(byId(app, 't').parentElement?.id).toBe('b');
+    expect((byId(app, 't') as HTMLInputElement).value).toBe('小明');
+    byId(app, 'rd').click();
+    await app.settle();
+    expect(lastLog(app)).toBe('小明');
+  });
+
+  it('按网页习惯写的 App：等 DOMContentLoaded 再画界面、在 document 上委托点击、等 window 的 load', async () => {
+    const app = launch(`
+      const log = [];
+      log.push('state:' + document.readyState);
+      document.addEventListener('DOMContentLoaded', () => {
+        log.push('ready:' + document.readyState);
+        document.body.innerHTML = '<button id="go">点</button><p id="out"></p>';
+      });
+      document.addEventListener('click', (e) => {
+        if (e.target.id === 'go') document.getElementById('out').textContent = '点到了';
+      });
+      window.addEventListener('load', () => log.push('load:' + document.readyState));
+      window.onload = () => console.log(log.concat('onload').join('|'));
+    `);
+    await app.settle();
+    expect(lastLog(app)).toBe('state:loading|ready:interactive|load:complete|onload');
+    byId(app, 'go').click();
+    await app.settle();
+    expect(byId(app, 'out').textContent).toBe('点到了');
+  });
+
+  it('用户刚往一个已被 App 删掉的框里打字，之后 App 写别的框不会被当成过期回声', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<input id="a"><input id="b"><button id="go">删</button>';
+      document.getElementById('go').addEventListener('click', () => {
+        document.getElementById('a').remove();
+        sully.storage.get('k').then((value) => { document.getElementById('b').value = value; });
+      });
+    `);
+    await app.settle();
+    byId(app, 'go').click();
+    type(app, byId(app, 'a') as HTMLInputElement, 'x');
+    await app.settle();
+    const call = app.side.find((message) => message.t === 'call')!;
+    app.reply({ t: 'ret', n: call.n, ok: true, value: '小明' });
+    await app.settle();
+    expect((byId(app, 'b') as HTMLInputElement).value).toBe('小明');
+  });
+
+  it('用户在 A 框打字的同时 App 写 B 框和进度条，写入不会被丢', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<input id="a"><input id="b"><progress id="pg" max="10"></progress><button id="go">取</button>';
+      document.getElementById('go').addEventListener('click', () => {
+        sully.storage.get('k').then((value) => {
+          document.getElementById('b').value = value;
+          document.getElementById('pg').value = '7';
+        });
+      });
+    `);
+    await app.settle();
+    byId(app, 'go').click();
+    await app.settle();
+    const call = app.side.find((message) => message.t === 'call')!;
+    // 回复先到 Worker，用户在 A 框的输入随后才到，App 写 B 框时带的还是点按那次的序号。
+    app.reply({ t: 'ret', n: call.n, ok: true, value: '小明' });
+    type(app, byId(app, 'a') as HTMLInputElement, 'x');
+    await app.settle();
+    expect((byId(app, 'b') as HTMLInputElement).value).toBe('小明');
+    expect((byId(app, 'pg') as HTMLProgressElement).value).toBe(7);
+    expect((byId(app, 'a') as HTMLInputElement).value).toBe('x');
+  });
+});
+
 // ---- 独立体检：这份判断故意不 import 渲染器的名单，名单被误改时这里还能拦住 ----
 const BANNED_TAGS = new Set(
   'link meta script iframe frame object embed base form audio video source track canvas template image use foreignObject'.split(' '),

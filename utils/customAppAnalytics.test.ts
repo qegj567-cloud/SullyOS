@@ -135,12 +135,14 @@ describe('自定义 App 统计', () => {
         usage.track({ type: 'model-blocked', code: 'busy' });
         usage.track({ type: 'model-blocked', code: 'not_user_triggered' });
         usage.track({ type: 'model-blocked', code: 'denied' });
+        usage.track({ type: 'model-blocked', code: 'no_api' });
         createCustomAppUsageTracker().track({ type: 'model-blocked', code: 'limit_reached' });
         expect(trackEvent.mock.calls).toEqual([
             ['自定义 App 调模型被拦', { 原因: 'limit_reached' }],
             ['自定义 App 调模型被拦', { 原因: 'busy' }],
             ['自定义 App 调模型被拦', { 原因: 'not_user_triggered' }],
             ['自定义 App 调模型被拦', { 原因: 'denied' }],
+            ['自定义 App 调模型被拦', { 原因: 'no_api' }],
             ['自定义 App 调模型被拦', { 原因: 'limit_reached' }],
         ]);
     });

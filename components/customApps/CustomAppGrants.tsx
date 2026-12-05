@@ -6,15 +6,14 @@ import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { setCustomAppGrants, setCustomAppModelLimits, type CustomAppSummary } from '../../utils/customApps/installed';
 import { grantedCharacterIds, revokeCustomAppCharacter, stepsWithCurrent } from '../../utils/customApps/grantEdits';
 import { getCustomAppModelUsage } from '../../utils/customApps/modelUsage';
-import { MODEL_AUTO_PER_DAY_DEFAULT, MODEL_USER_PER_DAY_DEFAULT, MODEL_USER_PER_MINUTE_DEFAULT } from '../../utils/customApps/limits';
+import {
+  MODEL_AUTO_PER_DAY_DEFAULT, MODEL_AUTO_PER_DAY_STEPS, MODEL_USER_PER_DAY_DEFAULT, MODEL_USER_PER_DAY_STEPS, MODEL_USER_PER_MINUTE_DEFAULT, MODEL_USER_PER_MINUTE_STEPS,
+} from '../../utils/customApps/limits';
 import type { CustomAppGrants as Grants, CustomAppModelLimits } from '../../utils/customApps/types';
 import Switch from '../os/Switch';
 import SettingsSelect from '../settings/SettingsSelect';
 import { CharacterAvatar } from './CustomAppPromptLayer';
 
-const AUTO_STEPS = [0, 10, 25, 50, 100, 200];
-const USER_STEPS = [50, 150, 300, 1000];
-const RATE_STEPS = [5, 10, 20, 30];
 const READ_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall'] as const;
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
@@ -117,9 +116,9 @@ const ModelCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
         </div>
         {!askEachTime && <p className="mt-1 text-xs text-amber-600">它调模型不会再问你，会直接消耗你的 API 额度</p>}
       </div>
-      {limitRow('自动每天最多', used.auto, autoPerDay, AUTO_STEPS, 'autoPerDay')}
-      {limitRow('手动每天最多', used.user, userPerDay, USER_STEPS, 'userPerDay')}
-      {limitRow('手动每分钟最多', null, userPerMinute, RATE_STEPS, 'userPerMinute')}
+      {limitRow('自动每天最多', used.auto, autoPerDay, MODEL_AUTO_PER_DAY_STEPS, 'autoPerDay')}
+      {limitRow('手动每天最多', used.user, userPerDay, MODEL_USER_PER_DAY_STEPS, 'userPerDay')}
+      {limitRow('手动每分钟最多', null, userPerMinute, MODEL_USER_PER_MINUTE_STEPS, 'userPerMinute')}
     </section>
   );
 };
