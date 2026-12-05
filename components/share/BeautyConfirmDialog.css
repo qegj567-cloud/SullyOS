@@ -5,3 +5,6 @@
 
 /* 卡片版：<dialog> 只当透明的顶层容器，竖向 flex 让卡片在矮屏上收缩、正文内滚 */
 .beauty-confirm-card{border:0;padding:0;margin:auto;background:transparent;width:min(24rem,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);overflow:visible}.beauty-confirm-card[open]{display:flex;flex-direction:column}.beauty-confirm-card .beauty-confirm-body>*+*{margin-top:6px}.beauty-confirm-card input{color:#1e293b;background:#fff}
+
+/* 卡片自带的 max-h-full 是给定高遮罩用的；<dialog> 高度随内容，WebKit 会把这个百分比算成 0，整张卡片塌没、只剩灰色背景。限高交给 <dialog>，卡片在竖向 flex 里照样收缩、正文内滚 */
+.beauty-confirm-card[open]>*{max-height:none}
