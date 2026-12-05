@@ -15,6 +15,8 @@
 | 启动只读桌面外观用到的资源：壁纸、锁屏壁纸、自定义字体、图标、小组件、外观预设、桌面装饰 | `DB.getStartupAssets`（`utils/db.ts`），调用点在 `context/OSContext.tsx` 的设置装载段 | assets 表里还有语音、语音合成缓存、歌曲缓存等大块数据。启动逻辑要读新的键时，先在 `getStartupAssets` 的键名或前缀清单里登记，否则读不到。`utils/db.startupAssets.test.ts` 钉住每一类都读得到、语音缓存读不出来 |
 | 记忆向量的开机扫描在完整扫完一轮后 7 天内不重复 | `MemoryVectorDB.scanAndMigrateLegacyIfNeeded`（`utils/memoryPalace/db.ts`） | 记录按用户空间各一份，存在 localStorage，属于设备状态不进备份。恢复或导入开始写库时调 `invalidateVectorCompactScan()`，所有空间的记录一并作废；扫描中途失败或撞上恢复不留记录。「优化资源存储」的手动扫描不看这条记录。不要把「本轮迁移了 0 条」当成「没有旧格式数据」去跳过更多 |
 
+桌面空闲预热会等到解锁、开机引导和版本公告关闭。Android 安装包里的 App 代码已在本机，按下图标时才预取，启动时不会逐个加载未打开的 App。版本公告的遮罩使用半透明纯色。
+
 ## 常驻开销
 
 角色日程读取通过 `tasks` 与 `anniversaries` 上的 `appointmentCharId` 索引取本角色已确认的约定。普通私人事项与待确认提议没有索引项。保存约定在这两张表的同一读写事务中复核时间冲突。

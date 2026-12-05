@@ -3,7 +3,7 @@ import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {describe, it, expect, vi} from 'vitest';
 import {DB} from './db';
-import {saveLibraryDecoration, writeDecorationOrigin} from './decorationLibrary';
+import {readLibraryDecorations, saveLibraryDecoration, writeDecorationOrigin} from './decorationLibrary';
 import {replaceWorkshopCss} from './decorationWorkshop';
 import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
 
@@ -174,6 +174,17 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
             expect(Object.keys(savedSlots)).toEqual(expect.arrayContaining(['css:avatar:ai', 'css:avatar:user']));
             expect(savedSlots['css:avatar:ai']).not.toBe(savedSlots['css:avatar:user']);
 
+            // Deleting a claimed frame only removes the collection item after explicit confirmation.
+            const frameActions = () => host.querySelector('[aria-label="我的头像框的操作"]')!;
+            const clickAction = async (label: string) => {
+                const button = Array.from(frameActions().querySelectorAll('button')).find(b => b.textContent === label);
+                expect(button).toBeTruthy();
+                await act(async () => button!.click());
+            };
+            await clickAction('删除');
+            await clickAction('取消');
+            expect((await readLibraryDecorations()).some(p => p._libraryId === idUser)).toBe(true);
+
             // Re-render with both frames active: both cards show "使用中", and opening "我的搭配" still locks remix because role frame forbids remix
             await act(async () => root.render(React.createElement(OSPreviewProvider, {value: makeOs()}, React.createElement(BeautyShareChannel, {
                 presets: [],
@@ -190,9 +201,9 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
 
             // Close draft, restore default for avatar category, and confirm "我的搭配" is no longer deadlocked by stale applied lock
             await act(async () => (Array.from(document.querySelectorAll('.decoration-draft header button')).find(b => b.textContent?.includes('返回')) as HTMLButtonElement).click());
-            await act(async () => (Array.from(document.querySelectorAll('.wardrobe-file-actions button')).find(b => b.textContent === '恢复默认') as HTMLButtonElement).click());
-            await waitForUi(() => !!document.body.querySelector('.beauty-confirm-dialog'));
-            await act(async () => (Array.from(document.body.querySelectorAll('.beauty-confirm-dialog button')).find(b => b.textContent === '确认恢复') as HTMLButtonElement).click());
+            await act(async () => (Array.from(document.querySelectorAll('.wardrobe-file-actions button')).find(b => b.textContent === '摘下头像框') as HTMLButtonElement).click());
+            await waitForUi(() => !!host.querySelector('[aria-label="确认摘下"]'));
+            await act(async () => (Array.from(host.querySelectorAll('[aria-label="确认摘下"] button')).find(b => b.textContent === '确认摘下') as HTMLButtonElement).click());
             await waitForUi(() => !currentChar.chromeCustomCss.includes('hurt.png'));
             await act(async () => root.render(React.createElement(OSPreviewProvider, {value: makeOs()}, React.createElement(BeautyShareChannel, {
                 presets: [],
@@ -205,6 +216,13 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
             await act(async () => (document.querySelector('[aria-label="我 · 当前搭配"]') as HTMLButtonElement).click());
             await waitForUi(() => !!document.querySelector('.decoration-draft'));
             expect(document.body.textContent).not.toContain('当前搭配包含禁止二改的作品');
+
+            await act(async () => (Array.from(document.querySelectorAll('.decoration-draft header button')).find(b => b.textContent?.includes('返回')) as HTMLButtonElement).click());
+            await clickAction('删除');
+            await clickAction('确认删除');
+            await waitForUi(() => !host.querySelector('[aria-label="我的头像框的操作"]'));
+            expect((await readLibraryDecorations()).some(p => p._libraryId === idUser)).toBe(false);
+            expect((await readLibraryDecorations()).some(p => p._libraryId === idRole)).toBe(true);
 
             // Mixed CSS frame on role + legacy bubble avatarDecoration on user renders dual-avatar preview
             const mixedThumb = renderChatDecorationSample({
