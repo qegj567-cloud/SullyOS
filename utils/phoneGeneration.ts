@@ -33,6 +33,7 @@ export function mergePhoneGeneration(current: CharacterProfile['phoneState'], ge
         }
         // A handwritten note is never replaced by generated text.
         if (latest.note) merged.note = latest.note;
+        if (latest.identityManual) merged.identity = latest.identity;
         contacts[index] = merged;
     }
     const ids = new Set((current?.records || []).map(record => record.id));

@@ -3651,7 +3651,12 @@ const UserVRPanel: React.FC<{
 };
 
 // ============ 接入设置 ============
-const INTERVAL_OPTIONS = [60, 120, 180, 360, 720];
+const INTERVAL_OPTIONS = [60, 120, 180, 360, 720, 1440, 4320];
+
+function formatActivityInterval(minutes: number): string {
+    if (minutes === 4320) return '3 天';
+    return minutes >= 60 ? `${formatHours(minutes)} 小时` : `${minutes} 分钟`;
+}
 
 const SettingsView: React.FC<{
     characters: CharacterProfile[];
@@ -3748,7 +3753,7 @@ const SettingsView: React.FC<{
                                 <div className="text-[13px] font-bold truncate">{char.name}</div>
                                 {enabled ? (
                                     <div className="text-[10px] text-indigo-300/60">
-                                        {automatic ? `每 ${interval >= 60 ? `${formatHours(interval)} 小时` : `${interval} 分`}自动活动一次` : '仅手动活动 · 等你邀请'}
+                                        {automatic ? `每 ${formatActivityInterval(interval)}自动活动一次` : '仅手动活动 · 等你邀请'}
                                         {st?.sarModule && <span className="text-emerald-200/70"> · {st.sarModule.moduleTitle} {st.sarModule.phase === 'active' ? `${st.sarModule.remainingTurns}/${st.sarModule.totalTurns}` : `稳定 ${st.sarModule.afterglowTurns}/3`}</span>}
                                         {/* 后台失败本来一点声响都没有，攒到熔断前先让用户看见 */}
                                         {automatic && failStreak > 0 && <span className="text-amber-300/80"> · 已连续 {failStreak} 次没调通</span>}
@@ -3774,9 +3779,9 @@ const SettingsView: React.FC<{
                                 </div>
                                 {automatic && <div className="flex flex-wrap gap-1.5 mt-2.5" aria-label="自动活动间隔">
                                     {INTERVAL_OPTIONS.map(opt => (
-                                        <button key={opt} onClick={() => setInterval(char, opt)}
+                                        <button key={opt} aria-pressed={interval === opt} onClick={() => setInterval(char, opt)}
                                             className={`text-[10.5px] rounded-full px-2.5 py-1 font-semibold ${interval === opt ? 'bg-indigo-400 text-white' : 'bg-white/10 text-indigo-200/70'}`}>
-                                            {opt >= 60 ? `${formatHours(opt)}h` : `${opt}min`}
+                                            {formatActivityInterval(opt)}
                                         </button>
                                     ))}
                                 </div>}

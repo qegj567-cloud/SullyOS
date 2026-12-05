@@ -17,6 +17,11 @@ export function trackBeauty(action: string, category: unknown) {
   trackEvent(events[action as keyof typeof events], {分类: categories[category as keyof typeof categories]});
 }
 
+export function trackWhiteboxSave(stage: 'start' | 'validation' | 'write') {
+  if (stage === 'start') trackEvent('尝试保存白框预设');
+  if (stage === 'validation') trackEvent('白框预设保存失败', {阶段: '检查草稿'});
+  if (stage === 'write') trackEvent('白框预设保存失败', {阶段: '写入收藏'});
+}
 export function trackBeautyInbox(action: 'open' | 'success' | 'failure') {
   if (action === 'open') trackEvent('打开美化作者收件箱');
   if (action === 'success' || action === 'failure') {

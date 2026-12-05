@@ -193,6 +193,9 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
             <div ref={dialogContent} className="space-y-3">
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => fileInput.current?.click()}>{busy ? '正在上传…' : '从本地选择'}</button>
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => setUrlMode(true)}>使用图片链接</button>
+                {target?.kind === 'background' && char.dateBackground && <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={async () => {
+                    if (await requestConfirm({ title: '恢复默认背景？', message: '将移除当前角色的见面场景背景。', confirmText: '恢复默认' })) saveImage(target, '');
+                }}>恢复默认背景</button>}
                 {urlMode && <div className="space-y-3"><input type="url" aria-label="图片链接" value={url} onChange={event => { setUrl(event.target.value); setError(''); }} placeholder="https://…" className={field} /><button type="button" className="w-full min-h-11 rounded-xl bg-primary text-white text-sm" disabled={busy || !url.trim()} onClick={saveUrl}>保存图片</button></div>}
                 {error && <p role="alert" className="text-xs leading-relaxed text-red-600">{error}</p>}
             </div>

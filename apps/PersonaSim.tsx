@@ -12,7 +12,6 @@ import { buildMemoryText, canResumePersonaSim, getPersonaSimBeatIndex, hasComple
 import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
 import type { PersonaSimCloudContext } from '../utils/cloudGen/landers/personaSim';
 import { trackEvent } from '../utils/analytics';
-import { useBlobRefUrl } from '../utils/blobRef';
 import {
     CaretLeft, Play, Pause, FastForward, Lock, MagnifyingGlass, MusicNotes,
     BellRinging, ImageSquare, NotePencil, Globe, CloudSun, ArrowClockwise,
@@ -350,7 +349,6 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
         }
     };
 
-    const wallpaper = targetChar.dateBackground;
     const unfinishedLog = targetChar.phoneState?.simLogs?.find(canResumePersonaSim);
 
     // ========================================================
@@ -358,7 +356,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     // ========================================================
     if (phase === 'idle' && (sim.status === 'idle' || sim.status === 'error')) {
         return (
-            <Shell wallpaper={wallpaper}>
+            <Shell>
                 <TopBar onBack={onExit} right={
                     <button onClick={() => { openLifeLog(); trackEvent('打开生活记录'); }} className="flex items-center gap-1 text-[11px] text-white/60 active:scale-95 transition">
                         <ClockCounterClockwise size={15} /> 生活记录
@@ -501,7 +499,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     if (phase === 'idle') {
         const t = sim.status === 'loading' ? sim.theme : theme;
         return (
-            <Shell wallpaper={wallpaper}>
+            <Shell>
                 <TopBar onBack={onExit} />
                 <div className="flex-1 flex flex-col items-center justify-center gap-5 px-10 text-center">
                     <div className="relative">
@@ -523,7 +521,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     // ========================================================
     if (phase === 'end') {
         return (
-            <Shell wallpaper={wallpaper}>
+            <Shell>
                 <div className="flex-1 flex flex-col items-center justify-center px-8 text-center animate-fade-in">
                     <Lock size={26} weight="light" className="text-white/30 mb-5" />
                     <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3">演出结束</div>
@@ -573,7 +571,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     //  RENDER: PLAY
     // ========================================================
     return (
-        <Shell wallpaper={wallpaper}>
+        <Shell>
             {/* phone status time */}
             <div className="h-8 flex justify-between items-center px-6 pt-2 text-white/55 text-[11px] z-30 relative shrink-0" style={{ marginTop: 'var(--chrome-top)' }}>
                 <span className="font-semibold tabular-nums">{beat?.time || ''}</span>
@@ -991,14 +989,10 @@ const AppView: React.FC<{ app: NonNullable<Beat['app']>; char: CharacterProfile 
 // ============================================================
 //  SHARED CHROME
 // ============================================================
-const Shell: React.FC<{ children: React.ReactNode; wallpaper?: string }> = ({ children, wallpaper }) => {
-    // 传进来的是角色见面背景的原始字段值（blobref 令牌 / 旧 data: / 外链），
-    // 令牌喂不了 CSS url()，在这儿解析一次；非令牌值原样透传。
-    const wallpaperUrl = useBlobRefUrl(wallpaper);
+const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     return (
     <div className="absolute inset-0 z-[80] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: '#07080c' }}>
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(130% 80% at 50% 0%, #1a1726 0%, #0a0b12 60%, #07080c 100%)' }} />
-        {wallpaperUrl && <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: `url("${wallpaperUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' }} />}
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'linear-gradient(to bottom, rgba(7,8,12,0.4), rgba(7,8,12,0.2) 40%, rgba(7,8,12,0.9))' }} />
         <div className="relative z-10 flex flex-col flex-1 min-h-0">{children}</div>
     </div>
@@ -1061,7 +1055,7 @@ export const LifeLog: React.FC<{
         } catch (e) { console.error(e); addToast('发送失败，请重试', 'error'); }
     };
     return (
-        <Shell wallpaper={targetChar.dateBackground}>
+        <Shell>
             <TopBar onBack={onBack} title="生活记录" />
             <div className="px-6 pb-3 shrink-0">
                 <p className="text-[11px] text-white/40 leading-relaxed">那些你以 TA 的身份活过的片段。TA 不会记得，但你会。</p>

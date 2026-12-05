@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {trackEvent} from './analytics';
-import {trackBeauty, trackBeautyInbox, trackBeautyWithdraw} from './beautyAnalytics';
+import {trackBeauty, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw} from './beautyAnalytics';
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
 it('emits fixed enums and drops private or unknown values',()=>{
  vi.mocked(trackEvent).mockClear();trackBeauty('apply','bubbles');trackBeauty('submit','revision');
@@ -29,4 +29,13 @@ it('withdrawal telemetry only accepts fixed outcomes, never IDs or error text',(
  trackBeautyWithdraw('success');trackBeautyWithdraw('failure');
  for(const value of ['S-123456789ABC','A-PRIVATE','network error','__proto__'])trackBeautyWithdraw(value as never);
  expect(vi.mocked(trackEvent).mock.calls).toEqual([['撤回美化审核',{结果:'成功'}],['撤回美化审核',{结果:'失败'}]]);
+});
+
+it('counts only whitebox save attempts and fixed failure stages', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackWhiteboxSave('start'); trackWhiteboxSave('validation'); trackWhiteboxSave('write');
+  trackWhiteboxSave('PRIVATE CSS' as never);
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([
+    ['尝试保存白框预设'], ['白框预设保存失败', {阶段: '检查草稿'}], ['白框预设保存失败', {阶段: '写入收藏'}],
+  ]);
 });

@@ -690,7 +690,8 @@ const DateSession: React.FC<DateSessionProps> = ({
         const legacyKey = inferSpriteKey(state.currentSprite, state.activeSkinSetId) || inferSpriteKey(state.currentSprite);
         if (legacyKey) return resolveSpriteByKey(legacyKey, state.activeSkinSetId);
         const fallback = resolveSpriteByKey(undefined, state.activeSkinSetId);
-        return { key: fallback.key, src: state.currentSprite || fallback.src };
+        if (!state.currentSprite || state.currentSprite === char.avatar) return fallback;
+        return { key: '', src: state.currentSprite };
     };
 
     const visibleSessionMessages = historyMessages;
@@ -700,7 +701,7 @@ const DateSession: React.FC<DateSessionProps> = ({
         if (initialState) {
             // Resume: 新快照只保存 sprite key，不再复制 base64；旧快照的 bg/currentSprite 仍兼容读取一次。
             const restoredSprite = resolveSpriteFromState(initialState);
-            setBgImage(char.dateBackground || initialState.bgImage || '');
+            setBgImage(char.dateBackground ?? initialState.bgImage ?? '');
             setCurrentSprite(restoredSprite.src);
             setCurrentSpriteKey(restoredSprite.key);
             setCurrentText(initialState.currentText || '');
@@ -736,7 +737,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     // Sprite & Config Sync (If user goes to settings and comes back, this helps)
     useEffect(() => {
         if (char.spriteConfig) setSpriteConfig(char.spriteConfig);
-        if (char.dateBackground || !initialState?.bgImage) setBgImage(char.dateBackground || '');
+        setBgImage(char.dateBackground ?? initialState?.bgImage ?? '');
         if (currentSpriteKey) {
             const resolved = resolveSpriteByKey(currentSpriteKey);
             if (resolved.src) setCurrentSprite(resolved.src);
@@ -1319,7 +1320,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                 <>
                     <div className="absolute inset-x-0 bottom-0 h-[90%] flex items-end justify-center pointer-events-none z-10 overflow-hidden">
                         {/* 没有立绘时回落到的是方形头像，按立绘铺满半屏会变成一张巨大的头像图；改成对话框上方的圆形头像 */}
-                        {spriteIsAvatarFallback ? (
+                        {spriteIsAvatarFallback ? (!bgImage &&
                             <TokenImg value={currentSprite} alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]" />
                         ) : currentSprite && <TokenImg value={currentSprite} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}
                     </div>
