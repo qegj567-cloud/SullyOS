@@ -1112,6 +1112,8 @@ const Settings: React.FC = () => {
    * 主密钥能解开你那台机器上所有的密文。换设备恢复自己的备份才需要它。
    */
   const [exportBackendConnection, setExportBackendConnection] = useState(() => readBackupPreferences().includeBackendConnection);
+  /** 文件导出带不带 API 密钥；默认带，个人云备份始终带。登记的字段见 utils/backupSecrets.ts。 */
+  const [exportApiKeys, setExportApiKeys] = useState(() => readBackupPreferences().includeApiKeys);
 
   // 模型选择 Modal 的过滤 + 公共前缀（memo 掉，避免每次 Settings 重渲染都重算）
   const visionModelPickerView = useMemo(
@@ -1711,23 +1713,30 @@ const Settings: React.FC = () => {
   };
 
   const handleExport = async (mode: 'text_only' | 'media_only' | 'full') => {
-      trackEvent('导出本地备份', { scope: mode });
+      const includesSettings = mode !== 'media_only';
+      // 媒体包不含设置，带不带密钥无从谈起，不报这一项。
+      trackEvent('导出本地备份', { scope: mode, ...(includesSettings ? { API密钥: exportApiKeys ? '带' : '不带' } : {}) });
       try {
-          // 二次确认：整包备份（full / text_only）本就包含你的 API 密钥等设置——这是预期行为，
+          // 二次确认：整包备份（full / text_only）默认包含 API 密钥等设置——这是预期行为，
           // 但绝不能发给别人。media_only 只有媒体、不含密钥，视为可分享。
-          const includesSettings = mode !== 'media_only';
+          const includesKeys = includesSettings && exportApiKeys;
           const includesBackend = includesSettings && exportBackendConnection;
-          const msg = includesBackend
+          const msg = includesKeys && includesBackend
               ? '该导出数据包含了明文密钥，以及主动消息 2.0 的后端连接（Worker 地址与主密钥）。拿到这个文件的人可以连上你那台 Worker，请不要发送给任何人'
-              : includesSettings
+              : includesKeys
               ? '该导出数据包含了明文密钥，请不要发送给任何人'
+              : includesBackend
+              ? '该导出数据包含主动消息 2.0 的后端连接（Worker 地址与主密钥）。拿到这个文件的人可以连上你那台 Worker，请不要发送给任何人'
+              : includesSettings
+              ? '该导出数据不含 API 密钥，但包含聊天记录等个人数据'
               : '该导出内容安全，可以用于分享';
+          const warn = includesKeys || includesBackend;
           const ok = await requestConfirm({
-              title: includesSettings ? '导出前安全提醒' : '确认导出媒体包',
+              title: warn ? '导出前安全提醒' : includesSettings ? '确认导出' : '确认导出媒体包',
               message: msg,
               confirmText: '继续导出',
               cancelText: '取消',
-              variant: includesSettings ? 'warning' : 'info',
+              variant: warn ? 'warning' : 'info',
           });
           if (!ok) {
               trackEvent('取消导出前的密钥确认', { mode });
@@ -2536,6 +2545,11 @@ const Settings: React.FC = () => {
             {listUserSpaces().length > 1 && <fieldset className="mb-4 p-3 bg-white border border-slate-200 rounded-xl"><legend className="text-xs font-bold">先选择导出范围</legend><div role="radiogroup" aria-label="导出范围" className="mt-2 flex bg-slate-50 border border-slate-200 rounded-xl p-1 gap-1">{(['current', 'all'] as const).map(scope => <button key={scope} type="button" role="radio" aria-checked={exportUserScope === scope} onClick={() => setExportUserScope(scope)} className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${exportUserScope === scope ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}>{scope === 'current' ? '当前用户' : '所有用户'}</button>)}</div><p className="text-xs text-slate-400 mt-2">再选择下面的导出样式。共享素材只打包一次。</p></fieldset>}
             <BackupMissingAssetsNotice items={exportMissingAssets} />
 
+            <div className="mb-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                <span className="min-w-0 flex-1 text-[11px] font-bold leading-relaxed text-slate-600">导出文件包含 API 密钥</span>
+                <Switch size="sm" aria-label="导出文件包含 API 密钥" checked={exportApiKeys}
+                    onChange={next => setExportApiKeys(updateBackupPreferences({ includeApiKeys: next }).includeApiKeys)} />
+            </div>
             <div className="mb-3 flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
                 <span className="min-w-0 flex-1 text-[11px] leading-relaxed text-slate-600">
                     <span className="font-bold">导出文件包含主动消息 2.0 的后端连接</span>

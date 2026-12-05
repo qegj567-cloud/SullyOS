@@ -17,13 +17,6 @@ import {
     selectExpiredAutoBackups, writeAutoBackupState, type AutoBackupResult,
 } from './autoBackupState';
 
-/**
- * 自动备份带不带主动消息 2.0 的后端连接（后台地址、密钥、原用户身份）。
- * 和个人云备份一样带上：这份文件是给这台设备出事时自己恢复用的，不带的话恢复后连不上原来的后台。
- * 想改成不带，把这里改成 false。
- */
-export const AUTO_BACKUP_INCLUDE_BACKEND_CONNECTION = true;
-
 interface AutoBackupNativePlugin {
     /** 系统给「重要数据」留的可用空间（字节）。 */
     freeSpace(): Promise<{ bytes: number }>;

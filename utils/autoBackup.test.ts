@@ -8,6 +8,11 @@ const native = vi.hoisted(() => ({
     events: [] as Array<{ name: string; data?: Record<string, unknown> }>,
     backupDone: 0,
 }));
+const exportCalls = vi.hoisted(() => [] as Array<[string, Record<string, unknown>]>);
+// useAutoBackupExport 只从 OSContext 拿 exportSystem，这里换成记录参数的假实现。
+vi.mock('../context/OSContext', () => ({
+    useOS: () => ({ exportSystem: async (mode: string, options: Record<string, unknown>) => { exportCalls.push([mode, options]); return { path: 'x', size: 1 }; } }),
+}));
 vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
 vi.mock('./analytics', () => ({ trackEvent: (name: string, data?: Record<string, unknown>) => native.events.push({ name, data }) }));
 vi.mock('./backupReminder', () => ({ markBackupDone: () => { native.backupDone++; } }));
@@ -31,6 +36,9 @@ vi.mock('@capacitor/filesystem', () => ({
     },
 }));
 
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+import { useAutoBackupExport } from '../hooks/useAutoBackup';
 import { isAutoBackupRunning, listAutoBackupFiles, runAutoBackup, settleInterruptedAutoBackup, type ExportToNativeFile } from './autoBackup';
 import { AUTO_BACKUP_KEY, readAutoBackupState, writeAutoBackupState } from './autoBackupState';
 import { withSharedAssetLock } from './sharedAssetLock';
@@ -138,4 +146,17 @@ describe('跑一次自动备份', () => {
         expect(readAutoBackupState()).toMatchObject({ lastResult: '中断', runningSince: undefined });
         expect(native.events).toEqual([{ name: '自动备份', data: { 结果: '中断', 触发: '上次没跑完' } }]);
     });
+});
+
+it('带不带后端连接和 API 密钥不在自动备份里写死，交给 exportSystem 按用户的两个开关', async () => {
+    let exportToFile: ExportToNativeFile | undefined;
+    const Probe = () => { exportToFile = useAutoBackupExport(); return null; };
+    renderToString(createElement(Probe));
+    await exportToFile!({ path: '自动备份/a.zip' }, new AbortController().signal);
+    expect(exportCalls).toHaveLength(1);
+    const [mode, options] = exportCalls[0];
+    expect(mode).toBe('full');
+    expect(options).toMatchObject({ userScope: 'all', nativeFile: { path: '自动备份/a.zip' } });
+    expect(options).not.toHaveProperty('includeBackendConnection');
+    expect(options).not.toHaveProperty('includeApiKeys');
 });

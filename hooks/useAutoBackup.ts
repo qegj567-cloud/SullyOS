@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import {
-    abortAutoBackup, AUTO_BACKUP_INCLUDE_BACKEND_CONNECTION, isAutoBackupSupported, runAutoBackup,
+    abortAutoBackup, isAutoBackupSupported, runAutoBackup,
     settleInterruptedAutoBackup, subscribeAutoBackup, type ExportToNativeFile,
 } from '../utils/autoBackup';
 import { readAutoBackupState } from '../utils/autoBackupState';
@@ -9,14 +9,16 @@ import { readAutoBackupState } from '../utils/autoBackupState';
 /** 冷启动后等这么久再开始，不和启动时的读库抢。 */
 const BOOT_DELAY_MS = 5000;
 
-/** 把 exportSystem 接成自动备份用的导出：整合备份、全部用户、写原生文件（不出声）。 */
+/**
+ * 把 exportSystem 接成自动备份用的导出：整合备份、全部用户、写原生文件（不出声）。
+ * 带不带后端连接和 API 密钥跟手动导出一样，由 exportSystem 读备份偏好里的两个开关。
+ */
 export function useAutoBackupExport(): ExportToNativeFile {
     const { exportSystem } = useOS();
     const ref = useRef(exportSystem);
     ref.current = exportSystem;
     return useRef<ExportToNativeFile>((target, signal) => ref.current('full', {
         userScope: 'all',
-        includeBackendConnection: AUTO_BACKUP_INCLUDE_BACKEND_CONNECTION,
         nativeFile: target,
         signal,
     })).current;

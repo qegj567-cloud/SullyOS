@@ -52,7 +52,8 @@ import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateA
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
-import { readBackupPreferences } from '../utils/backupPreferences';
+import { resolveBackupInclude } from '../utils/backupPreferences';
+import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
 import { mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
 import { LEGACY_DEFAULT_WALLPAPER, isLegacyDefaultWallpaper, shouldPreserveLegacyDefaultWallpaper } from '../utils/wallpaperCompat';
@@ -3424,7 +3425,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       try {
           setSysOperation({ status: 'processing', message: '正在打包备份数据...', progress: 0 });
           // 个人云备份用于换机恢复，必须保留原后台身份和密钥。不能被文件分享的脱敏偏好剥掉。
-          const blob = await exportSystem(mode, { userScope: 'all', includeBackendConnection: true });
+          // API 密钥同理：云备份是自己换机用的，不受文件导出那个开关影响。
+          const blob = await exportSystem(mode, { userScope: 'all', includeBackendConnection: true, includeApiKeys: true });
 
           setSysOperation({ status: 'processing', message: '正在上传到云端...', progress: 50 });
           const filename = `Sully_Backup_${mode}_${Date.now()}.zip`;
@@ -4391,15 +4393,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       let graphSnapshot: ReturnType<typeof openBackupReadSnapshot> | undefined;
       try {
           setOp({ status: 'processing', message: '正在初始化打包引擎...', progress: 0 });
-          // 文件导出由用户选择是否带连接；个人云备份显式要求完整恢复配置。
-          const includeBackendConnection = exportOptions.includeBackendConnection ?? readBackupPreferences().includeBackendConnection;
+          // 文件导出（手动、iOS 自动备份）按用户的两个开关；个人云备份显式要求两样都带。
+          const include = resolveBackupInclude(exportOptions);
+          const { includeBackendConnection, includeApiKeys } = include;
 
           if (listUserSpaces().length > 1) {
               const { exportUserSpaces, exportUserSpacesToFile } = await import('../utils/userSpaceBackup');
               if (exportOptions.nativeFile) {
-                  return await exportUserSpacesToFile(mode, exportOptions.userScope || 'current', includeBackendConnection, exportOptions.nativeFile, exportOptions.onMissingAssets, exportOptions.signal);
+                  return await exportUserSpacesToFile(mode, exportOptions.userScope || 'current', include, exportOptions.nativeFile, exportOptions.onMissingAssets, exportOptions.signal);
               }
-              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', (message, progress) => setOp({ status: 'processing', message: `${message}\n总进度约 ${Math.floor(progress)}%`, progress }), includeBackendConnection, items => {
+              const result = await exportUserSpaces(mode, exportOptions.userScope || 'current', (message, progress) => setOp({ status: 'processing', message: `${message}\n总进度约 ${Math.floor(progress)}%`, progress }), include, items => {
                   exportOptions.onMissingAssets?.(items);
                   if (items.length) toast(missingBackupAssetsSummary(items), 'info');
               }, exportOptions.signal);
@@ -4834,6 +4837,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           }
 
+          // 关了「导出文件包含 API 密钥」：设置字段在这里去掉，表数据在下面逐行打包时去掉（utils/backupSecrets.ts）。
+          if (!includeApiKeys) {
+              stripSingleBackupSettings(backupData as Record<string, any>);
+              backupData.apiKeysStripped = true;
+          }
+
           const counts = await Promise.all(storesToProcess.map(name => DB.countStoreRows(name)));
           const recordBudget = counts.reduce((sum, count) => sum + Math.max(1, count), 0) || 1;
           const tableNames: Record<string, string> = {
@@ -5028,6 +5037,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               exportTrace?.step(traceStep, index + 1, expected, '条');
                           }
                           item = portableEmojiRow(storeName, item, stickerLinks);
+                          if (!includeApiKeys) item = stripStoreRow(storeName, item);
                           if (storeName === 'characters') {
                               normalizeCharacterRoomAssetsInPlace(item);
                               if (mode !== 'text_only') {
@@ -5111,7 +5121,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
 
               // Singleton stores keep their original restore semantics.
-              const rawData = await DB.getRawStoreData(storeName);
+              const storedData = await DB.getRawStoreData(storeName);
+              const rawData = includeApiKeys ? storedData
+                  : Array.isArray(storedData) ? storedData.map(row => stripStoreRow(storeName, row)) : stripStoreRow(storeName, storedData);
               const processedData = mode === 'text_only'
                   ? stripTextOnlyMedia(rawData) : processObject(rawData, storeName);
               switch (storeName) {
@@ -5498,6 +5510,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.characters && listUserSpaces().length > 1) {
               await (await import('../utils/userSpaceData')).assertUniqueSpaceCharacters(new Map([[SESSION_SPACE_ID, await readBackupField(data.characters)]]));
           }
+          // 不含 API 密钥的备份：写库前把本机现有的密钥抄一份，恢复完填回仍为空的位置（utils/backupSecrets.ts）。
+          let secretTarget: SecretTarget | undefined;
+          let keptSecrets: SecretSnapshot | undefined;
+          if (data.apiKeysStripped === true) {
+              const { openCollaborationSpace } = await import('../features/collaboration/store');
+              secretTarget = { storage: localStorage, db: await openDB(), collab: await openCollaborationSpace(SESSION_SPACE_ID) };
+              keptSecrets = await captureLocalSecrets(secretTarget);
+          }
           // 只读校验到此全部通过，下面第一次写库（先图片库、后各表），从这里起中断才需要提示重新导入。
           importMarker.beginWrite();
           // Validated binary pages restore compact Uint8Arrays. An existing
@@ -5772,6 +5792,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   visibility: a.visibility || 'public',
               }));
               await DB.saveAsset('room_custom_assets_list', JSON.stringify(migratedAssets));
+          }
+
+          // 设置和表都写完了，在读回角色、跟云端对账之前把本机的密钥填回去，上传的凭据才是完整的。
+          if (secretTarget && keptSecrets) {
+              await restoreLocalSecrets(secretTarget, keptSecrets);
+              // 主 API 的凭据同步到点时读的是本地设置，已经填回；实时感知的凭据下面直接拿 data 上传，换成填回后的。
+              if (data.realtimeConfig) data.realtimeConfig = JSON.parse(localStorage.getItem('os_realtime_config') || 'null') ?? data.realtimeConfig;
           }
 
           const restoredChars = await DB.getAllCharacters();

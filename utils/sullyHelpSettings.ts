@@ -26,6 +26,7 @@ import { isCloudGenHintOff } from './cloudGen/hint';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
+import { readBackupPreferences } from './backupPreferences';
 
 import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
@@ -168,6 +169,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
         // 设置 → 备份与恢复 → 自动备份。只有 iOS 安装包有；「怎么没自动备份」先看开没开、上次结果。
         ...(IS_IOS_PACKAGE ? { 自动备份: autoBackupHelpSummary() } : {}),
+        // 设置 → 备份与恢复 → 本地文件的两个开关。「导入后 API 密钥是空的」先看导出那台设备当时开没开。
+        文件导出: (() => { const prefs = readBackupPreferences(); return { 包含API密钥: prefs.includeApiKeys, 包含主动消息后端连接: prefs.includeBackendConnection }; })(),
         // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。
         应用锁: {
             可被锁的App数: appLockSettings.apps.length, 联系人聊天窗口: appLockSettings.chat,

@@ -26,7 +26,7 @@ Capacitor 的数据（IndexedDB、localStorage、OPFS）全在 WKWebView 的网�
 - 「文件」App 里的位置：我的 iPhone › 糯米机 › 自动备份。`Info.plist` 打开了 `UIFileSharingEnabled` 和 `LSSupportsOpeningDocumentsInPlace`，`Documents` 才会出现在这里。
 - 文件夹标了 `isExcludedFromBackup`，不进 iCloud 设备备份：里面是整份数据的副本，网页数据库本身已经在设备备份里，再备一份只是白占用户的 iCloud 空间。
 - 写的过程中文件名带 `.partial`，写完核对大小才改成 `.zip`。
-- 内容和手动的「整合导出」一样：`exportSystem('full', { userScope: 'all' })`，单用户走单用户格式，多用户走多用户格式，全部用户。
+- 内容和手动的「整合导出」一样：`exportSystem('full', { userScope: 'all' })`，单用户走单用户格式，多用户走多用户格式，全部用户。带不带 API 密钥和后端连接见下面「带不带后端连接和 API 密钥」。
 
 ## 什么时候跑
 
@@ -66,9 +66,11 @@ Capacitor 的数据（IndexedDB、localStorage、OPFS）全在 WKWebView 的网�
 - 写原生文件的导出返回 `{ path, size }`，不给 Blob。
 - 单用户格式里的记忆向量：向量字节直接流进 ZIP，向量索引不落 OPFS 临时文件，攒在内存里（每条约两百字节）。
 
-## 带不带后端连接
+## 带不带后端连接和 API 密钥
 
-带。`utils/autoBackup.ts` 的 `AUTO_BACKUP_INCLUDE_BACKEND_CONNECTION` 默认 `true`，和个人云备份一样：这份文件是给这台设备出事时自己恢复用的，不带的话恢复后连不上原来的主动消息 2.0 后台。要改成不带，把这个常量改成 `false` 即可。
+跟手动导出一样，按设置 → 备份与恢复 →「本地文件」里的两个开关：「导出文件包含 API 密钥」（默认开）和「导出文件包含主动消息 2.0 的后端连接」（默认关）。自动备份不传这两项，由 `exportSystem` 读备份偏好（`utils/backupPreferences.ts` 的 `resolveBackupInclude`）。
+
+自动备份不自己定一套，是因为这份 ZIP 就放在「文件」App 里，用户随手就能拷走、转发，和手动导出的文件没有区别；用户关掉开关就是不想让导出的文件里带这些。默认值下自动备份带 API 密钥、不带后端连接，恢复后要连原来的主动消息 2.0 后台，需要在设置里重新连一次，或者把后端连接的开关打开。去掉密钥的规则和恢复时保留本机密钥的做法见 [`backup-pipeline.md`](./backup-pipeline.md)「API 密钥」。
 
 ## 设置弹窗和「该备份啦」
 

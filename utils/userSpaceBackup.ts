@@ -43,6 +43,8 @@ import { newImportedSpaceId, newImportedBlobId } from './independentUserImport';
 import { createIndependentUserRemap } from './independentUserRemap';
 import { exportUserLocationSettings, validateSpaceLocationBackup, type SpaceLocationBackup } from './userLocationBackup';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
+import type { BackupPreferences } from './backupPreferences';
+import { captureLocalSecrets, restoreLocalSecrets, stripLocalEntries, stripLocalSetting, stripLocalValue, stripStoreRow, type SecretTarget } from './backupSecrets';
 
 type Mode = 'full' | 'text_only' | 'media_only';
 interface SpaceArchive {
@@ -51,6 +53,8 @@ interface SpaceArchive {
     canaryOnly?: boolean;
     spaces: Array<UserSpace & { local: Record<string, string>; stores: Record<string, string[]> }>;
     settings: Record<string, string>;
+    /** 导出时关了「导出文件包含 API 密钥」：登记过的密钥都是空的，恢复时保留本机已有的（utils/backupSecrets.ts）。 */
+    apiKeysStripped?: boolean;
     backend?: Awaited<ReturnType<typeof exportAmsg2GlobalConfig>>;
     userLocation?: SpaceLocationBackup;
     blobs: Array<{ id: string; path: string; type: string; size: number }>;
@@ -86,9 +90,10 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 应用内锁当前的锁（utils/appLock.ts）是最长 24 小时的设备状态；可锁名单是用户设置，照常随备份走。
 // iOS 系统推送的设备令牌和登记记录（utils/iosNativePush.ts 的 amsg2_native_apns_ 前缀）只属于这台手机，带到别的设备会登记一个推不到的地址。
 // 按前缀判断而不引那个模块：它带着原生插件，备份模块不该为一个键名牵进来。
+// 安卓推送的设备令牌（utils/activeMsgClient.ts 的 amsg2_fcm_token_v1）同理，按 amsg2_fcm_ 前缀排除。
 // 自定义 App 的「运行中」标记（utils/customApps/running.ts）记的是这台设备上次有没有正常退出，带到别的设备没有意义。
 // 自定义 App 调模型的每日计数（utils/customApps/modelUsage.ts）记的是这台设备今天花了多少次，过一天就作废。
-export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 export function spaceMediaRow(store: string, row: any) {
     if (store === 'assets' && row.id === HELP_HISTORY_KEY) return { id: row.id, data: helpMediaHistory(row.data) };
     if (store === 'characters') {
@@ -153,18 +158,22 @@ export async function writeSpaceVectorPage(zip: Pick<BackupArchiveWriter, 'add'>
     await zip.add(path, JSON.stringify({ vectorPage: 1, rows: packed }));
 }
 
-export async function exportUserSpaces(mode: Mode, scope: 'current' | 'all', onProgress?: (text: string, percent: number) => void, includeBackendConnection = false, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<Blob> {
-    return withSharedAssetLock('shared', async () => await exportUserSpacesUnderLease(mode, scope, onProgress, includeBackendConnection, onMissingAssets, undefined, signal) as Blob);
+/** 不传 include 时：不带后端连接，带 API 密钥（与备份偏好的默认值一致）。 */
+const DEFAULT_INCLUDE: BackupPreferences = { includeBackendConnection: false, includeApiKeys: true };
+
+export async function exportUserSpaces(mode: Mode, scope: 'current' | 'all', onProgress?: (text: string, percent: number) => void, include: BackupPreferences = DEFAULT_INCLUDE, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<Blob> {
+    return withSharedAssetLock('shared', async () => await exportUserSpacesUnderLease(mode, scope, onProgress, include, onMissingAssets, undefined, signal) as Blob);
 }
 
 /** 不出声地写进 App 的 Documents（iOS 自动备份，docs/auto-backup.md）：不留中断留痕，也不动上一次手动导出留着待保存的那份。 */
-export async function exportUserSpacesToFile(mode: Mode, scope: 'current' | 'all', includeBackendConnection: boolean, nativeFile: NativeBackupFileTarget, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<NativeBackupFile> {
-    return withSharedAssetLock('shared', async () => await exportUserSpacesUnderLease(mode, scope, undefined, includeBackendConnection, onMissingAssets, undefined, signal, nativeFile) as NativeBackupFile);
+export async function exportUserSpacesToFile(mode: Mode, scope: 'current' | 'all', include: BackupPreferences, nativeFile: NativeBackupFileTarget, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<NativeBackupFile> {
+    return withSharedAssetLock('shared', async () => await exportUserSpacesUnderLease(mode, scope, undefined, include, onMissingAssets, undefined, signal, nativeFile) as NativeBackupFile);
 }
 
 /** 故障页紧急抢救导出：复用标准多空间归档格式与临时文件流，遇到单条损坏记录或缺失外部文件时逐条跳过。 */
 export async function exportUserSpacesForRescue(rescue: RescueExportHooks, onProgress?: (text: string) => void, onMissingAssets?: (items: BackupMissingAsset[]) => void): Promise<Blob> {
-    const run = async () => await exportUserSpacesUnderLease('full', 'all', onProgress, false, onMissingAssets, rescue) as Blob;
+    // 抢救导出是本机数据库坏了时自救用的，照旧带 API 密钥、不带后端连接，不看备份偏好。
+    const run = async () => await exportUserSpacesUnderLease('full', 'all', onProgress, DEFAULT_INCLUDE, onMissingAssets, rescue) as Blob;
     // 保留素材共享锁；导出失败直接报告，不能绕过锁重复整个任务。
     return withSharedAssetLock('shared', run);
 }
@@ -203,7 +212,7 @@ const countRows = (db: IDBDatabase, table: string) => new Promise<number>((resol
     const request = db.transaction(table).objectStore(table).count();
     request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
 });
-async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, includeBackendConnection: boolean, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal, nativeFile?: NativeBackupFileTarget): Promise<Blob | NativeBackupFile> {
+async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, include: BackupPreferences, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal, nativeFile?: NativeBackupFileTarget): Promise<Blob | NativeBackupFile> {
     throwIfAborted(signal);
     if (!nativeFile) {
         const stale = previousExport;
@@ -217,7 +226,7 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
     // 只有闪退、被系统杀掉这类走不到 finally 的情况会把留痕留下来。自动备份自己记「中断」，不留这份。
     const trace = createExportTrace({ mode, scope, onDisk: zip.onDisk, startedAt: started }, nativeFile ? DISCARD_TRACE_STORAGE : undefined);
     try {
-        const file = await writeUserSpaces(zip, mode, scope, onProgress, includeBackendConnection, trace, () => written, rescue);
+        const file = await writeUserSpaces(zip, mode, scope, onProgress, include, trace, () => written, rescue);
         if (!('blob' in file.archive)) {
             onMissingAssets?.(file.missing);
             return file.archive;
@@ -234,10 +243,10 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
         trace.clear();
     }
 }
-async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, includeBackendConnection: boolean, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
+async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, { includeBackendConnection, includeApiKeys }: BackupPreferences, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
     const files = new Set<string>(), refs = new Set<string>();
     const tableStats: ExportTableStats[] = [];
-    const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, mode, ...buildBackupChannelMeta(), spaces: [], settings: {}, blobs: [] };
+    const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, mode, ...buildBackupChannelMeta(), ...(includeApiKeys ? {} : { apiKeysStripped: true }), spaces: [], settings: {}, blobs: [] };
     const addBytes = async (blob: Blob): Promise<string> => {
         const hash = await hashBlob(blob), path = `shared/${hash.replace(/[^a-zA-Z0-9_-]/g, '')}.bin`;
         if (!files.has(path)) { files.add(path); await zip.add(path, blob, { compression: 'STORE' }); }
@@ -324,7 +333,8 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
             for (const id of collectCharacterCompanionVoiceAssetIds(rows)) voiceIds.add(id);
             for (const character of rows) if (character?.id) characterNames.set(character.id, character.name);
         }, { preScan: true });
-        const rawLocal = Object.fromEntries(Object.entries(readSpaceLocal(space.id)).filter(([k]) => !privateLocalExcluded(k) && (mode !== 'media_only' || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(k))));
+        const spaceLocal = Object.fromEntries(Object.entries(readSpaceLocal(space.id)).filter(([k]) => !privateLocalExcluded(k) && (mode !== 'media_only' || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(k))));
+        const rawLocal = includeApiKeys ? spaceLocal : stripLocalEntries(spaceLocal);
         let packedLocal: Record<string, any> = rawLocal;
         try {
             packedLocal = await pack(rawLocal, '', backupAssetSource(space.name, 'local'));
@@ -383,7 +393,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
                 const processed = [];
                 for (const stored of rows) {
                     try {
-                        const row = stored;
+                        const row = includeApiKeys ? stored : stripStoreRow(store, stored);
                         const value = mode === 'media_only' ? spaceMediaRow(store, row)
                             : mode === 'text_only' && store === 'assets' && row.id === HELP_HISTORY_KEY ? { id: row.id, data: helpTextHistory(row.data) } : row;
                         if (isOpaqueStore(store)) {
@@ -431,7 +441,10 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
     if (mode !== 'media_only' && rawSpaceStorage) {
         for (let i = 0; i < rawSpaceStorage.length; i++) {
             const key = rawSpaceStorage.key(i)!;
-            if (isSharedSpaceKey(key) && !privateLocalExcluded(key)) manifest.settings[key] = sharedSettingForBackup(key, rawSpaceStorage.getItem(key)!);
+            if (!isSharedSpaceKey(key) || privateLocalExcluded(key)) continue;
+            const value = sharedSettingForBackup(key, rawSpaceStorage.getItem(key)!);
+            const kept = includeApiKeys ? value : stripLocalValue(key, value);
+            if (kept !== undefined) manifest.settings[key] = kept;
         }
     }
     onProgress?.('正在打包共享素材', 85);
@@ -460,7 +473,9 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
             try {
                 const config = exportUserLocationSettings(createSpaceStorage(rawSpaceStorage, space.id));
                 if (!config) continue;
-                const { characterIds, ...settings } = config;
+                const { characterIds, ...located } = config;
+                const settings = includeApiKeys ? located : stripLocalSetting(USER_LOCATION_STORAGE_KEY, located);
+                if (!settings) continue; // 去掉 Key 就用不了的定位设置整份不带，见 backupSecrets.ts
                 manifest.userLocation ??= { settings, audiences: {} };
                 manifest.userLocation.audiences[space.id] = characterIds ?? null;
             } catch (error) {
@@ -786,6 +801,14 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     }
     stats.pictureCheckMs = performance.now() - pictureCheckStarted;
 
+    // 不含 API 密钥的备份：写库前把这些用户在本机现有的密钥抄一份，写完填回仍为空的位置。迁入为新用户不填，
+    // 新空间里不该出现本机其他用户的密钥。
+    const secretTargets: SecretTarget[] = !asNewUsers && manifest.apiKeysStripped === true
+        ? prepared.map(({ space, db, collaboration }) => ({ storage: rawSpaceStorage && createSpaceStorage(rawSpaceStorage, space.id), db, collab: collaboration }))
+        : [];
+    const keptSecrets = [];
+    for (const target of secretTargets) keptSecrets.push(await captureLocalSecrets(target));
+
     onBeforeWrite?.();
     const pictureWriteStarted = performance.now();
     for (const [index, picture] of pictures.entries()) {
@@ -917,6 +940,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         // Invalidate any lookup/cache in the current page while keeping its own audience intact.
         (await import('./userLocation')).invalidateUserLocationContext();
     }
+    for (const [index, target] of secretTargets.entries()) await restoreLocalSecrets(target, keptSecrets[index]);
     stats.finishMs = performance.now() - finishStarted;
     return prepared.map(({ space }) => ({ id: space.id, name: space.name }));
 }
