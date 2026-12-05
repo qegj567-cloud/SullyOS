@@ -11,12 +11,11 @@ import {validateDecoration} from '../../utils/chatDecoration';
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import type { BeautySource } from '../share/BeautySharePanel';
 import './BeautyWardrobe.css';
-import WardrobeConfirmAction from './WardrobeConfirmAction';
 import { BeautyRepoBadge } from '../share/BeautyRepoInvitation';
 import {readDecorationOrigin,originLabel,canEditDecoration,type DecorationOrigin} from '../../utils/decorationLibrary';
 
 export interface WardrobeEntry extends BeautySource { attributionKey: () => Promise<string>; contents?: string; readLocal?: () => Promise<unknown> }
-interface WardrobeActions {updateHints?:BeautyUpdateHints;getUsage?:WardrobeUsageReader;onEdit?:(entry:WardrobeEntry)=>void;onExport?:(entry:WardrobeEntry)=>void;onShare?:(entry:WardrobeEntry)=>void;onDelete?:(entry:WardrobeEntry)=>Promise<void>;onUpdate?:(entry:WardrobeEntry)=>void|Promise<void>}
+interface WardrobeActions {updateHints?:BeautyUpdateHints;getUsage?:WardrobeUsageReader;onEdit?:(entry:WardrobeEntry)=>void;onExport?:(entry:WardrobeEntry)=>void;onShare?:(entry:WardrobeEntry)=>void;onDelete?:(entry:WardrobeEntry)=>void;onUpdate?:(entry:WardrobeEntry)=>void|Promise<void>}
 interface Loaded { pack: unknown; share: BeautyShare | null; origin:DecorationOrigin }
 
 function WardrobeTile({ entry, onOpen, getUsage, ...actions }: WardrobeActions & { entry: WardrobeEntry; onOpen: (entry: WardrobeEntry, loaded?: Loaded) => void }) {
@@ -62,9 +61,8 @@ function CardActions({entry,origin,onEdit,onShare,onDelete,onUpdate,updateHints}
  const hasUpdate=Boolean(published && revision && published!==revision);
  // Removal only needs the local identity, never a readable preview or author metadata.
  // Unknown permissions must not unlock editing or sharing.
- const remove = onDelete && <WardrobeConfirmAction label="删除" confirm="确认删除" onConfirm={() => onDelete(entry)}>
-   从本机收藏删除「{entry.name}」？{entry.id.startsWith('bubble-')?'使用这款气泡的角色会恢复默认气泡。':'已应用的装扮会保留。'}已发布的分享码仍可使用。
- </WardrobeConfirmAction>;
+ // 二次确认由上层的 BeautyConfirmDialog 负责
+ const remove = onDelete && <button className="is-danger" onClick={()=>onDelete(entry)}>删除</button>;
  if(!origin)return onDelete?<div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>{remove}</div>:null;
  if(origin.kind==='builtin')return null;
  return <div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>
@@ -108,7 +106,7 @@ function WardrobeDetail({ entry, initial, onClose, onApply,onEdit,onExport,onSha
       <div className="wardrobe-detail-stage">{loaded ? <BeautyPresetPreview data={loaded.pack}/> : error ? <div role="alert"><p>{error}</p><button onClick={() => setAttempt(v => v + 1)}>重新载入</button></div> : <p role="status">正在载入预览…</p>}</div>
       <div className="wardrobe-detail-info"><h2 id="wardrobe-detail-title">{entry.name}</h2><p>{metadata ? `作者 · ${metadata.credit}` : '保存在这台设备上的装扮'}</p>
         {loaded&&<p>{originLabel(loaded.origin)}{!canEditDecoration(loaded.origin)?' · 作者禁止二改，编辑已锁定':''}</p>}
-        <CardActions entry={entry} origin={loaded?.origin} updateHints={updateHints} onEdit={onEdit?item=>{onClose();onEdit(item);}:undefined} onShare={onShare?item=>{onClose();onShare(item);}:undefined} onUpdate={onUpdate?item=>{onClose();onUpdate(item);}:undefined} onDelete={onDelete?async item=>{await onDelete(item);onClose();}:undefined}/>
+        <CardActions entry={entry} origin={loaded?.origin} updateHints={updateHints} onEdit={onEdit?item=>{onClose();onEdit(item);}:undefined} onShare={onShare?item=>{onClose();onShare(item);}:undefined} onUpdate={onUpdate?item=>{onClose();onUpdate(item);}:undefined} onDelete={onDelete?item=>{onClose();onDelete(item);}:undefined}/>
         {entry.contents && <p>会应用：{entry.contents}。按作者提供的完整作品应用。</p>}
         {metadata && <details><summary>作者留言与使用规范</summary>
           {metadata.message && <p className="wardrobe-message">{metadata.message}</p>}

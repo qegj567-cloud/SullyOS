@@ -47,7 +47,7 @@ export interface FriendPost extends FriendComment {
     discussionRevision?: number;
     removedCommentKeys?: string[];
     imageCards?:FriendImageCard[];
-    images?: FriendFeedImage[];
+    images?: (FriendFeedImage & {visionDescription?: string})[];
     circleId: string;
     audienceIds: string[];
     comments: FriendComment[];
