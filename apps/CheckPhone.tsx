@@ -8,7 +8,6 @@ import Modal from '../components/os/Modal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import TokenImg from '../components/os/TokenImg';
-import { useBlobRefUrl } from '../utils/blobRef';
 import { safeResponseJson, extractContent, extractJson } from '../utils/safeApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
@@ -372,10 +371,6 @@ const CheckPhone: React.FC = () => {
     const touchStartX = useRef<number | null>(null);
     const touchStartY = useRef<number | null>(null);
 
-    // 桌面底图用的是角色的见面背景，字段里存的是 blobref 令牌（二进制在 IndexedDB）。
-    // 令牌塞不进 CSS url()，先在组件顶层解析成能用的地址；非令牌值原样透传。
-    const dateBackgroundUrl = useBlobRefUrl(targetChar?.dateBackground);
-
     // Derived state for evidence records
     const records = (targetChar?.phoneState?.records || []).map(normalizePhoneEvidence);
     const customApps = targetChar?.phoneState?.customApps || [];
@@ -737,7 +732,7 @@ const CheckPhone: React.FC = () => {
                 ? rosterChars.map(c => {
                     const known = myContacts.find(k => k.linkedCharId === c.id);
                     const rel = known
-                        ? `；和机主的已知关系：${known.identity || '未标注'}${known.note ? `（备注：${known.note}）` : ''}`
+                        ? `；通讯录上次记录的称呼：${known.identity || '未标注'}${known.note ? `（备注：${known.note}）` : ''}`
                         : '；机主通讯录里暂无 TA（未必认识）';
                     return `- ${c.name}：${briefOf(c) || '（无公开设定）'}${rel}`;
                 }).join('\n')
@@ -754,7 +749,7 @@ ${rosterInfo}
 **真假甄别 + 关系判定（务必走心）**：
 - 联系人就是名单里的人 → "kind":"real"，"linkedName" 填名单里的**原名**；否则按人设虚构 → "kind":"npc"。
 - **关系必须贴合上面每个真实角色的设定与已知关系，别凭空安成「同事/老友」**。机主跟某人**根本不认识、或只是在某处（如「彼方」VR 世界）打过照面**，就如实标（如「彼方网友」「不太熟」「点头之交」），**不认识就别硬塞进通讯录**。
-- "identity" 写**机主对 TA 的称呼 / 关系备注**（如「学长」「前任」「彼方网友」「中间人」），要具体贴合来历、别只写真名——它会作为备注名显示。${fictionRule}`;
+- "identity" 写**机主对 TA 的称呼 / 关系备注**（如「学长」「前任」「彼方网友」「中间人」），要具体贴合来历、别只写真名——它会作为备注名显示。若最新互动明确改变了关系，请按当前时间线更新旧称呼；没有新依据就沿用。${fictionRule}`;
 
             let promptInstruction = "";
             let logPrefix = "";
@@ -1695,11 +1690,11 @@ ${olderText}
     // 给某个机主侧落一段真实对话：更新好感/状态 + 写 chat 记录 + （机主开了同步才）镜像进私聊 + 自动加删友播报
     const commitConversationSide = async (
         owner: CharacterProfile, partnerName: string, partnerCharId: string,
-        detail: string, delta: number, partnerNote?: string, learnedNew?: string, seedIdentity?: string,
+        detail: string, delta: number, partnerNote?: string, learnedNew?: string, previousIdentity?: string, newIdentity?: string,
     ) => {
         const timestamp = Date.now();
         const result = {
-            partnerName, partnerCharId, detail, delta, partnerNote, learnedNew, seedIdentity,
+            partnerName, partnerCharId, detail, delta, partnerNote, learnedNew, previousIdentity, newIdentity,
             timestamp, recordId: `rec-${timestamp}-${Math.random()}`,
         };
         const contact = owner.phoneState?.contacts?.find(c => c.linkedCharId === partnerCharId || normName(c.name) === normName(partnerName));
@@ -1787,6 +1782,7 @@ ${olderText}
                 affinityA: contact.affinity, affinityB: bToA?.affinity ?? 0,
                 existingDetail: recentDetail,
                 // bNote = A 对 B 的备注（喂给 A）；aNote = B 对 A 的备注（喂给 B）。别接反。
+                aContact: contact, bContact: bToA,
                 aNote: bToA?.note, bNote: contact.note,
                 bLearned: contact.learned, aLearned: bToA?.learned,
                 aSummary: topicText(contact.topicBox), bSummary: topicText(bToA?.topicBox),
@@ -1796,9 +1792,9 @@ ${olderText}
             const aFull = serializeTurns([...archivedALines, ...parseTranscript(result.aDetail)]);
             const bFull = flipTranscript(aFull);
             // A 学到的写进 A 对 B 的了解；B 学到的写进 B 对 A 的了解。
-            // 若对方通讯录里还没有自己，commitConversationSide 会先建好联系人（带名字+起始备注名）再挂消息。
-            await commitConversationSide(targetChar, contact.name, b.id, aFull, result.aDelta, contact.note, result.aLearnedNew, contact.identity);
-            await commitConversationSide(b, targetChar.name, targetChar.id, bFull, result.bDelta, bToA?.note, result.bLearnedNew, contact.identity);
+            // 两位机主各自决定对方的备注名。
+            await commitConversationSide(targetChar, contact.name, b.id, aFull, result.aDelta, contact.note, result.aLearnedNew, contact.identity, result.aNewIdentity);
+            await commitConversationSide(b, targetChar.name, targetChar.id, bFull, result.bDelta, bToA?.note, result.bLearnedNew, bToA?.identity, result.bNewIdentity);
             // 聊满 100 条 → 各自第一人称总结归档进话题盒
             await maybeArchiveConversation(contact, b, aFull);
             addToast(`${targetChar.name} 和 ${b.name} 聊了一会儿`, 'success');
@@ -3119,7 +3115,7 @@ ${olderText}
                                             <input value={identityDraft} onChange={e => setIdentityDraft(e.target.value)} placeholder="例如：学长、前任、彼方网友"
                                                 className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl p-2.5 text-[12px] text-white/90" />
                                             <button onClick={() => handleSaveIdentity(c)} className="w-full py-2 rounded-xl text-[12px] font-semibold text-white" style={{ background: accent }}>保存</button>
-                                            <p className="text-[9.5px] text-white/30">留空保存会恢复显示真名；人工保存后不会被再次扫描覆盖</p>
+                                            <p className="text-[9.5px] text-white/30">留空保存会恢复显示真名；人工保存后，扫描和角色互聊都会沿用这个称呼</p>
                                         </div>
                                     ) : (
                                         <p className="text-[12.5px] text-white/70 leading-relaxed">{c.identity || `（显示真名：${linkedCharOf(c)?.name || c.name}）`}</p>
@@ -3532,7 +3528,6 @@ ${olderText}
     );
 
     const renderDesktop = () => {
-        const hasBg = !!dateBackgroundUrl;
         const totalPages = customApps.length > 0 ? 2 : 1;
 
         const onTouchStart = (e: React.TouchEvent) => {
@@ -3556,10 +3551,6 @@ ${olderText}
                 {/* Cinematic background */}
                 <div className="absolute inset-0 pointer-events-none"
                     style={{ background: 'radial-gradient(120% 80% at 50% 0%, #1a1d2b 0%, #0a0c12 55%, #060709 100%)' }} />
-                {hasBg && (
-                    <div className="absolute inset-0 opacity-25 pointer-events-none"
-                        style={{ backgroundImage: `url("${dateBackgroundUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
-                )}
                 <div className="absolute inset-0 pointer-events-none"
                     style={{ background: 'linear-gradient(to bottom, rgba(7,8,9,0.35) 0%, rgba(7,8,9,0.1) 30%, rgba(7,8,9,0.85) 100%)' }} />
                 <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-white/15 to-transparent pointer-events-none z-20" />
