@@ -14,9 +14,10 @@ interface ModalProps {
     children: React.ReactNode;
     footer?: React.ReactNode;
     className?: string;
+    scrollFade?: boolean;
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer, className = '' }) => {
+const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer, className = '', scrollFade = true }) => {
     const floating = React.useContext(FloatingSettingsContext);
     useLocalBackHandler(() => { onClose(); return true; }, 40, isOpen && !!floating);
     useModalOpenMarker(isOpen);
@@ -28,14 +29,14 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
     }, []);
     React.useLayoutEffect(() => {
         const el = bodyRef.current;
-        if (!isOpen || !el) return;
+        if (!isOpen || !scrollFade || !el) return;
         updateMoreBelow();
         if (typeof ResizeObserver === 'undefined') return;
         const observer = new ResizeObserver(updateMoreBelow);
         observer.observe(el);
         if (el.firstElementChild) observer.observe(el.firstElementChild);
         return () => observer.disconnect();
-    }, [isOpen, updateMoreBelow]);
+    }, [isOpen, scrollFade, updateMoreBelow]);
     if (!isOpen) return null;
 
     return (
@@ -47,9 +48,9 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
                 </div>
                 <div
                     ref={bodyRef}
-                    onScroll={updateMoreBelow}
+                    onScroll={scrollFade ? updateMoreBelow : undefined}
                     className="px-5 py-3 min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain no-scrollbar"
-                    style={moreBelow ? { maskImage: MORE_BELOW_MASK, WebkitMaskImage: MORE_BELOW_MASK } : undefined}
+                    style={scrollFade && moreBelow ? { maskImage: MORE_BELOW_MASK, WebkitMaskImage: MORE_BELOW_MASK } : undefined}
                 >
                     {/* 包一层给 ResizeObserver 盯内容高度，内容变长时渐隐跟着出现 */}
                     <div>{children}</div>
