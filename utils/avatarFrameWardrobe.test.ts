@@ -181,8 +181,14 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
                 expect(button).toBeTruthy();
                 await act(async () => button!.click());
             };
+            const clickDialog = async (label: string) => {
+                await waitForUi(() => !!document.body.querySelector('.beauty-confirm-dialog'));
+                const button = Array.from(document.body.querySelectorAll('.beauty-confirm-dialog button')).find(b => b.textContent === label);
+                expect(button).toBeTruthy();
+                await act(async () => (button as HTMLButtonElement).click());
+            };
             await clickAction('删除');
-            await clickAction('取消');
+            await clickDialog('取消');
             expect((await readLibraryDecorations()).some(p => p._libraryId === idUser)).toBe(true);
 
             // Re-render with both frames active: both cards show "使用中", and opening "我的搭配" still locks remix because role frame forbids remix
@@ -219,7 +225,7 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
 
             await act(async () => (Array.from(document.querySelectorAll('.decoration-draft header button')).find(b => b.textContent?.includes('返回')) as HTMLButtonElement).click());
             await clickAction('删除');
-            await clickAction('确认删除');
+            await clickDialog('删除');
             await waitForUi(() => !host.querySelector('[aria-label="我的头像框的操作"]'));
             expect((await readLibraryDecorations()).some(p => p._libraryId === idUser)).toBe(false);
             expect((await readLibraryDecorations()).some(p => p._libraryId === idRole)).toBe(true);
