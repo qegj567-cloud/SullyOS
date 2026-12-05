@@ -615,10 +615,11 @@ describe('当前角色设置 · 不泄漏角色内容', () => {
     it('日常聊天协同和粤语只报有没有角色使用，不报是哪个角色', () => {
         const flags = collectCharSettings([
             poisonedChar(),
-            poisonedChar({ chatCollaborationEnabled: true, chatVoiceLang: 'yue' }),
+            poisonedChar({ chatCollaborationEnabled: true, chatVoiceEnabled: true, chatVoiceLang: 'yue' }),
         ], 'c1');
         expect(flags.日常聊天协同).toBe('有人开');
-        expect(flags.粤语语音).toBe('有人选');
+        expect(flags.粤语语音).toBe('有人选·主动语音开');
+        expect(collectCharSettings([poisonedChar({ chatVoiceEnabled: true })], 'c1').粤语语音).toBe('没人选·主动语音开');
         expectNoLeak(flags);
     });
 });

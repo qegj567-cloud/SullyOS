@@ -310,6 +310,9 @@ iOS 安装包里，私聊和群聊输入框的占位文字是「回复由 AI 生
 能力：导入角色卡、人设与印象、手办柜、角色统计、应用锁开关
 核对：[Character.tsx](../apps/Character.tsx)、[chibi-studio.md](chibi-studio.md)、[character-statistics.md](character-statistics.md)
 
+### 让角色主动发语音
+打开角色的「角色语音音色」，配置当前服务商的音色，再打开下方「允许角色主动发语音」。角色可以在私聊回复中选择语音。聊天加号设置里仍可调整语种和收到语音后的自动播放；手动转语音也可单独使用。
+
 ### 创建与导入角色
 建角色 → 新建填写资料，或导入 JSON / 原始 PNG 角色卡 → 打开角色详情编辑人设并保存 → 发消息。只有头像截图时，无法还原嵌在原卡里的资料。
 
@@ -412,6 +415,9 @@ iOS 安装包里，私聊和群聊输入框的占位文字是「回复由 AI 生
 ### 机主手机
 选机主 → 进 TA 的手机 → 打开聊天、通讯录、购物、外卖或自定义应用 → 生成或刷新该页 → 在这个机主名下回看。需要让私聊知道时用同步入口，也可事后补同步。
 
+### 联系人备注名与对话时间
+两位真实角色互聊时，各自可以按当前关系修改自己通讯录里的备注名。打开联系人资料可手动编辑「备注名 / 关系」，手动保存的称呼优先。下方「备注」可填写希望角色记住的事实。聊天记录显示整段最近更新的时间。
+
 ### 通讯录真伪
 通讯录 → 查看联系人身份。已关联的真角色可在两部手机看到彼此对话；虚构 NPC 属于该机主的人际圈，别让用户去另一张角色卡找。
 
@@ -443,6 +449,8 @@ iOS 安装包里没有微博接入，哔哔设置里没有「微博与真实内�
 核对：[DateSettings.tsx](../components/date/DateSettings.tsx)、[DateApp.tsx](../apps/DateApp.tsx)、[StoryTheaterSession.tsx](../components/date/story/StoryTheaterSession.tsx)、[StoryArchivePanel.tsx](../components/date/story/StoryArchivePanel.tsx)、[date-observe.md](date-observe.md)、[date-leave-reminder.md](date-leave-reminder.md)
 
 ### iPhone 返回 · 场景布置、浅色阅读模式与阅读头像
+
+只设了场景背景时，见面立绘区会完整展示背景。到「场景布置 → 背景」点当前图片，选「恢复默认背景」并确认，即可移除这张图。查手机使用自己的深色背景。
 
 见面中进入详细设置，可调整当前美化、浅色阅读模式和阅读模式头像。在 iPhone 上点状态栏下方的左上角箭头返回。
 
@@ -626,7 +634,7 @@ AI 出歌 → 在设置配对应服务（Replicate 令牌或 MiniMax Key）→ �
 核对：[VRWorldApp.tsx](../apps/VRWorldApp.tsx)、[VRNovelReader.tsx](../apps/vrWorld/VRNovelReader.tsx)、[kanata-library.md](kanata-library.md)、[sar-user-guide.md](sar-user-guide.md)、[signal-poetry.md](signal-poetry.md)
 
 ### 大厅与活动范围
-选角色接入 → 大厅选房间或让 TA 自动活动。高级排除设置约束自动选择；全部排除则无自动候选，手动仍可指定玩法。
+选角色接入 → 大厅选房间，或在该角色卡片上选择「自动活动」，设为每 1、2、3、6、12、24 小时或每 3 天一次。高级排除设置约束自动选择；全部排除则无自动候选，手动仍可指定玩法。
 大厅里的「邮局」可以给素不相识的人写漂流信，也能回别人寄来的信。iOS 安装包里没有邮局和漂流瓶，大厅不显示这个房间；网页版和安卓版不受影响。
 
 ### 书库上架与读书批注

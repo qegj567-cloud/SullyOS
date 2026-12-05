@@ -1834,6 +1834,13 @@ ${isInitialGeneration ? `
                                )}
                            </div>
 
+                               <div className="flex items-center justify-between gap-3 px-1 py-3">
+                                   <div>
+                                       <span className="text-sm font-medium text-slate-700">允许角色主动发语音</span>
+                                       <p className="mt-1 text-xs text-slate-500">开启后，角色在私聊回复时可以选择发语音。关闭时仍可手动将消息转为语音。</p>
+                                   </div>
+                                   <Switch aria-label="允许角色主动发语音" checked={!!formData.chatVoiceEnabled} onChange={next => handleChange('chatVoiceEnabled', next)} />
+                               </div>
                            </CharacterSettingsSection>
 
                            <CharacterApiPanel key={formData.id} character={formData} onChange={api => handleChange('dialogueApi', api)} />

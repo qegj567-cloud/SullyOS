@@ -197,7 +197,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
     const currentSpriteImg = pickDateFallbackSprite(
         previewSprites,
         [...REQUIRED_EMOTIONS, ...(char.customDateSprites || [])],
-        char.avatar,
+        char.dateBackground ? undefined : char.avatar,
     );
 
     return (
@@ -222,13 +222,13 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                 {readingAppearance.id!=='none'&&<div className="absolute inset-0 z-10 px-8 py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name} · 阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
                     <div className="absolute inset-0 bg-cover bg-center opacity-60" style={{ backgroundImage: dateBackgroundUrl ? `url("${dateBackgroundUrl}")` : 'none' }}></div>
                     <div className="absolute inset-0 flex items-end justify-center pointer-events-none">
-                        <TokenImg
+                        {currentSpriteImg && <TokenImg
                         value={currentSpriteImg}
                         className="max-h-[90%] object-contain transition-transform"
                         style={{ 
                             transform: `translate(${tempSpriteConfig.x}%, ${tempSpriteConfig.y}%) scale(${tempSpriteConfig.scale})`
                         }}
-                        />
+                        />}
                     </div>
                     <div className="absolute top-2 left-2 bg-black/50 text-white text-[10px] px-2 py-1 rounded backdrop-blur-sm">预览</div>
             </div>}

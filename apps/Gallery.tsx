@@ -19,6 +19,50 @@ import {
     saveGalleryImageContentFavorite,
 } from '../utils/contentFavorites';
 
+const getCharGradient = (name: string): string => {
+    const gradients = [
+        'linear-gradient(to bottom right, #fb7185, #ec4899)',
+        'linear-gradient(to bottom right, #a78bfa, #8b5cf6)',
+        'linear-gradient(to bottom right, #60a5fa, #6366f1)',
+        'linear-gradient(to bottom right, #22d3ee, #14b8a6)',
+        'linear-gradient(to bottom right, #34d399, #22c55e)',
+        'linear-gradient(to bottom right, #fbbf24, #f97316)',
+        'linear-gradient(to bottom right, #f87171, #f43f5e)',
+        'linear-gradient(to bottom right, #e879f9, #ec4899)',
+    ];
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    return gradients[Math.abs(hash) % gradients.length];
+};
+
+function AlbumCover({ char, count }: { char: CharacterProfile; count: number }) {
+    const [loaded, setLoaded] = useState(false);
+    return (
+        <div className="w-full relative rounded-3xl shadow-md overflow-hidden border border-white/60 bg-white" style={{ paddingBottom: '100%' }}>
+            {!loaded && (
+                <div style={{ backgroundImage: getCharGradient(char.name) }} className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <span className="text-white/60 text-5xl font-bold select-none drop-shadow-md">{char.name.charAt(0)}</span>
+                </div>
+            )}
+            {char.avatar && (
+                <TokenImg
+                    value={char.avatar}
+                    alt={char.name}
+                    className={`absolute inset-0 w-full h-full object-cover group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+                    loading="lazy"
+                    decoding="async"
+                    onLoad={() => setLoaded(true)}
+                    onError={() => setLoaded(false)}
+                />
+            )}
+            <div className="absolute bottom-0 left-0 right-0 px-3 pb-2.5 pt-6 bg-gradient-to-t from-black/60 to-transparent flex items-end justify-between">
+                <span className="text-white text-sm font-bold drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">{char.name}</span>
+                {count > 0 && <span className="text-white/90 text-[10px] font-mono bg-black/40 backdrop-blur-sm px-2 py-0.5 rounded-full">{count}</span>}
+            </div>
+        </div>
+    );
+}
+
 const Gallery: React.FC = () => {
     const { closeApp, characters, apiConfig, addToast } = useOS();
     const [view, setView] = useState<'albums' | 'grid' | 'detail'>('albums');
@@ -274,29 +318,10 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
 
     // --- Sub-Components ---
 
-    const [imgStatus, setImgStatus] = useState<Record<string, 'loading' | 'loaded' | 'error'>>({});
-
-    const getCharGradient = (name: string): string => {
-        const gradients = [
-            'linear-gradient(to bottom right, #fb7185, #ec4899)',
-            'linear-gradient(to bottom right, #a78bfa, #8b5cf6)',
-            'linear-gradient(to bottom right, #60a5fa, #6366f1)',
-            'linear-gradient(to bottom right, #22d3ee, #14b8a6)',
-            'linear-gradient(to bottom right, #34d399, #22c55e)',
-            'linear-gradient(to bottom right, #fbbf24, #f97316)',
-            'linear-gradient(to bottom right, #f87171, #f43f5e)',
-            'linear-gradient(to bottom right, #e879f9, #ec4899)',
-        ];
-        let hash = 0;
-        for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-        return gradients[Math.abs(hash) % gradients.length];
-    };
-
     const renderAlbums = () => (
         <div className="grid grid-cols-2 gap-5 p-5 animate-fade-in">
             {characters.map(char => {
                 const count = albumCounts[char.id] || 0;
-                const status = imgStatus[char.id] || 'loading';
                 return (
                     <button
                         key={char.id}
@@ -309,30 +334,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                         onMouseLeave={handleAlbumPressEnd}
                         className="flex flex-col gap-2.5 group active:scale-95 transition-all"
                     >
-                        {/* Use w-full + padding-bottom hack for aspect ratio (better mobile compat than aspect-square) */}
-                        <div className="w-full relative rounded-3xl shadow-md overflow-hidden border border-white/60" style={{ paddingBottom: '100%', backgroundImage: getCharGradient(char.name), backgroundColor: '#94a3b8' }}>
-                            {/* Always-visible fallback: character initial + name color bg */}
-                            <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none">
-                                <span className="text-white/60 text-5xl font-bold select-none drop-shadow-md">{char.name.charAt(0)}</span>
-                            </div>
-                            {/* Image layer - hidden until loaded to prevent blank rectangles on mobile */}
-                            {status !== 'error' && (
-                                <TokenImg
-                                    value={char.avatar}
-                                    alt={char.name}
-                                    className={`absolute inset-0 w-full h-full object-cover z-10 transition-opacity duration-300 group-hover:scale-105 ${status === 'loaded' ? 'opacity-90 group-hover:opacity-100' : 'opacity-0'}`}
-                                    loading="lazy"
-                                    decoding="async"
-                                    onLoad={() => setImgStatus(prev => ({ ...prev, [char.id]: 'loaded' }))}
-                                    onError={() => setImgStatus(prev => ({ ...prev, [char.id]: 'error' }))}
-                                />
-                            )}
-                            <div className="absolute inset-0 z-20 bg-gradient-to-t from-black/60 via-black/10 to-transparent"></div>
-                            <div className="absolute bottom-0 left-0 right-0 z-30 px-3 pb-2.5 pt-6 bg-gradient-to-t from-black/50 to-transparent flex items-end justify-between">
-                                <span className="text-white text-sm font-bold drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">{char.name}</span>
-                                {count > 0 && <span className="text-white/90 text-[10px] font-mono bg-black/40 backdrop-blur-sm px-2 py-0.5 rounded-full">{count}</span>}
-                            </div>
-                        </div>
+                        <AlbumCover key={char.avatar} char={char} count={count} />
                     </button>
                 );
             })}

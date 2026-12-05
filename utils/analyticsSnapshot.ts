@@ -365,6 +365,9 @@ export function collectCharSettings(
             characters.filter(x => x.companionAvatar?.source && x.companionAvatar.source !== 'model').length,
         ),
     };
+    if (characters.some(x => x.chatVoiceEnabled === true)) {
+        fields.粤语语音 = fields.粤语语音 === '有人选' ? '有人选·主动语音开' : '没人选·主动语音开';
+    }
     const thinking = getThinkingChainSettings(c, user);
     if (thinking.mode === 'replace') fields.心象提示词模式 = '替换';
     if (thinking.scope === 'character') fields.心象提示词范围 = '仅当前角色';
