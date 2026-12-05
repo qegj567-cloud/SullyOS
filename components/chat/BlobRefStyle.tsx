@@ -1,11 +1,12 @@
 import React, {useEffect, useMemo, useRef} from 'react';
 import {applyCssImageUrls, resolveCssImageUrls} from '../../utils/cssImageAssets';
 import {resolveAcidOrbitCss} from '../../utils/acidOrbitCompatibility';
+import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
 
 /** Keep saved CSS and font rules stable while local images finish loading. */
 export default function BlobRefStyle({css}: {css: string}) {
     const styleRef = useRef<HTMLStyleElement>(null);
-    const displayCss = useMemo(() => resolveAcidOrbitCss(css), [css]);
+    const displayCss = useMemo(() => resolveChatInputCss(resolveAcidOrbitCss(css)), [css]);
     useEffect(() => {
         if (!css.includes('blobref:')) return;
         let alive = true; let dispose: (() => void) | undefined;

@@ -52,6 +52,24 @@ afterEach(() => {
 });
 
 describe('private chat input controls', () => {
+    it('keeps voice and text together while preserving the old emoji last-child hook', () => {
+        const onToggleVoice = vi.fn();
+        renderInput({ onToggleVoice });
+        const wrap = container.querySelector('.sully-chat-input-wrap')!;
+        const voice = container.querySelector<HTMLButtonElement>('.sully-chat-voice-button')!;
+        const emoji = container.querySelector<HTMLButtonElement>('.sully-chat-emoji-button')!;
+        expect(voice.parentElement).toBe(textarea().parentElement);
+        expect(textarea().parentElement).toBe(wrap);
+        expect(wrap.querySelector(':scope > button:last-child')).toBe(emoji);
+        act(() => voice.click());
+        expect(onToggleVoice).toHaveBeenCalledOnce();
+        act(() => emoji.click());
+        expect(props.setShowPanel).toHaveBeenLastCalledWith('emojis');
+        renderInput({ compactHome: true });
+        expect(container.querySelector('.sully-chat-voice-button')).toBeNull();
+        expect(textarea().parentElement).toBe(wrap);
+    });
+
     it.each([false, true])('closes the toolbar on an outside touch regardless of auto reply (%s) and keyboard focus', autoReplyEnabled => {
         renderInput({ showPanel: 'actions', autoReplyEnabled });
         pointerdown(container);
