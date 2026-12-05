@@ -541,83 +541,6 @@ const PhoneShell: React.FC = () => {
     if (!bootAnimationEnabled) setBootDone(true);
   }, [bootAnimationEnabled]);
 
-  // 折中预热策略：首屏/开机完全让路；桌面稳定约 600ms 后，能力足够的设备就逐个预热。
-  // 每次严格等待当前 chunk 下载 + 解析完成，再空一拍取下一个。用户一按屏幕或进入 App，
-  // 立刻取消所有尚未开始的任务；已经在飞的一个 import 无法中止，但最多只会与目标 App 并行一个。
-  useEffect(() => {
-    if (deploymentNotice.blocked || !bootDone || !isDataLoaded || activeApp !== AppID.Launcher) return;
-    if (!shouldUseIdleAppPreload() || idlePreloadCursor >= APP_IDLE_PRELOAD_ORDER.length) return;
-
-    let stoppedByInteraction = false;
-    let startTimer: number | null = null;
-    let gapTimer: number | null = null;
-    let idleHandle: number | null = null;
-    const requestIdle = (callback: () => void): number => {
-      if (typeof (window as any).requestIdleCallback === 'function') {
-        return (window as any).requestIdleCallback(callback, { timeout: 2_000 });
-      }
-      return window.setTimeout(callback, 250);
-    };
-    const cancelScheduled = () => {
-      if (startTimer !== null) window.clearTimeout(startTimer);
-      if (gapTimer !== null) window.clearTimeout(gapTimer);
-      if (idleHandle !== null) {
-        if (typeof (window as any).cancelIdleCallback === 'function') {
-          (window as any).cancelIdleCallback(idleHandle);
-        } else {
-          window.clearTimeout(idleHandle);
-        }
-      }
-      startTimer = null;
-      gapTimer = null;
-      idleHandle = null;
-    };
-    const scheduleStep = (delay: number) => {
-      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
-      gapTimer = window.setTimeout(() => {
-        gapTimer = null;
-        idleHandle = requestIdle(() => {
-          idleHandle = null;
-          void runStep();
-        });
-      }, delay);
-    };
-    const runStep = async () => {
-      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
-      const next = APP_IDLE_PRELOAD_ORDER[idlePreloadCursor++];
-      if (!next) return;
-      try {
-        await next.preload();
-      } catch {
-        // 空闲预热失败不打扰用户；真正点开时由 retryable preload 再试。
-      }
-      if (!stoppedByInteraction && idlePreloadCursor < APP_IDLE_PRELOAD_ORDER.length) {
-        scheduleStep(IDLE_PRELOAD_GAP_MS);
-      }
-    };
-    const stopForInteraction = () => {
-      stoppedByInteraction = true;
-      cancelScheduled();
-    };
-    const handleVisibilityChange = () => {
-      cancelScheduled();
-      if (document.visibilityState === 'visible' && !stoppedByInteraction) {
-        startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
-      }
-    };
-
-    window.addEventListener('pointerdown', stopForInteraction, { capture: true, once: true });
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
-
-    return () => {
-      stoppedByInteraction = true;
-      cancelScheduled();
-      window.removeEventListener('pointerdown', stopForInteraction, { capture: true });
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [activeApp, bootDone, isDataLoaded, deploymentNotice.blocked]);
-
   // Disclaimer popup for first-time users
   const [showDisclaimer, setShowDisclaimer] = useState(() => {
     try {
@@ -725,6 +648,84 @@ const PhoneShell: React.FC = () => {
   }, [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
   // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
   const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || shouldShowUpdateNotification();
+
+  // 折中预热策略：首屏/开机完全让路；桌面稳定约 600ms 后，能力足够的设备就逐个预热。
+  // 每次严格等待当前 chunk 下载 + 解析完成，再空一拍取下一个。用户一按屏幕或进入 App，
+  // 立刻取消所有尚未开始的任务；已经在飞的一个 import 无法中止，但最多只会与目标 App 并行一个。
+  useEffect(() => {
+    if (beforeUpdateBlocked || showUpdateNotification || isLocked || !bootDone || !isDataLoaded || activeApp !== AppID.Launcher) return;
+    if (!updateNoticeAsked.current && shouldShowUpdateNotification()) return;
+    if (!shouldUseIdleAppPreload() || idlePreloadCursor >= APP_IDLE_PRELOAD_ORDER.length) return;
+
+    let stoppedByInteraction = false;
+    let startTimer: number | null = null;
+    let gapTimer: number | null = null;
+    let idleHandle: number | null = null;
+    const requestIdle = (callback: () => void): number => {
+      if (typeof (window as any).requestIdleCallback === 'function') {
+        return (window as any).requestIdleCallback(callback, { timeout: 2_000 });
+      }
+      return window.setTimeout(callback, 250);
+    };
+    const cancelScheduled = () => {
+      if (startTimer !== null) window.clearTimeout(startTimer);
+      if (gapTimer !== null) window.clearTimeout(gapTimer);
+      if (idleHandle !== null) {
+        if (typeof (window as any).cancelIdleCallback === 'function') {
+          (window as any).cancelIdleCallback(idleHandle);
+        } else {
+          window.clearTimeout(idleHandle);
+        }
+      }
+      startTimer = null;
+      gapTimer = null;
+      idleHandle = null;
+    };
+    const scheduleStep = (delay: number) => {
+      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
+      gapTimer = window.setTimeout(() => {
+        gapTimer = null;
+        idleHandle = requestIdle(() => {
+          idleHandle = null;
+          void runStep();
+        });
+      }, delay);
+    };
+    const runStep = async () => {
+      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
+      const next = APP_IDLE_PRELOAD_ORDER[idlePreloadCursor++];
+      if (!next) return;
+      try {
+        await next.preload();
+      } catch {
+        // 空闲预热失败不打扰用户；真正点开时由 retryable preload 再试。
+      }
+      if (!stoppedByInteraction && idlePreloadCursor < APP_IDLE_PRELOAD_ORDER.length) {
+        scheduleStep(IDLE_PRELOAD_GAP_MS);
+      }
+    };
+    const stopForInteraction = () => {
+      stoppedByInteraction = true;
+      cancelScheduled();
+    };
+    const handleVisibilityChange = () => {
+      cancelScheduled();
+      if (document.visibilityState === 'visible' && !stoppedByInteraction) {
+        startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
+      }
+    };
+
+    window.addEventListener('pointerdown', stopForInteraction, { capture: true, once: true });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
+
+    return () => {
+      stoppedByInteraction = true;
+      cancelScheduled();
+      window.removeEventListener('pointerdown', stopForInteraction, { capture: true });
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeApp, bootDone, isDataLoaded, isLocked, beforeUpdateBlocked, showUpdateNotification]);
 
   // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次
   const [showBackupReminder, setShowBackupReminder] = useState(false);
