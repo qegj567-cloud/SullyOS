@@ -55,6 +55,8 @@
 | **用户删好友 → char 知情** | 用户在查手机里手动删好友/拉黑时，往机主私聊落一张 **`phone_card` 关系变动卡片**（`kind:'relationship'`，💔/🚫）：聊天里渲染成卡片、`content` 又带进角色上下文，让角色察觉「是用户干的」。角色自身的好感驱动增删则照常自发发生 | `CheckPhone.handleSetContactStatus`、`MessageItem.tsx` phone_card `relationship` 分支 |
 | **真实时间感知** | 当前真实日期/星期/时段/时间统一在 `ContextBuilder.buildCoreContext` 注入，受 `char.timeAwarenessEnabled` 控制（**默认开**）。所有走 buildCoreContext 的路径（私聊/查手机/人际关系/通话/约会…）都有时间观念；关掉则全部不注入。同一段里还跟着一句分寸框定：时间是背景，话题聊到哪儿由对话本身决定（这句话在 `utils/timeFramingNote.ts`，即时对话在云端补时间时引的是同一份）。跟着一起收的还有另外两块会报钟点的注入：天气块的 `includeTime`、日程块的 `includeClock`，免得关掉之后钟从旁边漏出去。主动消息的排程清单不收——那是角色自己排的待办，看不见就会重复排同一件事 | `utils/context.ts` buildCoreContext「当前时间」块 |
 
+真人互聊支持在正文后单独输出 `[[备注名:新称呼]]`。双方只更新自己对对方的 `identity`，手动锁定或生成期间已改动的称呼优先。指令从正文和镜像记录中剥离，手写事实 `note` 继续保留。
+
 ## 备注 vs 了解（两份不同性质的「认识」）
 
 | | `note` 备注 | `learned` 了解 |

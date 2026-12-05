@@ -52,7 +52,7 @@ export const deleteLibraryDecoration=(id:string)=>serialized(async()=>{
  const list=await readLibrary();if(!list.some(item=>item._libraryId===id))throw Error('这份装扮已不存在');
  await DB.saveAsset(DECORATION_STORE,JSON.stringify(list.filter(item=>item._libraryId!==id)));
 });
-export const saveLibraryDecoration=(preset:DecorationPreset,origin:DecorationOrigin,replaceKey?:string,collection?:'outfit')=>serialized(async()=>{
+export const saveLibraryDecorationWithList=(preset:DecorationPreset,origin:DecorationOrigin,replaceKey?:string,collection?:'outfit')=>serialized(async()=>{
  const list=await readLibrary();let index=-1;
  if(replaceKey){
   const original=await readDecorationOrigin(replaceKey);
@@ -64,8 +64,15 @@ export const saveLibraryDecoration=(preset:DecorationPreset,origin:DecorationOri
  const item:LibraryDecoration={...await localPreset(preset),_libraryId:id,...(collection==='outfit'||(index>=0&&list[index]._collection==='outfit')?{_collection:'outfit' as const}:{})};
  if(index<0)list.unshift(item);else list[index]=item;
  const provenance=origin.kind==='builtin'?{kind:'self' as const}:origin;
- await DB.saveAssetBatch([{id:DECORATION_STORE,data:JSON.stringify(list)},...originAssets(id,provenance),...originAssets(await decorationSourceKey(item),provenance)]);return id;
+ // Finish hashing the portable content before allocating the serialized library.
+ const sourceKey=await decorationSourceKey(item);
+ await DB.saveAssetBatch([{id:DECORATION_STORE,data:JSON.stringify(list)},...originAssets(id,provenance),...originAssets(sourceKey,provenance)]);
+ return {item,list};
 });
+export async function saveLibraryDecoration(preset:DecorationPreset,origin:DecorationOrigin,replaceKey?:string,collection?:'outfit'){
+ const {item}=await saveLibraryDecorationWithList(preset,origin,replaceKey,collection);
+ return item._libraryId;
+}
 export const replaceReceivedDecoration=(id:string,preset:DecorationPreset,share:BeautyShare,expectedRevision:string)=>serialized(async()=>{
  const list=await readLibrary();const index=list.findIndex(item=>item._libraryId===id);
  if(index<0)throw Error('原装扮已删除，请重新领取');

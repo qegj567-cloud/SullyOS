@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { normName, matchRealChar, clampAffinity, upsertContact, flipTranscript, parseTranscript, serializeTurns, appendLearned, topicText } from './relationshipChat';
+import { describe, it, expect, vi } from 'vitest';
+import { ContextBuilder } from './context';
+import { runRealConversation, parseRealConversationReply, normName, matchRealChar, clampAffinity, upsertContact, flipTranscript, parseTranscript, serializeTurns, appendLearned, topicText } from './relationshipChat';
 import type { PhoneContact } from '../types';
 
 describe('relationshipChat · 纯函数', () => {
@@ -12,6 +13,13 @@ describe('relationshipChat · 纯函数', () => {
         ]);
         expect(parseTranscript(null)).toEqual([]);
     });
+    it('角色改备注名只写入元数据，与好感、了解和正文各自分开', () => {
+        expect(parseRealConversationReply('甲: 明天见。\n[[Δ:+2]]\n[[备注名：新搭档]]\n[[了解:喜欢画画]]', '甲')).toEqual({
+            text: '明天见。', delta: 2, identity: '新搭档', learned: '喜欢画画',
+        });
+        expect(parseRealConversationReply('你好\n[[备注名:  ]]', '乙').identity).toBeUndefined();
+    });
+
     it('normName 去括号身份/空白/大小写', () => {
         expect(normName('阿哲 (社团学长)')).toBe('阿哲');
         expect(normName('  Alice  ')).toBe('alice');
@@ -158,4 +166,23 @@ describe('relationshipChat · 纯函数', () => {
         expect(afterCleared[0].identity).toBeUndefined();
         expect(afterCleared[0].identityManual).toBe(true);
     });
+});
+
+it('真实互聊按机主提供当前称呼，双方的改名指令只更新自己一侧', async () => {
+    const context = vi.spyOn(ContextBuilder, 'buildCharacterRequest').mockImplementation(async (_, messages) => messages);
+    const responses = ['早点到。\n[[备注名:搭档]]', '好。\n[[备注名:不该覆盖]]'];
+    const api = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        Response.json({ choices: [{ message: { content: responses.shift() } }] }));
+    try {
+        const result = await runRealConversation({
+            a: { id: 'a', name: '甲' } as any, b: { id: 'b', name: '乙' } as any,
+            aContact: { identity: '新同学' }, bContact: { identity: '同桌', identityManual: true },
+            user: { name: '用户' } as any, api: { baseUrl: 'https://example.invalid', apiKey: 'mock', model: 'mock' },
+            affinityA: 0, affinityB: 0,
+        });
+        expect(context.mock.calls[0][1][0].content).toContain('「新同学」');
+        expect(context.mock.calls[1][1][0].content).toContain('「同桌」');
+        expect(result).toMatchObject({ aNewIdentity: '搭档', bNewIdentity: undefined,
+            aDetail: '我: 早点到。\n对方: 好。', bDetail: '对方: 早点到。\n我: 好。' });
+    } finally { context.mockRestore(); api.mockRestore(); }
 });

@@ -4,7 +4,7 @@ import {validateCollaborationCss} from '../features/collaboration/appearance';
 import {MEETING_CSS_SCOPE, MEETING_CSS_HINT, MEETING_CSS_PROMPT} from './meetingAppearance';
 import {JOURNAL_AI_CSS_PROMPT,JOURNAL_CSS_SCOPE_REGEX,JOURNAL_CSS_SCOPE_HINT} from './journalAppearance';
 import {SCHEDULE_BEAUTY_PROMPT,SCHEDULE_CSS_SCOPE_REGEX,SCHEDULE_CSS_SCOPE_HINT} from './scheduleAppearance';
-import type {DecorationPreset} from './chatDecoration';
+import {MAX_DECORATION_CSS_LENGTH,type DecorationPreset} from './chatDecoration';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import {validateScopedCss} from './scopedCss';
 import {WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT} from './chatWhitebox';
@@ -29,7 +29,7 @@ export function makeWorkshopPreset(category:DecorationWorkshop):DecorationPreset
  return {format:'sullyos-chat-decoration',version:1,name:`我的${DECORATION_WORKSHOPS.find(([id])=>id===category)![1]}`,parts};
 }
 export function projectWorkshopPreset(preset:DecorationPreset,category:DecorationWorkshop):DecorationPreset{
- if(category==='whitebox')return structuredClone(preset);
+ if(category==='whitebox')return {...preset,parts:{...preset.parts}};
  const out=makeWorkshopPreset(category);out.name=preset.name;
  if(category==='avatar'||category==='background'){
   const raw=replaceWorkshopCss('',category,workshopCss(preset,category));
@@ -55,9 +55,13 @@ const scopes={
 export function checkWorkshopCss(category:DecorationWorkshop,css:string){
  if(category==='collaboration'){const check=validateCollaborationCss(css);if(!check.isValid)throw Error(check.errors.slice(0,3).join('；'));return css;}
  if(category==='sound')return;
+ if(category==='whitebox'&&css.length>MAX_DECORATION_CSS_LENGTH)throw Error('白框 CSS 太长，请减少内嵌素材后再保存');
  // The old whitebox editor accepts arbitrary CSS. Stable hooks are authoring
  // guidance, not a new hard restriction on existing work. Other makers stay scoped.
- const [scope,hint]=scopes[category];const check=validateScopedCss(css,category==='whitebox'?/^[\s\S]*$/:scope,hint);
+ // Base64 bytes carry no CSS grammar. Keep the native syntax check from parsing
+ // a second full-sized copy of embedded images and fonts alongside the live preview.
+ const syntaxCss=category==='whitebox'?css.replace(/(data:[\w.+/-]+;base64,)[a-z\d+/=]+/gi,'$1AA=='):css;
+ const [scope,hint]=scopes[category];const check=validateScopedCss(syntaxCss,category==='whitebox'?/^[\s\S]*$/:scope,hint);
  if(!check.isValid){
   const errors=[...new Set(check.errors)];
   throw Error(`有 ${errors.length} 处 CSS 需要调整。\n`+errors.slice(0,3).join('\n')+(errors.length>3?'\n其余提示已收起，请先修正以上内容。':''));

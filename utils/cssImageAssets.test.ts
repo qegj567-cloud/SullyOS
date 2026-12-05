@@ -5,7 +5,8 @@ import {dataUrlToBlob, getBlobForRef, restoreBlobRef, deleteBlobRef, resolveBlob
 import {localizeCssImages, portableCssImages, resolveCssImageUrls} from './cssImageAssets';
 import {decorationPatches, portableDecoration, snapshotDecoration, exportDecoration, type DecorationPreset} from './chatDecoration';
 import {decorationSourceKey} from './beautyUsage';
-import {saveLibraryDecoration, readLibraryDecorations, deleteLibraryDecoration, readDecorationOrigin} from './decorationLibrary';
+import {checkWorkshopCss} from './decorationWorkshop';
+import {saveLibraryDecorationWithList, saveLibraryDecoration, readLibraryDecorations, deleteLibraryDecoration, readDecorationOrigin} from './decorationLibrary';
 import {collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip} from './backupBlobs';
 import {runBlobGc} from './blobGc';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
@@ -41,6 +42,17 @@ it('ignores comments, string literals, remote images and malformed URLs; handles
     const local = await localizeCssImages(large);
     expect(local.length).toBeLessThan(150);
     expect((await portableCssImages(local)).length).toBe(large.length);
+});
+
+it('round-trips a whitebox with a large inline image through the maker save and reopen paths', async () => {
+    const source = '.sully-chat-root { background-image:url("data:image/png;base64,' + 'AAAA'.repeat(500_000) + '"); }';
+    const draft = { ...preset, parts: { css: checkWorkshopCss('whitebox', source)! } };
+    const { item, list } = await saveLibraryDecorationWithList(draft, { kind: 'self' });
+    expect(item.parts.css).toContain('blobref:');
+    expect(item.parts.css!.length).toBeLessThan(150);
+    expect(list.find(p => p._libraryId === item._libraryId)).toBe(item);
+    const reopened = (await readLibraryDecorations()).find(p => p._libraryId === item._libraryId)!;
+    expect((await portableDecoration(reopened)).parts.css).toBe(source);
 });
 
 it('keeps CSS local through save, apply and editable snapshots; portable exports still contain the image', async () => {

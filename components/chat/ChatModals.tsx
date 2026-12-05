@@ -129,7 +129,6 @@ interface ChatModalsProps {
     setHtmlModeCustomPrompt?: (v: string) => void;
     // Voice TTS
     chatVoiceEnabled?: boolean;
-    onToggleChatVoice?: () => void;
     chatVoiceAutoPlay?: boolean;
     onToggleChatVoiceAutoPlay?: () => void;
     chatVoiceLang?: string;
@@ -288,7 +287,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     translationEnabled, onToggleTranslation, translationExpanded, onSetTranslationMode, translationStyle = 'bubble', subtitleSettings = DEFAULT_SUBTITLE_SETTINGS, onSetSubtitleSettings, translateSourceLang, translateTargetLang, onSetTranslateSourceLang, onSetTranslateLang,
     appearanceFonts, appearanceFontId, xhsEnabled, onToggleXhs,
     htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
-    chatVoiceEnabled, onToggleChatVoice, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
+    chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
     scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
     onScheduleStyleChange, onPlayTheater,
@@ -590,10 +589,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
                         {/* Voice TTS */}
                         <div className="pt-2 border-t border-slate-100">
-                            <SettingSwitchRow label="语音消息" checked={chatVoiceEnabled} onToggle={onToggleChatVoice} />
-                            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                                开启后，AI 回复里会出现语音条（需配置 MiniMax 和角色语音）。
-                            </p>
+                            <p className="text-[10px] text-slate-400">角色主动发语音可在「神经链接 → 角色语音音色」中开关。</p>
                             {chatVoiceEnabled && (
                                 <div className="mt-3 pt-3 border-t border-slate-100">
                                     <SettingSwitchRow label="收到就自动播放" checked={chatVoiceAutoPlay} onToggle={onToggleChatVoiceAutoPlay} small />
