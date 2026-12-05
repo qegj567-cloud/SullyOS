@@ -8,4 +8,6 @@
 - 统计提供今天、本周、指定月份、全部；收支和结余分别展示。日期按用户设备本地时间，不按角色时区；原始流水时间戳不变。
 - 「导出当前范围 CSV」与当前筛选一致；「导出全部 CSV」重新读取数据库全部流水，包含跨月、跨年记录。列为日期、时间、类型、金额、备注、分类；UTF-8 BOM，备注正确处理逗号、引号、换行和表格公式前缀。
 
-回归：`lifeRecords.test.ts`、`communityExports.test.ts`、`communityFixesUI.test.ts`。本机交互样例：`test/fixtures/community-fixes.html`。
+咖啡厅按设备日读取同一份流水。首笔的定额奖励、昨日备料额度、店员演出（含店长拍板分支）与门廊留言簿都保存在当前用户的店铺存档。备料额度只用于咖啡厅剧情与自动存罐，汇总和 CSV 使用实际收支。角色手记走现有私聊 HTML 卡片，留言簿走角色对话 API 与系统提示联动，两者都只带参演团子、招牌菜单和虚构剧情，绝不携带真实金额或账目备注。玩法规则见[存钱罐手册](sully-11-handbook.md#团子值班手记门廊留言簿与公开招募)。
+
+回归：`lifeRecords.test.ts`、`communityExports.test.ts`、`communityFixesUI.test.ts`、`utils/bank/bankRenovation.test.ts`。本机交互样例：`test/fixtures/community-fixes.html`。

@@ -33,6 +33,9 @@ async function archive(mode = 'full', malformed = false) {
         user_profile: [{ id: 'me', name: '迁入用户', perCharAvatars: { same: 'blobref:img_same' } }],
         messages: [{ id: 1, charId: 'same', senderName: 'same', type: 'text', content: 'same' }, {id:2, charId:'same', type:'contract_card',role:'assistant', metadata:{contractCard:{entryId:'appointment-task',action:'pact_witness',entryKind:'appointment',body:'same',author:'char',title:'same'}}}, {id:3,charId:'same',type:'contract_card',role:'assistant',metadata:{contractCard:{entryId:'proposal',action:'anniversary_note',entryKind:'anniversary',author:'char',title:'same',body:'留言'}}}],
         groups: [{ id: 'group', memberIds: ['same'] }],
+        bank_data: [{ id: 'main_state', shop: { staff: [{ id: 'barista', ownerCharId: 'same' }],
+            patisserieStudio: { companionStaffId: 'barista', charFavorites: { same: { lastDishName: 'same' } } },
+        } }],
         memory_nodes: [{ id: 'memory', charId: 'same', content: 'same memory' }],
         memory_vectors: [{ memoryId: 'memory', charId: 'same', vector: [0.5, 0.25] }],
         memory_links: [{ id: 'link', sourceId: 'memory', targetId: 'memory', strength: 0.75 }],
@@ -68,6 +71,10 @@ it('migrates a complete user with colliding character/media IDs, preserving hist
     expect(char.awayMessage).toEqual({ enabled: false, delayMinutes: 120 });
     expect((await readSpaceStore(db, 'messages'))[0]).toMatchObject({ id: 1, charId: char.id, content: 'same', senderName: 'same' });
     expect((await readSpaceStore(db, 'groups'))[0].memberIds).toEqual([char.id]);
+    expect((await readSpaceStore(db, 'bank_data'))[0].shop).toEqual({
+        staff: [{ id: 'barista', ownerCharId: char.id }],
+        patisserieStudio: { companionStaffId: 'barista', charFavorites: { [char.id]: { lastDishName: 'same' } } },
+    });
     expect((await readSpaceStore(db,'messages')).find(m=>m.id === 3)).toMatchObject({charId:char.id,metadata:{contractCard:{entryId:'proposal',action:'anniversary_note'}}});
     const [memory] = await readSpaceStore(db, 'memory_nodes');
     expect(memory.id).not.toBe('memory'); expect(memory.content).toBe('same memory');

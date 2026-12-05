@@ -1,0 +1,2192 @@
+.bank-cafe {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background-color: var(--board);
+    background-image: radial-gradient(circle at 50% 10%, rgba(255, 255, 255, 0.55) 0%, transparent 62%);
+    color: var(--ink);
+    font-family: 'Nunito', 'Quicksand', 'PingFang SC', 'Hiragino Maru Gothic ProN', 'Microsoft YaHei', system-ui, sans-serif;
+}
+.bank-cafe[data-theme='cloud'] {
+    background-image:
+        radial-gradient(circle at 18% 14%, rgba(255, 255, 255, 0.78) 0 18px, transparent 19px),
+        radial-gradient(circle at 84% 18%, rgba(255, 255, 255, 0.65) 0 13px, transparent 14px),
+        linear-gradient(180deg, #fff5f9 0%, var(--board) 52%, #fbe0eb 100%);
+}
+.bank-cafe[data-theme='zakka'] {
+    background-image: radial-gradient(#fff9fca6 1.5px, transparent 2px);
+    background-size: 14px 14px;
+}
+.bank-cafe[data-theme='felt'] {
+    background-image: radial-gradient(circle at 50% 0%, #315073 0%, var(--board) 72%);
+}
+.bank-cafe[data-theme='band'] {
+    background-image: repeating-linear-gradient(0deg, transparent 0 5px, #ff75a810 5px 6px);
+}
+.bank-cafe .cafe-head,
+.bank-cafe .cafe-nav {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    color: var(--title);
+    padding: 9px 14px;
+    z-index: 5;
+}
+.bank-cafe .cafe-head {
+    padding-top: calc(var(--safe-top, 0px) + 9px);
+}
+.cafe-head strong {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+}
+.cafe-head > small {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 800;
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+    color: var(--ink);
+    box-shadow: 0 2px 8px rgba(89, 63, 70, 0.08);
+}
+.bank-cafe .cafe-nav {
+    justify-content: space-around;
+    padding-bottom: calc(var(--safe-bottom, 0px) + 6px);
+}
+.cafe-nav button {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    min-width: 20%;
+    border-radius: 14px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 8px;
+    opacity: 0.72;
+    transition: opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+.cafe-nav button:active {
+    transform: scale(0.95);
+}
+.cafe-nav button[aria-current='page'] {
+    opacity: 1;
+    font-weight: 800;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--paper) 78%, transparent);
+}
+.cafe-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 8px 14px 18px;
+    background: transparent;
+}
+.cafe-sheet,
+.cafe-tag,
+.cafe-news,
+.cafe-tray {
+    background: var(--paper);
+    color: var(--ink);
+    padding: 16px;
+    border-radius: 20px;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 9%, var(--inset));
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.cafe-content {
+    max-width: 720px;
+    margin: auto;
+    display: grid;
+    gap: 14px;
+}
+.cafe-mast {
+    color: var(--title);
+    text-align: center;
+    border-block: 1px solid currentColor;
+    padding: 9px 0 12px;
+}
+.cafe-mast h1 {
+    font:
+        italic bold clamp(38px, 12vw, 72px)/1.05 Georgia,
+        serif;
+    letter-spacing: -0.06em;
+    margin: 4px 0;
+}
+.cafe-mast small,
+.cafe-kicker {
+    font:
+        600 11px/1.5 ui-monospace,
+        monospace;
+    letter-spacing: 0.09em;
+}
+.cafe-tray {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1.34fr 1fr;
+    align-items: end;
+    padding: 10px 5px 15px;
+    text-align: center;
+    border: 4px double color-mix(in srgb, var(--ink) 35%, var(--paper));
+    border-radius: 55% 55% 8px 8px / 13% 13% 8px 8px;
+}
+.cafe-tray figure {
+    min-width: 0;
+    margin: 0;
+}
+.cafe-tray figcaption {
+    font:
+        600 11px/1.45 Georgia,
+        serif;
+    overflow-wrap: anywhere;
+    padding: 0 2px;
+}
+.cafe-plate {
+    width: 100%;
+    aspect-ratio: 1;
+    position: relative;
+}
+.cafe-plate img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.cafe-portrait {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+}
+.cafe-tray .cafe-portrait {
+    aspect-ratio: 1;
+    animation: cafe-breathe 4s ease-in-out infinite;
+}
+@keyframes cafe-breathe {
+    50% {
+        transform: translateY(-2px);
+    }
+}
+.cafe-orders {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+    gap: 13px;
+}
+.cafe-tag {
+    position: relative;
+    padding: 15px 15px 14px 31px;
+    border-left: 5px solid var(--accent);
+    background-image: linear-gradient(90deg, transparent 17px, #ab87584d 18px, transparent 19px);
+}
+.cafe-tag::before {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 18px;
+    width: 10px;
+    height: 10px;
+    border: 3px solid #b69354;
+    border-radius: 50%;
+    background: var(--board);
+    box-shadow: 0 1px 1px #684a2b;
+}
+.cafe-tag h2,
+.cafe-news h2,
+.cafe-sheet h2 {
+    font:
+        bold 18px/1.35 Georgia,
+        serif;
+    margin: 5px 0;
+}
+.cafe-tag p,
+.cafe-news p,
+.cafe-sheet p {
+    font-size: 13px;
+    line-height: 1.7;
+    margin: 7px 0;
+    overflow-wrap: anywhere;
+}
+.cafe-flow {
+    display: grid;
+    gap: 10px;
+}
+.cafe-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+.cafe-btn,
+.cafe-form button,
+.cafe-news button,
+.cafe-sheet summary {
+    font-weight: 650;
+    font-size: 13px;
+    cursor: pointer;
+}
+.cafe-btn,
+.cafe-form button,
+.cafe-news button {
+    padding: 7px 13px;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 14%, var(--inset));
+    border-radius: 999px;
+    background: var(--inset);
+    color: var(--ink);
+    transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+.cafe-btn:active:not(:disabled),
+.cafe-form button:active:not(:disabled),
+.cafe-news button:active:not(:disabled) {
+    transform: scale(0.96);
+}
+.bank-cafe button:disabled {
+    opacity: 0.56;
+    cursor: default;
+}
+.bank-cafe :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.cafe-form input,
+.cafe-form select,
+.cafe-tag select {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    background: var(--inset);
+    color: var(--ink);
+    border: 1.5px solid color-mix(in srgb, var(--ink) 16%, transparent);
+    border-radius: 12px;
+    padding: 8px 11px;
+    font: inherit;
+}
+.cafe-form label {
+    display: grid;
+    gap: 5px;
+    font-size: 13px;
+}
+.cafe-form select option,
+.cafe-tag select option {
+    background: var(--paper);
+    color: var(--ink);
+}
+.bank-cafe[data-theme='band'] :is(.cafe-form, .cafe-tag, .cafe-studio) :is(input, select, option) {
+    color-scheme: dark;
+    background: var(--inset);
+    color: var(--ink);
+}
+.cafe-tag select {
+    width: 100%;
+    margin: 5px 0;
+    font-size: 13px;
+}
+.cafe-rosette {
+    width: 55px;
+    height: 66px;
+    flex: none;
+}
+.cafe-news {
+    border: 1.5px solid color-mix(in srgb, var(--ink) 10%, var(--inset));
+}
+.cafe-receipt {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(82%, 320px);
+    background: var(--paper);
+    color: var(--ink);
+    z-index: 12;
+    padding: 14px 18px 21px;
+    filter: drop-shadow(0 3px 8px #29190e44);
+    border-top: 3px solid var(--accent);
+    clip-path: polygon(
+        0 0,
+        100% 0,
+        100% 100%,
+        95% 97%,
+        90% 100%,
+        85% 97%,
+        80% 100%,
+        75% 97%,
+        70% 100%,
+        65% 97%,
+        60% 100%,
+        55% 97%,
+        50% 100%,
+        45% 97%,
+        40% 100%,
+        35% 97%,
+        30% 100%,
+        25% 97%,
+        20% 100%,
+        15% 97%,
+        10% 100%,
+        5% 97%,
+        0 100%
+    );
+}
+.cafe-receipt p {
+    margin: 5px 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.bank-cafe[data-layout='collage'] .cafe-tag:nth-child(odd),
+.bank-cafe[data-layout='collage'] .cafe-tray {
+    transform: rotate(-1deg);
+}
+.bank-cafe[data-layout='collage'] .cafe-tag:nth-child(even) {
+    transform: rotate(0.9deg);
+}
+.cafe-staff {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 10px;
+    border-top: 1px dashed currentColor;
+    padding: 10px 0;
+}
+.cafe-jar {
+    width: 52px;
+    height: 64px;
+    border: 3px double var(--ink);
+    border-radius: 8px 8px 14px 14px;
+    display: grid;
+    align-items: end;
+    overflow: hidden;
+}
+.cafe-jar span {
+    display: block;
+    background:
+        radial-gradient(circle at 8px 8px, #fbe7a9 0 4px, transparent 5px) 0 0/16px 16px,
+        #cb9852;
+}
+.cafe-studio {
+    background: var(--paper);
+    color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+    .bank-cafe *,
+    .bank-cafe *::before {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+.cafe-mast {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 4px;
+    border: 0;
+}
+.cafe-mast h1 {
+    font-size: clamp(30px, 8.5vw, 54px);
+    letter-spacing: -0.045em;
+}
+.cafe-layout-switch {
+    flex: none;
+    padding: 7px 10px;
+    border-radius: 30px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 700;
+}
+.cafe-tray {
+    border-radius: 22px;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 12%, var(--inset));
+    padding: 13px 10px 16px;
+}
+.cafe-tray-title {
+    grid-column: 1/-1;
+    text-align: center;
+    color: var(--ink);
+    font:
+        700 12.5px/1.5 'Nunito', 'PingFang SC',
+        sans-serif;
+    letter-spacing: 0.14em;
+    margin: 0 6px 8px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--ink) 18%, transparent);
+    padding-bottom: 7px;
+}
+.cafe-tag {
+    clip-path: none;
+}
+.bank-cafe[data-layout='collage'] .cafe-tray {
+    border-radius: 44% 44% 18px 18px / 10% 10% 18px 18px;
+}
+
+.bank-cafe[data-theme='band'] :is(input, select, option) {
+    color-scheme: dark;
+    background-color: var(--inset);
+    color: var(--ink);
+}
+.cafe-studio meter {
+    height: 0.5rem;
+    accent-color: var(--accent);
+}
+.cafe-studio meter::-webkit-meter-bar {
+    background: var(--inset);
+    border: 0;
+    border-radius: 5px;
+}
+.cafe-studio meter::-webkit-meter-optimum-value {
+    background: var(--accent);
+    border-radius: 5px;
+}
+.cafe-studio meter::-moz-meter-bar {
+    background: var(--accent);
+    border-radius: 5px;
+}
+.bank-cafe .cafe-cake-colors { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .8rem; padding:.55rem .7rem; border:1px solid var(--inset); border-radius:.75rem; }
+.bank-cafe .cafe-cake-colors legend { padding:0 .3rem; font-size:.78rem; font-weight:700; }
+.bank-cafe .cafe-cake-colors label { display:inline-flex; gap:.25rem; align-items:center; font-size:.75rem; }
+.bank-cafe .cafe-cake-colors input[type=color] { padding:0; width:1.8rem; height:1.8rem; cursor:pointer; border:0; background:transparent; }
+.bank-cafe .cafe-cake-colors button { font-size:.75rem; padding:.3rem .55rem; border-radius:.45rem; border:1px solid var(--inset); }
+.bank-cafe .cafe-cake-colors button:disabled { opacity:.5; }
+.bank-cafe .cafe-piping-presets { flex-basis:100%; display:flex; flex-wrap:wrap; gap:.4rem; }
+
+.cafe-genre-pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+    border-radius: 999px;
+    font: 700 11px/1.5 system-ui, sans-serif;
+    letter-spacing: 0.03em;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+}
+.cafe-shift-choices {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0 8px;
+    padding: 12px;
+    border: 1.5px dashed color-mix(in srgb, var(--accent) 32%, var(--inset));
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--inset) 65%, var(--paper));
+}
+.cafe-shift-choice {
+    text-align: left;
+    padding: 10px 14px !important;
+    border-radius: 14px !important;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 28%, var(--inset)) !important;
+    border-left: 4px solid var(--accent) !important;
+    background: var(--paper) !important;
+    line-height: 1.45;
+    transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.cafe-shift-choice:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 12%, var(--paper)) !important;
+    transform: translateX(2px);
+}
+.cafe-outcome-stamp {
+    display: inline-block;
+    margin: 2px 0 6px;
+    padding: 4px 11px;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 999px;
+    font: 700 11.5px/1.45 system-ui, sans-serif;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+}
+.cafe-guestbook-list {
+    display: grid;
+    gap: 10px;
+    margin-top: 10px;
+}
+.cafe-guestbook-item {
+    padding: 12px 14px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--ink) 12%, var(--inset));
+    background: color-mix(in srgb, var(--inset) 48%, var(--paper));
+}
+.cafe-guestbook-item[data-char='true'] {
+    border-left: 4px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+}
+.cafe-guestbook-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+.cafe-guestbook-delete {
+    padding: 2px 7px !important;
+    font-size: 11px !important;
+    opacity: 0.72;
+}
+.cafe-guestbook-delete:hover {
+    opacity: 1;
+}
+
+/* Seamless full-screen chrome: top head and bottom nav match adjacent surface per tab */
+.bank-cafe .cafe-head,
+.bank-cafe .cafe-nav {
+    border: 0;
+    box-shadow: none;
+}
+.bank-cafe:is([data-tab='game'], [data-tab='manage']) :is(.cafe-head, .cafe-nav) {
+    background: transparent;
+    color: var(--title);
+}
+.bank-cafe[data-tab='studio'] .cafe-head {
+    background: var(--lp-bg-top);
+    color: var(--lp-ink);
+}
+.bank-cafe[data-tab='studio'] .cafe-head > small {
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+    box-shadow: 0 3px 10px var(--lp-shadow);
+}
+.bank-cafe[data-tab='studio'] .cafe-head .cafe-btn {
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+    border-color: var(--lp-tile-border);
+    box-shadow: 0 3px 10px var(--lp-shadow);
+}
+.bank-cafe[data-tab='studio'] .cafe-nav {
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+}
+.bank-cafe[data-tab='studio'] .cafe-nav button[aria-current='page'] {
+    color: var(--lp-pink-deep);
+    background: var(--lp-pink-soft);
+}
+.bank-cafe .cafe-head .cafe-btn {
+    color: var(--ink);
+    background: var(--paper);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px;
+    box-shadow: 0 2px 8px rgba(89, 63, 70, 0.08);
+}
+.cafe-tray figure > button {
+    display: block;
+    width: 100%;
+    max-width: 122px;
+    margin: auto;
+}
+.cafe-tray .cafe-portrait {
+    max-height: 105px;
+    margin: auto;
+}
+.cafe-order-board {
+    background: var(--paper);
+    border-radius: 20px;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 9%, var(--inset));
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--ink) 7%, transparent);
+    overflow: hidden;
+    color: var(--ink);
+}
+.cafe-seat-tabs {
+    display: flex;
+    gap: 5px;
+    background: var(--inset);
+    padding: 6px;
+}
+.cafe-seat-tabs .cafe-tag {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    text-align: center;
+    gap: 2px;
+    border: 0;
+    padding: 8px 4px;
+    clip-path: none;
+    border-radius: 13px;
+    background: transparent;
+    box-shadow: none;
+    transform: none !important;
+}
+.cafe-seat-tabs .cafe-tag:before {
+    display: none;
+}
+.cafe-seat-tabs .cafe-tag[aria-pressed='true'] {
+    background: var(--paper);
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--ink) 8%, transparent), inset 0 -2.5px var(--accent);
+}
+.cafe-seat-tabs :is(span, small) {
+    font-size: 10px;
+    opacity: 0.78;
+}
+.cafe-seat-tabs strong {
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cafe-order-detail {
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px 16px;
+}
+.cafe-order-detail h2 {
+    font-weight: 800;
+    font-size: 17px;
+}
+.cafe-dish-strip {
+    display: flex;
+    gap: 8px;
+    overflow: auto;
+    padding: 2px 0;
+    scrollbar-width: none;
+}
+.cafe-dish-strip::-webkit-scrollbar {
+    display: none;
+}
+.cafe-dish-strip button {
+    flex: 0 0 84px;
+    max-width: 100%;
+    padding: 6px 5px;
+    background: var(--inset);
+    border: 1.5px solid transparent;
+    border-radius: 14px;
+    font-size: 11px;
+    font-weight: 700;
+}
+.cafe-dish-strip button[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 11%, var(--paper));
+}
+.cafe-dish-strip .cafe-plate {
+    width: 58px;
+    margin: auto;
+}
+.cafe-news-tabs,
+.cafe-layout-picks {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+}
+.cafe-news-tabs button,
+.cafe-layout-picks button {
+    flex: 1;
+    min-height: 40px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1.5px solid color-mix(in srgb, var(--ink) 12%, var(--inset));
+    font-size: 12.5px;
+    font-weight: 700;
+}
+.cafe-news-tabs button[aria-pressed='true'],
+.cafe-layout-picks button[aria-pressed='true'] {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+}
+.cafe-shop-fields,
+.cafe-theme-gallery,
+.cafe-roster-grid,
+.cafe-pet-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+.cafe-shop-fields label {
+    min-width: 0;
+    align-content: start;
+}
+.cafe-theme-gallery button {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 0 9px;
+    border-radius: 16px;
+    overflow: hidden;
+    font-size: 12px;
+    background: var(--inset);
+}
+.cafe-theme-gallery button:disabled[aria-pressed='true'] {
+    opacity: 1;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--accent);
+}
+.cafe-theme-banner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 58px;
+    font-weight: 800;
+    font-size: 16px;
+    overflow-wrap: anywhere;
+    padding: 4px 6px;
+}
+.cafe-theme-banner small {
+    font-size: 9.5px;
+    font-family: system-ui, sans-serif;
+    font-weight: 600;
+    opacity: 0.85;
+}
+.cafe-theme-inks {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    margin: 7px 0 4px;
+}
+.cafe-theme-inks i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid rgba(120, 100, 110, 0.28);
+}
+.cafe-layout-picks i {
+    display: inline-block;
+    margin-right: 7px;
+    width: 14px;
+    height: 14px;
+    background: currentColor;
+    border-radius: 3px;
+    vertical-align: middle;
+}
+.cafe-layout-picks i[data-mode='collage'] {
+    transform: rotate(-12deg);
+    box-shadow: 2px 2px 0 rgba(120, 90, 100, 0.35);
+}
+.cafe-form .cafe-roster-entry {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 14px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 16px;
+    border-radius: 20px;
+}
+.cafe-roster-entry > .cafe-portrait {
+    width: 68px;
+    height: 68px;
+    flex: none;
+}
+.cafe-mini-roster {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 5px 0;
+    gap: 4px;
+}
+.cafe-mini-roster .cafe-portrait {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--inset);
+    padding: 2px;
+}
+.cafe-roster-grid .cafe-staff {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+    border-top: 0;
+    background: var(--inset);
+    padding: 12px 10px;
+    border-radius: 18px;
+    gap: 6px;
+}
+.cafe-roster-grid .cafe-staff > .cafe-portrait {
+    width: 78px;
+    height: 68px;
+}
+.cafe-roster-grid .cafe-staff .cafe-row {
+    justify-content: center;
+}
+.cafe-room-back {
+    justify-self: start;
+}
+
+/* Patisserie Gacha Envelope & Collectible Resume Card */
+.cafe-envelope,
+.cafe-application {
+    position: relative;
+    overflow: hidden;
+    border-radius: 22px;
+    text-align: center;
+}
+.cafe-form .cafe-envelope {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 26px 18px 22px;
+    background: linear-gradient(180deg, #fff6f9 0%, #fde6ef 100%);
+    color: #613d49;
+    border: 2px dashed #ee8da8;
+    box-shadow: 0 10px 24px rgba(226, 114, 146, 0.16);
+}
+.cafe-envelope-art {
+    width: 88px;
+    height: 68px;
+    filter: drop-shadow(0 5px 10px rgba(220, 102, 136, 0.22));
+}
+.cafe-envelope strong {
+    font-size: 15px;
+    font-weight: 800;
+}
+.cafe-envelope small {
+    font-size: 11.5px;
+    opacity: 0.78;
+}
+.cafe-application {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 22px 18px 18px;
+    background: linear-gradient(180deg, #fffaf4 0%, #fdeddc 100%);
+    color: #4f3730;
+    border: 2px solid #e7b89c;
+    box-shadow: 0 12px 28px rgba(180, 118, 92, 0.16);
+    isolation: isolate;
+}
+.cafe-application[data-rarity='SSR'] {
+    background: linear-gradient(180deg, #fcf7ff 0%, #efe2fc 100%);
+    border-color: #c59ef0;
+    color: #462f59;
+    box-shadow: 0 12px 28px rgba(154, 104, 214, 0.2);
+}
+.cafe-application[data-rarity='UR'] {
+    background: linear-gradient(180deg, #fffdf0 0%, #fdecb8 55%, #fce1d8 100%);
+    border-color: #e6b44c;
+    color: #54381e;
+    box-shadow: 0 14px 32px rgba(224, 168, 56, 0.26);
+}
+.cafe-gacha-ribbon {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    background: rgba(255, 255, 255, 0.86);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+}
+.cafe-gacha-replay {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 4px 9px !important;
+    font-size: 11px !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.78) !important;
+}
+.cafe-gacha-halo {
+    position: relative;
+    width: 152px;
+    height: 130px;
+    display: grid;
+    place-items: center;
+}
+.cafe-gacha-halo::before {
+    content: '';
+    position: absolute;
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 72%);
+    z-index: -1;
+}
+.cafe-application .cafe-portrait {
+    width: 144px;
+    height: 124px;
+    margin: auto;
+}
+.cafe-application b {
+    font-size: 20px;
+    font-weight: 800;
+}
+.cafe-seal-star {
+    position: absolute;
+    left: 14px;
+    top: 12px;
+    font-size: 24px;
+    color: #df9b43;
+    text-shadow: 0 0 12px #fffbdb;
+}
+.cafe-application.is-revealing {
+    animation: cafe-flip 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cafe-application.is-revealing::after {
+    content: '✦ 甜品屋履历拆封中 ✦';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(180deg, #ffeaf1 0%, #fbd6e4 100%);
+    color: #9e4462;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    animation: cafe-unseal 0.85s both;
+}
+@keyframes cafe-unseal {
+    0%, 26% { transform: translateY(0); opacity: 1; }
+    58%, 100% { transform: translateY(-108%); opacity: 0; }
+}
+@keyframes cafe-flip {
+    0% { transform: perspective(720px) scale(0.92) rotateY(-88deg); }
+    58% { transform: perspective(720px) scale(1.03) rotateY(8deg); }
+    100% { transform: perspective(720px) scale(1) rotateY(0); }
+}
+.cafe-pet-stage {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    padding: 8px 0 4px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--inset) 55%, var(--paper));
+}
+.cafe-pet-dice {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+}
+.cafe-pet-model {
+    height: 112px;
+    width: 100%;
+}
+.cafe-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+    margin-block: 9px;
+}
+.cafe-swatches button {
+    width: 28px;
+    height: 28px;
+    padding: 0 !important;
+    border: 1.5px solid rgba(120, 96, 104, 0.35);
+    border-radius: 50%;
+}
+.cafe-swatches button[aria-pressed='true'] {
+    outline: 2.5px solid var(--accent, #ee6387);
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .cafe-application.is-revealing {
+        animation: none;
+    }
+    .cafe-application.is-revealing::after {
+        display: none;
+    }
+}
+
+.bank-cafe, .bank-cafe *, .cafe-picker-field .settings-select-menu { scrollbar-width: none; }
+.bank-cafe::-webkit-scrollbar, .bank-cafe *::-webkit-scrollbar, .cafe-picker-field .settings-select-menu::-webkit-scrollbar { display: none; }
+.bank-cafe .cafe-head {
+    padding-top: calc(max(var(--chrome-top, var(--safe-top, 0px)), env(safe-area-inset-top, 0px)) + 4px);
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
+}
+.cafe-head .cafe-back {
+    display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+    min-width: 48px; min-height: 44px; font-size: 13px; font-weight: 700;
+    background: transparent; color: inherit;
+}
+.bank-cafe[data-tab='report'] :is(.cafe-head,.cafe-nav) { background: var(--board); color: var(--title); }
+.cafe-ledger { padding: 2px 0 18px; background: var(--board); color: var(--ink); }
+.cafe-ledger-hero, .cafe-ledger-card {
+    background: var(--paper); color: var(--ink); border: 1px solid color-mix(in srgb,var(--ink) 12%, var(--paper));
+    border-radius: 20px;
+}
+.cafe-ledger-hero { margin: 4px 14px 0; }
+.cafe-ledger .space-y-5.p-5 { padding: 14px; }
+.cafe-periods, .cafe-ledger-icon { background: var(--inset); }
+.cafe-periods button { color: var(--ink); }
+.cafe-periods button[aria-pressed='true'] { background: var(--paper); box-shadow: 0 1px 4px color-mix(in srgb,var(--ink) 15%,transparent); }
+.cafe-ledger input[type='month'] { background: var(--inset); color: var(--ink); }
+.cafe-picker-field { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 650; }
+.bank-cafe .settings-select, .cafe-picker-field .settings-select {
+    --select-accent: var(--ink, #593f46); --select-wash: var(--inset, #fff0f5);
+}
+.bank-cafe .settings-select-trigger, .cafe-picker-field .settings-select-trigger {
+    background: var(--paper,#fffbfc); color: var(--ink,#593f46);
+    border: 1px solid color-mix(in srgb, var(--ink,#593f46) 22%,var(--paper,#fff)); border-radius: 14px; width: 100%;
+}
+.bank-cafe .settings-select-menu, .cafe-picker-field .settings-select-menu {
+    background: var(--paper,#fffbfc); color: var(--ink,#593f46); border-color:var(--inset,#f6dde7);
+}
+.bank-cafe .settings-select-option[data-focused='true'], .cafe-picker-field .settings-select-option[data-focused='true'] {background: var(--select-wash);}
+.cafe-owner-label { color: var(--ink,#593f46); font-weight: 700; }
+.cafe-companion-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(106px,1fr)); gap: 8px; }
+.cafe-companion-grid button { display: grid; justify-items: center; padding: 10px; background:var(--paper); color:var(--ink); border:1px solid var(--inset); border-radius:18px; }
+.cafe-companion-grid button[aria-pressed='true'] { border-color:var(--accent); background:var(--inset); }
+.cafe-companion-grid .cafe-portrait { width:64px; height:64px; object-fit:contain; }
+.cafe-companion-grid small { font-size:11px; }
+.cafe-theme-banner { position:relative; height:88px; overflow:hidden; padding-top:18px; }
+.cafe-shop-awning { position:absolute; inset:0 0 auto; height:10px; border-radius:0 0 7px 7px;
+    background:repeating-linear-gradient(90deg,var(--accent) 0 12px,var(--paper) 12px 24px); }
+.cafe-preview-sign { max-width:94%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:2px 8px; border:1px solid currentColor; border-radius:8px; }
+[data-shopfront='craft'] .cafe-preview-sign { border-style:double; border-width:3px; border-radius:2px; }
+[data-shopfront='zakka'] .cafe-preview-sign { transform:rotate(-4deg); border-style:dashed; }
+[data-shopfront='felt'] .cafe-preview-sign { border-radius:16px 16px 3px 3px; }
+[data-shopfront='band'] .cafe-preview-sign { border-style:dashed; letter-spacing:.08em; }
+.bank-cafe[data-layout='collage'] .cafe-theme-banner .cafe-preview-sign { rotate:-3deg; }
+
+/* === Sweet Patisserie Shrine Showcase (Gingham + Lace + Ribbon + Cake > Cup > Little Bean) === */
+.bank-cafe .cafe-tray {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 10px;
+    padding: 0 0 12px;
+    border-radius: 30px 30px 22px 22px;
+    border: 2px solid color-mix(in srgb, var(--accent) 26%, var(--inset));
+    background: var(--paper);
+    box-shadow:
+        0 10px 26px color-mix(in srgb, var(--accent) 13%, transparent),
+        inset 0 0 0 3px var(--paper);
+    overflow: visible;
+}
+
+/* Striped awning + scalloped whipped-cream lace valence at top */
+.cafe-lace-awning {
+    position: relative;
+    height: 20px;
+    border-radius: 28px 28px 0 0;
+    background: repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--accent) 16%, var(--paper)) 0 16px,
+        color-mix(in srgb, var(--inset) 70%, var(--paper)) 16px 32px
+    );
+    border-bottom: 1.5px dashed color-mix(in srgb, var(--accent) 34%, transparent);
+    overflow: hidden;
+}
+
+.cafe-lace-awning::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    height: 12px;
+    background-image: radial-gradient(circle at 8px 6px, var(--paper) 6px, transparent 6.5px);
+    background-size: 16px 12px;
+}
+
+.cafe-ribbon-bow {
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 68px;
+    height: 36px;
+    z-index: 3;
+    filter: drop-shadow(0 3px 6px color-mix(in srgb, var(--accent) 22%, transparent));
+    pointer-events: none;
+}
+
+.cafe-showcase-head {
+    text-align: center;
+    padding: 10px 14px 4px;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+}
+
+.cafe-showcase-head h1 {
+    margin: 0;
+    font: italic 800 clamp(26px, 7.2vw, 38px) / 1.08 Georgia, 'Times New Roman', serif;
+    letter-spacing: -0.02em;
+    color: var(--title);
+    text-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.cafe-showcase-ribbon {
+    margin: 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 3px 13px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--inset) 82%, var(--paper));
+    border: 1px dashed color-mix(in srgb, var(--accent) 42%, transparent);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+/* Gingham plaid tabletop stage with 3-tier asymmetric scale: Cup (medium) | CAKE (Hero) | Bean (tiny) */
+.cafe-diorama {
+    position: relative;
+    margin: 8px 12px 8px;
+    padding: 14px 10px 12px;
+    border-radius: 22px;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 18%, var(--inset));
+    background-color: color-mix(in srgb, var(--inset) 52%, var(--paper));
+    background-image:
+        linear-gradient(90deg, color-mix(in srgb, var(--accent) 8.5%, transparent) 50%, transparent 50%),
+        linear-gradient(0deg, color-mix(in srgb, var(--accent) 8.5%, transparent) 50%, transparent 50%);
+    background-size: 26px 26px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(48px, 19%);
+    align-items: end;
+    gap: 4px;
+    isolation: isolate;
+}
+
+.cafe-dessert-pair {
+    min-width: 0;
+    width: min(100%, 290px);
+    justify-self: center;
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    align-items: end;
+}
+.cafe-dessert-pair figure { grid-row: 1; display: grid; justify-items: center; align-items: end; }
+.cafe-spot-cup { grid-column: 1; z-index: 2; }
+.cafe-spot-cake { grid-column: 2; z-index: 1; }
+.cafe-spot-bean {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    z-index: 2;
+}
+
+.cafe-diorama-deco {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.cafe-spot-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0 !important;
+    background: transparent !important;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cafe-spot-btn:hover {
+    transform: translateY(-3px) scale(1.03);
+}
+
+.cafe-spot-btn:active {
+    transform: scale(0.95);
+}
+
+/* 1. HERO CAKE: Largest centerpiece (~154px - 196px) */
+.cafe-spot-cake .cafe-spot-btn {
+    width: 135%;
+    max-width: none;
+    justify-self: start;
+    margin-left: -17%;
+}
+
+/* 2. SECONDARY CUP: Medium companion (~92px - 116px) */
+.cafe-spot-cup .cafe-spot-btn {
+    width: 126%;
+    max-width: none;
+    justify-self: end;
+    margin-right: -25%;
+}
+
+/* 3. TINY BEAN: Smallest shopkeeper figurine (~48px - 60px) perched beside cake */
+.cafe-bean-btn {
+    position: relative;
+    width: clamp(48px, 14vw, 60px);
+    height: clamp(46px, 13.5vw, 58px);
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    display: grid;
+    place-items: center;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cafe-bean-btn:active {
+    transform: translateY(-4px) scale(1.08);
+}
+
+.cafe-bean-btn .cafe-portrait {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    filter: drop-shadow(0 3px 6px rgba(89, 63, 70, 0.14));
+}
+
+.cafe-bean-heart {
+    position: absolute;
+    top: -6px;
+    right: 0;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--accent);
+    animation: cafe-breathe 2.8s ease-in-out infinite;
+}
+
+/* Stitched candy tags under cake, cup, and tiny bean */
+.cafe-candy-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1.5px dashed color-mix(in srgb, var(--accent) 44%, var(--inset));
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 6%, transparent);
+    font: 700 11px/1.35 'Nunito', 'PingFang SC', sans-serif !important;
+    color: var(--ink);
+}
+
+.cafe-candy-tag span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cafe-candy-tag--hero {
+    padding: 4px 13px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+    font-size: 12px !important;
+    color: var(--title);
+}
+
+.cafe-bean-badge {
+    max-width: 100%;
+    padding: 2px 7px !important;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--paper) 88%, var(--inset));
+    font: 700 9.5px/1.3 'Nunito', 'PingFang SC', sans-serif !important;
+    color: var(--ink);
+    opacity: 0.88;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Lace-stitched comforting whisper strip at bottom of showcase */
+.cafe-whisper-note {
+    margin: 0 12px;
+    padding: 7px 12px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--inset) 62%, var(--paper));
+    border: 1px dashed color-mix(in srgb, var(--accent) 36%, transparent);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.cafe-whisper-tag {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.cafe-whisper-line {
+    text-align: left;
+    margin: 0 !important;
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
+    color: var(--ink);
+}
+
+/* Stitched primary buttons */
+.cafe-btn--stitch {
+    background: var(--accent) !important;
+    color: #ffffff !important;
+    border-color: var(--accent) !important;
+    box-shadow:
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.52),
+        0 4px 12px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.cafe-guestbook-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--accent) 26%, var(--inset));
+}
+
+.cafe-guestbook-banner > div {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.cafe-guestbook-refresh {
+    flex: none;
+    padding: 9px 16px !important;
+    font-weight: 800 !important;
+}
+
+/* === Illustrated Hand-Bound Mochi Shift Journal & Perforated Prep Receipt === */
+.cafe-journal {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 24px;
+    border: 2px solid color-mix(in srgb, var(--accent) 22%, var(--inset));
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.cafe-journal-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.cafe-journal-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.cafe-journal-vol {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--title);
+}
+
+
+.cafe-journal-star {
+    padding: 4px 11px !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    border-radius: 999px !important;
+}
+
+.cafe-journal-star[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent) 16%, var(--paper)) !important;
+    color: var(--accent) !important;
+    border-color: var(--accent) !important;
+}
+
+/* Co-Starring Mochi Duet Bar */
+.cafe-journal-cast {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 11px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--inset) 62%, var(--paper));
+    border: 1px dashed color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.cafe-cast-chip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.cafe-cast-chip--right {
+    justify-content: flex-end;
+    text-align: right;
+}
+
+.cafe-cast-chip small {
+    display: block;
+    font-size: 10px;
+    opacity: 0.68;
+    line-height: 1.2;
+}
+
+.cafe-cast-chip strong {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 800;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cafe-cast-avatar {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    padding: 2px;
+    background: var(--paper);
+    border: 1.5px solid color-mix(in srgb, var(--accent) 34%, var(--inset));
+    box-shadow: 0 2px 6px rgba(89, 63, 70, 0.08);
+    display: grid;
+    place-items: center;
+}
+
+.cafe-cast-bond {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+/* Lined Cream Stationery Storybook Sheet */
+.cafe-journal-page {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    padding: 16px 16px 15px 22px;
+    border-radius: 18px;
+    border: 1px solid color-mix(in srgb, var(--ink) 10%, var(--inset));
+    background-color: color-mix(in srgb, var(--paper) 92%, var(--inset));
+    background-image: repeating-linear-gradient(
+        180deg,
+        transparent 0 27px,
+        color-mix(in srgb, var(--accent) 9%, transparent) 27px 28px
+    );
+    box-shadow: inset 4px 0 0 color-mix(in srgb, var(--accent) 26%, var(--inset));
+}
+
+.cafe-journal-title {
+    text-align: center;
+    display: grid;
+    gap: 2px;
+    padding-bottom: 4px;
+}
+
+.cafe-journal-title span {
+    font-size: 10.5px;
+    letter-spacing: 0.18em;
+    color: var(--accent);
+    opacity: 0.8;
+}
+
+.cafe-journal-title h2 {
+    margin: 0 !important;
+    font: 800 18.5px/1.35 Georgia, 'Songti SC', 'PingFang SC', serif !important;
+    letter-spacing: 0.02em;
+    color: var(--title);
+}
+
+.cafe-journal-prologue {
+    margin: 0 !important;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--inset) 68%, var(--paper));
+    font-size: 12.5px !important;
+    line-height: 1.72 !important;
+    color: color-mix(in srgb, var(--ink) 86%, var(--accent));
+}
+
+.cafe-journal-act {
+    display: grid;
+    gap: 4px;
+}
+
+.cafe-act-tag {
+    justify-self: start;
+    padding: 1.5px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 13%, var(--paper));
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+}
+
+.cafe-journal-act p {
+    margin: 0 !important;
+    font-size: 13.5px !important;
+    line-height: 1.85 !important;
+    letter-spacing: 0.015em;
+    color: var(--ink);
+}
+
+/* Mochi Scene Banter Speech Bubbles */
+.cafe-banter-box {
+    display: grid;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--paper) 82%, var(--inset));
+    border: 1px dashed color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.cafe-banter-line {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.cafe-banter-line--alt {
+    flex-direction: row-reverse;
+    text-align: right;
+}
+
+.cafe-banter-name {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--inset);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--title);
+}
+
+.cafe-banter-line p {
+    margin: 0 !important;
+    font-size: 12.5px !important;
+    line-height: 1.55 !important;
+    color: var(--ink);
+}
+
+.cafe-shift-choices-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.cafe-shift-choices-head strong {
+    font-size: 12.5px;
+    color: var(--accent);
+}
+
+.cafe-shift-choices-head small {
+    font-size: 11px;
+    opacity: 0.78;
+}
+
+.cafe-shift-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cafe-choice-index {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 14%, var(--paper));
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+.cafe-journal-ps {
+    margin: 2px 0 0 !important;
+    padding-top: 8px;
+    border-top: 1px dashed color-mix(in srgb, var(--ink) 18%, transparent);
+    font-size: 12px !important;
+    line-height: 1.65 !important;
+    color: color-mix(in srgb, var(--ink) 78%, transparent);
+}
+
+
+
+/* Redesigned Perforated Patisserie Prep & Savings Receipt */
+.cafe-prep-ticket {
+    border-radius: 16px;
+    border: 1.5px dashed color-mix(in srgb, var(--ink) 18%, var(--inset));
+    background: color-mix(in srgb, var(--inset) 45%, var(--paper));
+    padding: 10px 12px;
+    display: grid;
+    gap: 10px;
+}
+
+.cafe-prep-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.cafe-prep-badges {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.cafe-prep-badges strong {
+    font-size: 12.5px;
+    font-weight: 800;
+}
+
+.cafe-prep-bonus {
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: color-mix(in srgb, var(--accent) 14%, var(--paper));
+    color: var(--accent);
+}
+
+.cafe-prep-bonus.is-claimed {
+    background: color-mix(in srgb, var(--seal) 45%, var(--paper));
+    color: var(--ink);
+}
+
+.cafe-prep-toggle {
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+    background: var(--paper) !important;
+}
+
+.cafe-prep-body {
+    display: grid;
+    gap: 9px;
+    padding-top: 8px;
+    border-top: 1px dashed color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.cafe-prep-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+
+@media (max-width: 390px) {
+    .cafe-prep-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cafe-journal-cast {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+    .cafe-cast-chip--right {
+        justify-content: center;
+        text-align: left;
+        flex-direction: row-reverse;
+    }
+}
+
+.cafe-prep-cell {
+    padding: 8px 6px;
+    border-radius: 12px;
+    background: var(--paper);
+    border: 1px solid color-mix(in srgb, var(--ink) 9%, var(--inset));
+    text-align: center;
+    display: grid;
+    gap: 2px;
+}
+
+.cafe-prep-cell small {
+    font-size: 10px;
+    opacity: 0.7;
+}
+
+.cafe-prep-cell strong {
+    font-size: 13.5px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.cafe-prep-cell--highlight {
+    background: color-mix(in srgb, var(--accent) 11%, var(--paper));
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--accent);
+}
+
+.cafe-prep-meter-wrap {
+    display: grid;
+    gap: 4px;
+    padding: 0 2px;
+}
+
+.cafe-prep-meter {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    overflow: hidden;
+}
+
+.cafe-prep-meter span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--seal), var(--accent));
+}
+
+.cafe-prep-empty {
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--paper);
+    text-align: center;
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+.cafe-prep-rules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.cafe-prep-rules span {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--paper);
+    font-size: 10.5px;
+    opacity: 0.76;
+}
+
+.cafe-past-shifts summary {
+    padding: 4px 2px;
+    font-size: 12.5px;
+}
+
+.cafe-past-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.cafe-past-item {
+    padding: 11px 13px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--inset) 42%, var(--paper));
+    border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.cafe-past-item h3 {
+    margin: 4px 0 2px;
+    font-size: 14.5px;
+    font-weight: 800;
+}
+
+/* All tabletop captions use the ink paired with their local surface. */
+.bank-cafe .cafe-tray :is(.cafe-candy-tag,.cafe-bean-badge,.cafe-showcase-head h1) { color: var(--ink); opacity: 1; }
+.bank-cafe[data-theme='band'] .cafe-tray :is(.cafe-candy-tag,.cafe-bean-badge,.cafe-showcase-ribbon) {
+    background: var(--inset); color: var(--ink);
+}
+.bank-cafe[data-theme='band'] :is(.cafe-whisper-tag,.cafe-btn--stitch,.cafe-news-tabs button[aria-pressed='true'],.cafe-layout-picks button[aria-pressed='true']) {
+    color: var(--board) !important;
+}
+
+.cafe-dessert-pair .cafe-spot-cake .cafe-spot-btn { margin-top: -18px; }
+.cafe-spot-cake .cafe-plate { translate: -3% 8%; }
+.cafe-spot-cup .cafe-plate { translate: 9% 0; }
+
+/* === Editorial Pocket-Novel Mochi Shift Journal, Dotted-Leader Prep Slip & Guestbook Pager === */
+.cafe-order-reaction {
+    padding: 10px 13px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--inset) 55%, var(--paper));
+    border-left: 3.5px solid var(--accent);
+    font-size: 13.5px !important;
+    line-height: 1.7 !important;
+}
+.cafe-order-reaction[data-grade='cozy'] {
+    background: color-mix(in srgb, #ff6b6b 9%, var(--paper));
+    border-left-color: #e05263;
+}
+.cafe-order-reaction[data-grade='good'] {
+    background: color-mix(in srgb, #f0a84b 11%, var(--paper));
+    border-left-color: #d98932;
+}
+
+.bank-cafe .cafe-journal {
+    display: grid;
+    gap: 13px;
+    padding: 18px 16px;
+    border-radius: 24px;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 10%, var(--inset));
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.cafe-journal-masthead {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.cafe-journal-datebox {
+    flex: none;
+    width: 44px;
+    height: 46px;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--accent) 13%, var(--paper));
+    border: 1.5px solid color-mix(in srgb, var(--accent) 34%, transparent);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.05;
+    color: var(--title);
+}
+
+.cafe-journal-datebox span {
+    font-size: 9.5px;
+    font-weight: 700;
+    opacity: 0.78;
+}
+
+.cafe-journal-datebox strong {
+    font-size: 17px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+}
+
+.cafe-journal-meta {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 1px;
+}
+
+.cafe-journal-kicker {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+}
+
+.cafe-journal-meta strong {
+    font-size: 16.5px;
+    font-weight: 800;
+    color: var(--title);
+}
+
+/* Compact Co-Starring Mochi Byline */
+.cafe-journal-byline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--inset) 62%, var(--paper));
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.cafe-byline-avatars {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+}
+
+.cafe-journal-byline .cafe-cast-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    padding: 2px;
+    background: var(--paper);
+    border: 1.5px solid color-mix(in srgb, var(--accent) 32%, var(--inset));
+    display: grid;
+    place-items: center;
+}
+
+.cafe-journal-byline .cafe-cast-avatar + .cafe-cast-avatar {
+    margin-left: -8px;
+}
+
+.cafe-journal-byline p {
+    margin: 0 !important;
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cafe-byline-dot {
+    margin: 0 6px;
+    opacity: 0.45;
+}
+
+/* Refined Ivory Pocket-Book Sheet */
+.cafe-book-sheet {
+    display: grid;
+    gap: 15px;
+    padding: 20px 18px 18px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--paper) 95%, var(--inset));
+    border: 1px solid color-mix(in srgb, var(--ink) 11%, var(--inset));
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--paper) 75%, transparent);
+}
+
+.cafe-book-title {
+    text-align: center;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding-bottom: 2px;
+}
+
+.cafe-book-title h2 {
+    margin: 0 !important;
+    font: 800 19px/1.4 'Songti SC', 'Noto Serif SC', Georgia, serif !important;
+    letter-spacing: 0.03em;
+    color: var(--title);
+}
+
+.cafe-book-title i {
+    display: block;
+    width: 42px;
+    height: 2px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.cafe-story-prose {
+    display: grid;
+    gap: 10px;
+}
+
+.cafe-story-prose p {
+    margin: 0 !important;
+    text-indent: 2em;
+    font-size: 14px !important;
+    line-height: 1.92 !important;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+}
+
+/* Clean Hanging-Indent Stage Script Block */
+.cafe-script-stage {
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--inset) 52%, var(--paper));
+    border-left: 3px solid color-mix(in srgb, var(--accent) 58%, transparent);
+}
+
+.cafe-script-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.cafe-script-speaker {
+    min-width: 48px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    text-align: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--title);
+}
+
+.cafe-script-row p {
+    margin: 0 !important;
+    font-size: 13px !important;
+    line-height: 1.68 !important;
+    color: var(--ink);
+}
+
+.cafe-verdict-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+    border: 1px dashed color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.cafe-verdict-banner span {
+    padding: 1.5px 7px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+.cafe-verdict-banner strong {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--title);
+}
+
+.cafe-verdict-banner small {
+    font-size: 11.5px;
+    opacity: 0.78;
+}
+
+.cafe-book-postscript {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--inset) 42%, var(--paper));
+    border-top: 1px dashed color-mix(in srgb, var(--ink) 16%, transparent);
+    font-size: 12px;
+    line-height: 1.72;
+    color: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+/* Standalone Dotted-Leader Café Prep & Ledger Slip */
+.cafe-ledger-slip {
+    border-radius: 18px;
+    background: var(--paper);
+    border: 1.5px solid color-mix(in srgb, var(--ink) 9%, var(--inset));
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 5%, transparent);
+    overflow: hidden;
+}
+
+.cafe-slip-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 15px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+}
+
+.cafe-slip-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--title);
+}
+
+.cafe-slip-reward {
+    margin-left: auto;
+    padding: 2.5px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.cafe-slip-reward.is-claimed {
+    background: color-mix(in srgb, var(--seal) 42%, var(--paper));
+    color: var(--ink);
+}
+
+.cafe-slip-arrow {
+    flex: none;
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.68;
+}
+
+.cafe-slip-sheet {
+    padding: 2px 16px 14px;
+    display: grid;
+    gap: 10px;
+}
+
+.cafe-slip-dl {
+    margin: 0;
+    padding: 10px 13px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--inset) 48%, var(--paper));
+    display: grid;
+    gap: 7px;
+}
+
+.cafe-slip-dl > div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12.5px;
+}
+
+.cafe-slip-dl dt {
+    flex: none;
+    color: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+.cafe-slip-dl > div::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px dotted color-mix(in srgb, var(--ink) 26%, transparent);
+    order: 1;
+    margin: 0 2px;
+}
+
+.cafe-slip-dl dd {
+    margin: 0;
+    order: 2;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+}
+
+.cafe-slip-dl > div.is-accent dt,
+.cafe-slip-dl > div.is-accent dd {
+    color: var(--accent);
+}
+
+.cafe-slip-empty {
+    margin: 0 !important;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--inset) 48%, var(--paper));
+    font-size: 12.5px !important;
+    text-align: center;
+}
+
+.cafe-slip-note {
+    margin: 0 !important;
+    font-size: 11.5px !important;
+    line-height: 1.6 !important;
+    color: color-mix(in srgb, var(--ink) 68%, transparent);
+}
+
+/* Guestbook Pagination Flipper */
+.cafe-guestbook-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.cafe-guestbook-pager span {
+    font-size: 12px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--ink) 75%, transparent);
+    font-variant-numeric: tabular-nums;
+}
+
+.cafe-guestbook-pager button {
+    padding: 5px 12px !important;
+    font-size: 12px !important;
+}

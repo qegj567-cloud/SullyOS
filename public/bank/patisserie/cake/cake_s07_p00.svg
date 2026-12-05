@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<defs>
+  <g id="cream">
+    <path fill="#fff0d7" d="M-35-8C-34-17-27-21-20-25C-13-29-8-32-6-38C-4-42-5-46-7-49C1-48 7-44 10-37C13-31 20-30 26-25C34-20 38-12 37-5C36 5 27 12 16 13C9 15 1 14-4 13C-11 15-20 13-24 11C-34 9-39 2-35-8Z"/>
+  </g>
+</defs>
+<use href="#cream" transform="translate(222 222) rotate(-3) scale(0.84)"/>
+<use href="#cream" transform="translate(380 222) rotate(3) scale(0.84)"/>
+</svg>

@@ -15,6 +15,10 @@ export interface CanaryChangelogDay {
 
 export const CANARY_CHANGELOG: CanaryChangelogDay[] = [
   {
+    date: '2026-12-05',
+    items: ['存钱罐开了团子咖啡厅。去料理台搭配蛋糕和饮品，上架后可以端给茶席客人；记账和店长拍板都能领甜点币。'],
+  },
+  {
     date: '2026-12-04',
     items: [
       '离开后消息可以按角色设一段勿扰时间了（默认 23:00–07:00，支持跨零点），落在这段时间里的消息会推迟到勿扰结束再发；角色开了自定义时区时也能改按 TA 那边的时间算。',

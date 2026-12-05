@@ -1,0 +1,801 @@
+{
+  "version": 3,
+  "canvasSize": 600,
+  "categories": {
+    "cake": {
+      "label": "手作圆鼓蛋糕",
+      "slots": [
+        {
+          "key": "cake_s00",
+          "label": "托盘底座",
+          "required": true,
+          "items": [
+            {
+              "id": "cake_s00_p00",
+              "name": "柔和底盘接触影",
+              "src": "bank/patisserie/cake/cake_s00_p00.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s00_p01",
+              "name": "花瓣粉瓷甜品盘",
+              "src": "bank/patisserie/cake/revised/cake_s00_p01.png",
+              "defaultOn": true
+            },
+            {
+              "id": "cake_s00_p02",
+              "name": "奶油白蕾丝圆盘",
+              "src": "bank/patisserie/cake/cake_s00_p02.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s00_p03",
+              "name": "蜜桃圆角方盘",
+              "src": "bank/patisserie/cake/revised/cake_s00_p03.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s01",
+          "label": "蛋糕胚主体",
+          "required": true,
+          "items": [
+            {
+              "id": "cake_s01_p00",
+              "name": "草莓粉牛奶胚",
+              "src": "bank/patisserie/cake/revised/cake_s01_p00.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s01_p01",
+              "name": "浓醇可可胚",
+              "src": "bank/patisserie/cake/revised/cake_s01_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s01_p02",
+              "name": "柠檬奶黄胚",
+              "src": "bank/patisserie/cake/cake_s01_p02.svg",
+              "defaultOn": true
+            },
+            {
+              "id": "cake_s01_p03",
+              "name": "香芋淡紫胚",
+              "src": "bank/patisserie/cake/revised/cake_s01_p03.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s01_p04",
+              "name": "香草奶油白胚",
+              "src": "bank/patisserie/cake/cake_s01_p04.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s01_p05",
+              "name": "宇治抹茶绿胚",
+              "src": "bank/patisserie/cake/revised/cake_s01_p05.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s01_p06",
+              "name": "海盐冰蓝胚",
+              "src": "bank/patisserie/cake/revised/cake_s01_p06.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s03",
+          "label": "中段奶油夹层与彩条",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s03_p00",
+              "name": "宽幅香草白奶油窗",
+              "src": "bank/patisserie/cake/revised/cake_s03_p00.png",
+              "defaultOn": true
+            },
+            {
+              "id": "cake_s03_p01",
+              "name": "提拉米苏双波浪夹心带",
+              "src": "bank/patisserie/cake/cake_s03_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s03_p02",
+              "name": "马卡龙粉黄蓝彩虹三色带",
+              "src": "bank/patisserie/cake/cake_s03_p02.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s03_p03",
+              "name": "海浪双层渐变与白气泡",
+              "src": "bank/patisserie/cake/revised/cake_s03_p03.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s03_p04",
+              "name": "奥利奥可可碎点白慕斯带",
+              "src": "bank/patisserie/cake/revised/cake_s03_p04.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s03_p05",
+              "name": "蒙布朗栗子泥交织条纹",
+              "src": "bank/patisserie/cake/revised/cake_s03_p05.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s02",
+          "label": "固体饼底质感",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s02_p04",
+              "name": "奶油底",
+              "src": "bank/patisserie/cake/revised/cake_s02_p04.png",
+              "defaultOn": true
+            },
+            {
+              "id": "cake_s02_p00",
+              "name": "提拉米苏浸咖啡手指饼底",
+              "src": "bank/patisserie/cake/revised/cake_s02_p00.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s02_p01",
+              "name": "黑森林斜贴巧克力薄片围边",
+              "src": "bank/patisserie/cake/revised/cake_s02_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s02_p02",
+              "name": "奥利奥威化碎曲奇饼底",
+              "src": "bank/patisserie/cake/cake_s02_p02.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s02_p03",
+              "name": "烘烤榛果碎镶边底",
+              "src": "bank/patisserie/cake/revised/cake_s02_p03.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s04",
+          "label": "柱身贴壁水果与贴花",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s04_p00",
+              "name": "草莓切片夹层",
+              "src": "bank/patisserie/cake/revised/cake_s04_p00.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s04_p01",
+              "name": "青提果粒夹层",
+              "src": "bank/patisserie/cake/revised/cake_s04_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s04_p02",
+              "name": "蓝莓果粒夹层",
+              "src": "bank/patisserie/cake/revised/cake_s04_p02.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s04_p03",
+              "name": "柠檬半轮夹层",
+              "src": "bank/patisserie/cake/revised/cake_s04_p03.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s04_p04",
+              "name": "粉白樱花瓣贴边",
+              "src": "bank/patisserie/cake/cake_s04_p04.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s04_p05",
+              "name": "冰晶圆头雪花贴边",
+              "src": "bank/patisserie/cake/cake_s04_p05.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s04_p06",
+              "name": "夜空小古堡与蝙蝠剪影",
+              "src": "bank/patisserie/cake/cake_s04_p06.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s05",
+          "label": "腰部丝带与编织绳",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s05_p00",
+              "name": "红丝带蝴蝶结",
+              "src": "bank/patisserie/cake/cake_s05_p00.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s05_p01",
+              "name": "双股奶白麻花扭绳腰封",
+              "src": "bank/patisserie/cake/cake_s05_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s05_p02",
+              "name": "焦糖可可双股编织绳",
+              "src": "bank/patisserie/cake/revised/cake_s05_p02.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s05_p03",
+              "name": "粉白温润珍珠糖珠链",
+              "src": "bank/patisserie/cake/cake_s05_p03.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s05_p04",
+              "name": "雾霾蓝细缎带小蝴蝶结",
+              "src": "bank/patisserie/cake/cake_s05_p04.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s06",
+          "label": "顶面淋面与筛粉",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s06_p00",
+              "name": "草莓粉挂壁淋面",
+              "src": "bank/patisserie/cake/cake_s06_p00.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s06_p01",
+              "name": "浓醇黑巧挂壁淋面",
+              "src": "bank/patisserie/cake/cake_s06_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s06_p02",
+              "name": "柠檬黄挂壁淋面",
+              "src": "bank/patisserie/cake/cake_s06_p02.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s06_p03",
+              "name": "香芋紫波浪挂壁淋面",
+              "src": "bank/patisserie/cake/cake_s06_p03.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s06_p04",
+              "name": "夜空紫星点挂壁淋面",
+              "src": "bank/patisserie/cake/revised/cake_s06_p04.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s06_p05",
+              "name": "冰雪蓝挂壁淋面",
+              "src": "bank/patisserie/cake/cake_s06_p05.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s06_p06",
+              "name": "提拉米苏猫爪可可筛粉顶",
+              "src": "bank/patisserie/cake/revised/cake_s06_p06.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s07",
+          "label": "顶面奶油裱花",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s07_p00",
+              "name": "四朵螺旋鲜奶裱花",
+              "src": "bank/patisserie/cake/cake_s07_p00.svg",
+              "frontSrc": "bank/patisserie/cake/cake_s07_p00_front.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s07_p01",
+              "name": "四朵外翻托果奶油座",
+              "src": "bank/patisserie/cake/cake_s07_p01.svg",
+              "frontSrc": "bank/patisserie/cake/cake_s07_p01_front.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s07_p02",
+              "name": "香芋单向旋纹奶油花环",
+              "src": "bank/patisserie/cake/revised/cake_s07_p02.png",
+              "frontSrc": "bank/patisserie/cake/revised/cake_s07_p02_front.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s07_p03",
+              "name": "榛果可可外翻奶油对花",
+              "src": "bank/patisserie/cake/cake_s07_p03.svg",
+              "frontSrc": "bank/patisserie/cake/cake_s07_p03_front.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s07_p04",
+              "name": "香草单向旋纹奶油花环",
+              "src": "bank/patisserie/cake/revised/cake_s07_p04.png",
+              "frontSrc": "bank/patisserie/cake/revised/cake_s07_p04_front.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s08",
+          "label": "顶部C位主装饰",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s08_p00",
+              "name": "手绘奶油裹单颗红樱桃",
+              "src": "bank/patisserie/cake/cake_s08_p00.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p01",
+              "name": "四颗环绕奶油裹红樱桃",
+              "src": "bank/patisserie/cake/cake_s08_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p02",
+              "name": "饱满红草莓配半切片",
+              "src": "bank/patisserie/cake/cake_s08_p02.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p03",
+              "name": "阳光青提配半切草莓",
+              "src": "bank/patisserie/cake/revised/cake_s08_p03.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p04",
+              "name": "星蒂饱满三蓝莓簇",
+              "src": "bank/patisserie/cake/revised/cake_s08_p04.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p05",
+              "name": "鲜切柠檬配青提蓝莓",
+              "src": "bank/patisserie/cake/revised/cake_s08_p05.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p06",
+              "name": "双片抹茶嫩叶",
+              "src": "bank/patisserie/cake/cake_s08_p06.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p07",
+              "name": "斜插田字黑巧块配榛果粒",
+              "src": "bank/patisserie/cake/revised/cake_s08_p07.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p08",
+              "name": "五瓣粉樱花朵",
+              "src": "bank/patisserie/cake/revised/cake_s08_p08.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p09",
+              "name": "红围巾圆团小雪人",
+              "src": "bank/patisserie/cake/revised/cake_s08_p09.png",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s08_p10",
+              "name": "幸运黄星与糖果小星",
+              "src": "bank/patisserie/cake/revised/cake_s08_p10.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "cake_s09",
+          "label": "置顶底边奶油装饰",
+          "required": false,
+          "items": [
+            {
+              "id": "cake_s09_p00",
+              "name": "香草细贝纹底边奶油",
+              "src": "bank/patisserie/cake/cake_s09_p00.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s09_p01",
+              "name": "绵软云朵波浪底边奶油",
+              "src": "bank/patisserie/cake/cake_s09_p01.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "cake_s09_p02",
+              "name": "可可交叠底边奶油围边",
+              "src": "bank/patisserie/cake/cake_s09_p02.svg",
+              "defaultOn": false
+            }
+          ]
+        }
+      ]
+    },
+    "drink": {
+      "label": "微弧果茶冰饮",
+      "slots": [
+        {
+          "key": "drink_s00",
+          "label": "冰茶玻璃杯背衬",
+          "required": true,
+          "items": [
+            {
+              "id": "drink_s00_p00",
+              "name": "清透玻璃冰杯底壳与投影",
+              "src": "bank/patisserie/drink/drink_s00_p00.png",
+              "defaultOn": true
+            }
+          ]
+        },
+        {
+          "key": "drink_s01",
+          "label": "饮品基底汤色",
+          "required": true,
+          "items": [
+            {
+              "id": "drink_s01_p00",
+              "name": "蜜桃草莓果乳底",
+              "src": "bank/patisserie/drink/drink_s01_p00.png",
+              "defaultOn": true
+            },
+            {
+              "id": "drink_s01_p01",
+              "name": "晴王青提茉莉绿茶底",
+              "src": "bank/patisserie/drink/drink_s01_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s01_p02",
+              "name": "海盐冰蓝气泡底",
+              "src": "bank/patisserie/drink/drink_s01_p02.png",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s01_p03",
+              "name": "香芋厚牛乳底",
+              "src": "bank/patisserie/drink/drink_s01_p03.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "drink_s02",
+          "label": "统一微弧分层色带",
+          "required": false,
+          "items": [
+            {
+              "id": "drink_s02_p00",
+              "name": "草莓果萃与酸奶微弧双层",
+              "src": "bank/patisserie/drink/drink_s02_p00.png",
+              "defaultOn": true
+            },
+            {
+              "id": "drink_s02_p01",
+              "name": "黑糖琥珀与牛乳微弧双层",
+              "src": "bank/patisserie/drink/drink_s02_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s02_p02",
+              "name": "宇治抹茶与厚乳微弧双层",
+              "src": "bank/patisserie/drink/drink_s02_p02.png",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s02_p03",
+              "name": "蓝莓果泥与鲜奶微弧双层",
+              "src": "bank/patisserie/drink/drink_s02_p03.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "drink_s03",
+          "label": "杯内鲜果与晶冻冰块",
+          "required": false,
+          "items": [
+            {
+              "id": "drink_s03_p00",
+              "name": "蛋糕同款草莓切面贴壁",
+              "src": "bank/patisserie/drink/drink_s03_p00.svg",
+              "defaultOn": true
+            },
+            {
+              "id": "drink_s03_p01",
+              "name": "鲜切柠檬青提与气泡",
+              "src": "bank/patisserie/drink/drink_s03_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s03_p02",
+              "name": "星蒂蓝莓粒与透亮方冰",
+              "src": "bank/patisserie/drink/drink_s03_p02.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "drink_s04",
+          "label": "特调搅拌棒",
+          "required": false,
+          "items": [
+            {
+              "id": "drink_s04_p00",
+              "name": "奶白小猫爪搅拌棒",
+              "src": "bank/patisserie/drink/drink_s04_p00.png",
+              "defaultOn": true
+            },
+            {
+              "id": "drink_s04_p01",
+              "name": "粉透圆球玻璃搅拌棒",
+              "src": "bank/patisserie/drink/drink_s04_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s04_p02",
+              "name": "冰蓝双珠琉璃搅拌棒",
+              "src": "bank/patisserie/drink/drink_s04_p02.png",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s04_p03",
+              "name": "森系原木小桨搅拌棒",
+              "src": "bank/patisserie/drink/drink_s04_p03.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "drink_s05",
+          "label": "液面微弧奶盖与雪顶",
+          "required": false,
+          "items": [
+            {
+              "id": "drink_s05_p00",
+              "name": "螺旋云朵稀奶油雪顶",
+              "src": "bank/patisserie/drink/drink_s05_p00.svg",
+              "defaultOn": true
+            },
+            {
+              "id": "drink_s05_p01",
+              "name": "轻盈丝绒微弧白奶盖",
+              "src": "bank/patisserie/drink/drink_s05_p01.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "drink_s06",
+          "label": "顶面鲜果点缀",
+          "required": false,
+          "items": [
+            {
+              "id": "drink_s06_p00",
+              "name": "饱满红草莓配半切片",
+              "src": "bank/patisserie/drink/drink_s06_p00.svg",
+              "defaultOn": true
+            },
+            {
+              "id": "drink_s06_p01",
+              "name": "鲜切黄柠檬配青提薄荷",
+              "src": "bank/patisserie/drink/drink_s06_p01.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "drink_s06_p02",
+              "name": "星蒂双颗饱满蓝莓",
+              "src": "bank/patisserie/drink/drink_s06_p02.svg",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "drink_s07",
+          "label": "杯沿高光与可选圆拱盖",
+          "required": false,
+          "items": [
+            {
+              "id": "drink_s07_p00",
+              "name": "敞口玻璃杯沿与竖高光条",
+              "src": "bank/patisserie/drink/drink_s07_p00.png",
+              "defaultOn": true
+            },
+            {
+              "id": "drink_s07_p01",
+              "name": "外带透明圆拱杯盖与高光",
+              "src": "bank/patisserie/drink/drink_s07_p01.png",
+              "defaultOn": false
+            }
+          ]
+        }
+      ]
+    },
+    "coffee": {
+      "label": "堂食猫咪咖啡",
+      "slots": [
+        {
+          "key": "coffee_s00",
+          "label": "厚底玻璃杯座与杯把",
+          "required": true,
+          "items": [
+            {
+              "id": "coffee_s00_p00",
+              "name": "堂食水晶厚底玻璃杯背衬",
+              "src": "bank/patisserie/coffee/coffee_s00_p00.png",
+              "defaultOn": true
+            },
+            {
+              "id": "coffee_s00_p01",
+              "name": "右侧圆润杯耳把手",
+              "src": "bank/patisserie/coffee/coffee_s00_p01.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "coffee_s01",
+          "label": "咖啡基底液",
+          "required": true,
+          "items": [
+            {
+              "id": "coffee_s01_p00",
+              "name": "丝绒鲜奶白底",
+              "src": "bank/patisserie/coffee/coffee_s01_p00.png",
+              "defaultOn": true
+            },
+            {
+              "id": "coffee_s01_p01",
+              "name": "深烘冰美式黑咖底",
+              "src": "bank/patisserie/coffee/coffee_s01_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "coffee_s01_p02",
+              "name": "万用浅奶咖底",
+              "src": "bank/patisserie/coffee/coffee_s01_p02.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "coffee_s02",
+          "label": "浓缩分层挂壁波浪",
+          "required": false,
+          "items": [
+            {
+              "id": "coffee_s02_p00",
+              "name": "三色渐变脏脏拿铁波浪",
+              "src": "bank/patisserie/coffee/coffee_s02_p00.png",
+              "defaultOn": true
+            }
+          ]
+        },
+        {
+          "key": "coffee_s03",
+          "label": "咖啡琥珀方冰块",
+          "required": false,
+          "items": [
+            {
+              "id": "coffee_s03_p00",
+              "name": "琥珀光泽大冰块组",
+              "src": "bank/patisserie/coffee/coffee_s03_p00.png",
+              "defaultOn": true
+            }
+          ]
+        },
+        {
+          "key": "coffee_s04",
+          "label": "杯口拉花与奶盖雪顶",
+          "required": false,
+          "items": [
+            {
+              "id": "coffee_s04_p00",
+              "name": "螺旋云朵稀奶油雪顶",
+              "src": "bank/patisserie/coffee/coffee_s04_p00.svg",
+              "defaultOn": true
+            },
+            {
+              "id": "coffee_s04_p01",
+              "name": "拿铁郁金香心形拉花面",
+              "src": "bank/patisserie/coffee/coffee_s04_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "coffee_s04_p02",
+              "name": "海盐芝士厚奶盖层",
+              "src": "bank/patisserie/coffee/coffee_s04_p02.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "coffee_s05",
+          "label": "顶部装饰与插片",
+          "required": false,
+          "items": [
+            {
+              "id": "coffee_s05_p00",
+              "name": "斜插条纹可可威化卷与可可粉",
+              "src": "bank/patisserie/coffee/coffee_s05_p00.svg",
+              "defaultOn": true
+            },
+            {
+              "id": "coffee_s05_p01",
+              "name": "中心烘豆双拼咖啡豆",
+              "src": "bank/patisserie/coffee/coffee_s05_p01.svg",
+              "defaultOn": false
+            },
+            {
+              "id": "coffee_s05_p02",
+              "name": "半轮黄柠檬片配迷迭香枝",
+              "src": "bank/patisserie/coffee/coffee_s05_p02.png",
+              "defaultOn": false
+            }
+          ]
+        },
+        {
+          "key": "coffee_s06",
+          "label": "杯面玻璃高光与陶瓷杯罩",
+          "required": false,
+          "items": [
+            {
+              "id": "coffee_s06_p00",
+              "name": "墨镜黑猫奶白陶瓷杯外罩",
+              "src": "bank/patisserie/coffee/coffee_s06_p00.png",
+              "defaultOn": false
+            },
+            {
+              "id": "coffee_s06_p01",
+              "name": "墨镜黑猫贴标玻璃杯",
+              "src": "bank/patisserie/coffee/coffee_s06_p01.png",
+              "defaultOn": false
+            },
+            {
+              "id": "coffee_s06_p02",
+              "name": "通透玻璃杯口圈与左侧竖高光条",
+              "src": "bank/patisserie/coffee/coffee_s06_p02.png",
+              "defaultOn": true
+            },
+            {
+              "id": "coffee_s06_p03",
+              "name": "焦糖杯沿外挂淋酱",
+              "src": "bank/patisserie/coffee/coffee_s06_p03.png",
+              "defaultOn": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -891,3 +891,17 @@ it('restores diary facts and routine photos while preserving later edits during 
         ]);
     } finally { await full.close(); await media.close(); await textOnly.close(); }
 });
+
+it('repairs cafe avatars from an all-user archive without restoring removed staff or rolling back the menu', async () => {
+    const db = await openSpaceDB('default');
+    const avatar = await putSharedImage(new Blob(['avatar'], { type: 'image/png' }));
+    const state = { id: 'main_state', shop: { actionPoints: 10, staff: [{ id: 'kept', avatar }, { id: 'removed', avatar }] } };
+    await commitSpaceRows(db, { bank_data: [state] }, true);
+    const archive = await openBackupZip(await exportUserSpaces('media_only', 'all'));
+    try {
+        const shop = { actionPoints: 777, staff: [{ id: 'kept', name: '店长', avatar: '' }], unlockedRecipes: ['tea'] };
+        await commitSpaceRows(db, { bank_data: [{ id: 'main_state', shop }] }, true);
+        await importUserSpaces(archive);
+        expect((await readSpaceStore(db, 'bank_data'))[0].shop).toEqual({ ...shop, staff: [{ ...shop.staff[0], avatar }] });
+    } finally { await archive.close(); }
+});

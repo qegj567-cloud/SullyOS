@@ -1,3 +1,4 @@
+import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
@@ -5016,6 +5017,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               exportTrace?.step(traceStep, index + 1, expected, '条');
                           }
                           item = portableEmojiRow(storeName, item, stickerLinks);
+                          if (mode === 'media_only' && storeName === 'bank_data') item = bankMediaRow(item);
                           if (storeName === 'characters') {
                               normalizeCharacterRoomAssetsInPlace(item);
                               if (mode !== 'text_only') {

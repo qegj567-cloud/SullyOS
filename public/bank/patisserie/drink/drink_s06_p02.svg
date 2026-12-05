@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<defs><g id="b"><path d="M-38 3C-40 -17 -23 -34 -2 -34C17 -37 36 -23 38 -4C41 15 26 30 4 32C-18 35 -36 23 -38 3Z" fill="#786899"/><ellipse cx="-15" cy="-17" rx="7.6" ry="5" fill="#c6b4d8" transform="rotate(-26 -15 -17)"/><ellipse cx="4" cy="-21" rx="9" ry="5.6" fill="#504263" transform="rotate(-8 4 -21)"/></g></defs><use href="#b" transform="translate(279 201) rotate(-18) scale(.77)"/><use href="#b" transform="translate(321 209) rotate(11) scale(.68)"/>
+</svg>

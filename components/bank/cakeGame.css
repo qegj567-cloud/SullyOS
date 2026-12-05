@@ -1,0 +1,921 @@
+/* LINE PLAY Inspired Kawaii Minimalist Full-Screen Atelier */
+.bank-cafe[data-tab='studio'], .atelier-root {
+    --lp-bg-top: #fff9fb;
+    --lp-bg-mid: #fff1f6;
+    --lp-bg-bot: #fef6ef;
+    --lp-sheet: #ffffff;
+    --lp-tile: #fff8fa;
+    --lp-tile-border: #f6e2e9;
+    --lp-ink: #593f46;
+    --lp-muted: #8f727b;
+    --lp-pink: #f4688c;
+    --lp-pink-deep: #df4d73;
+    --lp-pink-soft: #ffe6ee;
+    --lp-shadow: rgba(206, 122, 148, 0.17);
+
+}
+.atelier-root {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    background:
+        radial-gradient(circle at 50% 36%, #ffffff 0%, var(--lp-bg-mid) 56%, var(--lp-bg-bot) 100%);
+    color: var(--lp-ink);
+    font-family: 'Nunito', 'Quicksand', 'PingFang SC', 'Hiragino Maru Gothic ProN', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+/* Dark theme adaptation ('band') keeps kawaii bubble geometry with high-contrast night-berry palette */
+.bank-cafe[data-theme='band'][data-tab='studio'], .bank-cafe[data-theme='band'] .atelier-root {
+    --lp-bg-top: #261f31;
+    --lp-bg-mid: #201a2b;
+    --lp-bg-bot: #1a1523;
+    --lp-sheet: #2b2338;
+    --lp-tile: #352b45;
+    --lp-tile-border: #4a3c5f;
+    --lp-ink: #f7eefb;
+    --lp-muted: #bba9ca;
+    --lp-pink: #ff6fa5;
+    --lp-pink-deep: #ff4d8d;
+    --lp-pink-soft: #472e49;
+    --lp-shadow: rgba(0, 0, 0, 0.34);
+}
+.bank-cafe[data-theme='band'] .atelier-root {
+    background:
+        radial-gradient(circle at 50% 36%, #36294a 0%, var(--lp-bg-mid) 60%, var(--lp-bg-bot) 100%);
+}
+
+/* Soft subtle polka-bokeh light dots in upper stage background (classic LINE PLAY dressing room feel) */
+.atelier-root::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 38% 0;
+    background-image:
+        radial-gradient(circle at 18% 24%, rgba(255, 255, 255, 0.75) 0 10px, transparent 11px),
+        radial-gradient(circle at 82% 20%, rgba(255, 255, 255, 0.65) 0 14px, transparent 15px),
+        radial-gradient(circle at 86% 62%, rgba(255, 255, 255, 0.6) 0 8px, transparent 9px),
+        radial-gradient(circle at 14% 68%, rgba(255, 255, 255, 0.65) 0 12px, transparent 13px);
+    pointer-events: none;
+}
+
+.bank-cafe[data-theme='band'] .atelier-root::before {
+    opacity: 0.12;
+}
+
+/* 1. Floating White Capsule Top Bar */
+.atelier-topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px 4px;
+    z-index: 3;
+}
+
+.atelier-cats {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--lp-sheet);
+    box-shadow: 0 4px 14px var(--lp-shadow);
+}
+
+.atelier-cats button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--lp-muted);
+    font-size: 12px;
+    font-weight: 700;
+    transition: background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease, transform 0.15s ease;
+}
+
+.atelier-cats button[aria-pressed='true'] {
+    background: linear-gradient(180deg, var(--lp-pink) 0%, var(--lp-pink-deep) 100%);
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(240, 103, 137, 0.3);
+}
+
+.atelier-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.atelier-icon-btn {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: 0;
+    display: grid;
+    place-items: center;
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+    box-shadow: 0 4px 12px var(--lp-shadow);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atelier-icon-btn:active {
+    transform: scale(0.91);
+}
+
+.atelier-badge-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3.5px;
+    border-radius: 999px;
+    background: var(--lp-pink-deep);
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 800;
+    line-height: 15px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--lp-sheet);
+}
+
+/* 2. Maximized LINE PLAY Spotlight Hero Stage */
+.atelier-stage {
+    flex: 1;
+    min-height: 184px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 16px 14px;
+    overflow: hidden;
+    z-index: 2;
+}
+
+.atelier-pedestal {
+    position: relative;
+    width: min(82vw, 45dvh, 348px);
+    height: min(82vw, 45dvh, 348px);
+    display: grid;
+    place-items: center;
+}
+
+/* Soft luminous cloud spotlight mat beneath both cake plates and tall drink glasses */
+.atelier-pedestal::before {
+    content: '';
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    bottom: 4%;
+    height: 20%;
+    border-radius: 50%;
+    background: radial-gradient(
+        ellipse at 50% 50%,
+        rgba(255, 255, 255, 0.94) 0%,
+        rgba(255, 255, 255, 0.55) 56%,
+        transparent 76%
+    );
+    pointer-events: none;
+}
+
+.bank-cafe[data-theme='band'] .atelier-pedestal::before {
+    background: radial-gradient(
+        ellipse at 50% 50%,
+        rgba(255, 117, 168, 0.18) 0%,
+        rgba(255, 117, 168, 0.06) 56%,
+        transparent 76%
+    );
+}
+
+/* Soft floating 4-point twinkle stars around the stage */
+.atelier-sparkles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    color: var(--lp-pink);
+    opacity: 0.55;
+}
+
+.atelier-hero-art {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    z-index: 1;
+}
+
+.atelier-drink-touch {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    z-index: 1;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+}
+
+.atelier-drink-touch:active {
+    cursor: grabbing;
+}
+
+.atelier-drink-touch[data-shaking='true'] {
+    animation: atelier-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes atelier-shake {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    20% { transform: translate(-5px, -3px) rotate(-3.5deg); }
+    45% { transform: translate(6px, 2px) rotate(4deg); }
+    72% { transform: translate(-3px, 2px) rotate(-2deg); }
+}
+
+.atelier-stir-bar {
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    border-radius: 999px;
+    background: var(--lp-sheet);
+    box-shadow: 0 4px 14px var(--lp-shadow);
+    z-index: 3;
+}
+
+.atelier-stir-bar button {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--lp-ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.atelier-stir-bar button:hover {
+    background: var(--lp-pink-soft);
+    color: var(--lp-pink-deep);
+}
+
+/* Floating tasting note card */
+.atelier-tasting-note {
+    position: absolute;
+    left: 50%;
+    bottom: 56px;
+    transform: translateX(-50%);
+    width: min(88%, 296px);
+    padding: 12px 15px;
+    border-radius: 20px;
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+    box-shadow: 0 12px 30px var(--lp-shadow);
+    z-index: 5;
+}
+
+.atelier-tasting-note header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.atelier-tasting-note strong {
+    font-size: 13.5px;
+    font-weight: 800;
+}
+
+.atelier-tasting-note span {
+    color: var(--lp-pink-deep);
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.atelier-tasting-note p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--lp-muted);
+}
+
+/* Stage floating corner bubbles (LINE PLAY closet style) */
+.atelier-stage-footer {
+    position: absolute;
+    inset: auto 16px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 3;
+}
+
+.atelier-stage-footer > * {
+    pointer-events: auto;
+}
+
+.atelier-dice-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    border: 0;
+    display: grid;
+    place-items: center;
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+    box-shadow: 0 5px 15px var(--lp-shadow);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atelier-dice-btn:active {
+    transform: rotate(24deg) scale(0.91);
+}
+
+/* LINE PLAY Candy-Strawberry Jelly Pill Button */
+.atelier-done-btn {
+    height: 40px;
+    padding: 0 22px;
+    border-radius: 999px;
+    border: 0;
+    background: linear-gradient(180deg, var(--lp-pink) 0%, var(--lp-pink-deep) 100%);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.48),
+        0 6px 18px rgba(240, 103, 137, 0.34);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
+
+.atelier-done-btn:active:not(:disabled) {
+    transform: scale(0.95);
+}
+
+/* 3. Cloud-White Rounded Closet Drawer */
+.atelier-sheet {
+    position: relative;
+    flex: none;
+    background: var(--lp-sheet);
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -8px 28px var(--lp-shadow);
+    padding: 8px 14px 14px;
+    z-index: 4;
+}
+
+/* Cute companion mochi peeking over the top-left edge of the cloud drawer */
+.atelier-mochi-peek {
+    position: absolute;
+    left: 64px;
+    bottom: calc(100% + 10px);
+    width: 42px;
+    height: 38px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    filter: drop-shadow(0 4px 8px var(--lp-shadow));
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 3;
+}
+
+.atelier-mochi-peek:hover {
+    transform: translateY(-2px) scale(1.05);
+}
+
+.atelier-mochi-peek:active {
+    transform: scale(0.93);
+}
+
+.atelier-sheet-handle {
+    width: 34px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--lp-tile-border);
+    margin: 0 auto 8px;
+}
+
+.atelier-tabs-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.atelier-tabs {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.atelier-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.atelier-tabs button {
+    flex: none;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--lp-muted);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.atelier-tabs button[aria-pressed='true'] {
+    background: var(--lp-pink-soft);
+    color: var(--lp-pink-deep);
+}
+
+/* Inline minimal color droplet */
+.atelier-color-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px 3px 5px;
+    border-radius: 999px;
+    background: var(--lp-tile);
+    border: 1px solid var(--lp-tile-border);
+    color: var(--lp-ink);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.atelier-color-swatch {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.8), 0 1px 3px rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+}
+
+.atelier-color-swatch input[type='color'] {
+    position: absolute;
+    inset: -6px;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0;
+}
+
+/* Preset styles & closet item tiles */
+.atelier-presets {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.atelier-preset-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 6px 7px;
+    border-radius: 18px;
+    border: 1.5px solid var(--lp-tile-border);
+    background: var(--lp-tile);
+    color: var(--lp-ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.atelier-preset-card[aria-pressed='true'] {
+    background: var(--lp-pink-soft);
+    border-color: var(--lp-pink);
+}
+
+.atelier-sample {
+    position: relative;
+    width: 56px;
+    height: 56px;
+}
+
+.atelier-sample-art {
+    width: 100%;
+    height: 100%;
+    position: relative;
+}
+
+.atelier-parts {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    padding: 1px 0 2px;
+}
+
+.atelier-parts::-webkit-scrollbar {
+    display: none;
+}
+
+.atelier-part-card {
+    position: relative;
+    flex: 0 0 74px;
+    height: 76px;
+    border-radius: 18px;
+    border: 1.5px solid var(--lp-tile-border);
+    padding: 5px 4px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background: var(--lp-tile);
+    color: var(--lp-ink);
+    overflow: hidden;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.atelier-part-card:active {
+    transform: scale(0.95);
+}
+
+.atelier-part-card[aria-pressed='true'] {
+    background: var(--lp-pink-soft);
+    border-color: var(--lp-pink);
+}
+
+/* Signature LINE PLAY corner check dot on selected closet item */
+.atelier-part-card[aria-pressed='true']::after,
+.atelier-preset-card[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--lp-pink-deep);
+    box-shadow: 0 0 0 2px var(--lp-sheet);
+}
+
+.atelier-part-art {
+    position: relative;
+    width: 48px;
+    height: 46px;
+    overflow: hidden;
+}
+
+.atelier-part-art img {
+    position: absolute;
+    width: 108px;
+    max-width: none;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.atelier-parts[data-slot='cake_s07'] img,
+.atelier-parts[data-slot='cake_s08'] img {
+    transform: translate(-50%, -36%);
+    width: 124px;
+}
+
+.atelier-parts:is([data-slot='cake_s00'], [data-slot='cake_s02'], [data-slot='cake_s04'], [data-slot='cake_s09']) img {
+    transform: translate(-50%, -65%);
+}
+
+.atelier-part-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--lp-muted);
+}
+
+.atelier-part-card[aria-pressed='true'] .atelier-part-name {
+    color: var(--lp-pink-deep);
+}
+
+.atelier-lock {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    color: var(--lp-pink-deep);
+}
+
+/* Drink customization micro-panel */
+.atelier-mix-panel {
+    display: grid;
+    gap: 7px;
+    max-height: 128px;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.atelier-mix-panel::-webkit-scrollbar {
+    display: none;
+}
+
+.atelier-chip-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.atelier-chip-row::-webkit-scrollbar {
+    display: none;
+}
+
+.atelier-chip {
+    flex: none;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--lp-tile-border);
+    background: var(--lp-tile);
+    color: var(--lp-ink);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.atelier-chip[aria-pressed='true'] {
+    background: var(--lp-pink-soft);
+    border-color: var(--lp-pink);
+    color: var(--lp-pink-deep);
+}
+
+/* Finish / Save inline sheet */
+.atelier-finish {
+    display: grid;
+    gap: 10px;
+}
+
+.atelier-finish-fields {
+    display: grid;
+    grid-template-columns: 1fr 94px;
+    gap: 8px;
+}
+
+.atelier-finish input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 13px;
+    border-radius: 14px;
+    border: 1.5px solid var(--lp-tile-border);
+    background: var(--lp-tile);
+    color: var(--lp-ink);
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+}
+
+.atelier-finish input:focus {
+    border-color: var(--lp-pink);
+}
+
+.atelier-finish-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.atelier-ghost-btn {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1.5px solid var(--lp-tile-border);
+    background: var(--lp-tile);
+    color: var(--lp-ink);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+/* Studio drawer */
+.atelier-drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: rgba(68, 42, 52, 0.24);
+    backdrop-filter: blur(3px);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+
+.atelier-drawer-panel {
+    max-height: 78%;
+    overflow-y: auto;
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+    border-radius: 28px 28px 0 0;
+    padding: 16px;
+    box-shadow: 0 -12px 36px var(--lp-shadow);
+}
+
+@media (max-width: 365px) {
+    .atelier-cats button {
+        padding: 5px 8px;
+        font-size: 11px;
+    }
+    .atelier-cats button svg {
+        display: none;
+    }
+}
+.bank-cafe[data-tab='studio'] .atelier-root {
+    background: radial-gradient(circle at 50% 34%, #ffffff 0%, var(--lp-bg-mid) 56%, var(--lp-bg-bot) 100%);
+}
+.bank-cafe[data-theme='band'][data-tab='studio'] .atelier-root {
+    background: radial-gradient(circle at 50% 34%, #352849 0%, var(--lp-bg-mid) 58%, var(--lp-bg-bot) 100%);
+}
+.atelier-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--lp-sheet);
+    color: var(--lp-ink);
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px var(--lp-shadow);
+    transition: transform 0.15s ease;
+}
+.atelier-menu-btn:active {
+    transform: scale(0.95);
+}
+.atelier-order-note {
+    align-self: center;
+    text-align: center;
+    max-width: 92%;
+    margin-top: 2px;
+    padding: 4px 13px;
+    border-radius: 999px;
+    background: var(--lp-pink-soft);
+    border: 1px solid var(--lp-tile-border);
+    color: var(--lp-pink-deep);
+    font-size: 11.5px;
+    font-weight: 800;
+    z-index: 3;
+}
+.atelier-subslots {
+    display: flex;
+    gap: 6px;
+    margin: 0 0 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.atelier-subslots::-webkit-scrollbar {
+    display: none;
+}
+.atelier-subslots button {
+    flex: none;
+    padding: 4px 11px;
+    min-height: 28px;
+    border-radius: 999px;
+    border: 1px solid var(--lp-tile-border);
+    background: var(--lp-tile);
+    color: var(--lp-muted);
+    font-size: 11px;
+    font-weight: 700;
+}
+.atelier-subslots button[aria-pressed='true'] {
+    background: var(--lp-pink-soft);
+    border-color: var(--lp-pink);
+    color: var(--lp-pink-deep);
+    font-weight: 800;
+}
+.atelier-completed {
+    display: grid;
+    gap: 6px;
+    text-align: center;
+    padding: 2px 4px 4px;
+}
+.atelier-completed-kicker {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--lp-pink-deep);
+}
+.atelier-completed h2 {
+    margin: 0;
+    font-weight: 800;
+    font-size: 19px;
+}
+.atelier-completed-meta {
+    margin: 0;
+    font-size: 12px;
+    color: var(--lp-muted);
+}
+.atelier-completed-stamp {
+    margin: 2px auto 0;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--lp-pink-soft);
+    color: var(--lp-pink-deep);
+    font-size: 11.5px;
+    font-weight: 800;
+}
+.atelier-completed-actions {
+    display: grid;
+    gap: 8px;
+    margin-top: 4px;
+}
+.atelier-completed-actions > .atelier-done-btn {
+    width: 100%;
+    height: 42px;
+}
+.atelier-completed-sub {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.atelier-signatures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+.atelier-preset-sub {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--lp-muted);
+    line-height: 1.1;
+}
+.atelier-presets .atelier-sample {
+    width: min(100%, 76px);
+    height: clamp(54px, 8.8vh, 74px);
+}
+.atelier-preset-card .atelier-sample-art {
+    height: 100%;
+    aspect-ratio: 1;
+    width: auto;
+    margin: auto;
+}
+.atelier-cats button {
+    white-space: nowrap;
+}
+@media (max-width: 440px) {
+    .atelier-signatures {
+        display: flex;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .atelier-signatures::-webkit-scrollbar {
+        display: none;
+    }
+    .atelier-signatures .atelier-preset-card {
+        flex: 0 0 102px;
+    }
+}
+@media (max-width: 480px) {
+    .atelier-topbar {
+        gap: 4px;
+        padding-inline: 10px;
+    }
+    .atelier-cats button {
+        padding-inline: 8px;
+        gap: 3px;
+    }
+    .atelier-menu-btn {
+        padding-inline: 9px;
+    }
+}
+@media (max-width: 375px) {
+    .atelier-cats button svg {
+        display: none;
+    }
+    .atelier-menu-btn {
+        font-size: 11px;
+        padding-inline: 7px;
+    }
+}
+
+.atelier-palette { display:flex; align-items:center; gap:8px; margin:4px 0 10px; overflow-x:auto; color:var(--lp-ink); }
+.atelier-palette button,.atelier-palette label { flex:none; cursor:pointer; }
+.atelier-palette button { min-width:24px; height:24px; border-radius:50%; border:2px solid var(--lp-sheet); }
+.atelier-palette button:first-child,.atelier-palette label { padding:2px 8px; border-radius:12px; font-size:11px; font-weight:700; background:var(--lp-pink-soft); }
+.atelier-palette button[aria-pressed='true'] { outline:1.5px solid var(--lp-pink-deep); outline-offset:-1px; }
+.atelier-palette label { display:flex; align-items:center; gap:5px; }
+.atelier-palette input { width:22px; height:23px; padding:0; border:0; background:none; }
+.atelier-pack-price { font-size:9px; color:var(--lp-ink); white-space:nowrap; }
+.atelier-mochi-peek .cafe-portrait { width:100%; height:100%; object-fit:contain; }

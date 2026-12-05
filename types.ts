@@ -2651,6 +2651,8 @@ export interface BankTransaction {
 }
 
 export interface SavingsGoal {
+    manualSaved?: number;
+    autoSaved?: number;
     id: string;
     name: string;
     targetAmount: number;
@@ -2660,6 +2662,11 @@ export interface SavingsGoal {
 }
 
 export interface ShopStaff {
+    recruitRarity?: 'SR' | 'SSR' | 'UR';
+    inHouseCat?: boolean;
+    belongsToPlayer?: boolean;
+    mochiConfig?: BankMochiPetConfig;
+    showMochi?: boolean;
     id: string;
     name: string;
     avatar: string; // Emoji or URL
@@ -2747,6 +2754,129 @@ export interface DollhouseState {
     selectedLayoutId?: string;
 }
 
+export interface BankMochiPetConfig {
+    bodyColor: string;
+    pattern: 'solid' | 'calico' | 'shiba' | 'penguin' | 'panda' | 'sheep_wool' | 'hedgehog_puff';
+    ears: 'cat' | 'bunny' | 'bear' | 'sheep_horns' | 'chick_tuft' | 'unicorn_horn' | 'dragon_antlers' | 'lop_ears';
+    face: 'bean' | 'whiskers' | 'beak' | 'panda_eyes' | 'pixel_shades' | 'violet_cat';
+    fantasyBack: 'none' | 'shiba_tail' | 'angel_wings' | 'devil_wings' | 'star_wand_tail';
+    staffProp: 'none' | 'chef_hat' | 'maid_headband' | 'bowtie' | 'halo' | 'head_berry';
+}
+
+export interface DrinkCraftConfig {
+    palette?: {
+        bottom: string;
+        middle: string;
+        top: string;
+    };
+    bottomRatio?: number;
+    topRatio?: number;
+    ice?: 'none' | 'less' | 'regular' | 'extra';
+    fizz?: number;
+    sweetness?: 'zero' | 'light' | 'regular' | 'extra';
+    technique?: 'layered' | 'swirled' | 'shaken';
+    strokes?: Array<[number, number, number, number]>;
+    latteArt?: 'none' | 'heart' | 'cat' | 'swan' | 'mochi';
+}
+
+export interface BankPatisserieCreation {
+    id: string;
+    category: 'cake' | 'drink' | 'coffee';
+    name: string;
+    layers: Record<string, string | null>;
+    cakeColors?: Partial<Record<string, string>>; // Part IDs for new recipes, channel names for older ones.
+    drinkCraft?: DrinkCraftConfig;
+    stirred?: boolean;
+    stirAmount?: number;
+    price: number;
+    createdAt: number;
+}
+
+export interface BankPatisserieOrder {
+    id: string;
+    seatLabel: string;
+    guestName: string;
+    isCharacter?: boolean;
+    category: 'cake' | 'drink' | 'coffee';
+    hintLabel: string;
+    requestLine: string;
+    rewardAp: number;
+    fulfilled: boolean;
+    servedName?: string;
+    charId?: string;
+    preference?: string;
+    critic?: boolean;
+    grade?: 'perfect' | 'good' | 'cozy';
+    quote?: string;
+}
+
+export type BankPosterThemeId = 'felt' | 'craft' | 'cloud' | 'zakka' | 'band';
+
+export interface CafeZine {
+    id: string;
+    dateStr: string;
+    weather: string;
+    headline: string;
+    body: string;
+    starred?: boolean;
+    shift?: CafeShiftStory;
+}
+
+export interface CafeShiftChoice {
+    label: string;
+    body: string;
+    outcomeTag: string;
+    relationDelta?: number;
+    actMove?: string;
+    actEnd?: string;
+    afterword?: string;
+}
+
+export interface CafeShiftStory {
+    mood: 'quiet' | 'scrappy' | 'steady' | 'festive';
+    genre?: string;
+    title: string;
+    prologue?: string;
+    setup?: string;
+    banter?: { speaker: string; line: string }[];
+    choices?: CafeShiftChoice[];
+    chosenIndex?: number;
+    bonusClaimed?: boolean;
+    actorIds?: string[];
+    body: string;
+    cast: { name: string; ownerCharId?: string }[];
+    deliveredCharIds?: string[];
+    closing: { income: number; expense: number; balance: number; recorded: boolean; reference: number; surplus: number };
+}
+
+export interface BankPatisserieStudioState {
+    posterTheme?: BankPosterThemeId;
+    unlockedThemes?: BankPosterThemeId[];
+    unlockedPartPacks?: string[];
+    discoveredStamps?: string[];
+    serviceCount?: number;
+    menuCount?: number;
+    orderDate?: string;
+    openingDate?: string;
+    openingBudget?: number;
+    rewardDate?: string;
+    recruitment?: { date: string; candidateId: string; signed: boolean };
+    receiptCount?: number;
+    dutyStaffId?: string;
+    companionStaffId?: string;
+    staffSlots?: number;
+    legacyOrders?: BankPatisserieOrder[];
+    charFavorites?: Record<string, { count: number; lastDishName: string; lastQuote: string; updatedAt: number; chefSpecial?: string }>;
+    petRelations?: Record<string, number>;
+    dailyZines?: CafeZine[];
+    completedGoalBadges?: Array<{ goalId: string; name: string; targetAmount: number; completedAt: number }>;
+    layoutMode?: 'editorial' | 'collage';
+    companionPet?: BankMochiPetConfig;
+    companionName?: string;
+    savedCreations: BankPatisserieCreation[];
+    orders?: BankPatisserieOrder[];
+}
+
 export interface BankShopState {
     actionPoints: number;
     shopName: string;
@@ -2767,6 +2897,7 @@ export interface BankShopState {
     };
     guestbook?: BankGuestbookItem[];
     dollhouse?: DollhouseState;
+    patisserieStudio?: BankPatisserieStudioState;
 }
 
 export interface BankFullState {
