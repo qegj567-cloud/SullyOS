@@ -23,6 +23,11 @@ describe('preloadApp', () => {
     expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8, connection: { effectiveType: '2g' } })).toBe(false);
   });
 
+  it('loads APK apps on demand even when the WebView reports high-end hardware', () => {
+    expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8 }, 'android')).toBe(false);
+    expect(shouldUseIdleAppPreload({}, 'android')).toBe(false);
+  });
+
   it('allows idle preloading on capable or unclassified devices', () => {
     expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8, connection: { effectiveType: '4g' } })).toBe(true);
     expect(shouldUseIdleAppPreload({})).toBe(true);

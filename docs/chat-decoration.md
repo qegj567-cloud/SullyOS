@@ -16,6 +16,8 @@
 
 制作器输入即时更新草稿，预览在停笔 300 ms 后更新；保存和应用始终读取最新草稿，不等预览。缩略图仅在接近可视区域时构建，按帧串行处理并取消离屏任务；同一份预览数据通过 memo 避免无关状态变化引发重绘。独立预览的心象、转账和加号交互仍即时响应。
 
+头像框分类的「摘下头像框」按当前角色移除聊天双方的框，保留收藏与其他部件。删除收藏在作品操作区原地确认，已应用的头像框继续生效。
+
 头像框上传保留原图、透明度和动画；上传完成后可用滑杆调整左右、上下、缩放和旋转。图片原始 Blob 存入 IndexedDB `blob_assets`，草稿、预设库与角色/全局 `chromeCustomCss` 的 `url(...)` 中只保留 `blobref:` 短引用。旧 CSS 内嵌图片在保存或应用时迁移；旧代码输入框仍折叠长图片。聊天、群聊和装扮缩略图显示时解析为临时 object URL，切换或卸载后回收；不持久化 object URL。复制完整 CSS、单文件导出和码分享才内嵌图片，缺图时报错。完整备份沿用 Blob 旁路，GC 扫描 CSS 中的引用，删除预设不直接删除共享图片。预览场景识别复用 `cssRuleSelectors` 单次扫描，避免大图 base64 触发正则反复回溯。
 
 「我的搭配 → 当前使用的心象」提供「编辑并另存当前心象」，直接读取当前角色有效的旧版 `thinkingChainCustomCss`、风格及颜色，不要求它已在预设库。另存只保存心象部件，应用搭配前不改角色；仍遵守来源的二改权限。
@@ -183,3 +185,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外壳和排版，不�
 输入框、麦克风和表情按钮的直接子节点关系保持不变；表情按钮仍是最后一个按钮，原有 `.p-2.shrink-0` 保留。没有语音入口的群聊和家园小手机维持旧层级。兼容处理仅作用于渲染副本，原作者 CSS、收藏、导入导出和分享内容不变；真实聊天按 CSS 内容变化记忆计算结果，不在输入时重复解析。
 
 新作品用 `.sully-chat-voice-button` 与 `.sully-chat-emoji-button` 分别设计麦克风和表情按钮，文字输入用 `.sully-chat-textarea`，避免 `> textarea`、元素序号及笼统的按钮规则。装扮静态预览显示麦克风，但不挂载录音功能、不申请权限。无需新增折叠开关、不迁移或重写作者原始 CSS。
+
+### 剧情放映厅的阅读美化
+
+制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`、`--meeting-story-meta-size`、`--meeting-story-input-size`。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。

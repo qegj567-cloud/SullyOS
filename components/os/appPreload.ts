@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { AppID } from '../../types';
 
 type PreloadConnection = {
@@ -14,7 +15,10 @@ type PreloadNavigator = {
 /** Low-end / constrained devices keep all bandwidth and CPU for explicit user actions. */
 export const shouldUseIdleAppPreload = (
   nav: PreloadNavigator = navigator as Navigator & PreloadNavigator,
+  platform = Capacitor.getPlatform(),
 ): boolean => {
+  // APK chunks are already on disk. Avoid retaining unused apps in the WebView heap.
+  if (platform === 'android') return false;
   const connection = nav.connection;
   if (connection?.saveData) return false;
   if (connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return false;
