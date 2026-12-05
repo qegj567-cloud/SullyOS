@@ -185,3 +185,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外壳和排版，不�
 输入框、麦克风和表情按钮的直接子节点关系保持不变；表情按钮仍是最后一个按钮，原有 `.p-2.shrink-0` 保留。没有语音入口的群聊和家园小手机维持旧层级。兼容处理仅作用于渲染副本，原作者 CSS、收藏、导入导出和分享内容不变；真实聊天按 CSS 内容变化记忆计算结果，不在输入时重复解析。
 
 新作品用 `.sully-chat-voice-button` 与 `.sully-chat-emoji-button` 分别设计麦克风和表情按钮，文字输入用 `.sully-chat-textarea`，避免 `> textarea`、元素序号及笼统的按钮规则。装扮静态预览显示麦克风，但不挂载录音功能、不申请权限。无需新增折叠开关、不迁移或重写作者原始 CSS。
+
+### 剧情放映厅的阅读美化
+
+制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`、`--meeting-story-meta-size`、`--meeting-story-input-size`。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。

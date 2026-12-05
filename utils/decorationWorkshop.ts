@@ -1,7 +1,7 @@
 import {PROFILE_SCOPE,PROFILE_SELECTORS} from './chatProfileAppearance';
 import {mergeAvatarFrameCss} from './avatarFrameTarget';
 import {validateCollaborationCss} from '../features/collaboration/appearance';
-import {MEETING_CSS_SCOPE, MEETING_CSS_HINT, MEETING_CSS_PROMPT} from './meetingAppearance';
+import {MEETING_CSS_SCOPE, MEETING_CSS_HINT, MEETING_CSS_PROMPT, STORY_CSS_PROMPT} from './meetingAppearance';
 import {JOURNAL_AI_CSS_PROMPT,JOURNAL_CSS_SCOPE_REGEX,JOURNAL_CSS_SCOPE_HINT} from './journalAppearance';
 import {SCHEDULE_BEAUTY_PROMPT,SCHEDULE_CSS_SCOPE_REGEX,SCHEDULE_CSS_SCOPE_HINT} from './scheduleAppearance';
 import {MAX_DECORATION_CSS_LENGTH,type DecorationPreset} from './chatDecoration';
@@ -72,7 +72,8 @@ export function workshopPrompt(category:DecorationWorkshop){
  if(category==='journal')return JOURNAL_AI_CSS_PROMPT;
  if(category==='schedule')return SCHEDULE_BEAUTY_PROMPT;
  if(category==='whitebox')return WHITEBOX_AI_PROMPT;
- if(category==='date'||category==='story')return MEETING_CSS_PROMPT;
+ if(category==='date')return MEETING_CSS_PROMPT;
+ if(category==='story')return STORY_CSS_PROMPT;
  if(category==='sound')return '';
  return `为 SullyOS 制作${DECORATION_WORKSHOPS.find(([id])=>id===category)![1]} CSS。仅修改当前类别，保留其他聊天内容的默认样式。可用选择器：${scopes[category][1]}。返回纯 CSS，不要 HTML、脚本或整套页面。不要隐藏正文、操作按钮或破坏滚动。`;
 }
