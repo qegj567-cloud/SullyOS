@@ -1,4 +1,5 @@
 import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
+import { throwIfAborted } from './abortSignal';
 import { isPlainBackupMessage, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
@@ -199,7 +200,7 @@ const countRows = (db: IDBDatabase, table: string) => new Promise<number>((resol
     request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
 });
 async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, includeBackendConnection: boolean, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal): Promise<Blob> {
-    signal?.throwIfAborted();
+    throwIfAborted(signal);
     const stale = previousExport;
     previousExport = undefined;
     await stale?.dispose();
