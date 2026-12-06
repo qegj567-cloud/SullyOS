@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30534,
-  "versionName": "3.5.34",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.34/SullyOS-Android-v3.5.34.apk",
-  "sha256": "da4cbf624a85e5d93839e2b4da55ec7e73834a282558f31194575e6c709059d8",
-  "sizeBytes": 113855325,
-  "publishedAt": "2026-12-03T17:16:34Z",
+  "versionCode": 30535,
+  "versionName": "3.5.35",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.35/SullyOS-Android-v3.5.35.apk",
+  "sha256": "051bb7987ee5873c46f93c9daa622177fcbf127184c2e9c53d2dfcfcc86da707",
+  "sizeBytes": 116203433,
+  "publishedAt": "2026-12-06T13:38:18Z",
   "releaseNotes": [
-    "Game Night 转正。群聊新增默契避雷、谁最懂 TA、你画我猜，战报和手绘图可以发回群里。私聊支持按住说话、回听和查看转写。",
-    "桌面支持自由摆放图标和组件，横竖屏分别保存布局，并可添加三十多种新组件。",
-    "同行支持镜头与语音互动，生活记录和时光契约加入角色分册、习惯打卡与时光胶囊。",
-    "可以按角色开启应用锁，允许角色临时锁定选定的 App 或聊天窗口。"
+    "两个通道都修复了手机上 API 预设分组难以点选、旧版 WebView 导出备份失败，以及哔哔帖下接话时看不到用户原帖配图的问题。",
+    "金丝雀的存钱罐新增团子咖啡厅，可以搭配蛋糕和饮品、上架并招待客人。店铺数据随备份恢复。",
+    "金丝雀支持制作和安装自定义 App，可在应用管理中下载开发文档；设置新增使用情况统计。",
+    "金丝雀新增可选的决策模型，用于自习室同义答案判断、智能语境和记忆关联，各用途可单独开关。"
   ]
 }
