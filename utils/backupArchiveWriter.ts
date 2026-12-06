@@ -1,5 +1,6 @@
 // 备份压缩包的流式写入：打开 → 一项一项顺序加入 → 关闭。每项交给 zip.js 压完写出就释放，不攒到最后；
 // 输出直接写进 OPFS 临时文件，不可用时退回内存里的 Blob 片段。设计见 docs/backup-pipeline.md「写入：顺序写进临时文件」。
+import { throwIfAborted } from './abortSignal';
 import { checkBackupSpace, createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
 
 export type BackupArchiveEntryData = string | Uint8Array | Blob | ReadableStream<Uint8Array>;
@@ -156,7 +157,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         onDisk,
         async add(name, data, entryOptions) {
             assertOpen();
-            options.signal?.throwIfAborted();
+            throwIfAborted(options.signal);
             if (names.has(name)) throw new Error(`备份文件重复：${name}`);
             names.add(name);
             state = 'busy';
@@ -183,9 +184,9 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
             assertOpen();
             state = 'busy';
             try {
-                options.signal?.throwIfAborted();
+                throwIfAborted(options.signal);
                 await zip.close(); // 写末尾目录并关掉 output；不关流 OPFS 不会提交内容
-                options.signal?.throwIfAborted();
+                throwIfAborted(options.signal);
                 let blob: Blob;
                 if (temp) {
                     blob = await temp.getFile();
