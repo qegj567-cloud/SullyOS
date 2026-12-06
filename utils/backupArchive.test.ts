@@ -59,3 +59,18 @@ it('生产者失败或用户取消时结束二进制传输，保留原始错误'
     })).rejects.toThrow('无法读取下一批向量');
     await failed.abort();
 });
+
+it('旧 WebView 可逐页写出备份，取消时仍在下一页停止', async () => {
+    const controller = new AbortController();
+    Object.defineProperties(controller.signal, { throwIfAborted: { value: undefined }, reason: { value: undefined } });
+    const zip = createBackupArchive(controller.signal);
+    try {
+        zip.file('stores/messages.json', '[]');
+        await zip.flushIfNeeded();
+        await zip.flush();
+        controller.abort();
+        expect(() => zip.flushIfNeeded()).toThrow(expect.objectContaining({ name: 'AbortError' }));
+    } finally {
+        await zip.abort();
+    }
+});
