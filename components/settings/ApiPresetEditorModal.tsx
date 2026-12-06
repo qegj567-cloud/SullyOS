@@ -26,6 +26,7 @@ import Modal from '../os/Modal';
 import DialogueApiFields from './DialogueApiFields';
 import ApiSaveFeedback from './ApiSaveFeedback';
 import ApiPresetPicker from './ApiPresetPicker';
+import SettingsSelect from './SettingsSelect';
 
 export interface ApiPresetEditorModalProps {
   isOpen: boolean;
@@ -392,7 +393,11 @@ export default function ApiPresetEditorModal({
     onClose();
   };
 
-  const datalistId = `api-preset-groups-${preset?.id || 'new'}`;
+  const groupFieldId = React.useId();
+  const updateGroup = (next: string) => {
+    setGroup(next);
+    markEditDirty({ group: next });
+  };
 
   return (
     <>
@@ -502,30 +507,33 @@ export default function ApiPresetEditorModal({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
               />
             </label>
-            <label className="api-field-row">
-              <span>分组</span>
-              <ApiInput
-                aria-label="预设分组"
-                type="text"
-                list={datalistId}
-                value={group}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setGroup(next);
-                  markEditDirty({ group: next });
-                }}
-                onBlur={() => flushEditCommit()}
-                placeholder="选填，例如：主力对话"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-              />
-              {existingGroups.length > 0 && (
-                <datalist id={datalistId}>
-                  {existingGroups.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              )}
-            </label>
+            <div className="api-field-row">
+              <label htmlFor={groupFieldId}>分组</label>
+              <div className="api-group-field" onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node)) flushEditCommit();
+              }}>
+                <ApiInput
+                  id={groupFieldId}
+                  aria-label="预设分组"
+                  type="text"
+                  value={group}
+                  onChange={event => updateGroup(event.target.value)}
+                  placeholder="选填，例如：主力对话"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                />
+                {existingGroups.length > 0 && (
+                  <SettingsSelect
+                    label="选择已有分组"
+                    value={group}
+                    options={existingGroups.map(value => ({ value, label: value }))}
+                    onChange={next => {
+                      updateGroup(next);
+                      flushEditCommit({ group: next });
+                    }}
+                  />
+                )}
+              </div>
+            </div>
           </div>
 
           </>}

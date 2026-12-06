@@ -25,6 +25,27 @@ beforeEach(async () => {
     }
 });
 
+it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色', async () => {
+    const controller = new AbortController();
+    Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
+    const db = await openSpaceDB('default');
+    const character = { id: 'mobile-backup', name: '旧手机角色' };
+    await commitSpaceRows(db, { characters: [character] });
+    const reason = new Error('用户中途取消');
+    await expect(exportUserSpaces('full', 'current', () => controller.abort(reason), false, undefined, controller.signal)).rejects.toBe(reason);
+    const retry = new AbortController();
+    Object.defineProperty(retry.signal, 'throwIfAborted', { value: undefined });
+    const reader = await openBackupZip(await exportUserSpaces('full', 'current', undefined, false, undefined, retry.signal));
+    try {
+        await commitSpaceRows(db, { characters: [] }, true);
+        expect(await readSpaceStore(db, 'characters')).toEqual([]);
+        await importUserSpaces(reader);
+        expect(await readSpaceStore(db, 'characters')).toContainEqual(expect.objectContaining(character));
+    } finally {
+        await reader.close();
+    }
+});
+
 it('reopens recorded audio locally, and restores the transcript and camera timeline from portable backup', async () => {
     const charId = 'voice-camera-archive', writer = outingWriter(charId, 'outing');
     const voice = await DB.saveMessage({ charId, role: 'user', type: 'text', timestamp: 1500, content: '请听', metadata: { userVoice: 'recorded' } },

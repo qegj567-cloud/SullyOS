@@ -1,3 +1,4 @@
+import { throwIfAborted } from './abortSignal';
 import { openBackupArchiveWriter, type BackupArchiveWriter, type BackupArchiveFile } from './backupArchiveWriter';
 import type { ZipFileWriter } from './backupFormat';
 
@@ -70,7 +71,7 @@ export function createBackupArchive(signal?: AbortSignal) {
     }
 
     const fileBlob = (name: string, blob: Blob, options?: FileOptions) => {
-        signal?.throwIfAborted();
+        throwIfAborted(signal);
         if (failure) throw failure.error;
         if (started || stopped) throw new Error('备份已开始压缩，不能继续添加文件');
         if (entries.has(name)) throw new Error(`备份文件重复：${name}`);
@@ -120,7 +121,7 @@ export function createBackupArchive(signal?: AbortSignal) {
         flush,
         abort,
         flushIfNeeded: () => {
-            signal?.throwIfAborted();
+            throwIfAborted(signal);
             return queuedBytes >= 4 * 1024 * 1024 ? flush() : undefined;
         },
         folder: (prefix: string) => ({
