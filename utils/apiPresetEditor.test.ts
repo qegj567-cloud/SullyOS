@@ -101,19 +101,27 @@ it.each(['create', 'edit'] as const)('selects an existing group from the menu in
             onClose: () => {},
         })));
         const input = host.querySelector<HTMLInputElement>('[aria-label="预设分组"]')!;
-        const menu = host.querySelector<HTMLButtonElement>('button[aria-label="选择已有分组"]')!;
+        const picker = host.querySelector<HTMLSelectElement>('select[aria-label="选择已有分组"]')!;
         await act(async () => {
             input.focus();
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '临时分组');
             input.dispatchEvent(new Event('input', { bubbles: true }));
         });
         expect(input.value).toBe('临时分组');
-        await act(async () => { menu.focus(); menu.click(); });
-        const option = host.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
-        expect(option.textContent).toBe('日常');
-        await act(async () => option.click());
+        await act(async () => { picker.focus(); });
+        expect(picker.selectedOptions[0].disabled).toBe(true);
+        await act(async () => {
+            window.dispatchEvent(new Event('resize'));
+            input.closest('.overflow-y-auto')!.dispatchEvent(new Event('scroll'));
+        });
+        expect(document.activeElement).toBe(picker);
+        expect(Array.from(picker.options, option => option.value)).toEqual(['', '日常']);
+        await act(async () => {
+            picker.value = '日常';
+            picker.dispatchEvent(new Event('change', { bubbles: true }));
+        });
         expect(input.value).toBe('日常');
-        expect(host.querySelector('[role="listbox"]')).toBeNull();
+        expect(picker.value).toBe('日常');
         expect(os.addApiPreset).not.toHaveBeenCalled();
         if (mode === 'create') {
             const save = Array.from(host.querySelectorAll('button')).find(b => b.textContent === '创建并选用')!;
