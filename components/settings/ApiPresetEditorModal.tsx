@@ -26,7 +26,6 @@ import Modal from '../os/Modal';
 import DialogueApiFields from './DialogueApiFields';
 import ApiSaveFeedback from './ApiSaveFeedback';
 import ApiPresetPicker from './ApiPresetPicker';
-import SettingsSelect from './SettingsSelect';
 
 export interface ApiPresetEditorModalProps {
   isOpen: boolean;
@@ -522,15 +521,23 @@ export default function ApiPresetEditorModal({
                   className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
                 />
                 {existingGroups.length > 0 && (
-                  <SettingsSelect
-                    label="选择已有分组"
-                    value={group}
-                    options={existingGroups.map(value => ({ value, label: value }))}
-                    onChange={next => {
-                      updateGroup(next);
-                      flushEditCommit({ group: next });
-                    }}
-                  />
+                  <div className="api-group-picker">
+                    <select
+                      aria-label="选择已有分组"
+                      value={existingGroups.includes(group) ? group : ''}
+                      onChange={event => {
+                        const next = event.currentTarget.value;
+                        updateGroup(next);
+                        flushEditCommit({ group: next });
+                      }}
+                    >
+                      <option value="" disabled>选择已有分组</option>
+                      {existingGroups.map(name => <option key={name} value={name}>{name}</option>)}
+                    </select>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                      <path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
                 )}
               </div>
             </div>
