@@ -204,7 +204,8 @@ const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
 // （docs/amsg2-chat-blobs.md）。认不认这套由 bundle 版本单独把关，旧部署上图片照旧内联上传，门槛不抬。
 // 4.0.0-next.8 只是把大值读写的字节编码换成更省 CPU 的写法，存储格式不变。
 // 4.0.0-next.9 加了按命名空间限制存储总量（聊天图片池的上限）。只在 Worker 一侧生效，前端不依赖它。
-const WORKER_VERSION_LAG_ACK = '4.0.0-next.9';
+// 4.0.0 是 next.9 的正式版，代码没有变化。
+const WORKER_VERSION_LAG_ACK = '4.0.0';
 
 /** 手动配置的图文教程，只在用户展开「我要手动配置」后出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';
