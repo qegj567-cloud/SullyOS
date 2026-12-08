@@ -1,13 +1,14 @@
 // 恢复备份、迁入为独立用户时，custom_apps 的每一行入库前都过这一遍。设计见 docs/custom-apps.md「数据」。
 // 备份文件可能是别人给的，行里写的授权、次数上限和来源都只是文件里的字，不能当作本机用户在安装页和应用管理里给过的。
 import { validateManifest } from './manifest';
-import { MODEL_AUTO_PER_DAY_STEPS, MODEL_USER_PER_DAY_STEPS, MODEL_USER_PER_MINUTE_STEPS, clampCustomAppQuota } from './limits';
+import { MEMORY_RECALL_PER_DAY_STEPS, MODEL_AUTO_PER_DAY_STEPS, MODEL_USER_PER_DAY_STEPS, MODEL_USER_PER_MINUTE_STEPS, clampCustomAppQuota } from './limits';
 import type { CustomAppGrants, CustomAppModelLimits, InstalledCustomApp } from './types';
 
 const LIMIT_STEPS: Record<keyof CustomAppModelLimits, number[]> = {
   autoPerDay: MODEL_AUTO_PER_DAY_STEPS,
   userPerDay: MODEL_USER_PER_DAY_STEPS,
   userPerMinute: MODEL_USER_PER_MINUTE_STEPS,
+  recallPerDay: MEMORY_RECALL_PER_DAY_STEPS,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

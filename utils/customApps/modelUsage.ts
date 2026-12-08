@@ -1,4 +1,4 @@
-// 每个自定义 App 今天调了多少次模型的本机计数。规则见 docs/custom-apps.md「调模型」。
+// 每个自定义 App 今天调了多少次模型、单独召回了多少次记忆的本机计数。规则见 docs/custom-apps.md「调模型」和「召回记忆的次数」。
 //
 // 记在 localStorage：要跨启动保留（否则重开一次 App 就清零），又不值得为它每次调用重写一遍带着整份代码的那一行。
 // 它是这台设备上今天花了多少的记录：sullyos_notice_ 前缀让各用户空间共用（同一个 App 在几个空间里合用一份，
@@ -8,7 +8,7 @@ import type { CustomAppModelUsage } from './hostApi';
 
 export const CUSTOM_APP_MODEL_USAGE_KEY = 'sullyos_notice_custom_app_model_usage_v1';
 
-interface Counts { auto: number; user: number }
+interface Counts { auto: number; user: number; recall?: number }
 interface Stored { day: string; apps: Record<string, Counts> }
 
 const today = () => {
@@ -26,8 +26,8 @@ function read(): Stored {
     const { day, apps } = value as Record<string, unknown>;
     if (day !== fresh.day || typeof apps !== 'object' || apps === null) return fresh;
     for (const [id, counts] of Object.entries(apps as Record<string, unknown>)) {
-      const { auto, user } = (typeof counts === 'object' && counts !== null ? counts : {}) as Record<string, unknown>;
-      fresh.apps[id] = { auto: count(auto), user: count(user) };
+      const { auto, user, recall } = (typeof counts === 'object' && counts !== null ? counts : {}) as Record<string, unknown>;
+      fresh.apps[id] = { auto: count(auto), user: count(user), ...(count(recall) ? { recall: count(recall) } : {}) };
     }
   } catch { /* 当作全新的一天 */ }
   return fresh;
@@ -44,7 +44,7 @@ export const customAppModelUsage = (appId: string): CustomAppModelUsage => ({
     const stored = read();
     const counts = getCustomAppModelUsage(appId);
     // 用 defineProperty 写，App 的标识叫 __proto__ 也只是一个普通的键
-    Object.defineProperty(stored.apps, appId, { value: { ...counts, [kind]: counts[kind] + 1 }, enumerable: true, configurable: true, writable: true });
+    Object.defineProperty(stored.apps, appId, { value: { ...counts, [kind]: (counts[kind] ?? 0) + 1 }, enumerable: true, configurable: true, writable: true });
     try {
       localStorage.setItem(CUSTOM_APP_MODEL_USAGE_KEY, JSON.stringify(stored));
     } catch {

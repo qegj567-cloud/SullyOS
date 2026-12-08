@@ -59,6 +59,8 @@ export interface CustomAppModelLimits {
   userPerDay?: number;
   /** 用户触发的每分钟频率上限。 */
   userPerMinute?: number;
+  /** 单独召回记忆的每日次数。和调模型的上限存在一起，随同一行进出备份。 */
+  recallPerDay?: number;
 }
 
 /** `sully.characters.pick()` 交给 App 的角色资料。 */

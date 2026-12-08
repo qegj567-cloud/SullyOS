@@ -15,7 +15,7 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     const malicious = row({
       source: 'reviewed',
       grants: { characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], userProfile: true, modelNoAsk: true },
-      modelLimits: { autoPerDay: 1e9, userPerDay: -5, userPerMinute: Number.NaN },
+      modelLimits: { autoPerDay: 1e9, userPerDay: -5, userPerMinute: Number.NaN, recallPerDay: 1e12 },
       storageQuotaBytes: 1e15,
       manifest: { ...manifest, extra: '<script>' },
     });
@@ -25,7 +25,7 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     const [app] = apps;
     expect(app.source).toBe('file');
     expect(app.grants).toEqual({ characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], userProfile: true });
-    expect(app.modelLimits).toEqual({ autoPerDay: 200, userPerDay: 50 });
+    expect(app.modelLimits).toEqual({ autoPerDay: 200, userPerDay: 50, recallPerDay: 10000 });
     expect(app.storageQuotaBytes).toBe(STORAGE_QUOTA_MAX_BYTES);
     expect(app.manifest).toEqual(manifest);
   });

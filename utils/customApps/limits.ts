@@ -60,6 +60,14 @@ export const MODEL_USER_PER_DAY_DEFAULT = 150;
 export const MODEL_AUTO_PER_DAY_STEPS = [0, 10, 25, 50, 100, 200];
 export const MODEL_USER_PER_DAY_STEPS = [50, 150, 300, 1000];
 export const MODEL_USER_PER_MINUTE_STEPS = [5, 10, 20, 30];
+/**
+ * App 单独召回记忆的次数。召回不花对话 API 的额度，成本比调模型低得多，也有 App 要成批地取（先取一段时间的记忆再交给模型整理），
+ * 所以自成一份额度、默认给得宽。每天的上限用户可以按 App 调；每分钟的是固定的保险，防循环里一口气发出几百个召回把页面拖住。
+ */
+export const MEMORY_RECALL_PER_DAY_DEFAULT = 1000;
+export const MEMORY_RECALL_PER_DAY_STEPS = [200, 1000, 3000, 10000];
+// shortcut: 60 是没有实测依据的初值，正常的 App 经常撞上就放宽
+export const MEMORY_RECALL_PER_MINUTE = 60;
 /** 单次输入（system 加全部消息）的总字数上限。 */
 export const MODEL_INPUT_MAX_LENGTH = 30_000;
 /** 单次输出的 token 上限，App 可以要得更少。 */
