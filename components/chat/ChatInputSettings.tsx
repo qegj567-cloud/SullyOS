@@ -34,7 +34,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                 {
                     key: 'emojiSuggestions',
                     label: '表情包智能匹配',
-                    help: '输入“抱”就会联想名称里有“抱”的表情包，点击候选即可发送。私聊匹配当前角色可见的所有分类，群聊匹配群聊表情库的所有分类，文字草稿会保留。两者共用开关，默认关闭。',
+                    help: '输入框里只有“抱”时，会联想名称里有“抱”的表情包，点击候选即可发送，并清空输入框。输入框里还有其他文字时不联想。私聊匹配当前角色可见的所有分类，群聊匹配群聊表情库的所有分类。两者共用开关，默认关闭。',
                 },
                 {
                     key: 'linkCards', label: '分享链接自动转卡片（私聊）',
