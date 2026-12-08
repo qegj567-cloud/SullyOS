@@ -18,7 +18,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
  *
  * LLM 调用策略：
  * - 记忆提取 → 用 LightLLMConfig（来自 memoryPalaceConfig.lightLLM 全局副 API，
- *   与情绪 API emotionConfig.api 完全独立）
+ *   与情绪 API apiConfig.emotionApi 完全独立）
  * - retrieveMemories() 本身仍是纯检索；ChatApp 每轮只做纯本地 Context Analyzer，
  *   帮主模型理解当下话语的承接方式，不额外调用 LLM，也不改变旧召回排序
  */
@@ -140,7 +140,7 @@ import {
 
 /**
  * 轻量 LLM 配置，用于记忆提取等后台任务。
- * 来源是 memoryPalaceConfig.lightLLM（全局副 API），与情绪 API（emotionConfig.api）独立。
+ * 来源是 memoryPalaceConfig.lightLLM（全局副 API），与情绪 API（apiConfig.emotionApi）独立。
  * 这样可以用便宜快速的小模型（如 DeepSeek-V2-Lite、GLM-4-Flash）
  * 而不是主聊天模型。
  */

@@ -42,7 +42,7 @@ import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } 
 import type { VRSARActivity } from '../types';
 import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
 import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
-import { DB, openDB, emotionConfigWithApi, type EmotionApiSnapshot } from '../utils/db';
+import { DB, openDB } from '../utils/db';
 import { memoryGraphStores, openBackupReadSnapshot } from '../utils/backupReadSnapshot';
 import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
@@ -115,7 +115,7 @@ import { collectContractAppearance, collectAppearance, collectCharSettings, coll
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
-import { autoBindLegacyStorageSlotsOnce, isSlotActivelyBoundToPreset, pickMigratedGlobalEmotionApi, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
+import { autoBindLegacyStorageSlotsOnce, claimEmotionApiMigration, isSlotActivelyBoundToPreset, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
 import { fetchLlm } from '../utils/anthropicApi';
 import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp';
 import { demoModelFetch, isDemoModelUrl } from '../utils/demoModel';
@@ -177,12 +177,15 @@ import { exportHome3DLocal } from '../utils/home3DBackup';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
 import {
   assertSupportedSullyBackup,
+  BackupImportCancelledError,
+  backupHasLegacyEmotionApi,
   buildBackupChannelMeta,
   createImportProgressMarker,
   enforceCanaryBackupGate,
   IMPORT_IN_PROGRESS_KEY,
   isBackupImportCancelled,
   saveRestoreDamagedAssets,
+  spaceArchiveHasLegacyEmotionApi,
 } from '../utils/backupImportPolicy';
 import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSullyLive2DDefaults } from '../utils/builtinSullyLive2D';
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
@@ -391,6 +394,8 @@ export interface ImportSystemOptions {
   confirmBackendRestore?: (workerUrl: string) => boolean | Promise<boolean>;
   /** 正式版遇到 canary 导出的备份包时，在写第一行数据库前请求用户二次确认。 */
   confirmCanaryRestore?: () => boolean | Promise<boolean>;
+  /** 备份导出自全局情绪 API 之前、角色各自带着情绪 API 时，在写库前提醒恢复后要重新配置。 */
+  confirmLegacyEmotionApi?: () => boolean | Promise<boolean>;
 }
 
 export type ResetSystemResult =
@@ -476,9 +481,6 @@ interface OSContextType {
   // 记忆宫殿全局配置（所有角色共用）
   memoryPalaceConfig: MemoryPalaceGlobalConfig;
   updateMemoryPalaceConfig: (updates: Partial<MemoryPalaceGlobalConfig>) => void;
-
-  // 情绪 API（所有角色同步；是否启用仍各自独立）
-  syncEmotionApiToAllCharacters: (api: EmotionApiSnapshot | undefined) => void;
 
   // 远程向量存储配置 (Supabase pgvector)
   remoteVectorConfig: import('../utils/memoryPalace/types').RemoteVectorConfig;
@@ -2263,17 +2265,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
 
         if (finalChars.length > 0) {
-          // 存量升级：若全局尚未存 emotionApi，从存量角色中收敛出现频次最高的非空情绪副 API（保留角色旧字段兼容正式版）
+          // 存量升级：情绪 API 原先按角色各存一份，收敛进全局设置（每台设备只跑一次）
           try {
             const currentRawApi = localStorage.getItem('os_api_config');
             const parsedRawApi: APIConfig = currentRawApi ? JSON.parse(currentRawApi) : defaultApiConfig;
-            if (!parsedRawApi.emotionApi) {
-              const migratedEmotion = pickMigratedGlobalEmotionApi(finalChars, loadedPresetsForInit);
-              if (migratedEmotion) {
-                const upgradedApi = normalizeApiConfig({ ...defaultApiConfig, ...parsedRawApi, emotionApi: migratedEmotion });
-                setApiConfig(upgradedApi);
-                localStorage.setItem('os_api_config', JSON.stringify(upgradedApi));
-              }
+            const migratedEmotion = claimEmotionApiMigration(localStorage, parsedRawApi.emotionApi, finalChars, loadedPresetsForInit);
+            if (migratedEmotion) {
+              const upgradedApi = normalizeApiConfig({ ...defaultApiConfig, ...parsedRawApi, emotionApi: migratedEmotion });
+              setApiConfig(upgradedApi);
+              localStorage.setItem('os_api_config', JSON.stringify(upgradedApi));
             }
           } catch { /* ignore */ }
 
@@ -3394,9 +3394,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setApiConfig(newConfig);
     localStorage.setItem('os_api_config', JSON.stringify(newConfig));
     bumpApiConfigVersion();
-    if ('emotionApi' in updates) {
-      syncEmotionApiToAllCharacters(newConfig.emotionApi);
-    }
     if (touchedMainConn || 'presetId' in updates || 'emotionApi' in updates || 'stream' in updates || 'temperature' in updates || 'maxTokens' in updates) {
       scheduleAmsgLlmCredentialSync(newConfig);
     }
@@ -3532,19 +3529,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   };
 
-  // 情绪 API 同步到所有角色：API 字段（baseUrl/apiKey/model）所有角色共用，
-  // 各角色自身的 enabled 标志保持不变。
-  // 注意：与记忆宫殿副 API（memoryPalaceConfig.lightLLM）完全独立，两者各管各的。
-  // 写库只按库里现有记录改这一项，不拿 prev 写：恢复备份时 prev 还是旧角色，整条回写会把旧角色写回库里。
-  // 写库放在更新函数里，是为了和 updateCharacter 在更新函数里发出的整条保存按排队顺序落库。
-  const syncEmotionApiToAllCharacters = (api: EmotionApiSnapshot | undefined) => {
-    setCharacters(prev => {
-      void DB.saveEmotionApiToAllCharacters(api)
-        .then(skipped => { if (skipped) console.warn(`[emotionApi] ${skipped} 个角色读不出来，没同步上情绪 API`); })
-        .catch(e => console.warn('[emotionApi] 同步到角色失败', e));
-      return prev.map(c => ({ ...c, emotionConfig: emotionConfigWithApi(c.emotionConfig, api) }));
-    });
-  };
   const updateRemoteVectorConfig = (updates: Partial<typeof defaultRemoteVectorConfig>) => {
     const newConfig = { ...remoteVectorConfig, ...updates };
     setRemoteVectorConfig(newConfig);
@@ -3594,7 +3578,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
     if (prevApi.emotionApi && isSlotActivelyBoundToPreset(prevApi.emotionApi, id)) {
       nextApi = { ...nextApi, emotionApi: freshSlot };
-      syncEmotionApiToAllCharacters(freshSlot);
       apiChanged = true;
     }
     for (const key of ['companionDialogueApi', 'companionQuickApi'] as const) {
@@ -3706,11 +3689,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             }).catch(error=>console.warn('[Home3D] 共享经历快照刷新失败',error));
           }
           // 思考过程展示开关决定定时任务带不带思考参数（冻在远端任务行上），变了也要刷一遍。
-          // 情绪开关和情绪 API 决定定时任务带不带 emotion 引用、那一行凭据是什么，变了同样要刷。
+          // 情绪开关决定定时任务带不带 emotion 引用，变了同样要刷。
           if (JSON.stringify(before?.dialogueApi) !== JSON.stringify(target.dialogueApi)
             || !!before?.showThinkingChain !== !!target.showThinkingChain
-            || !!before?.emotionConfig?.enabled !== !!target.emotionConfig?.enabled
-            || JSON.stringify(before?.emotionConfig?.api) !== JSON.stringify(target.emotionConfig?.api)) {
+            || !!before?.emotionConfig?.enabled !== !!target.emotionConfig?.enabled) {
             // Fresh snapshot also distinguishes consecutive role-only changes during an upload.
             syncAmsgLlmCredentials({ ...apiConfig });
           }
@@ -5381,6 +5363,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       const { importUserSpaces } = await import('../utils/userSpaceBackup');
                       const spaceManifest = JSON.parse(await loadedZip.file('user-spaces.json')!.async('string'));
                       await enforceCanaryBackupGate(spaceManifest, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
+                      if (importOptions.confirmLegacyEmotionApi
+                          && await spaceArchiveHasLegacyEmotionApi(spaceManifest, path => loadedZip.file(path)?.async('string') ?? Promise.resolve(null))
+                          && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
                       const allowBackend = !importOptions.asNewUsers && backupHasBackendConnection(spaceManifest.backend) && importOptions.confirmBackendRestore
                           ? await importOptions.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
                       const imported = await importUserSpaces(loadedZip, allowBackend, { ...userSpaceWriteHooks, asNewUsers: importOptions.asNewUsers });
@@ -5436,6 +5421,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 备份一旦命中特征就整包拒绝，不能出现“导入了一半才报错”的状态。
           assertSupportedSullyBackup(data);
           await enforceCanaryBackupGate(data as any, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
+          if (importOptions.confirmLegacyEmotionApi && await backupHasLegacyEmotionApi(data)
+              && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
           if (importOptions.asNewUsers) {
               showImportProgress('database', '正在迁入独立用户...', 30, { current: '整理聊天、记忆与素材关联' });
               const { importLegacyAsIndependentUser } = await import('../utils/legacyIndependentUserImport');
@@ -6115,7 +6102,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     updateRealtimeConfig,
     memoryPalaceConfig,
     updateMemoryPalaceConfig,
-    syncEmotionApiToAllCharacters,
     remoteVectorConfig,
     updateRemoteVectorConfig,
     customThemes,

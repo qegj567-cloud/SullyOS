@@ -8,7 +8,7 @@ type Candidate = { name: string; config: Endpoint; preset?: boolean };
 export interface ErrorRoutes {
     apiConfig: Endpoint & { visionApi?: Endpoint & { enabled?: boolean }; emotionApi?: Endpoint; thinkingTranslationApi?: Endpoint };
     apiPresets: ApiPreset[];
-    characters: Pick<CharacterProfile, 'id' | 'name' | 'dialogueApi' | 'emotionConfig'>[];
+    characters: Pick<CharacterProfile, 'id' | 'name' | 'dialogueApi'>[];
     memoryPalaceConfig: { lightLLM: Endpoint; embedding: Endpoint; rerank: Endpoint };
 }
 function url(value?: string) {
@@ -335,7 +335,6 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     for (const char of routes.characters) {
         if (meta?.charId && char.id !== meta.charId) continue;
         if (char.dialogueApi) candidates.push({name:char.name+'的对话 API',config:char.dialogueApi});
-        if (char.emotionConfig?.api) candidates.push({name:char.name+'的情绪副 API',config:char.emotionConfig.api});
     }
     for (const preset of routes.apiPresets) candidates.push({name:'API「'+preset.name+'」',config:preset.config,preset:true});
     const credential = readHeaderSafe(headers, 'x-api-key') || readHeaderSafe(headers, 'Authorization')?.replace(/^Bearer\s+/i, '');

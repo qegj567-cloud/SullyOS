@@ -113,8 +113,10 @@ it('救援文件转成备份：角色、对话、日记、凭据、世界书各�
         customTimezoneEnabled: true,
         customTimezone: 'Asia/Tokyo',
         dialogueApi: { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-c1', model: 'model-x' },
-        emotionConfig: { enabled: true, api: { baseUrl: 'https://api.anthropic.com/v1/messages', apiType: 'anthropic' } },
+        emotionConfig: { enabled: true },
     });
+    // 情绪 API 是全局设置，云端的 emotion 凭据不写进角色
+    expect(c1.emotionConfig).toEqual({ enabled: true });
     expect(c1.mountedWorldbooks?.[0]).toMatchObject({ id: 'rescue-wb-c1', constant: true });
     expect(backup.worldbooks?.map((book) => book.id)).toEqual(['rescue-wb-c1']);
     expect(backup.userProfile).toMatchObject({ name: '小明', bio: '喜欢猫，怕冷' });

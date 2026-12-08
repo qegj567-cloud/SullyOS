@@ -1818,6 +1818,19 @@ const Settings: React.FC = () => {
       variant: 'warning',
   });
 
+  const confirmLegacyEmotionApi = () => requestConfirm({
+      title: '情绪 API 需要重新配置',
+      message: (
+          <div className="space-y-2">
+              <p>这份备份导出自旧版本，角色各自的情绪 API 恢复后不再生效。</p>
+              <p>情绪 API 现为全局设置，恢复后可在聊天的日程面板里重新配置「情绪 / 意识流 API」；未配置时使用主对话 API。</p>
+          </div>
+      ),
+      confirmText: '继续恢复',
+      cancelText: '取消',
+      variant: 'warning',
+  });
+
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>, asNewUsers = false) => {
       const file = e.target.files?.[0];
       if (importInputRef.current) importInputRef.current.value = '';
@@ -1837,7 +1850,7 @@ const Settings: React.FC = () => {
       // Pass the File object directly to importSystem
       try {
           backupClockStart.current = performance.now();
-          try { await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore }); }
+          try { await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi }); }
           finally { backupClockStart.current = 0; }
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return;
@@ -2071,7 +2084,7 @@ const Settings: React.FC = () => {
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore });
+          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console

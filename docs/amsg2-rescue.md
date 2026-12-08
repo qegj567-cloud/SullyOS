@@ -96,11 +96,11 @@
 | `tool_pack.memories` | `memories`（日记） | 原 id 已丢，换新 id |
 | 【最近对话上下文】或即时对话那一轮的 `chat.messages` | 聊天记录 | 取较新的一份；时间前缀按角色时区解读，没时间的按顺序补；图片只剩 `[图片]` |
 | `message_outbox` 里快照之后的推送 | 追加到聊天记录 | 只有角色那一方 |
-| `llm_credentials` 的 `chat` / `emotion` | 角色对话 API、情绪 API | 地址去掉 `/chat/completions` 还原成 baseUrl；`chat` 行的模型名是请求终值，开思考时带的 `-thinking` 后缀去掉 |
+| `llm_credentials` 的 `chat` | 角色对话 API | 地址去掉 `/chat/completions` 还原成 baseUrl；模型名是请求终值，开思考时带的 `-thinking` 后缀去掉 |
 | 任务或推送里的 http 头像 | 头像 | 本地上传的头像从没上过云，生成默认字母头像 |
 | 「互动对象」里的名字和人设 | 新用户的资料 | |
 
-工具凭据（Notion、飞书、MCP 等）不导：迁入为新用户不写全局设置，用户从 JSON 里手动复制。
+工具凭据（Notion、飞书、MCP 等）和 `emotion` 凭据不导：情绪 API 是全局设置，迁入为新用户不写全局设置，用户从 JSON 里手动复制。
 
 改拼提示词的小标题（`utils/context.ts` 的 `buildCoreContext`、`utils/activeMsgClient.ts` 的 `buildFirePack`）时，`utils/amsgRescueImport.test.ts` 用真实拼出来的提示词做样本，拆不回来就会挂。
 
