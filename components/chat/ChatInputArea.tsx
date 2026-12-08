@@ -728,7 +728,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             <button key={emoji.name} type="button" aria-label={`发送表情：${emoji.name}`} title={emoji.name}
                                 onMouseDown={event => event.preventDefault()}
                                 onClick={() => {
-                                    setDismissedSuggestionInput(input);
+                                    // 只有整段输入都是关键词时才有候选，发完就清掉这几个字。
+                                    setInput('');
                                     onPanelAction('send-emoji', emoji);
                                     textareaRef.current?.focus({ preventScroll: true });
                                 }}

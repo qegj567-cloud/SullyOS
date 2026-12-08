@@ -40,7 +40,7 @@ try {
     assert.equal(messages[0].type, 'emoji');
     assert.equal(messages[0].content, '/assets/sar/caian-chibi.png');
     assert.equal(messages[0].role, 'user');
-    assert.equal(await input.inputValue(), '亲亲回归', 'real group send handler preserves draft');
+    assert.equal(await input.inputValue(), '', 'real group send clears the keyword');
     assert.equal(await input.evaluate(el => document.activeElement === el), true);
     await region.waitFor({ state: 'hidden' });
     const settings = async () => {
