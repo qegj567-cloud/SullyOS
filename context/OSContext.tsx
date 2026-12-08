@@ -42,7 +42,7 @@ import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } 
 import type { VRSARActivity } from '../types';
 import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
 import { APIConfig, AppID, OSTheme, VirtualTime, CharacterProfile, CharacterGroup, ChatTheme, Toast, FullBackupData, UserProfile, ApiPreset, GroupProfile, SystemLog, Worldbook, NovelBook, SongSheet, Message, RealtimeConfig, AppearancePreset, CloudBackupConfig, CloudBackupFile, MemoryPalaceFeatureFlags, SuspendedDate } from '../types';
-import { DB, openDB } from '../utils/db';
+import { DB, openDB, emotionConfigWithApi, type EmotionApiSnapshot } from '../utils/db';
 import { memoryGraphStores, openBackupReadSnapshot } from '../utils/backupReadSnapshot';
 import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
@@ -478,7 +478,7 @@ interface OSContextType {
   updateMemoryPalaceConfig: (updates: Partial<MemoryPalaceGlobalConfig>) => void;
 
   // 情绪 API（所有角色同步；是否启用仍各自独立）
-  syncEmotionApiToAllCharacters: (api: { baseUrl: string; apiKey: string; model: string } | undefined) => void;
+  syncEmotionApiToAllCharacters: (api: EmotionApiSnapshot | undefined) => void;
 
   // 远程向量存储配置 (Supabase pgvector)
   remoteVectorConfig: import('../utils/memoryPalace/types').RemoteVectorConfig;
@@ -3535,19 +3535,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 情绪 API 同步到所有角色：API 字段（baseUrl/apiKey/model）所有角色共用，
   // 各角色自身的 enabled 标志保持不变。
   // 注意：与记忆宫殿副 API（memoryPalaceConfig.lightLLM）完全独立，两者各管各的。
-  const syncEmotionApiToAllCharacters = (api: { baseUrl: string; apiKey: string; model: string } | undefined) => {
+  // 写库只按库里现有记录改这一项，不拿 prev 写：恢复备份时 prev 还是旧角色，整条回写会把旧角色写回库里。
+  // 写库放在更新函数里，是为了和 updateCharacter 在更新函数里发出的整条保存按排队顺序落库。
+  const syncEmotionApiToAllCharacters = (api: EmotionApiSnapshot | undefined) => {
     setCharacters(prev => {
-      const updated = prev.map(c => {
-        const prevEmotion = c.emotionConfig;
-        const nextEmotion = {
-          enabled: !!prevEmotion?.enabled,
-          ...(api && api.baseUrl ? { api: { baseUrl: api.baseUrl, apiKey: api.apiKey, model: api.model } } : {}),
-        };
-        const next = normalizeCharacterImpression({ ...c, emotionConfig: nextEmotion });
-        DB.saveCharacter(next);
-        return next;
-      });
-      return updated;
+      void DB.saveEmotionApiToAllCharacters(api)
+        .then(skipped => { if (skipped) console.warn(`[emotionApi] ${skipped} 个角色读不出来，没同步上情绪 API`); })
+        .catch(e => console.warn('[emotionApi] 同步到角色失败', e));
+      return prev.map(c => ({ ...c, emotionConfig: emotionConfigWithApi(c.emotionConfig, api) }));
     });
   };
   const updateRemoteVectorConfig = (updates: Partial<typeof defaultRemoteVectorConfig>) => {
