@@ -8,6 +8,8 @@ import {
   CHAT_RECENT_DEFAULT,
   CHAT_RECENT_MAX,
   MEMORY_QUERY_MAX_LENGTH,
+  MEMORY_RECALL_PER_DAY_DEFAULT,
+  MEMORY_RECALL_PER_MINUTE,
   MODEL_AUTO_PER_DAY_DEFAULT,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_MAX_MESSAGES,
@@ -55,6 +57,8 @@ export interface CustomAppHostData {
   userProfile(): Promise<{ name: string; persona: string }>;
   recentChat(characterId: string, limit: number): Promise<CustomAppChatMessage[]>;
   recallMemory(characterId: string, query: string): Promise<string[]>;
+  /** 以这个角色（或不指定角色）发请求时，有没有可用的对话 API。 */
+  hasModelApi(characterId?: string): boolean;
   generate(request: CustomAppModelRequest): Promise<string>;
 }
 
@@ -88,10 +92,10 @@ export interface CustomAppHostUi {
   setModelBusy(busy: boolean): void;
 }
 
-/** 今天已经调了多少次，跨启动保留。 */
+/** 今天已经调了多少次，跨启动保留。recall 是单独调召回记忆的次数，没召回过就没有这一项。 */
 export interface CustomAppModelUsage {
-  get(): { auto: number; user: number };
-  add(kind: 'auto' | 'user'): void;
+  get(): { auto: number; user: number; recall?: number };
+  add(kind: 'auto' | 'user' | 'recall'): void;
 }
 
 /** 给使用统计看的经过。只有固定的类别，不带 App、角色、用途和任何内容。 */
@@ -149,6 +153,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   let picking = false;
   let autoLimitNotified = false;
   let recentUserCalls: number[] = [];
+  let recentRecalls: number[] = [];
   // 用户在保险上限的提示里点了继续，今天再多给这么多次；只记在这次运行里。
   let userDailyExtra = 0;
 
@@ -279,6 +284,16 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     return { purpose, system, messages, maxTokens: Math.min(wanted, MODEL_OUTPUT_MAX_TOKENS), characterId };
   };
 
+  /**
+   * 召回会给命中的记忆记一次访问、加强它们之间的关联，和聊天里的召回一样；不设上限的话 App 在循环里调就能把访问次数刷歪。
+   * 额度自成一份，不跟调模型的上限挂钩。到了直接拒、不问用户：它不花对话 API 的额度，不值得为它弹窗。
+   */
+  const checkRecallLimits = () => {
+    recentRecalls = recentRecalls.filter((time) => time > now() - 60_000);
+    const perDay = options.modelLimits?.recallPerDay ?? MEMORY_RECALL_PER_DAY_DEFAULT;
+    if (recentRecalls.length >= MEMORY_RECALL_PER_MINUTE || (usage.get().recall ?? 0) >= perDay) throw new HostApiError('limit_reached');
+  };
+
   /** 次数上限。自动触发的到顶直接拒；用户触发的碰到保险上限，问用户要不要继续。 */
   const checkModelLimits = async (kind: 'auto' | 'user') => {
     const used = usage.get();
@@ -309,6 +324,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     // 声明成用户触发却没有对应的点按：直接拒，不占自动触发的名额，安装页上写的和实际做的才对得上。
     if (request.purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered');
     const kind = tap ? 'user' : 'auto';
+    // 发不出去的请求不该弹确认、占次数
+    if (!data.hasModelApi(request.characterId)) throw blocked('no_api');
     // 从这里到请求结束算「在跑」，等用户确认的这段也算，确认胶囊不会叠起来。
     if (modelBusy) throw blocked('busy');
     modelBusy = true;
@@ -386,6 +403,9 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         const query = args[1];
         if (typeof query !== 'string' || !query.trim() || query.length > MEMORY_QUERY_MAX_LENGTH) throw invalid();
         await requireGrant({ permission: 'memory.recall', characterId });
+        checkRecallLimits();
+        usage.add('recall');
+        recentRecalls.push(now());
         return data.recallMemory(characterId, query);
       }
       case 'model.generate':

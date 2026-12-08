@@ -1,5 +1,6 @@
 // 备份压缩包的流式写入：打开 → 一项一项顺序加入 → 关闭。每项交给 zip.js 压完写出就释放，不攒到最后；
 // 输出直接写进 OPFS 临时文件，不可用时退回内存里的 Blob 片段。设计见 docs/backup-pipeline.md「写入：顺序写进临时文件」。
+// 调用方给了 nativeFile 时改写 App 的 Documents 目录（iOS 自动备份，见 docs/auto-backup.md）。
 import { throwIfAborted } from './abortSignal';
 import { checkBackupSpace, createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
 
@@ -25,13 +26,24 @@ export interface BackupArchiveFile {
     dispose(): Promise<void>;
 }
 
-export interface BackupArchiveWriter {
-    /** 这次写的是 OPFS 临时文件（true）还是内存（false），打开时定下，之后不变。 */
+/** 写进 App 的 Documents 目录（@capacitor/filesystem）。path 相对 Documents，写的过程中先叫 `<path>.partial`。 */
+export interface NativeBackupFileTarget {
+    path: string;
+}
+
+/** 写好的原生文件。它就留在 Documents 里，没有要释放的临时文件，也不给 Blob。 */
+export interface NativeBackupFile {
+    path: string;
+    size: number;
+}
+
+export interface BackupArchiveWriter<F = BackupArchiveFile> {
+    /** 这次写的是磁盘（OPFS 临时文件或原生文件，true）还是内存（false），打开时定下，之后不变。 */
     readonly onDisk: boolean;
     /** 加入一项，写完才返回。上一项没返回前不能加下一项；重名报错。写出失败时整次作废并删掉临时文件。 */
     add(name: string, data: BackupArchiveEntryData, options?: BackupArchiveEntryOptions): Promise<void>;
     /** 写末尾目录、关流、交回文件。之后不能再加入。 */
-    close(): Promise<BackupArchiveFile>;
+    close(): Promise<F>;
     /** 调用方自己中途出错时收场：作废这次写入、删掉临时文件。已关闭后调用无效（用 dispose）。 */
     abort(): Promise<void>;
 }
@@ -42,6 +54,8 @@ export interface OpenBackupArchiveWriterOptions {
     limitMemoryFallback?: boolean;
     signal?: AbortSignal;
     onProgress?: (progress: BackupArchiveProgress) => void;
+    /** 给了就写原生文件，不碰 OPFS（连能力探测也不做：iOS 上每次 OPFS 写入都会在 tmp 留一份同样大的文件）。 */
+    nativeFile?: NativeBackupFileTarget;
 }
 
 /** 估算说放不下时，不超过这个大小的备份才退回内存（与 backupDownload 同一口径）。 */
@@ -49,7 +63,84 @@ const MEMORY_FALLBACK_LIMIT = 256 * 1024 * 1024;
 /** 内存降级时的输出片段大小，与 createBackupArchive 一致。 */
 const OUTPUT_PART_BYTES = 1024 * 1024;
 
-export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOptions = {}): Promise<BackupArchiveWriter> {
+/** 原生文件每次追加的大小。追加要把字节转成 base64 过桥，一块越大，桥上同时压着的字符串越大。 */
+export const NATIVE_APPEND_BYTES = 1024 * 1024;
+/** 每追加这么多块让出一次主线程。 */
+const NATIVE_YIELD_EVERY = 8;
+
+/** 字节转 base64：有原生 toBase64 就用它，否则交给 FileReader。不手写 btoa 循环（大块会拼出巨大的中间字符串）。 */
+async function bytesToBase64(bytes: Uint8Array): Promise<string> {
+    const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+    if (typeof native === 'function') return native.call(bytes);
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const url = String(reader.result);
+            resolve(url.slice(url.indexOf(',') + 1));
+        };
+        reader.onerror = () => reject(reader.error ?? new Error('读取备份数据失败'));
+        reader.readAsDataURL(new Blob([bytes as BlobPart]));
+    });
+}
+
+/**
+ * 原生文件的输出流：攒满 1 MiB 追加一次，等这次追加返回才收下一块，所以桥上最多只有一块在途。
+ * 第一块用 writeFile 建文件（连带建目录），之后都是 appendFile。
+ */
+async function openNativeFileSink(target: NativeBackupFileTarget) {
+    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    const partial = `${target.path}.partial`;
+    const block = new Uint8Array(NATIVE_APPEND_BYTES);
+    let used = 0;
+    let appended = 0;
+    let started = false;
+    let inflight: Promise<void> = Promise.resolve();
+    let removed = false;
+    const writeBlock = async () => {
+        if (removed) throw new Error('这次备份写入已中止');
+        if (!used) return;
+        const data = await bytesToBase64(block.subarray(0, used));
+        used = 0;
+        inflight = started
+            ? Filesystem.appendFile({ path: partial, data, directory: Directory.Documents })
+            : Filesystem.writeFile({ path: partial, data, directory: Directory.Documents, recursive: true }).then(() => undefined);
+        started = true;
+        await inflight;
+        if (++appended % NATIVE_YIELD_EVERY === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    };
+    return {
+        partial,
+        async write(chunk: Uint8Array) {
+            for (let offset = 0; offset < chunk.length;) {
+                const length = Math.min(block.length - used, chunk.length - offset);
+                block.set(chunk.subarray(offset, offset + length), used);
+                offset += length;
+                used += length;
+                if (used === block.length) await writeBlock();
+            }
+        },
+        flush: writeBlock,
+        /** 核对磁盘上的大小，对上了才改成正式文件名。 */
+        async commit(expected: number): Promise<NativeBackupFile> {
+            const { size } = await Filesystem.stat({ path: partial, directory: Directory.Documents });
+            if (size !== expected) throw new Error(`写出的备份大小不符（应为 ${expected} 字节，实际 ${size} 字节）。`);
+            await Filesystem.rename({ from: partial, to: target.path, directory: Directory.Documents, toDirectory: Directory.Documents });
+            return { path: target.path, size };
+        },
+        /** 等在途的那次追加落地再删，免得删完它又把文件建回来。 */
+        async remove() {
+            removed = true;
+            await inflight.catch(() => undefined);
+            used = 0;
+            await Filesystem.deleteFile({ path: partial, directory: Directory.Documents }).catch(() => undefined);
+        },
+    };
+}
+
+export function openBackupArchiveWriter(options: OpenBackupArchiveWriterOptions & { nativeFile: NativeBackupFileTarget }): Promise<BackupArchiveWriter<NativeBackupFile>>;
+export function openBackupArchiveWriter(options?: OpenBackupArchiveWriterOptions & { nativeFile?: undefined }): Promise<BackupArchiveWriter>;
+export function openBackupArchiveWriter(options?: OpenBackupArchiveWriterOptions): Promise<BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>>;
+export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOptions = {}): Promise<BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>> {
     const { estimatedSize, onProgress } = options;
     const { ZipWriter, BlobReader, Uint8ArrayReader, configure } = await import('@zip.js/zip.js');
     // Worker 和 WASM 都随应用打包，离线也能使用。
@@ -59,7 +150,8 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
 
     // estimate() 在 Safari 上是随写入次数虚增的账面数，只用来把小文件挪进内存，不用来拦大文件；
     // 大文件真放不下，由写入时的配额错误报出（见 docs/backup-pipeline.md「平台事实」）。
-    const onDisk = await isBackupTempFileSupported()
+    const native = options.nativeFile ? await openNativeFileSink(options.nativeFile) : undefined;
+    const onDisk = !!native || await isBackupTempFileSupported()
         && (estimatedSize === undefined
             || estimatedSize > MEMORY_FALLBACK_LIMIT
             || (await checkBackupSpace(estimatedSize))?.enough !== false);
@@ -77,7 +169,16 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         pendingBytes = 0;
     };
 
-    if (onDisk) {
+    if (native) {
+        // 不像 OPFS 那样每项写完就补写半块：小条目多，攒满 1 MiB 再追加，桥上来回少得多。
+        output = new WritableStream<Uint8Array<ArrayBuffer>>({
+            async write(chunk) {
+                await native.write(chunk);
+                written += chunk.byteLength;
+            },
+            close: () => native.flush(),
+        });
+    } else if (onDisk) {
         temp = await createBackupTempFile('export');
         let sink: WritableStreamDefaultWriter<BufferSource | Blob>;
         try {
@@ -146,6 +247,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         pending = [];
         pendingBytes = 0;
         await temp?.remove().catch(() => undefined);
+        await native?.remove();
     };
     const assertOpen = () => {
         if (state === 'busy') throw new Error('上一项还没写完，备份条目必须一项一项加入');
@@ -187,6 +289,12 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
                 throwIfAborted(options.signal);
                 await zip.close(); // 写末尾目录并关掉 output；不关流 OPFS 不会提交内容
                 throwIfAborted(options.signal);
+                if (native) {
+                    const file = await native.commit(written);
+                    state = 'closed';
+                    onProgress?.({ entries, bytes: written });
+                    return file;
+                }
                 let blob: Blob;
                 if (temp) {
                     blob = await temp.getFile();

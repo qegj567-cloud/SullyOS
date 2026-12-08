@@ -20,6 +20,8 @@ import {
 import { optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
 import { trackEvent } from '../../utils/analytics';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { isAutoBackupSupported, subscribeAutoBackup } from '../../utils/autoBackup';
+import { formatAutoBackupTime, readAutoBackupState } from '../../utils/autoBackupState';
 import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
 
 /**
@@ -99,6 +101,22 @@ function describeOptimizeResult(r: OptimizeResult): string {
     if (r.scanUnavailable) text += '这次没能检查重复图片，换个环境再试试。';
     return text + vectorNote + reloadNote;
 }
+
+/** 自动备份这一行：关着、还没成功过，或上次成功的时间。 */
+const AutoBackupStatusRow: React.FC = () => {
+    const [state, setState] = useState(readAutoBackupState);
+    useEffect(() => subscribeAutoBackup(() => setState(readAutoBackupState())), []);
+    const ok = state.enabled && state.lastSuccessAt > 0;
+    return (
+        <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3 flex items-center gap-1.5 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ok ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            <span className="text-[11px] font-bold text-slate-600 shrink-0">自动备份</span>
+            <span className={`text-[11px] font-bold tabular-nums truncate ${ok ? 'text-emerald-600' : 'text-amber-600'}`}>
+                {!state.enabled ? '已关' : ok ? formatAutoBackupTime(state.lastSuccessAt) : '未备份'}
+            </span>
+        </div>
+    );
+};
 
 /** onManageFonts：「导入的字体」那一行的「管理」入口，由设置页传入（打开外观并滚到全局字体）；不传就不显示。 */
 const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageFonts }) => {
@@ -276,39 +294,41 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                             : '浏览器没给出上限 · 数字由浏览器估算'}
             </p>
 
-            {/* ── 持久化许可 ── */}
-            <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            persisted === true ? 'bg-emerald-500' : persisted === false ? 'bg-amber-500' : 'bg-slate-300'
-                        }`} />
-                        <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
-                        <span className={`text-[11px] font-bold ${
-                            persisted === true ? 'text-emerald-600' : persisted === false ? 'text-amber-600' : 'text-slate-400'
-                        }`}>
-                            {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
-                        </span>
+            {/* ── 持久化许可；iOS 包里网页内核永远拿不到这个许可，换成自动备份的状态（docs/auto-backup.md） ── */}
+            {isAutoBackupSupported() ? <AutoBackupStatusRow /> : (
+                <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                persisted === true ? 'bg-emerald-500' : persisted === false ? 'bg-amber-500' : 'bg-slate-300'
+                            }`} />
+                            <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
+                            <span className={`text-[11px] font-bold ${
+                                persisted === true ? 'text-emerald-600' : persisted === false ? 'text-amber-600' : 'text-slate-400'
+                            }`}>
+                                {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
+                            </span>
+                        </div>
+                        {persisted !== true && overview != null && (
+                            <button
+                                type="button"
+                                onClick={handlePersist}
+                                disabled={persisting}
+                                className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all disabled:opacity-50"
+                            >
+                                {persisting ? '申请中…' : '再试一次'}
+                            </button>
+                        )}
                     </div>
-                    {persisted !== true && overview != null && (
-                        <button
-                            type="button"
-                            onClick={handlePersist}
-                            disabled={persisting}
-                            className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all disabled:opacity-50"
-                        >
-                            {persisting ? '申请中…' : '再试一次'}
-                        </button>
-                    )}
+                    <p className="mt-1.5 text-[10px] text-slate-400 leading-relaxed">
+                        {persisted === true
+                            ? '系统清理存储空间时不会动你的数据。'
+                            : attempt === 'denied'
+                                ? (IS_IOS_PACKAGE ? '系统这次没批准，可以稍后再试。' : '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。')
+                                : (IS_IOS_PACKAGE ? '存储吃紧时系统可能把你的数据一起清掉。' : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。')}
+                    </p>
                 </div>
-                <p className="mt-1.5 text-[10px] text-slate-400 leading-relaxed">
-                    {persisted === true
-                        ? '系统清理存储空间时不会动你的数据。'
-                        : attempt === 'denied'
-                            ? (IS_IOS_PACKAGE ? '系统这次没批准，可以稍后再试。' : '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。')
-                            : (IS_IOS_PACKAGE ? '存储吃紧时系统可能把你的数据一起清掉。' : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。')}
-                </p>
-            </div>
+            )}
 
             {/* ── 优化资源存储（一次性迁移，幂等可重跑） ── */}
             <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">

@@ -1,0 +1,374 @@
+/**
+ * 备份里的 API 密钥：登记表、导出时去掉、恢复时留下本机已有的。设计见 docs/backup-pipeline.md「API 密钥」。
+ *
+ * 「导出文件包含 API 密钥」关掉时，两种备份格式的每条导出路径都经过这里去掉登记过的字段，
+ * 包头记 `apiKeysStripped: true`。恢复这样的备份时，先把本机现有的密钥抄一份，写完库再填回
+ * 恢复后仍为空的位置；本机没有的就空着等用户重填。迁入为独立用户不填回，免得把别的用户的密钥带进新空间。
+ *
+ * 只认登记过的位置，不按字段名在全库里猜：恢复时要按位置把本机的值填回去，猜出来的位置填不回。
+ * 新加存密钥的地方，在下面三张表里登记一行，backupSecrets.test.ts 的覆盖测试会提醒。
+ */
+import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
+
+/**
+ * 字段匹配规则：拿「字段名路径」去比，数组下标不算，对象键用点连起来，
+ * 如 `visionApi.apiKey`、`customHeaders.value`、`config.apiKey`。`'whole'` 表示整个值都是密钥。
+ */
+type SecretRule = RegExp | 'whole';
+
+/** 各处的 API 配置：主对话、识图、语音、预设、副 API、角色独立 API……字段名都以 apiKey 结尾。 */
+const API_KEY = /apiKey$/i;
+
+/** 本地设置键（localStorage）。两种格式都按这张表处理，单用户格式里的同名字段见 SINGLE_FIELDS。 */
+export const LOCAL_SECRET_KEYS: Readonly<Record<string, SecretRule>> = {
+    os_api_config: API_KEY,
+    os_api_presets: API_KEY,
+    check_phone_api: API_KEY,
+    study_api_config: API_KEY,
+    world_home_api: API_KEY,
+    os_memory_palace_config: API_KEY,
+    os_realtime_config: /(?:ApiKey|AppSecret|\.cookie|XsecToken)$/i,
+    os_remote_vector_config: /^supabaseAnonKey$/,
+    os_cloud_backup_config: /^(?:password|githubToken)$/,
+    push_vapid_v1: /^vapidPrivateKey$/,
+    'aetheros.mcp.servers': /^(?:token|proxyKey|customHeaders\.value)$/,
+    sully_music_cfg_v1: /^cookie$/,
+    [USER_LOCATION_STORAGE_KEY]: /^(?:amapKey|geoapifyKey)$/,
+    browser_brave_key: 'whole',
+    sully_firecrawl_api_key: 'whole',
+    sully_firecrawl_api_key_v1: 'whole',
+    'sully:tikhub:key:v1': 'whole',
+    sully_video_parse_key_v1: 'whole',
+    vr_po_admin_token: 'whole',
+    'aetheros.luckin.mcpToken': 'whole',
+    'aetheros.mcd.mcpToken': 'whole',
+    // 美化作者身份没有密码就用不了，整份去掉，恢复时本机那份保留。
+    'sully-beauty-author-identity-v1': 'whole',
+    'sully-beauty-author-session-v1': 'whole',
+    // 主动消息 2.0 待上传的凭据（含 API 密钥）和凭据指纹，跟着密钥一起去掉。
+    amsg2_pending_llm_creds: 'whole',
+    amsg2_llm_cred_fingerprints: 'whole',
+};
+
+/** 按名字规律共用的键（与 userSpaces.ts 的 isSharedSpaceKey 同一套规律）。 */
+const LOCAL_SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, SecretRule]> = [
+    [/(?:^|_)api_key$/, 'whole'],
+    [/(?:^|_)api_config$/, API_KEY],
+];
+
+export function localSecretRule(key: string): SecretRule | undefined {
+    if (Object.hasOwn(LOCAL_SECRET_KEYS, key)) return LOCAL_SECRET_KEYS[key];
+    return LOCAL_SECRET_PATTERNS.find(([pattern]) => pattern.test(key))?.[1];
+}
+
+/**
+ * 数据库表。`rows` 限定只看哪几行（按主键），不写就每行都看。
+ * 协同工作库的表加 `collab_` 前缀，与多用户格式的表名一致。
+ * `assets` 的 `ls_mirror_v1`（本地设置的镜像）按本地设置键逐项处理，见 stripStoreRow。
+ */
+export const STORE_SECRETS: Readonly<Record<string, { rows?: readonly string[]; fields: RegExp }>> = {
+    characters: { fields: API_KEY },
+    worlds: { fields: API_KEY },
+    life_sim: { fields: API_KEY },
+    vr_settings: { rows: ['api'], fields: API_KEY },
+    assets: { rows: ['friend_feed_api'], fields: API_KEY },
+    collab_settings: { fields: API_KEY },
+};
+
+const LS_MIRROR_ID = 'ls_mirror_v1';
+
+/**
+ * 单用户格式里按字段名存的设置：值是某个本地设置键原样的内容（字符串）或对应的规则。
+ * `*Local` / `eventNotifFlags` 这类「键 → 原始字符串」的字段在 SINGLE_KEY_MAPS 里按键处理。
+ */
+const SINGLE_FIELDS: Readonly<Record<string, string | RegExp>> = {
+    apiConfig: 'os_api_config',
+    apiPresets: 'os_api_presets',
+    checkPhoneApi: 'check_phone_api',
+    realtimeConfig: 'os_realtime_config',
+    memoryPalaceConfig: 'os_memory_palace_config',
+    studyApiConfig: 'study_api_config',
+    cloudBackupConfig: 'os_cloud_backup_config',
+    remoteVectorConfig: 'os_remote_vector_config',
+    pushVapid: 'push_vapid_v1',
+    beautyAuthorLocal: 'sully-beauty-author-identity-v1',
+    userLocationSettings: USER_LOCATION_STORAGE_KEY,
+    browserConfig: /^braveKey$/,
+    collaborationSettings: API_KEY,
+};
+const SINGLE_KEY_MAPS = ['worldHomeLocal', 'luckinLocal', 'mcdLocal', 'mcpLocal', 'vrPostOffice', 'eventNotifFlags', 'memoryPalaceFlags'] as const;
+
+// ── 按规则遍历 ──
+
+/** 具体位置的一段：对象键、数组元素（有 id 按 id，有 name 按 name，否则按下标）、JSON 文本里面。 */
+type Segment = string | { id: string | number } | { name: string } | { index: number } | { json: 1 };
+type Secrets = Record<string, string>;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value)
+    && !(value instanceof Date) && !ArrayBuffer.isView(value) && !(value instanceof ArrayBuffer)
+    && !(typeof Blob !== 'undefined' && value instanceof Blob);
+
+function elementSegment(item: unknown, index: number): Segment {
+    const record = item as Record<string, unknown> | null;
+    if (typeof record?.id === 'string' || typeof record?.id === 'number') return { id: record.id };
+    if (typeof record?.name === 'string') return { name: record.name };
+    return { index };
+}
+
+const looksLikeJson = (text: string) => /^\s*[[{]/.test(text);
+
+/**
+ * 按规则把匹配到的字段交给 leaf，返回改过的副本；什么都没改就原样返回同一个引用。
+ * json：遇到像 JSON 的字符串时进去找（本地设置的值、assets 行里存成文本的配置）。
+ */
+function mapSecrets(value: unknown, rule: RegExp, json: boolean, leaf: (path: Segment[], current: string) => string,
+    names: string[] = [], path: Segment[] = []): unknown {
+    if (typeof value === 'string') {
+        if (!json || !looksLikeJson(value)) return value;
+        let parsed: unknown;
+        try { parsed = JSON.parse(value); } catch { return value; }
+        const next = mapSecrets(parsed, rule, json, leaf, names, [...path, { json: 1 }]);
+        return next === parsed ? value : JSON.stringify(next);
+    }
+    if (Array.isArray(value)) {
+        let out: unknown[] | undefined;
+        value.forEach((item, index) => {
+            const next = mapSecrets(item, rule, json, leaf, names, [...path, elementSegment(item, index)]);
+            if (next !== item) (out ??= value.slice())[index] = next;
+        });
+        return out ?? value;
+    }
+    if (!isPlainObject(value)) return value;
+    let out: Record<string, unknown> | undefined;
+    for (const [key, child] of Object.entries(value)) {
+        const childNames = [...names, key];
+        const childPath = [...path, key];
+        const next = typeof child === 'string' && rule.test(childNames.join('.'))
+            ? leaf(childPath, child)
+            : mapSecrets(child, rule, json, leaf, childNames, childPath);
+        if (next !== child) (out ??= { ...value })[key] = next;
+    }
+    return out ?? value;
+}
+
+const blank = (_path: Segment[], current: string) => current ? '' : current;
+
+function collect(value: unknown, rule: RegExp, json: boolean): Secrets {
+    const found: Secrets = {};
+    mapSecrets(value, rule, json, (path, current) => {
+        if (current) found[JSON.stringify(path)] = current;
+        return current;
+    });
+    return found;
+}
+
+const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
+
+/** 沿具体位置走到底，空着就填上；父级不在了就不填（备份里本来就没有这份配置）。 */
+function fillAt(node: unknown, path: Segment[], secret: string): unknown {
+    if (!path.length) return isEmpty(node) ? secret : node;
+    const [segment, ...rest] = path;
+    if (typeof segment === 'string') {
+        if (!isPlainObject(node)) return node;
+        const child = node[segment];
+        if (rest.length && isEmpty(child)) return node;
+        const next = fillAt(child, rest, secret);
+        return next === child ? node : { ...node, [segment]: next };
+    }
+    if ('json' in segment) {
+        if (typeof node !== 'string') return node;
+        let parsed: unknown;
+        try { parsed = JSON.parse(node); } catch { return node; }
+        const next = fillAt(parsed, rest, secret);
+        return next === parsed ? node : JSON.stringify(next);
+    }
+    if (!Array.isArray(node)) return node;
+    const index = 'index' in segment ? segment.index
+        : 'id' in segment ? node.findIndex(item => (item as any)?.id === segment.id)
+        : node.findIndex(item => (item as any)?.name === segment.name);
+    if (index < 0 || index >= node.length) return node;
+    const next = fillAt(node[index], rest, secret);
+    if (next === node[index]) return node;
+    const out = node.slice();
+    out[index] = next;
+    return out;
+}
+
+function fill(value: unknown, secrets: Secrets): unknown {
+    let out = value;
+    for (const [path, secret] of Object.entries(secrets)) out = fillAt(out, JSON.parse(path), secret);
+    return out;
+}
+
+// ── 导出：去掉 ──
+
+/**
+ * 定位设置开着高德 / Geoapify 时 Key 是必填的，去掉 Key 的设置恢复时校验不过，整份恢复都会失败。
+ * 这种情况整份定位设置不带，恢复时本机的定位设置原样保留。
+ */
+const unusableWithoutSecret = (key: string, value: any) => key === USER_LOCATION_STORAGE_KEY
+    && value?.enabled === true && (value.provider === 'amap' || value.provider === 'geoapify');
+
+/** 一个本地设置键的值去掉密钥。返回 undefined 表示整个键都不该导出。 */
+export function stripLocalValue(key: string, value: string): string | undefined {
+    const rule = localSecretRule(key);
+    if (!rule) return value;
+    if (rule === 'whole') return undefined;
+    if (key === USER_LOCATION_STORAGE_KEY) {
+        try { if (unusableWithoutSecret(key, JSON.parse(value))) return undefined; } catch { /* 读不出来就照常处理 */ }
+    }
+    return mapSecrets(value, rule, true, blank) as string;
+}
+
+/** 已经解析成对象的本地设置（单用户格式的字段、多用户格式的定位设置）按那个键的规则去掉密钥。返回 undefined 表示整个不该导出。 */
+export function stripLocalSetting<T>(key: string, value: T): T | undefined {
+    const rule = localSecretRule(key);
+    if (!rule) return value;
+    if (rule === 'whole' || unusableWithoutSecret(key, value)) return undefined;
+    return mapSecrets(value, rule, false, blank) as T;
+}
+
+/** 「本地设置键 → 原始字符串」的一组设置去掉密钥：整个是密钥的键直接不要。 */
+export function stripLocalEntries(entries: Record<string, string>): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(entries)) {
+        const stripped = typeof value === 'string' ? stripLocalValue(key, value) : value;
+        if (stripped !== undefined) out[key] = stripped;
+    }
+    return out;
+}
+
+/** 一行表数据去掉密钥（多用户格式的表名，协同库加 collab_ 前缀）。返回副本，不改传进来的行。 */
+export function stripStoreRow<T>(store: string, row: T): T {
+    const record = row as Record<string, unknown> | null;
+    if (!record || typeof record !== 'object') return row;
+    if (store === 'assets' && record.id === LS_MIRROR_ID && isPlainObject(record.data) && isPlainObject(record.data.data)) {
+        return { ...record, data: { ...record.data, data: stripLocalEntries(record.data.data as Record<string, string>) } } as T;
+    }
+    const entry = STORE_SECRETS[store];
+    if (!entry || (entry.rows && !entry.rows.includes(String(record.id)))) return row;
+    return mapSecrets(row, entry.fields, !!entry.rows, blank) as T;
+}
+
+/** 单用户格式的设置字段原地去掉密钥（表数据在逐行打包时走 stripStoreRow）。 */
+export function stripSingleBackupSettings(data: Record<string, any>): void {
+    for (const [field, target] of Object.entries(SINGLE_FIELDS)) {
+        if (data[field] === undefined || data[field] === null) continue;
+        const stripped = typeof target === 'string' ? stripLocalSetting(target, data[field]) : mapSecrets(data[field], target, false, blank);
+        if (stripped === undefined) delete data[field];
+        else data[field] = stripped;
+    }
+    for (const field of SINGLE_KEY_MAPS) {
+        if (isPlainObject(data[field])) data[field] = stripLocalEntries(data[field] as Record<string, string>);
+    }
+}
+
+// ── 恢复：抄下本机的，写完再填回 ──
+
+export interface SecretTarget {
+    /** 这个用户空间看到的本地设置（共用键和私有键都在里面）。 */
+    storage?: Storage | null;
+    db?: IDBDatabase | null;
+    collab?: IDBDatabase | null;
+}
+
+export interface SecretSnapshot {
+    /** 本地设置键 → 整个值（整个是密钥的键）或各位置上的值 */
+    local: Record<string, string | Secrets>;
+    /** 表名 → [主键, 各位置上的值] */
+    stores: Record<string, Array<[IDBValidKey, Secrets]>>;
+}
+
+function storeOf(target: SecretTarget, store: string): [IDBDatabase, string] | undefined {
+    const collab = store.startsWith('collab_');
+    const db = collab ? target.collab : target.db;
+    const table = collab ? store.slice('collab_'.length) : store;
+    return db && db.objectStoreNames.contains(table) ? [db, table] : undefined;
+}
+
+const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+});
+
+/** 恢复前把本机现有的密钥抄一份（只读）。 */
+export async function captureLocalSecrets(target: SecretTarget): Promise<SecretSnapshot> {
+    const snapshot: SecretSnapshot = { local: {}, stores: {} };
+    const storage = target.storage;
+    if (storage) {
+        const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((key): key is string => !!key);
+        for (const key of keys) {
+            const rule = localSecretRule(key);
+            const value = rule ? storage.getItem(key) : null;
+            if (!rule || !value) continue;
+            if (rule === 'whole') { snapshot.local[key] = value; continue; }
+            const found = collect(value, rule, true);
+            if (Object.keys(found).length) snapshot.local[key] = found;
+        }
+    }
+    for (const [store, entry] of Object.entries(STORE_SECRETS)) {
+        const located = storeOf(target, store);
+        if (!located) continue;
+        const [db, table] = located;
+        const rows: Array<[IDBValidKey, Secrets]> = [];
+        const tx = db.transaction(table, 'readonly');
+        const objectStore = tx.objectStore(table);
+        const visit = (row: any) => {
+            const found = collect(row, entry.fields, !!entry.rows);
+            if (Object.keys(found).length) rows.push([row[objectStore.keyPath as string], found]);
+        };
+        if (entry.rows) {
+            for (const id of entry.rows) {
+                const request = objectStore.get(id);
+                request.onsuccess = () => { if (request.result) visit(request.result); };
+            }
+        } else {
+            const request = objectStore.openCursor();
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) return;
+                visit(cursor.value);
+                cursor.continue();
+            };
+        }
+        await done(tx);
+        if (rows.length) snapshot.stores[store] = rows;
+    }
+    return snapshot;
+}
+
+/** 恢复写完后，把抄下来的密钥填回仍为空的位置。备份里带了值的位置不动。 */
+export async function restoreLocalSecrets(target: SecretTarget, snapshot: SecretSnapshot): Promise<void> {
+    const storage = target.storage;
+    if (storage) {
+        for (const [key, saved] of Object.entries(snapshot.local)) {
+            const current = storage.getItem(key);
+            if (typeof saved === 'string') {
+                if (isEmpty(current)) storage.setItem(key, saved);
+                continue;
+            }
+            if (isEmpty(current)) continue;
+            const next = fill(current, saved) as string;
+            if (next !== current) storage.setItem(key, next);
+        }
+    }
+    for (const [store, rows] of Object.entries(snapshot.stores)) {
+        const located = storeOf(target, store);
+        if (!located) continue;
+        const [db, table] = located;
+        const tx = db.transaction(table, 'readwrite');
+        const objectStore = tx.objectStore(table);
+        for (const [key, secrets] of rows) {
+            const request = objectStore.get(key);
+            request.onsuccess = () => {
+                const row = request.result;
+                if (!row) return;
+                const next = fill(row, secrets);
+                if (next !== row) objectStore.put(next);
+            };
+        }
+        await done(tx);
+    }
+}

@@ -90,3 +90,53 @@ export function createHostBridge(options: {
     },
   };
 }
+
+/**
+ * 一次运行：先把包里标成必需的权限问齐，给全了才起桥、启动 App 的代码。
+ * App 被宿主停掉和运行页卸载走同一套收尾，停掉之后留在屏幕上的确认点了也不再生效。
+ */
+export function startCustomAppSession(options: {
+  port: MessagePort;
+  workerSource: string;
+  host: Parameters<typeof createHostBridge>[0]['host'] & { ensureRequired(): Promise<boolean>; dispose(): void };
+  ui: { dispose(): void };
+  /** 汇总这次运行的统计。 */
+  flush(): void;
+  onStopped(reason: CustomAppStopReason): void;
+  onLog(entry: CustomAppLogEntry): void;
+  /** 必需的权限用户没给全，App 没有启动。 */
+  onRequiredDenied(): void;
+}): { dispose(): void } {
+  const { host, ui } = options;
+  let disposed = false;
+  let bridge: { dispose(): void } | undefined;
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    bridge?.dispose();
+    host.dispose();
+    // 没答的确认全部按拒绝结算，胶囊和弹窗跟着 App 一起消失。
+    ui.dispose();
+    // 晚一拍再汇总：上面中止的请求、按拒绝结算的确认要先各自记完。
+    setTimeout(options.flush, 0);
+  };
+  const stop = (reason: CustomAppStopReason) => {
+    dispose();
+    options.onStopped(reason);
+  };
+
+  host.ensureRequired().then(
+    (passed) => {
+      if (disposed) return;
+      if (!passed) {
+        options.onRequiredDenied();
+        return;
+      }
+      bridge = createHostBridge({ port: options.port, workerSource: options.workerSource, host, onStopped: stop, onLog: options.onLog });
+    },
+    () => { if (!disposed) stop('worker-error'); },
+  );
+
+  return { dispose };
+}

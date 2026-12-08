@@ -151,8 +151,12 @@ describe('请求本身', () => {
 
   it('API 没配好抛 no_api；请求失败或空回复抛 model_failed，不带内部报错原文', async () => {
     state.apiConfig = { baseUrl: '', apiKey: '', model: '' } as CustomAppHostState['apiConfig'];
+    expect(host().hasModelApi()).toBe(false);
+    expect(host().hasModelApi('c1')).toBe(false);
     await expect(host().generate(request())).rejects.toMatchObject({ code: 'no_api' });
     state.apiConfig = { baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm' } as CustomAppHostState['apiConfig'];
+    expect(host().hasModelApi()).toBe(true);
+    expect(host().hasModelApi('c1')).toBe(true);
     mocks.safeFetchJson.mockRejectedValueOnce(new Error('secret upstream detail'));
     await expect(host().generate(request())).rejects.toEqual(new HostApiError('model_failed'));
     mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '' } }] });

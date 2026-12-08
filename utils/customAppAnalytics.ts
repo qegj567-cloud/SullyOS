@@ -94,6 +94,7 @@ const MODEL_BLOCKED: Record<string, string> = {
     not_user_triggered: 'not_user_triggered',
     busy: 'busy',
     denied: 'denied',
+    no_api: 'no_api',
 };
 
 const lookup = (table: Record<string, string>, value: unknown, fallback: string) =>

@@ -1,7 +1,7 @@
 // 授权、次数上限和「什么算用户触发」的规则。每条对应 docs/custom-apps.md「开放接口」「调模型」里的一句话。
 import { describe, expect, it, vi } from 'vitest';
 import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest } from './hostApi';
-import { MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH, MODEL_OUTPUT_MAX_TOKENS, MODEL_USER_PER_MINUTE_DEFAULT } from './limits';
+import { MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH, MODEL_OUTPUT_MAX_TOKENS, MODEL_USER_PER_MINUTE_DEFAULT } from './limits';
 import type { CustomAppGrants, CustomAppManifest, CustomAppPermission } from './types';
 
 const ALL: CustomAppPermission[] = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model'];
@@ -11,8 +11,8 @@ function setup(overrides: {
   required?: CustomAppPermission[];
   grants?: CustomAppGrants;
   ui?: Partial<CustomAppHostUi>;
-  usage?: { auto: number; user: number };
-  modelLimits?: { autoPerDay?: number; userPerDay?: number; userPerMinute?: number };
+  usage?: { auto: number; user: number; recall?: number };
+  modelLimits?: { autoPerDay?: number; userPerDay?: number; userPerMinute?: number; recallPerDay?: number };
 } = {}) {
   const manifest: CustomAppManifest = {
     id: 'test.app', name: '测试', version: '1', author: '小明', description: '', api: 1,
@@ -25,7 +25,7 @@ function setup(overrides: {
   };
   let saved: CustomAppGrants = overrides.grants ?? {};
   let time = 1_000_000;
-  const counts = { auto: 0, user: 0, ...overrides.usage };
+  const counts: { auto: number; user: number; recall?: number } = { auto: 0, user: 0, ...overrides.usage };
   const ui = {
     pickCharacter: vi.fn(async (): Promise<string | null> => 'c1'),
     confirmGrant: vi.fn(async () => true),
@@ -40,6 +40,7 @@ function setup(overrides: {
     userProfile: vi.fn(async () => ({ name: '小明', persona: '人设' })),
     recentChat: vi.fn(async () => [{ role: 'user' as const, text: '你好', time: 1 }]),
     recallMemory: vi.fn(async () => ['一条记忆']),
+    hasModelApi: vi.fn((_characterId?: string) => true),
     generate: vi.fn(async (_request: CustomAppModelRequest) => '生成的文字'),
   };
   const storage = { call: vi.fn(async () => 'stored') };
@@ -52,7 +53,7 @@ function setup(overrides: {
     storage,
     data,
     ui,
-    usage: { get: () => ({ ...counts }), add: (kind) => { counts[kind] += 1; } },
+    usage: { get: () => ({ ...counts }), add: (kind) => { counts[kind] = (counts[kind] ?? 0) + 1; } },
     track,
     now: () => time,
   });
@@ -388,6 +389,19 @@ describe('调模型：用户触发与次数', () => {
     await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).resolves.toBeTruthy();
   });
 
+  it('还没配可用的 API：先报 no_api，不查上限、不弹确认、不计数', async () => {
+    const ctx = setup({ usage: { auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0 } });
+    ctx.data.hasModelApi.mockReturnValue(false);
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi', character: 'c1' }, true)).rejects.toThrow('character_not_granted');
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).rejects.toThrow('no_api');
+    await expect(generate(ctx, { purpose: 'tick', prompt: 'hi' })).rejects.toThrow('no_api');
+    expect(ctx.data.hasModelApi).toHaveBeenLastCalledWith(undefined);
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    expect(ctx.ui.notifyAutoLimit).not.toHaveBeenCalled();
+    expect(ctx.data.generate).not.toHaveBeenCalled();
+    expect(ctx.counts).toEqual({ auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0 });
+  });
+
   it('请求失败也计数，指示照常关掉，之后还能再调', async () => {
     const ctx = setup({ grants: { modelNoAsk: true } });
     ctx.data.generate.mockRejectedValueOnce(new Error('model_failed'));
@@ -457,5 +471,38 @@ describe('调模型：请求内容', () => {
     await generate(ctx, { purpose: 'tick', prompt: 'hi' });
     expect(ctx.data.generate.mock.calls[0][0]).toMatchObject({ includeUserProfile: true, includeMemory: false });
     expect(ctx.data.generate.mock.calls[0][0].characterId).toBeUndefined();
+  });
+});
+
+describe('召回记忆的次数', () => {
+  const granted = { characters: ['c1'], memoryRecall: ['c1'] };
+  const recall = (ctx: ReturnType<typeof setup>) => ctx.call('memory.recall', ['c1', '问题']);
+
+  it('每分钟有固定的保险，过了这一分钟接着能用', async () => {
+    const ctx = setup({ grants: granted });
+    for (let i = 0; i < MEMORY_RECALL_PER_MINUTE; i++) await recall(ctx);
+    await expect(recall(ctx)).rejects.toThrow('limit_reached');
+    ctx.advance(61_000);
+    await recall(ctx);
+    expect(ctx.data.recallMemory).toHaveBeenCalledTimes(MEMORY_RECALL_PER_MINUTE + 1);
+  });
+
+  it('每天的上限自成一份：默认值不看调模型的上限，用户调过就按调过的', async () => {
+    // 调模型的三个上限都压到最低，召回照样按自己的默认额度走
+    const loose = setup({ grants: granted, usage: { auto: 0, user: 0, recall: MEMORY_RECALL_PER_DAY_DEFAULT - 1 }, modelLimits: { autoPerDay: 0, userPerDay: 1, userPerMinute: 1 } });
+    await recall(loose);
+    await expect(recall(loose)).rejects.toThrow('limit_reached');
+    const tight = setup({ grants: granted, modelLimits: { recallPerDay: 2 } });
+    await recall(tight);
+    await recall(tight);
+    await expect(recall(tight)).rejects.toThrow('limit_reached');
+    expect(tight.counts).toEqual({ auto: 0, user: 0, recall: 2 });
+  });
+
+  it('不占调模型的次数，调模型也不占它的', async () => {
+    const ctx = setup({ grants: granted, modelLimits: { userPerMinute: 1 } });
+    await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
+    await recall(ctx);
+    expect(ctx.counts).toEqual({ auto: 0, user: 1, recall: 1 });
   });
 });

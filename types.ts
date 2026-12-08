@@ -4518,6 +4518,8 @@ export interface FullBackupData {
     releaseChannel?: 'stable' | 'canary';
     /** canary 包含正式版无法安全读取的破坏性数据改动时置为 true，正式版写库前直接拦截。 */
     canaryOnly?: boolean;
+    /** 导出时关了「导出文件包含 API 密钥」，登记过的密钥字段都是空的；恢复时保留本机已有的（utils/backupSecrets.ts）。 */
+    apiKeysStripped?: boolean;
     theme?: OSTheme;
     apiConfig?: APIConfig;
     /** 查手机 App 独立 API；null/缺省时跟随聊天默认。 */

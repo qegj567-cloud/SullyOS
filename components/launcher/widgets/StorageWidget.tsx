@@ -1,5 +1,5 @@
 /**
- * 存储空间：浏览器估算的本机用量和上限、有没有拿到持久化许可。只问 navigator.storage.estimate，不逐表统计（那个要几秒）。
+ * 存储空间：浏览器估算的本机用量和上限、有没有拿到持久化许可（iOS 包换成自动备份的状态）。只问 navigator.storage.estimate，不逐表统计（那个要几秒）。
  * 2×1 是横条，2×2 是圆环。浏览器不给用量时显示「这台设备读不到」。窗口回到前台时重读。点击直达设置的「使用情况」页（存储用量在页面下半）。
  */
 import React from 'react';
@@ -10,6 +10,8 @@ import type { LauncherWidgetProps } from '../widgetTypes';
 import { WidgetAppHeader, WidgetCard, WidgetPlaceholder, useWidgetAccent, useWidgetLook } from '../WidgetCard';
 import { useStorageView } from '../widgetData/extra';
 import { WidgetMeter } from '../WidgetMeter';
+import { isAutoBackupSupported } from '../../../utils/autoBackup';
+import { autoBackupStatusText, readAutoBackupState } from '../../../utils/autoBackupState';
 
 const KIND = 'storage';
 
@@ -40,7 +42,9 @@ const StorageWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
             {view?.quota && <span className="sully-widget-label shrink-0 text-[10.5px] font-semibold opacity-65">/ {view.quota}</span>}
         </span>
     );
-    const persistedText = view?.persisted === true ? '已获得持久化许可' : view?.persisted === false ? '没有持久化许可' : '';
+    // iOS 包里网页内核拿不到持久化许可，这一行换成自动备份的状态（docs/auto-backup.md）
+    const persistedText = isAutoBackupSupported() ? (view ? autoBackupStatusText(readAutoBackupState()) : '')
+        : view?.persisted === true ? '已获得持久化许可' : view?.persisted === false ? '没有持久化许可' : '';
 
     if (compact) {
         return (

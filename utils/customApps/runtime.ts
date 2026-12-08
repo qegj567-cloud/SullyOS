@@ -51,22 +51,36 @@ const walkElements = (node: Node, visit: (element: Element) => void) => {
   for (const child of Array.from(node.childNodes)) walkElements(child, visit);
 };
 
+/** 挂到根下过的、以及挂上去之后又被挪过的元素。 */
+const attached = new WeakSet<Element>();
+const moved = new WeakSet<Element>();
+
 const coreInsert = hooks.insertChild!;
 hooks.insertChild = (parent, node, index) => {
   coreInsert(parent, node, index);
-  if (underRoot(parent)) walkElements(node, (element) => nodes.set(remoteId(element), element));
+  settleSelect(parent, node);
+  if (!underRoot(parent)) return;
+  walkElements(node, (element) => {
+    nodes.set(remoteId(element), element);
+    if (attached.has(element)) moved.add(element);
+    attached.add(element);
+  });
+  // 挪位置在渲染器那边是删掉再按属性重建，用户操作改过的值不在属性上，要补发一遍。
+  walkElements(node, resendLiveState);
 };
 const coreRemove = hooks.removeChild!;
 hooks.removeChild = (parent, node, index) => {
   coreRemove(parent, node, index);
+  settleSelect(parent, node);
   walkElements(node, (element) => nodes.delete(remoteId(element)));
 };
 
 // ---- 原生标签的事件：第一次监听某种事件时告诉宿主「这个元素要听这种事件」 ----
 const listening = new WeakMap<Element, Set<string>>();
 hooks.addEventListener = (target, type) => {
-  if ((target as Node).nodeType !== 1) return;
-  const element = target as Element;
+  // document 不在渲染器的节点表里；冒泡事件在 body 上听到也会一路冒到 document。
+  const element = (target === document ? body : target) as Element;
+  if (element.nodeType !== 1) return;
   let types = listening.get(element);
   if (!types) listening.set(element, (types = new Set()));
   if (types.has(type)) return;
@@ -85,27 +99,116 @@ const stateOf = (element: Element) => {
 /** 宿主转告的最后一个事件序号，写回属性时带上，渲染器据此丢掉过期的回声。 */
 let lastSeq = 0;
 
+const sendLive = (element: Element, name: string, value: string | boolean) => {
+  // 先把攒着的节点变化发出去，保证渲染器先见到节点再收到它的属性。
+  connection.flush();
+  post({ t: 'p', id: remoteId(element), name, value, seq: lastSeq });
+};
+
+const resendLiveState = (element: Element) => {
+  const state = liveState.get(element);
+  if (!state) return;
+  for (const [name, value] of Object.entries(state)) {
+    // 和属性一致的值，渲染器建节点时已经用上了。
+    if (value !== (typeof value === 'boolean' ? element.hasAttribute(name) : element.getAttribute(name))) sendLive(element, name, value);
+  }
+};
+
+const optionsOf = (select: Element) => Array.from(select.querySelectorAll('option')) as HTMLOptionElement[];
+const selectable = (option: Element) =>
+  !option.hasAttribute('disabled') && !(option.parentElement?.localName === 'optgroup' && option.parentElement.hasAttribute('disabled'));
+/** 下拉框的 value 只从 option 的选中状态推出来，不另存一份。 */
+const isSelectValue = (element: Element, name: string) => name === 'value' && element.localName === 'select';
+
+/** 没有选中项时取最后一个选中的；一个都没选中、也没有 option 被动过时，和浏览器建节点时一样取第一个能选的。 */
+const selectValue = (select: Element) => {
+  const options = optionsOf(select);
+  const chosen = options.filter((option) => option.selected).pop()
+    ?? (options.some((option) => 'selected' in (liveState.get(option) ?? {})) ? undefined : options.find(selectable));
+  return chosen ? chosen.value : '';
+};
+
+/**
+ * option 进出下拉框时，浏览器会重排选中状态：留最后一个选中的，一个都没有就选第一个能选的。这一步同样不发事件。
+ * 没有 option 被动过的下拉框不落状态，读的时候按默认规则推，App 逐个 append 出一个长列表时不用每次扫一遍。
+ */
+const touchedSelects = new WeakSet<Element>();
+const hasLiveSelected = (option: Element) => 'selected' in (liveState.get(option) ?? {});
+function settleSelect(parent: Node, node: Node) {
+  if (parent.nodeType !== 1 || node.nodeType !== 1) return;
+  const moving = node as Element;
+  const select = (parent as Element).closest('select');
+  if (!select || (moving.localName !== 'option' && moving.localName !== 'optgroup')) return;
+  const carried = moving.localName === 'option' ? [moving] : Array.from(moving.querySelectorAll('option'));
+  if (!touchedSelects.has(select) && !carried.some(hasLiveSelected)) return;
+  touchedSelects.add(select);
+  const options = optionsOf(select);
+  const chosen = options.filter((option) => option.selected).pop() ?? options.find(selectable);
+  for (const option of options) stateOf(option).selected = option === chosen;
+}
+
+/**
+ * 浏览器选中一项会挤掉同组的其余项，但不给被挤掉的发事件，宿主转告不到，只能在这边推。
+ * 同组指同一棵树里同名的单选框、同一个下拉框里的 option（渲染器不放行 multiple，屏幕上的下拉框都只能选一项）。
+ */
+const exclude = (element: Element, name: string, value: string | boolean) => {
+  if (name === 'checked' && value === true) {
+    const group = element.getAttribute('name');
+    if (element.getAttribute('type') !== 'radio' || !group) return;
+    let tree: Node = element;
+    while (tree.parentNode) tree = tree.parentNode;
+    for (const other of Array.from((tree as ParentNode).querySelectorAll('input'))) {
+      if (other !== element && other.getAttribute('type') === 'radio' && other.getAttribute('name') === group) stateOf(other).checked = false;
+    }
+  } else if (isSelectValue(element, name)) {
+    touchedSelects.add(element);
+    const options = optionsOf(element);
+    const chosen = options.find((option) => option.value === value);
+    for (const option of options) stateOf(option).selected = option === chosen;
+  } else if (name === 'selected' && element.localName === 'option') {
+    const select = element.closest('select');
+    if (!select) return;
+    touchedSelects.add(select);
+    const options = optionsOf(select);
+    if (value) for (const option of options) if (option !== element) stateOf(option).selected = false;
+    // 取消选中后一项都没剩时，浏览器会重新选上第一个能选的。
+    if (!value && !options.some((option) => option.selected)) {
+      const first = options.find(selectable);
+      if (first) stateOf(first).selected = true;
+    }
+  }
+};
+
+/** 用户没动过的控件，value 按浏览器的规矩从内容里取。 */
+const defaultValue = (element: Element): string => {
+  const tag = element.localName;
+  if (tag === 'textarea') return element.textContent ?? '';
+  if (tag === 'option') return (element.textContent ?? '').replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+  if (tag === 'input') return /^(checkbox|radio)$/.test(element.getAttribute('type') ?? '') ? 'on' : '';
+  return '';
+};
+
 function defineReflected(name: string, kind: 'string' | 'boolean', options: { attribute?: string; live?: boolean } = {}) {
   const attribute = options.attribute ?? name.toLowerCase();
   Object.defineProperty(Element.prototype, name, {
     configurable: true,
     get(this: Element) {
+      if (isSelectValue(this, name)) return selectValue(this);
       const state = liveState.get(this);
       if (state && name in state) return state[name];
-      return kind === 'boolean' ? this.hasAttribute(attribute) : (this.getAttribute(attribute) ?? '');
+      if (kind === 'boolean') return this.hasAttribute(attribute);
+      return this.getAttribute(attribute) ?? (name === 'value' ? defaultValue(this) : '');
     },
     set(this: Element, input: unknown) {
       const value = kind === 'boolean' ? Boolean(input) : String(input);
-      // 属性也写一份：节点第一次插入时，渲染器从属性里拿初始值。
+      const derived = isSelectValue(this, name);
+      // 属性也写一份：节点第一次插入时，渲染器从属性里拿初始值。下拉框的值落在 option 上，不写。
       if (kind === 'boolean') this.toggleAttribute(attribute, value as boolean);
-      else this.setAttribute(attribute, value as string);
+      else if (!derived) this.setAttribute(attribute, value as string);
       if (!options.live) return;
-      stateOf(this)[name] = value;
-      const id = remoteId(this);
-      if (nodes.get(id) !== this) return;
-      // 先把攒着的节点变化发出去，保证渲染器先见到节点再收到它的属性。
-      connection.flush();
-      post({ t: 'p', id, name, value, seq: lastSeq });
+      if (!derived) stateOf(this)[name] = value;
+      exclude(this, name, value);
+      if (nodes.get(remoteId(this)) === this) sendLive(this, name, value);
     },
   });
 }
@@ -117,6 +220,39 @@ defineReflected('selected', 'boolean', { live: true });
 for (const name of ['placeholder', 'type', 'src', 'alt', 'title', 'name', 'href']) defineReflected(name, 'string');
 for (const name of ['disabled', 'hidden', 'readOnly']) defineReflected(name, 'boolean');
 defineReflected('htmlFor', 'string', { attribute: 'for' });
+
+// ---- innerHTML：Remote DOM 的解析器不补 HTML 的隐式结束标签，<option>A<option>B 会把 B 套进 A 里 ----
+/** 键是标签，值是遇到它时会被自动结束的外层标签。只收常见、套错了屏幕上会出错的几种。 */
+const IMPLIED_END = new Map([
+  ['option', ['option']], ['optgroup', ['option', 'optgroup']], ['li', ['li']], ['p', ['p']], ['dt', ['dt', 'dd']], ['dd', ['dt', 'dd']],
+]);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const coreInnerHTML = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML')!;
+Object.defineProperty(Element.prototype, 'innerHTML', {
+  ...coreInnerHTML,
+  set(this: Element, html: unknown) {
+    // 先在没挂上的容器里解析、修好层级，再整体插入一次。直接在页面上逐个挪，每挪一次渲染器都要把剩下的整条深链重建一遍。
+    // 解析器只看容器的命名空间，HTML 用 div 当容器，免得创建出 App 自定义的元素。
+    const scratch = this.namespaceURI === SVG_NS ? document.createElementNS(SVG_NS, this.localName) : document.createElement('div');
+    coreInnerHTML.set!.call(scratch, html);
+    // 替身的选择器不支持逗号分隔的列表，只能全量扫。
+    for (const element of Array.from(scratch.querySelectorAll('*'))) {
+      const closes = IMPLIED_END.get(element.localName);
+      if (!closes) continue;
+      let parent = element.parentElement;
+      while (parent && parent !== scratch && closes.includes(parent.localName)) {
+        // 后面的兄弟在网页里也排在它之后，一起挪出去。
+        const following: Node[] = [];
+        for (let next = element.nextSibling; next; next = next.nextSibling) following.push(next);
+        parent.after(element, ...following);
+        parent = element.parentElement;
+      }
+    }
+    const fragment = document.createDocumentFragment();
+    while (scratch.firstChild) fragment.appendChild(scratch.firstChild);
+    this.replaceChildren(fragment);
+  },
+});
 
 // ---- el.style：改动落到 style 属性上 ----
 
@@ -215,8 +351,8 @@ const HANDLER_EVENTS = [
   'touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel', 'scroll', 'load', 'error',
   'animationend', 'transitionend',
 ];
-for (const type of HANDLER_EVENTS) {
-  Object.defineProperty(Element.prototype, 'on' + type, {
+for (const type of HANDLER_EVENTS) for (const target of [Element.prototype, document]) {
+  Object.defineProperty(target, 'on' + type, {
     configurable: true,
     get(this: Element) {
       return handlerSlots.get(this)?.[type] ?? null;
@@ -314,13 +450,20 @@ Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 
 // ---- 宿主发来的消息 ----
 const dispatchHostEvent = (message: Extract<RendererToWorker, { t: 'ev' }>) => {
+  // 目标已被 App 删掉的事件也算见过：渲染器已经按它的序号判断回声是否过期。
+  lastSeq = message.seq;
   const node = nodes.get(message.id);
   if (!node) return;
-  lastSeq = message.seq;
   const detail = message.detail || {};
   // 用户操作带来的新值直接记在本地，不经过 setter，免得再回声给宿主。
-  if (detail.value !== undefined) stateOf(node).value = detail.value;
-  if (detail.checked !== undefined) stateOf(node).checked = detail.checked;
+  for (const name of ['value', 'checked'] as const) {
+    const value = detail[name];
+    if (value === undefined) continue;
+    if (!isSelectValue(node, name)) stateOf(node)[name] = value;
+    exclude(node, name, value);
+    // 被挪过的控件，这次输入可能发生在渲染器里挪之前的旧节点上，新节点没见过这个值，补发一遍。
+    if (moved.has(node)) sendLive(node, name, value);
+  }
   const bubbles = message.type !== 'focus' && message.type !== 'blur';
   const event = new Event(message.type, { bubbles, cancelable: true }) as Event & Record<string, unknown>;
   for (const key of ['key', 'clientX', 'clientY', 'isComposing'] as const) {
@@ -328,6 +471,21 @@ const dispatchHostEvent = (message: Extract<RendererToWorker, { t: 'ev' }>) => {
   }
   node.dispatchEvent(event);
 };
+
+// ---- 页面生命周期：App 的代码紧跟运行库同步跑完，下一轮宏任务时就相当于页面解析完了 ----
+let readyState: DocumentReadyState = 'loading';
+Object.defineProperty(document, 'readyState', { configurable: true, get: () => readyState });
+setTimeout(() => {
+  readyState = 'interactive';
+  document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
+  // 替身里 window 不在 document 的冒泡路径上，单独发一次。
+  window.dispatchEvent(new Event('DOMContentLoaded'));
+  readyState = 'complete';
+  const load = new Event('load');
+  window.dispatchEvent(load);
+  const onload = (window as unknown as { onload: unknown }).onload;
+  if (typeof onload === 'function') onload.call(window, load);
+}, 0);
 
 listen('message', (event: MessageEvent) => {
   const message = event.data as RendererToWorker;

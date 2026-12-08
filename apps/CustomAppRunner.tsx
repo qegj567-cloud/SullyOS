@@ -2,10 +2,11 @@
 // 标题栏、菜单和各种提示层都画在主应用这一层，App 够不着。App 的名字、图标、manifest 来自不可信的包，
 // 这里只当文本显示，图标只进 <img src>。
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { CircleNotch, Copy, DotsThree, ArrowLeft, X } from '@phosphor-icons/react';
+import { CircleNotch, Copy, DotsThree, X } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import BackButton from '../components/os/BackButton';
 import CustomAppSandbox from '../components/customApps/CustomAppSandbox';
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
@@ -254,9 +255,7 @@ const CustomAppRunner: React.FC = () => {
         <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
           <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
             <div className="h-14 flex items-center gap-2 px-4">
-              <button onClick={() => setPanel(null)} aria-label="返回" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-                <ArrowLeft size={22} weight="bold" className="text-slate-600" />
-              </button>
+              <BackButton onClick={() => setPanel(null)} className="text-slate-600" />
               <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800">运行日志</h1>
               <button
                 onClick={copyLogs}

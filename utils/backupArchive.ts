@@ -1,5 +1,5 @@
 import { throwIfAborted } from './abortSignal';
-import { openBackupArchiveWriter, type BackupArchiveWriter, type BackupArchiveFile } from './backupArchiveWriter';
+import { openBackupArchiveWriter, type BackupArchiveWriter, type BackupArchiveFile, type NativeBackupFile, type NativeBackupFileTarget } from './backupArchiveWriter';
 import type { ZipFileWriter } from './backupFormat';
 
 type FileOptions = Parameters<ZipFileWriter['file']>[2];
@@ -35,17 +35,17 @@ export async function releaseBackupBlob(blob: Blob) {
 
 /** Queue small entries and drain them to the archive in order. Large vector data
  * goes directly from IndexedDB to the output stream with backpressure. */
-export function createBackupArchive(signal?: AbortSignal) {
+export function createBackupArchive(signal?: AbortSignal, nativeFile?: NativeBackupFileTarget) {
     const entries = new Map<string, { blob: Blob; options?: FileOptions }>();
     let started = false;
     let queuedBytes = 0;
-    let writer: BackupArchiveWriter | undefined;
+    let writer: BackupArchiveWriter<BackupArchiveFile | NativeBackupFile> | undefined;
     let draining: Promise<void> | undefined;
     let failure: { error: unknown } | undefined;
     let stopped = false;
     let onEntry: ((bytes: number) => void) | undefined;
     async function drain() {
-        writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal });
+        writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal, nativeFile });
         for (const [name, entry] of entries) {
             if (stopped) break;
             await writer.add(name, entry.blob, entry.options);
@@ -97,12 +97,38 @@ export function createBackupArchive(signal?: AbortSignal) {
         }
     };
 
+    async function generate(onProgress?: (metadata: { percent: number }) => void): Promise<Blob | NativeBackupFile> {
+        if (started) throw new Error('这份备份已生成，不能重复压缩');
+        started = true;
+        try {
+            const total = queuedBytes;
+            let done = 0;
+            onEntry = bytes => {
+                done += bytes;
+                onProgress?.({ percent: total ? 100 * done / total : 100 });
+            };
+            await flush();
+            writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal, nativeFile });
+            const file = await writer.close();
+            // An in-flight file may still be in use by native sharing or cloud upload.
+            // OPFS removes unlocked leftovers on next launch.
+            onProgress?.({ percent: 100 });
+            if (!('blob' in file)) return file;
+            return writer.onDisk ? downloadBlob(file) : file.blob;
+        } catch (error) {
+            await abort();
+            throw error;
+        }
+    }
+
     return {
         file,
         fileBlob,
+        /** 写原生文件时，打包过程中也不建 OPFS 临时文件（见 backupStoreStreaming）。 */
+        noTempFiles: !!nativeFile,
         async writeStoredStream(name: string, produce: (sink: WritableStreamDefaultWriter<Uint8Array>) => Promise<void>) {
             await flush();
-            writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal });
+            writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal, nativeFile });
             const channel = new TransformStream<Uint8Array, Uint8Array>();
             const sink = channel.writable.getWriter();
             const consume = writer.add(name, channel.readable, { compression: 'STORE' }).catch(error => {
@@ -128,26 +154,13 @@ export function createBackupArchive(signal?: AbortSignal) {
             file: (name: string, data: string | Uint8Array, options?: FileOptions) => file(`${prefix}/${name}`, data, options),
         }),
         async generateBlob(onProgress?: (metadata: { percent: number }) => void): Promise<Blob> {
-            if (started) throw new Error('这份备份已生成，不能重复压缩');
-            started = true;
-            try {
-                const total = queuedBytes;
-                let done = 0;
-                onEntry = bytes => {
-                    done += bytes;
-                    onProgress?.({ percent: total ? 100 * done / total : 100 });
-                };
-                await flush();
-                writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal });
-                const file = await writer.close();
-                // An in-flight file may still be in use by native sharing or cloud upload.
-                // OPFS removes unlocked leftovers on next launch.
-                onProgress?.({ percent: 100 });
-                return writer.onDisk ? downloadBlob(file) : file.blob;
-            } catch (error) {
-                await abort();
-                throw error;
-            }
+            if (nativeFile) throw new Error('写原生文件的备份用 generateFile 收尾');
+            return await generate(onProgress) as Blob;
+        },
+        /** 写原生文件时的收尾：文件已经在 Documents 里，交回路径和大小。 */
+        async generateFile(onProgress?: (metadata: { percent: number }) => void): Promise<NativeBackupFile> {
+            if (!nativeFile) throw new Error('没有指定原生文件');
+            return await generate(onProgress) as NativeBackupFile;
         },
     };
 }

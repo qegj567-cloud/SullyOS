@@ -9,6 +9,8 @@ import {
   CUSTOM_APP_API_VERSION,
   HEARTBEAT_TIMEOUT_MS,
   MEMORY_QUERY_MAX_LENGTH,
+  MEMORY_RECALL_PER_DAY_DEFAULT,
+  MEMORY_RECALL_PER_MINUTE,
   MODEL_AUTO_PER_DAY_DEFAULT,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_MAX_MESSAGES,
@@ -72,7 +74,7 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   unknown_purpose: 'purpose 不是 modelPurposes 里登记过的 id',
   not_user_triggered: '用途登记的 trigger 是 user，这次调用前却没有对应的点按',
   busy: '已经有一个模型请求在跑（等确认也算），或者角色选择器正开着',
-  limit_reached: '碰到调模型的次数上限',
+  limit_reached: '碰到调模型或召回记忆的次数上限',
   input_too_long: `system 加全部消息超过 ${MODEL_INPUT_MAX_LENGTH} 字`,
   no_api: '用户还没配置可用的对话 API',
   model_failed: '模型请求失败、返回空，或者 App 关闭时请求被中止',
@@ -249,6 +251,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 没有声音、震动和系统通知，提醒只能显示在屏幕上。
 - 用原生写法，不要内嵌压缩过的第三方库。
 - 界面挂在 document.body 下。document.head 只接受 <style>，别的标签会被丢掉。
+- innerHTML 里的标签都写上结束标签（input、br、img 这类单标签除外）。Worker 里的解析器只会替你补 </option>、</li>、</p> 这几种，别的漏写会把后面的内容套进前一个元素里。
 
 可以用：
 - 建节点和查找：createElement、createTextNode、createDocumentFragment、createElementNS（SVG）、getElementById、querySelector、querySelectorAll、getElementsByClassName、closest、matches、contains、children、firstElementChild、cloneNode。
@@ -337,7 +340,8 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 召回记忆（memory.recall）：
 - sully.memory.recall(characterId, query) → 字符串数组，每条是一段相关记忆。query 非空，最长 ${MEMORY_QUERY_MAX_LENGTH} 字。每个角色第一次用时弹确认。
-- 会抛：invalid_argument、character_not_granted、denied、unavailable
+- 有自己的次数上限，不占调模型的次数：每分钟 ${MEMORY_RECALL_PER_MINUTE} 次，每天默认 ${MEMORY_RECALL_PER_DAY_DEFAULT} 次（用户可以在应用管理里调），到了抛 limit_reached。要成批取记忆就分批、放慢，同一个问题的结果自己留着用，别在循环或定时器里反复调。
+- 会抛：invalid_argument、character_not_granted、denied、unavailable、limit_reached
 
 调模型（model）：
 - sully.model.generate({ purpose, prompt 或 messages, system, character, maxTokens }) → { text }

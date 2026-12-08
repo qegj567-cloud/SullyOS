@@ -61,6 +61,10 @@ export function createCustomAppHostData(app: { id: string; name: string }, getSt
     if (!char) throw new HostApiError('character_not_granted');
     return char;
   };
+  const dialogueApi = (char: CharacterProfile | undefined) => {
+    const { apiConfig, apiPresets } = getState();
+    return resolveDialogueApi(apiConfig, char, undefined, apiPresets);
+  };
 
   /** 以角色身份生成的请求。传给 ContextBuilder 的是剥过字段的副本，没授权的数据压根不进提示词。 */
   const buildCharacterMessages = async (char: CharacterProfile, request: CustomAppModelRequest) => {
@@ -140,10 +144,13 @@ export function createCustomAppHostData(app: { id: string; name: string }, getSt
       return nodes.flatMap((node) => (node?.content ? [node.content] : []));
     },
 
+    hasModelApi(characterId) {
+      return isRunnableLlmApi(dialogueApi(characterId === undefined ? undefined : findCharacter(characterId)));
+    },
+
     async generate(request) {
-      const { apiConfig, apiPresets } = getState();
       const char = request.characterId === undefined ? undefined : requireCharacter(request.characterId);
-      const api = resolveDialogueApi(apiConfig, char, undefined, apiPresets);
+      const api = dialogueApi(char);
       if (!isRunnableLlmApi(api)) throw new HostApiError('no_api');
       const messages = char
         ? await buildCharacterMessages(char, request)

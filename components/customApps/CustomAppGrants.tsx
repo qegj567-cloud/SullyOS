@@ -6,15 +6,15 @@ import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { setCustomAppGrants, setCustomAppModelLimits, type CustomAppSummary } from '../../utils/customApps/installed';
 import { grantedCharacterIds, revokeCustomAppCharacter, stepsWithCurrent } from '../../utils/customApps/grantEdits';
 import { getCustomAppModelUsage } from '../../utils/customApps/modelUsage';
-import { MODEL_AUTO_PER_DAY_DEFAULT, MODEL_USER_PER_DAY_DEFAULT, MODEL_USER_PER_MINUTE_DEFAULT } from '../../utils/customApps/limits';
+import {
+  MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS,
+  MODEL_AUTO_PER_DAY_DEFAULT, MODEL_AUTO_PER_DAY_STEPS, MODEL_USER_PER_DAY_DEFAULT, MODEL_USER_PER_DAY_STEPS, MODEL_USER_PER_MINUTE_DEFAULT, MODEL_USER_PER_MINUTE_STEPS,
+} from '../../utils/customApps/limits';
 import type { CustomAppGrants as Grants, CustomAppModelLimits } from '../../utils/customApps/types';
 import Switch from '../os/Switch';
 import SettingsSelect from '../settings/SettingsSelect';
 import { CharacterAvatar } from './CustomAppPromptLayer';
 
-const AUTO_STEPS = [0, 10, 25, 50, 100, 200];
-const USER_STEPS = [50, 150, 300, 1000];
-const RATE_STEPS = [5, 10, 20, 30];
 const READ_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall'] as const;
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
@@ -71,6 +71,41 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
   );
 };
 
+/** 一行次数上限：左边名字和今天已用，右边选档位。label 在同一张卡里要唯一，它也是下拉框的无障碍名字。 */
+const LimitRow: React.FC<Pick<Props, 'app' | 'run'> & { label: string; todayUsed: number | null; value: number; steps: number[]; limit: keyof CustomAppModelLimits }> = ({
+  app, run, label, todayUsed, value, steps, limit,
+}) => (
+  <div className="flex items-center justify-between gap-3">
+    <div className="min-w-0">
+      <p className="text-sm text-slate-700">{label}</p>
+      {todayUsed !== null && <p className="mt-0.5 text-xs text-slate-400">今天已用 {todayUsed} 次</p>}
+    </div>
+    <div className="w-28 shrink-0">
+      <SettingsSelect
+        label={label}
+        value={String(value)}
+        options={stepsWithCurrent(steps, value).map((n) => ({ value: String(n), label: n === 0 ? '不允许' : `${n} 次` }))}
+        onChange={(next) => void run(() => setCustomAppModelLimits(app.id, { ...app.modelLimits, [limit]: Number(next) }), FAILURE)}
+      />
+    </div>
+  </div>
+);
+
+const RecallCard: React.FC<Props> = ({ app, run }) => (
+  <section className={`${card} space-y-4`}>
+    <h2 className="text-xs font-bold text-slate-500">召回记忆</h2>
+    <LimitRow
+      app={app}
+      run={run}
+      label="每天最多"
+      todayUsed={getCustomAppModelUsage(app.id).recall ?? 0}
+      value={app.modelLimits.recallPerDay ?? MEMORY_RECALL_PER_DAY_DEFAULT}
+      steps={MEMORY_RECALL_PER_DAY_STEPS}
+      limit="recallPerDay"
+    />
+  </section>
+);
+
 const ModelCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
   const askEachTime = !app.grants.modelNoAsk;
   const used = getCustomAppModelUsage(app.id);
@@ -87,24 +122,8 @@ const ModelCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
     }))) return;
     await run(() => setCustomAppGrants(app.id, { ...app.grants, modelNoAsk: !next }), FAILURE);
   };
-  const setLimit = (change: CustomAppModelLimits) =>
-    void run(() => setCustomAppModelLimits(app.id, { ...app.modelLimits, ...change }), FAILURE);
-
   const limitRow = (label: string, todayUsed: number | null, value: number, steps: number[], key: keyof CustomAppModelLimits) => (
-    <div className="flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-sm text-slate-700">{label}</p>
-        {todayUsed !== null && <p className="mt-0.5 text-xs text-slate-400">今天已用 {todayUsed} 次</p>}
-      </div>
-      <div className="w-28 shrink-0">
-        <SettingsSelect
-          label={label}
-          value={String(value)}
-          options={stepsWithCurrent(steps, value).map((n) => ({ value: String(n), label: n === 0 ? '不允许' : `${n} 次` }))}
-          onChange={(next) => setLimit({ [key]: Number(next) })}
-        />
-      </div>
-    </div>
+    <LimitRow app={app} run={run} label={label} todayUsed={todayUsed} value={value} steps={steps} limit={key} />
   );
 
   return (
@@ -117,9 +136,9 @@ const ModelCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
         </div>
         {!askEachTime && <p className="mt-1 text-xs text-amber-600">它调模型不会再问你，会直接消耗你的 API 额度</p>}
       </div>
-      {limitRow('自动每天最多', used.auto, autoPerDay, AUTO_STEPS, 'autoPerDay')}
-      {limitRow('手动每天最多', used.user, userPerDay, USER_STEPS, 'userPerDay')}
-      {limitRow('手动每分钟最多', null, userPerMinute, RATE_STEPS, 'userPerMinute')}
+      {limitRow('自动每天最多', used.auto, autoPerDay, MODEL_AUTO_PER_DAY_STEPS, 'autoPerDay')}
+      {limitRow('手动每天最多', used.user, userPerDay, MODEL_USER_PER_DAY_STEPS, 'userPerDay')}
+      {limitRow('手动每分钟最多', null, userPerMinute, MODEL_USER_PER_MINUTE_STEPS, 'userPerMinute')}
     </section>
   );
 };
@@ -130,6 +149,7 @@ const CustomAppGrants: React.FC<Props> = (props) => {
   return (
     <>
       {READ_PERMISSIONS.some((permission) => permissions.includes(permission)) && <GrantsCard {...props} />}
+      {permissions.includes('memory.recall') && <RecallCard {...props} />}
       {permissions.includes('model') && <ModelCard {...props} />}
     </>
   );

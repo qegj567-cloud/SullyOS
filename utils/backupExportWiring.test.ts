@@ -59,8 +59,10 @@ describe('single-space export store list', () => {
     it('exports custom apps under the fields the importer restores; only the package row goes through image handling', () => {
         expect(fieldByStore.custom_apps).toBe('customApps');
         expect(fieldByStore.custom_app_data).toBe('customAppData');
-        expect(dbSource).toContain('clearAndAdd(STORE_CUSTOM_APPS, data.customApps');
-        expect(dbSource).toContain('clearAndAdd(STORE_CUSTOM_APP_DATA, data.customAppData');
+        expect(dbSource).toContain('const rows = await loaded(data.customApps)');
+        expect(dbSource).toContain("clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true)");
+        expect(dbSource).toContain('const rows = await loaded(data.customAppData)');
+        expect(dbSource).toContain('clearAndAdd(STORE_CUSTOM_APP_DATA,');
         const noImageStores = ((findVariable('noImageStores') as ts.NewExpression).arguments![0] as ts.ArrayLiteralExpression).elements
             .filter(ts.isStringLiteral).map(element => element.text);
         expect(noImageStores).toContain('custom_app_data');

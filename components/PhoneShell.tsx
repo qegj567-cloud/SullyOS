@@ -120,6 +120,10 @@ import { UpdateNotificationController, shouldShowUpdateNotification, markUpdateN
 import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
+import AutoBackupSetupDialog from './AutoBackupSetupDialog';
+import { useAutoBackup } from '../hooks/useAutoBackup';
+import { isAutoBackupSupported, updateAutoBackupSettings } from '../utils/autoBackup';
+import { autoBackupIntervalEventLabel, autoBackupKeepEventLabel, readAutoBackupState, shouldShowAutoBackupSetup, type AutoBackupSettings } from '../utils/autoBackupState';
 import { formatBytes } from '../utils/format';
 import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
 import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
@@ -633,7 +637,7 @@ const PhoneShell: React.FC = () => {
   };
 
   // 启动弹窗链按下面的顺序一次只出一个：首启确认 → 来源提醒 → 使用与授权说明 → 统计告知 → 导入恢复
-  // → 新手引导 → 版本公告 → 该备份啦 → canary 更新日志 → 反馈/美化库邀请。
+  // → 新手引导 → 版本公告 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
   // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
   const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || firstUseGuideActive;
@@ -731,18 +735,37 @@ const PhoneShell: React.FC = () => {
     };
   }, [activeApp, bootDone, isDataLoaded, isLocked, beforeUpdateBlocked, showUpdateNotification]);
 
-  // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次
+  // 自动备份：回到前台时到点就不出声地备份一份（iOS 包，docs/auto-backup.md）
+  useAutoBackup();
+
+  // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次。
+  // iOS 包在这个位置先弹一次自动备份设置；之后自动备份每成功一次都算备份过，提醒只在它关着或一直失败时出现。
   const [showBackupReminder, setShowBackupReminder] = useState(false);
+  const [showAutoBackupSetup, setShowAutoBackupSetup] = useState(false);
   useEffect(() => {
     if (beforeBackupBlocked) return;
     if (!isDataLoaded || isLocked) return;
+    if (isAutoBackupSupported() && shouldShowAutoBackupSetup(readAutoBackupState())) {
+      setShowAutoBackupSetup(true);
+      trackEvent('弹出自动备份设置');
+      return;
+    }
     if (shouldShowBackupReminder()) {
       setShowBackupReminder(true);
       // 只报「从未备份 / 已过期」这一个二选一，不报具体天数、也不报用户设的提醒间隔。
       trackEvent('弹出该备份啦提醒', { state: daysSinceLastBackup() == null ? '从未备份' : '已过期' });
     }
   }, [beforeBackupBlocked, isDataLoaded, isLocked]);
-  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder;
+  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder || showAutoBackupSetup;
+  const confirmAutoBackupSetup = (settings: AutoBackupSettings) => {
+    updateAutoBackupSettings({ ...settings, setupDialogSeen: true });
+    setShowAutoBackupSetup(false);
+    trackEvent('确认自动备份设置', {
+      自动备份: settings.enabled ? '开' : '关',
+      频率: autoBackupIntervalEventLabel(settings),
+      保留份数: autoBackupKeepEventLabel(settings),
+    });
+  };
 
   // canary 更新日志：排在启动提醒的最后，正式版里永远是空的（docs/canary-channel.md「更新日志」）。
   const [showCanaryChangelog, setShowCanaryChangelog] = useState(false);
@@ -1258,6 +1281,9 @@ const PhoneShell: React.FC = () => {
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
          blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || invitationBlocked}
        />
+       {!beforeBackupBlocked && showAutoBackupSetup && (
+         <AutoBackupSetupDialog onConfirm={confirmAutoBackupSetup} />
+       )}
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
        {!beforeBackupBlocked && showBackupReminder && (
          <BackupReminderController

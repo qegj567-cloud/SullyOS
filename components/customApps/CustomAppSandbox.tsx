@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { rendererSource, runtimeSource } from 'virtual:custom-app-sandbox';
 import { SANDBOX_ATTRIBUTE, buildSandboxDocument, createSandboxNonce } from '../../utils/customApps/frames';
 import { PORT_HANDOFF, type CustomAppStopReason } from '../../utils/customApps/protocol';
-import { createHostBridge, type CustomAppLogEntry } from '../../utils/customApps/hostBridge';
+import { startCustomAppSession, type CustomAppLogEntry } from '../../utils/customApps/hostBridge';
 import { createCustomAppStorage } from '../../utils/customApps/storage';
 import { createCustomAppHost } from '../../utils/customApps/hostApi';
 import { createCustomAppHostData, type CustomAppHostState } from '../../utils/customApps/hostData';
@@ -68,37 +68,16 @@ const CustomAppSandbox: React.FC<Props> = ({ app, onStopped, onLog, onRequiredDe
       usage: customAppModelUsage(app.id),
       track: tracker.track,
     });
-    let disposed = false;
-    let bridge: { dispose(): void } | undefined;
-    // 先把包里标成必需的权限问齐，再启动 App 的代码；没给全就不启动。
-    host.ensureRequired().then(
-      (passed) => {
-        if (disposed) return;
-        if (!passed) {
-          handlers.current.onRequiredDenied();
-          return;
-        }
-        bridge = createHostBridge({
-          port: channel.port1,
-          workerSource: `${runtimeSource}\n;${app.code}`,
-          host,
-          onStopped: (reason) => handlers.current.onStopped(reason),
-          onLog: (entry) => handlers.current.onLog(entry),
-        });
-      },
-      () => { if (!disposed) handlers.current.onStopped('worker-error'); },
-    );
-    bridgeRef.current = {
-      dispose() {
-        disposed = true;
-        bridge?.dispose();
-        host.dispose();
-        // 没答的确认全部按拒绝结算，胶囊和弹窗跟着 App 一起消失。
-        ui.dispose();
-        // 晚一拍再汇总：上面中止的请求、按拒绝结算的确认要先各自记完。
-        setTimeout(tracker.flush, 0);
-      },
-    };
+    bridgeRef.current = startCustomAppSession({
+      port: channel.port1,
+      workerSource: `${runtimeSource}\n;${app.code}`,
+      host,
+      ui,
+      flush: tracker.flush,
+      onStopped: (reason) => handlers.current.onStopped(reason),
+      onLog: (entry) => handlers.current.onLog(entry),
+      onRequiredDenied: () => handlers.current.onRequiredDenied(),
+    });
   };
 
   return (
