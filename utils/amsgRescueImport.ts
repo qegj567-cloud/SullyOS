@@ -395,7 +395,6 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
         // chat 那一行的模型名是请求终值（开思考时带 -thinking），写回角色设置前去掉。
         const rawChatApi = credToApi(src.creds.chat);
         const chatApi = rawChatApi ? { ...rawChatApi, model: withoutThinkingModelSuffix(rawChatApi.model, rawChatApi.baseUrl) } : null;
-        const emotionApi = credToApi(src.creds.emotion);
         const userTzId = src.firePack?.userTzId ?? instant?.userTzId;
 
         characters.push({
@@ -414,7 +413,8 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
             ...(tzId && userTzId && tzId !== userTzId ? { customTimezoneEnabled: true, customTimezone: tzId } : {}),
             ...(mountedWorldbooks.length ? { mountedWorldbooks } : {}),
             ...(chatApi ? { dialogueApi: chatApi } : {}),
-            emotionConfig: emotionApi ? { enabled: true, api: emotionApi } : { enabled: true },
+            // 情绪 API 是全局设置，迁入为新用户不写全局设置，云端的 emotion 凭据不导。
+            emotionConfig: { enabled: true },
             contextLimit: DEFAULT_MANUAL_CONTEXT_LIMIT,
             contextRangeMode: 'manual',
             contextRangePolicyVersion: CONTEXT_RANGE_POLICY_VERSION,

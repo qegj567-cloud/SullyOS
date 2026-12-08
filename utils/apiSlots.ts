@@ -21,6 +21,10 @@ import { presetMatchesConfig } from './apiPresetSwitch';
 import { llmApiType, normalizeLlmBaseUrl, type LlmApiType } from './llmEndpoint';
 import { normalizeModelIds } from './modelList';
 
+/** 情绪 API 收敛到全局的一次性迁移标记；各用户空间共用（登记在 userSpaces.ts 的共用键里）。
+ *  多用户备份带着它，导入前据此认出全局情绪 API 之前导出的旧备份。 */
+export const EMOTION_API_MIGRATED_KEY = 'sullyos_emotion_api_migrated_v1';
+
 export const PRESETS_STORAGE_KEY = 'os_api_presets';
 export const MAIN_API_STORAGE_KEY = 'os_api_config';
 export const MEMORY_PALACE_STORAGE_KEY = 'os_memory_palace_config';

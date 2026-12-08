@@ -51,7 +51,6 @@ import { ensureStoryTimelineRepair, invalidateStoryTimelineRepair } from './stor
 
 import { orderWorldEpisodes } from './worldHome/episodeOrder';
 import type { InstalledCustomApp, CustomAppDataRecord } from './customApps/types';
-import { normalizeCharacterDefaults } from './impression';
 import { sanitizeRestoredCustomApps } from './customApps/restoredApps';
 
 
@@ -827,17 +826,6 @@ async function healAllCharactersOnReadFailure(db: IDBDatabase, spaceId: string, 
     return characters;
 }
 
-export type EmotionApiSnapshot = { baseUrl: string; apiKey: string; model: string };
-
-/** 情绪 API 字段所有角色共用，各角色自己的 enabled 保持不变。库里和界面状态用同一份算法。 */
-export const emotionConfigWithApi = (
-    prev: CharacterProfile['emotionConfig'],
-    api: EmotionApiSnapshot | undefined,
-): NonNullable<CharacterProfile['emotionConfig']> => ({
-    enabled: !!prev?.enabled,
-    ...(api && api.baseUrl ? { api: { baseUrl: api.baseUrl, apiKey: api.apiKey, model: api.model } } : {}),
-});
-
 export const DB = {
   deleteDB: async (spaceId = SESSION_SPACE_ID): Promise<void> => {
       // 删库前先关掉单例连接, 否则这条还开着的连接会 block 掉 deleteDatabase。
@@ -921,38 +909,6 @@ export const DB = {
       tx.onabort = () => reject(tx.error || new Error('情绪保存失败'));
     });
     if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
-  },
-
-  /** 把全局情绪 API 写进库里每个角色的 emotionConfig。只按库里的现有记录改这一项：
-   *  拿内存里的角色快照整条回写，会在恢复备份等时机把旧角色写回库里。
-   *  读不出来的角色跳过、不让整批中止，返回跳过的条数（读库时会从安全快照自愈）。 */
-  saveEmotionApiToAllCharacters: async (api: EmotionApiSnapshot | undefined): Promise<number> => {
-    const db = await openDB();
-    const updated: CharacterProfile[] = [];
-    let skipped = 0;
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
-      const store = tx.objectStore(STORE_CHARACTERS);
-      const keysRequest = store.getAllKeys();
-      keysRequest.onsuccess = () => {
-        for (const key of keysRequest.result || []) {
-          const get = store.get(key);
-          get.onsuccess = () => {
-            if (!get.result) return;
-            // 库里没有 emotionConfig 的老角色，加载时按默认补成开启，这里同样先补默认再改
-            const current = normalizeCharacterDefaults(get.result);
-            const next = withoutRuntimeRecall({ ...current, emotionConfig: emotionConfigWithApi(current.emotionConfig, api) });
-            store.put(next);
-            updated.push(next);
-          };
-          get.onerror = event => { event.preventDefault(); skipped++; };
-        }
-      };
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error || keysRequest.error || new Error('情绪 API 同步失败'));
-    });
-    for (const char of updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, char);
-    return skipped;
   },
 
   ensureStoryTheaterTimestamps: async () => ensureStoryTimelineRepair(await openDB()),

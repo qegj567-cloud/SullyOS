@@ -27,6 +27,7 @@ import { loadCharacterContextRange } from './chatContextRange';
 import { ChatPrompts } from './chatPrompts';
 import { applyAssistantPostProcessing, hasSecondPassTag } from './applyAssistantPostProcessing';
 import { resolveDialogueApi } from './characterApi';
+import { resolveAuxiliaryApi } from './apiSlots';
 import { resolveDialogueLlmParams } from './dialogueLlmParams';
 import { extractContent, safeFetchJson } from './safeApi';
 import { isCompanionPresent, subscribeCompanionPresence } from './companion/presence';
@@ -391,11 +392,8 @@ const evaluateLocalTurnEmotion = async (
   char: CharacterProfile, userProfile: UserProfile, apiConfig: APIConfig, prompt: string,
 ): Promise<void> => {
   if (isEmotionEvalSkipped() || !isScheduleFeatureOn(char) || !char.emotionConfig?.enabled) return;
-  const stream = !!(apiConfig.stream ?? false);
-  const custom = char.emotionConfig.api;
-  const api = custom?.baseUrl
-    ? { ...custom, stream: (custom as typeof custom & { stream?: boolean }).stream ?? stream }
-    : { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model, stream };
+  const resolved = resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig);
+  const api = { ...resolved, stream: !!(resolved.stream ?? false) };
   try {
     // 动态导入：useChatAI 自己也引用本模块。
     const { evaluateEmotionBackground } = await import('../hooks/useChatAI');

@@ -998,9 +998,9 @@ export const useChatAI = ({
             //    走哪条跟着 instantChatRoute（构建 payload 前冻结的同一回合终值）走，这里绝不自己
             //    再判一次，否则可能「按上云把评估打包走了，实际却走本地」，情绪底色悄悄停更。
             const emotionEvalEnabled = !!(!promptBuildSkipped && !isEmotionEvalSkipped() && isScheduleFeatureOn(char) && char.emotionConfig?.enabled);
-            // 统一从全局 emotionApi → 角色旧镜像 → 主对话 API 解析（支持预设 ID 实时联动与 Anthropic 原生接口）
+            // 全局 emotionApi，留空回退主对话 API（支持预设 ID 实时联动与 Anthropic 原生接口）
             const resolvedEmotionSlot = emotionEvalEnabled
-                ? resolveAuxiliaryApi(apiConfig.emotionApi ?? char.emotionConfig?.api, apiConfig)
+                ? resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig)
                 : null;
             const emotionApi = resolvedEmotionSlot?.baseUrl
                 ? {

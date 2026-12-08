@@ -3513,6 +3513,8 @@ export interface CharacterProfile {
   buffInjection?: string;   // 注入到systemPrompt的叙事型情绪底色描述
   emotionConfig?: {
     enabled: boolean;
+    /** 旧版按角色存的情绪 API，不再读写；情绪 API 只认全局 apiConfig.emotionApi。
+     *  仅供启动时的一次性迁移和导入旧备份前的提醒识别。 */
     api?: {
       baseUrl: string;
       apiKey: string;

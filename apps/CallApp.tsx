@@ -1607,7 +1607,7 @@ const CallApp: React.FC = () => {
 
   const resolvePerformanceDirectorApi = (character: CharacterProfile) => {
     // 与情绪 Buff 复用同一套全局副 API 选择与回退规则（支持预设 ID 实时联动与 Anthropic 原生接口）。
-    return resolveAuxiliaryApi(apiConfig.emotionApi ?? character.emotionConfig?.api, apiConfig, apiPresets);
+    return resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig, apiPresets);
   };
 
   const buildLocalPerformancePersona = (character: CharacterProfile): string => {
