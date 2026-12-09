@@ -3433,17 +3433,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           setSysOperation({ status: 'processing', message: '正在上传到云端...', progress: 50 });
           const filename = `Sully_Backup_${mode}_${Date.now()}.zip`;
-          const result = await uploadBackup(cloudBackupConfig, blob, filename, (pct) => {
-              setSysOperation(prev => ({ ...prev, message: `上传中 ${pct}%...`, progress: 50 + pct * 0.45 }));
-          }).finally(() => releaseBackupBlob(blob));
-
-          if (!result.ok) {
-              throw new Error(result.message);
+          try {
+              const result = await uploadBackup(cloudBackupConfig, blob, filename, (pct) => {
+                  setSysOperation(prev => ({ ...prev, message: `上传中 ${pct}%...`, progress: 50 + pct * 0.45 }));
+              });
+              if (!result.ok) throw new Error(result.message);
+              markBackupDone();
+              updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size });
+          } finally {
+              await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
           }
-          markBackupDone();
-
-          // Update last backup time
-          updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size });
 
           // Cleanup old backups (keep latest 5)
           await cleanupOldBackups(cloudBackupConfig, 5).catch(() => {});
@@ -4309,6 +4308,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 先深拷贝再把令牌解析回 data:image，保证导出文件自包含可移植。
       // 不带勾选的导出（美化投稿、分享面板先取整份再按勾选裁）也去掉自定义 App 的桌面条目：所有往外走的预设都经过这里
       const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : { ...pack, theme: withoutCustomAppEntries(pack.theme) });
+      if (exportPreset.theme) delete exportPreset.theme.chatWhiteboxBackground;
       await resolveBlobRefsDeep(exportPreset);
       // 外观字体在本机只是字体库编号，导出文件要自包含：换回内嵌的字体文件；文件已不在就不带字体。
       const exportTheme = (exportPreset as any).theme;

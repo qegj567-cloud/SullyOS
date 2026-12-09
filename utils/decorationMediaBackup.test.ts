@@ -6,6 +6,7 @@ it('restores media-only decoration and defaults without replacing character text
  const source={id:'beauty-media-test',name:'source-private',systemPrompt:'secret',showThinkingChain:false,
   bubbleStyle:'old-bubble',chatIndependentParts:['bubbles'], chatAppearance:{chatAvatarShape:'square'},chatFineTune:{enabled:true},
   chromeCustomCss:'.sully-chat-root{color:red}',chatDecorationCssIsolated:true,chatBackground:'',
+  chatWhiteboxBackground:{image:'https://example.org/wall',style:'paper',css:'.sully-chat-root{background:gold}'},
   chatSound:{src:'none'},thinkingChainStyle:'echo',thinkingChainCustomCss:'.sully-psyche-card{color:red}'} as unknown as CharacterProfile;
  const decoration=exportDecorationMedia(source);
  expect(JSON.stringify(decoration)).not.toMatch(/secret|source-private|showThinkingChain/);
@@ -14,6 +15,7 @@ it('restores media-only decoration and defaults without replacing character text
  const restored=(await DB.getAllCharacters()).find(c=>c.id===source.id)!;
  expect(restored.name).toBe('keep me');expect(restored.systemPrompt).toBe('keep prompt');expect(restored.showThinkingChain).toBe(true);
  expect(restored.chatAppearance).toEqual(source.chatAppearance);expect(restored.chromeCustomCss).toBe(source.chromeCustomCss);
+ expect(restored.chatWhiteboxBackground).toEqual(source.chatWhiteboxBackground);
  expect(restored.chatIndependentParts).toEqual(['bubbles']);
  expect(restored.chatSound).toEqual({src:'none'});expect(restored.bubbleStyle).toBe('old-bubble');
  expect(restored.chatBackground).toBe('');expect(restored.thinkingChainCustomColors).toBeUndefined();

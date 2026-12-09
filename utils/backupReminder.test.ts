@@ -8,6 +8,7 @@ import {
     daysSinceLastBackup,
     clampReminderDays,
     BACKUP_REMINDER_DEFAULT_DAYS,
+    ANDROID_BACKUP_SHARE_KEY,
 } from './backupReminder';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -75,6 +76,14 @@ describe('shouldShowBackupReminder', () => {
 });
 
 describe('daysSinceLastBackup', () => {
+    it('等待安卓系统回执的标记属于本机，不进备份或迁入的用户空间', async () => {
+        const { isSharedSpaceKey } = await import('./userSpaces');
+        const { privateLocalExcluded } = await import('./userSpaceBackup');
+        const { canMigrateLocalKey } = await import('./independentUserRemap');
+        expect(isSharedSpaceKey(ANDROID_BACKUP_SHARE_KEY)).toBe(true);
+        expect(privateLocalExcluded(ANDROID_BACKUP_SHARE_KEY)).toBe(true);
+        expect(canMigrateLocalKey(ANDROID_BACKUP_SHARE_KEY)).toBe(false);
+    });
     it('从未备份返回 null', () => {
         getBackupReminderState(T0);
         expect(daysSinceLastBackup(T0 + 3 * DAY)).toBeNull();
