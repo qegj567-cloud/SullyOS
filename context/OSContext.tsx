@@ -152,7 +152,8 @@ import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll, resumePendingAmsgStateSync, scheduleAmsgLlmCredentialSync, syncAmsgLlmCredentials, syncAmsgToolConfig, syncAmsgToolConfigAndPrompts, wipeAmsgCloudDataForReset } from '../utils/amsgStateSync';
 import { setCharNameRegistry } from '../utils/charNameRegistry';
 import { setMinimaxRegion } from '../utils/minimaxEndpoint';
-import { setElevenLabsModel, setTtsProvider, setVoicePromptOverrides } from '../utils/ttsProvider';
+import { setElevenLabsModel, setFishS3Directions, setTtsProvider, setVoicePromptOverrides } from '../utils/ttsProvider';
+import { fishS3DirectionsActive } from '../utils/fishAudioTts';
 import { DEFAULT_ELEVENLABS_MODEL } from '../utils/elevenLabsModels';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
@@ -750,7 +751,7 @@ const defaultApiConfig: APIConfig = {
   minimaxGroupId: '',
   minimaxRegion: 'domestic',
   ttsProvider: 'minimax',
-  fishAudioModel: 's2.1-pro',
+  fishAudioModel: 's3-pro',
   elevenLabsApiKey: '',
   elevenLabsModel: DEFAULT_ELEVENLABS_MODEL,
   elevenLabsStability: 0.5,
@@ -2789,6 +2790,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
     setElevenLabsModel(apiConfig.elevenLabsModel);
   }, [apiConfig.elevenLabsModel]);
+  // 鱼声 S3 表演指引同理：聊天 / 电话拼提示词时靠单例知道该给哪份指南。
+  useEffect(() => {
+    setFishS3Directions(fishS3DirectionsActive(apiConfig));
+  }, [apiConfig.fishAudioModel, apiConfig.fishS3Directions]);
   // 同步用户自定义语音表演指南（同上：chatPrompts 拿不到 apiConfig，靠单例读最新值）。
   useEffect(() => {
     setVoicePromptOverrides(apiConfig.voicePrompts);

@@ -294,6 +294,19 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(flags.同行插话打断).toBe('开');
     });
 
+    it('鱼声 S3 表演指引只报四个档位，模型名不出去', () => {
+        const fish = (extra: Partial<APIConfig>) => collectFeatureFlags(poisonedSources({
+            apiConfig: { baseUrl: '', apiKey: '', ttsProvider: 'fishaudio', fishAudioApiKey: POISON.key, ...extra } as APIConfig,
+        }));
+        expect(fish({ fishAudioModel: 's3-pro' }).鱼声S3表演指引).toBe('开');
+        expect(fish({ fishAudioModel: 's3-pro-free', fishS3Directions: false }).鱼声S3表演指引).toBe('关');
+        expect(fish({ fishAudioModel: 's2.1-pro' }).鱼声S3表演指引).toBe('非S3');
+        const poisoned = fish({ fishAudioModel: POISON.myName });
+        expect(poisoned.鱼声S3表演指引).toBe('非S3');
+        expectNoLeak(poisoned);
+        expect(collectFeatureFlags(poisonedSources()).鱼声S3表演指引).toBe('没用鱼声');
+    });
+
     it('ElevenLabs 是受支持的语音服务商枚举', () => {
         const flags = collectFeatureFlags(poisonedSources({
             apiConfig: {
@@ -800,7 +813,8 @@ describe('快照事件的属性宽度', () => {
 
     it('当前功能启用', () => {
         // 加 Spark 帖子保留（两个设置压成一格）时腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），总数不变。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(43);
+        // 44：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(44);
     });
 });
 

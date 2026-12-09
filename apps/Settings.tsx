@@ -61,7 +61,7 @@ import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled a
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
 import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
 import { VOICE_ACTING_GUIDE } from '../utils/minimaxTts';
-import { FISH_VOICE_ACTING_GUIDE } from '../utils/fishAudioTts';
+import { DEFAULT_FISH_MODEL, FISH_S3_VOICE_ACTING_GUIDE, FISH_VOICE_ACTING_GUIDE, fishS3DirectionsActive, isFishS3Model } from '../utils/fishAudioTts';
 import { DoubaoSpeechSettings, useDoubaoSpeechDraft } from '../components/settings/DoubaoSpeechSettings';
 import { COMPANION_VIDEO_PROVIDERS, videoProfilePatch, type CompanionVideoProvider } from '../utils/companion/videoProviders';
 import { CompanionVideoSettings } from '../components/companion/CompanionVideoSettings';
@@ -661,7 +661,7 @@ const Settings: React.FC = () => {
   const doubaoSpeech = useDoubaoSpeechDraft(apiConfig.companionStt);
   const [localSttProvider, setLocalSttProvider] = useState<APIConfig['sttProvider']>(apiConfig.sttProvider);
   const [localFishKey, setLocalFishKey] = useState(apiConfig.fishAudioApiKey || '');
-  const [localFishModel, setLocalFishModel] = useState(apiConfig.fishAudioModel || 's2.1-pro');
+  const [localFishModel, setLocalFishModel] = useState(apiConfig.fishAudioModel || DEFAULT_FISH_MODEL);
   const [localElevenLabsKey, setLocalElevenLabsKey] = useState(apiConfig.elevenLabsApiKey || '');
   const [localElevenLabsModel, setLocalElevenLabsModel] = useState(apiConfig.elevenLabsModel || DEFAULT_ELEVENLABS_MODEL);
   const [localElevenLabsStability, setLocalElevenLabsStability] = useState(apiConfig.elevenLabsStability ?? 0.5);
@@ -1176,7 +1176,7 @@ const Settings: React.FC = () => {
       );
       setLocalSttProvider(apiConfig.sttProvider);
       setLocalFishKey(apiConfig.fishAudioApiKey || '');
-      setLocalFishModel(apiConfig.fishAudioModel || 's2.1-pro');
+      setLocalFishModel(apiConfig.fishAudioModel || DEFAULT_FISH_MODEL);
       setLocalElevenLabsKey(apiConfig.elevenLabsApiKey || '');
       setLocalElevenLabsModel(apiConfig.elevenLabsModel || DEFAULT_ELEVENLABS_MODEL);
       setLocalElevenLabsStability(apiConfig.elevenLabsStability ?? 0.5);
@@ -2991,18 +2991,32 @@ const Settings: React.FC = () => {
                                 onChange={(e) => selectFishModel(e.target.value)}
                                 className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-3 py-2.5 text-sm focus:bg-white transition-all"
                             >
-                                <option value="s2.1-pro-free">s2.1-pro-free —— 免费（同款模型 $0，测试/个人首选）</option>
-                                <option value="s2.1-pro">s2.1-pro —— 付费，质量/延迟更优，生产推荐</option>
+                                <option value="s3-pro-free">s3-pro-free —— 免费（同款模型 $0，测试/个人首选）</option>
+                                <option value="s3-pro">s3-pro —— 付费，最新一代，延迟更低</option>
+                                <option value="s2.1-pro">s2.1-pro —— 上一代付费版</option>
                                 <option value="s2-pro">s2-pro —— 上一代，多说话人 / 自然语言控制</option>
                                 <option value="s1">s1 —— 旧版，(圆括号) 情绪标签</option>
                             </select>
                             <p className="text-[11px] text-slate-400 mt-1 pl-1">
-                                {localFishModel === 's2.1-pro-free'
-                                    ? '免费版：和 s2.1-pro 同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
+                                {localFishModel.endsWith('-free')
+                                    ? '免费版：和付费版同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
                                     : '切换立即生效。角色也可在「角色 → 语音」单独覆盖模型（留空则用这里的全局默认）。'}
                             </p>
+                            {isFishS3Model(localFishModel) && (
+                                <div className="mt-3 flex items-center justify-between gap-3 pl-1">
+                                    <div>
+                                        <div className="text-sm font-medium text-slate-700">S3 表演指引</div>
+                                        <p className="text-[11px] text-slate-400 mt-0.5">角色改用自由描述的语气指示和局部语气标签，合成时原样保留</p>
+                                    </div>
+                                    <Switch aria-label="S3 表演指引" checked={apiConfig.fishS3Directions !== false} onChange={next => {
+                                        updateApiConfig(buildOtherApiConfig({ fishS3Directions: next }));
+                                        trackEvent('切换鱼声S3表演指引', { 状态: next ? '开' : '关' });
+                                    }} />
+                                </div>
+                            )}
                             <div className="mt-3">{renderVoicePrompt('fishaudio', '鱼声语音提示词', '聊天和电话使用鱼声时的语音表演指南。',
-                                localVoicePromptFish, setLocalVoicePromptFish, FISH_VOICE_ACTING_GUIDE)}</div>
+                                localVoicePromptFish, setLocalVoicePromptFish,
+                                fishS3DirectionsActive({ ...apiConfig, fishAudioModel: localFishModel }) ? FISH_S3_VOICE_ACTING_GUIDE : FISH_VOICE_ACTING_GUIDE)}</div>
                         </div>
                     ),
                     minimax: (
