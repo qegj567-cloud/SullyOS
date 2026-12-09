@@ -318,6 +318,19 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(flags.同行插话打断).toBe('开');
     });
 
+    it('鱼声 S3 表演指引只报四个档位，模型名不出去', () => {
+        const fish = (extra: Partial<APIConfig>) => collectFeatureFlags(poisonedSources({
+            apiConfig: { baseUrl: '', apiKey: '', ttsProvider: 'fishaudio', fishAudioApiKey: POISON.key, ...extra } as APIConfig,
+        }));
+        expect(fish({ fishAudioModel: 's3-pro' }).鱼声S3表演指引).toBe('开');
+        expect(fish({ fishAudioModel: 's3-pro-free', fishS3Directions: false }).鱼声S3表演指引).toBe('关');
+        expect(fish({ fishAudioModel: 's2.1-pro' }).鱼声S3表演指引).toBe('非S3');
+        const poisoned = fish({ fishAudioModel: POISON.myName });
+        expect(poisoned.鱼声S3表演指引).toBe('非S3');
+        expectNoLeak(poisoned);
+        expect(collectFeatureFlags(poisonedSources()).鱼声S3表演指引).toBe('没用鱼声');
+    });
+
     it('ElevenLabs 是受支持的语音服务商枚举', () => {
         const flags = collectFeatureFlags(poisonedSources({
             apiConfig: {
@@ -827,9 +840,10 @@ describe('快照事件的属性宽度', () => {
         // 加「决策模型」配没配时没找到能腾掉的格子，先加宽一格。
         // 自定义 App 数和关了调模型逐次询问的自定义 App 数占两格，按安装列表已加载的最宽情形数。
         // iOS 包少自定义 App 那两格、多「连续使用提醒」和「自动备份」，和网页一样宽。这一组没有留余量，再加先腾格子。
+        // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
-            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(46);
+            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
         } finally {
             installedApps.snapshot = { apps: [], loaded: false };
         }
@@ -883,7 +897,7 @@ it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包�
         expectNoLeak(flags);
         localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('关');
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(46);
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
     } finally {
         localStorage.removeItem('sullyos_auto_backup_v1');
         ios.on = false;

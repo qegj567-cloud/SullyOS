@@ -15,6 +15,13 @@ export interface CanaryChangelogDay {
 
 export const CANARY_CHANGELOG: CanaryChangelogDay[] = [
   {
+    date: '2026-12-09',
+    items: [
+      '鱼声模型新增 S3 Pro（s3-pro）和免费版 s3-pro-free，新装默认 s3-pro；以前保存过设置的仍用原来的模型，可在「设置 → 语音与写歌 → 鱼声」自己换。选了已下线的 s2.1-pro-free 的，会自动换成 s3-pro-free。',
+      '用 S3 时多了「S3 表演指引」开关（默认开）：角色会写更细腻的语气指示，还能只给几个字加悄声、放慢这类语气，合成时原样交给鱼声。听着不对劲可以先关掉，再告诉我们哪里不好。',
+    ],
+  },
+  {
     date: '2026-12-08',
     items: [
       '备份与恢复里新增「导出文件包含 API 密钥」开关，默认开着；关掉后导出的文件不带 API 密钥，导入这样的备份时本机已有的密钥会保留。',

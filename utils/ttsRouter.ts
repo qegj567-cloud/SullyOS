@@ -21,7 +21,7 @@ import {
   synthesizeSpeechElevenLabsDetailed,
 } from './elevenLabsTts';
 import { cleanTextForTts, cleanVoiceMarkupForDisplay } from './minimaxTts';
-import { cleanTextForTtsFish, resolveFishAudioApiKey, stripFishMarkupForDisplay } from './fishAudioTts';
+import { cleanTextForTtsFish, fishS3DirectionsActive, resolveFishAudioApiKey, resolveFishModel, stripFishMarkupForDisplay } from './fishAudioTts';
 import { resolveMiniMaxApiKey } from './minimaxApiKey';
 import { supportsElevenLabsAudioTags } from './elevenLabsModels';
 
@@ -38,7 +38,7 @@ export const assertTtsLanguageSupported = (
   if (provider === 'elevenlabs' && !supportsElevenLabsAudioTags(resolveElevenLabsModel(apiConfig))) {
     throw new Error('ElevenLabs 粤语需要 Eleven v3 / v4 / v4 Turbo，请先在「设置 → 语音与写歌」切换模型');
   }
-  const fishModel = (char.voiceProfile?.fishModel || apiConfig.fishAudioModel || 's2.1-pro').trim().toLowerCase();
+  const fishModel = resolveFishModel(char, apiConfig).toLowerCase();
   if (provider === 'fishaudio' && fishModel === 's1') {
     throw new Error('鱼声粤语需要 S2 系列，请先在「设置 → 语音与写歌」切换到 S2.1 Pro 或 S2 Pro');
   }
@@ -98,7 +98,7 @@ export const canSynthesizeSpeech = (char: CharacterProfile, apiConfig: APIConfig
 /** 按服务商清洗待朗读文本，调用方不应再自己猜哪种标签该保留。 */
 export const cleanTextForTtsProvider = (text: string, apiConfig: APIConfig): string => {
   const provider = resolveTtsProvider(apiConfig);
-  if (provider === 'fishaudio') return cleanTextForTtsFish(text);
+  if (provider === 'fishaudio') return cleanTextForTtsFish(text, fishS3DirectionsActive(apiConfig));
   if (provider === 'elevenlabs') return cleanTextForTtsElevenLabs(text, resolveElevenLabsModel(apiConfig));
   return cleanTextForTts(text);
 };
