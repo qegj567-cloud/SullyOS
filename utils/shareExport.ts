@@ -1,6 +1,8 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
+import { Share, type ShareOptions } from '@capacitor/share';
+import type { RestoredListenerEvent } from '@capacitor/app';
+import { ANDROID_BACKUP_SHARE_KEY, getBackupReminderState, markBackupDone } from './backupReminder';
 import type { ShareCardOptions } from './pngShare';
 
 export interface ShareOrDownloadOptions {
@@ -23,11 +25,45 @@ export interface ShareOrDownloadBlobOptions {
     shareTitle?: string;
     /** 大型 ZIP 在原生 WebView 中分片转 base64 并追加写盘，避免一次性读入导致 OOM。 */
     nativeChunked?: boolean;
+    /** Android may recreate the WebView while the system backup is being shared. */
+    systemBackup?: boolean;
     /** 网页端明确显示为“下载”的入口跳过 Web Share；原生 App 仍使用系统分享。 */
     preferDownloadOnWeb?: boolean;
 }
 
 const NATIVE_WRITE_CHUNK_SIZE = 3 * 1024 * 1024;
+
+let androidShareOpen = false;
+
+async function shareNativeFile(options: ShareOptions, systemBackup = false): Promise<void> {
+    if (Capacitor.getPlatform() !== 'android') { await Share.share(options); return; }
+    if (androidShareOpen) throw new Error('请先完成当前文件分享');
+    androidShareOpen = true;
+    // A restored Share result only contains the plugin/method name. Keep its purpose
+    // on this device and replace an abandoned marker before *any* other file share.
+    try {
+        if (systemBackup) localStorage.setItem(ANDROID_BACKUP_SHARE_KEY, String(Date.now()));
+        else localStorage.removeItem(ANDROID_BACKUP_SHARE_KEY);
+    } catch { /* Sharing still works when local storage is unavailable. */ }
+    try {
+        await Share.share(options);
+    } finally {
+        androidShareOpen = false;
+        try { localStorage.removeItem(ANDROID_BACKUP_SHARE_KEY); } catch { /* storage unavailable */ }
+    }
+}
+
+export function handleRestoredBackupShare(result: RestoredListenerEvent): void {
+    if (result.pluginId !== 'Share' || result.methodName !== 'share' || androidShareOpen) return;
+    let startedAt: number;
+    try {
+        startedAt = Number(localStorage.getItem(ANDROID_BACKUP_SHARE_KEY));
+        localStorage.removeItem(ANDROID_BACKUP_SHARE_KEY);
+    } catch { return; }
+    if (result.success && Number.isFinite(startedAt) && startedAt > 0 && startedAt > getBackupReminderState().lastBackupAt) {
+        markBackupDone();
+    }
+}
 
 // Capacitor's iOS and Android plugins reject with this message (without AbortError).
 const isShareCancelled = (error: any): boolean => error?.name === 'AbortError'
@@ -106,7 +142,7 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
                 });
             }
             const uriResult = await Filesystem.getUri({ directory: Directory.Cache, path: fileName });
-            await Share.share({ title: shareTitle, files: [uriResult.uri] });
+            await shareNativeFile({ title: shareTitle, files: [uriResult.uri] }, options.systemBackup);
             return 'shared';
         } catch (error: any) {
             if (isShareCancelled(error)) return 'cancelled';
@@ -183,7 +219,7 @@ export async function shareOrDownloadFile(options: ShareOrDownloadOptions): Prom
                 directory: Directory.Cache,
                 path: fileName,
             });
-            await Share.share({
+            await shareNativeFile({
                 title: shareTitle,
                 files: [uriResult.uri],
             });

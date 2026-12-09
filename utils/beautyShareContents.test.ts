@@ -4,6 +4,11 @@ const pack={type:'sully_appearance_preset',version:1,name:'作品',theme:{wallpa
 it('keeps all supported contents by default and exposes what will be shared',()=>{
  expect(selectBeautyShareContents(pack)).toEqual(pack);expect(beautyShareContents(pack).map(x=>x.key)).toEqual(['theme','desktop','css','layout','bubbles','sound']);
 });
+it('exports only the active wallpaper, even when a whitebox image is held for reset',()=>{
+ const theme={...pack.theme,chatBackground:'picked',chatWhiteboxBackground:{image:'private',style:'paper'}};
+ expect(selectBeautyShareContents({...pack,theme}).theme).not.toHaveProperty('chatWhiteboxBackground');
+ expect(mergeAppliedTheme(pack.theme,theme,{background:false,css:false}).chatWhiteboxBackground).toEqual(theme.chatWhiteboxBackground);
+});
 it('omits deselected sound and bubbles only in the outgoing copy, including embedded sound directives',()=>{
  const original=structuredClone(pack);const result=selectBeautyShareContents(pack,{sound:false,bubbles:false});
  expect(result.theme).not.toHaveProperty('chatSound');expect(result.theme.chatChromeCustomCss).not.toContain('sully-sound');

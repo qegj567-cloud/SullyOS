@@ -1,4 +1,5 @@
 import { throwIfAborted } from './abortSignal';
+import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
 import { isPlainBackupMessage, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
@@ -68,7 +69,7 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 应用内锁当前的锁（utils/appLock.ts）是最长 24 小时的设备状态；可锁名单是用户设置，照常随备份走。
 // iOS 系统推送的设备令牌和登记记录（utils/iosNativePush.ts 的 amsg2_native_apns_ 前缀）只属于这台手机，带到别的设备会登记一个推不到的地址。
 // 按前缀判断而不引那个模块：它带着原生插件，备份模块不该为一个键名牵进来。
-export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 export function spaceMediaRow(store: string, row: any) {
     if (store === 'assets' && row.id === HELP_HISTORY_KEY) return { id: row.id, data: helpMediaHistory(row.data) };
     if (store === 'characters') {
@@ -861,7 +862,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     await persistSpaceCatalog();
     if (!asNewUsers && !mediaOnly) await importAmsg2GlobalConfig(manifest.backend, { allowBackendConnection });
     if (!asNewUsers && !mediaOnly) for (const [key, value] of Object.entries(manifest.settings || {})) {
-        if (isSharedSpaceKey(key) && !privateLocalExcluded(key) && typeof value === 'string') rawSpaceStorage?.setItem(key, value);
+        if (!isSharedSpaceKey(key) || privateLocalExcluded(key) || typeof value !== 'string') continue;
+        if (key === BACKUP_REMINDER_KEY) restoreBackupReminder(value);
+        else rawSpaceStorage?.setItem(key, value);
     }
     if (userLocation && rawSpaceStorage) {
         for (const { space } of prepared) {

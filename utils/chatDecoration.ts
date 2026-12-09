@@ -11,7 +11,8 @@ import {resolveActiveSound,stripWhiteboxSoundDirective,decodeSoundShare,parseWhi
 import {resolveAcidOrbitCss} from './acidOrbitCompatibility';
 import {resolveRefToDataUrl,blobToDataUrl,migrateDataUrlToRef,migrateChatThemeBlobRefs} from './blobRef';
 import {extractShareFromPng,isPng,pngHasShare,SHARE_KINDS} from './pngShare';
-import {decorationSelection} from './decorationPriority';
+import {decorationSelection,editedWhiteboxBackground} from './decorationPriority';
+import {decorationCategories} from './beautyCategories';
 import {embeddedWhiteboxParts, followedWhiteboxCss, mergeWhiteboxSelection, withdrawWhiteboxParts, type WhiteboxPart} from './whiteboxParts';
 import {mergeAvatarFrameCss} from './avatarFrameTarget';
 import {replaceWorkshopCss,workshopBlock} from './decorationWorkshop';
@@ -190,6 +191,18 @@ export async function decorationPatches(preset:DecorationPreset,parts:Decoration
   else{character.chromeCustomCss=stripWhiteboxSoundDirective(appliedCss);if(!scopedOnly)character.chatDecorationCssIsolated=true;character.chatSoundBound=false;character.chatSound=keep||{src:'none'};}
  }
  if(parts.includes('sound')&&p.sound!==undefined){const sound=p.sound||{src:'none'};if(scope==='global'){theme.chatSound=sound;theme.chatChromeCustomCss=stripWhiteboxSoundDirective(theme.chatChromeCustomCss??base.chatChromeCustomCss??'');}else{character.chatSound=sound;character.chatSoundBound=false;character.chromeCustomCss=stripWhiteboxSoundDirective(character.chromeCustomCss??char.chromeCustomCss??'');}}
+ // Capture only the wallpaper supplied by this outfit, including localized image references.
+ // An independently selected background can then be removed after the outfit leaves the library.
+ if(decorationCategories({...preset,parts:p}).includes('whitebox')){
+  const hasImage=selected.includes('background');
+  const ownsPaint=incomingCss && embeddedWhiteboxParts(incomingCss).has('background');
+  if(hasImage || ownsPaint){
+   const target=scope==='character'?character:theme;
+   const css=scope==='character'?character.chromeCustomCss:theme.chatChromeCustomCss;
+   target.chatWhiteboxBackground={image:target.chatBackground||'',style:hasImage?p.background!.style||'plain':'plain',
+    css:ownsPaint?followedWhiteboxCss(css||'',['background']):undefined};
+  }
+ }
  return scope==='character'
   ? {character:decorationSelection(char,character,scope,selected,incomingCss) as Partial<CharacterProfile>,theme,bubble}
   : {character,theme:decorationSelection(base,theme,scope,selected,incomingCss) as Partial<OSTheme>,bubble};
@@ -200,5 +213,6 @@ export function decorationCssPatch(value:string,scope:'character'|'global',char:
  const old=parseWhiteboxSound(scope==='global'?theme.chatChromeCustomCss:char.chromeCustomCss);
  const preserve=old&&!parseWhiteboxSound(value);
  const patch=scope==='global'?{chatChromeCustomCss:value,...(preserve?{chatSound:old}:{})}:{chromeCustomCss:value,...(preserve?{chatSound:old,chatSoundBound:false}:{}),...(reset?{chatDecorationCssIsolated:false}:{})};
- return decorationSelection(scope==='global'?theme:char,patch,scope,[],value);
+ const previous=scope==='global'?theme:char;
+ return decorationSelection(previous,{...patch,...editedWhiteboxBackground(previous,scope,value,reset)},scope,[],value);
 }

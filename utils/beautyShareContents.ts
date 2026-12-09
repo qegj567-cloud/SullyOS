@@ -9,7 +9,7 @@ const stripSound = (css: string) => css.replace(soundDirective, '');
 const block = (kind:string) => new RegExp(`/\\* sully-composer:${kind} \\*/[\\s\\S]*?/\\* end-sully-composer:${kind} \\*/`, 'g');
 const labels:Record<string,string>={collaboration:'协同工作（主题、头像样式与 CSS）',css:'白框 / 自定义样式',layout:'聊天布局',bubbles:'气泡预设',avatar:'头像框',background:'聊天背景',psyche:'心象',profile:'角色名片',sound:'聊天提示音',date:'见面界面',story:'剧情界面',schedule:'日程表',journal:'交换日记'};
 const appearanceParts:Record<string,string>={css:'chatChromeCustomCss',background:'chatBackground',psyche:'chatPsyche',profile:'chatProfileAppearance',sound:'chatSound',story:'storyAppearance',schedule:'scheduleCardAppearance',journal:'journalAppearance'};
-const specialChat=new Set([...Object.values(appearanceParts),'chatBackgroundStyle']);
+const specialChat=new Set([...Object.values(appearanceParts),'chatBackgroundStyle','chatWhiteboxBackground']);
 const isLayout=(key:string)=>(key.startsWith('chat')&&!specialChat.has(key))||key==='acnhChatSync';
 // 「桌面布局与组件」这一项管的主题字段：图标和组件的位置、加出来的组件和各自的设置、被移除的默认组件。
 // 布局条目按 id 引用组件实例，拆开选会留下没有位置的组件或没有组件的位置，所以合成一项。
@@ -66,6 +66,7 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
   const pack=structuredClone(value) as any;
   const parts=partsOf(pack), embeddedSound=parseWhiteboxSound(parts.css);
   if(pack?.type==='sully_appearance_preset'){
+    if(pack.theme)delete pack.theme.chatWhiteboxBackground;
     if(selection.icons===false)delete pack.customIcons;
     // 照片是用户自己的，分享出去就收不回来，所以要明确勾选才带；没勾时组件留在桌面上，领取的人看到的是「没图」的占位
     if(selection.photos!==true)for(const config of photoConfigs(pack.theme))delete config.image;
@@ -113,6 +114,7 @@ export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSele
   const keep=(field:string)=>{if(local?.[field]===undefined)delete theme[field];else theme[field]=local[field];};
   for(const [key,field] of Object.entries(appearanceParts))if(key!=='css'&&off(key))keep(field);
   if(off('background'))keep('chatBackgroundStyle');
+  if(off('background')&&off('css'))keep('chatWhiteboxBackground');
   if(off('bubbles'))keep('chatDefaultBubbleStyle');
   if(off('layout'))for(const key of Object.keys(local||{}))if(isLayout(key))keep(key);
   if(off('widgetCss'))keep('launcherWidgetCss');

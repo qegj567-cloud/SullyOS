@@ -28,7 +28,7 @@ import ModelPicker from '../components/settings/ModelPicker';
 import { buildModelPickerView } from '../utils/modelPickerView';
 
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { useOS } from '../context/OSContext';
 import { Capacitor } from '@capacitor/core';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
@@ -97,7 +97,7 @@ import AppLockSettingsSection from '../components/settings/AppLockSettingsSectio
 import WebCacheControl from '../components/settings/WebCacheControl';
 import McpConnectionConsole from '../components/settings/McpConnectionConsole';
 import { DB } from '../utils/db';
-import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, daysSinceLastBackup, BACKUP_REMINDER_MIN_DAYS, BACKUP_REMINDER_MAX_DAYS } from '../utils/backupReminder';
+import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, subscribeToBackupDone, daysSinceLastBackup, BACKUP_REMINDER_MIN_DAYS, BACKUP_REMINDER_MAX_DAYS } from '../utils/backupReminder';
 import {
     createAvatarModelBackup,
     getAvatarModelBackupInventory,
@@ -745,7 +745,7 @@ const Settings: React.FC = () => {
 
   // 「该备份啦」提醒频率（1~30 天）。改动即落 localStorage（backupReminder 模块自管持久化）。
   const [backupReminderDays, setBackupReminderDays] = useState<number>(() => getBackupReminderState().intervalDays);
-  const backupDaysAgo = daysSinceLastBackup();
+  const backupDaysAgo = useSyncExternalStore(subscribeToBackupDone, daysSinceLastBackup, daysSinceLastBackup);
   const hasJournalAppearanceOverride = Boolean(
     theme.journalAppearance
     && ((theme.journalAppearance.preset || 'original') !== 'original'
@@ -1107,13 +1107,7 @@ const Settings: React.FC = () => {
   // 用 ref 跟住当前的 object URL，关弹窗 / 重新导出 / 卸载时都能 revoke 到最新那个，
   // 不受 state 闭包过期影响。
   const downloadUrlRef = useRef<string>('');
-  // 这次导出还没记过备份时间：分享成功和点手动下载链接都从这里取，同一次导出只记一次。
-  const backupRecordPendingRef = useRef(false);
-  const recordBackupOnce = useCallback(() => {
-      if (!backupRecordPendingRef.current) return;
-      backupRecordPendingRef.current = false;
-      markBackupDone();
-  }, []);
+  const recordManualBackupRef = useRef<(() => void) | null>(null);
   const revokeDownloadUrl = useCallback(() => {
       if (downloadUrlRef.current) {
           URL.revokeObjectURL(downloadUrlRef.current);
@@ -1728,7 +1722,13 @@ const Settings: React.FC = () => {
               backupClockStart.current = 0;
               setExportController(null);
           }
-          backupRecordPendingRef.current = true;
+          // Bind completion to this particular ZIP, including its manual download link.
+          let recorded = false;
+          const recordBackupOnce = () => {
+              if (recorded) return;
+              recorded = true;
+              markBackupDone();
+          };
           
           const fileName = `Sully_Backup_${mode}_${new Date().toISOString().slice(0, 10)}.zip`;
           if (!Capacitor.isNativePlatform()) {
@@ -1737,20 +1737,19 @@ const Settings: React.FC = () => {
               const url = URL.createObjectURL(blob);
               retainBrowserBackupDownload(blob);
               downloadUrlRef.current = url;
+              recordManualBackupRef.current = recordBackupOnce;
               setDownloadUrl(url);
               setDownloadFileName(fileName);
               setShowExportModal(true);
           }
-          const result = await shareOrDownloadBlob({
-              blob,
-              fileName,
-              shareTitle: 'Sully Backup',
-              nativeChunked: true,
-          });
-          if (Capacitor.isNativePlatform() && result !== 'downloaded') await releaseBackupBlob(blob);
-          if (result === 'cancelled') return;
-          // 分享面板和浏览器下载都无从得知用户是否真的存下了文件，交出文件就算备份过。
-          recordBackupOnce();
+          try {
+              const result = await shareOrDownloadBlob({
+                  blob, fileName, shareTitle: 'Sully Backup', nativeChunked: true, systemBackup: true,
+              });
+              if (result !== 'cancelled') recordBackupOnce();
+          } finally {
+              if (Capacitor.isNativePlatform()) await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
+          }
       } catch (e: any) {
           if (e?.name === 'AbortError') { addToast('已取消导出', 'info'); return; }
           // 只报导出档位，错误文案是动态串不能进属性
@@ -1834,7 +1833,7 @@ const Settings: React.FC = () => {
 
   const deliverStandaloneBackup = async (blob: Blob, fileName: string, shareTitle: string) => {
       setExportMissingAssets([]);
-      backupRecordPendingRef.current = false; // 模型备份不算系统备份
+      recordManualBackupRef.current = null; // 模型备份不算系统备份
       if (!Capacitor.isNativePlatform()) {
           if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
           const url = URL.createObjectURL(blob);
@@ -3750,7 +3749,7 @@ const Settings: React.FC = () => {
               <p className="text-sm font-bold text-slate-700">备份文件已生成！</p>
               <div className="text-left"><BackupMissingAssetsNotice items={exportMissingAssets} /></div>
               <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>
-              {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={recordBackupOnce} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
+              {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={() => recordManualBackupRef.current?.()} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>
 
