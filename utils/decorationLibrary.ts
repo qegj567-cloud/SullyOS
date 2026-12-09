@@ -1,5 +1,8 @@
 import {localizeCssImages} from './cssImageAssets';
 import {DB} from './db';
+import {migrateDataUrlToRef} from './blobRef';
+import {followedWhiteboxCss} from './whiteboxParts';
+import {decorationCategories} from './beautyCategories';
 import {decorationSourceKey, rememberBeautySource} from './beautyUsage';
 import {validateDecoration, type DecorationPreset} from './chatDecoration';
 import type {BeautyShare} from './beautyShareContract';
@@ -9,6 +12,20 @@ async function localPreset(preset:DecorationPreset):Promise<DecorationPreset>{
  if(next.parts.profile)next.parts.profile.customCss=await localizeCssImages(next.parts.profile.customCss);
  if(next.parts.css!==undefined)next.parts.css=await localizeCssImages(next.parts.css);
  return next;
+}
+/** Recover a wallpaper already withdrawn by older versions. Only the exact applied revision qualifies. */
+export async function recoverWhiteboxBackground(sourceKey:string, candidates: Iterable<() => DecorationPreset>) {
+ for (const read of candidates) {
+  let preset:DecorationPreset;
+  try {
+   preset=read();
+   if(!decorationCategories(preset).includes('whitebox') || await decorationSourceKey(preset)!==sourceKey)continue;
+  } catch { continue; } // A broken, unrelated library entry cannot identify the requested source.
+  const background=preset.parts.background;
+  const paint=followedWhiteboxCss(preset.parts.css||'', ['background']);
+  if(!background&&!paint)return;
+  return {image:background?.image?await migrateDataUrlToRef(background.image):'',style:background?.style||'plain',css:paint?await localizeCssImages(paint):undefined};
+ }
 }
 export const DECORATION_STORE='chat_decoration_presets_v1';
 export interface DecorationOrigin {kind:'self'|'imported'|'remix'|'legacy'|'builtin';allowRemix?:boolean;allowRedistribute?:boolean;credit?:string;share?:BeautyShare}

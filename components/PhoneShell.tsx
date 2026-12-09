@@ -115,7 +115,8 @@ setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
 import { UpdateNotificationController, shouldShowUpdateNotification, markUpdateNotificationsSeen } from './UpdateNotificationEvent';
 import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
-import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
+import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup, subscribeToBackupDone } from '../utils/backupReminder';
+import { handleRestoredBackupShare } from '../utils/shareExport';
 import { formatBytes } from '../utils/format';
 import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
 import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
@@ -730,13 +731,22 @@ const PhoneShell: React.FC = () => {
   // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次
   const [showBackupReminder, setShowBackupReminder] = useState(false);
   useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    const restored = CapApp.addListener('appRestoredResult', handleRestoredBackupShare)
+      .catch(error => { console.warn('[backup] 无法接收系统分享回执', error); });
+    return () => { void restored.then(listener => { if (listener) void listener.remove(); }); };
+  }, []);
+  useEffect(() => {
     if (beforeBackupBlocked) return;
     if (!isDataLoaded || isLocked) return;
     if (shouldShowBackupReminder()) {
       setShowBackupReminder(true);
       // 只报「从未备份 / 已过期」这一个二选一，不报具体天数、也不报用户设的提醒间隔。
       trackEvent('弹出该备份啦提醒', { state: daysSinceLastBackup() == null ? '从未备份' : '已过期' });
-    }
+    } else setShowBackupReminder(false);
+    return subscribeToBackupDone(() => {
+      if (!shouldShowBackupReminder()) setShowBackupReminder(false);
+    });
   }, [beforeBackupBlocked, isDataLoaded, isLocked]);
   const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder;
 

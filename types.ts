@@ -297,6 +297,8 @@ export interface OSTheme {
   chatInputStyle?: 'default' | 'rounded' | 'flat' | 'wechat' | 'ios' | 'telegram' | 'discord' | 'pixel';
   chatChromeStyle?: 'soft' | 'flat' | 'floating' | 'pixel';
   chatDefaultBubbleStyle?: string;
+  /** Wallpaper supplied by the active whitebox, underneath independent background selections. */
+  chatWhiteboxBackground?: { image: string; style: 'plain' | 'grid' | 'paper' | 'mesh'; css?: string } | null;
   chatBackground?: string;
   chatBackgroundStyle?: 'plain' | 'grid' | 'paper' | 'mesh';
   chatHeaderAlign?: 'left' | 'center';
@@ -3191,6 +3193,7 @@ export interface CharacterProfile {
   chatIndependentParts?: import('./utils/whiteboxParts').WhiteboxPart[];
   /** Explicitly followed components inside an otherwise isolated outfit. */
   chatFollowWhiteboxParts?: import('./utils/whiteboxParts').WhiteboxPart[];
+  chatWhiteboxBackground?: OSTheme['chatWhiteboxBackground'];
   chatBackground?: string;
   contextLimit?: number;
   /**
