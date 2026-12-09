@@ -4,6 +4,7 @@ import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
 import { normalizePlacement } from './callRolePlacement';
 import { resolveTtsProvider } from './ttsProvider';
+import { fishS3DirectionsActive, resolveFishModel } from './fishAudioTts';
 import { getSttProviderLabel, resolveSttProvider } from './speechToText';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
@@ -139,6 +140,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             }
             : '未配置',
         角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
+        ...(resolveTtsProvider(apiConfig) === 'fishaudio' ? { 鱼声: { 模型: resolveFishModel(null, apiConfig), S3表演指引: fishS3DirectionsActive(apiConfig) } } : {}),
         电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
         同行: {
             保持亮屏: apiConfig.companionKeepAwake !== false,
