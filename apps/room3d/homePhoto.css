@@ -19,15 +19,13 @@
 .photo-look-library{border-top:1px solid #ffffff20;margin-top:10px;padding-top:12px}.photo-look-library summary{font-size:12px;cursor:pointer}.photo-look-library summary span{float:right;color:#bcabc7;font-size:10px}.photo-look-library form{display:flex;gap:8px;margin:10px 0}.photo-look-library input{min-width:0;flex:1;border:1px solid #ffffff25;border-radius:10px;background:#30253e;color:#fff3ff;padding:9px;font-size:12px}.photo-look-library form button{flex:none}.photo-look-row{display:flex;align-items:center;gap:6px;margin:6px 0}.photo-look-row .photo-look-apply{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;gap:4px}.photo-look-apply strong{font-size:12px;overflow-wrap:anywhere}.photo-look-apply span{font-size:10px;opacity:.65;font-variant-numeric:tabular-nums}
 
 /* Keep the pose visible while browsing; choosing a pose leaves only its preview controls. */
-.home-photo-mode .photo-dock .photo-controls{background:rgba(30,23,41,.66);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);max-height:min(42svh,390px);display:flex;flex-direction:column;box-shadow:0 8px 30px #0002}
-.home-photo-mode .photo-controls .photo-settings{max-height:min(30svh,270px);min-height:0;overflow:auto}
+.home-photo-mode .photo-dock .photo-controls{background:rgba(30,23,41,.66);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);max-height:min(calc(var(--photo-height) * .42),390px);display:flex;flex-direction:column;box-shadow:0 8px 30px #0002}
+.home-photo-mode .photo-controls .photo-settings{max-height:min(calc(var(--photo-height) * .3),270px);min-height:0;overflow:auto}
 .photo-dock[data-preview=true] .photo-controls{padding:9px 12px;background:rgba(30,23,41,.5);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .photo-dock[data-preview=true] .photo-settings{padding:0;max-height:none}
 .photo-action-preview{display:flex;align-items:center;gap:7px}.photo-action-preview>div{flex:1;min-width:0;display:flex;gap:2px;flex-direction:column}.home-photo-mode .photo-action-preview strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.photo-action-preview span{font-size:10px;opacity:.7}.photo-action-preview button{min-height:40px;flex-shrink:0}.photo-action-preview button[aria-label]{font-size:22px;min-width:36px;padding:4px 8px}.photo-action-preview+.photo-action-browser[hidden]+.photo-slider{margin-top:4px}
-@media(min-width:800px){.home-photo-mode .photo-dock{left:auto;right:22px;width:340px;max-width:calc(100% - 44px);margin:0}.home-photo-mode .photo-dock .photo-controls{max-height:min(65svh,530px)}.home-photo-mode .photo-controls .photo-settings{max-height:min(48svh,420px)}}
-@media(max-height:520px){.home-photo-mode .photo-dock{left:auto;right:12px;width:300px;max-width:48vw}.home-photo-mode .photo-dock .photo-controls{max-height:calc(100svh - 155px)}.home-photo-mode .photo-controls .photo-settings{max-height:calc(100svh - 225px)}.photo-dock-tools{flex-wrap:wrap;gap:4px}.photo-dock-tools button{min-height:30px;padding:5px}.photo-dock[data-preview=true] .photo-settings{max-height:100px}}
 /* The photo has its own aspect; rotating the controls never rotates exported pixels. */
-.photo-shell{position:absolute;inset:0;z-index:100;overflow:hidden;background:#181020}
+.photo-shell{position:absolute;inset:0;max-height:var(--visual-viewport-height,100%);z-index:100;overflow:hidden;background:#181020}
 .photo-formats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .photo-formats button{text-align:left;transition:background .16s ease,color .16s ease}
 .photo-lettering{margin:12px 0;padding:10px 0;border-block:1px solid #ffffff20;font-size:12px}
@@ -40,17 +38,23 @@
 .photo-frame .photo-view{width:100%;height:100%;object-fit:fill}
 .photo-format-label{position:absolute;bottom:-22px;left:0;color:#c9bacd;font-size:9px;letter-spacing:1.5px;pointer-events:none}
 .photo-thirds{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent 33.2%,#fff6 33.2%,#fff6 33.4%,transparent 33.4%,transparent 66.5%,#fff6 66.5%,#fff6 66.7%,transparent 66.7%),linear-gradient(to bottom,transparent 33.2%,#fff6 33.2%,#fff6 33.4%,transparent 33.4%,transparent 66.5%,#fff6 66.5%,#fff6 66.7%,transparent 66.7%)}
+.home-photo-mode .photo-dock{bottom:var(--photo-dock-bottom)}
 .home-photo-mode[data-wide=true] .photo-dock{left:auto;right:18px;width:340px;max-width:calc(100% - 44px);margin:0}
 .home-photo-mode[data-wide=true] .photo-dock .photo-controls{max-height:calc(var(--photo-height) - 200px)}
 .home-photo-mode[data-wide=true] .photo-controls .photo-settings{max-height:calc(var(--photo-height) - 280px)}
 .home-photo-mode[data-short=true] header{padding:8px 12px}
 .home-photo-mode[data-short=true] header small{display:none}
-.home-photo-mode[data-short=true] .photo-dock{right:12px;bottom:76px;width:280px}
-.home-photo-mode[data-short=true] .photo-dock .photo-controls{max-height:calc(var(--photo-height) - 150px);padding:8px 12px}
-.home-photo-mode[data-short=true] .photo-controls .photo-settings{max-height:calc(var(--photo-height) - 220px)}
+.home-photo-mode[data-short=true][data-wide=true] header,.home-photo-mode[data-short=true][data-wide=true] footer{right:304px}
+.home-photo-mode[data-short=true][data-wide=true] .photo-dock{right:12px;bottom:12px;width:280px}
+.home-photo-mode[data-short=true] .photo-dock .photo-controls{padding:8px 12px}
+.home-photo-mode[data-short=true][data-wide=true] .photo-controls{max-height:calc(var(--photo-height) - 74px)}
+.home-photo-mode[data-short=true][data-wide=true] .photo-settings{max-height:none}
+.home-photo-mode[data-short=true][data-wide=false] .photo-controls{max-height:clamp(106px,calc(var(--photo-height) * .42 - 40px),180px)}
+.home-photo-mode[data-short=true][data-wide=false] .photo-settings{max-height:none}
+.home-photo-mode[data-short=true][data-wide=false] nav{padding-bottom:4px}
+.home-photo-mode[data-short=true][data-wide=false] nav button{min-height:32px;padding:5px;white-space:nowrap}
 .home-photo-mode[data-short=true] .photo-dock-tools{gap:4px;flex-wrap:wrap}
 .home-photo-mode[data-short=true] .photo-dock-tools button{padding:5px;min-height:32px}
 .home-photo-mode[data-short=true] footer{bottom:10px}
 .home-photo-mode[data-short=true] .photo-shutter{width:46px;height:46px}
 .home-photo-mode[data-sideways=true] header{top:0;padding-left:max(12px,env(safe-area-inset-top,0px));padding-right:max(12px,env(safe-area-inset-bottom,0px))}
-.home-photo-mode[data-short=true] .photo-dock .photo-controls{max-height:calc(var(--photo-height) - 220px)}.home-photo-mode[data-short=true] .photo-controls .photo-settings{max-height:calc(var(--photo-height) - 280px)}
