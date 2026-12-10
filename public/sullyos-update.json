@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30535,
-  "versionName": "3.5.35",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.35/SullyOS-Android-v3.5.35.apk",
-  "sha256": "051bb7987ee5873c46f93c9daa622177fcbf127184c2e9c53d2dfcfcc86da707",
-  "sizeBytes": 116203433,
-  "publishedAt": "2026-12-06T13:38:18Z",
+  "versionCode": 30536,
+  "versionName": "3.5.36",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.36/SullyOS-Android-v3.5.36.apk",
+  "sha256": "9da315ff5d9eebcc002b8c7638eefe0098cc54cffd0588f2d05993fd3fc73064",
+  "sizeBytes": 115810964,
+  "publishedAt": "2026-12-10T13:34:26Z",
   "releaseNotes": [
-    "两个通道都修复了手机上 API 预设分组难以点选、旧版 WebView 导出备份失败，以及哔哔帖下接话时看不到用户原帖配图的问题。",
-    "金丝雀的存钱罐新增团子咖啡厅，可以搭配蛋糕和饮品、上架并招待客人。店铺数据随备份恢复。",
-    "金丝雀支持制作和安装自定义 App，可在应用管理中下载开发文档；设置新增使用情况统计。",
-    "金丝雀新增可选的决策模型，用于自习室同义答案判断、智能语境和记忆关联，各用途可单独开关。"
+    "聊天相册一次最多可选 10 张图，可以逐张选择原图。语音输入会先确认麦克风已经收到声音。",
+    "导出备份时可选择是否包含 API 密钥。修复备份恢复时旧角色情绪 API 配置覆盖新数据的问题。",
+    "鱼声支持 S3 Pro 和表演指引。见面陪伴可只显示头像，修复咖啡馆部分旧团子头像。",
+    "团子咖啡厅、自定义 App 和决策模型现已进入正式版。"
   ]
 }
