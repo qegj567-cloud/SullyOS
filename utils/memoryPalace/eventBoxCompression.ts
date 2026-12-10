@@ -31,6 +31,15 @@ import { safeFetchJson, extractContent, extractJson } from '../safeApi';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
 import { buildSARMemoryBoundaryInstruction } from '../messageFormat';
 import { hasSummaryReasoningLeak } from '../summaryReasoning';
+import {
+    computeBoxArchivedDateRange,
+    computeNodesDateRange,
+    effectiveNodeEventTime,
+    isSameDateRange,
+    isValidMemoryDateRange,
+    mergeDateRanges,
+    normalizeMemoryDateRange,
+} from './memoryDate';
 export { hasSummaryReasoningLeak } from '../summaryReasoning';
 
 const VALID_ROOMS: MemoryRoom[] = [
@@ -156,8 +165,19 @@ async function callCompressionLLM(
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     };
 
+    const formatNodePromptDate = (node: MemoryNode): string => {
+        if (node.summaryDateRange === null) return '日期不详';
+        if (isValidMemoryDateRange(node.summaryDateRange)) {
+            const range = normalizeMemoryDateRange(node.summaryDateRange);
+            const s = formatDate(range.start);
+            const e = formatDate(range.end);
+            return s === e ? s : `${s}～${e}`;
+        }
+        return formatDate(node.createdAt);
+    };
+
     const livesText = liveNodes
-        .map(n => `[${formatDate(n.createdAt)}｜重要性${n.importance}｜${n.mood}] ${n.content}`)
+        .map(n => `[${formatNodePromptDate(n)}｜重要性${n.importance}｜${n.mood}] ${n.content}`)
         .join('\n\n');
 
     const oldSummaryBlock = oldSummaryContent
@@ -341,7 +361,7 @@ async function compressEventBox(
         if (n && !n.archived) liveNodes.push(n);
     }
     if (liveNodes.length === 0) return false;
-    liveNodes.sort((a, b) => a.createdAt - b.createdAt);
+    liveNodes.sort((a, b) => effectiveNodeEventTime(a) - effectiveNodeEventTime(b));
 
     // 2. 加载旧 summary 内容（如有）
     let oldSummaryContent: string | null = null;
@@ -361,10 +381,30 @@ async function compressEventBox(
 
     // 4. 创建或更新 summary 节点
     const now = Date.now();
+    const liveIds = box.liveMemoryIds.slice();
+    const liveRange = computeNodesDateRange(liveNodes);
+    const archivedNodeList = await Promise.all(box.archivedMemoryIds.map(id => MemoryNodeDB.getById(id)));
+    const archivedNodeMap = new Map<string, MemoryNode>();
+    for (const node of archivedNodeList) {
+        if (node) archivedNodeMap.set(node.id, node);
+    }
+    const postArchiveMap = new Map(archivedNodeMap);
+    for (const node of liveNodes) postArchiveMap.set(node.id, node);
+    const nextArchivedIds = [...new Set([...box.archivedMemoryIds, ...liveIds])];
+    const dynamicAfterRange = computeBoxArchivedDateRange(
+        { ...box, archivedMemoryIds: nextArchivedIds },
+        id => postArchiveMap.get(id),
+    );
     let summaryNode: MemoryNode;
     if (box.summaryNodeId) {
         const existing = await MemoryNodeDB.getById(box.summaryNodeId);
         if (existing) {
+            const oldRange = existing.summaryDateRange === null
+                ? null
+                : isValidMemoryDateRange(existing.summaryDateRange)
+                    ? normalizeMemoryDateRange(existing.summaryDateRange)
+                    : computeBoxArchivedDateRange(box, id => archivedNodeMap.get(id));
+            const combinedRange = mergeDateRanges(oldRange, liveRange);
             existing.content = result.content;
             existing.room = result.room;
             existing.importance = result.importance;
@@ -376,14 +416,26 @@ async function compressEventBox(
             existing.isBoxSummary = true;
             existing.archived = false;
             existing.origin = 'system';
+            // 归档成员完整且与合并区间一致时保持动态推导（方便后续改日期自动同步），否则显式固化。
+            if (combinedRange && isSameDateRange(combinedRange, dynamicAfterRange)) {
+                delete existing.summaryDateRange;
+            } else {
+                existing.summaryDateRange = combinedRange;
+            }
             summaryNode = existing;
         } else {
             // summaryNodeId 指向的节点丢失，新建
             summaryNode = createSummaryNode(box, result, now);
+            if (!liveRange || !isSameDateRange(liveRange, dynamicAfterRange)) {
+                summaryNode.summaryDateRange = liveRange;
+            }
             box.summaryNodeId = summaryNode.id;
         }
     } else {
         summaryNode = createSummaryNode(box, result, now);
+        if (!liveRange || !isSameDateRange(liveRange, dynamicAfterRange)) {
+            summaryNode.summaryDateRange = liveRange;
+        }
         box.summaryNodeId = summaryNode.id;
     }
     // 先生成向量再保存新摘要；限流/失败时保留旧摘要和全部活节点。
@@ -392,7 +444,6 @@ async function compressEventBox(
     if (vectorized.stored !== 1) throw new Error('摘要向量化未完成，事件盒仍保留原始记忆');
 
     // 6. 标记活节点 archived（本地）
-    const liveIds = box.liveMemoryIds.slice();
     for (const id of liveIds) {
         const n = await MemoryNodeDB.getById(id);
         if (n && !n.archived) {
@@ -516,7 +567,7 @@ async function regenerateEventBoxSummaryUnlocked(
             && node.id !== box.summaryNodeId
             && !node.isBoxSummary,
         ))
-        .sort((a, b) => a.createdAt - b.createdAt);
+        .sort((a, b) => effectiveNodeEventTime(a) - effectiveNodeEventTime(b));
     if (sourceNodes.length === 0) throw new Error('盒内没有可用于重新整合的原始记忆');
 
     // 输出结构失败或出现典型推理泄漏时自动重试一次。两次都失败则保持旧总结不动。
@@ -543,6 +594,16 @@ async function regenerateEventBoxSummaryUnlocked(
     }
 
     const now = Date.now();
+    const sourceRange = computeNodesDateRange(sourceNodes);
+    const sourceIdSet = new Set(sourceNodes.map(node => node.id));
+    const hasDanglingArchived = box.archivedMemoryIds.some(
+        id => id !== box.summaryNodeId && !sourceIdSet.has(id),
+    );
+    const explicitRange = sourceRange === null
+        ? null
+        : hasDanglingArchived
+            ? sourceRange
+            : undefined;
     const existing = box.summaryNodeId
         ? await MemoryNodeDB.getById(box.summaryNodeId)
         : undefined;
@@ -560,8 +621,15 @@ async function regenerateEventBoxSummaryUnlocked(
             isBoxSummary: true,
             archived: false,
             origin: 'system',
+            summaryDateRange: explicitRange,
         }
-        : createSummaryNode(box, result, now);
+        : {
+            ...createSummaryNode(box, result, now),
+            ...(explicitRange !== undefined ? { summaryDateRange: explicitRange } : {}),
+        };
+    if (summaryNode.summaryDateRange === undefined) {
+        delete summaryNode.summaryDateRange;
+    }
 
     // Embedding 成功后，在同一事务写总结、向量、归档标记和成员列表。
     // 不预存 summaryNode，任何一步失败都保留原内容。
