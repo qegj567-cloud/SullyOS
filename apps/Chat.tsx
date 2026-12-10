@@ -164,6 +164,7 @@ import {
     installableToCharacterPatch,
     installableToChatTheme,
     installableToLauncherWidget,
+    installableToCustomAppPackage,
     installableToThemePatch,
     installableToWorldbooks,
     validateInstallableArtifact,
@@ -190,7 +191,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const { appearancePresets = [] } = useOS();
     const osAppearanceFonts = useMemo(() => appearancePresets.flatMap(preset => preset.theme.customFont?.startsWith('data:')
         ? [{ name: preset.name, source: preset.theme.customFont }] : []), [appearancePresets]);
-    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, updateApiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, worldbooks, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, syncEmotionApiToAllCharacters, theme: baseOsTheme, openDateWithChar } = useOS();
+    const { activeApp, characters, activeCharacterId: osActiveCharacterId, setActiveCharacterId, addCharacter, updateCharacter, updateUserProfile, apiConfig, updateApiConfig, apiPresets, availableModels, addApiPreset, closeApp, openApp, customThemes, addCustomTheme, removeCustomTheme, worldbooks, addWorldbook, updateTheme, saveAppearancePreset, addToast, showError, userProfile, lastMsgTimestamp, groups, characterGroups, clearUnread, unreadMessages, realtimeConfig, memoryPalaceConfig, updateMemoryPalaceConfig, remoteVectorConfig, theme: baseOsTheme, openDateWithChar, openAppManagerToInstall } = useOS();
     const wardrobeCharacter = characters.find(c=>c.id===osActiveCharacterId) || characters[0];
     const [trial,setTrial] = useState<(ChatDecorationTrial & {ownerId:string}) | null>(null);
     // 装扮试用能换一个角色预览聊天；那个角色的窗口被锁着时不给预览，否则锁被绕过、未读也会被清掉。
@@ -3670,12 +3671,20 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             return '整套界面已存入外观预设并启用';
         }
 
+        // 只是把包交给应用管理的安装页，装不装由用户在那边定；返回空串，协同那边就不提示「已完成」
+        if (artifact.kind === 'custom-app') {
+            openAppManagerToInstall(installableToCustomAppPackage(artifact));
+            return '';
+        }
+
         if (artifact.kind === 'character-card') {
             const created = await addCharacter();
             await updateCharacter(created.id, installableToCharacterPatch(artifact));
             return `角色「${String(artifact.payload.name || artifact.title)}」已创建`;
         }
 
+        // 新加的作品种类要在上面自己开分支，不能落进世界书安装
+        if (artifact.kind !== 'worldbook') throw new Error('这种作品暂时不能安装');
         const books = installableToWorldbooks(artifact).map((book, _idx, all) => ({
             ...book,
             ...(all[0]?.category ? resolveWorldbookCategoryMeta(worldbooks, all[0].category) : {}),
@@ -3690,7 +3699,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return target
             ? `世界书「${String(artifact.payload.category || artifact.title)}」的 ${books.length} 条内容已保存并挂载给 ${target.name}`
             : `世界书已保存到世界书库，共 ${books.length} 条`;
-    }, [addCharacter, addCustomTheme, addWorldbook, characters, osTheme, saveAppearancePreset, updateCharacter, updateTheme, worldbooks]);
+    }, [addCharacter, addCustomTheme, addWorldbook, characters, openAppManagerToInstall, osTheme, saveAppearancePreset, updateCharacter, updateTheme, worldbooks]);
 
     // hideBeforeMessageId 不在视觉层过滤：用户依旧能往上翻到旧消息，只是 LLM 拉不到。
     // 真正想从聊天记录里抹掉，应该走"删除"。
@@ -4691,14 +4700,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 apiPresets={apiPresets}
                 onAddApiPreset={addApiPreset}
                 onSaveEmotion={(config) => {
-                    // EmotionSettingsPanel 已通过 updateApiConfig({ emotionApi }) 写入全局并同步全角色快照；
-                    // 此处仅维护当前角色的 enabled 状态与旧字段内联镜像，避免抹去全局 emotionApi 的 presetId。
-                    updateCharacter(char.id, {
-                        emotionConfig: {
-                            enabled: config.enabled,
-                            ...(config.api && config.api.baseUrl ? { api: config.api } : {}),
-                        },
-                    });
+                    // 情绪 API 由 EmotionSettingsPanel 写进全局设置，角色这里只存自己的开关
+                    updateCharacter(char.id, { emotionConfig: { enabled: config.enabled } });
                 }}
                 onClearBuffs={() => {
                     updateCharacter(char.id, { activeBuffs: [], buffInjection: '' });

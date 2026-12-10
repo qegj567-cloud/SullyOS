@@ -3655,7 +3655,7 @@ export const ActiveMsgClient = {
         if (!credRow) throw new Error('主动消息 2.0 缺少可用的 API URL / Key / Model。');
         payload.credRefs = { chat: credRow.credId };
         // 到点与主生成并行的情绪评估（fire_pack.emotionEval）读这一行；判定与打包时同一个开关。
-        emotionRow = hasCloudEmotionEval(char) ? buildCharEmotionCredRow(char.id, char.emotionConfig?.api, apiConfig) : null;
+        emotionRow = hasCloudEmotionEval(char) ? buildCharEmotionCredRow(char.id, apiConfig.emotionApi, apiConfig) : null;
         if (emotionRow) payload.credRefs.emotion = emotionRow.credId;
       } else {
         payload.apiUrl = normalizeChatApiUrl(activeApi.baseUrl, activeApi.apiType);
@@ -4888,7 +4888,7 @@ export const ActiveMsgClient = {
     const credRow = buildCharChatCredRow(params.char, params.config, params.apiConfig)!;
     // 角色开着情绪评估时顺手补上 emotion 引用：任务排下之后才打开评估的，下次到点也能评估。
     const emotionRow = hasCloudEmotionEval(params.char)
-      ? buildCharEmotionCredRow(params.char.id, params.char.emotionConfig?.api, params.apiConfig)
+      ? buildCharEmotionCredRow(params.char.id, params.apiConfig.emotionApi, params.apiConfig)
       : null;
     // 引用任务不能写内联凭据；先确保主 API 行存在，再改 chat 引用。其它 purpose 原样保留。
     if (aiTaskUuids.some((uuid) => remoteByUuid.get(uuid)?.credRefs?.chat)) {

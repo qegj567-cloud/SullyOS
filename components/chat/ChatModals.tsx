@@ -172,7 +172,7 @@ interface ChatModalsProps {
     // Emotion (embedded under schedule modal, synced on/off with scheduleStyle)
     apiPresets?: ApiPreset[];
     onAddApiPreset?: (name: string, config: APIConfig) => void;
-    onSaveEmotion?: (config: NonNullable<CharacterProfile['emotionConfig']>) => void;
+    onSaveEmotion?: (config: { enabled: boolean }) => void;
     onClearBuffs?: () => void;
 }
 
@@ -423,7 +423,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 <div className="min-w-0 flex-1">
                                     <div className="text-xs font-bold text-slate-700">智能语境</div>
                                     <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                                        更准确地承接上下文、跟随交流节奏，并持续关注正在展开的事情。对所有私聊生效，本地完成，不增加 API 调用。
+                                        更准确地承接上下文、跟随交流节奏，并持续关注正在展开的事情。对所有私聊生效；配了决策模型时由它辅助判断，可在决策模型里关闭。
                                     </p>
                                     <p className={`mt-1.5 text-[10px] font-bold ${contextSuiteAllEnabled ? 'text-primary' : 'text-slate-500'}`}>
                                         {contextSuiteAllEnabled

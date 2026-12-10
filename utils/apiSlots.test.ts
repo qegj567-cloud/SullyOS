@@ -273,6 +273,16 @@ describe('apiSlots 预设引用、快照指纹与自动保存校验', () => {
     expect(spy).toHaveBeenCalledWith('提交API槽位', { 槽位: '测试推送', 方式: '绑定预设', 结果: '已生效' });
     spy.mockRestore();
   });
+  it('决策模型的保存与测试连接只报固定槽位、结果和分类', () => {
+    const spy = vi.spyOn(analyticsMod, 'trackEvent').mockImplementation(() => {});
+    trackApiSlotCommit({ slot: '决策模型', mode: '单独填写', result: '已生效' });
+    trackApiConnectionTest({ slot: '决策模型', ok: false, failureCategory: '鉴权失败' });
+    expect(spy.mock.calls).toEqual([
+      ['提交API槽位', { 槽位: '决策模型', 方式: '单独填写', 结果: '已生效' }],
+      ['测试API连接', { 槽位: '决策模型', 结果: '失败', 原因: '鉴权失败' }],
+    ]);
+    spy.mockRestore();
+  });
 
 });
 it('切回没有接口类型的旧预设时，恢复 OpenAI 协议并保持指纹绑定', () => {

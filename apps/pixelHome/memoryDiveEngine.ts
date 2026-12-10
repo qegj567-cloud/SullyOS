@@ -915,7 +915,7 @@ interface EmitDiveEmotionParams {
   diveBuffs: DiveBuffValues;
   /** 走过的房间，按顺序 */
   visitedRooms: MemoryRoom[];
-  /** 情绪 API（来自 emotionConfig.api，未配置时由调用方回退到主 apiConfig） */
+  /** 情绪 API（全局 apiConfig.emotionApi，未配置时由调用方回退到主 apiConfig） */
   api: APIConfig;
 }
 

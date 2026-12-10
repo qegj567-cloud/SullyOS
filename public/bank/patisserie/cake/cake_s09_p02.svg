@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<defs>
+<g id="shell">
+<path fill="#dfb895" d="M-43 -10C-44 -24 -22 -32 3 -29C18 -27 34 -21 49 -26C44 -3 26 15 3 19C-18 24 -43 15 -45 3Q-47 -5 -43 -10Z"/>
+<path fill="#c39174" d="M-44 -8C-31 -16 -10 -12 5 -13C24 -14 39 -19 47 -25C38 -12 21 -5 3 -4C-18 -3 -34 -10 -44 -8Z"/>
+</g></defs>
+<g transform="translate(163 383) rotate(4) scale(0.38 0.38)"><use href="#shell"/></g><g transform="translate(170 395) rotate(3) scale(0.40163118960624633 0.40163118960624633)"><use href="#shell"/></g><g transform="translate(189 405) rotate(2) scale(0.42114496766047316 0.42114496766047316)"><use href="#shell"/></g><g transform="translate(219 414) rotate(-1) scale(0.43663118960624636 0.43663118960624636)"><use href="#shell"/></g><g transform="translate(258 419) rotate(-4) scale(0.44657395614066075 0.44657395614066075)"><use href="#shell"/></g><g transform="translate(300 421) rotate(-8) scale(0.45 0.45)"><use href="#shell"/></g><g transform="translate(342 419) rotate(-12) scale(0.44657395614066075 0.44657395614066075)"><use href="#shell"/></g><g transform="translate(381 414) rotate(-15) scale(0.43663118960624636 0.43663118960624636)"><use href="#shell"/></g><g transform="translate(411 405) rotate(-18) scale(0.42114496766047316 0.42114496766047316)"><use href="#shell"/></g><g transform="translate(430 395) rotate(-19) scale(0.40163118960624633 0.40163118960624633)"><use href="#shell"/></g><g transform="translate(437 383) rotate(-20) scale(0.38 0.38)"><use href="#shell"/></g>
+</svg>

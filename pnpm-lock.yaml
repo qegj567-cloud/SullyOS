@@ -69,20 +69,20 @@ importers:
         specifier: 3.5.3
         version: 3.5.3(three@0.185.1)
       '@rei-standard/amsg-client':
-        specifier: 2.10.0
-        version: 2.10.0
+        specifier: 2.11.0
+        version: 2.11.0
       '@rei-standard/amsg-instant':
-        specifier: 0.12.0-next.1
-        version: 0.12.0-next.1
+        specifier: 0.12.0
+        version: 0.12.0
       '@rei-standard/amsg-shared':
-        specifier: 0.5.0-next.2
-        version: 0.5.0-next.2
+        specifier: 0.5.0
+        version: 0.5.0
       '@rei-standard/amsg-sw':
-        specifier: 2.4.0
-        version: 2.4.0
+        specifier: 2.5.0
+        version: 2.5.0
       '@rei-standard/blob-store':
-        specifier: 0.1.0
-        version: 0.1.0(react@18.3.1)
+        specifier: 0.1.1
+        version: 0.1.1(react@18.3.1)
       '@zip.js/zip.js':
         specifier: ^2.8.43
         version: 2.8.43
@@ -148,8 +148,11 @@ importers:
         specifier: ^6.0.0
         version: 6.2.1
       '@rei-standard/amsg-server':
-        specifier: 4.0.0-next.9
-        version: 4.0.0-next.9(@neondatabase/serverless@1.1.0)(pg@8.22.0)
+        specifier: 4.0.0
+        version: 4.0.0(@neondatabase/serverless@1.1.0)(pg@8.22.0)
+      '@remote-dom/core':
+        specifier: 1.12.1
+        version: 1.12.1
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6
@@ -806,16 +809,16 @@ packages:
   '@pixiv/types-vrmc-vrm-1.0@3.5.3':
     resolution: {integrity: sha512-3HsBZWKXU/CnY2J6uAVuYmM0NPt/e5jroQZH85WYK0EzYmebqTmWKF/fllguNliJQAovdhn8sIA8NbHZoQvbUA==}
 
-  '@rei-standard/amsg-client@2.10.0':
-    resolution: {integrity: sha512-ZCih6TltDFYMYTpo1JLZGqz6loHJSV7Mwi9Nz2YS6d2P7Ua63ZyQTJGayCgGQg61tzBrLGLuWGsCI5jlhUweYg==}
-    engines: {node: '>=20'}
-
-  '@rei-standard/amsg-instant@0.12.0-next.1':
-    resolution: {integrity: sha512-viqaiAX9YtWwM/x3z3xrupxWzIf2N55VjqBnkYxfxNM29szyKxSFpMmUK+YzfmR0+CmRxM8IzsYXwVoCwsUwPQ==}
+  '@rei-standard/amsg-client@2.11.0':
+    resolution: {integrity: sha512-OFi+L9gDxuvesWpFB6BZHZfo1ZUgCalzYogvDJ9e3nd56Ml939cou9I4CKDiM5cz6/85Yis7v0ABxnYXr8kCoQ==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-server@4.0.0-next.9':
-    resolution: {integrity: sha512-WzVOD8RLxCXCuw8cZ5zGHUS8CXWBJAdqiddIJDqs5sxi5gTV9GVwVwcqhVfPw/WY2jEpsaRPNKeezTcLis+hkg==}
+  '@rei-standard/amsg-instant@0.12.0':
+    resolution: {integrity: sha512-mp2uZSE7Tcp9iIrZQa0YtJUgu0G2sBB0CxbwEa1JsHZ9H5FYf2mQc/F3eSEqA3kECDzquH5zaBP1PMcXd1TzVQ==}
+    engines: {node: '>=20.3.0'}
+
+  '@rei-standard/amsg-server@4.0.0':
+    resolution: {integrity: sha512-Tgz2mf4stKUl9chanTgPXW7gOT1h+Fc57g63LT2MeGRsWpjsvLIu7mYaWymI8tPifZa86zdxr7Wrpdwxakq5Ww==}
     engines: {node: '>=20.3.0'}
     peerDependencies:
       '@neondatabase/serverless': '>=0.9.0'
@@ -826,30 +829,38 @@ packages:
       pg:
         optional: true
 
-  '@rei-standard/amsg-shared@0.4.0':
-    resolution: {integrity: sha512-dkACRBL4+j/6kYdo0ZLPi4a99+/xEk+SeGcbTLWySI/RKD+CRFbyk7Kd5xK2DHcM6RSH2pEKDMtGh0NnFLM58A==}
-    engines: {node: '>=20'}
-
-  '@rei-standard/amsg-shared@0.5.0-next.1':
-    resolution: {integrity: sha512-bFvpUJiLSHkVSw7QAHfHcmTsuZhMIt76egLEE0TPFpz4cWgFt5t7NJyf95SqGs5irbMiHufuDTRchHOADZEutg==}
+  '@rei-standard/amsg-shared@0.5.0':
+    resolution: {integrity: sha512-7iDIC5O3twgwXLf5ZgA0iiWDnBEKvF5jDqfCMSZIJnaWW0YnCJHX3yjvruW5kG9V1EqgMQykKaAzc9CQiQY2Og==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-shared@0.5.0-next.2':
-    resolution: {integrity: sha512-WDPcP7V7YEt0wtGZYN+qLUjbyaqczEnEAOKnfzpITg9xALWgATJ68DsEXa5ZxbilzN8yusClVPZmVoKRo5I0LA==}
+  '@rei-standard/amsg-sw@2.5.0':
+    resolution: {integrity: sha512-61qtb/+xcMKkpmR63KzU9kZos3Mi3N0XeEQFZnzQLLuvzRh0JvXtAVePtkR6VwcY1KaUUWuAKLqNRGeIDTc0Xw==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-sw@2.4.0':
-    resolution: {integrity: sha512-qOeUcEvrnihFj3bAYzXNwtqVyaJB8yAe6hd1Ni3FMlqIiTXSlVLp/N1JONQ4fUGOma8wk5LCk6rvQ9DnwzvmSg==}
-    engines: {node: '>=20'}
-
-  '@rei-standard/blob-store@0.1.0':
-    resolution: {integrity: sha512-+Dx2Vj9X0aKAAWqCzx+SXkb6UvCjx1PfmkVbcUH3cIGDuzfZgwxzKzkuWQ4W0fCcmK++ifFK4l0vR5lJ8e9elw==}
-    engines: {node: '>=20'}
+  '@rei-standard/blob-store@0.1.1':
+    resolution: {integrity: sha512-HjBPKSB1IB/4Lpl89s4YoeOmYZL0L9/nOu5zEDCqzIYkX4HOMV8r7KGamqrzh0elU/U6iFuojb2EsyXQoevG1w==}
+    engines: {node: '>=20.3.0'}
     peerDependencies:
       react: '>=17'
     peerDependenciesMeta:
       react:
         optional: true
+
+  '@remote-dom/core@1.12.1':
+    resolution: {integrity: sha512-gCQoxwVMFNIZfcm3RixYqmlSY08Yxn06zL3n+ZnrV139REswNmmNe/7VEjvT4ETZKw219YWZrO/1amI7dzgzNw==}
+    engines: {node: '>=14.0.0'}
+    peerDependencies:
+      '@preact/signals-core': ^1.3.0
+      preact: '*'
+    peerDependenciesMeta:
+      '@preact/signals-core':
+        optional: true
+      preact:
+        optional: true
+
+  '@remote-dom/polyfill@1.7.0':
+    resolution: {integrity: sha512-Ei18AW6IFLp+eOIshrOBO+ZO6ttnOHnG7U0gghz4MdOqoSFu1kDc3iVMFUK2+vfkrgUiBxK7WED+q4C728zQxw==}
+    engines: {node: '>=14.0.0'}
 
   '@rolldown/pluginutils@1.0.0-beta.27':
     resolution: {integrity: sha512-+d0F4MKMCbeVUJwG96uQ4SgAznZNSq93I3V+9NHA4OpvqG8mRCpGdKmK8l/dl02h2CCDHwW2FqilnTyDcAnqjA==}
@@ -1570,6 +1581,9 @@ packages:
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
+
+  htm@3.1.1:
+    resolution: {integrity: sha512-983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==}
 
   html-encoding-sniffer@6.0.0:
     resolution: {integrity: sha512-CV9TW3Y3f8/wT0BRFc1/KAVQ3TUHiXmaAb6VW9vtiMFf7SLoMd1PdAc4W3KFOFETBJUb90KatHqlsZMWV+R9Gg==}
@@ -3263,18 +3277,18 @@ snapshots:
 
   '@pixiv/types-vrmc-vrm-1.0@3.5.3': {}
 
-  '@rei-standard/amsg-client@2.10.0':
+  '@rei-standard/amsg-client@2.11.0':
     dependencies:
-      '@rei-standard/amsg-shared': 0.4.0
+      '@rei-standard/amsg-shared': 0.5.0
 
-  '@rei-standard/amsg-instant@0.12.0-next.1':
+  '@rei-standard/amsg-instant@0.12.0':
     dependencies:
-      '@rei-standard/amsg-shared': 0.5.0-next.1
+      '@rei-standard/amsg-shared': 0.5.0
 
-  '@rei-standard/amsg-server@4.0.0-next.9(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
+  '@rei-standard/amsg-server@4.0.0(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
     dependencies:
       '@netlify/blobs': 10.7.13
-      '@rei-standard/amsg-shared': 0.5.0-next.2
+      '@rei-standard/amsg-shared': 0.5.0
       web-push: 3.6.7
     optionalDependencies:
       '@neondatabase/serverless': 1.1.0
@@ -3282,19 +3296,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@rei-standard/amsg-shared@0.4.0': {}
+  '@rei-standard/amsg-shared@0.5.0': {}
 
-  '@rei-standard/amsg-shared@0.5.0-next.1': {}
-
-  '@rei-standard/amsg-shared@0.5.0-next.2': {}
-
-  '@rei-standard/amsg-sw@2.4.0':
+  '@rei-standard/amsg-sw@2.5.0':
     dependencies:
-      '@rei-standard/amsg-shared': 0.4.0
+      '@rei-standard/amsg-shared': 0.5.0
 
-  '@rei-standard/blob-store@0.1.0(react@18.3.1)':
+  '@rei-standard/blob-store@0.1.1(react@18.3.1)':
     optionalDependencies:
       react: 18.3.1
+
+  '@remote-dom/core@1.12.1':
+    dependencies:
+      '@remote-dom/polyfill': 1.7.0
+      htm: 3.1.1
+
+  '@remote-dom/polyfill@1.7.0': {}
 
   '@rolldown/pluginutils@1.0.0-beta.27': {}
 
@@ -3974,6 +3991,8 @@ snapshots:
   hasown@2.0.4:
     dependencies:
       function-bind: 1.1.2
+
+  htm@3.1.1: {}
 
   html-encoding-sniffer@6.0.0:
     dependencies:

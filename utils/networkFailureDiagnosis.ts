@@ -614,10 +614,34 @@ const RELAY_ERROR_DESCRIPTIONS: Record<string, string> = {
 };
 
 /**
+ * 主动消息 2.0 里属于正常流程的非 2xx 回复，读到响应正文后据此跳过、不写日志：
+ * - 即时对话 `409 CHAT_BLOBS_MISSING`：每发一张云端没见过的图都会先收到它，前端补传后重发
+ *   （见 docs/amsg2-chat-blobs.md）。补传后仍缺由业务代码单独抛错，不靠这条日志。
+ * - 任务更新 `404 TASK_NOT_FOUND`：任务已发完被删，业务代码本就按「不用动」处理。
+ */
+export const isExpectedAmsgHttpReply = (input: {
+    status: number;
+    identity: NetworkRequestIdentity;
+    responseText: string;
+}): boolean => {
+    const { status, identity } = input;
+    if (identity.category !== 'amsg2' || !identity.operation) return false;
+    let code: unknown;
+    try {
+        code = JSON.parse(input.responseText)?.error?.code;
+    } catch {
+        return false;
+    }
+    if (status === 409 && code === 'CHAT_BLOBS_MISSING') return identity.operation.endsWith('(/instant-chat)');
+    if (status === 404 && code === 'TASK_NOT_FOUND') return identity.operation.endsWith('(/update-message)');
+    return false;
+};
+
+/**
  * 判断哪些非 2xx HTTP 响应应当写进 `systemLogs`：
  * - 对话模型、Embedding、Rerank、Supabase 向量库：任何非 2xx 都是明确故障；
  * - 主动消息 2.0（直连 Worker、经大陆中转、或 `/cf-api` 部署代理）：除旧版 Worker 探测可选能力路由返回 404 外，其余 4xx/5xx 一律入库；
- * - 语音 TTS/STT、音乐、写歌 Replicate、装扮服务、MCP、云备份、微博、小红书、彼方、网页抓取：
+ * - 语音 TTS/STT、音乐、写歌 Replicate、装扮服务、MCP、云备份、微博、小红书、彼方、网页抓取、决策模型：
  *   排除正常控制流探测（WebDAV PROPFIND 404 探目录、GitHub 404 探 Release、同源 MiniMax 404 回退、MCP 405/GET 404 协议协商）后全部入库，
  *   其中后台旁路接口由 `isSilentHttpStatusError` 标记为 `silent: true`（收入日志池供回看与复制，不主动闪顶部红条打扰聊天）。
  */
@@ -670,6 +694,7 @@ export const shouldLogHttpStatusError = (input: {
         || category === 'bifang'
         || category === 'webpage'
         || category === 'realtime'
+        || category === 'decision'
     ) {
         return true;
     }
@@ -683,7 +708,7 @@ export const shouldLogHttpStatusError = (input: {
 
 /**
  * 判断入库的非 2xx HTTP 日志是否只静默记录、不主动亮起状态栏顶部的红色「查看报错」胶囊：
- * 后台天气/热榜/节假日、微博/小红书/彼方旁路同步，或不在音乐界面时的后台歌单缓存失败不打断当前对话，
+ * 后台天气/热榜/节假日、微博/小红书/彼方旁路同步、决策模型，或不在音乐界面时的后台歌单缓存失败不打断当前对话，
  * 但用户打开「报错自检」或设置底部的错误记录复制时仍完整可见。
  */
 export const isSilentHttpStatusError = (input: {
@@ -696,6 +721,8 @@ export const isSilentHttpStatusError = (input: {
     if (category === 'realtime' || category === 'weibo' || category === 'xhs' || category === 'bifang' || category === 'webpage') {
         return !input.explicitMeta?.appName;
     }
+    // 决策模型失败时调用方已照原规则判断，只留记录供回看，不亮红条。
+    if (category === 'decision') return true;
     if (category === 'amsg2') {
         if (operation && /\/instant-chat\b/.test(operation)) return false;
         if (input.explicitMeta?.appName || input.ambientMeta?.appName === '设置') return false;

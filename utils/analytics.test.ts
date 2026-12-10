@@ -1357,3 +1357,23 @@ describe('首次告知弹窗', () => {
         expect(canMigrateLocalKey(NOTICE_KEY)).toBe(false);
     });
 });
+
+it('咖啡馆新增动作仅有固定事件名', () => {
+    const source = ['apps/BankApp.tsx','components/bank/BankGameMenu.tsx','components/bank/BankPatisserieStudio.tsx'].map(p=>readFileSync(path.resolve(__dirname,'..',p),'utf8')).join(' ');
+    for (const event of ['切换存钱罐海报皮肤','投喂团子店员','手动存入心愿进度','点亮甜品名品邮票','拍板团子值班手记','手动刷新店铺情报志']) {
+        expect(source).toMatch(new RegExp("(?:trackEvent|onEvent|onTrackEvent(?:\\?\\.)?)\\(\\s*['\"]"+event+"['\"]\\s*\\)"));
+    }
+});
+
+it('存钱罐的开店和小票结局只报告固定原因', () => {
+    const bank = readFileSync(path.resolve(__dirname, '../apps/BankApp.tsx'), 'utf8');
+    for (const [event,values] of [
+        ['存钱罐开店结果', ['就绪','读写失败']],
+        ['存钱罐小票结果', ['已出小票','流水保存失败','店务保存失败']],
+    ] as const) {
+        const calls = bank.split("trackEvent('" + event + "',").slice(1).map(t=>t.split(');')[0]);
+        expect(calls.length).toBe(2);
+        for (const call of calls) expect(call.replace(/'[^']*'/g,'').replace(/结果|recorded/g,'')).toMatch(/^[{}?:,\s]*$/);
+        expect(calls.flatMap(call=>[...call.matchAll(/'([^']*)'/g)].map(m=>m[1])).sort()).toEqual([...values].sort());
+    }
+});

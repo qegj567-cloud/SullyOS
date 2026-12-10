@@ -113,8 +113,9 @@ it('keeps the saved Message topic and omits unreleased apps from selectable and 
         expect(isAvailableHelpScope(scope)).toBe(false);
         const reading = lookup.prepare([{ role: 'user', content: topic + '在哪开？' }], scope);
         expect(reading.prompt).toContain('当前咨询：自动找入口');
-        expect(reading.prompt).not.toMatch(/手账|QQ\s*桥|模拟浏览器|NapCat|Brave 真实搜索/i);
-        expect(reading.lookup(allIds.slice(-2)).prompt).not.toContain(topic);
+        // 存钱罐排版按钮「手账斜贴」是已上线的界面名，不算泄露未上线的手账 App
+        expect(reading.prompt).not.toMatch(/手账(?!斜贴)|QQ\s*桥|模拟浏览器|NapCat|Brave 真实搜索/i);
+        expect(reading.lookup(allIds.slice(-2)).prompt).not.toMatch(topic === '手账' ? /手账(?!斜贴)/ : new RegExp(topic));
     }
 });
 
@@ -177,6 +178,7 @@ it.each([
     ['群聊手动整理话题盒要点哪个按钮', '群聊', '立即整理当前可归档内容'],
     ['怎么把世界书挂到角色身上', '世界书', '扩展设定 (Worldbooks)'],
     ['换设备怎么用 WebDAV 恢复个人备份', '设置', '先测试连接'],
+    ['存储用量去哪看了，想知道哪个 App 占空间', '设置', '同一页下半的「存储用量」'],
     ['我设置了三个不同好感度的选项，到底谁来选', '攻略本', '角色根据性格选择一项'],
     ['城市里点了吃瓜围观会浪费一个回合吗', '都市人生', '围观会推进一轮'],
     ['七道默契题做完还能重看答卷吗', '特别时光', '结果页可回顾答卷'],

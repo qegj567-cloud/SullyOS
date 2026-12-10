@@ -15,12 +15,16 @@ const checkMemoryLimit = (size: number) => {
 interface VectorZip extends Required<Pick<ZipFileWriter, 'fileBlob'>> {
     writeStoredStream?(name: string, produce: (sink: WritableStreamDefaultWriter<Uint8Array>) => Promise<void>): Promise<void>;
     flush?(): Promise<void>;
+    /** 写原生文件的备份（iOS 自动备份）：不建 OPFS 临时文件，iOS 上每写一次都会在 tmp 留一份同样大的文件。 */
+    noTempFiles?: boolean;
 }
 
 /** One read transaction. Stream raw bytes straight into the v3 ZIP, spooling only the index. */
 export async function streamBackupVectors(zip: VectorZip, signal?: AbortSignal, scan: RowScan = DB.streamRawStoreData,
     onProgress?: (rows: number) => void) {
-    const disk = !!zip.writeStoredStream && await isBackupTempFileSupported();
+    // 向量字节能直接流进压缩包时就流；索引另存一份，能用 OPFS 就落临时文件，不能用就攒在内存（只有索引，每条约两百字节）。
+    const streamBinary = !!zip.writeStoredStream && (!!zip.noTempFiles || await isBackupTempFileSupported());
+    const disk = streamBinary && !zip.noTempFiles;
     const blocks: Blob[] = [], indexBlocks: Blob[] = [];
     let indexTemp: BackupTempFile | undefined;
     let indexSink: WritableStreamDefaultWriter<BufferSource | Blob> | undefined;
@@ -34,7 +38,7 @@ export async function streamBackupVectors(zip: VectorZip, signal?: AbortSignal, 
         indexSize += block.size;
         if (indexSink) await indexSink.write(block);
         else {
-            checkMemoryLimit(indexSize + byteLength);
+            checkMemoryLimit(indexSize + (streamBinary ? 0 : byteLength));
             indexBlocks.push(block);
         }
     };
@@ -80,14 +84,20 @@ export async function streamBackupVectors(zip: VectorZip, signal?: AbortSignal, 
         await flush(buffer && used ? [buffer.subarray(0, used)] : []);
     }
     try {
-        if (disk) {
-            indexTemp = await createBackupTempFile('export');
-            indexSink = (await indexTemp.openWritable()).getWriter();
+        if (streamBinary) {
+            if (disk) {
+                indexTemp = await createBackupTempFile('export');
+                indexSink = (await indexTemp.openWritable()).getWriter();
+            }
             await zip.writeStoredStream!(VECTOR_BIN_FILE, produce);
-            await indexSink.close();
-            const index = await indexTemp.getFile();
-            if (index.size !== indexSize) throw new Error('向量索引临时文件写入不完整');
-            zip.fileBlob(VECTOR_INDEX_FILE, index);
+            if (indexSink) {
+                await indexSink.close();
+                const index = await indexTemp!.getFile();
+                if (index.size !== indexSize) throw new Error('向量索引临时文件写入不完整');
+                zip.fileBlob(VECTOR_INDEX_FILE, index);
+            } else {
+                zip.fileBlob(VECTOR_INDEX_FILE, new Blob(indexBlocks));
+            }
             await zip.flush!();
         } else {
             await produce();

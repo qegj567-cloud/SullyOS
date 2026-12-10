@@ -1,6 +1,7 @@
 import type {APIConfig,CharacterProfile} from '../types';
 import {DB} from './db';
 import {safeResponseJson} from './safeApi';
+import {resolveAuxiliaryApi} from './apiSlots';
 import {emotionMaterial,homeEmotionEnabled,parseHomeEmotion,structuredHomeEmotion,type TimedHomeEmotion} from './homeEmotion';
 export async function loadHomeEmotion(char:CharacterProfile,api:APIConfig|undefined,signal:AbortSignal,localOnly=false):Promise<TimedHomeEmotion|undefined>{
  if(!homeEmotionEnabled(char))return;
@@ -9,7 +10,7 @@ export async function loadHomeEmotion(char:CharacterProfile,api:APIConfig|undefi
  const fingerprint=emotionMaterial(char),key='home-emotion-v1:'+char.id,cache=await DB.getAssetRaw(key);
  if(cache?.fingerprint===fingerprint){const value=parseHomeEmotion(cache.value);return value&&Number.isFinite(cache.at)?{value,at:cache.at}:undefined;}
  if(localOnly)return;
- const config=char.emotionConfig?.api?.baseUrl&&char.emotionConfig.api.model?char.emotionConfig.api:api;
+ const config=api&&resolveAuxiliaryApi(api.emotionApi,api);
  if(!config?.baseUrl||!config.model||signal.aborted)return;
  const response=await fetch(config.baseUrl.replace(/\/+$/,'')+'/chat/completions',{
  method:'POST',signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(config.apiKey||'sk-none')},

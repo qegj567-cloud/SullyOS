@@ -66,12 +66,14 @@ describe('current-chat collaboration file cabinet', () => {
       installable('月光气泡', 'asset-20', 'bubble-theme'),
       installable('Noir 角色卡', 'asset-21', 'character-card'),
       file('项目说明.pdf', 'asset-22'),
+      installable('小账本', 'asset-23', 'custom-app'),
     ];
-    expect(files.map(collaborationLibraryGroupOf)).toEqual(['beautification', 'character', 'document']);
+    expect(files.map(collaborationLibraryGroupOf)).toEqual(['beautification', 'character', 'document', 'app']);
     const block = buildCollaborationFileCabinetBlock(files, [], '条条');
     expect(block).toContain('【美化作品】\n- 《月光气泡》');
     expect(block).toContain('【角色与世界观】\n- 《Noir 角色卡》');
     expect(block).toContain('【文档与资料】\n- 《项目说明.pdf》');
+    expect(block).toContain('【App】\n- 《小账本》');
   });
 
   it('injects titles only and expands exact content for the current title mention or next turn after delivery', () => {

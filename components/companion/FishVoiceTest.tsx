@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { APIConfig, CharacterProfile } from '../../types';
 import { canSynthesizeSpeech } from '../../utils/ttsRouter';
-import { normalizeFishReferenceId } from '../../utils/fishAudioTts';
+import { normalizeFishReferenceId, resolveFishModel } from '../../utils/fishAudioTts';
 import { testCompanionVoice } from '../../utils/companion/apiTests';
 import { CompanionApiTest, type BeginCompanionTest } from './CompanionApiTest';
 
@@ -14,7 +14,7 @@ export function FishVoiceTest({ api, characters, begin = () => {} }: {
     ?? characters.find(item => item.voiceProfile?.fishReferenceId) ?? characters[0];
   const fishApi: APIConfig = { ...api, ttsProvider: 'fishaudio' };
   const reference = normalizeFishReferenceId(char?.voiceProfile?.fishReferenceId);
-  const model = char?.voiceProfile?.fishModel?.trim() || api.fishAudioModel?.trim() || 's2.1-pro';
+  const model = resolveFishModel(char, api);
   return <div className="companion-fish-test">
     {characters.length > 1 && <label>试听角色<select aria-label="鱼声试听角色" value={char?.id || ''} onChange={event => setSelectedId(event.target.value)}>
       {characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}

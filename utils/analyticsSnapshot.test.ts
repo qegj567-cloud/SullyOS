@@ -15,6 +15,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 // 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
 const ios = vi.hoisted(() => ({ on: false }));
 vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+// 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
+const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown> }>, loaded: false } }));
+vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));
 it('陪伴快照只报固定选项，场景正文与私人预设名称不会外发', () => {
     const char = { id: 'c', dateActionChoicesEnabled: true, dateEntryBackground: 'https://PRIVATE_ENTRY', dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
         dateExtraPresets: [{ id: 'PRIVATE_ID', name: 'PRIVATE_NAME', content: 'PRIVATE_TEXT', experience: { extra: 'PRIVATE_PACKAGE' } }],
@@ -34,6 +37,8 @@ import {
     collectAppearance,
     collectCharSettings,
     collectFeatureFlags,
+    collectFeatureFlagsAsync,
+    decisionModelUses,
     collectSARFeatureFlags,
     triState,
     type FeatureSources,
@@ -45,6 +50,7 @@ import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
+import { DB } from './db';
 
 /**
  * 毒药串：每一条都放进某个用户可填字段里。它们只要出现在上报里就是泄漏。
@@ -147,7 +153,8 @@ function poisonedSources(overrides: Partial<FeatureSources> = {}): FeatureSource
             baseUrl: POISON.url,
             apiKey: POISON.key,
             ttsProvider: 'minimax',
-        } as APIConfig,
+            decisionApi: { format: POISON.myName, apiKey: POISON.key, baseUrl: POISON.url, model: POISON.token },
+        } as unknown as APIConfig,
         apiPresetCount: 2,
         vrIndependentApi: true,
         characters: [],
@@ -159,6 +166,7 @@ function poisonedSources(overrides: Partial<FeatureSources> = {}): FeatureSource
             cloudGen: { schedule: { enabled: true, notify: POISON.myName as unknown as boolean } },
         },
         collaborationUsage: { sessions: 2, messages: 9, assets: 1 },
+        customAppCount: 3,
         ...overrides,
     };
 }
@@ -216,6 +224,22 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expectNoLeak(flags);
         localStorage.setItem(USER_LOCATION_STORAGE_KEY, JSON.stringify({ ...location, enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).真实定位).toBe('关');
+    });
+    it('决策模型只报配没配和用途组合，不带格式、Key、地址或模型', () => {
+        const flags = collectFeatureFlags(poisonedSources());
+        // 毒药配置没有 uses 字段，三个用途按默认全开。
+        expect(flags.决策模型).toBe('自习室+语境+关联');
+        expectNoLeak(flags);
+        const empty = poisonedSources();
+        empty.apiConfig = { ...empty.apiConfig, decisionApi: { format: 'gemini', apiKey: '  ', baseUrl: '', model: '' } };
+        expect(collectFeatureFlags(empty).决策模型).toBe('没配');
+    });
+
+    it('决策模型这一格：8 种用途组合各有一个写死的值', () => {
+        const values = [true, false].flatMap(study => [true, false].flatMap(smartContext => [true, false].map(memoryLinks =>
+            decisionModelUses({ format: 'gemini', apiKey: POISON.key, baseUrl: POISON.url, model: POISON.token, uses: { study, smartContext, memoryLinks } }))));
+        expect(values).toEqual(['自习室+语境+关联', '自习室+语境', '自习室+关联', '自习室', '语境+关联', '语境', '关联', '全关']);
+        expect(decisionModelUses(undefined)).toBe('没配');
     });
     it('云端执行破坏性 MCP 工具只报开/关，默认关', () => {
         localStorage.removeItem('aetheros.mcp.allowCloudDestructive');
@@ -292,6 +316,19 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(flags.同行暂离继续).toBe('开');
         expect(flags.同行独立接话线路).toBe('关');
         expect(flags.同行插话打断).toBe('开');
+    });
+
+    it('鱼声 S3 表演指引只报四个档位，模型名不出去', () => {
+        const fish = (extra: Partial<APIConfig>) => collectFeatureFlags(poisonedSources({
+            apiConfig: { baseUrl: '', apiKey: '', ttsProvider: 'fishaudio', fishAudioApiKey: POISON.key, ...extra } as APIConfig,
+        }));
+        expect(fish({ fishAudioModel: 's3-pro' }).鱼声S3表演指引).toBe('开');
+        expect(fish({ fishAudioModel: 's3-pro-free', fishS3Directions: false }).鱼声S3表演指引).toBe('关');
+        expect(fish({ fishAudioModel: 's2.1-pro' }).鱼声S3表演指引).toBe('非S3');
+        const poisoned = fish({ fishAudioModel: POISON.myName });
+        expect(poisoned.鱼声S3表演指引).toBe('非S3');
+        expectNoLeak(poisoned);
+        expect(collectFeatureFlags(poisonedSources()).鱼声S3表演指引).toBe('没用鱼声');
     });
 
     it('ElevenLabs 是受支持的语音服务商枚举', () => {
@@ -800,7 +837,16 @@ describe('快照事件的属性宽度', () => {
 
     it('当前功能启用', () => {
         // 加 Spark 帖子保留（两个设置压成一格）时腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），总数不变。
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(43);
+        // 加「决策模型」配没配时没找到能腾掉的格子，先加宽一格。
+        // 自定义 App 数和关了调模型逐次询问的自定义 App 数占两格，按安装列表已加载的最宽情形数。
+        // iOS 包少自定义 App 那两格、多「连续使用提醒」和「自动备份」，和网页一样宽。这一组没有留余量，再加先腾格子。
+        // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
+        installedApps.snapshot = { apps: [], loaded: true };
+        try {
+            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
+        } finally {
+            installedApps.snapshot = { apps: [], loaded: false };
+        }
     });
 });
 
@@ -837,6 +883,73 @@ it('连续使用提醒只在 iOS 安装包里上报，只报开/关，默认开'
     expectNoLeak(flags);
     localStorage.removeItem('os_usage_reminder_v1');
     ios.on = false;
+});
+
+it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包的宽度不超过网页', () => {
+    localStorage.removeItem('sullyos_auto_backup_v1');
+    expect('自动备份' in collectFeatureFlags(poisonedSources())).toBe(false);
+    ios.on = true;
+    try {
+        expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('每天 3份');
+        localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: true, intervalDays: POISON.token, keep: POISON.token }));
+        const flags = collectFeatureFlags(poisonedSources());
+        expect(flags.自动备份).toBe('每天 3份');
+        expectNoLeak(flags);
+        localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: false }));
+        expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('关');
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
+    } finally {
+        localStorage.removeItem('sullyos_auto_backup_v1');
+        ios.on = false;
+    }
+});
+
+it('自定义 App 只报装了几个的档位，iOS 安装包不报这一格', () => {
+    expect(collectFeatureFlags(poisonedSources({ customAppCount: 0 })).自定义App数).toBe('0');
+    expect(collectFeatureFlags(poisonedSources({ customAppCount: 3 })).自定义App数).toBe('2-3');
+    expect(collectFeatureFlags(poisonedSources({ customAppCount: 12 })).自定义App数).toBe('4+');
+    ios.on = true;
+    expect('自定义App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+    ios.on = false;
+});
+
+it('关了调模型逐次询问的自定义 App 只报档位，安装列表没加载完或 iOS 安装包不报这一格', () => {
+    try {
+        expect('调模型不询问的App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+        installedApps.snapshot = {
+            loaded: true,
+            apps: [
+                { grants: { modelNoAsk: true, characters: [POISON.myName] } },
+                { grants: { modelNoAsk: POISON.token } },
+                { grants: {} },
+                { grants: { modelNoAsk: true } },
+            ],
+        };
+        const flags = collectFeatureFlags(poisonedSources());
+        expect(flags.调模型不询问的App数).toBe('2-3');
+        expectNoLeak(flags);
+        installedApps.snapshot = { loaded: true, apps: [] };
+        expect(collectFeatureFlags(poisonedSources()).调模型不询问的App数).toBe('0');
+        ios.on = true;
+        expect('调模型不询问的App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+    } finally {
+        ios.on = false;
+        installedApps.snapshot = { apps: [], loaded: false };
+    }
+});
+
+it('自定义 App 数用 count() 取，不把带代码的包整表读出来', async () => {
+    const count = vi.spyOn(DB, 'countStoreRows').mockResolvedValue(5);
+    const getAll = vi.spyOn(DB, 'getCustomApps');
+    try {
+        const { customAppCount: _count, vrIndependentApi: _vr, amsg2Global: _amsg2, collaborationUsage: _collab, ...src } = poisonedSources();
+        expect((await collectFeatureFlagsAsync(src)).自定义App数).toBe('4+');
+        expect(count).toHaveBeenCalledWith('custom_apps');
+        expect(getAll).not.toHaveBeenCalled();
+    } finally {
+        count.mockRestore();
+        getAll.mockRestore();
+    }
 });
 
 it('original-photo notice preference reports only a fixed enum', () => {

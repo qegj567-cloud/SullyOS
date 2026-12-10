@@ -49,6 +49,7 @@ import { UsersThree, Money, GearSix, Image as ImageIcon, ArrowsClockwise, PaintB
 import '../components/chat/ChatDecorationPanel.css';
 import ChatHeaderShell from '../components/chat/ChatHeaderShell';
 import ChatInputArea from '../components/chat/ChatInputArea';
+import AlbumPhotoPicker from '../components/chat/AlbumPhotoPicker';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
@@ -1106,13 +1107,6 @@ const GroupChat: React.FC = () => {
         }
     };
 
-    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (e.target) e.target.value = '';
-        if (!file) return;
-        await handleImageFile(file);
-    };
-
     // --- Logic: 红包 2.0 ---
 
     const nameOf = useCallback(
@@ -2093,7 +2087,7 @@ ${memberTimeline || '(暂无互动记录)'}
 
             {/* 输入区 — 复用私聊 ChatInputArea（输入/表情面板/多选删除随 OS 外观设置），
                 actions 面板整体替换为群聊自己的 4 格 */}
-            <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleImageUpload} />
+            <AlbumPhotoPicker inputRef={fileInputRef} onImageSelect={handleImageFile} />
             <ChatInputArea
                 input={input}
                 setInput={setInput}

@@ -1,0 +1,430 @@
+// 自定义 App 调宿主接口的总入口：主应用收到 App 的 call 后只经过这里。
+// 授权、次数上限和「什么算用户触发」的规则都在这个文件里，设计见 docs/custom-apps.md「开放接口」「调模型」。
+//
+// 调用方是不可信的 App 代码：method 和每个参数都要检查。读数据、发请求、弹确认都是注入进来的，
+// 这里只管「能不能做、要不要问、算哪一类」。
+
+import {
+  CHAT_RECENT_DEFAULT,
+  CHAT_RECENT_MAX,
+  MEMORY_QUERY_MAX_LENGTH,
+  MEMORY_RECALL_PER_DAY_DEFAULT,
+  MEMORY_RECALL_PER_MINUTE,
+  MODEL_AUTO_PER_DAY_DEFAULT,
+  MODEL_INPUT_MAX_LENGTH,
+  MODEL_MAX_MESSAGES,
+  MODEL_OUTPUT_MAX_TOKENS,
+  MODEL_USER_PER_DAY_DEFAULT,
+  MODEL_USER_PER_MINUTE_DEFAULT,
+  USER_TAP_WINDOW_MS,
+} from './limits';
+import { HostApiError, type HostErrorCode } from './protocol';
+import type {
+  CustomAppCharacter,
+  CustomAppChatMessage,
+  CustomAppGrants,
+  CustomAppManifest,
+  CustomAppModelLimits,
+  CustomAppModelPurpose,
+  CustomAppPermission,
+} from './types';
+
+export interface CustomAppModelMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/**
+ * 交给数据层去发的一次模型请求。include* 是这个 App 已获授权的范围，拼提示词时不得超出。
+ * 聊天记录不由宿主往里带：App 要用就自己先调 chat.recent（那边有它自己的授权），再放进 messages。
+ */
+export interface CustomAppModelRequest {
+  purpose: CustomAppModelPurpose;
+  system: string;
+  messages: CustomAppModelMessage[];
+  maxTokens: number;
+  /** 以这个角色的身份生成；不指定就是只有 system 和 messages 的普通请求。 */
+  characterId?: string;
+  includeUserProfile: boolean;
+  includeMemory: boolean;
+  /** App 被关掉时中止。 */
+  signal: AbortSignal;
+}
+
+/** 读数据和发请求。找不到角色时返回 null；其余失败抛 HostApiError。 */
+export interface CustomAppHostData {
+  character(id: string): Promise<CustomAppCharacter | null>;
+  userProfile(): Promise<{ name: string; persona: string }>;
+  recentChat(characterId: string, limit: number): Promise<CustomAppChatMessage[]>;
+  recallMemory(characterId: string, query: string): Promise<string[]>;
+  /** 以这个角色（或不指定角色）发请求时，有没有可用的对话 API。 */
+  hasModelApi(characterId?: string): boolean;
+  generate(request: CustomAppModelRequest): Promise<string>;
+}
+
+export type CustomAppGrantRequest =
+  | { permission: 'user.profile' }
+  | { permission: 'chat.read' | 'memory.recall'; characterId: string };
+
+/** 按角色给的两项。包里把它们标成必需时，挑角色的那一下连它们一起给。 */
+export type CustomAppCharacterPermission = 'chat.read' | 'memory.recall';
+
+export interface CustomAppPickOptions {
+  /** 挑了就一起授权的项，选择器上要写明。 */
+  bundle: CustomAppCharacterPermission[];
+  /** 启动前的必需项：取消就不启动。 */
+  required: boolean;
+}
+
+/** 宿主画的确认界面。全部画在 App 够不着的那一层；没人点的超时由实现方按拒绝处理。 */
+export interface CustomAppHostUi {
+  /** 用户取消时返回 null。 */
+  pickCharacter(options: CustomAppPickOptions): Promise<string | null>;
+  /** required：启动前的必需项，拒绝就不启动。 */
+  confirmGrant(request: CustomAppGrantRequest, required: boolean): Promise<boolean>;
+  /** timeout：胶囊一直没人点。和拒绝同样处理，只在统计上分开。 */
+  confirmModel(request: { purpose: CustomAppModelPurpose; characterId?: string }): Promise<'once' | 'session' | 'deny' | 'timeout'>;
+  /** 用户触发的调用碰到保险上限，问用户要不要继续。 */
+  confirmOverLimit(kind: 'rate' | 'daily'): Promise<boolean>;
+  /** 自动触发的次数今天用完了。一次运行里只会调一次。 */
+  notifyAutoLimit(): void;
+  /** 有模型请求在跑，状态栏据此亮指示。 */
+  setModelBusy(busy: boolean): void;
+}
+
+/** 今天已经调了多少次，跨启动保留。recall 是单独调召回记忆的次数，没召回过就没有这一项。 */
+export interface CustomAppModelUsage {
+  get(): { auto: number; user: number; recall?: number };
+  add(kind: 'auto' | 'user' | 'recall'): void;
+}
+
+/** 给使用统计看的经过。只有固定的类别，不带 App、角色、用途和任何内容。 */
+export type CustomAppHostEvent =
+  | { type: 'pick'; picked: boolean }
+  /** 启动前问必需的权限，问了才有这一条。 */
+  | { type: 'launch-gate'; passed: boolean }
+  | { type: 'grant'; permission: CustomAppGrantRequest['permission']; allowed: boolean }
+  | { type: 'model-confirm'; answer: 'once' | 'session' | 'deny' | 'timeout' }
+  /** 请求没发出去就被拦下。 */
+  | { type: 'model-blocked'; code: HostErrorCode }
+  | { type: 'model-done'; kind: 'auto' | 'user'; ok: boolean };
+
+export interface CustomAppHostOptions {
+  manifest: CustomAppManifest;
+  grants: CustomAppGrants;
+  modelLimits?: CustomAppModelLimits;
+  /** 授权有变化时落库。 */
+  saveGrants(grants: CustomAppGrants): Promise<void>;
+  storage: { call(method: string, args: unknown[]): Promise<unknown> };
+  data: CustomAppHostData;
+  ui: CustomAppHostUi;
+  usage: CustomAppModelUsage;
+  track?: (event: CustomAppHostEvent) => void;
+  now?: () => number;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const invalid = () => new HostApiError('invalid_argument');
+
+export function createCustomAppHost(options: CustomAppHostOptions) {
+  const { manifest, storage, data, ui, usage } = options;
+  const now = options.now ?? Date.now;
+  const track = options.track ?? (() => undefined);
+  const blocked = (code: HostErrorCode) => {
+    track({ type: 'model-blocked', code });
+    return new HostApiError(code);
+  };
+  let grants = options.grants;
+
+  // 用户这次运行里拒绝过的授权不再重复问，下次打开再问；否则 App 可以一直弹确认弹到用户点同意。
+  const deniedThisRun = new Set<string>();
+  // 「这次打开期间都同意」，按用途加角色记。
+  const modelApprovedThisRun = new Set<string>();
+  // 用户刚在宿主的选择器或授权弹窗里点过同意：这也是一次真实的点按，而且渲染器看不到（弹窗画在宿主这一层）。
+  // 「点按钮 → 挑角色 → 调模型」这种流程里，挑完时渲染器记的那次点按多半已经过期，靠这一笔接上。同样一次只抵一次。
+  let hostTapAt = Number.NEGATIVE_INFINITY;
+  const takeHostTap = () => {
+    const fresh = now() - hostTapAt <= USER_TAP_WINDOW_MS;
+    hostTapAt = Number.NEGATIVE_INFINITY;
+    return fresh;
+  };
+  let modelBusy = false;
+  let abortModel: AbortController | undefined;
+  let picking = false;
+  let autoLimitNotified = false;
+  let recentUserCalls: number[] = [];
+  let recentRecalls: number[] = [];
+  // 用户在保险上限的提示里点了继续，今天再多给这么多次；只记在这次运行里。
+  let userDailyExtra = 0;
+
+  const requirePermission = (permission: CustomAppPermission) => {
+    if (!manifest.permissions.includes(permission)) throw new HostApiError('permission_not_declared');
+  };
+
+  // 改授权排队串行做：两项确认同时回来时，后一项要在前一项的结果上改。
+  let saving: Promise<void> = Promise.resolve();
+  const updateGrants = (change: (current: CustomAppGrants) => CustomAppGrants) => {
+    saving = saving.catch(() => undefined).then(async () => {
+      const next = change(grants);
+      await options.saveGrants(next);
+      grants = next;
+    });
+    return saving;
+  };
+  const withItem = (list: string[] | undefined, item: string) => (list?.includes(item) ? list : [...(list ?? []), item]);
+
+  const required = manifest.requiredPermissions ?? [];
+  const bundle = (['chat.read', 'memory.recall'] as const).filter((permission) => required.includes(permission));
+  const hasBundle = (current: CustomAppGrants, id: string) =>
+    (!bundle.includes('chat.read') || !!current.chatRead?.includes(id)) && (!bundle.includes('memory.recall') || !!current.memoryRecall?.includes(id));
+
+  /** 让用户挑一个角色并记进授权；包里标成必需的按角色权限连着一起给。取消或角色已经不在了返回 null。 */
+  const pickAndGrant = async (requiredPick: boolean) => {
+    const id = await ui.pickCharacter({ bundle, required: requiredPick });
+    const character = id === null ? null : await data.character(id);
+    track({ type: 'pick', picked: !!character });
+    if (!character) return null;
+    hostTapAt = now();
+    await updateGrants((current) => ({
+      ...current,
+      characters: withItem(current.characters, character.id),
+      ...(bundle.includes('chat.read') ? { chatRead: withItem(current.chatRead, character.id) } : {}),
+      ...(bundle.includes('memory.recall') ? { memoryRecall: withItem(current.memoryRecall, character.id) } : {}),
+    }));
+    return character;
+  };
+
+  /** 已经给过的角色里还在的那些。 */
+  const grantedCharacters = async () => {
+    const found = await Promise.all((grants.characters ?? []).map((id) => data.character(id)));
+    return found.flatMap((character) => (character ? [character] : []));
+  };
+
+  /**
+   * 启动前把包里标成必需的权限问齐，有一项没给就返回 false，App 不启动。
+   * 这样用户自己划隐私的边界（不想给就不用这个 App），App 也不用为每一项被拒绝写兜底。
+   */
+  const ensureRequired = async (): Promise<boolean> => {
+    let asked = false;
+    const finish = (passed: boolean) => {
+      if (asked) track({ type: 'launch-gate', passed });
+      return passed;
+    };
+    if (required.includes('user.profile') && !grants.userProfile) {
+      asked = true;
+      const allowed = await ui.confirmGrant({ permission: 'user.profile' }, true);
+      track({ type: 'grant', permission: 'user.profile', allowed });
+      if (!allowed) return finish(false);
+      await updateGrants((current) => ({ ...current, userProfile: true }));
+    }
+    // 至少要有一个还在的、必需的按角色权限也给全了的角色
+    if (required.includes('characters') && !(await grantedCharacters()).some((character) => hasBundle(grants, character.id))) {
+      asked = true;
+      if (!(await pickAndGrant(true))) return finish(false);
+    }
+    return finish(true);
+  };
+
+  const requirePickedCharacter = (value: unknown): string => {
+    if (typeof value !== 'string' || !value) throw invalid();
+    // 没被挑过的角色一律不认，连确认都不弹：App 不该知道用户没给它的角色。
+    if (!grants.characters?.includes(value)) throw new HostApiError('character_not_granted');
+    return value;
+  };
+
+  // 同一项授权正在问的时候又来要，等同一个结果，不再弹第二个确认。
+  const asking = new Map<string, Promise<void>>();
+
+  /** 已经给过就放行；没给过就问一次，同意了记下来。 */
+  const requireGrant = (request: CustomAppGrantRequest): Promise<void> => {
+    const perCharacter = 'characterId' in request;
+    const field = request.permission === 'chat.read' ? 'chatRead' : 'memoryRecall';
+    const granted = perCharacter ? grants[field]?.includes(request.characterId) : grants.userProfile;
+    if (granted) return Promise.resolve();
+    const key = `${request.permission}|${perCharacter ? request.characterId : ''}`;
+    if (deniedThisRun.has(key)) return Promise.reject(new HostApiError('denied'));
+    let pending = asking.get(key);
+    if (!pending) {
+      pending = (async () => {
+        const allowed = await ui.confirmGrant(request, false);
+        track({ type: 'grant', permission: request.permission, allowed });
+        if (!allowed) {
+          deniedThisRun.add(key);
+          throw new HostApiError('denied');
+        }
+        hostTapAt = now();
+        await updateGrants((current) =>
+          perCharacter ? { ...current, [field]: withItem(current[field], request.characterId) } : { ...current, userProfile: true },
+        );
+      })().finally(() => asking.delete(key));
+      asking.set(key, pending);
+    }
+    return pending;
+  };
+
+  const readModelArgs = (raw: unknown) => {
+    if (!isRecord(raw)) throw invalid();
+    const purpose = manifest.modelPurposes.find((item) => item.id === raw.purpose);
+    if (!purpose) throw new HostApiError('unknown_purpose');
+    const system = raw.system === undefined ? '' : raw.system;
+    if (typeof system !== 'string') throw invalid();
+    // prompt 是「只有一条用户消息」的简写
+    const rawMessages = raw.messages === undefined && typeof raw.prompt === 'string' ? [{ role: 'user', content: raw.prompt }] : raw.messages;
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > MODEL_MAX_MESSAGES) throw invalid();
+    let length = system.length;
+    const messages = rawMessages.map((item: unknown): CustomAppModelMessage => {
+      if (!isRecord(item) || (item.role !== 'user' && item.role !== 'assistant') || typeof item.content !== 'string' || !item.content) throw invalid();
+      length += item.content.length;
+      return { role: item.role, content: item.content };
+    });
+    if (length > MODEL_INPUT_MAX_LENGTH) throw new HostApiError('input_too_long');
+    const wanted = raw.maxTokens === undefined ? MODEL_OUTPUT_MAX_TOKENS : raw.maxTokens;
+    if (typeof wanted !== 'number' || !Number.isInteger(wanted) || wanted < 1) throw invalid();
+    const characterId = raw.character === undefined ? undefined : requirePickedCharacter(raw.character);
+    return { purpose, system, messages, maxTokens: Math.min(wanted, MODEL_OUTPUT_MAX_TOKENS), characterId };
+  };
+
+  /**
+   * 召回会给命中的记忆记一次访问、加强它们之间的关联，和聊天里的召回一样；不设上限的话 App 在循环里调就能把访问次数刷歪。
+   * 额度自成一份，不跟调模型的上限挂钩。到了直接拒、不问用户：它不花对话 API 的额度，不值得为它弹窗。
+   */
+  const checkRecallLimits = () => {
+    recentRecalls = recentRecalls.filter((time) => time > now() - 60_000);
+    const perDay = options.modelLimits?.recallPerDay ?? MEMORY_RECALL_PER_DAY_DEFAULT;
+    if (recentRecalls.length >= MEMORY_RECALL_PER_MINUTE || (usage.get().recall ?? 0) >= perDay) throw new HostApiError('limit_reached');
+  };
+
+  /** 次数上限。自动触发的到顶直接拒；用户触发的碰到保险上限，问用户要不要继续。 */
+  const checkModelLimits = async (kind: 'auto' | 'user') => {
+    const used = usage.get();
+    if (kind === 'auto') {
+      if (used.auto < (options.modelLimits?.autoPerDay ?? MODEL_AUTO_PER_DAY_DEFAULT)) return;
+      if (!autoLimitNotified) {
+        autoLimitNotified = true;
+        ui.notifyAutoLimit();
+      }
+      throw blocked('limit_reached');
+    }
+    const dailyLimit = options.modelLimits?.userPerDay ?? MODEL_USER_PER_DAY_DEFAULT;
+    if (used.user >= dailyLimit + userDailyExtra) {
+      if (!(await ui.confirmOverLimit('daily'))) throw blocked('limit_reached');
+      userDailyExtra += dailyLimit;
+    }
+    recentUserCalls = recentUserCalls.filter((time) => time > now() - 60_000);
+    if (recentUserCalls.length >= (options.modelLimits?.userPerMinute ?? MODEL_USER_PER_MINUTE_DEFAULT)) {
+      if (!(await ui.confirmOverLimit('rate'))) throw blocked('limit_reached');
+      recentUserCalls = [];
+    }
+  };
+
+  const generate = async (raw: unknown, rendererTap: boolean) => {
+    requirePermission('model');
+    const request = readModelArgs(raw);
+    const tap = rendererTap || takeHostTap();
+    // 声明成用户触发却没有对应的点按：直接拒，不占自动触发的名额，安装页上写的和实际做的才对得上。
+    if (request.purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered');
+    const kind = tap ? 'user' : 'auto';
+    // 发不出去的请求不该弹确认、占次数
+    if (!data.hasModelApi(request.characterId)) throw blocked('no_api');
+    // 从这里到请求结束算「在跑」，等用户确认的这段也算，确认胶囊不会叠起来。
+    if (modelBusy) throw blocked('busy');
+    modelBusy = true;
+    try {
+      await checkModelLimits(kind);
+      const approvalKey = `${request.purpose.id}|${request.characterId ?? ''}`;
+      if (!grants.modelNoAsk && !modelApprovedThisRun.has(approvalKey)) {
+        // 拒绝过的自动调用这次运行里不再问；用户亲手点的每次都可以重新决定。
+        if (kind === 'auto' && deniedThisRun.has(`model|${approvalKey}`)) throw blocked('denied');
+        const answer = await ui.confirmModel({ purpose: request.purpose, characterId: request.characterId });
+        track({ type: 'model-confirm', answer });
+        if (answer === 'deny' || answer === 'timeout') {
+          deniedThisRun.add(`model|${approvalKey}`);
+          throw new HostApiError('denied');
+        }
+        if (answer === 'session') modelApprovedThisRun.add(approvalKey);
+      }
+      // 发出去就计数，失败的也算：额度多半已经花了，也免得 App 靠反复失败绕开上限。
+      usage.add(kind);
+      if (kind === 'user') recentUserCalls.push(now());
+      ui.setModelBusy(true);
+      abortModel = new AbortController();
+      try {
+        const { characterId } = request;
+        const text = await data.generate({
+          ...request,
+          includeUserProfile: !!grants.userProfile,
+          includeMemory: !!characterId && !!grants.memoryRecall?.includes(characterId),
+          signal: abortModel.signal,
+        });
+        track({ type: 'model-done', kind, ok: true });
+        return { text };
+      } catch (error) {
+        track({ type: 'model-done', kind, ok: false });
+        throw error;
+      } finally {
+        abortModel = undefined;
+        ui.setModelBusy(false);
+      }
+    } finally {
+      modelBusy = false;
+    }
+  };
+
+  const run = async (method: string, args: unknown[], tap: boolean): Promise<unknown> => {
+    switch (method) {
+      case 'characters.pick': {
+        requirePermission('characters');
+        if (picking) throw new HostApiError('busy');
+        picking = true;
+        try {
+          return await pickAndGrant(false);
+        } finally {
+          picking = false;
+        }
+      }
+      case 'characters.list':
+        requirePermission('characters');
+        return grantedCharacters();
+      case 'user.profile':
+        requirePermission('user.profile');
+        await requireGrant({ permission: 'user.profile' });
+        return data.userProfile();
+      case 'chat.recent': {
+        requirePermission('chat.read');
+        const characterId = requirePickedCharacter(args[0]);
+        const limit = isRecord(args[1]) && args[1].limit !== undefined ? args[1].limit : CHAT_RECENT_DEFAULT;
+        if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) throw invalid();
+        await requireGrant({ permission: 'chat.read', characterId });
+        return data.recentChat(characterId, Math.min(limit, CHAT_RECENT_MAX));
+      }
+      case 'memory.recall': {
+        requirePermission('memory.recall');
+        const characterId = requirePickedCharacter(args[0]);
+        const query = args[1];
+        if (typeof query !== 'string' || !query.trim() || query.length > MEMORY_QUERY_MAX_LENGTH) throw invalid();
+        await requireGrant({ permission: 'memory.recall', characterId });
+        checkRecallLimits();
+        usage.add('recall');
+        recentRecalls.push(now());
+        return data.recallMemory(characterId, query);
+      }
+      case 'model.generate':
+        return generate(args[0], tap);
+      default:
+        throw new HostApiError('unknown_method');
+    }
+  };
+
+  return {
+    call(method: string, args: unknown[], context: { tap: boolean }): Promise<unknown> {
+      if (typeof method === 'string' && method.startsWith('storage.')) return storage.call(method, args);
+      // 包一层，参数检查时同步抛的错也变成拒绝。
+      return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context.tap));
+    },
+    ensureRequired,
+    /** App 被关掉：还在跑的模型请求中止掉，没人等它的结果了。 */
+    dispose() {
+      abortModel?.abort();
+    },
+  };
+}

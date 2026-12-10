@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<defs><clipPath id="roll"><rect x="-10" y="-65" width="20" height="106" rx="5"/></clipPath></defs><g transform="translate(335 176) rotate(23)"><rect x="-10" y="-65" width="20" height="106" rx="5" fill="#e4b389"/><g fill="#98684e" clip-path="url(#roll)"><path d="m-15-46 30-23v12l-30 23Zm0 26 30-23v12l-30 23Zm0 26 30-23v12L-15 18Zm0 26L15 9v12l-30 23Z"/></g><ellipse cy="-62" rx="9" ry="3" fill="#b48361"/></g><g fill="#b68d6f"><circle cx="276" cy="215" r="2.5"/><circle cx="284" cy="210" r="1.7"/><circle cx="289" cy="218" r="2.2"/><circle cx="300" cy="215" r="1.5"/><circle cx="271" cy="220" r="1.3"/></g>
+</svg>

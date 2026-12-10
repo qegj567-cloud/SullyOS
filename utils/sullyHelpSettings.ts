@@ -4,6 +4,7 @@ import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
 import { normalizePlacement } from './callRolePlacement';
 import { resolveTtsProvider } from './ttsProvider';
+import { fishS3DirectionsActive, resolveFishModel } from './fishAudioTts';
 import { getSttProviderLabel, resolveSttProvider } from './speechToText';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
@@ -25,9 +26,24 @@ import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
+import { readBackupPreferences } from './backupPreferences';
+
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
+import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
+import { getInstalledCustomAppsSnapshot } from './customApps/installed';
+
+/** 设置摘要里的自动备份。 */
+function autoBackupHelpSummary() {
+    const state = readAutoBackupState();
+    return {
+        开关: state.enabled, 频率: AUTO_BACKUP_INTERVAL_LABELS[state.intervalDays], 保留份数: state.keep,
+        上次成功: state.lastSuccessAt ? formatAutoBackupTime(state.lastSuccessAt) : '无',
+        上次结果: state.lastResult ?? '无',
+    };
+}
 
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
@@ -54,6 +70,20 @@ function launcherWidgetSummary(theme: OSTheme) {
         自制模板数: Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0,
         写了组件样式: typeof theme.launcherWidgetCss === 'string' && !!theme.launcherWidgetCss.trim(),
         移除了的默认组件: removed.length ? removed : '无',
+    };
+}
+
+/**
+ * 应用管理里的自定义 App。只给个数：装了哪些 App、名字、授权给了哪些角色都不进答疑。
+ * 只读已经在内存里的安装列表，不为答疑整表读包（包里的代码一个就能有 20 MB）。
+ */
+function customAppSummary() {
+    const installed = getInstalledCustomAppsSnapshot();
+    if (!installed.loaded) return '列表还没载入，本轮不可判断';
+    return {
+        已安装数: installed.apps.length,
+        停用数: installed.apps.filter(app => app.disabled).length,
+        关了调模型逐次询问的数: installed.apps.filter(app => app.grants.modelNoAsk === true).length,
     };
 }
 
@@ -101,7 +131,16 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         悬浮球设置入口: readFloatingSettingsUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
+        // 设置 → API 配置 → 决策模型。只投影配没配和各用途开关，Key、地址和模型都不进答疑。
+        决策模型: isDecisionApiReady(apiConfig.decisionApi)
+            ? {
+                自习室填空题: isDecisionUseEnabled(apiConfig.decisionApi, 'study') ? '开' : '关',
+                聊天智能语境: isDecisionUseEnabled(apiConfig.decisionApi, 'smartContext') ? '开' : '关',
+                记忆关联: isDecisionUseEnabled(apiConfig.decisionApi, 'memoryLinks') ? '开' : '关',
+            }
+            : '未配置',
         角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
+        ...(resolveTtsProvider(apiConfig) === 'fishaudio' ? { 鱼声: { 模型: resolveFishModel(null, apiConfig), S3表演指引: fishS3DirectionsActive(apiConfig) } } : {}),
         电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
         同行: {
             保持亮屏: apiConfig.companionKeepAwake !== false,
@@ -130,6 +169,10 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme), 桌面组件: launcherWidgetSummary(os.theme) },
         // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
+        // 设置 → 备份与恢复 → 自动备份。只有 iOS 安装包有；「怎么没自动备份」先看开没开、上次结果。
+        ...(IS_IOS_PACKAGE ? { 自动备份: autoBackupHelpSummary() } : {}),
+        // 设置 → 备份与恢复 → 本地文件的两个开关。「导入后 API 密钥是空的」先看导出那台设备当时开没开。
+        文件导出: (() => { const prefs = readBackupPreferences(); return { 包含API密钥: prefs.includeApiKeys, 包含主动消息后端连接: prefs.includeBackendConnection }; })(),
         // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。
         应用锁: {
             可被锁的App数: appLockSettings.apps.length, 联系人聊天窗口: appLockSettings.chat,
@@ -137,6 +180,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
         },
+        // 应用管理 → 自定义 App。iOS 安装包没有这个功能，不给这一项。
+        ...(packageHas('customApps') ? { 自定义App: customAppSummary() } : {}),
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。

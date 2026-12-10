@@ -14,8 +14,7 @@ export function findEmojiSuggestions(emojis: readonly Emoji[], input: string, li
         const rank = name === query ? 0
             : name.startsWith(query) ? 1
             : name.includes(query) ? 2
-            // Short phrases such as “想要抱抱” also work; single-letter names don't match entire drafts.
-            : name.length >= 2 && query.length <= 30 && query.includes(name) ? 3
+            // 整个输入框都是关键词才联想：混了别的文字就是在写句子，点候选清空输入不会吞掉它。
             : -1;
         if (rank >= 0) matches.push({ emoji, rank });
     }

@@ -1,5 +1,5 @@
 import { disableCredentialAutofill } from '../../utils/credentialAutofill';
-import PhotoSendDialog from './PhotoSendDialog';
+import AlbumPhotoPicker from './AlbumPhotoPicker';
 import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
 import EmojiImage from './EmojiImage';
@@ -74,7 +74,7 @@ interface ChatInputAreaProps {
     /** 提供时整体替换内置 actions 双页网格——群聊传自己的功能格。不传 = 原行为 */
     actionsContent?: React.ReactNode;
     onPanelAction: (type: string, payload?: any) => void;
-    onImageSelect: (file: File, original?: boolean) => void;
+    onImageSelect: (file: File, original?: boolean) => void | Promise<void>;
     isSummarizing: boolean;
     // Categories Support
     categories?: EmojiCategory[];
@@ -228,15 +228,6 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         if (enterToSend && e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             onSend();
-        }
-    };
-
-    const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
-    const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'chat' | 'bg') => {
-        const file = e.target.files?.[0];
-        if (e.target) e.target.value = '';
-        if (file) {
-            setPendingPhoto(file);
         }
     };
 
@@ -711,8 +702,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         {scanItems && onRemoveInvalidEmojis && <EmojiHealthDialog emojis={scanItems} onRemove={onRemoveInvalidEmojis}
             onClose={() => setScanItems(null)} onRefreshed={refreshThumbnails} />}
         {/* 选图 input 常驻在输入栏外：面板收起时不会随条件分支卸载而丢失点击或回传事件，也不改变 .sully-chat-inputbar 子节点序号。 */}
-        <input type="file" ref={chatImageInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageChange(e, 'chat')} />
-        {pendingPhoto && <PhotoSendDialog file={pendingPhoto} onClose={() => setPendingPhoto(null)} onSend={original => { const file = pendingPhoto; setPendingPhoto(null); onImageSelect(file, original); }} />}
+        <AlbumPhotoPicker inputRef={chatImageInputRef} onImageSelect={onImageSelect} />
         {cameraOpen && <ChatCamera character={characters.find(c => c.id === activeCharacterId)} onClose={() => setCameraOpen(false)} onCapture={onImageSelect} onGallery={() => { chatImageInputRef.current?.click(); setCameraOpen(false); }} />}
         {/* 辅助提示保持在输入栏外，避免改变社区 CSS 的 > div:first-child / nth-child 目标。 */}
             {suggestedEmojis.length > 0 && (
@@ -728,7 +718,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             <button key={emoji.name} type="button" aria-label={`发送表情：${emoji.name}`} title={emoji.name}
                                 onMouseDown={event => event.preventDefault()}
                                 onClick={() => {
-                                    setDismissedSuggestionInput(input);
+                                    // 只有整段输入都是关键词时才有候选，发完就清掉这几个字。
+                                    setInput('');
                                     onPanelAction('send-emoji', emoji);
                                     textareaRef.current?.focus({ preventScroll: true });
                                 }}

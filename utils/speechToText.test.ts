@@ -249,3 +249,72 @@ describe('speechToText WAV encoding & provider transcription', () => {
     30000,
   );
 });
+
+describe('speechToText microphone start-up (API providers)', () => {
+  const config = { sttProvider: 'elevenlabs' as const, elevenLabsApiKey: 'test-key' };
+
+  const setup = () => {
+    const order: string[] = [];
+    const track = { readyState: 'live', muted: false, stop: vi.fn() };
+    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
+    let processor: any;
+    const contexts: any[] = [];
+    class FakeAudioContext {
+      state = 'suspended';
+      sampleRate = 48000;
+      destination = {};
+      resume = vi.fn(async () => {});
+      close = vi.fn(async () => {});
+      constructor() { order.push('context'); contexts.push(this); }
+      createMediaStreamSource() { return node(); }
+      createScriptProcessor() { processor = node(); return processor; }
+    }
+    vi.stubGlobal('window', {
+      AudioContext: FakeAudioContext,
+      setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+      clearTimeout: (id: any) => clearTimeout(id),
+    });
+    vi.stubGlobal('navigator', {
+      mediaDevices: { getUserMedia: vi.fn(async () => { order.push('getUserMedia'); return stream; }) },
+    });
+    const feed = () => processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
+    const cb = { onListening: vi.fn(), onError: vi.fn(), onEnd: vi.fn() };
+    return { order, track, contexts, feed, cb };
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('unlocks audio before the permission prompt and only reports listening once real audio arrives', async () => {
+    const env = setup();
+    const started = startStt('zh-CN', env.cb, config);
+    expect(env.order).toEqual(['context', 'getUserMedia']);
+    expect(env.contexts[0].resume).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(env.cb.onListening).not.toHaveBeenCalled();
+
+    env.track.muted = true; // iOS can hand out a muted track after an audio-session interruption
+    env.feed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(env.cb.onListening).not.toHaveBeenCalled();
+
+    env.track.muted = false;
+    env.feed();
+    await started;
+    expect(env.cb.onListening).toHaveBeenCalledTimes(1);
+    expect(env.cb.onError).not.toHaveBeenCalled();
+  });
+
+  it('fails up front and releases the microphone when no audio ever arrives', async () => {
+    const env = setup();
+    const started = startStt('zh-CN', env.cb, config);
+    await vi.advanceTimersByTimeAsync(3000);
+    await started;
+    expect(env.cb.onListening).not.toHaveBeenCalled();
+    expect(env.cb.onError).toHaveBeenCalledWith('麦克风没有开始收音，请再试一次');
+    expect(env.cb.onEnd).toHaveBeenCalledTimes(1);
+    expect(env.track.stop).toHaveBeenCalled();
+    expect(env.contexts[0].close).toHaveBeenCalled();
+  });
+});

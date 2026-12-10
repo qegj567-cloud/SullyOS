@@ -34,9 +34,11 @@ import { readFishingMarketState } from './vrWorld/fishingMarket';
  * 这条硬约束。想知道大家在用什么模型是真的，但收不了。
  */
 
-import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, UserProfile, OSTheme, RealtimeConfig } from '../types';
+import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterProfile, DecisionApiConfig, UserProfile, OSTheme, RealtimeConfig } from '../types';
+import { isDecisionUseEnabled } from './decisionApi';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
-import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault, type YearReviewCounts } from './analytics';
+import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
+import { countYearReviewRows, type YearReviewCounts } from './usageStats';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
@@ -54,9 +56,12 @@ import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
+import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
+import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
+import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
 const onOff = (v: boolean | undefined, dflt = false) => ((v ?? dflt) ? '开' : '关');
@@ -86,26 +91,8 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     const messageCounts = await Promise.all(
         characters.map(c => DB.countMessagesByCharId(c.id).catch(() => 0)),
     );
-    // 年终报告排名要的行数：整表或索引各数一次 count()，不读任何一行。数不出来记 null。
-    const orNull = (counting: Promise<number>) => counting.catch(() => null);
-    // 见面和通话按消息来源数，索引是 [角色, 来源]，所以逐个角色数完再加起来。
-    const bySource = (source: string) => orNull(
-        Promise.all(characters.map(c => DB.countMessagesByIndex('charId_source', [c.id, source])))
-            .then(counts => counts.reduce((sum, n) => sum + n, 0)),
-    );
-    const [totalMessages, groupMessages, dateMessages, calls, palaceMemories, diaries, galleryImages, emojis, bankTransactions, songs] = await Promise.all([
-        orNull(DB.countStoreRows('messages')),
-        orNull(DB.countMessagesByIndex('groupId')),
-        bySource('date'),
-        // 每通打完的电话留一条结束标记，数它就是通话次数。
-        bySource('call-end-popup'),
-        orNull(DB.countStoreRows('memory_nodes')),
-        orNull(DB.countStoreRows('diaries')),
-        orNull(DB.countStoreRows('gallery')),
-        orNull(DB.countStoreRows('emojis')),
-        orNull(DB.countStoreRows('bank_transactions')),
-        orNull(DB.countStoreRows('songs')),
-    ]);
+    // 年终报告排名要的行数，和报告本机对照用的是同一个函数。
+    const yearReview = await countYearReviewRows(characters);
     const memoryCounts = characters.map(c => c.memories?.length ?? 0);
     // 用量和持久化许可一次取回：两者都出自同一个 StorageManager，分两次问纯属浪费。
     const storage = await readStorageOverview();
@@ -114,7 +101,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
         memoryCount: memoryCounts.reduce((a, b) => a + b, 0),
         maxMemoryCount: Math.max(0, ...memoryCounts),
         maxMessageCount: Math.max(0, ...messageCounts),
-        yearReview: { totalMessages, groupMessages, dateMessages, calls, palaceMemories, diaries, galleryImages, emojis, bankTransactions, songs },
+        yearReview,
         storageBytes: storage.usageBytes,
         storageQuotaBytes: storage.quotaBytes,
         persistedStorage: storage.persisted,
@@ -544,6 +531,8 @@ export interface FeatureSources {
     amsg2Global: { enabled?: boolean; workerUrl?: string; initializedAt?: number; instantChatEnabled?: boolean; cloudGen?: ActiveMsg2GlobalConfig['cloudGen'] };
     /** 协同 sidecar 只用 count() 取出的行数，不读取窗口标题、消息、文件名或 Blob。 */
     collaborationUsage: { sessions: number; messages: number; assets: number };
+    /** 装了几个自定义 App，用 count() 取，不读包的内容。 */
+    customAppCount: number;
 }
 
 /** 快照里的功能简称：值要短（「上报值全是短枚举」那条守卫限 12 个字），所以人格模拟写成人格。 */
@@ -583,6 +572,26 @@ function appLockStage(characters: CharacterProfile[]): string {
     return enabled.some(c => c.appLockProactive === true) ? '可主动上锁' : '仅应要求';
 }
 
+/**
+ * 决策模型这一格：没填 Key 报「没配」，填了按三个用途开没开报一个写死的组合。
+ * 快照不能再加宽，所以用途和配没配压成一格（参照主动消息三项压成一格的做法）。
+ */
+export function decisionModelUses(config: DecisionApiConfig | undefined): string {
+    if (!config?.apiKey?.trim()) return '没配';
+    const study = isDecisionUseEnabled(config, 'study');
+    const context = isDecisionUseEnabled(config, 'smartContext');
+    const links = isDecisionUseEnabled(config, 'memoryLinks');
+    if (study && context && links) return '自习室+语境+关联';
+    if (study && context) return '自习室+语境';
+    if (study && links) return '自习室+关联';
+    if (context && links) return '语境+关联';
+    if (study) return '自习室';
+    if (context) return '语境';
+    if (links) return '关联';
+    return '全关';
+}
+
+
 export function collectFeatureFlags(src: FeatureSources): Record<string, string> {
     const rt = src.realtimeConfig;
     const mcpServers = loadMcpServers();
@@ -603,6 +612,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         原图提醒关闭: isLocalFlagOn('chat_original_photo_notice_dismissed', '1') ? '是' : '否',
         // 只有 iOS 安装包有这个开关，其他平台不报。默认开，只有明确关掉才记关；提醒弹出本身不埋点。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: onOff(isUsageReminderEnabled()) } : {}),
+        // 自动备份也只有 iOS 安装包有：`关`，或频率和保留份数压成一格（如 `每天 3份`），快照不能再加宽。
+        ...(IS_IOS_PACKAGE ? { 自动备份: autoBackupSnapshotValue(readAutoBackupState()) } : {}),
         // ── 外部服务接入 ──
         // 天气和热点走免鉴权的公共源，没有「配了」这一态，只有开没开。
         天气: rt.weatherEnabled ? '开' : '关',
@@ -665,6 +676,10 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         语音合成: src.apiConfig.apiKey || src.apiConfig.minimaxApiKey || src.apiConfig.fishAudioApiKey || src.apiConfig.elevenLabsApiKey
             ? enumOrCustom(src.apiConfig.ttsProvider, TTS_PROVIDERS, 'minimax')
             : '没配',
+        // S3 表演指引默认开，这一格是「主动关掉的人占多少」的分母（切换事件只记得住碰过开关的人）。不报模型名。
+        鱼声S3表演指引: src.apiConfig.ttsProvider !== 'fishaudio' || !src.apiConfig.fishAudioApiKey ? '没用鱼声'
+            : !isFishS3Model(resolveFishModel(null, src.apiConfig)) ? '非S3'
+            : onOff(fishS3DirectionsActive(src.apiConfig)),
         同行保持亮屏: onOff(src.apiConfig.companionKeepAwake !== false),
         同行暂离继续: onOff(src.apiConfig.companionContinueAway !== false),
         同行独立接话线路: onOff(!!src.apiConfig.companionQuickApi),
@@ -673,6 +688,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         API线路预设数: bucketFewCount(src.apiPresetCount),
         自习室独立线路: hasLocalJsonConfig('study_api_config') ? '配了' : '没配',
         彼方独立线路: src.vrIndependentApi ? '配了' : '没配',
+        // 只看 Key 填没填和三个用途开没开，压成一格；格式、地址、模型都不报。
+        决策模型: decisionModelUses(src.apiConfig.decisionApi),
 
         // ── 主动消息 2.0 ──
         // 四态（见 amsg2Stage）衡量配置漏斗走到哪一关，不随总开关临时暂停退回：三关里卡在哪一关，要修的引导完全不是一回事。
@@ -703,7 +720,23 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         // ── Spark ──
         // 「最多留」和「保存多久」压成一格（如「300条 一直留」），省一格属性宽度；没定过默认值报「未设定」。
         Spark帖子保留: sparkRetentionSnapshotValue(),
+
+        // ── 自定义 App ──
+        // 只报个数的档位，装了哪些 App 是隐私。iOS 包不带这个功能，不报这一格。
+        ...(packageHas('customApps') ? { 自定义App数: bucketFewCount(src.customAppCount) } : {}),
+        ...customAppNoAskFlag(),
     };
+}
+
+/**
+ * 有几个自定义 App 被用户关了调模型的逐次询问。只读安装列表已经在内存里的那份（桌面或应用管理订阅时读的），
+ * 还没读出来就不报这一格：为一条统计去整表读包不值得，包里的代码一个就能有 20 MB。
+ */
+function customAppNoAskFlag(): Record<string, string> {
+    if (!packageHas('customApps')) return {};
+    const installed = getInstalledCustomAppsSnapshot();
+    if (!installed.loaded) return {};
+    return { 调模型不询问的App数: bucketFewCount(installed.apps.filter((app) => app.grants.modelNoAsk === true).length) };
 }
 
 /**
@@ -712,15 +745,17 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
  * 存在哪、要不要 await。
  */
 export async function collectFeatureFlagsAsync(
-    src: Omit<FeatureSources, 'vrIndependentApi' | 'amsg2Global' | 'collaborationUsage'>,
+    src: Omit<FeatureSources, 'vrIndependentApi' | 'amsg2Global' | 'collaborationUsage' | 'customAppCount'>,
 ): Promise<Record<string, string>> {
     // 读不出来就当没配。为一条统计去打断启动流程不值得。
-    const [vrIndependentApi, amsg2Global, collaborationUsage] = await Promise.all([
+    const [vrIndependentApi, amsg2Global, collaborationUsage, customAppCount] = await Promise.all([
         getVRApi().then(cfg => Boolean(cfg)).catch(() => false),
         ActiveMsgStore.getGlobalConfig().catch(() => ({ workerUrl: '' })),
         import('../features/collaboration/store')
             .then(module => module.CollaborationStore.getUsageCounts())
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
+        // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
+        packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
     ]);
-    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage });
+    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
 }

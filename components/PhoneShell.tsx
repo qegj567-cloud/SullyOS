@@ -13,6 +13,8 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense 
 import { IMPORT_IN_PROGRESS_KEY, useOS } from '../context/OSContext';
 import { importPhaseLabel, type ImportProgressMarker } from '../utils/backupImportPolicy';
 import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
+import CustomAppCrashNotice from './customApps/CustomAppCrashNotice';
+import CustomAppModelPill from './customApps/CustomAppModelPill';
 import StatusBar from './os/StatusBar';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
@@ -73,6 +75,8 @@ const HotNewsApp = lazyApp(() => import('../apps/HotNewsApp'));
 const VRWorldApp = lazyApp(() => import('../apps/VRWorldApp'));
 const WorldHomeApp = lazyApp(() => import('../apps/WorldHomeApp'));
 const CharCreatorDevApp = lazyApp(() => import('../apps/CharCreatorDevApp'));
+const CustomAppRunner = lazyApp(() => import('../apps/CustomAppRunner'));
+const AppManagerApp = lazyApp(() => import('../apps/AppManagerApp'));
 const SpecialMomentsApp = lazyApp(() => import('./ValentineEvent').then(m => ({ default: m.SpecialMomentsApp })));
 
 // 仅供「桌面稳定后的空闲串行预热」。严格 await 前一个再取下一个，且任何用户操作都会停止队列。
@@ -107,7 +111,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Guidebook]: GuidebookApp, [AppID.LifeSim]: LifeSimApp, [AppID.MemoryPalace]: MemoryPalaceApp,
   [AppID.Handbook]: HandbookApp, [AppID.QQBridge]: QQBridge, [AppID.HotNews]: HotNewsApp,
   [AppID.VRWorld]: VRWorldApp, [AppID.CharCreatorDev]: CharCreatorDevApp, [AppID.SpecialMoments]: SpecialMomentsApp,
-  [AppID.WorldHome]: WorldHomeApp,
+  [AppID.WorldHome]: WorldHomeApp, [AppID.CustomApp]: CustomAppRunner, [AppID.AppManager]: AppManagerApp,
 };
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
@@ -117,6 +121,10 @@ import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup, subscribeToBackupDone } from '../utils/backupReminder';
 import { handleRestoredBackupShare } from '../utils/shareExport';
+import AutoBackupSetupDialog from './AutoBackupSetupDialog';
+import { useAutoBackup } from '../hooks/useAutoBackup';
+import { isAutoBackupSupported, updateAutoBackupSettings } from '../utils/autoBackup';
+import { autoBackupIntervalEventLabel, autoBackupKeepEventLabel, readAutoBackupState, shouldShowAutoBackupSetup, type AutoBackupSettings } from '../utils/autoBackupState';
 import { formatBytes } from '../utils/format';
 import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
 import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
@@ -489,7 +497,7 @@ const AppEnterStage: React.FC<{
 const TOP_BANNER_REM = 1.75;
 
 const PhoneShell: React.FC = () => {
-  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation } = useOS();
+  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId } = useOS();
   const useIOSStandaloneLayout = isIOSStandaloneWebApp();
   const reducedBlur = useReducedBlur();
   const deploymentNotice = useDeploymentNotice();
@@ -630,7 +638,7 @@ const PhoneShell: React.FC = () => {
   };
 
   // 启动弹窗链按下面的顺序一次只出一个：首启确认 → 来源提醒 → 使用与授权说明 → 统计告知 → 导入恢复
-  // → 新手引导 → 版本公告 → 该备份啦 → canary 更新日志 → 反馈/美化库邀请。
+  // → 新手引导 → 版本公告 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
   // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
   const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || firstUseGuideActive;
@@ -728,8 +736,13 @@ const PhoneShell: React.FC = () => {
     };
   }, [activeApp, bootDone, isDataLoaded, isLocked, beforeUpdateBlocked, showUpdateNotification]);
 
-  // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次
+  // 自动备份：回到前台时到点就不出声地备份一份（iOS 包，docs/auto-backup.md）
+  useAutoBackup();
+
+  // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次。
+  // iOS 包在这个位置先弹一次自动备份设置；之后自动备份每成功一次都算备份过，提醒只在它关着或一直失败时出现。
   const [showBackupReminder, setShowBackupReminder] = useState(false);
+  const [showAutoBackupSetup, setShowAutoBackupSetup] = useState(false);
   useEffect(() => {
     if (Capacitor.getPlatform() !== 'android') return;
     const restored = CapApp.addListener('appRestoredResult', handleRestoredBackupShare)
@@ -739,6 +752,11 @@ const PhoneShell: React.FC = () => {
   useEffect(() => {
     if (beforeBackupBlocked) return;
     if (!isDataLoaded || isLocked) return;
+    if (isAutoBackupSupported() && shouldShowAutoBackupSetup(readAutoBackupState())) {
+      setShowAutoBackupSetup(true);
+      trackEvent('弹出自动备份设置');
+      return;
+    }
     if (shouldShowBackupReminder()) {
       setShowBackupReminder(true);
       // 只报「从未备份 / 已过期」这一个二选一，不报具体天数、也不报用户设的提醒间隔。
@@ -748,7 +766,16 @@ const PhoneShell: React.FC = () => {
       if (!shouldShowBackupReminder()) setShowBackupReminder(false);
     });
   }, [beforeBackupBlocked, isDataLoaded, isLocked]);
-  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder;
+  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder || showAutoBackupSetup;
+  const confirmAutoBackupSetup = (settings: AutoBackupSettings) => {
+    updateAutoBackupSettings({ ...settings, setupDialogSeen: true });
+    setShowAutoBackupSetup(false);
+    trackEvent('确认自动备份设置', {
+      自动备份: settings.enabled ? '开' : '关',
+      频率: autoBackupIntervalEventLabel(settings),
+      保留份数: autoBackupKeepEventLabel(settings),
+    });
+  };
 
   // canary 更新日志：排在启动提醒的最后，正式版里永远是空的（docs/canary-channel.md「更新日志」）。
   const [showCanaryChangelog, setShowCanaryChangelog] = useState(false);
@@ -1052,6 +1079,8 @@ const PhoneShell: React.FC = () => {
       case AppID.VRWorld: return <VRWorldApp />;
       case AppID.WorldHome: return <WorldHomeApp />;
       case AppID.CharCreatorDev: return <CharCreatorDevApp />;
+      case AppID.CustomApp: return <CustomAppRunner />;
+      case AppID.AppManager: return <AppManagerApp />;
       case AppID.Launcher:
       default: return <Launcher />;
     }
@@ -1062,6 +1091,8 @@ const PhoneShell: React.FC = () => {
   // 自理名单见 utils/safeAreaApps.ts（迁移一个 App = 把它加进名单 + 顶栏用 --chrome-top 自己让位）。
   // TODO(safe-area-A): 把剩余「未迁移」App 逐个改为自理安全区后，移除外壳这层兜底，实现全屏无色条。
   const shellPadsSafeArea = shellHandlesSafeArea(activeApp);
+  // 从一个自定义 App 切到另一个时 activeApp 不变，把标识拼进 key 让运行页整页重新挂载。
+  const appStageKey = activeApp === AppID.CustomApp ? `${activeApp}:${activeCustomAppId ?? ''}` : activeApp;
   const activeCharacter = characters.find(c => c.id === activeCharacterId);
   const hasCustomChatChromeCss = Boolean(
     theme.chatChromeCustomCss ||
@@ -1121,18 +1152,18 @@ const PhoneShell: React.FC = () => {
       >
           <FirstUseGuide blocked={startupNoticesBlocked || showImportRecoveryPrompt} />
           {/* App Container */}
-          {/* data-sully-foreground-app：前台 App 只挂在这一个容器里（AppEnterStage 按 activeApp 换 key），
+          {/* data-sully-foreground-app：前台 App 只挂在这一个容器里（AppEnterStage 按 appStageKey 换 key），
               index.html 的状态栏字色规则只认这里面的 data-statusbar-tone，别处残留的声明不生效；
               值是当前 App 的 id，桌面（launcher）之外状态栏默认深字 */}
           <div data-sully-foreground-app={activeApp} className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout ? undefined : 'layout style paint' }}>
-            <AppErrorBoundary onCloseApp={closeApp} resetKey={`${activeApp}:${activeCharacterId || 'none'}`}>
+            <AppErrorBoundary onCloseApp={closeApp} resetKey={`${appStageKey}:${activeCharacterId || 'none'}`}>
               <Suspense fallback={<AppLoadingFallback key={activeApp} onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false} />}>
                 {/* 统一「淡入」过渡：每次切换 App 时 key 变化 → 重新挂载并淡入，
                     让所有 App 都像个人档案那样「渐变进去」，而非瞬间咚一下。
                     关键：只动 opacity、不做 scale/translate —— 否则会把整棵（常含大量头像图片的）
                     App 子树栅格化进 transform 图层，角色列表类 App 首帧会卡顿一下（停顿一秒）。
                     时长也压短，进重 App 时不至于多等。 */}
-                <AppEnterStage key={activeApp} appId={activeApp} onSettled={setSettledApp}>
+                <AppEnterStage key={appStageKey} appId={activeApp} onSettled={setSettledApp}>
                   {renderApp()}
                 </AppEnterStage>
               </Suspense>
@@ -1190,6 +1221,9 @@ const PhoneShell: React.FC = () => {
           <CloudGenIndicator />
           <CloudGenSheet />
 
+          {/* Overlays: 自定义 App 调模型的确认胶囊，和上面几颗同一位置、盖在它们上面 */}
+          <CustomAppModelPill />
+
           {/* Overlays: Toasts (Top) */}
           <div data-sully-top-notice={toasts.length > 0 || undefined} className="absolute top-12 left-0 w-full flex flex-col items-center gap-2 pointer-events-none z-[60]">
               {toasts.map(toast => (
@@ -1240,6 +1274,9 @@ const PhoneShell: React.FC = () => {
        {/* 上次恢复跳过了备份包里已损坏的素材：重启后在这里提示一次 */}
        <RestoreDamagedAssetsStartupNotice blocked={startupNoticesBlocked || showImportRecoveryPrompt} />
 
+       {/* 上次有自定义 App 没正常退出：排在导入恢复和新手引导之后提示一次 */}
+       <CustomAppCrashNotice blocked={beforeUpdateBlocked} />
+
        {/* 版本公告队列：解锁后一次性出现 */}
        {!beforeUpdateBlocked && showUpdateNotification && (
          <UpdateNotificationController onClose={() => setShowUpdateNotification(false)} />
@@ -1254,6 +1291,9 @@ const PhoneShell: React.FC = () => {
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
          blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || sysOperation.status !== 'idle' || invitationBlocked}
        />
+       {!beforeBackupBlocked && showAutoBackupSetup && (
+         <AutoBackupSetupDialog onConfirm={confirmAutoBackupSetup} />
+       )}
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
        {!beforeBackupBlocked && showBackupReminder && (
          <BackupReminderController

@@ -29,8 +29,11 @@
 
 ## 副 API、云端凭据与流式隔离
 
+- **情绪 API 只存全局一份**：运行时只读 `apiConfig.emotionApi`，角色的 `emotionConfig` 只存自己的开关。旧版按角色存的 `emotionConfig.api` 不再读写：抄到每个角色身上的副本只能同步当前用户空间，其他空间的副本会过期，读它会用上旧 Key，或把已清空的情绪 API 捞回全局。旧字段只在启动时的一次性迁移（`claimEmotionApiMigration`，每台设备一次）和导入旧备份前的提醒里读，见 [`backup-pipeline.md`](./backup-pipeline.md)。
 - **副 API 统一回退主对话 API**：记忆宫殿副 API（`memoryPalaceConfig.lightLLM`）、全局情绪副 API（`apiConfig.emotionApi`）和心象翻译 API（`apiConfig.thinkingTranslationApi`）留空时均整套回退至解析后的全局主对话 API。任何槽位在单独配置时均整套采用自身凭据，禁止跨配置逐字段补齐。
 - **主动消息 2.0 云端凭据重算**：主对话 API、预设增删改、全局情绪副 API 与记忆宫殿副 API 变更时，统一通过防抖队列重算所有用户空间角色的 `chat`、`emotion` 和 `memory` 云端凭据行（见 [`amsgStateSync.ts`](../utils/amsgStateSync.ts)），确保副 API 留空回退主 API 的场景下更换主密钥后云端后台整理同步更新。
 - **透明流式升级同源隔离**：[`streamUpgrade.ts`](../utils/streamUpgrade.ts) 优先遵循槽位自身显式声明的 `slotStream`；未显式声明时仅对与全局主对话 API 同源的请求启用防空闲超时流式升级，不跨服务商改动其他渠道的流式参数。
+
+决策模型不属于这套槽位：它的接口不是对话生成，不能绑对话预设、不回退主对话 API，设置页用专用小表单，见 [`decision-model.md`](./decision-model.md)。
 
 API 界面遵守 [API 配置交互设计约定](./api-settings-design.md)：当前预设入口打开可搜索、分组筛选的底部面板，长按编辑，滑动取消本次点选与长按。对话和识图共用紧凑字段与自定义接口菜单。调用记录在识图右侧页签，每页 5 条、固定列表高度、隐藏滚动条但保留滚动；输入构成单独弹窗。预设绑定、自动保存、备份和云端同步沿用原路径。

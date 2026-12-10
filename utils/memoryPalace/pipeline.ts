@@ -18,7 +18,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
  *
  * LLM 调用策略：
  * - 记忆提取 → 用 LightLLMConfig（来自 memoryPalaceConfig.lightLLM 全局副 API，
- *   与情绪 API emotionConfig.api 完全独立）
+ *   与情绪 API apiConfig.emotionApi 完全独立）
  * - retrieveMemories() 本身仍是纯检索；ChatApp 每轮只做纯本地 Context Analyzer，
  *   帮主模型理解当下话语的承接方式，不额外调用 LLM，也不改变旧召回排序
  */
@@ -94,6 +94,7 @@ import { extractExternalMemoryText } from './externalMemory';
 import {
     analyzeLocalContext,
     RECALL_GATE_ROUTE_THRESHOLD,
+    type LocalContextOverrides,
     type RecallPlan,
 } from './recallRouter';
 import {
@@ -112,12 +113,19 @@ import { analyzeDeepEngagement } from './deepEngagement';
 import {
     analyzeConversationEngagement,
     clearConversationEngagementState,
+    isConversationEngagementCached,
     shouldUseLegacyDeepEngagement,
+    type ConversationSignalOverrides,
 } from './conversationEngagement';
+import { isSmartContextDecisionReady, startSmartContextDecisions } from './contextDecisions';
+import { readStoredDecisionApi } from '../decisionApi';
+import { noteSmartContextDecisionRevised } from '../decisionAnalytics';
 import {
     createRecallTrace,
     finishRecallTrace,
     type RecallEntryPoint,
+    type RecallFailureReason,
+    type RecallOutcome,
     type RecallRetrievalTelemetry,
     type RecallTrace,
     type RecallTraceStage,
@@ -132,7 +140,7 @@ import {
 
 /**
  * 轻量 LLM 配置，用于记忆提取等后台任务。
- * 来源是 memoryPalaceConfig.lightLLM（全局副 API），与情绪 API（emotionConfig.api）独立。
+ * 来源是 memoryPalaceConfig.lightLLM（全局副 API），与情绪 API（apiConfig.emotionApi）独立。
  * 这样可以用便宜快速的小模型（如 DeepSeek-V2-Lite、GLM-4-Flash）
  * 而不是主聊天模型。
  */
@@ -1248,6 +1256,20 @@ export async function injectMemoryPalace(
             || analysisMessages[end].metadata?.proactiveHint)) end -= 1;
         analysisMessages = analysisMessages.slice(0, end + 1);
     }
+    // 决策模型复核（可选，docs/decision-model.md）：请求在这里发出，和下面的门牌、向量召回并行，
+    // 两组分析挪到召回之后再做；不发请求时照原顺序同步分析，行为与没有这个功能时相同。
+    const decisionRequest = interactiveRecall && isSmartContextDecisionReady()
+        ? startSmartContextDecisions({
+            messages: analysisMessages,
+            charName: char.name,
+            userName,
+            localContext: trace.featureFlagsSnapshot.recallRouter,
+            // 同一条消息重复构建时 v2 直接用上次的分析，问了也用不上。
+            engagement: trace.featureFlagsSnapshot.deepEngagement
+                && !shouldUseLegacyDeepEngagement()
+                && !isConversationEngagementCached(char.id, analysisMessages, char.name, userName),
+        })
+        : undefined;
     if (!trace.featureFlagsSnapshot.recallRouter) {
         trace.explicitEntityRecall = { status: 'disabled' };
         trace.eventBoxMetadataRecall = { status: 'disabled' };
@@ -1276,16 +1298,22 @@ export async function injectMemoryPalace(
             trace.explicitEntityRecall = { status: 'no_signal' };
         }
 
+        if (!decisionRequest) runLocalContextAnalysis();
+    }
+
+    function runLocalContextAnalysis(overrides?: LocalContextOverrides): void {
+        const hasExplicitSignals = Boolean(explicitEntityAnalysis?.hasSignals);
         const analyzerStartedAt = performance.now();
         const analysis = analyzeLocalContext(
             analysisMessages,
             char.name,
             userName,
-            explicitEntityAnalysis.hasSignals,
+            hasExplicitSignals,
+            overrides,
         );
         trace.contextAnalyzer = analysis;
         trace.recallResolver = { status: 'deferred' };
-        if (!explicitEntityAnalysis.hasSignals) {
+        if (!hasExplicitSignals) {
             trace.recallIntent = analysis.shouldGuide ? 'implicit_reference' : 'semantic';
         }
         console.log(
@@ -1333,173 +1361,198 @@ export async function injectMemoryPalace(
         });
     }
 
-    if (!trace.featureFlagsSnapshot.deepEngagement) {
-        trace.deepEngagement = { status: 'disabled' };
-    } else if (!interactiveRecall) {
-        trace.deepEngagement = { status: 'out_of_scope' };
-    } else {
-        const depthStartedAt = performance.now();
-        const legacyRequested = shouldUseLegacyDeepEngagement();
-        let engine: 'conversation_v2' | 'legacy_depth' = legacyRequested ? 'legacy_depth' : 'conversation_v2';
-        let depth: ReturnType<typeof analyzeDeepEngagement> | ReturnType<typeof analyzeConversationEngagement>;
-        try {
-            depth = legacyRequested
-                ? analyzeDeepEngagement(analysisMessages, char.name, userName)
-                : analyzeConversationEngagement(char.id, analysisMessages, char.name, userName, { persist: !proactiveRecall });
-        } catch (error) {
-            // M3 是质量增强层。v2 状态损坏或边界输入出错时，当轮回退旧分析，不能阻断聊天。
-            console.warn('[ConversationEngagement] v2 failed, falling back to legacy depth:', error);
-            if (!proactiveRecall) clearConversationEngagementState(char.id);
-            engine = 'legacy_depth';
-            depth = analyzeDeepEngagement(analysisMessages, char.name, userName);
-        }
-        trace.deepEngagement = {
-            status: depth.analyzable ? 'observed' : 'no_signal',
-            engine,
-            analysis: depth,
-        };
-        if (engine === 'conversation_v2') {
-            const engagement = depth as ReturnType<typeof analyzeConversationEngagement>;
-            console.log(
-                `🧭 [ConversationEngagement] core=on overlay=${engagement.shouldGuide ? 'on' : 'off'} ${engagement.conversationAct}: `
-                + `${engagement.previousEngagementState}->${engagement.engagementState} `
-                + `mode=${engagement.interactionMode} `
-                + `act=${engagement.responsePlan.primary}${engagement.responsePlan.secondary ? `+${engagement.responsePlan.secondary}` : ''} `
-                + `subject=${engagement.subject.active ? 'active' : 'idle'} `
-                + `openness=${engagement.subject.openness.toFixed(2)} `
-                + `stance=${engagement.stance.confidence.toFixed(2)} `
-                + `reasons=${engagement.reasons.join(',')}`,
-            );
+    if (!decisionRequest) runEngagementAnalysis();
+
+    function runEngagementAnalysis(overrides?: ConversationSignalOverrides): void {
+        if (!trace.featureFlagsSnapshot.deepEngagement) {
+            trace.deepEngagement = { status: 'disabled' };
+        } else if (!interactiveRecall) {
+            trace.deepEngagement = { status: 'out_of_scope' };
         } else {
-            const legacy = depth as ReturnType<typeof analyzeDeepEngagement>;
-            console.log(
-                `🪞 [DeepEngagement:legacy] ${legacy.analyzable ? legacy.mode : 'no_signal'}: `
-                + `depth=${legacy.state.analyticalDepth.toFixed(2)} `
-                + `confidence=${legacy.confidence.toFixed(2)}`,
+            const depthStartedAt = performance.now();
+            const legacyRequested = shouldUseLegacyDeepEngagement();
+            let engine: 'conversation_v2' | 'legacy_depth' = legacyRequested ? 'legacy_depth' : 'conversation_v2';
+            let depth: ReturnType<typeof analyzeDeepEngagement> | ReturnType<typeof analyzeConversationEngagement>;
+            try {
+                depth = legacyRequested
+                    ? analyzeDeepEngagement(analysisMessages, char.name, userName)
+                    : analyzeConversationEngagement(char.id, analysisMessages, char.name, userName, { persist: !proactiveRecall, overrides });
+            } catch (error) {
+                // M3 是质量增强层。v2 状态损坏或边界输入出错时，当轮回退旧分析，不能阻断聊天。
+                // 决策模型失败不会走到这里：那只是没有覆盖表。
+                console.warn('[ConversationEngagement] v2 failed, falling back to legacy depth:', error);
+                if (!proactiveRecall) clearConversationEngagementState(char.id);
+                engine = 'legacy_depth';
+                depth = analyzeDeepEngagement(analysisMessages, char.name, userName);
+            }
+            trace.deepEngagement = {
+                status: depth.analyzable ? 'observed' : 'no_signal',
+                engine,
+                analysis: depth,
+            };
+            if (engine === 'conversation_v2') {
+                const engagement = depth as ReturnType<typeof analyzeConversationEngagement>;
+                console.log(
+                    `🧭 [ConversationEngagement] core=on overlay=${engagement.shouldGuide ? 'on' : 'off'} ${engagement.conversationAct}: `
+                    + `${engagement.previousEngagementState}->${engagement.engagementState} `
+                    + `mode=${engagement.interactionMode} `
+                    + `act=${engagement.responsePlan.primary}${engagement.responsePlan.secondary ? `+${engagement.responsePlan.secondary}` : ''} `
+                    + `subject=${engagement.subject.active ? 'active' : 'idle'} `
+                    + `openness=${engagement.subject.openness.toFixed(2)} `
+                    + `stance=${engagement.stance.confidence.toFixed(2)} `
+                    + `reasons=${engagement.reasons.join(',')}`,
+                );
+            } else {
+                const legacy = depth as ReturnType<typeof analyzeDeepEngagement>;
+                console.log(
+                    `🪞 [DeepEngagement:legacy] ${legacy.analyzable ? legacy.mode : 'no_signal'}: `
+                    + `depth=${legacy.state.analyticalDepth.toFixed(2)} `
+                    + `confidence=${legacy.confidence.toFixed(2)}`,
+                );
+            }
+            trace.stages.push({
+                name: 'deep_engagement',
+                durationMs: Math.round(performance.now() - depthStartedAt),
+                outcome: depth.analyzable ? 'ok' : 'empty',
+            });
+        }
+    }
+
+    if (!decisionRequest) {
+        const [outcome, failureReason] = await injectPalaceContent();
+        return finishRecallTrace(trace, outcome, failureReason);
+    }
+    // 门牌与向量召回先跑，判断请求同时在飞；两边都好了再做本地分析、收尾 Trace。
+    const injection = injectPalaceContent();
+    const decisions = await decisionRequest;
+    if (trace.featureFlagsSnapshot.recallRouter) runLocalContextAnalysis(decisions?.localContext);
+    runEngagementAnalysis(decisions?.engagement);
+    const engagementAnalysis = trace.deepEngagement?.engine === 'conversation_v2'
+        ? trace.deepEngagement.analysis as ReturnType<typeof analyzeConversationEngagement>
+        : undefined;
+    if (trace.contextAnalyzer?.decision?.revised.length || engagementAnalysis?.decision?.revised.length) {
+        noteSmartContextDecisionRevised();
+    }
+    const [outcome, failureReason] = await injection;
+    return finishRecallTrace(trace, outcome, failureReason);
+
+    async function injectPalaceContent(): Promise<[RecallOutcome, RecallFailureReason?]> {
+        if (!char.memoryPalaceEnabled) {
+            trace.stages.push({ name: 'finalize', durationMs: 0, outcome: 'skipped' });
+            return ['skipped_palace_disabled'];
+        }
+        // 调用方没显式传 userName 时，兜底从全局用户档案取，保证各入口
+        // （群聊/通话/事件/学习等）召回的房间名都统一显示「{用户名}的房间」，
+        // 而不是回退成「用户房间」。
+        let resolvedUserName = userName;
+        if (!resolvedUserName) {
+            try { resolvedUserName = (await DB.getUserProfile())?.name || undefined; } catch {}
+        }
+
+        // 门牌（常驻语义层）：纯 IDB 读 + 格式化，不调 LLM。
+        // 无条件赋值（包括 ''）—— 门牌被清空/删除后，persist 过的旧注入必须被冲掉。
+        const roomPlatesStartedAt = performance.now();
+        let roomPlateOutcome: RecallTraceStage['outcome'] = 'ok';
+        try {
+            const { buildRoomPlatesInjection } = await import('./roomPlates');
+            char.roomPlatesInjection = await buildRoomPlatesInjection(char.id, resolvedUserName);
+        } catch {
+            char.roomPlatesInjection = '';
+            roomPlateOutcome = 'error';
+        }
+        trace.injection.roomPlateChars = char.roomPlatesInjection.length;
+        trace.stages.push({
+            name: 'room_plates',
+            durationMs: Math.round(performance.now() - roomPlatesStartedAt),
+            outcome: roomPlateOutcome,
+        });
+
+        const embeddingConfig = getEmbeddingConfig(char.embeddingConfig);
+        if (!embeddingConfig) {
+            trace.stages.push({ name: 'finalize', durationMs: 0, outcome: 'skipped' });
+            return ['skipped_embedding_unconfigured'];
+        }
+        try {
+            const loadStartedAt = performance.now();
+            const msgs = recentMessages ?? await loadCharacterContextMessages(char.id);
+            trace.stages.push({
+                name: 'load_messages',
+                durationMs: Math.round(performance.now() - loadStartedAt),
+                outcome: 'ok',
+            });
+            const currentMood = char.activeBuffs?.[0]?.name;
+            const retrieveStartedAt = performance.now();
+            let retrievalTelemetry: RecallRetrievalTelemetry | undefined;
+            const context = await retrieveMemories(
+                msgs, char.id, embeddingConfig,
+                currentMood,
+                (char.personalityStyle as PersonalityStyle) || 'emotional',
+                char.ruminationTendency ?? 0.3,
+                queryHint,
+                resolvedUserName,
+                getRemoteVectorConfig(),
+                char.name,
+                telemetry => { retrievalTelemetry = telemetry; },
+                { explicitEntityAnalysis, onRecallReceipt: traceContext?.onRecallReceipt, formatterMaxOutputItems: traceContext?.formatterMaxOutputItems, omitDates: traceContext?.omitDates },
             );
-        }
-        trace.stages.push({
-            name: 'deep_engagement',
-            durationMs: Math.round(performance.now() - depthStartedAt),
-            outcome: depth.analyzable ? 'ok' : 'empty',
-        });
-    }
-
-    if (!char.memoryPalaceEnabled) {
-        trace.stages.push({ name: 'finalize', durationMs: 0, outcome: 'skipped' });
-        return finishRecallTrace(trace, 'skipped_palace_disabled');
-    }
-    // 调用方没显式传 userName 时，兜底从全局用户档案取，保证各入口
-    // （群聊/通话/事件/学习等）召回的房间名都统一显示「{用户名}的房间」，
-    // 而不是回退成「用户房间」。
-    let resolvedUserName = userName;
-    if (!resolvedUserName) {
-        try { resolvedUserName = (await DB.getUserProfile())?.name || undefined; } catch {}
-    }
-
-    // 门牌（常驻语义层）：纯 IDB 读 + 格式化，不调 LLM。
-    // 无条件赋值（包括 ''）—— 门牌被清空/删除后，persist 过的旧注入必须被冲掉。
-    const roomPlatesStartedAt = performance.now();
-    let roomPlateOutcome: RecallTraceStage['outcome'] = 'ok';
-    try {
-        const { buildRoomPlatesInjection } = await import('./roomPlates');
-        char.roomPlatesInjection = await buildRoomPlatesInjection(char.id, resolvedUserName);
-    } catch {
-        char.roomPlatesInjection = '';
-        roomPlateOutcome = 'error';
-    }
-    trace.injection.roomPlateChars = char.roomPlatesInjection.length;
-    trace.stages.push({
-        name: 'room_plates',
-        durationMs: Math.round(performance.now() - roomPlatesStartedAt),
-        outcome: roomPlateOutcome,
-    });
-
-    const embeddingConfig = getEmbeddingConfig(char.embeddingConfig);
-    if (!embeddingConfig) {
-        trace.stages.push({ name: 'finalize', durationMs: 0, outcome: 'skipped' });
-        return finishRecallTrace(trace, 'skipped_embedding_unconfigured');
-    }
-    try {
-        const loadStartedAt = performance.now();
-        const msgs = recentMessages ?? await loadCharacterContextMessages(char.id);
-        trace.stages.push({
-            name: 'load_messages',
-            durationMs: Math.round(performance.now() - loadStartedAt),
-            outcome: 'ok',
-        });
-        const currentMood = char.activeBuffs?.[0]?.name;
-        const retrieveStartedAt = performance.now();
-        let retrievalTelemetry: RecallRetrievalTelemetry | undefined;
-        const context = await retrieveMemories(
-            msgs, char.id, embeddingConfig,
-            currentMood,
-            (char.personalityStyle as PersonalityStyle) || 'emotional',
-            char.ruminationTendency ?? 0.3,
-            queryHint,
-            resolvedUserName,
-            getRemoteVectorConfig(),
-            char.name,
-            telemetry => { retrievalTelemetry = telemetry; },
-            { explicitEntityAnalysis, onRecallReceipt: traceContext?.onRecallReceipt, formatterMaxOutputItems: traceContext?.formatterMaxOutputItems, omitDates: traceContext?.omitDates },
-        );
-        if (context || !legacyCompatibilityMode) {
-            char.memoryPalaceInjection = context || '';
-        }
-        trace.retrievalReason = retrievalTelemetry?.reason;
-        if (retrievalTelemetry?.explicitEntity) {
-            const entity = retrievalTelemetry.explicitEntity;
-            trace.explicitEntityRecall = {
-                ...trace.explicitEntityRecall,
-                status: entity.status,
-                signalCount: entity.signalCount,
-                matchedMemoryCount: entity.matchedMemoryCount,
-                matchedEventBoxCount: entity.matchedEventBoxCount,
-                guaranteedCount: entity.guaranteedCount,
-            };
+            if (context || !legacyCompatibilityMode) {
+                char.memoryPalaceInjection = context || '';
+            }
+            trace.retrievalReason = retrievalTelemetry?.reason;
+            if (retrievalTelemetry?.explicitEntity) {
+                const entity = retrievalTelemetry.explicitEntity;
+                trace.explicitEntityRecall = {
+                    ...trace.explicitEntityRecall,
+                    status: entity.status,
+                    signalCount: entity.signalCount,
+                    matchedMemoryCount: entity.matchedMemoryCount,
+                    matchedEventBoxCount: entity.matchedEventBoxCount,
+                    guaranteedCount: entity.guaranteedCount,
+                };
+                trace.stages.push({
+                    name: 'entity_lookup',
+                    durationMs: entity.durationMs,
+                    outcome: entity.status === 'error' ? 'error' : entity.status === 'miss' ? 'empty' : 'ok',
+                });
+            }
+            if (retrievalTelemetry?.eventBoxMetadata) {
+                const eventBox = retrievalTelemetry.eventBoxMetadata;
+                trace.eventBoxMetadataRecall = {
+                    status: eventBox.status,
+                    queryCount: eventBox.queryCount,
+                    indexedBoxCount: eventBox.indexedBoxCount,
+                    matchedBoxCount: eventBox.matchedBoxCount,
+                    candidateCount: eventBox.candidateCount,
+                    matchSources: eventBox.matchSources,
+                };
+                trace.stages.push({
+                    name: 'event_box_lookup',
+                    durationMs: eventBox.durationMs,
+                    outcome: eventBox.status === 'error' ? 'error' : eventBox.status === 'miss' ? 'empty' : 'ok',
+                });
+            }
+            trace.injection.memoryChars = char.memoryPalaceInjection?.length ?? 0;
             trace.stages.push({
-                name: 'entity_lookup',
-                durationMs: entity.durationMs,
-                outcome: entity.status === 'error' ? 'error' : entity.status === 'miss' ? 'empty' : 'ok',
+                name: 'retrieve',
+                durationMs: Math.round(performance.now() - retrieveStartedAt),
+                outcome: context ? 'ok' : retrievalTelemetry?.outcome === 'error' ? 'error' : 'empty',
             });
+            const finalStageOutcome: RecallTraceStage['outcome'] = context
+                ? 'ok'
+                : retrievalTelemetry?.outcome === 'error' ? 'error' : 'empty';
+            trace.stages.push({ name: 'finalize', durationMs: 0, outcome: finalStageOutcome });
+            if (retrievalTelemetry?.outcome === 'error') {
+                return ['error', 'retrieval_exception'];
+            }
+            return [context ? 'success' : 'empty'];
+        } catch (e: any) {
+            console.warn(`🏰 [MemoryPalace] injectMemoryPalace failed: ${e.message}`);
+            if (!legacyCompatibilityMode) char.memoryPalaceInjection = '';
+            trace.injection.memoryChars = 0;
+            trace.injection.roomPlateChars = char.roomPlatesInjection?.length ?? 0;
+            trace.stages.push({ name: 'finalize', durationMs: 0, outcome: 'error' });
+            return ['error', 'injection_exception'];
         }
-        if (retrievalTelemetry?.eventBoxMetadata) {
-            const eventBox = retrievalTelemetry.eventBoxMetadata;
-            trace.eventBoxMetadataRecall = {
-                status: eventBox.status,
-                queryCount: eventBox.queryCount,
-                indexedBoxCount: eventBox.indexedBoxCount,
-                matchedBoxCount: eventBox.matchedBoxCount,
-                candidateCount: eventBox.candidateCount,
-                matchSources: eventBox.matchSources,
-            };
-            trace.stages.push({
-                name: 'event_box_lookup',
-                durationMs: eventBox.durationMs,
-                outcome: eventBox.status === 'error' ? 'error' : eventBox.status === 'miss' ? 'empty' : 'ok',
-            });
-        }
-        trace.injection.memoryChars = char.memoryPalaceInjection?.length ?? 0;
-        trace.stages.push({
-            name: 'retrieve',
-            durationMs: Math.round(performance.now() - retrieveStartedAt),
-            outcome: context ? 'ok' : retrievalTelemetry?.outcome === 'error' ? 'error' : 'empty',
-        });
-        const finalStageOutcome: RecallTraceStage['outcome'] = context
-            ? 'ok'
-            : retrievalTelemetry?.outcome === 'error' ? 'error' : 'empty';
-        trace.stages.push({ name: 'finalize', durationMs: 0, outcome: finalStageOutcome });
-        if (retrievalTelemetry?.outcome === 'error') {
-            return finishRecallTrace(trace, 'error', 'retrieval_exception');
-        }
-        return finishRecallTrace(trace, context ? 'success' : 'empty');
-    } catch (e: any) {
-        console.warn(`🏰 [MemoryPalace] injectMemoryPalace failed: ${e.message}`);
-        if (!legacyCompatibilityMode) char.memoryPalaceInjection = '';
-        trace.injection.memoryChars = 0;
-        trace.injection.roomPlateChars = char.roomPlatesInjection?.length ?? 0;
-        trace.stages.push({ name: 'finalize', durationMs: 0, outcome: 'error' });
-        return finishRecallTrace(trace, 'error', 'injection_exception');
     }
 }
 
@@ -2003,12 +2056,13 @@ async function applyMemorySideEffects(
     llmConfig: LightLLMConfig,
     userName: string,
 ): Promise<void> {
-        // 10. 建关联（仅规则，不调 LLM，省钱）— 失败不影响已保存的记忆
+        // 10. 建关联：时间/情绪按规则；配了决策模型时再判因果/人物/隐喻，不调生成模型，失败就只有规则关联。
+        //     失败不影响已保存的记忆
         try {
             const existingNodes = await MemoryNodeDB.getByCharId(charId);
             const justStored = existingNodes.filter(n => memories.some(nn => nn.id === n.id));
             const others = existingNodes.filter(n => !memories.some(nn => nn.id === n.id));
-            await buildLinks(justStored, others);
+            await buildLinks(justStored, others, null, readStoredDecisionApi());
             console.log(`🏰 [Pipeline] 关联建立完成（${justStored.length} 新节点 vs ${Math.min(others.length, 50)} 已有节点）`);
         } catch (e: any) {
             console.warn(`🏰 [Pipeline] 关联建立失败（不影响已保存记忆）: ${e.message}`);

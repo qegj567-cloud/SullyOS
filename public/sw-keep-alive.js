@@ -169,16 +169,22 @@ async function appendDiagnosticEvent(entry) {
   });
 }
 
-// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-shared@0.4.0/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
+function toUint8(buf) {
+  if (buf instanceof Uint8Array) return buf;
+  if (buf instanceof ArrayBuffer) return new Uint8Array(buf);
+  if (ArrayBuffer.isView(buf)) return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  throw new TypeError("Expected ArrayBuffer / Uint8Array");
+}
 function concatBytes(...chunks) {
   let total = 0;
   for (const c of chunks) total += c.byteLength;
   const out = new Uint8Array(total);
   let offset = 0;
   for (const c of chunks) {
-    out.set(c instanceof Uint8Array ? c : new Uint8Array(c.buffer || c), offset);
+    out.set(toUint8(c), offset);
     offset += c.byteLength;
   }
   return out;
@@ -186,6 +192,9 @@ function concatBytes(...chunks) {
 function utf8(str) {
   return TEXT_ENCODER.encode(String(str));
 }
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+var BASE64_CODES = new Uint8Array(64);
+for (let i = 0; i < 64; i++) BASE64_CODES[i] = BASE64_ALPHABET.charCodeAt(i);
 function base64UrlToBytes(input) {
   const s = String(input).replace(/-/g, "+").replace(/_/g, "/");
   const pad = (4 - s.length % 4) % 4;
@@ -194,6 +203,19 @@ function base64UrlToBytes(input) {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+var IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+var HEX_PAIR_CODES = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+  const pair = i.toString(16).padStart(2, "0");
+  const first = pair.charCodeAt(0);
+  const second = pair.charCodeAt(1);
+  HEX_PAIR_CODES[i] = IS_LITTLE_ENDIAN ? first | second << 8 : first << 8 | second;
+}
+var HEX_NIBBLE_VALUES = new Int8Array(256).fill(-1);
+for (let i = 0; i < 16; i++) {
+  HEX_NIBBLE_VALUES[i.toString(16).charCodeAt(0)] = i;
+  HEX_NIBBLE_VALUES[i.toString(16).toUpperCase().charCodeAt(0)] = i;
 }
 var LLM_MESSAGES_ERROR = Object.freeze({
   MESSAGES_NOT_ARRAY: "MESSAGES_NOT_ARRAY",
@@ -211,6 +233,8 @@ var KEY_INFO_PREFIX = utf8("WebPush: info\0");
 var CEK_INFO = utf8("Content-Encoding: aes128gcm\0");
 var NONCE_INFO = utf8("Content-Encoding: nonce\0");
 var VAPID_TOKEN_LIFETIME = 12 * 3600;
+var VAPID_MAX_TOKEN_LIFETIME = 24 * 3600;
+var RESPONSE_BODY_MAX_BYTES = 16 * 1024;
 var MULTIPART_MESSAGE_KIND = "_multipart";
 var MULTIPART_ENCODING = "json-utf8-base64url";
 var MULTIPART_VERSION = 1;
@@ -295,7 +319,7 @@ function notificationIntent(payload) {
 var REASONING_CHUNK_ENCODER = new TextEncoder();
 var REASONING_CHUNK_DECODER = new TextDecoder("utf-8", { fatal: true });
 
-// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-sw@2.4.0/node_modules/@rei-standard/amsg-sw/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-sw@2.5.0/node_modules/@rei-standard/amsg-sw/dist/index.mjs
 var REI_SW_DB_NAME = "rei-sw";
 var REI_SW_DB_STORE = "request-outbox";
 var REI_SW_MULTIPART_STORE = "multipart-pending";
@@ -308,6 +332,7 @@ var REI_AMSG_DEDUPE_STORE = "delivery-dedupe";
 var DEFAULT_DEDUPE_TTL_MS = 10 * 6e4;
 var DEFAULT_DEDUPE_CLEANUP_INTERVAL_MS = 6e4;
 var REI_SW_SYNC_TAG = "rei-sw-flush-request-outbox";
+var RETRYABLE_CLIENT_ERROR_STATUSES = /* @__PURE__ */ new Set([408, 429]);
 var DEFAULT_NOTIFICATION_BODY = "New message";
 var DEFAULT_MULTIPART_OPTIONS = Object.freeze({
   enabled: true,
@@ -351,7 +376,15 @@ function installReiSW(sw2, opts = {}) {
   });
   sw2.addEventListener("push", (event) => {
     const payload = readPushPayload(event);
-    if (!payload) return;
+    if (!payload) {
+      const fallback = createNotificationFromPayload(null, { defaultIcon, defaultBadge, defaultBody });
+      event.waitUntil(
+        sw2.registration.showNotification(fallback.title, fallback.options).catch((error) => {
+          console.error("[rei-standard-amsg-sw] showNotification rejected:", error);
+        })
+      );
+      return;
+    }
     event.waitUntil(handlePushPayload(sw2, payload, makeDeliveryContext("webpush")));
   });
   sw2.addEventListener("message", (event) => {
@@ -701,12 +734,16 @@ async function claimDedupe(payload, ctx) {
   if (await addDedupeRecord(ctx.dedupe, record)) {
     return { duplicate: false, key, record };
   }
-  const existing = await readDedupeRecord(ctx.dedupe, key);
+  let existing = await readDedupeRecord(ctx.dedupe, key);
   if (existing && existing.expiresAt <= now) {
     await deleteDedupeRecord(ctx.dedupe, key);
+    existing = null;
+  }
+  if (!existing) {
     if (await addDedupeRecord(ctx.dedupe, record)) {
       return { duplicate: false, key, record };
     }
+    existing = await readDedupeRecord(ctx.dedupe, key);
   }
   return {
     duplicate: true,
@@ -1048,33 +1085,34 @@ async function acceptMultipartChunkInternal(sw2, normalized, options) {
   }
   const chunkId = `${normalized.id}_${normalized.index}`;
   const chunkExists = await hasMultipartChunk(chunkId);
-  if (chunkExists) return null;
-  base.receivedCount++;
-  base.receivedBytes = positiveIntegerOrDefault(base.receivedBytes, 0) + normalized.chunkBytes.byteLength;
-  if (base.receivedBytes > options.maxTotalBytes) {
-    console.error(
-      "[rei-standard-amsg-sw] multipart payload exceeds maxTotalBytes; giving up on this multipart id:",
-      {
-        id: normalized.id,
-        receivedBytes: base.receivedBytes,
-        maxTotalBytes: options.maxTotalBytes
-      }
-    );
-    await giveUpMultipartId(
-      sw2,
-      base,
-      base.total,
-      options,
-      MULTIPART_FAILURE_REASON.SIZE_LIMIT_EXCEEDED
-    );
-    return null;
+  if (!chunkExists) {
+    base.receivedBytes = positiveIntegerOrDefault(base.receivedBytes, 0) + normalized.chunkBytes.byteLength;
+    if (base.receivedBytes > options.maxTotalBytes) {
+      console.error(
+        "[rei-standard-amsg-sw] multipart payload exceeds maxTotalBytes; giving up on this multipart id:",
+        {
+          id: normalized.id,
+          receivedBytes: base.receivedBytes,
+          maxTotalBytes: options.maxTotalBytes
+        }
+      );
+      await giveUpMultipartId(
+        sw2,
+        base,
+        base.total,
+        options,
+        MULTIPART_FAILURE_REASON.SIZE_LIMIT_EXCEEDED
+      );
+      return null;
+    }
+    await writeMultipartChunk({
+      id_index: chunkId,
+      id: normalized.id,
+      index: normalized.index,
+      chunk: normalized.chunk
+    });
   }
-  await writeMultipartChunk({
-    id_index: chunkId,
-    id: normalized.id,
-    index: normalized.index,
-    chunk: normalized.chunk
-  });
+  base.receivedCount = await countMultipartChunks(normalized.id, base.total);
   if (base.receivedCount < base.total) {
     await writeMultipartPending(base);
     return null;
@@ -1213,7 +1251,7 @@ async function maybeCleanupMultipart(sw2, ctx) {
   if (last && now - last < ctx.multipart.cleanupIntervalMs) return;
   ctx.setLastMultipartCleanupAt(now);
   try {
-    await cleanupMultipartStores(sw2, now);
+    await cleanupMultipartStores(sw2, now, ctx.multipart);
   } catch (_error) {
   }
 }
@@ -1223,35 +1261,29 @@ async function multipartIdAlreadySettled(id, now) {
   const done = await readMultipartDone(id);
   return !!done && done.expiresAt > now;
 }
-async function cleanupMultipartStores(sw2, now) {
-  if (!hasIndexedDB()) {
-    for (const [id, record] of memoryMultipartPending.entries()) {
-      if (record.expiresAt <= now) {
-        memoryMultipartPending.delete(id);
-        await deleteMultipartChunks(id, record.total);
-        if (await multipartIdAlreadySettled(id, now)) continue;
-        await dispatchMultipartExpired(sw2, record);
-      }
+async function cleanupMultipartStores(sw2, now, options) {
+  const pendingExpired = hasIndexedDB() ? await withDatabaseStore(REI_SW_MULTIPART_STORE, "readonly", (store, resolve, reject) => {
+    const index = store.index("expiresAt");
+    const range = IDBKeyRange.upperBound(now);
+    const req = index.getAll(range);
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  }) : Array.from(memoryMultipartPending.values()).filter((record) => record.expiresAt <= now);
+  for (const record of pendingExpired) {
+    if (await multipartIdAlreadySettled(record.id, now)) {
+      await deleteMultipartPending(record.id);
+      await deleteMultipartChunks(record.id, record.total);
+      continue;
     }
+    await giveUpMultipartId(sw2, record, record.total, options, MULTIPART_FAILURE_REASON.TTL_EXPIRED);
+  }
+  if (!hasIndexedDB()) {
     for (const [id, record] of memoryMultipartDone.entries()) {
       if (record.expiresAt <= now) {
         memoryMultipartDone.delete(id);
       }
     }
     return;
-  }
-  const pendingExpired = await withDatabaseStore(REI_SW_MULTIPART_STORE, "readonly", (store, resolve, reject) => {
-    const index = store.index("expiresAt");
-    const range = IDBKeyRange.upperBound(now);
-    const req = index.getAll(range);
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => reject(req.error);
-  });
-  for (const record of pendingExpired) {
-    await deleteStoreRecord(REI_SW_MULTIPART_STORE, record.id);
-    await deleteMultipartChunks(record.id, record.total);
-    if (await multipartIdAlreadySettled(record.id, now)) continue;
-    await dispatchMultipartExpired(sw2, record);
   }
   const doneExpiredKeys = await withDatabaseStore(REI_SW_MULTIPART_DONE_STORE, "readonly", (store, resolve, reject) => {
     const index = store.index("expiresAt");
@@ -1354,7 +1386,18 @@ function normalizeRequestBody(bodyInput) {
     throw new Error("[rei-standard-amsg-sw] request body is not serializable");
   }
 }
-async function flushQueuedRequests(sw2) {
+var flushInFlight = null;
+function flushQueuedRequests(sw2) {
+  const run = () => flushQueuedRequestsOnce(sw2);
+  const flush = flushInFlight ? flushInFlight.then(run, run) : run();
+  flushInFlight = flush;
+  const clear = () => {
+    if (flushInFlight === flush) flushInFlight = null;
+  };
+  flush.then(clear, clear);
+  return flush;
+}
+async function flushQueuedRequestsOnce(sw2) {
   const queuedRequests = await listQueuedRequests();
   const outcomes = /* @__PURE__ */ new Map();
   for (const queuedRequest of queuedRequests) {
@@ -1405,7 +1448,7 @@ async function trySendQueuedRequest(queuedRequest) {
       body: queuedRequest.body
     });
     if (response.ok) return { state: "sent" };
-    if (response.status >= 400 && response.status < 500) {
+    if (response.status >= 400 && response.status < 500 && !RETRYABLE_CLIENT_ERROR_STATUSES.has(response.status)) {
       return {
         state: "dropped",
         status: response.status,
@@ -1447,23 +1490,15 @@ async function addDedupeRecord(dedupe, record) {
     return true;
   }
   return withDedupeStore(dedupe, "readwrite", (store, resolve, reject) => {
-    let settled = false;
     const request = store.add(record);
-    request.onsuccess = () => {
-      settled = true;
-      resolve(true);
-    };
+    request.onsuccess = () => resolve(true);
     request.onerror = (event) => {
-      settled = true;
       if (request.error && request.error.name === "ConstraintError") {
         if (event && typeof event.preventDefault === "function") event.preventDefault();
         resolve(false);
         return;
       }
       reject(request.error || new Error("Failed to add dedupe record"));
-    };
-    store.transaction.onerror = () => {
-      if (!settled) reject(store.transaction.error || new Error("Dedupe transaction failed"));
     };
   });
 }
@@ -1526,6 +1561,29 @@ async function hasMultipartChunk(id_index) {
     const request = store.count(id_index);
     request.onsuccess = () => resolve(request.result > 0);
     request.onerror = () => reject(request.error);
+  });
+}
+async function countMultipartChunks(id, total) {
+  if (!hasIndexedDB()) {
+    let count = 0;
+    for (let index = 1; index <= total; index++) {
+      if (memoryMultipartChunks.has(`${id}_${index}`)) count++;
+    }
+    return count;
+  }
+  return withDatabaseStore(REI_SW_MULTIPART_CHUNK_STORE, "readonly", (store, resolve, reject) => {
+    let count = 0;
+    let pending = total;
+    for (let index = 1; index <= total; index++) {
+      const request = store.count(`${id}_${index}`);
+      request.onsuccess = () => {
+        count += request.result;
+        pending--;
+        if (pending === 0) resolve(count);
+      };
+      request.onerror = () => reject(request.error);
+    }
+    if (total === 0) resolve(0);
   });
 }
 function writeMultipartChunk(record) {
@@ -1651,8 +1709,8 @@ async function withConnectionRetry(open, invalidate, run) {
   }
   throw new Error("[rei-standard-amsg-sw] store connection retry exhausted");
 }
-function withDatabaseStore(storeName, mode, handler) {
-  return withConnectionRetry(openQueueDatabase, invalidateQueueCache, (db) => new Promise((resolve, reject) => {
+function runStoreTransaction(db, storeName, mode, handler, failureMessage) {
+  return new Promise((resolve, reject) => {
     let transaction;
     try {
       transaction = db.transaction(storeName, mode);
@@ -1661,26 +1719,26 @@ function withDatabaseStore(storeName, mode, handler) {
       return;
     }
     const store = transaction.objectStore(storeName);
-    transaction.onerror = () => reject(transaction.error || new Error("Database transaction failed"));
-    Promise.resolve(handler(store, resolve, reject)).catch(reject);
-  }));
+    let result;
+    const fail = () => reject(transaction.error || new Error(failureMessage));
+    transaction.oncomplete = () => resolve(result);
+    transaction.onerror = (event) => {
+      if (!(event && event.defaultPrevented)) fail();
+    };
+    transaction.onabort = fail;
+    Promise.resolve(handler(store, (value) => {
+      result = value;
+    }, reject)).catch(reject);
+  });
+}
+function withDatabaseStore(storeName, mode, handler) {
+  return withConnectionRetry(openQueueDatabase, invalidateQueueCache, (db) => runStoreTransaction(db, storeName, mode, handler, "Database transaction failed"));
 }
 function withDedupeStore(dedupe, mode, handler) {
   return withConnectionRetry(
     () => openDedupeDatabase(dedupe),
     (db) => invalidateDedupeCache(dedupe, db),
-    (db) => new Promise((resolve, reject) => {
-      let transaction;
-      try {
-        transaction = db.transaction(dedupe.storeName, mode);
-      } catch (error) {
-        reject(error);
-        return;
-      }
-      const store = transaction.objectStore(dedupe.storeName);
-      transaction.onerror = () => reject(transaction.error || new Error("Dedupe transaction failed"));
-      Promise.resolve(handler(store, resolve, reject)).catch(reject);
-    })
+    (db) => runStoreTransaction(db, dedupe.storeName, mode, handler, "Dedupe transaction failed")
   );
 }
 function hasIndexedDB() {
@@ -1769,19 +1827,7 @@ function createObjectStoreIfMissing(db, tx, name, options) {
   return db.createObjectStore(name, options);
 }
 function withQueueStore(mode, handler) {
-  return withConnectionRetry(openQueueDatabase, invalidateQueueCache, (db) => new Promise((resolve, reject) => {
-    let transaction;
-    try {
-      transaction = db.transaction(REI_SW_DB_STORE, mode);
-    } catch (error) {
-      reject(error);
-      return;
-    }
-    const store = transaction.objectStore(REI_SW_DB_STORE);
-    transaction.oncomplete = () => resolve(void 0);
-    transaction.onerror = () => reject(transaction.error || new Error("Queue transaction failed"));
-    Promise.resolve(handler(store, resolve, reject)).catch(reject);
-  }));
+  return withConnectionRetry(openQueueDatabase, invalidateQueueCache, (db) => runStoreTransaction(db, REI_SW_DB_STORE, mode, handler, "Queue transaction failed"));
 }
 async function addQueuedRequest(request) {
   return withQueueStore("readwrite", (store, resolve, reject) => {

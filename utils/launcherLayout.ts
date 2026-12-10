@@ -47,6 +47,10 @@ const DEFAULT_INSTANCE_IDS: ReadonlySet<string> = new Set(Object.values(LAUNCHER
 
 export const isLauncherWidgetId = (id: string): boolean => id.startsWith('widget:');
 
+/** 自定义 App 的条目 id 是这个前缀加包标识（docs/custom-apps.md「桌面图标」），布局里按 1 × 1 的 App 图标处理。 */
+export const CUSTOM_APP_ENTRY_PREFIX = 'capp:';
+export const isCustomAppEntryId = (id: unknown): boolean => typeof id === 'string' && id.startsWith(CUSTOM_APP_ENTRY_PREFIX);
+
 /**
  * 第二页「风车」四个大格的默认顺序。image 格原来放方图，方图并入照片组件后只在迁移落盘时放迁出来的照片实例
  * （deriveLegacyPortraitLayout 的 squareImageId），平时这一格不占位。
@@ -547,6 +551,38 @@ function layoutsPatchWithout(layouts: OSTheme['launcherLayouts'], drop: (id: str
         next[orientation] = { ...stored, items } as LauncherLayout;
     }
     return { launcherLayouts: next };
+}
+
+// ---- 外观预设与自定义 App ----
+
+/**
+ * 外观预设往外导出、分享时去掉自定义 App 的条目：布局存在主题里，原样分享出去等于告诉别人自己装了哪些 App。
+ * 两个方向的布局和两个旧的顺序字段都去；其余字段原样。返回新对象，不改传进来的主题。
+ */
+export function withoutCustomAppEntries<T extends Partial<OSTheme>>(theme: T): T {
+    const next: T = { ...theme, ...layoutsPatchWithout(theme.launcherLayouts, isCustomAppEntryId) };
+    for (const field of ['launcherAppOrder', 'launcherDockOrder'] as const) {
+        const list: unknown = theme[field];
+        if (Array.isArray(list)) next[field] = list.filter(id => !isCustomAppEntryId(id)) as T[typeof field];
+    }
+    return next;
+}
+
+/**
+ * 应用别人的外观预设时，把本机布局里自定义 App 的条目接在预设布局后面，不因为换了预设就丢掉自己装的 App 的位置。
+ * 预设的条目排在前面先占位，自定义 App 原来的格子空着就回去，被占了由 normalizeLauncherLayout 补到第一个空位。
+ * 预设在某个方向没存布局时那个方向跟着预设推出来，自定义 App 按图标顺序补在末尾，原来的坐标不留。
+ */
+export function carryCustomAppEntries(incoming: OSTheme['launcherLayouts'], local: unknown): OSTheme['launcherLayouts'] {
+    if (!incoming || typeof incoming !== 'object' || !local || typeof local !== 'object') return incoming;
+    let next = incoming;
+    for (const orientation of ['portrait', 'landscape'] as const) {
+        const stored: unknown = incoming[orientation];
+        const own = parseStoredItems((local as Record<string, unknown>)[orientation]).filter(item => isCustomAppEntryId(item.id));
+        if (!own.length || !isStoredLayout(stored)) continue;
+        next = { ...next, [orientation]: { ...stored, items: [...stored.items, ...own] } as LauncherLayout };
+    }
+    return next;
 }
 
 /**

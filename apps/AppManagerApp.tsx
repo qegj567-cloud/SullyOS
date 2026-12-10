@@ -1,0 +1,413 @@
+// 应用管理：安装和管理自定义 App 的唯一入口。设计见 docs/custom-apps.md「应用管理」。
+// 包里的名字、作者、描述、图标都不可信：只当纯文本显示，图标只进 <img src>。
+// 这一期安装来源只有文件导入和协同工作做的 App，一律算未经审核。
+import React, { useEffect, useRef, useState } from 'react';
+import { CaretRight, CircleNotch, DownloadSimple, PencilSimple } from '@phosphor-icons/react';
+import { useOS } from '../context/OSContext';
+import { DB } from '../utils/db';
+import { formatBytes } from '../utils/format';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { readCustomAppPackage } from '../utils/customApps/package';
+import {
+  clearCustomAppData,
+  installCustomApp,
+  resetCustomAppIcon,
+  setCustomAppDisabled,
+  setCustomAppIcon,
+  setCustomAppQuota,
+  uninstallCustomApp,
+  useInstalledCustomApps,
+  type CustomAppSummary,
+} from '../utils/customApps/installed';
+import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
+import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppUninstalled, type CustomAppImportOrigin } from '../utils/customAppAnalytics';
+import { CUSTOM_APP_DEV_GUIDE_DOWNLOAD } from '../utils/customApps/devGuide';
+import { shareOrDownloadBlob } from '../utils/shareExport';
+import { processImage } from '../utils/file';
+import CustomAppIcon from '../components/customApps/CustomAppIcon';
+import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
+import CustomAppSource from '../components/customApps/CustomAppSource';
+import SettingsSelect from '../components/settings/SettingsSelect';
+import Switch from '../components/os/Switch';
+import BackButton from '../components/os/BackButton';
+import CustomAppGrants from '../components/customApps/CustomAppGrants';
+
+const MB = 1024 * 1024;
+const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
+
+type Page = { kind: 'list' } | { kind: 'install'; pkg: CustomAppPackage; origin: CustomAppImportOrigin } | { kind: 'detail'; id: string };
+
+const card = 'rounded-2xl bg-white border border-slate-100 p-4';
+const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
+const rowButton = 'w-full flex items-center justify-between rounded-2xl bg-white border border-slate-100 px-4 py-3.5 text-sm text-slate-700 active:bg-slate-50';
+
+const UnreviewedBadge = () => (
+  <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
+);
+
+/** 名字、作者、版本，安装页和详情页的头部。详情页传 onIconClick：点图标就是换图标；note 放在作者那行下面。 */
+const AppHeading: React.FC<{ name: string; icon: string; author: string; version: string; unreviewed: boolean; onIconClick?: () => void; note?: React.ReactNode; children?: React.ReactNode }> = ({ name, icon, author, version, unreviewed, onIconClick, note, children }) => (
+  <div className={`${card} flex items-center gap-3`}>
+    {onIconClick ? (
+      <button onClick={onIconClick} aria-label="更换图标" className="relative shrink-0 active:scale-95 transition-transform">
+        <CustomAppIcon name={name} icon={icon} className="w-14 h-14 rounded-2xl text-2xl" />
+        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-500 shadow-sm">
+          <PencilSimple size={11} weight="bold" />
+        </span>
+      </button>
+    ) : <CustomAppIcon name={name} icon={icon} className="w-14 h-14 rounded-2xl text-2xl" />}
+    <div className="min-w-0 flex-1">
+      <div className="flex items-center gap-1.5">
+        <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
+        {unreviewed && <UnreviewedBadge />}
+      </div>
+      <p className="mt-0.5 truncate text-xs text-slate-500">{author} · v{version}</p>
+      {note}
+    </div>
+    {children}
+  </div>
+);
+
+const Description: React.FC<{ text: string }> = ({ text }) => text.trim()
+  ? <p className={`${card} text-sm text-slate-600 whitespace-pre-wrap break-words`}>{text}</p>
+  : null;
+
+/** 安装页：只告知，不授权。 */
+const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary; busy: boolean; onViewSource: () => void; onInstall: () => void; onCancel: () => void }> = ({ pkg, existing, busy, onViewSource, onInstall, onCancel }) => {
+  const { manifest } = pkg;
+  return (
+    <>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+        {existing && (
+          <p className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-800 break-words">
+            将替换已安装的「{existing.name}」（{existing.version} → {manifest.version}），它的数据会保留
+          </p>
+        )}
+        <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed />
+        <p className="px-1 text-xs text-slate-500">这个 App 没有经过审核。</p>
+        <Description text={manifest.description} />
+        <section className={card}>
+          <h2 className={sectionTitle}>它会用到</h2>
+          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} />
+        </section>
+        <button onClick={onViewSource} className={rowButton}>
+          查看源码 <CaretRight size={16} className="text-slate-400" />
+        </button>
+      </div>
+      <div className="shrink-0 flex gap-3 border-t border-slate-100 bg-white p-4">
+        <button onClick={onCancel} disabled={busy} className="flex-1 py-3 rounded-2xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-[0.98] transition-transform disabled:opacity-40">取消</button>
+        <button onClick={onInstall} disabled={busy} className="flex-1 py-3 rounded-2xl bg-primary text-sm font-bold text-white active:scale-[0.98] transition-transform disabled:opacity-40">
+          {busy ? '正在安装…' : existing ? '更新' : '安装'}
+        </button>
+      </div>
+    </>
+  );
+};
+
+/** 详情页：打开、存储、停用、权限、源码、清空数据、卸载。 */
+const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; onUninstalled: () => void }> = ({ app, onViewSource, onUninstalled }) => {
+  const { addToast, openCustomApp } = useOS();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
+  // null：还在读
+  const [usage, setUsage] = useState<number | null>(null);
+  const [usageVersion, setUsageVersion] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    setUsage(null);
+    DB.getCustomAppDataUsage(app.id).then((used) => { if (alive) setUsage(used); }, () => { if (alive) setUsage(null); });
+    return () => { alive = false; };
+  }, [app.id, usageVersion]);
+
+  const quotaMb = app.storageQuotaBytes / MB;
+  const quotaOptions = [...new Set([...QUOTA_STEPS_MB, quotaMb])].sort((a, b) => a - b)
+    .map((mb) => ({ value: String(mb), label: `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB` }));
+
+  const run = async (action: () => Promise<void>, failure: string) => {
+    try { await action(); return true; } catch { addToast(failure, 'error'); return false; }
+  };
+
+  const iconInputRef = useRef<HTMLInputElement>(null);
+  const pickIcon = async (file: File | undefined) => {
+    if (iconInputRef.current) iconInputRef.current.value = '';
+    if (!file) return;
+    try {
+      // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
+      await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
+      trackCustomAppIconChanged(false);
+    } catch (error) {
+      addToast(error instanceof Error && error.message ? error.message : '图标没换成，请稍后再试', 'error');
+    }
+  };
+  const resetIcon = async () => {
+    if (await run(() => resetCustomAppIcon(app.id), '没改成功，请稍后再试')) trackCustomAppIconChanged(true);
+  };
+
+  const clearData = async () => {
+    const confirmed = await requestConfirm({
+      title: `清空「${app.name}」的数据？`,
+      message: '它存的东西会全部删掉，找不回来。App 本身留着。',
+      confirmText: '清空',
+    });
+    if (!confirmed) return;
+    if (await run(() => clearCustomAppData(app.id), '清空失败，请稍后再试')) {
+      setUsageVersion((n) => n + 1);
+      addToast('数据已清空', 'success');
+    }
+  };
+
+  const uninstall = async () => {
+    const confirmed = await requestConfirm({
+      title: `卸载「${app.name}」？`,
+      message: '会连它的全部数据一起删除，找不回来。',
+      confirmText: '卸载',
+    });
+    if (!confirmed) return;
+    if (await run(() => uninstallCustomApp(app.id), '卸载失败，请稍后再试')) {
+      trackCustomAppUninstalled();
+      addToast(`已卸载「${app.name}」`, 'success');
+      onUninstalled();
+    }
+  };
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+      <AppHeading
+        name={app.name}
+        icon={app.icon}
+        author={app.author}
+        version={app.version}
+        unreviewed={app.source === 'file'}
+        onIconClick={() => iconInputRef.current?.click()}
+        note={app.iconCustomized && (
+          <button onClick={() => void resetIcon()} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">恢复原图标</button>
+        )}
+      >
+        <button
+          onClick={() => openCustomApp(app.id)}
+          disabled={app.disabled}
+          className="shrink-0 rounded-full bg-primary px-4 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-30"
+        >
+          打开
+        </button>
+      </AppHeading>
+      <Description text={app.description} />
+
+      <input ref={iconInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickIcon(event.target.files?.[0])} />
+
+      <section className={card}>
+        <h2 className={sectionTitle}>存储</h2>
+        <div className="space-y-1 text-sm text-slate-700">
+          <p className="flex justify-between"><span>数据</span><span>{usage === null ? '…' : formatBytes(usage) || '0 B'} / {formatBytes(app.storageQuotaBytes)}</span></p>
+          <p className="flex justify-between text-slate-500"><span>App 本身</span><span>{formatBytes(app.codeBytes + app.icon.length)}</span></p>
+        </div>
+        {usage !== null && usage > app.storageQuotaBytes && (
+          <p className="mt-2 text-xs text-red-500">已超出配额，App 暂时存不进新数据</p>
+        )}
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span className="shrink-0 text-sm text-slate-700">配额</span>
+          <div className="w-32">
+            <SettingsSelect
+              label="存储配额"
+              value={String(quotaMb)}
+              options={quotaOptions}
+              onChange={(value) => void run(() => setCustomAppQuota(app.id, Number(value) * MB), '没改成功，请稍后再试')}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className={`${card} flex items-center justify-between gap-3`}>
+        <div>
+          <p className="text-sm text-slate-700">停用</p>
+          <p className="mt-0.5 text-xs text-slate-400">停用后桌面上不显示，也打不开</p>
+        </div>
+        <Switch
+          aria-label="停用"
+          checked={app.disabled}
+          onChange={(next) => void run(() => setCustomAppDisabled(app.id, next), '没改成功，请稍后再试')}
+        />
+      </section>
+
+      <section className={card}>
+        <h2 className={sectionTitle}>申请的权限</h2>
+        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} />
+      </section>
+
+      <CustomAppGrants app={app} run={run} requestConfirm={requestConfirm} />
+
+      <button onClick={onViewSource} className={rowButton}>
+        查看源码 <CaretRight size={16} className="text-slate-400" />
+      </button>
+
+      <div className="flex gap-3 pt-2">
+        <button onClick={() => void clearData()} className="flex-1 py-3 rounded-2xl bg-white border border-slate-100 text-sm font-bold text-red-500 active:scale-[0.98] transition-transform">清空数据</button>
+        <button onClick={() => void uninstall()} className="flex-1 py-3 rounded-2xl bg-red-50 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">卸载</button>
+      </div>
+      {confirmDialog}
+    </div>
+  );
+};
+
+const AppManagerApp: React.FC = () => {
+  const { closeApp, addToast, appManagerFocusId, appManagerInstallPackage, consumeAppManagerFocus } = useOS();
+  const { apps, loaded } = useInstalledCustomApps();
+  // 从协同工作带着包过来时直接进安装页；从运行页菜单跳过来时直接停在那个 App 的详情页
+  const [page, setPage] = useState<Page>(() => appManagerInstallPackage ? { kind: 'install', pkg: appManagerInstallPackage, origin: 'maker' }
+    : appManagerFocusId ? { kind: 'detail', id: appManagerFocusId } : { kind: 'list' });
+  const [source, setSource] = useState<InstalledCustomApp | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (appManagerInstallPackage) trackCustomAppImport('review', 'maker');
+    if (appManagerFocusId || appManagerInstallPackage) consumeAppManagerFocus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toList = () => setPage({ kind: 'list' });
+  // 源码页自己注册返回（层级 30）；安装页和详情页先回列表
+  useLocalBackHandler(() => { toList(); return true; }, 20, page.kind !== 'list');
+
+  const importFile = async (file?: File) => {
+    if (fileRef.current) fileRef.current.value = '';
+    if (!file) return;
+    setImporting(true);
+    try {
+      setPage({ kind: 'install', pkg: await readCustomAppPackage(file), origin: 'file' });
+      trackCustomAppImport('review', 'file');
+    } catch (error) {
+      trackCustomAppImport('invalid', 'file');
+      addToast(error instanceof Error ? error.message : 'App 包读取失败', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  // 给 App 外面的模型用：存成文件交给它，它照着写出能导入的包
+  const downloadGuide = async () => {
+    try {
+      const result = await shareOrDownloadBlob({
+        blob: new Blob([CUSTOM_APP_DEV_GUIDE_DOWNLOAD], { type: 'text/markdown;charset=utf-8' }),
+        fileName: 'SullyOS-App开发文档.md',
+        preferDownloadOnWeb: true,
+      });
+      trackCustomAppGuideDownload(result === 'cancelled' ? 'cancelled' : 'saved');
+    } catch {
+      trackCustomAppGuideDownload('failed');
+      addToast('开发文档保存失败', 'error');
+    }
+  };
+
+  const install = async (pkg: CustomAppPackage, updating: boolean, origin: CustomAppImportOrigin) => {
+    setInstalling(true);
+    try {
+      await installCustomApp(pkg, 'file');
+      trackCustomAppImport(updating ? 'updated' : 'installed', origin);
+      addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
+      toList();
+    } catch {
+      trackCustomAppImport('failed', origin);
+      addToast('安装失败，请稍后再试', 'error');
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  const viewInstalledSource = async (id: string) => {
+    try {
+      const app = await DB.getCustomApp(id);
+      if (app) setSource(app);
+    } catch {
+      addToast('源码读取失败，请稍后再试', 'error');
+    }
+  };
+
+  const detailApp = page.kind === 'detail' ? apps.find((app) => app.id === page.id) : undefined;
+  const title = page.kind === 'install' ? '安装 App' : page.kind === 'detail' ? (detailApp?.name ?? '应用详情') : '应用管理';
+
+  const renderList = () => (
+    <>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
+        {!loaded ? (
+          <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>
+        ) : apps.length === 0 ? (
+          <div className="py-20 px-6 text-center">
+            <p className="text-sm text-slate-500">还没有装 App</p>
+            <p className="mt-2 text-xs text-slate-400 leading-relaxed">别人做好的小应用会打包成一个 .zip 文件，拿到后点右上角导入就能装到桌面上。</p>
+          </div>
+        ) : apps.map((app) => (
+          <button key={app.id} onClick={() => setPage({ kind: 'detail', id: app.id })} className="w-full flex items-center gap-3 rounded-2xl bg-white border border-slate-100 p-3 text-left active:bg-slate-50">
+            <CustomAppIcon name={app.name} icon={app.icon} className={`w-11 h-11 rounded-xl text-lg ${app.disabled ? 'opacity-40' : ''}`} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
+                {app.source === 'file' && <UnreviewedBadge />}
+                {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">已停用</span>}
+              </div>
+              <p className="mt-0.5 truncate text-xs text-slate-400">{app.author} · v{app.version}</p>
+            </div>
+            <CaretRight size={16} className="shrink-0 text-slate-300" />
+          </button>
+        ))}
+      </div>
+      <div className="shrink-0 px-6 py-3 text-center">
+        <button onClick={() => void downloadGuide()} className="text-xs font-bold text-primary active:opacity-60">下载开发文档</button>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+          未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。
+        </p>
+      </div>
+    </>
+  );
+
+  const renderBody = () => {
+    if (page.kind === 'install') {
+      const { pkg } = page;
+      const existing = apps.find((app) => app.id === pkg.manifest.id);
+      return (
+        <InstallPage
+          pkg={pkg}
+          existing={existing}
+          busy={installing}
+          onCancel={toList}
+          onInstall={() => void install(pkg, !!existing, page.origin)}
+          // 源码页只读 manifest 和代码，其余字段随便填
+          onViewSource={() => setSource({ ...pkg, id: pkg.manifest.id, source: 'file', installedAt: 0, updatedAt: 0, disabled: false })}
+        />
+      );
+    }
+    if (page.kind === 'detail') {
+      if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;
+      return loaded
+        ? <p className="flex-1 pt-20 text-center text-sm text-slate-400">找不到这个 App，它可能已经被卸载了。</p>
+        : <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>;
+    }
+    return renderList();
+  };
+
+  return (
+    <div className="h-full w-full bg-slate-50 flex flex-col relative">
+      <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
+      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div className="h-14 flex items-center gap-2 px-4">
+          <BackButton onClick={page.kind === 'list' ? closeApp : toList} className="text-slate-600" />
+          <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">{title}</h1>
+          {page.kind === 'list' && (
+            <button
+              onClick={() => fileRef.current?.click()}
+              disabled={importing}
+              className="shrink-0 flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
+            >
+              {importing ? <CircleNotch size={14} className="animate-spin" /> : <DownloadSimple size={14} weight="bold" />} 导入 App 包
+            </button>
+          )}
+        </div>
+      </div>
+      {renderBody()}
+      {source && <CustomAppSource app={source} onClose={() => setSource(null)} />}
+    </div>
+  );
+};
+
+export default AppManagerApp;

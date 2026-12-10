@@ -25,6 +25,7 @@
 		81C1CEB03A5CF2F5ADA3852C /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6709B45DFF1AA85CEBF7E360 /* MainViewController.swift */; };
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
 		B5795D1123E3CA5CD8E77677 /* NativeHapticsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1B0C4A7EE1DA88AEA00184 /* NativeHapticsPlugin.swift */; };
+		7A0B5C1E2D3F4A5B6C7D8E02 /* AutoBackupPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0B5C1E2D3F4A5B6C7D8E01 /* AutoBackupPlugin.swift */; };
 		E266E972C12DFAF91BA038C9 /* PushKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69274B9FD2DB309AEBF76D3A /* PushKeyStore.swift */; };
 		F6FB276DF65DC2F24F2E6C9F /* WebPushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2C7D9DE6A43403CA7CE6DA /* WebPushCrypto.swift */; };
 		FCC334C386406FA31009AAE7 /* PushDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF969B40A131A2C5D17BE70 /* PushDisplay.swift */; };
@@ -58,6 +59,7 @@
 		0AF969B40A131A2C5D17BE70 /* PushDisplay.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushDisplay.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		4A1B0C4A7EE1DA88AEA00184 /* NativeHapticsPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NativeHapticsPlugin.swift; sourceTree = "<group>"; };
+		7A0B5C1E2D3F4A5B6C7D8E01 /* AutoBackupPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutoBackupPlugin.swift; sourceTree = "<group>"; };
 		4CC8C6E27C6E3B1B8CD245D3 /* NativePushPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NativePushPlugin.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -160,6 +162,7 @@
 				4CC8C6E27C6E3B1B8CD245D3 /* NativePushPlugin.swift */,
 				B5DE3D611019917F92D99FA6 /* App.entitlements */,
 				4A1B0C4A7EE1DA88AEA00184 /* NativeHapticsPlugin.swift */,
+				7A0B5C1E2D3F4A5B6C7D8E01 /* AutoBackupPlugin.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -336,6 +339,7 @@
 				7D3757ADEA6419B158F9AA2C /* PushKeyStore.swift in Sources */,
 				719D0CCBA44AE643AFFB1B2C /* NotificationAvatarStore.swift in Sources */,
 				B5795D1123E3CA5CD8E77677 /* NativeHapticsPlugin.swift in Sources */,
+				7A0B5C1E2D3F4A5B6C7D8E02 /* AutoBackupPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

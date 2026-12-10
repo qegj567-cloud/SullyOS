@@ -1,4 +1,4 @@
-import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DialogueApiConfig, VisionApiConfig } from '../types';
+import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DecisionApiConfig, DecisionUse, DialogueApiConfig, VisionApiConfig } from '../types';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 
 // Clipboard contents can carry zero-width characters that String.trim() does not
@@ -78,6 +78,34 @@ function normalizeVideo(video: CompanionVideoApiConfig): CompanionVideoApiConfig
     apiKey: normalizeApiCredential(video.apiKey), model: normalizeApiModel(video.model) };
 }
 
+// 导入的旧备份或手改的存档里格式认不出时，退回第一种格式；Key 和地址只清掉首尾不可见字符。
+// 这份文件会打进 Worker，不能引用带浏览器依赖的 decisionApi.ts，所以用途白名单在这里另列一份；
+// 和 DECISION_USE_DEFAULTS 的键一致由 apiConfigNormalize.test.ts 钉住。
+export const DECISION_USE_KEYS: readonly DecisionUse[] = ['study', 'smartContext', 'memoryLinks'];
+
+const normalizeDecisionUses = (uses: unknown): DecisionApiConfig['uses'] => {
+  if (!uses || typeof uses !== 'object') return undefined;
+  const kept = Object.fromEntries(DECISION_USE_KEYS
+    .filter(key => typeof (uses as Record<string, unknown>)[key] === 'boolean')
+    .map(key => [key, (uses as Record<string, boolean>)[key]]));
+  return Object.keys(kept).length ? kept : undefined;
+};
+
+const normalizeDecision = (decision: DecisionApiConfig): DecisionApiConfig => {
+  const uses = normalizeDecisionUses(decision.uses);
+  return {
+    format: decision.format === 'openrouter' ? 'openrouter' : 'gemini',
+    apiKey: normalizeApiCredential(decision.apiKey),
+    baseUrl: normalizeApiBaseUrl(decision.baseUrl),
+    model: normalizeApiModel(decision.model),
+    ...(uses ? { uses } : {}),
+  };
+};
+// 鱼声 12-02 起用 s3-pro-free 顶替 s2.1-pro-free；不认识的模型名会被按付费的 s2.1-pro 生成，
+// 所以旧的免费名字在读配置和发请求时都要换成新名字，免得免费用户被悄悄扣费。
+export const migrateFishModel = (model?: string): string | undefined =>
+  model?.trim().toLowerCase() === 's2.1-pro-free' ? 's3-pro-free' : model;
+
 export function normalizeApiConfig(config: APIConfig): APIConfig {
   const visionApi = config.visionApi;
   const videoApi = config.companionVideoApi;
@@ -110,9 +138,11 @@ export function normalizeApiConfig(config: APIConfig): APIConfig {
     emotionApi,
     thinkingTranslationApi,
     ...(visionApi ? { visionApi: normalizeVisionSlot(visionApi) } : {}),
+    ...(config.decisionApi ? { decisionApi: normalizeDecision(config.decisionApi) } : {}),
     ...(config.minimaxApiKey !== undefined ? { minimaxApiKey: normalizeApiCredential(config.minimaxApiKey) } : {}),
     ...(config.minimaxGroupId !== undefined ? { minimaxGroupId: normalizeApiCredential(config.minimaxGroupId) } : {}),
     ...(config.fishAudioApiKey !== undefined ? { fishAudioApiKey: normalizeApiCredential(config.fishAudioApiKey) } : {}),
+    ...(config.fishAudioModel !== undefined ? { fishAudioModel: migrateFishModel(config.fishAudioModel) } : {}),
     ...(config.elevenLabsApiKey !== undefined ? { elevenLabsApiKey: normalizeApiCredential(config.elevenLabsApiKey) } : {}),
     ...(config.aceStepApiKey !== undefined ? { aceStepApiKey: normalizeApiCredential(config.aceStepApiKey) } : {}),
   };
@@ -143,6 +173,7 @@ export function normalizeApiPreset(preset: ApiPreset): ApiPreset {
   delete normalizedConfig.presetId;
   delete normalizedConfig.presetFp;
   delete normalizedConfig.visionApi;
+  delete normalizedConfig.decisionApi;
   delete normalizedConfig.emotionApi;
   delete normalizedConfig.thinkingTranslationApi;
   return {

@@ -250,7 +250,7 @@ describe('老用户升级到 v75', () => {
             const { DB: freshDB, openDB: freshOpen } = await import('./db');
             const db = await freshOpen();
             try {
-                expect(db.version).toBe(78);
+                expect(db.version).toBe(79);
                 const indexes = (store: string) => Array.from(db.transaction(store).objectStore(store).indexNames);
                 expect(indexes('courses')).toContain('widgetDigest');
                 expect(indexes('games')).toContain('widgetDigest');

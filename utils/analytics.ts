@@ -45,6 +45,7 @@ import { Capacitor } from '@capacitor/core';
 import { APP_VERSION_TAG } from './buildInfo';
 import { getDeploymentSource } from './deploymentSource';
 import { RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
+import type { YearReviewCounts } from './usageStats';
 
 /** 统计标签：版本号那半截，canary 构建加后缀。取值只有这两种，同一版同一通道的人完全一样。 */
 export const analyticsTag = (channel: ReleaseChannel = RELEASE_CHANNEL): string =>
@@ -537,7 +538,8 @@ export function bucketMessageCount(count: number): string {
  * 年终报告排名用的细档边界，都按 1-2-5 的步子切，只是范围不同：
  * 消息类从 100 到 50 万，记忆类从 20 到 5000，其余小计数从 1 到 5000。
  * 报告在本机拿这几张边界表对照全体分布做插值，所以导出。
- * 这组细档只为攒 2026 年 12 月的分布，取完数后连同 YearReviewCounts 和「数据规模」里的细档属性一起删。
+ * 这组细档只为攒 2026 年 12 月的分布，取完数后连同「数据规模」里的细档属性一起删；
+ * 取数的 countYearReviewRows 和 YearReviewCounts 在 utils/usageStats.ts，报告还要用，留下。
  */
 export const YEAR_REVIEW_MESSAGE_EDGES = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000] as const;
 export const YEAR_REVIEW_MEMORY_EDGES = [20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
@@ -555,20 +557,6 @@ export function bucketFineCount(count: number, edges: readonly number[]): string
     lower = edge + 1;
   }
   return `${edges[edges.length - 1]}+`;
-}
-
-/** 年终报告排名要的几个行数。全部是 count() 数出来的，数不出来记 null，上报时那一项缺席。 */
-export interface YearReviewCounts {
-  totalMessages: number | null;
-  groupMessages: number | null;
-  dateMessages: number | null;
-  calls: number | null;
-  palaceMemories: number | null;
-  diaries: number | null;
-  galleryImages: number | null;
-  emojis: number | null;
-  bankTransactions: number | null;
-  songs: number | null;
 }
 
 /** 把行数换成细档属性。数不出来的不填 0：假的 0 会把分布的低位垫高。 */

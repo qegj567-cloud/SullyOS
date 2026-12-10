@@ -1,6 +1,6 @@
 # 本机存储用量：怎么量、怎么分类
 
-设置「备份与恢复」顶部的用量面板（`components/settings/StorageUsagePanel.tsx`）回答两个问题：数据一共多大、都是些什么占的。测量和分类都在 `utils/storageStats.ts`。
+设置「使用情况」页「存储用量」页签里的用量面板（`components/settings/StorageUsagePanel.tsx`）回答两个问题：数据一共多大、都是些什么占的。测量和分类都在 `utils/storageStats.ts`。「备份与恢复」里的「存储用量」一行和桌面的「存储空间」组件都直接打开这个页签。
 
 ## 一行对应一个 App
 
@@ -13,6 +13,7 @@
 | 角色语音缓存 | 合成过的角色语音，下次念同一句话直接用，不自动淘汰 |
 | 收藏 | 收藏的内容和语音 |
 | 导入的字体 | 外观和字幕共用的字体库，行尾「管理」打开外观的全局字体（见 [`font-library.md`](./font-library.md)） |
+| 自定义 App | 用户装的第三方小应用：包（`custom_apps`）和各 App 自己的数据（`custom_app_data`）合计一行，逐个 App 的占用在应用管理里看（见 [`custom-apps.md`](./custom-apps.md)） |
 | 外观与系统素材 | 壁纸、图标、外观预设、设置镜像等 |
 | 小屋资源包 | 下载到本机的 3D 小屋资源包，可以重新下载 |
 | 网页缓存等 | 浏览器报的总量减去上面各行的差额，主要是离线缓存 |

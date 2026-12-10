@@ -1,5 +1,5 @@
 import {parseWhiteboxSound} from './whiteboxSound';
-import {removeCustomWidgetPatch} from './launcherLayout';
+import {carryCustomAppEntries,removeCustomWidgetPatch,withoutCustomAppEntries} from './launcherLayout';
 export type BeautyShareSelection = Record<string, boolean>;
 export const DEFAULT_SHARE_SELECTION: BeautyShareSelection = {};
 /** optIn：分享时默认不带，要主动勾选才带出去。 */
@@ -66,7 +66,11 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
   const pack=structuredClone(value) as any;
   const parts=partsOf(pack), embeddedSound=parseWhiteboxSound(parts.css);
   if(pack?.type==='sully_appearance_preset'){
-    if(pack.theme)delete pack.theme.chatWhiteboxBackground;
+    // 自定义 App 的桌面条目是本机装了什么，不随预设出去；应用别人的预设时也不认对方带来的（本机自己的由 mergeAppliedTheme 接回）
+    if(pack.theme&&typeof pack.theme==='object'){
+      pack.theme=withoutCustomAppEntries(pack.theme);
+      delete pack.theme.chatWhiteboxBackground;
+    }
     if(selection.icons===false)delete pack.customIcons;
     // 照片是用户自己的，分享出去就收不回来，所以要明确勾选才带；没勾时组件留在桌面上，领取的人看到的是「没图」的占位
     if(selection.photos!==true)for(const config of photoConfigs(pack.theme))delete config.image;
@@ -119,6 +123,7 @@ export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSele
   if(off('layout'))for(const key of Object.keys(local||{}))if(isLayout(key))keep(key);
   if(off('widgetCss'))keep('launcherWidgetCss');
   if(off('desktop'))for(const field of desktopFields)keep(field);
+  else if(theme.launcherLayouts)theme.launcherLayouts=carryCustomAppEntries(theme.launcherLayouts,local?.launcherLayouts);
   if(['css','avatar','background','sound'].some(off)){
     // 白框 CSS 里的正文、头像框块、背景块、提示音声明各自按勾选取：预设那边已经去掉了没勾的，本机这边只留没勾的
     const localCss=typeof local?.chatChromeCustomCss==='string'?local.chatChromeCustomCss:'';

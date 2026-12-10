@@ -125,6 +125,28 @@ it('keeps unticked chat parts from the local theme, splitting marked CSS blocks'
  const embedded={...local(),chatSound:undefined,chatChromeCustomCss:'/* @sully-sound {"src":"local-embedded"} */ .header{}'};
  expect(mergeAppliedTheme(preset,embedded,{sound:false}).chatSound.src).toBe('local-embedded');
 });
+// 自定义 App 的桌面条目（docs/custom-apps.md「桌面图标」）：分享出去不带，应用别人的预设不丢自己的
+const withCustomApps=()=>({...desktopTheme(),
+ launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0}]},landscape:{items:[{id:'capp:diary',page:0,col:7,row:0}]}},
+ launcherAppOrder:['chat','capp:diary'],launcherDockOrder:['chat','capp:diary']});
+it('never ships custom app entries, whatever is ticked',()=>{
+ const value={type:'sully_appearance_preset',version:1,name:'桌面',theme:withCustomApps()};
+ for(const selection of [undefined,{},{photos:true},{templates:false},{desktop:true}] as Array<Record<string,boolean>|undefined>){
+  const result=selectBeautyShareContents(value,selection);
+  expect(JSON.stringify(result)).not.toContain('capp:');
+  expect(result.theme.launcherLayouts.portrait.items).toEqual([{id:'chat',page:0,col:0,row:0}]);
+ }
+ expect(JSON.stringify(value)).toContain('capp:diary');
+});
+it('keeps the local custom app entries when applying a preset that replaces the desktop',()=>{
+ // 预设里夹带的 capp: 条目不认，本机自己的接在预设布局后面
+ const preset={...desktopTheme(),launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:theirs',page:0,col:2,row:0}]}}};
+ const applied=mergeAppliedTheme(preset,withCustomApps());
+ expect(applied.launcherLayouts.portrait.items).toEqual([{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0}]);
+ expect(JSON.stringify(applied)).not.toContain('capp:theirs');
+ // 不换桌面时本机的布局整份留着
+ expect(mergeAppliedTheme(preset,withCustomApps(),{desktop:false}).launcherLayouts).toEqual(withCustomApps().launcherLayouts);
+});
 it('reports only fixed labels about the selection, never preset contents',()=>{
  const value=desktopPack();
  expect(presetSelectionAnalytics(value,{},'apply')).toEqual({范围:'全部',桌面布局与组件:'换成预设的'});

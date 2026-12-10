@@ -813,6 +813,108 @@ it('exports and restores around malformed inline images, reports damage and pres
     await zip.close();
 });
 
+describe('自定义 App 在多用户备份里原样进出', () => {
+    const icon = `data:image/png;base64,${Buffer.from([137, 80, 78, 71, 1, 2, 3]).toString('base64')}`;
+    // 代码和数据都是第三方写的：长得像 JSON、像备份标记、带 data: / blobref: 的文本都要原样回来，
+    // 不能被打包拆开改写，也不能让恢复时的检查把整份备份拒掉。
+    const app = {
+        id: 'demo.notes', source: 'file', installedAt: 1, updatedAt: 2, disabled: false, icon,
+        code: '{"__spaceDate":"not-a-date"}',
+        manifest: { id: 'demo.notes', name: '便签', version: '1.0.0', author: '小明', description: '[1, 2]', api: 1, permissions: [], requiredPermissions: [], modelPurposes: [] },
+    };
+    const record = (key: string, value: unknown) => {
+        const text = JSON.stringify(value);
+        return { appId: app.id, key, value: text, size: new TextEncoder().encode(key + text).length, updatedAt: 3 };
+    };
+    const rows = [
+        record('data:cover', 'data:image/png;base64,AAAA'),
+        record('notes', { when: { __spaceDate: 'not-a-date' }, file: { __spaceBinary: 'shared/x.bin' }, img: 'data:image/png;base64,AAAA', raw: '[1, 2]', ref: 'blobref:pool_none' }),
+        record('[1, 2]', ['blobref:pool_none']),
+    ];
+    const seed = async () => commitSpaceRows(await openSpaceDB('default'), { custom_apps: [app], custom_app_data: rows }, true);
+    const restored = async (spaceId = 'default') => {
+        const db = await openSpaceDB(spaceId);
+        return { apps: await readSpaceStore(db, 'custom_apps'), data: await readSpaceStore(db, 'custom_app_data') };
+    };
+    const sortRows = (list: any[]) => [...list].sort((a, b) => a.key.localeCompare(b.key));
+
+    it.each(['full', 'text_only'] as const)('%s 导出再恢复，只有文字包清空图标', async mode => {
+        await seed();
+        const zip = await openBackupZip(await exportUserSpaces(mode, 'current'));
+        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+        try { await importUserSpaces(zip); } finally { await zip.close(); }
+        const { apps, data } = await restored();
+        expect(apps).toEqual([{ ...app, icon: mode === 'text_only' ? '' : icon }]);
+        expect(sortRows(data)).toEqual(sortRows(rows));
+    });
+
+    it('媒体包只补已装 App 的图标：文字包之后恢复，代码和更新过的数据不动，没装的 App 不建出来', async () => {
+        const other = { ...app, id: 'demo.other', manifest: { ...app.manifest, id: 'demo.other' } };
+        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [app, other], custom_app_data: rows }, true);
+        const text = await openBackupZip(await exportUserSpaces('text_only', 'current'));
+        const media = await openBackupZip(await exportUserSpaces('media_only', 'current'));
+        try {
+            const manifest = JSON.parse(await media.file('user-spaces.json')!.async('string'));
+            expect(Object.keys(manifest.spaces[0].stores)).not.toContain('custom_app_data');
+
+            await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+            await importUserSpaces(text);
+            expect((await restored()).apps.map(row => row.icon)).toEqual(['', '']);
+
+            // 文字包恢复之后，App 又攒了新数据，另一个 App 被卸载。
+            const newer = [...rows.slice(1), record('fresh', '媒体包之后才写的')];
+            const db = await openSpaceDB('default');
+            await commitSpaceRows(db, { custom_app_data: newer }, true);
+            await commitSpaceRows(db, { custom_apps: [{ ...app, icon: '' }] }, true);
+
+            await importUserSpaces(media);
+            const { apps, data } = await restored();
+            expect(apps).toEqual([app]);
+            expect(sortRows(data)).toEqual(sortRows(newer));
+        } finally { await text.close(); await media.close(); }
+    });
+
+    it('用户换过图标的 App：文字包清空两张图，媒体包把用户选的和包里原来的一起补回来', async () => {
+        const mine = `data:image/png;base64,${Buffer.from([137, 80, 78, 71, 9, 9, 9]).toString('base64')}`;
+        const customized = { ...app, icon: mine, packageIcon: icon };
+        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [customized], custom_app_data: [] }, true);
+        const text = await openBackupZip(await exportUserSpaces('text_only', 'current'));
+        const media = await openBackupZip(await exportUserSpaces('media_only', 'current'));
+        try {
+            await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+            await importUserSpaces(text);
+            expect((await restored()).apps).toEqual([{ ...customized, icon: '', packageIcon: '' }]);
+            await importUserSpaces(media);
+            expect((await restored()).apps).toEqual([customized]);
+        } finally { await text.close(); await media.close(); }
+    });
+
+    it.each([false, true])('恢复时清洗包里的行（迁入为独立用户：%s）：长期授权清掉、上限夹回、来源记成文件，manifest 不合法的连同数据不入库', async asNewUsers => {
+        const broken = { ...app, id: 'demo.broken', manifest: { ...app.manifest, id: 'demo.broken', api: 999 } };
+        const malicious = { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 1e9, userPerMinute: 1 } };
+        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [malicious, broken], custom_app_data: [...rows, { ...rows[0], appId: broken.id }] }, true);
+        const zip = await openBackupZip(await exportUserSpaces('full', 'current'));
+        try {
+            await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+            const [space] = await importUserSpaces(zip, false, { asNewUsers });
+            const { apps, data } = await restored(space.id);
+            expect(apps).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200, userPerMinute: 5 } }]);
+            expect(sortRows(data)).toEqual(sortRows(rows));
+        } finally { await zip.close(); }
+    });
+
+    it('迁入为独立用户时同样原样带过去', async () => {
+        await seed();
+        const zip = await openBackupZip(await exportUserSpaces('full', 'current'));
+        try {
+            const [space] = await importUserSpaces(zip, false, { asNewUsers: true });
+            const { apps, data } = await restored(space.id);
+            expect(apps).toEqual([app]);
+            expect(sortRows(data)).toEqual(sortRows(rows));
+        } finally { await zip.close(); }
+    });
+});
+
 it('restores diary facts and routine photos while preserving later edits during media repair', async () => {
     const db = await openSpaceDB('default');
     const photo = await putSharedImage(new Blob(['one'], {type:'image/png'}));
@@ -839,4 +941,18 @@ it('restores diary facts and routine photos while preserving later edits during 
             {id:'arm', name:'改过动作名', thumbRefs:[photo, other], thumbRef:photo}, {id:'new', name:'新动作'},
         ]);
     } finally { await full.close(); await media.close(); await textOnly.close(); }
+});
+
+it('repairs cafe avatars from an all-user archive without restoring removed staff or rolling back the menu', async () => {
+    const db = await openSpaceDB('default');
+    const avatar = await putSharedImage(new Blob(['avatar'], { type: 'image/png' }));
+    const state = { id: 'main_state', shop: { actionPoints: 10, staff: [{ id: 'kept', avatar }, { id: 'removed', avatar }] } };
+    await commitSpaceRows(db, { bank_data: [state] }, true);
+    const archive = await openBackupZip(await exportUserSpaces('media_only', 'all'));
+    try {
+        const shop = { actionPoints: 777, staff: [{ id: 'kept', name: '店长', avatar: '' }], unlockedRecipes: ['tea'] };
+        await commitSpaceRows(db, { bank_data: [{ id: 'main_state', shop }] }, true);
+        await importUserSpaces(archive);
+        expect((await readSpaceStore(db, 'bank_data'))[0].shop).toEqual({ ...shop, staff: [{ ...shop.staff[0], avatar }] });
+    } finally { await archive.close(); }
 });

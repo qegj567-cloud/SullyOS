@@ -7,6 +7,8 @@
 import { trackEvent } from './analytics';
 import type { BackupMissingAsset } from './backupMissingAssets';
 import { RELEASE_CHANNEL, RELEASE_CHANNEL_STORAGE_KEY, type ReleaseChannel } from './releaseChannel';
+import { EMOTION_API_MIGRATED_KEY } from './apiSlots';
+import { readBackupField } from './backupFormat';
 import { formatTraceBytes, traceFooter, type TaskTraceReport } from './taskTrace';
 
 /**
@@ -93,6 +95,47 @@ export async function enforceCanaryBackupGate(
         const confirmed = await options.confirmCanaryRestore();
         if (!confirmed) throw new BackupImportCancelledError();
     }
+}
+
+/**
+ * 情绪 API 收成全局设置的版本进正式版的时间。之前导出的备份里，情绪 API 按角色各存一份（emotionConfig.api），
+ * 现在运行时只认全局设置，这些旧字段恢复后不再生效。导入前只提醒用户重新配置，不把旧字段收进全局。
+ */
+export const GLOBAL_EMOTION_API_SINCE = Date.parse('2026-11-30T00:00:00+08:00');
+
+const carriesLegacyEmotionApi = (rows: unknown): boolean => Array.isArray(rows) && rows.some(row => {
+    const baseUrl = (row as { emotionConfig?: { api?: { baseUrl?: unknown } } } | null)?.emotionConfig?.api?.baseUrl;
+    return typeof baseUrl === 'string' && !!baseUrl.trim();
+});
+
+/** 单用户备份（v1/v2/v3）：没有全局情绪 API、导出时间早于全局版本，且有角色带着旧的情绪 API。 */
+export async function backupHasLegacyEmotionApi(data: { timestamp?: unknown; apiConfig?: { emotionApi?: unknown } | null; characters?: unknown }): Promise<boolean> {
+    // 缺导出时间的按旧备份处理
+    if (data.apiConfig?.emotionApi || Number(data.timestamp) >= GLOBAL_EMOTION_API_SINCE) return false;
+    return carriesLegacyEmotionApi(await readBackupField(data.characters));
+}
+
+/** 多用户备份没有导出时间：没带一次性迁移标记、也没有全局情绪 API 的，再逐页查角色。 */
+export async function spaceArchiveHasLegacyEmotionApi(
+    manifest: { settings?: Record<string, unknown>; spaces?: Array<{ stores?: Record<string, unknown> }> } | null | undefined,
+    readText: (path: string) => Promise<string | null | undefined>,
+): Promise<boolean> {
+    const settings = manifest?.settings || {};
+    if (settings[EMOTION_API_MIGRATED_KEY]) return false;
+    try {
+        if (JSON.parse(String(settings.os_api_config ?? 'null'))?.emotionApi) return false;
+    } catch { /* 设置坏了交给导入本身的校验 */ }
+    for (const space of manifest?.spaces || []) {
+        const paths = space?.stores?.characters;
+        for (const path of Array.isArray(paths) ? paths : []) {
+            const text = typeof path === 'string' ? await readText(path) : null;
+            if (!text) continue;
+            try {
+                if (carriesLegacyEmotionApi(JSON.parse(text))) return true;
+            } catch { /* 分片坏了交给导入本身的校验 */ }
+        }
+    }
+    return false;
 }
 
 const UNSUPPORTED_THIRD_PARTY_FIELDS = [
