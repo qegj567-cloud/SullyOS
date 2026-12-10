@@ -10,7 +10,7 @@ import type {
     RemoteVectorConfig,
 } from './types';
 import { updateStoredMemoryNode } from './vectorStore';
-import { formatMemoryDateWithDistance } from './memoryDate';
+import { formatMemoryDateWithDistance, formatMemoryNodeDate } from './memoryDate';
 
 export type RepairNodeKind = 'summary' | 'live' | 'archived' | 'standalone';
 
@@ -250,13 +250,15 @@ function snapshotCandidates(snapshot: RecallRepairSnapshot): Array<{
     date: string;
     content: string;
 }> {
+    const now = Date.now();
     const candidates = snapshot.standalone.map(item => ({
         id: item.node.id,
         scope: '独立记忆（本轮召回）',
-        date: formatRepairMemoryDate(item.node.createdAt),
+        date: formatMemoryNodeDate(item.node, now) || '日期不详',
         content: item.node.content,
     }));
     snapshot.boxes.forEach(group => {
+        const nodeMap = new Map(group.nodes.map(entry => [entry.node.id, entry.node]));
         group.nodes.forEach(item => {
             const stateLabel = item.kind === 'archived'
                 ? '（已归档，本轮未注入，仅供核对）'
@@ -264,7 +266,7 @@ function snapshotCandidates(snapshot: RecallRepairSnapshot): Array<{
             candidates.push({
                 id: item.node.id,
                 scope: `事件盒「${group.box.name}」/${item.kind === 'summary' ? '盒摘要' : item.kind === 'archived' ? '归档子节点' : '活跃子节点'}${stateLabel}`,
-                date: formatRepairMemoryDate(item.node.createdAt),
+                date: formatMemoryNodeDate(item.node, now, group.box, id => nodeMap.get(id)) || '日期不详',
                 content: item.node.content,
             });
         });
