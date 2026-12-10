@@ -17,7 +17,7 @@ import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
 import { swallowLiftClick } from '../components/novel/useSegmentMenuGesture';
 import { displayGameLocation } from '../components/game/gameLocation';
-import { createOutputLimitError, isEmptyCompletionAtOutputLimit, outputLimitMessageFixed } from '../utils/outputLimit';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitMessageFixed } from '../utils/outputLimit';
 
 // --- Themes Configuration (Enhanced) ---
 const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string, font: string, border: string, cardBg: string, gradient: string, optionNormal: string, optionChaotic: string, optionEvil: string }> = {
@@ -893,7 +893,7 @@ ${logText}
 
 直接输出总结正文：`;
 
-            const data = await fetchGameAPI(prompt, 1500, players, '跑团前情总结');
+            const data = await fetchGameAPI(prompt, MIN_FIXED_OUTPUT_TOKENS, players, '跑团前情总结');
             let summaryText = (extractContent(data) || '').trim();
             if (!summaryText) summaryText = '（这段冒险继续推进了剧情）';
 

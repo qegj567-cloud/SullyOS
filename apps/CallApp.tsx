@@ -13,6 +13,7 @@ import { Microphone, Keyboard, SpeakerHigh, SpeakerSlash, PhoneDisconnect, Trans
 import { useOS } from '../context/OSContext';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { extractContent, safeFetchJson } from '../utils/safeApi';
+import { isTruncatedCompletionAtOutputLimit, outputLimitTruncatedNote } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import { minimaxFetch } from '../utils/minimaxEndpoint';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
@@ -1888,6 +1889,8 @@ ${sentencePlan}`;
       if (textAbort.signal.aborted) throw new DOMException('通话已停止', 'AbortError');
       if (liveSpeech && !receivedTextDelta) addToast('文字接口未返回流式内容，本轮在台词写完后开始播放', 'info');
       if (!parsed.text.trim()) throw new Error('文本接口返回为空，或只返回了思考内容');
+      // 通话台词照常朗读，话说到一半被截断就提示一句。
+      if (isTruncatedCompletionAtOutputLimit(chatData)) addToast(outputLimitTruncatedNote(), 'info');
       const preparedForAudio = prepareCallAssistantReply(parsed);
       if (liveSpeech && sentenceStream) {
         try { if (speechError) throw speechError; sentenceStream.finish(parsed.text); liveSpeech.finish(); }

@@ -21,6 +21,7 @@ import {consumeHomeVisitReply} from './homeVisitReply';
 import {prepareFriendFeedMainTask, consumeFriendFeedMainReply} from './friendFeedMain';
 import {releaseFriendFeedEmotionTask,acknowledgeFriendFeedNotices} from './friendFeedEmotion';
 import type {HomeReply} from './homeReplyParser';
+import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';
 export {parseHomeReply} from './homeReplyParser';
 export type {HomeReply} from './homeReplyParser';
 export function buildHomeScenePrompt(user:UserProfile,scene:HomeScene){
@@ -149,7 +150,7 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  args.onStage?.('等待角色回复');
  const request=fetch(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${api.apiKey||'sk-none'}`},signal,
-  body:JSON.stringify({model:api.model,messages,temperature:api.temperature??.8,max_tokens:2500,stream:false}),
+  body:JSON.stringify({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}),
   __sullyMeta:{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'},
  } as RequestInit);
  void evaluateHomeReplyEmotion(args,payload.fullMessages);

@@ -23,6 +23,7 @@ import type {
     PromptBlockStat,
 } from '../../utils/apiCallLog';
 import { trackEvent } from '../../utils/analytics';
+import { outputLimitTruncatedNote } from '../../utils/outputLimit';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 
@@ -345,6 +346,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                     )}
                                 </div>
                                 {e.outputLimit && <p className="mt-1 text-[10px] leading-relaxed text-rose-600">达到输出上限（max_tokens），没有写出正文</p>}
+                                {e.outputTruncated && !e.outputLimit && <p className="mt-1 text-[10px] leading-relaxed text-amber-600">{outputLimitTruncatedNote()}</p>}
                                 {e.cloudCallIndex != null && <p className="mt-1 text-[10px] text-slate-400">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
                                 {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 text-[10px] text-slate-400">未收到本次请求的 Token 用量</p>}
                                 {e.cloudUsageAggregated && <p className="mt-1 text-[10px] leading-relaxed text-amber-600">旧版 Worker 未提供逐次用量，暂按整轮显示。更新 Worker 后，新对话会逐次显示。</p>}

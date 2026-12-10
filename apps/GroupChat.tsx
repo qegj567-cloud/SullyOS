@@ -19,7 +19,8 @@ import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import { getLocalDateKey } from '../utils/localDate';
 import { safeResponseJson } from '../utils/safeApi';
-import { isOutputLimitError } from '../utils/outputLimit';
+import { describeOutputLimit, isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
+import OutputLimitNote from '../components/chat/OutputLimitNote';
 import Modal from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
 import type { DialogueLine } from '../utils/elevenLabsStream';
@@ -533,6 +534,8 @@ const GroupMessageItem = React.memo(({
                     <div className={`${msg.metadata?.groupGameRecap ? 'max-w-full min-w-0' : ''} ${selectionMode ? 'pointer-events-none' : ''}`}>
                         <ChatCardSurface message={msg}>{renderContent()}</ChatCardSurface>
                     </div>
+                    {/* 群聊的输出上限写死在请求里，用户调不了，不配去处提示 */}
+                    {msg.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote />}
                     {showBelowTimestamp && (
                         <span className={`sully-chat-timestamp-slot absolute top-full ${isUser ? 'right-0' : 'left-0'} mt-0.5 px-1 text-[9px] text-slate-400/80 font-medium whitespace-nowrap pointer-events-none ${showTimestamp === 'hover' ? 'opacity-0 group-hover:opacity-100 transition-opacity' : ''}`}>
                             <span className="sully-chat-timestamp">{timeStr}</span>
@@ -1415,13 +1418,13 @@ ${memberTimeline || '(暂无互动记录)'}
             const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({ model: apiConfig.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: 2000 }),
+                body: JSON.stringify({ model: apiConfig.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }),
                 __sullyMeta: { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' },
             } as RequestInit);
             if (!response.ok) throw new Error(`API 返回 ${response.status}`);
             const data = await safeResponseJson(response);
             const parsed = parseGroupTopicBox(data.choices?.[0]?.message?.content || '');
-            if (!parsed) throw new Error('总结格式无法解析');
+            if (!parsed) throw new Error('总结格式无法解析' + describeOutputLimit(data));
 
             const box = makeGroupTopicBox(groupForArchive, batchPlan.messages, parsed.title, parsed.summary);
             const updatedGroup: GroupProfile = {
@@ -1590,7 +1593,7 @@ ${memberTimeline || '(暂无互动记录)'}
             const actions = parseDirectorActions(rawContent, groupMembers);
             if (actions.length === 0 && String(rawContent).trim()) {
                 console.warn('[GroupChat] Director 输出格式无法解析', { length: String(rawContent).length });
-                addToast('AI 输出格式无法解析，请重试', 'error');
+                addToast('AI 输出格式无法解析，请重试' + describeOutputLimit(data), 'error');
             }
 
             // Execute Actions（PRIVATE 侧信道/表情/气泡分段/打字延迟在 utils/groupChat/dispatch.ts）
@@ -1606,6 +1609,8 @@ ${memberTimeline || '(暂无互动记录)'}
                 resolveQuote,
                 userName: userProfile.name,
                 htmlMode: !!activeGroup.htmlModeEnabled,
+                // 一次请求生成多位的发言：被截断时标在整轮最后一条正文上
+                outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data),
             });
 
         } catch (e: any) {
@@ -1722,6 +1727,7 @@ ${memberTimeline || '(暂无互动记录)'}
                         resolveQuote,
                         userName: userProfile.name,
                         htmlMode: !!activeGroup.htmlModeEnabled,
+                        outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data),
                     });
 
                     // 刷新滚动历史给下一位成员

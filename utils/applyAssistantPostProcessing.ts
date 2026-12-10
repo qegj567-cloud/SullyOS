@@ -41,6 +41,7 @@ import { parseXhsCount, XhsMcpClient } from './xhsMcpClient';
 import { extractPublishedNoteId, ownedPostToNote } from './xhsFreeRoamOwnership';
 import { selectOwnedPostsForReference } from './xhsOwnedPostReference';
 import { safeFetchJson } from './safeApi';
+import { isTruncatedCompletionAtOutputLimit } from './outputLimit';
 import { extractHtmlBlocks } from './htmlPrompt';
 import {
     AgenticToolCtx,
@@ -627,6 +628,12 @@ export interface PostProcessCtx {
      * 不传 = 不额外确认。
      */
     beforeSecondPass?: () => Promise<void>;
+    /**
+     * 置 true = 这一轮最后那次模型输出（首轮或最后一轮回连）有正文、却因达到输出上限被截断时，
+     * 在那一轮落库的最后一条正文气泡的 metadata 上记 `outputLimitTruncated: true`，界面据此在气泡下标一行小字。
+     * 本地私聊传；离开后消息按段多次调用、截断点只在最后一段，云端回放没有原始响应，都不传。
+     */
+    markOutputLimitTruncation?: boolean;
 }
 
 /**
@@ -716,8 +723,13 @@ export async function applyAssistantPostProcessing(
     // 统一落库入口：ctx.messageTimestamp（若有）盖到每条消息上，保证同一轮拆出的
     // 正文 / 表情 / 卡片 / 系统提示时间戳一致；没传则维持 DB.saveMessage 默认（写库当刻）。
     // 全函数落库一律走这里，别直接调 DB.saveMessage——漏一处就会出现气泡时间戳互相打架。
-    const persistMessage: typeof DB.saveMessage = (msg) =>
-        (ctx.replyRun?.saveMessage ?? DB.saveMessage)(messageTimestamp != null ? { ...msg, timestamp: messageTimestamp } : msg);
+    // 顺带记下当前这一轮最后落库的正文气泡，回复被截断时标在它上面（见 markOutputLimitTruncation）。
+    let roundLastTextId: number | undefined;
+    const persistMessage: typeof DB.saveMessage = async (msg) => {
+        const id = await (ctx.replyRun?.saveMessage ?? DB.saveMessage)(messageTimestamp != null ? { ...msg, timestamp: messageTimestamp } : msg);
+        if (msg.role === 'assistant' && msg.type === 'text') roundLastTextId = id;
+        return id;
+    };
     const {
         setMessages,
         addToast,
@@ -1322,6 +1334,7 @@ export async function applyAssistantPostProcessing(
      * isLastRound 决定这一轮没话时补不补一句。
      */
     const processRoundText = async (roundThinkingChain: string | null, isLastRound: boolean): Promise<void> => {
+        roundLastTextId = undefined;
         // 应用锁排在这一轮所有副作用的最前面：下面的小红书卡片也带继承标记、先于正文落库，
         // 锁排在它后面的话，卡片落库后中断，重试会当成副作用已跑完、不再重放，锁就丢了。
         aiContent = await replyStep(async () => consumeAppLocks(aiContent));
@@ -1930,6 +1943,8 @@ export async function applyAssistantPostProcessing(
     let roundThinkingChain = round1ThinkingChain;
     /** 上一轮没写完、留到这一轮接上的长日记块。 */
     let diaryCarry = '';
+    /** 最后展示的那一轮来自哪次模型输出；回连请求失败时那一轮没展示新内容，置空不标。 */
+    let finalOutputData: any = initialData;
     for (let round = 0; ; round++) {
         const scan = skipSecondPassLLM ? null : classifyLLMOutput(aiContent);
         if (!scan || scan.kind !== 'tool-request') {
@@ -1992,6 +2007,7 @@ export async function applyAssistantPostProcessing(
             ctx.replyRun?.check();
             console.error('[PostProcess] 回连请求失败，用已经展示的内容收尾:', roundErr?.message);
             if (diaryCarry) traceDroppedDiary('request-failed', diaryCarry.length);
+            finalOutputData = null;
             break;
         } finally {
             setRecallStatus('');
@@ -2009,5 +2025,13 @@ export async function applyAssistantPostProcessing(
             diaryCarry = '';
         }
         roundThinkingChain = extractThinkingChain(roundData);
+        finalOutputData = roundData;
+    }
+
+    // 话说到一半被输出上限截断：内容照常保留，只在这一轮最后一条正文气泡上记一笔，界面标一行小字。
+    if (ctx.markOutputLimitTruncation && roundLastTextId !== undefined && isTruncatedCompletionAtOutputLimit(finalOutputData)) {
+        const truncatedId = roundLastTextId;
+        await replyStep(async () => DB.updateMessageMetadata(truncatedId, previous => ({ ...(previous || {}), outputLimitTruncated: true })));
+        setMessages(await replyStep(readRefreshTail));
     }
 }

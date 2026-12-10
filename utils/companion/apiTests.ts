@@ -1,6 +1,7 @@
 import type { APIConfig, CharacterProfile, CompanionSttConfig, CompanionVideoApiConfig, VisionApiConfig } from '../../types';
 import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { safeFetchJson, extractContent } from '../safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { blobDataUrl } from './capture';
 import { isOfficialCompanionMiniMax, companionVideoEndpoint, videoRequestParameters } from './videoProviders';
 import { companionTestImage, companionTestVideo } from './testMedia';
@@ -40,7 +41,7 @@ export async function testCompanionDialogue(api: APIConfig, char: CharacterProfi
 
 export async function testCompanionImage(api: APIConfig | VisionApiConfig, signal: AbortSignal, char?: CharacterProfile, dialogue = false) {
   const detail = await probe(api, { stream: dialogue ? (api as APIConfig).stream ?? true : false,
-    max_tokens: dialogue ? dialogueMaxTokens(api as APIConfig) : 1200, messages: [{ role: 'user', content: [
+    max_tokens: dialogue ? dialogueMaxTokens(api as APIConfig) : MIN_FIXED_OUTPUT_TOKENS, messages: [{ role: 'user', content: [
     { type: 'text', text: '请简短描述图片中的形状和颜色。' },
     { type: 'image_url', image_url: { url: companionTestImage() } },
   ] }] }, signal, char);

@@ -36,6 +36,11 @@ export interface DispatchContext {
     userName: string;
     /** 群 HTML 模块模式开启时解析 [html] 块为 html_card 消息 */
     htmlMode?: boolean;
+    /**
+     * 这批动作来自的那次模型输出有正文、却因达到输出上限被截断：派发完在最后一条群聊正文气泡的
+     * metadata 上记 `outputLimitTruncated: true`（口径同私聊，见 utils/outputLimit.ts）。中途取消的不标。
+     */
+    outputLimitTruncated?: boolean;
 }
 
 /**
@@ -45,6 +50,7 @@ export interface DispatchContext {
  */
 export async function dispatchMemberActions(actions: DirectorAction[], ctx: DispatchContext): Promise<void> {
     const { groupId, memberIds, characters, emojis, categories, refresh, addToast, signal, resolveQuote } = ctx;
+    let lastTextId: number | undefined;
 
     for (const action of actions) {
         if (signal?.aborted) return;
@@ -186,7 +192,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 await new Promise(r => setTimeout(r, delay));
                 if (signal?.aborted) return;
 
-                await DB.saveMessage({
+                lastTextId = await DB.saveMessage({
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -199,6 +205,11 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 await refresh();
             }
         }
+    }
+
+    if (ctx.outputLimitTruncated && lastTextId !== undefined && !signal?.aborted) {
+        await DB.updateMessageMetadata(lastTextId, previous => ({ ...(previous || {}), outputLimitTruncated: true }));
+        await refresh();
     }
 }
 

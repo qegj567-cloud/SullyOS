@@ -10,6 +10,7 @@ import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { isImageValue } from '../utils/blobRef';
 import { safeResponseJson, extractJson } from '../utils/safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
 import { normalizeMessageContent } from '../utils/messageFormat';
 import { injectMemoryPalace, ingestDiaryToPalace, resolveMemoryPalaceLlm, type DiaryIngestResult } from '../utils/memoryPalace/pipeline';
 import { getRoomLabel } from '../utils/memoryPalace/types';
@@ -663,7 +664,7 @@ ${charPart}
                     model: apiConfig.model,
                     messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.summary' }, [{ role: 'user', content: prompt }])),
                     temperature: 0.4,
-                    max_tokens: 1200,
+                    max_tokens: MIN_FIXED_OUTPUT_TOKENS,
                 }),
                 __sullyMeta: {
                     appId: 'journal',

@@ -39,6 +39,14 @@ export function isEmptyCompletionAtOutputLimit(data: any): boolean {
     return !splitInlineThinking(readAssistantMessage(message).content).content.trim();
 }
 
+/**
+ * 代码里写死的输出上限（max_tokens）不低于这个数。带思考的模型把思考也算进上限，写小了思考就把额度用光、
+ * 正文一个字都没有。上限只管「最多能写多少」，调大不会让不思考的模型多写；回答多长靠各自的提示词约束。
+ * 只管代码写死的数：用户在设置里填的上限（如「私聊最大生成 Token」）填多少就是多少。
+ * 接口本身对这个参数有更小的限制、或已经关掉思考的专用接口可以例外，例外登记在 outputLimit.test.ts 的守卫里。
+ */
+export const MIN_FIXED_OUTPUT_TOKENS = 4000;
+
 /** 识别文案用的固定片段：自检（errorSelfCheck）按它认出这类错误，改文案时别动这几个字。 */
 export const OUTPUT_LIMIT_MARKER = '输出上限（max_tokens）太小';
 
@@ -47,18 +55,23 @@ function limitPart(maxTokens?: number): string {
 }
 
 /**
- * 通用文案：上限来自用户能调的设置时用。
+ * 通用文案：公共层统一抛的就是它。走公共层的功能，上限有的来自用户能调的设置、有的写死在代码里，
+ * 所以两条路都给：调思考对两种都有用，调设置对前一种有用，调过还出现就是写死的太小，请用户反馈。
  * 不把数值写进文案（数值在错误的 maxTokens 字段上）：用户可能填 400、429、502 这种数，
  * 别处按报错文字里的状态码判断要不要重试 / 降级（如 shouldRetryMcpWithoutTools），会被误触发。
  */
 export function outputLimitMessage(): string {
     return `模型没有写出正文：${OUTPUT_LIMIT_MARKER}，带思考的模型会先把额度用在思考上。`
-        + '请到 API 配置的「高级」里调大「私聊最大生成 Token」，或调低、关闭思考后重试。';
+        + '可以调低或关闭思考，或到 API 配置的「高级」里调大「私聊最大生成 Token」；调过仍然出现，请向我们反馈。';
 }
+
+/** 识别短版文案用的片段：自检按它给「设置调不了」的建议，改文案时别动这几个字。 */
+export const OUTPUT_LIMIT_FIXED_MARKER = '这项功能的上限是固定的';
 
 /** 短版本：上限是代码写死、用户调不了的调用点用。写死的都是四位数，带上数值不会撞状态码。 */
 export function outputLimitMessageFixed(maxTokens?: number): string {
-    return `模型没有写出正文：${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}，带思考的模型会先把额度用在思考上。请向我们反馈。`;
+    return `模型没有写出正文：${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}，带思考的模型会先把额度用在思考上。`
+        + `${OUTPUT_LIMIT_FIXED_MARKER}，可以调低或关闭思考；仍然出现，请向我们反馈。`;
 }
 
 export interface OutputLimitError extends Error {
@@ -97,5 +110,48 @@ export function readRequestMaxTokens(body: unknown): number | undefined {
  * 写成函数：errorSelfCheck 会被打进 worker bundle，顶层拼出来的常量摇不掉。
  */
 export function outputLimitTestMessage(): string {
-    return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型没写出正文。请在「高级」里调大「私聊最大生成 Token」，或调低、关闭思考后再测。`;
+    return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型没写出正文。可以调低或关闭思考，或在「高级」里调大「私聊最大生成 Token」后再测；调过仍然出现，请向我们反馈。`;
 }
+
+// ─── 有正文、但话说到一半就达到上限（回复被截断）───
+// 这不算失败：内容照常保留、照常显示，只在界面上标一句。见 docs/api-call-log.md「回复被截断」。
+
+/**
+ * 这份 OpenAI 形状的响应是不是「有正文，结束原因是达到输出上限」，即话说到一半被截断。
+ * 带 tool_calls 的中间轮不算；正文为空的归 isEmptyCompletionAtOutputLimit；只有思考被截断、正文完整的，
+ * 结束原因不会是上限，也不算。
+ */
+export function isTruncatedCompletionAtOutputLimit(data: any): boolean {
+    const choice = data?.choices?.[0];
+    if (!choice || !isOutputLimitReason(readFinishReason(data))) return false;
+    const message = choice.message ?? choice.delta;
+    if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return false;
+    return !!splitInlineThinking(readAssistantMessage(message).content).content.trim();
+}
+
+/**
+ * 被截断时界面上的统一短说明（气泡下的小字、提示、调用记录都用它）。
+ * 含「回复被截断」这几个字：查看报错的自检按它归到「回复被截断，多半是输出上限不够」。
+ * 写成函数：本文件会被打进 worker bundle 的文件引用，函数没人用时能摇掉。
+ */
+export function outputLimitTruncatedNote(): string {
+    return '达到输出上限（max_tokens），回复被截断';
+}
+
+/** 能展开、能点开的地方配的去处提示（上限来自用户能调的设置时用）。 */
+export function outputLimitTruncatedHint(): string {
+    return '可以到 API 配置的「高级」里调大「私聊最大生成 Token」，或调低、关闭思考。';
+}
+
+/**
+ * 要求返回 JSON 等结构化结果的任务解析失败时，接在原报错后面：结束原因是达到上限就返回
+ * 「（达到输出上限（max_tokens），回复被截断）」，否则空串，原报错一字不变。
+ * 正文为空的也一并说明（声明了空正文可接受的调用点会走到这里）；带 tool_calls 的不算。
+ */
+export function describeOutputLimit(data: any): string {
+    const message = data?.choices?.[0]?.message ?? data?.choices?.[0]?.delta;
+    if (!isOutputLimitReason(readFinishReason(data))) return '';
+    if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return '';
+    return `（${outputLimitTruncatedNote()}）`;
+}
+

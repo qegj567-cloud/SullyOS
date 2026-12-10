@@ -1,11 +1,15 @@
+import { readdirSync, readFileSync, statSync } from 'fs';
+import { join, relative, sep } from 'path';
 import { describe, expect, it } from 'vitest';
 import {
     createOutputLimitError,
     isEmptyCompletionAtOutputLimit,
     isOutputLimitError,
     isOutputLimitReason,
+    MIN_FIXED_OUTPUT_TOKENS,
     outputLimitMessage,
     outputLimitMessageFixed,
+    outputLimitTestMessage,
     OUTPUT_LIMIT_MARKER,
     readFinishReason,
     readRequestMaxTokens,
@@ -54,9 +58,13 @@ describe('错误与文案', () => {
         expect(error.message).toContain(OUTPUT_LIMIT_MARKER);
         // 数值不进通用文案：别处按报错文字里的 400/429/5xx 判断重试或降级
         expect(createOutputLimitError({ maxTokens: 400 }).message).not.toMatch(/\d/);
+        // 走公共层的功能有的上限能在设置里调、有的写死，通用文案两条路都给
         expect(error.message).toContain('私聊最大生成 Token');
+        expect(error.message).toContain('关闭思考');
+        expect(error.message).toContain('请向我们反馈');
         expect(outputLimitMessageFixed()).toContain('请向我们反馈');
         expect(outputLimitMessageFixed()).not.toContain('私聊最大生成 Token');
+        expect(outputLimitTestMessage()).not.toMatch(/\d/);
     });
     it('从请求体读 max_tokens', () => {
         expect(readRequestMaxTokens(JSON.stringify({ max_tokens: 5 }))).toBe(5);
@@ -64,5 +72,62 @@ describe('错误与文案', () => {
         expect(readRequestMaxTokens('{}')).toBeUndefined();
         expect(readRequestMaxTokens('not json')).toBeUndefined();
         expect(readRequestMaxTokens(undefined)).toBeUndefined();
+    });
+});
+
+/**
+ * 回归守卫：代码里写死的输出上限不低于 MIN_FIXED_OUTPUT_TOKENS（理由见 outputLimit.ts 里这个常量的注释）。
+ * 扫源码里「上限字段: 数字」「上限字段: 用户设置 ?? 数字（或三元的另一支）」「Math.min(…, 数字)」
+ * 「XXX_MAX_TOKENS = 数字」几种写法；按位置传给自己封装的请求函数的扫不到，靠评审。先粗剥注释，免得注释里提到的旧数值误报。
+ */
+describe('写死的输出上限', () => {
+    const ROOT = join(__dirname, '..');
+    const SRC_DIRS = ['utils', 'apps', 'components', 'hooks', 'features', 'context'];
+    const LIMIT_KEY = String.raw`(?:max_tokens|max_completion_tokens|max_output_tokens|maxTokens|maxOutputTokens)`;
+    const PATTERNS = [
+        new RegExp(String.raw`\b${LIMIT_KEY}['"]?\s*:\s*(\d[\d_]*)\b(?!\s*[*/+-])`, 'g'),
+        new RegExp(String.raw`\b${LIMIT_KEY}['"]?\s*:[^,}\n]*?(?:\?\?|\s:)\s*(\d[\d_]*)\b`, 'g'),
+        new RegExp(String.raw`\b${LIMIT_KEY}['"]?\s*:\s*Math\.min\([^\n]*?,\s*(\d[\d_]*)\s*\)`, 'g'),
+        new RegExp(String.raw`Math\.min\(\s*dialogueMaxTokens\([^)]*\)\s*,\s*(\d[\d_]*)\s*\)`, 'g'),
+        new RegExp(String.raw`\b[A-Z_]*MAX_TOKENS\s*=\s*(\d[\d_]*)\b`, 'g'),
+    ];
+    // 有理由留在 4000 以下的，按「文件 → 允许的数值」登记，写明理由。
+    const EXCEPTIONS: Record<string, number[]> = {
+        // 豆包视频理解：请求里已经关掉思考，额度不会被思考吃掉
+        // 自定义视频接口的默认值：接的是什么模型不确定，部分视觉模型的输出上限本身就低于 4000，调大可能直接 400
+        'utils/companion/videoProviders.ts': [1200, 1000],
+        // 主动消息诊断复现：会打进 worker bundle，单独随 worker 改
+        'utils/amsgReproduction.ts': [512],
+        // 群聊话题盒与群聊里的辅助请求：随群聊那边的改动一起收
+        'apps/GroupChat.tsx': [2000],
+    };
+
+    const walk = (dir: string, out: string[] = []): string[] => {
+        for (const name of readdirSync(dir)) {
+            const full = join(dir, name);
+            if (statSync(full).isDirectory()) {
+                if (name !== 'node_modules') walk(full, out);
+            } else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) {
+                out.push(full);
+            }
+        }
+        return out;
+    };
+    const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+
+    it(`源码里写死的上限都不低于 ${MIN_FIXED_OUTPUT_TOKENS}`, () => {
+        const offenders: string[] = [];
+        for (const file of SRC_DIRS.flatMap(dir => walk(join(ROOT, dir)))) {
+            const rel = relative(ROOT, file).split(sep).join('/');
+            const src = stripComments(readFileSync(file, 'utf8'));
+            for (const pattern of PATTERNS) {
+                for (const match of src.matchAll(pattern)) {
+                    const value = Number(match[1].replace(/_/g, ''));
+                    if (value >= MIN_FIXED_OUTPUT_TOKENS || EXCEPTIONS[rel]?.includes(value)) continue;
+                    offenders.push(`${rel}: ${match[0]}`);
+                }
+            }
+        }
+        expect(offenders).toEqual([]);
     });
 });

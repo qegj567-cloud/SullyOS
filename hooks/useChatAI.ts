@@ -2449,6 +2449,8 @@ export const useChatAI = ({
                 skipSecondPassLLM: false,
                 directives: [],
                 sarModuleSurface: assistantSurfaceMeta,
+                // 最后那次输出话说到一半被输出上限截断时，在这一轮最后一条正文气泡上标出来。
+                markOutputLimitTruncation: true,
             }));
             replyRun.markCompleted();
             // 最后一批正式消息已交给 setMessages；同一轮更新撤掉预览，不再逐条补弹。

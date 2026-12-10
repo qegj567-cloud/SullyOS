@@ -14,6 +14,7 @@ import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm, type PipelineResult
 import { incrementDigestRound, runCognitiveDigestion } from '../utils/memoryPalace';
 import { getRoomLabel } from '../utils/memoryPalace/types';
 import { safeResponseJson, extractContent, formatApiErrorPayload } from '../utils/safeApi';
+import { isTruncatedCompletionAtOutputLimit, outputLimitTruncatedNote } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
@@ -341,6 +342,8 @@ const DateApp: React.FC = () => {
         if (!content) throw new Error('模型返回了空回复，请重试或检查渠道/模型设置');
         const result = extractDateActionChoices(content);
         if (!result.body) throw new Error('模型未返回角色正文，请重试');
+        // 见面的台词不在私聊气泡里显示，话说到一半被截断就提示一句，内容照常用。
+        if (isTruncatedCompletionAtOutputLimit(data)) addToast(outputLimitTruncatedNote(), 'info');
         if (speaker?.dateActionChoicesEnabled === true) trackEvent('见面行动建议结果', { 结果: result.choices.length === 4 ? '完整' : result.choices.length ? '部分' : '缺失' });
         else result.choices = [];
         trackDateGeneration(purpose, true);

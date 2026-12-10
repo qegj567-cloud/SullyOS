@@ -10,6 +10,7 @@ import { DB } from './db';
 import { ChatPrompts } from './chatPrompts';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { extractContent, safeFetchJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import {
   normalizeCompanionDialogue,
   parseAvatarTouchReply,
@@ -308,7 +309,7 @@ export const requestCompanionStartupDraft = async (options: {
         { role: 'user', content: eventText },
       ])),
       temperature: 0.86,
-      max_tokens: 1400,
+      max_tokens: MIN_FIXED_OUTPUT_TOKENS,
       stream: false,
     }),
   }, 1, 60_000, {

@@ -2,6 +2,7 @@
 import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, Message, Emoji } from '../types';
 import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { resolveCharTimeZone } from './timezone';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { startContractActivity } from './contractActivity';
 import { ContextBuilder } from './context';
 import { DB } from './db';
@@ -618,7 +619,7 @@ ${chatSummary}
                 model: apiConfig.model,
                 messages: [{ role: 'user', content: prompt }],
                 temperature: 0.85,
-                max_tokens: 500
+                max_tokens: MIN_FIXED_OUTPUT_TOKENS
             }),
             __sullyMeta: { appName: '日程系统', charId: char.id, charName: char.name, purpose: '进化意识流' },
         } as RequestInit);
