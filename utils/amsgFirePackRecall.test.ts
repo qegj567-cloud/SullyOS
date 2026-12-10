@@ -11,7 +11,11 @@ vi.mock('./memoryPalace/pipeline', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./memoryPalace/pipeline')>()),
   injectMemoryPalace: vi.fn(async (char: any, _msgs: unknown, _hint: unknown, _user: unknown, ctx?: { entryPoint?: string }) => {
     recallCalls.push({ entryPoint: ctx?.entryPoint });
-    char.memoryPalaceInjection = '- [2026年11月16日（今天）] FRESH_RECALL 一起去看了海（剩余 2 天）';
+    char.memoryPalaceInjection = [
+      '- [2026年11月16日（今天）] FRESH_RECALL 一起去看了海（剩余 2 天）',
+      '- [2026年11月13日至15日（距今约1～3天）] 车站借伞与归还（两人撑同一把伞）',
+      '- [2026年11月14日至16日（2天前至今天）] 连续几天一起加班',
+    ].join('\n');
     char.roomPlatesInjection = 'FRESH_PLATE';
     return {} as any;
   }),
@@ -51,10 +55,14 @@ describe('fire_pack 召回', () => {
     expect(char.memoryPalaceInjection).toBe('STALE_RECALL_FROM_OTHER_APP');
   });
 
-  it('只去掉按召回时刻算的相对天数，绝对日期保留', async () => {
+  it('只去掉按召回时刻算的相对天数（含区间距离），绝对日期与正文括号保留', async () => {
     const pack = await buildFirePack(palaceChar('recall-dates'), userProfile, [], undefined, emptyEmojis);
     expect(pack.template).toContain('2026年11月16日');
+    expect(pack.template).toContain('- [2026年11月13日至15日] 车站借伞与归还（两人撑同一把伞）');
+    expect(pack.template).toContain('- [2026年11月14日至16日] 连续几天一起加班');
     expect(pack.template).not.toContain('（今天）');
+    expect(pack.template).not.toContain('（距今约1～3天）');
+    expect(pack.template).not.toContain('（2天前至今天）');
     expect(pack.template).not.toContain('（剩余 2 天）');
   });
 

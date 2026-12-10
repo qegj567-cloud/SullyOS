@@ -69,6 +69,11 @@ export interface MemoryEntity {
     aliases?: string[];
 }
 
+export interface MemoryDateRange {
+    start: number;
+    end: number;
+}
+
 export interface MemoryNode {
     /** 可选补注的固定说话日期，不是 createdAt 事件日。原文始终不含系统补注。 */
     relativeTimeAnchor?: { dateKey: string; source: 'message'; messageId?: number };
@@ -123,6 +128,13 @@ export interface MemoryNode {
     eventBoxId?: string | null;  // 所属事件盒 ID，null/undefined = 独立记忆（"地上的球"）
     archived?: boolean;          // true = 已被压入 box summary，不再参与召回（可复活）
     isBoxSummary?: boolean;      // true = 此节点是某 EventBox 的压缩总结
+    /**
+     * 整合回忆（及合盒/解绑后保留的旧摘要）对应的原始事件日期区间（timestamp ms）。
+     * - `{ start, end }`：来自原始归档片段的事件日期，而不是整理执行时间；
+     * - `null`：曾为整合摘要但原始事件日期缺失或不完整，召回时省略日期（不退回用 createdAt 整理日）；
+     * - `undefined`：普通记忆，或未写入此字段的旧版盒摘要（旧版盒摘要召回时动态从 box.archivedMemoryIds 推算）。
+     */
+    summaryDateRange?: MemoryDateRange | null;
 
     // ─── 群聊记忆来源（独立管线，私聊代码不感知这两个字段） ─────────────
     /** 这条记忆来自哪个群（groupPipeline 提取时打上）；undefined = 来自私聊 */

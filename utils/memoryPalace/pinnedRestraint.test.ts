@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Anticipation, MemoryNode } from './types';
 import { EventBoxDB, MemoryNodeDB } from './db';
@@ -127,5 +127,63 @@ describe('便利贴与窗台期盼的分寸措辞', () => {
         expect(out).not.toContain('2026年');
         expect(out).not.toContain('对应日期');
         expect(out).not.toContain('剩余');
+    });
+
+    it('事件盒摘要按归档原始片段显示事件日期范围，而不是整理当天', async () => {
+        const boxCharId = 'char-box-summary-range';
+        const d7 = new Date(2026, 11, 7, 12).getTime();
+        const d9 = new Date(2026, 11, 9, 12).getTime();
+        const d10 = new Date(2026, 11, 10, 12).getTime();
+        const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(d10);
+        try {
+            const archivedA: MemoryNode = {
+                ...pinnedNode('box-range-a', '雨夜在车站借了伞'),
+                charId: boxCharId,
+                createdAt: d7,
+                pinnedUntil: undefined,
+                eventBoxId: 'box-range',
+                archived: true,
+            };
+            const archivedB: MemoryNode = {
+                ...archivedA,
+                id: 'box-range-b',
+                content: '在车站把伞还给了对方',
+                createdAt: d9,
+            };
+            const summaryNode: MemoryNode = {
+                ...archivedA,
+                id: 'box-range-summary',
+                content: '两人在雨夜车站借伞并归还。',
+                createdAt: d10,
+                archived: false,
+                isBoxSummary: true,
+            };
+            await MemoryNodeDB.saveMany([archivedA, archivedB, summaryNode]);
+            await EventBoxDB.save({
+                id: 'box-range',
+                charId: boxCharId,
+                name: '雨夜车站',
+                tags: ['车站'],
+                summaryNodeId: summaryNode.id,
+                liveMemoryIds: [],
+                archivedMemoryIds: [archivedB.id, archivedA.id],
+                compressionCount: 1,
+                createdAt: d9,
+                updatedAt: d10,
+                lastCompressedAt: d10,
+            });
+
+            const out = await expandAndFormat(
+                [{ node: summaryNode, finalScore: 0.9, similarity: 0.9, bm25Score: 0, roomScore: 0.9 }],
+                boxCharId,
+                [],
+                '小明',
+            );
+            expect(out).toContain('- [2026年12月7日至9日（距今约1～3天）] 两人在雨夜车站借伞并归还。');
+            expect(out).not.toContain('2026年12月10日');
+            expect(out).not.toContain('（今天）');
+        } finally {
+            nowSpy.mockRestore();
+        }
     });
 });
