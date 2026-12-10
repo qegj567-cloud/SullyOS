@@ -1,5 +1,6 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
 import { putImageBlobDeduped } from '../utils/blobRef';
+import { isRunnableLlmApi } from '../utils/apiSlots';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
@@ -1400,7 +1401,7 @@ ${memberTimeline || '(暂无互动记录)'}
 
     /** 群公共话题盒：每群只调用一次总结 API，不再按开启记忆宫殿的成员分别复制。 */
     const createNextGroupTopicBox = async (force: boolean = false): Promise<boolean> => {
-        if (!activeGroup || topicArchiveLockRef.current || !apiConfig.apiKey) return false;
+        if (!activeGroup || topicArchiveLockRef.current || !isRunnableLlmApi(apiConfig)) return false;
         const groupForArchive = activeGroup;
         topicArchiveLockRef.current = true;
         if (force) setIsSummarizing(true);
@@ -1417,7 +1418,7 @@ ${memberTimeline || '(暂无互动记录)'}
             const prompt = buildGroupTopicPrompt(groupForArchive, batchPlan.messages, charactersRef.current, userProfile.name);
             const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey || 'sk-none'}` },
                 body: JSON.stringify({ model: apiConfig.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }),
                 __sullyMeta: { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' },
             } as RequestInit);
@@ -1516,7 +1517,8 @@ ${memberTimeline || '(暂无互动记录)'}
     const triggerDirector = async (currentMsgs: Message[]) => {
 
         if (!activeGroup) return;
-        if (!apiConfig.apiKey) {
+        // 本地免密模型的密钥可以留空，所以只看地址和模型填没填（与轮流模式一致）
+        if (!isRunnableLlmApi(apiConfig)) {
             addToast('请先在设置里填好 API', 'error');
             return;
         }
@@ -1562,7 +1564,7 @@ ${memberTimeline || '(暂无互动记录)'}
 
             const data = await completeGroupChatWithMcp({
                 url: `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey || 'sk-none'}` },
                 body: {
                     model: apiConfig.model,
                     messages: buildGroupRequestMessages(groupMembers, prompt, history),
