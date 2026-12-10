@@ -21,6 +21,8 @@
 
 自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
 
+自定义 App 写入确认上的「让 AI 判断」（[`custom-apps.md`](./custom-apps.md)「写入」）也走同一条通道（`utils/customApps/hostData.ts` 的 `judgeWrite`，请求由 `utils/customApps/writeJudge.ts` 拼）。这是宿主自己发的检查请求：用用户的全局对话 API，`appId` / `appName` 同上，`purpose` 固定为「自定义 App · 判断写入内容」，不带 `charId` / `charName`，不占这个 App 的调模型次数。
+
 私聊表情通过独立识图 API 获取描述时记为「表情识图」，图库「一键起名」使用全局主 API，每次提交一组图片记一条「表情看图起名」调用。对话模型直接接收表情图片时仍是原来的聊天请求。
 
 ### 不纳入此面板的接口
@@ -46,6 +48,7 @@
 - **`purpose` 使用简明中文短语**：直接展现在列表卡片的蓝色角标上，不使用英文内部代号或函数名；连通性检测按钮统一写 `'测试连接'`。
 - **显式 `meta` 与前台环境上下文严格隔离**：`resolveApiCallMeta` 在收到显式 `meta` 时，只用内置 `appId -> appName` 映射与 `charNameRegistry`（`charId -> charName`）补全同源展示名，**绝不合并前台 `ambientMeta`**。这样后台记忆管线、群聊导演、无角色工具或子页面调用不会串入当前打开的私聊角色。只有调用点完全未传 `meta` 时，才退回请求发起时刻的前台快照。
 - **共享辅助函数支持透传 `meta`**：识图（`describeImageWithVisionApi` / `materializeVisionDescriptions`）、情绪评估（`evaluateEmotionBackground`）、群聊 MCP 工具循环（`completeGroupChatWithMcp`）等共用入口均接受调用方传入归属元数据，按实际触发的 App（如消息、见面、3D 家园、协同工作、彼方）记账。
+- **`initiatedBy`（可选）**：这次调用是哪个自定义 App 的哪个写入入口连带引出来的，形如 `{ appName, purposeLabel }`，面板上多一行「来源」，显示「App 名（自定义 App）· 入口名」；`appId` / `appName` / `purpose` 照旧写实际发请求的 App。目前只有对着单条哔哔动态的请求会带：即时接话（`utils/friendFeedReplies.ts`，「评论接话」）和刷新这条动态的评论（`utils/friendFeedRefresh.ts`，「刷新评论」），且这条动态是自定义 App 发的。名字取自写入记录，App 卸载后不带。
 
 ---
 

@@ -243,13 +243,15 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - **数据库表分类表**登记主库和协同库里的每一张表：怎么备份（全量；仅媒体时保留哪些字段；仅文字时怎么处理），或者为什么不备份（例如 `blob_assets` 走共享图片，`api_call_log` 是本机调用记录）。
   - 导出遍历数据库里实际存在的表，查这张表决定怎么处理。遇到没登记的表，照常全量备份并打警告。
   - 测试从建表定义里取出所有表名，断言每一张都已登记。
-  - 自定义 App 的两张表（`custom_apps` 已安装的包、`custom_app_data` 各 App 自己的数据，见 [`custom-apps.md`](./custom-apps.md)）：
+  - 自定义 App 的三张表（`custom_apps` 已安装的包、`custom_app_data` 各 App 自己的数据、`custom_app_writes` 各 App 写回主应用的记录，见 [`custom-apps.md`](./custom-apps.md)）：
+    - 写入记录和数据表一样是文字：随整合和文字备份原样进出，不进媒体包；所属 App 在恢复时被丢掉的，记录一并不入库。记录里的内容原文是 App 给的，所以同样不经通用打包。
+    - 迁入为独立用户时，写入记录不经通用改写，单独改它记着的编号（`utils/customApps/restoredApps.ts` 的 `remapMigratedCustomAppWrites`）：角色编号和 `effects` 里每条数据的编号按迁入时改那些数据的同一套规则换，撤销才删得到迁过来的数据；有一条换不了（认不出的数据种类、编号形状不对）就整笔记成不能撤销（`cannotUndo`），`effects` 原样留着。拿旧编号去删会找不到数据、被当成已经删掉，记录显示撤销成功、数据其实还在。
     - 整合和文字备份带包和数据，单用户和多用户、迁入为独立用户、云备份都一样：包是代码，数据是用户内容。文字包照常清空 `data:image` 开头的字段，所以图标会丢；代码和数据的 `value` 不受影响（`value` 是 JSON 文本，字符串值带着引号）。
     - 媒体备份只带每个 App 的 `id` 和图标，恢复时补到本机已装、`id` 相同的 App 上，其余字段不动，本机没装的忽略，不新建。数据表不进媒体包。这样「文字包 + 媒体包」先后恢复时图标能补回来，恢复一个旧的媒体包也不会把 App 的代码和数据回滚。单用户媒体包用 `customAppIcons` 字段，多用户走 `spaceMediaRow` 和 `MEDIA_MERGE_STORES`。
-    - 多用户格式和旧格式迁入时，这两张表除图标外原样进出，不经通用打包、恢复检查、还原和迁入改编号（`userSpaceBackup.ts` 的 `OPAQUE_STORE_ASSET_FIELDS`）。图标有两个字段：显示用的 `icon`，和用户换过图标时包里原图标的留底 `packageIcon`，两个都按图标处理，媒体包里成对带着。通用打包会拆开改写像 JSON 的字符串，恢复检查会把 `{"__spaceDate": …}` 这类对象当成备份标记，App 存一条这样的数据就能让整份备份恢复失败。
+    - 多用户格式和旧格式迁入时，这几张表除图标外原样进出，不经通用打包、恢复检查、还原和迁入改编号，写入记录的编号按上一条单独改（`userSpaceBackup.ts` 的 `OPAQUE_STORE_ASSET_FIELDS`）。图标有两个字段：显示用的 `icon`，和用户换过图标时包里原图标的留底 `packageIcon`，两个都按图标处理，媒体包里成对带着。通用打包会拆开改写像 JSON 的字符串，恢复检查会把 `{"__spaceDate": …}` 这类对象当成备份标记，App 存一条这样的数据就能让整份备份恢复失败。
     - 单用户格式登记在 `OSContext.tsx` 的 `allStores`、仅媒体清单（只有 `custom_apps`）、`backupArrayFieldByStore`、`noImageStores`（只登记数据表，包那张表要处理图标），`db.ts` 的 `importFullData`，以及 `legacyIndependentUserImport.ts` 的 `tableFields`。
     - 授权记录（`grants`）、调模型的三个次数上限和召回记忆的每日上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
-    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，逐次询问回到询问，次数上限和配额夹回范围，来源记成文件导入），被丢掉的 App 的数据行一并不入库；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
+    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）不带过来，次数上限和配额夹回范围，来源记成文件导入），被丢掉的 App 的数据行一并不入库；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
     - `db.customApps.test.ts`、`userSpaceBackup.test.ts`、`independentUserImport.test.ts`、`backupExportWiring.test.ts`、`customApps/restoredApps.test.ts` 钉住。
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置分类表**登记每一个要带走的键，或者带走规则（前缀、正则），并标出它属于哪一类：
