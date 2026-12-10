@@ -1,0 +1,65 @@
+name: Android 3.5.36 web bundles
+on:
+  push:
+    branches: [codex/android-3-5-36-web-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: stable
+            commit: 008f3e045951b8502db037fd7b83adb446486b27
+          - channel: canary
+            commit: 008f3e045951b8502db037fd7b83adb446486b27
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      SULLY_ANDROID_DUAL_CHANNEL: '1'
+      VITE_HIDE_BUILD_BADGE: '1'
+      RELEASE_CHANNEL: ${{ matrix.channel }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: recipe
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: app
+          ref: ${{ matrix.commit }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: Build bundled native channel
+        working-directory: app
+        run: |
+          git apply "../recipe/.github/android-36/channels.patch"
+          pnpm install --frozen-lockfile
+          node scripts/build-chat-preview-css.mjs
+          node scripts/build-workers.mjs
+          GITHUB_SHA="$(git rev-parse HEAD)" GITHUB_REF_NAME="$RELEASE_CHANNEL" pnpm exec vite build --mode capacitor
+          python ../recipe/.github/android-36/pack.py "$RELEASE_CHANNEL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ matrix.channel }}
+          path: ${{ matrix.channel }}.tar.gz
+          compression-level: 0
+          retention-days: 2
+      - name: Release regressions
+        working-directory: app
+        shell: bash
+        run: |
+          extras=()
+          if [ "$RELEASE_CHANNEL" = canary ]; then
+            extras=(utils/customApps/package.test.ts utils/customApps/hostApi.test.ts utils/decisionApi.test.ts utils/bankPatisseriePsd.test.ts utils/companion/androidVideo.test.ts utils/companion/capture.test.ts utils/launcherWidgetsExtra.test.ts utils/timeContract.test.ts)
+          fi
+          pnpm vitest run utils/chatInputInteraction.test.ts utils/photoSendDialog.test.ts utils/speechToText.test.ts utils/backupPreferences.test.ts utils/backupSecrets.test.ts utils/fishAudioTts.s3.test.ts utils/bank/cafeStaffPortrait.test.ts utils/dateArtworkSettings.test.ts utils/apiPresetEditor.test.ts utils/backupArchive.test.ts utils/userSpaceBackup.test.ts utils/friendFeedSocial.test.ts utils/groupChat/gameTable.test.ts utils/groupChat/gameRounds.test.ts utils/groupChat/gameModel.test.ts utils/gameNightUpdatePopup.test.ts utils/appLock.test.ts utils/androidAppUpdate.test.ts utils/releaseChannel.test.ts utils/backupMediaImport.test.ts utils/backupRoundtrip.test.ts utils/backupArchiveWriter.test.ts utils/memoryPalace/pipelineDailyRead.test.ts utils/worldbookPersistence.test.ts "${extras[@]}" --minWorkers=1 --maxWorkers=2
