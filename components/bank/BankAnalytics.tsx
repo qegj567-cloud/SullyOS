@@ -376,6 +376,7 @@ ${txList}
 
                                         <button
                                             onClick={() => onDeleteTx(tx.id)}
+                                            aria-label="删除这笔记录"
                                             className="absolute right-1 top-1 w-5 h-5 rounded-full bg-red-50 text-red-400 hover:bg-red-100 flex items-center justify-center opacity-70 hover:opacity-100 transition-all text-xs"
                                         >
                                             ×

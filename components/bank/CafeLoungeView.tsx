@@ -170,8 +170,8 @@ const PAPER_BAG_FALLBACK: ShopStaff = {
 };
 
 function splitLegacySentences(text: string): string[] {
-    return text
-        .split(/(?<=[。！？!”」])/u)
+    // 不用后行断言切分：旧版 iOS Safari 不认 (?<=)，整个模块会解析失败
+    return (text.match(/[^。！？!”」]+[。！？!”」]*|[。！？!”」]+/gu) ?? [])
         .map((s) => s.trim())
         .filter(Boolean);
 }

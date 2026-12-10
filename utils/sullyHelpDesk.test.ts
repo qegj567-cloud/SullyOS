@@ -113,8 +113,9 @@ it('keeps the saved Message topic and omits unreleased apps from selectable and 
         expect(isAvailableHelpScope(scope)).toBe(false);
         const reading = lookup.prepare([{ role: 'user', content: topic + '在哪开？' }], scope);
         expect(reading.prompt).toContain('当前咨询：自动找入口');
-        expect(reading.prompt).not.toMatch(/手账|QQ\s*桥|模拟浏览器|NapCat|Brave 真实搜索/i);
-        expect(reading.lookup(allIds.slice(-2)).prompt).not.toContain(topic);
+        // 存钱罐排版按钮「手账斜贴」是已上线的界面名，不算泄露未上线的手账 App
+        expect(reading.prompt).not.toMatch(/手账(?!斜贴)|QQ\s*桥|模拟浏览器|NapCat|Brave 真实搜索/i);
+        expect(reading.lookup(allIds.slice(-2)).prompt).not.toMatch(topic === '手账' ? /手账(?!斜贴)/ : new RegExp(topic));
     }
 });
 
