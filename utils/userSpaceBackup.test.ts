@@ -154,7 +154,7 @@ describe('companion experience backup round trips', () => {
     });
     const role = {
         id: 'date-backup', name: '陪伴备份', memories: [],
-        dateActionChoicesEnabled: true,
+        dateActionChoicesEnabled: true, dateAvatarOnly: true,
         dateStyleConfig: { style: 'lyrical', tone: 'push_pull', pov: 'first-you', sceneSeed: '私人场景', extra: '私人补充', digDeeper: false },
         dateExtraPresets: [
             { id: 'legacy', name: '旧预设', content: '旧补充' },
@@ -173,7 +173,7 @@ describe('companion experience backup round trips', () => {
             const restored = (await readSpaceStore(await openSpaceDB('default'), 'characters'))[0];
             expect(restored.dateStyleConfig).toEqual(role.dateStyleConfig);
             expect(restored.dateExtraPresets).toEqual(role.dateExtraPresets);
-            expect(restored.dateActionChoicesEnabled).toBe(true);
+            expect(restored).toMatchObject({ dateActionChoicesEnabled: true, dateAvatarOnly: true });
             const restoredRow = (await readSpaceStore(await openSpaceDB('default'), 'messages'))[0];
             expect(restoredRow.content).toBe('角色正文');
             expect(restoredRow.metadata.dateActionChoices).toEqual(row.metadata.dateActionChoices);
@@ -188,11 +188,11 @@ describe('companion experience backup round trips', () => {
         const copy = (await readSpaceStore(await openSpaceDB(imported[0].id), 'characters'))[0];
         expect(copy.dateExtraPresets).toEqual(role.dateExtraPresets);
         expect(copy.dateStyleConfig).toEqual(role.dateStyleConfig);
-        expect(copy.dateActionChoicesEnabled).toBe(true);
-        const changed = { ...role, dateStyleConfig: { ...role.dateStyleConfig, sceneSeed: '目标用户的新场景' } };
+        expect(copy).toMatchObject({ dateActionChoicesEnabled: true, dateAvatarOnly: true });
+        const changed = { ...role, dateAvatarOnly: false, dateStyleConfig: { ...role.dateStyleConfig, sceneSeed: '目标用户的新场景' } };
         await commitSpaceRows(await openSpaceDB('default'), { characters: [changed] }, true);
         await importUserSpaces(media);
-        expect((await readSpaceStore(await openSpaceDB('default'), 'characters'))[0].dateStyleConfig.sceneSeed).toBe('目标用户的新场景');
+        expect((await readSpaceStore(await openSpaceDB('default'), 'characters'))[0]).toMatchObject({ dateAvatarOnly: false, dateStyleConfig: { sceneSeed: '目标用户的新场景' } });
     });
 });
 

@@ -80,6 +80,10 @@ it('在同一区管理默认/皮肤情绪，图片链接和本地上传写入正
         expect(mocks.process).toHaveBeenLastCalledWith(expect.any(File), undefined);
         expect(saved.dateSkinSets[0].sprites.normal).toBe('blobref:test-image');
         expect(saved.sprites.normal).toBe('https://example.com/normal.png');
+        await click('设置平静立绘'); await click('清空这张立绘');
+        expect(saved.dateSkinSets[0].sprites.normal).toBeUndefined();
+        expect(saved.sprites.normal).toBe('https://example.com/normal.png');
+        expect(saved.dateSkinSets[0].sprites.happy).toBe('winter-happy');
         await click('删除情绪excited');
         expect(saved.customDateSprites).toEqual([]);
         expect(saved.dateSkinSets[0].sprites.excited).toBeUndefined();
