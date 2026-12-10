@@ -84,6 +84,7 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   input_too_long: `system 加全部消息超过 ${MODEL_INPUT_MAX_LENGTH} 字`,
   no_api: '用户还没配置可用的对话 API',
   model_failed: '模型请求失败、返回空，或者 App 关闭时请求被中止',
+  output_limit: '模型把输出上限用完了还没写出回答，多半是带思考的模型把额度花在了思考上。别传太小的 maxTokens（没把握就不传），或者提示用户调低、关闭思考后再试',
   unavailable: '这项能力在用户这边没开（例如没开记忆宫殿、没配向量模型；发哔哔动态时用户还没打开过哔哔）',
 };
 
@@ -584,9 +585,9 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
   - messages：[{ role: 'user' 或 'assistant', content: 非空字符串 }]，1–${MODEL_MAX_MESSAGES} 条。只有一句用户消息时可以改写成 prompt: '…'
   - system：可选，系统提示
   - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定；这时 system 作为这次玩法的规则和角色设定一起生效
-  - maxTokens：可选，正整数，最多 ${MODEL_OUTPUT_MAX_TOKENS}。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（model_failed），没有把握就不要传；想要短回答，在 system 里写明
+  - maxTokens：可选，正整数，最多 ${MODEL_OUTPUT_MAX_TOKENS}。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（output_limit），没有把握就不要传；想要短回答，在 system 里写明
   - system 加全部消息不超过 ${MODEL_INPUT_MAX_LENGTH} 字
-- 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed
+- 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
 - 宿主不会替你把聊天记录、记忆放进请求：要用就先调 chat.recent、memory.recall，把结果写进 messages 或 system。请求不带工具，模型也不能联网搜索。
 
 写入（write）：

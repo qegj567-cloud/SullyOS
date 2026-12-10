@@ -13,6 +13,7 @@ import { normalizeLlmBaseUrl } from '../llmEndpoint';
 import { MemoryNodeDB } from '../memoryPalace/db';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import { normalizeMessageContent } from '../messageFormat';
+import { isOutputLimitError } from '../outputLimit';
 import { extractContent, safeFetchJson } from '../safeApi';
 import type { CustomAppHostData, CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
 import { HostApiError, ModelOutputTruncatedError } from './protocol';
@@ -79,7 +80,8 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
   };
 
   /**
-   * 发一次非流式请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文。
+   * 发一次非流式请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文；
+   * 只有「达到输出上限、没写出正文」单独报 output_limit（公共层认出来后抛的带标记错误，见 utils/outputLimit.ts）。
    * maxTokens 为 undefined 时请求体里没有 max_tokens，由接口用自己的默认值。
    */
   const complete = async (
@@ -90,7 +92,6 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
     meta: { charId?: string; charName?: string; purpose: string },
   ): Promise<string> => {
     let text = '';
-    let truncated = false;
     try {
       const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl, api.apiType) + '/chat/completions', {
         method: 'POST',
@@ -104,13 +105,10 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         ...meta,
       });
       text = extractContent(data);
-      // 只认明确表示「达到输出上限」的两个值（有的中转原样透传 Claude 的 max_tokens），认不出的照常算笼统的失败
-      const reason = data?.choices?.[0]?.finish_reason;
-      truncated = reason === 'length' || reason === 'max_tokens';
-    } catch {
-      throw new HostApiError('model_failed');
+    } catch (error) {
+      throw isOutputLimitError(error) ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
     }
-    if (!text) throw truncated ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
+    if (!text) throw new HostApiError('model_failed');
     return text;
   };
 

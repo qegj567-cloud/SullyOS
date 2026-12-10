@@ -110,6 +110,8 @@ export const HOST_ERROR_CODES = [
   /** 用户还没配置可用的 API。 */
   'no_api',
   'model_failed',
+  /** 模型达到输出上限、没写出正文（带思考的模型常见：上限全花在了思考上）。 */
+  'output_limit',
   /** 这项能力在用户这边没开（比如记忆宫殿没启用）。 */
   'unavailable',
 ] as const;
@@ -122,9 +124,9 @@ export class HostApiError extends Error {
   }
 }
 
-/** 模型回了空正文、结束原因是达到输出上限（带思考的模型常见：上限全花在了思考上）。对 App 照旧是 model_failed。 */
+/** 模型回了空正文、结束原因是达到输出上限（带思考的模型常见：上限全花在了思考上）。对 App 是 output_limit。 */
 export class ModelOutputTruncatedError extends HostApiError {
   constructor() {
-    super('model_failed');
+    super('output_limit');
   }
 }

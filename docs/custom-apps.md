@@ -218,7 +218,7 @@ App 可以在 `requiredPermissions` 里把几项权限标成必需。宿主在�
 | `prompt` | 只有一条用户消息时的简写，和 `messages` 二选一 |
 | `system` | 可选，系统提示 |
 | `character` | 可选，以这个角色的身份生成，必须是挑过的角色 |
-| `maxTokens` | 可选，正整数，最多 4000 |
+| `maxTokens` | 可选，正整数，最多 4000。带思考的模型把思考也算进去，设小了会拿到 `output_limit` |
 
 `system` 加全部消息的总长不超过 30000 字。
 
@@ -254,6 +254,7 @@ App 可以在 `requiredPermissions` 里把几项权限标成必需。宿主在�
 | `input_too_long` | 调模型的输入超长 |
 | `no_api` | 用户还没配可用的对话 API |
 | `model_failed` | 模型请求失败、返回空，或者 App 被关掉时请求被中止 |
+| `output_limit` | 模型把输出上限用完了还没写出回答，多半是带思考的模型把额度花在了思考上。只在这种情况出现，其余失败仍是 `model_failed`；作者别传太小的 `maxTokens`，或提示用户调低、关闭思考 |
 | `unavailable` | 这项能力在用户这边没开（比如记忆宫殿）；发哔哔动态时用户还没打开过哔哔 |
 
 `write` 依次检查：权限（`permission_not_declared`）→ 入口（`unknown_purpose`）→ 角色和内容（`character_not_granted`、`invalid_argument`）→ 写之前的检查（角色已经被删 `character_not_granted`、还没打开过哔哔 `unavailable`）→ 手动入口的名额（`not_user_triggered`）或自动入口的每日上限（`limit_reached`）→ 确认（`denied`）→ 写库。前面几步报错时不消耗名额、不弹确认。确认框挂着的时候角色可能被删，写库前再做一遍写之前的检查。

@@ -27,6 +27,7 @@ vi.mock('../dailySchedule', async (importOriginal) => ({ ...(await importOrigina
 import { createCustomAppHostData, type CustomAppHostState } from './hostData';
 import type { CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
 import { HostApiError, ModelOutputTruncatedError } from './protocol';
+import { createOutputLimitError } from '../outputLimit';
 import { localGenPurposeLabel } from '../localGenInterruption';
 
 const USER_MARKS = ['小明', 'USER_BIO_MARK', 'PERSONA_APPEARANCE_MARK', 'PERSONA_SUPPLEMENT_MARK', 'IMPRESSION_MARK', 'SCHEDULE_MARK', 'HOLIDAY_MARK', 'HOME_NOTES_MARK'];
@@ -241,14 +242,14 @@ describe('写入的 AI 判断', () => {
     expect(empty).not.toBeInstanceOf(ModelOutputTruncatedError);
   });
 
-  it('空回复且结束原因是达到输出上限：单独认出来；对 App 的 generate 照旧是 model_failed', async () => {
-    const truncated = { choices: [{ message: { content: '', reasoning_content: '想了很久' }, finish_reason: 'length' }] };
-    mocks.safeFetchJson.mockResolvedValueOnce(truncated);
+  // 公共层认出「达到上限、没写出正文」后抛带标记的错误，这里只认这个标记，不自己再比结束原因
+  it('达到输出上限没写出正文：判断单独认出来，App 的 generate 拿到 output_limit', async () => {
+    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError({ finishReason: 'length', maxTokens: 8000 }));
     await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toBeInstanceOf(ModelOutputTruncatedError);
-    mocks.safeFetchJson.mockResolvedValueOnce(truncated);
-    await expect(host().generate(request())).rejects.toMatchObject({ code: 'model_failed' });
-    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '' }, finish_reason: 'max_tokens' }] });
-    await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toBeInstanceOf(ModelOutputTruncatedError);
+    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError({ finishReason: 'max_tokens' }));
+    const error = await host().generate(request()).catch((e: unknown) => e);
+    expect(error).toEqual(new HostApiError('output_limit'));
+    expect((error as Error).message).toBe('output_limit');
     // 有正文时被截断照常返回
     mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '半句' }, finish_reason: 'length' }] });
     await expect(host().judgeWrite(confirm(), new AbortController().signal)).resolves.toBe('半句');
