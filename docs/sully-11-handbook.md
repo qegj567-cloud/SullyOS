@@ -68,8 +68,8 @@ a 语音失败 → 页面标明「语音失败，正文已展示」，保留 a �
 `test.friedsully.com` 是独立测试站 → 正式站和 localhost 的本机存档不会自动出现 → 需要时在原站导出备份，再在测试站导入。「暂离时继续同行」默认开启，切后台后在系统允许时继续；关闭该设置后，切后台会停止看听。暂停视频理解或重试时保留实时镜头。暂离期间如果浏览器暂停镜头，回到同一场同行会尝试恢复；手动关闭镜头后保持关闭。结束同行后，下次选角需要重新开镜头。
 
 ## Message | 聊天 | 私聊 | 不回 | 没回复 | 发消息 | 发完消息 | 闪电 | 自动回复 | 回车 | 表情包 | 输入框 | 生成按钮 | 角色名片 | 点头像 | 对话校准 | 记忆链接 | 重roll
-能力：发送与闪电、合并收藏、转账、协同工作、表情包导入导出、专属分类、表情名称与识图、破图排查和本机原图、私聊头像的角色名片与日程、记忆链接改名、修复格式、重写候选与保留原版、心理援助热线卡片、输入框的 AI 标识
-核对：[Chat.tsx](../apps/Chat.tsx)、[conversation-favorites.md](conversation-favorites.md)、[collaboration-chat-bridge.md](collaboration-chat-bridge.md)、[角色名片](../components/chat/ChatCharacterProfile.tsx)、[消息尾部手势](../hooks/useChatTailProfileGesture.ts)、[聊天装扮](../components/appearance/BeautyShareChannel.tsx)、[in-use-notices.md](in-use-notices.md)、[热线卡片](../components/chat/SelfHarmNoticeCard.tsx)、[本机判断](../utils/selfHarmNotice.ts)、[输入框](../components/chat/ChatInputArea.tsx)
+能力：发送与闪电、相册多选发图与原图、合并收藏、转账、协同工作、表情包导入导出、专属分类、表情名称与识图、破图排查和本机原图、私聊头像的角色名片与日程、记忆链接改名、修复格式、重写候选与保留原版、心理援助热线卡片、输入框的 AI 标识
+核对：[Chat.tsx](../apps/Chat.tsx)、[conversation-favorites.md](conversation-favorites.md)、[collaboration-chat-bridge.md](collaboration-chat-bridge.md)、[角色名片](../components/chat/ChatCharacterProfile.tsx)、[消息尾部手势](../hooks/useChatTailProfileGesture.ts)、[聊天装扮](../components/appearance/BeautyShareChannel.tsx)、[in-use-notices.md](in-use-notices.md)、[热线卡片](../components/chat/SelfHarmNoticeCard.tsx)、[本机判断](../utils/selfHarmNotice.ts)、[输入框](../components/chat/ChatInputArea.tsx)、[相册发图](../components/chat/AlbumPhotoPicker.tsx)
 
 ### 发完消息让角色回复与闪电
 
@@ -137,9 +137,9 @@ a 语音失败 → 页面标明「语音失败，正文已展示」，保留 a �
 「本机空间」显示当前用户表情库的本地图片文件、内置表情的图床缓存和其他图床缓存，占用按相同内容去重。仅外链条目不计原图字节。点分组可进入整理。「刷新排查全部表情」会复查破图，点「一键清理」再次确认；离线、限流和暂时超时可稍后重试。
 本地图片复用项目的 IndexedDB 共享图片库，表情与聊天消息通过 blobref 引用原图。外链可读时原图缓存于当前用户空间。删除库内表情保留已发送的聊天图片。个人完整备份带本地图片文件、名字、分组与角色分配，图床表情只带链接；文字备份保留配置，媒体包给已有记录补图。
 
-### 相册发送原图
+### 相册多选与发送原图
 
-聊天加号 → 相册选择文件后，可勾选「发送原图」。默认压缩；原图保留原文件。首次选择原图发送时提示 Token 和存储可能大幅增加，可勾选「不再提示」。取消不发送。私聊和群聊共用此流程，相机拍摄保持原流程。提示偏好按用户保存，随文字/整合备份；原图沿共享素材进入整合/媒体备份。
+聊天加号 → 相册，一次可选 1～10 张，超过 10 张只取前 10 张。确认框叠放预览所选图片，点图片进入全屏预览，左右滑动逐张查看，并可单独为每张打开「原图」；确认框里的「发送原图」一键切换全部。确认后按选择顺序逐张发出，每张是一条消息。默认压缩；原图保留原文件。首次选择原图发送时提示 Token 和存储可能大幅增加，可勾选「不再提示」。取消不发送。私聊和群聊共用此流程，相机拍摄保持原流程。提示偏好按用户保存，随文字/整合备份；原图沿共享素材进入整合/媒体备份。
 
 私聊发给模型的图片合计超过 12 MB 时，从最早的图片开始去掉图片本身、只留「用户发过一张图」的文字记录，直到回到 12 MB 以内；最后一轮（上次角色回复之后连续发的）不动。所以最后一轮的图片合计超过 8 MB 时，每个用户只提醒一次：原图太大可能被 API 拦截、受网络影响上传失败，或大量占用模型上下文。回复失败、只显示网络错误时，删掉这一轮的几张原图或改发压缩图再试。群聊本来只带最近 3 张图，只有提醒。
 

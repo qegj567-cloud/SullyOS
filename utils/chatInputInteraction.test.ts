@@ -342,11 +342,13 @@ describe('private chat input controls', () => {
         pointerdown(container);
         const fileInput = container.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]')!;
         expect(fileInput).not.toBeNull();
+        expect(fileInput.multiple).toBe(true);
+        Object.assign(URL, { createObjectURL: vi.fn((file: File) => `blob:${file.name}`), revokeObjectURL: vi.fn() });
         const photo = new File(['jpeg-bytes'], 'photo.jpg', { type: 'image/jpeg' });
         Object.defineProperty(fileInput, 'files', { configurable: true, value: [photo] });
         act(() => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
         const preview = document.querySelector('[aria-label="发送相册图片"]')!;
-        expect(preview.textContent).toContain(photo.name);
+        expect(preview.querySelector('img')?.getAttribute('src')).toBe('blob:photo.jpg');
         act(() => Array.from(preview.querySelectorAll('button')).find(button => button.textContent === '发送')!.click());
         expect(props.onImageSelect).toHaveBeenCalledWith(photo, false);
     });
