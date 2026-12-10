@@ -1985,6 +1985,8 @@ export async function applyAssistantPostProcessing(
                 signal: ctx.replyRun?.signal,
                 method: 'POST', headers,
                 body: JSON.stringify({ model: effectiveApi.model, messages: loopMessages, temperature: 0.8, max_tokens: dialogueMaxTokens(effectiveApi), stream: false }),
+                // 回连轮空着时下面有「嗯...」兜底；报错的话这一轮直接收尾，兜底反而跑不到
+                __sullyAllowEmptyOutput: true,
             }, 2, 0, { ...apiLogMeta, purpose }));
         } catch (roundErr: any) {
             ctx.replyRun?.check();

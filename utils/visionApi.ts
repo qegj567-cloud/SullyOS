@@ -2,6 +2,7 @@ import type { ApiPreset, Message, VisionApiConfig } from '../types';
 import { DB } from './db';
 import { getApiCallAmbientContext, type ApiCallMeta } from './apiCallLog';
 import { extractContent, safeFetchJson } from './safeApi';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, outputLimitMessageFixed } from './outputLimit';
 import { resolveEffectiveSlot, slotFromPreset } from './apiSlots';
 import { isBlobRef } from './blobRef';
 
@@ -130,7 +131,10 @@ export async function describeImageWithVisionApi(
         stream: endpoint.stream ?? false,
       }),
       __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },
+      // 识图的上限是写死的 1200，设置里调不了：自己报，文案不指向设置
+      __sullyAllowEmptyOutput: true,
     } as RequestInit, 1, 60_000, callMeta);
+    if (isEmptyCompletionAtOutputLimit(data)) throw createOutputLimitError({ maxTokens: 1200, message: outputLimitMessageFixed(1200) });
 
     const description = cleanDescription(extractContent(data));
     if (!description) throw new Error('识图 API 没有返回图片描述');

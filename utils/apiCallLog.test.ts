@@ -696,3 +696,36 @@ describe('recordApiCall · 本地调用落账', () => {
         }
     });
 });
+
+// HTTP 200 但达到输出上限、没写出正文：记录里要能看出原因，不能记成成功
+describe('recordApiCall · 达到输出上限没有正文', () => {
+    const url = 'https://api.example.com/v1/chat/completions';
+    const body = { model: 'm', messages: [] };
+    it('整包 JSON 和流式原文两条记账入口都认得出，结论一致', async () => {
+        const { DB } = await import('./db');
+        const logged: any[] = [];
+        const spy = vi.spyOn(DB, 'appendApiCallLog').mockImplementation(async (entry: any) => { logged.push(entry); });
+        try {
+            recordApiCall({ url, body, status: 200, ok: true,
+                response: { choices: [{ message: { content: '', reasoning_content: '想' }, finish_reason: 'length' }] } });
+            recordApiCall({ url, body, status: 200, ok: true, responseText: [
+                'data: {"choices":[{"delta":{"reasoning_content":"想"},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{},"finish_reason":"max_tokens"}]}',
+                'data: [DONE]',
+            ].join('\n\n') });
+            recordApiCall({ url, body, status: 200, ok: true,
+                response: { choices: [{ message: { content: '半句' }, finish_reason: 'length' }] } });
+            await vi.waitFor(() => expect(logged).toHaveLength(3));
+            expect(logged[0]).toMatchObject({ ok: false, outputLimit: true });
+            expect(logged[1]).toMatchObject({ ok: false, outputLimit: true });
+            expect(logged[2]).toMatchObject({ ok: true });
+            expect(logged[2]).not.toHaveProperty('outputLimit');
+        } finally {
+            spy.mockRestore();
+        }
+    });
+    it('scanSseForLog 有正文或工具调用时不标', () => {
+        expect(scanSseForLog('data: {"choices":[{"delta":{"content":"嗨"},"finish_reason":"length"}]}').outputLimit).toBeUndefined();
+        expect(scanSseForLog('data: {"choices":[{"delta":{"tool_calls":[{"index":0}]},"finish_reason":"length"}]}').outputLimit).toBeUndefined();
+    });
+});

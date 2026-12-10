@@ -14,6 +14,7 @@
 
 import { APIConfig, CharacterProfile, CharMusicProfile, CharPlaylist, UserProfile } from '../types';
 import { ContextBuilder } from './context';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, outputLimitMessageFixed } from './outputLimit';
 
 const callLlm = async (api: APIConfig, sys: string, user: string, char: CharacterProfile): Promise<string> => {
     const baseUrl = api.baseUrl.replace(/\/+$/, '');
@@ -41,6 +42,7 @@ const callLlm = async (api: APIConfig, sys: string, user: string, char: Characte
     } as RequestInit);
     if (!resp.ok) throw new Error(`LLM ${resp.status}`);
     const j = await resp.json();
+    if (isEmptyCompletionAtOutputLimit(j)) throw createOutputLimitError({ message: outputLimitMessageFixed(8000), maxTokens: 8000 });
     return j?.choices?.[0]?.message?.content || '';
 };
 

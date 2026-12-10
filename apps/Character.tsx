@@ -1054,6 +1054,8 @@ ${isInitialGeneration ? `
 
           const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
               method: 'POST',
+              // parseGeneratedImpression 自己认「达到输出上限」并给了专门的提示
+              __sullyAllowEmptyOutput: true,
               headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
               body: JSON.stringify({
                   model: apiConfig.model,

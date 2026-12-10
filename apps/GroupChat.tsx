@@ -19,6 +19,7 @@ import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import { getLocalDateKey } from '../utils/localDate';
 import { safeResponseJson } from '../utils/safeApi';
+import { isOutputLimitError } from '../utils/outputLimit';
 import Modal from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
 import type { DialogueLine } from '../utils/elevenLabsStream';
@@ -1635,6 +1636,7 @@ ${memberTimeline || '(暂无互动记录)'}
         abortRef.current = abort;
 
         const failed: string[] = [];
+        let outputLimitMessage = '';
         let tokenPrompt = 0;
         let tokenCompletion = 0;
 
@@ -1733,13 +1735,15 @@ ${memberTimeline || '(暂无互动记录)'}
                     if (e?.name === 'AbortError') break;
                     console.error(`[GroupChat] 轮询模式 ${member.name} 回复失败:`, e);
                     failed.push(member.name);
+                    // 达到输出上限不是「这位潜水」，原因要带给用户
+                    if (isOutputLimitError(e)) outputLimitMessage = e.message;
                 }
             }
 
             if (abort.signal.aborted) {
                 addToast('已停止生成', 'info');
             } else if (failed.length > 0) {
-                addToast(`${failed.join('、')} 本轮回复失败（已跳过）`, 'error');
+                addToast(`${failed.join('、')} 本轮回复失败（已跳过）${outputLimitMessage ? `：${outputLimitMessage}` : ''}`, 'error');
             }
         } finally {
             setIsTyping(false);

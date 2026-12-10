@@ -3067,7 +3067,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 } as RequestInit);
 
                 if (!response.ok) throw new Error(`API Error on ${dateStr}`);
-                const data = await safeResponseJson(response);
+                // 循环外才统一保存：这里报错会把已经总结好的那些天一起丢掉，空的一天照旧跳过
+                const data = await safeResponseJson(response, undefined, { allowEmptyAtOutputLimit: true });
                 let summary = extractContent(data);
                 summary = summary.replace(/^["']|["']$/g, '').trim();
 

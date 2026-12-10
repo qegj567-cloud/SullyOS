@@ -110,6 +110,8 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             const stream = (api as {stream?: boolean}).stream ?? globalApi?.stream ?? false;
             const source = task.callSource ? {initiatedBy: task.callSource} : {};
             const send = (stream: boolean) => safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+                // readDedicatedFriendFeedResponse 自己认「达到输出上限」并给了专门的提示
+                __sullyAllowEmptyOutput: true,
                 method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
                 body: JSON.stringify({...body, stream, ...(stream ? {stream_options: {include_usage: true}} : {})}),
             }, 0, 0, {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话', ...source});

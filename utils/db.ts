@@ -213,7 +213,7 @@ export function apiUsageByDay(entries: any[]): Record<string, ApiUsageDay> {
         if (!entry || entry.superseded || !Number.isFinite(entry.timestamp)) continue;
         const day = days[getLocalDateKey(new Date(entry.timestamp))] ||= { calls: 0, failures: 0, tokens: 0 };
         day.calls += 1;
-        if (!entry.ok && !entry.pending) day.failures += 1;
+        if ((!entry.ok || entry.outputLimit) && !entry.pending) day.failures += 1;
         day.tokens += digestNumber(entry.totalTokens);
     }
     return days;

@@ -265,11 +265,13 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                     {pageEntries.map((e) => {
                         const { day, time } = formatTime(e.timestamp);
                         const hasBreakdown = !!e.promptBreakdown?.length;
+                        // HTTP 200 但没写出正文：两个记账入口合并时 ok 可能被另一笔写回 true，以这个标记为准
+                        const ok = e.ok && !e.outputLimit;
                         return (
                             <div
                                 key={e.id}
                                 className={`rounded-2xl border p-3 ${
-                                    e.ok ? 'bg-white/70 border-slate-200/60' : 'bg-rose-50/60 border-rose-200/60'
+                                    ok ? 'bg-white/70 border-slate-200/60' : 'bg-rose-50/60 border-rose-200/60'
                                 }`}
                             >
                                 <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -289,12 +291,12 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                             className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                                 e.superseded ? 'bg-slate-100 text-slate-500'
                                                     : e.pending ? 'bg-amber-100 text-amber-600'
-                                                        : e.ok ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'
+                                                        : ok ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'
                                             }`}
                                         >
                                             {e.superseded ? '已顶替'
                                                 : e.pending ? '生成中'
-                                                    : e.ok ? '成功' : `失败${e.status ? ` ${e.status}` : ''}`}
+                                                    : ok ? '成功' : e.outputLimit ? '失败' : `失败${e.status ? ` ${e.status}` : ''}`}
                                         </span>
                                     </div>
                                 </div>
@@ -342,6 +344,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                         </div>
                                     )}
                                 </div>
+                                {e.outputLimit && <p className="mt-1 text-[10px] leading-relaxed text-rose-600">达到输出上限（max_tokens），没有写出正文</p>}
                                 {e.cloudCallIndex != null && <p className="mt-1 text-[10px] text-slate-400">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
                                 {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 text-[10px] text-slate-400">未收到本次请求的 Token 用量</p>}
                                 {e.cloudUsageAggregated && <p className="mt-1 text-[10px] leading-relaxed text-amber-600">旧版 Worker 未提供逐次用量，暂按整轮显示。更新 Worker 后，新对话会逐次显示。</p>}

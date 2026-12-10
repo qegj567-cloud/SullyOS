@@ -5,6 +5,7 @@ import { DB } from '../db';
 import { RoomPlateDB } from '../memoryPalace/db';
 import { formatRoomPlatesSection } from '../memoryPalace/roomPlates';
 import { safeFetchJson } from '../safeApi';
+import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { getSARModuleById, readSARGachaState, type SARModuleDefinition } from './sarGacha';
 import { getVRApi, logVRApiCall } from './vrApi';
 import { latestSARDirectorState, normalizeSARDirectorState, SAR_NARRATIVE_RULES, type SARDirectorState } from './sarNarrative';
@@ -979,6 +980,8 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
     try {
         data = await safeFetchJson(`${baseUrl}/chat/completions`, {
             method: 'POST',
+            // 下面自己认「达到输出上限」，提示里还交代了「未消耗互动次数」
+            __sullyAllowEmptyOutput: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
             body: JSON.stringify({
                 model: api.model,
@@ -1003,7 +1006,7 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
     }
 
     const parsedReply = parseSARSimulationReply(extractSARAssistantRaw(data));
-    if (!parsedReply?.character) throw new Error(data?.choices?.[0]?.finish_reason === 'length'
+    if (!parsedReply?.character) throw new Error(isOutputLimitReason(readFinishReason(data))
         ? '模型回复被长度上限截断，未保存，也未消耗互动次数。请重试或让本轮回复简短一些。'
         : '模型回复格式不完整，未保存，也未消耗互动次数，请重试');
     const reply = parsedReply.character;

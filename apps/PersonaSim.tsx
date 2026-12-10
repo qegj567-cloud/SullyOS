@@ -119,7 +119,8 @@ export async function generatePersonaScript(opts: {
         __sullyMeta: meta,
     } as RequestInit);
     if (!res.ok) throw new Error('API');
-    return validatePersonaScriptResponse(await safeResponseJson(res));
+    // validatePersonaScriptResponse 自己认「达到输出上限」，本机和云端两边报的错一致
+    return validatePersonaScriptResponse(await safeResponseJson(res, undefined, { allowEmptyAtOutputLimit: true }));
 }
 
 async function buildPersonaScriptMessages(opts: Parameters<typeof generatePersonaScript>[0]) {

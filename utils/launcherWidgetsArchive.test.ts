@@ -318,6 +318,10 @@ describe('纯函数', () => {
         const days = apiUsageByDay([{ timestamp: day, ok: true }, { timestamp: day + 2 * 60_000, ok: false }, null]);
         expect(days).toEqual({ '2026-01-02': { calls: 1, failures: 0, tokens: 0 }, '2026-01-03': { calls: 1, failures: 1, tokens: 0 } });
     });
+    it('达到输出上限没写出正文的记录算失败，即使合并时 ok 被另一笔写回 true', () => {
+        const day = new Date(2026, 0, 2, 12).getTime();
+        expect(apiUsageByDay([{ timestamp: day, ok: true, outputLimit: true }])['2026-01-02'].failures).toBe(1);
+    });
     it('哔哔条数随尺寸', () => {
         expect([friendFeedPostsForSize(2, 2), friendFeedPostsForSize(4, 2), friendFeedPostsForSize(4, 4)]).toEqual([1, 2, 4]);
     });

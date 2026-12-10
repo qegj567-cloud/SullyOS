@@ -5,6 +5,7 @@ import { buildChatRequestPayload, type BuildChatPayloadInput } from './chatReque
 import { loadCharacterContextRange } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
+import { isOutputLimitReason, readFinishReason } from './outputLimit';
 import { ChatParser } from './chatParser';
 import { extractHtmlBlocks } from './htmlPrompt';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
@@ -97,12 +98,14 @@ ${prompt}
     }
     signal.throwIfAborted();
     const response = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        // 下面自己认「达到输出上限」并给了专门的提示
+        __sullyAllowEmptyOutput: true,
         method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
         body: JSON.stringify({ model: api.model, messages, stream: api.stream ?? false, max_tokens: dialogueMaxTokens(api),
             temperature: mode === 'format' ? 0.1 : api.temperature }),
     }, 0, 0, { appId: 'chat', charId: char.id, charName: char.name, purpose: mode === 'format' ? '本轮格式修复' : '本轮重新生成' });
     signal.throwIfAborted();
-    if (response.choices?.[0]?.finish_reason === 'length') throw new Error('候选回复被截断，请提高输出上限后重试。');
+    if (isOutputLimitReason(readFinishReason(response))) throw new Error('候选回复被截断，请提高输出上限后重试。');
     const content = splitInlineThinking(extractContent(response)).content.trim();
     if (!content) throw new Error('模型没有返回正文，请重试。');
     let bubbles: DraftBubble[];

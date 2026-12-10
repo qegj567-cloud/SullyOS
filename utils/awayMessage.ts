@@ -446,6 +446,8 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
   turn.signal?.throwIfAborted();
   const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
     method: 'POST', headers, signal: turn.signal,
+    // 主动消息没有能显示原因的地方：空回复照旧当作这次没发，下次打开再试
+    __sullyAllowEmptyOutput: true,
     body: JSON.stringify({
       model: llm.model || api.model,
       messages,

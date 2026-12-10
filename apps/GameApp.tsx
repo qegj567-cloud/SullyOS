@@ -17,6 +17,7 @@ import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
 import { swallowLiftClick } from '../components/novel/useSegmentMenuGesture';
 import { displayGameLocation } from '../components/game/gameLocation';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, outputLimitMessageFixed } from '../utils/outputLimit';
 
 // --- Themes Configuration (Enhanced) ---
 const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string, font: string, border: string, cardBg: string, gradient: string, optionNormal: string, optionChaotic: string, optionEvil: string }> = {
@@ -336,6 +337,8 @@ const GameApp: React.FC = () => {
                 throw new Error(`API返回了无法解析的格式: ${text.slice(0, 100)}`);
             }
         }
+
+        if (isEmptyCompletionAtOutputLimit(json)) throw createOutputLimitError({ message: outputLimitMessageFixed(maxTokens), maxTokens });
 
         if (json.usage?.total_tokens) {
             const usage = {

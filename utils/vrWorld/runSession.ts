@@ -31,6 +31,7 @@ import {
 import { DB } from '../db';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson, extractContent } from '../safeApi';
+import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
 import { loadMusicCfgStandalone } from '../../context/MusicContext';
 import { getCharLyricSnippet } from '../charLyricCache';
@@ -615,6 +616,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         try {
             data = await safeFetchJson(`${baseUrl}/chat/completions`, {
                 method: 'POST',
+                // 空回复按 empty / truncated 跳过；报错会算进调度熔断，可能把角色的彼方关掉
+                __sullyAllowEmptyOutput: true,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${vrApi.apiKey || 'sk-none'}` },
                 body: JSON.stringify({
                     model: vrApi.model,
@@ -629,7 +632,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             throw e;
         }
         const choice = data.choices?.[0];
-        if ((sarMode === 'fishing' || sarMode === 'market') && choice?.finish_reason === 'length') {
+        if ((sarMode === 'fishing' || sarMode === 'market') && isOutputLimitReason(readFinishReason(data))) {
             return {ok:false,room:'sar',reason:'truncated'};
         }
         const content = choice?.message?.content;
