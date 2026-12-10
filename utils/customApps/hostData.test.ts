@@ -26,7 +26,7 @@ vi.mock('../dailySchedule', async (importOriginal) => ({ ...(await importOrigina
 
 import { createCustomAppHostData, type CustomAppHostState } from './hostData';
 import type { CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
-import { HostApiError } from './protocol';
+import { HostApiError, ModelOutputTruncatedError } from './protocol';
 import { localGenPurposeLabel } from '../localGenInterruption';
 
 const USER_MARKS = ['小明', 'USER_BIO_MARK', 'PERSONA_APPEARANCE_MARK', 'PERSONA_SUPPLEMENT_MARK', 'IMPRESSION_MARK', 'SCHEDULE_MARK', 'HOLIDAY_MARK', 'HOME_NOTES_MARK'];
@@ -181,6 +181,8 @@ describe('写入的 AI 判断', () => {
     await expect(host().judgeWrite(confirm(), new AbortController().signal)).resolves.toBe('模型回复');
     const body = sentBody();
     expect(body).not.toHaveProperty('tools');
+    // 输出上限跟用户对话 API 的设置走（没设是 8000），不另设更小的：带思考的模型会把小上限花在思考上，正文为空
+    expect(body.max_tokens).toBe(8000);
     expect(body.stream).toBe(false);
     expect(body.messages.map((message: { role: string }) => message.role)).toEqual(['system', 'user']);
     const text = sentText();
@@ -233,8 +235,23 @@ describe('写入的 AI 判断', () => {
     const controller = new AbortController();
     await expect(host().judgeWrite(confirm(), controller.signal)).rejects.toMatchObject({ code: 'model_failed' });
     expect(mocks.safeFetchJson.mock.calls.at(-1)![1].signal).toBe(controller.signal);
-    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '' } }] });
-    await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toMatchObject({ code: 'model_failed' });
+    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] });
+    const empty = await host().judgeWrite(confirm(), new AbortController().signal).catch((error: unknown) => error);
+    expect(empty).toMatchObject({ code: 'model_failed' });
+    expect(empty).not.toBeInstanceOf(ModelOutputTruncatedError);
+  });
+
+  it('空回复且结束原因是达到输出上限：单独认出来；对 App 的 generate 照旧是 model_failed', async () => {
+    const truncated = { choices: [{ message: { content: '', reasoning_content: '想了很久' }, finish_reason: 'length' }] };
+    mocks.safeFetchJson.mockResolvedValueOnce(truncated);
+    await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toBeInstanceOf(ModelOutputTruncatedError);
+    mocks.safeFetchJson.mockResolvedValueOnce(truncated);
+    await expect(host().generate(request())).rejects.toMatchObject({ code: 'model_failed' });
+    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '' }, finish_reason: 'max_tokens' }] });
+    await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toBeInstanceOf(ModelOutputTruncatedError);
+    // 有正文时被截断照常返回
+    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '半句' }, finish_reason: 'length' }] });
+    await expect(host().judgeWrite(confirm(), new AbortController().signal)).resolves.toBe('半句');
   });
 });
 

@@ -4,7 +4,7 @@
 
 import type { APIConfig, ApiPreset, CharacterProfile, Message, UserProfile } from '../../types';
 import { resolveRefToDataUrl } from '../blobRef';
-import { resolveDialogueApi } from '../characterApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { isRunnableLlmApi } from '../apiSlots';
 import { loadCharacterContextMessages } from '../chatContextRange';
 import { isChatPreviewMessage } from '../chatMessageVisibility';
@@ -15,9 +15,9 @@ import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import { normalizeMessageContent } from '../messageFormat';
 import { extractContent, safeFetchJson } from '../safeApi';
 import type { CustomAppHostData, CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
-import { HostApiError } from './protocol';
+import { HostApiError, ModelOutputTruncatedError } from './protocol';
 import type { CustomAppChatMessage, InstalledCustomApp } from './types';
-import { buildWriteJudgeMessages, WRITE_JUDGE_MAX_TOKENS, WRITE_JUDGE_PURPOSE } from './writeJudge';
+import { buildWriteJudgeMessages, WRITE_JUDGE_PURPOSE } from './writeJudge';
 import { WRITE_TARGET_RULES } from './writeTargets';
 import { checkCustomAppWrite, executeCustomAppWrite } from './writes';
 
@@ -78,7 +78,10 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
     return resolveDialogueApi(apiConfig, char, undefined, apiPresets);
   };
 
-  /** 发一次非流式请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文。 */
+  /**
+   * 发一次非流式请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文。
+   * maxTokens 为 undefined 时请求体里没有 max_tokens，由接口用自己的默认值。
+   */
   const complete = async (
     api: APIConfig,
     messages: unknown[],
@@ -87,6 +90,7 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
     meta: { charId?: string; charName?: string; purpose: string },
   ): Promise<string> => {
     let text = '';
+    let truncated = false;
     try {
       const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl, api.apiType) + '/chat/completions', {
         method: 'POST',
@@ -100,10 +104,13 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         ...meta,
       });
       text = extractContent(data);
+      // 只认明确表示「达到输出上限」的两个值（有的中转原样透传 Claude 的 max_tokens），认不出的照常算笼统的失败
+      const reason = data?.choices?.[0]?.finish_reason;
+      truncated = reason === 'length' || reason === 'max_tokens';
     } catch {
       throw new HostApiError('model_failed');
     }
-    if (!text) throw new HostApiError('model_failed');
+    if (!text) throw truncated ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
     return text;
   };
 
@@ -218,7 +225,9 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         text: request.text,
         ...(request.card ? { card: request.card } : {}),
       });
-      return complete(api, messages, WRITE_JUDGE_MAX_TOKENS, signal, { purpose: WRITE_JUDGE_PURPOSE });
+      // 输出上限用用户在对话 API 里设的那个（没设是 8000），不另设更小的：不少接口把思考算进 max_tokens，
+      // 带思考的模型会把小上限花光、正文为空。不传也不行：有的中转缺这个参数时默认只给几百。回答长短靠提示词约束
+      return complete(api, messages, dialogueMaxTokens(api), signal, { purpose: WRITE_JUDGE_PURPOSE });
     },
 
     checkWrite: checkCustomAppWrite,

@@ -6,8 +6,6 @@
 
 /** 调用记录里的用途，固定文案。 */
 export const WRITE_JUDGE_PURPOSE = '自定义 App · 判断写入内容';
-/** 结论加理由只要几百字，留些余量给会先想一会儿的模型。 */
-export const WRITE_JUDGE_MAX_TOKENS = 1200;
 /** 确认框里最多显示这么多字，再长截断；显示区本身也限高可滚动。 */
 export const WRITE_JUDGE_DISPLAY_MAX = 1500;
 

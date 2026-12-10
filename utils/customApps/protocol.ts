@@ -121,3 +121,10 @@ export class HostApiError extends Error {
     super(code);
   }
 }
+
+/** 模型回了空正文、结束原因是达到输出上限（带思考的模型常见：上限全花在了思考上）。对 App 照旧是 model_failed。 */
+export class ModelOutputTruncatedError extends HostApiError {
+  constructor() {
+    super('model_failed');
+  }
+}

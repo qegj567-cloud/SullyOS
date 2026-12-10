@@ -221,14 +221,14 @@ describe('自定义 App 统计', () => {
 
     it('让 AI 判断、判断后的答复、举报胶囊只报固定的字面量', () => {
         const usage = createCustomAppUsageTracker();
-        for (const result of ['done', 'failed', 'expanded', 'closed'] as const) usage.track({ type: 'write-judge', target: 'chat.html', result });
+        for (const result of ['done', 'failed', 'answered', 'closed'] as const) usage.track({ type: 'write-judge', target: 'chat.html', result });
         usage.track({ type: 'write-judged-answer', judge: 'done', allowed: true });
         usage.track({ type: 'write-judged-answer', judge: 'failed', allowed: false });
         usage.track({ type: 'report-pill' });
         expect(trackEvent.mock.calls).toEqual([
             ['自定义 App 让 AI 判断', { 结果: '完成', 目标: '私聊卡片' }],
             ['自定义 App 让 AI 判断', { 结果: '失败', 目标: '私聊卡片' }],
-            ['自定义 App 让 AI 判断', { 结果: '中途展开', 目标: '私聊卡片' }],
+            ['自定义 App 让 AI 判断', { 结果: '答复时中止', 目标: '私聊卡片' }],
             ['自定义 App 让 AI 判断', { 结果: '关闭时中止', 目标: '私聊卡片' }],
             ['自定义 App 判断后答复', { 判断: '完成', 答复: '允许' }],
             ['自定义 App 判断后答复', { 判断: '失败', 答复: '拒绝' }],

@@ -2,12 +2,13 @@
 // 设计见 docs/custom-apps.md「开放接口」「调模型」「写入」。画在主应用这一层，App 够不着。
 // App 的名字和图标来自不可信的包：名字单独放在头部一行、截断显示，不拼进问句里，免得超长名字伪装成界面文字。
 // 写入确认在「让 AI 判断」期间收成顶部胶囊（画在 CustomAppModelPill），这里不画、不拦返回键，App 照常能用。
+// 点胶囊展开后确认框回来，判断照常跑：原来放结论的地方显示等待，返回键和「收起」都是收回胶囊，直接答复才中止判断。
 // 用户点了「已拒绝 · 举报」胶囊后，举报面板也画在这一层；App 关掉时随运行页一起收掉。
 import React, { useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
-import { answerCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, startCustomAppWriteJudge, useCustomAppPrompts, type CustomAppPrompt, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
+import { answerCustomAppPrompt, backCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, setCustomAppWriteJudgeExpanded, startCustomAppWriteJudge, useCustomAppPrompts, type CustomAppPrompt, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
 import { writeJudgeDisplayText } from '../../utils/customApps/writeJudge';
 import type { CustomAppGrantRequest } from '../../utils/customApps/hostApi';
 import { WRITE_TARGET_RULES } from '../../utils/customApps/writeTargets';
@@ -41,15 +42,15 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
   // 写入确认里「这个入口以后不再询问」的勾选。换了一个确认就回到不勾。
   const [noAsk, setNoAsk] = useState<{ id: number; checked: boolean }>({ id: 0, checked: false });
   const noAskChecked = noAsk.id === current?.id && noAsk.checked;
-  const open = !!current && current.judge?.state !== 'running';
+  const judge = current?.judge;
+  const judging = judge?.state === 'running';
+  // 判断中默认收成胶囊，展开了才画
+  const open = !!current && (judge?.state !== 'running' || !!judge.expanded);
 
-  // 返回键等于取消 / 拒绝。层级低于源码页、日志页和菜单（30），它们盖在这层上面。
+  // 返回键等于取消 / 拒绝；判断中展开着时是收起，判断照常跑。层级低于源码页、日志页和菜单（30），它们盖在这层上面。
   const dismiss = () => {
     if (!current) return false;
-    if (current.prompt.kind === 'pick') answerCustomAppPrompt(current as PromptOf<'pick'>, null);
-    else if (current.prompt.kind === 'grant') answerCustomAppPrompt(current as PromptOf<'grant'>, false);
-    else if (current.prompt.kind === 'write') answerCustomAppPrompt(current as PromptOf<'write'>, 'deny');
-    else answerCustomAppPrompt(current as PromptOf<'over-limit'>, false);
+    backCustomAppPrompt(current);
     return true;
   };
   useLocalBackHandler(dismiss, 25, open);
@@ -115,6 +116,13 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
       <>
         <p className="text-base font-bold text-slate-800 break-words">{prompt.purpose.label}</p>
         {rule && <p className="mt-1 text-xs text-slate-500 break-words">{rule.describe(prompt.purpose, prompt.characterId ? characterName(prompt.characterId) : '')}</p>}
+        {judging && (
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
+            <span className="w-3 h-3 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+            <span className="flex-1 text-xs text-slate-600">AI 判断中</span>
+            <button onClick={() => setCustomAppWriteJudgeExpanded(current, false)} className="shrink-0 text-xs font-bold text-primary active:opacity-60">收起</button>
+          </div>
+        )}
         {/* 模型的回答原样当文字显示，不渲染 */}
         {current.judge?.state === 'done' && (
           <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
@@ -122,7 +130,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
             <pre className="mt-1 max-h-[22vh] overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-slate-700 select-text">{writeJudgeDisplayText(current.judge.text)}</pre>
           </div>
         )}
-        {current.judge?.state === 'failed' && <p className="mt-3 text-xs text-amber-700">判断失败</p>}
+        {current.judge?.state === 'failed' && <p className="mt-3 text-xs text-amber-700">{current.judge.truncated ? '判断失败：输出上限（max_tokens）太小' : '判断失败'}</p>}
         {card && <div className="mt-3"><CustomAppHtmlPreview html={prompt.text} /></div>}
         <pre className={`mt-3 ${card ? 'max-h-[20vh] font-mono text-xs' : 'max-h-[40vh] font-sans text-sm'} overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-slate-700 select-text`}>{prompt.text}</pre>
         {card && card.textPreview && (

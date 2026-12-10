@@ -141,7 +141,7 @@ const WRITE_ANSWER: Record<string, string> = {
 
 const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限' };
 
-const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', expanded: '中途展开', closed: '关闭时中止' };
+const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', answered: '答复时中止', closed: '关闭时中止' };
 
 /** 一次运行里调了几次模型。自动触发默认每天 25 次，所以 25 单独切一档。 */
 function bucketRunCalls(count: number): string {

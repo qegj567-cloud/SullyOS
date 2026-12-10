@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from 'react';
 import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm } from './hostApi';
 import { PROMPT_TIMEOUT_MS } from './limits';
+import { ModelOutputTruncatedError } from './protocol';
 import type { RejectedCustomAppWrite } from './report';
 import type { CustomAppModelPurpose } from './types';
 
@@ -35,11 +36,14 @@ export interface CustomAppPromptOwner {
   icon: string;
 }
 
-/** 写入确认上「让 AI 判断」的进度。running 时确认框收成顶部的小胶囊，App 照常能用。 */
+/**
+ * 写入确认上「让 AI 判断」的进度。running 时确认框默认收成顶部的小胶囊，App 照常能用；
+ * 点胶囊展开（expanded）后确认框回来、显示等待，判断照常跑。truncated：空回复且结束原因是达到输出上限。
+ */
 export type CustomAppWriteJudgeState =
-  | { state: 'running' }
+  | { state: 'running'; expanded?: boolean }
   | { state: 'done'; text: string }
-  | { state: 'failed' };
+  | { state: 'failed'; truncated?: boolean };
 
 export interface PendingCustomAppPrompt {
   id: number;
@@ -119,7 +123,7 @@ function settle(id: number, answer: unknown) {
   const resolve = settlers.get(id);
   if (!resolve) return;
   settlers.delete(id);
-  // 结算了（答复、App 关掉）还在跑的判断就没人看了。判断中确认框收成了胶囊、没法答复，所以走到这里只会是 App 关掉了
+  // 结算了还在跑的判断就没人看了。用户答复时 answerCustomAppPrompt 已先中止并记过，走到这里的只会是 App 关掉了
   const running = judgeRuns.get(id);
   if (running) {
     running.abort();
@@ -141,6 +145,13 @@ export function answerCustomAppPrompt<K extends CustomAppPrompt['kind']>(pending
   const judged = snapshot.prompts.find((item) => item.id === pending.id)?.judge;
   if (runState && judged && judged.state !== 'running') {
     runState.track?.({ type: 'write-judged-answer', judge: judged.state, allowed: answer !== 'deny' });
+  }
+  // 展开后没等判断完就答复了：请求已经发出、结果用不上
+  const running = judgeRuns.get(pending.id);
+  if (running && prompt.kind === 'write') {
+    judgeRuns.delete(pending.id);
+    running.abort();
+    runState?.track?.({ type: 'write-judge', target: prompt.purpose.target, result: 'answered' });
   }
   settle(pending.id, answer);
   // 只有用户亲手拒绝的才出举报胶囊；App 关掉时的结算不经过这里。
@@ -183,7 +194,7 @@ export function startCustomAppWriteJudge(pending: PendingCustomAppPrompt): void 
   const runState = writeRuns.get(pending.id);
   judgeRuns.set(pending.id, controller);
   setJudge(pending.id, { state: 'running' });
-  // 展开回去、答复了、App 关掉了，这次的结果都不要了
+  // 答复了、App 关掉了，这次的结果都不要了
   const finish = (result: CustomAppWriteJudgeState & { state: 'done' | 'failed' }) => {
     if (judgeRuns.get(pending.id) !== controller) return;
     judgeRuns.delete(pending.id);
@@ -192,17 +203,28 @@ export function startCustomAppWriteJudge(pending: PendingCustomAppPrompt): void 
   };
   Promise.resolve()
     .then(() => judge.run(request, controller.signal))
-    .then((text) => finish(text.trim() ? { state: 'done', text } : { state: 'failed' }), () => finish({ state: 'failed' }));
+    .then(
+      (text) => finish(text.trim() ? { state: 'done', text } : { state: 'failed' }),
+      (error) => finish(error instanceof ModelOutputTruncatedError ? { state: 'failed', truncated: true } : { state: 'failed' }),
+    );
 }
 
-/** 判断期间点了胶囊：中止判断，确认框照原样展开，用户自己决定。 */
-export function expandCustomAppWriteJudge(pending: PendingCustomAppPrompt): void {
-  const controller = judgeRuns.get(pending.id);
-  if (!controller) return;
-  judgeRuns.delete(pending.id);
-  controller.abort();
-  setJudge(pending.id, undefined);
-  if (pending.prompt.kind === 'write') writeRuns.get(pending.id)?.track?.({ type: 'write-judge', target: pending.prompt.purpose.target, result: 'expanded' });
+/**
+ * 判断期间点了胶囊（expanded）或确认框上的「收起」（!expanded）。判断照常跑：展开只是让用户边看边等，
+ * 不等结果直接答复时才中止。收起时判断完，确认框照常自己弹回来。
+ */
+export function setCustomAppWriteJudgeExpanded(pending: PendingCustomAppPrompt, expanded: boolean): void {
+  if (judgeRuns.has(pending.id)) setJudge(pending.id, expanded ? { state: 'running', expanded } : { state: 'running' });
+}
+
+/** 返回键在盖住 App 的确认框上的答复：取消 / 拒绝。 */
+const BACK_ANSWERS = { pick: null, grant: false, write: 'deny', 'over-limit': false } as const;
+
+/** 确认框上按了返回键：判断中（这时确认框是展开着的）是收起、判断照常跑，其余等于取消 / 拒绝。 */
+export function backCustomAppPrompt(pending: PendingCustomAppPrompt): void {
+  if (pending.prompt.kind === 'model') return;
+  if (judgeRuns.has(pending.id)) setCustomAppWriteJudgeExpanded(pending, false);
+  else answerCustomAppPrompt(pending as never, BACK_ANSWERS[pending.prompt.kind] as never);
 }
 
 function setModelBusy(busy: boolean) {

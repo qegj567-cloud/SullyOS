@@ -3,11 +3,12 @@
 // 名字和用途来自不可信的包：各自截断、放进和按钮区分得开的格子里，长用途不能把按钮挤走或冒充界面文字。
 // 胶囊上故意没有「不再询问」：长期授权只能在应用管理里打开，手滑点不出来。
 // 写入确认「让 AI 判断」期间的那颗小胶囊也画在这里：两颗同时在时上下叠着，调模型的在上（它有 60 秒的时限）。
+// 点它只是把确认框展开回来，判断照常跑；展开着时这颗不画。
 // 拒绝一次写入后的「已拒绝 · 举报」也在这里，几秒后自己消失；举报面板由运行页打开，不在确认框里多加一步。
 // 全局的「查看报错」胶囊（StatusBar）也在这一处，它亮着时这里整组往下让一格（--sully-error-pill-space，由 StatusBar 设）。
 import React from 'react';
 import { useOS } from '../../context/OSContext';
-import { answerCustomAppPrompt, expandCustomAppWriteJudge, openCustomAppWriteReport, useCustomAppPrompts, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
+import { answerCustomAppPrompt, openCustomAppWriteReport, setCustomAppWriteJudgeExpanded, useCustomAppPrompts, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
 import CustomAppIcon from './CustomAppIcon';
 
 type ModelPrompt = PendingCustomAppPrompt & { prompt: { kind: 'model' } };
@@ -19,7 +20,7 @@ const CustomAppModelPill: React.FC = () => {
   const { prompts, rejectedWrite } = useCustomAppPrompts();
   const current = prompts.find((item): item is ModelPrompt => item.prompt.kind === 'model');
   // 同一时间最多一个判断在跑
-  const judging = prompts.find((item) => item.judge?.state === 'running');
+  const judging = prompts.find((item) => item.judge?.state === 'running' && !item.judge.expanded);
   if (!current && !judging && !rejectedWrite) return null;
 
   return (
@@ -27,7 +28,7 @@ const CustomAppModelPill: React.FC = () => {
       style={{ top: 'calc(max(1.75rem, calc(var(--chrome-top, 1.5rem) + 0.25rem)) + var(--sully-error-pill-space, 0px))' }}>
       {current && <ModelConfirm current={current} characters={characters} />}
       {judging && (
-        <button onClick={() => expandCustomAppWriteJudge(judging)} aria-label={`「${judging.app.name}」AI 判断中，点按展开`}
+        <button onClick={() => setCustomAppWriteJudgeExpanded(judging, true)} aria-label={`「${judging.app.name}」AI 判断中，点按展开`}
           className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] border border-slate-100 active:scale-95 transition-transform animate-fade-in">
           <CustomAppIcon name={judging.app.name} icon={judging.app.icon} className="w-5 h-5 rounded-md text-[10px]" />
           <span className="min-w-0 truncate text-xs font-semibold text-slate-800">{judging.app.name}</span>

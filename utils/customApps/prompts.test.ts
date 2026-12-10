@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROMPT_TIMEOUT_MS } from './limits';
 import { createCustomAppHost } from './hostApi';
-import { REJECTED_WRITE_PILL_MS, answerCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, createCustomAppPromptUi, expandCustomAppWriteJudge, getCustomAppPromptsSnapshot, openCustomAppWriteReport, startCustomAppWriteJudge, type CustomAppWriteJudge } from './prompts';
+import { REJECTED_WRITE_PILL_MS, answerCustomAppPrompt, backCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, createCustomAppPromptUi, getCustomAppPromptsSnapshot, openCustomAppWriteReport, setCustomAppWriteJudgeExpanded, startCustomAppWriteJudge, type CustomAppWriteJudge } from './prompts';
+import { ModelOutputTruncatedError } from './protocol';
 import type { CustomAppManifest, CustomAppWritePurpose } from './types';
 
 const app = { id: 'test.app', name: '测试', icon: '' };
@@ -153,18 +154,124 @@ describe('写入确认上的「让 AI 判断」', () => {
     ui.dispose();
   });
 
-  it('判断中点胶囊展开：请求中止，确认照原样回来，晚到的结果不起作用', async () => {
+  it('判断中点胶囊展开：请求不中止，仍在判断中、不能再发起，判断完原地换成结论', async () => {
     const { impl, runs } = judge();
     const ui = createCustomAppPromptUi(app, vi.fn(), impl);
     void ui.confirmWrite(write);
     startCustomAppWriteJudge(pending()[0]);
     await flush();
-    expandCustomAppWriteJudge(pending()[0]);
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    expect(runs[0].signal.aborted).toBe(false);
+    expect(pending()[0].judge).toEqual({ state: 'running', expanded: true });
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(false);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    expect(runs).toHaveLength(1);
+    runs[0].resolve('结论：看起来正常');
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'done', text: '结论：看起来正常' });
+    ui.dispose();
+  });
+
+  it('展开着判断失败：原地换成判断失败，可以再点；空回复因为输出上限被截断的单独标出', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    void ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    runs[0].reject(new ModelOutputTruncatedError());
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'failed', truncated: true });
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(true);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    // 新的一次判断从收起的胶囊开始
+    expect(pending()[0].judge).toEqual({ state: 'running' });
+    runs[1].reject(new Error('model_failed'));
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'failed' });
+    ui.dispose();
+  });
+
+  it('展开后收起：回到胶囊，请求照常跑，判断完确认框自己回来', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    void ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    setCustomAppWriteJudgeExpanded(pending()[0], false);
+    expect(pending()[0].judge).toEqual({ state: 'running' });
+    expect(runs[0].signal.aborted).toBe(false);
+    runs[0].resolve('看起来正常');
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'done', text: '看起来正常' });
+    // 没在判断时展开、收起不起作用
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    expect(pending()[0].judge).toEqual({ state: 'done', text: '看起来正常' });
+    ui.dispose();
+  });
+
+  it('展开着不等结果直接答复：这时才中止请求，按答复结算，晚到的结果不起作用', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    const denied = ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    await expect(denied).resolves.toBe('deny');
     expect(runs[0].signal.aborted).toBe(true);
-    expect(pending()[0].judge).toBeUndefined();
     runs[0].resolve('晚到的结论');
     await flush();
-    expect(pending()[0].judge).toBeUndefined();
+    expect(pending()).toEqual([]);
+
+    const allowed = ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    answerCustomAppPrompt(pending()[0] as never, 'allow');
+    await expect(allowed).resolves.toBe('allow');
+    expect(runs[1].signal.aborted).toBe(true);
+    ui.dispose();
+  });
+
+  it('返回键：判断中是收起、请求照常跑；没在判断时是拒绝', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    const answer = ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    backCustomAppPrompt(pending()[0]);
+    expect(pending()[0].judge).toEqual({ state: 'running' });
+    expect(runs[0].signal.aborted).toBe(false);
+    runs[0].resolve('看起来正常');
+    await flush();
+    backCustomAppPrompt(pending()[0]);
+    await expect(answer).resolves.toBe('deny');
+    // 别的确认照旧是取消 / 拒绝
+    const picked = ui.pickCharacter(pick);
+    backCustomAppPrompt(pending()[0]);
+    await expect(picked).resolves.toBeNull();
+    ui.dispose();
+  });
+
+  it('展开着的判断仍占着队伍最前面，后面的确认照原样排着', async () => {
+    const { impl } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    void ui.confirmWrite(write);
+    void ui.confirmGrant({ permission: 'user.profile' }, false);
+    void ui.confirmWrite({ ...write, text: '第二条' });
+    const first = pending()[0].id;
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    setCustomAppWriteJudgeExpanded(pending()[0], false);
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    expect(pending().map((item) => item.id)[0]).toBe(first);
+    expect(pending().map((item) => item.prompt.kind)).toEqual(['write', 'grant', 'write']);
     ui.dispose();
   });
 
@@ -344,7 +451,7 @@ describe('判断和举报胶囊交给使用统计的经过', () => {
     ui.dispose();
   });
 
-  it('没判断过的答复不报判断后的答复；中途展开、App 关掉各报一条', async () => {
+  it('没判断过的答复不报判断后的答复；展开、收起不报；判断中直接答复、App 关掉各报一条', async () => {
     const { ui, track } = setup();
     void ui.confirmWrite(write);
     answerCustomAppPrompt(pending()[0] as never, 'allow');
@@ -353,12 +460,18 @@ describe('判断和举报胶囊交给使用统计的经过', () => {
     void ui.confirmWrite(write);
     startCustomAppWriteJudge(pending()[0]);
     await flush();
-    expandCustomAppWriteJudge(pending()[0]);
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    setCustomAppWriteJudgeExpanded(pending()[0], false);
+    setCustomAppWriteJudgeExpanded(pending()[0], true);
+    expect(track).not.toHaveBeenCalled();
+    answerCustomAppPrompt(pending()[0] as never, 'allow');
+
+    void ui.confirmWrite(write);
     startCustomAppWriteJudge(pending()[0]);
     await flush();
     ui.dispose();
     expect(track.mock.calls.map(([event]) => event)).toEqual([
-      { type: 'write-judge', target: 'chat.text', result: 'expanded' },
+      { type: 'write-judge', target: 'chat.text', result: 'answered' },
       { type: 'write-judge', target: 'chat.text', result: 'closed' },
     ]);
   });

@@ -156,8 +156,8 @@ export type CustomAppHostEvent =
       trigger: 'user' | 'auto';
       source: InstalledCustomApp['source'];
     }
-  /** 写入确认上的「让 AI 判断」，每点一次、收场时一条。 */
-  | { type: 'write-judge'; target: CustomAppWriteTarget; result: 'done' | 'failed' | 'expanded' | 'closed' }
+  /** 写入确认上的「让 AI 判断」，每点一次、收场时一条。answered：判断还在跑时用户直接答复了，请求中止；closed：App 被关掉。 */
+  | { type: 'write-judge'; target: CustomAppWriteTarget; result: 'done' | 'failed' | 'answered' | 'closed' }
   /** 判断过的写入确认被用户答复。judge 是最后一次判断的结果。 */
   | { type: 'write-judged-answer'; judge: 'done' | 'failed'; allowed: boolean }
   /** 拒绝写入后顶部出了「已拒绝 · 举报」胶囊。 */
