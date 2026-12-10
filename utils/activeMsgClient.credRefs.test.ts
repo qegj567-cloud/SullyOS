@@ -515,13 +515,14 @@ describe('排程任务的模型参数与本地私聊一致', () => {
   it('改了 API 设置后刷新存量任务时，模型参数一起改成新值', async () => {
     const update = vi.spyOn(ActiveMsgClient, 'updatePendingTasksRemote').mockResolvedValue({ updated: 1, failed: [] });
     await ActiveMsgClient.refreshCharPendingAiTaskCredentials({
-      char: { ...CHAR, showThinkingChain: true }, config: CHAR.activeMsg2Config, apiConfig: { ...API, temperature: 0.3, maxTokens: 2000 },
+      char: { ...CHAR, showThinkingChain: true }, config: CHAR.activeMsg2Config, apiConfig: { ...API, temperature: 0.3, maxTokens: 4000 },
       tasks: [{ taskUuid: 'u1', mode: 'auto' } as any], remoteTasks: [{ uuid: 'u1', credRefs: { chat: `char:${CHAR_ID}/chat` } }],
     });
     expect(update.mock.calls[0][1]).toMatchObject({
       temperature: null,
-      maxTokens: 2000,
-      llmExtraBody: { reasoning_effort: 'medium' },
+      maxTokens: 4000,
+      // 思考预算不超过输出上限的一半（见 dialogueLlmParams.thinkingBudgetFor）
+      llmExtraBody: { reasoning_effort: 'medium', thinking: { type: 'enabled', budget_tokens: 2000 } },
     });
   });
 });

@@ -91,6 +91,7 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 | `thinking-field` | `reasoning_content` 字段 + 正文 |
 | `thinking-tag` | 正文里的 `<think>…</think>` + 正文 |
 | `thinking-only` | 只有思考、正文为空，App 应当按空回复处理（见 [`thinking-response.md`](./thinking-response.md)） |
+| `thinking-limit` | 思考把输出上限用光：只有思考、正文为空，`finish_reason: "length"`。App 应当说明是输出上限太小，云端定时消息的面板、即时对话的聊天说明和失败推送也一样（见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」） |
 | `error-<状态码>` | 返回这个 HTTP 状态码和 OpenAI 形状的错误体；`error-429` 带 `Retry-After: 1` |
 | `hang`、`hang-<时长>` | 连响应头都不回，默认 30 分钟后才断（回 504） |
 | `error-body` | HTTP 200，但 body 是 `{"error":{…}}`；流式时是一帧 `data: {"error":…}` |

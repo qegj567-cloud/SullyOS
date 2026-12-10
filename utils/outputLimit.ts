@@ -65,6 +65,14 @@ export function outputLimitMessage(): string {
         + '可以调低或关闭思考，或到 API 配置的「高级」里调大「私聊最大生成 Token」；调过仍然出现，请向我们反馈。';
 }
 
+/**
+ * 推送横幅用的短句（主动消息 2.0 即时对话没写出回复时 Worker 直发的那条失败通知）。横幅放不下整段，
+ * 详细的说法在聊天里那条系统消息上（outputLimitMessage）。
+ */
+export function outputLimitPushMessage(): string {
+    return `模型没写出回复：${OUTPUT_LIMIT_MARKER}，可以调低思考或调大「私聊最大生成 Token」。`;
+}
+
 /** 识别短版文案用的片段：自检按它给「设置调不了」的建议，改文案时别动这几个字。 */
 export const OUTPUT_LIMIT_FIXED_MARKER = '这项功能的上限是固定的';
 

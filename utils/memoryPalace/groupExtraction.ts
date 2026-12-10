@@ -12,6 +12,7 @@ import type { Message } from '../../types';
 import type { MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
+import { describeOutputLimit } from '../outputLimit';
 import { safeParseJsonArray } from './jsonUtils';
 
 /** 群记忆草稿——尚未指派 charId（一份记忆稍后会复制给每个成员持久化） */
@@ -159,7 +160,7 @@ ${buildGroupRulesBlock(groupName, memberNames, userLabel)}
         const parsed = safeParseJsonArray(reply);
 
         if (parsed.length === 0 && reply.trim().length > 0) {
-            console.warn(`🏰 [GroupExtraction] LLM 返回了内容但 JSON 解析为空数组。原始回复前200字: ${reply.slice(0, 200)}`);
+            console.warn(`🏰 [GroupExtraction] LLM 返回了内容但 JSON 解析为空数组${describeOutputLimit(data)}。原始回复前200字: ${reply.slice(0, 200)}`);
         }
 
         const msgTimestamps = messages.map(m => m.timestamp).filter(t => t > 0);

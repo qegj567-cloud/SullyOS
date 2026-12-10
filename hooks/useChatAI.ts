@@ -8,7 +8,7 @@ import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProf
 import { DB } from '../utils/db';
 import { ChatPrompts } from '../utils/chatPrompts';
 import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
-import { isOutputLimitError } from '../utils/outputLimit';
+import { isOutputLimitError, outputLimitMessageFixed } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { KeepAlive } from '../utils/keepAlive';
@@ -417,7 +417,8 @@ export async function evaluateEmotionBackground(
         console.warn('🎭 [Emotion] Evaluation failed:', e.message);
         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
             charId: charData.id, charName: charData.name,
-            reason: e?.message || '请求失败',
+            // 评估的上限写死在请求里，用户调不了：达到上限时用短版（与云端评估同一句）
+            reason: isOutputLimitError(e) ? outputLimitMessageFixed(e.maxTokens) : (e?.message || '请求失败'),
         });
         return null;
     } finally {

@@ -44,6 +44,13 @@ import {
   summarizeErrorCause,
 } from '@rei-standard/amsg-server/cloudflare';
 import { readAssistantMessage, readAssistantThinking, splitInlineThinking } from '../../../utils/assistantThinking';
+import {
+  isEmptyCompletionAtOutputLimit,
+  isOutputLimitReason,
+  isTruncatedCompletionAtOutputLimit,
+  outputLimitPushMessage,
+  readFinishReason,
+} from '../../../utils/outputLimit';
 import { settleReproduction, traceDiagnosticTransport, writeDiagnosticStage } from './reproduction';
 import { settleCloudGenFire } from './cloudGenFire';
 import {
@@ -1036,7 +1043,7 @@ const readErrorCode = (error: unknown): string | null => {
 const writeChatFail = async (
   writeState: WriteState,
   charId: string,
-  record: { uuid: string; reason: string; retryCount: number; errorCode?: string | null },
+  record: { uuid: string; reason: string; retryCount: number; errorCode?: string | null; outputLimit?: boolean },
 ): Promise<void> => {
   const full: AmsgChatFailRecord = {
     v: 1,
@@ -1045,6 +1052,7 @@ const writeChatFail = async (
     retryCount: record.retryCount,
     at: Date.now(),
     ...(record.errorCode ? { errorCode: record.errorCode } : {}),
+    ...(record.outputLimit ? { outputLimit: true as const } : {}),
   };
   try {
     await writeState(amsgStateNamespace(charId), [
@@ -1073,8 +1081,8 @@ export const configureInstantErrorPush = (deps: InstantErrorPushDeps | null): vo
 };
 
 /** 通知横幅上那句话（简短人话）；聊天流里的详细说明由客户端 describeInstantChatFailure 出。 */
-const instantErrorNotificationBody = (reason: string): string => {
-  if (reason === 'empty-generation') return '模型这一轮没有生成内容，可以重新发一次。';
+const instantErrorNotificationBody = (reason: string, outputLimit?: boolean): string => {
+  if (reason === 'empty-generation') return outputLimit ? outputLimitPushMessage() : '模型这一轮没有生成内容，可以重新发一次。';
   if (reason === 'side-effects-only') return '角色这一轮只做了动作，没有文字回复。';
   if (reason === 'stale') return '这条消息在云端排队太久，已作废。可以重新发一次。';
   return '这一轮云端生成失败了，点开查看原因，可以重新发一次。';
@@ -1102,6 +1110,8 @@ const sendInstantErrorPush = async (args: {
   reason: string;
   /** 底层错误的稳定 code（见 AmsgChatFailRecord.errorCode）；客户端按它给处置建议。 */
   errorCode?: string | null;
+  /** empty-generation 是因为达到输出上限（见 AmsgChatFailRecord.outputLimit）。 */
+  outputLimit?: boolean;
   /** 任务行上的 user_id；拿不到时取订阅表唯一那行（单用户部署）。 */
   userId?: string | null;
   contactName?: string | null;
@@ -1136,10 +1146,11 @@ const sendInstantErrorPush = async (args: {
         taskUuid: args.taskUuid,
         reason: args.reason.slice(0, 500),
         ...(args.errorCode ? { errorCode: args.errorCode } : {}),
+        ...(args.outputLimit ? { outputLimit: true } : {}),
       },
       notification: {
         title: args.contactName ? `${args.contactName} 的回复没能生成` : '回复没能生成',
-        body: instantErrorNotificationBody(args.reason),
+        body: instantErrorNotificationBody(args.reason, args.outputLimit),
         show: 'always',
         silent: NOTIFICATION_SILENT_WHEN_VISIBLE,
         // 跟这个角色的回复共用一个 tag：通知栏里只留最新状态，重发成功后那条回复
@@ -3123,6 +3134,10 @@ export const amsgHooks = {
     }
 
     if (decision.decision === 'skip-push') {
+      // 没写出正文是不是因为达到输出上限（带思考的模型把额度用在了思考上）。reason 仍是
+      // empty-generation，另带 outputLimit：旧客户端按白名单认 reason，新值它会整条丢掉。
+      const outputLimit = decision.reason === 'empty-generation'
+        && isOutputLimitReason(readFinishReason(ctx.llmResponse));
       // 先把模型这轮回了个什么记一行：last_skip 只有一个 reason，分不清是 content 为 null、
       // 正文全在思考块里、被截断，还是中转站把报错包在了 200 里（见 ./skipDiagnostics）。
       logSkipDiagnostic({
@@ -3177,6 +3192,7 @@ export const amsgHooks = {
         occurrenceMs: stash.occurrenceMs,
         reason: decision.reason,
         skippedAt: Date.now(),
+        ...(outputLimit ? { outputLimit: true as const } : {}),
       });
       // 定时主动消息这次没发：也告诉客户端一声，角色下一轮聊天时知道这条没说出去。
       if (!stash.instant) {
@@ -3201,12 +3217,14 @@ export const amsgHooks = {
           uuid: stash.taskUuid,
           reason: decision.reason,
           retryCount: 0,
+          outputLimit,
         });
         // skip 一锤定音（行不会再跑）→ 直发失败通知，等待当场收尾，不用干等 60s 点名。
         await sendInstantErrorPush({
           charId: stash.charId,
           taskUuid: stash.taskUuid,
           reason: decision.reason,
+          outputLimit,
           contactName: ctx.contactName ?? null,
         });
       }
@@ -3229,6 +3247,14 @@ export const amsgHooks = {
       ): typeof payloads => list.map((payload, i) => (i === idx
         ? { ...payload, metadata: { ...(payload.metadata as Record<string, unknown> ?? {}), ...extra } }
         : payload));
+
+      // 这一轮最后那次模型输出撞了输出上限（话说到一半被截断，或前几轮说完、收尾那轮只来得及思考）：
+      // 随最后一条带回，客户端标在这一轮最后一条正文气泡下（与本地私聊同一个 outputLimitTruncated）。
+      // 工具轮不会走到 finish；带 tool_calls 的最后一轮两个判断都不认。
+      if (payloads.length > 0
+        && (isTruncatedCompletionAtOutputLimit(ctx.llmResponse) || isEmptyCompletionAtOutputLimit(ctx.llmResponse))) {
+        payloads = attachMetaAt(payloads, payloads.length - 1, { amsgOutputLimitTruncated: true });
+      }
 
       // 本轮取消 / 改期掉的既有任务同样随最后一条回去消账（与排程认领对称：那边是
       // 「D1 多了一行，本地补上」，这边是「D1 那行没了 / 换时间了，本地跟上」）。

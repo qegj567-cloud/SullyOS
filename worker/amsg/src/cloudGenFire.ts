@@ -26,6 +26,7 @@ import {
 import { unpackStateValue } from '../../../utils/amsgFirePack';
 import { makeModelCall } from '../../../utils/amsgApiCallRecords';
 import { readAssistantMessage } from '../../../utils/assistantThinking';
+import { readFinishReason } from '../../../utils/outputLimit';
 import type { FireKindHandler, KindWriteState } from './fireKinds';
 
 interface CloudGenFireState {
@@ -101,7 +102,8 @@ export const cloudGenHandler: FireKindHandler = {
     const { content, reasoning } = message
       ? readAssistantMessage(message)
       : { content: ctx.llmOutputText || '', reasoning: '' };
-    const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : null;
+    // 与本地同一个读法：没有 finish_reason 时看 native_finish_reason（部分中转只给后者）。
+    const finishReason = readFinishReason(ctx.llmResponse) ?? null;
 
     if (typeof ctx.storeAttachment !== 'function' || typeof ctx.emitResult !== 'function') {
       throw new Error('CLOUD_GEN_UNSUPPORTED: 这台 Worker 没有附件或结果箱，请更新 Worker');

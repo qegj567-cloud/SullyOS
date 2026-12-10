@@ -94,6 +94,36 @@ describe('私聊：回复被截断的标记', () => {
     });
 });
 
+describe('云端回放：调用方已知被截断', () => {
+    const cloudCtx = (charId: string, outputLimitTruncated: boolean): PostProcessCtx => ({
+        ...makeCtx(charId, null),
+        markOutputLimitTruncation: undefined,
+        skipSecondPassLLM: true,
+        outputLimitTruncated,
+    });
+
+    it('没有原始响应时按调用方给的结论标，只标这一轮最后一条正文', async () => {
+        const charId = `cloud-${Math.random()}`;
+        await applyAssistantPostProcessing('第一句\n第二句说到一半', cloudCtx(charId, true));
+        const texts = await assistantTexts(charId);
+        expect(texts.map(m => [m.content, m.metadata?.outputLimitTruncated === true])).toEqual([
+            ['第一句', false], ['第二句说到一半', true],
+        ]);
+    });
+
+    it('调用方没说截断就不标', async () => {
+        const charId = `cloud-ok-${Math.random()}`;
+        await applyAssistantPostProcessing('第一句\n第二句', cloudCtx(charId, false));
+        expect((await assistantTexts(charId)).some(m => m.metadata?.outputLimitTruncated)).toBe(false);
+    });
+
+    it('推送落库接线：只认最后一条 push 上的 amsgOutputLimitTruncated，且不随 metadata 摊到每条气泡', () => {
+        const runtime = readFileSync(fileURLToPath(new URL('./activeMsgRuntime.ts', import.meta.url)), 'utf8');
+        expect(runtime).toContain('outputLimitTruncated: isLastChunk(message) && (message.metadata as any)?.amsgOutputLimitTruncated === true');
+        expect(runtime).toContain('delete next.amsgOutputLimitTruncated;');
+    });
+});
+
 describe('标记不是正文', () => {
     const base: Message = { id: 7, charId: 'c', role: 'assistant', type: 'text', content: '说到一半', timestamp: Date.UTC(2026, 0, 1, 12) };
     const flagged: Message = { ...base, metadata: { outputLimitTruncated: true } };

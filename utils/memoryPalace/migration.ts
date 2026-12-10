@@ -15,6 +15,7 @@ import { vectorizeAndStore } from './vectorStore';
 import { buildLinks } from './links';
 import { runConsolidation } from './consolidation';
 import { safeFetchJson } from '../safeApi';
+import { describeOutputLimit } from '../outputLimit';
 import { safeParseJsonArray } from './jsonUtils';
 import {
     buildRelatedMemoriesBlock, buildRelatedToRule, buildRelatedToFormatHint,
@@ -169,7 +170,7 @@ date 字段填记忆对应的大概日期。`;
 
         if (!Array.isArray(parsed) || parsed.length === 0) {
             if (reply.trim().length > 0) {
-                console.warn(`🏰 [Migration] ${monthKey}: LLM 返回了内容但解析为空，原始回复前200字: ${reply.slice(0, 200)}`);
+                console.warn(`🏰 [Migration] ${monthKey}: LLM 返回了内容但解析为空${describeOutputLimit(data)}，原始回复前200字: ${reply.slice(0, 200)}`);
             } else {
                 console.warn(`🏰 [Migration] ${monthKey}: LLM 返回空内容`);
             }

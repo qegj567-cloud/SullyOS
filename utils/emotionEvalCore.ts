@@ -8,6 +8,11 @@
  * 零浏览器 / 零 worker 运行时依赖（会被打进 amsg worker bundle）。
  */
 
+import { isEmptyCompletionAtOutputLimit, outputLimitMessageFixed, readFinishReason } from './outputLimit';
+
+/** 评估请求写死的输出上限：部分中转不传 max_tokens 时默认很小，评估输出很长，会被截成半截 JSON。 */
+const EVAL_MAX_TOKENS = 8000;
+
 /** 副 API 凭据（没单独配就是主 API 那一份）。 */
 export interface EmotionEvalApi { baseUrl: string; apiKey: string; model: string }
 
@@ -129,9 +134,7 @@ export const requestEmotionEval = async (
         model: api.model,
         messages: [{ role: 'user', content: promptContent }],
         temperature: 0.85,
-        // 显式给足输出额度：部分中转不传 max_tokens 时默认很小，评估输出很长，
-        // 会被截成半截 JSON。
-        max_tokens: 8000,
+        max_tokens: EVAL_MAX_TOKENS,
         stream: false,
       }),
       signal: controller.signal,
@@ -163,6 +166,11 @@ export const requestEmotionEval = async (
         ...(completionTokens !== undefined ? { completionTokens } : {}),
       }
       : undefined;
+    // 达到上限且没有正文：思考把额度用光了，reasoning_content 里是一段没写完的思考，
+    // 不能拿它当评估结果去解析，直接按失败报（上限写死，用短版）。
+    if (isEmptyCompletionAtOutputLimit(data)) {
+      return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS), ...(usage ? { usage } : {}) };
+    }
     // 个别中转把全部输出塞进 reasoning_content 而 content 留空——与客户端
     // utils/emotionApply.ts 的 extractAssistantText 同一套兜底。
     const message = data?.choices?.[0]?.message;
@@ -171,7 +179,7 @@ export const requestEmotionEval = async (
     if (!raw.trim()) {
       return {
         raw: null,
-        error: `评估模型没有输出内容（finish_reason: ${data?.choices?.[0]?.finish_reason ?? '?'}）`,
+        error: `评估模型没有输出内容（finish_reason: ${readFinishReason(data) ?? '?'}）`,
         ...(usage ? { usage } : {}),
       };
     }

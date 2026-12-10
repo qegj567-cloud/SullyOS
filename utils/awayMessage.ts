@@ -30,6 +30,7 @@ import { resolveDialogueApi } from './characterApi';
 import { resolveAuxiliaryApi } from './apiSlots';
 import { resolveDialogueLlmParams } from './dialogueLlmParams';
 import { extractContent, safeFetchJson } from './safeApi';
+import { isTruncatedCompletionAtOutputLimit } from './outputLimit';
 import { isCompanionPresent, subscribeCompanionPresence } from './companion/presence';
 import { buildAwayFireInstruction, readAwayAnchorInfo } from './awayMessagePrompt';
 import { formatFireTimeShort, renderFirePack, type AmsgFirePack } from './amsgFirePack';
@@ -506,6 +507,11 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
         messageTimestamp: at,
         replyRun: run,
         beforeSecondPass: ensureWanted,
+        // 回复被输出上限截断时只标整轮最后一段：截断点在最后。只有一段时后处理自己看（含回连那次），
+        // 多段时后几段手上没有响应，由这里按首轮响应告诉它。
+        ...(i === placed.length - 1
+          ? { markOutputLimitTruncation: true, outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data) }
+          : {}),
       });
     }
     run.markCompleted();

@@ -96,8 +96,6 @@ describe('写死的输出上限', () => {
         // 豆包视频理解：请求里已经关掉思考，额度不会被思考吃掉
         // 自定义视频接口的默认值：接的是什么模型不确定，部分视觉模型的输出上限本身就低于 4000，调大可能直接 400
         'utils/companion/videoProviders.ts': [1200, 1000],
-        // 主动消息诊断复现：会打进 worker bundle，单独随 worker 改
-        'utils/amsgReproduction.ts': [512],
         // 群聊话题盒与群聊里的辅助请求：随群聊那边的改动一起收
         'apps/GroupChat.tsx': [2000],
     };

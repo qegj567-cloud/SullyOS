@@ -630,7 +630,7 @@ ${chatSummary}
         }
 
         const data = await safeResponseJson(response);
-        // extractContent 已剥思维链 + 回落 reasoning_content + trim；这里只再去掉外层引号包裹
+        // extractContent 已剥思维链 + trim（正文为空时返回空串，不拿思考补）；这里只再去掉外层引号包裹
         let content = extractContent(data).replace(/^["']|["']$/g, '').trim();
 
         if (content.length < 10) return null;

@@ -352,6 +352,10 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
     'thinking-field': { describe: 'reasoning_content 字段 + 正文', build: ctx => reply(ctx, BASIC_LINES(ctx).join('\n'), { reasoning: THINKING }) },
     'thinking-tag': { describe: '正文里的 <think> 标签 + 正文', build: ctx => reply(ctx, `<think>${THINKING}</think>\n${BASIC_LINES(ctx).join('\n')}`) },
     'thinking-only': { describe: '只有思考、正文为空（应当按空回复处理）', build: ctx => reply(ctx, '', { reasoning: THINKING }) },
+    'thinking-limit': {
+        describe: '思考把输出上限用光：只有思考、正文为空，finish_reason: length（应当说明是输出上限太小）',
+        build: ctx => reply(ctx, '', { reasoning: THINKING, finishReason: 'length' }),
+    },
     error: {
         describe: '返回 HTTP 错误码。例：error-401、error-429、error-500、error-502',
         param: /^error-(\d{3})$/, examples: ['error-401', 'error-429', 'error-500', 'error-502'],

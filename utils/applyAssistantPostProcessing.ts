@@ -631,9 +631,15 @@ export interface PostProcessCtx {
     /**
      * 置 true = 这一轮最后那次模型输出（首轮或最后一轮回连）有正文、却因达到输出上限被截断时，
      * 在那一轮落库的最后一条正文气泡的 metadata 上记 `outputLimitTruncated: true`，界面据此在气泡下标一行小字。
-     * 本地私聊传；离开后消息按段多次调用、截断点只在最后一段，云端回放没有原始响应，都不传。
+     * 本地私聊传；离开后消息只在最后一段传（截断点只在最后一段）。
      */
     markOutputLimitTruncation?: boolean;
+    /**
+     * 调用方已经知道这段正文来自一次被截断的输出（手上没有原始响应时用）：云端生成的消息由 Worker 判定后
+     * 随最后一条推送带回，离开后消息的后几段拿不到首轮响应。为 true 且这一轮没有回连换掉输出时，
+     * 和 markOutputLimitTruncation 一样标在这一轮最后一条正文气泡上；回连换掉了输出就看回连那次。
+     */
+    outputLimitTruncated?: boolean;
 }
 
 /**
@@ -2029,7 +2035,9 @@ export async function applyAssistantPostProcessing(
     }
 
     // 话说到一半被输出上限截断：内容照常保留，只在这一轮最后一条正文气泡上记一笔，界面标一行小字。
-    if (ctx.markOutputLimitTruncation && roundLastTextId !== undefined && isTruncatedCompletionAtOutputLimit(finalOutputData)) {
+    const roundTruncated = (ctx.outputLimitTruncated === true && toolRounds === 0)
+        || (ctx.markOutputLimitTruncation && isTruncatedCompletionAtOutputLimit(finalOutputData));
+    if (roundTruncated && roundLastTextId !== undefined) {
         const truncatedId = roundLastTextId;
         await replyStep(async () => DB.updateMessageMetadata(truncatedId, previous => ({ ...(previous || {}), outputLimitTruncated: true })));
         setMessages(await replyStep(readRefreshTail));

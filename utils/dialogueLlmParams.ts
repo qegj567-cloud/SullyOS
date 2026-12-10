@@ -26,6 +26,20 @@ export interface DialogueLlmParams {
   extraBody?: Record<string, unknown>;
 }
 
+/** 思考预算的上下限：Anthropic 要求 budget_tokens 不小于 1024；超过 4000 对聊天回复没有必要。 */
+const MIN_THINKING_BUDGET = 1024;
+const MAX_THINKING_BUDGET = 4000;
+
+/**
+ * 开思考时的思考预算：不超过输出上限的一半（也不超过 4000），正文至少留一半。
+ * 思考也算进 max_tokens，预算贴着上限给的话，思考写满之后正文只剩几个 token。
+ * 一半不到 1024 时（上限不到 2048）返回 null，不发思考参数。
+ */
+export const thinkingBudgetFor = (maxTokens: number): number | null => {
+  const budget = Math.min(MAX_THINKING_BUDGET, Math.floor(maxTokens / 2));
+  return budget >= MIN_THINKING_BUDGET ? budget : null;
+};
+
 export const resolveDialogueLlmParams = (input: {
   api: { baseUrl: string; model: string; temperature?: number; maxTokens?: number };
   thinkingActive: boolean;
@@ -34,7 +48,8 @@ export const resolveDialogueLlmParams = (input: {
 }): DialogueLlmParams => {
   const maxTokens = dialogueMaxTokens(input.api);
   const model = input.api.model || '';
-  if (maxTokens <= 1024 || !shouldSendThinkingParams({
+  const budget = thinkingBudgetFor(maxTokens);
+  if (budget === null || !shouldSendThinkingParams({
     thinkingActive: input.thinkingActive,
     legacyToolModeActive: input.legacyToolModeActive,
     amsg2ToolsInjected: input.amsg2ToolsInjected,
@@ -42,7 +57,7 @@ export const resolveDialogueLlmParams = (input: {
   })) {
     return { model, temperature: input.api.temperature ?? 0.85, maxTokens };
   }
-  const thinking = { type: 'enabled', budget_tokens: Math.min(4000, maxTokens - 1) };
+  const thinking = { type: 'enabled', budget_tokens: budget };
   return {
     model: withThinkingModelSuffix(model, input.api.baseUrl),
     maxTokens,

@@ -1,4 +1,5 @@
 // utils/amsg2Tasks.test.ts
+import { OUTPUT_LIMIT_MARKER, outputLimitMessage } from './outputLimit';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -406,6 +407,12 @@ describe('describeInstantChatFailure', () => {
       .toBe('模型这轮没有生成内容（空输出或拒答）');
     expect(describeInstantChatFailure({ reason: 'side-effects-only' }))
       .toBe('角色这轮只做了动作，没有文字回复');
+  });
+
+  it('empty-generation 带 outputLimit：用公共层的统一说法，句末不带句号（调用方还要往后接）', () => {
+    const text = describeInstantChatFailure({ reason: 'empty-generation', outputLimit: true });
+    expect(text).toBe(outputLimitMessage().replace(/。$/, ''));
+    expect(text).toContain(OUTPUT_LIMIT_MARKER);
   });
 
   it('一长串原始报错照样截断；没有 lastError → null', () => {
