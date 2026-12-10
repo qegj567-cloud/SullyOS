@@ -1,0 +1,28 @@
+# SullyOS 自定义 App 举报转发：收举报 → 限速 → 转给 Discord 私密频道的 webhook。说明见 docs/data-flows.md「自定义 App 举报」。
+#
+# 部署在单独的 Cloudflare 账号上（不是 friedsully.com 那个），域名 report.yukine.cc 要已经托管在这个账号里。
+# 部署步骤（在 worker/app-report/ 目录下）：
+#   1. npx wrangler login                                  # 登录放 yukine.cc 的那个账号
+#   2. npx wrangler secret put DISCORD_WEBHOOK_URL         # 粘贴 Discord 频道设置 → 整合 → Webhook 里复制的完整地址
+#   3. npx wrangler deploy                                 # 首次部署时 Cloudflare 自动建 DNS 记录和证书
+#   4. curl -i -X OPTIONS https://report.yukine.cc/report -H 'Origin: https://friedsully.com'   # 应回 204
+# 没设密钥时 /report 回 503，客户端按「没发出去」处理。
+name = "sullyos-app-report"
+# wrangler 自带 esbuild，直接吃 TS 源码，不需要先打包。
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# *.workers.dev 在大陆网络下连不上，只走自定义域名。
+workers_dev = false
+routes = [{ pattern = "report.yukine.cc", custom_domain = true }]
+
+# 不写日志：请求里有举报原因和被拒的内容。显式写成关，免得面板上开过的设置随部署保留。
+[observability]
+enabled = false
+
+# 每个来源 IP 一分钟最多 3 次（每个机房各自计数）。period 只能是 10 或 60，需要 wrangler ≥ 4.36。
+# namespace_id 在整个 Cloudflare 账号里共享计数，别和其他 Worker 撞号。
+[[ratelimits]]
+name = "PER_IP"
+namespace_id = "20261210"
+simple = { limit = 3, period = 60 }
