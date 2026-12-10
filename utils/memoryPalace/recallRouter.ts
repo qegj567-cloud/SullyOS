@@ -550,6 +550,7 @@ export async function runLightRecallRouter(
                     max_tokens: MIN_FIXED_OUTPUT_TOKENS,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             0,
             timeoutMs,

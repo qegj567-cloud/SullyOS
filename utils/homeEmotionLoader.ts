@@ -19,7 +19,7 @@ export async function loadHomeEmotion(char:CharacterProfile,api:APIConfig|undefi
  __sullyMeta:{appName:'3D家园',charId:char.id,charName:char.name,purpose:'情绪行为解释'}
  } as RequestInit);
  if(!response.ok)throw Error('Emotion interpretation unavailable');
- const data=await safeResponseJson(response),raw=data.choices?.[0]?.message?.content||'';
+ const data=await safeResponseJson(response, undefined, { fixedOutputLimit: true }),raw=data.choices?.[0]?.message?.content||'';
  const value=parseHomeEmotion(JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g,'')));
  if(!value||signal.aborted)return;
  const result={value,at:Date.now()};await DB.saveAssetRaw(key,{fingerprint,...result});return result;

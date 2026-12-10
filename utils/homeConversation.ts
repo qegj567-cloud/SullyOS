@@ -156,7 +156,7 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  void evaluateHomeReplyEmotion(args,payload.fullMessages);
  const response=await awaitHomeStage(signal,()=>request);
  if(!response.ok)throw Error(`暂时没有收到回复（${response.status}），可以重试`);
- const raw=extractContent(await safeResponseJson(response));
+ const raw=extractContent(await safeResponseJson(response, undefined, { fixedOutputLimit: true }));
  signal.throwIfAborted();
  const cleaned=await consumeHomeVisitReply(char.id,await consumeFriendFeedMainReply(char.id,raw,[],friendTask?.id));
  const result=parseHomeReply(cleaned,scene,selection=>timingLog.info('模型动作字段',selection));

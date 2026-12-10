@@ -23,7 +23,7 @@ export async function loadCompanionPolicy(char:CharacterProfile,user:UserProfile
   ]}),__sullyMeta:{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园陪伴倾向'}
  } as RequestInit);
  if(!response.ok)throw Error('Companion policy unavailable');
- const json=await safeResponseJson(response),policy=parseCompanionPolicy(json.choices?.[0]?.message?.content||'');
+ const json=await safeResponseJson(response, undefined, { fixedOutputLimit: true }),policy=parseCompanionPolicy(json.choices?.[0]?.message?.content||'');
  if(signal.aborted)throw new DOMException('Aborted','AbortError');
  await DB.saveAssetRaw(key,{fingerprint,policy});return policy;
 }

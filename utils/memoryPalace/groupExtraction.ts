@@ -152,6 +152,7 @@ ${buildGroupRulesBlock(groupName, memberNames, userLabel)}
                     max_tokens: 12000,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 180_000, { appId: 'memorypalace', appName: '记忆宫殿', purpose: '群记忆提取' }
         );

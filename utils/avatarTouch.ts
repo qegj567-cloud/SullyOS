@@ -498,6 +498,7 @@ export const requestAvatarTouchReply = async (options: {
       max_tokens: MIN_FIXED_OUTPUT_TOKENS,
       stream: false,
     }),
+    __sullyFixedOutputLimit: true,
   }, 1, 45_000, {
     appName: '触感陪伴',
     charId: character.id,
@@ -897,6 +898,7 @@ export const requestAvatarTouchReactionPack = async (options: {
       max_tokens: 4800,
       stream: false,
     }),
+    __sullyFixedOutputLimit: true,
   // A complete pack can contain dozens of lines plus translations and
   // performance data.  The previous 60s wall-clock timeout also kept ticking
   // while a healthy streamed response was arriving, so slower providers were

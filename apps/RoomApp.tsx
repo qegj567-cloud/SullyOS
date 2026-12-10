@@ -704,7 +704,7 @@ const RoomApp: React.FC = () => {
             } as RequestInit);
 
             if (response.ok) {
-                const data = await safeResponseJson(response);
+                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 const rawContent = data.choices?.[0]?.message?.content || '';
 
                 // 简化版只要一句欢迎语。先鲁棒地抽 JSON；抽不出就直接把纯文本当欢迎语
@@ -886,7 +886,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             } as RequestInit);
 
             if (response.ok) {
-                const data = await safeResponseJson(response);
+                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 let content = data.choices?.[0]?.message?.content || "";
                 
                 // CRITICAL FIX: Empty content check triggers fallback

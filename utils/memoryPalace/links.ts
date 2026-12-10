@@ -98,6 +98,7 @@ strength 范围 0.3-0.8。没有关联返回 []。只输出 JSON。`;
                     max_tokens: MIN_FIXED_OUTPUT_TOKENS,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 90_000, { appId: 'memorypalace', appName: '记忆宫殿', ...(charId ? { charId } : {}), purpose: '记忆关联' }
         );

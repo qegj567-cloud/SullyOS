@@ -407,7 +407,7 @@ async function runDailyScheduleRequestLocally(
             console.error('[Schedule] API error:', response.status);
             return null;
         }
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         return await landDailyScheduleResponse(data, char, { date: request.date, homePrompt: request.homePrompt, generatedAt: request.snapshotAt, fixed: request.fixed });
     } catch (e) {
         console.error('[Schedule] Generation failed:', e);
@@ -629,7 +629,7 @@ ${chatSummary}
             return null;
         }
 
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         // extractContent 已剥思维链 + trim（正文为空时返回空串，不拿思考补）；这里只再去掉外层引号包裹
         let content = extractContent(data).replace(/^["']|["']$/g, '').trim();
 

@@ -1,6 +1,7 @@
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
 import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
+import { shortenOutputLimitText } from '../utils/outputLimit';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from '../utils/phoneGeneration';
 import { mergePersonaSimLogs, PERSONA_SIM_LOG_LANDED, type PersonaSimLogLandedDetail } from '../utils/personaSimLog';
@@ -4047,7 +4048,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (stored) await DB.saveAsset(`icon_${appId}`, stored);
       else await DB.deleteAsset(`icon_${appId}`);
   };
-  const addToast = (message: string, type: Toast['type'] = 'info') => { const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); };
+  // 整段的输出上限说明换成一句短的：提示条停三秒读不完，完整说明在「查看报错」
+  const addToast = (rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); };
   const showError = (title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
       const inferredStatus = explicitStatus

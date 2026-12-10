@@ -379,6 +379,7 @@ ${material.recentEpisodes.length > 0 ? `
                     max_tokens: 8000,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '记忆消化' }
         );
@@ -1053,6 +1054,7 @@ ${memoryContext}
                     max_tokens: 8000,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '人格审视' }
         );

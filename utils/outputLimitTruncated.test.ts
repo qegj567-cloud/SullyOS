@@ -7,8 +7,11 @@ import {
     describeOutputLimit,
     isEmptyCompletionAtOutputLimit,
     isTruncatedCompletionAtOutputLimit,
+    OUTPUT_LIMIT_FIXED_MARKER,
+    outputLimitIncompleteMessage,
     outputLimitTruncatedNote,
 } from './outputLimit';
+import { textErrorAdvice } from './errorSelfCheck';
 import { recordApiCall, scanSseForLog } from './apiCallLog';
 import { DB } from './db';
 
@@ -49,6 +52,36 @@ describe('describeOutputLimit：JSON 任务解析失败时接在报错后面', (
         expect('AI 输出格式无法解析，请重试' + describeOutputLimit(reply('不是 JSON', 'stop'))).toBe('AI 输出格式无法解析，请重试');
         expect(describeOutputLimit(undefined)).toBe('');
         expect(describeOutputLimit(reply('', 'length', { tool_calls: [{ id: 't1' }] }))).toBe('');
+    });
+});
+
+describe('被截断、内容不能用：直接说原因，不说「请重试」', () => {
+    it('一句话带原因和去处，自检归到「回复被截断」', () => {
+        const text = outputLimitIncompleteMessage();
+        expect(text).toContain(outputLimitTruncatedNote());
+        expect(text).toContain('私聊最大生成 Token');
+        expect(text).not.toContain('请重试');
+        expect(text).not.toMatch(/（[^）]*（/); // 括号不套两层
+        expect(textErrorAdvice(text)?.title).toContain('回复被截断');
+        // 上限写死的不提调不到的设置
+        expect(outputLimitIncompleteMessage(true)).toContain(OUTPUT_LIMIT_FIXED_MARKER);
+        expect(outputLimitIncompleteMessage(true)).not.toContain('私聊最大生成 Token');
+    });
+
+    it('群聊导演模式与话题盒：被截断时换这句，其余原文案不变', () => {
+        const group = readFileSync(fileURLToPath(new URL('../apps/GroupChat.tsx', import.meta.url)), 'utf8');
+        expect(group).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试'");
+        expect(group).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析'");
+        expect(group).not.toContain('describeOutputLimit');
+    });
+});
+
+describe('气泡下的小字：展开的去处提示深浅装扮下都读得清', () => {
+    it('去处提示写死深字，不用浅灰', () => {
+        const note = readFileSync(fileURLToPath(new URL('../components/chat/OutputLimitNote.tsx', import.meta.url)), 'utf8');
+        const hint = note.match(/sully-chat-output-limit-hint[^"]*"/)?.[0] ?? '';
+        expect(hint).toContain('text-slate-600');
+        expect(hint).not.toMatch(/text-slate-(?:200|300|400)\b/);
     });
 });
 

@@ -110,6 +110,7 @@ ${JSON.stringify(layoutSummary, null, 2)}
           temperature: 0.7,
           max_tokens: MIN_FIXED_OUTPUT_TOKENS,
         }),
+        __sullyFixedOutputLimit: true,
       },
       2, 0, { appName: '小小窝', charId, charName, purpose: '房间布置' },
     );

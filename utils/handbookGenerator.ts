@@ -481,7 +481,7 @@ ${transcriptParts.join('\n\n')}
             console.error('[Handbook/UserDiary] API error:', response.status);
             return { page: null, placements: [], totalUserMsgs, perChar };
         }
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         let raw: string = data.choices?.[0]?.message?.content || '';
         raw = raw.trim();
         if (raw.length < 4) return { page: null, placements: [], totalUserMsgs, perChar };
@@ -735,7 +735,7 @@ text 里允许少量 markdown 语法,渲染时会变成对应的视觉效果:
             console.error('[Handbook/Lifestream] API error:', response.status, char.name);
             return { page: null, placements: [] };
         }
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         let raw: string = data.choices?.[0]?.message?.content || '';
         raw = raw.trim();
         if (raw.length < 4) return { page: null, placements: [] };

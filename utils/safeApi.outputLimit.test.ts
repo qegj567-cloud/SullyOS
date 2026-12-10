@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { safeFetchJson, safeResponseJson } from './safeApi';
-import { isOutputLimitError } from './outputLimit';
+import { isOutputLimitError, outputLimitMessage, outputLimitMessageFixed } from './outputLimit';
 
 // 达到输出上限、没写出正文：三条取响应的路（整包 JSON、整包 SSE、真流式）都要抛带标记的错误，
 // 有正文 / 有工具调用 / 结束原因不是上限的照旧返回。
@@ -72,6 +72,13 @@ describe.each(paths)('safeFetchJson · $name', path => {
         const data = await call(path, { content: '' }, 'length', { __sullyAllowEmptyOutput: true });
         expect(data.choices[0].finish_reason).toBe('length');
     });
+    it('调用方声明上限写死 → 抛短版文案，不指向调不到的设置', async () => {
+        const error = await call(path, { content: '' }, 'length', { __sullyFixedOutputLimit: true }).catch(e => e);
+        expect(isOutputLimitError(error)).toBe(true);
+        expect(error.fixedLimit).toBe(true);
+        expect(error.message).toBe(outputLimitMessageFixed(512));
+        expect(error.message).not.toContain('私聊最大生成 Token');
+    });
 });
 
 describe('safeResponseJson', () => {
@@ -80,6 +87,16 @@ describe('safeResponseJson', () => {
         expect(isOutputLimitError(error)).toBe(true);
         const data = await safeResponseJson(json({ content: '' }, 'length'), undefined, { allowEmptyAtOutputLimit: true });
         expect(data.choices[0].finish_reason).toBe('length');
+    });
+    it('声明上限写死 → 抛短版文案', async () => {
+        const error = await safeResponseJson(json({ content: '' }, 'length'), undefined, { fixedOutputLimit: true }).catch(e => e);
+        expect(isOutputLimitError(error)).toBe(true);
+        expect(error.fixedLimit).toBe(true);
+        expect(error.message).toBe(outputLimitMessageFixed());
+        // 不声明的仍是通用文案
+        const plain = await safeResponseJson(json({ content: '' }, 'length')).catch(e => e);
+        expect(plain.fixedLimit).toBeUndefined();
+        expect(plain.message).toBe(outputLimitMessage());
     });
     it('不是对话补全的响应不受影响', async () => {
         const data = await safeResponseJson(new Response(JSON.stringify({ data: [{ id: 'm' }] })));

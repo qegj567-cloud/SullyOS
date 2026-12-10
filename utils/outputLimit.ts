@@ -76,6 +76,22 @@ export function outputLimitPushMessage(): string {
 /** 识别短版文案用的片段：自检按它给「设置调不了」的建议，改文案时别动这几个字。 */
 export const OUTPUT_LIMIT_FIXED_MARKER = '这项功能的上限是固定的';
 
+/**
+ * 一句话的短提示：提示条（toast）这类停几秒就消失的地方用。完整说明由报错日志进「查看报错」的自检。
+ * fixed：这次的上限写死在功能里（错误上的 fixedLimit），不提用户调不到的设置。
+ * 普通版与推送横幅同一句；推送那句由 Worker 打包，这里直接复用、不另写一份。
+ */
+export function outputLimitShortMessage(fixed = false): string {
+    return fixed
+        ? `模型没写出回复：${OUTPUT_LIMIT_MARKER}，${OUTPUT_LIMIT_FIXED_MARKER}，可以调低或关闭思考。`
+        : outputLimitPushMessage();
+}
+
+/** 私聊里落的那条系统消息：只说原因和完整说明在哪，完整说明由同时弹出的报错自检给（不在聊天里再说一遍）。 */
+export function outputLimitChatNote(): string {
+    return `[没有生成回复：${OUTPUT_LIMIT_MARKER}。怎么调见顶部「查看报错」]`;
+}
+
 /** 短版本：上限是代码写死、用户调不了的调用点用。写死的都是四位数，带上数值不会撞状态码。 */
 export function outputLimitMessageFixed(maxTokens?: number): string {
     return `模型没有写出正文：${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}，带思考的模型会先把额度用在思考上。`
@@ -86,19 +102,37 @@ export interface OutputLimitError extends Error {
     __sullyOutputLimit: true;
     finishReason?: string;
     maxTokens?: number;
+    /** 这次的上限写死在功能里（调用方声明的），消息是短版文案。 */
+    fixedLimit?: true;
 }
 
-export function createOutputLimitError(options: { finishReason?: string; maxTokens?: number; message?: string } = {}): OutputLimitError {
-    const { finishReason, maxTokens } = options;
-    return Object.assign(new Error(options.message ?? outputLimitMessage()), {
+export function createOutputLimitError(options: { finishReason?: string; maxTokens?: number; message?: string; fixed?: boolean } = {}): OutputLimitError {
+    const { finishReason, maxTokens, fixed } = options;
+    return Object.assign(new Error(options.message ?? (fixed ? outputLimitMessageFixed(maxTokens) : outputLimitMessage())), {
         __sullyOutputLimit: true as const,
         ...(finishReason ? { finishReason } : {}),
         ...(Number.isFinite(maxTokens) ? { maxTokens } : {}),
+        ...(fixed ? { fixedLimit: true as const } : {}),
     });
 }
 
 export function isOutputLimitError(error: unknown): error is OutputLimitError {
     return (error as { __sullyOutputLimit?: unknown } | null)?.__sullyOutputLimit === true;
+}
+
+/**
+ * 提示条（toast）兜底：文字里出现整段的输出上限说明（通用版或短版）就换成一句话的短提示，其余原样。
+ * 提示条只停三秒左右，读不完整段；完整说明靠调用点把原错误 console.error 出去，进「查看报错」的自检。
+ * OSContext 的 addToast 统一过一遍，各处「X 失败：${e.message}」不用逐个改。
+ */
+export function shortenOutputLimitText(text: string): string {
+    if (typeof text !== 'string' || !text.includes(OUTPUT_LIMIT_MARKER)) return text;
+    const escape = (part: string) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const [head, tail] = outputLimitMessageFixed().split(OUTPUT_LIMIT_MARKER);
+    // 短版文案可能带「（这次是 N）」
+    const fixedPattern = new RegExp(`${escape(head + OUTPUT_LIMIT_MARKER)}(?:（这次是 \\d+）)?${escape(tail)}`, 'g');
+    return text.split(outputLimitMessage()).join(outputLimitShortMessage())
+        .replace(fixedPattern, outputLimitShortMessage(true));
 }
 
 /** 请求体里的 max_tokens（或 max_completion_tokens）；拿不到返回 undefined。 */
@@ -149,6 +183,16 @@ export function outputLimitTruncatedNote(): string {
 /** 能展开、能点开的地方配的去处提示（上限来自用户能调的设置时用）。 */
 export function outputLimitTruncatedHint(): string {
     return '可以到 API 配置的「高级」里调大「私聊最大生成 Token」，或调低、关闭思考。';
+}
+
+/**
+ * 回复被截断、这份内容不能用时的一句话：要求返回 JSON 的任务因截断而解析失败（替换「格式无法解析，请重试」，
+ * 被截断时原样重试没用），或记忆归档拿到半句摘要、不存。直接说原因和去处。
+ * fixed：上限写死在功能里。含「回复被截断」，自检据此归类。
+ */
+export function outputLimitIncompleteMessage(fixed = false): string {
+    return `${outputLimitTruncatedNote()}，内容不完整。`
+        + (fixed ? `${OUTPUT_LIMIT_FIXED_MARKER}，可以调低或关闭思考。` : '可以调低思考或调大「私聊最大生成 Token」。');
 }
 
 /**

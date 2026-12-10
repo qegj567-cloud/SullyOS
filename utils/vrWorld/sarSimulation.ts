@@ -879,6 +879,7 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
                 max_tokens: 8000,
                 stream: false,
             }),
+            __sullyFixedOutputLimit: true,
         }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: 'SAR 异世界异格铸造' });
         void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-cabinet', model: api.model, baseUrl, ok: true, ms: Date.now() - callStart });
     } catch (error: any) {

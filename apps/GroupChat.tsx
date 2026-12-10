@@ -2,7 +2,7 @@ import ChatRecordManager from '../components/chat/ChatRecordManager';
 import { putImageBlobDeduped } from '../utils/blobRef';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
-import { resolveDialogueApi } from '../utils/characterApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
 import {ChatCardSurface} from '../components/chat/ChatCardSurface';
 import { avatarDecorationImageStyle, isAnniversaryFrame } from '../utils/anniversaryGifts';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
@@ -19,7 +19,7 @@ import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import { getLocalDateKey } from '../utils/localDate';
 import { safeResponseJson } from '../utils/safeApi';
-import { describeOutputLimit, isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
+import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitShortMessage, outputLimitTruncatedHint, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import OutputLimitNote from '../components/chat/OutputLimitNote';
 import Modal from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
@@ -534,8 +534,8 @@ const GroupMessageItem = React.memo(({
                     <div className={`${msg.metadata?.groupGameRecap ? 'max-w-full min-w-0' : ''} ${selectionMode ? 'pointer-events-none' : ''}`}>
                         <ChatCardSurface message={msg}>{renderContent()}</ChatCardSurface>
                     </div>
-                    {/* 群聊的输出上限写死在请求里，用户调不了，不配去处提示 */}
-                    {msg.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote />}
+                    {/* 群聊发言的输出上限跟随对话 API 的「私聊最大生成 Token」，配去处提示 */}
+                    {msg.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote hint={outputLimitTruncatedHint()} />}
                     {showBelowTimestamp && (
                         <span className={`sully-chat-timestamp-slot absolute top-full ${isUser ? 'right-0' : 'left-0'} mt-0.5 px-1 text-[9px] text-slate-400/80 font-medium whitespace-nowrap pointer-events-none ${showTimestamp === 'hover' ? 'opacity-0 group-hover:opacity-100 transition-opacity' : ''}`}>
                             <span className="sully-chat-timestamp">{timeStr}</span>
@@ -1422,9 +1422,10 @@ ${memberTimeline || '(暂无互动记录)'}
                 __sullyMeta: { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' },
             } as RequestInit);
             if (!response.ok) throw new Error(`API 返回 ${response.status}`);
-            const data = await safeResponseJson(response);
+            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             const parsed = parseGroupTopicBox(data.choices?.[0]?.message?.content || '');
-            if (!parsed) throw new Error('总结格式无法解析' + describeOutputLimit(data));
+            // 被截断导致的解析失败直接说原因，重试没用
+            if (!parsed) throw new Error(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析');
 
             const box = makeGroupTopicBox(groupForArchive, batchPlan.messages, parsed.title, parsed.summary);
             const updatedGroup: GroupProfile = {
@@ -1455,7 +1456,7 @@ ${memberTimeline || '(暂无互动记录)'}
             return true;
         } catch (err: any) {
             console.warn('[GroupChat] 公共话题盒整理失败:', err);
-            if (force) addToast(`话题盒整理失败：${err.message || err}`, 'error');
+            if (force) addToast(isOutputLimitError(err) ? `话题盒整理失败。${outputLimitShortMessage(err.fixedLimit)}` : `话题盒整理失败：${err.message || err}`, 'error');
             return false;
         } finally {
             topicArchiveLockRef.current = false;
@@ -1566,7 +1567,8 @@ ${memberTimeline || '(暂无互动记录)'}
                     model: apiConfig.model,
                     messages: buildGroupRequestMessages(groupMembers, prompt, history),
                     temperature: 0.9, // High creativity for banter
-                    max_tokens: 8000
+                    // 主发言跟随对话 API 的「私聊最大生成 Token」（没设是 8000），失败提示让用户调的就是它
+                    max_tokens: dialogueMaxTokens(apiConfig)
                 },
                 groupId: activeGroup.id,
                 userName: userProfile.name,
@@ -1593,7 +1595,8 @@ ${memberTimeline || '(暂无互动记录)'}
             const actions = parseDirectorActions(rawContent, groupMembers);
             if (actions.length === 0 && String(rawContent).trim()) {
                 console.warn('[GroupChat] Director 输出格式无法解析', { length: String(rawContent).length });
-                addToast('AI 输出格式无法解析，请重试' + describeOutputLimit(data), 'error');
+                // 被截断导致的解析失败直接说原因，「请重试」没用
+                addToast(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试', 'error');
             }
 
             // Execute Actions（PRIVATE 侧信道/表情/气泡分段/打字延迟在 utils/groupChat/dispatch.ts）
@@ -1617,8 +1620,9 @@ ${memberTimeline || '(暂无互动记录)'}
             if (e?.name === 'AbortError') {
                 addToast('已停止生成', 'info');
             } else {
+                // 完整说明随 console.error 进「查看报错」，提示条只放一句
                 console.error(e);
-                addToast(`群聊生成失败: ${e.message || e}`, 'error');
+                addToast(isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : `群聊生成失败: ${e.message || e}`, 'error');
             }
         } finally {
             setIsTyping(false);
@@ -1641,7 +1645,7 @@ ${memberTimeline || '(暂无互动记录)'}
         abortRef.current = abort;
 
         const failed: string[] = [];
-        let outputLimitMessage = '';
+        let outputLimitNotice = '';
         let tokenPrompt = 0;
         let tokenCompletion = 0;
 
@@ -1689,7 +1693,8 @@ ${memberTimeline || '(暂无互动记录)'}
                             messages: buildGroupRequestMessages([member], prompt, history),
                             temperature: dialogueApi.temperature ?? 0.9,
                             stream: dialogueApi.stream ?? false,
-                            max_tokens: 2000
+                            // 同导演模式，跟随这位成员所用对话 API 的「私聊最大生成 Token」
+                            max_tokens: dialogueMaxTokens(dialogueApi)
                         },
                         groupId: activeGroup.id,
                         userName: userProfile.name,
@@ -1742,14 +1747,14 @@ ${memberTimeline || '(暂无互动记录)'}
                     console.error(`[GroupChat] 轮询模式 ${member.name} 回复失败:`, e);
                     failed.push(member.name);
                     // 达到输出上限不是「这位潜水」，原因要带给用户
-                    if (isOutputLimitError(e)) outputLimitMessage = e.message;
+                    if (isOutputLimitError(e)) outputLimitNotice = outputLimitShortMessage(e.fixedLimit);
                 }
             }
 
             if (abort.signal.aborted) {
                 addToast('已停止生成', 'info');
             } else if (failed.length > 0) {
-                addToast(`${failed.join('、')} 本轮回复失败（已跳过）${outputLimitMessage ? `：${outputLimitMessage}` : ''}`, 'error');
+                addToast(`${failed.join('、')} 本轮回复失败（已跳过）${outputLimitNotice ? `。${outputLimitNotice}` : ''}`, 'error');
             }
         } finally {
             setIsTyping(false);

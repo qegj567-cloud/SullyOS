@@ -332,7 +332,8 @@ const DateApp: React.FC = () => {
             }),
             __sullyMeta: { appId: 'date', appName: '见面', charId: speaker?.id, charName: speaker?.name, purpose },
         } as RequestInit);
-        const data = await safeResponseJson(response);
+        // 上限写死在这里，用户调不了：没写出正文时报短版文案
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         if (!response.ok) {
             throw new Error(`API Error ${response.status}: ${formatApiErrorPayload(data, response.status)}`);
         }

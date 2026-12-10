@@ -150,6 +150,7 @@ export async function callLifeAiCompletion(opts: {
             max_tokens: MIN_FIXED_OUTPUT_TOKENS,
             stream: endpoint.stream ?? false,
         }),
+        __sullyFixedOutputLimit: true,
         __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },
     } as RequestInit, 1, opts.timeoutMs ?? 60_000, callMeta);
 

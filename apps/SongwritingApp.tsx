@@ -532,7 +532,7 @@ const SongwritingApp: React.FC = () => {
             } as RequestInit);
 
             if (response.ok) {
-                const data = await safeResponseJson(response);
+                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 if (data.usage?.total_tokens) setLastTokenUsage(data.usage.total_tokens);
 
                 const rawContent = data.choices[0].message.content.trim();
@@ -919,7 +919,7 @@ const SongwritingApp: React.FC = () => {
                     },
                 } as RequestInit);
                 if (!response.ok) throw new Error(`API Error: ${response.status}`);
-                const data = await safeResponseJson(response);
+                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 const raw = data.choices?.[0]?.message?.content?.trim() || '';
                 generated = extractGeneratedLyricLine(raw);
             }
@@ -995,7 +995,7 @@ const SongwritingApp: React.FC = () => {
             } as RequestInit);
 
             if (response.ok) {
-                const data = await safeResponseJson(response);
+                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 setCompletionReview(data.choices[0].message.content.trim());
             } else {
                 setCompletionReview('(评价生成失败，但不影响保存)');

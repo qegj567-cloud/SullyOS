@@ -27,15 +27,19 @@ export function isChatCompletionUrl(url: string): boolean {
 }
 
 /**
- * 调用方声明「这次请求的空正文是正常结果」（比如模型可以选择不说话）。
- * 默认不声明：达到输出上限且没有正文时抛 OutputLimitError，见 utils/outputLimit.ts。
+ * 调用方对输出上限的两种声明，默认都不声明：达到输出上限且没有正文时抛 OutputLimitError（通用文案），
+ * 见 utils/outputLimit.ts。
+ * - allowEmptyAtOutputLimit：这次请求的空正文是正常结果（比如模型可以选择不说话），照旧返回。
+ * - fixedOutputLimit：这次的上限写死在代码里、用户在设置里调不了，抛的错误换成短版文案
+ *   （outputLimitMessageFixed，不让用户去调「私聊最大生成 Token」），错误上带 fixedLimit。
  */
 export interface OutputLimitOptions {
     allowEmptyAtOutputLimit?: boolean;
+    fixedOutputLimit?: boolean;
 }
 
-/** safeFetchJson 的请求参数：在 LlmRequestInit 上可以多挂一个「空正文可接受」的声明。 */
-export type SafeFetchInit = LlmRequestInit & { __sullyAllowEmptyOutput?: boolean };
+/** safeFetchJson 的请求参数：在 LlmRequestInit 上可以多挂上面两种声明。 */
+export type SafeFetchInit = LlmRequestInit & { __sullyAllowEmptyOutput?: boolean; __sullyFixedOutputLimit?: boolean };
 
 /**
  * 达到输出上限、正文为空、也没有 tool_calls 时抛带标记的错误。
@@ -43,7 +47,7 @@ export type SafeFetchInit = LlmRequestInit & { __sullyAllowEmptyOutput?: boolean
  */
 function assertOutputNotCutOff(data: any, maxTokens: number | undefined, options?: OutputLimitOptions): void {
     if (options?.allowEmptyAtOutputLimit || !isEmptyCompletionAtOutputLimit(data)) return;
-    throw createOutputLimitError({ finishReason: readFinishReason(data), maxTokens });
+    throw createOutputLimitError({ finishReason: readFinishReason(data), maxTokens, fixed: options?.fixedOutputLimit });
 }
 
 async function readResponseBody(response: Response, info?: LlmResponseInfo): Promise<any> {
@@ -706,7 +710,7 @@ export async function safeFetchJson(
             // 非流式、整包 SSE、真流式三条路都在这里收口，只判断一次。调用记录在上面已经记下
             // （recordApiCall 自己会认出这类响应），catch 里不再重复记。
             assertOutputNotCutOff(data, readRequestMaxTokens(options.body),
-                { allowEmptyAtOutputLimit: options.__sullyAllowEmptyOutput });
+                { allowEmptyAtOutputLimit: options.__sullyAllowEmptyOutput, fixedOutputLimit: options.__sullyFixedOutputLimit });
             return data;
         } catch (e: any) {
             if (timeoutHandle) clearTimeout(timeoutHandle);

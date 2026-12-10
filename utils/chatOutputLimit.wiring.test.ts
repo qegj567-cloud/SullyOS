@@ -2,15 +2,16 @@
 // useChatAI 是绑死 React 的大 hook，这里只防接线被误删 / 改回去）。
 //
 // 钉住三件事：
-//   1. 首轮回复请求不放行空正文：公共层抛出的错误落进外层 catch，存成「[回复处理失败: 统一文案]」；
+//   1. 首轮回复请求不放行空正文：公共层抛出的错误落进外层 catch，弹出报错自检（完整说明），聊天里只落一句短的
+//      系统消息（outputLimitChatNote）；其它错误照旧存成「[回复处理失败: …]」；
 //   2. 工具循环里后面跟着空回补救的续写轮放行空正文，补救那一跳不放行——攒下的开场白不会被一个报错丢掉，
 //      补救之后还空就明说是上限；
 //   3. 情绪评估遇到上限不再非流式重发一遍（重发只会再空一次、再计一次费）。
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { formatUnknownError } from './errorSelfCheck';
-import { createOutputLimitError, OUTPUT_LIMIT_MARKER } from './outputLimit';
+import { formatUnknownError, textErrorAdvice } from './errorSelfCheck';
+import { createOutputLimitError, outputLimitChatNote, outputLimitMessage, OUTPUT_LIMIT_MARKER } from './outputLimit';
 
 const src = readFileSync(fileURLToPath(new URL('../hooks/useChatAI.ts', import.meta.url)), 'utf8');
 
@@ -22,12 +23,22 @@ const callFor = (purpose: string): string => {
 };
 
 describe('私聊：达到输出上限没写出正文', () => {
-    it('首轮回复不放行，外层 catch 用统一文案落一条系统消息并报错', () => {
+    it('首轮回复不放行，外层 catch 弹出报错自检，聊天里只落一句短的', () => {
         expect(callFor("'聊天回复'")).not.toContain('__sullyAllowEmptyOutput');
-        expect(src).toContain('content: `[回复处理失败: ${errMsg}]`');
         expect(src).toMatch(/showError && \(\(e as any\)\?\.__sullyUpstreamStreamError \|\| isOutputLimitError\(e\)/);
-        // 系统消息里的文字就是统一文案
+        // 输出上限落短句，其它错误照旧
+        expect(src).toContain('showError && isOutputLimitError(e) ? outputLimitChatNote() : `[回复处理失败: ${errMsg}]`');
+        // 自检看到的是完整的统一文案
         expect(formatUnknownError(createOutputLimitError({ maxTokens: 2000 }), '')).toContain(OUTPUT_LIMIT_MARKER);
+    });
+
+    it('聊天里那句短的：有原因、指向「查看报错」，不重复完整说明，自检仍认得出是输出上限', () => {
+        const note = outputLimitChatNote();
+        expect(note).toContain(OUTPUT_LIMIT_MARKER);
+        expect(note).toContain('查看报错');
+        expect(note).not.toContain('回复处理失败');
+        expect(note.length).toBeLessThan(outputLimitMessage().length / 2);
+        expect(textErrorAdvice(note)?.title).toContain('输出上限（max_tokens）太小');
     });
 
     it('后面有空回补救的续写轮放行，补救那一跳不放行', () => {

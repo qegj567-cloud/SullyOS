@@ -9,11 +9,16 @@ import {
     MIN_FIXED_OUTPUT_TOKENS,
     outputLimitMessage,
     outputLimitMessageFixed,
+    outputLimitPushMessage,
+    outputLimitShortMessage,
     outputLimitTestMessage,
+    OUTPUT_LIMIT_FIXED_MARKER,
     OUTPUT_LIMIT_MARKER,
+    shortenOutputLimitText,
     readFinishReason,
     readRequestMaxTokens,
 } from './outputLimit';
+import { textErrorAdvice } from './errorSelfCheck';
 
 describe('isOutputLimitReason', () => {
     it.each(['length', 'max_tokens', 'max_output_tokens', 'MAX_TOKENS', 'Length', ' length '])('认 %s', reason => {
@@ -66,6 +71,28 @@ describe('错误与文案', () => {
         expect(outputLimitMessageFixed()).not.toContain('私聊最大生成 Token');
         expect(outputLimitTestMessage()).not.toMatch(/\d/);
     });
+    it('提示条用的短提示：一句话、带原因，写死的不提调不到的设置；自检认得出', () => {
+        const short = outputLimitShortMessage();
+        expect(short).toBe(outputLimitPushMessage());
+        expect(short).toContain(OUTPUT_LIMIT_MARKER);
+        expect(short.length).toBeLessThan(outputLimitMessage().length * 0.6);
+        const fixed = outputLimitShortMessage(true);
+        expect(fixed).toContain(OUTPUT_LIMIT_FIXED_MARKER);
+        expect(fixed).not.toContain('私聊最大生成 Token');
+        expect(fixed.length).toBeLessThan(outputLimitMessageFixed().length);
+        expect(textErrorAdvice(short)?.title).toContain('输出上限（max_tokens）太小');
+        expect(textErrorAdvice(fixed)?.action).toContain('不能在设置里调');
+    });
+    it('提示条兜底：整段说明换成短提示（通用版、带不带数值的短版都认），前缀和其它文字原样', () => {
+        expect(shortenOutputLimitText(`点评失败: ${createOutputLimitError().message}`)).toBe(`点评失败: ${outputLimitShortMessage()}`);
+        const fixed = createOutputLimitError({ fixed: true, maxTokens: 8000 });
+        expect(fixed.message).toBe(outputLimitMessageFixed(8000));
+        expect(fixed.fixedLimit).toBe(true);
+        expect(shortenOutputLimitText(`归档失败: ${fixed.message}`)).toBe(`归档失败: ${outputLimitShortMessage(true)}`);
+        expect(shortenOutputLimitText(outputLimitMessageFixed())).toBe(outputLimitShortMessage(true));
+        expect(shortenOutputLimitText('API Error 502')).toBe('API Error 502');
+        expect(shortenOutputLimitText(outputLimitShortMessage())).toBe(outputLimitShortMessage());
+    });
     it('从请求体读 max_tokens', () => {
         expect(readRequestMaxTokens(JSON.stringify({ max_tokens: 5 }))).toBe(5);
         expect(readRequestMaxTokens(JSON.stringify({ max_completion_tokens: 9 }))).toBe(9);
@@ -96,8 +123,6 @@ describe('写死的输出上限', () => {
         // 豆包视频理解：请求里已经关掉思考，额度不会被思考吃掉
         // 自定义视频接口的默认值：接的是什么模型不确定，部分视觉模型的输出上限本身就低于 4000，调大可能直接 400
         'utils/companion/videoProviders.ts': [1200, 1000],
-        // 群聊话题盒与群聊里的辅助请求：随群聊那边的改动一起收
-        'apps/GroupChat.tsx': [2000],
     };
 
     const walk = (dir: string, out: string[] = []): string[] => {

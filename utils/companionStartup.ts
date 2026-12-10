@@ -312,6 +312,7 @@ export const requestCompanionStartupDraft = async (options: {
       max_tokens: MIN_FIXED_OUTPUT_TOKENS,
       stream: false,
     }),
+    __sullyFixedOutputLimit: true,
   }, 1, 60_000, {
     appName: '触感陪伴',
     charId: character.id,
