@@ -614,6 +614,30 @@ const RELAY_ERROR_DESCRIPTIONS: Record<string, string> = {
 };
 
 /**
+ * 主动消息 2.0 里属于正常流程的非 2xx 回复，读到响应正文后据此跳过、不写日志：
+ * - 即时对话 `409 CHAT_BLOBS_MISSING`：每发一张云端没见过的图都会先收到它，前端补传后重发
+ *   （见 docs/amsg2-chat-blobs.md）。补传后仍缺由业务代码单独抛错，不靠这条日志。
+ * - 任务更新 `404 TASK_NOT_FOUND`：任务已发完被删，业务代码本就按「不用动」处理。
+ */
+export const isExpectedAmsgHttpReply = (input: {
+    status: number;
+    identity: NetworkRequestIdentity;
+    responseText: string;
+}): boolean => {
+    const { status, identity } = input;
+    if (identity.category !== 'amsg2' || !identity.operation) return false;
+    let code: unknown;
+    try {
+        code = JSON.parse(input.responseText)?.error?.code;
+    } catch {
+        return false;
+    }
+    if (status === 409 && code === 'CHAT_BLOBS_MISSING') return identity.operation.endsWith('(/instant-chat)');
+    if (status === 404 && code === 'TASK_NOT_FOUND') return identity.operation.endsWith('(/update-message)');
+    return false;
+};
+
+/**
  * 判断哪些非 2xx HTTP 响应应当写进 `systemLogs`：
  * - 对话模型、Embedding、Rerank、Supabase 向量库：任何非 2xx 都是明确故障；
  * - 主动消息 2.0（直连 Worker、经大陆中转、或 `/cf-api` 部署代理）：除旧版 Worker 探测可选能力路由返回 404 外，其余 4xx/5xx 一律入库；

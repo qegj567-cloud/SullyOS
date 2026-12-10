@@ -100,6 +100,7 @@ import {
   describeReachabilityProbe,
   parseTargetUrl,
   probeOriginReachability,
+  isExpectedAmsgHttpReply,
   shouldLogHttpStatusError,
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
@@ -1559,6 +1560,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           const text = await clone.text();
                           // 旧版 Supabase memory_vectors 云表缺少扩展列时返回 400 42703 / PGRST204，由调用方自动降级兼容列，不误报红条
                           if (identity.category === 'vector-db' && response.status === 400 && /"(?:42703|PGRST204)"/.test(text)) {
+                              return response;
+                          }
+                          // 主动消息 2.0 的补图握手、任务已发完这类正常回复不报红
+                          if (isExpectedAmsgHttpReply({ status: response.status, identity, responseText: text })) {
                               return response;
                           }
                           const routeAdvice = requestErrorAdvice(
