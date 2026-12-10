@@ -17,8 +17,10 @@ import {
   MODEL_USER_PER_DAY_DEFAULT,
   MODEL_USER_PER_MINUTE_DEFAULT,
   USER_TAP_WINDOW_MS,
+  WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { HostApiError, type HostErrorCode } from './protocol';
+import { WRITE_TARGET_RULES, type CustomAppWriteCard } from './writeTargets';
 import type {
   CustomAppCharacter,
   CustomAppChatMessage,
@@ -27,6 +29,9 @@ import type {
   CustomAppModelLimits,
   CustomAppModelPurpose,
   CustomAppPermission,
+  CustomAppWritePurpose,
+  CustomAppWriteTarget,
+  InstalledCustomApp,
 } from './types';
 
 export interface CustomAppModelMessage {
@@ -60,6 +65,33 @@ export interface CustomAppHostData {
   /** 以这个角色（或不指定角色）发请求时，有没有可用的对话 API。 */
   hasModelApi(characterId?: string): boolean;
   generate(request: CustomAppModelRequest): Promise<string>;
+  /** 写之前的检查（角色还在不在、哔哔打开过没有），不满足抛 HostApiError。在消耗名额、弹确认之前跑。 */
+  checkWrite(target: CustomAppWriteTarget, characterId: string | undefined): Promise<void>;
+  /** 执行一次写入并记账，返回这笔写入的编号。 */
+  write(request: CustomAppWriteRequest): Promise<string>;
+}
+
+/** 用户放行之后交给数据层的一次写入。目标和身份只来自入口，fields 是宿主校验、剥过看不见字符的内容。 */
+export interface CustomAppWriteRequest {
+  purpose: CustomAppWritePurpose;
+  characterId?: string;
+  /** 确认框里显示的原文，记进写入记录。 */
+  text: string;
+  fields: Record<string, string>;
+  /** 这次有没有弹确认问过用户。 */
+  asked: boolean;
+  /** HTML 卡片才有。 */
+  card?: CustomAppWriteCard;
+}
+
+/** 写入的确认框。canSkip：过审的 App 才有「这个入口以后不再询问」。 */
+export interface CustomAppWriteConfirm {
+  purpose: CustomAppWritePurpose;
+  characterId?: string;
+  text: string;
+  canSkip: boolean;
+  /** HTML 卡片才有：预览里不加载的登记图片、消毒去掉了几处。 */
+  card?: CustomAppWriteCard;
 }
 
 export type CustomAppGrantRequest =
@@ -84,6 +116,11 @@ export interface CustomAppHostUi {
   confirmGrant(request: CustomAppGrantRequest, required: boolean): Promise<boolean>;
   /** timeout：胶囊一直没人点。和拒绝同样处理，只在统计上分开。 */
   confirmModel(request: { purpose: CustomAppModelPurpose; characterId?: string }): Promise<'once' | 'session' | 'deny' | 'timeout'>;
+  /**
+   * 写入前的确认，盖在 App 上、不设超时。always：放行并且这个入口以后不再询问。
+   * dismissed：App 关掉时还没答，和拒绝同样处理，只在统计上分开。
+   */
+  confirmWrite(request: CustomAppWriteConfirm): Promise<'allow' | 'always' | 'deny' | 'dismissed'>;
   /** 用户触发的调用碰到保险上限，问用户要不要继续。 */
   confirmOverLimit(kind: 'rate' | 'daily'): Promise<boolean>;
   /** 自动触发的次数今天用完了。一次运行里只会调一次。 */
@@ -92,10 +129,10 @@ export interface CustomAppHostUi {
   setModelBusy(busy: boolean): void;
 }
 
-/** 今天已经调了多少次，跨启动保留。recall 是单独调召回记忆的次数，没召回过就没有这一项。 */
+/** 今天已经调了多少次，跨启动保留。recall 是单独调召回记忆的次数，autoWrite 是自动触发的写入次数，没有过就没有这一项。 */
 export interface CustomAppModelUsage {
-  get(): { auto: number; user: number; recall?: number };
-  add(kind: 'auto' | 'user' | 'recall'): void;
+  get(): { auto: number; user: number; recall?: number; autoWrite?: number };
+  add(kind: 'auto' | 'user' | 'recall' | 'autoWrite'): void;
 }
 
 /** 给使用统计看的经过。只有固定的类别，不带 App、角色、用途和任何内容。 */
@@ -107,10 +144,29 @@ export type CustomAppHostEvent =
   | { type: 'model-confirm'; answer: 'once' | 'session' | 'deny' | 'timeout' }
   /** 请求没发出去就被拦下。 */
   | { type: 'model-blocked'; code: HostErrorCode }
-  | { type: 'model-done'; kind: 'auto' | 'user'; ok: boolean };
+  | { type: 'model-done'; kind: 'auto' | 'user'; ok: boolean }
+  /** 写入在确认之前就被拒。目标和触发方式在认出入口之后才有。 */
+  | { type: 'write-blocked'; code: HostErrorCode; target?: CustomAppWriteTarget; trigger?: 'user' | 'auto'; source: InstalledCustomApp['source'] }
+  /** 写入走到确认（或免确认）之后的结局。stored：真去写了的结果，被拒绝的没有。 */
+  | {
+      type: 'write';
+      answer: 'allow' | 'always' | 'deny' | 'dismissed' | 'no-ask';
+      stored?: 'ok' | 'failed' | 'limit';
+      target: CustomAppWriteTarget;
+      trigger: 'user' | 'auto';
+      source: InstalledCustomApp['source'];
+    }
+  /** 写入确认上的「让 AI 判断」，每点一次、收场时一条。 */
+  | { type: 'write-judge'; target: CustomAppWriteTarget; result: 'done' | 'failed' | 'expanded' | 'closed' }
+  /** 判断过的写入确认被用户答复。judge 是最后一次判断的结果。 */
+  | { type: 'write-judged-answer'; judge: 'done' | 'failed'; allowed: boolean }
+  /** 拒绝写入后顶部出了「已拒绝 · 举报」胶囊。 */
+  | { type: 'report-pill' };
 
 export interface CustomAppHostOptions {
   manifest: CustomAppManifest;
+  /** 只有过审的 App 才认「写入不再询问」。 */
+  source: InstalledCustomApp['source'];
   grants: CustomAppGrants;
   modelLimits?: CustomAppModelLimits;
   /** 授权有变化时落库。 */
@@ -148,6 +204,25 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     hostTapAt = Number.NEGATIVE_INFINITY;
     return fresh;
   };
+  // 写入的名额：最近一次真实点按给的那一次，不设时限、写一次用掉，和调模型的资格互不占用。
+  // App 里的点按和宿主弹窗里的点按共用这一个名额，新点按覆盖旧的，任何时刻最多一次；
+  // 分开记的话，挑角色那一下会一直攒着，等到「一次点按连写两笔」时被第二笔用上。
+  // 渲染器报来的是点按总数，比上次看到的大就说明之后有过新的点按。
+  let writeTapsSeen = 0;
+  let writeQuota = false;
+  const noteHostTap = () => {
+    hostTapAt = now();
+    writeQuota = true;
+  };
+  const takeWriteQuota = (taps: number | undefined) => {
+    if (taps !== undefined && taps > writeTapsSeen) {
+      writeTapsSeen = taps;
+      writeQuota = true;
+    }
+    const had = writeQuota;
+    writeQuota = false;
+    return had;
+  };
   let modelBusy = false;
   let abortModel: AbortController | undefined;
   let picking = false;
@@ -184,7 +259,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     const character = id === null ? null : await data.character(id);
     track({ type: 'pick', picked: !!character });
     if (!character) return null;
-    hostTapAt = now();
+    noteHostTap();
     await updateGrants((current) => ({
       ...current,
       characters: withItem(current.characters, character.id),
@@ -252,7 +327,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
           deniedThisRun.add(key);
           throw new HostApiError('denied');
         }
-        hostTapAt = now();
+        noteHostTap();
         await updateGrants((current) =>
           perCharacter ? { ...current, [field]: withItem(current[field], request.characterId) } : { ...current, userProfile: true },
         );
@@ -370,7 +445,79 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     }
   };
 
-  const run = async (method: string, args: unknown[], tap: boolean): Promise<unknown> => {
+  const autoWriteLimitReached = () => (usage.get().autoWrite ?? 0) >= (options.modelLimits?.autoWritePerDay ?? WRITE_AUTO_PER_DAY_DEFAULT);
+
+  /**
+   * 写入。目标和身份只来自包里登记的入口，App 只给内容；确认框里显示的就是写进去的。
+   * 顺序：权限 → 入口 → 角色 → 内容 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
+   */
+  const write = async (purposeId: unknown, raw: unknown, taps: number | undefined) => {
+    let purpose: CustomAppWritePurpose | undefined;
+    let prepared;
+    try {
+      requirePermission('write');
+      purpose = manifest.writePurposes?.find((item) => item.id === purposeId);
+      if (!purpose) throw new HostApiError('unknown_purpose');
+      const rule = WRITE_TARGET_RULES[purpose.target];
+      if (!isRecord(raw)) throw invalid();
+      const characterId = rule.perCharacter ? requirePickedCharacter(raw.character) : undefined;
+      const { text, fields, card } = rule.read(raw, { imageUrls: manifest.imageUrls ?? [] });
+      // 注定写不成的（角色已经被删、哔哔没打开过）在这里就拒：不弹确认、不消耗名额
+      await data.checkWrite(purpose.target, characterId);
+      // 用户触发的每笔写入消耗一次点按给的名额：点一下最多写一笔。没有名额直接拒，确认框不弹。
+      if (purpose.trigger === 'user' && !takeWriteQuota(taps)) throw new HostApiError('not_user_triggered');
+      if (purpose.trigger === 'auto' && autoWriteLimitReached()) throw new HostApiError('limit_reached');
+      // 没过审的 App 每次都问，grants 里即使有残留也不认。
+      const canSkip = options.source === 'reviewed';
+      const noAskKey = characterId === undefined ? purpose.id : `${purpose.id}|${characterId}`;
+      const asked = !(canSkip && grants.writeNoAsk?.includes(noAskKey));
+      // 拒绝过的自动写入，同一个入口这次运行里不再问；用户亲手点出来的每次都可以重新决定。
+      if (asked && purpose.trigger === 'auto' && deniedThisRun.has(`write|${purpose.id}`)) throw new HostApiError('denied');
+      prepared = { purpose, characterId, text, fields, card, canSkip, noAskKey, asked };
+    } catch (error) {
+      track({
+        type: 'write-blocked',
+        code: error instanceof HostApiError ? error.code : 'internal_error',
+        target: purpose?.target,
+        trigger: purpose?.trigger,
+        source: options.source,
+      });
+      throw error;
+    }
+    const { characterId, text, fields, card, canSkip, noAskKey, asked } = prepared;
+    const chosen = prepared.purpose;
+    const outcome = (answer: Extract<CustomAppHostEvent, { type: 'write' }>['answer'], stored?: 'ok' | 'failed' | 'limit') =>
+      track({ type: 'write', answer, ...(stored ? { stored } : {}), target: chosen.target, trigger: chosen.trigger, source: options.source });
+    let answer: 'allow' | 'always' | 'no-ask' = 'no-ask';
+    if (asked) {
+      const reply = await ui.confirmWrite({ purpose: chosen, characterId, text, canSkip, ...(card ? { card } : {}) });
+      if (reply === 'deny' || reply === 'dismissed') {
+        outcome(reply);
+        if (chosen.trigger === 'auto') deniedThisRun.add(`write|${chosen.id}`);
+        throw new HostApiError('denied');
+      }
+      answer = reply;
+      if (reply === 'always' && canSkip) await updateGrants((current) => ({ ...current, writeNoAsk: withItem(current.writeNoAsk, noAskKey) }));
+    }
+    if (chosen.trigger === 'auto') {
+      // 等确认的这段时间里别的自动写入可能已经把次数用完了
+      if (autoWriteLimitReached()) {
+        outcome(answer, 'limit');
+        throw new HostApiError('limit_reached');
+      }
+      usage.add('autoWrite');
+    }
+    try {
+      const id = await data.write({ purpose: chosen, characterId, text, fields, asked, ...(card ? { card } : {}) });
+      outcome(answer, 'ok');
+      return { id };
+    } catch (error) {
+      outcome(answer, 'failed');
+      throw error;
+    }
+  };
+
+  const run = async (method: string, args: unknown[], tap: boolean, taps: number | undefined): Promise<unknown> => {
     switch (method) {
       case 'characters.pick': {
         requirePermission('characters');
@@ -410,16 +557,18 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       }
       case 'model.generate':
         return generate(args[0], tap);
+      case 'write':
+        return write(args[0], args[1], taps);
       default:
         throw new HostApiError('unknown_method');
     }
   };
 
   return {
-    call(method: string, args: unknown[], context: { tap: boolean }): Promise<unknown> {
+    call(method: string, args: unknown[], context: { tap: boolean; taps?: number }): Promise<unknown> {
       if (typeof method === 'string' && method.startsWith('storage.')) return storage.call(method, args);
       // 包一层，参数检查时同步抛的错也变成拒绝。
-      return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context.tap));
+      return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context.tap, context.taps));
     },
     ensureRequired,
     /** App 被关掉：还在跑的模型请求中止掉，没人等它的结果了。 */

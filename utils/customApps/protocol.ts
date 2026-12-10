@@ -52,8 +52,12 @@ export type HostToRenderer =
 // ---- 渲染器 → 主应用（经 MessagePort）----
 export type CustomAppStopReason = 'node-limit' | 'message-rate' | 'worker-error' | 'unresponsive';
 export type RendererToHost =
-  /** tap：渲染器刚看到过一次真实点按，这次调用算用户触发。只有渲染器能填，Worker 伪造不了。 */
-  | { t: 'call'; n: number; method: string; args: unknown[]; tap?: true }
+  /**
+   * tap：渲染器刚看到过一次真实点按，这次调模型算用户触发。
+   * taps：写入时带上，渲染器到这时为止看到的真实点按总数，宿主据此判断有没有还没用掉的写入名额。
+   * 两项都只有渲染器能填，Worker 伪造不了。
+   */
+  | { t: 'call'; n: number; method: string; args: unknown[]; tap?: true; taps?: number }
   /** 渲染器已经自行终止 Worker。 */
   | { t: 'stopped'; reason: CustomAppStopReason }
   | { t: 'log'; level: 'log' | 'warn' | 'error'; text: string };
@@ -64,12 +68,15 @@ export const PORT_HANDOFF = 'sully-custom-app-port';
 /** 开放的宿主接口。名单之外的 method 一律拒绝。 */
 export const HOST_METHODS = [
   'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'storage.clear', 'storage.usage',
-  'characters.pick', 'characters.list', 'user.profile', 'chat.recent', 'memory.recall', 'model.generate',
+  'characters.pick', 'characters.list', 'user.profile', 'chat.recent', 'memory.recall', 'model.generate', 'write',
 ] as const;
 export type HostMethod = (typeof HOST_METHODS)[number];
 
 /** 只有这个接口区分「用户触发」，渲染器只为它消耗点按。 */
 export const TAP_GATED_METHOD: HostMethod = 'model.generate';
+
+/** 写入：渲染器给它带上点按总数，名额由宿主按入口的 trigger 消耗。 */
+export const WRITE_METHOD: HostMethod = 'write';
 
 /**
  * 宿主接口失败时回给 App 的稳定短码，App 开发者按它判断。

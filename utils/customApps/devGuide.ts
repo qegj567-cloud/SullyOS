@@ -30,11 +30,14 @@ import {
   STORAGE_WRITE_WINDOW_MS,
   STORAGE_WRITES_PER_WINDOW,
   USER_TAP_WINDOW_MS,
+  WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { PACKAGE_ICON_NAMES } from './package';
 import { HOST_ERROR_CODES, type HostErrorCode } from './protocol';
 import { EVENTS, GLOBAL_ATTRS, HTML_TAGS, INPUT_TYPES, SVG_ATTRS, SVG_TAGS, TAG_ATTRS } from './renderer';
-import { CUSTOM_APP_PERMISSIONS, type CustomAppManifest, type CustomAppPermission } from './types';
+import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS, type CustomAppManifest, type CustomAppPermission, type CustomAppWriteTarget } from './types';
+import { WRITE_LIFE_CATEGORIES } from './writeTargets';
+import { FRIEND_POST_TEXT_LIMIT } from '../friendFeedLimits';
 
 const MB = 1024 * 1024;
 const mb = (bytes: number) => `${bytes / MB} MB`;
@@ -55,6 +58,9 @@ export const MANIFEST_RULES = {
   purposesMax: 10,
   purposeIdMax: 32,
   labelMax: 40,
+  writePurposesMax: 10,
+  imageUrlsMax: 16,
+  imageUrlMaxLength: 300,
 } as const;
 
 /** 每个短码给 App 作者的说明。新加短码不补这里就编译不过。 */
@@ -67,18 +73,18 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   value_too_large: `单条值超过 ${mb(STORAGE_VALUE_MAX_BYTES)}`,
   quota_exceeded: '超出这个 App 的存储配额',
   rate_limited: `存储写得太频繁（set、remove、clear 合计每 ${seconds(STORAGE_WRITE_WINDOW_MS)}最多 ${STORAGE_WRITES_PER_WINDOW} 次）`,
-  invalid_argument: '参数的类型或形状不对',
+  invalid_argument: '参数的类型或形状不对；写入时也指内容不合第 9 节字段表的规矩',
   permission_not_declared: 'manifest 的 permissions 里没申请这项权限',
   denied: '用户拒绝了；调模型时也可能是确认一直没人点',
   character_not_granted: '这个角色不是用户挑给本 App 的，或者已经被删除',
-  unknown_purpose: 'purpose 不是 modelPurposes 里登记过的 id',
-  not_user_triggered: '用途登记的 trigger 是 user，这次调用前却没有对应的点按',
+  unknown_purpose: 'generate 的 purpose 不是 modelPurposes 里登记过的 id，或者 write 的入口 id 不在 writePurposes 里',
+  not_user_triggered: '用途或写入入口登记的 trigger 是 user，这次调用前却没有对应的点按（写入是没有剩下的名额）',
   busy: '已经有一个模型请求在跑（等确认也算），或者角色选择器正开着',
-  limit_reached: '碰到调模型或召回记忆的次数上限',
+  limit_reached: '碰到调模型、召回记忆或自动写入的次数上限',
   input_too_long: `system 加全部消息超过 ${MODEL_INPUT_MAX_LENGTH} 字`,
   no_api: '用户还没配置可用的对话 API',
   model_failed: '模型请求失败、返回空，或者 App 关闭时请求被中止',
-  unavailable: '这项能力在用户这边没开（例如没开记忆宫殿、没配向量模型）',
+  unavailable: '这项能力在用户这边没开（例如没开记忆宫殿、没配向量模型；发哔哔动态时用户还没打开过哔哔）',
 };
 
 /** 每项权限管哪个接口。新加权限不补这里就编译不过。 */
@@ -88,10 +94,160 @@ const PERMISSION_HELP: Record<CustomAppPermission, string> = {
   'chat.read': '某个角色最近的私聊：sully.chat.recent',
   'memory.recall': '召回某个角色的记忆：sully.memory.recall',
   model: '调模型：sully.model.generate',
+  write: '把内容写回主应用：sully.write(入口 id, 内容)，入口登记在 writePurposes',
 };
 
-/** 能标成必需的权限：调模型每次都要用户当场确认，不能在启动时一次给掉。 */
-const REQUIRABLE_PERMISSIONS = CUSTOM_APP_PERMISSIONS.filter((permission) => permission !== 'model');
+/** 能标成必需的权限：调模型和写入每次都要用户当场确认，不能在启动时一次给掉。 */
+const REQUIRABLE_PERMISSIONS = CUSTOM_APP_PERMISSIONS.filter((permission) => permission !== 'model' && permission !== 'write');
+
+// ---- 写入 ----
+
+/** 写入内容的一个字段。example 是一个合规的值，devGuide.test.ts 拿它喂给真的字段校验。 */
+export interface WriteFieldDoc {
+  name: string;
+  type: string;
+  required: boolean;
+  rule: string;
+  example: unknown;
+  /** 单行字段：不收换行，首尾空白去掉。 */
+  singleLine?: boolean;
+  /** 只收今天或更早的日期。 */
+  pastDate?: boolean;
+  /** 最多这么多字（按 JavaScript 字符串的 length 算）。 */
+  maxLength?: number;
+}
+
+export interface WriteTargetDoc {
+  what: string;
+  fields: WriteFieldDoc[];
+  /** 宿主替 App 填的部分。 */
+  host: string;
+  notes: string[];
+}
+
+const CHARACTER_FIELD: WriteFieldDoc = { name: 'character', type: '字符串', required: true, rule: '用户挑给本 App 的角色 id', example: 'char-1' };
+const PAST_DATE_FIELD: WriteFieldDoc = { name: 'date', type: '字符串', required: false, rule: 'YYYY-MM-DD，今天或更早；不给就是今天', example: '2025-01-01', pastDate: true };
+const lifeCategories = Object.entries(WRITE_LIFE_CATEGORIES).map(([key, { label }]) => `'${key}'（${label}）`).join('、');
+const CHAT_NOTE = '和普通聊天消息一样会随对话发给模型，下次记忆整理时也会被提取。写进去不会让角色回复；以角色名义写的也不算角色这一轮说的话，重新生成不会改写或删掉它。';
+
+/** 每个写入目标的字段表。新加目标不补这里就编译不过；字段规则以 writeTargets.ts 为准，devGuide.test.ts 逐项核对。 */
+export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
+  'chat.text': {
+    what: '某个角色的私聊里一条文字消息',
+    fields: [CHARACTER_FIELD, { name: 'text', type: '字符串', required: true, rule: '消息正文，可以多行', example: '今天下雨了' }],
+    host: '算谁说的（入口的 as）、消息类型、时间和其余附加字段',
+    notes: [CHAT_NOTE],
+  },
+  'chat.html': {
+    what: '某个角色的私聊里一张 HTML 卡片',
+    fields: [CHARACTER_FIELD, { name: 'html', type: '字符串', required: true, rule: '卡片的 HTML，规矩见 9.6；消毒后什么都不剩算没填', example: '<p>今天下雨了</p>' }],
+    host: '同 chat.text；角色读到的文字由宿主从消毒后的卡片算出',
+    notes: [CHAT_NOTE, '卡片里的脚本不会执行。'],
+  },
+  'worldbook.entry': {
+    what: '世界书里新增一条',
+    fields: [
+      { name: 'book', type: '字符串', required: true, rule: '书名；没有这本就新建一本', example: '心情诗集', singleLine: true },
+      { name: 'title', type: '字符串', required: true, rule: '条目标题', example: '清晨', singleLine: true },
+      { name: 'keywords', type: '字符串数组', required: false, rule: '触发关键词，每个都是单行、不能含逗号（, 或 ，）；不给或给 [] 时这一条常驻', example: ['清晨', '薄雾'] },
+      { name: 'content', type: '字符串', required: true, rule: '正文，可以多行', example: '清晨的雾气让人发困。' },
+    ],
+    host: '开关、插入位置、深度、顺序等，用世界书编辑页新建条目的默认值；加进已有的书时沿用那本书的分组和整本开关',
+    notes: ['新条目不挂给任何角色，用户自己去挂了才会进提示词。常驻条目挂上后每轮都发给模型，能给关键词就给。'],
+  },
+  'memory.daily': {
+    what: '某个角色的日度记忆追加一条',
+    fields: [CHARACTER_FIELD, PAST_DATE_FIELD, { name: 'content', type: '字符串', required: true, rule: '正文，可以多行', example: '和用户聊了清晨的雾。' }],
+    host: '编号和分类标记',
+    notes: ['日度记忆平时不一定进提示词，所在月份被激活或角色回查时才带上；之后可能被写进月度总结。'],
+  },
+  'bank.transaction': {
+    what: '银行记一笔收支',
+    fields: [
+      { name: 'type', type: '字符串', required: true, rule: "'income'（收入）或 'expense'（支出）", example: 'expense' },
+      { name: 'amount', type: '数字', required: true, rule: '大于 0，最多两位小数；要传数字，不收字符串。算出来的金额先 Math.round(x * 100) / 100', example: 12.5 },
+      { name: 'note', type: '字符串', required: true, rule: '备注', example: '咖啡', singleLine: true },
+      PAST_DATE_FIELD,
+    ],
+    host: '分类（通用）、编号和记账时刻',
+    notes: ['和用户手动记的账一样参与预算和统计。'],
+  },
+  'life.record': {
+    what: '生活记录加一条',
+    fields: [
+      { name: 'category', type: '字符串', required: true, rule: `${lifeCategories} 之一`, example: 'diet' },
+      { name: 'content', type: '字符串', required: true, rule: '饮食写吃了什么，锻炼写做了什么，睡眠写备注，吃药写药名', example: '一碗面', singleLine: true },
+      PAST_DATE_FIELD,
+    ],
+    host: '编号和时间，按用户自己记的算',
+    notes: ['只收上面几类。记钱用 bank.transaction；喝水、生理期、待办、打卡不收。'],
+  },
+  'calendar.anniversary': {
+    what: '给某个角色新增一个纪念日',
+    fields: [
+      CHARACTER_FIELD,
+      { name: 'title', type: '字符串', required: true, rule: '纪念日名字', example: '第一次见面', singleLine: true },
+      { name: 'date', type: '字符串', required: true, rule: 'YYYY-MM-DD，过去和将来都可以', example: '2027-02-14' },
+    ],
+    host: '编号，日期类型记成只记这一次',
+    notes: ['纪念日是按角色存的。不能带约定：内容里出现 appointment 或 proposedAppointment 字段就抛 invalid_argument。'],
+  },
+  'feed.post': {
+    what: '以用户身份在哔哔发一条动态',
+    fields: [{
+      name: 'text', type: '字符串', required: true, rule: `动态正文，可以多行，首尾空白去掉，最多 ${FRIEND_POST_TEXT_LIMIT} 字`,
+      example: '今天的雾好大。', maxLength: FRIEND_POST_TEXT_LIMIT,
+    }],
+    host: '发布者（总是用户的主号）、发到公共广场、时间和编号；不能带图',
+    notes: [
+      '用户还没打开过哔哔时抛 unavailable，确认框不弹，也不消耗名额。提示用户先打开一次哔哔再回来。',
+      '和用户手发的动态一样，角色和路人可能会来评论，角色评论时私聊里会收到一张记忆卡。用户撤销这笔写入时，动态连同它引出的评论和记忆卡一起删掉。',
+    ],
+  },
+};
+
+/**
+ * HTML 卡片的规矩里写给作者的几张单子。消毒器（writeHtml.ts）没有导出这些名单，这里另记一份，
+ * devGuide.test.ts 拿真的消毒器逐项核对：列在这里的函数和 @ 规则都能过，列出的会丢的写法都真的被丢。
+ */
+export const CARD_CSS_FUNCTIONS = 'rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix light-dark '
+  + 'linear-gradient radial-gradient conic-gradient repeating-linear-gradient repeating-radial-gradient repeating-conic-gradient '
+  + 'calc min max clamp var env minmax repeat fit-content counter counters '
+  + 'translate translateX translateY rotate scale skew matrix perspective '
+  + 'cubic-bezier steps blur brightness contrast drop-shadow grayscale hue-rotate invert opacity saturate sepia '
+  + 'circle ellipse inset polygon not is where has nth-child nth-of-type';
+export const CARD_CSS_AT_RULES = ['media', 'supports', 'keyframes', 'container', 'layer'];
+/** 连同里面的内容一起去掉的标签。 */
+export const CARD_DROPPED_TAGS = ['script', 'template', 'iframe', 'object', 'embed', 'audio', 'video', 'svg', 'math'];
+/** 不在名单里、会被拒掉的函数（举例）。 */
+export const CARD_CSS_REJECTED_FUNCTIONS = ['attr', 'image-set', 'image', 'cross-fade', 'element'];
+
+/** 卡片示例登记的图片地址。 */
+const CARD_IMAGE_URL = 'https://example.com/mood/cloud.png';
+
+/** 会让一整段样式被丢掉的写法。show 是文档里给人看的写法，css 是测试里真喂给消毒器的。 */
+export const CARD_CSS_REJECTED: { css: string; show?: string; why: string }[] = [
+  { css: '.a { background: u\\72l(https://example.com/x.png) }', why: '字符串外面出现反斜杠（转义）' },
+  { css: '.a { background: image-set("a.png" 1x) }', why: '名单外的函数' },
+  { css: '@import "theme.css";', why: '名单外的 @ 规则（@import、@font-face 等）' },
+  { css: '.a { background: url(https://example.com/other.png) }', why: 'url() 里的地址没登记' },
+  { css: `.a { background: url("${CARD_IMAGE_URL.replace('.png', '\\.png')}") }`, why: 'url() 的地址里带转义，即使转出来和登记的一样' },
+  { css: '.a::before { content: "第一行\n第二行" }', show: '.a::before { content: "第一行（这里直接回车换行）第二行" }', why: '字符串里有没转义的换行' },
+];
+
+/** 文档里的卡片示例：经消毒器处理后一字不变（devGuide.test.ts 钉着）。content 里的 \201C 是弯引号。 */
+export const CUSTOM_APP_SAMPLE_CARD = String.raw`<style>
+.note { padding: 14px 16px; border-radius: 14px; background: linear-gradient(135deg, #fdf2f8, #ede9fe); color: #3f3f46; font-size: 14px; }
+.note h3 { margin: 0 0 6px; font-size: 15px; }
+.note blockquote { margin: 0; line-height: 1.6; }
+.note blockquote::before { content: "\201C"; }
+.note img { display: block; width: 100%; margin-top: 8px; border-radius: 10px; }
+</style>
+<div class="note">
+<h3>今天的心情</h3>
+<blockquote>困意是清晨的薄雾</blockquote>
+<img src="${CARD_IMAGE_URL}" alt="">
+</div>`;
 
 /** 文档里的完整示例：能通过包的校验，也能在运行库里跑起来（pipeline.test.ts 钉着）。 */
 export const CUSTOM_APP_SAMPLE: { manifest: CustomAppManifest; code: string } = {
@@ -221,17 +377,95 @@ start();
 `,
 };
 
+/**
+ * 写入一节的示例：在完整示例的基础上加两个写入入口。只当片段给，不并进 CUSTOM_APP_SAMPLE：
+ * 按角色的目标要先挑角色，整套流程会让示例臃肿；manifest 由 devGuide.test.ts 和制作器测试过校验、走安装路径。
+ */
+export const CUSTOM_APP_WRITE_EXAMPLE: { manifest: CustomAppManifest; code: string } = {
+  manifest: {
+    ...CUSTOM_APP_SAMPLE.manifest,
+    permissions: ['user.profile', 'model', 'characters', 'write'],
+    writePurposes: [
+      { id: 'save-memory', label: '把这句诗记进角色的日度记忆', target: 'memory.daily', trigger: 'user' },
+      { id: 'send-card', label: '把这句诗做成卡片发给角色', target: 'chat.html', as: 'user', trigger: 'user' },
+    ],
+    imageUrls: [CARD_IMAGE_URL],
+  },
+  code: `// 按角色的目标只认用户挑过的角色：先找上次挑的，没有再让用户挑（要申请 characters）
+async function pickTarget() {
+  const [saved] = await sully.characters.list();
+  return saved || sully.characters.pick();
+}
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+}
+
+const WRITE_ERRORS = {
+  denied: '这次没有写进去。',
+  not_user_triggered: '请再点一下按钮。',
+  character_not_granted: '这个角色用不了了，重新挑一个吧。',
+};
+
+// 写入要在用户点按之后调用；点一下最多写一笔
+$('save').addEventListener('click', async () => {
+  $('save').disabled = true;
+  $('status').textContent = '等待确认……'; // 用户可能要看很久，也可能请 AI 判断
+  try {
+    const character = await pickTarget();
+    if (!character) {
+      $('status').textContent = '';
+      return;
+    }
+    await sully.write('save-memory', { character: character.id, content: '想到一句诗：' + $('result').textContent });
+    $('status').textContent = '记进了' + character.name + '的日度记忆';
+  } catch (error) {
+    $('status').textContent = WRITE_ERRORS[error.message] || '没写进去（' + error.message + '）';
+  } finally {
+    $('save').disabled = false;
+  }
+});
+
+$('card').addEventListener('click', async () => {
+  try {
+    const character = await pickTarget();
+    if (!character) return;
+    // 模型或用户给的文字先转义再拼进 HTML
+    const html = '<div class="note"><h3>今天的心情</h3><blockquote>' + escapeHtml($('result').textContent) + '</blockquote></div>';
+    await sully.write('send-card', { character: character.id, html });
+  } catch (error) {
+    $('status').textContent = WRITE_ERRORS[error.message] || '没发出去（' + error.message + '）';
+  }
+});
+`,
+};
+
 const tagAttrs = Array.from(TAG_ATTRS, ([tag, attrs]) => `${tag}：${words(attrs)}`).join('；');
 const errorTable = HOST_ERROR_CODES.map((code) => `- ${code}：${HOST_ERROR_HELP[code]}`).join('\n');
 const permissionList = CUSTOM_APP_PERMISSIONS.map((permission) => `- ${permission}：${PERMISSION_HELP[permission]}`).join('\n');
 const R = MANIFEST_RULES;
+const writeTargetList = CUSTOM_APP_WRITE_TARGETS.join('、');
+const writeTargetTable = (target: CustomAppWriteTarget) => {
+  const { what, fields, host, notes } = WRITE_TARGET_DOCS[target];
+  return [
+    `#### ${target}：${what}`,
+    '',
+    '| 字段 | 类型 | 必填 | 规则 |',
+    '|---|---|---|---|',
+    ...fields.map((field) => `| ${field.name} | ${field.type} | ${field.required ? '必填' : '可选'} | ${field.singleLine ? '单行。' : ''}${field.rule} |`),
+    '',
+    `宿主填：${host}。`,
+    ...notes.map((note) => `注意：${note}`),
+  ].join('\n');
+};
+const writeTables = CUSTOM_APP_WRITE_TARGETS.map(writeTargetTable).join('\n\n');
 
-/** 第 1–11 节：规则。制作器的提示词用这一段，示例由它自己的作品块给出，不重复带一遍。 */
+/** 第 1–12 节：规则。制作器的提示词用这一段，示例由它自己的作品块给出，不重复带一遍。 */
 export const CUSTOM_APP_DEV_GUIDE_RULES = `# SullyOS 自定义 App 开发文档（接口版本 ${CUSTOM_APP_API_VERSION}）
 
 ## 1. 这是什么
 
-SullyOS 是装在浏览器里的虚拟手机系统，用户在里面和自己的角色聊天。自定义 App 是用户装进去的小应用：点桌面图标打开，占满一块手机屏幕，用手指操作。App 通过全局对象 sully 读用户挑给它的角色、聊天和记忆，调用户配置的模型，存自己的数据。
+SullyOS 是装在浏览器里的虚拟手机系统，用户在里面和自己的角色聊天。自定义 App 是用户装进去的小应用：点桌面图标打开，占满一块手机屏幕，用手指操作。App 通过全局对象 sully 读用户挑给它的角色、聊天和记忆，调用户配置的模型，存自己的数据，经用户确认后把内容写回主应用。
 
 你要交付两样东西：
 1. 一份 manifest（JSON），写法见第 5 节。
@@ -312,10 +546,12 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - permissions：要申请的权限，从第 7 节的名单里选；一项都不用就写 []。
 - requiredPermissions：可选，见第 7 节。
 - modelPurposes：调模型的用途，最多 ${R.purposesMax} 条，每条 { "id": 1–${R.purposeIdMax} 位小写字母、数字和横线, "label": 给用户看的说明，单行，最多 ${R.labelMax} 字, "trigger": "user" 或 "auto" }。申请了 model 就至少登记一条，没申请就写 []。
+- writePurposes：写入入口，申请了 write 才写，规矩见第 9 节。
+- imageUrls：HTML 卡片里用到的外部图片地址，见第 9 节。
 
 ## 6. sully 接口
 
-全部返回 Promise，用 await 拿结果。失败时抛 Error，error.message 是第 10 节里的短码，按短码判断。同时在等结果的调用不要超过 ${MAX_PENDING_CALLS} 个。除了存储，调用 manifest 没申请权限的接口一律抛 permission_not_declared。
+全部返回 Promise，用 await 拿结果。失败时抛 Error，error.message 是第 11 节里的短码，按短码判断。同时在等结果的调用不要超过 ${MAX_PENDING_CALLS} 个。除了存储，调用 manifest 没申请权限的接口一律抛 permission_not_declared。
 
 存储（不用申请权限）：
 - sully.storage.get(key) → 存过的值，没有时返回 null
@@ -354,6 +590,9 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed
 - 宿主不会替你把聊天记录、记忆放进请求：要用就先调 chat.recent、memory.recall，把结果写进 messages 或 system。请求不带工具，模型也不能联网搜索。
 
+写入（write）：
+- sully.write(入口 id, 内容) → { id }，见第 9 节。
+
 ## 7. 权限与必需权限
 
 权限名：
@@ -362,7 +601,7 @@ ${permissionList}
 - 只申请真正用到的，安装页会列出全部。
 - 授权在第一次用到时才问。用户随时可以在应用管理里收回，所以每个调用都要准备好被拒绝：catch 住 denied，换成不需要这项数据的玩法，别反复调。
 - requiredPermissions 把离了就没法用的几项标成必需。宿主在 App 代码运行前先问齐，有一项不给就不启动，所以 App 跑起来时这几项一定有，不用写被拒绝的退路。
-  - 只能标 ${REQUIRABLE_PERMISSIONS.join('、')} 里已经写进 permissions 的项；model 不能标。
+  - 只能标 ${REQUIRABLE_PERMISSIONS.join('、')} 里已经写进 permissions 的项；model 和 write 不能标。
   - 标了 characters：启动前用户至少挑好一个角色，启动后用 sully.characters.list() 拿。
   - 标了 chat.read 或 memory.recall，就必须同时申请 characters；用户挑角色时这几项随角色一起给。
 - 没标必需的照常是用到时才问，可能被拒绝。
@@ -380,7 +619,72 @@ ${permissionList}
 - 次数上限（用户可以在应用管理里调）：自动触发默认每天 ${MODEL_AUTO_PER_DAY_DEFAULT} 次，到了抛 limit_reached。用户触发不占这个数，另有每分钟 ${MODEL_USER_PER_MINUTE_DEFAULT} 次、每天 ${MODEL_USER_PER_DAY_DEFAULT} 次两道保险，碰到时宿主问用户要不要继续，不继续就抛 limit_reached。请求一发出就计数，失败的也算。
 - 不要在定时器或循环里自动调模型。失败时给出说明和重试按钮，不要无声失败。
 
-## 9. 存储、生命周期与资源上限
+## 9. 写入
+
+App 可以请宿主把内容写回主应用：往私聊发消息或卡片、加世界书条目、追加日度记忆、记账、加生活记录、加纪念日、发哔哔动态。App 只给内容；写到哪、以谁的名义由包里登记的入口决定，其余字段由宿主填。每一笔用户都看得到、能撤销。
+
+### 9.1 登记入口
+
+- permissions 加 write，并在 writePurposes 里登记入口，最多 ${R.writePurposesMax} 个，每个 { "id", "label", "target", "trigger" }，私聊的两种目标再加 "as"。申请了 write 就至少登记一个；没申请就不要写 writePurposes。write 不能标成必需。
+  - id、label 的写法同 modelPurposes。label 是确认框上的标题，写清这一笔是什么。
+  - target 只能是：${writeTargetList}，各自收什么见 9.2。
+  - as：chat.text、chat.html 必须写，别的目标不能写。"user" 表示这条消息算用户说的，"character" 表示算角色说的。
+  - trigger："user" 每次写入要用户先点一下（见 9.4）；"auto" 不用点按，每天有次数上限。
+- imageUrls：可选，卡片里要显示的外部图片，最多 ${R.imageUrlsMax} 条，每条是 https:// 开头的完整地址，不超过 ${R.imageUrlMaxLength} 个字符，不含空白。只有登记了 chat.html 入口的包才能写。安装页会逐条列给用户看。卡片里的地址要和登记的逐字相同，运行时不能拼参数、不能改任何一个字符。
+
+在第 13 节示例的基础上加两个写入入口：
+${JSON.stringify(CUSTOM_APP_WRITE_EXAMPLE.manifest, null, 2)}
+
+### 9.2 调用和字段
+
+sully.write(入口 id, 内容) → { id }，id 是这笔写入的编号，只供你自己记账。内容是一个对象，字段见下表，表外的字段忽略。文字字段先剥掉看不见的字符（见 9.5），剥完是空的算没填；标了「单行」的不能有换行，首尾空白会去掉。日期按用户设备的本地日期。
+
+表里有 character 的目标是按角色的：只认用户挑给本 App 的角色 id，所以还要申请 characters，先用 sully.characters.list() / pick() 拿到角色。
+
+会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（发哔哔动态时用户还没打开过哔哔）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）。
+
+${writeTables}
+
+### 9.3 用户会看到什么
+
+- 每次写入前，宿主盖一个确认框：哪个 App、入口的 label、写到哪、以谁的名义，下面是内容原文（表里每个字段按「名称：值」列出）。用户点「允许」才写，点「拒绝」抛 denied。确认框不设超时，用户不点，这次调用就一直等着。
+- 没经过审核的 App 每次都问，文件导入的和让模型做的都算没审核。过审的 App 确认框上多一个「这个入口以后不再询问」，用户可以在应用管理里收回。
+- HTML 卡片的确认框里还有：不联网的预览（登记的图片不加载，只列出地址）、消毒后的源码、角色读到的文字、去掉了几处不允许的内容。
+- 确认框上有「让 AI 判断」：用户可以先请自己的模型看一遍。判断期间确认框收成屏幕顶部的小胶囊，用户可以接着用 App，这次 write 也一直不返回，可能要很久；同一个 App 后面的确认都排在它后面。所以调用后显示「等待确认」，把触发按钮设成 disabled，别让界面卡在这一步。
+- 自动入口被拒绝后，这次打开期间同一个入口再调直接 denied；手动入口每次都会再问。App 关掉时没答的确认按拒绝处理。
+- 应用管理里有这个 App 的写入记录，每一笔都能撤销。撤销不会通知 App：你在 sully.storage 里记着的「已写入」可能和主应用对不上，不要假设写进去的东西还在，对不上也不能出错。
+
+### 9.4 点按与次数
+
+- trigger 为 user 的入口：用户每真实点按一次（认定方式同第 8 节），App 得到一个写入名额。名额不累计（连点几下也只有一个）、不过期，写一次用掉；用户拒绝也算用掉。内容不合规（invalid_argument）、角色没挑过或已被删除（character_not_granted）、还没打开过哔哔（unavailable）时不消耗，也不弹确认框。没有名额时抛 not_user_triggered，不弹确认框。
+- 一次点按同时给一次调模型的资格和一个写入名额，两者互不占用，所以「点按钮 → 调模型 → 把结果写回」可以，模型多慢都行。一次点按要写两笔的，第二笔会被拒：把它登记成 auto 入口，或者让用户再点一下。
+- 用户在宿主的挑角色、授权弹窗里点了同意，也算一次点按，和 App 里的点按共用同一个名额：「点按钮 → 挑角色 → 写入」合起来是一个名额，不会多出一个留到以后。写入确认框上的「允许」不给。
+- trigger 为 auto 的入口不用点按，本 App 所有自动写入合计每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次（用户可以在应用管理里调，也可以调成不允许），到了抛 limit_reached。用户允许了的才计数。
+
+### 9.5 内容的处理
+
+- 宿主先剥掉看不见的字符：零宽空格一类的零宽字符、改变文字方向的字符、除换行（\\n）和制表符以外的控制字符，回车符（\\r）也在内。零宽连接符（U+200D）和零宽非连接符（U+200C）留着，组合表情和一些文字要用。
+- 不设字数上限，确认框完整显示。内容越短越清楚，用户越容易核对、放行。
+
+### 9.6 HTML 卡片能写什么
+
+宿主先消毒，给用户看的、写进去的都是消毒后的那一份。
+
+- 标签：第 3 节的 HTML 标签（a 照样不带 href）。${CARD_DROPPED_TAGS.join('、')} 连同里面的内容一起去掉，SVG 和 MathML 都不收，图形用位图或 CSS 画；名单外的其他标签（form、font 等）只拆掉外壳，里面的文字和子元素留着。
+- 属性：第 3 节的属性名单，加上小写的 data-*、aria-*，其余去掉（href、srcset、各种 on 开头的事件属性都在内）。type 不在名单里的 input 整个去掉。
+- 图片：img 的 src 和样式里的 url() 只认两种地址：png、jpeg、gif、webp、avif 的 data: 内嵌数据，和 imageUrls 里逐字登记的地址。别的 img 整个去掉。
+- 样式：<style> 和 style 属性都能用。每一段要么原样留下（只去掉注释），要么整段丢掉。会让整段丢掉的写法：
+${CARD_CSS_REJECTED.map(({ css, show, why }) => `  - ${why}：${show ?? css}`).join('\n')}
+- 放心用：引号字符串里的转义，比如 content: "\\201C"；@${CARD_CSS_AT_RULES.join('、@')}；这些函数：${CARD_CSS_FUNCTIONS.split(' ').join('、')}。名单外的函数（${CARD_CSS_REJECTED_FUNCTIONS.map((fn) => `${fn}()`).join('、')} 等）都会让那段样式作废。@font-face 用不了，卡片里只有系统字体。
+- 角色读到的文字是卡片去掉标签后的全部文字：隐藏元素里的字也算，<style> 里的不算。不要往卡片里藏给角色看的话，用户在确认框里看得到。
+
+一张能原样通过的卡片（imageUrls 登记了里面的图片地址）：
+${CUSTOM_APP_SAMPLE_CARD}
+
+示例代码（接在第 13 节示例里，页面上另加 save、card 两个按钮和一个 id 为 status 的元素）：
+${CUSTOM_APP_WRITE_EXAMPLE.code}
+
+## 10. 存储、生命周期与资源上限
 
 存储：
 - sully.storage 只读写本 App 自己的数据，随用户的备份走，卸载时清空。
@@ -398,16 +702,18 @@ ${permissionList}
 - 运行中没接住的报错（包括 Promise 拒绝）会记进运行日志，App 不会停，但那一步的功能就断了。每个 await 的 sully 调用都包 try/catch。
 - 单个文本或属性值超过 ${mb(RENDER_MAX_STRING_LENGTH)} 的那次更新会被忽略。
 
-## 10. 错误码
+## 11. 错误码
 
 ${errorTable}
 
-## 11. 自查清单
+## 12. 自查清单
 
 - 没有 import / export / 顶层 await，没有 fetch、localStorage、alert、confirm、prompt。
 - 用到的标签、属性、事件、input type 都在第 3 节名单里；没有 form、a 的 href、外链图片和字体。
 - 用到的每个 sully 接口都在 permissions 里申请了；每次 generate 的 purpose 都登记过，trigger 和实际调用方式一致。
 - trigger 为 user 的 generate 都在点按的处理函数里直接调，一次点按只调一次。
+- 写入：每个 write 的入口都登记在 writePurposes 里；按角色的目标先拿到挑过的角色；trigger 为 user 的一次点按只写一笔；调用后有等待状态；内容对照第 9 节的字段表。
+- 卡片：用到的标签、样式写法、图片地址对照 9.6；外部图片都登记在 imageUrls 里，地址逐字一致；拼进卡片的文字先转义。
 - 每个 sully 调用都 await 并 try/catch，按 error.message 分支；denied、limit_reached、no_api、busy 有给用户看的提示。
 - 请求进行中按钮 disabled，界面有等待状态。
 - id 不以 sample. 开头。
@@ -419,7 +725,7 @@ ${errorTable}
 
 /** 完整的开发文档：规则加示例。 */
 export const CUSTOM_APP_DEV_GUIDE = `${CUSTOM_APP_DEV_GUIDE_RULES}
-## 12. 完整示例
+## 13. 完整示例
 
 一个完整可运行的 App：记心情并存在本机，读用户名字（被拒绝时用默认称呼），点按钮请模型写一句诗。
 
@@ -434,7 +740,7 @@ ${CUSTOM_APP_SAMPLE.code}
 // 应用管理里下载的那份给 App 外面的模型用：协同工作的交付格式它用不上，补一节怎么打成 zip、怎么装。
 /** 应用管理里「下载开发文档」存出的全文。 */
 export const CUSTOM_APP_DEV_GUIDE_DOWNLOAD = `${CUSTOM_APP_DEV_GUIDE}
-## 13. 打包和安装
+## 14. 打包和安装
 
 1. 把 manifest 存成 manifest.json，源码存成 app.js，都用 UTF-8。
 2. 想要图标就放一张位图，文件名是 ${PACKAGE_ICON_NAMES.join('、')} 之一，不超过 ${mb(PACKAGE_ICON_MAX_BYTES)}，方形为宜；不放图标时用名字首字。

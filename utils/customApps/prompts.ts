@@ -1,10 +1,13 @@
-// 自定义 App 等用户答复的确认：挑角色、授权、调模型、碰到保险上限。设计见 docs/custom-apps.md「开放接口」「调模型」。
+// 自定义 App 等用户答复的确认：挑角色、授权、调模型、写入、碰到保险上限，以及写入确认上的「让 AI 判断」。
+// 拒绝一次写入后顶部出一颗「已拒绝 · 举报」的小胶囊，点了打开举报面板（utils/customApps/report.ts）。
+// 设计见 docs/custom-apps.md「开放接口」「调模型」「写入」。
 //
 // 这里只是一份模块级的待答列表。界面（调模型的胶囊画在 PhoneShell，其余几种盖在运行页上）订阅它来画，
 // 用户点了以后调 answerCustomAppPrompt。全部画在宿主这一层，App 够不着，也点不了。
 import { useSyncExternalStore } from 'react';
-import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostUi } from './hostApi';
+import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm } from './hostApi';
 import { PROMPT_TIMEOUT_MS } from './limits';
+import type { RejectedCustomAppWrite } from './report';
 import type { CustomAppModelPurpose } from './types';
 
 export type CustomAppPrompt =
@@ -12,16 +15,18 @@ export type CustomAppPrompt =
   | { kind: 'pick'; bundle: CustomAppCharacterPermission[]; required: boolean }
   | { kind: 'grant'; request: CustomAppGrantRequest; required: boolean }
   | { kind: 'model'; purpose: CustomAppModelPurpose; characterId?: string }
+  | ({ kind: 'write' } & CustomAppWriteConfirm)
   | { kind: 'over-limit'; limit: 'rate' | 'daily' };
 
-/** 每种确认的答复；dismissed 是没人答时的结果（超时、App 被关掉），一律等于拒绝。 */
+/** 每种确认的答复；DISMISSED 是没人答时的结果（超时、App 被关掉），一律等于拒绝。写入单记一个值，只为统计上和用户拒绝分开。 */
 interface PromptAnswers {
   pick: string | null;
   grant: boolean;
   model: 'once' | 'session' | 'deny' | 'timeout';
+  write: 'allow' | 'always' | 'deny' | 'dismissed';
   'over-limit': boolean;
 }
-const DISMISSED: PromptAnswers = { pick: null, grant: false, model: 'deny', 'over-limit': false };
+const DISMISSED: PromptAnswers = { pick: null, grant: false, model: 'deny', write: 'dismissed', 'over-limit': false };
 
 /** 发起确认的 App。名字和图标来自不可信的包，界面上只当文本显示、图标只进 <img src>。 */
 export interface CustomAppPromptOwner {
@@ -30,10 +35,34 @@ export interface CustomAppPromptOwner {
   icon: string;
 }
 
+/** 写入确认上「让 AI 判断」的进度。running 时确认框收成顶部的小胶囊，App 照常能用。 */
+export type CustomAppWriteJudgeState =
+  | { state: 'running' }
+  | { state: 'done'; text: string }
+  | { state: 'failed' };
+
 export interface PendingCustomAppPrompt {
   id: number;
   app: CustomAppPromptOwner;
   prompt: CustomAppPrompt;
+  /** 写入确认才可能有。 */
+  judge?: CustomAppWriteJudgeState;
+}
+
+/**
+ * 运行页接上的判断请求，用用户自己的对话接口。
+ * 不经 hostApi：不占这个 App 的调模型次数，也不亮「正在调模型」的指示，App 调不到也看不到结果。
+ */
+export interface CustomAppWriteJudge {
+  /** 有没有可用的对话接口；没有时不显示「让 AI 判断」。 */
+  available(): boolean;
+  run(request: CustomAppWriteConfirm, signal: AbortSignal): Promise<string>;
+}
+
+/** 用户亲手拒绝的一次写入，带着去举报。run 区分同一个 App 的不同次运行。 */
+export interface CustomAppRejectedWrite extends RejectedCustomAppWrite {
+  app: CustomAppPromptOwner;
+  run: number;
 }
 
 export interface CustomAppPromptsSnapshot {
@@ -41,17 +70,37 @@ export interface CustomAppPromptsSnapshot {
   prompts: PendingCustomAppPrompt[];
   /** 有 App 在调模型，或者刚调完没几秒。状态栏据此亮指示。 */
   modelActive: boolean;
+  /** 刚拒绝的写入，顶部显示「已拒绝 · 举报」，几秒后自己消失。 */
+  rejectedWrite?: CustomAppRejectedWrite;
+  /** 用户点了胶囊上的「举报」，运行页据此打开举报面板。 */
+  reportWrite?: CustomAppRejectedWrite;
 }
 
 /** 请求结束后指示再亮这么久，一闪而过的调用也看得见。 */
 const MODEL_INDICATOR_LINGER_MS = 3_000;
+/** 「已拒绝 · 举报」胶囊停留的时间。 */
+export const REJECTED_WRITE_PILL_MS = 6_000;
 
 let snapshot: CustomAppPromptsSnapshot = { prompts: [], modelActive: false };
 const listeners = new Set<() => void>();
 const settlers = new Map<number, (answer: unknown) => void>();
+/** 写入确认的 id → 能用的判断请求。 */
+const writeJudges = new Map<number, CustomAppWriteJudge>();
+/** 正在跑的判断，同一时间最多一个。 */
+const judgeRuns = new Map<number, AbortController>();
+/** 发起写入确认的那次运行：答复时用来判断这一次要不要出举报胶囊；track 是这次运行的使用统计。 */
+interface WriteRunState {
+  run: number;
+  offered: Set<string>;
+  track?: (event: CustomAppHostEvent) => void;
+}
+/** 写入确认的 id → 发起它的那次运行。 */
+const writeRuns = new Map<number, WriteRunState>();
 let nextId = 1;
+let nextRun = 1;
 let busyCount = 0;
 let lingerTimer: ReturnType<typeof setTimeout> | undefined;
+let rejectedTimer: ReturnType<typeof setTimeout> | undefined;
 
 function publish(change: Partial<CustomAppPromptsSnapshot>) {
   snapshot = { ...snapshot, ...change };
@@ -70,13 +119,90 @@ function settle(id: number, answer: unknown) {
   const resolve = settlers.get(id);
   if (!resolve) return;
   settlers.delete(id);
+  // 结算了（答复、App 关掉）还在跑的判断就没人看了。判断中确认框收成了胶囊、没法答复，所以走到这里只会是 App 关掉了
+  const running = judgeRuns.get(id);
+  if (running) {
+    running.abort();
+    const prompt = snapshot.prompts.find((item) => item.id === id)?.prompt;
+    if (prompt?.kind === 'write') writeRuns.get(id)?.track?.({ type: 'write-judge', target: prompt.purpose.target, result: 'closed' });
+  }
+  judgeRuns.delete(id);
+  writeJudges.delete(id);
+  writeRuns.delete(id);
   publish({ prompts: snapshot.prompts.filter((item) => item.id !== id) });
   resolve(answer);
 }
 
 /** 界面在用户点了之后调。已经答过、超时或 App 已关掉的 id 不起作用。 */
 export function answerCustomAppPrompt<K extends CustomAppPrompt['kind']>(pending: PendingCustomAppPrompt & { prompt: { kind: K } }, answer: PromptAnswers[K]): void {
+  const runState = writeRuns.get(pending.id);
+  const prompt: CustomAppPrompt = pending.prompt;
+  // 判断过的确认，记下判断之后用户最终怎么答：这是「让 AI 判断」有没有帮上忙的指标
+  const judged = snapshot.prompts.find((item) => item.id === pending.id)?.judge;
+  if (runState && judged && judged.state !== 'running') {
+    runState.track?.({ type: 'write-judged-answer', judge: judged.state, allowed: answer !== 'deny' });
+  }
   settle(pending.id, answer);
+  // 只有用户亲手拒绝的才出举报胶囊；App 关掉时的结算不经过这里。
+  // 同一个入口每次运行最多出一次：自动触发的入口被拒后本来就不再问，用户点出来的反复拒绝也不反复打扰。
+  if (prompt.kind !== 'write' || answer !== 'deny' || !runState || runState.offered.has(prompt.purpose.id)) return;
+  runState.offered.add(prompt.purpose.id);
+  clearTimeout(rejectedTimer);
+  publish({ rejectedWrite: { app: pending.app, purpose: prompt.purpose, text: prompt.text, run: runState.run } });
+  runState.track?.({ type: 'report-pill' });
+  rejectedTimer = setTimeout(() => publish({ rejectedWrite: undefined }), REJECTED_WRITE_PILL_MS);
+}
+
+/** 点了胶囊上的「举报」：胶囊收起，运行页打开举报面板。 */
+export function openCustomAppWriteReport(rejected: CustomAppRejectedWrite): void {
+  if (snapshot.rejectedWrite !== rejected) return;
+  clearTimeout(rejectedTimer);
+  publish({ rejectedWrite: undefined, reportWrite: rejected });
+}
+
+export function closeCustomAppWriteReport(): void {
+  if (snapshot.reportWrite) publish({ reportWrite: undefined });
+}
+
+function setJudge(id: number, judge: CustomAppWriteJudgeState | undefined) {
+  if (!snapshot.prompts.some((item) => item.id === id)) return;
+  publish({ prompts: snapshot.prompts.map((item) => (item.id === id ? { ...item, judge } : item)) });
+}
+
+/** 这条写入确认上能不能点「让 AI 判断」。 */
+export function canJudgeCustomAppWrite(pending: PendingCustomAppPrompt): boolean {
+  return pending.prompt.kind === 'write' && pending.judge?.state !== 'running' && !!writeJudges.get(pending.id)?.available();
+}
+
+/** 用户点了「让 AI 判断」。确认框收成胶囊，判断完（成功或失败）再弹回来，由用户决定。 */
+export function startCustomAppWriteJudge(pending: PendingCustomAppPrompt): void {
+  const judge = writeJudges.get(pending.id);
+  if (!judge || pending.prompt.kind !== 'write' || judgeRuns.size > 0 || !judge.available()) return;
+  const { kind: _kind, ...request } = pending.prompt;
+  const controller = new AbortController();
+  const runState = writeRuns.get(pending.id);
+  judgeRuns.set(pending.id, controller);
+  setJudge(pending.id, { state: 'running' });
+  // 展开回去、答复了、App 关掉了，这次的结果都不要了
+  const finish = (result: CustomAppWriteJudgeState & { state: 'done' | 'failed' }) => {
+    if (judgeRuns.get(pending.id) !== controller) return;
+    judgeRuns.delete(pending.id);
+    setJudge(pending.id, result);
+    runState?.track?.({ type: 'write-judge', target: request.purpose.target, result: result.state });
+  };
+  Promise.resolve()
+    .then(() => judge.run(request, controller.signal))
+    .then((text) => finish(text.trim() ? { state: 'done', text } : { state: 'failed' }), () => finish({ state: 'failed' }));
+}
+
+/** 判断期间点了胶囊：中止判断，确认框照原样展开，用户自己决定。 */
+export function expandCustomAppWriteJudge(pending: PendingCustomAppPrompt): void {
+  const controller = judgeRuns.get(pending.id);
+  if (!controller) return;
+  judgeRuns.delete(pending.id);
+  controller.abort();
+  setJudge(pending.id, undefined);
+  if (pending.prompt.kind === 'write') writeRuns.get(pending.id)?.track?.({ type: 'write-judge', target: pending.prompt.purpose.target, result: 'expanded' });
 }
 
 function setModelBusy(busy: boolean) {
@@ -92,9 +218,16 @@ function setModelBusy(busy: boolean) {
 /**
  * 给一个正在运行的 App 造它的确认界面。运行页卸载时必须调 dispose：
  * App 没有后台，人走了胶囊还挂着的话，点同意也没有对象可调。
+ * track 是这次运行的使用统计，「让 AI 判断」和举报胶囊的经过从这里报。
  */
-export function createCustomAppPromptUi(app: CustomAppPromptOwner, notify: (text: string) => void): CustomAppHostUi & { dispose(): void } {
+export function createCustomAppPromptUi(
+  app: CustomAppPromptOwner,
+  notify: (text: string) => void,
+  judge?: CustomAppWriteJudge,
+  track?: (event: CustomAppHostEvent) => void,
+): CustomAppHostUi & { dispose(): void } {
   const mine = new Set<number>();
+  const runState: WriteRunState = { run: nextRun++, offered: new Set<string>(), track };
   let busy = false;
   let disposed = false;
 
@@ -105,6 +238,10 @@ export function createCustomAppPromptUi(app: CustomAppPromptOwner, notify: (text
       // 只有调模型的胶囊不挡操作，可能一直没人理；其余几种是盖住 App 的弹窗，用户总得点一下。
       const timer = prompt.kind === 'model' ? setTimeout(() => settle(id, 'timeout'), PROMPT_TIMEOUT_MS) : undefined;
       mine.add(id);
+      if (prompt.kind === 'write') {
+        writeRuns.set(id, runState);
+        if (judge) writeJudges.set(id, judge);
+      }
       settlers.set(id, (answer) => {
         clearTimeout(timer);
         mine.delete(id);
@@ -124,6 +261,7 @@ export function createCustomAppPromptUi(app: CustomAppPromptOwner, notify: (text
     pickCharacter: (options) => ask({ kind: 'pick', ...options }),
     confirmGrant: (request, required) => ask({ kind: 'grant', request, required }),
     confirmModel: (request) => ask({ kind: 'model', ...request }),
+    confirmWrite: (request) => ask({ kind: 'write', ...request }),
     confirmOverLimit: (limit) => ask({ kind: 'over-limit', limit }),
     notifyAutoLimit: () => notify(`「${app.name}」今天自动调模型的次数用完了`),
     setModelBusy: (next) => { if (!disposed) setBusy(next); },
@@ -131,6 +269,15 @@ export function createCustomAppPromptUi(app: CustomAppPromptOwner, notify: (text
       disposed = true;
       for (const id of [...mine]) settle(id, DISMISSED[snapshot.prompts.find((item) => item.id === id)!.prompt.kind]);
       setBusy(false);
+      // App 关掉了，这次运行的举报胶囊和面板一起收掉
+      const ours = (item?: CustomAppRejectedWrite) => item?.run === runState.run;
+      if (ours(snapshot.rejectedWrite)) clearTimeout(rejectedTimer);
+      if (ours(snapshot.rejectedWrite) || ours(snapshot.reportWrite)) {
+        publish({
+          rejectedWrite: ours(snapshot.rejectedWrite) ? undefined : snapshot.rejectedWrite,
+          reportWrite: ours(snapshot.reportWrite) ? undefined : snapshot.reportWrite,
+        });
+      }
     },
   };
 }

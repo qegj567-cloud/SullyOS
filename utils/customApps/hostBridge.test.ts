@@ -52,6 +52,15 @@ describe('createHostBridge', () => {
     expect(storage.call.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ tap: true }, { tap: false }, { tap: false }]);
   });
 
+  it('写入的点按总数只认渲染器填的整数', async () => {
+    const { storage } = setup(async () => 'ok');
+    send({ t: 'call', n: 1, method: 'write', args: [], taps: 3 });
+    send({ t: 'call', n: 2, method: 'write', args: [], taps: '3' });
+    send({ t: 'call', n: 3, method: 'write', args: [], taps: 1.5 });
+    await waitFor(4);
+    expect(storage.call.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ tap: false, taps: 3 }, { tap: false }, { tap: false }]);
+  });
+
   it('合法的 call 交给存储并回 ret', async () => {
     const { storage } = setup(async () => ({ hello: '小明' }));
     send({ t: 'call', n: 7, method: 'storage.get', args: ['k'], extra: 'ignored' });
@@ -176,10 +185,12 @@ describe('startCustomAppSession', () => {
       recallMemory: vi.fn(async () => []),
       hasModelApi: vi.fn(() => true),
       generate: vi.fn(async () => '生成的文字'),
+      checkWrite: vi.fn(async () => {}),
+      write: vi.fn(async () => 'w1'),
     };
     const saveGrants = vi.fn(async () => {});
     const usage = { get: () => ({ auto: 0, user: 0 }), add: vi.fn() };
-    const host = createCustomAppHost({ manifest, grants: {}, saveGrants, storage: { call: vi.fn() }, data, ui, usage });
+    const host = createCustomAppHost({ manifest, source: 'file', grants: {}, saveGrants, storage: { call: vi.fn() }, data, ui, usage });
     const flush = vi.fn();
     const handlers = { onStopped: vi.fn(), onLog: vi.fn(), onRequiredDenied: vi.fn() };
     session = startCustomAppSession({ port: channel.port1, workerSource: 'SRC', host, ui, flush, ...handlers });

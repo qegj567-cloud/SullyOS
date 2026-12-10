@@ -7,6 +7,7 @@ import {friendFeedExcerpt, friendCommentKey, removedCommentFingerprint} from './
 import {FRIEND_POST_IMAGE_LIMIT, isLocalFriendImage, validFriendImageCards,friendPostText,type FriendImageCard} from './friendFeedImages';
 import type {FriendFeedImage} from './friendFeedSource';
 import type {CharacterProfile} from '../types';
+import type {CustomAppWriteOrigin} from './customApps/types';
 import {friendAccounts, resolveFriendFeedSettings, type FriendFeedSettings} from './friendFeedSettings';
 import {friendCommentPool, friendRelationshipBlocked, weightedFriendPick} from './friendFeedCommunity';
 import {addFriendFeedNote, announceFriendFeedHistory} from './friendFeedNotes';
@@ -42,6 +43,8 @@ export interface FriendComment {
     accountBio?: string;
     sourceReply?: FriendSourceReply;
     localReply?: {id:string;authorId:string;authorName:string;text:string};
+    /** 自定义 App 发的动态，和由它引出的角色、路人评论才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: CustomAppWriteOrigin;
 }
 export interface FriendPost extends FriendComment {
     discussionRevision?: number;
@@ -299,7 +302,7 @@ export async function importFriendSource(circleId: string, source: FriendFeedSou
     });
     return id;
 }
-export async function publishFriendPost(circleId: string, authorName: string, body: string, id = createLocalId(), images: FriendFeedImage[] = [], accountId='main') {
+export async function publishFriendPost(circleId: string, authorName: string, body: string, id = createLocalId(), images: FriendFeedImage[] = [], accountId='main', initiatedBy?: CustomAppWriteOrigin) {
     if (images.length > FRIEND_POST_IMAGE_LIMIT || !images.every(i => i && isLocalFriendImage(i.url) && i.thumbnail === i.url)) throw new Error('动态最多添加 9 张本地图片');
     if (!body.trim() && !images.length) throw new Error('请写点什么或添加图片');
     await mutate((state, characters) => {
@@ -314,7 +317,7 @@ export async function publishFriendPost(circleId: string, authorName: string, bo
         if(!account)throw new Error('这个发言账号已停用，请重新选择');
         state.posts.push({id, circleId: circle.id, authorId: 'user', accountId:account.id, accountTags:account.tags, authorName: cleanText(account.name, 100, '名字'),
             text: body.trim() ? cleanText(body, FRIEND_POST_TEXT_LIMIT, '动态') : '', createdAt: Date.now(), audienceIds, comments: [],
-            ...(images.length ? {images: images.map(i => ({...i}))} : {})});
+            ...(images.length ? {images: images.map(i => ({...i}))} : {}), ...(initiatedBy ? {initiatedBy} : {})});
         enqueueFriendNotices(state, state.posts.at(-1)!);
     });
     return id;

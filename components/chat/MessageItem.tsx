@@ -34,6 +34,7 @@ import ChatImage from './ChatImage';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
 import HtmlCard from './HtmlCard';
+import { customAppCardImageUrls } from '../../utils/htmlCardDocument';
 import LuckinCard from './LuckinCard';
 import LuckinCheckoutCard from './LuckinCheckoutCard';
 import QixiEventCardView from './QixiEventCard';
@@ -2943,7 +2944,7 @@ const MessageItem = React.memo(({
             );
         }
         // 渲染逻辑抽到共享组件 components/chat/HtmlCard.tsx（群聊共用），行为不变
-        return commonLayout(<HtmlCard html={html} />);
+        return commonLayout(<HtmlCard html={html} cspImageUrls={customAppCardImageUrls(meta)} />);
     }
 
     if (m.type === 'friend_feed_share_card' && m.metadata?.friendFeedShare) {

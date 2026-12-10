@@ -2,6 +2,13 @@ import type { MemoryFragment } from '../types';
 
 export type MemoryArchiveTree = Record<string, Record<string, MemoryFragment[]>>;
 
+/**
+ * 单日强制归档会替换掉的旧条目：同一天 mood 为 'archive' 或没有 mood 的。
+ * 自动归档的 'palace' 和别的来源（交换日记、自定义 App 写入等带了自己 mood 的）都留着。
+ */
+export const isReplacedByForceArchive = (memory: MemoryFragment, date: string): boolean =>
+    memory.date === date && (memory.mood === 'archive' || !memory.mood);
+
 function ensureArchiveMonth(tree: MemoryArchiveTree, monthKey: string): void {
     const match = monthKey.match(/^(\d{4})[-/年](\d{1,2})(?:月)?$/);
     if (!match) return;

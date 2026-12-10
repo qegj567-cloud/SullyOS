@@ -34,6 +34,7 @@ import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFee
 import { decorationSelection } from '../utils/decorationPriority';
 import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
 import type { CustomAppPackage } from '../utils/customApps/types';
+import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
@@ -3915,7 +3916,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   const mutateWorldbooks = async (ids: string[], updates: Partial<Worldbook> | null) => {
-      const result = await DB.mutateWorldbooks(ids, updates);
+      applyWorldbookMutation(ids, updates, await DB.mutateWorldbooks(ids, updates));
+  };
+
+  /** DB.mutateWorldbooks 提交之后：世界书和角色挂载的内存跟上，改到挂载的角色给云端快照打脏。自定义 App 撤销词条时也走这里。 */
+  const applyWorldbookMutation = (ids: string[], updates: Partial<Worldbook> | null, result: { books: Worldbook[]; characters: CharacterProfile[] }) => {
       const removed = new Set(ids);
       const replacements = new Map(result.books.map(book => [book.id, book]));
       setWorldbooks(prev => updates === null
@@ -3925,7 +3930,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setCharacters(prev => prev.map(char => mounted.has(char.id)
           ? { ...char, mountedWorldbooks: mounted.get(char.id) }
           : char));
-      result.characters.forEach(char => markAmsgStateDirty({ char, userProfile, groups, realtimeConfig }));
+      result.characters.forEach(char => markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current }));
   };
 
   const updateWorldbooks = (ids: string[], updates: Partial<Worldbook>) => mutateWorldbooks(ids, updates);
@@ -3935,6 +3940,42 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       await deleteWorldbooks([id]);
       addToast('世界书已删除 (同步移除角色挂载)', 'success');
   };
+
+  // 自定义 App 写进或撤掉了数据（utils/customApps/writes.ts）。库已经写好，这里只让内存跟上并补上连带，
+  // 和用户自己在各功能里做同一件事时走同一段逻辑。撤销发生在应用管理里，那时没有 App 在跑，所以不能靠某个页面。
+  const onCustomAppDataChanged = (change: CustomAppDataChange) => {
+      switch (change.kind) {
+          case 'worldbook.added':
+              setWorldbooks(prev => prev.some(book => book.id === change.book.id) ? prev : [...prev, change.book]);
+              return;
+          case 'worldbook.removed':
+              applyWorldbookMutation([change.id], null, { books: [], characters: change.characters });
+              return;
+          // 经 updateCharacter 并进内存再存一次：存库、云端快照打脏、家园记忆这些连带和神经链接里改记忆是同一条路。
+          // 只按 id 增删这一条，内存里那份比库里新的其它改动不受影响。
+          case 'memory.added':
+              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).some(memory => memory.id === change.memory.id) ? prev.memories : [...(prev.memories || []), change.memory] }));
+              return;
+          case 'memory.removed':
+              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).filter(memory => memory.id !== change.memoryId) }));
+              return;
+          // 银行流水和生活记录会进各角色的生活记录摘要，同生活记录页记一笔后的处理
+          case 'bank':
+          case 'life':
+              markAmsgStateDirtyForAll({ characters: charactersRef.current, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
+              return;
+          // 纪念日没有常驻内存的状态，时光契约和桌面组件听 time-contract-changed（writes.ts 已经发过）
+          case 'anniversary':
+              return;
+      }
+  };
+  const onCustomAppDataChangedRef = useRef(onCustomAppDataChanged);
+  onCustomAppDataChangedRef.current = onCustomAppDataChanged;
+  useEffect(() => {
+      const handler = (event: Event) => onCustomAppDataChangedRef.current((event as CustomEvent<CustomAppDataChange>).detail);
+      window.addEventListener(CUSTOM_APP_DATA_CHANGED_EVENT, handler);
+      return () => window.removeEventListener(CUSTOM_APP_DATA_CHANGED_EVENT, handler);
+  }, []);
 
   // Novel Methods (New)
   const addNovel = async (novel: NovelBook) => {
@@ -4555,8 +4596,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // 生活记录（生活记录独立 App：饮食/饮水/睡眠/生理期/药盒/锻炼/跟练动作本 + 设置；记账走 bank_transactions）
               // 导入端 importFullData 已支持恢复，这里必须同步登记，否则备份不含生活记录。
               'life_records', 'med_plans', 'life_record_settings', 'workout_routines',
-              // 自定义 App 的包和数据随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
-              'custom_apps', 'custom_app_data'
+              // 自定义 App 的包、数据和写入记录随整合 / 文字包走；媒体包只带图标（docs/custom-apps.md「数据」）
+              'custom_apps', 'custom_app_data', 'custom_app_writes'
           ];
 
           if (mode === 'full') {
@@ -4907,8 +4948,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               'character_groups',
               'story_theaters', 'story_theater_presets',
               'med_plans', 'life_record_settings',
-              // App 数据的 value 是 App 写的 JSON 文本，原样带走，不剥图也不抽图
-              'custom_app_data'
+              // App 数据的 value 是 App 写的 JSON 文本，写入记录里是 App 给的内容原文，都原样带走，不剥图也不抽图
+              'custom_app_data', 'custom_app_writes'
           ]);
 
           // Array stores share a cursor path in all export modes. Only singleton
@@ -4976,6 +5017,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               workout_routines: 'workoutRoutines',
               custom_apps: 'customApps',
               custom_app_data: 'customAppData',
+              custom_app_writes: 'customAppWrites',
           };
           const prewrittenStores: BackupManifest['stores'] = {};
           const stickerLinks = legacyStickerLinks(await DB.getEmojis());

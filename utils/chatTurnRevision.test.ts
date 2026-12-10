@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { DB } from './db';
-import { acceptRevision, loadRevisionTurn } from './chatTurnRevision';
+import { acceptRevision, loadRevisionTurn, trailingModelReply } from './chatTurnRevision';
 import { previewTurnRevision } from './chatTurnGeneration';
 import { safeFetchJson } from './safeApi';
 import { loadCharacterContextMessages } from './chatContextRange';
@@ -197,5 +197,35 @@ describe('校准重写遵守心象开关', () => {
         await DB.saveCharacter({ ...role, showThinkingChain: false });
         await acceptRevision(preview);
         expect((await loadRevisionTurn(char.id))[0].metadata?.thinkingChain).toBeUndefined();
+    });
+});
+
+describe('自定义 App 写进私聊的消息不算模型的一轮', () => {
+    const appMeta = { source: 'custom_app', initiatedBy: { appId: 'demo.app', purposeId: 'say', writeId: 'w1' } };
+
+    it('末尾是 App 以角色名义写的消息时，本轮校准拿不到可改的回复，App 的消息原样留着', async () => {
+        await save('assistant', '模型的回复');
+        const appId = await save('assistant', 'App 写的', appMeta);
+        await expect(loadRevisionTurn(char.id)).rejects.toThrow('没有可校准');
+        model('新版');
+        await expect(run('reroll')).rejects.toThrow('没有可校准');
+        const kept = await DB.getMessageById(appId);
+        expect(kept?.content).toBe('App 写的');
+        expect(kept?.metadata).toEqual(appMeta);
+    });
+
+    it('App 的消息在模型回复之前时，校准只认它后面模型那一轮', async () => {
+        await save('assistant', 'App 写的', appMeta);
+        const replyId = await save('assistant', '模型的回复');
+        expect((await loadRevisionTurn(char.id)).map(row => row.id)).toEqual([replyId]);
+    });
+
+    it('「重新生成」删掉重来的只到模型那一轮为止', () => {
+        const at = (id: number, role: Message['role'], metadata?: any) => ({ id, charId: char.id, role, type: 'text', content: '', timestamp: id, metadata }) as Message;
+        const reply = [at(2, 'assistant'), at(3, 'assistant')];
+        expect(trailingModelReply([at(1, 'user'), ...reply])).toEqual(reply);
+        expect(trailingModelReply([at(1, 'user'), ...reply, at(4, 'assistant', appMeta)])).toEqual([]);
+        expect(trailingModelReply([at(1, 'user'), at(4, 'assistant', appMeta), ...reply])).toEqual(reply);
+        expect(trailingModelReply([at(1, 'user')])).toEqual([]);
     });
 });

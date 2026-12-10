@@ -66,6 +66,7 @@ import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing
 import ChromeCssEditor from '../components/chat/ChromeCssEditor';
 import WhiteboxSoundEditor from '../components/chat/WhiteboxSoundEditor';
 import HtmlCard from '../components/chat/HtmlCard';
+import { customAppCardImageUrls } from '../utils/htmlCardDocument';
 import { WhiteboxSound, parseWhiteboxSound, upsertWhiteboxSound, stripWhiteboxSoundDirective, unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { buildHtmlPrompt } from '../utils/htmlPrompt';
 import { materializeVisionDescriptions } from '../utils/visionApi';
@@ -411,10 +412,10 @@ const GroupMessageItem = React.memo(({
                     );
                 }
                 if (msg.metadata?.groupGameRecap) return <div className="max-w-full space-y-2">
-                    <HtmlCard html={html} />
+                    <HtmlCard html={html} cspImageUrls={customAppCardImageUrls(msg.metadata)} />
                     <p className="whitespace-pre-wrap break-words rounded-xl bg-white px-3 py-2 text-xs leading-relaxed text-slate-700">{msg.content}</p>
                 </div>;
-                return <HtmlCard html={html} />;
+                return <HtmlCard html={html} cspImageUrls={customAppCardImageUrls(msg.metadata)} />;
             }
             default:
                 return (

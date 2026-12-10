@@ -64,3 +64,13 @@ it('keeps silent background logs in exportable list without triggering the red a
     act(() => button('关闭')!.click());
     expect(button('查看报错')).toBeUndefined();
 });
+
+it('报错胶囊亮着时让自定义 App 的顶部胶囊往下让一格，看过之后收回', () => {
+    const space = () => document.documentElement.style.getPropertyValue('--sully-error-pill-space');
+    expect(button('查看报错')).toBeTruthy();
+    expect(space()).toBe('3rem');
+    act(() => button('查看报错')!.click());
+    act(() => button('关闭')!.click());
+    expect(button('查看报错')).toBeUndefined();
+    expect(space()).toBe('');
+});

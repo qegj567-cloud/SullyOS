@@ -1,8 +1,27 @@
+// @vitest-environment jsdom
 // 开发文档的回归守卫：接口、名单、短码新增了文档要跟上；数值跟着代码走；示例的包能装上。
 // 示例能不能在运行库里真的跑起来，在 pipeline.test.ts 的「开发文档的完整示例」里测。
+// 写入一节的字段表、卡片规矩拿真的字段校验（writeTargets.ts）和消毒器（writeHtml.ts）逐项核对；消毒器要 DOMParser，所以跑在 jsdom 里。
+import fs from 'node:fs';
+import path from 'node:path';
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { CUSTOM_APP_DEV_GUIDE, CUSTOM_APP_DEV_GUIDE_DOWNLOAD, CUSTOM_APP_SAMPLE, HOST_ERROR_HELP, MANIFEST_RULES } from './devGuide';
+import {
+  CARD_CSS_AT_RULES,
+  CARD_CSS_FUNCTIONS,
+  CARD_CSS_REJECTED,
+  CARD_CSS_REJECTED_FUNCTIONS,
+  CARD_DROPPED_TAGS,
+  CUSTOM_APP_DEV_GUIDE,
+  CUSTOM_APP_DEV_GUIDE_DOWNLOAD,
+  CUSTOM_APP_DEV_GUIDE_RULES,
+  CUSTOM_APP_SAMPLE,
+  CUSTOM_APP_SAMPLE_CARD,
+  CUSTOM_APP_WRITE_EXAMPLE,
+  HOST_ERROR_HELP,
+  MANIFEST_RULES,
+  WRITE_TARGET_DOCS,
+} from './devGuide';
 import {
   CHAT_RECENT_MAX,
   HEARTBEAT_TIMEOUT_MS,
@@ -18,12 +37,15 @@ import {
   STORAGE_VALUE_MAX_BYTES,
   STORAGE_WRITES_PER_WINDOW,
   USER_TAP_WINDOW_MS,
+  WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { validateManifest } from './manifest';
 import { PACKAGE_ICON_NAMES, readCustomAppPackage } from './package';
 import { HOST_ERROR_CODES, HOST_METHODS } from './protocol';
 import { EVENTS, HTML_TAGS, INPUT_TYPES, SVG_TAGS } from './renderer';
-import { CUSTOM_APP_PERMISSIONS } from './types';
+import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
+import { sanitizeAppHtml } from './writeHtml';
+import { WRITE_TARGET_RULES } from './writeTargets';
 
 const doc = CUSTOM_APP_DEV_GUIDE;
 const MB = 1024 * 1024;
@@ -63,13 +85,15 @@ describe('开发文档覆盖全部接口和名单', () => {
       `不超过 ${MODEL_INPUT_MAX_LENGTH} 字`,
       `超过 ${CHAT_RECENT_MAX} 按 ${CHAT_RECENT_MAX} 给`,
       `超过 ${RENDER_MAX_NODES} 个`,
+      `每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次`,
     ]) {
       expect(doc).toContain(text);
     }
   });
 
-  it('正文不超过 6000 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(6000);
+  // 写入一节带了八张字段表和卡片规矩，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 7500 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(7500);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
   });
@@ -93,6 +117,39 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
     const purpose = (patch: Record<string, unknown>) => ({ modelPurposes: [{ id: 'poem', label: '用途', trigger: 'user', ...patch }] });
     expect(accepts(purpose({ id: 'a'.repeat(R.purposeIdMax) })) && !accepts(purpose({ id: 'a'.repeat(R.purposeIdMax + 1) }))).toBe(true);
     expect(accepts(purpose({ label: text(R.labelMax) })) && !accepts(purpose({ label: text(R.labelMax + 1) }))).toBe(true);
+  });
+
+  it('写入入口和图片地址的个数、长度', () => {
+    const R = MANIFEST_RULES;
+    const write = (purposes: unknown[], imageUrls?: string[]) => accepts({ permissions: ['model', 'write'], writePurposes: purposes, ...(imageUrls ? { imageUrls } : {}) });
+    const entries = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `w${i}`, label: '入口', target: 'chat.html', as: 'user', trigger: 'user' }));
+    expect(write(entries(R.writePurposesMax)) && !write(entries(R.writePurposesMax + 1))).toBe(true);
+    const urls = (count: number) => Array.from({ length: count }, (_, i) => `https://example.com/${i}.png`);
+    expect(write(entries(1), urls(R.imageUrlsMax)) && !write(entries(1), urls(R.imageUrlsMax + 1))).toBe(true);
+    const longUrl = (length: number) => `https://example.com/${'a'.repeat(length - 'https://example.com/'.length)}`;
+    expect(write(entries(1), [longUrl(R.imageUrlMaxLength)]) && !write(entries(1), [longUrl(R.imageUrlMaxLength + 1)])).toBe(true);
+  });
+
+  it('写入入口的 target、as、trigger 和图片地址按文档的规矩校验', () => {
+    const write = (purpose: Record<string, unknown>, imageUrls?: string[]) =>
+      accepts({ permissions: ['model', 'write'], writePurposes: [{ id: 'w', label: '入口', trigger: 'user', ...purpose }], ...(imageUrls ? { imageUrls } : {}) });
+    for (const target of CUSTOM_APP_WRITE_TARGETS) {
+      const chat = target === 'chat.text' || target === 'chat.html';
+      // 私聊的两种必须写 as，别的不能写
+      expect(write({ target, as: 'user' }), target).toBe(chat);
+      expect(write({ target }), target).toBe(!chat);
+    }
+    expect(write({ target: 'chat.unknown', as: 'user' })).toBe(false);
+    expect(write({ target: 'memory.daily', trigger: 'sometimes' })).toBe(false);
+    // 图片地址：只收 https，只有登记了 chat.html 入口才能带
+    expect(write({ target: 'chat.html', as: 'user' }, ['https://example.com/a.png'])).toBe(true);
+    expect(write({ target: 'chat.html', as: 'user' }, ['http://example.com/a.png'])).toBe(false);
+    expect(write({ target: 'chat.html', as: 'user' }, ['https://example.com/a b.png'])).toBe(false);
+    expect(write({ target: 'chat.text', as: 'user' }, ['https://example.com/a.png'])).toBe(false);
+    // 申请了 write 就要登记入口，反过来也一样
+    expect(accepts({ permissions: ['model', 'write'] })).toBe(false);
+    expect(accepts({ writePurposes: [{ id: 'w', label: '入口', target: 'memory.daily', trigger: 'user' }] })).toBe(false);
+    expect(accepts({ permissions: ['model', 'write'], requiredPermissions: ['write'], writePurposes: [{ id: 'w', label: '入口', target: 'memory.daily', trigger: 'user' }] })).toBe(false);
   });
 
   it('model 不能标成必需；chat.read 标成必需要同时申请 characters', () => {
@@ -122,6 +179,131 @@ describe('完整示例', () => {
   it('文档里的示例就是 CUSTOM_APP_SAMPLE 本身', () => {
     expect(doc).toContain(JSON.stringify(CUSTOM_APP_SAMPLE.manifest, null, 2));
     expect(doc).toContain(CUSTOM_APP_SAMPLE.code);
+  });
+});
+
+describe('写入一节', () => {
+  const section = doc.slice(doc.indexOf('## 9. 写入'), doc.indexOf('## 10. '));
+  const read = (target: keyof typeof WRITE_TARGET_DOCS, data: Record<string, unknown>) =>
+    WRITE_TARGET_RULES[target]!.read(data, { imageUrls: CUSTOM_APP_WRITE_EXAMPLE.manifest.imageUrls ?? [] });
+  const throwsInvalid = (run: () => unknown) => expect(run).toThrow('invalid_argument');
+
+  it('每个 target 都有一张字段表', () => {
+    for (const target of CUSTOM_APP_WRITE_TARGETS) {
+      const heading = `#### ${target}：`;
+      expect(section, target).toContain(heading);
+      const table = section.slice(section.indexOf(heading));
+      expect(table.slice(table.indexOf('\n'), table.indexOf('\n####') < 0 ? undefined : table.indexOf('\n####'))).toContain('| 字段 | 类型 | 必填 | 规则 |');
+      for (const field of WRITE_TARGET_DOCS[target].fields) expect(table, `${target}.${field.name}`).toContain(`| ${field.name} |`);
+    }
+  });
+
+  // 还没开放的目标（WRITE_TARGET_RULES 里没有）跳过，开放时这里自动接上
+  it('字段表和真的字段校验一致：示例值能过，必填的缺了、单行的有换行、只收过去的给了将来都被拒，多余的字段忽略', () => {
+    for (const target of CUSTOM_APP_WRITE_TARGETS) {
+      const rule = WRITE_TARGET_RULES[target];
+      if (!rule) continue;
+      const { fields } = WRITE_TARGET_DOCS[target];
+      // character 由宿主按授权检查，不在字段校验里；表里有没有它要和「按角色」一致
+      expect(fields.some((field) => field.name === 'character'), target).toBe(rule.perCharacter);
+      const content = Object.fromEntries(fields.filter((field) => field.name !== 'character').map((field) => [field.name, field.example]));
+      expect(() => read(target, { ...content, somethingElse: 1 }), target).not.toThrow();
+      for (const field of fields) {
+        if (field.name === 'character') continue;
+        const { [field.name]: _omitted, ...without } = content;
+        if (field.required) throwsInvalid(() => read(target, without));
+        else expect(() => read(target, without), `${target}.${field.name}`).not.toThrow();
+        if (field.singleLine) throwsInvalid(() => read(target, { ...content, [field.name]: '第一行\n第二行' }));
+        if (field.pastDate) throwsInvalid(() => read(target, { ...content, [field.name]: '2999-01-01' }));
+        if (field.maxLength !== undefined) {
+          expect(() => read(target, { ...content, [field.name]: 'x'.repeat(field.maxLength!) }), `${target}.${field.name}`).not.toThrow();
+          throwsInvalid(() => read(target, { ...content, [field.name]: 'x'.repeat(field.maxLength! + 1) }));
+        }
+      }
+    }
+    // 表里写到的几条细则
+    throwsInvalid(() => read('worldbook.entry', { book: '书', title: '条', content: '正文', keywords: ['一,二'] }));
+    throwsInvalid(() => read('bank.transaction', { type: 'expense', amount: '12.5', note: '咖啡' }));
+    throwsInvalid(() => read('bank.transaction', { type: 'expense', amount: 0.1 + 0.2, note: '咖啡' }));
+    throwsInvalid(() => read('calendar.anniversary', { title: '见面', date: '2027-02-14', appointment: {} }));
+    throwsInvalid(() => read('life.record', { category: 'expense', content: '午饭' }));
+    expect(read('chat.text', { text: 'a\u200bb\u200dc\r\n' }).fields.text).toBe('ab\u200dc\n');
+  });
+
+  it('写入接口会抛的每个短码都写在「会抛」那一行', () => {
+    const throwsLine = section.split('\n').find((line) => line.startsWith('会抛：'))!;
+    const source = fs.readFileSync(path.resolve(__dirname, 'hostApi.ts'), 'utf8');
+    const writeBranch = source.slice(source.indexOf('const write = async'), source.indexOf('const run = async'));
+    const codes = new Set([...writeBranch.matchAll(/HostApiError\('([a-z_]+)'\)/g)].map((match) => match[1]));
+    // 参数检查（invalid()、requirePickedCharacter）、字段校验和「角色在写入前被删了」走的是共用的函数
+    for (const code of ['invalid_argument', 'character_not_granted', 'permission_not_declared']) codes.add(code);
+    // 写之前的检查（writes.ts 的 WRITE_PRECHECKS）抛的短码
+    const writes = fs.readFileSync(path.resolve(__dirname, 'writes.ts'), 'utf8');
+    const prechecks = writes.slice(writes.indexOf('const WRITE_PRECHECKS'), writes.indexOf('export const checkCustomAppWrite'));
+    for (const [, code] of prechecks.matchAll(/HostApiError\('([a-z_]+)'\)/g)) codes.add(code);
+    expect(codes.size).toBeGreaterThan(5);
+    for (const code of codes) expect(throwsLine, code).toContain(code);
+  });
+
+  it('示例 manifest 能通过校验、原样不变，示例代码语法能过', () => {
+    const result = validateManifest(CUSTOM_APP_WRITE_EXAMPLE.manifest);
+    expect(result).toEqual({ ok: true, manifest: { ...CUSTOM_APP_WRITE_EXAMPLE.manifest, requiredPermissions: [] } });
+    expect(section).toContain(JSON.stringify(CUSTOM_APP_WRITE_EXAMPLE.manifest, null, 2));
+    expect(section).toContain(CUSTOM_APP_WRITE_EXAMPLE.code);
+    expect(() => new Function(CUSTOM_APP_WRITE_EXAMPLE.code)).not.toThrow();
+    // 示例里调的每个入口都登记了
+    for (const [, id] of CUSTOM_APP_WRITE_EXAMPLE.code.matchAll(/sully\.write\('([a-z-]+)'/g)) {
+      expect(CUSTOM_APP_WRITE_EXAMPLE.manifest.writePurposes!.map((purpose) => purpose.id)).toContain(id);
+    }
+  });
+
+  it('制作器的提示词里带着写入一节', () => {
+    expect(CUSTOM_APP_DEV_GUIDE_RULES).toContain(section);
+  });
+});
+
+describe('HTML 卡片的规矩和真的消毒器一致', () => {
+  const imageUrls = CUSTOM_APP_WRITE_EXAMPLE.manifest.imageUrls ?? [];
+  const sanitize = (html: string) => sanitizeAppHtml(html, imageUrls);
+  const keepsStyle = (css: string) => sanitize(`<style>${css}</style>`).html.includes('<style>');
+
+  it('文档里的卡片示例经消毒后一字不变，用到的图片地址都登记了', () => {
+    expect(doc).toContain(CUSTOM_APP_SAMPLE_CARD);
+    const result = sanitize(CUSTOM_APP_SAMPLE_CARD);
+    expect(result.html).toBe(CUSTOM_APP_SAMPLE_CARD);
+    expect(result.removed).toBe(0);
+    expect(result.imageUrls).toEqual(imageUrls);
+    expect(CUSTOM_APP_SAMPLE_CARD).toContain('content: "\\201C"');
+  });
+
+  it('列出的会整段丢掉的写法真的被丢，style 属性里也一样', () => {
+    for (const { css, show } of CARD_CSS_REJECTED) {
+      expect(doc).toContain(show ?? css);
+      expect(keepsStyle(css), css).toBe(false);
+      if (!css.startsWith('@')) {
+        const declarations = css.slice(css.indexOf('{') + 1, css.lastIndexOf('}'));
+        expect(sanitize(`<p style='${declarations}'>x</p>`).html, css).toBe('<p>x</p>');
+      }
+    }
+  });
+
+  it('列出的函数和 @ 规则都能用，列出的名单外函数都被拒', () => {
+    for (const fn of CARD_CSS_FUNCTIONS.split(' ')) expect(keepsStyle(`.a { --x: ${fn}(1); }`), fn).toBe(true);
+    for (const rule of CARD_CSS_AT_RULES) expect(keepsStyle(`@${rule} a { .b { color: red; } }`), rule).toBe(true);
+    for (const fn of CARD_CSS_REJECTED_FUNCTIONS) expect(keepsStyle(`.a { --x: ${fn}(1); }`), fn).toBe(false);
+    expect(keepsStyle('@font-face { font-family: x; src: url(data:font/woff2;base64,AAAA); }')).toBe(false);
+  });
+
+  it('列出的标签连内容一起去掉；名单外的其他标签只拆外壳；链接去掉地址；没登记的图片整个去掉', () => {
+    for (const tag of CARD_DROPPED_TAGS) {
+      const { html } = sanitize(`<p>前<${tag}>秘密</${tag}>后</p>`);
+      expect(html, tag).not.toContain(`<${tag}`);
+      // embed 是单标签，后面的字不算它的内容
+      if (tag !== 'embed') expect(html, tag).not.toContain('秘密');
+    }
+    expect(sanitize('<form><b>留下</b></form><font color="red">也留下</font>').html).toBe('<b>留下</b>也留下');
+    expect(sanitize('<a href="https://example.com/" onclick="x()">链接</a>').html).toBe('<a>链接</a>');
+    expect(sanitize('<img src="https://example.com/other.png"><img src="data:image/svg+xml,AAAA">').html).toBe('');
   });
 });
 

@@ -1,4 +1,5 @@
 import { Message } from '../types';
+import { isModelReply } from './customApps/chatMessage';
 
 /**
  * 字幕对齐模式（外语语音）下，中文字幕和 <语音> 块会被 chunkText 拆成同一回合里的
@@ -19,12 +20,13 @@ import { Message } from '../types';
  *  - 中外文字符量比例合理（4 个字的「等我一下」配 300 字符的英文独白一眼假）
  *
  * 其余约束：
- *  - 只收 msg 所在的连续 assistant 批次（前后扩展，遇到非 assistant 停）
+ *  - 只收 msg 所在的连续 assistant 批次（前后扩展，遇到非 assistant 停）。自定义 App 以角色名义
+ *    写进来的消息不是模型这一轮说的话，同样当作批次边界（isModelReply）
  *  - 批次里除 msg 外还有别的语音消息 → 字幕归属含糊，返回 ''
  *  - 只收 type==='text' 且不含语音标签的气泡；emoji / 卡片等跳过
  *  - 双语气泡只取 %%BILINGUAL%% 之前的「选」语言半边（那才是字幕面）
  */
-type MsgLike = Pick<Message, 'id' | 'role' | 'type' | 'content'>;
+type MsgLike = Pick<Message, 'id' | 'role' | 'type' | 'content' | 'metadata'>;
 
 /** 收集同批次兄弟气泡文本 + 语音标签内文（不做对齐校验）。ambiguous=同批有第二条语音。 */
 function collectParts(messages: MsgLike[], msgId: number): { parts: string[]; inner: string; ambiguous: boolean } {
@@ -41,8 +43,8 @@ function collectParts(messages: MsgLike[], msgId: number): { parts: string[]; in
 
     let start = idx;
     let end = idx;
-    while (start > 0 && messages[start - 1].role === 'assistant') start--;
-    while (end < messages.length - 1 && messages[end + 1].role === 'assistant') end++;
+    while (start > 0 && isModelReply(messages[start - 1])) start--;
+    while (end < messages.length - 1 && isModelReply(messages[end + 1])) end++;
 
     const VOICE_OPEN_RE = /<[语語]音[^>]*>/;
     const parts: string[] = [];

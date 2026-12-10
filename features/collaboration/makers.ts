@@ -19,7 +19,7 @@ import { validateManifest } from '../../utils/customApps/manifest';
 import { validateCustomAppCode } from '../../utils/customApps/package';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import { packageHas } from '../../utils/iosPackage';
-import { CUSTOM_APP_PERMISSION_TEXT, CUSTOM_APP_TRIGGER_TEXT } from '../../components/customApps/CustomAppPermissions';
+import { CUSTOM_APP_PERMISSION_TEXT, CUSTOM_APP_TRIGGER_TEXT, customAppWriteTargetText } from '../../components/customApps/CustomAppPermissions';
 import type {
   CollaborationAttachment,
   CollaborationInstallableArtifact,
@@ -130,7 +130,7 @@ const CUSTOM_APP_SOURCE_DIVIDER = '--- app.js ---';
 const CUSTOM_APP_SOURCE_LINE = /^--- app\.js ---[ \t\r]*$/m;
 
 const CUSTOM_APP_DELIVERY = `### 当前制作任务（最高优先级）
-用户选择了「custom-app」制作。先在自然回复里简短说明这个 App 做什么、申请了哪些权限以及为什么需要；定稿时必须再输出一个可安装作品块：
+用户选择了「custom-app」制作。先在自然回复里简短说明这个 App 做什么、申请了哪些权限以及为什么需要，登记了写入入口的再说明会写到哪里；定稿时必须再输出一个可安装作品块：
 
 \`\`\`sully-artifact
 kind: custom-app
@@ -537,7 +537,7 @@ export const buildInstallablePreviewDocument = (artifact: CollaborationInstallab
     if (pkg) {
       const { manifest } = pkg;
       const tag = (text: string) => ` <span style="font-size:10px;padding:2px 6px;border-radius:999px;background:#eef1f7;color:#5b6478">${text}</span>`;
-      const permissions = manifest.permissions.map(permission => `<li>${escapeHtml(CUSTOM_APP_PERMISSION_TEXT[permission])}${manifest.requiredPermissions?.includes(permission) ? tag('必需') : ''}${permission === 'model' ? `<ul>${manifest.modelPurposes.map(purpose => `<li>${escapeHtml(purpose.label)}${tag(CUSTOM_APP_TRIGGER_TEXT[purpose.trigger])}</li>`).join('')}</ul>` : ''}</li>`).join('');
+      const permissions = manifest.permissions.map(permission => `<li>${escapeHtml(CUSTOM_APP_PERMISSION_TEXT[permission])}${manifest.requiredPermissions?.includes(permission) ? tag('必需') : ''}${permission === 'model' ? `<ul>${manifest.modelPurposes.map(purpose => `<li>${escapeHtml(purpose.label)}${tag(CUSTOM_APP_TRIGGER_TEXT[purpose.trigger])}</li>`).join('')}</ul>` : ''}${permission === 'write' ? `<ul>${(manifest.writePurposes ?? []).map(purpose => `<li>${escapeHtml(purpose.label)}${tag(CUSTOM_APP_TRIGGER_TEXT[purpose.trigger])}<br><span style="color:#8791a5">${escapeHtml(customAppWriteTargetText(purpose))}</span></li>`).join('')}</ul>` : ''}${permission === 'write' && manifest.imageUrls?.length ? `<p style="margin:4px 0 0;color:#8791a5">卡片里的外部图片</p><ul>${manifest.imageUrls.map(url => `<li style="word-break:break-all;font:11px/1.5 ui-monospace,Menlo,monospace;color:#8791a5">${escapeHtml(url)}</li>`).join('')}</ul>` : ''}</li>`).join('');
       return `${common}<main class="phone" style="padding:46px 22px"><h1 style="margin:0;font-size:24px">${escapeHtml(manifest.name)}</h1><p style="margin:6px 0 0;font-size:12px;color:#8791a5">${escapeHtml(manifest.author)} · v${escapeHtml(manifest.version)}</p>${manifest.description ? `<p style="white-space:pre-wrap;font-size:13px;line-height:1.65">${escapeHtml(manifest.description)}</p>` : ''}<section style="margin-top:18px;background:white;padding:14px 18px;border-radius:18px;font-size:13px;line-height:1.7"><b style="font-size:12px;color:#758096">它会用到</b>${permissions ? `<ul style="margin:6px 0 0;padding-left:18px">${permissions}</ul>` : '<p style="margin:6px 0 0">只使用它自己的存储</p>'}</section><pre style="margin-top:18px;white-space:pre-wrap;word-break:break-all;font:12px/1.6 ui-monospace,Menlo,monospace;background:white;padding:16px;border-radius:18px">${escapeHtml(pkg.code)}</pre></main></body></html>`;
     }
   }

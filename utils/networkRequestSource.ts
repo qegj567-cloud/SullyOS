@@ -1076,6 +1076,18 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
+    // 自定义 App 举报转发点（utils/customApps/report.ts，worker/app-report）
+    if (hostLower === 'report.yukine.cc') {
+        return {
+            source: '应用管理 · 自定义 App 举报',
+            category: 'other',
+            via: 'direct',
+            operation: `${method} ${pathname}`,
+            configSource: `举报转发点 (${parsed.host})`,
+            impactHint: '仅影响举报能否发出；发不出去时举报面板会给出可复制的文字和联系邮箱，不影响 App 本身和存档。',
+        };
+    }
+
     // 11. 云备份直连（WebDAV 原生/直连、GitHub API 直连）
     if (endpoints.webdavUrl && matchesEndpointPrefix(hrefLower, originLower, endpoints.webdavUrl)) {
         return {

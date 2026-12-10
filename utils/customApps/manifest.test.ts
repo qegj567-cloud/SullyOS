@@ -114,3 +114,71 @@ describe('validateManifest', () => {
     expect(validateManifest({ ...validRaw(), modelPurposes: purposes.slice(0, 10) }).ok).toBe(true);
   });
 });
+
+describe('写入入口和图片地址', () => {
+  const writeRaw = (extra: Record<string, unknown> = {}) => ({
+    ...validRaw(),
+    permissions: ['characters', 'model', 'write'],
+    writePurposes: [
+      { id: 'send', label: '发一句', target: 'chat.text', as: 'user', trigger: 'user' },
+      { id: 'save', label: '存进记忆', target: 'memory.daily', trigger: 'auto' },
+    ],
+    ...extra,
+  });
+
+  it('合规的入口原样通过；没登记入口的包不多出这两个字段', () => {
+    const result = validateManifest(writeRaw({ imageUrls: undefined }));
+    expect(result.ok && result.manifest.writePurposes).toEqual(writeRaw().writePurposes);
+    const plain = validateManifest(validRaw());
+    expect(plain.ok && ('writePurposes' in plain.manifest || 'imageUrls' in plain.manifest)).toBe(false);
+  });
+
+  it('write 权限和入口成对出现；write 不能标成必需', () => {
+    expect(errorOf(writeRaw({ writePurposes: [] }))).toContain('至少一个入口');
+    expect(errorOf({ ...writeRaw(), permissions: ['characters', 'model'] })).toContain('没有申请写入');
+    expect(errorOf(writeRaw({ requiredPermissions: ['write'] }))).toContain('不能标成必需');
+  });
+
+  it('target 只能是八个固定值；私聊必须写 as，别的目标不能写', () => {
+    const one = (purpose: Record<string, unknown>) => writeRaw({ writePurposes: [{ id: 'a', label: '入口', trigger: 'user', ...purpose }] });
+    for (const target of ['chat.text', 'chat.html']) {
+      expect(errorOf(one({ target }))).toContain('as');
+      expect(errorOf(one({ target, as: 'assistant' }))).toContain('as');
+      expect(validateManifest(one({ target, as: 'character' })).ok).toBe(true);
+    }
+    for (const target of ['worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
+      expect(validateManifest(one({ target })).ok).toBe(true);
+      expect(errorOf(one({ target, as: 'user' }))).toContain('不能写 as');
+    }
+    expect(errorOf(one({ target: 'memory.palace' }))).toContain('target');
+    expect(errorOf(one({ target: 'chat.text', as: 'user', trigger: 'always' }))).toContain('trigger');
+  });
+
+  it('id、label 的规矩同调模型的用途，最多 10 个入口', () => {
+    const purposes = Array.from({ length: 11 }, (_, i) => ({ id: `w${i}`, label: `入口${i}`, target: 'memory.daily', trigger: 'auto' }));
+    expect(errorOf(writeRaw({ writePurposes: purposes }))).toContain('最多登记 10 个');
+    expect(validateManifest(writeRaw({ writePurposes: purposes.slice(0, 10) })).ok).toBe(true);
+    expect(errorOf(writeRaw({ writePurposes: [purposes[0], purposes[0]] }))).toContain('重复');
+    expect(errorOf(writeRaw({ writePurposes: [{ ...purposes[0], id: 'Bad_ID' }] }))).toContain('id');
+    expect(errorOf(writeRaw({ writePurposes: [{ ...purposes[0], label: '第一行\n第二行' }] }))).toContain('换行');
+  });
+
+  it('图片地址只收 https 完整地址，去重，最多 16 条、每条最长 300 字符，只有登记了 chat.html 入口的包能带', () => {
+    const html = (imageUrls: unknown) => writeRaw({ writePurposes: [{ id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user' }], imageUrls });
+    const url = 'https://example.com/bg.png';
+    const ok = validateManifest(html([url, url, 'https://example.com/a.png']));
+    expect(ok.ok && ok.manifest.imageUrls).toEqual([url, 'https://example.com/a.png']);
+    expect(errorOf(writeRaw({ imageUrls: [url] }))).toContain('chat.html');
+    for (const bad of ['http://example.com/a.png', '//example.com/a.png', 'https://exa mple.com', `https://example.com/${String.fromCodePoint(0x202e)}`, 'https://example.com/\n', 42]) {
+      expect(errorOf(html([bad]))).toContain('imageUrls');
+    }
+    const long = `https://example.com/${'a'.repeat(300 - 20)}`;
+    expect(long.length).toBe(300);
+    expect(validateManifest(html([long])).ok).toBe(true);
+    expect(errorOf(html([`${long}a`]))).toContain('300');
+    const many = Array.from({ length: 17 }, (_, i) => `https://example.com/${i}.png`);
+    expect(validateManifest(html(many.slice(0, 16))).ok).toBe(true);
+    expect(errorOf(html(many))).toContain('16');
+    expect(errorOf(html('https://example.com'))).toContain('列表');
+  });
+});

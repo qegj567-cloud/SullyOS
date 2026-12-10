@@ -23,6 +23,7 @@ import { DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
 import ImpressionPanel from '../components/character/ImpressionPanel';
 import RoomPlatePanel from '../components/character/RoomPlatePanel';
 import MemoryArchivist from '../components/character/MemoryArchivist';
+import { isReplacedByForceArchive } from '../utils/memoryArchiveIndex';
 import MonthlyRecallSetting, { MemoryEyeHelpButton } from '../components/character/MonthlyRecallSetting';
 import { resolveLinkedArchives, useLinkedArchives } from '../utils/memoryPalace/linkedArchive';
 import { updateStoredMemoryNode } from '../utils/memoryPalace/vectorStore';
@@ -689,7 +690,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
           // upsert：同日期的 mood='archive' 替换；'palace' 自动归档不碰
           const existing = formData.memories || [];
-          const kept = existing.filter(m => !(m.date === dateStr && (m.mood === 'archive' || !m.mood)));
+          const kept = existing.filter(m => !isReplacedByForceArchive(m, dateStr));
           const newFrag: MemoryFragment = {
               id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               date: dateStr,
@@ -702,7 +703,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           } else {
               // 用户切角色了 —— 直接写回目标角色
               const currentMems = characters.find(c => c.id === targetId)?.memories || [];
-              const curKept = currentMems.filter(m => !(m.date === dateStr && (m.mood === 'archive' || !m.mood)));
+              const curKept = currentMems.filter(m => !isReplacedByForceArchive(m, dateStr));
               updateCharacter(targetId, { memories: [...curKept, newFrag] });
           }
           addToast(`${dateStr} 已强制重新总结`, 'success');

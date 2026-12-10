@@ -90,7 +90,7 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
             method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
             body: JSON.stringify({model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens, stream: api.stream ?? false,
                 ...(api.stream ? {stream_options: {include_usage: true}} : {})}),
-        }, 0, 0, {appName: '哔哔', charId, charName: char.name, purpose: commentPostId?'刷新评论':'刷新动态'});
+        }, 0, 0, {appName: '哔哔', charId, charName: char.name, purpose: commentPostId?'刷新评论':'刷新动态', ...(task.callSource ? {initiatedBy: task.callSource} : {})});
         const result = readDedicatedFriendFeedResponse(data);
         if (result === undefined) throw Error('动态生成格式不完整，请重试');
         const action = result === null ? {requestId: task.id, kind: 'none'} : result;

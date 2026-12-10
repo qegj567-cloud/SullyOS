@@ -831,21 +831,27 @@ describe('自定义 App 在多用户备份里原样进出', () => {
         record('notes', { when: { __spaceDate: 'not-a-date' }, file: { __spaceBinary: 'shared/x.bin' }, img: 'data:image/png;base64,AAAA', raw: '[1, 2]', ref: 'blobref:pool_none' }),
         record('[1, 2]', ['blobref:pool_none']),
     ];
-    const seed = async () => commitSpaceRows(await openSpaceDB('default'), { custom_apps: [app], custom_app_data: rows }, true);
+    // 写入记录里的内容原文是 App 给的，和数据一样可能长得像备份标记或内嵌图片。
+    const writes = [
+        { id: 'w1', appId: app.id, appName: '便签', purposeId: 'say', purposeLabel: '替你说一句', target: 'chat.text', trigger: 'user', asked: true, createdAt: 4, content: 'data:image/png;base64,AAAA', characterId: 'c1', effects: [{ kind: 'message', id: '1' }] },
+        { id: 'w2', appId: app.id, appName: '便签', purposeId: 'say', purposeLabel: '替你说一句', target: 'chat.text', trigger: 'auto', asked: false, createdAt: 5, content: '{"__spaceDate":"not-a-date"}', effects: [], undoneAt: 6 },
+    ];
+    const seed = async () => commitSpaceRows(await openSpaceDB('default'), { custom_apps: [app], custom_app_data: rows, custom_app_writes: writes }, true);
     const restored = async (spaceId = 'default') => {
         const db = await openSpaceDB(spaceId);
-        return { apps: await readSpaceStore(db, 'custom_apps'), data: await readSpaceStore(db, 'custom_app_data') };
+        return { apps: await readSpaceStore(db, 'custom_apps'), data: await readSpaceStore(db, 'custom_app_data'), writes: await readSpaceStore(db, 'custom_app_writes') };
     };
     const sortRows = (list: any[]) => [...list].sort((a, b) => a.key.localeCompare(b.key));
 
     it.each(['full', 'text_only'] as const)('%s 导出再恢复，只有文字包清空图标', async mode => {
         await seed();
         const zip = await openBackupZip(await exportUserSpaces(mode, 'current'));
-        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [], custom_app_writes: [] }, true);
         try { await importUserSpaces(zip); } finally { await zip.close(); }
-        const { apps, data } = await restored();
+        const { apps, data, writes: restoredWrites } = await restored();
         expect(apps).toEqual([{ ...app, icon: mode === 'text_only' ? '' : icon }]);
         expect(sortRows(data)).toEqual(sortRows(rows));
+        expect(restoredWrites).toEqual(writes);
     });
 
     it('媒体包只补已装 App 的图标：文字包之后恢复，代码和更新过的数据不动，没装的 App 不建出来', async () => {
@@ -891,15 +897,81 @@ describe('自定义 App 在多用户备份里原样进出', () => {
 
     it.each([false, true])('恢复时清洗包里的行（迁入为独立用户：%s）：长期授权清掉、上限夹回、来源记成文件，manifest 不合法的连同数据不入库', async asNewUsers => {
         const broken = { ...app, id: 'demo.broken', manifest: { ...app.manifest, id: 'demo.broken', api: 999 } };
-        const malicious = { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 1e9, userPerMinute: 1 } };
-        await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [malicious, broken], custom_app_data: [...rows, { ...rows[0], appId: broken.id }] }, true);
+        const malicious = { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true, writeNoAsk: ['say|c1'] }, modelLimits: { autoPerDay: 1e9, userPerMinute: 1 } };
+        await commitSpaceRows(await openSpaceDB('default'), {
+            custom_apps: [malicious, broken],
+            custom_app_data: [...rows, { ...rows[0], appId: broken.id }],
+            custom_app_writes: [...writes, { ...writes[0], id: 'w-broken', appId: broken.id }],
+        }, true);
         const zip = await openBackupZip(await exportUserSpaces('full', 'current'));
         try {
-            await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [] }, true);
+            await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [], custom_app_writes: [] }, true);
             const [space] = await importUserSpaces(zip, false, { asNewUsers });
-            const { apps, data } = await restored(space.id);
+            const { apps, data, writes: restoredWrites } = await restored(space.id);
             expect(apps).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200, userPerMinute: 5 } }]);
             expect(sortRows(data)).toEqual(sortRows(rows));
+            expect(restoredWrites).toEqual(writes);
+        } finally { await zip.close(); }
+    });
+
+    it('迁入为独立用户：写入记录里的角色和数据编号跟着换，每条都指向迁过来的数据；普通恢复原样不动', async () => {
+        const origin = { appId: app.id, purposeId: 'p', writeId: 'w-all' };
+        const memory = { id: 'mem-app-0001', date: '2026-01-01', summary: '一起散步', mood: 'custom_app', initiatedBy: origin };
+        const feed = { posts: [{ id: 'post-0001', circleId: 'public', authorId: 'user', text: '动态', createdAt: 1, initiatedBy: origin,
+            comments: [{ id: 'cmt-0001', authorId: 'c1', authorName: '甲', text: '评论', createdAt: 2 }] }] };
+        const effects = [
+            { kind: 'message', id: '123' },
+            { kind: 'memory', id: JSON.stringify(['c1', memory.id]) },
+            { kind: 'worldbook', id: 'wb-app-0001' },
+            { kind: 'bank_transaction', id: 'tx-app-0001' },
+            { kind: 'life_record', id: 'life-app-0001' },
+            { kind: 'anniversary', id: 'anni-0001' },
+            { kind: 'friend_post', id: 'post-0001' },
+            { kind: 'friend_comment', id: JSON.stringify(['post-0001', 'cmt-0001']) },
+        ];
+        const all = { id: 'w-all', appId: app.id, appName: '便签', purposeId: 'p', purposeLabel: '写', target: 'memory.daily', trigger: 'user', asked: true, createdAt: 4, content: '正文', characterId: 'c1', effects };
+        const unknown = { ...all, id: 'w-unknown', effects: [{ kind: 'palace_node', id: 'x' }] };
+        await commitSpaceRows(await openSpaceDB('default'), {
+            characters: [{ id: 'c1', name: '甲', memories: [memory] }],
+            messages: [{ id: 123, charId: 'c1', role: 'user', type: 'text', content: '你好', timestamp: 1, metadata: { source: 'custom_app', initiatedBy: origin } }],
+            worldbooks: [{ id: 'wb-app-0001', title: '条目', content: '正文', category: '书', initiatedBy: origin }],
+            bank_transactions: [{ id: 'tx-app-0001', type: 'expense', amount: 1, category: 'general', note: '咖啡', timestamp: 1, dateStr: '2026-01-01', initiatedBy: origin }],
+            life_records: [{ id: 'life-app-0001', module: 'diet', kind: 'meal', date: '2026-01-01', timestamp: 1, payload: { text: '面' }, initiatedBy: origin }],
+            anniversaries: [{ id: 'anni-0001', title: '见面', date: '2026-01-01', kind: 'once', charId: 'c1', initiatedBy: origin }],
+            assets: [{ id: 'friend_feed_v1', data: JSON.stringify(feed) }],
+            custom_apps: [app], custom_app_writes: [all, unknown],
+        }, true);
+        const zip = await openBackupZip(await exportUserSpaces('full', 'current'));
+        try {
+            const [space] = await importUserSpaces(zip, false, { asNewUsers: true });
+            const db = await openSpaceDB(space.id);
+            const [char] = await readSpaceStore(db, 'characters');
+            expect(char.id).not.toBe('c1');
+            const writes = await readSpaceStore(db, 'custom_app_writes');
+            const migrated = writes.find(row => row.id === 'w-all');
+            expect(migrated.characterId).toBe(char.id);
+            expect(migrated.cannotUndo).toBeUndefined();
+            const id = (kind: string) => migrated.effects.find((effect: { kind: string }) => effect.kind === kind).id;
+            // 每条 effect 都对得上迁过来的那份数据
+            expect((await readSpaceStore(db, 'messages')).find(row => String(row.id) === id('message'))?.charId).toBe(char.id);
+            const [memoryChar, memoryId] = JSON.parse(id('memory'));
+            expect(memoryChar).toBe(char.id);
+            expect(char.memories.map((item: { id: string }) => item.id)).toContain(memoryId);
+            expect((await readSpaceStore(db, 'worldbooks')).map(row => row.id)).toContain(id('worldbook'));
+            expect((await readSpaceStore(db, 'bank_transactions')).map(row => row.id)).toContain(id('bank_transaction'));
+            expect((await readSpaceStore(db, 'life_records')).map(row => row.id)).toContain(id('life_record'));
+            expect((await readSpaceStore(db, 'anniversaries')).map(row => row.id)).toContain(id('anniversary'));
+            const migratedFeed = JSON.parse((await readSpaceStore(db, 'assets')).find(row => row.id === 'friend_feed_v1').data);
+            expect(migratedFeed.posts.map((post: { id: string }) => post.id)).toContain(id('friend_post'));
+            const [postId, commentId] = JSON.parse(id('friend_comment'));
+            expect(migratedFeed.posts.find((post: { id: string }) => post.id === postId).comments.map((comment: { id: string }) => comment.id)).toContain(commentId);
+            // 换不了编号的那笔：留着可以看，记成不能撤销
+            expect(writes.find(row => row.id === 'w-unknown')).toEqual({ ...unknown, characterId: char.id, cannotUndo: true });
+
+            // 普通恢复不换编号，写入记录原样回来
+            await commitSpaceRows(await openSpaceDB('default'), { custom_app_writes: [] }, true);
+            await importUserSpaces(zip);
+            expect(await readSpaceStore(await openSpaceDB('default'), 'custom_app_writes')).toEqual([all, unknown]);
         } finally { await zip.close(); }
     });
 

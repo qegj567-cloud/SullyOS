@@ -1,4 +1,5 @@
 import HtmlCard from './HtmlCard';
+import { customAppCardImageUrls } from '../../utils/htmlCardDocument';
 import { renderContent } from './renderChatText';
 import type { Message } from '../../types';
 import React, { useEffect, useRef, useState } from 'react';
@@ -16,7 +17,7 @@ export interface TurnRevisionControls {
 function BubbleContent({ row }: { row: DraftBubble }) {
     const url = useBlobRefUrl(row.type === 'emoji' ? row.content : undefined);
     if (row.type === 'emoji') return <img src={url || undefined} alt={row.metadata?.stickerName || '表情包'} className="h-16 w-16 object-contain" />;
-    if (row.type === 'html_card' && row.metadata?.htmlSource) return <HtmlCard html={row.metadata.htmlSource}/>;
+    if (row.type === 'html_card' && row.metadata?.htmlSource) return <HtmlCard html={row.metadata.htmlSource} cspImageUrls={customAppCardImageUrls(row.metadata)}/>;
     const displayText = row.metadata?.sarModuleSurface?.surface || row.content;
     const [original, translation] = displayText.split(/\s*%%BILINGUAL%%\s*/);
     return <div className="whitespace-pre-wrap break-words rounded-xl bg-white/10 px-3 py-2">

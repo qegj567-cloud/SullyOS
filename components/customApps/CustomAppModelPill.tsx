@@ -2,9 +2,12 @@
 // 挂在 PhoneShell，是 App 容器的兄弟节点，隔离框够不着。不挡操作：外层不接点击、不加遮罩，不算弹窗。
 // 名字和用途来自不可信的包：各自截断、放进和按钮区分得开的格子里，长用途不能把按钮挤走或冒充界面文字。
 // 胶囊上故意没有「不再询问」：长期授权只能在应用管理里打开，手滑点不出来。
+// 写入确认「让 AI 判断」期间的那颗小胶囊也画在这里：两颗同时在时上下叠着，调模型的在上（它有 60 秒的时限）。
+// 拒绝一次写入后的「已拒绝 · 举报」也在这里，几秒后自己消失；举报面板由运行页打开，不在确认框里多加一步。
+// 全局的「查看报错」胶囊（StatusBar）也在这一处，它亮着时这里整组往下让一格（--sully-error-pill-space，由 StatusBar 设）。
 import React from 'react';
 import { useOS } from '../../context/OSContext';
-import { answerCustomAppPrompt, useCustomAppPrompts, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
+import { answerCustomAppPrompt, expandCustomAppWriteJudge, openCustomAppWriteReport, useCustomAppPrompts, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
 import CustomAppIcon from './CustomAppIcon';
 
 type ModelPrompt = PendingCustomAppPrompt & { prompt: { kind: 'model' } };
@@ -13,37 +16,62 @@ const button = 'flex-1 rounded-xl px-2 py-2 text-xs font-bold leading-tight acti
 
 const CustomAppModelPill: React.FC = () => {
   const { characters } = useOS();
-  const { prompts } = useCustomAppPrompts();
+  const { prompts, rejectedWrite } = useCustomAppPrompts();
   const current = prompts.find((item): item is ModelPrompt => item.prompt.kind === 'model');
-  if (!current) return null;
+  // 同一时间最多一个判断在跑
+  const judging = prompts.find((item) => item.judge?.state === 'running');
+  if (!current && !judging && !rejectedWrite) return null;
 
+  return (
+    <div className="absolute left-0 w-full flex flex-col items-center gap-2 px-4 z-[66] pointer-events-none"
+      style={{ top: 'calc(max(1.75rem, calc(var(--chrome-top, 1.5rem) + 0.25rem)) + var(--sully-error-pill-space, 0px))' }}>
+      {current && <ModelConfirm current={current} characters={characters} />}
+      {judging && (
+        <button onClick={() => expandCustomAppWriteJudge(judging)} aria-label={`「${judging.app.name}」AI 判断中，点按展开`}
+          className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] border border-slate-100 active:scale-95 transition-transform animate-fade-in">
+          <CustomAppIcon name={judging.app.name} icon={judging.app.icon} className="w-5 h-5 rounded-md text-[10px]" />
+          <span className="min-w-0 truncate text-xs font-semibold text-slate-800">{judging.app.name}</span>
+          <span className="w-3 h-3 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+          <span className="shrink-0 text-xs text-slate-500">AI 判断中</span>
+        </button>
+      )}
+      {rejectedWrite && (
+        <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.25)] border border-slate-100 animate-fade-in">
+          <CustomAppIcon name={rejectedWrite.app.name} icon={rejectedWrite.app.icon} className="w-5 h-5 rounded-md text-[10px]" />
+          <span className="min-w-0 truncate text-xs font-semibold text-slate-800">{rejectedWrite.app.name}</span>
+          <span className="shrink-0 text-xs text-slate-500">已拒绝 ·</span>
+          <button onClick={() => openCustomAppWriteReport(rejectedWrite)} className="shrink-0 text-xs font-bold text-primary active:opacity-60">举报</button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ModelConfirm: React.FC<{ current: ModelPrompt; characters: { id: string; name: string }[] }> = ({ current, characters }) => {
   const { app, prompt } = current;
   const characterName = prompt.characterId ? characters.find((item) => item.id === prompt.characterId)?.name : undefined;
   const answer = (value: 'once' | 'session' | 'deny') => answerCustomAppPrompt(current, value);
 
   return (
-    <div className="absolute left-0 w-full flex justify-center px-4 z-[66] pointer-events-none"
-      style={{ top: 'max(1.75rem, calc(var(--chrome-top, 1.5rem) + 0.25rem))' }}>
-      <div role="alertdialog" aria-label={`「${app.name}」要调用模型`}
-        className="pointer-events-auto w-full max-w-sm rounded-2xl bg-white p-3 shadow-[0_8px_30px_rgba(0,0,0,0.25)] border border-slate-100 animate-fade-in">
-        <div className="flex items-center gap-2">
-          <CustomAppIcon name={app.name} icon={app.icon} className="w-6 h-6 rounded-md text-xs" />
-          <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
-          <span className="shrink-0 text-xs text-slate-500">要调用模型</span>
-        </div>
-        <p className="mt-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700 break-words line-clamp-3">{prompt.purpose.label}</p>
-        {characterName && (
-          <p className="mt-1.5 flex min-w-0 text-xs text-slate-500">
-            <span className="shrink-0">以</span>
-            <span className="min-w-0 truncate">「{characterName}</span>
-            <span className="shrink-0">」的身份</span>
-          </p>
-        )}
-        <div className="mt-2.5 flex gap-2">
-          <button onClick={() => answer('deny')} className={`${button} bg-slate-100 text-slate-600`}>拒绝</button>
-          <button onClick={() => answer('session')} className={`${button} bg-slate-100 text-slate-600`}>这次打开期间都同意</button>
-          <button onClick={() => answer('once')} className={`${button} bg-primary text-white`}>同意这一次</button>
-        </div>
+    <div role="alertdialog" aria-label={`「${app.name}」要调用模型`}
+      className="pointer-events-auto w-full max-w-sm rounded-2xl bg-white p-3 shadow-[0_8px_30px_rgba(0,0,0,0.25)] border border-slate-100 animate-fade-in">
+      <div className="flex items-center gap-2">
+        <CustomAppIcon name={app.name} icon={app.icon} className="w-6 h-6 rounded-md text-xs" />
+        <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
+        <span className="shrink-0 text-xs text-slate-500">要调用模型</span>
+      </div>
+      <p className="mt-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700 break-words line-clamp-3">{prompt.purpose.label}</p>
+      {characterName && (
+        <p className="mt-1.5 flex min-w-0 text-xs text-slate-500">
+          <span className="shrink-0">以</span>
+          <span className="min-w-0 truncate">「{characterName}</span>
+          <span className="shrink-0">」的身份</span>
+        </p>
+      )}
+      <div className="mt-2.5 flex gap-2">
+        <button onClick={() => answer('deny')} className={`${button} bg-slate-100 text-slate-600`}>拒绝</button>
+        <button onClick={() => answer('session')} className={`${button} bg-slate-100 text-slate-600`}>这次打开期间都同意</button>
+        <button onClick={() => answer('once')} className={`${button} bg-primary text-white`}>同意这一次</button>
       </div>
     </div>
   );

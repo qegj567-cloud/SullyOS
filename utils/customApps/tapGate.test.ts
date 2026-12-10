@@ -44,3 +44,18 @@ describe('用户触发的认定', () => {
     expect(gate.take()).toBe(false);
   });
 });
+
+describe('写入名额用的点按总数', () => {
+  it('只数真实的点按，不过期，调模型用掉点按不影响它', () => {
+    const { gate, advance } = setup();
+    expect(gate.taps()).toBe(0);
+    gate.note(click);
+    gate.note({ ...click, isTrusted: false });
+    gate.note({ ...enter, repeat: true });
+    expect(gate.taps()).toBe(1);
+    expect(gate.take()).toBe(true);
+    advance(3_600_000);
+    gate.note(enter);
+    expect(gate.taps()).toBe(2);
+  });
+});

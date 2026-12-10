@@ -38,6 +38,7 @@ import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../ut
 import { beginChatSendProgress } from '../utils/chatSendProgress';
 import { prepareInboxBeforeChat } from '../utils/activeMsgRuntime';
 import { hasUnansweredUserTurn, withChatContinuation } from '../utils/chatContinuation';
+import { isModelReply } from '../utils/customApps/chatMessage';
 import { assertChatHasDialogue } from '../utils/chatRequestGuard';
 import { applyAssistantPostProcessing, type XhsCaches } from '../utils/applyAssistantPostProcessing';
 import {
@@ -2329,7 +2330,7 @@ export const useChatAI = ({
                 const handoverIds = new Set(newlyHandedOverIds);
                 if (streamThinkingShown) {
                     const thinkingHost = msgs.find(message =>
-                        message.id > previewBaselineMaxId && message.role === 'assistant'
+                        message.id > previewBaselineMaxId && isModelReply(message)
                     );
                     if (thinkingHost && !previewHandoverIds.has(thinkingHost.id)) handoverIds.add(thinkingHost.id);
                 }

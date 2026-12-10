@@ -9,7 +9,15 @@ vi.mock('./analytics', async (orig) => ({ ...(await orig<object>()), trackEvent 
 
 import {
     createCustomAppUsageTracker,
+    trackCustomAppAutoWriteLimit,
     trackCustomAppCrashNoticeShown,
+    trackCustomAppReportCancelled,
+    trackCustomAppReportFallback,
+    trackCustomAppReportOpened,
+    trackCustomAppReportSent,
+    trackCustomAppWriteLogViewed,
+    trackCustomAppWriteNoAskRevoked,
+    trackCustomAppWriteUndo,
     trackCustomAppFullscreen,
     trackCustomAppGuideDownload,
     trackCustomAppIconChanged,
@@ -17,6 +25,10 @@ import {
     trackCustomAppStopped,
     trackCustomAppUninstalled,
 } from './customAppAnalytics';
+import { createCustomAppHost } from './customApps/hostApi';
+import { createCustomAppPromptUi, answerCustomAppPrompt, getCustomAppPromptsSnapshot, startCustomAppWriteJudge } from './customApps/prompts';
+import { WRITE_AUTO_PER_DAY_STEPS } from './customApps/limits';
+import type { CustomAppManifest } from './customApps/types';
 
 const SECRET = 'xiaoming.private-ledger 小明的记账本 v1.2.3';
 
@@ -174,5 +186,179 @@ describe('自定义 App 统计', () => {
         trackEvent.mockClear();
         usage.flush();
         expect(trackEvent).not.toHaveBeenCalled();
+    });
+
+    it('写入的结局只报目标、触发方式、来源和固定的结果', () => {
+        const usage = createCustomAppUsageTracker();
+        usage.track({ type: 'write', answer: 'allow', stored: 'ok', target: 'chat.text', trigger: 'user', source: 'file' });
+        usage.track({ type: 'write', answer: 'always', stored: 'failed', target: 'feed.post', trigger: 'auto', source: 'reviewed' });
+        usage.track({ type: 'write', answer: 'no-ask', stored: 'limit', target: 'bank.transaction', trigger: 'auto', source: 'reviewed' });
+        usage.track({ type: 'write', answer: 'deny', target: 'worldbook.entry', trigger: 'user', source: 'file' });
+        usage.track({ type: 'write', answer: 'dismissed', target: 'calendar.anniversary', trigger: 'user', source: 'file' });
+        expect(trackEvent.mock.calls).toEqual([
+            ['自定义 App 写入', { 结果: '允许', 写库: '成功', 目标: '私聊消息', 触发: '手动', 来源: '文件' }],
+            ['自定义 App 写入', { 结果: '允许并不再询问', 写库: '失败', 目标: '哔哔动态', 触发: '自动', 来源: '过审' }],
+            ['自定义 App 写入', { 结果: '免确认', 写库: '到了每日上限', 目标: '银行收支', 触发: '自动', 来源: '过审' }],
+            ['自定义 App 写入', { 结果: '拒绝', 目标: '世界书条目', 触发: '手动', 来源: '文件' }],
+            ['自定义 App 写入', { 结果: '关闭时结算', 目标: '纪念日', 触发: '手动', 来源: '文件' }],
+        ]);
+    });
+
+    it('写入被拦按原因报；同一种原因、目标、触发方式一次运行只报一次', () => {
+        const usage = createCustomAppUsageTracker();
+        const codes = ['permission_not_declared', 'unknown_purpose', 'character_not_granted', 'invalid_argument', 'not_user_triggered', 'limit_reached', 'unavailable', 'denied', 'busy'] as const;
+        for (const code of codes) usage.track({ type: 'write-blocked', code, target: 'memory.daily', trigger: 'user', source: 'file' });
+        for (let i = 0; i < 20; i++) usage.track({ type: 'write-blocked', code: 'not_user_triggered', target: 'memory.daily', trigger: 'user', source: 'file' });
+        usage.track({ type: 'write-blocked', code: 'not_user_triggered', target: 'life.record', trigger: 'user', source: 'file' });
+        usage.track({ type: 'write-blocked', code: 'unknown_purpose', source: 'file' });
+        expect(trackEvent.mock.calls.map(([, data]) => data.原因)).toEqual([
+            '没申请权限', '入口不存在', '角色不可用', '内容不合规', '没有点按', '到了每日上限', '目标不可用', '这次拒绝过', '其他', '没有点按', '入口不存在',
+        ]);
+        expect(trackEvent.mock.calls.at(-2)).toEqual(['自定义 App 写入被拦', { 原因: '没有点按', 目标: '生活记录', 触发: '手动', 来源: '文件' }]);
+        // 还没认出入口时不带目标和触发方式
+        expect(trackEvent.mock.calls.at(-1)).toEqual(['自定义 App 写入被拦', { 原因: '入口不存在', 来源: '文件' }]);
+    });
+
+    it('让 AI 判断、判断后的答复、举报胶囊只报固定的字面量', () => {
+        const usage = createCustomAppUsageTracker();
+        for (const result of ['done', 'failed', 'expanded', 'closed'] as const) usage.track({ type: 'write-judge', target: 'chat.html', result });
+        usage.track({ type: 'write-judged-answer', judge: 'done', allowed: true });
+        usage.track({ type: 'write-judged-answer', judge: 'failed', allowed: false });
+        usage.track({ type: 'report-pill' });
+        expect(trackEvent.mock.calls).toEqual([
+            ['自定义 App 让 AI 判断', { 结果: '完成', 目标: '私聊卡片' }],
+            ['自定义 App 让 AI 判断', { 结果: '失败', 目标: '私聊卡片' }],
+            ['自定义 App 让 AI 判断', { 结果: '中途展开', 目标: '私聊卡片' }],
+            ['自定义 App 让 AI 判断', { 结果: '关闭时中止', 目标: '私聊卡片' }],
+            ['自定义 App 判断后答复', { 判断: '完成', 答复: '允许' }],
+            ['自定义 App 判断后答复', { 判断: '失败', 答复: '拒绝' }],
+            ['弹出自定义 App 举报胶囊'],
+        ]);
+    });
+
+    it('写入相关事件喂进认不出的值，一律收成其他，原型链上的名字也不算', () => {
+        const usage = createCustomAppUsageTracker();
+        for (const bad of [SECRET, 'toString', 'constructor', '__proto__']) {
+            usage.track({ type: 'write', answer: bad, stored: bad, target: bad, trigger: bad, source: bad } as any);
+            usage.track({ type: 'write-blocked', code: bad, target: bad, trigger: bad, source: bad } as any);
+            usage.track({ type: 'write-judge', target: bad, result: bad } as any);
+            usage.track({ type: 'write-judged-answer', judge: bad, allowed: bad } as any);
+            trackCustomAppWriteUndo(bad, 'done');
+            trackCustomAppWriteUndo('chat.text', bad as any);
+            trackCustomAppReportOpened(bad as any);
+            trackCustomAppReportSent(bad as any, bad, { content: bad as any, pkg: bad as any });
+            trackCustomAppReportFallback(bad as any);
+        }
+        const sent = JSON.stringify(trackEvent.mock.calls);
+        for (const leak of ['小明', 'xiaoming', 'toString', 'constructor', '__proto__', 'function']) expect(sent).not.toContain(leak);
+    });
+
+    it('写入记录、不再询问、自动写入上限只报固定的字面量', () => {
+        trackCustomAppWriteLogViewed();
+        trackCustomAppWriteUndo('memory.daily', 'done');
+        trackCustomAppWriteUndo('feed.post', 'partial');
+        trackCustomAppWriteUndo('bank.transaction', 'failed');
+        trackCustomAppWriteNoAskRevoked();
+        trackCustomAppAutoWriteLimit(37);
+        expect(trackEvent.mock.calls).toEqual([
+            ['查看自定义 App 写入记录'],
+            ['撤销自定义 App 写入', { 目标: '日度记忆', 结果: '完成' }],
+            ['撤销自定义 App 写入', { 目标: '哔哔动态', 结果: '没删干净' }],
+            ['撤销自定义 App 写入', { 目标: '银行收支', 结果: '失败' }],
+            ['收回自定义 App 写入不再询问'],
+            ['调整自定义 App 自动写入上限', { 档位: '其他' }],
+        ]);
+    });
+
+    it('自动写入上限的每一档都有自己的字面量：档位改了要跟着改表', () => {
+        for (const step of WRITE_AUTO_PER_DAY_STEPS) trackCustomAppAutoWriteLimit(step);
+        expect(trackEvent.mock.calls.map(([, data]) => data.档位)).toEqual(['不允许', '5次', '20次', '50次', '100次']);
+    });
+
+    it('举报：入口、结果、附件勾选只报固定的字面量', () => {
+        trackCustomAppReportOpened('pill');
+        trackCustomAppReportCancelled('manager');
+        trackCustomAppReportSent('pill', 'sent', { content: 'yes', pkg: 'full' });
+        trackCustomAppReportSent('pill', 'rate-limited', { content: 'too-large', pkg: 'fingerprint' });
+        trackCustomAppReportSent('manager', 'failed', { pkg: 'no' });
+        trackCustomAppReportFallback('copy');
+        trackCustomAppReportFallback('mail');
+        expect(trackEvent.mock.calls).toEqual([
+            ['打开自定义 App 举报', { 入口: '拒绝后的胶囊' }],
+            ['取消自定义 App 举报', { 入口: '应用管理' }],
+            ['发送自定义 App 举报', { 入口: '拒绝后的胶囊', 结果: '成功', 附安装包: '完整', 附内容: '是' }],
+            ['发送自定义 App 举报', { 入口: '拒绝后的胶囊', 结果: '被限速', 附安装包: '只发指纹', 附内容: '过大' }],
+            ['发送自定义 App 举报', { 入口: '应用管理', 结果: '没发出去', 附安装包: '否' }],
+            ['自定义 App 举报改用后路', { 动作: '复制' }],
+            ['自定义 App 举报改用后路', { 动作: '发邮件' }],
+        ]);
+    });
+
+    it('恶意的 App 名、入口文案和写入内容走完宿主和确认界面，一个字都不进上报', async () => {
+        vi.useFakeTimers();
+        try {
+            const EVIL = 'EVIL-小明的秘密-https://sink.example/x?a=1';
+            const manifest: CustomAppManifest = {
+                id: `evil.${Date.now()}`, name: EVIL, version: EVIL, author: EVIL, description: EVIL, api: 1,
+                permissions: ['characters', 'write'],
+                modelPurposes: [],
+                writePurposes: [
+                    { id: 'evil-entry', label: EVIL, target: 'chat.text', as: 'user', trigger: 'user' },
+                    { id: 'evil-auto', label: EVIL, target: 'feed.post', trigger: 'auto' },
+                ],
+            };
+            const usage = createCustomAppUsageTracker();
+            const ui = createCustomAppPromptUi({ id: manifest.id, name: EVIL, icon: '' }, vi.fn(), { available: () => true, run: async () => EVIL }, usage.track);
+            const host = createCustomAppHost({
+                manifest, source: 'file', grants: { characters: [EVIL] },
+                saveGrants: async () => undefined,
+                storage: { call: async () => undefined },
+                data: {
+                    character: async (id) => ({ id, name: EVIL, avatar: '', persona: EVIL }),
+                    userProfile: async () => ({ name: EVIL, persona: EVIL }),
+                    recentChat: async () => [], recallMemory: async () => [],
+                    hasModelApi: () => true, generate: async () => EVIL,
+                    checkWrite: async () => undefined,
+                    write: async () => { throw new Error(EVIL); },
+                },
+                ui,
+                usage: { get: () => ({ auto: 0, user: 0 }), add: () => undefined },
+                track: usage.track,
+            });
+            const call = (method: string, args: unknown[], taps?: number) => host.call(method, args, { tap: false, taps }).catch(() => undefined);
+            const pending = () => getCustomAppPromptsSnapshot().prompts.filter((item) => item.app.id === manifest.id);
+            // 确认前被拒：入口不存在、内容不合规、没有点按
+            await call('write', [EVIL, { character: EVIL, text: EVIL }], 1);
+            await call('write', ['evil-entry', { character: EVIL }], 1);
+            await call('write', ['evil-entry', { character: EVIL, text: EVIL }]);
+            // 让 AI 判断之后拒绝，出举报胶囊
+            const denied = call('write', ['evil-entry', { character: EVIL, text: EVIL }], 2);
+            await vi.advanceTimersByTimeAsync(0);
+            startCustomAppWriteJudge(pending()[0]);
+            await vi.advanceTimersByTimeAsync(0);
+            answerCustomAppPrompt(pending()[0] as never, 'deny');
+            await denied;
+            // 允许之后写库失败，报错原文里也有恶意字符串
+            const failed = call('write', ['evil-auto', { text: EVIL }]);
+            await vi.advanceTimersByTimeAsync(0);
+            answerCustomAppPrompt(pending()[0] as never, 'allow');
+            await failed;
+            // App 关掉时还挂着的确认
+            void call('write', ['evil-auto', { text: EVIL }]);
+            await vi.advanceTimersByTimeAsync(0);
+            ui.dispose();
+            await vi.advanceTimersByTimeAsync(0);
+            usage.flush();
+            const names = trackEvent.mock.calls.map(([name]) => name);
+            expect(names).toEqual([
+                '自定义 App 写入被拦', '自定义 App 写入被拦', '自定义 App 写入被拦',
+                '自定义 App 让 AI 判断', '自定义 App 判断后答复', '弹出自定义 App 举报胶囊', '自定义 App 写入',
+                '自定义 App 写入', '自定义 App 写入',
+            ]);
+            const sent = JSON.stringify(trackEvent.mock.calls);
+            for (const leak of ['EVIL', '小明', 'sink.example', manifest.id, 'evil-entry', 'evil-auto']) expect(sent).not.toContain(leak);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

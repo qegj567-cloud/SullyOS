@@ -106,6 +106,13 @@ const StatusBar: React.FC = () => {
   }, []);
 
   const hasError = !!latestAlertableId && latestAlertableId !== lastViewedId && !showLogModal;
+  // 「查看报错」和自定义 App 的顶部胶囊（CustomAppModelPill）画在同一处，亮着时让那边往下让一格，不叠在一起
+  useEffect(() => {
+    if (!hasError) return;
+    const root = document.documentElement;
+    root.style.setProperty('--sully-error-pill-space', '3rem');
+    return () => { root.style.removeProperty('--sully-error-pill-space'); };
+  }, [hasError]);
   const hasIndexedDbBackingStoreError = systemLogs.some(log => {
     const text = `${log.message} ${log.detail || ''}`.toLowerCase();
     return text.includes('backing store') || text.includes('indexeddb.open');

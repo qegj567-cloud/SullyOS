@@ -33,7 +33,7 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     vrNovels: 'vr_novels', vrAnnotations: 'vr_annotations', customCreatorParts: 'cc_custom_parts', vrScripts: 'vr_scripts',
     vrStagedPlays: 'vr_plays', vrPresets: 'vr_presets', vrLetters: 'vr_letters', vrSettings: 'vr_settings',
     worlds: 'worlds', worldEpisodes: 'world_episodes', pixelHomeAssets: 'pixel_home_assets', pixelHomeLayouts: 'pixel_home_layouts',
-    customApps: 'custom_apps', customAppData: 'custom_app_data',
+    customApps: 'custom_apps', customAppData: 'custom_app_data', customAppWrites: 'custom_app_writes',
     collaborationSessions: 'collab_sessions', collaborationMessages: 'collab_messages', collaborationCategories: 'collab_categories',
 };
 

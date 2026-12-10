@@ -1,6 +1,8 @@
 import { resolveCharTimeZone, socialReadingClock } from './timezone';
 import {FRIEND_POST_TEXT_LIMIT, FRIEND_COMMENT_TEXT_LIMIT} from './friendFeedLimits';
 import type {CharacterProfile, UserProfile} from '../types';
+import type {ApiCallMeta} from './apiCallLog';
+import type {CustomAppWriteEffect, CustomAppWriteOrigin} from './customApps/types';
 import {DB, openDB} from './db';
 import {createLocalId} from './localId.js';
 import {FRIEND_FEED_KEY, announceFriendFeedChanged, normalizePublicFriendFeed, friendPostsForCharacter, parseFriendFeed, readFriendFeed, type FriendFeedState} from './friendFeed';
@@ -90,7 +92,9 @@ export async function prepareFriendFeedEmotionTask(
     refreshKind?: FriendRefreshKind,
     commentPostId?: string,
     userDisclosure?:FriendUserDisclosure,
-): Promise<{id: string; prompt: string; npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos} | undefined> {
+): Promise<{id: string; prompt: string; npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos;
+    /** 只对着一条动态的请求（接话、刷新评论）才有：这条动态是自定义 App 发的，调用记录里标出是哪个 App 的哪个入口引出来的。 */
+    callSource?: ApiCallMeta['initiatedBy']} | undefined> {
     if (forceJobId && source !== 'immediate') return;
     if (!forceJobId && source === 'emotion' && random() >= FRIEND_FEED_BROWSE_PROBABILITY) return;
     // Only the selected character's readable candidates may be hydrated. No extra LLM request.
@@ -107,7 +111,8 @@ export async function prepareFriendFeedEmotionTask(
         await Promise.allSettled(candidates.filter(p=>p.source?.platform==='weibo' && (!p.weiboComments || now-p.weiboComments.fetchedAt>60000))
             .map(p=>syncWeiboComments(p.id)));
     }
-    return transact(charId, (feed, state, char, _tx, characters, user) => {
+    let origin: CustomAppWriteOrigin | undefined;
+    const task = await transact(charId, (feed, state, char, _tx, characters, user) => {
         if (!char) return;
         const userName = user?.name || '我';
         const circle = feed.circles.find(c => c.memberIds.includes(charId));
@@ -145,6 +150,7 @@ export async function prepareFriendFeedEmotionTask(
         const identityStamp=friendGraphStamp(feed);
         const identityEvidence=friendIdentityEvidence(feed,charId,characters,userName,candidates,source==='main'?userDisclosure:undefined);
         const target = (source === 'immediate' || source === 'comments') ? candidates[0] : undefined;
+        origin = target?.initiatedBy;
         const images = target?.authorId === 'user' && !target.source
             ? target.images?.filter(image => isFriendImage(image) && isLocalFriendImage(image.url)).slice(0, FRIEND_POST_IMAGE_LIMIT) : undefined;
         const commentPhotos = target && images?.length ? {postId: target.id, images} : undefined;
@@ -278,6 +284,9 @@ ${JSON.stringify({circle: {name: circle.name, description: excerpt(circle.descri
     comments: publicComments(candidates[i]),
 })), trigger: job ? publicCandidates.find(p => p.id === job.postId)?.comments.find(c => c.id === job.triggerId) : undefined})}`};
     });
+    // 名字只从写入记录里取；App 卸载后记录跟着删了，就不标
+    const record = task && origin ? await DB.getCustomAppWrite(origin.writeId) : undefined;
+    return task && record ? {...task, callSource: {appName: record.appName, purposeLabel: record.purposeLabel}} : task;
 }
 
 export async function releaseFriendFeedEmotionTask(charId: string, id: string) {
@@ -342,6 +351,9 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
         && (n.kind !== 'comment' || typeof n.postId === 'string'));
     let selfDropped = false;
     const changed: string[] = [];
+    // 落在自定义 App 发的动态上的评论和记忆卡：提交后挂到那一笔写入记录上（docs/custom-apps.md「写入记录与撤销」）。
+    // 所有生成入口（私聊捎带、情绪浏览、接话、刷新、云端即时对话回程）都从这里落库，来源标记只在这里接。
+    const linked: Array<{origin: CustomAppWriteOrigin; kind: string; id: string | IDBRequest<IDBValidKey>}> = [];
     const landed = await transact(charId, (feed, state, char, tx, characters, user) => {
         const request = state.requests.find(r => r.id === row.requestId);
         if (!request) return reject('本次生成任务已结束，请重新刷新');
@@ -478,8 +490,9 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
         npcs = keepFriendNpcs(npcs, (n, kept) => kept.length < npcQuota && (n.kind !== 'post' || request.source === 'refresh' || ++npcPosts <= 3));
         const recognitions=validateFriendRecognitions(row.learnIdentities,feed,charId,characters,user?.name||'我',request.identityEvidence||[]);
         if(!recognitions)return false;
-        const remember = (id: string, note: Parameters<typeof addFriendFeedNote>[2]) => {
-            addFriendFeedNote(tx, id, note); changed.push(id);
+        const remember = (id: string, note: Parameters<typeof addFriendFeedNote>[2], origin?: CustomAppWriteOrigin) => {
+            const card = addFriendFeedNote(tx, id, note, origin); changed.push(id);
+            if (origin) linked.push({origin, kind: 'message', id: card});
         };
         for(const learned of recognitions) {
             const graph=feed.accountGraph!;
@@ -504,12 +517,14 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
             const quote=sourceReply(postId,replyId);
             const batch=batchIndex===undefined?undefined:post.comments.find(c=>c.id===`emotion-${request.id}-npc-${batchIndex}`);
             const local=batch?{id:batch.id,authorId:batch.authorId,authorName:batch.authorName,text:excerpt(batch.text)}:localReply(postId,localId??(replyId===undefined?job?.triggerId:undefined));
-            post.comments.push({id, authorId, authorName, text, createdAt: Date.now(), ...(quote?{sourceReply:quote}:{}), ...(local?{localReply:local}:{}), ...(!npc ? {accountId: account.id, accountTags: account.tags} : {}), ...(npc ? {authorKind: 'npc' as const} : {})});
+            const origin = post.initiatedBy;
+            post.comments.push({id, authorId, authorName, text, createdAt: Date.now(), ...(quote?{sourceReply:quote}:{}), ...(local?{localReply:local}:{}), ...(!npc ? {accountId: account.id, accountTags: account.tags} : {}), ...(npc ? {authorKind: 'npc' as const} : {}), ...(origin ? {initiatedBy: origin} : {})});
+            if (origin) linked.push({origin, kind: 'friend_comment', id: JSON.stringify([post.id, id])});
             enqueueFriendUserNotice(feed,post,post.comments.at(-1)!);
             const trigger = job ? post.comments.find(c => c.id === job.triggerId) : undefined;
             if (!npc) remember(authorId, {postId: post.id, commentId: id, postAuthor: friendPublicName(feed,authorId,post,characters), postExcerpt: excerpt(friendPostText(post)),
                 comment: text, accountName: account.id === 'main' ? undefined : account.name, source: post.source,
-                ...((quote||local||trigger)?{replyTo:[quote?`微博原评论 @${quote.authorName}：${quote.text}（仅在本地接话）`:'',local?`${local.authorName}：${local.text}`:trigger?`${trigger.authorName}：${trigger.text}`:''].filter(Boolean).join('\n')}:{})});
+                ...((quote||local||trigger)?{replyTo:[quote?`微博原评论 @${quote.authorName}：${quote.text}（仅在本地接话）`:'',local?`${local.authorName}：${local.text}`:trigger?`${trigger.authorName}：${trigger.text}`:''].filter(Boolean).join('\n')}:{})}, origin);
             if (post.authorId !== authorId && post.authorKind !== 'npc' && characters.some(c => c.id === post.authorId)
                 && friendPostsForCharacter(feed, post.authorId).some(p => p.id === post.id)) {
                 const entry = received.get(post.id) || {post, lines: []};
@@ -529,9 +544,9 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
             : comment(n.postId, n.authorId, n.name.trim(), n.text.trim(), `-npc-${i}`, true, n.replyToSourceCommentId,n.replyToCommentId,n.replyToNpcIndex));
         for (const {post, lines} of received.values()) remember(post.authorId, {kind: 'received', postId: post.id,
             accountName: post.accountId && post.accountId !== 'main' ? post.authorName : undefined,
-            commentId: request.id, postAuthor: post.authorName, postExcerpt: excerpt(friendPostText(post)), comment: lines.join('\n'), source: post.source});
+            commentId: request.id, postAuthor: post.authorName, postExcerpt: excerpt(friendPostText(post)), comment: lines.join('\n'), source: post.source}, post.initiatedBy);
         for(const {charId:recipient,post,replyTo,lines} of repliesReceived.values())remember(recipient,{kind:'replied',postId:post.id,commentId:request.id,
-            postAuthor:friendPublicName(feed,recipient,post,characters),postExcerpt:excerpt(friendPostText(post)),replyTo,comment:lines.join('\n'),source:post.source});
+            postAuthor:friendPublicName(feed,recipient,post,characters),postExcerpt:excerpt(friendPostText(post)),replyTo,comment:lines.join('\n'),source:post.source},post.initiatedBy);
         if (job) job.done = true;
         if(typeof followId==='string')setFriendAccountFollow(feed,friendAccountRef(feed,{authorId:charId,accountId:account.id})!.id,followId,kind!=='unfollow'&&row.follow!==false);
         for(const notice of feed.notices||[])if(request.noticeIds?.includes(notice.id)){notice.done=true;delete notice.lease;}
@@ -540,10 +555,22 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
         return true;
     });
     if (landed) {
+        if (linked.length) await linkCustomAppEffects(linked);
         announceFriendFeedChanged(); announceFriendFeedHistory(changed);
         onLanded?.({selfKind: String(kind), npcCount: npcs.length, skipped: rawNpcs.length - npcs.length + (selfDropped ? 1 : 0)});
     }
     return landed;
+}
+/**
+ * 事务提交之后才拿得到消息 id。挂不上（记录已删、写库失败）不影响已经落库的评论，数据身上照样带着来源标记。
+ * shortcut: 落库和挂账不在同一个事务里，用户恰好在这几毫秒里点了撤销，新写的记忆卡可能漏删；真遇到再把 custom_app_writes 并进落库事务。
+ */
+async function linkCustomAppEffects(linked: Array<{origin: CustomAppWriteOrigin; kind: string; id: string | IDBRequest<IDBValidKey>}>) {
+    try {
+        const {recordWriteEffect} = await import('./customApps/writes');
+        for (const {origin, kind, id} of linked)
+            await recordWriteEffect(origin.writeId, {kind, id: typeof id === 'string' ? id : String(id.result)} satisfies CustomAppWriteEffect);
+    } catch (error) { console.warn('[Friend feed] 连带的数据没能挂到写入记录上', error); }
 }
 /** Successful main replies consume ephemeral notices even when the character ignores them. */
 export async function acknowledgeFriendFeedNotices(charId:string,id:string) {

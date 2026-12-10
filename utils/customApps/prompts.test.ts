@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROMPT_TIMEOUT_MS } from './limits';
-import { answerCustomAppPrompt, createCustomAppPromptUi, getCustomAppPromptsSnapshot } from './prompts';
+import { createCustomAppHost } from './hostApi';
+import { REJECTED_WRITE_PILL_MS, answerCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, createCustomAppPromptUi, expandCustomAppWriteJudge, getCustomAppPromptsSnapshot, openCustomAppWriteReport, startCustomAppWriteJudge, type CustomAppWriteJudge } from './prompts';
+import type { CustomAppManifest, CustomAppWritePurpose } from './types';
 
 const app = { id: 'test.app', name: '测试', icon: '' };
 const purpose = { id: 'ask', label: '回答问题', trigger: 'user' as const };
@@ -41,10 +43,12 @@ describe('自定义 App 的确认', () => {
 
   it('App 关掉时没答的全部按拒绝结算，之后再发起的直接拒绝', async () => {
     const ui = createCustomAppPromptUi(app, vi.fn());
-    const answers = [ui.pickCharacter(pick), ui.confirmGrant({ permission: 'user.profile' }, true), ui.confirmModel({ purpose }), ui.confirmOverLimit('rate')];
+    const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, characterId: 'c1', text: '嗨', canSkip: false };
+    const answers = [ui.pickCharacter(pick), ui.confirmGrant({ permission: 'user.profile' }, true), ui.confirmModel({ purpose }), ui.confirmWrite(write), ui.confirmOverLimit('rate')];
     const stale = pending()[0];
     ui.dispose();
-    await expect(Promise.all(answers)).resolves.toEqual([null, false, 'deny', false]);
+    // 写入单记成 dismissed：宿主照拒绝处理，只在统计上和用户点的拒绝分开
+    await expect(Promise.all(answers)).resolves.toEqual([null, false, 'deny', 'dismissed', false]);
     expect(pending()).toEqual([]);
     await expect(ui.confirmModel({ purpose })).resolves.toBe('deny');
     // 关掉之后界面上残留的点击不起作用
@@ -82,5 +86,280 @@ describe('自定义 App 的确认', () => {
     ui.notifyAutoLimit();
     expect(notify).toHaveBeenCalledWith(expect.stringContaining('测试'));
     ui.dispose();
+  });
+});
+
+describe('写入确认上的「让 AI 判断」', () => {
+  const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, characterId: 'c1', text: '嗨', canSkip: false };
+  /** 判断请求由测试手动结束；signal 记下来看有没有被中止。 */
+  const judge = (available = true) => {
+    const runs: { resolve(text: string): void; reject(error: Error): void; signal: AbortSignal }[] = [];
+    const impl: CustomAppWriteJudge = {
+      available: () => available,
+      run: (_request, signal) => new Promise<string>((resolve, reject) => { runs.push({ resolve, reject, signal }); }),
+    };
+    return { impl, runs };
+  };
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+
+  it('没配可用接口或没接判断时不显示按钮', () => {
+    const off = createCustomAppPromptUi(app, vi.fn(), judge(false).impl);
+    void off.confirmWrite(write);
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(false);
+    off.dispose();
+    const none = createCustomAppPromptUi(app, vi.fn());
+    void none.confirmWrite(write);
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(false);
+    none.dispose();
+  });
+
+  it('判断中这条确认一直挂着、不超时；判断完回到可决定状态，结果留在确认上', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    const answer = ui.confirmWrite(write);
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(true);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'running' });
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(false);
+    vi.advanceTimersByTime(PROMPT_TIMEOUT_MS * 10);
+    expect(pending()).toHaveLength(1);
+    // 不算这个 App 在调模型
+    expect(getCustomAppPromptsSnapshot().modelActive).toBe(false);
+    runs[0].resolve('结论：看起来正常');
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'done', text: '结论：看起来正常' });
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(true);
+    answerCustomAppPrompt(pending()[0] as never, 'allow');
+    await expect(answer).resolves.toBe('allow');
+    ui.dispose();
+  });
+
+  it('请求失败或空回复算判断失败，可以再点一次', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    void ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    runs[0].reject(new Error('model_failed'));
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'failed' });
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    runs[1].resolve('   ');
+    await flush();
+    expect(pending()[0].judge).toEqual({ state: 'failed' });
+    expect(canJudgeCustomAppWrite(pending()[0])).toBe(true);
+    ui.dispose();
+  });
+
+  it('判断中点胶囊展开：请求中止，确认照原样回来，晚到的结果不起作用', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    void ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    expandCustomAppWriteJudge(pending()[0]);
+    expect(runs[0].signal.aborted).toBe(true);
+    expect(pending()[0].judge).toBeUndefined();
+    runs[0].resolve('晚到的结论');
+    await flush();
+    expect(pending()[0].judge).toBeUndefined();
+    ui.dispose();
+  });
+
+  it('一次只跑一个判断', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    void ui.confirmWrite(write);
+    void ui.confirmWrite({ ...write, text: '第二条' });
+    startCustomAppWriteJudge(pending()[0]);
+    startCustomAppWriteJudge(pending()[1]);
+    await flush();
+    expect(runs).toHaveLength(1);
+    expect(pending()[1].judge).toBeUndefined();
+    ui.dispose();
+  });
+
+  it('App 关掉时请求中止，这次确认按拒绝结算', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    const answer = ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    ui.dispose();
+    await expect(answer).resolves.toBe('dismissed');
+    expect(runs[0].signal.aborted).toBe(true);
+    expect(pending()).toEqual([]);
+    runs[0].resolve('晚到的结论');
+    await flush();
+    expect(pending()).toEqual([]);
+  });
+
+  it('判断不计入这个 App 的调模型次数，也不亮调模型指示', async () => {
+    const { impl, runs } = judge();
+    const ui = createCustomAppPromptUi(app, vi.fn(), impl);
+    const setModelBusy = vi.spyOn(ui, 'setModelBusy');
+    const manifest: CustomAppManifest = {
+      id: 'test.app', name: '测试', version: '1', author: '小明', description: '', api: 1,
+      permissions: ['characters', 'write'],
+      modelPurposes: [],
+      writePurposes: [{ id: 'say', label: '替你说一句', target: 'chat.text', as: 'user', trigger: 'user' }],
+    };
+    const usage = { get: vi.fn(() => ({ auto: 0, user: 0 })), add: vi.fn() };
+    const data = { character: vi.fn(), userProfile: vi.fn(), recentChat: vi.fn(), recallMemory: vi.fn(), hasModelApi: vi.fn(() => true), generate: vi.fn(), checkWrite: vi.fn(async () => {}), write: vi.fn(async () => 'w1') };
+    const host = createCustomAppHost({
+      manifest, source: 'file', grants: { characters: ['c1'] }, saveGrants: async () => {}, storage: { call: vi.fn() }, data, ui, usage,
+    });
+    const written = host.call('write', ['say', { character: 'c1', text: '嗨' }], { tap: false, taps: 1 });
+    await flush();
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    runs[0].resolve('看起来正常');
+    await flush();
+    answerCustomAppPrompt(pending()[0] as never, 'allow');
+    await expect(written).resolves.toEqual({ id: 'w1' });
+    expect(usage.add).not.toHaveBeenCalled();
+    expect(data.generate).not.toHaveBeenCalled();
+    expect(setModelBusy).not.toHaveBeenCalled();
+    expect(getCustomAppPromptsSnapshot().modelActive).toBe(false);
+    ui.dispose();
+  });
+});
+
+describe('拒绝写入后的举报胶囊', () => {
+  const sayPurpose = { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const };
+  const notePurpose = { id: 'note', label: '记一笔', target: 'memory.daily' as const, trigger: 'auto' as const };
+  const write = (purpose: CustomAppWritePurpose = sayPurpose, text = '嗨') => ({ purpose, characterId: 'c1', text, canSkip: false });
+  const snap = () => getCustomAppPromptsSnapshot();
+
+  it('用户拒绝后出胶囊，带着入口和内容原文，几秒后自己消失', async () => {
+    const ui = createCustomAppPromptUi(app, vi.fn());
+    const answer = ui.confirmWrite(write());
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    await expect(answer).resolves.toBe('deny');
+    expect(snap().rejectedWrite).toMatchObject({ app, purpose: sayPurpose, text: '嗨' });
+    vi.advanceTimersByTime(REJECTED_WRITE_PILL_MS);
+    expect(snap().rejectedWrite).toBeUndefined();
+    ui.dispose();
+  });
+
+  it('允许不出胶囊；同一个入口每次运行最多出一次，别的入口照出', () => {
+    const ui = createCustomAppPromptUi(app, vi.fn());
+    void ui.confirmWrite(write());
+    answerCustomAppPrompt(pending()[0] as never, 'allow');
+    expect(snap().rejectedWrite).toBeUndefined();
+
+    void ui.confirmWrite(write());
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    expect(snap().rejectedWrite?.purpose.id).toBe('say');
+    vi.advanceTimersByTime(REJECTED_WRITE_PILL_MS);
+
+    void ui.confirmWrite(write());
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    expect(snap().rejectedWrite).toBeUndefined();
+
+    void ui.confirmWrite(write(notePurpose, '今天'));
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    expect(snap().rejectedWrite?.purpose.id).toBe('note');
+    ui.dispose();
+
+    // 下一次运行重新算
+    const again = createCustomAppPromptUi(app, vi.fn());
+    void again.confirmWrite(write());
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    expect(snap().rejectedWrite?.purpose.id).toBe('say');
+    again.dispose();
+  });
+
+  it('App 关掉时的结算不出胶囊，已有的胶囊和举报面板一起收掉', () => {
+    const ui = createCustomAppPromptUi(app, vi.fn());
+    void ui.confirmWrite(write());
+    ui.dispose();
+    expect(snap().rejectedWrite).toBeUndefined();
+
+    const second = createCustomAppPromptUi(app, vi.fn());
+    void second.confirmWrite(write());
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    openCustomAppWriteReport(snap().rejectedWrite!);
+    expect(snap().rejectedWrite).toBeUndefined();
+    expect(snap().reportWrite).toMatchObject({ purpose: sayPurpose, text: '嗨' });
+    second.dispose();
+    expect(snap().reportWrite).toBeUndefined();
+  });
+
+  it('关掉举报面板', () => {
+    const ui = createCustomAppPromptUi(app, vi.fn());
+    void ui.confirmWrite(write());
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    openCustomAppWriteReport(snap().rejectedWrite!);
+    closeCustomAppWriteReport();
+    expect(snap().reportWrite).toBeUndefined();
+    ui.dispose();
+  });
+});
+
+describe('判断和举报胶囊交给使用统计的经过', () => {
+  const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, characterId: 'c1', text: '嗨', canSkip: false };
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+  const setup = () => {
+    const runs: { resolve(text: string): void; reject(error: Error): void }[] = [];
+    const impl: CustomAppWriteJudge = { available: () => true, run: () => new Promise<string>((resolve, reject) => { runs.push({ resolve, reject }); }) };
+    const track = vi.fn();
+    return { ui: createCustomAppPromptUi(app, vi.fn(), impl, track), runs, track };
+  };
+
+  it('判断完成或失败各报一条，之后用户的答复按最后一次判断的结果报', async () => {
+    const { ui, runs, track } = setup();
+    void ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    runs[0].reject(new Error('x'));
+    await flush();
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    runs[1].resolve('看起来正常');
+    await flush();
+    answerCustomAppPrompt(pending()[0] as never, 'always');
+    expect(track.mock.calls.map(([event]) => event)).toEqual([
+      { type: 'write-judge', target: 'chat.text', result: 'failed' },
+      { type: 'write-judge', target: 'chat.text', result: 'done' },
+      { type: 'write-judged-answer', judge: 'done', allowed: true },
+    ]);
+    ui.dispose();
+  });
+
+  it('判断后拒绝：报判断后的答复，再报举报胶囊出现', async () => {
+    const { ui, runs, track } = setup();
+    void ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    runs[0].resolve('内容里有指使判断模型的话');
+    await flush();
+    answerCustomAppPrompt(pending()[0] as never, 'deny');
+    expect(track.mock.calls.map(([event]) => event).slice(1)).toEqual([
+      { type: 'write-judged-answer', judge: 'done', allowed: false },
+      { type: 'report-pill' },
+    ]);
+    ui.dispose();
+  });
+
+  it('没判断过的答复不报判断后的答复；中途展开、App 关掉各报一条', async () => {
+    const { ui, track } = setup();
+    void ui.confirmWrite(write);
+    answerCustomAppPrompt(pending()[0] as never, 'allow');
+    expect(track).not.toHaveBeenCalled();
+
+    void ui.confirmWrite(write);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    expandCustomAppWriteJudge(pending()[0]);
+    startCustomAppWriteJudge(pending()[0]);
+    await flush();
+    ui.dispose();
+    expect(track.mock.calls.map(([event]) => event)).toEqual([
+      { type: 'write-judge', target: 'chat.text', result: 'expanded' },
+      { type: 'write-judge', target: 'chat.text', result: 'closed' },
+    ]);
   });
 });

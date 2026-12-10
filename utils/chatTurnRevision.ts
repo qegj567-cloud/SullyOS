@@ -5,6 +5,7 @@ import { openDB } from './db';
 import { isVisibleChatMessage } from './chatMessageVisibility';
 import { announceSecretNotesChanged, deleteLinkedSecretNotes } from './secretNote';
 import { getLocalMemoryPalaceHighWaterMark } from './memoryPalace/highWaterMark';
+import { isModelReply } from './customApps/chatMessage';
 
 export type RevisionMode = 'format' | 'reroll';
 export type DraftBubble = Pick<Message, 'type' | 'content' | 'metadata' | 'replyTo'>;
@@ -15,8 +16,19 @@ export interface TurnPreview {
     targetIds?: number[];
     recalledIds?: string[];
 }
-const editable = (m: Message) => isVisibleChatMessage(m) && m.role === 'assistant'
+// 自定义 App 以角色名义写的消息不是模型的一轮：它在末尾时和用户消息一样截住，本轮校准和重写都碰不到它。
+const editable = (m: Message) => isVisibleChatMessage(m) && isModelReply(m)
     && ['text', 'emoji', 'html_card'].includes(m.type);
+
+/**
+ * 私聊末尾模型最后一轮的消息（界面上的「重新生成」删掉重来的那些）。末尾是用户消息、
+ * 或自定义 App 写进来的消息时为空：后者不是模型说的，删了它重生成会把 App 写的东西当成旧回复抹掉。
+ */
+export function trailingModelReply(messages: Message[]): Message[] {
+    let start = messages.length;
+    while (start > 0 && isModelReply(messages[start - 1])) start--;
+    return messages.slice(start);
+}
 function turnKey(m: Message): string {
     const cloud = m.metadata?.activeMsg2;
     if (cloud) return String(cloud.messageId || cloud.taskUuid).replace(/_hook_\d+$/, '');

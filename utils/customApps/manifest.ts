@@ -1,12 +1,27 @@
 // manifest.json 的校验。规则见 docs/custom-apps.md「App 包」。
 import { CUSTOM_APP_API_VERSION } from './limits';
-import { CUSTOM_APP_PERMISSIONS, type CustomAppManifest, type CustomAppModelPurpose, type CustomAppPermission } from './types';
+import {
+  CUSTOM_APP_PERMISSIONS,
+  CUSTOM_APP_WRITE_TARGETS,
+  type CustomAppManifest,
+  type CustomAppModelPurpose,
+  type CustomAppPermission,
+  type CustomAppWritePurpose,
+} from './types';
 
 export type ManifestValidation = { ok: true; manifest: CustomAppManifest } | { ok: false; error: string };
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9.-]{2,63}$/;
 const PURPOSE_ID_PATTERN = /^[a-z0-9-]{1,32}$/;
 const MAX_MODEL_PURPOSES = 10;
+const MAX_WRITE_PURPOSES = 10;
+// 「这次请求了第几张图」本身能带出信息，登记得越多带得越多，所以设上限。
+const MAX_IMAGE_URLS = 16;
+const IMAGE_URL_MAX_LENGTH = 300;
+// 完整的 https 地址，不含空白、控制字符和零宽、改变文字方向这类格式字符：地址原样进 HTML，也原样列在安装页上。
+const IMAGE_URL_PATTERN = /^https:\/\/[^\s\p{Cc}\p{Cf}]+$/u;
+/** 私聊的两种目标要写明消息算谁说的。 */
+const CHAT_TARGETS: readonly string[] = ['chat.text', 'chat.html'];
 // 安装页和授权胶囊原样显示这些文字：换行、控制字符和改变文字方向的字符都能伪造版面。
 const LAYOUT_BREAKING_CHARS = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
 
@@ -44,8 +59,9 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
   const required = new Set<CustomAppPermission>();
   for (const item of value) {
     if (!(permissions as unknown[]).includes(item)) throw new ManifestError(`必需的权限（requiredPermissions）里的每一项都要先写进 permissions：${quote(item)}`);
-    // 调模型每次都要用户当场确认，不能在启动时一次给掉
+    // 调模型和写入每次都要用户当场确认（或绑定点按），不能在启动时一次给掉
     if (item === 'model') throw new ManifestError('调模型（model）不能标成必需的权限');
+    if (item === 'write') throw new ManifestError('写入（write）不能标成必需的权限');
     required.add(item as CustomAppPermission);
   }
   // 聊天和记忆是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项
@@ -72,6 +88,49 @@ function readModelPurposes(value: unknown): CustomAppModelPurpose[] {
   });
 }
 
+function readWritePurposes(value: unknown): CustomAppWritePurpose[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ManifestError('写入入口（writePurposes）要写成列表');
+  if (value.length > MAX_WRITE_PURPOSES) throw new ManifestError(`写入入口（writePurposes）最多登记 ${MAX_WRITE_PURPOSES} 个`);
+  const seenIds = new Set<string>();
+  return value.map((item: unknown, index) => {
+    const at = `第 ${index + 1} 个写入入口`;
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${at}要写成 { id, label, target, trigger } 的形式`);
+    const { id, label, target, as, trigger } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}的 id 只能用 1–32 位小写字母、数字和横线`);
+    if (seenIds.has(id)) throw new ManifestError(`写入入口 id「${id}」重复了`);
+    seenIds.add(id);
+    if (!(CUSTOM_APP_WRITE_TARGETS as readonly unknown[]).includes(target)) throw new ManifestError(`${at}的 target 不认识：${quote(target)}`);
+    const writeTarget = target as CustomAppWritePurpose['target'];
+    if (CHAT_TARGETS.includes(writeTarget)) {
+      if (as !== 'user' && as !== 'character') throw new ManifestError(`${at}写到私聊，要用 as 写明这条消息算谁说的（user 或 character）`);
+    } else if (as !== undefined) {
+      throw new ManifestError(`${at}的目标不是私聊，不能写 as`);
+    }
+    if (trigger !== 'user' && trigger !== 'auto') throw new ManifestError(`${at}的 trigger 只能填 user 或 auto`);
+    return {
+      id,
+      label: readText(label, `${at}的说明（label）`, 1, 40, true),
+      target: writeTarget,
+      ...(as === 'user' || as === 'character' ? { as } : {}),
+      trigger,
+    };
+  });
+}
+
+function readImageUrls(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ManifestError('图片地址（imageUrls）要写成列表');
+  const urls = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== 'string' || !IMAGE_URL_PATTERN.test(item)) throw new ManifestError(`图片地址（imageUrls）只收 https:// 开头、不含空白的完整地址：${quote(item)}`);
+    if (item.length > IMAGE_URL_MAX_LENGTH) throw new ManifestError(`图片地址（imageUrls）每条最长 ${IMAGE_URL_MAX_LENGTH} 个字符：${quote(item)}`);
+    urls.add(item);
+  }
+  if (urls.size > MAX_IMAGE_URLS) throw new ManifestError(`图片地址（imageUrls）最多登记 ${MAX_IMAGE_URLS} 条`);
+  return [...urls];
+}
+
 function buildManifest(raw: unknown): CustomAppManifest {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ManifestError('manifest.json 的内容要是一个对象');
   const source = raw as Record<string, unknown>;
@@ -91,7 +150,20 @@ function buildManifest(raw: unknown): CustomAppManifest {
   const wantsModel = permissions.includes('model');
   if (wantsModel && modelPurposes.length === 0) throw new ManifestError('申请了调模型（model）权限，就要在 modelPurposes 里登记至少一条用途');
   if (!wantsModel && modelPurposes.length > 0) throw new ManifestError('登记了调模型的用途，却没有申请调模型（model）权限');
-  return { id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes };
+  const writePurposes = readWritePurposes(source.writePurposes);
+  const wantsWrite = permissions.includes('write');
+  if (wantsWrite && writePurposes.length === 0) throw new ManifestError('申请了写入（write）权限，就要在 writePurposes 里登记至少一个入口');
+  if (!wantsWrite && writePurposes.length > 0) throw new ManifestError('登记了写入入口，却没有申请写入（write）权限');
+  const imageUrls = readImageUrls(source.imageUrls);
+  if (imageUrls.length > 0 && !writePurposes.some((purpose) => purpose.target === 'chat.html')) {
+    throw new ManifestError('只有登记了 chat.html 写入入口的包才能带图片地址（imageUrls）');
+  }
+  return {
+    id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes,
+    // 旧包没有这两项，没登记就不带这个字段，存下来的 manifest 和以前一样
+    ...(writePurposes.length ? { writePurposes } : {}),
+    ...(imageUrls.length ? { imageUrls } : {}),
+  };
 }
 
 /** 校验 manifest.json 解析出的值，返回只含契约字段的干净对象；未知字段丢掉。 */

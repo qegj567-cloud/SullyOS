@@ -237,6 +237,7 @@ describe('categoryOfStore', () => {
         expect(categoryOfStore('bank_transactions')).toBe('bank');
         expect(categoryOfStore('custom_apps')).toBe('customApps');
         expect(categoryOfStore('custom_app_data')).toBe('customApps');
+        expect(categoryOfStore('custom_app_writes')).toBe('customApps');
         expect(categoryOfStore('brand_new_2027_feature')).toBe('other');
     });
 

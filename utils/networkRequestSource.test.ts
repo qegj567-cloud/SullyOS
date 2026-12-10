@@ -396,6 +396,12 @@ describe('identifyNetworkRequestSource（多来源精确识别）', () => {
         }).source).toBe('装扮 · 美化分享码服务');
 
         expect(identifyNetworkRequestSource({
+            url: 'https://report.yukine.cc/report',
+            method: 'POST',
+            endpoints: baseEndpoints,
+        })).toMatchObject({ source: '应用管理 · 自定义 App 举报', via: 'direct' });
+
+        expect(identifyNetworkRequestSource({
             url: 'https://friedsully.com/room3d/catalog.json',
             method: 'GET',
             pageOrigin: 'https://friedsully.com',

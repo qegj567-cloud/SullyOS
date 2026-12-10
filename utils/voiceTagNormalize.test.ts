@@ -226,6 +226,15 @@ describe('collectVoiceBatchSubtitle', () => {
   it('消息不存在 → 空串', () => {
     expect(collectVoiceBatchSubtitle([], 99)).toBe('');
   });
+
+  it('自定义 App 以角色名义写进私聊的消息不是这一轮的字幕，不收', () => {
+    const msgs = [
+      mk(1, 'user', '你在吗'),
+      { ...mk(2, 'assistant', '这是小应用替我写的话。'), metadata: { source: 'custom_app' } },
+      mk(3, 'assistant', '<语音>これはアプリが書いた言葉だよ。</语音>'),
+    ];
+    expect(collectVoiceBatchSubtitle(msgs, 3)).toBe('');
+  });
 });
 
 // 存量毒数据自检：旧版本（无对齐校验）把闲聊短句当翻译持久化了，回灌时要认出来清掉

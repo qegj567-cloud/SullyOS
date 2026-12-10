@@ -229,6 +229,7 @@ const STORE_CATEGORY: Record<string, StorageCategoryKey> = {
     // 用户装的第三方 App 合计一行，逐个 App 的占用在应用管理里看
     custom_apps: 'customApps',
     custom_app_data: 'customApps',
+    custom_app_writes: 'customApps',
 };
 
 /** 图片和模型混住的那张表，二进制部分要按 MIME 二次分流。 */

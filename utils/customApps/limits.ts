@@ -1,5 +1,5 @@
 // 自定义 App 各项上限的默认值，全部集中在这里。
-// 用户能调的只有单个 App 的存储配额和调模型的三个次数上限，其余是固定的。
+// 用户能调的只有单个 App 的存储配额、调模型的三个次数上限、召回记忆和自动写入的每日上限，其余是固定的。
 
 const MB = 1024 * 1024;
 
@@ -73,3 +73,9 @@ export const MODEL_INPUT_MAX_LENGTH = 30_000;
 /** 单次输出的 token 上限，App 可以要得更少。 */
 export const MODEL_OUTPUT_MAX_TOKENS = 4_000;
 export const MODEL_MAX_MESSAGES = 60;
+
+// ---- 写入 ----
+/** 自动触发的写入每日次数，用户可调。用户触发的每次都绑定一次点按，不另设次数。 */
+export const WRITE_AUTO_PER_DAY_DEFAULT = 20;
+/** 应用管理里自动写入每日上限的档位。恢复备份时超出首尾两档的值夹回这个范围。 */
+export const WRITE_AUTO_PER_DAY_STEPS = [0, 5, 20, 50, 100];

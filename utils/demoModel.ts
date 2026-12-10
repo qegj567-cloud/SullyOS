@@ -18,8 +18,17 @@ export const isOnDemoModel = (api: Pick<APIConfig, 'baseUrl'>): boolean => api.b
 
 /** 全局 fetch 包装里按地址选用的传输通道：直接调用假模型的请求处理函数。用到时才加载。 */
 export const demoModelFetch: typeof fetch = async (resource, init) => {
+    const request = resource instanceof Request ? resource : new Request(String(resource), init);
+    const { signal } = request;
+    signal.throwIfAborted();
     const { default: fakeLlm } = await import('../worker/fake-llm/src/index');
-    return fakeLlm.fetch(resource instanceof Request ? resource : new Request(String(resource), init), {});
+    // 和真的 fetch 一样，调用方一中止就以中止原因失败。假模型本身不看中止信号，
+    // 不接这一下的话，被中止的请求会照样等到假模型作答，失败的回复还会被全局报错当成一次请求失败。
+    return new Promise<Response>((resolve, reject) => {
+        const onAbort = () => reject(signal.reason);
+        signal.addEventListener('abort', onAbort, { once: true });
+        fakeLlm.fetch(request, {}).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    });
 };
 
 type UpdateApiConfig = (updates: Partial<APIConfig>) => void;

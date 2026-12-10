@@ -43,6 +43,8 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
         if (!blobIds.has(id)) blobIds.set(id, newImportedBlobId());
         return blobIds.get(id)!;
     };
+    /** 引用字段里的一个编号迁入后变成什么。 */
+    const reference = (value: string) => blobIds.get(value) || remapKey(value);
     const walk = (value: any, key = ''): any => {
         if (typeof value === 'string') {
             if (proseFields.has(key)) return value;
@@ -56,7 +58,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             }
             const refs = new Set<string>(); collectBlobRefs(value, refs);
             if (refs.size) return value.replace(/blobref:([A-Za-z0-9_]+)/g, (_all, id) => `blobref:${assetId(id)}`);
-            if (referenceField(key)) return blobIds.get(value) || remapKey(value);
+            if (referenceField(key)) return reference(value);
             return value;
         }
         if (!value || typeof value !== 'object' || opaque(value)) return value;
@@ -97,6 +99,8 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
             pattern = charIds.size ? new RegExp(`(^|[_:/#-])(${[...charIds.keys()].sort((a, b) => b.length - a.length).map(escape).join('|')})(?=$|[_:/#-])`, 'g') : null;
         },
         newId: (id: string) => ids.get(id),
+        /** 和行里的引用字段同一套改法。给不经通用改写、原样进出的表（自定义 App 的写入记录）单独改它们记着的编号。 */
+        reference,
         /** 主库一行；返回 null 表示这行属于原来那台设备，不迁入。 */
         row(store: string, row: any): any {
             if (store === 'assets' && /user_spaces_catalog|amsg|active.?msg|pending.*(?:job|result)/i.test(row.id)) return null;

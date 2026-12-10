@@ -108,10 +108,11 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task)).fullMessages;
             const body = {model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens};
             const stream = (api as {stream?: boolean}).stream ?? globalApi?.stream ?? false;
+            const source = task.callSource ? {initiatedBy: task.callSource} : {};
             const send = (stream: boolean) => safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
                 body: JSON.stringify({...body, stream, ...(stream ? {stream_options: {include_usage: true}} : {})}),
-            }, 0, 0, {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话'});
+            }, 0, 0, {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话', ...source});
             const data = await send(stream);
             const result = readDedicatedFriendFeedResponse(data);
             if (result === undefined) throw new Error('回复格式不完整');

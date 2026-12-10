@@ -647,6 +647,23 @@ describe('recordCompletedCloudApiCall · 单阶段云端调用落账', () => {
 });
 
 describe('recordApiCall · 本地调用落账', () => {
+    it('自定义 App 连带引出的调用多记一行来源，其余调用的记录里没有这一项', async () => {
+        const { DB } = await import('./db');
+        const logged: any[] = [];
+        const spy = vi.spyOn(DB, 'appendApiCallLog').mockImplementation(async (entry: any) => { logged.push(entry); });
+        try {
+            const initiatedBy = { appName: '写字板', purposeLabel: '发动态' };
+            recordApiCall({ url: 'https://api.example.com/v1/chat/completions', body: { model: 'm', messages: [] }, ok: true,
+                meta: { appName: '哔哔', purpose: '评论接话', initiatedBy } });
+            recordApiCall({ url: 'https://api.example.com/v1/chat/completions', body: { model: 'm', messages: [] }, ok: true,
+                meta: { appName: '哔哔', purpose: '评论接话' } });
+            await vi.waitFor(() => expect(logged).toHaveLength(2));
+            expect(logged[0]).toMatchObject({ appName: '哔哔', purpose: '评论接话', initiatedBy });
+            expect(logged[1]).not.toHaveProperty('initiatedBy');
+        } finally {
+            spy.mockRestore();
+        }
+    });
     it('strips /chat/completions before the query and sanitizes credentials while still matching presets', async () => {
         const { DB } = await import('./db');
         const logged: any[] = [];

@@ -100,6 +100,49 @@ const MODEL_BLOCKED: Record<string, string> = {
 const lookup = (table: Record<string, string>, value: unknown, fallback: string) =>
     typeof value === 'string' && Object.prototype.hasOwnProperty.call(table, value) ? table[value] : fallback;
 
+// ---- 写入（docs/custom-apps.md「写入」）----
+
+// 八个目标，文案和写入记录、举报面板上的说法一致。
+const WRITE_TARGET: Record<string, string> = {
+    'chat.text': '私聊消息',
+    'chat.html': '私聊卡片',
+    'worldbook.entry': '世界书条目',
+    'memory.daily': '日度记忆',
+    'bank.transaction': '银行收支',
+    'life.record': '生活记录',
+    'calendar.anniversary': '纪念日',
+    'feed.post': '哔哔动态',
+};
+
+// 界面上把用户点出来的叫「手动」、App 自己发起的叫「自动」。
+const WRITE_TRIGGER: Record<string, string> = { user: '手动', auto: '自动' };
+
+const APP_SOURCE: Record<string, string> = { file: '文件', reviewed: '过审' };
+
+// 确认之前就被拒的原因，按宿主回给 App 的短码重新取字面量。
+const WRITE_BLOCKED: Record<string, string> = {
+    permission_not_declared: '没申请权限',
+    unknown_purpose: '入口不存在',
+    character_not_granted: '角色不可用',
+    invalid_argument: '内容不合规',
+    not_user_triggered: '没有点按',
+    limit_reached: '到了每日上限',
+    unavailable: '目标不可用',
+    denied: '这次拒绝过',
+};
+
+const WRITE_ANSWER: Record<string, string> = {
+    allow: '允许',
+    always: '允许并不再询问',
+    deny: '拒绝',
+    dismissed: '关闭时结算',
+    'no-ask': '免确认',
+};
+
+const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限' };
+
+const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', expanded: '中途展开', closed: '关闭时中止' };
+
 /** 一次运行里调了几次模型。自动触发默认每天 25 次，所以 25 单独切一档。 */
 function bucketRunCalls(count: number): string {
     if (count <= 0) return '0';
@@ -110,12 +153,14 @@ function bucketRunCalls(count: number): string {
 }
 
 /**
- * 一次运行的统计：运行页给每次运行造一个，track 交给宿主接口，App 关掉时调 flush。
- * 挑角色、授权、调模型确认是用户亲手点的，逐次报；被拦下的每种原因一次运行只报一次（App 可能在循环里反复撞上限）；
+ * 一次运行的统计：运行页给每次运行造一个，track 交给宿主接口和确认界面，App 关掉时调 flush。
+ * 挑角色、授权、调模型确认、写入的结局、让 AI 判断是用户亲手点的或每笔都绑着点按和每日上限，逐次报；
+ * 被拦下的每种原因一次运行只报一次（App 可能在循环里反复撞上限）；
  * 调完的请求一天能有几百次，逐次报会攒出时间线，只在 flush 时报一条本次运行的汇总，一次都没调过就不报。
  */
 export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent): void; flush(): void } {
     const reportedBlocks = new Set<string>();
+    const reportedWriteBlocks = new Set<string>();
     let userCalls = 0;
     let autoCalls = 0;
     let failed = false;
@@ -149,6 +194,39 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                     else autoCalls += 1;
                     if (event.ok !== true) failed = true;
                     return;
+                case 'write-blocked': {
+                    // 和调模型被拦一样，App 可能在循环里反复撞，同一种（原因、目标、触发方式）一次运行只报一次
+                    // 没申请权限、入口不存在时还不知道目标，就不带目标和触发方式
+                    const data: Record<string, string> = { 原因: lookup(WRITE_BLOCKED, event.code, '其他') };
+                    if (event.target !== undefined) data.目标 = lookup(WRITE_TARGET, event.target, '其他');
+                    if (event.trigger !== undefined) data.触发 = lookup(WRITE_TRIGGER, event.trigger, '其他');
+                    const key = `${data.原因}|${data.目标 ?? ''}|${data.触发 ?? ''}`;
+                    if (reportedWriteBlocks.has(key)) return;
+                    reportedWriteBlocks.add(key);
+                    data.来源 = lookup(APP_SOURCE, event.source, '其他');
+                    trackEvent('自定义 App 写入被拦', data);
+                    return;
+                }
+                case 'write': {
+                    const data: Record<string, string> = {
+                        结果: lookup(WRITE_ANSWER, event.answer, '其他'),
+                        目标: lookup(WRITE_TARGET, event.target, '其他'),
+                        触发: lookup(WRITE_TRIGGER, event.trigger, '其他'),
+                        来源: lookup(APP_SOURCE, event.source, '其他'),
+                    };
+                    if (event.stored !== undefined) data.写库 = lookup(WRITE_STORED, event.stored, '其他');
+                    trackEvent('自定义 App 写入', data);
+                    return;
+                }
+                case 'write-judge':
+                    trackEvent('自定义 App 让 AI 判断', { 结果: lookup(JUDGE_RESULT, event.result, '其他'), 目标: lookup(WRITE_TARGET, event.target, '其他') });
+                    return;
+                case 'write-judged-answer':
+                    trackEvent('自定义 App 判断后答复', { 判断: event.judge === 'done' ? '完成' : '失败', 答复: event.allowed === true ? '允许' : '拒绝' });
+                    return;
+                case 'report-pill':
+                    trackEvent('弹出自定义 App 举报胶囊');
+                    return;
                 default:
             }
         },
@@ -165,4 +243,76 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
             failed = false;
         },
     };
+}
+
+// ---- 写入记录、不再询问、自动写入上限（应用管理）----
+
+/** 应用管理详情页里这个 App 有写入记录、列表读出来了。每次进详情页报一次。 */
+export function trackCustomAppWriteLogViewed(): void {
+    trackEvent('查看自定义 App 写入记录');
+}
+
+const UNDO_RESULT = { done: '完成', partial: '没删干净', failed: '失败' } as const;
+
+/** 撤销一笔写入，确认之后才报（docs/destructive-confirmations.md）。partial：有几条没删掉，可以重试。 */
+export function trackCustomAppWriteUndo(target: unknown, result: keyof typeof UNDO_RESULT): void {
+    if (!Object.prototype.hasOwnProperty.call(UNDO_RESULT, result)) return;
+    trackEvent('撤销自定义 App 写入', { 目标: lookup(WRITE_TARGET, target, '其他'), 结果: UNDO_RESULT[result] });
+}
+
+/** 在应用管理里收回一项写入的「不再询问」，写库成功后报。 */
+export function trackCustomAppWriteNoAskRevoked(): void {
+    trackEvent('收回自定义 App 写入不再询问');
+}
+
+// 应用管理里「自动每天最多」的档位（limits.ts 的 WRITE_AUTO_PER_DAY_STEPS），档位外的值报其他。
+const AUTO_WRITE_STEP: Record<string, string> = { '0': '不允许', '5': '5次', '20': '20次', '50': '50次', '100': '100次' };
+
+/** 调了自动写入的每日上限，写库成功后报调到哪一档。 */
+export function trackCustomAppAutoWriteLimit(value: number): void {
+    trackEvent('调整自定义 App 自动写入上限', { 档位: lookup(AUTO_WRITE_STEP, String(value), '其他') });
+}
+
+// ---- 举报（docs/custom-apps.md「举报」）----
+
+/** 从哪进的举报：拒绝写入后的胶囊（带着那次写入），或应用管理的详情页。 */
+const REPORT_ENTRY = { pill: '拒绝后的胶囊', manager: '应用管理' } as const;
+export type CustomAppReportEntry = keyof typeof REPORT_ENTRY;
+
+const REPORT_RESULT: Record<string, string> = { sent: '成功', 'rate-limited': '被限速', failed: '没发出去' };
+
+const entryOf = (entry: unknown) => lookup(REPORT_ENTRY, entry, '其他');
+
+/** 举报面板打开。胶囊出现了没点的，是「弹出自定义 App 举报胶囊」减去这里入口为胶囊的次数。 */
+export function trackCustomAppReportOpened(entry: CustomAppReportEntry): void {
+    trackEvent('打开自定义 App 举报', { 入口: entryOf(entry) });
+}
+
+/** 面板打开后一次都没点发送就关掉了。 */
+export function trackCustomAppReportCancelled(entry: CustomAppReportEntry): void {
+    trackEvent('取消自定义 App 举报', { 入口: entryOf(entry) });
+}
+
+/**
+ * 每点一次发送（含重试）报一次结局和附件的勾选。
+ * content：被拒内容原文，只有从胶囊进来才有这一项；too-large 是超过附件上限、没法附上。
+ * pkg：安装包，fingerprint 是代码超过附件上限、只带 manifest 和代码指纹。
+ */
+export function trackCustomAppReportSent(
+    entry: CustomAppReportEntry,
+    result: unknown,
+    attachments: { content?: 'yes' | 'no' | 'too-large'; pkg: 'full' | 'fingerprint' | 'no' },
+): void {
+    const data: Record<string, string> = {
+        入口: entryOf(entry),
+        结果: lookup(REPORT_RESULT, result, '其他'),
+        附安装包: lookup({ full: '完整', fingerprint: '只发指纹', no: '否' }, attachments.pkg, '其他'),
+    };
+    if (attachments.content !== undefined) data.附内容 = lookup({ yes: '是', no: '否', 'too-large': '过大' }, attachments.content, '其他');
+    trackEvent('发送自定义 App 举报', data);
+}
+
+/** 没发出去之后点了复制文字或发邮件。 */
+export function trackCustomAppReportFallback(action: 'copy' | 'mail'): void {
+    trackEvent('自定义 App 举报改用后路', { 动作: action === 'mail' ? '发邮件' : '复制' });
 }

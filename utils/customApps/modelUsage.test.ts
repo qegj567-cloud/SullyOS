@@ -31,6 +31,13 @@ describe('调模型的每日计数', () => {
     expect(customAppModelUsage('a.app').get()).toEqual({ auto: 1, user: 0, recall: 2 });
   });
 
+  it('自动写入另记一个数，和调模型的互不相干', () => {
+    const usage = customAppModelUsage('a.app');
+    usage.add('autoWrite');
+    usage.add('auto');
+    expect(customAppModelUsage('a.app').get()).toEqual({ auto: 1, user: 0, autoWrite: 1 });
+  });
+
   it('过了一天清零', () => {
     const usage = customAppModelUsage('a.app');
     usage.add('auto');

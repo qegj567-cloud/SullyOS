@@ -20,8 +20,8 @@ export interface CustomAppLogEntry {
 export function createHostBridge(options: {
   port: MessagePort;
   workerSource: string;
-  /** tap：这次调用是不是紧跟着一次真实点按，由渲染器认定。 */
-  host: { call(method: string, args: unknown[], context: { tap: boolean }): Promise<unknown> };
+  /** tap：这次调用是不是紧跟着一次真实点按；taps：写入时渲染器看到的点按总数。都由渲染器认定。 */
+  host: { call(method: string, args: unknown[], context: { tap: boolean; taps?: number }): Promise<unknown> };
   onStopped(reason: CustomAppStopReason): void;
   onLog(entry: CustomAppLogEntry): void;
 }): { dispose(): void } {
@@ -48,9 +48,10 @@ export function createHostBridge(options: {
         }
         pending += 1;
         const tap = message.tap === true;
+        const taps = typeof message.taps === 'number' && Number.isSafeInteger(message.taps) ? message.taps : undefined;
         // 先包一层，host.call 同步抛错也走同一条失败路径。
         Promise.resolve()
-          .then(() => host.call(method, args, { tap }))
+          .then(() => host.call(method, args, taps === undefined ? { tap } : { tap, taps }))
           .then(
             (value) => {
               pending -= 1;

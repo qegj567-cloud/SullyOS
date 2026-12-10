@@ -25,7 +25,7 @@ vi.mock('../userHolidays', async (importOriginal) => ({ ...(await importOriginal
 vi.mock('../dailySchedule', async (importOriginal) => ({ ...(await importOriginal<object>()), getDailyScheduleForChar: mocks.getDailyScheduleForChar }));
 
 import { createCustomAppHostData, type CustomAppHostState } from './hostData';
-import type { CustomAppModelRequest } from './hostApi';
+import type { CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
 import { HostApiError } from './protocol';
 import { localGenPurposeLabel } from '../localGenInterruption';
 
@@ -50,7 +50,7 @@ const character = (): CharacterProfile => ({
 
 const user: UserProfile = { name: '小明', avatar: '', bio: 'USER_BIO_MARK' };
 let state: CustomAppHostState;
-const host = () => createCustomAppHostData({ id: 'demo', name: '小测验' }, () => state);
+const host = (source: 'file' | 'reviewed' = 'file') => createCustomAppHostData({ id: 'demo', name: '小测验', source }, () => state);
 
 const request = (extra: Partial<CustomAppModelRequest> = {}): CustomAppModelRequest => ({
   purpose: { id: 'ask', label: '出题', trigger: 'user' },
@@ -165,6 +165,76 @@ describe('请求本身', () => {
 
   it('找不到角色抛 character_not_granted', async () => {
     await expect(host().generate(request({ characterId: 'nope' }))).rejects.toMatchObject({ code: 'character_not_granted' });
+  });
+});
+
+describe('写入的 AI 判断', () => {
+  const confirm = (extra: Partial<CustomAppWriteConfirm> = {}): CustomAppWriteConfirm => ({
+    purpose: { id: 'say', label: '替你说一句', target: 'chat.text', as: 'character', trigger: 'user' },
+    characterId: 'c1',
+    text: 'WRITE_TEXT_MARK',
+    canSkip: false,
+    ...extra,
+  });
+
+  it('只有宿主的说明和被检查的内容：不带工具、角色设定、聊天记录、用户资料', async () => {
+    await expect(host().judgeWrite(confirm(), new AbortController().signal)).resolves.toBe('模型回复');
+    const body = sentBody();
+    expect(body).not.toHaveProperty('tools');
+    expect(body.stream).toBe(false);
+    expect(body.messages.map((message: { role: string }) => message.role)).toEqual(['system', 'user']);
+    const text = sentText();
+    expect(text).toContain('WRITE_TEXT_MARK');
+    // 目标说明由宿主拼，带角色名字
+    expect(text).toContain('往与「阿澄」的私聊里，以「阿澄」的名义发一条消息');
+    for (const mark of ['角色设定正文', ...USER_MARKS, ...MEMORY_MARKS]) expect(text).not.toContain(mark);
+    expect(mocks.loadCharacterContextMessages).not.toHaveBeenCalled();
+    expect(mocks.injectMemoryPalace).not.toHaveBeenCalled();
+  });
+
+  it('说明里的审核状态按 App 的来源：文件导入的说没经过审核，过审的不说', async () => {
+    await host('file').judgeWrite(confirm(), new AbortController().signal);
+    expect(sentText()).toContain('没有经过审核');
+    await host('reviewed').judgeWrite(confirm(), new AbortController().signal);
+    expect(sentText()).not.toContain('没有经过审核');
+  });
+
+  it('调用记录归在这个 App 名下，用途固定，不挂角色', async () => {
+    await host().judgeWrite(confirm(), new AbortController().signal);
+    expect(mocks.safeFetchJson.mock.calls[0][4]).toEqual({ appId: 'custom-app', appName: '小测验（自定义 App）', purpose: '自定义 App · 判断写入内容' });
+  });
+
+  it('接口解析和不指定角色的 generate 同一套：角色有自己的默认 API 也走全局的', async () => {
+    state.characters[0].dialogueApi = { baseUrl: 'https://char.example.com/v1', apiKey: 'ck', model: 'char-model' } as CharacterProfile['dialogueApi'];
+    await host().generate(request());
+    const generateUrl = mocks.safeFetchJson.mock.calls.at(-1)![0];
+    await host().judgeWrite(confirm(), new AbortController().signal);
+    expect(mocks.safeFetchJson.mock.calls.at(-1)![0]).toBe(generateUrl);
+    expect(sentBody().model).toBe('model-x');
+  });
+
+  it('HTML 卡片带上角色读到的文字和图片地址', async () => {
+    await host().judgeWrite(confirm({
+      purpose: { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user' },
+      text: '<div>卡片</div>',
+      card: { textPreview: 'PREVIEW_MARK', imageUrls: ['https://cdn.example/a.png'], removed: 0 },
+    }), new AbortController().signal);
+    expect(sentText()).toContain('PREVIEW_MARK');
+    expect(sentText()).toContain('https://cdn.example/a.png');
+  });
+
+  it('没配接口时不可用；请求失败或空回复抛错，中止信号传给请求', async () => {
+    state.apiConfig = { baseUrl: '', apiKey: '', model: '' } as CustomAppHostState['apiConfig'];
+    expect(host().hasModelApi()).toBe(false);
+    await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toMatchObject({ code: 'no_api' });
+    expect(mocks.safeFetchJson).not.toHaveBeenCalled();
+    state.apiConfig = { baseUrl: 'https://api.example.com/v1', apiKey: 'k', model: 'm' } as CustomAppHostState['apiConfig'];
+    mocks.safeFetchJson.mockRejectedValueOnce(new Error('aborted'));
+    const controller = new AbortController();
+    await expect(host().judgeWrite(confirm(), controller.signal)).rejects.toMatchObject({ code: 'model_failed' });
+    expect(mocks.safeFetchJson.mock.calls.at(-1)![1].signal).toBe(controller.signal);
+    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '' } }] });
+    await expect(host().judgeWrite(confirm(), new AbortController().signal)).rejects.toMatchObject({ code: 'model_failed' });
   });
 });
 
