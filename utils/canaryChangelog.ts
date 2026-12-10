@@ -15,6 +15,14 @@ export interface CanaryChangelogDay {
 
 export const CANARY_CHANGELOG: CanaryChangelogDay[] = [
   {
+    date: '2026-12-10',
+    items: [
+      '自定义 App 可以在你确认后把内容写进聊天、世界书、记忆、记账、生活记录、纪念日和哔哔动态。每次写入前都会弹窗给你看写到哪、写什么，拿不准时可以点「让 AI 判断」，用你自己的对话 API 帮你看一眼。',
+      '应用管理里点进某个 App，能看到它的写入记录，每一笔都可以单独撤销。',
+      '觉得某个 App 有问题，可以在拒绝它的写入后点顶部的「举报」，或在应用管理里这个 App 的页面点「举报」，发给维护者处理。',
+    ],
+  },
+  {
     date: '2026-12-09',
     items: [
       '鱼声模型新增 S3 Pro（s3-pro）和免费版 s3-pro-free，新装默认 s3-pro；以前保存过设置的仍用原来的模型，可在「设置 → 语音与写歌 → 鱼声」自己换。选了已下线的 s2.1-pro-free 的，会自动换成 s3-pro-free。',
