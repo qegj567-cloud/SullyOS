@@ -15,6 +15,7 @@ import { DATE_STYLE_PRESETS } from './dateStylePresets';
 import { outingWriter } from './companion/archive';
 import { isVisibleChatMessage } from './chatMessageVisibility';
 import { pickVoiceHydrationTargets } from './chatPerfHelpers';
+import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, shouldShowBackupReminder } from './backupReminder';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -23,6 +24,21 @@ beforeEach(async () => {
         const db = await openSpaceDB(id);
         await commitSpaceRows(db, Object.fromEntries(Array.from(db.objectStoreNames).filter(n => n !== 'blob_assets').map(n => [n, []])), true);
     }
+});
+
+it('恢复多用户 ZIP 保留打包之后完成的备份时间，并恢复包内的提醒频率', async () => {
+    const now = Date.now();
+    const stale = now - 10 * 86400000;
+    markBackupDone(stale);
+    setBackupReminderIntervalDays(1);
+    const reader = await openBackupZip(await exportUserSpaces('full', 'all'));
+    try {
+        markBackupDone(now);
+        setBackupReminderIntervalDays(7);
+        await importUserSpaces(reader);
+        expect(getBackupReminderState()).toMatchObject({ intervalDays: 1, lastBackupAt: now });
+        expect(shouldShowBackupReminder(now)).toBe(false);
+    } finally { await reader.close(); }
 });
 
 it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色', async () => {
@@ -925,4 +941,18 @@ it('restores diary facts and routine photos while preserving later edits during 
             {id:'arm', name:'改过动作名', thumbRefs:[photo, other], thumbRef:photo}, {id:'new', name:'新动作'},
         ]);
     } finally { await full.close(); await media.close(); await textOnly.close(); }
+});
+
+it('repairs cafe avatars from an all-user archive without restoring removed staff or rolling back the menu', async () => {
+    const db = await openSpaceDB('default');
+    const avatar = await putSharedImage(new Blob(['avatar'], { type: 'image/png' }));
+    const state = { id: 'main_state', shop: { actionPoints: 10, staff: [{ id: 'kept', avatar }, { id: 'removed', avatar }] } };
+    await commitSpaceRows(db, { bank_data: [state] }, true);
+    const archive = await openBackupZip(await exportUserSpaces('media_only', 'all'));
+    try {
+        const shop = { actionPoints: 777, staff: [{ id: 'kept', name: '店长', avatar: '' }], unlockedRecipes: ['tea'] };
+        await commitSpaceRows(db, { bank_data: [{ id: 'main_state', shop }] }, true);
+        await importUserSpaces(archive);
+        expect((await readSpaceStore(db, 'bank_data'))[0].shop).toEqual({ ...shop, staff: [{ ...shop.staff[0], avatar }] });
+    } finally { await archive.close(); }
 });

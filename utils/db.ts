@@ -4,6 +4,7 @@ import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSou
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { openBackupReadSnapshot } from './backupReadSnapshot';
+import { restoreBankMedia } from './bank/cafeBackupMedia';
 import { openLegacyMessageRows, prepareMessageBatches, restoreMessageMedia } from './backupMessageRows';
 import { restoreBackupTablePages } from './backupTableRestore';
 import { writeBackupPage } from './backupPageWriter';
@@ -5565,6 +5566,11 @@ export const DB = {
           if (!hasStore(STORE_BANK_DATA)) return;
           await beforeWrite([data.bankState, data.bankDollhouse], '银行状态', true);
           await withStore(STORE_BANK_DATA, store => {
+              if (mediaOnly) {
+                  if (data.bankState) restoreBankMedia(store, { ...data.bankState, id: 'main_state' });
+                  if (data.bankDollhouse) restoreBankMedia(store, { id: 'dollhouse_state', data: data.bankDollhouse });
+                  return;
+              }
               store.clear();
               if (data.bankState) {
                   store.put({ ...data.bankState, id: 'main_state' });

@@ -1,3 +1,6 @@
+import { spaceMediaRow } from './userSpaceBackup';
+import { initialBankState, migrateBankStateToV3 } from './bank/bankMigration';
+import { openCafeDay } from './bank/cafeWeatherAndZine';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import JSZip from 'jszip';
@@ -79,6 +82,46 @@ function vecValues(v: any): number[] {
 }
 
 describe('v2 真实链路：分片 → 组装 → importFullData', () => {
+    it('咖啡厅餐牌、客单与签约档案通过真实 ZIP 恢复', async () => {
+        const date = '2026-12-05';
+        const state = openCafeDay(migrateBankStateToV3(null, [], date), [], [], date, 1);
+        const studio = state.shop.patisserieStudio!;
+        studio.savedCreations = [{ id:'demo-cake', name:'草莓', category:'cake', price:52, createdAt:1,
+            layers:{cake_s08:'cake_s08_p02', cake_s00:'cake_s00_p02'}, cakeColors:{cake_s00_p02:'#abc123'}, stirred:false }];
+        studio.companionStaffId = 'application-' + date;
+        studio.recruitment = {date, candidateId:'plum', signed:true};
+        state.shop.staff.push({...state.shop.staff[0], id:'application-' + date, inHouseCat:false, name:'梅子扣', recruitRarity:'SR', ownerCharId:'owner'});
+        await DB.saveBankState(state);
+        const archive = new JSZip();
+        await writeV2Backup(archive, await DB.exportFullData() as any);
+        const loaded = await JSZip.loadAsync(await archive.generateAsync({type:'uint8array'}), {checkCRC32:true});
+        const manifest = JSON.parse(await loaded.file('manifest.json')!.async('string'));
+        await DB.saveBankState(initialBankState(date));
+        await DB.importFullData(await assembleV2Backup(loaded, manifest) as any);
+        expect((await DB.getBankState())?.shop).toEqual(state.shop);
+    });
+    it('媒体 ZIP 按编号给已调班的店员补图，保留当前餐牌和营业进度', async () => {
+        const state = initialBankState('2026-12-05');
+        const avatar = 'data:image/png;base64,AQID';
+        const employee = { ...state.shop.staff[0], id: 'former', avatar };
+        state.shop.staff.push(employee, { ...employee, id: 'deleted' });
+        const media = spaceMediaRow('bank_data', { ...state, id: 'main_state' });
+        expect(media.shop.staff).toEqual([{ id: 'former', avatar }, { id: 'deleted', avatar }]);
+        expect(media.shop).not.toHaveProperty('actionPoints');
+        const zip = new JSZip();
+        await writeV2Backup(zip, { bankState: media, collaborationBackupMode: 'media_only' } as any);
+        const loaded = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }), { checkCRC32: true });
+        state.shop.staff = [state.shop.staff[0]];
+        state.shop.actionPoints = 321;
+        state.shop.unlockedRecipes.push('new-recipe');
+        state.firedStaff = [{ ...employee, name: '新名字', avatar: '' }];
+        await DB.saveBankState(state);
+        const manifest = JSON.parse(await loaded.file('manifest.json')!.async('string'));
+        await DB.importFullData(await assembleV2Backup(loaded, manifest) as any);
+        const restored = await DB.getBankState();
+        expect(restored?.shop).toEqual(state.shop);
+        expect(restored?.firedStaff).toEqual([{ ...state.firedStaff[0], avatar }]);
+    });
     it('纪念日规则、固定时段及待确认提议随原表导出并恢复', async () => {
         const booking = {charId:'role-test', time:'15:00', activity:'去取蛋糕', timeZone:'Asia/Shanghai'};
         const cover = await putImageBlob(new Blob([new Uint8Array([1,2,3])], {type:'image/png'}));

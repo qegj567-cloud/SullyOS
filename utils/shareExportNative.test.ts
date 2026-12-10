@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ write: vi.fn(), append: vi.fn(), rename: vi.fn(), uri: vi.fn(), share: vi.fn(), remove: vi.fn() }));
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true }, CapacitorHttp: {} }));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' }, CapacitorHttp: {} }));
 vi.mock('@capacitor/filesystem', () => ({
     Filesystem: { writeFile: mocks.write, appendFile: mocks.append, rename: mocks.rename, getUri: mocks.uri, deleteFile: mocks.remove },
     Directory: { Cache: 'CACHE' }, Encoding: { UTF8: 'utf8' },
 }));
 vi.mock('@capacitor/share', () => ({ Share: { share: mocks.share } }));
-import { shareOrDownloadBlob } from './shareExport';
+import { handleRestoredBackupShare, shareOrDownloadBlob, shareOrDownloadFile } from './shareExport';
+import { ANDROID_BACKUP_SHARE_KEY, getBackupReminderState, markBackupDone, shouldShowBackupReminder } from './backupReminder';
 import { saveMemoryPalaceExport } from './memoryPalace/saveExport';
 
 beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
     mocks.uri.mockResolvedValue({ uri: 'file:///cache/分享.png' });
     mocks.share.mockResolvedValue({});
     vi.stubGlobal('navigator', {});
@@ -22,6 +24,54 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('native binary share files', () => {
+    const restored = { pluginId: 'Share', methodName: 'share', success: true };
+
+    it('recovers a confirmed system backup after Android recreates the WebView, exactly once', async () => {
+        const tenDaysAgo = Date.now() - 10 * 86400000;
+        markBackupDone(tenDaysAgo);
+        expect(shouldShowBackupReminder()).toBe(true);
+        let complete!: () => void;
+        mocks.share.mockImplementationOnce(() => new Promise<void>(resolve => { complete = resolve; }));
+        const beforeRestart = shareOrDownloadBlob({ blob: new Blob(['zip']), fileName: 'backup.zip', systemBackup: true });
+        await vi.waitFor(() => expect(mocks.share).toHaveBeenCalledOnce());
+        expect(getBackupReminderState().lastBackupAt).toBe(tenDaysAgo);
+        expect(Number(localStorage.getItem(ANDROID_BACKUP_SHARE_KEY))).toBeGreaterThan(tenDaysAgo);
+        vi.resetModules(); // old JS callback is gone, device storage survives
+        const reloaded = await import('./shareExport');
+        reloaded.handleRestoredBackupShare({ ...restored, pluginId: 'Camera' });
+        expect(getBackupReminderState().lastBackupAt).toBe(tenDaysAgo);
+        reloaded.handleRestoredBackupShare(restored);
+        const completedAt = getBackupReminderState().lastBackupAt;
+        expect(completedAt).toBeGreaterThan(tenDaysAgo);
+        expect(shouldShowBackupReminder()).toBe(false);
+        expect(localStorage.getItem(ANDROID_BACKUP_SHARE_KEY)).toBeNull();
+        reloaded.handleRestoredBackupShare(restored);
+        expect(getBackupReminderState().lastBackupAt).toBe(completedAt);
+        complete();
+        await beforeRestart;
+    });
+
+    it('does not count cancelled, failed, unrelated, or superseded shares as backups', async () => {
+        localStorage.setItem(ANDROID_BACKUP_SHARE_KEY, String(Date.now()));
+        handleRestoredBackupShare({ ...restored, success: false, error: { message: 'Share canceled' } });
+        handleRestoredBackupShare(restored);
+        expect(getBackupReminderState().lastBackupAt).toBe(0);
+
+        mocks.share.mockImplementation(async () => { expect(localStorage.getItem(ANDROID_BACKUP_SHARE_KEY)).toBeNull(); });
+        for (const share of [
+            () => shareOrDownloadFile({ content: 'card', fileName: 'card.json' }),
+            () => shareOrDownloadBlob({ blob: new Blob(['model']), fileName: 'models.zip' }),
+        ]) {
+            localStorage.setItem(ANDROID_BACKUP_SHARE_KEY, String(Date.now()));
+            await share();
+            handleRestoredBackupShare(restored);
+            expect(getBackupReminderState().lastBackupAt).toBe(0);
+        }
+        localStorage.setItem(ANDROID_BACKUP_SHARE_KEY, '1');
+        markBackupDone(2);
+        handleRestoredBackupShare(restored);
+        expect(getBackupReminderState().lastBackupAt).toBe(2);
+    });
     it('记忆 JSON 与全部备份一样写分享缓存并直接拉起系统面板', async () => {
         expect(await saveMemoryPalaceExport('{"记忆":"你好"}', 'memory.json', '记忆宫殿')).toEqual({ kind: 'shared' });
         const write = mocks.write.mock.calls[0][0];

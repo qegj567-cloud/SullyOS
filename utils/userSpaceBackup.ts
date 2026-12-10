@@ -1,4 +1,6 @@
+import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
 import { throwIfAborted } from './abortSignal';
+import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
 import { isPlainBackupMessage, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
@@ -94,8 +96,9 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 安卓推送的设备令牌（utils/activeMsgClient.ts 的 amsg2_fcm_token_v1）同理，按 amsg2_fcm_ 前缀排除。
 // 自定义 App 的「运行中」标记（utils/customApps/running.ts）记的是这台设备上次有没有正常退出，带到别的设备没有意义。
 // 自定义 App 调模型的每日计数（utils/customApps/modelUsage.ts）记的是这台设备今天花了多少次，过一天就作废。
-export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 export function spaceMediaRow(store: string, row: any) {
+    if (store === 'bank_data') return bankMediaRow(row);
     if (store === 'assets' && row.id === HELP_HISTORY_KEY) return { id: row.id, data: helpMediaHistory(row.data) };
     if (store === 'characters') {
         const keys = ['id', 'avatar', 'sprites', 'dateSkinSets', 'activeSkinSetId', 'customDateSprites', 'spriteConfig', 'chibiStudio', 'videoAvatar', 'videoAvatarWardrobe', 'companionAvatar', 'companionTouchSettings', 'companionBackground', 'videoCallBackground', 'dateBackground', 'dateEntryBackground', 'roomConfig'];
@@ -374,7 +377,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
                     .filter(r => mode !== 'media_only' || store !== 'assets' || mediaAsset(r.id))
                     // 字体库是媒体（见 docs/font-library.md），纯文字包不带。
                     .filter(r => mode !== 'text_only' || store !== 'assets' || !isFontLibraryAsset(r.id))
-                    .filter(r => mode !== 'media_only' || store !== 'bank_data' || r.id === 'dollhouse_state')
+                    .filter(r => mode !== 'media_only' || store !== 'bank_data' || r.id === 'main_state' || r.id === 'dollhouse_state')
                     .filter(r => mode !== 'media_only' || (store !== 'daily_schedule' && store !== 'anniversaries') || r.coverImage)
                     .filter(r => mode !== 'media_only' || store !== 'life_records' || r.photoRef)
                     .filter(r => mode !== 'media_only' || store !== 'workout_routines' || (Array.isArray(r.moves) && r.moves.some((m: any) => m?.thumbRef || m?.thumbRefs?.length)))
@@ -903,7 +906,14 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 }
                 timing.unpackMs += performance.now() - since; since = performance.now();
                 if (rows.length) {
-                    if (mediaOnly && store === 'messages') {
+                    if (mediaOnly && store === 'bank_data') {
+                        await retry(() => new Promise<void>((resolve, reject) => {
+                            const tx = storage.transaction(table, 'readwrite');
+                            for (const row of rows) restoreBankMedia(tx.objectStore(table), row);
+                            tx.oncomplete = () => resolve();
+                            tx.onabort = () => reject(tx.error);
+                        }));
+                    } else if (mediaOnly && store === 'messages') {
                         await retry(() => restoreMessageMedia(storage, rows));
                     } else if (replaceOnCommit && store === 'assets') {
                         await retry(() => clearSpaceTable(storage, table, LOCAL_ONLY_ASSETS, rows));
@@ -943,7 +953,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     await persistSpaceCatalog();
     if (!asNewUsers && !mediaOnly) await importAmsg2GlobalConfig(manifest.backend, { allowBackendConnection });
     if (!asNewUsers && !mediaOnly) for (const [key, value] of Object.entries(manifest.settings || {})) {
-        if (isSharedSpaceKey(key) && !privateLocalExcluded(key) && typeof value === 'string') rawSpaceStorage?.setItem(key, value);
+        if (!isSharedSpaceKey(key) || privateLocalExcluded(key) || typeof value !== 'string') continue;
+        if (key === BACKUP_REMINDER_KEY) restoreBackupReminder(value);
+        else rawSpaceStorage?.setItem(key, value);
     }
     if (userLocation && rawSpaceStorage) {
         for (const { space } of prepared) {

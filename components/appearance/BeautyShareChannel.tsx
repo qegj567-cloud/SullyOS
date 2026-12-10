@@ -40,7 +40,7 @@ import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
 import WardrobeConfirmAction from './WardrobeConfirmAction';
 import Checkbox from '../os/Checkbox';
 import {useModalOpenMarker} from '../../utils/modalOpenMarker';
-import {readLibraryDecorations,deleteLibraryDecoration,replaceReceivedDecoration,remixOrigin,type LibraryDecoration} from '../../utils/decorationLibrary';
+import {readLibraryDecorations,recoverWhiteboxBackground,deleteLibraryDecoration,replaceReceivedDecoration,remixOrigin,type LibraryDecoration} from '../../utils/decorationLibrary';
 import BeautySharePanel from '../share/BeautySharePanel';
 import BeautyPresetPicker from '../share/BeautyPresetPicker';
 import BeautyShareContents,{BeautyContentsDialog,BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
@@ -141,18 +141,32 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         for (const id of Object.keys(customIcons)) await setCustomIcon(id, undefined);
       } else if (targetCharacter) {
         const activeBubble = [...customThemes, ...Object.values(PRESET_THEMES)].find(item => item.id === (targetCharacter.bubbleStyle || theme.chatDefaultBubbleStyle || 'default')) || PRESET_THEMES.default;
-        const reset = resetChatDecoration(category, targetCharacter, theme, activeBubble);
+        const rawSlots = await DB.getAsset('decoration_slots_' + targetCharacter.id);
+        const slots: Record<string, string> = rawSlots ? JSON.parse(rawSlots) : {};
+        const backgroundSource = slots['whitebox:background'] || slots.css;
+        const recovered = category==='background' && targetCharacter.chatWhiteboxBackground===undefined && backgroundSource
+          ? await recoverWhiteboxBackground(backgroundSource, [
+              ...[...await readLibraryDecorations(), ...legacyCss].map(preset=>()=>preset),
+              ...BUILTIN_WHITEBOX_PRESETS.map(item=>item.read),
+            ])
+          : undefined;
+        const reset = resetChatDecoration(category, targetCharacter, theme, activeBubble, recovered);
         if (reset.bubble) {
           await addCustomTheme(reset.bubble);
           await writeDecorationOrigin('bubble-' + reset.bubble.id, remixOrigin(await readDecorationOrigin('bubble-' + activeBubble.id)));
         }
         await updateCharacter(targetCharacter.id, reset.character);
-        const rawSlots = await DB.getAsset('decoration_slots_' + targetCharacter.id);
         if (rawSlots) {
-          const slots: Record<string, string> = JSON.parse(rawSlots);
           if (category === 'avatar') { delete slots['css:avatar']; delete slots['css:avatar:user']; delete slots['css:avatar:ai']; }
-          else if (category === 'background') { delete slots['background']; delete slots['css:background']; }
-          else if (category === 'whitebox') { delete slots['css']; delete slots['layout']; delete slots['css:avatar']; delete slots['css:avatar:user']; delete slots['css:avatar:ai']; delete slots['css:background']; }
+          else if (category === 'background') {
+            delete slots.background; delete slots['css:background'];
+            if (backgroundSource && (recovered || slots['whitebox:background']) && reset.character.chatWhiteboxBackground) {
+              slots['whitebox:background']=backgroundSource;
+              slots.background=backgroundSource;
+              if(reset.character.chatWhiteboxBackground.css)slots['css:background']=backgroundSource;
+            }
+          }
+          else if (category === 'whitebox') { delete slots['whitebox:background']; delete slots['css']; delete slots['layout']; delete slots['css:avatar']; delete slots['css:avatar:user']; delete slots['css:avatar:ai']; delete slots['css:background']; }
           else delete slots[category];
           await DB.saveAsset('decoration_slots_' + targetCharacter.id, JSON.stringify(slots));
           if (!Object.keys(slots).length) await DB.saveAsset('decoration_applied_' + targetCharacter.id, '');
@@ -161,7 +175,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         }
       }
       setNotice(category === 'avatar' ? '已摘下当前角色的头像框' : '已恢复本分类默认样式');
-    }
+    } catch(error) { setError(error instanceof Error ? error.message : '恢复装扮失败'); }
     finally { setBusy(false); onBusyChange(false); }
   };
   const [restoreConfirm,setRestoreConfirm]=useState(false);
@@ -182,6 +196,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     const slots=await DB.getAsset('decoration_slots_'+target);
     const parsedSlots:Record<string,string>|null=slots?JSON.parse(slots):null;
     const slotOrigins:Record<string,DecorationOrigin>|undefined=parsedSlots?Object.fromEntries(await Promise.all(Object.entries(parsedSlots).flatMap(([slotKey,sourceKey])=>{
+      if(slotKey==='whitebox:background')return [];
       const mappedKeys=slotKey==='css:avatar'?['avatar:user','avatar:ai']:slotKey.startsWith('css:avatar:')?['avatar:'+slotKey.slice(11)]:slotKey==='css:background'?['background:css']:[slotKey];
       return mappedKeys.map(async mapped=>[mapped,await readDecorationOrigin(sourceKey)] as const);
     }))):undefined;
@@ -258,11 +273,15 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
       await DB.saveAsset('decoration_applied_'+character.id,key);
       const rawSlots=await DB.getAsset('decoration_slots_'+character.id);
       const slots:Record<string,string>=rawSlots?JSON.parse(rawSlots):{};
+      if(!slots['whitebox:background'] && slots.css && (slots.background===slots.css || slots['css:background']===slots.css)) {
+        slots['whitebox:background']=slots.css;
+      }
       const css=appliedPreset.parts.css;
       const componentBlocks=css?[...css.matchAll(/\/\* sully-composer:(avatar|background) \*\/[\s\S]*?\/\* end-sully-composer:\1 \*\//g)]:[];
       const extraCss=css?css.replace(/\/\* sully-composer:(avatar|background) \*\/[\s\S]*?\/\* end-sully-composer:\1 \*\//g,'').trim():'';
       const isFullOutfit=Boolean(appliedPreset.parts.layout||extraCss||Object.keys(appliedPreset.parts).filter(k=>k!=='css').length>1);
       const componentOnly=!isFullOutfit&&componentBlocks.length>0;
+      if(isFullOutfit && (appliedPreset.parts.background || embeddedWhiteboxParts(css||'').has('background')))slots['whitebox:background']=key;
       for(const part of parts){
         if(part==='css'&&componentOnly){
           if(componentBlocks.some(block=>block[1]==='background'))slots['css:background']=key;
@@ -507,7 +526,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
       else{const id=await onImport(new File([JSON.stringify(pack)],'preset.json'));await writeDecorationOrigin(id,remixOrigin(desktopEdit.origin));}
       setNotice('桌面主题已保存。');
     }}><label>预设名称<input value={desktopEdit.name} maxLength={60} onChange={e=>setDesktopEdit({...desktopEdit,name:e.target.value})}/></label><label><Checkbox className={BEAUTY_CHECKBOX_CLASS} checked={desktopEdit.useCurrent} onChange={next=>setDesktopEdit({...desktopEdit,useCurrent:next})}/>用当前桌面外观替换主题设置</label><p>{['self','remix'].includes(desktopEdit.origin.kind)?'保存会更新原预设，保留投稿关联。':'保存为二改副本，保留原作者的使用规范。'}</p></BeautyConfirmDialog>}
-    {restoreConfirm&&<BeautyConfirmDialog title={category==='appearance'?'恢复全部默认桌面外观？':`恢复「${BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'本分类'}」默认样式？`} confirm="确认恢复" danger onClose={()=>setRestoreConfirm(false)} onConfirm={restoreCategory}>{category==='appearance'?<><p>将把主题色、壁纸、字体与桌面风格还原为初始默认状态，清空全部桌面小组件与装饰贴纸，并删除所有自定义 App 图标。</p><p>已保存的外观预设与收藏不会被删除。</p></>:<p>将清除「{BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'当前分类'}」的自定义样式与覆盖设置{targetCharacter&&category!=='collaboration'&&category!=='story'&&category!=='schedule'&&category!=='journal'?`（仅对 ${targetCharacter.name} 生效）`:''}，不会删除已收藏的装扮预设。</p>}</BeautyConfirmDialog>}
+    {restoreConfirm&&<BeautyConfirmDialog title={category==='appearance'?'恢复全部默认桌面外观？':`恢复「${BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'本分类'}」默认样式？`} confirm="确认恢复" danger onClose={()=>setRestoreConfirm(false)} onConfirm={restoreCategory}>{category==='appearance'?<><p>将把主题色、壁纸、字体与桌面风格还原为初始默认状态，清空全部桌面小组件与装饰贴纸，并删除所有自定义 App 图标。</p><p>已保存的外观预设与收藏不会被删除。</p></>:category==='background'?<p>移除单独设置的聊天背景，恢复当前白框自带的背景。</p>:<p>将清除「{BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'当前分类'}」的自定义样式与覆盖设置{targetCharacter&&category!=='collaboration'&&category!=='story'&&category!=='schedule'&&category!=='journal'?`（仅对 ${targetCharacter.name} 生效）`:''}，不会删除已收藏的装扮预设。</p>}</BeautyConfirmDialog>}
     {exportPick&&<BeautyContentsDialog mode="share" title={`导出「${exportPick.name}」`} confirm="导出" pack={presetPack(exportPick.id)} onClose={()=>setExportPick(null)} onConfirm={selection=>exportEntry(exportPick,false,false,selection)}/>}
     {received && <div role="dialog" aria-modal="true" aria-labelledby="beauty-apply-title" className="fixed inset-0 z-[100] bg-black/30 flex items-center justify-center p-5">
       <div className="bg-white rounded-2xl p-5 w-full max-w-sm max-h-[85dvh] overflow-y-auto shadow-xl text-slate-700">
