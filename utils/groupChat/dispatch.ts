@@ -15,6 +15,9 @@ import {
 } from './redpacket';
 import { normalizeAssistantEmojiFormatting } from '../assistantActionFormat';
 import { extractHtmlBlocks } from '../htmlPrompt';
+import { resolveEmojiForSend } from '../applyAssistantPostProcessing';
+import { ChatParser } from '../chatParser';
+import { normalizeTranslationTags, normalizeVoiceTags } from '../sanitize';
 
 interface EmojiItem { name: string; url: string; categoryId?: string }
 
@@ -36,6 +39,8 @@ export interface DispatchContext {
     userName: string;
     /** 群 HTML 模块模式开启时解析 [html] 块为 html_card 消息 */
     htmlMode?: boolean;
+    /** 流式预览已经把这些发言显示过：跳过打字延迟一次落库，免得预览收走后再一条条慢慢弹（同私聊 instantRender）。 */
+    instant?: boolean;
 }
 
 /**
@@ -45,6 +50,19 @@ export interface DispatchContext {
  */
 export async function dispatchMemberActions(actions: DirectorAction[], ctx: DispatchContext): Promise<void> {
     const { groupId, memberIds, characters, emojis, categories, refresh, addToast, signal, resolveQuote } = ctx;
+    const wait = (ms: number) => ctx.instant ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+    // 心象挂在该成员本轮第一条落进群里的文字、表情或卡片上（与私聊同一字段 metadata.thinkingChain）。
+    // 成员的第一个动作可能只有悄悄话或红包，所以按成员记着，遇到第一条群气泡再挂。
+    const pendingPsyche = new Map<string, string>();
+    for (const action of actions) {
+        if (action.psyche && !pendingPsyche.has(action.charId)) pendingPsyche.set(action.charId, action.psyche);
+    }
+    const takePsyche = (charId: string): { thinkingChain: string } | undefined => {
+        const psyche = pendingPsyche.get(charId);
+        if (!psyche) return undefined;
+        pendingPsyche.delete(charId);
+        return { thinkingChain: psyche };
+    };
 
     for (const action of actions) {
         if (signal?.aborted) return;
@@ -104,12 +122,12 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
 
         // 1. Check for Emoji Commands (handle multiple emojis)
         // Filter emojis by character visibility to prevent using hidden emoji packs
+        const visibleCats = categories.filter(c => {
+            if (c.personalOnly) return false;
+            if (!c.allowedCharacterIds || c.allowedCharacterIds.length === 0) return true;
+            return c.allowedCharacterIds.includes(targetId);
+        });
         const charVisibleEmojis = (() => {
-            const visibleCats = categories.filter(c => {
-                if (c.personalOnly) return false;
-                if (!c.allowedCharacterIds || c.allowedCharacterIds.length === 0) return true;
-                return c.allowedCharacterIds.includes(targetId);
-            });
             const hiddenCatIds = new Set(categories.filter(c => !visibleCats.some(vc => vc.id === c.id)).map(c => c.id));
             if (hiddenCatIds.size === 0) return emojis;
             return emojis.filter(e => !hiddenCatIds.has(e.categoryId || 'default'));
@@ -119,17 +137,20 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
         while ((emojiMatch = emojiRegex.exec(publicContent)) !== null) {
             if (signal?.aborted) return;
             const emojiName = emojiMatch[1].trim();
-            const foundEmoji = charVisibleEmojis.find(e => e.name === emojiName);
+            // 和私聊同一套匹配：先精确名，再认「分类: 名」写法（只在可见分类里、候选唯一时接受）
+            const foundEmoji = resolveEmojiForSend(emojiName, charVisibleEmojis, visibleCats);
             if (foundEmoji) {
+                const psycheMeta = takePsyche(targetId);
                 await DB.saveMessage({
                     charId: targetId,
                     groupId,
                     role: 'assistant',
                     type: 'emoji',
-                    content: foundEmoji.url
+                    content: foundEmoji.url,
+                    ...(psycheMeta ? { metadata: psycheMeta } : {}),
                 });
                 await refresh();
-                await new Promise(r => setTimeout(r, 800)); // Delay after emoji
+                await wait(800); // Delay after emoji
             }
         }
 
@@ -147,10 +168,10 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                     role: 'assistant',
                     type: 'html_card',
                     content: `[HTML卡片] ${block.textPreview}`,
-                    metadata: { htmlSource: block.html, htmlTextPreview: block.textPreview },
+                    metadata: { htmlSource: block.html, htmlTextPreview: block.textPreview, ...takePsyche(targetId) },
                 });
                 await refresh();
-                await new Promise(r => setTimeout(r, 300));
+                await wait(300);
             }
         }
 
@@ -164,7 +185,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
             const chunks: { content: string; snippet?: string }[] = [];
             let offset = 0;
             const addText = (text: string) => {
-                for (const content of text.split(/(?:\r\n|\r|\n|\u2028|\u2029)+/).map(c => c.trim()).filter(Boolean)) chunks.push({ content });
+                for (const content of splitGroupTextChunks(text)) chunks.push({ content });
             };
             for (const match of textContent.matchAll(quotePattern)) {
                 addText(textContent.slice(offset, match.index));
@@ -182,10 +203,10 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 if (!chunk) continue;
                 if (signal?.aborted) return;
                 // Typing delay
-                const delay = Math.max(500, chunk.length * 50 + Math.random() * 200);
-                await new Promise(r => setTimeout(r, delay));
+                await wait(Math.max(500, chunk.length * 50 + Math.random() * 200));
                 if (signal?.aborted) return;
 
+                const psycheMeta = takePsyche(targetId);
                 await DB.saveMessage({
                     charId: targetId,
                     groupId,
@@ -194,12 +215,44 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                     content: chunk,
                     // 引用只挂第一条文字气泡
                     ...(quoteReplyTo ? { replyTo: quoteReplyTo } : {}),
+                    ...(psycheMeta ? { metadata: psycheMeta } : {}),
                 });
                 quoteReplyTo = undefined;
                 await refresh();
             }
         }
     }
+}
+
+const TRANSLATION_BLOCK = /<翻译>\s*<原文>([\s\S]*?)<\/原文>\s*<译文>([\s\S]*?)<\/译文>\s*<\/翻译>/g;
+const VOICE_MARKUP = /<[语語]音[^>]*>/;
+
+/**
+ * 一段成员发言按显式换行拆成气泡，译文和语音条照私聊（applyAssistantPostProcessing）的形态落：
+ * - 写歪的 <翻译> / <语音> 标签先自愈（normalizeTranslationTags / normalizeVoiceTags），配不成对的剥掉标签留正文；
+ * - 每个 <翻译><原文>A</原文><译文>B</译文></翻译> 是一条 `A\n%%BILINGUAL%%\nB`，两侧各自 sanitize；
+ * - <语音>…</语音>(<字幕>…</字幕>) 整块是一个气泡（chunkText 的原子块保护），并照私聊 sanitize；
+ * - 其余行原样一行一个气泡，和以前一样不 sanitize（粗体等交给 MessageItem 显示时处理）。
+ */
+export function splitGroupTextChunks(text: string): string[] {
+    const normalized = normalizeTranslationTags(normalizeVoiceTags(text));
+    const chunks: string[] = [];
+    const addPlain = (segment: string) => {
+        for (const chunk of ChatParser.chunkText(segment)) {
+            const content = VOICE_MARKUP.test(chunk) ? ChatParser.sanitize(chunk) : chunk;
+            if (content) chunks.push(content);
+        }
+    };
+    let last = 0;
+    for (const match of normalized.matchAll(TRANSLATION_BLOCK)) {
+        addPlain(normalized.slice(last, match.index));
+        const original = ChatParser.sanitize(match[1].trim());
+        const translated = ChatParser.sanitize(match[2].trim());
+        if (original || translated) chunks.push(original && translated ? `${original}\n%%BILINGUAL%%\n${translated}` : (original || translated));
+        last = match.index! + match[0].length;
+    }
+    addPlain(normalized.slice(last));
+    return chunks;
 }
 
 /** 红包目标名 → claimantId：精确成员名 → 模糊 → 用户；失败 undefined（调用方丢命令保正文） */

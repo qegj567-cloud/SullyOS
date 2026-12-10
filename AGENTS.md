@@ -45,6 +45,7 @@
 | **全站 API 槽位、预设引用与自动保存** | [`docs/api-slots.md`](./docs/api-slots.md) | 改任何 API 配置面板、预设增删改、副 API 回退或流式升级前必读；统一复用 `ApiSlotEditor`，预设按 `presetId` 引用联动并保留内联快照兼容双通道，自动保存仅在完整合法或全空时提交 |
 | **决策模型 · 封闭题判断** | [`docs/decision-model.md`](./docs/decision-model.md) | 改决策模型设置、`utils/decisionApi.ts`、加新厂商格式或新接入点前必读；可选增强，整次失败返回 null、缺题按题回退，调用方一律落回原规则；不回退主对话 API，演示模式不发；每种用途各有开关，目前接了自习室填空题、聊天智能语境和记忆关联，文末列了还没接的候选和评估过不接的位置 |
 | **Anthropic 原生接口 / Prompt Caching** | [`docs/anthropic-messages.md`](./docs/anthropic-messages.md) | 改 Messages 转换、SSE、缓存或 amsg 原生模型调用前必读；原生端点随整套凭据保存，不新增代理，旧 Worker 先更新并验证能力 |
+| **群聊 · 与私聊共用和不同的地方** | [`docs/group-chat.md`](./docs/group-chat.md) | 改群聊，或改私聊的请求组装、消息气泡、聊天入口后核对群聊要不要跟时必读；两种回复方式共用一套请求拼装，每轮会变的内容放尾段，召回不写私聊回执、不碰私聊谈话状态；消息经 MessageItem 渲染，群聊特有内容走插槽；心象、译文、语音条按群开关加成员私聊设置生效，存库形态与私聊相同；文末表格列了与私聊仍然不同的地方和原因 |
 | **私聊可见范围 / 模型上下文顺序** | [`docs/chat-message-visibility.md`](./docs/chat-message-visibility.md) | 改私聊取数、来源过滤、上下文排序或「接着说」续写前必读；界面按 id、模型按时间戳，时间戳偏晚的旧记录要挪回原轮次，家园记录除外 |
 | **心象 / 思考摘要与正文分离** | [`docs/thinking-response.md`](./docs/thinking-response.md) | 改 thinking 解析、心象显示或排查思考漏进气泡前必读；只按明确字段和标签分流，不凭语言猜测，空正文不得用思考补齐 |
 | **聊天译文样式 / 外挂字幕** | [`docs/chat-translation.md`](./docs/chat-translation.md) | 改双语展示或字幕定位前必读；默认保留气泡内译文，外挂字幕独立浮层贴原文末行，样式按角色保存 |

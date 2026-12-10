@@ -99,6 +99,26 @@ it('跟随共用时仅报告生效的模式，专属草稿和共用原文不进�
     for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
 });
 
+it('群聊心象只报有没有群开着，群名和成员不进快照', () => {
+    const char = { id: 'g-qa', name: '小明' } as CharacterProfile;
+    const groups = [{ id: POISON.key, name: POISON.token, members: [POISON.key], psycheEnabled: true }] as any;
+    const result = collectCharSettings([char], char.id, undefined, groups);
+    expect(result.群聊心象).toBe('有人开');
+    expect(collectCharSettings([char], char.id, undefined, [{ psycheEnabled: false }, {}]).群聊心象).toBe('都没开');
+    for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
+});
+
+it('群聊译文与语音压成一格，只报有没有群开着哪一项', () => {
+    const char = { id: 'g-qa', name: '小明' } as CharacterProfile;
+    const groups = [{ id: POISON.key, name: POISON.token, members: [POISON.key], translationEnabled: true }, { voiceEnabled: true }] as any;
+    const result = collectCharSettings([char], char.id, undefined, groups);
+    expect(result.群聊译文语音).toBe('都有');
+    expect(collectCharSettings([char], char.id, undefined, [{ translationEnabled: true }]).群聊译文语音).toBe('译文');
+    expect(collectCharSettings([char], char.id, undefined, [{ voiceEnabled: true }, {}]).群聊译文语音).toBe('语音');
+    expect(collectCharSettings([char], char.id, undefined, [{}]).群聊译文语音).toBe('都没开');
+    for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
+});
+
 /** 全部字段都塞了毒药的实时感知配置。 */
 function poisonedRealtimeConfig(overrides: Partial<RealtimeConfig> = {}): RealtimeConfig {
     return {
@@ -830,7 +850,9 @@ describe('快照事件的属性宽度', () => {
         const fields = collectCharSettings([{...plainChar('a'),stickerVision:true}], 'a');
         expect(fields.表情看图).toBe('有人开');
         // 43：保留世界书场景统计，补充见面基调、体验配置与离开提醒。
-        expect(Object.keys(fields).length).toBeLessThanOrEqual(43);
+        // 44：群聊心象（按群存、默认关）的启用率要一格，没有可腾的格子，加一格。
+        // 45：群聊译文与语音（都按群存、默认关）的启用率压成一格，没有可腾的格子，加一格。
+        expect(Object.keys(fields).length).toBeLessThanOrEqual(45);
     });
 
     it('SAR 发布功能保持小快照', () => {

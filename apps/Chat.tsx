@@ -87,6 +87,8 @@ import { acceptRevision, type TurnPreview } from '../utils/chatTurnRevision';
 import { previewTurnRevision } from '../utils/chatTurnGeneration';
 import MemoryRepairPortal, {type CalibrationTab} from '../components/chat/MemoryRepairPortal';
 import FavoritesPortal from '../components/chat/VoiceFavoritesPortal';
+import { appShortcutLaunch } from '../utils/appShortcutLaunch';
+import ForwardTargetModal from '../components/chat/ForwardTargetModal';
 import ChatModals from '../components/chat/ChatModals';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
 import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
@@ -122,7 +124,6 @@ import { resolveTtsProvider } from '../utils/ttsProvider';
 import { unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import { normalizeTranslationLangLabel, isTranslationLangPreset } from '../utils/translationLang';
-import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics';
 import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
 import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending } from '../utils/amsgInstantChat';
@@ -2966,8 +2967,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     };
 
-    const handleOpenFavoriteMessage = (charId: string, messageId: number) => {
+    const handleOpenFavoriteMessage = (charId: string, messageId: number, groupId?: string) => {
         setFavoritesOpen(false);
+        if (groupId) {
+            if (homePhone) { addToast('这条收藏来自群聊，可在正式聊天里查看原对话', 'info'); return; }
+            appShortcutLaunch.request({ appId: AppID.GroupChat, resourceId: groupId, messageId });
+            openApp(AppID.GroupChat);
+            return;
+        }
         if (activeCharIdRef.current === charId) {
             void handleJumpToMessageInChat(messageId);
             return;
@@ -3377,7 +3384,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- Forward Chat Records ---
     const [showForwardModal, setShowForwardModal] = useState(false);
-    const [forwardGroupId, setForwardGroupId] = useState(GROUP_FILTER_ALL); // 转发弹窗的角色分组筛选
 
     const savingConversationFavorite = useRef(false);
     const handleFavoriteSelected = async () => {
@@ -5036,35 +5042,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 const closing = new Set(months);
                 updateCharacter(char.id, current => ({ activeMemoryMonths: (current.activeMemoryMonths || []).filter(month => !closing.has(month)) }));
             }} />}
-            <Modal isOpen={showForwardModal} title="转发聊天记录" onClose={() => setShowForwardModal(false)}>
-                {(() => {
-                    const forwardCandidates = characters.filter(c => c.id !== activeCharacterId);
-                    const forwardChars = filterCharactersByGroup(forwardCandidates, characterGroups, forwardGroupId);
-                    return (
-                        <div className="space-y-2 max-h-64 overflow-y-auto">
-                            <p className="text-xs text-slate-400 mb-3">选择要转发给的角色 (已选 {selectedMsgIds.size} 条消息)</p>
-                            <CharacterGroupFilterBar characters={forwardCandidates} groups={characterGroups} value={forwardGroupId} onChange={setForwardGroupId} className="mb-2 -mx-1 px-1" />
-                            {forwardChars.map(c => (
-                                <button
-                                    key={c.id}
-                                    onClick={() => handleForwardToCharacter(c.id)}
-                                    className="w-full flex items-center gap-3 p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 active:scale-[0.98] transition-all border border-slate-100"
-                                >
-                                    <TokenImg value={c.avatar} className="w-10 h-10 rounded-xl object-cover" />
-                                    <div className="flex-1 text-left">
-                                        <div className="font-bold text-sm text-slate-700">{c.name}</div>
-                                        <div className="text-[10px] text-slate-400 truncate">{c.description}</div>
-                                    </div>
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-slate-300"><path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
-                                </button>
-                            ))}
-                            {forwardChars.length === 0 && (
-                                <div className="text-center text-xs text-slate-400 py-8">{forwardCandidates.length === 0 ? '没有其他角色可以转发' : '该分组下没有角色'}</div>
-                            )}
-                        </div>
-                    );
-                })()}
-            </Modal>
+            <ForwardTargetModal isOpen={showForwardModal} onClose={() => setShowForwardModal(false)}
+                candidates={characters.filter(c => c.id !== activeCharacterId)} characterGroups={characterGroups}
+                selectedCount={selectedMsgIds.size} onPick={handleForwardToCharacter} />
         </div>
     );
 };

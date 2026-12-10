@@ -239,7 +239,7 @@ const DEMO_LINES = [
 ];
 
 // 群聊导演模式要一份 [{charId, content}] 数组，纯文本会被判成「格式无法解析」。
-// 标题出自 utils/groupChat/prompts.ts buildDirectorInstruction，成员档案头出自 apps/GroupChat.tsx buildMemberBlock。
+// 标题出自 utils/groupChat/prompts.ts buildDirectorInstruction，成员档案头出自 utils/groupChat/requestPipeline.ts。
 // 轮流发言模式每位成员单独请求、要的就是纯文本，不用特殊处理。
 const GROUP_DIRECTOR_MARK = '### 【AI 导演任务指令 (Director Mode)】';
 const GROUP_MEMBER_ID = /<<< 角色档案 START: [^\n]*? \(ID: ([^)\n]+)\) >>>/g;

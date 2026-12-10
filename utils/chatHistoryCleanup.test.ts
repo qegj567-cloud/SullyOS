@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DB, openDB } from './db';
 import { CHAT_CLEANUP_CONFIRMATION, deleteChatHistoryCleanup, prepareChatHistoryCleanup } from './chatHistoryCleanup';
+import { loadRangeMessagePage } from './memoryPalace/rangeMessagePage';
 import { CONTENT_FAVORITES_INDEX_ASSET_ID, listContentFavorites, resolveContentFavorite, saveMessageContentFavorite } from './contentFavorites';
 
 const confirmed = { reviewed: true, text: CHAT_CLEANUP_CONFIRMATION };
@@ -108,6 +109,62 @@ describe('聊天记录区间永久清理', () => {
         await deleteChatHistoryCleanup(await prepareChatHistoryCleanup('cleanup-mirror', { fromId: own, toId: own }), confirmed);
         expect((await DB.getMessageById(central))?.metadata?.theaterMirrorIds).toEqual({ 'other-actor': other });
         expect(await DB.getMessageById(other)).toBeTruthy();
+    });
+
+    it('群聊清理只删这个群的消息，同一成员的私聊和别的群都保留', async () => {
+        const groupMsg = (groupId: string, charId: string, content: string) => DB.saveMessage({ charId, groupId, role: charId === 'user' ? 'user' : 'assistant', type: 'text', content });
+        const own = [
+            await groupMsg('cleanup-group', 'user', '群里 1'),
+            await groupMsg('cleanup-group', 'cleanup-member', '群里 2'),
+            await groupMsg('cleanup-group', 'cleanup-member-2', '群里 3'),
+        ];
+        const privateMsg = await DB.saveMessage({ charId: 'cleanup-member', role: 'assistant', type: 'text', content: '私聊' });
+        const otherGroup = await groupMsg('cleanup-group-other', 'cleanup-member', '别的群');
+        const latest = await groupMsg('cleanup-group', 'cleanup-member', '群里 4');
+
+        // 选择列表按群翻页，保留各自发言人
+        const page = await loadRangeMessagePage('', { groupId: 'cleanup-group' });
+        expect(page.messages.map(message => message.id)).toEqual([...own, latest]);
+        expect(page.messages.map(message => message.charId)).toEqual(['user', 'cleanup-member', 'cleanup-member-2', 'cleanup-member']);
+
+        const plan = await prepareChatHistoryCleanup({ groupId: 'cleanup-group' }, { fromId: own[0], toId: latest });
+        expect(plan.groupId).toBe('cleanup-group');
+        expect(plan.ids).toEqual([...own, latest]);
+        expect(plan.afterWaterlineCount).toBe(0);
+        expect(await deleteChatHistoryCleanup(plan, confirmed)).toBe(4);
+        expect(await DB.getMessageById(privateMsg)).toBeTruthy();
+        expect(await DB.getMessageById(otherGroup)).toBeTruthy();
+        expect(await DB.getGroupMessages('cleanup-group')).toEqual([]);
+    });
+
+    it('群聊保留最近 N 条只数这个群；私聊清理不会碰到群消息', async () => {
+        const ids: number[] = [];
+        for (let n = 0; n < 5; n++) ids.push(await DB.saveMessage({ charId: 'cleanup-keep-member', groupId: 'cleanup-keep-group', role: 'assistant', type: 'text', content: `群 ${n}` }));
+        const privateIds = await seed('cleanup-keep-member', 3);
+        const plan = await prepareChatHistoryCleanup({ groupId: 'cleanup-keep-group' }, { keepRecent: 2 });
+        expect(plan.ids).toEqual(ids.slice(0, 3));
+        await deleteChatHistoryCleanup(plan, confirmed);
+        expect((await DB.getGroupMessages('cleanup-keep-group')).map(message => message.id)).toEqual(ids.slice(-2));
+        const privatePlan = await prepareChatHistoryCleanup('cleanup-keep-member', { keepRecent: 1 });
+        expect(privatePlan.ids).toEqual(privateIds.slice(0, 2));
+        await deleteChatHistoryCleanup(privatePlan, confirmed);
+        expect((await DB.getGroupMessages('cleanup-keep-group')).map(message => message.id)).toEqual(ids.slice(-2));
+    });
+
+    it('群聊清理期间被改成别的群的消息整体回滚', async () => {
+        const ids: number[] = [];
+        for (let n = 0; n < 3; n++) ids.push(await DB.saveMessage({ charId: 'cleanup-move-member', groupId: 'cleanup-move-group', role: 'assistant', type: 'text', content: `群 ${n}` }));
+        const plan = await prepareChatHistoryCleanup({ groupId: 'cleanup-move-group' }, { fromId: ids[0], toId: ids[2] });
+        const db = await openDB();
+        await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction('messages', 'readwrite');
+            const store = tx.objectStore('messages');
+            const read = store.get(ids[1]);
+            read.onsuccess = () => store.put({ ...read.result, groupId: 'cleanup-move-elsewhere' });
+            tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+        });
+        await expect(deleteChatHistoryCleanup(plan, confirmed)).rejects.toThrow('记录已变化');
+        expect(await DB.getGroupMessages('cleanup-move-group')).toHaveLength(2);
     });
 
     it('十万条记录可保留最近 200 条，预览只保留 ID 和指纹', async () => {

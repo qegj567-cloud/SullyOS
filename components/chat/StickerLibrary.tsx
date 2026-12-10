@@ -37,6 +37,8 @@ type Props = {
     onClose: () => void;
     onChange: () => Promise<void>;
     onVision: (id: string, enabled: boolean) => Promise<void>;
+    /** 从群聊打开时传群成员：角色分配只列成员；「私聊看图」只影响私聊，不显示。 */
+    groupMemberIds?: string[];
 };
 const tabs = ['表情库', '角色分配', '本机空间'] as const;
 type Tab = (typeof tabs)[number];
@@ -55,6 +57,7 @@ export default function StickerLibrary({
     onChange,
     onVision,
     characterGroups,
+    groupMemberIds,
 }: Props) {
     const [tab, setTab] = useState<Tab>('表情库'),
         [group, setGroup] = useState(''),
@@ -113,11 +116,11 @@ export default function StickerLibrary({
     ], [characterGroups]);
     const roleOptions = useMemo(() => {
         const names = new Map(characterGroups.map(g => [g.id, g.name]));
-        return characters.map(c => {
+        return characters.filter(c => !groupMemberIds || groupMemberIds.includes(c.id)).map(c => {
             const groupId = c.groupId && names.has(c.groupId) ? c.groupId : GROUP_FILTER_UNGROUPED;
             return { id: c.id, name: c.name, groupId, detail: names.get(groupId) || '未分组' };
         });
-    }, [characters, characterGroups]);
+    }, [characters, characterGroups, groupMemberIds]);
     const picked = useMemo(() => emojis.filter((row) => selected.has(row.name)), [emojis, selected]);
     const currentPage = Math.min(page, Math.max(0, Math.ceil(results.length / pageSize) - 1));
     const chooseGroup = (id: string) => {
@@ -420,6 +423,7 @@ export default function StickerLibrary({
                                         />
                                     </label>
                                 ))}
+                                {!groupMemberIds && <>
                                 <h2>私聊看图</h2>
                                 <label className="st-check">
                                     <span>让 TA 看懂我发的表情图片</span>
@@ -441,6 +445,7 @@ export default function StickerLibrary({
                                     当前模型：{roleApi.model || '请先在设置中配置'}
                                     。开启会增加用量，图库里的其他图片不会发送。
                                 </p>
+                                </>}
                             </section>
                         )}
                         {tab === '本机空间' && (

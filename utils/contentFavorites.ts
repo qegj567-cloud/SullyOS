@@ -6,7 +6,8 @@ export const CONTENT_FAVORITES_INDEX_ASSET_ID = 'content_favorites_index_v1';
 export const CONTENT_FAVORITES_CHANGED_EVENT = 'sully:content-favorites-changed';
 
 export type ContentFavoriteReference =
-    | { source: 'chat'; charId: string; messageId: number }
+    // groupId：群聊里的图片，跳回原聊天时去群聊而不是 charId 的私聊
+    | { source: 'chat'; charId: string; messageId: number; groupId?: string }
     | { source: 'gallery'; charId: string; galleryImageId: string }
     | { source: 'favorite_asset'; assetId: string };
 
@@ -24,11 +25,15 @@ interface ContentFavoriteBase {
     charName: string;
     sourceTimestamp: number;
     favoritedAt: number;
+    /** 群聊收藏的单条发言人；charName 此时是群名。 */
+    senderName?: string;
 }
 
 export interface ChatContentFavorite extends ContentFavoriteBase {
     kind: 'chat';
     messageId: number;
+    /** 来自群聊时有值；charId 是锚点消息的发言人编号（用户发的是 'user'），charName 是群名。 */
+    groupId?: string;
     /** 文字/卡片的轻量收藏副本；不包含 metadata，更不用于图片消息。 */
     snapshot?: ChatFavoriteSnapshot;
     /** 合并收藏的当时快照；图片使用 blobref，不把 Base64 塞进索引。 */
@@ -91,7 +96,8 @@ const sanitizeReference = (value: unknown): ContentFavoriteReference | null => {
         && typeof reference.charId === 'string'
         && typeof reference.messageId === 'number'
         && Number.isSafeInteger(reference.messageId)) {
-        return { source: 'chat', charId: reference.charId, messageId: reference.messageId };
+        return { source: 'chat', charId: reference.charId, messageId: reference.messageId,
+            ...(typeof reference.groupId === 'string' && reference.groupId ? { groupId: reference.groupId } : {}) };
     }
     if (reference.source === 'gallery'
         && typeof reference.charId === 'string'
@@ -133,6 +139,7 @@ const sanitizeFavorite = (value: unknown): ContentFavorite | null => {
         charName: item.charName || '未知角色',
         sourceTimestamp: normalizeTimestamp(item.sourceTimestamp, now),
         favoritedAt: normalizeTimestamp(item.favoritedAt, now),
+        ...(typeof item.senderName === 'string' && item.senderName ? { senderName: item.senderName } : {}),
     };
     if (item.kind === 'chat' && typeof item.messageId === 'number' && Number.isSafeInteger(item.messageId)) {
         const conversation = Array.isArray(item.conversation) ? item.conversation.flatMap(entry => {
@@ -141,6 +148,7 @@ const sanitizeFavorite = (value: unknown): ContentFavorite | null => {
                 ? [{ ...snapshot, messageId: entry.messageId, senderName: entry.senderName }] : [];
         }) : undefined;
         return { ...base, kind: 'chat', messageId: item.messageId, snapshot: sanitizeSnapshot(item.snapshot),
+            ...(typeof item.groupId === 'string' && item.groupId ? { groupId: item.groupId } : {}),
             ...(conversation?.length ? { conversation } : {}) };
     }
     if (item.kind === 'image' && typeof item.fingerprint === 'string') {
@@ -202,24 +210,32 @@ export const getContentFavoriteById = async (id: string): Promise<ContentFavorit
     (await loadIndex()).find(item => item.id === id) || null
 );
 
-/** Only accepts messages from the current conversation; a repeated selection is idempotent. */
-export const saveConversationContentFavorite = async (
-    messages: Message[], charId: string, charName: string, userName: string,
+interface ConversationOwner {
+    /** 私聊是角色编号；群聊是锚点消息的发言人编号。 */
+    charId: string;
+    /** 私聊是角色名；群聊是群名。 */
+    charName: string;
+    groupId?: string;
+}
+
+const saveConversation = async (
+    selectedMessages: Message[], owner: ConversationOwner, senderNameOf: (message: Message) => string,
 ): Promise<ChatContentFavorite> => withWriteLock(async () => {
-    const selected = [...new Map(messages.filter(message => message.charId === charId && Number.isSafeInteger(message.id))
+    const selected = [...new Map(selectedMessages.filter(message => Number.isSafeInteger(message.id))
         .map(message => [message.id, message])).values()].sort((a, b) => a.id - b.id);
     if (!selected.length) throw new Error('请先选择要收藏的聊天消息');
     const conversation = await Promise.all(selected.map(async message => ({
-        messageId: message.id, senderName: message.role === 'user' ? (userName || '我') : message.role === 'assistant' ? charName : '系统',
+        messageId: message.id, senderName: senderNameOf(message),
         role: message.role, type: message.type,
         content: message.type === 'image' && message.content.startsWith('data:')
             ? await migrateDataUrlToRef(message.content) : message.content,
         timestamp: message.timestamp, replyTo: message.replyTo,
     })));
     const current = await loadIndex();
-    const id = `conversation_${compactHash(JSON.stringify([charId, selected.map(message => message.id)]))}`;
+    const id = `conversation_${compactHash(JSON.stringify([owner.groupId ?? owner.charId, selected.map(message => message.id)]))}`;
     const favorite: ChatContentFavorite = {
-        id, kind: 'chat', charId, charName, messageId: selected[0].id,
+        id, kind: 'chat', charId: owner.groupId ? selected[0].charId : owner.charId, charName: owner.charName, messageId: selected[0].id,
+        ...(owner.groupId ? { groupId: owner.groupId } : {}),
         sourceTimestamp: selected[0].timestamp, favoritedAt: current.find(item => item.id === id)?.favoritedAt || Date.now(),
         conversation,
         snapshot: { role: 'system', type: 'text', timestamp: selected[0].timestamp,
@@ -230,10 +246,31 @@ export const saveConversationContentFavorite = async (
     return favorite;
 });
 
+/** Only accepts messages from the current conversation; a repeated selection is idempotent. */
+export const saveConversationContentFavorite = async (
+    messages: Message[], charId: string, charName: string, userName: string,
+): Promise<ChatContentFavorite> => saveConversation(
+    messages.filter(message => message.charId === charId),
+    { charId, charName },
+    message => message.role === 'user' ? (userName || '我') : message.role === 'assistant' ? charName : '系统',
+);
+
+/** 群聊多选合并收藏：只收这个群的消息，每条带上发言人名。 */
+export const saveGroupConversationContentFavorite = async (
+    messages: Message[], group: { id: string; name: string }, senderNameOf: (message: Message) => string,
+): Promise<ChatContentFavorite> => saveConversation(
+    messages.filter(message => message.groupId === group.id),
+    { charId: '', charName: group.name, groupId: group.id },
+    senderNameOf,
+);
+
+/** 群聊调用时 charName 传群名，group 带上发言人名。 */
 export const saveMessageContentFavorite = async (
     message: Message,
     charName: string,
+    group?: { senderName: string },
 ): Promise<ContentFavorite> => withWriteLock(async () => {
+    const groupFields = group && message.groupId ? { senderName: group.senderName } : {};
     const now = Date.now();
     const current = await loadIndex();
     const id = contentFavoriteIdForMessage(message);
@@ -242,7 +279,8 @@ export const saveMessageContentFavorite = async (
     let favorite: ContentFavorite;
     let obsoleteImageAssetIds: string[] = [];
     if (message.type === 'image') {
-        const reference: ContentFavoriteReference = { source: 'chat', charId: message.charId, messageId: message.id };
+        const reference: ContentFavoriteReference = { source: 'chat', charId: message.charId, messageId: message.id,
+            ...(message.groupId ? { groupId: message.groupId } : {}) };
         const linkedGalleryImage = await DB.findGalleryImageBySourceMessageId(message.charId, message.id).catch(() => null)
             || await DB.findGalleryImageByUrl(message.charId, message.content).catch(() => null);
         const existingReferences = existing?.kind === 'image' ? existing.references : [];
@@ -268,6 +306,7 @@ export const saveMessageContentFavorite = async (
             charName: charName || '未知角色',
             sourceTimestamp: normalizeTimestamp(message.timestamp, now),
             favoritedAt: existing?.favoritedAt || now,
+            ...groupFields,
         };
     } else {
         favorite = {
@@ -278,6 +317,8 @@ export const saveMessageContentFavorite = async (
             charName: charName || '未知角色',
             sourceTimestamp: normalizeTimestamp(message.timestamp, now),
             favoritedAt: existing?.favoritedAt || now,
+            ...(message.groupId ? { groupId: message.groupId } : {}),
+            ...groupFields,
             snapshot: {
                 role: message.role,
                 type: message.type,
@@ -449,7 +490,10 @@ export const preserveContentFavoritesBeforeGalleryDeletion = async (
 export const resolveContentFavorite = async (favorite: ContentFavorite): Promise<ResolvedContentFavorite> => {
     if (favorite.kind === 'chat') {
         const message = await DB.getMessageById(favorite.messageId).catch(() => null);
-        const sourceMessage = message?.charId === favorite.charId ? message : null;
+        // 群聊合并收藏按群认原消息；单条收藏的发言人编号和原消息一致。
+        const sourceMessage = favorite.groupId
+            ? (message?.groupId === favorite.groupId && (favorite.conversation || message.charId === favorite.charId) ? message : null)
+            : (message?.charId === favorite.charId ? message : null);
         const snapshotMessage: Message | null = favorite.snapshot ? {
             id: favorite.messageId,
             charId: favorite.charId,

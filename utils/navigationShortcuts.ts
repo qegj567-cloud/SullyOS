@@ -47,6 +47,8 @@ export type NavigationShortcut = {
   resourceId?: string;
   /** Display hint only; routing always uses the stable ID. */
   targetName?: string;
+  /** 打开后定位到这条消息；只由应用内跳转传入，不进入保存的快捷槽位。 */
+  messageId?: number;
 };
 export type ShortcutCharacter = { id: string; name: string };
 export type ShortcutWorld = { id: string; name: string };

@@ -27,6 +27,11 @@ describe('group sticker format recovery', () => {
         await dispatchMemberActions([{charId:'c-emoji',content:content+'\n后一句'}], ctx);
         expect(save.mock.calls.map(([m])=>[m.type,m.content])).toEqual([['emoji','https://example.com/happy.png'],['text','后一句']]);
     });
+    it('accepts the 「分类: 名」 form copied from the categorized emoji list, only within visible categories', async () => {
+        const save = vi.spyOn(DB, 'saveMessage').mockResolvedValue(1 as any);
+        await dispatchMemberActions([{charId:'c-emoji',content:'[[SEND_EMOJI: 公共: 开心]]\n[[SEND_EMOJI: 隐藏：私有]]'}], ctx);
+        expect(save.mock.calls.map(([m])=>[m.type,m.content])).toEqual([['emoji','https://example.com/happy.png']]);
+    });
     it('does not bypass pack visibility or activate unrelated action aliases', async () => {
         const save = vi.spyOn(DB, 'saveMessage').mockResolvedValue(1 as any);
         await dispatchMemberActions([{charId:'c-emoji',content:'[[你发送了表情包: 私有]]\n[ACTION:TRANSFER: 520]'}], ctx);

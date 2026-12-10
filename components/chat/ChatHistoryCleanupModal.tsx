@@ -1,3 +1,4 @@
+import { plainChatText } from '../../utils/chatPlainText';
 import React, { useEffect, useRef, useState } from 'react';
 import type { CharacterProfile, Message } from '../../types';
 import Modal from '../os/Modal';
@@ -6,16 +7,20 @@ import { formatRangeTimestamp, loadRangeMessagePage } from '../../utils/memoryPa
 import { CHAT_CLEANUP_CONFIRMATION, deleteChatHistoryCleanup, prepareChatHistoryCleanup, type ChatCleanupPlan } from '../../utils/chatHistoryCleanup';
 
 interface Props {
+    /** 群聊传 { id: 群编号, name: 群名 }，同时给 group。 */
     character: Pick<CharacterProfile, 'id' | 'name'>;
     onClose: () => void;
     onDeleted: (plan: ChatCleanupPlan) => void | Promise<void>;
+    /** 群聊清理：按群取记录，nameOf 给出成员发言人名。私聊不传。 */
+    group?: { nameOf: (charId: string) => string };
 }
 type Phase = 'select' | 'review' | 'confirm' | 'deleting' | 'done';
 const sourceLabels: Record<string, string> = { date: '见面', call: '通话', home: '3D 小屋', story_theater_memory: '剧情陪伴' };
 const sourceLabel = (message: Message) => sourceLabels[String(message.metadata?.source)] || '聊天';
 
 /** 独立清理入口；不调用总结 API，也不更改 AI 可见范围和记忆水位线。 */
-export default function ChatHistoryCleanupModal({ character, onClose, onDeleted }: Props) {
+export default function ChatHistoryCleanupModal({ character, onClose, onDeleted, group }: Props) {
+    const groupId = group ? character.id : undefined;
     const [mode, setMode] = useState<'range' | 'keep'>('range');
     const [phase, setPhase] = useState<Phase>('select');
     const [query, setQuery] = useState('');
@@ -45,7 +50,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted 
         const controller = new AbortController();
         setLoading(true);
         const timer = setTimeout(() => {
-            void loadRangeMessagePage(character.id, { ...cursor, query, includeEmpty: true, signal: controller.signal })
+            void loadRangeMessagePage(character.id, { ...cursor, query, includeEmpty: true, signal: controller.signal, groupId })
                 .then(page => {
                     if (controller.signal.aborted) return;
                     setRows(page.messages);
@@ -58,7 +63,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted 
                 }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
         }, query ? 250 : 0);
         return () => { clearTimeout(timer); controller.abort(); };
-    }, [character.id, cursor, query, phase, mode]);
+    }, [character.id, cursor, query, phase, mode, groupId]);
 
     const close = () => { if (!deleting.current) { prepareController.current?.abort(); onClose(); } };
     const backToSelection = () => {
@@ -67,9 +72,9 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted 
     const selectEdge = async (edge: 'start' | 'end') => {
         setLoading(true); setError('');
         try {
-            const page = await loadRangeMessagePage(character.id, { ...(edge === 'start' ? { afterId: 0 } : {}), limit: 1, includeEmpty: true });
+            const page = await loadRangeMessagePage(character.id, { ...(edge === 'start' ? { afterId: 0 } : {}), limit: 1, includeEmpty: true, groupId });
             if (mounted.current) {
-                if (!page.messages.length) setError('这个角色还没有聊天记录');
+                if (!page.messages.length) setError(group ? '这个群还没有聊天记录' : '这个角色还没有聊天记录');
                 else (edge === 'start' ? setStart : setEnd)(page.messages[0]);
             }
         } catch (reason: any) { if (mounted.current) setError(reason?.message || '读取失败'); }
@@ -82,7 +87,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted 
         setPreparing(true); setError(''); setReviewed(false); setConfirmation(''); setPlan(null);
         try {
             const selection = mode === 'keep' ? { keepRecent: Number(keep) } : { fromId: start!.id, toId: end!.id };
-            const result = await prepareChatHistoryCleanup(character.id, selection, controller.signal);
+            const result = await prepareChatHistoryCleanup(groupId ? { groupId } : character.id, selection, controller.signal);
             if (controller.signal.aborted || !mounted.current) return;
             if (!result.ids.length) { setError('没有需要清理的记录；当前记录会全部保留。'); return; }
             setPlan(result); setPhase('review');
@@ -106,7 +111,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted 
     };
 
     const summary = plan && <div className='rounded-2xl border border-red-200 bg-red-50 p-4 space-y-2 text-xs text-red-900'>
-        <p className='font-bold text-sm'>角色：{character.name} · 永久删除 {plan.ids.length.toLocaleString()} 条</p>
+        <p className='font-bold text-sm'>{group ? '群聊' : '角色'}：{character.name} · 永久删除 {plan.ids.length.toLocaleString()} 条</p>
         <p>起点：{formatRangeTimestamp(plan.firstTimestamp)}</p>
         <p>终点：{formatRangeTimestamp(plan.lastTimestamp)}</p>
         <p>包含起点、终点及中间全部记录。搜索只用于定位，删除不限于搜索匹配项。</p>
@@ -120,7 +125,9 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted 
             <button type='button' disabled={preparing || loading || (mode === 'range' ? !start || !end : !Number.isSafeInteger(Number(keep)) || Number(keep) < 1)} onClick={() => void preview()} className='flex-1 rounded-2xl bg-red-50 px-3 py-3 text-sm font-bold text-red-700 disabled:opacity-40'>{preparing ? '正在统计选区…' : '预览清理范围'}</button>
         </>}>
             <div className='space-y-4 text-xs text-slate-600'>
-                <p><b>{character.name}</b> 的聊天、见面、通话及剧情陪伴记录。清理会永久删除原文和对应聊天语音缓存；已存入的记忆、收藏及剧情正文保留。</p>
+                {group
+                    ? <p><b>{character.name}</b> 的群聊记录。清理会永久删除原文；已整理的公共话题盒和收藏保留。</p>
+                    : <p><b>{character.name}</b> 的聊天、见面、通话及剧情陪伴记录。清理会永久删除原文和对应聊天语音缓存；已存入的记忆、收藏及剧情正文保留。</p>}
                 <div className='flex rounded-xl bg-slate-100 p-1 gap-1'>
                     <button type='button' disabled={preparing} onClick={() => { setMode('range'); setError(''); }} className={`flex-1 rounded-lg p-2 font-bold ${mode === 'range' ? 'bg-white text-slate-800' : ''}`}>指定起止区间</button>
                     <button type='button' disabled={preparing} onClick={() => { setMode('keep'); setError(''); }} className={`flex-1 rounded-lg p-2 font-bold ${mode === 'keep' ? 'bg-white text-slate-800' : ''}`}>保留最近 N 条</button>
@@ -146,8 +153,8 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted 
                         <button type='button' disabled={preparing || loading || !hasNewer || !rows.length} onClick={() => setCursor({ afterId: rows.at(-1)!.id })} className='rounded-lg border px-3 py-2 disabled:opacity-30'>更新</button>
                     </div>
                     {!loading && rows.map(message => <div key={message.id} className={`rounded-xl border p-3 space-y-2 ${start && end && message.id >= Math.min(start.id, end.id) && message.id <= Math.max(start.id, end.id) ? 'border-red-200 bg-red-50' : 'border-slate-200'}`}>
-                        <div className='text-[10px] text-slate-400'>{message.role === 'user' ? '你' : message.role === 'assistant' ? character.name : '系统'} · {sourceLabel(message)} · {formatRangeTimestamp(message.timestamp)}</div>
-                        {message.type === 'secret_note' ? <SecretNote text={message.content}/> : <p className='whitespace-pre-wrap break-normal [overflow-wrap:anywhere] leading-relaxed'>{message.content}</p>}
+                        <div className='text-[10px] text-slate-400'>{message.role === 'user' ? '你' : message.role === 'assistant' ? (group ? group.nameOf(message.charId) : character.name) : '系统'} · {sourceLabel(message)} · {formatRangeTimestamp(message.timestamp)}</div>
+                        {message.type === 'secret_note' ? <SecretNote text={message.content}/> : <p className='whitespace-pre-wrap break-normal [overflow-wrap:anywhere] leading-relaxed'>{plainChatText(message.content)}</p>}
                         <div className='flex gap-4 text-violet-700'>
                             <button type='button' disabled={preparing} onClick={() => setStart(message)}>{start?.id === message.id ? '已设为起点' : '设为起点'}</button>
                             <button type='button' disabled={preparing} onClick={() => setEnd(message)}>{end?.id === message.id ? '已设为终点' : '设为终点'}</button>
