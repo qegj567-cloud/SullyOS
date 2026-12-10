@@ -7,6 +7,7 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
 import DateSettings from './DateSettings';
+import { dateSpritesForSkin } from '../../utils/dateSprites';
 import DateDialogueText, { type DateDialogueTextHandle } from './DateDialogueText';
 import ObserveHUD from './ObserveHUD';
 import { extractObservation, hasObservation } from '../../utils/datePrompts';
@@ -651,17 +652,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     const dateEmotionKeys = [...REQUIRED_EMOTIONS_SET, ...(char.customDateSprites || [])];
 
-    const getSpritesForSkin = (skinId?: string): Record<string, string> => {
-        const explicitSkin = skinId && char.dateSkinSets?.find(s => s.id === skinId);
-        if (explicitSkin && Object.keys(explicitSkin.sprites || {}).length > 0) return explicitSkin.sprites;
-        if (char.activeSkinSetId && char.dateSkinSets) {
-            const activeSkin = char.dateSkinSets.find(s => s.id === char.activeSkinSetId);
-            if (activeSkin && Object.keys(activeSkin.sprites || {}).length > 0) return activeSkin.sprites;
-        }
-        return char.sprites || {};
-    };
-
-    const activeSprites = React.useMemo(() => getSpritesForSkin(), [char.activeSkinSetId, char.dateSkinSets, char.sprites]);
+    const activeSprites = React.useMemo(() => dateSpritesForSkin(char), [char.activeSkinSetId, char.dateSkinSets, char.sprites]);
 
     const pickFallbackSprite = (sprites: Record<string, string>) => {
         const key = ['normal', 'default', ...dateEmotionKeys].find(k => sprites[k]);
@@ -674,12 +665,12 @@ const DateSession: React.FC<DateSessionProps> = ({
     // 解析成 objectURL 只能发生在渲染那一刻（交给 TokenImg），否则这里永远查不到键。
     const inferSpriteKey = (src?: string, skinId?: string): string => {
         if (!src) return '';
-        const sprites = getSpritesForSkin(skinId);
+        const sprites = dateSpritesForSkin(char, skinId);
         return Object.entries(sprites).find(([, value]) => value === src)?.[0] || '';
     };
 
     const resolveSpriteByKey = (key?: string, skinId?: string) => {
-        const sprites = getSpritesForSkin(skinId);
+        const sprites = dateSpritesForSkin(char, skinId);
         if (key && sprites[key]) return { key, src: sprites[key] };
         return pickFallbackSprite(sprites);
     };
@@ -734,15 +725,21 @@ const DateSession: React.FC<DateSessionProps> = ({
         }
     }, []); // Run once on mount
 
-    // Sprite & Config Sync (If user goes to settings and comes back, this helps)
+    // Preserve a resumed scene until the user actually edits its artwork.
+    const previousArtwork = useRef({ sprites: activeSprites, avatar: char.avatar });
+    useEffect(() => {
+        const previous = previousArtwork.current;
+        if (previous.sprites === activeSprites && previous.avatar === char.avatar) return;
+        previousArtwork.current = { sprites: activeSprites, avatar: char.avatar };
+        const next = resolveSpriteByKey(currentSpriteKey);
+        setCurrentSprite(next.src);
+        setCurrentSpriteKey(next.key);
+    }, [activeSprites, char.avatar, currentSpriteKey]);
+
     useEffect(() => {
         if (char.spriteConfig) setSpriteConfig(char.spriteConfig);
         setBgImage(char.dateBackground ?? initialState?.bgImage ?? '');
-        if (currentSpriteKey) {
-            const resolved = resolveSpriteByKey(currentSpriteKey);
-            if (resolved.src) setCurrentSprite(resolved.src);
-        }
-    }, [char, currentSpriteKey]);
+    }, [char.spriteConfig, char.dateBackground, initialState?.bgImage]);
 
     // Deferred message layout changes the scroll height after mounting/switching modes.
     // Follow the end or a visible message, including after those later size changes.
@@ -1005,6 +1002,8 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     // 立绘表一张都没有时，pickFallbackSprite 回落到头像且不带情绪键
     const spriteIsAvatarFallback = !!currentSprite && !currentSpriteKey && currentSprite === char.avatar;
+    const avatarOnly = char.dateAvatarOnly === true;
+    const showAvatar = avatarOnly || (spriteIsAvatarFallback && !bgImage);
 
     return (
         <div className={`h-full w-full relative bg-black overflow-hidden font-sans select-none ${decoratedReading ? 'meeting-reading' : ''}`} data-reading-preset={readingStyle.id} data-statusbar-tone={(isNovelMode && lightReading) || showSettings ? undefined : 'light'} onPointerDownCapture={() => { if (voiceEnabled && apiConfig.ttsProvider === 'elevenlabs') streamingVoice.prime(); }} onClick={handleScreenClick}><style>{readingCss}</style>
@@ -1320,9 +1319,11 @@ const DateSession: React.FC<DateSessionProps> = ({
                 <>
                     <div className="absolute inset-x-0 bottom-0 h-[90%] flex items-end justify-center pointer-events-none z-10 overflow-hidden">
                         {/* 没有立绘时回落到的是方形头像，按立绘铺满半屏会变成一张巨大的头像图；改成对话框上方的圆形头像 */}
-                        {spriteIsAvatarFallback ? (!bgImage &&
-                            <TokenImg value={currentSprite} alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]" />
-                        ) : currentSprite && <TokenImg value={currentSprite} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}
+                        {showAvatar && char.avatar && (
+                            <TokenImg value={char.avatar} alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+                                style={{ transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${spriteConfig.scale})` }} />
+                        )}
+                        {!avatarOnly && !spriteIsAvatarFallback && currentSprite && <TokenImg value={currentSprite} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}
                     </div>
                     {!isTyping && (
                         <div className="absolute inset-x-0 bottom-8 z-30 flex justify-center">

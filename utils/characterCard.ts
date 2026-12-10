@@ -40,6 +40,7 @@ export const CARD_STRIPPED_FIELDS = [
   'chatWhiteboxBackground',
   'dateBackground',
   'dateEntryBackground',
+  'dateAvatarOnly',
   'thinkingChainStyle',
   'thinkingChainCustomColors',
   'thinkingChainCustomPrompt',
