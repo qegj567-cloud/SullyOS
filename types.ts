@@ -3376,6 +3376,7 @@ export interface CharacterProfile {
   dateLightReading?: boolean;   // Light reading mode for novel/text view in date
   chatProfileAppearance?: import('./utils/chatProfileAppearance').ChatProfileAppearance;
   dateAppearance?: import('./utils/meetingAppearance').MeetingAppearance;
+  dateAvatarOnly?: boolean; // Show the character avatar in the visual date scene, even over a background
   dateReadingShowAvatars?: boolean; // Show both participants' avatars beside messages in date reading mode
   dateSkinSets?: SkinSet[];     // Multiple skin sets for portrait mode
   activeSkinSetId?: string;     // Currently active skin set ID

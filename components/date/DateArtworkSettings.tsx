@@ -11,6 +11,7 @@ import Section from './DateSettingsSection';
 
 const EMOTIONS: Record<string, string> = { normal: '平静', happy: '开心', angry: '生气', sad: '难过', shy: '害羞' };
 type ImageTarget = { kind: 'background' } | { kind: 'entryBackground' } | { kind: 'sprite'; key: string; skinId: string | null };
+const spriteLabels: Record<string, string> = { ...EMOTIONS, default: '默认' };
 const field = 'min-w-0 w-full px-3 py-3 bg-slate-100 text-slate-800 rounded-xl text-sm outline-none focus:ring-1 focus:ring-primary/30';
 const secondary = 'min-h-11 px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium';
 
@@ -37,7 +38,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
     const skin = char.dateSkinSets?.find(item => item.id === char.activeSkinSetId);
     const editingId = skin?.id || null;
     const sprites = skin?.sprites || char.sprites || {};
-    const keys = [...new Set([...Object.keys(EMOTIONS), ...(char.customDateSprites || []), ...Object.keys(sprites).filter(key => key !== 'chibi' && key !== 'default')])];
+    const keys = [...new Set([...Object.keys(EMOTIONS), ...(char.customDateSprites || []), ...Object.keys(sprites)])].filter(key => key !== 'chibi');
     const closeSkinPicker = () => { setSkinPickerOpen(false); setCreatingSkin(false); skinTrigger.current?.focus({ preventScroll: true }); };
     useLocalBackHandler(() => { closeSkinPicker(); return true; }, 55, skinPickerOpen);
     const selectSkin = (id: string | null) => {
@@ -55,13 +56,19 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
         updateCharacter(char.id, previous => {
             if (destination.kind === 'background') return { dateBackground: value };
             if (destination.kind === 'entryBackground') return { dateEntryBackground: value };
-            const customDateSprites = EMOTIONS[destination.key] || (previous.customDateSprites || []).includes(destination.key)
+            const updateSlot = (sprites: Record<string, string> = {}) => {
+                const next = { ...sprites };
+                if (value) next[destination.key] = value;
+                else delete next[destination.key];
+                return next;
+            };
+            const customDateSprites = !value || spriteLabels[destination.key] || (previous.customDateSprites || []).includes(destination.key)
                 ? previous.customDateSprites : [...(previous.customDateSprites || []), destination.key];
             if (destination.skinId) return {
                 dateSkinSets: (previous.dateSkinSets || []).map(item => item.id === destination.skinId
-                    ? { ...item, sprites: { ...item.sprites, [destination.key]: value } } : item), customDateSprites,
+                    ? { ...item, sprites: updateSlot(item.sprites) } : item), customDateSprites,
             };
-            return { sprites: { ...previous.sprites, [destination.key]: value }, customDateSprites };
+            return { sprites: updateSlot(previous.sprites), customDateSprites };
         });
         setTarget(null); trigger.current?.focus({ preventScroll: true });
         addToast(destination.kind === 'sprite' ? '立绘已更新' : '背景已更新', 'success');
@@ -168,12 +175,12 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                 {skin && <div className="flex justify-end"><button type="button" className="min-h-11 px-3 text-xs text-slate-500" onClick={() => void deleteSkin()}>删除这套皮肤</button></div>}
                 {artOpen && <div className="grid grid-cols-3 gap-3">
                     {keys.map(key => <div key={key} className="min-w-0">
-                        <button type="button" aria-label={`设置${EMOTIONS[key] || key}立绘`} onClick={() => chooseImage({ kind: 'sprite', key, skinId: editingId })} className="w-full aspect-[3/4] rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center">
+                        <button type="button" aria-label={`设置${spriteLabels[key] || key}立绘`} onClick={() => chooseImage({ kind: 'sprite', key, skinId: editingId })} className="w-full aspect-[3/4] rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center">
                             {sprites[key] ? <TokenImg value={sprites[key]} className="w-full h-full object-contain" loading="lazy" decoding="async" /> : <span className="text-xl text-slate-400">+</span>}
                         </button>
                         <div className="flex items-center justify-center gap-1 min-h-10">
-                            <span className="truncate text-xs text-slate-600" title={key}>{EMOTIONS[key] || key}</span>
-                            {!EMOTIONS[key] && <button type="button" aria-label={`删除情绪${key}`} onClick={() => void deleteEmotion(key)} className="shrink-0 w-8 h-10 text-slate-400">×</button>}
+                            <span className="truncate text-xs text-slate-600" title={key}>{spriteLabels[key] || key}</span>
+                            {!spriteLabels[key] && <button type="button" aria-label={`删除情绪${key}`} onClick={() => void deleteEmotion(key)} className="shrink-0 w-8 h-10 text-slate-400">×</button>}
                         </div>
                     </div>)}
                 </div>}
@@ -189,10 +196,13 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                 if (event.shiftKey && index <= 0) { event.preventDefault(); elements.at(-1)?.focus(); }
                 else if (!event.shiftKey && index === elements.length - 1) { event.preventDefault(); elements[0]?.focus(); }
             }}>
-        <Modal isOpen={!!target} title={target?.kind === 'sprite' ? `设置${EMOTIONS[target.key] || target.key}立绘` : target?.kind === 'entryBackground' ? '设置入口背景' : '设置背景图片'} onClose={close} className="z-[240]">
+        <Modal isOpen={!!target} title={target?.kind === 'sprite' ? `设置${spriteLabels[target.key] || target.key}立绘` : target?.kind === 'entryBackground' ? '设置入口背景' : '设置背景图片'} onClose={close} className="z-[240]">
             <div ref={dialogContent} className="space-y-3">
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => fileInput.current?.click()}>{busy ? '正在上传…' : '从本地选择'}</button>
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => setUrlMode(true)}>使用图片链接</button>
+                {target?.kind === 'sprite' && sprites[target.key] && <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={async () => {
+                    if (await requestConfirm({ title: '清空这张立绘？', message: '将移除当前套装里这个表情的图片。', confirmText: '清空立绘', variant: 'danger' })) saveImage(target, '');
+                }}>清空这张立绘</button>}
                 {target?.kind === 'background' && char.dateBackground && <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={async () => {
                     if (await requestConfirm({ title: '恢复默认背景？', message: '将移除当前角色的见面场景背景。', confirmText: '恢复默认' })) saveImage(target, '');
                 }}>恢复默认背景</button>}

@@ -243,6 +243,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
                 当前套装: char.dateSkinSets?.some(skin => skin.id === char.activeSkinSetId) ? '自定义套装' : '默认立绘',
                 自定义情绪数: char.customDateSprites?.length || 0,
                 阅读样式: dateOption(char.dateAppearance?.preset, ['none', 'novel', 'paper', 'night'], 'none'),
+                只显示头像: char.dateAvatarOnly === true,
                 浅色阅读: char.dateLightReading === true, 阅读头像: char.dateReadingShowAvatars === true,
                 语音播放: char.dateVoiceEnabled === true, 见面时间感知: char.dateTimeAwarenessEnabled !== false,
             },

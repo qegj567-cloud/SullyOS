@@ -26,6 +26,8 @@ it('陪伴快照只报固定选项，场景正文与私人预设名称不会外�
     const snapshot = collectCharSettings([char], 'c');
     expect(snapshot).toMatchObject({ 见面写作风格: 'custom', 见面叙事人称: 'custom', 见面互动基调: 'custom', 见面体验配置: '预设、场景与行动选择' });
     expect(JSON.stringify(snapshot)).not.toContain('PRIVATE');
+    expect(collectCharSettings([{ ...char, dateAvatarOnly: true }], 'c').见面轻阅读).toBe('都没开·自定义入口·只显示头像');
+    expect(collectCharSettings([{ ...char, dateAvatarOnly: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面轻阅读).toBe('都没开·自定义入口');
     expect(snapshot).toMatchObject({ 见面轻阅读: '都没开·自定义入口', 观测协议: '有人开', 观测HUD样式: 'custom', 见面离开提醒: '有人开' });
     expect(collectCharSettings([{ ...char, dateLeaveReminder: { enabled: 'PRIVATE_FLAG' } } as unknown as CharacterProfile], 'c').见面离开提醒).toBe('都没开');
     expect(collectCharSettings([{ ...char, dateActionChoicesEnabled: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面体验配置).toBe('预设与场景');
