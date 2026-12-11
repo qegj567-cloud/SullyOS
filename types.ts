@@ -1004,6 +1004,8 @@ export interface SlotTheater {
 }
 
 export interface ScheduleSlot {
+    /** 模型漏填零点时，系统补出的自由安排；位置未知。 */
+    unplanned?: boolean;
     /** 时光契约读取时叠加的约定及其覆盖的原时段，写回日程前移除投影。 */
     contractSourceId?: string;
     contractReplacedSlots?: ScheduleSlot[];
@@ -1025,9 +1027,8 @@ export interface DailySchedule {
     generatedAt: number;
     coverImage?: string;  // 用户自定义角色看板图 (持久化)
     /**
-     * 按时段生成的意识流独白。
-     * key = slot 的 startTime（如 "08:00"），value = 截止该时段的完整内心独白。
-     * 注入时根据当前时间找到最近的 key，直接使用整段文本，不做拼接。
+     * 角色当地凌晨、早、午、晚的独白，按 preDawn、morning、afternoon、evening 取用。
+     * 旧日程可能缺少对应时段。
      */
     flowNarrative?: Record<string, string>;
 }

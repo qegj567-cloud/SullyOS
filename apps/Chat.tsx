@@ -36,7 +36,7 @@ import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCs
 import TokenImg from '../components/os/TokenImg';
 import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
-import { getDailyScheduleForChar } from '../utils/dailySchedule';
+import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { generateSlotTheater } from '../utils/theaterGenerator';
@@ -2302,10 +2302,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 日程表随 fire_pack 一起上云（角色到点按它说自己在干嘛），改完要让云端那份跟上：
     // 用户把「健身」改成「在家养病」，角色晚上还说「刚从健身房回来」就穿帮了。
     const handleScheduleEdit = async (index: number, slot: ScheduleSlot) => {
-        if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
-        const newSlots = [...scheduleData.slots];
-        newSlots[index] = slot;
-        const updated = { ...scheduleData, slots: newSlots };
+        if (!scheduleData) return;
+        const updated = editDailyScheduleSlot(scheduleData, index, slot);
+        if (updated === scheduleData) return;
         setScheduleData(updated);
         await DB.saveDailySchedule(updated);
         markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });

@@ -209,6 +209,32 @@ it.each([false, true])('媒体补回模型文件并保留本机校准（本机�
     } finally { await reader.close(); }
 });
 
+it.each([
+    ['full', 'current'],
+    ['text_only', 'all'],
+] as const)('%s 备份恢复零点日程和凌晨独白', async (mode, scope) => {
+    const charId = 'night-reader';
+    const date = '2026-12-11';
+    const schedule = {
+        id: `${charId}_${date}`, charId, date, generatedAt: Date.parse('2026-12-11T00:01:00+08:00'),
+        slots: [
+            { startTime: '00:00', activity: '读完这一页再睡' },
+            { startTime: '08:00', activity: '到图书馆还书' },
+        ],
+        flowNarrative: { preDawn: '还醒着，手边的书刚翻开。', morning: '出门前带上那本书。' },
+    };
+    await DB.saveDailySchedule(schedule);
+    const reader = await openBackupZip(await exportUserSpaces(mode, scope));
+    try {
+        await DB.deleteDailySchedule(charId, date);
+        expect(await DB.getDailySchedule(charId, date)).toBeNull();
+        await importUserSpaces(reader);
+        expect(await DB.getDailySchedule(charId, date)).toEqual(schedule);
+    } finally {
+        await reader.close();
+    }
+});
+
 it('reopens recorded audio locally, and restores the transcript and camera timeline from portable backup', async () => {
     const charId = 'voice-camera-archive', writer = outingWriter(charId, 'outing');
     const voice = await DB.saveMessage({ charId, role: 'user', type: 'text', timestamp: 1500, content: '请听', metadata: { userVoice: 'recorded' } },
