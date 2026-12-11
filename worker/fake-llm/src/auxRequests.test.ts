@@ -102,7 +102,10 @@ describe('默认回复过得了 App 的真实解析器', () => {
     });
     it('人格审视、日程：JSON 能抽出来', () => {
         expect(extractJson(reply('personality'))).toMatchObject({ style: 'emotional' });
-        expect(extractJson(reply('schedule')).slots).toHaveLength(1);
+        expect(extractJson(reply('schedule'))).toMatchObject({
+            slots: [{ startTime: '00:00' }, { startTime: '08:00' }],
+            flowNarrative: { preDawn: '假模型的凌晨独白。' },
+        });
     });
     it('人格模拟、梦境：通过各自的校验', () => {
         expect(validatePersonaScriptResponse(completion(reply('persona-sim'))).beats.at(-1)).toEqual({ kind: 'end' });

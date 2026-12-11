@@ -29,9 +29,10 @@ const makeChar = (id: string, extra: Partial<CharacterProfile> = {}) =>
 const PAYLOAD = {
     slots: [
         { startTime: '14:00', activity: '画草稿', description: '拖稿中', emoji: '🎨' },
+        { startTime: '0:00', activity: '值夜班', emoji: '🌙' },
         { startTime: '09:00', activity: '买菜', emoji: '🥬' },
     ],
-    flowNarrative: { morning: '早上好困……', afternoon: '  下午在画画  ', evening: '' },
+    flowNarrative: { preDawn: '  轮到我守夜了。  ', morning: '早上好困……', afternoon: '  下午在画画  ', evening: '' },
 };
 const reply = (payload: object): CloudGenResponse => ({
     choices: [{ message: { role: 'assistant', content: JSON.stringify(payload) }, finish_reason: 'stop' }],
@@ -81,8 +82,9 @@ describe('本机与云端用同一份请求', () => {
         expect(init.__sullyMeta).toEqual({ appName: '日程系统', charId: char.id, charName: char.name, purpose: '生成当日日程' });
         expect(body.messages.at(-1).content).toContain('## Task: 生成角色的今日日程');
         // 解析结果：按时间排序、独白去空白、空段丢掉
-        expect(result?.slots.map(s => s.activity)).toEqual(['买菜', '画草稿']);
-        expect(result?.flowNarrative).toEqual({ morning: '早上好困……', afternoon: '下午在画画' });
+        expect(result?.slots.map(s => s.activity)).toEqual(['值夜班', '买菜', '画草稿']);
+        expect(result?.slots[0].startTime).toBe('00:00');
+        expect(result?.flowNarrative).toEqual({ preDawn: '轮到我守夜了。', morning: '早上好困……', afternoon: '下午在画画' });
         expect(result?.id).toBe(`${char.id}_${getScheduleDateKey(char)}`);
     });
 
@@ -143,7 +145,7 @@ describe('本机与云端用同一份请求', () => {
         expect(await lander.land(reply(echoed), job, info(char.id))).toBe('landed');
         const { getDailyScheduleForChar } = await import('./dailySchedule');
         const result = await getDailyScheduleForChar(char);
-        expect(result?.slots.map(slot => [slot.startTime, slot.activity])).toEqual([['09:00', '买菜'], ['14:00','画草稿'], ['17:00','一起喝茶']]);
+        expect(result?.slots.map(slot => [slot.startTime, slot.activity])).toEqual([['00:00', '值夜班'], ['09:00', '买菜'], ['14:00','画草稿'], ['17:00','一起喝茶']]);
         expect(mocks.submit).toHaveBeenCalledOnce();
     });
 
@@ -157,6 +159,28 @@ describe('本机与云端用同一份请求', () => {
 });
 
 describe('落地规则', () => {
+    it('兼容旧包：零点留白，固定约定覆盖它；原有凌晨活动仍按原时刻开始', async () => {
+        const char = makeChar('land-old-midnight');
+        const date = getScheduleDateKey(char);
+        await DB.saveCharacter(char);
+        const entry = { id: 'midnight-booking', charId: char.id, title: '零点约定', date,
+            appointment: { charId: char.id, activity: '生日电话', time: '00:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
+        await DB.saveAnniversary(entry);
+        const payload = {
+            slots: [{ startTime: '02:30', activity: '看星星' }, { activity: '未给时间的聚餐' }],
+            flowNarrative: { evening: '晚饭已经吃了。' },
+        };
+        expect(await lander.land(reply(payload), record(char.id, { date, force: true, homePrompt: false }), info(char.id))).toBe('landed');
+        const { getDailyScheduleForChar } = await import('./dailySchedule');
+        const withBooking = await getDailyScheduleForChar(char);
+        expect(withBooking?.slots.map(s => [s.startTime, s.activity])).toEqual([['00:00', '生日电话'], ['02:30', '看星星']]);
+        // 约定改期后，原零点仍没有具体安排，不能把之后的活动或独白挪到这里。
+        await DB.saveAnniversary({ ...entry, appointment: { ...entry.appointment, time: '16:00' } });
+        const afterMove = await getDailyScheduleForChar(char);
+        expect(afterMove?.slots[0]).toEqual({ startTime: '00:00', activity: '自由安排', unplanned: true });
+        expect(afterMove?.flowNarrative).toEqual({ evening: '晚饭已经吃了。' });
+    });
+
     it('角色当地已经翻到别的日子：丢弃', async () => {
         const char = makeChar('land-stale');
         await DB.saveCharacter(char);
@@ -180,7 +204,7 @@ describe('落地规则', () => {
         const old = existingSchedule(char);
         await DB.saveDailySchedule(old);
         expect(await lander.land(reply(PAYLOAD), record(char.id, { date: old.date, force: true, homePrompt: false }), info(char.id))).toBe('landed');
-        expect((await DB.getDailySchedule(char.id, old.date))?.slots.map(s => s.activity)).toEqual(['买菜', '画草稿']);
+        expect((await DB.getDailySchedule(char.id, old.date))?.slots.map(s => s.activity)).toEqual(['值夜班', '买菜', '画草稿']);
     });
 
     it('请求时要了家园位置、落地时房间已删：按失败收尾，计入退避', async () => {
@@ -204,7 +228,7 @@ describe('落地规则', () => {
         await DB.saveCharacter(guest);
         const payload = { ...PAYLOAD, homeVisits: [{ hostId: host.id, startTime: '08:00', endTime: '09:00', purpose: '串门' }] };
         expect(await lander.land(reply(payload), record(guest.id, { date: getScheduleDateKey(guest), force: true, homePrompt: false }), info(guest.id))).toBe('landed');
-        expect((await DB.getDailySchedule(guest.id, getScheduleDateKey(guest)))?.slots).toHaveLength(2);
+        expect((await DB.getDailySchedule(guest.id, getScheduleDateKey(guest)))?.slots).toHaveLength(3);
         expect(await readHomeVisits()).toEqual([]);
     });
 });

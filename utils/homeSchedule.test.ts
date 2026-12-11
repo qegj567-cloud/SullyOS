@@ -30,9 +30,15 @@ describe('home schedule positions', () => {
         vi.stubGlobal('fetch', fetch);
         const result = await generateDailyScheduleForChar({...char, scheduleStyle}, {name: 'U'} as UserProfile, config, true);
         expect(hasHomeSchedulePositions(result, char)).toBe(true);
+        expect(result?.slots[0]).toEqual({startTime: '00:00', activity: '自由安排', unplanned: true});
+        const moved = { ...result!.slots[0], startTime: '01:30' };
+        expect(hasHomeSchedulePositions({ ...result!, slots: [moved] }, char)).toBe(true);
+        expect(hasHomeSchedulePositions({ ...result!, slots: [{ ...moved, activity: '打扫书房' }] }, char)).toBe(false);
         expect(save).toHaveBeenCalledOnce();
         const messages=JSON.parse(fetch.mock.calls[0][1].body).messages;
         expect(messages.filter((message:{content:string})=>message.content.includes('每个 slots 项必须额外包含 homePosition'))).toHaveLength(1);
+        expect(messages.at(-1).content).toContain('"startTime": "00:00"');
+        expect(messages.at(-1).content).toContain('"preDawn"');
     });
     it('preserves the old schedule when generation omits positions', async () => {
         vi.spyOn(DB, 'getScheduleCoverImage').mockResolvedValue(undefined as any);

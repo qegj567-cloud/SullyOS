@@ -1,4 +1,11 @@
-import type { CharacterProfile } from '../types';
+import type { CharacterProfile, ScheduleSlot } from '../types';
+
+/** 旧格式或漏项时覆盖午夜，不把稍后的活动、位置或睡眠提前。 */
+export const UNPLANNED_MIDNIGHT_SLOT: Readonly<ScheduleSlot> = {
+    startTime: '00:00',
+    activity: '自由安排',
+    unplanned: true,
+};
 
 /**
  * 日程 / 情绪 buff 总开关判定。
