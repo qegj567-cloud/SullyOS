@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CircleDashed, CursorClick, Robot } from '@phosphor-icons/react';
 import type { APIConfig, AvatarTouchRegion, Live2DTouchBinding, Live2DTouchElement } from '../../types';
 import {
   AVATAR_TOUCH_PARTS, AVATAR_TOUCH_ZONES, avatarTouchPartLabel, avatarTouchTargetLabel,
@@ -117,38 +118,37 @@ export function Live2DTouchCalibrationPanel({ calibration: c }: { calibration: C
   const probeLabel = c.probe?.zone === 'other' ? '其他（角色身边）' : c.probe ? avatarTouchTargetLabel(c.probe) : '';
   return (
     <section className="live2d-calibration" aria-label="触摸校准">
-      <div className="live2d-calibration__row">
-        <button type="button" className="live2d-calibration__ai" onClick={() => void c.classify()} disabled={c.busy || !c.remaining.length}>
-          {c.busy ? '正在识别部件…' : 'AI 识别部件名'}
-        </button>
+      <div className="live2d-calibration__toolbar">
+        <div className="live2d-calibration__modes" role="group" aria-label="校准方式">
+          <button type="button" aria-pressed={c.mode === 'pick'} onClick={() => c.setMode('pick')}>
+            <span><CursorClick size={14} aria-hidden />点选部件</span>
+          </button>
+          <button type="button" aria-pressed={c.mode === 'draw'} onClick={() => c.setMode('draw')}>
+            <span><CircleDashed size={14} aria-hidden />手动画圈</span>
+          </button>
+        </div>
         <label className="live2d-calibration__toggle">
           <input type="checkbox" checked={c.canvasProps.showTouchOverlay} disabled={c.mode === 'draw'} onChange={e => c.setColorsVisible(e.target.checked)} /> 显示色块
         </label>
       </div>
-      <p className="live2d-calibration__hint">只把未分配的部件名称发给模型。也可以直接手动校准。</p>
-      {c.report && <p role="status">{c.report}</p>}
       <div className="live2d-calibration__legend" aria-label="色块对应部位">
         {AVATAR_TOUCH_ZONES.map(zone => <span key={zone}><i aria-hidden="true" style={{ background: LIVE2D_TOUCH_ZONE_COLORS[zone] }} />{LIVE2D_TOUCH_ZONE_LABELS[zone]}</span>)}
       </div>
-      <div className="live2d-calibration__modes" role="group" aria-label="校准方式">
-        <button type="button" aria-pressed={c.mode === 'pick'} onClick={() => c.setMode('pick')}>点选部件</button>
-        <button type="button" aria-pressed={c.mode === 'draw'} onClick={() => c.setMode('draw')}>手动画圈</button>
-      </div>
       {c.mode === 'pick' ? <>
         <p role="status">{c.probe === null ? '这里没有点到模型。' : c.probe ? `试点结果 · ${probeLabel}${c.probe.source === 'live2d-custom-region' ? '（手画区域优先）' : ''}` : '点一下模型，查看这里会被认成哪里。'}</p>
-        <label>模型部件
+        <label className="live2d-calibration__field">模型部件
           <select aria-label="模型部件" value={selected?.id ?? ''} onChange={e => c.selectElement(e.target.value)}>
             <option value="">{c.elements.length ? '点模型或从名称中选择' : '暂无可选部件，可手动画圈'}</option>
             {c.elements.map(item => <option key={item.id} value={item.id}>{item.name || item.id}{item.parentName && item.parentName !== item.name ? ` · ${item.parentName}` : ''}</option>)}
           </select>
         </label>
-        {selected && <label>这个部件算作
+        {selected && <label className="live2d-calibration__field">这个部件算作
           <select aria-label="这个部件算作" value={binding ? binding.part || partForTouchZone(binding.zone) : ''} onChange={e => c.setPart(e.target.value as AvatarTouchPart | '')}>
             <option value="">跟随模型默认识别</option>{partOptions}
           </select>
         </label>}
       </> : <>
-        <label>要圈的部位<select aria-label="要圈的部位" value={c.drawPart} onChange={e => c.setDrawPart(e.target.value as AvatarTouchPart)}>{partOptions}</select></label>
+        <label className="live2d-calibration__field">要圈的部位<select aria-label="要圈的部位" value={c.drawPart} onChange={e => c.setDrawPart(e.target.value as AvatarTouchPart)}>{partOptions}</select></label>
         <p className="live2d-calibration__hint">在模型上拖出一个椭圆。手画区域优先，重叠时取较小的圈。</p>
         {c.regions.map((region, index) => <div className="live2d-calibration__region" key={region.id}>
           <span>{index + 1} · {avatarTouchPartLabel(region.part ?? partForTouchZone(region.zone))}</span>
@@ -158,6 +158,13 @@ export function Live2DTouchCalibrationPanel({ calibration: c }: { calibration: C
           }}>{confirmRemove === region.id ? '确认移除' : '移除'}</button>
         </div>)}
       </>}
+      <div className="live2d-calibration__assistance">
+        <button type="button" onClick={() => void c.classify()} disabled={c.busy || !c.remaining.length}>
+          <Robot size={15} aria-hidden />{c.busy ? '正在识别部件…' : 'AI 识别部件名'}
+        </button>
+        <p className="live2d-calibration__hint">仅发送未分配的部件名</p>
+        {c.report && <p role="status">{c.report}</p>}
+      </div>
     </section>
   );
 }

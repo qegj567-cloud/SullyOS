@@ -979,6 +979,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
         const naturalWidth = Math.max(1, (model as any).internalModel?.originalWidth || model.width);
         const naturalHeight = Math.max(1, (model as any).internalModel?.originalHeight || model.height);
         const base = { scale: 1, x: 0, y: 0 };
+        let snapCalibrationFraming = false;
         const fitModel = () => {
           if (!app) return;
           const width = host.clientWidth, height = host.clientHeight;
@@ -986,9 +987,15 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           if (width && height && (width !== app.screen.width || height !== app.screen.height || app.renderer.resolution !== resolution)) {
             app.renderer.resize(width, height, resolution);
           }
+          const centerX = app.screen.width * 0.5;
+          const centerY = app.screen.height * (placement ? 0.5 : 0.53);
+          if (stageCoordinatesRef.current && (centerX !== base.x || centerY !== base.y)) {
+            // The first pick after resizing should use the new composition immediately.
+            snapCalibrationFraming = true;
+          }
           base.scale = Math.min((app.screen.width * 0.96) / naturalWidth, (app.screen.height * (placement ? 0.96 : 1.06)) / naturalHeight);
-          base.x = app.screen.width * 0.5;
-          base.y = app.screen.height * (placement ? 0.5 : 0.53);
+          base.x = centerX;
+          base.y = centerY;
         };
         fitModel();
         resizeObserver = new ResizeObserver(fitModel);
@@ -1610,7 +1617,8 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
               lastPose = pose; lastWidth = width; lastHeight = height;
             }
           }
-          updateStage(!revealed);
+          updateStage(!revealed || (snapCalibrationFraming && !!stageCoordinatesRef.current));
+          snapCalibrationFraming = false;
         });
         updateStage(true);
 

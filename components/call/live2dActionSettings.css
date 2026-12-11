@@ -46,6 +46,19 @@
   font-size: .75rem;
   color: #eeeaf4;
 }
+.live2d-calibration-save span {
+  padding: 4px 11px;
+  border-radius: 6px;
+  background: #e0d7ee;
+  color: #30283a;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.live2d-calibration-save:disabled span { opacity: .5; }
+.live2d-calibration-save:enabled:active span { background: #cdbfdf; }
+.live2d-settings-header button:focus-visible,
+.live2d-settings-tabs button:focus-visible { outline: 2px solid #cfb9ff; outline-offset: -2px; }
 .live2d-settings-workspace {
   display: grid;
   flex: 1;
@@ -55,6 +68,9 @@
   grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
 }
 .live2d-settings-preview, .live2d-settings-controls { min-width: 0; min-height: 0; }
+.live2d-action-settings[data-page="touch"] .live2d-settings-workspace {
+  padding-bottom: max(.45rem, var(--live2d-footer-inset, var(--safe-bottom, 0px)));
+}
 .live2d-settings-controls {
   overflow: hidden;
   display: flex;
@@ -71,6 +87,27 @@
   margin: 0;
   touch-action: pan-y;
 }
+.live2d-settings-tabs {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 .35rem;
+  border-bottom: 1px solid #ffffff1a;
+}
+.live2d-settings-tabs button {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  color: #aba5b5;
+  font-size: 12px;
+}
+.live2d-settings-tabs span {
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+}
+.live2d-settings-tabs [aria-pressed="true"] { color: #f3edf8; font-weight: 600; }
+.live2d-settings-tabs [aria-pressed="true"] span { border-color: #bcabd3; }
 .live2d-settings-footer { padding: .35rem .65rem max(1rem, var(--live2d-footer-inset, var(--safe-bottom, 0px))); }
 .live2d-action-settings[data-expanded="false"] .live2d-settings-workspace {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -83,9 +120,6 @@
 @container (orientation: landscape) and (max-height: 540px) {
   .live2d-action-settings[data-page="touch"][data-expanded="true"] .live2d-settings-workspace {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .live2d-action-settings[data-page="touch"] .live2d-settings-footer {
-    padding-bottom: max(.35rem, var(--live2d-footer-inset, var(--safe-bottom, 0px)));
   }
 }
 @container (max-height: 540px) {

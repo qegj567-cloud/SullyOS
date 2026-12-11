@@ -3,11 +3,11 @@
   flex: 1;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
+  gap: 6px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 16px max(16px, var(--live2d-footer-inset, env(safe-area-inset-bottom, 0px)));
+  padding: 4px 12px max(10px, var(--live2d-footer-inset, env(safe-area-inset-bottom, 0px)));
   color: #f2eff7;
   color-scheme: dark;
   font-size: 13px;
@@ -17,26 +17,84 @@
 .live2d-calibration p { margin: 0; }
 .live2d-calibration button, .live2d-calibration select {
   min-height: 44px;
-  border: 1px solid #5a5465;
-  border-radius: 9px;
-  background: #22202a;
+  min-width: 44px;
+  border: 0;
+  background: transparent;
   color: inherit;
-  padding: 7px 12px;
   font: inherit;
 }
-.live2d-calibration :is(button,select,input):focus-visible { outline: 2px solid #cfb9ff; outline-offset: 2px; }
-.live2d-calibration button:disabled { color: #aaa4b0; border-color: #46424d; }
-.live2d-calibration select { width: 100%; min-width: 0; }
+.live2d-calibration :is(button,select,input):focus-visible { outline: 2px solid #cfb9ff; outline-offset: -2px; }
+.live2d-calibration button:disabled { color: #a49dab; }
 .live2d-calibration option { background: #22202a; color: #f2eff7; }
-.live2d-calibration label { display: grid; gap: 4px; }
-.live2d-calibration__row, .live2d-calibration__region { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.live2d-calibration .live2d-calibration__ai:not(:disabled) { background: #e4d8ff; border-color: #e4d8ff; color: #281d3d; font-weight: 600; }
-.live2d-calibration .live2d-calibration__toggle { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+.live2d-calibration__toolbar, .live2d-calibration__region {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.live2d-calibration__modes {
+  display: inline-flex;
+  align-items: center;
+  border-block: 7px solid transparent;
+  border-radius: 12px;
+  background: #28232e padding-box;
+}
+.live2d-calibration__modes button {
+  display: grid;
+  align-items: center;
+  margin-block: -7px;
+  padding: 0 2px;
+  border-radius: 6px;
+  color: #c9c2d1;
+}
+.live2d-calibration__modes button span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.live2d-calibration__modes button[aria-pressed=true] span {
+  background: #494151;
+  color: #faf7fd;
+  font-weight: 600;
+}
+.live2d-calibration__toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; white-space: nowrap; font-size: 12px; }
 .live2d-calibration input[type=checkbox] { accent-color: #d2b8ff; }
 .live2d-calibration__hint, .live2d-calibration__legend { color: #c7c1cf; }
-.live2d-calibration__legend { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 12px; }
-.live2d-calibration__legend span { display: inline-flex; align-items: center; gap: 5px; }
-.live2d-calibration__legend i { width: 10px; height: 10px; border-radius: 3px; }
-.live2d-calibration__modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.live2d-calibration__modes button[aria-pressed=true] { background: #38333f; border-color: #c0b5d2; font-weight: 600; }
-.live2d-calibration__region { border-top: 1px solid #403b47; padding-top: 6px; }
+.live2d-calibration__legend { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-bottom: 3px; font-size: 12px; }
+.live2d-calibration__legend span { display: inline-flex; align-items: center; gap: 4px; }
+.live2d-calibration__legend i { width: 8px; height: 8px; border-radius: 2px; }
+.live2d-calibration__field {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: #cdc7d4;
+}
+.live2d-calibration__field select {
+  width: 100%;
+  min-width: 0;
+  border-block: 6px solid transparent;
+  border-radius: 8px;
+  padding-inline: 7px 3px;
+  background: #29242f padding-box;
+  color: #f2eff7;
+  text-overflow: ellipsis;
+}
+.live2d-calibration__region, .live2d-calibration__assistance { border-top: 1px solid #3b3542; }
+.live2d-calibration__region button { color: #d4c1df; }
+.live2d-calibration__assistance { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.live2d-calibration__assistance button { display: inline-flex; align-items: center; gap: 6px; color: #d4c1df; }
+.live2d-calibration__hint { font-size: 12px; }
+.live2d-calibration__assistance p[role=status] { flex-basis: 100%; }
+@media (hover: hover) {
+  .live2d-calibration__modes button:hover span { color: white; }
+  .live2d-calibration__assistance button:not(:disabled):hover,
+  .live2d-calibration__region button:hover { text-decoration: underline; text-underline-offset: 3px; }
+}

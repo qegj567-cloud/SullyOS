@@ -221,6 +221,18 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   };
   useLocalBackHandler(() => { void discardOrClose(); return true; }, 55);
 
+  const saveLabel = setupMode === 'import' ? '保存并完成导入' : '保存并完成';
+  const saveDisabled = Boolean(customDraft && !customDraft.params.length);
+  const saveAndClose = () => {
+    const draft = draftAction();
+    const normalizedActions = (draft ? withDraftAction(draft) : actions).map(action =>
+      action.wardrobe ? { ...action, permission: 'manual' as const } : action);
+    const selectedWardrobeId = normalizedActions.find(action => action.id === activeWardrobeActionId && action.wardrobe)?.id
+      ?? normalizedActions.find(action => action.wardrobe)?.id;
+    onSave({ ...config, ...calibration.configPatch, actionPolicyVersion: 2, framing, actions: normalizedActions, activeWardrobeActionId: selectedWardrobeId });
+    if (calibration.dirty) calibration.markSaved();
+  };
+
   const preview = <Live2DAvatarCanvas
     key={`${config.assetId}-${previewRetryKey}`}
     config={previewConfig}
@@ -254,6 +266,11 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           aria-label={settingsPanelOpen ? '收起动作与参数设置' : '展开动作与参数设置'} data-testid="live2d-floating-settings-toggle">
           <FadersHorizontal size={16} />{settingsPanelOpen ? '收起调节' : '展开调节'}
         </button>
+        {calibratingTouch && (
+          <button type="button" className="live2d-calibration-save" disabled={saveDisabled} onClick={saveAndClose}>
+            <span>{saveLabel}</span>
+          </button>
+        )}
         <button type="button" onClick={() => void discardOrClose()} aria-label="关闭模型调节"><X size={17} weight="bold" /></button>
       </header>
 
@@ -269,13 +286,13 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         <div className="relative h-full overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-[#171322] to-[#090810]">
           <div className="absolute inset-0 opacity-60" style={{ background: `radial-gradient(circle at 50% 55%, ${accentColor}38, transparent 64%)` }} />
           {rolePlacement ? <RolePlacementLayer control={rolePlacement} sceneModel>{preview}</RolePlacementLayer> : preview}
-          <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
+          {(loading || !calibratingTouch) && <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
             {loading
               ? loadingStage
-              : settingsPage === 'touch' ? '触摸校准预览' : settingsPage === 'actions' && customDraft
+              : settingsPage === 'actions' && customDraft
                 ? showTargetPreview ? '正在显示目标姿势' : previewAction ? '正在播放动作过渡' : '原始姿势'
                 : '点击动作左侧 ▶ 预览'}
-          </div>
+          </div>}
           {settingsPage === 'actions' && customDraft && !loading && (
             <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3">
               <div className="min-w-0 rounded-2xl border border-white/10 bg-black/55 px-3 py-2 backdrop-blur-md">
@@ -318,22 +335,12 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
 
       {settingsPanelOpen && (
       <section className="live2d-settings-controls" data-testid="live2d-floating-settings-panel">
-        <div className="grid shrink-0 grid-cols-3 border-b border-white/10 p-1.5">
-          <button
-            type="button"
-            onClick={() => setSettingsPage('actions')}
-            className={`rounded-2xl px-3 py-2 text-[11px] font-medium transition ${settingsPage === 'actions' ? 'bg-white/10 text-white' : 'text-white/40'}`}
-          >
-            动作按键 · {actions.length}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsPage('framing')}
-            className={`rounded-2xl px-3 py-2 text-[11px] font-medium transition ${settingsPage === 'framing' ? 'bg-white/10 text-white' : 'text-white/40'}`}
-          >
-            镜头构图
-          </button>
-          <button type="button" onClick={() => setSettingsPage('touch')} className={`rounded-2xl px-2 py-2 text-[11px] font-medium ${settingsPage === 'touch' ? 'bg-white/10 text-white' : 'text-white/55'}`}>触摸校准</button>
+        <div className="live2d-settings-tabs" role="group" aria-label="模型调节选项">
+          {([['actions', `动作按键 · ${actions.length}`], ['framing', '镜头构图'], ['touch', '触摸校准']] as const).map(([page, label]) => (
+            <button key={page} type="button" aria-pressed={settingsPage === page} onClick={() => setSettingsPage(page)}>
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
 
         {calibratingTouch ? <Live2DTouchCalibrationPanel calibration={calibration} /> : settingsPage === 'framing' ? (
@@ -684,24 +691,16 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       </section>
       )}
       </div>
-      <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30">
+      {!calibratingTouch && <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30">
         <button
-          disabled={Boolean(customDraft && !customDraft.params.length)}
-          onClick={() => {
-            const draft = draftAction();
-            const normalizedActions = (draft ? withDraftAction(draft) : actions).map(action => action.wardrobe ? { ...action, permission: 'manual' as const } : action);
-            const selectedWardrobeId = normalizedActions.some(action => action.id === activeWardrobeActionId && action.wardrobe)
-              ? activeWardrobeActionId
-              : normalizedActions.find(action => action.wardrobe)?.id;
-            onSave({ ...config, ...calibration.configPatch, actionPolicyVersion: 2, framing, actions: normalizedActions, activeWardrobeActionId: selectedWardrobeId });
-            if (calibration.dirty) calibration.markSaved();
-          }}
+          disabled={saveDisabled}
+          onClick={saveAndClose}
           className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold text-white active:scale-[0.98] disabled:opacity-40"
           style={{ background: `linear-gradient(90deg, ${accentColor}aa, ${accentColor})`, boxShadow: `0 0 20px ${accentColor}44` }}
         >
-          <Check size={16} weight="bold" /> {setupMode === 'import' ? '保存并完成导入' : '保存并完成'}
+          <Check size={16} weight="bold" /> {saveLabel}
         </button>
-      </div>
+      </div>}
       {confirmDialog}
     </div>
     </div>

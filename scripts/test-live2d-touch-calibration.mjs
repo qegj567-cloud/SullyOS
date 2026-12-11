@@ -18,15 +18,15 @@ async function checkStageOrientation(page, clockwise) {
 }
 
 // Pick a solid patch of the real rendered model, away from antialiasing and overlay labels.
-async function findPaintedPoint(page, targetY) {
-  const handle = await page.waitForFunction(fraction => {
-    const canvas = document.querySelector('[aria-label="Live2D 角色舞台"] > canvas[aria-hidden]');
+async function findPaintedPoint(page, targetY, zone) {
+  const handle = await page.waitForFunction(({ fraction, zone }) => {
+    const canvas = document.querySelector('[data-live2d-ready="true"] > canvas[aria-hidden]');
     if (!canvas || canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight) return false;
     const { width, height } = canvas;
     const px = canvas.getContext('2d').getImageData(0, 0, width, height).data;
     const colors = [...document.querySelectorAll('[aria-label="色块对应部位"] i')].map(swatch => ({
       label: swatch.parentElement.textContent.trim(), rgb: getComputedStyle(swatch).backgroundColor.match(/\d+/g).map(Number),
-    }));
+    })).filter(swatch => swatch.label === zone);
     const matches = (x, y, rgb) => {
       const i = (y * width + x) * 4;
       return px[i + 3] > 60 && rgb.every((channel, j) => Math.abs(px[i + j] - channel) <= 3);
@@ -42,7 +42,7 @@ async function findPaintedPoint(page, targetY) {
       }
     }
     return best || false;
-  }, targetY, { timeout: 20_000 });
+  }, { fraction: targetY, zone }, { timeout: 20_000 });
   const result = await handle.jsonValue();
   await handle.dispose();
   return result;
@@ -81,9 +81,18 @@ async function checkInspectorScroll(page, cdp, clockwise) {
   // Swipe upward in the inspector's own axes along its left padding, away from form controls.
   const start = clockwise ? { x: box.x + box.width * .2, y: box.y + 8 } : { x: box.x + 8, y: box.y + box.height * .8 };
   const end = clockwise ? { x: box.x + box.width * .75, y: start.y } : { x: start.x, y: box.y + box.height * .25 };
+  // A tap during native momentum scrolling only stops the scroll on a phone.
+  const swipe = await scroller.evaluateHandle(el => {
+    const state = { settled: false };
+    el.addEventListener('touchstart', () => {
+      el.addEventListener('scrollend', () => { state.settled = true; }, { once: true });
+    }, { once: true, passive: true });
+    return state;
+  });
   await dragWithFinger(cdp, start, end);
-  await page.waitForFunction(el => el.scrollTop > 15, scroller, { timeout: 5000 });
+  await page.waitForFunction(({ el, state }) => el.scrollTop > 15 && state.settled, { el: scroller, state: swipe }, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'only the inspector scrolls');
+  await swipe.dispose();
   await scroller.dispose();
 }
 
@@ -129,8 +138,8 @@ async function checkTouchPhone(browser) {
   };
   const zoneText = { '头部': /头发|头顶/, '脸': /脸/, '手臂和手': /手臂|结果 · 手$/, '身体': /身体|肩膀|胸口|腰部/, '其他': /其他|身边/ };
   const cases = [
-    { clockwise: true, size: portrait, targetY: .26, part: 'waist', label: '腰部' },
-    { clockwise: false, size: landscape, targetY: .75, part: 'arm', label: '手臂' },
+    { clockwise: true, size: portrait, targetY: .26, zone: '头部', part: 'waist', label: '腰部' },
+    { clockwise: false, size: landscape, targetY: .75, zone: '身体', part: 'arm', label: '手臂' },
   ];
   const expectedRegion = item => '试点结果 · ' + item.label + '（手画区域优先）';
   try {
@@ -142,13 +151,13 @@ async function checkTouchPhone(browser) {
     for (const [index, item] of cases.entries()) {
       await page.setViewportSize(item.size);
       await checkStageOrientation(page, item.clockwise);
-      await checkInspectorScroll(page, cdp, item.clockwise);
+      const saveButton = page.locator('header').getByRole('button', { name: '保存并完成', exact: true });
+      assert.ok(await saveButton.evaluate(el => el.offsetHeight >= 44 && el.offsetWidth >= 44));
       assert.ok(await canvas.evaluate((el, original) => el === original, initialCanvas), 'rotation keeps the loaded model');
-      item.point = await findPaintedPoint(page, item.targetY);
+      item.point = await findPaintedPoint(page, item.targetY, item.zone);
       const center = await screenPoint(page, item.point, item.clockwise);
       await page.touchscreen.tap(center.x, center.y);
-      await status.waitFor({ state: 'attached' });
-      assert.match(await status.textContent(), zoneText[item.point.label]);
+      await status.filter({ hasText: zoneText[item.zone] }).waitFor({ timeout: 6000 });
       assert.doesNotMatch(await status.textContent(), /手画区域优先/);
       assert.ok(await page.getByLabel('模型部件', { exact: true }).inputValue());
       await button('手动画圈').tap();
@@ -166,7 +175,17 @@ async function checkTouchPhone(browser) {
     }
     const unsaved = JSON.parse(await page.getByTestId('saved-config').textContent());
     assert.equal(unsaved.touchRegions?.length ?? 0, 0);
+    // The compact inspector fits on many phones. Two saved-in-draft circles
+    // on a shorter screen exercise actual overflow in each orientation.
+    await button('手动画圈').tap();
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+      await page.setViewportSize(size);
+      const clockwise = size.width < size.height;
+      await checkStageOrientation(page, clockwise);
+      await checkInspectorScroll(page, cdp, clockwise);
+    }
     await button('保存并完成').tap();
+    await button('重新打开编辑器').waitFor({ timeout: 5000 });
     const saved = JSON.parse(await page.getByTestId('saved-config').textContent());
     assert.deepEqual(saved.touchRegions.map(region => region.part), cases.map(item => item.part));
     await page.setViewportSize(portrait);
@@ -176,7 +195,7 @@ async function checkTouchPhone(browser) {
     for (const item of cases) {
       await page.setViewportSize(item.size);
       await checkStageOrientation(page, item.clockwise);
-      await findPaintedPoint(page, item.targetY);
+      await findPaintedPoint(page, item.targetY, item.zone);
       const point = await screenPoint(page, item.point, item.clockwise);
       await checkCircleCenter(page, item.label, point);
       await page.touchscreen.tap(point.x, point.y);
