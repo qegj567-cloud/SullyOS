@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import DatabaseGuard from '../components/DatabaseGuard';
-import { reportDatabaseFailure } from './databaseHealth';
+import { acknowledgeDatabaseLoss, noteDatabaseCreated, pendingDatabaseLoss, reportDatabaseFailure } from './databaseHealth';
 
 const mocks = vi.hoisted(() => ({
   check: vi.fn(),
@@ -39,6 +39,8 @@ afterEach(async () => {
   mocks.shareBlob.mockReset();
   mocks.track.mockReset();
   ios.on = false;
+  acknowledgeDatabaseLoss();
+  vi.unstubAllGlobals();
 });
 
 async function mount(child: React.ReactNode, readiness?: Promise<void>) {
@@ -183,4 +185,49 @@ it('explains missing-file NotReadableError and runs two-step rescue export + chu
   expect(host.textContent).toContain('生成抢救备份包');
   expect(JSON.stringify(mocks.track.mock.calls)).not.toContain('secret-char-id');
   expect(JSON.stringify(mocks.track.mock.calls)).not.toContain('秘密名字');
+});
+
+it('主库被清空重建后先向用户交代，确认后才放行，不把空库当成新装直接进桌面', async () => {
+  noteDatabaseCreated('AetherOS_Data', true);
+  mocks.check.mockResolvedValue(undefined);
+  const reload = vi.fn();
+  vi.stubGlobal('location', { origin: 'https://example.test', pathname: '/', reload });
+  const mounted = vi.fn();
+  function Child() { React.useEffect(() => { mounted(); }, []); return React.createElement('p', null, '桌面'); }
+  await mount(React.createElement(Child));
+  expect(mounted).not.toHaveBeenCalled();
+  expect(host.querySelector('h1')!.textContent).toBe('本机数据已被清空');
+  expect(host.textContent).toContain('浏览器检测到本地数据库文件损坏并清空了它');
+  expect(host.textContent).toContain('不要上传新的云备份');
+  expect(host.textContent).not.toContain('自动备份');
+  expect(mocks.track).toHaveBeenCalledWith('显示本机数据清空提示', { 依据: '浏览器报告' });
+  const proceed = Array.from(host.querySelectorAll('button')).find(b => b.textContent === '继续')!;
+  await act(async () => { proceed.click(); });
+  expect(pendingDatabaseLoss()).toBeNull();
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it('使用中发现主库被清空重建，立刻停下桌面换成提示；iOS 包指向自动备份文件夹', async () => {
+  ios.on = true;
+  mocks.check.mockResolvedValue(undefined);
+  const stopped = vi.fn();
+  function Child() { React.useEffect(() => stopped, []); return React.createElement('p', null, '桌面'); }
+  await mount(React.createElement(Child));
+  expect(host.textContent).toBe('桌面');
+  localStorage.setItem('sullyos_notice_db_known_v1', JSON.stringify(['AetherOS_Data']));
+  await act(async () => { noteDatabaseCreated('AetherOS_Data', false); });
+  expect(stopped).toHaveBeenCalledOnce();
+  expect(host.querySelector('h1')!.textContent).toBe('本机数据已被清空');
+  expect(host.textContent).toContain('本地数据库被系统清空了');
+  expect(host.textContent).toContain('自动备份');
+  expect(mocks.track).toHaveBeenCalledWith('显示本机数据清空提示', { 依据: '本机对账' });
+});
+
+it('故障页出现时上报时机和写死的类型，不带报错原文', async () => {
+  mocks.check.mockResolvedValue(undefined);
+  await mount(React.createElement('p', null, '桌面'));
+  await act(async () => reportDatabaseFailure(new DOMException('Encountered full disk while opening backing store for indexedDB.open.', 'QuotaExceededError')));
+  await act(async () => reportDatabaseFailure(new Error('again')));
+  const shown = mocks.track.mock.calls.filter(call => call[0] === '显示数据库故障页');
+  expect(shown).toEqual([['显示数据库故障页', { 时机: '使用中', 类型: '空间不足' }]]);
 });
