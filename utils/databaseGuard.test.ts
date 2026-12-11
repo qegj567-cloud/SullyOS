@@ -231,3 +231,16 @@ it('故障页出现时上报时机和写死的类型，不带报错原文', asyn
   const shown = mocks.track.mock.calls.filter(call => call[0] === '显示数据库故障页');
   expect(shown).toEqual([['显示数据库故障页', { 时机: '使用中', 类型: '空间不足' }]]);
 });
+
+it('数据清空提示页上点「救援模式」打开应用内指引，返回回到提示页', async () => {
+  noteDatabaseCreated('AetherOS_Data', true);
+  mocks.check.mockResolvedValue(undefined);
+  await mount(React.createElement('p', null, '桌面'));
+  const link = Array.from(host.querySelectorAll('button')).find(b => b.textContent === '救援模式')!;
+  await act(async () => { link.click(); });
+  expect(mocks.track).toHaveBeenCalledWith('打开救援模式指引', { 位置: '数据清空提示' });
+  expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('救援模式指引');
+  expect(host.textContent).toContain('AMSG_RESCUE_TOKEN');
+  await act(async () => { host.querySelector<HTMLButtonElement>('button[aria-label=返回]')!.click(); });
+  expect(host.querySelector('h1')!.textContent).toBe('本机数据已被清空');
+});

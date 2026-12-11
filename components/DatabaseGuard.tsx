@@ -9,6 +9,7 @@ import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import type { DatabaseRescueResult } from '../utils/databaseRescueExport';
 import DatabaseDiagnosticDetails from './DatabaseDiagnosticDetails';
 import { AUTO_BACKUP_LOCATION_TEXT } from './settings/AutoBackupOptions';
+import Amsg2RescueGuidePage from './Amsg2RescueGuidePage';
 import './DatabaseGuard.css';
 
 const isDuplicateIndex = (failure: DatabaseFailure) => failure.message.includes('Index with the same ID already exists');
@@ -26,6 +27,7 @@ export default function DatabaseGuard({ children, readiness }: { children: React
   const [failure, setFailure] = useState<DatabaseFailure | null>(null);
   // 主库被清空重建过、还没向用户交代：先说清楚再进桌面，不能让空库看起来像新装。
   const [loss, setLoss] = useState<DatabaseLossSource | null>(pendingDatabaseLoss);
+  const [readingRescueGuide, setReadingRescueGuide] = useState(false);
   const [rescuing, setRescuing] = useState(false);
   const [rescueProgress, setRescueProgress] = useState('');
   const [rescueResult, setRescueResult] = useState<DatabaseRescueResult | null>(null);
@@ -57,6 +59,7 @@ export default function DatabaseGuard({ children, readiness }: { children: React
     if (loss) trackEvent('显示本机数据清空提示', { 依据: loss === 'reported' ? '浏览器报告' : '本机对账' });
   }, [loss]);
 
+  if (loss && readingRescueGuide) return <Amsg2RescueGuidePage onBack={() => setReadingRescueGuide(false)} />;
   if (loss) {
     const host = IS_IOS_PACKAGE ? '系统' : '浏览器';
     return <main className="database-guard">
@@ -67,7 +70,10 @@ export default function DatabaseGuard({ children, readiness }: { children: React
         <ul>
           <li>有云端备份或备份文件：继续后在「设置 → 备份与恢复」恢复。</li>
           <li>恢复之前不要上传新的云备份，空白存档会挤掉较早的备份。</li>
-          <li>用着主动消息 2.0：恢复备份或重新连接后端之前，先用救援模式导出云端保留的近期消息。</li>
+          <li>用着主动消息 2.0：恢复备份或重新连接后端之前，先用<button type="button" className="database-guard-link" onClick={() => {
+            trackEvent('打开救援模式指引', { 位置: '数据清空提示' });
+            setReadingRescueGuide(true);
+          }}>救援模式</button>导出云端保留的近期消息。</li>
           {IS_IOS_PACKAGE && <li>「{AUTO_BACKUP_LOCATION_TEXT}」里保留着最近的整份备份。</li>}
           <li>设备存储空间不足时容易再次发生，恢复前先腾出空间。</li>
         </ul>

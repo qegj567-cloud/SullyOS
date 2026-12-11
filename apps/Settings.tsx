@@ -92,6 +92,8 @@ import {
 import { flushAmsg2AfterReenable, setAmsg2GlobalEnabled } from '../utils/amsgGlobalSwitch';
 import VersionInfo from '../components/settings/VersionInfo';
 import LegalAboutLinks from '../components/legal/LegalAboutLinks';
+import Amsg2RescueGuidePage from '../components/Amsg2RescueGuidePage';
+import { createPortal } from 'react-dom';
 import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
 import SullySupportEntry, { SupportIcon } from '../components/settings/SullySupportEntry';
 import ApiCallLogModal from '../components/settings/ApiCallLogModal';
@@ -1144,6 +1146,8 @@ const Settings: React.FC = () => {
   const [testApiResult, setTestApiResult] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const independentImportInputRef = useRef<HTMLInputElement>(null);
+  const [rescueGuideOpen, setRescueGuideOpen] = useState(false);
+  useLocalBackHandler(() => { setRescueGuideOpen(false); return true; }, 30, rescueGuideOpen);
   const avatarModelBackupInputRef = useRef<HTMLInputElement>(null);
   const refreshAvatarModelInventory = useCallback(async () => {
       try {
@@ -2608,6 +2612,10 @@ const Settings: React.FC = () => {
                     <span className="block mt-2 text-[11px] font-normal leading-relaxed">建议使用整合备份，自动新建用户并保留聊天、记忆和素材。共用当前系统设置，主动消息和离开后消息需重新开启。</span>
                 </button>
                 <input type="file" ref={independentImportInputRef} aria-label="迁入独立用户备份" className="hidden" accept=".json,.zip" onChange={event => handleImport(event, true)} />
+                <button type="button" onClick={() => { trackEvent('打开救援模式指引', { 位置: '设置' }); setRescueGuideOpen(true); }} className="py-3 text-xs font-bold text-slate-500 active:opacity-60">
+                    主动消息 2.0 救援模式指引
+                </button>
+                {rescueGuideOpen && createPortal(<Amsg2RescueGuidePage onBack={() => setRescueGuideOpen(false)} />, document.body)}
             </div>
 
             <p className="text-[10px] text-slate-400 px-1 mb-4 leading-relaxed">
