@@ -42,10 +42,17 @@ it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留
     const character = { id: 'model-owner', videoAvatar: {
         format: 'live2d', touchGroups: [{ label: 'PRIVATE_GROUP', elementIds: ['PRIVATE_MESH'] }],
         touchBindings: [{ elementId: 'PRIVATE_MESH', zone: 'head' }],
-    } } as Parameters<typeof readHelpDeskSettings>[1];
+        actions: [
+            { kind: 'motion', name: 'PRIVATE_MOTION', authoredMotion: { Version: 3 } },
+            { kind: 'params', name: 'PRIVATE_PARAMS' },
+            { kind: 'motion', file: 'PRIVATE_FILE' },
+        ],
+    }, videoAvatarWardrobe: [{ format: 'live2d', actions: [
+        { kind: 'motion', authoredMotion: { Version: 3 } },
+    ] }] } as unknown as Parameters<typeof readHelpDeskSettings>[1];
     const summary = await readHelpDeskSettings(base, character);
-    expect(summary.指定角色设置).toMatchObject({ 当前Live2D触摸校准: {
+    expect(summary).toMatchObject({ 指定角色设置: { 当前Live2D自制动作数: 1, 当前Live2D触摸校准: {
         已归纳分组数: 1, 已分配部件数: 1, 手画区域数: 0,
-    } });
+    } } });
     expect(JSON.stringify(summary)).not.toContain('PRIVATE');
 });

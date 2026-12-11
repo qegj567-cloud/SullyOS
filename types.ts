@@ -3004,6 +3004,25 @@ export interface CharMusicProfile {
 export type CompanionTouchZone = 'head' | 'face' | 'hand' | 'body' | 'other';
 export type CompanionTouchPart = import('./utils/avatarTouchParts').AvatarTouchPart;
 
+/** Portable Cubism motion3 timeline owned by a custom action in this model's configuration. */
+export type AuthoredLive2DMotion = {
+  Version: 3;
+  Meta: {
+    Duration: number;
+    Fps: number;
+    Loop: boolean;
+    AreBeziersRestricted: boolean;
+    FadeInTime: number;
+    FadeOutTime: number;
+    CurveCount: number;
+    TotalSegmentCount: number;
+    TotalPointCount: number;
+    UserDataCount: number;
+    TotalUserDataSize: number;
+  };
+  Curves: Array<{ Target: 'Parameter'; Id: string; Segments: number[] }>;
+};
+
 /** 当前模型公开的可命中元素。id 由种类与 Cubism 原始 ID 组成。 */
 export interface Live2DTouchElement {
   id: string;
@@ -3276,6 +3295,7 @@ export interface CharacterProfile {
           file: string;
           group?: string;
           index?: number;
+          authoredMotion?: AuthoredLive2DMotion;
           expressionId?: string;
           /** kind=params 时要推到的参数目标值列表。 */
           params?: Array<{ id: string; value: number }>;

@@ -682,6 +682,23 @@ describe('当前角色设置 · 桌面陪伴与通话形象', () => {
 
     const plainChar = (id: string) => ({ id, name: POISON.myName } as unknown as CharacterProfile);
 
+    it('只要当前形象或备用形象存有自制曲线就发固定标记，动作名称与参数不进快照', () => {
+        const model = createBuiltinSullyLive2DConfig('balanced');
+        const action = { id: POISON.dbId, name: POISON.myName, description: POISON.token,
+            kind: 'motion', source: 'custom', authoredMotion: { Version: 3, Curves: [{ Id: POISON.url }] } };
+        const authored = { ...model, actions: [action] } as unknown as typeof model;
+        const oldParams = { ...model, actions: [{ ...action, kind: 'params', authoredMotion: undefined }] } as unknown as typeof model;
+        const character = builtinSullyChar();
+        const baseline = collectCharSettings([character], character.id);
+        expect(baseline).not.toHaveProperty('已存Live2DAI动作');
+        expect(collectCharSettings([{ ...character, videoAvatarWardrobe: [oldParams] }], character.id)).toEqual(baseline);
+        for (const carrier of [{ videoAvatar: authored }, { videoAvatarWardrobe: [authored] }]) {
+            const flags = collectCharSettings([{ ...character, ...carrier }], character.id);
+            expect(flags).toEqual({ ...baseline, 已存Live2DAI动作: '有' });
+            expectNoLeak(flags);
+        }
+    });
+
     it('通话构图只报是否改过，不发送角度、坐标或角色信息', () => {
         const char = plainChar('a');
         expect(collectAppearance({} as OSTheme, char).通话角色构图).toBe('默认');

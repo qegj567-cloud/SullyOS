@@ -65,7 +65,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
         const result: Record<string, any> = Object.create(null);
         for (const [field, item] of Object.entries(value)) {
             // Cubism IDs and hand-drawn region IDs refer only to this model, even when they contain a character ID.
-            if (value.format === 'live2d' && (field === 'touchGroups' || field === 'touchBindings' || field === 'touchRegions')) {
+            if (value.format === 'live2d' && ['touchGroups', 'touchBindings', 'touchRegions', 'actions', 'activeWardrobeActionId', 'lipSyncParameterIds'].includes(field)) {
                 result[field] = structuredClone(item);
                 continue;
             }

@@ -1,5 +1,8 @@
 import { canPlayLive2DAction, installLive2DIdlePolicy, live2DPermissionSignature, live2DProceduralRestrictions } from '../../utils/live2dActionPolicy';
 import { revealLive2DAfterPaint } from '../../utils/live2DReveal';
+import { createAuthoredMotionRuntime } from '../../utils/live2dAuthoredMotionRuntime';
+import { addLive2DParameterMetadata, readLive2DParameterFile, type Live2DParameterInfo } from '../../utils/live2dMotionMetadata';
+export type { Live2DParameterInfo } from '../../utils/live2dMotionMetadata';
 import React, { useEffect, useRef, useState } from 'react';
 import { ModelPlacement } from './RolePlacement';
 import type { CallRolePlacement } from '../../types';
@@ -49,14 +52,6 @@ export interface Live2DActionTrigger {
   nonce: number;
 }
 
-/** 模型的可调参数元数据（VTS 风格自定义参数动作编辑器用）。 */
-export interface Live2DParameterInfo {
-  id: string;
-  min: number;
-  max: number;
-  defaultValue: number;
-}
-
 interface Live2DAvatarCanvasProps {
   config: Live2DAvatarConfig;
   motionState: AvatarMotionState;
@@ -77,6 +72,7 @@ interface Live2DAvatarCanvasProps {
   preserveActiveWardrobe?: boolean;
   onLoadingChange?: (loading: boolean, stage?: string) => void;
   onError?: (message: string) => void;
+  onManualActionError?: (message: string) => void;
   onReady?: () => void;
   /** 提供透明背景的当前姿态快照；卸载时清空，供相机贴纸使用。 */
   onSnapshotReady?: (capture: (() => HTMLCanvasElement) | null) => void;
@@ -98,7 +94,7 @@ interface Live2DAvatarCanvasProps {
   /** Pins parameters to target values while the advanced editor shows its target state. */
   parameterPreview?: Array<{ id: string; value: number }> | null;
   /** 模型加载完成后回传参数列表（id / 范围 / 默认值），供设置面板做参数动作编辑。 */
-  onParametersDiscovered?: (parameters: Live2DParameterInfo[]) => void;
+  onParametersDiscovered?: (parameters: Live2DParameterInfo[], authoringReady: boolean) => void;
 }
 
 let live2DPluginRegistered = false;
@@ -196,7 +192,7 @@ type Live2DModelLike = {
   };
 };
 
-const playAction = async (model: Live2DModelLike, action: Live2DAction): Promise<void> => {
+const playAction = async (model: Live2DModelLike, action: Live2DAction, runtime: ReturnType<typeof createAuthoredMotionRuntime> | null): Promise<void> => {
   if (action.kind === 'expression') {
     if (action.resetExpression) {
       model.internalModel?.motionManager?.expressionManager?.resetExpression?.();
@@ -205,8 +201,9 @@ const playAction = async (model: Live2DModelLike, action: Live2DAction): Promise
     await model.expression(action.expressionId || action.name);
     return;
   }
-  if (!action.group || action.index === undefined) return;
-  await model.motion(action.group, action.index, 3, { loop: false });
+  const slot = runtime?.locate(action);
+  const started = slot && await model.motion(slot.group, slot.index, 3, { loop: false });
+  if (action.authoredMotion && !started) throw new Error('动作未能开始，请重试。');
 };
 
 interface TextureLease {
@@ -323,6 +320,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   preserveActiveWardrobe = false,
   onLoadingChange,
   onError,
+  onManualActionError,
   onReady,
   onSnapshotReady,
   touchRequest,
@@ -343,6 +341,8 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const placement = React.useContext(ModelPlacement);
   const modelRef = useRef<(Live2DModelLike & any) | null>(null);
+  const authoredRuntime = useRef<ReturnType<typeof createAuthoredMotionRuntime> | null>(null);
+  const lastManualAuthoredId = useRef<string>();
   const motionStateRef = useRef(motionState);
   const audioFeedRef = useRef(audioFeed);
   const headMotionLockedRef = useRef(headMotionLocked);
@@ -357,6 +357,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const preserveActiveWardrobeRef = useRef(preserveActiveWardrobe);
   const onLoadingChangeRef = useRef(onLoadingChange);
   const onErrorRef = useRef(onError);
+  const onManualActionErrorRef = useRef(onManualActionError);
   const onReadyRef = useRef(onReady);
   const onSnapshotReadyRef = useRef(onSnapshotReady);
   const onAvatarTouchRef = useRef(onAvatarTouch);
@@ -446,7 +447,10 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   useEffect(() => { headMotionLockedRef.current = headMotionLocked; }, [headMotionLocked]);
   useEffect(() => { ambientAutonomyDisabledRef.current = ambientAutonomyDisabled; }, [ambientAutonomyDisabled]);
   useEffect(() => {
-    const changed = live2DPermissionSignature(configRef.current.actions) !== live2DPermissionSignature(config.actions);
+    // Authored motions own independent SDK groups. Editing one should not interrupt other animations.
+    const changed = live2DPermissionSignature(configRef.current.actions.filter(action => !action.authoredMotion))
+      !== live2DPermissionSignature(config.actions.filter(action => !action.authoredMotion));
+    authoredRuntime.current?.sync(config.actions);
     configRef.current = config;
     proceduralRestrictionsRef.current = live2DProceduralRestrictions(config, actionParameterIdsRef.current);
     if (changed) {
@@ -461,6 +465,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   useEffect(() => { preserveActiveWardrobeRef.current = preserveActiveWardrobe; }, [preserveActiveWardrobe]);
   useEffect(() => { onLoadingChangeRef.current = onLoadingChange; }, [onLoadingChange]);
   useEffect(() => { onErrorRef.current = onError; }, [onError]);
+  useEffect(() => { onManualActionErrorRef.current = onManualActionError; }, [onManualActionError]);
   useEffect(() => { onReadyRef.current = onReady; }, [onReady]);
   useEffect(() => { onSnapshotReadyRef.current = onSnapshotReady; }, [onSnapshotReady]);
   useEffect(() => { onAvatarTouchRef.current = onAvatarTouch; }, [onAvatarTouch]);
@@ -647,7 +652,9 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
       return Promise.resolve();
     }
     const model = modelRef.current;
-    return model ? playAction(model, action) : Promise.resolve();
+    // Cubism refuses to reserve its currently playing slot, even at FORCE priority.
+    if (manual && action.authoredMotion) authoredRuntime.current?.stopPreview(action.id);
+    return model ? playAction(model, action, authoredRuntime.current) : Promise.resolve();
   };
 
   const stopPerformanceMotions = () => {
@@ -714,25 +721,19 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           expiresAt: motionLeaseStartedAt + 5_000,
         };
       }
-      const motionItems = mix.motions
-        .filter(action => action.group && action.index !== undefined)
-        .map(action => ({
-          group: action.group!,
-          index: action.index!,
-          priority: 3,
-          loop: false,
-          // The call stage owns gaze and lip sync. Keeping motion files away from
-          // these channels prevents parallel managers from fighting the audio and
-          // pointer controllers while leaving head/body/physics animation intact.
-          ignoreParamIds: [...new Set([
-            ...configRef.current.lipSyncParameterIds,
-            DEFAULT_LIVE2D_MOUTH_OPEN_PARAMETER,
-            DEFAULT_LIVE2D_MOUTH_FORM_PARAMETER,
-            'ParamEyeBallX',
-            'ParamEyeBallY',
-            ...(headMotionLockedRef.current && !directedHead.enabled ? HEAD_LOCK_PARAMETER_IDS : []),
-          ])],
-        }));
+      // Gaze, lip sync and the startup head lock keep their channels during parallel playback.
+      const ignoreParamIds = [...new Set([
+        ...configRef.current.lipSyncParameterIds,
+        DEFAULT_LIVE2D_MOUTH_OPEN_PARAMETER,
+        DEFAULT_LIVE2D_MOUTH_FORM_PARAMETER,
+        'ParamEyeBallX',
+        'ParamEyeBallY',
+        ...(headMotionLockedRef.current && !directedHead.enabled ? HEAD_LOCK_PARAMETER_IDS : []),
+      ])];
+      const motionItems = mix.motions.flatMap(action => {
+        const slot = authoredRuntime.current?.locate(action, ignoreParamIds);
+        return slot ? [{ ...slot, priority: 3, loop: false, ignoreParamIds }] : [];
+      });
       let started = false;
       if (motionItems.length && typeof model.parallelMotion === 'function') {
         try {
@@ -791,12 +792,23 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
 
   useEffect(() => {
     const model = modelRef.current;
+    if (lastManualAuthoredId.current && (!manualAction || manualAction.id !== lastManualAuthoredId.current)) {
+      authoredRuntime.current?.stopPreview(lastManualAuthoredId.current);
+      lastManualAuthoredId.current = undefined;
+    }
     if (!manualAction && parameterPreviewRef.current) paramOverlaysRef.current = [];
     if (!model || !manualAction) return;
     const action = configRef.current.actions.find(item => item.id === manualAction.id && item.permission !== 'blocked');
     if (action) {
+      let current = true;
+      lastManualAuthoredId.current = action.authoredMotion ? action.id : undefined;
       if (hostRef.current) hostRef.current.dataset.live2dLastAction = action.id;
-      void triggerAction(action, true, true).catch(error => onErrorRef.current?.(error instanceof Error ? error.message : '动作播放失败'));
+      void triggerAction(action, true, true).catch(error => {
+        if (current && model === modelRef.current) {
+          (onManualActionErrorRef.current ?? onErrorRef.current)?.(error instanceof Error ? error.message : '动作播放失败');
+        }
+      });
+      return () => { current = false; };
     }
   }, [manualAction]);
 
@@ -804,6 +816,8 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     const host = hostRef.current;
     if (!host) return;
     let disposed = false;
+    const metadataAbort = new AbortController();
+    let metadataTimeout: number | undefined;
     let cancelReveal: (() => void) | undefined;
     let revealed = false;
     host.dataset.live2dReady = 'false';
@@ -959,6 +973,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           return;
         }
         modelRef.current = model;
+        authoredRuntime.current = createAuthoredMotionRuntime(model.internalModel as any);
         // Touches are available during metadata loading. Only offer an AI request once
         // CDI names and VTube mesh tags have settled (ID-only packages are valid too).
         touchCatalogRef.current = buildLive2DTouchCatalog(model.internalModel as any, new Map());
@@ -969,7 +984,8 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           publishedTouchElements.current = catalog.elements;
           touchElementsCallback.current?.(catalog.elements);
         });
-        installLive2DIdlePolicy(model.internalModel.motionManager, () => configRef.current);
+        installLive2DIdlePolicy(model.internalModel.motionManager, () => configRef.current, Math.random,
+          action => authoredRuntime.current?.locate(action));
         model.eventMode = 'none';
         model.interactiveChildren = false;
         app.stage.eventMode = 'none';
@@ -1211,7 +1227,25 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
               defaultValue: core.getParameterDefaultValue?.(index) ?? 0,
             });
           }
-          onParametersDiscoveredRef.current?.(parameters);
+          if (onParametersDiscoveredRef.current) {
+            const { Groups, FileReferences } = source.settings;
+            const noPhysics = !FileReferences?.Physics && !source.missingPhysicsReference ? { PhysicsSettings: [] } : undefined;
+            const publish = (ready: boolean, display?: unknown, physics: unknown = noPhysics) => {
+              if (!disposed && modelRef.current === model) {
+                onParametersDiscoveredRef.current?.(addLive2DParameterMetadata(parameters, Groups, display, physics), ready);
+              }
+            };
+            const hasFiles = Boolean(FileReferences?.DisplayInfo || FileReferences?.Physics);
+            publish(!hasFiles);
+            if (hasFiles) {
+              // The pose editor can use the ranges immediately. Generation also needs the driver information.
+              metadataTimeout = window.setTimeout(() => metadataAbort.abort(), 8000);
+              void Promise.all([
+                readLive2DParameterFile(FileReferences?.DisplayInfo, metadataAbort.signal),
+                readLive2DParameterFile(FileReferences?.Physics, metadataAbort.signal),
+              ]).then(([display, physics]) => publish(true, display, physics)).finally(() => window.clearTimeout(metadataTimeout));
+            }
+          }
         } catch { /* 参数枚举失败不影响通话 */ }
 
         // 逐帧变化的调试值（眨眼/口型）只在 dev 面板可用时写 DOM——prod 下每帧
@@ -1705,6 +1739,12 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     void boot();
     return () => {
       disposed = true;
+      metadataAbort.abort();
+      window.clearTimeout(metadataTimeout);
+      onParametersDiscoveredRef.current?.([], false);
+      authoredRuntime.current?.dispose();
+      authoredRuntime.current = null;
+      lastManualAuthoredId.current = undefined;
       cancelReveal?.();
       host.dataset.live2dReady = 'false';
       onSnapshotReadyRef.current?.(null);

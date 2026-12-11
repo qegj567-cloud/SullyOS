@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterProfile } from '../types';
+import { DB } from './db';
 import {
   addCompanionModelOutfit,
   addUploadedCompanionOutfit,
@@ -7,7 +8,7 @@ import {
   listUploadedCompanionOutfits,
   removeCompanionModelOutfit,
   removeUploadedCompanionOutfit,
-  saveCompanionParameterAction,
+  saveCompanionCustomAction,
   selectCompanionModelOutfit,
   selectUploadedCompanionOutfit,
   storeCompanionModelOutfit,
@@ -67,10 +68,10 @@ describe('companion wardrobe', () => {
     model.framing = { scale: 2, offsetX: .15, offsetY: -.1 };
     const role = character({ videoAvatar: first, videoAvatarWardrobe: [model] });
     const edit = { ...original, permission: 'blocked' as const, name: '向左看', params: [{ id: 'ParamAngleX', value: -12 }] };
-    const patch = saveCompanionParameterAction(role, model.assetId, edit);
+    const patch = saveCompanionCustomAction(role, model.assetId, edit);
     expect(patch).toEqual({videoAvatarWardrobe: [{ ...model, actions: [{ ...edit, permission: 'ai' }] }]});
-    expect(saveCompanionParameterAction(role, 'removed', edit)).toEqual({});
-    expect(saveCompanionParameterAction(role, first.assetId, edit)).toEqual({ videoAvatar: {
+    expect(saveCompanionCustomAction(role, 'removed', edit)).toEqual({});
+    expect(saveCompanionCustomAction(role, first.assetId, edit)).toEqual({ videoAvatar: {
       ...first, actions: [{ ...edit, permission: 'manual' }],
     } });
   });
@@ -78,6 +79,19 @@ describe('companion wardrobe', () => {
   it('rejects a different model format in the current wardrobe', () => {
     expect(() => addCompanionModelOutfit(character({ videoAvatar: live2d('l2d') }), vrm('vrm')))
       .toThrow('只能加入同类型模型');
+  });
+
+  it('commits simultaneous actions to the saved wardrobe model and reports a removed destination', async () => {
+    const role = character({ id: 'motion-owner', videoAvatar: live2d('active'), videoAvatarWardrobe: [live2d('saved')] });
+    await DB.saveCharacter(role);
+    const makeAction = (id: string) => ({ id, kind: 'params' as const, file: '', source: 'custom' as const,
+      name: id, permission: 'manual' as const, tags: [], params: [{ id: 'ParamAngleX', value: 15 }] });
+    await Promise.all(['first', 'second'].map(id => DB.saveLive2DAction(role.id, 'saved', makeAction(id))));
+    const restored = await DB.getCharacter(role.id);
+    expect(restored?.videoAvatar).toEqual(role.videoAvatar);
+    expect(restored?.videoAvatarWardrobe?.[0]).toMatchObject({ assetId: 'saved', actions: [makeAction('first'), makeAction('second')] });
+    await expect(DB.saveLive2DAction(role.id, 'removed', makeAction('lost'))).rejects.toThrow('模型已移除');
+    await expect(DB.saveLive2DAction('missing-owner', 'saved', makeAction('lost'))).rejects.toThrow('角色');
   });
 
   it('stores a newly imported wardrobe model without activating it', () => {

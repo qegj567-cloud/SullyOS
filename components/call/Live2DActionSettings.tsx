@@ -2,8 +2,9 @@ import './live2dActionSettings.css';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { Live2DTouchCalibrationPanel, useLive2DTouchCalibration } from './Live2DTouchCalibration';
+import { authoredMotionDuration, Live2DMotionAuthorPanel, useLive2DMotionAuthor } from './Live2DMotionAuthor';
 import type { APIConfig } from '../../types';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RolePlacementLayer, type RolePlacementControl } from './RolePlacement';
 import { Check, FadersHorizontal, HandTap, PencilSimple, Play, Plus, Prohibit, Robot, Trash, TShirt, X } from '@phosphor-icons/react';
 import { inferLive2DActionTags, type Live2DAction, type Live2DActionPermission, type Live2DAvatarConfig } from '../../utils/live2dModelStore';
@@ -24,7 +25,7 @@ interface Live2DActionSettingsProps {
   accentColor: string;
   setupMode?: 'import' | 'advanced';
   onSave: (config: Live2DAvatarConfig) => void;
-  onSaveAction: (action: Live2DAction) => void;
+  onSaveAction: (action: Live2DAction) => void | Promise<unknown>;
   onClose: () => void;
 }
 
@@ -60,12 +61,24 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   const [activeWardrobeActionId, setActiveWardrobeActionId] = useState(savedWardrobeId);
   const [previewAction, setPreviewAction] = useState<Live2DActionTrigger | null>(null);
   const [previewError, setPreviewError] = useState('');
+  const [playbackError, setPlaybackError] = useState('');
+  useEffect(() => setPlaybackError(''), [previewAction]);
   const [loading, setLoading] = useState(true);
   const [loadingStage, setLoadingStage] = useState('正在准备预览…');
   const [framing, setFraming] = useState(config.framing || { scale: 1, offsetX: 0, offsetY: 0 });
   // VTS 风格自定义参数动作：模型参数表由预览画布加载完成后回传。
   const [modelParameters, setModelParameters] = useState<Live2DParameterInfo[]>([]);
+  const [authoringReady, setAuthoringReady] = useState(false);
+  const discoverParameters = useCallback((parameters: Live2DParameterInfo[], ready: boolean) => {
+    setModelParameters(parameters); setAuthoringReady(ready);
+  }, []);
+  const author = useLive2DMotionAuthor(config.assetId, characterId, characterName, apiConfig, authoringReady ? modelParameters : [],
+    id => setPreviewAction({ id, nonce: Date.now() + Math.random() }));
+  const authoredPreview = author.draft?.action;
   const [customDraft, setCustomDraft] = useState<null | { id: string; name: string; params: Array<{ id: string; value: number }> }>(null);
+  const [parameterSaveError, setParameterSaveError] = useState('');
+  const [savingParameter, setSavingParameter] = useState(false);
+  const savingParameterRef = useRef(false);
   const [showTargetPreview, setShowTargetPreview] = useState(true);
   const [focusedParamId, setFocusedParamId] = useState('');
   const [previewRetryKey, setPreviewRetryKey] = useState(0);
@@ -87,8 +100,9 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
     activeWardrobeActionId,
     actions: [
       ...actions
-        .filter(action => action.id !== customDraft?.id)
+        .filter(action => action.id !== customDraft?.id && action.id !== authoredPreview?.id)
         .map(action => ({ ...action, permission: 'manual' as const })),
+      ...(authoredPreview ? [{ ...authoredPreview, permission: 'manual' as const }] : []),
       ...(customDraft?.params.length ? [{
         id: customDraft.id,
         kind: 'params' as const,
@@ -100,7 +114,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         permission: 'manual' as const,
       }] : []),
     ],
-  }), [actions, activeWardrobeActionId, config, customDraft]);
+  }), [actions, activeWardrobeActionId, config, customDraft, authoredPreview]);
 
   const groupedParameters = useMemo(
     () => groupLive2DParameters(modelParameters),
@@ -157,6 +171,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
     } : current);
   };
   const openCustomDraft = (draft?: { id: string; name: string; params: Array<{ id: string; value: number }> }) => {
+    setParameterSaveError('');
     if (draft) {
       setCustomDraft(draft);
       setFocusedParamId(draft.params[0]?.id || '');
@@ -191,14 +206,23 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       file: existing?.file || '', source: existing?.source || 'custom', params: customDraft.params, tags,
       permission: existing?.permission || 'manual' };
   };
-  const withDraftAction = (action: Live2DAction) => actions.some(item => item.id === action.id)
-    ? actions.map(item => item.id === action.id ? action : item) : [...actions, action];
-  const saveCustomDraft = () => {
+  const withDraftAction = (action: Live2DAction, library = actions) => library.some(item => item.id === action.id)
+    ? library.map(item => item.id === action.id ? action : item) : [...library, action];
+  const saveCustomDraft = async () => {
     const action = draftAction();
-    if (!action) return;
-    setActions(withDraftAction(action));
-    onSaveAction(action);
-    setCustomDraft(null);
+    if (!action || savingParameterRef.current) return;
+    savingParameterRef.current = true;
+    setSavingParameter(true); setParameterSaveError('');
+    try {
+      await onSaveAction(action);
+      setActions(current => withDraftAction(action, current));
+      setCustomDraft(null);
+    } catch (error) {
+      setParameterSaveError(error instanceof Error ? error.message : '保存失败，请重试。');
+    } finally {
+      savingParameterRef.current = false;
+      setSavingParameter(false);
+    }
   };
 
   const counts = useMemo(() => ({
@@ -209,20 +233,40 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   }), [actions]);
 
   const cancelDraft = async () => {
+    if (savingParameterRef.current) return;
     if (await requestConfirm({ title: '放弃这个动作的编辑？', message: '已保存的动作仍在模型动作库中。', confirmText: '放弃编辑', cancelText: '继续编辑' })) setCustomDraft(null);
   };
+  const openAuthor = (action?: Live2DAction) => { setPreviewAction(null); author.open(action); };
+  const returnToActions = async () => {
+    if (author.saving) return;
+    if (author.dirty && !await requestConfirm({ title: '放弃本次动作编辑？', message: '这次未保存的描述和动作版本会丢失。', confirmText: '放弃编辑', cancelText: '继续编辑', variant: 'danger' })) return;
+    author.close(); setPreviewAction(null);
+  };
+  const saveAuthored = () => author.save(onSaveAction, () => requestConfirm({
+    title: '保存当前试播版本？', message: '输入框里的修改要求还没有应用。', confirmText: '保存当前版本', cancelText: '继续编辑',
+  }), action => {
+    setActions(current => withDraftAction(action, current));
+    setPreviewAction(null);
+  });
+  const removeAuthored = async (action: Live2DAction) => {
+    if (!await requestConfirm({ title: '删除这个动作？', message: `保存并完成后，将从此模型的动作库移除「${action.name}」。`, confirmText: '删除动作', cancelText: '取消', variant: 'danger' })) return;
+    setActions(current => current.filter(item => item.id !== action.id));
+    if (previewAction?.id === action.id) setPreviewAction(null);
+  };
   const discardOrClose = async () => {
+    if (author.saving || savingParameterRef.current) return;
     const configActions = config.actions.map(action => action.wardrobe ? { ...action, permission: 'manual' as const } : action);
-    const changed = customDraft || calibration.dirty || JSON.stringify(actions) !== JSON.stringify(configActions)
+    const changed = customDraft || author.dirty || calibration.dirty || JSON.stringify(actions) !== JSON.stringify(configActions)
       || activeWardrobeActionId !== savedWardrobeId
       || JSON.stringify(framing) !== JSON.stringify(config.framing || { scale: 1, offsetX: 0, offsetY: 0 });
     if (changed && !await requestConfirm({ title: '放弃未保存的调整？', message: '继续编辑可以保存当前调整。已经保存的自定义动作会保留。', confirmText: '放弃并退出', cancelText: '继续编辑', variant: 'danger' })) return;
+    if (author.draft) author.close();
     onClose();
   };
-  useLocalBackHandler(() => { void discardOrClose(); return true; }, 55);
+  useLocalBackHandler(() => { void (author.draft ? returnToActions() : discardOrClose()); return true; }, 55);
 
   const saveLabel = setupMode === 'import' ? '保存并完成导入' : '保存并完成';
-  const saveDisabled = Boolean(customDraft && !customDraft.params.length);
+  const saveDisabled = savingParameter || Boolean(customDraft && !customDraft.params.length);
   const saveAndClose = () => {
     const draft = draftAction();
     const normalizedActions = (draft ? withDraftAction(draft) : actions).map(action =>
@@ -245,7 +289,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       if (stage) setLoadingStage(stage);
     }}
     onError={setPreviewError}
-    onParametersDiscovered={setModelParameters}
+    onManualActionError={setPlaybackError}
+    onParametersDiscovered={discoverParameters}
     parameterPreview={settingsPage === 'actions' && customDraft && showTargetPreview ? customDraft.params : []}
     {...(settingsPage === 'touch' ? calibration.canvasProps : {})}
   />;
@@ -255,10 +300,10 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
     <div className="live2d-action-settings sully-stage-dark [color-scheme:dark] absolute inset-0 flex flex-col bg-[#08070d] text-white"
       data-page={settingsPage} data-expanded={settingsPanelOpen}
       onKeyDown={event => {
-        if (!calibratingTouch || event.key !== 'Escape' || event.defaultPrevented) return;
+        if ((!calibratingTouch && !author.draft) || event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
-        void discardOrClose();
+        void (author.draft ? returnToActions() : discardOrClose());
       }}>
       <header className="live2d-settings-header" data-statusbar-tone="light">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{characterName} · {setupMode === 'import' ? '导入模型设置' : '模型调节'}</h2>
@@ -271,10 +316,10 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
             <span>{saveLabel}</span>
           </button>
         )}
-        <button type="button" onClick={() => void discardOrClose()} aria-label="关闭模型调节"><X size={17} weight="bold" /></button>
+        <button type="button" disabled={author.saving || savingParameter} onClick={() => void discardOrClose()} aria-label="关闭模型调节"><X size={17} weight="bold" /></button>
       </header>
 
-      {setupMode === 'import' && !calibratingTouch && (
+      {setupMode === 'import' && !calibratingTouch && !author.draft && (
         <div className="mx-4 mt-3 shrink-0 border-l-4 border-fuchsia-300 bg-fuchsia-300/10 px-3 py-2.5" data-testid="live2d-wardrobe-onboarding">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-fuchsia-100"><TShirt size={15} weight="fill" /> 哪些按键会切换服装？</div>
           <p className="mt-1 text-[9px] leading-relaxed text-white/48">先点左侧播放确认效果，再勾选「加入衣橱」。服装动作会强制设为仅手动，AI 永远看不到也不能私自替换。</p>
@@ -286,7 +331,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         <div className="relative h-full overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-[#171322] to-[#090810]">
           <div className="absolute inset-0 opacity-60" style={{ background: `radial-gradient(circle at 50% 55%, ${accentColor}38, transparent 64%)` }} />
           {rolePlacement ? <RolePlacementLayer control={rolePlacement} sceneModel>{preview}</RolePlacementLayer> : preview}
-          {(loading || !calibratingTouch) && <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
+          {(loading || (!calibratingTouch && !author.draft)) && <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
             {loading
               ? loadingStage
               : settingsPage === 'actions' && customDraft
@@ -319,6 +364,10 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
               </div>
             </div>
           )}
+          {playbackError && previewAction && !previewError && <div className="live2d-settings-playback-error">
+            <p role="alert">{playbackError}</p>
+            <button type="button" onClick={() => setPreviewAction({ id: previewAction.id, nonce: Date.now() + Math.random() })}>重试播放</button>
+          </div>}
           {previewError && (
             <div className="absolute inset-x-3 bottom-3 rounded-xl border border-rose-300/20 bg-rose-950/85 px-3 py-2 text-[10px] text-rose-100">
               <span className="line-clamp-3 break-all">{previewError}</span>
@@ -335,15 +384,17 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
 
       {settingsPanelOpen && (
       <section className="live2d-settings-controls" data-testid="live2d-floating-settings-panel">
-        <div className="live2d-settings-tabs" role="group" aria-label="模型调节选项">
+        {!author.draft && <div className="live2d-settings-tabs" role="group" aria-label="模型调节选项">
           {([['actions', `动作按键 · ${actions.length}`], ['framing', '镜头构图'], ['touch', '触摸校准']] as const).map(([page, label]) => (
             <button key={page} type="button" aria-pressed={settingsPage === page} onClick={() => setSettingsPage(page)}>
               <span>{label}</span>
             </button>
           ))}
-        </div>
+        </div>}
 
-        {calibratingTouch ? <Live2DTouchCalibrationPanel calibration={calibration} /> : settingsPage === 'framing' ? (
+        {author.draft ? <Live2DMotionAuthorPanel author={author} canPlay={!loading} ready={Boolean(modelParameters.length && !loading && authoringReady)} loading={loading || !authoringReady}
+          back={() => void returnToActions()} save={() => void saveAuthored()} /> :
+        calibratingTouch ? <Live2DTouchCalibrationPanel calibration={calibration} /> : settingsPage === 'framing' ? (
         <div className="min-h-0 overflow-y-auto p-3 no-scrollbar">
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
         <div className="mb-2 flex items-center justify-between">
@@ -385,11 +436,10 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         ) : !customDraft ? (
         <div className="min-h-0 flex flex-1 flex-col">
 
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto px-3 py-3 no-scrollbar">
-        <span className="shrink-0 rounded-full bg-violet-400/15 px-2.5 py-1 text-[10px] text-violet-200">AI {counts.ai}</span>
-        <span className="shrink-0 rounded-full bg-sky-400/15 px-2.5 py-1 text-[10px] text-sky-200">手动 {counts.manual}</span>
-        <span className="shrink-0 rounded-full bg-rose-400/15 px-2.5 py-1 text-[10px] text-rose-200">禁用 {counts.blocked}</span>
-        <span className="shrink-0 rounded-full bg-fuchsia-400/15 px-2.5 py-1 text-[10px] text-fuchsia-100">衣橱 {counts.wardrobe}</span>
+      <div className="flex shrink-0 items-center gap-2 overflow-x-auto px-3 py-1 no-scrollbar">
+        <button type="button" className="live2d-author-entry" onClick={() => openAuthor()}>
+          <Robot size={14} aria-hidden />AI 做动作
+        </button>
         <button
           onClick={() => openCustomDraft()}
           disabled={!modelParameters.length}
@@ -398,6 +448,10 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         >
           <Plus size={10} weight="bold" /> 参数动作
         </button>
+        <span className="shrink-0 rounded-full bg-violet-400/15 px-2.5 py-1 text-[10px] text-violet-200">AI {counts.ai}</span>
+        <span className="shrink-0 rounded-full bg-sky-400/15 px-2.5 py-1 text-[10px] text-sky-200">手动 {counts.manual}</span>
+        <span className="shrink-0 rounded-full bg-rose-400/15 px-2.5 py-1 text-[10px] text-rose-200">禁用 {counts.blocked}</span>
+        <span className="shrink-0 rounded-full bg-fuchsia-400/15 px-2.5 py-1 text-[10px] text-fuchsia-100">衣橱 {counts.wardrobe}</span>
         <span className="min-w-4 flex-1" />
         <button onClick={() => setActions(current => current.map(action => ({ ...action, permission: 'manual' })))} className="shrink-0 text-[10px] text-white/45">全部仅手动</button>
         <button onClick={() => setActions(current => current.map(action => action.wardrobe ? { ...action, permission: 'manual' } : { ...action, permission: 'blocked' }))} className="shrink-0 text-[10px] text-rose-300/65">其余禁用</button>
@@ -428,7 +482,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm text-white/85">{action.name}</div>
                     <div className="mt-0.5 truncate text-[9px] text-white/30">
-                      {action.kind === 'motion'
+                      {action.authoredMotion ? ['AI 动作', authoredMotionDuration(action)].filter(Boolean).join(' · ') : action.kind === 'motion'
                         ? `动作 · ${action.group || 'Motion'} #${(action.index ?? 0) + 1}`
                         : action.kind === 'params'
                           ? `参数动作 · ${(action.params || []).length} 项参数`
@@ -438,17 +492,17 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                       {action.tags.length ? ` · ${action.tags.join(' / ')}` : ''}
                     </div>
                   </div>
-                  {action.kind === 'params' && (
+                  {(action.kind === 'params' || action.authoredMotion) && (
                     <div className="flex shrink-0 items-center gap-1">
                       <button
-                        onClick={() => openCustomDraft({ id: action.id, name: action.name, params: [...(action.params || [])] })}
+                        onClick={() => action.authoredMotion ? openAuthor(action) : openCustomDraft({ id: action.id, name: action.name, params: [...(action.params || [])] })}
                         className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 active:scale-90"
                         aria-label={`编辑 ${action.name}`}
                       >
                         <PencilSimple size={12} weight="bold" />
                       </button>
                       <button
-                        onClick={() => setActions(current => current.filter(item => item.id !== action.id))}
+                        onClick={() => action.authoredMotion ? void removeAuthored(action) : setActions(current => current.filter(item => item.id !== action.id))}
                         className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-rose-300/70 active:scale-90"
                         aria-label={`删除 ${action.name}`}
                       >
@@ -499,7 +553,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       </div>
         </div>
         ) : (
-        <div className="live2d-settings-draft min-h-0 flex flex-1 flex-col" aria-label="动作实验台">
+        <fieldset disabled={savingParameter} className="live2d-settings-draft min-h-0 min-w-0 flex flex-1 flex-col" aria-label="动作实验台">
           <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-3">
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
@@ -670,28 +724,29 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
             )}
           </div>
 
+          {parameterSaveError && <p role="alert" className="px-4 text-xs text-rose-200">{parameterSaveError}</p>}
           <div className="flex shrink-0 gap-2 border-t border-white/10 bg-black/25 px-4 pt-3" style={{ paddingBottom: 'max(1rem, var(--safe-bottom))' }}>
             <button
-              onClick={() => void cancelDraft()}
+              onClick={() => void cancelDraft()} disabled={savingParameter}
               className="rounded-2xl border border-white/10 px-5 py-3 text-sm text-white/55 transition active:scale-[0.98]"
             >
               取消
             </button>
             <button
-              onClick={saveCustomDraft}
-              disabled={!customDraft.params.length}
+              onClick={() => void saveCustomDraft()}
+              disabled={savingParameter || !customDraft.params.length}
               className="flex-1 rounded-2xl py-3 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-35"
               style={{ background: `linear-gradient(90deg, ${accentColor}aa, ${accentColor})` }}
             >
-              保存这个动作
+              {savingParameter ? '正在保存…' : '保存这个动作'}
             </button>
           </div>
-        </div>
+        </fieldset>
         )}
       </section>
       )}
       </div>
-      {!calibratingTouch && <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30">
+      {!calibratingTouch && !author.draft && <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30">
         <button
           disabled={saveDisabled}
           onClick={saveAndClose}

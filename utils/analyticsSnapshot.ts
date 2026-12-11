@@ -53,6 +53,7 @@ import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
 import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from './cloudGen/types';
 import { getVRApi } from './vrWorld/vrApi';
 import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
+import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
@@ -355,6 +356,10 @@ export function collectCharSettings(
     };
     if (characters.some(x => x.chatVoiceEnabled === true)) {
         fields.粤语语音 = fields.粤语语音 === '有人选' ? '有人选·主动语音开' : '没人选·主动语音开';
+    }
+    if (characters.some(ch => countAuthoredLive2DMotions(ch.videoAvatar) > 0
+        || ch.videoAvatarWardrobe?.some(model => countAuthoredLive2DMotions(model) > 0))) {
+        fields.已存Live2DAI动作 = '有';
     }
     const thinking = getThinkingChainSettings(c, user);
     if (thinking.mode === 'replace') fields.心象提示词模式 = '替换';

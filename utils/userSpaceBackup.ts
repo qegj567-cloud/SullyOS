@@ -100,15 +100,24 @@ export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCl
 function modelMediaConfig(model: any) {
     if (model?.format !== 'live2d') return model;
     const { touchRegions, touchBindings, touchGroups, ...media } = model;
+    if (Array.isArray(media.actions)) {
+        if (media.actions.some((a: any) => a?.authoredMotion && a.id === media.activeWardrobeActionId)) delete media.activeWardrobeActionId;
+        media.actions = media.actions.filter((a: any) => !a?.authoredMotion);
+    }
     return media;
 }
 
 /** The model Blob is already repaired by assetId. Apply the saved model's media
- * settings only to its own slot, leaving the destination's touch calibration in place. */
+ * settings only to its own slot. Locally authored motion curves travel with text backups. */
 function restoreMatchingModelMedia(model: any, saved: any) {
     if (!model || !saved || model.assetId !== saved.assetId || model.format !== saved.format) return model;
     if (model.format !== 'live2d') return saved;
+    const authored = Array.isArray(model.actions) ? model.actions.filter((a: any) => a?.authoredMotion) : [];
+    const authoredIds = new Set(authored.map((action: any) => action.id));
+    const savedActions = Array.isArray(saved.actions) ? saved.actions : [];
     return { ...saved,
+        ...(authored.length ? { actions: [...savedActions.filter((a: any) => !authoredIds.has(a?.id)), ...authored] } : {}),
+        ...(authoredIds.has(model.activeWardrobeActionId) ? { activeWardrobeActionId: model.activeWardrobeActionId } : {}),
         ...(model.touchRegions !== undefined ? { touchRegions: model.touchRegions } : {}),
         ...(model.touchBindings !== undefined ? { touchBindings: model.touchBindings } : {}),
         ...(model.touchGroups !== undefined ? { touchGroups: model.touchGroups } : {}),

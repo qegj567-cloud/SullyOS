@@ -1,4 +1,3 @@
-import { saveCompanionParameterAction } from '../utils/companionWardrobe';
 import { RoleCameraSelect, useRoleCamera } from '../components/call/RoleCameraSelect';
 import { RolePlacementLayer, RolePlacementSettings } from '../components/call/RolePlacement';
 import { normalizePlacement, patchCallPlacement } from '../utils/callRolePlacement';
@@ -495,7 +494,7 @@ ${currentVoiceActingGuide()}
   return [coreContext, timeContext, callPrompt, voiceLangPrompt].filter(Boolean).join('\n\n');
 };
 const CallApp: React.FC = () => {
-  const { closeApp, openApp, characters, activeCharacterId, addToast, apiConfig, apiPresets, updateApiConfig, userProfile: baseUserProfile, customThemes, suspendCall, suspendedCall, clearSuspendedCall, updateCharacter, characterGroups, groups, realtimeConfig, memoryPalaceConfig } = useOS();
+  const { closeApp, openApp, characters, activeCharacterId, addToast, apiConfig, apiPresets, updateApiConfig, userProfile: baseUserProfile, customThemes, suspendCall, suspendedCall, clearSuspendedCall, updateCharacter, saveLive2DAction, characterGroups, groups, realtimeConfig, memoryPalaceConfig } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
 
   const [viewMode, setViewMode] = useState<ViewMode>('role-select');
@@ -3239,7 +3238,7 @@ ${sentencePlan}`;
               key={selectedChar.id + ':' + selectedChar.videoAvatar.assetId}
               characterId={selectedChar.id}
               apiConfig={apiConfig}
-              onSaveAction={action => updateCharacter(selectedChar.id, previous => saveCompanionParameterAction(previous, selectedChar.videoAvatar!.assetId, action))}
+              onSaveAction={action => saveLive2DAction(selectedChar.id, selectedChar.videoAvatar!.assetId, action)}
               rolePlacement={placement}
               config={selectedChar.videoAvatar}
               characterName={selectedChar.name}
@@ -4066,7 +4065,7 @@ ${sentencePlan}`;
             key={selectedChar.id + ':' + selectedChar.videoAvatar.assetId}
             characterId={selectedChar.id}
             apiConfig={apiConfig}
-            onSaveAction={action => updateCharacter(selectedChar.id, previous => saveCompanionParameterAction(previous, selectedChar.videoAvatar!.assetId, action))}
+            onSaveAction={action => saveLive2DAction(selectedChar.id, selectedChar.videoAvatar!.assetId, action)}
             rolePlacement={placement}
             config={selectedChar.videoAvatar}
             characterName={selectedChar.name}

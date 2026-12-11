@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import type { Live2DTouchGroup } from '../types';
+import sampleMotion from '../skills/live2d-motion-authoring/examples/gentle-nod.motion3.json';
 import { DB, openSpaceDB } from './db';
 import { saveUserSpaces, readSpaceLocal, createSpaceStorage, SPACE_DELETIONS_KEY, isUserSpaceDeleting } from './userSpaces';
 import { commitSpaceRows, readSpaceStore, inheritSpaceCharacters } from './userSpaceData';
@@ -67,9 +68,13 @@ const touchGroups: Live2DTouchGroup[] = [
     { label: '刘海', elementIds: ['part:hair', 'drawable:ArtMesh10'], part: 'hair' },
     { label: '配饰', elementIds: ['drawable:ArtMesh13'] },
 ];
+const authoredAction = {
+    id: 'custom-motion-hair', kind: 'motion', name: '轻轻点头', source: 'custom', file: '', permission: 'manual', tags: [],
+    authoredMotion: sampleMotion, parameterIds: sampleMotion.Curves.map(curve => curve.Id),
+} as const;
 const touchModel = {
     version: 1, format: 'live2d', assetId: 'touch-calibration-model', modelPath: 'test.model3.json',
-    fileName: 'test', byteLength: 4, fileCount: 1, importedAt: 1, actions: [], lipSyncParameterIds: [],
+    fileName: 'test', byteLength: 4, fileCount: 1, importedAt: 1, actions: [authoredAction], lipSyncParameterIds: [],
     touchBindings: [{ elementId: 'part:hair', zone: 'head', part: 'hair', source: 'ai' }],
     touchGroups,
     touchRegions: [{ id: 'face', zone: 'face', part: 'face', shape: 'ellipse', x: .5, y: .4, width: .2, height: .2 }],
@@ -92,7 +97,7 @@ it('单个 Live2D 的独立模型 ZIP 恢复原模型文件与校准，可直接
     zip.file('Sully.2048/texture_00.png', await readFile(join(root, 'Sully.2048/texture_00.png')));
     const original = await zip.generateAsync({ type: 'blob' });
     const loaded = await saveLive2DModelFromZip(new File([original], 'model.zip'));
-    const calibrated = { ...loaded, touchBindings: [...touchModel.touchBindings], touchGroups, touchRegions: [...touchModel.touchRegions] };
+    const calibrated = { ...loaded, actions: [...loaded.actions, authoredAction], touchBindings: [...touchModel.touchBindings], touchGroups, touchRegions: [...touchModel.touchRegions] };
     const db = await openSpaceDB('default');
     await commitSpaceRows(db, { characters: [{ id: 'source-model-owner', name: '模型角色', videoAvatar: calibrated }] });
     const portable = await createAvatarModelBackup();
@@ -148,6 +153,7 @@ it('迁入独立用户时分配新角色与模型素材 ID，保留 Cubism 模�
         expect(copied.videoAvatar.assetId).not.toBe(touchModel.assetId);
         expect(copied.videoAvatarWardrobe[0].assetId).not.toBe(legacy.assetId);
         expect(copied.videoAvatar.touchGroups).toEqual(expectedGroups);
+        expect(copied.videoAvatar.actions).toEqual(touchModel.actions);
         expect(copied.videoAvatar.touchBindings).toEqual(touchModel.touchBindings);
         expect(copied.videoAvatarWardrobe[0]).not.toHaveProperty('touchGroups');
         expect(copied.videoAvatarWardrobe[0].touchBindings).toEqual(legacy.touchBindings);
@@ -166,6 +172,7 @@ it.each([false, true])('媒体补回模型文件并保留本机校准（本机�
     const path = manifest.spaces[0].stores.characters[0];
     const [exported] = JSON.parse(await zip.file(path)!.async('string'));
     for (const config of [exported.videoAvatar, ...exported.videoAvatarWardrobe]) {
+        expect(config.actions).toEqual([]);
         expect(config).not.toHaveProperty('touchBindings');
         expect(config).not.toHaveProperty('touchGroups');
         expect(config).not.toHaveProperty('touchRegions');
@@ -174,8 +181,10 @@ it.each([false, true])('媒体补回模型文件并保留本机校准（本机�
     zip.file(path, JSON.stringify([{ ...exported, videoAvatar: touchModel, videoAvatarWardrobe: [spare] }]));
     const newBindings = [{ elementId: 'part:hands', zone: 'hand', part: 'hand', source: 'manual' }];
     const currentGroups = clearGroups ? [] : [{ label: '袖口', elementIds: ['part:hands'] }];
-    const current = { ...spare, touchBindings: newBindings, touchGroups: currentGroups, touchRegions: [], activeWardrobeActionId: 'other' };
-    const shelved = { ...touchModel, touchBindings: undefined, touchGroups: undefined, touchRegions: undefined };
+    const edited = { ...authoredAction, name: '改过的动作', authoredMotion: { ...sampleMotion, Curves: sampleMotion.Curves.slice(0, 1),
+        Meta: { ...sampleMotion.Meta, CurveCount: 1, TotalSegmentCount: 12, TotalPointCount: 13 } }, parameterIds: ['ParamAngleY'] };
+    const current = { ...spare, actions: [edited], touchBindings: newBindings, touchGroups: currentGroups, touchRegions: [], activeWardrobeActionId: 'other' };
+    const shelved = { ...touchModel, actions: [], touchBindings: undefined, touchGroups: undefined, touchRegions: undefined };
     await commitSpaceRows(db, { characters: [{ ...char, videoAvatar: current, videoAvatarWardrobe: [shelved] }] });
     await DB.deleteBlobAsset(spare.assetId);
     const reader = await openBackupZip(await zip.generateAsync({ type: 'blob' }));
@@ -184,6 +193,8 @@ it.each([false, true])('媒体补回模型文件并保留本机校准（本机�
         const restored = await DB.getCharacter(char.id);
         expect(restored?.videoAvatar).toMatchObject({ assetId: spare.assetId, touchBindings: newBindings, touchGroups: currentGroups, touchRegions: [], activeWardrobeActionId: 'ribbon' });
         expect(restored?.videoAvatarWardrobe?.map(model => model.assetId)).toEqual([touchModel.assetId]);
+        expect(restored?.videoAvatar).toMatchObject({ actions: [edited] });
+        expect(restored?.videoAvatarWardrobe?.[0]).toMatchObject({ actions: [] });
         expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchBindings');
         expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchGroups');
         expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchRegions');
