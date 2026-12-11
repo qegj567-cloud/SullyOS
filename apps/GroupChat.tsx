@@ -1779,8 +1779,8 @@ ${memberTimeline || '(暂无互动记录)'}
 
     // 顶栏颜色的全部来源变了才换新令牌，ChatHeaderShell 借它重新实测状态栏字色
     const groupFineTuneCss = useMemo(() => {
-        const ownWhitebox = osTheme.chatAvatarLayoutManual && stripWhiteboxSoundDirective(activeGroup?.chromeCustomCss).trim();
-        return buildChatFineTuneCss(ownWhitebox ? {...osTheme, chatAvatarLayoutManual:false} : osTheme);
+        const ownWhitebox = (osTheme.chatAvatarLayoutManual || osTheme.chatTimestampLayoutManual) && stripWhiteboxSoundDirective(activeGroup?.chromeCustomCss).trim();
+        return buildChatFineTuneCss(ownWhitebox ? {...osTheme, chatAvatarLayoutManual:false, chatTimestampLayoutManual:false} : osTheme);
     }, [osTheme, activeGroup?.chromeCustomCss]);
     const headerToneProbeKey = useMemo(() => ({}), [osTheme, activeGroup?.chromeCustomCss, groupBubbleCustomCss]);
 

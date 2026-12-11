@@ -71,9 +71,29 @@ it('全局手选可跟随到普通角色或只选头像框的角色，已有独�
 
 it('逐字改时间颜色保留手选头像，明确重置白框后恢复跟随', () => {
     const theme = {} as OSTheme;
-    const equipped = {...role,chromeCustomCss:css,chatFineTune:{enabled:true,chatAvatarLayoutManual:true}};
+    const equipped = {...role,chromeCustomCss:css,chatFineTune:{enabled:true,chatAvatarLayoutManual:true,chatTimestampLayoutManual:true}};
     const edited = {...equipped,...decorationCssPatch(css.replace('green','red'),'character',equipped,theme)};
     expect(edited.chatFineTune?.chatAvatarLayoutManual).toBe(true);
+    expect(edited.chatFineTune?.chatTimestampLayoutManual).toBe(true);
     const reset = {...edited,...decorationCssPatch('','character',edited,theme,true)};
     expect(reset.chatFineTune?.chatAvatarLayoutManual).toBeUndefined();
+    expect(reset.chatFineTune?.chatTimestampLayoutManual).toBeUndefined();
+});
+
+it('手选时间戳显示和字号调整不改动白框隐藏头像与引用美化，切换新白框后归位', async () => {
+    const whiteboxCss = '.sully-chat-message-avatar{display:none!important}.sully-chat-timestamp{display:none!important}.sully-chat-message-ai .border-l-2{color:pink!important}';
+    const theme = {chatTimestampLayoutManual:true} as OSTheme;
+    expect(resolveDecorationTheme(theme, role).chatTimestampLayoutManual).toBe(true);
+    expect(resolveDecorationTheme(theme, {...role, chromeCustomCss: whiteboxCss}).chatTimestampLayoutManual).toBe(false);
+    const equipped = {...role, chromeCustomCss: whiteboxCss, chatAppearance:{chatShowTimestamp:'always' as const, chatTimestampLayoutManual:true}, chatFineTune:{enabled:true, chatTimestampLayoutManual:true, chatBubbleFontSize:16}};
+    const fine = mergeChatFineTune(resolveDecorationTheme({} as OSTheme, equipped), equipped.chatFineTune);
+    const fineCss = buildChatFineTuneCss({...fine, chatShowTimestamp:'always'});
+    expect(fineCss).toContain('@layer sully-manual-timestamp');
+    expect(fineCss).toContain('@layer sully-fine-tune-text');
+    expect(fineCss).not.toContain('@layer sully-manual-avatar');
+    const next = validateDecoration({format:'sullyos-chat-decoration',version:1,name:'新白框',parts:{css:whiteboxCss}});
+    const switched = {...equipped, ...(await decorationPatches(next,['css'],'character',equipped,{} as OSTheme,'trial')).character};
+    const nextFine = mergeChatFineTune(resolveDecorationTheme({} as OSTheme, switched), switched.chatFineTune);
+    expect(nextFine.chatTimestampLayoutManual).toBe(false);
+    expect(nextFine.chatBubbleFontSize).toBe(16);
 });

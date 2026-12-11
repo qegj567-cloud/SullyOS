@@ -30,6 +30,8 @@ function bubbleReplySelector(selector: string) {
 
 const positiveSelector = (selector: string) => selector.replace(/:(?:where|is)\(\s*\.sully-chat-message-(?:user|ai)\s+\*\s*\)/g,'').replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)|\[(?:[^\]"']|"[^"]*"|'[^']*')*\]/g, '');
 
+const messageContainer = /^sully-chat-message(?:-(?:ai|user|content|group-first|group-last|module))?$/;
+
 function surfaceOf(selector: string): Surface | undefined {
     // Ignore hooks that only constrain an ancestor or exclude another surface.
     const positive = positiveSelector(selector);
@@ -37,7 +39,7 @@ function surfaceOf(selector: string): Surface | undefined {
     for (let i = classes.length - 1; i >= 0; i--) {
         const name = classes[i][1];
         const surface = hooks.find(([pattern]) => pattern.test(name))?.[1];
-        if (surface === 'canvas' && /[\s>+~]/.test(positive.slice(classes[i].index! + name.length + 1).trimEnd())) return;
+        if ((surface === 'canvas' || messageContainer.test(name)) && /[\s>+~]/.test(positive.slice(classes[i].index! + name.length + 1).trimEnd())) return;
         if (surface) return surface;
         if (/^(sully-|chat-profile-|meeting-|collab-)/.test(name)) return;
     }

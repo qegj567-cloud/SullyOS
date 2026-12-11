@@ -3,12 +3,14 @@ import {readCssAttribution,stampBeautyCss} from '../../utils/beautyCssAttributio
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import {WHITEBOX_AI_PROMPT as AI_PROMPT} from '../../utils/chatWhitebox';
 import {portableCssImages} from '../../utils/cssImageAssets';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
 import { DB } from '../../utils/db';
 import { useOS } from '../../context/OSContext';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { readShareText } from '../../utils/pngShare';
 import { FileOrImageImport } from '../share/FileOrImageImport';
+import { CssCodeExpandModal } from './CssCodeEditor';
 
 // 聊天「白框」自定义 CSS 编辑器（Appearance 全局默认 与 单角色定制 共用）。
 // 选择器钩子覆盖顶栏、输入栏、整屏背景与普通消息布局；完整清单见下方 AI_PROMPT。
@@ -252,6 +254,20 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     // 起名和粘贴导出码用就地展开的一行输入框，不用原生 prompt（iOS 全屏 PWA 里会打断操作、也不跟主题）
     const [inlineInput, setInlineInput] = useState<null | { kind: 'save' | 'import'; text: string }>(null);
     const [previewOpen,setPreviewOpen]=useState(false);
+    const [expandState, setExpandState] = useState<{ open: boolean; focusSearch: boolean }>({ open: false, focusSearch: false });
+    const expandTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const expandSelectionRef = useRef<[number, number] | null>(null);
+    const hasEmbeddedImages = value.includes('data:image/');
+    const openExpanded = (focusSearch: boolean, button: HTMLButtonElement | null) => {
+        expandTriggerRef.current = button;
+        if (hasEmbeddedImages) expandSelectionRef.current = null;
+        setExpandState({ open: true, focusSearch });
+    };
+    const closeExpanded = useCallback((selection?: [number, number]) => {
+        setExpandState({ open: false, focusSearch: false });
+        if (selection && !hasEmbeddedImages) expandSelectionRef.current = selection;
+        expandTriggerRef.current?.focus({ preventScroll: true });
+    }, [hasEmbeddedImages]);
     const previewPack=React.useMemo(()=>({format:'sullyos-chat-decoration',version:1,name:'白框预览',parts:{css:value}}),[value]);
 
     useEffect(() => {
@@ -454,7 +470,25 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手改 / 粘贴</span></span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={(e) => openExpanded(true, e.currentTarget)}
+                            aria-label="搜索白框 CSS"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                        >
+                            <MagnifyingGlass size={12} aria-hidden="true" />
+                            <span>搜索</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={(e) => openExpanded(false, e.currentTarget)}
+                            aria-label="放大编辑白框 CSS"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                        >
+                            <ArrowsOutSimple size={12} aria-hidden="true" />
+                            <span>放大</span>
+                        </button>
                         <FileOrImageImport onChange={handleTxtImport} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10" />
                         <button onClick={handleTxtExport} disabled={!value.trim()} className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${value.trim() ? 'text-primary hover:bg-primary/10' : 'text-slate-300'}`}>导出分享</button>
                         {value && <button onClick={() => setConfirmClearOpen(true)} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-red-500 hover:bg-red-50">清空</button>}
@@ -462,7 +496,13 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 </div>
                 <textarea
                     value={value}
-                    onChange={(e) => onChange(e.target.value)}
+                    onSelect={(e) => {
+                        if (!hasEmbeddedImages) expandSelectionRef.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd];
+                    }}
+                    onChange={(e) => {
+                        if (!hasEmbeddedImages) expandSelectionRef.current = [e.target.selectionStart, e.target.selectionEnd];
+                        onChange(e.target.value);
+                    }}
                     placeholder={'/* 点上面任一套，或在这里直接写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
                     spellCheck={false}
                     rows={8}
@@ -474,6 +514,17 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 <div className="mt-1 text-[10px] leading-relaxed text-slate-400">
                     日程修改动效：<code className="rounded bg-slate-100 px-1 text-slate-500">.sully-schedule-change / -head / -mark / -kicker / -list / -row / -time / -before / -arrow / -after / -shine</code>
                 </div>
+                <CssCodeExpandModal
+                    open={expandState.open}
+                    value={value}
+                    onChange={onChange}
+                    onClose={closeExpanded}
+                    title="白框 CSS"
+                    placeholder={'/* 点上面任一套，或在这里直接写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
+                    tone="dark"
+                    focusSearchOnOpen={expandState.focusSearch}
+                    initialSelection={hasEmbeddedImages ? null : expandSelectionRef.current}
+                />
             </div>
         </div>
     );
