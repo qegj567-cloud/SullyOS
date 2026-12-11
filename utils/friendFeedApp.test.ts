@@ -17,20 +17,20 @@ import {friendAccountRef,knowsFriendAccount} from './friendFeedGraph';
 import {defaultFriendFeedSettings} from './friendFeedSettings';
 import {saveTikHubKey, readTikHubKey} from './tikhub';
 import {mutateFriendFeed} from './friendFeed';
-import {saveWeiboBinding} from './friendFeedWeibo';
+import {saveWeiboBinding, WEIBO_CONNECTION_CHANGED} from './friendFeedWeibo';
 import {FriendFeedWeiboTimeline,FriendFeedWeiboConnection} from '../apps/FriendFeedWeibo';
 import FriendFeedImages from '../apps/FriendFeedImages';
 import FriendFeedWeiboBrowser from '../apps/FriendFeedWeiboBrowser';
-import {setProxyWorkerUrl} from './proxyWorker';
+import {getProxyWorkerUrl, setProxyWorkerUrl} from './proxyWorker';
 import {refreshFriendFeed,refreshFriendWeibo} from './friendFeedRefresh';
 import * as imageFiles from './file';
 import {FRIEND_FEED_API_KEY, readFriendFeedApi} from './friendFeedApi';
 
-const m = vi.hoisted(() => ({close: vi.fn(), open:vi.fn(), chars: [
+const m = vi.hoisted(() => ({close: vi.fn(), open:vi.fn(), userProfile:{name:'小雨',avatar:''}, chars: [
     {id: 'feed-ui-b', name: '小白', avatar: '', description: '', systemPrompt: '', memories: []},
     {id: 'feed-ui-c', name: '小绿', avatar: '', description: '', systemPrompt: '', memories: []},
 ]}));
-vi.mock('../context/OSContext', () => ({useOS: () => ({characters: m.chars, userProfile: {name: '小雨'}, closeApp: m.close, openApp:m.open,
+vi.mock('../context/OSContext', () => ({useOS: () => ({characters: m.chars, userProfile: m.userProfile, closeApp: m.close, openApp:m.open,
     addToast: vi.fn(), addApiPreset: vi.fn(), updateApiPreset: vi.fn(), removeApiPreset: vi.fn(), saveModels: vi.fn(), availableModels: [],
     apiPresets:[{id:'bibi-test',name:'哔哔测试预设',config:{baseUrl:'https://bibi.invalid/v1',apiKey:'test-only',model:'test-bibi'}}]})}));
 vi.mock('../utils/homeAnalytics', () => ({trackHomeFeature: vi.fn()}));
@@ -70,6 +70,7 @@ async function confirmDialog(host: HTMLElement, text: string) {
 beforeEach(async () => {
     hosts = []; roots = []; vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     localStorage.clear();sessionStorage.clear();
+    m.userProfile={name:'小雨',avatar:''};
     await DB.saveAsset(FRIEND_FEED_KEY, JSON.stringify(emptyFriendFeed()));
     await DB.saveAsset(FRIEND_FEED_API_KEY, 'null');
     for (const char of m.chars) await DB.saveCharacter(char);
@@ -170,8 +171,8 @@ it('does not report a successful sync when no Weibo sources are enabled',async()
     expect(fetcher).not.toHaveBeenCalled();
     expect((await readFriendFeed()).posts).toHaveLength(0);
 });
-it('an already connected account reads its real home timeline and displays its own nickname and avatar',async()=>{
-    const {getProxyWorkerUrl}=await import('./proxyWorker');
+it('syncs the connected profile, then follows the current archive avatar after the user disconnects',async()=>{
+    m.userProfile.avatar='https://archive.test/original.png';
     const session={version:2,origin:window.location.origin,kind:'account',uid:'123456',expires:Date.now()+60000,cookies:[]};
     sessionStorage.setItem('sully:weibo-session:v2',JSON.stringify({id:'home-session',proxy:getProxyWorkerUrl(),uid:'123456',session,expires:session.expires}));
     const avatar='https://tvax1.sinaimg.cn/crop/avatar.jpg';
@@ -192,6 +193,49 @@ it('an already connected account reads its real home timeline and displays its o
     await click(host,'我的主页');
     expect(host.textContent).not.toContain('关注的人发的真实内容');expect(host.textContent).toContain('我自己发的微博');
     expect(host.querySelector(`img[src="${avatar}"]`)).not.toBeNull();
+
+    await click(host,'哔哔设置');await click(host,'微博与真实内容');
+    await click(host,'断开连接');await click(host,'确认断开连接');
+    await click(host,'返回上一级');await click(host,'返回上一级');
+    const profileAvatar=()=>host.querySelector('.ff-classic-profile .friend-feed-avatar img')?.getAttribute('src');
+    expect(profileAvatar()).toBe(m.userProfile.avatar);
+    expect(host.querySelector('.ff-classic-profile h2')?.textContent).toBe(m.userProfile.name);
+    expect(host.textContent).toContain('我自己发的微博');
+
+    m.userProfile={...m.userProfile,avatar:'https://archive.test/updated.png'};
+    await act(async()=>{roots[0].render(React.createElement(FriendFeedApp));});
+    expect(profileAvatar()).toBe(m.userProfile.avatar);
+    expect(host.querySelector(`img[src="${avatar}"]`)).toBeNull();
+});
+it.each(['disconnected','different account'])('opens a saved feed with the archive avatar when %s',async state=>{
+    const cached={uid:'123456',name:'旧微博名',avatar:'https://tvax1.sinaimg.cn/crop/old.jpg'};
+    await mutateFriendFeed(feed=>{feed.settings={...defaultFriendFeedSettings(),weiboProfile:cached,userNickname:'哔哔网名'};});
+    expect((await readFriendFeed()).settings?.weiboProfile).toEqual(cached);
+    if(state==='different account'){
+        const session={version:2,kind:'account',origin:window.location.origin,uid:'654321',expires:Date.now()+60000,cookies:[]};
+        sessionStorage.setItem('sully:weibo-session:v2',JSON.stringify({id:'other-account',proxy:getProxyWorkerUrl(),uid:session.uid,session,expires:session.expires}));
+    }
+    m.userProfile.avatar='https://archive.test/current.png';
+    const host=await render(React.createElement(FriendFeedApp));
+    const identity=host.querySelector('.ff-cover-profile');
+    expect(identity?.querySelector('img')?.getAttribute('src')).toBe(m.userProfile.avatar);
+    expect(identity?.textContent).toContain('哔哔网名');
+});
+it('returns to the archive avatar when the active session expires with the feed still open',async()=>{
+    const cached={uid:'123456',name:'微博账号',avatar:'https://tvax1.sinaimg.cn/crop/current.jpg'};
+    await mutateFriendFeed(feed=>{feed.settings={...defaultFriendFeedSettings(),weiboProfile:cached};});
+    m.userProfile.avatar='https://archive.test/current.png';
+    const host=await render(React.createElement(FriendFeedApp));
+    const avatar=()=>host.querySelector('.ff-cover-profile img')?.getAttribute('src');
+    vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']});
+    try {
+        const session={version:2,kind:'account',origin:window.location.origin,uid:cached.uid,expires:Date.now()+60000,cookies:[]};
+        sessionStorage.setItem('sully:weibo-session:v2',JSON.stringify({id:'expiring',proxy:getProxyWorkerUrl(),uid:session.uid,session,expires:session.expires}));
+        await act(async()=>{window.dispatchEvent(new Event(WEIBO_CONNECTION_CHANGED));});
+        expect(avatar()).toBe(cached.avatar);
+        await act(async()=>{await vi.advanceTimersByTimeAsync(60001);});
+        expect(avatar()).toBe(m.userProfile.avatar);
+    } finally {vi.useRealTimers();}
 });
 it('automatically reads identity and the home timeline immediately after QR confirmation',async()=>{
     const circleId=await saveFriendCircle({name:'扫码圈',description:'',memberIds:m.chars.map(c=>c.id)});
