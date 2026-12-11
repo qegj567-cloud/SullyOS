@@ -14,11 +14,12 @@
  * 全部字段缺省时返回空串（一个 <style> 都不注入，现状零变化）。
  */
 
-import type { CharacterProfile, ChatAvatarChoice, ChatFineTuneFields, ChatFineTuneOverride } from '../types';
+import type { CharacterProfile, ChatAvatarChoice, ChatFineTuneFields, ChatFineTuneOverride, OSTheme } from '../types';
 
 /** 微调字段清单（合并 / 重置 / 快照都以这份为准，加字段只改这里一处）。 */
 export const CHAT_FINE_TUNE_KEYS = [
     'chatAvatarVisibility', 'chatAvatarPlacement', 'chatAvatarLayoutManual', 'chatAvatarAlign', 'chatAvatarOffsetY',
+    'chatTimestampLayoutManual',
     'chatBubbleFontSize', 'chatBubbleLineHeight', 'chatBubbleIndent', 'chatSnapToEdge',
     // chatModuleAlign 不生成 CSS（HTML/心象卡片位置经 MessageItem 布局属性生效），
     // 但同属微调字段：合并/重置/角色覆盖/备份都跟这份清单走。
@@ -118,7 +119,26 @@ function manualAvatarCss(theme: ChatFineTuneFields, hideAi: boolean, hideUser: b
     return `@layer sully-manual-avatar {\n${rules.join('\n')}\n}`;
 }
 
-export function buildChatFineTuneCss(theme: ChatFineTuneFields): string {
+// Only override visibility/display on timestamp hooks when the user explicitly chose
+// to show timestamps over a whitebox. Never touch avatars, reply quotes, or timestamp colors.
+function manualTimestampCss(showTimestamp?: OSTheme['chatShowTimestamp']): string {
+    if (showTimestamp === 'never') return '';
+    const hover = showTimestamp === 'hover';
+    const vis = hover ? 'visibility: visible !important;' : 'visibility: visible !important; opacity: 1 !important;';
+    const rules = [
+        `.sully-chat-root .sully-chat-timestamp-slot { display: flex !important; visibility: visible !important; opacity: 1 !important; }`,
+        `.sully-chat-root .sully-chat-time-divider { display: flex !important; ${vis} }`,
+        `.sully-chat-root .sully-chat-timestamp-slot .sully-chat-timestamp, .sully-chat-root .sully-chat-time-divider .sully-chat-timestamp { display: inline-block !important; ${vis} }`,
+        `.sully-chat-root .sully-chat-message-module .sully-chat-timestamp { display: block !important; ${vis} }`,
+        `.sully-chat-root .sully-chat-avatar-timestamp { display: block !important; ${vis} }`,
+    ];
+    if (hover) {
+        rules.push(`.sully-chat-root .sully-chat-message:hover .sully-chat-timestamp, .sully-chat-root .sully-chat-message:focus-within .sully-chat-timestamp, .sully-chat-root .sully-chat-time-divider:hover, .sully-chat-root .sully-chat-time-divider:hover .sully-chat-timestamp { opacity: 1 !important; }`);
+    }
+    return `@layer sully-manual-timestamp {\n${rules.join('\n')}\n}`;
+}
+
+export function buildChatFineTuneCss(theme: ChatFineTuneFields & Pick<OSTheme, 'chatShowTimestamp'>): string {
     const rules: string[] = [];
     const vis = theme.chatAvatarVisibility || 'both';
     const hideAi = vis === 'hide_ai' || vis === 'hide_both';
@@ -166,15 +186,18 @@ export function buildChatFineTuneCss(theme: ChatFineTuneFields): string {
     }
 
     // ── 正文字号 / 行距（沿用社区版的四层选择器：容器/内层行/内联继承/引用行）──
+    // 明确选了非默认字号/行距时进独立层，让用户的阅读设置能压过白框字号且不伤头像/引用样式；选「默认(0)」时不出规则，沿用白框自身字号。
     const fs = theme.chatBubbleFontSize || 0;
     const lh = theme.chatBubbleLineHeight || 0;
     if (fs > 0 || lh > 0) {
         const decl = `${fs > 0 ? ` font-size: ${fs}px !important;` : ''}${lh > 0 ? ` line-height: ${lh} !important;` : ''}`;
         const inheritDecl = `${fs > 0 ? ' font-size: inherit !important;' : ''}${lh > 0 ? ' line-height: inherit !important;' : ''}`;
-        rules.push(`${AI_BODY}, ${USER_BODY} {${decl} }`);
-        rules.push(`${AI_BODY} div, ${USER_BODY} div {${decl} }`);
-        rules.push(`${AI_BODY} strong, ${AI_BODY} em, ${AI_BODY} span, ${USER_BODY} strong, ${USER_BODY} em, ${USER_BODY} span {${inheritDecl} }`);
-        rules.push(`${AI_BODY} [class*="text-[13px]"], ${USER_BODY} [class*="text-[13px]"] {${decl} }`);
+        rules.push(`@layer sully-fine-tune-text {\n${[
+            `${AI_BODY}, ${USER_BODY} {${decl} }`,
+            `${AI_BODY} div, ${USER_BODY} div {${decl} }`,
+            `${AI_BODY} strong, ${AI_BODY} em, ${AI_BODY} span, ${USER_BODY} strong, ${USER_BODY} em, ${USER_BODY} span {${inheritDecl} }`,
+            `${AI_BODY} [class*="text-[13px]"], ${USER_BODY} [class*="text-[13px]"] {${decl} }`,
+        ].join('\n')}\n}`);
     }
 
     // ── 每轮头像置于整组气泡上方 ──
@@ -187,5 +210,9 @@ export function buildChatFineTuneCss(theme: ChatFineTuneFields): string {
 
     rules.push(...hideRules);
     if (theme.chatAvatarLayoutManual === true) rules.push(manualAvatarCss(theme, hideAi, hideUser));
+    if (theme.chatTimestampLayoutManual === true) {
+        const tsCss = manualTimestampCss(theme.chatShowTimestamp);
+        if (tsCss) rules.push(tsCss);
+    }
     return rules.length ? `/* 聊天细节微调（外观 App 生成，用户自定义 CSS 可覆盖） */\n${rules.join('\n')}` : '';
 }

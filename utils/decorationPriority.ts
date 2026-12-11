@@ -8,7 +8,6 @@ const fields: Partial<Record<keyof Appearance, WhiteboxPart>> = {
     thinkingChainStyle:'psyche', thinkingChainCustomCss:'psyche', thinkingChainCustomColors:'psyche', chatPsyche:'psyche',
     chatProfileAppearance:'profile', dateAppearance:'date', storyAppearance:'story', scheduleCardAppearance:'schedule', journalAppearance:'journal',
 };
-const layoutField = /^chat(?:Avatar|Header|Bubble(?:Font|Line|Indent|Style)|MessageSpacing|ShowTimestamp|Timestamp|SnapToEdge|ModuleAlign|EmojiSize|InputStyle|ChromeStyle|StatusStyle|SendButtonStyle|HideHeaderBuffs)/;
 
 /** Older whiteboxes have the wallpaper directly in chrome CSS. Named workshop blocks
  * can also be standalone backgrounds, so they require a known whitebox source. */
@@ -67,20 +66,19 @@ export function decorationSelection(
 ): Appearance {
     const key = scope === 'global' ? 'chatChromeCustomCss' : 'chromeCustomCss';
     if (!selected && ('id' in patch || 'chatIndependentParts' in patch || (key in patch && Object.keys(patch).length > 1))) return patch;
-    // Avatar choices resolve at render time. Withdrawing the whole layout here would also erase timestamps.
-    if (!selected && patch.chatAvatarLayoutManual === true) return patch;
     const before = previous[key] || '';
     const changedCss = incomingCss ?? (key in patch && stripWhiteboxSoundDirective(before).trim() !== stripWhiteboxSoundDirective(patch[key]).trim() ? patch[key] || '' : undefined);
     const chosen = new Map<WhiteboxPart, boolean>();
     if (selected) {
         selected.forEach(part=>chosen.set(part,true));
     } else {
+        // Interactive layout tweaks (timestamps, font size, avatars, spacing, etc.) resolve at render time
+        // via CSS layers / React props instead of deleting whitebox rules, so tweaking one control never
+        // unhides whitebox-hidden avatars or strips reply-quote styling.
         for (const field of Object.keys(patch) as (keyof Appearance)[]) {
             const part=fields[field];
             if (part) chosen.set(part, chosen.get(part) || patch[field] !== undefined);
-            else if (layoutField.test(field)) chosen.set('layout',true);
         }
-        if (patch.chatFineTune) chosen.set('layout',patch.chatFineTune.enabled !== false);
         if (patch.chatAppearance && !patch.chatFineTune && 'chatBackgroundStyle' in patch.chatAppearance) chosen.set('background',true);
     }
     if (!selected && chosen.size===1 && chosen.get('background')===false && changedCss===undefined) {

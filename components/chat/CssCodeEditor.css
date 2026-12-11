@@ -1,0 +1,488 @@
+.css-code-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.css-code-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 32px;
+}
+
+.css-code-meta {
+    font-size: 11px;
+    color: #7c7886;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.css-code-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.css-code-editor .css-code-toolbar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 1px solid #dfdce6;
+    border-radius: 8px;
+    background: #fff;
+    color: #3f3b4a;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s, border-color 0.14s;
+}
+
+.css-code-editor .css-code-toolbar-btn:hover:not(:disabled) {
+    background: #f4f2f8;
+    border-color: #cdc7d8;
+}
+
+.css-code-editor .css-code-toolbar-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.css-code-editor .css-code-toolbar-btn:focus-visible {
+    outline: 2px solid #8a729f;
+    outline-offset: 2px;
+}
+
+.css-code-editor textarea {
+    margin-top: 0;
+}
+
+.css-code-image-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: #7c7886;
+}
+
+.css-code-image-bar p {
+    margin: 0;
+}
+
+/* Fullscreen / wide-sheet top-layer modal, completely isolated from .sully-chat-root. */
+.css-code-dialog {
+    --css-bg: #f8f7fa;
+    --css-surface: #ffffff;
+    --css-bar: #f1eff5;
+    --css-border: #e1dde9;
+    --css-ink: #23202b;
+    --css-muted: #6f6a7c;
+    --css-accent: #6d5887;
+    --css-accent-soft: #ebe4f4;
+    --css-btn-bg: #ffffff;
+    --css-btn-hover: #ece8f3;
+    --css-done-bg: #292633;
+    --css-done-ink: #ffffff;
+    --css-mark-bg: #fde68a;
+    --css-mark-ink: #451a03;
+    --css-danger-bg: #fef2f2;
+    --css-danger-border: #fecaca;
+    --css-danger-ink: #b91c1c;
+
+    box-sizing: border-box;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: var(--css-bg);
+    color: var(--css-ink);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow: hidden;
+    color-scheme: light;
+}
+
+.css-code-dialog[data-tone='dark'] {
+    --css-bg: #0f172a;
+    --css-surface: #0b1220;
+    --css-bar: #162033;
+    --css-border: #26344a;
+    --css-ink: #e2e8f0;
+    --css-muted: #94a3b8;
+    --css-accent: #a78bfa;
+    --css-accent-soft: rgba(167, 139, 250, 0.16);
+    --css-btn-bg: #1e293b;
+    --css-btn-hover: #28354b;
+    --css-done-bg: #e2e8f0;
+    --css-done-ink: #0f172a;
+    --css-mark-bg: #f59e0b;
+    --css-mark-ink: #1e1b0a;
+    --css-danger-bg: rgba(185, 28, 28, 0.18);
+    --css-danger-border: rgba(248, 113, 113, 0.45);
+    --css-danger-ink: #fca5a5;
+    color-scheme: dark;
+}
+
+.css-code-dialog * {
+    box-sizing: border-box;
+}
+
+.css-code-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.56);
+}
+
+.css-code-dialog[open] {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: var(--visual-viewport-height, 100dvh);
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+}
+
+.css-code-dialog-shell {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.css-code-dialog-header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: max(10px, var(--safe-top, 0px), env(safe-area-inset-top, 0px))
+        max(14px, env(safe-area-inset-right, 0px))
+        10px
+        max(16px, env(safe-area-inset-left, 0px));
+    background: var(--css-bar);
+    border-bottom: 1px solid var(--css-border);
+}
+
+.css-code-dialog-heading {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.css-code-dialog-heading h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--css-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.css-code-dialog-heading small {
+    font-size: 11px;
+    color: var(--css-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.css-code-dialog-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--css-done-bg);
+    color: var(--css-done-ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.css-code-dialog-close:focus-visible {
+    outline: 2px solid var(--css-accent);
+    outline-offset: 2px;
+}
+
+.css-code-search-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+    background: var(--css-bar);
+    border-bottom: 1px solid var(--css-border);
+}
+
+.css-code-search-field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 0 10px;
+    min-height: 38px;
+    border: 1px solid var(--css-border);
+    border-radius: 10px;
+    background: var(--css-surface);
+    color: var(--css-muted);
+}
+
+.css-code-search-field:focus-within {
+    border-color: var(--css-accent);
+}
+
+.css-code-search-field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--css-ink);
+    font-size: 16px;
+    line-height: 1.4;
+    padding: 6px 0;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.css-code-search-field input::placeholder {
+    color: var(--css-muted);
+    font-size: 13px;
+}
+
+.css-code-search-field input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+}
+
+.css-code-search-clear {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--css-bar);
+    color: var(--css-muted);
+    cursor: pointer;
+    padding: 0;
+}
+
+.css-code-search-count {
+    flex: none;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--css-muted);
+    padding: 0 4px;
+    white-space: nowrap;
+}
+
+.css-code-search-count[data-empty='true'] {
+    color: var(--css-danger-ink);
+}
+
+.css-code-search-nav {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 38px;
+    border: 1px solid var(--css-border);
+    border-radius: 9px;
+    background: var(--css-btn-bg);
+    color: var(--css-ink);
+    cursor: pointer;
+    padding: 0;
+}
+
+.css-code-search-nav:hover:not(:disabled) {
+    background: var(--css-btn-hover);
+}
+
+.css-code-search-nav:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.css-code-search-nav:focus-visible,
+.css-code-search-clear:focus-visible,
+.css-code-match-strip:focus-visible {
+    outline: 2px solid var(--css-accent);
+    outline-offset: 2px;
+}
+
+.css-code-match-strip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px max(14px, env(safe-area-inset-right, 0px)) 7px max(14px, env(safe-area-inset-left, 0px));
+    border: 0;
+    border-bottom: 1px solid var(--css-border);
+    background: var(--css-accent-soft);
+    color: var(--css-ink);
+    text-align: left;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.css-code-match-line {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--css-surface);
+    border: 1px solid var(--css-border);
+    color: var(--css-accent);
+    font-weight: 600;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.css-code-match-snippet {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: var(--css-ink);
+}
+
+.css-code-match-snippet mark {
+    background: var(--css-mark-bg);
+    color: var(--css-mark-ink);
+    border-radius: 3px;
+    padding: 0 2px;
+    font-weight: 600;
+}
+
+.css-code-match-jump {
+    flex: none;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--css-accent);
+    white-space: nowrap;
+}
+
+.css-code-dialog-textarea {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    resize: none;
+    border: 0;
+    margin: 0;
+    outline: none;
+    padding: 14px max(14px, env(safe-area-inset-right, 0px)) max(22px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+    background: var(--css-surface);
+    color: var(--css-ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 16px;
+    line-height: 1.65;
+    tab-size: 2;
+    overscroll-behavior: contain;
+}
+
+.css-code-dialog-errors {
+    flex: none;
+    padding: 8px max(14px, env(safe-area-inset-right, 0px)) 8px max(14px, env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--css-danger-border);
+    background: var(--css-danger-bg);
+    color: var(--css-danger-ink);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.css-code-dialog-errors p {
+    margin: 0;
+}
+
+.css-code-dialog-footer {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--css-border);
+    background: var(--css-bar);
+    font-size: 11px;
+    color: var(--css-muted);
+}
+
+.css-code-dialog-footer p {
+    margin: 0;
+}
+
+.css-code-dialog-footer button {
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--css-border);
+    border-radius: 8px;
+    background: var(--css-btn-bg);
+    color: var(--css-ink);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.css-code-dialog-footer button:disabled {
+    opacity: 0.45;
+}
+
+@media (min-width: 760px) {
+    .css-code-dialog[open] {
+        inset: 0;
+        margin: auto;
+        width: min(920px, calc(100vw - 48px));
+        height: min(86dvh, 820px);
+        border: 1px solid var(--css-border);
+        border-radius: 18px;
+        box-shadow: 0 24px 80px rgba(15, 23, 42, 0.34);
+    }
+
+    .css-code-dialog-header {
+        padding: 12px 18px;
+    }
+
+    .css-code-search-bar {
+        padding: 10px 18px;
+    }
+
+    .css-code-search-field input {
+        font-size: 14px;
+    }
+
+    .css-code-match-strip {
+        padding: 7px 18px;
+    }
+
+    .css-code-dialog-textarea {
+        padding: 16px 20px 24px;
+        font-size: 14px;
+    }
+
+    .css-code-dialog-footer {
+        padding: 10px 18px;
+    }
+}

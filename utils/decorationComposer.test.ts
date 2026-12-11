@@ -122,3 +122,45 @@ it('coalesces rapid CSS edits for preview but saves the latest text immediately'
   expect(document.querySelector('[data-testid=preview]')?.textContent).toContain('.flex{padding:19px}');
  }finally{await act(async()=>root.unmount());host.remove();vi.useRealTimers();}
 });
+
+it('keeps whitebox hidden-avatar and reply CSS when adjusting timestamp or font size, and preserves font size across whitebox switches',async()=>{
+ const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+ mocks.origin.mockResolvedValue({kind:'self'});
+ const whiteboxCss='.sully-chat-message-avatar{display:none!important}.sully-chat-timestamp{display:none!important}.sully-chat-message-ai .border-l-2{background:pink!important}';
+ const nextWhitebox={format:'sullyos-chat-decoration' as const,version:1 as const,name:'白框二',parts:{css:'.sully-chat-header{color:teal}'}};
+ const sources=[{id:'wb2',name:'白框二',kind:'chat-decoration' as const,categories:['whitebox' as const],attributionKey:async()=>'wb2',read:async()=>nextWhitebox}];
+ const click=async(selector:string,label?:string)=>act(async()=>{
+  const button=Array.from(document.querySelectorAll<HTMLButtonElement>(selector)).find(el=>!label||el.textContent?.includes(label));
+  expect(button).toBeDefined();button!.click();
+ });
+ const preview=()=>JSON.parse(document.querySelector('[data-testid=preview]')!.textContent!) as DecorationPreset['parts'];
+ try{
+  await act(async()=>root.render(React.createElement(DecorationDraftEditor,{preset:{format:'sullyos-chat-decoration',version:1,name:'当前搭配',parts:{css:whiteboxCss,layout:{chatShowTimestamp:'never'}}},origin:{kind:'self'},theme:{} as any,sources,onClose:()=>{},onOpenWorkshop:()=>{},onSaved:()=>{}})));
+  await click('button[aria-label="调整布局"]');
+  await click('.decoration-layout-fields button','始终显示');
+  await click('.decoration-layout-fields button','16px');
+  const afterLayout=preview();
+  expect(afterLayout.css).toBe(whiteboxCss);
+  expect(afterLayout.layout).toMatchObject({chatShowTimestamp:'always',chatTimestampLayoutManual:true,chatBubbleFontSize:16});
+  await click('.decoration-current-grid button','白框');
+  await click('.decoration-shelf-results button','白框二');
+  const afterSwitch=preview();
+  expect(afterSwitch.css).toBe(nextWhitebox.parts.css);
+  expect(afterSwitch.layout).toMatchObject({chatBubbleFontSize:16,chatTimestampLayoutManual:false});
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+it('shows the update-original switch for legacy and self whitebox presets and explains copy-on-save for imported originals',async()=>{
+ const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+ mocks.save.mockClear();
+ try{
+  await act(async()=>root.render(React.createElement(DecorationDraftEditor,{maker:'whitebox',originalKey:'local-chat-legacy',preset:{format:'sullyos-chat-decoration',version:1,name:'旧版白框',parts:{css:'.sully-chat-header{color:red}'}},origin:{kind:'legacy'},theme:{} as any,sources:[],onClose:()=>{},onOpenWorkshop:()=>{},onSaved:()=>{}})));
+  expect(document.body.textContent).toContain('更新原预设，否则另存一份');
+  await act(async()=>{Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='保存预设')!.click();});
+  expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({name:'旧版白框'}),expect.objectContaining({kind:'legacy'}),'local-chat-legacy',undefined);
+
+  await act(async()=>root.render(React.createElement(DecorationDraftEditor,{key:'imp',maker:'whitebox',originalKey:'local-chat-imp',preset:{format:'sullyos-chat-decoration',version:1,name:'导入白框',parts:{css:'.sully-chat-header{color:blue}'}},origin:{kind:'imported',allowRemix:true,credit:'原作者'},theme:{} as any,sources:[],onClose:()=>{},onOpenWorkshop:()=>{},onSaved:()=>{}})));
+  expect(document.body.textContent).not.toContain('更新原预设，否则另存一份');
+  expect(document.body.textContent).toContain('导入原件会保留，本次保存为二改副本');
+ }finally{await act(async()=>root.unmount());host.remove();}
+});

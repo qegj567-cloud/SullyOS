@@ -55,13 +55,31 @@ describe('buildChatFineTuneCss', () => {
         expect(css).toContain('translateY(calc(-50% + 4px))');
     });
 
-    it('字号/行距走社区版四层选择器，内联元素 inherit', () => {
+    it('字号/行距走社区版四层选择器，内联元素 inherit，并进独立优先级层压过白框字号', () => {
         const css = buildChatFineTuneCss({ chatBubbleFontSize: 14, chatBubbleLineHeight: 1.5 });
+        expect(css).toContain('@layer sully-fine-tune-text');
         expect(css).toContain('.sully-bubble-ai > div[class~="select-text"]');
         expect(css).toContain('font-size: 14px !important;');
         expect(css).toContain('line-height: 1.5 !important;');
         expect(css).toContain('font-size: inherit !important;');
         expect(css).toContain('[class*="text-[13px]"]');
+    });
+
+    it('手动显示时间戳只覆写时间节点显隐，不触碰头像和引用消息', () => {
+        const alwaysCss = buildChatFineTuneCss({ chatTimestampLayoutManual: true, chatShowTimestamp: 'always' });
+        expect(alwaysCss).toContain('@layer sully-manual-timestamp');
+        expect(alwaysCss).toContain('.sully-chat-timestamp-slot');
+        expect(alwaysCss).toContain('.sully-chat-time-divider');
+        expect(alwaysCss).toContain('opacity: 1 !important;');
+        expect(alwaysCss).not.toContain('sully-chat-message-avatar');
+        expect(alwaysCss).not.toContain('sully-chat-avatar-wrap');
+        expect(alwaysCss).not.toContain('sully-chat-reply');
+
+        const hoverCss = buildChatFineTuneCss({ chatTimestampLayoutManual: true, chatShowTimestamp: 'hover' });
+        expect(hoverCss).toContain('@layer sully-manual-timestamp');
+        expect(hoverCss).toContain('.sully-chat-message:hover .sully-chat-timestamp');
+
+        expect(buildChatFineTuneCss({ chatTimestampLayoutManual: true, chatShowTimestamp: 'never' })).toBe('');
     });
 
     it('合并结果直接可喂给 buildChatFineTuneCss（角色覆盖后按覆盖值出 CSS）', () => {

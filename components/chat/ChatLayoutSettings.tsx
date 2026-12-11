@@ -4,6 +4,7 @@ import ChatFineTunePanel from './ChatFineTunePanel';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 const FINE_TUNE_DEFAULTS: Required<ChatFineTuneFields> = {
     chatAvatarLayoutManual: false,
+    chatTimestampLayoutManual: false,
     chatAvatarVisibility: 'both',
     chatAvatarPlacement: 'beside',
     chatAvatarAlign: 'bottom',
@@ -414,10 +415,11 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                     <ChoiceGroup title="消息密度" items={choices.spacing} value={messageSpacing} onPick={(value) => updateTheme({ chatMessageSpacing: value as OSTheme['chatMessageSpacing'] })} />
                 </div>
                 <div className="mt-4">
-                    <ChoiceGroup title="时间戳" items={choices.timestamp} value={showTimestamp} onPick={(value) => updateTheme({ chatShowTimestamp: value as OSTheme['chatShowTimestamp'] })} />
+                    <ChoiceGroup title="时间戳" items={choices.timestamp} value={showTimestamp} onPick={(value) => updateTheme({ chatShowTimestamp: value as OSTheme['chatShowTimestamp'], chatTimestampLayoutManual: true })} />
+                    <p className="mt-1.5 text-[10px] text-slate-400">白框隐藏了时间？点「始终显示」即可恢复显示，不影响头像和引用美化。</p>
                 </div>
                 <div className="mt-4">
-                    <ChoiceGroup title="时间位置" items={choices.timestampPosition} value={timestampPosition} onPick={(value) => updateTheme({ chatTimestampPosition: value as OSTheme['chatTimestampPosition'] })} />
+                    <ChoiceGroup title="时间位置" items={choices.timestampPosition} value={timestampPosition} onPick={(value) => updateTheme({ chatTimestampPosition: value as OSTheme['chatTimestampPosition'], ...(showTimestamp !== 'never' ? { chatTimestampLayoutManual: true } : {}) })} />
                     <p className="mt-1.5 text-[10px] text-slate-400">具体字号、胶囊底色或装饰可在「白框」里用 .sully-chat-time-divider 与 .sully-chat-timestamp 自定义。</p>
                 </div>
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-2.5">
