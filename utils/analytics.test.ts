@@ -15,6 +15,31 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('Live2D 校准只统计进入、实际保存和固定的识别结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DTouchCalibration.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 触摸校准')", "trackEvent('保存 Live2D 触摸校准')",
+        ...['已识别', '无匹配', '失败'].map(result => "trackEvent('AI 识别 Live2D 触摸部位', { 结果: '" + result + "' })"),
+    ].sort());
+});
+
+it('制作 Live2D 动作只记录编辑器入口、保存以及固定的生成方式和结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DMotionAuthor.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D AI 动作编辑器')", "trackEvent('保存 Live2D AI 动作')",
+        "trackEvent('生成 Live2D AI 动作', { 方式: request.mode, 结果: '取消' })",
+        ...['成功', '待补充', '失败'].map(result => "trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '" + result + "' })"),
+    ].sort());
+    expect(panel).toContain("type Mode = '新建' | '修订'");
+});
+
+it('Live2D 手动微调仅统计能否进入、应用到草稿，不上传部位或操作轨迹', () => {
+    const source = readFileSync(path.resolve(__dirname, '../components/call/useLive2DMotionTuning.ts'), 'utf8');
+    expect(source.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 动作微调')", "trackEvent('无法打开 Live2D 动作微调')", "trackEvent('应用 Live2D 动作微调')",
+    ].sort());
+});
+
 it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
     const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
     expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))

@@ -1,8 +1,6 @@
 // 日程注入文本的回归守卫。
 //
-// 主动消息到点生成跟前台聊天共用 buildScheduleInjection，而主动消息把「凌晨触发」变成了
-// 常态：日程第一条在 07:00，凌晨一点触发时按「今天刚要开始」写，角色就会顶着清晨的心境
-// 说话。凌晨 0-5 点算前一夜的尾巴，独白取「晚」档、措辞也得是夜里的说法。
+// 前台私聊和主动消息到点生成共用这份日程渲染。
 import { describe, expect, it } from 'vitest';
 import { buildScheduleInjection, getFlowNarrativeKey, type RenderableSchedule } from './scheduleInjection';
 
@@ -22,11 +20,34 @@ const schedule: RenderableSchedule = {
 /** 用本地时间构造，getHours() 就是写死的那个点，不受机器时区影响。 */
 const at = (hour: number, minute = 0) => new Date(2026, 7, 2, hour, minute);
 
-describe('凌晨 0-5 点算前一夜的延续', () => {
-    it('凌晨一点、今天第一条还没到 → 独白取「晚」档，不是清晨那句', () => {
-        const out = buildScheduleInjection(schedule, undefined, at(1));
-        expect(out).toContain('夜里安静下来了');
+describe('凌晨读取角色当天的凌晨安排', () => {
+    it('02:53 正在值夜班，只取凌晨独白，今晚的安排仍然只是计划', () => {
+        const out = buildScheduleInjection({
+            slots: [{ startTime: '00:00', activity: '值夜班' }, ...schedule.slots],
+            flowNarrative: { ...schedule.flowNarrative, preDawn: '值班室很安静。' },
+        }, undefined, at(2, 53), { includeFullDay: true });
+        expect(out).toContain('当前时段：00:00 你正在值夜班');
+        expect(out).toContain('之后安排：07:00 晨跑');
+        expect(out).toContain('值班室很安静。');
+        expect(out).not.toContain('夜里安静下来了');
         expect(out).not.toContain('清晨的空气很好');
+    });
+
+    it('旧日程没有凌晨独白，不借今天早晨或晚上的想法', () => {
+        const out = buildScheduleInjection(schedule, undefined, at(2, 53));
+        expect(out).not.toContain('夜里安静下来了');
+        expect(out).not.toContain('清晨的空气很好');
+        expect(out).not.toContain('心中盘旋');
+    });
+
+    it('旧日程已有凌晨活动时保留它自己的心里话', () => {
+        const out = buildScheduleInjection({
+            ...schedule,
+            slots: [{ startTime: '01:30', activity: '练琴', innerThought: '把音量调低点。' }, ...schedule.slots],
+        }, undefined, at(2, 53));
+        expect(out).toContain('你正在练琴');
+        expect(out).toContain('把音量调低点。');
+        expect(out).not.toContain('夜里安静下来了');
     });
 
     it('凌晨的措辞是夜里的说法，不带「稍后先」那种白天感', () => {
@@ -121,8 +142,10 @@ describe('includeClock=false 时日程不报钟点', () => {
 });
 
 describe('意识流档位', () => {
-    it('一天三档的通用取法本身没变（小剧场、桌面小屋还按它取色）', () => {
-        expect(getFlowNarrativeKey(1)).toBe('morning');
+    it('凌晨独白从零点起，到 05:00 切换为早晨', () => {
+        expect(getFlowNarrativeKey(0)).toBe('preDawn');
+        expect(getFlowNarrativeKey(4)).toBe('preDawn');
+        expect(getFlowNarrativeKey(5)).toBe('morning');
         expect(getFlowNarrativeKey(9)).toBe('morning');
         expect(getFlowNarrativeKey(13)).toBe('afternoon');
         expect(getFlowNarrativeKey(21)).toBe('evening');

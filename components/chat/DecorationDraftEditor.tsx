@@ -17,23 +17,26 @@ import {keepBubbleFrames} from '../../utils/bubbleAvatarFrames';
 import {parseWhiteboxSound,stripWhiteboxSoundDirective} from '../../utils/whiteboxSound';
 import React,{useMemo,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
-import {type DecorationPreset,DEFAULT_AVATAR_POSITION,LAYOUT_DEFAULTS,validateDecoration} from '../../utils/chatDecoration';
+import {type DecorationPreset,LAYOUT_DEFAULTS,validateDecoration} from '../../utils/chatDecoration';
 import {canEditDecoration,remixOrigin,readDecorationOrigin,saveLibraryDecoration,saveLibraryDecorationWithList,type LibraryDecoration,deleteLibraryDecoration,combineDecorationOrigins,type DecorationOrigin} from '../../utils/decorationLibrary';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import type {WardrobeEntry} from '../appearance/BeautyWardrobe';
 import ChatLayoutSettings from './ChatLayoutSettings';
+import {ChatAvatarControls} from './ChatFineTunePanel';
 import {WHITEBOX_AI_PROMPT} from '../../utils/chatWhitebox';
 import {PRESET_THEMES} from './ChatConstants';
 import WhiteboxSoundEditor from './WhiteboxSoundEditor';
 import DecorationPresetThumb,{DecorationMiniPreview} from './DecorationPresetThumb';
-import type {OSTheme} from '../../types';
+import type {ChatAvatarChoice,OSTheme} from '../../types';
 import './DecorationDraftEditor.css';
 import {DECORATION_WORKSHOPS,workshopCss,replaceWorkshopCss,projectWorkshopPreset,checkWorkshopCss,workshopPrompt,type DecorationWorkshop} from '../../utils/decorationWorkshop';
 type Shelf=DecorationWorkshop;
 const shelves=DECORATION_WORKSHOPS;
-interface Props {getUsage?:WardrobeUsageReader;outfits?:WardrobeEntry[];onOutfitsChange?:()=>Promise<void>;preset:DecorationPreset;origin:DecorationOrigin;initialOrigins?:Record<string,DecorationOrigin>;originalKey?:string;theme:OSTheme;sources:WardrobeEntry[];onOpenWorkshop:()=>void;onClose:()=>void;onSaved:(preset:LibraryDecoration,list:LibraryDecoration[])=>void;onShareSaved?:(id:string)=>Promise<void>;maker?:Shelf;characterName?:string;onApply?:(preset:DecorationPreset,origin:DecorationOrigin)=>void|Promise<void>}
-export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChange,preset,origin,initialOrigins,originalKey,theme,sources,onOpenWorkshop,onClose,onSaved,onShareSaved,maker,characterName,onApply}:Props){
+interface Props {getUsage?:WardrobeUsageReader;outfits?:WardrobeEntry[];onOutfitsChange?:()=>Promise<void>;preset:DecorationPreset;origin:DecorationOrigin;initialOrigins?:Record<string,DecorationOrigin>;originalKey?:string;theme:OSTheme;sources:WardrobeEntry[];onOpenWorkshop:()=>void;onClose:()=>void;onSaved:(preset:LibraryDecoration,list:LibraryDecoration[])=>void;onShareSaved?:(id:string)=>Promise<void>;maker?:Shelf;characterName?:string;onApply?:(preset:DecorationPreset,origin:DecorationOrigin)=>void|Promise<void>
+ onPersonalAvatarChange?:(choice:ChatAvatarChoice)=>void;
+}
+export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChange,preset,origin,initialOrigins,originalKey,theme,sources,onOpenWorkshop,onClose,onSaved,onShareSaved,maker,characterName,onApply,onPersonalAvatarChange}:Props){
  const [draft,setDraft]=useState(()=>structuredClone(preset));
  const [extraCss,setExtraCss]=useState('');
  const [origins,setOrigins]=useState<Record<string,DecorationOrigin>>(()=>initialOrigins!==undefined?{...initialOrigins}:Object.fromEntries(Object.keys(preset.parts).map(key=>[key,origin])));
@@ -43,6 +46,7 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
  const [outfitOpen,setOutfitOpen]=useState(false);const [deleteOutfit,setDeleteOutfit]=useState<WardrobeEntry|null>(null);
  const [sideOpen,setSideOpen]=useState(false);const [saveOpen,setSaveOpen]=useState(false);
  const [layoutOpen,setLayoutOpen]=useState(false);
+ const [personalAvatar,setPersonalAvatar]=useState<ChatAvatarChoice>();
  const [editCurrentPsyche,setEditCurrentPsyche]=useState(false);
  const [category,setCategory]=useState<Shelf>(maker||'whitebox');
  const [shelf,setShelf]=useState<Shelf|null>(null);
@@ -61,6 +65,13 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
    return true;
  }, 30);
  const locked=!canEditDecoration(combinedOrigin);
+ const personalOnly=locked&&!maker&&!!onPersonalAvatarChange;
+ const applyPersonalAvatar=(patch:ChatAvatarChoice)=>{
+   const layout={...LAYOUT_DEFAULTS,...draft.parts.layout,...personalAvatar,...patch};
+   const choice={chatAvatarLayoutManual:true,chatAvatarPlacement:layout.chatAvatarPlacement,chatAvatarVisibility:layout.chatAvatarVisibility,chatSnapToEdge:layout.chatSnapToEdge};
+   onPersonalAvatarChange?.(choice);
+   setPersonalAvatar(choice);
+ };
  const backgroundBlock=/\/\* sully-composer:background \*\/\n?([\s\S]*?)\/\* end-sully-composer:background \*\//;
  const categoryCss=workshopCss(draft,category);
  const setCategoryCss=(css:string)=>setDraft(old=>{
@@ -76,7 +87,7 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
  });
  const preview=useMemo(()=>({...draft,parts:{...draft.parts,...(extraCss.trim()?{css:[draft.parts.css,extraCss].filter(Boolean).join('\n')}: {})}}),[draft,extraCss]);
  const settledPreview=usePreviewDraft(preview,!!maker);
- const renderedPreview=settledPreview;
+ const renderedPreview=personalOnly&&personalAvatar?{...settledPreview,parts:{...settledPreview.parts,layout:{...settledPreview.parts.layout,...personalAvatar}}}:settledPreview;
  const save=async(apply=false,share=false)=>{if(busy)return;
    let saveStage:'validation'|'write'|'done'='validation';
    if(maker==='whitebox')trackWhiteboxSave('start');
@@ -109,19 +120,17 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
    const included=[...Object.keys(next.parts),...embedded];
    if(shelf==='whitebox'){
     setDraft(old=>{
-     const parts={...old.parts,...next.parts,layout:next.parts.layout?{...LAYOUT_DEFAULTS,...next.parts.layout}:{...old.parts.layout,...DEFAULT_AVATAR_POSITION}};
-     if(next.parts.css!==undefined){
-      for(const part of embedded){
-       if(part!=='avatar:user'&&part!=='avatar:ai'&&part!=='layout'&&next.parts[part]===undefined)delete parts[part];
-      }
-      const chosen=Object.keys(next.parts).filter(key=>key!=='css'&&key!=='sound') as WhiteboxPart[];
-      const pair=next.parts.layout&&next.parts.bubbles&&frameParts.length>0;
-      parts.css=mergeWhiteboxSelection(stripWhiteboxSoundDirective(old.parts.css),next.parts.css,pair?[...chosen,'avatar:user','avatar:ai']:chosen);
-      const sound=parseWhiteboxSound(next.parts.css);
-      if(sound && next.parts.sound===undefined)parts.sound=sound;
+     const parts={...old.parts,...next.parts,layout:{...LAYOUT_DEFAULTS,...next.parts.layout}};
+     for(const part of embedded){
+      if(part!=='avatar:user'&&part!=='avatar:ai'&&part!=='layout'&&next.parts[part]===undefined)delete parts[part];
      }
-     const baseBubble=parts.bubbles || (embedded.has('bubbles') && old.parts.bubbles ? PRESET_THEMES.default : undefined);
-     if(baseBubble) parts.bubbles=keepBubbleFrames(baseBubble,old.parts.bubbles,next.parts.layout&&next.parts.bubbles&&frameParts.length>0?['user','ai']:frameParts);
+     const chosen=Object.keys(next.parts).filter(key=>key!=='css'&&key!=='sound') as WhiteboxPart[];
+     const pair=next.parts.layout&&next.parts.bubbles&&frameParts.length>0;
+     parts.css=mergeWhiteboxSelection(stripWhiteboxSoundDirective(old.parts.css),next.parts.css||'',pair?[...chosen,'avatar:user','avatar:ai']:chosen);
+     const sound=parseWhiteboxSound(next.parts.css);
+     if(sound && next.parts.sound===undefined)parts.sound=sound;
+     const baseBubble=next.parts.bubbles||PRESET_THEMES.default;
+     parts.bubbles=keepBubbleFrames(baseBubble,old.parts.bubbles,pair?['user','ai']:frameParts);
      return {...old,parts};
     });
    }
@@ -177,6 +186,9 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
     setOrigins(old=>{
      const copy={...old,...Object.fromEntries((shelf==='whitebox'?included:[shelf]).map(key=>[key,nextOrigin]))};
      if(shelf==='whitebox'){
+      for(const side of ['user','ai'] as const)if(old.bubbles&&draft.parts.bubbles?.[side].avatarDecoration&&!frameParts.includes(side))copy['avatar:'+side]??=old.bubbles;
+      if(!included.includes('bubbles'))delete copy.bubbles;
+      if(!included.includes('layout'))delete copy.layout;
       for(const side of frameParts)copy['avatar:'+side]=nextOrigin;
       if(frameParts.length===2)delete copy.avatar;
       if(embedded.has('background')||next.parts.background)delete copy['background:css'];
@@ -186,7 +198,7 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
     });
     if(shelf==='whitebox'){
      setAvatarSideLabels(old=>({...old,...Object.fromEntries(frameParts.map(side=>[side,entry.name]))}));
-     setLabels(old=>({...old,...Object.fromEntries(included.map(part=>[part,entry.name])),...(frameParts.length?{avatar:entry.name}:{}),whitebox:entry.name}));
+     setLabels(old=>({...old,bubbles:undefined,...Object.fromEntries(included.map(part=>[part,entry.name])),...(frameParts.length?{avatar:entry.name}:{}),whitebox:entry.name}));
     }else setLabels(old=>({...old,[shelf]:entry.name}));
    }
    setShelf(null);setNotice('已加入搭配');setSideOpen(false);
@@ -198,13 +210,16 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
   <header><button data-dress-guide={!maker?'outfit-back':undefined} disabled={busy} onClick={onClose}>‹ 返回</button><strong>{maker?`${shelves.find(([id])=>id===maker)?.[1]}制作器`:'我的搭配'}</strong><button disabled={busy||locked} onClick={()=>save(!maker)}>{busy?'保存中…':maker?'保存预设':'应用搭配'}</button></header>
   <div className="decoration-composer-body"><div className="decoration-composer-preview">
    {!(busy && maker==='whitebox') && <BeautyPresetPreview data={renderedPreview} sceneScope={!maker||maker==='whitebox'?'all':'preset'}/>}
-   {(!maker||maker==='whitebox')&&<button className="decoration-layout-orb" disabled={busy||locked} aria-label="调整布局" aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(!layoutOpen)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 7h16M4 17h16"/><rect x="7" y="4" width="4" height="6" rx="2"/><rect x="14" y="14" width="4" height="6" rx="2"/></svg><span>布局</span></button>}
-   {layoutOpen&&<aside className="decoration-layout-popover" aria-label="布局浮窗"><header><div><strong>布局微调</strong><small>边调整，边看效果</small></div><button aria-label="收起布局浮窗" onClick={()=>setLayoutOpen(false)}>×</button></header><div className="decoration-layout-fields"><ChatLayoutSettings theme={{...theme,...LAYOUT_DEFAULTS,...draft.parts.layout}} updateTheme={patch=>setDraft(old=>({...old,parts:{...old.parts,...(old.parts.css?{css:withdrawWhiteboxParts(old.parts.css,['layout'])}:{}),layout:{...old.parts.layout,...patch}}}))}/></div></aside>}
+   {(!maker||maker==='whitebox')&&<button className="decoration-layout-orb" disabled={busy||(locked&&!personalOnly)} aria-label={personalOnly?'调整个人头像':'调整布局'} aria-expanded={layoutOpen} onClick={()=>setLayoutOpen(!layoutOpen)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 7h16M4 17h16"/><rect x="7" y="4" width="4" height="6" rx="2"/><rect x="14" y="14" width="4" height="6" rx="2"/></svg><span>{personalOnly?'头像':'布局'}</span></button>}
+   {layoutOpen&&<aside className="decoration-layout-popover" aria-label="布局浮窗"><header><div><strong>{personalOnly?'聊天头像':'布局微调'}</strong><small>{personalOnly?`仅对 ${characterName||'当前角色'} 生效，点选即保存`:'边调整，边看效果'}</small></div><button aria-label="收起布局浮窗" onClick={()=>setLayoutOpen(false)}>×</button></header><div className="decoration-layout-fields">
+    {personalOnly?<ChatAvatarControls value={renderedPreview.parts.layout||{}} onChange={applyPersonalAvatar}/>
+     :<ChatLayoutSettings theme={{...theme,...LAYOUT_DEFAULTS,...draft.parts.layout}} updateTheme={patch=>setDraft(old=>({...old,parts:{...old.parts,...(old.parts.css&&patch.chatAvatarLayoutManual!==true?{css:withdrawWhiteboxParts(old.parts.css,['layout'])}:{}),layout:{...old.parts.layout,...patch}}}))}/>}
+   </div></aside>}
   </div>
   {!maker&&<button className="decoration-side-toggle" aria-expanded={sideOpen} onClick={()=>setSideOpen(!sideOpen)}>搭配 <span aria-hidden="true">☷</span></button>}
   {!maker&&<button className="decoration-outfit-toggle" aria-label="打开搭配收藏" aria-expanded={outfitOpen} onClick={()=>{setSideOpen(false);setLayoutOpen(false);setError('');setOutfitOpen(true);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4z"/><path d="M9 8h6"/></svg><span>收藏</span></button>}
   {!maker&&sideOpen&&<button className="decoration-side-scrim" aria-label="收起搭配侧栏" onClick={()=>setSideOpen(false)}/>}
-  <aside className="decoration-composer-controls" data-open={sideOpen}>{!maker&&<header className="decoration-side-header"><strong>我的选择</strong><button aria-label="关闭搭配侧栏" onClick={()=>setSideOpen(false)}>×</button></header>}{locked&&<p role="status">当前搭配包含禁止二改的作品，已锁定编辑；可以返回装扮库更换作品。</p>}
+  <aside className="decoration-composer-controls" data-open={sideOpen}>{!maker&&<header className="decoration-side-header"><strong>我的选择</strong><button aria-label="关闭搭配侧栏" onClick={()=>setSideOpen(false)}>×</button></header>}{locked&&<p role="status">当前搭配包含禁止二改的作品。{personalOnly?'可点预览旁的「头像」，调整这段聊天里的头像。':'可以返回装扮库更换作品。'}</p>}
    {!maker&&<p className="decoration-current-character">当前角色：{characterName||'当前角色'} · 点选预设搭配</p>}
    {maker&&<label className="decoration-name">名称<input disabled={busy} value={draft.name} maxLength={60} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>}
    {(maker==='story'||maker==='date')&&onShareSaved&&<div><button className="decoration-save-outfit" disabled={busy||locked||combinedOrigin.allowRedistribute===false} onClick={()=>void save(false,true)}>保存并投稿云端</button><p>先保存到本机，再确认作品、署名和使用规范。人工审核通过后获得分享码；公开展示需另行勾选。</p></div>}

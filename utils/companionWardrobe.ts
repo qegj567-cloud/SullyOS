@@ -1,6 +1,7 @@
 import type { CharacterProfile, CompanionAvatarConfig } from '../types';
 
 export type VideoAvatarConfig = NonNullable<CharacterProfile['videoAvatar']>;
+export type CompanionCustomAction = Extract<VideoAvatarConfig, { format: 'live2d' }>['actions'][number];
 export type UploadedCompanionOutfit = NonNullable<CompanionAvatarConfig['imageWardrobe']>[number];
 
 const uniqueModels = (models: Array<VideoAvatarConfig | undefined>): VideoAvatarConfig[] => {
@@ -71,6 +72,29 @@ export const selectCompanionModelOutfit = (
     videoAvatarWardrobe: pool.filter(model => model.assetId !== selected.assetId),
   };
 };
+
+/** Persist one edited action without committing the rest of the editor's draft. */
+export function saveCompanionCustomAction(
+  character: CharacterProfile,
+  assetId: string,
+  action: CompanionCustomAction,
+): Partial<CharacterProfile> {
+  const update = (model: VideoAvatarConfig): VideoAvatarConfig => {
+    if (model.assetId !== assetId || model.format !== 'live2d') return model;
+    const existing = model.actions.find(item => item.id === action.id);
+    const content = action.authoredMotion
+      ? { authoredMotion: action.authoredMotion, parameterIds: action.authoredMotion.Curves.map(curve => curve.Id) }
+      : { params: action.params };
+    const saved = existing ? { ...existing, name: action.name, tags: action.tags, ...content }
+      : { ...action, permission: 'manual' as const };
+    return { ...model, actions: existing ? model.actions.map(item => item.id === action.id ? saved : item) : [...model.actions, saved] };
+  };
+  if (character.videoAvatar?.assetId === assetId && character.videoAvatar.format === 'live2d') return { videoAvatar: update(character.videoAvatar) };
+  if (character.videoAvatarWardrobe?.some(model => model.assetId === assetId && model.format === 'live2d')) {
+    return { videoAvatarWardrobe: character.videoAvatarWardrobe.map(update) };
+  }
+  return {};
+}
 
 /** Remove one whole-model outfit and pick a remaining model only when needed. */
 export const removeCompanionModelOutfit = (

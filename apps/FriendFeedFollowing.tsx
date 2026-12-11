@@ -17,6 +17,11 @@ export function useWeiboFollowing() {
     const [busy,setBusy] = useState(false), [error,setError] = useState(''), [filtered,setFiltered] = useState(false);
     const generation = useRef(0), running = useRef(false);
     useEffect(() => {
+        if (!connection) return;
+        const timer = window.setTimeout(() => setConnection(readWeiboConnection()), Math.max(0, connection.expires - Date.now()));
+        return () => window.clearTimeout(timer);
+    }, [connection]);
+    useEffect(() => {
         const changed = () => {generation.current++; running.current=false; setConnection(readWeiboConnection()); setAccounts([]);setNext(undefined);setLoaded(false);setBusy(false);setError('');setFiltered(false);};
         window.addEventListener(WEIBO_CONNECTION_CHANGED,changed);
         return () => {generation.current++;window.removeEventListener(WEIBO_CONNECTION_CHANGED,changed);};

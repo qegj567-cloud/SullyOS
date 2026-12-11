@@ -224,6 +224,7 @@ export const createAvatarModelBackup = async (
 export const restoreAvatarModelBackup = async (
   file: Blob,
   onProgress?: (progress: AvatarModelBackupProgress) => void,
+  onCharacterRestored?: (character: CharacterProfile, model: VideoAvatarConfig) => void,
 ): Promise<AvatarModelRestoreResult> => {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const manifest = await readManifest(zip);
@@ -283,6 +284,8 @@ export const restoreAvatarModelBackup = async (
       : { ...target, videoAvatar: config };
     await DB.saveCharacter(updatedTarget);
     byId.set(target.id, updatedTarget);
+    if (byName.get(target.name)?.id === target.id) byName.set(target.name, updatedTarget);
+    onCharacterRestored?.(updatedTarget, config);
     result.restored += 1;
     result.restoredBytes += blob.size;
     result.models.push({ characterId: target.id, characterName: target.name, config });

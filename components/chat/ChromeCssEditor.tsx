@@ -237,7 +237,7 @@ const copyText = async (text: string): Promise<boolean> => {
     } catch { return false; }
 };
 
-const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void }> = ({ value, onChange }) => {
+const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void; onSelectPreset?: (css: string) => Promise<void> }> = ({ value, onChange, onSelectPreset }) => {
     const [exportMode,setExportMode]=useState<'current'|'batch'|null>(null);
     const [exportCredit,setExportCredit]=useState(()=>{try{return JSON.parse(localStorage.getItem('sully-beauty-author-defaults-v1')||'{}').credit||'';}catch{return '';}});
     const [exportNotice,setExportNotice]=useState('');
@@ -283,7 +283,8 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             setPendingApply({ name: presetName, code: targetCss });
             return;
         }
-        onChange(targetCss);
+        if (onSelectPreset) void onSelectPreset(targetCss).catch(error => addToast(error?.message || '白框应用失败', 'error'));
+        else onChange(targetCss);
     };
 
     const handleTxtImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -295,7 +296,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 addToast('TXT 文件内容为空。', 'error');
                 return;
             }
-            onChange(css);
+            await (onSelectPreset ?? onChange)(css);
         } catch (error: any) {
             addToast(error?.message || '样式导入失败，请确认文件可以正常读取。', 'error');
         } finally {
@@ -353,10 +354,10 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     confirm="覆盖套用"
                     onClose={() => setPendingApply(null)}
                     onConfirm={async () => {
-                        onChange(pendingApply.code);
+                        await (onSelectPreset ?? onChange)(pendingApply.code);
                     }}
                 >
-                    <p>当前编辑器里的白框 CSS 将被这套预设替换。</p>
+                    <p>{onSelectPreset?'将使用这套白框的样式。未设置的气泡、头像位置和时间戳会恢复默认。':'当前编辑器里的白框 CSS 将被这套预设替换。'}</p>
                 </BeautyConfirmDialog>
             )}
             {confirmClearOpen && (

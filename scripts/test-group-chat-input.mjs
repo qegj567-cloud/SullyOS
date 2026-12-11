@@ -16,7 +16,7 @@ try {
         await DB.saveGroup({ id: 'qa-emoji-group', name: '表情匹配回归群', members: [], createdAt: 1 });
         await DB.saveEmojiCategory({ id: 'qa-emoji-category', name: '回归分类' });
         await DB.saveEmoji('亲亲回归', '/assets/sar/caian-chibi.png', 'qa-emoji-category');
-        localStorage.setItem(key, JSON.stringify({ emojiSuggestions: true, sendButtonGenerates: true, enterToSend: false, autoReply: true }));
+        localStorage.setItem(key, JSON.stringify({ emojiSuggestions: true, sendButtonGenerates: true, enterToSend: false, autoReply: true, voiceInMenuOnly: true }));
         localStorage.setItem('os_api_config', JSON.stringify({ baseUrl: 'http://127.0.0.1:5177/qa-group-api/v1', apiKey: 'qa-only', model: 'qa-only' }));
     }, prefsKey);
     await page.route('**/qa-group-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { role: 'assistant', content: '' } }] }) }));
@@ -50,7 +50,12 @@ try {
     await settings();
     await page.getByLabel('表情包智能匹配', { exact: true }).uncheck();
     await page.getByRole('button', { name: '保存修改', exact: true }).click();
-    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), prefsKey), { emojiSuggestions: false, sendButtonGenerates: true, enterToSend: false, autoReply: true });
+    const preferences = await page.evaluate(async () => (await import('/utils/chatInputPreferences.ts')).loadChatInputPreferences());
+    assert.equal(preferences.emojiSuggestions, false);
+    assert.equal(preferences.sendButtonGenerates, true);
+    assert.equal(preferences.enterToSend, false);
+    assert.equal(preferences.autoReply, true);
+    assert.equal(preferences.voiceInMenuOnly, true);
     await input.fill('亲亲');
     assert.equal(await region.count(), 0);
     await page.reload(); await open();

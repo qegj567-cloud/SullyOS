@@ -45,6 +45,7 @@ export function decorationPreviewScenes(value: unknown, scope: 'preset'|'all' = 
     add('conversation','voice','voice-loading','voice-playing','transfer','transfer-accepted','transfer-returned','psyche','psyche-open');
   }
   if (p.bubbles || /\.sully-bubble[\w-]*/.test(selectors)) add('conversation');
+  if (/\.sully-chat-reply\b|\.sully-bubble-[^,\n]*(?:\.border-l-2\b|\[class[^\]]*border-l)/.test(selectors)) add('reply');
   if (p.bubbles || /\.sully-voice-bar[\w-]*/.test(selectors)) add('voice','voice-loading','voice-playing');
   if (p.psyche || /\.sully-psyche[\w-]*/.test(selectors)) add('psyche','psyche-open');
   if (/\.sully-chat-transfer-/.test(selectors)) add('transfer','transfer-accepted','transfer-returned');

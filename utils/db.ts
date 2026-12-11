@@ -1,3 +1,4 @@
+import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
@@ -889,6 +890,29 @@ export const DB = {
     const cleaned = withoutRuntimeRecall(character);
     await persistCharacterWithHomeMessages(db, cleaned, clearStaleMemoryMirror);
     scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, cleaned);
+  },
+
+  /** A remote generation can finish after the user has switched outfits. Read and patch the owning model in one transaction. */
+  saveLive2DAction: async (charId: string, assetId: string, action: CompanionCustomAction): Promise<void> => {
+    const db = await openDB();
+    let updated: CharacterProfile | undefined;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
+      const store = tx.objectStore(STORE_CHARACTERS);
+      const request = store.get(charId);
+      request.onsuccess = () => {
+        const character: CharacterProfile | undefined = request.result;
+        if (!character) return;
+        const patch = saveCompanionCustomAction(character, assetId, action);
+        if (!patch.videoAvatar && !patch.videoAvatarWardrobe) return;
+        updated = { ...character, ...patch };
+        store.put(updated);
+      };
+      tx.oncomplete = () => updated ? resolve() : reject(new Error('角色或模型已移除，无法保存这个动作'));
+      tx.onerror = () => reject(tx.error || new Error('动作保存失败'));
+      tx.onabort = () => reject(tx.error || new Error('动作保存中断'));
+    });
+    if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
   },
 
   /** An asynchronous evaluation updates only emotion fields, never its stale home/history snapshot. */

@@ -504,6 +504,13 @@ describe('当前功能启用 · 开关值的判定', () => {
 });
 
 describe('当前外观 · 不泄漏用户自己捏的东西', () => {
+    it('手动选头像沿用头像微调统计，仅使用固定值', () => {
+        const role = { chromeCustomCss: POISON.css, chatFineTune: { enabled: true, chatAvatarLayoutManual: true } } as CharacterProfile;
+        const flags = collectAppearance({} as OSTheme, role);
+        expectNoLeak(flags);
+        expect(flags.头像微调).toBe('调过');
+        expect(collectAppearance({} as OSTheme, { ...role, chatFineTune: { ...role.chatFineTune, enabled: false } }).头像微调).toBe('默认');
+    });
     it('自己起的主题名、字体、白框 CSS、提示音直链都不出去', () => {
         const theme = {
             skin: 'default',
@@ -682,6 +689,23 @@ describe('当前角色设置 · 桌面陪伴与通话形象', () => {
 
     const plainChar = (id: string) => ({ id, name: POISON.myName } as unknown as CharacterProfile);
 
+    it('只要当前形象或备用形象存有自制曲线就发固定标记，动作名称与参数不进快照', () => {
+        const model = createBuiltinSullyLive2DConfig('balanced');
+        const action = { id: POISON.dbId, name: POISON.myName, description: POISON.token,
+            kind: 'motion', source: 'custom', authoredMotion: { Version: 3, Curves: [{ Id: POISON.url }] } };
+        const authored = { ...model, actions: [action] } as unknown as typeof model;
+        const oldParams = { ...model, actions: [{ ...action, kind: 'params', authoredMotion: undefined }] } as unknown as typeof model;
+        const character = builtinSullyChar();
+        const baseline = collectCharSettings([character], character.id);
+        expect(baseline).not.toHaveProperty('已存Live2DAI动作');
+        expect(collectCharSettings([{ ...character, videoAvatarWardrobe: [oldParams] }], character.id)).toEqual(baseline);
+        for (const carrier of [{ videoAvatar: authored }, { videoAvatarWardrobe: [authored] }]) {
+            const flags = collectCharSettings([{ ...character, ...carrier }], character.id);
+            expect(flags).toEqual({ ...baseline, 已存Live2DAI动作: '有' });
+            expectNoLeak(flags);
+        }
+    });
+
     it('通话构图只报是否改过，不发送角度、坐标或角色信息', () => {
         const char = plainChar('a');
         expect(collectAppearance({} as OSTheme, char).通话角色构图).toBe('默认');
@@ -786,21 +810,23 @@ describe('SAR / 私聊 / 周年赠礼快照', () => {
         expect(collectSARFeatureFlags()).toMatchObject({ 凯恩已触发对话数: '读取失败', 艾文已触发对话数: '读取失败', SAR角色: '未选择' });
     });
     it('明确开关进入枚举快照，字段内容与用户输入不泄漏', () => {
-        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: true, enterToSend: false, autoReply: true, private: POISON.key }));
+        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: true, enterToSend: false, autoReply: true, voiceInMenuOnly: true, private: POISON.key }));
         localStorage.setItem('vr_sar_club_state_v1', JSON.stringify({ npcPreference: 'hide', roomView: 'characters-hidden', introReaction: POISON.myName }));
         localStorage.setItem('vr_fishing_simple_mode', 'true');
         localStorage.setItem('vr_sar_session_theme_v1', 'light');
         localStorage.setItem('sullyos_first_anniversary_seen_v1', '1');
         const flags = collectSARFeatureFlags();
         expect(flags).toMatchObject({ 发送键生成: '开', 回车发送: '关', 自动回复: '开', SAR角色: '关', SAR房间显示: '隐藏角色', SAR简易钓鱼: '开', SAR对话配色: '浅色', 周年赠礼已阅: '是' });
+        expect(flags.私聊语音键位置).toBe('仅加号');
         expectNoLeak(flags);
     });
     it('各新来源都塞入毒药也只输出缺省枚举', () => {
-        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: POISON.key, enterToSend: POISON.key, autoReply: POISON.key }));
+        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: POISON.key, enterToSend: POISON.key, autoReply: POISON.key, voiceInMenuOnly: POISON.key }));
         localStorage.setItem('vr_sar_club_state_v1', JSON.stringify({ npcPreference: POISON.key, roomView: POISON.key }));
         for (const key of ['vr_fishing_simple_mode','vr_sar_session_theme_v1','sullyos_first_anniversary_seen_v1']) localStorage.setItem(key, POISON.key);
         const flags = collectSARFeatureFlags();
         expect(flags).toMatchObject({ 发送键生成: '关', 回车发送: '开', 自动回复: '关', SAR角色: '未选择', SAR房间显示: '全部显示', SAR简易钓鱼: '关', SAR对话配色: '浅色', 周年赠礼已阅: '否' });
+        expect(flags.私聊语音键位置).toBe('输入框与加号');
         expectNoLeak(flags);
     });
 });
@@ -834,7 +860,7 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('SAR 发布功能保持小快照', () => {
-        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(12);
+        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(13);
     });
 
     it('当前功能启用', () => {

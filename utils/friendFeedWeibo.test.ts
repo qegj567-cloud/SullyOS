@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import {beforeEach,afterEach,expect,it,vi} from 'vitest';
 import {DB} from './db';
-import {saveFriendCircle,readFriendFeed,publishFriendPost,saveFriendFollows,friendPostsForCharacter,mutateFriendFeed} from './friendFeed';
+import {saveFriendCircle,readFriendFeed,publishFriendPost,saveFriendFollows,saveFriendFeedSettings,friendPostsForCharacter,mutateFriendFeed} from './friendFeed';
+import {resolveFriendFeedSettings} from './friendFeedSettings';
 import {saveWeiboBinding,syncWeibo,syncMyWeibo,syncWeiboOwnPosts,syncWeiboHome,saveWeiboHomeMode,readWeiboHomePage,weiboSyncMessage,syncWeiboComments,disconnectWeibo,readWeiboConnection,fetchWeibo,parseWeiboUid,setWeiboStream,saveWeiboSyncLimit,startWeiboLogin,pollWeiboLogin} from './friendFeedWeibo';
 import {recentSourceComments} from './friendFeedSourceComments';
 import {setProxyWorkerUrlOverride} from './proxyWorker';
@@ -115,9 +116,12 @@ it('keeps recommended order, resets refresh cursors and invalidates late imports
     await readWeiboHomePage(circle,'default');expect(JSON.parse(fetcher.mock.calls.at(-1)![1].body)).toMatchObject({action:'home',cursor:'0'});
 });
 it('restores own posts without a profile API dependency and preserves custom or disabled bindings',async()=>{
+    await mutateFriendFeed(feed => {
+        feed.settings = {...feed.settings!, weiboProfile: {uid: '654321', name: '上一个微博账号'}};
+    });
     const fetcher=vi.fn().mockResolvedValue(Response.json({session:session(),posts:[post('111111')],nextPage:null}));vi.stubGlobal('fetch',fetcher);
     await syncWeiboOwnPosts(circle);expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({action:'posts',uid:'123456'});
-    expect((await readFriendFeed()).posts[0].authorId).toBe('user');
+    expect((await readFriendFeed()).posts[0]).toMatchObject({authorId:'user',authorName:'小雨'});
     await saveWeiboBinding('user','777777',false);fetcher.mockClear();
     await expect(syncWeiboOwnPosts(circle)).rejects.toThrow('先开启');expect(fetcher).not.toHaveBeenCalled();
     await saveWeiboBinding('user','777777');fetcher.mockResolvedValueOnce(Response.json({session:session(),posts:[],nextPage:null}));
@@ -151,6 +155,7 @@ it('still reads the home timeline when profile retrieval fails, and reports the 
     expect(fetcher.mock.calls.map(([,o])=>JSON.parse(o.body).action)).toEqual(['profile','home']);
 });
 it('reads the scanned profile and own posts, stores no credentials and reports deduplication and empty upstream pages',async()=>{
+    const draft = resolveFriendFeedSettings((await readFriendFeed()).settings);
     let posts=[post('111111')];
     const fetcher=vi.fn(async(_url,options)=>Response.json(JSON.parse(options.body).action==='profile'
         ?{session:session(),profile:{uid:'123456',name:'真实微博名',avatar:'https://tvax1.sinaimg.cn/crop/avatar.jpg',description:''}}
@@ -162,6 +167,8 @@ it('reads the scanned profile and own posts, stores no credentials and reports d
     expect(feed.posts[0]).toMatchObject({authorId:'user',authorName:'真实微博名',text:'今天的咖啡'});
     expect(JSON.stringify(feed)).not.toContain('private-browser-cookie');
     expect((await DB.getUserProfile())?.name).toBe('小雨');
+    await saveFriendFeedSettings({...draft, userBio:'我的新简介'});
+    expect((await readFriendFeed()).settings).toMatchObject({userBio:'我的新简介', weiboProfile:feed.settings?.weiboProfile});
     expect(weiboSyncMessage(await syncMyWeibo(circle))).toContain('新增 0 条，已有 1 条');
     posts=[];expect(weiboSyncMessage(await syncMyWeibo(circle))).toContain('返回 0 条');
     expect((await readFriendFeed()).posts).toHaveLength(1);
@@ -188,7 +195,7 @@ async function importedPost(){
     await syncWeibo(circle,a.id);return (await readFriendFeed()).posts[0].id;
 }
 it('syncs bound sources under the public main-account nickname and preserves identity after renaming',async()=>{
-    await mutateFriendFeed(f=>{f.settings={...f.settings!,userNickname:'雨点',identities:{[a.id]:{nickname:'白汽水',tags:[],accounts:[]}}};});
+    await mutateFriendFeed(f=>{f.settings={...f.settings!,userNickname:'雨点',weiboProfile:{uid:'123456',name:'真实微博名'},identities:{[a.id]:{nickname:'白汽水',tags:[],accounts:[]}}};});
     const id=await importedPost();
     expect((await readFriendFeed()).posts[0]).toMatchObject({id,authorId:a.id,accountId:'main',authorName:'白汽水'});
     await mutateFriendFeed(f=>{f.settings!.identities[a.id].nickname='白桃汽水';});

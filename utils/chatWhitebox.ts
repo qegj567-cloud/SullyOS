@@ -5,6 +5,8 @@ export const PSYCHE_SELECTOR_GROUPS = [{
 }] as const;
 
 
+const replySelectors = ['.sully-chat-reply', '.sully-chat-reply-name', '.sully-chat-reply-text'];
+
 export const BUBBLE_SELECTOR_GROUPS = [
   {
     label: '两侧气泡',
@@ -21,10 +23,15 @@ export const BUBBLE_SELECTOR_GROUPS = [
       '.sully-voice-bar-transcript', '.sully-voice-bar-wave', '.sully-voice-bar-wave-segment',
     ],
   },
+  {
+    label: '引用的外框、姓名与原文',
+    selectors: replySelectors.flatMap(hook => [`.sully-bubble-ai ${hook}`, `.sully-bubble-user ${hook}`]),
+  },
 ] as const;
 
 export const WHITEBOX_SELECTOR_GROUPS = [
   ...PSYCHE_SELECTOR_GROUPS,
+  {label:'引用的外框、姓名与原文', selectors:replySelectors},
   {label:'App 卡片外壳、卡面与封面',selectors:['.sully-chat-card','.sully-chat-card-surface','.sully-chat-card-content','.sully-chat-card-face','.sully-chat-card-media','.sully-chat-card-banner']},
   {
     label: '整屏与顶栏',
@@ -36,7 +43,7 @@ export const WHITEBOX_SELECTOR_GROUPS = [
   },
   {
     label: '输入与功能面板',
-    selectors: ['.sully-chat-inputbar', '.sully-chat-composer', '.sully-chat-input-wrap', '.sully-chat-voice-button', '.sully-chat-emoji-button', '.sully-chat-textarea', '.sully-chat-actions-button', '.sully-chat-send-button', '.sully-chat-emoji-suggestions', '.sully-chat-auto-reply', '.sully-chat-panel', '.sully-chat-panel button', '.sully-chat-action-page'],
+    selectors: ['.sully-chat-inputbar', '.sully-chat-composer', '.sully-chat-input-wrap', '.sully-chat-voice-button', '.sully-chat-emoji-button', '.sully-chat-textarea', '.sully-chat-actions-button', '.sully-chat-send-button', '.sully-chat-emoji-suggestions', '.sully-chat-auto-reply', '.sully-chat-panel', '.sully-chat-panel button', '.sully-chat-action-page', '.sully-chat-action-voice'],
   },
   {
     label: '消息布局',
@@ -85,7 +92,7 @@ HTML 卡片的内容处于沙盒 iframe，只能调整外壳和尺寸。正式�
 `;
 export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
 .sully-chat-header 是 position:relative，头像、名字、状态、闪电和 token 可在其中重新布局；顶栏头像 .sully-chat-avatar 是 img，不能在它上面做伪元素。顶栏挂饰需要溢出时设 overflow:visible。
-.sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea；文字和语音入口在 .sully-chat-input-wrap 内保持横向排列，语音按钮用 .sully-chat-voice-button，表情按钮用 .sully-chat-emoji-button；不要用 button:last-child 或 textarea 的父节点猜测按钮功能，也不要隐藏语音入口。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
+.sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea。输入框内有麦克风时保持横向排列，用 .sully-chat-voice-button 定位麦克风，.sully-chat-emoji-button 定位表情键。用户可把语音键只放在＋菜单；只在 .sully-chat-input-wrap:has(> .sully-chat-voice-button) 下为麦克风留位。＋菜单末页的「发语音」按钮使用独立的 .sully-chat-action-voice。避免用 button:last-child 或 textarea 的父节点猜测按钮功能，保持麦克风可见可点。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
 每轮头像在上方时，显示默认隐藏的 .sully-chat-turn-avatar-slot、隐藏 .sully-chat-message-avatar，给 .sully-chat-message-group-first 留出顶部空间，并清零 .sully-chat-message-content 的左右 margin。已有头像贴图 .sully-chat-avatar-frame 可隐藏以免重叠。
 云端即时对话那轮最后一条气泡下方的工具记录胶囊为 .sully-chat-tool-trace，位于气泡列内、时间之上；「布局 → 显示工具调用」可关掉。
 「布局 → 时间位置」可以选择气泡下方、头像下方或上方居中。气泡下方挂载位为 .sully-chat-timestamp-slot，头像下方的 .sully-chat-avatar-timestamp 紧随可见头像，上方居中的整行容器为 .sully-chat-time-divider。三种模式的时间文字均为 .sully-chat-timestamp。

@@ -317,7 +317,7 @@ describe('CompanionHome touch request boundaries', () => {
     expect(settingsSource).toContain('data-testid="live2d-wardrobe-onboarding"');
     expect(settingsSource).toContain('data-testid="live2d-floating-settings-toggle"');
     expect(settingsSource).toContain('data-testid="live2d-floating-settings-panel"');
-    expect(settingsSource).toContain("useState<'actions' | 'framing'>('actions')");
+    expect(settingsSource).toContain("useState<'actions' | 'framing' | 'touch'>('actions')");
     expect(settingsSource).toContain('toggleWardrobe');
     expect(settingsSource).toContain("action.wardrobe ? { ...action, permission: 'manual' as const } : action");
     expect(stageSource).toContain('externalManualAction?: Live2DActionTrigger | null');

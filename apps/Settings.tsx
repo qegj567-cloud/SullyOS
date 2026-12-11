@@ -109,7 +109,7 @@ import {
 } from '../utils/avatarModelBackup';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '../utils/apiConfigNormalize';
 import { configFromPreset, findActivePresetId, presetDiffersFromConfig, type PresetSwitchPatch } from '../utils/apiPresetSwitch';
-import type { APIConfig, TtsProvider, SttProvider } from '../types';
+import type { APIConfig, CharacterProfile, TtsProvider, SttProvider } from '../types';
 import { AppID } from '../types';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import {
@@ -1912,6 +1912,7 @@ const Settings: React.FC = () => {
       let restored = 0;
       let skipped = 0;
       let restoredBytes = 0;
+      const restoredModels = new Map<string, Pick<CharacterProfile, 'videoAvatar' | 'videoAvatarWardrobe'>>();
       try {
           for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
               const file = files[fileIndex];
@@ -1920,13 +1921,12 @@ const Settings: React.FC = () => {
                       ...progress,
                       label: files.length > 1 ? `[${fileIndex + 1}/${files.length}] ${progress.label}` : progress.label,
                   });
+              }, (character, model) => {
+                  restored++;
+                  restoredBytes += model.byteLength;
+                  restoredModels.set(character.id, { videoAvatar: character.videoAvatar, videoAvatarWardrobe: character.videoAvatarWardrobe });
               });
-              restored += result.restored;
               skipped += result.skipped;
-              restoredBytes += result.restoredBytes;
-              for (const model of result.models) {
-                  updateCharacter(model.characterId, { videoAvatar: model.config });
-              }
           }
           await refreshAvatarModelInventory();
           addToast(
@@ -1940,6 +1940,7 @@ const Settings: React.FC = () => {
           showError('模型备份导入失败', details);
           addToast(restored > 0 ? `已恢复 ${restored} 个模型后中断` : '模型备份导入失败', 'error');
       } finally {
+          for (const [id, models] of restoredModels) updateCharacter(id, models);
           setAvatarModelBackupBusy(false);
           setAvatarModelBackupProgress(null);
           if (avatarModelBackupInputRef.current) avatarModelBackupInputRef.current.value = '';

@@ -54,5 +54,67 @@ it('splits canvas paint, selector branches, avatar sides and omitted components 
  expect(clean).toContain('color:black'); expect(clean).toContain('sully-chat-name');
  expect(clean).toContain('sully-chat-message-ai');
  const partial=mergeWhiteboxSelection(css,'.sully-chat-name{color:lime}',[]);
- expect(partial).toContain('old tail');expect(partial).not.toContain('.sully-chat-header');
+ expect(partial).toBe('.sully-chat-name{color:lime}');
+});
+
+it('replaces an outfit with a header-only whitebox in chat, including old visibility and timestamp settings',async()=>{
+ const oldLayout={chatAvatarLayoutManual:true,chatAvatarVisibility:'hide_both',chatAvatarPlacement:'above_group',chatShowTimestamp:'never',chatTimestampPosition:'top_center',chatBubbleStyle:'wechat',chatHeaderStyle:'telegram',chatBubbleIndent:9,chatMessageSpacing:'spacious'};
+ const first=await decorationPatches(pack({css:skin,layout:oldLayout,bubbles:bubble}),['css','layout','bubbles'],'character',role,theme,'trial');
+ const wearing={...role,...first.character,chatFineTune:{enabled:true,chatAvatarLayoutManual:true,chatAvatarVisibility:'hide_ai' as const}};
+ const css='.sully-chat-header{color:green}';
+ const second=await prepareDecorationApplication(pack({css}),['css'],[wearing],theme,[first.bubble!],{kind:'self'},async()=>({kind:'self'}),'trial');
+ const changed={...wearing,...second.prepared[0].changes.character};
+ const expected={chatAvatarLayoutManual:false,chatAvatarVisibility:'both',chatAvatarPlacement:'beside',chatShowTimestamp:'always',chatTimestampPosition:'below',chatBubbleStyle:'modern',chatHeaderStyle:'default',chatBubbleIndent:0,chatMessageSpacing:'default'};
+ expect(changed.bubbleStyle).toBe('default');
+ expect(changed.chromeCustomCss).toBe(css);
+ expect(changed.chatFineTune).toEqual({enabled:true});
+ expect(resolveDecorationTheme(theme,changed)).toMatchObject(expected);
+ const exported=await exportDecoration('切换后',theme,changed,PRESET_THEMES.default);
+ expect(exported.parts.css).toBe(css);
+ expect(exported.parts.layout).toMatchObject(expected);
+ expect(exported.parts.bubbles?.name).toBe(PRESET_THEMES.default.name);
+ const oldGlobal=await decorationPatches(pack({css:skin,layout:oldLayout,bubbles:bubble}),['css','layout','bubbles'],'global',role,theme,'trial');
+ const global=await decorationPatches(pack({css}),['css'],'global',role,{...theme,...oldGlobal.theme},'trial');
+ expect(global.theme).toMatchObject({...expected,chatChromeCustomCss:css,chatDefaultBubbleStyle:'default'});
+ expect(global.character).toEqual({});
+});
+
+it('keeps unchecked bubble and layout components, including their older CSS, during a partial import',async()=>{
+ const role={id:'a',bubbleStyle:'user-bubble',chromeCustomCss:'.sully-bubble-ai{color:purple}.sully-chat-timestamp{color:gold}'} as CharacterProfile;
+ const next=pack({css:'.sully-chat-header{color:green}.sully-bubble-ai{color:blue}.sully-chat-timestamp{display:none}',bubbles:bubble,layout:{chatShowTimestamp:'never'}});
+ const result=(await decorationPatches(next,['css'],'character',role,theme,'trial')).character;
+ expect(result.bubbleStyle).toBeUndefined();
+ expect(result.chatAppearance).toBeUndefined();
+ expect(result.chromeCustomCss).toContain('color:purple');
+ expect(result.chromeCustomCss).toContain('color:gold');
+ expect(result.chromeCustomCss).toContain('color:green');
+ expect(result.chromeCustomCss).not.toMatch(/color:blue|display:none/);
+});
+
+it('retains separately composed frames and wallpaper but retires ordinary CSS supplied by the old whitebox',()=>{
+ const previous=skin+'.sully-chat-root{--frame:var(--blue);--blue:#123456;--unused:#ffffff}@keyframes shimmer{to{opacity:0.8}}@keyframes oldSpinner{to{opacity:0}}'
+  +'/* sully-composer:avatar */.sully-chat-avatar-wrap::after{content:"frame";color:var(--frame);animation:shimmer 1s}/* end-sully-composer:avatar */'
+  +'/* sully-composer:background */.sully-chat-root{background:#559988}/* end-sully-composer:background */';
+ const next=mergeWhiteboxSelection(previous,'.sully-chat-header{color:green}',[]);
+ expect(next).toContain('content:"frame"');
+ expect(next).toContain('#559988');
+ expect(next).toContain('--blue:#123456');
+ expect(next).toContain('@keyframes shimmer');
+ expect(next).not.toMatch(/old tail|purple|sully-psyche-card|--unused|oldSpinner/);
+});
+
+it('releases the outgoing whitebox wallpaper while preserving a separate photo and legacy frame',async()=>{
+ const a=pack({background:{image:'https://example.org/a.png',style:'paper'},css:skin});
+ const applied=(await decorationPatches(a,['background','css'],'character',role,theme,'trial')).character;
+ const b=pack({css:'.sully-chat-header{color:green}'});
+ const framed=structuredClone(PRESET_THEMES.dream);
+ framed.user.avatarDecoration='https://example.org/frame.png';
+ const next=await decorationPatches(b,['css'],'character',{...role,...applied},theme,'trial',true,framed);
+ expect(next.character.chatWhiteboxBackground).toBeNull();
+ expect(next.character.chatBackground).toBe('');
+ expect(next.character.chatAppearance?.chatBackgroundStyle).toBe('plain');
+ expect(next.bubble?.user).toMatchObject({backgroundColor:PRESET_THEMES.default.user.backgroundColor,avatarDecoration:framed.user.avatarDecoration});
+ const withPhoto={...role,...applied,chatBackground:'https://example.org/personal.png'};
+ const standalone=(await decorationPatches(b,['css'],'character',withPhoto,theme,'trial')).character;
+ expect({...withPhoto,...standalone}).toMatchObject({chatBackground:withPhoto.chatBackground,chatWhiteboxBackground:null});
 });

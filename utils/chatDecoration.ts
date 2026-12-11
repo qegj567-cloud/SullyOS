@@ -6,7 +6,7 @@ import {localizeCssImages,portableCssImages} from './cssImageAssets';
 import {validateScheduleAppearance} from './scheduleAppearance';
 import {resolvePsycheAppearance,validatePsycheAppearance,type PsycheAppearance} from './psycheAppearance';
 import type {CharacterProfile,OSTheme,ChatTheme,ScheduleCardAppearance,JournalAppearance} from '../types';
-import {mergeChatFineTune} from './chatFineTuneCss';
+import {CHAT_FINE_TUNE_KEYS,mergeChatFineTune} from './chatFineTuneCss';
 import {resolveActiveSound,stripWhiteboxSoundDirective,decodeSoundShare,parseWhiteboxSound,BUILTIN_SOUNDS} from './whiteboxSound';
 import {resolveAcidOrbitCss} from './acidOrbitCompatibility';
 import {resolveRefToDataUrl,blobToDataUrl,migrateDataUrlToRef,migrateChatThemeBlobRefs} from './blobRef';
@@ -15,19 +15,30 @@ import {decorationSelection,editedWhiteboxBackground} from './decorationPriority
 import {decorationCategories} from './beautyCategories';
 import {embeddedWhiteboxParts, followedWhiteboxCss, mergeWhiteboxSelection, withdrawWhiteboxParts, type WhiteboxPart} from './whiteboxParts';
 import {mergeAvatarFrameCss} from './avatarFrameTarget';
+import {keepBubbleFrames} from './bubbleAvatarFrames';
+import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import {replaceWorkshopCss,workshopBlock} from './decorationWorkshop';
 
 // Explicit allowlist: presets never carry API keys, character prompts, history or system settings.
 export const MAX_DECORATION_CSS_LENGTH = 8 * 1024 * 1024;
 export const LAYOUT_DEFAULTS = {
- chatAvatarMode:'grouped',chatEmojiSize:'small',chatAvatarShape:'circle',chatAvatarSize:'medium',chatAvatarVisibility:'both',chatAvatarPlacement:'beside',chatAvatarAlign:'bottom',chatAvatarOffsetY:0,
+ chatAvatarMode:'grouped',chatEmojiSize:'small',chatAvatarShape:'circle',chatAvatarSize:'medium',chatAvatarVisibility:'both',chatAvatarPlacement:'beside',chatAvatarLayoutManual:false,chatAvatarAlign:'bottom',chatAvatarOffsetY:0,
  chatBubbleFontSize:0,chatBubbleLineHeight:0,chatBubbleIndent:0,chatSnapToEdge:false,chatModuleAlign:'center',
  chatBubbleStyle:'modern',chatMessageSpacing:'default',chatShowTimestamp:'always',chatTimestampPosition:'below',chatHeaderStyle:'default',chatInputStyle:'rounded',chatChromeStyle:'soft',
  chatHeaderAlign:'left',chatHeaderDensity:'default',chatStatusStyle:'subtle',chatSendButtonStyle:'circle',chatHideHeaderBuffs:false,chatHideToolTrace:false,
 } satisfies Partial<OSTheme>;
-export const DEFAULT_AVATAR_POSITION = {
+const WHITEBOX_MESSAGE_DEFAULTS = {
  chatAvatarPlacement:LAYOUT_DEFAULTS.chatAvatarPlacement,chatAvatarAlign:LAYOUT_DEFAULTS.chatAvatarAlign,chatAvatarOffsetY:0,
+ chatAvatarVisibility:LAYOUT_DEFAULTS.chatAvatarVisibility,chatAvatarMode:LAYOUT_DEFAULTS.chatAvatarMode,chatAvatarLayoutManual:false,
+ chatAvatarShape:LAYOUT_DEFAULTS.chatAvatarShape,chatAvatarSize:LAYOUT_DEFAULTS.chatAvatarSize,chatBubbleStyle:LAYOUT_DEFAULTS.chatBubbleStyle,
+ chatShowTimestamp:LAYOUT_DEFAULTS.chatShowTimestamp,chatTimestampPosition:LAYOUT_DEFAULTS.chatTimestampPosition,
 };
+/** Older full layout snapshots already contain these fields, even when newer layout controls are absent. */
+function whiteboxLayoutDefaults(previous?: Partial<OSTheme>) {
+ const fullLayout = previous && previous.chatAvatarMode!==undefined && previous.chatBubbleStyle!==undefined &&
+  previous.chatHeaderStyle!==undefined && previous.chatInputStyle!==undefined && previous.chatChromeStyle!==undefined;
+ return fullLayout ? LAYOUT_DEFAULTS : WHITEBOX_MESSAGE_DEFAULTS;
+}
 export type DecorationLayout=Partial<Pick<OSTheme,keyof typeof LAYOUT_DEFAULTS>>;
 const choices:Record<string,string[]>={chatAvatarMode:['grouped','every_message'],chatEmojiSize:['small','medium','large'],chatAvatarShape:['circle','rounded','square'],chatAvatarSize:['small','medium','large'],chatAvatarVisibility:['both','hide_ai','hide_user','hide_both'],chatAvatarPlacement:['beside','above_group'],chatAvatarAlign:['bottom','top','center'],chatModuleAlign:['anchor','center'],chatBubbleStyle:['modern','flat','outline','shadow','wechat','ios'],chatMessageSpacing:['compact','default','spacious'],chatShowTimestamp:['always','hover','never'],chatTimestampPosition:['below','below_avatar','top_center'],chatHeaderStyle:['default','minimal','gradient','wechat','telegram','discord','pixel'],chatInputStyle:['default','rounded','flat','wechat','ios','telegram','discord','pixel'],chatChromeStyle:['soft','flat','floating','pixel'],chatHeaderAlign:['left','center'],chatHeaderDensity:['compact','default','airy'],chatStatusStyle:['subtle','pill','dot'],chatSendButtonStyle:['circle','pill','minimal']};
 const record=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -38,10 +49,21 @@ export function pickDecorationLayout(value:unknown):DecorationLayout{
   result[key]=v;
  }return result as DecorationLayout;
 }
-export function resolveDecorationTheme(theme:OSTheme,char?:CharacterProfile):OSTheme{
- const effective={...theme,...pickDecorationLayout(char?.chatFineTune?.enabled===false?{}:char?.chatAppearance||{})};
+export function resolveDecorationLayout(theme:OSTheme,char?:CharacterProfile):OSTheme{
+ const localLayout=pickDecorationLayout(char?.chatFineTune?.enabled===false?{}:char?.chatAppearance||{});
+ const effective={...theme,...localLayout};
+ // Legacy role whiteboxes predate the explicit choice flag. A newer global avatar choice
+ // follows a role with only a frame or wallpaper, but must not unhide a role's own whitebox.
+ if(effective.chatAvatarLayoutManual && localLayout.chatAvatarLayoutManual===undefined && char &&
+    (char.chatDecorationCssIsolated || stripWhiteboxSoundDirective(char.chromeCustomCss).replace(workshopBlock('avatar'),'').replace(workshopBlock('background'),'').trim())){
+  effective.chatAvatarLayoutManual=false;
+ }
  const background=char?.chatAppearance?.chatBackgroundStyle;
  if(background&&['plain','grid','paper','mesh'].includes(background))effective.chatBackgroundStyle=background;
+ return effective;
+}
+export function resolveDecorationTheme(theme:OSTheme,char?:CharacterProfile):OSTheme{
+ const effective=resolveDecorationLayout(theme,char);
  if(char?.chatDecorationCssIsolated)effective.chatChromeCustomCss=followedWhiteboxCss(theme.chatChromeCustomCss||'',char.chatFollowWhiteboxParts);
  else if(theme.chatChromeCustomCss && Array.isArray(char?.chatIndependentParts))effective.chatChromeCustomCss=withdrawWhiteboxParts(theme.chatChromeCustomCss,char.chatIndependentParts);
  return effective;
@@ -142,7 +164,7 @@ export async function readDecorationFile(file:File):Promise<DecorationImport>{
  if(isPng(bytes)||/^image\/(jpeg|webp|gif|avif|bmp)$/.test(file.type))return {kind:'image',image:await blobToDataUrl(new Blob([bytes],{type:isPng(bytes)?'image/png':file.type})),name:file.name.replace(/\.[^.]+$/,'')};
  return {kind:'preset',preset:parseDecorationText(await file.text(),file.name.replace(/\.[^.]+$/,''))};
 }
-export async function decorationPatches(preset:DecorationPreset,parts:DecorationPart[],scope:'global'|'character',char:CharacterProfile,base:OSTheme,mode:'apply'|'trial'='apply',installBubble=true){
+export async function decorationPatches(preset:DecorationPreset,parts:DecorationPart[],scope:'global'|'character',char:CharacterProfile,base:OSTheme,mode:'apply'|'trial'='apply',installBubble=true,currentBubble?:ChatTheme){
  const p=validateDecoration(preset).parts,character:Partial<CharacterProfile>={},theme:Partial<OSTheme>={};let bubble:ChatTheme|undefined;
  if(parts.includes('profile')&&p.profile){const value={customCss:mode==='trial'?p.profile.customCss:await localizeCssImages(p.profile.customCss)};if(scope==='global')theme.chatProfileAppearance=value;else character.chatProfileAppearance=value;}
  if(parts.includes('date')&&p.date)character.dateAppearance={...p.date,name:preset.name};
@@ -151,27 +173,29 @@ export async function decorationPatches(preset:DecorationPreset,parts:Decoration
  if(parts.includes('schedule')&&p.schedule)theme.scheduleCardAppearance=p.schedule;
  if(parts.includes('psyche')&&p.psyche){if(scope==='global')theme.chatPsyche=p.psyche;else{character.thinkingChainStyle=p.psyche.styleId;character.thinkingChainCustomColors={bg:'#1f2937',accent:'#fbbf24',text:'#f1f5f9',...p.psyche.customColors};character.thinkingChainCustomCss=p.psyche.customCss||'';}}
  if(parts.includes('layout')&&p.layout){if(scope==='global')Object.assign(theme,LAYOUT_DEFAULTS,p.layout);else{character.chatAppearance={...LAYOUT_DEFAULTS,...p.layout,...(char.chatAppearance?.chatBackgroundStyle?{chatBackgroundStyle:char.chatAppearance.chatBackgroundStyle}:{})};character.chatFineTune={enabled:true};}}
- if(installBubble&&parts.includes('bubbles')&&p.bubbles){bubble={...p.bubbles,id:'decoration-'+crypto.randomUUID(),type:'custom'};if(mode==='apply')bubble=await migrateChatThemeBlobRefs(bubble);if(scope==='global')theme.chatDefaultBubbleStyle=bubble.id;else character.bubbleStyle=bubble.id;}
  if(parts.includes('background')&&p.background){const ref=p.background.image?(mode==='trial'?p.background.image:await migrateDataUrlToRef(p.background.image)):'';if(scope==='global'){theme.chatBackground=ref;theme.chatBackgroundStyle=p.background.style;}else{character.chatBackground=ref;character.chatAppearance={...(character.chatAppearance||char.chatAppearance),chatBackgroundStyle:p.background.style};}}
- const incomingCss=parts.includes('css')?p.css:undefined;
+ const unchecked=(Object.keys(p) as DecorationPart[]).filter((part):part is Exclude<DecorationPart,'css'|'sound'>=>part!=='css'&&part!=='sound'&&!parts.includes(part));
+ const incomingCss=parts.includes('css') && p.css!==undefined ? withdrawWhiteboxParts(p.css,unchecked) : undefined;
  const selected=parts.filter((part):part is Exclude<DecorationPart,'css'|'sound'>=>part!=='css'&&part!=='sound'&&p[part]!==undefined) as WhiteboxPart[];
  if(parts.includes('css')&&p.css!==undefined){
   const blocks=[...p.css.matchAll(/\/\* sully-composer:(avatar|background) \*\/\n?([\s\S]*?)\/\* end-sully-composer:\1 \*\//g)];
   const extraCss=p.css.replace(workshopBlock('avatar'),'').replace(workshopBlock('background'),'').trim();
   const isFullOutfit=Boolean(p.layout||extraCss||Object.keys(p).filter(key=>key!=='css').length>1);
   const scopedOnly=!isFullOutfit&&blocks.length>0;
-  // Legacy whiteboxes often position avatars in CSS without declaring a layout.
-  if(!p.layout && extraCss){
-   if(scope==='global')Object.assign(theme,DEFAULT_AVATAR_POSITION);
+  const replacesWhitebox=isFullOutfit && (Object.keys(p) as DecorationPart[]).every(part=>parts.includes(part));
+  // Raw CSS works against the standard message layout, including avatar and time visibility.
+  if(replacesWhitebox && !p.layout){
+   const defaults=whiteboxLayoutDefaults(scope==='global'?base:char.chatAppearance);
+   if(scope==='global')Object.assign(theme,defaults);
    else {
     const enabled=char.chatFineTune?.enabled;
     const previousLayout=enabled===false?{chatBackgroundStyle:char.chatAppearance?.chatBackgroundStyle}:char.chatAppearance;
-    character.chatAppearance={...previousLayout,...(character.chatAppearance?{chatBackgroundStyle:character.chatAppearance.chatBackgroundStyle}:{}),...DEFAULT_AVATAR_POSITION};
+    character.chatAppearance={...previousLayout,...(character.chatAppearance?{chatBackgroundStyle:character.chatAppearance.chatBackgroundStyle}:{}),...defaults};
     character.chatFineTune={...(enabled?char.chatFineTune:{}),enabled:true};
-    for(const key of Object.keys(DEFAULT_AVATAR_POSITION) as (keyof typeof DEFAULT_AVATAR_POSITION)[])delete character.chatFineTune[key];
+    for(const key of CHAT_FINE_TUNE_KEYS)if(key in defaults)delete character.chatFineTune[key];
    }
   }
-  let appliedCss=p.css;
+  let appliedCss=incomingCss!;
   if(scopedOnly){
    appliedCss=scope==='global'?base.chatChromeCustomCss||'':char.chromeCustomCss||'';
    const owned=[...embeddedWhiteboxParts(p.css)];
@@ -179,10 +203,17 @@ export async function decorationPatches(preset:DecorationPreset,parts:Decoration
    if(blocks.some(block=>block[1]==='avatar'))appliedCss=mergeAvatarFrameCss(appliedCss,p.css);
    for(const block of blocks)if(block[1]==='background')appliedCss=replaceWorkshopCss(appliedCss,'background',block[2]);
   }
-  if(!scopedOnly && p.css.trim()){
+  if(!scopedOnly && (p.css.trim() || replacesWhitebox)){
+   if(replacesWhitebox && !p.layout)selected.push('layout');
+   if(replacesWhitebox && !p.bubbles){
+    selected.push('bubbles');
+    if(scope==='global')theme.chatDefaultBubbleStyle='default';else character.bubbleStyle='default';
+   }
    const before=scope==='global'?base.chatChromeCustomCss:[resolveDecorationTheme(base,char).chatChromeCustomCss,char.chromeCustomCss].filter(Boolean).join('\n');
    const ownsFramePair=parts.includes('layout')&&parts.includes('bubbles')&&blocks.some(block=>block[1]==='avatar');
-   appliedCss=mergeWhiteboxSelection(stripWhiteboxSoundDirective(before),p.css,ownsFramePair?[...selected,'avatar:user','avatar:ai']:selected);
+   const previous=stripWhiteboxSoundDirective(before);
+   const retained=followedWhiteboxCss(previous,unchecked);
+   appliedCss=[retained,mergeWhiteboxSelection(previous,appliedCss,[...selected,...unchecked,...(ownsFramePair?['avatar:user','avatar:ai'] as const:[])])].filter(Boolean).join('\n');
   }
   if(mode==='apply')appliedCss=await localizeCssImages(appliedCss);
   // Importing just CSS must not silently change the current sound stored in a CSS comment.
@@ -191,6 +222,18 @@ export async function decorationPatches(preset:DecorationPreset,parts:Decoration
   else{character.chromeCustomCss=stripWhiteboxSoundDirective(appliedCss);if(!scopedOnly)character.chatDecorationCssIsolated=true;character.chatSoundBound=false;character.chatSound=keep||{src:'none'};}
  }
  if(parts.includes('sound')&&p.sound!==undefined){const sound=p.sound||{src:'none'};if(scope==='global'){theme.chatSound=sound;theme.chatChromeCustomCss=stripWhiteboxSoundDirective(theme.chatChromeCustomCss??base.chatChromeCustomCss??'');}else{character.chatSound=sound;character.chatSoundBound=false;character.chromeCustomCss=stripWhiteboxSoundDirective(character.chromeCustomCss??char.chromeCustomCss??'');}}
+ if(installBubble){
+  const reset=scope==='global'?theme.chatDefaultBubbleStyle==='default':character.bubbleStyle==='default';
+  const frameParts=embeddedWhiteboxParts(incomingCss||'');
+  const newFrames=(['user','ai'] as const).filter(side=>frameParts.has(`avatar:${side}`));
+  const keepFrame=reset&&currentBubble&&(['user','ai'] as const).some(side=>currentBubble[side].avatarDecoration&&!newFrames.includes(side));
+  const input=parts.includes('bubbles')&&p.bubbles || (keepFrame?PRESET_THEMES.default:undefined);
+  if(input){
+   bubble={...keepBubbleFrames(input,currentBubble,newFrames),id:'decoration-'+crypto.randomUUID(),type:'custom'};
+   if(mode==='apply')bubble=await migrateChatThemeBlobRefs(bubble);
+   if(scope==='global')theme.chatDefaultBubbleStyle=bubble.id;else character.bubbleStyle=bubble.id;
+  }
+ }
  // Capture only the wallpaper supplied by this outfit, including localized image references.
  // An independently selected background can then be removed after the outfit leaves the library.
  if(decorationCategories({...preset,parts:p}).includes('whitebox')){
@@ -201,6 +244,17 @@ export async function decorationPatches(preset:DecorationPreset,parts:Decoration
    const css=scope==='character'?character.chromeCustomCss:theme.chatChromeCustomCss;
    target.chatWhiteboxBackground={image:target.chatBackground||'',style:hasImage?p.background!.style||'plain':'plain',
     css:ownsPaint?followedWhiteboxCss(css||'',['background']):undefined};
+  }else if(incomingCss!==undefined&&!unchecked.includes('background')){
+   const previous=scope==='character'?char:base;
+   const previousStyle=scope==='character'?char.chatAppearance?.chatBackgroundStyle:base.chatBackgroundStyle;
+   const wallpaper=previous.chatWhiteboxBackground;
+   const target=scope==='character'?character:theme;
+   target.chatWhiteboxBackground=null;
+   if(wallpaper && (previous.chatBackground||'')===wallpaper.image && (previousStyle||'plain')===wallpaper.style){
+    target.chatBackground='';
+    if(scope==='global')theme.chatBackgroundStyle='plain';
+    else character.chatAppearance={...(character.chatAppearance||char.chatAppearance),chatBackgroundStyle:'plain'};
+   }
   }
  }
  return scope==='character'
@@ -212,7 +266,14 @@ export async function decorationPatches(preset:DecorationPreset,parts:Decoration
 export function decorationCssPatch(value:string,scope:'character'|'global',char:CharacterProfile,theme:OSTheme,reset=false):Partial<CharacterProfile>&Partial<OSTheme>{
  const old=parseWhiteboxSound(scope==='global'?theme.chatChromeCustomCss:char.chromeCustomCss);
  const preserve=old&&!parseWhiteboxSound(value);
- const patch=scope==='global'?{chatChromeCustomCss:value,...(preserve?{chatSound:old}:{})}:{chromeCustomCss:value,...(preserve?{chatSound:old,chatSoundBound:false}:{}),...(reset?{chatDecorationCssIsolated:false}:{})};
+ const patch:Partial<CharacterProfile>&Partial<OSTheme>=scope==='global'?{chatChromeCustomCss:value,...(preserve?{chatSound:old}:{})}:{chromeCustomCss:value,...(preserve?{chatSound:old,chatSoundBound:false}:{}),...(reset?{chatDecorationCssIsolated:false}:{})};
+ if(reset){
+  if(scope==='global' && theme.chatAvatarLayoutManual) patch.chatAvatarLayoutManual=false;
+  if(scope==='character'){
+   if(char.chatAppearance?.chatAvatarLayoutManual!==undefined) patch.chatAppearance={...char.chatAppearance,chatAvatarLayoutManual:undefined};
+   if(char.chatFineTune?.chatAvatarLayoutManual!==undefined || char.chatFineTune?.avatarWhileFollowing) patch.chatFineTune={...char.chatFineTune,chatAvatarLayoutManual:undefined,avatarWhileFollowing:undefined};
+  }
+ }
  const previous=scope==='global'?theme:char;
  return decorationSelection(previous,{...patch,...editedWhiteboxBackground(previous,scope,value,reset)},scope,[],value);
 }

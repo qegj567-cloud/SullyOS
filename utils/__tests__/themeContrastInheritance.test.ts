@@ -583,6 +583,9 @@ describe('theme contrast & style inheritance boundaries', () => {
       root.render(
         React.createElement(Live2DActionSettings, {
           config,
+          characterId: 'test-role',
+          apiConfig: { baseUrl: '', apiKey: '', model: '' },
+          onSaveAction: vi.fn(),
           characterName: '测试角色',
           accentColor: '#c084fc',
           onSave: vi.fn(),

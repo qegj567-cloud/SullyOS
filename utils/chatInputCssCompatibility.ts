@@ -1,31 +1,17 @@
 import { parse, type Rule } from 'postcss';
-import { splitCssSelectors } from './cssRuleSelectors';
+import { cssSelectorSubject, splitCssSelectors } from './cssRuleSelectors';
 
 const inputScope = /\.sully-chat-(?:inputbar|input-wrap|composer)\b/;
 const voiceSelector = /sully-chat-voice-button|aria-label\s*[*^$|~]?=\s*["']?语音输入/;
 const excludeVoice = ':not(:where(.sully-chat-voice-button, .sully-chat-voice-button *))';
 const placementOrVisibility = /^(?:display|visibility|opacity|position|inset(?:-.+)?|top|right|bottom|left|transform(?:-.+)?|translate|rotate|scale|grid(?:-.+)?|order|flex(?:-.+)?|(?:min-|max-)?(?:width|height)|margin(?:-.+)?|padding(?:-.+)?|overflow(?:-.+)?|clip(?:-path)?|pointer-events|content)$/;
 
-function beforePseudoElement(selector: string): number {
-    let depth = 0, quote = '';
-    for (let i = 0; i < selector.length; i++) {
-        const c = selector[i];
-        if (c === '\\') { i++; continue; }
-        if (quote) { if (c === quote) quote = ''; continue; }
-        if (c === '"' || c === "'") { quote = c; continue; }
-        if (c === '(' || c === '[') depth++;
-        else if (c === ')' || c === ']') depth--;
-        else if (!depth && c === ':' && selector[i + 1] === ':') return i;
-    }
-    return selector.length;
-}
-
 /** Rendering only: never write compatibility rules back to saved/shared CSS.
  * Legacy input rules predate the microphone. Explicit voice styling wins;
  * broad old rules keep targeting the pre-existing controls and decorations.
  */
-export function resolveChatInputCss(css: string): string {
-    if (!inputScope.test(css)) return css;
+export function resolveChatInputCss(css: string, hasInlineVoice = true): string {
+    if (!hasInlineVoice || !inputScope.test(css)) return css;
     try {
         const root = parse(css);
         const rules: Rule[] = [];
@@ -43,7 +29,7 @@ export function resolveChatInputCss(css: string): string {
                     'textarea$1 ~ button:where(.sully-chat-emoji-button)');
                 // Pure palette rules can safely color the new control too.
                 if (!canDisplaceOrHide) return selector;
-                const at = beforePseudoElement(selector);
+                const at = cssSelectorSubject(selector).pseudo;
                 return selector.slice(0, at) + excludeVoice + selector.slice(at);
             }).join(',\n');
             if (block && blockWraps.length) {
