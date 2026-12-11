@@ -524,6 +524,10 @@ const ForwardCard: React.FC<{
     };
 
     const formatTime = formatChatTimestamp;
+    // 群聊转发：标题写群名，每条消息带自己的发言人（senderName）；旧私聊转发没有这两项，照原样显示。
+    const title = forwardData.fromGroupName
+        ? `群聊「${forwardData.fromGroupName}」的聊天记录`
+        : `${forwardData.fromUserName} 和 ${forwardData.fromCharName} 的聊天记录`;
 
     return (
         <>
@@ -532,7 +536,7 @@ const ForwardCard: React.FC<{
                     <div className="px-4 pt-3 pb-2 border-b border-slate-50">
                         <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-primary"><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" /></svg>
-                            {forwardData.fromUserName} 和 {forwardData.fromCharName} 的聊天记录
+                            {title}
                         </div>
                     </div>
                     <div className="px-4 py-2 space-y-1">
@@ -556,7 +560,7 @@ const ForwardCard: React.FC<{
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                         </button>
                         <div className="flex-1 min-w-0">
-                            <div className="text-sm font-bold text-slate-700 truncate">{forwardData.fromUserName} 和 {forwardData.fromCharName} 的聊天记录</div>
+                            <div className="text-sm font-bold text-slate-700 truncate">{title}</div>
                             <div className="text-[10px] text-slate-400">共 {forwardData.count || 0} 条消息</div>
                         </div>
                     </div>
@@ -565,7 +569,7 @@ const ForwardCard: React.FC<{
                     <div className="flex-1 overflow-y-auto p-4 space-y-3">
                         {(forwardData.messages || []).map((msg: any, i: number) => {
                             const isUser = msg.role === 'user';
-                            const senderName = isUser ? forwardData.fromUserName : forwardData.fromCharName;
+                            const senderName = msg.senderName || (isUser ? forwardData.fromUserName : forwardData.fromCharName);
                             return (
                                 <div key={i} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                                     <div className={`max-w-[80%] ${isUser ? 'items-end' : 'items-start'} flex flex-col`}>
@@ -1241,6 +1245,17 @@ interface MessageItemProps {
         onOpenSettings?: () => void;
         onTranslate?: (message: Message) => Promise<ThinkingTranslation>;
     };
+    /** 群聊：挂在消息行上的气泡主题作用域类，让每位成员的气泡工坊 CSS 只作用于自己的消息。私聊不传。 */
+    themeScopeClass?: string;
+    /** 群聊：外挂字幕按这个作用域取样式（ChatSubtitleLayer 的 scopedSettings，群聊传发言成员 id）。私聊不传。 */
+    subtitleScope?: string;
+    /** 群聊：组首气泡上方显示的发言人名（.sully-chat-message-sender）。私聊不传就不画。 */
+    senderName?: string;
+    /**
+     * 调用方自己渲染的消息内容，套进同一个消息外壳（头像、时间、手势、多选）。
+     * 返回 undefined 时按 MessageItem 自己的类型分支渲染。群聊用它画群红包和小游戏复盘卡。
+     */
+    renderCustomBody?: (message: Message, ctx: { selectionMode: boolean }) => React.ReactNode | undefined;
 }
 
 const MessageItem = React.memo(({
@@ -1296,6 +1311,10 @@ const MessageItem = React.memo(({
     onResolveLifeRecord,
     onOpenCollaborationFile,
     thinkingChainOptions,
+    themeScopeClass,
+    subtitleScope,
+    senderName,
+    renderCustomBody,
 }: MessageItemProps) => {
     const isUser = m.role === 'user';
     const showSendProgress = isUser && !selectionMode && !!sendPhase && sendPhase !== 'accepted' && sendPhase !== 'cancelled';
@@ -1787,15 +1806,21 @@ const MessageItem = React.memo(({
             </div>
         </div>
     ) : null;
+    const senderNameAbovePsyche = !!(senderName && !isUser && isFirstInGroup && centerModules && thinkingChainNode);
     const commonLayout = (content: React.ReactNode) => (
         <>
             {timeDividerNode}
+            {/* 群聊：心象卡单独占一行时，发言人名跟到卡片上方，不然名字夹在卡片和气泡中间，看不出卡片是谁的 */}
+            {senderNameAbovePsyche && (
+                <div className="px-3"><span className="sully-chat-message-sender block text-[10px] text-slate-400 ml-[52px] mb-1">{senderName}</span></div>
+            )}
             {centerModules && thinkingChainNode && (
                 <div className="sully-chat-psyche-row px-3 flex justify-center">
                     <div className="w-[72%] max-w-[72%]">{thinkingChainNode}</div>
                 </div>
             )}
             <div data-selecting={selectionMode || undefined} className={[
+                themeScopeClass,
                 'sully-chat-message',
                 isUser
                     ? 'sully-chat-message-user justify-end'
@@ -1865,6 +1890,9 @@ const MessageItem = React.memo(({
                         } as React.CSSProperties}
                         {...interactionProps}
                     >
+                    {senderName && !isUser && isFirstInGroup && !senderNameAbovePsyche && (
+                        <span className="sully-chat-message-sender text-[10px] text-slate-400 ml-1 mb-1">{senderName}</span>
+                    )}
                     {!centerModules && thinkingChainNode}
                     <div className={selectionMode ? 'pointer-events-none' : ''}>
                         {<ChatCardSurface message={m}>{content}</ChatCardSurface>}
@@ -1901,6 +1929,9 @@ const MessageItem = React.memo(({
             </div>
         </>
     );
+
+    const customBody = renderCustomBody?.(m, { selectionMode });
+    if (customBody !== undefined) return commonLayout(customBody);
 
     // [New] Social Card Rendering
     // --- Chat Forward Card ---
@@ -3475,7 +3506,7 @@ const MessageItem = React.memo(({
             {/* 外语语音消息把双语文字交给下方语音条渲染，顶部不再重复正文 */}
             {displayContent && !isForeignVoiceMsg && (
             <ChatTranslationText className="relative z-10 text-[15px] leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text" style={{ color: styleConfig.textColor }}
-                subtitle={showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined}>
+                subtitle={showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined} subtitleScope={subtitleScope}>
                 {renderContent(displayContent)}
                 {showExpandedTranslation && translationStyle !== 'subtitle' && (
                     <div className="mt-2.5 pt-2 border-t border-current/15">
@@ -3660,8 +3691,9 @@ const MessageItem = React.memo(({
                                 style={{ background: vbBg || 'linear-gradient(135deg, rgba(0,0,0,0.03) 0%, rgba(0,0,0,0.06) 100%)', border: '1px solid rgba(0,0,0,0.05)' }}
                             >
                                 <button
-                                    aria-label={userVoice ? '查看语音条文字' : '播放语音条'}
-                                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); if (userVoice) setShowVoiceText(v => !v); else onPlayVoice?.(m.id); }}
+                                    aria-label={userVoice || !onPlayVoice ? '查看语音条文字' : '播放语音条'}
+                                    // 没接语音播放的地方（群聊）点了改成看文字，不留一个点了没反应的按钮
+                                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); if (userVoice || !onPlayVoice) setShowVoiceText(v => !v); else onPlayVoice(m.id); }}
                                     className="sully-voice-bar-button shrink-0 w-7 h-7 rounded-full flex items-center justify-center active:scale-[0.92] transition-transform"
                                     style={{ backgroundColor: vbBg ? 'rgba(255,255,255,0.25)' : 'rgba(148,163,184,0.2)' }}
                                 >
@@ -3759,7 +3791,13 @@ const MessageItem = React.memo(({
            prev.voiceData?.originalText === next.voiceData?.originalText &&
            prev.msg.metadata?.userVoice === next.msg.metadata?.userVoice &&
            prev.voiceLoading === next.voiceLoading &&
-           prev.isVoicePlaying === next.isVoicePlaying;
+           prev.isVoicePlaying === next.isVoicePlaying &&
+           prev.themeScopeClass === next.themeScopeClass &&
+           prev.subtitleScope === next.subtitleScope &&
+           prev.senderName === next.senderName &&
+           prev.renderCustomBody === next.renderCustomBody &&
+           // 插槽内容由调用方画，这里不知道它读了消息的哪些字段（群红包的领取记录、到期判定），有插槽时按消息对象整体判等
+           (!next.renderCustomBody || prev.msg === next.msg);
 });
 
 // System-authored diary/settlement/call cards bypass the normal bubble layout.

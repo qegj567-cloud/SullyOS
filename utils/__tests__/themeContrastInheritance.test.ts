@@ -341,7 +341,6 @@ describe('theme contrast & style inheritance boundaries', () => {
     const groupRootCloseBeforeBoundary = groupSource.lastIndexOf('</div>', groupBoundaryIdx);
     const groupInputIdx = groupSource.lastIndexOf('<ChatInputArea', groupBoundaryIdx);
     const groupVoiceIdx = groupSource.indexOf('<DialogueVoicePanel');
-    const groupImageIdx = groupSource.indexOf('<ImageViewer');
 
     expect(groupOuterIdx).toBeGreaterThan(-1);
     expect(groupStyleIdx).toBeGreaterThan(groupOuterIdx);
@@ -350,7 +349,11 @@ describe('theme contrast & style inheritance boundaries', () => {
     expect(groupRootCloseBeforeBoundary).toBeGreaterThan(groupInputIdx);
     expect(groupBoundaryIdx).toBeGreaterThan(groupRootCloseBeforeBoundary);
     expect(groupVoiceIdx).toBeGreaterThan(groupBoundaryIdx);
-    expect(groupImageIdx).toBeGreaterThan(groupBoundaryIdx);
+    // 群消息经共用的 MessageItem 渲染；大图预览由其中 ChatImage 内的 ImageViewer 打开，它自己 portal 到 body，不受 .sully-chat-root 装扮影响
+    expect(groupSource).toContain('<MessageItem');
+    expect(groupSource).not.toContain('GroupMessageItem');
+    expect(readRepo('components/chat/MessageItem.tsx')).toContain('<ChatImage');
+    expect(readRepo('components/chat/ChatImage.tsx')).toMatch(/createPortal\([\s\S]*document\.body\)/);
 
     const messageItemSource = readRepo('components/chat/MessageItem.tsx');
     expect(messageItemSource).toContain('sully-chat-transfer-dialog w-full max-w-[320px] bg-white text-slate-800');

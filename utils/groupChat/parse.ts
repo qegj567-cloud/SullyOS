@@ -1,21 +1,26 @@
 // 群聊 LLM 输出解析：严格 JSON → 逐对象恢复 → 按群成员姓名恢复正文。
 // 纯函数、无副作用，便于 vitest 直测。
 
+import { readAssistantMessage, readAssistantThinking, splitInlineThinking } from '../assistantThinking';
+
 export interface DirectorAction {
     charId: string;
     content: string;
+    /** 这位成员此刻心里想的（心象）：导演模式来自 JSON 的 psyche 字段，轮询模式来自思考内容。不进正文。 */
+    psyche?: string;
 }
+
+/** 导演模式 JSON 里承载成员心象的字段名，提示词与解析共用。 */
+export const GROUP_PSYCHE_FIELD = 'psyche';
 
 /**
  * 剥掉模型输出外面的包装：
- * - 思考块 <think> / <thinking> / <thought>（含没写完就断掉的）：推理模型和用户世界书里的
+ * - 思考块 <think> / <thinking> / <thought>（含没写完就断掉的，和私聊共用 splitInlineThinking）：推理模型和用户世界书里的
  *   CoT 都会让模型先想一段，不剥的话会被当成群聊发言，或者里面打的草稿被当成正式输出。
  * - markdown 代码围栏（```json / ```yaml / ``` 等），LLM 很爱裹这个。
  */
 const stripFences = (raw: string): string =>
-    String(raw ?? '')
-        .replace(/<(think|thinking|thought)>[\s\S]*?<\/\1>/gi, '')
-        .replace(/<(?:think|thinking|thought)>[\s\S]*$/gi, '')
+    splitInlineThinking(String(raw ?? '')).content
         .replace(/```[a-zA-Z]*\r?\n?/g, '')
         .replace(/```/g, '')
         .trim();
@@ -25,9 +30,54 @@ const normalizeAction = (a: any): DirectorAction | null => {
     if (!a || typeof a !== 'object') return null;
     const charId = a.charId == null ? '' : String(a.charId).trim();
     const content = (typeof a.content === 'string' ? a.content : String(a.content ?? '')).trim();
+    // 正文为空时整条丢弃，心象不能顶替正文（docs/thinking-response.md）。
     if (!charId || !content) return null;
-    return { charId, content };
+    const psyche = typeof a[GROUP_PSYCHE_FIELD] === 'string' ? a[GROUP_PSYCHE_FIELD].trim() : '';
+    return psyche ? { charId, content, psyche } : { charId, content };
 };
+
+/**
+ * 导演模式流式预览：从「到目前为止收到的全文」里取出顶层 JSON 数组中已经完整的元素。
+ * 每次全量重扫（safeFetchJson 重试会让全文从头累计）；字符串里的括号、转义引号不算结构，
+ * 没凑齐的最后一个元素不吐出。整包收完时结果与 parseDirectorActions 的严格层一致；
+ * 逐对象抢救、按名字恢复只在落库时做，预览宁缺毋滥。
+ */
+export function extractStreamingDirectorActions(fullText: string): DirectorAction[] {
+    const text = stripFences(fullText);
+    const start = text.indexOf('[');
+    if (start < 0) return [];
+    const actions: DirectorAction[] = [];
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let elementStart = -1;
+    for (let i = start; i < text.length; i++) {
+        const ch = text[i];
+        if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') inString = false;
+            continue;
+        }
+        if (ch === '"') {
+            inString = true;
+        } else if (ch === '[' || ch === '{') {
+            depth++;
+            if (depth === 2 && ch === '{') elementStart = i;
+        } else if (ch === ']' || ch === '}') {
+            depth--;
+            if (depth === 1 && ch === '}' && elementStart >= 0) {
+                try {
+                    const action = normalizeAction(JSON.parse(text.slice(elementStart, i + 1)));
+                    if (action) actions.push(action);
+                } catch { /* 坏掉的元素不预览，落库时由抢救层处理 */ }
+                elementStart = -1;
+            }
+            if (depth <= 0) break;
+        }
+    }
+    return actions;
+}
 
 /**
  * 解析导演模式输出的 JSON 动作数组。
@@ -123,6 +173,21 @@ export function stripSkipMarker(raw: string, speakerName = ''): { skipped: boole
         content = content.slice(speakerName.length + 1).trim();
     }
     return { skipped: content === '', content };
+}
+
+/**
+ * 轮询模式一位成员的回复：正文只取 content 通道（思考字段、thought 块、<think> 标签都不进正文），
+ * 心象只在这位成员的心象生效时取（reasoning 字段 + 正文里的思考标签，docs/thinking-response.md）。
+ * psycheOnly：有思考、正文为空且不是明确的 [[SKIP]]，照私聊不拿思考补正文。
+ */
+export function readRoundRobinReply(message: any, memberName: string, psycheActive: boolean): {
+    skipped: boolean; content: string; psyche: string; psycheOnly: boolean;
+} {
+    const raw = readAssistantMessage(message).content;
+    const { skipped, content } = stripSkipMarker(raw, memberName);
+    const psyche = psycheActive ? readAssistantThinking(message) : '';
+    const psycheOnly = skipped && !!psyche && !/\[\[\s*SKIP\s*\]\]/i.test(raw);
+    return { skipped, content, psyche: skipped ? '' : psyche, psycheOnly };
 }
 
 export interface GroupTopicBoxParsed {

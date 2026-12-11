@@ -3762,6 +3762,12 @@ export interface GroupProfile {
     htmlModeEnabled?: boolean;
     /** HTML 模式自定义提示词（追加在内置提示词之后） */
     htmlModeCustomPrompt?: string;
+    /** 群聊心象：开启后，私聊里开着心象的成员在群里也生成心象。缺省 = 关。见 docs/group-chat.md「心象」。 */
+    psycheEnabled?: boolean;
+    /** 群聊译文：开启后，私聊里开着双语的成员在群里也双语输出（语种按成员自己的）。缺省 = 关。见 docs/group-chat.md「译文」。 */
+    translationEnabled?: boolean;
+    /** 群聊语音条：开启后，私聊里开着语音消息的成员在群里也可以发语音。缺省 = 关。见 docs/group-chat.md「语音条」。 */
+    voiceEnabled?: boolean;
 }
 
 export interface GroupTopicBox {

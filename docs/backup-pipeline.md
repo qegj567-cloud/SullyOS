@@ -273,6 +273,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 自定义 App 的「运行中」标记 `sullyos_notice_custom_app_running_v1`（见 `utils/customApps/running.ts` 和 [`custom-apps.md`](./custom-apps.md)）属于设备状态：它记的是这台设备上次有没有正常退出。`sullyos_notice_` 前缀让各用户空间共用、不随迁入独立用户带走，多用户导出由 `privateLocalExcluded` 排除。`customApps/running.test.ts` 钉住。
   - iOS 自动备份的设置和状态 `sullyos_auto_backup_v1`（见 [`auto-backup.md`](./auto-backup.md)）属于设备状态：各用户空间共用，多用户导出由 `privateLocalExcluded` 排除；它记的是这台设备文件夹里的备份，带到别的设备上对不上。`autoBackupState.test.ts` 钉住。
   - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`customApps/modelUsage.test.ts` 钉住。
+  - 主库打开登记 `sullyos_notice_db_known_v1` 和待提示的清空记录 `sullyos_notice_db_loss_v1`（见「主库被清空重建时的提示」）属于设备状态：它们描述的是这台设备上的库存在过没有，带到别的设备会把那边的新库误判成被清空。前缀和排除方式同上，`databaseHealth.test.ts` 钉住。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 
 ### API 密钥
@@ -659,6 +660,7 @@ Chromium 将部分较大的 IndexedDB 值存成外部文件；文件缺失时会
 ### 1. 角色档案三槽错峰安全快照（`utils/characterSafetySnapshots.ts`）
 
 - **独立数据库 `SullyOS_CharacterSafety`**：不修改主库 `AetherOS_Data` 的版本号，故障抢救连接不指定主库版本，避免因抢救而触发 schema 升级事务；本机存储统计将其归入「神经链接（角色资料）」，普通备份导出不重复携带这份本机冗余副本。
+- **防的是单条记录读不出，不防整库销毁**：Chromium 的 LevelDB 后端里，同一网址下所有 IndexedDB 数据库共用一个存储目录，它判定损坏后整个目录一起删掉重建，快照库和主库同时消失。这种情况由下面第 3 节识别并提示。
 - **三槽按分钟轮换（`0 / 1 / 2`）**：首次写入 `0` 号槽并将后续活动槽设为 `1`，之后每满 60 秒轮换一格，优先使用 `durability: strict` 提交。错开覆盖时间以保留较早副本，不能保证闪存落盘或抵御设备、磁盘和整个站点数据受损；不替代外部备份。
 - **启动空闲补齐与读取自愈**：启动读出角色列表后，在空闲时为尚无快照的存量角色补齐基线；`DB.getCharacter` 与 `DB.getAllCharacters` 遇到 `NotReadableError` 时，按单键隔离只读事务逐槽读取完好快照、取保存时间最新的一份写回主库并继续启动。仅当本机尚无任何可读快照时才原样抛出错误，交由 `DatabaseGuard` 暂停主界面。删除角色、删除用户空间、整表覆盖导入或重置全部数据时同步清理对应快照。
 
@@ -669,6 +671,21 @@ Chromium 将部分较大的 IndexedDB 值存成外部文件；文件缺失时会
 - **只读连接**：抢救主库、协同库和共享素材时使用不带版本号的连接，不触发旧主库迁移，不写回占位角色；临时文件写满等导出失败直接报告，不当作损坏记录静默跳过。
 - **逐键降级读取**：正常页沿用 `readStorePage` 游标；某页读取报错时自动切换为 `openKeyCursor`（仅扫描 LevelDB 键索引）配合单键独立只读事务 `get(key)`，并捕获单行内嵌二进制或共享素材读取异常，仅跳过物理损坏的条目，其余数据照常入包。
 - **同编号占位角色壳**：若 `characters` 表某条记录无法读取且无安全快照，`openKeyCursor` 仍能拿到原角色主键。导出器会从动态、攻略本、日记等幸存记录尽力找回角色名字与头像，按原主键写入占位角色档案，使幸存的全部聊天记录与记忆宫殿在导回后仍归属在该角色名下，并在包内附带 `抢救导出报告.txt` 与 `diagnostics/rescue-report.json`。
+
+### 3. 主库被清空重建时的提示（`utils/databaseHealth.ts`、`utils/db.ts`、`components/DatabaseGuard.tsx`）
+
+Chromium 的 IndexedDB（LevelDB 后端）判定存储目录损坏后，会强制关闭连接、删掉整个目录，下次打开时给出一个空库；持久化许可只防配额驱逐，不拦这一步。已知诱因之一是设备存储写满过：写了一半的日志会在之后某次打开时被判成损坏（[crbug 567653193](https://issues.chromium.org/issues/567653193)）。重建出来的库是从版本 0 建的，在 IndexedDB 这一层和全新安装没有区别，所以要靠库以外的记录来对账。
+
+- **本机登记**：本页所在空间的主库成功打开后，把库名记进 localStorage 的 `sullyos_notice_db_known_v1`。localStorage 和 IndexedDB 分开存放，库被清掉时登记还在。之后这个库若又从版本 0 建出来，就判定为被清空重建，写下待提示记录 `sullyos_notice_db_loss_v1`，并在诊断记录里留一条 `data-loss`。
+- **浏览器的报告只作补充**：Chromium 在清库后的第一次打开上带 `dataLoss: "total"`（非标准属性），但整个网址只出现一次，常被别的库或 Service Worker 先拿走。拿到时记为 `data-loss-reported`，拿不到是常态，判定以本机登记为准。
+- **只看本页所在空间的主库**：跨空间打开别的用户的库（导出全部用户、迁入、删除）不参与识别，避免别的空间的库没了却在本空间弹出提示。
+- **应用自己删库不算**：重置、删除用户、导入回滚都走 `DB.deleteDB`，删除成功后撤销该库的登记。
+- **提示页**：有待提示记录时，`DatabaseGuard` 在应用挂载前显示「本机数据已被清空」，说明数据不在本机、去哪里恢复、恢复前不要上传新的云备份（云端只保留最近 5 份，空白存档会挤掉旧的）、用着主动消息 2.0 的先做救援导出再恢复备份或重新连接后端（顺序的原因见 [`amsg2-rescue.md`](./amsg2-rescue.md)）；默认角色在这一页之后才会写入；使用中才发现时同样立刻换成这一页。点「继续」后清掉待提示记录和整份登记并刷新：其余用户空间的库同样没了，不逐个再提示。
+- **识别不到的情况**：localStorage 也一起没了（清除网站数据、未获持久化许可时的配额驱逐），这时与新装无异，会重新出现首次启动确认页。
+- **故障页的抢救导出帮不上这种情况**：库已经被销毁，导出会因打不开任何库而失败。
+- 两个键是设备状态，`sullyos_notice_` 前缀让各用户空间共用，多用户导出由 `privateLocalExcluded` 按 `sullyos_notice_db_` 前缀排除。`databaseHealth.test.ts`、`databaseGuard.test.ts` 钉住。
+- 2026-12-11 在桌面 Chrome 158 上实测：关闭浏览器后把该网址 LevelDB 目录里的日志文件翻转 64 个字节，重新打开时页面不报任何错、控制台无警告，同源 5 个数据库全部被清空重建（安全快照库、协同库一并消失），localStorage 完好，主库以「原版本 0」升级并带 `dataLoss: "total"`，提示页出现、未写入默认角色。应用运行中写坏已被读入内存的数据文件不会当场触发，这条路径只有单元测试覆盖。
+- 没做的：聊天、角色在 IndexedDB 之外没有本机副本（OPFS 和 Cache Storage 与 IndexedDB 分开存放，可以承载这类副本）；网页和安卓端没有自动备份。
 
 ### 导出中的旧空素材
 单用户旧格式导出遇到协同附件 Blob 为空时跳过该二进制文件并写入缺失素材清单，不改原记录；清单与其他缺图记录合并。多用户导出遇到格式损坏的内嵌图片时记录损坏位置、在导出副本中置空，其余记录继续；非图片二进制及内存、磁盘错误仍报错，不静默丢弃。

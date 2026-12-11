@@ -32,7 +32,7 @@
 
 聊天库顶部由导航栏统一消费安全区，外层不重复留白；详情与草稿编辑器使用 visual viewport 高度及上下安全区，输入文字至少 16px，避免 iOS 聚焦缩放。
 
-聊天「＋」→「聊天装扮」统一布局、气泡、背景、声音和进阶 CSS（原白框）。群聊加号同样只有一个「聊天装扮」，打开同一外壳的面板，只有白框和声音两个分类，写到本群、叠加在全局之上：群没有角色那套布局、气泡和背景字段。旧 `chrome-css`、`fine-tune`、`chrome-sound` action 保持兼容。面板支持角色专属 / 全局默认、背景透明度和完整聊天预览。
+聊天「＋」→「聊天装扮」统一布局、气泡、背景、声音和进阶 CSS（原白框）。群聊加号同样只有一个「聊天装扮」，打开同一外壳的面板，有布局、声音、白框三个分类和「看效果」：白框和声音写到本群、叠加在全局之上；布局页用同一个 `ChatLayoutSettings`，改的是全局默认，因为群没有自己的布局字段。气泡、背景、心象按角色存，群里不提供，见 [`group-chat.md`](./group-chat.md#群聊装扮布局与看效果)。旧 `chrome-css`、`fine-tune`、`chrome-sound` action 保持兼容。面板支持角色专属 / 全局默认、背景透明度和完整聊天预览。
 
 私聊停在最新消息后，从消息区底部向上再拉一次可打开角色名片。单指净上移须达到消息区高度的 18%（96–128 CSS px），明显斜划、回拉、选择消息、从历史滚到底的同一次触摸均不触发。
 
@@ -57,7 +57,7 @@
 - 格式为 `sullyos-chat-decoration` version 1，聊天 `parts` 包含 layout、bubbles、background、sound、css、psyche。见面界面／剧情界面使用独立的 date / story 部分，不与聊天部件混装；二者位于提示音后的独立分类，不进入「我的搭配」。未知版本拒绝导入。
 - 使用聊天视觉字段白名单，只导出当前有效的视觉设置，不包含角色人设、API、聊天内容或整机设置。气泡以新 ID 安装，不覆盖已有同 ID 主题。
 - 全局布局继续写 OSTheme；角色整套布局存 `chatAppearance`（运行时只读取白名单），原有 `chatFineTune` 为可视化微调层。关闭角色布局开关会停用布局覆盖并保留数据。
-- `theme.chatDefaultBubbleStyle` 与 `theme.chatBackground` 为全局默认；角色的 `bubbleStyle`、`chatBackground` 优先。角色背景 undefined 表示继承，空字符串表示明确无图片，避免“预设无背景”被接收方旧背景覆盖。
+- `theme.chatDefaultBubbleStyle` 与 `theme.chatBackground` 为全局默认；角色的 `bubbleStyle`、`chatBackground` 优先。群没有背景字段，群聊直接铺 `theme.chatBackground`，有图时不叠底纹，和私聊一样。角色背景 undefined 表示继承，空字符串表示明确无图片，避免“预设无背景”被接收方旧背景覆盖。
 - `chatWhiteboxBackground` 在角色或全局主题内保留白框原配的图片引用、底纹和背景 CSS，供清除单独壁纸时使用。整合备份可带走原图，角色媒体包按角色恢复。分享当前搭配时只导出生效的外观。旧版已经剪掉的壁纸，仅在能匹配原版作品时从收藏恢复。
 - 全套导出会将生效的全局 CSS 与角色 CSS 合成。导入到角色后设置 `chatDecorationCssIsolated`，防止接收方全局 CSS 再次混入；普通已有角色仍维持原叠加关系。还原角色 CSS 后恢复全局继承。
 - CSS 与声音拆分保存。声音 null 在应用时转成 `{src:'none'}`（明确静音），而缺少 sound 是保留原声音。仅替换 CSS 时先保留当前声音；手动编辑 CSS 删除旧 `@sully-sound` 注释时也转存到独立声音字段。
@@ -96,6 +96,8 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 - `below_avatar` 在可见的双方头像下居中显示该条消息的收发时间。`.sully-chat-avatar-timestamp` 与头像同处一个槽位，随每条、分组或组首上方头像布局一起移动。独立模块和系统通知沿用其自身布局，发送进度仍在气泡下方。
 
 三种模式共用时间文字节点 `.sully-chat-timestamp`。
+
+私聊和群聊的消息都由 `MessageItem` 渲染，类名和结构相同。群聊另在消息行上挂成员作用域类（`.sully-group-user-theme`、`.sully-group-member-theme-<序号>`、`.sully-group-default-theme`），组首成员气泡上方有发言人名 `.sully-chat-message-sender`，红包卡是 `.sully-chat-packet`，详见 [`group-chat.md`](./group-chat.md#消息渲染)。私聊和群聊按同一规则把消息并成一组：同一发言人（群聊里再区分是哪位成员）、相邻消息间隔不到 5 分钟。HTML 卡片所在的消息行带 `.sully-chat-message-module`，卡片外层带 `.sully-html-wrap`，按聊天细节微调的模块位置居中或贴气泡列，不带消息头像。「加载历史消息」按钮带 `.sully-chat-history-load`。
 
 云端即时对话那一轮跑过工具时，最后一条气泡下方显示工具记录胶囊 `.sully-chat-tool-trace`（「调用了工具：搜索网页 ×2 · 读取记忆」）。胶囊放在气泡列的正常文档流里，气泡下方的时间是绝对定位、贴着气泡列底边，所以会自动排在胶囊下面，两者不会叠在一起；改样式时不要把胶囊改成绝对定位或负外边距，否则又会压到时间上。胶囊自带浅底深字，任何壁纸上都看得清。布局字段 `chatHideToolTrace` 控制显示与否（默认显示），随角色装扮与整套预设保存；关掉只是不画，消息里的记录照常保留，再打开就回来。白框预览「普通聊天」第二条气泡带一份示例胶囊。
 

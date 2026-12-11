@@ -1,3 +1,4 @@
+import { plainChatText } from '../../utils/chatPlainText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -43,7 +44,8 @@ type VoiceSourceFilter = 'all' | VoiceFavoriteSource;
 interface FavoritesPortalProps {
     inline?: boolean;
     onClose: () => void;
-    onJumpToMessage?: (charId: string, messageId: number) => void;
+    /** groupId 有值时原消息在群聊里。 */
+    onJumpToMessage?: (charId: string, messageId: number, groupId?: string) => void;
 }
 
 const voiceFilters: Array<{ value: VoiceSourceFilter; label: string }> = [
@@ -291,9 +293,9 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     <details className="group min-w-0 flex-1">
                         <summary className="cursor-pointer text-sm text-slate-800">
                             <span className="font-bold">{item.charName}</span>
-                            <span className="ml-2 text-xs text-violet-700">对话 · {item.conversation.length} 条</span>
+                            <span className="ml-2 text-xs text-violet-700">{item.groupId ? '群聊' : '对话'} · {item.conversation.length} 条</span>
                             <time className="block mt-1 text-[10px] text-slate-500">{formatTime(item.sourceTimestamp)}</time>
-                            <p className="mt-2 whitespace-pre-wrap break-words line-clamp-3 group-open:hidden">{item.snapshot?.content}</p>
+                            <p className="mt-2 whitespace-pre-wrap break-words line-clamp-3 group-open:hidden">{plainChatText(item.snapshot?.content)}</p>
                             <span className="block mt-2 text-xs text-violet-600 group-open:hidden">展开查看对话</span>
                             <span className="hidden mt-2 text-xs text-violet-600 group-open:block">收起对话</span>
                         </summary>
@@ -301,10 +303,10 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                             {item.conversation.map(entry => <li key={entry.messageId} className={`rounded-xl p-3 ${entry.role === 'user' ? 'ml-4 bg-violet-50' : 'mr-4 bg-slate-100'}`}>
                                 <div className="text-[10px] text-slate-500">{entry.senderName} · {formatTime(entry.timestamp)}</div>
                                 {entry.type === 'image' ? (entry.content ? <TokenImg value={entry.content} alt="收藏对话中的图片" className="mt-2 max-w-full max-h-80 object-contain rounded-lg" /> : <p className="mt-2 text-xs text-slate-400">图片未包含在这份备份中</p>)
-                                    : <p className="mt-1 text-sm whitespace-pre-wrap break-words">{entry.content || '（无文字内容）'}</p>}
+                                    : <p className="mt-1 text-sm whitespace-pre-wrap break-words">{plainChatText(entry.content) || '（无文字内容）'}</p>}
                             </li>)}
                         </ol>
-                        {sourceAvailable && onJumpToMessage && <button type="button" className="mt-3 text-xs text-violet-600" onClick={() => onJumpToMessage(item.charId, item.messageId)}>跳回原聊天</button>}
+                        {sourceAvailable && onJumpToMessage && <button type="button" className="mt-3 text-xs text-violet-600" onClick={() => onJumpToMessage(item.charId, item.messageId, item.groupId)}>跳回原聊天</button>}
                     </details>
                     <button type="button" onClick={() => void removeContent(item)} className="shrink-0 w-9 h-9 grid place-items-center rounded-full text-slate-400 active:text-rose-500" aria-label="取消收藏"><Trash size={16} /></button>
                 </div>
@@ -315,17 +317,17 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                 <button
                     type="button"
                     disabled={!sourceAvailable || !onJumpToMessage}
-                    onClick={() => sourceAvailable && onJumpToMessage?.(item.charId, item.messageId)}
+                    onClick={() => sourceAvailable && onJumpToMessage?.(item.charId, item.messageId, item.groupId)}
                     className="min-w-0 flex-1 text-left disabled:cursor-default"
                 >
                     <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                        <span className="font-bold text-slate-700">{item.charName}</span>
+                        <span className="font-bold text-slate-700">{item.charName}{item.senderName && ` · ${item.senderName}`}</span>
                         <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">{messageTypeLabel(message?.type)}</span>
                         <time>{formatTime(item.sourceTimestamp)}</time>
                     </div>
                     {message ? (
                         <p className="mt-2 text-[14px] leading-6 text-slate-800 whitespace-pre-wrap break-words line-clamp-4">
-                            {message.content || '（无文字内容）'}
+                            {plainChatText(message.content) || '（无文字内容）'}
                         </p>
                     ) : missing ? (
                         <p className="mt-2 text-[12px] text-rose-500">旧版收藏没有可恢复的内容</p>
@@ -412,7 +414,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                             <div className="truncate text-[11px] font-bold text-slate-700">{item.charName}</div>
                             <div className="mt-0.5 text-[9px] text-slate-400">{formatTime(item.sourceTimestamp)} · {reference?.source === 'gallery' ? '相册引用' : reference?.source === 'chat' ? '聊天引用' : '收藏保留'}</div>
                             {reference?.source === 'chat' && onJumpToMessage && (
-                                <button type="button" onClick={() => onJumpToMessage(reference.charId, reference.messageId)} className="mt-1.5 text-[10px] font-bold text-violet-600">查看原聊天</button>
+                                <button type="button" onClick={() => onJumpToMessage(reference.charId, reference.messageId, reference.groupId)} className="mt-1.5 text-[10px] font-bold text-violet-600">查看原聊天</button>
                             )}
                         </div>
                         <button type="button" onClick={() => void removeContent(item)} className="absolute right-1.5 bottom-1.5 w-8 h-8 grid place-items-center rounded-full bg-white/90 text-slate-400 shadow-sm active:text-rose-500" aria-label="取消收藏">

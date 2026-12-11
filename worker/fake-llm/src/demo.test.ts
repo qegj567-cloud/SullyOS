@@ -70,8 +70,8 @@ describe('群聊', () => {
     const profile = (m: { id: string; name: string }) => `<<< 角色档案 START: ${m.name} (ID: ${m.id}) >>>\n${m.name} 的设定`;
     const history = { text: '（见下方独立消息历史）', attachedImages: [], attachedImagesNote: '' };
 
-    it('成员档案头的写法还在 GroupChat.tsx 里', () => {
-        const src = readFileSync(new URL('../../../apps/GroupChat.tsx', import.meta.url), 'utf8');
+    it('成员档案头的写法还在群聊请求管线里', () => {
+        const src = readFileSync(new URL('../../../utils/groupChat/requestPipeline.ts', import.meta.url), 'utf8');
         expect(src).toContain('<<< 角色档案 START: ${member.name} (ID: ${member.id}) >>>');
     });
 

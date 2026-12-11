@@ -3,9 +3,16 @@ import { getCalendarDayDifference, getLocalDateKey } from './localDate';
 
 export const CHAT_TIME_SEGMENT_GAP_MS = 5 * 60 * 1000;
 
-/** 消息气泡上的收发时间使用绝对时间差，和角色时区无关。 */
-export function startsNewMessageGroup(previous: Pick<Message, 'role' | 'timestamp'> | null, current: Pick<Message, 'role' | 'timestamp'>): boolean {
-    return !previous || previous.role !== current.role || Math.abs(current.timestamp - previous.timestamp) >= CHAT_TIME_SEGMENT_GAP_MS;
+type GroupingMessage = Pick<Message, 'role' | 'timestamp'> & Partial<Pick<Message, 'charId'>>;
+
+/**
+ * 消息气泡上的收发时间使用绝对时间差，和角色时区无关。
+ * compareSender：群聊里多个成员连着发言 role 都是 assistant，要再按 charId 切组。
+ */
+export function startsNewMessageGroup(previous: GroupingMessage | null, current: GroupingMessage, options?: { compareSender?: boolean }): boolean {
+    return !previous || previous.role !== current.role
+        || (!!options?.compareSender && previous.charId !== current.charId)
+        || Math.abs(current.timestamp - previous.timestamp) >= CHAT_TIME_SEGMENT_GAP_MS;
 }
 
 /**

@@ -4,7 +4,9 @@ const LEGACY_KEY = 'sully_db_open_diagnostics_v1';
 const PREFIX = 'sully_db_open_diagnostics_v2_';
 const CHECKPOINT_PREFIX = 'sully_db_open_checkpoint_v2_';
 const LIMIT = 16, SESSION_LIMIT = 8;
-const phases = ['page-start', 'page-hidden', 'page-visible', 'page-hide', 'page-show', 'sw-requested', 'sw-ready', 'sw-error', 'background-ready', 'read-ready', 'read-error', 'open-requested', 'versionless-fallback', 'upgrade-started', 'upgrade-committed', 'upgrade-aborted', 'open-ready', 'open-error', 'open-blocked', 'open-timeout', 'connection-closed', 'version-change'] as const;
+const phases = ['page-start', 'page-hidden', 'page-visible', 'page-hide', 'page-show', 'sw-requested', 'sw-ready', 'sw-error', 'background-ready', 'read-ready', 'read-error', 'open-requested', 'versionless-fallback', 'upgrade-started', 'upgrade-committed', 'upgrade-aborted', 'open-ready', 'open-error', 'open-blocked', 'open-timeout', 'connection-closed', 'version-change',
+  // 登记过的主库又从版本 0 建了一次；-reported 是浏览器自己报告了损坏清库（utils/databaseHealth.ts）。
+  'data-loss', 'data-loss-reported'] as const;
 const categories = ['duplicate-index-id', 'blocked', 'timeout', 'version', 'abort', 'invalid-state', 'other'] as const;
 const checkpointPhases = ['open-ready', 'read-ready', 'upgrade-committed'] as const;
 type Phase = typeof phases[number];

@@ -38,8 +38,24 @@ describe('buildGroupHistoryBlock 时间跳变分隔行', () => {
         const { text } = buildGroupHistoryBlock(msgs, chars, [], '用户');
         expect(text).not.toContain('中间群里没人说话');
         expect(text).toContain('小夏: 早');
-        expect(text).toMatch(/\[(?:刚刚|约 .+前)\] 小夏: 早/);
+        expect(text).toMatch(/\[\d{2}-\d{2} \d{2}:\d{2}\] 小夏: 早/);
         expect(text).toContain('用户: 早呀');
+    });
+
+    it('时间戳按给定时区标绝对时间，不标「约 N 分钟前」', () => {
+        const msgs: Message[] = [msg(1, 'assistant', '早', base, 'c1')];
+        const { text } = buildGroupHistoryBlock(msgs, chars, [], '用户', 3, { timeZone: 'America/New_York' });
+        // base = UTC 12:00 = 纽约夏令时 08:00
+        expect(text).toBe('[07-01 08:00] 小夏: 早');
+    });
+
+    it('成员都关了时间感知：不标时间，也不插分隔行', () => {
+        const msgs: Message[] = [
+            msg(1, 'assistant', '在吗', base, 'c1'),
+            msg(2, 'user', '我回来了', base + 3 * 24 * 60 * 60 * 1000),
+        ];
+        const { text } = buildGroupHistoryBlock(msgs, chars, [], '用户', 3, { hideTimestamps: true });
+        expect(text).toBe('小夏: 在吗\n用户: 我回来了');
     });
 
     it('阈值常量为 3 小时', () => {

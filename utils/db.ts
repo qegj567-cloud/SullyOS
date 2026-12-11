@@ -18,7 +18,7 @@ import { getLocalDateKey, isRecordableLifeDate } from './localDate';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
-import { reportDatabaseFailure } from './databaseHealth';
+import { forgetDatabase, noteDatabaseCreated, noteDatabaseOpened, reportDatabaseFailure } from './databaseHealth';
 import { trackEvent } from './analytics';
 import {
     deleteCharacterSafetySnapshots,
@@ -284,7 +284,8 @@ const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
 
-function makeSpaceOpener(DB_NAME: string) {
+/** watchLoss：只有本页所在空间的主库参与「被清空重建」的识别，跨空间打开别人的库不算。 */
+function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
  let dbPromise: Promise<IDBDatabase> | null = null;
  const open = (): Promise<IDBDatabase> => {
   if (dbPromise) return dbPromise;
@@ -411,6 +412,13 @@ function makeSpaceOpener(DB_NAME: string) {
       const db = (event.target as IDBOpenDBRequest).result;
       const upgradeVersions = { ...openVersions, fromVersion: event.oldVersion, actualVersion: db.version };
       recordDatabaseOpen('upgrade-started', upgradeVersions);
+      // 主库从零建出来时，对一下它以前是否存在过（docs/backup-pipeline.md「主库被清空重建时的提示」）。
+      // dataLoss 是 Chromium 的非标准属性，整个网址只在清库后的第一次打开上出现一次，
+      // 常被别的库先拿走，所以以本机登记为准、它只作补充。
+      if (watchLoss && event.oldVersion === 0) {
+          const source = noteDatabaseCreated(DB_NAME, (event as IDBVersionChangeEvent & { dataLoss?: string }).dataLoss === 'total');
+          if (source) recordDatabaseOpen(source === 'reported' ? 'data-loss-reported' : 'data-loss', upgradeVersions);
+      }
       const upgradeTransaction = request.transaction!;
       upgradeTransaction.addEventListener('complete', () => recordDatabaseOpen('upgrade-committed', upgradeVersions));
       upgradeTransaction.addEventListener('abort', () => recordDatabaseOpen('upgrade-aborted', upgradeVersions, upgradeTransaction.error));
@@ -712,7 +720,7 @@ function makeSpaceOpener(DB_NAME: string) {
 
   dbPromise = promise;
   // Notify the app guard even when a background caller catches the rejection.
-  void promise.catch(reportDatabaseFailure);
+  void promise.then(() => { if (watchLoss) noteDatabaseOpened(DB_NAME); }, reportDatabaseFailure);
   return promise;
 };
 
@@ -721,7 +729,7 @@ function makeSpaceOpener(DB_NAME: string) {
 const spaceOpeners = new Map<string, ReturnType<typeof makeSpaceOpener>>();
 export function openSpaceDB(id: string): Promise<IDBDatabase> {
  let opener = spaceOpeners.get(id);
- if (!opener) { opener = makeSpaceOpener(spaceDatabaseName('AetherOS_Data', id)); spaceOpeners.set(id, opener); }
+ if (!opener) { opener = makeSpaceOpener(spaceDatabaseName('AetherOS_Data', id), id === SESSION_SPACE_ID); spaceOpeners.set(id, opener); }
  return opener.open();
 }
 export const openDB = () => { assertUserSpaceAvailable(SESSION_SPACE_ID); return openSpaceDB(SESSION_SPACE_ID); };
@@ -836,8 +844,10 @@ export const DB = {
       await clearEmojiOriginals(spaceId);
       await deleteSpaceSafetySnapshots(spaceId);
       return new Promise((resolve, reject) => {
-          const req = indexedDB.deleteDatabase(spaceDatabaseName('AetherOS_Data', spaceId));
-          req.onsuccess = () => resolve();
+          const name = spaceDatabaseName('AetherOS_Data', spaceId);
+          const req = indexedDB.deleteDatabase(name);
+          // 应用自己删的库，之后从零重建不算数据丢失。
+          req.onsuccess = () => { forgetDatabase(name); resolve(); };
           req.onerror = () => reject(req.error);
           req.onblocked = () => reject(new Error('请关闭其他 SullyOS 标签页后重试重置'));
       });

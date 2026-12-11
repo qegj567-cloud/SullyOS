@@ -8,7 +8,8 @@ import { shareOrDownloadFile } from '../../utils/shareExport';
 import { trackEvent } from '../../utils/analytics';
 import type { Message } from '../../types';
 
-export default function ChatRecordManager({ owner, name, onClose, onImported }: { owner: RecordOwner; name: string; onClose: () => void; onImported: () => void }) {
+/** senderNameOf：群聊里每条消息的发言成员名；私聊不传，角色消息统一显示会话名。 */
+export default function ChatRecordManager({ owner, name, senderNameOf, onClose, onImported }: { owner: RecordOwner; name: string; senderNameOf?: (m: Message) => string; onClose: () => void; onImported: () => void }) {
     const [view, setView] = useState(false), [rows, setRows] = useState<Message[]>([]);
     const [bounds, setBounds] = useState<Array<number | undefined>>([undefined]);
     const [page, setPage] = useState(0), [more, setMore] = useState(false), [total, setTotal] = useState<number | null>(null);
@@ -54,7 +55,7 @@ export default function ChatRecordManager({ owner, name, onClose, onImported }: 
             </div> : <>
                 <div className="flex items-center gap-3 text-sm"><button disabled={loading || page === 0} onClick={() => setPage(p => p - 1)}>上一页</button><span>第 {page + 1} 页 · 每页 50 条</span><button disabled={loading || !more} onClick={() => { setBounds(b => [...b.slice(0, page + 1), rows[0].id]); setPage(p => p + 1); }}>下一页</button><button onClick={() => setView(false)}>返回管理</button></div>
                 <div className="max-h-[55vh] overflow-y-auto space-y-3" key={page}>
-                    {loading ? <p>正在读取…</p> : !rows.length ? <p>暂无记录</p> : rows.map(m => <article key={m.id} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{m.role === 'user' ? '我' : m.role === 'assistant' ? name : '系统'} · {new Date(m.timestamp).toLocaleString()}</p><p className="whitespace-pre-wrap break-words text-sm mt-2">{m.content.slice(0, 2000)}</p>{m.content.length > 2000 && <details><summary>展开余下正文</summary><p className="whitespace-pre-wrap break-words text-sm">{m.content.slice(2000)}</p></details>}</article>)}
+                    {loading ? <p>正在读取…</p> : !rows.length ? <p>暂无记录</p> : rows.map(m => <article key={m.id} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{m.role === 'user' ? '我' : m.role === 'assistant' ? (senderNameOf?.(m) || name) : '系统'} · {new Date(m.timestamp).toLocaleString()}</p><p className="whitespace-pre-wrap break-words text-sm mt-2">{m.content.slice(0, 2000)}</p>{m.content.length > 2000 && <details><summary>展开余下正文</summary><p className="whitespace-pre-wrap break-words text-sm">{m.content.slice(2000)}</p></details>}</article>)}
                 </div>
             </>}
         </div>
