@@ -3,6 +3,12 @@ import { parse } from 'postcss';
 import { resolveChatInputCss } from './chatInputCssCompatibility';
 
 describe('legacy chat input CSS rendering', () => {
+    it('uses the original stylesheet with no microphone in the input row', () => {
+        const source = '.sully-chat-input-wrap{display:block}.sully-chat-inputbar textarea+button{position:absolute}';
+        expect(resolveChatInputCss(source, false)).toBe(source);
+        expect(resolveChatInputCss(source, true)).not.toBe(source);
+    });
+
     it('repairs block layout only when a microphone is present', () => {
         const source = '.sully-chat-input-wrap{display:block!important;color:red}';
         const result = resolveChatInputCss(source);

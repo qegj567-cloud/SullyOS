@@ -10,8 +10,8 @@ const placementOrVisibility = /^(?:display|visibility|opacity|position|inset(?:-
  * Legacy input rules predate the microphone. Explicit voice styling wins;
  * broad old rules keep targeting the pre-existing controls and decorations.
  */
-export function resolveChatInputCss(css: string): string {
-    if (!inputScope.test(css)) return css;
+export function resolveChatInputCss(css: string, hasInlineVoice = true): string {
+    if (!hasInlineVoice || !inputScope.test(css)) return css;
     try {
         const root = parse(css);
         const rules: Rule[] = [];

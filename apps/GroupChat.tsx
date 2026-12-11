@@ -53,7 +53,7 @@ import ChatInputArea from '../components/chat/ChatInputArea';
 import AlbumPhotoPicker from '../components/chat/AlbumPhotoPicker';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
-import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { loadChatInputPreferences, saveGroupChatInputPreferences } from '../utils/chatInputPreferences';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
@@ -932,8 +932,7 @@ const GroupChat: React.FC = () => {
         };
         // 走 context 的 updateGroup：同步内存 groups + DB，避免退出后读回旧值
         await updateGroup(activeGroup.id, updates);
-        saveChatInputPreferences(settingsInputPreferences);
-        setInputPreferences(settingsInputPreferences);
+        setInputPreferences(saveGroupChatInputPreferences(settingsInputPreferences));
         setActiveGroup({ ...activeGroup, ...updates });
         setModalType('none');
         addToast('群信息已更新', 'success');
