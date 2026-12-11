@@ -82,3 +82,19 @@ it('previews quotes for both explicit reply hooks and legacy selectors', () => {
     }
     expect(decorationPreviewScenes(pack({css:'.sully-bubble-ai{color:red}'})).map(item=>item.id)).not.toContain('reply');
 });
+
+it('keeps legacy quote rules anchored on message containers when layout is withdrawn', () => {
+    const css = [
+        '.sully-chat-message-avatar{display:none!important}',
+        '.sully-chat-message-ai .border-l-2{background:pink!important;color:purple!important}',
+        '.sully-chat-message-user div[class*="border-l"]{border-color:gold!important}',
+        '.sully-chat-message-content .bg-black\\/5{border-radius:10px!important}',
+        '.sully-chat-timestamp{display:none!important}',
+    ].join('\n');
+    const withoutLayout = withdrawWhiteboxParts(css, ['layout']);
+    expect(withoutLayout).toContain('.sully-chat-message-ai .border-l-2');
+    expect(withoutLayout).toContain('.sully-chat-message-user div[class*="border-l"]');
+    expect(withoutLayout).toContain('.sully-chat-message-content .bg-black\\/5');
+    expect(withoutLayout).not.toContain('.sully-chat-message-avatar');
+    expect(withoutLayout).not.toContain('.sully-chat-timestamp');
+});

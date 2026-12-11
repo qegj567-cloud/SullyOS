@@ -38,6 +38,7 @@ export async function readDecorationOrigin(key:string):Promise<DecorationOrigin>
 }
 export const originLabel=(origin:DecorationOrigin)=>origin.kind==='self'?'自制':origin.kind==='remix'?'二改':origin.kind==='imported'?(origin.share?'码导入':'文件导入'):origin.kind==='builtin'?'内置':'旧版预设';
 export function canEditDecoration(origin:DecorationOrigin){return origin.allowRemix!==false;}
+export function canUpdateDecorationOriginal(origin:DecorationOrigin){return ['self','remix','legacy'].includes(origin.kind)&&canEditDecoration(origin);}
 export function combineDecorationOrigins(origins:DecorationOrigin[]):DecorationOrigin{
  const imported=origins.filter(item=>(item.kind==='imported'||item.kind==='remix'));
  if(!imported.length)return {kind:origins.some(item=>item.kind==='legacy')?'legacy':'self'};
@@ -73,7 +74,7 @@ export const saveLibraryDecorationWithList=(preset:DecorationPreset,origin:Decor
  const list=await readLibrary();let index=-1;
  if(replaceKey){
   const original=await readDecorationOrigin(replaceKey);
-  if(!['self','remix'].includes(original.kind)||!canEditDecoration(original))throw Error('仅自制或允许二改的副本可以更新原件，请另存副本');
+  if(!canUpdateDecorationOriginal(original))throw Error('仅自制、旧版或允许二改的副本可以更新原件，请另存副本');
   index=list.findIndex(item=>item._libraryId===replaceKey);
   if(index<0)throw Error('原预设已不存在，请另存为新预设');
  }

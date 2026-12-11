@@ -3862,7 +3862,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // Empty spaces are valid. Keep every hook above the empty return so adding or
     // deleting the last character does not change React's hook order.
     const mergedFineTune = useMemo(() => mergeChatFineTune(osTheme, homePhone?undefined:char?.chatFineTune), [osTheme, char?.chatFineTune,!!homePhone]);
-    const chatFineTuneCss = useMemo(() => buildChatFineTuneCss(mergedFineTune), [mergedFineTune]);
+    const chatFineTuneCss = useMemo(() => buildChatFineTuneCss({ ...mergedFineTune, chatShowTimestamp: osTheme.chatShowTimestamp }), [mergedFineTune, osTheme.chatShowTimestamp]);
     // 顶栏颜色的全部来源变了才换新令牌，ChatHeader 借它重新实测状态栏字色
     const headerToneProbeKey = useMemo(() => ({}), [osTheme, char?.chromeCustomCss, activeTheme.customCss, chatFineTuneCss, resolvedChatBackground]);
     const selectedAvatarFrameCss=useMemo(()=>avatarFrameLayer([osTheme.chatChromeCustomCss,char?.chromeCustomCss].filter(Boolean).join('\n')),[osTheme.chatChromeCustomCss,char?.chromeCustomCss]);

@@ -118,3 +118,45 @@ it('releases the outgoing whitebox wallpaper while preserving a separate photo a
  const standalone=(await decorationPatches(b,['css'],'character',withPhoto,theme,'trial')).character;
  expect({...withPhoto,...standalone}).toMatchObject({chatBackground:withPhoto.chatBackground,chatWhiteboxBackground:null});
 });
+
+it('keeps whitebox hidden avatars and legacy reply quotes when tweaking timestamp or font size in layout',()=>{
+ const whiteboxCss=[
+  '.sully-chat-message-avatar{display:none!important}',
+  '.sully-chat-timestamp{display:none!important;color:#a78bfa}',
+  '.sully-chat-message-ai .border-l-2{background:pink!important}',
+  '.sully-bubble-ai .border-l-2{border-color:gold!important}',
+ ].join('\n');
+ const charWithWhitebox={...role,chromeCustomCss:whiteboxCss,chatDecorationCssIsolated:true} as CharacterProfile;
+ const afterTimestamp=decorationSelection(charWithWhitebox,{chatAppearance:{chatShowTimestamp:'always',chatTimestampLayoutManual:true},chatFineTune:{enabled:true,chatTimestampLayoutManual:true}},'character');
+ expect(afterTimestamp.chromeCustomCss).toBeUndefined();
+ expect(afterTimestamp.chatIndependentParts).toBeUndefined();
+ const afterFontSize=decorationSelection(charWithWhitebox,{chatAppearance:{chatBubbleFontSize:16},chatFineTune:{enabled:true,chatBubbleFontSize:16}},'character');
+ expect(afterFontSize.chromeCustomCss).toBeUndefined();
+ expect(afterFontSize.chatIndependentParts).toBeUndefined();
+ const afterGlobalToggle=decorationSelection({chatChromeCustomCss:whiteboxCss},{chatShowTimestamp:'always',chatTimestampLayoutManual:true,chatBubbleFontSize:16},'global');
+ expect(afterGlobalToggle.chatChromeCustomCss).toBeUndefined();
+ // Also heals characters that already had stale 'layout' recorded in chatIndependentParts from older builds.
+ const staleRole={...role,chatIndependentParts:['layout']} as CharacterProfile;
+ const inherited=resolveDecorationTheme({chatChromeCustomCss:whiteboxCss} as OSTheme,staleRole);
+ expect(inherited.chatChromeCustomCss).toBe(whiteboxCss);
+});
+
+it('preserves user font-size and line-height when switching to a CSS-only whitebox, while clearing old outfit 13px leaks',async()=>{
+ const globalWithFont={...theme,chatBubbleFontSize:16,chatBubbleLineHeight:1.5} as OSTheme;
+ const outfitA=pack({css:skin,layout:{chatAvatarMode:'every_message',chatBubbleStyle:'wechat',chatHeaderStyle:'telegram',chatInputStyle:'wechat',chatChromeStyle:'flat',chatShowTimestamp:'never',chatBubbleFontSize:13,chatBubbleLineHeight:1.35}});
+ const appliedA=await decorationPatches(outfitA,['css','layout'],'character',role,globalWithFont,'trial');
+ const wearingA={...role,...appliedA.character};
+ const whiteboxB=pack({css:'.sully-chat-header{color:green}'});
+ // Without per-character font override, switching away from outfitA clears outfitA's 13px and inherits global 16px.
+ const switchedGlobal=(await decorationPatches(whiteboxB,['css'],'character',wearingA,globalWithFont,'trial')).character;
+ expect(resolveDecorationTheme(globalWithFont,{...wearingA,...switchedGlobal})).toMatchObject({chatBubbleFontSize:16,chatBubbleLineHeight:1.5,chatShowTimestamp:'always',chatBubbleStyle:'modern'});
+ // With explicit per-character font override, switching to CSS-only whitebox preserves it.
+ const wearingCustomFont={...wearingA,chatFineTune:{enabled:true,chatBubbleFontSize:16,chatBubbleLineHeight:1.7,chatAvatarPlacement:'above_group' as const}};
+ const switchedChar=(await decorationPatches(whiteboxB,['css'],'character',wearingCustomFont,theme,'trial')).character;
+ expect(switchedChar.chatFineTune).toEqual({enabled:true,chatBubbleFontSize:16,chatBubbleLineHeight:1.7});
+ expect(resolveDecorationTheme(theme,{...wearingCustomFont,...switchedChar})).toMatchObject({chatBubbleFontSize:16,chatBubbleLineHeight:1.7,chatAvatarPlacement:'beside'});
+ // Global scope switch also preserves global font size.
+ const globalA={...globalWithFont,...(await decorationPatches(outfitA,['css','layout'],'global',role,globalWithFont,'trial')).theme,chatBubbleFontSize:16,chatBubbleLineHeight:1.5};
+ const globalB=(await decorationPatches(whiteboxB,['css'],'global',role,globalA,'trial')).theme;
+ expect({...globalA,...globalB}).toMatchObject({chatBubbleFontSize:16,chatBubbleLineHeight:1.5,chatShowTimestamp:'always'});
+});
