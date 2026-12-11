@@ -40,7 +40,7 @@ const palette = Object.fromEntries(Object.entries(LIVE2D_TOUCH_ZONE_COLORS).map(
   [zone, [parseInt(color.slice(1,3),16), parseInt(color.slice(3,5),16), parseInt(color.slice(5,7),16)]])) as Record<AvatarTouchZone, number[]>;
 
 /** Bounded, editor-only mask. Sample on screen so zooming also increases calibration detail. */
-export function paintLive2DTouchOverlay(canvas: HTMLCanvasElement, mask: HTMLCanvasElement, model: ProjectedModel, frame: Live2DTouchFrame, regions: AvatarTouchRegion[], includeAuto: boolean) {
+export function paintLive2DTouchOverlay(canvas: HTMLCanvasElement, mask: HTMLCanvasElement, model: ProjectedModel, frame: Live2DTouchFrame, regions: AvatarTouchRegion[], includeAuto: boolean, previewIds?: ReadonlySet<string> | null) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   const ctx = canvas.getContext('2d'), scratch = mask.getContext('2d');
@@ -59,7 +59,10 @@ export function paintLive2DTouchOverlay(canvas: HTMLCanvasElement, mask: HTMLCan
     for (let x = 0; x < mw; x++) {
       const mx = o.x + (x + .5) * ax + (y + .5) * bx, my = o.y + (x + .5) * ay + (y + .5) * by;
       const hit = regions.length ? pickLive2DTouch(frame, regions, { x: mx, y: my }) : sampleLive2DTouch(frame, mx, my);
-      if (!hit || (!includeAuto && hit.source !== 'live2d-custom-region')) { last = undefined; continue; }
+      if (!hit || (!includeAuto && hit.source !== 'live2d-custom-region') || (previewIds?.size && (!hit.elementId || !previewIds.has(hit.elementId)))) {
+        last = undefined;
+        continue;
+      }
       const rgb = palette[hit.zone], i = (y * mw + x) * 4;
       img.data[i] = rgb[0]; img.data[i + 1] = rgb[1]; img.data[i + 2] = rgb[2]; img.data[i + 3] = 108;
       run = hit.zone === last ? run + 1 : 1;

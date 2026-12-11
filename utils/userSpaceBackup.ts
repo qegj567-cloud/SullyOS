@@ -99,7 +99,7 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 function modelMediaConfig(model: any) {
     if (model?.format !== 'live2d') return model;
-    const { touchRegions, touchBindings, ...media } = model;
+    const { touchRegions, touchBindings, touchGroups, ...media } = model;
     return media;
 }
 
@@ -111,6 +111,7 @@ function restoreMatchingModelMedia(model: any, saved: any) {
     return { ...saved,
         ...(model.touchRegions !== undefined ? { touchRegions: model.touchRegions } : {}),
         ...(model.touchBindings !== undefined ? { touchBindings: model.touchBindings } : {}),
+        ...(model.touchGroups !== undefined ? { touchGroups: model.touchGroups } : {}),
     };
 }
 

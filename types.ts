@@ -3020,6 +3020,13 @@ export interface Live2DTouchBinding {
   source?: 'ai' | 'manual';
 }
 
+/** 当前模型的一组真实元素。尚未指定触摸部位的分组也会保存。 */
+export interface Live2DTouchGroup {
+  label: string;
+  elementIds: string[];
+  part?: CompanionTouchPart;
+}
+
 export interface AvatarTouchRegion {
   id: string;
   zone: CompanionTouchZone;
@@ -3256,6 +3263,8 @@ export interface CharacterProfile {
       touchRegions?: AvatarTouchRegion[];
       /** 当前模型的真实元素与触摸部位的对应关系。旧模型可以只保留圈选区域。 */
       touchBindings?: Live2DTouchBinding[];
+      /** 随当前模型校准保存的部件分组。 */
+      touchGroups?: Live2DTouchGroup[];
       /** model3.json Groups 中声明的口型参数；没有声明时使用标准参数。 */
       lipSyncParameterIds: string[];
       /** 每个模型自己的动作/表情权限。AI 只能调用 permission=ai 的项目。 */

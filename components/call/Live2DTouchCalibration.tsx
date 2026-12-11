@@ -1,43 +1,52 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDashed, CursorClick, Robot } from '@phosphor-icons/react';
-import type { APIConfig, AvatarTouchRegion, Live2DTouchBinding, Live2DTouchElement } from '../../types';
+import { CircleDashed, CursorClick } from '@phosphor-icons/react';
+import { Live2DCalibrationParts } from './Live2DCalibrationParts';
+import type { APIConfig, AvatarTouchRegion, Live2DTouchBinding, Live2DTouchElement, Live2DTouchGroup } from '../../types';
 import {
   AVATAR_TOUCH_PARTS, AVATAR_TOUCH_ZONES, avatarTouchPartLabel, avatarTouchTargetLabel,
   partForTouchZone, zoneForTouchPart, type AvatarTouchHit, type AvatarTouchPart,
 } from '../../utils/avatarTouch';
 import { trackEvent } from '../../utils/analytics';
 import type { Live2DAvatarConfig } from '../../utils/live2dModelStore';
-import { classifyLive2DTouchElements } from '../../utils/live2dTouchClassifier';
+import { groupLive2DTouchElements } from '../../utils/live2dTouchClassifier';
 import { LIVE2D_TOUCH_ZONE_COLORS, LIVE2D_TOUCH_ZONE_LABELS } from '../../utils/live2dTouchGeometry';
 import './live2dTouchCalibration.css';
 
 const noBindings: Live2DTouchBinding[] = [];
 const noRegions: AvatarTouchRegion[] = [];
+const noGroups: Live2DTouchGroup[] = [];
 type Probe = AvatarTouchHit & { elementId?: string };
 
 export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterId: string, characterName: string, apiConfig: APIConfig) {
   const [elements, setElements] = useState<Live2DTouchElement[]>([]);
   const [bindings, setBindings] = useState<Live2DTouchBinding[] | null>(null);
+  const [draftGroups, setDraftGroups] = useState<Live2DTouchGroup[] | null>(null);
   const [regions, setRegions] = useState<AvatarTouchRegion[] | null>(null);
   const [mode, setMode] = useState<'pick' | 'draw'>('pick');
   const [drawPart, setDrawPart] = useState<AvatarTouchPart>('hair');
   const [colorsVisible, setColorsVisible] = useState(true);
+  const [previewIds, setPreviewIds] = useState<ReadonlySet<string> | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [probe, setProbe] = useState<Probe | null | undefined>();
   const [report, setReport] = useState('');
   const [busy, setBusy] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
+  const manuallyEdited = useRef(new Set<string>());
   const originalBindings = config.touchBindings ?? noBindings;
   const originalRegions = config.touchRegions ?? noRegions;
+  const originalGroups = Array.isArray(config.touchGroups) ? config.touchGroups : undefined;
   const effectiveBindings = bindings ?? originalBindings;
   const effectiveRegions = regions ?? originalRegions;
+  const effectiveGroups = draftGroups ?? originalGroups ?? noGroups;
   const configPatch = useMemo<Partial<Live2DAvatarConfig>>(() => ({
     ...(bindings !== null && JSON.stringify(bindings) !== JSON.stringify(originalBindings) ? { touchBindings: bindings } : {}),
     ...(regions !== null && JSON.stringify(regions) !== JSON.stringify(originalRegions) ? { touchRegions: regions } : {}),
-  }), [bindings, regions, originalBindings, originalRegions]);
+    ...(draftGroups !== null && JSON.stringify(draftGroups) !== JSON.stringify(originalGroups) ? { touchGroups: draftGroups } : {}),
+  }), [bindings, regions, originalBindings, originalRegions, draftGroups, originalGroups]);
 
   useEffect(() => {
     setBindings(null); setRegions(null); setElements([]); setSelectedId(''); setProbe(undefined);
+    setDraftGroups(null); setPreviewIds(null); manuallyEdited.current.clear();
     setReport(''); setBusy(false); setMode('pick');
     return () => { activeRequest.current?.abort(); activeRequest.current = null; };
   }, [characterId, config.assetId]);
@@ -51,34 +60,61 @@ export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterI
     setRegions(next.map((region, index) => index === next.length - 1 ? { ...region, part: drawPart } : region));
   }, [drawPart]);
   const byId = useMemo(() => new Map(effectiveBindings.map(binding => [binding.elementId, binding])), [effectiveBindings]);
-  const remaining = useMemo(() => elements.filter(element => !byId.has(element.id)), [elements, byId]);
+  const groupCandidates = useMemo(() => {
+    const meshes = elements.filter(element => element.kind === 'drawable');
+    return meshes.length ? meshes : elements;
+  }, [elements]);
+  const groups = useMemo(() => {
+    const available = new Set(groupCandidates.map(element => element.id));
+    return effectiveGroups.flatMap(group => {
+      if (typeof group?.label !== 'string' || !group.label.trim() || !Array.isArray(group.elementIds)) return [];
+      const elementIds = group.elementIds.filter(id => available.delete(id));
+      return elementIds.length ? [{ ...group, elementIds }] : [];
+    });
+  }, [effectiveGroups, groupCandidates]);
 
-  const setPart = (part: AvatarTouchPart | '') => {
-    if (!selectedId) return;
+  const setParts = (ids: readonly string[], part: AvatarTouchPart | '') => {
+    const selected = new Set(ids);
+    if (!selected.size) return;
+    for (const id of selected) manuallyEdited.current.add(id);
     setBindings(current => {
-      const others = (current ?? originalBindings).filter(item => item.elementId !== selectedId);
-      return part ? [...others, { elementId: selectedId, zone: zoneForTouchPart(part), part, source: 'manual' }] : others;
+      const others = (current ?? originalBindings).filter(item => !selected.has(item.elementId));
+      if (part) for (const elementId of selected) others.push({ elementId, zone: zoneForTouchPart(part), part, source: 'manual' });
+      return others;
     });
     setProbe(undefined);
   };
+  const setPart = (part: AvatarTouchPart | '') => { if (selectedId) setParts([selectedId], part); };
   const classify = async () => {
-    if (!remaining.length || activeRequest.current) return;
+    if (!groupCandidates.length || activeRequest.current) return;
     const controller = new AbortController();
     activeRequest.current = controller;
     setBusy(true); setReport('');
     try {
-      const result = await classifyLive2DTouchElements(remaining, apiConfig, { id: characterId, name: characterName }, controller.signal);
+      const result = await groupLive2DTouchElements(elements, apiConfig, { id: characterId, name: characterName }, controller.signal);
       if (controller.signal.aborted) return;
       if (result.length) {
+        setDraftGroups(result);
         setBindings(current => {
           const previous = current ?? originalBindings;
-          const assigned = new Set(previous.map(item => item.elementId));
-          return [...previous, ...result.filter(item => !assigned.has(item.elementId))];
+          const next = new Map(previous.map(binding => [binding.elementId, binding]));
+          for (const { elementIds, part } of result) {
+            for (const elementId of elementIds) {
+              const existing = next.get(elementId);
+              if (manuallyEdited.current.has(elementId) || (existing && existing.source !== 'ai')) continue;
+              if (part) next.set(elementId, { elementId, part, zone: zoneForTouchPart(part), source: 'ai' });
+              else next.delete(elementId);
+            }
+          }
+          return [...next.values()];
         });
-        setReport('识别完成。点模型上的颜色可以核对或改部位。');
+        const count = result.reduce((sum, group) => sum + group.elementIds.length, 0);
+        const pending = groupCandidates.length - count;
+        setReport(`已归纳 ${result.length} 组，共 ${count} 件。${pending ? `另有 ${pending} 件待分组。` : ''}`);
         trackEvent('AI 识别 Live2D 触摸部位', { 结果: '已识别' });
       } else {
-        setReport('剩余名称看不出部位，可以点模型手动指定。');
+        if (!effectiveGroups.length) setDraftGroups([]);
+        setReport(effectiveGroups.length ? '这次没识别出分组，已保留原来的分组。' : '这些名称看不出部位，可以在「待分组」里勾选后一起改。');
         trackEvent('AI 识别 Live2D 触摸部位', { 结果: '无匹配' });
       }
     } catch (error) {
@@ -94,6 +130,7 @@ export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterI
     touchBindings: effectiveBindings,
     touchRegions: effectiveRegions,
     showTouchOverlay: colorsVisible || mode === 'draw',
+    touchPreviewIds: mode === 'pick' ? previewIds : null,
     onTouchProbe,
     touchRegionEditingZone: mode === 'draw' ? zoneForTouchPart(drawPart) : undefined,
     onTouchRegionsChange,
@@ -101,7 +138,8 @@ export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterI
   return {
     canvasProps, configPatch, dirty: Object.keys(configPatch).length > 0,
     markSaved: () => trackEvent('保存 Live2D 触摸校准'),
-    elements, byId, remaining, probe, selectedId, selectElement, setPart,
+    elements, byId, probe, selectedId, selectElement, setPart,
+    groupCandidates, groups, setParts, setPreviewIds, classified: draftGroups !== null || originalGroups !== undefined,
     mode, setMode, drawPart, setDrawPart, colorsVisible, setColorsVisible, busy, classify, report,
     regions: effectiveRegions, removeRegion: (id: string) => setRegions(effectiveRegions.filter(region => region.id !== id)),
   };
@@ -111,8 +149,6 @@ type Calibration = ReturnType<typeof useLive2DTouchCalibration>;
 const partOptions = AVATAR_TOUCH_PARTS.map(part => <option key={part} value={part}>{part === 'other' ? '其他（角色身边）' : avatarTouchPartLabel(part)}</option>);
 
 export function Live2DTouchCalibrationPanel({ calibration: c }: { calibration: Calibration }) {
-  const selected = c.elements.find(item => item.id === c.selectedId);
-  const binding = c.byId.get(c.selectedId);
   const [confirmRemove, setConfirmRemove] = useState('');
   useEffect(() => { trackEvent('打开 Live2D 触摸校准'); }, []);
   const probeLabel = c.probe?.zone === 'other' ? '其他（角色身边）' : c.probe ? avatarTouchTargetLabel(c.probe) : '';
@@ -134,20 +170,8 @@ export function Live2DTouchCalibrationPanel({ calibration: c }: { calibration: C
       <div className="live2d-calibration__legend" aria-label="色块对应部位">
         {AVATAR_TOUCH_ZONES.map(zone => <span key={zone}><i aria-hidden="true" style={{ background: LIVE2D_TOUCH_ZONE_COLORS[zone] }} />{LIVE2D_TOUCH_ZONE_LABELS[zone]}</span>)}
       </div>
-      {c.mode === 'pick' ? <>
-        <p role="status">{c.probe === null ? '这里没有点到模型。' : c.probe ? `试点结果 · ${probeLabel}${c.probe.source === 'live2d-custom-region' ? '（手画区域优先）' : ''}` : '点一下模型，查看这里会被认成哪里。'}</p>
-        <label className="live2d-calibration__field">模型部件
-          <select aria-label="模型部件" value={selected?.id ?? ''} onChange={e => c.selectElement(e.target.value)}>
-            <option value="">{c.elements.length ? '点模型或从名称中选择' : '暂无可选部件，可手动画圈'}</option>
-            {c.elements.map(item => <option key={item.id} value={item.id}>{item.name || item.id}{item.parentName && item.parentName !== item.name ? ` · ${item.parentName}` : ''}</option>)}
-          </select>
-        </label>
-        {selected && <label className="live2d-calibration__field">这个部件算作
-          <select aria-label="这个部件算作" value={binding ? binding.part || partForTouchZone(binding.zone) : ''} onChange={e => c.setPart(e.target.value as AvatarTouchPart | '')}>
-            <option value="">跟随模型默认识别</option>{partOptions}
-          </select>
-        </label>}
-      </> : <>
+      <Live2DCalibrationParts c={c} options={partOptions} probeLabel={probeLabel} />
+      {c.mode === 'draw' && <>
         <label className="live2d-calibration__field">要圈的部位<select aria-label="要圈的部位" value={c.drawPart} onChange={e => c.setDrawPart(e.target.value as AvatarTouchPart)}>{partOptions}</select></label>
         <p className="live2d-calibration__hint">在模型上拖出一个椭圆。手画区域优先，重叠时取较小的圈。</p>
         {c.regions.map((region, index) => <div className="live2d-calibration__region" key={region.id}>
@@ -158,13 +182,6 @@ export function Live2DTouchCalibrationPanel({ calibration: c }: { calibration: C
           }}>{confirmRemove === region.id ? '确认移除' : '移除'}</button>
         </div>)}
       </>}
-      <div className="live2d-calibration__assistance">
-        <button type="button" onClick={() => void c.classify()} disabled={c.busy || !c.remaining.length}>
-          <Robot size={15} aria-hidden />{c.busy ? '正在识别部件…' : 'AI 识别部件名'}
-        </button>
-        <p className="live2d-calibration__hint">仅发送未分配的部件名</p>
-        {c.report && <p role="status">{c.report}</p>}
-      </div>
     </section>
   );
 }

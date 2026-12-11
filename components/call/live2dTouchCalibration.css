@@ -92,9 +92,74 @@
 .live2d-calibration__assistance { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .live2d-calibration__assistance button { display: inline-flex; align-items: center; gap: 6px; color: #d4c1df; }
 .live2d-calibration__hint { font-size: 12px; }
-.live2d-calibration__assistance p[role=status] { flex-basis: 100%; }
+.live2d-calibration__assistance p { flex-basis: 100%; }
+.live2d-calibration__parts,
+.live2d-calibration__single {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.live2d-calibration__pager,
+.live2d-calibration__member,
+.live2d-calibration__group-row label,
+.live2d-calibration__disclose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.live2d-calibration button.live2d-calibration__disclose { flex: none; margin-inline-start: auto; color: #d4c1df; }
+.live2d-calibration__disclose[aria-expanded=true] svg { transform: rotate(180deg); }
+.live2d-calibration__search {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border-block: 6px solid transparent;
+  border-radius: 8px;
+  padding-inline: 8px;
+  background: #29242f padding-box;
+  color: #f2eff7;
+  font: inherit;
+}
+.live2d-calibration__search::placeholder { color: #bab2c1; }
+.live2d-calibration__groups { min-width: 0; }
+.live2d-calibration__group { border-top: 1px solid #3b3542; }
+.live2d-calibration__group-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
+  align-items: center;
+  column-gap: 6px;
+}
+.live2d-calibration__group-row label,
+.live2d-calibration__member { min-height: 44px; cursor: pointer; }
+.live2d-calibration :is(.live2d-calibration__group-row, .live2d-calibration__member) input { flex: none; }
+.live2d-calibration__group-row label span,
+.live2d-calibration__member span,
+.live2d-calibration__member small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live2d-calibration__group-row button { justify-self: end; display: grid; place-items: center; color: #cfc6d8; }
+.live2d-calibration__group-meta,
+.live2d-calibration__member small,
+.live2d-calibration__pager { color: #bfb6c7; font-size: 12px; }
+.live2d-calibration__members { padding-inline: 8px; background: #1a1620; border-radius: 6px; }
+.live2d-calibration__member small { display: block; }
+.live2d-calibration__pager { justify-content: flex-end; }
+.live2d-calibration__batch {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  background: #211c28;
+  padding-inline: 6px;
+}
+.live2d-calibration__batch select { width: 100%; min-width: 0; color: #eee8f3; }
+.live2d-calibration__batch span { font-size: 12px; }
+.live2d-calibration__batch button:not(:disabled) { color: #e4ccfe; font-weight: 600; }
 @media (hover: hover) {
   .live2d-calibration__modes button:hover span { color: white; }
   .live2d-calibration__assistance button:not(:disabled):hover,
   .live2d-calibration__region button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .live2d-calibration__group-row:hover, .live2d-calibration__member:hover { background: #29242f; }
 }

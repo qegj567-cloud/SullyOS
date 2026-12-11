@@ -37,3 +37,15 @@ it('安装列表还没载入时说明不可判断，iOS 安装包不给这一项
     installed.snapshot = { apps: [], loaded: true };
     expect('自定义App' in await readHelpDeskSettings(base)).toBe(false);
 });
+
+it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留在本机', async () => {
+    const character = { id: 'model-owner', videoAvatar: {
+        format: 'live2d', touchGroups: [{ label: 'PRIVATE_GROUP', elementIds: ['PRIVATE_MESH'] }],
+        touchBindings: [{ elementId: 'PRIVATE_MESH', zone: 'head' }],
+    } } as Parameters<typeof readHelpDeskSettings>[1];
+    const summary = await readHelpDeskSettings(base, character);
+    expect(summary.指定角色设置).toMatchObject({ 当前Live2D触摸校准: {
+        已归纳分组数: 1, 已分配部件数: 1, 手画区域数: 0,
+    } });
+    expect(JSON.stringify(summary)).not.toContain('PRIVATE');
+});

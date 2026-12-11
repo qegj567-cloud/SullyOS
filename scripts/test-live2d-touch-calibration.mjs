@@ -214,39 +214,81 @@ try {
   page.setDefaultTimeout(90_000);
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
-  const sent = [];
+  const requests = [];
   await page.route('**/fixture-api/chat/completions', async route => {
     const body = route.request().postDataJSON();
     const rows = JSON.parse(body.messages.at(-1).content);
     for (const row of rows) assert.ok(Object.keys(row).every(key => ['index', 'name', 'parentName'].includes(key)));
-    sent.push(...rows);
-    const matches = rows.flatMap(row => {
-      const evidence = (row.name || '').match(/髪|髮|发|hair/i)?.[0] || (row.parentName || '').match(/髪|髮|发|hair/i)?.[0];
-      return evidence ? [{ index: row.index, part: 'hair', evidence }] : [];
+    requests.push(rows);
+    const groups = [
+      { label: '头发', part: 'hair', pattern: /髪|髮|发|hair/i },
+      { label: '五官', part: 'face', pattern: /五官/ },
+      { label: '衣服', pattern: /衣服/ },
+    ].map(({ label, part, pattern }) => {
+      const members = rows.flatMap(row => {
+        const evidence = [row.name, row.parentName].map(name => name?.match(pattern)?.[0]).find(Boolean);
+        return evidence ? [{ index: row.index, evidence }] : [];
+      });
+      return { label, part, members };
     });
-    await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ matches }) } }] } });
+    await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ groups }) } }] } });
   });
   await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
   const button = name => page.getByRole('button', { name, exact: true });
   const parts = page.getByRole('combobox', { name: /^模型部件/ });
   const assigned = page.getByLabel('这个部件算作');
   await button('触摸校准').click();
-  await parts.locator('option').filter({ hasText: '五官' }).first().waitFor({ state: 'attached' });
-  const manualId = 'drawable:ArtMesh55';
+  await page.getByRole('checkbox', { name: '选择分组 待分组' }).waitFor();
+  const catalogSize = await page.getByRole('group', { name: '部件分组' }).innerText();
+  assert.match(catalogSize, /73 件/);
+  await button('单件修正').click();
+  await page.getByLabel('搜索模型部件').fill('发');
+  const hairIds = await parts.locator('option[value^="drawable:"]').evaluateAll(options => options.map(o => o.value));
+  assert.ok(hairIds.length >= 2);
+  const [manualId, aiId] = hairIds;
   await parts.selectOption(manualId);
   await assigned.selectOption('shoulder');
-  await button('AI 识别部件名').click();
-  await page.getByText('识别完成。', { exact: false }).waitFor();
-  assert.ok(sent.length > 0);
+  await button('AI 归纳分组').click();
+  await page.getByText(/^已归纳 .*组/).waitFor();
+  assert.equal(requests.length, 1);
   assert.equal(await assigned.inputValue(), 'shoulder');
+  await button('单件修正').click();
   const colors = page.getByLabel('显示色块');
   await colors.uncheck();
   assert.equal(await colors.isChecked(), false);
   await colors.check();
+  const hair = page.getByRole('checkbox', { name: '选择分组 头发', exact: true });
+  const face = page.getByRole('checkbox', { name: '选择分组 五官', exact: true });
+  await hair.check();
+  await findPaintedPoint(page, .26, '头部');
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-live2d-ready="true"] > canvas[aria-hidden]');
+    const rgba = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const rgb = getComputedStyle(document.querySelectorAll('[aria-label="色块对应部位"] i')[1]).backgroundColor.match(/\d+/g).map(Number);
+    for (let i = 0; i < rgba.length; i += 16) {
+      if (rgba[i + 3] > 60 && rgb.every((channel, n) => Math.abs(rgba[i + n] - channel) < 3)) return false;
+    }
+    return true;
+  }, undefined, { timeout: 12000 });
   if (process.env.LIVE2D_SCREENSHOT) {
-    await parts.selectOption('drawable:ArtMesh5');
+    await page.setViewportSize({ width: 900, height: 560 });
+    await page.getByLabel('批量分配部位').selectOption('hair');
+    await findPaintedPoint(page, .26, '头部');
     await page.screenshot({ path: process.env.LIVE2D_SCREENSHOT });
+    await page.setViewportSize({ width: 960, height: 640 });
   }
+  await face.check();
+  await button('展开头发成员').click();
+  const searchMembers = page.getByLabel('搜索组内成员');
+  for (const id of [manualId, aiId]) {
+    await searchMembers.fill(id);
+    await page.getByRole('checkbox', { name: '选择成员 ' + id, exact: true }).uncheck();
+  }
+  assert.equal(await hair.evaluate(el => el.indeterminate), true);
+  await page.getByLabel('批量分配部位').selectOption('head');
+  await button('应用到所选部件').click();
+  await page.getByText(/^已将 .*头顶/).waitFor();
+  assert.equal(requests.length, 1);
   await button('手动画圈').click();
   await page.getByLabel('要圈的部位').selectOption('waist');
   const pad = await page.getByTestId('live2d-touch-region-editor').boundingBox();
@@ -259,26 +301,52 @@ try {
   await button('保存并完成').click();
   const saved = JSON.parse(await page.getByTestId('saved-config').textContent());
   assert.equal(saved.touchBindings.find(b => b.elementId === manualId)?.part, 'shoulder');
-  assert.ok(saved.touchBindings.some(b => b.part === 'hair' && b.source === 'ai'));
+  assert.equal(saved.touchBindings.find(b => b.elementId === aiId)?.source, 'ai');
+  const savedById = new Map(saved.touchBindings.map(b => [b.elementId, b]));
+  const bulk = saved.touchGroups.filter(g => ['头发', '五官'].includes(g.label)).flatMap(g => g.elementIds)
+    .filter(id => id !== manualId && id !== aiId);
+  assert.ok(bulk.length > 2);
+  assert.ok(bulk.every(id => savedById.get(id)?.part === 'head' && savedById.get(id)?.source === 'manual'));
   assert.equal(saved.touchRegions.at(-1)?.part, 'waist');
   await button('重新打开编辑器').click();
   await button('触摸校准').click();
+  await hair.waitFor();
+  assert.equal(requests.length, 1);
+  await button('展开五官成员').click();
+  await searchMembers.fill('五官');
+  const allFaces = page.getByRole('checkbox', { name: '全选搜索结果' });
+  await allFaces.check();
+  const faceCount = saved.touchGroups.find(g => g.label === '五官').elementIds.length;
+  await page.getByText('已选 ' + faceCount + ' 件', { exact: true }).waitFor();
+  await allFaces.uncheck();
+  await button('重新归纳分组').click();
+  await button('取消重新归纳').click();
+  assert.equal(requests.length, 1);
+  await button('单件修正').click();
+  await page.getByLabel('搜索模型部件').fill(manualId);
   await parts.selectOption(manualId);
   assert.equal(await assigned.inputValue(), 'shoulder');
   await assigned.selectOption('');
+  await button('重新归纳分组').click();
+  await button('确认重新归纳').click();
+  await page.getByText(/^已归纳 .*组/).waitFor();
+  assert.equal(requests.length, 2, 'only the explicitly confirmed rerun makes another request');
+  assert.equal(await assigned.inputValue(), '', 'a manually cleared assignment is respected');
   await button('手动画圈').click();
   await button('移除').click();
   await button('确认移除').click();
   await button('保存并完成').click();
   const cleared = JSON.parse(await page.getByTestId('saved-config').textContent());
   assert.equal(cleared.touchBindings.some(b => b.elementId === manualId), false);
+  const afterRegroup = new Map(cleared.touchBindings.map(b => [b.elementId, b]));
+  assert.ok(bulk.every(id => afterRegroup.get(id)?.part === 'head' && afterRegroup.get(id)?.source === 'manual'));
   assert.equal(cleared.touchRegions.length, 0);
   await page.setViewportSize({ width: 375, height: 667 });
   await button('重新打开编辑器').click();
   await button('触摸校准').click();
   await checkStageOrientation(page, false);
   assert.deepEqual(errors, []);
-  console.log('PASS: real model catalog, AI classification, manual overrides, overlays, drawn region, save/reopen/remove');
+  console.log('PASS: Sully 73 drawable layers, ' + requests[0].length + ' name rows in one request, ' + bulk.length + ' bulk edits, member exceptions, saved groups and circles');
   await page.close();
   await checkTouchPhone(browser);
 } catch (error) {

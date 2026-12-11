@@ -64,6 +64,11 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
         if ((value.format === 'live2d' || value.format === 'vrm') && value.assetId && !value.builtIn) assetId(value.assetId);
         const result: Record<string, any> = Object.create(null);
         for (const [field, item] of Object.entries(value)) {
+            // Cubism IDs and hand-drawn region IDs refer only to this model, even when they contain a character ID.
+            if (value.format === 'live2d' && (field === 'touchGroups' || field === 'touchBindings' || field === 'touchRegions')) {
+                result[field] = structuredClone(item);
+                continue;
+            }
             // Image messages and structured cards carry references in content; ordinary prose does not.
             const dataContent = field === 'content' && value.type && !['text', 'system', 'voice'].includes(value.type);
             const creatorSelection = ['selected', 'itemColor', 'flipped', 'activeItemFocus'].includes(key);

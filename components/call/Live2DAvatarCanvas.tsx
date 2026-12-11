@@ -91,6 +91,7 @@ interface Live2DAvatarCanvasProps {
   touchBindings?: Live2DTouchBinding[];
   onTouchElementsChange?: (elements: Live2DTouchElement[]) => void;
   showTouchOverlay?: boolean;
+  touchPreviewIds?: ReadonlySet<string> | null;
   onTouchProbe?: (hit: Live2DTouchProbe | null) => void;
   /** Desktop companion mode caps rendering work while preserving interaction. */
   maxFps?: number;
@@ -333,6 +334,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   touchBindings,
   onTouchElementsChange,
   showTouchOverlay,
+  touchPreviewIds,
   onTouchProbe,
   maxFps,
   parameterPreview,
@@ -365,6 +367,8 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const publishedTouchElements = useRef<Live2DTouchElement[] | null>(null);
   const touchAtlasesRef = useRef<ReturnType<typeof readTouchAtlas>[] | null>(null);
   const touchOverlayRef = useRef<HTMLCanvasElement | null>(null);
+  const previewIdsRef = useRef(touchPreviewIds);
+  previewIdsRef.current = touchPreviewIds;
   const stageCoordinatesRef = useRef<SVGSVGElement | null>(null);
   const touchElementsCallback = useRef(onTouchElementsChange);
   touchElementsCallback.current = onTouchElementsChange;
@@ -499,7 +503,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
         }
         if (touchOverlayRef.current && time - lastPaint > 130) {
           const geometry = readTouchFrame();
-          if (geometry) paintLive2DTouchOverlay(touchOverlayRef.current, mask, model, geometry, touchRegionsRef.current, !!showTouchOverlay);
+          if (geometry) paintLive2DTouchOverlay(touchOverlayRef.current, mask, model, geometry, touchRegionsRef.current, !!showTouchOverlay, previewIdsRef.current);
           lastPaint = time;
         }
       }

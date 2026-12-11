@@ -211,6 +211,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
             角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
             ...(char.videoAvatar?.format === 'live2d' ? { 当前Live2D触摸校准: {
+                已归纳分组数: char.videoAvatar.touchGroups?.length ?? 0,
                 已分配部件数: char.videoAvatar.touchBindings?.length ?? 0,
                 手画区域数: char.videoAvatar.touchRegions?.length ?? 0,
             } } : {}),
