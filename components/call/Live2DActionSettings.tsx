@@ -3,10 +3,12 @@ import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { Live2DTouchCalibrationPanel, useLive2DTouchCalibration } from './Live2DTouchCalibration';
 import { authoredMotionDuration, Live2DMotionAuthorPanel, useLive2DMotionAuthor } from './Live2DMotionAuthor';
+import { useLive2DMotionTuning } from './useLive2DMotionTuning';
+import { Live2DMotionTuningPanel } from './Live2DMotionTuningPanel';
 import type { APIConfig } from '../../types';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RolePlacementLayer, type RolePlacementControl } from './RolePlacement';
-import { Check, FadersHorizontal, HandTap, PencilSimple, Play, Plus, Prohibit, Robot, Trash, TShirt, X } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowsInSimple, ArrowsOutSimple, Check, FadersHorizontal, HandTap, PencilSimple, Play, Plus, Prohibit, Robot, Trash, TShirt, X } from '@phosphor-icons/react';
 import { inferLive2DActionTags, type Live2DAction, type Live2DActionPermission, type Live2DAvatarConfig } from '../../utils/live2dModelStore';
 import {
   describeLive2DParameter,
@@ -74,7 +76,15 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   }, []);
   const author = useLive2DMotionAuthor(config.assetId, characterId, characterName, apiConfig, authoringReady ? modelParameters : [],
     id => setPreviewAction({ id, nonce: Date.now() + Math.random() }));
-  const authoredPreview = author.draft?.action;
+  const tuning = useLive2DMotionTuning(author.draft?.action, modelParameters, setPreviewAction, author.applyTuning);
+  const tuningOpen = Boolean(tuning.timeline);
+  const tuningButtonRef = useRef<HTMLButtonElement>(null);
+  const wasTuning = useRef(false);
+  useEffect(() => {
+    if (wasTuning.current && !tuningOpen) tuningButtonRef.current?.focus({ preventScroll: true });
+    wasTuning.current = tuningOpen;
+  }, [tuningOpen]);
+  const authoredPreview = tuning.audition ?? author.draft?.action;
   const [customDraft, setCustomDraft] = useState<null | { id: string; name: string; params: Array<{ id: string; value: number }> }>(null);
   const [parameterSaveError, setParameterSaveError] = useState('');
   const [savingParameter, setSavingParameter] = useState(false);
@@ -85,7 +95,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   const [settingsPanelOpen, setSettingsPanelOpen] = useState(true);
   const [settingsPage, setSettingsPage] = useState<'actions' | 'framing' | 'touch'>('actions');
   const calibratingTouch = settingsPage === 'touch';
-  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: !calibratingTouch });
+  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: !calibratingTouch && !tuningOpen });
   const previewReturnTimerRef = useRef<number | null>(null);
 
   useEffect(() => () => {
@@ -236,7 +246,15 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
     if (savingParameterRef.current) return;
     if (await requestConfirm({ title: '放弃这个动作的编辑？', message: '已保存的动作仍在模型动作库中。', confirmText: '放弃编辑', cancelText: '继续编辑' })) setCustomDraft(null);
   };
-  const openAuthor = (action?: Live2DAction) => { setPreviewAction(null); author.open(action); };
+  const openAuthor = (action?: Live2DAction) => { tuning.close(); author.open(action); };
+  const leaveTuning = async () => {
+    if (tuning.dirty && !await requestConfirm({
+      title: '放弃本次微调？', message: '返回后可以继续编辑进入微调前的版本。',
+      confirmText: '放弃微调', cancelText: '继续微调', variant: 'danger',
+    })) return;
+    setSettingsPanelOpen(true);
+    tuning.close();
+  };
   const returnToActions = async () => {
     if (author.saving) return;
     if (author.dirty && !await requestConfirm({ title: '放弃本次动作编辑？', message: '这次未保存的描述和动作版本会丢失。', confirmText: '放弃编辑', cancelText: '继续编辑', variant: 'danger' })) return;
@@ -263,7 +281,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
     if (author.draft) author.close();
     onClose();
   };
-  useLocalBackHandler(() => { void (author.draft ? returnToActions() : discardOrClose()); return true; }, 55);
+  const goBack = () => tuningOpen ? leaveTuning() : author.draft ? returnToActions() : discardOrClose();
+  useLocalBackHandler(() => { void goBack(); return true; }, 55);
 
   const saveLabel = setupMode === 'import' ? '保存并完成导入' : '保存并完成';
   const saveDisabled = savingParameter || Boolean(customDraft && !customDraft.params.length);
@@ -289,23 +308,23 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       if (stage) setLoadingStage(stage);
     }}
     onError={setPreviewError}
-    onManualActionError={setPlaybackError}
+    onManualActionError={tuningOpen ? tuning.playbackError : setPlaybackError}
     onParametersDiscovered={discoverParameters}
-    parameterPreview={settingsPage === 'actions' && customDraft && showTargetPreview ? customDraft.params : []}
+    parameterPreview={tuningOpen ? tuning.pose : settingsPage === 'actions' && customDraft && showTargetPreview ? customDraft.params : []}
     {...(settingsPage === 'touch' ? calibration.canvasProps : {})}
   />;
 
   return (
     <div className="live2d-settings-viewport absolute inset-0 z-[90] overflow-hidden">
     <div className="live2d-action-settings sully-stage-dark [color-scheme:dark] absolute inset-0 flex flex-col bg-[#08070d] text-white"
-      data-page={settingsPage} data-expanded={settingsPanelOpen}
+      data-page={tuningOpen ? 'tuning' : settingsPage} data-expanded={settingsPanelOpen}
       onKeyDown={event => {
         if ((!calibratingTouch && !author.draft) || event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
         event.stopPropagation();
-        void (author.draft ? returnToActions() : discardOrClose());
+        void goBack();
       }}>
-      <header className="live2d-settings-header" data-statusbar-tone="light">
+      {!tuningOpen && <header className="live2d-settings-header" data-statusbar-tone="light">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{characterName} · {setupMode === 'import' ? '导入模型设置' : '模型调节'}</h2>
         <button type="button" onClick={() => setSettingsPanelOpen(open => !open)} aria-expanded={settingsPanelOpen}
           aria-label={settingsPanelOpen ? '收起动作与参数设置' : '展开动作与参数设置'} data-testid="live2d-floating-settings-toggle">
@@ -317,7 +336,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           </button>
         )}
         <button type="button" disabled={author.saving || savingParameter} onClick={() => void discardOrClose()} aria-label="关闭模型调节"><X size={17} weight="bold" /></button>
-      </header>
+      </header>}
 
       {setupMode === 'import' && !calibratingTouch && !author.draft && (
         <div className="mx-4 mt-3 shrink-0 border-l-4 border-fuchsia-300 bg-fuchsia-300/10 px-3 py-2.5" data-testid="live2d-wardrobe-onboarding">
@@ -331,6 +350,13 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         <div className="relative h-full overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-[#171322] to-[#090810]">
           <div className="absolute inset-0 opacity-60" style={{ background: `radial-gradient(circle at 50% 55%, ${accentColor}38, transparent 64%)` }} />
           {rolePlacement ? <RolePlacementLayer control={rolePlacement} sceneModel>{preview}</RolePlacementLayer> : preview}
+          {tuningOpen && <div className="live2d-tuning-stage-tools" data-statusbar-tone="light">
+            {!settingsPanelOpen && <button type="button" onClick={() => void leaveTuning()} aria-label="退出微调"><ArrowLeft size={17} aria-hidden /></button>}
+            <button type="button" onClick={() => setSettingsPanelOpen(open => !open)} aria-expanded={settingsPanelOpen}
+              aria-label={settingsPanelOpen ? '放大模型预览' : '返回微调面板'} title={settingsPanelOpen ? '放大模型预览' : '返回微调面板'}>
+              {settingsPanelOpen ? <ArrowsOutSimple size={17} aria-hidden /> : <><ArrowsInSimple size={17} aria-hidden />返回调节</>}
+            </button>
+          </div>}
           {(loading || (!calibratingTouch && !author.draft)) && <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
             {loading
               ? loadingStage
@@ -382,8 +408,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         </div>
       </div>
 
-      {settingsPanelOpen && (
-      <section className="live2d-settings-controls" data-testid="live2d-floating-settings-panel">
+      {(settingsPanelOpen || tuningOpen) && (
+      <section className="live2d-settings-controls" hidden={!settingsPanelOpen} data-testid="live2d-floating-settings-panel">
         {!author.draft && <div className="live2d-settings-tabs" role="group" aria-label="模型调节选项">
           {([['actions', `动作按键 · ${actions.length}`], ['framing', '镜头构图'], ['touch', '触摸校准']] as const).map(([page, label]) => (
             <button key={page} type="button" aria-pressed={settingsPage === page} onClick={() => setSettingsPage(page)}>
@@ -392,7 +418,11 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           ))}
         </div>}
 
-        {author.draft ? <Live2DMotionAuthorPanel author={author} canPlay={!loading} ready={Boolean(modelParameters.length && !loading && authoringReady)} loading={loading || !authoringReady}
+        {tuning.timeline ? <Live2DMotionTuningPanel timeline={tuning.timeline} time={tuning.time} onSeek={tuning.seek}
+          onEdit={tuning.edit} onPlay={tuning.togglePlay} playing={Boolean(tuning.audition)}
+          onBack={() => void leaveTuning()} onApply={tuning.apply} dirty={tuning.dirty} error={tuning.error} /> :
+        author.draft ? <Live2DMotionAuthorPanel author={author} canPlay={!loading} ready={Boolean(modelParameters.length && !loading && authoringReady)} loading={loading || !authoringReady}
+          tune={tuning.open} tuningError={tuning.error} tuningButtonRef={tuningButtonRef}
           back={() => void returnToActions()} save={() => void saveAuthored()} /> :
         calibratingTouch ? <Live2DTouchCalibrationPanel calibration={calibration} /> : settingsPage === 'framing' ? (
         <div className="min-h-0 overflow-y-auto p-3 no-scrollbar">

@@ -53,6 +53,21 @@ afterEach(async () => {
 });
 
 describe('AI motion draft', () => {
+  it('keeps unsent instructions and passes the hand-tuned motion to the next AI revision', async () => {
+    await type('点头');
+    generate.mockResolvedValue(result);
+    await act(async () => author.generate());
+    await type('结束时多停一会儿');
+    const tuned = { ...motion, Curves: [{ ...motion.Curves[0], Segments: [0, 0, 0, .5, -6, 0, 1, 0] }] };
+    await act(async () => author.applyTuning(tuned));
+    expect(author.draft?.text).toBe('结束时多停一会儿');
+    await act(async () => author.restore());
+    expect(author.draft?.action?.authoredMotion).toEqual(motion);
+    await act(async () => author.applyTuning(tuned));
+    await act(async () => author.generate());
+    expect(generate.mock.lastCall![0].previous?.motion).toEqual(tuned);
+  });
+
   it('ignores cancelled generations and late replies after changing character or model', async () => {
     await type('点一下头');
     for (const change of ['cancel', 'character', 'model']) {

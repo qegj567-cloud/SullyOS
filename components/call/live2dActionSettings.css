@@ -5,10 +5,10 @@
   overflow: hidden;
   container-type: size;
 }
-/* Rotate only the touch editor inside its actual host, including its confirmation dialog. */
+/* Rotate the precision tools inside their own host, including any discard confirmation. */
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 640px) {
   @container live2d-viewport (orientation: portrait) {
-    .live2d-action-settings[data-page="touch"] {
+    .live2d-action-settings:is([data-page="touch"], [data-page="tuning"]) {
       inset: 0 auto auto 0;
       width: 100cqh;
       height: 100cqw;
@@ -23,7 +23,7 @@
   }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 640px) {
-  .live2d-action-settings[data-page="touch"] {
+  .live2d-action-settings:is([data-page="touch"], [data-page="tuning"]) {
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
   }
@@ -68,7 +68,7 @@
   grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
 }
 .live2d-settings-preview, .live2d-settings-controls { min-width: 0; min-height: 0; }
-.live2d-action-settings[data-page="touch"] .live2d-settings-workspace {
+.live2d-action-settings:is([data-page="touch"], [data-page="tuning"]) .live2d-settings-workspace {
   padding-bottom: max(.45rem, var(--live2d-footer-inset, var(--safe-bottom, 0px)));
 }
 .live2d-settings-controls {
@@ -79,6 +79,32 @@
   border: 1px solid #ffffff1f;
   border-radius: 1rem;
 }
+.live2d-settings-controls[hidden] { display: none; }
+.live2d-action-settings[data-page="tuning"] .live2d-settings-workspace {
+  padding-top: max(.45rem, var(--live2d-header-inset, var(--chrome-top, 0px)));
+}
+.live2d-tuning-stage-tools {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  display: flex;
+  gap: 4px;
+}
+.live2d-tuning-stage-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 7px;
+  border: 6px solid transparent;
+  border-radius: 12px;
+  background: #211c2be8 padding-box;
+  color: #eee9f5;
+  font-size: 12px;
+}
+.live2d-tuning-stage-tools button:focus-visible { outline: 2px solid #d6bdf1; outline-offset: -4px; }
 .live2d-settings-controls button,
 .live2d-settings-controls select,
 .live2d-settings-footer button { min-height: 44px; }
@@ -174,6 +200,7 @@
 .live2d-author__field textarea::placeholder { color: #b6aebe; }
 .live2d-author__version { justify-content: space-between; border-bottom: 1px solid #37313e; }
 .live2d-author__version > div { min-width: 0; }
+.live2d-author__version-tools { display: flex; flex: none; gap: 6px; }
 .live2d-author__version strong { display: block; overflow-wrap: anywhere; font-weight: 600; }
 .live2d-author__version small, .live2d-author [role=status] { color: #c5bace; font-size: 12px; }
 .live2d-author__version button, .live2d-author__restore { flex-shrink: 0; color: #d9c7ec; }
@@ -217,8 +244,13 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+@container (min-width: 640px) {
+  .live2d-action-settings[data-page="tuning"][data-expanded="true"] .live2d-settings-workspace {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
 @container (orientation: landscape) and (max-height: 540px) {
-  .live2d-action-settings[data-page="touch"][data-expanded="true"] .live2d-settings-workspace {
+  .live2d-action-settings:is([data-page="touch"], [data-page="tuning"])[data-expanded="true"] .live2d-settings-workspace {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
   }
 }

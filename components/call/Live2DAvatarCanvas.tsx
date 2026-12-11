@@ -50,6 +50,7 @@ import { clientToStagePoint, live2DLocalPoint, live2DTouchProjection, paintLive2
 export interface Live2DActionTrigger {
   id: string;
   nonce: number;
+  onFinish?: () => void;
 }
 
 interface Live2DAvatarCanvasProps {
@@ -192,7 +193,8 @@ type Live2DModelLike = {
   };
 };
 
-const playAction = async (model: Live2DModelLike, action: Live2DAction, runtime: ReturnType<typeof createAuthoredMotionRuntime> | null): Promise<void> => {
+type StartedMotion = (group: string, index: number) => void;
+const playAction = async (model: Live2DModelLike, action: Live2DAction, runtime: ReturnType<typeof createAuthoredMotionRuntime> | null, onStarted?: StartedMotion): Promise<void> => {
   if (action.kind === 'expression') {
     if (action.resetExpression) {
       model.internalModel?.motionManager?.expressionManager?.resetExpression?.();
@@ -204,6 +206,7 @@ const playAction = async (model: Live2DModelLike, action: Live2DAction, runtime:
   const slot = runtime?.locate(action);
   const started = slot && await model.motion(slot.group, slot.index, 3, { loop: false });
   if (action.authoredMotion && !started) throw new Error('动作未能开始，请重试。');
+  if (slot && started) onStarted?.(slot.group, slot.index);
 };
 
 interface TextureLease {
@@ -640,7 +643,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
 
   // kind='params' 的自定义参数动作不走引擎的 motion/expression 通道，
   // 而是推进叠加队列，由 applyControls 按攻击-保持-衰减包络逐帧写参数。
-  const triggerAction = (action: Live2DAction, allowDirectedHead = false, manual = false): Promise<void> => {
+  const triggerAction = (action: Live2DAction, allowDirectedHead = false, manual = false, onStarted?: StartedMotion): Promise<void> => {
     if (!canPlayLive2DAction(configRef.current, action.id, manual)) return Promise.resolve();
     if (action.kind === 'params') {
       const params = headMotionLockedRef.current && !allowDirectedHead
@@ -654,7 +657,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     const model = modelRef.current;
     // Cubism refuses to reserve its currently playing slot, even at FORCE priority.
     if (manual && action.authoredMotion) authoredRuntime.current?.stopPreview(action.id);
-    return model ? playAction(model, action, authoredRuntime.current) : Promise.resolve();
+    return model ? playAction(model, action, authoredRuntime.current, onStarted) : Promise.resolve();
   };
 
   const stopPerformanceMotions = () => {
@@ -797,19 +800,53 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
       lastManualAuthoredId.current = undefined;
     }
     if (!manualAction && parameterPreviewRef.current) paramOverlaysRef.current = [];
-    if (!model || !manualAction) return;
+    if (!manualAction) return;
     const action = configRef.current.actions.find(item => item.id === manualAction.id && item.permission !== 'blocked');
-    if (action) {
-      let current = true;
-      lastManualAuthoredId.current = action.authoredMotion ? action.id : undefined;
-      if (hostRef.current) hostRef.current.dataset.live2dLastAction = action.id;
-      void triggerAction(action, true, true).catch(error => {
-        if (current && model === modelRef.current) {
-          (onManualActionErrorRef.current ?? onErrorRef.current)?.(error instanceof Error ? error.message : '动作播放失败');
-        }
-      });
-      return () => { current = false; };
+    if (!model || !action) {
+      if (manualAction.onFinish) onManualActionErrorRef.current?.('模型或动作尚未就绪，请稍后再试。');
+      return;
     }
+    let current = true;
+    let removeFinish: (() => void) | undefined;
+    lastManualAuthoredId.current = action.authoredMotion ? action.id : undefined;
+    if (hostRef.current) hostRef.current.dataset.live2dLastAction = action.id;
+    const watchFinish = manualAction.onFinish && ((group: string, index: number) => {
+      if (!current || model !== modelRef.current) return;
+      // The SDK's motion({ onFinish }) option belongs to the audio track.
+      // motionFinish is emitted before MotionState.complete() clears the native slot.
+      const manager = model.internalModel.motionManager;
+      const completePreview = () => {
+        removeFinish?.();
+        if (current && model === modelRef.current) {
+          lastManualAuthoredId.current = undefined;
+          manualAction.onFinish?.();
+        }
+      };
+      const finish = () => {
+        const { currentGroup, currentIndex } = manager.state;
+        // stopAllMotions() clears both fields before emitting its final update.
+        if ((currentGroup === group && currentIndex === index) || (currentGroup == null && currentIndex == null)) completePreview();
+      };
+      // Listening starts after the preview's own motionStart. A subsequent start
+      // on this primary channel replaces it. Leave the newly started slot alone.
+      const replaced = (nextGroup: string, nextIndex: number) => {
+        if (manager.state.currentGroup === nextGroup && manager.state.currentIndex === nextIndex) completePreview();
+      };
+      manager.on('motionFinish', finish);
+      manager.on('motionStart', replaced);
+      removeFinish = () => {
+        manager.off('motionFinish', finish);
+        manager.off('motionStart', replaced);
+        removeFinish = undefined;
+      };
+    });
+    void triggerAction(action, true, true, watchFinish).catch(error => {
+      removeFinish?.();
+      if (current && model === modelRef.current) {
+        (onManualActionErrorRef.current ?? onErrorRef.current)?.(error instanceof Error ? error.message : '动作播放失败');
+      }
+    });
+    return () => { current = false; removeFinish?.(); };
   }, [manualAction]);
 
   useEffect(() => {

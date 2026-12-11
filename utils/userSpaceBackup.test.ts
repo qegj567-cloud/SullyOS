@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
-import type { Live2DTouchGroup } from '../types';
+import type { AuthoredLive2DMotion, Live2DTouchGroup } from '../types';
+import { editMotionTuning, readMotionTuning, writeMotionTuning } from './live2dMotionTuning';
 import sampleMotion from '../skills/live2d-motion-authoring/examples/gentle-nod.motion3.json';
 import { DB, openSpaceDB } from './db';
 import { saveUserSpaces, readSpaceLocal, createSpaceStorage, SPACE_DELETIONS_KEY, isUserSpaceDeleting } from './userSpaces';
@@ -68,9 +69,15 @@ const touchGroups: Live2DTouchGroup[] = [
     { label: '刘海', elementIds: ['part:hair', 'drawable:ArtMesh10'], part: 'hair' },
     { label: '配饰', elementIds: ['drawable:ArtMesh13'] },
 ];
+const nodParameters = sampleMotion.Curves.map(({ Id }) => {
+    const range = Id === 'ParamAngleY' ? 30 : 1;
+    return { id: Id, min: -range, max: range, defaultValue: 0 };
+});
+const tunedNod = writeMotionTuning(editMotionTuning(readMotionTuning(sampleMotion as AuthoredLive2DMotion, nodParameters),
+    { type: 'key', id: 'ParamAngleY', index: 6, value: -4 }));
 const authoredAction = {
     id: 'custom-motion-hair', kind: 'motion', name: '轻轻点头', source: 'custom', file: '', permission: 'manual', tags: [],
-    authoredMotion: sampleMotion, parameterIds: sampleMotion.Curves.map(curve => curve.Id),
+    authoredMotion: tunedNod, parameterIds: tunedNod.Curves.map(curve => curve.Id),
 } as const;
 const touchModel = {
     version: 1, format: 'live2d', assetId: 'touch-calibration-model', modelPath: 'test.model3.json',

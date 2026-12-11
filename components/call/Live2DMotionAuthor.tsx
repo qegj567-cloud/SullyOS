@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft, Play, Robot } from '@phosphor-icons/react';
-import type { APIConfig } from '../../types';
+import { ArrowLeft, Play, Robot, SlidersHorizontal } from '@phosphor-icons/react';
+import type { APIConfig, AuthoredLive2DMotion } from '../../types';
 import type { Live2DParameterInfo } from './Live2DAvatarCanvas';
 import { inferLive2DActionTags, type Live2DAction } from '../../utils/live2dModelStore';
 import { generateLive2DMotion, Live2DMotionClarification } from '../../utils/live2dMotionAuthoring';
@@ -98,9 +98,15 @@ export function useLive2DMotionAuthor(
     }
   }
   function restore() {
-    if (!draft?.previousVersion || draft.clarification || busy || saving) return;
-    setDraft({ id: draft.id, text: draft.text, ...draft.previousVersion });
+    if (!draft?.previousVersion || busy || saving) return;
+    setDraft({ ...draft, ...draft.previousVersion, previousVersion: undefined });
     setProblem(''); play(draft.id);
+  }
+  function applyTuning(motion: AuthoredLive2DMotion) {
+    if (!draft?.action || busy || saving) return;
+    const action = { ...draft.action, authoredMotion: motion, parameterIds: motion.Curves.map(curve => curve.Id) };
+    setDraft({ ...draft, action, changed: true, previousVersion: { action: draft.action, changed: draft.changed } });
+    setProblem(''); play(action.id);
   }
   async function save(persist: (action: Live2DAction) => void | Promise<unknown>, confirmVersion: () => Promise<boolean>, onCommitted: (action: Live2DAction) => void) {
     if (!draft?.action || !draft.changed || active.current || savingRef.current) return;
@@ -118,12 +124,13 @@ export function useLive2DMotionAuthor(
       if (ticket === session.current) { savingRef.current = false; setSaving(false); }
     }
   }
-  return { draft, busy, saving, problem, open, close, cancel, changeText, generate, restore, save,
+  return { draft, busy, saving, problem, open, close, cancel, changeText, generate, restore, applyTuning, save,
     dirty: Boolean(draft && (draft.changed || draft.text.trim() || draft.clarification)), replay: () => { if (draft?.action) play(draft.action.id); } };
 }
 
-export function Live2DMotionAuthorPanel({ author, ready, loading, canPlay, back, save }: {
+export function Live2DMotionAuthorPanel({ author, ready, loading, canPlay, back, save, tune, tuningError, tuningButtonRef }: {
   author: ReturnType<typeof useLive2DMotionAuthor>; ready: boolean; loading: boolean; canPlay: boolean; back: () => void; save: () => void;
+  tune: () => void; tuningError: string; tuningButtonRef: React.Ref<HTMLButtonElement>;
 }) {
   const { draft, busy, saving, problem } = author;
   const fieldLabel = useId();
@@ -140,7 +147,10 @@ export function Live2DMotionAuthorPanel({ author, ready, loading, canPlay, back,
         <div><strong>{draft.action.name}</strong>
           {duration && <small>{duration}{draft.action.authoredMotion?.Meta?.Loop ? ' · 循环动作' : ''}</small>}
         </div>
-        <button type="button" onClick={author.replay} disabled={!canPlay || saving} aria-label="重新试播"><Play size={13} weight="fill" aria-hidden />重播</button>
+        <div className="live2d-author__version-tools">
+          <button type="button" onClick={author.replay} disabled={!canPlay || saving} aria-label="重新试播"><Play size={13} weight="fill" aria-hidden />重播</button>
+          <button type="button" onClick={tune} disabled={!ready || saving || busy} ref={tuningButtonRef}><SlidersHorizontal size={14} aria-hidden />高级微调</button>
+        </div>
       </div>}
       {draft.clarification && <div className="live2d-author__question">
         <p role="status">{draft.clarification.question}</p>
@@ -152,7 +162,7 @@ export function Live2DMotionAuthorPanel({ author, ready, loading, canPlay, back,
           placeholder={draft.clarification ? '直接回答上面的问题' : hasVersion ? '例如：点头再轻一点，最后停半拍' : '例如：先看向我，再慢慢点一下头'}
           onChange={event => author.changeText(event.target.value)} />
       </label>
-      {problem && <p role="alert">{problem}</p>}
+      {(problem || tuningError) && <p role="alert">{problem || tuningError}</p>}
       {!ready && <p role="status">{loading ? '正在等模型准备好…' : '这个模型没有提供可编排的参数。'}</p>}
       {busy && <p role="status">{hasVersion ? '正在修改动作…' : '正在生成动作…'}</p>}
       <div className="live2d-author__actions">
@@ -163,7 +173,7 @@ export function Live2DMotionAuthorPanel({ author, ready, loading, canPlay, back,
           {saving ? '正在保存…' : '保存到动作库'}
         </button>}
       </div>
-      {draft.previousVersion && !draft.clarification && <button type="button" className="live2d-author__restore" disabled={busy || saving} onClick={author.restore}>还原上一版</button>}
+      {draft.previousVersion && <button type="button" className="live2d-author__restore" disabled={busy || saving} onClick={author.restore}>还原上一版</button>}
     </div>
   </section>;
 }
