@@ -14,7 +14,7 @@ import {mergeChatFineTune,CHAT_FINE_TUNE_KEYS} from '../../utils/chatFineTuneCss
 import {parseWhiteboxSound,upsertWhiteboxSound,stripWhiteboxSoundDirective,WhiteboxSound} from '../../utils/whiteboxSound';
 import './ChatDecorationPanel.css';
 import ChatDecorationPresets from './ChatDecorationPresets';
-import {exportDecoration,decorationPatches,resolveDecorationTheme,decorationCssPatch} from '../../utils/chatDecoration';
+import {exportDecoration,decorationPatches,resolveDecorationTheme,decorationCssPatch,type DecorationPreset,type DecorationPart} from '../../utils/chatDecoration';
 import {useBlobRefUrl,putImageBlob} from '../../utils/blobRef';
 
 export type DecorationTab = 'library'|'layout'|'bubbles'|'background'|'sound'|'css'|'presets'|'psyche';
@@ -54,6 +54,11 @@ export default function ChatDecorationPanel({character:char,theme,themes,updateC
    ?{chromeCustomCss:upsertWhiteboxSound(css||'',sound),chatSound:undefined,chatSoundBound:true}
    :{chromeCustomCss:stripWhiteboxSoundDirective(css||''),chatSound:sound||undefined,chatSoundBound:false});
  const activeBubble=themes.find(t=>t.id===((global?theme.chatDefaultBubbleStyle:char.bubbleStyle||theme.chatDefaultBubbleStyle)||'default'))||themes[0];
+ const applyPreset=async(preset:DecorationPreset,parts:DecorationPart[])=>{
+   const changes=await decorationPatches(preset,parts,scope,char,theme,'apply',true,activeBubble);
+   if(changes.bubble)await onSaveBubble(changes.bubble);
+   if(global)await updateTheme(changes.theme);else await updateCharacter(changes.character);
+ };
  const switchTab=(next:DecorationTab)=>setTab(next);
  return createPortal(<>
   {collapsed&&<button type="button" className="chat-decoration-return" onClick={()=>setCollapsed(false)}>返回装扮</button>}
@@ -68,11 +73,16 @@ export default function ChatDecorationPanel({character:char,theme,themes,updateC
     <p className="chat-decoration-summary">{global?'全局修改会影响未单独定制的聊天。':`布局${customized?'已单独定制':'跟随全局'} · 气泡 ${activeBubble?.name||'默认'}`}</p>
     <nav className="chat-decoration-tabs" aria-label="装扮分类">{tabs.map(item=><button key={item.id} type="button" aria-pressed={tab===item.id} disabled={presetBusy} onClick={()=>switchTab(item.id)}>{item.name}</button>)}</nav>
     <div className="chat-decoration-body" key={tab}>
-     {tab==='presets'&&<ChatDecorationPresets onBusyChange={setPresetBusy} target={global?'全局默认':`${char.name}专属`} scope={scope} currentBubble={activeBubble} exportCurrent={name=>exportDecoration(name,theme,global?undefined:char,activeBubble)} onApply={async(preset,parts)=>{const changes=await decorationPatches(preset,parts,scope,char,theme);if(changes.bubble)await onSaveBubble(changes.bubble);if(global)await updateTheme(changes.theme);else await updateCharacter(changes.character);await startBeautyUsage(await decorationSourceKey(preset),global?'chat:global':'chat:'+char.id);}}/>}
+     {tab==='presets'&&<ChatDecorationPresets onBusyChange={setPresetBusy} target={global?'全局默认':`${char.name}专属`} scope={scope} currentBubble={activeBubble} exportCurrent={name=>exportDecoration(name,theme,global?undefined:char,activeBubble)} onApply={async(preset,parts)=>{await applyPreset(preset,parts);await startBeautyUsage(await decorationSourceKey(preset),global?'chat:global':'chat:'+char.id);}}/>}
      {tab==='layout'&&<>
       <h3>界面与头像</h3>
       {!global&&<label className="chat-decoration-toggle"><span>为 {char.name} 单独调整布局<small>关闭后跟随全局，已调好的内容会保留。</small></span><Switch aria-label={`为 ${char.name} 单独调整布局`} checked={customized} onChange={()=>updateCharacter({chatFineTune:{...override,enabled:!customized}})}/></label>}
-      {(global||customized)?<ChatLayoutSettings theme={effective} updateTheme={patch=>{if(global){void updateTheme(patch);return;}const fine=Object.fromEntries(Object.entries(patch).filter(([key])=>(CHAT_FINE_TUNE_KEYS as readonly string[]).includes(key)));void updateCharacter({chatAppearance:{...char.chatAppearance,...patch},chatFineTune:{...override,...fine,enabled:true}});}}/>:<p className="chat-decoration-note">想一起调整所有聊天，可以在上方切换到「全局默认」。</p>}
+      {(global||customized)?<ChatLayoutSettings theme={effective} updateTheme={patch=>{
+        if(global){void updateTheme(patch);return;}
+        const fine=Object.fromEntries(Object.entries(patch).filter(([key])=>(CHAT_FINE_TUNE_KEYS as readonly string[]).includes(key)));
+        void updateCharacter({chatAppearance:{...char.chatAppearance,...patch},chatFineTune:{...override,...fine,enabled:true},
+          ...(patch.chatAvatarLayoutManual===true?{chatIndependentParts:char.chatIndependentParts}:{})});
+      }}/>:<p className="chat-decoration-note">想一起调整所有聊天，可以在上方切换到「全局默认」。</p>}
       <p className="chat-decoration-note">单换部件后，聊天会使用最后选择的样式。</p>
      </>}
      {tab==='bubbles'&&<>
@@ -97,7 +107,13 @@ export default function ChatDecorationPanel({character:char,theme,themes,updateC
       <h3>白框 CSS <span className="chat-decoration-former">完整聊天样式</span></h3>
       <p className="chat-decoration-note">{global?'全局 CSS 先应用，再叠加角色 CSS。':char.chatDecorationCssIsolated?'当前使用导入预设的独立 CSS，不叠加全局 CSS。':'角色 CSS 叠加在全局之上；原来的预设与分享文件仍可使用。'}</p>
       <details className="chat-decoration-sources"><summary>查看生效来源</summary><p>全局 CSS：{theme.chatChromeCustomCss?.trim()?'已设置':'未设置'}<br/>角色 CSS：{char.chromeCustomCss?.trim()?'已设置':'未设置'}<br/>气泡主题：{activeBubble?.name||'默认'}{activeBubble?.customCss?'（含 CSS）':''}</p></details>
-      <ChromeCssEditor key={scope} value={css||''} onChange={value=>setCss(value)}/>
+      <fieldset className="min-w-0 border-0 p-0" disabled={presetBusy} aria-busy={presetBusy}>
+       <ChromeCssEditor key={scope} value={css||''} onChange={value=>setCss(value)} onSelectPreset={async value=>{
+        setPresetBusy(true);
+        try{await applyPreset({format:'sullyos-chat-decoration',version:1,name:'白框',parts:{css:value}},['css']);}
+        finally{setPresetBusy(false);}
+       }}/>
+      </fieldset>
      </>}
     </div>
    </>}

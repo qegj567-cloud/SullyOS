@@ -3,6 +3,7 @@ import type {OSTheme,ChatFineTuneFields} from '../../types';
 import ChatFineTunePanel from './ChatFineTunePanel';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 const FINE_TUNE_DEFAULTS: Required<ChatFineTuneFields> = {
+    chatAvatarLayoutManual: false,
     chatAvatarVisibility: 'both',
     chatAvatarPlacement: 'beside',
     chatAvatarAlign: 'bottom',

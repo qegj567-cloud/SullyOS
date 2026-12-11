@@ -12,6 +12,16 @@ vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () =>
 
 const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
+it('summarizes the manual avatar choice without sending the whitebox stylesheet', async () => {
+    const role = { id: 'a', chromeCustomCss: '.PRIVATE_AVATAR { display: none }' };
+    const manual = { enabled: true, chatAvatarLayoutManual: true, chatAvatarVisibility: 'hide_ai', chatAvatarPlacement: 'above_group' };
+    const initial = await readHelpDeskSettings(base, role as any);
+    expect(initial).toMatchObject({ 指定角色设置: { 聊天头像: { 规则: '按当前装扮显示' } } });
+    const result = await readHelpDeskSettings(base, { ...role, chatFineTune: manual } as any);
+    expect(result).toMatchObject({ 指定角色设置: { 聊天头像: { 规则: '已手动选择', 位置: '每轮气泡上方', 显示: '隐藏角色侧' } } });
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_AVATAR');
+});
+
 afterEach(() => {
     ios.on = false;
     installed.snapshot = { apps: [], loaded: false };

@@ -12,6 +12,8 @@ import type { useOS } from '../context/OSContext';
 import type { CharacterProfile, OSTheme } from '../types';
 import { BUILTIN_WIDGET_KINDS, widgetKindDef } from './launcherWidgetKinds';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
+import { resolveDecorationLayout } from './chatDecoration';
+import { mergeChatFineTune } from './chatFineTuneCss';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
 import { clampManualContextLimit, resolveContextRangeMode } from './chatContextRange';
@@ -106,6 +108,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         : Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' ? '安卓安装包' : '网页版（含添加到主屏幕）';
     if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
+    const avatarLayout = char ? mergeChatFineTune(resolveDecorationLayout(os.theme, char), char.chatFineTune) : undefined;
     const input = loadChatInputPreferences();
     const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
@@ -195,6 +198,13 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             },
         } : '未能读取',
         指定角色设置: char ? {
+            聊天头像: avatarLayout?.chatAvatarLayoutManual ? {
+                规则: '已手动选择',
+                位置: avatarLayout.chatAvatarPlacement === 'above_group' ? '每轮气泡上方' : '气泡旁',
+                显示: avatarLayout.chatAvatarVisibility === 'hide_both' ? '全部隐藏'
+                    : avatarLayout.chatAvatarVisibility === 'hide_ai' ? '隐藏角色侧'
+                    : avatarLayout.chatAvatarVisibility === 'hide_user' ? '隐藏我的' : '全部显示',
+            } : { 规则: '按当前装扮显示' },
             生活记录总开关: char.lifeRecordEnabled === true,
             待办分项开关: char.lifeRecordTodoEnabled !== false,
             生活记录分项开关: {

@@ -1,4 +1,5 @@
 import {UPLOADED_AVATAR_FRAME_STYLE} from '../../utils/avatarFrameUpload';
+import { MessageReplyQuote } from './MessageReplyQuote';
 import {readDecorationOrigin,writeDecorationOrigin,importedOrigin,remixOrigin,canEditDecoration} from '../../utils/decorationLibrary';
 import { avatarDecorationImageStyle } from '../../utils/anniversaryGifts';
 
@@ -1106,10 +1107,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             <BubbleBgLayer value={style.backgroundImage} opacity={style.backgroundImageOpacity} />
                         )}
                         {mock.replyTo && (
-                            <div className="relative z-10 mb-1 text-[10px] bg-black/5 p-1.5 rounded-md border-l-2 border-current opacity-60 flex flex-col gap-0.5 max-w-full overflow-hidden">
-                                <span className="font-bold opacity-90 truncate">{mock.replyTo.name}</span>
-                                <span className="truncate italic">"{mock.replyTo.content}"</span>
-                            </div>
+                            <MessageReplyQuote name={mock.replyTo.name} text={mock.replyTo.content} />
                         )}
 
                         {mock.kind === 'voice' ? (

@@ -1,5 +1,5 @@
-import { parse, type Declaration, type Root, type Rule } from 'postcss';
-import { splitCssSelectors } from './cssRuleSelectors';
+import { atRule, parse, rule as makeRule, type AtRule, type Container, type Declaration, type Root, type Rule } from 'postcss';
+import { cssSelectorSubject, splitCssSelectors } from './cssRuleSelectors';
 import { targetAvatarFrameCss } from './avatarFrameTarget';
 import { parseCssColor } from './statusBarToneProbe';
 
@@ -15,9 +15,24 @@ const hooks: [RegExp, Surface][] = [
     [/^collab-ui-root$/, 'collaboration'], [/^meeting-reading$/, 'reader'],
 ];
 
+// Older whiteboxes used Tailwind classes, child indices, etc. to style the quote.
+// Let the browser match the original selector, but only within an actual reply.
+const replyScope = ':where(.sully-chat-reply, .sully-chat-reply *)';
+function bubbleReplySelector(selector: string) {
+    const {start, pseudo} = cssSelectorSubject(selector);
+    const ancestor = positiveSelector(selector.slice(0, start));
+    const subject = positiveSelector(selector.slice(start, pseudo));
+    const isBubbleDescendant = /\.sully-bubble-[\w-]+/.test(ancestor) && !/\.sully-(?:bubble-|voice-bar)/.test(subject);
+    // A positive selector function can contain its own ancestor combinator.
+    const usesNestedAncestor = /:(?:is|where)\(/.test(subject) && /\.sully-bubble-[\w-]+\)*[\s>+~]/.test(subject);
+    if (isBubbleDescendant || usesNestedAncestor) return selector.slice(0, pseudo) + replyScope + selector.slice(pseudo);
+}
+
+const positiveSelector = (selector: string) => selector.replace(/:(?:where|is)\(\s*\.sully-chat-message-(?:user|ai)\s+\*\s*\)/g,'').replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)|\[(?:[^\]"']|"[^"]*"|'[^']*')*\]/g, '');
+
 function surfaceOf(selector: string): Surface | undefined {
     // Ignore hooks that only constrain an ancestor or exclude another surface.
-    const positive = selector.replace(/:(?:where|is)\(\s*\.sully-chat-message-(?:user|ai)\s+\*\s*\)/g,'').replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)|\[(?:[^\]"']|"[^"]*"|'[^']*')*\]/g, '');
+    const positive = positiveSelector(selector);
     const classes = [...positive.matchAll(/\.([\w-]+)/g)];
     for (let i = classes.length - 1; i >= 0; i--) {
         const name = classes[i][1];
@@ -126,19 +141,95 @@ function partsOf(surface: Surface | undefined, selector: string, rule: Rule, lay
     return surface ? [surface] : [];
 }
 
+// Resolve native nesting only inside bubble rules being withdrawn. Each group of
+// declarations stays in its original order, including those after a nested rule.
+function expandNestedBubble(rule: Rule, budget: {remaining: number}) {
+    const limit = Symbol();
+    function reserve(chars: number) {
+        if (chars > budget.remaining) { budget.remaining = 0; throw limit; }
+        budget.remaining -= chars;
+    }
+    function expand(node: Rule | AtRule, selector: string, parent: Container, depth: number) {
+        if (depth > 32) throw limit;
+        let declarations: Rule | undefined;
+        for (const child of node.nodes || []) {
+            if (child.type === 'decl' || child.type === 'comment') {
+                if (!declarations) {
+                    reserve(selector.length);
+                    declarations = makeRule({selector});
+                    parent.append(declarations);
+                }
+                declarations.append(child.clone());
+                continue;
+            }
+            declarations = undefined;
+            if (child.type === 'rule') {
+                reserve(child.selector.length);
+                const anchor = /^\.[\w-]+$/.test(selector) ? selector : `:is(${selector})`;
+                const nested = splitCssSelectors(child.selector).map(part => {
+                    let explicit = false;
+                    // Escapes, comments, strings and attributes can contain literal ampersands.
+                    const resolved = part.trim().replace(/\\.|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[(?:\\.|[^\]"']|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\]|&/g, token => {
+                        if (token !== '&') return token;
+                        explicit = true;
+                        reserve(anchor.length);
+                        return anchor;
+                    });
+                    if (explicit) return resolved;
+                    reserve(anchor.length + 1);
+                    return anchor + ' ' + resolved;
+                });
+                expand(child, nested.join(','), parent, depth + 1);
+            } else if (child.nodes && /^(?:media|supports|container|layer|scope|starting-style)$/i.test(child.name)) {
+                const group = atRule({name:child.name, params:child.params, raws:child.raws, nodes:[]});
+                parent.append(group);
+                expand(child, selector, group, depth + 1);
+            } else parent.append(child.clone());
+        }
+    }
+    const fragment = makeRule();
+    try { expand(rule, rule.selector, fragment, 0); } catch (reason) {
+        // Leave only this rule to ordinary bubble withdrawal when expansion is too costly.
+        if (reason === limit) return;
+        throw reason;
+    }
+    rule.replaceWith(...fragment.nodes);
+}
+
 /** Split selector lists before removing superseded rules. Preserve keyframes, data URLs and unrelated declarations. */
-function inspectWhitebox(css: string, withdrawn: ReadonlySet<WhiteboxPart>, found: Set<WhiteboxPart>, retain = false): string {
+function inspectWhitebox(css: string, withdrawn: ReadonlySet<WhiteboxPart>, found: Set<WhiteboxPart>, retain = false, composerOnly = false): string {
     if (!css || !css.includes('{')) return css;
     let root;
-    try { root = parse(css, {from: undefined}); } catch { return css; } // Preserve unfinished CSS from the free-form editor.
+    try { root = parse(css, {from: undefined}); } catch { return composerOnly ? '' : css; } // Preserve unfinished CSS from the free-form editor.
     const rules: Rule[] = [];
     root.walkRules(rule => { rules.push(rule); });
+    if (!retain && withdrawn.has('bubbles')) {
+        const nested = rules.filter(rule =>
+            rule.nodes.some(node => node.type === 'rule' || (node.type === 'atrule' && node.nodes)) &&
+            splitCssSelectors(rule.selector).some(selector => surfaceOf(selector) === 'bubbles'));
+        // One budget for the entire sheet, including repeated parent anchors and emitted rules.
+        const budget = {remaining: 512 * 1024};
+        for (const rule of nested) {
+            if (!budget.remaining) break;
+            if (rule.root() === root) expandNestedBubble(rule, budget);
+        }
+        if (nested.length) { rules.length = 0; root.walkRules(rule => { rules.push(rule); }); }
+    }
+    const composed = new Set<Rule>();
+    if (composerOnly) {
+        let inBlock = false;
+        root.walk(node=>{
+            if (node.type==='comment' && /^(?:end-)?sully-composer:(avatar|background)$/.test(node.text)) inBlock=node.text.startsWith('sully-composer:');
+            else if (node.type==='rule' && inBlock) composed.add(node);
+            else if (node.type==='atrule' && !inBlock && /^(?:font-face|counter-style|page|font-feature-values|font-palette-values)$/i.test(node.name)) node.remove();
+        });
+    }
     const layers = wallpaperLayers(root, rules, css.includes('sully-composer:background'));
     let changed = false;
-    const tokenRules: Rule[] = [];
+    const tokenRules = new Set<Rule>();
     for (const rule of rules) {
         if (rule.parent?.type==='atrule' && /keyframes$/i.test(rule.parent.name)) continue;
-        const keep: string[] = [], canvas: string[] = [], messageCanvas: string[] = [];
+        const keep: string[] = [], canvas: string[] = [], messageCanvas: string[] = [], bubbleTokenScopes: string[] = [];
         let edited = false;
         const expand = (selector:string):string[] => {
             // Split a positive union if its alternatives belong to different components.
@@ -154,12 +245,17 @@ function inspectWhitebox(css: string, withdrawn: ReadonlySet<WhiteboxPart>, foun
             const canvasGroup = messageLayer ? messageCanvas : canvas;
             const parts = partsOf(surface, selector, rule, layers, messageLayer);
             parts.forEach(part=>found.add(part));
-            const matches = parts.some(part=>withdrawn.has(part));
+            const matches = (!composerOnly || composed.has(rule)) && parts.some(part=>withdrawn.has(part));
             if (retain && surface === 'canvas' && !canvasOverlay(selector) && matches) {
                 edited=true; canvasGroup.push(raw); continue;
             }
             if (retain ? matches && (surface!=='avatar' || parts.every(part=>withdrawn.has(part))) : !matches) { keep.push(raw); continue; }
             edited = true;
+            if (!retain && surface === 'bubbles' && withdrawn.has('bubbles')) {
+                const reply = bubbleReplySelector(selector);
+                if (reply) keep.push(reply);
+                if (rule.nodes.some(n => n.type === 'decl' && n.prop.startsWith('--'))) bubbleTokenScopes.push(raw);
+            }
             if (!retain && surface === 'canvas' && !canvasOverlay(selector)) canvasGroup.push(raw);
             if (surface === 'avatar' && matches && parts.length === 2 && !parts.every(part=>withdrawn.has(part))) {
                 const side = withdrawn.has('avatar:user') === retain ? 'user' : 'ai';
@@ -174,48 +270,55 @@ function inspectWhitebox(css: string, withdrawn: ReadonlySet<WhiteboxPart>, foun
             copy.walkDecls(decl=>{ if (wallpaperPaint(decl,group===messageCanvas) !== retain) decl.remove(); });
             if (!copy.nodes.length) copy.remove();
         }
-        if (retain && !keep.length && rule.nodes.some(n=>n.type==='decl'&&n.prop.startsWith('--'))) {
-            const tokens=rule.cloneBefore();
+        if (bubbleTokenScopes.length || (retain && !keep.length && rule.nodes.some(n=>n.type==='decl'&&n.prop.startsWith('--')))) {
+            const tokens=rule.cloneBefore(bubbleTokenScopes.length ? {selector:bubbleTokenScopes.join(',')} : {});
             tokens.each(node=>{if(node.type!=='decl'||!node.prop.startsWith('--'))node.remove();});
-            tokenRules.push(tokens);
+            tokenRules.add(tokens);
         }
         if (keep.length) rule.selector=keep.join(',');
         else rule.remove();
     }
-    if (!retain) return changed ? root.toString() : css;
+    if (!retain && !tokenRules.size) return changed ? root.toString() : css;
     const onlyWallpaper = withdrawn.size === 1 && withdrawn.has('background');
     if (onlyWallpaper) root.walkAtRules(/^(?:font-face|font-feature-values|font-palette-values|counter-style|page)$/i, at=>{at.remove();});
     // Keep root tokens used by a retained part. Unrelated whitebox variables must not override the incoming palette.
-    const used=new Set<string>();
-    const collect=(value:string)=>{ for(const match of value.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(match[1]); };
-    root.walkDecls(decl=>{ if(!tokenRules.includes(decl.parent as Rule))collect(decl.value); });
-    let size;
-    do {
-        size=used.size;
-        for(const rule of tokenRules)rule.walkDecls(decl=>{ if(used.has(decl.prop)) collect(decl.value); });
-    } while(used.size!==size);
+    const used = new Set<string>();
+    const dependencies = new Map<string, Set<string>>();
+    root.walkDecls(decl => {
+        const refs = tokens(decl.value);
+        if (!refs.length) return;
+        if (tokenRules.has(decl.parent as Rule)) {
+            const linked = dependencies.get(decl.prop) || new Set<string>();
+            refs.forEach(ref => linked.add(ref));
+            dependencies.set(decl.prop, linked);
+        } else refs.forEach(ref => used.add(ref));
+    });
+    for (const name of used) for (const ref of dependencies.get(name) || []) used.add(ref);
     for(const rule of tokenRules){
         rule.walkDecls(decl=>{ if(!used.has(decl.prop))decl.remove(); });
         if(!rule.nodes.length)rule.remove();
     }
+    if (!retain) return root.toString();
     const animations: string[]=[];
     root.walkDecls(/^(?:-webkit-)?animation(?:-name)?$/,decl=>{animations.push(decl.value);});
     root.walkAtRules(at=>{
         if(/keyframes$/i.test(at.name) && !animations.some(value=>value.includes(at.params)))at.remove();
-        else if(onlyWallpaper && at.name==='property' && !used.has(at.params))at.remove();
+        else if((onlyWallpaper || composerOnly) && at.name==='property' && !used.has(at.params))at.remove();
         else if(at.nodes?.length===0 || at.name==='import' || at.name==='charset')at.remove();
     });
     root.walkComments(c=>{ if(!/^(?:end-)?sully-composer:/.test(c.text))c.remove(); });
     return root.toString().replace(/\/\* sully-composer:(avatar|background) \*\/\s*\/\* end-sully-composer:\1 \*\//g,'');
 }
 
-/** A whitebox replaces chrome, but can omit independently selectable parts from the previous outfit. */
+/** Only separately composed frame/wallpaper blocks carry over to a new whitebox. */
 export function mergeWhiteboxSelection(before: string, incoming: string, selected: readonly WhiteboxPart[]): string {
     if (!before || before === incoming) return incoming;
+    const components=before.match(/\/\* sully-composer:(avatar|background) \*\/[\s\S]*?\/\* end-sully-composer:\1 \*\//g)?.join('\n');
+    if (!components) return incoming;
     const taken=new Set([...embeddedWhiteboxParts(incoming),...selected]);
-    const retained=[...embeddedWhiteboxParts(before)].filter(part=>!taken.has(part));
+    const retained=[...embeddedWhiteboxParts(components)].filter(part=>!taken.has(part));
     if (!retained.length) return incoming;
-    const carry=inspectWhitebox(before,new Set(retained),new Set(),true);
+    const carry=inspectWhitebox(before,new Set(retained),new Set(),true,true);
     return [carry.trim(),incoming].filter(Boolean).join('\n');
 }
 

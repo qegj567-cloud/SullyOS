@@ -67,6 +67,8 @@ export function decorationSelection(
 ): Appearance {
     const key = scope === 'global' ? 'chatChromeCustomCss' : 'chromeCustomCss';
     if (!selected && ('id' in patch || 'chatIndependentParts' in patch || (key in patch && Object.keys(patch).length > 1))) return patch;
+    // Avatar choices resolve at render time. Withdrawing the whole layout here would also erase timestamps.
+    if (!selected && patch.chatAvatarLayoutManual === true) return patch;
     const before = previous[key] || '';
     const changedCss = incomingCss ?? (key in patch && stripWhiteboxSoundDirective(before).trim() !== stripWhiteboxSoundDirective(patch[key]).trim() ? patch[key] || '' : undefined);
     const chosen = new Map<WhiteboxPart, boolean>();

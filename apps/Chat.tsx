@@ -3948,8 +3948,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 className={`sully-chat-root ${finalRootClass}`}
                 style={finalRootStyle}
             >
-             {/* 聊天细节微调（外观 App 可视化设置生成）：排在用户自定义 CSS 之前——
-                 同为 !important 时后写的胜，手写美化代码永远可覆盖可视化设置。 */}
+             {/* 通常先应用布局，再叠加白框。手动点选的头像位置和显隐在专用 CSS 层中生效。 */}
              {chatFineTuneCss && <style>{chatFineTuneCss}</style>}
              {!homePhone && char.chatAppearance?.chatEmojiSize && char.chatFineTune?.enabled !== false && <style>{`.sully-chat-root { --sully-emoji-size: ${{small:96,medium:128,large:160}[osTheme.chatEmojiSize || 'small']}px; }`}</style>}
              {/* 白框自定义 CSS：全局默认在前、角色专属在后（后者叠加覆盖）。作用于 .sully-chat-* 各零件。

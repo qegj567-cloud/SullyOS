@@ -5,6 +5,8 @@ export const PSYCHE_SELECTOR_GROUPS = [{
 }] as const;
 
 
+const replySelectors = ['.sully-chat-reply', '.sully-chat-reply-name', '.sully-chat-reply-text'];
+
 export const BUBBLE_SELECTOR_GROUPS = [
   {
     label: '两侧气泡',
@@ -21,10 +23,15 @@ export const BUBBLE_SELECTOR_GROUPS = [
       '.sully-voice-bar-transcript', '.sully-voice-bar-wave', '.sully-voice-bar-wave-segment',
     ],
   },
+  {
+    label: '引用的外框、姓名与原文',
+    selectors: replySelectors.flatMap(hook => [`.sully-bubble-ai ${hook}`, `.sully-bubble-user ${hook}`]),
+  },
 ] as const;
 
 export const WHITEBOX_SELECTOR_GROUPS = [
   ...PSYCHE_SELECTOR_GROUPS,
+  {label:'引用的外框、姓名与原文', selectors:replySelectors},
   {label:'App 卡片外壳、卡面与封面',selectors:['.sully-chat-card','.sully-chat-card-surface','.sully-chat-card-content','.sully-chat-card-face','.sully-chat-card-media','.sully-chat-card-banner']},
   {
     label: '整屏与顶栏',

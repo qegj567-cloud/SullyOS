@@ -504,6 +504,13 @@ describe('当前功能启用 · 开关值的判定', () => {
 });
 
 describe('当前外观 · 不泄漏用户自己捏的东西', () => {
+    it('手动选头像沿用头像微调统计，仅使用固定值', () => {
+        const role = { chromeCustomCss: POISON.css, chatFineTune: { enabled: true, chatAvatarLayoutManual: true } } as CharacterProfile;
+        const flags = collectAppearance({} as OSTheme, role);
+        expectNoLeak(flags);
+        expect(flags.头像微调).toBe('调过');
+        expect(collectAppearance({} as OSTheme, { ...role, chatFineTune: { ...role.chatFineTune, enabled: false } }).头像微调).toBe('默认');
+    });
     it('自己起的主题名、字体、白框 CSS、提示音直链都不出去', () => {
         const theme = {
             skin: 'default',

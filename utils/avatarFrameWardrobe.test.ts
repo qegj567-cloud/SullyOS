@@ -18,8 +18,12 @@ vi.mock('../components/chat/DecorationPresetThumb', () => ({
 }));
 
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
+import ChatAppearanceWardrobe from '../components/chat/ChatAppearanceWardrobe';
 import DecorationDraftEditor from '../components/chat/DecorationDraftEditor';
 import {OSPreviewProvider} from '../context/OSContext';
+import {mergeChatFineTune} from './chatFineTuneCss';
+import {PRESET_THEMES} from '../components/chat/ChatConstants';
+import type {CharacterProfile} from '../types';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -35,6 +39,49 @@ const makeFramePreset = (name: string, url: string) => ({
     version: 1 as const,
     name,
     parts: {css: replaceWorkshopCss('', 'avatar', `.sully-chat-avatar-wrap::after { content: ""; background: url("${url}"); }`)},
+});
+
+it('聊天装扮的「我」允许单独显示禁止二改白框下的角色头像', async () => {
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const css = '.sully-chat-avatar-wrap{display:none!important}.sully-chat-timestamp{color:green}';
+    const key = 'test-locked-avatar-choice';
+    const origin = {kind:'imported' as const,credit:'白框作者',allowRemix:false,allowRedistribute:false};
+    await writeDecorationOrigin(key,origin);
+    let char = {id:'locked-avatar',name:'阿月',chromeCustomCss:css,chatFineTune:{enabled:false,chatBubbleFontSize:16}} as CharacterProfile;
+    await DB.saveAsset('decoration_applied_'+char.id,key);
+    const updateCharacter = vi.fn((id:string, update:(previous:CharacterProfile)=>Partial<CharacterProfile>) => {
+        expect(id).toBe(char.id);
+        char={...char,...update(char)};
+    });
+    const os={characters:[char],theme:{chatBubbleFontSize:13},activeCharacterId:char.id,customThemes:[],customIcons:{},
+        appearancePresets:[],updateCharacter,registerBackHandler:()=>()=>{},closeApp:()=>{}} as any;
+    const host=document.createElement('div');
+    document.body.append(host);
+    const root=createRoot(host);
+    try {
+        await act(async()=>root.render(React.createElement(OSPreviewProvider,{value:os},React.createElement(ChatAppearanceWardrobe,{
+            character:char,theme:os.theme,themes:[PRESET_THEMES.default],updateCharacter:vi.fn(),updateTheme:vi.fn(),
+            onSaveBubble:vi.fn(),onBgUpload:vi.fn(),onOpenWorkshop:vi.fn(),onClose:vi.fn(),
+        }))));
+        await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="我 · 当前搭配"]')!.click());
+        await waitForUi(()=>!!document.querySelector('[aria-label="调整个人头像"]'));
+        await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="调整个人头像"]')!.click());
+        const button=(label:string)=>Array.from(document.querySelectorAll<HTMLButtonElement>('.decoration-draft button')).find(b=>b.textContent===label)!;
+        await act(async()=>button('全部显示').click());
+        expect(updateCharacter).toHaveBeenCalledOnce();
+        expect(mergeChatFineTune(os.theme,char.chatFineTune)).toMatchObject({chatAvatarLayoutManual:true,chatAvatarVisibility:'both',chatBubbleFontSize:13});
+        expect(char.chatFineTune?.enabled).toBe(false);
+        expect(char.chromeCustomCss).toBe(css);
+        expect(await DB.getAsset('decoration_applied_'+char.id)).toBe(key);
+        expect(button('保存当前搭配').disabled).toBe(true);
+        expect(button('应用搭配').disabled).toBe(true);
+        expect(document.body.querySelector('textarea')).toBeNull();
+    } finally {
+        await act(async()=>root.unmount());
+        host.remove();
+        vi.unstubAllGlobals();
+    }
 });
 
 describe('dual avatar frame wardrobe & outfit workflow', () => {

@@ -1,4 +1,5 @@
 import ContractCardMessage from './ContractCardMessage';
+import { MessageReplyQuote } from './MessageReplyQuote';
 import { renderContent } from './renderChatText';
 import { ChatLocationPin } from './ChatLocationPin';
 import { SullyHelpCard } from './SullyHelpCard';
@@ -3467,10 +3468,7 @@ const MessageItem = React.memo(({
 
             {/* Layer 3: Reply/Quote Block */}
             {m.replyTo && (
-                <div className="relative z-10 mb-1 text-[10px] bg-black/5 p-1.5 rounded-md border-l-2 border-current opacity-60 flex flex-col gap-0.5 max-w-full overflow-hidden">
-                    <span className="font-bold opacity-90 truncate">{m.replyTo.name}</span>
-                    <span className="truncate italic">"{replyPreview.length > 10 ? replyPreview.slice(0, 10) + '...' : replyPreview}"</span>
-                </div>
+                <MessageReplyQuote name={m.replyTo.name} text={replyPreview.length > 10 ? replyPreview.slice(0, 10) + '...' : replyPreview} />
             )}
 
             {/* Layer 4: Text Content — shown when there's visible text after stripping voice tags */}

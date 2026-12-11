@@ -1,4 +1,5 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
+import { MessageReplyQuote } from '../components/chat/MessageReplyQuote';
 import { putImageBlobDeduped } from '../utils/blobRef';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
@@ -445,12 +446,7 @@ const GroupMessageItem = React.memo(({
                             />
                         )}
                         {msg.replyTo && (
-                            <div className="relative z-10 mb-1 text-[10px] bg-black/5 p-1.5 rounded-md border-l-2 border-current opacity-60 flex flex-col gap-0.5 max-w-full overflow-hidden">
-                                <span className="font-bold opacity-90 truncate">{msg.replyTo.name}</span>
-                                {/* 历史快照里可能原样存着令牌 / data: / 图床 URL，直接截 10 个字
-                                    就成了气泡里一串 `blobref:b_`；交给写入端同一个快照函数换占位符 */}
-                                <span className="truncate italic">"{buildReplySnapshotContent({ content: msg.replyTo.content })}"</span>
-                            </div>
+                            <MessageReplyQuote name={msg.replyTo.name} text={buildReplySnapshotContent({ content: msg.replyTo.content })} />
                         )}
                         <div className="relative z-10 select-text" style={{ color: styleConfig.textColor }}>{msg.content}</div>
                     </div>
@@ -1783,6 +1779,10 @@ ${memberTimeline || '(暂无互动记录)'}
     });
 
     // 顶栏颜色的全部来源变了才换新令牌，ChatHeaderShell 借它重新实测状态栏字色
+    const groupFineTuneCss = useMemo(() => {
+        const ownWhitebox = osTheme.chatAvatarLayoutManual && stripWhiteboxSoundDirective(activeGroup?.chromeCustomCss).trim();
+        return buildChatFineTuneCss(ownWhitebox ? {...osTheme, chatAvatarLayoutManual:false} : osTheme);
+    }, [osTheme, activeGroup?.chromeCustomCss]);
     const headerToneProbeKey = useMemo(() => ({}), [osTheme, activeGroup?.chromeCustomCss, groupBubbleCustomCss]);
 
     if (view === 'list') {
@@ -1890,7 +1890,6 @@ ${memberTimeline || '(暂无互动记录)'}
                     backgroundImage: 'radial-gradient(circle at 15% 20%, rgba(59,130,246,0.18), transparent 28%), radial-gradient(circle at 85% 15%, rgba(244,114,182,0.18), transparent 24%), radial-gradient(circle at 60% 75%, rgba(45,212,191,0.18), transparent 26%)',
                 }
                 : { backgroundImage: 'none' };
-    const groupFineTuneCss = buildChatFineTuneCss(osTheme);
     const dayStarts = computeTimeSegmentStarts(displayMessages, true);
     const timeSegmentStarts = osTheme.chatTimestampPosition === 'top_center' ? computeTimeSegmentStarts(displayMessages) : dayStarts;
     const finalGroupRootClass = acnh

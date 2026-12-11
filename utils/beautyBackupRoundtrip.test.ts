@@ -18,7 +18,8 @@ it('restores outfit identity, files, attribution, binding and personal preferenc
  const dormantImage=await migrateDataUrlToRef('data:image/png;base64,AQID');
  const wallpaper={image:dormantImage,style:'paper' as const,css:'.sully-chat-root{background:gold}'};
  const charId='whitebox-backup-sample';
- await DB.saveCharacter({id:charId,name:'角色',chatBackground:'https://example.org/active',chatWhiteboxBackground:wallpaper} as CharacterProfile);
+ const avatarLayout={enabled:true,chatAvatarLayoutManual:true,chatAvatarPlacement:'above_group' as const,chatAvatarVisibility:'both' as const};
+ await DB.saveCharacter({id:charId,name:'角色',chatBackground:'https://example.org/active',chatWhiteboxBackground:wallpaper,chatFineTune:avatarLayout} as CharacterProfile);
  const related={'decoration_slots_sample':JSON.stringify({bubbles:id}),'decoration_applied_sample':id,'decoration_global_schedule':'schedule-source','decoration_global_journal':'journal-source','icon_vrworld':image,'wallpaper':image};
  for(const [key,value] of Object.entries(related))await DB.saveAsset(key,value);
  const binding={sourceId:id,fingerprint:'test',revision:'one'} as any;await bindBeautySource('A-0123456789ABCDEF','submission',binding);
@@ -35,6 +36,7 @@ it('restores outfit identity, files, attribution, binding and personal preferenc
  await restoreBlobsFromZip(zip,blobIndex,restoreBlobRef);
  const restoredCharacter=await DB.getCharacter(charId);
  expect(restoredCharacter?.chatWhiteboxBackground).toEqual(wallpaper);
+ expect(restoredCharacter?.chatFineTune).toEqual(avatarLayout);
  expect(restoreChatBackground(restoredCharacter!, 'character').chatBackground).toBe(dormantImage);
  expect((await getBlobForRef(dormantImage))?.size).toBe(3);
  expect((await getBlobForRef(image))?.type).toBe('image/webp');

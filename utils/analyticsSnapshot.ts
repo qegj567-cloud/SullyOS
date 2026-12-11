@@ -146,6 +146,9 @@ export function collectAppearance(
     activeChar: CharacterProfile | undefined,
 ): Record<string, string> {
     const timePosition = (activeChar?.chatFineTune?.enabled !== false && activeChar?.chatAppearance?.chatTimestampPosition) || theme.chatTimestampPosition;
+    const fine = activeChar?.chatFineTune;
+    const roleAvatarChoice = fine?.enabled === false ? fine.avatarWhileFollowing?.chatAvatarLayoutManual
+        : (fine?.enabled === true ? fine.chatAvatarLayoutManual : undefined) ?? activeChar?.chatAppearance?.chatAvatarLayoutManual;
     return {
         时光契约主题: resolveTimeContractTheme(theme.scheduleAppTheme),
         // ── 桌面 ──
@@ -204,7 +207,7 @@ export function collectAppearance(
         气泡字号: tweakedOrDefault(theme.chatBubbleFontSize),
         气泡行距: tweakedOrDefault(theme.chatBubbleLineHeight),
         气泡缩进: tweakedOrDefault(theme.chatBubbleIndent),
-        头像微调: tweakedOrDefault(theme.chatAvatarOffsetY),
+        头像微调: (roleAvatarChoice ?? theme.chatAvatarLayoutManual) === true ? '调过' : tweakedOrDefault(theme.chatAvatarOffsetY),
     };
 }
 

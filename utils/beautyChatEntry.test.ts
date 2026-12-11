@@ -6,15 +6,81 @@ import {expect,it,vi} from 'vitest';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import { handleLocalBack } from './localBackHandlers';
+import {loadBeautyCatalog} from './beautyCatalogClient';
+import {beautyRequest,downloadBeauty} from './beautyShareClient';
+import {DB} from './db';
+import {readLibraryDecorations} from './decorationLibrary';
+import {DECORATION_GUIDE_KEY} from './decorationGuide';
+vi.mock('./beautyCatalogClient',async importOriginal=>({...await importOriginal<typeof import('./beautyCatalogClient')>(),loadBeautyCatalog:vi.fn()}));
+vi.mock('./beautyShareClient',async importOriginal=>({...await importOriginal<typeof import('./beautyShareClient')>(),beautyRequest:vi.fn(),downloadBeauty:vi.fn()}));
 const mocks=vi.hoisted(()=>({update:vi.fn(),open:vi.fn(),active:vi.fn(),done:vi.fn(),read:vi.fn<(...args:any[])=>Promise<any>>(async()=>null),share:vi.fn(),wardrobe:vi.fn(),theme:vi.fn()}));
 vi.mock('../context/OSContext',()=>({useOS:()=>({characters:[{id:'a',name:'甲'},{id:'b',name:'乙'}],activeCharacterId:'b',theme:{},updateTheme:mocks.theme,updateCharacter:mocks.update,addCustomTheme:vi.fn(),setActiveCharacterId:mocks.active,openApp:mocks.open,closeApp:vi.fn(),applyAppearancePreset:vi.fn()})}));
-vi.mock('./db',()=>({DB:{getAsset:mocks.read,getAssetRaw:mocks.read,saveAsset:vi.fn()}}));
+vi.mock('./db',()=>({DB:{getAsset:mocks.read,getAssetRaw:mocks.read,saveAsset:vi.fn(),saveAssetBatch:vi.fn()}}));
 vi.mock('./chatDecoration',async importOriginal=>({...await importOriginal<typeof import('./chatDecoration')>(),validateDecoration:(v:unknown)=>v,decorationPatches:vi.fn(async()=>({character:{thinkingChainStyle:'echo'}}))}));
 vi.mock('./beautyUsage',()=>({startBeautyUsage:vi.fn(),decorationSourceKey:async()=>'test',rememberBeautySource:vi.fn()}));
 vi.mock('../components/share/BeautyRepoInvitation',()=>({BeautyRepoLibrary:()=>null}));
 vi.mock('../components/share/BeautySharePanel',()=>({default:(props:any)=>{mocks.share(props);return null;}}));
 vi.mock('../components/appearance/BeautyWardrobe',()=>({default:({onApply,entries,title}:any)=>{mocks.wardrobe(entries,title);return React.createElement('button',{onClick:()=>onApply({kind:'chat-decoration',read:async()=>({name:'测试心象',parts:{psyche:{styleId:'echo'}}})})},'测试应用');}}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+it('keeps the same catalog search and page through a failed claim and two successful claims',async()=>{
+ const entries=Array.from({length:14},(_,i)=>({
+  code:'S-'+i.toString(16).toUpperCase().padStart(12,'0'),revision:'a'.repeat(32),sha256:'b'.repeat(64),bytes:100,
+  kind:'chat-decoration' as const,categories:['chat','whitebox'],file:'unused.json',cover:'unused.png',
+  metadata:{name:'月光 '+i,credit:'作者',platforms:['糯米机美化群'],contact:'',allowRemix:false,allowRedistribute:false,exportVersion:'test',bugFeedback:'welcome' as const,message:'',allowPublicListing:true},
+ }));
+ vi.mocked(loadBeautyCatalog).mockResolvedValue({version:1,generatedAt:1,entries});
+ vi.mocked(beautyRequest).mockImplementation(async path=>entries.find(entry=>path==='/shares/'+entry.code)! as any);
+ vi.mocked(downloadBeauty).mockRejectedValueOnce(Error('下载中断')).mockImplementation(async share=>({
+  format:'sullyos-chat-decoration',version:1,name:share.metadata.name,parts:{css:'.sully-chat-root{color:navy}'},
+ }));
+ const assets=new Map<string,string>();
+ mocks.read.mockImplementation(async(key:string)=>assets.get(key)??null);
+ vi.mocked(DB.saveAssetBatch).mockImplementation(async rows=>{for(const row of rows)assets.set(row.id,row.data);});
+ const host=document.createElement('div'),root=createRoot(host);
+ document.body.append(host);
+ const click=async(el:HTMLElement)=>act(async()=>{el.click();});
+ const named=(label:string)=>[...document.querySelectorAll('button')].find(el=>el.textContent===label)!;
+ const previousScroll=HTMLElement.prototype.scrollIntoView;
+ HTMLElement.prototype.scrollIntoView=vi.fn();
+ localStorage.setItem(DECORATION_GUIDE_KEY,'1');
+ mocks.update.mockClear();
+ try{
+  await import('../components/appearance/BeautyCatalog');
+  await act(async()=>root.render(React.createElement(BeautyShareChannel,{presets:[],onExport:vi.fn(),onImport:vi.fn(),onBusyChange:vi.fn(),targetCharacterId:'a',initialCategory:'whitebox'})));
+  await click(host.querySelector('.wardrobe-catalog-entry')!);
+  await click(host.querySelector('[aria-label="搜索装扮库"]')!);
+  const search=host.querySelector<HTMLInputElement>('[aria-label="搜索作品或作者"]')!;
+  await act(async()=>Simulate.change(search,{target:{value:'月光'}} as any));
+  await click(named('下一页'));
+  const cards=Array.from(host.querySelectorAll<HTMLButtonElement>('.wardrobe-tile'));
+  expect(cards).toHaveLength(2);
+  for(const [i,card] of cards.entries()){
+   await click(card);
+   await click(document.querySelector('.catalog-accept [role=checkbox]')!);
+   await click(named('领取装扮'));
+   if(i===0){
+    expect(document.querySelector('dialog [role=alert]')?.textContent).toBe('下载中断');
+    expect(await readLibraryDecorations()).toHaveLength(0);
+    await click(named('领取装扮'));
+   }
+   expect(document.querySelector('dialog, [aria-modal=true]')).toBeNull();
+   expect(host.querySelector('.catalog-claim-status')?.textContent).toBe('已收藏「'+card.querySelector('strong')!.textContent+'」');
+   expect(host.querySelector('[aria-label="搜索作品或作者"]')).toBe(search);
+   expect(search.value).toBe('月光');
+   expect(host.querySelector('.wardrobe-pagination')?.textContent).toContain('2 / 2');
+  }
+  expect((await readLibraryDecorations()).map(p=>p.name).sort()).toEqual(cards.map(card=>card.querySelector('strong')!.textContent).sort());
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(loadBeautyCatalog).toHaveBeenCalledTimes(1);
+  await click(host.querySelector('[aria-label="返回聊天装扮"]')!);
+  expect(host.querySelector('h2')?.textContent).toBe('聊天装扮');
+ }finally{
+  await act(async()=>root.unmount());host.remove();
+  HTMLElement.prototype.scrollIntoView=previousScroll;
+  localStorage.removeItem(DECORATION_GUIDE_KEY);
+  mocks.read.mockImplementation(async()=>null);vi.mocked(DB.saveAssetBatch).mockReset();
+ }
+});
 it('returns through application confirmation and import page before leaving decorations', async()=>{
  const host=document.createElement('div'), root=createRoot(host), back=vi.fn();
  try{

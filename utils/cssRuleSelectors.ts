@@ -48,3 +48,30 @@ export function splitCssSelectors(group:string){
 
 /** Preserve offsets/newlines when removing comments for validation. */
 export const maskCssComments=(source:string)=>source.replace(/\/\*[\s\S]*?\*\//g,comment=>comment.replace(/[^\n\r]/g,' '));
+
+/** Last compound selector and its pseudo-element, excluding syntax inside functions and attributes. */
+export function cssSelectorSubject(selector: string) {
+    let start = 0, depth = 0, quote = '';
+    for (let i = 0; i < selector.length; i++) {
+        const c = selector[i];
+        if (c === '\\') { i++; continue; }
+        if (quote) {
+            if (c === quote) quote = '';
+            continue;
+        }
+        if (c === '"' || c === "'") { quote = c; continue; }
+        if (c === '/' && selector[i + 1] === '*') {
+            const end = selector.indexOf('*/', i + 2);
+            if (end < 0) break;
+            i = end + 1;
+            continue;
+        }
+        if (c === '(' || c === '[') depth++;
+        else if (c === ')' || c === ']') depth--;
+        else if (!depth && /[\s>+~]/.test(c)) start = i + 1;
+        else if (!depth && c === ':' && (selector[i + 1] === ':' || /^:(?:before|after|first-letter|first-line)\b/i.test(selector.slice(i)))) {
+            return { start, pseudo: i };
+        }
+    }
+    return { start, pseudo: selector.length };
+}
