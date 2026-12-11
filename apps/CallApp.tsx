@@ -1,3 +1,4 @@
+import { saveCompanionParameterAction } from '../utils/companionWardrobe';
 import { RoleCameraSelect, useRoleCamera } from '../components/call/RoleCameraSelect';
 import { RolePlacementLayer, RolePlacementSettings } from '../components/call/RolePlacement';
 import { normalizePlacement, patchCallPlacement } from '../utils/callRolePlacement';
@@ -3235,6 +3236,10 @@ ${sentencePlan}`;
         {showLive2DSettings && selectedChar?.videoAvatar?.format === 'live2d' && (
           <div className="sully-stage-dark" style={{ display: 'contents' }}>
             <Live2DActionSettings
+              key={selectedChar.id + ':' + selectedChar.videoAvatar.assetId}
+              characterId={selectedChar.id}
+              apiConfig={apiConfig}
+              onSaveAction={action => updateCharacter(selectedChar.id, previous => saveCompanionParameterAction(previous, selectedChar.videoAvatar!.assetId, action))}
               rolePlacement={placement}
               config={selectedChar.videoAvatar}
               characterName={selectedChar.name}
@@ -4058,6 +4063,10 @@ ${sentencePlan}`;
       {showLive2DSettings && selectedChar?.videoAvatar?.format === 'live2d' && (
         <div className="sully-stage-dark" style={{ display: 'contents' }}>
           <Live2DActionSettings
+            key={selectedChar.id + ':' + selectedChar.videoAvatar.assetId}
+            characterId={selectedChar.id}
+            apiConfig={apiConfig}
+            onSaveAction={action => updateCharacter(selectedChar.id, previous => saveCompanionParameterAction(previous, selectedChar.videoAvatar!.assetId, action))}
             rolePlacement={placement}
             config={selectedChar.videoAvatar}
             characterName={selectedChar.name}

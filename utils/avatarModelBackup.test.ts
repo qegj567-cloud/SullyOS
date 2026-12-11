@@ -93,11 +93,16 @@ describe('avatar model backup', () => {
     const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
     expect(manifest.models.map((item: any) => item.slot)).toEqual(['active', 'wardrobe']);
 
-    await restoreAvatarModelBackup(archive);
-    expect(dbMock.saveCharacter).toHaveBeenLastCalledWith(expect.objectContaining({
+    dbMock.getAllCharacters.mockResolvedValue([{ id: 'replacement', name: 'B' }]);
+    const notify = vi.fn();
+    await restoreAvatarModelBackup(archive, undefined, notify);
+    const finalCharacter = expect.objectContaining({
+      id: 'replacement',
       videoAvatar: expect.objectContaining({ assetId: live2dConfig.assetId }),
       videoAvatarWardrobe: [expect.objectContaining({ assetId: spare.assetId })],
-    }));
+    });
+    expect(dbMock.saveCharacter).toHaveBeenLastCalledWith(finalCharacter);
+    expect(notify).toHaveBeenLastCalledWith(finalCharacter, expect.objectContaining({ assetId: spare.assetId }));
   });
 
   it('restores model blobs and character configs strictly one at a time', async () => {

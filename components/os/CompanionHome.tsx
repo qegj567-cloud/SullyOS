@@ -103,6 +103,7 @@ import {
   listUploadedCompanionOutfits,
   removeCompanionModelOutfit,
   removeUploadedCompanionOutfit,
+  saveCompanionParameterAction,
   selectCompanionModelOutfit,
   selectUploadedCompanionOutfit,
   storeCompanionModelOutfit,
@@ -2596,7 +2597,11 @@ const CompanionHome: React.FC = () => {
 
       {wardrobeLive2DSettings && (
         <Live2DActionSettings
-          config={wardrobeLive2DSettings}
+          key={character.id + ':' + wardrobeLive2DSettings.assetId}
+          characterId={character.id}
+          apiConfig={apiConfig}
+          onSaveAction={action => updateCharacter(character.id, previous => saveCompanionParameterAction(previous, wardrobeLive2DSettings.assetId, action))}
+          config={listCompanionModelOutfits(character).find((model): model is Live2DAvatarConfig => model.assetId === wardrobeLive2DSettings.assetId && model.format === 'live2d') ?? wardrobeLive2DSettings}
           characterName={character.name}
           accentColor={uiTint}
           setupMode="import"

@@ -1,0 +1,61 @@
+.live2d-action-settings {
+  overflow: hidden;
+  container-type: size;
+}
+.live2d-settings-header {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: max(.25rem, var(--chrome-top, 0px)) .85rem .2rem;
+  border-bottom: 1px solid #ffffff1a;
+  flex: none;
+}
+.live2d-settings-header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: .75rem;
+  color: #eeeaf4;
+}
+.live2d-settings-workspace {
+  display: grid;
+  flex: 1;
+  gap: .45rem;
+  min-height: 0;
+  padding: .45rem .65rem;
+  grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr);
+}
+.live2d-settings-preview, .live2d-settings-controls { min-width: 0; min-height: 0; }
+.live2d-settings-controls {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #100d18;
+  border: 1px solid #ffffff1f;
+  border-radius: 1rem;
+}
+.live2d-settings-controls button,
+.live2d-settings-controls select,
+.live2d-settings-footer button { min-height: 44px; }
+.live2d-settings-controls input[type="range"] {
+  height: 44px;
+  margin: 0;
+  touch-action: pan-y;
+}
+.live2d-settings-footer { padding: .35rem .65rem; }
+.live2d-action-settings[data-expanded="false"] .live2d-settings-workspace {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+@container (min-aspect-ratio: 6/5) {
+  .live2d-settings-workspace {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@container (max-height: 540px) {
+  .live2d-settings-draft > :first-child { padding-top: .25rem; padding-bottom: .25rem; }
+  .live2d-settings-draft > :last-child { padding-top: .25rem; padding-bottom: .25rem !important; }
+  .live2d-settings-draft > :last-child button { padding: .35rem .75rem; }
+}

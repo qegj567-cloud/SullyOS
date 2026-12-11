@@ -7,6 +7,7 @@ import {
   listUploadedCompanionOutfits,
   removeCompanionModelOutfit,
   removeUploadedCompanionOutfit,
+  saveCompanionParameterAction,
   selectCompanionModelOutfit,
   selectUploadedCompanionOutfit,
   storeCompanionModelOutfit,
@@ -55,6 +56,23 @@ describe('companion wardrobe', () => {
       videoAvatar: { assetId: 'day' },
       videoAvatarWardrobe: [{ assetId: 'night' }],
     });
+  });
+
+  it('保存参数动作只更新指定衣橱模型的该动作，保留该模型已保存的权限及其他调整', () => {
+    const model = live2d('second') as Extract<VideoAvatarConfig, {format: 'live2d'}>;
+    const first = live2d('first');
+    const original = { id: 'look', kind: 'params' as const, file: '', source: 'custom' as const,
+      name: '转头', permission: 'ai' as const, tags: [], params: [{ id: 'ParamAngleX', value: 15 }] };
+    model.actions = [original];
+    model.framing = { scale: 2, offsetX: .15, offsetY: -.1 };
+    const role = character({ videoAvatar: first, videoAvatarWardrobe: [model] });
+    const edit = { ...original, permission: 'blocked' as const, name: '向左看', params: [{ id: 'ParamAngleX', value: -12 }] };
+    const patch = saveCompanionParameterAction(role, model.assetId, edit);
+    expect(patch).toEqual({videoAvatarWardrobe: [{ ...model, actions: [{ ...edit, permission: 'ai' }] }]});
+    expect(saveCompanionParameterAction(role, 'removed', edit)).toEqual({});
+    expect(saveCompanionParameterAction(role, first.assetId, edit)).toEqual({ videoAvatar: {
+      ...first, actions: [{ ...edit, permission: 'manual' }],
+    } });
   });
 
   it('rejects a different model format in the current wardrobe', () => {

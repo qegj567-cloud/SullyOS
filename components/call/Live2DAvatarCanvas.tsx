@@ -32,14 +32,17 @@ import {
 } from '../../utils/live2dModelStore';
 import type { AvatarMotionState } from './VRMAvatarCanvas';
 import {
-  avatarTouchZoneToastLabel,
-  resolveAvatarTouchRegion,
-  resolveAvatarTouchTarget,
+  avatarTouchPartLabel,
   type AvatarTouchHit,
   type AvatarTouchRequest,
   type AvatarTouchZone,
 } from '../../utils/avatarTouch';
-import type { AvatarTouchRegion } from '../../types';
+import type { AvatarTouchRegion, Live2DTouchBinding, Live2DTouchElement } from '../../types';
+import {
+  LIVE2D_TOUCH_ZONE_COLORS, LIVE2D_TOUCH_ZONE_LABELS, buildLive2DTouchCatalog, buildLive2DTouchFrame, loadLive2DTouchNames, pickLive2DTouch, readTouchAtlas,
+  type Live2DTouchCatalog, type Live2DTouchProbe,
+} from '../../utils/live2dTouchGeometry';
+import { live2DLocalPoint, live2DTouchProjection, paintLive2DTouchOverlay } from '../../utils/live2dTouchProjection';
 
 export interface Live2DActionTrigger {
   id: string;
@@ -85,6 +88,10 @@ interface Live2DAvatarCanvasProps {
   /** Enables model-local ellipse drawing for one reaction zone. */
   touchRegionEditingZone?: AvatarTouchZone;
   onTouchRegionsChange?: (regions: AvatarTouchRegion[]) => void;
+  touchBindings?: Live2DTouchBinding[];
+  onTouchElementsChange?: (elements: Live2DTouchElement[]) => void;
+  showTouchOverlay?: boolean;
+  onTouchProbe?: (hit: Live2DTouchProbe | null) => void;
   /** Desktop companion mode caps rendering work while preserving interaction. */
   maxFps?: number;
   /** Pins parameters to target values while the advanced editor shows its target state. */
@@ -102,13 +109,6 @@ const registerLive2DPlugin = (plugin: Parameters<typeof extensions.add>[0]) => {
 
 const clamp = (value: number, min = -1, max = 1): number => Math.max(min, Math.min(max, value));
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
-const TOUCH_REGION_COLORS: Record<AvatarTouchZone, string> = {
-  head: '#f5c86a',
-  face: '#ff8fb7',
-  hand: '#77d9dd',
-  body: '#9ba8ff',
-  other: '#c6cbd5',
-};
 const HEAD_LOCK_PARAMETER_IDS = [
   'xin', 'yin', 'zin',
   'ParamAngleX', 'ParamAngleY', 'ParamAngleZ',
@@ -330,6 +330,10 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   touchRegions,
   touchRegionEditingZone,
   onTouchRegionsChange,
+  touchBindings,
+  onTouchElementsChange,
+  showTouchOverlay,
+  onTouchProbe,
   maxFps,
   parameterPreview,
   onParametersDiscovered,
@@ -355,6 +359,17 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const onSnapshotReadyRef = useRef(onSnapshotReady);
   const onAvatarTouchRef = useRef(onAvatarTouch);
   const touchRegionsRef = useRef<AvatarTouchRegion[]>(touchRegions ?? config.touchRegions ?? []);
+  const bindingsRef = useRef(touchBindings ?? config.touchBindings ?? []);
+  bindingsRef.current = touchBindings ?? config.touchBindings ?? [];
+  const touchCatalogRef = useRef<Live2DTouchCatalog | null>(null);
+  const publishedTouchElements = useRef<Live2DTouchElement[] | null>(null);
+  const touchAtlasesRef = useRef<ReturnType<typeof readTouchAtlas>[] | null>(null);
+  const touchOverlayRef = useRef<HTMLCanvasElement | null>(null);
+  const touchElementsCallback = useRef(onTouchElementsChange);
+  touchElementsCallback.current = onTouchElementsChange;
+  useEffect(() => {
+    if (publishedTouchElements.current) onTouchElementsChange?.(publishedTouchElements.current);
+  }, [onTouchElementsChange]);
   const onTouchRegionsChangeRef = useRef(onTouchRegionsChange);
   const onParametersDiscoveredRef = useRef(onParametersDiscovered);
   const parameterPreviewRef = useRef(parameterPreview);
@@ -364,7 +379,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const directedHeadPoseRef = useRef<{ headX: number; headY: number; headZ: number } | null>(null);
   const framingRef = useRef(framing || config.framing || { scale: 1, offsetX: 0, offsetY: 0 });
   const faceFramingRef = useRef<AvatarStageFraming | undefined>(faceFraming || config.faceFraming);
-  const [touchRegionBounds, setTouchRegionBounds] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [touchRegionBounds, setTouchRegionBounds] = useState<ReturnType<typeof live2DTouchProjection> | null>(null);
   const touchRegionBoundsRef = useRef<typeof touchRegionBounds>(null);
   const [drawingTouchRegion, setDrawingTouchRegion] = useState<AvatarTouchRegion | null>(null);
   const touchRegionPointerRef = useRef<{
@@ -456,46 +471,52 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     faceFramingRef.current = faceFraming || config.faceFraming;
   }, [faceFraming, config.faceFraming]);
 
+  const readTouchFrame = () => {
+    const model = modelRef.current;
+    const catalog = touchCatalogRef.current;
+    if (!model || !catalog) return null;
+    const atlases = touchAtlasesRef.current ??= (model.textures || []).map((texture: any) => readTouchAtlas(texture?.source?.resource));
+    return buildLive2DTouchFrame(model.internalModel, catalog, bindingsRef.current, atlases);
+  };
+
   useEffect(() => {
-    if (!touchRegionEditingZone) {
+    if (!touchRegionEditingZone && !showTouchOverlay) {
       touchRegionBoundsRef.current = null;
       setTouchRegionBounds(null);
-      setDrawingTouchRegion(null);
-      touchRegionPointerRef.current = null;
       return;
     }
-    let frame = 0;
-    const updateBounds = () => {
-      const bounds = (modelRef.current as any)?.getBounds?.();
-      if (bounds?.width > 0 && bounds?.height > 0) {
-        const next = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+    let frame = 0, lastPaint = -Infinity;
+    const mask = document.createElement('canvas');
+    const redraw = (time: number) => {
+      const model = modelRef.current;
+      if (model) {
+        const next = live2DTouchProjection(model);
         const previous = touchRegionBoundsRef.current;
-        if (
-          !previous
-          || Math.abs(previous.x - next.x) > 0.5
-          || Math.abs(previous.y - next.y) > 0.5
-          || Math.abs(previous.width - next.width) > 0.5
-          || Math.abs(previous.height - next.height) > 0.5
-        ) {
+        if (!previous || (Object.keys(next) as (keyof typeof next)[]).some(key => Math.abs(previous[key] - next[key]) > 0.3)) {
           touchRegionBoundsRef.current = next;
           setTouchRegionBounds(next);
         }
+        if (touchOverlayRef.current && time - lastPaint > 130) {
+          const geometry = readTouchFrame();
+          if (geometry) paintLive2DTouchOverlay(touchOverlayRef.current, mask, model, geometry, touchRegionsRef.current, !!showTouchOverlay);
+          lastPaint = time;
+        }
       }
-      frame = window.requestAnimationFrame(updateBounds);
+      frame = window.requestAnimationFrame(redraw);
     };
-    frame = window.requestAnimationFrame(updateBounds);
-    return () => window.cancelAnimationFrame(frame);
-  }, [touchRegionEditingZone, config.assetId]);
+    frame = window.requestAnimationFrame(redraw);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      touchRegionPointerRef.current = null;
+      setDrawingTouchRegion(null);
+    };
+  }, [touchRegionEditingZone, showTouchOverlay, config.assetId]);
 
-  const touchRegionPoint = (event: React.PointerEvent<HTMLDivElement>): { x: number; y: number } | null => {
-    const host = hostRef.current;
-    const bounds = touchRegionBoundsRef.current;
-    if (!host || !bounds?.width || !bounds.height) return null;
-    const rect = host.getBoundingClientRect();
-    return {
-      x: clamp01((event.clientX - rect.left - bounds.x) / bounds.width),
-      y: clamp01((event.clientY - rect.top - bounds.y) / bounds.height),
-    };
+  // The overlay is the event target; offset coordinates include the inverse outer CSS transform.
+  const touchRegionPoint = (event: React.PointerEvent<HTMLDivElement>) => {
+    const model = modelRef.current;
+    if (!model) return null;
+    return live2DLocalPoint(model, event.nativeEvent.offsetX, event.nativeEvent.offsetY);
   };
 
   const draftTouchRegion = (
@@ -519,12 +540,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     event.stopPropagation();
     if (!touchRegionEditingZone || (event.button !== 0 && event.pointerType === 'mouse')) return;
     const point = touchRegionPoint(event);
-    const bounds = touchRegionBoundsRef.current;
-    const host = hostRef.current?.getBoundingClientRect();
-    if (!point || !bounds || !host) return;
-    const localX = event.clientX - host.left;
-    const localY = event.clientY - host.top;
-    if (localX < bounds.x || localX > bounds.x + bounds.width || localY < bounds.y || localY > bounds.y + bounds.height) return;
+    if (!point || point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) return;
     touchRegionPointerRef.current = {
       pointerId: event.pointerId,
       startX: point.x,
@@ -543,8 +559,8 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     if (!pointer || pointer.pointerId !== event.pointerId || !touchRegionEditingZone) return;
     const point = touchRegionPoint(event);
     if (!point) return;
-    pointer.currentX = point.x;
-    pointer.currentY = point.y;
+    pointer.currentX = clamp01(point.x);
+    pointer.currentY = clamp01(point.y);
     setDrawingTouchRegion(draftTouchRegion(
       touchRegionEditingZone,
       pointer.startX,
@@ -561,8 +577,8 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     if (!pointer || pointer.pointerId !== event.pointerId || !touchRegionEditingZone) return;
     const point = touchRegionPoint(event);
     if (point) {
-      pointer.currentX = point.x;
-      pointer.currentY = point.y;
+      pointer.currentX = clamp01(point.x);
+      pointer.currentY = clamp01(point.y);
     }
     const draft = draftTouchRegion(
       touchRegionEditingZone,
@@ -585,43 +601,30 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     onTouchRegionsChangeRef.current?.(next);
   };
 
+  const probeTouch = (request: AvatarTouchRequest): Live2DTouchProbe | null => {
+    const model = modelRef.current;
+    const frame = readTouchFrame();
+    if (!model || !frame) return null;
+    const target = pickLive2DTouch(frame, touchRegionsRef.current, live2DLocalPoint(model, request.x, request.y));
+    return target ? { ...request, ...target } : null;
+  };
+
   useEffect(() => {
     if (!touchRequest) return;
-    const model = modelRef.current as any;
-    if (!model) return;
-    let rawAreas: string[] = [];
-    try {
-      const hits = model.hitTest?.(touchRequest.x, touchRequest.y);
-      if (Array.isArray(hits)) rawAreas = hits.filter((item: unknown): item is string => typeof item === 'string');
-    } catch { /* bounds fallback below */ }
-    let fallbackX = touchRequest.normalizedX;
-    let fallbackY = touchRequest.normalizedY;
-    let insideBounds = rawAreas.length > 0;
-    try {
-      const bounds = model.getBounds?.();
-      if (bounds?.width > 0 && bounds?.height > 0) {
-        insideBounds = insideBounds || (
-          touchRequest.x >= bounds.x
-          && touchRequest.x <= bounds.x + bounds.width
-          && touchRequest.y >= bounds.y
-          && touchRequest.y <= bounds.y + bounds.height
-        );
-        fallbackX = (touchRequest.x - bounds.x) / bounds.width;
-        fallbackY = (touchRequest.y - bounds.y) / bounds.height;
-      }
-    } catch { /* ignore invalid first-frame bounds */ }
-    if (!insideBounds) return;
-    const customTarget = resolveAvatarTouchRegion(touchRegionsRef.current, fallbackX, fallbackY);
-    const target = customTarget
-      ? { zone: customTarget.zone, part: customTarget.part }
-      : resolveAvatarTouchTarget(rawAreas, fallbackY, fallbackX);
-    onAvatarTouchRef.current?.({
-      ...touchRequest,
-      ...target,
-      source: customTarget ? 'live2d-custom-region' : rawAreas.length ? 'live2d-hit-area' : 'live2d-bounds',
-      rawAreas: customTarget ? [`custom:${customTarget.regionId}`, ...rawAreas] : rawAreas,
-    });
+    const hit = probeTouch(touchRequest);
+    if (hit) onAvatarTouchRef.current?.(hit);
   }, [touchRequest]);
+
+  const probePointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const finishProbe = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    const start = probePointer.current;
+    probePointer.current = null;
+    if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
+    const x = event.nativeEvent.offsetX, y = event.nativeEvent.offsetY;
+    const host = event.currentTarget;
+    onTouchProbe?.(probeTouch({ x, y, normalizedX: x / host.clientWidth, normalizedY: y / host.clientHeight, nonce: Date.now() }));
+  };
 
   // kind='params' 的自定义参数动作不走引擎的 motion/expression 通道，
   // 而是推进叠加队列，由 applyControls 按攻击-保持-衰减包络逐帧写参数。
@@ -781,6 +784,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
 
   useEffect(() => {
     const model = modelRef.current;
+    if (!manualAction && parameterPreviewRef.current) paramOverlaysRef.current = [];
     if (!model || !manualAction) return;
     const action = configRef.current.actions.find(item => item.id === manualAction.id && item.permission !== 'blocked');
     if (action) {
@@ -948,6 +952,16 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           return;
         }
         modelRef.current = model;
+        // Touches are available during metadata loading. Only offer an AI request once
+        // CDI names and VTube mesh tags have settled (ID-only packages are valid too).
+        touchCatalogRef.current = buildLive2DTouchCatalog(model.internalModel as any, new Map());
+        void loadLive2DTouchNames(source.settings.FileReferences || {}).then(names => {
+          if (disposed || modelRef.current !== model) return;
+          const catalog = names.size ? buildLive2DTouchCatalog(model.internalModel as any, names) : touchCatalogRef.current!;
+          touchCatalogRef.current = catalog;
+          publishedTouchElements.current = catalog.elements;
+          touchElementsCallback.current?.(catalog.elements);
+        });
         installLive2DIdlePolicy(model.internalModel.motionManager, () => configRef.current);
         model.eventMode = 'none';
         model.interactiveChildren = false;
@@ -1103,6 +1117,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
         const applyPinnedPreview = (targets: Array<{ id: string; value: number }>) => {
           const activeIds = new Set(targets.map(target => target.id));
           targets.forEach(({ id, value }) => {
+            if (!hasParameter(id) || !Number.isFinite(value)) return;
             const resolved = resolveId(id);
             const currentValue = core.getParameterValueById(resolved);
             const previous = pinnedPreviewBases[id];
@@ -1184,8 +1199,42 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
         let finalEyeX = 0;
         let finalEyeY = 0;
         let lastMouthLevel = 0;
+        const applyParameterActions = (now: number) => {
+          // 自定义参数动作叠加：攻击 200ms → 保持到 3.2s → 800ms 淡出。
+          const overlays = paramOverlaysRef.current;
+          if (overlays.length || (parameterPreviewRef.current && Object.keys(overlayBases).length)) {
+            const activeTargets = new Map<string, { target: number; weight: number }>();
+            for (const overlay of overlays) {
+              const age = now - overlay.startedAt;
+              const weight = age < 200 ? age / 200 : age < 3_200 ? 1 : Math.max(0, 1 - (age - 3_200) / 800);
+              if (weight <= 0) continue;
+              for (const { id, value } of overlay.params) {
+                const previous = activeTargets.get(id);
+                if (!previous || weight >= previous.weight) activeTargets.set(id, { target: value, weight });
+              }
+            }
+            paramOverlaysRef.current = overlays.filter(overlay => now - overlay.startedAt < 4_100);
+            activeTargets.forEach(({ target, weight }, id) => overlayBlend(id, target, weight));
+            for (const [id, previous] of Object.entries(overlayBases)) {
+              if (activeTargets.has(id)) continue;
+              const resolved = resolveId(id);
+              if (parameterPreviewRef.current && Math.abs(core.getParameterValueById(resolved) - previous.lastFinal) < 1e-4) {
+                core.setParameterValueById(resolved, previous.base);
+              }
+              delete overlayBases[id];
+            }
+          }
+        };
         applyControls = () => {
           const now = window.performance.now();
+          const editorTargets = parameterPreviewRef.current;
+          if (editorTargets) {
+            // Retain authored motion and eye/mouth curves while auditioning this model.
+            applyParameterActions(now);
+            applyPersistentWardrobe();
+            applyPinnedPreview(editorTargets);
+            return;
+          }
           const t = now / 1000;
           const speaking = motionStateRef.current === 'speaking';
           const headLocked = headMotionLockedRef.current;
@@ -1364,26 +1413,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
             smooth(id, mouth, speaking ? 0.42 : 0.25);
           }
 
-          // 自定义参数动作叠加：攻击 200ms → 保持到 3.2s → 800ms 淡出。
-          const overlays = paramOverlaysRef.current;
-          if (overlays.length) {
-            const activeTargets = new Map<string, { target: number; weight: number }>();
-            for (const overlay of overlays) {
-              const age = now - overlay.startedAt;
-              const weight = age < 200 ? age / 200 : age < 3_200 ? 1 : Math.max(0, 1 - (age - 3_200) / 800);
-              if (weight <= 0) continue;
-              for (const { id, value } of overlay.params) {
-                const previous = activeTargets.get(id);
-                if (!previous || weight >= previous.weight) activeTargets.set(id, { target: value, weight });
-              }
-            }
-            paramOverlaysRef.current = overlays.filter(overlay => now - overlay.startedAt < 4_100);
-            activeTargets.forEach(({ target, weight }, id) => overlayBlend(id, target, weight));
-            Object.keys(overlayBases).forEach(id => { if (!activeTargets.has(id)) delete overlayBases[id]; });
-          }
-          // A playable action fades by design; the editor instead needs a
-          // sustained before/after state so every slider movement is visible.
-          applyPinnedPreview(parameterPreviewRef.current || []);
+          applyParameterActions(now);
           // Wardrobe is a user-owned persistent layer. It runs after motions,
           // AI expressions and touch overlays so none of them can expose the
           // model's watermarked/default art by resetting the expression manager.
@@ -1406,6 +1436,18 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
         // and call gaze must win here: even with autoFocus=false, a model motion
         // can write head/eye curves after our afterMotionUpdate controls.
         applyFinalHeadLock = () => {
+          const editorTargets = parameterPreviewRef.current;
+          if (editorTargets) {
+            // Tracking inputs also need the earlier pass for physics, while directly
+            // bound outputs must win after physics, blink, gaze and lip-sync.
+            for (const [id, overlay] of Object.entries(overlayBases)) {
+              if (hasParameter(id)) core.setParameterValueById(resolveId(id), overlay.lastFinal);
+            }
+            for (const { id, value } of editorTargets) {
+              if (hasParameter(id)) core.setParameterValueById(resolveId(id), value);
+            }
+            return;
+          }
           const locked = headMotionLockedRef.current || ambientAutonomyDisabledRef.current;
           const authoredDirection = performanceRef.current || DEFAULT_AVATAR_PERFORMANCE;
           const directedHead = getRuntimeDirectedHeadControl(authoredDirection, window.performance.now());
@@ -1648,6 +1690,10 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
       if (internal && applyFinalHeadLock) internal.off('beforeModelUpdate', applyFinalHeadLock);
       const model = modelRef.current;
       modelRef.current = null;
+      touchCatalogRef.current = null;
+      publishedTouchElements.current = null;
+      touchAtlasesRef.current = null;
+      touchElementsCallback.current?.([]);
       if (model) {
         try {
           app?.stage.removeChild(model);
@@ -1669,65 +1715,41 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     };
   }, [config.assetId, lipSyncKey, maxFps]);
 
-  const displayedTouchRegions = touchRegionEditingZone
-    ? [...(touchRegions ?? config.touchRegions ?? []), ...(drawingTouchRegion ? [drawingTouchRegion] : [])]
-    : [];
+  const displayedTouchRegions = [...(touchRegions ?? config.touchRegions ?? []), ...(drawingTouchRegion ? [drawingTouchRegion] : [])];
 
   return (
     <div ref={hostRef} className="absolute inset-0 overflow-hidden" aria-label="Live2D 角色舞台">
-      {touchRegionEditingZone && touchRegionBounds && (
-        <div
-          className="absolute inset-0 z-10 touch-none cursor-crosshair"
-          onPointerDown={handleTouchRegionPointerDown}
-          onPointerMove={handleTouchRegionPointerMove}
-          onPointerUp={event => finishTouchRegion(event, true)}
-          onPointerCancel={event => finishTouchRegion(event, false)}
-          data-testid="live2d-touch-region-editor"
-          data-placement-editor
-          aria-label={`正在圈选${avatarTouchZoneToastLabel(touchRegionEditingZone)}触摸区域`}
-        >
-          <div
-            className="pointer-events-none absolute border border-dashed border-white/30"
-            style={{
-              left: touchRegionBounds.x,
-              top: touchRegionBounds.y,
-              width: touchRegionBounds.width,
-              height: touchRegionBounds.height,
-            }}
-            aria-hidden
-          />
+      {(showTouchOverlay || touchRegionEditingZone) && <canvas ref={touchOverlayRef} className="pointer-events-none absolute inset-0 z-[8] h-full w-full" aria-hidden />}
+      {(touchRegionEditingZone || showTouchOverlay) && touchRegionBounds && (
+        <svg className="pointer-events-none absolute inset-0 z-[9] h-full w-full" aria-hidden>
           {displayedTouchRegions.map(region => {
-            const color = TOUCH_REGION_COLORS[region.zone];
-            const drawing = region.id === '__drawing__';
-            const active = region.zone === touchRegionEditingZone;
-            return (
-              <div
-                key={region.id}
-                className="pointer-events-none absolute flex items-center justify-center rounded-[50%] border"
-                style={{
-                  left: touchRegionBounds.x + (region.x - region.width / 2) * touchRegionBounds.width,
-                  top: touchRegionBounds.y + (region.y - region.height / 2) * touchRegionBounds.height,
-                  width: region.width * touchRegionBounds.width,
-                  height: region.height * touchRegionBounds.height,
-                  borderColor: color,
-                  borderStyle: drawing ? 'dashed' : 'solid',
-                  borderWidth: active ? 2 : 1,
-                  background: `${color}${active ? '28' : '12'}`,
-                  boxShadow: active ? `0 0 18px ${color}55` : undefined,
-                }}
-                data-touch-region-zone={region.zone}
-                aria-hidden
-              >
-                {region.width > 0.08 && region.height > 0.05 && (
-                  <span className="rounded-full bg-black/55 px-1.5 py-0.5 text-[8px] font-semibold text-white/90 backdrop-blur">
-                    {avatarTouchZoneToastLabel(region.zone)}
-                  </span>
-                )}
-              </div>
-            );
+            const { a, b, c, d, x, y } = touchRegionBounds;
+            const color = LIVE2D_TOUCH_ZONE_COLORS[region.zone];
+            return <g key={region.id} data-touch-region-zone={region.zone}>
+              <ellipse cx={region.x} cy={region.y} rx={region.width / 2} ry={region.height / 2}
+                transform={`matrix(${a} ${b} ${c} ${d} ${x} ${y})`}
+                fill={region.id === '__drawing__' ? color : 'none'} fillOpacity={0.18} stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke"
+                strokeDasharray={region.id === '__drawing__' ? '5 3' : undefined} />
+              <text x={x + a * region.x + c * region.y} y={y + b * region.x + d * region.y}
+                textAnchor="middle" dominantBaseline="central" fill="white" stroke="#252535" strokeWidth="2.5"
+                paintOrder="stroke" fontSize="12" fontWeight="bold">{region.part ? avatarTouchPartLabel(region.part) : LIVE2D_TOUCH_ZONE_LABELS[region.zone]}</text>
+            </g>;
           })}
-        </div>
+        </svg>
       )}
+      {touchRegionEditingZone ? <div className="absolute inset-0 z-10 touch-none cursor-crosshair"
+        onPointerDown={handleTouchRegionPointerDown} onPointerMove={handleTouchRegionPointerMove}
+        onPointerUp={event => finishTouchRegion(event, true)} onPointerCancel={event => finishTouchRegion(event, false)}
+        data-testid="live2d-touch-region-editor" data-placement-editor
+        aria-label={`正在圈选${LIVE2D_TOUCH_ZONE_LABELS[touchRegionEditingZone]}触摸区域`} /> :
+        onTouchProbe && <div className="absolute inset-0 z-10 touch-none cursor-crosshair" data-placement-editor
+          data-testid="live2d-touch-probe" aria-label="试点模型部位"
+          onPointerDown={event => {
+            event.stopPropagation();
+            probePointer.current = event.isPrimary && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+          }}
+          onPointerCancel={() => { probePointer.current = null; }} onPointerUp={finishProbe} />}
     </div>
   );
 };

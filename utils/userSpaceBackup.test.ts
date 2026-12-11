@@ -62,6 +62,105 @@ it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色'
     }
 });
 
+const touchModel = {
+    version: 1, format: 'live2d', assetId: 'touch-calibration-model', modelPath: 'test.model3.json',
+    fileName: 'test', byteLength: 4, fileCount: 1, importedAt: 1, actions: [], lipSyncParameterIds: [],
+    touchBindings: [{ elementId: 'part:hair', zone: 'head', part: 'hair', source: 'ai' }],
+    touchRegions: [{ id: 'face', zone: 'face', part: 'face', shape: 'ellipse', x: .5, y: .4, width: .2, height: .2 }],
+    activeWardrobeActionId: 'scarf',
+} as const;
+
+it('单个 Live2D 的独立模型 ZIP 恢复原模型文件与校准，可直接在新角色配置中读取', async () => {
+    const { readdir, readFile } = await import('node:fs/promises');
+    const { fileURLToPath } = await import('node:url');
+    const { join } = await import('node:path');
+    const { createHash } = await import('node:crypto');
+    const { saveLive2DModelFromZip } = await import('./live2dModelStore');
+    const { createAvatarModelBackup, restoreAvatarModelBackup } = await import('./avatarModelBackup');
+    // Use the shipped Cubism files as a user-imported ZIP. A built-in reference alone has no source Blob.
+    const root = fileURLToPath(new URL('../public/sully/live2d-2k/', import.meta.url));
+    const zip = new JSZip();
+    for (const file of await readdir(root)) {
+        if (/\.json$|\.moc3$/.test(file)) zip.file(file, await readFile(join(root, file)));
+    }
+    zip.file('Sully.2048/texture_00.png', await readFile(join(root, 'Sully.2048/texture_00.png')));
+    const original = await zip.generateAsync({ type: 'blob' });
+    const loaded = await saveLive2DModelFromZip(new File([original], 'model.zip'));
+    const calibrated = { ...loaded, touchBindings: [...touchModel.touchBindings], touchRegions: [...touchModel.touchRegions] };
+    const db = await openSpaceDB('default');
+    await commitSpaceRows(db, { characters: [{ id: 'source-model-owner', name: '模型角色', videoAvatar: calibrated }] });
+    const portable = await createAvatarModelBackup();
+    await commitSpaceRows(db, { characters: [{ id: 'destination-model-owner', name: '模型角色' }] }, true);
+    await DB.deleteBlobAsset(calibrated.assetId);
+    const changed = vi.fn();
+    const result = await restoreAvatarModelBackup(portable, undefined, changed);
+    expect(result).toMatchObject({ total: 1, restored: 1, skipped: 0 });
+    expect((await DB.getCharacter('destination-model-owner'))?.videoAvatar).toEqual(calibrated);
+    expect(changed).toHaveBeenCalledWith(expect.objectContaining({ id: 'destination-model-owner', videoAvatar: calibrated }), calibrated);
+    const restored = await DB.getBlobAsset(calibrated.assetId);
+    const checksum = async (blob: Blob) => createHash('sha256').update(new Uint8Array(await blob.arrayBuffer())).digest('hex');
+    expect(restored).toBeTruthy();
+    expect(await checksum(restored!)).toBe(await checksum(original));
+});
+
+it.each([
+    ['text_only', 'current'], ['full', 'current'], ['text_only', 'all'], ['full', 'all'],
+] as const)('%s / %s 备份实际恢复当前和衣柜模型的精细触摸校准', async (mode, scope) => {
+    const db = await openSpaceDB('default');
+    const secondDb = await openSpaceDB('u_backup');
+    const spare = { ...touchModel, assetId: 'touch-spare', touchBindings: [], touchRegions: [] };
+    const char = { id: 'touch-owner', name: '角色', videoAvatar: touchModel, videoAvatarWardrobe: [spare] };
+    for (const model of [touchModel, spare]) await DB.putBlobAsset(model.assetId, new Blob(['moc3']));
+    await commitSpaceRows(db, { characters: [char] });
+    const secondChar = { id: 'second-touch-owner', name: '另一位角色', videoAvatar: spare };
+    await commitSpaceRows(secondDb, { characters: [secondChar] });
+    const zip = await openBackupZip(await exportUserSpaces(mode, scope));
+    try {
+        await commitSpaceRows(db, { characters: [] }, true);
+        await commitSpaceRows(secondDb, { characters: [] }, true);
+        await DB.deleteBlobAsset(touchModel.assetId);
+        await importUserSpaces(zip);
+        expect(await DB.getCharacter(char.id)).toMatchObject(char);
+        const others = await readSpaceStore(secondDb, 'characters');
+        if (scope === 'all') expect(others).toEqual([expect.objectContaining(secondChar)]);
+        else expect(others).toEqual([]);
+        expect(await (await DB.getBlobAsset(touchModel.assetId))?.text()).toBe(mode === 'full' ? 'moc3' : undefined);
+    } finally { await zip.close(); }
+});
+
+it('媒体补回模型文件，旧包的圈选和绑定不覆盖本机的新校准、不切换模型', async () => {
+    const db = await openSpaceDB('default');
+    const spare = { ...touchModel, assetId: 'wardrobe-model', activeWardrobeActionId: 'ribbon' };
+    const char = { id: 'touch-owner', name: '角色', videoAvatar: touchModel, videoAvatarWardrobe: [spare] };
+    await commitSpaceRows(db, { characters: [char] });
+    for (const model of [touchModel, spare]) await DB.putBlobAsset(model.assetId, new Blob(['moc3']));
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    const path = manifest.spaces[0].stores.characters[0];
+    const [exported] = JSON.parse(await zip.file(path)!.async('string'));
+    for (const config of [exported.videoAvatar, ...exported.videoAvatarWardrobe]) {
+        expect(config).not.toHaveProperty('touchBindings');
+        expect(config).not.toHaveProperty('touchRegions');
+    }
+    // Older media ZIPs contain the full model configuration, including ellipses.
+    zip.file(path, JSON.stringify([{ ...exported, videoAvatar: touchModel, videoAvatarWardrobe: [spare] }]));
+    const newBindings = [{ elementId: 'part:hands', zone: 'hand', part: 'hand', source: 'manual' }];
+    const current = { ...spare, touchBindings: newBindings, touchRegions: [], activeWardrobeActionId: 'other' };
+    const shelved = { ...touchModel, touchBindings: undefined, touchRegions: undefined };
+    await commitSpaceRows(db, { characters: [{ ...char, videoAvatar: current, videoAvatarWardrobe: [shelved] }] });
+    await DB.deleteBlobAsset(spare.assetId);
+    const reader = await openBackupZip(await zip.generateAsync({ type: 'blob' }));
+    try {
+        await importUserSpaces(reader);
+        const restored = await DB.getCharacter(char.id);
+        expect(restored?.videoAvatar).toMatchObject({ assetId: spare.assetId, touchBindings: newBindings, touchRegions: [], activeWardrobeActionId: 'ribbon' });
+        expect(restored?.videoAvatarWardrobe?.map(model => model.assetId)).toEqual([touchModel.assetId]);
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchBindings');
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchRegions');
+        expect(await (await DB.getBlobAsset(spare.assetId))?.text()).toBe('moc3');
+    } finally { await reader.close(); }
+});
+
 it('reopens recorded audio locally, and restores the transcript and camera timeline from portable backup', async () => {
     const charId = 'voice-camera-archive', writer = outingWriter(charId, 'outing');
     const voice = await DB.saveMessage({ charId, role: 'user', type: 'text', timestamp: 1500, content: '请听', metadata: { userVoice: 'recorded' } },

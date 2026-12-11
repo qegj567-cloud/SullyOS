@@ -210,6 +210,10 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
             通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
             角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
+            ...(char.videoAvatar?.format === 'live2d' ? { 当前Live2D触摸校准: {
+                已分配部件数: char.videoAvatar.touchBindings?.length ?? 0,
+                手画区域数: char.videoAvatar.touchRegions?.length ?? 0,
+            } } : {}),
             停用的挂载世界书数: char.mountedWorldbooks?.filter(book => book.disable || book.bookDisabled).length ?? 0,
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,

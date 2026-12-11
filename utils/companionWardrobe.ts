@@ -72,6 +72,26 @@ export const selectCompanionModelOutfit = (
   };
 };
 
+/** Save only the named parameter action, even when its model is currently in the wardrobe. */
+export function saveCompanionParameterAction(
+  character: CharacterProfile,
+  assetId: string,
+  action: Extract<VideoAvatarConfig, { format: 'live2d' }>['actions'][number],
+): Partial<CharacterProfile> {
+  const update = (model: VideoAvatarConfig): VideoAvatarConfig => {
+    if (model.assetId !== assetId || model.format !== 'live2d') return model;
+    const existing = model.actions.find(item => item.id === action.id);
+    const saved = existing ? { ...existing, name: action.name, params: action.params, tags: action.tags }
+      : { ...action, permission: 'manual' as const };
+    return { ...model, actions: existing ? model.actions.map(item => item.id === action.id ? saved : item) : [...model.actions, saved] };
+  };
+  if (character.videoAvatar?.assetId === assetId) return { videoAvatar: update(character.videoAvatar) };
+  if (character.videoAvatarWardrobe?.some(model => model.assetId === assetId)) {
+    return { videoAvatarWardrobe: character.videoAvatarWardrobe.map(update) };
+  }
+  return {};
+}
+
 /** Remove one whole-model outfit and pick a remaining model only when needed. */
 export const removeCompanionModelOutfit = (
   character: CharacterProfile,

@@ -3002,10 +3002,28 @@ export interface CharMusicProfile {
 }
 
 export type CompanionTouchZone = 'head' | 'face' | 'hand' | 'body' | 'other';
+export type CompanionTouchPart = import('./utils/avatarTouchParts').AvatarTouchPart;
+
+/** 当前模型公开的可命中元素。id 由种类与 Cubism 原始 ID 组成。 */
+export interface Live2DTouchElement {
+  id: string;
+  kind: 'drawable' | 'part' | 'hitArea';
+  name: string;
+  parentName?: string;
+}
+
+export interface Live2DTouchBinding {
+  elementId: string;
+  zone: CompanionTouchZone;
+  part?: CompanionTouchPart;
+  /** 已有未标来源的记录按手工绑定处理。 */
+  source?: 'ai' | 'manual';
+}
 
 export interface AvatarTouchRegion {
   id: string;
   zone: CompanionTouchZone;
+  part?: CompanionTouchPart;
   /** Regions are normalized against this Live2D model's rendered bounds, not the screen. */
   shape: 'ellipse';
   /** Ellipse center and size, all in model-local 0..1 coordinates. */
@@ -3236,6 +3254,8 @@ export interface CharacterProfile {
       };
       /** 用户为这个 Live2D 模型单独圈选的触摸区域；未命中时仍回退模型自己的 HitArea。 */
       touchRegions?: AvatarTouchRegion[];
+      /** 当前模型的真实元素与触摸部位的对应关系。旧模型可以只保留圈选区域。 */
+      touchBindings?: Live2DTouchBinding[];
       /** model3.json Groups 中声明的口型参数；没有声明时使用标准参数。 */
       lipSyncParameterIds: string[];
       /** 每个模型自己的动作/表情权限。AI 只能调用 permission=ai 的项目。 */

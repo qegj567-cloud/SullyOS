@@ -55,6 +55,8 @@ describe('角色触碰互动', () => {
 
     expect(resolveAvatarTouchRegion(regions, 0.5, 0.3)).toMatchObject({ zone: 'face', part: 'face', regionId: 'face' });
     expect(resolveAvatarTouchRegion(regions, 0.38, 0.2)).toMatchObject({ zone: 'head', part: 'head', regionId: 'head' });
+    expect(resolveAvatarTouchRegion([{ ...regions[0], part: 'hair' }], 0.38, 0.2)?.part).toBe('hair');
+    expect(resolveAvatarTouchRegion([{ ...regions[0], part: 'shoulder' }], 0.38, 0.2)?.part).toBe('head');
     expect(resolveAvatarTouchRegion(regions, 0.9, 0.9)).toBeNull();
   });
 

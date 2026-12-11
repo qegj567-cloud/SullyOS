@@ -1583,6 +1583,14 @@ export const loadLive2DModelSource = async (
   const refs = settings.FileReferences;
   if (!refs) throw new Error('model3.json 缺少 FileReferences。');
   const prunedReferenceCount = pruneUnavailableLive2DReferences(settings, config.modelPath, entries.keys());
+  // Some VTS packages include the Cubism display names / ArtMesh tags alongside the
+  // manifest without listing them. Match only this model's basename in its directory.
+  for (const [key, extension] of [['DisplayInfo', '.cdi3.json'], ['UserData', '.userdata3.json']] as const) {
+    if (refs[key]) continue;
+    const sibling = config.modelPath.replace(/\.model3\.json$/i, extension);
+    const path = [...entries.keys()].find(entry => entry.toLowerCase() === sibling.toLowerCase());
+    if (path && path !== config.modelPath) refs[key] = modelRelativePath(config.modelPath, path);
+  }
   if (prunedReferenceCount > 0) {
     console.warn(`[live2d] 运行时已跳过 ${prunedReferenceCount} 个缺失的可选文件引用。`);
   }

@@ -15,6 +15,14 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('Live2D 校准只统计进入、实际保存和固定的识别结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DTouchCalibration.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 触摸校准')", "trackEvent('保存 Live2D 触摸校准')",
+        ...['已识别', '无匹配', '失败'].map(result => "trackEvent('AI 识别 Live2D 触摸部位', { 结果: '" + result + "' })"),
+    ].sort());
+});
+
 it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
     const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
     expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))

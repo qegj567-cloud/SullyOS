@@ -3,14 +3,14 @@ import { AppID, type CharacterProfile } from '../../types';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { companionAvatarSource, hasDatePortraits, listCompanionDateOutfits, normalizeCompanionSkinSetId } from '../../utils/companionAvatar';
-import { listCompanionModelOutfits, selectCompanionModelOutfit } from '../../utils/companionWardrobe';
+import { listCompanionModelOutfits, saveCompanionParameterAction, selectCompanionModelOutfit } from '../../utils/companionWardrobe';
 import { CallAvatarOptions } from '../call/CallSetupGuide';
 import { useCallAvatarSetup } from '../call/useCallAvatarSetup';
 import Live2DActionSettings from '../call/Live2DActionSettings';
 import type { RolePlacementControl } from '../call/RolePlacement';
 
 export default function CompanionAvatarSettings({ char, close, placement }: { char: CharacterProfile; close(): void; placement?: RolePlacementControl }) {
-  const { openApp, updateCharacter, addToast } = useOS();
+  const { openApp, updateCharacter, addToast, apiConfig } = useOS();
   const [editor, setEditor] = useState<'import' | 'advanced'>();
   const setup = useCallAvatarSetup(char, () => {}, format => { if (format === 'live2d') setEditor('import'); });
   const back = () => {
@@ -55,7 +55,8 @@ export default function CompanionAvatarSettings({ char, close, placement }: { ch
       </label>}
     </div>
     {setup.avatarImportOverlay}{setup.vroidBetaOverlay}{setup.confirmDialog}
-    {editor && model?.format === 'live2d' && <Live2DActionSettings key={model.assetId} config={model} rolePlacement={placement} characterName={char.name}
+    {editor && model?.format === 'live2d' && <Live2DActionSettings key={char.id + ':' + model.assetId} characterId={char.id} apiConfig={apiConfig} config={model}
+      onSaveAction={action => updateCharacter(char.id, previous => saveCompanionParameterAction(previous, model.assetId, action))} rolePlacement={placement} characterName={char.name}
       accentColor={accentColor} setupMode={editor} onClose={() => setEditor(undefined)} onSave={videoAvatar => {
         updateCharacter(char.id, { videoAvatar }); setEditor(undefined); addToast('已保存角色动作与衣橱', 'success');
       }}/>}

@@ -1,3 +1,8 @@
+import './live2dActionSettings.css';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { Live2DTouchCalibrationPanel, useLive2DTouchCalibration } from './Live2DTouchCalibration';
+import type { APIConfig } from '../../types';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RolePlacementLayer, type RolePlacementControl } from './RolePlacement';
 import { Check, FadersHorizontal, HandTap, PencilSimple, Play, Plus, Prohibit, Robot, Trash, TShirt, X } from '@phosphor-icons/react';
@@ -13,10 +18,13 @@ import { BUILTIN_SULLY_DEFAULT_FRAMING, isBuiltinSullyLive2D } from '../../utils
 interface Live2DActionSettingsProps {
   config: Live2DAvatarConfig;
   rolePlacement?: RolePlacementControl;
+  characterId: string;
+  apiConfig: APIConfig;
   characterName: string;
   accentColor: string;
   setupMode?: 'import' | 'advanced';
   onSave: (config: Live2DAvatarConfig) => void;
+  onSaveAction: (action: Live2DAction) => void;
   onClose: () => void;
 }
 
@@ -33,21 +41,24 @@ const permissionOptions: Array<{
 const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   config,
   rolePlacement,
+  characterId,
+  apiConfig,
   characterName,
   accentColor,
   setupMode = 'advanced',
   onSave,
+  onSaveAction,
   onClose,
 }) => {
+  const calibration = useLive2DTouchCalibration(config, characterId, characterName, apiConfig);
+  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const defaultFraming = isBuiltinSullyLive2D(config)
     ? { ...BUILTIN_SULLY_DEFAULT_FRAMING }
     : { scale: 1, offsetX: 0, offsetY: 0 };
   const [actions, setActions] = useState(() => config.actions.map(action => action.wardrobe ? { ...action, permission: 'manual' as const } : action));
-  const [activeWardrobeActionId, setActiveWardrobeActionId] = useState(() => (
-    config.actions.some(action => action.id === config.activeWardrobeActionId && action.wardrobe)
-      ? config.activeWardrobeActionId
-      : config.actions.find(action => action.wardrobe)?.id
-  ));
+  const savedWardrobeId = config.actions.find(action => action.id === config.activeWardrobeActionId && action.wardrobe)?.id
+    || config.actions.find(action => action.wardrobe)?.id;
+  const [activeWardrobeActionId, setActiveWardrobeActionId] = useState(savedWardrobeId);
   const [previewAction, setPreviewAction] = useState<Live2DActionTrigger | null>(null);
   const [previewError, setPreviewError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -60,51 +71,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   const [focusedParamId, setFocusedParamId] = useState('');
   const [previewRetryKey, setPreviewRetryKey] = useState(0);
   const [settingsPanelOpen, setSettingsPanelOpen] = useState(true);
-  const [settingsPage, setSettingsPage] = useState<'actions' | 'framing'>('actions');
-  const [settingsBubblePos, setSettingsBubblePos] = useState<{ x: number; y: number } | null>(null);
-  const settingsBubbleDragRef = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
-  const previewThrottleRef = useRef(0);
+  const [settingsPage, setSettingsPage] = useState<'actions' | 'framing' | 'touch'>('actions');
   const previewReturnTimerRef = useRef<number | null>(null);
-  const settingsBubbleSize = 48;
-  const clampSettingsBubble = (x: number, y: number) => ({
-    x: Math.max(8, Math.min(window.innerWidth - settingsBubbleSize - 8, x)),
-    y: Math.max(56, Math.min(window.innerHeight - settingsBubbleSize - 24, y)),
-  });
-  const onSettingsBubblePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    settingsBubbleDragRef.current = {
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: rect.left,
-      originY: rect.top,
-      moved: false,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onSettingsBubblePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = settingsBubbleDragRef.current;
-    if (!drag) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-    drag.moved = true;
-    setSettingsBubblePos(clampSettingsBubble(drag.originX + dx, drag.originY + dy));
-  };
-  const onSettingsBubblePointerUp = () => {
-    const drag = settingsBubbleDragRef.current;
-    settingsBubbleDragRef.current = null;
-    if (drag && !drag.moved) setSettingsPanelOpen(open => !open);
-  };
-
-  useEffect(() => {
-    setActions(config.actions.map(action => action.wardrobe ? { ...action, permission: 'manual' as const } : action));
-    setActiveWardrobeActionId(
-      config.actions.some(action => action.id === config.activeWardrobeActionId && action.wardrobe)
-        ? config.activeWardrobeActionId
-        : config.actions.find(action => action.wardrobe)?.id,
-    );
-    setFraming(config.framing || { scale: 1, offsetX: 0, offsetY: 0 });
-  }, [config.assetId, config.actions, config.framing]);
 
   useEffect(() => () => {
     if (previewReturnTimerRef.current !== null) window.clearTimeout(previewReturnTimerRef.current);
@@ -115,6 +83,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   // 正在编辑的参数动作草稿也临时塞进预览配置，让「试一下」能直接播。
   const previewConfig = useMemo<Live2DAvatarConfig>(() => ({
     ...config,
+    activeWardrobeActionId,
     actions: [
       ...actions
         .filter(action => action.id !== customDraft?.id)
@@ -130,7 +99,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         permission: 'manual' as const,
       }] : []),
     ],
-  }), [actions, config, customDraft]);
+  }), [actions, activeWardrobeActionId, config, customDraft]);
 
   const groupedParameters = useMemo(
     () => groupLive2DParameters(modelParameters),
@@ -163,11 +132,9 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
     });
   };
 
-  const previewDraft = (force = false) => {
+  const previewDraft = () => {
     if (!customDraft?.params.length) return;
     const now = Date.now();
-    if (!force && now - previewThrottleRef.current < 250) return;
-    previewThrottleRef.current = now;
     if (previewReturnTimerRef.current !== null) window.clearTimeout(previewReturnTimerRef.current);
     setShowTargetPreview(false);
     setPreviewAction({ id: customDraft.id, nonce: now + Math.random() });
@@ -175,6 +142,12 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       setShowTargetPreview(true);
       previewReturnTimerRef.current = null;
     }, 4_150);
+  };
+  const chooseDraftPose = (target: boolean) => {
+    if (previewReturnTimerRef.current !== null) window.clearTimeout(previewReturnTimerRef.current);
+    previewReturnTimerRef.current = null;
+    setPreviewAction(null);
+    setShowTargetPreview(target);
   };
   const updateDraftParam = (index: number, patch: Partial<{ id: string; value: number }>) => {
     setCustomDraft(current => current ? {
@@ -196,42 +169,34 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       });
       setFocusedParamId(starter?.id || '');
     }
-    setShowTargetPreview(true);
-    setPreviewAction(null);
+    chooseDraftPose(true);
   };
   const addDraftParam = () => {
     if (!customDraft) return;
     const used = new Set(customDraft.params.map(item => item.id));
-    const nextParam = modelParameters.find(param => !used.has(param.id)) || modelParameters[0];
+    const nextParam = modelParameters.find(param => !used.has(param.id));
     if (!nextParam) return;
     setCustomDraft({ ...customDraft, params: [...customDraft.params, { id: nextParam.id, value: nextParam.max }] });
     setFocusedParamId(nextParam.id);
     setShowTargetPreview(true);
   };
-  const saveCustomDraft = () => {
-    if (!customDraft || !customDraft.params.length) return;
+  const draftAction = (): Live2DAction | undefined => {
+    if (!customDraft?.params.length) return;
     const name = customDraft.name.trim() || '自定义动作';
     // 名字里带"生气/微笑/wink"等词时自动打上情绪标签，AI 的 emotion/gesture 也能匹配到它
     const tags = inferLive2DActionTags(name);
-    setActions(current => {
-      const index = current.findIndex(action => action.id === customDraft.id);
-      if (index >= 0) {
-        const copy = [...current];
-        copy[index] = { ...copy[index], name, params: customDraft.params, tags };
-        return copy;
-      }
-      const entry: Live2DAction = {
-        id: customDraft.id,
-        kind: 'params',
-        name,
-        file: '',
-        source: 'custom',
-        params: customDraft.params,
-        tags,
-        permission: 'manual',
-      };
-      return [...current, entry];
-    });
+    const existing = actions.find(action => action.id === customDraft.id);
+    return { ...existing, id: customDraft.id, kind: 'params', name,
+      file: existing?.file || '', source: existing?.source || 'custom', params: customDraft.params, tags,
+      permission: existing?.permission || 'manual' };
+  };
+  const withDraftAction = (action: Live2DAction) => actions.some(item => item.id === action.id)
+    ? actions.map(item => item.id === action.id ? action : item) : [...actions, action];
+  const saveCustomDraft = () => {
+    const action = draftAction();
+    if (!action) return;
+    setActions(withDraftAction(action));
+    onSaveAction(action);
     setCustomDraft(null);
   };
 
@@ -242,32 +207,46 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
     wardrobe: actions.filter(action => action.wardrobe).length,
   }), [actions]);
 
+  const cancelDraft = async () => {
+    if (await requestConfirm({ title: '放弃这个动作的编辑？', message: '已保存的动作仍在模型动作库中。', confirmText: '放弃编辑', cancelText: '继续编辑' })) setCustomDraft(null);
+  };
+  const discardOrClose = async () => {
+    const configActions = config.actions.map(action => action.wardrobe ? { ...action, permission: 'manual' as const } : action);
+    const changed = customDraft || calibration.dirty || JSON.stringify(actions) !== JSON.stringify(configActions)
+      || activeWardrobeActionId !== savedWardrobeId
+      || JSON.stringify(framing) !== JSON.stringify(config.framing || { scale: 1, offsetX: 0, offsetY: 0 });
+    if (changed && !await requestConfirm({ title: '放弃未保存的调整？', message: '继续编辑可以保存当前调整。已经保存的自定义动作会保留。', confirmText: '放弃并退出', cancelText: '继续编辑', variant: 'danger' })) return;
+    onClose();
+  };
+  useLocalBackHandler(() => { void discardOrClose(); return true; }, 55);
+
   const preview = <Live2DAvatarCanvas
     key={`${config.assetId}-${previewRetryKey}`}
     config={previewConfig}
     framing={framing}
     motionState="idle"
     manualAction={previewAction}
+    preserveActiveWardrobe={!actions.some(action => action.id === previewAction?.id && action.wardrobe)}
     onLoadingChange={(nextLoading, stage) => {
       setLoading(nextLoading);
       if (stage) setLoadingStage(stage);
     }}
     onError={setPreviewError}
     onParametersDiscovered={setModelParameters}
-    parameterPreview={customDraft && showTargetPreview ? customDraft.params : null}
+    parameterPreview={settingsPage === 'actions' && customDraft && showTargetPreview ? customDraft.params : []}
+    {...(settingsPage === 'touch' ? calibration.canvasProps : {})}
   />;
 
   return (
-    <div className="sully-stage-dark [color-scheme:dark] absolute inset-0 z-[90] flex flex-col bg-[#08070d]/95 text-white backdrop-blur-xl">
-      <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 pb-3" data-statusbar-tone="light" style={{ paddingTop: 'max(1.25rem, var(--chrome-top))' }}>
-        <div className="min-w-0">
-          <div className="text-[10px] tracking-[0.2em] text-white/35">{setupMode === 'import' ? 'LIVE2D IMPORT · WARDROBE SETUP' : 'LIVE2D ACTION LIBRARY · ADVANCED'}</div>
-          <h2 className="mt-1 truncate text-lg font-semibold">{characterName} · {setupMode === 'import' ? '标记服装动作' : '动作库'}</h2>
-        </div>
-        <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/65 active:scale-90" aria-label="关闭">
-          <X size={17} weight="bold" />
+    <div className="live2d-action-settings sully-stage-dark [color-scheme:dark] absolute inset-0 z-[90] flex flex-col bg-[#08070d] text-white" data-expanded={settingsPanelOpen}>
+      <header className="live2d-settings-header" data-statusbar-tone="light">
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{characterName} · {setupMode === 'import' ? '导入模型设置' : '模型调节'}</h2>
+        <button type="button" onClick={() => setSettingsPanelOpen(open => !open)} aria-expanded={settingsPanelOpen}
+          aria-label={settingsPanelOpen ? '收起动作与参数设置' : '展开动作与参数设置'} data-testid="live2d-floating-settings-toggle">
+          <FadersHorizontal size={16} />{settingsPanelOpen ? '收起调节' : '展开调节'}
         </button>
-      </div>
+        <button type="button" onClick={() => void discardOrClose()} aria-label="关闭模型调节"><X size={17} weight="bold" /></button>
+      </header>
 
       {setupMode === 'import' && (
         <div className="mx-4 mt-3 shrink-0 border-l-4 border-fuchsia-300 bg-fuchsia-300/10 px-3 py-2.5" data-testid="live2d-wardrobe-onboarding">
@@ -276,18 +255,19 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 px-4 pb-3 pt-3">
-        <div className="relative h-full min-h-[260px] overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-[#171322] to-[#090810]">
+      <div className="live2d-settings-workspace">
+      <div className="live2d-settings-preview" aria-label="模型实时预览">
+        <div className="relative h-full overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-[#171322] to-[#090810]">
           <div className="absolute inset-0 opacity-60" style={{ background: `radial-gradient(circle at 50% 55%, ${accentColor}38, transparent 64%)` }} />
-          {rolePlacement ? <RolePlacementLayer control={rolePlacement}>{preview}</RolePlacementLayer> : preview}
-          <div className="absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
+          {rolePlacement ? <RolePlacementLayer control={rolePlacement} sceneModel>{preview}</RolePlacementLayer> : preview}
+          <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
             {loading
               ? loadingStage
-              : customDraft
-                ? showTargetPreview ? '正在显示目标姿势' : '正在播放动作过渡'
+              : settingsPage === 'touch' ? '触摸校准预览' : settingsPage === 'actions' && customDraft
+                ? showTargetPreview ? '正在显示目标姿势' : previewAction ? '正在播放动作过渡' : '原始姿势'
                 : '点击动作左侧 ▶ 预览'}
           </div>
-          {customDraft && !loading && (
+          {settingsPage === 'actions' && customDraft && !loading && (
             <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3">
               <div className="min-w-0 rounded-2xl border border-white/10 bg-black/55 px-3 py-2 backdrop-blur-md">
                 <div className="text-[9px] font-medium text-emerald-200/80">
@@ -299,13 +279,13 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
               </div>
               <div className="flex shrink-0 rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-md">
                 <button
-                  onClick={() => setShowTargetPreview(false)}
+                  onClick={() => chooseDraftPose(false)}
                   className={`rounded-full px-2.5 py-1 text-[9px] transition ${showTargetPreview ? 'text-white/40' : 'bg-white/15 text-white'}`}
                 >
                   原始
                 </button>
                 <button
-                  onClick={() => setShowTargetPreview(true)}
+                  onClick={() => chooseDraftPose(true)}
                   className={`rounded-full px-2.5 py-1 text-[9px] transition ${showTargetPreview ? 'bg-emerald-400/20 text-emerald-100' : 'text-white/40'}`}
                 >
                   目标
@@ -327,30 +307,9 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         </div>
       </div>
 
-      <button
-        type="button"
-        onPointerDown={onSettingsBubblePointerDown}
-        onPointerMove={onSettingsBubblePointerMove}
-        onPointerUp={onSettingsBubblePointerUp}
-        onPointerCancel={() => { settingsBubbleDragRef.current = null; }}
-        className={`fixed z-[94] flex h-12 w-12 items-center justify-center rounded-full shadow-[0_12px_34px_rgba(0,0,0,.48)] transition-colors active:scale-90 ${settingsPanelOpen ? 'bg-violet-500 text-white ring-4 ring-violet-300/20' : 'border border-violet-300/35 bg-[#16111f]/95 text-violet-200 backdrop-blur-xl'}`}
-        style={settingsBubblePos
-          ? { left: settingsBubblePos.x, top: settingsBubblePos.y, touchAction: 'none' }
-          : { right: 12, top: 'calc(max(1.25rem, var(--chrome-top)) + 34vh)', touchAction: 'none' }}
-        aria-label={settingsPanelOpen ? '收起动作与参数设置' : '展开动作与参数设置'}
-        aria-expanded={settingsPanelOpen}
-        data-testid="live2d-floating-settings-toggle"
-      >
-        <FadersHorizontal size={22} weight="bold" />
-      </button>
-
       {settingsPanelOpen && (
-      <section
-        className="absolute inset-x-3 z-[70] flex max-h-[54vh] flex-col overflow-hidden rounded-3xl border border-white/12 bg-[#100d18]/95 shadow-[0_18px_60px_rgba(0,0,0,.58)] backdrop-blur-2xl"
-        style={{ bottom: 'calc(max(1rem, var(--safe-bottom)) + 6.25rem)' }}
-        data-testid="live2d-floating-settings-panel"
-      >
-        <div className="grid shrink-0 grid-cols-2 border-b border-white/10 p-1.5">
+      <section className="live2d-settings-controls" data-testid="live2d-floating-settings-panel">
+        <div className="grid shrink-0 grid-cols-3 border-b border-white/10 p-1.5">
           <button
             type="button"
             onClick={() => setSettingsPage('actions')}
@@ -365,9 +324,10 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           >
             镜头构图
           </button>
+          <button type="button" onClick={() => setSettingsPage('touch')} className={`rounded-2xl px-2 py-2 text-[11px] font-medium ${settingsPage === 'touch' ? 'bg-white/10 text-white' : 'text-white/55'}`}>触摸校准</button>
         </div>
 
-        {settingsPage === 'framing' ? (
+        {settingsPage === 'touch' ? <div className="min-h-0 flex-1 overflow-y-auto"><Live2DTouchCalibrationPanel calibration={calibration} /></div> : settingsPage === 'framing' ? (
         <div className="min-h-0 overflow-y-auto p-3 no-scrollbar">
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
         <div className="mb-2 flex items-center justify-between">
@@ -406,7 +366,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         ))}
       </div>
         </div>
-        ) : (
+        ) : !customDraft ? (
         <div className="min-h-0 flex flex-1 flex-col">
 
       <div className="flex shrink-0 items-center gap-2 overflow-x-auto px-3 py-3 no-scrollbar">
@@ -444,6 +404,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                   <button
                     onClick={() => setPreviewAction({ id: action.id, nonce: Date.now() + Math.random() })}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-white/70 active:scale-90"
+                    disabled={loading}
                     aria-label={`预览 ${action.name}`}
                   >
                     <Play size={13} weight="fill" />
@@ -491,7 +452,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                 {action.wardrobe && (
                   <button
                     type="button"
-                    onClick={() => setActiveWardrobeActionId(action.id)}
+                    onClick={() => { setActiveWardrobeActionId(action.id); setPreviewAction(null); }}
                     className={`mt-1.5 flex w-full items-center justify-between border px-3 py-2 text-left text-[10px] ${activeWardrobeActionId === action.id ? 'border-emerald-300/35 bg-emerald-300/15 text-emerald-100' : 'border-white/8 bg-black/15 text-white/42'}`}
                   >
                     <span>导入完成后默认穿这套</span>
@@ -521,15 +482,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         )}
       </div>
         </div>
-        )}
-      </section>
-      )}
-
-      {customDraft && (
-        <div
-          className="absolute inset-x-0 bottom-0 z-[95] flex flex-col overflow-hidden rounded-t-[2rem] border-t border-white/10 bg-[#0b0a11]/[0.98] shadow-[0_-24px_70px_rgba(0,0,0,0.6)] backdrop-blur-xl"
-          style={{ top: 'min(46vh, calc(max(1.25rem, var(--chrome-top)) + max(min(31vh, 250px), 180px) + 4.25rem))' }}
-        >
+        ) : (
+        <div className="live2d-settings-draft min-h-0 flex flex-1 flex-col" aria-label="动作实验台">
           <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-3">
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
@@ -537,19 +491,20 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                 <input
                   value={customDraft.name}
                   onChange={event => setCustomDraft(current => current ? { ...current, name: event.target.value } : current)}
+                  aria-label="动作名称"
                   placeholder="给动作起名，例如：坏笑眨眼"
                   className="mt-1 w-full border-0 bg-transparent p-0 text-base font-semibold text-white outline-none placeholder:text-white/25"
                 />
               </div>
               <button
-                onClick={() => previewDraft(true)}
+                onClick={previewDraft}
                 disabled={!customDraft.params.length}
                 className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 text-[10px] text-white/70 transition active:scale-95 disabled:opacity-35"
               >
                 <Play size={11} weight="fill" /> 播放过渡
               </button>
               <button
-                onClick={() => setCustomDraft(null)}
+                onClick={() => void cancelDraft()}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 active:scale-90"
                 aria-label="退出动作实验台"
               >
@@ -557,7 +512,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
               </button>
             </div>
             <div className="mt-2 flex items-center justify-between text-[9px] text-white/35">
-              <span>拖动后直接看上方模型；原始 ID 仅作模型定位。</span>
+              <span>拖动滑杆可预览目标姿势</span>
               <span className="tabular-nums">{customDraft.params.length} 项参数</span>
             </div>
           </div>
@@ -632,7 +587,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                         {group.parameters.map(item => {
                           const itemSemantics = describeLive2DParameter(item.id);
                           return (
-                            <option key={item.id} value={item.id}>
+                            <option key={item.id} value={item.id} disabled={customDraft.params.some((other, i) => i !== index && other.id === item.id)}>
                               {itemSemantics.label} · {item.id}
                             </option>
                           );
@@ -701,7 +656,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
 
           <div className="flex shrink-0 gap-2 border-t border-white/10 bg-black/25 px-4 pt-3" style={{ paddingBottom: 'max(1rem, var(--safe-bottom))' }}>
             <button
-              onClick={() => setCustomDraft(null)}
+              onClick={() => void cancelDraft()}
               className="rounded-2xl border border-white/10 px-5 py-3 text-sm text-white/55 transition active:scale-[0.98]"
             >
               取消
@@ -716,24 +671,29 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
             </button>
           </div>
         </div>
+        )}
+      </section>
       )}
-
-      <div className="shrink-0 border-t border-white/10 bg-black/30 px-4 pt-3" style={{ paddingBottom: 'max(1rem, var(--safe-bottom))' }}>
-        <p className="mb-3 text-[10px] leading-relaxed text-white/35">衣橱项目只允许用户手动切换，并从所有 AI 动作白名单中强制排除；“禁用”不会播放。</p>
+      </div>
+      <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30" style={{ paddingBottom: 'max(1rem, var(--safe-bottom))' }}>
         <button
+          disabled={Boolean(customDraft && !customDraft.params.length)}
           onClick={() => {
-            const normalizedActions = actions.map(action => action.wardrobe ? { ...action, permission: 'manual' as const } : action);
+            const draft = draftAction();
+            const normalizedActions = (draft ? withDraftAction(draft) : actions).map(action => action.wardrobe ? { ...action, permission: 'manual' as const } : action);
             const selectedWardrobeId = normalizedActions.some(action => action.id === activeWardrobeActionId && action.wardrobe)
               ? activeWardrobeActionId
               : normalizedActions.find(action => action.wardrobe)?.id;
-            onSave({ ...config, actionPolicyVersion: 2, framing, actions: normalizedActions, activeWardrobeActionId: selectedWardrobeId });
+            onSave({ ...config, ...calibration.configPatch, actionPolicyVersion: 2, framing, actions: normalizedActions, activeWardrobeActionId: selectedWardrobeId });
+            if (calibration.dirty) calibration.markSaved();
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold text-white active:scale-[0.98]"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold text-white active:scale-[0.98] disabled:opacity-40"
           style={{ background: `linear-gradient(90deg, ${accentColor}aa, ${accentColor})`, boxShadow: `0 0 20px ${accentColor}44` }}
         >
-          <Check size={16} weight="bold" /> {setupMode === 'import' ? '保存并完成导入' : '保存权限'}
+          <Check size={16} weight="bold" /> {setupMode === 'import' ? '保存并完成导入' : '保存并完成'}
         </button>
       </div>
+      {confirmDialog}
     </div>
   );
 };
