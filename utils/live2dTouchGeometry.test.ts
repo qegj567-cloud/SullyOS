@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildLive2DTouchCatalog, buildLive2DTouchFrame, loadLive2DTouchNames, pickLive2DTouch, type Live2DTouchCatalog } from './live2dTouchGeometry';
-import { live2DLocalPoint, live2DTouchProjection } from './live2dTouchProjection';
+import { clientToStagePoint, live2DLocalPoint, live2DTouchProjection } from './live2dTouchProjection';
 
 function fixture() {
   const vertices = new Float32Array([0,0, 100,0, 0,100]);
@@ -80,5 +80,16 @@ describe('Live2D 真实网格与手画热区', () => {
     };
     const { a,b,c,d,x,y } = live2DTouchProjection(model);
     expect(live2DLocalPoint(model, x + a*.2 + c*.7, y + b*.2 + d*.7)).toEqual({ x:.2, y:.7 });
+  });
+  it('从竖屏顺时针旋转和非等比缩放还原试点、圈选两端，布局改变后读取新坐标', () => {
+    const matrix = { a: 0, b: 2, c: -0.5, d: 0, e: 390, f: 24 };
+    const stage = { getScreenCTM: () => matrix };
+    expect(clientToStagePoint(stage, 360, 224)).toEqual({ x: 100, y: 60 });
+    expect(clientToStagePoint(stage, 330, 324)).toEqual({ x: 150, y: 120 });
+    Object.assign(matrix, { a: 1, b: 0, c: 0, d: 1, e: 38, f: 94 });
+    expect(clientToStagePoint(stage, 138, 154)).toEqual({ x: 100, y: 60 });
+    matrix.a = 0;
+    expect(clientToStagePoint(stage, 0, 0)).toBeNull();
+    expect(clientToStagePoint(null, 0, 0)).toBeNull();
   });
 });

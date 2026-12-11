@@ -42,7 +42,7 @@ import {
   LIVE2D_TOUCH_ZONE_COLORS, LIVE2D_TOUCH_ZONE_LABELS, buildLive2DTouchCatalog, buildLive2DTouchFrame, loadLive2DTouchNames, pickLive2DTouch, readTouchAtlas,
   type Live2DTouchCatalog, type Live2DTouchProbe,
 } from '../../utils/live2dTouchGeometry';
-import { live2DLocalPoint, live2DTouchProjection, paintLive2DTouchOverlay } from '../../utils/live2dTouchProjection';
+import { clientToStagePoint, live2DLocalPoint, live2DTouchProjection, paintLive2DTouchOverlay } from '../../utils/live2dTouchProjection';
 
 export interface Live2DActionTrigger {
   id: string;
@@ -365,6 +365,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const publishedTouchElements = useRef<Live2DTouchElement[] | null>(null);
   const touchAtlasesRef = useRef<ReturnType<typeof readTouchAtlas>[] | null>(null);
   const touchOverlayRef = useRef<HTMLCanvasElement | null>(null);
+  const stageCoordinatesRef = useRef<SVGSVGElement | null>(null);
   const touchElementsCallback = useRef(onTouchElementsChange);
   touchElementsCallback.current = onTouchElementsChange;
   useEffect(() => {
@@ -512,11 +513,10 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
     };
   }, [touchRegionEditingZone, showTouchOverlay, config.assetId]);
 
-  // The overlay is the event target; offset coordinates include the inverse outer CSS transform.
   const touchRegionPoint = (event: React.PointerEvent<HTMLDivElement>) => {
     const model = modelRef.current;
-    if (!model) return null;
-    return live2DLocalPoint(model, event.nativeEvent.offsetX, event.nativeEvent.offsetY);
+    const point = clientToStagePoint(stageCoordinatesRef.current, event.clientX, event.clientY);
+    return model && point ? live2DLocalPoint(model, point.x, point.y) : null;
   };
 
   const draftTouchRegion = (
@@ -538,7 +538,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const handleTouchRegionPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    if (!touchRegionEditingZone || (event.button !== 0 && event.pointerType === 'mouse')) return;
+    if (!touchRegionEditingZone || !event.isPrimary || event.button !== 0 || touchRegionPointerRef.current) return;
     const point = touchRegionPoint(event);
     if (!point || point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) return;
     touchRegionPointerRef.current = {
@@ -619,10 +619,13 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   const finishProbe = (event: React.PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     const start = probePointer.current;
+    if (!start || start.id !== event.pointerId) return;
     probePointer.current = null;
-    if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
-    const x = event.nativeEvent.offsetX, y = event.nativeEvent.offsetY;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
+    const point = clientToStagePoint(stageCoordinatesRef.current, event.clientX, event.clientY);
     const host = event.currentTarget;
+    if (!point || !host.clientWidth || !host.clientHeight) return;
+    const { x, y } = point;
     onTouchProbe?.(probeTouch({ x, y, normalizedX: x / host.clientWidth, normalizedY: y / host.clientHeight, nonce: Date.now() }));
   };
 
@@ -992,10 +995,20 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
         resizeObserver.observe(host);
 
         const onPointerMove = (event: PointerEvent) => {
-          const rect = host.getBoundingClientRect();
+          let x: number, y: number;
+          if (stageCoordinatesRef.current) {
+            const point = clientToStagePoint(stageCoordinatesRef.current, event.clientX, event.clientY);
+            if (!point || !host.clientWidth || !host.clientHeight) return;
+            x = point.x / host.clientWidth;
+            y = point.y / host.clientHeight;
+          } else {
+            const rect = host.getBoundingClientRect();
+            x = (event.clientX - rect.left) / Math.max(1, rect.width);
+            y = (event.clientY - rect.top) / Math.max(1, rect.height);
+          }
           pointerRef.current = {
-            x: clamp(((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1),
-            y: clamp(1 - ((event.clientY - rect.top) / Math.max(1, rect.height)) * 2),
+            x: clamp(x * 2 - 1),
+            y: clamp(1 - y * 2),
             active: true,
             lastMoved: window.performance.now(),
           };
@@ -1720,9 +1733,9 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
   return (
     <div ref={hostRef} className="absolute inset-0 overflow-hidden" aria-label="Live2D 角色舞台">
       {(showTouchOverlay || touchRegionEditingZone) && <canvas ref={touchOverlayRef} className="pointer-events-none absolute inset-0 z-[8] h-full w-full" aria-hidden />}
-      {(touchRegionEditingZone || showTouchOverlay) && touchRegionBounds && (
-        <svg className="pointer-events-none absolute inset-0 z-[9] h-full w-full" aria-hidden>
-          {displayedTouchRegions.map(region => {
+      {(touchRegionEditingZone || showTouchOverlay || onTouchProbe) && (
+        <svg ref={stageCoordinatesRef} className="pointer-events-none absolute inset-0 z-[9] h-full w-full" aria-hidden>
+          {touchRegionBounds && displayedTouchRegions.map(region => {
             const { a, b, c, d, x, y } = touchRegionBounds;
             const color = LIVE2D_TOUCH_ZONE_COLORS[region.zone];
             return <g key={region.id} data-touch-region-zone={region.zone}>
@@ -1746,10 +1759,11 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           data-testid="live2d-touch-probe" aria-label="试点模型部位"
           onPointerDown={event => {
             event.stopPropagation();
-            probePointer.current = event.isPrimary && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+            if (!event.isPrimary || event.button !== 0) return;
+            probePointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
             event.currentTarget.setPointerCapture?.(event.pointerId);
           }}
-          onPointerCancel={() => { probePointer.current = null; }} onPointerUp={finishProbe} />}
+          onPointerCancel={event => { if (probePointer.current?.id === event.pointerId) probePointer.current = null; }} onPointerUp={finishProbe} />}
     </div>
   );
 };

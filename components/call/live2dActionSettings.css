@@ -1,12 +1,38 @@
+.live2d-settings-viewport {
+  container: live2d-viewport / size;
+}
 .live2d-action-settings {
   overflow: hidden;
   container-type: size;
+}
+/* Rotate only the touch editor inside its actual host, including its confirmation dialog. */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 640px) {
+  @container live2d-viewport (orientation: portrait) {
+    .live2d-action-settings[data-page="touch"] {
+      inset: 0 auto auto 0;
+      width: 100cqh;
+      height: 100cqw;
+      transform-origin: top left;
+      transform: translateX(100cqw) rotate(90deg);
+      box-sizing: border-box;
+      padding-left: var(--chrome-top, 0px);
+      padding-right: var(--safe-bottom, 0px);
+      --live2d-header-inset: env(safe-area-inset-right, 0px);
+      --live2d-footer-inset: env(safe-area-inset-left, 0px);
+    }
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 640px) {
+  .live2d-action-settings[data-page="touch"] {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
 }
 .live2d-settings-header {
   display: flex;
   align-items: center;
   gap: .5rem;
-  padding: max(.25rem, var(--chrome-top, 0px)) .85rem .2rem;
+  padding: max(.25rem, var(--live2d-header-inset, var(--chrome-top, 0px))) .85rem .2rem;
   border-bottom: 1px solid #ffffff1a;
   flex: none;
 }
@@ -45,13 +71,21 @@
   margin: 0;
   touch-action: pan-y;
 }
-.live2d-settings-footer { padding: .35rem .65rem; }
+.live2d-settings-footer { padding: .35rem .65rem max(1rem, var(--live2d-footer-inset, var(--safe-bottom, 0px))); }
 .live2d-action-settings[data-expanded="false"] .live2d-settings-workspace {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 @container (min-aspect-ratio: 6/5) {
   .live2d-settings-workspace {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@container (orientation: landscape) and (max-height: 540px) {
+  .live2d-action-settings[data-page="touch"][data-expanded="true"] .live2d-settings-workspace {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .live2d-action-settings[data-page="touch"] .live2d-settings-footer {
+    padding-bottom: max(.35rem, var(--live2d-footer-inset, var(--safe-bottom, 0px)));
   }
 }
 @container (max-height: 540px) {

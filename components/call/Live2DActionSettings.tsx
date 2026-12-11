@@ -51,7 +51,6 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   onClose,
 }) => {
   const calibration = useLive2DTouchCalibration(config, characterId, characterName, apiConfig);
-  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const defaultFraming = isBuiltinSullyLive2D(config)
     ? { ...BUILTIN_SULLY_DEFAULT_FRAMING }
     : { scale: 1, offsetX: 0, offsetY: 0 };
@@ -72,6 +71,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   const [previewRetryKey, setPreviewRetryKey] = useState(0);
   const [settingsPanelOpen, setSettingsPanelOpen] = useState(true);
   const [settingsPage, setSettingsPage] = useState<'actions' | 'framing' | 'touch'>('actions');
+  const calibratingTouch = settingsPage === 'touch';
+  const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: !calibratingTouch });
   const previewReturnTimerRef = useRef<number | null>(null);
 
   useEffect(() => () => {
@@ -238,7 +239,15 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   />;
 
   return (
-    <div className="live2d-action-settings sully-stage-dark [color-scheme:dark] absolute inset-0 z-[90] flex flex-col bg-[#08070d] text-white" data-expanded={settingsPanelOpen}>
+    <div className="live2d-settings-viewport absolute inset-0 z-[90] overflow-hidden">
+    <div className="live2d-action-settings sully-stage-dark [color-scheme:dark] absolute inset-0 flex flex-col bg-[#08070d] text-white"
+      data-page={settingsPage} data-expanded={settingsPanelOpen}
+      onKeyDown={event => {
+        if (!calibratingTouch || event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void discardOrClose();
+      }}>
       <header className="live2d-settings-header" data-statusbar-tone="light">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{characterName} · {setupMode === 'import' ? '导入模型设置' : '模型调节'}</h2>
         <button type="button" onClick={() => setSettingsPanelOpen(open => !open)} aria-expanded={settingsPanelOpen}
@@ -248,7 +257,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         <button type="button" onClick={() => void discardOrClose()} aria-label="关闭模型调节"><X size={17} weight="bold" /></button>
       </header>
 
-      {setupMode === 'import' && (
+      {setupMode === 'import' && !calibratingTouch && (
         <div className="mx-4 mt-3 shrink-0 border-l-4 border-fuchsia-300 bg-fuchsia-300/10 px-3 py-2.5" data-testid="live2d-wardrobe-onboarding">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-fuchsia-100"><TShirt size={15} weight="fill" /> 哪些按键会切换服装？</div>
           <p className="mt-1 text-[9px] leading-relaxed text-white/48">先点左侧播放确认效果，再勾选「加入衣橱」。服装动作会强制设为仅手动，AI 永远看不到也不能私自替换。</p>
@@ -327,7 +336,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           <button type="button" onClick={() => setSettingsPage('touch')} className={`rounded-2xl px-2 py-2 text-[11px] font-medium ${settingsPage === 'touch' ? 'bg-white/10 text-white' : 'text-white/55'}`}>触摸校准</button>
         </div>
 
-        {settingsPage === 'touch' ? <div className="min-h-0 flex-1 overflow-y-auto"><Live2DTouchCalibrationPanel calibration={calibration} /></div> : settingsPage === 'framing' ? (
+        {calibratingTouch ? <Live2DTouchCalibrationPanel calibration={calibration} /> : settingsPage === 'framing' ? (
         <div className="min-h-0 overflow-y-auto p-3 no-scrollbar">
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
         <div className="mb-2 flex items-center justify-between">
@@ -675,7 +684,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       </section>
       )}
       </div>
-      <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30" style={{ paddingBottom: 'max(1rem, var(--safe-bottom))' }}>
+      <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30">
         <button
           disabled={Boolean(customDraft && !customDraft.params.length)}
           onClick={() => {
@@ -694,6 +703,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         </button>
       </div>
       {confirmDialog}
+    </div>
     </div>
   );
 };

@@ -1,17 +1,19 @@
 .live2d-calibration {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+  padding: 14px 16px max(16px, var(--live2d-footer-inset, env(safe-area-inset-bottom, 0px)));
   color: #f2eff7;
   color-scheme: dark;
   font-size: 13px;
   line-height: 1.45;
 }
+.live2d-calibration > * { flex-shrink: 0; }
 .live2d-calibration p { margin: 0; }
 .live2d-calibration button, .live2d-calibration select {
   min-height: 44px;

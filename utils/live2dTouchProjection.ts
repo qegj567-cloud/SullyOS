@@ -4,6 +4,19 @@ import { LIVE2D_TOUCH_ZONE_COLORS, LIVE2D_TOUCH_ZONE_LABELS, pickLive2DTouch, sa
 import type { AvatarTouchZone } from './avatarTouch';
 
 type Point = { x: number; y: number };
+type StageScreenTransform = { getScreenCTM(): Pick<DOMMatrix, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'> | null };
+
+/** Convert viewport CSS pixels into the stage's untransformed SVG pixel grid. */
+export function clientToStagePoint(stage: StageScreenTransform | null, clientX: number, clientY: number): Point | null {
+  const matrix = stage?.getScreenCTM();
+  if (!matrix) return null;
+  const { a, b, c, d, e, f } = matrix;
+  const determinant = a * d - b * c;
+  if (!Number.isFinite(determinant) || determinant === 0) return null;
+  const x = clientX - e, y = clientY - f;
+  return { x: (d * x - c * y) / determinant, y: (a * y - b * x) / determinant };
+}
+
 interface ProjectedModel {
   internalModel: { originalWidth: number; originalHeight: number; localTransform: { apply(point: Point, out: Point): Point } };
   toModelPosition(point: Point, out: Point): Point;
