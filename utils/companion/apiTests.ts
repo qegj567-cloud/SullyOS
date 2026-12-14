@@ -93,7 +93,7 @@ async function sendVideoTest(api: CompanionVideoApiConfig, signal: AbortSignal, 
 
 export async function testCompanionVoice(api: APIConfig, char: CharacterProfile, signal: AbortSignal, progress: (text: string) => void) {
   signal.throwIfAborted();
-  const voice = new CompanionVoice(); voice.prime();
+  const voice = new CompanionVoice(); voice.prime(api);
   const close = () => voice.close(); signal.addEventListener('abort', close, { once: true });
   let audible = false;
   progress('正在合成测试短句，请留意声音');

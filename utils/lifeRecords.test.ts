@@ -5,7 +5,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import {
     buildLifeRecordInjection, computePeriodStatus, executeLifeDirectives, resolveLifeRecordCard,
-    getPeriodIntervals, isMedPlanDueToday, lifeToday,
+    buildMedSchedule, getPeriodIntervals, isMedPlanDueToday, lifeAddDays, lifeToday,
 } from './lifeRecords';
 import { DB } from './db';
 import { CharacterProfile, LifeRecord, MedPlan, Message } from '../types';
@@ -123,6 +123,81 @@ describe('isMedPlanDueToday 药盒频率', () => {
 
     it('停用的计划永远不到期', () => {
         expect(isMedPlanDueToday(mkPlan({ enabled: false }), '2026-07-06')).toBe(false);
+    });
+});
+
+describe('药盒按打卡日顺延', () => {
+    const plan: MedPlan = {
+        id: 'am', name: '计划甲', time: '08:00', enabled: true, createdAt: 1,
+        startDate: '2026-07-01', intervalDays: 3, carryForward: true,
+    };
+    const log = (date: string, planId: string | undefined = plan.id): LifeRecord => ({
+        id: date, module: 'med', kind: 'taken', date, timestamp: 1,
+        payload: { name: plan.name, planId }, recordedBy: 'user', reviewStatus: 'confirmed',
+    });
+    const first = log('2026-07-01');
+    const state = (day: string, records: LifeRecord[], p = plan) => buildMedSchedule([p], records, day).entries[0];
+
+    it('4 日未打卡延到 5 日，勾选后仍能撤销，下一次为 8 日', () => {
+        const records = [first];
+        expect(state('2026-07-05', records)).toMatchObject({ due: true, carried: true, nextDate: '2026-07-05' });
+        const later = log('2026-07-05');
+        expect(state(later.date, [later, first])).toMatchObject({ due: true, taken: later, nextDate: '2026-07-08' });
+        expect(state('2026-07-07', [later, first]).due).toBe(false);
+        expect(state('2026-07-08', [first, later]).due).toBe(true);
+        expect(state('2026-07-06', records).carried).toBe(true);
+        expect(state('2026-07-07', [later, first], { ...plan, carryForward: false }).due).toBe(true);
+        expect(state('2026-07-05', records, { ...plan, carryForward: undefined }).due).toBe(false);
+    });
+
+    it('补记、否决、跨月及跨年按有效记录日重算，未来预排不逐日累积', () => {
+        const backfill = log('2026-07-04');
+        expect(state('2026-07-05', [backfill, first])).toMatchObject({ due: false, nextDate: '2026-07-07' });
+        expect(state('2026-07-05', [{ ...backfill, reviewStatus: 'rejected' }, log('2026-07-08')]).carried).toBe(true);
+        expect(state('2026-07-05', [log('2026-06-30'), first]).carried).toBe(true);
+        expect(state('2027-01-01', [log('2026-12-30')])).toMatchObject({ due: false, nextDate: '2027-01-02' });
+        const preview = (date: string) => buildMedSchedule([plan], [first], date, '2026-07-05').entries[0];
+        expect(preview('2026-07-06').due).toBe(false);
+        expect(preview('2026-07-08').due).toBe(true);
+    });
+
+    it('首次未打卡也能顺延，疗程外、停用时不显示，最后一天不延长疗程', () => {
+        const course: MedPlan = { ...plan, planKind: 'course', endDate: '2026-07-05' };
+        expect(state('2026-06-30', [], course).due).toBe(false);
+        expect(state('2026-07-05', [], course).carried).toBe(true);
+        expect(state('2026-07-05', [log('2026-07-05')], course).nextDate).toBeUndefined();
+        expect(state('2026-07-06', [], course).due).toBe(false);
+        expect(isMedPlanDueToday({ ...course, enabled: false }, '2026-07-04', [first])).toBe(false);
+    });
+
+    it('按计划编号区分早晚，同名代记仅在唯一匹配时归入计划', () => {
+        const pm = { ...plan, id: 'pm', time: '20:00' };
+        const unbound = { ...first, payload: { name: plan.name }, reviewStatus: 'active' as const };
+        const pair = buildMedSchedule([plan, pm], [first, unbound], first.date);
+        expect(pair.entries.map(e => e.taken)).toEqual([first, undefined]);
+        expect(pair.otherRecords).toEqual([unbound]);
+        expect(state('2026-07-02', [unbound]).due).toBe(false);
+        expect(state('2026-07-02', [log(first.date, 'deleted')]).due).toBe(true);
+    });
+
+    it('聊天用同一待核对结果，定时快照给出绝对计划日，关闭角色权限后不注入', async () => {
+        const today = lifeToday();
+        const p = { ...plan, startDate: lifeAddDays(today, -4) };
+        const record = log(today);
+        await DB.saveMedPlan(p);
+        try {
+            const live = await buildLifeRecordInjection(mkChar(), '小鱼', { forFirePack: false });
+            expect(live).toContain('顺延待核对');
+            await DB.saveLifeRecord(record);
+            const packed = await buildLifeRecordInjection(mkChar(), '小鱼', { forFirePack: true });
+            expect(packed).toContain('下次计划日 ' + lifeAddDays(today, 3));
+            expect(packed).not.toContain('今日待服');
+            const hidden = await buildLifeRecordInjection(mkChar({ lifeRecordMedEnabled: false }), '小鱼', { forFirePack: true });
+            expect(hidden).not.toContain(plan.name);
+        } finally {
+            await DB.deleteLifeRecord(record.id);
+            await DB.deleteMedPlan(plan.id);
+        }
     });
 });
 
