@@ -84,7 +84,7 @@ import { applyPriming, checkRumination } from './priming';
 import { expandAndFormat } from './formatter';
 import { runConsolidation } from './consolidation';
 import { rerankDocuments } from './rerank';
-// 认知消化由用户在记忆宫殿 App 手动触发，不在聊天管线中自动运行
+// 自动认知消化由对话入口按轮次触发，与这里按消息条数触发的记忆整理独立。
 import { MemoryNodeDB, MemoryVectorDB, MemoryLinkDB, AnticipationDB, EventBoxDB } from './db';
 import { DB } from '../db';
 import { isMessageSemanticallyRelevant, formatMessageForPrompt } from '../messageFormat';

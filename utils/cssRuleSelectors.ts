@@ -30,8 +30,8 @@ export function cssRuleSelectors(source:string){
  return {rules,unclosed,extra};
 }
 
-/** Commas inside :is(), :not() and attribute values are not selector separators. */
-export function splitCssSelectors(group:string){
+/** Split only at the top level, never inside :is(), :not() or attributes. */
+export function splitCssSelectors(group:string,separators=','){
  const parts:string[]=[];let start=0,quote='',comment=false,depth=0;
  for(let i=0;i<group.length;i++){
   const c=group[i];
@@ -41,7 +41,7 @@ export function splitCssSelectors(group:string){
   if(c==='"'||c==="'"){quote=c;continue;}
   if(c==='\\'){i++;continue;}
   if(c==='('||c==='[')depth++;else if(c===')'||c===']')depth--;
-  if(c===','&&!depth){parts.push(group.slice(start,i));start=i+1;}
+  if(!depth&&separators.includes(c)){parts.push(group.slice(start,i));start=i+1;}
  }
  parts.push(group.slice(start));return parts;
 }
