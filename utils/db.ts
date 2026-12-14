@@ -6,7 +6,7 @@ import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStora
 import { clearEmojiOriginals } from './emojiOriginals';
 import { openBackupReadSnapshot } from './backupReadSnapshot';
 import { restoreBankMedia } from './bank/cafeBackupMedia';
-import { openLegacyMessageRows, prepareMessageBatches, restoreMessageMedia } from './backupMessageRows';
+import { openLegacyMessageRows, prepareMessageBatches, restoreMessageMedia, restoreGalleryMedia } from './backupMessageRows';
 import { restoreBackupTablePages } from './backupTableRestore';
 import { writeBackupPage } from './backupPageWriter';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
@@ -4892,7 +4892,7 @@ export const DB = {
           data.storyTheaterPresets !== undefined,
           data.storyTheaterMasks !== undefined,
           data.novels !== undefined,
-          data.songs !== undefined,
+          !mediaOnly && data.songs !== undefined,
           data.quizSessions !== undefined,
           data.guidebookSessions !== undefined,
           data.scheduledMessages !== undefined,
@@ -5029,6 +5029,8 @@ export const DB = {
               await beforeWrite(chunk, label, restoreAssets);
               if (mediaOnly && storeName === STORE_MESSAGES) {
                   await restoreMessageMedia(db, chunk);
+              } else if (mediaOnly && storeName === STORE_GALLERY) {
+                  await restoreGalleryMedia(db, chunk);
               } else await writeBackupPage(db, storeName, chunk, clearOnCommit);
               clearOnCommit = false;
               if (storeName === STORE_CHARACTERS) {
@@ -5265,7 +5267,8 @@ export const DB = {
       }, data.savedJournalStickers?.length || 0);
 
       await runSection('相册图片', data.galleryImages !== undefined, async () => {
-          await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
+          if (mediaOnly) await mergeStore(STORE_GALLERY, data.galleryImages, '相册图片');
+          else await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
           data.galleryImages = undefined as any;
       }, data.galleryImages?.length || 0);
       await runSection('日记', data.diaries !== undefined, async () => {
@@ -5441,7 +5444,7 @@ export const DB = {
           await importDesktopSkinLocal((data as any).desktopSkinLocal); // 界面配色 + 看板 banner（data URL→本机 blob）
           (data as any).desktopSkinLocal = undefined;
       }, 1);
-      await runSection('歌曲', data.songs !== undefined, async () => {
+      await runSection('歌曲', !mediaOnly && data.songs !== undefined, async () => {
           await clearAndAdd(STORE_SONGS, data.songs, '歌曲', false);
           data.songs = undefined as any;
       }, data.songs?.length || 0);

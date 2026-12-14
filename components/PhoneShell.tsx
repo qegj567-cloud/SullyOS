@@ -42,6 +42,7 @@ const GroupChat = lazyApp(() => import('../apps/GroupChat'));
 const ThemeMaker = lazyApp(() => import('./chat/LegacyBubbleMakerEntry'));
 const Appearance = lazyApp(() => import('../apps/Appearance'));
 const Gallery = lazyApp(() => import('../apps/Gallery'));
+const SpaceManager = lazyApp(() => import('../apps/SpaceManager'));
 const DateApp = lazyApp(() => import('../apps/DateApp'));
 const UserApp = lazyApp(() => import('../apps/UserApp'));
 const LifeRecordApp = lazyApp(() => import('../apps/LifeRecordApp'));
@@ -98,6 +99,7 @@ let idlePreloadCursor = 0;
 // AppID 由下方 import 引入，ES 模块提升后全模块可用。
 const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Companion]: CompanionApp,
+  [AppID.SpaceManager]: SpaceManager,
   [AppID.Settings]: Settings, [AppID.Character]: Character, [AppID.Chat]: Chat,
   [AppID.GroupChat]: GroupChat, [AppID.ThemeMaker]: ThemeMaker, [AppID.Appearance]: Appearance,
   [AppID.Gallery]: Gallery, [AppID.Date]: DateApp, [AppID.User]: UserApp, [AppID.LifeRecord]: LifeRecordApp,
@@ -1046,6 +1048,7 @@ const PhoneShell: React.FC = () => {
       case AppID.ThemeMaker: return <ThemeMaker />;
       case AppID.Appearance: return <Appearance />;
       case AppID.Gallery: return <Gallery />;
+      case AppID.SpaceManager: return <SpaceManager />;
       case AppID.Date: return <DateApp />; 
       case AppID.User: return <UserApp />;
       case AppID.LifeRecord: return <LifeRecordApp />;

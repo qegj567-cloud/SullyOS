@@ -6,6 +6,7 @@ export enum AppID {
   Chat = 'chat',
   GroupChat = 'group_chat', 
   Gallery = 'gallery',
+  SpaceManager = 'space_manager',
   Music = 'music',
   Browser = 'browser',
   ThemeMaker = 'thememaker', // Legacy shortcut ID; opens the embedded bubble maker, not an installed App.

@@ -1035,6 +1035,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [worldbooks, setWorldbooks] = useState<Worldbook[]>([]); 
   const [novels, setNovels] = useState<NovelBook[]>([]); // New
   const [songs, setSongs] = useState<SongSheet[]>([]);
+  useEffect(() => {
+      const releaseCovers = (event: Event) => {
+          const removed = (event as CustomEvent<Map<string,string>>).detail;
+          if (!(removed instanceof Map)) return;
+          setSongs(prev => prev.map(song => song.coverImage && removed.get(song.id) === song.coverImage
+              ? { ...song, coverImage: undefined } : song));
+      };
+      window.addEventListener('space-manager-song-covers', releaseCovers);
+      return () => window.removeEventListener('space-manager-song-covers', releaseCovers);
+  }, []);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(defaultUserProfile);
   

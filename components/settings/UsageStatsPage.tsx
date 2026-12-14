@@ -4,6 +4,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
+import { AppID } from '../../types';
+import SpaceManagerIcon from '../os/SpaceManagerIcon';
 import { trackEvent } from '../../utils/analytics';
 import { readCachedUsageStats, readFeatureCounts, refreshUsageStats, summarizeUsage, type FeatureCount, type FeatureCounts, type UsageStats } from '../../utils/usageStats';
 import { buildUsageRanking } from '../../utils/usageRanking';
@@ -29,6 +31,7 @@ const Card: React.FC<{ title?: string; children: React.ReactNode }> = ({ title, 
 );
 
 export default function UsageStatsPage({ initialTab, onManageFonts }: { initialTab: UsageTab; onManageFonts: () => void }) {
+    const { openApp } = useOS();
     const [tab, setTab] = useState<UsageTab>(initialTab);
     // 统计要扫消息表，第一次切到「统计」才开始算；算过就留着，切回来时间范围不重置
     const [statsShown, setStatsShown] = useState(initialTab === 'stats');
@@ -49,6 +52,14 @@ export default function UsageStatsPage({ initialTab, onManageFonts }: { initialT
         </div>
         {statsShown && <div role="tabpanel" id="usage-panel-stats" aria-labelledby="usage-tab-stats" hidden={tab !== 'stats'}><UsageStatsTab /></div>}
         {tab === 'storage' && <div role="tabpanel" id="usage-panel-storage" aria-labelledby="usage-tab-storage">
+            <button type="button" onClick={() => openApp(AppID.SpaceManager)}
+                className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 active:bg-slate-50">
+                <SpaceManagerIcon className="h-7 w-7" />
+                空间管家
+                <svg aria-hidden="true" width="16" height="16" className="ml-auto text-slate-400" viewBox="0 0 16 16" fill="none">
+                    <path d="m6 3 5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+            </button>
             <Card><StorageUsagePanel onManageFonts={onManageFonts} /></Card>
         </div>}
     </div>;

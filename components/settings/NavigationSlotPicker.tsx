@@ -20,6 +20,7 @@ function OptionSymbol({ option }: { option: Option }) {
 }
 const EMPTY_RESOURCES: ShortcutResources = {};
 const APP_SEARCH_ALIASES: Partial<Record<AppID, string>> = {
+  [AppID.SpaceManager]: '存储 照片 图片 清理',
   [AppID.Room]: '小屋 家园 拜访 3D', [AppID.Chat]: '消息 聊天 私聊', [AppID.Character]: '角色 设定',
 };
 /** Fixed-height rows keep large character libraries bounded without mounting every avatar. */

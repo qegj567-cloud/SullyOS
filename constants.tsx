@@ -1,5 +1,6 @@
 import React from 'react';
 import BibiIcon from './components/os/BibiIcon';
+import SpaceManagerIcon from './components/os/SpaceManagerIcon';
 import { AppConfig, AppID } from './types';
 import { packageHas } from './utils/iosPackage';
 import {
@@ -50,6 +51,7 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   GroupChat: ({ className }) => <UsersThree className={className} weight="regular" />,
   Settings: ({ className }) => <GearSix className={className} weight="regular" />,
   Gallery: ({ className }) => <Images className={className} weight="regular" />,
+  SpaceManager: SpaceManagerIcon,
   ThemeMaker: ({ className }) => <PaintBrush className={className} weight="regular" />,
   Appearance: ({ className }) => <Palette className={className} weight="regular" />,
   Date: ({ className }) => <Heart className={className} weight="regular" />,
@@ -133,6 +135,7 @@ export const INSTALLED_APPS: AppConfig[] = [
     { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
   ] : []),
   { id: AppID.CharCreatorDev, name: '捏脸·开发', icon: 'CharCreatorDev', color: 'amber' }, // 仅开发模式显示（Launcher 过滤）
+  { id: AppID.SpaceManager, name: '空间管家', icon: 'SpaceManager', color: 'violet' },
   // { id: AppID.QQBridge, name: 'QQ 桥', icon: 'QQBridge', color: 'sky' }, // Hidden temporarily
 ];
 
