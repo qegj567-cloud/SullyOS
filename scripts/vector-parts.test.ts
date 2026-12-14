@@ -40,6 +40,40 @@ describe('Desktop pet vector assets', () => {
     expect(restored.edits.fronthair_01).toEqual(project.edits.fronthair_01);
   });
 
+  it('restores editable center-part locks and preserves root shading after dyeing', async () => {
+    const {newProject, readProject, hairShape, hairFill, labels} = await loadSource('public/like520/vector-studio/geometry.js');
+    const project = newProject();
+    const id = 'fronthair_centerpart2';
+    project.selected.fronthair = id;
+    project.edits[id] = {'wisp-left': {x: -4, pairedWith: 'wisp-right'}, 'wisp-right': {x: 4, pairedWith: 'wisp-left'}};
+    const {catalog} = await petAssets(project);
+    const restored = readProject(JSON.parse(JSON.stringify(project)), catalog, false);
+    expect(restored.edits[id]).toEqual(project.edits[id]);
+    for (const shape of catalog[id]) expect(labels[shape.key]).toBeTruthy();
+    const fill = (key: string, color: string) =>
+      hairFill(null, '', hairShape(catalog, id, restored.edits[id], key), color, 'flat');
+    expect(fill('crown', '#bababa')).toBe('#bababa');
+    expect(fill('root-center', '#bababa')).toBe('#888888');
+    expect(fill('root-left', '#804020')).toBe('#5e2f17');
+  });
+
+  it('round-trips hair light overrides including zero without changing old works', async () => {
+    const {newProject, hairLightPaint} = await loadSource('public/like520/vector-studio/geometry.js');
+    const original = newProject();
+    const old = await restorePet(original);
+    expect(old.hairShineOpacity).toBeUndefined();
+    expect(old.hairShineColor).toBeUndefined();
+    expect(hairLightPaint(old, '#000000')).toEqual({fill: '#474747', opacity: 1});
+    expect(hairLightPaint(old)).toEqual({fill: '#ffffff', opacity: 0.28});
+    for (const opacity of [0, 42, 100]) {
+      const restored = await restorePet({...original, hairShineColor:'#B9A7ED', hairShineOpacity:opacity});
+      expect(hairLightPaint(restored, '#000000')).toEqual({fill:'#b9a7ed', opacity:opacity/100});
+    }
+    const invalid = await restorePet({...original, hairShineColor:'url(#unsafe)', hairShineOpacity:'50'});
+    expect(invalid.hairShineColor).toBeUndefined();
+    expect(invalid.hairShineOpacity).toBeUndefined();
+  });
+
   it('keeps the lazy files and cache revision in sync with the studio catalogs', async () => {
     const {vectorParts}: {vectorParts: () => Map<string,string>} = await loadSource('scripts/vector-parts.mjs');
     for (const [file, expected] of vectorParts()) {

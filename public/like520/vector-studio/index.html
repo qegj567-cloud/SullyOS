@@ -71,7 +71,24 @@
       <nav id="figureNavigation" aria-label="身体与衣服部位" hidden></nav>
       <section id="figureLibrary" aria-label="衣服与辅料款式" hidden></section>
       <div id="drawerContent"><nav id="hairShelves" aria-label="发型选择"><button data-workspace-mode="styles">整套发型</button><button data-workspace-mode="library">单片</button><button data-workspace-mode="layers">图层</button></nav><section id="figurePanel" hidden></section>
-      <section id="stylePanel"><h2 id="styleTitle">底稿款式</h2><div class="styles" id="styles"></div></section>
+      <section id="stylePanel">
+        <div id="faceVisibility" hidden>
+          <div><label><input type="checkbox" id="hideFace">隐藏五官</label>
+            <button type="button" id="hideFaceHelp" aria-label="隐藏五官说明" aria-expanded="false" aria-controls="hideFaceNote">?</button>
+          </div>
+          <p id="hideFaceNote" hidden>有些动作默认会套用表情。戴面具或没有五官的角色勾选后，桌宠互动、明信片和表情工坊都不会再画五官或表情。面具和动作保留，取消勾选即可恢复。</p>
+        </div>
+        <h2 id="styleTitle">底稿款式</h2>
+        <fieldset id="hairLightTools" hidden aria-label="发丝高光设置">
+          <label>颜色<input id="hairLightColor" type="color" aria-label="高光颜色"></label>
+          <input id="hairLightHex" type="text" aria-label="高光色值" maxlength="7" autocomplete="off" spellcheck="false" placeholder="原色">
+          <button type="button" id="hairLightReset">恢复默认</button>
+          <label for="hairLightOpacity">不透明度</label>
+          <input id="hairLightOpacity" type="range" min="0" max="100" step="1" aria-label="高光不透明度">
+          <output id="hairLightPercent" for="hairLightOpacity"></output>
+        </fieldset>
+        <div class="styles" id="styles"></div>
+      </section>
       <section id="hairSelection" hidden><div class="layer-tools"><h2>当前发片</h2><button id="multi" aria-pressed="false">多选</button><label><input type="checkbox" id="tints"> 编辑辨色</label></div><div id="hairPieces" class="switch"></div>
         <div class="layer-tools gradient-tools"><h2 id="gradientTitle">发片渐变</h2><select id="gradientScope" aria-label="渐变范围"><option value="picked">所选发片</option><option value="all">全部发片</option></select></div>
         <div id="gradientModes" class="switch" role="group" aria-labelledby="gradientTitle"></div>
@@ -95,7 +112,7 @@
         <div id="bodyOptions"></div>
         <details id="fine"><summary>精确调整 · 宽高 / 位置 / 旋转</summary><div id="sliders"></div></details>
         <details id="paint"><summary>自定义图片</summary>
-          <p>下载当前分片的原位底稿，在同尺寸透明图层上绘制，再载入 PNG。</p>
+          <p>下载当前分片的原位底稿，在同尺寸透明图层上绘制，再载入 SVG 或 PNG。</p>
           <button id="template">下载分片底稿 PNG</button>
           <div id="overlays"></div>
         </details>
@@ -123,10 +140,10 @@
   <dialog id="artworkDialog" aria-labelledby="artworkTitle">
     <div class="closet-heading"><h2 id="artworkTitle">自制素材</h2><form method="dialog"><button>返回</button></form></div>
     <button id="bodyTemplate">下载人体模板 PNG</button>
-    <p>可以在这里画，也可以按模板大小上传透明图片。</p>
+    <p>支持静态 SVG、PNG、WebP 和 JPG。按人体模板绘制后隐藏底稿，保留原画布。SVG 会保留矢量路径。</p>
     <label>放入分类 <select id="artworkType"></select></label>
     <button id="drawArtwork">手绘 SVG</button>
-    <label class="file-button"><span id="artworkUploadLabel">上传贴图</span><input id="artworkFile" type="file" accept="image/png,image/webp,image/jpeg" aria-label="上传自制素材"></label>
+    <label class="file-button"><span id="artworkUploadLabel">上传贴图</span><input id="artworkFile" type="file" accept=".svg,image/svg+xml,image/png,image/webp,image/jpeg" aria-label="上传自制素材"></label>
     <p id="artworkStatus" role="status"></p>
     <div id="artworkChoices" aria-label="已上传的贴图"></div>
   </dialog>

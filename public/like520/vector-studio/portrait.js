@@ -14,11 +14,9 @@ async function imageData(url){
   });
 }
 
-// Always use a fresh, complete scene. Live stage poses, background colours
-// and editing handles never belong in the exported image.
-export async function preparePortrait(root){
-  await awaitHairTextures(root);
-  root.setAttribute('viewBox',figureFrame(root).join(' '));
+// A live SVG can load an external eye highlight, but an SVG decoded as an
+// image for canvas must carry its own pixels. Embed before splitting layers.
+export async function embedPortraitImages(root){
   const sources=new Map();
   await Promise.all([...root.querySelectorAll('image')].map(async image=>{
     const href=image.getAttribute('href');
@@ -27,6 +25,14 @@ export async function preparePortrait(root){
     if(!sources.has(url))sources.set(url,imageData(url));
     image.setAttribute('href',await sources.get(url));
   }));
+}
+
+// Always use a fresh, complete scene. Live stage poses, background colours
+// and editing handles never belong in the exported image.
+export async function preparePortrait(root){
+  await awaitHairTextures(root);
+  root.setAttribute('viewBox',figureFrame(root).join(' '));
+  await embedPortraitImages(root);
   shareFigureImages(root);
 }
 

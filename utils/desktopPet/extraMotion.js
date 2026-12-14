@@ -1,6 +1,6 @@
 import { drawDailySticker } from './dailyStickers.js';
 // On the same 400-unit stage as the first set, in moreReactions order.
-export function createExtraMotion(layerPainter, tone) {
+export function createExtraMotion(layerPainter, tone, hideFace = false) {
   const work = document.createElement('canvas');
   work.width = work.height = 400;
   const c = work.getContext('2d');
@@ -189,6 +189,7 @@ export function createExtraMotion(layerPainter, tone) {
     if (typeof s === 'string') {
       drawDailySticker(s, t, {
         c,
+        hideFace,
         paint,
         at,
         around,
@@ -353,8 +354,7 @@ export function createExtraMotion(layerPainter, tone) {
       });
       if (s === 0) paint(['coatBack', 'torso']);
       else pos(['coatBack', 'torso'], dx, dy * 0.89 - (s === 6 ? 5 : 0), tilt * 0.32, 196, 287);
-      head(() => {
-        paint(['skin', 'earhair']);
+      function expression() {
         if (native) {
           const blink = s >= 20 ? 0 : B(0.71, 0.76, 0.78, 0.83);
           const lookY = s === 10 ? -3 : s === 9 ? 2 : s >= 20 ? d.down : 0;
@@ -388,6 +388,10 @@ export function createExtraMotion(layerPainter, tone) {
           pos('morningEyes', 0, 5);
           paint(90);
         } else if (s === 16) pos(13, 0, -2);
+      }
+      head(() => {
+        paint(['skin', 'earhair']);
+        if (!hideFace) expression();
         const fringe = native ? 2 : [1, 4, 11, 19].includes(s) ? 19 : 13;
         pos(
           'fronthair',
@@ -404,7 +408,7 @@ export function createExtraMotion(layerPainter, tone) {
     }
     if (s === 0) around(dx, dy, tilt, 196, 306, portrait);
     else portrait();
-    if (s === 2)
+    if (s === 2 && !hideFace)
       head(() => {
         pos('s1', 0, 20 * action);
         pos('s0', 0, 17 * action);
@@ -461,7 +465,7 @@ export function createExtraMotion(layerPainter, tone) {
         peek = B(0.365, 0.475, 0.565, 0.68);
       paw(hx - 69 + 19 * hide - 36 * peek, 290 - 46 * hide + 29 * peek, -16 * hide, 1 + 0.33 * hide);
       paw(hx + 69 - 28 * hide, 290 - 36 * hide, 15 * hide, 1 + 0.33 * hide);
-      pair((i) => {
+      if (!hideFace) pair((i) => {
         for (let j = 0; j < 3; j++)
           at(196 + i * (114 + j * 12), 246 - j * 5, 19, hide, () => line('M0 0v12', '#ff8692', 5));
       });
@@ -541,12 +545,12 @@ export function createExtraMotion(layerPainter, tone) {
       both(76, 296 + 10 * action, 6);
       at(255 + 37 * action, 207 - 120 * action, -14 + 13 * S, 0.4 + 0.68 * action, () => {
         fill('M-17 14C-71 -58 57 -64 25 7Q18 33 -32 39Q-6 20 -17 14Z', '#e5e4f9');
-        at(0, -8, 0, 0.225, () => {
+        if (!hideFace) at(0, -8, 0, 0.225, () => {
           c.translate(-196, -240);
           paint(155);
         });
       });
-      head(() => {
+      if (!hideFace) head(() => {
         for (let j = 0; j < 4; j++) rect(108 + j * 11, 131 + 5 * j, 6, action * (60 - j * 5), 4, '#9999cc');
       });
     } else if (s === 8) {
@@ -694,7 +698,7 @@ export function createExtraMotion(layerPainter, tone) {
           );
       both(56 + 19 * roll, 278 - 7 * abs(tap), 21 * tap);
       pair((i) => sparks(196 + i * 82, 278, i < 0 ? -141 : -39, (t * 4 + (i === 1 ? 0.5 : 0)) % 1, aqua));
-      head(() => pos('s0', 0, 19 * action));
+      if (!hideFace) head(() => pos('s0', 0, 19 * action));
     } else if (s === 18) {
       paw(116, 296 - 12 * offer);
       at(266 + 1 * offer, 306 - 14 * offer, 20 + 3 * offer + 6 * S, 0.74 + 0.32 * offer, () => {

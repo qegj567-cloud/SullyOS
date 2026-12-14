@@ -379,15 +379,15 @@ function deviceAct({mid,front},game){
 }
 
 // Two fast lifts and impacts. The head lands just after the paws.
-function tableTap({front,mid}){
+function tableTap({front,mid,hideFace}){
   const marks=[-1,1].map(side=>{
     const m=group(front);
     line(m,'M0 -13L-4 -28M10 -8L21 -20M14 1L29 0',gold,5);
     const paw=disc(mid,0,0,27,'#bc7968');
     return {side,m,paw};
   });
-  const anger=group(front);
-  line(anger,'M-17 -6Q-5 -6 -6 -18M6 -18Q5 -6 18 -6M18 6Q5 6 6 18M-6 18Q-5 6 -17 6','#c75a5c',5);
+  const anger=hideFace?null:group(front);
+  if(anger)line(anger,'M-17 -6Q-5 -6 -6 -18M6 -18Q5 -6 18 -6M18 6Q5 6 6 18M-6 18Q-5 6 -17 6','#c75a5c',5);
   return t=>{
     const lift=beat(t,0,.115,.165,.23)+beat(t,.33,.45,.48,.535);
     const hit=beat(t,.20,.235,.25,.315)+beat(t,.51,.54,.575,.66);
@@ -396,20 +396,20 @@ function tableTap({front,mid}){
     for(const {m,paw,side} of marks){
       at(m,side*79,0,0,side*hit,hit);at(paw,side*54,7,0,1.18,.27);opacity(paw,.22*(1-lift));
     }
-    at(anger,94,-144-10*lift+6*shake,12*shake,beat(t,.025,.1,.75,.94)*(1+.2*hit));
+    if(anger)at(anger,94,-144-10*lift+6*shake,12*shake,beat(t,.025,.1,.75,.94)*(1+.2*hit));
     return {...palmPair([54+6*lift,h],[-54-6*lift,h+3*lift],5*shake,13*hit-13*lift-5*recoil,
       hit>.35?'squeeze':'open',hit>.35?'mouth_10':'mouth_08'),head:4*shake+3*recoil,gaze:[0,3]};
   };
 }
-function shyPeek({mid,front}){
-  const cheeks=[-1,1].map(()=>line(mid,'M-9 4l4 -8M0 4l4 -8M9 4l4 -8','#da7881',3));
-  const twinkle=star(front,0,0,12);
+function shyPeek({mid,front,hideFace}){
+  const cheeks=hideFace?[]:[-1,1].map(()=>line(mid,'M-9 4l4 -8M0 4l4 -8M9 4l4 -8','#da7881',3));
+  const twinkle=hideFace?null:star(front,0,0,12);
   return t=>{
     const cover=beat(t,.02,.135,.83,.96),peek=beat(t,.34,.415,.61,.675);
     const bob=beat(t,.12,.18,.20,.29)+beat(t,.65,.71,.72,.81);
     const x=-10*peek,y=7*cover+6*bob-10*peek;
     cheeks.forEach((n,i)=>{at(n,x+(i?58:-58),y-49);opacity(n,.75*cover)});
-    at(twinkle,100,-99,-28+35*peek,beat(t,.37,.43,.46,.61));
+    if(twinkle)at(twinkle,100,-99,-28+35*peek,beat(t,.37,.43,.46,.61));
     return {...palmPair([40+x,y+3-86*cover],[-40+x-22*peek,y+3-86*cover+51*peek],
       x,y,peek>.3?'peek':cover>.72?'soft':'open',peek>.4?'mouth_05':'mouth_04'),head:-6*peek+3*bob,gaze:[-5*peek,-2]};
   };

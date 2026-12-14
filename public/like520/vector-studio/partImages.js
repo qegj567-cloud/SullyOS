@@ -1,5 +1,7 @@
+import {isSvgFile,vectorFile} from './vectorArtwork.js';
 export async function partImage(file,bounds=[0,0,472,472]){
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('请选择 PNG、JPG 或 WebP 图片');
+  if(isSvgFile(file))return vectorFile(file,bounds);
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('请选择 SVG、PNG、JPG 或 WebP 图片');
   const url=URL.createObjectURL(file);
   try{
     const image=new Image();image.src=url;await image.decode();

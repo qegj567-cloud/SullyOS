@@ -258,7 +258,8 @@ export const poses=[
     note:'以头顶为挂点做钟摆，手脚自然下垂并稍微滞后，脚偶尔蹬两下；挤眼 + 波浪嘴 + 汗。',
     at:t=>{const s=S(t,1.4);return {root:{rot:7*s,pivot:'crown'},head:-2*s,armL:[-20+5*S(t,1.4,.15),6],armR:[-20-5*S(t,1.4,.15),6],
       legL:[-1,9*S(t,.5)*pos(S(t,2.8)),1,1],legR:[-1,-9*S(t,.5)*pos(S(t,2.8)),1,1],eyes:'squeeze',mouth:'mouth_03',
-      props:(sol)=>[sweat(sol.lm.crown[0]+92,sol.lm.crown[1]+70,1.3),lines(sol.lm.crown[0]-120,sol.lm.crown[1]+150,180,3,22,12,.6*Math.abs(s))]};}},
+      faceProps:sol=>[sweat(sol.lm.crown[0]+92,sol.lm.crown[1]+70,1.3)],
+      props:sol=>[lines(sol.lm.crown[0]-120,sol.lm.crown[1]+150,180,3,22,12,.6*Math.abs(s))]};}},
 
   {id:'land',name:'松手落地 · 蹲一下再站起',scene:'desk',anchor:'ground',trigger:'release',
     note:'落下时手往上扬，落地瞬间双腿并拢屈膝下蹲（不罗圈腿）、手张开保持平衡，然后弹回站立。',
@@ -281,6 +282,7 @@ export const poses=[
       return {plant:true,head:2*close+5*nuzzle,headY:3*close+2*stroke,lean:1.5*nuzzle,
         armL:[5*close+6*nuzzle,-19*close],armR:[5*close-6*nuzzle,-19*close],
         eyes:close>.45?'happy':'open',mouth:'mouth_04',
+        faceProps:sol=>close>.4?[blush(sol.H)]:[],
         props:(sol,L)=>{
           const hand=paw('#ffe8dc',sol.lm.crown[0]+27*stroke,sol.lm.crown[1]-6-20*(1-close),24);
           hand.setAttribute('opacity',close);
@@ -289,7 +291,6 @@ export const poses=[
             const f=frac(t,1.65,i===1?0:.5),s=close*Math.sin(f*Math.PI);
             marks.push(heart(sol.lm.chin[0]+i*(94+23*f),sol.lm.chin[1]-44-93*f,1.45*s,s));
           }
-          if(close>.4)marks.push(blush(sol.H));
           return marks;
         }};
     }},
@@ -310,10 +311,11 @@ export const poses=[
         grip:[[cx-gap,handY],[cx+gap,handY]],
         eyes:lift>.3?'happy':'open',mouth:'none',restMouth:left===0,
         midProps:()=>r>.5?[cookie(cx,cy,r,u>.17)]:[],
-        props:sol=>[blush(sol.H),...[0,.33,.66].map(ph=>{
+        faceProps:sol=>[blush(sol.H)],
+        props:()=>[0,.33,.66].map(ph=>{
           const f=frac(t,1.2,ph);
           return svg('circle',{cx:cx+(ph-.33)*47,cy:cy+r+f*f*60,r:2.8*(1-f),fill:'#c98a45',opacity:(1-f)*(1-ramp(u,.85,.97))});
-        })]};
+        })};
     }},
 
   {id:'stretch',name:'伸懒腰 · 打哈欠',scene:'desk',anchor:'ground',trigger:'回到桌面 / 唤醒',

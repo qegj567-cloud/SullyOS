@@ -3,7 +3,7 @@ import {shareFigureImages} from './partImages.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {createPetScene} from './petScene.js';
 import {wearGarments} from './personalCloset.js';
-import {figureParts,figureLayout,figureFrame,headPose,outfitFitsBody,wornStyles,switchProjectBody} from './figure.js';
+import {figureParts,figureLayout,headPose,outfitFitsBody,wornStyles,switchProjectBody} from './figure.js';
 import {wearFeedback} from './wearFeedback.js';
 import {awaitHairTextures} from './hairTexture.js';
 
@@ -97,6 +97,7 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   if(current?.bodySlots)project.bodySlots=current.bodySlots;
   // The original body stores its tone, position and uploaded skin outside figure.
   if(current){
+    if(current.hideFace===true)project.hideFace=true;
     project.selected.skin=current.selected.skin;
     for(const [key,edit] of Object.entries(current.edits))if(key.startsWith('skin_'))project.edits[key]=edit;
     if(current.artwork?.skin)project.artwork={skin:current.artwork.skin};
@@ -205,8 +206,8 @@ export async function exportPetThumbnail(project,{optional=false}={}){
 }
 
 async function thumbnailPng(root){
-  shareFigureImages(root);
-  root.setAttribute('viewBox',figureFrame(root).join(' '));
+  const {preparePortrait}=await import('./portrait.js');
+  await preparePortrait(root);
   root.setAttribute('width','192');root.setAttribute('height','192');
   const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)],{type:'image/svg+xml'}));
   try{
@@ -222,7 +223,9 @@ async function thumbnailPng(root){
 export async function postcardPose(host,raw,id,time){
   const context=await render(raw),model=motionModel(context);
   if(!model)return null;
-  const [{mountPuppet},{poses,resolve}]=await Promise.all([import('./motions/rig.js'),import('./motions/poses.js')]);
+  const [{mountPuppet},{poses,resolve},{embedPortraitImages}]=await Promise.all([
+    import('./motions/rig.js'),import('./motions/poses.js'),import('./portrait.js')
+  ]);
   const pose=poses.find(p=>p.id===id)||poses[0];
   const puppet=mountPuppet(host,model,Boolean(pose.flat));
   puppet.apply({...resolve(pose.at(time,puppet.L),puppet),shadow:false});
@@ -230,6 +233,7 @@ export async function postcardPose(host,raw,id,time){
   // The slot positions the body. Hair and headwear may extend beyond it;
   // the landscape owns the outer crop, including when serialized for PNG.
   puppet.root.setAttribute('overflow','visible');
+  await embedPortraitImages(puppet.root);
   return puppet.root;
 }
 
@@ -239,6 +243,8 @@ export async function stickerLayers(raw) {
   const {body, project, figureData} = await render(raw);
   const state = project.figure;
   if (!['01','02'].includes(state?.body)) throw Error('请选择分片 01 或 02');
+  const {embedPortraitImages}=await import('./portrait.js');
+  await embedPortraitImages(body);
   const parts = new Map(figureParts(figureData,state).map(part => [part.id,part]));
   const layers = {};
   const stage = new DOMMatrix().translate(6.04,13.58).scale(.8035,.8227)

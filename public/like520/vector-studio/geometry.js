@@ -1,5 +1,6 @@
 import {restorePairs,validFrame} from './hairMirror.js';
-import {readArtwork} from './customArtwork.js';
+import {readArtwork,readArtImage} from './customArtwork.js';
+import {isVector} from './vectorArtwork.js';
 import {eyeLights,hairLights,mouthStyles,noseStyles} from './drawnFinishes.js';
 import {clippedImage} from './partImages.js';
 import {readFigure} from './figure.js';
@@ -9,6 +10,7 @@ import {applyHairTexture} from './hairTexture.js';
 export const units = 472;
 export const categories = { fronthair: '前发', earhair: '耳发', back1: '后发一', back2: '后发二', eyes: '五官', skin:'头与身体', clothes:'衣服' };
 export const labels = { tuft:'呆毛', left: '左片', right: '右片', center: '中片', whole: '整片', 'root-left':'左发窝', 'root-right':'右发窝', head:'头部', body:'身体',
+  crown:'发顶', 'side-left':'左鬓发', 'side-right':'右鬓发', 'wisp-left':'左细发', 'wisp-right':'右细发', 'root-center':'中发窝',
   iris:'眼珠', upper:'上睫毛', white:'眼白', lower:'下睫毛', lid:'眼皮', brow:'眉毛' };
 export const controls = {
   x: ['左右', -180, 180, 0, 'px'], y: ['高低', -180, 180, 0, 'px'],
@@ -88,11 +90,13 @@ export function hairFill(parent,id,shape,color,mode){
     parent.append(ink);
     return 'url(#'+id+')';
   }
-  if(mode==='flat')return color;
   const blend=(target,amount)=>'#'+color.slice(1).match(/../g).map(pair=>{
     const channel=parseInt(pair,16);
     return Math.round(channel+(target-channel)*amount).toString(16).padStart(2,'0');
   }).join('');
+  // A painted root keeps its relative depth when the whole style is dyed.
+  if(shape.shade)color=blend(0,shape.shade);
+  if(mode==='flat')return color;
   const light=blend(255,.12),dark=blend(0,.08),reverse=mode==='lightTop';
   const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:shape.bounds[1],y2:shape.bounds[3]});
   gradient.append(svg('stop',{offset:'0%','stop-color':reverse?light:dark}),
@@ -106,6 +110,25 @@ function shiftTone(base,tone,color){
     const value=channel(color)+channel(tone)-channel(base);
     return Math.max(0,Math.min(255,value)).toString(16).padStart(2,'0');
   }).join('');
+}
+export const defaultHairLightOpacity=style=>style==='band'?28:100;
+export function hairLightPaint({hairShineStyle:style,hairShineColor,hairShineOpacity},base){
+  // The old band was a solid swatch mixed from each lock's dye. Preserve
+  // that exact appearance over gradients until the user adjusts the light.
+  if(base && style==='band' && !hairShineColor && hairShineOpacity==null){
+    const fill='#'+base.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)*.72+255*.28).toString(16).padStart(2,'0')).join('');
+    return {fill,opacity:1};
+  }
+  return {fill:hairShineColor || '#ffffff',opacity:(hairShineOpacity ?? defaultHairLightOpacity(style))/100};
+}
+export function styleHairLightImage(parent,image,id,{hairShineColor,hairShineOpacity}){
+  if(hairShineOpacity!=null)image.setAttribute('opacity',hairShineOpacity/100);
+  if(!hairShineColor)return;
+  // Tint the alpha silhouette without changing the uploaded pixels.
+  const filter=svg('filter',{id,'color-interpolation-filters':'sRGB'});
+  filter.append(svg('feFlood',{'flood-color':hairShineColor}),svg('feComposite',{in2:'SourceAlpha',operator:'in'}));
+  parent.append(filter);
+  image.setAttribute('filter','url(#'+id+')');
 }
 export function drawPiece(category, shape, edit, outline = false) {
   const bend = category === 'eyes' && !shape.assembly ? edit.curve || 0 : 0;
@@ -138,7 +161,8 @@ export function drawPiece(category, shape, edit, outline = false) {
     details.append(svg('rect', {width:units, height:units, fill}));
     for (const key of ['texture', 'highlight']) if (edit[key]) {
       const image=imageLayer(edit[key]);
-      if(key==='texture' && isHair(category) && (edit.textureFlow || edit.textureTint))applyHairTexture(image,edit[key],category,shape,edit);
+      if(key==='highlight' && isHair(category))styleHairLightImage(details,image,'light-tint-'+category+'-'+shape.key,edit);
+      if(key==='texture' && isHair(category) && !isVector(edit.texture) && (edit.textureFlow || edit.textureTint))applyHairTexture(image,edit[key],category,shape,edit);
       details.append(image);
     }
     group.append(clip, details);
@@ -155,9 +179,8 @@ export function drawPiece(category, shape, edit, outline = false) {
   }
   if(isHair(category) && edit.hairShine && (!edit.texture || edit.hairShineStyle==='custom') && !edit.highlight && !(shape.kind || shape.key).startsWith('root-')){
     const id='hair-shine-'+category+'-'+shape.key,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
-    const light='#'+color.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)+(255-parseInt(v,16))*.28).toString(16).padStart(2,'0')).join('');
     const common={'data-hair-shine':'','clip-path':`url(#${id})`,'pointer-events':'none'};
-    group.append(clip,edit.hairShineStyle==='custom'?svg('use',{...common,href:'#studio-custom-hair-light'}):svg('path',{...common,d:(hairLightStyles[edit.hairShineStyle] || hairLightStyles.band).path,fill:hairLights[edit.hairShineStyle]?'#fff':light,'fill-rule':'evenodd'}));
+    group.append(clip,edit.hairShineStyle==='custom'?svg('use',{...common,href:'#studio-custom-hair-light'}):svg('path',{...common,d:(hairLightStyles[edit.hairShineStyle] || hairLightStyles.band).path,...hairLightPaint(edit,color),'fill-rule':'evenodd'}));
   }
   if (outline && category!=='eyes') group.append(svg('path', {...attributes, fill:'none', stroke:'#88473e', 'stroke-width':1.2, 'vector-effect':'non-scaling-stroke'}));
   return group;
@@ -186,7 +209,7 @@ export const defaultNose={style:'nose_01',x:0,y:0,color:'#c5a79d'};
 export const noseRange=48;
 export const noseOffset=n=>Number.isFinite(n)?Math.max(-noseRange,Math.min(noseRange,Math.round(n))):0;
 export function newProject() {
-  return { format:'sully-vector-studio', version:17, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
+  return { format:'sully-vector-studio', version:17, hideFace:false, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
   }, edits:{} };
 }
@@ -195,10 +218,12 @@ export function readProject(data, catalog, includeBodies=true) {
   // A text-only restore can leave the image fields awaiting a matching
   // media backup. Do not silently save over that version with empty art.
   const missingImage = Object.values(data?.artwork || {}).some(s=>s?.items?.some?.(item=>item?.png==='')) ||
-    Object.values(data?.figure?.edits || {}).some(e=>e?.garmentArt && !e.texture);
+    Object.values(data?.figure?.edits || {}).some(e=>e?.texture==='' || e?.garmentArt && !e.texture) ||
+    Object.values(data?.edits || {}).some(slots=>Object.values(slots || {}).some(e=>e?.texture==='' || e?.highlight==='' || e?.bodyPng===''));
   if(missingImage)throw Object.assign(Error('缺少自制贴图，请先恢复对应的媒体备份。'),{code:'missing-artwork'});
   if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>17 || !data.selected) throw Error('请选择造型室保存的作品');
   const project = newProject();
+  project.hideFace=data.hideFace===true;
   for(const group of ['hair','skin','clothes']){
     if(data.groupOutlines?.[group]===true)project.groupOutlines[group]=true;
     const style=data.outlineStyles?.[group];
@@ -212,6 +237,8 @@ export function readProject(data, catalog, includeBodies=true) {
   project.hairPieceColors=data.hairPieceColors===true;
   project.hairHighlights=data.hairHighlights===true;
   if(Object.hasOwn(hairLights,data.hairShineStyle) || (data.hairShineStyle==='custom' && project.artwork?.hairshine?.items[project.artwork.hairshine.selected]))project.hairShineStyle=data.hairShineStyle;
+  if(typeof data.hairShineColor==='string' && /^#[0-9a-f]{6}$/i.test(data.hairShineColor))project.hairShineColor=data.hairShineColor.toLowerCase();
+  if(Number.isFinite(data.hairShineOpacity))project.hairShineOpacity=Math.min(100,Math.max(0,Math.round(data.hairShineOpacity)));
   if(data.mouthStyle==='none' || Object.hasOwn(mouthStyles,data.mouthStyle))project.mouthStyle=data.mouthStyle;
   const nose=data.nose;
   // Preserve both earlier toggle formats. Looks predating the feature stay unchanged.
@@ -282,8 +309,7 @@ export function readProject(data, catalog, includeBodies=true) {
       if (typeof saved.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color)) edit.color = saved.color;
       for (const field of ['texture', 'highlight','bodyPng']) {
         if (!saved[field]) continue;
-        if (typeof saved[field] !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(saved[field]) || saved[field].length > 2_000_000) throw Error('作品中有无法读取的贴图');
-        edit[field] = saved[field];
+        edit[field] = readArtImage(saved[field]);
       }
       (project.edits[id] ??= {})[key] = edit;
     }

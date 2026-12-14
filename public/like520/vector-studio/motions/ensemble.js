@@ -45,6 +45,7 @@ export function ensembleStage(host,models){
   const cast=models.map(model=>actor(figures,hands,model));
   let centers,sequence,frame;
   const stage={back,mid,front,skins:cast.map(p=>p.skin),get centers(){return centers},
+    hiddenFaces:models.map(model=>model.project.hideFace===true),
     lips(i){return cast[i].lips(frame[i],centers[i])},
     lean(i,x,y,eyes='open',mouth='mouth_04'){Object.assign(frame[i],{x,y,eyes,mouth,head:Math.max(-6,Math.min(6,x*.23))});frame[i].hands=[[42+x,4+y],[-42+x,4+y]]},
     turn(i,head,x,y){frame[i].head=head;frame[i].gaze=[x,y]},
@@ -296,6 +297,7 @@ function curtain(s){
 function quarrel(s){
  const trio=s.centers.length===3,last=trio?2:1;
  const marks=[-1,1].map(d=>{
+   if(s.hiddenFaces[d<0?0:last])return null;
    const lines=group(s.front);
    stroke(lines,'M-8 8L-25 -6M0 3V-21M8 8L25 -6',d<0?'#c45268':'#6175b2',5);
    const steam=group(s.front);
@@ -303,14 +305,14 @@ function quarrel(s){
    return {lines,steam};
  });
  const end=group(s.front);
- if(trio){
+ if(trio && !s.hiddenFaces[1]){
    // Little flustered drops above the temples, clear of the face.
    for(const d of [-1,1]){
      const drops=group(end);drops.setAttribute('transform','scale('+d+' 1) translate(102 0)');
      shape(drops,'M0 0Q6 -31 18 -24Q29 -13 0 0',blue);
      shape(drops,'M5 7Q31 -4 30 7Q28 16 5 7',blue);
    }
- }else{
+ }else if(!trio){
    shape(end,'M0 16C-7 8 -27 -4 -14 -15Q-6 -21 0 -12Q7 -21 15 -14C27 -3 8 9 0 16',rose);
  }
  return t=>{
@@ -329,6 +331,7 @@ function quarrel(s){
      s.face(i,d*(.66+.32*shout-.56*stop),-4*stop);
      s.reach(i,j?'L':'R',s.centers[i]+d*(86+28*shout+6*shake),-36-32*shout+11*shake,Math.max(shout,both,stop*.6));
      s.reach(i,j?'R':'L',s.centers[i]-d*78,-65,stop);
+     if(!marks[j])continue;
      const {lines,steam}=marks[j];
      popAt(lines,s.centers[i]+d*89+x,-108+y,.6+.78*shout,d*68);alpha(lines,shout);
      place(steam,s.centers[i]-d*84+x,-153+y,d*(15+9*shout));alpha(steam,beat(t,.08+.1*j,.13+.1*j,.505,.56));
@@ -368,7 +371,10 @@ function lastCookie(s){
  };
 }
 function sneeze(s){
- const trails=s.centers.map(()=>{const g=group(s.front);stroke(g,'M0 0L17 -13M5 8L31 5M3 16L23 29',blue,5);return g});
+ const trails=s.centers.map((_,i)=>{
+   if(s.hiddenFaces[i])return null;
+   const g=group(s.front);stroke(g,'M0 0L17 -13M5 8L31 5M3 16L23 29',blue,5);return g;
+ });
  return t=>{
    for(let i=0;i<3;i++){
      const u=t-.205*i,inhale=beat(u,.015,.116,.131,.166),burst=beat(u,.13,.17,.186,.245),bounce=beat(u,.195,.244,.255,.325);
@@ -378,7 +384,7 @@ function sneeze(s){
      s.turn(i,-7*inhale+12*burst-5*bounce,-5*startled,0);
      s.reach(i,'R',s.centers[i]+37+x,-45+y,Math.max(inhale,burst,laugh));
      s.reach(i,'L',s.centers[i]-24+x,-46+y,Math.max(inhale,burst,laugh));
-     place(trails[i],s.centers[i]+72+x,-62+y);alpha(trails[i],burst);
+     if(trails[i]){place(trails[i],s.centers[i]+72+x,-62+y);alpha(trails[i],burst);}
    }
  };
 }
@@ -481,7 +487,8 @@ function tussle(s){
   }
   add(cloud,'ellipse',{cx:0,cy:-3,rx:71,ry:44,fill:'#fff2d7'});
   stroke(cloud,'M-39 -3Q-24 -28 2 -12T38 -16M-13 14Q15 25 32 9','#f5c496',5);
-  const bumps=s.skins.map(skin=>{
+  const bumps=s.skins.map((skin,i)=>{
+    if(s.hiddenFaces[i])return null;
     // The cutout and highlight are the original reaction-bump drawings.
     const g=group(s.mid),art=group(g);
     art.setAttribute('transform','scale(.265) translate(-112 -247)');
@@ -510,7 +517,7 @@ function tussle(s){
       s.reach(i,i?'R':'L',cx-d*95,-72-33*bounce,Math.max(rush,bounce));
       const swell=beat(t,.525,.595,.82,.92)+.26*beat(t,.56,.6,.605,.646);
       const bx=cx-d*55,by=-166+y;
-      popAt(bumps[i],bx,by,swell,-d*21);
+      if(bumps[i])popAt(bumps[i],bx,by,swell,-d*21);
       s.reach(i,i?'R':'L',bx-d*(24+10*wave(6*t)),by-4+4*wave(9*t),rub);
     }
   };

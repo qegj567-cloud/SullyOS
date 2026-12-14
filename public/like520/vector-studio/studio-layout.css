@@ -538,6 +538,27 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 #canvasDelete{display:inline-flex}
 
 .hair-light-workspace #hairShelves,.hair-light-workspace #drawerTabs{display:none!important}
+#faceVisibility:not([hidden]){margin:0 0 8px;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);color:var(--ink)}
+#faceVisibility>div,#faceVisibility label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+#faceVisibility label{cursor:pointer;min-height:34px}
+#faceVisibility input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+#faceVisibility #hideFaceHelp{min-width:28px;min-height:28px;width:28px;height:28px;border-radius:50%;padding:0;color:var(--accent-ink);background:var(--accent-soft);font-size:14px}
+#hideFaceNote{margin:0 0 6px;font-size:12px;line-height:1.6;color:var(--muted)}
+.eye-workspace.face-hidden #eyeSteps button:disabled{opacity:.55;cursor:default}
+.eye-workspace.face-hidden #styles,.eye-workspace.face-hidden #inspector{display:none!important}
+#hairLightTools:not([hidden]){
+  display:grid;grid-template-columns:auto minmax(68px,1fr) auto;align-items:center;gap:3px 10px;
+  min-width:0;margin:0 0 10px;padding:6px 10px;border:1px solid var(--trim,var(--line));border-radius:14px;
+  font-size:13px;background:var(--ribbon,var(--surface-soft));color:var(--ink)
+}
+#hairLightTools label{display:flex;align-items:center;gap:6px}
+#hairLightTools:disabled{opacity:.62}
+#hairLightColor{width:32px;height:34px;padding:0;border:0;background:transparent;cursor:pointer}
+#hairLightColor::-webkit-color-swatch{border-radius:10px;border:1px solid var(--line)}
+#hairLightHex{width:100%;max-width:100px;min-width:0;padding:5px;border:1px solid var(--trim,var(--line));border-radius:8px;color:inherit;background:var(--paper,var(--surface));font:14px monospace;text-align:center}
+#hairLightTools #hairLightReset{font-size:12px;padding:4px 8px;min-height:32px}
+#hairLightOpacity{width:100%;min-width:0;height:34px;margin:0;accent-color:var(--strong,var(--accent));touch-action:pan-y}
+#hairLightPercent{text-align:right;font-variant-numeric:tabular-nums}
 #drawingPad{width:min(440px,calc(100% - 20px));padding:14px;max-height:94dvh;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
 #drawingPad[open]{display:grid;gap:10px}
 #drawingPad h2,#drawStatus{margin:0}

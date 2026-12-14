@@ -23,6 +23,7 @@ async function loadLayer(source: string) {
 
 export async function prepareReactions(project: Project, sully: boolean, signal: AbortSignal) {
   signal.throwIfAborted();
+  const hideFace = project.hideFace === true;
   const runtime = await loadPetRuntime();
   signal.throwIfAborted();
   const { sources, tone, eyeColors, browColors } = await runtime.stickerLayers(project);
@@ -31,6 +32,11 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
     const { default: exclusive } = await import('./sullyReactions.json');
     delete sources.eyes;
     Object.assign(sources, exclusive);
+  }
+  // Some original sticker packs supply separate eye and mouth images.
+  // Keep their hair layers and the user's face accessories.
+  if (hideFace) {
+    for (const key of ['eyes', 'brows', 'sclera', 'iris', 'lid', 'glint', 'mouth']) delete sources[key];
   }
   signal.throwIfAborted();
   const images: Record<string, HTMLImageElement> = {};
@@ -64,8 +70,8 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
       }
     };
   }
-  const first = createMotion(layerPainter);
-  const more = createExtraMotion(layerPainter, tone);
+  const first = createMotion(layerPainter, hideFace);
+  const more = createExtraMotion(layerPainter, tone, hideFace);
   return (scene: number, phase: number) => {
     if (scene < firstReactions.length) return first(scene, phase);
     const index = scene - firstReactions.length;

@@ -731,6 +731,8 @@ export function mountPuppet(host,model,flat){
     if(p.midProps)for(const prop of p.midProps(sol,L))midPropLayer.append(prop);
     propLayer.replaceChildren();
     if(p.props)for(const prop of p.props(sol,L))propLayer.append(prop);
+    // Pose effects can draw directly over the face even without an eye or mouth node.
+    if(project.hideFace!==true && p.faceProps)for(const prop of p.faceProps(sol,L))propLayer.append(prop);
     return sol;
   }
   return {root,L,apply,solve,body,skin};

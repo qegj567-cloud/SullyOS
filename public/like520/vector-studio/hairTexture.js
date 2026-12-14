@@ -4,8 +4,8 @@ const mirror=v=>{const n=((v%2)+2)%2;return n>1?2-n:n;};
 // Inverse UV mapping: vertical source strands follow a curved local guide.
 // The part's existing pose then moves the guide and its silhouette together.
 export function hairUV(category,kind,u,v){
-  const right=kind==='right' || kind==='root-right';
-  if(kind==='whole'){
+  const right=kind==='right' || kind.endsWith('-right');
+  if(kind==='whole' || kind==='crown' || kind==='root-center'){
     const spread=.32+.68*Math.sin(Math.min(1,v*1.5)*Math.PI/2);
     return [.5+(u-.5)/spread,v];
   }

@@ -2,7 +2,7 @@ import {exportStudioFile} from './studioExport.js';
 
 // Only paths created by the pointer tool go into the SVG. The optional
 // template is a separate preview layer and never enters either export.
-export function drawArtwork({template,category,rasterize,apply}){
+export function drawArtwork({template,category,apply}){
   const dialog=document.getElementById('drawingPad');
   const find=id=>dialog.querySelector('#'+id);
   const pad=find('drawSheet'),guide=find('drawGuide'),color=find('drawColor'),size=find('drawWidth');
@@ -113,15 +113,13 @@ export function drawArtwork({template,category,rasterize,apply}){
   });
   listen(wear,'click',async()=>{
     if(busy||pen)return;
-    const link=URL.createObjectURL(artwork());
     busy=true;update();
     try{
-      const blob=await rasterize(link);
-      await apply(new File([blob],label+'.png',{type:'image/png'}));
+      await apply(new File([artwork()],label+'.svg',{type:'image/svg+xml'}));
       dirty=false;dialog.close();
     }catch(error){
       busy=false;update();message.textContent=error.message||'无法穿上，请重试';
-    }finally{URL.revokeObjectURL(link);}
+    }
   });
   function close(){
     if(busy)return;

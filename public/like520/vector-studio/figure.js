@@ -1,6 +1,6 @@
 import {drawGlassLeg,legwearItems,isLegwearPart,readGlass} from './glassLeg.js';
 import {basewearItems,cutFields,cuttingPlane,cutPath} from './basewear.js';
-import {readGarmentArt,uploadedGarments} from './customArtwork.js';
+import {readArtImage,readGarmentArt,uploadedGarments} from './customArtwork.js';
 import {fitSurfaceEdge,mirrorBodySurface,nearestBodySurface,readBodySurface,surfaceDragDirection} from './bodySurface.js';
 import {clippedImage} from './partImages.js';
 import {drawnProfile,drawnVertices,tracedEdges,mapDrawnProfiles,readDrawnEdge,splitDrawnEdge} from './drawnEdge.js';
@@ -269,7 +269,7 @@ export function readFigure(value){
     for(const [name,min,max] of [['x',-300,300],['y',-300,300],['width',20,240],['height',20,240],['angle',-180,180],['flare',0,100],['wave',0,15],['foldWidth',0,200],['foldDepth',0,60]]){
       if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,edit[name]));
     }
-    if(typeof edit.texture==='string' && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(edit.texture) && edit.texture.length<=2000000)clean.texture=edit.texture;
+    if(edit.texture)clean.texture=readArtImage(edit.texture);
     if(key.startsWith('cloth-') && edit.removed===true)clean.removed=true;
     if(typeof edit.flipX==='boolean')clean.flipX=edit.flipX;
     if(typeof edit.textureFlip==='boolean')clean.textureFlip=edit.textureFlip;

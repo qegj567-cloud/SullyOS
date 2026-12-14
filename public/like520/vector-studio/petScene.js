@@ -1,5 +1,5 @@
 import {noseStyles} from './drawnFinishes.js';
-import {defaultInk,defaultNose,svg,drawPiece,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles} from './geometry.js';
+import {defaultInk,defaultNose,svg,drawPiece,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart} from './eyes.js';
 import {drawFigure,figureParts,headPose} from './figure.js';
 import {stickerMouths} from './stickerInk.js';
@@ -128,7 +128,8 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
   const hairColorFor=(id,key)=>project.hairPieceColors?(editsFor(id,key).color || project.hairColor):project.hairColor;
   function drawHair(cat,id,key,shape){
     const color=hairColorFor(id,key);
-    const node=drawPiece(cat,shape,{gradient:project.hairGradient,hairShine:project.hairHighlights,hairShineStyle:project.hairShineStyle,...editsFor(id,key),color});
+    const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
+    const node=drawPiece(cat,shape,{gradient:project.hairGradient,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color});
     node.dataset.hairColor=color;return node;
   }
   const hairKeys=id=>[...catalog[id].map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
@@ -155,7 +156,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const id='uploaded-hair-mask-'+cat,mask=svg('mask',{id,maskUnits:'userSpaceOnUse',x:-472,y:-472,width:1416,height:1416,style:'mask-type:alpha'});
     mask.append(artImage(art));
     const style=project.hairShineStyle;
-    const highlight=style==='custom'?svg('use',{href:'#studio-custom-hair-light'}):svg('path',{d:(hairLightStyles[style] || hairLightStyles.band).path,fill:'#fff',opacity:style==='band'?.28:1});
+    const highlight=style==='custom'?svg('use',{href:'#studio-custom-hair-light'}):svg('path',{d:(hairLightStyles[style] || hairLightStyles.band).path,...hairLightPaint(project)});
     highlight.setAttribute('mask','url(#'+id+')');highlight.setAttribute('data-hair-shine','');layer.append(mask,highlight);
   }
   function drawMouth(id){
@@ -181,6 +182,9 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const order = ['clothesBack', 'back2', 'back1', 'skin', 'clothes', 'earhair', 'eyes', 'nose', 'fronthair', 'mouth', 'clothesFront'];
     const focused=category==='eyes' && scope==='piece' && (eyeStep==='nose' || eyeStep==='mouth')?eyeStep:category;
     for (const cat of template?['skin']:order) {
+      // Skip built-ins and uploaded features before creating animation targets.
+      // Masks and glasses live in the separate clothing planes.
+      if(project.hideFace===true && (cat==='eyes' || cat==='nose' || cat==='mouth'))continue;
       const bodyTrims=category==='skin' && customBody() && cat.startsWith('clothes') && scope!=='all';
       const section=cat.startsWith('clothes')?'clothes':scope==='part' && (cat==='nose' || cat==='mouth')?'eyes':cat;
       if (scope !== 'all' && section !== focused && !bodyTrims) continue;
@@ -264,7 +268,9 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     }
     const light=activeArt('hairshine');
     if(!template && light && project.hairHighlights && project.hairShineStyle==='custom'){
-      const defs=svg('defs'),image=artImage(light);image.id='studio-custom-hair-light';defs.append(image);content.prepend(defs);
+      const defs=svg('defs'),image=artImage(light);image.id='studio-custom-hair-light';
+      styleHairLightImage(defs,image,'studio-custom-hair-tint',project);
+      defs.append(image);content.prepend(defs);
     }
     if(!template)outlinePlanes(content,project.groupOutlines,project.outlineStyles);
     return content;
@@ -290,5 +296,5 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     }
     group.prepend(ink);
   }
-  return {scene,drawHairLayer,drawMouth,drawMotionMouth,syncHairOutline};
+  return {scene,drawHair,drawHairLayer,drawMouth,drawMotionMouth,syncHairOutline};
 }

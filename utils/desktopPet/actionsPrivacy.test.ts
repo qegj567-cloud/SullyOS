@@ -1,8 +1,32 @@
 import {expect,it,vi} from 'vitest';
-import {petEvent,recordPetPerformance} from './actions';
+import {petEvent,recordPetPerformance,recordStudioAction} from './actions';
 import {trackEvent} from '../analytics';
 
 vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
+
+it('造型室按固定来源记录导入结果，丢弃文件名、角色和未知消息',()=>{
+    vi.mocked(trackEvent).mockClear();
+    recordStudioAction('success','svg');
+    recordStudioAction('read','bitmap');
+    recordStudioAction('apply','draw');
+    recordStudioAction('cancelled','svg');
+    recordStudioAction('hide','角色名');
+    recordStudioAction('show');
+    recordStudioAction('help-open');
+    recordStudioAction('help-close');
+    recordStudioAction('success','私人文件.svg');
+    recordStudioAction('用户内容','svg');
+    recordStudioAction({action:'hide'});
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['导入桌宠自制素材',{来源:'SVG',结果:'成功'}],
+        ['导入桌宠自制素材',{来源:'位图',结果:'失败',原因:'素材读取'}],
+        ['导入桌宠自制素材',{来源:'手绘',结果:'失败',原因:'穿戴'}],
+        ['导入桌宠自制素材',{来源:'SVG',结果:'已取消',原因:'操作已变更'}],
+        ['切换桌宠隐藏五官',{动作:'开'}],['切换桌宠隐藏五官',{动作:'关'}],
+        ['桌宠隐藏五官说明',{动作:'展开'}],['桌宠隐藏五官说明',{动作:'收起'}],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
 
 it('透明立绘只记固定结果，不传名称或错误详情',()=>{
     vi.mocked(trackEvent).mockClear();

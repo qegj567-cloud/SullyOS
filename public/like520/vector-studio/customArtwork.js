@@ -1,7 +1,14 @@
+import {cropVector,isSvgFile,isVector,readVector,vectorFile} from './vectorArtwork.js';
 const partTypes={fronthair:'前发',earhair:'耳发',back1:'后发一',back2:'后发二',hairshine:'发丝高光',eyes:'整眼',mouth:'嘴巴',skin:'素体'};
 export const artworkTypes=Object.freeze(partTypes);
 const clothingTypes=['headwear','face','collar','bow','sleeve','coat','outer','bottom','sock','shoe','bag','back'];
 export const isArtworkPng=value=>typeof value==='string' && value.length<=2_000_000 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value);
+// Keep the existing media slots for legacy saves and text + media restores.
+export function readArtImage(value){
+  if(isVector(value))return readVector(value);
+  if(isArtworkPng(value))return value;
+  throw Error('作品中有无法读取的自制贴图');
+}
 function validBounds(b){
   return Array.isArray(b) && b.length===4 && b.every(v=>Number.isInteger(v) && v>=0 && v<=472) && b[2]>b[0] && b[3]>b[1];
 }
@@ -14,8 +21,8 @@ export function readArtwork(value){
     const shelf=value?.[key];if(!shelf)continue;
     if(!Array.isArray(shelf.items))throw Error('作品中的自制素材目录无效');
     const items=shelf.items.map(item=>{
-      if(!isArtworkPng(item?.png) || !validBounds(item.bounds) || !validMount(item.mount))throw Error('作品中有无法读取的自制贴图');
-      return {name:String(item.name || '自制贴图').slice(0,80),png:item.png,bounds:item.bounds,mount:item.mount};
+      if(!validBounds(item?.bounds) || !validMount(item.mount))throw Error('作品中有无法读取的自制贴图');
+      return {name:String(item.name || '自制贴图').slice(0,80),png:readArtImage(item.png),bounds:item.bounds,mount:item.mount};
     });
     result[key]={items,selected:Number.isInteger(shelf.selected) && items[shelf.selected]?shelf.selected:null};
   }
@@ -41,10 +48,11 @@ export function uploadedGarments(state){
   }
   const list=[...byId.values()];catalogCache.set(edits,list);return list;
 }
-// Preserve original placement on the template while storing only painted pixels.
+// Preserve placement on the template, trimming transparent margins.
 export async function readCanvasArt(file){
-  if(!['image/png','image/webp','image/jpeg'].includes(file.type))throw Error('请选择 PNG、WebP 或 JPG 图片');
-  const url=URL.createObjectURL(file);
+  const vector=isSvgFile(file);
+  if(!vector && !['image/png','image/webp','image/jpeg'].includes(file.type))throw Error('请选择 SVG、PNG、WebP 或 JPG 图片');
+  const url=vector?await vectorFile(file):URL.createObjectURL(file);
   try{
     const image=new Image();image.src=url;await image.decode();
     const canvas=document.createElement('canvas');canvas.width=canvas.height=472;
@@ -57,8 +65,12 @@ export async function readCanvasArt(file){
       l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x+1);b=Math.max(b,y+1);
     }
     if(r<=l)throw Error('图片完全透明，请选择画有内容的图层');
+    // Alpha sampling only measures the mounting rectangle. Preserve the paths
+    // and crop with a viewBox, never with the pixels from the measurement.
+    const name=file.name.replace(/\.[^.]+$/,'').slice(0,80) || '自制贴图',bounds=[l,t,r,b];
+    if(vector)return {name,bounds,png:cropVector(url,bounds)};
     const cropped=document.createElement('canvas');cropped.width=r-l;cropped.height=b-t;
     cropped.getContext('2d').drawImage(canvas,l,t,r-l,b-t,0,0,r-l,b-t);
-    return {name:file.name.replace(/\.[^.]+$/,'').slice(0,80) || '自制贴图',bounds:[l,t,r,b],png:cropped.toDataURL('image/png')};
-  }finally{URL.revokeObjectURL(url);}
+    return {name,bounds,png:cropped.toDataURL('image/png')};
+  }finally{if(!vector)URL.revokeObjectURL(url);}
 }

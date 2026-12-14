@@ -1,5 +1,5 @@
 // All scene coordinates use a 400-unit stage.
-export function createMotion(layerPainter) {
+export function createMotion(layerPainter, hideFace = false) {
   const canvas = () => Object.assign(document.createElement('canvas'), { width: 800, height: 800 });
   const tau = Math.PI * 2,
     sin = Math.sin,
@@ -229,9 +229,7 @@ export function createMotion(layerPainter) {
     });
     pos('torso', x * 0.31, y * 0.3, a * 0.33, 196, 300);
     const nativeEyes = s === 3 || s === 5;
-    head(() => {
-      paint('skin');
-      pos('earhair', 0, dy * 0.1, 0.29 * lag, 196, 187);
+    function expression() {
       if (nativeEyes) {
         const glance = s === 3 ? -4 + 9 * B(0.07, 0.124, 0.575, 0.69) : 0;
         const blink = s === 3 ? B(0.58, 0.619, 0.635, 0.68) : B(0.405, 0.46, 0.47, 0.51);
@@ -263,6 +261,11 @@ export function createMotion(layerPainter) {
         pos('morningEyes', 0, 5);
         paint('mouth');
       } else pos([0, 155, 135, 0, 0, 0, 70, 0, 34, 13][s], 0, [0, 5, 2, 0, 0, 0, 4, 0, 2, 3][s]);
+    }
+    head(() => {
+      paint('skin');
+      pos('earhair', 0, dy * 0.1, 0.29 * lag, 196, 187);
+      if (!hideFace) expression();
       pos('fronthair', 0, dy * 0.14 - (nativeEyes ? 0 : s === 7 ? 13 : s === 6 ? 12 : 9), lag * 0.21, 196, 117);
       paint(['faceWear', 'hat']);
     });
@@ -293,7 +296,7 @@ export function createMotion(layerPainter) {
         fret = sin(tau * t * 8) * panic;
       pos(136, -18 * hands + 8 * fret, -71 * hands - 9 * fret);
       pos(138, 19 * hands + 6 * fret, -67 * hands + 10 * fret);
-      head(() => {
+      if (!hideFace) head(() => {
         for (let i = 0; i < 6; i++) {
           const drift = B(0.18 + 0.045 * i, 0.6 + 0.04 * i, 0.83, 0.98);
           pos('s' + i, (i % 2 ? 1 : -1) * drift * 6, i === 5 ? 0 : drift * 22);
@@ -319,7 +322,7 @@ export function createMotion(layerPainter) {
       const wipe = B(0.37, 0.52, 0.73, 0.86),
         swipe = B(0.52, 0.685, 0.72, 0.83);
       // The bead follows the outer corner until release, then falls in screen space.
-      for (const sign of [-1, 1]) {
+      function tear(sign) {
         const u = (2 * t + (sign === 1 ? 0.11 : 0.57)) % 1;
         const fall = Math.max(0, (u - 0.25) / 0.75);
         const released = (t - 0.5 * Math.max(0, u - 0.25) + 1) % 1;
@@ -347,6 +350,10 @@ export function createMotion(layerPainter) {
         c.translate(-262, -285);
         paint('dropR');
         c.restore();
+      }
+      if (!hideFace) {
+        tear(-1);
+        tear(1);
       }
       pos(105, -11 * wipe, -26 * B(0.095, 0.19, 0.24, 0.31) - 27 * B(0.29, 0.38, 0.41, 0.49));
       pos([107, 106], 14 * wipe - 40 * swipe, 14 - 42 * wipe + 7 * swipe, -12 * wipe + 21 * swipe, 216, 272);

@@ -9,7 +9,7 @@ import {shareOrDownloadBlob} from '../../utils/shareExport';
 import {SESSION_SPACE_ID} from '../../utils/userSpaces';
 import {studioBase} from '../../utils/desktopPet/runtime';
 import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
-import {petEvent} from '../../utils/desktopPet/actions';
+import {petEvent,recordStudioAction} from '../../utils/desktopPet/actions';
 type Tide='day'|'night';
 
 const studioExports={
@@ -147,6 +147,8 @@ export function PetStudio({char,close,report,voice,voiceBusy,tide='day'}:{voice:
             const child=frame.current?.contentWindow;
             if(!child || event.source!==child || event.origin!==location.origin)return;
             switch(event.data?.type){
+                case 'vector_pet_feedback':
+                    recordStudioAction(event.data.action,event.data.format);break;
                 case 'vector_pet_ready':
                     installTheme();
                     child.postMessage({type:'vector_pet_init',project:char.chibiStudio?.vectorPet?.project,charId:char.id,builtinSully:char.id===BUILTIN_SULLY_ID,charName:char.name,spaceId:SESSION_SPACE_ID},location.origin);break;

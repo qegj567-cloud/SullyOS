@@ -89,7 +89,7 @@ export function singlePlayer(host,model,legacy){
       root.dataset.ledge=String(.68);
       root.removeAttribute('preserveAspectRatio');
       const layer=before=>{const g=svg('g',{transform:'translate('+x+' '+edge+')'});root.insertBefore(g,before);previousLayers.push(g);return g;};
-      const score=p.build({back:layer(root.querySelector('[data-standing-clip]')),mid:layer(root.querySelector('[data-hand-plane]')),front:layer(null)});
+      const score=p.build({back:layer(root.querySelector('[data-standing-clip]')),mid:layer(root.querySelector('[data-hand-plane]')),front:layer(null),hideFace:model.project.hideFace===true});
       const w=472;root.setAttribute('viewBox',[x-w/2,edge-w*.68,w,w].join(' '));
       sample=t=>{
         const pose=score(t/p.duration),cut=dockShow?0:pose.cut||0;

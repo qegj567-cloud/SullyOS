@@ -2,6 +2,7 @@
 export function drawDailySticker(id, t, tools) {
   const {
     c,
+    hideFace,
     paint,
     at,
     around,
@@ -225,8 +226,7 @@ export function drawDailySticker(id, t, tools) {
   const follow = 0.88 * sin(P - 0.75) + 0.45 * sin(2 * P - 0.55);
   const head = (fn) => around(x, y + 5, angle, 196, 278, fn);
   const neck = () => pos(['coatBack', 'torso'], 0.8 * x, 0.8 * y - 6, 0.25 * angle, 196, 280);
-  function faceAndHair() {
-    paint(['skin', 'earhair']);
+  function expression() {
     if (face === undefined) {
       pos('brows', look * 0.3, nod + (id === 'reaction-go' ? 6 : 0));
       const blink = B(0.712, 0.76, 0.785, 0.843);
@@ -292,6 +292,10 @@ export function drawDailySticker(id, t, tools) {
         } else paint('reaction-face-' + face);
       });
     }
+  }
+  function faceAndHair() {
+    paint(['skin', 'earhair']);
+    if (!hideFace) expression();
     pos('fronthair', follow * 0.8, face === undefined ? -2 : -18, follow * 0.62, 196, 160);
     paint('faceWear');
     pos('hat', follow * 0.33, 0.45 * cos(P * 2), -follow * 0.38, 196, 111);
@@ -477,6 +481,7 @@ export function drawDailySticker(id, t, tools) {
       const clutch = B(0, 0.16, 0.72, 1);
       head(() => pair((i) => {
         paw(196 + i * (98 + 22 * clutch), 270 - 98 * clutch + i * 8 * pulse, -25 * i, 1.1);
+        if (hideFace) return;
         for (let j = 0; j < 3; j++) {
           const u = (t * 2 + j / 3) % 1;
           const size = sin(PI * u) * (0.42 + 0.68 * lift);
@@ -582,6 +587,7 @@ export function drawDailySticker(id, t, tools) {
     case 'reaction-anxious': {
       const worry = sin(P * 5);
       both(26 + 9 * worry, 298 + 4 * cos(P * 5), 7 * worry);
+      if (hideFace) break;
       for (let i = 0; i < 3; i++)
         rect(94 + i * 13, 146 + i * 3, 7, 28 + 10 * sin(P + i), 4, ['#938aca', '#aaa1d5', '#bdb6de'][i]);
       pair((i) => {

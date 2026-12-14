@@ -1,4 +1,5 @@
 import {isArtworkPng} from './customArtwork.js';
+import {isVector,readVector} from './vectorArtwork.js';
 import {readProject} from './geometry.js';
 import {mergeCloset,validateClosetRecord,visitCloset} from './personalCloset.js';
 
@@ -12,6 +13,7 @@ const invalid=()=>Error('造型包不完整或格式不正确，请重新打包'
 const missing=()=>Error('缺少自制贴图，请先恢复对应的媒体备份');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 function checkImage(png){
+  if(isVector(png)){readVector(png);return;}
   if(!isArtworkPng(png) || !png.startsWith('data:image/png;base64,iVBORw0KGgoAAAANSUhEUg'))throw invalid();
   const head=Uint8Array.from(atob(png.slice(22,54)),c=>c.charCodeAt(0));
   const view=new DataView(head.buffer);

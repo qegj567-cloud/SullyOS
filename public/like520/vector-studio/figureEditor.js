@@ -839,7 +839,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       // A garment-wide print uses the closet's normal media path, stored once.
       const printId=current.garment+':fabric',hasPrint=get().edits[printId]?.texture;
       label.className='file-button';label.textContent=hasPrint?'替换整件贴图':'加载整件贴图';
-      Object.assign(file,{type:'file',accept:'image/png,image/jpeg,image/webp'});
+      Object.assign(file,{type:'file',accept:'.svg,image/svg+xml,image/png,image/jpeg,image/webp'});
       file.setAttribute('aria-label','整件贴图');
       const applyFabric=fabric=>{
         const state=get(),edits={...state.edits};
@@ -859,7 +859,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     }
     const imageLabel=document.createElement('label'),file=document.createElement('input');
     imageLabel.className='file-button';imageLabel.textContent=edit().texture?'替换自定义图片':'加载自定义图片';
-    Object.assign(file,{type:'file',accept:'image/png,image/jpeg,image/webp'});file.setAttribute('aria-label','部件自定义图片');
+    Object.assign(file,{type:'file',accept:'.svg,image/svg+xml,image/png,image/jpeg,image/webp'});file.setAttribute('aria-label','部件自定义图片');
     file.onchange=async()=>{
       if(!file.files[0])return;
       const state=get(),id=part().id;
