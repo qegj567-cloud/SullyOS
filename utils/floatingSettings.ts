@@ -2,6 +2,7 @@ import { AppID } from '../types';
 
 export const NAV_ENABLED_KEY = 'sully_navigation_ball_enabled_v1';
 export const NAV_SLOTS_KEY = 'sully_navigation_ball_slots_v1';
+export const NAV_APPEARANCE_KEY = 'sully_navigation_ball_appearance_v1';
 export const SETTINGS_SHORTCUTS = {
   navigation: '悬浮球设置', appearance: '外观急救', backup: '备份与恢复', api: 'API 配置',
   audio: '语音与写歌', extensions: '扩展连接', amsg2: '主动消息 2.0',
