@@ -16,6 +16,7 @@ import { resolveDecorationLayout } from './chatDecoration';
 import { mergeChatFineTune } from './chatFineTuneCss';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
+import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { clampManualContextLimit, resolveContextRangeMode } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
 import { isBlankApiSlot, readStoredPresets, inspectSlotPresetBinding, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
@@ -133,6 +134,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             自定义便签数: lifeSettings?.customTrackers?.length || 0,
         },
         悬浮球设置入口: readFloatingSettingsUsage(),
+        悬浮球样式: readBallAppearanceUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
         // 设置 → API 配置 → 决策模型。只投影配没配和各用途开关，Key、地址和模型都不进答疑。

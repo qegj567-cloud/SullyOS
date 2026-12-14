@@ -19,6 +19,9 @@ import { outingWriter } from './companion/archive';
 import { isVisibleChatMessage } from './chatMessageVisibility';
 import { pickVoiceHydrationTargets } from './chatPerfHelpers';
 import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, shouldShowBackupReminder } from './backupReminder';
+import { NAV_APPEARANCE_KEY, NAV_SLOTS_KEY } from './floatingSettings';
+import { canMigrateLocalKey } from './independentUserRemap';
+import { MIRRORED_KEYS } from './lsMirror';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -42,6 +45,41 @@ it('恢复多用户 ZIP 保留打包之后完成的备份时间，并恢复包�
         expect(getBackupReminderState()).toMatchObject({ intervalDays: 1, lastBackupAt: now });
         expect(shouldShowBackupReminder(now)).toBe(false);
     } finally { await reader.close(); }
+});
+
+it.each([
+    ['full', 'all'], ['text_only', 'current'], ['media_only', 'all'],
+] as const)('%s / %s 导出不带悬浮球外观，恢复保留本机各自的颜色和图片', async (mode, scope) => {
+    const appearance = JSON.stringify({ color: '#123456', image: 'data:image/webp;base64,QUJD' });
+    const second = createSpaceStorage(localStorage, 'u_backup');
+    localStorage.setItem(NAV_APPEARANCE_KEY, appearance);
+    localStorage.setItem(NAV_SLOTS_KEY, '["Chat"]');
+    expect(second.getItem(NAV_APPEARANCE_KEY)).toBeNull();
+    second.setItem(NAV_APPEARANCE_KEY, '{"color":"#abcdef"}');
+    expect(MIRRORED_KEYS).not.toContain(NAV_APPEARANCE_KEY);
+    expect(canMigrateLocalKey(NAV_APPEARANCE_KEY)).toBe(false);
+
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, scope)).arrayBuffer());
+    const manifest = await zip.file('user-spaces.json')!.async('string');
+    expect(manifest).not.toContain(NAV_APPEARANCE_KEY);
+    localStorage.setItem(NAV_APPEARANCE_KEY, '{"color":"#111111"}');
+    second.setItem(NAV_APPEARANCE_KEY, appearance);
+    localStorage.removeItem(NAV_SLOTS_KEY);
+    await importUserSpaces(zip);
+    expect(localStorage.getItem(NAV_APPEARANCE_KEY)).toBe('{"color":"#111111"}');
+    expect(second.getItem(NAV_APPEARANCE_KEY)).toBe(appearance);
+    expect(localStorage.getItem(NAV_SLOTS_KEY)).toBe(mode === 'media_only' ? null : '["Chat"]');
+});
+
+it('备份中夹带的悬浮球图片不会写入现有用户或迁入新用户', async () => {
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    manifest.spaces[0].local[NAV_APPEARANCE_KEY] = '{"image":"data:image/webp;base64,QUJD"}';
+    zip.file('user-spaces.json', JSON.stringify(manifest));
+    await importUserSpaces(zip);
+    expect(localStorage.getItem(NAV_APPEARANCE_KEY)).toBeNull();
+    const [imported] = await importUserSpaces(zip, false, { asNewUsers: true });
+    expect(readSpaceLocal(imported.id)[NAV_APPEARANCE_KEY]).toBeUndefined();
 });
 
 it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色', async () => {
