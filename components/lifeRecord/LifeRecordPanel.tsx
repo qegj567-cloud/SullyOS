@@ -18,7 +18,7 @@ import {
     DEFAULT_CYCLE_LENGTH,
     computePeriodStatus,
     isLifeRecordOn,
-    isMedPlanDueToday,
+    buildMedSchedule,
     lifeAddDays,
     medFreqLabel,
     weekStartOf,
@@ -577,19 +577,27 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     const [planInterval, setPlanInterval] = useState(1);
     const [planStart, setPlanStart] = useState(today);
     const [planEnd, setPlanEnd] = useState(today);
+    const [planCarryForward, setPlanCarryForward] = useState(false);
 
-    const dayMeds = useMemo(
-        () => dayRecords.filter(r => r.module === 'med'), [dayRecords],
+    const previousToday = useRef(today);
+    useEffect(() => {
+        const previous = previousToday.current;
+        previousToday.current = today;
+        if (recordDate === previous && (tab === 'med' || tab === 'overview')) setRecordDate(today);
+    }, [today, recordDate, tab]);
+
+    const { entries: medEntries, otherRecords: otherMeds } = useMemo(
+        () => buildMedSchedule(plans, records, recordDate, today), [plans, records, recordDate, today],
     );
-    const duePlans = useMemo(() => plans.filter(p => isMedPlanDueToday(p, recordDate)), [plans, recordDate]);
-    const longtermPlans = useMemo(() => plans.filter(p => (p.planKind || 'longterm') === 'longterm'), [plans]);
-    const coursePlans = useMemo(() => plans.filter(p => p.planKind === 'course'), [plans]);
+    const duePlans = medEntries.filter(entry => entry.due);
+    const planRows = useMemo(() => {
+        const nextDates = new Map(medEntries.map(({ plan, nextDate }) => [plan.id, nextDate]));
+        const longTerm = plans.filter(p => p.planKind !== 'course');
+        const courses = plans.filter(p => p.planKind === 'course');
+        return [...longTerm, ...courses].map(plan => ({ plan, next: nextDates.get(plan.id) }));
+    }, [plans, medEntries]);
 
-    const planTakenRecord = (p: MedPlan) =>
-        dayMeds.find(r => (r.payload.planId && r.payload.planId === p.id) || r.payload.name === p.name);
-
-    const handleTogglePlanTaken = async (p: MedPlan) => {
-        const taken = planTakenRecord(p);
+    const handleTogglePlanTaken = async (p: MedPlan, taken?: LifeRecord) => {
         if (taken) {
             await DB.deleteLifeRecord(taken.id);
             setRecords(current => current.filter(r => r.id !== taken.id));
@@ -600,10 +608,22 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         }
     };
 
+    const updateMedPlan = async (plan: MedPlan) => {
+        try {
+            await DB.saveMedPlan(plan);
+            dirty();
+            await readPlans();
+            return true;
+        } catch {
+            addToast('药盒计划未能更新，请重新打开核对', 'error');
+            return false;
+        }
+    };
+
     const handleAddPlan = async () => {
         if (!planName.trim()) { addToast('先填写药名或保健品名哦', 'error'); return; }
         if (planKind === 'course' && planEnd < planStart) { addToast('疗程结束日期需不早于起始日期', 'error'); return; }
-        await DB.saveMedPlan({
+        const saved = await updateMedPlan({
             id: newId('med'),
             name: planName.trim(),
             time: planTime,
@@ -612,13 +632,14 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             createdAt: Date.now(),
             planKind,
             intervalDays: planInterval,
-            startDate: planStart,
+            carryForward: planCarryForward,
+            startDate: planKind === 'course' ? planStart : today,
             ...(planKind === 'course' ? { endDate: planEnd } : {}),
         });
+        if (!saved) return;
         setPlanName('');
         setPlanDosage('');
-        await readPlans();
-        dirty();
+        setPlanCarryForward(false);
         addToast('已放入药盒，将按频率出现在待服清单', 'success');
     };
 
@@ -1055,7 +1076,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                     {futureDay && tab !== 'todo' ? (
                         <div className="space-y-3">
                             {tab === 'overview' && !hiddenModules.includes('todo') && renderCeremonialTodoCard(false)}
-                            {tab === 'med' && duePlans.map(plan => <div key={plan.id}>{plan.time} · {plan.name}</div>)}
+                            {tab === 'med' && duePlans.map(({ plan }) => <div key={plan.id}>{plan.time} · {plan.name}</div>)}
                             <button type="button" disabled className="w-full rounded-xl py-3 text-xs lf-btn-brass opacity-60">待记录 · 当天可填写</button>
                         </div>
                     ) : <>
@@ -1233,16 +1254,15 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         </button>
                                     </div>
                                     <div className="flex flex-wrap gap-1.5">
-                                        {duePlans.map(p => {
-                                            const taken = !!planTakenRecord(p);
+                                        {duePlans.map(({ plan: p, taken, carried }) => {
                                             return (
                                                 <button
                                                     key={p.id}
                                                     type="button"
-                                                    onClick={() => void handleTogglePlanTaken(p)}
+                                                    onClick={() => void handleTogglePlanTaken(p, taken)}
                                                     className={`px-3 py-1 text-xs ${taken ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                                 >
-                                                    {taken ? '✓ ' : '○ '}{p.time} {p.name}
+                                                    {taken ? '✓ ' : '○ '}{p.time} {p.name}{carried ? ' · 顺延待核对' : ''}
                                                 </button>
                                             );
                                         })}
@@ -1740,17 +1760,16 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     <p className="text-xs text-center py-3" style={{ color: 'var(--lf-muted)' }}>
                                         {plans.filter(p => p.enabled).length === 0
                                             ? '药盒还是空的，可在下方添加常服维生素或短期药方'
-                                            : `按频率，${recordDateLabel}轮空无需服药`}
+                                            : `${recordDateLabel}没有待打卡的计划`}
                                     </p>
                                 ) : (
                                     <div className="space-y-2">
-                                        {duePlans.map(p => {
-                                            const taken = !!planTakenRecord(p);
+                                        {duePlans.map(({ plan: p, taken, carried, nextDate }) => {
                                             return (
                                                 <button
                                                     key={p.id}
                                                     type="button"
-                                                    onClick={() => handleTogglePlanTaken(p)}
+                                                    onClick={() => handleTogglePlanTaken(p, taken)}
                                                     className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left"
                                                     style={{
                                                         background: taken ? 'var(--lf-chip-bg)' : 'var(--lf-card-alt)',
@@ -1766,18 +1785,20 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                         </span>
                                                         <span className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>
                                                             {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · 疗程至${fmtCN(p.endDate)}` : ' · 长期'}
+                                                            {taken && p.carryForward === true && nextDate && ` · 下次 ${fmtMD(nextDate)}`}
                                                         </span>
+                                                        {carried && <span className="block text-[11px]" style={{ color: 'var(--lf-crimson)' }}>未打卡，已顺延</span>}
                                                     </span>
-                                                    <WaxSealStamp text={taken ? '已服' : '待服'} active={taken} />
+                                                    <WaxSealStamp text={taken ? '已服' : carried ? '核对' : '待服'} active={!!taken} />
                                                 </button>
                                             );
                                         })}
                                     </div>
                                 )}
-                                {dayMeds.filter(r => !r.payload.planId).length > 0 && (
+                                {otherMeds.length > 0 && (
                                     <div className="pt-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
-                                        <div className="text-[10.5px] mb-1" style={{ color: 'var(--lf-muted)' }}>计划外服药</div>
-                                        {dayMeds.filter(r => !r.payload.planId).map(r => (
+                                        <div className="text-[10.5px] mb-1" style={{ color: 'var(--lf-muted)' }}>其他用药记录</div>
+                                        {otherMeds.map(r => (
                                             <div key={r.id} className="flex items-center justify-between text-xs py-1">
                                                 <span style={{ color: 'var(--lf-ink)' }}>
                                                     {r.payload.name}
@@ -1792,10 +1813,10 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
 
                             <OrnateFanCard className="space-y-2.5">
                                 <OrnateSectionTitle title="我的药盒计划" />
-                                {[...longtermPlans, ...coursePlans].map(p => (
+                                {planRows.map(({ plan: p, next }) => (
                                     <div
                                         key={p.id}
-                                        className="flex items-center gap-2 text-xs py-2 border-b border-dashed"
+                                        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs py-2 border-b border-dashed"
                                         style={{ opacity: p.enabled ? 1 : 0.45, borderColor: 'var(--lf-rule-soft)' }}
                                     >
                                         <span className="tabular-nums w-10 shrink-0 font-bold" style={{ color: 'var(--lf-crimson)' }}>{p.time}</span>
@@ -1807,7 +1828,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         </span>
                                         <button
                                             type="button"
-                                            onClick={async () => { await DB.saveMedPlan({ ...p, enabled: !p.enabled }); await readPlans(); dirty(); }}
+                                            onClick={() => void updateMedPlan({ ...p, enabled: !p.enabled })}
                                             className="text-[10.5px] px-2.5 py-0.5 lf-btn-brass shrink-0"
                                         >
                                             {p.enabled ? '启用' : '停用'}
@@ -1830,6 +1851,15 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         >
                                             ✕
                                         </button>
+                                        <label className="w-full flex items-center gap-1.5 text-[11px] py-1" style={{ color: 'var(--lf-muted)' }}>
+                                            <input type="checkbox" className="shrink-0 accent-[var(--lf-crimson)]"
+                                                aria-label={`${p.name} ${p.time} 未打卡顺延`}
+                                                checked={p.carryForward === true}
+                                                onChange={e => void updateMedPlan({ ...p, carryForward: e.target.checked })} />
+                                            未打卡顺延
+                                            {p.carryForward === true && next && next > recordDate &&
+                                                <span className="ml-auto tabular-nums">下次 {fmtMD(next)}</span>}
+                                        </label>
                                     </div>
                                 ))}
 
@@ -1873,6 +1903,14 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         </div>
                                     )}
 
+                                    <div className="text-[11px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+                                        <label className="flex items-center gap-1.5 text-xs font-semibold py-1" style={{ color: 'var(--lf-ink)' }}>
+                                            <input type="checkbox" checked={planCarryForward} onChange={e => setPlanCarryForward(e.target.checked)}
+                                                className="accent-[var(--lf-crimson)]" />
+                                            未打卡顺延
+                                        </label>
+                                        未打卡时只保留一项待核对，按实际打卡日重新计算间隔，疗程结束日不变。仅用于记录，是否补服请遵医嘱。
+                                    </div>
                                     <div className="flex justify-end">
                                         <button
                                             type="button"
