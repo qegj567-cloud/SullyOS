@@ -106,7 +106,7 @@ import ChatInputArea from '../components/chat/ChatInputArea';
 import AlbumPhotoPicker from '../components/chat/AlbumPhotoPicker';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
-import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { loadChatInputPreferences, saveGroupChatInputPreferences } from '../utils/chatInputPreferences';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
@@ -740,8 +740,7 @@ const GroupChat: React.FC = () => {
         };
         // 走 context 的 updateGroup：同步内存 groups + DB，避免退出后读回旧值
         await updateGroup(activeGroup.id, updates);
-        saveChatInputPreferences(settingsInputPreferences);
-        setInputPreferences(settingsInputPreferences);
+        setInputPreferences(saveGroupChatInputPreferences(settingsInputPreferences));
         setActiveGroup({ ...activeGroup, ...updates });
         setModalType('none');
         addToast('群信息已更新', 'success');
@@ -1778,6 +1777,10 @@ const GroupChat: React.FC = () => {
     // 群没有自己的背景字段，用全局聊天背景图（令牌在这里解析成地址）；hook 要在列表页早退之前调用。
     const resolvedChatBackground = useBlobRefUrl(osTheme.chatBackground);
     // 顶栏颜色的全部来源变了才换新令牌，ChatHeaderShell 借它重新实测状态栏字色
+    const groupFineTuneCss = useMemo(() => {
+        const ownWhitebox = (osTheme.chatAvatarLayoutManual || osTheme.chatTimestampLayoutManual) && stripWhiteboxSoundDirective(activeGroup?.chromeCustomCss).trim();
+        return buildChatFineTuneCss(ownWhitebox ? {...osTheme, chatAvatarLayoutManual:false, chatTimestampLayoutManual:false} : osTheme);
+    }, [osTheme, activeGroup?.chromeCustomCss]);
     const headerToneProbeKey = useMemo(() => ({}), [osTheme, activeGroup?.chromeCustomCss, groupBubbleCustomCss, resolvedChatBackground]);
 
     // 系统返回：会话页回群列表（同顶栏返回）；弹窗、群装扮或多选开着时先收起它们。群列表不拦，返回即关 App。
@@ -1900,7 +1903,6 @@ const GroupChat: React.FC = () => {
                     backgroundImage: 'radial-gradient(circle at 15% 20%, rgba(59,130,246,0.18), transparent 28%), radial-gradient(circle at 85% 15%, rgba(244,114,182,0.18), transparent 24%), radial-gradient(circle at 60% 75%, rgba(45,212,191,0.18), transparent 26%)',
                 }
                 : { backgroundImage: 'none' };
-    const groupFineTuneCss = buildChatFineTuneCss(osTheme);
     const dayStarts = computeTimeSegmentStarts(renderedMessages, true);
     const timeSegmentStarts = osTheme.chatTimestampPosition === 'top_center' ? computeTimeSegmentStarts(renderedMessages) : dayStarts;
     const finalGroupRootClass = acnh

@@ -33,6 +33,20 @@ it('renders local frames in chat CSS, releases replaced URLs, and discards late 
     expect(revoked).toEqual(created);
 });
 
+it('restores the original input selector and its image when the microphone moves to the menu', async () => {
+    const host=document.createElement('div'); document.body.appendChild(host); const root=createRoot(host);
+    const css='.sully-chat-input-wrap textarea + button{width:36px;background:url("blobref:emoji")}';
+    await act(async () => root.render(React.createElement(BlobRefStyle,{css,hasInlineVoice:true})));
+    const style=host.querySelector('style')!;
+    expect(style.sheet!.cssRules[0].cssText).toContain('.sully-chat-emoji-button');
+    expect(style.sheet!.cssRules[0].cssText).toContain('blob:test-0');
+    await act(async () => root.render(React.createElement(BlobRefStyle,{css,hasInlineVoice:false})));
+    expect(style.textContent).toBe(css);
+    expect(style.sheet!.cssRules[0].cssText).toContain('blob:test-1');
+    expect(revoked).toEqual(['blob:test-0']);
+    await act(async () => root.unmount());
+});
+
 it('renders preview CSS through object URLs and releases all resources when closed', async () => {
     const host=document.createElement('div'); document.body.appendChild(host); const root=createRoot(host);
     const data={format:'sullyos-chat-decoration',version:1,name:'头像框',parts:{css:source('preview')}};

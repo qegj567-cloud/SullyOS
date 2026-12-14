@@ -39,15 +39,13 @@ export interface ScheduleInjectionOptions {
     includeClock?: boolean;
 }
 
-/** 意识流独白按一天三档取：早 / 午 / 晚。 */
-export function getFlowNarrativeKey(hour: number): 'morning' | 'afternoon' | 'evening' {
+/** 角色当地时间。凌晨独立于当天的早晨和夜晚。 */
+export function getFlowNarrativeKey(hour: number): 'preDawn' | 'morning' | 'afternoon' | 'evening' {
+    if (hour < 5) return 'preDawn';
     if (hour < 12) return 'morning';
     if (hour < 18) return 'afternoon';
     return 'evening';
 }
-
-/** 几点之前算「还在前一夜里」。凌晨 0-5 点属于昨晚的尾巴，不是今天的早晨。 */
-const PRE_DAWN_END_HOUR = 5;
 
 /** 当前时刻落在哪一条日程上，以及紧接着的下一条。都可能为 null（表还没开始 / 表是空的）。 */
 export const resolveScheduleSlots = (
@@ -89,9 +87,7 @@ export const buildScheduleInjection = (
     /** 报钟点时写「活动（07:00）」，不报时只留活动本身。 */
     const withTime = (text: string, startTime: string) => (withClock ? `${text}（${startTime}）` : text);
 
-    // 凌晨还没轮到今天第一条日程时，人其实还在昨晚里没睡。主动消息经常在这个点触发，
-    // 按「今天刚要开始」写，半夜一点的角色就会顶着清晨的心境说话。
-    const isPreDawnCarryOver = !currentSlot && now.getHours() < PRE_DAWN_END_HOUR;
+    const period = getFlowNarrativeKey(now.getHours());
 
     // 1. 当前时段硬事实（每轮独立注入）
     let slotHeader = '';
@@ -107,26 +103,13 @@ export const buildScheduleInjection = (
         }
         slotHeader += '\n';
     } else if (nextSlot) {
-        slotHeader = isPreDawnCarryOver
+        slotHeader = period === 'preDawn'
             ? `夜深了，今天的安排还没开始，最早的一件是${withTime(nextSlot.activity, nextSlot.startTime)}\n`
             : `今天还没开始活动，稍后先${withTime(nextSlot.activity, nextSlot.startTime)}\n`;
     }
 
-    // 2. 意识流独白
-    let narrative = '';
-    if (evolvedNarrative) {
-        narrative = evolvedNarrative;
-    } else if (schedule.flowNarrative && Object.keys(schedule.flowNarrative).length > 0) {
-        // 前一夜的延续取「晚」档；其余照一天三档走。
-        const key = isPreDawnCarryOver ? 'evening' : getFlowNarrativeKey(now.getHours());
-        narrative = schedule.flowNarrative[key]
-            || schedule.flowNarrative['evening']
-            || schedule.flowNarrative['afternoon']
-            || schedule.flowNarrative['morning']
-            || '';
-    } else if (currentSlot?.innerThought) {
-        narrative = currentSlot.innerThought;
-    }
+    // 旧日程可能缺凌晨或其他时段的独白，只能用当前活动自己的想法补上。
+    const narrative = evolvedNarrative || schedule.flowNarrative?.[period] || currentSlot?.innerThought;
 
     // 3. 拼接：硬事实 → 意识流（可选）
     const preamble = `此刻你的心中盘旋着这些想法……\n`;
@@ -149,7 +132,7 @@ export const buildScheduleInjection = (
             if (slot.description) line += `：${slot.description}`;
             return line;
         });
-        out += `你今天的完整日程：\n${rows.join('\n')}\n`;
+        out += `你今天的完整日程：\n${rows.join('\n')}\n还没到的安排只能当作计划。\n`;
     }
     out += slotHeader;
     if (narrative) {
@@ -160,7 +143,7 @@ export const buildScheduleInjection = (
     // 最需要「我今晚不睡了」这个出口的时候。
     const changeTarget = nextSlot ?? currentSlot;
     if (options.includeChangeInstruction && withClock && changeTarget) {
-        out += '\n日程是你早上给自己排的计划，不是必须履行的命令。真实发生的事跟它对不上时'
+        out += '\n日程是你今天的计划，不是必须履行的命令。真实发生的事跟它对不上时'
             + '（比如这会儿表上写着睡觉、你却醒着在跟对方说话），把它改成你实际在做的事就好。\n'
             + '需要时在回复末尾单独输出：'
             + `[[ACTION:CHANGE_SCHEDULE | ${changeTarget.startTime} | 去超市]]`

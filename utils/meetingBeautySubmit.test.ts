@@ -13,6 +13,7 @@ vi.mock('../components/chat/AvatarFrameImageEditor',()=>({default:()=>null}));
 vi.mock('../components/chat/CssCodeEditor',()=>({default:()=>null}));
 import DecorationDraftEditor from '../components/chat/DecorationDraftEditor';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
+import MeetingAppearanceControl from '../components/date/MeetingAppearanceControl';
 import {OSPreviewProvider} from '../context/OSContext';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 async function waitForUi(ready:()=>boolean){
@@ -21,6 +22,19 @@ async function waitForUi(ready:()=>boolean){
 }
 
 describe('reading appearance cloud handoff',()=>{
+ it.each(['date','story'] as const)('%s opens the wardrobe in a scrollable dialog above the clipped app shell',async surface=>{
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  vi.stubGlobal('IntersectionObserver',class {observe(){}disconnect(){}});
+  const os={theme:{},characters:[],customThemes:[],customIcons:{},appearancePresets:[],registerBackHandler:()=>()=>{},closeApp:()=>{}} as any;
+  try{
+   await act(async()=>root.render(React.createElement(OSPreviewProvider,{value:os},React.createElement(MeetingAppearanceControl,{surface}))));
+   await act(async()=>host.querySelector('button')!.click());
+   const dialog=document.querySelector('[role="dialog"][aria-label="界面美化"]')!;
+   await act(async()=>dialog.querySelector<HTMLButtonElement>('[data-dress-guide="share"]')!.click());
+   expect(dialog.querySelector('.wardrobe-share-hub')).toBeTruthy();
+   expect(dialog.classList.contains('overflow-y-auto')).toBe(true);
+  }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+ });
  it('opens unified submission with the just-saved story selected and waits for confirmation before upload',async()=>{
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   const network=vi.spyOn(globalThis,'fetch').mockRejectedValue(Error('No network during handoff'));

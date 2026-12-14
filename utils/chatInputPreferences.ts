@@ -1,9 +1,10 @@
-/** 当前设备上的私聊与群聊共用的输入习惯。 */
+/** 当前用户空间的输入习惯。语音入口和链接转卡片仅用于私聊。 */
 export interface ChatInputPreferences {
     sendButtonGenerates: boolean;
     enterToSend: boolean;
     autoReply: boolean;
     emojiSuggestions: boolean;
+    voiceInMenuOnly: boolean;
     skipRerollConfirm?: boolean;
     linkCards?: boolean;
     xhsCards?: boolean;
@@ -18,6 +19,7 @@ export const DEFAULT_CHAT_INPUT_PREFERENCES: ChatInputPreferences = {
     enterToSend: true,
     autoReply: false,
     emojiSuggestions: false,
+    voiceInMenuOnly: false,
     linkCards: true,
     xhsCards: true,
     linkCardNoticeSeen: false,
@@ -33,6 +35,7 @@ export const normalizeChatInputPreferences = (value: unknown): ChatInputPreferen
         enterToSend: saved.enterToSend !== false,
         autoReply: saved.autoReply === true,
         emojiSuggestions: saved.emojiSuggestions === true,
+        voiceInMenuOnly: saved.voiceInMenuOnly === true,
         // Existing automatic link conversion stays enabled until explicitly disabled.
         linkCards: saved.linkCards !== false,
         xhsCards: saved.xhsCards !== false,
@@ -57,3 +60,16 @@ export const saveChatInputPreferences = (preferences: ChatInputPreferences): voi
         // 存储不可用的 WebView 中仍允许在当前会话使用。
     }
 };
+
+/** 群聊只能改共用的四项，私聊偏好以保存时的值为准。 */
+export function saveGroupChatInputPreferences(draft: ChatInputPreferences): ChatInputPreferences {
+    const next = {
+        ...loadChatInputPreferences(),
+        sendButtonGenerates: draft.sendButtonGenerates,
+        enterToSend: draft.enterToSend,
+        autoReply: draft.autoReply,
+        emojiSuggestions: draft.emojiSuggestions,
+    };
+    saveChatInputPreferences(next);
+    return next;
+}

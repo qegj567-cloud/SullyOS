@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RolePlacementLayer, type RolePlacementControl } from './RolePlacement';
 import { DEFAULT_PLACEMENT, unplacePoint } from '../../utils/callRolePlacement';
 import { ArrowClockwise, ArrowsOutCardinal, CaretDown, FileZip, FolderOpen, ImageSquare, Play, SlidersHorizontal, UploadSimple, WarningCircle } from '@phosphor-icons/react';
-import type { AvatarTouchRegion, CharacterProfile } from '../../types';
+import type { AvatarTouchRegion, CharacterProfile, Live2DTouchBinding, Live2DTouchElement } from '../../types';
+import type { Live2DTouchProbe } from '../../utils/live2dTouchGeometry';
 import { getAvatarModelBlob } from '../../utils/avatarModelStore';
 import {
   clampStageFraming,
@@ -78,6 +79,10 @@ interface VRMVideoCallStageProps {
   touchRegions?: AvatarTouchRegion[];
   touchRegionEditingZone?: AvatarTouchZone;
   onTouchRegionsChange?: (regions: AvatarTouchRegion[]) => void;
+  touchBindings?: Live2DTouchBinding[];
+  onTouchElementsChange?: (elements: Live2DTouchElement[]) => void;
+  showTouchOverlay?: boolean;
+  onTouchProbe?: (hit: Live2DTouchProbe | null) => void;
   maxFps?: number;
 }
 
@@ -133,6 +138,10 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
   touchRegions,
   touchRegionEditingZone,
   onTouchRegionsChange,
+  touchBindings,
+  onTouchElementsChange,
+  showTouchOverlay,
+  onTouchProbe,
   maxFps,
 }) => {
   // 动作/表情快捷按钮默认收起——一排药丸浮在模型上视觉太吵，想用再展开。
@@ -315,6 +324,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
     if (!gesture.pointers.size && canAdjustFraming) commitFraming();
     if (
       event.type === 'pointerup'
+      && onAvatarTouch
       && pointer
       && isAvatarTouchGesture(
         pointer.maxDistance,
@@ -525,6 +535,10 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               touchRegions={touchRegions}
               touchRegionEditingZone={touchRegionEditingZone}
               onTouchRegionsChange={onTouchRegionsChange}
+              touchBindings={touchBindings}
+              onTouchElementsChange={onTouchElementsChange}
+              showTouchOverlay={showTouchOverlay}
+              onTouchProbe={onTouchProbe}
               maxFps={maxFps}
               onReady={onModelReady}
               onLoadingChange={(loading, stage) => {

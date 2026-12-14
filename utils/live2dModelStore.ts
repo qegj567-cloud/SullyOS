@@ -9,6 +9,13 @@ export type Live2DAction = Live2DAvatarConfig['actions'][number];
 export type Live2DActionPermission = Live2DAction['permission'];
 export type Live2DActionParameterValue = NonNullable<Live2DAction['parameterValues']>[number];
 
+export function live2DActionParameterIds(action: Live2DAction, runtime?: Record<string, string[]>): string[] {
+  if (Array.isArray(action.authoredMotion?.Curves)) {
+    return action.authoredMotion.Curves.filter(curve => curve?.Target === 'Parameter' && typeof curve.Id === 'string').map(curve => curve.Id);
+  }
+  return action.parameterIds || runtime?.[action.id] || [];
+}
+
 export interface Live2DMissingFileDetail {
   /** Reference exactly as written in model3/vtube JSON. */
   reference: string;
@@ -657,7 +664,7 @@ const discoverActionParameters = async (
       .map(param => ({ ...param, blend: 'Overwrite' as const }));
     return { ids: [...new Set(values.map(param => param.id))], values };
   }
-  if (!action.file) return { ids: action.parameterIds || [], values: action.parameterValues || [] };
+  if (action.authoredMotion || !action.file) return { ids: live2DActionParameterIds(action), values: action.parameterValues || [] };
   try {
     const blob = entries.get(resolveModelReference(modelPath, action.file));
     // Motion/expression JSON should be tiny. Refuse unexpectedly large files so
@@ -1539,6 +1546,7 @@ export const loadLive2DModelSource = async (
   settings: Record<string, any>;
   textureUrls: string[];
   actionParameterIds: Record<string, string[]>;
+  missingPhysicsReference?: boolean;
   actionParameterValues: Record<string, Live2DActionParameterValue[]>;
   timings: Live2DLoadTimings;
   cleanup: () => void;
@@ -1548,9 +1556,7 @@ export const loadLive2DModelSource = async (
     const builtIn = await getBuiltinLive2DSettings(config, onProgress);
     const manifestStartedAt = nowMs();
     const { settings, textureUrls } = hydrateBuiltinSettings(builtIn.settings, builtIn.modelUrl);
-    const actionParameterIds = Object.fromEntries(config.actions
-      .filter(action => action.parameterIds?.length)
-      .map(action => [action.id, [...action.parameterIds!]]));
+    const actionParameterIds = Object.fromEntries(config.actions.map(action => [action.id, live2DActionParameterIds(action)]));
     const actionParameterValues = Object.fromEntries(config.actions
       .filter(action => action.parameterValues?.length)
       .map(action => [action.id, action.parameterValues!.map(parameter => ({ ...parameter }))]));
@@ -1582,7 +1588,16 @@ export const loadLive2DModelSource = async (
   const settings = JSON.parse(await settingsBlob.text()) as Model3Json & Record<string, any>;
   const refs = settings.FileReferences;
   if (!refs) throw new Error('model3.json 缺少 FileReferences。');
+  const declaredPhysics = refs.Physics;
   const prunedReferenceCount = pruneUnavailableLive2DReferences(settings, config.modelPath, entries.keys());
+  // Some VTS packages include the Cubism display names / ArtMesh tags alongside the
+  // manifest without listing them. Match only this model's basename in its directory.
+  for (const [key, extension] of [['DisplayInfo', '.cdi3.json'], ['UserData', '.userdata3.json']] as const) {
+    if (refs[key]) continue;
+    const sibling = config.modelPath.replace(/\.model3\.json$/i, extension);
+    const path = [...entries.keys()].find(entry => entry.toLowerCase() === sibling.toLowerCase());
+    if (path && path !== config.modelPath) refs[key] = modelRelativePath(config.modelPath, path);
+  }
   if (prunedReferenceCount > 0) {
     console.warn(`[live2d] 运行时已跳过 ${prunedReferenceCount} 个缺失的可选文件引用。`);
   }
@@ -1683,6 +1698,7 @@ export const loadLive2DModelSource = async (
     return {
       settings,
       textureUrls: [...textureUrlCache.values()],
+      missingPhysicsReference: Boolean(declaredPhysics && !refs.Physics),
       actionParameterIds,
       actionParameterValues,
       timings,
@@ -1789,11 +1805,11 @@ export const buildLive2DPerformanceMix = (
       motions.push(candidate);
       continue;
     }
-    const candidateIds = new Set(candidate.parameterIds || runtimeParameterIds[candidate.id] || []);
+    const candidateIds = new Set(live2DActionParameterIds(candidate, runtimeParameterIds));
     if (!candidateIds.size) continue;
     const disjoint = motions.every(active => {
-      if (active.group && candidate.group && active.group === candidate.group) return false;
-      const activeIds = active.parameterIds || runtimeParameterIds[active.id] || [];
+      if (!active.authoredMotion && !candidate.authoredMotion && active.group && candidate.group && active.group === candidate.group) return false;
+      const activeIds = live2DActionParameterIds(active, runtimeParameterIds);
       return activeIds.length > 0 && activeIds.every(id => !candidateIds.has(id));
     });
     if (disjoint) motions.push(candidate);

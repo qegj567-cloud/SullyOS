@@ -29,6 +29,13 @@ it('refuses overwriting imported originals, leaving the collection intact',async
  await expect(saveLibraryDecoration({...preset,name:'新版'},{kind:'self'},key)).rejects.toThrow('仅自制');
  expect(JSON.parse(assets.get(DECORATION_STORE)!)[0].name).toBe('测试');
 });
+it('allows updating legacy local presets in place without creating duplicates',async()=>{
+ const key=await saveLibraryDecoration(preset,{kind:'legacy'});
+ await saveLibraryDecoration({...preset,name:'补丁版白框'},{kind:'legacy'},key);
+ const list=await readLibraryDecorations();
+ expect(list).toHaveLength(1);
+ expect(list[0]).toMatchObject({_libraryId:key,name:'补丁版白框'});
+});
 it('preserves attribution and restrictions on a permitted remix',async()=>{
  const origin={kind:'imported' as const,allowRemix:true,allowRedistribute:false,credit:'作者'};
  const key=await saveLibraryDecoration(preset,origin);

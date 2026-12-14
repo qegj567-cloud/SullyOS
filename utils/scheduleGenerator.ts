@@ -12,7 +12,7 @@ import { getScheduleDateKey, getScheduleWallClock } from './scheduleTime';
 import { loadCharacterContextRange } from './chatContextRange';
 import { ChatPrompts } from './chatPrompts';
 import { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
-import { getFlowNarrativeKey, isScheduleFeatureOn } from './scheduleFeature';
+import { getFlowNarrativeKey, isScheduleFeatureOn, UNPLANNED_MIDNIGHT_SLOT } from './scheduleFeature';
 import {buildHomeSchedulePrompt, hasHomeSchedulePositions, parseHomePosition} from './homeSchedule';
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
@@ -92,7 +92,7 @@ ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的�
 
 ### 第一部分：日程表（用于UI卡片展示）
 
-生成 5-7 个时间段，从早到晚。每个时段：
+按角色当地时间，从早晨到晚上安排 5-7 个时间段，再单独加一条从当天 00:00 开始的凌晨安排，按时间先后排列。凌晨可以在睡觉、值夜班、创作或做别的事，依照角色作息和最近的聊天决定。已经确认的零点约定由系统填入。每个时段：
 - startTime: "HH:MM"
 - activity: 活动名（2-6字）
 - description: 一句话描述（可以带动作质感、物件、感官细节）
@@ -124,10 +124,11 @@ ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的�
 
 ### 第二部分：意识流独白（这是核心）
 
-为三个时间段各写一段角色的**内心独白**：
+为四个时间段各写一段角色的**内心独白**，每段从该时段刚开始的时刻写，较晚的日程只能作为后续打算：
+- **preDawn**：当地 00:00–04:59，与零点安排一致。可以承接聊天中确实发生的昨夜对话；今天稍后的安排仍在将来。
 - **morning**：如果「${user.name}」上午来找角色，角色脑子里在想什么
 - **afternoon**：如果「${user.name}」下午来找角色，角色脑子里在想什么（包含上午发生的事的余韵）
-- **evening**：如果「${user.name}」晚上来找角色，角色脑子里在想什么（一整天的积累）
+- **evening**：如果「${user.name}」晚上来找角色，角色脑子里在想什么（写到傍晚时的积累）
 
 #### 写作要求（极其重要）：
 
@@ -140,16 +141,20 @@ ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的�
 7. **允许消极情绪**——拖延、无聊、烦躁、不想动、社恐、害怕被打扰，这些都是真实的
 8. **不要用括号、标签、引号包裹**，直接写独白文本
 
+凌晨正在熟睡时，preDawn 可以只留一句朦胧的睡意或自然的梦中感受，也可以只是安稳熟睡。此时无需感知消息、醒来、做噩梦或凑足字数。凌晨醒着则按平常的写法。
+
 #### 示例（宅男画师角色，evening）：
-刚刚拖稿了，好烦啊……下午本来打算把那张人物线稿收掉的，结果刷了俩小时画集就过去了，唉我真的好想在床上一直躺着嘛。晚饭随便煮了包面，吃到一半想起昨天${user.name}说的那句话，有点想笑又有点烦……${user.name}好像找我了，希望不是又要催我画那张图……
+刚刚拖稿了，好烦啊……下午本来打算把那张人物线稿收掉的，结果刷了俩小时画集就过去了，唉我真的好想在床上一直躺着嘛。晚饭要不就煮包面吧，想起昨天${user.name}说的那句话，有点想笑又有点烦……${user.name}好像找我了，希望不是又要催我画那张图……
 
 请以JSON格式输出：
 {
   "slots": [
+    { "startTime": "00:00", "activity": "修线稿", "description": "开着台灯调整几处线条。", "emoji": "🎨" },
     { "startTime": "08:00", "activity": "活动名称", "description": "简短描述", "emoji": "🏃" },
     ...
   ],
   "flowNarrative": {
+    "preDawn": "灯下这条线怎么看都有点歪……要不换支笔，天亮再看看？",
     "morning": "上午的意识流独白...",
     "afternoon": "下午的意识流独白...",
     "evening": "晚上的意识流独白..."
@@ -184,7 +189,7 @@ ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的�
 
 ### 第一部分：思绪时间线（用于UI卡片展示）
 
-生成 5-7 个时间段，代表角色一天中不同时刻的内心状态。每个时段：
+按角色当地时间，从早晨到晚上安排 5-7 个思绪时段，再单独加一条从当天 00:00 开始的凌晨思绪，按时间先后排列。凌晨的内心状态沿用角色设定和真实对话。已经确认的零点约定由系统填入。每个时段：
 - startTime: "HH:MM"
 - activity: 状态名（2-6字，如"回想昨天的对话""发呆""整理想法""想找你聊天"）
 - description: 一句话描述此刻在想什么
@@ -195,7 +200,8 @@ ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的�
 
 ### 第二部分：意识流独白（这是核心）
 
-为三个时间段各写一段角色的**内心独白**：
+为四个时间段各写一段角色的**内心独白**，每段从该时段刚开始的时刻写，较晚的日程只能作为后续打算：
+- **preDawn**：当地 00:00–04:59，与零点的思绪相呼应。可以记得昨夜真实的对话，今天稍后的互动还未发生。
 - **morning**：如果「${user.name}」上午来找角色
 - **afternoon**：如果「${user.name}」下午来找角色
 - **evening**：如果「${user.name}」晚上来找角色
@@ -218,10 +224,12 @@ ${chatHistoryBlock ? `**重要：上面给了你最近和「${user.name}」的�
 请以JSON格式输出：
 {
   "slots": [
+    { "startTime": "00:00", "activity": "理清思绪", "description": "琢磨话该怎么说才贴切。", "emoji": "💭" },
     { "startTime": "08:00", "activity": "状态名", "description": "简短描述", "emoji": "💭" },
     ...
   ],
   "flowNarrative": {
+    "preDawn": "有个念头还没找到合适的词，先在心里放一会儿吧。",
     "morning": "上午的意识流独白...",
     "afternoon": "下午的意识流独白...",
     "evening": "晚上的意识流独白..."
@@ -335,28 +343,39 @@ export async function landDailyScheduleResponse(
         console.warn('[Schedule] 无法从模型输出解析出日程 JSON', { length: content.length });
         return null;
     }
-    const slots: ScheduleSlot[] = (parsed.slots || []).map((s: any) => {
+    if (!Array.isArray(parsed.slots)) return null;
+    const slots: ScheduleSlot[] = [];
+    for (const s of parsed.slots) {
+        if (typeof s?.activity !== 'string' || !s.activity.trim() || typeof s.startTime !== 'string') continue;
+        const clock = s.startTime.trim().match(/^([01]?\d|2[0-3])[:：]([0-5]?\d)$/);
+        if (!clock) continue;
+        const startTime = `${clock[1].padStart(2, '0')}:${clock[2].padStart(2, '0')}`;
+        if (opts.fixed?.some(f => f.startTime === startTime && f.activity === s.activity)) continue;
         const homePosition = parseHomePosition(s.homePosition, char);
-        return {
-        startTime: s.startTime || '00:00',
-        activity: s.activity || '',
-        description: s.description,
-        emoji: s.emoji,
-        location: homePosition?.kind === 'home' ? char.home3D?.rooms.find(room => room.id === homePosition.roomId)?.name : typeof s.location === 'string' ? s.location : homePosition?.kind === 'away' ? '外出' : undefined,
-        homePosition,
-        innerThought: s.innerThought,
-    };}).filter((s: ScheduleSlot) => s.activity && !opts.fixed?.some(f => f.startTime === s.startTime && f.activity === s.activity));
+        slots.push({
+            startTime,
+            activity: s.activity,
+            description: s.description,
+            emoji: s.emoji,
+            location: homePosition?.kind === 'home' ? char.home3D?.rooms.find(room => room.id === homePosition.roomId)?.name : typeof s.location === 'string' ? s.location : homePosition?.kind === 'away' ? '外出' : undefined,
+            homePosition,
+            innerThought: s.innerThought,
+        });
+    }
 
     if (slots.length === 0) return null;
 
     // Sort by time
     slots.sort((a, b) => a.startTime.localeCompare(b.startTime));
+    if (slots[0].startTime !== UNPLANNED_MIDNIGHT_SLOT.startTime) {
+        slots.unshift({ ...UNPLANNED_MIDNIGHT_SLOT });
+    }
 
     // Extract flowNarrative
     let flowNarrative: Record<string, string> | undefined;
     if (parsed.flowNarrative && typeof parsed.flowNarrative === 'object') {
         flowNarrative = {};
-        for (const key of ['morning', 'afternoon', 'evening']) {
+        for (const key of ['preDawn', 'morning', 'afternoon', 'evening']) {
             if (typeof parsed.flowNarrative[key] === 'string' && parsed.flowNarrative[key].trim()) {
                 flowNarrative[key] = parsed.flowNarrative[key].trim();
             }

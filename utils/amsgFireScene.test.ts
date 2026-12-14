@@ -157,9 +157,14 @@ describe('renderFireSceneBlock — 到点现挑时段', () => {
             ...scene,
             schedule: {
                 ...schedule,
-                flowNarrative: { morning: '早上的念头', afternoon: '下午的念头', evening: '晚上的念头' },
+                slots: [{ startTime: '00:00', activity: '值夜班' }, ...schedule.slots],
+                flowNarrative: { preDawn: '夜班的念头', morning: '早上的念头', afternoon: '下午的念头', evening: '晚上的念头' },
             },
         };
+        const inNewYork = renderFireSceneBlock(withFlow, shanghaiAt(14, 53), { tzId: 'America/New_York' });
+        expect(inNewYork).toContain('00:00 你正在值夜班');
+        expect(inNewYork).toContain('夜班的念头');
+        expect(inNewYork).not.toContain('晚上的念头');
         expect(renderFireSceneBlock(withFlow, shanghaiAt(9), { tzId: 'Asia/Shanghai' })).toContain('早上的念头');
         expect(renderFireSceneBlock(withFlow, shanghaiAt(21), { tzId: 'Asia/Shanghai' })).toContain('晚上的念头');
     });

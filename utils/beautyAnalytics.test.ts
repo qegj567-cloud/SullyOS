@@ -9,7 +9,9 @@ it('emits fixed enums and drops private or unknown values',()=>{
  for(const poison of ['secret-author','S-123456789ABC','https://secret.invalid','__proto__','constructor']){
   trackBeauty('apply',poison);trackBeauty(poison,'bubbles');
  }
- expect(trackEvent).toHaveBeenCalledTimes(2);
+ trackBeauty('import','catalog');
+ expect(trackEvent).toHaveBeenNthCalledWith(3,'导入装扮完成',{分类:'公开装扮库'});
+ expect(trackEvent).toHaveBeenCalledTimes(3);
 });
 it('counts inbox use without sending any information about its letters or author', () => {
   vi.mocked(trackEvent).mockClear();

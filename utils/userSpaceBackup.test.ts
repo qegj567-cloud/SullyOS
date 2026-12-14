@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
+import type { AuthoredLive2DMotion, Live2DTouchGroup } from '../types';
+import { editMotionTuning, readMotionTuning, writeMotionTuning } from './live2dMotionTuning';
+import sampleMotion from '../skills/live2d-motion-authoring/examples/gentle-nod.motion3.json';
 import { DB, openSpaceDB } from './db';
 import { saveUserSpaces, readSpaceLocal, createSpaceStorage, SPACE_DELETIONS_KEY, isUserSpaceDeleting } from './userSpaces';
 import { commitSpaceRows, readSpaceStore, inheritSpaceCharacters } from './userSpaceData';
@@ -57,6 +60,176 @@ it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色'
         expect(await readSpaceStore(db, 'characters')).toEqual([]);
         await importUserSpaces(reader);
         expect(await readSpaceStore(db, 'characters')).toContainEqual(expect.objectContaining(character));
+    } finally {
+        await reader.close();
+    }
+});
+
+const touchGroups: Live2DTouchGroup[] = [
+    { label: '刘海', elementIds: ['part:hair', 'drawable:ArtMesh10'], part: 'hair' },
+    { label: '配饰', elementIds: ['drawable:ArtMesh13'] },
+];
+const nodParameters = sampleMotion.Curves.map(({ Id }) => {
+    const range = Id === 'ParamAngleY' ? 30 : 1;
+    return { id: Id, min: -range, max: range, defaultValue: 0 };
+});
+const tunedNod = writeMotionTuning(editMotionTuning(readMotionTuning(sampleMotion as AuthoredLive2DMotion, nodParameters),
+    { type: 'key', id: 'ParamAngleY', index: 6, value: -4 }));
+const authoredAction = {
+    id: 'custom-motion-hair', kind: 'motion', name: '轻轻点头', source: 'custom', file: '', permission: 'manual', tags: [],
+    authoredMotion: tunedNod, parameterIds: tunedNod.Curves.map(curve => curve.Id),
+} as const;
+const touchModel = {
+    version: 1, format: 'live2d', assetId: 'touch-calibration-model', modelPath: 'test.model3.json',
+    fileName: 'test', byteLength: 4, fileCount: 1, importedAt: 1, actions: [authoredAction], lipSyncParameterIds: [],
+    touchBindings: [{ elementId: 'part:hair', zone: 'head', part: 'hair', source: 'ai' }],
+    touchGroups,
+    touchRegions: [{ id: 'face', zone: 'face', part: 'face', shape: 'ellipse', x: .5, y: .4, width: .2, height: .2 }],
+    activeWardrobeActionId: 'scarf',
+} as const;
+
+it('单个 Live2D 的独立模型 ZIP 恢复原模型文件与校准，可直接在新角色配置中读取', async () => {
+    const { readdir, readFile } = await import('node:fs/promises');
+    const { fileURLToPath } = await import('node:url');
+    const { join } = await import('node:path');
+    const { createHash } = await import('node:crypto');
+    const { saveLive2DModelFromZip } = await import('./live2dModelStore');
+    const { createAvatarModelBackup, restoreAvatarModelBackup } = await import('./avatarModelBackup');
+    // Use the shipped Cubism files as a user-imported ZIP. A built-in reference alone has no source Blob.
+    const root = fileURLToPath(new URL('../public/sully/live2d-2k/', import.meta.url));
+    const zip = new JSZip();
+    for (const file of await readdir(root)) {
+        if (/\.json$|\.moc3$/.test(file)) zip.file(file, await readFile(join(root, file)));
+    }
+    zip.file('Sully.2048/texture_00.png', await readFile(join(root, 'Sully.2048/texture_00.png')));
+    const original = await zip.generateAsync({ type: 'blob' });
+    const loaded = await saveLive2DModelFromZip(new File([original], 'model.zip'));
+    const calibrated = { ...loaded, actions: [...loaded.actions, authoredAction], touchBindings: [...touchModel.touchBindings], touchGroups, touchRegions: [...touchModel.touchRegions] };
+    const db = await openSpaceDB('default');
+    await commitSpaceRows(db, { characters: [{ id: 'source-model-owner', name: '模型角色', videoAvatar: calibrated }] });
+    const portable = await createAvatarModelBackup();
+    await commitSpaceRows(db, { characters: [{ id: 'destination-model-owner', name: '模型角色' }] }, true);
+    await DB.deleteBlobAsset(calibrated.assetId);
+    const changed = vi.fn();
+    const result = await restoreAvatarModelBackup(portable, undefined, changed);
+    expect(result).toMatchObject({ total: 1, restored: 1, skipped: 0 });
+    expect((await DB.getCharacter('destination-model-owner'))?.videoAvatar).toEqual(calibrated);
+    expect(changed).toHaveBeenCalledWith(expect.objectContaining({ id: 'destination-model-owner', videoAvatar: calibrated }), calibrated);
+    const restored = await DB.getBlobAsset(calibrated.assetId);
+    const checksum = async (blob: Blob) => createHash('sha256').update(new Uint8Array(await blob.arrayBuffer())).digest('hex');
+    expect(restored).toBeTruthy();
+    expect(await checksum(restored!)).toBe(await checksum(original));
+});
+
+it.each([
+    ['text_only', 'current'], ['full', 'current'], ['text_only', 'all'], ['full', 'all'],
+] as const)('%s / %s 备份实际恢复当前和衣柜模型的精细触摸校准', async (mode, scope) => {
+    const db = await openSpaceDB('default');
+    const secondDb = await openSpaceDB('u_backup');
+    const spare = { ...touchModel, assetId: 'touch-spare', touchBindings: [], touchGroups: [], touchRegions: [] };
+    const char = { id: 'touch-owner', name: '角色', videoAvatar: touchModel, videoAvatarWardrobe: [spare] };
+    for (const model of [touchModel, spare]) await DB.putBlobAsset(model.assetId, new Blob(['moc3']));
+    await commitSpaceRows(db, { characters: [char] });
+    const secondChar = { id: 'second-touch-owner', name: '另一位角色', videoAvatar: spare };
+    await commitSpaceRows(secondDb, { characters: [secondChar] });
+    const zip = await openBackupZip(await exportUserSpaces(mode, scope));
+    try {
+        await commitSpaceRows(db, { characters: [] }, true);
+        await commitSpaceRows(secondDb, { characters: [] }, true);
+        await DB.deleteBlobAsset(touchModel.assetId);
+        await importUserSpaces(zip);
+        expect(await DB.getCharacter(char.id)).toMatchObject(char);
+        const others = await readSpaceStore(secondDb, 'characters');
+        if (scope === 'all') expect(others).toEqual([expect.objectContaining(secondChar)]);
+        else expect(others).toEqual([]);
+        expect(await (await DB.getBlobAsset(touchModel.assetId))?.text()).toBe(mode === 'full' ? 'moc3' : undefined);
+    } finally { await zip.close(); }
+});
+
+it('迁入独立用户时分配新角色与模型素材 ID，保留 Cubism 模型自己的校准编号', async () => {
+    const db = await openSpaceDB('default');
+    const { touchGroups: expectedGroups, ...legacyModel } = touchModel;
+    const legacy = { ...legacyModel, assetId: 'old-live2d', touchRegions: [{ ...legacyModel.touchRegions[0], id: 'hair' }] };
+    await commitSpaceRows(db, { characters: [{ id: 'hair', name: '测试角色', videoAvatar: touchModel, videoAvatarWardrobe: [legacy] }] });
+    for (const config of [touchModel, legacy]) await DB.putBlobAsset(config.assetId, new Blob(['moc3']));
+    const reader = await openBackupZip(await exportUserSpaces('full', 'current'));
+    try {
+        const [space] = await importUserSpaces(reader, false, { asNewUsers: true });
+        const [copied] = await readSpaceStore(await openSpaceDB(space.id), 'characters');
+        expect(copied.id).not.toBe('hair');
+        expect(copied.videoAvatar.assetId).not.toBe(touchModel.assetId);
+        expect(copied.videoAvatarWardrobe[0].assetId).not.toBe(legacy.assetId);
+        expect(copied.videoAvatar.touchGroups).toEqual(expectedGroups);
+        expect(copied.videoAvatar.actions).toEqual(touchModel.actions);
+        expect(copied.videoAvatar.touchBindings).toEqual(touchModel.touchBindings);
+        expect(copied.videoAvatarWardrobe[0]).not.toHaveProperty('touchGroups');
+        expect(copied.videoAvatarWardrobe[0].touchBindings).toEqual(legacy.touchBindings);
+        expect(copied.videoAvatarWardrobe[0].touchRegions).toEqual(legacy.touchRegions);
+    } finally { await reader.close(); }
+});
+
+it.each([false, true])('媒体补回模型文件并保留本机校准（本机已清空分组：%s）', async clearGroups => {
+    const db = await openSpaceDB('default');
+    const spare = { ...touchModel, assetId: 'wardrobe-model', activeWardrobeActionId: 'ribbon' };
+    const char = { id: 'touch-owner', name: '角色', videoAvatar: touchModel, videoAvatarWardrobe: [spare] };
+    await commitSpaceRows(db, { characters: [char] });
+    for (const model of [touchModel, spare]) await DB.putBlobAsset(model.assetId, new Blob(['moc3']));
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    const path = manifest.spaces[0].stores.characters[0];
+    const [exported] = JSON.parse(await zip.file(path)!.async('string'));
+    for (const config of [exported.videoAvatar, ...exported.videoAvatarWardrobe]) {
+        expect(config.actions).toEqual([]);
+        expect(config).not.toHaveProperty('touchBindings');
+        expect(config).not.toHaveProperty('touchGroups');
+        expect(config).not.toHaveProperty('touchRegions');
+    }
+    // Older media ZIPs contain the full model configuration, including ellipses.
+    zip.file(path, JSON.stringify([{ ...exported, videoAvatar: touchModel, videoAvatarWardrobe: [spare] }]));
+    const newBindings = [{ elementId: 'part:hands', zone: 'hand', part: 'hand', source: 'manual' }];
+    const currentGroups = clearGroups ? [] : [{ label: '袖口', elementIds: ['part:hands'] }];
+    const edited = { ...authoredAction, name: '改过的动作', authoredMotion: { ...sampleMotion, Curves: sampleMotion.Curves.slice(0, 1),
+        Meta: { ...sampleMotion.Meta, CurveCount: 1, TotalSegmentCount: 12, TotalPointCount: 13 } }, parameterIds: ['ParamAngleY'] };
+    const current = { ...spare, actions: [edited], touchBindings: newBindings, touchGroups: currentGroups, touchRegions: [], activeWardrobeActionId: 'other' };
+    const shelved = { ...touchModel, actions: [], touchBindings: undefined, touchGroups: undefined, touchRegions: undefined };
+    await commitSpaceRows(db, { characters: [{ ...char, videoAvatar: current, videoAvatarWardrobe: [shelved] }] });
+    await DB.deleteBlobAsset(spare.assetId);
+    const reader = await openBackupZip(await zip.generateAsync({ type: 'blob' }));
+    try {
+        await importUserSpaces(reader);
+        const restored = await DB.getCharacter(char.id);
+        expect(restored?.videoAvatar).toMatchObject({ assetId: spare.assetId, touchBindings: newBindings, touchGroups: currentGroups, touchRegions: [], activeWardrobeActionId: 'ribbon' });
+        expect(restored?.videoAvatarWardrobe?.map(model => model.assetId)).toEqual([touchModel.assetId]);
+        expect(restored?.videoAvatar).toMatchObject({ actions: [edited] });
+        expect(restored?.videoAvatarWardrobe?.[0]).toMatchObject({ actions: [] });
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchBindings');
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchGroups');
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchRegions');
+        expect(await (await DB.getBlobAsset(spare.assetId))?.text()).toBe('moc3');
+    } finally { await reader.close(); }
+});
+
+it.each([
+    ['full', 'current'],
+    ['text_only', 'all'],
+] as const)('%s 备份恢复零点日程和凌晨独白', async (mode, scope) => {
+    const charId = 'night-reader';
+    const date = '2026-12-11';
+    const schedule = {
+        id: `${charId}_${date}`, charId, date, generatedAt: Date.parse('2026-12-11T00:01:00+08:00'),
+        slots: [
+            { startTime: '00:00', activity: '读完这一页再睡' },
+            { startTime: '08:00', activity: '到图书馆还书' },
+        ],
+        flowNarrative: { preDawn: '还醒着，手边的书刚翻开。', morning: '出门前带上那本书。' },
+    };
+    await DB.saveDailySchedule(schedule);
+    const reader = await openBackupZip(await exportUserSpaces(mode, scope));
+    try {
+        await DB.deleteDailySchedule(charId, date);
+        expect(await DB.getDailySchedule(charId, date)).toBeNull();
+        await importUserSpaces(reader);
+        expect(await DB.getDailySchedule(charId, date)).toEqual(schedule);
     } finally {
         await reader.close();
     }

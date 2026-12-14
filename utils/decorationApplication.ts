@@ -50,7 +50,8 @@ export async function prepareDecorationApplication(
         // CSS, sounds and background preservation are still computed separately for each character.
         const changes = await decorationPatches(validated, parts, 'character', character, theme, mode, false);
         const previous = availableBubbles.find(b => b.id === (character.bubbleStyle || theme.chatDefaultBubbleStyle));
-        const needsFrameCarrier=embedded.has('bubbles') && previous && (['user','ai'] as const).some(side=>!cssFrameSides.includes(side)&&previous[side].avatarDecoration);
+        const resetsBubble=changes.character.bubbleStyle==='default';
+        const needsFrameCarrier=resetsBubble && previous && (['user','ai'] as const).some(side=>!cssFrameSides.includes(side)&&previous[side].avatarDecoration);
         const incoming=parts.includes('bubbles') && validated.parts.bubbles || (needsFrameCarrier ? PRESET_THEMES.default : undefined);
         if (incoming) {
             let desired = structuredClone(incoming);
@@ -97,7 +98,7 @@ export async function prepareDecorationApplication(
                 selected.set(signature, installed);
             }
             changes.character.bubbleStyle = installed.id;
-        } else if (!parts.includes('bubbles') && !embedded.has('bubbles') && previous && cssFrameSides.some(side => Boolean(previous[side].avatarDecoration))) {
+        } else if (!parts.includes('bubbles') && !resetsBubble && previous && cssFrameSides.some(side => Boolean(previous[side].avatarDecoration))) {
             // Strip any legacy bubble-embedded frame on the side(s) now receiving a CSS avatar frame.
             const stripKey = `${previous.id}:${cssFrameSides.join(',')}`;
             let stripped = strippedBubbles.get(stripKey);

@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
 import { normalizePlacement } from './callRolePlacement';
+import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { resolveTtsProvider } from './ttsProvider';
 import { fishS3DirectionsActive, resolveFishModel } from './fishAudioTts';
 import { getSttProviderLabel, resolveSttProvider } from './speechToText';
@@ -11,6 +12,8 @@ import type { useOS } from '../context/OSContext';
 import type { CharacterProfile, OSTheme } from '../types';
 import { BUILTIN_WIDGET_KINDS, widgetKindDef } from './launcherWidgetKinds';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
+import { resolveDecorationLayout } from './chatDecoration';
+import { mergeChatFineTune } from './chatFineTuneCss';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
 import { clampManualContextLimit, resolveContextRangeMode } from './chatContextRange';
@@ -105,6 +108,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         : Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' ? '安卓安装包' : '网页版（含添加到主屏幕）';
     if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
+    const avatarLayout = char ? mergeChatFineTune(resolveDecorationLayout(os.theme, char), char.chatFineTune) : undefined;
     const input = loadChatInputPreferences();
     const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
@@ -155,7 +159,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             视频配置: videoApi && videoNeedsOwnEndpoint(videoApi.baseUrl) ? '需自配跨域地址，仅本机预览' : videoApi ? endpointFields(videoApi) : '未配置',
             视频计费入口: isCompanionArkPlan(videoApi?.baseUrl || '') ? '已购 Agent Plan' : '普通或自定义 API',
         },
-        私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions },
+        私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions,
+            私聊语音键位置: input.voiceInMenuOnly ? '仅在＋菜单最后一页' : '输入框和＋菜单最后一页' },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
             副API: { ...endpointFields(effectiveMemoryLight), 来源: isBlankApiSlot(memoryPalaceConfig.lightLLM) ? '回退主对话' : '独立配置' }, Embedding: endpointFields(memoryPalaceConfig.embedding),
@@ -194,6 +199,13 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             },
         } : '未能读取',
         指定角色设置: char ? {
+            聊天头像: avatarLayout?.chatAvatarLayoutManual ? {
+                规则: '已手动选择',
+                位置: avatarLayout.chatAvatarPlacement === 'above_group' ? '每轮气泡上方' : '气泡旁',
+                显示: avatarLayout.chatAvatarVisibility === 'hide_both' ? '全部隐藏'
+                    : avatarLayout.chatAvatarVisibility === 'hide_ai' ? '隐藏角色侧'
+                    : avatarLayout.chatAvatarVisibility === 'hide_user' ? '隐藏我的' : '全部显示',
+            } : { 规则: '按当前装扮显示' },
             生活记录总开关: char.lifeRecordEnabled === true,
             待办分项开关: char.lifeRecordTodoEnabled !== false,
             生活记录分项开关: {
@@ -210,6 +222,14 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
             通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
             角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
+            ...(char.videoAvatar?.format === 'live2d' ? {
+                当前Live2D自制动作数: countAuthoredLive2DMotions(char.videoAvatar),
+                当前Live2D触摸校准: {
+                    已归纳分组数: char.videoAvatar.touchGroups?.length ?? 0,
+                    已分配部件数: char.videoAvatar.touchBindings?.length ?? 0,
+                    手画区域数: char.videoAvatar.touchRegions?.length ?? 0,
+                },
+            } : {}),
             停用的挂载世界书数: char.mountedWorldbooks?.filter(book => book.disable || book.bookDisabled).length ?? 0,
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,

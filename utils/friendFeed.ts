@@ -173,7 +173,8 @@ export async function saveFriendFeedSettings(settings: FriendFeedSettings) {
     if(settings.npcPrompt!==undefined&&(typeof settings.npcPrompt!=='string'||settings.npcPrompt.length>3000))throw new Error('路人提示词最多 3000 字');
     const user=await DB.getUserProfile();
     await mutate(state => {
-        const next=resolveFriendFeedSettings(settings);
+        // 微博资料由同步更新。设置页打开期间可能已经换了账号或头像。
+        const next=resolveFriendFeedSettings({...settings, weiboProfile:state.settings?.weiboProfile});
         const reserved=new Set(['user','用户','我',user?.name||'',next.userNickname||'',
             ...(next.userAccounts||[]).map(a=>a.name),
             ...state.posts.flatMap(p=>[p,...p.comments]).filter(c=>c.authorId==='user').map(c=>c.authorName)].map(normalizeFriendIdentityName).filter(Boolean));

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import JSZip from 'jszip';
+import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
-import { loadChatInputPreferences, saveChatInputPreferences, CHAT_INPUT_PREFERENCES_KEY } from './chatInputPreferences';
+import { loadChatInputPreferences, saveChatInputPreferences, CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES } from './chatInputPreferences';
 
 beforeEach(() => localStorage.clear());
 describe('SAR / 私聊偏好备份兼容', () => {
@@ -27,11 +29,23 @@ describe('SAR / 私聊偏好备份兼容', () => {
         expect(localStorage.getItem('vr_fishing_simple_mode')).toBe('true');
     });
     it('聊天偏好保留明确布尔值，旧字段缺省按用户指定默认值，忽略未知内容', () => {
-        saveChatInputPreferences({ sendButtonGenerates: true, enterToSend: false, autoReply: true, emojiSuggestions: true, linkCards: true, xhsCards: true, linkCardNoticeSeen: false, xhsCardNoticeSeen: false });
-        expect(loadChatInputPreferences()).toEqual({ sendButtonGenerates: true, enterToSend: false, autoReply: true, emojiSuggestions: true, linkCards: true, xhsCards: true, linkCardNoticeSeen: false, xhsCardNoticeSeen: false });
+        const prefs = { ...DEFAULT_CHAT_INPUT_PREFERENCES, sendButtonGenerates: true, enterToSend: false, autoReply: true, emojiSuggestions: true, voiceInMenuOnly: true };
+        saveChatInputPreferences(prefs);
+        expect(loadChatInputPreferences()).toEqual(prefs);
         saveChatInputPreferences({ enterToSend: false, private: 'poison', autoReply: 'true' } as any);
-        expect(loadChatInputPreferences()).toEqual({ sendButtonGenerates: false, enterToSend: false, autoReply: false, emojiSuggestions: false, linkCards: true, xhsCards: true, linkCardNoticeSeen: false, xhsCardNoticeSeen: false });
+        expect(loadChatInputPreferences()).toEqual({ ...DEFAULT_CHAT_INPUT_PREFERENCES, enterToSend: false });
         expect(localStorage.getItem(CHAT_INPUT_PREFERENCES_KEY)).not.toContain('poison');
+    });
+    it('从备份 ZIP 还原只在加号菜单显示的私聊语音键', async () => {
+        saveChatInputPreferences({ ...DEFAULT_CHAT_INPUT_PREFERENCES, voiceInMenuOnly: true });
+        const source = new JSZip();
+        await writeV2Backup(source, { chatInputPreferences: loadChatInputPreferences() });
+        const archive = await JSZip.loadAsync(await source.generateAsync({ type: 'uint8array' }));
+        localStorage.clear();
+        const manifest = JSON.parse(await archive.file('manifest.json')!.async('string'));
+        const restored = await assembleV2Backup(archive, manifest);
+        saveChatInputPreferences(restored.chatInputPreferences);
+        expect(loadChatInputPreferences().voiceInMenuOnly).toBe(true);
     });
 });
 

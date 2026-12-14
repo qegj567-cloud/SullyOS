@@ -8,17 +8,18 @@
  * 以压过 Tailwind 工具类。
  *
  * 注入位置：Chat.tsx 在用户自定义白框 CSS（chatChromeCustomCss / 角色
- * chromeCustomCss）**之前**插入本样式——同为 !important 时后者胜，老用户
- * 手写的美化代码永远能覆盖这里的可视化设置，互不打架。
+ * chromeCustomCss）之前插入本样式。只有使用者明确点选的头像显隐和位置
+ * 进入独立的优先级层，其余样式继续由白框和部件定制。
  *
  * 全部字段缺省时返回空串（一个 <style> 都不注入，现状零变化）。
  */
 
-import type { ChatFineTuneFields, ChatFineTuneOverride } from '../types';
+import type { CharacterProfile, ChatAvatarChoice, ChatFineTuneFields, ChatFineTuneOverride, OSTheme } from '../types';
 
 /** 微调字段清单（合并 / 重置 / 快照都以这份为准，加字段只改这里一处）。 */
 export const CHAT_FINE_TUNE_KEYS = [
-    'chatAvatarVisibility', 'chatAvatarPlacement', 'chatAvatarAlign', 'chatAvatarOffsetY',
+    'chatAvatarVisibility', 'chatAvatarPlacement', 'chatAvatarLayoutManual', 'chatAvatarAlign', 'chatAvatarOffsetY',
+    'chatTimestampLayoutManual',
     'chatBubbleFontSize', 'chatBubbleLineHeight', 'chatBubbleIndent', 'chatSnapToEdge',
     // chatModuleAlign 不生成 CSS（HTML/心象卡片位置经 MessageItem 布局属性生效），
     // 但同属微调字段：合并/重置/角色覆盖/备份都跟这份清单走。
@@ -27,7 +28,7 @@ export const CHAT_FINE_TUNE_KEYS = [
 
 /**
  * 「全局打底，角色可覆盖」的合并规则：
- * - override 缺省或 enabled 不为 true → 原样返回全局值（角色完全跟随全局）；
+ * - override 缺省或 enabled 不为 true → 跟随全局。关闭角色布局时仍可单独保存个人头像偏好；
  * - enabled=true → 已定义（!== undefined）的字段逐个覆盖全局，未定义的字段跟随全局。
  *   注意显式 0 / 'both' / false 也算「已定义」——角色可以借此把某项压回默认，
  *   即使全局设了别的值（UI 的「回默认」按钮依赖这一点）。
@@ -39,7 +40,25 @@ export function mergeChatFineTune(global: ChatFineTuneFields, override?: ChatFin
         const value = override?.enabled === true && override[key] !== undefined ? override[key] : global[key];
         if (value !== undefined) (merged as Record<string, unknown>)[key] = value;
     }
+    if (override?.enabled === false && override.avatarWhileFollowing?.chatAvatarLayoutManual) {
+        const choice = override.avatarWhileFollowing;
+        merged.chatAvatarLayoutManual = true;
+        merged.chatAvatarVisibility = choice.chatAvatarVisibility ?? merged.chatAvatarVisibility;
+        merged.chatAvatarPlacement = choice.chatAvatarPlacement ?? merged.chatAvatarPlacement;
+        merged.chatSnapToEdge = choice.chatSnapToEdge ?? merged.chatSnapToEdge;
+    }
     return merged;
+}
+
+/** Keep the authored CSS, attribution and other layout choices intact, even with role tuning switched off. */
+export function personalAvatarPatch(char: CharacterProfile, choice: ChatAvatarChoice): Partial<CharacterProfile> {
+    const saved = char.chatFineTune;
+    return {
+        chatFineTune: saved?.enabled === false
+            ? {...saved, avatarWhileFollowing: choice}
+            : {...saved, enabled:true, ...choice},
+        chatIndependentParts: char.chatIndependentParts,
+    };
 }
 
 const AI_AVATAR = '.sully-chat-root .group.justify-start > [class~="absolute"][class~="z-0"]';
@@ -64,7 +83,62 @@ const DEFAULT_WRAP_MARGIN = 48;
 const hideRule = (sel: string) =>
     `${sel} { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }`;
 
-export function buildChatFineTuneCss(theme: ChatFineTuneFields): string {
+// A layered !important declaration takes precedence over the unlayered !important rules in imported CSS.
+// Target the slot, actual avatar (never the empty grouped placeholder), and image separately. Authors hide all three.
+function manualAvatarCss(theme: ChatFineTuneFields, hideAi: boolean, hideUser: boolean): string {
+    const above = theme.chatAvatarPlacement === 'above_group';
+    const size = 'var(--sully-chat-message-avatar-size, 36px)';
+    const show = 'display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important;';
+    const rules: string[] = [];
+    for (const side of ['ai', 'user'] as const) {
+        const row = `.sully-chat-root .sully-chat-message-${side}:not(.sully-chat-message-module)`;
+        const beside = `${row} > .sully-chat-message-avatar-slot`;
+        const turn = `${row} > .sully-chat-turn-avatar-slot`;
+        const hidden = side === 'ai' ? hideAi : hideUser;
+        const margin = above || (hidden && theme.chatSnapToEdge) ? 0 : theme.chatBubbleIndent || DEFAULT_WRAP_MARGIN;
+        const start = side === 'ai';
+        rules.push(`${row} > .sully-chat-message-content:not(.sully-html-wrap) { margin-left: ${start ? margin : 0}px !important; margin-right: ${start ? 0 : margin}px !important; }`);
+        const padding = above && !hidden ? `calc(${size} + var(--sully-chat-avatar-time-space, 0px) + 8px)` : '0';
+        rules.push(`${row}.sully-chat-message-group-first { padding-top: ${padding} !important; }`);
+        if (hidden) {
+            rules.push(hideRule(turn), hideRule(beside), `${row} { min-height: 0 !important; }`);
+            continue;
+        }
+        // Leave the location pin in its original slot when the avatar moves above the group.
+        rules.push(hideRule(above ? `${beside} > .sully-chat-message-avatar` : turn));
+        const slot = above ? turn : beside;
+        const wrap = `${slot} > .sully-chat-avatar-wrap`;
+        const offset = theme.chatAvatarOffsetY || 0;
+        const align = above ? 'top' : theme.chatAvatarAlign || 'bottom';
+        const top = above ? '0' : align === 'top' ? '-0.5rem' : align === 'center' ? '50%' : 'auto';
+        const transform = above ? 'none' : align === 'center' ? `translateY(calc(-50% + ${offset}px))` : `translateY(${offset}px)`;
+        rules.push(`${slot} { ${show} position: absolute !important; z-index: 1 !important; width: ${size} !important; height: auto !important; overflow: visible !important; left: ${start ? '.75rem' : 'auto'} !important; right: ${start ? 'auto' : '.75rem'} !important; top: ${top} !important; bottom: ${align === 'bottom' ? '0' : 'auto'} !important; transform: ${transform} !important; }`);
+        if (start) rules.push(`${slot}.left-14 { left: 3.5rem !important; }`);
+        rules.push(`${wrap}, ${wrap} > .sully-chat-message-avatar-img { ${show} width: ${size} !important; height: ${size} !important; }`);
+    }
+    return `@layer sully-manual-avatar {\n${rules.join('\n')}\n}`;
+}
+
+// Only override visibility/display on timestamp hooks when the user explicitly chose
+// to show timestamps over a whitebox. Never touch avatars, reply quotes, or timestamp colors.
+function manualTimestampCss(showTimestamp?: OSTheme['chatShowTimestamp']): string {
+    if (showTimestamp === 'never') return '';
+    const hover = showTimestamp === 'hover';
+    const vis = hover ? 'visibility: visible !important;' : 'visibility: visible !important; opacity: 1 !important;';
+    const rules = [
+        `.sully-chat-root .sully-chat-timestamp-slot { display: flex !important; visibility: visible !important; opacity: 1 !important; }`,
+        `.sully-chat-root .sully-chat-time-divider { display: flex !important; ${vis} }`,
+        `.sully-chat-root .sully-chat-timestamp-slot .sully-chat-timestamp, .sully-chat-root .sully-chat-time-divider .sully-chat-timestamp { display: inline-block !important; ${vis} }`,
+        `.sully-chat-root .sully-chat-message-module .sully-chat-timestamp { display: block !important; ${vis} }`,
+        `.sully-chat-root .sully-chat-avatar-timestamp { display: block !important; ${vis} }`,
+    ];
+    if (hover) {
+        rules.push(`.sully-chat-root .sully-chat-message:hover .sully-chat-timestamp, .sully-chat-root .sully-chat-message:focus-within .sully-chat-timestamp, .sully-chat-root .sully-chat-time-divider:hover, .sully-chat-root .sully-chat-time-divider:hover .sully-chat-timestamp { opacity: 1 !important; }`);
+    }
+    return `@layer sully-manual-timestamp {\n${rules.join('\n')}\n}`;
+}
+
+export function buildChatFineTuneCss(theme: ChatFineTuneFields & Pick<OSTheme, 'chatShowTimestamp'>): string {
     const rules: string[] = [];
     const vis = theme.chatAvatarVisibility || 'both';
     const hideAi = vis === 'hide_ai' || vis === 'hide_both';
@@ -112,15 +186,18 @@ export function buildChatFineTuneCss(theme: ChatFineTuneFields): string {
     }
 
     // ── 正文字号 / 行距（沿用社区版的四层选择器：容器/内层行/内联继承/引用行）──
+    // 明确选了非默认字号/行距时进独立层，让用户的阅读设置能压过白框字号且不伤头像/引用样式；选「默认(0)」时不出规则，沿用白框自身字号。
     const fs = theme.chatBubbleFontSize || 0;
     const lh = theme.chatBubbleLineHeight || 0;
     if (fs > 0 || lh > 0) {
         const decl = `${fs > 0 ? ` font-size: ${fs}px !important;` : ''}${lh > 0 ? ` line-height: ${lh} !important;` : ''}`;
         const inheritDecl = `${fs > 0 ? ' font-size: inherit !important;' : ''}${lh > 0 ? ' line-height: inherit !important;' : ''}`;
-        rules.push(`${AI_BODY}, ${USER_BODY} {${decl} }`);
-        rules.push(`${AI_BODY} div, ${USER_BODY} div {${decl} }`);
-        rules.push(`${AI_BODY} strong, ${AI_BODY} em, ${AI_BODY} span, ${USER_BODY} strong, ${USER_BODY} em, ${USER_BODY} span {${inheritDecl} }`);
-        rules.push(`${AI_BODY} [class*="text-[13px]"], ${USER_BODY} [class*="text-[13px]"] {${decl} }`);
+        rules.push(`@layer sully-fine-tune-text {\n${[
+            `${AI_BODY}, ${USER_BODY} {${decl} }`,
+            `${AI_BODY} div, ${USER_BODY} div {${decl} }`,
+            `${AI_BODY} strong, ${AI_BODY} em, ${AI_BODY} span, ${USER_BODY} strong, ${USER_BODY} em, ${USER_BODY} span {${inheritDecl} }`,
+            `${AI_BODY} [class*="text-[13px]"], ${USER_BODY} [class*="text-[13px]"] {${decl} }`,
+        ].join('\n')}\n}`);
     }
 
     // ── 每轮头像置于整组气泡上方 ──
@@ -132,5 +209,10 @@ export function buildChatFineTuneCss(theme: ChatFineTuneFields): string {
     }
 
     rules.push(...hideRules);
+    if (theme.chatAvatarLayoutManual === true) rules.push(manualAvatarCss(theme, hideAi, hideUser));
+    if (theme.chatTimestampLayoutManual === true) {
+        const tsCss = manualTimestampCss(theme.chatShowTimestamp);
+        if (tsCss) rules.push(tsCss);
+    }
     return rules.length ? `/* 聊天细节微调（外观 App 生成，用户自定义 CSS 可覆盖） */\n${rules.join('\n')}` : '';
 }

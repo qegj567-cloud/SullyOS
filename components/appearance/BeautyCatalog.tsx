@@ -71,6 +71,12 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
   const [entries,setEntries]=useState<BeautyCatalogEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
   const [category,setCategory]=useState<BeautyCategory>(initialCategory==='chat'?'all':initialCategory),[query,setQuery]=useState(''),[search,setSearch]=useState(false),[page,setPage]=useState(0);
   const [selected,setSelected]=useState<BeautyCatalogEntry>();
+  const [lastClaim,setLastClaim]=useState<{name:string}>();
+  useEffect(()=>{
+    if(!lastClaim)return;
+    const timer=window.setTimeout(()=>setLastClaim(undefined),3000);
+    return ()=>window.clearTimeout(timer);
+  },[lastClaim]);
   // Paging scrolls the whole page back to its top; aligning the list itself would tuck it under the sticky header.
   const pageTop=useRef<HTMLDivElement>(null);
   useEffect(()=>{pageTop.current?.querySelector('.wardrobe-categories [aria-pressed="true"]')?.scrollIntoView?.({block:'nearest',inline:'center'});},[category]);
@@ -92,6 +98,10 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
         {pages>1&&<nav className="wardrobe-pagination" aria-label="装扮库分页"><button disabled={current===0} onClick={()=>{setPage(current-1);pageTop.current?.scrollIntoView({block:'start'});}}>上一页</button><span>{current+1} / {pages}</span><button disabled={current+1===pages} onClick={()=>{setPage(current+1);pageTop.current?.scrollIntoView({block:'start'});}}>下一页</button></nav>}
       </>}
     </div>
-    {selected&&<CatalogDetail key={selected.revision} entry={selected} onClose={()=>setSelected(undefined)} onReceive={onReceive}/>}
+    <div className="catalog-claim-status" role="status">{lastClaim && `已收藏「${lastClaim.name}」`}</div>
+    {selected&&<CatalogDetail key={selected.revision} entry={selected} onClose={()=>setSelected(undefined)} onReceive={async(data,share)=>{
+      await onReceive(data,share);
+      setLastClaim({name:share.metadata.name});
+    }}/>}
   </div>;
 }
