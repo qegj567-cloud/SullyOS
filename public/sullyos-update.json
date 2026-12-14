@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30536,
-  "versionName": "3.5.36",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.36/SullyOS-Android-v3.5.36.apk",
-  "sha256": "9da315ff5d9eebcc002b8c7638eefe0098cc54cffd0588f2d05993fd3fc73064",
-  "sizeBytes": 115810964,
-  "publishedAt": "2026-12-10T13:34:26Z",
+  "versionCode": 30537,
+  "versionName": "3.5.37",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.37/SullyOS-Android-v3.5.37.apk",
+  "sha256": "7f90dfd33d34165ed78069bbb7107ee1d7f394415b2e58afd9786ae2d2ba2cc0",
+  "sizeBytes": 117995366,
+  "publishedAt": "2026-12-14T05:53:00Z",
   "releaseNotes": [
-    "聊天相册一次最多可选 10 张图，可以逐张选择原图。语音输入会先确认麦克风已经收到声音。",
-    "导出备份时可选择是否包含 API 密钥。修复备份恢复时旧角色情绪 API 配置覆盖新数据的问题。",
-    "鱼声支持 S3 Pro 和表演指引。见面陪伴可只显示头像，修复咖啡馆部分旧团子头像。",
-    "团子咖啡厅、自定义 App 和决策模型现已进入正式版。"
+    "正式版支持用自然语言制作 Live2D 动作，优化横屏取景与触摸校准。悬浮球可换颜色和图片，外观 CSS 编辑器支持搜索。",
+    "金丝雀新增随行桌宠，最多可选三位伙伴。修复部分造型无法保存的问题，支持导出透明立绘并通过系统分享。",
+    "金丝雀优化了语料工坊的提示词，修复长名字挤歪茶席的问题，并调整小屏料理台。群聊支持流式显示，可分别开启心象、译文和语音。",
+    "两个通道共用本机存档。使用桌宠后，请在金丝雀做整合备份和恢复。在正式版恢复旧的「仅媒体」备份可能覆盖新造型。"
   ]
 }
