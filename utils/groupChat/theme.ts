@@ -23,18 +23,4 @@ export function resolveChatTheme(
     };
 }
 
-/**
- * 气泡工坊的 CSS 选择器在私聊里直接作用于整页；群聊允许每个成员使用不同主题，
- * 因此要给每套主题加上消息级作用域，避免 A 的 `.sully-bubble-ai` 串到 B。
- *
- * 编辑器只允许规则以 `.sully-bubble-user` / `.sully-bubble-ai` / `.sully-voice-bar`
- * 开头；这里同时兼容逗号列表和 @media / @supports 内的规则。
- */
-export function scopeBubbleThemeCss(css: string | undefined, scopeSelector: string): string {
-    if (!css?.trim() || !scopeSelector.trim()) return '';
-    return css.replace(
-        /(^|[,{])(\s*)(\.sully-(?:bubble-(?:user|ai)|voice-bar)\b)/gmu,
-        (_whole, boundary: string, whitespace: string, selector: string) =>
-            `${boundary}${whitespace}${scopeSelector} ${selector}`,
-    );
-}
+export { scopeBubbleThemeCss } from '../bubbleCss';

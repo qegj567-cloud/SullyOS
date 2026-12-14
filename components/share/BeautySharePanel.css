@@ -1,4 +1,4 @@
-.beauty-share-panel{color:#334155;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:16px;margin:12px 0;font-size:13px;line-height:1.7;overflow-wrap:anywhere;text-align:left}
+.beauty-share-panel{min-width:0;color:#334155;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:16px;margin:12px 0;font-size:13px;line-height:1.7;overflow-wrap:anywhere;text-align:left}
 .beauty-share-panel .beauty-share-heading{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;font-weight:600;background:transparent;border:0;padding:0}
 .beauty-share-heading span{font-size:11px;font-weight:400;color:#64748b}
 .beauty-share-panel nav,.beauty-share-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}

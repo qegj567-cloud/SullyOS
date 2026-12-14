@@ -126,6 +126,56 @@ it('切换票券不请求也不计开场，连续确认只生成一次', async (
     expect(JSON.stringify(JSON.parse(mocks.fetch.mock.calls[0][1].body).messages)).toContain('由你主动以合理的方式');
 });
 
+it('感知中停止回到票券，迟到的开场不会盖掉新选择或被记为失败', async () => {
+    const { trackEvent } = await import('./analytics');
+    let finish!: (response: unknown) => void;
+    mocks.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await act(async () => root.render(React.createElement(DateApp)));
+    await clickText('测试角色');
+    await clickText('确认进入');
+    const init = mocks.fetch.mock.calls[0][1];
+    expect(init.__sullyHandlesFailure()).toBe(false);
+    await clickText('停止生成');
+    expect(init.signal.aborted).toBe(true);
+    expect(init.__sullyHandlesFailure()).toBe(true);
+    await clickText('直接见面');
+    await clickText('确认进入');
+    await act(async () => finish({ ok: true }));
+    expect(mocks.session.peekStatus).toBe('');
+    expect(mocks.rows).toEqual([]);
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === '见面生成结果')).toEqual([
+        ['见面生成结果', { 阶段: '开场', 结果: '停止' }],
+    ]);
+});
+
+it('明确离开时停止未返回的生成，保留已发消息，下一场不受阻塞', async () => {
+    const { trackEvent } = await import('./analytics');
+    let finish!: (response: unknown) => void;
+    mocks.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await act(async () => root.render(React.createElement(DateApp)));
+    await clickText('测试角色');
+    await clickText('直接见面');
+    await clickText('确认进入');
+    let pending!: Promise<unknown>;
+    await act(async () => { pending = mocks.session.onSendMessage('先别回答。'); });
+    const init = mocks.fetch.mock.calls[0][1];
+    await clickText('退出见面');
+    expect(init.signal.aborted).toBe(true);
+    const { MeetingStoppedError } = await import('./meetingGeneration');
+    await expect(pending).rejects.toBeInstanceOf(MeetingStoppedError);
+    await clickText('测试角色');
+    await clickText('直接见面');
+    await clickText('确认进入');
+    await act(async () => { await mocks.session.onSendMessage('再问一次。'); });
+    await act(async () => finish({ ok: true }));
+    expect(mocks.rows.map(row => row.content)).toEqual(['先别回答。', '再问一次。', '测试开场正文']);
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === '见面生成结果')).toEqual([
+        ['见面生成结果', { 阶段: '回复', 结果: '退出' }],
+        ['见面生成结果', { 阶段: '回复', 结果: '成功' }],
+    ]);
+});
+
 it('首次到达三个选项才展示说明，确认后重新打开也不再提示', async () => {
     localStorage.removeItem('sully-date-entry-guide-v1');
     await act(async () => root.render(React.createElement(DateApp)));

@@ -1,5 +1,6 @@
 import { atRule, parse, rule as makeRule, type AtRule, type Container, type Declaration, type Root, type Rule } from 'postcss';
 import { cssSelectorSubject, splitCssSelectors } from './cssRuleSelectors';
+import { isBubbleWrapper } from './bubbleCss';
 import { targetAvatarFrameCss } from './avatarFrameTarget';
 import { parseCssColor } from './statusBarToneProbe';
 
@@ -33,6 +34,8 @@ const positiveSelector = (selector: string) => selector.replace(/:(?:where|is)\(
 const messageContainer = /^sully-chat-message(?:-(?:ai|user|content|group-first|group-last|module))?$/;
 
 function surfaceOf(selector: string): Surface | undefined {
+    // The two wrappers target a bubble by its child, not by their own class.
+    if (isBubbleWrapper(selector.trim())) return 'bubbles';
     // Ignore hooks that only constrain an ancestor or exclude another surface.
     const positive = positiveSelector(selector);
     const classes = [...positive.matchAll(/\.([\w-]+)/g)];

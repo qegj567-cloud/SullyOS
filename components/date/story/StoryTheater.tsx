@@ -82,7 +82,8 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     const persistEntryInSession = useCallback(async (next: StoryTheaterEntry) => {
         const normalized = normalizeStoryTheater(next);
         const saved = await saveStoryTheaterPreservingArchives(normalized);
-        setActiveEntry(saved);
+        // 归档可能在用户已经返回列表或进入另一场剧情后才结束。
+        setActiveEntry(current => current?.id === saved.id ? saved : current);
         setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
     }, []);
 
