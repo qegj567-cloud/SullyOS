@@ -52,6 +52,7 @@ import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
+import { NAV_APPEARANCE_KEY, NAV_ENABLED_KEY } from './floatingSettings';
 import { DB } from './db';
 
 /**
@@ -876,6 +877,26 @@ describe('快照事件的属性宽度', () => {
             installedApps.snapshot = { apps: [], loaded: false };
         }
     });
+});
+
+it('悬浮球启用时才统计样式，颜色、图片和损坏的配置不进快照', () => {
+    const color = '#c0ffee', image = 'data:image/webp;base64,AAAA';
+    const usage = () => {
+        const flags = collectFeatureFlags(poisonedSources());
+        expectNoLeak(flags);
+        expect(JSON.stringify(flags)).not.toMatch(/#c0ffee|data:image/);
+        return flags.悬浮球设置入口;
+    };
+    localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color, image, name: POISON.key }));
+    expect(usage()).toBe('悬浮球关闭');
+    localStorage.setItem(NAV_ENABLED_KEY, '1');
+    expect(usage()).toBe('未配置设置槽位·改色加图');
+    localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color, image: POISON.url }));
+    expect(usage()).toBe('未配置设置槽位·改色');
+    localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color: POISON.css, image }));
+    expect(usage()).toBe('未配置设置槽位·图片');
+    localStorage.setItem(NAV_APPEARANCE_KEY, POISON.token);
+    expect(usage()).toBe('未配置设置槽位');
 });
 
 it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义名称', () => {

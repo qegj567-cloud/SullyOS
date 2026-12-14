@@ -3,6 +3,7 @@ import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
+import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { readSARClubState, sarRoomView } from './vrWorld/sarClub';
 import { ANNIVERSARY_SEEN_KEY } from './anniversaryGifts';
 import { readFishingMarketState } from './vrWorld/fishingMarket';
@@ -602,6 +603,14 @@ export function decisionModelUses(config: DecisionApiConfig | undefined): string
 }
 
 
+/** 槽位和样式共用一格。默认沿用旧值，悬浮球关闭时不读取本机图片。 */
+function navigationBallUsage() {
+    const slots = readFloatingSettingsUsage();
+    if (slots === '悬浮球关闭' || slots === '读取失败') return slots;
+    const appearance = readBallAppearanceUsage();
+    return appearance === '默认' ? slots : `${slots}·${appearance}`;
+}
+
 export function collectFeatureFlags(src: FeatureSources): Record<string, string> {
     const rt = src.realtimeConfig;
     const mcpServers = loadMcpServers();
@@ -618,7 +627,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
     ].filter(value => value === true).length;
 
     return {
-        悬浮球设置入口: readFloatingSettingsUsage(),
+        悬浮球设置入口: navigationBallUsage(),
         原图提醒关闭: isLocalFlagOn('chat_original_photo_notice_dismissed', '1') ? '是' : '否',
         // 只有 iOS 安装包有这个开关，其他平台不报。默认开，只有明确关掉才记关；提醒弹出本身不埋点。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: onOff(isUsageReminderEnabled()) } : {}),
