@@ -2,6 +2,7 @@ import { saveCompanionCustomAction, type CompanionCustomAction } from './compani
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
+import {restorePetMedia} from './desktopPet/media';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { openBackupReadSnapshot } from './backupReadSnapshot';
@@ -12,10 +13,11 @@ import { writeBackupPage } from './backupPageWriter';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
 import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { patchEmojiOriginal } from './emojiBackup';
+import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCard';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
 import { getLocalDateKey, isRecordableLifeDate } from './localDate';
-import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
 import { forgetDatabase, noteDatabaseCreated, noteDatabaseOpened, reportDatabaseFailure } from './databaseHealth';
@@ -258,7 +260,7 @@ const withoutRuntimeRecall = <T extends CharacterProfile | undefined>(character:
 };
 
 /** 和新消息同事务失效镜像，防止后台把刚清掉的旧水位重新恢复。 */
-function clearStaleMemoryMirror(transaction: IDBTransaction, charId: string, newId: number): void {
+export function clearStaleMemoryMirror(transaction: IDBTransaction, charId: string, newId: number): void {
     const assets = transaction.objectStore(STORE_ASSETS);
     const key = `mp_hwm_v1_${charId}`;
     const request = assets.get(key);
@@ -1902,11 +1904,23 @@ export const DB = {
               resolve([]);
               return;
           }
-          const transaction = db.transaction(STORE_EMOJI_CATEGORIES, 'readonly');
+          const transaction = db.transaction([STORE_EMOJI_CATEGORIES, STORE_CHARACTERS], 'readonly');
           const store = transaction.objectStore(STORE_EMOJI_CATEGORIES);
           const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+              // Show the current default even for already-received packs. Keep
+              // this read-only, so a concurrent manual rename cannot be lost.
+              request.result.forEach((group: EmojiCategory, i) => {
+                  const id = legacyStickerGroupOwner(group);
+                  if (!id) return;
+                  const owner = transaction.objectStore(STORE_CHARACTERS).get(id);
+                  owner.onsuccess = () => {
+                      if (owner.result) request.result[i] = stickerGroupFor(owner.result, group);
+                  };
+              });
+          };
+          transaction.oncomplete = () => resolve(request.result);
+          transaction.onabort = () => reject(transaction.error);
       });
   },
 
@@ -4658,7 +4672,7 @@ export const DB = {
       const dollhouseRecord = bankData.find((d: any) => d.id === 'dollhouse_state');
 
       return {
-          characters, characterGroups, messages, customThemes: themes, savedEmojis: emojis, emojiCategories, assets, galleryImages, userProfile, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, savedJournalStickers: journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels,
+          characters, characterGroups, messages, customThemes: themes, savedEmojis: emojis, emojiCategories, assets: assets.map(withoutPetObservation), galleryImages, userProfile, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, savedJournalStickers: journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels,
           bankState: mainState ? { ...mainState, id: undefined } : undefined,
           bankDollhouse: dollhouseRecord?.data || undefined,
           bankTransactions: bankTx,
@@ -5037,6 +5051,7 @@ export const DB = {
       const applyMediaToChar = (c: CharacterProfile, media: NonNullable<FullBackupData['mediaAssets']>[number]): CharacterProfile => {
           return {
               ...c,
+              ...(c.chibiStudio?.vectorPet && {chibiStudio:{...c.chibiStudio,vectorPet:restorePetMedia(c.chibiStudio.vectorPet,media.vectorPet)}}),
               avatar: media.avatar || c.avatar,
               companionAvatar: media.companionAvatar || c.companionAvatar,
               companionTouchSettings: media.companionTouchSettings || c.companionTouchSettings,
@@ -5161,8 +5176,22 @@ export const DB = {
                       if (current.result) store.put({ id: HELP_HISTORY_KEY, data: restoreHelpMedia(current.result.data, history.data) });
                   };
               });
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id)), '系统资源', true);
-          } else await clearAndAdd(STORE_ASSETS, data.assets || [], '系统资源', true);
+              const images = (data.assets || []).filter(a => closetPictureOwner(a.id));
+              // The ZIP contains assets/* paths. Expand only one small batch, before
+              // opening its transaction, without retaining decoded pictures in data.assets.
+              for (let i = 0; i < images.length; i += 50) {
+                  const batch = images.slice(i, i + 50).map(row => ({ ...row }));
+                  await beforeWrite(batch, '系统资源', true);
+                  await withStore(STORE_ASSETS, store => {
+                      for (const image of batch) {
+                          if (typeof image.data !== 'string' || image.data.startsWith('assets/')) continue;
+                          const parent = store.get(closetPictureOwner(image.id)!);
+                          parent.onsuccess = () => { if (parent.result) store.put(image); };
+                      }
+                  });
+              }
+              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id) && !closetPictureOwner(a.id)), '系统资源', true);
+          } else await clearAndAdd(STORE_ASSETS, (data.assets || []).map(withoutPetObservation), '系统资源', true);
           data.assets = undefined as any;
       }, data.assets?.length || 0);
       await runSection('客服咨询记录', data.helpDeskHistory !== undefined && !mediaOnly, async () => {
@@ -5181,7 +5210,7 @@ export const DB = {
               const keys = store.getAllKeys();
               keys.onsuccess = () => {
                   for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isActivityTextAsset(key)) store.delete(key);
-                  for (const item of records) store.put(item);
+                  for (const item of records) store.put(withoutPetObservation(item));
               };
           });
           data.activityTextAssets = undefined;

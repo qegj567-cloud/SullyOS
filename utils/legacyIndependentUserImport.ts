@@ -1,5 +1,6 @@
 import { openBackupArchiveWriter, type BackupArchiveFile } from './backupArchiveWriter';
 import { openBackupZip, type BackupZipReader } from './backupZipReader';
+import { withoutPetObservation } from './activityBackup';
 import { HELP_HISTORY_KEY, helpTextHistory } from './sullyHelpBackup';
 import type { FullBackupData } from '../types';
 import { blobToDataUrl } from './blobRef';
@@ -146,7 +147,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     for (const [id, image] of Object.entries(data.customIcons || {})) saveAsset(`icon_${id}`, image);
     for (const preset of data.appearancePresets || []) saveAsset(`appearance_preset_${preset.id}`, preset, true);
     for (const [charId, hwm] of Object.entries(data.memoryPalaceHighWaterMarks || {})) saveAsset(`mp_hwm_v1_${charId}`, { version: 1, charId, msgId: hwm, updatedAt: Date.now() });
-    tables.assets = [...assets.values()];
+    tables.assets = [...assets.values()].map(withoutPetObservation);
 
     const local: Record<string, string> = Object.create(null);
     const put = (key: string, value: unknown, json = false) => {

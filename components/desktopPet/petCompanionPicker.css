@@ -1,0 +1,35 @@
+.pet-home[data-tide] .pet-header button.companion-switch {
+    width:auto;max-width:100%;display:flex;gap:7px;justify-content:flex-start;
+    background:none;border:0;font:700 17px/1.4 var(--tide-serif);letter-spacing:.035em;color:var(--tide-ink);
+}
+.diary-waiting .diary-see-all {display:block;margin:4px auto;min-height:44px;background:transparent;color:var(--tide-accent);font-weight:600}
+.companion-face {
+    display:grid;place-items:center;flex:none;overflow:hidden;border-radius:50%;
+    width:32px;height:32px;background:var(--tide-soft);color:var(--tide-accent);
+    font:600 15px/1 var(--tide-serif);
+}
+.companion-face img {width:100%;height:100%;object-fit:cover;min-height:0}
+.companion-face img.vector {transform:scale(1.53);transform-origin:50% 14%}
+.companion-switch>svg,.companion-book h3 svg {color:var(--tide-accent);flex:none}
+.companion-title {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.companion-switch small,.companion-list em {font:500 12px/1.5 sans-serif;color:var(--tide-accent);flex:none}
+.pet-home[data-tide] .pet-tide-sheet.companion-book {max-height:min(82%,calc(100% - var(--tide-top) - 16px));white-space:normal;letter-spacing:0}
+.companion-book .pet-tide-sheet-head {position:sticky;top:0;background:var(--tide-paper);z-index:1;min-height:52px}
+.companion-book .pet-tide-sheet-head button {color:var(--tide-ink);background:none;border:none}
+.companion-book h3 {margin:12px 0 6px;gap:6px;font:700 16px/26px var(--tide-serif);display:flex;align-items:center}
+.companion-book h3 svg {font-size:12px}
+.companion-book small {margin-left:auto;color:var(--tide-muted);font:400 12px/1.4 sans-serif;flex:none}
+.companion-list {display:grid;gap:3px}
+.pet-home[data-tide] .pet-header .companion-list button {
+    display:flex;align-items:center;justify-content:flex-start;gap:10px;
+    padding:6px 12px 6px 8px;width:100%;height:auto;min-height:54px;
+    background:transparent;color:var(--tide-ink);font:600 15px/1.4 var(--tide-serif);
+    border:none;border-radius:13px;text-align:left;
+}
+.pet-home[data-tide] .pet-header .companion-list button[aria-current="true"] {background:var(--tide-soft)}
+.companion-list .companion-face {width:40px;height:40px;background:var(--tide-sky)}
+.companion-list button>svg,.companion-list i {color:var(--tide-accent);width:16px;flex:none}
+@container (max-width:360px){
+    .pet-home[data-tide] .pet-header button.companion-switch {gap:4px;font-size:15px}
+    .pet-home[data-tide] .pet-header .companion-list button {gap:6px;font-size:14px}
+}

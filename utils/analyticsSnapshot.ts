@@ -778,5 +778,6 @@ export async function collectFeatureFlagsAsync(
         // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
         packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
     ]);
-    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
+    const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
+    return { ...collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };
 }

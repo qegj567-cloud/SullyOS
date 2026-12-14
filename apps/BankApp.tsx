@@ -509,6 +509,7 @@ export default function BankApp() {
             className="bank-cafe"
             data-theme={studio?.posterTheme || DEFAULT_POSTER_THEME}
             data-tab={activeTab}
+            data-pet-scene={{game:"在咖啡馆照看店铺",studio:"在料理台做甜点",manage:"在处理店务",report:"在看账本"}[activeTab]}
             data-layout={layout}
             style={posterStyle(studio?.posterTheme)}
         >

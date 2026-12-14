@@ -1,0 +1,448 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 390 540" preserveAspectRatio="none">
+<defs>
+<clipPath id="scene"><rect width="390" height="540" /></clipPath><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#10142e" stop-opacity="1" />
+<stop offset=".23" stop-color="#242952" stop-opacity="1" />
+<stop offset=".57" stop-color="#415d9b" stop-opacity="1" />
+<stop offset=".84" stop-color="#a3a7dc" stop-opacity="1" />
+<stop offset="1" stop-color="#f6d6d7" stop-opacity="1" />
+</linearGradient><linearGradient id="door" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#302d57" stop-opacity="1" />
+<stop offset="0.33" stop-color="#7175ac" stop-opacity="1" />
+<stop offset="0.67" stop-color="#abaee4" stop-opacity="1" />
+<stop offset="1" stop-color="#ffe2da" stop-opacity="1" />
+</linearGradient><linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#141833" stop-opacity="1" />
+<stop offset="0.33" stop-color="#293465" stop-opacity="1" />
+<stop offset="0.67" stop-color="#656dab" stop-opacity="1" />
+<stop offset="1" stop-color="#bfcaf8" stop-opacity="1" />
+</linearGradient><linearGradient id="pier" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#303462" stop-opacity="1" />
+<stop offset="0.25" stop-color="#494f89" stop-opacity="1" />
+<stop offset="0.5" stop-color="#9aa6dd" stop-opacity="1" />
+<stop offset="0.75" stop-color="#7e84bc" stop-opacity="1" />
+<stop offset="1" stop-color="#4b4d86" stop-opacity="1" />
+</linearGradient><linearGradient id="doorShadow" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#0f1534" stop-opacity=".75" />
+<stop offset="0.5" stop-color="#243061" stop-opacity=".26" />
+<stop offset="1" stop-color="#415580" stop-opacity="0" />
+</linearGradient><linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#9fa5e1" stop-opacity="1" />
+<stop offset="0.25" stop-color="#a3b7e7" stop-opacity="1" />
+<stop offset="0.5" stop-color="#5d7eb4" stop-opacity="1" />
+<stop offset="0.75" stop-color="#474678" stop-opacity="1" />
+<stop offset="1" stop-color="#33345e" stop-opacity="1" />
+</linearGradient><linearGradient id="fog" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffddf5" stop-opacity="0" />
+<stop offset="0.5" stop-color="#e9c7ef" stop-opacity=".5" />
+<stop offset="1" stop-color="#f7d4ea" stop-opacity=".77" />
+</linearGradient><linearGradient id="pierFade" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#12142e" stop-opacity="1" />
+<stop offset="0.5" stop-color="#161932" stop-opacity=".86" />
+<stop offset="1" stop-color="#131532" stop-opacity="0" />
+</linearGradient><linearGradient id="dawn" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#c4ecff" stop-opacity="0" />
+<stop offset="0.5" stop-color="#dee5ff" stop-opacity=".85" />
+<stop offset="1" stop-color="#edffff" stop-opacity="0" />
+</linearGradient><linearGradient id="echo" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#e4e4ff" stop-opacity=".78" />
+<stop offset="0.5" stop-color="#dee4ff" stop-opacity=".32" />
+<stop offset="1" stop-color="#b6b4ff" stop-opacity="0" />
+</linearGradient><linearGradient id="belly" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffefde" stop-opacity="1" />
+<stop offset="0.5" stop-color="#fefcff" stop-opacity="1" />
+<stop offset="1" stop-color="#abcbff" stop-opacity="1" />
+</linearGradient><linearGradient id="petals" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#999de7" stop-opacity="1" />
+<stop offset="0.5" stop-color="#e1d8ff" stop-opacity="1" />
+<stop offset="1" stop-color="#fffdf9" stop-opacity="1" />
+</linearGradient><linearGradient id="ray" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffffff" stop-opacity=".47" />
+<stop offset="0.5" stop-color="#ffffff" stop-opacity=".26" />
+<stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+</linearGradient><linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#6c6daa" stop-opacity="0" />
+<stop offset="0.5" stop-color="#585891" stop-opacity=".66" />
+<stop offset="1" stop-color="#3e4074" stop-opacity="1" />
+</linearGradient><radialGradient id="aura">
+<stop offset="0" stop-color="#fff4d8" stop-opacity="1" />
+<stop offset=".24" stop-color="#fff4d8" stop-opacity=".6" />
+<stop offset=".58" stop-color="#fff4d8" stop-opacity=".21" />
+<stop offset="1" stop-color="#fff4d8" stop-opacity="0" />
+</radialGradient><radialGradient id="blue">
+<stop offset="0" stop-color="#799eee" stop-opacity="1" />
+<stop offset=".24" stop-color="#799eee" stop-opacity=".6" />
+<stop offset=".58" stop-color="#799eee" stop-opacity=".21" />
+<stop offset="1" stop-color="#799eee" stop-opacity="0" />
+</radialGradient><radialGradient id="dusk">
+<stop offset="0" stop-color="#ffc4de" stop-opacity="1" />
+<stop offset=".24" stop-color="#ffc4de" stop-opacity=".6" />
+<stop offset=".58" stop-color="#ffc4de" stop-opacity=".21" />
+<stop offset="1" stop-color="#ffc4de" stop-opacity="0" />
+</radialGradient><radialGradient id="color">
+<stop offset="0" stop-color="#9793fa" stop-opacity="1" />
+<stop offset=".24" stop-color="#9793fa" stop-opacity=".6" />
+<stop offset=".58" stop-color="#9793fa" stop-opacity=".21" />
+<stop offset="1" stop-color="#9793fa" stop-opacity="0" />
+</radialGradient><radialGradient id="shine">
+<stop offset="0" stop-color="#c5e8ff" stop-opacity="1" />
+<stop offset=".24" stop-color="#c5e8ff" stop-opacity=".6" />
+<stop offset=".58" stop-color="#c5e8ff" stop-opacity=".21" />
+<stop offset="1" stop-color="#c5e8ff" stop-opacity="0" />
+</radialGradient><radialGradient id="haze">
+<stop offset="0" stop-color="#dedcff" stop-opacity="1" />
+<stop offset=".24" stop-color="#dedcff" stop-opacity=".6" />
+<stop offset=".58" stop-color="#dedcff" stop-opacity=".21" />
+<stop offset="1" stop-color="#dedcff" stop-opacity="0" />
+</radialGradient><g id="floret">
+<g transform="translate(0 0) rotate(0) scale(1 1)">
+<path fill="#ffffff" d="M0 0C-1.9-2-5.7-5.6 0-9C5.3-5.6 2-2 0 0" />
+</g>
+<g transform="translate(0 0) rotate(72) scale(1 1)">
+<path fill="#ffffff" d="M0 0C-1.9-2-5.7-5.6 0-9C5.3-5.6 2-2 0 0" />
+</g>
+<g transform="translate(0 0) rotate(144) scale(1 1)">
+<path fill="#ffffff" d="M0 0C-1.9-2-5.7-5.6 0-9C5.3-5.6 2-2 0 0" />
+</g>
+<g transform="translate(0 0) rotate(216) scale(1 1)">
+<path fill="#ffffff" d="M0 0C-1.9-2-5.7-5.6 0-9C5.3-5.6 2-2 0 0" />
+</g>
+<g transform="translate(0 0) rotate(288) scale(1 1)">
+<path fill="#ffffff" d="M0 0C-1.9-2-5.7-5.6 0-9C5.3-5.6 2-2 0 0" />
+</g>
+<ellipse cx="0" cy="0" rx="1.5" ry="1.5" fill="#ffd896" />
+</g>
+</defs>
+<g id="backdrop" clip-path="url(#scene)">
+<rect x="0" y="0" width="390" height="437" rx="0" fill="url(#sky)" />
+<ellipse cx="166" cy="297" rx="230" ry="175" fill="url(#blue)" opacity="0.64" />
+<ellipse cx="280" cy="360" rx="170" ry="168" fill="url(#dusk)" opacity="0.5" />
+<ellipse cx="180" cy="378" rx="160" ry="206" fill="url(#aura)" opacity="0.29" />
+<g transform="translate(0 0) rotate(0) scale(1 1)">
+<path fill="url(#door)" d="M-1 0H196V54C120 94 63 153 63 249V413H-1Z" />
+<path fill="url(#glass)" d="M-1 36Q101 48 112 109C72 163 66 177 64 219Q64 109-1 90Z" />
+<path fill="url(#doorShadow)" d="M-2 24C103 42 110 113 110 113Q118 45 184 0H-2Z" opacity="0.48" />
+<path fill="url(#glass)" d="M-4 0H146C118 23 103 48 104 79Q90 36-4 6Z" opacity="0.4" />
+<path fill="url(#glass)" d="M-7 111Q36 143 36 216V402H-7Z" />
+<path fill="url(#door)" d="M-6 129Q29 169 29 227C26 200 10 190-6 179ZM-5 192Q23 208 23 243V409H-5Z" opacity="0.93" />
+<path fill="url(#glass)" d="M-6 222Q9 239 9 274V405H-6Z" opacity="0.74" />
+<path fill="url(#door)" d="M-3 66Q66 72 72 126Q57 79-3 66Z" opacity="0.89" />
+<path fill="url(#glass)" d="M117 99Q142 61 196 18V37Q152 58 117 99Z" opacity="0.61" />
+<path fill="url(#doorShadow)" d="M61 402V250C61 168 95 105 195.5 51C118 96 69 165 69 250V402Z" />
+<path fill="url(#door)" d="M68 239Q68 135 195.2 54V63C142 100 80 147 69 233Z" opacity="0.7" />
+<path fill="url(#door)" d="M195.2 60Q146 106 158 147C159 122 174 99 195.2 81Z" opacity="0.74" />
+<path fill="url(#door)" d="M195.2 62C164 90 119 118 102 153Q142 112 155 152Q145 112 195.2 62" opacity="0.64" />
+<path fill="url(#door)" d="M69 242C72 191 101 141 125 143C96 145 81 200 74 269L73 226Z" opacity="0.49" />
+<path fill="url(#pier)" d="M38 411V204C38 151 16 114-2 104Q50 127 50 183Q51 146 92 103C57 159 57 194 57 231V411Z" />
+<path fill="#c0ccff" d="M49 202Q50 142 74 126C61 145 53 176 53 202V410H49Z" opacity="0.54" />
+<path fill="url(#pier)" d="M33 232Q47 237 63 232L57 241V382L71 419H19L37 382L38 240Z" opacity="0.95" />
+<path fill="#ffffff" d="M45 241H50V384H45Z" opacity="0.34" />
+<path fill="url(#door)" d="M34 230Q46 234 62 230L65 233Q46 237 31 233Z" />
+<path fill="url(#pier)" d="M30 398H64L85 414H11Z" />
+<path fill="#ffffff" d="M-3 134Q53 189 27 235Q29 169-3 134Z" opacity="0.38" />
+</g>
+<g transform="translate(390 0) rotate(0) scale(-1 1)">
+<path fill="url(#door)" d="M-1 0H196V54C120 94 63 153 63 249V413H-1Z" />
+<path fill="url(#glass)" d="M-1 36Q101 48 112 109C72 163 66 177 64 219Q64 109-1 90Z" />
+<path fill="url(#doorShadow)" d="M-2 24C103 42 110 113 110 113Q118 45 184 0H-2Z" opacity="0.48" />
+<path fill="url(#glass)" d="M-4 0H146C118 23 103 48 104 79Q90 36-4 6Z" opacity="0.4" />
+<path fill="url(#glass)" d="M-7 111Q36 143 36 216V402H-7Z" />
+<path fill="url(#door)" d="M-6 129Q29 169 29 227C26 200 10 190-6 179ZM-5 192Q23 208 23 243V409H-5Z" opacity="0.93" />
+<path fill="url(#glass)" d="M-6 222Q9 239 9 274V405H-6Z" opacity="0.74" />
+<path fill="url(#door)" d="M-3 66Q66 72 72 126Q57 79-3 66Z" opacity="0.89" />
+<path fill="url(#glass)" d="M117 99Q142 61 196 18V37Q152 58 117 99Z" opacity="0.61" />
+<path fill="url(#doorShadow)" d="M61 402V250C61 168 95 105 195.5 51C118 96 69 165 69 250V402Z" />
+<path fill="url(#door)" d="M68 239Q68 135 195.2 54V63C142 100 80 147 69 233Z" opacity="0.7" />
+<path fill="url(#door)" d="M195.2 60Q146 106 158 147C159 122 174 99 195.2 81Z" opacity="0.74" />
+<path fill="url(#door)" d="M195.2 62C164 90 119 118 102 153Q142 112 155 152Q145 112 195.2 62" opacity="0.64" />
+<path fill="url(#door)" d="M69 242C72 191 101 141 125 143C96 145 81 200 74 269L73 226Z" opacity="0.49" />
+<path fill="url(#pier)" d="M38 411V204C38 151 16 114-2 104Q50 127 50 183Q51 146 92 103C57 159 57 194 57 231V411Z" />
+<path fill="#c0ccff" d="M49 202Q50 142 74 126C61 145 53 176 53 202V410H49Z" opacity="0.54" />
+<path fill="url(#pier)" d="M33 232Q47 237 63 232L57 241V382L71 419H19L37 382L38 240Z" opacity="0.95" />
+<path fill="#ffffff" d="M45 241H50V384H45Z" opacity="0.34" />
+<path fill="url(#door)" d="M34 230Q46 234 62 230L65 233Q46 237 31 233Z" />
+<path fill="url(#pier)" d="M30 398H64L85 414H11Z" />
+<path fill="#ffffff" d="M-3 134Q53 189 27 235Q29 169-3 134Z" opacity="0.38" />
+</g>
+<path fill="url(#ray)" d="M79 0H169L312 396H170Z" opacity="0.08" />
+<path fill="url(#ray)" d="M264-22L332 26L176 365H63Z" opacity="0.09" />
+<path fill="url(#ray)" d="M233 26L258 49L97 379H63Z" opacity="0.05" />
+<ellipse cx="193" cy="248" rx="122" ry="125" fill="url(#shine)" opacity="0.19" />
+<ellipse cx="318" cy="324" rx="135" ry="122" fill="url(#shine)" opacity="0.33" />
+<ellipse cx="27" cy="283" rx="115" ry="170" fill="url(#blue)" opacity="0.42" />
+<rect x="0" y="292" width="390" height="126" rx="0.66" fill="url(#fog)" />
+<rect x="0" y="0" width="390" height="96" rx="0" fill="url(#pierFade)" />
+<ellipse cx="195" cy="138" rx="86" ry="84" fill="url(#shine)" opacity="0.35" />
+<ellipse cx="195" cy="133" rx="27" ry="45" fill="url(#aura)" opacity="0.48" />
+<g transform="translate(195 0) rotate(0) scale(1 1)">
+<path fill="#f4dbbb" d="M0 71L.8 92L0 106L-.8 92Z" opacity="0.88" />
+<ellipse cx="0" cy="99" rx="1.6" ry="1.6" fill="#ffffff" />
+<ellipse cx="0" cy="163" rx="1.5" ry="1.5" fill="#ffffff" opacity="0.87" />
+<g transform="translate(0 131) rotate(0) scale(14 25)" opacity="0.98">
+<path fill="#ffecce" d="M0-1C.04-.21.2-.09 1 0C.21.066.06.21 0 1C-.05.21-.2.08-1 0C-.2-.08-.04-.21 0-1" />
+</g>
+<g transform="translate(0 131) rotate(0) scale(6.89 13)" opacity="0.9">
+<path fill="#dbb996" d="M0-1C.04-.21.2-.09 1 0C.21.066.06.21 0 1C-.05.21-.2.08-1 0C-.2-.08-.04-.21 0-1" />
+</g>
+<g transform="translate(0 131) rotate(0) scale(4 8)" opacity="0.94">
+<path fill="#ffffff" d="M0-1C.04-.21.2-.09 1 0C.21.066.06.21 0 1C-.05.21-.2.08-1 0C-.2-.08-.04-.21 0-1" />
+</g>
+</g>
+<g transform="translate(219 131) rotate(0) scale(3.2 4.7)" opacity="0.94">
+<path fill="#ffffff" d="M0-1C.04-.21.2-.09 1 0C.21.066.06.21 0 1C-.05.21-.2.08-1 0C-.2-.08-.04-.21 0-1" />
+</g>
+<ellipse cx="209" cy="131" rx="1" ry="1" fill="#ffffff" opacity="0.9" />
+<ellipse cx="237" cy="131" rx="13" ry="0.64" fill="url(#dawn)" opacity="0.62" />
+<g transform="translate(171 131) rotate(0) scale(3.2 4.7)" opacity="0.94">
+<path fill="#ffffff" d="M0-1C.04-.21.2-.09 1 0C.21.066.06.21 0 1C-.05.21-.2.08-1 0C-.2-.08-.04-.21 0-1" />
+</g>
+<ellipse cx="181" cy="131" rx="1" ry="1" fill="#ffffff" opacity="0.9" />
+<ellipse cx="153" cy="131" rx="13" ry="0.64" fill="url(#dawn)" opacity="0.62" />
+<g id="shoal">
+<g transform="translate(102 224) rotate(-25) scale(0.81 0.81)">
+<path fill="#e5eaff" d="M-7 0Q1-7 10 0Q2 6-7 0L-12 4Q-10 0-12-4Z" opacity="0.66" />
+</g>
+<g transform="translate(116 205) rotate(-19) scale(0.53 0.53)">
+<path fill="#e5eaff" d="M-7 0Q1-7 10 0Q2 6-7 0L-12 4Q-10 0-12-4Z" opacity="0.66" />
+</g>
+<g transform="translate(119 228) rotate(-26) scale(0.39 0.39)">
+<path fill="#e5eaff" d="M-7 0Q1-7 10 0Q2 6-7 0L-12 4Q-10 0-12-4Z" opacity="0.66" />
+</g>
+<g transform="translate(273 177) rotate(-18) scale(0.78 0.78)">
+<path fill="#e5eaff" d="M-7 0Q1-7 10 0Q2 6-7 0L-12 4Q-10 0-12-4Z" opacity="0.66" />
+</g>
+<g transform="translate(286 160) rotate(-17) scale(0.44 0.44)">
+<path fill="#e5eaff" d="M-7 0Q1-7 10 0Q2 6-7 0L-12 4Q-10 0-12-4Z" opacity="0.66" />
+</g>
+<g transform="translate(266 163) rotate(-11) scale(0.42 0.42)">
+<path fill="#e5eaff" d="M-7 0Q1-7 10 0Q2 6-7 0L-12 4Q-10 0-12-4Z" opacity="0.66" />
+</g>
+</g>
+<g transform="translate(0 0) rotate(0) scale(1 1)">
+<path fill="url(#echo)" d="M-3 335Q13 321 32 345Q59 336 71 367Q101 360 118 385Q136 383 161 416H-3Z" opacity="0.58" />
+<path fill="url(#echo)" d="M-3 364C19 351 40 356 48 378Q93 372 111 400Q130 400 161 419H-3Z" opacity="0.89" />
+<ellipse cx="19" cy="380" rx="126" ry="64" fill="url(#haze)" opacity="0.55" />
+<ellipse cx="42" cy="404" rx="88" ry="65" fill="url(#color)" opacity="0.08" />
+</g>
+<g transform="translate(390 0) rotate(0) scale(-1 1)">
+<path fill="url(#echo)" d="M-3 335Q13 321 32 345Q59 336 71 367Q101 360 118 385Q136 383 161 416H-3Z" opacity="0.58" />
+<path fill="url(#echo)" d="M-3 364C19 351 40 356 48 378Q93 372 111 400Q130 400 161 419H-3Z" opacity="0.89" />
+<ellipse cx="19" cy="380" rx="126" ry="64" fill="url(#haze)" opacity="0.55" />
+<ellipse cx="42" cy="404" rx="88" ry="65" fill="url(#color)" opacity="0.08" />
+</g>
+<rect x="0" y="396" width="390" height="146" rx="0" fill="url(#water)" />
+<ellipse cx="195" cy="395" rx="281" ry="25" fill="url(#shine)" opacity="0.9" />
+<ellipse cx="71.18" cy="444.69" rx="7.02" ry="0.38" fill="#ffffff" opacity="0.42" />
+<ellipse cx="135.4" cy="403.75" rx="5.55" ry="0.79" fill="#ffffff" opacity="0.56" />
+<ellipse cx="254.26" cy="414.54" rx="7.71" ry="0.43" fill="#ffffff" opacity="0.47" />
+<ellipse cx="53.9" cy="489.03" rx="11.19" ry="0.65" fill="#ffffff" opacity="0.49" />
+<ellipse cx="74.26" cy="408.73" rx="4.71" ry="0.69" fill="#ffffff" opacity="0.33" />
+<ellipse cx="197.35" cy="461.96" rx="2.58" ry="0.58" fill="#ffffff" opacity="0.33" />
+<ellipse cx="230.91" cy="408.37" rx="5.41" ry="0.81" fill="#ffffff" opacity="0.19" />
+<ellipse cx="292.65" cy="470" rx="5.6" ry="0.85" fill="#ffffff" opacity="0.15" />
+<ellipse cx="75.6" cy="401.61" rx="2.67" ry="0.29" fill="#ffffff" opacity="0.15" />
+<ellipse cx="41.92" cy="418.21" rx="3.69" ry="0.78" fill="#ffffff" opacity="0.37" />
+<ellipse cx="165.64" cy="406.24" rx="2.66" ry="0.34" fill="#ffffff" opacity="0.31" />
+<ellipse cx="44.62" cy="401.98" rx="3.01" ry="0.65" fill="#ffffff" opacity="0.31" />
+<ellipse cx="161.76" cy="508.69" rx="11.05" ry="0.38" fill="#ffffff" opacity="0.34" />
+<ellipse cx="11.81" cy="468.7" rx="16.02" ry="0.75" fill="#ffffff" opacity="0.53" />
+<ellipse cx="386.16" cy="442.89" rx="10.54" ry="0.36" fill="#ffffff" opacity="0.23" />
+<ellipse cx="133.02" cy="444.79" rx="2.09" ry="0.44" fill="#ffffff" opacity="0.54" />
+<ellipse cx="205.63" cy="452" rx="2.59" ry="0.55" fill="#ffffff" opacity="0.3" />
+<ellipse cx="227" cy="432.23" rx="4.91" ry="0.49" fill="#ffffff" opacity="0.3" />
+<ellipse cx="131.73" cy="464.79" rx="2.36" ry="0.31" fill="#ffffff" opacity="0.28" />
+<ellipse cx="53.03" cy="404.07" rx="5.88" ry="0.71" fill="#ffffff" opacity="0.31" />
+<ellipse cx="181.75" cy="413.9" rx="2.47" ry="0.73" fill="#ffffff" opacity="0.53" />
+<ellipse cx="219.12" cy="494.39" rx="17.39" ry="0.8" fill="#ffffff" opacity="0.14" />
+<ellipse cx="377.63" cy="499.84" rx="10.55" ry="0.8" fill="#ffffff" opacity="0.17" />
+<ellipse cx="80.26" cy="500.89" rx="13.08" ry="0.72" fill="#ffffff" opacity="0.43" />
+<ellipse cx="384.4" cy="455.5" rx="13.7" ry="0.71" fill="#ffffff" opacity="0.47" />
+<ellipse cx="274.06" cy="460.38" rx="14.49" ry="0.67" fill="#ffffff" opacity="0.27" />
+<ellipse cx="198.6" cy="454.1" rx="13.63" ry="0.67" fill="#ffffff" opacity="0.38" />
+<ellipse cx="55.61" cy="428.75" rx="7.07" ry="0.73" fill="#ffffff" opacity="0.42" />
+<ellipse cx="359.93" cy="402.45" rx="5.73" ry="0.3" fill="#ffffff" opacity="0.42" />
+<ellipse cx="330.74" cy="420.52" rx="2.01" ry="0.77" fill="#ffffff" opacity="0.41" />
+<ellipse cx="255.82" cy="459.9" rx="4.13" ry="0.59" fill="#ffffff" opacity="0.22" />
+<ellipse cx="72.54" cy="401.59" rx="5.63" ry="0.35" fill="#ffffff" opacity="0.33" />
+<ellipse cx="357.88" cy="487.46" rx="5.35" ry="0.28" fill="#ffffff" opacity="0.45" />
+<ellipse cx="361.79" cy="417.59" rx="2.47" ry="0.48" fill="#ffffff" opacity="0.53" />
+<ellipse cx="174.62" cy="407.5" rx="4.9" ry="0.65" fill="#ffffff" opacity="0.24" />
+<ellipse cx="27.88" cy="439.28" rx="10.69" ry="0.81" fill="#ffffff" opacity="0.22" />
+<ellipse cx="98.51" cy="402.54" rx="3.68" ry="0.62" fill="#ffffff" opacity="0.14" />
+<ellipse cx="314.95" cy="471.56" rx="16.23" ry="0.38" fill="#ffffff" opacity="0.17" />
+<ellipse cx="120.42" cy="422.23" rx="7.65" ry="0.48" fill="#ffffff" opacity="0.13" />
+<ellipse cx="5.91" cy="482.89" rx="3.63" ry="0.64" fill="#ffffff" opacity="0.47" />
+<ellipse cx="282.31" cy="405.2" rx="3.02" ry="0.81" fill="#ffffff" opacity="0.33" />
+<ellipse cx="55.84" cy="414.27" rx="2.79" ry="0.39" fill="#ffffff" opacity="0.37" />
+<ellipse cx="237.42" cy="421.48" rx="3.01" ry="0.54" fill="#ffffff" opacity="0.16" />
+<ellipse cx="193.01" cy="445.49" rx="3.22" ry="0.6" fill="#ffffff" opacity="0.23" />
+<ellipse cx="51.36" cy="409.03" rx="2.78" ry="0.5" fill="#ffffff" opacity="0.44" />
+<ellipse cx="250.93" cy="501.86" rx="3.3" ry="0.75" fill="#ffffff" opacity="0.49" />
+<ellipse cx="97.39" cy="403.68" rx="3.84" ry="0.38" fill="#ffffff" opacity="0.37" />
+<ellipse cx="359.91" cy="424.64" rx="7.4" ry="0.39" fill="#ffffff" opacity="0.29" />
+<ellipse cx="217.45" cy="482.8" rx="7.07" ry="0.79" fill="#ffffff" opacity="0.5" />
+<ellipse cx="325.11" cy="422.47" rx="3.53" ry="0.64" fill="#ffffff" opacity="0.53" />
+<ellipse cx="342.02" cy="433.07" rx="5.04" ry="0.38" fill="#ffffff" opacity="0.36" />
+<ellipse cx="286.56" cy="427.39" rx="5.09" ry="0.81" fill="#ffffff" opacity="0.19" />
+<ellipse cx="287.65" cy="413.68" rx="7.76" ry="0.4" fill="#ffffff" opacity="0.28" />
+<ellipse cx="95.47" cy="410.01" rx="2.67" ry="0.52" fill="#ffffff" opacity="0.46" />
+<ellipse cx="123.09" cy="459.69" rx="12.01" ry="0.49" fill="#ffffff" opacity="0.15" />
+<ellipse cx="382.63" cy="412.9" rx="5.02" ry="0.39" fill="#ffffff" opacity="0.19" />
+<ellipse cx="201.02" cy="494.72" rx="11.54" ry="0.3" fill="#ffffff" opacity="0.39" />
+<ellipse cx="52" cy="416" rx="44" ry="62" fill="url(#haze)" opacity="0.76" />
+<ellipse cx="336" cy="415" rx="44" ry="62" fill="url(#haze)" opacity="0.76" />
+<ellipse cx="195" cy="447" rx="138" ry="85" fill="url(#aura)" opacity="0.52" />
+<path fill="url(#dawn)" d="M184 395H207L268 523H120Z" opacity="0.22" />
+<ellipse cx="208" cy="406" rx="120" ry="17" fill="url(#dawn)" opacity="0.45" />
+<g transform="translate(195 467) rotate(0) scale(1 1)">
+<g transform="translate(0 0) rotate(0) scale(129 22)">
+<path fill="#ffffff" d="M-1 0A1 1 0 1 1 1 0A1 1 0 1 1-1 0ZM-.99 0A.99 .93 0 1 0 .99 0A.99 .93 0 1 0-.99 0Z" opacity="0.54" fill-rule="evenodd" />
+</g>
+<g transform="translate(0 0) rotate(0) scale(97 15)">
+<path fill="#ffffff" d="M-1 0A1 1 0 1 1 1 0A1 1 0 1 1-1 0ZM-.99 0A.99 .93 0 1 0 .99 0A.99 .93 0 1 0-.99 0Z" opacity="0.8" fill-rule="evenodd" />
+</g>
+<g transform="translate(0 0) rotate(0) scale(67 9)">
+<path fill="#ffffff" d="M-1 0A1 1 0 1 1 1 0A1 1 0 1 1-1 0ZM-.99 0A.99 .93 0 1 0 .99 0A.99 .93 0 1 0-.99 0Z" opacity="0.68" fill-rule="evenodd" />
+</g>
+<ellipse cx="0" cy="0" rx="93" ry="18" fill="url(#dawn)" opacity="0.48" />
+</g>
+<g id="bank">
+<g transform="translate(0 0) rotate(0) scale(1 1)">
+<g transform="translate(0 0) rotate(0) scale(1 1)">
+<path fill="url(#mist)" d="M-2 404Q15 435 36 452Q69 478 131 505L164 530H-2Z" opacity="0.84" />
+<g transform="translate(17 461) rotate(-19) scale(1.08 1.08)">
+<path fill="#303660" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(1 455) rotate(22) scale(1.28 1.28)">
+<path fill="#303660" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(32 474) rotate(17) scale(0.9 0.9)">
+<path fill="#38477f" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(13 462) rotate(56) scale(1.43 1.43)">
+<path fill="#7585c2" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(6 481) rotate(-10) scale(0.93 0.93)">
+<path fill="#7585c2" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(26 487) rotate(47) scale(0.94 0.94)">
+<path fill="#7585c2" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(51 493) rotate(63) scale(0.9 0.9)">
+<path fill="#303660" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(29 495) rotate(79) scale(1.17 1.17)">
+<path fill="#7585c2" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(72 506) rotate(53) scale(0.74 0.74)">
+<path fill="#5365a7" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(22 488) rotate(22) scale(0.99 0.99)">
+<path fill="#303660" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(58 489) rotate(15) scale(0.54 0.54)">
+<path fill="#5365a7" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<path fill="#96a0d3" d="M6 487C17 446 62 458 62 420Q62 398 79 408C58 392 65 427 58 434C47 451 14 442 6 487" />
+<path fill="#8495cc" d="M17 461Q-1 400 34 379Q49 370 48 382Q42 372 33 382Q5 406 17 461" />
+<g transform="translate(50 390) rotate(-24) scale(0.84 0.84)">
+<ellipse cx="0" cy="5" rx="30" ry="29" fill="url(#shine)" opacity="0.81" />
+<path fill="url(#petals)" d="M0-15C15-15 10 1 18 7Q11 8 9 13Q0 8-8 14Q-10 9-17 9C-11 2-14-14 0-15" />
+<path fill="url(#belly)" d="M0-15C-8-9-2 4-9 14Q0 8 9 13C2 4 7-9 0-15" />
+<ellipse cx="0" cy="14" rx="2.6" ry="2.6" fill="#ffe6b4" />
+</g>
+<g transform="translate(82 413) rotate(-32) scale(0.58 0.58)">
+<ellipse cx="0" cy="5" rx="30" ry="29" fill="url(#shine)" opacity="0.81" />
+<path fill="url(#petals)" d="M0-15C15-15 10 1 18 7Q11 8 9 13Q0 8-8 14Q-10 9-17 9C-11 2-14-14 0-15" />
+<path fill="url(#belly)" d="M0-15C-8-9-2 4-9 14Q0 8 9 13C2 4 7-9 0-15" />
+<ellipse cx="0" cy="14" rx="2.6" ry="2.6" fill="#ffe6b4" />
+</g>
+<g transform="translate(45 449) rotate(15) scale(0.76 0.76)">
+<ellipse cx="0" cy="5" rx="30" ry="29" fill="url(#shine)" opacity="0.81" />
+<path fill="url(#petals)" d="M0-15C15-15 10 1 18 7Q11 8 9 13Q0 8-8 14Q-10 9-17 9C-11 2-14-14 0-15" />
+<path fill="url(#belly)" d="M0-15C-8-9-2 4-9 14Q0 8 9 13C2 4 7-9 0-15" />
+<ellipse cx="0" cy="14" rx="2.6" ry="2.6" fill="#ffe6b4" />
+</g>
+<use xlink:href="#floret" transform="translate(7 433) rotate(17.72) scale(0.85 0.85)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(18 455) rotate(21.35) scale(1.2 1.2)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(32 465) rotate(11.2) scale(0.64 0.64)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(65 458) rotate(63.84) scale(0.77 0.77)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(89 482) rotate(9.23) scale(0.52 0.52)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(48 478) rotate(40.07) scale(1.06 1.06)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(98 493) rotate(5.45) scale(0.7 0.7)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(8 480) rotate(18.09) scale(0.8 0.8)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(29 488) rotate(48.91) scale(0.84 0.84)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(62 481) rotate(34.72) scale(0.5 0.5)" opacity="0.93" />
+</g>
+</g>
+<g transform="translate(390 0) rotate(0) scale(-1 1)">
+<g transform="translate(0 5) rotate(0) scale(1 1)">
+<path fill="url(#mist)" d="M-2 404Q15 435 36 452Q69 478 131 505L164 530H-2Z" opacity="0.84" />
+<g transform="translate(17 461) rotate(-19) scale(0.96 0.96)">
+<path fill="#38477f" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(1 455) rotate(22) scale(1.25 1.25)">
+<path fill="#38477f" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(32 474) rotate(17) scale(0.89 0.89)">
+<path fill="#38477f" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(13 462) rotate(56) scale(1.28 1.28)">
+<path fill="#5365a7" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(6 481) rotate(-10) scale(1.01 1.01)">
+<path fill="#5365a7" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(26 487) rotate(47) scale(1.1 1.1)">
+<path fill="#5365a7" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(51 493) rotate(63) scale(1.03 1.03)">
+<path fill="#303660" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(29 495) rotate(79) scale(1.35 1.35)">
+<path fill="#38477f" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(72 506) rotate(53) scale(0.66 0.66)">
+<path fill="#303660" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(22 488) rotate(22) scale(0.91 0.91)">
+<path fill="#303660" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<g transform="translate(58 489) rotate(15) scale(0.52 0.52)">
+<path fill="#5365a7" d="M0 0Q-15-36 5-61C21-34 9-12 0 0" opacity="0.79" />
+</g>
+<path fill="#96a0d3" d="M6 487C17 446 62 458 62 420Q62 398 79 408C58 392 65 427 58 434C47 451 14 442 6 487" />
+<path fill="#8495cc" d="M17 461Q-1 400 34 379Q49 370 48 382Q42 372 33 382Q5 406 17 461" />
+<g transform="translate(50 390) rotate(-24) scale(0.84 0.84)">
+<ellipse cx="0" cy="5" rx="30" ry="29" fill="url(#shine)" opacity="0.81" />
+<path fill="url(#petals)" d="M0-15C15-15 10 1 18 7Q11 8 9 13Q0 8-8 14Q-10 9-17 9C-11 2-14-14 0-15" />
+<path fill="url(#belly)" d="M0-15C-8-9-2 4-9 14Q0 8 9 13C2 4 7-9 0-15" />
+<ellipse cx="0" cy="14" rx="2.6" ry="2.6" fill="#ffe6b4" />
+</g>
+<g transform="translate(82 413) rotate(-32) scale(0.58 0.58)">
+<ellipse cx="0" cy="5" rx="30" ry="29" fill="url(#shine)" opacity="0.81" />
+<path fill="url(#petals)" d="M0-15C15-15 10 1 18 7Q11 8 9 13Q0 8-8 14Q-10 9-17 9C-11 2-14-14 0-15" />
+<path fill="url(#belly)" d="M0-15C-8-9-2 4-9 14Q0 8 9 13C2 4 7-9 0-15" />
+<ellipse cx="0" cy="14" rx="2.6" ry="2.6" fill="#ffe6b4" />
+</g>
+<g transform="translate(45 449) rotate(15) scale(0.76 0.76)">
+<ellipse cx="0" cy="5" rx="30" ry="29" fill="url(#shine)" opacity="0.81" />
+<path fill="url(#petals)" d="M0-15C15-15 10 1 18 7Q11 8 9 13Q0 8-8 14Q-10 9-17 9C-11 2-14-14 0-15" />
+<path fill="url(#belly)" d="M0-15C-8-9-2 4-9 14Q0 8 9 13C2 4 7-9 0-15" />
+<ellipse cx="0" cy="14" rx="2.6" ry="2.6" fill="#ffe6b4" />
+</g>
+<use xlink:href="#floret" transform="translate(7 433) rotate(43.71) scale(0.85 0.85)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(18 455) rotate(55.78) scale(1.2 1.2)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(32 465) rotate(60.1) scale(0.64 0.64)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(65 458) rotate(29.81) scale(0.77 0.77)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(89 482) rotate(8.36) scale(0.52 0.52)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(48 478) rotate(45.49) scale(1.06 1.06)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(98 493) rotate(25.83) scale(0.7 0.7)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(8 480) rotate(4.2) scale(0.8 0.8)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(29 488) rotate(23.07) scale(0.84 0.84)" opacity="0.93" />
+<use xlink:href="#floret" transform="translate(62 481) rotate(21.51) scale(0.5 0.5)" opacity="0.93" />
+</g>
+</g>
+</g>
+</g>
+</svg>

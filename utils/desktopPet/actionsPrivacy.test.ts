@@ -1,0 +1,34 @@
+import {expect,it,vi} from 'vitest';
+import {petEvent,recordPetPerformance} from './actions';
+import {trackEvent} from '../analytics';
+
+vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
+
+it('桌宠演出统计仅上报固定类别，过滤无效人数',()=>{
+    for(const count of [1,2,3,0,4,NaN])recordPetPerformance(count);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'动作点播'}],
+        ['随行桌宠互动',{动作:'同台演出'}],
+        ['随行桌宠互动',{动作:'同台演出'}],
+    ]);
+});
+
+it('看页、分享和表情命令只接受固定类别',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('截图看页');petEvent('寄出表情');petEvent('装入表情');petEvent('任意页面正文' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([['随行桌宠互动',{动作:'截图看页'}],['随行桌宠互动',{动作:'寄出表情'}],['随行桌宠互动',{动作:'装入表情'}]]);
+});
+
+it('语料工坊只发送固定动作，不夹带角色或改写内容',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const names=['语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败'] as const;
+    names.forEach(petEvent);
+    petEvent('语料改写：阿梨喜欢猫' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(names.map(动作=>['随行桌宠互动',{动作}]));
+});
+
+it('图鉴只记录固定动作，不附带搜索词或站名',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('打开旅行图鉴');petEvent('查看图鉴藏品');petEvent('查看图鉴藏品：127.0.0.1' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([['随行桌宠互动',{动作:'打开旅行图鉴'}],['随行桌宠互动',{动作:'查看图鉴藏品'}]]);
+});

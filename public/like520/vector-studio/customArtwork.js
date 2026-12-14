@@ -1,0 +1,64 @@
+const partTypes={fronthair:'前发',earhair:'耳发',back1:'后发一',back2:'后发二',hairshine:'发丝高光',eyes:'整眼',mouth:'嘴巴',skin:'素体'};
+export const artworkTypes=Object.freeze(partTypes);
+const clothingTypes=['headwear','face','collar','bow','sleeve','coat','outer','bottom','sock','shoe','bag','back'];
+export const isArtworkPng=value=>typeof value==='string' && value.length<=2_000_000 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value);
+function validBounds(b){
+  return Array.isArray(b) && b.length===4 && b.every(v=>Number.isInteger(v) && v>=0 && v<=472) && b[2]>b[0] && b[3]>b[1];
+}
+function validMount(m){
+  return Array.isArray(m) && m.length===6 && m.every(v=>Number.isFinite(v) && Math.abs(v)<100000);
+}
+export function readArtwork(value){
+  const result={};
+  for(const key of Object.keys(artworkTypes)){
+    const shelf=value?.[key];if(!shelf)continue;
+    if(!Array.isArray(shelf.items))throw Error('作品中的自制素材目录无效');
+    const items=shelf.items.map(item=>{
+      if(!isArtworkPng(item?.png) || !validBounds(item.bounds) || !validMount(item.mount))throw Error('作品中有无法读取的自制贴图');
+      return {name:String(item.name || '自制贴图').slice(0,80),png:item.png,bounds:item.bounds,mount:item.mount};
+    });
+    result[key]={items,selected:Number.isInteger(shelf.selected) && items[shelf.selected]?shelf.selected:null};
+  }
+  return result;
+}
+export function readGarmentArt(meta){
+  if(!meta || !clothingTypes.includes(meta.group) || !['original','01','02'].includes(meta.body) || !validBounds(meta.bounds) || !validMount(meta.mount))throw Error('作品中的自制衣服信息无效');
+  return {name:String(meta.name || '自制衣物').slice(0,80),group:meta.group,body:meta.body,bounds:meta.bounds,mount:meta.mount};
+}
+const catalogCache=new WeakMap();
+export function uploadedGarments(state){
+  const edits=state?.edits;
+  if(!edits)return [];
+  if(catalogCache.has(edits))return catalogCache.get(edits);
+  const byId=new Map();
+  for(const [key,edit] of Object.entries(edits)){
+    if(!edit.garmentArt)continue;
+    const id=key.split(':')[0].split('-copy-')[0];
+    if(byId.has(id))continue;
+    const meta=edit.garmentArt,[l,t,r,b]=meta.bounds;
+    const part={key:'whole',name:meta.name,color:'#ffffff',bounds:meta.bounds,rings:[[[l,t],[r,t],[r,b],[l,b]]],bends:[0,0,0,0]};
+    byId.set(id,{id,name:meta.name,slot:meta.group==='outer'?'coat':meta.group,shelf:meta.group==='sleeve'?'coat':meta.group,art:meta,parts:[part]});
+  }
+  const list=[...byId.values()];catalogCache.set(edits,list);return list;
+}
+// Preserve original placement on the template while storing only painted pixels.
+export async function readCanvasArt(file){
+  if(!['image/png','image/webp','image/jpeg'].includes(file.type))throw Error('请选择 PNG、WebP 或 JPG 图片');
+  const url=URL.createObjectURL(file);
+  try{
+    const image=new Image();image.src=url;await image.decode();
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=472;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const scale=472/Math.max(image.width,image.height),w=image.width*scale,h=image.height*scale;
+    ctx.drawImage(image,(472-w)/2,(472-h)/2,w,h);
+    const pixels=ctx.getImageData(0,0,472,472).data;
+    let l=472,t=472,r=0,b=0;
+    for(let y=0;y<472;y++)for(let x=0;x<472;x++)if(pixels[(y*472+x)*4+3]){
+      l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x+1);b=Math.max(b,y+1);
+    }
+    if(r<=l)throw Error('图片完全透明，请选择画有内容的图层');
+    const cropped=document.createElement('canvas');cropped.width=r-l;cropped.height=b-t;
+    cropped.getContext('2d').drawImage(canvas,l,t,r-l,b-t,0,0,r-l,b-t);
+    return {name:file.name.replace(/\.[^.]+$/,'').slice(0,80) || '自制贴图',bounds:[l,t,r,b],png:cropped.toDataURL('image/png')};
+  }finally{URL.revokeObjectURL(url);}
+}

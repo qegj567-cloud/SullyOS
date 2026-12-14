@@ -32,7 +32,9 @@ import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawS
 import { exportAmsg2GlobalConfig, importAmsg2GlobalConfig } from './activeMsgStore';
 import { openCollaborationSpace, deleteCollaborationSpace } from '../features/collaboration/store';
 import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters, clearSpaceTable, retryAfterSuspend } from './userSpaceData';
-import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
+import { restorePetMedia } from './desktopPet/media';
+import { stickerCard, stickerCardMedia } from './desktopPet/stickerCard';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow, patchEmojiOriginal } from './emojiBackup';
@@ -139,7 +141,8 @@ export function spaceMediaRow(store: string, row: any) {
     if (store === 'messages') return {
         id: row.id, charId: row.charId, groupId: row.groupId, role: row.role, timestamp: row.timestamp, type: row.type,
         content: row.type === 'image' || row.type === 'emoji' ? row.content : '',
-        metadata: row.type === 'emoji' && row.metadata?.stickerName ? { stickerName: row.metadata.stickerName }
+        metadata: stickerCard(row) ? stickerCardMedia(row.metadata.scoreCard)
+            : row.type === 'emoji' && row.metadata?.stickerName ? { stickerName: row.metadata.stickerName }
             : row.metadata?.cameraSnapshotRef || row.metadata?.cameraSnapshotExpired ? { cameraSnapshotRef: row.metadata.cameraSnapshotRef, cameraSnapshotExpired: row.metadata.cameraSnapshotExpired } : undefined,
     };
     if (store === 'user_profile') return { id: row.id, avatar: row.avatar, perCharAvatars: row.perCharAvatars, chibiStudio: row.chibiStudio };
@@ -407,13 +410,13 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
                     .filter(r => store !== 'assets' || shouldIncludeVoiceRelatedAssetInBackup(r, mode !== 'text_only') && (!isCompanionVoiceAssetId(r.id) || voiceIds.has(r.id)))
                     .filter(r => mode !== 'media_only' || store !== 'assets' || mediaAsset(r.id))
                     // 字体库是媒体（见 docs/font-library.md），纯文字包不带。
-                    .filter(r => mode !== 'text_only' || store !== 'assets' || !isFontLibraryAsset(r.id))
+                    .filter(r => mode !== 'text_only' || store !== 'assets' || (!isFontLibraryAsset(r.id) && !closetPictureOwner(r.id)))
                     .filter(r => mode !== 'media_only' || store !== 'bank_data' || r.id === 'main_state' || r.id === 'dollhouse_state')
                     .filter(r => mode !== 'media_only' || (store !== 'daily_schedule' && store !== 'anniversaries') || r.coverImage)
                     .filter(r => mode !== 'media_only' || store !== 'life_records' || r.photoRef)
                     .filter(r => mode !== 'media_only' || store !== 'workout_routines' || (Array.isArray(r.moves) && r.moves.some((m: any) => m?.thumbRef || m?.thumbRefs?.length)))
                     .filter(r => mode !== 'media_only' || store !== 'custom_apps' || r.icon)
-                    .filter(r => mode !== 'media_only' || store !== 'messages' || r.type === 'image' || r.type === 'emoji' || r.metadata?.cameraSnapshotRef || r.metadata?.cameraSnapshotExpired);
+                    .filter(r => mode !== 'media_only' || store !== 'messages' || r.type === 'image' || r.type === 'emoji' || stickerCard(r) || r.metadata?.cameraSnapshotRef || r.metadata?.cameraSnapshotExpired);
                 const path = `spaces/${space.id}/${store}.${index}.json`;
                 // Extensions may contain Dates, nested media or binary fields; the regular
                 // packer preserves their tags and references.
@@ -428,7 +431,8 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
                 const processed = [];
                 for (const stored of rows) {
                     try {
-                        const row = includeApiKeys ? stored : stripStoreRow(store, stored);
+                        const filtered = includeApiKeys ? stored : stripStoreRow(store, stored);
+                        const row = store === 'assets' ? withoutPetObservation(filtered) : filtered;
                         const value = mode === 'media_only' ? spaceMediaRow(store, row)
                             : mode === 'text_only' && store === 'assets' && row.id === HELP_HISTORY_KEY ? { id: row.id, data: helpTextHistory(row.data) } : row;
                         if (isOpaqueStore(store)) {
@@ -862,6 +866,12 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const existing = await new Promise<any>((resolve, reject) => { const req = db.transaction(store).objectStore(store).get(store === 'emojis' ? row.name : row.id); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
         if (store === 'emojis') return patchEmojiOriginal(existing, row);
         if (store === 'assets') {
+            const parent = closetPictureOwner(row.id);
+            if (parent) return new Promise<any>((resolve, reject) => {
+                const req = db.transaction(store).objectStore(store).getKey(parent);
+                req.onsuccess = () => resolve(req.result ? row : null);
+                req.onerror = () => reject(req.error);
+            });
             if (row.id === HELP_HISTORY_KEY) return existing ? { id: row.id, data: restoreHelpMedia(existing.data, row.data) } : null;
             if (row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(applyFriendFeedMedia(parseFriendFeed(existing?.data ?? null), JSON.parse(row.data))) };
             return mediaAsset(row.id) ? row : null;
@@ -878,6 +888,11 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         }
         if (!existing) return null;
         const media = spaceMediaRow(store, row);
+        if (store === 'characters' && media.chibiStudio) {
+            const { vectorPet: incoming, ...other } = media.chibiStudio;
+            const vectorPet = restorePetMedia(existing.chibiStudio?.vectorPet, incoming);
+            media.chibiStudio = { ...existing.chibiStudio, ...other, ...(vectorPet && { vectorPet }) };
+        }
         if (store === 'characters' && (media.videoAvatar || media.videoAvatarWardrobe)) {
             const saved = [media.videoAvatar, ...(media.videoAvatarWardrobe || [])].filter(Boolean);
             const local = [existing.videoAvatar, ...(existing.videoAvatarWardrobe || [])].filter(Boolean);
@@ -940,6 +955,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 let rows: any[] = isOpaqueStore(store)
                     ? await Promise.all(parsed.map((row: any) => mapOpaqueRow(store, row, unpack)))
                     : await unpack(parsed);
+                if (store === 'assets' && !mediaOnly) rows = rows.map(withoutPetObservation);
                 if (remap && !isOpaqueStore(store)) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
                 // 包的行先过一遍清洗（utils/customApps/restoredApps.ts）；媒体包只补本机行的图标，不经过这里。

@@ -13,10 +13,11 @@ import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
 import { readFriendFeed } from '../utils/friendFeed';
-import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset } from '../utils/activityBackup';
+import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset, withoutPetObservation } from '../utils/activityBackup';
 import { isSavedFontId, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from '../utils/fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory } from '../utils/sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow } from '../utils/emojiBackup';
+import { stickerCard, stickerCardMedia } from '../utils/desktopPet/stickerCard';
 import { retireCloudCharacter } from '../utils/amsgCloudRetirement';
 import { AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY } from '../utils/amsgOwnerReconcile';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../utils/amsgGlobalGate';
@@ -2980,6 +2981,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDataLoaded]);
 
+  useEffect(() => {
+      const syncCostume = (event: Event) => {
+          const {id,slot} = (event as CustomEvent<{id:string;slot:import('../types').VectorPetStudioSlot}>).detail;
+          setCharacters(current => current.map(c => c.id === id ? {...c,chibiStudio:{...c.chibiStudio,vectorPet:slot}} : c));
+      };
+      window.addEventListener('desktop-pet-costume',syncCostume);
+      return () => window.removeEventListener('desktop-pet-costume',syncCostume);
+  }, []);
+
   // ─── utils 层直写 DB 后的内存回灌 ───
   // 这两条路都在 React 之外把角色写进了 IndexedDB。不回灌的话内存里那份角色停在旧值，
   // 之后随便哪个 updateCharacter 都会拿旧内存合并写回，把刚写进去的东西反向抹掉
@@ -3619,6 +3629,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
 
     bumpApiConfigVersion();
+    void import('../utils/desktopPet/preset').then(m=>m.refreshPetPreset(id, targetPreset.config)).catch(()=>addToast('随行桌宠的预设快照更新失败，请重试','error'));
     void refreshPresetSnapshotsEverywhere(targetPreset).then(({ updatedCurrentCharacters }) => {
       if (updatedCurrentCharacters) setCharacters(updatedCurrentCharacters);
       scheduleAmsgLlmCredentialSync();
@@ -5044,6 +5055,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (storeName === 'assets') {
                               const id = item?.id;
                               if (mode === 'text_only') return exportActivityTextAsset(item);
+                              if (mode !== 'media_only' && id === 'desktop_pet_v1') return withoutPetObservation(item);
                               if (mode === 'media_only' && id === HELP_HISTORY_KEY) return { id, data: helpMediaHistory(item.data) };
                               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return undefined;
                               if (typeof id === 'string' && (
@@ -5055,6 +5067,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   zip.fileBlob(path, blob, { compression: 'STORE' });
                               });
                           }
+                          if (mode === 'media_only' && storeName === 'messages' && stickerCard(item)) {
+                              const { id, charId, role, type, timestamp } = item;
+                              return { id, charId, role, type, timestamp, content: '', metadata: stickerCardMedia(item.metadata.scoreCard) };
+                          }
                           if (mode === 'media_only' && storeName === 'messages'
                               && !(item.type === 'image' || item.type === 'emoji'
                                   || item.metadata?.cameraSnapshotRef || item.metadata?.cameraSnapshotExpired === true)) {
@@ -5064,6 +5080,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               const c = item as CharacterProfile;
                               const extracted = {
                                   charId: c.id,
+                                  vectorPet: c.chibiStudio?.vectorPet,
                                   decoration: exportDecorationMedia(c),
                                   avatar: c.avatar,
                                   companionAvatar: c.companionAvatar,

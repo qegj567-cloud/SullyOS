@@ -1,0 +1,67 @@
+import {describe,it,expect} from 'vitest';
+import {AppID} from '../../types';
+import {emptyPets,parsePets,togglePet,settle} from './state';
+import {parsePack} from './scanCorpus';
+import {corpusFields,cardField,localReaction,recentExperiences,memoryField} from './localReactions';
+import {depart,postcardNote} from './raising';
+import {LANDMARKS} from './islands';
+import {mayObserve,parseObservation,observationDelay} from './observation';
+import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
+
+describe('桌宠语料与借眼',()=>{
+    it('本地碎碎念优先用伙伴的台词，有多句时避开上一句',()=>{
+        const state=emptyPets(),first=()=>0;
+        const previous=localReaction(state,'a','observe',first);
+        expect(localReaction(state,'a','observe',first,previous)).not.toBe(previous);
+        state.corpora={a:{observe:['在这里。','在那边。']},b:{observe:['只有我。']}};
+        expect(localReaction(state,'a','observe',first,'在这里。')).toBe('在那边。');
+        expect(localReaction(state,'b','observe',first,'只有我。')).toBe('只有我。');
+    });
+    it('整包只覆盖日常与回忆，单项仅取目标场景，思考和不完整的回忆不能覆盖原稿',()=>{
+        const bank=Object.fromEntries(Object.keys(corpusFields).map(k=>[k,[memoryField(k)?'想念{名称}。':'有你的信。']]));
+        expect(Object.keys(bank)).toHaveLength(19);
+        const oldField=cardField(LANDMARKS[0].id);
+        const legacy=JSON.stringify({...bank,[oldField]:['旧来信']});
+        expect(parsePack(legacy)).toEqual(bank);
+        expect(()=>parsePack(legacy,oldField)).toThrow('场景');
+        expect(parsePack('<think>草稿</think>'+JSON.stringify(bank))).toEqual(bank);
+        expect(parsePack(JSON.stringify(bank),'pat')).toEqual({pat:['有你的信。']});
+        expect(()=>parsePack('{"hello":["嗨"]}')).toThrow('不完整');
+        expect(()=>parsePack('{"afterStudy":["上过课。"]}','afterStudy')).toThrow('不完整');
+        expect(()=>parsePack('{"pat":["<think>秘密</think>"]}','pat')).toThrow('不完整');
+    });
+    it('双人同游能分别回忆，借眼短评不算经历，换语料不覆盖旧信',()=>{
+        const s=emptyPets();togglePet(s,'a',0);togglePet(s,'b',0);
+        depart(s,{id:'a',name:'梨'},'travel',0,{id:'b',name:'桃'},1,()=>0);
+        const outing=s.pets.a.outing!,spot=LANDMARKS[outing.index],field=cardField(spot.id);
+        s.corpora={a:{[field]:['今天替你看过海。'],afterTrip:['去过{名称}。']},b:{afterTrip:['还想去{名称}！']}};
+        settle(s,outing.ends);
+        s.journal.push({...s.journal[0],trigger:'auto',timestamp:outing.ends+1});
+        const saved=parsePets(JSON.stringify(s));
+        expect(recentExperiences(saved,'a')).toHaveLength(1);
+        expect(localReaction(saved,'a','observe',()=>0)).toBe('去过'+spot.name+'。');
+        expect(localReaction(saved,'b','observe',()=>0)).toBe('还想去'+spot.name+'！');
+        expect(recentExperiences(saved,'c')).toEqual([]);
+        saved.corpora!.a[field]=['下次再来。'];
+        expect(postcardNote(saved.cards![0],{note:'默认一',note02:'默认二'})).toBe('今天替你看过海。');
+    });
+    it('旧碎碎念不授权，自动受角色、出勤、范围与回避限制，迁移授权失效',()=>{
+        const s=emptyPets();s.enabled=true;s.auto=true;togglePet(s,'a');
+        expect(mayObserve(s,'a',AppID.Launcher)).toBe(false);
+        const scope=parseObservation({mode:'interval',minutes:8,charId:'a',apps:[AppID.Launcher,AppID.Settings,AppID.DesktopPet]})!;
+        expect(scope.apps).toEqual([AppID.Launcher]);
+        expect(parseObservation({...scope,apps:[]})).toBeUndefined();
+        expect(observationDelay(scope)).toBe(480000);
+        expect(observationDelay({...scope,mode:'random'},()=>.5)).toBe(720000);
+        s.observation=scope;
+        expect(mayObserve(s,'a',AppID.Launcher)).toBe(true);
+        expect(mayObserve(s,'b',AppID.Launcher)).toBe(false);
+        expect(mayObserve(s,'a',AppID.Chat)).toBe(false);
+        expect(mayObserve({...s,active:[]},'a',AppID.Launcher)).toBe(false);
+        expect(mayObserve({...s,muted:[AppID.Launcher]},'a',AppID.Launcher)).toBe(false);
+        const row={id:'desktop_pet_v1',data:JSON.stringify(s)};
+        expect(parsePets(exportActivityTextAsset(row)?.data).observation).toBeUndefined();
+        expect(parsePets(withoutPetObservation(row).data).observation).toBeUndefined();
+        expect(parsePets(row.data).observation).toEqual(scope);
+    });
+});
