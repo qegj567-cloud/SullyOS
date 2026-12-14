@@ -15,6 +15,8 @@ import {
     unpackLatestStoryArchive,
 } from '../../../utils/storyTheaterArchive';
 import { trackEvent } from '../../../utils/analytics';
+import { MeetingGeneration } from '../../../utils/meetingGeneration';
+import { throwIfAborted } from '../../../utils/abortSignal';
 import { Archive, ArrowBendDownRight, ArrowClockwise, ArrowLeft, Broadcast, CaretDown, CaretLeft, CaretRight, ChatCircleDots, Clock, Database, DownloadSimple, Eye, EyeSlash, FilmSlate, GearSix, HeartStraight, Key, MapPin, PaperPlaneTilt, PencilSimple, SlidersHorizontal, SpinnerGap, Trash, X } from '@phosphor-icons/react';
 import { useOS } from '../../../context/OSContext';
 import TokenImg from '../../os/TokenImg';
@@ -307,6 +309,9 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const [messages, setMessages] = useState<Message[]>([]);
     const [input, setInput] = useState('');
     const [sending, setSending] = useState(false);
+    const [canStop, setCanStop] = useState(false);
+    const generationRef = useRef<MeetingGeneration | null>(null);
+    React.useLayoutEffect(() => () => { generationRef.current?.stop('退出'); }, [entry.id]);
     const [memoryStatus, setMemoryStatus] = useState('');
     const [contextTokens, setContextTokens] = useState(0);
     const [contextTokensExact, setContextTokensExact] = useState(false);
@@ -605,19 +610,23 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     }, [actors, addToast, entry, exporting, mask.name, messages]);
 
     const callCompletion = useCallback(async (
+        generation: MeetingGeneration,
         payload: Array<{ role: string; content: string }>,
         settings?: Partial<StoryGenerationSettings>,
         onPromptTokens?: (tokens: number) => void,
         purpose = '剧情见面生成',
     ): Promise<string> => {
         const generationSettings = prepareStoryGenerationSettings(settings, entry.omitSamplingParams === true);
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        throwIfAborted(generation.signal);
+        const response = await generation.wait(fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
+            signal: generation.signal,
+            __sullyHandlesFailure: () => generation.signal.aborted,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({ model: apiConfig.model, messages: payload, stream: false, ...generationSettings }),
             __sullyMeta: { appId: 'date', appName: '见面', ...theaterCharMeta, purpose },
-        } as RequestInit);
-        const data = await safeResponseJson(response);
+        } as RequestInit));
+        const data = await generation.wait(safeResponseJson(response));
         if (!response.ok) throw new Error(describeStoryApiError(response.status, data));
         const reportedPromptTokens = Number(data?.usage?.prompt_tokens);
         if (Number.isFinite(reportedPromptTokens) && reportedPromptTokens > 0) onPromptTokens?.(reportedPromptTokens);
@@ -769,6 +778,10 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         if (sendLock.current || !canStart) return;
         sendLock.current = true;
         setSending(true);
+        const generation = new MeetingGeneration(rerollTarget ? '重随剧情见面' : '剧情见面生成');
+        generationRef.current = generation;
+        setCanStop(true);
+        let savedInput = false;
         setRerollingId(rerollTarget?.id || null);
         try {
             const before = (await DB.getMessagesByCharId(threadId, true))
@@ -810,11 +823,17 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                             ...(affinityInputs.length > 0 ? { theaterAffinityInputs: affinityInputs } : {}),
                             ...(isContinueTurn ? { theaterContinue: true } : {}),
                         });
-            if (!isReroll && !assistantOpening) await loadMessages();
+            if (!isReroll && !assistantOpening) {
+                savedInput = !continueRequested && !!typedText;
+                await loadMessages();
+            }
+            throwIfAborted(generation.signal);
 
             // 归档不能只放在成功生成之后：一旦会话已经碰到上游上下文上限，正文永远生成
             // 不出来，后置归档也就永远没有机会执行。重试已有 user 楼层时先归档，窗口可自愈。
             const promptEntry = await archiveIfNeeded() || entry;
+            // 归档本身可能正在写事件盒，等它安全结束后再放开输入。
+            throwIfAborted(generation.signal);
 
             const current = (await DB.getMessagesByCharId(threadId, true))
                 .filter(message => message.metadata?.source === 'story_theater')
@@ -822,11 +841,12 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             const history = current.filter(message => message.id !== userMessageId && message.id !== rerollTarget?.id);
             const visibleHistory = history.filter(message => !mirrorArchived(message, promptEntry));
 
-            const [actorContext, maskMemoryContext, vectorRecall] = await Promise.all([
+            throwIfAborted(generation.signal);
+            const [actorContext, maskMemoryContext, vectorRecall] = await generation.wait(Promise.all([
                 buildActorContexts(modelText),
                 buildMaskMemoryContext(modelText),
                 independentRecall(modelText, visibleHistory.slice(-8), promptEntry),
-            ]);
+            ]));
             const summaries = promptEntry.archives.filter(archive => archive.summary).map((archive, index) => `事件盒 ${index + 1}：${archive.summary}`).join('\n\n');
             const scenario = [
                 `### 当前剧情\n标题：${entry.title}\n前提：${entry.premise || '沿用已经发生的正文自然继续。'}`,
@@ -886,6 +906,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             setContextTokens(promptTokenCount);
             setContextTokensExact(false);
             const generated = await callCompletion(
+                generation,
                 payload,
                 compiled.settings,
                 reported => {
@@ -896,6 +917,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 },
                 isReroll ? '重随剧情见面' : assistantOpening ? '剧情见面开场' : '剧情见面生成',
             );
+            generation.finish(true);
+            setCanStop(false);
             const prefill = compiled.assistantPrefill?.content || '';
             const rawContent = prefill && !generated.startsWith(prefill) ? `${prefill}${generated}` : generated;
             // 关系绝对值要承接最近一轮，即使那轮刚被折叠进事件盒，也不能回退到 50。
@@ -926,6 +949,12 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             if (entry.writesToCharacterMemory) void applyActorMemoryPipeline();
             else void archiveIfNeeded();
         } catch (error: any) {
+            if (generation.signal.aborted) {
+                // 已发出的推进留在楼层里。清掉输入框中的副本，让用户只需写补充内容。
+                if (savedInput) setInput(current => current === input ? '' : current);
+                return;
+            }
+            generation.finish(false);
             console.error('[StoryTheater] send failed', error);
             const message = String(error?.message || error);
             const isOpaqueBrowserFailure = /load failed|failed to fetch|networkerror|network request failed/i.test(message);
@@ -938,6 +967,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 'error',
             );
         } finally {
+            generationRef.current = null;
+            setCanStop(false);
             sendLock.current = false;
             setSending(false);
             setRerollingId(null);
@@ -1076,7 +1107,18 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 <div className='meeting-story-composer flex items-end gap-2 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm'>
                     <button type='button' onClick={() => void send(undefined, true)} disabled={sessionBusy || !canStart} className='self-end h-11 shrink-0 px-3 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-bold active:scale-95 transition-transform disabled:opacity-30' title='本轮不主动行动，让剧情按当前预设继续' aria-label='继续当前剧情'>继续</button>
                     <textarea value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void send(); } }} disabled={sessionBusy} rows={2} placeholder={pendingRetryInput ? '留空并点击推进，可继续上次中断' : canWriteOpening ? '也可以先写一句；留空推进则由故事开场' : '写下动作、对白、时间跳转，或你希望故事发生的事……'} className='meeting-story-input min-w-0 min-h-12 max-h-36 flex-1 px-2 py-2 bg-transparent text-sm leading-6 resize-none outline-none disabled:opacity-50' />
-                    <button onClick={() => void send()} disabled={sessionBusy || (!input.trim() && !pendingRetryInput && !canWriteOpening)} title={!input.trim() && pendingRetryInput ? '继续上次中断' : canWriteOpening && !input.trim() ? '让故事先开场' : '推进'} className='story-send-button self-end w-11 h-11 shrink-0 rounded-xl bg-slate-900 text-white grid place-items-center disabled:opacity-30'>{sending ? <SpinnerGap size={18} className='animate-spin' /> : <PaperPlaneTilt size={18} weight='fill' />}</button>
+                    {canStop ? (
+                        <button type='button' aria-label='停止生成' title='停止生成' onClick={() => {
+                            if (!generationRef.current?.stop('停止')) return;
+                            setCanStop(false);
+                            addToast('已停止生成', 'info');
+                        }} className='story-send-button self-end w-11 h-11 shrink-0 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center gap-1 active:scale-95'>
+                            <span className='w-3 h-3 rounded-sm bg-current' aria-hidden='true' />
+                            <span className='text-[10px] leading-none'>停止</span>
+                        </button>
+                    ) : (
+                        <button onClick={() => void send()} disabled={sessionBusy || (!input.trim() && !pendingRetryInput && !canWriteOpening)} title={!input.trim() && pendingRetryInput ? '继续上次中断' : canWriteOpening && !input.trim() ? '让故事先开场' : '推进'} className='story-send-button self-end w-11 h-11 shrink-0 rounded-xl bg-slate-900 text-white grid place-items-center disabled:opacity-30'>{sending ? <SpinnerGap size={18} className='animate-spin' /> : <PaperPlaneTilt size={18} weight='fill' />}</button>
+                    )}
                 </div>
                 <div className='mt-2 text-center text-[9px] text-slate-400'>Ctrl / ⌘ + Enter 推进 · 长按楼层可编辑或删除</div>
             </div>

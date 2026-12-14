@@ -24,6 +24,7 @@ import {
 } from '../../utils/ttsRouter';
 
 import { getPendingReplyText } from '../../utils/pendingReply';
+import { MeetingStoppedError } from '../../utils/meetingGeneration';
 import { fetchBlobForShare } from '../../utils/shareExport';
 import VoiceFavoriteActionSheet from '../voice/VoiceFavoriteActionSheet';
 import { getVoiceFavorite, makeVoiceFavoriteId, removeVoiceFavorite, saveVoiceFavorite } from '../../utils/voiceFavorites';
@@ -134,6 +135,7 @@ interface DateSessionProps {
     encounterId?: string;
     onSendMessage: (text: string, kind?: 'continue') => Promise<string>; // Returns AI content
     onReroll: () => Promise<string>;
+    onStopGeneration?: () => boolean;
     onExit: () => void;
     onEditMessage: (msg: Message) => void;
     onDeleteMessage: (msg: Message) => void;
@@ -206,6 +208,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     encounterId,
     onSendMessage, 
     onReroll, 
+    onStopGeneration,
     onExit,
     onEditMessage,
     onDeleteMessage,
@@ -268,7 +271,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     const choicesReady = choicesEnabled && !isTyping && !pendingRetryText && actionChoices.length > 0
         && (isNovelMode || (!isTextAnimating && dialogueQueue.length === 0));
     const offerChoices = choicesReady && (choicePanel && choicePanel.messageId === latestMessageId ? choicePanel.open : !isNovelMode);
-    const inputVisible = showInputBox;
+    const inputVisible = showInputBox && !isTyping;
     const inputFieldRef = useRef<HTMLTextAreaElement>(null);
     const chooseAction = (choice: DateActionChoice) => {
         if (isTyping) return;
@@ -869,8 +872,10 @@ const DateSession: React.FC<DateSessionProps> = ({
             setPendingRetryText('');
         } catch (e: any) {
             // onSendMessage 内部含 API 调用 + 回复后处理, 抛错不一定是网络。用中性文案, 不误导成"连接中断"。
-            setPendingRetryText(text);
-            setCurrentText(`(出错了: ${e?.message || '未知错误'})`);
+            // 主动停止时原话已经在记录里，编辑原话后「重试」应以最新内容为准。
+            const stopped = e instanceof MeetingStoppedError;
+            setPendingRetryText(stopped ? '' : text);
+            if (!stopped) setCurrentText(`(出错了: ${e?.message || '未知错误'})`);
             setShowInputBox(true);
         } finally {
             setIsTyping(false);
@@ -901,6 +906,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             setDialogueQueue(items);
             if (items.length > 0) processNextDialogue(items[0], items.slice(1));
         } catch(e: any) {
+            if (e instanceof MeetingStoppedError) return;
             // 父级 handleReroll 只抛不提示；这里不给反馈的话，点了「重新生成」
             // 没动静用户会以为没点上（旧版更糟：消息已被删还毫无提示）
             addToast(`重新生成失败: ${e?.message || '未知错误'}`, 'error');
@@ -1031,6 +1037,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                         <div className="relative">
                         {showInputGuide && <span id={inputGuideId} role="status" className="date-input-hint">点这里展开输入框</span>}
                         <button
+                            disabled={isTyping}
                             onClick={(e) => { e.stopPropagation(); if (inputVisible) { setShowInputBox(false); setChoicesOpen(false); } else setShowInputBox(true); setShowMenu(false); setShowVoiceLangPicker(false); }}
                             className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showInputGuide ? 'date-input-discovery' : ''} ${inputVisible ? 'bg-primary border-primary text-white' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}
                             aria-describedby={showInputGuide ? inputGuideId : undefined}
@@ -1381,13 +1388,17 @@ const DateSession: React.FC<DateSessionProps> = ({
             {/* Input Layer */}
             <div className={`absolute flex justify-center ${expandedInput && inputVisible ? 'inset-0 z-[120] items-center bg-black/40 pointer-events-auto' : 'inset-x-0 bottom-0 z-40 pointer-events-none'} transition-opacity duration-150 ${isTyping || inputVisible ? 'opacity-100' : 'opacity-0'}`}
                 onClick={expandedInput ? (e) => { e.stopPropagation(); setExpandedInput(false); inputFieldRef.current?.focus({ preventScroll: true }); } : undefined}>
-                {isTyping && (
-                    <div className="absolute bottom-1/2 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-auto">
-                        <div className="bg-black/80 backdrop-blur-md px-6 py-3 rounded-full border border-white/20 shadow-2xl animate-pulse flex items-center gap-3">
-                             <div className="flex gap-1.5"><div className="w-2 h-2 bg-white rounded-full animate-bounce"></div><div className="w-2 h-2 bg-white rounded-full animate-bounce delay-75"></div><div className="w-2 h-2 bg-white rounded-full animate-bounce delay-150"></div></div>
-                             <span className="text-xs text-white font-bold tracking-widest uppercase">Typing...</span>
-                        </div>
-                    </div>
+                {isTyping && onStopGeneration && (
+                    <button type="button" aria-label="停止生成" onClick={event => {
+                        event.stopPropagation();
+                        if (onStopGeneration()) {
+                            setShowInputBox(true);
+                            addToast('已停止生成', 'info');
+                        }
+                    }} className="absolute bottom-4 mb-[env(safe-area-inset-bottom)] z-50 pointer-events-auto flex items-center gap-3 rounded-full bg-black/80 backdrop-blur-md border border-white/20 shadow-2xl px-5 h-11 text-white text-xs font-bold whitespace-nowrap active:scale-95">
+                        <span className="flex gap-1 motion-safe:animate-pulse" aria-hidden="true"><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /></span>
+                        <span className="w-2.5 h-2.5 rounded-sm bg-current" aria-hidden="true" />停止生成
+                    </button>
                 )}
                 {inputVisible && (
                     <div className={`date-dialogue-surface date-composer${lightReading ? ' date-composer--light' : ''}${expandedInput ? ' date-composer--expanded' : ''}`}

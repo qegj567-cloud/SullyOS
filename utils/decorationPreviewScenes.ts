@@ -1,5 +1,6 @@
 import type {DecorationPreset} from './chatDecoration';
-import {cssRuleSelectors,maskCssComments} from './cssRuleSelectors';
+import {cssRuleSelectors,maskCssComments,splitCssSelectors} from './cssRuleSelectors';
+import {BUBBLE_CSS_SCOPE} from './bubbleCss';
 import {CHAT_PREVIEW_SCENES,type ChatPreviewScene} from './chatPreviewFixtures';
 
 export type DecorationThumbnailPart = 'bubbles'|'background'|'psyche'|'profile'|'avatar'|'schedule'|'journal'|'date'|'story'|'collaboration';
@@ -38,10 +39,14 @@ export function decorationPreviewScenes(value: unknown, scope: 'preset'|'all' = 
   // Scan once: a regex searching for the next opening brace retries at every
   // byte of a large data URL in a declaration and can freeze mobile browsers.
   const masked = maskCssComments(css);
-  const selectors = cssRuleSelectors(css).rules.map(rule => masked.slice(rule.start, rule.end)).join('\n');
+  const groups = cssRuleSelectors(css).rules.map(rule => masked.slice(rule.start, rule.end));
+  const selectors = groups.join('\n');
   const ids = new Set<string>();
   const add = (...scenes: string[]) => scenes.forEach(id => ids.add(id));
-  if (p.layout || p.background || /\.sully-chat-(?:root|header|inputbar|composer|message)(?![\w-])/.test(selectors)) {
+  // A chat-root prefix on a bubble does not style the entire page.
+  const pageHook = /\.sully-chat-(?:root|header|inputbar|composer|message)(?![\w-])/;
+  if (p.layout || p.background || groups.some(group => pageHook.test(group) &&
+      splitCssSelectors(group).some(s => pageHook.test(s) && !BUBBLE_CSS_SCOPE.test(s.trim())))) {
     add('conversation','voice','voice-loading','voice-playing','transfer','transfer-accepted','transfer-returned','psyche','psyche-open');
   }
   if (p.bubbles || /\.sully-bubble[\w-]*/.test(selectors)) add('conversation');
