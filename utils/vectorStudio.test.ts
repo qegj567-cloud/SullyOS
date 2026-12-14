@@ -687,9 +687,10 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     }
 
     const { helpDeskCatalog, buildHelpDeskKnowledge } = await import('./sullyHelpDesk');
-    const creatorChapter = helpDeskCatalog.find((p: any) => p.title === '捏脸·开发');
-    expect(creatorChapter?.areas.map((a: any) => a.label)).toContain('造型室');
+    const studioChapter = helpDeskCatalog.find(p => p.title === '造型室');
+    expect(studioChapter?.areas.map(a => a.label)).toContain('保存造型和导出透明 PNG');
     const lookup = buildHelpDeskKnowledge([], []);
+    expect(lookup([{role:'user',content:'造型室怎么导出透明 PNG？'}])).toContain('尚未保存的试穿效果');
     const outfitAnswer = lookup([{ role: 'user', content: '分片造型室怎么一键试穿草莓茶会洛丽塔或随机灵感搭配' }]);
     expect(outfitAnswer).toContain('草莓茶会洛丽塔');
     expect(outfitAnswer).toContain('灵感搭配');

@@ -1,4 +1,3 @@
-import {segmentedProject} from '../utils/desktopPet/runtime';
 import {usePetLooks} from '../utils/desktopPet/usePetLooks';
 import {rememberLetter} from '../utils/desktopPet/travelLetter';
 import {PetRaising, TideSnackSvg} from '../components/desktopPet/PetRaising';
@@ -581,12 +580,12 @@ export default function DesktopPetApp() {
                     <h2>表情工坊</h2>
                     <button aria-label="关闭表情工坊" type="button" onClick={closeMore}><X size={19}/></button>
                 </div>
-                {segmentedProject(char)
+                {char.chibiStudio?.vectorPet?.project
                     ? <Suspense fallback={<p role="status">正在准备表情…</p>}>
-                        <StickerWorkshop key={char.id} char={char} paper standalone/>
+                        <StickerWorkshop key={char.id} char={char} paper standalone openStudio={()=>{closeMore();setStudio(char.id);}}/>
                     </Suspense>
                     : <div className="pet-sticker-start">
-                        <p>先为{char.name}保存一套造型，就能制作专属表情了。</p>
+                        <p>先为{char.name}保存造型就能导出透明立绘。制作动态表情请选择分片素体 01 或 02。</p>
                         <button type="button" onClick={()=>{closeMore();setStudio(char.id);}}>去造型室</button>
                     </div>}
             </TideSheet>}
@@ -661,9 +660,9 @@ export default function DesktopPetApp() {
                 open={outfitOpen}
                 char={char}
                 onClose={() => setOutfitOpen(false)}
-                onApplied={lookName => {
+                onApplied={(lookName,hasThumbnail) => {
                     if (char) triggerStageMotion(char.id, 'cheer');
-                    os.addToast(`已换上「${lookName}」`, 'success');
+                    os.addToast(`已换上「${lookName}」` + (hasThumbnail ? '' : '，暂未生成缩略图'), 'success');
                 }}
                 onError={msg => os.addToast(msg, 'error')}
             />

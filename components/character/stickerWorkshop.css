@@ -217,6 +217,13 @@
   min-height: 40px;
   padding-inline: 0;
 }
+.sw-footer .sw-portrait {
+  flex: none;
+  min-height: 36px;
+  color: var(--sw-action);
+  font-weight: 600;
+}
+.sw-footer > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sw-actions {
   grid-template-columns: 2fr 3fr;
 }
@@ -426,7 +433,6 @@
 .pet-sticker-sheet .sw-tile[data-checked="true"] .sw-tick {color:var(--sw-action);background:var(--sw-paper)}
 .pet-sticker-sheet .pet-sticker-workshop p[role=status] {color:var(--sw-ink);line-height:1.5;margin-top:4px}
 .pet-sticker-sheet .sw-footer {min-height:42px;gap:8px;flex:none}
-.pet-sticker-sheet .sw-footer>span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pet-sticker-sheet .sw-footer>button {flex:none}
 .pet-sticker-sheet .sw-actions button {min-height:45px;border-radius:17px;font-size:14px}
 .pet-home .pet-sticker-sheet .pet-sticker-workshop .sw-actions button:last-child {

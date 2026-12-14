@@ -3,7 +3,7 @@ import {Sparkle, X} from '@phosphor-icons/react';
 import type {CharacterProfile} from '../../types';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {loadPetRuntime, type QuickLookSummary} from '../../utils/desktopPet/runtime';
-import {saveVectorPet} from './PetStudio';
+import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
 
 const STYLE_ORDER = ['甜美', '学院', '日常', '帅气', '幻想', '节日'];
 const BODY_OPTIONS = [['01', '01 修长'], ['02', '02 小巧'], ['original', '原始素体']] as const;
@@ -13,7 +13,7 @@ export const PetOutfitDrawer: React.FC<{
     open: boolean;
     char: CharacterProfile | undefined;
     onClose: () => void;
-    onApplied: (lookName: string) => void;
+    onApplied: (lookName: string, hasThumbnail: boolean) => void;
     onError: (msg: string) => void;
 }> = ({open, char, onClose, onApplied, onError}) => {
     const [catalog, setCatalog] = useState<{studio: QuickLookSummary[]; original: QuickLookSummary[]}>();
@@ -120,11 +120,11 @@ export const PetOutfitDrawer: React.FC<{
         try {
             const rt = await loadPetRuntime();
             const nextProject = await rt.seedQuickVectorProject(lookName, base, options);
-            await saveVectorPet(char.id, nextProject);
-            onApplied(label);
+            const slot = await saveVectorPet(char.id, nextProject);
+            onApplied(label, !!slot.img);
             onClose();
-        } catch {
-            onError('穿搭保存失败，请重试');
+        } catch (error) {
+            onError(lookSaveMessage(error));
         } finally {
             setApplying('');
         }

@@ -4,6 +4,15 @@ import {trackEvent} from '../analytics';
 
 vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
 
+it('透明立绘只记固定结果，不传名称或错误详情',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('导出透明立绘');petEvent('立绘导出失败');petEvent('导出透明立绘：私人文件名.png' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'导出透明立绘'}],['随行桌宠互动',{动作:'立绘导出失败'}],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('桌宠演出统计仅上报固定类别，过滤无效人数',()=>{
     for(const count of [1,2,3,0,4,NaN])recordPetPerformance(count);
     expect(vi.mocked(trackEvent).mock.calls).toEqual([

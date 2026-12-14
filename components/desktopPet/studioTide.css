@@ -101,6 +101,7 @@ header .actions #petSave {
 }
 #studioFiles {
     position:absolute; right:12px; top:calc(100% - 2px); display:grid; width:162px; padding:7px 14px;
+    max-height:calc(100vh - 80px); max-height:calc(100dvh - 80px); overflow-y:auto; overscroll-behavior:contain;
     background:var(--paper); border-radius:12px; box-shadow:0 9px 38px #10152e47;
 }
 #studioMenu #studioFiles :is(button,.file-button) {

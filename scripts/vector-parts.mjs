@@ -10,9 +10,11 @@ const root=fileURLToPath(new URL('../public/like520/vector-studio/',import.meta.
 export function vectorParts(){
   const hash=createHash('sha256');
   const read=name=>{
-    const bytes=readFileSync(resolve(root,name));
-    hash.update(bytes);
-    return JSON.parse(bytes);
+    // A Git checkout on Windows can change the line endings of just some
+    // catalog files. Use the repository's LF form for a portable revision.
+    const source=readFileSync(resolve(root,name),'utf8').replaceAll('\r\n','\n');
+    hash.update(source);
+    return JSON.parse(source);
   };
   const shapes=read('shapes.json'),hair=read('wardrobeHair.json');
   const {clothes,retiredClothes,bodies}=read('figureShapes.json');

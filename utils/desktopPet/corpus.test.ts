@@ -1,7 +1,9 @@
-import {describe,it,expect} from 'vitest';
-import {AppID} from '../../types';
-import {emptyPets,parsePets,togglePet,settle} from './state';
-import {parsePack} from './scanCorpus';
+import {describe,it,expect,vi} from 'vitest';
+import {AppID,type APIConfig,type CharacterProfile,type UserProfile} from '../../types';
+import {DB} from '../db';
+import * as apiClient from '../safeApi';
+import {emptyPets,feed,parsePets,togglePet,settle} from './state';
+import {parsePack,scanCorpus} from './scanCorpus';
 import {corpusFields,cardField,localReaction,recentExperiences,memoryField} from './localReactions';
 import {depart,postcardNote} from './raising';
 import {LANDMARKS} from './islands';
@@ -9,6 +11,28 @@ import {mayObserve,parseObservation,observationDelay} from './observation';
 import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
 
 describe('桌宠语料与借眼',()=>{
+    it('经过真实私聊组装后，扫描请求保留本人设定和断点内原声，不重复摘录或带入另一位角色',async()=>{
+        const char:CharacterProfile={id:'voice-a',name:'林枝',avatar:'',description:'',memories:[],
+            systemPrompt:'修琴师，说起音高特别较真，平时话很少。'};
+        const msg={charId:char.id,type:'text',role:'assistant'} as const;
+        await DB.saveMessage({...msg,content:'断点前的私聊'});
+        char.contextUserStartMessageId=await DB.saveMessage({...msg,role:'user',content:'歪了？'});
+        await DB.saveMessage({...msg,content:'差半个音。',metadata:{thinkingChain:'不应进入语料任务的思考'}});
+        await DB.saveMessage({...msg,charId:'voice-b',content:'另一位角色的私聊'});
+        const model=vi.spyOn(apiClient,'safeFetchJson').mockResolvedValue({choices:[{message:{content:'{"pat":["手别抖。"]}'}}]});
+        try{
+            await scanCorpus({char,user:{name:'夏'} as UserProfile,api:{baseUrl:'https://fixture.invalid/v1',model:'test'} as APIConfig,
+                presets:[],existing:{},field:'pat',events:[],direction:'',signal:new AbortController().signal,onPhase:()=>{}});
+            expect(model).toHaveBeenCalledOnce();
+            const messages=JSON.parse(String(model.mock.calls[0][1]?.body)).messages;
+            const prompt=JSON.stringify(messages);
+            expect(prompt).toContain(char.systemPrompt);
+            expect(prompt).toContain('林枝自己的语气');
+            expect(prompt.match(/差半个音。/g)).toHaveLength(1);
+            expect(prompt).not.toMatch(/断点前的私聊|另一位角色的私聊|不应进入语料任务的思考/);
+        }finally{model.mockRestore();}
+    },15000);
+
     it('本地碎碎念优先用伙伴的台词，有多句时避开上一句',()=>{
         const state=emptyPets(),first=()=>0;
         const previous=localReaction(state,'a','observe',first);
@@ -29,6 +53,16 @@ describe('桌宠语料与借眼',()=>{
         expect(()=>parsePack('{"hello":["嗨"]}')).toThrow('不完整');
         expect(()=>parsePack('{"afterStudy":["上过课。"]}','afterStudy')).toThrow('不完整');
         expect(()=>parsePack('{"pat":["<think>秘密</think>"]}','pat')).toThrow('不完整');
+    });
+    it('回忆先代入真实名称再避开上一句，旧包只有一句回忆时可退回自己的闲聊',()=>{
+        const s=emptyPets(),first=()=>0;
+        togglePet(s,'a');feed(s,'a',0,'阿梨');
+        s.corpora={a:{observe:['在等风。'],afterSnack:['留点{名称}。','{名称}，没了？']}};
+        const previous=localReaction(s,'a','observe',first);
+        expect(previous).toBe('留点草莓大福。');
+        expect(localReaction(s,'a','observe',first,previous)).toBe('草莓大福，没了？');
+        s.corpora.a.afterSnack.pop();
+        expect(localReaction(s,'a','observe',first,previous)).toBe('在等风。');
     });
     it('双人同游能分别回忆，借眼短评不算经历，换语料不覆盖旧信',()=>{
         const s=emptyPets();togglePet(s,'a',0);togglePet(s,'b',0);

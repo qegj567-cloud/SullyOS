@@ -5,7 +5,7 @@ import {appShortcutLaunch} from '../appShortcutLaunch';
 import {trackEvent} from '../analytics';
 import type {Line} from './state';
 
-const petActions=['打开旅行图鉴','查看图鉴藏品','语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败','文字看页','截图看页','分享明信片','生成表情','导出表情','寄出表情','装入表情','表情失败','进修','旅行','抉择','收明信片','导出明信片','动作点播','同台演出','启用','出勤','投喂','出发','带话私聊','手动发起','自动发起','生成成功','请求失败','隐私拦截','页面已变'] as const;
+const petActions=['导出透明立绘','立绘导出失败','打开旅行图鉴','查看图鉴藏品','语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败','文字看页','截图看页','分享明信片','生成表情','导出表情','寄出表情','装入表情','表情失败','进修','旅行','抉择','收明信片','导出明信片','动作点播','同台演出','启用','出勤','投喂','出发','带话私聊','手动发起','自动发起','生成成功','请求失败','隐私拦截','页面已变'] as const;
 export type PetAction=typeof petActions[number];
 export function petEvent(action:PetAction){if(petActions.includes(action))trackEvent('随行桌宠互动',{动作:action});}
 export function recordPetPerformance(count:number){

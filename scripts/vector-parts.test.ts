@@ -1,11 +1,45 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 const loadSource = (file: string) => import(resolve(file).replaceAll('\\', '/'));
 type EyeInk = {source: string; left: [number,number,number,number,string]; right: [number,number,number,number,string]};
 type MouthInk = {source: string; paths: [string, string][]};
 
 describe('Desktop pet vector assets', () => {
+  it('loads the eye template even for a look with both eyes removed', async () => {
+    const {newProject} = await loadSource('public/like520/vector-studio/geometry.js');
+    const project = newProject();
+    project.selected.eyes = null;
+    expect((await restorePet(project)).selected.eyes).toBeNull();
+  });
+
+  it('can render another preset’s iris shine without switching eyes', async () => {
+    const {newProject, originalShines} = await loadSource('public/like520/vector-studio/geometry.js');
+    const {originalShineSwatch} = await loadSource('public/like520/vector-studio/eyeArt.js');
+    for (const shine of originalShines) {
+      const project = newProject();
+      project.edits.eyes_01 = {'left-iris': {shine}};
+      const {catalog} = await petAssets(project);
+      vi.stubGlobal('document', {createElementNS: () => ({setAttribute() {}, append() {}})});
+      try {
+        expect(originalShineSwatch(shine, 'left', catalog, [0, 0, 10, 10])).toBeDefined();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  });
+
+  it('restores nested and cyclic references between previously edited hair styles', async () => {
+    const {newProject} = await loadSource('public/like520/vector-studio/geometry.js');
+    const project = newProject();
+    project.selected.fronthair = 'fronthair_03';
+    const extra = (source: string) => ({'extra-1': {source, shapeKey: 'left'}});
+    project.edits = {fronthair_03: extra('fronthair_01'), fronthair_01: extra('fronthair_02'), fronthair_02: extra('fronthair_01')};
+    const restored = await restorePet(project);
+    expect(restored.edits.fronthair_03).toEqual(project.edits.fronthair_03);
+    expect(restored.edits.fronthair_01).toEqual(project.edits.fronthair_01);
+  });
+
   it('keeps the lazy files and cache revision in sync with the studio catalogs', async () => {
     const {vectorParts}: {vectorParts: () => Map<string,string>} = await loadSource('scripts/vector-parts.mjs');
     for (const [file, expected] of vectorParts()) {
@@ -30,3 +64,22 @@ describe('Desktop pet vector assets', () => {
     }
   });
 });
+
+async function petAssets(project: unknown) {
+  const {loadPetAssets} = await loadSource('public/like520/vector-studio/vectorAssets.js');
+  vi.stubGlobal('fetch', async (url: URL) => {
+    const file = url.pathname.split('/').pop()!;
+    return new Response(readFileSync(resolve('public/like520/vector-studio/pieces', file), 'utf8'));
+  });
+  try {
+    return await loadPetAssets(project);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+async function restorePet(project: unknown) {
+  const {readProject} = await loadSource('public/like520/vector-studio/geometry.js');
+  const {catalog} = await petAssets(project);
+  return readProject(project, catalog, false);
+}

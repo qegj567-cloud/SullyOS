@@ -129,17 +129,21 @@ async function fillMissing(ids,rows){
 
 export async function loadPetAssets(project){
   const selected={skin:'skin_01',...project?.selected};
-  const heads=new Set(),clothes=new Set(),animals=new Set();
+  const clothes=new Set(),animals=new Set();
+  // readProject validates edits on every loaded style (including Sully's),
+  // and uses eyes_01 as its slot schema even when both eyes were removed.
+  const heads=new Set(['eyes_01',...Object.keys(sullyCatalog)]);
   const add=id=>{if(headIds.has(id))heads.add(id)};
-  for(const id of Object.values(selected)){
-    if(!headIds.has(id) && !Object.hasOwn(sullyCatalog,id))continue;
-    add(id);
-    for(const edit of Object.values(project.edits?.[id] || {})){
+  for(const id of Object.values(selected))add(id);
+  // Set iteration visits newly referenced styles once, even for A → B → A.
+  for(const id of heads){
+    for(const edit of Object.values(project?.edits?.[id] || {})){
       add(edit?.source);
       add(edit?.frame);
+      if(typeof edit?.shine==='string')add('eyes_'+edit.shine);
     }
   }
-  if(selected.eyes)add('eyes_01');
+  for(const id of Object.keys(sullyCatalog))heads.delete(id);
   for(const worn of Object.values(project?.figure?.clothes || {}).flat()){
     if(typeof worn!=='string')continue;
     const id=worn.split('-copy-')[0];

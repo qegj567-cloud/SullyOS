@@ -15,8 +15,9 @@ import {contourHandles,editableNodes,eyeContour,maxContourNodes,nearestContour} 
 import {drawnShineSwatch,irisPaint,originalShineSwatch,eyeShine,shineSymbol} from './eyeArt.js';
 
 import {drawFigure,figureLayout,figureFrame,figureParts,garmentArtPose,headPose,outfitFitsBody,switchProjectBody} from './figure.js';
-import {partImage,shareFigureImages} from './partImages.js';
-import {awaitHairTextures} from './hairTexture.js';
+import {partImage} from './partImages.js';
+import {preparePortrait,portraitPng} from './portrait.js';
+import {exportStudioFile,portraitFailed} from './studioExport.js';
 import {figureEditor} from './figureEditor.js';
 import {pinClosetSpace,wearGarments} from './personalCloset.js';
 import {expandLook} from './wardrobeLooks.js';
@@ -1253,11 +1254,8 @@ function inspector() {
   if (category==='skin') {
     const template=document.createElement('button');
     template.textContent='下载'+labels[piece]+'底稿 PNG';
-    template.onclick=()=>run(async()=>{
-      const path=shapeFor(selection(),piece).art, response=await fetch(path);
-      if (!response.ok) throw Error('底稿载入失败');
-      download(await response.blob(),path.split('/').at(-1));
-    });
+    // Skin pieces use the same painted paths as the other vector templates.
+    template.onclick=()=>run(exportPieceTemplate);
     $('bodyOptions').append(template);
   }
   $('paint').hidden=eye || slot.assembly;
@@ -2222,7 +2220,7 @@ $('artworkType').onchange=updateArtworkDialog;
 $('bodyTemplate').onclick=()=>run(async()=>{
   const name=bodyName(activeBody()),{doc}=bodyTemplateFrame();
   const url=URL.createObjectURL(svgBlob(doc));
-  try{download(await pngFromImage(url),name+'-人体模板-472.png');}finally{URL.revokeObjectURL(url);}
+  try{await exportStudioFile('template',await pngFromImage(url),name+'-人体模板-472.png');}finally{URL.revokeObjectURL(url);}
 });
 let artworkJob=0;
 $('artworkDialog').addEventListener('close',()=>{artworkJob++;});
@@ -2231,7 +2229,7 @@ $('drawArtwork').onclick=()=>run(async()=>{
   if(!$('artworkDialog').open)return;
   const {doc}=bodyTemplateFrame();
   drawArtwork({template:svgBlob(doc),category:$('artworkType').selectedOptions[0].text,
-    download,rasterize:pngFromImage,apply:installArtwork});
+    rasterize:pngFromImage,apply:installArtwork});
 });
 $('artworkFile').onchange=async event=>{
   const input=event.currentTarget,file=input.files[0];input.value='';if(!file)return;
@@ -2259,12 +2257,6 @@ async function installArtwork(file){
     }
     $('artworkDialog').close();renderPanel();renderStage();message('已穿上「'+art.name+'」');
   }catch(error){if(valid())throw error;}
-}
-function download(blob, name) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob); link.download = name;
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 function dataUrl(blob) {
   return new Promise((resolve, reject) => {
@@ -2294,26 +2286,26 @@ function documentSvg() {
 }
 const svgBlob = node => new Blob([new XMLSerializer().serializeToString(node)], {type:'image/svg+xml;charset=utf-8'});
 
-$('template').onclick = () => run(async () => {
+async function exportPieceTemplate(){
   const id = currentEdit().source || selection(), key = piece;
   const doc = documentSvg();
   doc.append(drawPiece(category, shapeFor(selection(), key), {gradient:'flat'}));
   const url = URL.createObjectURL(svgBlob(doc));
-  try { download(await pngFromImage(url), id+'-'+key+'.png'); }
+  try { await exportStudioFile('template',await pngFromImage(url), id+'-'+key+'.png'); }
   finally { URL.revokeObjectURL(url); }
+}
+$('template').onclick=()=>run(exportPieceTemplate);
+$('save').onclick = () => run(async()=>{
+  const saved=project,version=revision;
+  const result=await exportStudioFile('project',new Blob([JSON.stringify(project)], {type:'application/json'}), '分片造型.json');
+  if(result!=='cancelled' && project===saved && revision===version){savedRevision=revision;dirty=false;}
 });
-$('save').onclick = () => {
-  download(new Blob([JSON.stringify(project)], {type:'application/json'}), '分片造型.json');
-  savedRevision=revision;dirty=false;
-};
 $('bundle').onclick=()=>run(async()=>{
   $('bundle').disabled=true;
   try{
     const {makeBundle}=await import('./studioBundle.js');
     const blob=await makeBundle(project,figureData);
-    if(parent!==window && new URLSearchParams(location.search).get('embed')==='desktop-pet'){
-      parent.postMessage({type:'vector_pet_bundle',blob},location.origin);
-    }else download(blob,'造型和衣柜.json');
+    await exportStudioFile('bundle',blob,'造型和衣柜.json');
   }finally{$('bundle').disabled=false;}
 });
 $('open').onchange = event => run(async () => {
@@ -2342,20 +2334,24 @@ $('open').onchange = event => run(async () => {
   stopMulti();project=restored;initial=snapshot().project;past=[];future=[];figureUI.clearEdge();revision=savedRevision=++sequence;syncHistory(); renderPanel(); renderStage();
   message(merge?'已打开造型，新增 '+added+' 件收藏，跳过 '+(count-added)+' 件':'已打开作品');
 });
+function fullFigure(){
+  const doc=documentSvg();
+  doc.append(scene({scope:'all'}));
+  return doc;
+}
 $('export').onclick = () => run(async () => {
-  const doc = documentSvg(); doc.append(scene());
-  doc.setAttribute('viewBox',figureFrame(doc).join(' '));
-  await awaitHairTextures(doc);
-  // Keep user-supplied images portable.
-  await Promise.all([...doc.querySelectorAll('image')].map(async image => {
-    const href = image.getAttribute('href');
-    if (href.startsWith('data:')) return;
-    const response = await fetch(href);
-    if (!response.ok) throw Error('底模未能载入，请重试');
-    image.setAttribute('href', await dataUrl(await response.blob()));
-  }));
-  shareFigureImages(doc);
-  download(svgBlob(doc), '分片造型.svg');
+  const doc=fullFigure();
+  await preparePortrait(doc);
+  await exportStudioFile('svg',svgBlob(doc),'分片造型.svg');
+});
+$('exportPortrait').onclick=()=>run(async()=>{
+  $('exportPortrait').disabled=true;
+  try{
+    let blob;
+    try{blob=await portraitPng(fullFigure());}
+    catch(error){portraitFailed();throw error;}
+    await exportStudioFile('portrait',blob,'桌宠透明立绘.png');
+  }finally{$('exportPortrait').disabled=false;}
 });
 window.addEventListener('hair-texture-error',()=>message('头发纹路未能处理，请重新载入图片'));
 $('scope').onclick=e=>{

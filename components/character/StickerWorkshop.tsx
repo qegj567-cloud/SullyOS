@@ -5,7 +5,7 @@ import { useOS } from '../../context/OSContext';
 import { petEvent, openPetChat } from '../../utils/desktopPet/actions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { CharacterProfile } from '../../types';
-import { segmentedProject } from '../../utils/desktopPet/runtime';
+import { loadPetRuntime, segmentedProject } from '../../utils/desktopPet/runtime';
 import {
   chatSize,
   exportSize,
@@ -110,15 +110,18 @@ export default function StickerWorkshop({
   char,
   paper = false,
   standalone = false,
+  openStudio,
 }: {
   char: CharacterProfile;
   paper?: boolean;
   standalone?: boolean;
+  openStudio?: () => void;
 }) {
   const os = useOS();
   const [confirming, setConfirming] = useState(false);
   const [posted, setPosted] = useState(false);
   const project = segmentedProject(char);
+  const look = char.chibiStudio?.vectorPet?.project;
   const [open, setOpen] = useState(standalone),
     [chosen, setChosen] = useState<string[]>([]);
   const [pack, setPack] = useState(0);
@@ -142,7 +145,7 @@ export default function StickerWorkshop({
       request.current?.abort();
       request.current = null;
     };
-  }, [project, char.id]);
+  }, [look, char.id]);
   useEffect(() => {
     if (!open || !project) return;
     const controller = new AbortController();
@@ -172,7 +175,6 @@ export default function StickerWorkshop({
     setStatus('这个动作暂时无法播放，请重新点开试试');
     petEvent('表情失败');
   }, []);
-  if (!project) return null;
   const groupScenes = stickerGroups[pack].scenes;
   const selected = groupScenes.filter((s) => chosen.includes(s.pose)).length;
   const select = (ids: string[]) => {
@@ -196,8 +198,8 @@ export default function StickerWorkshop({
     request.current?.abort();
     setStatus('已停止制作，勾选已保留');
   }
-  async function run(action: 'save' | 'export') {
-    if (request.current || !project) return;
+  async function run(action: 'save' | 'export' | 'portrait') {
+    if (request.current || !look) return;
     const controller = new AbortController();
     request.current = controller;
     play('');
@@ -213,6 +215,22 @@ export default function StickerWorkshop({
     const size = action === 'export' ? exportSize : chatSize;
     setPosted(false);
     try {
+      if (action === 'portrait') {
+        setStatus('正在绘制造型…');
+        const [runtime, {shareOrDownloadBlob}] = await Promise.all([loadPetRuntime(), import('../../utils/shareExport')]);
+        controller.signal.throwIfAborted();
+        const blob = await runtime.exportPetPortrait(look);
+        controller.signal.throwIfAborted();
+        setCanStop(false);
+        const outcome = await shareOrDownloadBlob({
+          blob, fileName: '桌宠透明立绘.png', shareTitle: '桌宠透明立绘', nativeChunked: true,
+        });
+        if (outcome !== 'cancelled') petEvent('导出透明立绘');
+        if (!controller.signal.aborted) setStatus(outcome === 'cancelled' ? '已取消分享'
+          : outcome === 'shared' ? '已分享透明立绘' : '已下载透明立绘');
+        return;
+      }
+      if (!project) return;
       const { drawReaction } = await import('../../utils/desktopPet/stickers');
       controller.signal.throwIfAborted();
       const result: Sample[] = [];
@@ -268,15 +286,15 @@ export default function StickerWorkshop({
           shareTitle: group.name,
           nativeChunked: true,
         });
-        controller.signal.throwIfAborted();
         if (outcome !== 'cancelled') petEvent('导出表情');
-        setStatus(outcome === 'cancelled' ? '已取消分享' : '已导出 ' + result.length + ' 张动态表情');
+        if (!controller.signal.aborted) setStatus(outcome === 'cancelled' ? '已取消分享'
+          : (outcome === 'shared' ? '已分享 ' : '已下载 ') + result.length + ' 张动态表情');
       }
     } catch (e) {
-      if (!controller.signal.aborted) petEvent('表情失败');
+      if (!controller.signal.aborted) petEvent(action === 'portrait' ? '立绘导出失败' : '表情失败');
       if (!controller.signal.aborted)
         setStatus(
-          e instanceof Error ? e.message : '制作失败，请重试',
+          action === 'portrait' ? '立绘导出失败，请检查造型素材或系统分享后重试' : e instanceof Error ? e.message : '制作失败，请重试',
         );
     } finally {
       originals.forEach((url) => URL.revokeObjectURL(url));
@@ -288,6 +306,16 @@ export default function StickerWorkshop({
     }
   }
   const disabled = busy || !chosen.length;
+  const portraitButton = <button type="button" className="sw-portrait" disabled={busy}
+    onClick={() => void run('portrait')} title="导出当前造型的 1024 × 1024 透明背景 PNG">
+    导出透明立绘
+  </button>;
+  if (!project) return standalone && look ? <div className="pet-sticker-start">
+    <p>当前造型可以导出全身透明 PNG。制作动态表情请到造型室保存分片素体 01 或 02。</p>
+    {portraitButton}
+    {openStudio && <button type="button" disabled={busy} onClick={openStudio}>去造型室</button>}
+    {status && <p role="status">{status}</p>}
+  </div> : null;
   return (
     <section className={'pet-sticker-workshop' + (paper ? ' pet-card' : ' is-studio')}>
       {!standalone && <button
@@ -376,6 +404,7 @@ export default function StickerWorkshop({
             <span>
               {standalone ? (review?'已选表情':stickerGroups[pack].label)+' · 共 '+(review?chosen.length:groupScenes.length)+' 张' : '聊天 '+chatSize+' px · 导出 '+exportSize+' px'}
             </span>
+            {portraitButton}
           </div>
           <div className="sw-actions">
             {canStop && busy ? (
@@ -385,7 +414,7 @@ export default function StickerWorkshop({
             ) : (
               <button type="button" disabled={disabled} onClick={() => void run('export')}>
                 <DownloadSimple />
-                批量导出
+                {chosen.length === 1 ? '导出单张' : '导出表情包'}
               </button>
             )}
             <button

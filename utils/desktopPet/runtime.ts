@@ -39,7 +39,8 @@ type Runtime = {
     listPetActions: () => Promise<PetAct[]>;
     mountPetEnsemble: (host:Element, projects:Project[], id:string, onEnd:()=>void)=>Promise<()=>void>;
     mountVectorPet: (host: Element, project: Project) => Promise<PetPlayer>;
-    exportPetThumbnail: (project: Project) => Promise<string>;
+    exportPetThumbnail: (project: Project, options?: {optional?: boolean}) => Promise<string>;
+    exportPetPortrait: (project: Project) => Promise<Blob>;
     seedQuickVectorProject: (lookName?: string, baseProject?: Project | null, options?: SeedQuickOptions) => Promise<Project>;
     listQuickVectorLooks: (withPreviews?: boolean, body?: QuickLookSummary['body']) => Promise<QuickLookSummary[]>;
 };

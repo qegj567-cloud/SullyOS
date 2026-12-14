@@ -191,8 +191,20 @@ export async function mountVectorPet(container,raw){
 
 }
 
-export async function exportPetThumbnail(project){
+export async function exportPetPortrait(project){
+  const [{root},{portraitPng}]=await Promise.all([render(project),import('./portrait.js')]);
+  return portraitPng(root);
+}
+
+export async function exportPetThumbnail(project,{optional=false}={}){
+  // A bad project or missing artwork must still block replacement. Only
+  // rasterization of a successfully rendered scene is optional when saving.
   const {root}=await render(project);
+  try{return await thumbnailPng(root);}
+  catch(error){if(!optional)throw error;return '';}
+}
+
+async function thumbnailPng(root){
   shareFigureImages(root);
   root.setAttribute('viewBox',figureFrame(root).join(' '));
   root.setAttribute('width','192');root.setAttribute('height','192');
@@ -201,7 +213,9 @@ export async function exportPetThumbnail(project){
     const image=new Image();image.src=url;await image.decode();
     const canvas=document.createElement('canvas');canvas.width=canvas.height=192;
     canvas.getContext('2d').drawImage(image,0,0,192,192);
-    return canvas.toDataURL('image/png');
+    const png=canvas.toDataURL('image/png');
+    if(!png.startsWith('data:image/png;base64,'))throw Error('无法生成造型预览图');
+    return png;
   }finally{URL.revokeObjectURL(url);}
 }
 

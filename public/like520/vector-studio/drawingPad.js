@@ -1,6 +1,8 @@
+import {exportStudioFile} from './studioExport.js';
+
 // Only paths created by the pointer tool go into the SVG. The optional
 // template is a separate preview layer and never enters either export.
-export function drawArtwork({template,category,download,rasterize,apply}){
+export function drawArtwork({template,category,rasterize,apply}){
   const dialog=document.getElementById('drawingPad');
   const find=id=>dialog.querySelector('#'+id);
   const pad=find('drawSheet'),guide=find('drawGuide'),color=find('drawColor'),size=find('drawWidth');
@@ -29,7 +31,7 @@ export function drawArtwork({template,category,download,rasterize,apply}){
     find('drawThickness').hidden=filled;
     find('drawValue').textContent=size.value;
     for(const button of swatches.children)button.setAttribute('aria-pressed',String(button.dataset.color===color.value));
-    message.textContent=busy?'正在试穿…':filled?'圈出形状，松手填色':'按住画线，松手完成一笔';
+    message.textContent=busy?'正在处理…':filled?'圈出形状，松手填色':'按住画线，松手完成一笔';
   }
   for(const [hex,name] of [['#333047','墨紫'],['#6b74b9','蓝莓'],['#96d9ce','薄荷'],['#efb0c5','樱粉'],['#b74562','莓红'],['#f5c57c','蜂蜜'],['#fff9f2','米白']]){
     const button=document.createElement('button');
@@ -98,7 +100,17 @@ export function drawArtwork({template,category,download,rasterize,apply}){
     for(const node of pad.children)root.append(node.cloneNode(true));
     return new Blob([new XMLSerializer().serializeToString(root)],{type:'image/svg+xml'});
   }
-  listen(save,'click',()=>{download(artwork(),label+'.svg');message.textContent='已导出透明 SVG';dirty=false;});
+  listen(save,'click',async()=>{
+    if(busy||pen)return;
+    busy=true;update();
+    let status;
+    try{
+      const result=await exportStudioFile('drawing',artwork(),label+'.svg');
+      if(result!=='cancelled')dirty=false;
+      status=result==='cancelled'?'已取消分享':'已导出透明 SVG';
+    }catch(error){status=error.message;}
+    finally{busy=false;update();message.textContent=status;}
+  });
   listen(wear,'click',async()=>{
     if(busy||pen)return;
     const link=URL.createObjectURL(artwork());

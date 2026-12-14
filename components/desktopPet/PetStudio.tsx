@@ -3,24 +3,56 @@ import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import studioStyles from './studioTide.css?inline';
 import './studioShell.css';
-import type {CharacterProfile,VectorPetStudioSlot} from '../../types';
+import type {CharacterProfile} from '../../types';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {shareOrDownloadBlob} from '../../utils/shareExport';
-import {openDB} from '../../utils/db';
 import {SESSION_SPACE_ID} from '../../utils/userSpaces';
-import {loadPetRuntime,studioBase,type Project} from '../../utils/desktopPet/runtime';
-export async function saveVectorPet(id:string,project:Project){
-    const runtime=await loadPetRuntime();
-    const slot:VectorPetStudioSlot={project,img:await runtime.exportPetThumbnail(project),updatedAt:Date.now()};
-    const db=await openDB();
-    await new Promise<void>((resolve,reject)=>{
-        const tx=db.transaction('characters','readwrite'),store=tx.objectStore('characters'),read=store.get(id);
-        read.onsuccess=()=>{if(!read.result){tx.abort();return;}store.put({...read.result,chibiStudio:{...read.result.chibiStudio,vectorPet:slot}});};
-        tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(tx.error || Error('造型保存失败'));
-    });
-    window.dispatchEvent(new CustomEvent('desktop-pet-costume',{detail:{id,slot}}));
-}
+import {studioBase} from '../../utils/desktopPet/runtime';
+import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
+import {petEvent} from '../../utils/desktopPet/actions';
 type Tide='day'|'night';
+
+const studioExports={
+    portrait:['桌宠透明立绘','image/png','png'],
+    template:['造型底稿','image/png','png'],
+    drawing:['手绘素材','image/svg+xml','svg'],
+    svg:['分片造型','image/svg+xml','svg'],
+    project:['分片造型','application/json','json'],
+    closet:['衣柜收藏','application/json','json'],
+    bundle:['造型和衣柜','application/json','json'],
+    style:['单件款式','application/json','json'],
+} as const;
+
+// Embedded editors on older pages can still send the original bundle/style
+// messages without a port. Newer editors wait for the actual share outcome.
+export async function shareStudioFile(event:MessageEvent,report:(text:string)=>void){
+    const {type,blob,fileName}=event.data;
+    const kind=type==='vector_pet_style'?'style':type==='vector_pet_bundle'?'bundle':event.data.kind;
+    const port=event.ports[0];
+    if(typeof kind!=='string'||!Object.hasOwn(studioExports,kind)){
+        port?.postMessage('failed');port?.close();return;
+    }
+    const [title,mime,extension]=studioExports[kind as keyof typeof studioExports];
+    const safeName=typeof fileName==='string' && fileName.endsWith('.'+extension) &&
+        /^[^.\\/:*?"<>|\x00-\x1f][^\\/:*?"<>|\x00-\x1f]{0,79}$/.test(fileName) &&
+        (kind!=='style'||/^cloth-\d{1,40}-.{1,60}\.json$/.test(fileName));
+    port?.postMessage('accepted');
+    try{
+        if(!(blob instanceof Blob)||!blob.size||blob.type.split(';')[0]!==mime)throw Error();
+        if((kind==='bundle'||kind==='style')&&blob.size>16*1024*1024)throw Error();
+        const result=await shareOrDownloadBlob({blob,fileName:safeName?fileName:title+'.'+extension,nativeChunked:true});
+        port?.postMessage(result);
+        if(result==='cancelled')report('已取消分享');
+        else{
+            if(kind==='portrait')petEvent('导出透明立绘');
+            report((result==='downloaded'?'已下载':'已分享')+title);
+        }
+    }catch{
+        port?.postMessage('failed');
+        if(kind==='portrait')petEvent('立绘导出失败');
+        report(title+'导出失败，请重试');
+    }finally{port?.close();}
+}
 
 // Reuse the editor's own controls (including the file input and draft handler).
 // The standalone studio keeps its original toolbar and stylesheet.
@@ -119,25 +151,19 @@ export function PetStudio({char,close,report,voice,voiceBusy,tide='day'}:{voice:
                     installTheme();
                     child.postMessage({type:'vector_pet_init',project:char.chibiStudio?.vectorPet?.project,charId:char.id,builtinSully:char.id===BUILTIN_SULLY_ID,charName:char.name,spaceId:SESSION_SPACE_ID},location.origin);break;
                 case 'vector_pet_close':if(!saving.current)close();break;
+                case 'vector_pet_portrait_failed':
+                    petEvent('立绘导出失败');break;
+                case 'vector_pet_export':
                 case 'vector_pet_style':
-                case 'vector_pet_bundle':{
-                    const {blob}=event.data;
-                    if(!(blob instanceof Blob) || blob.type!=='application/json' || !blob.size || blob.size>16*1024*1024)return;
-                    const style=event.data.type==='vector_pet_style';
-                    const fileName=style && typeof event.data.fileName==='string' && /^cloth-\d{1,40}-[^\\/:*?"<>|\x00-\x1f]{1,60}\.json$/.test(event.data.fileName)
-                        ? event.data.fileName : style?'单件款式.json':'造型和衣柜.json';
-                    const title=style?'款式':'造型和衣柜';
-                    void shareOrDownloadBlob({blob,fileName,nativeChunked:true,preferDownloadOnWeb:true})
-                        .then(result=>{if(result!=='cancelled')report((result==='downloaded'?'已下载':'已分享')+title);})
-                        .catch(()=>report(title+'导出失败，请重试'));
-                    break;
-                }
+                case 'vector_pet_bundle':
+                    void shareStudioFile(event,report);break;
                 case 'vector_pet_save':
                     if(saving.current)return;
                     saving.current=true;
-                    void saveVectorPet(char.id,event.data.project).then(()=>{
-                        child.postMessage({type:'vector_pet_saved'},location.origin);report('桌宠造型已保存');
-                    }).catch(()=>report('造型保存失败，请重试')).finally(()=>{saving.current=false;});
+                    void saveVectorPet(char.id,event.data.project).then(slot=>{
+                        child.postMessage({type:'vector_pet_saved'},location.origin);
+                        report(slot.img?'桌宠造型已保存':'造型已保存，暂未生成缩略图');
+                    },error=>report(lookSaveMessage(error))).finally(()=>{saving.current=false;});
             }
         }
         window.addEventListener('message',message);return ()=>window.removeEventListener('message',message);

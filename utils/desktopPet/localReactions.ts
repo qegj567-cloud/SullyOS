@@ -54,11 +54,10 @@ export function localReaction(s:PetState,id:string,kind:ReactionKind,random=Math
     const bank=s.corpora?.[id];
     const pick=(lines:string[])=>lines[Math.floor(random()*lines.length)];
     if(kind==='observe' && bank && random()<.45){
-        const events=recentExperiences(s,id).filter(e=>bank[e.kind]?.length);
-        if(events.length){
-            const event=events[Math.floor(random()*events.length)];
-            return pick(bank[event.kind]).replaceAll('{名称}',event.label);
-        }
+        const memories=recentExperiences(s,id).map(event=>
+            (bank[event.kind]||[]).map(line=>line.replaceAll('{名称}',()=>event.label)).filter(line=>line!==previous)
+        ).filter(lines=>lines.length);
+        if(memories.length)return pick(memories[Math.floor(random()*memories.length)]);
     }
     if(kind==='observe'){
         const lines=bank?.observe?.length?bank.observe:idleLines;

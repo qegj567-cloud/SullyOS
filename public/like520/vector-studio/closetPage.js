@@ -1,5 +1,6 @@
 import {garmentName,garmentShelf,garmentTemplate,outfitFitsBody,wornStyles} from './figure.js';
 import {uploadedGarments} from './customArtwork.js';
+import {exportStudioFile} from './studioExport.js';
 
 const node=(tag,cls,text)=>{
   const el=document.createElement(tag);
@@ -120,9 +121,8 @@ export function showCloset({data,get,activeId,saveOutfit,list,save,snapshot,prev
     const more=button('','cp-action',()=>act(async()=>{
       if(isUpload){edit(entry.record);return;}
       const value=await full(entry);if(!live())return;
-      const url=URL.createObjectURL(new Blob([JSON.stringify(value)],{type:'application/json'}));
-      const a=document.createElement('a');a.download=value.name+'.json';a.href=url;a.click();
-      setTimeout(()=>URL.revokeObjectURL(url),30000);
+      const blob=new Blob([JSON.stringify(value)],{type:'application/json'});
+      await exportStudioFile('closet',blob,value.name+'.json');
     }));
     more.title=isUpload?'收藏':'导出';
     more.setAttribute('aria-label',more.title+record.name);
