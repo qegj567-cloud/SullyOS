@@ -5,6 +5,7 @@ import { FloatingSettingsContext, useSettingsFocus } from '../../utils/settingsN
 import { useOS } from '../../context/OSContext';
 import { AppID } from '../../types';
 import { trackEvent } from '../../utils/analytics';
+import NavigationBallAppearanceSettings from './NavigationBallAppearanceSettings';
 const NavigationSlotPicker = React.lazy(() => import('./NavigationSlotPicker'));
 // Only mounted when a slot is being edited. Project titles, never message/book bodies.
 function SlotPickerWithResources(props: React.ComponentProps<typeof NavigationSlotPicker>) {
@@ -55,6 +56,7 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
         <span className={`block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${enabled ? 'translate-x-5' : ''}`} />
       </button>
     </div>
+    <NavigationBallAppearanceSettings />
     <div className="mt-4 border-t border-slate-100 pt-4">
       <button type="button" onClick={() => { resetNavigationBallPosition(); setPositionReset(true); trackEvent('点悬浮球复位抢救'); }}
         className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-200">悬浮球复位抢救</button>
