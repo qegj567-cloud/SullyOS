@@ -12,7 +12,7 @@ import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
 
 describe('桌宠语料与借眼',()=>{
     it('经过真实私聊组装后，扫描请求保留本人设定和断点内原声，不重复摘录或带入另一位角色',async()=>{
-        const char:CharacterProfile={id:'voice-a',name:'林枝',avatar:'',description:'',memories:[],
+        const char:CharacterProfile={id:'voice-a',name:'林枝',avatar:'',description:'',memories:[],userPersona:{name:'阿夏'},
             systemPrompt:'修琴师，说起音高特别较真，平时话很少。'};
         const msg={charId:char.id,type:'text',role:'assistant'} as const;
         await DB.saveMessage({...msg,content:'断点前的私聊'});
@@ -27,7 +27,8 @@ describe('桌宠语料与借眼',()=>{
             const messages=JSON.parse(String(model.mock.calls[0][1]?.body)).messages;
             const prompt=JSON.stringify(messages);
             expect(prompt).toContain(char.systemPrompt);
-            expect(prompt).toContain('林枝自己的语气');
+            expect(prompt).toContain('林枝，如果有一天，你变成了阿夏的桌宠呢？');
+            expect(prompt).toContain('只改写这一项，写四句');
             expect(prompt.match(/差半个音。/g)).toHaveLength(1);
             expect(prompt).not.toMatch(/断点前的私聊|另一位角色的私聊|不应进入语料任务的思考/);
         }finally{model.mockRestore();}
