@@ -267,6 +267,11 @@ it('only includes sent user stickers for opted-in private chat; optional vision 
         }).apiMessages;
     expect(history([msg], false)[0].content).toContain('眨眼');
     expect(JSON.stringify(history([msg], false))).not.toContain('blobref');
+    const remote = { ...msg, content: 'https://example.test/sticker.png' };
+    const text = { ...msg, id: 2, type: 'text' as const, content: '今天好呀' };
+    expect(JSON.stringify(history([remote, text], true))).toContain(remote.content);
+    expect(JSON.stringify(history([remote, text], false))).not.toContain(remote.content);
+    expect(JSON.stringify(history([remote, text], true, true))).not.toContain(remote.content);
     expect(history([msg], true)[0].content).toContainEqual({
         type: 'image_url',
         image_url: { url: msg.content },
