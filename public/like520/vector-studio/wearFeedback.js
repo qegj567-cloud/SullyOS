@@ -4,7 +4,7 @@ import {paintedBounds} from './figure.js';
 
 function showBlush(character,ms=680){
   clearBlush(character);
-  for(const eye of character.querySelectorAll('[data-eye]')){
+  for(const eye of character.querySelectorAll('[data-eye]:not([data-hide-effects])')){
     const side=eye.dataset.eye;
     const anchor=['white','iris','upper'].map(kind=>eye.querySelector('[data-piece="'+side+'-'+kind+'"]')).find(Boolean);
     if(!anchor)continue;

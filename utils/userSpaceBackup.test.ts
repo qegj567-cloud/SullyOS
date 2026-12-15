@@ -89,10 +89,10 @@ it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色'
     const character = { id: 'mobile-backup', name: '旧手机角色' };
     await commitSpaceRows(db, { characters: [character] });
     const reason = new Error('用户中途取消');
-    await expect(exportUserSpaces('full', 'current', () => controller.abort(reason), false, undefined, controller.signal)).rejects.toBe(reason);
+    await expect(exportUserSpaces('full', 'current', () => controller.abort(reason), {includeBackendConnection:false,includeApiKeys:false}, undefined, controller.signal)).rejects.toBe(reason);
     const retry = new AbortController();
     Object.defineProperty(retry.signal, 'throwIfAborted', { value: undefined });
-    const reader = await openBackupZip(await exportUserSpaces('full', 'current', undefined, false, undefined, retry.signal));
+    const reader = await openBackupZip(await exportUserSpaces('full', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, undefined, retry.signal));
     try {
         await commitSpaceRows(db, { characters: [] }, true);
         expect(await readSpaceStore(db, 'characters')).toEqual([]);
@@ -489,7 +489,7 @@ describe('space backup and asset ownership', () => {
         await commitSpaceRows(await openSpaceDB('u_backup'), { characters: [{ id: 'other-owner', name: '小秋', avatar: missing, memories: [] }] });
         localStorage.setItem('os_theme', JSON.stringify({ wallpaper: missing }));
         const report = vi.fn<(items: BackupMissingAsset[]) => void>();
-        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all', undefined, false, report)).arrayBuffer());
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all', undefined, {includeBackendConnection:false,includeApiKeys:false}, report)).arrayBuffer());
         const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
         expect(manifest.missingAssets).toHaveLength(1);
         expect(report).toHaveBeenCalledWith(manifest.missingAssets);
@@ -518,7 +518,7 @@ describe('space backup and asset ownership', () => {
     it('text-only backups ignore stripped missing assets and healthy archives have no missing-assets report', async () => {
         await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'missing-text', name: '文字角色', avatar: 'blobref:missing_text' }] });
         const report = vi.fn();
-        const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current', undefined, false, report)).arrayBuffer());
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, report)).arrayBuffer());
         expect(zip.file('缺失素材清单.txt')).toBeNull(); expect(report).toHaveBeenCalledWith([]);
         expect(JSON.parse(await zip.file('user-spaces.json')!.async('string')).missingAssets).toBeUndefined();
         await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'missing-text', name: '文字角色', avatar: '' }] });
@@ -530,7 +530,7 @@ describe('space backup and asset ownership', () => {
         const read = vi.spyOn(DB, 'getBlobAsset').mockRejectedValue(new Error('storage unavailable'));
         const report = vi.fn();
         try {
-            await expect(exportUserSpaces('full', 'current', undefined, false, report)).rejects.toThrow('storage unavailable');
+            await expect(exportUserSpaces('full', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, report)).rejects.toThrow('storage unavailable');
             expect(report).not.toHaveBeenCalled();
         } finally { read.mockRestore(); }
     });
@@ -1014,7 +1014,7 @@ it('exports and restores around malformed inline images, reports damage and pres
     const bad = 'data:image/png;base64,%%%';
     await DB.saveAsset('appearance_preset_broken', JSON.stringify({name:'旧外观',image:bad,text:'保留文字'}));
     let missing: BackupMissingAsset[] = [];
-    const blob = await exportUserSpaces('full','current',undefined,false,items=>{missing=items;});
+    const blob = await exportUserSpaces('full','current',undefined,{includeBackendConnection:false,includeApiKeys:false},items=>{missing=items;});
     expect(missing).toEqual([expect.objectContaining({reason:'damaged'})]);
     expect(JSON.stringify(missing)).not.toContain(bad);
     expect(JSON.parse((await DB.getAsset('appearance_preset_broken'))!).image).toBe(bad);
@@ -1224,7 +1224,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         }
         await DB.saveAsset('desktop_pet_v1',JSON.stringify({...state,observation:{charId:'pet-a',mode:'interval',minutes:3,apps:['launcher']}}));
         await DB.saveAsset('desktop_pet_api',JSON.stringify({presetId:'fixture',config:{baseUrl:'https://fixture.invalid',apiKey:'fixture',model:'fake/pet'}}));
-        const project={format:'sully-vector-studio',version:17,selected:{},edits:{}};
+        const project={format:'sully-vector-studio',version:17,selected:{},edits:{},hiddenFeatures:{eyes:true,effects:true}};
         await DB.saveCharacter({id:'pet-a',name:'阿梨',chibiStudio:{vectorPet:{project,updatedAt:10}}} as any);
         const other=await openSpaceDB('u_backup');
         await commitSpaceRows(other,{assets:[{id:'desktop_pet_v1',data:'other-space'}]},false);

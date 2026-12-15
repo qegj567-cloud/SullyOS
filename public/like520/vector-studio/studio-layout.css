@@ -544,7 +544,9 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 #faceVisibility input{accent-color:var(--accent);width:16px;height:16px;margin:0}
 #faceVisibility #hideFaceHelp{min-width:28px;min-height:28px;width:28px;height:28px;border-radius:50%;padding:0;color:var(--accent-ink);background:var(--accent-soft);font-size:14px}
 #hideFaceNote{margin:0 0 6px;font-size:12px;line-height:1.6;color:var(--muted)}
-.eye-workspace.face-hidden #eyeSteps button:disabled{opacity:.55;cursor:default}
+#faceVisibility #faceParts{flex-wrap:wrap;gap:0 14px;border-top:1px solid var(--line)}
+#faceParts label{gap:5px;white-space:nowrap}
+.eye-workspace #eyeSteps button:disabled{opacity:.55;cursor:default}
 .eye-workspace.face-hidden #styles,.eye-workspace.face-hidden #inspector{display:none!important}
 #hairLightTools:not([hidden]){
   display:grid;grid-template-columns:auto minmax(68px,1fr) auto;align-items:center;gap:3px 10px;

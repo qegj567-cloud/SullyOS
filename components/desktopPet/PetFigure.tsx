@@ -5,6 +5,7 @@ import {loadPetRuntime, type PetPlayer} from '../../utils/desktopPet/runtime';
 import {useBlobRefUrl} from '../../utils/blobRef';
 import {recordPetPerformance} from '../../utils/desktopPet/actions';
 import {PetEffectOverlay} from './PetEffectSvg';
+import type {SongReader} from '../../utils/desktopPet/singAlong';
 
 function PetFigure({
     char,
@@ -20,6 +21,8 @@ function PetFigure({
     onMotionEnd,
     liveOnly = animate,
     onPoseReady,
+    song,
+    onSongStart,
 }: {
     char: CharacterProfile;
     talking?: boolean;
@@ -34,6 +37,8 @@ function PetFigure({
     onMotionEnd?:()=>void;
     liveOnly?: boolean;
     onPoseReady?: () => void;
+    song?: SongReader;
+    onSongStart?: (ok:boolean) => void;
 }) {
     const host = useRef<HTMLSpanElement>(null);
     const strideRef=useRef(onStride);
@@ -88,7 +93,7 @@ function PetFigure({
 
     useLayoutEffect(() => {
         if (!player) {
-            if(player===null)endRef.current?.();
+            if(player===null){endRef.current?.();onSongStart?.(false);}
             return;
         }
         const explicit=motion.startsWith('show:');
@@ -98,6 +103,7 @@ function PetFigure({
             code==='stepLeft'?-1:code==='peek'?peekSide:1,
             strideRef.current ? dx=>strideRef.current?.(dx) : undefined,
             endRef.current ? ()=>endRef.current?.() : undefined,
+            song,
         );
         // A stale or image-only player can ignore a new motion without
         // installing an end callback. Restore the ledge before first paint.
@@ -106,8 +112,9 @@ function PetFigure({
             endRef.current();
         }
         onPoseReady?.();
+        onSongStart?.(performed===true);
         if(explicit && performed)recordPetPerformance(1);
-    }, [player, motion, motionSeq,snackIndex,peekSide,onPoseReady]);
+    }, [player, motion, motionSeq,snackIndex,peekSide,onPoseReady,song,onSongStart]);
 
     return (
         <span

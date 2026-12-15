@@ -1,6 +1,6 @@
 import { drawDailySticker } from './dailyStickers.js';
 // On the same 400-unit stage as the first set, in moreReactions order.
-export function createExtraMotion(layerPainter, tone, hideFace = false) {
+export function createExtraMotion(layerPainter, tone, hideFace = false, hideEffects = hideFace, hideEyes = hideFace) {
   const work = document.createElement('canvas');
   work.width = work.height = 400;
   const c = work.getContext('2d');
@@ -190,6 +190,8 @@ export function createExtraMotion(layerPainter, tone, hideFace = false) {
       drawDailySticker(s, t, {
         c,
         hideFace,
+        hideEffects,
+        hideEyes,
         paint,
         at,
         around,
@@ -465,7 +467,7 @@ export function createExtraMotion(layerPainter, tone, hideFace = false) {
         peek = B(0.365, 0.475, 0.565, 0.68);
       paw(hx - 69 + 19 * hide - 36 * peek, 290 - 46 * hide + 29 * peek, -16 * hide, 1 + 0.33 * hide);
       paw(hx + 69 - 28 * hide, 290 - 36 * hide, 15 * hide, 1 + 0.33 * hide);
-      if (!hideFace) pair((i) => {
+      if (!hideEffects) pair((i) => {
         for (let j = 0; j < 3; j++)
           at(196 + i * (114 + j * 12), 246 - j * 5, 19, hide, () => line('M0 0v12', '#ff8692', 5));
       });
@@ -550,7 +552,7 @@ export function createExtraMotion(layerPainter, tone, hideFace = false) {
           paint(155);
         });
       });
-      if (!hideFace) head(() => {
+      if (!hideEffects) head(() => {
         for (let j = 0; j < 4; j++) rect(108 + j * 11, 131 + 5 * j, 6, action * (60 - j * 5), 4, '#9999cc');
       });
     } else if (s === 8) {

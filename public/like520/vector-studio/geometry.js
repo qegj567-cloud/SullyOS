@@ -208,6 +208,14 @@ export const defaultInk={color:'#493943',width:1.6};
 export const defaultNose={style:'nose_01',x:0,y:0,color:'#c5a79d'};
 export const noseRange=48;
 export const noseOffset=n=>Number.isFinite(n)?Math.max(-noseRange,Math.min(noseRange,Math.round(n))):0;
+export const faceFeatures=['eyes','brows','nose','mouth','effects'];
+export function setHiddenFeatures(project,hidden){
+  const parts=faceFeatures.filter(key=>hidden?.[key]===true);
+  project.hideFace=parts.length===faceFeatures.length;
+  if(parts.length && !project.hideFace)project.hiddenFeatures=Object.fromEntries(parts.map(k=>[k,true]));
+  else delete project.hiddenFeatures;
+}
+
 export function newProject() {
   return { format:'sully-vector-studio', version:17, hideFace:false, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
@@ -223,7 +231,8 @@ export function readProject(data, catalog, includeBodies=true) {
   if(missingImage)throw Object.assign(Error('缺少自制贴图，请先恢复对应的媒体备份。'),{code:'missing-artwork'});
   if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>17 || !data.selected) throw Error('请选择造型室保存的作品');
   const project = newProject();
-  project.hideFace=data.hideFace===true;
+  if(data.hideFace===true)project.hideFace=true;
+  else setHiddenFeatures(project,data.hiddenFeatures);
   for(const group of ['hair','skin','clothes']){
     if(data.groupOutlines?.[group]===true)project.groupOutlines[group]=true;
     const style=data.outlineStyles?.[group];

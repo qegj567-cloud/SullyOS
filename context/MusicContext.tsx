@@ -451,6 +451,16 @@ interface MusicContextType {
 }
 
 const MusicContext = createContext<MusicContextType | undefined>(undefined);
+// Animation consumers sample media time directly. Progress events must not
+// re-render the entire desktop or route cross-origin audio through Web Audio.
+export const SongClockContext = createContext<{
+  track: number;
+  playing: boolean;
+  time: () => number;
+  lyric: LyricLine[];
+  duration: number;
+  partners: string[];
+} | null>(null);
 export const MusicPreviewProvider = MusicContext.Provider;
 
 /* ───────────── Provider ───────────── */
@@ -1157,7 +1167,14 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     regeneratingId, regeneratingStatus, markRegenerating,
   };
 
-  return <MusicContext.Provider value={value}>{children}</MusicContext.Provider>;
+  const clock = useMemo(() => current ? {
+    track: current.id, playing: playing && !loadingSong,
+    time: () => audioRef.current?.currentTime ?? 0,
+    lyric, duration, partners: listeningTogetherWith,
+  } : null, [current, playing, loadingSong, lyric, duration, listeningTogetherWith]);
+  return <MusicContext.Provider value={value}>
+    <SongClockContext.Provider value={clock}>{children}</SongClockContext.Provider>
+  </MusicContext.Provider>;
 };
 
 export const useMusic = (): MusicContextType => {

@@ -1,4 +1,5 @@
 import { hasCustomPlacement } from './callRolePlacement';
+import { hiddenFeatures } from './desktopPet/faceVisibility';
 import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
@@ -279,7 +280,7 @@ export function collectCharSettings(
     const fields: Record<string, string> = {
         // ── 开关：默认关的，问有没有人开过 ──
         '3D家园角色数': bucketFewCount(characters.filter(x => x.home3D?.rooms?.length).length),
-        桌宠隐藏五官: anyOn(x => x.chibiStudio?.vectorPet?.project?.hideFace === true),
+        桌宠隐藏五官: anyOn(x => hiddenFeatures(x.chibiStudio?.vectorPet?.project).length > 0),
         记忆宫殿: anyOn(x => x.memoryPalaceEnabled),
         表情看图: anyOn(x => x.stickerVision),
         聊天显示备注: anyOn(x => x.chatShowRemark === true),

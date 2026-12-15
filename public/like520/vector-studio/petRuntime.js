@@ -98,6 +98,7 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   // The original body stores its tone, position and uploaded skin outside figure.
   if(current){
     if(current.hideFace===true)project.hideFace=true;
+    if(current.hiddenFeatures)project.hiddenFeatures={...current.hiddenFeatures};
     project.selected.skin=current.selected.skin;
     for(const [key,edit] of Object.entries(current.edits))if(key.startsWith('skin_'))project.edits[key]=edit;
     if(current.artwork?.skin)project.artwork={skin:current.artwork.skin};
@@ -291,6 +292,7 @@ export async function stickerLayers(raw) {
     }
     append('brows',branch);
   }
+  if(project.hiddenFeatures?.eyes)delete layers.eyes;
   if(!layers.skin)throw Error('未找到角色头部');
   const sources={};
   for(const [key,group] of Object.entries(layers)){

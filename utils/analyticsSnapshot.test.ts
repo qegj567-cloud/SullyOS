@@ -933,12 +933,14 @@ it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义�
 
 
 it('桌宠隐藏五官快照只认布尔开关，不包含角色或素材内容',()=>{
-    const char = (hideFace: unknown) => ({
+    const char = (hideFace: unknown, hiddenFeatures?:unknown) => ({
         id: POISON.dbId, name: POISON.myName,
-        chibiStudio: { vectorPet: { project: { hideFace, artwork: POISON.key }, updatedAt: 1 } },
+        chibiStudio: { vectorPet: { project: { hideFace, hiddenFeatures, artwork: POISON.key }, updatedAt: 1 } },
     } as unknown as CharacterProfile);
     expect(collectCharSettings([char(undefined)], null).桌宠隐藏五官).toBe('都没开');
     expect(collectCharSettings([char(POISON.token)], null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(false,{eyes:POISON.token, [POISON.key]:true})],null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(false,{eyes:true})],null).桌宠隐藏五官).toBe('有人开');
     const flags = collectCharSettings([char(false), char(true)], null);
     expect(flags.桌宠隐藏五官).toBe('有人开');
     for(const value of Object.values(POISON))expect(JSON.stringify(flags)).not.toContain(value);

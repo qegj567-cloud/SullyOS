@@ -5,7 +5,7 @@ import {mouthShapes} from './mouthShapes.js';
 import {artworkTypes,readCanvasArt} from './customArtwork.js';
 import {alignmentGuides} from './alignment.js';
 import {bodysuit} from './basewear.js';
-import {defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill, hairGradients, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, originalShines, pose, readProject, shineNames, shapedPath, svg, units} from './geometry.js';
+import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill, hairGradients, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, originalShines, pose, readProject, shineNames, shapedPath, svg, units} from './geometry.js';
 import {acrossHead,mirrorPlacement,twinOf,peerOf,detach,pairedDelta} from './hairMirror.js';
 import {drawEyes, paintInheritedEyes, eyePart, updateEyeOpening} from './eyes.js';
 import {standingBounds,wearFeedback} from './wearFeedback.js';
@@ -103,7 +103,7 @@ const mobileUI=mobileWorkbench({
       return $('figurePanel').querySelector('.body-part-tools h2')?.textContent || bodyName(activeBody());
     }
     if(figureMode())return $('figurePanel').querySelector('.figure-tools h2')?.textContent || $('figureNavigation').querySelector('[aria-pressed=true]')?.textContent || '衣橱';
-    if(category==='eyes' && project.hideFace)return '五官';
+    if(category==='eyes' && stepHidden(eyeStep))return '五官';
     if(category==='eyes' && faceChoice())return steps[eyeStep];
     if(category==='eyes')return steps[eyeStep]+' · '+({both:'双眼',left:'左眼',right:'右眼'})[eyeSide];
     return $('inspector').hidden?categories[category]:$('inspectorTitle').textContent;
@@ -137,9 +137,9 @@ const mobileUI=mobileWorkbench({
   onColorUnavailable:()=>{if(workspaceMode==='color')switchWorkspace('library');},
 });
 function updateWorkspace(){
-  const hair=isHair(category),onlyAdjust=category==='eyes' && !project.hideFace && eyeStep==='place';
+  const hair=isHair(category),onlyAdjust=category==='eyes' && !stepHidden(eyeStep) && eyeStep==='place';
   $('libraryLabel').textContent=category==='skin'?'选素体':'选款';
-  const libraryOnly=category==='hairshine' || (category==='eyes' && (eyeStep==='mouth' || project.hideFace)) || (noseMode() && project.nose.style==='none');
+  const libraryOnly=category==='hairshine' || (category==='eyes' && (eyeStep==='mouth' || stepHidden(eyeStep))) || (noseMode() && project.nose.style==='none');
   if(libraryOnly)workspaceMode='library';
   else if(onlyAdjust && workspaceMode!=='color')workspaceMode='adjust';
   else if(!hair && ['styles','layers'].includes(workspaceMode))workspaceMode='library';
@@ -233,7 +233,7 @@ function updateDrawer(){
   const folded=hair?drawer==='closed':Boolean(foldedShelves[category]);
   document.body.dataset.libraryClosed=String(folded);
   const toggle=$('foldDrawer');
-  toggle.hidden=category==='skin' || (category==='eyes' && (project.hideFace || eyeStep==='place'));
+  toggle.hidden=category==='skin' || (category==='eyes' && (stepHidden(eyeStep) || eyeStep==='place'));
   toggle.textContent=folded?'展开款式':'收起款式';
   toggle.setAttribute('aria-label',folded?'展开款式库':'收起款式库');
   toggle.setAttribute('aria-expanded',String(!folded));
@@ -412,7 +412,7 @@ function olderBody(){
     figureUI.cancel();stopMulti();gesture=null;drag=null;
     remember();
     const {bodySlots}=switchProjectBody(figureData,project,draft.figure.body);
-    project={...structuredClone(draft),bodySlots,hideFace:project.hideFace};
+    project={...structuredClone(draft),bodySlots,hideFace:project.hideFace,hiddenFeatures:project.hiddenFeatures};
     resetCamera();scope='all';refreshEditor();
   }}));
 }
@@ -536,7 +536,7 @@ function decorateStage(){
   if(scope==='all' && !drag && !figureUI?.dragging())standing=standingBounds(character,project.figure);
   applyCamera();
   stage.classList.toggle('pet-interaction',interactive);
-  if(interactive || eye && project.hideFace){stage.classList.remove('eye-picking');return;}
+  if(interactive || eye && stepHidden(eyeStep)){stage.classList.remove('eye-picking');return;}
   stage.classList.toggle('eye-picking',eye && eyeStep!=='place' && !faceChoice());
   if(activeArt(category) || eye && faceChoice())return;
   if(bodyOverview())return;
@@ -583,7 +583,7 @@ function decorateStage(){
 }
 function drawHandles(reuse=false){
   const eye=category==='eyes';
-  if(!handlesVisible || !selection() || eye && project.hideFace)return;
+  if(!handlesVisible || !selection() || eye && stepHidden(eyeStep))return;
   const screenMatrix=stage.getScreenCTM();
   if(!screenMatrix)return;
   if(isHair(category) && multiMode){
@@ -736,7 +736,7 @@ function paintPose(){
         }else if(oldShine && eyeStep==='iris')oldShine.setAttribute('transform',transform);
       }else{
         const key=eyeKey(side);
-        const updated=drawEyes(selection(),catalog,project.edits[selection()] || {},[scope==='piece'?key:side],project.hairColor);
+        const updated=drawEyes(selection(),catalog,project.edits[selection()] || {},[scope==='piece'?key:side],project.hairColor,project.hiddenFeatures);
         updated.querySelector('[data-piece="'+key+'"]')?.setAttribute('data-current-layer','');
         if(eyeStep==='shine')updated.querySelector('[data-eye-shine]')?.setAttribute('pointer-events','visiblePainted');
         eye.replaceWith(updated.firstElementChild);
@@ -1399,10 +1399,20 @@ $('hideFaceHelp').onclick=()=>{
   $('hideFaceHelp').setAttribute('aria-expanded',String(!note.hidden));
   studioSignal(note.hidden?'help-close':'help-open');
 };
-$('hideFace').onchange=()=>{
-  remember();project.hideFace=$('hideFace').checked;
-  studioSignal(project.hideFace?'hide':'show');
+const faceChecks=[...$('faceParts').querySelectorAll('input[data-hide]')];
+function stepHidden(step){
+  const key=step==='brow'?'brows':faceChoice(step)?step:'eyes';
+  return project.hideFace || project.hiddenFeatures?.[key]===true;
+}
+$('faceVisibility').onchange=event=>{
+  const input=event.target;
+  if(input!==$('hideFace') && !faceChecks.includes(input))return;
+  remember();
+  if(input===$('hideFace'))for(const check of faceChecks)check.checked=input.checked;
+  setHiddenFeatures(project,Object.fromEntries(faceChecks.map(check=>[check.dataset.hide,check.checked])));
+  studioSignal(input.checked?'hide':'show');
   foldedShelves.eyes=false;
+  scope='all';
   renderPanel();renderStage();
 };
 function eyePanel() {
@@ -1411,12 +1421,12 @@ function eyePanel() {
   $('eyeSides').replaceChildren(...Object.entries({both:'双眼联动',left:'画面左眼',right:'画面右眼'}).map(([k,name])=>
     button(name,k===eyeSide,()=>{eyeSide=k;setEyeStep(eyeStep);})));
   $('eyeSteps').replaceChildren(...Object.entries(steps).map(([k,name])=>{
-    const tab=button(name,!project.hideFace && k===eyeStep,()=>setEyeStep(k));
-    tab.disabled=project.hideFace;
+    const tab=button(name,!stepHidden(k) && k===eyeStep,()=>setEyeStep(k));
+    tab.disabled=stepHidden(k);
     return tab;
   }));
-  $('stylePanel').hidden=placing && !project.hideFace;
-  if(project.hideFace){
+  $('stylePanel').hidden=placing && !stepHidden(eyeStep);
+  if(stepHidden(eyeStep)){
     $('styleTitle').textContent='五官已隐藏，取消勾选即可恢复';
     $('styles').replaceChildren();
     return;
@@ -1747,10 +1757,16 @@ function changeCategory(key){
   if(!figureMode() && $('fine').open)revealFine($('fine'),$('inspector'));
 }
 function renderPanel() {
-  const hiddenFace=category==='eyes' && project.hideFace===true;
+  if(category==='eyes' && stepHidden(eyeStep)){
+    eyeStep=Object.keys(steps).find(k=>!stepHidden(k)) || 'iris';
+    workspaceMode='library';
+  }
+  const hiddenFace=category==='eyes' && stepHidden(eyeStep);
   document.body.classList.toggle('face-hidden',hiddenFace);
   $('faceVisibility').hidden=category!=='eyes';
   $('hideFace').checked=project.hideFace===true;
+  $('hideFace').indeterminate=!project.hideFace && faceFeatures.some(k=>project.hiddenFeatures?.[k]);
+  for(const check of faceChecks)check.checked=project.hideFace || project.hiddenFeatures?.[check.dataset.hide]===true;
   if(hiddenFace){scope='all';foldedShelves.eyes=false;}
   if(editingLegs() && !customBody()){category='skin';workspaceMode='library';scope='all';}
   const customChoice=$('hairShineStyle').querySelector('option[value=custom]');
@@ -2342,8 +2358,8 @@ async function installArtwork(file,drawn=false){
     }
     result='apply';
     $('artworkDialog').close();renderPanel();renderStage();
-    const hidden=project.hideFace && (key.startsWith('eye:') || key==='eyes' || key==='mouth');
-    message(hidden?'已导入，取消「隐藏五官」后可见':'已穿上「'+art.name+'」');
+    const hidden=(key.startsWith('eye:') || key==='eyes' || key==='mouth') && stepHidden(key.replace(/^eye:/,''));
+    message(hidden?'已导入，取消对应部位的隐藏后可见':'已穿上「'+art.name+'」');
     result='success';
   }catch(error){if(result==='apply'||valid()){result=failure;throw error;}}
   finally{studioSignal(result,format);}
@@ -2549,7 +2565,7 @@ function updateScope(){
   const shape=selection() && shapeFor(selection(),piece);
   const part=figureMode() && (customBody() || category==='clothes')?'单件':multiMode?'所选发片':placementPeer(selection(),piece)?'这对':category==='eyes'?(eyeStep==='place'?'整眼':steps[eyeStep]):piece===hairGroup?'整组':isHair(category) && selection() && mirroredHair(selection(),piece)?'镜像片':labels[shape?.kind || piece] || '选中片';
   for(const btn of $('scope').children){
-    btn.hidden=((category==='hairshine' || category==='eyes' && project.hideFace) && ['part','piece'].includes(btn.dataset.scope))
+    btn.hidden=((category==='hairshine' || category==='eyes' && stepHidden(eyeStep)) && ['part','piece'].includes(btn.dataset.scope))
       || (editingLegs() && (btn.dataset.scope==='part' || (btn.dataset.scope==='piece' && !project.figure?.clothes?.legwear))) || (bodyOverview() && btn.dataset.scope==='piece');
     btn.setAttribute('aria-pressed',String(btn.dataset.scope===(interactive?'play':scope)));
     if(btn.dataset.scope==='play')continue;
@@ -2559,7 +2575,7 @@ function updateScope(){
   const outline=$('hairOutline'),group=outlineGroup();
   outline.hidden=interactive || editingLegs() || !outlineLabels[group];
   const follow=$('followHair');
-  follow.hidden=interactive || category!=='eyes' || project.hideFace || !selection() || faceChoice() || !!activeArt('eyes') || !matchesHair(piece);
+  follow.hidden=interactive || category!=='eyes' || stepHidden(eyeStep) || !selection() || faceChoice() || !!activeArt('eyes') || !matchesHair(piece);
   if(!follow.hidden){
     const count=activeSides().filter(side=>editsFor(selection(),eyeKey(side)).color).length;
     follow.setAttribute('aria-pressed',count===0?'true':count===activeSides().length?'false':'mixed');

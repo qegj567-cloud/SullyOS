@@ -45,7 +45,7 @@ export function ensembleStage(host,models){
   const cast=models.map(model=>actor(figures,hands,model));
   let centers,sequence,frame;
   const stage={back,mid,front,skins:cast.map(p=>p.skin),get centers(){return centers},
-    hiddenFaces:models.map(model=>model.project.hideFace===true),
+    hiddenFaces:models.map(model=>model.project.hideFace===true || model.project.hiddenFeatures?.effects===true),
     lips(i){return cast[i].lips(frame[i],centers[i])},
     lean(i,x,y,eyes='open',mouth='mouth_04'){Object.assign(frame[i],{x,y,eyes,mouth,head:Math.max(-6,Math.min(6,x*.23))});frame[i].hands=[[42+x,4+y],[-42+x,4+y]]},
     turn(i,head,x,y){frame[i].head=head;frame[i].gaze=[x,y]},

@@ -73,10 +73,17 @@
       <div id="drawerContent"><nav id="hairShelves" aria-label="发型选择"><button data-workspace-mode="styles">整套发型</button><button data-workspace-mode="library">单片</button><button data-workspace-mode="layers">图层</button></nav><section id="figurePanel" hidden></section>
       <section id="stylePanel">
         <div id="faceVisibility" hidden>
-          <div><label><input type="checkbox" id="hideFace">隐藏五官</label>
+          <div><label><input type="checkbox" id="hideFace">隐藏全部五官</label>
             <button type="button" id="hideFaceHelp" aria-label="隐藏五官说明" aria-expanded="false" aria-controls="hideFaceNote">?</button>
           </div>
-          <p id="hideFaceNote" hidden>有些动作默认会套用表情。戴面具或没有五官的角色勾选后，桌宠互动、明信片和表情工坊都不会再画五官或表情。面具和动作保留，取消勾选即可恢复。</p>
+          <div role="group" aria-label="选择要隐藏的部位" id="faceParts">
+            <label><input type="checkbox" data-hide="eyes">眼睛</label>
+            <label><input type="checkbox" data-hide="brows">眉毛</label>
+            <label><input type="checkbox" data-hide="nose">鼻子</label>
+            <label><input type="checkbox" data-hide="mouth">嘴巴</label>
+            <label><input type="checkbox" data-hide="effects">脸部特效</label>
+          </div>
+          <p id="hideFaceNote" hidden>勾选哪项就隐藏哪项。只勾「眼睛」会保留眉毛和嘴巴。脸部特效包括腮红、汗滴等。保存后对桌宠、明信片和新制作的表情生效，面饰保留。取消勾选即可恢复。</p>
         </div>
         <h2 id="styleTitle">底稿款式</h2>
         <fieldset id="hairLightTools" hidden aria-label="发丝高光设置">

@@ -185,6 +185,9 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       // Skip built-ins and uploaded features before creating animation targets.
       // Masks and glasses live in the separate clothing planes.
       if(project.hideFace===true && (cat==='eyes' || cat==='nose' || cat==='mouth'))continue;
+      const hidden=project.hiddenFeatures;
+      if((cat==='nose' || cat==='mouth') && hidden?.[cat])continue;
+      if(cat==='eyes' && hidden?.eyes && (hidden.brows || activeArt('eyes')))continue;
       const bodyTrims=category==='skin' && customBody() && cat.startsWith('clothes') && scope!=='all';
       const section=cat.startsWith('clothes')?'clothes':scope==='part' && (cat==='nose' || cat==='mouth')?'eyes':cat;
       if (scope !== 'all' && section !== focused && !bodyTrims) continue;
@@ -239,7 +242,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       }
       if(cat==='eyes'){
         const keys=scope==='piece'?activeSides().map(k=>piece.replace(/^(left|right)/,k)):null;
-        const eyes=drawEyes(id,catalog,project.edits[id] || {},keys,project.hairColor);
+        const eyes=drawEyes(id,catalog,project.edits[id] || {},keys,project.hairColor,hidden);
         if(scope==='piece' && irisFinish()){
           for(const iris of eyes.querySelectorAll('[data-piece$="-iris"]')){
             iris.querySelector(':scope > path')?.setAttribute('visibility','hidden');

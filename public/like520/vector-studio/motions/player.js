@@ -3,6 +3,7 @@ import {mountPuppet} from './rig.js';
 import {poses,resolve,touch} from './poses.js';
 import {acts} from './acts.js';
 import {ensembles,ensembleStage} from './ensemble.js';
+import {concert} from './sing.js';
 
 const alias={step:'walkStride',pet:'pat',release:'land',eat:'snack',happy:'jump',sleepy:'doze',tilt:'think',observe:'peek'};
 const seconds={idle:6.4,jump:1.3,land:1.8,stretch:3.2,hang:5.4};
@@ -59,12 +60,13 @@ function timeline(draw,period,once,done,preview,minFrameMs=32){
 export function singlePlayer(host,model,legacy){
   const rigs=new Map();
   let stop=()=>{},active=null,talking=false,previousLayers=[],lastPose=null;
-  function play(name,dir=1,onStride,onEnd){
+  function play(name,dir=1,onStride,onEnd,song){
     stop();stop=()=>{};previousLayers.forEach(layer=>layer.remove());previousLayers=[];
     const from=lastPose;lastPose=null;
     const dockShow=name.startsWith('dock:');
     if(dockShow)name=name.slice(5);
-    const p=single.get(name==='travel'?'walkStride':name==='eatOther'?'snack':alias[name]||name);
+    const singing=name==='sing' && typeof song==='function';
+    const p=single.get(singing?'idle':name==='travel'?'walkStride':name==='eatOther'?'snack':alias[name]||name);
     if(!p){
       active=null;
       host.replaceChildren(legacy.root);
@@ -81,6 +83,20 @@ export function singlePlayer(host,model,legacy){
     // Anchors are in drawing units, independent of the selected size and outfit.
     root.dataset.ground=String(L.ground/472);
     delete root.dataset.ledge;
+    if(singing){
+      const actor=host.closest('.pet-at');
+      const at=concert(song,L,actor?.dataset.ledge==='bottom');
+      actor?.style.setProperty('--song-neck',(L.chin[1]+12)/472*100+'%');
+      root.dataset.motion='sing';
+      root.setAttribute('viewBox','0 0 472 472');
+      root.removeAttribute('preserveAspectRatio');
+      stop=timeline(t=>{
+        const pose=at(t);
+        if(pose.edge!=null && !root.dataset.ledge)root.dataset.ledge=String(pose.edge/472);
+        rig.apply(pose);
+      },86400,false,null,host);
+      return true;
+    }
     if(flat)for(const node of root.querySelectorAll('[data-hand-plane],[data-pillow]'))node.removeAttribute('opacity');
     const edge=L.chin[1]+(dockShow?34:38),x=L.hip[0];
     const bottom=p.id==='hideChat' && host.closest('.pet-at[data-ledge=bottom]');
@@ -89,7 +105,7 @@ export function singlePlayer(host,model,legacy){
       root.dataset.ledge=String(.68);
       root.removeAttribute('preserveAspectRatio');
       const layer=before=>{const g=svg('g',{transform:'translate('+x+' '+edge+')'});root.insertBefore(g,before);previousLayers.push(g);return g;};
-      const score=p.build({back:layer(root.querySelector('[data-standing-clip]')),mid:layer(root.querySelector('[data-hand-plane]')),front:layer(null),hideFace:model.project.hideFace===true});
+      const score=p.build({back:layer(root.querySelector('[data-standing-clip]')),mid:layer(root.querySelector('[data-hand-plane]')),front:layer(null),hideFace:model.project.hideFace===true || model.project.hiddenFeatures?.effects===true});
       const w=472;root.setAttribute('viewBox',[x-w/2,edge-w*.68,w,w].join(' '));
       sample=t=>{
         const pose=score(t/p.duration),cut=dockShow?0:pose.cut||0;
@@ -213,8 +229,8 @@ export function singlePlayer(host,model,legacy){
     }
     return true;
   }
-  return {play(name,dir,onStride,onEnd){
-      try{return play(name,dir,onStride,onEnd);}
+  return {play(name,dir,onStride,onEnd,song){
+      try{return play(name,dir,onStride,onEnd,song);}
       catch{
         stop();active=null;rigs.clear();host.replaceChildren(legacy.root);
         legacy.play(name,dir);return false;

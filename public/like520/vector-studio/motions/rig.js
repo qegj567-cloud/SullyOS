@@ -489,9 +489,17 @@ export function mountPuppet(host,model,flat){
   const fringeRest=fringe?.getAttribute('transform')||'';
   const gaze=gazeFor(root);
   const editorMouth=mouthWrap?.querySelector('[data-category="mouth"]');
-  let lastFace='';
-  function face({eyes='open',mouth='mouth_01',restMouth=false}){
-    const key=eyes+'|'+mouth+'|'+restMouth;if(key===lastFace)return;lastFace=key;
+  let lastFace='', movingMouth, mouthPose;
+  function openJaw(jaw){
+    movingMouth.setAttribute('transform','translate(0 '+(308*(1-jaw))+') scale(1 '+jaw+') '+mouthPose);
+  }
+  function face({eyes='open',mouth='mouth_01',restMouth=false,jaw}){
+    const key=eyes+'|'+mouth+'|'+restMouth+'|'+(jaw!=null);
+    if(key===lastFace){
+      if(movingMouth)openJaw(jaw);
+      return;
+    }
+    lastFace=key;
     for(const eye of root.querySelectorAll('[data-eye]')){
       setEyeClosed(eye,false);
       eye.style.transform='';
@@ -500,6 +508,11 @@ export function mountPuppet(host,model,flat){
     if(mouthWrap){
       const old=mouthWrap.querySelector('[data-category="mouth"]');
       const next=restMouth?editorMouth:mouth==='none'?svg('g',{'data-category':'mouth'}):sceneApi.drawMotionMouth(mouth);
+      movingMouth=jaw!=null && !restMouth ? next : null;
+      if(movingMouth){
+        mouthPose=next.getAttribute('transform')||'';
+        openJaw(jaw);
+      }
       old?old.replaceWith(next):mouthWrap.append(next);
     }
   }
@@ -613,6 +626,7 @@ export function mountPuppet(host,model,flat){
     // only return once the wrists have reached their resting position.
     const lift=p.pawLift??1;
     if(lift<=0)return null;
+    if(typeof p.grip==='function')return p.grip(sol.lm);
     if(p.grip && lift===1)return p.grip;
     const raised=arms.map(k=>{
       if(p.pawLift!=null)return p.raised?.includes(k)??true;
@@ -727,13 +741,17 @@ export function mountPuppet(host,model,flat){
     face(p);
     gaze(p.gaze);
     if(fringe)fringe.setAttribute('transform','translate(0 '+(p.fringe||0)+') '+fringeRest);
-    midPropLayer.replaceChildren();
-    if(p.midProps)for(const prop of p.midProps(sol,L))midPropLayer.append(prop);
-    propLayer.replaceChildren();
-    if(p.props)for(const prop of p.props(sol,L))propLayer.append(prop);
+    const middle=p.midProps?.(sol,L) || [];
+    const front=p.props?.(sol,L) || [];
     // Pose effects can draw directly over the face even without an eye or mouth node.
-    if(project.hideFace!==true && p.faceProps)for(const prop of p.faceProps(sol,L))propLayer.append(prop);
+    if(!project.hideFace && !project.hiddenFeatures?.effects && p.faceProps)front.push(...p.faceProps(sol,L));
+    syncProps(midPropLayer,middle);
+    syncProps(propLayer,front);
     return sol;
+  }
+  // Long performances move the same props for minutes. Keep those nodes mounted.
+  function syncProps(layer,nodes){
+    if(layer.childElementCount!==nodes.length || nodes.some((n,i)=>layer.children[i]!==n))layer.replaceChildren(...nodes);
   }
   return {root,L,apply,solve,body,skin};
 }

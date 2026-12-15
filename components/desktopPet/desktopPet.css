@@ -1474,6 +1474,57 @@
     top: 94%;
 }
 
+/* Karaoke ink sits over the costume. The live rig supplies the neckline. */
+.pet-lyric {
+    position: absolute;
+    z-index: 2;
+    top: var(--song-neck, 47%);
+    left: 50%;
+    transform: translateX(calc(-50% + var(--lyric-offset, 0px)));
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: max-content;
+    max-width: min(232px, 68vw);
+    pointer-events: none;
+    user-select: none;
+    font-size: clamp(14px, calc(var(--pet) * .16), 18px);
+    line-height: 1.5;
+    font-weight: 900;
+    letter-spacing: .025em;
+    filter: drop-shadow(0 1.5px 0 #35243f) drop-shadow(0 2px 3px #31173565);
+}
+.pet-lyric:has(span:empty) {visibility: hidden}
+.pet-lyric svg {
+    width: 1.04em;
+    height: 1.04em;
+    flex: none;
+    fill: #ffcd55;
+    stroke: #35243f;
+    stroke-width: 4;
+    paint-order: stroke;
+    stroke-linejoin: round;
+}
+.pet-lyric > span {overflow: hidden; min-width: 0; padding: 0 2px}
+.pet-lyric > span > span {
+    position: relative;
+    display: block;
+    width: max-content;
+    white-space: pre;
+    color: #fff;
+    -webkit-text-stroke: 3px #35243f;
+    paint-order: stroke fill;
+}
+.pet-lyric > span > span::after {
+    content: attr(data-lyric);
+    position: absolute;
+    inset: 0;
+    color: #ffcf43;
+    -webkit-text-stroke: 0;
+    clip-path: inset(0 calc(100% - var(--sung, 0%)) 0 0);
+}
+.pet-lyric > span > span:dir(rtl)::after {clip-path: inset(0 0 0 calc(100% - var(--sung, 0%)))}
+
 .pet-balloon-tag {
     display: inline-block;
     font-size: 10.5px;

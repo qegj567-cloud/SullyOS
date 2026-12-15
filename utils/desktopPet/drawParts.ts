@@ -1,5 +1,6 @@
 // Keep the SVG coordinates independent of the export scale.
 import sheet from './handDrawn.svg?raw';
+import type { FaceFeature } from './faceVisibility';
 
 const palms = new Set('168 154 153 138 136 121 120 106 105 87 86 72 71 52 rh 31 30 9 8'.split(' '));
 const eyeBands: Record<string, [number, number]> = {
@@ -14,24 +15,49 @@ const crops: Record<string, [string, number]> = {
   hugEyes: ['hugFace', 63],
   dizzyEyes: ['135', 36],
 };
-function parseSheet() {
-  const result = new Map<string, { box: number[]; inks: { path: Path2D; color: string }[] }>();
+// Each string mirrors the absolute M subpaths of one ink in handDrawn.svg.
+// e eyes, b brows, m mouth, f effects, t tears. Keep holes with their parent
+// contour so even-odd fills survive a partial hide.
+export const faceContours: Record<string, string[]> = {
+  '13': ['eem'],
+  '34': ['eeffffffmff','ffffffff'],
+  '70': ['eem'],
+  '135': ['eeeeeeeeeeemffffff'],
+  '155': ['eem'],
+  dozeEyes: ['bbeefm','m','m','eeffffm'],
+  hugFace: ['bbeem'],
+  'reaction-face-0': ['bbeem'],
+  'reaction-face-1': ['emmm'],
+  'reaction-face-2': ['eem','eeeeemmm','eeeem'],
+  'reaction-face-3': ['bbttmmm','bbeemmm'],
+  'reaction-face-4': ['eem'],
+};
+const features: Record<string, FaceFeature> = { e:'eyes', b:'brows', m:'mouth', f:'effects', t:'eyes' };
+type Ink = {path: Path2D; color: string; tag?: string};
+function parseSheet(splitFace: boolean) {
+  const result = new Map<string, { box: number[]; inks: Ink[] }>();
   const svg = new DOMParser().parseFromString(sheet, 'image/svg+xml');
   for (const part of svg.querySelectorAll('g[data-box]')) {
-    result.set(part.id.slice(5), {
+    const key = part.id.slice(5);
+    result.set(key, {
       box: part.getAttribute('data-box')!.split(' ').map(Number),
-      inks: Array.from(part.querySelectorAll('path'), (node) => ({
-        path: new Path2D(node.getAttribute('d')!),
-        color: node.getAttribute('fill')!,
-      })),
+      inks: Array.from(part.querySelectorAll('path')).flatMap((node,i): Ink[] => {
+        const d = node.getAttribute('d')!, color = node.getAttribute('fill')!;
+        const tags = splitFace && faceContours[key]?.[i];
+        if (!tags) return [{path:new Path2D(d),color}];
+        const contours = d.match(/M[^M]*/g)!;
+        return Array.from(new Set(tags), tag => ({
+          path:new Path2D(contours.filter((_,j)=>tags[j]===tag).join('')), color, tag,
+        }));
+      }),
     });
   }
   if (!result.size) throw new Error('未能载入表情素材');
   return result;
 }
-let shapes: ReturnType<typeof parseSheet> | undefined;
-export function prepareDrawing(tone?: string | null, eyes?: string[], brows?: string[]) {
-  const drawings = (shapes ??= parseSheet());
+let shapes: ReturnType<typeof parseSheet> | undefined, splitShapes: typeof shapes;
+export function prepareDrawing(tone?: string | null, eyes?: string[], brows?: string[], hidden?:ReadonlySet<FaceFeature>) {
+  const drawings = hidden?.size ? (splitShapes ??= parseSheet(true)) : (shapes ??= parseSheet(false));
   return (ctx: CanvasRenderingContext2D, key: string) => {
     const crop = crops[key],
       part = drawings.get(crop?.[0] ?? key);
@@ -53,7 +79,8 @@ export function prepareDrawing(tone?: string | null, eyes?: string[], brows?: st
       ctx.rect(0, 0, w, crop[1]);
       ctx.clip();
     } else ctx.translate(dx - (device ? 200 : 0), dy - (device ? 130 : 0));
-    for (const { color, path } of part.inks) {
+    for (const { color, path, tag } of part.inks) {
+      if (tag && (hidden?.has(features[tag]) || (tag==='t' && hidden?.has('effects')))) continue;
       const band = crop ? [0, crop[1]] : eyeBands[key];
       if (color === '#000000' && band) {
         // Clip the ink path itself. Mouth, eyebrows, sclera and tears retain their own fills.

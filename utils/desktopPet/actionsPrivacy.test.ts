@@ -4,6 +4,16 @@ import {trackEvent} from '../analytics';
 
 vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
 
+it('跟唱只发送固定动作，拒绝歌名、主唱和歌词',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['跟唱开始','跟唱失败','指定主唱','这首休息'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('指定主唱：角色姓名' as never);
+    petEvent('跟唱开始：私有歌词与曲名' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('造型室按固定来源记录导入结果，丢弃文件名、角色和未知消息',()=>{
     vi.mocked(trackEvent).mockClear();
     recordStudioAction('success','svg');

@@ -1,6 +1,7 @@
 import {chooseIdleAct,nextIdleTurn,type IdleSlot} from '../../utils/desktopPet/idleMotion';
 import {BUILTIN_SULLY_ID} from '../../utils/sullyIdentity';
 import {usePetLooks} from '../../utils/desktopPet/usePetLooks';
+import {usePetConcert} from './usePetConcert';
 import {mayObserve,observationDelay,observerIds} from '../../utils/desktopPet/observation';
 import {outingName} from '../../utils/desktopPet/raising';
 import PetCardMenu from './PetCardMenu';
@@ -399,8 +400,12 @@ export default function Stage({state}: {state: PetState}) {
         const p=state.pets[c.id];
         return p && !p.outing && !p.task && (p.y!==1 || segmentedProject(c));
     });
-    const readyForIdle=Boolean(!locked && !state.peek && !menu && !drag && !busy && !performance && !line &&
+    const singers=idleCast.filter(c=>segmentedProject(c)).map(c=>c.id);
+    const concert=usePetConcert(singers);
+    const free=Boolean(!locked && !state.peek && !menu && !drag && !busy && !performance && !line &&
         action.motion==='idle' && idleCast.length && os.activeApp!==AppID.DesktopPet);
+    const singer=free && !keyboard ? concert.lead : undefined;
+    const readyForIdle=free && !singer;
     idleTurn.current=slot=>{
         if(!readyForIdle || document.hidden || request.current || touch.current)return false;
         if(area.current?.hasAttribute('data-changing-app'))return false;
@@ -743,7 +748,8 @@ export default function Stage({state}: {state: PetState}) {
                     const bottomDock = !state.peek && p.y===1 && drag?.id!==char.id;
                     const docked = (state.peek && !drag?.released) || bottomDock;
                     const dockShow=bottomDock && explicit && action.motion.startsWith('dock:');
-                    const currentMotion = bottomDock ? (dockShow?action.motion:'hideChat') : state.peek && drag?.id!==char.id ? 'peek' : explicit ? action.motion : keyboard && inChat?'hideChat':(p.task?.kind==='study'||p.outing?.kind==='study')?'study':'idle';
+                    const singing = singer===char.id;
+                    const currentMotion = singing ? 'sing' : bottomDock ? (dockShow?action.motion:'hideChat') : state.peek && drag?.id!==char.id ? 'peek' : explicit ? action.motion : keyboard && inChat?'hideChat':(p.task?.kind==='study'||p.outing?.kind==='study')?'study':'idle';
                     const currentSnack = action.id === char.id ? action.snack : null;
                     // Keyboard avoidance is temporary. A deliberate edge dock
                     // keeps the user's size, even during the pull-out gesture.
@@ -809,7 +815,7 @@ export default function Stage({state}: {state: PetState}) {
                             className={
                                 'pet-at' +
                                 (tucked ? ' peek' : '') +
-                                (speaks ? ' speaking' : '') +
+                                (speaks || singing ? ' speaking' : '') +
                                 (isWalking ? ' roaming' : '') +
                                 (drag?.id === char.id && !drag.released ? ' dragging' : '')
                             }
@@ -826,6 +832,12 @@ export default function Stage({state}: {state: PetState}) {
                         >
                             {p.outing?.kind==='travel'&&!compact&&currentMotion!=='hideChat'&&<><PaperSkiff part="sail"/><PaperSkiff part="bow"/></>}
                             {!locked && p.outing && !speaks && !compact && !bottomDock && <small className="pet-away-note">{outingName(p.outing)}</small>}
+                            {singing && (
+                                <div className="pet-lyric" aria-label="跟唱歌词">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16V5l12-3v13a4 4 0 1 1-2-3.46V7L11 9v10a4 4 0 1 1-2-3.46Z"/></svg>
+                                    <span><span ref={concert.lyric} dir="auto"/></span>
+                                </div>
+                            )}
                             {speaks && !menu && (
                                 <button
                                     className={'pet-balloon ' + (x > 0.5 ? 'from-right' : '') + (y < 0.26 ? ' below' : '')}
@@ -1018,6 +1030,8 @@ export default function Stage({state}: {state: PetState}) {
                                         talking={speaks && reply}
                                         peekSide={currentMotion==='peek' && posX>.5?-1:1}
                                         motion={currentMotion}
+                                        song={singing ? concert.sample : undefined}
+                                        onSongStart={singing ? concert.started : undefined}
                                         motionSeq={explicit ? action.seq : 0}
                                         snackIndex={currentSnack}
                                         activeTask={p.task?.kind || null}
@@ -1055,6 +1069,10 @@ export default function Stage({state}: {state: PetState}) {
                                 +
                             </button>
                         </div>
+                {concert.available && singers.includes(selected.id) &&
+                    <button onClick={()=>{concert.choose(concert.lead===selected.id?'':selected.id);setMenu('');}}>
+                        {concert.lead===selected.id?'这首休息':'让 TA 主唱'}
+                    </button>}
                 <button aria-expanded={showTricks} onClick={()=>setShowTricks(!showTricks)}>逗 TA 玩</button>
                     {showTricks && (
                         <div className="pet-menu-tricks" role="group" aria-label="动作点播">

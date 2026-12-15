@@ -76,6 +76,42 @@ it.each([false, true])('keeps brown irises and embeds both original highlights i
   }
 });
 
+it('只隐藏眼睛时保留眉毛、嘴巴、鼻子和面饰，反向隐藏仍能显示眼睛', async () => {
+  mockStudio();
+  const {newProject,setHiddenFeatures}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const project=newProject();
+  project.figure.body='01';
+  project.figure.clothes.face='cloth-111';
+  setHiddenFeatures(project,{eyes:true,private:true,mouth:'true'});
+  expect(project.hiddenFeatures).toEqual({eyes:true});
+  const {sources}=await stickerLayers(JSON.parse(JSON.stringify(project)));
+  expect(sources).not.toHaveProperty('eyes');
+  expect(sources.brows).toContain('left-brow');
+  expect(sources.mouth).toContain('data-category="mouth"');
+  expect(sources.skin).toContain('data-category="nose"');
+  expect(sources.faceWear).toContain('cloth-111:whole');
+  setHiddenFeatures(project,{mouth:true,nose:true,brows:true,effects:true});
+  const reverse=(await stickerLayers(project)).sources;
+  expect(reverse.eyes).toContain('left-iris');
+  expect(reverse.eyes).toContain('data-hide-effects');
+  expect(reverse.skin).not.toContain('data-category="nose"');
+  expect(reverse).not.toHaveProperty('mouth');
+  expect(reverse).not.toHaveProperty('brows');
+  setHiddenFeatures(project,{eyes:true,brows:true,nose:true,mouth:true,effects:true});
+  expect(project.hideFace).toBe(true);
+  expect(project.hiddenFeatures).toBeUndefined();
+  setHiddenFeatures(project,{eyes:true,brows:true,nose:true,effects:true});
+  const mouthOnly=(await stickerLayers(JSON.parse(JSON.stringify(project)))).sources;
+  expect(mouthOnly.mouth).toContain('data-category="mouth"');
+  expect(mouthOnly).not.toHaveProperty('eyes');
+  expect(mouthOnly).not.toHaveProperty('brows');
+  expect(mouthOnly.skin).not.toContain('data-category="nose"');
+  setHiddenFeatures(project,{});
+  expect(project.hideFace).toBe(false);
+  expect((await stickerLayers(project)).sources.eyes).toContain('left-iris');
+});
+
 it('hides built-in and uploaded features without losing a mask or changing the original eyes', async () => {
   mockStudio();
   const {newProject} = await load('geometry');
@@ -90,6 +126,13 @@ it('hides built-in and uploaded features without losing a mask or changing the o
   const png = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 0h8v8z"/></svg>');
   const image = {name:'五官', png, bounds:[0,0,8,8], mount:[1,0,0,1,0,0]};
   const shelf = {items:[image], selected:0};
+  const art={eyes:shelf,mouth:shelf};
+  const noEyes=(await stickerLayers({...project,hiddenFeatures:{eyes:true},artwork:art})).sources;
+  expect(noEyes).not.toHaveProperty('eyes');
+  expect(noEyes.mouth).toContain('data-artwork="mouth"');
+  const noMouth=(await stickerLayers({...project,hiddenFeatures:{mouth:true},artwork:art})).sources;
+  expect(noMouth).not.toHaveProperty('mouth');
+  expect(noMouth.eyes).toContain('data-artwork="eyes"');
   for (const artwork of [{}, {eyes:shelf, mouth:shelf}]) {
     const {sources} = await stickerLayers({...project, hideFace:true, artwork});
     expect(sources.faceWear).toContain('cloth-111:whole');

@@ -222,7 +222,7 @@ export function paintInheritedEyes(root,color){
   for(const fill of root.querySelectorAll('[data-inherit-hair]'))fill.setAttribute('fill',color || '#000000');
 }
 
-export function drawEyes(id, catalog, edits, keys, mainColor) {
+export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}) {
   const result=svg('g',{id:'studio-eyes'});
   for(const side of ['left','right']){
     const only=keys?.find(key=>key.startsWith(side));
@@ -230,13 +230,15 @@ export function drawEyes(id, catalog, edits, keys, mainColor) {
     const part=kind=>eyePart(catalog,id,edits,side+'-'+kind);
     const assembly=eyePart(catalog,id,edits,side);
     const group=svg('g',{'data-eye':side,transform:pose('eyes',assembly.shape,assembly.edit).toString()});
+    if(hidden.effects)group.setAttribute('data-hide-effects','');
     const openingId='eye-opening-'+side;
     const opening=svg('clipPath',{id:openingId,clipPathUnits:'userSpaceOnUse'});
     opening.append(svg('path',{'data-opening-edge':''}));
     const inside=svg('g',{'clip-path':'url(#'+openingId+')'});
-    group.append(opening,inside);
+    if(!hidden.eyes)group.append(opening,inside);
     let topShine;
     for(const kind of ['white','iris','lower','upper','lid','brow']){
+      if(kind==='brow'?hidden.brows:hidden.eyes)continue;
       const layer=part(kind);
       if(!layer.visible || (only && only!==side && only!==layer.shape.key))continue;
       const shape=layer.shape;
@@ -288,7 +290,7 @@ export function drawEyes(id, catalog, edits, keys, mainColor) {
       const over=svg('g',{'clip-path':'url(#'+topId+')'});over.append(topShine);
       group.append(clip,over);
     }
-    updateEyeOpening(group,part('upper'));
+    if(!hidden.eyes)updateEyeOpening(group,part('upper'));
     result.append(group);
   }
   return result;

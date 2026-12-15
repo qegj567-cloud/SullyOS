@@ -60,6 +60,26 @@ it('隐藏五官覆盖所有动作的原眼、手绘表情、腮红和泪滴，�
   }
 });
 
+it('单独关眼不会关掉嘴巴，单独关嘴仍显示眼睛，独立效果不遮住手和面饰',async()=>{
+  const render=(hiddenFeatures:Record<string,boolean>)=>prepareReactions({hiddenFeatures},true,new AbortController().signal);
+  const at=(draw:Awaited<ReturnType<typeof render>>,pose:string)=>trace(draw,reactions.findIndex(s=>s.pose===pose));
+  const noEyes=await render({eyes:true}), noMouth=await render({mouth:true}), noEffects=await render({effects:true});
+  for(const [i,scene] of reactions.entries()){
+    const eyeTrace=trace(noEyes,i);
+    expect(eyeTrace,scene.name).toContain('faceWear');
+    for(const k of ['iris','eyes','sclera','glint','lid','sl','sr','singEyes','dizzyEyes','morningEyes','dropR'])
+      expect(eyeTrace,scene.name).not.toContain(k);
+    const mouthTrace=trace(noMouth,i);
+    for(const k of ['mouth','sm','90','sweetSmile','smallFrown'])expect(mouthTrace,scene.name).not.toContain(k);
+    expect(trace(noEffects,i),scene.name).not.toContain('blush');
+  }
+  expect(at(noEyes,'reaction-melon')).toEqual(expect.arrayContaining(['mouth','brows']));
+  expect(at(noEyes,'reaction-karaoke')).toContain('90');
+  expect(at(noMouth,'reaction-karaoke')).toContain('singEyes');
+  expect(at(noMouth,'reaction-melon')).toContain('iris');
+  expect(at(await render({brows:true}),'reaction-melon')).not.toContain('brows');
+});
+
 it('旧表情导出也严格按布尔值隐藏，不被专属眼嘴覆盖', async () => {
   const native = reactions.findIndex(scene => scene.pose === 'reaction-melon');
   for (const hideFace of [undefined, false, 'true', true]) {

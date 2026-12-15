@@ -3,6 +3,8 @@ export function drawDailySticker(id, t, tools) {
   const {
     c,
     hideFace,
+    hideEffects,
+    hideEyes,
     paint,
     at,
     around,
@@ -481,7 +483,7 @@ export function drawDailySticker(id, t, tools) {
       const clutch = B(0, 0.16, 0.72, 1);
       head(() => pair((i) => {
         paw(196 + i * (98 + 22 * clutch), 270 - 98 * clutch + i * 8 * pulse, -25 * i, 1.1);
-        if (hideFace) return;
+        if (hideEffects || hideEyes) return;
         for (let j = 0; j < 3; j++) {
           const u = (t * 2 + j / 3) % 1;
           const size = sin(PI * u) * (0.42 + 0.68 * lift);
@@ -587,7 +589,7 @@ export function drawDailySticker(id, t, tools) {
     case 'reaction-anxious': {
       const worry = sin(P * 5);
       both(26 + 9 * worry, 298 + 4 * cos(P * 5), 7 * worry);
-      if (hideFace) break;
+      if (hideEffects) break;
       for (let i = 0; i < 3; i++)
         rect(94 + i * 13, 146 + i * 3, 7, 28 + 10 * sin(P + i), 4, ['#938aca', '#aaa1d5', '#bdb6de'][i]);
       pair((i) => {

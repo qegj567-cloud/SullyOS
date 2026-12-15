@@ -1,4 +1,5 @@
 import type {CharacterProfile} from '../../types';
+import type {SongReader} from './singAlong';
 
 export type Project = NonNullable<NonNullable<CharacterProfile['chibiStudio']>['vectorPet']>['project'];
 
@@ -20,7 +21,7 @@ export function segmentedProject(char:CharacterProfile){
 }
 
 export type PetPlayer = {
-    play: (motion: string, dir?: number, onStride?: (fraction:number)=>void, onEnd?:()=>void) => boolean | void;
+    play: (motion: string, dir?: number, onStride?: (fraction:number)=>void, onEnd?:()=>void, song?: SongReader) => boolean | void;
     setTalking: (value: boolean) => void;
     setExpression?: (expr: PetExpression) => void;
     dispose: () => void;
