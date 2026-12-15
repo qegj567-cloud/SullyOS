@@ -4221,7 +4221,7 @@ export interface LifeRecord {
     /**
      * med:      { name, planId?, time? }
      * expense:  { amount, note }（真实流水在 bank_transactions，此处仅镜像展示用）
-     * exercise: { activity, duration?, note?, routineId?, steps?, activeKcal? }
+     * exercise: { activity, duration?, note?, routineId?, steps?, activeKcal?, countsAsWorkout? }
      * diet:     { text, mealSlot?, metrics?, source? }
      * water:    { amountMl, drinkType? }
      * sleep:    { sleepAt?, wakeAt?, durationMin?, quality?, targetBedtime?, note?, source? }
@@ -4282,6 +4282,8 @@ export interface LifeRecordSettings {
     hiddenModules?: LifeRecordModule[];
     /** 锻炼周计划：每周目标次数（角色会据此监督执行） */
     exerciseWeeklyGoal?: number;
+    /** 固定项目仅用于快捷录入，历史打卡保留当时的项目和时长。 */
+    exercisePlans?: Array<{ id: string; activity: string; duration?: string }>;
     /** 锻炼周计划：文字规划（如"周一跑步 / 周四力量"），会注入给角色 */
     exercisePlanNote?: string;
     /** 饮食关注的营养指标白名单（未勾选指标前端隐藏、不塞入提示词；空数组 = 纯文字/图片零数字手账模式） */

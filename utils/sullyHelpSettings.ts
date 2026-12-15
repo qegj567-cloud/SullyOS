@@ -132,6 +132,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         生活记录设置: lifeSettings === undefined ? '未能读取' : {
             主题: lifeSettings?.uiTheme || '默认', 收起的内置便签: lifeSettings?.hiddenModules || [],
             自定义便签数: lifeSettings?.customTrackers?.length || 0,
+            固定运动项目数: lifeSettings?.exercisePlans?.length || 0, 每周运动目标次数: lifeSettings?.exerciseWeeklyGoal || 0,
         },
         悬浮球设置入口: readFloatingSettingsUsage(),
         悬浮球样式: readBallAppearanceUsage(),

@@ -3121,6 +3121,57 @@ export const DB = {
       });
   },
 
+  /** 原位修改，拒绝用旧表单复活已经删除或被否决的记录。拆餐与原餐同事务。 */
+  editLifeRecord: async (original: LifeRecord, next: LifeRecord, second?: LifeRecord): Promise<void> => {
+      if (original.id !== next.id || original.module !== next.module || !isRecordableLifeDate(next.date)
+          || (second && (next.module !== 'diet' || second.module !== 'diet' || second.date !== next.date))) {
+          throw new Error('请核对条目和日期');
+      }
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
+          const store = tx.objectStore(STORE_LIFE_RECORDS);
+          const req = store.get(original.id);
+          req.onsuccess = () => {
+              if (JSON.stringify(req.result) !== JSON.stringify(original) || req.result.reviewStatus === 'rejected') {
+                  tx.abort();
+                  return;
+              }
+              store.put(next);
+              if (second) store.add(second);
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('记录已变更，请重新打开核对'));
+      });
+  },
+
+  /** 账本与角色代记镜像同时修改，原交易编号继续用于卡片撤销。 */
+  editLifeTransaction: async (original: BankTransaction, next: BankTransaction, mirror?: LifeRecord) => {
+      if (original.id !== next.id || !isRecordableLifeDate(next.dateStr) || (mirror && mirror.bankTxId !== next.id)) {
+          throw new Error('请核对账目和日期');
+      }
+      const db = await openDB();
+      return new Promise<void>((resolve, reject) => {
+          const tx = db.transaction([STORE_BANK_TX, STORE_LIFE_RECORDS], 'readwrite');
+          const ledger = tx.objectStore(STORE_BANK_TX);
+          const req = ledger.get(original.id);
+          req.onsuccess = () => {
+              if (JSON.stringify(req.result) !== JSON.stringify(original)) { tx.abort(); return; }
+              ledger.put(next);
+              if (!mirror) return;
+              const records = tx.objectStore(STORE_LIFE_RECORDS);
+              const linked = records.get(mirror.id);
+              linked.onsuccess = () => {
+                  if (linked.result?.bankTxId !== next.id || linked.result.reviewStatus === 'rejected') { tx.abort(); return; }
+                  records.put({ ...linked.result, date: next.dateStr, kind: next.type || 'expense',
+                      payload: { ...linked.result.payload, amount: next.amount, note: next.note } });
+              };
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('账目已变更，请重新打开核对'));
+      });
+  },
+
   deleteLifeRecord: async (id: string): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
@@ -3196,6 +3247,23 @@ export const DB = {
           const req = tx.objectStore(STORE_LIFE_SETTINGS).get('main');
           req.onsuccess = () => resolve(req.result || null);
           req.onerror = () => reject(req.error);
+      });
+  },
+
+  // 周目标失焦与快捷计划保存可能紧接发生，事务内按字段合并，避免旧快照回写。
+  patchLifeRecordSettings: async (patch: Partial<LifeRecordSettings>): Promise<LifeRecordSettings> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_SETTINGS, 'readwrite');
+          const store = tx.objectStore(STORE_LIFE_SETTINGS);
+          const req = store.get('main');
+          let next: LifeRecordSettings;
+          req.onsuccess = () => {
+              next = { ...req.result, ...patch, id: 'main' };
+              store.put(next);
+          };
+          tx.oncomplete = () => resolve(next);
+          tx.onabort = () => reject(tx.error || new Error('设置保存失败'));
       });
   },
 

@@ -196,6 +196,10 @@ it('keeps diary and contract activity off the shared canary Umami site', async (
         installFakeDom({withUmami:true});
         const analytics = await loadModule(true, 'contracts');
         analytics.trackDiaryEvent('记录生活条目', {module:'period'});
+        analytics.trackDiaryEvent('编辑生活条目', {action:'split',outcome:'success'});
+        analytics.trackDiaryEvent('保存药盒计划', {action:'update',outcome:'success'});
+        analytics.trackDiaryEvent('维护固定运动项目', {action:'delete',outcome:'success'});
+        analytics.trackDiaryEvent('运动打卡结果', {mode:'plan',outcome:'write_failed'});
         analytics.trackDiaryEvent('打开时光契约');
         expect(analytics.shouldReportSnapshot('contracts')).toBe(false);
         expect(tracked).toEqual([]);

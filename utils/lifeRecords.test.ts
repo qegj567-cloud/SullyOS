@@ -5,7 +5,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import {
     buildLifeRecordInjection, computePeriodStatus, executeLifeDirectives, resolveLifeRecordCard,
-    buildMedSchedule, getPeriodIntervals, isMedPlanDueToday, lifeAddDays, lifeToday,
+    weeklyWorkoutCount, buildMedSchedule, getPeriodIntervals, isMedPlanDueToday, lifeAddDays, lifeToday,
 } from './lifeRecords';
 import { DB } from './db';
 import { CharacterProfile, LifeRecord, MedPlan, Message } from '../types';
@@ -25,6 +25,48 @@ const mkChar = (overrides?: Partial<CharacterProfile>): CharacterProfile => ({
     lifeRecordEnabled: true,
     ...overrides,
 } as unknown as CharacterProfile);
+
+describe('生活记录更正与锻炼周目标', () => {
+    it('按记录计次，兼容无名称的旧手环消耗、时长和手动排除', () => {
+        const date = '2026-12-15';
+        const workout = (payload: LifeRecord['payload'], extra?: Partial<LifeRecord>) =>
+            mkPeriod('start', date, {module:'exercise',kind:'band_summary',payload,...extra});
+        const rows = [
+            workout({activity:'慢跑'}, {kind:'session'}), workout({activity:'慢跑 2'}, {kind:'session'}),
+            workout({activeKcal:120}), workout({duration:'30分钟'}), workout({steps:123,countsAsWorkout:true}),
+            workout({steps:4000}), workout({activeKcal:100,countsAsWorkout:false}),
+            workout({activeKcal:100},{reviewStatus:'rejected'}), workout({activeKcal:100},{date:'2026-12-13'}),
+            workout({activeKcal:100},{date:'2026-12-16'}),
+        ];
+        expect(weeklyWorkoutCount(rows, date, date)).toBe(5);
+        expect(weeklyWorkoutCount(rows, '2026-12-13', date)).toBe(1);
+        expect(weeklyWorkoutCount(rows.slice(1), date, date)).toBe(4);
+    });
+    it('拆餐写入失败会回滚，旧表单不能复活撤销或删除的记录', async () => {
+        const first = mkPeriod('start', lifeToday(), {module:'diet',kind:'meal',payload:{text:'早餐和午餐'},recordedBy:'alice',reviewStatus:'active'});
+        await DB.saveLifeRecord(first);
+        const next = {...first,payload:{text:'早餐'}};
+        await expect(DB.editLifeRecord(first,next,{...first})).rejects.toThrow();
+        expect(await DB.getLifeRecordById(first.id)).toEqual(first);
+        await DB.saveLifeRecord({...first,reviewStatus:'rejected'});
+        await expect(DB.editLifeRecord(first,next)).rejects.toThrow();
+        await DB.deleteLifeRecord(first.id);
+        await expect(DB.editLifeRecord(first,next)).rejects.toThrow();
+        expect(await DB.getLifeRecordById(first.id)).toBeNull();
+    });
+    it('修改收支会同步角色镜像，并保留原流水编号', async () => {
+        const tx = {id:'ledger-edit',category:'general',dateStr:lifeToday(),amount:12,note:'早饭',timestamp:Date.now()};
+        const mirror = mkPeriod('start',lifeToday(),{module:'expense',kind:'expense',bankTxId:tx.id,recordedBy:'alice'});
+        await DB.saveTransaction(tx);
+        await DB.saveLifeRecord(mirror);
+        const next = {...tx,amount:10,note:'退款',type:'income' as const};
+        await DB.editLifeTransaction(tx,next,mirror);
+        expect((await DB.getAllTransactions()).find(t=>t.id===tx.id)).toEqual(next);
+        expect(await DB.getLifeRecordById(mirror.id)).toMatchObject({bankTxId:tx.id,kind:'income',payload:{amount:10,note:'退款'}});
+        await DB.deleteTransaction(tx.id);
+        await DB.deleteLifeRecord(mirror.id);
+    });
+});
 
 describe('computePeriodStatus 生理期状态机', () => {
     it('只有 start：在经期中，天数 1-based', () => {
