@@ -105,12 +105,18 @@ const isTextEntryElement = (target: EventTarget | null): target is HTMLElement =
     return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 };
 
+// Android 上窗口仍有正常高度，但切换前后台或软键盘动画期间可视区可能只报几十像素。
+// 真正缩小的分屏窗口仍按窗口尺寸布局。
+const transientAndroidViewport = () => isAndroidDevice() && window.innerHeight > 150
+    && (window.visualViewport?.height ?? window.innerHeight) <= 150;
+
 const setViewportVars = () => {
     if (typeof document === 'undefined') return;
     const shouldStabilizeHeight = isIOSStandaloneWebApp();
     const innerHeight = Math.round(window.innerHeight);
-    const viewportHeight = Math.round(window.visualViewport?.height || innerHeight);
-    const viewportOffsetTop = Math.round(window.visualViewport?.offsetTop || 0);
+    const invalidViewport = transientAndroidViewport();
+    const viewportHeight = invalidViewport ? innerHeight : Math.round(window.visualViewport?.height || innerHeight);
+    const viewportOffsetTop = invalidViewport ? 0 : Math.round(window.visualViewport?.offsetTop || 0);
     const containedStatusBar = document.documentElement.hasAttribute('data-ios-status-bar-contained');
     // iOS can settle viewport-fit with only a visualViewport resize, not window.resize.
     // Discard cover's cached 62/34px insets before measuring the contained viewport.
@@ -206,7 +212,8 @@ export const installIOSStandaloneWorkaround = () => {
     // iOS 全屏 PWA 与安卓浏览器都需要这套键盘避让：可视区一变矮就挂 keyboard 类 + 锁外层滚动。
     // 安卓 Chrome/Edge 弹键盘时会把整页顶起，同样靠这套压回去。
     const ios = isIOSDevice();
-    const useKeyboardFixes = ios || isAndroidDevice();
+    const android = isAndroidDevice();
+    const useKeyboardFixes = ios || android;
     document.documentElement.classList.toggle('sully-ios', ios);
     keyboardFixesEnabled = useKeyboardFixes;
     if (useStandaloneFixes) {
@@ -214,7 +221,21 @@ export const installIOSStandaloneWorkaround = () => {
         document.body.classList.add('ios-standalone');
     }
 
+    let viewportRetry: number | undefined;
     const handleViewportChange = () => {
+        // 留住上一个有效布局，避免键盘打开时在整屏和缩小状态间来回跳。
+        // 如果浏览器漏发最后一次 resize，再读一次，仍无效时根页面和装扮弹窗一起回退。
+        if (android && transientAndroidViewport()) {
+            viewportRetry ??= window.setTimeout(() => {
+                viewportRetry = undefined;
+                setViewportVars();
+            }, 180);
+            return;
+        }
+        if (viewportRetry !== undefined) {
+            window.clearTimeout(viewportRetry);
+            viewportRetry = undefined;
+        }
         setViewportVars();
     };
 
@@ -222,7 +243,7 @@ export const installIOSStandaloneWorkaround = () => {
     const handleSafeAreaChange = () => {
         cachedTopInset = null;
         cachedBottomInset = null;
-        setViewportVars();
+        handleViewportChange();
     };
 
     // 聚焦只当「立刻重算一次」的时机，不直接判键盘态：此刻键盘还没弹起来，
@@ -254,8 +275,9 @@ export const installIOSStandaloneWorkaround = () => {
 
     // 键盘收起由 visualViewport 变化驱动，这里只做一次兜底重算，
     // 防 iOS 偶发漏发 resize 让高度停在键盘态。
-    const handleFocusOut = () => {
-        window.setTimeout(setViewportVars, 180);
+    const handleFocusOut = (event: FocusEvent) => {
+        if (android && !isTextEntryElement(event.target)) return;
+        window.setTimeout(handleViewportChange, 180);
     };
 
     // 键盘弹出时锁死外层滚动：只放行可滚区（消息列表等 .overflow-y-auto）内部滚动，其余 touchmove 一律拦掉。
@@ -272,6 +294,12 @@ export const installIOSStandaloneWorkaround = () => {
     window.addEventListener('orientationchange', handleSafeAreaChange);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('scroll', handleViewportChange);
+    if (android) {
+        window.addEventListener('pageshow', handleViewportChange);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) handleViewportChange();
+        });
+    }
     if (useKeyboardFixes) {
         document.addEventListener('focusin', handleFocusIn);
         document.addEventListener('focusout', handleFocusOut);

@@ -10,7 +10,7 @@ import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { ChatTheme, BubbleStyle } from '../../types';
 import { processImage } from '../../utils/file';
-import { validateScopedCss, runCssRenderabilityCheck, CssValidationResult } from '../../utils/scopedCss';
+import { validateScopedCss, runCssRenderabilityCheck } from '../../utils/scopedCss';
 import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE, scopeBubbleThemeCss } from '../../utils/bubbleCss';
 import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
@@ -322,9 +322,23 @@ const isValidHttpImageUrl = (value: string) => {
     }
 };
 
-// 校验实现挪去 utils/scopedCss.ts（心象卡片的自定义 CSS 复用同一套），这里只绑定气泡作用域
-const validateCustomCss = (css: string): CssValidationResult =>
-    validateScopedCss(css, BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT);
+// Old themes may include whitebox rules. Only the unchanged, loaded stylesheet
+// may keep them. A textarea normalizes line endings, so save the original bytes.
+const validateCustomCss = (css: string, savedCss?: string) => {
+    const unchanged = typeof savedCss === 'string' && (css === savedCss ||
+        css.replace(/\r\n?/g, '\n') === savedCss.replace(/\r\n?/g, '\n'));
+    const source = unchanged ? savedCss : css;
+    let legacyScope = false;
+    const validation = validateScopedCss(source, {
+        test(selector) {
+            if (BUBBLE_CSS_SCOPE.test(selector)) return true;
+            if (!unchanged) return false;
+            legacyScope = true;
+            return true;
+        },
+    }, BUBBLE_CSS_HINT);
+    return { ...validation, source, legacyScope: validation.isValid && legacyScope };
+};
 
 const CSS_SCOPE_SNIPPETS: CssSnippet[] = [
     {
@@ -557,13 +571,21 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const CONTRAST_LOW_THRESHOLD = 4.5;
     const CONTRAST_CRITICAL_THRESHOLD = 3;
     const HIGH_BG_IMAGE_OPACITY = 0.75;
-    const cssValidation = useMemo(() => validateCustomCss(editingTheme.customCss || ''), [editingTheme.customCss]);
+    const cssValidation = useMemo(() => validateCustomCss(editingTheme.customCss || '', lastSavedTheme.customCss),
+        [editingTheme.customCss, lastSavedTheme.customCss]);
+    const cssErrorSummary = `CSS 校验发现 ${cssValidation.errors.length} 处问题${cssValidation.errors.length > 3 ? '，仅显示前 3 处' : ''}`;
+    const cssErrors = cssValidation.errors.slice(0, 3).map((error, index) => {
+        const line = cssValidation.errorLines[index];
+        return line ? `第 ${line} 行：${error}` : error;
+    });
     const previewCss = useMemo(() => cssValidation.isValid
-        ? scopeBubbleThemeCss(editingTheme.customCss, '[data-bubble-preview="A"]', 'preview') : '',
-        [cssValidation.isValid, editingTheme.customCss]);
-    const savedPreviewCss = useMemo(() => previewCompareMode === 'single'
-        ? '' : scopeBubbleThemeCss(lastSavedTheme.customCss, '[data-bubble-preview="B"]', 'preview'),
-        [previewCompareMode, lastSavedTheme.customCss]);
+        ? scopeBubbleThemeCss(cssValidation.source, '[data-bubble-preview="A"]', 'preview') : '',
+        [cssValidation]);
+    const savedPreviewCss = useMemo(() => {
+        const css = lastSavedTheme.customCss;
+        if (previewCompareMode === 'single' || !css || !validateCustomCss(css, css).isValid) return '';
+        return scopeBubbleThemeCss(css, '[data-bubble-preview="B"]', 'preview');
+    }, [previewCompareMode, lastSavedTheme.customCss]);
 
     // 与「外观 → 聊天界面」保持同一套交互：圆形设置钮可拖动，轻点收起/展开悬浮编辑面板。
     const EDITOR_BUBBLE_SIZE = 48;
@@ -626,7 +648,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         if (cssValidation.isValid) {
             setLastUsableCss(editingTheme.customCss || '');
         }
-    }, [cssValidation.isValid, editingTheme.customCss]);
+    }, [cssValidation.isValid, editingTheme.customCss, lastSavedTheme]);
 
     const updateTheme = (
         updater: (prev: ChatTheme) => ChatTheme,
@@ -672,6 +694,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         const copy = cloneTheme(theme);
         setEditingTheme(copy);
         setLastSavedTheme(cloneTheme(copy));
+        setLastUsableCss('');
         setIsDirty(false);
         setIsAppliedToPreview(true);
         setUndoStack([]);
@@ -848,14 +871,41 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     };
 
     const [savingEmbedded,setSavingEmbedded]=useState(false);
-    const doSaveTheme = async (exitAfterSave: boolean) => {
-        if(onSaveTheme){if(savingEmbedded)return;setSavingEmbedded(true);try{const {checkWorkshopCss}=await import('../../utils/decorationWorkshop');checkWorkshopCss('bubbles',editingTheme.customCss||'');await onSaveTheme(editingTheme);setLastSavedTheme(cloneTheme(editingTheme));setIsDirty(false);}catch(e){addToast(e instanceof Error?e.message:'保存失败','error');}finally{setSavingEmbedded(false);}return;}
+    const saveTheme = async ({ exitAfterSave, contrastConfirmed = false }: { exitAfterSave: boolean; contrastConfirmed?: boolean }) => {
+        if (!editingTheme.name.trim() || savingEmbedded) return;
+        const renderability = runCssRenderabilityCheck(cssValidation.source, cssValidation);
+        if (!renderability.ok) {
+            addToast(renderability.message, 'error');
+            return;
+        }
+        if (!contrastConfirmed && overallContrastScore.ratio < CONTRAST_CRITICAL_THRESHOLD) {
+            setPendingSaveExit(exitAfterSave);
+            setShowLowContrastConfirm(true);
+            return;
+        }
+
+        // Both entry points save exactly the stylesheet validated for this draft.
+        const draft = (editingTheme.customCss || '') === cssValidation.source
+            ? editingTheme : { ...editingTheme, customCss: cssValidation.source };
+        if (onSaveTheme) {
+            setSavingEmbedded(true);
+            try {
+                await onSaveTheme(draft);
+                setLastSavedTheme(cloneTheme(draft));
+                setIsDirty(false);
+            } catch (error) {
+                addToast(error instanceof Error ? error.message : '保存失败', 'error');
+            } finally {
+                setSavingEmbedded(false);
+            }
+            return;
+        }
         const existing=customThemes.some(item=>item.id===editingTheme.id);
-        let savedTheme=editingTheme;
+        let savedTheme=draft;
         try{
             const origin=existing?await readDecorationOrigin('bubble-'+editingTheme.id):{kind:'self' as const};
             if(!canEditDecoration(origin)){addToast('作者禁止二改，这份作品已锁定编辑','error');return;}
-            if(origin.kind==='imported')savedTheme={...editingTheme,id:'custom-'+crypto.randomUUID()};
+            if(origin.kind==='imported')savedTheme={...draft,id:'custom-'+crypto.randomUUID()};
             await addCustomTheme(savedTheme);await writeDecorationOrigin('bubble-'+savedTheme.id,remixOrigin(origin));
             setEditingTheme(savedTheme);
         }catch(e){addToast(e instanceof Error?e.message:'保存失败','error');return;}
@@ -891,21 +941,6 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         } else {
             addToast('角色气泡没有变化', 'info');
         }
-    };
-
-    const saveTheme = ({ exitAfterSave }: { exitAfterSave: boolean }) => {
-        if (!editingTheme.name.trim()) return;
-        const renderability = runCssRenderabilityCheck(editingTheme.customCss || '', cssValidation);
-        if (!renderability.ok) {
-            addToast(renderability.message, 'error');
-            return;
-        }
-        if (overallContrastScore.ratio < CONTRAST_CRITICAL_THRESHOLD) {
-            setPendingSaveExit(exitAfterSave);
-            setShowLowContrastConfirm(true);
-            return;
-        }
-        doSaveTheme(exitAfterSave);
     };
 
     const insertCssSnippet = (snippet: CssSnippet) => {
@@ -1475,8 +1510,10 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 </div>
                                 <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
                                     <div>
-                                        <div className={`text-[10px] font-semibold ${cssValidation.isValid ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                            {cssValidation.isValid ? '语法检查通过' : '语法检查未通过'}
+                                        <div className={`text-[10px] font-semibold ${cssValidation.legacyScope ? 'text-amber-700' : cssValidation.isValid ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                            {cssValidation.legacyScope
+                                                ? '已兼容原有 CSS，可直接调整小尾巴等设置。修改代码后需符合气泡范围。'
+                                                : cssValidation.isValid ? '语法检查通过' : 'CSS 校验未通过'}
                                         </div>
                                         <div className="text-[10px] text-slate-500">检测到 <code className="text-red-500">!important</code> {cssValidation.importantCount} 处</div>
                                     </div>
@@ -1539,18 +1576,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 tone="dark"
                                 focusSearchOnOpen={cssExpandState.focusSearch}
                                 initialSelection={cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
-                                validationErrors={cssValidation.isValid ? undefined : cssValidation.errors.map((error, idx) => (cssValidation.errorLines[idx] ? `第 ${cssValidation.errorLines[idx]} 行：${error}` : error))}
+                                validationErrors={cssValidation.isValid ? undefined : [cssErrorSummary, ...cssErrors]}
                             />
 
                             {!cssValidation.isValid && (
                                 <div className="text-[11px] rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
-                                    <div className="font-semibold mb-1">CSS 错误提示（实时）</div>
+                                    <div className="font-semibold mb-1">{cssErrorSummary}</div>
                                     <ul className="space-y-1 list-disc pl-4">
-                                        {cssValidation.errors.map((error, idx) => (
-                                            <li key={`${error}-${idx}`}>
-                                                {cssValidation.errorLines[idx] ? `第 ${cssValidation.errorLines[idx]} 行：` : ''}{error}
-                                            </li>
-                                        ))}
+                                        {cssErrors.map((error, index) => <li key={index}>{error}</li>)}
                                     </ul>
                                 </div>
                             )}
@@ -2002,7 +2035,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <p className="mt-2 text-sm text-slate-500">当前文字与背景的对比度过低，可能导致聊天内容难以辨认。仍要保存此样式吗？</p>
                         <div className="mt-5 flex gap-3">
                             <button onClick={() => setShowLowContrastConfirm(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold">再调整一下</button>
-                            <button onClick={() => { setShowLowContrastConfirm(false); doSaveTheme(pendingSaveExit); }} className="flex-1 py-2.5 rounded-2xl bg-amber-500 text-white font-bold">仍然保存</button>
+                            <button onClick={() => { setShowLowContrastConfirm(false); saveTheme({ exitAfterSave: pendingSaveExit, contrastConfirmed: true }); }} className="flex-1 py-2.5 rounded-2xl bg-amber-500 text-white font-bold">仍然保存</button>
                         </div>
                     </div>
                 </div>

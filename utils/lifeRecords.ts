@@ -989,3 +989,20 @@ export const resolveLifeRecordCard = async (
         ...(prev || {}), reviewStatus: action, resolvedAt: Date.now(),
     }));
 };
+
+/** 只合并刚复核的字段，保留读盘期间追加的消息、译文及其他元数据。 */
+export function mergeLifeRecordReview(messages: Message[], card: Message, saved: Message | null): Message[] {
+    const sameCard = (row: Message) => row.id === card.id && row.charId === card.charId
+        && row.type === 'life_card' && row.metadata?.recordId === card.metadata?.recordId;
+    if (!saved || !sameCard(saved)) return messages;
+    const { reviewStatus, resolvedAt } = saved.metadata || {};
+    if (reviewStatus !== 'confirmed' && reviewStatus !== 'rejected') return messages;
+
+    const index = messages.findIndex(sameCard);
+    const current = messages[index];
+    if (!current || (current.metadata?.reviewStatus || 'active') !== 'active') return messages;
+
+    const next = messages.slice();
+    next[index] = { ...current, metadata: { ...current.metadata, reviewStatus, resolvedAt } };
+    return next;
+}
