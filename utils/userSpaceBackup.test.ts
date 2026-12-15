@@ -1215,6 +1215,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         expect(state.cards![0].s).toBe(26); // 东岸夜邮线的满月堰
         expect(state.pets['pet-a'].prints).toEqual([52]);
         state.corpora={'pet-a':{hello:['一起去吧。']}};
+        state.stillIds=['pet-a'];
         state.cards![0].note='堰上的月亮。';
         const cardData={type:'pet_postcard',title:'满月堰',recipe:state.cards![0],text:'给你带了纪念品'};
         const quoteData={type:'pet_view_card',title:'桌面',mode:'image',text:'今天的桌面真热闹'};

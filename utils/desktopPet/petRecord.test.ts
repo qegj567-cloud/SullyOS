@@ -46,7 +46,7 @@ it('reports the same fixed startup flags without exposing invalid or private lin
     s.corpora={one:{hello:['<script>']}};
     vi.spyOn(DB,'getAsset').mockImplementation(async id=>id===PET_STATE_KEY?JSON.stringify(s):null);
     expect(await petSnapshot()).toEqual({
-        桌宠明暗:'亮版',桌宠光点:'开',桌宠背景:'默认',
+        桌宠明暗:'亮版',桌宠光点:'开',桌宠背景:'默认',桌宠切回手办:'无',
         桌宠语料包:'无',桌宠借眼:'仅手动',桌宠启用:'关',桌宠出勤:'1',桌宠独立API:'未设置'
     });
     s.corpora.one.hello=['私人台词'];
@@ -54,16 +54,19 @@ it('reports the same fixed startup flags without exposing invalid or private lin
 });
 
 it('只上报固定舞台选项，冷启动不读背景，也不传图片标识或存档原文',async()=>{
-    const s = {...emptyPets(),tide:'night',glints:false,backdropId:'desktop_pet_bg_967f322c-41c0-4d74-8894-fc6ad3d8ab09'};
+    const s = {...emptyPets(),stillIds:['private-char'],tide:'night',glints:false,backdropId:'desktop_pet_bg_967f322c-41c0-4d74-8894-fc6ad3d8ab09'};
     const get=vi.spyOn(DB,'getAsset').mockImplementation(async id=>id===PET_STATE_KEY?JSON.stringify(s):null);
     for(const snapshot of [petSnapshot,petHelpSnapshot]){
         const flags=await snapshot();
         expect(flags).toMatchObject({桌宠明暗:'暗版',桌宠光点:'关',桌宠背景:'自定义'});
         expect(JSON.stringify(flags)).not.toContain(s.backdropId);
+        expect(flags.桌宠切回手办).toBe('有');
+        expect(JSON.stringify(flags)).not.toContain('private-char');
     }
     expect(get).not.toHaveBeenCalledWith(s.backdropId);
-    Object.assign(s,{tide:'private-theme',glints:'private-lights',backdropId:'private-asset'});
+    Object.assign(s,{tide:'private-theme',glints:'private-lights',backdropId:'private-asset',stillIds:'private-char'});
     const safe=await petSnapshot();
+    expect(safe.桌宠切回手办).toBe('无');
     expect(safe).toMatchObject({桌宠明暗:'亮版',桌宠光点:'开',桌宠背景:'默认'});
     expect(JSON.stringify(safe)).not.toContain('private-');
 });

@@ -9,6 +9,7 @@ import { loadPetRuntime, segmentedProject } from '../../utils/desktopPet/runtime
 import {
   chatSize,
   exportSize,
+  gifSize,
   reactions,
   stickerGroups,
 } from '../../utils/desktopPet/stickerCatalog';
@@ -127,6 +128,7 @@ export default function StickerWorkshop({
   const [pack, setPack] = useState(0);
   const [active, play] = useState('');
   const [review, setReview] = useState(false);
+  const [format, setFormat] = useState<'gif' | 'apng'>('gif');
   const [previewId, resetPreview] = useState(0);
   const selectedScenes = React.useMemo(() => chosen.map(pose=>displayScenes.find(s=>s.pose===pose)!), [chosen]);
   const preparing = useRef<Promise<Renderer> | null>(null);
@@ -212,7 +214,7 @@ export default function StickerWorkshop({
       personalOnly: false,
     };
     const originals: string[] = [];
-    const size = action === 'export' ? exportSize : chatSize;
+    const variant = action === 'export' ? format : 'chat';
     setPosted(false);
     try {
       if (action === 'portrait') {
@@ -241,14 +243,14 @@ export default function StickerWorkshop({
       for (const scene of selectedScenes) {
         controller.signal.throwIfAborted();
         setStatus(
-          (action === 'export' ? '制作高清原图 ' : '制作中 ') +
+          (action === 'export' ? (format === 'gif' ? '制作 GIF ' : '制作动态 PNG ') : '制作中 ') +
             (result.length + 1) +
             ' / ' +
             chosen.length +
             ' · ' +
             scene.name,
         );
-        const blob = await drawReaction(scene, draw, controller.signal, size);
+        const blob = await drawReaction(scene, draw, controller.signal, variant);
         controller.signal.throwIfAborted();
         const url = action === 'export' ? URL.createObjectURL(blob) : '';
         if (url) originals.push(url);
@@ -286,12 +288,16 @@ export default function StickerWorkshop({
           shareTitle: group.name,
           nativeChunked: true,
         });
-        if (outcome !== 'cancelled') petEvent('导出表情');
+        if (outcome !== 'cancelled') petEvent('导出表情',format);
         if (!controller.signal.aborted) setStatus(outcome === 'cancelled' ? '已取消分享'
-          : (outcome === 'shared' ? '已分享 ' : '已下载 ') + result.length + ' 张动态表情');
+          : (outcome === 'shared' ? '已分享 ' : '已下载 ') + result.length +
+            (format === 'gif' ? ' 张 GIF 动图' : ' 张动态 PNG（APNG，后缀为 .png）'));
       }
     } catch (e) {
-      if (!controller.signal.aborted) petEvent(action === 'portrait' ? '立绘导出失败' : '表情失败');
+      if (!controller.signal.aborted) {
+        if (action === 'export') petEvent('表情失败',format);
+        else petEvent(action === 'portrait' ? '立绘导出失败' : '表情失败');
+      }
       if (!controller.signal.aborted)
         setStatus(
           action === 'portrait' ? '立绘导出失败，请检查造型素材或系统分享后重试' : e instanceof Error ? e.message : '制作失败，请重试',
@@ -401,9 +407,15 @@ export default function StickerWorkshop({
             >
               已选 {chosen.length} 张{chosen.length > 0 && !review ? ' ›' : ''}
             </button>
-            <span>
-              {standalone ? (review?'已选表情':stickerGroups[pack].label)+' · 共 '+(review?chosen.length:groupScenes.length)+' 张' : '聊天 '+chatSize+' px · 导出 '+exportSize+' px'}
-            </span>
+            <div className="sw-format" role="group" aria-label="表情导出格式">
+              {(['gif','apng'] as const).map(value=>
+                <button key={value} type="button" disabled={busy} aria-pressed={format===value}
+                  title={value==='gif'?gifSize+' 像素，适合聊天分享':exportSize+' 像素，保留半透明细节'}
+                  onClick={()=>{setFormat(value);setStatus('');}}>
+                  {value==='gif'?'GIF':'动态 PNG'}
+                </button>
+              )}
+            </div>
             {portraitButton}
           </div>
           <div className="sw-actions">

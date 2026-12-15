@@ -30,6 +30,7 @@ import {
     resolvePetTheme,
     PET_SIZE_PX,
     setPetScalePx,
+    setStillPet,stagePet,
     snacks,
     togglePet,
     touchRecentPet,
@@ -167,6 +168,7 @@ export default function DesktopPetApp() {
         <VoiceWorkshop key={voiceChar.id} state={state} char={voiceChar} close={()=>setVoiceId('')}/>
     </Suspense>;
     const [busy, setBusy] = useState(false);
+    const [switchingLook,setSwitchingLook]=useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [pickerSlot, setPickerSlot] = useState<number | null>(null);
     const [outfitOpen, setOutfitOpen] = useState(false);
@@ -269,7 +271,20 @@ export default function DesktopPetApp() {
     const resting=browsing?characters.filter(c=>state.pets[c.id]&&!state.active.includes(c.id)):[];
     const reader=browsing && visiting && characters.find(c=>c.id===visiting&&state.pets[c.id]);
     const char=reader||cared||(browsing?resting[0]:characters[0]);
-    const showcaseList=active.length?active:char?[char]:[];
+    const showcaseList=(active.length?active:char?[char]:[]).map(c=>stagePet(c,state));
+    const still=!!char && !!state.stillIds?.includes(char.id);
+    async function switchLook(id:string,useStill:boolean){
+        if(switchingLook || useStill===still)return;
+        setSwitchingLook(true);
+        try{
+            await changePets(s=>setStillPet(s,id,useStill));
+            petEvent(useStill?'切回手办':'切回动态造型');
+            clearStageMotion();
+        }catch{
+            petEvent('形象切换写入失败');
+            os.addToast('未能保存桌宠形象选择，请重试','error');
+        }finally{setSwitchingLook(false);}
+    }
     const readOnly=!!char&&!state.active.includes(char.id);
     function switchPartner(id:string){
         if(!id){setAllNotes(true);return;}
@@ -429,7 +444,7 @@ export default function DesktopPetApp() {
                             <div className="pet-tide-lineup">
                                 <div className="pet-tide-slots">
                                     {[0,1,2].map(i=>{
-                                        const member=active[i];
+                                        const member=active[i] && showcaseList[i];
                                         return <TideSlot key={i} slot={i} member={member} focused={!!member && member.id===char?.id}
                                             onSelect={()=>{
                                                 if(!member){openPickerForSlot(i);return;}
@@ -467,7 +482,7 @@ export default function DesktopPetApp() {
                                     </svg>
                                     {pet.outing?.kind==='travel'&&<PaperSkiff part="sail"/>}
                                     <PetFigure
-                                        char={cared}
+                                        char={stagePet(cared,state)}
                                         animate
                                         showEffects
                                         motion={stageMotion.id === cared.id ? stageMotion.motion : 'idle'}
@@ -595,6 +610,16 @@ export default function DesktopPetApp() {
                         <h2>桌宠与舞台</h2>
                         <button aria-label="关闭更多" type="button" onClick={closeMore}><X size={19}/></button>
                     </div>
+                    {char?.chibiStudio?.vectorPet?.project && <>
+                        <div className="pet-tide-row">桌宠形象<span><b>{char.name}</b></span></div>
+                        <div className="pet-tide-segments" role="group" aria-label="桌宠形象">
+                            <button type="button" data-on={still} aria-pressed={still} disabled={switchingLook}
+                                onClick={()=>void switchLook(char.id,true)}>{petImage(char)===char.avatar?'角色头像':'手办形象'}</button>
+                            <button type="button" data-on={!still} aria-pressed={!still} disabled={switchingLook}
+                                onClick={()=>void switchLook(char.id,false)}>动态造型</button>
+                        </div>
+                        <p className="pet-look-hint">只切换桌宠显示。造型室和表情工坊仍使用动态造型。</p>
+                    </>}
                     <div className="pet-tide-segments" role="group" aria-label="星汐舞台">
                         {(['day','night'] as const).map(t=><button type="button" key={t} data-on={(state.tide||'day')===t}
                             aria-current={(state.tide||'day')===t?'true':undefined} onClick={()=>change(s=>{s.tide=t})}>
@@ -662,7 +687,7 @@ export default function DesktopPetApp() {
                 onClose={() => setOutfitOpen(false)}
                 onApplied={(lookName,hasThumbnail) => {
                     if (char) triggerStageMotion(char.id, 'cheer');
-                    os.addToast(`已换上「${lookName}」` + (hasThumbnail ? '' : '，暂未生成缩略图'), 'success');
+                    os.addToast((still ? `已保存「${lookName}」，在「更多」切回动态造型即可显示` : `已换上「${lookName}」`) + (hasThumbnail ? '' : '，暂未生成缩略图'), 'success');
                 }}
                 onError={msg => os.addToast(msg, 'error')}
             />

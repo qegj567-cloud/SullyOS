@@ -9,6 +9,7 @@ function appearance(s:PetState) {
         桌宠明暗: s.tide === 'night' ? '暗版' : '亮版',
         桌宠光点: s.glints === false ? '关' : '开',
         桌宠背景: s.backdropId ? '自定义' : '默认',
+        桌宠切回手办: s.stillIds?.length ? '有' : '无',
     };
 }
 

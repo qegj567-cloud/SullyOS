@@ -15,6 +15,13 @@ export interface CanaryChangelogDay {
 
 export const CANARY_CHANGELOG: CanaryChangelogDay[] = [
   {
+    date: '2026-12-15',
+    items: [
+      '在随行桌宠的阵容里选中伙伴，点「更多 → 桌宠形象」就能切回手办或头像，捏好的动态造型会保留。',
+      '表情工坊现在默认导出 GIF，单张和整包都能选。想保留半透明细节，可在导出前切到「动态 PNG」。',
+    ],
+  },
+  {
     date: '2026-12-14',
     items: [
       '新增「随行桌宠」。选最多三位伙伴在桌面和聊天里陪你，试试拖到侧边或底栏，再轻点让 TA 探头。',

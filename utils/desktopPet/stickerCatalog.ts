@@ -77,4 +77,5 @@ export const stickerGroups: {label:string; scenes:readonly Reaction[]}[] = [
     category('娱乐', 'reaction-phone', 'reaction-game', 'reaction-tv', 'reaction-karaoke', 'reaction-listen', 'reaction-photo'),
 ];
 export const chatSize=160;
+export const gifSize=240;
 export const exportSize=400;

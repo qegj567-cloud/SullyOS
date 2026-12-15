@@ -28,6 +28,26 @@ it('造型室按固定来源记录导入结果，丢弃文件名、角色和未�
     vi.mocked(trackEvent).mockClear();
 });
 
+it('形象切换只接受固定的结果，不发送名字或错误原文',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['切回手办','切回动态造型','形象切换写入失败'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('切回手办：私人角色' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('导出格式只记录 GIF 和 APNG，忽略文件名和其他动作的格式',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('导出表情','gif');petEvent('表情失败','apng');
+    petEvent('导出表情','私人文件.gif' as never);petEvent('寄出表情','gif');
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'导出表情',格式:'GIF'}],['随行桌宠互动',{动作:'表情失败',格式:'APNG'}],
+        ['随行桌宠互动',{动作:'导出表情'}],['随行桌宠互动',{动作:'寄出表情'}],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('透明立绘只记固定结果，不传名称或错误详情',()=>{
     vi.mocked(trackEvent).mockClear();
     petEvent('导出透明立绘');petEvent('立绘导出失败');petEvent('导出透明立绘：私人文件名.png' as never);
@@ -55,7 +75,7 @@ it('看页、分享和表情命令只接受固定类别',()=>{
 it('语料工坊只发送固定动作，不夹带角色或改写内容',()=>{
     vi.mocked(trackEvent).mockClear();
     const names=['语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败'] as const;
-    names.forEach(petEvent);
+    names.forEach(action=>petEvent(action));
     petEvent('语料改写：阿梨喜欢猫' as never);
     expect(vi.mocked(trackEvent).mock.calls).toEqual(names.map(动作=>['随行桌宠互动',{动作}]));
 });

@@ -21,6 +21,8 @@ export function parsePetRecord(raw?:string|null):PetState {
     if (next.tide !== 'day' && next.tide !== 'night') delete next.tide;
     if (typeof next.glints !== 'boolean') delete next.glints;
     if (!isPetBackdropId(next.backdropId)) delete next.backdropId;
+    if (Array.isArray(next.stillIds)) next.stillIds = [...new Set(next.stillIds.filter(id=>typeof id==='string' && id.length>0))];
+    else delete next.stillIds;
     next.active = [...new Set(state.active)].filter(id=>Object.hasOwn(state.pets,id)).slice(0,3);
     next.journal = state.journal.slice(-200);
     return next;

@@ -5,9 +5,14 @@ import {appShortcutLaunch} from '../appShortcutLaunch';
 import {trackEvent} from '../analytics';
 import type {Line} from './state';
 
-const petActions=['导出透明立绘','立绘导出失败','打开旅行图鉴','查看图鉴藏品','语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败','文字看页','截图看页','分享明信片','生成表情','导出表情','寄出表情','装入表情','表情失败','进修','旅行','抉择','收明信片','导出明信片','动作点播','同台演出','启用','出勤','投喂','出发','带话私聊','手动发起','自动发起','生成成功','请求失败','隐私拦截','页面已变'] as const;
+const petActions=['切回手办','切回动态造型','形象切换写入失败','导出透明立绘','立绘导出失败','打开旅行图鉴','查看图鉴藏品','语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败','文字看页','截图看页','分享明信片','生成表情','导出表情','寄出表情','装入表情','表情失败','进修','旅行','抉择','收明信片','导出明信片','动作点播','同台演出','启用','出勤','投喂','出发','带话私聊','手动发起','自动发起','生成成功','请求失败','隐私拦截','页面已变'] as const;
 export type PetAction=typeof petActions[number];
-export function petEvent(action:PetAction){if(petActions.includes(action))trackEvent('随行桌宠互动',{动作:action});}
+export function petEvent(action:PetAction,format?:'gif'|'apng'){
+    if(!petActions.includes(action))return;
+    const 格式=format==='gif'?'GIF':format==='apng'?'APNG':undefined;
+    if(格式 && (action==='导出表情'||action==='表情失败'))trackEvent('随行桌宠互动',{动作:action,格式});
+    else trackEvent('随行桌宠互动',{动作:action});
+}
 export function recordStudioAction(action:unknown,format?:unknown){
     if(action==='hide'||action==='show'){
         trackEvent('切换桌宠隐藏五官',{动作:action==='hide'?'开':'关'});

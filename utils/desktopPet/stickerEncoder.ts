@@ -1,4 +1,6 @@
 import { zlibSync } from 'fflate';
+import { GIFEncoder } from 'gifenc';
+import type { StickerVariant } from './stickers';
 import { indexedFrames } from './indexedFrames';
 const u32 = (n: number) => new Uint8Array([n >>> 24, n >>> 16, n >>> 8, n]);
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -32,7 +34,33 @@ function frameControl(
   return chunk('fcTL', data);
 }
 
-export function createEncoder(size: number, frames: number, delay: number, indexed: boolean) {
+function createGifEncoder(size: number, frames: number, delay: number) {
+  const indexed = indexedFrames(size, true);
+  async function finish(signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const { colors, fullFrame } = indexed.finish();
+    const palette = Array.from({ length: colors.length / 3 }, (_, i) =>
+      [colors[3 * i], colors[3 * i + 1], colors[3 * i + 2]]);
+    if (palette.length === 1) palette.push([0, 0, 0]);
+    const gif = GIFEncoder();
+    for (let i = 0; i < frames; i++) {
+      if (signal && i % 3 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      signal?.throwIfAborted();
+      // Disposal 2 clears the previous pose before painting transparent regions.
+      gif.writeFrame(fullFrame(i), size, size, {
+        palette: i === 0 ? palette : undefined, delay, repeat: 0,
+        transparent: true, transparentIndex: 0, dispose: 2,
+      });
+    }
+    gif.finish();
+    return new Blob([gif.bytesView()], { type: 'image/gif' });
+  }
+  return { add: indexed.add, finish };
+}
+
+export function createEncoder(size: number, frames: number, delay: number, variant: StickerVariant) {
+  if (variant === 'gif') return createGifEncoder(size, frames, delay);
+  const indexed = variant === 'chat';
 
   const header = new Uint8Array(13);
   header.set(u32(size));

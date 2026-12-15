@@ -54,6 +54,7 @@ export type PetState = {
     glints?:boolean;
     backdropId?:string;
     recentIds?:string[];
+    stillIds?:string[];
     primaryId?:string;
     active:string[];
     pets:Record<string,Pet>;
@@ -120,6 +121,20 @@ export function normalizePetState(state:PetState):PetState {
     if (Array.isArray(next.recentIds)) next.recentIds = [...new Set(next.recentIds.filter((id): id is string => typeof id === 'string' && id.length > 0))].slice(0, 24);
     else delete next.recentIds;
     return next;
+}
+
+// Only the stage sees this projection. Editors and exports keep the complete project.
+export function stagePet(char:CharacterProfile, state:PetState) {
+    if(!char.chibiStudio?.vectorPet || !state.stillIds?.includes(char.id))return char;
+    return {...char,chibiStudio:{...char.chibiStudio,vectorPet:undefined}};
+}
+
+export function setStillPet(state:PetState,id:string,still:boolean){
+    const ids=new Set(state.stillIds);
+    if(still)ids.add(id);
+    else ids.delete(id);
+    if(ids.size)state.stillIds=[...ids];
+    else delete state.stillIds;
 }
 
 // The explicit choice follows the character, never a numbered slot.

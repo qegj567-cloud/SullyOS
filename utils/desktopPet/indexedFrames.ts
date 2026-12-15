@@ -39,13 +39,13 @@ function split(group: ReturnType<typeof cluster>) {
   return [cluster(bins.slice(0, cut)), cluster(bins.slice(cut))];
 }
 
-export function indexedFrames(size: number) {
+export function indexedFrames(size: number, binaryAlpha = false) {
   const bins = new Map<number, Bin>();
   const keys: Uint32Array[] = [];
   function add(rgba: Uint8ClampedArray) {
     const frame = new Uint32Array(size * size);
     for (let i = 0, j = 0; i < frame.length; i++, j += 4) {
-      const alpha = rgba[j + 3];
+      const alpha = binaryAlpha ? (rgba[j + 3] >= 128 ? 255 : 0) : rgba[j + 3];
       if (!alpha) continue;
       const r = (rgba[j] * alpha) / 255,
         g = (rgba[j + 1] * alpha) / 255,
@@ -122,7 +122,13 @@ export function indexedFrames(size: number) {
       }
       return { left, top, width, height, bytes: zlibSync(raw, { level: 5 }) };
     }
-    return { colors, alpha, encodeNext };
+    // GIF needs the full frame after clearing the previous one, not a PNG delta.
+    function fullFrame(index: number) {
+      const frame = keys[index];
+      for (let i = 0; i < frame.length; i++) last[i] = lookup[frame[i]];
+      return last;
+    }
+    return { colors, alpha, encodeNext, fullFrame };
   }
   return { add, finish };
 }

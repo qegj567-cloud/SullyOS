@@ -223,7 +223,17 @@
   color: var(--sw-action);
   font-weight: 600;
 }
-.sw-footer > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-footer { flex-wrap:wrap; gap:4px; }
+.sw-format { display:flex; padding:3px; border-radius:12px; background:var(--sw-tint); }
+.sw-format button { min-width:42px; min-height:34px; padding:0 7px; font-size:12px; border-radius:9px; color:var(--sw-muted); }
+.pet-sticker-workshop .sw-format button[aria-pressed=true],
+.pet-home .pet-sticker-workshop .sw-format button[aria-pressed=true]:not(.pet-slot-main) {
+  color:var(--sw-contrast,white)!important; background:var(--sw-action)!important;
+}
+@container (max-width:310px) {
+  .sw-footer .sw-review,.sw-footer .sw-portrait,.sw-format button { font-size:11px; padding-inline:3px; }
+  .sw-format button { min-width:34px; }
+}
 .sw-actions {
   grid-template-columns: 2fr 3fr;
 }

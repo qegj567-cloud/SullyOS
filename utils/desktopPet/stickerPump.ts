@@ -1,3 +1,5 @@
+import type { StickerVariant } from './stickers';
+
 // Compression lives in a dedicated worker. Older WebViews and offline sessions
 // without a cached worker can still encode locally, yielding between frames.
 type Painter = (ctx: CanvasRenderingContext2D, index: number) => void | Promise<void>;
@@ -5,7 +7,7 @@ export async function encode(
   size: number,
   frames: number,
   delay: number,
-  indexed: boolean,
+  variant: StickerVariant,
   signal: AbortSignal,
   paint: Painter,
 ) {
@@ -41,7 +43,7 @@ export async function encode(
         worker!.postMessage(message, transfer);
       });
     signal.addEventListener('abort', cancel, { once: true });
-    await send({ size, frames, delay, indexed });
+    await send({ size, frames, delay, variant });
     for (let i = 0; i < frames; i++) {
       rendering = true;
       const pixels = await frame(i);
@@ -62,7 +64,7 @@ export async function encode(
     worker?.terminate();
   }
   const { createEncoder } = await import('./stickerEncoder');
-  const encoder = createEncoder(size, frames, delay, indexed);
+  const encoder = createEncoder(size, frames, delay, variant);
   let slice = performance.now();
   for (let i = 0; i < frames; i++) {
     if (performance.now() - slice > 8) {

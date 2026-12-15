@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {AppID,type CharacterProfile,type APIConfig,type CharacterGroup} from '../../types';
 import {
-    emptyPets,feed,pat,petImage,record,replacePetSlot,resolvePetScalePx,resolvePetTheme,
+    emptyPets,feed,pat,petImage,record,replacePetSlot,resolvePetScalePx,resolvePetTheme,stagePet,setStillPet,
     resolveRoamMode,setPetScalePx,setPetSizePreset,settle,startTask,togglePet,touchRecentPet,parsePets,
 } from './state';
 import {filterPetRoster,sliceVirtualRoster} from './rosterFilter';
@@ -12,6 +12,24 @@ import {exportActivityTextAsset,isActivityTextAsset} from '../activityBackup';
 const char:CharacterProfile={id:'a',name:'阿梨',avatar:'',description:'',systemPrompt:'',memories:[]};
 
 describe('随行桌宠',()=>{
+    it('只切换目标伙伴的舞台形象，保留编辑和导出用的动态造型，重开后可切回',()=>{
+        const state=emptyPets();
+        const vectorPet={project:{figure:{body:'01'}},img:'动态缩略图',updatedAt:2};
+        const c={...char,sprites:{chibi:'手办'},avatar:'头像',chibiStudio:{vectorPet}};
+        const other={...c,id:'b'};
+        expect(stagePet(c,state)).toBe(c);
+        setStillPet(state,c.id,true);
+        const restored=parsePets(JSON.stringify(state));
+        expect(stagePet(c,restored).chibiStudio?.vectorPet).toBeUndefined();
+        expect(petImage(stagePet(c,restored))).toBe('手办');
+        expect(petImage(stagePet({...c,sprites:{}},restored))).toBe('头像');
+        expect(stagePet(other,restored)).toBe(other);
+        expect(c.chibiStudio.vectorPet).toBe(vectorPet);
+        setStillPet(restored,c.id,false);
+        expect(stagePet(c,restored).chibiStudio?.vectorPet).toBe(vectorPet);
+        expect(restored.stillIds).toBeUndefined();
+    });
+
     it('星汐配色独立于悬浮配色，拒绝从存档读取任意资源键',()=>{
         const s={...emptyPets(),theme:'mint',tide:'night',glints:false,backdropId:'desktop_pet_bg_ce124b8b-ab8c-44f5-a570-ef5f258f8a76'};
         expect(parsePets(JSON.stringify(s))).toEqual(s);

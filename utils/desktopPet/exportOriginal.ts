@@ -1,7 +1,7 @@
 import type { Emoji } from '../../types';
 import { getBlobForRef, isBlobRef } from '../blobRef';
 import { prepareReactions } from './prepareReactions';
-import { drawReaction, reactions, exportSize } from './stickers';
+import { drawReaction, reactions } from './stickers';
 import type { Project } from './runtime';
 
 // One renderer per look in the export batch. Never substitute the character's
@@ -27,6 +27,6 @@ export function createOriginalRenderer(signal: AbortSignal) {
       draw = undefined;
     }
     draw ??= await prepareReactions(project, source.sully, signal);
-    return drawReaction(scene, draw, signal, exportSize);
+    return drawReaction(scene, draw, signal, 'apng');
   };
 }

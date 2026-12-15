@@ -10,7 +10,7 @@ self.onmessage = async ({ data }) => {
         self.postMessage(await encoder.finish());
         return;
       }
-    } else encoder = createEncoder(data.size, data.frames, data.delay, data.indexed);
+    } else encoder = createEncoder(data.size, data.frames, data.delay, data.variant);
     self.postMessage(null);
   } catch {
     self.postMessage('error');

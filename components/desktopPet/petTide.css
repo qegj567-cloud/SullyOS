@@ -267,6 +267,7 @@
 .pet-tide-segments {display:flex;padding:4px;background:var(--tide-soft);border-radius:16px;margin:8px 0}
 .pet-tide-segments button {flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;font-size:14px;border-radius:13px}
 .pet-tide-segments [data-on="true"] {background:var(--tide-paper);color:var(--tide-accent);font-weight:700}
+.pet-tide-sheet .pet-look-hint {margin:0 3px 16px;color:var(--tide-muted);font-size:12px;line-height:1.5}
 .pet-tide-sheet .pet-theme-dots {gap:20px;padding:0 10px}
 .pet-tide-sheet .pet-switch:checked {background:#6076c3}
 .pet-tide-sheet .pet-theme-dot {border-color:var(--tide-paper)!important;box-shadow:0 0 0 1px var(--tide-soft)}
