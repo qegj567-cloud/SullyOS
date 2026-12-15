@@ -342,6 +342,13 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     if (!route) return;
     const name = route.possible ? '可能是'+route.name : route.name;
     const label = name.includes('「') ? name : name+'（'+route.host+'）';
+    // A gateway can wrap a file host's 403 in its own 500. Never echo the URL or request body.
+    if (status >= 500 && status < 600 && /failed to download file,?\s*status code:\s*403\b/i.test(body)) {
+        const hint = meta?.purpose === '聊天回复'
+            ? '请检查本轮和历史消息里的外链图片。若开启了表情看图，可先到「表情管理 → 角色分配」关闭「让 TA 看懂我发的表情图片」再试。'
+            : '请检查文件链接是否有效，或联系 API 服务商排查下载权限。';
+        return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 下载外链文件被拒绝（403）',hint);
+    }
     const action = status===401 ? '请检查这套 API 的 Key。' : status===402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body) ? '请检查这套 API 的余额或额度。' : status===429 ? '请求太频繁或额度受限，请稍后重试。' : status===0 ? '请检查网络后重试，仍连不上请联系这套 API 的服务商。' : '请重试一次，持续出现请联系这套 API 的服务商。';
     return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 请求失败',action);
 }
