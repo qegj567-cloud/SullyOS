@@ -7,6 +7,7 @@
   var build = (script && script.getAttribute('data-build')) || 'recovery';
   var panel, status, detail, updateButton, observer, lastError = '', busy = false;
   var timer = 0, poll = 0, stopUpdate = null;
+  var repairCandidate = false, attempted = false;
   var startedAt = Date.now(), session = startedAt.toString(36) + '-' + Math.random().toString(36).slice(2);
   var prefix = 'sully_startup_diagnostics_v1_', saveTimer = 0, dirty = false, storageUnavailable = false;
   var trace = { at: startedAt, build: build, events: [], mountedAfterFailure: false };
@@ -134,8 +135,34 @@
     if (standalone) location.replace(base.href);
     else location.reload();
   }
-  function update() {
+  // Share the per-tab reload budget with utils/chunkLoadRecovery.ts. Never spend
+  // it on a network check, an incomplete install or a page that has recovered.
+  function mayRecover(reserve) {
+    try {
+      if (standalone || !blank() || navigator.onLine === false || !navigator.serviceWorker ||
+          !navigator.serviceWorker.controller || !navigator.serviceWorker.getRegistration) return false;
+      var bridge = window.Capacitor;
+      if (bridge && bridge.getPlatform && bridge.getPlatform() !== 'web') return false;
+      var key = 'sullyos_chunk_reload_at', now = Date.now();
+      if (now - Number(window.sessionStorage.getItem(key) || 0) < 60000) return false;
+      if (reserve) {
+        window.sessionStorage.setItem(key, String(now));
+        if (window.sessionStorage.getItem(key) !== String(now)) return false;
+      }
+      return true;
+    } catch (_) { return false; }
+  }
+  function newerBuild(id) {
+    // Match utils/webUpdateSession.ts without importing a module on the failure path.
+    function time(value) {
+      return typeof value === 'string' && /^[a-z0-9]+-[\w.-]+$/i.test(value) ? parseInt(value.split('-')[0], 36) : NaN;
+    }
+    return time(id) > time(build);
+  }
+  function update(automatic) {
+    automatic = automatic === true;
     if (busy) return;
+    attempted = true;
     if (!navigator.serviceWorker) { message('当前浏览器无法使用网页更新服务，请先尝试重新打开；仍失败时复制诊断反馈。'); return; }
     clearTimeout(timer);
     busy = true; updateButton.disabled = true; message('正在检查网页更新，聊天与存档不会被删除…');
@@ -149,29 +176,34 @@
     }
     function fail() {
       if (!active) return;
-      stopped(); message('更新尚未完成。请检查网络后重试；也可以关闭这个站点的其他标签页和桌面入口，再重新打开。');
+      stopped(); message('更新尚未完成。请保留网站数据，联网后点「检查更新并重试」。仍未恢复时，请关闭其他同站页面再试。');
     }
     function changed() {
-      if (active && approved && navigator.serviceWorker.controller === approved) navigate();
+      if (!active || !approved || navigator.serviceWorker.controller !== approved) return;
+      if (automatic && navigator.onLine === false) { fail(); return; }
+      navigate();
     }
     function prepare(worker) {
       if (preparing || !active) return;
       if (!worker) { fail(); return; }
       preparing = worker;
-      message('正在校验并补齐启动资源，完成后重新打开；已下好的文件会保留…');
+      message(automatic ? '正在确认新版启动资源是否完整，请保留网站数据…' : '正在校验并补齐启动资源，完成后重新打开；已下好的文件会保留…');
       try {
         channel = new MessageChannel();
         channel.port1.onmessage = function (event) {
           if (!active) return;
           channel.port1.close(); channel.port2.close(); channel = null;
           preparing = null;
-          if (!event.data || event.data.error || event.data.offlineReady !== true) { fail(); return; }
+          if (hideIfReady()) return;
+          if (worker !== (registration.waiting || registration.active)) { inspect(); return; }
+          if (!event.data || event.data.error || event.data.offlineReady !== true ||
+              (automatic && !newerBuild(event.data.buildId))) { fail(); return; }
           prepared = worker;
           inspect();
         };
-        // Also runs when this is already the latest worker. A module that never
-        // mounted cannot reach the application's normal background cache preparation.
-        worker.postMessage({type:'SULLY_CACHE_PREPARE'}, [channel.port2]);
+        // Auto-recovery only inspects an already committed offline snapshot. A
+        // manual repair can also re-fetch missing files in the current build.
+        worker.postMessage({type:automatic ? 'SULLY_CACHE_STATUS' : 'SULLY_CACHE_PREPARE'}, [channel.port2]);
       } catch (_) { fail(); }
     }
     function inspect() {
@@ -179,27 +211,33 @@
       if (registration.waiting) {
         if (approved === registration.waiting) return;
         if (prepared !== registration.waiting) { prepare(registration.waiting); return; }
+        if (automatic && !mayRecover(true)) { fail(); return; }
         approved = registration.waiting; message('新版已准备好，正在重新打开…');
         try { approved.postMessage({type:'SULLY_ACTIVATE_UPDATE'}); } catch (_) { fail(); }
       } else if (registration.installing) message('正在下载新版启动资源，请保持页面打开…');
       else if (!approved || approved.state === 'activated') {
         if (!registration.active) { fail(); return; }
         if (prepared !== registration.active) { prepare(registration.active); return; }
+        if (automatic && navigator.serviceWorker.controller !== prepared) return;
+        if (automatic && (navigator.onLine === false || (!approved && !mayRecover(true)))) { fail(); return; }
         navigate();
       }
     }
     stopUpdate = stopped;
     navigator.serviceWorker.addEventListener('controllerchange', changed);
-    timer = setTimeout(fail, 120000);
+    timer = setTimeout(fail, automatic ? 30000 : 120000);
     navigator.serviceWorker.getRegistration(base.href).then(function (existing) {
       if (!active) return null;
+      if (automatic && !existing) { fail(); return null; }
       // Preserve this registration and its push subscription. Never unregister it.
       return existing || navigator.serviceWorker.register(new URL('sw-keep-alive.js', base).href, {scope:base.href, updateViaCache:'none'});
     }).then(function (value) {
       if (!active || !value) return;
       if (new URL(value.scope).href !== base.href) throw new Error('Unexpected service worker scope');
       registration = value;
-      return registration.update().then(function () {
+      return registration.update().catch(function (error) {
+        if (!registration.waiting && !registration.installing && !automatic) throw error;
+      }).then(function () {
         if (!active) return;
         poll = setInterval(inspect, 500); inspect();
       });
@@ -213,7 +251,7 @@
     panel.setAttribute('role', 'alert');
     panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:auto;background:#f8f3ec;color:#473b34;padding:calc(32px + env(safe-area-inset-top,0px)) 24px 32px;box-sizing:border-box;font:15px/1.7 system-ui,sans-serif;text-align:left';
     var card = document.createElement('div'); card.style.cssText = 'max-width:480px;margin:8vh auto'; panel.appendChild(card);
-    var title = document.createElement('h1'); title.textContent = standalone ? '网页启动修复' : lastError ? '启动遇到问题' : '启动尚未完成';
+    var title = document.createElement('h1'); title.textContent = standalone ? '网页启动修复' : repairCandidate ? '恢复启动资源' : lastError ? '启动遇到问题' : '启动尚未完成';
     title.style.cssText = 'font-size:24px;font-weight:600;margin:0 0 16px'; card.appendChild(title);
     var ios = iosApp();
     status = document.createElement('p'); status.textContent = (ios ? '可以重新打开后重试' : '可以检查网页更新后重试') + '，不会清除聊天或存档。最近的启动异常会自动保留在本机；恢复后也可在设置底部复制，不会自动上传。'; card.appendChild(status);
@@ -222,7 +260,7 @@
       el.style.cssText = 'font:inherit;border:1px solid #bca895;border-radius:12px;padding:10px 16px;background:#fffaf4;color:#473b34;margin:8px 8px 8px 0;cursor:pointer';
       el.onclick = action; card.appendChild(el); return el;
     }
-    if (!ios) updateButton = button('检查更新并重试', update);
+    if (!ios) updateButton = button('检查更新并重试', function () { update(false); });
     button('重新打开', navigate);
     var details = document.createElement('details'), summary = document.createElement('summary');
     summary.textContent = '启动诊断（可复制给开发者）'; details.appendChild(summary);
@@ -241,10 +279,21 @@
     text = String(text || '启动资源加载失败').slice(0, 3000);
     // Keep the first error: a later "tailwind is not defined" must not hide its failed download.
     if (!lastError) lastError = text;
-    var category = errorKind(text, kind);
-    if (!resource && category === 'module-load') {
-      var match = text.match(/https?:\/\/[^\s'"<>]+/);
-      if (match) resource = match[0];
+    var category = errorKind(text, kind), match;
+    if (category === 'module-load') {
+      // Chromium reports the React throw site as filename. The missing URL is
+      // on the first line, not in the stack. Only retain validated static paths.
+      match = text.split('\n')[0].match(/https?:\/\/[^\s'"<>]+/);
+      if (match) { resource = match[0]; line = 0; }
+    }
+    if (!repairCandidate && (category === 'script-load' || (category === 'module-load' && match)) &&
+        /^assets\/build\/.+\.js$/.test(resourcePath(resource)) && mayRecover(false)) {
+      repairCandidate = true;
+      // Give a slow initial render a chance to finish. Never interrupt a page
+      // with a mounted app, database guard, or consent dialog.
+      setTimeout(function () {
+        if (!attempted && updateButton && mayRecover(false)) update(true);
+      }, 350);
     }
     record(category, resource, line);
     setTimeout(show, 0);
