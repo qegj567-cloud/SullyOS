@@ -16,6 +16,8 @@ import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
 import CustomAppCrashNotice from './customApps/CustomAppCrashNotice';
 import CustomAppModelPill from './customApps/CustomAppModelPill';
 import StatusBar from './os/StatusBar';
+import FriendFeedNotification from './os/FriendFeedNotification';
+import OptionalOverlayBoundary from './os/OptionalOverlayBoundary';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
 import { CompanionSessionSlot } from './companion/CompanionSessionSlot';
@@ -53,7 +55,6 @@ const CheckPhone = lazyApp(() => import('../apps/CheckPhone'));
 const DesktopPetApp = lazyApp(() => import('../apps/DesktopPetApp'));
 const DesktopPetOverlay = React.lazy(() => import('./desktopPet/DesktopPetOverlay'));
 const FriendFeedApp = lazyApp(() => import('../apps/FriendFeedApp'));
-const FriendFeedNotification = React.lazy(() => import('./os/FriendFeedNotification'));
 const SocialApp = lazyApp(() => import('../apps/SocialApp'));
 const StudyApp = lazyApp(() => import('../apps/StudyApp'));
 const FAQApp = lazyApp(() => import('../apps/FAQApp'));
@@ -942,7 +943,7 @@ const PhoneShell: React.FC = () => {
 
   // Keep the same host, Suspense boundary and live player when the shell unlocks.
   const petLayer = !startupNoticesBlocked && !errorDialog && sysOperation.status === 'idle' && (
-    <Suspense key="desktop-pets" fallback={null}><DesktopPetOverlay /></Suspense>
+    <OptionalOverlayBoundary key="desktop-pets"><DesktopPetOverlay /></OptionalOverlayBoundary>
   );
   if (isLocked) {
     const lockBgImageValue = getBgStyle(theme.lockWallpaper || theme.wallpaper);
@@ -1232,7 +1233,11 @@ const PhoneShell: React.FC = () => {
           <GlobalMiniPlayer />
           <NavigationBall />
           {petLayer}
-          {isDataLoaded&&!isLocked&&<Suspense fallback={null}><FriendFeedNotification/></Suspense>}
+          {isDataLoaded && !isLocked && (
+            <OptionalOverlayBoundary>
+              <FriendFeedNotification />
+            </OptionalOverlayBoundary>
+          )}
           {!isLocked && <SARModuleMonitor />}
 
           {/* Overlays: 人格模拟生成全局指示条 */}
