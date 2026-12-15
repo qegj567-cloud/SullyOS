@@ -38,6 +38,7 @@ export const DEFAULT_APP_LOCK_SETTINGS: AppLockSettings = { apps: [], chat: fals
  */
 export const ALWAYS_OPEN_APP_IDS: ReadonlySet<string> = new Set<string>([
     AppID.Launcher, AppID.Settings, AppID.AppManager, AppID.FAQ, AppID.Chat,
+    AppID.SpaceManager, // 存储不足时仍可管理空间，受锁内容由空间管家单独拦截。
     AppID.ThemeMaker, AppID.Browser, AppID.Handbook, AppID.QQBridge, AppID.CharCreatorDev, AppID.WorldHome,
     AppID.CustomApp,
 ]);

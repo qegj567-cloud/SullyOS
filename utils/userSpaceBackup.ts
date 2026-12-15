@@ -1,7 +1,7 @@
 import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
 import { throwIfAborted } from './abortSignal';
 import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
-import { isPlainBackupMessage, restoreMessageMedia } from './backupMessageRows';
+import { isPlainBackupMessage, restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
@@ -961,6 +961,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                         }));
                     } else if (mediaOnly && store === 'messages') {
                         await retry(() => restoreMessageMedia(storage, rows));
+                    } else if (mediaOnly && store === 'gallery') {
+                        await retry(() => restoreGalleryMedia(storage, rows));
                     } else if (replaceOnCommit && store === 'assets') {
                         await retry(() => clearSpaceTable(storage, table, LOCAL_ONLY_ASSETS, rows));
                     } else if ((memoryGraphStores as readonly string[]).includes(table)) {

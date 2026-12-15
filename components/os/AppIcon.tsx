@@ -1,6 +1,7 @@
 
 import React from 'react';
-import { AppConfig } from '../../types';
+import { Capacitor } from '@capacitor/core';
+import type { AppConfig, AppID, OSTheme } from '../../types';
 import { Icons } from '../../constants';
 import { isPaperWallpaper, useOS } from '../../context/OSContext';
 import { useBlobRefUrl } from '../../utils/blobRef';
@@ -11,7 +12,7 @@ import { customAppIconSrc, customAppInitial } from '../customApps/CustomAppIcon'
 
 interface AppIconProps {
   app: AppConfig;
-  onClick: () => void;
+  onClick: (id: AppID) => void;
   size?: 'sm' | 'md' | 'lg';
   hideLabel?: boolean;
   variant?: 'default' | 'minimal' | 'dock';
@@ -28,21 +29,46 @@ const NOOK_TILE_COLORS: Record<string, string> = {
   cyan: '#82D5BB', blue: '#889DF0', slate: '#9A835A',
 };
 
-const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md', hideLabel = false, variant = 'default', contentColorOverride, customAppIcon }) => {
-  const { customIcons, theme } = useOS();
-  const reducedBlur = isReducedBlurActive();
+export function iconAppearance(theme: OSTheme, reducedBlur: boolean) {
+  const isNook = theme.skin === 'animalcrossing';
+  return {
+    isNook,
+    isPaperDesktop: !isNook && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper),
+    contentColor: isNook ? '#725d42' : (theme.contentColor || '#ffffff'),
+    preserveCustomIconOutlines: theme.preserveCustomIconOutlines === true,
+    reducedBlur,
+  };
+}
+
+export type IconAppearance = ReturnType<typeof iconAppearance>;
+
+// 网格和底栏由桌面统一读外观。图标本身不订阅整个 OS，消息、时钟等变化就不会唤醒每个图标。
+export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = false, variant = 'default', contentColorOverride, customAppIcon, customIcon, appearance, inactive }: AppIconProps & {
+  customIcon?: string;
+  appearance: IconAppearance;
+  inactive?: boolean;
+}) => {
+  const { isNook, isPaperDesktop, reducedBlur } = appearance;
   const IconComponent = Icons[app.icon] || Icons.Settings;
-  const customIconUrl = useBlobRefUrl(customIcons[app.id]);
   const isCustomApp = customAppIcon !== undefined;
   const packageIconUrl = isCustomApp ? customAppIconSrc(customAppIcon) : undefined;
+  const customIconUrl = useBlobRefUrl(isNook || packageIconUrl ? undefined : customIcon);
   const initial = isCustomApp && !packageIconUrl
     ? <span className="w-full h-full flex items-center justify-center text-[1.5rem] font-bold leading-none">{customAppInitial(app.name)}</span>
     : null;
-  const isNook = theme.skin === 'animalcrossing';
-  const isPaperDesktop = theme.skin !== 'animalcrossing' && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper);
-  const preserveCustomOutline = !!customIconUrl && theme.preserveCustomIconOutlines === true;
+  const preserveCustomOutline = !!customIconUrl && appearance.preserveCustomIconOutlines;
   // 动森皮肤下标签用深棕色，其余优先采用宿主皮肤传入的 contentColorOverride，其次沿用主题 contentColor。
-  const contentColor = contentColorOverride ?? (isNook ? '#725d42' : (theme.contentColor || '#ffffff'));
+  const contentColor = contentColorOverride ?? appearance.contentColor;
+
+  // APK 的模块在本机。等横滑、长按和整理的拦截结束，确认点开时才开始解析，避免把划过的 App 留在内存里。
+  const handlePointerDown = () => {
+    if (!inactive && Capacitor.getPlatform() !== 'android') preloadApp(app.id);
+  };
+  const handleClick = () => {
+    if (inactive) return;
+    if (Capacitor.getPlatform() === 'android') preloadApp(app.id);
+    onClick(app.id);
+  };
 
   // Standard sizes
   const sizeClasses =
@@ -55,8 +81,8 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
     const tileColor = NOOK_TILE_COLORS[app.color] || NOOK_TILE_COLORS.slate;
     return (
       <button
-        onClick={onClick}
-        onPointerDown={() => preloadApp(app.id)}
+        onClick={handleClick}
+        onPointerDown={handlePointerDown}
         className="flex flex-col items-center gap-1.5 group relative active:scale-95 transition-transform duration-200"
         style={{ WebkitTapHighlightColor: 'transparent' }}
       >
@@ -87,8 +113,8 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
 
   return (
     <button
-      onClick={onClick}
-      onPointerDown={() => preloadApp(app.id)}
+      onClick={handleClick}
+      onPointerDown={handlePointerDown}
       className="flex flex-col items-center gap-1.5 group relative active:scale-95 transition-transform duration-200"
       style={{ WebkitTapHighlightColor: 'transparent' }}
     >
@@ -145,17 +171,12 @@ const AppIcon: React.FC<AppIconProps> = React.memo(({ app, onClick, size = 'md',
       )}
     </button>
   );
-}, (prev, next) => {
-    // Custom comparison to prevent re-render unless specific props change
-    // We don't check 'onClick' deeply assuming it's stable or we want to ignore function ref changes
-    return prev.app.id === next.app.id &&
-           // 自定义 App 更新后名字和图标会变
-           prev.app.name === next.app.name &&
-           prev.customAppIcon === next.customAppIcon &&
-           prev.size === next.size && 
-           prev.hideLabel === next.hideLabel &&
-           prev.variant === next.variant &&
-           prev.contentColorOverride === next.contentColorOverride;
+});
+
+// 其它皮肤的抽屉仍可以单独使用 AppIcon。
+const AppIcon = React.memo((props: AppIconProps) => {
+  const { customIcons, theme } = useOS();
+  return <AppIconView {...props} customIcon={customIcons[props.app.id]} appearance={iconAppearance(theme, isReducedBlurActive())} />;
 });
 
 export default AppIcon;

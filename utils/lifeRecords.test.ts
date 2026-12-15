@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import {
-    buildLifeRecordInjection, computePeriodStatus, executeLifeDirectives, resolveLifeRecordCard,
+    buildLifeRecordInjection, computePeriodStatus, executeLifeDirectives, mergeLifeRecordReview, resolveLifeRecordCard,
     weeklyWorkoutCount, buildMedSchedule, getPeriodIntervals, isMedPlanDueToday, lifeAddDays, lifeToday,
 } from './lifeRecords';
 import { DB } from './db';
@@ -324,6 +324,38 @@ describe('executeLifeDirectives 代记指令', () => {
         const note = (await DB.getMessagesByCharId(charOff.id, true))
             .find((m: Message) => m.role === 'system');
         expect(note!.metadata.activeMsg2.messageId).toBe('push-life');
+    });
+
+    it('确认代记后只合并复核状态，保留新消息和并发更新的字段', async () => {
+        const char = mkChar();
+        await executeLifeDirectives('[[LIFE:EXPENSE|29|车票]]', char, noToast);
+        const [card] = await DB.getMessagesByCharId(char.id, true);
+        const current = { ...card, content: '更新后的摘要', metadata: { ...card.metadata, thinkingChain: '刚刚补回' } };
+        const newer = { ...card, id: card.id + 1 };
+        const messages = [current, newer];
+
+        await resolveLifeRecordCard(card, 'confirmed');
+        const saved = await DB.getMessageById(card.id);
+        const next = mergeLifeRecordReview(messages, card, saved);
+        expect(next[0]).toEqual({ ...current, metadata: {
+            ...current.metadata, reviewStatus: 'confirmed', resolvedAt: saved!.metadata.resolvedAt,
+        } });
+        expect(next[1]).toBe(newer);
+        expect(messages[0].metadata.reviewStatus).toBe('active');
+        const record = await DB.getLifeRecordById(card.metadata.recordId);
+        expect(record?.reviewStatus).toBe('confirmed');
+        expect((await DB.getAllTransactions()).some(tx => tx.id === record?.bankTxId)).toBe(true);
+
+        // 读盘期间切换角色、删除原卡、替换同 ID 的记录或已经复核都不回填。
+        for (const rows of [
+            [{ ...current, charId: 'other' }],
+            [newer],
+            [{ ...current, metadata: { ...current.metadata, recordId: 'other' } }],
+            [{ ...current, metadata: { ...current.metadata, reviewStatus: 'rejected' } }],
+        ]) expect(mergeLifeRecordReview(rows, card, saved)).toBe(rows);
+        expect(mergeLifeRecordReview(messages, card, null)).toBe(messages);
+        expect(mergeLifeRecordReview(messages, card, card)).toBe(messages);
+        expect(mergeLifeRecordReview(messages, card, { ...saved!, charId: 'other' })).toBe(messages);
     });
 
     it('EXPENSE：同步写银行流水，否决时回滚删除', async () => {

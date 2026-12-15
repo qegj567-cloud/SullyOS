@@ -49,7 +49,7 @@ import { isVideoShareUrl, parseVideoShareUrl } from '../utils/videoParser';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { isImageValue, migrateDataUrlToRef, putImageBlob, putImageBlobDeduped, useBlobRefUrl } from '../utils/blobRef';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
-import { resolveLifeRecordCard } from '../utils/lifeRecords';
+import { mergeLifeRecordReview, resolveLifeRecordCard } from '../utils/lifeRecords';
 import { isMcdConfigured } from '../utils/mcdMcpClient';
 import { isMcdActivatedInMessages, MCD_ACTIVATE_TRIGGER, MCD_DEACTIVATE_TRIGGER } from '../utils/mcdToolBridge';
 import { isLuckinConfigured } from '../utils/luckinMcpClient';
@@ -1839,29 +1839,41 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 用户点「生活记录」代记卡选择确认 / 否决：
     // 否决 → 记录标记 rejected（不再计入注入摘要）+ 回滚银行流水（expense）+
     // 给代记角色挂一条一次性反馈，下一轮 system prompt 会告诉角色它弄错了。
+    const resolvingLifeCards = useRef(new Set<number>());
     const handleResolveLifeRecord = useCallback(async (msg: Message, action: 'confirmed' | 'rejected') => {
-        if (!char) return;
-        // 只处理仍待复核的卡片，避免重复点击。
-        if (msg.metadata?.reviewStatus && msg.metadata.reviewStatus !== 'active') return;
-        if (action === 'rejected') {
-            if (!(await requestConfirm({
+        if (!char || char.id !== msg.charId || msg.type !== 'life_card' || msg.metadata?.duplicate) return;
+        if ((msg.metadata?.reviewStatus || 'active') !== 'active' || resolvingLifeCards.current.has(msg.id)) return;
+        resolvingLifeCards.current.add(msg.id);
+        try {
+            if (action === 'rejected' && !(await requestConfirm({
                 title: '否决这条代记记录？',
                 message: '否决后对应的账本流水也会一并删除，无法恢复。',
                 confirmText: '确认否决',
             }))) return;
-        }
-        try {
-            await resolveLifeRecordCard(msg, action);
-            // 否决会把这条记录踢出注入摘要、回滚银行流水，生活记录是注入给所有开了开关的
-            // 角色的共享素材，所以逐个打脏（同表情库）。
-            markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
-            trackDiaryEvent('处理角色代记的生活记录', { result: action });
-            addToast(action === 'confirmed' ? '已确认记录' : '已否决，记录撤销', action === 'confirmed' ? 'success' : 'info');
+            if (activeCharIdRef.current !== msg.charId) return;
+
+            try {
+                await resolveLifeRecordCard(msg, action);
+                // 生活记录是所有开了开关的角色共用的，否决还会回滚银行流水。
+                markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
+                trackDiaryEvent('处理角色代记的生活记录', { result: action });
+                addToast(action === 'confirmed' ? '已确认记录' : '已否决，记录撤销', action === 'confirmed' ? 'success' : 'info');
+            } catch (e) {
+                console.error('[LifeRecord] resolve failed:', e);
+            }
+
+            // 元数据写入和生活记录分属不同事务，即使出错也只回查这张卡，保留历史窗口。
+            if (activeCharIdRef.current !== msg.charId) return;
+            const saved = await DB.getMessageById(msg.id);
+            if (activeCharIdRef.current === msg.charId) {
+                setMessages(previous => mergeLifeRecordReview(previous, msg, saved));
+            }
         } catch (e) {
-            console.error('[LifeRecord] resolve failed:', e);
+            console.error('[LifeRecord] refresh failed:', e);
+        } finally {
+            resolvingLifeCards.current.delete(msg.id);
         }
-        await reloadMessages(visibleCountRef.current);
-    }, [char, reloadMessages, addToast, characters, userProfile, groups, realtimeConfig, requestConfirm]);
+    }, [char, addToast, characters, userProfile, groups, realtimeConfig, requestConfirm]);
 
     // 顶栏 ⚡ 手动触发（也是「发完后自动生成」到点时调的那一下）。
     const handleManualTrigger = () => {

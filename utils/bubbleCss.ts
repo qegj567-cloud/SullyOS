@@ -51,6 +51,11 @@ export function scopeBubbleThemeCss(css: string | undefined, scopeSelector: stri
         const scoped = splitCssSelectors(header).map(raw => {
             const selector = maskCssComments(raw).trimStart();
             const leading = raw.slice(0, raw.length - selector.length);
+            // Some old themes define variables directly on the chat root.
+            // The editor has no real chat root, each preview panel stands in for it.
+            if (mode === 'preview' && selector.trimEnd() === '.sully-chat-root') {
+                return leading + scopeSelector;
+            }
             const root = selector.match(chatRoot)?.[0] || '';
             const prefix = mode === 'message' ? root + scopeSelector
                 : root.startsWith('.') ? scopeSelector : `:where(${scopeSelector})`;

@@ -16,6 +16,17 @@ it('resolves real contacts by ID, keeps one-way affinity and honors either-side 
  const second={...b,phoneState:{contacts:[{kind:'real',linkedCharId:a.id,status:'blocked',affinity:90}]}} as any;
  expect(homeSocialPair(first,second).approach).toBe(0);expect(JSON.stringify(homeSocialRelationPrompt(first,[{id:b.id,name:b.name}]))).not.toContain('blocked');
 });
+it('串门与日程同事务保存时，沿用本人头图并尊重已清空的日期', async () => {
+ const day=(date:string,charId=a.id)=>({id:charId+'_'+date,charId,date,slots:[],generatedAt:1});
+ await DB.saveDailySchedule({...day('2026-12-01'),coverImage:'blobref:b_guest'});
+ await DB.saveDailySchedule({...day('2026-12-01',a.id+'_other'),coverImage:'blobref:b_other'});
+ const visit=input();
+ await requestHomeVisit(visit,now(),day('2026-12-02'));
+ expect((await DB.getDailySchedule(a.id,'2026-12-02'))?.coverImage).toBe('blobref:b_guest');
+ await DB.saveDailySchedule({...day('2026-12-02'),coverImage:''});
+ await requestHomeVisit(visit,now(),day('2026-12-03'));
+ expect((await DB.getDailySchedule(a.id,'2026-12-03'))?.coverImage).toBe('');
+});
 it('is idempotent and serializes competing overlapping requests',async()=>{
  const data=input();const pair=await Promise.all([requestHomeVisit(data),requestHomeVisit(data)]);expect(pair[0].id).toBe(pair[1].id);
  await expect(requestHomeVisit({...data,hostId:c.id})).rejects.toThrow('冲突');expect(await readHomeVisits()).toHaveLength(1);

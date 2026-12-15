@@ -39,6 +39,7 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
   [AppID.ThemeMaker]: () => import('../chat/LegacyBubbleMakerEntry'),
   [AppID.Appearance]: () => import('../../apps/Appearance'),
   [AppID.Gallery]: () => import('../../apps/Gallery'),
+  [AppID.SpaceManager]: () => import('../../apps/SpaceManager'),
   [AppID.Date]: () => import('../../apps/DateApp'),
   [AppID.User]: () => import('../../apps/UserApp'),
   [AppID.LifeRecord]: () => import('../../apps/LifeRecordApp'),
@@ -76,13 +77,13 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
 const requested = new Set<AppID>();
 
 // 负载预热挂钩：由 PhoneShell 注入，按 AppID 复用对应 React.lazy 的模块 Promise。
-// 解耦放这里是为了让 AppIcon（pointerdown）也能触发，而无需直接依赖 PhoneShell 的 lazy 定义。
+// 解耦放这里是为了让 AppIcon 也能触发，而无需直接依赖 PhoneShell 的 lazy 定义。
 let payloadWarmer: ((id: AppID) => Promise<unknown> | undefined) | null = null;
 export const setAppPayloadWarmer = (fn: (id: AppID) => Promise<unknown> | undefined): void => { payloadWarmer = fn; };
 
 /**
- * 「按下即预取」：手指刚按到图标（pointerdown，早于 tap 完成约 100ms）即预热该 App。
- * 这里只加载用户正在按下的一个 App，不在冷启动时批量预取。优先复用 PhoneShell 的模块 Promise；
+ * 网页在按下图标时预取，Android 安装包在确认点击时调用，避免翻页或整理时加载。
+ * 这里只加载用户选中的一个 App，不在冷启动时批量预取。优先复用 PhoneShell 的模块 Promise；
  * 未注入时退化为直接预取 Vite 模块。
  */
 export const preloadApp = (id: AppID): void => {

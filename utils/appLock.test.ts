@@ -125,6 +125,8 @@ describe('纯函数', () => {
         // 应用管理里有停用和卸载，锁住它等于拿走用户的刹车
         expect(out).not.toContain('app_manager');
         expect(ALWAYS_OPEN_APP_IDS.has('app_manager')).toBe(true);
+        expect(out).not.toContain('space_manager');
+        expect(ALWAYS_OPEN_APP_IDS.has('space_manager')).toBe(true);
         expect(out).toContain('vrworld');
         expect(out).toContain('custom_app_1');
         expect(ALWAYS_OPEN_APP_IDS.has('world_home')).toBe(true);

@@ -1,4 +1,5 @@
 import { hashBlob } from '@rei-standard/blob-store';
+import { sharedBlobId } from './sharedBlobPool';
 import { openSpaceDB, DB } from './db';
 import { listUserSpaces, rawSpaceStorage, SESSION_SPACE_ID, SPACE_DELETIONS_KEY } from './userSpaces';
 import { openCollaborationSpace } from '../features/collaboration/store';
@@ -83,7 +84,7 @@ export async function findReferencedSharedAssets(ids: readonly string[]): Promis
 }
 export async function putSharedImage(blob: Blob): Promise<string> {
     const hash = await hashBlob(blob);
-    const canonical = `pool_${hash.replace(/[^a-zA-Z0-9_]/g, '')}`;
+    const canonical = sharedBlobId(hash);
     const db = await openSpaceDB('default');
     const entry = await new Promise<any>((resolve, reject) => { const req = db.transaction('blob_assets').objectStore('blob_assets').get(canonical); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
     if (entry?.preferredId) {

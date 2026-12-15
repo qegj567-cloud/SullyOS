@@ -1,5 +1,6 @@
 import React from 'react';
 import BibiIcon from './BibiIcon';
+import SpaceManagerIcon from './SpaceManagerIcon';
 import { AppID } from '../../types';
 
 // 动森(NookPhone)风格 App 图标 —— 填充式多色 SVG：奶油底 + 暖棕圆头描边 + 单个强调色。
@@ -115,6 +116,7 @@ const ACNH_ICON_MAP: Partial<Record<AppID, React.ReactNode>> = {
     <rect x="22" y="67" width="56" height="6" rx="3" fill={CREAM} /><circle cx="66" cy="70" r="8" fill={CREAM} stroke={BROWN} strokeWidth="3.5" />
   </>),
   [AppID.Gallery]: draw([17, 25, 83, 79], camGlyph('#82D5BB')),
+  [AppID.SpaceManager]: <SpaceManagerIcon island className="h-full w-full" />,
   [AppID.XhsStock]: draw([17, 25, 83, 79], camGlyph('#FC736D')),
   [AppID.Music]: draw([35, 22, 80, 76], musicGlyph),
   [AppID.Songwriting]: draw([35, 22, 80, 76], musicGlyph),

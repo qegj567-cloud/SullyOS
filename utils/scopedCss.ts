@@ -81,7 +81,24 @@ export const validateScopedCss = (css: string, scope: Pick<RegExp, 'test'>, scop
     };
 };
 
-/** 把 CSS 真插进 <style> 数 cssRules，验证浏览器确实能渲染出规则 */
+/** Parse without applying the stylesheet to the live app, even briefly. */
+const countCssRules = (css: string) => {
+    if (typeof CSSStyleSheet !== 'undefined' && typeof CSSStyleSheet.prototype.replaceSync === 'function') {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        return sheet.cssRules.length;
+    }
+    const style = document.createElement('style');
+    style.media = 'not all';
+    style.textContent = css;
+    try {
+        document.head.appendChild(style);
+        return style.sheet?.cssRules?.length ?? 0;
+    } finally {
+        style.remove();
+    }
+};
+
 export const runCssRenderabilityCheck = (css: string, validation: CssValidationResult) => {
     if (!validation.isValid) {
         return {
@@ -95,12 +112,7 @@ export const runCssRenderabilityCheck = (css: string, validation: CssValidationR
     }
 
     try {
-        const styleEl = document.createElement('style');
-        styleEl.textContent = css;
-        document.head.appendChild(styleEl);
-        const ruleCount = styleEl.sheet?.cssRules?.length ?? 0;
-        styleEl.remove();
-        if (ruleCount === 0) {
+        if (countCssRules(css) === 0) {
             return { ok: false, message: 'CSS 未生成有效规则，请确认语法和选择器。' };
         }
     } catch (error: any) {

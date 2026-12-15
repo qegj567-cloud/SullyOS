@@ -23,14 +23,30 @@ it('skips hidden thumbnails, reuses unchanged previews, and renders the latest v
   await act(async()=>callbacks[0]([{isIntersecting:true}]));
   expect(renderer).not.toHaveBeenCalled();
   await act(async()=>{await frames.shift()!(0);});expect(renderer).toHaveBeenCalledTimes(1);
+  const source=host.querySelector<HTMLElement>('[data-beauty-preview-source]')!;
+  const shadow=source.shadowRoot!;
+  const style=shadow.querySelector('style')!.textContent!;
+  expect(style).toContain('*::before');
+  expect(style).toContain('*::after');
+  expect(style).toContain('backdrop-filter: none !important');
+  expect(style).toContain('animation: none !important');
+  const height=source.parentElement!.style.height;
   for(let i=0;i<20;i++)await render(data);
   expect(renderer).toHaveBeenCalledTimes(1);
+  await act(async()=>callbacks[0]([{isIntersecting:true},{isIntersecting:false}]));
+  expect(shadow.childElementCount).toBe(0);
+  expect(source.parentElement!.style.height).toBe(height);
+  // 滚回来后还没轮到构建就又滑走，队列不能再把缩略图挂回去。
+  await act(async()=>callbacks[0]([{isIntersecting:true}]));
   await act(async()=>callbacks[0]([{isIntersecting:false}]));
+  await act(async()=>{await frames.shift()!(8);});
+  expect(shadow.childElementCount).toBe(0);
   const changed={...data,parts:{css:'.sully-chat-root{color:blue}'}};
   await render(changed);expect(renderer).toHaveBeenCalledTimes(1);
   await act(async()=>callbacks[0]([{isIntersecting:true}]));
   await act(async()=>{await frames.shift()!(16);});
   expect(renderer).toHaveBeenCalledTimes(2);expect(renderer.mock.calls[1][0]).toEqual(changed);
+  expect(shadow.querySelector('main')?.textContent).toBe('preview');
  }finally{await act(async()=>root.unmount());vi.unstubAllGlobals();}
 });
 
@@ -41,6 +57,7 @@ it('awaits desktop preview rendering before parsing its markup',async()=>{
   await act(async()=>root.render(React.createElement(BeautyPresetPreview,{data:{name:'desktop'}})));
   const shadow=Array.from(host.querySelectorAll('*')).find(element=>element.shadowRoot)?.shadowRoot;
   expect(shadow?.textContent).toContain('desktop preview ready');
+  expect(shadow?.querySelector('style')?.textContent).not.toContain('backdrop-filter: none');
   expect(host.querySelector('[role=alert]')).toBeNull();
  }finally{await act(async()=>root.unmount());vi.unstubAllGlobals();}
 });
