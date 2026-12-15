@@ -6,7 +6,8 @@ export const CONTENT_FAVORITES_INDEX_ASSET_ID = 'content_favorites_index_v1';
 export const CONTENT_FAVORITES_CHANGED_EVENT = 'sully:content-favorites-changed';
 
 export type ContentFavoriteReference =
-    | { source: 'chat'; charId: string; messageId: number }
+    // groupId：群聊里的图片，跳回原聊天时去群聊而不是 charId 的私聊
+    | { source: 'chat'; charId: string; messageId: number; groupId?: string }
     | { source: 'gallery'; charId: string; galleryImageId: string }
     | { source: 'favorite_asset'; assetId: string };
 
@@ -24,11 +25,15 @@ interface ContentFavoriteBase {
     charName: string;
     sourceTimestamp: number;
     favoritedAt: number;
+    /** 群聊收藏的单条发言人；charName 此时是群名。 */
+    senderName?: string;
 }
 
 export interface ChatContentFavorite extends ContentFavoriteBase {
     kind: 'chat';
     messageId: number;
+    /** 来自群聊时有值；charId 是锚点消息的发言人编号（用户发的是 'user'），charName 是群名。 */
+    groupId?: string;
     /** 文字/卡片的轻量收藏副本；不包含 metadata，更不用于图片消息。 */
     snapshot?: ChatFavoriteSnapshot;
     /** 合并收藏的当时快照；图片使用 blobref，不把 Base64 塞进索引。 */
@@ -91,7 +96,8 @@ const sanitizeReference = (value: unknown): ContentFavoriteReference | null => {
         && typeof reference.charId === 'string'
         && typeof reference.messageId === 'number'
         && Number.isSafeInteger(reference.messageId)) {
-        return { source: 'chat', charId: reference.charId, messageId: reference.messageId };
+        return { source: 'chat', charId: reference.charId, messageId: reference.messageId,
+            ...(typeof reference.groupId === 'string' && reference.groupId ? { groupId: reference.groupId } : {}) };
     }
     if (reference.source === 'gallery'
         && typeof reference.charId === 'string'
@@ -133,6 +139,7 @@ const sanitizeFavorite = (value: unknown): ContentFavorite | null => {
         charName: item.charName || '未知角色',
         sourceTimestamp: normalizeTimestamp(item.sourceTimestamp, now),
         favoritedAt: normalizeTimestamp(item.favoritedAt, now),
+        ...(typeof item.senderName === 'string' && item.senderName ? { senderName: item.senderName } : {}),
     };
     if (item.kind === 'chat' && typeof item.messageId === 'number' && Number.isSafeInteger(item.messageId)) {
         const conversation = Array.isArray(item.conversation) ? item.conversation.flatMap(entry => {
@@ -141,6 +148,7 @@ const sanitizeFavorite = (value: unknown): ContentFavorite | null => {
                 ? [{ ...snapshot, messageId: entry.messageId, senderName: entry.senderName }] : [];
         }) : undefined;
         return { ...base, kind: 'chat', messageId: item.messageId, snapshot: sanitizeSnapshot(item.snapshot),
+            ...(typeof item.groupId === 'string' && item.groupId ? { groupId: item.groupId } : {}),
             ...(conversation?.length ? { conversation } : {}) };
     }
     if (item.kind === 'image' && typeof item.fingerprint === 'string') {

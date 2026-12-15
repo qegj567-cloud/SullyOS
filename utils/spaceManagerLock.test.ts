@@ -28,9 +28,13 @@ it('群聊合并收藏保留群归属，原消息删除后群聊锁也遮住快�
     const message = await groupImage();
     // 金丝雀与正式版共用数据库。模拟金丝雀保存过的群聊合并收藏。
     await DB.saveAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID, { version: 1, items: [{
-        kind: 'chat', groupId: group.id, charId: message.charId,
-        conversation: [{ messageId: message.id, type: message.type, content: message.content, senderName: '甲' }],
+        id: 'group-snapshot', kind: 'chat', groupId: group.id, charId: message.charId, charName: group.name,
+        messageId: message.id, sourceTimestamp: 100, favoritedAt: 110,
+        conversation: [{ messageId: message.id, role: message.role, timestamp: message.timestamp,
+            type: message.type, content: message.content, senderName: '甲' }],
     }] });
+    // 正式版再收藏一条私聊消息，写回整个索引也不能丢掉原来的群聊锁归属。
+    await saveMessageContentFavorite({ id: 88, charId: 'other', role: 'user', type: 'text', content: '文字', timestamp: 120 }, '乙');
     await DB.deleteMessage(message.id);
     await DB.saveGalleryImage({ id: 'alias', charId: 'other', url: await picture(), timestamp: 110 });
     const items = await scanPictures([]);
