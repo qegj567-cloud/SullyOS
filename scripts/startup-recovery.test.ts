@@ -7,13 +7,13 @@ const source=readFileSync(new URL('../public/startup-recovery.js',import.meta.ur
 let dom:JSDOM;
 beforeEach(()=>vi.useFakeTimers());
 afterEach(()=>{dom?.window.close();vi.useRealTimers();});
-function boot(manual=false,serviceWorker?:any,saved:Record<string,string>={},capacitor?:unknown){
+function boot(manual=false,serviceWorker?:any,saved:Record<string,string>={},capacitor?:unknown,build='test-build'){
  dom?.window.close();
  dom=new JSDOM('<!doctype html><head></head><body><div id="root"></div></body>',{url:'https://app.invalid/SullyOS/'+(manual?'recover.html':'?private=secret')});
  const {window}=dom,document=window.document;
  for(const [key,value] of Object.entries(saved))window.localStorage.setItem(key,value);
  if(capacitor)(window as any).Capacitor=capacitor;
- const script=document.createElement('script');script.setAttribute('data-base','./');script.setAttribute('data-build','test-build');
+ const script=document.createElement('script');script.setAttribute('data-base','./');script.setAttribute('data-build',build);
  if(manual)script.setAttribute('data-mode','recovery');
  Object.defineProperty(document,'currentScript',{get:()=>script});
  const location={origin:window.location.origin,pathname:window.location.pathname,reload:vi.fn(),replace:vi.fn()};
@@ -139,6 +139,104 @@ describe('repairing the current startup cache before reopening',()=>{
   expect(document.querySelector('button')!.disabled).toBe(false);expect(channels[0].port1.close).toHaveBeenCalled();
   channels[0].port2.postMessage({offlineReady:true});await flush();
   expect(location.replace).not.toHaveBeenCalled();
+ });
+});
+
+describe('a stranded old web entry',()=>{
+ const old='mx4hgnq7-740aabc', newer='mxoqfd72-999ebf2';
+ const file='https://app.invalid/SullyOS/assets/build/FriendFeedNotification-DdJ24Nhq.js';
+ function scenario(options:{buildId?:string;offlineReady?:boolean;scope?:string;capacitor?:object}={}){
+  const waiting={state:'installed',postMessage:vi.fn((message:any,ports?:any[])=>{
+   if(message.type==='SULLY_CACHE_STATUS')ports![0].postMessage({
+    offlineReady:options.offlineReady??true,buildId:options.buildId??newer,
+   });
+  })};
+  const container=new EventTarget() as any;container.controller=cachedWorker();
+  const registration={scope:options.scope??'https://app.invalid/SullyOS/',waiting,active:container.controller,
+   update:vi.fn().mockResolvedValue(undefined),unregister:vi.fn()};
+  container.getRegistration=vi.fn().mockResolvedValue(registration);container.register=vi.fn();
+  const page=boot(false,container,{unrelated:'unchanged'},options.capacitor,old);
+  const crash=(url=file)=>page.window.dispatchEvent(new page.window.ErrorEvent('error',{
+   message:'Uncaught TypeError: Failed to fetch dynamically imported module: '+url,
+   filename:'https://app.invalid/SullyOS/assets/build/vendor-react-xTaw_vOf.js',lineno:40,
+  }));
+  return {...page,crash,registration,container,waiting};
+ }
+ const settle=async()=>{vi.advanceTimersByTime(1000);await flush();};
+ it('waits for a newer ready worker in the same scope, activates once and preserves user storage',async()=>{
+  const {crash,container,waiting,window,registration,location}=scenario();
+  crash(file+'?secret=1#private');crash();await settle();
+  expect(registration.update).toHaveBeenCalledOnce();
+  expect(waiting.postMessage.mock.calls.map(([m])=>m.type)).toEqual(['SULLY_CACHE_STATUS','SULLY_ACTIVATE_UPDATE']);
+  expect(location.reload).not.toHaveBeenCalled();
+  container.controller=waiting;container.dispatchEvent(new Event('controllerchange'));container.dispatchEvent(new Event('controllerchange'));
+  expect(location.reload).toHaveBeenCalledOnce();expect(location.replace).not.toHaveBeenCalled();
+  expect(container.register).not.toHaveBeenCalled();expect(registration.unregister).not.toHaveBeenCalled();
+  const history=JSON.stringify(snapshot(window));
+  expect(history).toContain('FriendFeedNotification-DdJ24Nhq.js');
+  expect(history).not.toMatch(/vendor-react|secret|private/);expect(window.localStorage.getItem('unrelated')).toBe('unchanged');
+  expect(window.sessionStorage.getItem('sullyos_chunk_reload_at')).toBeTruthy();
+ });
+ it.each([{buildId:old},{buildId:'mw000000-123'},{buildId:'bogus'},{offlineReady:false},{scope:'https://app.invalid/'}])(
+  'does not replace a working copy with an unverified target %o',async options=>{
+   const {crash,waiting,window,location,document,registration}=scenario(options);crash();await settle();
+   if(options.scope)expect(registration.update).not.toHaveBeenCalled();
+   expect(waiting.postMessage).not.toHaveBeenCalledWith({type:'SULLY_ACTIVATE_UPDATE'});
+   expect(location.reload).not.toHaveBeenCalled();expect(window.sessionStorage.length).toBe(0);
+   expect(document.querySelector('button')?.disabled).toBe(false);
+  });
+ it.each(['offline','native','denied','cooldown','external','mounted','runtime','uncontrolled'])(
+  'does not start automatic recovery when %s',async reason=>{
+   const {crash,window,navigator,container,document,location}=scenario({capacitor:reason==='native'?{getPlatform:()=>'android'}:undefined});
+   if(reason==='offline')navigator.onLine=false;
+   if(reason==='uncontrolled')container.controller=null;
+   if(reason==='denied')Object.defineProperty(window,'sessionStorage',{get:()=>{throw Error('denied');}});
+   if(reason==='cooldown')window.sessionStorage.setItem('sullyos_chunk_reload_at',String(Date.now()));
+   if(reason==='runtime')window.dispatchEvent(new window.ErrorEvent('error',{message:'Cannot read properties of undefined',filename:file}));
+   else crash(reason==='external'?'https://other.invalid/SullyOS/assets/build/test.js':file);
+   if(reason==='mounted')document.getElementById('root')!.innerHTML='<div data-database-pending></div>';
+   await settle();expect(container.getRegistration).not.toHaveBeenCalled();expect(location.reload).not.toHaveBeenCalled();
+  });
+ it('also handles a missing entry script, without reloading a page that subsequently mounted',async()=>{
+  const {window,container,document,location,waiting}=scenario();
+  const script=document.createElement('script');script.src=file;document.head.appendChild(script);
+  script.dispatchEvent(new window.Event('error'));await settle();
+  expect(waiting.postMessage).toHaveBeenCalledWith({type:'SULLY_ACTIVATE_UPDATE'});
+  document.getElementById('root')!.innerHTML='<main>聊天</main>';await flush();
+  container.controller=waiting;container.dispatchEvent(new Event('controllerchange'));
+  expect(location.reload).not.toHaveBeenCalled();
+ });
+ it('does not reopen if the network drops while waiting for control',async()=>{
+  const {crash,navigator,container,waiting,location}=scenario();
+  crash();await settle();navigator.onLine=false;
+  container.controller=waiting;container.dispatchEvent(new Event('controllerchange'));
+  vi.advanceTimersByTime(30000);expect(location.reload).not.toHaveBeenCalled();
+ });
+ it('accepts a newer controller without sending activation when another tab already upgraded',async()=>{
+  const {crash,registration,container,waiting,location}=scenario();
+  Object.assign(registration,{waiting:null,active:waiting});container.controller=waiting;
+  crash();await settle();
+  expect(waiting.postMessage.mock.calls.map(([m])=>m.type)).toEqual(['SULLY_CACHE_STATUS']);
+  expect(location.reload).toHaveBeenCalledOnce();
+ });
+ it('never switches if blocked session storage cannot retain the cooldown',async()=>{
+  const {crash,waiting,window,location}=scenario();
+  Object.defineProperty(window,'sessionStorage',{value:{getItem:()=>null,setItem:()=>{}}});
+  crash();await settle();
+  expect(waiting.postMessage).not.toHaveBeenCalledWith({type:'SULLY_ACTIVATE_UPDATE'});
+  expect(location.reload).not.toHaveBeenCalled();
+ });
+ it('bounds automatic inspection, ignores late replies and still permits manual repair',async()=>{
+  const {crash,document,registration,channels,location,waiting}=scenario();
+  waiting.postMessage.mockImplementation(()=>{});
+  crash();await settle();vi.advanceTimersByTime(30000);
+  expect(document.querySelector('button')?.disabled).toBe(false);
+  channels[0].port2.postMessage({buildId:newer,offlineReady:true});await flush();
+  expect(location.reload).not.toHaveBeenCalled();
+  expect(waiting.postMessage).not.toHaveBeenCalledWith({type:'SULLY_ACTIVATE_UPDATE'});
+  click(document,'检查更新并重试');await flush();
+  expect(registration.update).toHaveBeenCalledTimes(2);
+  expect(waiting.postMessage).toHaveBeenLastCalledWith({type:'SULLY_CACHE_PREPARE'},[channels[1].port2]);
  });
 });
 
