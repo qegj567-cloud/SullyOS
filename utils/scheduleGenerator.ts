@@ -383,20 +383,12 @@ export async function landDailyScheduleResponse(
         if (Object.keys(flowNarrative).length === 0) flowNarrative = undefined;
     }
 
-    // Preserve cover image from previous schedules
-    let coverImage: string | undefined;
-    try {
-        const prev = await DB.getScheduleCoverImage(char.id);
-        if (prev) coverImage = prev;
-    } catch {}
-
     const schedule: DailySchedule = {
         id: `${char.id}_${opts.date}`,
         charId: char.id,
         date: opts.date,
         slots,
         generatedAt: opts.generatedAt,
-        coverImage,
         flowNarrative,
     };
 
@@ -404,6 +396,8 @@ export async function landDailyScheduleResponse(
     if (opts.homePrompt && !hasHomeSchedulePositions(schedule, char)) return null;
     const {submitScheduleHomeVisits}=await import('./homeVisits');
     await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule);
+    // 以落库时继承的头图为准，避免生成期间的换图或清理被旧值覆盖。
+    schedule.coverImage = (await DB.getDailySchedule(char.id, schedule.date))?.coverImage;
     const currentFixed = contractSlotsForDay(await DB.getContractRecords(char.id), char.id, schedule.date, resolveCharTimeZone(char));
     return overlayContractSlots(schedule, currentFixed);
 }

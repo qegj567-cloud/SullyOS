@@ -1852,6 +1852,7 @@ push endpoint）留在 toast 和 console 里，一个字都不进上报。
 - 保存跟练动作单（`mode`：`with_thumb` / `text_only`）
 - 完成原地跟练
 - 导入手环健康截图
+- 「编辑生活条目」action 仅 update / split，「保存药盒计划」action 仅 create / update，「维护固定运动项目」action 仅 create / update / delete，「运动打卡结果」mode 仅 plan / manual。四项 outcome 仅 success / write_failed。按实际写入结果各计一次，失败率分母为该动作的全部写入尝试，取消与表单校验不计。运动结果用于对比固定项目与手填的完成情况，成功新增仍沿用「记录生活条目」，不与结果事件相加。沿用 trackDiaryEvent 的 canary 隔离，不发送内容、日期、项目名、次数、药品、图片或错误详情。
 
 **热点**
 

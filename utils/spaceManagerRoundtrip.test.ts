@@ -4,16 +4,44 @@ import type { SongSheet } from '../types';
 import { getContentFavoriteById, resolveContentFavorite, saveGalleryImageContentFavorite } from './contentFavorites';
 import { DB, openSpaceDB } from './db';
 import { putSharedImage } from './spaceAssets';
-import { cleanPictures, scanPictures } from './spaceManager';
+import { cleanPictures, groupScheduleCovers, scanPictures } from './spaceManager';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows } from './userSpaceData';
 import { saveUserSpaces } from './userSpaces';
+
+it('日程头图随整合备份或文字加媒体恢复，共用文件和已清除的日期保持不变', async () => {
+    localStorage.clear();
+    saveUserSpaces([{ id: 'default', name: '甲' }]);
+    const db = await openSpaceDB('default');
+    const charId = 'schedule-backup';
+    const days = ['2026-12-01','2026-12-02','2026-12-03'];
+    const day = (date: string) => ({
+        id: charId + '_' + date, charId, date, generatedAt: 1, slots: [{ startTime: '10:00', activity: '散步' }],
+    });
+    await DB.saveDailySchedule({ ...day(days[0]), coverImage: 'data:image/png;base64,AQID' });
+    await DB.saveDailySchedule(day(days[1]));
+    await DB.saveDailySchedule(day(days[2]));
+    const latest = (await scanPictures([])).find(p => p.source.key === day(days[2]).id)!;
+    expect((await cleanPictures([latest], [])).removed).toBe(1);
+    const pack = async (mode: 'full'|'text_only'|'media_only') =>
+        JSZip.loadAsync(await (await exportUserSpaces(mode, 'current')).arrayBuffer(), { checkCRC32: true });
+    const full = await pack('full'), text = await pack('text_only'), media = await pack('media_only');
+    for (const archives of [[full], [text, media]]) {
+        await commitSpaceRows(db, { daily_schedule: [], blob_assets: [] }, true);
+        for (const archive of archives) await importUserSpaces(archive);
+        const restored = (await scanPictures([])).filter(p => p.source.charId === charId);
+        expect(groupScheduleCovers(restored)).toMatchObject([{ scheduleDays: 2, missing: false }]);
+        expect(restored[0].handle).toBe(restored[1].handle);
+        expect(await DB.getDailySchedule(charId, days[2])).toEqual({ ...day(days[2]), coverImage: '' });
+        expect(await DB.getScheduleCoverImage(charId)).toBeNull();
+    }
+});
 
 it('空间管家清理后重新打包，已清理的图不随包迁移，独立收藏、歌词和音频仍能恢复', async () => {
     localStorage.clear();
     saveUserSpaces([{ id: 'default', name: '甲' }, { id: 'u_manager', name: '乙' }]);
     const db = await openSpaceDB('default');
-    const empty = { characters: [], gallery: [], messages: [], songs: [], assets: [] };
+    const empty = { characters: [], gallery: [], messages: [], songs: [], assets: [], daily_schedule: [] };
     await commitSpaceRows(db, empty, true);
     const charId = 'removed-character';
     const image = (bytes: string) => putSharedImage(new Blob([bytes], { type: 'image/png' }));

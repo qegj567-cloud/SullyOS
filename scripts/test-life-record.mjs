@@ -143,6 +143,115 @@ try {
     await button('确认保存').click();
     await page.waitForFunction(async ()=>(await (await import('/utils/db.ts')).DB.getAllLifeRecords()).some(r=>r.module==='period'));
     assert.deepEqual(await boundaries(),[[today,'start']]);
+    await tab('饮食').click();
+    const edit = page.getByRole('dialog',{name:'编辑生活记录'});
+    await page.getByText('去皮鸡腿杂粮饭 + 蒜蓉西兰花',{exact:true}).last().locator('../..').getByText('编辑',{exact:true}).click();
+    await edit.locator('[name=text]').fill('早餐贝果');
+    await edit.getByRole('button',{name:'早餐',exact:true}).click();
+    await edit.getByLabel('拆成两餐').check();
+    await edit.getByRole('group',{name:'第二餐餐次'}).getByRole('button',{name:'午餐'}).click();
+    await edit.getByLabel('第二餐内容').fill('午餐鸡腿饭');
+    const visibleHeight = await page.evaluate(() => window.innerHeight);
+    await page.evaluate(() => {
+        document.documentElement.style.setProperty('--visual-viewport-height','330px');
+        document.documentElement.style.setProperty('--keyboard-inset', (innerHeight - 330) + 'px');
+    });
+    await page.waitForFunction(() => {
+        const box=document.querySelector('dialog textarea[name=secondtext]').getBoundingClientRect();
+        const footer=document.querySelector('dialog footer').getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= footer.top && footer.bottom <= 330;
+    });
+    await page.evaluate(height => {
+        document.documentElement.style.setProperty('--visual-viewport-height',height+'px');
+        document.documentElement.style.setProperty('--keyboard-inset','0px');
+    },visibleHeight);
+    await edit.getByLabel('拆成两餐').uncheck();
+    await edit.getByLabel('拆成两餐').check();
+    assert.equal(await edit.getByLabel('第二餐内容').inputValue(),'午餐鸡腿饭');
+    assert.equal(await edit.evaluate(el=>el.scrollWidth===el.clientWidth),true);
+    await button('保存两餐').click();
+    await edit.waitFor({state:'hidden'});
+    const meals = await page.evaluate(async () => (await (await import('/utils/db.ts')).DB.getAllLifeRecords()).filter(r=>r.module==='diet'));
+    assert.equal(meals.find(r=>r.id==='demo-meal-2').payload.text,'早餐贝果');
+    assert.equal(meals.find(r=>r.id==='demo-meal-2').reviewStatus,'active');
+    assert.equal(meals.find(r=>r.payload.text==='午餐鸡腿饭').payload.mealSlot,'lunch');
+
+    await tab('锻炼').click();
+    const goal = page.locator('input[max="21"]');
+    await goal.fill('7');
+    await goal.blur();
+    await page.getByLabel('运动项目',{exact:true}).fill('固定慢跑');
+    await page.getByPlaceholder('时长',{exact:true}).fill('30分钟');
+    await button('＋ 存为固定项目').click();
+    const run = button('打卡 固定慢跑 30分钟');
+    await run.click();
+    await page.getByText('本周 1/7 次',{exact:true}).waitFor();
+    await run.click();
+    await page.getByText('本周 2/7 次',{exact:true}).waitFor();
+    await button('识图导入 ›').click();
+    await page.getByText('没有截图？直接手动填步数与消耗').click();
+    await page.getByPlaceholder('如 320').fill('240');
+    assert(await page.getByRole('checkbox',{name:/计入周目标/}).isChecked());
+    await button('确认记入生活手札').click();
+    await page.getByText('本周 3/7 次',{exact:true}).waitFor();
+    await page.getByText(/240kcal/).first().locator('..').getByText('编辑',{exact:true}).click();
+    await edit.getByRole('checkbox').uncheck();
+    await button('保存修改').click();
+    await page.getByText('本周 2/7 次',{exact:true}).waitFor();
+    await tab('药盒').click();
+    await button('编辑维生素 D3计划').click();
+    await page.getByPlaceholder('药名 / 维生素').fill('测试计划');
+    await button('保存计划').click();
+    await button('编辑测试计划计划').waitFor();
+    await page.getByRole('button',{name:/21:00.*测试计划.*待服/}).click();
+    await button('编辑测试计划打卡').click();
+    await edit.getByLabel('剂量').fill('测试备注');
+    await button('保存修改').click();
+    await page.getByText('测试计划 · 测试备注',{exact:true}).waitFor();
+    const saved = await page.evaluate(async () => {
+        const {DB}=await import('/utils/db.ts');
+        return {plans:await DB.getAllMedPlans(), settings:await DB.getLifeRecordSettings()};
+    });
+    assert.equal(saved.plans.length,1);
+    assert.equal(saved.plans[0].id,'demo-med-d3');
+    assert.equal(saved.settings.exercisePlans[0].activity,'固定慢跑');
+    assert.equal(saved.settings.exerciseWeeklyGoal,7);
+    await tab('饮水').click();
+    await button('编辑').first().click();
+    await edit.locator('[name=amountMl]').fill('450');
+    await button('保存修改').click();
+    await edit.waitFor({state:'hidden'});
+    await tab('睡眠').click();
+    await button('记入睡眠').click();
+    await button('编辑').first().click();
+    await edit.locator('[name=wakeAt]').fill('08:30');
+    await button('保存修改').click();
+    await edit.waitFor({state:'hidden'});
+    await tab('记账').click();
+    await page.getByPlaceholder('金额',{exact:true}).fill('18');
+    await page.getByPlaceholder(/用途（午饭/).fill('午餐');
+    await button('入账').click();
+    await page.getByText('午餐',{exact:true}).locator('..').getByText('编辑',{exact:true}).click();
+    await edit.locator('[name=amount]').fill('20');
+    await button('保存修改').click();
+    await edit.waitFor({state:'hidden'});
+    const changes = await page.evaluate(async () => {
+        const {DB}=await import('/utils/db.ts');
+        const records=await DB.getAllLifeRecords();
+        const {buildLifeRecordInjection}=await import('/utils/lifeRecords.ts');
+        return {
+            ml:records.find(r=>r.id==='demo-water-1').payload.amountMl,
+            sleep:records.find(r=>r.module==='sleep').payload.durationMin,
+            amount:(await DB.getAllTransactions()).find(t=>t.note==='午餐').amount,
+            prompt:await buildLifeRecordInjection({id:'test',lifeRecordEnabled:true},'我',{forFirePack:false}),
+        };
+    });
+    assert.equal(changes.ml,450);
+    assert.equal(changes.sleep,540);
+    assert.equal(changes.amount,20);
+    assert.match(changes.prompt,/本周已练 2 次/);
+    assert.match(changes.prompt,/早餐贝果/);
+    assert.match(changes.prompt,/午餐鸡腿饭/);
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({history:2000, viewport:320, mealPhotoBytes:photo.bytes, originalBytes:compressedMeal, mealButtons:sizes, futureReadOnly:true, periodCorrection:true}));
+    console.log(JSON.stringify({history:2000, viewport:320, mealPhotoBytes:photo.bytes, originalBytes:compressedMeal, mealButtons:sizes, futureReadOnly:true, periodCorrection:true, profileEdits:true, weeklyProgress:[1,2,3,2]}));
 } finally { await browser.close(); }

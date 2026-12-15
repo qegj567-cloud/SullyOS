@@ -542,6 +542,8 @@ const PhoneShell: React.FC = () => {
   // 冷启动「世界入场」是否已结束。结束前由 BootSequence 接管整屏（同时取代旧的黑屏 spinner）。
   const [spaceArrival] = useState(isUserSpaceArrival);
   const [bootDone, setBootDone] = useState(spaceArrival);
+  // 两套开机动画都以 onDone 为退场计时器的依赖，加载期间的状态更新不能重置计时。
+  const finishBoot = React.useCallback(() => setBootDone(true), []);
   useEffect(() => {
     if (!spaceArrival) return;
     if (deploymentNotice.blocked) {
@@ -915,7 +917,7 @@ const PhoneShell: React.FC = () => {
   // 冷启动：先放「世界入场」cinematic（数据没就绪时它持续呼吸等待，绝不出现 spinner）。
   // BootSequence 在「数据就绪 + 停留够时长」后推进退场，再交还控制权给下方的锁屏/桌面。
   if (!bootDone && bootAnimationEnabled) {
-    return <BootSequence dataReady={isDataLoaded} wallpaper={theme.wallpaper} style={theme.bootAnimationStyle} onDone={() => setBootDone(true)} />;
+    return <BootSequence dataReady={isDataLoaded} wallpaper={theme.wallpaper} style={theme.bootAnimationStyle} onDone={finishBoot} />;
   }
 
   // 兜底：理论上 bootDone 时数据已就绪；万一未就绪（极端慢）退化为最简静态深色屏，不闪 spinner。
@@ -938,18 +940,16 @@ const PhoneShell: React.FC = () => {
       return isUrl ? `url(${wp})` : wp;
   };
 
-  const bgImageValue = getBgStyle(theme.wallpaper);
-  const lockBgImageValue = getBgStyle(theme.lockWallpaper || theme.wallpaper);
-  const contentColor = theme.contentColor || '#ffffff';
-  const acnhSkin = theme.skin === 'animalcrossing'; // 动森彩蛋：锁屏换暖色草地点缀
-  const storedCompanionFrame = theme.skin === 'companion' ? loadCompanionFrameStyle() : null;
-  const companionLockFrame = storedCompanionFrame;
-
   // Keep the same host, Suspense boundary and live player when the shell unlocks.
   const petLayer = !startupNoticesBlocked && !errorDialog && sysOperation.status === 'idle' && (
     <Suspense key="desktop-pets" fallback={null}><DesktopPetOverlay /></Suspense>
   );
   if (isLocked) {
+    const lockBgImageValue = getBgStyle(theme.lockWallpaper || theme.wallpaper);
+    const contentColor = theme.contentColor || '#ffffff';
+    const acnhSkin = theme.skin === 'animalcrossing';
+    const storedCompanionFrame = theme.skin === 'companion' ? loadCompanionFrameStyle() : null;
+    const companionLockFrame = storedCompanionFrame;
     const unreadCount = Object.values(unreadMessages).reduce((a,b) => a+b, 0);
     const unreadCharId = Object.keys(unreadMessages)[0];
     const unreadChar = unreadCharId ? characters.find(c => c.id === unreadCharId) : null;
@@ -1043,6 +1043,8 @@ const PhoneShell: React.FC = () => {
       </div>
     );
   }
+
+  const bgImageValue = getBgStyle(theme.wallpaper);
 
   // 拦在渲染处而不是 openApp：通知点击、推送打开、见面返回、恢复通话都不经过 openApp（docs/app-lock.md）。
   const renderApp = () => {
@@ -1249,7 +1251,7 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: Toasts (Top) */}
           <div data-sully-top-notice={toasts.length > 0 || undefined} className="absolute top-12 left-0 w-full flex flex-col items-center gap-2 pointer-events-none z-[60]">
               {toasts.map(toast => (
-                 <div key={toast.id} className="animate-fade-in bg-white/95 backdrop-blur-xl px-4 py-3 rounded-2xl shadow-xl border border-black/5 flex items-start gap-3 max-w-[85%] ring-1 ring-white/20">
+                 <div key={toast.id} className="animate-fade-in bg-white/95 px-4 py-3 rounded-2xl shadow-xl border border-black/5 flex items-start gap-3 max-w-[85%] ring-1 ring-white/20">
                      {toast.type === 'success' && <div className="w-2.5 h-2.5 rounded-full bg-green-500 shrink-0"></div>}
                      {toast.type === 'error' && <div className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></div>}
                      {toast.type === 'info' && <div className="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></div>}

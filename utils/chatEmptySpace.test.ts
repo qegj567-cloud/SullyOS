@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import Chat from '../apps/Chat';
-import { AppID } from '../types';
+import { AppID, type Message } from '../types';
 import { DB } from './db';
 
 const state = vi.hoisted(() => ({ characters: [] as any[], close: vi.fn(), open: vi.fn() }));
@@ -22,7 +22,7 @@ vi.mock('../hooks/useChatAI', () => ({ useChatAI: () => ({
 // Keep this UI regression independent of a real IndexedDB favorite read finishing after jsdom teardown.
 vi.mock('./contentFavorites', async importOriginal => ({
     ...await importOriginal<typeof import('./contentFavorites')>(),
-    listContentFavorites: vi.fn().mockResolvedValue([]),
+    listContentFavorites: async () => [],
 }));
 vi.mock('../hooks/useStreamingVoice', () => ({ useStreamingVoice: () => ({ state: null, stop: vi.fn() }) }));
 vi.mock('../components/chat/MemoryContextSelfCheck', () => ({ default: () => null }));
@@ -53,5 +53,63 @@ it('renders an empty space and remains stable when characters appear and disappe
         expect(host.textContent).toContain('暂时没有可用的角色');
         await act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === '返回桌面')!.click());
         expect(state.close).toHaveBeenCalledOnce();
+    } finally { await act(async () => root.unmount()); }
+});
+
+it.each(['confirmed', 'rejected'])('reviews just the life card without reloading the chat (%s)', async action => {
+    state.characters = [{ id: 'missing', name: '测试角色', avatar: '', memories: [], description: '', systemPrompt: '' }];
+    vi.spyOn(DB, 'initializeEmojiData').mockResolvedValue(undefined);
+    vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
+    vi.spyOn(DB, 'getEmojiCategories').mockResolvedValue([]);
+    const card: Message = {
+        id: 41, charId: 'missing', type: 'life_card', role: 'assistant', timestamp: 1, content: '记账',
+        metadata: { module: 'expense', summary: '车票', recordId: 'ticket', reviewStatus: 'active' },
+    };
+    const recent = vi.spyOn(DB, 'getRecentMessagesWithCount').mockResolvedValue({ messages: [card], totalCount: 1 });
+    vi.spyOn(DB, 'getLifeRecordById').mockResolvedValue(null);
+    let saved = card;
+    const update = vi.spyOn(DB, 'updateMessageMetadata').mockImplementation(async (_, edit) => {
+        saved = { ...saved, metadata: edit(saved.metadata) };
+    });
+    const read = vi.spyOn(DB, 'getMessageById').mockImplementation(async () => saved);
+    const host = document.createElement('div'), root = createRoot(host);
+    const button = (label: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === label)!;
+    try {
+        await act(async () => root.render(React.createElement(Chat)));
+        const scroller = host.querySelector<HTMLElement>('.sully-chat-messages')!;
+        const input = host.querySelector('footer');
+        expect(input).not.toBeNull();
+        scroller.scrollTop = 123;
+        recent.mockClear();
+        read.mockClear();
+        if (action === 'rejected') {
+            await act(async () => button('✗ 否决').click());
+            await act(async () => button('取消').click());
+            expect(update).not.toHaveBeenCalled();
+            expect(read).not.toHaveBeenCalled();
+            await act(async () => button('✗ 否决').click());
+            await act(async () => button('确认否决').click());
+        } else {
+            // 写入失败后回查旧状态，仍可重试。连点确认也只写一次。
+            const failure = new Error('save failed');
+            const error = vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+            update.mockRejectedValueOnce(failure);
+            await act(async () => button('✓ 确认').click());
+            expect(error).toHaveBeenCalledWith('[LifeRecord] resolve failed:', failure);
+            error.mockRestore();
+            expect(read).toHaveBeenCalledWith(card.id);
+            expect(scroller.textContent).not.toContain('已确认');
+            read.mockClear();
+            update.mockClear();
+            await act(async () => { button('✓ 确认').click(); button('✓ 确认').click(); });
+        }
+        expect(update).toHaveBeenCalledOnce();
+        expect(read).toHaveBeenCalledOnce();
+        expect(read).toHaveBeenCalledWith(card.id);
+        expect(recent).not.toHaveBeenCalled();
+        expect(scroller.textContent).toContain(action === 'confirmed' ? '已确认' : '已否决');
+        expect(host.querySelector('.sully-chat-messages')).toBe(scroller);
+        expect(scroller.scrollTop).toBe(123);
+        expect(host.querySelector('footer')).toBe(input);
     } finally { await act(async () => root.unmount()); }
 });

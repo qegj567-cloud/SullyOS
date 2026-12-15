@@ -1132,7 +1132,9 @@ it('restores diary facts and routine photos while preserving later edits during 
     const other = await putSharedImage(new Blob(['two'], {type:'image/png'}));
     const routine = {id:'stretch', title:'拉伸', moves:[{id:'arm', name:'抬手', thumbRefs:[photo, other]}]};
     const fact = {id:'dinner', module:'diet', date:'2026-01-01', photoRef:photo, payload:{text:'晚饭'}};
-    await commitSpaceRows(db, {workout_routines:[routine], life_records:[fact]});
+    const diarySettings = {id:'main', exerciseWeeklyGoal:7, exercisePlans:[{id:'run',activity:'慢跑',duration:'30分钟'}]};
+    const session = {id:'run-1',module:'exercise',kind:'band_summary',date:'2026-01-01',payload:{activeKcal:120,countsAsWorkout:false}};
+    await commitSpaceRows(db, {workout_routines:[routine], life_records:[fact,session], life_record_settings:[diarySettings]});
     const textOnly = await openBackupZip(await exportUserSpaces('text_only','all'));
     const full = await openBackupZip(await exportUserSpaces('full','current'));
     const media = await openBackupZip(await exportUserSpaces('media_only','current'));
@@ -1140,14 +1142,19 @@ it('restores diary facts and routine photos while preserving later edits during 
         const copies = await importUserSpaces(textOnly, false, {asNewUsers:true});
         expect(copies).toHaveLength(2);
         const copy = await openSpaceDB(copies[0].id);
+        expect(await readSpaceStore(copy,'life_record_settings')).toEqual([diarySettings]);
+        expect(await readSpaceStore(copy,'life_records')).toContainEqual(expect.objectContaining({payload:session.payload}));
         expect((await readSpaceStore(copy,'life_records'))[0]).toMatchObject({payload:{text:'晚饭'},photoRef:''});
         expect((await readSpaceStore(copy,'workout_routines'))[0].moves[0]).toMatchObject({name:'抬手',thumbRefs:['','']});
-        await commitSpaceRows(db, {workout_routines:[], life_records:[]}, true);
+        await commitSpaceRows(db, {workout_routines:[], life_records:[], life_record_settings:[]}, true);
         await importUserSpaces(full);
         expect((await readSpaceStore(db, 'life_records'))[0]).toMatchObject(fact);
+        expect(await readSpaceStore(db,'life_record_settings')).toEqual([diarySettings]);
+        await commitSpaceRows(db,{life_record_settings:[{...diarySettings,exercisePlans:[]}]},true);
         expect((await readSpaceStore(db, 'workout_routines'))[0]).toMatchObject(routine);
         await commitSpaceRows(db, {workout_routines:[{...routine, moves:[{id:'arm', name:'改过动作名'}, {id:'new', name:'新动作'}]}]}, true);
         await importUserSpaces(media);
+        expect((await readSpaceStore(db,'life_record_settings'))[0].exercisePlans).toEqual([]);
         expect((await readSpaceStore(db, 'workout_routines'))[0].moves).toEqual([
             {id:'arm', name:'改过动作名', thumbRefs:[photo, other], thumbRef:photo}, {id:'new', name:'新动作'},
         ]);

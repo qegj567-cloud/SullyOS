@@ -10,7 +10,7 @@ export interface BandScreenshotImportSheetProps {
     defaultDate: string;
     apiConfig: APIConfig;
     onClose: () => void;
-    onConfirmImport: (summary: ParsedBandSummary) => Promise<void>;
+    onConfirmImport: (summary: ParsedBandSummary, countsAsWorkout: boolean) => Promise<void>;
     addToast: (msg: string, type: 'info' | 'success' | 'error') => void;
 }
 
@@ -27,6 +27,9 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
     const [busy, setBusy] = useState(false);
     const [draft, setDraft] = useState<ParsedBandSummary | null>(null);
 
+    const [countOverride, setCountOverride] = useState<boolean>();
+    const count = countOverride ?? !!(draft?.activityName?.trim() || (draft?.activeKcal || 0) > 0 || (draft?.exerciseMinutes || 0) > 0);
+
     const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         e.target.value = '';
@@ -39,6 +42,7 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
                 today: defaultDate,
                 apiConfig,
             });
+            setCountOverride(undefined);
             setDraft(parsed);
         } catch (err: any) {
             addToast(err?.message || '手环截图识别失败，请检查识图/多模态 API 配置', 'error');
@@ -56,7 +60,10 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
         saving.current = true;
         setBusy(true);
         try {
-            await onConfirmImport(draft);
+            if ([draft.steps, draft.activeKcal, draft.exerciseMinutes, draft.sleepDurationMin].some(n => n != null && n < 0)) {
+                throw new Error('步数、消耗和时长不能为负数');
+            }
+            await onConfirmImport(draft, count);
             onClose();
         } catch (error) {
             addToast(error instanceof Error ? error.message : '保存失败，请重试', 'error');
@@ -175,6 +182,12 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
                                 />
                             </label>
                         </div>
+                        {!!(draft.steps || draft.activeKcal || draft.exerciseMinutes) && (
+                            <label className="flex items-center gap-2 text-xs py-2" style={{ color: 'var(--lf-ink)' }}>
+                                <input type="checkbox" checked={count} onChange={e => setCountOverride(e.target.checked)} />
+                                计入周目标 1 次（已打卡可取消）
+                            </label>
+                        )}
                         <button
                             type="button"
                             disabled={busy || !isRecordableLifeDate(draft.date, today)}

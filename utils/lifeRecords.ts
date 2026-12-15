@@ -341,7 +341,8 @@ const buildMedSummary = (
     if (duePlans.length > 0) {
         const items = duePlans.map(({ plan: p, taken, carried }) => {
             const course = p.planKind === 'course' && p.endDate ? `，疗程至${fmtCN(p.endDate)}` : '';
-            return `${p.time} ${p.name}${p.dosage ? `(${p.dosage})` : ''}（${medFreqLabel(p)}${course}）${taken ? '✓已打卡' : carried ? '顺延待核对' : '未打卡'}`;
+            const dose = taken ? taken.payload.dosage : p.dosage;
+            return `${taken?.payload.time || p.time} ${taken?.payload.name || p.name}${dose ? `(${dose})` : ''}（${medFreqLabel(p)}${course}）${taken ? '✓已打卡' : carried ? '顺延待核对' : '未打卡'}`;
         });
         lines.push(`- 今日待服：${items.join('；')}。${reminder}`);
     } else {
@@ -383,19 +384,36 @@ export const weekStartOf = (today: string): string => {
     return addDays(today, -((dow + 6) % 7));
 };
 
+/** 无项目名的旧手环记录也按有效消耗或时长计次，允许手动排除全天汇总。 */
+export function countsAsWorkout(r: LifeRecord): boolean {
+    if (r.module !== 'exercise' || r.reviewStatus === 'rejected') return false;
+    return r.payload.countsAsWorkout ?? (r.kind !== 'band_summary'
+        || Number(r.payload.activeKcal) > 0 || parseFloat(r.payload.duration) > 0);
+}
+
+export function weeklyWorkoutCount(records: LifeRecord[], date: string, today = lifeToday()) {
+    const start = weekStartOf(date);
+    const end = addDays(start, 6);
+    return records.filter(r => r.date >= start && r.date <= end && r.date <= today && countsAsWorkout(r)).length;
+}
+
 /** absolute 见 buildPeriodSummary 的说明：列最近几次锻炼的日期，不写「今日 / 本周」。 */
 const buildExerciseSummary = (
     records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
 ): string => {
     const allEx = effective(records).filter(r => r.module === 'exercise');
-    const ex = allEx.filter(r => r.kind !== 'band_summary');
-    const band = allEx.filter(r => r.kind === 'band_summary');
+    const ex = allEx.filter(countsAsWorkout);
+    const band = allEx.filter(r => r.kind === 'band_summary' && !countsAsWorkout(r));
+    const describeWorkout = (r: LifeRecord) => [
+        r.payload.activity || '运动', r.payload.duration,
+        r.payload.steps && `${r.payload.steps}步`, r.payload.activeKcal && `${r.payload.activeKcal}kcal`,
+    ].filter(Boolean).join(' ');
     const goalNum = settings?.exerciseWeeklyGoal;
     const planNote = (settings?.exercisePlanNote || '').trim();
     if (absolute) {
         const recent = groupRecentByDate(ex, r => r.date, today, 5);
         const detail = recent
-            .map(g => `${fmtCN(g.date)} ${g.items.map(r => `${r.payload.activity}${r.payload.duration ? ` ${r.payload.duration}` : ''}`).join('、')}`)
+            .map(g => `${fmtCN(g.date)} ${g.items.map(describeWorkout).join('、')}`)
             .join('；');
         let s = recent.length > 0 ? `- 最近锻炼：${detail}` : '- 最近锻炼：近期没有记录';
         if (goalNum) s += `（周目标 ${goalNum} 次）`;
@@ -415,11 +433,10 @@ const buildExerciseSummary = (
         return s;
     }
     const todayEx = ex.filter(r => r.date === today);
-    const todayBand = band.filter(r => r.date === today).pop();
-    const ws = weekStartOf(today);
-    const weekSessions = ex.filter(r => r.date >= ws && r.date <= today).length;
+    const todayBand = band.filter(r => r.date === today).sort((a,b) => b.timestamp - a.timestamp)[0];
+    const weekSessions = weeklyWorkoutCount(allEx, today, today);
     const todayPart = todayEx.length > 0
-        ? `今日已练：${todayEx.map(r => `${r.payload.activity}${r.payload.duration ? ` ${r.payload.duration}` : ''}`).join('、')}`
+        ? `今日已练：${todayEx.map(describeWorkout).join('、')}`
         : '今日还没练';
     let s = `- 锻炼：${todayPart}；本周已练 ${weekSessions} 次`;
     const goal = settings?.exerciseWeeklyGoal;
@@ -455,6 +472,13 @@ const formatSelectedMetrics = (items: LifeRecord[], settings: LifeRecordSettings
     return parts.length > 0 ? `（关注指标：${parts.join('、')}）` : '';
 };
 
+const mealDescription = (record: LifeRecord) => {
+    const slots: Record<string, string> = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' };
+    const label = slots[record.payload.mealSlot];
+    const text = record.payload.text || '';
+    return label && !text.startsWith(label) ? label + '：' + text : text;
+};
+
 const buildDietSummary = (
     records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
 ): string => {
@@ -462,12 +486,12 @@ const buildDietSummary = (
     if (absolute) {
         const recent = groupRecentByDate(meals, r => r.date, today, 3);
         if (recent.length === 0) return '- 饮食：近期暂无记录。';
-        const parts = recent.map(g => `${fmtCN(g.date)} ${g.items.map(r => r.payload.text).filter(Boolean).join('、')}${formatSelectedMetrics(g.items, settings)}`);
+        const parts = recent.map(g => `${fmtCN(g.date)} ${g.items.map(mealDescription).filter(Boolean).join('、')}${formatSelectedMetrics(g.items, settings)}`);
         return `- 最近饮食：${parts.join('；')}。`;
     }
     const todayMeals = meals.filter(r => r.date === today);
     if (todayMeals.length === 0) return '- 饮食：今日暂未记录三餐。';
-    const list = todayMeals.map(r => r.payload.text).filter(Boolean).join('、');
+    const list = todayMeals.map(mealDescription).filter(Boolean).join('、');
     return `- 今日饮食：${list}${formatSelectedMetrics(todayMeals, settings)}。`;
 };
 
@@ -611,7 +635,7 @@ export const buildLifeRecordInjection = async (
 
     // 代记指令说明（按小开关裁剪；关掉的模块连用法都不教）
     const tools: string[] = [];
-    if (moduleActive('diet')) tools.push(`- TA 明确说刚吃了什么饭 / 点心 → \`[[LIFE:MEAL|食物内容]]\`（只记食物本身，不要擅自编造热量）`);
+    if (moduleActive('diet')) tools.push(`- 不同餐次请分别代记，每餐一条，不要把早餐、午餐合并。TA 明确说刚吃了什么饭 / 点心 → \`[[LIFE:MEAL|食物内容]]\`（只记食物本身，不要擅自编造热量）`);
     if (moduleActive('water')) tools.push(`- TA 明确说刚喝了多少水 / 茶 / 咖啡 → \`[[LIFE:WATER|毫升数字|饮品名]]\`（未提容量默认填 200，饮品名可省略）`);
     if (moduleActive('sleep')) tools.push(`- TA 明确说睡了多久或准备早睡打卡 → \`[[LIFE:SLEEP|睡眠情况]]\``);
     if (moduleActive('period')) {
@@ -965,3 +989,20 @@ export const resolveLifeRecordCard = async (
         ...(prev || {}), reviewStatus: action, resolvedAt: Date.now(),
     }));
 };
+
+/** 只合并刚复核的字段，保留读盘期间追加的消息、译文及其他元数据。 */
+export function mergeLifeRecordReview(messages: Message[], card: Message, saved: Message | null): Message[] {
+    const sameCard = (row: Message) => row.id === card.id && row.charId === card.charId
+        && row.type === 'life_card' && row.metadata?.recordId === card.metadata?.recordId;
+    if (!saved || !sameCard(saved)) return messages;
+    const { reviewStatus, resolvedAt } = saved.metadata || {};
+    if (reviewStatus !== 'confirmed' && reviewStatus !== 'rejected') return messages;
+
+    const index = messages.findIndex(sameCard);
+    const current = messages[index];
+    if (!current || (current.metadata?.reviewStatus || 'active') !== 'active') return messages;
+
+    const next = messages.slice();
+    next[index] = { ...current, metadata: { ...current.metadata, reviewStatus, resolvedAt } };
+    return next;
+}

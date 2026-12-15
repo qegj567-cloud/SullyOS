@@ -11,9 +11,11 @@ import { checkWorkshopCss, workshopPrompt } from './decorationWorkshop';
 import { scopeBubbleThemeCss } from './bubbleCss';
 import { decorationPreviewScenes } from './decorationPreviewScenes';
 import { withdrawWhiteboxParts } from './whiteboxParts';
-import type { CharacterProfile, OSTheme } from '../types';
+import { DB } from './db';
+import type { CharacterProfile, ChatTheme, OSTheme } from '../types';
 
-vi.mock('../context/OSContext', () => ({useOS: () => ({ customThemes: [], characters: [], addToast: vi.fn() })}));
+const os = { customThemes: [] as ChatTheme[], characters: [], addToast: vi.fn(), addCustomTheme: vi.fn() };
+vi.mock('../context/OSContext', () => ({useOS: () => os}));
 
 const root = '.sully-chat-root';
 const wrapper = '.sully-chat-message-content div:has(> div > .sully-bubble-ai)';
@@ -32,6 +34,45 @@ const css = [
 const prompt = COLLABORATION_MAKER_MAP['bubble-theme'].prompt;
 const [example] = parseInstallableArtifactBlocks(prompt).artifacts;
 const withCss = (customCss: string) => ({...example, payload: {...example.payload, customCss}});
+const legacyCss = [
+    '.sully-chat-root {--accent:teal}',
+    '.sully-chat-root *:not(pre):not(code) {color:var(--accent)}',
+    '.chat-profile-sheet * {font-weight:500}',
+    '.sully-chat-transfer-dialog {padding:8px}',
+    'div[class*="max-w-sm"]:has(button) {border-radius:10px}',
+    '.sully-bubble-user::after {content:"";color:var(--accent)}',
+].join('\r\n');
+
+async function withMaker(props: React.ComponentProps<typeof BubbleMaker>, verify: (host: HTMLElement) => Promise<void>) {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    const view = createRoot(host);
+    try {
+        await act(async () => view.render(React.createElement(BubbleMaker, props)));
+        await verify(host);
+    } finally {
+        await act(async () => view.unmount());
+        os.customThemes = [];
+        os.addToast.mockClear();
+        os.addCustomTheme.mockClear();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    }
+}
+
+async function click(host: HTMLElement, text: string, index = 0) {
+    const button = [...host.querySelectorAll('button')].filter(b => b.textContent?.trim().endsWith(text))[index];
+    expect(button, text).toBeTruthy();
+    await act(async () => button.click());
+}
+
+async function editCss(host: HTMLElement, value: string) {
+    const textarea = host.querySelector('textarea')!;
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, value);
+        textarea.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+}
 
 it('accepts only bubble-scoped alternatives in the maker and collaboration', () => {
     expect(prompt).toContain(wrapper);
@@ -56,23 +97,101 @@ it('accepts only bubble-scoped alternatives in the maker and collaboration', () 
 });
 
 it('renders and saves the reported selectors without adding a chat root around the editor', async () => {
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    const host = document.createElement('div');
-    const view = createRoot(host);
     const onSaveTheme = vi.fn(async () => {});
-    try {
-        await act(async () => view.render(React.createElement(BubbleMaker, {
-            embedded: true, initialTheme: installableToChatTheme(withCss(css)), onSaveTheme,
-        })));
+    await withMaker({embedded: true, initialTheme: installableToChatTheme(withCss(css)), onSaveTheme}, async host => {
         expect(host.querySelector(root)).toBeNull();
         expect(host.querySelector('[data-bubble-preview="A"] ' + wrapper)).toBeTruthy();
         expect(host.textContent).toContain('[data-bubble-preview="A"] ' + wrapper);
-        await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === '保存')!.click());
+        await click(host, '保存');
         expect(onSaveTheme).toHaveBeenCalledWith(expect.objectContaining({ customCss: css }));
-    } finally {
-        await act(async () => view.unmount());
-        vi.unstubAllGlobals();
-    }
+    });
+});
+
+it('keeps the original mixed stylesheet when changing a tail, including after a textarea normalizes CRLF', async () => {
+    const initialTheme = parseDecorationText(JSON.stringify(installableToChatTheme(withCss(legacyCss)))).parts.bubbles!;
+    const onSaveTheme = vi.fn(async (_theme: ChatTheme) => {});
+    await withMaker({embedded: true, initialTheme, onSaveTheme}, async host => {
+        await click(host, '左右分屏');
+        await click(host, '不显示');
+        expect(host.querySelector(root)).toBeNull();
+        expect(host.querySelector('[data-bubble-preview="A"] .sully-bubble-user.sully-bubble-tail-hidden')).toBeTruthy();
+        expect(host.querySelector('[data-bubble-preview="B"] .sully-bubble-user.sully-bubble-tail-visible')).toBeTruthy();
+        for (const panel of ['A', 'B']) {
+            expect(host.textContent).toContain(`[data-bubble-preview="${panel}"]{--accent:teal}`);
+            expect(host.textContent).toContain(`:where([data-bubble-preview="${panel}"]) .chat-profile-sheet *`);
+        }
+        const inserted = vi.spyOn(document.head, 'appendChild');
+        await click(host, '保存');
+        expect(inserted).not.toHaveBeenCalled();
+        await click(host, '自定义CSS');
+        expect(host.textContent).toContain('已兼容原有 CSS');
+        expect(host.textContent).not.toContain('超出限定范围');
+        await editCss(host, legacyCss.replace('--accent:teal', '--accent:red'));
+        expect(host.textContent).toContain('5 处问题，仅显示前 3 处');
+        expect(host.textContent?.match(/超出限定范围/g)).toHaveLength(3);
+        await click(host, '保存');
+        expect(onSaveTheme).toHaveBeenCalledTimes(1);
+        await editCss(host, legacyCss.replace(/\r\n/g, '\n'));
+        await click(host, '保存');
+        expect(onSaveTheme).toHaveBeenCalledTimes(2);
+        for (const [saved] of onSaveTheme.mock.calls) {
+            expect(saved.customCss).toBe(legacyCss);
+            const restored = parseDecorationText(JSON.stringify(await readBubbleDecoration(saved)));
+            expect(restored.parts.bubbles).toMatchObject({customCss: legacyCss, user: {tailMode: 'none'}, ai: initialTheme.ai});
+        }
+        // Once an in-scope replacement has been saved, the old exemption expires.
+        await editCss(host, '.sully-bubble-user{color:teal}');
+        await click(host, '保存');
+        await editCss(host, legacyCss);
+        await click(host, '保存');
+        expect(onSaveTheme).toHaveBeenCalledTimes(3);
+        expect(host.textContent).toContain('超出限定范围');
+    });
+    expect(() => checkWorkshopCss('bubbles', legacyCss)).toThrow('超出限定范围');
+    expect(validateInstallableArtifact(withCss(legacyCss)).join()).toContain('超出限定范围');
+});
+
+it('uses only the current library selection as the baseline and respects remix restrictions', async () => {
+    os.customThemes = [
+        {...installableToChatTheme(withCss(legacyCss)), id: 'imported'},
+        {...installableToChatTheme(withCss(css)), id: 'other'},
+    ];
+    const origin = {kind: 'imported', allowRemix: false, allowRedistribute: false, credit: '作者'};
+    vi.spyOn(DB, 'getAsset').mockImplementation(async key => key === 'decoration_origin_bubble-imported' ? JSON.stringify(origin) : null);
+    const write = vi.spyOn(DB, 'saveAsset').mockResolvedValue(undefined);
+    await withMaker({}, async host => {
+        await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+        await click(host, '选择载入');
+        await click(host, '保存');
+        expect(os.addToast).toHaveBeenCalledWith(expect.stringContaining('作者禁止二改'), 'error');
+        expect(os.addCustomTheme).not.toHaveBeenCalled();
+        origin.allowRemix = true;
+        await click(host, '仅组末');
+        await click(host, '保存');
+        const saved = os.addCustomTheme.mock.calls[0][0];
+        expect(saved.id).not.toBe('imported');
+        expect(saved).toMatchObject({customCss: legacyCss, user: {tailMode: 'last'}});
+        expect(write).toHaveBeenCalledWith('decoration_origin_bubble-' + saved.id, expect.stringContaining('"allowRedistribute":false'));
+        await click(host, '选择载入', 1);
+        await click(host, '自定义CSS');
+        await editCss(host, legacyCss);
+        await click(host, '保存');
+        expect(os.addCustomTheme).toHaveBeenCalledTimes(1);
+        expect(host.textContent).toContain('超出限定范围');
+    });
+});
+
+it.each([
+    ['.sully-chat-root{color:teal', '不可渲染'],
+    ['/* no rules */', '未生成有效规则'],
+])('rejects broken or empty rules even when the original is unchanged: %s', async (source, message) => {
+    const onSaveTheme = vi.fn(async () => {});
+    await withMaker({embedded: true, initialTheme: installableToChatTheme(withCss(source)), onSaveTheme}, async host => {
+        await click(host, '不显示');
+        await click(host, '保存');
+        expect(onSaveTheme).not.toHaveBeenCalled();
+        expect(os.addToast).toHaveBeenCalledWith(expect.stringContaining(message), 'error');
+    });
 });
 
 it('scopes each list item after the chat root, leaving nested commas, strings and keyframes untouched', () => {

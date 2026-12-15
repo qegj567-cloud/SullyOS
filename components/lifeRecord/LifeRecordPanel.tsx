@@ -21,12 +21,13 @@ import {
     buildMedSchedule,
     lifeAddDays,
     medFreqLabel,
-    weekStartOf,
+    weeklyWorkoutCount,
+    countsAsWorkout,
 } from '../../utils/lifeRecords';
 import { DIET_METRIC_DEFS, normalizeVisibleDietMetrics, type ParsedBandSummary } from '../../utils/lifeAiParser';
 import { getMoveThumbs } from '../../utils/videoRoutineExtractor';
 import { isPersonalTodo, notifyTimeContractChanged, todoCoversDate } from '../../utils/timeContract';
-import { isRecordableLifeDate } from '../../utils/localDate';
+import { getLocalDateKey, isRecordableLifeDate } from '../../utils/localDate';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
 import { markAmsgStateDirtyForAll } from '../../utils/amsgStateSync';
@@ -34,6 +35,7 @@ import { formatMoney } from '../../utils/format';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { deleteBlobRefIfUnreferenced } from '../../utils/blobRef';
 import { trackDiaryEvent } from '../../utils/analytics';
+import LifeRecordEditor from './LifeRecordEditor';
 import PersonalTodoModule from './PersonalTodoModule';
 import UnifiedLifeCalendar from './UnifiedLifeCalendar';
 import DietModuleCard from './DietModuleCard';
@@ -291,8 +293,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     }, []);
 
     const saveSettings = async (patch: Partial<LifeRecordSettings>, mutated = true) => {
-        const next = { id: 'main' as const, ...(settings || {}), ...patch };
-        await DB.saveLifeRecordSettings(next);
+        const next = await DB.patchLifeRecordSettings(patch);
         setSettings(next);
         if (mutated) dirty();
     };
@@ -370,6 +371,33 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         setRecords(current => [rec, ...current]);
         dirty();
         return rec;
+    };
+
+    const [editing, setEditing] = useState<LifeRecord | BankTransaction | null>(null);
+    const saveEdit = async (next: LifeRecord | BankTransaction, second?: LifeRecord) => {
+        if (!editing) return;
+        const action = second ? 'split' : 'update';
+        try {
+            if ('module' in editing && 'module' in next) {
+                await DB.editLifeRecord(editing, next, second);
+                setRecords(current => [...(second ? [second] : []), ...current.map(r => r.id === next.id ? next : r)]);
+                setRecordDate(next.date);
+            } else if ('dateStr' in editing && 'dateStr' in next) {
+                const mirror = effectiveRecords.find(r => r.bankTxId === next.id);
+                await DB.editLifeTransaction(editing, next, mirror);
+                setTxs(current => current.map(t => t.id === next.id ? next : t));
+                if (mirror) setRecords(current => current.map(r => r.id === mirror.id
+                    ? { ...r, date: next.dateStr, kind: next.type || 'expense', payload: { ...r.payload, amount: next.amount, note: next.note } } : r));
+                setRecordDate(next.dateStr);
+            } else return;
+        } catch (error) {
+            trackDiaryEvent('编辑生活条目', { action, outcome: 'write_failed' });
+            throw error;
+        }
+        trackDiaryEvent('编辑生活条目', { action, outcome: 'success' });
+        setEditing(null);
+        dirty();
+        addToast(second ? '已分别记下两餐' : '修改已保存', 'success');
     };
 
     const removeRecord = async (rec: LifeRecord) => {
@@ -599,11 +627,9 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
 
     const handleTogglePlanTaken = async (p: MedPlan, taken?: LifeRecord) => {
         if (taken) {
-            await DB.deleteLifeRecord(taken.id);
-            setRecords(current => current.filter(r => r.id !== taken.id));
-            dirty();
+            await removeRecord(taken);
         } else {
-            await addUserRecord('med', 'taken', { name: p.name, planId: p.id, time: p.time }, { date: recordDate });
+            await addUserRecord('med', 'taken', { name: p.name, planId: p.id, time: p.time, dosage: p.dosage }, { date: recordDate });
             addToast(recordDate === today ? `已打卡：${p.name}` : `已补记：${fmtCN(recordDate)} ${p.name}`, 'success');
         }
     };
@@ -620,27 +646,43 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         }
     };
 
+    const [editingPlan, setEditingPlan] = useState<MedPlan>();
+    const planForm = useRef<HTMLDivElement>(null);
+    const loadPlan = (plan?: MedPlan) => {
+        setEditingPlan(plan);
+        setPlanName(plan?.name || '');
+        setPlanTime(plan?.time || '08:00');
+        setPlanDosage(plan?.dosage || '');
+        setPlanKind(plan?.planKind || 'longterm');
+        setPlanInterval(plan?.intervalDays || 1);
+        setPlanStart(plan?.startDate || (plan ? getLocalDateKey(new Date(plan.createdAt)) : today));
+        setPlanEnd(plan?.endDate || today);
+        setPlanCarryForward(!!plan?.carryForward);
+        if (plan) planForm.current?.scrollIntoView({ block: 'center' });
+    };
+
     const handleAddPlan = async () => {
+        if (!planTime || !planStart || (planKind === 'course' && !planEnd)) { addToast('请补全计划日期和时间', 'error'); return; }
         if (!planName.trim()) { addToast('先填写药名或保健品名哦', 'error'); return; }
         if (planKind === 'course' && planEnd < planStart) { addToast('疗程结束日期需不早于起始日期', 'error'); return; }
         const saved = await updateMedPlan({
-            id: newId('med'),
+            ...editingPlan,
+            id: editingPlan?.id ?? newId('med'),
             name: planName.trim(),
             time: planTime,
             dosage: planDosage.trim() || undefined,
-            enabled: true,
-            createdAt: Date.now(),
+            enabled: editingPlan?.enabled ?? true,
+            createdAt: editingPlan?.createdAt ?? Date.now(),
             planKind,
             intervalDays: planInterval,
             carryForward: planCarryForward,
-            startDate: planKind === 'course' ? planStart : today,
-            ...(planKind === 'course' ? { endDate: planEnd } : {}),
+            startDate: planKind === 'course' || editingPlan ? planStart : today,
+            endDate: planKind === 'course' ? planEnd : undefined,
         });
+        trackDiaryEvent('保存药盒计划', { action: editingPlan ? 'update' : 'create', outcome: saved ? 'success' : 'write_failed' });
         if (!saved) return;
-        setPlanName('');
-        setPlanDosage('');
-        setPlanCarryForward(false);
-        addToast('已放入药盒，将按频率出现在待服清单', 'success');
+        loadPlan();
+        addToast(editingPlan ? '已更新计划，历史打卡保留' : '已放入药盒，将按频率出现在待服清单', 'success');
     };
 
     // ─── 记账 ───
@@ -680,28 +722,57 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     const [exActivity, setExActivity] = useState('');
     const [exDuration, setExDuration] = useState('');
     const exerciseRecords = useMemo(() => effectiveRecords.filter(r => r.module === 'exercise'), [effectiveRecords]);
-    const sessionExerciseRecords = useMemo(() => exerciseRecords.filter(r => r.kind !== 'band_summary'), [exerciseRecords]);
     const dayBandRecord = useMemo(
-        () => exerciseRecords.filter(r => r.kind === 'band_summary' && r.date === recordDate).pop(),
+        () => exerciseRecords.find(r => r.kind === 'band_summary' && r.date === recordDate),
         [exerciseRecords, recordDate],
     );
-    const weekStart = useMemo(() => weekStartOf(recordDate), [recordDate]);
-    const weekEnd = useMemo(() => lifeAddDays(weekStart, 6), [weekStart]);
-    const weekSessions = useMemo(
-        () => sessionExerciseRecords.filter(r => r.date >= weekStart && r.date <= weekEnd).length,
-        [sessionExerciseRecords, weekStart, weekEnd],
-    );
+    const weekSessions = useMemo(() => weeklyWorkoutCount(exerciseRecords, recordDate, today), [exerciseRecords, recordDate, today]);
+    const dayExercises = exerciseRecords.filter(r => r.date === recordDate);
     const weekGoal = settings?.exerciseWeeklyGoal || 0;
 
-    const handleAddExercise = async () => {
-        if (!exActivity.trim()) { addToast('请填写运动项目名称', 'error'); return; }
-        await addUserRecord('exercise', 'session', {
-            activity: exActivity.trim(),
-            ...(exDuration.trim() ? { duration: exDuration.trim() } : {}),
-        }, { date: recordDate });
-        setExActivity('');
-        setExDuration('');
-        addToast(recordDate === today ? '锻炼已记录' : `已补记：${fmtCN(recordDate)} 锻炼`, 'success');
+    const plansForExercise = settings?.exercisePlans || [];
+    const [editingExercise, setEditingExercise] = useState<string>();
+    const [exerciseBusy, setExerciseBusy] = useState(false);
+    const resetExercise = () => { setExActivity(''); setExDuration(''); setEditingExercise(undefined); };
+    const exerciseForm = useRef<HTMLInputElement>(null);
+    const saveExercisePlans = async (next: typeof plansForExercise, action: 'create' | 'update' | 'delete') => {
+        if (exerciseBusy) return;
+        setExerciseBusy(true);
+        try {
+            await saveSettings({ exercisePlans: next }, false);
+            if (action !== 'delete' || (editingExercise && !next.some(p => p.id === editingExercise))) resetExercise();
+            trackDiaryEvent('维护固定运动项目', { action, outcome: 'success' });
+        } catch {
+            trackDiaryEvent('维护固定运动项目', { action, outcome: 'write_failed' });
+            addToast('项目保存失败，请重试', 'error');
+        } finally { setExerciseBusy(false); }
+    };
+    const saveExercisePlan = () => {
+        const activity = exActivity.trim(), duration = exDuration.trim() || undefined;
+        if (!activity) { addToast('请填写运动项目名称', 'error'); return; }
+        if (plansForExercise.some(p => p.id !== editingExercise && p.activity === activity && p.duration === duration)) {
+            addToast('已有相同项目和时长', 'info'); return;
+        }
+        const plan = { id: editingExercise || newId('sport'), activity, duration };
+        return saveExercisePlans(editingExercise ? plansForExercise.map(p => p.id === plan.id ? plan : p)
+            : [...plansForExercise, plan], editingExercise ? 'update' : 'create');
+    };
+    const handleAddExercise = async (plan?: typeof plansForExercise[number]) => {
+        if (exerciseBusy || !isRecordableLifeDate(recordDate)) return;
+        const activity = plan?.activity ?? exActivity.trim();
+        const duration = plan ? plan.duration : exDuration.trim();
+        if (!activity) { addToast('请填写运动项目名称', 'error'); return; }
+        const mode = plan ? 'plan' : 'manual';
+        setExerciseBusy(true);
+        try {
+            await addUserRecord('exercise', 'session', { activity, ...(duration ? { duration } : {}) }, { date: recordDate });
+            if (!plan) resetExercise();
+            trackDiaryEvent('运动打卡结果', { mode, outcome: 'success' });
+            addToast(`${recordDateLabel}已记 · 本周 ${weekSessions + 1}${weekGoal ? '/' + weekGoal : ''} 次`, 'success');
+        } catch {
+            trackDiaryEvent('运动打卡结果', { mode, outcome: 'write_failed' });
+            addToast('打卡失败，请重试', 'error');
+        } finally { setExerciseBusy(false); }
     };
 
     const handleSaveRoutine = async (routine: WorkoutRoutine) => {
@@ -745,7 +816,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     };
 
     // ─── 手环截图导入落库 ───
-    const handleConfirmBandImport = async (summary: ParsedBandSummary) => {
+    const handleConfirmBandImport = async (summary: ParsedBandSummary, countsAsWorkout: boolean) => {
         const targetDate = summary.date;
         if (!isRecordableLifeDate(targetDate)) throw new Error('请选择今天或更早的记录日期');
         const entries: LifeRecord[] = [];
@@ -755,6 +826,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         });
         if (summary.steps || summary.activeKcal || summary.exerciseMinutes) {
             collect('exercise', summary.activityName ? 'session' : 'band_summary', {
+                countsAsWorkout,
                 activity: summary.activityName || `${summary.sourceApp || '手环'}活动汇总`,
                 ...(summary.steps ? { steps: summary.steps } : {}),
                 ...(summary.activeKcal ? { activeKcal: summary.activeKcal } : {}),
@@ -1262,7 +1334,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     onClick={() => void handleTogglePlanTaken(p, taken)}
                                                     className={`px-3 py-1 text-xs ${taken ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                                 >
-                                                    {taken ? '✓ ' : '○ '}{p.time} {p.name}{carried ? ' · 顺延待核对' : ''}
+                                                    {taken ? '✓ ' : '○ '}{taken?.payload.time || p.time} {taken?.payload.name || p.name}{carried ? ' · 顺延待核对' : ''}
                                                 </button>
                                             );
                                         })}
@@ -1475,6 +1547,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     ...(photoRef ? { photoRef } : {}),
                                 });
                             }}
+                            onEditRecord={setEditing}
                             onDeleteRecord={removeRecord}
                             addToast={addToast}
                         />
@@ -1493,12 +1566,44 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                             />
 
                             <OrnateFanCard className="space-y-3">
-                                <OrnateSectionTitle title={`${recordDateLabel}运动打卡与手环`} />
+                                <OrnateSectionTitle title={`${recordDateLabel}运动打卡`} rightSlot={
+                                    <strong aria-live="polite" className="text-sm tabular-nums" style={{ color: 'var(--lf-crimson)' }}>
+                                        本周 {weekSessions}{weekGoal ? '/' + weekGoal : ''} 次
+                                    </strong>
+                                } />
+                                {weekGoal > 0 && <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--lf-rule-soft)' }}>
+                                    <div className="h-full rounded-full" style={{ width: Math.min(100, weekSessions / weekGoal * 100) + '%', background: 'var(--lf-crimson)' }} />
+                                </div>}
+                                {plansForExercise.map(plan => (
+                                    <div key={plan.id} className="flex items-center gap-2 text-xs border-b pb-2" style={{ borderColor: 'var(--lf-rule-soft)' }}>
+                                        <div className="flex-1 min-w-0 break-words" style={{ color: 'var(--lf-ink)' }}>
+                                            <strong>{plan.activity}</strong>
+                                            {plan.duration && <div style={{ color: 'var(--lf-muted)' }}>{plan.duration}</div>}
+                                        </div>
+                                        <button type="button" disabled={exerciseBusy} className="py-2" style={{ color: 'var(--lf-brass)' }}
+                                            onClick={() => {
+                                                setEditingExercise(plan.id); setExActivity(plan.activity); setExDuration(plan.duration || '');
+                                                exerciseForm.current?.focus();
+                                            }}>编辑</button>
+                                        <button type="button" disabled={exerciseBusy} className="py-2" style={{ color: 'var(--lf-muted)' }}
+                                            onClick={async () => {
+                                                if (await requestConfirm({ title: '移除固定项目？', message: `移除「${plan.activity}」后，历史打卡仍会保留。`, confirmText: '移除', variant: 'danger' })) {
+                                                    await saveExercisePlans(plansForExercise.filter(p => p.id !== plan.id), 'delete');
+                                                }
+                                            }}>移除</button>
+                                        <button type="button" disabled={exerciseBusy} className="lf-btn-primary px-3 py-2" aria-label={`打卡 ${plan.activity} ${plan.duration || ''}`}
+                                            onClick={() => handleAddExercise(plan)}>打卡</button>
+                                    </div>
+                                ))}
+                                <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>
+                                    {editingExercise ? '编辑固定项目，不更改过去的打卡' : '零散运动直接打卡，常练项目可存为固定项目。'}
+                                </div>
                                 <div className="flex items-end gap-2">
                                     <input
+                                        ref={exerciseForm} aria-label="运动项目"
                                         value={exActivity}
                                         onChange={e => setExActivity(e.target.value)}
-                                        placeholder="项目（跑步 / 普拉提 / 羽毛球 / 散步…）"
+                                        placeholder="项目（如慢跑）"
                                         className="lf-ruled-input flex-1 min-w-0"
                                     />
                                     <input
@@ -1509,20 +1614,25 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     />
                                     <button
                                         type="button"
-                                        onClick={handleAddExercise}
+                                        disabled={exerciseBusy}
+                                        onClick={() => editingExercise ? resetExercise() : handleAddExercise()}
                                         className="shrink-0 px-4 py-1.5 text-xs font-bold lf-btn-primary"
                                     >
-                                        打卡
+                                        {editingExercise ? '取消' : '打卡'}
                                     </button>
                                 </div>
+                                <button type="button" className="lf-btn-brass text-xs w-full py-2" disabled={exerciseBusy} onClick={saveExercisePlan}>
+                                    {editingExercise ? '保存项目' : '＋ 存为固定项目'}
+                                </button>
 
                                 <div className="lf-luggage-tag flex items-center justify-between gap-2">
                                     <span className="lf-luggage-grommet" />
                                     <span className="text-[11.5px] flex items-center gap-1.5" style={{ color: 'var(--lf-ink)' }}>
                                         {LifeIcons.watch('var(--lf-crimson)')}
                                         <span>
-                                            {dayBandRecord?.payload
+                                            {dayBandRecord?.payload && (dayBandRecord.payload.steps || dayBandRecord.payload.activeKcal || dayBandRecord.payload.duration)
                                                 ? [
+                                                    dayBandRecord.payload.duration,
                                                     dayBandRecord.payload.steps ? `${dayBandRecord.payload.steps} 步` : '',
                                                     dayBandRecord.payload.activeKcal ? `${dayBandRecord.payload.activeKcal} kcal` : '',
                                                 ].filter(Boolean).join(' · ')
@@ -1538,21 +1648,21 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     </button>
                                 </div>
 
-                                {exerciseRecords.length > 0 && (
+                                {dayExercises.length > 0 && (
                                     <div className="space-y-1 pt-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
-                                        {exerciseRecords.slice(0, 12).map(r => (
+                                        {dayExercises.map(r => (
                                             <div
                                                 key={r.id}
                                                 className="flex items-center gap-2 py-1.5 text-xs border-b border-dashed last:border-0"
                                                 style={{ borderColor: 'var(--lf-rule-soft)' }}
                                             >
                                                 <FourPointStar size={7} color="var(--lf-chip-active-bg)" className="shrink-0" />
-                                                <span className="flex-1 truncate" style={{ color: 'var(--lf-ink)' }}>
-                                                    {fmtCN(r.date)} · {r.kind === 'band_summary'
-                                                        ? [r.payload.steps ? `${r.payload.steps}步` : '', r.payload.activeKcal ? `${r.payload.activeKcal}kcal` : '', r.payload.duration].filter(Boolean).join(' ')
-                                                        : `${r.payload.activity}${r.payload.duration ? ` ${r.payload.duration}` : ''}`}
+                                                <span className="flex-1 min-w-0 break-words" style={{ color: 'var(--lf-ink)' }}>
+                                                    {[r.payload.activity, r.payload.duration, r.payload.steps && r.payload.steps + '步', r.payload.activeKcal && r.payload.activeKcal + 'kcal'].filter(Boolean).join(' · ')}
+                                                    {!countsAsWorkout(r) && ' · 不计次'}
                                                     <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>{recordedByLabel(r)}</span>
                                                 </span>
+                                                <button type="button" onClick={() => setEditing(r)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                                 <button type="button" onClick={() => removeRecord(r)} className="px-1 opacity-60 hover:opacity-100" style={{ color: 'var(--lf-muted)' }}>✕</button>
                                             </div>
                                         ))}
@@ -1564,16 +1674,24 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 <OrnateSectionTitle title="每周运动小目标（角色陪伴鼓励）" />
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs" style={{ color: 'var(--lf-muted)' }}>
-                                        每周目标次数（本周已练 {weekSessions} 次）
+                                        每周目标次数（0 关闭，最多 21）
                                     </span>
                                     <input
                                         type="number"
                                         min={0}
                                         max={21}
+                                        aria-label="每周运动目标次数"
                                         defaultValue={weekGoal}
                                         onBlur={async e => {
-                                            const n = parseInt(e.target.value, 10);
-                                            if (!isNaN(n) && n >= 0 && n <= 21 && n !== weekGoal) await saveSettings({ exerciseWeeklyGoal: n });
+                                            const input = e.currentTarget;
+                                            const n = Number(input.value);
+                                            if (!Number.isInteger(n) || n < 0 || n > 21) {
+                                                input.value = String(weekGoal);
+                                                addToast('请填写 0 到 21 的整数', 'error');
+                                            } else if (n !== weekGoal) {
+                                                try { await saveSettings({ exerciseWeeklyGoal: n }); }
+                                                catch { input.value = String(weekGoal); addToast('周目标保存失败', 'error'); }
+                                            }
                                         }}
                                         className="lf-ruled-input w-12 text-center font-bold tabular-nums !py-0.5"
                                     />
@@ -1605,6 +1723,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     && (r.payload?.trackerId === activeCustomTracker.id || r.payload?.name === activeCustomTracker.name),
                             )}
                             onLogValue={val => handleLogCustomTracker(activeCustomTracker, val)}
+                            onEditRecord={setEditing}
                             onDeleteRecord={removeRecord}
                             onToggleShareWithChar={async () => {
                                 const next = customTrackers.map(t =>
@@ -1641,6 +1760,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 await addUserRecord('water', 'drink', { amountMl: ml, ...(drinkType ? { drinkType } : {}) }, { date: recordDate });
                                 addToast(`+${ml}ml 已记入饮水`, 'success');
                             }}
+                            onEditRecord={setEditing}
                             onDeleteRecord={removeRecord}
                         />
                     )}
@@ -1656,6 +1776,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 await addUserRecord('sleep', kind, payload, { date: recordDate });
                                 addToast('睡眠记录已保存', 'success');
                             }}
+                            onEditRecord={setEditing}
                             onDeleteRecord={removeRecord}
                             onOpenBandImport={() => setShowBandSheet(true)}
                         />
@@ -1766,8 +1887,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     <div className="space-y-2">
                                         {duePlans.map(({ plan: p, taken, carried, nextDate }) => {
                                             return (
+                                                <div key={p.id} className="flex items-center gap-2">
                                                 <button
-                                                    key={p.id}
                                                     type="button"
                                                     onClick={() => handleTogglePlanTaken(p, taken)}
                                                     className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left"
@@ -1777,11 +1898,11 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     }}
                                                 >
                                                     <span className="text-xs font-bold tabular-nums shrink-0 w-11" style={{ color: 'var(--lf-crimson)' }}>
-                                                        {p.time}
+                                                        {taken?.payload.time || p.time}
                                                     </span>
                                                     <span className="min-w-0 flex-1">
                                                         <span className="block text-xs font-bold truncate" style={{ color: 'var(--lf-ink)' }}>
-                                                            {p.name}{p.dosage ? ` · ${p.dosage}` : ''}
+                                                            {taken ? [taken.payload.name, taken.payload.dosage].filter(Boolean).join(' · ') : [p.name, p.dosage].filter(Boolean).join(' · ')}
                                                         </span>
                                                         <span className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>
                                                             {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · 疗程至${fmtCN(p.endDate)}` : ' · 长期'}
@@ -1791,6 +1912,9 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     </span>
                                                     <WaxSealStamp text={taken ? '已服' : carried ? '核对' : '待服'} active={!!taken} />
                                                 </button>
+                                                {taken && <button type="button" className="shrink-0 text-xs py-2" style={{ color: 'var(--lf-crimson)' }}
+                                                    aria-label={`编辑${taken.payload.name}打卡`} onClick={() => setEditing(taken)}>编辑</button>}
+                                                </div>
                                             );
                                         })}
                                     </div>
@@ -1801,9 +1925,10 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         {otherMeds.map(r => (
                                             <div key={r.id} className="flex items-center justify-between text-xs py-1">
                                                 <span style={{ color: 'var(--lf-ink)' }}>
-                                                    {r.payload.name}
+                                                    {[r.payload.name, r.payload.time, r.payload.dosage].filter(Boolean).join(" · ")}
                                                     <span className="text-[10px]" style={{ color: 'var(--lf-faint)' }}>{recordedByLabel(r)}</span>
                                                 </span>
+                                                <button type="button" onClick={() => setEditing(r)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                                 <button type="button" onClick={() => removeRecord(r)} className="px-1.5 opacity-60 hover:opacity-100" style={{ color: 'var(--lf-muted)' }}>✕</button>
                                             </div>
                                         ))}
@@ -1826,6 +1951,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                 {medFreqLabel(p)}{p.planKind === 'course' && p.endDate ? ` · ${fmtMD(p.startDate || '')}~${fmtMD(p.endDate)}` : ''}
                                             </span>
                                         </span>
+                                        <button type="button" onClick={() => loadPlan(p)} aria-label={`编辑${p.name}计划`}
+                                            className="py-2" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                         <button
                                             type="button"
                                             onClick={() => void updateMedPlan({ ...p, enabled: !p.enabled })}
@@ -1844,6 +1971,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                 });
                                                 if (!confirmed) return;
                                                 await DB.deleteMedPlan(p.id);
+                                                if (editingPlan?.id === p.id) loadPlan();
                                                 await readPlans(); dirty();
                                             }}
                                             className="px-1 opacity-60 hover:opacity-100 shrink-0"
@@ -1863,7 +1991,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     </div>
                                 ))}
 
-                                <div className="space-y-2.5 pt-1">
+                                <div className="space-y-2.5 pt-1" ref={planForm}>
+                                    {editingPlan && <div className="text-xs font-bold" style={{ color: 'var(--lf-crimson)' }}>编辑计划 · {editingPlan.name}</div>}
                                     <div className="flex gap-1.5">
                                         {([['longterm', '长期常服'], ['course', '短期疗程']] as const).map(([k, label]) => (
                                             <button
@@ -1911,13 +2040,14 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                         </label>
                                         未打卡时只保留一项待核对，按实际打卡日重新计算间隔，疗程结束日不变。仅用于记录，是否补服请遵医嘱。
                                     </div>
-                                    <div className="flex justify-end">
+                                    <div className="flex justify-end gap-2">
+                                        {editingPlan && <button type="button" className="lf-btn-brass px-4 text-xs" onClick={() => loadPlan()}>取消</button>}
                                         <button
                                             type="button"
                                             onClick={handleAddPlan}
                                             className="px-5 py-2 text-xs font-bold lf-btn-primary"
                                         >
-                                            放进药盒
+                                            {editingPlan ? '保存计划' : '放进药盒'}
                                         </button>
                                     </div>
                                 </div>
@@ -2013,6 +2143,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                 >
                                                     {isExpense(t) ? '−' : '+'}{currency}{formatMoney(t.amount)}
                                                 </span>
+                                                <button type="button" onClick={() => setEditing(t)} className="py-1.5 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                                 <button
                                                     type="button"
                                                     onClick={async () => {
@@ -2307,6 +2438,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                     </div>
                 </div>
             )}
+
+            {editing && <LifeRecordEditor item={editing} settings={settings} onSave={saveEdit} onClose={() => setEditing(null)} />}
 
             {/* 手环截图识别弹窗 */}
             {showBandSheet && !futureDay && (

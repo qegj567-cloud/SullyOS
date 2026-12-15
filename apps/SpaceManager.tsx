@@ -8,7 +8,7 @@ import { useAppLocks } from '../utils/appLock';
 import { RELEASE_CHANNEL } from '../utils/releaseChannel';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { formatBytes } from '../utils/storageStats';
-import { cleanPictures, pictureLocked, picturePreview, scanPictures, suggested, titleOf, type Picture } from '../utils/spaceManager';
+import { canSelectPicture as selectable, cleanPictures, groupScheduleCovers, pictureBytes, pictureLocked, picturePreview, scanPictures, suggested, titleOf, type Picture } from '../utils/spaceManager';
 import { recordPictureClean, recordPictureFilter, recordPictureScan } from '../utils/spaceManagerAnalytics';
 import TokenImg from '../components/os/TokenImg';
 import sullySpaceManager from '../assets/sully-space-manager.png';
@@ -16,13 +16,23 @@ import './spaceManager.css';
 
 const tabs = {all:'全部',suggest:'建议查看',missing:'已失效',favorite:'收藏保护'};
 type Tab = keyof typeof tabs;
-const selectable = (p:Picture)=>!p.protected && p.source.action!=='inspect';
 const size = (p:Picture)=>p.missing?'原图缺失':formatBytes(p.bytes);
-const date = (p:Picture)=>p.source.timestamp?new Date(p.source.timestamp).toLocaleDateString('zh-CN'):'';
-const byteCount = (items:Picture[])=>[...new Map(items.map(p=>[p.identity,p.bytes])).values()].reduce((a,b)=>a+b,0);
+const date = (p:Picture)=>p.scheduleDays?'':p.source.scheduleDate || (p.source.timestamp?new Date(p.source.timestamp).toLocaleDateString('zh-CN'):'');
+function scheduleStorage(p: Picture) {
+    if (p.missing) return;
+    if (p.inlineScheduleDays) {
+        const shared = (p.scheduleDays ?? 1) - p.inlineScheduleDays;
+        const days = p.scheduleDays ? `有 ${p.inlineScheduleDays} 天` : '这天';
+        return `${days}的日程单独保存了完整图片。${shared ? `其余 ${shared} 天使用共享文件。` : ''}可在「设置 → 使用情况 → 存储用量」点「一键优化」转为共享文件。`;
+    }
+    if (p.scheduleDays) return `这 ${p.scheduleDays} 天共用一份图片文件，每天的日程只保存图片编号。`;
+}
 const where = (p:Picture)=>p.pair?'相册和私聊':titleOf(p);
 const actionText = (p:Picture)=>{
     if(p.protected)return '已收藏，不能在这里清理。请先在收藏里取消收藏。';
+    if(p.scheduleDays)return '展开使用位置后，可以按日期选择要移除的封面。日程内容会保留。';
+    if(p.source.store==='daily_schedule' && p.source.action==='cover')return '保留日程内容和其他日期的封面。移除最新一天的封面后，新日程会恢复默认图。';
+    if(p.source.store==='anniversaries' && p.source.action==='cover')return '只移除封面，保留纪念日。';
     if(p.source.hasNotes || p.pair?.hasNotes)return '这条消息关联了小秘密，请在聊天中查看和处理。';
     if(!selectable(p))return '仅供查看，请在原应用中更换或删除。';
     if(p.pair)return '同时删除相册照片和这一次发送的私聊图片消息。';
@@ -60,7 +70,7 @@ export default function SpaceManager(){
     const [order,setOrder]=useState('size');
     const [file,setFile]=useState('');
     const [selected,setSelected]=useState(new Set<string>());
-    const [preview,setPreview]=useState<Picture|null>(null);
+    const [preview,setPreview]=useState<string|null>(null);
     const [page,setPage]=useState(0);
     const scan=useRef<AbortController|null>(null);
     const scroll=useRef<HTMLDivElement>(null);
@@ -68,7 +78,7 @@ export default function SpaceManager(){
     const ownerKey=(p:Picture)=>!p.source.charId?'#none':names.has(p.source.charId)?p.source.charId:'#gone';
     const ownerLabel=(id:string)=>id==='#none'?'无角色归属':id==='#gone'?'已删除角色':names.get(id);
     const photos=useMemo(()=>data?.filter(p=>!pictureLocked(p,locks)) || [],[data,locks]);
-    const sourceList=file?photos.filter(p=>p.identity===file):photos;
+    const sourceList=useMemo(()=>file?photos.filter(p=>p.identity===file):groupScheduleCovers(photos),[photos,file]);
     const apps=[...new Set(sourceList.flatMap(p=>p.pair?[titleOf(p),'聊天记录']:[titleOf(p)]))];
     const scoped=sourceList.filter(p=>!app || app===titleOf(p) || p.pair && app==='聊天记录');
     const owners=[...new Set(scoped.map(ownerKey))];
@@ -80,7 +90,8 @@ export default function SpaceManager(){
     const chosen=rows.filter(p=>selected.has(p.id)&&selectable(p));
     const eligible=shown.filter(selectable);
     const full=eligible.every(p=>selected.has(p.id));
-    const detail=preview && photos.includes(preview)?preview:null;
+    const detail=preview && sourceList.find(p=>p.id===preview);
+    const storageNote=detail && scheduleStorage(detail);
     const top=()=>{scroll.current?.scrollTo(0,0);scroll.current?.parentElement?.scrollTo(0,0);};
     const reset=()=>{setPage(0);setSelected(new Set());setPreview(null);top();};
     const toggle=(p:Picture)=>{
@@ -160,7 +171,7 @@ export default function SpaceManager(){
             {!busy&&notice&&<p role="alert">{notice}</p>}
         </div>:<>
             <div className="sp-workspace">
-            <div className="sp-summary"><div><strong>{formatBytes(byteCount(matches))}</strong><span>{matches.length} 个图片位置 · 共享文件只计一次</span></div>
+            <div className="sp-summary"><div><strong>{formatBytes(pictureBytes(matches))}</strong><span>{matches.length} {file?'个图片位置':'项'} · 共享文件只计一次</span></div>
                 <AlbumArt/>
             </div>
             <div className="sp-filters">
@@ -179,13 +190,14 @@ export default function SpaceManager(){
                     tab==='favorite'?'收藏保护中的图片不能勾选，包括同一文件在其他地方的副本。':
                     tab==='missing'?'清理会删除对应的照片、图片消息或封面。想从旧备份补图，请先保留。':'点图片查看详情，点右上角勾选。共享图片只清理选中的位置。'}</p>
                 {!!shown.length?<div className="sp-grid">{shown.map(item=><article key={item.id} data-selected={selected.has(item.id)}>
-                    <button className="sp-tile" onClick={()=>setPreview(item)}>
+                    <button className="sp-tile" onClick={()=>setPreview(item.id)}>
                         <span className="sp-thumb"><Thumb item={item}/>{!item.missing&&<small>{size(item)}</small>}</span>
-                        <b>{item.source.action==='music'||item.source.store==='songs'?item.title:where(item)}</b>
-                        <span>{ownerLabel(ownerKey(item))} {date(item)}</span>
+                        <b>{item.source.action==='music'||item.source.action==='cover'?item.title:where(item)}</b>
+                        {item.scheduleDays&&<span className="sp-guard">{item.protected&&<ShieldCheck weight="fill" size={18}/>}{item.scheduleDays} 天</span>}
+                        <span>{ownerLabel(ownerKey(item))} {item.source.scheduleDate && file?<time className="block">{date(item)}</time>:date(item)}</span>
                     </button>
                     {selectable(item)?<button className="sp-check" aria-label={'选择'+item.title} aria-pressed={selected.has(item.id)} onClick={()=>toggle(item)}><span>{selected.has(item.id)&&<Check weight="bold" size={15}/>}</span></button>
-                    :<span className="sp-guard">{item.protected?<ShieldCheck weight="fill" size={18}/>:'只读'}</span>}
+                    :!item.scheduleDays&&<span className="sp-guard">{item.protected?<ShieldCheck weight="fill" size={18}/>:'只读'}</span>}
                 </article>)}</div>:<div className="sp-empty"><ShieldCheck size={36}/>{photos.length?'这个范围没有符合条件的图片':'当前用户没有可显示的本机图片'}</div>}
                 {rows.length>36&&<div className="sp-pages"><button disabled={!currentPage} onClick={()=>changePage(-1)}>上一页</button>{currentPage+1} / {Math.ceil(rows.length/36)}<button disabled={(currentPage+1)*36>=rows.length} onClick={()=>changePage(1)}>下一页</button></div>}
             </div></div>
@@ -198,16 +210,17 @@ export default function SpaceManager(){
         {detail&&<div className="sp-detail" role="dialog" aria-modal="true" aria-label="图片详情">
             <header><button autoFocus aria-label="关闭详情" onClick={()=>setPreview(null)}><X size={20}/></button><b>{where(detail)}</b><span/></header>
             <div className={'sp-large'+(detail.missing?' sp-lost':'')}><Thumb item={detail}/></div>
-            <section><h2>{detail.title}</h2>
-            <small>{[ownerLabel(ownerKey(detail)),date(detail),size(detail),detail.uses>1?detail.uses+' 处使用':''].filter(Boolean).join(' · ')}</small>
+            <section><h2>{detail.title}{detail.scheduleDays && ' · 使用 '+detail.scheduleDays+' 天'}</h2>
+            <small>{[ownerLabel(ownerKey(detail)),date(detail),detail.inlineScheduleDays && detail.scheduleDays?'单张 '+size(detail):size(detail),detail.uses>1?detail.uses+' 处使用':''].filter(Boolean).join(' · ')}</small>
+            {storageNote && <p>{storageNote}</p>}
             {detail.context&&<p>{detail.context==='active'?'仍在当前聊天上下文中':detail.context==='outside'?'已退出当前聊天上下文':'无法确定当前聊天范围'}</p>}
             {detail.source.reviewKey && selectable(detail) && <p>这张照片有点评，清理时会一起删除。</p>}
-            {detail.missing&&<p>找不到原文件。清理后，此处将无法再从媒体包补图。</p>}
-            {detail.uses>1&&!file&&<button className="sp-note" onClick={()=>{
+            {detail.missing&&<p>找不到原文件。想从旧备份补图，请先保留。</p>}
+            <p>{actionText(detail)}</p>
+            {detail.uses>1&&!file&&<button className={detail.scheduleDays?'sp-primary':'sp-note'} onClick={()=>{
                 setFile(detail.identity);setApp('');setOwner('');setTab('all');reset();recordPictureFilter('same');
             }}>查看这张图的 {detail.uses} 个使用位置 <MagnifyingGlass size={17}/></button>}
-            <p>{actionText(detail)}</p>
-            <button className="sp-primary" onClick={()=>{if(selectable(detail))toggle(detail);setPreview(null);}}>{selectable(detail)?selected.has(detail.id)?'取消选择':'选中这张':'知道了'}</button>
+            {!detail.scheduleDays&&<button className="sp-primary" onClick={()=>{if(selectable(detail))toggle(detail);setPreview(null);}}>{selectable(detail)?selected.has(detail.id)?'取消选择':'选中这张':'知道了'}</button>}
             </section>
         </div>}
         {confirmDialog}

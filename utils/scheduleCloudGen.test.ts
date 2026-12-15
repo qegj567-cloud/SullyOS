@@ -201,10 +201,11 @@ describe('落地规则', () => {
     it('手动重新生成 / 换风格（force）覆盖已有日程', async () => {
         const char = makeChar('land-force');
         await DB.saveCharacter(char);
-        const old = existingSchedule(char);
+        const old = { ...existingSchedule(char), coverImage: 'blobref:b_existing_cover' };
         await DB.saveDailySchedule(old);
         expect(await lander.land(reply(PAYLOAD), record(char.id, { date: old.date, force: true, homePrompt: false }), info(char.id))).toBe('landed');
         expect((await DB.getDailySchedule(char.id, old.date))?.slots.map(s => s.activity)).toEqual(['值夜班', '买菜', '画草稿']);
+        expect((await DB.getDailySchedule(char.id, old.date))?.coverImage).toBe(old.coverImage);
     });
 
     it('请求时要了家园位置、落地时房间已删：按失败收尾，计入退避', async () => {

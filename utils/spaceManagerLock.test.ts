@@ -27,6 +27,8 @@ async function groupImage(): Promise<Message> {
 it('群聊合并收藏保留群归属，原消息删除后群聊锁也遮住快照和同文件的其他令牌', async () => {
     const message = await groupImage();
     await saveGroupConversationContentFavorite([message], group, () => '甲');
+    // 再收藏一条私聊消息，写回整个索引也不能丢掉原来的群聊锁归属。
+    await saveMessageContentFavorite({ id: 88, charId: 'other', role: 'user', type: 'text', content: '文字', timestamp: 120 }, '乙');
     await DB.deleteMessage(message.id);
     await DB.saveGalleryImage({ id: 'alias', charId: 'other', url: await picture(), timestamp: 110 });
     const items = await scanPictures([]);

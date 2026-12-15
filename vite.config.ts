@@ -86,7 +86,7 @@ const resolveShowBuildBadge = (env: Record<string, string>): boolean => {
 // canary 通道：canary 分支以 RELEASE_CHANNEL=canary 构建，挂在 friedsully.com/canary/（docs/canary-channel.md）。
 const releaseChannel = process.env.RELEASE_CHANNEL === 'canary' ? 'canary' : 'stable';
 
-const sharedConfig: UserConfig = {
+const buildConfig = (mode: string, env: Record<string, string>): UserConfig => ({
   resolve: {
     // Live2D subclasses Pixi containers, so both the renderer and the engine
     // must share the same Pixi prototype/extension registry in dev and builds.
@@ -121,6 +121,7 @@ const sharedConfig: UserConfig = {
   define: {
     // Keep feature gating compile-time; only descriptive release metadata moves to HTML.
     __RELEASE_CHANNEL__: JSON.stringify(releaseChannel),
+    __BUILD_BADGE_VISIBLE__: JSON.stringify(resolveShowBuildBadge(env)),
   },
   // GitHub Pages 发布时使用相对路径，避免仓库子路径导致资源 404
   base: releaseChannel === 'canary' ? CANARY_BASE : process.env.GITHUB_PAGES ? './' : '/',
@@ -248,6 +249,11 @@ const sharedConfig: UserConfig = {
             if (id.includes('pixi-filters') || id.includes('@pixi/') || /[\\/]node_modules[\\/]pixi\.js[\\/]/.test(id)) {
               return 'vendor-live2d';
             }
+            // @phosphor-icons/react 也会命中下面的 react 规则。APK 从本机读模块，
+            // 让 Rollup 按实际依赖分配图标，打开 App 时才解析它独用的图标。
+            if (id.includes('@phosphor-icons') && mode === 'capacitor' && env.VITE_NATIVE_TARGET !== 'ios') {
+              return undefined;
+            }
             if (id.includes('react') || id.includes('react-dom') || id.includes('scheduler')) {
               return 'vendor-react';
             }
@@ -268,12 +274,6 @@ const sharedConfig: UserConfig = {
       }
     }
   }
-};
+});
 
-export default defineConfig(({ mode }) => ({
-  ...sharedConfig,
-  define: {
-    ...sharedConfig.define,
-    __BUILD_BADGE_VISIBLE__: JSON.stringify(resolveShowBuildBadge(loadEnv(mode, process.cwd(), 'VITE_'))),
-  },
-}));
+export default defineConfig(({ mode }) => buildConfig(mode, loadEnv(mode, process.cwd(), 'VITE_')));

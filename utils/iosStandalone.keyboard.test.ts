@@ -90,9 +90,14 @@ describe('iOS 全屏 PWA 键盘态', () => {
         document.documentElement.removeAttribute('style');
         document.documentElement.removeAttribute('data-ios-status-bar-contained');
         setupIOSStandalone();
+        vi.spyOn(document, 'addEventListener');
+        vi.spyOn(window, 'addEventListener');
     });
 
     afterEach(() => {
+        // 每条用例都重新安装一次模块，不能让上一个平台的回调处理本次的事件。
+        for (const args of vi.mocked(document.addEventListener).mock.calls) document.removeEventListener(...args);
+        for (const args of vi.mocked(window.addEventListener).mock.calls) window.removeEventListener(...args);
         vi.restoreAllMocks();
     });
 
@@ -206,6 +211,59 @@ describe('iOS 全屏 PWA 键盘态', () => {
         expect(visibleAppHeight()).toBe(`${SCREEN_H}px`);
         // 弹窗按这个变量限高，脏值写进去会把弹窗压成一行。
         expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe(`${SCREEN_H}px`);
+    });
+
+    it('Android Edge 忽略按钮失焦和瞬时错误高度，聊天和装扮页同步恢复', async () => {
+        Object.defineProperty(navigator, 'userAgent', { value: 'Android EdgA', configurable: true });
+        vi.useFakeTimers();
+        try {
+            // 先在视口未稳定时冷启动，不能把悬浮的浏览器偏移算进高度。
+            visualViewport.height = 80;
+            visualViewport.offsetTop = 200;
+            await install();
+            const check = (height: number, keyboard: boolean) => {
+                expect(appHeight()).toBe(height + 'px');
+                expect(visibleAppHeight()).toBe(height + 'px');
+                expect(document.documentElement.style.getPropertyValue('--visual-viewport-height')).toBe(height + 'px');
+                expect(inKeyboardMode()).toBe(keyboard);
+            };
+            check(SCREEN_H, false);
+            visualViewport.offsetTop = 0;
+            emitViewportResize(SCREEN_H - KEYBOARD_H);
+            check(SCREEN_H - KEYBOARD_H, true);
+            emitViewportResize(80);
+            check(SCREEN_H - KEYBOARD_H, true);
+            // 浏览器最后一帧没有派发 resize，延时复测仍可恢复。
+            visualViewport.height = SCREEN_H;
+            vi.advanceTimersByTime(200);
+            check(SCREEN_H, false);
+            emitViewportResize(100);
+            vi.advanceTimersByTime(200);
+            check(SCREEN_H, false);
+
+            // 新的有效 resize 优先。回到前台时即使漏发 resize 也要校正。
+            emitViewportResize(0);
+            emitViewportResize(SCREEN_H - KEYBOARD_H);
+            visualViewport.height = SCREEN_H;
+            vi.advanceTimersByTime(200);
+            check(SCREEN_H - KEYBOARD_H, true);
+            window.dispatchEvent(new Event('pageshow'));
+            check(SCREEN_H, false);
+            // 代记确认按钮卸载不代表键盘变化，不应额外推迟一次裁切。
+            const button = document.createElement('button');
+            document.body.append(button);
+            visualViewport.height = 450;
+            button.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+            vi.advanceTimersByTime(200);
+            check(SCREEN_H, false);
+            const input = document.createElement('textarea');
+            document.body.append(input);
+            input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+            vi.advanceTimersByTime(200);
+            check(450, true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it.each(['Android Chrome', 'iPhone Safari'])('浏览器平移不抵消键盘高度：%s', async userAgent => {
