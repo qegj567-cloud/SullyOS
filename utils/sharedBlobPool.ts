@@ -1,8 +1,10 @@
 import { hashBlob } from '@rei-standard/blob-store';
 import { openSpaceDB } from './db';
 
+export const sharedBlobId = (hash: string) => `pool_${hash.replace(/[^a-zA-Z0-9_]/g, '')}`;
+
 export async function storeSharedBlob(id: string, blob: Blob): Promise<void> {
-    const hash = await hashBlob(blob), canonical = `pool_${hash.replace(/[^a-zA-Z0-9_]/g, '')}`;
+    const hash = await hashBlob(blob), canonical = sharedBlobId(hash);
     const db = await openSpaceDB('default');
     const old = await readSharedBlob(id);
     if (old && await hashBlob(old) !== hash) {

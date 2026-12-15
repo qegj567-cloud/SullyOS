@@ -108,8 +108,13 @@ export function subscribeInstalledCustomApps(listener: () => void): () => void {
 
 export const getInstalledCustomAppsSnapshot = (): InstalledCustomAppsSnapshot => snapshot;
 
-export function useInstalledCustomApps(): InstalledCustomAppsSnapshot {
-  return useSyncExternalStore(subscribeInstalledCustomApps, getInstalledCustomAppsSnapshot, getInstalledCustomAppsSnapshot);
+const noApps: InstalledCustomAppsSnapshot = { apps: [], loaded: false };
+const emptySnapshot = () => noApps;
+const skipSubscription = () => () => {};
+
+export function useInstalledCustomApps(enabled = true): InstalledCustomAppsSnapshot {
+  const getSnapshot = enabled ? getInstalledCustomAppsSnapshot : emptySnapshot;
+  return useSyncExternalStore(enabled ? subscribeInstalledCustomApps : skipSubscription, getSnapshot, getSnapshot);
 }
 
 /** 写库成功后把这一行换进列表（没有就加上）。 */

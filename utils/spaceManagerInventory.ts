@@ -1,4 +1,6 @@
 import { AppID, type CharacterProfile } from '../types';
+import { dataUrlToBlob, hashBlob } from '@rei-standard/blob-store';
+import { sharedBlobId } from './sharedBlobPool';
 import { openDB, openSpaceDB } from './db';
 import { readStorePage } from './backupPageReader';
 import { backupAssetField } from './backupMissingAssets';
@@ -14,7 +16,7 @@ export type PictureAction = 'chat' | 'gallery' | 'cover' | 'music' | 'card' | 'p
 type Source = {
     store: string; key: string | number; path: string[]; action: PictureAction;
     timestamp?: number; charId?: string; sourceMessageId?: number; group?: string;
-    reviewKey?: string; hasNotes?: boolean;
+    reviewKey?: string; hasNotes?: boolean; scheduleDate?: string;
 };
 export interface Picture {
     id: string; source: Source; pair?: Source;
@@ -22,9 +24,56 @@ export interface Picture {
     // A short handle only. Never retain all the original data URLs or message rows in React.
     handle: string; identity: string; bytes: number; missing: boolean; protected: boolean;
     context?: 'active' | 'outside' | 'unknown'; uses: number;
+    /** 仅列表汇总项有值。展开同图位置后才可选具体日期。 */
+    scheduleDays?: number;
+    /** 旧格式直接把图片写在日程行内。合并展示后仍需逐份计算。 */
+    inlineScheduleDays?: number;
     lockApps?: Set<string>; lockChats?: Set<string>;
 }
 export const titleOf = (item: Picture) => STORAGE_CATEGORY_LABELS[item.category];
+
+/** 角色日程每天沿用看板图。只合并展示，保留原始位置供同图查询、保护检查和逐日清理。 */
+export function groupScheduleCovers(pictures: Picture[]): Picture[] {
+    const rows: Picture[] = [];
+    const groups = new Map<string, number>();
+    for (const pic of pictures) {
+        const { store, action, charId } = pic.source;
+        if (store === 'daily_schedule' && action === 'cover' && charId) {
+            const key = JSON.stringify([charId, pic.identity, pic.missing]);
+            const index = groups.get(key);
+            if (index !== undefined) {
+                const previous = rows[index];
+                const latest = (pic.source.timestamp ?? 0) >= (previous.source.timestamp ?? 0) ? pic : previous;
+                rows[index] = {
+                    ...latest,
+                    scheduleDays: (previous.scheduleDays ?? 1) + 1,
+                    inlineScheduleDays: (previous.inlineScheduleDays ?? 0) + (pic.inlineScheduleDays ?? 0),
+                };
+                continue;
+            }
+            groups.set(key, rows.length);
+        }
+        rows.push(pic);
+    }
+    return rows;
+}
+
+/** 图片内容字节数估算。内嵌头图按日计，共用的文件跨日期、跨角色只计一次。 */
+export function pictureBytes(items: Picture[]): number {
+    const seen = new Set<string>();
+    let bytes = 0;
+    for (const pic of items) {
+        const inline = pic.inlineScheduleDays ?? 0;
+        bytes += inline * pic.bytes;
+        if (inline < (pic.scheduleDays ?? 1) && !seen.has(pic.identity)) {
+            seen.add(pic.identity);
+            bytes += pic.bytes;
+        }
+    }
+    return bytes;
+}
+
+export const canSelectPicture = (pic: Picture) => !pic.protected && !pic.scheduleDays && pic.source.action !== 'inspect';
 const appMap: Partial<Record<StorageCategoryKey,AppID>> = {
     gallery: AppID.Gallery, music: AppID.Music, songwriting: AppID.Songwriting, journal: AppID.Journal,
     lifeRecord: AppID.LifeRecord, schedule: AppID.Schedule, appearance: AppID.Appearance, user: AppID.User,
@@ -164,6 +213,7 @@ export async function scanPictureInventory(characters:CharacterProfile[], signal
     try {
         const db=await openDB();
         const handles=new Set<string>(), pictures:Picture[]=[];
+        const legacyCovers = new Map<string, string>();
         const tables=stores.filter(name=>db.objectStoreNames.contains(name));
         const favoriteHandles=new Set<string>();
         const independentOwners=new Map<string, {charId?:string; group?:string}>();
@@ -188,6 +238,7 @@ export async function scanPictureInventory(characters:CharacterProfile[], signal
             }
             if (store==='assets' && (row.id==='ls_mirror_v1' || category==='ttsCache' || category==='fonts')) return;
             const charId=ownerOf(store,row);
+            let inlineCoverHandle: string | undefined;
             function emit(value:string,path:string[],action:PictureAction,title:string,owner=charId) {
                 let group=store==='messages'?row.groupId:undefined;
                 if(category==='favorites' && row.id===CONTENT_FAVORITES_INDEX_ASSET_ID){
@@ -203,11 +254,16 @@ export async function scanPictureInventory(characters:CharacterProfile[], signal
                     group,
                     sourceMessageId:store==='gallery' && Number.isSafeInteger(row.sourceMessageId)?row.sourceMessageId:undefined};
                 if(action==='gallery')source.reviewKey=galleryReviewKey(row);
+                if(store==='daily_schedule' && action==='cover') {
+                    if(typeof row.date==='string')source.scheduleDate=row.date;
+                    if(isInline(value))inlineCoverHandle=handle;
+                }
                 if(action==='chat' && row.metadata?.secretNoteIds?.length)source.hasNotes=true;
                 handles.add(handle);
                 const saved=category==='favorites' || matchesFavorite(fav,source,value);
                 if(saved) favoriteHandles.add(handle);
                 pictures.push({source,id:JSON.stringify([source,handle]),category,title,handle,identity:handle,
+                    ...(action==='cover' && inlineCoverHandle===handle ? {inlineScheduleDays:1} : {}),
                     missing:value.startsWith('blob:'),protected:saved,uses:1,
                     bytes:isInline(value)?Math.max(0,Math.floor((value.length-value.indexOf(',')-1)*.75)-(value.endsWith('==')?2:value.endsWith('=')?1:0)):0});
             }
@@ -242,6 +298,7 @@ export async function scanPictureInventory(characters:CharacterProfile[], signal
                 for(const k of Object.keys(obj)) walk(obj[k],[...path,k],depth+1);
             }
             walk(row,[],0);
+            return inlineCoverHandle;
         }
         for(const [i,store] of tables.entries()){
             trace.step('读取图片位置',i,tables.length,'项');
@@ -250,7 +307,16 @@ export async function scanPictureInventory(characters:CharacterProfile[], signal
             while(true) {
                 signal?.throwIfAborted();
                 const page=await readStorePage(db,store,after);
-                for(const row of page.rows) visit(store,row);
+                for(const row of page.rows) {
+                    const handle = visit(store,row);
+                    // 同一头图可能在旧日期内嵌，在新日期已转为共享文件。只在本页读原文，不写库。
+                    if (handle && !legacyCovers.has(handle)) {
+                        signal?.throwIfAborted();
+                        try {
+                            legacyCovers.set(handle, sharedBlobId(await hashBlob(dataUrlToBlob(row.coverImage))));
+                        } catch { legacyCovers.set(handle, handle); }
+                    }
+                }
                 if(page.done)break;
                 after=page.lastKey;
                 await yieldUi();
@@ -265,11 +331,13 @@ export async function scanPictureInventory(characters:CharacterProfile[], signal
         progress?.(tables.length,tables.length+2);
         trace.step('核对文件与收藏');
         const files=await inspectHandles(handles,signal);
-        const favorites=new Set([...favoriteHandles].map(h=>files.get(h)?.identity || h));
+        const identityOf = (handle:string) => files.get(handle)?.identity ?? legacyCovers.get(handle) ?? handle;
+        const favorites=new Set([...favoriteHandles].map(identityOf));
         const chat=new Map<number,Picture>(), pairs=new Set<Picture>();
         for(const pic of pictures){
             const info=files.get(pic.handle);
             if(info) Object.assign(pic,info);
+            else pic.identity=identityOf(pic.handle);
             pic.protected=favorites.has(pic.identity);
             if(pic.source.action==='chat')chat.set(Number(pic.source.key),pic);
         }

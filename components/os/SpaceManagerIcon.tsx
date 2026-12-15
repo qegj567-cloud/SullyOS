@@ -1,15 +1,17 @@
 import React from 'react';
+import { FolderOpen } from '@phosphor-icons/react';
 
-/** 收纳盒与放大镜。共用一幅小尺寸图，在桌面、导航球和设置里都不发起图片请求。 */
+/** 默认图标跟随系统字色，动森桌面保留彩色收纳盒。 */
 export default function SpaceManagerIcon({ className, island = false }: { className?: string; island?: boolean }) {
-    const ink = island ? '#5E483B' : '#50477E';
-    const shell = island ? '#F9F5FF' : '#B9ACFA';
+    if (!island) return <FolderOpen className={className} weight="regular" aria-hidden="true" />;
+    const ink = '#5E483B';
+    const shell = '#F9F5FF';
     return (
         <svg viewBox="0 0 48 48" width="1em" height="1em" fill="none" className={className}
             aria-hidden="true" focusable="false" strokeLinejoin="round" strokeLinecap="round">
             <g stroke={ink} strokeWidth="2.6">
                 <path fill={shell} d="M5.5 16h32l-1.6 19a4 4 0 0 1-4 3.6H11.1a4 4 0 0 1-4-3.6z"/>
-                <path fill={island ? '#D4C2FB' : '#F2EEFF'} d="M7.4 8.5h28.2c2.2 0 3 1 3.6 3l1 4.5a2.3 2.3 0 0 1-2.3 2.8H5.1A2.3 2.3 0 0 1 2.8 16l1-4.5c.6-2 1.4-3 3.6-3Z"/>
+                <path fill="#D4C2FB" d="M7.4 8.5h28.2c2.2 0 3 1 3.6 3l1 4.5a2.3 2.3 0 0 1-2.3 2.8H5.1A2.3 2.3 0 0 1 2.8 16l1-4.5c.6-2 1.4-3 3.6-3Z"/>
                 <path d="M13.5 24.5h6"/>
             </g>
             <path d="M37.5 35.5 44 42" stroke={ink} strokeWidth="5.5"/>

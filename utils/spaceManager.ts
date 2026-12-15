@@ -9,10 +9,10 @@ import { startStepTrace } from './taskTrace';
 import { listMusicCovers, clearMusicCovers } from './spaceManagerMusic';
 import {
     favoriteKeys, matchesFavorite, handleFor, valueAt, sourceTime, ownerOf,
-    scanPictureInventory, sameFavoriteKeys, galleryReviewKey, pictureLocked, type Picture,
+    scanPictureInventory, sameFavoriteKeys, galleryReviewKey, pictureLocked, canSelectPicture, type Picture,
 } from './spaceManagerInventory';
 
-export { scanPictures, pictureLocked, suggested, titleOf, type Picture } from './spaceManagerInventory';
+export { scanPictures, pictureLocked, suggested, titleOf, groupScheduleCovers, pictureBytes, canSelectPicture, type Picture } from './spaceManagerInventory';
 
 export async function picturePreview(item:Picture):Promise<string|undefined> {
     if(item.missing || pictureLocked(item,readAppLocks()))return;
@@ -94,7 +94,9 @@ async function removeRows(items:Picture[], covers:Map<string,string>, expected:R
                         case 'photo':delete row.photoRef;store.put(row);break;
                         case 'cover':
                             if(source.store==='songs')covers.set(row.id,row.coverImage);
-                            delete row.coverImage;store.put(row);break;
+                            if(source.store==='daily_schedule')row.coverImage='';
+                            else delete row.coverImage;
+                            store.put(row);break;
                         case 'card':row.metadata.song.albumPic='';store.put(row);break;
                         default:return next();
                     }
@@ -110,7 +112,7 @@ async function removeRows(items:Picture[], covers:Map<string,string>, expected:R
 export async function cleanPictures(selected:Picture[],characters:CharacterProfile[],
     onChatChange?:(charId:string)=>void) {
     const trace=startStepTrace('pictureClean');
-    const confirmed=new Map(selected.filter(item=>!item.protected && item.source.action!=='inspect').map(p=>[p.id,p]));
+    const confirmed=new Map(selected.filter(canSelectPicture).map(p=>[p.id,p]));
     const removed:Picture[]=[];
     let deferred=false,musicFailed=false;
     try{

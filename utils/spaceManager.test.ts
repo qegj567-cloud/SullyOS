@@ -3,8 +3,8 @@ import type { CharacterProfile, GalleryImage, SongSheet } from '../types';
 import { DB, openDB } from './db';
 import { commitSpaceRows } from './userSpaceData';
 import { saveGalleryImageContentFavorite,saveConversationContentFavorite } from './contentFavorites';
-import { putImageBlob } from './blobRef';
-import { cleanPictures, picturePreview, scanPictures, suggested } from './spaceManager';
+import { getBlobForRef, putImageBlob } from './blobRef';
+import { canSelectPicture, cleanPictures, groupScheduleCovers, pictureBytes, picturePreview, scanPictures, suggested } from './spaceManager';
 import { APP_LOCKS_KEY } from './appLock';
 import { recordPictureClean, recordPictureFilter, recordPictureScan } from './spaceManagerAnalytics';
 import { trackEvent } from './analytics';
@@ -22,9 +22,76 @@ const imageFile=()=>new Blob(['shared bytes'],{type:'image/png'});
 const song=(coverImage:string)=>({id:'s',title:'春日',collaboratorId:char.id,coverImage,lastActiveAt:1} as SongSheet);
 beforeEach(async()=>{
     localStorage.clear();
-    await commitSpaceRows(await openDB(),{gallery:[],messages:[],assets:[],songs:[],life_records:[],anniversaries:[]},true);
+    await commitSpaceRows(await openDB(),{gallery:[],messages:[],assets:[],songs:[],life_records:[],anniversaries:[],daily_schedule:[]},true);
 });
+
+const day = (date:string, coverImage?:string, charId=char.id) => ({
+    id:charId+'_'+date, charId, date, slots:[{startTime:'09:00',activity:'画画'}], generatedAt:1234, coverImage,
+});
+
 describe('空间管家',()=>{
+    it('同一日程头图跨 76 天、跨上传编号只展示一次，换图后分开，汇总项不参与清理',async()=>{
+        const first=await putImageBlob(imageFile()), alias=await putImageBlob(imageFile());
+        const dates=Array.from({length:76},(_,i)=>new Date(Date.UTC(2026,8,i+1)).toISOString().slice(0,10));
+        await commitSpaceRows(await openDB(),{daily_schedule:dates.map((date,i)=>day(date,i%2?alias:first))});
+        const next=await putImageBlob(new Blob(['next'],{type:'image/png'}));
+        await DB.saveDailySchedule(day('2026-12-14',next));
+        await DB.saveDailySchedule(day('2026-12-15'));
+        const positions=await scanPictures([char]);
+        const rows=groupScheduleCovers(positions);
+        expect(rows.map(row=>row.scheduleDays)).toEqual([76,2]);
+        expect(pictureBytes(rows)).toBe(imageFile().size + 4);
+        expect(pictureBytes(positions)).toBe(pictureBytes(rows));
+        expect(positions).toHaveLength(78);
+        expect(positions.every(canSelectPicture)).toBe(true);
+        expect((await cleanPictures(rows,[char])).removed).toBe(0);
+        const latest=positions.find(p=>p.source.scheduleDate==='2026-12-15')!;
+        expect(await cleanPictures([latest],[char])).toMatchObject({removed:1});
+        expect((await DB.getDailySchedule(char.id,'2026-12-14'))?.coverImage).toBe(next);
+        expect(await DB.getDailySchedule(char.id,'2026-12-15')).toMatchObject({coverImage:'',slots:day('').slots});
+        await DB.saveDailySchedule(day('2026-12-16'));
+        expect((await DB.getDailySchedule(char.id,'2026-12-16'))?.coverImage).toBe('');
+        expect(await DB.getScheduleCoverImage(char.id)).toBeNull();
+    });
+    it('旧头图跨日只继承共享文件，新旧格式折在一起，扫描保留原文且不跨角色串图',async()=>{
+        const original='data:image/png;base64,AQID';
+        await commitSpaceRows(await openDB(),{daily_schedule:[
+            day('2026-12-01',original),day('2026-12-02',original),
+            day('2026-12-02','blobref:b_another',char.id+'_other'),
+        ]});
+        await DB.saveDailySchedule(day('2026-12-03'));
+        await DB.saveDailySchedule(day('2026-12-04'));
+        const token=(await DB.getDailySchedule(char.id,'2026-12-03'))?.coverImage!;
+        expect(token).toMatch(/^blobref:/);
+        expect(new Uint8Array(await (await getBlobForRef(token))!.arrayBuffer())).toEqual(new Uint8Array([1,2,3]));
+        expect((await DB.getDailySchedule(char.id,'2026-12-04'))?.coverImage).toBe(token);
+        const positions=await scanPictures([char]);
+        const rows=groupScheduleCovers(positions);
+        expect(rows).toHaveLength(2);
+        expect(rows.find(row=>row.source.charId===char.id)).toMatchObject({scheduleDays:4,inlineScheduleDays:2,uses:4});
+        // 两份旧日程内嵌的图片加一份新的共享文件，每份 3 字节。
+        expect(pictureBytes(rows)).toBe(9);
+        expect(pictureBytes(positions)).toBe(9);
+        const legacy = positions.filter(p=>p.inlineScheduleDays);
+        expect(pictureBytes(groupScheduleCovers(legacy))).toBe(6);
+        expect(JSON.stringify(positions)).not.toContain('base64');
+        expect((await DB.getDailySchedule(char.id,'2026-12-02'))?.coverImage).toBe(original);
+        expect(await picturePreview(positions.find(p=>p.source.scheduleDate==='2026-12-01')!)).toBe(original);
+    });
+    it('失效封面按角色合并，展开后新增或换掉的日期不受旧选择影响',async()=>{
+        await DB.saveDailySchedule(day('2026-12-01','blobref:b_missing_cover'));
+        await DB.saveDailySchedule(day('2026-12-02'));
+        const positions=await scanPictures([char]);
+        const rows=groupScheduleCovers(positions);
+        expect(rows).toHaveLength(1);
+        expect(suggested(rows[0])).toBe(true);
+        expect(canSelectPicture(rows[0])).toBe(false);
+        await DB.saveDailySchedule(day('2026-12-03'));
+        await DB.saveDailySchedule(day('2026-12-02','blobref:b_replaced'));
+        expect(await cleanPictures(positions,[char])).toMatchObject({removed:1,skipped:1});
+        expect((await DB.getDailySchedule(char.id,'2026-12-03'))?.coverImage).toBe('blobref:b_missing_cover');
+        expect((await DB.getDailySchedule(char.id,'2026-12-02'))?.coverImage).toBe('blobref:b_replaced');
+    });
     it('相册新增或修改点评后旧选择失效，有点评的照片不推荐清理',async()=>{
         const row=await photo('reviewed','blobref:b_missing_reviewed');
         const selected=await scanPictures([]);
