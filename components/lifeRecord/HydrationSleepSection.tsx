@@ -15,6 +15,7 @@ export interface HydrationPanelProps {
     settings: LifeRecordSettings | null;
     onSaveSettings: (patch: Partial<LifeRecordSettings>) => Promise<void>;
     onAddDrink: (amountMl: number, drinkType?: string) => Promise<void>;
+    onEditRecord: (rec: LifeRecord) => void;
     onDeleteRecord: (rec: LifeRecord) => Promise<void>;
 }
 
@@ -24,6 +25,7 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
     settings,
     onSaveSettings,
     onAddDrink,
+    onEditRecord,
     onDeleteRecord,
 }) => {
     const goal = settings?.waterDailyGoalMl || 1600;
@@ -152,6 +154,7 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
                                         </span>
                                     )}
                                 </span>
+                                <button type="button" onClick={() => onEditRecord(r)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                 <button
                                     type="button"
                                     onClick={() => void onDeleteRecord(r)}
@@ -175,11 +178,12 @@ export interface SleepPanelProps {
     settings: LifeRecordSettings | null;
     onSaveSettings: (patch: Partial<LifeRecordSettings>) => Promise<void>;
     onAddSleep: (kind: string, payload: Record<string, any>) => Promise<void>;
+    onEditRecord: (rec: LifeRecord) => void;
     onDeleteRecord: (rec: LifeRecord) => Promise<void>;
     onOpenBandImport: () => void;
 }
 
-function calcDurationMinutes(sleepAt: string, wakeAt: string): number | undefined {
+export function calcDurationMinutes(sleepAt: string, wakeAt: string): number | undefined {
     const m1 = sleepAt.match(/^(\d{1,2}):(\d{2})$/);
     const m2 = wakeAt.match(/^(\d{1,2}):(\d{2})$/);
     if (!m1 || !m2) return undefined;
@@ -196,6 +200,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
     settings,
     onSaveSettings,
     onAddSleep,
+    onEditRecord,
     onDeleteRecord,
     onOpenBandImport,
 }) => {
@@ -330,6 +335,7 @@ export const SleepPanel: React.FC<SleepPanelProps> = ({
                                             </span>
                                         )}
                                     </span>
+                                    <button type="button" onClick={() => onEditRecord(r)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                     <button
                                         type="button"
                                         onClick={() => void onDeleteRecord(r)}

@@ -49,12 +49,60 @@ it('restores the original input selector and its image when the microphone moves
 
 it('renders preview CSS through object URLs and releases all resources when closed', async () => {
     const host=document.createElement('div'); document.body.appendChild(host); const root=createRoot(host);
-    const data={format:'sullyos-chat-decoration',version:1,name:'头像框',parts:{css:source('preview')}};
+    const css=source('preview')+'.sully-chat-root::before{backdrop-filter:blur(4px)}';
+    const data={format:'sullyos-chat-decoration',version:1,name:'头像框',parts:{css}};
     await act(async () => root.render(React.createElement(BeautyPresetPreview,{data})));
     const shadow=host.querySelector('[data-beauty-preview-source]')!.shadowRoot!;
     expect(shadow.querySelector('style')!.textContent).toContain('blob:test-0');
+    expect(shadow.querySelector('style')!.textContent).toContain('backdrop-filter:blur(4px)');
+    expect(shadow.querySelector('style')!.textContent).not.toContain('backdrop-filter: none');
     expect(host.querySelector('[role=alert]')).toBeNull();
     await act(async () => root.unmount()); expect(revoked).toEqual(created);
+});
+
+it('releases thumbnail URLs on exit and discards images that arrive offscreen', async () => {
+    let intersect!: (entries: {isIntersecting: boolean}[]) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback: typeof intersect) { intersect=callback; }
+        observe() {}
+        disconnect() {}
+    });
+    const frames: Array<() => Promise<void>> = [];
+    vi.stubGlobal('requestAnimationFrame', (frame: () => Promise<void>) => frames.push(frame));
+    const host=document.createElement('div');
+    const root=createRoot(host);
+    const data={format:'sullyos-chat-decoration',version:1,name:'头像框',parts:{css:source('thumbnail')}};
+    const visible = (isIntersecting: boolean) => act(async () => intersect([{isIntersecting}]));
+    try {
+        await act(async () => root.render(React.createElement(BeautyPresetPreview,{data,compact:true})));
+        await visible(true);
+        await act(async () => { await frames.shift()!(); });
+        const shadow=host.querySelector('[data-beauty-preview-source]')!.shadowRoot!;
+        expect(shadow.textContent).toContain('blob:test-0');
+        await visible(false);
+        expect(shadow.childNodes).toHaveLength(0);
+        expect(revoked).toEqual(['blob:test-0']);
+
+        let finish!: (blob: Blob) => void;
+        read.mockImplementationOnce(() => new Promise(resolve => { finish=resolve; }));
+        await visible(true);
+        let pending!: Promise<void>;
+        await act(async () => {
+            pending=frames.shift()!();
+            await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+        });
+        await visible(false);
+        await act(async () => { finish(new Blob(['late'])); await pending; });
+        expect(shadow.childNodes).toHaveLength(0);
+        expect(revoked).toEqual(['blob:test-0','blob:test-1']);
+
+        await visible(true);
+        await act(async () => { await frames.shift()!(); });
+        expect(shadow.textContent).toContain('blob:test-2');
+    } finally {
+        await act(async () => root.unmount());
+    }
+    expect(revoked).toEqual(created);
 });
 
 it('releases a preview asset that finishes loading after the preview was closed', async () => {

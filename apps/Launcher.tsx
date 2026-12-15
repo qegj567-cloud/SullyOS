@@ -1,8 +1,9 @@
 import React, { useMemo, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react';
-import { isPaperWallpaper, useOS } from '../context/OSContext';
+import { useOS } from '../context/OSContext';
 import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
-import AppIcon from '../components/os/AppIcon';
+import { AppIconView, iconAppearance, type IconAppearance } from '../components/os/AppIcon';
+import { useReducedBlur } from '../utils/blurPolicy';
 import { AppID, type AppConfig, type OSTheme } from '../types';
 import MobileGameHome from '../components/os/MobileGameHome';
 import TamagotchiHome from '../components/os/TamagotchiHome';
@@ -56,7 +57,7 @@ const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 // 组件条目按 kind 从注册表取组件，组件自己取数据；整理模式下右上角的删除角标做在这一层，各组件不用自己写。
 // 整理模式里点一下组件就打开它的设置（见 finishLayoutPointer），这里那个看不见的「设置」按钮只留给读屏。
 // sully-widget 和部件放在同一个定比外框里，格子的完整区域留给拖动定位。
-const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, customAppIcon, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings }: {
+const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPreview, app, customAppIcon, customIcon, appearance, openApp, widgetKind, widgetName = '', config = EMPTY_WIDGET_CONFIG, removable = false, configurable = false, onRemove, onSettings }: {
     id: string;
     col: number;
     row: number;
@@ -65,6 +66,8 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
     editing: boolean;
     staticPreview: boolean;
     app?: AppConfig;
+    appearance?: IconAppearance;
+    customIcon?: string;
     /** 自定义 App 条目的包图标（可能是空串）；内置 App 不传 */
     customAppIcon?: string;
     openApp: (id: AppID) => void;
@@ -102,7 +105,10 @@ const LauncherGridCell = React.memo(({ id, col, row, w, h, editing, staticPrevie
                         onClick={e => { e.stopPropagation(); onRemove?.(id); }}><span aria-hidden="true">×</span></button>
                 )}
               </div>
-            ) : app && <AppIcon app={app} customAppIcon={customAppIcon} onClick={() => { if (!editing) openApp(app.id); }} size="md" />}
+            ) : app && appearance && (
+              <AppIconView app={app} customAppIcon={customAppIcon} customIcon={customIcon} appearance={appearance}
+                  inactive={editing || staticPreview} onClick={openApp} />
+            )}
         </div>
     );
 });
@@ -177,8 +183,23 @@ const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
 
 // --- Main Launcher ---
 
+// 独立皮肤不用坐标网格，也不需要加载网格的已安装 App、监听器和整理状态。
 const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false }) => {
-  const { openApp, openCustomApp, theme, updateTheme, unreadMessages, addToast } = useOS();
+  const { theme } = useOS();
+  switch (theme.skin) {
+    case 'mobilegame': return <MobileGameHome />;
+    case 'tamagotchi': return <TamagotchiHome />;
+    case 'homely': return <React.Suspense fallback={<div className="h-full w-full bg-[#dce3d5]" role="status">正在回家…</div>}><HomelyHome /></React.Suspense>;
+    case 'companion': return <React.Suspense fallback={<div className="h-full w-full bg-[#100d1c]" />}><CompanionHome /></React.Suspense>;
+    default: return <GridLauncher staticPreview={staticPreview} />;
+  }
+};
+
+const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) => {
+  const { openApp, openCustomApp, theme, customIcons, updateTheme, unreadMessages, addToast } = useOS();
+  const reducedBlur = useReducedBlur();
+  const appearance = useMemo(() => iconAppearance(theme, reducedBlur),
+      [theme.skin, theme.wallpaper, theme.contentColor, theme.preserveCustomIconOutlines, reducedBlur]);
   const orientation = useLauncherOrientation(staticPreview);
 
   const [layoutEditing, setLayoutEditing] = useState(false);
@@ -222,11 +243,11 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   // 用户装的自定义 App，没停用的各占一格，条目 id 是 capp: 加包标识（docs/launcher-layout.md「自定义 App」）。
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
   // iOS 包不带这个功能（docs/ios-package.md），备份带来的 App 留在库里、格子原样留在布局里，只是不画。
-  const { apps: installedCustomApps } = useInstalledCustomApps();
-  const customApps = useMemo(() => staticPreview || !packageHas('customApps') ? [] : installedCustomApps
+  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview && packageHas('customApps'));
+  const customApps = useMemo(() => installedCustomApps
       .filter(app => !app.disabled)
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
-      [installedCustomApps, staticPreview]);
+      [installedCustomApps]);
   const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
   const gridAppIds = useMemo(() => [
       ...INSTALLED_APPS
@@ -340,6 +361,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
           if (!width || width !== pageWidthRef.current) return;
           const scrollLeft = scrollContainerRef.current.scrollLeft;
           const index = Math.round(scrollLeft / width);
+          if (index === activePageIndexRef.current) return;
           setActivePageIndex(index);
           activePageIndexRef.current = index;
           _lastPageIndex = index; // Persist across remounts
@@ -359,7 +381,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       if (layoutEditing && !target.matches('.launcher-widget-slot') && target.closest('[data-launcher-item], [data-launcher-control]')) return;
       isDragging.current = true;
       dragMoved.current = 0;
-      startX.current = e.pageX - scrollContainerRef.current.offsetLeft;
+      startX.current = e.clientX;
       scrollLeftRef.current = scrollContainerRef.current.scrollLeft;
       
       // Disable snap and smooth scroll for direct control
@@ -372,11 +394,9 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       if (isEventFromPortal(e)) return;
       if (!isDragging.current || !scrollContainerRef.current) return;
       e.preventDefault();
-      const x = e.pageX - scrollContainerRef.current.offsetLeft;
-      const walk = (x - startX.current);
+      const walk = e.clientX - startX.current;
       scrollContainerRef.current.scrollLeft = scrollLeftRef.current - walk;
-      
-      dragMoved.current = Math.abs(x - (startX.current + scrollContainerRef.current.offsetLeft)); 
+      dragMoved.current = Math.abs(walk);
   };
 
   const handleMouseUp = () => {
@@ -734,8 +754,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       e.preventDefault();
       if (!pointer.moved && Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 9) pointer.moved = true;
       if (pointer.ghost) {
-          pointer.ghost.style.left = `${e.clientX - (pointer.grabOffsetX || 0)}px`;
-          pointer.ghost.style.top = `${e.clientY - (pointer.grabOffsetY || 0)}px`;
+          // 保持拾取时的布局位置，只平移副本。紧接着的落点测量无需重排它。
+          pointer.ghost.style.transform = `translate3d(${e.clientX - pointer.x}px, ${e.clientY - pointer.y}px, 0) scale(1.055)`;
       }
       if (isGridKind(pointer.kind)) {
           const rootRect = e.currentTarget.getBoundingClientRect();
@@ -824,8 +844,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   };
 
   const contentColor = theme.contentColor || '#ffffff';
-  const acnh = theme.skin === 'animalcrossing'; // 动森彩蛋：Dock 换奶油木质底
-  const paper = theme.skin !== 'animalcrossing' && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper);
+  const { isNook: acnh, isPaperDesktop: paper } = appearance;
   // 已迁移 App 外壳已收回到可见 viewport 底边，dock 仅需自留视觉间距，无需再 + safe-bottom
   // （否则会比 home 条上方多让 34px，dock 看起来悬空）。
   const launcherBottomInset = '1.25rem';
@@ -877,28 +896,6 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       void updateThemeRef.current(setWidgetConfigPatch(current, id, config));
       layoutEditTally.current.configuredWidget = true;
   };
-
-  // 手游主题：整页换成二次元手游首页布局（独立组件自渲染），不走下面的默认/动森启动器。
-  if (theme.skin === 'mobilegame') {
-    return <MobileGameHome />;
-  }
-
-  // 电子宠物主题：桌面即养成机——角色真实小屋做舞台 + 四颗糖果实体键（独立组件自渲染）。
-  if (theme.skin === 'tamagotchi') {
-    return <TamagotchiHome />;
-  }
-
-  if (theme.skin === 'homely') {
-    return <React.Suspense fallback={<div className="h-full w-full bg-[#dce3d5]" role="status">正在回家…</div>}><HomelyHome /></React.Suspense>;
-  }
-
-  if (theme.skin === 'companion') {
-    return (
-      <React.Suspense fallback={<div className="h-full w-full bg-[#100d1c]" />}>
-        <CompanionHome />
-      </React.Suspense>
-    );
-  }
 
   const { portrait: portraitGrid, landscape: landscapeGrid } = LAUNCHER_GRID;
 
@@ -1130,6 +1127,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
                               return (
                                   <LauncherGridCell key={item.id} id={item.id} col={item.col} row={item.row} w={w} h={h}
                                       editing={layoutEditing} staticPreview={staticPreview} app={appById.get(item.id)}
+                                      appearance={appearance} customIcon={customIcons[item.id]}
                                       customAppIcon={customAppIcons.get(item.id)} openApp={stableOpenApp} />
                               );
                           }
@@ -1225,7 +1223,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
            >
                {dockAppsConfig.map(app => (
                    <div key={app.id} data-launcher-item={app.id} data-launcher-kind="dock" className={`relative ${layoutEditing ? 'launcher-edit-item' : ''}`}>
-                        <AppIcon app={app} onClick={() => { if (!layoutEditing) openApp(app.id); }} variant="dock" size="md" />
+                        <AppIconView app={app} customIcon={customIcons[app.id]} appearance={appearance}
+                            inactive={layoutEditing || staticPreview} onClick={stableOpenApp} variant="dock" />
                         {app.id === 'chat' && totalUnread > 0 && (
                             <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-white text-[9px] flex items-center justify-center border-2 border-white/20 shadow-sm font-bold pointer-events-none animate-pop-in">
                                 {totalUnread > 9 ? '9+' : totalUnread}

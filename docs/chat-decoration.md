@@ -12,6 +12,10 @@
 
 白框制作器保持旧 `ChromeCssEditor` 的兼容边界：通用类名、页面变量及旧选择器不作为保存失败的理由，不自动改写作者 CSS；仍检查语法和装扮文件格式。稳定 `.sully-*` 钩子是新作品提示词的推荐约定，气泡、心象等单项制作器继续限制各自范围。错误只显示前三条及总数，避免整屏重复红字。CSS 校验解析时区分注释、字符串、函数参数逗号和动画步骤。
 
+气泡制作器载入允许二改的旧作后，如果只调整尾巴等设置，原有 CSS 的选择器越界只提示兼容，保留原文。比较时忽略文本框自动转换的换行符，切换作品后按新载入的代码判断。语法、有效规则、来源权限和低对比度提示仍生效。新写或改过的 CSS 仍须符合气泡范围，协同工作的生成、校验与安装也沿用原限制。校验渲染使用独立样式表，避免在当前页面短暂应用旧白框。
+
+装扮库的列表缩略图只在靠近可见区域时挂载预览内容，移出后释放样式、节点和图片地址。缩略图停用持续动画、过渡和实时背景模糊，完整预览、导出和实际应用保留作品样式。
+
 气泡制作器的实时提示、保存与协同工作共用 `utils/bubbleCss.ts`。气泡、分组首尾、尾巴和语音条选择器可带 `.sully-chat-root` 或 `.sully-chat-message-content` 前缀，`:is()`、`:where()` 中的每个选项都要属于气泡或语音条。例如 `.sully-chat-root :is(.sully-bubble-user, .sully-bubble-ai):not(:has(.sully-voice-bar-shell))` 只选中不含语音条的气泡。兼容 `.sully-chat-message-content div:has(> div > .sully-bubble-ai)` 及其 `> div`，指向包住指定气泡的两层容器。直接改聊天根、消息行、头像、时间或输入栏需用白框。群聊按成员、制作器按预览栏分别限定样式，保存和导出保留原文。回归见 `utils/bubbleCss.test.ts`。
 
 各处 CSS 代码框（制作器的 `CssCodeEditor`、白框 `ChromeCssEditor`、心象 `PsycheAppearanceEditor`、气泡制作器 CSS 页）均提供「搜索」与「放大」按钮，经 `CssCodeExpandModal` 在 `document.body` 的原生顶层 `<dialog>` 中展开编辑（脱离 `.sully-chat-root`，显式声明浅/深色表面与对比度边界，大屏居中弹窗、窄屏适配 `var(--visual-viewport-height, 100dvh)` 与安全区）。展开窗支持不区分大小写的关键词搜索（含单字符查询数量上限保护）、匹配计数、上一处／下一处跳转、匹配行片段预览与滚动定位，并保留 `Ctrl/Cmd+F` 聚焦搜索框及内嵌图片短占位符折叠与「复制完整 CSS（含图片）」。

@@ -205,6 +205,7 @@ export interface CustomTrackerSheetProps {
     dayRecords: LifeRecord[];
     allTrackerRecords: LifeRecord[];
     onLogValue: (value: string | number | boolean) => Promise<void>;
+    onEditRecord: (rec: LifeRecord) => void;
     onDeleteRecord: (rec: LifeRecord) => Promise<void>;
     onToggleShareWithChar: () => Promise<void>;
     onDeleteTracker: () => Promise<void>;
@@ -220,6 +221,7 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
     dayRecords,
     allTrackerRecords,
     onLogValue,
+    onEditRecord,
     onDeleteRecord,
     onToggleShareWithChar,
     onDeleteTracker,
@@ -227,6 +229,8 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
 }) => {
     const [numInput, setNumInput] = useState('');
     const latestToday = dayRecords[0];
+    const recentIds = new Set(allTrackerRecords.slice(0, 12).map(r => r.id));
+    const visibleRecords = [...dayRecords.filter(r => !recentIds.has(r.id)), ...allTrackerRecords.slice(0, 12)];
 
     const fmtCN = (s: string): string => {
         const p = (s || '').split('-');
@@ -339,7 +343,7 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                 <OrnateFanCard className="space-y-2">
                     <OrnateSectionTitle title={`「${tracker.name}」近期留痕`} />
                     <div className="space-y-1">
-                        {allTrackerRecords.slice(0, 12).map(rec => (
+                        {visibleRecords.map(rec => (
                             <div
                                 key={rec.id}
                                 className="flex items-center justify-between text-xs py-2 border-b border-dashed last:border-0"
@@ -350,6 +354,7 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                                     <span className="font-bold tabular-nums" style={{ color: 'var(--lf-ink)' }}>
                                         {String(rec.payload?.value ?? '已打卡')}{rec.payload?.unit || ''}
                                     </span>
+                                    <button type="button" onClick={() => onEditRecord(rec)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                     <button
                                         type="button"
                                         onClick={() => void onDeleteRecord(rec)}
