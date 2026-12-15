@@ -7,12 +7,13 @@ import {useBlobRefUrl} from '../../utils/blobRef';
 import {travelLetter} from '../../utils/desktopPet/travelLetter';
 import type {Card} from '../../utils/desktopPet/raising';
 import {petImage,personalEntry,type Entry} from '../../utils/desktopPet/state';
+import {LANDMARKS} from '../../utils/desktopPet/islands';
 import {travelAnecdotes} from '../../utils/desktopPet/travelAnecdotes';
 import {TideBlank} from './TideChapter';
 import {JournalHeading, JournalCover, JournalQuill} from './JournalArt';
 import './petJournal.css';
 
-const travelStories=new Set(Object.values(travelAnecdotes));
+const legacyStories=new Set(Object.values(travelAnecdotes));
 const entriesPerPage=5;
 
 function Portrait({char,name}:{char?:CharacterProfile;name:string}) {
@@ -114,17 +115,20 @@ export function PetJournal({entries,owner,cards,readOnly,filter,onFilter,onRemov
                 {notes.map(e=>{
                     const date = new Date(e.timestamp);
                     const companion=!!filter&&e.experience?.companion===filter;
-                    const letter=companion&&cards.find(card=>card.t===e.timestamp&&card.c[0]===e.lines[0]?.charId&&card.c.includes(filter));
-                    const canTell=letter&&!travelLetter({journal:entries},letter,filter).recorded;
+                    const trip=e.trigger==='task'&&(e.experience?.kind==='afterTrip'||LANDMARKS.some(l=>l.name===e.appLabel));
+                    const traveler=companion?filter:e.lines[0]?.charId;
+                    const letter=trip&&cards.find(card=>card.t===e.timestamp&&card.c[0]===e.lines[0]?.charId&&card.c.includes(traveler));
+                    const canTell=letter&&letter.story&&!travelLetter({journal:entries},letter,traveler).recorded;
                     const deletable=!readOnly&&(!filter||personalEntry(e,filter));
                     const author = e.lines.length===1 && people.get(e.lines[0].charId);
                     const origin = e.trigger==='manual'?'手动借看':e.trigger==='auto'?'自动借看':'';
                     return <article key={e.id}>
                         {(companion?e.lines.slice(0,1):e.lines).map((line,i)=>{
                             const char = people.get(line.charId);
-                            if(i>0&&e.trigger==='task'&&e.lines[0].charId===line.charId&&travelStories.has(line.text)){
+                            const reader=companion?owner:char;
+                            if(i>0&&e.trigger==='task'&&e.lines[0].charId===line.charId&&(legacyStories.has(line.text)||(letter&&letter.story===line.text))){
                                 return <div key={i} className="tide-trip-note">
-                                    <span><BookOpenText size={16} weight="duotone" aria-hidden="true"/>旅行见闻</span>
+                                    <span><BookOpenText size={16} weight="duotone" aria-hidden="true"/>{legacyStories.has(line.text)?'旧版地标故事':'旅行见闻'}</span>
                                     <p>{line.text}</p>
                                 </div>;
                             }
@@ -143,12 +147,12 @@ export function PetJournal({entries,owner,cards,readOnly,filter,onFilter,onRemov
                                     </button>}
                                 </div>
                                 <p>{line.text}</p>
-                                {!readOnly&&companion&&owner&&letter&&canTell&&<footer>
-                                    <button type="button" disabled={busy} onClick={()=>onTell(letter,owner)}>
+                                {!readOnly&&i===0&&letter&&canTell&&reader&&<footer>
+                                    <button type="button" disabled={busy} onClick={()=>onTell(letter,reader)}>
                                         <BookOpenText size={15} weight="duotone"/>听 TA 讲见闻
                                     </button>
                                 </footer>}
-                                {!readOnly&&!companion&&e.trigger==='task'&&e.appLabel!=='旅行见闻'&&author&&<footer>
+                                {!readOnly&&!trip&&!companion&&e.trigger==='task'&&e.appLabel!=='旅行见闻'&&author&&<footer>
                                     <button type="button" disabled={busy}
                                         onClick={()=>onTell(e.id,author,e.appLabel+' · '+line.text)}>
                                         <Sparkle size={15} weight="fill"/>听 TA 讲奇遇

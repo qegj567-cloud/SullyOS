@@ -6,6 +6,7 @@ import {resolveRefToDataUrl} from '../../utils/blobRef';
 import {resolveCharTimeZone,tsInTimeZone} from '../../utils/timezone';
 import {petImage} from '../../utils/desktopPet/state';
 import {cardKey,postcardNote,type Card} from '../../utils/desktopPet/raising';
+import {travelIntro} from '../../utils/desktopPet/travelIntro';
 import {LANDMARKS} from '../../utils/desktopPet/islands';
 import {loadPetRuntime,segmentedProject} from '../../utils/desktopPet/runtime';
 import {shareOrDownloadBlob} from '../../utils/shareExport';
@@ -108,7 +109,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
     const [ready,setReady]=useState(false),[flipped,flip]=useState(false),[saving,save]=useState(false),[failed,fail]=useState(false);
     const spot=LANDMARKS[card.s],art=POSTCARDS.find(item=>item.id===spot?.id);
     const layout=preview?'preview':album?'album':'card';
-    const note=art?postcardNote(card,art,lead):'';
+    const note=postcardNote(card),intro=travelIntro[spot?.id]||'';
     const key=cardKey(card);
     useEffect(()=>flip(false),[key]);
     useEffect(()=>{
@@ -157,18 +158,19 @@ export default function PostcardView({card,characters:roster,album,preview,notif
             }
             paper.append(node('path',{d:'M561 21V419',stroke:'#d6c9ba','stroke-dasharray':'4 7'}));
             label(paper,584,41,art.archiveNo,13,art.stampInk);
-            label(paper,584,82,art.title,24);label(paper,584,109,art.coord,15);
-            nested(paper,renderArchiveStampSVG(art,uid),665,117,116,116);
+            label(paper,584,82,art.title,18);label(paper,584,109,art.coord,15);
+            nested(paper,renderArchiveStampSVG(art,uid),780,24,74,74);
+            intro.match(/.{1,20}/gu)?.forEach((line,i)=>label(paper,584,144+i*19,line,13,art.stampInk));
             printNote(paper,note);
             label(paper,584,361,names.join(' & ').slice(0,17),17);
             label(paper,584,384,date.toLocaleDateString('zh-CN'),14);
             label(paper,584,414,'特产 · '+art.souvenir,15,art.stampInk);
-            label(paper,774,41,card.v?'档案特印':'风景版',13,art.stampInk);
+            label(paper,584,216,card.v?'档案特印':'风景版',13,art.stampInk);
             if(live)setReady(true);
         };
         void draw().catch(()=>{if(live)fail(true);});
         return ()=>{live=false;paper.remove();};
-    },[art,note,members,date,card.v,uid,layout,loading]);
+    },[art,note,intro,members,date,card.v,uid,layout,loading]);
     async function exportCard(){
         const paper=host.current?.querySelector('svg');if(!paper||!ready||saving)return;
         save(true);
@@ -190,7 +192,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
     }
     return <article className="pet-postcard" data-card={key}>
         <div ref={host} hidden={flipped}/>{failed&&<p role="status">这张明信片暂时无法绘制</p>}
-        {flipped&&<p className="pet-card-back">{note}<br/>随信附上 · {spot.souvenir}</p>}
+        {flipped&&<p className="pet-card-back">{intro}<br/>{note&&<>{note}<br/></>}随信附上 · {spot.souvenir}</p>}
         <div className="pet-paper-buttons"><button onClick={()=>flip(!flipped)}>{flipped?'看正面':'翻面'}</button>
         <button disabled={!ready||saving} onClick={exportCard}>导出 PNG</button>
 </div>

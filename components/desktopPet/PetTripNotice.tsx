@@ -6,6 +6,7 @@ import {AppID, type CharacterProfile} from '../../types';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {LANDMARKS} from '../../utils/desktopPet/islands';
 import {cardKey,dismissArrival,type Card,type Outing,regions,regionNames} from '../../utils/desktopPet/raising';
+import {petEvent} from '../../utils/desktopPet/actions';
 import {changePets} from '../../utils/desktopPet/store';
 import {TideSheet} from './PetTide';
 import {Crossing} from './PetSailing';
@@ -47,27 +48,29 @@ export function PetTripNotice({traveler,primary,voyage,letter,closeDeparture,rea
     const ids=letter?.c||[traveler,voyage?.mate];
     const {characters:people}=usePetLooks(ids.map(id=>os.characters.find(c=>c.id===id)).filter((c):c is CharacterProfile=>!!c));
     const owner=people.find(c=>c.id===primary)||people[0];
-    const [writing,setWriting]=useState(!!letter?.pendingNote);
+    const [writing,setWriting]=useState(letter?.pendingNote==='character');
     const [notice,setNotice]=useState('');
     const request=useRef<AbortController|null>(null);
     // The parent keys this component by trip. A reload of the claimed card
     // while its note is being written must not cancel the in-flight request.
     useEffect(()=>{
         if(!open)return;
-        if(!letter?.pendingNote){setWriting(false);return;}
+        if(letter?.pendingNote!=='character'){setWriting(false);return;}
         const ctl=new AbortController();
         request.current=ctl;
-        const lead=os.characters.find(c=>c.id===letter.c[0]);
         const timeout=window.setTimeout(()=>{
             if(ctl.signal.aborted)return;
             ctl.abort();
-            setNotice('写信超时，已保留本地寄语');
+            petEvent('来信失败');
+            setNotice('写信超时，可在旅行册补写。');
             setWriting(false);
-        },30000);
+        },90000);
         void import('../../utils/desktopPet/returnNote')
-            .then(m=>m.writeReturnNote(letter,lead,os.apiConfig,os.apiPresets,ctl.signal))
-            .then(result=>{if(!ctl.signal.aborted&&result==='local')setNotice('已使用本地寄语');})
-            .catch(()=>{if(!ctl.signal.aborted)setNotice('没能连上，已保留本地寄语');})
+            .then(async m=>{
+                try{await m.writeReturnNote(letter,os,ctl.signal,'arrival');}
+                catch(error){if(!ctl.signal.aborted)setNotice(m.letterError(error)+'可在旅行册补写。');}
+            })
+            .catch(()=>{if(!ctl.signal.aborted)setNotice('写信功能未能载入，可在旅行册补写。');})
             .finally(()=>{window.clearTimeout(timeout);if(!ctl.signal.aborted)setWriting(false);});
         return ()=>{window.clearTimeout(timeout);ctl.abort();};
     },[open]);
@@ -77,7 +80,7 @@ export function PetTripNotice({traveler,primary,voyage,letter,closeDeparture,rea
             const card=state.cards?.find(c=>cardKey(c)===cardKey(letter));
             if(card)delete card.pendingNote;
         }).catch(()=>os.addToast('未能保存跳过操作，请再试一次','error'));
-        setNotice('已使用本地寄语');
+        setNotice('可在旅行册补写寄语和见闻。');
         setWriting(false);
     }
     function close(view=false){
@@ -109,8 +112,8 @@ export function PetTripNotice({traveler,primary,voyage,letter,closeDeparture,rea
         <div className="sail-notice-copy">
             <h3>{site.name}</h3>
             {writing?<>
-                <p role="status">{names}正在旅行归来…<br/>正在用对话 API 写明信片</p>
-                <button className="sail-ticket" type="button" onClick={skip}>使用本地寄语</button>
+                <p role="status">{names}正在旅行归来…<br/>正在写寄语和旅行见闻</p>
+                <button className="sail-ticket" type="button" onClick={skip}>稍后再写</button>
             </>:<>
             <p>{letter?<>{names}带回了「{site.souvenir}」</>:<>{names}正前往{regionNames[regions.findIndex(r=>r===site.region)]}，预计 {new Date(voyage!.ends).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})} 回来</>}{notice&&<><br/>{notice}</>}</p>
             <button className="sail-ticket" type="button" onClick={()=>close(true)}>

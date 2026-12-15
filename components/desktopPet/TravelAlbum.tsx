@@ -3,6 +3,8 @@ import {CaretDown,CaretRight,EnvelopeSimple,StarFour,Gift,PaperPlaneTilt} from '
 import type {CharacterProfile} from '../../types';
 import {travelSheet} from '../../utils/desktopPet/branchStops';
 import {LANDMARKS} from '../../utils/desktopPet/islands';
+import {travelIntro} from '../../utils/desktopPet/travelIntro';
+import type {LetterPart} from '../../utils/desktopPet/returnNote';
 import {travelLetter} from '../../utils/desktopPet/travelLetter';
 import {postcardNote,cardKey,removePostcard,type Card} from '../../utils/desktopPet/raising';
 import type {PetState} from '../../utils/desktopPet/state';
@@ -32,14 +34,14 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
    if(!target||!card||sending.current)return;
    sending.current=true;
    try{
-     const spot=LANDMARKS[card.s],{POSTCARDS}=await import('./postcardArt');
-     const art=POSTCARDS.find(a=>a.id===spot.id);
-     const first=os.characters.find(c=>c.id===card.c[0]);
+     const spot=LANDMARKS[card.s],note=postcardNote(card);
      const names=card.c.map(id=>os.characters.find(c=>c.id===id)?.name||'旅伴');
      const recipe={...card};
      delete recipe.arrival;
      delete recipe.pendingNote;
-     await savePetCard(target.id,'user',{type:'pet_postcard',title:spot.name,text:names.join('、')+'的桌宠寄来：'+(art?postcardNote(card,art,first):'')+' · 特产：'+spot.souvenir,recipe});
+     delete recipe.story;
+     if(!note)delete recipe.note;
+     await savePetCard(target.id,'user',{type:'pet_postcard',title:spot.name,text:travelIntro[spot.id]+' · '+names.join('、')+'的桌宠'+(note?'寄语「'+note+'」':'寄来的风景明信片')+' · 特产 '+spot.souvenir,recipe});
      petEvent('分享明信片');
      openPetChat(os,target.id);
    }catch{os.addToast('明信片发送失败','error');}finally{sending.current=false;}
@@ -66,6 +68,37 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
  const matching=filter===null?cards:cards.filter(c=>c.s===filter);
  const i=Math.max(0,matching.findIndex(c=>cardKey(c)===selection)),card=matching[i];
  const key=card&&cardKey(card);
+ const writer=React.useRef<AbortController|null>(null);
+ const [writing,setWriting]=useState(false);
+ const [notice,setNotice]=useState('');
+ useEffect(()=>{
+    setNotice('');setWriting(false);
+    return ()=>{writer.current?.abort();writer.current=null;};
+ },[key,view]);
+ async function compose(part:LetterPart){
+    if(readOnly||!card||card.arrival||writer.current)return;
+    const subject=part==='note'?'寄语':part==='story'?'见闻':'寄语和见闻';
+    const rewrite=part==='note'?!!postcardNote(card):part==='story'?!!card.story:false;
+    const action=(rewrite?'重写':'补写')+subject;
+    const lead=os.characters.find(c=>c.id===card.c[0]);
+    if(!lead){os.addToast('找不到这次旅行的领队','info');return;}
+    const ctl=new AbortController();
+    writer.current=ctl;
+    try{
+        const approved=await requestConfirm({title:action+'？',confirmText:action,variant:'info',
+            message:'对话 API 会结合'+lead.name+'的角色设定、可见私聊、记忆、行程和保留的文字，用桌宠的口吻写信。'+
+                (card.c.length>1?'同游伙伴共用这张卡。':'')+
+                (rewrite?'写好后替换原文'+(part==='story'?'及手记中收录的这段见闻':'')+'，已分享的内容不变。':'')});
+        if(!approved||ctl.signal.aborted)return;
+        setWriting(true);setNotice('');
+        const {writeReturnNote,letterError}=await import('../../utils/desktopPet/returnNote');
+        try{
+            const result=await writeReturnNote(card,os,ctl.signal,part);
+            if(!ctl.signal.aborted)setNotice(result==='written'?subject+'已写好。':'明信片已变动，请重新打开。');
+        }catch(error){if(!ctl.signal.aborted)setNotice(letterError(error));}
+    }catch{if(!ctl.signal.aborted)setNotice('未能打开写信功能，请稍后重试。');}
+    finally{if(writer.current===ctl){writer.current=null;setWriting(false);}}
+ }
  React.useLayoutEffect(()=>{
     if(key&&selection!==key)chooseCard(key);
  },[key,selection]);
@@ -115,6 +148,8 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
         {card?<PostcardView key={key} card={card} characters={os.characters} notify={s=>os.addToast(s,'info')}
             album={{readOnly,owner:char,letters:cards,page:i,total:matching.length,turn,direction,filter,select:filterBy,
                 recorded:travelLetter(state,card,char.id).recorded,
+                teller:os.characters.find(c=>c.id===card.c[0])||char,
+                writing,notice,compose,cancel:()=>{writer.current?.abort();writer.current=null;setWriting(false);setNotice('已停止写信。');},
                 onTell:()=>onTell(card),onShare:()=>void share(),onRemove:()=>void remove()}}
         />:<>
         <AlbumHeading owner={char.name} letters={cards} filter={filter} select={filterBy}/>

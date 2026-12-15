@@ -1,7 +1,6 @@
 import {usePetLooks} from '../utils/desktopPet/usePetLooks';
 import {rememberLetter} from '../utils/desktopPet/travelLetter';
 import {PetRaising, TideSnackSvg} from '../components/desktopPet/PetRaising';
-import {travelAnecdotes} from '../utils/desktopPet/travelAnecdotes';
 import {PetCompanionPicker} from '../components/desktopPet/PetCompanionPicker';
 import {PetTripNotice} from '../components/desktopPet/PetTripNotice';
 import {PaperSkiff} from '../components/desktopPet/PetSailing';
@@ -311,8 +310,8 @@ export default function DesktopPetApp() {
                 const entry=s.journal.find(e=>e.id===source);
                 if(!entry||entry.lines.length!==1)return;
                 const destination=LANDMARKS.find(l=>l.name===(entry.experience?.label||entry.appLabel))?.id;
-                const text=(destination&&travelAnecdotes[destination])
-                    ||localReaction(s,c.id,entry.experience?.kind==='afterStudy'||job.includes('结课')?'study':'work');
+                if(destination||entry.experience?.kind==='afterTrip')return;
+                const text=localReaction(s,c.id,entry.experience?.kind==='afterStudy'||job.includes('结课')?'study':'work');
                 if(entry.lines[0].text!==text)entry.lines.push({charId:c.id,charName:c.name,text});
             });
         } catch {

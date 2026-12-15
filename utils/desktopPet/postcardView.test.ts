@@ -4,6 +4,7 @@ import {createRoot} from 'react-dom/client';
 import {expect,it,vi} from 'vitest';
 import type {CharacterProfile} from '../../types';
 import {BUILTIN_SULLY_ID} from '../sullyIdentity';
+import {travelIntro} from './travelIntro';
 import {LANDMARKS} from './islands';
 import PostcardView from '../../components/desktopPet/PostcardView';
 
@@ -27,6 +28,8 @@ it('同游明信片只依赖两位旅伴的展示内容，其他角色和无关�
         await show(a,b);
         const art=host.querySelector('svg');
         expect(art?.textContent).toContain('梨 & 桃');
+        expect(art?.textContent).toContain(travelIntro.localhost_onsen);
+        expect(art?.textContent).not.toContain('本地回环的泉水暖呼呼');
         act(()=>host.querySelector('button')!.click());
         await show({...a,description:'更新了资料'},{...b});
         expect(host.querySelector('svg')).toBe(art);

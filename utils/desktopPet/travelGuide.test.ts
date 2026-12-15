@@ -1,11 +1,15 @@
 import {describe,it,expect} from 'vitest';
 import {emptyPets,parsePets,togglePet,settle} from './state';
 import {LANDMARKS} from './islands';
+import {travelIntro} from './travelIntro';
 import {travelStories} from './travelStories';
 import {collectedPrints,depart,postcardNote,printId,removePostcard} from './raising';
 
 describe('本地群岛图鉴',()=>{
     it('每一站都有独立的风景和特印故事',()=>{
+        expect(Object.keys(travelIntro).sort()).toEqual(LANDMARKS.map(l=>l.id).sort());
+        expect(new Set(Object.values(travelIntro)).size).toBe(LANDMARKS.length);
+        for(const line of Object.values(travelIntro))expect(Array.from(line).length).toBeLessThanOrEqual(60);
         expect(Object.keys(travelStories).sort()).toEqual(LANDMARKS.map(l=>l.id).sort());
         const lines=Object.values(travelStories).flat();
         expect(new Set(lines).size).toBe(LANDMARKS.length*2);
@@ -23,7 +27,10 @@ describe('本地群岛图鉴',()=>{
             settle(s,now);
         }
         const first=travelStories[LANDMARKS[0].id];
-        expect(s.cards!.map(c=>c.note)).toEqual([first[0],first[1],first[1]]);
+        expect(s.cards!.map(c=>c.v)).toEqual([0,1,1]);
+        expect(s.cards!.map(postcardNote)).toEqual(['','','']);
+        expect(postcardNote({...s.cards![0],note:first[0]})).toBe('');
+        expect(postcardNote({...s.cards![0],note:'已生成的寄语'})).toBe('已生成的寄语');
         expect(s.pets.a.prints).toEqual([0,1]);
         expect(s.pets.b.prints).toEqual([0,1]);
         for(const c of [...s.cards!])removePostcard(s,c);
@@ -40,7 +47,7 @@ describe('本地群岛图鉴',()=>{
         s.pets.b.visited=[3];
         const card={s:3,c:['a','b'],v:1,t:123};
         s.cards=[card];
-        expect(postcardNote(card,{note:'旧寄语',note02:'旧寄语二'})).toBe('旧寄语');
+        expect(postcardNote(card)).toBe('');
         const expected=new Set([printId(3,1)]);
         expect(collectedPrints(s,'a')).toEqual(expected);
         removePostcard(s,card);

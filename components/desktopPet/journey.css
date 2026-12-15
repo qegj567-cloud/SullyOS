@@ -123,6 +123,11 @@
 .ta-face[data-back=true]+.ta-caption strong {font-size:15px}
 .ta-verso {background:linear-gradient(145deg,#f8ecdb,#fffaf0 70%,#f8efdf);color:#4e3a4b}
 .ta-verso>div {color:#82604f}
+.ta-imprint {font:400 13px/1.6 var(--tide-serif);color:#76594c;border-bottom:1px dashed #cdb8a5;padding-bottom:9px}
+.ta-imprint strong {display:block;letter-spacing:.06em;font-size:14px;margin-bottom:3px}
+.ta-verso small {color:#82604f;font:400 13px/1.8 var(--tide-serif)}
+.ta-folio .ta-writing-status {color:var(--tide-muted);text-align:center;font-size:13px;margin:8px 0}
+.ta-story-sheet .ta-story p {max-height:42dvh;overflow-y:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
 .ta-verso>div svg {width:86px;color:#ac7f67;transform:rotate(-6deg)}
 .ta-pagination {gap:7px;margin:calc(11px - var(--j-tight)/7) auto 0;align-items:center;max-width:280px}
 .ta-pagination span {font:700 17px/1.5 Georgia,var(--tide-serif);letter-spacing:.05em;color:var(--j-ink)}

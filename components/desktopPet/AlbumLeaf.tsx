@@ -5,7 +5,8 @@ import type {CharacterProfile} from '../../types';
 import {linelessGlyph} from './mapArt';
 import {LANDMARKS,REGIONS} from '../../utils/desktopPet/islands';
 import {cardKey,type Card} from '../../utils/desktopPet/raising';
-import {travelAnecdotes} from '../../utils/desktopPet/travelAnecdotes';
+import {travelIntro} from '../../utils/desktopPet/travelIntro';
+import type {LetterPart} from '../../utils/desktopPet/returnNote';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {TideSheet} from './PetTide';
 import PetFigure from './PetFigure';
@@ -18,6 +19,10 @@ export type AlbumControls={
     page:number;
     total:number;
     recorded:boolean;readOnly?:boolean;
+    teller:CharacterProfile;
+    writing:boolean;notice:string;
+    compose:(part:LetterPart)=>void;
+    cancel:()=>void;
     direction?:'left'|'right';
     turn:(page:number,direction:'left'|'right')=>void;
     onTell:()=>void;
@@ -91,7 +96,7 @@ export function AlbumHeading({owner,letters,filter,select,menu}:Pick<AlbumContro
 
 export default function AlbumLeaf({
     card,owner,letters,page,total,turn,direction,note,names,date,flipped,flip,ready,exporting,download,
-    onTell,onShare,onRemove,children,filter,select,recorded,readOnly,
+    onTell,onShare,onRemove,children,filter,select,recorded,readOnly,teller,writing,notice,compose,cancel,
 }:LeafProps) {
     const [panel,setPanel]=useState<'more'|'story'|null>(null);
     const captionId=React.useId(),noteId=React.useId();
@@ -99,6 +104,8 @@ export default function AlbumLeaf({
     const skipClick=useRef(false);
     const spot=LANDMARKS[card.s];
     const close=()=>setPanel(null);
+    const editable=!readOnly&&!card.arrival;
+    const missing=!note&&!card.story?'both':!note?'note':!card.story?'story':null;
     useLocalBackHandler(()=>{close();return true;},90,!!panel);
     function step(n:number) {
         if(total>1)turn((page+n+total)%total,n<0?'left':'right');
@@ -136,7 +143,8 @@ export default function AlbumLeaf({
                     <div className="ta-landscape" hidden={flipped}>{children}</div>
                     {flipped&&<div className="ta-verso" id={noteId}>
                         <div><time>{date}</time><LetterMark/></div>
-                        <p>{note}</p>
+                        <section className="ta-imprint"><strong>{spot.name}</strong>{travelIntro[spot.id]}</section>
+                        {note?<p>{note}</p>:<small>尚未写寄语</small>}
                         <b>{names}</b>
                     </div>}
                 </div>
@@ -154,13 +162,22 @@ export default function AlbumLeaf({
             <span aria-live="polite">{page+1} <i>/</i> {total}</span>
             <button type="button" aria-label="下一张" onClick={()=>step(1)}><CaretRight weight="bold"/></button>
         </div>}
-        <button type="button" className="ta-narrate" aria-haspopup="dialog"
+        {editable&&writing&&<button type="button" className="ta-narrate" onClick={cancel}>正在写信 · 停止</button>}
+        {editable&&!writing&&missing&&<button type="button" className="ta-narrate" onClick={()=>compose(missing)}>
+            <EnvelopeSimple weight="duotone" size={19}/>{missing==='both'?'补写寄语和见闻':missing==='note'?'补写寄语':'补写见闻'}
+        </button>}
+        {notice&&<p role="status" className="ta-writing-status">{notice}</p>}
+        {card.story&&<button type="button" className="ta-narrate" aria-haspopup="dialog"
             onClick={()=>{setPanel('story');if(!readOnly&&!recorded)onTell()}}>
             {recorded?<><BookOpenText weight="fill" size={19} aria-hidden="true"/>重温见闻</>
                 :<><ChatTeardropDots weight="fill" size={19} aria-hidden="true"/>听 TA 讲见闻</>}
-        </button>
+        </button>}
         {panel==='more'&&<TideSheet label="明信片选项" close={close}>
             <div className="pet-tide-sheet-head"><h2>明信片选项</h2><button onClick={close} aria-label="关闭选项"><X size={20}/></button></div>
+            {editable&&(['note','story'] as const).map(part=><button type="button" className="pet-tide-row" key={part} disabled={writing}
+                onClick={()=>{close();compose(part)}}>
+                {(part==='note'?note:card.story)?'重写':'补写'}{part==='note'?'寄语':'见闻'}<EnvelopeSimple size={20}/>
+            </button>)}
             <button type="button" className="pet-tide-row" disabled={!ready||exporting} onClick={()=>{close();download()}}>
                 导出 PNG<DownloadSimple size={20}/>
             </button>
@@ -170,11 +187,11 @@ export default function AlbumLeaf({
             <button type="button" className="pet-tide-row" onClick={()=>{close();onRemove()}}>整理这张<Trash size={20}/></button></>}
         </TideSheet>}
         {panel==='story'&&<TideSheet className="ta-story-sheet" label="旅行见闻" close={close}>
-            <div className="ta-teller" aria-hidden="true"><PetFigure char={owner} motion="happy" showEffects={false}/></div>
+            <div className="ta-teller" aria-hidden="true"><PetFigure char={teller} motion="happy" showEffects={false}/></div>
             <section className="ta-story">
                 <button type="button" aria-label="关闭见闻" onClick={close}><X size={18}/></button>
-                <h2><b>{owner.name}</b><span>{spot.name}</span></h2>
-                <p>{travelAnecdotes[spot.id]||note}</p>
+                <h2><b>{teller.name}</b><span>{spot.name}</span></h2>
+                <p>{card.story}</p>
                 {recorded&&<small role="status"><BookOpenText weight="duotone" size={16} aria-hidden="true"/>已记入手记</small>}
             </section>
         </TideSheet>}

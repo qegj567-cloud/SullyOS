@@ -173,7 +173,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
     {bag.charm&&!reachable.includes(bag.charm)&&<small role="alert">护符对应的地区暂未开放，请更换护符。</small>}
     <label className="sail-note">
         <input type="checkbox" checked={writeNote} aria-describedby={noteHint} onChange={e=>setWriteNote(e.currentTarget.checked)}/>
-        <span>归来时用对话 API 写明信片<small id={noteHint}>仅发送名字、本站见闻和几句日常台词</small></span>
+        <span>归来时写寄语和见闻<small id={noteHint}>对话 API 会读取领队的角色设定、可见私聊、记忆和行程。取消勾选后只收风景明信片，可稍后补写。</small></span>
     </label>
     <button type="button" className="sail-ticket" disabled={changed||!!bag.charm&&!reachable.includes(bag.charm)} onClick={sail}>
         <PaperPlaneTilt aria-hidden="true" weight="fill"/>带好行囊出发

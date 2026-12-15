@@ -13,7 +13,7 @@ export type Experience = {kind:keyof typeof memories; label:string; companion?:s
 export type ReactionKind = keyof typeof activities;
 export const cardField = (id:string) => 'post_'+id;
 export const corpusFields:Record<string,string> = {...activities,...memories};
-// Pre-written postcards from older saves are local fallbacks, never scan targets.
+// Preserve old postcard fields for round trips. They are never used for new letters.
 const legacyLetters = new Set(LANDMARKS.map(s=>cardField(s.id)));
 export type Corpus = Record<string,string[]>;
 export const lineLimit = (key:string) => key.startsWith('post_') ? 64 : 42;

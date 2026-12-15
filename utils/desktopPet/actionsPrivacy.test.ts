@@ -4,6 +4,16 @@ import {trackEvent} from '../analytics';
 
 vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
 
+it('写信只记录固定动作，不接收地名、见闻或错误原文',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['归来写信','旅行册补写','旅行册重写','来信写好','来信失败'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('归来写信：私人见闻' as never);
+    petEvent('来信失败：服务地址' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('跟唱只发送固定动作，拒绝歌名、主唱和歌词',()=>{
     vi.mocked(trackEvent).mockClear();
     const actions=['跟唱开始','跟唱失败','指定主唱','这首休息'] as const;

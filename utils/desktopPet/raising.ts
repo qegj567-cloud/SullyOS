@@ -1,6 +1,6 @@
 import {AppID,type CharacterProfile} from '../../types';
 import {createLocalId} from '../localId';
-import {cardField,type Experience} from './localReactions';
+import type {Experience} from './localReactions';
 import {travelStories} from './travelStories';
 import {LANDMARKS} from './islands';
 import {record,snacks,type Pet,type PetState} from './state';
@@ -21,12 +21,14 @@ export const regions=['east','west','north','south'] as const;
 export const regionNames=['东岸','西林','北境','南港'] as const;
 export type Region=typeof regions[number];
 export type Bag={food:number;gear?:number;charm?:Region};
-export type Card={s:number;c:string[];t:number;v:number;note?:string;read?:true;arrival?:true;pendingNote?:true};
-export type Outing={kind:'work'|'study'|'travel';name:string;index:number;start:number;ends:number;roll:number;score:number;event?:boolean;choice?:number;fallback:number;lead?:string;mate?:string;rare?:boolean;writeNote?:true};
-export function postcardNote(card:Card,art:{note:string;note02:string},lead?:CharacterProfile) {
-    if(typeof card.note==='string' && card.note.trim())return card.note;
-    // Old recipes have only the original illustration's note variants.
-    return (lead?.chibiStudio?.vectorPet?.project.figure as {body?:string}|undefined)?.body==='02'?art.note02:art.note;
+export type Card={s:number;c:string[];t:number;v:number;note?:string;story?:string;read?:true;arrival?:true;pendingNote?:true|'character'};
+export type Outing={kind:'work'|'study'|'travel';name:string;index:number;start:number;ends:number;roll:number;score:number;event?:boolean;choice?:number;fallback:number;lead?:string;mate?:string;rare?:boolean;writeNote?:true|'character'};
+export function postcardNote(card:Card) {
+    const note=typeof card.note==='string'?card.note.trim():'';
+    // Old cards did not distinguish the stock edition text from a real letter.
+    // Hide only exact matches. Leave the original data intact until a successful rewrite.
+    const stock=travelStories[LANDMARKS[card.s]?.id]?.[card.v];
+    return note===stock ? '' : note;
 }
 export const cardKey=(card:Card)=>JSON.stringify([card.t,card.c[0]]);
 export const cardLimit=120;
@@ -125,7 +127,7 @@ export function depart(s:PetState,char:Member,kind:Outing['kind'],index=0,compan
     if(kind==='work')outing.event=rng()<.65;
     if(kind==='travel'){
         outing.rare=rare;
-        if(writeNote)outing.writeNote=true;
+        if(writeNote)outing.writeNote='character';
         // The blanket can invite a companion only when the player opts in for this trip.
         if(companion==='picnic' && bag.gear===5 && rng()<.8){
             const id=s.active.find(id=>id!==char.id&&s.pets[id]&&!s.pets[id].outing&&!s.pets[id].task);
@@ -160,10 +162,10 @@ export function settleOuting(s:PetState,id:string,now:number){
     }
     if(o.kind==='travel'){
         const ids=o.mate?[id,o.mate]:[id];
-        const variants=s.corpora?.[id]?.[cardField(LANDMARKS[o.index].id)];
+        // The original boolean only authorized a small, context-free request.
         const edition=o.rare?1:0;
-        const note=variants?.[Math.floor(o.roll*variants.length)]||travelStories[LANDMARKS[o.index].id]?.[edition];
-        (s.cards??=[]).push({s:o.index,c:ids,t:o.ends,v:edition,arrival:true,...(o.writeNote?{pendingNote:true as const}:{}),...(note?{note}:{})});
+        const pending=o.writeNote==='character';
+        (s.cards??=[]).push({s:o.index,c:ids,t:o.ends,v:edition,arrival:true,...(pending?{pendingNote:'character' as const}:{})});
         for(const cid of ids){const member=s.pets[cid];if(member){stamp(member,printId(o.index,edition));member.visited=[...new Set([...(member.visited||[]),o.index])];if(member.outing?.lead===id)delete member.outing;}}
         text='从'+label+'寄来'+(o.mate?'双人合影':'明信片')+'，带回了'+LANDMARKS[o.index].souvenir+'。';
     }

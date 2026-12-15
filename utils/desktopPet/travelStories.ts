@@ -1,5 +1,4 @@
-// Travel notes, paired by stable landmark ID. Only new deliveries
-// without a workshop note use these. Earlier cards keep their original copy.
+// Edition stories in the collector's guide, also used to recognize old stock notes.
 export const travelStories:Record<string,readonly [string,string]>={
     localhost_onsen:[
         '报了家里的地址，前台递给我一条毛巾。原来回家也算旅行。',

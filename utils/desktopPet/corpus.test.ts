@@ -3,12 +3,15 @@ import {AppID,type APIConfig,type CharacterProfile,type UserProfile} from '../..
 import {DB} from '../db';
 import * as apiClient from '../safeApi';
 import {emptyPets,feed,parsePets,togglePet,settle} from './state';
+import {writeReturnNote} from './returnNote';
 import {parsePack,scanCorpus} from './scanCorpus';
 import {corpusFields,cardField,localReaction,recentExperiences,memoryField} from './localReactions';
 import {depart,postcardNote} from './raising';
 import {LANDMARKS} from './islands';
 import {mayObserve,parseObservation,observationDelay} from './observation';
 import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
+
+vi.mock('./petSubscription',async original=>({...await original<object>(),notifyPetChange:vi.fn()}));
 
 describe('桌宠语料与借眼',()=>{
     it('经过真实私聊组装后，扫描请求保留本人设定和断点内原声，不重复摘录或带入另一位角色',async()=>{
@@ -31,6 +34,18 @@ describe('桌宠语料与借眼',()=>{
             expect(prompt).toContain('只改写这一项，写四句');
             expect(prompt.match(/差半个音。/g)).toHaveLength(1);
             expect(prompt).not.toMatch(/断点前的私聊|另一位角色的私聊|不应进入语料任务的思考/);
+            const card={s:0,t:100,v:0,c:[char.id,'voice-b']};
+            await DB.saveAsset('desktop_pet_v1',JSON.stringify({...emptyPets(),cards:[card]}));
+            model.mockResolvedValueOnce({choices:[{message:{content:'{"note":"这声音你肯定喜欢。","story":"浴牌敲起来像你琴上的泛音。"}'}}]});
+            const result=await writeReturnNote(card,{characters:[char],userProfile:{name:'夏'} as UserProfile,
+                apiConfig:{baseUrl:'https://fixture.invalid/v1',model:'test'} as APIConfig,apiPresets:[]},new AbortController().signal,'both');
+            expect(result).toBe('written');
+            const letter=JSON.parse(String(model.mock.calls[1][1]?.body)).messages;
+            const context=JSON.stringify(letter);
+            expect(context).toContain('小小桌宠林枝');
+            expect(context).toContain(char.systemPrompt);
+            expect(context.match(/差半个音。/g)).toHaveLength(1);
+            expect(context).not.toMatch(/断点前的私聊|另一位角色的私聊|不应进入语料任务的思考/);
         }finally{model.mockRestore();}
     },15000);
 
@@ -77,8 +92,10 @@ describe('桌宠语料与借眼',()=>{
         expect(localReaction(saved,'a','observe',()=>0)).toBe('去过'+spot.name+'。');
         expect(localReaction(saved,'b','observe',()=>0)).toBe('还想去'+spot.name+'！');
         expect(recentExperiences(saved,'c')).toEqual([]);
+        expect(postcardNote(saved.cards![0])).toBe('');
+        saved.cards![0].note='今天替你看过海。';
         saved.corpora!.a[field]=['下次再来。'];
-        expect(postcardNote(saved.cards![0],{note:'默认一',note02:'默认二'})).toBe('今天替你看过海。');
+        expect(postcardNote(saved.cards![0])).toBe('今天替你看过海。');
     });
     it('旧碎碎念不授权，自动受角色、出勤、范围与回避限制，迁移授权失效',()=>{
         const s=emptyPets();s.enabled=true;s.auto=true;togglePet(s,'a');

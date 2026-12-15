@@ -25,7 +25,7 @@ export function withoutPetObservation<T extends {id:string;data:unknown}>(row:T)
     let changed=Object.hasOwn(state,'observation') || Object.hasOwn(state,'observationRef');
     delete state.observationRef;
     delete state.observation;
-    for(const p of Object.values(state.pets||{}) as {outing?:{writeNote?:boolean}}[]){
+    for(const p of Object.values(state.pets||{}) as {outing?:{writeNote?:boolean|'character'}}[]){
         if(p?.outing?.writeNote){delete p.outing.writeNote;changed=true;}
     }
     if(Array.isArray(state.cards))for(const card of state.cards){

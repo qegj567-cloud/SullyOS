@@ -186,6 +186,9 @@
     color:#3a3550;padding:9px 9px 0;
 }
 .ta-face {width:100%;position:relative}
+/* Use the landscape as a minimum. Longer letters can grow inside the paper. */
+.ta-face[data-back="true"] {display:grid;grid-template-columns:minmax(0,1fr)}
+.ta-face[data-back="true"]::before {content:"";grid-area:1/1;aspect-ratio:9/7;width:100%;align-self:start;pointer-events:none}
 .ta-landscape {position:relative;aspect-ratio:9/7;background:#efe9e2;border-radius:4px}
 .ta-landscape[hidden] {display:none}
 .ta-landscape>div {position:absolute;inset:0;pointer-events:none}
@@ -198,7 +201,7 @@
 .ta-caption i {display:flex;align-items:center;font-style:normal;font-weight:500}
 .ta-verso {
     position:relative;display:flex;flex-direction:column;justify-content:center;gap:10px;
-    width:100%;aspect-ratio:9/7;min-width:0;min-height:min-content;
+    grid-area:1/1;width:100%;min-width:0;
     padding:12px clamp(10px,4cqw,20px);font:500 15px/1.85 var(--tide-serif);
     color:#483e57;
     overflow-wrap:anywhere;
