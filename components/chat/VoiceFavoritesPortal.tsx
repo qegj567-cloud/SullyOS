@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import {
     CaretLeft,
     CaretRight,
+    CaretDown,
     DownloadSimple,
     ChatCircleDots,
     Image,
@@ -20,6 +21,7 @@ import {
     removeContentFavoriteById,
     resolveContentFavorite,
     type ContentFavorite,
+    type ChatContentFavorite,
     type ResolvedContentFavorite,
 } from '../../utils/contentFavorites';
 import {
@@ -39,7 +41,29 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 const PAGE_SIZE = 10;
 type FavoriteTab = 'chat' | 'voice' | 'image';
+type SearchTab = 'all' | 'chat' | 'voice';
 type VoiceSourceFilter = 'all' | VoiceFavoriteSource;
+type Favorite = ContentFavorite | VoiceFavorite;
+
+// 群聊快照的 charId 是发言人，不能把整段群聊当成该角色的私聊。
+const ownerKey = (item: Favorite) => 'groupId' in item && item.groupId ? 'group:' + item.groupId : 'char:' + item.charId;
+
+function favoriteOwners(items: Favorite[]) {
+    const owners = new Map<string, Favorite>();
+    for (const item of items) {
+        const key = ownerKey(item);
+        const previous = owners.get(key);
+        if (!previous || previous.favoritedAt < item.favoritedAt) owners.set(key, item);
+    }
+    const sorted = [...owners].sort(([, a], [, b]) => a.charName.localeCompare(b.charName, 'zh-CN') || b.favoritedAt - a.favoritedAt);
+    let ordinal = 0;
+    return sorted.map(([key, item], i) => {
+        const name = item.charName;
+        ordinal = sorted[i - 1]?.[1].charName === name ? ordinal + 1 : 1;
+        const duplicate = ordinal > 1 || sorted[i + 1]?.[1].charName === name;
+        return { key, label: (key.startsWith('group:') ? '群聊 · ' : '') + name + (duplicate ? '（' + ordinal + '）' : '') };
+    });
+}
 
 interface FavoritesPortalProps {
     inline?: boolean;
@@ -87,6 +111,8 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     const [voiceFilter, setVoiceFilter] = useState<VoiceSourceFilter>('all');
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchTab, setSearchTab] = useState<SearchTab>('all');
+    const [owner, setOwner] = useState('');
     const [searchHydrating, setSearchHydrating] = useState(false);
     const [page, setPage] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -127,9 +153,16 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     }, []);
 
-    const chatItems = useMemo(() => contentItems.filter(item => item.kind === 'chat'), [contentItems]);
-    const imageItems = useMemo(() => contentItems.filter(item => item.kind === 'image'), [contentItems]);
+    const owners = useMemo(() => favoriteOwners([...contentItems, ...voiceItems]), [contentItems, voiceItems]);
+    useEffect(() => {
+        if (owner && !owners.some(option => option.key === owner)) setOwner('');
+    }, [owner, owners]);
+    const scopedContent = useMemo(() => owner ? contentItems.filter(item => ownerKey(item) === owner) : contentItems, [contentItems, owner]);
+    const chatItems = useMemo(() => scopedContent.filter(item => item.kind === 'chat'), [scopedContent]);
+    const imageItems = useMemo(() => scopedContent.filter(item => item.kind === 'image'), [scopedContent]);
     const normalizedSearchQuery = normalizeChatSearchText(searchQuery);
+    const searchActive = !!normalizedSearchQuery;
+    const activeTab = searchActive ? searchTab : tab;
     const searchedChatItems = useMemo(() => {
         if (!normalizedSearchQuery) return chatItems;
         return chatItems.filter(item => {
@@ -145,19 +178,24 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             return searchableText.includes(normalizedSearchQuery);
         });
     }, [chatItems, normalizedSearchQuery, resolvedItems]);
-    const filteredVoices = useMemo(
-        () => voiceFilter === 'all' ? voiceItems : voiceItems.filter(item => item.source === voiceFilter),
-        [voiceFilter, voiceItems],
-    );
-    const activeItems = tab === 'chat' ? searchedChatItems : tab === 'image' ? imageItems : filteredVoices;
+    const searchedVoices = useMemo(() => voiceItems.filter(item => {
+        if (owner && ownerKey(item) !== owner) return false;
+        return !normalizedSearchQuery || [item.charName, item.originalText, item.spokenText, item.translation, voiceFavoriteSourceLabel(item.source)]
+            .some(text => text && normalizeChatSearchText(text).includes(normalizedSearchQuery));
+    }), [voiceItems, owner, normalizedSearchQuery]);
+    const activeItems = useMemo<Favorite[]>(() => {
+        if (activeTab === 'chat') return searchedChatItems;
+        if (activeTab === 'image') return imageItems;
+        if (activeTab === 'voice') return voiceFilter === 'all' ? searchedVoices : searchedVoices.filter(item => item.source === voiceFilter);
+        return [...searchedChatItems, ...searchedVoices].sort((a, b) => b.sourceTimestamp - a.sourceTimestamp || b.favoritedAt - a.favoritedAt);
+    }, [activeTab, searchedChatItems, imageItems, searchedVoices, voiceFilter]);
     const pageCount = Math.max(1, Math.ceil(activeItems.length / PAGE_SIZE));
     const visibleItems = activeItems.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
-    const searchActive = tab === 'chat' && !!normalizedSearchQuery;
 
     useEffect(() => {
         setPage(0);
         setAudioError(null);
-    }, [tab, voiceFilter]);
+    }, [activeTab, voiceFilter, owner]);
 
     useEffect(() => {
         setPage(0);
@@ -168,8 +206,8 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     }, [page, pageCount]);
 
     useEffect(() => {
-        if (tab === 'voice') return;
-        const favorites = visibleItems as ContentFavorite[];
+        const favorites = visibleItems.filter((item): item is ContentFavorite => 'kind' in item);
+        if (!favorites.length) { setResolving(false); return; }
         let cancelled = false;
         setResolving(true);
         Promise.all(favorites.map(resolveContentFavorite)).then(results => {
@@ -183,10 +221,10 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             if (!cancelled) setResolving(false);
         });
         return () => { cancelled = true; };
-    }, [tab, page, visibleItems.map(item => item.id).join('|')]);
+    }, [activeTab, page, visibleItems.map(item => item.id).join('|')]);
 
     useEffect(() => {
-        if (!searchOpen || tab !== 'chat') {
+        if (!searchActive) {
             setSearchHydrating(false);
             return;
         }
@@ -208,7 +246,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             if (!cancelled) setSearchHydrating(false);
         });
         return () => { cancelled = true; };
-    }, [searchOpen, tab, chatItems.map(item => item.id).join('|')]);
+    }, [searchActive, chatItems]);
 
     const stopPlayback = useCallback(() => {
         audioRef.current?.pause();
@@ -274,14 +312,14 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         });
     };
 
-    const tabs: Array<{ value: FavoriteTab; label: string; count: number; icon: React.ReactNode }> = [
-        { value: 'chat', label: '聊天', count: chatItems.length, icon: <ChatCircleDots size={16} weight="fill" /> },
-        { value: 'voice', label: '语音', count: voiceItems.length, icon: <Waveform size={16} weight="bold" /> },
-        { value: 'image', label: '图片', count: imageItems.length, icon: <Image size={16} weight="fill" /> },
+    const tabs: Array<{ value: FavoriteTab | SearchTab; label: string; count: number; icon: React.ReactNode }> = [
+        { value: 'chat', label: '聊天', count: searchedChatItems.length, icon: <ChatCircleDots size={16} weight="fill" /> },
+        { value: 'voice', label: '语音', count: searchedVoices.length, icon: <Waveform size={16} weight="bold" /> },
     ];
+    if (searchActive) tabs.unshift({ value: 'all', label: '全部', count: searchedChatItems.length + searchedVoices.length, icon: <MagnifyingGlass size={16} /> });
+    else tabs.push({ value: 'image', label: '图片', count: imageItems.length, icon: <Image size={16} weight="fill" /> });
 
-    const renderChat = () => (visibleItems as ContentFavorite[]).map(item => {
-        if (item.kind !== 'chat') return null;
+    const renderChat = (item: ChatContentFavorite) => {
         const resolved = resolvedItems[item.id];
         const resolvedMessage = resolved && 'message' in resolved ? resolved.message : null;
         const message = resolvedMessage || item.snapshot || null;
@@ -320,9 +358,9 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     onClick={() => sourceAvailable && onJumpToMessage?.(item.charId, item.messageId, item.groupId)}
                     className="min-w-0 flex-1 text-left disabled:cursor-default"
                 >
-                    <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                        <span className="font-bold text-slate-700">{item.charName}{item.senderName && ` · ${item.senderName}`}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">{messageTypeLabel(message?.type)}</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500">
+                        <span className="max-w-[60%] truncate font-bold text-slate-700">{item.charName}{item.senderName && ` · ${item.senderName}`}</span>
+                        <span className="whitespace-nowrap px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">{messageTypeLabel(message?.type)}</span>
                         <time>{formatTime(item.sourceTimestamp)}</time>
                     </div>
                     {message ? (
@@ -342,7 +380,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                 </button>
             </article>
         );
-    });
+    };
 
     const downloadVoice = async (item: VoiceFavorite) => {
         if (exportInFlight.current) return;
@@ -363,9 +401,11 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         finally { exportInFlight.current = false; setExportingVoice(null); }
     };
 
-    const renderVoice = () => (visibleItems as VoiceFavorite[]).map(item => {
-        const secondary = item.translation || item.spokenText;
-        const showSecondary = !!secondary && secondary.trim() !== item.originalText.trim();
+    const renderVoice = (item: VoiceFavorite) => {
+        const primary = item.originalText || item.spokenText || '';
+        const showTranslation = item.translation && item.translation.trim() !== primary.trim();
+        const showSpoken = item.spokenText && item.spokenText.trim() !== primary.trim()
+            && (!showTranslation || (searchActive && item.spokenText !== item.translation && normalizeChatSearchText(item.spokenText).includes(normalizedSearchQuery)));
         const active = playingId === item.id;
         return (
             <article key={item.id} className="favorite-row flex gap-3 py-4 border-b border-slate-900/10">
@@ -373,13 +413,14 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     {active ? <Pause size={17} weight="fill" /> : <Play size={17} weight="fill" className="ml-0.5" />}
                 </button>
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                        <span className="font-bold text-slate-700">{item.charName}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">{voiceFavoriteSourceLabel(item.source)}</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500">
+                        <span className="max-w-[60%] truncate font-bold text-slate-700">{item.charName}</span>
+                        <span className="whitespace-nowrap px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">{voiceFavoriteSourceLabel(item.source)}</span>
                         <time>{formatTime(item.sourceTimestamp)}</time>
                     </div>
-                    <p className="mt-2 text-[14px] leading-6 text-slate-800 whitespace-pre-wrap break-words">{item.originalText || item.spokenText || '（无文字）'}</p>
-                    {showSecondary && <p className="mt-1 text-[12px] leading-5 text-slate-500 whitespace-pre-wrap break-words"><span className="mr-1.5 text-[10px] font-bold text-amber-700">{item.translation ? '翻译' : '语音'}</span>{secondary}</p>}
+                    <p className="mt-2 text-[14px] leading-6 text-slate-800 whitespace-pre-wrap break-words">{primary || '（无文字）'}</p>
+                    {showTranslation && <p className="mt-1 text-[12px] leading-5 text-slate-500 whitespace-pre-wrap break-words"><span className="mr-1.5 text-[10px] font-bold text-amber-700">翻译</span>{item.translation}</p>}
+                    {showSpoken && <p className="mt-1 text-[12px] leading-5 text-slate-500 whitespace-pre-wrap break-words"><span className="mr-1.5 text-[10px] font-bold text-amber-700">语音</span>{item.spokenText}</p>}
                     <button type="button" disabled={!!exportingVoice} className="mt-1 inline-flex items-center gap-1.5 py-2 text-xs text-slate-600" onClick={() => void downloadVoice(item)}>
                         <DownloadSimple size={15} />{exportingVoice === item.id ? '正在准备音频…' : '下载音频'}
                     </button>
@@ -389,12 +430,12 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                 </button>
             </article>
         );
-    });
+    };
 
     const renderImages = () => (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-3">
-            {(visibleItems as ContentFavorite[]).map(item => {
-                if (item.kind !== 'image') return null;
+            {visibleItems.map(item => {
+                if (!('kind' in item) || item.kind !== 'image') return null;
                 const resolved = resolvedItems[item.id];
                 const imageUrl = resolved && 'imageUrl' in resolved ? resolved.imageUrl : null;
                 const reference = resolved && 'reference' in resolved ? resolved.reference : null;
@@ -426,9 +467,9 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         </div>
     );
 
-    const emptyText = tab === 'chat'
+    const emptyText = activeTab === 'chat'
         ? '长按消息可单条收藏，也可进入多选，将一段对话合并收藏。'
-        : tab === 'voice'
+        : activeTab === 'voice'
             ? '在聊天、通话或见面里长按语音，就能收藏到这里。'
             : '在聊天或相册里收藏图片；这里只保存引用，不复制图片。';
 
@@ -446,40 +487,43 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             `}</style>
             <div className="favorites-shell px-4 sm:px-7">
                 <header className="shrink-0 pt-[max(16px,env(safe-area-inset-top))] pb-3 border-b border-slate-900/10">
-                    <div className="flex items-center justify-between gap-4 h-12">
-                        <button type="button" onClick={onClose} className="w-10 h-10 -ml-1 grid place-items-center rounded-full text-slate-600 active:bg-black/5" aria-label="关闭收藏">
+                    <div className="flex items-center justify-between gap-2 h-12">
+                        <button type="button" onClick={onClose} className="shrink-0 w-10 h-10 grid place-items-center rounded-full text-slate-600 active:bg-black/5" aria-label="关闭收藏">
                             <X size={21} weight="bold" />
                         </button>
-                        <div className="min-w-0 text-center">
-                            <h1 className="text-[17px] font-bold tracking-[.12em]">收藏</h1>
-                            <p className="mt-0.5 text-[10px] text-slate-500">聊天 {chatItems.length} · 语音 {voiceItems.length} · 图片 {imageItems.length}</p>
+                        <div className="min-w-0 flex items-center justify-center gap-2">
+                            <h1 className="shrink-0 text-[17px] font-bold tracking-[.12em]">收藏</h1>
+                            <label className={`relative flex min-w-0 items-center gap-1 h-9 rounded-full px-3 text-xs font-bold ${owner ? 'bg-violet-100 text-violet-800' : 'bg-white/80 text-slate-600'} focus-within:ring-2 focus-within:ring-violet-300`}>
+                                <span className="truncate">{owners.find(option => option.key === owner)?.label || '全部角色'}</span>
+                                <CaretDown className="shrink-0" size={12} weight="bold" />
+                                <select aria-label="按角色筛选收藏" value={owner} onChange={event => {
+                                    setOwner(event.target.value);
+                                    if (event.target.value) trackEvent('按角色筛选收藏');
+                                }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 bg-white text-slate-900 [color-scheme:light]">
+                                    <option value="">全部角色</option>
+                                    {owners.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+                                </select>
+                            </label>
                         </div>
                         <button
                             type="button"
                             onClick={() => {
-                                if (tab === 'chat' && searchOpen) {
+                                if (searchOpen) {
                                     setSearchOpen(false);
                                     setSearchQuery('');
                                 } else {
-                                    setTab('chat');
                                     setSearchOpen(true);
+                                    trackEvent('打开收藏搜索');
                                 }
                             }}
-                            className={`w-10 h-10 -mr-1 grid place-items-center rounded-full transition-colors ${tab === 'chat' && searchOpen ? 'bg-violet-100 text-violet-700' : 'text-slate-600 active:bg-black/5'}`}
-                            aria-label={tab === 'chat' && searchOpen ? '关闭收藏搜索' : '搜索聊天收藏'}
-                            aria-pressed={tab === 'chat' && searchOpen}
+                            className={`shrink-0 w-10 h-10 grid place-items-center rounded-full transition-colors ${searchOpen ? 'bg-violet-100 text-violet-700' : 'text-slate-600 active:bg-black/5'}`}
+                            aria-label={searchOpen ? '关闭收藏搜索' : '搜索收藏'}
+                            aria-pressed={searchOpen}
                         >
                             <MagnifyingGlass size={21} weight="bold" />
                         </button>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 mt-2 rounded-2xl bg-slate-900/5 p-1" role="tablist" aria-label="收藏分类">
-                        {tabs.map(option => (
-                            <button key={option.value} type="button" onClick={() => setTab(option.value)} className={`h-9 rounded-xl flex items-center justify-center gap-1.5 text-[11px] font-bold transition-colors ${tab === option.value ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}>
-                                {option.icon}<span>{option.label}</span><span className="text-[9px] opacity-60">{option.count}</span>
-                            </button>
-                        ))}
-                    </div>
-                    {tab === 'chat' && searchOpen && (
+                    {searchOpen && (
                         <div className="mt-2">
                             <div className="relative">
                                 <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -487,10 +531,13 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                                     autoFocus
                                     type="search"
                                     value={searchQuery}
-                                    onChange={event => setSearchQuery(event.target.value)}
-                                    placeholder="搜索聊天收藏中的关键词"
+                                    onChange={event => {
+                                        if (!searchActive) setSearchTab(tab === 'voice' ? 'voice' : 'all');
+                                        setSearchQuery(event.target.value);
+                                    }}
+                                    placeholder="搜索聊天、语音原文或译文"
                                     className="w-full h-10 rounded-xl border border-slate-900/10 bg-white/80 pl-9 pr-10 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-300 focus:bg-white"
-                                    aria-label="搜索聊天收藏中的关键词"
+                                    aria-label="搜索聊天和语音收藏"
                                 />
                                 {searchQuery && (
                                     <button type="button" onClick={() => setSearchQuery('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 grid place-items-center rounded-full text-slate-400 active:bg-black/5" aria-label="清空收藏搜索">
@@ -498,14 +545,20 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                                     </button>
                                 )}
                             </div>
-                            {normalizedSearchQuery && (
-                                <p className="mt-1.5 px-1 text-[10px] text-slate-500">
-                                    {searchHydrating ? '正在补读旧版收藏…' : <>找到 <b className="text-violet-700">{searchedChatItems.length}</b> 条聊天收藏</>}
-                                </p>
-                            )}
+                            {searchHydrating && <p className="mt-1.5 px-1 text-[10px] text-slate-500">正在补读旧版收藏…</p>}
                         </div>
                     )}
-                    {tab === 'voice' && (
+                    <div className="grid grid-cols-3 gap-1.5 mt-2 rounded-2xl bg-slate-900/5 p-1" role="tablist" aria-label="收藏分类">
+                        {tabs.map(option => (
+                            <button key={option.value} type="button" role="tab" aria-selected={activeTab === option.value} onClick={() => {
+                                if (searchActive && option.value !== 'image') setSearchTab(option.value);
+                                else if (option.value !== 'all') setTab(option.value);
+                            }} className={`h-9 rounded-xl flex items-center justify-center gap-1.5 text-[11px] font-bold transition-colors ${activeTab === option.value ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}>
+                                {option.icon}<span>{option.label}</span><span className="text-[9px] opacity-60">{option.count}</span>
+                            </button>
+                        ))}
+                    </div>
+                    {activeTab === 'voice' && (
                         <div className="flex items-center justify-center gap-1 mt-2" role="tablist" aria-label="按语音来源筛选">
                             {voiceFilters.map(option => (
                                 <button type="button" key={option.value} onClick={() => setVoiceFilter(option.value)} className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${voiceFilter === option.value ? 'bg-slate-800 text-white' : 'text-slate-500 active:bg-black/5'}`}>{option.label}</button>
@@ -523,12 +576,14 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         <div className="h-full min-h-64 grid place-items-center text-center px-8">
                             <div>
                                 {searchActive ? <MagnifyingGlass size={34} className="mx-auto text-slate-300" /> : tab === 'chat' ? <ChatCircleDots size={34} className="mx-auto text-slate-300" /> : tab === 'voice' ? <Waveform size={34} className="mx-auto text-slate-300" /> : <Image size={34} className="mx-auto text-slate-300" />}
-                                <p className="mt-4 text-sm font-bold text-slate-500">{searchActive ? `没有找到“${searchQuery.trim()}”` : `这里还没有${tab === 'chat' ? '聊天收藏' : tab === 'voice' ? '语音' : '图片'}`}</p>
-                                <p className="mt-1.5 text-xs leading-5 text-slate-400">{searchActive ? '试试缩短关键词，或换一个更具体的词。' : emptyText}</p>
+                                <p className="mt-4 break-words text-sm font-bold text-slate-500">{searchActive ? `没有找到“${searchQuery.trim()}”` : `这里还没有${tab === 'chat' ? '聊天收藏' : tab === 'voice' ? '语音' : '图片'}`}</p>
+                                <p className="mt-1.5 text-xs leading-5 text-slate-400">{owner || (activeTab === 'voice' && voiceFilter !== 'all') ? '试试切换角色或放宽筛选条件。' : searchActive ? '试试缩短关键词，或换一个更具体的词。' : emptyText}</p>
                             </div>
                         </div>
-                    ) : tab === 'chat' ? renderChat() : tab === 'voice' ? renderVoice() : renderImages()}
-                    {resolving && tab !== 'voice' && <div className="py-2 text-center text-[10px] text-slate-400">正在核对原始内容…</div>}
+                    ) : activeTab === 'image' ? renderImages() : visibleItems.map(item =>
+                        !('kind' in item) ? renderVoice(item) : item.kind === 'chat' ? renderChat(item) : null
+                    )}
+                    {resolving && activeTab !== 'voice' && <div className="py-2 text-center text-[10px] text-slate-400">正在核对原始内容…</div>}
                 </main>
 
                 {audioError && <div className="shrink-0 py-2 text-center text-[11px] text-rose-600">{audioError}</div>}
