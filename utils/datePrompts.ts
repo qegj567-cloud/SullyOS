@@ -34,6 +34,7 @@ import { voiceLanguagePromptLabel } from './voiceLanguage';
 import { buildDateActionChoicesPrompt } from './dateActionChoices';
 import { resolveCharacterUser } from './userPersona';
 import { DATE_STYLE_PRESETS, type DateStylePreset } from './dateStylePresets';
+import { fitChatImagesToBudget } from './chatImageBudget';
 
 const buildDateVoiceTranslationGuide = (char: CharacterProfile, isPeek = false): string => {
     if (!char.dateVoiceEnabled || !char.dateVoiceLang) return '';
@@ -691,7 +692,8 @@ ${buildDateVoiceTranslationGuide(char, true)}${buildDateActionChoicesPrompt(char
             input.useVisionDescriptions === true,
         );
 
-        const conversation = [...historyMsgs, { role: 'user', content: userText }];
+        // 历史图片按私聊同一预算收口，图多的角色不收会把请求体撑到几十上百 MB（iOS 直接杀网页进程）。
+        const conversation = await fitChatImagesToBudget([...historyMsgs, { role: 'user', content: userText }]);
 
         const dateTimeOn = isDateTimeAwarenessOn(char);
         // 向量召回挂到 char.memoryPalaceInjection，buildCoreContext 会读取

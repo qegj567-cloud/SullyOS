@@ -67,6 +67,20 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 | 私聊提示词里的群聊背景，每个群只读最后 `cap` 条 | `utils/chatPrompts.ts` | 群消息按 id 排列，归档线也是 id 门槛，所以「取尾部再过滤归档线」和「过滤再取尾部」是同一批消息。`cap` 不是正整数时照旧读整群 |
 | 记忆整理的日常路径只读水位线及之后的私聊消息，不够「热区 + 1」条时往前补 | `loadSemanticMessageTail`（`utils/memoryPalace/pipeline.ts`） | 缓冲区只取水位线之后、热区之前的消息，热区起点是倒数第 N 条，两者都落在这段尾部里，结论与读全量相同。`force` 和一键存入的边界按全部原文计算，保持全量读取。水位线为 0 或长期不前进时，尾段就是全量。`pipelineDailyRead.test.ts` 用全量读法现算对照值 |
 
+## 请求里的图片
+
+聊天记录里的图片存的是本机令牌，发请求时在网络出口（`utils/apiBlobRefs.ts`）整张转成 base64。凡是把一段聊天记录带进模型请求的入口，都先过 `fitChatImagesToBudget`（`utils/chatImageBudget.ts`）：图片合计超过 12 MB 时从最早的开始换成文字占位，最后一轮不动。不收的话，图多的角色会把请求体撑到几十上百 MB，iOS 直接杀掉网页进程，用户看到的是闪退回启动画面。
+
+| 入口 | 处理 |
+|---|---|
+| 私聊、即时对话 | `buildChatRequestPayload` 内部收口 |
+| 通话、触碰反应、同行开场、见面正式对话 | 拿到 `buildMessageHistory` 的结果后直接过预算 |
+| 见面开场、日程、主动消息模板、彼方、小屋、统计等 | 历史只留文字，图片换成占位 |
+| 表情包看图起名 | 每批 40 张分开请求（单张预览约 256 KB 以内） |
+| 群聊 | 只附最近 3 张没有文字描述的图；选了「原图」时单张不缩，3 张合计仍可能有一二十 MB，暂未收 |
+
+不在网络出口统一截：`image_url` 字段只能换成另一张图或删掉，换成文字会让服务商报格式错误；删图又得知道哪张是这一轮要发的，出口那层看不出来。新加带聊天记录的入口照上表挑一种做法，`utils/historyImageBudget.wiring.test.ts` 钉着已登记的几处。
+
 ## 桌面组件
 
 取数 Hook 在 `components/launcher/widgetData.ts` 和 `components/launcher/widgetData/` 下，完整规则见 [`launcher-widgets.md`](./launcher-widgets.md) 的「取数规则」。
