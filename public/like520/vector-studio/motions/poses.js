@@ -258,8 +258,19 @@ export const poses=[
     note:'以头顶为挂点做钟摆，手脚自然下垂并稍微滞后，脚偶尔蹬两下；挤眼 + 波浪嘴 + 汗。',
     at:t=>{const s=S(t,1.4);return {root:{rot:7*s,pivot:'crown'},head:-2*s,armL:[-20+5*S(t,1.4,.15),6],armR:[-20-5*S(t,1.4,.15),6],
       legL:[-1,9*S(t,.5)*pos(S(t,2.8)),1,1],legR:[-1,-9*S(t,.5)*pos(S(t,2.8)),1,1],eyes:'squeeze',mouth:'mouth_03',
-      faceProps:sol=>[sweat(sol.lm.crown[0]+92,sol.lm.crown[1]+70,1.3)],
-      props:sol=>[lines(sol.lm.crown[0]-120,sol.lm.crown[1]+150,180,3,22,12,.6*Math.abs(s))]};}},
+      faceProps:({lm},L,previous)=>{
+        const drop=previous?.hasAttribute('data-lift-drop')?previous:sweat(0,0,1.3);
+        if(drop!==previous)drop.setAttribute('data-lift-drop','');
+        drop.setAttribute('transform','translate('+(lm.crown[0]+92)+' '+(lm.crown[1]+70)+')');
+        return [drop];
+      },
+      props:({lm},L,previous)=>{
+        const marks=previous?.hasAttribute('data-lift-lines')?previous:lines(0,0,180,3,22,12);
+        if(marks!==previous)marks.setAttribute('data-lift-lines','');
+        marks.setAttribute('transform','translate('+(lm.crown[0]-120)+' '+(lm.crown[1]+150)+') rotate(180)');
+        marks.setAttribute('opacity',.6*Math.abs(s));
+        return [marks];
+      }};}},
 
   {id:'land',name:'松手落地 · 蹲一下再站起',scene:'desk',anchor:'ground',trigger:'release',
     note:'落下时手往上扬，落地瞬间双腿并拢屈膝下蹲（不罗圈腿）、手张开保持平衡，然后弹回站立。',

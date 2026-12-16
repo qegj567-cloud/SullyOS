@@ -129,7 +129,8 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
   function drawHair(cat,id,key,shape){
     const color=hairColorFor(id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
-    const node=drawPiece(cat,shape,{gradient:project.hairGradient,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color});
+    const node=drawPiece(cat,shape,{gradient:project.hairGradient,gradientStrength:project.hairGradientStrength,
+      hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color});
     node.dataset.hairColor=color;return node;
   }
   const hairKeys=id=>[...catalog[id].map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
