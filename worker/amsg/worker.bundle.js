@@ -18715,7 +18715,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.20 (Pocket Pals)";
+var APP_VERSION = "v3.21 (Pocket Pals & Custom Apps)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts
