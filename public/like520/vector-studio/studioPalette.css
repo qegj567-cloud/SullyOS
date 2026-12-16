@@ -67,6 +67,16 @@
   html #mobileColors .paint-swatches button::before { width:29px; height:29px; border-color:#77799238 }
   html #mobileColors .paint-swatches button[aria-pressed=true] { color:var(--accent-ink) }
   html #mobileColors .paint-recent { color:var(--muted) }
+}
+/* Keep the same inputs visible while the keyboard reduces the iframe height. */
+@media(max-width:760px) and (height < 511px){
+  #mobileColors[data-mixing=true]:not([hidden]):focus-within {
+    display:block; position:absolute; inset:auto 0 0; z-index:5; pointer-events:auto;
+    height:min(220px,100%); padding:8px 12px; overflow:auto; overscroll-behavior:contain;
+    background:var(--surface); --tint:var(--wash,var(--surface-soft));
+  }
+}
+@media(max-width:760px){
   #mobileColors[data-mixing=true] > :not(#studioMixer) { display:none }
   #mobileColors #studioMixer:not([hidden]) {
     display:grid; grid-template-columns:minmax(0,1fr) clamp(126px,36vw,156px);

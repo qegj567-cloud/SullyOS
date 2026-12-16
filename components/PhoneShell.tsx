@@ -667,7 +667,11 @@ const PhoneShell: React.FC = () => {
     }
   }, [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
   // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
-  const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || shouldShowUpdateNotification();
+  const pendingUpdate = !beforeUpdateBlocked && !showUpdateNotification && shouldShowUpdateNotification();
+  const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || pendingUpdate;
+  // 解锁首帧就让公告先显示，避免在遮罩后同时挂载桌面组件、解码图标和读取自定义 App。
+  // 用户关闭或跳转后，即使队列还有下一条，也要允许回到桌面。
+  const deferLauncher = !beforeUpdateBlocked && (showUpdateNotification || (!updateNoticeAsked.current && pendingUpdate));
 
   // 折中预热策略：首屏/开机完全让路；桌面稳定约 600ms 后，能力足够的设备就逐个预热。
   // 每次严格等待当前 chunk 下载 + 解析完成，再空一拍取下一个。用户一按屏幕或进入 App，
@@ -1105,6 +1109,7 @@ const PhoneShell: React.FC = () => {
       case AppID.CustomApp: return <CustomAppRunner />;
       case AppID.AppManager: return <AppManagerApp />;
       case AppID.Launcher:
+        return deferLauncher ? null : <Launcher />;
       default: return <Launcher />;
     }
   };

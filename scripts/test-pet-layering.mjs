@@ -129,6 +129,40 @@ try{
     await click(page.locator('#styles [data-style="fronthair_centerpart2"]'));
     await workspace('color');
     if(mobile){
+      await click(page.locator('#studioPaletteSwitch'));
+      const mixer=page.locator('#studioMixer');
+      const resize=async(width,height)=>{
+        await page.setViewportSize({width,height});
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      };
+      // Android keyboards shrink the studio below the 511px portrait breakpoint.
+      for(const [label,value] of [['色相','120'],['饱和度','100'],['明度','80'],['HEX 色值','#345ABC']]){
+        const field=mixer.getByLabel(label,{exact:true});
+        await click(field);
+        await resize(390,380);
+        assert.ok(await field.evaluate(el=>el===document.activeElement),label+' keeps focus');
+        const box=await field.boundingBox();
+        assert.ok(box && box.y>=0 && box.y+box.height<=380,label+' above keyboard');
+        await page.keyboard.press('Control+a');
+        await page.keyboard.type(value);
+        await page.keyboard.press('Enter');
+        await resize(390,844);
+        assert.equal(await field.inputValue(),value);
+      }
+      const painted=await save();
+      assert.equal(painted.hairColor,'#345abc');
+      await click(mixer.getByLabel('色相',{exact:true}));
+      await resize(390,410);
+      await click(mixer.getByLabel('明度',{exact:true}));
+      assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'明度');
+      await page.keyboard.press('Enter');
+      await resize(390,844);
+      await click(page.locator('#studioPaletteSwitch'));
+      await page.locator('#mobileGradientToggle').waitFor({state:'visible'});
+      await page.locator('#open').setInputFiles({name:'color.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(painted))});
+      await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+      assert.equal((await save()).hairColor,'#345abc');
+      await workspace('color');
       await click(page.locator('#mobileGradientToggle'));
       assert.equal(await page.locator('#gradientScope').inputValue(),'all');
       await click(page.locator('#mobileHairSplit').getByText('分片'));

@@ -92,7 +92,12 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
   target.onchange=readColor;
   function sync(){
     scheduled=false;
-    if(!portrait.matches){colorTab.disabled=false;panel.hidden=true;pair.hidden=true;palette.close();return;}
+    if(!portrait.matches){
+      // A phone keyboard can shrink the iframe into the landscape layout.
+      // Hiding the active input here would dismiss the keyboard immediately.
+      if(matchMedia('(max-width:760px)').matches && panel.querySelector('.mix-fields input:focus'))return;
+      colorTab.disabled=false;panel.hidden=true;pair.hidden=true;palette.close();return;
+    }
     inputs=colorInputs();
     document.getElementById('partCaption').textContent=caption();
     const only=gradientOnly();
@@ -165,6 +170,8 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
     requestAnimationFrame(()=>Array.from(choices()).find(b=>b.getAttribute('aria-pressed')==='true')?.scrollIntoView({block:'nearest'}));
   };
   const observer=new MutationObserver(refresh);
+  // The gradient controls move back into the palette after the media query changes.
+  observer.observe(gradients,{childList:true});
   for(const id of ['figurePanel','figureLibrary','colorTools','styles','hairList','inspector']){
     observer.observe(document.getElementById(id),{childList:true,attributes:true,attributeFilter:['hidden']});
   }
