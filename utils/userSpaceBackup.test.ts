@@ -1232,7 +1232,9 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         }
         await DB.saveAsset('desktop_pet_v1',JSON.stringify({...state,observation:{charId:'pet-a',mode:'interval',minutes:3,apps:['launcher']}}));
         await DB.saveAsset('desktop_pet_api',JSON.stringify({presetId:'fixture',config:{baseUrl:'https://fixture.invalid',apiKey:'fixture',model:'fake/pet'}}));
-        const project={format:'sully-vector-studio',version:17,selected:{},edits:{},hiddenFeatures:{eyes:true,effects:true}};
+        const project={format:'sully-vector-studio',version:17,selected:{fronthair:'fronthair_centerpart2'},
+            hairColor:'#ceb8f0',hairGradient:'darkTop',hairGradientStrength:65,
+            edits:{fronthair_centerpart2:{center:{gradient:'flat'},left:{gradientStrength:0}}},hiddenFeatures:{eyes:true,effects:true}};
         await DB.saveCharacter({id:'pet-a',name:'阿梨',chibiStudio:{vectorPet:{project,updatedAt:10}}} as any);
         const other=await openSpaceDB('u_backup');
         await commitSpaceRows(other,{assets:[{id:'desktop_pet_v1',data:'other-space'}]},false);

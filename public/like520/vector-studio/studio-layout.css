@@ -429,6 +429,15 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   .part-nudge output{text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
   #inspector .part-nudge{order:-4;margin-bottom:4px}
   #inspector #colorTools{display:none}
+  #mobileColors.gradient-only>:not(#paintGradients){display:none!important}
+  #mobileColors #mobileGradientToggle{flex:none;margin-left:auto;min-height:40px;padding:0 10px;font-size:13px;font-weight:600;white-space:nowrap;border:0;border-radius:10px;color:var(--accent-ink);background:var(--wash,var(--surface-soft))}
+  #mobileGradientToggle::after{content:"";display:inline-block;width:6px;height:6px;margin:0 1px 3px 9px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+  #mobileGradientToggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
+  #paintGradients .gradient-tools{margin:0 0 4px}
+  #paintGradients .gradient-tools h2{font-size:14px}
+  #paintGradients #gradientScope{min-height:36px;font-size:13px}
+  #paintGradients #gradientModes{width:100%;flex-wrap:nowrap}
+  #paintGradients #gradientModes button{min-height:40px;min-width:0;padding-inline:4px;font-size:13px}
   body[data-workspace-mode=adjust] #inspector #inspectorTitle{display:none}
   .clothes-workspace #figurePanel .figure-tools h2{display:none}
   .clothes-workspace #figurePanel .figure-tools:not(:has(button)){margin:0;min-height:0}
@@ -559,7 +568,13 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 #hairLightColor::-webkit-color-swatch{border-radius:10px;border:1px solid var(--line)}
 #hairLightHex{width:100%;max-width:100px;min-width:0;padding:5px;border:1px solid var(--trim,var(--line));border-radius:8px;color:inherit;background:var(--paper,var(--surface));font:14px monospace;text-align:center}
 #hairLightTools #hairLightReset{font-size:12px;padding:4px 8px;min-height:32px}
-#hairLightOpacity{width:100%;min-width:0;height:34px;margin:0;accent-color:var(--strong,var(--accent));touch-action:pan-y}
+#hairLightOpacity,#gradientStrength{width:100%;min-width:0;height:34px;margin:0;accent-color:var(--strong,var(--accent));touch-action:pan-y}
+#gradientStrengthRow{display:flex;align-items:center;gap:7px;font-size:13px;margin:5px 0;flex-wrap:wrap}
+#gradientStrengthRow label{margin:0}
+#gradientStrengthRow input{flex:1 1 68px}
+#gradientStrengthRow output{min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
+#gradientStrengthRow button{padding:0 8px;font-size:13px;min-height:34px}
+#gradientStrengthRow:has(input:disabled){opacity:.58}
 #hairLightPercent{text-align:right;font-variant-numeric:tabular-nums}
 #drawingPad{width:min(440px,calc(100% - 20px));padding:14px;max-height:94dvh;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
 #drawingPad[open]{display:grid;gap:10px}

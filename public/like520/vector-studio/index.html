@@ -97,8 +97,16 @@
         <div class="styles" id="styles"></div>
       </section>
       <section id="hairSelection" hidden><div class="layer-tools"><h2>当前发片</h2><button id="multi" aria-pressed="false">多选</button><label><input type="checkbox" id="tints"> 编辑辨色</label></div><div id="hairPieces" class="switch"></div>
-        <div class="layer-tools gradient-tools"><h2 id="gradientTitle">发片渐变</h2><select id="gradientScope" aria-label="渐变范围"><option value="picked">所选发片</option><option value="all">全部发片</option></select></div>
-        <div id="gradientModes" class="switch" role="group" aria-labelledby="gradientTitle"></div>
+        <div id="hairGradientTools">
+          <div class="layer-tools gradient-tools"><h2 id="gradientTitle">发片渐变</h2><select id="gradientScope" aria-label="渐变范围"><option value="picked">所选发片</option><option value="all">全部发片</option></select></div>
+          <div id="gradientModes" class="switch" role="group" aria-labelledby="gradientTitle"></div>
+          <div id="gradientStrengthRow">
+            <label for="gradientStrength">渐变强度</label>
+            <input id="gradientStrength" type="range" min="0" max="100" step="1">
+            <output id="gradientPercent" for="gradientStrength"></output>
+            <button id="gradientDefault" type="button" aria-label="恢复默认渐变强度">默认</button>
+          </div>
+        </div>
         <label><input id="hairShine" type="checkbox"> 发丝高光</label> <select id="hairShineStyle" aria-label="发丝高光款式"><option value="band">柔光带</option></select>
       </section>
       <section id="hairLibrary" hidden><h2>发片库</h2><div id="libraryMode" aria-label="发片操作"><button data-mode="replace" aria-pressed="true">试戴</button><button data-mode="add" aria-pressed="false">添加</button></div><div id="hairList" data-mode="replace" aria-label="可选发片"></div></section>
@@ -128,6 +136,8 @@
       <button id="panelResize" aria-label="调整面板高度" title="上下拖动调整高度，点击展开或收起"><span aria-hidden="true"></span><b id="partCaption"></b><small>拖动调高度</small></button>
       <div id="browsePair" role="group" aria-label="连续试款" hidden><button aria-label="上一款" data-offset="-1"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button><button aria-label="下一款" data-offset="1"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button></div>
       <section id="mobileColors" aria-label="部件配色" hidden>
+        <button id="mobileGradientToggle" type="button" aria-controls="paintGradients" aria-expanded="false" hidden>渐变</button>
+        <div id="paintGradients" hidden></div>
         <div class="paint-target"><select aria-label="配色部位"></select><button id="mobileHairSplit" type="button" aria-pressed="false" hidden>发片分色</button><label>自选色<input type="color" aria-label="调配自选色"></label></div>
         <div class="paint-swatches" role="group" aria-label="色样"></div>
         <div class="paint-recent" hidden><span>刚用过</span><div class="paint-swatches" role="group" aria-label="最近使用的颜色"></div></div>
