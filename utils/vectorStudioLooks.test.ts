@@ -1,0 +1,227 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+class TestDOMPoint {
+  x: number; y: number;
+  constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+  matrixTransform(m: any) { return new TestDOMPoint(m.a * this.x + m.c * this.y + m.e, m.b * this.x + m.d * this.y + m.f); }
+}
+class TestDOMMatrix {
+  a: number; b: number; c: number; d: number; e: number; f: number;
+  constructor(init?: number[]) {
+    if (Array.isArray(init)) [this.a, this.b, this.c, this.d, this.e, this.f] = init;
+    else { this.a = 1; this.b = 0; this.c = 0; this.d = 1; this.e = 0; this.f = 0; }
+  }
+  multiply(o: TestDOMMatrix) {
+    return new TestDOMMatrix([
+      this.a * o.a + this.c * o.b, this.b * o.a + this.d * o.b,
+      this.a * o.c + this.c * o.d, this.b * o.c + this.d * o.d,
+      this.a * o.e + this.c * o.f + this.e, this.b * o.e + this.d * o.f + this.f,
+    ]);
+  }
+  translate(tx = 0, ty = 0) { return this.multiply(new TestDOMMatrix([1, 0, 0, 1, tx, ty])); }
+  scale(sx = 1, sy = sx) { return this.multiply(new TestDOMMatrix([sx, 0, 0, sy, 0, 0])); }
+  rotate(deg = 0) {
+    const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+    return this.multiply(new TestDOMMatrix([c, s, -s, c, 0, 0]));
+  }
+  inverse() {
+    const det = this.a * this.d - this.b * this.c;
+    return new TestDOMMatrix([
+      this.d / det, -this.b / det, -this.c / det, this.a / det,
+      (this.c * this.f - this.d * this.e) / det, (this.b * this.e - this.a * this.f) / det,
+    ]);
+  }
+  transformPoint(p: { x: number; y: number }) { return new TestDOMPoint(p.x, p.y).matrixTransform(this); }
+  static fromMatrix(m: any) { return new TestDOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]); }
+}
+
+beforeAll(() => {
+  (globalThis as any).DOMPoint ??= TestDOMPoint;
+  (globalThis as any).DOMMatrix ??= TestDOMMatrix;
+});
+
+const STUDIO_DIR = path.resolve('public/like520/vector-studio');
+const studioModule = (name: string) => import(path.join(STUDIO_DIR, name).replaceAll('\\', '/'));
+const read = (name: string) => JSON.parse(readFileSync(path.join(STUDIO_DIR, name), 'utf8'));
+const figureShapes = read('figureShapes.json');
+const authoredEntries = read('wardrobeLooks.json');
+
+function seeded(seed: number) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+
+describe('Chibi Vector Studio: curated full looks, category combinations, 灵感搭配 & 02 drape', () => {
+  it('layers the removable sash between the trousers and conductor jacket on either body', async () => {
+    const { figureParts, figureLayer, readFigure } = await studioModule('figure.js');
+    const { expandLook } = await studioModule('wardrobeLooks.js');
+    const looks = authoredEntries.filter((l: any) => [l.clothes.coat].flat().includes('cloth-265'));
+    expect(looks.map((l: any) => l.name)).toEqual(['夜航指挥家']);
+    for (const body of ['01', '02']) {
+      const state = readFigure({ ...expandLook(figureShapes, looks[0]).figure, body });
+      const parts = figureParts(figureShapes, state);
+      const layer = (id: string) => figureLayer(parts.find((p: any) => p.id === id), state, parts);
+      const sash = layer('cloth-265:whole');
+      expect(sash).toBeGreaterThan(layer('cloth-197:left'));
+      expect(sash).toBeGreaterThan(layer('cloth-197:right'));
+      expect(sash).toBeLessThan(layer('cloth-254:whole'));
+      expect(layer('cloth-254:whole')).toBeLessThan(layer('cloth-256:whole'));
+      expect(state.clothes.coat).toEqual(['cloth-254', 'cloth-265']);
+    }
+  });
+
+  it('authors rich full looks and per-category combinations from valid slots and color regions', async () => {
+    const { fitsBody, garmentTemplate, outfitFitsBody, readFigure, wornStyles } = await studioModule('figure.js');
+    const { setShelf, wearCombination } = await studioModule('personalCloset.js');
+    const { expandLook, lookTag, lookTags } = await studioModule('wardrobeLooks.js');
+
+    const fullLooks = authoredEntries.filter((l: any) => !l.source);
+    const categoryCombos = authoredEntries.filter((l: any) => l.source);
+
+    const names = authoredEntries.map((l: any) => l.name);
+    expect(new Set(names).size).toBe(names.length);
+
+    const builtIn = figureShapes.outfits.filter((o: any) => !o.source).map((o: any) => o.name);
+    expect(fullLooks.map((l: any) => l.name).filter((n: string) => builtIn.includes(n))).toEqual([]);
+
+    const tags = new Set(lookTags.map(([key]: string[]) => key));
+    const studioLooks = fullLooks.filter((l: any) => outfitFitsBody(figureShapes, l.clothes, '01'));
+    const originalLooks = fullLooks.filter((l: any) => outfitFitsBody(figureShapes, l.clothes, 'original'));
+    expect(studioLooks.length).toBeGreaterThanOrEqual(34);
+    expect(originalLooks.length).toBeGreaterThanOrEqual(5);
+    expect(categoryCombos.length).toBeGreaterThanOrEqual(24);
+
+    const validShelves = new Set(['coat', 'outer', 'bottom', 'collar', 'headwear']);
+    const sources = categoryCombos.map((c: any) => c.source);
+    expect(new Set(sources).size).toBe(sources.length);
+
+    for (const entry of authoredEntries) {
+      if (!entry.source) {
+        expect(tags.has(entry.tag), entry.name).toBe(true);
+        expect(lookTag(entry)).toBe(entry.tag);
+      } else {
+        expect(entry.source).toMatch(/^set-[\w-]+$/);
+        expect(validShelves.has(entry.shelf), entry.name).toBe(true);
+      }
+      const ids = Object.values(entry.clothes).flatMap(wornStyles) as string[];
+      expect(ids.length, entry.name).toBeGreaterThanOrEqual(entry.source ? 2 : 4);
+      if (outfitFitsBody(figureShapes, entry.clothes, '01') && !outfitFitsBody(figureShapes, entry.clothes, 'original')) {
+        expect(ids, entry.name).not.toContain('cloth-113');
+      }
+      for (const [slot, worn] of Object.entries(entry.clothes)) {
+        for (const id of wornStyles(worn)) expect(garmentTemplate(figureShapes, id)?.slot, `${entry.name} ${id}`).toBe(slot);
+      }
+      expect(['01', 'original'].some(body => ids.every(id => fitsBody(garmentTemplate(figureShapes, id), body))), entry.name).toBe(true);
+      for (const id of Object.keys(entry.colors || {})) expect(ids, `${entry.name} colours ${id}`).toContain(id);
+
+      const expanded = expandLook(figureShapes, entry);
+      expect(expanded.figure.clothes).toEqual(entry.clothes);
+      if (entry.source) expect(setShelf(figureShapes, expanded)).toBe(entry.shelf);
+      for (const [key, edit] of Object.entries(expanded.figure.edits) as [string, any][]) {
+        const [id, partKey] = key.split(':');
+        const part = garmentTemplate(figureShapes, id).parts.find((p: any) => p.key === partKey);
+        expect(part, `${entry.name} ${key}`).toBeTruthy();
+        expect(edit.color ?? '#000000').toMatch(/^#[0-9a-f]{6}$/);
+        const regions = new Set((part.regions || []).map((r: any) => r.key));
+        for (const region of Object.keys(edit.regionColors || {})) expect(regions.has(region), `${entry.name} ${key} ${region}`).toBe(true);
+      }
+    }
+
+    const data = { ...figureShapes, outfits: [...figureShapes.outfits, ...categoryCombos.map((c: any) => expandLook(figureShapes, c))] };
+    const berrySkirt = data.outfits.find((o: any) => o.source === 'set-berry-skirt');
+    const strawberrySkirt = data.outfits.find((o: any) => o.source === 'cloth-62');
+    const worn1 = wearCombination(data, { body: '01', symmetry: true, clothes: {}, edits: {} }, berrySkirt, null, '', false);
+    expect(worn1.figure.edits['cloth-182:whole']?.color).toBe('#6b8cd0');
+    const reloaded = readFigure(worn1.figure);
+    expect(reloaded.combinations).toEqual([{ source: 'set-berry-skirt', members: ['cloth-181', 'cloth-182'] }]);
+    const worn2 = wearCombination(data, reloaded, strawberrySkirt, reloaded.combinations[0], 'cloth-182', false);
+    expect(worn2.figure.edits['cloth-182:whole']).toBeUndefined();
+  });
+
+  it('builds coordinated random looks that always fit the chosen body', async () => {
+    const { garmentTemplate, outfitFitsBody, wornStyles } = await studioModule('figure.js');
+    const { inspiredLook } = await studioModule('wardrobeLooks.js');
+    const loose = new Set(['cloth-161', 'cloth-163', 'cloth-170', 'cloth-172', 'cloth-174', 'cloth-176']);
+    for (const body of ['original', '01', '02']) {
+      for (let seed = 1; seed <= 120; seed++) {
+        const look = inspiredLook(figureShapes, body, seeded(seed * 31 + body.length));
+        const clothes = look.figure.clothes;
+        const ids = Object.values(clothes).flatMap(wornStyles) as string[];
+        expect(outfitFitsBody(figureShapes, clothes, body), `${body} ${seed}`).toBe(true);
+        expect(clothes.coat, `${body} ${seed} needs a top`).toBeTruthy();
+        expect(clothes.shoe, `${body} ${seed} needs shoes`).toBeTruthy();
+        expect(new Set(ids).size).toBe(ids.length);
+        for (const [slot, worn] of Object.entries(clothes)) {
+          for (const id of wornStyles(worn)) expect(garmentTemplate(figureShapes, id).slot).toBe(slot);
+        }
+        if (body !== 'original') {
+          expect(wornStyles(clothes.coat).some((id: string) => !loose.has(id))).toBe(true);
+          if (ids.includes('cloth-163')) expect(ids).toContain('cloth-162');
+          if (ids.includes('cloth-172')) expect(ids).toContain('cloth-171');
+          if (ids.includes('cloth-174')) expect(ids).toContain('cloth-173');
+        }
+        for (const id of ids) {
+          const basic = Number(id.slice('cloth-'.length));
+          if (basic >= 10 && basic <= 28) {
+            expect(Object.keys(look.figure.edits).some(key => key.startsWith(id + ':')), [body, seed, id].join(' ')).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('drapes trousers, long coats and skirts straight from the waist on body 02 without hip bulge or ankle pinch', async () => {
+    const { changeFigure, figureParts, figurePath, figurePoints, figurePose, readFigure } = await studioModule('figure.js');
+    const { sampleRings } = await studioModule('curves.js');
+
+    const outerSpan = (body: string, slot: string, id: string, fracs: number[]) => {
+      const state = { body, symmetry: true, clothes: { [slot]: id }, edits: {} };
+      const part = figureParts(figureShapes, state).find((p: any) => p.id === id + ':whole');
+      const m = figurePose(part, {});
+      const ring = sampleRings(figurePath(part, {}))[0].map(([x, y]: number[]) => {
+        const q = new TestDOMPoint(x, y).matrixTransform(m);
+        return [q.x, q.y];
+      });
+      const ys = ring.map((pt: number[]) => pt[1]);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      return fracs.map(f => {
+        const y = minY + (maxY - minY) * f;
+        const hits: number[] = [];
+        for (let i = 1; i < ring.length; i++) {
+          const [x1, y1] = ring[i - 1], [x2, y2] = ring[i];
+          if ((y1 <= y && y2 > y) || (y2 <= y && y1 > y)) hits.push(x1 + ((x2 - x1) * (y - y1)) / (y2 - y1));
+        }
+        return { y, left: Math.min(...hits), right: Math.max(...hits) };
+      });
+    };
+
+    const pants02 = outerSpan('02', 'bottom', 'cloth-23', [0.05, 0.25, 0.45, 0.65, 0.85, 0.95]);
+    const topP = pants02[0], botP = pants02.at(-1)!;
+    for (const row of pants02) {
+      const t = (row.y - topP.y) / (botP.y - topP.y);
+      const expectedLeft = topP.left + (botP.left - topP.left) * t;
+      expect(Math.abs(row.left - expectedLeft)).toBeLessThan(0.35);
+    }
+
+    const coat02 = outerSpan('02', 'coat', 'cloth-173', [0.4, 0.55, 0.7, 0.85, 0.92]);
+    for (let i = 1; i < coat02.length; i++) {
+      expect(coat02[i].left).toBeLessThan(coat02[i - 1].left);
+      expect(coat02[i].right).toBeGreaterThan(coat02[i - 1].right);
+    }
+
+    const lantern01 = outerSpan('01', 'bottom', 'cloth-94', [0.8]);
+    const lantern02 = outerSpan('02', 'bottom', 'cloth-94', [0.8]);
+    expect(Math.abs(lantern02[0].left - lantern01[0].left)).toBeLessThan(1.2);
+
+    const base = { body: '02', symmetry: true, clothes: { bottom: 'cloth-23' }, edits: {} };
+    const part = figureParts(figureShapes, base).find((p: any) => p.id === 'cloth-23:whole');
+    const pts = figurePoints(part, {}).map((p: number[]) => [...p]);
+    pts[1][0] -= 5;
+    const edited = readFigure(changeFigure(figureShapes, base, part.id, { points: pts, edge: 1 }));
+    const roundTripped = figurePoints(figureParts(figureShapes, edited).find((p: any) => p.id === part.id), edited.edits[part.id]);
+    expect(roundTripped[1][0]).toBeCloseTo(pts[1][0], 2);
+    expect(roundTripped[1][1]).toBeCloseTo(pts[1][1], 2);
+  });
+});

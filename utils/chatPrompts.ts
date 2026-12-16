@@ -1490,7 +1490,11 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                     try {
                         const card = m.metadata?.scoreCard || JSON.parse(m.content);
                         const qixiCard = tryParseQixiEventChatCard(card);
-                        if (card?.type === 'lifesim_reset_card') {
+                        if (card?.type === 'pet_sticker_pack') {
+                            content = timeStr + ' [用户寄来了一份桌宠专属动态表情' + (card.received ? '，已收下' : '') + ']';
+                        } else if (card?.type === 'pet_view_card' || card?.type === 'pet_postcard') {
+                            content=timeStr+' ['+(card.type==='pet_view_card'?'你借桌宠看了':'用户分享了桌宠旅行明信片')+' · '+card.title+'] '+card.text;
+                        } else if (card?.type === 'lifesim_reset_card') {
                             content = `${timeStr} ${formatLifeSimResetCardForContext(card, char?.name)}`;
                         } else if (qixiCard) {
                             content = `${timeStr} ${formatQixiEventCardForContext(qixiCard, 'char')}`;

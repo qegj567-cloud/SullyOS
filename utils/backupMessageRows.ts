@@ -1,13 +1,15 @@
 import { hasLegacyPicture } from './backupBlobs';
 import type { GalleryImage, Message } from '../types';
 import { patchSentSticker } from './emojiBackup';
+import { patchStickerCard } from './desktopPet/stickerCard';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
 
 function patchMessageMedia(current: Message | undefined, saved: Message): Message | undefined {
     if (!current || (!saved.charId && !saved.groupId) || !saved.role || !Number.isFinite(saved.timestamp)
         || current.id !== saved.id || current.charId !== saved.charId || current.groupId !== saved.groupId
         || current.type !== saved.type || current.role !== saved.role || current.timestamp !== saved.timestamp) return;
-    let patched = saved.type === 'emoji' ? patchSentSticker(current, saved) : undefined;
+    let patched = saved.type === 'emoji' ? patchSentSticker(current, saved)
+        : saved.type === 'score_card' ? patchStickerCard(current, saved) : undefined;
     if (saved.type === 'image' && !current.content && saved.content) patched = { ...current, content: saved.content };
     const ref = saved.metadata?.cameraSnapshotRef;
     if (typeof ref === 'string' && ref && !current.metadata?.cameraSnapshotRef) {

@@ -12,6 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement, act } from 'react';
+import { Blob as CloneableBlob } from 'node:buffer';
 import { createRoot, type Root } from 'react-dom/client';
 import { Blob as NodeBlob } from 'node:buffer';
 import { useBlobRefUrl, putImageBlob, dataUrlToBlob } from './blobRef';
@@ -59,6 +60,8 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+    // fake-indexeddb uses Node structuredClone, which drops jsdom Blob methods.
+    vi.stubGlobal('Blob', CloneableBlob);
     createObjectURL.mockClear();
     revokeObjectURL.mockClear();
     container = document.createElement('div');
@@ -69,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.unstubAllGlobals();
 });
 
 describe('useBlobRefUrl 契约（委托 SDK useBlobUrl 后的语义）', () => {

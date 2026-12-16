@@ -21,7 +21,7 @@ export async function emojiExtension(blob: Blob): Promise<string> {
 export const packManifest = 'sully-stickers.json';
 
 /** Only locally sourced stickers contribute image files. Links travel as manifest entries. */
-export async function prepareEmojiExport(emojis: Emoji[], title = '表情包', groups?: EmojiCategory[]) {
+export async function prepareEmojiExport(emojis: Emoji[], title = '表情包', groups?: EmojiCategory[], signal = new AbortController().signal) {
     if (!emojis.length) throw new Error('没有可下载的表情');
     const zip = createBackupArchive();
     const manifest: (({path:string} | {url:string}) & {name:string; group:string})[] = [];
@@ -29,7 +29,9 @@ export async function prepareEmojiExport(emojis: Emoji[], title = '表情包', g
     const groupNames = new Map(groups?.map(g => [g.id,g.name]));
     const used = new Set<string>();
     let single: { blob: Blob; fileName: string } | undefined;
+    let render: ReturnType<typeof import('./desktopPet/exportOriginal').createOriginalRenderer> | undefined;
     for (const emoji of emojis) {
+        signal.throwIfAborted();
         const label = { name: emoji.name, group: groupNames.get(emoji.categoryId || 'default') || '默认' };
         const link = stickerLink(emoji);
         if (link) {
@@ -37,7 +39,16 @@ export async function prepareEmojiExport(emojis: Emoji[], title = '表情包', g
             manifest.push({ ...label, url: link });
             continue;
         }
-        const blob = isBlobRef(emoji.url) ? await getBlobForRef(emoji.url)
+        let blob: Blob | null | undefined;
+        if (emoji.chibiSource) {
+            // Old backups or a missing authoring asset still have a usable chat copy.
+            try {
+                render ??= (await import('./desktopPet/exportOriginal')).createOriginalRenderer(signal);
+                blob = await render(emoji.chibiSource);
+            } catch { signal.throwIfAborted(); }
+        }
+        signal.throwIfAborted();
+        blob ??= isBlobRef(emoji.url) ? await getBlobForRef(emoji.url)
             : emoji.url ? await fetchBlobForShare(emoji.url) : null;
         if (!blob?.size) throw new Error(`表情「${emoji.name}」的原文件已丢失`);
         const ext = await emojiExtension(blob);

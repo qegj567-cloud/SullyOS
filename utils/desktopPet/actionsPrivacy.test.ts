@@ -1,0 +1,110 @@
+import {expect,it,vi} from 'vitest';
+import {petEvent,recordPetPerformance,recordStudioAction} from './actions';
+import {trackEvent} from '../analytics';
+
+vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
+
+it('写信只记录固定动作，不接收地名、见闻或错误原文',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['归来写信','旅行册补写','旅行册重写','来信写好','来信失败'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('归来写信：私人见闻' as never);
+    petEvent('来信失败：服务地址' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('跟唱只发送固定动作，拒绝歌名、主唱和歌词',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['跟唱开始','跟唱失败','指定主唱','这首休息'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('指定主唱：角色姓名' as never);
+    petEvent('跟唱开始：私有歌词与曲名' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('造型室按固定来源记录导入结果，丢弃文件名、角色和未知消息',()=>{
+    vi.mocked(trackEvent).mockClear();
+    recordStudioAction('success','svg');
+    recordStudioAction('read','bitmap');
+    recordStudioAction('apply','draw');
+    recordStudioAction('cancelled','svg');
+    recordStudioAction('hide','角色名');
+    recordStudioAction('show');
+    recordStudioAction('help-open');
+    recordStudioAction('help-close');
+    recordStudioAction('delete-art','私人文件.svg');
+    recordStudioAction('delete-art:私人文件.svg');
+    recordStudioAction('success','私人文件.svg');
+    recordStudioAction('用户内容','svg');
+    recordStudioAction({action:'hide'});
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['导入桌宠自制素材',{来源:'SVG',结果:'成功'}],
+        ['导入桌宠自制素材',{来源:'位图',结果:'失败',原因:'素材读取'}],
+        ['导入桌宠自制素材',{来源:'手绘',结果:'失败',原因:'穿戴'}],
+        ['导入桌宠自制素材',{来源:'SVG',结果:'已取消',原因:'操作已变更'}],
+        ['切换桌宠隐藏五官',{动作:'开'}],['切换桌宠隐藏五官',{动作:'关'}],
+        ['桌宠隐藏五官说明',{动作:'展开'}],['桌宠隐藏五官说明',{动作:'收起'}],
+        ['删除桌宠自制素材'],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('形象切换只接受固定的结果，不发送名字或错误原文',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['切回手办','切回动态造型','形象切换写入失败'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('切回手办：私人角色' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('导出格式只记录 GIF 和 APNG，忽略文件名和其他动作的格式',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('导出表情','gif');petEvent('表情失败','apng');
+    petEvent('导出表情','私人文件.gif' as never);petEvent('寄出表情','gif');
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'导出表情',格式:'GIF'}],['随行桌宠互动',{动作:'表情失败',格式:'APNG'}],
+        ['随行桌宠互动',{动作:'导出表情'}],['随行桌宠互动',{动作:'寄出表情'}],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('透明立绘只记固定结果，不传名称或错误详情',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('导出透明立绘');petEvent('立绘导出失败');petEvent('导出透明立绘：私人文件名.png' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'导出透明立绘'}],['随行桌宠互动',{动作:'立绘导出失败'}],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('桌宠演出统计仅上报固定类别，过滤无效人数',()=>{
+    for(const count of [1,2,3,0,4,NaN])recordPetPerformance(count);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'动作点播'}],
+        ['随行桌宠互动',{动作:'同台演出'}],
+        ['随行桌宠互动',{动作:'同台演出'}],
+    ]);
+});
+
+it('看页、分享和表情命令只接受固定类别',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('截图看页');petEvent('寄出表情');petEvent('装入表情');petEvent('任意页面正文' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([['随行桌宠互动',{动作:'截图看页'}],['随行桌宠互动',{动作:'寄出表情'}],['随行桌宠互动',{动作:'装入表情'}]]);
+});
+
+it('语料工坊只发送固定动作，不夹带角色或改写内容',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const names=['语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败'] as const;
+    names.forEach(action=>petEvent(action));
+    petEvent('语料改写：阿梨喜欢猫' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(names.map(动作=>['随行桌宠互动',{动作}]));
+});
+
+it('图鉴只记录固定动作，不附带搜索词或站名',()=>{
+    vi.mocked(trackEvent).mockClear();
+    petEvent('打开旅行图鉴');petEvent('查看图鉴藏品');petEvent('查看图鉴藏品：127.0.0.1' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([['随行桌宠互动',{动作:'打开旅行图鉴'}],['随行桌宠互动',{动作:'查看图鉴藏品'}]]);
+});

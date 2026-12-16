@@ -71,7 +71,7 @@ export const STORE_SECRETS: Readonly<Record<string, { rows?: readonly string[]; 
     worlds: { fields: API_KEY },
     life_sim: { fields: API_KEY },
     vr_settings: { rows: ['api'], fields: API_KEY },
-    assets: { rows: ['friend_feed_api'], fields: API_KEY },
+    assets: { rows: ['friend_feed_api', 'desktop_pet_api'], fields: API_KEY },
     collab_settings: { fields: API_KEY },
 };
 

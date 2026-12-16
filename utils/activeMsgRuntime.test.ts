@@ -2031,6 +2031,34 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(messages.filter(row => row.role === 'assistant')).toHaveLength(1);
   }, 20000);
 
+  it('专属表情卡等到同轮私聊的最后一段落库才签收', async () => {
+    const { deliverStickerPack, prepareStickerDelivery, stageStickerDelivery } = await import('./desktopPet/stickerDelivery');
+    const { stickerCard } = await import('./desktopPet/stickerCard');
+    const charId = 'char-instant-gift', uuid = 'uuid-gift';
+    const owner = { id: charId, name: '即时角色' };
+    await DB.saveCharacter(owner as any);
+    const blob = new Blob([Uint8Array.from(Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGM8kRfFgA0wYRUdtBIAPOUBoN377ToAAAAASUVORK5CYII=', 'base64'))], { type: 'image/png' });
+    await deliverStickerPack(owner, [{ pose: 'reaction-heart', label: '画爱心', blob }], { project: new Blob(['{}']), sully: false });
+    const { packIds } = (await prepareStickerDelivery(charId))!;
+    setInstantChatPending(charId, uuid);
+    await stageStickerDelivery(charId, packIds, uuid);
+    const card = async () => stickerCard((await DB.getMessagesByCharId(charId, true))[0])!;
+    const receive = async (index: number) => {
+      await ActiveMsgStore.saveInboxMessage({
+        messageId: 'msg-instant-gift-' + index, charId, charName: owner.name, body: index === 1 ? '好可爱' : '我收下了',
+        messageType: 'instant', taskUuid: uuid, receivedAt: Date.now(), sentAt: Date.now(),
+        metadata: { charId, messageIndex: index, totalMessages: 2 },
+      } as any);
+      await flushInboxToChat('SW通知');
+    };
+    await receive(1);
+    expect((await card()).received).toBe(false);
+    await receive(2);
+    expect((await card()).received).toBe(true);
+    expect((await DB.getEmojis()).filter(e => e.categoryId === 'chibi_stickers_' + charId)).toHaveLength(1);
+  }, 20000);
+
   it('欠着的那一轮回复到了 → 待收记录销账（灯灭）', async () => {
     const charId = 'char-instant-clear';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);

@@ -1,0 +1,211 @@
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {Sparkle, X} from '@phosphor-icons/react';
+import type {CharacterProfile} from '../../types';
+import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
+import {loadPetRuntime, type QuickLookSummary} from '../../utils/desktopPet/runtime';
+import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
+
+const STYLE_ORDER = ['甜美', '学院', '日常', '帅气', '幻想', '节日'];
+const BODY_OPTIONS = [['01', '01 修长'], ['02', '02 小巧'], ['original', '原始素体']] as const;
+const EMPTY_LOOKS: QuickLookSummary[] = [];
+
+export const PetOutfitDrawer: React.FC<{
+    open: boolean;
+    char: CharacterProfile | undefined;
+    onClose: () => void;
+    onApplied: (lookName: string, hasThumbnail: boolean) => void;
+    onError: (msg: string) => void;
+}> = ({open, char, onClose, onApplied, onError}) => {
+    const [catalog, setCatalog] = useState<{studio: QuickLookSummary[]; original: QuickLookSummary[]}>();
+    const [style, setStyle] = useState<string>('全部');
+    const [keepFace, setKeepFace] = useState(true);
+    const [chosenBody, setChosenBody] = useState<QuickLookSummary['body']>();
+    const [applying, setApplying] = useState('');
+    const grid = useRef<HTMLDivElement>(null);
+
+    const base = char?.chibiStudio?.vectorPet?.project ?? null;
+    const existingBody = (base?.figure as {body?: string} | undefined)?.body;
+    const body = chosenBody ?? (existingBody === 'original' || existingBody === '02' ? existingBody : '01');
+    const looks = (body === 'original' ? catalog?.original : catalog?.studio) ?? EMPTY_LOOKS;
+
+    useEffect(() => {
+        setChosenBody(undefined);
+        if (!open) {
+            setCatalog(undefined);
+            return;
+        }
+        setStyle('全部');
+        setKeepFace(true);
+        let live = true;
+        void loadPetRuntime()
+            // Both catalogs share one pending wardrobe load. 01 and 02 share clothes.
+            .then(rt => Promise.all([rt.listQuickVectorLooks(true), rt.listQuickVectorLooks(true, 'original')]))
+            .then(([studio, original]) => {
+                if (live) setCatalog({studio, original});
+            })
+            .catch(() => {
+                if (live) onError('穿搭目录载入失败，请稍后重试');
+            });
+        return () => {
+            live = false;
+        };
+    }, [open, char?.id]);
+
+    useLocalBackHandler(
+        () => {
+            if (!applying) onClose();
+            return true;
+        },
+        76,
+        open,
+    );
+
+    const filters = useMemo(() => {
+        const styles = new Set(looks.map(item => item.style));
+        const latest = looks.some(item => item.collection === 'atelier') ? ['新款'] : [];
+        return ['全部', ...latest, ...Array.from(new Set([...STYLE_ORDER, ...styles])).filter(label => styles.has(label))];
+    }, [looks]);
+    const visibleLooks = useMemo(
+        () => (style === '全部' ? looks : looks.filter(item => style === '新款' ? item.collection === 'atelier' : item.style === style)),
+        [looks, style],
+    );
+
+    // Reuse the loaded wardrobe while the drawer is open. Build one visible
+    // thumbnail per frame and drop queued cards as soon as they scroll away.
+    const options = useMemo(() => ({body, seed: char?.id, resetFace: !keepFace || !base}), [body, char?.id, keepFace, base]);
+    useEffect(() => {
+        const root = grid.current;
+        if (!open || !root || !visibleLooks.length || !char) return;
+        root.scrollTop = 0;
+        let stopped = false;
+        let running = false;
+        const pending = new Set<HTMLImageElement>();
+        const next = async () => {
+            if (running || stopped) return;
+            const image = pending.values().next().value;
+            if (!image) return;
+            pending.delete(image);
+            running = true;
+            try {
+                const item = visibleLooks[Number(image.dataset.index)];
+                const src = await item.preview?.(base, options);
+                if (!stopped && src) image.src = src;
+            } catch {
+                // A missing custom asset must not prevent selecting an outfit.
+            } finally {
+                if (!stopped) requestAnimationFrame(() => { running = false; void next(); });
+            }
+        };
+        const observer = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                const image = entry.target as HTMLImageElement;
+                if (entry.isIntersecting && !image.hasAttribute('src')) pending.add(image);
+                else pending.delete(image);
+            }
+            void next();
+        }, {root, rootMargin: '70px 0px'});
+        root.querySelectorAll('img').forEach(image => {
+            image.removeAttribute('src');
+            observer.observe(image);
+        });
+        return () => { stopped = true; observer.disconnect(); pending.clear(); };
+    }, [open, visibleLooks, base, options]);
+
+    if (!open || !char) return null;
+
+    const wear = async (lookName?: string) => {
+        if (applying) return;
+        const label = lookName || '随机灵感穿搭';
+        setApplying(label);
+        try {
+            const rt = await loadPetRuntime();
+            const nextProject = await rt.seedQuickVectorProject(lookName, base, options);
+            const slot = await saveVectorPet(char.id, nextProject);
+            onApplied(label, !!slot.img);
+            onClose();
+        } catch (error) {
+            onError(lookSaveMessage(error));
+        } finally {
+            setApplying('');
+        }
+    };
+
+    return (
+        <div
+            className="pet-sheet-backdrop"
+            role="presentation"
+            onClick={e => {
+                if (e.target === e.currentTarget && !applying) onClose();
+            }}
+        >
+            <div role="dialog" aria-modal="true" aria-label={`为${char.name}挑选穿搭`} className="pet-sheet pet-fitting-room">
+                <header className="pet-sheet-head">
+                    <div>
+                        <h2>{char.name}的试衣间</h2>
+                    </div>
+                    <button type="button" className="pet-icon-btn" disabled={!!applying} onClick={onClose} aria-label="关闭试衣橱窗">
+                        <X size={18} weight="bold"/>
+                    </button>
+                </header>
+
+                <div className="pet-outfit-controls">
+                    <div className="pet-pills">
+                        {BODY_OPTIONS.map(([b, label]) => (
+                            <button type="button" key={b} aria-pressed={body === b} disabled={!!applying} style={{paddingInline: 'min(11px, 2.5vw)'}} onClick={() => {
+                                if ((b === 'original') !== (body === 'original')) setStyle('全部');
+                                setChosenBody(b);
+                            }}>
+                                {label}
+                            </button>
+                        ))}
+                        <button type="button" className="pet-shuffle" disabled={!!applying} onClick={() => void wear(undefined)}>
+                            <Sparkle size={14} weight="fill"/> {applying === '随机灵感穿搭' ? '搭配中…' : '随机抽一套'}
+                        </button>
+                    </div>
+                    {base && (
+                        <label className="pet-setting compact">
+                            <span>保留当前发型与五官</span>
+                            <input
+                                type="checkbox"
+                                className="pet-switch"
+                                checked={keepFace}
+                                onChange={e => setKeepFace(e.target.checked)}
+                            />
+                        </label>
+                    )}
+                </div>
+
+                <div className="pet-chip-rail" role="tablist" aria-label="穿搭风格筛选">
+                    {filters.map(tag => (
+                        <button
+                            type="button"
+                            key={tag}
+                            role="tab"
+                            aria-selected={style === tag}
+                            aria-pressed={style === tag}
+                            onClick={() => setStyle(tag)}
+                        >
+                            {tag}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="pet-outfit-grid" ref={grid}>
+                    {visibleLooks.map((item, index) => (
+                        <button
+                            type="button"
+                            key={item.name}
+                            className="pet-outfit-card"
+                            aria-label={'换上' + item.name}
+                            disabled={!!applying}
+                            onClick={() => void wear(item.name)}
+                        >
+                            <img alt="" data-index={index} draggable={false}/>
+                            <strong>{applying === item.name ? '换装中…' : item.name}</strong>
+                        </button>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+};

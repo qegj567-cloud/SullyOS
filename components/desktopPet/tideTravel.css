@@ -1,0 +1,322 @@
+/* Shared route controls stay outside the artwork so the paper map and prints can keep their own colours. */
+.pet-home[data-section="travel"] .tg-switch {
+    flex:none; align-self:center; width:min(100%,360px); padding:0;
+    background:none; border:0; border-radius:0; gap:0;
+}
+.pet-home[data-section="travel"] .tg-switch button {
+    min-height:44px; gap:5px; padding:0; position:relative; color:var(--tide-muted);
+    font-weight:500; font-size:15px; letter-spacing:.07em;
+}
+.pet-home[data-section="travel"] .tg-switch button[aria-current] { color:var(--tide-accent); background:none; font-weight:700 }
+.pet-home[data-section="travel"] .tg-switch button[aria-current]::after {
+    position:absolute; content:""; bottom:-1px; width:76px; height:8px;
+    background:currentColor; clip-path:polygon(0 50%,44% 39%,50% 0,56% 39%,100% 50%,56% 61%,50% 100%,44% 61%);
+}
+.pet-home[data-section="travel"] :is(.pet-travel-book,.tg) {
+    flex:none; min-width:0; color:var(--tide-ink); background:none; border:0; box-shadow:none;
+}
+.pet-home[data-section="travel"] .pet-travel-book { display:grid; grid-template-columns:minmax(0,1fr); gap:23px; margin-top:-8px }
+.pet-home[data-section="travel"] .ta-atlas {
+    --sea-sky:#bed1f4;
+    --sea-horizon:#fff4ee;
+    --sea-light:#a0d2ec;
+    --sea-mid:#75b8de;
+    --sea-deep:#afc9ed;
+    --sea-shadow:#748bc2;
+    --sea-cloud:#f9fcff;
+    --sea-leaf:#859ed3;
+    --sea-foliage:#a7c9e6;
+    --sea-bloom:#fffefa;
+    --sea-plate:#fffdf4f2;
+    --sea-text:#374674;
+    min-width:0;
+}
+.pet-home[data-section="travel"][data-tide="night"] .ta-atlas {
+    --sea-sky:#38457f;
+    --sea-horizon:#a596ce;
+    --sea-light:#697cbb;
+    --sea-mid:#3c5594;
+    --sea-deep:#303c73;
+    --sea-shadow:#34355c;
+    --sea-cloud:#bebbe9;
+    --sea-leaf:#434e89;
+    --sea-foliage:#6b77b6;
+    --sea-bloom:#e4dbff;
+    --sea-plate:#24274ef2;
+    --sea-text:#fff9ed;
+}
+.ta-chart {position:relative; margin:-2px -18px 0}
+.ta-window {overflow:hidden; scrollbar-width:none}
+.ta-window[data-zoom="true"] {overflow:auto; overscroll-behavior:contain; max-height:min(50dvh,420px)}
+.ta-window[data-zoom="true"] .ta-scene {width:185%}
+.ta-scene {position:relative; width:100%}
+.ta-paint {width:100%; display:block}
+.ta-crescent,[data-tide="night"] .ta-sun {display:none}
+[data-tide="night"] .ta-crescent {display:block}
+.ta-scene button[data-region] {
+    position:absolute;
+    transform:translate(-50%,-50%);
+    width:28%;height:18%;min-height:50px;
+    display:flex;align-items:center;justify-content:center;
+    flex-direction:column;
+    gap:3px;
+    padding:0;
+}
+/* The landmark itself is tappable, not only the name beneath it. */
+.ta-scene button[data-region]::before {
+    content:"";position:absolute;bottom:100%;left:4%;width:92%;height:91%;
+}
+.ta-scene button[data-region="north"]::before,
+.ta-scene button[data-region="east"]::before,
+.ta-scene button[data-region="south"]::before {height:120%;left:13%;width:74%}
+.ta-scene button[data-region="west"]::before {left:0;width:84%}
+.ta-scene [data-region] span {
+    background:var(--sea-plate);
+    color:var(--sea-text);
+    font:700 15px/26px var(--tide-serif);letter-spacing:.13em;
+    padding:0 15px 0 17px;
+    clip-path:polygon(0 50%,7% 26%,10% 0,90% 0,93% 26%,100% 50%,93% 74%,90% 100%,10% 100%,7% 74%);
+}
+.ta-scene [data-region][data-current="true"] span {background:var(--tide-accent);color:var(--tide-on-accent)}
+.ta-scene button[data-region]:active span {transform:scale(.95)}
+.ta-scene [data-region] i {display:flex;gap:4px}
+.ta-atlas .ta-mark {display:inline-block;flex:none;height:6px;width:6px;background:#8596b8;transform:rotate(45deg)}
+.ta-atlas .ta-mark[data-seen="true"] {background:#efb644}
+.ta-scene [data-region] .ta-mark[data-seen="true"] {background:#ffe286;box-shadow:0 1px 2px #604d7e75}
+[data-tide="night"] .ta-atlas .ta-mark {background:#62719b}
+[data-tide="night"] .ta-atlas .ta-mark[data-seen="true"] {background:#ffdf83}
+.ta-stamps {
+    position:absolute;top:0;left:18px;right:56px;pointer-events:none;
+    display:flex;align-items:center;justify-content:space-between;
+    font-size:12px;font-variant-numeric:tabular-nums;color:var(--tide-ink);
+    letter-spacing:.03em;
+}
+.ta-key {display:flex;align-items:center;gap:5px}
+.ta-key i+i {margin-left:6px}
+.ta-region h3 small {font:400 12px/1.5 system-ui;letter-spacing:0;color:var(--tide-muted)}
+.ta-chart .ta-loupe {
+    position:absolute;right:7px;top:-8px;width:44px;height:44px;
+    color:var(--tide-ink);display:grid;place-items:center;font-size:18px;
+}
+.ta-chart:has([data-zoom=true]) .ta-loupe {top:6px;border-radius:50%;background:var(--sea-plate)}
+.ta-region {scroll-margin-top:6px;padding-top:8px}
+.ta-region:focus h3 {color:var(--tide-accent)}
+.ta-region h3 {
+    display:flex;align-items:center;gap:10px;margin:0;letter-spacing:.12em;
+    font:700 18px/1.4 var(--tide-serif);color:var(--tide-ink);
+}
+.ta-region h3>svg {color:var(--tide-tint);font-size:14px}
+.ta-region h3 button {display:grid;place-items:center;margin-left:auto;width:44px;height:44px;font-size:16px;color:var(--tide-muted)}
+.ta-region button.ta-station {
+    display:flex;align-items:center;gap:12px;width:100%;padding:9px 4px 9px 0;
+    min-height:49px;text-align:left;font-size:14px;
+}
+.ta-region .ta-station+.ta-station {border-top:1px solid var(--tide-line)}
+.ta-station span {flex:1;overflow-wrap:anywhere}
+.ta-station svg {flex:none;font-size:15px;color:var(--tide-accent)}
+.ta-station svg:first-child {width:26px;height:26px}
+.ta-station svg:last-child {color:var(--tide-muted)}
+.pet-home .ta-scene button[data-region]:active:not(:disabled) {transform:translate(-50%,-50%)}
+.pet-home[data-section="travel"] .ta-lines {
+    display:grid; grid-template-columns:repeat(3,1fr); align-items:center;
+    margin:-4px 0 0; padding-bottom:5px; border-bottom:1px solid var(--tide-line);
+}
+.pet-home[data-section="travel"] .ta-lines button {
+    display:flex; align-items:center; justify-content:center; gap:6px;
+    font-size:13px; color:var(--tide-muted); min-height:44px; padding:0;
+}
+.pet-home[data-section="travel"] .ta-lines button::after { content:""; width:10px; height:1px }
+.pet-home[data-section="travel"] .ta-lines svg { font-size:10px; opacity:0 }
+.pet-home[data-section="travel"][data-tide] .pet-scroll .ta-atlas .ta-lines button[aria-pressed=true] {
+    color:var(--tide-accent) !important; background:none !important; font-weight:700;
+}
+.pet-home[data-section="travel"] .ta-lines button[aria-pressed=true] svg { opacity:1 }
+/* The front fits the entire 9:7 illustration. The note lives on the reverse. */
+.ta-letters {min-width:0;width:min(100%,546px);margin:0 auto}
+.ta-letters .ta-folio {position:relative;isolation:isolate;color:var(--tide-ink);margin:0;display:block}
+.ta-filter {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;margin:0 0 9px}
+.ta-filter h3,.ta-filter .ta-scope {
+    display:flex;align-items:center;justify-content:center;min-width:0;margin:0;
+    font:700 17px/1.5 var(--tide-serif);letter-spacing:.07em;
+}
+.ta-filter h3 span,.ta-filter .ta-scope span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ta-filter h3::before,.ta-filter h3::after {
+    content:"";width:7px;height:10px;flex:none;margin:0 9px;background:var(--tide-tint);
+    clip-path:polygon(50% 0,63% 36%,100% 50%,63% 64%,50% 100%,37% 64%,0 50%,37% 36%);
+}
+.ta-filter .ta-scope {gap:6px;font-size:15px}
+.ta-filter button,.ta-lookup {min-height:44px;display:grid;place-items:center;position:relative;color:var(--tide-accent)}
+.pet-home[data-tide] .pet-tide-sheet.ta-destinations {overflow:hidden;max-height:none}
+.ta-destinations>div {
+    display:flex;flex-direction:column;box-sizing:border-box;
+    max-height:min(78dvh,calc(100dvh - var(--tide-top) - 12px));padding-block-end:var(--tide-bottom);
+}
+.ta-destinations .pet-tide-sheet-head {flex:none;min-height:50px}
+.ta-destinations .pet-tide-sheet-head h2 {margin:0}
+.ta-destination-list {
+    overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;
+    padding-block:2px 12px;
+}
+.ta-destination-list h3 {
+    display:flex;align-items:center;gap:9px;
+    margin:16px 8px 5px;font:700 14px/1.6 var(--tide-serif);letter-spacing:.06em;color:var(--j-accent);
+}
+.ta-destination-list h3::before {
+    content:"";width:9px;height:13px;background:var(--j-metal);
+    clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%);
+}
+.ta-destination-list h3::after {content:"";height:1px;flex:1;background:var(--tide-line)}
+.ta-destinations button[value] {
+    flex:none;display:flex;align-items:center;gap:10px;width:100%;min-height:46px;
+    border:0;border-radius:12px;padding:5px 10px;background:none;color:var(--tide-ink);
+    font:500 15px/1.4 var(--tide-serif);text-align:left;
+}
+.ta-destinations button[value]>span {flex:1;min-width:0;overflow-wrap:anywhere}
+.ta-destinations small {color:var(--tide-muted);font:400 12px/1.4 sans-serif}
+.ta-destinations button[value] svg {flex:none;width:27px;height:27px;color:var(--j-accent)}
+.ta-destinations button[value] svg:last-child {width:17px;height:17px}
+.ta-destinations button[value][aria-current="true"],.ta-destinations button[value]:active {
+    background:var(--tide-soft);color:var(--j-accent);font-weight:700;
+}
+.ta-destinations button[value]:focus-visible {outline-offset:-2px}
+.ta-stack {position:relative;isolation:isolate}
+.ta-stack::before,.ta-stack::after {position:absolute;z-index:-1;content:""}
+.ta-page {
+    cursor:pointer;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
+    color:#3a3550;padding:9px 9px 0;
+}
+.ta-face {width:100%;position:relative}
+/* Use the landscape as a minimum. Longer letters can grow inside the paper. */
+.ta-face[data-back="true"] {display:grid;grid-template-columns:minmax(0,1fr)}
+.ta-face[data-back="true"]::before {content:"";grid-area:1/1;aspect-ratio:9/7;width:100%;align-self:start;pointer-events:none}
+.ta-landscape {position:relative;aspect-ratio:9/7;background:#efe9e2;border-radius:4px}
+.ta-landscape[hidden] {display:none}
+.ta-landscape>div {position:absolute;inset:0;pointer-events:none}
+.ta-landscape>div>svg {display:block;width:100%;height:100%;overflow:hidden}
+.ta-landscape>p {position:relative;padding:16px}
+.ta-caption {align-items:center;gap:6px}
+.ta-caption span {min-width:0}
+.ta-caption strong {display:block;overflow-wrap:anywhere}
+.ta-caption small {display:block}
+.ta-caption i {display:flex;align-items:center;font-style:normal;font-weight:500}
+.ta-verso {
+    position:relative;display:flex;flex-direction:column;justify-content:center;gap:10px;
+    grid-area:1/1;width:100%;min-width:0;
+    padding:12px clamp(10px,4cqw,20px);font:500 15px/1.85 var(--tide-serif);
+    color:#483e57;
+    overflow-wrap:anywhere;
+}
+.ta-verso>div {display:flex;justify-content:space-between;align-items:center;color:#856e5e;font:500 13px/1.4 system-ui}
+.ta-verso p {margin:0;background:repeating-linear-gradient(transparent 0 calc(1.85em - 1px),#ded6cb calc(1.85em - 1px) 1.85em);white-space:pre-line}
+.ta-verso b {text-align:right;letter-spacing:.07em}
+.ta-pagination {display:flex;justify-content:center}
+.ta-pagination button {display:grid;place-items:center;height:44px;font-size:18px;color:var(--tide-accent)}
+.ta-pagination span {min-width:65px;text-align:center;font-variant-numeric:tabular-nums}
+.ta-pagination i {font-style:normal}
+.ta-folio button.ta-narrate {display:flex;align-items:center;justify-content:center}
+.ta-folio .ta-stack+button.ta-narrate {margin-top:22px}
+.ta-folio button.ta-narrate:active {transform:scale(.98)}
+.pet-home[data-tide] .ta-story-sheet {
+    --story-edge:max(16px,var(--tide-bottom));
+    inset:auto 0 var(--story-edge);
+    width:min(410px,calc(100% - 32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
+    max-height:calc(100% - var(--tide-top) - var(--story-edge) - 8px);
+    background:transparent;border-radius:0 0 23px 23px;
+}
+.ta-story-sheet::backdrop {
+    background:#12153065;
+    -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+}
+.ta-story-sheet>div {padding:0}
+.ta-teller {
+    position:relative;width:clamp(82px,16dvh,132px);aspect-ratio:1;margin:0 auto -7px;
+    z-index:1;pointer-events:none;
+}
+.ta-teller .pet-figure {position:absolute;display:block;inset:0;width:100%;height:100%}
+.ta-story {
+    position:relative;background:var(--tide-surface);border-radius:23px;
+    color:var(--tide-ink);overflow-wrap:anywhere;padding:20px clamp(19px,6cqw,28px) 25px;
+}
+.ta-story button {
+    position:absolute;top:6px;right:6px;display:grid;place-items:center;
+    width:44px;height:44px;color:var(--tide-muted);
+}
+.ta-story h2 {margin:0 28px 10px 0;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.ta-story b {font:700 18px/1.4 var(--tide-serif);color:var(--tide-accent);letter-spacing:.05em}
+.ta-story h2 span {font-size:13px;font-weight:400;color:var(--tide-muted)}
+.ta-story p {font-size:16px;line-height:1.9;margin:0;text-align:justify}
+.ta-story small {display:flex;gap:6px;align-items:center;justify-content:flex-end;color:var(--tide-muted);font-size:12px;margin-top:14px}
+@media (max-height:480px) {
+    .ta-teller {display:none}
+    .ta-story {padding-block:15px}
+    .ta-story p {font-size:15px;line-height:1.7}
+}
+.ta-folio .pet-tide-row b {font-weight:500;overflow-wrap:anywhere;text-align:left}
+.ta-folio .pet-tide-row svg {flex:none}
+@container (max-height:700px) {
+    .ta-stack {margin-bottom:5px}
+    .ta-caption {min-height:50px;padding:4px}
+}
+@media (prefers-reduced-motion:no-preference) {
+    .ta-face[data-back="true"] .ta-verso,.ta-face[data-back="false"] .ta-landscape {animation:ta-reveal .24s ease-out}
+    .ta-page[data-turn="left"] {animation:ta-previous .28s ease-out}
+    .ta-page[data-turn="right"] {animation:ta-next .28s ease-out}
+}
+@keyframes ta-reveal {from {opacity:.4;transform:perspective(620px) rotateY(-16deg)}}
+@keyframes ta-previous {from {opacity:.4;transform:translateX(-6%) rotate(-3deg)}}
+@keyframes ta-next {from {opacity:.4;transform:translateX(6%) rotate(3deg)}}
+
+.pet-home[data-section="travel"] .ta-empty { padding:18px 0 26px; text-align:center; color:var(--tide-muted); font-size:13px }
+.pet-home[data-section="travel"] .ta-empty p { margin:6px 0 0; line-height:1.7 }
+.pet-home[data-section="travel"] .ta-empty button {
+    display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 18px; margin-top:12px;
+    font-size:14px; font-weight:650; background:var(--tide-soft); color:var(--tide-accent); border-radius:24px;
+}
+.pet-home[data-section="travel"] .ta-empty div { display:flex; align-items:center; justify-content:center; gap:12px; color:var(--tide-tint); font-size:12px }
+.pet-home[data-section="travel"] .ta-empty svg:nth-child(2) { font-size:42px; transform:rotate(-9deg); color:var(--tide-accent) }
+.pet-home[data-section="travel"] .pet-souvenirs { margin-top:12px; gap:8px }
+.pet-home[data-section="travel"] .pet-souvenirs span { color:var(--tide-muted); background:var(--tide-soft); font-size:13px; border-radius:9px; padding:7px 10px }
+/* The collector's folio keeps its cover, then opens to a continuous sheet of paired prints. */
+.pet-home[data-section="travel"] .tg-cover h2 {font-family:var(--tide-serif);color:inherit}
+.pet-home[data-section="travel"] .tg-lines {padding:0}
+.pet-home[data-section="travel"] .tg .tg-lines button {color:var(--tide-muted);padding:0 2px}
+.pet-home[data-section="travel"] .tg-search label:first-child, .pet-home[data-section="travel"] .tg-hint, .pet-home[data-section="travel"] .tg-none button, .pet-home[data-section="travel"] .tg dialog header button {
+    background:var(--tide-soft); color:var(--tide-ink);
+}
+.pet-home[data-section="travel"] .tg-search input[type=search] { color:var(--tide-ink); height:42px; width:100%; font-size:16px }
+.pet-home[data-section="travel"] .tg-search input::placeholder { color:var(--tide-muted); font-size:13px }
+.pet-home[data-section="travel"] .tg-search input[type=checkbox] { accent-color:var(--tide-accent); margin:0; width:17px;height:17px }
+.pet-home[data-section="travel"] .tg-stop small, .pet-home[data-section="travel"] .tg-stop p, .pet-home[data-section="travel"] .tg dialog small { color:var(--tide-muted) }
+.pet-home[data-section="travel"] .tg-stop { padding:16px 0; scroll-margin-top:116px }
+.pet-home[data-section="travel"] .tg-stop+.tg-stop { border-top:1px solid var(--tide-line) }
+.pet-home[data-section="travel"] .tg-stop h3 { font-family:var(--tide-serif); font-size:16px; letter-spacing:.02em }
+.pet-home[data-section="travel"] .tg-stop b { color:var(--tide-accent) }
+.pet-home[data-section="travel"] .tg-pair button { padding:0; background:transparent; box-shadow:none; border:none; color:var(--tide-ink) }
+.pet-home[data-section="travel"] .tg-pair button[data-version="1"] { color:var(--tide-accent) }
+/* Square prints use the last 2/9 for the edition label, below the intact art. */
+.pet-home[data-section="travel"] .tg-stop[data-blank=false] .tg-pair button {
+    display:grid;width:100%;aspect-ratio:1;
+}
+.pet-home[data-section="travel"] .tg-stop[data-blank=false] .tg-pair button>span:last-child {min-height:0}
+.pet-home[data-section="travel"] .tg img {object-fit:contain;aspect-ratio:9/7;border-radius:4px}
+.pet-home[data-section="travel"] .tg-pair img, .pet-home[data-section="travel"] .tg-empty { border-radius:10px 10px 0 0; outline:0; background:var(--tide-soft); color:var(--tide-muted) }
+.pet-home[data-section="travel"] .tg-stop[data-blank=true] .tg-pair button { min-height:44px; padding:0; border-radius:11px; background:var(--tide-soft) }
+.pet-home[data-section="travel"] .tg-stop[data-blank=true] .tg-empty { background:none }
+.pet-home[data-section="travel"] .tg dialog {
+    box-sizing:border-box; color:var(--tide-ink); background:var(--tide-paper); padding:18px;
+    max-height:calc(100dvh - var(--tide-top) - var(--tide-bottom) - 24px);
+}
+.pet-home[data-section="travel"] .tg dialog::backdrop { background:#0e112a99 }
+.pet-home[data-section="travel"] .tg dialog p { font-size:15px; margin:10px 0 }
+.pet-home[data-section="travel"] .tg dialog .tg-lines button { gap:4px }
+.pet-home[data-section="travel"] .tg dialog header button { width:44px; min-height:44px }
+.pet-home[data-section="travel"] :is(.tg,.tg-switch,.pet-travel-book) :is(button,input,select):focus-visible { outline:2px solid var(--tide-accent); outline-offset:2px }
+@container (max-width:355px) {
+    .pet-home[data-section="travel"] .tg-search { gap:6px }
+    .pet-home[data-section="travel"] .tg-search label:first-child { padding:0 6px;gap:5px }
+    .pet-home[data-section="travel"] .tg-switch button { font-size:14px; gap:3px }
+}
+@media (max-height:520px) {
+    .pet-home[data-section="travel"] .tg-tools { position:static }
+    .pet-home[data-section="travel"] .tg-stop { scroll-margin-top:6px }
+}
