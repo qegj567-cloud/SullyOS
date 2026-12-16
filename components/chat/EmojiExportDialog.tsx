@@ -14,9 +14,10 @@ export default function EmojiExportDialog({ emojis, title = '表情包', groups,
     const [sharing, setSharing] = useState(false);
     useEffect(() => {
         let cancelled = false;
+        const controller = new AbortController();
         setFile(null); setError('');
-        prepareEmojiExport(emojis, title, groups).then(result => { if (!cancelled) setFile(result); }, e => { if (!cancelled) { setError(e instanceof Error ? e.message : '读取原文件失败'); trackEvent('表情导出未完成',{原因:'读取失败'}); } });
-        return () => { cancelled = true; };
+        prepareEmojiExport(emojis, title, groups, controller.signal).then(result => { if (!cancelled) setFile(result); }, e => { if (!cancelled) { setError(e instanceof Error ? e.message : '读取原文件失败'); trackEvent('表情导出未完成',{原因:'读取失败'}); } });
+        return () => { cancelled = true; controller.abort(); };
     }, [emojis, title, groups]);
     const share = async () => {
         if (!file || sharing) return;

@@ -1,0 +1,351 @@
+/* The same dialog works in the standalone studio and inside the pet frame. */
+/* Keep the entire category rail available for horizontal browsing. */
+.closet-tools { display:none }
+body.clothes-workspace .closet-tools {
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:4px;
+}
+html body :is(#workspaceModes,#figurePanel) .closet-tools button {
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  gap:4px;
+  white-space:nowrap;
+  min-height:42px;
+  padding-inline:5px;
+  color:var(--highlight,#5365a4);
+  background:transparent;
+  border:0;
+  font-weight:700;
+  font-size:13px;
+}
+html body :is(#workspaceModes,#figurePanel) .closet-tools .closet-outfit:disabled {opacity:.48}
+.closet-tools svg {
+  width:18px;
+  height:18px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.75;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+#figurePanel .closet-tools {
+  justify-content:space-evenly;
+  margin-block-end:6px;
+  border-bottom:1px solid var(--line);
+}
+@media(max-width:760px) and (min-height:511px){
+  body.clothes-workspace #workspaceModes:has(.closet-tools) {
+    gap:2px;
+    padding-inline:5px;
+  }
+  body.clothes-workspace #workspaceModes:has(.closet-tools) .closet-tools {
+    flex:2 1 0;
+    gap:2px;
+    min-width:0;
+    border-inline-start:1px solid var(--line);
+  }
+  html body.clothes-workspace #workspaceModes:has(.closet-tools) button {
+    flex:1 1 0;
+    flex-direction:column;
+    gap:2px;
+    padding:1px 0;
+    font-size:12px;
+    line-height:1.2;
+    white-space:nowrap;
+    min-height:44px;
+  }
+  body.clothes-workspace #workspaceModes:has(.closet-tools) svg {width:18px;height:18px}
+}
+#personalCloset {
+  --cp-sky:#ebefff;
+  --cp-page:#fafbff;
+  --cp-paper:#fffefd;
+  --cp-cloud:#dce5ff;
+  --cp-leaf:#a0b4e3;
+  --cp-glow:#fff;
+  --cp-gold:#d99b59;
+  --cp-blue:#5c73b0;
+  --cp-ink:#35375a;
+  --cp-muted:#60698d;
+  --cp-highlight:#4e5da8;
+  --cp-base:#f1f4ff;
+  --cp-veil:#ffffff87;
+  --cp-shadow:#4b528914;
+  --cp-title:'Songti SC','STSong','SimSun',serif;
+  color-scheme:light;
+}
+html[data-tide=night] #personalCloset {
+  --cp-sky:#161937;
+  --cp-page:#1e2140;
+  --cp-paper:#2e3359;
+  --cp-cloud:#2c345f;
+  --cp-leaf:#6275ad;
+  --cp-glow:#ffe1ae;
+  --cp-gold:#ffcc8b;
+  --cp-blue:#8a97d8;
+  --cp-ink:#fff7ef;
+  --cp-muted:#ccd0eb;
+  --cp-highlight:#ffdb9a;
+  --cp-base:#262a4e;
+  --cp-veil:#11142e61;
+  --cp-shadow:#11133230;
+  color-scheme:dark;
+}
+#personalCloset[open] {
+  position:fixed;
+  inset:0;
+  margin:auto;
+  width:min(100%,680px);
+  max-width:none;
+  height:100%;
+  max-height:min(100%,960px);
+  padding:env(safe-area-inset-top,0px) 0 0;
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  overflow:hidden;
+  background:linear-gradient(var(--cp-sky),var(--cp-page) 54%);
+  color:var(--cp-ink);
+  border:0;
+  border-radius:0;
+  font:14px/1.5 system-ui,sans-serif;
+  container-type:inline-size;
+}
+#personalCloset[open] [hidden]{display:none!important}
+#personalCloset[open] :is(button,select,input,.file-button) {
+  margin:0;
+  border:0;
+  min-width:0;
+  min-height:44px;
+  background:transparent;
+  color:var(--cp-ink);
+  padding:0;
+  border-radius:0;
+  font:500 14px/1.5 system-ui,sans-serif;
+  box-shadow:none;
+}
+#personalCloset .cp-art {position:absolute;inset:0 0 auto;pointer-events:none}
+#personalCloset .cp-art svg {display:block;width:100%;height:80px}
+#personalCloset .closet-heading {
+  display:grid;
+  grid-template-columns:68px 1fr 68px;
+  position:relative;
+  text-align:center;
+  flex:none;
+  min-height:73px;
+  padding:0 8px;
+}
+#personalCloset[open] .closet-heading h2 {
+  font:700 24px/1.4 var(--cp-title);
+  letter-spacing:.1em;
+  color:var(--cp-ink);
+}
+#personalCloset .closet-heading h2::before,#personalCloset .closet-heading h2::after {
+  content:"";
+  display:inline-block;
+  width:8px;
+  height:15px;
+  margin:0 10px;
+  background:var(--cp-gold);
+  clip-path:polygon(50% 0,65% 40%,100% 50%,65% 60%,50% 100%,35% 60%,0 50%,35% 40%);
+}
+#personalCloset .closet-heading form {text-align:left}
+#personalCloset[open] .closet-heading button {width:50px;background:var(--cp-veil);font-weight:650;border-radius:45%}
+#personalCloset .closet-heading form button::before {
+  content:"";
+  display:block;
+  width:11px;
+  height:18px;
+  margin:auto;
+  background:currentColor;
+  clip-path:polygon(100% 8%,30% 50%,100% 92%,83% 100%,0 50%,83% 0);
+}
+#personalCloset[open] .closet-heading .cp-upload {justify-self:end}
+#personalCloset[open] p[role=status],#personalCloset[open] p.cp-note {
+  color:var(--cp-highlight);
+  font-size:13px;
+  line-height:1.6;
+  text-align:center;
+  margin:0 auto;
+  padding:2px 18px 8px;
+  overflow-wrap:anywhere;
+  max-height:4.3em;
+  overflow:auto;
+}
+#personalCloset[open] [role=status]:not(:empty) + .cp-browser .cp-note {display:none}
+#personalCloset .cp-browser {display:flex;flex:1;flex-direction:column;min-height:0}
+#personalCloset .cp-tabs {display:flex;justify-content:space-evenly;background:var(--cp-veil)}
+#personalCloset[open] .cp-tabs button {
+  position:relative;
+  min-width:94px;
+  font:600 16px/1.5 var(--cp-title);
+  color:var(--cp-muted);
+}
+#personalCloset[open] .cp-tabs button[aria-pressed=true] {background:none;color:var(--cp-highlight);font-weight:700}
+#personalCloset .cp-tabs button[aria-pressed=true]::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 -3px;
+  height:9px;
+  background:currentColor;
+  clip-path:polygon(0 50%,40% 40%,50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%);
+}
+#personalCloset .cp-search {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:16px}
+#personalCloset[open] .cp-search :is(input,select),#personalCloset[open] .closet-save :is(input,select) {
+  padding:0 12px;
+  background-color:var(--cp-paper);
+  border-radius:8px;
+  font-size:15px;
+  width:100%;
+}
+#personalCloset[open] input::placeholder {color:var(--cp-muted)}
+#personalCloset .closet-list {
+  min-height:0;
+  flex:1;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(108px,1fr));
+  grid-auto-rows:max-content;
+  padding:2px 15px 20px;
+  gap:14px 10px;
+  scrollbar-width:thin;
+  scrollbar-color:var(--cp-leaf) transparent;
+}
+#personalCloset .closet-entry {
+  display:block;
+  padding:0;
+  min-width:0;
+  position:relative;
+  border:0;
+  text-align:center;
+  border-radius:56px 56px 6px 6px;
+  background:var(--cp-paper);
+  box-shadow:0 4px 12px var(--cp-shadow);
+}
+#personalCloset[open] .closet-wear {
+  display:flex;
+  align-items:stretch;
+  gap:2px;
+  width:100%;
+  height:100%;
+  flex-direction:column;
+  text-align:center;
+  font:700 14px/1.45 var(--cp-title);
+  padding:0 3px 10px;
+  border-radius:inherit;
+}
+#personalCloset .cp-picture {
+  display:grid;
+  place-items:center;
+  isolation:isolate;
+  aspect-ratio:1;
+  position:relative;
+  margin:0 auto 3px;
+  width:100%;
+}
+#personalCloset .cp-picture::after {
+  content:"";
+  z-index:-1;
+  position:absolute;
+  bottom:4%;
+  width:72%;
+  height:10%;
+  background:var(--cp-cloud);
+  opacity:.56;
+  border-radius:50%;
+}
+#personalCloset .cp-picture img {
+  width:84%;
+  height:77%;
+  position:absolute;
+  bottom:9%;
+  background:none;
+  border-radius:0;
+  filter:drop-shadow(0 2px 2px #35335a30);
+}
+#personalCloset .cp-name {text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#personalCloset[open] .cp-kind {font:500 12px/1.5 system-ui,sans-serif;color:var(--cp-muted);margin:0}
+#personalCloset[open] .cp-action {
+  position:absolute;
+  top:-3px;
+  right:-3px;
+  width:44px;
+  height:44px;
+  display:flex;
+  justify-content:flex-end;
+  align-items:flex-start;
+  color:var(--cp-highlight);
+}
+#personalCloset .cp-action svg {width:27px;height:27px;padding:5px;border-radius:50%;background:var(--cp-base)}
+#personalCloset[open] .cp-other-body .closet-wear {opacity:1}
+#personalCloset .cp-other-body img {opacity:.52}
+#personalCloset[open] footer {
+  display:flex;
+  flex:none;
+  gap:8px;
+  align-items:center;
+  justify-content:space-evenly;
+  padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));
+  background:var(--cp-base);
+}
+#personalCloset[open] footer .file-button {justify-content:center;min-width:116px}
+#personalCloset[open] footer button.cp-save,#personalCloset[open] .closet-save button[data-save] {
+  width:min(54%,174px);
+  min-height:48px;
+  background:var(--cp-highlight);
+  color:var(--cp-paper);
+  font:700 16px var(--cp-title);
+  letter-spacing:.07em;
+  clip-path:polygon(0 50%,4% 36%,6% 6%,37% 6%,50% 0,63% 6%,94% 6%,96% 36%,100% 50%,96% 64%,94% 94%,63% 94%,50% 100%,37% 94%,6% 94%,4% 64%);
+}
+#personalCloset .cp-empty {
+  grid-column:1/-1;
+  max-width:255px;
+  text-align:center;
+  margin:clamp(0px,7vh,70px) auto 0;
+}
+#personalCloset .cp-empty-art svg {width:175px}
+#personalCloset .cp-empty h3 {margin:8px 0;color:var(--cp-ink);font:700 19px var(--cp-title)}
+#personalCloset[open] .cp-empty p {color:var(--cp-muted);line-height:1.75;text-wrap:balance}
+#personalCloset[open] .cp-empty button {color:var(--cp-highlight);padding:0 14px}
+#personalCloset[open]:has(> .closet-save:not([hidden])) {
+  width:min(390px,calc(100% - 28px));
+  height:fit-content;
+  max-height:calc(100% - 28px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  border-radius:20px;
+  padding:0;
+}
+#personalCloset .closet-save {
+  display:flex;
+  flex-direction:column;
+  margin:auto;
+  width:min(100%,360px);
+  overflow:auto;
+  padding:8px 24px 26px;
+  gap:12px;
+}
+#personalCloset .cp-preview {width:100%;height:clamp(132px,27vh,220px);flex:none}
+#personalCloset .cp-preview img {width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #34365d30)}
+#personalCloset[open] .closet-save button {margin:15px auto 0}
+@container(max-width:374px) {
+  #personalCloset .closet-list {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 7px;padding-inline:10px}
+  #personalCloset .closet-heading {grid-template-columns:54px 1fr 54px}
+  #personalCloset[open] .closet-heading h2 {font-size:21px}
+  #personalCloset[open] .cp-kind {font-size:11px}
+}
+@container(max-width:330px) {
+  #personalCloset[open] .closet-heading h2 {font-size:18px;letter-spacing:.06em}
+  #personalCloset[open] .closet-heading h2::before,
+  #personalCloset[open] .closet-heading h2::after {margin-inline:4px}
+}
+@media(max-height:540px) {
+  #personalCloset .closet-heading {min-height:46px}
+  #personalCloset .cp-preview {height:clamp(86px,29vh,145px)}
+  #personalCloset .closet-save {padding-block:4px 14px;gap:8px}
+  #personalCloset[open] .closet-save button {margin-top:2px}
+  #personalCloset .cp-art svg {height:45px}
+  #personalCloset .cp-search {padding:6px 16px}
+  #personalCloset[open] footer {padding-block:4px}
+}

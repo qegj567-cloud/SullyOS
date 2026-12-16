@@ -14,6 +14,9 @@ import ChatAvatarTimestamp, { AVATAR_TIMESTAMP_HEIGHT, ChatDayDivider } from './
 import GroupTopicDate from './GroupTopicDate';
 import type { ChatSendPhase } from '../../utils/chatSendProgress';
 import { createPortal } from 'react-dom';
+const PetChatCard=React.lazy(()=>import("../desktopPet/PetChatCard"));
+import StickerDeliveryCard from '../desktopPet/StickerDeliveryCard';
+import { stickerCard } from '../../utils/desktopPet/stickerCard';
 const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFishSaleReceipt').then(module => ({ default: module.AivenFishSaleReceipt })));
 import { Message, ChatTheme, type OSTheme } from '../../types';
 import { phoneFieldToText } from '../../utils/phoneEvidence';
@@ -2986,9 +2989,12 @@ const MessageItem = React.memo(({
 
     // --- Score Card Rendering (Songwriting & Quiz) ---
     if (m.type === 'score_card') {
+        const pack = stickerCard(m);
+        if (pack) return commonLayout(<div {...interactionProps}><StickerDeliveryCard card={pack}/></div>);
         let scoreData: any = null;
         try { scoreData = m.metadata?.scoreCard || JSON.parse(m.content); } catch {}
 
+        if(scoreData?.type==='pet_postcard'||scoreData?.type==='pet_view_card')return commonLayout(<React.Suspense fallback="正在展开卡片…"><PetChatCard data={scoreData}/></React.Suspense>);
         if (scoreData?.type === 'lifesim_reset_card') {
             return commonLayout(<LifeSimResetCardView card={scoreData} />);
         }
@@ -3708,6 +3714,8 @@ const MessageItem = React.memo(({
 }, (prev, next) => {
     return prev.msg.id === next.msg.id &&
            prev.msg.content === next.msg.content &&
+           prev.msg.metadata?.scoreCard?.received === next.msg.metadata?.scoreCard?.received &&
+           prev.msg.metadata?.scoreCard?.items?.[0]?.url === next.msg.metadata?.scoreCard?.items?.[0]?.url &&
            // 可交互卡片的状态活在 metadata 里（生活记录卡确认/否决、转账卡收退款）。
            // 这里不深比整个 metadata（可能含大对象），只盯这几个会改变渲染的状态位——
            // 否则用户点了「确认」，DB 已更新、消息已重载，卡片却因 memo 判等而纹丝不动。

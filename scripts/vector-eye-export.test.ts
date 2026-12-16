@@ -1,0 +1,144 @@
+// @vitest-environment jsdom
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {afterEach, expect, it, vi} from 'vitest';
+
+const studio = resolve('public/like520/vector-studio');
+const load = (name: string) => import(resolve(studio, name + '.js').replaceAll('\\', '/'));
+
+// jsdom has no SVG geometry engine. Keep the real paint, clipping, asset
+// loading and XML serialization paths, ignoring placement for this test.
+class Matrix {
+  a=1; b=0; c=0; d=1; e=0; f=0;
+  translate(){return this;}
+  scale(){return this;}
+  rotate(){return this;}
+  multiply(){return this;}
+  inverse(){return this;}
+  transformPoint(point: DOMPoint){return point;}
+  toString(){return 'matrix(1 0 0 1 0 0)';}
+}
+class Point {
+  constructor(public x: number, public y: number) {}
+  matrixTransform(){return this;}
+}
+
+afterEach(() => {vi.restoreAllMocks();vi.unstubAllGlobals();});
+
+function mockStudio() {
+  vi.stubGlobal('DOMMatrix', Matrix);
+  vi.stubGlobal('DOMPoint', Point);
+  const png = readFileSync('public/room3d/face/highlight-original-02.png');
+  const highlight = vi.fn(async () => new Blob([new Uint8Array(png)], {type:'image/png'}));
+  vi.stubGlobal('fetch', async (url: URL | string) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/room3d/face/highlight-original-02.png')) return {ok:true, blob:highlight};
+    const data = readFileSync(resolve(studio, 'pieces', path.split('/').pop()!), 'utf8');
+    return {ok:true, json:async () => JSON.parse(data)};
+  });
+  return {highlight, png};
+}
+
+it.each([false, true])('keeps brown irises and embeds both original highlights in thumbnail and sticker SVGs (dog ears %s)', async ears => {
+  const {highlight, png} = mockStudio();
+  const {newProject} = await load('geometry');
+  const {exportPetThumbnail, stickerLayers} = await load('petRuntime');
+  const project = newProject();
+  project.figure.body = '01';
+  if (ears) project.figure.clothes.headwear = 'cloth-120';
+  const iris = {color:'#946c4e', irisArt:'arc', shine:'02'};
+  project.edits.eyes_01 = {'left-iris':{...iris, source:'eyes_02'}, right:{frame:'eyes_03'}, 'right-iris':iris};
+
+  // Stop at the canvas boundary and inspect the actual image document.
+  let thumbnail = '';
+  const serialize = XMLSerializer.prototype.serializeToString;
+  vi.spyOn(XMLSerializer.prototype, 'serializeToString').mockImplementationOnce(function(this: XMLSerializer, root: Node) {
+    thumbnail = serialize.call(this, root);
+    throw Error('jsdom cannot rasterize SVG');
+  });
+  Object.defineProperty(SVGSVGElement.prototype, 'getScreenCTM', {configurable:true, value:()=>null});
+  try {
+    await exportPetThumbnail(project, {optional:true});
+  } finally {
+    Reflect.deleteProperty(SVGSVGElement.prototype, 'getScreenCTM');
+  }
+  const {sources, eyeColors} = await stickerLayers(project);
+  expect(eyeColors).toEqual([iris.color, iris.color]);
+  expect(highlight).toHaveBeenCalledTimes(2); // Once per export, shared by both eyes.
+  for (const xml of [thumbnail, sources.eyes]) {
+    const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
+    for (const side of ['left', 'right']) {
+      const paint = doc.querySelector(`[data-piece="${side}-iris"] [data-iris-paint]`)!;
+      expect(Array.from(paint.children, p => p.getAttribute('fill'))).toEqual([iris.color, '#38291e', '#cab6a7']);
+      const shine = doc.querySelector(`[data-eye-shine="${side}"] image`)!;
+      expect(shine.getAttribute('href')).toBe('data:image/png;base64,' + png.toString('base64'));
+    }
+  }
+});
+
+it('只隐藏眼睛时保留眉毛、嘴巴、鼻子和面饰，反向隐藏仍能显示眼睛', async () => {
+  mockStudio();
+  const {newProject,setHiddenFeatures}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const project=newProject();
+  project.figure.body='01';
+  project.figure.clothes.face='cloth-111';
+  setHiddenFeatures(project,{eyes:true,private:true,mouth:'true'});
+  expect(project.hiddenFeatures).toEqual({eyes:true});
+  const {sources}=await stickerLayers(JSON.parse(JSON.stringify(project)));
+  expect(sources).not.toHaveProperty('eyes');
+  expect(sources.brows).toContain('left-brow');
+  expect(sources.mouth).toContain('data-category="mouth"');
+  expect(sources.skin).toContain('data-category="nose"');
+  expect(sources.faceWear).toContain('cloth-111:whole');
+  setHiddenFeatures(project,{mouth:true,nose:true,brows:true,effects:true});
+  const reverse=(await stickerLayers(project)).sources;
+  expect(reverse.eyes).toContain('left-iris');
+  expect(reverse.eyes).toContain('data-hide-effects');
+  expect(reverse.skin).not.toContain('data-category="nose"');
+  expect(reverse).not.toHaveProperty('mouth');
+  expect(reverse).not.toHaveProperty('brows');
+  setHiddenFeatures(project,{eyes:true,brows:true,nose:true,mouth:true,effects:true});
+  expect(project.hideFace).toBe(true);
+  expect(project.hiddenFeatures).toBeUndefined();
+  setHiddenFeatures(project,{eyes:true,brows:true,nose:true,effects:true});
+  const mouthOnly=(await stickerLayers(JSON.parse(JSON.stringify(project)))).sources;
+  expect(mouthOnly.mouth).toContain('data-category="mouth"');
+  expect(mouthOnly).not.toHaveProperty('eyes');
+  expect(mouthOnly).not.toHaveProperty('brows');
+  expect(mouthOnly.skin).not.toContain('data-category="nose"');
+  setHiddenFeatures(project,{});
+  expect(project.hideFace).toBe(false);
+  expect((await stickerLayers(project)).sources.eyes).toContain('left-iris');
+});
+
+it('hides built-in and uploaded features without losing a mask or changing the original eyes', async () => {
+  mockStudio();
+  const {newProject} = await load('geometry');
+  const {stickerLayers} = await load('petRuntime');
+  const project = newProject();
+  expect(project.hideFace).toBe(false);
+  project.figure.body = '01';
+  project.figure.clothes.face = 'cloth-111';
+  const before = await stickerLayers(project);
+  expect(before.sources.eyes).toContain('data-eye=');
+  expect(before.sources.skin).toContain('data-category="nose"');
+  const png = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 0h8v8z"/></svg>');
+  const image = {name:'五官', png, bounds:[0,0,8,8], mount:[1,0,0,1,0,0]};
+  const shelf = {items:[image], selected:0};
+  const art={eyes:shelf,mouth:shelf};
+  const noEyes=(await stickerLayers({...project,hiddenFeatures:{eyes:true},artwork:art})).sources;
+  expect(noEyes).not.toHaveProperty('eyes');
+  expect(noEyes.mouth).toContain('data-artwork="mouth"');
+  const noMouth=(await stickerLayers({...project,hiddenFeatures:{mouth:true},artwork:art})).sources;
+  expect(noMouth).not.toHaveProperty('mouth');
+  expect(noMouth.eyes).toContain('data-artwork="eyes"');
+  for (const artwork of [{}, {eyes:shelf, mouth:shelf}]) {
+    const {sources} = await stickerLayers({...project, hideFace:true, artwork});
+    expect(sources.faceWear).toContain('cloth-111:whole');
+    expect(sources.skin).not.toContain('data-category="nose"');
+    for (const key of ['eyes','brows','mouth']) expect(sources).not.toHaveProperty(key);
+  }
+  const restored = await stickerLayers({...project, hideFace:'true'});
+  expect(restored.sources.eyes).toEqual(before.sources.eyes);
+});

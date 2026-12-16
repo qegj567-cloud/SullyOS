@@ -572,8 +572,8 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
         activeCategory === 'cake' && activeSlot ? CAKE_COLOR_CHANNELS[activeSlot.key] : undefined;
     const activePart = activeSlot?.items.find(part => part.id === currentSelection[activeSlot.key]);
 
-    return (
-        <div className="cafe-studio atelier-root">
+    const workbench = (
+        <div className="atelier-workbench" data-finishing={finishing || undefined}>
             {/* 1. Minimalist Top Strip */}
             <div className="atelier-topbar">
                 <div className="atelier-cats" role="tablist" aria-label="料理品类">
@@ -739,7 +739,6 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                         )}
                         <div className="atelier-finish-fields">
                             <input
-                                autoFocus
                                 maxLength={18}
                                 aria-label="作品名称"
                                 placeholder={suggestedName}
@@ -1029,7 +1028,12 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                     </>
                 )}
             </div>
+        </div>
+    );
 
+    return (
+        <div className="cafe-studio atelier-root">
+            {workbench}
             {/* 4. On-Demand Overlay Drawers (Menu & Stamps / Pet Workshop) */}
             {drawer && (
                 <div className="atelier-drawer-backdrop" onClick={() => setDrawer(null)}>

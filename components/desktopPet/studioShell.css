@@ -1,0 +1,33 @@
+.pet-studio[data-tide] {
+    position:relative;
+    --studio-ink:#505fab;
+    --studio-cap:#eef1ff;
+    --studio-foot:#f5f6ff;
+    background:linear-gradient(to bottom,var(--studio-cap) 50%,var(--studio-foot) 50%);
+}
+.pet-studio[data-tide=night] {
+    --studio-ink:#ffdf9c;
+    --studio-cap:#15182f;
+    --studio-foot:#191c39;
+}
+.pet-studio[data-tide] iframe { display:block; }
+.pet-studio:not([data-phase=ready]) iframe { visibility:hidden;opacity:0;pointer-events:none }
+.pet-studio-wait {
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;
+    gap:14px;background:linear-gradient(var(--studio-cap),var(--studio-foot));
+    color:var(--studio-ink);font-size:14px;
+}
+.pet-studio-wait button { border:none;color:inherit;padding:10px 18px;min-height:44px;border-radius:12px;background:#888fc81c }
+.pet-studio-wait .pet-studio-back {
+    position:absolute;top:calc(var(--chrome-top,var(--safe-top,0px)) + 4px);left:6px;
+    width:44px;padding:0;display:grid;place-items:center;background:none;
+}
+.pet-studio-wait [role=status] { animation:studioWaitIn .15s .25s backwards }
+.pet-studio-wait [role=status]::before { content:"✦";display:block;text-align:center;font-size:24px;margin-bottom:8px }
+@keyframes studioWaitIn { from {opacity:0} }
+@media(prefers-reduced-motion:reduce){ .pet-studio-wait [role=status]{animation:none} }
+
+/* Only the development build has a version badge above the home indicator. */
+@media (max-width:760px) and (min-height:600px) and (orientation:portrait) {
+    .pet-studio[data-build-badge] { padding-bottom:calc(var(--safe-bottom,0px) + 46px) }
+}

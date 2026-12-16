@@ -161,3 +161,54 @@ it.each([true, false])('上下文组装完成不等于云端接收（回执成�
     expect(getChatSendProgress(charId)?.phase).toBe(accepted ? 'accepted' : 'failed');
     expect(current.isTyping).toBe(false);
 });
+
+it.each(['instant', 'local', 'failure'])('专属表情只在私聊请求提示，送达前保持待收（%s）', async mode => {
+    const { DB } = await import('./db');
+    const instant = await import('./amsgInstantChat');
+    const runtime = await import('./activeMsgRuntime');
+    const payload = await import('./chatRequestPayload');
+    const { stickerCard } = await import('./desktopPet/stickerCard');
+    const delivery = await import('./desktopPet/stickerDelivery');
+    const safeApi = await import('./safeApi');
+    const charId = 'pending-sticker-' + mode;
+    const user = { charId, role: 'user' as const, type: 'text' as const, content: '早安', timestamp: Date.now() };
+    await DB.saveMessage({ charId, role: 'user', type: 'score_card', content: '专属表情',
+        metadata: { deliveryId: 'pet-sticker:pending', scoreCard: {
+            type: 'pet_sticker_pack', packId: 'one', charName: '甲', projectRef: 'blobref:b_project',
+            items: [{ label: '私有文件名', pose: 'reaction-heart', hash: '1234', url: 'blobref:b_heart' }],
+            received: false,
+        } } });
+    const id = await DB.saveMessage(user);
+    vi.mocked(KeepAlive.start).mockResolvedValue(undefined);
+    vi.spyOn(runtime, 'prepareInboxBeforeChat').mockResolvedValue('ready' as any);
+    vi.spyOn(instant, 'resolveInstantChatReadiness').mockResolvedValue({ ready: mode === 'instant' });
+    const receive = vi.spyOn(delivery, 'receiveStickerPacks').mockImplementation(async () => {
+        expect((await DB.getMessagesByCharId(charId, true)).some(row => row.role === 'assistant')).toBe(true);
+        return 1;
+    });
+    const post = vi.spyOn(safeApi, 'safeFetchJson');
+    if (mode === 'failure') post.mockRejectedValue(new Error('模拟发送失败'));
+    else post.mockResolvedValue({ choices: [{ message: { role: 'assistant', content: '早安，好可爱的爱心' } }] });
+    vi.spyOn(payload, 'buildChatRequestPayload').mockResolvedValue({
+        systemPrompt: '私聊', cleanedApiMessages: [], flags: { promptBuildSkipped: false }, volatileTailIndex: 1,
+        fullMessages: [{ role: 'system', content: '私聊' }, { role: 'user', content: user.content }],
+    } as any);
+    const send = vi.spyOn(instant, 'sendInstantChatTurn').mockResolvedValue({ ok: true, uuid: 'pending-turn' } as any);
+    await act(async () => { root.render(createElement(Probe, { charId })); });
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => { await current.triggerAI([{ ...user, id }]); });
+    expect(send).toHaveBeenCalledTimes(mode === 'instant' ? 1 : 0);
+    const wire = mode === 'instant' ? JSON.stringify(send.mock.calls[0][0].chatMessages)
+        : String(post.mock.calls[0][1]?.body);
+    expect(wire).toContain('画爱心');
+    expect(wire).not.toMatch(/blobref:|私有文件名/);
+    if (mode === 'local') {
+        expect(receive).toHaveBeenCalledWith(charId, ['one']);
+        expect(await receive.mock.results[0].value).toBe(1);
+    } else {
+        expect(receive).not.toHaveBeenCalled();
+        const card = stickerCard((await DB.getMessagesByCharId(charId, true))[0])!;
+        expect(card.received).toBe(false);
+        expect(card.cloudTurn).toBe(mode === 'instant' ? 'pending-turn' : undefined);
+    }
+});

@@ -4,6 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UpdateNotificationController, markUpdateNotificationsSeen } from '../components/UpdateNotificationEvent';
 import { GAME_NIGHT_UPDATE_KEY } from '../components/os/GameNightUpdatePopup';
+import { PET_UPDATE_KEY } from '../components/os/DesktopPetUpdatePopup';
+import { appShortcutLaunch } from './appShortcutLaunch';
+import { handleLocalBack } from './localBackHandlers';
+import { createSpaceStorage } from './userSpaces';
 import { HELP_STICKERS_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import * as analytics from './analytics';
 import { AppID } from '../types';
@@ -15,6 +19,7 @@ beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     localStorage.clear();
     localStorage.setItem(SULLY_SUPPORT_NOTICE_KEY, '1');
+    localStorage.setItem(PET_UPDATE_KEY, '1');
     vi.clearAllMocks();
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -62,4 +67,40 @@ it('is not shown to a fresh install', () => {
     localStorage.clear();
     markUpdateNotificationsSeen();
     expect(localStorage.getItem(GAME_NIGHT_UPDATE_KEY)).toBe('1');
+    expect(localStorage.getItem(PET_UPDATE_KEY)).toBe('1');
+});
+
+it('opens the roster without enabling pets or advancing other notices', async () => {
+    localStorage.removeItem(PET_UPDATE_KEY);
+    const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
+    const close = await renderQueue();
+    expect(title()).toBe('随行桌宠来了');
+    for (const name of ['换装', '旅行', '陪伴']) {
+        act(() => button(name).click());
+        expect(button(name).getAttribute('aria-pressed')).toBe('true');
+        expect(localStorage.getItem(PET_UPDATE_KEY)).toBeNull();
+    }
+    act(() => button('去选伙伴').click());
+    expect(openApp).toHaveBeenCalledWith(AppID.DesktopPet);
+    expect(appShortcutLaunch.consume(AppID.DesktopPet)).toEqual({appId: AppID.DesktopPet, entryId: 'stage'});
+    expect(close).toHaveBeenCalledOnce();
+    expect(createSpaceStorage(localStorage, 'u_other').getItem(PET_UPDATE_KEY)).toBe('1');
+    expect(localStorage.getItem(GAME_NIGHT_UPDATE_KEY)).toBeNull();
+    expect(track.mock.calls).toEqual([
+        ['弹出版本更新提醒', { 版本: 'changelog-2026-12-16-desktop-pet' }],
+        ['点立刻体验', { 版本: 'changelog-2026-12-16-desktop-pet' }],
+    ]);
+});
+
+it('dismisses the pet notice once on system back and shows the next notice only on a later launch', async () => {
+    localStorage.removeItem(PET_UPDATE_KEY);
+    const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
+    const close = await renderQueue();
+    act(() => { expect(handleLocalBack()).toBe(true); });
+    expect(close).toHaveBeenCalledOnce();
+    expect(openApp).not.toHaveBeenCalled();
+    expect(track).toHaveBeenLastCalledWith('跳过本次更新说明', { 版本: 'changelog-2026-12-16-desktop-pet' });
+    act(() => root.render(null));
+    await renderQueue();
+    expect(title()).toBe('群聊小游戏来了');
 });

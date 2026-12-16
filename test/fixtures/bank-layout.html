@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>茶席与料理台布局验收</title>
+    <script src="/vendor/tailwind-3.4.17.js"></script>
+    <style>html, body, #root { height: 100% }</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+    import React from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { OSPreviewProvider } from '../../context/OSContext';
+    import BankApp from '../../apps/BankApp';
+    import { DB } from '../../utils/db';
+
+    // Keep the shop and its creations in memory across tab switches.
+    let shop = null;
+    DB.getBankState = async () => shop;
+    DB.saveBankState = async state => { shop = state };
+    DB.getAllTransactions = async () => [];
+    DB.getBankDollhouse = async () => null;
+    DB.saveBankDollhouse = async () => {};
+    const os = {
+        theme: {}, apiConfig: {}, userProfile: { name: '店长' }, characters: [],
+        registerBackHandler: () => () => {}, closeApp() {}, addToast() {},
+    };
+    createRoot(document.getElementById('root')).render(
+        React.createElement(OSPreviewProvider, { value: os }, React.createElement(BankApp)),
+    );
+</script>
+</body>
+</html>

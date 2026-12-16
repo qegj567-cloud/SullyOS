@@ -857,7 +857,9 @@ describe('快照事件的属性宽度', () => {
         const fields = collectCharSettings([{...plainChar('a'),stickerVision:true}], 'a');
         expect(fields.表情看图).toBe('有人开');
         // 43：保留世界书场景统计，补充见面基调、体验配置与离开提醒。
-        expect(Object.keys(fields).length).toBeLessThanOrEqual(43);
+        // 44：桌宠隐藏五官只占一格，任何角色数量都只报是否有人开。
+        expect(fields.桌宠隐藏五官).toBe('都没开');
+        expect(Object.keys(fields).length).toBeLessThanOrEqual(44);
     });
 
     it('SAR 发布功能保持小快照', () => {
@@ -907,6 +909,20 @@ it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义�
     expect(collectFeatureFlags(poisonedSources()).悬浮球设置入口).toBe('已配置设置槽位');
 });
 
+
+it('桌宠隐藏五官快照只认布尔开关，不包含角色或素材内容',()=>{
+    const char = (hideFace: unknown, hiddenFeatures?:unknown) => ({
+        id: POISON.dbId, name: POISON.myName,
+        chibiStudio: { vectorPet: { project: { hideFace, hiddenFeatures, artwork: POISON.key }, updatedAt: 1 } },
+    } as unknown as CharacterProfile);
+    expect(collectCharSettings([char(undefined)], null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(POISON.token)], null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(false,{eyes:POISON.token, [POISON.key]:true})],null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(false,{eyes:true})],null).桌宠隐藏五官).toBe('有人开');
+    const flags = collectCharSettings([char(false), char(true)], null);
+    expect(flags.桌宠隐藏五官).toBe('有人开');
+    for(const value of Object.values(POISON))expect(JSON.stringify(flags)).not.toContain(value);
+});
 
 it('3D 家园快照只输出档位与内置配色，不泄漏用户内容',()=>{
  const theme={skin:'homely',homelyPalette:POISON.key,homelyLockedCharacterId:POISON.dbId} as unknown as OSTheme;
