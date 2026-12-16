@@ -54,6 +54,9 @@ jobs:
           path: ${{ matrix.channel }}.tar.gz
           compression-level: 0
           retention-days: 2
+      - name: Check optional group ID with the updated canary test
+        if: matrix.channel == 'canary'
+        run: cp recipe/utils/favoritesPortal.test.ts app/utils/favoritesPortal.test.ts
       - name: Release regressions
         working-directory: app
         shell: bash

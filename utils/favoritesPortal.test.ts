@@ -73,7 +73,7 @@ it('关键词混排聊天和语音，译文、朗读文本、来源也可搜索�
     await query('星星');
     expect(rows()).toEqual(['今晚看星星', '明天看星星', '看星星的约定'].map(text => expect.stringContaining(text)));
     await click('article:last-child button');
-    expect(jump).toHaveBeenCalledWith('private-a', 10);
+    expect(jump).toHaveBeenCalledWith('private-a', 10, undefined);
     await query('今晚见');
     expect(rows()).toHaveLength(1);
     await query('  ＭＥＥＴ   AT ');
