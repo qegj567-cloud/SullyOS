@@ -1,0 +1,703 @@
+import {usePetLooks} from '../utils/desktopPet/usePetLooks';
+import {rememberLetter} from '../utils/desktopPet/travelLetter';
+import {PetRaising, TideSnackSvg} from '../components/desktopPet/PetRaising';
+import {PetCompanionPicker} from '../components/desktopPet/PetCompanionPicker';
+import {PetTripNotice} from '../components/desktopPet/PetTripNotice';
+import {PaperSkiff} from '../components/desktopPet/PetSailing';
+import {cardKey,type Card} from '../utils/desktopPet/raising';
+import {LANDMARKS} from '../utils/desktopPet/islands';
+import '../components/desktopPet/petRaising.css';
+import {TideArt, TideIcon, TideName, TideRelease, TideSheet, TideSlot, TideWave} from '../components/desktopPet/PetTide';
+import PetBackdropEditor from '../components/desktopPet/PetBackdropEditor';
+import {localReaction} from '../utils/desktopPet/localReactions';
+import React, {lazy,Suspense,useEffect, useRef, useState} from 'react';
+import {
+    ArrowLeft, CaretLeft, CaretRight, DotsThree, MoonStars, Sparkle, Sun, X,
+} from '@phosphor-icons/react';
+import {useOS} from '../context/OSContext';
+import {AppID, type CharacterProfile} from '../types';
+import {useConfirmDialog} from '../hooks/useConfirmDialog';
+import {useLocalBackHandler} from '../hooks/useLocalBackHandler';
+import {useAppShortcut} from '../utils/appShortcutLaunch';
+import {changePets, savePetBackdrop, usePetBackdrop, usePets, usePetSettlement} from '../utils/desktopPet/store';
+import {
+    feed,
+    MAX_PET_SCALE,
+    MIN_PET_SCALE,
+    petImage,replacePetSlot,primaryPet,entryFor,personalEntry,
+    resolvePetScalePx,
+    resolvePetTheme,
+    PET_SIZE_PX,
+    setPetScalePx,
+    setStillPet,stagePet,
+    snacks,
+    togglePet,
+    touchRecentPet,
+    type Motion,
+    type PetState,
+    type PetTheme,
+} from '../utils/desktopPet/state';
+import {petEvent} from '../utils/desktopPet/actions';
+import PetFigure from '../components/desktopPet/PetFigure';
+import {DangoCoinSvg} from '../components/desktopPet/PetIllustrationSvg';
+import {PetOutfitDrawer} from '../components/desktopPet/PetOutfitDrawer';
+import {PetRosterPickerModal} from '../components/desktopPet/PetRosterPickerModal';
+import {PetSettings} from '../components/desktopPet/PetSettings';
+import {PetStudio} from '../components/desktopPet/PetStudio';
+import '../components/desktopPet/desktopPet.css';
+import '../components/desktopPet/voiceWorkshop.css';
+import {TideBlank, TideChapter} from '../components/desktopPet/TideChapter';
+import {PetJournal} from '../components/desktopPet/PetJournal';
+import '../components/desktopPet/petTide.css';
+import '../components/desktopPet/tideChapters.css';
+import '../components/desktopPet/tideCare.css';
+
+const VoiceWorkshop=lazy(()=>import('../components/desktopPet/VoiceWorkshop'));
+const StickerWorkshop=lazy(()=>import('../components/character/StickerWorkshop'));
+const TravelAlbum=lazy(()=>import('../components/desktopPet/TravelAlbum'));
+
+const tabs = [
+    ['stage', '阵容'],
+    ['care', '照顾'],
+    ['travel','旅途'],
+    ['journal', '手记'],
+    ['settings', '感知'],
+] as const;
+
+type Page = (typeof tabs)[number][0];
+
+const STAGE_TRICKS: ReadonlyArray<{id: Motion; label: string}> = [
+    {id: 'wave', label: '打招呼'},
+    {id: 'cheer', label: '撒花'},
+    {id: 'dance', label: '跳舞'},
+    {id: 'sleepy', label: '打盹'},
+    {id: 'observe', label: '偷看'},
+    {id: 'pout', label: '炸毛'},
+];
+
+const SIZES = [['sm','迷你'], ['md','标准'], ['lg','大号']] as const;
+
+function PetSizeControl({px, save}: {px:number; save:(value:number)=>void}) {
+    // Drag feedback stays in this small control. Only the final value reaches storage.
+    const [draft,setDraft]=useState<number>();
+    const value=draft ?? px;
+    const pending=useRef<number>();
+    const drag=useRef(false);
+    const timer=useRef<number>();
+    const commit=()=>{
+        window.clearTimeout(timer.current);
+        drag.current=false;
+        if(pending.current===undefined)return;
+        const next=pending.current;
+        pending.current=undefined;
+        save(next);
+    };
+    useEffect(()=>()=>commit(),[]);
+    useEffect(()=>{if(pending.current===undefined)setDraft(undefined);},[px]);
+    function preview(next:number){
+        setDraft(next);
+        pending.current=next;
+        window.clearTimeout(timer.current);
+        if(!drag.current)timer.current=window.setTimeout(commit,240);
+    }
+    return <section className="pet-size-control" aria-label="桌宠大小">
+        <div>桌宠大小<output>{value} <small>px</small></output></div>
+        <input type="range" min={MIN_PET_SCALE} max={MAX_PET_SCALE} step={1} value={value}
+            aria-label="桌宠无级大小" aria-valuetext={value+' 像素'}
+            style={{'--amount':(value-MIN_PET_SCALE)*100/(MAX_PET_SCALE-MIN_PET_SCALE)+'%'} as React.CSSProperties}
+            onPointerDown={e=>{drag.current=true;e.currentTarget.setPointerCapture(e.pointerId);}}
+            onChange={e=>preview(e.target.valueAsNumber)}
+            onLostPointerCapture={commit} onPointerUp={commit} onPointerCancel={commit}
+            onKeyUp={commit} onBlur={commit}/>
+        <div className="pet-size-options">
+            {SIZES.map(([id,label],i)=>
+                <button key={id} type="button" aria-pressed={value===PET_SIZE_PX[id]}
+                    onClick={()=>{preview(PET_SIZE_PX[id]);commit();}}>
+                    <Sparkle aria-hidden weight="fill" size={12+4*i}/>{label}
+                </button>)}
+        </div>
+    </section>;
+}
+
+
+const THEMES: ReadonlyArray<{id: PetTheme; label: string}> = [
+    {id: 'sakura', label: '樱花牛奶'},
+    {id: 'mint', label: '薄荷苏打'},
+    {id: 'peach', label: '奶油蜜桃'},
+];
+
+export default function DesktopPetApp() {
+    const os = useOS();
+    const {characters,loading:loadingLook}=usePetLooks(os.characters);
+    const {state, error} = usePets();
+    const [page, setPage] = useState<Page>('stage');
+    const [openPacking, setOpenPacking] = useState(false);
+    const outing = useRef<HTMLElement>(null);
+    React.useLayoutEffect(() => {
+        if (!openPacking) return;
+        outing.current?.focus({preventScroll:true});
+        outing.current?.scrollIntoView({block:'start'});
+        setOpenPacking(false);
+    }, [openPacking]);
+    const [departure,setDeparture]=useState('');
+    const [welcome,setWelcome]=useState('');
+    const [visiting,setVisiting]=useState('');
+    const [allNotes,setAllNotes]=useState(false);
+    function choose(id:string){
+        setWelcome('');
+        setAllNotes(false);
+        setVisiting('');
+        if(id!==state?.primaryId)clearStageMotion();
+        if(id!==state?.primaryId)void changePets(s=>{
+            if(s.active.includes(id))s.primaryId=id;
+        }).catch(()=>os.addToast('未能切换主宠，请重试','error'));
+    }
+    function navigate(next:Page){
+        setStageMenu('');
+        if(next!=='travel')setWelcome('');
+        if(next!=='journal')setAllNotes(false);
+        if(next!=='travel'&&next!=='journal')setVisiting('');
+        setPage(next);
+    }
+    const [studio, setStudio] = useState('');
+    const [voiceId,setVoiceId]=useState('');
+    const voiceChar=characters.find(c=>c.id===voiceId);
+    const openVoice=(id:string)=>{setVoiceId(id);petEvent('语料工坊');};
+    const workshop=voiceChar && state && <Suspense fallback={<p>正在打开语料工坊…</p>}>
+        <VoiceWorkshop key={voiceChar.id} state={state} char={voiceChar} close={()=>setVoiceId('')}/>
+    </Suspense>;
+    const [busy, setBusy] = useState(false);
+    const [switchingLook,setSwitchingLook]=useState(false);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [pickerSlot, setPickerSlot] = useState<number | null>(null);
+    const [outfitOpen, setOutfitOpen] = useState(false);
+    const [stageMenu, setStageMenu] = useState('');
+    const [more,setMore]=useState<'menu'|'background'|'stickers'|null>(null);
+    const photo=usePetBackdrop(state?.backdropId);
+    const closeMore=()=>setMore(null);
+    useLocalBackHandler(()=>{
+        if(more==='background')setMore('menu');
+        else if(more)closeMore();
+        else setStageMenu('');
+        return true;
+    },70,!!more || !!stageMenu);
+    const stagePress=useRef<{pointer:number;x:number;y:number;timer:number;held:boolean} | null>(null);
+    const cancelStagePress=()=>{
+        if(stagePress.current)window.clearTimeout(stagePress.current.timer);
+        stagePress.current=null;
+    };
+    useEffect(()=>{
+        window.addEventListener('blur',cancelStagePress);
+        document.addEventListener('visibilitychange',cancelStagePress);
+        return ()=>{
+            window.removeEventListener('blur',cancelStagePress);
+            document.removeEventListener('visibilitychange',cancelStagePress);
+            cancelStagePress();
+        };
+    },[page,studio,state?.active.join('|')]);
+    const [stageMotion, setStageMotion] = useState<{id: string; motion: Motion|'touch'; seq: number; snack: number | null}>({
+        id: '',
+        motion: 'idle',
+        seq: 0,
+        snack: null,
+    });
+
+    function clearStageMotion(){
+        setStageMotion(prev=>prev.id?{...prev,id:'',motion:'idle',snack:null}:prev);
+    }
+    React.useLayoutEffect(clearStageMotion,[page,studio]);
+    useEffect(()=>{
+        if(stageMotion.motion!=='eat')return;
+        const timer=window.setTimeout(clearStageMotion,3000);
+        return ()=>window.clearTimeout(timer);
+    },[stageMotion]);
+
+    const {requestConfirm, confirmDialog} = useConfirmDialog({portal: true});
+
+    usePetSettlement(state?.enabled && state.active.length ? null : state);
+
+    useAppShortcut(AppID.DesktopPet, intent => {
+        closeMore();setStudio('');setWelcome('');setVisiting('');setAllNotes(false);
+        navigate(tabs.find(t => t[0] === intent.entryId)?.[0] || 'stage');
+        if (intent.characterId) choose(intent.characterId);
+    });
+
+    useLocalBackHandler(
+        () => {
+            if (studio) setStudio('');
+            else navigate('stage');
+            return true;
+        },
+        65,
+        !!studio || page !== 'stage',
+    );
+
+    const change = (fn: (s: PetState) => void, done?: () => void) =>
+        void changePets(fn)
+            .then(done)
+            .catch(e => os.addToast(e.message, 'error'));
+
+    const openStudio = characters.find(c => c.id === studio);
+    if (openStudio) return <>{workshop}<PetStudio tide={state?.tide || 'day'} char={openStudio} close={() => setStudio('')} report={os.addToast}
+        voice={()=>openVoice(openStudio.id)} voiceBusy={!!voiceChar}/></>;
+
+    if (!state || loadingLook) {
+        return (
+            <main className="pet-home" data-pet-theme="sakura" data-tide="day">
+                <header className="pet-header">
+                    <button type="button" onClick={os.closeApp} aria-label="返回桌面">
+                        <ArrowLeft size={20}/>
+                    </button>
+                    <h1>随行桌宠</h1>
+                </header>
+                <div className="pet-scroll">
+                    <p className="pet-empty-box">{error || '正在打开随行桌宠…'}</p>
+                </div>
+            </main>
+        );
+    }
+
+    const theme = resolvePetTheme(state);
+    const scalePx = resolvePetScalePx(state);
+
+    const active = state.active
+        .map(id => characters.find(c => c.id === id))
+        .filter((c): c is CharacterProfile => Boolean(c));
+    const primary=primaryPet(active.map(c=>c.id),state.primaryId);
+    const cared=active.find(c=>c.id===primary);
+    const pet=cared&&state.pets[cared.id];
+    const browsing=page==='travel'||page==='journal';
+    const resting=browsing?characters.filter(c=>state.pets[c.id]&&!state.active.includes(c.id)):[];
+    const reader=browsing && visiting && characters.find(c=>c.id===visiting&&state.pets[c.id]);
+    const char=reader||cared||(browsing?resting[0]:characters[0]);
+    const showcaseList=(active.length?active:char?[char]:[]).map(c=>stagePet(c,state));
+    const still=!!char && !!state.stillIds?.includes(char.id);
+    async function switchLook(id:string,useStill:boolean){
+        if(switchingLook || useStill===still)return;
+        setSwitchingLook(true);
+        try{
+            await changePets(s=>setStillPet(s,id,useStill));
+            petEvent(useStill?'切回手办':'切回动态造型');
+            clearStageMotion();
+        }catch{
+            petEvent('形象切换写入失败');
+            os.addToast('未能保存桌宠形象选择，请重试','error');
+        }finally{setSwitchingLook(false);}
+    }
+    const readOnly=!!char&&!state.active.includes(char.id);
+    function switchPartner(id:string){
+        if(!id){setAllNotes(true);return;}
+        if(state!.active.includes(id)){choose(id);return;}
+        setVisiting(id);setWelcome('');setAllNotes(false);
+    }
+
+    const headingOut=state.pets[departure]?.outing;
+    const returning=state.cards?.find(c=>c.arrival && LANDMARKS[c.s] && c.c.some(id=>characters.some(ch=>ch.id===id)));
+    const journalFilter = allNotes?'':char?.id||'';
+    const entries = page !== 'journal' ? [] : state.journal
+        .filter(e => !journalFilter || entryFor(e,journalFilter))
+        .sort((a,b)=>b.timestamp-a.timestamp);
+    const triggerStageMotion = (id: string, motion: Motion|'touch', snack: number | null = null) => {
+        setStageMotion(prev => ({id, motion, seq: prev.seq + 1, snack}));
+    };
+
+    async function tellTask(source: string|Card, c: CharacterProfile, job='') {
+        if (busy || !state) return;
+        setBusy(true);
+        try {
+            await changePets(s => {
+                if(typeof source!=='string')return rememberLetter(s,source,c);
+                const entry=s.journal.find(e=>e.id===source);
+                if(!entry||entry.lines.length!==1)return;
+                const destination=LANDMARKS.find(l=>l.name===(entry.experience?.label||entry.appLabel))?.id;
+                if(destination||entry.experience?.kind==='afterTrip')return;
+                const text=localReaction(s,c.id,entry.experience?.kind==='afterStudy'||job.includes('结课')?'study':'work');
+                if(entry.lines[0].text!==text)entry.lines.push({charId:c.id,charName:c.name,text});
+            });
+        } catch {
+            os.addToast('这段见闻没能保存，原手记已保留', 'info');
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function remove(id?:string) {
+        if(!state||(!id&&journalFilter))return;
+        const targets=new Set(entries.filter(e=>(!id||e.id===id)&&(!journalFilter||personalEntry(e,journalFilter))).map(e=>e.id));
+        if(!targets.size)return;
+        const shared=entries.some(e=>targets.has(e.id)&&!personalEntry(e,e.lines[0]?.charId));
+        if(!await requestConfirm({
+            title:id?'删除这条手记？':'清空所有伙伴的手记？',
+            message:shared?'这会同时移除相关伙伴的共同记录，删除后无法恢复。':'删除后无法恢复。',
+            confirmText:'删除',
+        }))return;
+        change(s=>{
+            s.journal=s.journal.filter(e=>!targets.has(e.id)||(journalFilter&&!personalEntry(e,journalFilter)));
+        });
+    }
+
+    const openPickerForSlot = (slotIdx: number | null) => {
+        closeMore();setStageMenu('');
+        setPickerSlot(slotIdx);
+        setPickerOpen(true);
+    };
+
+    return (
+        <>{workshop}<main className="pet-home" data-pet-theme={theme} data-tide={state.tide || 'day'} data-section={page}>
+            <header className="pet-header">
+                <button type="button" onClick={os.closeApp} aria-label="返回桌面"><CaretLeft size={23} weight="bold"/></button>
+                <h1>{(page==='care'||page==='travel'||page==='journal')&&(page==='care'?cared:char)?
+                    <PetCompanionPicker section={page} state={state} primary={primary} active={active}
+                        resting={resting} pet={page==='care'?cared:char} all={page==='journal'&&allNotes}
+                        select={switchPartner}/>: '随行桌宠'}</h1>
+                <span className="pet-tide-coins" aria-label={`团子币 ${state.coins}`}>
+                    <DangoCoinSvg size={22}/>{state.coins}
+                </span>
+                <button type="button" aria-label="更多" aria-haspopup="dialog" aria-expanded={!!more}
+                    onClick={()=>{setStageMenu('');setMore('menu')}}><DotsThree size={30} weight="bold"/></button>
+            </header>
+
+            <div className="pet-scroll" key={browsing||page==='care'?page+(char?.id||''):page}>
+                {page !== 'stage' && <TideChapter section={page}/>}
+                {page === 'stage' && (
+                    <>
+                        <section className="pet-tide-scene" aria-label="桌宠互动舞台">
+                            <TideArt photo={photo} lights={state.glints!==false}/>
+                            {showcaseList.length ? (
+                                <div className="pet-tide-actors" data-count={showcaseList.length} style={{'--stage-size':scalePx} as React.CSSProperties}>
+                                    {showcaseList.map(member => {
+                                        const focused = member.id === char?.id;
+                                        const sailing=state.pets[member.id]?.outing?.kind==='travel';
+                                        const m = stageMotion.id === member.id ? stageMotion.motion : 'idle';
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={member.id}
+                                                className={'pet-tide-actor' + (focused ? ' is-focused' : '')}
+                                                aria-label={member.name+'的舞台动作'}
+                                                aria-expanded={focused && stageMenu===member.id}
+                                                title="轻触互动，长按选择舞台动作"
+                                                onContextMenu={e=>e.preventDefault()}
+                                                onClick={e=>{
+                                                    if(e.detail===0){choose(member.id);setStageMenu(stageMenu===member.id?'':member.id);}
+                                                }}
+                                                onPointerDown={e=>{
+                                                    cancelStagePress();
+                                                    if(!e.isPrimary || e.button!==0)return;
+                                                    e.currentTarget.setPointerCapture(e.pointerId);
+                                                    const timer=window.setTimeout(()=>{
+                                                        if(!stagePress.current)return;
+                                                        stagePress.current.held=true;
+                                                        choose(member.id);setStageMenu(member.id);
+                                                    },500);
+                                                    stagePress.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,timer,held:false};
+                                                }}
+                                                onPointerMove={e=>{
+                                                    const p=stagePress.current;
+                                                    if(p?.pointer===e.pointerId && Math.hypot(e.clientX-p.x,e.clientY-p.y)>7)cancelStagePress();
+                                                }}
+                                                onPointerUp={e=>{
+                                                    const p=stagePress.current;
+                                                    if(p?.pointer!==e.pointerId)return;
+                                                    cancelStagePress();
+                                                    if(!p.held){choose(member.id);setStageMenu('');triggerStageMotion(member.id,'touch');}
+                                                }}
+                                                onPointerCancel={cancelStagePress}
+                                                onLostPointerCapture={cancelStagePress}
+                                            >
+                                                {sailing&&<PaperSkiff part="sail"/>}
+                                                <span className={'pet-tide-figure'+(!member.chibiStudio?.vectorPet && petImage(member)===member.avatar?' is-portrait':'')}>
+                                                    <PetFigure
+                                                        char={member}
+                                                        animate
+                                                        showEffects
+                                                        motion={m}
+                                                        motionSeq={stageMotion.id === member.id ? stageMotion.seq : 0}
+                                                        activeTask={state.pets[member.id]?.task?.kind || null}
+                                                    />
+                                                </span>
+                                                {sailing&&<PaperSkiff part="bow"/>}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ) : <p className="pet-tide-empty">在神经链接创建角色后，就能邀请伙伴了。</p>}
+                            <TideWave/>
+                        </section>
+                        <section className="pet-tide-panel" aria-label="出勤阵容">
+                            {char ? <>
+                                <TideName name={char.name} expanded={stageMenu===char.id}
+                                    click={()=>setStageMenu(stageMenu===char.id?'':char.id)}/>
+                                {stageMenu===char.id && <div className="pet-tide-tricks" role="group" aria-label="舞台动作试玩">
+                                    {STAGE_TRICKS.map(trick=><button key={trick.id} type="button"
+                                        onClick={()=>triggerStageMotion(char.id,trick.id)}>{trick.label}</button>)}
+                                </div>}
+                                <div className="pet-tide-tools">
+                                    <button type="button" onClick={()=>setOutfitOpen(true)}><TideIcon name="outfit"/>挑穿搭</button>
+                                    <button type="button" aria-label="造型室" onClick={()=>setStudio(char.id)}><TideIcon name="studio"/>造型室</button>
+                                    <button type="button" onClick={()=>setMore('stickers')} aria-haspopup="dialog"><TideIcon name="stickers"/>表情工坊</button>
+                                    <button type="button" disabled={!!voiceChar} onClick={()=>openVoice(char.id)}><TideIcon name="voice"/>语料工坊</button>
+                                </div>
+                            </> : <button className="pet-tide-create" type="button" onClick={()=>os.openApp(AppID.Character)}>前往神经链接</button>}
+                            <div className="pet-tide-line"/>
+                            <div className="pet-tide-lineup">
+                                <div className="pet-tide-slots">
+                                    {[0,1,2].map(i=>{
+                                        const member=active[i] && showcaseList[i];
+                                        return <TideSlot key={i} slot={i} member={member} focused={!!member && member.id===char?.id}
+                                            onSelect={()=>{
+                                                if(!member){openPickerForSlot(i);return;}
+                                                setStageMenu('');
+                                                choose(member.id);
+                                            }}/>;
+                                    })}
+                                </div>
+                                <TideRelease enabled={state.enabled} disabled={!char && !state.enabled} toggle={()=>{
+                                    const on=!state.enabled;
+                                    change(s=>{
+                                        s.enabled=on;
+                                        if(on && !active.length && char){
+                                            s.active=s.active.filter(id=>characters.some(c=>c.id===id));
+                                            if(!s.active.length)togglePet(s,char.id);
+                                        }
+                                    },()=>{if(on)petEvent('启用')});
+                                }}/>
+                            </div>
+                        </section>
+                    </>
+                )}
+
+
+                {page === 'care' &&
+                    (cared && pet ? (
+                        <>
+                            <section className="pet-care-booth" aria-label={cared.name+'的状态'}>
+                                <div className="pet-care-figure">
+                                    <svg className="tide-care-halo" viewBox="0 0 160 172" aria-hidden="true">
+                                        <ellipse cx="80" cy="151" rx="66" ry="10" fill="currentColor" opacity=".25"/>
+                                        <ellipse cx="80" cy="151" rx="52" ry="7" fill="currentColor" opacity=".45"/>
+                                        <ellipse cx="80" cy="151" rx="34" ry="4" fill="var(--tide-tint)" opacity=".65"/>
+                                        <path fill="currentColor" d="M23 48Q24 58 30 59Q24 60 23 70Q22 60 16 59Q22 58 23 48M137 94Q138 106 145 107Q138 108 137 120Q136 108 129 107Q136 106 137 94M34 103Q35 111 39 111Q35 112 34 119Q33 112 29 111Q33 111 34 103M121 32Q122 39 126 40Q122 40 121 47Q120 40 116 40Q120 39 121 32"/>
+                                    </svg>
+                                    {pet.outing?.kind==='travel'&&<PaperSkiff part="sail"/>}
+                                    <PetFigure
+                                        char={stagePet(cared,state)}
+                                        animate
+                                        showEffects
+                                        motion={stageMotion.id === cared.id ? stageMotion.motion : 'idle'}
+                                        motionSeq={stageMotion.id === cared.id ? stageMotion.seq : 0}
+                                        snackIndex={stageMotion.id === cared.id ? stageMotion.snack : null}
+                                        activeTask={pet.task?.kind || null}
+                                    />
+                                    {pet.outing?.kind==='travel'&&<PaperSkiff part="bow"/>}
+                                </div>
+                                <div className="pet-stats-list">
+                                    <strong title={cared.name}>{cared.name}</strong>
+                                    {(['mood', 'satiety', 'energy'] as const).map((key, i) => {
+                                        const val = pet[key];
+                                        return (
+                                            <div className="pet-stat-row" key={key}>
+                                                <span>
+                                                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                                                        <path d={['M8 14C4 11 1 9 1 5Q2-1 8 4Q14-1 15 5C15 9 12 11 8 14','M8 4Q7 0 13 1Q13 4 8 4M8 5Q1 2 1 8Q1 13 5 15L8 14L11 15Q15 13 15 8Q15 2 8 5','M9 0L2 9H7L6 16L14 6H9Z'][i]}/>
+                                                    </svg>
+                                                    {['心情', '饱食', '元气'][i]}
+                                                </span>
+                                                <div className={'pet-jelly-bar ' + key} role="progressbar" aria-label={['心情', '饱食', '元气'][i]} aria-valuemin={0} aria-valuemax={100} aria-valuenow={val}>
+                                                    <i style={{width: `${val}%`}}/>
+                                                </div>
+                                                <b>{val}</b>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+
+                            <section className="tide-care-food">
+                                <fieldset>
+                                    <legend className="tide-care-title">点心铺 <small>点按投喂</small></legend>
+                                    <div className="pet-snacks">
+                                        {snacks.map((s, i) => (
+                                            <button
+                                                type="button"
+                                                key={s.name}
+                                                disabled={state.coins < s.cost}
+                                                onClick={() =>
+                                                    change(
+                                                        p => {
+                                                            feed(p, cared.id, i, cared.name);
+                                                            touchRecentPet(p, cared.id);
+                                                        },
+                                                        () => {
+                                                            triggerStageMotion(cared.id, 'eat', i);
+                                                            petEvent('投喂');
+                                                            os.addToast(cared.name+' · '+localReaction(state,cared.id,'snack'), 'success');
+                                                        },
+                                                    )
+                                                }
+                                            >
+                                                <span className="pet-snack-art">
+                                                    <TideSnackSvg index={i}/>
+                                                </span>
+                                                <b>{s.name}</b>
+                                                <small>{s.cost ? `${s.cost} 团子币` : '免费'}</small>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </fieldset>
+                            </section>
+
+                            <section className="tide-care-outing" ref={outing} tabIndex={-1} aria-label="出门做点事">
+                                <h2 className="tide-care-title">出门做点事</h2>
+                                <PetRaising key={cared.id} section="outing" state={state} char={cared} chapter startWithTravel={openPacking} onSetSail={setDeparture}/>
+                            </section>
+                            <section className="tide-care-growth"><h2 className="tide-care-title">成长</h2><PetRaising section="growth" state={state} char={cared}/></section>
+                        </>
+                    ) : (
+                        <TideBlank section="care" canInvite={!!characters.length} onGo={()=>openPickerForSlot(0)}/>
+                    ))}
+
+                {page==='travel' && (char && state.pets[char.id] ? (
+                    <Suspense fallback={<p>正在翻开旅行册…</p>}>
+                        <TravelAlbum key={char.id+welcome} initialCard={welcome} readOnly={readOnly} state={state} char={char}
+                            onPack={!readOnly && char.id===cared?.id && (!pet?.outing || pet.outing.kind==='travel') && !pet?.task
+                                ? ()=>{setOpenPacking(true);navigate('care');}
+                                : undefined}
+                            onTell={card=>void tellTask(card,char)}/>
+                    </Suspense>
+                ) : <TideBlank section="travel" canInvite={!!characters.length} onGo={()=>openPickerForSlot(0)}/>)}
+                {page === 'journal' && (
+                    <PetJournal entries={entries} owner={char} filter={journalFilter} readOnly={readOnly&&!allNotes}
+                        onFilter={setAllNotes} onRemove={remove} busy={busy} onTell={tellTask}
+                        cards={state.cards||[]} onCare={()=>navigate('care')}/>
+                )}
+
+                {page === 'settings' && <PetSettings state={state} change={change}/>}
+            </div>
+
+            <nav aria-label="随行桌宠分区">
+                {tabs.map(([id, label]) => (
+                    <button
+                        type="button"
+                        key={id}
+                        aria-current={id === page ? 'page' : undefined}
+                        onClick={() => navigate(id)}
+                    >
+                        <TideIcon name={id}/>
+                        <span>{label}</span>
+                    </button>
+                ))}
+            </nav>
+
+            {more==='stickers' && char && <TideSheet label="表情工坊" className="pet-sticker-sheet" close={closeMore}>
+                <div className="pet-tide-sheet-head">
+                    <h2>表情工坊</h2>
+                    <button aria-label="关闭表情工坊" type="button" onClick={closeMore}><X size={19}/></button>
+                </div>
+                {char.chibiStudio?.vectorPet?.project
+                    ? <Suspense fallback={<p role="status">正在准备表情…</p>}>
+                        <StickerWorkshop key={char.id} char={char} paper standalone openStudio={()=>{closeMore();setStudio(char.id);}}/>
+                    </Suspense>
+                    : <div className="pet-sticker-start">
+                        <p>先为{char.name}保存造型就能导出透明立绘。制作动态表情请选择分片素体 01 或 02。</p>
+                        <button type="button" onClick={()=>{closeMore();setStudio(char.id);}}>去造型室</button>
+                    </div>}
+            </TideSheet>}
+            {more && more!=='stickers' && <TideSheet close={closeMore}>
+                {more==='background' ? <PetBackdropEditor initial={photo} save={savePetBackdrop} close={()=>setMore('menu')}/> : <>
+                    <div className="pet-tide-sheet-head">
+                        <h2>桌宠与舞台</h2>
+                        <button aria-label="关闭更多" type="button" onClick={closeMore}><X size={19}/></button>
+                    </div>
+                    {char?.chibiStudio?.vectorPet?.project && <>
+                        <div className="pet-tide-row">桌宠形象<span><b>{char.name}</b></span></div>
+                        <div className="pet-tide-segments" role="group" aria-label="桌宠形象">
+                            <button type="button" data-on={still} aria-pressed={still} disabled={switchingLook}
+                                onClick={()=>void switchLook(char.id,true)}>{petImage(char)===char.avatar?'角色头像':'手办形象'}</button>
+                            <button type="button" data-on={!still} aria-pressed={!still} disabled={switchingLook}
+                                onClick={()=>void switchLook(char.id,false)}>动态造型</button>
+                        </div>
+                        <p className="pet-look-hint">只切换桌宠显示。造型室和表情工坊仍使用动态造型。</p>
+                    </>}
+                    <div className="pet-tide-segments" role="group" aria-label="星汐舞台">
+                        {(['day','night'] as const).map(t=><button type="button" key={t} data-on={(state.tide||'day')===t}
+                            aria-current={(state.tide||'day')===t?'true':undefined} onClick={()=>change(s=>{s.tide=t})}>
+                            {t==='day'?<><Sun size={18} weight="fill"/>亮版</>:<><MoonStars size={18} weight="fill"/>暗版</>}
+                        </button>)}
+                    </div>
+                    <label className="pet-tide-row">光点<input type="checkbox" checked={state.glints!==false}
+                        className="pet-switch" onChange={()=>change(s=>{s.glints=s.glints===false})}/></label>
+                    <button className="pet-tide-row" type="button" onClick={()=>setMore('background')}>
+                        更换背景<span>{photo?'自定义':'默认'}<CaretRight/></span>
+                    </button>
+                    <div className="pet-tide-row">悬浮桌宠主题色
+                        <div className="pet-theme-dots" role="group" aria-label="悬浮桌宠主题色">
+                            {THEMES.map(t=><button key={t.id} type="button" className={'pet-theme-dot '+t.id} aria-label={t.label}
+                                title={t.label} aria-pressed={theme===t.id} onClick={()=>change(s=>{s.theme=t.id})}/>)}
+                        </div>
+                    </div>
+                    <button className="pet-roster-btn pet-tide-row" type="button" onClick={()=>openPickerForSlot(null)}>
+                        选择伙伴<span>{active.length} / 3 <CaretRight/></span>
+                    </button>
+                    {char && active.includes(char) && (
+                        <button className="pet-tide-row" type="button" onClick={()=>openPickerForSlot(active.indexOf(char))}>
+                            换伙伴或休息<span><b>{char.name}</b><CaretRight/></span>
+                        </button>
+                    )}
+                    <PetSizeControl px={scalePx} save={value=>change(s=>setPetScalePx(s,value))}/>
+                </>}
+            </TideSheet>}
+
+
+            <PetRosterPickerModal
+                open={pickerOpen}
+                onClose={() => setPickerOpen(false)}
+                characters={characters}
+                groups={os.characterGroups || []}
+                state={state}
+                targetSlot={pickerSlot}
+                onToggleChar={c =>
+                    change(
+                        s => {
+                            s.active = s.active.filter(id => characters.some(ch => ch.id === id));
+                            togglePet(s, c.id);
+                        },
+                        () => {
+                            if (!state.active.includes(c.id)) petEvent('出勤');
+                        },
+                    )
+                }
+                onPickForSlot={(slotIdx, c) =>
+                    change(
+                        s => {
+                            s.active = s.active.filter(id => characters.some(ch => ch.id === id));
+                            replacePetSlot(s, slotIdx, c.id);
+                        },
+                        () => {
+                            petEvent('出勤');
+                        },
+                    )
+                }
+            />
+
+            <PetOutfitDrawer
+                open={outfitOpen}
+                char={char}
+                onClose={() => setOutfitOpen(false)}
+                onApplied={(lookName,hasThumbnail) => {
+                    if (char) triggerStageMotion(char.id, 'cheer');
+                    os.addToast((still ? `已保存「${lookName}」，在「更多」切回动态造型即可显示` : `已换上「${lookName}」`) + (hasThumbnail ? '' : '，暂未生成缩略图'), 'success');
+                }}
+                onError={msg => os.addToast(msg, 'error')}
+            />
+
+            {!busy && !voiceChar && !more && !pickerOpen && !outfitOpen && !stageMenu && (headingOut?.kind==='travel'||returning) &&
+                <PetTripNotice key={headingOut?.kind==='travel'?departure+headingOut.start:cardKey(returning!)}
+                    traveler={departure} primary={primary} voyage={headingOut?.kind==='travel'?headingOut:undefined}
+                    letter={headingOut?.kind==='travel'?undefined:returning}
+                    closeDeparture={()=>setDeparture('')}
+                    read={(card,id)=>{setVisiting(id===primary?'':id);setWelcome(cardKey(card));navigate('travel');}}/>}
+            {confirmDialog}
+        </main></>
+    );
+}

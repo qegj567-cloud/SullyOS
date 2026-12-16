@@ -1,0 +1,121 @@
+import {beforeEach,describe,expect,it,vi} from 'vitest';
+import type {APIConfig,CharacterProfile,UserProfile} from '../../types';
+import {withoutPetObservation} from '../activityBackup';
+import {depart,dismissArrival,cardKey} from './raising';
+import {emptyPets,parsePets,settle,togglePet,type PetState} from './state';
+import {parseReturnNote,writeReturnNote} from './returnNote';
+import {rememberLetter} from './travelLetter';
+import {petDialogueContext} from './commentary';
+import {petEvent} from './actions';
+import {safeFetchJson} from '../safeApi';
+
+let state:PetState;
+vi.mock('./store',()=>({changePets:async(update:(s:PetState)=>void)=>update(state)}));
+vi.mock('./actions',()=>({petEvent:vi.fn()}));
+vi.mock('./commentary',()=>({petDialogueContext:vi.fn(async(...args)=>args.slice(4,7)),readSlot:async()=>null,effectivePetApi:(_:unknown,__:unknown,api:APIConfig)=>api}));
+vi.mock('../safeApi',async original=>({...await original<object>(),safeFetchJson:vi.fn()}));
+const api={baseUrl:'https://example.invalid',model:'mock'} as APIConfig;
+const author={id:'a',name:'小梨',systemPrompt:'角色设定'} as CharacterProfile;
+const respond=(content:string)=>({choices:[{message:{content}}]});
+const backup=()=>parsePets(withoutPetObservation({id:'desktop_pet_v1',data:JSON.stringify(state)}).data);
+function trip(write=true){
+    depart(state,author,'travel',0,{id:'b',name:'桃'},0,()=>0,write);
+    expect(backup().pets.a.outing?.writeNote).toBeUndefined();
+    const end=state.pets.a.outing!.ends;
+    settle(state,end);
+    state=parsePets(JSON.stringify(state));
+    return state.cards![0];
+}
+const os={characters:[author,{...author,id:'b',name:'桃'}],userProfile:{} as UserProfile,apiConfig:api,apiPresets:[]};
+const request=(controller=new AbortController(),config=api)=>writeReturnNote({...state.cards![0]},{...os,apiConfig:config},controller.signal,'arrival');
+const both=JSON.stringify({note:'新寄语',story:'我在站台捡到了花。'});
+describe('旅行归来',()=>{
+    beforeEach(()=>{
+        vi.clearAllMocks();
+        vi.mocked(safeFetchJson).mockReset();
+        state=emptyPets();togglePet(state,'a',0);togglePet(state,'b',0);
+        state.corpora={a:{hello:['你好呀'],afterSnack:['保密{名称}']},b:{hello:['同伴的日常']}};
+    });
+    it('同游只用领队的上下文写寄语和见闻，跨页面重复打开也只请求一次',async()=>{
+        const card=trip();
+        expect(card.pendingNote).toBe('character');
+        expect(card.note).toBeUndefined();
+        expect(card.story).toBeUndefined();
+        expect(backup().cards![0].pendingNote).toBeUndefined();
+        expect(safeFetchJson).not.toHaveBeenCalled();
+        vi.mocked(safeFetchJson).mockResolvedValue(respond('<think>起草</think>'+both));
+        const stale={...card};
+        await Promise.all([request(),writeReturnNote(stale,os,new AbortController().signal,'arrival')]);
+        expect(safeFetchJson).toHaveBeenCalledTimes(1);
+        const body=JSON.stringify(vi.mocked(safeFetchJson).mock.calls[0][1]?.body);
+        expect(petDialogueContext).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(petDialogueContext).mock.calls[0][0]).toBe(author);
+        expect(body).toContain('小小桌宠小梨');
+        expect(body).toContain('桃');
+        expect(body).not.toMatch(/保密|同伴的日常|你好呀/);
+        expect(backup().cards![0].story).toBe('我在站台捡到了花。');
+        expect(vi.mocked(petEvent).mock.calls).toEqual([['归来写信'],['来信写好']]);
+        expect(state.cards).toHaveLength(1);
+        expect(card.c).toEqual(['a','b']);
+        expect(backup().cards![0].note).toBe('新寄语');
+    });
+    it('离线、原有行程与未勾选均不请求，关闭后没有待写标志',async()=>{
+        const local=trip(false);
+        await request();
+        local.pendingNote=true;
+        await request();
+        expect(petDialogueContext).not.toHaveBeenCalled();
+        local.pendingNote='character';
+        await expect(request(undefined,{} as APIConfig)).rejects.toThrow('配置对话 API');
+        expect(safeFetchJson).not.toHaveBeenCalled();
+        local.pendingNote=true;
+        dismissArrival(state,cardKey(local));
+        expect(local.pendingNote).toBeUndefined();
+    });
+    it('中途跳过、失败或删卡都不回写旧数据',async()=>{
+        const card=trip(),fallback=card.note;
+        const ctl=new AbortController();
+        vi.mocked(safeFetchJson).mockImplementationOnce(async()=>{ctl.abort();return respond(both);});
+        await request(ctl);
+        expect(card.note).toBe(fallback);
+        card.pendingNote='character';
+        vi.mocked(safeFetchJson).mockRejectedValueOnce(Error('断网'));
+        await expect(request()).rejects.toThrow('断网');
+        expect(card.note).toBe(fallback);
+        card.pendingNote='character';
+        vi.mocked(safeFetchJson).mockImplementationOnce(async()=>{state.cards=[];return respond(both);});
+        await request();
+        expect(state.cards).toEqual([]);
+    });
+    it('失败后可以从相册补齐，单独改写时保留另一项，更新已收录的手记',async()=>{
+        const card=trip(),signal=new AbortController().signal;
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(respond('{"note":"半封信"}'));
+        await expect(request()).rejects.toThrow('正文');
+        expect(card.note).toBeUndefined();
+        expect(card.story).toBeUndefined();
+        dismissArrival(state,cardKey(card));
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(respond(both));
+        expect(await writeReturnNote({...card},os,signal,'both')).toBe('written');
+        for(const owner of os.characters)rememberLetter(state,card,owner);
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(respond('{"story":"新见闻","note":"不该替换"}'));
+        await writeReturnNote({...card},os,signal,'story');
+        expect(card).toMatchObject({note:'新寄语',story:'新见闻'});
+        expect(state.journal.flatMap(e=>e.lines).filter(l=>l.text==='新见闻')).toHaveLength(2);
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(respond('{"note":"重写了","story":"不该替换"}'));
+        await writeReturnNote({...card},os,signal,'note');
+        expect(card).toMatchObject({note:'重写了',story:'新见闻'});
+        vi.mocked(safeFetchJson).mockRejectedValueOnce(Error('断网'));
+        await expect(writeReturnNote({...card},os,signal,'note')).rejects.toThrow();
+        expect(card).toMatchObject({note:'重写了',story:'新见闻'});
+    });
+    it('在别处改过的原信不被迟到的回复覆盖',async()=>{
+        const card=trip();
+        vi.mocked(safeFetchJson).mockImplementationOnce(async()=>{card.note='别处的新版';return respond(both);});
+        expect(await request()).toBe('skipped');
+        expect(card.note).toBe('别处的新版');
+        expect(card.story).toBeUndefined();
+    });
+    it('拒收长文、空白、指令标签和多段内容',()=>{
+        for(const input of ['字'.repeat(65),' ', '<think>只有构思','<script>1</script>','甲\n乙','{"text":"未完成'])expect(()=>parseReturnNote(JSON.stringify({note:input}),'note')).toThrow();
+    });
+});

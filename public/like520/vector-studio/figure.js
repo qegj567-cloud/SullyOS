@@ -1,0 +1,922 @@
+import {drawGlassLeg,legwearItems,isLegwearPart,readGlass} from './glassLeg.js';
+import {basewearItems,cutFields,cuttingPlane,cutPath} from './basewear.js';
+import {readArtImage,readGarmentArt,uploadedGarments} from './customArtwork.js';
+import {fitSurfaceEdge,mirrorBodySurface,nearestBodySurface,readBodySurface,surfaceDragDirection} from './bodySurface.js';
+import {clippedImage} from './partImages.js';
+import {drawnProfile,drawnVertices,tracedEdges,mapDrawnProfiles,readDrawnEdge,splitDrawnEdge} from './drawnEdge.js';
+import {mapTrimMount,registerGarment,wardrobePose} from './garmentRegistration.js';
+import {svg} from './geometry.js';
+import {sampleRings} from './curves.js';
+import {readTrims,trimName,trimColor,trimInsideDefault,trimBounds,trimPath,trimAnchors,trimInk,flowerCenter,hemFoldPaths} from './trims.js';
+
+export const figureNames={head:'整个头部',neck:'脖子',torso:'躯干',armL:'左臂',armR:'右臂',legL:'左腿',legR:'右腿'};
+export function wornStyles(value){
+  return Array.isArray(value)?value:value?[value]:[];
+}
+export function garmentTemplate(data,id,state){
+  const source=id?.split('-copy-')[0];
+  return legwearItems.find(g=>g.id===source) || basewearItems.find(g=>g.id===source) || data.clothes.find(g=>g.id===source) || data.retiredClothes?.find(g=>g.id===source) || uploadedGarments(state || data.currentFigure?.()).find(g=>g.id===source);
+}
+export function garmentName(data,id){
+  const template=garmentTemplate(data,id),number=id?.split('-copy-')[1];
+  return template?template.name+(number?' · '+number:''):'';
+}
+export function fitsBody(garment,body){
+  // Uploaded clothes use garmentArtPose's common attachment space on 01/02.
+  if(garment?.art)return (garment.art.body==='original')===(body==='original');
+  return Boolean(garment) && (!garment.bodyFamily || garment.bodyFamily===(body==='original'?'original':'studio'));
+}
+// Trim coordinates, custom control handles and symmetry pairs stay local.
+// Map the mount between the two hosts' rest frames before applying any pose.
+function resizedBodyTrim(data,trim,from,to){
+  if(!trim.host.startsWith(from+':'))return trim;
+  const key=trim.host.slice(from.length+1);
+  const before=data.bodies[from].find(part=>part.key===key);
+  const after=data.bodies[to].find(part=>part.key===key);
+  if(!before || !after)return trim;
+  const next={...trim,host:to+':'+key};
+  const [l,t,r,b]=before.bounds,[L,T,R,B]=after.bounds;
+  if(l===L && t===T && r===R && b===B)return next;
+  const sx=(R-L)/(r-l),sy=(B-T)/(b-t);
+  const identity=[1,0,0,1,0,0],[m00,m10,m01,m11,x,y]=trim.mount || identity;
+  const mount=[m00*sx,m10*sy,m01*sx,m11*sy,L+(x-l)*sx,T+(y-t)*sy];
+  if(mount.every((v,i)=>Math.abs(v-identity[i])<1e-9))delete next.mount;
+  else next.mount=mount;
+  return next;
+}
+// The head has identical geometry on both bases. Body contours stay local,
+// and colour and attached images travel with the character.
+export function switchStudioFigure(data,state,body){
+  if(state.body===body)return state;
+  const edits={...state.edits};
+  for(const {key} of data.bodies[body]){
+    const from=state.body+':'+key,to=body+':'+key;
+    const source={...edits[from]},target={...edits[to]};
+    if(key==='head'){
+      if(edits[from])edits[to]=edits[from];else delete edits[to];
+      delete edits[from];
+      continue;
+    }
+    for(const field of ['color','texture','textureFlip']){
+      if(Object.hasOwn(source,field))target[field]=source[field];else delete target[field];
+      delete source[field];
+    }
+    if(Object.keys(source).length)edits[from]=source;else delete edits[from];
+    if(Object.keys(target).length)edits[to]=target;else delete edits[to];
+  }
+  const next={...state,body,edits};
+  if(state.trims)next.trims=state.trims.map(trim=>resizedBodyTrim(data,trim,state.body,body));
+  return next;
+}
+// Both segmented bases share a wardrobe. Only the one-piece original needs
+// a separate clothing slot, without any copies of face, hair or uploaded art.
+export function switchProjectBody(data,project,body){
+  const state=project.figure || {body:'original',symmetry:true,clothes:{},edits:{}};
+  if(state.body===body)return project;
+  const next={...project};
+  if(state.body!=='original' && body!=='original'){
+    next.figure=switchStudioFigure(data,state,body);
+  }else{
+    const slots={...project.bodySlots};
+    const opposite=id=>id==='01'?'02':'01';
+    const previous=slots[state.body];
+    // Keep any independent draft made in an older editor recoverable.
+    const saveKey=state.body!=='original' && previous && !previous.wardrobeOnly && !slots[opposite(state.body)]
+      ?opposite(state.body):state.body;
+    const figure=switchStudioFigure(data,state,saveKey);
+    slots[saveKey]=slots[saveKey] && !slots[saveKey].wardrobeOnly
+      ?{...slots[saveKey],figure}
+      :{format:project.format,version:project.version,selected:{...project.selected},edits:{},wardrobeOnly:true,figure};
+    const other=opposite(body);
+    const loadKey=body==='original' || (slots[body] && !slots[other]?.wardrobeOnly)?body:other;
+    const target=slots[loadKey]?.figure;
+    next.figure=target?switchStudioFigure(data,target,body):{body,symmetry:state.symmetry,clothes:{},edits:{}};
+    if(slots[loadKey]?.wardrobeOnly)delete slots[loadKey];
+    next.bodySlots=slots;
+  }
+  // An uploaded whole-body image hides the new base. Keep its library item.
+  const skin=project.artwork?.skin;
+  if(skin?.selected!=null)next.artwork={...project.artwork,skin:{...skin,selected:null}};
+  return next;
+}
+export function setSkinTone(data,state,color){
+  const parts=data.bodies[state.body] || [];
+  const edits={...state.edits};
+  let changed=false;
+  for(const part of parts){
+    const id=state.body+':'+part.key;
+    if((edits[id]?.color || part.color).toLowerCase()===color)continue;
+    edits[id]={...edits[id],color};
+    changed=true;
+  }
+  return changed?{...state,edits}:state;
+}
+export function outfitFitsBody(data,clothes,body,state){
+  return Object.values(clothes).flatMap(wornStyles).every(id=>fitsBody(garmentTemplate(data,id,state),body));
+}
+export function garmentShelf(garment){
+  return garment?.shelf || (garment?.slot==='sleeve'?'coat':garment?.slot);
+}
+// Older ears had a single pair-wide transform, outline and trim host.
+// Keep that coordinate space when a saved work refers to the original part.
+function garmentParts(template,state,id){
+  if(template.legacyPair){
+    const host=id+':whole';
+    if(state.edits[host] || state.trims?.some(item=>item.host===host))return [template.legacyPair];
+  }
+  return template.parts;
+}
+export function exportGarmentStyle(data,state,slot,activeId,snapshot){
+  const template=garmentTemplate(data,activeId);
+  if(!template)return null;
+  const round3=n=>Math.round(n*1000)/1000;
+  const liveParts=figureParts(data,state);
+  const parts=garmentParts(template,state,activeId).filter(p=>!state.edits[activeId+':'+p.key]?.removed).map(p=>{
+    const key=activeId+':'+p.key;
+    const live=liveParts.find(item=>item.id===key);
+    if(p.glassLeg){
+      const edit=state.edits[key];
+      return {...p,rings:live.rings,bounds:live.bounds,color:edit?.color || p.color,glass:{...p.glass,...edit?.glass}};
+    }
+    // The catalog template is always authored in 01 coordinates. Retain the
+    // attachment when exporting a style worn on another body.
+    const full=live?.registration?{...p,id:key,slot}:live || {...p,id:key,slot};
+    const edit=state.edits?.[key] || {};
+    const localPose=figurePose({...full,fit:undefined},edit);
+    const flipped=localPose.a*localPose.d-localPose.b*localPose.c<0;
+    const xform=([x,y])=>{
+      const q=new DOMPoint(x,y).matrixTransform(localPose);
+      return [round3(q.x),round3(q.y)];
+    };
+    // Keep the editable settings in the snapshot, but bake the actual cut
+    // silhouette (including a sleeveless cut) for static catalog consumers.
+    if(template.cut){
+      const path=figurePath(full,edit);
+      if(!path)return null;
+      const ring=sampleRings(path)[0].slice(0,-1).map(xform);
+      if(flipped)ring.reverse();
+      const xs=ring.map(v=>v[0]),ys=ring.map(v=>v[1]);
+      return {...p,rings:[ring],bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],color:edit.color || p.color};
+    }
+    const rawOuter=figurePoints(full,edit).map(xform);
+    const outer=flipped?[rawOuter[0],...rawOuter.slice(1).reverse()]:rawOuter;
+    const holes=p.rings.slice(1).map(ring=>{
+      const pts=ring.map(xform);
+      return flipped?[pts[0],...pts.slice(1).reverse()]:pts;
+    });
+    const rings=[outer,...holes];
+    const xs=rings.flat().map(pt=>pt[0]),ys=rings.flat().map(pt=>pt[1]);
+    const bounds=[round3(Math.min(...xs)-.8),round3(Math.min(...ys)-.8),round3(Math.max(...xs)+.8),round3(Math.max(...ys)+.8)];
+    const rawBends=figureBends(full,edit);
+    const bends=(flipped?rawBends.map((_,i)=>rawBends[(rawBends.length-1-i)%rawBends.length]):rawBends).map(v=>v==null?null:round3(v));
+    const waves=figureWaves(full,edit);
+    const points=figurePoints(full,edit);
+    let profiles=figureEdgeProfiles(full,edit).map((prof,i)=>{
+      if(prof?.type!=='drawn')return prof?.type==='pleat'?{...prof}:null;
+      const vertices=drawnVertices(points[i],points[(i+1)%points.length],prof).map(xform);
+      return drawnProfile(flipped?vertices.reverse():vertices);
+    });
+    if(flipped)profiles.reverse();
+    const regions=(full.regions || []).map(reg=>{
+      if(reg.curveD){
+        const {curveD,...rest}=reg;
+        reg={...rest,rings:[sampleRings(curveD)[0].slice(0,-1)]};
+      }
+      const nextColor=regionColor(full,reg,edit);
+      if(reg.edge){
+        const out={...reg};
+        if(nextColor)out.defaultColor=nextColor;else delete out.defaultColor;
+        return out;
+      }
+      if(reg.rings){
+        const rings=reg.rings.map(rPts=>{
+          const mapped=rPts.map(xform);
+          return flipped?[mapped[0],...mapped.slice(1).reverse()]:mapped;
+        });
+        const out={...reg,rings};
+        if(reg.ringBends)out.ringBends=reg.ringBends.map(rb=>flipped?rb.map((_,i)=>rb[(rb.length-1-i)%rb.length]):[...rb]);
+        if(nextColor)out.defaultColor=nextColor;else delete out.defaultColor;
+        return out;
+      }
+      const regPts=reg.points.map(xform);
+      const out={...reg,points:flipped?[regPts[0],...regPts.slice(1).reverse()]:regPts};
+      if(reg.bends)out.bends=flipped?reg.bends.map((_,i)=>reg.bends[(reg.bends.length-1-i)%reg.bends.length]):[...reg.bends];
+      if(nextColor)out.defaultColor=nextColor;else delete out.defaultColor;
+      return out;
+    });
+    const baked={...structuredClone(p),rings,bounds,color:edit.color || full.color,bends,regions};
+    delete baked.curveEdges;delete baked.tailShape;
+    delete baked.legacy;delete baked.legacyV2;delete baked.legacySmooth;
+    if(profiles.some(Boolean))baked.edgeProfiles=profiles;else delete baked.edgeProfiles;
+    if(waves.some(Boolean))baked.waves=waves;else delete baked.waves;
+    return baked;
+  }).filter(Boolean);
+  return {
+    version:1,
+    kind:'item',
+    name:garmentName(data,activeId),
+    sourceId:template.id,
+    slot,
+    figure:snapshot,
+    catalogItem:{id:template.id,slot,name:template.name,parts},
+  };
+}
+// Only live instances belong to a combination. A piece can belong to one group.
+export function wornCombinations(groups,clothes){
+  if(!Array.isArray(groups))return [];
+  const available=new Set(Object.values(clothes).flatMap(wornStyles)),result=[];
+  for(const group of groups){
+    if(!/^(?:cloth-\d+|set-[\w-]+)$/.test(group?.source) || !Array.isArray(group.members))continue;
+    const members=group.members.filter(id=>available.delete(id));
+    if(members.length)result.push({source:group.source,members});
+  }
+  return result;
+}
+export function readFigure(value){
+  if(!value || !['original','01','02'].includes(value.body))return null;
+  const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{}};
+  if(Array.isArray(value.trims))result.trims=readTrims(value.trims);
+  for(const [key,worn] of Object.entries(value.clothes || {})){
+    if(!/^[a-z]+$/.test(key))continue;
+    const ids=[...new Set(wornStyles(worn).filter(id=>typeof id==='string' && /^cloth-\d+(?:-copy-[1-9]\d*)?$/.test(id)))];
+    if(key==='legwear'){
+      const pair=ids.findLast(id=>legwearItems.some(g=>g.id===id.split('-copy-')[0]));
+      if(pair)result.clothes.legwear=pair;
+    }else if(ids.length)result.clothes[key]=ids.length===1?ids[0]:ids;
+  }
+  if(Array.isArray(value.combinations))result.combinations=wornCombinations(value.combinations,result.clothes);
+  for(const [key,edit] of Object.entries(value.edits || {})){
+    if(!/^(original|01|02|cloth-\d+(?:-copy-[1-9]\d*)?|trim-[1-9]\d{0,5}):[\w-]+$/.test(key) || !edit || typeof edit!=='object')continue;
+    const clean={};
+    if(isLegwearPart(key)){
+      if(edit.glass)clean.glass=readGlass(edit.glass);
+      if(typeof edit.color==='string' && /^#[a-f\d]{6}$/i.test(edit.color))clean.color=edit.color;
+      if(edit.removed===true)clean.removed=true;
+      result.edits[key]=clean;
+      continue;
+    }
+    if(key.startsWith('cloth-') && key.endsWith(':whole')){
+      for(const name of Object.keys(cutFields))if(Number.isFinite(edit[name]))clean[name]=Math.max(0,Math.min(100,edit[name]));
+    }
+    if(edit.garmentArt && /^cloth-9\d{39}(?:-copy-\d+)?:whole$/.test(key))clean.garmentArt=readGarmentArt(edit.garmentArt);
+    for(const [name,min,max] of [['trimDepth',.5,60],['trimCount',1,32],['trimBend',-100,100],['tailBend',-100,100],['layer',-10000,10000]])if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,name==='trimCount'?Math.round(edit[name]):edit[name]));
+    if(['back','clothes','front'].includes(edit.plane))clean.plane=edit.plane;
+    if(typeof edit.trimInside==='boolean')clean.trimInside=edit.trimInside;
+    if(/^#[\da-f]{6}$/i.test(edit.trimInsideColor))clean.trimInsideColor=edit.trimInsideColor;
+    if(Number.isFinite(edit.trimStroke))clean.trimStroke=Math.max(.2,Math.min(4,edit.trimStroke));
+    if(Array.isArray(edit.trimControl) && edit.trimControl.length===2 && edit.trimControl.every(v=>Number.isFinite(v) && Math.abs(v)<=10000))clean.trimControl=[...edit.trimControl];
+    if(Array.isArray(edit.trimPoints) && [1,2].includes(edit.trimPoints.length) && edit.trimPoints.every(p=>Array.isArray(p) && p.length===2 && p.every(v=>Number.isFinite(v) && Math.abs(v)<=10000)))clean.trimPoints=edit.trimPoints.map(p=>[...p]);
+    for(const [name,min,max] of [['x',-300,300],['y',-300,300],['width',20,240],['height',20,240],['angle',-180,180],['flare',0,100],['wave',0,15],['foldWidth',0,200],['foldDepth',0,60]]){
+      if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,edit[name]));
+    }
+    if(edit.texture)clean.texture=readArtImage(edit.texture);
+    if(key.startsWith('cloth-') && edit.removed===true)clean.removed=true;
+    if(typeof edit.flipX==='boolean')clean.flipX=edit.flipX;
+    if(typeof edit.textureFlip==='boolean')clean.textureFlip=edit.textureFlip;
+    if(typeof edit.fitWaist==='boolean')clean.fitWaist=edit.fitWaist;
+    if(edit.followHair===true)clean.followHair=true;
+    if(typeof edit.unifiedRegions==='boolean')clean.unifiedRegions=edit.unifiedRegions;
+    if(edit.regionColors && typeof edit.regionColors==='object' && !Array.isArray(edit.regionColors)){
+      clean.regionColors={};
+      for(const [key,color] of Object.entries(edit.regionColors).slice(0,16))if(/^[a-z][a-z0-9-]{0,30}$/.test(key) && /^#[\da-f]{6}$/i.test(color))clean.regionColors[key]=color;
+    }
+    if(/^#[\da-f]{6}$/i.test(edit.color))clean.color=edit.color;
+    if(Number.isInteger(edit.edge))clean.edge=Math.max(0,Math.min(199,edit.edge));
+    if(Array.isArray(edit.bends) && edit.bends.length<=200 && edit.bends.every(v=>v===null || (Number.isFinite(v) && Math.abs(v)<=100)))clean.bends=[...edit.bends];
+    if(Array.isArray(edit.waves) && edit.waves.length<=200 && edit.waves.every(v=>Number.isFinite(v) && v>=0 && v<=15))clean.waves=[...edit.waves];
+    if(Array.isArray(edit.edgeProfiles) && edit.edgeProfiles.length<=200)clean.edgeProfiles=edit.edgeProfiles.map(p=>p?.type==='pleat' && Number.isFinite(p.count) && Number.isFinite(p.depth)?{type:'pleat',count:Math.max(1,Math.min(12,Math.round(p.count))),depth:Math.max(0,Math.min(15,p.depth))}:key.startsWith('cloth-')?readDrawnEdge(p) || readBodySurface(p):null);
+    if(Array.isArray(edit.points) && edit.points.length>=3 && edit.points.length<=200 && edit.points.every(p=>Array.isArray(p) && p.length===2 && p.every(v=>Number.isFinite(v) && Math.abs(v)<=100000)))clean.points=edit.points.map(p=>[...p]);
+    // Older contour edits refer to the original landmark order. Keep that
+    // outline for edited works; unedited clothes use the current templates.
+    if([1,2,3].includes(edit.outlineVersion))clean.outlineVersion=edit.outlineVersion;
+    else if(clean.points || clean.bends || clean.wave)clean.outlineVersion=1;
+    result.edits[key]=clean;
+  }
+  return result;
+}
+const smoothGarments=new Set(['cloth-30','cloth-58','cloth-140','cloth-160','cloth-161','cloth-162','cloth-163','cloth-164','cloth-181']);
+export function figureParts(data,state){
+  if(!state)return [];
+  const body=(data.bodies[state.body] || []).map(p=>({...p,id:state.body+':'+p.key}));
+  const pose=body.length?wardrobePose(data.bodies[state.body],state,figurePose):null;
+  let targets;
+  const surfaceTargets=()=>targets ??= state.body==='original'?(data.originalSurfaceTargets?.() || []):
+    body.map(p=>({key:p.key,path:figurePath(p,state.edits[p.id]),pose:figurePose(p,state.edits[p.id])}));
+  const clothes=Object.entries(state.clothes).flatMap(([slot,worn])=>wornStyles(worn).flatMap((id,index)=>{
+    const template=garmentTemplate(data,id,state);
+    if(template?.slot!==slot || !fitsBody(template,state.body))return [];
+    return garmentParts(template,state,id).filter(source=>!state.edits[id+':'+source.key]?.removed).map(source=>{
+      const key=id+':'+source.key,edit=state.edits[key] || {};
+      if(source.glassLeg){
+        const leg=body.find(p=>p.key===source.glassLeg),skin=state.edits[leg.id] || {};
+        const m=figurePose(leg,skin);
+        return {...source,id:key,slot,garment:id,rings:[displayedFigurePoints(leg,skin)],bounds:leg.bounds,
+          fit:[m.a,m.b,m.c,m.d,m.e,m.f],legPath:figurePath(leg,skin)};
+      }
+      if(source.skinPart){
+        const target=body.find(p=>p.key===source.skinPart),skin=state.edits[target.id] || {};
+        const m=figurePose(target,skin),settings=state.edits[id+':whole'] || {};
+        return {...source,id:key,slot,garment:id,cut:template.cut,surfaceTargets,
+          name:source.name+(id===template.id?'':' · '+id.split('-copy-')[1]),
+          rings:[figurePoints(target,skin)],smooth:target.smooth,bends:figureBends(target,skin),
+          waves:figureWaves(target,skin),bounds:target.bounds,fit:[m.a,m.b,m.c,m.d,m.e,m.f],
+          stackOffset:index/wornStyles(worn).length*3,fabric:state.edits[id+':fabric']?.texture,
+          planeCut:cuttingPlane(state.body,target,template.cut,settings)};
+      }
+      if(template.art){
+        const mount=garmentArtPose(data,state,template.art.group).multiply(new DOMMatrix(template.art.mount));
+        const m=figureLayout(state).inverse().multiply(mount);
+        return {...source,id:key,slot,garment:id,customArt:true,fit:[m.a,m.b,m.c,m.d,m.e,m.f],stackOffset:index/wornStyles(worn).length*3};
+      }
+      const anchor=source.anchor || defaultAttachment(slot,source.key);
+      let p=source.tailShape && edit.tailBend?{...source,...template.bendTail(edit.tailBend)}:source;
+      const skinPose=(slot==='coat' || slot==='bottom')?pose:null;
+      // The low shoe follows the folded sock hem, which is wider than the
+      // foot. Keep its arc intact instead of fitting it to individual toes.
+      const arcShoe=template.id==='cloth-190',shortBoot=template.id==='cloth-22';
+      // Keep the flared cuff in arm space too. Projecting the loose fabric
+      // onto the thumb creates a step at the wrist on the shorter body.
+      const followLimb=shortBoot || arcShoe || source.looseSleeve;
+      if(!followLimb && !source.tailShape && (state.body==='02' || skinPose || slot==='sock' && state.body==='01') && anchor && !source.headAttach && (!source.waist || edit.fitWaist!==false)){
+        const neutral={body:state.body,clothes:{},edits:{}};
+        const baseFit=source.waist?waistFit(data,skinPose?{...state,clothes:{}}:neutral,source):wardrobeFit(data,skinPose?state:neutral,anchor);
+        const sourceFit=source.waist?waistFit(data,{...neutral,body:'01'},source):undefined;
+        const leg=slot==='sock' && body.find(p=>p.key===anchor);
+        const sock=leg?{id:template.id,body:state.body,legPath:figurePath(leg,state.edits[leg.id])}:null;
+        p=registerGarment(data,source,state.body,slot,anchor,sourceFit,baseFit,b=>figurePath(b,{}),ringPath,skinPose,sock);
+      }
+      const legacy=edit.outlineVersion===1?p.legacy:edit.outlineVersion===2 && (edit.points || edit.bends || edit.waves?.some(Boolean))?p.legacyV2:null;
+      const part={...p,...(legacy?{...legacy,bends:legacy.bends,holeBends:legacy.holeBends,edgeProfiles:undefined,pleatFolds:false,legacyOutlineVersion:edit.outlineVersion}:{}),surfaceTargets,slot,id:key,garment:id,stackOffset:index/wornStyles(worn).length*3};
+      if(!legacy && smoothGarments.has(template.id))part.softTrace=true;
+      if(p.hairLinked || (p.optionalHair && edit.followHair) || ['cloth-33','cloth-120'].includes(template.id)){
+        part.hairLinked=true;
+        part.color=data.mainHairColor?.() || p.color;
+        if(p.earFade){
+          const tint=edit.color || part.color;
+          part.regions=p.regions.map((region,i)=>({...region,defaultColor:lightenFur(tint,i?.73:.37)}));
+        }
+      }
+      if(id!==template.id)part.name=(p.name || template.name)+' · '+id.split('-copy-')[1];
+      if(template.bodyFamily==='original'){
+        // Convert the 01 placement and group transform back to local coordinates.
+        const m=figureLayout(state).inverse().translate(238,323).scale(1/.82,1).translate(-233.475,-194);
+        part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
+      }else if((arcShoe || shortBoot) && state.body==='02'){
+        // Keep one smooth sole. The foot narrows abruptly at the last few
+        // rows, so mapping the boot row by row would pinch its corners.
+        const left=source.key==='left',leg=body.find(p=>p.key===(left?'legL':'legR'));
+        const foot=figurePose(leg,state.edits[leg.id]);
+        const m=shortBoot
+          ?foot.translate(left?230.6:236.35,375.75).scale(.835,.76).translate(left?-226.15:-240.8,-438.15)
+          :foot.translate(left?213.5:253.45,373.4).scale(.91,.84).translate(left?-209:-257.95,-434.6);
+        part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
+      }else if(p.waist && state.edits[key]?.fitWaist!==false)part.fit=waistFit(data,state,source);
+      else if(p.headAttach)part.fit=headAttachFit(data,state,body);
+      else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source.rings[0][0]:null);
+      return part;
+    });
+  }));
+  const hosts=[...body,...clothes];
+  const trims=(state.trims || []).flatMap(item=>{
+    const host=hosts.find(p=>p.id===item.host);if(!host)return [];
+    const mount=mapTrimMount(item,new DOMMatrix(item.mount),host.registration?.forward);
+    const bounds=trimBounds(item),[l,t,r,b]=bounds,pose=figurePose(host,state.edits[host.id]).multiply(mount);
+    return [{id:item.id+':whole',key:'whole',slot:'trim',hostSlot:host.slot,hostPlane:host.plane,name:trimName(item.kind)+' '+item.id.slice(5),trim:item,bounds,rings:[[[l,t],[r,t],[r,b],[l,b]]],color:trimColor(item.kind),fit:[pose.a,pose.b,pose.c,pose.d,pose.e,pose.f]}];
+  });
+  return [...hosts,...trims];
+}
+export function garmentArtPose(data,state,group){
+  if(state.body==='original')return new DOMMatrix();
+  if(['headwear','face'].includes(group))return headPose(data,state);
+  const anchor=['bottom','sock','shoe'].includes(group)?'lower':['collar','bow'].includes(group)?'neck':'torso';
+  return new DOMMatrix(wardrobeFit(data,state,anchor));
+}
+function defaultAttachment(slot,key){
+  const side=key==='left'?'L':key==='right'?'R':'';
+  if(slot==='sleeve' || slot==='sock' || slot==='shoe')return side && ({sleeve:'arm',sock:'leg',shoe:'foot'}[slot]+side);
+  return {coat:'torso',bottom:'lower',collar:'neck',bow:'neck'}[slot];
+}
+// Artwork is placed on 01. Map its attachment into the selected body before
+// applying the garment's own editable transform, including on copies and trims.
+function wardrobeFit(data,state,anchor,fixedRoot){
+  const foot=anchor.startsWith('foot'),lower=anchor==='lower';
+  const key=foot?'leg'+anchor.slice(-1):lower?'torso':anchor;
+  const source=data.bodies['01'].find(p=>p.key===key);
+  const target=data.bodies[state.body].find(p=>p.key===key);
+  const edit=state.edits[state.body+':'+key];
+  if(state.body==='01' && !edit && !lower)return undefined;
+  const [l,t,r,b]=source.bounds,[L,T,R,B]=target.bounds;
+  const sx=(R-L)/(r-l);
+  let sy=(B-T)/(b-t),y=t,Y=T;
+  if(foot){sy=sx;y=b;Y=B;}
+  if(lower){
+    y=t+(b-t)*.72;Y=T+(B-T)*.72;
+    const ankle=(body)=>data.bodies[body].find(p=>p.key==='legL').bounds[3];
+    sy=(ankle(state.body)-Y)/(ankle('01')-y);
+  }
+  let m=figurePose(target,edit).translate((L+R)/2,Y).scale(sx,sy).translate(-(l+r)/2,-y);
+  // Follow the hip, keeping the authored tail silhouette on shorter torsos.
+  if(fixedRoot){
+    const [x,y]=fixedRoot,root=m.transformPoint(new DOMPoint(x,y));
+    m=new DOMMatrix().translate(root.x,root.y).rotate(edit?.angle || 0).scale(edit?.flipX?-1:1,1).translate(-x,-y);
+  }
+  return [m.a,m.b,m.c,m.d,m.e,m.f];
+}
+function headAttachFit(data,state,body){
+  if(state.body==='original')return data.originalHeadFit?.();
+  const headEdit=state.edits[state.body+':head'];
+  if(!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined))return undefined;
+  const head=body.find(p=>p.key==='head');
+  if(!head)return undefined;
+  const m=figurePose(head,headEdit);
+  return [m.a,m.b,m.c,m.d,m.e,m.f];
+}
+export function regionColor(part,region,edit={}){
+  if(!region)return null;
+  return edit.regionColors?.[region.key] || (!edit.unifiedRegions && region.defaultColor) || null;
+}
+// Rebuild each accent from the authored palette so repeated swatch changes never drift.
+export function garmentPalette(part,color){
+  const channels=hex=>hex.slice(1).match(/../g).map(pair=>parseInt(pair,16));
+  const base=channels(part.color),chosen=channels(color),regionColors={};
+  for(const region of part.regions){
+    if(!region.defaultColor)continue;
+    const rgb=channels(region.defaultColor).map((channel,i)=>{
+      const from=base[i],to=chosen[i];
+      if(channel===from)return to;
+      return Math.round(channel<from?to*channel/from:to+(255-to)*(channel-from)/(255-from));
+    });
+    const tint='#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('');
+    if(tint!==region.defaultColor.toLowerCase())regionColors[region.key]=tint;
+  }
+  return {color,regionColors,unifiedRegions:false};
+}
+function waistFit(data,state,part){
+  const body=data.bodies[state.body==='original'?'01':state.body],torso=body.find(p=>p.key==='torso');
+  const edit=state.edits[state.body+':torso'] || {},[l,t,r,b]=torso.bounds,y=t+(b-t)*.72;
+  const ring=figurePoints(torso,edit),crossings=[];
+  for(let i=0;i<ring.length;i++){
+    const a=ring[i],c=ring[(i+1)%ring.length];
+    if((a[1]<=y && c[1]>y)||(c[1]<=y && a[1]>y))crossings.push(a[0]+(y-a[1])*(c[0]-a[0])/(c[1]-a[1]));
+  }
+  let left=crossings.length?Math.min(...crossings):l,right=crossings.length?Math.max(...crossings):r;
+  const coatId=wornStyles(state.clothes.coat).findLast(id=>{
+    const garment=garmentTemplate(data,id);
+    return fitsBody(garment,state.body) && garmentShelf(garment)==='coat' && !garment.parts.some(p=>p.waist);
+  });
+  const pose=figurePose(torso,edit);
+  const coat=coatId && figureParts(data,{...state,clothes:{coat:coatId},trims:[]}).find(p=>p.garment===coatId && p.plane!=='back');
+  if(coat){
+    const coatEdit=state.edits[coatId+':'+coat.key] || {};
+    const mapping=pose.inverse().multiply(figurePose(coat,coatEdit)),edge=sampleRings(figurePath(coat,coatEdit))[0].map(p=>new DOMPoint(...p).matrixTransform(mapping)),hits=[];
+    for(let i=0;i<edge.length;i++){
+      const a=edge[i],c=edge[(i+1)%edge.length];
+      if((a.y<=y && c.y>y)||(c.y<=y && a.y>y))hits.push(a.x+(y-a.y)*(c.x-a.x)/(c.y-a.y));
+    }
+    // A covering top owns the shoulder-to-hem silhouette: tuck the waistband
+    // just inside it rather than letting tiny corners poke out at the sides.
+    if(hits.length>=2 && Math.max(...hits)-Math.min(...hits)>(right-left)*.7){
+      left=Math.max(left,Math.min(...hits));right=Math.min(right,Math.max(...hits));
+    }
+  }
+  const inset=Math.min(1.5,(right-left)*.04);
+  const a=new DOMPoint(left+inset,y).matrixTransform(pose),c=new DOMPoint(right-inset,y).matrixTransform(pose);
+  const feet=body.filter(p=>p.key==='legL' || p.key==='legR').map(p=>new DOMPoint((p.bounds[0]+p.bounds[2])/2,p.bounds[3]-10).matrixTransform(figurePose(p,state.edits[state.body+':'+p.key] || {})));
+  const hem=feet.reduce((sum,p)=>sum+p.y,0)/feet.length;
+  const [L,T,R]=part.waist,dx=c.x-a.x,dy=c.y-a.y,length=Math.hypot(dx,dy)||1;
+  const sy=Math.max(20,hem-(a.y+c.y)/2)/(part.bounds[3]-T),sx=dx/(R-L),skew=dy/(R-L);
+  const vx=-dy/length*sy,vy=dx/length*sy;
+  return [sx,skew,vx,vy,a.x-sx*L-vx*T,a.y-skew*L-vy*T];
+}
+export function figurePeer(parts,part){
+  if(part?.trim?.kind==='hem-fold-1')return null;
+  if(part?.trim)return parts.find(p=>p.id!==part.id && p.id===part.trim.peer+':whole' && p.trim?.peer===part.trim.id) || null;
+  const paired={sleeveL:'sleeveR',sleeveR:'sleeveL',pantL:'pantR',pantR:'pantL',armL:'armR',armR:'armL',legL:'legR',legR:'legL',left:'right',right:'left'};
+  if(!part || !paired[part.key])return null;
+  const owner=part.id.split(':')[0];
+  return parts.find(p=>p.id===owner+':'+paired[part.key]) || null;
+}
+
+export function changeFigure(data,state,selected,values){
+  if(values.color && selected.startsWith(state.body+':') && Object.keys(values).length===1){
+    return setSkinTone(data,state,values.color);
+  }
+  const parts=figureParts(data,state),part=parts.find(p=>p.id===selected);
+  if(!part)return state;
+  const previous=state.edits[selected] || {};
+  const source={...previous,outlineVersion:part.legacyOutlineVersion || 3,waves:figureWaves(part,previous),...values};
+  if(values.edgeProfiles && part.registration){
+    const local=values.points || figurePoints(part,previous);
+    source.edgeProfiles=mapDrawnProfiles(values.edgeProfiles,local,part.registration.reverse);
+    // Changing the fit of one edge shouldn't resample the remaining
+    // curves on the other edges via the body fitting transform.
+    if(!values.points && Number.isInteger(values.edge) && previous.edgeProfiles){
+      source.edgeProfiles.forEach((profile,i)=>{
+        const saved=previous.edgeProfiles[i];
+        if(i!==values.edge && profile?.type==='drawn' && saved?.type==='drawn')source.edgeProfiles[i]=saved;
+      });
+    }
+  }
+  if(values.points && part.registration)source.points=values.points.map(part.registration.reverse);
+  if(Object.hasOwn(values,'trimBend'))delete source.trimControl;
+  if(Object.hasOwn(values,'wave'))source.waves=source.waves.map((v,i)=>i===(values.edge ?? source.edge ?? 0)?values.wave:v);
+  delete source.wave;
+  if(values.regionColors && Object.keys(values.regionColors).length && !Object.hasOwn(values,'unifiedRegions'))delete source.unifiedRegions;
+  if(source.unifiedRegions===false)delete source.unifiedRegions;
+  if(source.texture===null){delete source.texture;delete source.textureFlip;}
+  const edits={...state.edits,[selected]:source};
+  const peer=state.symmetry!==false && figurePeer(parts,part);
+  if(peer){
+    const target={...state.edits[peer.id]};
+    for(const key of ['width','height','x','y','angle','flipX','color','foldWidth','foldDepth','trimDepth','trimCount','trimBend','trimStroke','trimInside','trimInsideColor','unifiedRegions','followHair']){
+      if(Object.hasOwn(values,key))target[key]=key==='x' || key==='angle'?-values[key]:values[key];
+    }
+    if(target.unifiedRegions===false)delete target.unifiedRegions;
+    if(values.regionColors && Object.keys(values.regionColors).length && !Object.hasOwn(values,'unifiedRegions'))delete target.unifiedRegions;
+    const poseForSymmetry=(p,e)=>figurePose(part.headAttach && peer.headAttach?{...p,fit:undefined}:p,e);
+    if(part.trim && Object.hasOwn(values,'trimPoints')){
+      const head=data.bodies[state.body==='original'?'01':state.body].find(p=>p.key==='head'),axis=(head.bounds[0]+head.bounds[2])/2;
+      const hostPart=parts.find(p=>p.id===part.trim.host),peerHost=parts.find(p=>p.id===peer.trim.host);
+      const trimSymPose=(p,e,h)=>h?.headAttach && hostPart?.headAttach && peerHost?.headAttach
+        ?figurePose({...h,fit:undefined},state.edits[h.id]).multiply(new DOMMatrix(p.trim.mount)).multiply(figurePose({...p,fit:undefined},e))
+        :figurePose(p,e);
+      const mapping=trimSymPose(peer,target,peerHost).inverse().multiply(new DOMMatrix().translate(2*axis,0).scale(-1,1)).multiply(trimSymPose(part,source,hostPart));
+      target.trimPoints=trimAnchors(part,source).map(p=>{const q=new DOMPoint(...p).matrixTransform(mapping);return [q.x,q.y];});
+      if(source.trimControl){const q=new DOMPoint(...source.trimControl).matrixTransform(mapping);target.trimControl=[q.x,q.y];}
+    }
+    if(Object.hasOwn(values,'trimBend'))delete target.trimControl;
+    if(Object.hasOwn(values,'regionColors'))target.regionColors={...values.regionColors};
+    if(Object.hasOwn(values,'texture')){
+      if(values.texture){target.texture=values.texture;target.textureFlip=!source.textureFlip;}
+      else{delete target.texture;delete target.textureFlip;}
+    }
+    if(['points','flare','wave','waves','edge','bends','edgeProfiles'].some(key=>Object.hasOwn(values,key))){
+      const head=data.bodies[state.body==='original'?'01':state.body].find(p=>p.key==='head');
+      const axis=(head.bounds[0]+head.bounds[2])/2;
+      // Reflect the edited outline in character coordinates (or head-local coordinates
+      // for head-attached pairs), then bring it into its partner's local coordinates.
+      const reflection=new DOMMatrix().translate(2*axis,0).scale(-1,1);
+      const mapping=poseForSymmetry(peer,target).inverse().multiply(reflection).multiply(poseForSymmetry(part,source));
+      target.flare=source.flare || 0;
+      target.points=figurePoints(part,source).map(([x,y])=>{
+        const p=new DOMPoint(x,y).matrixTransform(mapping);
+        if(peer.sleeve && target.flare){
+          const [l,t,r,b]=peer.bounds,amount=target.flare/100;
+          const y=(p.y+amount*52*t/(b-t))/(1+amount*52/(b-t));
+          const factor=1+amount*(y-t)/(b-t)*.7;
+          return [(l+r)/2+(p.x-(l+r)/2)/factor,y];
+        }
+        return [p.x,p.y];
+      }).reverse();
+      if(peer.registration)target.points=target.points.map(peer.registration.reverse);
+      delete target.wave;
+      target.waves=source.waves.map((_,i)=>source.waves[(source.waves.length-2-i+source.waves.length)%source.waves.length]);
+      const profiles=figureEdgeProfiles(part,source);
+      target.edgeProfiles=profiles.map((_,i)=>{
+        const p=profiles[(profiles.length-2-i+profiles.length)%profiles.length];
+        if(p?.type==='drawn')return {type:'drawn',samples:p.samples.slice().reverse().map(([u,v])=>[1-u,v])};
+        return mirrorBodySurface(p,peer,target.edgeProfiles?.[i]);
+      });
+      if(peer.registration)target.edgeProfiles=mapDrawnProfiles(target.edgeProfiles,figurePoints(peer,target),peer.registration.reverse);
+      target.edge=(target.points.length-2-(source.edge || 0)+target.points.length)%target.points.length;
+      const bends=figureBends(part,source);
+      target.bends=bends.map((_,i)=>bends[(bends.length-2-i+bends.length)%bends.length]);
+      target.outlineVersion=source.outlineVersion;
+    }
+    edits[peer.id]=target;
+  }
+  return {...state,edits};
+}
+export function figurePose(part,edit={}){
+  const [l,t,r,b]=part.bounds,cx=(l+r)/2,cy=part.key==='head'?b:t;
+  return new DOMMatrix(part.fit).translate(cx+(edit.x || 0),cy+(edit.y || 0)).rotate(edit.angle || 0).scale((edit.flipX?-1:1)*(edit.width ?? 100)/100,(edit.height ?? 100)/100).translate(-cx,-cy);
+}
+export function figurePoints(part,edit={}){
+  const points=edit.points && part.registration?edit.points.map(part.registration.forward):edit.points;
+  return flarePoints(part,edit,points || part.rings[0]);
+}
+function flarePoints(part,edit,points){
+  const amount=(edit.flare || 0)/100;
+  if(!part.sleeve || !amount)return points;
+  const [l,t,r,b]=part.bounds;
+  return points.map(([x,y])=>{const f=(y-t)/(b-t);return [x+(x-(l+r)/2)*amount*f*.7,y+amount*f*52];});
+}
+export function figureFoldPath(part,edit,fold){
+  // The authored fold narrows to a point; its two curved sides enclose a face.
+  // Deform the face with the sleeve before the shared width/height transform.
+  const [a,b,c]=fold.points,dx=c[0]-a[0],dy=c[1]-a[1],length=Math.hypot(dx,dy)||1;
+  const amount=(edit.foldWidth ?? 100)/100;
+  const base=fold.base || [-dy/length*fold.width,dx/length*fold.width];
+  const offset=(p,k)=>[p[0]+base[0]*amount*k,p[1]+base[1]*amount*k];
+  const [tip,control,end,outer,back]=flarePoints(part,edit,[a,b,c,offset(c,1),offset(b,.5)]);
+  return `M${tip} Q${control} ${end} L${outer} Q${back} ${tip}Z`;
+}
+export function figureBends(part,edit={}){
+  const points=figurePoints(part,edit);
+  return points.map((_,i)=>edit.bends?.[i] ?? (!edit.points?part.bends?.[i]:null) ?? null);
+}
+export function figureWaves(part,edit={}){
+  return figurePoints(part,edit).map((_,i)=>edit.waves?.[i] ?? part.waves?.[i] ?? (i===(edit.edge || 0)?edit.wave || 0:0));
+}
+export function figureEdgeProfiles(part,edit={}){
+  if(edit.edgeProfiles && part.registration){
+    return mapDrawnProfiles(edit.edgeProfiles,edit.points || part.registration.source,part.registration.forward);
+  }
+  return figurePoints(part,edit).map((_,i)=>edit.edgeProfiles?edit.edgeProfiles[i] || null:part.edgeProfiles?.[i] || null);
+}
+export function pleatEdge(points,index,bend,profile){
+  const a=points[index],b=points[(index+1)%points.length],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)||1;
+  const normal=[-dy/length,dx/length],at=t=>[a[0]+dx*t+normal[0]*length*(bend || 0)/100*2*t*(1-t),a[1]+dy*t+normal[1]*length*(bend || 0)/100*2*t*(1-t)];
+  const vertices=[a],seams=[],half=Math.min(profile.depth*.4,length/(profile.count+1)*.13)/length;
+  for(let i=1;i<=profile.count;i++){
+    const t=i/(profile.count+1),outer=at(t-half),end=at(t+half).map((v,k)=>v+normal[k]*profile.depth);
+    vertices.push(outer,end);seams.push({outer,end});
+  }
+  vertices.push(b);return {vertices,seams,normal};
+}
+export function figureFolds(part,edit={}){
+  if(!part.pleatFolds)return part.folds || [];
+  const points=figurePoints(part,edit),bends=figureBends(part,edit),profiles=figureEdgeProfiles(part,edit),rise=(part.bounds[3]-part.bounds[1])*.8;
+  return profiles.flatMap((profile,i)=>{
+    if(profile?.type!=='pleat' || figureWaves(part,edit)[i])return [];
+    const {seams,normal}=pleatEdge(points,i,bends[i],profile);
+    return seams.map(({outer,end})=>{
+      const tip=end.map((v,k)=>v-normal[k]*rise),control=tip.map((v,k)=>(v+end[k])/2);
+      return {points:[tip,control,end],base:outer.map((v,k)=>v-end[k])};
+    });
+  });
+}
+export function removeFigureNodes(part,edit,indices){
+  const points=figurePoints(part,edit),bends=figureBends(part,edit),waves=figureWaves(part,edit);
+  const kept=points.map((_,i)=>i).filter(i=>!indices.has(i));
+  if(kept.length<3)return null;
+  return {points:kept.map(i=>points[i]),bends:kept.map(i=>bends[i]),
+    // Only an edge whose two endpoints survive retains its wave. A newly
+    // joined edge never inherits a wave from either of the removed edges.
+    waves:kept.map((i,k)=>kept[(k+1)%kept.length]===(i+1)%points.length?waves[i]:0),
+    edgeProfiles:kept.map((i,k)=>kept[(k+1)%kept.length]===(i+1)%points.length?figureEdgeProfiles(part,edit)[i]:null),flare:0};
+}
+export function edgeMidpoint(points,index,bend){
+  const a=points[index],b=points[(index+1)%points.length];
+  return [(a[0]+b[0])/2-(b[1]-a[1])*bend/200,(a[1]+b[1])/2+(b[0]-a[0])*bend/200];
+}
+function ringPath(points,smooth,edit={},edge=null){
+  const traced=edit.softTrace && tracedEdges(points,edit.edgeProfiles);
+  let path='M'+points[edge ?? 0].join(',');
+  for(let i=edge ?? 0;i<(edge===null?points.length:edge+1);i++){
+    const a=points[i],b=points[(i+1)%points.length];
+    const wave=edit.waves?.[i] ?? (i===(edit.edge || 0)?edit.wave || 0:0);
+    const surface=edit.surfaceEdges?.[i];
+    if(surface){
+      if(a!==surface[0][0])path+='L'+surface[0][0].join(',');
+      for(const span of surface)path+='C'+span.slice(1).map(p=>p.join(',')).join(' ');
+      if(b!==surface.at(-1)[3])path+='L'+b.join(',');
+    }else if(wave){
+      const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy)||1;
+      for(let j=0;j<6;j++){
+        const t=j/6,u=(j+1)/6,sign=j%2?-1:1;
+        const p=k=>[a[0]+dx*k,a[1]+dy*k];
+        const c=p(t+(u-t)/3),d=p(t+2*(u-t)/3);
+        for(const v of [c,d]){v[0]-=dy/length*wave*sign;v[1]+=dx/length*wave*sign;}
+        path+='C'+c.join(',')+' '+d.join(',')+' '+p(u).join(',');
+      }
+    }else if(edit.edgeProfiles?.[i]?.type==='pleat'){
+      path+=pleatEdge(points,i,edit.bends?.[i],edit.edgeProfiles[i]).vertices.slice(1).map(p=>'L'+p.join(',')).join('');
+    }else if(edit.bends?.[i]!=null){
+      const bend=edit.bends[i] || 0;
+      const cx=(a[0]+b[0])/2-(b[1]-a[1])*bend/100,cy=(a[1]+b[1])/2+(b[0]-a[0])*bend/100;
+      path+='Q'+cx+','+cy+' '+b.join(',');
+    }else if(traced && (!edit.edgeProfiles?.[i] || edit.edgeProfiles[i].type==='drawn')){
+      path+=traced[i];
+    }else if(edit.edgeProfiles?.[i]?.type==='drawn'){
+      path+=drawnVertices(a,b,edit.edgeProfiles[i]).slice(1).map(p=>'L'+p.join(',')).join('');
+    }else if(smooth){
+      const prev=points[(i+points.length-1)%points.length],next=points[(i+2)%points.length];
+      const c=a.map((v,k)=>v+(b[k]-prev[k])*.12),d=b.map((v,k)=>v-(next[k]-a[k])*.12);
+      path+='C'+c.join(',')+' '+d.join(',')+' '+b.join(',');
+    }else path+='L'+b.join(',');
+  }
+  return path+(edge===null?'Z':'');
+}
+// Both the canvas handles and the exported outline use the same fitted vertices.
+const fittedContours=new WeakMap();
+function fittedContour(part,edit){
+  if(!part.surfaceTargets || !edit.edgeProfiles?.some(p=>p?.type==='surface'))return null;
+  const cached=fittedContours.get(part);
+  if(cached?.edit===edit)return cached;
+  const raw=figurePoints(part,edit),points=[...raw],targets=part.surfaceTargets(),pose=figurePose(part,edit),toBinding=[];
+  const fits=raw.map((a,i)=>{
+    let profile=edit.edgeProfiles[i];
+    if(profile?.type!=='surface')return null;
+    let body=targets.find(p=>p.key===profile.target);
+    // Closet items can move between a segmented base and the original one-piece body.
+    if(!body && targets.length){
+      profile=nearestBodySurface(part,raw,i,pose);
+      body=targets.find(p=>p.key===profile?.target);
+    }
+    if(!body)return null;
+    // Waist-fitted garments already inherit the torso's current placement.
+    const reference=part.waist && edit.fitWaist!==false?body.pose:new DOMMatrix(profile.frame);
+    const j=(i+1)%raw.length,fit=fitSurfaceEdge(reference,body,pose,a,raw[j],edit.edgeProfiles[i].gap);
+    if(fit){
+      const spans=fit.spans;
+      points[i]=spans[0][0];points[j]=spans.at(-1)[3];
+      toBinding[i]=pose.inverse().multiply(reference).multiply(body.pose.inverse()).multiply(pose);
+    }
+    return fit;
+  });
+  const result={points,edges:fits.map(f=>f?.spans),fits,toBinding,edit};fittedContours.set(part,result);return result;
+}
+export function figureSurfaceDrag(part,edit,index,start){
+  const fit=fittedContour(part,edit)?.fits[index];
+  if(!fit)return null;
+  const pose=figurePose(part,edit),p=start.matrixTransform(pose);
+  const [nx,ny]=surfaceDragDirection(fit,[p.x,p.y]);
+  // Project local pointer movement onto the figure-space outward normal.
+  return [nx*pose.a+ny*pose.b,nx*pose.c+ny*pose.d];
+}
+export function displayedFigurePoints(part,edit={}){
+  return fittedContour(part,edit)?.points || figurePoints(part,edit);
+}
+export function figureEdgeCenter(part,edit,index,forInsertion=false){
+  const fitted=fittedContour(part,edit);
+  const profile=figureEdgeProfiles(part,edit)[index];
+  if(profile?.type==='drawn' && figureBends(part,edit)[index]==null && !figureWaves(part,edit)[index]){
+    const points=figurePoints(part,edit);
+    return splitDrawnEdge(points[index],points[(index+1)%points.length],profile).middle;
+  }
+  if(!fitted?.edges[index])return edgeMidpoint(figurePoints(part,edit),index,figureBends(part,edit)[index]);
+  const spans=fitted.fits[index].base;
+  const d=forInsertion?'M'+spans[0][0] + spans.map(s=>'C'+s.slice(1).join(' ')).join(''):figureEdgePath(part,edit,index);
+  const path=svg('path',{d});
+  const p=path.getPointAtLength(path.getTotalLength()/2);
+  const point=forInsertion?new DOMPoint(p.x,p.y).matrixTransform(fitted.toBinding[index]):p;
+  return [point.x,point.y];
+}
+function outerPath(part,edit,index=null){
+  const fitted=fittedContour(part,edit);
+  const curves=part.sockEdges || part.curveEdges;
+  const originalEdges=curves && !edit.points && !edit.bends && !edit.edgeProfiles && !edit.wave && !edit.waves?.some(Boolean)
+    && !part.legacyOutlineVersion?curves:null;
+  const smooth=edit.points && !edit.bends && part.legacySmooth?true:part.smooth;
+  return ringPath(fitted?.points || figurePoints(part,edit),smooth,{...edit,softTrace:part.softTrace,bends:figureBends(part,edit),
+    edgeProfiles:figureEdgeProfiles(part,edit),surfaceEdges:fitted?.edges || originalEdges},index);
+}
+export function figureEdgePath(part,edit,index){
+  return outerPath(part,edit,index);
+}
+export function figurePath(part,edit={}){
+  if(part.trim)return trimPath(part,edit);
+  if(part.cut)return cutPath(outerPath(part,edit),part.planeCut);
+  return outerPath(part,edit)+part.rings.slice(1).map((p,i)=>ringPath(p,part.smooth,{bends:part.holeBends?.[i],softTrace:part.softTrace})).join('');
+}
+// Measure only visible silhouettes. Texture images, masks and editing handles
+// often span the full drawing canvas, well beyond the actual garment.
+export function paintedBounds(root){
+  const inverse=root.getScreenCTM()?.inverse();
+  if(!inverse || !Number.isFinite(inverse.a))return null;
+  const shapes=root.querySelectorAll('[data-figure-part] > path:first-of-type,[data-category] > path:first-of-type,[data-artwork] > image');
+  let top=Infinity,bottom=-Infinity,half=0;
+  for(const shape of shapes){
+    if(shape.closest('defs,clipPath,mask'))continue;
+    const box=shape.getBoundingClientRect();
+    if(!box.width || !box.height)continue;
+    const l=new DOMPoint(box.left,box.top).matrixTransform(inverse);
+    const r=new DOMPoint(box.right,box.bottom).matrixTransform(inverse);
+    top=Math.min(top,l.y);
+    bottom=Math.max(bottom,r.y);
+    half=Math.max(half,236-l.x,r.x-236);
+  }
+  return Number.isFinite(top)?{top,bottom,half}:null;
+}
+
+// A still image needs a finite canvas. Keep this framing out of the live
+// puppet so that a taller accessory never changes its on-screen size.
+export function figureFrame(root){
+  let host;
+  try{
+    if(!root.isConnected){
+      host=document.createElement('div');
+      host.style.cssText='position:fixed;inset:0 auto auto 0;width:472px;height:472px;visibility:hidden;pointer-events:none';
+      host.attachShadow({mode:'closed'}).append(root);
+      document.body.append(host);
+    }
+    const box=paintedBounds(root);
+    if(!box)return [0,0,472,472];
+    const floor=438;
+    const size=Math.ceil(Math.max(472,(floor-box.top+6)*472/floor,box.bottom-box.top+12,box.half*2+12));
+    return [236-size/2,Math.max(floor*(1-size/472),box.bottom+6-size),size,size];
+  }finally{
+    if(host){root.remove();host.remove();}
+  }
+}
+export function figureLayout(state){
+  return state?.body==='original'?new DOMMatrix().translate(238,315).scale(.85,.4).translate(-234,-190):new DOMMatrix();
+}
+const clothingOrder={back:20,sock:50,shoe:60,bottom:70,sleeve:75,coat:80,collar:120,bow:130,bag:145,face:160,headwear:170};
+const slotPlanes={back:'back',face:'front',headwear:'front'};
+const planeOrder={back:0,clothes:1,front:2};
+export function figureLayer(part,state,parts){
+  const explicit=state.edits[part.id]?.layer;if(Number.isFinite(explicit))return explicit;
+  if(part.trim?.kind==='hem-fold-1')return 140;
+  if(part.trim){const host=parts.find(p=>p.id===part.trim.host);return host?figureLayer(host,state,parts)+.5:81;}
+  return (part.defaultLayer ?? clothingOrder[part.slot] ?? 40)+(part.stackOffset || 0);
+}
+export function figurePlane(part,state){
+  return state.edits[part.id]?.plane
+    || (part.trim?state.edits[part.trim.host]?.plane || part.hostPlane || slotPlanes[part.hostSlot]:part.plane || slotPlanes[part.slot])
+    || 'clothes';
+}
+function lightenFur(hex,amount){
+  return '#'+hex.slice(1).match(/../g).map((v,i)=>{
+    const channel=parseInt(v,16),light=[255,249,245][i];
+    return Math.round(channel+(light-channel)*amount).toString(16).padStart(2,'0');
+  }).join('');
+}
+// Like Chibi's decor_012, let the root fade across a curved band about
+// one fifth of the ear height. An off-ear center keeps the outside rim solid.
+function fadeEar(node,part){
+  node.setAttribute('data-ear-root','');
+  const id='ear-root-'+part.id,left=part.key==='left';
+  const gradient=svg('radialGradient',{id:id+'-fade',cx:left?1.22:-.22,cy:1.22,r:.84});
+  for(const [offset,opacity] of [[.72,0],[.79,.1],[.86,.5],[.93,.9],[1,1]]){
+    gradient.append(svg('stop',{offset,'stop-color':'white','stop-opacity':opacity}));
+  }
+  const defs=svg('defs'),mask=svg('mask',{id,maskContentUnits:'objectBoundingBox'});
+  mask.append(svg('rect',{x:0,y:0,width:1,height:1,fill:'url(#'+id+'-fade)'}));
+  defs.append(gradient,mask);node.append(defs);node.setAttribute('mask','url(#'+id+')');
+}
+// Ignore isolated sub-pixel colour islands. Never remove an
+// editable garment or a structural hole based on its area.
+function traceSpeck(points){
+  if(points.length>5)return false;
+  return Math.abs(points.reduce((area,[x,y],i)=>{
+    const [u,v]=points[(i+1)%points.length];
+    return area+x*v-y*u;
+  },0))<=2;
+}
+export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true){
+
+  const group=svg('g',{'data-figure':kind,transform:figureLayout(state).toString()});
+  const parts=preparedParts?preparedParts.slice():figureParts(data,state);
+  if(kind==='clothes')parts.sort((a,b)=>{
+    const planes=plane?0:planeOrder[figurePlane(a,state)]-planeOrder[figurePlane(b,state)];
+    return planes || figureLayer(a,state,parts)-figureLayer(b,state,parts);
+  });
+  for(const part of parts){
+    if((kind==='clothes')!==Boolean(part.slot) || (only && only!==part.id) || (plane && figurePlane(part,state)!==plane))continue;
+    // In the assembled character the clothing occupies its matching leg's
+    // place in the rig. Clothing-only exports draw that same item directly.
+    if(part.glassLeg && dressed && preparedParts && !only)continue;
+    const glass=part.glassLeg?part:dressed && !part.slot && state.clothes.legwear && parts.find(p=>p.glassLeg===part.key);
+    const edit=state.edits[part.id] || {},node=svg('g',{'data-figure-part':part.id,transform:figurePose(part,edit).toString()});
+    if(glass){
+      drawGlassLeg(node,glass.legPath,glass,state.edits[glass.id]);
+      group.append(node);continue;
+    }
+    if(part.trim)node.setAttribute('data-trim-host',part.trim.host);
+    if(part.hairLinked)node.setAttribute('data-hair-linked','');
+    if(part.earFade)fadeEar(node,part);
+    if(part.skinPart)node.setAttribute('data-basewear',part.skinPart);
+    const d=figurePath(part,edit);
+    const color=edit.color || part.color;
+    if(part.trim?.kind==='hem-fold-1' && edit.trimInside!==false){
+      const inside=svg('g',{'data-trim-inside':''});inside.append(svg('path',{d:hemFoldPaths(part,edit).inside,fill:edit.trimInsideColor || trimInsideDefault}));node.append(inside);
+    }
+    node.append(svg('path',{d,...(part.trim?trimInk(part,edit,color):{fill:part.customArt?'transparent':color,'fill-rule':'evenodd'})}));
+    if(part.trim?.kind.startsWith('flower-'))node.append(svg('path',flowerCenter(part,edit)));
+    if(part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
+      const id='figure-regions-'+part.id,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
+      const regions=svg('g',{'clip-path':`url(#${id})`,'pointer-events':'none'});
+      node.append(clip,regions);
+      for(const region of part.regions || []){
+        const fill=regionColor(part,region,edit) || (region.raised?color:null);if(!fill)continue;
+        const regPath=region.edge?d:region.curveD?region.curveD:region.rings
+          ?region.rings.map((pts,idx)=>part.softTrace && traceSpeck(pts)?'':
+            ringPath(flarePoints(part,edit,pts),Boolean(region.smooth),{bends:region.ringBends?.[idx],softTrace:part.softTrace})).join('')
+          :ringPath(flarePoints(part,edit,region.points),Boolean(region.smooth),{bends:region.bends});
+        (region.raised?node:regions).append(svg('path',{'data-color-region':region.key,...(region.edge?{d:regPath,fill:'none',stroke:fill,'stroke-width':region.edge,'stroke-linejoin':'round'}:{d:regPath,fill,'fill-rule':'evenodd'})}));
+      }
+    }
+    const foldShapes=figureFolds(part,edit);
+    if(foldShapes.length && (edit.foldDepth ?? 18)>0 && (edit.foldWidth ?? 100)>0){
+      const id='figure-folds-'+part.id,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
+      const tone=1-(edit.foldDepth ?? 18)/100;
+      const fill='#'+color.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)*tone).toString(16).padStart(2,'0')).join('');
+      const folds=svg('g',{'data-folds':'','clip-path':`url(#${id})`,'pointer-events':'none',fill});
+      for(const fold of foldShapes){
+        const zone=regionColor(part,part.regions?.find(r=>r.key===fold.region),edit);
+        const shaded=zone?'#'+zone.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)*tone).toString(16).padStart(2,'0')).join(''):fill;
+        folds.append(svg('path',{d:figureFoldPath(part,edit,fold),fill:shaded}));
+      }
+      node.append(clip,folds);
+    }
+    if(part.fabric)clippedImage(node,d,part.fabric,'fabric-'+part.id);
+    clippedImage(node,d,edit.texture,'figure-image-'+part.id,part.bounds,edit.textureFlip);group.append(node);
+  }
+  return group;
+}
+export function headPose(data,state){
+  const head=data.bodies[state.body].find(p=>p.key==='head'),[l,t,r,b]=head.bounds;
+  return figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
+}

@@ -12,3 +12,5 @@
 咖啡厅按设备日读取同一份流水。首笔的定额奖励、昨日备料额度、店员演出（含店长拍板分支）与门廊留言簿都保存在当前用户的店铺存档。备料额度只用于咖啡厅剧情与自动存罐，汇总和 CSV 使用实际收支。角色手记走现有私聊 HTML 卡片，留言簿走角色对话 API 与系统提示联动，两者都只带参演团子、招牌菜单和虚构剧情，绝不携带真实金额或账目备注。玩法规则见[存钱罐手册](sully-11-handbook.md#团子值班手记门廊留言簿与公开招募)。
 
 回归：`lifeRecords.test.ts`、`communityExports.test.ts`、`communityFixesUI.test.ts`、`utils/bank/bankRenovation.test.ts`。本机交互样例：`test/fixtures/community-fixes.html`。
+
+茶席与料理台布局可用 `test/fixtures/bank-layout.html` 复查，店铺数据只在当前页面内存中读写。启动 Vite 后，在可用 Playwright 的环境执行 `pnpm exec node scripts/test-bank-layout.mjs http://127.0.0.1:5173`，地址按实际端口调整。脚本检查长搭档名、顶栏安全区、切页、食材横滑与小屏上架。模拟安全区只能验证布局，摄像头遮挡仍需用真机核对。

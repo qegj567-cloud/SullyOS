@@ -673,6 +673,7 @@ export const useChatAI = ({
         // POST 上去的那份就是权威的（还多带了 chat 段），再传一遍是同样内容白走一趟网络。
         let instantChatAccepted = false;
         let friendFeedMainTask: Awaited<ReturnType<typeof prepareFriendFeedMainTask>>;
+        let stickerDelivery: Awaited<ReturnType<typeof import('../utils/desktopPet/stickerDelivery').prepareStickerDelivery>>;
         // amsg2 工具在三个工具循环（麦当劳 / 瑞幸 / 通用）里都可能出现，执行方式完全一样，
         // 只有各自的 loopMessages 不同。正文协议的排程也走这同一个执行器（同名同参去重、
         // 连发上限都在执行器里判），只是结果不以 tool 消息回喂。
@@ -964,6 +965,14 @@ export const useChatAI = ({
             if (opts?.rerollPrompt) fullMessages.push({ role: 'user', content: opts.rerollPrompt });
             const promptBuildSkipped = payload.flags.promptBuildSkipped;
             if (!promptBuildSkipped) {
+                // Snapshot only this recipient's pending gifts, even when the
+                // card has scrolled out of history. Rerolls replace old turns.
+                if (!skipEmotionInjection) {
+                    stickerDelivery = await replyStep(() => import('../utils/desktopPet/stickerDelivery')
+                        .then(m => m.prepareStickerDelivery(char.id)).catch(() => undefined));
+                    if (stickerDelivery) fullMessages.splice(Math.max(1, payload.volatileTailIndex), 0,
+                        { role: 'system', content: stickerDelivery.prompt });
+                }
                 try {
                     friendFeedMainTask = await prepareFriendFeedMainTask(char.id,friendFeedUserDisclosure(contextMsgs));
                     if (friendFeedMainTask) fullMessages.splice(Math.max(1, payload.volatileTailIndex), 0,
@@ -1363,6 +1372,11 @@ export const useChatAI = ({
                         stageInstantChatExpiredNotices(char.id, instantChatResult.uuid, amsg2ExpiredIds);
                     }
                     if(friendFeedMainTask && instantChatResult.uuid)await stageFriendFeedCloudTask(char.id,friendFeedMainTask.id,instantChatResult.uuid).catch(()=>{});
+                    if (stickerDelivery && instantChatResult.uuid) {
+                        const { stageStickerDelivery } = await import('../utils/desktopPet/stickerDelivery');
+                        await stageStickerDelivery(char.id, stickerDelivery.packIds, instantChatResult.uuid)
+                            .catch(() => addToast('表情卡仍在待收，下次回复时重试', 'info'));
+                    }
                 } else {
                     sendProgress.failed();
                     // 没发出去就是没发出去：明确落一条系统消息 + 弹错，用户可以直接重发。
@@ -2436,6 +2450,11 @@ export const useChatAI = ({
                 sarModuleSurface: assistantSurfaceMeta,
             }));
             replyRun.markCompleted();
+            if (stickerDelivery && replyRun.hasAssistantMessage) {
+                const { receiveStickerPacks } = await import('../utils/desktopPet/stickerDelivery');
+                await receiveStickerPacks(char.id, stickerDelivery.packIds)
+                    .catch(() => addToast('表情暂未装入，已保留待收卡，下次回复时重试', 'info'));
+            }
             // 最后一批正式消息已交给 setMessages；同一轮更新撤掉预览，不再逐条补弹。
             setStreamingBubbles([]);
             setStreamingThinking('');

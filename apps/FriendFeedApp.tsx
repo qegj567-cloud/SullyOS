@@ -351,7 +351,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         finally{saving.current=false;if(alive.current)setBusy(false);}
     };
     return <FriendFeedDirectoryProvider><section className={`friend-feed${embedded ? ' friend-feed-embedded' : ''}`} aria-label="哔哔"
-        data-layout={settings.layout} data-cover={settings.showCover} data-theme={theme}
+        data-pet-scene={panel?.kind==='detail'?'在读一条动态':profileId?'在浏览个人主页':'在翻阅生活圈'} data-layout={settings.layout} data-cover={settings.showCover} data-theme={theme}
         style={{'--ff-body-size': `${settings.fontSize}px`} as React.CSSProperties}>
         {social&&!panel ? <SocialHeader notifications={inboxButton} theme={theme} profileId={profileId} profileName={profileName} count={profilePosts.length}
             onBack={back} onProfile={navigateProfile} onSettings={()=>open({kind:'settings'})}/> : !panel ? <ClassicHeader backLabel={profileId || showSetup ? '返回上一级' : undefined} notifications={inboxButton} theme={theme as 'island'|'moments'|'insta'|'journal'} onBack={back} onSettings={()=>open({kind:'settings'})} onProfile={()=>navigateProfile('user')} onHome={()=>navigateProfile('')}/> : <header className={`friend-feed-header${settingsPageTitle?' ff-preferences-header':''}`}>

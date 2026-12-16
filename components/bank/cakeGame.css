@@ -28,6 +28,17 @@
     font-family: 'Nunito', 'Quicksand', 'PingFang SC', 'Hiragino Maru Gothic ProN', 'Microsoft YaHei', system-ui, sans-serif;
 }
 
+/* Only the workbench scrolls on short screens. Drawers stay in the visible area. */
+.atelier-workbench {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 /* Dark theme adaptation ('band') keeps kawaii bubble geometry with high-contrast night-berry palette */
 .bank-cafe[data-theme='band'][data-tab='studio'], .bank-cafe[data-theme='band'] .atelier-root {
     --lp-bg-top: #261f31;
@@ -161,10 +172,16 @@
     z-index: 2;
 }
 
+.atelier-workbench[data-finishing] .atelier-stage {
+    min-height: 0;
+}
 .atelier-pedestal {
     position: relative;
     width: min(82vw, 45dvh, 348px);
     height: min(82vw, 45dvh, 348px);
+    max-width: 100%;
+    max-height: 100%;
+    min-height: 0;
     display: grid;
     place-items: center;
 }
@@ -200,6 +217,8 @@
 .atelier-sparkles {
     position: absolute;
     inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
     color: var(--lp-pink);
     opacity: 0.55;
@@ -441,6 +460,15 @@
     background: var(--lp-pink-soft);
     color: var(--lp-pink-deep);
 }
+@media (max-width: 410px) {
+    .atelier-tabs {
+        gap: 3px;
+    }
+    .atelier-tabs button {
+        flex: 1 0 auto;
+        padding-inline: 4px;
+    }
+}
 
 /* Inline minimal color droplet */
 .atelier-color-pill {
@@ -670,19 +698,20 @@
 
 .atelier-finish-fields {
     display: grid;
-    grid-template-columns: 1fr 94px;
+    grid-template-columns: minmax(0, 1fr) 94px;
     gap: 8px;
 }
 
 .atelier-finish input {
     width: 100%;
+    min-width: 0;
     box-sizing: border-box;
     padding: 9px 13px;
     border-radius: 14px;
     border: 1.5px solid var(--lp-tile-border);
     background: var(--lp-tile);
     color: var(--lp-ink);
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 600;
     outline: none;
 }
@@ -900,7 +929,7 @@
         padding-inline: 9px;
     }
 }
-@media (max-width: 375px) {
+@media (max-width: 390px) {
     .atelier-cats button svg {
         display: none;
     }

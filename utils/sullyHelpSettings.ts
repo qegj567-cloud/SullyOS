@@ -1,4 +1,5 @@
 import { DB } from './db';
+import { hiddenFeatureNames } from './desktopPet/faceVisibility';
 import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
@@ -128,6 +129,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
     const appLockSettings = readAppLockSettings();
     return {
+        随行桌宠: await import('./desktopPet/snapshot').then(m=>m.petHelpSnapshot()).catch(()=>'未能读取'),
         当前平台: platform,
         生活记录设置: lifeSettings === undefined ? '未能读取' : {
             主题: lifeSettings?.uiTheme || '默认', 收起的内置便签: lifeSettings?.hiddenModules || [],
@@ -237,6 +239,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,
             私聊主动发语音: char.chatVoiceEnabled === true,
+            桌宠隐藏部位: hiddenFeatureNames(char.chibiStudio?.vectorPet?.project),
             私聊表情看图: !!char.stickerVision, 心象显示: !!char.showThinkingChain, 双语: translated ?? '未能读取', HTML卡片: !!char.htmlModeEnabled,
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',

@@ -162,7 +162,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             const target = event.target;
             if (!(target instanceof Node)) return;
             if (inputBarRef.current?.contains(target) || suggestionsRef.current?.contains(target)) return;
-            if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop')) return;
+            if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop, .pet-stage')) return;
             setShowPanel('none');
         };
         document.addEventListener('pointerdown', closePanelOutside, true);

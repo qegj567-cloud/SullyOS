@@ -1,4 +1,5 @@
 import { hasCustomPlacement } from './callRolePlacement';
+import { hiddenFeatures } from './desktopPet/faceVisibility';
 import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
@@ -272,6 +273,7 @@ export function collectCharSettings(
     const fields: Record<string, string> = {
         // ── 开关：默认关的，问有没有人开过 ──
         '3D家园角色数': bucketFewCount(characters.filter(x => x.home3D?.rooms?.length).length),
+        桌宠隐藏五官: anyOn(x => hiddenFeatures(x.chibiStudio?.vectorPet?.project).length > 0),
         记忆宫殿: anyOn(x => x.memoryPalaceEnabled),
         表情看图: anyOn(x => x.stickerVision),
         聊天显示备注: anyOn(x => x.chatShowRemark === true),
@@ -776,5 +778,6 @@ export async function collectFeatureFlagsAsync(
         // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
         packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
     ]);
-    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
+    const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
+    return { ...collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };
 }

@@ -473,6 +473,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         [currentThemeId, customThemes,!!homePhone,liveTrial?.bubble],
     );
     const draftKey = `chat_draft_${activeCharacterId}`;
+    useEffect(() => {
+        const refresh = (event: Event) => {
+            if ((event as CustomEvent).detail === activeCharacterId) setInput(localStorage.getItem(draftKey) || '');
+        };
+        window.addEventListener('desktop-pet-chat-draft', refresh);
+        return () => window.removeEventListener('desktop-pet-chat-draft', refresh);
+    }, [activeCharacterId, draftKey]);
 
     // Filter categories and emojis by active character's visibility (used for both AI prompt and UI)
     const visibleCategories = useMemo(() => categories.filter(cat => {
@@ -2492,6 +2499,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
      * 文本气泡——所以这几个入口都要重新打包。
      */
     const markEmojiLibraryChanged = () => markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
+    useEffect(() => {
+        const refresh = (event: Event) => {
+            const { charId, count } = (event as CustomEvent).detail;
+            if (charId === activeCharacterId && (activeApp === AppID.Chat || homePhone)) {
+                addToast('已签收 ' + count + ' 张专属表情', 'success');
+                if (!historyWindowRangeRef.current) void reloadMessages(visibleCountRef.current);
+            }
+            void loadEmojiData().catch(() => addToast('请重新打开表情栏查看新表情', 'info'));
+            markEmojiLibraryChanged();
+        };
+        window.addEventListener('pet-stickers-received', refresh);
+        return () => window.removeEventListener('pet-stickers-received', refresh);
+    }, [activeApp, activeCharacterId, homePhone, activeCategory, characters, userProfile, groups, realtimeConfig, reloadMessages, addToast]);
 
     const handleAddCategory = async () => {
         if (!newCategoryName.trim()) {

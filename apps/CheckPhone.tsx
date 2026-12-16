@@ -3697,7 +3697,7 @@ ${olderText}
     // ============================================================
     const customActive = customApps.find(a => a.id === activeAppId);
     return (
-        <div className="absolute inset-0 bg-[#070809] overflow-hidden font-sans overscroll-none">
+        <div data-pet-scene={targetChar ? `在查看${targetChar.name}的手机` : '在挑选手机'} className="absolute inset-0 bg-[#070809] overflow-hidden font-sans overscroll-none">
             {activeAppId === 'home' ? renderDesktop() : (
                 <>
                     {activeAppId === 'chat' && renderChatList()}

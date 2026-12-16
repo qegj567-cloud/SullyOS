@@ -1,0 +1,51 @@
+import {resolveLocalObservation} from './localObservation';
+import {observationModes,parseObservation} from './observation';
+import {DB} from '../db';
+import {PET_STATE_KEY, PET_API_KEY, parsePetRecord} from './petRecord';
+import type {PetState} from './state';
+
+function appearance(s:PetState) {
+    return {
+        桌宠明暗: s.tide === 'night' ? '暗版' : '亮版',
+        桌宠光点: s.glints === false ? '关' : '开',
+        桌宠背景: s.backdropId ? '自定义' : '默认',
+        桌宠切回手办: s.stillIds?.length ? '有' : '无',
+    };
+}
+
+export async function petSnapshot() {
+    const [raw, slot] = await Promise.all([DB.getAsset(PET_STATE_KEY), DB.getAsset(PET_API_KEY)]);
+    const s = resolveLocalObservation(parsePetRecord(raw));
+    const packs = Object.values(s.corpora || {});
+    let hasPack = false;
+    if (packs.length) {
+        const {cleanCorpus} = await import('./localReactions');
+        hasPack = packs.some(pack => Object.keys(cleanCorpus(pack)).length > 0);
+    }
+    return {
+        ...appearance(s),
+        桌宠语料包: hasPack?'有':'无',
+        桌宠借眼: observationModes[parseObservation(s.observation)?.mode??'manual'],
+        桌宠启用: s.enabled ? '开' : '关',
+        桌宠出勤: ['0', '1', '2', '3'][s.active.length],
+        桌宠独立API: slot && JSON.parse(slot) ? '已设置' : '未设置',
+    };
+}
+
+export async function petHelpSnapshot() {
+    const [raw, slot] = await Promise.all([DB.getAsset(PET_STATE_KEY), DB.getAsset(PET_API_KEY)]);
+    const {parsePets,resolvePetScalePx,resolveRoamMode} = await import('./state');
+    const s = resolveLocalObservation(parsePets(raw));
+    return {
+        ...appearance(s),
+        桌宠语料包: Object.values(s.corpora||{}).some(pack=>Object.keys(pack).length)?'有':'无',
+        桌宠借眼: observationModes[s.observation?.mode??'manual'],
+        桌宠启用: s.enabled ? '开' : '关',
+        桌宠出勤: ['0', '1', '2', '3'][s.active.length],
+        活动方式: {stroll: '自由散步', edge: '贴边巡游', stay: '乖乖定点'}[resolveRoamMode(s)],
+        屏幕大小像素: resolvePetScalePx(s),
+        贴边收纳: s.peek ? '开' : '关',
+        本地碎碎念: s.auto ? '约每1分钟' : '关',
+        桌宠独立API: slot && JSON.parse(slot) ? '已设置' : '未设置',
+    };
+}

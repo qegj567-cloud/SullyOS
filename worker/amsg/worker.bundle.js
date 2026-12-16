@@ -17031,6 +17031,7 @@ var WORLDBOOK_SCENE_CATEGORIES = [
       { id: "offline.outing", label: "\u540C\u884C" },
       { id: "offline.home3d", label: "3D \u5C0F\u5C4B" },
       { id: "offline.companion", label: "\u684C\u9762\u966A\u4F34" },
+      { id: "offline.desktopPet", label: "\u968F\u884C\u684C\u5BA0" },
       { id: "offline.room", label: "\u5C0F\u5C0F\u7A9D" }
     ]
   },
@@ -18669,7 +18670,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.18 (Game Night)";
+var APP_VERSION = "v3.20 (Pocket Pals)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts

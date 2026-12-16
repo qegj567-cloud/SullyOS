@@ -52,6 +52,8 @@ const JournalApp = lazyApp(() => import('../apps/JournalApp'));
 const ScheduleApp = lazyApp(() => import('../apps/ScheduleApp'));
 const RoomApp = lazyApp(() => import('../apps/RoomApp'));
 const CheckPhone = lazyApp(() => import('../apps/CheckPhone'));
+const DesktopPetApp = lazyApp(() => import('../apps/DesktopPetApp'));
+const DesktopPetOverlay = React.lazy(() => import('./desktopPet/DesktopPetOverlay'));
 const FriendFeedApp = lazyApp(() => import('../apps/FriendFeedApp'));
 const SocialApp = lazyApp(() => import('../apps/SocialApp'));
 const StudyApp = lazyApp(() => import('../apps/StudyApp'));
@@ -106,6 +108,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Gallery]: Gallery, [AppID.Date]: DateApp, [AppID.User]: UserApp, [AppID.LifeRecord]: LifeRecordApp,
   [AppID.Journal]: JournalApp, [AppID.Schedule]: ScheduleApp, [AppID.Room]: RoomApp,
   [AppID.CheckPhone]: CheckPhone, [AppID.Social]: SocialApp, [AppID.Study]: StudyApp,
+  [AppID.DesktopPet]: DesktopPetApp,
   [AppID.FriendFeed]: FriendFeedApp,
   [AppID.FAQ]: FAQApp, [AppID.Game]: GameApp, [AppID.Worldbook]: WorldbookApp,
   [AppID.Novel]: NovelApp, [AppID.Bank]: BankApp, [AppID.XhsStock]: XhsStockApp,
@@ -473,21 +476,24 @@ const AppEnterStage: React.FC<{
   onSettled: (appId: AppID) => void;
   children: React.ReactNode;
 }> = ({ appId, onSettled, children }) => {
-  useEffect(() => {
-    if (appId === AppID.Launcher) {
-      onSettled(AppID.Launcher);
-      return;
-    }
-    const timer = window.setTimeout(() => onSettled(appId), 260);
-    return () => window.clearTimeout(timer);
+  const [entered, setEntered] = useState(false);
+  const settle = React.useCallback(() => {
+    setEntered(true);
+    onSettled(appId);
   }, [appId, onSettled]);
+  useEffect(() => {
+    if (entered) return;
+    const timer = window.setTimeout(settle, 260);
+    return () => window.clearTimeout(timer);
+  }, [entered, settle]);
 
   return (
     <div
+      data-app-entered={entered ? appId : undefined}
       className="w-full h-full"
       style={{ animation: 'appEnterFade 200ms ease-out both' }}
       onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) onSettled(appId);
+        if (e.target === e.currentTarget && e.animationName === 'appEnterFade') settle();
       }}
     >
       <style>{`@keyframes appEnterFade{from{opacity:0}to{opacity:1}}`}</style>
@@ -935,6 +941,10 @@ const PhoneShell: React.FC = () => {
       return isUrl ? `url(${wp})` : wp;
   };
 
+  // Keep the same host, Suspense boundary and live player when the shell unlocks.
+  const petLayer = !startupNoticesBlocked && !errorDialog && sysOperation.status === 'idle' && (
+    <OptionalOverlayBoundary key="desktop-pets"><DesktopPetOverlay /></OptionalOverlayBoundary>
+  );
   if (isLocked) {
     const lockBgImageValue = getBgStyle(theme.lockWallpaper || theme.wallpaper);
     const contentColor = theme.contentColor || '#ffffff';
@@ -1002,6 +1012,12 @@ const PhoneShell: React.FC = () => {
            )}
         </div>}
 
+        <div key="shell-content" data-pet-lock-layer="" aria-hidden="true" {...{inert:''}}
+             className="absolute inset-x-0 top-0 pointer-events-none overflow-hidden"
+             style={{bottom:'var(--standalone-safe-area-bottom, 0px)'}}>
+          {petLayer}
+        </div>
+
         {!companionLockFrame && unreadCount > 0 && (
             <div className="absolute top-[40%] left-4 right-4 animate-slide-up">
                 <div className={`rounded-2xl p-4 shadow-lg border flex items-center gap-4 ${reducedBlur ? 'bg-slate-900/70 border-white/20' : 'bg-white/20 backdrop-blur-md border-white/10'}`}>
@@ -1059,6 +1075,7 @@ const PhoneShell: React.FC = () => {
       case AppID.Schedule: return <ScheduleApp />;
       case AppID.Room: return <RoomApp />; 
       case AppID.CheckPhone: return <CheckPhone />;
+      case AppID.DesktopPet: return <DesktopPetApp />;
       case AppID.FriendFeed: return <FriendFeedApp />;
       case AppID.Social: return <SocialApp />;
       case AppID.Study: return <StudyApp />; 
@@ -1148,6 +1165,7 @@ const PhoneShell: React.FC = () => {
           - 已迁移 App（彼方/聊天/群聊/桌面）：自理安全区。外壳直接把底边收回到可见 viewport
             （bottom = --standalone-safe-area-bottom），不让那多出来的 34px 把 App 底部控件压到 home 条上。 */}
       <div
+        key="shell-content"
         className="sully-shell-content absolute top-0 left-0 right-0 z-10 overflow-hidden bg-transparent overscroll-none flex flex-col"
         style={
           shellPadsSafeArea
@@ -1214,6 +1232,7 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: Global Mini Player (when music is playing in background) */}
           <GlobalMiniPlayer />
           <NavigationBall />
+          {petLayer}
           {isDataLoaded && !isLocked && (
             <OptionalOverlayBoundary>
               <FriendFeedNotification />
