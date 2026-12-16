@@ -589,6 +589,12 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 #artworkChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #artworkChoices button{overflow-wrap:anywhere}
 #artworkChoices img{display:block;width:100%;height:48px;object-fit:contain}
+#artworkChoices .artwork-item{display:grid;grid-template-rows:1fr auto;gap:4px;min-width:0}
+#artworkChoices .artwork-item>:last-child{font-size:.85rem;min-height:34px;color:#ad354d}
+#deleteArtworkDialog{max-width:min(340px,85vw);box-sizing:border-box;overflow-wrap:anywhere}
+#deleteArtworkDialog form{display:flex;justify-content:flex-end;gap:8px}
+#stage [data-handles="artwork"] [data-action="move"]{cursor:move}
+#stage [data-handles="artwork"] [data-action="scale"]{cursor:nwse-resize}
 @media(max-width:410px){header .brand-icon{display:none} header .actions #openArtwork{padding-inline:4px}}
 /* 整套穿搭: style filters and large full-look cards, phone first. */
 #figureLibrary .look-filters{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0;margin:0}

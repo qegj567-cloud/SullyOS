@@ -14,6 +14,10 @@ export function petEvent(action:PetAction,format?:'gif'|'apng'){
     else trackEvent('随行桌宠互动',{动作:action});
 }
 export function recordStudioAction(action:unknown,format?:unknown){
+    if(action==='delete-art'){
+        trackEvent('删除桌宠自制素材');
+        return;
+    }
     if(action==='hide'||action==='show'){
         trackEvent('切换桌宠隐藏五官',{动作:action==='hide'?'开':'关'});
         return;

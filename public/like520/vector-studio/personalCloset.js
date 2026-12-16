@@ -140,6 +140,15 @@ export function removeWorn(state,ids){
   }
   return withWornClothes(state,clothes);
 }
+// Remove a project upload and its worn instances, never the independent
+// snapshots saved to the personal closet.
+export function deleteUploadedGarment(state,id){
+  const matches=key=>owner(key).split('-copy-')[0]===id;
+  const worn=removeWorn(state,new Set([...owners(state.clothes)].filter(matches)));
+  const attached=new Set((worn.trims || []).filter(t=>matches(t.host)).map(t=>t.id));
+  const edits=Object.fromEntries(Object.entries(worn.edits).filter(([key])=>!matches(key) && !attached.has(owner(key))));
+  return {...worn,edits,...(attached.size && {trims:worn.trims.filter(t=>!attached.has(t.id))})};
+}
 export function setShelf(data,outfit){
   return outfit?.shelf || garmentShelf(garmentTemplate(data,outfit?.source));
 }

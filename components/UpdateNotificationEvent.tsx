@@ -7,6 +7,8 @@ import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
 import { AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY } from '../utils/novemberNotices';
 import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
 import { GameNightUpdatePopup, GAME_NIGHT_UPDATE_KEY } from './os/GameNightUpdatePopup';
+import { DesktopPetUpdatePopup, PET_UPDATE_KEY } from './os/DesktopPetUpdatePopup';
+import { RELEASE_CHANNEL } from '../utils/releaseChannel';
 import { trackEvent } from '../utils/analytics';
 import { packageHas } from '../utils/iosPackage';
 
@@ -81,6 +83,15 @@ const AmsgRecentUpdateAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onEx
     }} />;
 };
 
+const DesktopPetAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    return <DesktopPetUpdatePopup onDone={onExit} onVisit={() => {
+        appShortcutLaunch.request({ appId: AppID.DesktopPet, entryId: 'stage' });
+        openApp(AppID.DesktopPet);
+        onExit();
+    }} />;
+};
+
 const GameNightAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
     const { openApp } = useOS();
     return <GameNightUpdatePopup onDone={onDone} onVisit={() => { openApp(AppID.GroupChat); onExit(); }} />;
@@ -99,6 +110,7 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 const UPDATE_QUEUE = [
     // 本月感谢信在本轮启动公告里先送达，收件后其余公告留到下次。
     ...(packageHas('tipping') ? [{ key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> }] : []),
+    ...(RELEASE_CHANNEL === 'stable' ? [{ key: PET_UPDATE_KEY, render: (props: UpdatePopupProps) => <DesktopPetAnnouncement {...props} /> }] : []),
     { key: GAME_NIGHT_UPDATE_KEY, render: (props: UpdatePopupProps) => <GameNightAnnouncement {...props} /> },
     { key: HELP_STICKERS_UPDATE_KEY, render: (props: UpdatePopupProps) => <HelpStickersAnnouncement {...props} /> },
     { key: AMSG_RECENT_UPDATE_KEY, render: (props: UpdatePopupProps) => <AmsgRecentUpdateAnnouncement {...props} /> },

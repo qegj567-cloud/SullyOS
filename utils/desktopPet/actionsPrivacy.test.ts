@@ -34,6 +34,8 @@ it('造型室按固定来源记录导入结果，丢弃文件名、角色和未�
     recordStudioAction('show');
     recordStudioAction('help-open');
     recordStudioAction('help-close');
+    recordStudioAction('delete-art','私人文件.svg');
+    recordStudioAction('delete-art:私人文件.svg');
     recordStudioAction('success','私人文件.svg');
     recordStudioAction('用户内容','svg');
     recordStudioAction({action:'hide'});
@@ -44,6 +46,7 @@ it('造型室按固定来源记录导入结果，丢弃文件名、角色和未�
         ['导入桌宠自制素材',{来源:'SVG',结果:'已取消',原因:'操作已变更'}],
         ['切换桌宠隐藏五官',{动作:'开'}],['切换桌宠隐藏五官',{动作:'关'}],
         ['桌宠隐藏五官说明',{动作:'展开'}],['桌宠隐藏五官说明',{动作:'收起'}],
+        ['删除桌宠自制素材'],
     ]);
     vi.mocked(trackEvent).mockClear();
 });

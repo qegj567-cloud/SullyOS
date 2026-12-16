@@ -84,6 +84,29 @@ it('自制头饰的贴图、挂点与编辑随衣柜存档往返，替换后不�
     expect(apply(changed, {coat: 'cloth-25'}).clothes.headwear).toBe('cloth-119');
 });
 
+it('删除自制衣服同时清理在穿副本和辅料，保留其他衣物、撤销快照与衣柜收藏', async () => {
+    const {deleteUploadedGarment, garmentSnapshot} = await load('personalCloset');
+    const {readFigure} = await load('figure');
+    const id = 'cloth-9' + '8'.repeat(39), copy = id + '-copy-2';
+    const upload = {
+        garmentArt: {name: '头饰', group: 'headwear', body: '01', bounds: [2, 4, 26, 30], mount: [1, 0, 0, 1, 9, 2]},
+        texture: 'data:image/png;base64,iVBORw0KGgo=',
+    };
+    const state = readFigure({
+        body: '01', clothes: {headwear: [id, copy, 'cloth-119']},
+        edits: {[id + ':whole']: upload, [copy + ':whole']: upload, 'trim-1:whole': {color: '#bb9955'}},
+        trims: [button('trim-1', id + ':whole'), button('trim-2', copy + ':whole'), button('trim-3', 'cloth-119:left')],
+    });
+    const before = structuredClone(state);
+    const saved = garmentSnapshot(state, {headwear: id});
+    const result = readFigure(JSON.parse(JSON.stringify(deleteUploadedGarment(state, id))));
+    expect(result.clothes).toEqual({headwear: 'cloth-119'});
+    expect(result.edits).toEqual({});
+    expect(result.trims).toEqual([before.trims[2]]);
+    expect(state).toEqual(before);
+    expect(saved.edits[id + ':whole']).toMatchObject(upload);
+});
+
 function useLocalAssets() {
     vi.stubGlobal('indexedDB', undefined);
     vi.stubGlobal('fetch', async (url: URL) => {

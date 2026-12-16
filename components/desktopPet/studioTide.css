@@ -172,7 +172,7 @@ html .canvas-tools button svg,html #flipSelection svg { color:inherit }
 #stage :is([data-handles],[data-edit-overlay]) [stroke^="#"]:not([stroke^="#fff"]) { stroke:#585ca1 }
 #stage :is([data-handles],[data-edit-overlay]) :is([fill="#eb5b8d"],[fill="#d64578"]) { fill:#585ca1 }
 @media(max-width:760px) and (min-height:511px) {
-    body:is([data-workspace-mode=styles],[data-workspace-mode=library]) .board:not(.editing):not(:focus-within)
+    body:is([data-workspace-mode=styles],[data-workspace-mode=library]) .board:not(.editing,.editing-artwork):not(:focus-within)
         :is([data-handles],[data-edit-overlay],#pieceTools,#changeEdge,#flipSelection,#deleteFigureLayer) {
         visibility:hidden;
     }
