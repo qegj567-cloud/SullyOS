@@ -1,0 +1,56 @@
+import {svg} from './geometry.js';
+import {rings} from './curves.js';
+import {headPaths} from './head1216.paths.js';
+
+export const validEarStyle=style=>style==='none' || Object.hasOwn(headPaths.ears,style);
+
+// The face occupies less of the same head frame now the ears are separate.
+// Keep the original bounds as the common mount for hair, clothing and eyes.
+export function splitHeadBodies(bodies){
+  const next={...bodies};
+  const [outline]=rings(headPaths.face);
+  outline[outline.length-1][3]=outline[0][0];
+  for(const id of ['01','02']){
+    if(!bodies[id])continue;
+    next[id]=bodies[id].map(part=>{
+      if(part.key==='neck')return {...part,neckShadow:true};
+      if(part.key!=='head')return part;
+      return {...part,splitHead:true,rings:[outline.map(edge=>edge[0])],curveEdges:outline.map(edge=>[edge])};
+    });
+  }
+  return next;
+}
+
+// Derive the second pigment from the user's current skin. Preserve the
+// artist's exact colours on the original #ffe8dc base.
+function pigment(skin,reference){
+  return '#'+skin.slice(1).match(/../g).map((hex,i)=>
+    Math.round(parseInt(hex,16)*reference[i]/[255,232,220][i]).toString(16).padStart(2,'0')).join('');
+}
+function ears(style,skin){
+  const layer=svg('g',{'data-ears':style});
+  if(style==='none')return layer;
+  const wings=style==='wing' || style==='longWing';
+  layer.append(svg('path',{d:headPaths.ears[style],fill:wings?'#fff6e9':skin}));
+  if(style==='point')layer.append(svg('path',{d:headPaths.inner,fill:pigment(skin,[221,200,190])}));
+  return layer;
+}
+export function earPreview(style,skin='#ffefe5'){
+  const root=svg('svg',{viewBox:'64 14 340 192','aria-hidden':'true'});
+  root.append(ears(style,skin),svg('path',{d:headPaths.face,fill:skin}));
+  return root;
+}
+export function drawHeadDetails(node,part,d,skin,style='round'){
+  if(part.splitHead && style!=='none'){
+    // The editable contour remains the first direct path in the node.
+    node.prepend(ears(style,skin));
+  }
+  if(part.neckShadow){
+    const id='neck-shade-'+part.id;
+    const clip=svg('clipPath',{id});
+    clip.append(svg('path',{d}));
+    const accent=svg('g',{'data-neck-shadow':'','clip-path':'url(#'+id+')','pointer-events':'none'});
+    accent.append(svg('path',{d:headPaths.shadow,fill:pigment(skin,[237,202,184])}));
+    node.append(clip,accent);
+  }
+}

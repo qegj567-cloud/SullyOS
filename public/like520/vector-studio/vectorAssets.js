@@ -2,6 +2,7 @@ import {index} from './pieces/index.js';
 import {sullyHair} from './sullyParts.js';
 import {createSullyEyes} from './eyes.js';
 import {appendCrownParts} from './hairSections.js';
+import {isAddedHair,loadHair1216} from './studioHair1216.js';
 
 // Native editor paths, available on restore even when Sully is not the
 // currently selected character. Only his own shelf advertises these styles.
@@ -109,9 +110,10 @@ async function fullCatalog(){
   return data;
 }
 export function loadStudioAssets(){
-  if(!opening)opening=Promise.all([fullCatalog(),import('./animalParts.js')]).then(([data,{animalItems}])=>{
+  if(!opening)opening=Promise.all([fullCatalog(),import('./animalParts.js')]).then(async ([data,{animalItems}])=>{
     Object.assign(data[0],sullyCatalog);
     appendCrownParts(data[0]);
+    await loadHair1216(data[0],data[1]);
     data[2].clothes.push(...animalItems);
     return data;
   }).finally(()=>{opening=null});
@@ -135,7 +137,7 @@ export async function loadPetAssets(project){
   // readProject validates edits on every loaded style (including Sully's),
   // and uses eyes_01 as its slot schema even when both eyes were removed.
   const heads=new Set(['eyes_01',...Object.keys(sullyCatalog)]);
-  const add=id=>{if(headIds.has(id))heads.add(id)};
+  const add=id=>{if(headIds.has(id) || isAddedHair(id))heads.add(id)};
   for(const id of Object.values(selected))add(id);
   // Set iteration visits newly referenced styles once, even for A → B → A.
   for(const id of heads){
@@ -152,7 +154,9 @@ export async function loadPetAssets(project){
     if(garmentIds.has(id))clothes.add(id);
     if(id==='cloth-188' || id==='cloth-189')animals.add(id);
   }
-  const ids=['bodies',...heads,...clothes];
+  // New rear styles live in the vector module, not the original pieces/*.json
+  // cache. Keep following their nested source references before filtering.
+  const ids=['bodies',...[...heads].filter(id=>headIds.has(id)),...clothes];
   const rows=new Map();
   for(const id of ids){
     const record=live.get(id)?.deref();
@@ -167,8 +171,9 @@ export async function loadPetAssets(project){
     }
   }
   const catalog={...sullyCatalog};
-  for(const id of heads)catalog[id]=rows.get(id).shapes || rows.get(id);
+  for(const id of heads)if(headIds.has(id))catalog[id]=rows.get(id).shapes || rows.get(id);
   appendCrownParts(catalog);
+  await loadHair1216(catalog,null,heads,project?.artVersion===3);
   const garments=[...clothes].map(id=>rows.get(id));
   if(animals.size){
     const {animalItems}=await import('./animalParts.js');

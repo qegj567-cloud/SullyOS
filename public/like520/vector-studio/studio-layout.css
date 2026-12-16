@@ -97,6 +97,10 @@ button:active:not(:disabled),.file-button:active{background:#ffe0ed}
 button[aria-pressed=true]:active{background:var(--accent-deep)}
 #colorTools{gap:4px}
 #colorTools button{width:30px;min-height:36px}
+#colorTools button:not([data-hex]){width:auto}
+#rearHairLightOption{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:0 7px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink);cursor:pointer}
+#rearHairLight{width:17px;height:17px;accent-color:var(--accent);cursor:pointer;margin:0}
+#rearHairLightOption:has(:checked){color:var(--accent-ink)}
 #inspector #inspectorTitle{font-size:14px}
 #panelResize{display:none}
 .canvas-tools #foldDrawer{pointer-events:auto;white-space:nowrap}
@@ -414,6 +418,10 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   #inspector .part-nudge{order:-4;margin-bottom:4px}
   #inspector #colorTools{display:none}
   #mobileColors.gradient-only>:not(#paintGradients){display:none!important}
+  #mobileColors .studio-paint-context:has(#rearHairLightOption:not([hidden])){flex-wrap:wrap;gap:4px}
+  #mobileColors .studio-paint-context:has(#rearHairLightOption:not([hidden])) .paint-pieces{order:1;flex-basis:100%}
+  #mobileColors #rearHairLightOption{flex:auto;min-height:42px;padding-inline:2px}
+  #mobileColors #rearHairLightOption + #mobileGradientToggle{padding-inline:6px}
   #mobileColors #mobileGradientToggle{flex:none;margin-left:auto;min-height:40px;padding:0 10px;font-size:13px;font-weight:600;white-space:nowrap;border:0;border-radius:10px;color:var(--accent-ink);background:var(--wash,var(--surface-soft))}
   #mobileGradientToggle::after{content:"";display:inline-block;width:6px;height:6px;margin:0 1px 3px 9px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
   #mobileGradientToggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
@@ -810,6 +818,15 @@ html[data-tide=night] #inkSettings i{box-shadow:0 0 0 1px #eff0ff66}
 }
 .body-workspace #figurePanel .body-presets + p{font-size:.81rem;color:var(--muted);text-align:center;line-height:1.6;margin:4px 0}
 .body-workspace #figurePanel .body-presets button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+/* Leave a wider frame for both styles of wing, on their own row. */
+.body-workspace #figurePanel .ear-presets{grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.body-workspace #figurePanel .ear-presets button{grid-column:span 2;gap:2px;padding:5px 3px;border-radius:12px}
+.body-workspace #figurePanel .ear-presets button:nth-last-child(-n+2){grid-column:span 3}
+.body-workspace #figurePanel .ear-presets button svg{
+  height:clamp(40px,calc((var(--edit-height,340px) - 212px)/2),68px);
+  filter:drop-shadow(0 1px 1.5px #6643645c)
+}
+.body-workspace #figurePanel .ear-presets + p{font-size:12px;margin:0}
 /* Keep the seven base shades, six warm shades and six cool shades together. */
 :is(.body-workspace #figurePanel .skin-swatches,#mobileColors.skin-palette>.paint-swatches){
   display:flex;flex-wrap:wrap;row-gap:8px;

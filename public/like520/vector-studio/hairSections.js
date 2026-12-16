@@ -64,7 +64,7 @@ export function rearSectionOf(id,kind,owner){
   if(owner==='back2' && id.startsWith('back1_'))return 'tails';
   if(id.startsWith('back1_'))return kind==='tuft'?'tuft':'crown';
   if(id==='back2_retouch2')return kind==='right'?'wisps':'tails';
-  return Object.hasOwn(styles.wisps,id)?'wisps':'tails';
+  return id.startsWith('back2_wisp') || Object.hasOwn(styles.wisps,id)?'wisps':'tails';
 }
 export function shelfName(id,kind,name){
   return fringeNames[id] || styles[rearSectionOf(id,kind)]?.[id] || name;

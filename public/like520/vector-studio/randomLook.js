@@ -1,6 +1,7 @@
 import {arcIris,hairLightStyles,originalShines,shineNames} from './geometry.js';
 import {eyeLights,mouthStyles} from './drawnFinishes.js';
 import {applyCombination} from './faceCombinations.js';
+import {extraEyes,isExtraEye} from './eyeProfiles.js';
 import {hairShelfStyles,wearSection} from './hairSections.js';
 import {inspiredLook} from './wardrobeLooks.js';
 import {wearGarments} from './personalCloset.js';
@@ -34,13 +35,18 @@ export function randomLook(current,figures,items,catalog,random=Math.random){
   const frame=pick(eyes);
   applyCombination(project,catalog,{eyes:frame,brow:pick(eyes),mouth:pick(Object.keys(mouthStyles))});
   if(random()<.22)project.nose.style='none';
-  const slots=edits[selected.eyes],iris=pick(open),lower=pick(open),lid=pick(eyes);
+  const sources=kind=>project.artVersion>=3?
+    [...open,...extraEyes.filter(item=>isExtraEye(item.id,'left-'+kind)).map(item=>item.id)]:open;
+  const slots=edits[selected.eyes],iris=pick(sources('iris')),lower=pick(open),lid=pick(eyes);
+  const upper=project.artVersion>=3 && open.includes(frame)?pick(sources('upper')):frame;
+  if(project.artVersion>=3)project.earStyle=pick(['round','point','wing','longWing']);
   const color=pick(irises),shine=pick([...originalShines,...Object.keys(shineNames),...Object.keys(eyeLights)]);
   for(const side of ['left','right']){
     const pupil=slots[side+'-iris'];
     Object.assign(pupil,{source:iris,color});
     if(!pupil.texture)pupil.irisArt=arcIris;
     if(!pupil.highlight)pupil.shine=shine;
+    slots[side+'-upper'].source=upper;
     slots[side+'-lower'].source=lower;
     slots[side+'-lid'].source=lid;
   }

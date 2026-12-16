@@ -1,4 +1,19 @@
 import {sampleRings} from './curves.js';
+import {extraProfiles} from './eyeProfilesV3.js';
+
+// The face was repositioned in the 2048 px template. Convert vertical
+// deltas through the fixed head mount, never through the new ear bounds.
+const unit=241/(4*159.9);
+const shifts={eyes:-19*unit,nose:-20*unit,mouth:-10*unit};
+export const faceShift=(project,part)=>project?.artVersion>=3?shifts[part] || 0:0;
+
+// An individual lash or iris is an edit source only. It must never become
+// a whole-eye selection or replace the frame used for the opposite side.
+export const extraEyes=Object.keys(extraProfiles).map(id=>({id,name:id.slice(-2)}));
+export function isExtraEye(id,key){
+  return typeof id==='string' && Object.hasOwn(extraProfiles,id) &&
+    /^(left|right)-(upper|iris)$/.test(key) && Object.hasOwn(extraProfiles[id],key.split('-')[1]);
+}
 
 // The 01/02 reference is in the same 472-unit head space as the existing
 // editor. Keep every iris centred on (180, 269) and reflect around x=237.5.
@@ -57,9 +72,16 @@ const profiles={
 // Keep the original catalog immutable; legacy projects and freshly created
 // projects can share the same loaded assets on a desktop-pet stage.
 const prepared=new WeakMap();
+const extraShapes=new Map();
+export function extraEyeShape(id,key){
+  if(!isExtraEye(id,key))return;
+  const cacheKey=id+':'+key;
+  if(!extraShapes.has(cacheKey))extraShapes.set(cacheKey,eyeProfile(id,{key}));
+  return extraShapes.get(cacheKey);
+}
 export function eyeProfile(id,shape){
   const [side,kind]=shape.key.split('-');
-  const source=profiles[id]?.[kind];
+  const source=profiles[id]?.[kind] || extraProfiles[id]?.[kind];
   if(!source)return shape;
   if(prepared.has(shape))return prepared.get(shape);
   const path=side==='right'?source.replace(/(\d+(?:\.\d+)?),/g,(_,x)=>475-x+','):source;

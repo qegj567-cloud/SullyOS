@@ -7,6 +7,7 @@ import {drawnProfile,drawnVertices,tracedEdges,mapDrawnProfiles,readDrawnEdge,sp
 import {mapTrimMount,registerGarment,wardrobePose} from './garmentRegistration.js';
 import {svg} from './geometry.js';
 import {sampleRings} from './curves.js';
+import {drawHeadDetails} from './head1216.js';
 import {readTrims,trimName,trimColor,trimInsideDefault,trimBounds,trimPath,trimAnchors,trimInk,flowerCenter,hemFoldPaths} from './trims.js';
 
 export const figureNames={head:'整个头部',neck:'脖子',torso:'躯干',armL:'左臂',armR:'右臂',legL:'左腿',legR:'右腿'};
@@ -894,6 +895,9 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
       const inside=svg('g',{'data-trim-inside':''});inside.append(svg('path',{d:hemFoldPaths(part,edit).inside,fill:edit.trimInsideColor || trimInsideDefault}));node.append(inside);
     }
     node.append(svg('path',{d,...(part.trim?trimInk(part,edit,color):{fill:part.customArt?'transparent':color,'fill-rule':'evenodd'})}));
+    if(part.splitHead || (part.neckShadow && !edit.texture)){
+      drawHeadDetails(node,part,d,color,data.currentEar?.());
+    }
     if(part.trim?.kind.startsWith('flower-'))node.append(svg('path',flowerCenter(part,edit)));
     if(part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
       const id='figure-regions-'+part.id,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));

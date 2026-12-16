@@ -172,6 +172,8 @@ function smoothPath(raw,transform,tolerance){
   return 'M'+xy(spans[0][0])+spans.map(s=>'C'+s.slice(1).map(xy).join(' ')).join('')+'Z';
 }
 
+export {contours,smoothPath,pixelToHair,pixelToBody,changes,hairToPixel,bodyToPixel};
+
 export function convertStudioArtwork(bytes){
   initializeCanvas(()=>{throw Error('Expected an RGBA layer');},
     (width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}));

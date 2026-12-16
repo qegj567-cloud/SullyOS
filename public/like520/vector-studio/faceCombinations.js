@@ -1,5 +1,6 @@
 import {svg} from './geometry.js';
 import {drawEyes,eyePart} from './eyes.js';
+import {faceShift} from './eyeProfiles.js';
 
 // A combination uses only ordinary, editable feature choices. No separate
 // preset index needs to be kept in sync with manual edits or old JSON files.
@@ -53,7 +54,8 @@ export function faceSwatch(project,catalog,choice,drawNose,drawMouth){
     Object.assign(iris,{irisArt:'arc',shine:'dot',color:'#916551'});
     if(!full)edits[side+'-brow']={visible:false};
   }
-  const view=svg('svg',{viewBox:full?'113 182 249 148':'113 216 249 103','aria-hidden':true});
+  const top=(full?182:216)+faceShift(project,'eyes');
+  const view=svg('svg',{viewBox:'113 '+top+' 249 '+(full?148:103),'aria-hidden':true});
   const skin=project.figure?.edits?.[project.figure.body+':head']?.color || '#ffe8dc';
   view.append(svg('rect',{width:472,height:472,fill:skin,opacity:.75}));
   const eyes=drawEyes('eyes_01',catalog,edits,null,project.hairColor,{},preview);
@@ -61,6 +63,12 @@ export function faceSwatch(project,catalog,choice,drawNose,drawMouth){
   for(const node of [eyes,...eyes.querySelectorAll('[id]')])node.id=prefix+node.id;
   for(const node of eyes.querySelectorAll('[clip-path]'))node.setAttribute('clip-path',node.getAttribute('clip-path').replace('url(#','url(#'+prefix));
   view.append(eyes);
-  if(full)view.append(drawNose(preview.nose.style),drawMouth(choice.mouth));
+  if(full){
+    for(const node of [drawNose(preview.nose.style),drawMouth(choice.mouth)]){
+      const offset=faceShift(project,node.dataset.category);
+      if(offset)node.setAttribute('transform','translate(0 '+offset+')');
+      view.append(node);
+    }
+  }
   return view;
 }

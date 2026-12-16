@@ -134,10 +134,11 @@ export function isolatePetIds(root){
 
 async function render(raw){
   const loaded=await loadPetAssets(raw);
-  const art=raw?.artVersion===2 ? artworkForNewDesigns(loaded.catalog,loaded.figures) : null;
+  const version=raw?.artVersion;
+  const art=version===2 || version===3 ? artworkForNewDesigns(loaded.catalog,loaded.figures,version) : null;
   const catalog=art?.catalog || loaded.catalog,figures=art?{...loaded.figures,bodies:art.bodies}:loaded.figures;
   const project=readProject(raw,catalog,false);
-  const figureData={...figures,currentFigure:()=>project.figure,mainHairColor:()=>project.hairColor};
+  const figureData={...figures,currentFigure:()=>project.figure,currentEar:()=>project.earStyle,mainHairColor:()=>project.hairColor};
   const skin=project.selected.skin, skinShapes=catalog[skin] || [];
   const skinPose=shape=>pose('skin',shape,project.edits[skin]?.[shape.key] || {});
   figureData.originalSurfaceTargets=()=>skinShapes.map(shape=>({key:shape.key,path:shape.path,pose:figureLayout({body:'original'}).inverse().multiply(skinPose(shape))}));
@@ -263,7 +264,9 @@ export async function stickerLayers(raw) {
   for(const node of [...body.children]){
     if(node.localName==='defs')continue;
     if(!node.dataset.figure){
-      const category=node.querySelector('[data-category]')?.dataset.category;
+      // Reaction sprites have two rear planes. Append raised wisps and
+      // tufts to the crown layer in their on-screen order.
+      const category=node.firstElementChild?.dataset.hairOwner?'back1':node.querySelector('[data-category]')?.dataset.category;
       if(category)append(category==='nose'?'skin':category,node);
       else if(node.querySelector('#studio-eyes'))append('eyes',node);
       continue;

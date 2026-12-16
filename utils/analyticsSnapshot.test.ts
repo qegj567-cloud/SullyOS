@@ -883,7 +883,8 @@ describe('快照事件的属性宽度', () => {
         expect(fields.桌宠隐藏五官).toBe('都没开');
         // 47：是否存在明确保存了刘海透眼的造型。
         expect(fields.桌宠刘海透眼).toBe('都没开');
-        expect(Object.keys(fields).length).toBeLessThanOrEqual(47);
+        expect(fields.桌宠后发浅色).toBe('都没开');
+        expect(Object.keys(fields).length).toBeLessThanOrEqual(48);
     });
 
     it('SAR 发布功能保持小快照', () => {
@@ -933,6 +934,14 @@ it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义�
     expect(collectFeatureFlags(poisonedSources()).悬浮球设置入口).toBe('已配置设置槽位');
 });
 
+
+it('后发浅色只认角色作品中明确保存的布尔值，不回传发片、耳朵和贴图',()=>{
+    const char=(rearHairLight:unknown)=>({id:POISON.dbId,chibiStudio:{vectorPet:{project:{rearHairLight,earStyle:POISON.token,artwork:POISON.key}}}} as unknown as CharacterProfile);
+    expect(collectCharSettings([char(POISON.token),char(false)],null).桌宠后发浅色).toBe('都没开');
+    const fields=collectCharSettings([char(true),char(POISON.key)],null);
+    expect(fields.桌宠后发浅色).toBe('有人开');
+    for(const value of Object.values(POISON))expect(JSON.stringify(fields)).not.toContain(value);
+});
 
 it('刘海透眼只认作品里保存的布尔值，不传素材和角色',()=>{
     const char=(eyeOverlay:unknown)=>({id:POISON.dbId,chibiStudio:{vectorPet:{project:{eyeOverlay,artwork:POISON.key}}}} as unknown as CharacterProfile);

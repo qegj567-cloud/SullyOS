@@ -1,6 +1,7 @@
 import {noseStyles} from './drawnFinishes.js';
 import {defaultInk,defaultNose,svg,drawPiece,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart} from './eyes.js';
+import {faceShift} from './eyeProfiles.js';
 import {drawFigure,figureParts,headPose} from './figure.js';
 import {stickerMouths} from './stickerInk.js';
 import {mouthShapes} from './mouthShapes.js';
@@ -66,11 +67,11 @@ function outlinePlanes(content,enabled,styles){
   const rear=[],front=[];
   let last;
   for(const layer of [...content.children]){
-    const inner=layer.firstElementChild,cat=layer.dataset.category || inner?.dataset.category || inner?.id?.replace(/^studio-/,'');
+    const inner=layer.firstElementChild,cat=layer.dataset.category || inner?.dataset.hairOwner || inner?.dataset.category || inner?.id?.replace(/^studio-/,'');
     const group=layer.dataset.figure==='body'?'skin':layer.dataset.figure==='clothes'?'clothes':isHair(cat)?'hair':cat;
     if(group==='eyes' || !enabled[group]){last=null;continue;}
     if(group==='hair'){
-      layer.id='studio-ink-source-'+cat;
+      layer.id='studio-ink-source-'+(inner?.dataset.hairOwner?inner.id:cat);
       (cat==='back1'||cat==='back2'?rear:front).push(layer);
       last=null;continue;
     }
@@ -130,6 +131,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const color=hairColorFor(id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
     const node=drawPiece(cat,shape,{gradient:project.hairGradient,gradientStrength:project.hairGradientStrength,
+      rearHairLight:project.rearHairLight,
       hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color,
       explicitTint:project.hairPieceColors && !!editsFor(id,key).color});
     node.dataset.hairColor=color;return node;
@@ -257,6 +259,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       }
       content.append(drawHairLayer(cat,id,scope));
     }
+    if(scope==='all' && !template)placeWisps(content);
     // Reuse the live eyes, including blinks and gaze. Only the hair pixels
     // can receive ink. Multiply keeps pale lids from bleaching dark bangs.
     const eyes=project.eyeOverlay && content.querySelector('#studio-eyes');
@@ -274,7 +277,11 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     for(const node of [...content.children]){
       if(node.hasAttribute('data-figure') || node.dataset.piece==='body' || node.dataset.category==='outfit')continue;
       if(!customBody() && node.dataset.piece==='head')continue;
-      const wrapper=svg('g',{transform:head.toString()});
+      // Mouth animation replaces its ink in place. Keep the new resting
+      // position on the mount, preserving user offsets and uploaded artwork.
+      const part=node.dataset.category;
+      const dy=!node.hasAttribute('data-artwork') && (part==='nose' || part==='mouth') && faceShift(project,part);
+      const wrapper=svg('g',{transform:(dy?head.translate(0,dy):head).toString()});
       node.replaceWith(wrapper);wrapper.append(node);
     }
     for(const group of content.querySelectorAll('[data-figure]')){
@@ -292,6 +299,33 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     }
     if(!template)outlinePlanes(content,project.groupOutlines,project.outlineStyles);
     return content;
+  }
+
+  // The new side locks are painted over the crown, below its tuft and the
+  // face. Keep all saved pieces in their original editing groups. Only
+  // split the rendered planes, retaining each owner's pose and outline.
+  function placeWisps(content){
+    const tail=content.querySelector('#studio-back2');
+    if(!tail)return;
+    function parts(layer,cat,test){
+      return [...layer.children].filter(n=>n.dataset.piece && test(shapeFor(project.selected[cat],n.dataset.piece)));
+    }
+    const wisps=parts(tail,'back2',s=>s.overCrown);
+    if(!wisps.length)return;
+    const crown=content.querySelector('#studio-back1');
+    if(!crown){tail.append(...wisps);return;}
+    function plane(group,cat,nodes,section,after){
+      const id=group.id+'-'+section,split=svg('g',{id,'data-hair-owner':cat,'data-pet-hair':id,
+        transform:group.getAttribute('transform')});
+      split.append(...nodes);
+      after.after(split);
+      syncHairOutline(group,cat,project.selected[cat]);
+      syncHairOutline(split,cat,project.selected[cat]);
+      return split;
+    }
+    const locks=plane(tail,'back2',wisps,'wisps',crown);
+    const tufts=parts(crown,'back1',s=>s.kind==='tuft');
+    if(tufts.length)plane(crown,'back1',tufts,'tuft',locks);
   }
 
   function drawHairLayer(cat,id,scope){

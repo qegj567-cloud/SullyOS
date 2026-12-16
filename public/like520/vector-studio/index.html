@@ -111,7 +111,9 @@
       <section id="inspector"><div class="switch" id="eyeSides" role="group" aria-label="编辑哪只眼" hidden></div><h2 id="inspectorTitle">调整分片</h2><div id="pieces" class="switch"></div>
         <div id="placement" hidden><p id="dragHint"></p><div id="eyeCommands"></div></div>
         <label class="source-row">分片来源<select id="source"></select></label>
-        <div id="colorTools" hidden></div><div class="source-row" id="pieceOptions"></div>
+        <div id="colorTools" hidden></div>
+        <label id="rearHairLightOption" hidden><input id="rearHairLight" type="checkbox" checked>后发浅色</label>
+        <div class="source-row" id="pieceOptions"></div>
         <div id="contourTools" hidden><button type="button" id="toggleTransform" aria-pressed="true">宽高旋转</button><button type="button" id="toggleContour" aria-pressed="false">调轮廓</button>
           <button type="button" id="contourSymmetry" aria-label="左右对称" title="同时调整两边的位置、尺寸和轮廓" aria-pressed="false" hidden>左右对称<span>关</span></button>
           <span id="contourEditActions" hidden><button type="button" id="addContourPoint" aria-pressed="false">加点</button> <button type="button" id="deleteContourPoint">删点</button></span>

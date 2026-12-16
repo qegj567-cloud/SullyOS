@@ -2,10 +2,19 @@
 // The original catalog, including immutable cache entries, is never changed.
 import {rings} from './curves.js';
 import {studioPaths} from './studioArtworkV2.paths.js';
+import {splitHeadBodies} from './head1216.js';
+import {applyHair1216} from './studioHair1216.js';
+
+// Follow the lower edge of the raised bangs. The two supplied sketches
+// share a folded centre but the side part has one much taller peak.
+const hairlineShadows={
+  fronthair_03:'M198.6,171 C199.4,153 208.4,127.8 214.1,120.5 C215.1,119.3 215.7,119.4 216.7,120.5 C223.6,128.4 231.8,143 237.5,154.9 C243.2,143 251.4,128.4 258.3,120.5 C259.3,119.4 259.9,119.3 260.9,120.5 C266.6,127.8 275.6,153 276.4,171 C266,164.4 251.5,161.5 237.5,164.1 C223.5,161.5 209,164.4 198.6,171Z',
+  fronthair_04:'M256.9,174.4 C256.8,153.4 258,131.5 266.6,119.6 C267.3,118.5 268.4,118.1 269.6,119.2 C281.9,130.6 291.8,152 297.1,167.7 C301.5,156.9 305.6,147.3 309.7,142.9 C310.2,142.3 310.7,142.4 311,143.2 C316.7,157.6 320.5,174.3 322.6,189.6 C316.3,183.2 304.6,177.9 297.1,176.6 C286.5,171.7 269.6,170.5 256.9,174.4Z',
+};
 
 // The runtime loads only the chosen styles. Share all untouched paths, and
 // never put amended shapes back into the built-in cache or a user's project.
-export function artworkForNewDesigns(source,figures){
+export function artworkForNewDesigns(source,figures,version=2){
   const catalog={...source},next={...figures};
   applyStudioArtworkV2(catalog,next);
   // The traced neck had different shoulder heights and widths on the two
@@ -24,8 +33,18 @@ export function artworkForNewDesigns(source,figures){
   for(const [id,parts] of Object.entries(catalog)){
     if(!id.startsWith('fronthair_') || id==='fronthair_sully')continue;
     const parting=id==='fronthair_03' || id==='fronthair_04';
-    catalog[id]=parts.map(part=>part.key.startsWith('root-') && part.shade==null
-      ? {...part,shade:.269,rootTint:true,...(parting?{optional:false}:{})} : part);
+    catalog[id]=parts.map(part=>{
+      if(parting && version===3 && part.key==='center'){
+        return {...part,hairTone:{path:hairlineShadows[id],mix:-.25}};
+      }
+      if(!part.key.startsWith('root-') || part.shade!=null)return part;
+      // v2 showed the two optional crown creases. Preserve those saves.
+      return {...part,shade:.269,rootTint:true,...(parting && version===2?{optional:false}:{})};
+    });
+  }
+  if(version===3){
+    next.bodies=splitHeadBodies(next.bodies);
+    applyHair1216(catalog);
   }
   return {catalog,bodies:next.bodies};
 }

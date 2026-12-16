@@ -58,6 +58,32 @@ try{
       return JSON.parse(await readFile(await (await download).path(),'utf8'));
     };
 
+    await page.goto('about:blank');
+    await open('');
+    for(const id of ['fronthair_03','fronthair_04']){
+      const card=page.locator('#styles [data-style="'+id+'"]');
+      await card.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));
+      await click(card);
+      await page.locator('#styles [data-style="'+id+'"][aria-pressed="true"]').waitFor({state:'attached'});
+      const fringe=page.locator('#stage #studio-fronthair');
+      assert.equal(await fringe.locator('[data-piece="center"] [data-hair-tone]').count(),1);
+      assert.equal(await fringe.locator('[data-piece^="root-"]').count(),0);
+      assert.equal(await page.locator('#styles [data-style="'+id+'"] [data-hair-tone]').count(),1);
+    }
+    // Each shuffle replaces the previous try-on animation, even on fast taps.
+    const pulses=()=>page.evaluate(()=>{
+      const result=[];
+      for(let i=0;i<3;i++){
+        document.querySelector('#randomLook').click();
+        result.push(document.querySelector('#stage [data-preview-character]').getAnimations().length);
+      }
+      return result;
+    });
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert.deepEqual(await pulses(),[1,1,1]);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.deepEqual(await pulses(),[0,0,0]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await open();
     await slot('collar');
     await check(false);

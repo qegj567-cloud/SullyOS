@@ -1,4 +1,5 @@
 import {legwearItems} from './glassLeg.js';
+import {earPreview} from './head1216.js';
 import {createLegEditor} from './legEditor.js';
 import {basewearItems,bodysuit,cutFields,cutControls} from './basewear.js';
 import {clampSurfaceGap,maxSurfaceGap,mirrorBodySurface,nearestBodySurface} from './bodySurface.js';
@@ -41,7 +42,7 @@ function paletteChip(target,hex){
     `linear-gradient(135deg,${hex} 60%,${first} 60%)`;
 }
 
-export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openBodyTab}){
+export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openBodyTab,earStyle,editingEars,selectEar}){
   let frame=0;
   const paint=(visible=true)=>{if(!frame)frame=requestAnimationFrame(()=>{
     frame=0;
@@ -414,11 +415,11 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const rail=document.createElement('nav');
     rail.className='wardrobe-categories body-categories';
     rail.setAttribute('aria-label','头与身体分类');
-    const active=mode()==='body'?'base':'legwear';
+    const active=editingEars()?'ears':mode()==='body'?'base':'legwear';
     const entries=[
       ['base','素体'],
       ['legwear','腿部',get().body==='original'?'限 01 / 02':''],
-      ['ears','耳朵','待开发'],
+      ['ears','耳朵',earStyle()?'':get().body==='original'?'限 01 / 02':'需新版素体'],
       ['special','特殊身体','待开发']
     ];
     for(const [key,name,note] of entries){
@@ -696,6 +697,27 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     panel.append(presets,hint);
     for(const draft of olderBody())panel.append(button('载入'+draft.name+' 的旧稿',draft.load));
   }
+  function earLibrary(){
+    const presets=document.createElement('div');
+    presets.className='body-presets ear-presets';
+    presets.setAttribute('role','group');
+    presets.setAttribute('aria-label','选择耳朵');
+    const head=parts().find(p=>p.key==='head');
+    const skin=get().edits[head.id]?.color || head.color || undefined;
+    for(const [style,label] of [['none','无'],['round','圆耳'],['point','尖耳'],['wing','羽翼耳'],['longWing','长翼耳']]){
+      const choice=button(label,()=>{
+        selectEar(style);
+        for(const item of presets.children)item.setAttribute('aria-pressed',String(item.dataset.earStyle===earStyle()));
+      },style===earStyle());
+      choice.dataset.earStyle=style;
+      choice.setAttribute('aria-label',label);
+      choice.prepend(earPreview(style,skin));
+      presets.append(choice);
+    }
+    const hint=document.createElement('p');
+    hint.textContent='圆耳和尖耳跟随肤色，羽翼耳和长翼耳保留原色。';
+    panel.append(presets,hint);
+  }
   function bodyColors(){
     const label=document.createElement('label'),input=document.createElement('input');
     input.type='color';input.setAttribute('aria-label','全身肤色');
@@ -742,8 +764,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       scroller.scrollTop=scroll;shelf.scrollTop=shelfScroll;const gallery=shelf.querySelector('.wardrobe-gallery');if(gallery)gallery.scrollLeft=galleryScroll;const nav=navigation.querySelector('nav,.figure-parts');if(nav){nav.scrollLeft=navScroll;nav.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});}});
     if(mode()==='body'){
       navigation.append(bodyRail());
-      if(bodyTab()==='library')return bodyLibrary();
-      if(bodyTab()==='color' && (get().body==='original' || !part()?.trim))return bodyColors();
+      if(bodyTab()==='library')return editingEars()?earLibrary():bodyLibrary();
+      if(bodyTab()==='color' && (editingEars() || get().body==='original' || !part()?.trim))return bodyColors();
       if(get().body==='original')return;
     }else wardrobe();
     const current=part();

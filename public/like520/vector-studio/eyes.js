@@ -6,7 +6,7 @@ import {deformContour,eyeContour} from './contour.js';
 import {irisPaint,eyeShine} from './eyeArt.js';
 import {sullyParts} from './sullyParts.js';
 import {eyeLights} from './drawnFinishes.js';
-import {eyeProfile} from './eyeProfiles.js';
+import {eyeProfile,extraEyeShape,faceShift} from './eyeProfiles.js';
 
 // The expression artwork is already in head space. Split its ink into
 // ordinary editable eye slots before applying the editor's pose matrices.
@@ -161,7 +161,7 @@ function skinColor(project){
 }
 export function eyeColor(shape,edit,project){
   if(edit.color)return edit.color;
-  if(project?.artVersion===2){
+  if(project?.artVersion>=2){
     if(shape.key.endsWith('-iris') && edit.irisArt==='arc')return '#9c9c9c';
     if(/-(upper|lower)$/.test(shape.key))return lashColor;
     if(shape.key.endsWith('-lid')){
@@ -207,7 +207,7 @@ function automaticWhite(side,upper,iris){
 // Keep imported highlights on their original, hand-placed image transform.
 export function positionedShine(iris,side,catalog,transform,project,upper){
   const {shape,edit}=iris;
-  if(project?.artVersion!==2 || !edit.shine || edit.shine==='none' || edit.highlight)
+  if(!(project?.artVersion>=2) || !edit.shine || edit.shine==='none' || edit.highlight)
     return eyeShine(iris,side,catalog,transform);
   const [l,t,r,b]=shape.bounds;
   const inward=(side==='left')!==Boolean(edit.flipX)?1:-1;
@@ -230,9 +230,10 @@ export function eyePart(catalog, id, edits, key, project) {
   const side=key.split('-')[0], edit=edits[key] || {};
   const base=edits[side]?.frame || id || 'eyes_01';
   const source=edit.source || base;
-  const native=catalog[source].find(shape=>shape.key===key);
+  const extra=project?.artVersion>=3 && extraEyeShape(source,key);
+  const native=extra || catalog[source]?.find(shape=>shape.key===key);
   const baseShape=native || catalog.eyes_01.find(shape=>shape.key===key);
-  const shape=project?.artVersion===2?eyeProfile(native?source:'eyes_01',baseShape):baseShape;
+  const shape=extra || (project?.artVersion>=2?eyeProfile(native?source:'eyes_01',baseShape):baseShape);
   return {source:native?source:'eyes_01',shape:eyeContour(key)?deformContour(shape,edit.contour,edit.contourNodes):shape,edit,visible:edit.visible ?? Boolean(native)};
 }
 
@@ -297,7 +298,9 @@ export function paintInheritedEyes(root,color){
 
 export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project) {
   const result=svg('g',{id:'studio-eyes'});
-  const modern=project?.artVersion===2;
+  const modern=project?.artVersion>=2;
+  const offset=faceShift(project,'eyes');
+  if(offset)result.setAttribute('transform','translate(0 '+offset+')');
   for(const side of ['left','right']){
     const only=keys?.find(key=>key.startsWith(side));
     if(keys && !only)continue;

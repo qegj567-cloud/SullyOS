@@ -1,5 +1,5 @@
 import {loadStudioAssets} from './vectorAssets.js';
-import {newGradientStrength} from './geometry.js';
+import {drawHairTone,newGradientStrength} from './geometry.js';
 import {faceCombinations,faceSwatch,applyCombination,matchesCombination} from './faceCombinations.js';
 import {randomLook} from './randomLook.js';
 import {rearSections,rearCategory,rearSectionOf,shelfName,hairShelfStyles,wornInSection,matchesShelfCard,wearSection} from './hairSections.js';
@@ -13,6 +13,7 @@ import {bodysuit} from './basewear.js';
 import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill, hairGradients, defaultGradientStrength, hairGroup, hairShape, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, originalShines, pose, readProject, shineNames, shapedPath, svg, units} from './geometry.js';
 import {acrossHead,mirrorPlacement,twinOf,peerOf,detach,pairedDelta} from './hairMirror.js';
 import {drawEyes, paintInheritedEyes, eyePart, eyeColor, eyePreview, positionedShine, updateEyeOpening} from './eyes.js';
+import {extraEyes,faceShift,isExtraEye} from './eyeProfiles.js';
 import {standingBounds,wearFeedback} from './wearFeedback.js';
 import {petInteraction} from './petInteraction.js';
 import {addPins,contourMate,dragPins,removePins,symmetricOutline} from './contourMirror.js';
@@ -33,6 +34,9 @@ let figureData,figureUI;
 const figureMode=()=>category==='skin' || category==='clothes';
 const editingLegs=()=>category==='clothes' && figureUI?.isLegwear();
 const customBody=()=>Boolean(project.figure && project.figure.body!=='original');
+const earStyle=()=>project.artVersion===3 && customBody()?(project.earStyle || 'round'):null;
+let earTab=false;
+const editingEars=()=>earTab && category==='skin' && !!earStyle();
 const emptyFigure={body:'original',symmetry:true,clothes:{},edits:{}};
 const $ = id => document.getElementById(id);
 
@@ -68,9 +72,9 @@ backgroundToggle.onclick=()=>{setBackground(backgroundColor.hidden);rememberBack
 backgroundColor.oninput=()=>stage.style.setProperty('--studio-solid-color',backgroundColor.value);
 backgroundColor.onchange=()=>{backgroundColor.oninput();rememberBackground();};
 const phoneRail=matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1000px) and (max-height:510px)');
-let catalog, items, originalArt, revisedArt;
+let catalog, items, originalArt, revisedArt, splitArt;
 function syncArtwork(){
-  const art=project.artVersion===2 ? revisedArt : originalArt;
+  const art=project.artVersion===3 ? splitArt : project.artVersion===2 ? revisedArt : originalArt;
   if(catalog===art.catalog)return;
   catalog=art.catalog;
   figureData.bodies=art.bodies;
@@ -116,7 +120,7 @@ const mobileUI=mobileWorkbench({
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='looks')return '整套穿搭';
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='sets')return ($('figureNavigation').querySelector('[aria-pressed=true]')?.textContent || '衣服')+'组合';
     if(category==='skin'){
-      if(workspaceMode==='library')return '选择素体';
+      if(workspaceMode==='library')return editingEars()?'选择耳朵':'选择素体';
       if(workspaceMode==='color')return $('figurePanel').querySelector('.figure-tools h2')?.textContent || bodyName(activeBody())+' · 全身肤色';
       return $('figurePanel').querySelector('.body-part-tools h2')?.textContent || bodyName(activeBody());
     }
@@ -148,6 +152,7 @@ const mobileUI=mobileWorkbench({
       if(library.dataset.view==='looks')return library.querySelectorAll('.look-gallery .outfit-preset');
       return library.dataset.view==='items'?library.querySelectorAll('.wardrobe-gallery [data-garment]:not([data-garment=none])'):[];
     }
+    if(editingEars())return $('figurePanel').querySelectorAll('[data-ear-style]');
     if(category==='skin' || eyeStep==='place' && category==='eyes' || workspaceMode==='layers')return [];
     if(isHair(category) && workspaceMode!=='styles'){
       return $('hairList').dataset.mode==='add' || multiMode?[]:$('hairList').querySelectorAll('.replace-hair');
@@ -158,7 +163,7 @@ const mobileUI=mobileWorkbench({
 });
 function updateWorkspace(){
   const hair=isHair(category),onlyAdjust=category==='eyes' && !stepHidden(eyeStep) && eyeStep==='place';
-  $('libraryLabel').textContent=category==='skin'?'选素体':'选款';
+  $('libraryLabel').textContent=editingEars()?'选耳朵':category==='skin'?'选素体':'选款';
   const libraryOnly=category==='hairshine' || (category==='eyes' && (overview() || eyeStep==='mouth' || stepHidden(eyeStep))) || (noseMode() && project.nose.style==='none');
   if(libraryOnly)workspaceMode='library';
   else if(onlyAdjust && workspaceMode!=='color')workspaceMode='adjust';
@@ -168,7 +173,7 @@ function updateWorkspace(){
   for(const b of document.querySelectorAll('#workspaceModes [data-workspace-mode],#hairShelves button')){
     const mode=b.dataset.workspaceMode;
     if(mode==='adjust')b.disabled=multipleHairTargets();
-    b.hidden=(onlyAdjust && mode==='library') || (libraryOnly && mode!=='library');
+    b.hidden=(onlyAdjust && mode==='library') || (libraryOnly && mode!=='library') || (editingEars() && mode==='adjust');
     const active=mode===workspaceMode || (b.parentNode===$('workspaceModes') && mode==='library' && ['styles','layers'].includes(workspaceMode));
     b.setAttribute('aria-pressed',String(active));
   }
@@ -299,7 +304,7 @@ const editsFor = (id, key) => project.edits[id]?.[key] || {};
 const hairColorFor=(id,key)=>project.hairPieceColors?(editsFor(id,key).color || project.hairColor):project.hairColor;
 const workingSide=()=>eyeSide==='right'?'right':'left';
 const currentEyePart=key=>eyePart(catalog,project.selected.eyes,project.edits[project.selected.eyes] || {},key,project);
-const inheritsHair=key=>project.artVersion===2 ? key.endsWith('-brow') : matchesHair(key);
+const inheritsHair=key=>project.artVersion>=2 ? key.endsWith('-brow') : matchesHair(key);
 const activeSides = () => eyeSide==='both'?['left','right']:[eyeSide];
 const hairKeys=id=>[...catalog[id].filter(s=>!s.sectionOnly).map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
 function inHairTab(key){
@@ -324,7 +329,7 @@ function headTransform(){
 }
 function parentPose(key){
   if(category==='skin')return new DOMMatrix();
-  const head=headTransform();
+  const head=category==='eyes'?headTransform().translate(0,faceShift(project,'eyes')):headTransform();
   if(isHair(category) && key!==hairGroup)return head.multiply(groupPose(category,selection()));
   if(category==='eyes' && key.includes('-')){
     const side=key.split('-')[0];
@@ -490,6 +495,7 @@ $('randomLook').onclick=()=>{
     workspaceMode=isHair(category)?'styles':'library';
     if(category==='eyes' && eyeStep==='place')eyeStep='combo';
     refreshEditor();
+    worePart();
     studioSignal('random');
   }catch(error){
     studioSignal('random-failed');
@@ -550,7 +556,7 @@ function renderStage() {
 function refreshHairStage(changedKey){
   if(interactive){renderStage();return;}
   const group=stage.querySelector('#studio-'+category);
-  if(!isHair(category) || !group || scope==='piece'){
+  if(!isHair(category) || !group || scope==='piece' || (changedKey && rearCategory(category))){
     renderStage();return;
   }
   if(changedKey){
@@ -606,10 +612,9 @@ function decorateStage(){
     if(irisFinish())return;
   }
   if(isHair(category)){
-    const group=stage.querySelector('#studio-'+category);
     const targets=new Set(activeHairKeys());
     syncMirrorTools();
-    const nodes=[...(group?.querySelectorAll(':scope > [data-piece]') || [])];
+    const nodes=mountedHair(category);
     const colors=new Map(hairKeys(selection()).map((k,i)=>[k,palette[i%palette.length]]));
     const foreground=svg('g',{'data-edit-overlay':'','pointer-events':'none',transform:headTransform().multiply(groupPose(category,selection())).toString()});
     for(const node of nodes){
@@ -804,7 +809,7 @@ function paintPose(){
   if(drag?.action==='contour'){renderStage();return;}
   if(!selection()){renderStage();syncNumbers();return;}
   if(category==='eyes'){
-    const rebuild=reshapeEye || ['lid','white'].includes(eyeStep) || (project.artVersion===2 && eyeStep==='upper');
+    const rebuild=reshapeEye || ['lid','white'].includes(eyeStep) || (project.artVersion>=2 && eyeStep==='upper');
     reshapeEye=false;
     for(const side of activeSides()){
       const eye=stage.querySelector('[data-eye="'+side+'"]');
@@ -818,7 +823,7 @@ function paintPose(){
         node.setAttribute('transform',transform);
         if(eyeStep==='upper')updateEyeOpening(eye,part);
         const oldShine=eye.querySelector('[data-eye-shine]');
-        if(oldShine && (eyeStep==='shine' || (project.artVersion===2 && eyeStep==='iris'))){
+        if(oldShine && (eyeStep==='shine' || (project.artVersion>=2 && eyeStep==='iris'))){
           const shine=positionedShine(part,side,catalog,transform,project,currentEyePart(side+'-upper'));
           shine.setAttribute('clip-path',oldShine.getAttribute('clip-path'));
           if(eyeStep==='shine')shine.setAttribute('pointer-events','visiblePainted');
@@ -844,11 +849,12 @@ function paintPose(){
   if(piece===hairGroup){
     const transform=groupPose(category,selection()).toString();
     group.setAttribute('transform',transform);
+    for(const node of character.querySelectorAll('[data-hair-owner="'+category+'"]'))node.setAttribute('transform',transform);
     character.querySelector(':scope > [data-edit-overlay]')?.setAttribute('transform',headTransform().multiply(groupPose(category,selection())).toString());
   }else for(const key of pairedKeys()){
     const transform=pose(category,shapeFor(selection(),key),editsFor(selection(),key)).toString();
     hairNodes.get(key)?.setAttribute('transform',transform);
-    group.querySelector('[data-edge="'+key+'"]')?.setAttribute('transform',transform);
+    hairNodes.get(key)?.parentNode.querySelector('[data-edge="'+key+'"]')?.setAttribute('transform',transform);
     selectedContours.get(key)?.setAttribute('transform',transform);
   }
   if(!drag)refitHair();
@@ -972,6 +978,9 @@ document.addEventListener('touchend',e=>{
 let syncNumbers=()=>{};
 
 let hairPaintFrame=0,gradientChanged=false;
+function mountedHair(cat){
+  return character.querySelectorAll(':is(#studio-'+cat+',[data-hair-owner="'+cat+'"]) > [data-piece]');
+}
 function repaintHair(){
   hairPaintFrame=0;
   const refreshGradient=gradientChanged;gradientChanged=false;
@@ -982,8 +991,7 @@ function repaintHair(){
   paintInheritedEyes(character,project.hairColor);
   for(const [cat,id] of Object.entries(project.selected)){
     if(!id || !isHair(cat))continue;
-    const group=character.querySelector('#studio-'+cat);
-    for(const node of group?.querySelectorAll(':scope > [data-piece]') || []){
+    for(const node of mountedHair(cat)){
       const key=node.dataset.piece,color=hairColorFor(id,key);
       if(!refreshGradient && node.dataset.hairColor===color)continue;
       const replacement=drawHair(cat,id,key,shapeFor(id,key));
@@ -1000,6 +1008,23 @@ function toggleHairSplit(){
   inspector();mobileUI.refresh();repaintHair();
 }
 $('mobileHairSplit').onclick=toggleHairSplit;
+function hasRearHairLight(){
+  if(project.artVersion===3)return true;
+  // Legacy projects can also wear new tails, including as an extra lock.
+  return ['back1','back2'].some(cat=>{
+    const id=project.selected[cat];
+    return id && hairKeys(id).some(key=>{
+      const shape=shapeFor(id,key);
+      return shape?.hairTone?.mix>0 && (editsFor(id,key).visible ?? !shape.optional);
+    });
+  });
+}
+$('rearHairLight').onchange=event=>{
+  const enabled=event.target.checked;
+  if(enabled===(project.rearHairLight!==false))return;
+  remember();project.rearHairLight=enabled;
+  renderPanel();renderStage();
+};
 function renderColor(enabled,slot,shine){
   const row=$('colorTools');
   row.hidden=!enabled;
@@ -1008,7 +1033,7 @@ function renderColor(enabled,slot,shine){
   const field=shine?'shineColor':'color',edit=currentEdit(),hair=isHair(category);
   const colorKey=hair && piece===hairGroup?hairKeys(selection()).find(k=>editsFor(selection(),k).visible ?? !shapeFor(selection(),k).optional) || piece:piece;
   const value=hair ? hairColorFor(selection(),colorKey) : edit[field] || (shine?'#ffffff':
-    category==='eyes' && project.artVersion===2 ? eyeColor(slot,edit,project) :
+    category==='eyes' && project.artVersion>=2 ? eyeColor(slot,edit,project) :
     category==='eyes' && matchesHair(piece)?project.hairColor:edit.irisArt===arcIris?'#9c9c9c':baseColor(slot));
   const name=shine?'高光':category==='eyes'?(eyeStep==='art'?'眼珠':steps[eyeStep]):project.hairPieceColors?'发片':'头发';
   const picker=document.createElement('label'),input=document.createElement('input');
@@ -1425,9 +1450,9 @@ function bodyOptions() {
 }
 
 const steps={combo:'整合',pair:'眼睛',iris:'眼珠',white:'眼白',upper:'上睫毛',lower:'下睫毛',lid:'眼皮',brow:'眉毛',art:'眼部贴图',shine:'高光',place:'整眼摆放',nose:'鼻子',mouth:'嘴巴'};
-const eyeSteps=()=>Object.entries(steps).filter(([key])=>key!=='white' || project.artVersion!==2);
+const eyeSteps=()=>Object.entries(steps).filter(([key])=>key!=='white' || !(project.artVersion>=2));
 function setEyeStep(step,fromCanvas=false) {
-  if(step==='white' && project.artVersion===2)return;
+  if(step==='white' && project.artVersion>=2)return;
   handlesVisible=fromCanvas;
   eyeStep=step;
   if(faceChoice(step) || stepHidden(step))workspaceMode='library';
@@ -1550,9 +1575,9 @@ function eyePanel() {
     if(activeArt('eyes')){remember();unwearArt('eyes');}
     if(selection())activeSides().forEach(k=>writeEdit(selection(),k+'-'+eyeStep,'visible',false));
   })];
-  for(const item of items.filter(i=>i.categoryKey==='eyes')){
-    const shape=catalog[item.id].find(s=>s.key===piece);
-    if(!shape)continue;
+  const choices=items.filter(i=>i.categoryKey==='eyes' && catalog[i.id].some(s=>s.key===piece));
+  if(project.artVersion>=3)choices.push(...extraEyes.filter(item=>isExtraEye(item.id,piece)));
+  for(const item of choices){
     const selected=!hidden && !activeArt('eyes') && selection() && activeSides().every(k=>{
       const layer=currentEyePart(k+'-'+eyeStep);
       return layer.visible && layer.source===item.id;
@@ -1604,7 +1629,7 @@ function renderEyeFinishes(side){
         const clip=svg('clipPath',{id:'iris-art-preview'}),paint=svg('g',{'clip-path':'url(#iris-art-preview)'});
         clip.append(svg('path',{d:shapedPath({...shape,path:shape.neutralPath || shape.path},layer.edit.curve)}));
         paint.append(irisPaint(shape.bounds,layer.edit.color));thumb.append(clip,paint);
-      }else if(project.artVersion===2){
+      }else if(project.artVersion>=2){
         thumb=eyePreview(catalog,code,side+'-shine',project);
       }else if(Object.hasOwn(eyeLights,code)){thumb.append(drawnShineSwatch(code,side,[4,4,44,44]));
       }else if(Object.hasOwn(shineNames,code)){
@@ -1759,6 +1784,14 @@ function gradientKeys(){
 function placeHairGradients(){
   const paint=portrait.matches && workspaceMode==='color' && isHair(category) && !!selection() && !activeArt(category);
   const tools=$('hairGradientTools'),panel=$('paintGradients');
+  // Keep this switch outside the phone's collapsed gradient drawer. If the
+  // style library closes on desktop, it travels with the remaining colour tools.
+  const option=$('rearHairLightOption');
+  option.hidden=!isHair(category) || !hasRearHairLight();
+  $('rearHairLight').checked=project.rearHairLight!==false;
+  const before=paint && !multipleHairTargets()?$('mobileGradientToggle')
+    : !paint && (phoneRail.matches || drawer==='closed')?$('pieceOptions'):$('gradientScope');
+  if(option.nextElementSibling!==before)before.before(option);
   if(paint===(tools.parentElement===panel))return;
   if(paint)panel.append(tools);
   else $('hairPieces').after(tools);
@@ -1790,7 +1823,7 @@ function renderHairGradients(){
   }));
   const strength=$('gradientStrength'),reset=$('gradientDefault');
   const inherited=project.hairGradientStrength ?? defaultGradientStrength;
-  const resetValue=project.artVersion===2?newGradientStrength:defaultGradientStrength;
+  const resetValue=project.artVersion>=2?newGradientStrength:defaultGradientStrength;
   const builtIn=edit=>!edit.texture && !edit.highlight;
   const targets=keys.filter(key=>builtIn(editsFor(selection(),key)));
   const values=new Set(all?[inherited]:targets.map(key=>editsFor(selection(),key).gradientStrength ?? inherited));
@@ -1833,7 +1866,7 @@ function renderHairLibrary(){
   $('wornBar').hidden=$('hairSelection').hidden;
   if(panel.hidden)return;
   if(phoneRail.matches && drawer!=='library')return;
-  const gradient=[project.artVersion,project.hairGradient,project.hairGradientStrength ?? defaultGradientStrength].join('-');
+  const gradient=[project.artVersion,project.rearHairLight!==false,project.hairGradient,project.hairGradientStrength ?? defaultGradientStrength].join('-');
   const tab=hairTab();
   list.style.setProperty('--hair-preview',project.hairColor);
   if(list.dataset.category!==tab || list.dataset.gradient!==gradient){
@@ -1881,12 +1914,13 @@ function renderHairLibrary(){
     b.setAttribute('aria-pressed',String(active));
   }
 }
-function changeCategory(key,tab){
+function changeCategory(key,tab,placingArt=false){
   figureUI?.clearEdge();
+  earTab=key==='skin' && tab==='ears' && !!earStyle();
   const legs=key==='legwear';
   if(legs)key=customBody()?'clothes':'skin';
   if(key==='clothes')figureUI?.openWardrobe(legs);
-  handlesVisible=key!=='eyes' && !isHair(key);
+  handlesVisible=placingArt || (key!=='eyes' && !isHair(key));
   $('inspector').scrollTop=0;$('drawerContent').scrollTop=0;
   resetCamera();
   if(key==='eyes' && overview())scope='all';
@@ -1906,8 +1940,8 @@ function changeCategory(key,tab){
 }
 function renderPanel() {
   syncArtwork();
-  document.body.classList.toggle('studio-v2',project.artVersion===2);
-  if(eyeStep==='white' && project.artVersion===2)eyeStep='iris';
+  document.body.classList.toggle('studio-v2',project.artVersion>=2);
+  if(eyeStep==='white' && project.artVersion>=2)eyeStep='iris';
   const hiddenFace=category==='eyes' && stepHidden(eyeStep);
   $('faceTools').hidden=$('restoreFeature').hidden=true;
   if(hiddenFace){scope='all';foldedShelves.eyes=false;}
@@ -2075,9 +2109,11 @@ function hairThumbnail(item,single){
   const thumb=svg('svg',{viewBox:[l-pad,t-pad,r-l+2*pad,b-t+2*pad].join(' '),'aria-hidden':true,class:'hair-swatch'});
   for(const s of parts){
     const edit=single?{}:editsFor(item.id,s.key);
-    const fill=hairFill(thumb,(single?'library':'style')+'-fill-'+item.id+'-'+s.key,s,'var(--hair-preview)',
+    const id=(single?'library':'style')+'-fill-'+item.id+'-'+s.key;
+    const fill=hairFill(thumb,id,s,'var(--hair-preview)',
       edit.gradient ?? project.hairGradient,{gradientStrength:project.hairGradientStrength,...edit});
     thumb.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd',class:'hair-preview-part'}));
+    drawHairTone(thumb,id+'-tone',s,edit,project.rearHairLight!==false);
   }
   if(guide){
     // Draw the shared head in its real hair coordinates. The same solid
@@ -2107,7 +2143,7 @@ function showHairStyles(){
   const tab=hairTab(),rear=rearCategory(category);
   const gradientFor=(id,key)=>editsFor(id,key).gradient ?? project.hairGradient;
   const styles=hairShelfStyles(tab,items,catalog);
-  const gradients=styles.flatMap(({id,shapes})=>shapes.map(s=>{
+  const gradients=project.artVersion+'-'+(project.rearHairLight!==false)+'-'+styles.flatMap(({id,shapes})=>shapes.map(s=>{
     const edit=editsFor(id,s.key);
     return gradientFor(id,s.key)+(edit.texture || edit.highlight?'-art':edit.gradientStrength ?? project.hairGradientStrength ?? defaultGradientStrength);
   })).join(',');
@@ -2507,7 +2543,7 @@ function focusArtwork(key){
     changeCategory('eyes');
     handlesVisible=true;
     resetCamera();renderStage();
-  }else changeCategory(key);
+  }else changeCategory(key,undefined,true);
 }
 function artworkDestination(){
   if(category==='clothes')return 'cloth:'+figureUI.artGroup();
@@ -2616,7 +2652,7 @@ async function eyeArtwork(art,kind,valid,toWorld){
     remember();project.selected.eyes=id;unwearArt('eyes');
     for(const side of sides){
       const key=side+'-'+targetKind,assembly=eyePart(catalog,id,edits,side,project),layer=eyePart(catalog,id,edits,key,project);
-      const m=headTransform().multiply(pose('eyes',assembly.shape,assembly.edit)).multiply(pose('eyes',layer.shape,layer.edit)).inverse().multiply(toWorld);
+      const m=headTransform().translate(0,faceShift(project,'eyes')).multiply(pose('eyes',assembly.shape,assembly.edit)).multiply(pose('eyes',layer.shape,layer.edit)).inverse().multiply(toWorld);
       let data;
       if(image){
         const canvas=document.createElement('canvas');canvas.width=canvas.height=units;
@@ -2928,6 +2964,8 @@ try {
   // Archived links to a one-piece outfit retain its own artwork.
   if(body==='original'){
     delete project.artVersion;
+    delete project.earStyle;
+    delete project.rearHairLight;
     delete project.eyeOverlay;
     delete project.hairGradientStrength;
     project.edits={};
@@ -2959,6 +2997,7 @@ try {
     return [m.a,m.b,m.c,m.d,m.e,m.f];
   };
   figureData=figures;figures.currentFigure=()=>project.figure;figures.mainHairColor=()=>project.hairColor;
+  figures.currentEar=()=>project.earStyle;
   figures.hasOriginalDraft=()=>Boolean(project.bodySlots?.original);
   figureUI=figureEditor({
     onTouchDrag:()=>{afterTouchDrag=true;},
@@ -2967,7 +3006,11 @@ try {
     set:(value,record=true)=>{if(record)remember();project.figure=value;},
     render:(visible=true)=>{handlesVisible=visible;document.body.classList.toggle('figure-active',category==='clothes' || (category==='skin' && customBody()));renderStage();},
     active:figureMode,canDrag:()=>!interactive && !pinching && !bodyOverview(),mode:()=>category==='clothes'?'clothes':'body',
-    openBodyTab:slot=>changeCategory(slot==='base'?'skin':slot),
+    openBodyTab:slot=>slot==='legwear'?changeCategory(slot):changeCategory('skin',slot),
+    earStyle,editingEars,selectEar:style=>{
+      if(!editingEars() || style===earStyle())return;
+      remember();project.earStyle=style;renderStage();
+    },
     openAdjust:()=>switchWorkspace('adjust'),upload:partImage,report:message,selectBody:switchBody,olderBody,bodyTab:()=>workspaceMode,bindOriginalSkin,openSection:key=>{changeCategory(key);switchWorkspace('adjust');},
     previewBody:id=>{
       const thumbnail=svg('svg',{viewBox:'0 0 472 472','aria-hidden':'true'});
@@ -2981,6 +3024,7 @@ try {
   });
   originalArt={catalog:data,bodies:figures.bodies};
   revisedArt=artworkForNewDesigns(data,figures);
+  splitArt=artworkForNewDesigns(data,figures,3);
   syncArtwork();
   items = manifest.filter(i => Object.hasOwn(catalog, i.id));
   if(location.hash==='#body'){category='skin';workspaceMode='library';}
@@ -3004,7 +3048,7 @@ try {
   panelResize({onTouchDrag:()=>{afterTouchDrag=true;}});
   phoneRail.addEventListener('change',()=>{
     delete $('hairList').dataset.category;
-    renderHairLibrary();revealWornPiece();
+    placeHairGradients();renderHairLibrary();revealWornPiece();
   });
   if(embedded){
     let draftKey='',timer;

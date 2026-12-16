@@ -241,6 +241,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             私聊主动发语音: char.chatVoiceEnabled === true,
             桌宠隐藏部位: hiddenFeatureNames(char.chibiStudio?.vectorPet?.project),
             桌宠刘海透眼: char.chibiStudio?.vectorPet?.project?.eyeOverlay === true,
+            桌宠后发浅色: char.chibiStudio?.vectorPet?.project?.rearHairLight === true,
             私聊表情看图: !!char.stickerVision, 心象显示: !!char.showThinkingChain, 双语: translated ?? '未能读取', HTML卡片: !!char.htmlModeEnabled,
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',

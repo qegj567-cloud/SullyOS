@@ -84,7 +84,7 @@ it('uses the revised curves and self-contained glints only on new looks', async 
   const {eyePart,eyeColor,drawEyes,eyePreview}=await load('eyes');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
   const project=newProject();
-  expect(project.artVersion).toBe(2);
+  expect(project.artVersion).toBe(3);
   const old={...project};
   delete old.artVersion;
   const reference=catalog.eyes_01.find((s:any)=>s.key==='left-iris');
@@ -240,4 +240,52 @@ it('hides built-in and uploaded features without losing a mask or changing the o
   }
   const restored = await stickerLayers({...project, hideFace:'true'});
   expect(restored.sources.eyes).toEqual(before.sources.eyes);
+});
+
+it('新版五官按画稿分别上移，新增眼珠和上睫毛可独立换款、保存、重开和导出',async()=>{
+  mockStudio();
+  const {newProject,readProject}=await load('geometry');
+  const {extraEyes,faceShift,isExtraEye}=await load('eyeProfiles');
+  const {eyePart,drawEyes,eyePreview}=await load('eyes');
+  const {stickerLayers}=await load('petRuntime');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const work=newProject(),old={...work,artVersion:2};
+  const units=4*159.9/241;
+  for(const [part,px] of [['eyes',19],['nose',20],['mouth',10]] as const){
+    expect(faceShift(work,part)*units).toBeCloseTo(-px,6);
+    expect(faceShift(old,part)).toBe(0);
+    expect(faceShift({},part)).toBe(0);
+  }
+  const draw=(project:any)=>drawEyes('eyes_01',catalog,project.edits.eyes_01,null,project.hairColor,{},project);
+  expect(draw(old).hasAttribute('transform')).toBe(false);
+  expect(draw(work).getAttribute('transform')).toBe('translate(0 '+faceShift(work,'eyes')+')');
+  const sources=(kind:string)=>extraEyes.filter(({id}:{id:string})=>isExtraEye(id,'left-'+kind));
+  expect(sources('upper')).toHaveLength(5);
+  expect(sources('iris')).toHaveLength(3);
+  expect(sources('brow')).toHaveLength(0);
+  expect(isExtraEye('eyes_iris08','left-upper')).toBe(false);
+  for(const {id} of extraEyes){
+    const kind=isExtraEye(id,'left-upper')?'upper':'iris';
+    const thumb=eyePreview(catalog,id,'left-'+kind,work);
+    for(const key of ['iris','upper','white'])expect(thumb.querySelector('[data-piece="left-'+key+'"]')).toBeTruthy();
+    const slots=work.edits.eyes_01;
+    for(const side of ['left','right']){
+      const key=side+'-'+kind;
+      slots[key]={...slots[key],source:id};
+    }
+    const parts=['left','right'].map(side=>eyePart(catalog,'eyes_01',slots,side+'-'+kind,work));
+    expect(parts[0].shape.path).toContain('C');
+    expect(parts[0].shape.bounds[0]+parts[1].shape.bounds[2]).toBeCloseTo(475,4);
+    const reloaded=readProject(JSON.parse(JSON.stringify(work)),catalog);
+    expect(reloaded.edits).toEqual(work.edits);
+    const eye=draw(reloaded);
+    expect(eye.querySelector('[data-piece="left-'+kind+'"] > path').getAttribute('d')).toBe(parts[0].shape.path);
+    expect(eye.querySelector('[data-opening-edge]').getAttribute('d')).toContain('C');
+    expect(eye.querySelectorAll('[data-eye-shine]')).toHaveLength(2);
+  }
+  const {sources:rendered}=await stickerLayers(work);
+  for(const kind of ['iris','upper']){
+    const {shape}=eyePart(catalog,'eyes_01',work.edits.eyes_01,'left-'+kind,work);
+    expect(rendered.eyes).toContain(shape.path);
+  }
 });
