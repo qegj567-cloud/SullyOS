@@ -273,7 +273,7 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-const currentArtVersion=11;
+const currentArtVersion=12;
 export const supportedArtwork=v=>Number.isInteger(v) && v>=2 && v<=currentArtVersion;
 export function newProject({fresh=true}={}) {
   const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});

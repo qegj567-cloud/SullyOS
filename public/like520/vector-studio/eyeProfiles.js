@@ -130,10 +130,17 @@ function shortenInnerLash([x,y]){
 export function extraEyeShape(id,key,project){
   if(!isExtraEye(id,key))return;
   const trim=project?.artVersion>=4 && id==='eyes_upper08';
-  const cacheKey=id+':'+key+(trim?':v4':'');
+  const taller=project?.artVersion>=12 && id==='eyes_upper12';
+  const cacheKey=id+':'+key+(trim?':v4':taller?':v12':'');
   if(!extraShapes.has(cacheKey)){
-    const path=extraProfiles[id][key.split('-')[1]];
-    extraShapes.set(cacheKey,prepareProfile({key},trim?warpPath(path,shortenInnerLash):path));
+    let path=extraProfiles[id][key.split('-')[1]];
+    if(trim)path=warpPath(path,shortenInnerLash);
+    if(taller){
+      // Keep the lower tip of the wing in place as the lash line rises.
+      const bottom=Math.max(...sampleRings(path).flat().map(([,y])=>y));
+      path=warpPath(path,([x,y])=>[x,bottom+(y-bottom)*1.08]);
+    }
+    extraShapes.set(cacheKey,prepareProfile({key},path));
   }
   return extraShapes.get(cacheKey);
 }
