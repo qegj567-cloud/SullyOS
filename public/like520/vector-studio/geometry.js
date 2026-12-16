@@ -239,7 +239,11 @@ export const hairGroup='group';
 export const narrowHair=(project,category)=>project.artVersion>=4 && (category==='fronthair' || category==='earhair');
 export function hairMount(project,category,base=new DOMMatrix()){
   if(!narrowHair(project,category))return base;
-  return base.translate(238,0).scale(.98,1).translate(-238,0);
+  // In v8 both planes move another 2% towards the centre. Shorten only
+  // the fringe, pivoting at the same root height as the crown.
+  const tighter=project.artVersion>=8,fringe=tighter && category==='fronthair';
+  const width=tighter ? .98*.98 : .98;
+  return base.translate(238,fringe?46:0).scale(width,fringe ? .97 : 1).translate(-238,fringe?-46:0);
 }
 export const isExtra=key=>/^extra-[1-9]\d*$/.test(key);
 export function hairSourcesMatch(id,source){
@@ -269,7 +273,7 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-const currentArtVersion=7;
+const currentArtVersion=8;
 export const supportedArtwork=v=>Number.isInteger(v) && v>=2 && v<=currentArtVersion;
 export function newProject({fresh=true}={}) {
   const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});

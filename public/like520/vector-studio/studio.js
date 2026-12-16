@@ -2092,15 +2092,16 @@ $('hairLightReset').onclick=()=>changeHairLight(undefined,undefined);
 function showHairLights(){
   $('styleTitle').textContent='发丝高光';
   const options=[['none',{name:'无高光'}],...Object.entries(hairLightStyles)];
-  const silhouette=catalog.fronthair_01.filter(shape=>!shape.optional).map(shape=>shape.path).join(' ');
+  const silhouette={d:catalog.fronthair_01.filter(shape=>!shape.optional).map(shape=>shape.path).join(' ')};
+  if(project.artVersion>=8)silhouette.transform=hairMount(project,'fronthair').toString();
   const cards=options.map(([key,{name,path}])=>{
     const active=key===(project.hairHighlights?project.hairShineStyle:'none');
     const card=button('',active,()=>setHairLight(key!=='none',key==='none'?project.hairShineStyle:key));
     const thumb=svg('svg',{viewBox:'48 26 378 300','aria-hidden':'true'});
-    thumb.append(svg('path',{d:silhouette,fill:'#826976'}));
+    thumb.append(svg('path',{...silhouette,fill:'#826976'}));
     if(path){
       const id='preview-hair-light-'+key,clip=svg('clipPath',{id});
-      clip.append(svg('path',{d:silhouette}));thumb.append(clip,svg('path',{d:path,'data-preview-light':key,'fill-rule':'evenodd','clip-path':'url(#'+id+')'}));
+      clip.append(svg('path',silhouette));thumb.append(clip,svg('path',{d:path,'data-preview-light':key,'fill-rule':'evenodd','clip-path':'url(#'+id+')'}));
     }
     const label=document.createElement('small');label.textContent=name;
     card.append(thumb,label);return card;
@@ -2120,11 +2121,15 @@ function hairThumbnail(item,single,crown){
   // A consistent head reference keeps the two sides and the length legible.
   // Single pieces and very small details are enlarged for inspection.
   const guide=!single && hairTab()!=='tuft';
+  const mount=guide || (single && project.artVersion>=8)?hairMount(project,category):null;
+  if(single && mount && !mount.isIdentity){
+    const start=mount.transformPoint({x:l,y:t}),end=mount.transformPoint({x:r,y:b});
+    l=start.x;t=start.y;r=end.x;b=end.y;
+  }
   if(guide){l=Math.min(l,40);r=Math.max(r,436);t=Math.min(t,34);b=Math.max(b,326);}
   if(crown)b=Math.max(b,crown.bounds[1]+15);
   const pad=Math.max(r-l,b-t)*.07;
   const thumb=svg('svg',{viewBox:[l-pad,t-pad,r-l+2*pad,b-t+2*pad].join(' '),'aria-hidden':true,class:'hair-swatch'});
-  const mount=guide?hairMount(project,category):null;
   const ink=mount && !mount.isIdentity?svg('g',{transform:mount.toString()}):thumb;
   if(ink!==thumb)thumb.append(ink);
   for(const s of parts){
