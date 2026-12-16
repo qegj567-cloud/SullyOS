@@ -18,14 +18,15 @@ export interface Deps {
     fetch: (url: string, init: RequestInit) => Promise<Response>;
 }
 
-// 官方网页版的域名和安卓包（Capacitor，androidScheme=https）的来源，口径同 infra/amsg-relay/relay.py 的 ALLOWED_ORIGINS。
-// iOS 包没有自定义 App，不放行 capacitor://localhost。
+// 官方网页版的域名、安卓包（Capacitor，androidScheme=https）和 iOS 包（capacitor://localhost）的来源，
+// 口径同 infra/amsg-relay/relay.py 的 ALLOWED_ORIGINS。iOS 包运行过审的 App，审核指南 4.7.1 要求能举报。
 // Origin 是浏览器填的，网页脚本改不了，但命令行脚本可以随便伪造：这道闸只挡路过的垃圾，挡不住专门来刷的，那个靠限速。
 const ALLOWED_ORIGINS = new Set([
     'https://qegj567-cloud.github.io',
     'https://sully-os-nu.vercel.app',
     'https://friedsully.com',
     'https://localhost',
+    'capacitor://localhost',
 ]);
 // 官方测试站点（Netlify）和它的分支、别名、预览部署（<别名>--站点.netlify.app）。整串锚定：
 // 前面只能是一段不含点的别名加 --，后面不能再接任何东西，evil-站点.netlify.app、站点.netlify.app.attacker.com 都不算。

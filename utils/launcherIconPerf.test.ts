@@ -70,13 +70,10 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-it('静态预览、缺少安装功能的包和独立皮肤都跳过安装列表，切回网格后正常订阅', async () => {
+it('静态预览和独立皮肤都跳过安装列表，切回网格后正常订阅', async () => {
     await render({}, true);
     fire(button(AppID.SpaceManager), 'pointerdown');
     expect(stub.preload).not.toHaveBeenCalled();
-    stub.customApps = false;
-    await render();
-    stub.customApps = true;
     await render({ theme: { skin: 'mobilegame' } });
     expect(host.textContent).toBe('手游桌面');
     expect(stub.getCustomApps).not.toHaveBeenCalled();

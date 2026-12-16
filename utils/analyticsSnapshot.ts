@@ -59,7 +59,7 @@ import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
@@ -754,8 +754,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         Spark帖子保留: sparkRetentionSnapshotValue(),
 
         // ── 自定义 App ──
-        // 只报个数的档位，装了哪些 App 是隐私。iOS 包不带这个功能，不报这一格。
-        ...(packageHas('customApps') ? { 自定义App数: bucketFewCount(src.customAppCount) } : {}),
+        // 只报个数的档位，装了哪些 App 是隐私。
+        自定义App数: bucketFewCount(src.customAppCount),
         ...customAppNoAskFlag(),
     };
 }
@@ -765,7 +765,6 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
  * 还没读出来就不报这一格：为一条统计去整表读包不值得，包里的代码一个就能有 20 MB。
  */
 function customAppNoAskFlag(): Record<string, string> {
-    if (!packageHas('customApps')) return {};
     const installed = getInstalledCustomAppsSnapshot();
     if (!installed.loaded) return {};
     return { 调模型不询问的App数: bucketFewCount(installed.apps.filter((app) => app.grants.modelNoAsk === true).length) };
@@ -787,7 +786,7 @@ export async function collectFeatureFlagsAsync(
             .then(module => module.CollaborationStore.getUsageCounts())
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
         // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
-        packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
+        DB.countStoreRows('custom_apps').catch(() => 0),
     ]);
     const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
     return { ...collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };

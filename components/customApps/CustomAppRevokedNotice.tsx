@@ -1,6 +1,7 @@
 // 撤销审核的提示：打开一个审核被撤销、还没确认过的 App 时，在启动它的代码之前弹出。设计见 docs/custom-apps.md「审核」。
 // 点外面关不掉：用户得在「继续作为未审 App 使用」和「导出数据并停用」里选一个，按返回就是不打开这个 App。
 // 撤销原因是审核人写的文字，经网络来，只当纯文本显示。
+// iOS 包只运行过审的 App（docs/ios-package.md），没有「继续作为未审 App 使用」，换成「返回」。
 import React, { useState } from 'react';
 import { CONFIRM_CANCEL_BUTTON_CLASS, ConfirmDialogCard, confirmButtonClass } from '../os/ConfirmDialog';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
@@ -9,6 +10,7 @@ import { buildCustomAppDataExport } from '../../utils/customApps/dataExport';
 import { setCustomAppDisabled } from '../../utils/customApps/installed';
 import { acknowledgeCustomAppRevoke } from '../../utils/customApps/reviewList';
 import { trackCustomAppRevokeNoticeAnswer } from '../../utils/customAppAnalytics';
+import { packageHas } from '../../utils/iosPackage';
 import type { InstalledCustomApp } from '../../utils/customApps/types';
 
 interface Props {
@@ -19,9 +21,12 @@ interface Props {
   onContinue(): void;
   /** 数据导出了、App 停用了：退出运行页。 */
   onStopped(): void;
+  /** iOS 包里的「返回」：不打开这个 App。 */
+  onBack(): void;
 }
 
-const CustomAppRevokedNotice: React.FC<Props> = ({ app, fingerprint, reason, onContinue, onStopped }) => {
+const CustomAppRevokedNotice: React.FC<Props> = ({ app, fingerprint, reason, onContinue, onStopped, onBack }) => {
+  const canContinue = packageHas('unreviewedCustomApps');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   useModalOpenMarker(true);
@@ -71,13 +76,15 @@ const CustomAppRevokedNotice: React.FC<Props> = ({ app, fingerprint, reason, onC
         title={`「${app.manifest.name}」的审核已撤销`}
         variant="warning"
         actions={<>
-          <button onClick={keepUsing} disabled={busy} className={CONFIRM_CANCEL_BUTTON_CLASS}>继续作为未审 App 使用</button>
+          {canContinue
+            ? <button onClick={keepUsing} disabled={busy} className={CONFIRM_CANCEL_BUTTON_CLASS}>继续作为未审 App 使用</button>
+            : <button onClick={onBack} disabled={busy} className={CONFIRM_CANCEL_BUTTON_CLASS}>返回</button>}
           <button onClick={() => void exportAndDisable()} disabled={busy} className={confirmButtonClass('info')}>
             {busy ? '正在导出…' : '导出数据并停用'}
           </button>
         </>}
       >
-        <p>请谨慎使用，或停止使用并导出数据。</p>
+        <p>{canContinue ? '请谨慎使用，或停止使用并导出数据。' : '此版本只能运行通过审核的应用，可以导出数据并停用。'}</p>
         {reason.trim() && (
           <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
             <p className="text-xs font-bold text-slate-500">撤销原因</p>

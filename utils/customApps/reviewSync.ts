@@ -2,6 +2,7 @@
 import { applyCustomAppReview, loadInstalledCustomApps, reviewSourceOf, type CustomAppReviewResult } from './installed';
 import { fetchCustomAppReviewList, isCustomAppRevokeAcknowledged, loadCustomAppReviewListForLaunch } from './reviewList';
 import type { CustomAppReviewList } from './review';
+import { packageHas } from '../iosPackage';
 import type { InstalledCustomApp } from './types';
 import { trackCustomAppReviewListLoaded, trackCustomAppReviewSourceChanged } from '../customAppAnalytics';
 
@@ -27,12 +28,15 @@ export interface CustomAppLaunchCheck {
   app: InstalledCustomApp;
   /** 这个 App 的审核被撤销了、用户还没确认过：要先弹撤销提示，App 的代码等用户选完再启动。 */
   revoked?: { fingerprint: string; reason: string };
+  /** iOS 包：这个 App 没过审或核对不了，不启动，运行页画一张宿主自己的提示。 */
+  blocked?: true;
 }
 
 /**
  * 打开 App 前的核对：名单最多等 REVIEW_LIST_LAUNCH_WAIT_MS，过时用本机存的，再没有就当作没有任何过审的包。
  * 来源按这次的结果更新之后再启动。名单迟到了照样存进本机、核对全部已装 App（库里的行），已经在跑的这一次不打断。
  * 核对失败（读写库出错）就按打开时读到的那一行启动：拦下 App 不是这里该做的事，下次打开再对。
+ * iOS 包例外，只放行这次核对确认过审的，见函数里那道闸。
  */
 export async function checkCustomAppBeforeLaunch(app: InstalledCustomApp): Promise<CustomAppLaunchCheck> {
   void refreshCustomAppReview().catch(() => {});
@@ -40,9 +44,14 @@ export async function checkCustomAppBeforeLaunch(app: InstalledCustomApp): Promi
   trackCustomAppReviewListLoaded(freshness);
   const result = await applyCustomAppReview(app.id, list).catch(() => null);
   reportChange(result);
-  if (!result) return { app };
+  // iOS 包只运行过审的 App（docs/ios-package.md，审核指南 4.7）。宿主要对它跑的每个 App 负责，
+  // 所以在这里拦：没有名单、核对失败、没过审都不启动。撤销的照样弹撤销提示，只是不给「继续使用」
+  const reviewedOnly = !packageHas('unreviewedCustomApps');
+  if (!result) return reviewedOnly ? { app, blocked: true } : { app };
   const reason = result.status === 'revoked' && list ? list.revoked[result.fingerprint] : undefined;
-  return reason !== undefined && !isCustomAppRevokeAcknowledged(result.fingerprint)
-    ? { app: result.app, revoked: { fingerprint: result.fingerprint, reason } }
-    : { app: result.app };
+  if (reason !== undefined && !isCustomAppRevokeAcknowledged(result.fingerprint)) {
+    // iOS 包同时带上 blocked：撤销提示里本来就没有「继续使用」，这里再拦一道，提示改动时也漏不出去
+    return { app: result.app, revoked: { fingerprint: result.fingerprint, reason }, ...(reviewedOnly ? { blocked: true as const } : {}) };
+  }
+  return reviewedOnly && result.status !== 'reviewed' ? { app: result.app, blocked: true } : { app: result.app };
 }

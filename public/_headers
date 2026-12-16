@@ -25,3 +25,6 @@
   Cache-Control: public, max-age=86400
 /vendor/*
   Cache-Control: public, max-age=86400
+# iOS universal links: Apple fetches this extensionless file and expects JSON, no redirect.
+/.well-known/apple-app-site-association
+  Content-Type: application/json
