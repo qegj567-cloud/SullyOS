@@ -478,6 +478,29 @@ describe('浏览页目录与展示同意', () => {
         expect(f.db.prepare('SELECT app_id FROM app_consents').all().map(row => (row as { app_id: string }).app_id)).toEqual(['other.app']);
     });
 
+    it('同一个标识只列最早登记的作者：后来的作者同意了也不进目录', async () => {
+        const f = fixture();
+        const mine = await f.approveZip(await zipOf('console.log(1)'));
+        await new Promise(resolve => setTimeout(resolve, 2));
+        await f.approveZip(await zipOf('console.log(2)', { version: '9.0.0' }), { authorId: '111111' });
+        await f.consent('demo.app', true, '111111');
+        expect((await f.catalog()).value.apps).toEqual([]);
+        await f.consent('demo.app', true);
+        expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([mine]);
+    });
+
+    it('同一个包换个作者重新送审被拒，登记的作者和同意都不变', async () => {
+        const f = fixture();
+        const zip = await zipOf('console.log(1)');
+        const fingerprint = await f.approveZip(zip);
+        f.serve(zip);
+        const { res } = await f.approve({ authorId: '111111' });
+        expect(res.status).toBe(409);
+        const row = f.db.prepare('SELECT author_discord_id FROM apps WHERE fingerprint = ?').get(fingerprint) as { author_discord_id: string };
+        expect(row.author_discord_id).toBe(AUTHOR);
+        expect((await f.consent('demo.app', true, '111111')).res.status).toBe(404);
+    });
+
     it('/catalog 只做一次固定的读；内容变了 ETag 跟着变，对上回 304；带 CORS', async () => {
         const f = fixture();
         await f.approveZip(await zipOf());

@@ -543,7 +543,7 @@ const AppManagerApp: React.FC = () => {
       </div>
       {renderBody()}
       {source && <CustomAppSource app={source} onClose={() => setSource(null)} />}
-      {linkInstall && <CustomAppLinkInstall entry={linkInstall.entry} fingerprint={linkInstall.fingerprint} onClose={() => setLinkInstall(null)} onPackage={linkInstalled} />}
+      {linkInstall && <CustomAppLinkInstall key={linkInstall.fingerprint ?? 'paste'} entry={linkInstall.entry} fingerprint={linkInstall.fingerprint} onClose={() => setLinkInstall(null)} onPackage={linkInstalled} />}
     </div>
   );
 };

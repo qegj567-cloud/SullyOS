@@ -12,6 +12,7 @@ import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { useInstalledCustomApps } from '../utils/customApps/installed';
+import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { packageHas } from '../utils/iosPackage';
 import {
     CUSTOM_APP_ENTRY_PREFIX,
@@ -248,6 +249,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
       .filter(app => !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps')))
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
       [installedCustomApps]);
+  // 恢复备份后每个 App 都先记成未审、没有指纹，要拉到名单重新核对才知道过没过审。iOS 桌面只画过审的，
+  // 不在这里核对的话它们一个都不显示，用户也就没有入口去打开、触发核对
+  const needsReviewCheck = !packageHas('unreviewedCustomApps') && installedCustomApps.some(app => !app.fingerprint);
+  useEffect(() => {
+    if (needsReviewCheck) void refreshCustomAppReview().catch(() => {});
+  }, [needsReviewCheck]);
   const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
   const gridAppIds = useMemo(() => [
       ...INSTALLED_APPS

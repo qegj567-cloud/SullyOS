@@ -50,7 +50,8 @@ export async function checkCustomAppBeforeLaunch(app: InstalledCustomApp): Promi
   if (!result) return reviewedOnly ? { app, blocked: true } : { app };
   const reason = result.status === 'revoked' && list ? list.revoked[result.fingerprint] : undefined;
   if (reason !== undefined && !isCustomAppRevokeAcknowledged(result.fingerprint)) {
-    return { app: result.app, revoked: { fingerprint: result.fingerprint, reason } };
+    // iOS 包同时带上 blocked：撤销提示里本来就没有「继续使用」，这里再拦一道，提示改动时也漏不出去
+    return { app: result.app, revoked: { fingerprint: result.fingerprint, reason }, ...(reviewedOnly ? { blocked: true as const } : {}) };
   }
   return reviewedOnly && result.status !== 'reviewed' ? { app: result.app, blocked: true } : { app: result.app };
 }

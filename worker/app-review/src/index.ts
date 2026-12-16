@@ -70,6 +70,7 @@ const rebuildList = (db: Database): Statement => db.prepare(`
  * 按同意记录重拼浏览页的公开目录，整份写进 catalog 那一行；和 rebuildList 一样，总跟改登记、改同意的语句放进同一个 batch。
  * 每份同意（App 标识 + 作者）只列这个作者最新通过的那个版本，而且它得还在过审状态。最新版本被撤销，说明这个 App
  * 或作者出了问题，不退回去展示更早的版本。没登记作者的版本没有人能同意，不进目录。
+ * 同一个 App 标识只列最早登记的那位作者：客户端按标识认「已安装 / 更新」，两位作者并列会让人把别人的包装到原 App 的数据上。
  *
  * shortcut: 目录也放在 D1 的一行里（单行上限 2 MB）。名字、版本、作者署名、简介在 manifest 校验里分别限 30、20、40、300 字，
  * 一条常见几百字节，最坏（全是要转义的字符）约 2 KB，能放一千到几千个 App。接近上限时照 rebuildList 的说明拆开。
@@ -88,6 +89,10 @@ const rebuildCatalog = (db: Database): Statement => db.prepare(`
                 WHERE latest.app_id = c.app_id AND latest.author_discord_id = c.author_discord_id
                 ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)
             WHERE a.status = 'reviewed'
+              AND c.author_discord_id = (
+                SELECT author_discord_id FROM apps first
+                WHERE first.app_id = c.app_id AND first.author_discord_id IS NOT NULL
+                ORDER BY first.approved_at ASC, first.fingerprint LIMIT 1)
             ORDER BY a.approved_at DESC, a.fingerprint
         )))
     ), 1)
@@ -326,6 +331,10 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const previous = await env.DB.prepare('SELECT status, author_discord_id, post_url FROM apps WHERE fingerprint = ?').bind(fingerprint)
         .first<{ status: string; author_discord_id: string | null; post_url: string | null }>();
     const already = previous?.status === 'reviewed';
+    // 同一个包登记的作者以先来的为准：别人拿到 zip 抢先或跟着送审，不能把作者换成自己，再替原作者同意展示
+    if (previous?.author_discord_id && authorId && authorId !== previous.author_discord_id) {
+        return json(409, { error: '这个包已登记在另一位作者名下' });
+    }
 
     // R2 和 D1 没有跨服务的事务：先存包和图标再登记。登记失败时删掉刚存的，免得留下没登记的对象。
     // 之前就过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删
@@ -347,7 +356,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
                 ON CONFLICT (fingerprint) DO UPDATE SET
                     status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL,
                     zip_bytes = excluded.zip_bytes,
-                    author_discord_id = COALESCE(excluded.author_discord_id, apps.author_discord_id),
+                    author_discord_id = COALESCE(apps.author_discord_id, excluded.author_discord_id),
                     reviewer_discord_id = excluded.reviewer_discord_id,
                     approved_at = excluded.approved_at
             `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
@@ -360,7 +369,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         return json(500, { error: '登记失败，请重试' });
     }
     // 和上面 upsert 的 COALESCE 同一口径
-    const effectiveAuthor = authorId ?? previous?.author_discord_id ?? null;
+    const effectiveAuthor = previous?.author_discord_id ?? authorId ?? null;
     const consent = effectiveAuthor && await env.DB.prepare('SELECT 1 AS yes FROM app_consents WHERE app_id = ? AND author_discord_id = ?')
         .bind(manifest.id, effectiveAuthor).first();
 

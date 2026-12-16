@@ -796,20 +796,16 @@ const PhoneShell: React.FC = () => {
   }, [installLinkReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // iOS 包从安装链接（通用链接）打开：链接先记下，等到和上面同样的时机再进应用管理。
-  // 冷启动时 getLaunchUrl 和系统留着的 appUrlOpen 会各给一次同一条，几秒内重复的只认一次。
+  // 只听 appUrlOpen：插件会把冷启动那条留到有人监听时再发，用过就清掉。getLaunchUrl 记的是原生进程里最近一条链接，
+  // 页面重载（恢复备份、切换用户空间）后再读会把旧链接又弹一遍，所以不用它。
   // 关联域名只认 ?install-app= 的链接（public/.well-known/apple-app-site-association），别的地址认不出指纹，不理。
   const [nativeInstallLink, setNativeInstallLink] = useState<string | null>(null);
   useEffect(() => {
     if (!IS_IOS_PACKAGE) return;
-    let last = { url: '', at: 0 };
-    const take = (url: string | undefined) => {
-      if (!url || (url === last.url && Date.now() - last.at < 5000)) return;
-      last = { url, at: Date.now() };
-      const fingerprint = parseCustomAppInstallInput(url);
+    const opened = CapApp.addListener('appUrlOpen', event => {
+      const fingerprint = parseCustomAppInstallInput(event.url);
       if (fingerprint) setNativeInstallLink(fingerprint);
-    };
-    void CapApp.getLaunchUrl().then(result => take(result?.url)).catch(() => {});
-    const opened = CapApp.addListener('appUrlOpen', event => take(event.url))
+    })
       .catch(error => { console.warn('[customApps] 无法接收安装链接', error); });
     return () => { void opened.then(listener => { if (listener) void listener.remove(); }); };
   }, []);
