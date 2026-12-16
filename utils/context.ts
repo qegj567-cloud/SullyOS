@@ -936,8 +936,12 @@ function placeWorldbooksInRequest<T extends ContextMessage>(messages: T[], histo
             }
         } else result.push(message);
     }
-    // 无对话时，深度归零放在系统配置之后，仍保留独立消息角色。
-    if (!actualHistory.length) result.push(...injected);
+    // 无对话时，深度归零放在开头那段系统配置之后、调用方的指令之前，仍保留独立消息角色；
+    // 追加到末尾会让 assistant 条目成为最后一条，Gemini 等会拒收以 model 结尾的请求。
+    if (!actualHistory.length) {
+        const leadingSystem = result.findIndex(message => message.role !== 'system');
+        result.splice(leadingSystem < 0 ? result.length : leadingSystem, 0, ...injected);
+    }
     return result;
 }
 

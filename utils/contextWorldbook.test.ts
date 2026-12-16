@@ -244,3 +244,14 @@ describe('世界书生效场景筛选', () => {
         expect(ContextBuilder.inspectWorldbooks(a, user, [], 'apps.trpg').map(b => b.status)).not.toContain('otherScene');
     });
 });
+
+it('群聊历史为空时，深度条目排在系统配置之后、末尾指令之前，请求仍以 user 收尾', () => {
+    const instruction = { role: 'user', content: '请按以上规则继续本轮群聊。' };
+    const messages = ContextBuilder.buildGroupWorldbookRequest({
+        scene: 'chat.private',
+        members: [char([book('tail', { depth: 0, role: 2 })])], user, history: [],
+        render: () => [{ role: 'system', content: '群角色资料' }, { role: 'system', content: '实时状态' }, instruction],
+    });
+    expect(messages.map(m => m.role)).toEqual(['system', 'system', 'assistant', 'user']);
+    expect(messages[messages.length - 1]).toBe(instruction);
+});
