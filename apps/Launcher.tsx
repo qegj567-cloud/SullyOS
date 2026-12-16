@@ -242,10 +242,10 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
   useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
   // 用户装的自定义 App，没停用的各占一格，条目 id 是 capp: 加包标识（docs/launcher-layout.md「自定义 App」）。
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
-  // iOS 包不带这个功能（docs/ios-package.md），备份带来的 App 留在库里、格子原样留在布局里，只是不画。
-  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview && packageHas('customApps'));
+  // iOS 包只运行过审的 App（docs/ios-package.md）：没过审的不画，格子原样留在布局里，导回网页版还在原位。
+  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview);
   const customApps = useMemo(() => installedCustomApps
-      .filter(app => !app.disabled)
+      .filter(app => !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps')))
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
       [installedCustomApps]);
   const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);

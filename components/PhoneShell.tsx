@@ -14,7 +14,7 @@ import { IMPORT_IN_PROGRESS_KEY, useOS } from '../context/OSContext';
 import { importPhaseLabel, type ImportProgressMarker } from '../utils/backupImportPolicy';
 import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
 import CustomAppCrashNotice from './customApps/CustomAppCrashNotice';
-import { takeCustomAppInstallParam } from '../utils/customApps/installLink';
+import { parseCustomAppInstallInput, takeCustomAppInstallParam } from '../utils/customApps/installLink';
 import CustomAppModelPill from './customApps/CustomAppModelPill';
 import StatusBar from './os/StatusBar';
 import FriendFeedNotification from './os/FriendFeedNotification';
@@ -787,13 +787,37 @@ const PhoneShell: React.FC = () => {
   // 网页带着 ?install-app=<指纹> 打开：解锁、版本公告这些都过了，再进应用管理走链接安装（docs/custom-apps.md「安装的几条路」）。
   // 排在版本公告之后，免得公告盖在安装弹窗上；参数在这一刻读走并从地址栏去掉，刷新不重复触发。
   const installLinkTaken = useRef(false);
+  const installLinkReady = !beforeBackupBlocked && isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled);
   useEffect(() => {
-    if (installLinkTaken.current || beforeBackupBlocked) return;
-    if (!isDataLoaded || isLocked || !(bootDone || !bootAnimationEnabled)) return;
+    if (installLinkTaken.current || !installLinkReady) return;
     installLinkTaken.current = true;
     const fingerprint = takeCustomAppInstallParam();
     if (fingerprint) openAppManagerToInstallLink(fingerprint);
-  }, [beforeBackupBlocked, isDataLoaded, isLocked, bootDone, bootAnimationEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [installLinkReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // iOS 包从安装链接（通用链接）打开：链接先记下，等到和上面同样的时机再进应用管理。
+  // 冷启动时 getLaunchUrl 和系统留着的 appUrlOpen 会各给一次同一条，几秒内重复的只认一次。
+  // 关联域名只认 ?install-app= 的链接（public/.well-known/apple-app-site-association），别的地址认不出指纹，不理。
+  const [nativeInstallLink, setNativeInstallLink] = useState<string | null>(null);
+  useEffect(() => {
+    if (!IS_IOS_PACKAGE) return;
+    let last = { url: '', at: 0 };
+    const take = (url: string | undefined) => {
+      if (!url || (url === last.url && Date.now() - last.at < 5000)) return;
+      last = { url, at: Date.now() };
+      const fingerprint = parseCustomAppInstallInput(url);
+      if (fingerprint) setNativeInstallLink(fingerprint);
+    };
+    void CapApp.getLaunchUrl().then(result => take(result?.url)).catch(() => {});
+    const opened = CapApp.addListener('appUrlOpen', event => take(event.url))
+      .catch(error => { console.warn('[customApps] 无法接收安装链接', error); });
+    return () => { void opened.then(listener => { if (listener) void listener.remove(); }); };
+  }, []);
+  useEffect(() => {
+    if (!nativeInstallLink || !installLinkReady) return;
+    setNativeInstallLink(null);
+    openAppManagerToInstallLink(nativeInstallLink);
+  }, [nativeInstallLink, installLinkReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const confirmAutoBackupSetup = (settings: AutoBackupSettings) => {
     updateAutoBackupSettings({ ...settings, setupDialogSeen: true });
     setShowAutoBackupSetup(false);

@@ -34,7 +34,7 @@ import { isUsageReminderEnabled } from './usageReminder';
 import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
 import { readBackupPreferences } from './backupPreferences';
 
-import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
@@ -190,8 +190,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
         },
-        // 应用管理 → 自定义 App。iOS 安装包没有这个功能，不给这一项。
-        ...(packageHas('customApps') ? { 自定义App: customAppSummary() } : {}),
+        // 应用管理 → 自定义 App。
+        自定义App: customAppSummary(),
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。

@@ -246,8 +246,8 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
 // validate and install; do not expose it as a new-work maker.
 export const COLLABORATION_MAKERS = ALL_COLLABORATION_MAKERS.filter(
   definition => definition.kind !== 'appearance-preset'
-    // iOS 包不带自定义 App（docs/ios-package.md）：不让做新的，旧作品仍能预览
-    && (definition.kind !== 'custom-app' || packageHas('customApps')),
+    // iOS 包只装过审的 App，不带「App 制作」（docs/ios-package.md）：不让做新的，旧作品仍能预览
+    && (definition.kind !== 'custom-app' || packageHas('customAppMaker')),
 );
 
 export const COLLABORATION_MAKER_MAP = Object.fromEntries(
@@ -361,8 +361,8 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
     const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
     if (!result.ok) errors.push(result.error);
   } else if (artifact.kind === 'custom-app') {
-    // iOS 包不带自定义 App：备份恢复来的旧作品照样能预览，安装按钮由这条报错挡住
-    if (!packageHas('customApps')) errors.push('这个版本不支持安装 App');
+    // 制作器做出来的是没过审的包，iOS 包装不了：备份恢复来的旧作品照样能预览，安装按钮由这条报错挡住
+    if (!packageHas('customAppMaker')) errors.push('此版本只能安装通过审核的应用');
     try { installableToCustomAppPackage(artifact); } catch (error) { errors.push((error as Error).message); }
   }
   else if (artifact.kind === 'appearance-preset' && (!artifact.payload.theme || typeof artifact.payload.theme !== 'object')) errors.push('外观预设缺少 theme 配置。');

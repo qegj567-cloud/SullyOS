@@ -13,11 +13,12 @@ const IMPORT_RESULT = {
     failed: '安装失败',
 } as const;
 
-/** 包是从哪来的：选的文件、协同工作里让模型做的，还是用安装链接下载的过审包。 */
+/** 包是从哪来的：选的文件、协同工作里让模型做的、用安装链接下载的过审包，还是在「浏览 App」里点的安装。 */
 const IMPORT_ORIGIN = {
     file: '文件',
     maker: '协同',
     link: '链接',
+    catalog: '浏览',
 } as const;
 export type CustomAppImportOrigin = keyof typeof IMPORT_ORIGIN;
 
@@ -356,8 +357,8 @@ export function trackCustomAppRevokeNoticeAnswer(answer: CustomAppRevokeAnswer):
 
 // ---- 链接安装与分享（docs/custom-apps.md「安装的几条路」「分享」）----
 
-/** 链接安装从哪进的：在应用管理里粘贴，还是带着安装链接打开网页。 */
-const LINK_ENTRY = { paste: '粘贴', launch: '启动参数' } as const;
+/** 链接安装从哪进的：在应用管理里粘贴、带着安装链接打开网页，还是在「浏览 App」里点的安装。 */
+const LINK_ENTRY = { paste: '粘贴', launch: '启动参数', catalog: '浏览' } as const;
 export type CustomAppLinkEntry = keyof typeof LINK_ENTRY;
 
 const LINK_RESULT = {
@@ -381,6 +382,18 @@ export function trackCustomAppLinkInstall(entry: CustomAppLinkEntry, result: Cus
     const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
     if (!has(LINK_ENTRY, entry) || !has(LINK_RESULT, result)) return;
     trackEvent('应用管理链接安装', { 入口: LINK_ENTRY[entry], 结果: LINK_RESULT[result] });
+}
+
+const CATALOG_LOAD = { fresh: '新拉到的', stored: '本机存的', none: '没有' } as const;
+export type CustomAppCatalogLoad = keyof typeof CATALOG_LOAD;
+
+/**
+ * 打开「浏览 App」，第一次取目录有了结果时报一次：新拉到的、拉不到用本机存的、两样都没有（显示失败）。
+ * 失败后点重试不再报。不带目录里有几个 App、看了哪个。
+ */
+export function trackCustomAppCatalogOpened(load: CustomAppCatalogLoad): void {
+    if (!Object.prototype.hasOwnProperty.call(CATALOG_LOAD, load)) return;
+    trackEvent('应用管理打开浏览', { 结果: CATALOG_LOAD[load] });
 }
 
 const SHARE_METHOD = { link: '复制链接', file: '导出文件' } as const;

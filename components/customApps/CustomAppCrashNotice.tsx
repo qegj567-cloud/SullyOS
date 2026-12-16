@@ -7,7 +7,6 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { DB } from '../../utils/db';
 import { takeCustomAppRunning, type RunningCustomApp } from '../../utils/customApps/running';
 import { setCustomAppDisabled } from '../../utils/customApps/installed';
-import { packageHas } from '../../utils/iosPackage';
 import { trackCustomAppCrashNoticeShown } from '../../utils/customAppAnalytics';
 
 const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
@@ -19,8 +18,7 @@ const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
   // 挂载时立刻取走标记：等到不被别的启动弹窗挡着再取的话，用户这期间打开的 App 会写一笔新的，被误报成崩溃。
   // 取的那一刻就读下标记，之后只是等锁确认没有别的页面在跑。
   useEffect(() => {
-    // iOS 包不带自定义 App（docs/ios-package.md），跑不起来也就不会留下标记，不提示
-    if (checked.current || !packageHas('customApps')) return;
+    if (checked.current) return;
     checked.current = true;
     void takeCustomAppRunning().then((marker) => {
       if (!marker) return;
