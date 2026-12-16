@@ -6,6 +6,7 @@ import {deformContour,eyeContour} from './contour.js';
 import {irisPaint,eyeShine} from './eyeArt.js';
 import {sullyParts} from './sullyParts.js';
 import {eyeLights} from './drawnFinishes.js';
+import {eyeProfile} from './eyeProfiles.js';
 
 // The expression artwork is already in head space. Split its ink into
 // ordinary editable eye slots before applying the editor's pose matrices.
@@ -153,13 +154,63 @@ function sclera(side,catalog,lid,white){
   return node;
 }
 
+const lashColor='#48302d';
+function skinColor(project){
+  const {body,edits}=project.figure || {};
+  return edits?.[body+':head']?.color || '#ffe8dc';
+}
+export function eyeColor(shape,edit,project){
+  if(edit.color)return edit.color;
+  if(project?.artVersion===2){
+    if(shape.key.endsWith('-iris') && edit.irisArt==='arc')return '#9c9c9c';
+    if(/-(upper|lower)$/.test(shape.key))return lashColor;
+    if(shape.key.endsWith('-lid')){
+      const skin=skinColor(project);
+      return '#'+skin.slice(1).match(/../g).map((c,i)=>
+        Math.round(parseInt(c,16)*[.81,.67,.64][i]).toString(16).padStart(2,'0')).join('');
+    }
+  }
+  return matchesHair(shape.key)?project?.hairColor || '#000000':baseColor(shape);
+}
+
+// A white is the opening under the current lash, not a second draggable eye.
+// The top is clipped by updateEyeOpening. Keep the bowl on the resting iris
+// rather than moving the whole socket when the user changes the gaze.
+function automaticWhite(side,upper,iris){
+  if(!upper.visible || upper.shape.closed || !iris.visible)return;
+  const matrix=pose('eyes',upper.shape,upper.edit);
+  const points=outline(upper.shape).flat().map(([x,y])=>{
+    const [u,v]=bendPoint(x,y,upper.shape.bounds,upper.edit.curve || 0);
+    return [matrix.a*u+matrix.c*v+matrix.e,matrix.b*u+matrix.d*v+matrix.f];
+  });
+  const xs=points.map(p=>p[0]),l=Math.min(...xs),r=Math.max(...xs),width=r-l;
+  // In the reference, the white starts 22.4% in from the outer wing and
+  // 8% in from the nose. Reverse the margins for a horizontally flipped lash.
+  const wingOnLeft=(side==='left')!==Boolean(upper.edit.flipX);
+  const left=l+width*(wingOnLeft ? .224 : .08),right=r-width*(wingOnLeft ? .08 : .224);
+  const top=Math.min(...points.map(p=>p[1]))-1;
+  const [il,,ir,bottom]=iris.shape.bounds;
+  const midpoint=(il+ir)/2;
+  const cx=Math.max(left,Math.min(right,midpoint));
+  const rx=Math.max(0,Math.min((ir-il)*.19,cx-left,right-cx));
+  const height=bottom-top;
+  if(height<=0 || width<=0)return;
+  const d='M'+left+','+top+'L'+right+','+top+
+    'C'+right+','+(top+height*.72)+' '+(right-(right-cx)*.26)+','+bottom+' '+(cx+rx)+','+bottom+
+    'L'+(cx-rx)+','+bottom+'C'+(left+(cx-left)*.26)+','+bottom+' '+left+','+(top+height*.72)+' '+left+','+top+'Z';
+  const group=svg('g',{'data-category':'eyes','data-piece':side+'-white','pointer-events':'none'});
+  group.append(svg('path',{d,fill:'#fff'}));
+  return group;
+}
+
 // Old works can inherit different source artwork on the two sides.
-export function eyePart(catalog, id, edits, key) {
+export function eyePart(catalog, id, edits, key, project) {
   const side=key.split('-')[0], edit=edits[key] || {};
   const base=edits[side]?.frame || id || 'eyes_01';
   const source=edit.source || base;
   const native=catalog[source].find(shape=>shape.key===key);
-  const shape=native || catalog.eyes_01.find(shape=>shape.key===key);
+  const baseShape=native || catalog.eyes_01.find(shape=>shape.key===key);
+  const shape=project?.artVersion===2?eyeProfile(native?source:'eyes_01',baseShape):baseShape;
   return {source:native?source:'eyes_01',shape:eyeContour(key)?deformContour(shape,edit.contour,edit.contourNodes):shape,edit,visible:edit.visible ?? Boolean(native)};
 }
 
@@ -222,24 +273,34 @@ export function paintInheritedEyes(root,color){
   for(const fill of root.querySelectorAll('[data-inherit-hair]'))fill.setAttribute('fill',color || '#000000');
 }
 
-export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}) {
+export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project) {
   const result=svg('g',{id:'studio-eyes'});
+  const modern=project?.artVersion===2;
   for(const side of ['left','right']){
     const only=keys?.find(key=>key.startsWith(side));
     if(keys && !only)continue;
-    const part=kind=>eyePart(catalog,id,edits,side+'-'+kind);
-    const assembly=eyePart(catalog,id,edits,side);
+    const part=kind=>eyePart(catalog,id,edits,side+'-'+kind,project);
+    const assembly=eyePart(catalog,id,edits,side,project);
     const group=svg('g',{'data-eye':side,transform:pose('eyes',assembly.shape,assembly.edit).toString()});
     if(hidden.effects)group.setAttribute('data-hide-effects','');
     const openingId='eye-opening-'+side;
     const opening=svg('clipPath',{id:openingId,clipPathUnits:'userSpaceOnUse'});
     opening.append(svg('path',{'data-opening-edge':''}));
     const inside=svg('g',{'clip-path':'url(#'+openingId+')'});
+    const upper=part('upper');
+    if(modern && !upper.visible)inside.removeAttribute('clip-path');
     if(!hidden.eyes)group.append(opening,inside);
     let topShine;
     for(const kind of ['white','iris','lower','upper','lid','brow']){
       if(kind==='brow'?hidden.brows:hidden.eyes)continue;
-      const layer=part(kind);
+      const layer=kind==='upper'?upper:part(kind);
+      if(modern && kind==='white' && !layer.edit.texture){
+        if(!only || only===side){
+          const white=automaticWhite(side,upper,part('iris'));
+          if(white)inside.append(white);
+        }
+        continue;
+      }
       if(!layer.visible || (only && only!==side && only!==layer.shape.key))continue;
       const shape=layer.shape;
       if(kind==='iris'){
@@ -247,7 +308,7 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}) {
         const original=layer.source==='eyes_sully' && !edit.texture && (!edit.irisArt || edit.irisArt==='none');
         const node=drawPiece('eyes',shape,{...edit,texture:null,highlight:null});
         inside.append(node);
-        const shine=eyeShine(layer,side,catalog,node.getAttribute('transform'));
+        const shine=eyeShine(layer,side,catalog,node.getAttribute('transform'),project);
         if(!original && !shine && !edit.texture && (!edit.irisArt || edit.irisArt==='none'))continue;
         const d=node.querySelector('path').getAttribute('d'),id='iris-surface-'+side;
         const clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
@@ -261,13 +322,15 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}) {
         }
         if(shine){
           shine.setAttribute('clip-path','url(#'+id+')');
-          if(edit.shineOrder==='above')topShine=shine;else inside.append(shine);
+          if(edit.shineOrder==='above' && (!modern || upper.visible))topShine=shine;else inside.append(shine);
         }
         continue;
       }
       if(kind!=='white'){
-        const inherited=matchesHair(shape.key) && !layer.edit.color;
-        const node=drawPiece('eyes',shape,inherited?{...layer.edit,color:mainColor}:layer.edit);
+        const inherited=matchesHair(shape.key) && !layer.edit.color && (!modern || kind==='brow');
+        const paint=modern?{...layer.edit,color:eyeColor(shape,layer.edit,project)}
+          :inherited?{...layer.edit,color:mainColor}:layer.edit;
+        const node=drawPiece('eyes',shape,paint);
         if(inherited)node.querySelector(':scope > path,:scope > g[clip-path] > rect')?.setAttribute('data-inherit-hair','');
         if(layer.source==='eyes_sully' && kind==='upper' && !layer.edit.texture){
           const clip=svg('clipPath',{id:'sully-lash-'+side});
@@ -290,8 +353,34 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}) {
       const over=svg('g',{'clip-path':'url(#'+topId+')'});over.append(topShine);
       group.append(clip,over);
     }
-    if(!hidden.eyes)updateEyeOpening(group,part('upper'));
+    if(!hidden.eyes)updateEyeOpening(group,upper);
     result.append(group);
   }
   return result;
+}
+
+// Every style is shown on a common open eye; selected texture uploads stay
+// on the real project. SVG fragment ids must be unique across the page.
+export function eyePreview(catalog,id,key,project){
+  const [side,kind]=key.split('-'),current=project.edits?.[project.selected?.eyes] || {};
+  const iris=side+'-iris';
+  const edits={
+    [iris]:{color:current[iris]?.color || '#9c715e',irisArt:current[iris]?.irisArt || 'arc',
+      shine:current[iris]?.shine || 'dot'},
+    [side+'-brow']:{color:current[side+'-brow']?.color || lashColor,visible:kind==='brow'},
+  };
+  edits[key]={...edits[key],source:id};
+  const view=svg('svg',{viewBox:[side==='left'?114:248,kind==='brow'?193:222,113,kind==='brow'?111:86].join(' '),'aria-hidden':true});
+  view.append(svg('rect',{width:472,height:472,fill:skinColor(project),opacity:.65}));
+  const eye=drawEyes('eyes_01',catalog,edits,[side],project.hairColor,{},project).firstElementChild;
+  const prefix='swatch-'+id+'-'+key+'-';
+  for(const node of eye.querySelectorAll('[id]'))node.id=prefix+node.id;
+  for(const node of eye.querySelectorAll('[clip-path]')){
+    node.setAttribute('clip-path',node.getAttribute('clip-path').replace('url(#','url(#'+prefix));
+  }
+  for(const node of eye.querySelectorAll('[data-piece]')){
+    if(node.dataset.piece!==key && !node.dataset.piece.endsWith('-white'))node.setAttribute('opacity','.48');
+  }
+  view.append(eye);
+  return view;
 }

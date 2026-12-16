@@ -39,11 +39,12 @@ function mockStudio() {
   return {highlight, png};
 }
 
-it.each([false, true])('keeps brown irises and embeds both original highlights in thumbnail and sticker SVGs (dog ears %s)', async ears => {
+it.each([false, true])('keeps brown irises and embeds both original highlights from older looks in thumbnail and sticker SVGs (dog ears %s)', async ears => {
   const {highlight, png} = mockStudio();
   const {newProject} = await load('geometry');
   const {exportPetThumbnail, stickerLayers} = await load('petRuntime');
   const project = newProject();
+  delete project.artVersion;
   project.figure.body = '01';
   if (ears) project.figure.clothes.headwear = 'cloth-120';
   const iris = {color:'#946c4e', irisArt:'arc', shine:'02'};
@@ -74,6 +75,55 @@ it.each([false, true])('keeps brown irises and embeds both original highlights i
       expect(shine.getAttribute('href')).toBe('data:image/png;base64,' + png.toString('base64'));
     }
   }
+});
+
+it('uses the revised curves and self-contained glints only on new looks', async () => {
+  const {highlight}=mockStudio();
+  const {newProject,readProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const {eyePart,eyeColor,drawEyes,eyePreview}=await load('eyes');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const project=newProject();
+  expect(project.artVersion).toBe(2);
+  const old={...project};
+  delete old.artVersion;
+  const reference=catalog.eyes_01.find((s:any)=>s.key==='left-iris');
+  const current=eyePart(catalog,'eyes_01',{},'left-iris',project).shape;
+  expect(current.path).not.toEqual(reference.path);
+  expect(eyePart(catalog,'eyes_01',{},'left-iris',readProject(old,catalog)).shape).toBe(reference);
+  for(const id of ['eyes_01','eyes_02','eyes_03','eyes_05','eyes_06','eyes_07']){
+    for(const side of ['left','right']){
+      const [l,t,r,b]=eyePart(catalog,id,{},side+'-iris',project).shape.bounds;
+      expect((l+r)/2).toBeCloseTo(side==='left'?180:295,1);
+      expect((t+b)/2).toBeCloseTo(269,1);
+    }
+  }
+  const layer=(kind:string)=>eyePart(catalog,'eyes_01',{},'left-'+kind,project).shape;
+  project.hairColor='#22beff';
+  expect(eyeColor(layer('upper'),{},project)).toBe('#48302d');
+  expect(eyeColor(layer('lower'),{},project)).toBe('#48302d');
+  expect(eyeColor(layer('brow'),{},project)).toBe(project.hairColor);
+  const originalTone=eyeColor(layer('lid'),{},project);
+  project.figure.edits['01:head']={color:'#995544'};
+  expect(eyeColor(layer('lid'),{},project)).not.toBe(originalTone);
+  expect(eyeColor(layer('lid'),{color:'#445566'},project)).toBe('#445566');
+  const white=(edits:any)=>drawEyes('eyes_01',catalog,edits,null,project.hairColor,{},project)
+    .querySelector('[data-piece="left-white"] path')?.getAttribute('d');
+  expect(white({})).toBeTruthy();
+  expect(white({'left-upper':{source:'eyes_03'}})).not.toBe(white({}));
+  expect(white({'left-upper':{source:'eyes_04'}})).toBeUndefined();
+  expect(white({'left-iris':{x:15},'left-white':{visible:false}})).toBe(white({}));
+  const cards=['eyes_01','eyes_02','eyes_03'].map(id=>eyePreview(catalog,id,'left-iris',project));
+  const ids=cards.flatMap(card=>Array.from(card.querySelectorAll('[id]'),(node:any)=>node.id));
+  expect(ids.length).toBeGreaterThan(0);
+  expect(new Set(ids).size).toBe(ids.length);
+  const iris={color:'#764638',shine:'02'};
+  project.edits.eyes_01={'left-iris':iris,'right-iris':iris};
+  const {sources}=await stickerLayers(project);
+  expect(sources.eyes).not.toContain('<image');
+  expect(sources.eyes).toContain('data-eye-shine="left"');
+  expect(sources.eyes).toContain('data-eye-shine="right"');
+  expect(highlight).not.toHaveBeenCalled();
 });
 
 it('只隐藏眼睛时保留眉毛、嘴巴、鼻子和面饰，反向隐藏仍能显示眼睛', async () => {

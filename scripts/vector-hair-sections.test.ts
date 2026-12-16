@@ -1,0 +1,111 @@
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {describe, expect, it, vi} from 'vitest';
+
+const dir = resolve('public/like520/vector-studio');
+const load = (name:string) => import(resolve(dir, name + '.js').replaceAll('\\','/'));
+const read = (name:string) => JSON.parse(readFileSync(resolve(dir, name + '.json'), 'utf8'));
+
+async function catalogFixture() {
+  const library = await load('hairSections');
+  const {sullyHair} = await load('sullyParts');
+  const catalog = {...read('shapes'), ...sullyHair};
+  for (const [id,entry] of Object.entries<{shapes:unknown[]}>(read('wardrobeHair'))) catalog[id]=entry.shapes;
+  const items=Object.keys(catalog).map(id=>({id,categoryKey:id.split('_')[0],name:id}));
+  library.appendCrownParts(catalog);
+  const styles = (section:string) => library.hairShelfStyles(section,items,catalog);
+  const choose = (state:any,section:string,id?:string) => {
+    const card=id?styles(section).find((s:{id:string})=>s.id===id):null;
+    if(id)expect(card).toBeDefined();
+    return library.wearSection(state,catalog,section,card);
+  };
+  return {library,catalog,styles,choose};
+}
+
+describe('造型室 · 后发分区',()=>{
+  it('所有内置后发都能选择，头顶分出独立呆毛，旧轮廓和组合缩放的锚点保持不变',async()=>{
+    const {library,catalog,styles}=await catalogFixture();
+    const {sampleRings}=await load('curves');
+    const {hairShape,hairGroup}=await load('geometry');
+    const base=read('shapes');
+    const cards=Object.keys(library.rearSections).flatMap(styles);
+    expect(new Set(cards.map(c=>c.id))).toEqual(new Set(Object.keys(catalog).filter(id=>/^back[12]_/.test(id))));
+    const all=new Set<string>();
+    for(const card of cards){
+      for(const shape of card.shapes){
+        const tag=card.id+':'+shape.key;
+        expect(all.has(tag),tag).toBe(false);
+        all.add(tag);
+        if(shape.sectionOnly){
+          const points=sampleRings(shape.path).flat();
+          expect(points.length).toBeGreaterThan(10);
+          expect(points.flat().every(Number.isFinite)).toBe(true);
+        }
+      }
+    }
+    library.appendCrownParts(catalog);
+    for(const id of ['back1_02','back1_03','back1_04']){
+      expect(catalog[id]).toHaveLength(3);
+      expect(catalog[id][0]).toEqual(base[id][0]);
+      expect(hairShape(catalog,id,{},hairGroup)).toEqual(hairShape(base,id,{},hairGroup));
+      for(const key of ['crown','tuft'])expect(all.has(id+':'+key)).toBe(true);
+    }
+  });
+
+  it('任意搭配与换款后能从桌宠按需读取的部件还原，不串色，不重复添加',async()=>{
+    const {library,catalog,choose}=await catalogFixture();
+    const {newProject,readProject}=await load('geometry');
+    const {loadPetAssets}=await load('vectorAssets');
+    const state=newProject();
+    const crown=choose(state,'crown','back1_03');
+    state.edits[state.selected.back1][crown].color='#efe1db';
+    const tuft=choose(state,'tuft','back1_04');
+    state.edits[state.selected.back1][tuft].x=12;
+    choose(state,'tails','back2_retouch6');
+    choose(state,'wisps','back2_011');
+    for(let i=0;i<4;i++){
+      choose(state,'crown','back1_01');
+      choose(state,'crown','back1_03');
+    }
+    expect(Object.keys(state.edits[state.selected.back1])).toHaveLength(3);
+    vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(dir,'pieces',url.pathname.split('/').pop()!),'utf8')));
+    try{
+      const lazy=(await loadPetAssets(state)).catalog;
+      const restored=readProject(JSON.parse(JSON.stringify(state)),lazy);
+      expect(restored.edits).toEqual(state.edits);
+      for(const section of Object.keys(library.rearSections)){
+        expect(library.wornInSection(restored,lazy,section)).toEqual(library.wornInSection(state,catalog,section));
+      }
+      choose(state,'wisps');
+      expect(library.wornInSection(state,catalog,'tails')).toHaveLength(2);
+      choose(state,'tuft');
+      expect(library.wornInSection(state,catalog,'crown')).toHaveLength(1);
+      expect(state.edits[state.selected.back1][crown].color).toBe('#efe1db');
+      choose(state,'tuft','back1_04');
+      expect(state.edits[state.selected.back1][tuft].x).toBe(12);
+    }finally{vi.unstubAllGlobals()}
+  });
+
+  it('旧款只在主动换装时拆分，保留另一半和用户图、跨层片',async()=>{
+    const {library,catalog,choose}=await catalogFixture();
+    const {newProject}=await load('geometry');
+    const state=newProject();
+    delete state.artVersion;
+    state.selected.back1='back1_02';
+    state.edits.back1_02={whole:{x:8},'extra-1':{source:'back2_03',shapeKey:'whole',texture:'user-owned',visible:true}};
+    state.artwork={back2:{selected:0,items:[{name:'自制',png:'user-art'}]}};
+    const before=structuredClone(state);
+    expect(library.wornInSection(state,catalog,'tuft')[0].joined).toBe(true);
+    expect(state).toEqual(before);
+    choose(state,'tuft','back1_04');
+    expect(state.edits.back1_02.whole).toMatchObject({shapeKey:'crown',x:8});
+    expect(state.edits.back1_02['extra-1']).toEqual(before.edits.back1_02['extra-1']);
+    expect(state.artwork).toEqual(before.artwork);
+    expect(library.wornInSection(state,catalog,'tuft')).toHaveLength(1);
+    choose(before,'crown','back1_03');
+    const curl=library.wornInSection(before,catalog,'tuft');
+    expect(curl).toHaveLength(1);
+    expect(curl[0].source).toBe('back1_02');
+    expect(before.edits.back1_02[curl[0].key].x).toBe(8);
+  });
+});

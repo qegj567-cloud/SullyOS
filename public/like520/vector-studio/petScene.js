@@ -122,7 +122,7 @@ export function drawNose(id,color=defaultNose.color){
   return group;
 }
 
-export function createPetScene({project,catalog,figureData,category,eyeStep,piece,figureUI,activeSides,irisFinish,hairTargets}){
+export function createPetScene({project,catalog,figureData,category,eyeStep,piece,figureUI,activeSides,irisFinish,hairTargets,hairFilter}){
   const customBody=()=>Boolean(project.figure && project.figure.body!=='original');
   const editsFor = (id, key) => project.edits[id]?.[key] || {};
   const hairColorFor=(id,key)=>project.hairPieceColors?(editsFor(id,key).color || project.hairColor):project.hairColor;
@@ -130,11 +130,12 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const color=hairColorFor(id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
     const node=drawPiece(cat,shape,{gradient:project.hairGradient,gradientStrength:project.hairGradientStrength,
-      hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color});
+      hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color,
+      explicitTint:project.hairPieceColors && !!editsFor(id,key).color});
     node.dataset.hairColor=color;return node;
   }
-  const hairKeys=id=>[...catalog[id].map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
-  const shapeFor=(id,key)=>id.startsWith('eyes_') ? eyePart(catalog,id,project.edits[id] || {},key).shape
+  const hairKeys=id=>[...catalog[id].filter(s=>!s.sectionOnly).map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
+  const shapeFor=(id,key)=>id.startsWith('eyes_') ? eyePart(catalog,id,project.edits[id] || {},key,project).shape
     : isHair(id.split('_')[0]) ? hairShape(catalog,id,project.edits[id] || {},key)
     : catalog[editsFor(id,key).source || id]?.find(s=>s.key===key);
   function groupPose(cat,id){
@@ -243,7 +244,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       }
       if(cat==='eyes'){
         const keys=scope==='piece'?activeSides().map(k=>piece.replace(/^(left|right)/,k)):null;
-        const eyes=drawEyes(id,catalog,project.edits[id] || {},keys,project.hairColor,hidden);
+        const eyes=drawEyes(id,catalog,project.edits[id] || {},keys,project.hairColor,hidden,project);
         if(scope==='piece' && irisFinish()){
           for(const iris of eyes.querySelectorAll('[data-piece$="-iris"]')){
             iris.querySelector(':scope > path')?.setAttribute('visibility','hidden');
@@ -283,6 +284,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
   function drawHairLayer(cat,id,scope){
     const layer=svg('g',{id:'studio-'+cat,transform:groupPose(cat,id).toString()});
     for(const key of hairKeys(id)){
+      if(scope==='part' && hairFilter && !hairFilter(key))continue;
       if(scope==='piece' && piece!==hairGroup && !hairTargets().includes(key))continue;
       const shape=shapeFor(id,key),edit=editsFor(id,key);
       if(edit.visible ?? !shape.optional)layer.append(drawHair(cat,id,key,shape));

@@ -103,7 +103,7 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
     }).join('');
   };
   // A painted root keeps its relative depth when the whole style is dyed.
-  if(shape.shade)color=blend(0,shape.shade);
+  if(shape.shade && !(shape.rootTint && (edit.explicitTint || edit.texture || edit.highlight)))color=blend(0,shape.shade);
   if(mode==='flat')return color;
   const reverse=mode==='lightTop';
   if(edit.texture || edit.highlight){
@@ -218,7 +218,7 @@ export function hairSourcesMatch(id,source){
 }
 export function hairShape(catalog,id,edits,key){
   if(key===hairGroup){
-    const bounds=catalog[id].map(p=>p.bounds);
+    const bounds=catalog[id].filter(p=>!p.sectionOnly).map(p=>p.bounds);
     return {key,assembly:true,bounds:[0,1,2,3].map(i=>(i<2?Math.min:Math.max)(...bounds.map(b=>b[i])))};
   }
   const edit=edits[key] || {};
@@ -239,10 +239,11 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-export function newProject() {
-  return { format:'sully-vector-studio', version:17, hideFace:false, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
+export function newProject({starterEyes=true}={}) {
+  const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot',shineSize:76,shineY:3});
+  return { format:'sully-vector-studio', version:17, artVersion:2, hideFace:false, figure:{body:'01',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
-  }, edits:{} };
+  }, edits:starterEyes?{eyes_01:{'left-iris':iris(),'right-iris':iris()}}:{} };
 }
 
 export function readProject(data, catalog, includeBodies=true) {
@@ -253,7 +254,10 @@ export function readProject(data, catalog, includeBodies=true) {
     Object.values(data?.edits || {}).some(slots=>Object.values(slots || {}).some(e=>e?.texture==='' || e?.highlight==='' || e?.bodyPng===''));
   if(missingImage)throw Object.assign(Error('缺少自制贴图，请先恢复对应的媒体备份。'),{code:'missing-artwork'});
   if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>17 || !data.selected) throw Error('请选择造型室保存的作品');
-  const project = newProject();
+  const project = newProject({starterEyes:false});
+  // A saved design without this marker was positioned against the original
+  // paths. Opening, saving or dressing it must never move it to newer art.
+  if(data.artVersion!==2)delete project.artVersion;
   if(data.hideFace===true)project.hideFace=true;
   else setHiddenFeatures(project,data.hiddenFeatures);
   for(const group of ['hair','skin','clothes']){
@@ -295,7 +299,7 @@ export function readProject(data, catalog, includeBodies=true) {
     // An originally closed preset can now contain an open frame on either side.
     const hair=isHair(id.split('_')[0]);
     const extras=hair?Object.keys(data.edits?.[id] || {}).filter(isExtra):[];
-    const slots=hair ? [...shapes,...[hairGroup,...extras].map(key=>({key}))] : id.startsWith('eyes_') ? catalog.eyes_01 : shapes;
+    const slots=hair ? [...shapes.filter(s=>!s.sectionOnly),...[hairGroup,...extras].map(key=>({key}))] : id.startsWith('eyes_') ? catalog.eyes_01 : shapes;
     for (const {key} of slots) {
       const saved = data.edits?.[id]?.[key];
       if (!saved) continue;
@@ -389,7 +393,7 @@ export function readProject(data, catalog, includeBodies=true) {
     for(const [cat,id] of Object.entries(project.selected)){
       if(!isHair(cat) || !id)continue;
       const slots=project.edits[id] || {};
-      for(const key of [...catalog[id].map(s=>s.key),...Object.keys(slots).filter(isExtra)]){
+      for(const key of [...catalog[id].filter(s=>!s.sectionOnly).map(s=>s.key),...Object.keys(slots).filter(isExtra)]){
         const edit=slots[key] || {},shape=catalog[edit.source || id]?.find(s=>s.key===(edit.shapeKey || key));
         if(shape)pieces.push({id,key,color:edit.color || baseColor(shape),visible:edit.visible ?? !shape.optional});
       }

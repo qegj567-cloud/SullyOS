@@ -557,6 +557,33 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 #faceParts label{gap:5px;white-space:nowrap}
 .eye-workspace #eyeSteps button:disabled{opacity:.55;cursor:default}
 .eye-workspace.face-hidden #styles,.eye-workspace.face-hidden #inspector{display:none!important}
+/* Use the same centering and caption row for every part, including shine
+   samples and the full-eye reference used for brows and lashes. */
+html body.studio-v2.eye-workspace #drawerContent #styles{
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;
+}
+html body.studio-v2.eye-workspace #drawerContent #styles>button{
+  display:grid;place-items:center;grid-template-rows:minmax(0,1fr) auto;
+  padding:4px 3px 5px;min-width:0;min-height:0;height:82px;
+  color:var(--ink);background:var(--wash,#fff7f5);border-radius:13px;
+}
+html body.studio-v2.eye-workspace #drawerContent #styles>button[aria-pressed=true]{
+  background:var(--selected,var(--accent-soft));box-shadow:inset 0 0 0 2px var(--highlight,var(--accent));
+}
+html body.studio-v2.eye-workspace #drawerContent #styles>button>svg{display:block;width:100%;height:100%;min-height:0;border-radius:9px}
+html body.studio-v2.eye-workspace #drawerContent #styles small{
+  position:static;display:block;max-width:100%;margin-top:2px;padding:0;
+  line-height:14px;font-size:11px;font-weight:600;white-space:nowrap;background:none;
+  overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;
+}
+@media(min-width:761px){
+  #sections button{white-space:nowrap;padding-inline:4px;font-size:14px;gap:3px}
+  .studio-v2 #eyeSteps button:nth-last-child(-n+2){grid-column:span 2}
+}
+@media(max-width:760px) and (min-height:511px){
+  html body.studio-v2.eye-workspace #drawerContent #styles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html body.studio-v2.eye-workspace #drawerContent #styles>button{height:clamp(78px,23vw,108px)}
+}
 #hairLightTools:not([hidden]){
   display:grid;grid-template-columns:auto minmax(68px,1fr) auto;align-items:center;gap:3px 10px;
   min-width:0;margin:0 0 10px;padding:6px 10px;border:1px solid var(--trim,var(--line));border-radius:14px;

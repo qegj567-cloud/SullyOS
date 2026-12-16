@@ -666,7 +666,10 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const presets=document.createElement('div');
     presets.className='body-presets';
     presets.setAttribute('aria-label','选择素体');
-    for(const id of ['original','01','02']){
+    // Only expose the retired base to its existing owners, including after
+    // they try on a different body and want to return to their saved outfit.
+    const bodies=get().body==='original' || data.hasOriginalDraft?.() ? ['original','01','02'] : ['01','02'];
+    for(const id of bodies){
       const label=id==='original'?'原始素体':'素体 '+id;
       const choice=button(label,()=>{
         if(id!==get().body){clearEdge();pointIndex=0;selectBody(id);}

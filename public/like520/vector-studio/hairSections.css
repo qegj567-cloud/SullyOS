@@ -1,0 +1,76 @@
+/* The seven tabs stay in one line on phones. Text can scroll at large
+   accessibility font sizes, without squeezing a name to two rows. */
+body.hair-workspace #categories:not([hidden]) {
+  display:flex;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  scrollbar-width:none;
+  gap:4px;
+}
+body.hair-workspace #categories button[data-hair-section] {
+  white-space:nowrap;
+  min-width:max-content;
+  flex:1 0 auto;
+  padding-inline:5px;
+}
+body.hair-workspace:not(.hair-light-workspace) #styles :is(button[data-style],.hair-empty) {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  padding:5px;
+  min-width:0;
+}
+body.hair-workspace #styles button[data-style] .hair-swatch {
+  flex:1;
+  min-height:0;
+  padding:0;
+}
+body.hair-workspace #styles button[data-style] small {
+  position:static;
+  max-width:100%;
+  background:none;
+  padding:0;
+  text-align:center;
+  font-size:12px;
+  font-weight:500;
+  line-height:1.25;
+  color:inherit;
+}
+.hair-swatch .hair-guide {
+  fill:color-mix(in srgb,var(--muted,#977982) 9%,transparent);
+  stroke:color-mix(in srgb,var(--muted,#977982) 26%,transparent);
+  stroke-width:1px;
+  vector-effect:non-scaling-stroke;
+}
+.hair-swatch .hair-preview-part {
+  stroke:color-mix(in srgb,var(--hair-preview) 52%,#412e36);
+  stroke-width:.75px;
+  stroke-linejoin:round;
+  vector-effect:non-scaling-stroke;
+  paint-order:stroke fill;
+}
+body.hair-workspace #styles .hair-empty::before {
+  content:'';
+  width:24px;
+  height:24px;
+  border:1.5px solid;
+  border-radius:50%;
+  background:linear-gradient(135deg,transparent 47%,currentColor 48% 52%,transparent 53%);
+  opacity:.58;
+}
+@media(min-width:761px){
+  body.hair-workspace:not(.hair-light-workspace) #styles {
+    grid-template-columns:repeat(auto-fill,minmax(73px,1fr));
+  }
+  body.hair-workspace #styles :is(button[data-style],.hair-empty) {
+    height:82px;
+  }
+}
+@media(max-width:460px){
+  body.hair-workspace #categories button[data-hair-section] {
+    font-size:clamp(12px,3.5vw,14px);
+    padding-inline:3px;
+  }
+}

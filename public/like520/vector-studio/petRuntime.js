@@ -1,6 +1,7 @@
 import {arcIris,newProject,readProject,svg,pose} from './geometry.js';
 import {shareFigureImages} from './partImages.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
+import {artworkForNewDesigns} from './studioArtworkV2.js';
 import {createPetScene} from './petScene.js';
 import {wearGarments} from './personalCloset.js';
 import {figureParts,figureLayout,headPose,outfitFitsBody,wornStyles,switchProjectBody} from './figure.js';
@@ -132,7 +133,10 @@ export function isolatePetIds(root){
 }
 
 async function render(raw){
-  const {catalog,figures}=await loadPetAssets(raw),project=readProject(raw,catalog,false);
+  const loaded=await loadPetAssets(raw);
+  const art=raw?.artVersion===2 ? artworkForNewDesigns(loaded.catalog,loaded.figures) : null;
+  const catalog=art?.catalog || loaded.catalog,figures=art?{...loaded.figures,bodies:art.bodies}:loaded.figures;
+  const project=readProject(raw,catalog,false);
   const figureData={...figures,currentFigure:()=>project.figure,mainHairColor:()=>project.hairColor};
   const skin=project.selected.skin, skinShapes=catalog[skin] || [];
   const skinPose=shape=>pose('skin',shape,project.edits[skin]?.[shape.key] || {});

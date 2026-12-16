@@ -1,6 +1,7 @@
 import {index} from './pieces/index.js';
 import {sullyHair} from './sullyParts.js';
 import {createSullyEyes} from './eyes.js';
+import {appendCrownParts} from './hairSections.js';
 
 // Native editor paths, available on restore even when Sully is not the
 // currently selected character. Only his own shelf advertises these styles.
@@ -110,6 +111,7 @@ async function fullCatalog(){
 export function loadStudioAssets(){
   if(!opening)opening=Promise.all([fullCatalog(),import('./animalParts.js')]).then(([data,{animalItems}])=>{
     Object.assign(data[0],sullyCatalog);
+    appendCrownParts(data[0]);
     data[2].clothes.push(...animalItems);
     return data;
   }).finally(()=>{opening=null});
@@ -166,6 +168,7 @@ export async function loadPetAssets(project){
   }
   const catalog={...sullyCatalog};
   for(const id of heads)catalog[id]=rows.get(id).shapes || rows.get(id);
+  appendCrownParts(catalog);
   const garments=[...clothes].map(id=>rows.get(id));
   if(animals.size){
     const {animalItems}=await import('./animalParts.js');

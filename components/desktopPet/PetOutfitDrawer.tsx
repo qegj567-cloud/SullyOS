@@ -24,7 +24,9 @@ export const PetOutfitDrawer: React.FC<{
     const grid = useRef<HTMLDivElement>(null);
 
     const base = char?.chibiStudio?.vectorPet?.project ?? null;
-    const existingBody = (base?.figure as {body?: string} | undefined)?.body;
+    // Works saved before the body picker used the one-piece body implicitly.
+    const existingBody = (base?.figure as {body?: string} | undefined)?.body ?? (base ? 'original' : undefined);
+    const hasOriginal = existingBody === 'original' || !!(base?.bodySlots as {original?: unknown} | undefined)?.original;
     const body = chosenBody ?? (existingBody === 'original' || existingBody === '02' ? existingBody : '01');
     const looks = (body === 'original' ? catalog?.original : catalog?.studio) ?? EMPTY_LOOKS;
 
@@ -39,7 +41,7 @@ export const PetOutfitDrawer: React.FC<{
         let live = true;
         void loadPetRuntime()
             // Both catalogs share one pending wardrobe load. 01 and 02 share clothes.
-            .then(rt => Promise.all([rt.listQuickVectorLooks(true), rt.listQuickVectorLooks(true, 'original')]))
+            .then(rt => Promise.all([rt.listQuickVectorLooks(true), hasOriginal ? rt.listQuickVectorLooks(true, 'original') : EMPTY_LOOKS]))
             .then(([studio, original]) => {
                 if (live) setCatalog({studio, original});
             })
@@ -49,7 +51,7 @@ export const PetOutfitDrawer: React.FC<{
         return () => {
             live = false;
         };
-    }, [open, char?.id]);
+    }, [open, char?.id, hasOriginal]);
 
     useLocalBackHandler(
         () => {
@@ -150,7 +152,7 @@ export const PetOutfitDrawer: React.FC<{
 
                 <div className="pet-outfit-controls">
                     <div className="pet-pills">
-                        {BODY_OPTIONS.map(([b, label]) => (
+                        {BODY_OPTIONS.filter(([b]) => b !== 'original' || hasOriginal).map(([b, label]) => (
                             <button type="button" key={b} aria-pressed={body === b} disabled={!!applying} style={{paddingInline: 'min(11px, 2.5vw)'}} onClick={() => {
                                 if ((b === 'original') !== (body === 'original')) setStyle('全部');
                                 setChosenBody(b);

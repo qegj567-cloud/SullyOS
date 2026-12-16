@@ -6,6 +6,7 @@
   <title>造型室 · SullyOS</title>
   <link rel="stylesheet" href="studio.css">
   <link rel="stylesheet" href="studio-layout.css">
+  <link rel="stylesheet" href="hairSections.css">
   <link rel="stylesheet" href="studioPalette.css">
   <link rel="stylesheet" href="closetPage.css">
 </head>
@@ -196,7 +197,7 @@
     <footer><label class="file-button">导入衣柜素材<input type="file" accept=".json,application/json" aria-label="导入衣柜素材"></label></footer>
   </dialog>
   <dialog id="replace"><h2>打开另一个作品？</h2><p>当前作品还有未保存的修改。</p><form method="dialog"><button value="cancel" autofocus>继续编辑</button> <button class="primary" value="open">放弃修改并打开</button></form></dialog>
-  <dialog id="resetDialog"><h2>还原到初始状态？</h2><p>仅将当前素体恢复到新建或打开作品时的样子，保留当前素体选择与另外两个素体的造型。还原后可以撤销。</p><form method="dialog"><button value="cancel" autofocus>继续编辑</button> <button class="primary" value="reset">确认还原</button></form></dialog>
+  <dialog id="resetDialog"><h2>还原到初始状态？</h2><p>仅将当前素体恢复到新建或打开作品时的样子，保留其他素体的造型。还原后可以撤销。</p><form method="dialog"><button value="cancel" autofocus>继续编辑</button> <button class="primary" value="reset">确认还原</button></form></dialog>
   <div id="inkPanel" role="group" aria-labelledby="inkTitle" hidden>
     <div class="ink-heading"><b id="inkTitle"></b><button id="inkReset" type="button">还原</button><button id="inkDone" type="button">完成</button></div>
     <div class="ink-width"><label for="inkWidth">粗细</label><input type="range" min="0.5" max="5" step="0.1" id="inkWidth" aria-label="描边粗细"><output for="inkWidth" id="inkNumber"></output></div>
