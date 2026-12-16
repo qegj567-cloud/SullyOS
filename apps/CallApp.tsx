@@ -13,6 +13,7 @@ import { Microphone, Keyboard, SpeakerHigh, SpeakerSlash, PhoneDisconnect, Trans
 import { useOS } from '../context/OSContext';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { extractContent, safeFetchJson } from '../utils/safeApi';
+import { fitChatImagesToBudget } from '../utils/chatImageBudget';
 import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, outputLimitShortMessage, outputLimitTruncatedNote } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import { minimaxFetch } from '../utils/minimaxEndpoint';
@@ -1588,7 +1589,9 @@ const CallApp: React.FC = () => {
       : input;
     const taggedInput = `[${new Date().toLocaleString('zh-CN')}] [通话] ${inputWithTouch}`;
     const finalInput = timeGapHint ? `${taggedInput}\n\n${timeGapHint}` : taggedInput;
-    return [...apiMessages, { role: 'user', content: finalInput }];
+    // 历史图片按私聊同一预算收口：不收的话上下文里每张图都转成 base64 进请求体，
+    // 图多的角色一接通就把 iOS 网页进程内存撑爆、整页重载。
+    return fitChatImagesToBudget([...apiMessages, { role: 'user', content: finalInput }]);
   };
   const getAllowedModelActions = (): Array<{
     id: string;
