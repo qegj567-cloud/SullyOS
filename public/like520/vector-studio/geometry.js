@@ -75,10 +75,14 @@ export function pose(category, shape, edit) {
 }
 export const matchesHair=key=>/^(left|right)-(brow|upper|lower)$/.test(key);
 export const baseColor = shape => shape.key.endsWith('-white') ? '#ffffff' : matchesHair(shape.key) ? '#000000' : shape.color || ((shape.kind || shape.key).startsWith('root-') ? '#797979' : '#aaaaaa');
-export const hairGradients={darkTop:'上深下浅',flat:'无渐变',lightTop:'上浅下深'};
+// Keep saved mode names. Both directions only add light to the original dye.
+export const hairGradients={darkTop:'发梢提亮',flat:'无渐变',lightTop:'发顶提亮'};
 export const defaultHairGradient='darkTop';
+// 25% on the slider matches the hand-painted fringe, with room for a stronger tint.
+export const defaultGradientStrength=25;
+const strengthPercent=value=>Math.max(0,Math.min(100,Math.round(value)));
 
-export function hairFill(parent,id,shape,color,mode){
+export function hairFill(parent,id,shape,color,mode,edit={}){
   // Keep the two inked layers of the original black haircut distinct.
   // A new dye or gradient still follows the regular studio controls.
   if(mode==='flat' && shape.sullyFill && color===shape.color){
@@ -90,17 +94,36 @@ export function hairFill(parent,id,shape,color,mode){
     parent.append(ink);
     return 'url(#'+id+')';
   }
-  const blend=(target,amount)=>'#'+color.slice(1).match(/../g).map(pair=>{
-    const channel=parseInt(pair,16);
-    return Math.round(channel+(target-channel)*amount).toString(16).padStart(2,'0');
-  }).join('');
+  const blend=(target,amount)=>{
+    // The cached style cards follow a CSS swatch. Exported art uses literal colours.
+    if(!color.startsWith('#'))return `color-mix(in srgb, ${color}, ${target?'white':'black'} ${amount*100}%)`;
+    return '#'+color.slice(1).match(/../g).map(pair=>{
+      const channel=parseInt(pair,16);
+      return Math.round(channel+(target-channel)*amount).toString(16).padStart(2,'0');
+    }).join('');
+  };
   // A painted root keeps its relative depth when the whole style is dyed.
   if(shape.shade)color=blend(0,shape.shade);
   if(mode==='flat')return color;
-  const light=blend(255,.12),dark=blend(0,.08),reverse=mode==='lightTop';
-  const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:shape.bounds[1],y2:shape.bounds[3]});
-  gradient.append(svg('stop',{offset:'0%','stop-color':reverse?light:dark}),
-    svg('stop',{offset:'50%','stop-color':color}),svg('stop',{offset:'100%','stop-color':reverse?dark:light}));
+  const reverse=mode==='lightTop';
+  if(edit.texture || edit.highlight){
+    // Uploaded overlays were painted against the original three-stop base.
+    const light=blend(255,.12),dark=blend(0,.08);
+    const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:shape.bounds[1],y2:shape.bounds[3]});
+    gradient.append(svg('stop',{offset:'0%','stop-color':reverse?light:dark}),
+      svg('stop',{offset:'50%','stop-color':color}),svg('stop',{offset:'100%','stop-color':reverse?dark:light}));
+    parent.append(gradient);
+    return 'url(#'+id+')';
+  }
+  // Match the painted 中分2 fringe (#bababa at the root, #bdbdbd in the
+  // middle, #c3c3c3 at the tip). Fade the light up each individual lock.
+  const strength=(edit.gradientStrength ?? defaultGradientStrength)/defaultGradientStrength;
+  if(!strength)return color;
+  const [,top,,bottom]=shape.visualBounds || shape.bounds;
+  const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:reverse?top:bottom,y2:reverse?bottom:top});
+  for(const [i,amount] of [.13,.08,.04,.015,0].entries()){
+    gradient.append(svg('stop',{offset:i*25+'%','stop-color':amount?blend(255,amount*strength):color}));
+  }
   parent.append(gradient);
   return 'url(#'+id+')';
 }
@@ -139,7 +162,7 @@ export function drawPiece(category, shape, edit, outline = false) {
   const d = shapedPath(shape,bend);
   const attributes = { d, 'fill-rule': 'evenodd' };
   const color = edit.color || baseColor(shape);
-  const fill = isHair(category)?hairFill(group,'hair-fill-'+category+'-'+shape.key,shape,color,edit.gradient ?? defaultHairGradient):color;
+  const fill = isHair(category)?hairFill(group,'hair-fill-'+category+'-'+shape.key,shape,color,edit.gradient ?? defaultHairGradient,edit):color;
   if (shape.paint) {
     const [base,...details] = shape.paint;
     // A skin tint follows the existing colour differences in the painted
@@ -259,6 +282,7 @@ export function readProject(data, catalog, includeBodies=true) {
   if(typeof nose?.color==='string' && /^#[0-9a-f]{6}$/i.test(nose.color))project.nose.color=nose.color.toLowerCase();
   project.figure=readFigure(data.figure);
   if(typeof data.hairGradient==='string' && Object.hasOwn(hairGradients,data.hairGradient))project.hairGradient=data.hairGradient;
+  if(Number.isFinite(data.hairGradientStrength))project.hairGradientStrength=strengthPercent(data.hairGradientStrength);
   for (const cat of Object.keys(categories)) {
     if(cat==='clothes')continue;
     if(!project.groupOutlines.hair && isHair(cat) && data.hairOutlines?.[cat]===true)project.hairOutlines[cat]=true;
@@ -299,6 +323,7 @@ export function readProject(data, catalog, includeBodies=true) {
         if(['above','below'].includes(saved.shineOrder))edit.shineOrder=saved.shineOrder;
       }
       if(hair && key!==hairGroup && typeof saved.gradient==='string' && Object.hasOwn(hairGradients,saved.gradient))edit.gradient=saved.gradient;
+      if(hair && key!==hairGroup && Number.isFinite(saved.gradientStrength))edit.gradientStrength=strengthPercent(saved.gradientStrength);
       if(hair && key!==hairGroup)for(const field of ['textureFlow','textureTint'])if(typeof saved[field]==='boolean')edit[field]=saved[field];
       if(hair && Array.isArray(saved.textureBounds) && saved.textureBounds.length===4 && saved.textureBounds.every(v=>Number.isFinite(v) && Math.abs(v)<=10000) && saved.textureBounds[2]>saved.textureBounds[0] && saved.textureBounds[3]>saved.textureBounds[1])edit.textureBounds=[...saved.textureBounds];
       for (const [field, [, min, max]] of Object.entries(controls)) {

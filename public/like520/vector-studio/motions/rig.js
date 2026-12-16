@@ -742,9 +742,9 @@ export function mountPuppet(host,model,flat){
     gaze(p.gaze);
     if(fringe)fringe.setAttribute('transform','translate(0 '+(p.fringe||0)+') '+fringeRest);
     const middle=p.midProps?.(sol,L) || [];
-    const front=p.props?.(sol,L) || [];
+    const front=p.props?.(sol,L,propLayer.firstElementChild) || [];
     // Pose effects can draw directly over the face even without an eye or mouth node.
-    if(!project.hideFace && !project.hiddenFeatures?.effects && p.faceProps)front.push(...p.faceProps(sol,L));
+    if(!project.hideFace && !project.hiddenFeatures?.effects && p.faceProps)front.push(...p.faceProps(sol,L,propLayer.lastElementChild));
     syncProps(midPropLayer,middle);
     syncProps(propLayer,front);
     return sol;

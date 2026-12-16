@@ -21,7 +21,7 @@ export function tonesFor(input){
   return bodyPalettes.get(base);
 }
 
-export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,choices,caption,onColorUnavailable}){
+export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,gradientOnly,choices,caption,onColorUnavailable}){
   enableMouseScroll(document.querySelector('aside'));
   const panel=document.getElementById('mobileColors');
   const pieceRail=document.createElement('div');
@@ -36,6 +36,13 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,choi
   let inputs=[],scheduled=false,colorOwner;
   const activeInput=()=>inputs.find(input=>input.getAttribute('aria-label')===target.value);
   const palette=studioPalette({panel,custom,target,pieceRail,apply});
+  const gradients=document.getElementById('paintGradients'),toggle=document.getElementById('mobileGradientToggle');
+  panel.querySelector('.studio-paint-context').append(toggle);
+  toggle.onclick=()=>{
+    gradients.hidden=!gradients.hidden;
+    toggle.setAttribute('aria-expanded',String(!gradients.hidden));
+    panel.scrollTop=0;
+  };
   function swatch(name,value){
     const button=document.createElement('button');
     button.type='button';
@@ -88,13 +95,17 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,choi
     if(!portrait.matches){colorTab.disabled=false;panel.hidden=true;pair.hidden=true;palette.close();return;}
     inputs=colorInputs();
     document.getElementById('partCaption').textContent=caption();
-    colorTab.disabled=!inputs.length && !document.body.classList.contains('body-workspace');
+    const only=gradientOnly();
+    colorTab.disabled=!inputs.length && !only && !document.body.classList.contains('body-workspace');
     const mode=document.body.dataset.workspaceMode;
-    if(mode==='color' && !inputs.length){onColorUnavailable();return;}
+    if(mode==='color' && !inputs.length && !only){onColorUnavailable();return;}
     const enteringColor=panel.hidden && mode==='color';
     panel.hidden=mode!=='color';
     if(enteringColor)panel.scrollTop=0;
-    if(panel.hidden)palette.close();
+    panel.classList.toggle('gradient-only',only);
+    toggle.hidden=!gradients.childElementCount;
+    gradients.hidden=toggle.hidden || (!only && toggle.getAttribute('aria-expanded')!=='true');
+    if(panel.hidden || only)palette.close();
     else {
       const skin=inputs[0]?.dataset.figureColorField==='skin';
       panel.classList.toggle('skin-palette',skin);
