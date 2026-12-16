@@ -233,7 +233,7 @@ export function eyePart(catalog, id, edits, key, project) {
   const extra=project?.artVersion>=3 && extraEyeShape(source,key,edit.texture?null:project);
   const native=extra || catalog[source]?.find(shape=>shape.key===key);
   const baseShape=native || catalog.eyes_01.find(shape=>shape.key===key);
-  const shape=extra || (project?.artVersion>=2?eyeProfile(native?source:'eyes_01',baseShape):baseShape);
+  const shape=extra || (project?.artVersion>=2?eyeProfile(native?source:'eyes_01',baseShape,edit.texture?null:project):baseShape);
   return {source:native?source:'eyes_01',shape:eyeContour(key)?deformContour(shape,edit.contour,edit.contourNodes):shape,edit,visible:edit.visible ?? Boolean(native)};
 }
 
@@ -416,7 +416,7 @@ export function eyePreview(catalog,id,key,project){
   for(const node of eye.querySelectorAll('[data-piece]')){
     if(kind!=='shine' && kind!=='iris' && node.dataset.piece!==key && !node.dataset.piece.endsWith('-white'))node.setAttribute('opacity','.48');
   }
-  if(project.artVersion===4){
+  if(project.artVersion>=4){
     pair.removeAttribute('id');
     view.append(pair);
   }else view.append(eye);

@@ -1549,7 +1549,7 @@ function featureCards(styles,selected,draw,choose){
     card.setAttribute('aria-label',name);
     const thumb=svg('svg',{viewBox:[l-5,t-5,r-l+10,b-t+10].join(' '),'aria-hidden':'true'});
     const feature=draw(id);
-    if(project.artVersion===4)feature.setAttribute('transform',faceTransform(project,eyeStep));
+    if(project.artVersion>=4)feature.setAttribute('transform',faceTransform(project,eyeStep));
     thumb.append(feature);
     const caption=document.createElement('small');caption.textContent=name;
     card.append(thumb,caption);
@@ -1643,7 +1643,7 @@ function renderEyeFinishes(side){
         thumb.setAttribute('viewBox',[l-3,t-3,r-l+6,b-t+6].join(' '));
         const clip=svg('clipPath',{id:'iris-art-preview'}),paint=svg('g',{'clip-path':'url(#iris-art-preview)'});
         clip.append(svg('path',{d:shapedPath({...shape,path:shape.neutralPath || shape.path},layer.edit.curve)}));
-        if(project.artVersion===4)paint.setAttribute('transform',faceTransform(project,'eyes')+' '+eyeTransform(project,side));
+        if(project.artVersion>=4)paint.setAttribute('transform',faceTransform(project,'eyes')+' '+eyeTransform(project,side));
         paint.append(irisPaint(shape.bounds,layer.edit.color));thumb.append(clip,paint);
       }else if(project.artVersion>=2){
         thumb=eyePreview(catalog,code,side+'-shine',project);

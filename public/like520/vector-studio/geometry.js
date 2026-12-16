@@ -236,7 +236,7 @@ export const isHair=category=>['fronthair','earhair','back1','back2'].includes(c
 export const hairGroup='group';
 // Narrow the two front hair planes about the head axis. Keep the same
 // local coordinates for painted textures, mirrors and individual edits.
-export const narrowHair=(project,category)=>project.artVersion===4 && (category==='fronthair' || category==='earhair');
+export const narrowHair=(project,category)=>project.artVersion>=4 && (category==='fronthair' || category==='earhair');
 export function hairMount(project,category,base=new DOMMatrix()){
   if(!narrowHair(project,category))return base;
   return base.translate(238,0).scale(.98,1).translate(-238,0);
@@ -269,11 +269,13 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
+const currentArtVersion=5;
+export const supportedArtwork=v=>Number.isInteger(v) && v>=2 && v<=currentArtVersion;
 export function newProject({fresh=true}={}) {
   const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});
   return { format:'sully-vector-studio', version:17, hideFace:false, figure:newFigure('01',fresh), hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
-  }, ...(fresh?{artVersion:4,earStyle:'round',rearHairLight:true,eyeOverlay:true,hairGradientStrength:newGradientStrength}:{}),
+  }, ...(fresh?{artVersion:currentArtVersion,earStyle:'round',rearHairLight:true,eyeOverlay:true,hairGradientStrength:newGradientStrength}:{}),
     edits:fresh?{eyes_01:{'left-iris':iris(),'right-iris':iris()}}:{} };
 }
 
@@ -288,7 +290,7 @@ export function readProject(data, catalog, includeBodies=true) {
   const project = newProject({fresh:false});
   // A saved design without this marker was positioned against the original
   // paths. Opening, saving or dressing it must never move it to newer art.
-  if([2,3,4].includes(data.artVersion))project.artVersion=data.artVersion;
+  if(supportedArtwork(data.artVersion))project.artVersion=data.artVersion;
   if(project.artVersion>=3)project.earStyle=validEarStyle(data.earStyle)?data.earStyle:'round';
   if(project.artVersion>=3 || typeof data.rearHairLight==='boolean')project.rearHairLight=data.rearHairLight!==false;
   if(typeof data.eyeOverlay==='boolean')project.eyeOverlay=data.eyeOverlay;

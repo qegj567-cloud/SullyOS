@@ -12,7 +12,7 @@ const refinedFace='M233.125,30C265.513,30 290.732,47.475 305.875,70C312.099,79.2
 // Keep the original bounds as the common mount for hair, clothing and eyes.
 export function splitHeadBodies(bodies,version=3){
   const next={...bodies};
-  const face=version===4?refinedFace:headPaths.face;
+  const face=version>=4?refinedFace:headPaths.face;
   const [outline]=rings(face);
   outline[outline.length-1][3]=outline[0][0];
   for(const id of ['01','02']){

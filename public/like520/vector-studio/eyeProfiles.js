@@ -7,7 +7,7 @@ const unit=241/(4*159.9);
 const shifts={eyes:-19*unit,nose:-20*unit,mouth:-10*unit};
 export function faceShift(project,part){
   if(project?.artVersion===3)return shifts[part] || 0;
-  return project?.artVersion===4 && part==='nose' ? -4*unit : 0;
+  return project?.artVersion>=4 && part==='nose' ? -4*unit : 0;
 }
 
 // V4 starts at the original height. One uniform scale about the centre
@@ -16,29 +16,34 @@ const reduction=.02;
 const compact={x:237.5*reduction,y:257*reduction,scale:1-reduction};
 export function faceTransform(project,part){
   const y=faceShift(project,part);
-  if(project?.artVersion===4)return 'translate('+compact.x+' '+(compact.y+y)+') scale('+compact.scale+')';
+  if(project?.artVersion>=4)return 'translate('+compact.x+' '+(compact.y+y)+') scale('+compact.scale+')';
   return y?'translate(0 '+y+')':'';
 }
 export function facePose(head,project,part){
   const y=faceShift(project,part);
-  if(project?.artVersion===4)return head.translate(compact.x,compact.y+y).scale(compact.scale);
+  if(project?.artVersion>=4)return head.translate(compact.x,compact.y+y).scale(compact.scale);
   return y?head.translate(0,y):head;
 }
 
 // Each socket has its own fixed origin inside the face. Moving a pupil,
 // blinking or changing the lash must not pull the other eye towards it.
-const eyeScale=.96*.98;
-const eyeReduction=1-eyeScale;
-const socketX=side=>eyeReduction*(side==='left'?180:295);
-// Lift each eye eight template pixels inside the scaled face, leaving
-// the brows on the original mount. The nose moves only half as far.
-const socketY=eyeReduction*269-8*unit/compact.scale;
+function eyeMount(project,side){
+  const left=side==='left',revised=project.artVersion>=5;
+  const scale=.96*.98*(revised?1.01:1);
+  // Offset by one head unit after the face scale. The eight-pixel lift
+  // and the centres on the vertical axis stay fixed across eye sizes.
+  const inward=revised?(left?1:-1)/compact.scale:0;
+  return {x:(1-scale)*(left?180:295)+inward,y:(1-scale)*269-8*unit/compact.scale,scale};
+}
 export function eyeTransform(project,side){
-  return project?.artVersion===4?'translate('+socketX(side)+' '+socketY+') scale('+eyeScale+')':'';
+  if(!(project?.artVersion>=4))return '';
+  const {x,y,scale}=eyeMount(project,side);
+  return 'translate('+x+' '+y+') scale('+scale+')';
 }
 export function eyePose(assembly,project,key){
-  if(project?.artVersion!==4 || key.endsWith('-brow'))return assembly;
-  return assembly.translate(socketX(key.split('-')[0]),socketY).scale(eyeScale);
+  if(!(project?.artVersion>=4) || key.endsWith('-brow'))return assembly;
+  const {x,y,scale}=eyeMount(project,key.split('-')[0]);
+  return assembly.translate(x,y).scale(scale);
 }
 
 // An individual lash or iris is an edit source only. It must never become
@@ -106,6 +111,7 @@ const profiles={
 // Keep the original catalog immutable; legacy projects and freshly created
 // projects can share the same loaded assets on a desktop-pet stage.
 const prepared=new WeakMap();
+const enlargedLashes=new WeakMap();
 const extraShapes=new Map();
 // Work on the left master before mirroring. Ease into the 20% reduction
 // over the first 12 units past the pupil, without moving the outer wing.
@@ -116,7 +122,7 @@ function shortenInnerLash([x,y]){
 }
 export function extraEyeShape(id,key,project){
   if(!isExtraEye(id,key))return;
-  const trim=project?.artVersion===4 && id==='eyes_upper08';
+  const trim=project?.artVersion>=4 && id==='eyes_upper08';
   const cacheKey=id+':'+key+(trim?':v4':'');
   if(!extraShapes.has(cacheKey)){
     const path=extraProfiles[id][key.split('-')[1]];
@@ -124,19 +130,30 @@ export function extraEyeShape(id,key,project){
   }
   return extraShapes.get(cacheKey);
 }
-export function eyeProfile(id,shape){
+export function eyeProfile(id,shape,project){
   const [,kind]=shape.key.split('-');
   const source=profiles[id]?.[kind] || extraProfiles[id]?.[kind];
   if(!source)return shape;
-  if(prepared.has(shape))return prepared.get(shape);
-  return prepareProfile(shape,source);
+  const base=prepared.get(shape) || prepareProfile(shape,source);
+  if(!(project?.artVersion>=5) || id!=='eyes_06' || kind!=='upper')return base;
+  // Grow only the ink around its own centre. Keep its new bounds available
+  // to the opening, the automatic white, highlights and selection handles.
+  if(!enlargedLashes.has(shape)){
+    const [l,t,r,b]=base.bounds,cx=(l+r)/2,cy=(t+b)/2;
+    const path=warpPath(base.path,([x,y])=>[cx+(x-cx)*1.03,cy+(y-cy)*1.03]);
+    enlargedLashes.set(shape,profileWithBounds(shape,path));
+  }
+  return enlargedLashes.get(shape);
 }
 function prepareProfile(shape,source){
   const side=shape.key.split('-')[0];
   const path=side==='right'?source.replace(/(\d+(?:\.\d+)?),/g,(_,x)=>475-x+','):source;
-  const points=sampleRings(path).flat(),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
-  const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
-  const result={...shape,path,neutralPath:path,bounds};
+  const result=profileWithBounds(shape,path);
   prepared.set(shape,result);
   return result;
+}
+function profileWithBounds(shape,path){
+  const points=sampleRings(path).flat(),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  return {...shape,path,neutralPath:path,bounds};
 }

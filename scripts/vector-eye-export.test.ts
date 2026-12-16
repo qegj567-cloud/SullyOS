@@ -84,7 +84,7 @@ it('uses the revised curves and self-contained glints only on new looks', async 
   const {eyePart,eyeColor,drawEyes,eyePreview}=await load('eyes');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
   const project=newProject();
-  expect(project.artVersion).toBe(4);
+  expect(project.artVersion).toBe(5);
   const old={...project};
   delete old.artVersion;
   const reference=catalog.eyes_01.find((s:any)=>s.key==='left-iris');
@@ -242,7 +242,45 @@ it('hides built-in and uploaded features without losing a mask or changing the o
   expect(restored.sources.eyes).toEqual(before.sources.eyes);
 });
 
-it('仅在 v4 收短上睫毛 08 的内侧，镜像、眼白和高光与预览及导出一致',async()=>{
+it('仅新版内置上睫毛 06 围绕自身中心放大 3%，混搭、旧稿与上传图不串用轮廓',async()=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {eyePart,drawEyes,eyePreview}=await load('eyes');
+  const {stickerLayers}=await load('petRuntime');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const work=newProject(),slots=work.edits.eyes_01;
+  const layer=(key:string,artVersion:number,texture?:string,source='eyes_06')=>
+    eyePart(catalog,'eyes_01',{[key]:{source,texture}},key,{artVersion}).shape;
+  for(const side of ['left','right']){
+    const key=side+'-upper';
+    slots[key]={source:'eyes_06'};
+    const old=layer(key,4),updated=layer(key,5);
+    for(const axis of [0,1]){
+      const span=({bounds:b}: {bounds:number[]})=>b[axis+2]-b[axis];
+      const centre=({bounds:b}: {bounds:number[]})=>(b[axis+2]+b[axis])/2;
+      expect(span(updated)/span(old)).toBeCloseTo(1.03,4);
+      expect(centre(updated)).toBeCloseTo(centre(old),3);
+    }
+    expect(layer(key,5,'custom')).toBe(old);
+    expect(layer(key,4)).toBe(old);
+    expect(layer(key,5,undefined,'eyes_03')).toBe(layer(key,4,undefined,'eyes_03'));
+    for(const kind of ['iris','lid','lower','brow']){
+      expect(layer(side+'-'+kind,5)).toBe(layer(side+'-'+kind,4));
+    }
+  }
+  const pair=drawEyes('eyes_01',catalog,slots,null,work.hairColor,{},work);
+  const {sources}=await stickerLayers(work);
+  for(const side of ['left','right']){
+    const card=eyePreview(catalog,'eyes_06',side+'-upper',work);
+    for(const selector of ['[data-piece="'+side+'-upper"] > path','[data-piece="'+side+'-white"] path','[data-eye="'+side+'"] [data-opening-edge]']){
+      const path=pair.querySelector(selector).getAttribute('d');
+      expect(card.querySelector(selector).getAttribute('d')).toBe(path);
+      expect(sources.eyes).toContain(path);
+    }
+  }
+});
+
+it('从 v4 起收短上睫毛 08 的内侧，镜像、眼白和高光与预览及导出一致',async()=>{
   mockStudio();
   const {newProject}=await load('geometry');
   const {extraProfiles}=await load('eyeProfilesV3');
@@ -267,7 +305,7 @@ it('仅在 v4 收短上睫毛 08 的内侧，镜像、眼白和高光与预览�
   expect(right.bounds[0]+left.bounds[2]).toBeCloseTo(475,4);
   expect(right.bounds[2]+left.bounds[0]).toBeCloseTo(475,4);
   const draw=(artVersion:number)=>drawEyes('eyes_01',catalog,slots,null,work.hairColor,{},{...work,artVersion});
-  const pair=draw(4),old=draw(3),{sources}=await stickerLayers(work);
+  const pair=draw(work.artVersion),old=draw(3),{sources}=await stickerLayers(work);
   for(const side of ['left','right']){
     const card=eyePreview(catalog,'eyes_upper08',side+'-upper',work);
     const white='[data-piece="'+side+'-white"] path';
@@ -284,7 +322,7 @@ it('仅在 v4 收短上睫毛 08 的内侧，镜像、眼白和高光与预览�
   }
 });
 
-it.each([3,4])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
+it.each([3,4,5])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
   mockStudio();
   const {newProject,readProject}=await load('geometry');
   const {extraEyes,faceShift,faceTransform,facePose,eyePose,isExtraEye}=await load('eyeProfiles');
@@ -335,10 +373,10 @@ it.each([3,4])('五官 v%i 保留各自的位置与比例，新增眼珠和上�
     const cx=side==='left'?180:295;
     const transform=socket.getAttribute('transform');
     const [x,y,scale]=transform.match(/-?[\d.]+/g).map(Number);
-    expect(x+cx*scale).toBeCloseTo(cx,6);
+    expect((x+cx*scale-cx)*.98).toBeCloseTo(artVersion===5?(side==='left'?1:-1):0,6);
     expect(((y+269*scale)-269)*.98*units).toBeCloseTo(-8,6);
     expect(pose.translate).toHaveBeenCalledWith(x,y);
-    expect(scale).toBeCloseTo(.96*.98,6);
+    expect(scale).toBeCloseTo(.96*.98*(artVersion===5?1.01:1),6);
     expect(pose.scale).toHaveBeenCalledWith(scale);
     for(const kind of ['white','upper','iris','lower','lid']){
       expect(socket.querySelector('[data-piece="'+side+'-'+kind+'"]')).toBeTruthy();
@@ -379,7 +417,7 @@ it.each([3,4])('五官 v%i 保留各自的位置与比例，新增眼珠和上�
   const {sources:rendered}=await stickerLayers(work);
   expect(rendered.eyes).toContain(faceTransform(work,'eyes'));
   expect(rendered.brows).toContain(faceTransform(work,'eyes'));
-  expect(rendered.eyes.includes('data-eye-size')).toBe(artVersion===4);
+  expect(rendered.eyes.includes('data-eye-size')).toBe(artVersion>=4);
   expect(rendered.brows).not.toContain('data-eye-size');
   for(const kind of ['iris','upper']){
     const {shape}=eyePart(catalog,'eyes_01',work.edits.eyes_01,'left-'+kind,work);

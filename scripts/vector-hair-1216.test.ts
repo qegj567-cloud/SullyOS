@@ -57,10 +57,10 @@ it('shares the refined face across bodies without moving their mounts or overwri
   expect(Math.min(...ys)).toBeCloseTo(44.19,1);
   expect(Math.max(...ys)).toBe(315);
   expect(after.catalog.back1_04).toEqual(before.catalog.back1_04);
-  for(const version of [2,3,4])for(const category of ['fronthair','earhair','back1','back2']){
+  for(const version of [2,3,4,5])for(const category of ['fronthair','earhair','back1','back2']){
     const base={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
     hairMount({artVersion:version},category,base);
-    if(version===4 && !category.startsWith('back')){
+    if(version>=4 && !category.startsWith('back')){
       expect(base.translate.mock.calls).toEqual([[238,0],[-238,0]]);
       expect(base.scale).toHaveBeenCalledWith(.98,1);
     }else expect(base.scale).not.toHaveBeenCalled();
@@ -102,7 +102,7 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
   const {loadPetAssets}=await load('vectorAssets');
   const {wornInSection}=await load('hairSections');
   vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(root,'pieces',url.pathname.split('/').pop()!),'utf8')));
-  for(const version of [undefined,2,3,4]){
+  for(const version of [undefined,2,3,4,5]){
     const project=newProject();
     if(!version || version<3){delete project.earStyle;delete project.rearHairLight;}
     if(version)project.artVersion=version;else delete project.artVersion;
@@ -155,7 +155,7 @@ async function rearScene(){
   }
   vi.stubGlobal('DOMMatrix',Matrix);
   const project=newProject();
-  expect(project.artVersion).toBe(4);
+  expect(project.artVersion).toBe(5);
   project.figure=undefined;
   project.selected.eyes=project.selected.fronthair=project.selected.earhair=null;
   project.nose.style=project.mouthStyle='none';

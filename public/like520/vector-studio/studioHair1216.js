@@ -38,7 +38,7 @@ export function applyHair1216(catalog,version=3){
   if(!paths)return;
   for(const id of revisions){
     if(!catalog[id])continue;
-    const updates=version===4 && id==='back1_01'?{whole:shortCrown}:paths[id];
+    const updates=version>=4 && id==='back1_01'?{whole:shortCrown}:paths[id];
     catalog[id]=catalog[id].map(shape=>updates[shape.key]?{...shape,...updates[shape.key]}:shape);
   }
 }

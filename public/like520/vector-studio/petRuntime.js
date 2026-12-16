@@ -1,4 +1,4 @@
-import {arcIris,newProject,readProject,svg,pose} from './geometry.js';
+import {arcIris,newProject,readProject,supportedArtwork,svg,pose} from './geometry.js';
 import {shareFigureImages} from './partImages.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {artworkForNewDesigns} from './studioArtworkV2.js';
@@ -135,7 +135,7 @@ export function isolatePetIds(root){
 async function render(raw){
   const loaded=await loadPetAssets(raw);
   const version=raw?.artVersion;
-  const art=[2,3,4].includes(version) ? artworkForNewDesigns(loaded.catalog,loaded.figures,version) : null;
+  const art=supportedArtwork(version) ? artworkForNewDesigns(loaded.catalog,loaded.figures,version) : null;
   const catalog=art?.catalog || loaded.catalog,figures=art?{...loaded.figures,bodies:art.bodies}:loaded.figures;
   const project=readProject(raw,catalog,false);
   const figureData={...figures,currentFigure:()=>project.figure,currentEar:()=>project.earStyle,mainHairColor:()=>project.hairColor};
