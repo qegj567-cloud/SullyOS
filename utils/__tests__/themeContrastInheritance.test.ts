@@ -23,6 +23,7 @@ vi.mock('../../components/os/acnhIcons', () => ({
 }));
 vi.mock('../../components/os/appPreload', () => ({
   preloadApp: () => {},
+  waitForAppClick: () => false,
 }));
 vi.mock('../../utils/blurPolicy', () => ({
   isReducedBlurActive: () => false,

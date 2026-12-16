@@ -2,7 +2,7 @@
 import React, { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { UpdateNotificationController, markUpdateNotificationsSeen } from '../components/UpdateNotificationEvent';
+import { UpdateNotificationController, markUpdateNotificationsSeen, UPDATE_POPUP_PROGRESS } from '../components/UpdateNotificationEvent';
 import { GAME_NIGHT_UPDATE_KEY } from '../components/os/GameNightUpdatePopup';
 import { PET_UPDATE_KEY } from '../components/os/DesktopPetUpdatePopup';
 import { appShortcutLaunch } from './appShortcutLaunch';
@@ -37,6 +37,7 @@ it('comes before older notices, pages through, and hands over to the next one af
     const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
     const close = await renderQueue();
     expect(title()).toBe('群聊小游戏来了');
+    expect(localStorage.getItem(UPDATE_POPUP_PROGRESS)).toBe(GAME_NIGHT_UPDATE_KEY);
     expect(host.textContent).toContain('1 / 5');
     for (const next of ['桌面可以自由摆了', '同行与生活记录', 'TA 可以管你的糯米机了', '还有这些']) {
         act(() => button('下一页').click());
@@ -47,6 +48,7 @@ it('comes before older notices, pages through, and hands over to the next one af
     expect(localStorage.getItem(GAME_NIGHT_UPDATE_KEY)).toBe('1');
     expect(close).not.toHaveBeenCalled();
     expect(title()).toBe('Sully-11 答疑与表情包更新');
+    expect(localStorage.getItem(UPDATE_POPUP_PROGRESS)).toBe(HELP_STICKERS_UPDATE_KEY);
     expect(track.mock.calls.slice(0, 2)).toEqual([
         ['弹出版本更新提醒', { 版本: 'changelog-2026-12-04-game-night' }],
         ['查看更新说明', { 版本: 'changelog-2026-12-04-game-night' }],
@@ -75,12 +77,14 @@ it('opens the roster without enabling pets or advancing other notices', async ()
     const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
     const close = await renderQueue();
     expect(title()).toBe('随行桌宠来了');
+    expect(localStorage.getItem(UPDATE_POPUP_PROGRESS)).toBe(PET_UPDATE_KEY);
     for (const name of ['换装', '旅行', '陪伴']) {
         act(() => button(name).click());
         expect(button(name).getAttribute('aria-pressed')).toBe('true');
         expect(localStorage.getItem(PET_UPDATE_KEY)).toBeNull();
     }
     act(() => button('去选伙伴').click());
+    expect(localStorage.getItem(UPDATE_POPUP_PROGRESS)).toBeNull();
     expect(openApp).toHaveBeenCalledWith(AppID.DesktopPet);
     expect(appShortcutLaunch.consume(AppID.DesktopPet)).toEqual({appId: AppID.DesktopPet, entryId: 'stage'});
     expect(close).toHaveBeenCalledOnce();
@@ -97,10 +101,36 @@ it('dismisses the pet notice once on system back and shows the next notice only 
     const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
     const close = await renderQueue();
     act(() => { expect(handleLocalBack()).toBe(true); });
+    expect(localStorage.getItem(UPDATE_POPUP_PROGRESS)).toBeNull();
     expect(close).toHaveBeenCalledOnce();
     expect(openApp).not.toHaveBeenCalled();
     expect(track).toHaveBeenLastCalledWith('跳过本次更新说明', { 版本: 'changelog-2026-12-16-desktop-pet' });
     act(() => root.render(null));
     await renderQueue();
     expect(title()).toBe('群聊小游戏来了');
+});
+
+it('lets the desktop start after an interrupted notice without marking it read or advancing the queue', async () => {
+    localStorage.removeItem(PET_UPDATE_KEY);
+    localStorage.setItem(UPDATE_POPUP_PROGRESS, PET_UPDATE_KEY);
+    const track = vi.spyOn(analytics, 'trackEvent').mockImplementation(() => {});
+    const close = await renderQueue();
+    expect(close).toHaveBeenCalled();
+    expect(host.querySelector('dialog')).toBeNull();
+    expect(track).not.toHaveBeenCalled();
+    expect(localStorage.getItem(PET_UPDATE_KEY)).toBeNull();
+    expect(localStorage.getItem(UPDATE_POPUP_PROGRESS)).toBeNull();
+    act(() => root.render(null));
+    await renderQueue();
+    expect(title()).toBe('随行桌宠来了');
+});
+
+it('leaves the launcher usable when the browser cannot open modal dialogs', async () => {
+    vi.stubGlobal('HTMLDialogElement', class {});
+    try {
+        const close = await renderQueue();
+        expect(close).toHaveBeenCalled();
+        expect(host.querySelector('dialog')).toBeNull();
+        expect(localStorage.getItem(GAME_NIGHT_UPDATE_KEY)).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
 });

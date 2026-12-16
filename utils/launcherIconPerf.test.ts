@@ -26,7 +26,9 @@ vi.mock('./devDebug', () => ({ isDevDebugAvailable: () => false, subscribeDevDeb
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({}) }));
 vi.mock('../hooks/useLocalBackHandler', () => ({ useLocalBackHandler: () => {} }));
-vi.mock('../components/os/appPreload', () => ({ preloadApp: stub.preload }));
+vi.mock('../components/os/appPreload', async original => ({
+    ...await original<typeof import('../components/os/appPreload')>(), preloadApp: stub.preload,
+}));
 vi.mock('../components/os/MobileGameHome', () => ({ default: () => '手游桌面' }));
 vi.mock('../components/os/TamagotchiHome', () => ({ default: () => '电子宠物桌面' }));
 vi.mock('../components/launcher/widgetRegistry', () => {
@@ -121,8 +123,12 @@ it('减弱模糊和壁纸变化及时更新图标，网页按下时仍然预取'
     expect(stub.preload).toHaveBeenCalledWith(AppID.Gallery);
 });
 
-it.each(['default', 'animalcrossing'])('Android %s 桌面取消、横滑不预取，点按只加载一次', async skin => {
-    stub.platform = 'android';
+it.each([
+    ['default', 'android', ''], ['animalcrossing', 'android', ''],
+    ['default', 'web', 'Android'], ['animalcrossing', 'web', 'HarmonyOS'],
+])('%s 桌面 %s %s 取消、横滑不预取，点按只加载一次', async (skin, platform, ua) => {
+    stub.platform = platform;
+    if (ua) vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
     const { openApp } = await render({ theme: { skin } });
     const icon = button(AppID.SpaceManager);
     const pages = host.querySelector<HTMLElement>('.launcher-pages')!;
