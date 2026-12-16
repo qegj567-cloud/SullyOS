@@ -13,10 +13,11 @@ const IMPORT_RESULT = {
     failed: '安装失败',
 } as const;
 
-/** 包是从哪来的：选的文件，还是协同工作里让模型做的。 */
+/** 包是从哪来的：选的文件、协同工作里让模型做的，还是用安装链接下载的过审包。 */
 const IMPORT_ORIGIN = {
     file: '文件',
     maker: '协同',
+    link: '链接',
 } as const;
 export type CustomAppImportOrigin = keyof typeof IMPORT_ORIGIN;
 
@@ -315,4 +316,79 @@ export function trackCustomAppReportSent(
 /** 没发出去之后点了复制文字或发邮件。 */
 export function trackCustomAppReportFallback(action: 'copy' | 'mail'): void {
     trackEvent('自定义 App 举报改用后路', { 动作: action === 'mail' ? '发邮件' : '复制' });
+}
+
+// ---- 审核（docs/custom-apps.md「审核」）----
+
+const REVIEW_LIST_FRESHNESS = { fresh: '新拉到的', stored: '本机存的', none: '没有' } as const;
+
+/** 打开自定义 App 时用的是哪份审核名单：限时内拉到的、本机存的，还是一份都没有。每次打开报一次。 */
+export function trackCustomAppReviewListLoaded(freshness: keyof typeof REVIEW_LIST_FRESHNESS): void {
+    if (!Object.prototype.hasOwnProperty.call(REVIEW_LIST_FRESHNESS, freshness)) return;
+    trackEvent('自定义 App 打开时取审核名单', { 结果: REVIEW_LIST_FRESHNESS[freshness] });
+}
+
+/** 一个已装 App 按名单核对之后来源变了，每个 App 每次变化报一次。 */
+export function trackCustomAppReviewSourceChanged(change: 'up' | 'down'): void {
+    if (change !== 'up' && change !== 'down') return;
+    trackEvent('自定义 App 审核状态变化', { 变化: change === 'up' ? '升为过审' : '降为未审' });
+}
+
+/** 打开一个审核被撤销、还没确认过的 App，弹出撤销提示时报一次。 */
+export function trackCustomAppRevokeNoticeShown(): void {
+    trackEvent('弹出自定义 App 撤销审核提示');
+}
+
+const REVOKE_ANSWER = {
+    continue: '继续使用',
+    exported: '导出并停用',
+    'export-cancelled': '导出取消',
+    'export-failed': '导出失败',
+    'disable-failed': '停用失败',
+} as const;
+export type CustomAppRevokeAnswer = keyof typeof REVOKE_ANSWER;
+
+/** 撤销提示上每点一次按钮报一个结局。导出取消、导出失败、停用失败时提示还在，用户可以再选。 */
+export function trackCustomAppRevokeNoticeAnswer(answer: CustomAppRevokeAnswer): void {
+    if (!Object.prototype.hasOwnProperty.call(REVOKE_ANSWER, answer)) return;
+    trackEvent('自定义 App 撤销审核提示答复', { 结果: REVOKE_ANSWER[answer] });
+}
+
+// ---- 链接安装与分享（docs/custom-apps.md「安装的几条路」「分享」）----
+
+/** 链接安装从哪进的：在应用管理里粘贴，还是带着安装链接打开网页。 */
+const LINK_ENTRY = { paste: '粘贴', launch: '启动参数' } as const;
+export type CustomAppLinkEntry = keyof typeof LINK_ENTRY;
+
+const LINK_RESULT = {
+    review: '进入安装页',
+    'invalid-input': '链接无效',
+    'list-unavailable': '名单拉不到',
+    revoked: '已撤销',
+    'not-listed': '不在名单',
+    'download-failed': '下载失败',
+    mismatch: '指纹不符',
+    'invalid-package': '包不合规',
+    cancelled: '取消',
+} as const;
+export type CustomAppLinkResult = keyof typeof LINK_RESULT;
+
+/**
+ * 一次链接安装的结局，每次尝试报一次。进入安装页之后的结局（装上、更新、取消）看「应用管理导入 App」里来源为链接的那几条。
+ * 链接无效只有粘贴才有：启动参数格式不对时悄悄忽略，不算一次尝试。
+ */
+export function trackCustomAppLinkInstall(entry: CustomAppLinkEntry, result: CustomAppLinkResult): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(LINK_ENTRY, entry) || !has(LINK_RESULT, result)) return;
+    trackEvent('应用管理链接安装', { 入口: LINK_ENTRY[entry], 结果: LINK_RESULT[result] });
+}
+
+const SHARE_METHOD = { link: '复制链接', file: '导出文件' } as const;
+const SHARE_RESULT = { done: '成功', cancelled: '取消', failed: '失败' } as const;
+
+/** 在详情页分享一个 App，每次点按报一个结局。复制链接没有取消。 */
+export function trackCustomAppShare(method: keyof typeof SHARE_METHOD, result: keyof typeof SHARE_RESULT, source: unknown): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(SHARE_METHOD, method) || !has(SHARE_RESULT, result)) return;
+    trackEvent('分享自定义 App', { 方式: SHARE_METHOD[method], 结果: SHARE_RESULT[result], 来源: lookup(APP_SOURCE, source, '其他') });
 }

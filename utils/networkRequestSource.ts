@@ -1088,6 +1088,29 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
+    // 自定义 App 审核名单（utils/customApps/reviewList.ts）和过审包下载（utils/customApps/installLink.ts），worker/app-review
+    if (hostLower === 'app-review.yukine.cc') {
+        if (pathname.startsWith('/packages/')) {
+            return {
+                source: '应用管理 · 用链接安装过审 App',
+                category: 'other',
+                via: 'direct',
+                // 指纹认得出装的是哪个 App，不进诊断记录
+                operation: `${method} /packages/…`,
+                configSource: `过审包托管 (${parsed.host})`,
+                impactHint: '仅影响用链接安装；下载不到时安装弹窗会写明，可以改用 App 包文件安装，不影响已装的 App 和存档。',
+            };
+        }
+        return {
+            source: '应用管理 · 自定义 App 审核名单',
+            category: 'other',
+            via: 'direct',
+            operation: `${method} ${pathname}`,
+            configSource: `审核名单 (${parsed.host})`,
+            impactHint: '仅影响自定义 App 的审核标记能否更新；拉不到时沿用本机上次拉到的名单，不影响 App 本身和存档。',
+        };
+    }
+
     // 11. 云备份直连（WebDAV 原生/直连、GitHub API 直连）
     if (endpoints.webdavUrl && matchesEndpointPrefix(hrefLower, originLower, endpoints.webdavUrl)) {
         return {

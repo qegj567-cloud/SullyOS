@@ -26,6 +26,9 @@ const ICON_FORMATS: { name: string; mime: string; matches: (head: Uint8Array) =>
 /** 包里认得的图标文件名，按取用顺序；开发文档的打包说明照这份写。 */
 export const PACKAGE_ICON_NAMES = ICON_FORMATS.map(format => format.name);
 
+/** 某种图片格式在包里用的文件名（同一格式有两个名字时取先认的那个）；包里不认的格式返回 undefined。 */
+export const packageIconFileName = (mime: string): string | undefined => ICON_FORMATS.find(format => format.mime === mime)?.name;
+
 /**
  * 边解压边累计实际读出的字节数，超过上限立刻中止。
  * zip 里声明的解压大小可以造假，所以不能信它，也不能先整个解出来再量。

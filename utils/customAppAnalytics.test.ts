@@ -22,8 +22,14 @@ import {
     trackCustomAppGuideDownload,
     trackCustomAppIconChanged,
     trackCustomAppImport,
+    trackCustomAppLinkInstall,
+    trackCustomAppShare,
     trackCustomAppStopped,
     trackCustomAppUninstalled,
+    trackCustomAppReviewListLoaded,
+    trackCustomAppReviewSourceChanged,
+    trackCustomAppRevokeNoticeAnswer,
+    trackCustomAppRevokeNoticeShown,
 } from './customAppAnalytics';
 import { createCustomAppHost } from './customApps/hostApi';
 import { createCustomAppPromptUi, answerCustomAppPrompt, getCustomAppPromptsSnapshot, startCustomAppWriteJudge } from './customApps/prompts';
@@ -38,6 +44,7 @@ describe('自定义 App 统计', () => {
     it('导入的每个结局只报固定的结果', () => {
         for (const result of ['invalid', 'review', 'installed', 'updated', 'failed'] as const) trackCustomAppImport(result, 'file');
         trackCustomAppImport('installed', 'maker');
+        trackCustomAppImport('review', 'link');
         expect(trackEvent.mock.calls).toEqual([
             ['应用管理导入 App', { 结果: '没通过校验', 来源: '文件' }],
             ['应用管理导入 App', { 结果: '进入安装页', 来源: '文件' }],
@@ -45,6 +52,7 @@ describe('自定义 App 统计', () => {
             ['应用管理导入 App', { 结果: '更新', 来源: '文件' }],
             ['应用管理导入 App', { 结果: '安装失败', 来源: '文件' }],
             ['应用管理导入 App', { 结果: '新装', 来源: '协同' }],
+            ['应用管理导入 App', { 结果: '进入安装页', 来源: '链接' }],
         ]);
     });
 
@@ -78,6 +86,54 @@ describe('自定义 App 统计', () => {
             ['应用管理下载开发文档', { 结果: '已保存' }],
             ['应用管理下载开发文档', { 结果: '取消' }],
             ['应用管理下载开发文档', { 结果: '失败' }],
+        ]);
+    });
+
+    it('链接安装：入口和结局只报固定的字面量，认不出的不报', () => {
+        const results = ['review', 'invalid-input', 'list-unavailable', 'revoked', 'not-listed', 'download-failed', 'mismatch', 'invalid-package', 'cancelled'] as const;
+        for (const result of results) trackCustomAppLinkInstall('paste', result);
+        trackCustomAppLinkInstall('launch', 'review');
+        trackCustomAppLinkInstall(SECRET as any, 'review');
+        trackCustomAppLinkInstall('paste', SECRET as any);
+        trackCustomAppLinkInstall('paste', 'toString' as any);
+        expect(trackEvent.mock.calls).toEqual([
+            ...['进入安装页', '链接无效', '名单拉不到', '已撤销', '不在名单', '下载失败', '指纹不符', '包不合规', '取消']
+                .map((结果) => ['应用管理链接安装', { 入口: '粘贴', 结果 }]),
+            ['应用管理链接安装', { 入口: '启动参数', 结果: '进入安装页' }],
+        ]);
+    });
+
+    it('分享：方式、结局、来源只报固定的字面量', () => {
+        trackCustomAppShare('link', 'done', 'reviewed');
+        trackCustomAppShare('file', 'cancelled', 'file');
+        trackCustomAppShare('file', 'failed', SECRET);
+        trackCustomAppShare(SECRET as any, 'done', 'file');
+        trackCustomAppShare('file', 'constructor' as any, 'file');
+        expect(trackEvent.mock.calls).toEqual([
+            ['分享自定义 App', { 方式: '复制链接', 结果: '成功', 来源: '过审' }],
+            ['分享自定义 App', { 方式: '导出文件', 结果: '取消', 来源: '文件' }],
+            ['分享自定义 App', { 方式: '导出文件', 结果: '失败', 来源: '其他' }],
+        ]);
+    });
+
+    it('审核：取名单、来源变化、撤销提示和它的答复只报固定的字面量', () => {
+        for (const freshness of ['fresh', 'stored', 'none', SECRET, 'toString']) trackCustomAppReviewListLoaded(freshness as any);
+        trackCustomAppReviewSourceChanged('up');
+        trackCustomAppReviewSourceChanged('down');
+        trackCustomAppRevokeNoticeShown();
+        for (const answer of ['continue', 'exported', 'export-cancelled', 'export-failed', 'disable-failed', SECRET, 'constructor']) trackCustomAppRevokeNoticeAnswer(answer as any);
+        expect(trackEvent.mock.calls).toEqual([
+            ['自定义 App 打开时取审核名单', { 结果: '新拉到的' }],
+            ['自定义 App 打开时取审核名单', { 结果: '本机存的' }],
+            ['自定义 App 打开时取审核名单', { 结果: '没有' }],
+            ['自定义 App 审核状态变化', { 变化: '升为过审' }],
+            ['自定义 App 审核状态变化', { 变化: '降为未审' }],
+            ['弹出自定义 App 撤销审核提示'],
+            ['自定义 App 撤销审核提示答复', { 结果: '继续使用' }],
+            ['自定义 App 撤销审核提示答复', { 结果: '导出并停用' }],
+            ['自定义 App 撤销审核提示答复', { 结果: '导出取消' }],
+            ['自定义 App 撤销审核提示答复', { 结果: '导出失败' }],
+            ['自定义 App 撤销审核提示答复', { 结果: '停用失败' }],
         ]);
     });
 

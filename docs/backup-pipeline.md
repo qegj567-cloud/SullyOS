@@ -255,7 +255,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
     - 多用户格式和旧格式迁入时，这几张表除图标外原样进出，不经通用打包、恢复检查、还原和迁入改编号，写入记录的编号按上一条单独改（`userSpaceBackup.ts` 的 `OPAQUE_STORE_ASSET_FIELDS`）。图标有两个字段：显示用的 `icon`，和用户换过图标时包里原图标的留底 `packageIcon`，两个都按图标处理，媒体包里成对带着。通用打包会拆开改写像 JSON 的字符串，恢复检查会把 `{"__spaceDate": …}` 这类对象当成备份标记，App 存一条这样的数据就能让整份备份恢复失败。
     - 单用户格式登记在 `OSContext.tsx` 的 `allStores`、仅媒体清单（只有 `custom_apps`）、`backupArrayFieldByStore`、`noImageStores`（只登记数据表，包那张表要处理图标），`db.ts` 的 `importFullData`，以及 `legacyIndependentUserImport.ts` 的 `tableFields`。
     - 授权记录（`grants`）、调模型的三个次数上限和召回记忆的每日上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
-    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）不带过来，次数上限和配额夹回范围，来源记成文件导入），被丢掉的 App 的数据行一并不入库；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
+    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）不带过来，次数上限和配额夹回范围，来源先记成未审、存着的包指纹丢掉，等拉到审核名单再按重新算的指纹核对），被丢掉的 App 的数据行一并不入库；媒体包补来的图标和原来的包图标不同时，同样丢掉指纹、记回未审（`mergeRestoredCustomAppIcon`，两条恢复路径共用）；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
     - `db.customApps.test.ts`、`userSpaceBackup.test.ts`、`independentUserImport.test.ts`、`backupExportWiring.test.ts`、`customApps/restoredApps.test.ts` 钉住。
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置分类表**登记每一个要带走的键，或者带走规则（前缀、正则），并标出它属于哪一类：
@@ -280,6 +280,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 自定义 App 的「运行中」标记 `sullyos_notice_custom_app_running_v1`（见 `utils/customApps/running.ts` 和 [`custom-apps.md`](./custom-apps.md)）属于设备状态：它记的是这台设备上次有没有正常退出。`sullyos_notice_` 前缀让各用户空间共用、不随迁入独立用户带走，多用户导出由 `privateLocalExcluded` 排除。`customApps/running.test.ts` 钉住。
   - iOS 自动备份的设置和状态 `sullyos_auto_backup_v1`（见 [`auto-backup.md`](./auto-backup.md)）属于设备状态：各用户空间共用，多用户导出由 `privateLocalExcluded` 排除；它记的是这台设备文件夹里的备份，带到别的设备上对不上。`autoBackupState.test.ts` 钉住。
   - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`customApps/modelUsage.test.ts` 钉住。
+  - 自定义 App 本机存的审核名单 `sullyos_notice_custom_app_review_list_v1` 和撤销提示上确认过的指纹 `sullyos_notice_custom_app_revoke_ack_v1`（见 `utils/customApps/reviewList.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「审核」）属于设备状态：名单下次拉取就有；确认过的撤销恢复到别的设备后再弹一次可以接受。前缀和排除方式同上，`privateLocalExcluded` 里写的是字面量（不为两个键名把带着 iOS 包判断的模块牵进备份模块），`customApps/reviewList.test.ts` 核对两边一致。
   - 主库打开登记 `sullyos_notice_db_known_v1` 和待提示的清空记录 `sullyos_notice_db_loss_v1`（见「主库被清空重建时的提示」）属于设备状态：它们描述的是这台设备上的库存在过没有，带到别的设备会把那边的新库误判成被清空。前缀和排除方式同上，`databaseHealth.test.ts` 钉住。
   - 测试枚举代码里出现过的 localStorage 键名（常量和前缀），断言每一个都能归到某一类。
 

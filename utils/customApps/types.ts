@@ -73,7 +73,7 @@ export interface CustomAppGrants {
   modelNoAsk?: boolean;
   /**
    * 写入不再询问的入口，只有过审的 App 才认。按角色的目标记成「入口 id|角色 id」，不分角色的只记入口 id。
-   * 恢复备份时不带过来。
+   * 恢复备份时不带过来；App 变回未审时整份作废，之后重新过审也不恢复。
    */
   writeNoAsk?: string[];
 }
@@ -113,8 +113,13 @@ export interface CustomAppChatMessage {
 export interface InstalledCustomApp extends CustomAppPackage {
   /** 等于 manifest.id。 */
   id: string;
-  /** file：文件导入，算未审；reviewed：分享码或公开库下载，算过审。 */
+  /**
+   * 上一次拿包的指纹对审核名单的结果：reviewed 是指纹在过审名单里，file 是不在（没审过、被撤销，或还没对过）。
+   * 安装、打开和拉到新名单时更新，见 docs/custom-apps.md「审核」。
+   */
   source: 'file' | 'reviewed';
+  /** 包的指纹（review.ts 的 customAppFingerprint），算一次存着免得每次重算。恢复备份时不采信，丢掉重算。 */
+  fingerprint?: string;
   installedAt: number;
   updatedAt: number;
   disabled: boolean;

@@ -402,6 +402,18 @@ describe('identifyNetworkRequestSource（多来源精确识别）', () => {
         })).toMatchObject({ source: '应用管理 · 自定义 App 举报', via: 'direct' });
 
         expect(identifyNetworkRequestSource({
+            url: 'https://app-review.yukine.cc/list',
+            method: 'GET',
+            endpoints: baseEndpoints,
+        })).toMatchObject({ source: '应用管理 · 自定义 App 审核名单', via: 'direct' });
+
+        expect(identifyNetworkRequestSource({
+            url: `https://app-review.yukine.cc/packages/${'a'.repeat(64)}.zip`,
+            method: 'GET',
+            endpoints: baseEndpoints,
+        })).toMatchObject({ source: '应用管理 · 用链接安装过审 App', via: 'direct', operation: 'GET /packages/…' });
+
+        expect(identifyNetworkRequestSource({
             url: 'https://friedsully.com/room3d/catalog.json',
             method: 'GET',
             pageOrigin: 'https://friedsully.com',
