@@ -57,7 +57,7 @@ it('shares the refined face across bodies without moving their mounts or overwri
   expect(Math.min(...ys)).toBeCloseTo(44.19,1);
   expect(Math.max(...ys)).toBe(315);
   expect(after.catalog.back1_04).toEqual(before.catalog.back1_04);
-  for(const version of [2,3,4,5])for(const category of ['fronthair','earhair','back1','back2']){
+  for(const version of [2,3,4,5,6,7])for(const category of ['fronthair','earhair','back1','back2']){
     const base={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
     hairMount({artVersion:version},category,base);
     if(version>=4 && !category.startsWith('back')){
@@ -65,6 +65,62 @@ it('shares the refined face across bodies without moving their mounts or overwri
       expect(base.scale).toHaveBeenCalledWith(.98,1);
     }else expect(base.scale).not.toHaveBeenCalled();
   }
+});
+
+it('v6 仅换两款头顶和中分 08 左右主片，保留原来的细发、呆毛与旧稿',async()=>{
+  const {base}=await library();
+  const figures=json('figureShapes');
+  const {artworkForNewDesigns}=await load('studioArtworkV2');
+  const {sampleRings}=await load('curves');
+  const get=(v:number)=>artworkForNewDesigns(base,figures,v).catalog;
+  const before=get(5),after=get(6);
+  const changes:string[]=[];
+  for(const id of Object.keys(before))for(const [i,part] of before[id].entries()){
+    const newer=after[id][i];
+    if(part.path===newer.path)continue;
+    changes.push(id+'/'+part.key);
+    const points=sampleRings(newer.path).flat();
+    expect(points.flat().every(Number.isFinite)).toBe(true);
+    if(id==='fronthair_centerpart2'){
+      const [x,t,r,b]=part.bounds;
+      expect(newer.bounds.slice(0,3)).toEqual([x,t,r]);
+      expect((b-newer.bounds[3])*4*159.9/241).toBeCloseTo(22,0);
+    }else{
+      const minY=Math.min(...points.map((p:number[])=>p[1]));
+      expect(minY).toBeCloseTo(id==='back1_01'?39.93:40.7,0);
+    }
+  }
+  expect(changes.sort()).toEqual(['back1_01/whole','back1_03/crown','fronthair_centerpart2/left','fronthair_centerpart2/right']);
+  expect(get(5)).toEqual(before);
+});
+
+it('头顶、六款碎发和披下来的中长发缩到 96%，保留呆毛、发束、短发与旧稿',async()=>{
+  const {base}=await library();
+  const {sullyHair}=await load('sullyParts');
+  Object.assign(base,sullyHair);
+  const {artworkForNewDesigns}=await load('studioArtworkV2');
+  const {sampleRings}=await load('curves');
+  const get=(v:number)=>artworkForNewDesigns(base,json('figureShapes'),v).catalog;
+  const old=get(6),current=get(7),changed:string[]=[];
+  for(const id of Object.keys(old))for(const [i,shape] of old[id].entries()){
+    const next=current[id][i];
+    if(next.path===shape.path)continue;
+    changed.push(id+'/'+shape.key);
+    const [l,t,r,b]=id==='back1_01'?[71.575,39.929,403.682,323.869]:shape.bounds;
+    const [x,y,right,bottom]=next.bounds;
+    expect((right-x)/(r-l)).toBeCloseTo(.96,5);
+    expect((bottom-y)/(b-t)).toBeCloseTo(.96,5);
+    const rings=sampleRings(next.path);
+    expect(rings.flat(2).every(Number.isFinite)).toBe(true);
+    if(id==='back1_01')expect(rings).toHaveLength(3);
+    if(shape.hairTone)expect(next.hairTone.path).not.toBe(shape.hairTone.path);
+    if(shape.sullyTones)expect(next.sullyTones[0].path).not.toBe(shape.sullyTones[0].path);
+  }
+  expect(changed.sort()).toEqual([
+    'back1_01/whole','back1_02/crown','back1_03/crown','back1_04/crown','back1_sully/whole',
+    ...wisps.map(id=>id+'/whole'),'back2_04/whole','back2_retouch2/whole','back2_retouch3/whole','back2_retouch4/whole',
+  ].sort());
+  expect(get(6)).toEqual(old);
 });
 
 it('adds complete drawn locks, splits the revised curl, and leaves all shared legacy shapes intact',async()=>{
@@ -102,7 +158,7 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
   const {loadPetAssets}=await load('vectorAssets');
   const {wornInSection}=await load('hairSections');
   vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(root,'pieces',url.pathname.split('/').pop()!),'utf8')));
-  for(const version of [undefined,2,3,4,5]){
+  for(const version of [undefined,2,3,4,5,6,7]){
     const project=newProject();
     if(!version || version<3){delete project.earStyle;delete project.rearHairLight;}
     if(version)project.artVersion=version;else delete project.artVersion;
@@ -155,7 +211,7 @@ async function rearScene(){
   }
   vi.stubGlobal('DOMMatrix',Matrix);
   const project=newProject();
-  expect(project.artVersion).toBe(5);
+  expect(project.artVersion).toBe(7);
   project.figure=undefined;
   project.selected.eyes=project.selected.fronthair=project.selected.earhair=null;
   project.nose.style=project.mouthStyle='none';

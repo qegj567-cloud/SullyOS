@@ -11,7 +11,7 @@ const pageSize=6;
 let media,pool,view='rate',filter='bad',page=0,batch=[],shown=[],busy=false;
 let focusIndex=0,hidden=new Set(),full=false,timer;
 const pad=n=>String(n).padStart(2,'0');
-const nameOf=(section,id)=>pool[section].find(item=>item.id===id)?.name || id || '无';
+const nameOf=(section,id)=>media.styleName(section,id) || id || '无';
 const scoreFor=look=>scores.get(lookKey(look));
 const rows=()=>[...scores.values()];
 const matches=look=>Object.entries(locks).every(([k,v])=>look[k]===v);
@@ -188,7 +188,13 @@ function ranking(title,list){
 }
 function syncLocks(){
   for(const select of $('locks').querySelectorAll('select')){
-    select.value=locks[select.id]??'*';
+    const selected=locks[select.id]??'*';
+    select.querySelector('option[data-retired]')?.remove();
+    if(selected!=='*' && !pool[select.id].some(item=>item.id===selected)){
+      const previous=new Option(nameOf(select.id,selected)+'（旧记录）',selected);
+      previous.dataset.retired='';previous.disabled=true;select.add(previous);
+    }
+    select.value=selected;
     select.classList.toggle('locked',select.value!=='*');
   }
   $('clear').disabled=!Object.keys(locks).length;
@@ -199,7 +205,13 @@ function changeLocks(){
 function clearLocks(){for(const key of sections)delete locks[key];}
 function switchView(dest){
   view=dest;filter='bad';page=0;
-  if(view==='rate' && batch.some(l=>!matches(l)))deal();
+  if(view==='rate'){
+    for(const [section,id] of Object.entries(locks)){
+      if(!pool[section].some(item=>item.id===id))delete locks[section];
+    }
+    syncLocks();
+  }
+  if(view==='rate' && (!batch.length || batch.some(l=>!matches(l))))deal();
   paint();window.scrollTo(0,0);
 }
 function controls(){

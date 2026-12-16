@@ -68,12 +68,15 @@ export function rearSectionOf(id,kind,owner){
 export function shelfName(id,kind,name){
   return fringeNames[id] || styles[rearSectionOf(id,kind)]?.[id] || name;
 }
-export function hairShelfStyles(section,items,catalog){
+export function hairShelfStyles(section,items,catalog,{includeRetired=false}={}){
   const rear=rearSections[section];
   const cards=[];
   for(const item of items){
     const {id,categoryKey}=item;
     if(categoryKey!==(rear?.category || section))continue;
+    // Only retire the side wisps. The same source supplies 齐切中发 on
+    // the tails shelf, and saved looks can still reference both pieces.
+    if(!includeRetired && section==='wisps' && id==='back2_retouch2')continue;
     const parts=catalog[id].filter(s=>{
       if(s.optional && !s.sectionOnly)return false;
       if(!rear)return true;

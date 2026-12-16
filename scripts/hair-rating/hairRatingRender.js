@@ -22,7 +22,8 @@ export async function createRatingRenderer(){
   const items=[...entries.values()].filter(item=>Object.hasOwn(catalog,item.id));
   const sections=['fronthair','earhair',...Object.keys(rearSections)];
   const shelves=new Map(sections.map(section=>{
-    const cards=hairShelfStyles(section,items,catalog);
+    // Existing ratings can show an older style, but buildPool never rolls it.
+    const cards=hairShelfStyles(section,items,catalog,{includeRetired:true});
     return [section,new Map(cards.map(card=>[card.id,card]))];
   }));
 
@@ -54,5 +55,6 @@ export async function createRatingRenderer(){
     root.append(createPetScene({project,catalog,figureData}).scene());
     return serializer.serializeToString(root);
   }
-  return {items,catalog,projectFor,render};
+  const styleName=(section,id)=>shelves.get(section)?.get(id)?.name;
+  return {items,catalog,projectFor,render,styleName};
 }

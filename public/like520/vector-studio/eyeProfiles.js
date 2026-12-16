@@ -112,6 +112,7 @@ const profiles={
 // projects can share the same loaded assets on a desktop-pet stage.
 const prepared=new WeakMap();
 const enlargedLashes=new WeakMap();
+const thickerLashes=new WeakMap();
 const extraShapes=new Map();
 // Work on the left master before mirroring. Ease into the 20% reduction
 // over the first 12 units past the pupil, without moving the outer wing.
@@ -138,12 +139,15 @@ export function eyeProfile(id,shape,project){
   if(!(project?.artVersion>=5) || id!=='eyes_06' || kind!=='upper')return base;
   // Grow only the ink around its own centre. Keep its new bounds available
   // to the opening, the automatic white, highlights and selection handles.
-  if(!enlargedLashes.has(shape)){
+  const thicker=project.artVersion>=6;
+  const cache=thicker?thickerLashes:enlargedLashes;
+  if(!cache.has(shape)){
     const [l,t,r,b]=base.bounds,cx=(l+r)/2,cy=(t+b)/2;
-    const path=warpPath(base.path,([x,y])=>[cx+(x-cx)*1.03,cy+(y-cy)*1.03]);
-    enlargedLashes.set(shape,profileWithBounds(shape,path));
+    const sx=1.03*(thicker?1.04:1),sy=1.03*(thicker?1.12:1);
+    const path=warpPath(base.path,([x,y])=>[cx+(x-cx)*sx,cy+(y-cy)*sy]);
+    cache.set(shape,profileWithBounds(shape,path));
   }
-  return enlargedLashes.get(shape);
+  return cache.get(shape);
 }
 function prepareProfile(shape,source){
   const side=shape.key.split('-')[0];

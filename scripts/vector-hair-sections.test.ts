@@ -13,6 +13,8 @@ async function catalogFixture() {
   for (const [id,entry] of Object.entries<{shapes:unknown[]}>(read('wardrobeHair'))) catalog[id]=entry.shapes;
   const items=Object.keys(catalog).map(id=>({id,categoryKey:id.split('_')[0],name:id}));
   library.appendCrownParts(catalog);
+  const {loadHair1216}=await load('studioHair1216');
+  await loadHair1216(catalog,items);
   const styles = (section:string) => library.hairShelfStyles(section,items,catalog);
   const choose = (state:any,section:string,id?:string) => {
     const card=id?styles(section).find((s:{id:string})=>s.id===id):null;
@@ -23,7 +25,7 @@ async function catalogFixture() {
 }
 
 describe('造型室 · 后发分区',()=>{
-  it('所有内置后发都能选择，头顶分出独立呆毛，旧轮廓和组合缩放的锚点保持不变',async()=>{
+  it('发尾保留高马尾和齐切中发，碎发不再提供两鬓，旧轮廓和组合缩放锚点不变',async()=>{
     const {library,catalog,styles}=await catalogFixture();
     const {sampleRings}=await load('curves');
     const {hairShape,hairGroup}=await load('geometry');
@@ -44,6 +46,9 @@ describe('造型室 · 后发分区',()=>{
       }
     }
     library.appendCrownParts(catalog);
+    expect(all.has('back2_retouch2:right')).toBe(false);
+    expect(all.has('back2_retouch2:whole')).toBe(true);
+    expect(all.has('back2_07:whole')).toBe(true);
     for(const id of ['back1_02','back1_03','back1_04']){
       expect(catalog[id]).toHaveLength(3);
       expect(catalog[id][0]).toEqual(base[id][0]);
@@ -62,7 +67,8 @@ describe('造型室 · 后发分区',()=>{
     const tuft=choose(state,'tuft','back1_04');
     state.edits[state.selected.back1][tuft].x=12;
     choose(state,'tails','back2_retouch6');
-    choose(state,'wisps','back2_retouch2');
+    // Simulate an old project with the retired side lock borrowed into a tail.
+    state.edits.back2_retouch6['extra-1']={source:'back2_retouch2',shapeKey:'right',visible:true,x:3};
     for(let i=0;i<4;i++){
       choose(state,'crown','back1_01');
       choose(state,'crown','back1_03');
@@ -92,7 +98,8 @@ describe('造型室 · 后发分区',()=>{
     const names=['双丸子','侧丸子','双侧翘','侧翘','短发束','小发髻','三角耳'];
     const labels=(section:string)=>styles(section).map((c:{name:string})=>c.name);
     expect(labels('tails')).toEqual(expect.arrayContaining(names));
-    expect(labels('wisps')).toEqual(['两鬓']);
+    expect(labels('wisps')).toHaveLength(6);
+    expect(labels('wisps')).not.toContain('两鬓');
     const old=newProject();
     old.selected.back2='back2_01';
     old.edits.back2_01={whole:{x:9},'extra-1':{source:'back2_011',shapeKey:'left',color:'#794235',visible:true},
@@ -102,14 +109,14 @@ describe('造型室 · 后发分区',()=>{
     expect(worn('tails')).toEqual(['back2_01','back2_011','back2_011']);
     expect(worn('wisps')).toEqual([]);
     expect(state).toEqual(old);
-    choose(state,'wisps','back2_retouch2');
+    choose(state,'wisps','back2_wisp29');
     expect(state.edits.back2_01).toMatchObject(old.edits.back2_01);
     choose(state,'tails','back2_05');
     expect(worn('tails')).toEqual(['back2_05','back2_05']);
-    expect(worn('wisps')).toEqual(['back2_retouch2']);
+    expect(worn('wisps')).toEqual(['back2_wisp29']);
     choose(state,'tails');
     expect(worn('tails')).toEqual([]);
-    expect(worn('wisps')).toEqual(['back2_retouch2']);
+    expect(worn('wisps')).toEqual(['back2_wisp29']);
   });
 
   it('旧款只在主动换装时拆分，保留另一半和用户图、跨层片',async()=>{

@@ -222,7 +222,7 @@ export function positionedShine(iris,side,catalog,transform,project,upper){
     rim=edgeAt(rings,x,true);
   }
   const top=Math.max(t+1,Math.min(b-5,(rim ?? t+(b-t)*.18)+1));
-  return eyeShine(iris,side,catalog,transform,[x,top]);
+  return eyeShine(iris,side,catalog,transform,[x,top],project.artVersion);
 }
 
 // Old works can inherit different source artwork on the two sides.

@@ -33,7 +33,7 @@ it('uses all six studio shelves including the hand-drawn wardrobe and PSD styles
   const pool:Pool=buildPool(items,catalog);
   expect(Object.keys(pool)).toEqual(sections);
   expect(sections.map((s:string)=>labels[s])).toEqual(['前发','耳发','头顶','呆毛','碎发','发尾']);
-  expect(Object.values(pool).map(list=>list.length)).toEqual([8,6,4,9,7,22]);
+  expect(Object.values(pool).map(list=>list.length)).toEqual([8,6,4,9,6,22]);
   for(const [section,list] of Object.entries(pool)){
     expect(list.filter(item=>!item.id)).toEqual(['earhair','tuft'].includes(section)?[{id:'',name:'无'}]:[]);
     expect(new Set(list.map(item=>item.id)).size).toEqual(list.length);
@@ -41,7 +41,12 @@ it('uses all six studio shelves including the hand-drawn wardrobe and PSD styles
   expect(pool.fronthair).toContainEqual({id:'fronthair_centerpart2',name:'中分2'});
   expect(pool.fronthair.some(item=>item.id==='fronthair_upload')).toBe(false);
   expect(pool.tuft).toContainEqual({id:'back1_tuft35',name:'双芽'});
-  expect(pool.wisps).toContainEqual({id:'back2_retouch2',name:'两鬓'});
+  expect(pool.wisps.some(item=>item.id==='back2_retouch2')).toBe(false);
+  const {hairShelfStyles}=await load('hairSections');
+  const archived=hairShelfStyles('wisps',items,catalog,{includeRetired:true});
+  expect(archived.find((s:Item)=>s.id==='back2_retouch2')).toMatchObject({name:'两鬓',shapes:[{key:'right'}]});
+  expect(pool.tails).toContainEqual({id:'back2_07',name:'高马尾'});
+  expect(pool.fronthair).toContainEqual({id:'fronthair_07',name:'长斜分'});
   expect(pool.tails).toContainEqual({id:'back2_retouch2',name:'齐切中发'});
   expect(pool.tails).toContainEqual({id:'back2_tail26',name:'尖碎短尾'});
 });

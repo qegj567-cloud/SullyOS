@@ -22,9 +22,12 @@ const glints={
   '06':[24,'M-16 5 Q-16 -1  -10 .2 Q0 2.2 10 1 Q19 -.1 15 8 Q12 14 6.5 15.5 C6.3 26.5 -5.6 27.5 -6.5 15.5 Q-16 13 -16 5Z'],
   sully:[25,'M0 1 C-11 -3 -13 10 -3 11 Q-1 16 3 12 Q15 2 0 1Z M0 14 L1.8 18 7 19.5 1.8 21 0 25 -1.8 21 -7 19.5 -1.8 18Z'],
 };
-export function shineSymbol(kind,curve=0,fill='white'){
+// Keep the crossbar near the lash. Extending only the ends keeps the
+// strokes slim and leaves a longer lower arm, even on a short iris.
+const longCross='M-0.18,-1 L0.18,-1 0.18,-0.38 1,-0.38 1,-0.12 0.18,-0.12 0.18,1 -0.18,1 -0.18,-0.12 -1,-0.12 -1,-0.38 -0.18,-0.38 Z';
+const longInkCross=[30,'M0 0 Q3 0 3 3 V8 H9 Q12 8 12 11 Q12 14 9 14 H3 V27 Q3 30 0 30 Q-3 30 -3 27 V14 H-9 Q-12 14 -12 11 Q-12 8 -9 8 H-3 V3 Q-3 0 0 0Z'];
+export function shineSymbol(kind,curve=0,fill='white',path=shinePaths[kind]){
   if(kind==='dot' && !curve)return svg('circle',{r:1,fill});
-  const path=shinePaths[kind];
   return svg('path',{d:curve?roundedPath(path,[-1,-1,1,1],curve):path,fill});
 }
 export function irisPaint(bounds,color='#9c9c9c'){
@@ -53,15 +56,16 @@ export function drawnShineSwatch(style,side,[l,t,r,b],fill='white'){
 }
 // Anchor the art before applying user adjustments. The transform origin is
 // the glint itself so changing its size never swings it back outside the eye.
-function positionedGlint(edit,side,[cx,top],width,bottom){
+function positionedGlint(edit,side,[cx,top],width,bottom,version){
   const style=edit.shine,fill=edit.shineColor || '#fff',dir=side==='left'?1:-1;
   let mark,height;
   if(Object.hasOwn(shineNames,style)){
-    height=style==='dot'?10.7:15;
-    mark=shineSymbol(style,edit.shineCurve,fill);
-    mark.setAttribute('transform','scale('+height/2+')');
+    const stretch=version>=6 && style==='cross';
+    height=stretch?27:style==='dot'?10.7:15;
+    mark=shineSymbol(style,edit.shineCurve,fill,stretch?longCross:shinePaths[style]);
+    mark.setAttribute('transform',stretch?'scale(9.5 13.5)':'scale('+height/2+')');
   }else{
-    const [h,d]=glints[style];
+    const [h,d]=version>=6 && style==='ink-cross'?longInkCross:glints[style];
     height=h;
     mark=svg('path',{d,fill,transform:'translate(0 '+(-h/2)+')'});
   }
@@ -74,13 +78,13 @@ function positionedGlint(edit,side,[cx,top],width,bottom){
   group.append(mark);
   return group;
 }
-export function eyeShine(layer,side,catalog,transform,anchor){
+export function eyeShine(layer,side,catalog,transform,anchor,version){
   const {edit,shape}=layer,style=edit.shine;
   if((!style || style==='none') && !edit.highlight)return null;
   const [l,t,r,b]=shape.bounds,w=r-l,h=b-t,cx=(l+r)/2,cy=(t+b)/2;
   const group=svg('g',{transform,'data-eye-shine':side,'pointer-events':'none'});
   if(anchor && !edit.highlight && (Object.hasOwn(shineNames,style) || Object.hasOwn(glints,style))){
-    group.append(positionedGlint(edit,side,anchor,w,b));
+    group.append(positionedGlint(edit,side,anchor,w,b,version));
     return group;
   }
   const x=(edit.shineX || 0)+(side==='left'?1:-1)*(edit.shineIn || 0);
