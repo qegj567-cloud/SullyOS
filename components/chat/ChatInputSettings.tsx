@@ -14,7 +14,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
     const [openHelp, setOpenHelp] = useState<keyof ChatInputPreferences | null>(null);
     return (
         <div className="space-y-1">
-            <p className="mb-2 text-[10px] text-slate-400">以下输入习惯对当前设备的私聊和群聊生效</p>
+            <p className="mb-2 text-[10px] text-slate-400">{scope === 'group' ? '这些输入习惯与私聊共用' : '发送方式和表情联想与群聊共用，语音键和链接设置用于私聊'}</p>
             {([
                 {
                     key: 'sendButtonGenerates',
@@ -37,6 +37,10 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                     help: '输入框里只有“抱”时，会联想名称里有“抱”的表情包，点击候选即可发送，并清空输入框。输入框里还有其他文字时不联想。私聊匹配当前角色可见的所有分类，群聊匹配群聊表情库的所有分类。两者共用开关，默认关闭。',
                 },
                 {
+                    key: 'voiceInMenuOnly', label: '语音键只放在＋里',
+                    help: '开启后，输入框会腾出麦克风的位置。要发语音，点「＋」翻到最后一页。关闭后也可以直接点输入框里的麦克风。',
+                },
+                {
                     key: 'linkCards', label: '分享链接自动转卡片（私聊）',
                     help: '自动解析抖音、网易云等网页分享链接。关闭后原文和链接直接发给角色，可交给你配置的 MCP 处理；小红书由下面的独立开关控制。卡片也会保留原链接和附带文字。',
                 },
@@ -44,7 +48,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                     key: 'xhsCards', label: '小红书链接自动转卡片（私聊）',
                     help: packageHas('xiaohongshu') ? '独立识别小红书官网和 xhslink.com / xhslink.cn 分享链接。关闭后直接发送原文；不影响角色主动浏览小红书的配置。' : '独立识别小红书官网和 xhslink.com / xhslink.cn 分享链接。关闭后直接发送原文。',
                 },
-            ] as const).filter(item => scope === 'private' || !['linkCards', 'xhsCards'].includes(item.key)).map(({ key, label, help }) => (
+            ] as const).filter(item => scope === 'private' || !['voiceInMenuOnly', 'linkCards', 'xhsCards'].includes(item.key)).map(({ key, label, help }) => (
                 <div key={key}>
                     <div className="flex items-center gap-1">
                         <div className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-xs font-bold text-slate-600">

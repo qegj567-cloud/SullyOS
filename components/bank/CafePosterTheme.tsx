@@ -2,8 +2,7 @@ import { pixelCat } from '../../utils/bank/bankMigration';
 import React from 'react';
 import type { BankPosterThemeId, BankMochiPetConfig, ShopStaff } from '../../types';
 import BankMochiPetSvg, { MOCHI_PRESET_TEMPLATES } from './BankMochiPetSvg';
-import TokenImg from '../os/TokenImg';
-import { isBlobRef } from '../../utils/blobRef';
+import { isBlobRef, useBlobRefUrl } from '../../utils/blobRef';
 import './cafePoster.css';
 
 export const DEFAULT_POSTER_THEME: BankPosterThemeId = 'cloud';
@@ -72,20 +71,20 @@ export function staffOwnerLabel(staff: ShopStaff, characters: readonly { id: str
     return staff.belongsToPlayer ? '我的团子' : '店铺团子';
 }
 
+function StaffPhoto({ avatar, config }: { avatar: string; config: BankMochiPetConfig }) {
+    const src = useBlobRefUrl(avatar);
+    const [failed, setFailed] = React.useState(false);
+    if (!src || failed) return <BankMochiPetSvg config={config} className="cafe-portrait" />;
+    return <img src={src} alt="" className="cafe-portrait" onError={() => setFailed(true)} />;
+}
+
 export function StaffPortrait({ staff, fallback }: { staff?: ShopStaff; fallback?: BankMochiPetConfig }) {
-    if (
-        staff &&
-        !staff.inHouseCat && !staff.recruitRarity && !staff.showMochi &&
-        (/^(https?:|data:|blob:)/i.test(staff.avatar) || isBlobRef(staff.avatar))
-    ) {
-        return <TokenImg value={staff.avatar} className="cafe-portrait" />;
+    const config = staff?.inHouseCat ? pixelCat : staff?.mochiConfig || fallback || MOCHI_PRESET_TEMPLATES[0].config;
+    if (staff && !staff.inHouseCat && !staff.recruitRarity && !staff.showMochi &&
+        (/^(https?:|data:|blob:)/i.test(staff.avatar) || isBlobRef(staff.avatar))) {
+        return <StaffPhoto key={staff.avatar} avatar={staff.avatar} config={config} />;
     }
-    return (
-        <BankMochiPetSvg
-            config={staff?.inHouseCat ? pixelCat : staff?.mochiConfig || fallback || MOCHI_PRESET_TEMPLATES[0].config}
-            className="cafe-portrait"
-        />
-    );
+    return <BankMochiPetSvg config={config} className="cafe-portrait" />;
 }
 
 export function RefinedRosetteSeal({ label = '特批' }: { label?: string }) {

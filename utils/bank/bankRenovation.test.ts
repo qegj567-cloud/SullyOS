@@ -124,7 +124,12 @@ it('12只限定应聘池涵盖三种稀有度并保留旧存档ID，原装经理
     expect([0, .69, .7, .94, .95].map(n => drawCandidate(n).rarity)).toEqual(['SR', 'SR', 'SSR', 'SSR', 'UR']);
     const legacy = migrateBankStateToV3(null, [], today);
     legacy.shop.staff[0] = { ...legacy.shop.staff[0], name: '系统', inHouseCat: undefined, mochiConfig: undefined, ownerCharId: 'unrelated' };
+    legacy.shop.staff[0].avatar = 'https://sharkpan.xyz/f/gXayCw/XT.png';
+    legacy.firedStaff = [{ ...legacy.shop.staff[0] }];
+    const custom = { ...legacy.shop.staff[0], avatar: 'https://example.com/bgm/SULLY/XT.png' };
+    expect(migrateBankStateToV3({ ...legacy, shop: { ...legacy.shop, staff: [custom] } }, chars, today).shop.staff[0]).toEqual(custom);
     const migrated = migrateBankStateToV3(legacy, [...chars, { name: '莎莉', id: 'sully' }], today);
+    expect(migrated.firedStaff?.[0].inHouseCat).toBe(true);
     expect(migrated.shop.staff[0]).toMatchObject({ name: '橡素', ownerCharId: 'sully', mochiConfig: { face: 'violet_cat' } });
 });
 

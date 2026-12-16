@@ -22,7 +22,9 @@ export function patchEmojiOriginal(current: any, incoming: any) {
     if (current.contentHash && incoming.contentHash && current.contentHash !== incoming.contentHash) return undefined;
     if (current.url && current.url !== incoming.url && current.url !== incoming.backupSourceUrl
         && !(current.contentHash && current.contentHash === incoming.contentHash)) return undefined;
-    return { ...current, url: stickerLink(incoming) || incoming.url };
+    const source = !current.chibiSource?.projectRef && incoming.chibiSource?.projectRef &&
+        current.contentHash && current.contentHash === incoming.contentHash ? { chibiSource: incoming.chibiSource } : {};
+    return { ...current, ...source, url: stickerLink(incoming) || incoming.url };
 }
 
 /** A media-only archive may come from a different history with reused message IDs. */

@@ -1,15 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30535,
-  "versionName": "3.5.35",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.35/SullyOS-Android-v3.5.35.apk",
-  "sha256": "051bb7987ee5873c46f93c9daa622177fcbf127184c2e9c53d2dfcfcc86da707",
-  "sizeBytes": 116203433,
-  "publishedAt": "2026-12-06T13:38:18Z",
+  "versionCode": 30541,
+  "versionName": "3.5.41",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.41/SullyOS-Android-v3.5.41.apk",
+  "sha256": "869072af6832576310951e1104c80ccf9225e9d260df4c51243e9ae0c45e6987",
+  "sizeBytes": 118438704,
+  "publishedAt": "2026-12-16T05:47:07Z",
   "releaseNotes": [
-    "两个通道都修复了手机上 API 预设分组难以点选、旧版 WebView 导出备份失败，以及哔哔帖下接话时看不到用户原帖配图的问题。",
-    "金丝雀的存钱罐新增团子咖啡厅，可以搭配蛋糕和饮品、上架并招待客人。店铺数据随备份恢复。",
-    "金丝雀支持制作和安装自定义 App，可在应用管理中下载开发文档；设置新增使用情况统计。",
-    "金丝雀新增可选的决策模型，用于自习室同义答案判断、智能语境和记忆关联，各用途可单独开关。"
+    "安卓优化桌面翻页、应用切换和键盘收起后的滚动。聊天输入和流式回复时减少历史气泡重复渲染，表情面板复用缩略图。",
+    "收藏支持一起搜索聊天和语音，也能按角色筛选。降低更新公告和桌面启动开销。",
+    "优化桌宠拖动跟手性，修复造型室发片渐变、部件拖动、连续叠穿和软键盘弹出后自选色输入失焦。"
   ]
 }

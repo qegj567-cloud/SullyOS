@@ -2,6 +2,7 @@ import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { isSharedSpaceKey } from './userSpaces';
 import { isCanaryDeviceStorageKey } from './releaseChannel';
+import { NAV_APPEARANCE_KEY } from './floatingSettings';
 import { RECALL_RECEIPT_PREFIX } from './memoryPalace/recallReceipts';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
@@ -9,6 +10,7 @@ export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLoc
 
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
 export const canMigrateLocalKey = (key: string) => !isSharedSpaceKey(key) && !isCanaryDeviceStorageKey(key)
+    && key !== NAV_APPEARANCE_KEY
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
@@ -66,6 +68,11 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
         if ((value.format === 'live2d' || value.format === 'vrm') && value.assetId && !value.builtIn) assetId(value.assetId);
         const result: Record<string, any> = Object.create(null);
         for (const [field, item] of Object.entries(value)) {
+            // Cubism IDs and hand-drawn region IDs refer only to this model, even when they contain a character ID.
+            if (value.format === 'live2d' && ['touchGroups', 'touchBindings', 'touchRegions', 'actions', 'activeWardrobeActionId', 'lipSyncParameterIds'].includes(field)) {
+                result[field] = structuredClone(item);
+                continue;
+            }
             // Image messages and structured cards carry references in content; ordinary prose does not.
             const dataContent = field === 'content' && value.type && !['text', 'system', 'voice'].includes(value.type);
             const creatorSelection = ['selected', 'itemColor', 'flipped', 'activeItemFocus'].includes(key);

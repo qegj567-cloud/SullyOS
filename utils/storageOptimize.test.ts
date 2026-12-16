@@ -176,6 +176,21 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(c.roomConfig.floorImage).not.toBe(wallpaperToken);
     });
 
+    it('旧版多日内嵌头图转为同一个引用，保留每天的记录和主动清空的封面', async () => {
+        const days = ['2026-12-01', '2026-12-02', '2026-12-03'].map((date, i) => ({
+            id: 'role_' + date, charId: 'role', date, generatedAt: i + 1,
+            coverImage: i === 2 ? '' : TINY_PNG, slots: [{ startTime: '08:00', activity: date }],
+        }));
+        await seedStore('daily_schedule', days);
+        expect((await optimizeResourceStorage()).converted).toBe(2);
+        const [a, b, c] = await Promise.all(days.map(row => DB.getDailySchedule(row.charId, row.date)));
+        expect(isBlobRef(a?.coverImage)).toBe(true);
+        expect(a).toEqual({ ...days[0], coverImage: a!.coverImage });
+        expect(b).toEqual({ ...days[1], coverImage: a!.coverImage });
+        expect(c).toEqual(days[2]);
+        expect((await optimizeResourceStorage()).converted).toBe(0);
+    });
+
     it('songs 封面与捏人器部件（canonical 链路）都转成可解析令牌', async () => {
         await DB.saveSong({ id: 's1', title: '测试曲', coverImage: TINY_JPEG } as any);
         await DB.saveCustomCreatorPart({ id: 'p1', src: TINY_PNG, shadowSrc: TINY_JPEG } as any);
@@ -1536,8 +1551,7 @@ describe('分页读表：跨页不漏行，进度条对得上', () => {
         expect(r.uniqueBlobs).toBe(1); // 全是同一张图，去重后只建一份 Blob
     });
 
-    it('进度回调：total 就是十二面的真实行数，done 一路递增且正好停在 total', async () => {
-        // 十二个面各摆几行、行数互不相同——少数了哪一面都对不上
+    it('进度回调：total 等于所有目标表的实际行数，done 一路递增且正好停在 total', async () => {
         await DB.saveAsset('wallpaper', TINY_PNG);
         await DB.saveAsset('lock_wallpaper', TINY_JPEG);
         await seedStore('characters', [
@@ -1546,6 +1560,7 @@ describe('分页读表：跨页不漏行，进度条对得上', () => {
             { id: 'c3', name: '角色三' },
         ]);
         await seedStore('songs', [{ id: 's1', title: '测试曲', coverImage: TINY_JPEG }]);
+        await seedStore('daily_schedule', [{ id: 'c1_2026-12-01', charId: 'c1', date: '2026-12-01', coverImage: TINY_PNG }]);
         await seedStore('cc_custom_parts', [
             { id: 'p1', src: TINY_PNG, createdAt: 1 },
             { id: 'p2', src: TINY_JPEG, createdAt: 2 },
@@ -1606,10 +1621,10 @@ describe('分页读表：跨页不漏行，进度条对得上', () => {
             { id: 'ls8', actionLog: [] },
             { id: 'ls9', actionLog: [] },
         ]);
-        const expectedRows = 2 + 3 + 1 + 2 + 4 + 5 + 6 + 2 + 1 + 7 + 8 + 9;
+        const expectedRows = 2 + 3 + 1 + 1 + 2 + 4 + 5 + 6 + 2 + 1 + 7 + 8 + 9;
 
-        // 只收十二面自己报的那几档：扫库 / 合并 / 向量三段各有各的进度口径，混进来会算错
-        const faceLabels = new Set(['系统外观', '角色头像与小屋', '歌曲封面', '捏人器部件', '相册', '气泡主题', '聊天图片', '表情包', '我的头像', '社交帖子', '群头像', '生活模拟']);
+        // 扫库、合并和向量各有各的进度口径，只收图片转换的进度。
+        const faceLabels = new Set(['系统外观', '角色头像与小屋', '歌曲封面', '日程封面', '捏人器部件', '相册', '气泡主题', '聊天图片', '表情包', '我的头像', '社交帖子', '群头像', '生活模拟']);
         const events: Array<{ done: number; total: number }> = [];
         await optimizeResourceStorage(p => {
             if (faceLabels.has(p.label)) events.push({ done: p.done, total: p.total });
@@ -1840,7 +1855,8 @@ describe('全库对账：收录字段各摆一份，优化后一条 base64 都�
         return hits;
     }
 
-    it('十二个面的收录字段全摆上，优化后全库扫不出一条 data:image', async () => {
+    it('覆盖各表收录的图片字段，优化后全库扫不出一条 data:image', async () => {
+        await seedStore('daily_schedule', [{ id: 'c1_2026-12-01', charId: 'c1', date: '2026-12-01', coverImage: tinyImage('day-cover') }]);
         await seedStore('characters', [{
             id: 'c1', name: '角色一',
             chatBackground: tinyImage('chat-bg'),

@@ -138,19 +138,27 @@ export function contractSlotsForDay(records: RecordWithAppointment[], charId: st
     return slots.sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 
+const clockOrder = new Intl.Collator('en', { numeric: true });
+const byStartTime = (a: ScheduleSlot, b: ScheduleSlot) => clockOrder.compare(a.startTime, b.startTime);
+
 export function stripContractSlots(schedule: DailySchedule): DailySchedule {
-    if (!schedule.slots.some(slot => slot.contractSourceId)) return schedule;
-    return { ...schedule, slots: schedule.slots.flatMap(slot => slot.contractSourceId ? slot.contractReplacedSlots || [] : [slot]) };
+    const slots = schedule.slots.some(slot => slot.contractSourceId)
+        ? schedule.slots.flatMap(slot => slot.contractSourceId ? slot.contractReplacedSlots || [] : [slot])
+        : schedule.slots;
+    // 旧的手改日程可能乱序；相同时刻保留原先的相对顺序。
+    if (slots.some((slot, i) => i > 0 && byStartTime(slots[i - 1], slot) > 0)) {
+        return { ...schedule, slots: [...slots].sort(byStartTime) };
+    }
+    return slots === schedule.slots ? schedule : { ...schedule, slots };
 }
 
 export function overlayContractSlots(schedule: DailySchedule, fixed: ScheduleSlot[]): DailySchedule {
     const base = stripContractSlots(schedule);
     if (!fixed.length) return base;
-    const fixedTimes = new Set(fixed.map(s => s.startTime));
-    const slots = base.slots.filter(s => !fixedTimes.has(s.startTime));
+    const slots = base.slots.filter(s => !fixed.some(slot => byStartTime(s, slot) === 0));
     for (const slot of fixed) {
-        const replaced = base.slots.filter(s => s.startTime === slot.startTime);
+        const replaced = base.slots.filter(s => byStartTime(s, slot) === 0);
         slots.push(replaced.length ? { ...slot, contractReplacedSlots: replaced } : slot);
     }
-    return { ...base, slots: slots.sort((a,b) => a.startTime.localeCompare(b.startTime)) };
+    return { ...base, slots: slots.sort(byStartTime) };
 }

@@ -1,0 +1,784 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+class TestDOMPoint {
+  x: number; y: number; z: number; w: number;
+  constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; }
+  matrixTransform(m: any) {
+    return new TestDOMPoint(m.a * this.x + m.c * this.y + m.e, m.b * this.x + m.d * this.y + m.f);
+  }
+  toJSON() { return { x: this.x, y: this.y, z: this.z, w: this.w }; }
+}
+
+class TestDOMMatrix {
+  a: number; b: number; c: number; d: number; e: number; f: number;
+  constructor(init?: number[]) {
+    if (Array.isArray(init)) [this.a, this.b, this.c, this.d, this.e, this.f] = init;
+    else { this.a = 1; this.b = 0; this.c = 0; this.d = 1; this.e = 0; this.f = 0; }
+  }
+  multiply(o: TestDOMMatrix) {
+    return new TestDOMMatrix([
+      this.a * o.a + this.c * o.b,
+      this.b * o.a + this.d * o.b,
+      this.a * o.c + this.c * o.d,
+      this.b * o.c + this.d * o.d,
+      this.a * o.e + this.c * o.f + this.e,
+      this.b * o.e + this.d * o.f + this.f,
+    ]);
+  }
+  translate(tx = 0, ty = 0) { return this.multiply(new TestDOMMatrix([1, 0, 0, 1, tx, ty])); }
+  scale(sx = 1, sy = sx) { return this.multiply(new TestDOMMatrix([sx, 0, 0, sy, 0, 0])); }
+  rotate(deg = 0) {
+    const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+    return this.multiply(new TestDOMMatrix([c, s, -s, c, 0, 0]));
+  }
+  inverse() {
+    const det = this.a * this.d - this.b * this.c;
+    return new TestDOMMatrix([
+      this.d / det, -this.b / det, -this.c / det, this.a / det,
+      (this.c * this.f - this.d * this.e) / det, (this.b * this.e - this.a * this.f) / det,
+    ]);
+  }
+  transformPoint(p: { x: number; y: number }) { return new TestDOMPoint(p.x, p.y).matrixTransform(this); }
+  toString() { return `matrix(${this.a} ${this.b} ${this.c} ${this.d} ${this.e} ${this.f})`; }
+  static fromMatrix(m: any) { return new TestDOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]); }
+}
+
+class MiniSvgNode {
+  tagName: string;
+  attrs = new Map<string, string>();
+  children: MiniSvgNode[] = [];
+  parentNode: MiniSvgNode | null = null;
+  dataset: Record<string, string>;
+  constructor(tag: string) {
+    this.tagName = tag;
+    this.dataset = new Proxy({} as Record<string, string>, {
+      set: (_, k: string, v: string) => {
+        const attr = 'data-' + k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+        this.attrs.set(attr, String(v));
+        return true;
+      },
+      get: (_, k: string) => {
+        const attr = 'data-' + k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+        return this.attrs.get(attr) as string;
+      },
+    });
+  }
+  get id() { return this.attrs.get('id') || ''; }
+  set id(v: string) { this.attrs.set('id', v); }
+  setAttribute(k: string, v: string) { this.attrs.set(k, String(v)); }
+  getAttribute(k: string) { return this.attrs.has(k) ? this.attrs.get(k)! : null; }
+  hasAttribute(k: string) { return this.attrs.has(k); }
+  removeAttribute(k: string) { this.attrs.delete(k); }
+  prepend(node: MiniSvgNode) {
+    node.parentNode = this;
+    this.children.unshift(node);
+  }
+  append(...nodes: any[]) {
+    for (const n of nodes) {
+      if (!n) continue;
+      if (n.parentNode) n.parentNode.children = n.parentNode.children.filter((c: MiniSvgNode) => c !== n);
+      n.parentNode = this;
+      this.children.push(n);
+    }
+  }
+  querySelector(sel: string) {
+    return this.querySelectorAll(sel)[0] ?? null;
+  }
+  querySelectorAll(sel: string): MiniSvgNode[] {
+    const out: MiniSvgNode[] = [];
+    const matches = (el: MiniSvgNode) => {
+      if (sel === '*') return true;
+      if (sel.split(',').some(s => /^\[[\w-]+\]$/.test(s) && el.hasAttribute(s.slice(1,-1)))) return true;
+      const m = /^\[data-color-region="([^"]+)"\]$/.exec(sel);
+      if (m) return el.attrs.get('data-color-region') === m[1];
+      return false;
+    };
+    const walk = (el: MiniSvgNode) => {
+      for (const c of el.children) { if (matches(c)) out.push(c); walk(c); }
+    };
+    walk(this);
+    return out;
+  }
+}
+
+beforeAll(() => {
+  (globalThis as any).DOMPoint ??= TestDOMPoint;
+  (globalThis as any).DOMMatrix ??= TestDOMMatrix;
+  (globalThis as any).document ??= {
+    createElementNS: (_ns: string, tag: string) => new MiniSvgNode(tag),
+  };
+});
+
+const STUDIO_DIR = path.resolve('public/like520/vector-studio');
+// The studio runs as unbundled JS. Import the public modules alongside
+// their actual catalog files, after the test DOM has been installed.
+type StudioFile = 'figure' | 'glassLeg' | 'curves' | 'geometry' | 'personalCloset' | 'trims' | 'trimOperations' | 'wardrobeLooks' | 'petScene' | 'motions/poses';
+function loadStudio(file: StudioFile) {
+  return import(path.join(STUDIO_DIR, file + '.js').split(path.sep).join('/'));
+}
+const figureShapes = JSON.parse(readFileSync(path.join(STUDIO_DIR, 'figureShapes.json'), 'utf8'));
+const harborSailor = JSON.parse(readFileSync(path.join(STUDIO_DIR, 'harbor-sailor.json'), 'utf8'));
+const shapesCatalog = JSON.parse(readFileSync(path.join(STUDIO_DIR, 'shapes.json'), 'utf8'));
+const partsManifest = JSON.parse(readFileSync(path.resolve('public/like520/parts/manifest.json'), 'utf8'));
+
+function relativeLuminance(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const chan = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+}
+function contrastRatio(a: string, b: string) {
+  const l1 = relativeLuminance(a), l2 = relativeLuminance(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+it('桌宠拖动时复用自己的汗滴和动感线，切换动作后不会误用其他道具', async () => {
+  const {poses} = await loadStudio('motions/poses');
+  const lift = poses.find((p: {id: string}) => p.id === 'lift');
+  const first = lift.at(0), next = lift.at(.35);
+  const actor = {lm:{crown:[130,20]}};
+  const [marks] = first.props(actor);
+  const [drop] = first.faceProps(actor);
+  expect(marks.getAttribute('opacity')).toBe('0');
+  actor.lm.crown = [150,40];
+  expect(next.props(actor,null,marks)[0]).toBe(marks);
+  expect(next.faceProps(actor,null,drop)[0]).toBe(drop);
+  expect(marks.getAttribute('opacity')).toBe('0.6');
+  expect(drop.getAttribute('transform')).toBe('translate(242 110)');
+  expect(next.props(actor,null,drop)[0].hasAttribute('data-lift-lines')).toBe(true);
+  expect(next.faceProps(actor)[0] === drop).toBe(false);
+});
+
+describe('造型室发片渐变', () => {
+  it('按中分2灰模从每片自己的发梢向上淡出，白发不变灰，调整轮廓后仍跟随发片', async () => {
+    const {newProject, hairShape} = await loadStudio('geometry');
+    const {createPetScene} = await loadStudio('petScene');
+    const project = newProject();
+    const id = 'fronthair_centerpart2';
+    const catalog = {[id]: JSON.parse(readFileSync(path.join(STUDIO_DIR, 'wardrobeHair.json'), 'utf8'))[id].shapes};
+    project.selected.fronthair = id;
+    project.hairColor = '#bababa';
+    const {drawHair} = createPetScene({project, catalog});
+    const stops = (key: string, edits = {}) => {
+      const shape = hairShape(catalog, id, edits, key);
+      const node: MiniSvgNode = drawHair('fronthair', id, key, shape);
+      const gradient = node.children.find(child => child.tagName === 'linearGradient')!;
+      expect(gradient.id).toBe('hair-fill-fronthair-' + key);
+      const [,top,,bottom] = shape.visualBounds || shape.bounds;
+      expect([Number(gradient.getAttribute('y1')),Number(gradient.getAttribute('y2'))]).toEqual([bottom,top]);
+      return gradient.children.map(child => child.getAttribute('stop-color'));
+    };
+    expect(project.hairGradient).toBe('darkTop');
+    for (const {key} of catalog[id]) {
+      const colors = stops(key);
+      if (key.startsWith('root-')) expect(colors.at(-1)).toBe('#888888');
+      else expect(colors).toEqual(['#c3c3c3','#c0c0c0','#bdbdbd','#bbbbbb','#bababa']);
+    }
+    project.hairColor = '#ffffff';
+    expect(stops('center')).toEqual(Array(5).fill('#ffffff'));
+    project.hairColor = '#ceb8f0';
+    const copy = {source: id,shapeKey:'left',contour:[[0,-20],[0,0],[0,0],[0,37]]};
+    expect(stops('extra-1',{'extra-1':copy})).toEqual(['#d4c1f2','#d2bef1','#d0bbf1','#cfb9f0','#ceb8f0']);
+    project.hairGradientStrength = 100;
+    expect(stops('left')[0]).toBe('#e7ddf8');
+    project.edits[id] = {center:{gradientStrength:50}};
+    expect(stops('center')[0]).toBe('#dbcaf4');
+    expect(stops('center').at(-1)).toBe('#ceb8f0');
+  });
+
+  it('保留旧作品、单片覆盖和自制纹路或高光的原有底色', async () => {
+    const {newProject,readProject,hairShape} = await loadStudio('geometry');
+    const {createPetScene} = await loadStudio('petScene');
+    const input = newProject(), id = input.selected.fronthair;
+    delete input.hairGradient;
+    expect(readProject(input, shapesCatalog).hairGradient).toBe('darkTop');
+    input.hairGradient = 'flat';
+    input.hairGradientStrength = 150;
+    input.hairColor = '#ffffff';
+    input.edits[id] = {left:{gradient:'lightTop'},right:{gradient:'darkTop',gradientStrength:-1}};
+    const project = readProject(JSON.parse(JSON.stringify(input)),shapesCatalog);
+    expect(project.hairGradientStrength).toBe(100);
+    expect(project.edits[id].right.gradientStrength).toBe(0);
+    const {drawHair} = createPetScene({project,catalog:shapesCatalog});
+    const render = (key: string): MiniSvgNode => drawHair('fronthair',id,key,hairShape(shapesCatalog,id,project.edits[id],key));
+    expect(render('center').children[0].getAttribute('fill')).toBe('#ffffff');
+    expect(render('right').children[0].getAttribute('fill')).toBe('#ffffff');
+    const reverse = render('left').children[0];
+    expect(Number(reverse.getAttribute('y1'))).toBeLessThan(Number(reverse.getAttribute('y2')));
+    for (const field of ['texture','highlight']) {
+      project.edits[id].right = {gradient:'darkTop',[field]:'data:image/png;base64,AA=='};
+      expect(render('right').children[0].children.map(stop=>stop.getAttribute('stop-color'))).toEqual(['#ebebeb','#ffffff','#ffffff']);
+    }
+  });
+});
+
+describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls', () => {
+  it('exposes the revised wardrobe and keeps its structural anchors editable', async () => {
+    const { readFigure, figureParts, figurePath, figurePoints, figureBends, changeFigure, removeFigureNodes } =
+      await loadStudio('figure');
+
+    expect(Object.keys(figureShapes.slots)).toEqual([
+      'headwear', 'face', 'collar', 'bow', 'sleeve', 'coat', 'bottom', 'sock', 'shoe', 'bag', 'back',
+    ]);
+    expect(figureShapes.clothes.length).toBe(206);
+    // Dynamic legwear and built-in garments share the same saved item IDs.
+    const { legwearItems } = await loadStudio('glassLeg');
+    const ids = [...figureShapes.clothes, ...figureShapes.retiredClothes, ...legwearItems].map(c => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-65')).toBe(false);
+    expect(figureShapes.retiredClothes.some((c: any) => c.id === 'cloth-65')).toBe(true);
+
+    for (const slot of Object.keys(figureShapes.slots)) {
+      const items = figureShapes.clothes.filter((c: any) => c.slot === slot);
+      expect(items.length, `slot ${slot} should have rich choices`).toBeGreaterThanOrEqual(4);
+    }
+
+    for (const c of figureShapes.clothes) {
+      const n = c.parts[0].rings[0].length;
+      expect(n, `${c.id} ${c.name} structural node count`).toBeGreaterThanOrEqual(4);
+      expect(n, `${c.id} ${c.name} structural node count`).toBeLessThanOrEqual(14);
+
+      const s: any = { body: c.bodyFamily==='original'?'original':'01', symmetry: true, clothes: { [c.slot]: c.id }, edits: {} };
+      const p0 = figureParts(figureShapes, s).find((p: any) => p.id === `${c.id}:${c.parts[0].key}`);
+      expect(p0).toBeTruthy();
+
+      const before = figurePath(p0, {});
+      const curved = changeFigure(figureShapes, s, p0.id, {
+        bends: [36, ...figureBends(p0, {}).slice(1)],
+        edge: 0,
+      });
+      expect(figurePath(p0, curved.edits[p0.id])).not.toBe(before);
+
+      const waved = changeFigure(figureShapes, s, p0.id, { wave: 4, edge: 0 });
+      const paired = figureParts(figureShapes, waved).filter((p: any) => p.id.startsWith(c.id + ':'));
+      if (paired.length === 2 && paired[0].key === 'left' && paired[1].key === 'right') {
+        const [a, b] = paired;
+        const ap = figurePoints(a, waved.edits[a.id]);
+        const bp = figurePoints(b, waved.edits[b.id]).slice().reverse();
+        expect(ap.every((p: number[], i: number) => Math.abs(p[0] + bp[i][0] - 466.95) < 0.001 && Math.abs(p[1] - bp[i][1]) < 0.001)).toBe(true);
+        const ab = figureBends(a, waved.edits[a.id]);
+        const bb = figureBends(b, waved.edits[b.id]);
+        expect(ab.every((v: any, i: number) => v === bb[(ab.length - 2 - i + ab.length) % ab.length])).toBe(true);
+      }
+
+      if (n >= 5) {
+        const removed = removeFigureNodes(p0, {}, new Set([0]));
+        expect(removed!.points.length).toBe(n - 1);
+      }
+
+      const reloaded = readFigure(waved);
+      expect(figurePath(p0, reloaded.edits[p0.id])).toBe(figurePath(p0, waved.edits[p0.id]));
+    }
+  });
+
+  it('cuts white basewear on the live 01/02 surfaces and preserves it in the closet', async () => {
+    const {figureParts, figurePose, figurePath, readFigure, exportGarmentStyle} = await loadStudio('figure');
+    const {garmentSnapshot, wearGarments} = await loadStudio('personalCloset');
+    const {sampleRings} = await loadStudio('curves');
+    const parts = (state: any) => figureParts(figureShapes, state);
+    const get = (state: any, key: string) => parts(state).find((p: any) => p.id === key);
+    const fabric = 'data:image/png;base64,eA==';
+    for (const body of ['01', '02']) {
+      const clothes = {coat:'cloth-185'};
+      const state = readFigure({body, clothes, edits:{
+        [body+':armL']:{width:130, height:83, angle:12, x:-3},
+        'cloth-185:fabric':{texture:fabric},
+      }});
+      const base = parts(state).filter((p: any) => p.cut);
+      expect(base).toHaveLength(5);
+      for (const p of base) {
+        const target = get(state, body+':'+p.skinPart);
+        expect(figurePose(p)).toEqual(figurePose(target, state.edits[target.id]));
+        expect(p.color).toBe('#ffffff');
+        expect(p.fabric).toBe(fabric);
+      }
+      expect(figurePath(get(state,'cloth-185:whole'))).toBe(figurePath(get(state,body+':torso')));
+      const lengths = (key: string) => [0, 35, 70, 100].map(n => {
+        const adjusted = readFigure({...state,edits:{'cloth-185:whole':{sleeveLength:n,legLength:n}}});
+        const path = figurePath(get(adjusted,'cloth-185:'+key));
+        return path ? Math.max(...sampleRings(path)[0].map((p: number[]) => p[1])) : 0;
+      });
+      for (const key of ['sleeveL','sleeveR','pantL','pantR']) {
+        const ys = lengths(key);
+        expect(ys.every((v,i) => !i || v > ys[i-1])).toBe(true);
+      }
+      state.edits['cloth-185:whole'] = {sleeveLength:-5,legLength:103};
+      const cleaned = readFigure(state);
+      expect(cleaned.edits['cloth-185:whole']).toMatchObject({sleeveLength:0,legLength:100});
+      const snap = garmentSnapshot(cleaned,clothes);
+      const style = exportGarmentStyle(figureShapes,cleaned,'coat','cloth-185',snap);
+      expect(style.catalogItem.parts.map((p: any) => p.key)).toEqual(['whole','pantL','pantR']);
+      const copy = wearGarments(cleaned,JSON.parse(JSON.stringify(style.figure)),'item');
+      expect(figurePath(get(copy.figure,copy.id+':sleeveL'))).toBe('');
+      expect(get(copy.figure,copy.id+':pantR').fabric).toBe(fabric);
+    }
+    expect(parts({body:'original',clothes:{coat:'cloth-185'},edits:{}})).toHaveLength(0);
+  });
+
+  it('fits the revised shoes to both sets of feet and keeps the jacket lining and headphones in their artist-specified planes', async () => {
+    const { drawFigure, figureParts, figurePose } = await loadStudio('figure');
+    for (const body of ['01', '02']) {
+      const figure = { body, clothes: { shoe: 'cloth-69', coat: 'cloth-97', headwear: 'cloth-38' }, edits: {} };
+      const parts = figureParts(figureShapes, figure);
+      const shoe = parts.find((p: any) => p.id === 'cloth-69:left');
+      const leg = parts.find((p: any) => p.id === body + ':legL');
+      const sole = new DOMPoint(shoe.bounds[0], shoe.bounds[3]).matrixTransform(figurePose(shoe));
+      expect(Math.abs(sole.y - leg.bounds[3])).toBeLessThan(6);
+      const back = drawFigure(figureShapes, figure, null, 'clothes', 'back');
+      expect(Array.from(back.children, (n: Element) => n.getAttribute('data-figure-part'))).toEqual(['cloth-97:lining']);
+      const clothes = drawFigure(figureShapes, figure, null, 'clothes', 'clothes');
+      expect(Array.from(clothes.children, (n: Element) => n.getAttribute('data-figure-part'))).toContain('cloth-38:whole');
+      const thumbnail = drawFigure(figureShapes, figure, null, 'clothes');
+      expect(thumbnail.children[0].getAttribute('data-figure-part')).toBe('cloth-97:lining');
+    }
+  });
+
+  it('uses the wardrobe palette on both legs and keeps explicit edits above the defaults', async () => {
+    const {figureParts, regionColor} = await loadStudio('figure');
+    const {trimCatalog, trimColor, trimInk} = await loadStudio('trims');
+    for (const garment of figureShapes.clothes) {
+      for (const part of garment.parts) {
+        expect(part.color, garment.name).not.toMatch(/^#(?:c6c6c6|b8bec6)$/i);
+      }
+    }
+    for (const {kind} of trimCatalog) {
+      const ink = trimInk({trim:{kind}});
+      expect(ink.stroke || ink.fill).toBe(trimColor(kind));
+    }
+    for (const body of ['01','02']) {
+      const state = {body, edits:{}, clothes:{sock:['cloth-19','cloth-20','cloth-68']}};
+      const socks = figureParts(figureShapes,state).filter((p:any) => p.slot==='sock');
+      const cream = figureShapes.clothes.find((g:any) => g.id==='cloth-20').parts[0].color;
+      const ink = figureShapes.clothes.find((g:any) => g.id==='cloth-160').parts[0].color;
+      expect(socks.map((p:any) => p.color)).toEqual(['#fffaf1','#fffaf1',cream,cream,cream,cream]);
+      for (const sock of socks.filter((p:any) => p.garment==='cloth-68')) {
+        for (const region of sock.regions) {
+          expect(regionColor(sock,region)).toBe(ink);
+          expect(regionColor(sock,region,{regionColors:{[region.key]:'#abcdef'}})).toBe('#abcdef');
+          expect(regionColor(sock,region,{unifiedRegions:true})).toBeNull();
+        }
+      }
+    }
+  });
+
+  it('fits the low half-shoe across the folded sock hem on each body', async () => {
+    const {figureParts,figurePath,figurePose} = await loadStudio('figure');
+    const {sampleRings} = await loadStudio('curves');
+    for (const body of ['original','01','02']) {
+      const parts=figureParts(figureShapes,{body,clothes:{sock:'cloth-20',shoe:'cloth-190'},edits:{}});
+      const range=(id:string)=>{
+        const part=parts.find((p:any)=>p.id===id);
+        const matrix=figurePose(part);
+        const ys=sampleRings(figurePath(part))[0].map(([x,y]:number[])=>new DOMPoint(x,y).matrixTransform(matrix).y);
+        return [Math.min(...ys),Math.max(...ys)];
+      };
+      for(const side of ['left','right']){
+        const [,hem]=range('cloth-20:'+side);
+        const [opening,sole]=range('cloth-190:'+side);
+        expect(hem-opening).toBeGreaterThan(2);
+        expect(hem-opening).toBeLessThan(7);
+        expect(sole-hem).toBeGreaterThan(5);
+        expect(sole-opening).toBeLessThan(15);
+      }
+    }
+  });
+
+  it('pairs new looks without overriding hand placement or stacking', async () => {
+    const {fitSeparate,expandLook,inspiredLook}=await loadStudio('wardrobeLooks');
+    const manual={body:'01',clothes:{shoe:'cloth-22'},edits:{'cloth-22:left':{color:'#765245'}}};
+    const pair=(shoe:any)=>fitSeparate(figureShapes,manual,{sock:'cloth-20',shoe},'sock');
+    expect(pair('cloth-22').clothes.shoe).toBe('cloth-190');
+    expect(pair('cloth-22').edits['cloth-190:left'].color).toBe('#765245');
+    expect(pair(['cloth-22','cloth-69']).clothes.shoe).toEqual(['cloth-22','cloth-69']);
+    expect(manual.clothes.shoe).toBe('cloth-22');
+    const sailor={collar:'cloth-26',bow:'cloth-12'};
+    const fitted=fitSeparate(figureShapes,manual,sailor,'bow');
+    expect(fitted.edits['cloth-12:whole'].y).toBe(21);
+    const placed={...manual,edits:{'cloth-12:whole':{y:8}}};
+    expect(fitSeparate(figureShapes,placed,sailor,'collar').edits['cloth-12:whole'].y).toBe(8);
+
+    const looks=JSON.parse(readFileSync(path.join(STUDIO_DIR,'wardrobeLooks.json'),'utf8'));
+    const atelier=looks.filter((look:any)=>look.collection==='atelier');
+    expect(new Set(atelier.map((look:any)=>look.name)).size).toBe(12);
+    const catalog=new Set(figureShapes.clothes.map((piece:any)=>piece.id));
+    for(const look of atelier){
+      const expanded=expandLook(figureShapes,look);
+      expect(expanded.collection).toBe('atelier');
+      for(const id of Object.values(expanded.figure.clothes).flat())expect(catalog.has(id),look.name+' '+id).toBe(true);
+    }
+    const check=(look:any)=>{
+      const {clothes,edits}=look.figure;
+      if(clothes.sock==='cloth-20')expect(clothes.shoe,look.name).toBe('cloth-190');
+      if(clothes.collar==='cloth-26' && clothes.bow){
+        if(clothes.bow==='cloth-191')return;
+        const dy=edits[clothes.bow+':whole'].y;
+        const centre=clothes.bow==='cloth-13'?209.4:204.7;
+        expect(centre+dy,look.name).toBeGreaterThan(224.2);
+        expect(centre+dy,look.name).toBeLessThan(229);
+      }
+    };
+    check(harborSailor);
+    looks.forEach((look:any)=>check(expandLook(figureShapes,look)));
+    let seed=735;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    for(const body of ['01','02','original']){
+      for(let i=0;i<100;i++)check(inspiredLook(figureShapes,body,random));
+    }
+  });
+
+  it('wraps sock bands around both calves and keeps the original slouch folds', async () => {
+    const {figureParts,figurePath,figurePose} = await loadStudio('figure');
+    const {sampleRings} = await loadStudio('curves');
+    for (const body of ['01','02']) {
+      const leg = figureShapes.bodies[body].find((p: any) => p.key==='legL');
+      const points = leg.rings[0].map(([x,y]:number[]) => [x+(y>310 && y<371 ? -3 : 0),y]);
+      const state = {body, edits:{[body+':legL']:{points}}, clothes:{sock:['cloth-19','cloth-20','cloth-66','cloth-67','cloth-68']}};
+      const parts = figureParts(figureShapes,state);
+      for (const sock of parts.filter((p:any) => p.slot==='sock')) {
+        const skin = parts.find((p:any) => p.id===body+':'+sock.sockLeg);
+        const path = figurePath(sock);
+        if (sock.garment==='cloth-20') {
+          if (body==='01') expect(sampleRings(path)).toEqual(sampleRings(figurePath(sock.legacy)));
+          continue;
+        }
+        const matrix = figurePose(sock);
+        const toWorld = ([x,y]:number[]) => new DOMPoint(x,y).matrixTransform(matrix);
+        const surface = sampleRings(figurePath(skin,state.edits[skin.id]))[0];
+        const cloth = sampleRings(path)[0].map(toWorld);
+        const cuff = Math.min(...cloth.map((p:any)=>p.y));
+        // The fitted silhouette must still pass through edited calf landmarks.
+        for (const [x,y] of surface) if (y>cuff+4) {
+          // The two curves are sampled independently, so test the distance
+          // to each segment, including points between its endpoints.
+          const distance = cloth.slice(1).map((p:DOMPoint,i:number) => {
+            const a=cloth[i],dx=p.x-a.x,dy=p.y-a.y;
+            const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy || 1)));
+            return Math.hypot(x-a.x-dx*t,y-a.y-dy*t);
+          });
+          expect(Math.min(...distance),body+' '+sock.id).toBeLessThan(.25);
+        }
+        if (sock.garment==='cloth-68') {
+          const bands = sock.regions.find((r:any)=>r.key==='accent1').rings;
+          expect(bands).toHaveLength(3);
+          for (const band of bands) {
+            const arc = band.slice(0,band.length/2).map(toWorld);
+            expect(arc[Math.floor(arc.length/2)].y).toBeGreaterThan(arc[0].y+1);
+            const xs = surface.filter((p:number[])=>Math.abs(p[1]-arc[0].y)<4).map((p:number[])=>p[0]);
+            expect(arc[0].x).toBeLessThan(Math.min(...xs));
+            expect(arc.at(-1).x).toBeGreaterThan(Math.max(...xs));
+          }
+        }
+      }
+    }
+  });
+
+  it('transfers seam clearance and binds worn garments to live torso and limb proportions', async () => {
+    const {figureParts,figurePath,figurePose,changeFigure,readFigure,figurePoints} = await loadStudio('figure');
+    const {sampleRings} = await loadStudio('curves');
+    const garment = (s: any,id: string) => figureParts(figureShapes,s).find((p: any) => p.id === id);
+    const world = (p: any,point: number[]) => {
+      const [x,y]=p.registration?.forward(point) || point;
+      return new DOMPoint(x,y).matrixTransform(figurePose(p,{}));
+    };
+    const leftEdge = (body: string,y: number) => {
+      const leg=figureShapes.bodies[body].find((p: any)=>p.key==='legL');
+      const ring=sampleRings(figurePath(leg,{}))[0],hits=[];
+      for(let i=1;i<ring.length;i++){
+        const [x1,y1]=ring[i-1],[x2,y2]=ring[i];
+        if((y1<=y && y2>y)||(y2<=y && y1>y))hits.push(x1+(x2-x1)*(y-y1)/(y2-y1));
+      }
+      return Math.min(...hits);
+    };
+    const clothes={coat:'cloth-99',bottom:'cloth-96',sock:'cloth-67',shoe:'cloth-92'};
+    for(const body of ['01','02']){
+      const base={body,symmetry:false,clothes,edits:{}};
+      const sock=garment(base,'cloth-67:left');
+      // Decorations such as the ribbon may still extend outside the fitted knit.
+      for(const y of [342,365,375]){
+        const mapped=world(sock,[leftEdge('01',y)-3,y]);
+        expect(leftEdge(body,mapped.y)-mapped.x).toBeCloseTo(3,1);
+      }
+      const long=changeFigure(figureShapes,base,body+':legL',{height:145});
+      const point=(s: any,id: string,xy: number[])=>world(garment(s,id),xy);
+      expect(point(long,'cloth-92:left',[211,438]).y-point(base,'cloth-92:left',[211,438]).y).toBeGreaterThan(45);
+      expect(point(long,'cloth-92:right',[253,438]).y).toBeCloseTo(point(base,'cloth-92:right',[253,438]).y);
+      expect(point(long,'cloth-96:whole',[194,415]).y-point(base,'cloth-96:whole',[194,415]).y).toBeGreaterThan(38);
+      expect(point(long,'cloth-96:whole',[218,263]).y).toBeCloseTo(point(base,'cloth-96:whole',[218,263]).y);
+      const short=changeFigure(figureShapes,base,body+':armL',{height:65});
+      expect(point(short,'cloth-99:whole',[160,285]).y).toBeLessThan(point(base,'cloth-99:whole',[160,285]).y-17);
+      const wide=changeFigure(figureShapes,long,body+':torso',{width:135});
+      expect(point(wide,'cloth-96:whole',[201,267]).x).toBeLessThan(point(long,'cloth-96:whole',[201,267]).x-6);
+      const skirt=garment(wide,'cloth-96:whole'),points=figurePoints(skirt,{}).map((p: number[])=>[...p]);points[0][0]-=2;
+      const restored=readFigure(changeFigure(figureShapes,wide,skirt.id,{points}));
+      const local=figurePoints(garment(restored,skirt.id),restored.edits[skirt.id])[0];
+      expect(local[0]).toBeCloseTo(points[0][0],3);expect(local[1]).toBeCloseTo(points[0][1],3);
+    }
+  });
+
+  it('places headwear/face in front plane, back items in back plane, and preserves symmetry on original & tilted heads', async () => {
+    const { figureParts, figurePlane, figurePose, figurePoints, figureLayout, changeFigure, drawFigure } =
+      await loadStudio('figure');
+
+    const withOriginalHead = {
+      ...figureShapes,
+      originalHeadFit: () => {
+        const toOriginalHead = new TestDOMMatrix().translate(76, 88).scale(324 / 209.95, 241 / 159.9).translate(-128.5, -29.95);
+        const m = figureLayout({ body: 'original' }).inverse().multiply(toOriginalHead);
+        return [m.a, m.b, m.c, m.d, m.e, m.f];
+      },
+    };
+
+    const state: any = {
+      body: '01',
+      symmetry: true,
+      clothes: { headwear: 'cloth-31', face: 'cloth-39', coat: 'cloth-57', back: 'cloth-76' },
+      edits: {},
+    };
+    const parts = figureParts(figureShapes, state);
+    const catEar = parts.find((p: any) => p.id === 'cloth-31:left');
+    const glasses = parts.find((p: any) => p.id === 'cloth-39:whole');
+    const blouse = parts.find((p: any) => p.id === 'cloth-57:whole');
+    const wing = parts.find((p: any) => p.id === 'cloth-76:left');
+
+    expect(figurePlane(catEar, state)).toBe('front');
+    expect(figurePlane(glasses, state)).toBe('front');
+    expect(figurePlane(blouse, state)).toBe('clothes');
+    expect(figurePlane(wing, state)).toBe('back');
+
+    expect(catEar.fit).toBeUndefined();
+    const movedHeadState = { ...state, edits: { '01:head': { x: 18, y: -8, angle: 12, width: 115 } } };
+    const movedEar = figureParts(figureShapes, movedHeadState).find((p: any) => p.id === 'cloth-31:left');
+    expect(movedEar.fit).toBeDefined();
+    expect(figurePose(movedEar, {}).e).not.toBe(0);
+
+    // Editing a paired head accessory on original body or tilted 01 head must stay symmetric in head-local coordinates
+    for (const baseState of [
+      { body: 'original', symmetry: true, clothes: { headwear: 'cloth-31' }, edits: {} },
+      movedHeadState,
+    ]) {
+      const edited = changeFigure(withOriginalHead, baseState, 'cloth-31:left', {
+        bends: [28, null, null],
+        wave: 3,
+        edge: 0,
+      });
+      const [leftP, rightP] = figureParts(withOriginalHead, edited).filter((p: any) => p.id.startsWith('cloth-31:'));
+      const lp = figurePoints(leftP, edited.edits['cloth-31:left']);
+      const rp = figurePoints(rightP, edited.edits['cloth-31:right']).slice().reverse();
+      expect(lp.every((pt: number[], i: number) => Math.abs(pt[0] + rp[i][0] - 466.95) < 0.001 && Math.abs(pt[1] - rp[i][1]) < 0.001)).toBe(true);
+    }
+
+    const backG = drawFigure(figureShapes, state, null, 'clothes', 'back');
+    const midG = drawFigure(figureShapes, state, null, 'clothes', 'clothes');
+    const frontG = drawFigure(figureShapes, state, null, 'clothes', 'front');
+    expect(backG.querySelectorAll('[data-figure-part]').length).toBe(2);
+    expect(midG.querySelectorAll('[data-figure-part]').length).toBe(1);
+    expect(frontG.querySelectorAll('[data-figure-part]').length).toBe(3);
+  });
+
+  it('supports default region colors, curved region bends, custom overrides, and 1-step unify to main color', async () => {
+    const { figureParts, changeFigure, regionColor, readFigure, drawFigure } =
+      await loadStudio('figure');
+
+    let state: any = { body: '01', symmetry: true, clothes: { headwear: 'cloth-31', face: 'cloth-40' }, edits: {} };
+    const leftEar = () => figureParts(figureShapes, state).find((p: any) => p.id === 'cloth-31:left');
+    const innerRegion = leftEar().regions.find((r: any) => r.key === 'inner');
+
+    expect(regionColor(leftEar(), innerRegion, state.edits['cloth-31:left'])).toMatch(/^#[\da-f]{6}$/i);
+    const initialDom = drawFigure(figureShapes, state, null, 'clothes', 'front');
+    expect(initialDom.querySelectorAll('[data-color-region="inner"]').length).toBe(2);
+    const lensNodes = initialDom.querySelectorAll('[data-color-region="lens"]');
+    expect(lensNodes.length).toBe(1);
+    expect(lensNodes[0].getAttribute('d')).toContain('Q');
+
+    state = changeFigure(figureShapes, state, 'cloth-31:left', { regionColors: {}, unifiedRegions: true });
+    state = readFigure(state);
+    expect(regionColor(leftEar(), innerRegion, state.edits['cloth-31:left'])).toBeNull();
+    expect(regionColor(leftEar(), innerRegion, state.edits['cloth-31:right'])).toBeNull();
+    expect(drawFigure(figureShapes, state, null, 'clothes', 'front').querySelectorAll('[data-color-region="inner"]').length).toBe(0);
+
+    state = changeFigure(figureShapes, state, 'cloth-31:left', { regionColors: { inner: '#88ccee' } });
+    expect(regionColor(leftEar(), innerRegion, state.edits['cloth-31:left'])).toBe('#88ccee');
+    expect(regionColor(leftEar(), innerRegion, state.edits['cloth-31:right'])).toBe('#88ccee');
+  });
+
+  it('keeps flower colours, positions and sizes in the closet and excludes petals from the garment outline', async () => {
+    const { readFigure, drawFigure, changeFigure } = await loadStudio('figure');
+    const { excludeFromOutline } = await loadStudio('petScene');
+    const { addTrim } = await loadStudio('trimOperations');
+    const { garmentSnapshot, wearGarments } = await loadStudio('personalCloset');
+    const empty = { body: '01', symmetry: false, clothes: {}, edits: {}, trims: [] };
+    const styles = ['flower-daisy', 'flower-plum', 'flower-hydrangea'];
+    const colours = ['#c1a1a4', '#8b0e49', '#95cdec'];
+    let figure: any = { ...empty, clothes: { coat: 'cloth-57' } };
+    for (const [index, style] of styles.entries()) {
+      const { state, id } = addTrim(figureShapes, figure, style, 'cloth-57:whole');
+      figure = changeFigure(figureShapes, state, id, {
+        x: index * 10, y: 2, color: colours[index], trimDepth: 6 + index, trimCount: index + 1, trimBend: 25,
+      });
+    }
+    const item = JSON.parse(JSON.stringify(garmentSnapshot(figure, figure.clothes)));
+    const worn = readFigure(wearGarments(empty, item, 'item').figure);
+    expect(worn.trims.map((t: any) => t.kind)).toEqual(styles);
+    const layer = drawFigure(figureShapes, worn, null, 'clothes');
+    layer.setAttribute('filter', 'url(#coat)');
+    excludeFromOutline(layer);
+    expect(layer.hasAttribute('filter')).toBe(false);
+    const ink = layer.querySelector('[data-partial-outline]');
+    expect(ink.getAttribute('filter')).toBe('url(#coat)');
+    expect(ink.children.map((n: any) => n.getAttribute('href'))).toEqual(['#studio-ink-part-cloth-57-whole']);
+    for (const [i, trim] of worn.trims.entries()) {
+      const edit = worn.edits[trim.id + ':whole'];
+      expect(edit).toMatchObject({ x: i * 10, y: 2, color: colours[i], trimDepth: 6 + i, trimCount: i + 1, trimBend: 25 });
+      const petals = layer.querySelectorAll('[data-flower]').find((n: any) => n.dataset.flower === trim.kind);
+      const center = petals.parentNode.children[1];
+      expect(petals.getAttribute('fill')).toBe(colours[i]);
+      expect(center.getAttribute('fill')).not.toBe(colours[i]);
+      expect(center.getAttribute('d').match(/M/g)).toHaveLength(i + 1);
+      for (const path of [petals, center]) {
+        expect(path.hasAttribute('stroke')).toBe(false);
+        expect(path.getAttribute('d')).not.toMatch(/NaN|Infinity/);
+      }
+    }
+  });
+
+  it('restores full outfits, original layered sets, trims, style exports and closet snapshots', async () => {
+    const { readFigure, drawFigure, figureParts, changeFigure, exportGarmentStyle } = await loadStudio('figure');
+    const { garmentSnapshot, wearGarments, withWornClothes } = await loadStudio('personalCloset');
+    const { trimCatalog, trimPath } = await loadStudio('trims');
+    const { addTrim, splitTrim, copyTrim } = await loadStudio('trimOperations');
+    const { newProject, readProject } = await loadStudio('geometry');
+
+    expect(trimCatalog.length).toBe(15);
+    const outfits = [...figureShapes.outfits, harborSailor];
+    expect(outfits.filter(o=>'source' in o)).toHaveLength(10);
+    expect(outfits.filter(o=>!('source' in o))).toHaveLength(7);
+    expect(outfits.map(o=>o.name)).not.toContain('原稿水手服');
+    for (const id of ['cloth-25','cloth-26','cloth-27','cloth-28']) {
+      expect(figureShapes.clothes.some((item: any) => item.id === id)).toBe(true);
+    }
+
+    for (const outfit of outfits) {
+      let fig: any = { body: '01', symmetry: true, clothes: {}, edits: {}, trims: [] };
+      if (outfit.figure) fig = wearGarments(fig, outfit.figure, 'outfit').figure;
+      else fig = { ...fig, clothes: { ...outfit.clothes } };
+
+      const project = newProject();
+      project.figure = fig;
+      const restored = readProject(JSON.parse(JSON.stringify(project)), shapesCatalog);
+      expect(restored.figure.clothes).toEqual(readFigure(fig).clothes);
+
+      const ids: string[] = [];
+      for (const plane of ['back', 'clothes', 'front']) {
+        const g = drawFigure(figureShapes, restored.figure, null, 'clothes', plane);
+        g.querySelectorAll('[id]').forEach((n: any) => ids.push(n.id));
+      }
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+
+    let trimState: any = { body: '01', symmetry: true, clothes: { coat: 'cloth-57', headwear: 'cloth-29', back: 'cloth-76' }, edits: {} };
+    for (const preset of trimCatalog) {
+      const host = preset.kind === 'star-trim' ? 'cloth-29:whole' : 'cloth-57:whole';
+      const added = addTrim(figureShapes, trimState, preset.kind, host);
+      expect(added).toBeTruthy();
+      trimState = added.state;
+      const part = figureParts(figureShapes, trimState).find((p: any) => p.id === added.id);
+      const d = trimPath(part, {});
+      expect(d.startsWith('M')).toBe(true);
+      if (preset.kind !== 'button') {
+        const split = splitTrim(trimState, part);
+        expect(split).toBeTruthy();
+      }
+      const copied = copyTrim(trimState, part);
+      expect(copied).toBeTruthy();
+    }
+    expect(readFigure(trimState).trims.length).toBe(trimCatalog.length);
+
+    // Personal closet single-item stacking & full-outfit restore across new slots
+    const snapItem = garmentSnapshot(trimState, { headwear: 'cloth-29' });
+    const stacked = wearGarments(trimState, snapItem, 'item');
+    expect(stacked.id).toBe('cloth-29-copy-2');
+    expect(stacked.figure.clothes.headwear).toEqual(['cloth-29', 'cloth-29-copy-2']);
+    const snapOutfit = garmentSnapshot(stacked.figure, stacked.figure.clothes);
+    const wornOnBody02 = wearGarments({ body: '02', symmetry: true, clothes: {}, edits: {}, trims: [] }, snapOutfit, 'outfit');
+    expect(wornOnBody02.figure.body).toBe('02');
+    expect(readFigure(wornOnBody02.figure).clothes.back).toBe('cloth-76');
+
+    // Remove All (全部取下) clears all slots while keeping catalog edits undoable/restorable
+    const cleared = withWornClothes(wornOnBody02.figure, {});
+    expect(Object.keys(cleared.clothes)).toEqual([]);
+
+    // Export Style (导出款式) bakes pose, contour edits & colors into catalogItem while staying closet-compatible
+    let editedHat: any = { body: '01', symmetry: true, clothes: { headwear: 'cloth-31' }, edits: {} };
+    editedHat = changeFigure(figureShapes, editedHat, 'cloth-31:left', {
+      color: '#ff99bb',
+      width: 120,
+      y: -6,
+      regionColors: { inner: '#fff0f5' },
+    });
+    const hatSnap = garmentSnapshot(editedHat, { headwear: 'cloth-31' });
+    const exported = exportGarmentStyle(figureShapes, editedHat, 'headwear', 'cloth-31', hatSnap);
+    expect(exported.version).toBe(1);
+    expect(exported.kind).toBe('item');
+    expect(exported.sourceId).toBe('cloth-31');
+    expect(exported.catalogItem.parts.length).toBe(2);
+    expect(exported.catalogItem.parts[0].color).toBe('#ff99bb');
+    expect(exported.catalogItem.parts[0].regions.find((r: any) => r.key === 'inner').defaultColor).toBe('#fff0f5');
+    expect(exported.catalogItem.parts[0].rings[0]).not.toEqual(
+      figureShapes.retiredClothes.find((c: any) => c.id === 'cloth-31').parts[0].rings[0],
+    );
+  });
+
+  it('preserves geometry manifest contracts, CSS brace balance, and WCAG AA contrast tokens', async () => {
+    const { categories } = await loadStudio('geometry');
+    const comparisons = Object.entries(categories)
+      .filter(([k]) => k !== 'clothes')
+      .flatMap(([cat]) => partsManifest.filter((m: any) => m.categoryKey === cat));
+    expect(comparisons.length).toBe(41);
+
+    for (const cssFile of ['studio.css', 'studio-layout.css']) {
+      const css = readFileSync(path.join(STUDIO_DIR, cssFile), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      let depth = 0;
+      for (const ch of css) {
+        if (ch === '{') depth++;
+        else if (ch === '}') depth--;
+        expect(depth, `${cssFile} should never have negative brace depth`).toBeGreaterThanOrEqual(0);
+      }
+      expect(depth, `${cssFile} should have balanced braces`).toBe(0);
+    }
+
+    // Core text & interactive contrast checks against white / soft-pink surfaces
+    expect(contrastRatio('#46323d', '#ffffff')).toBeGreaterThanOrEqual(10);
+    expect(contrastRatio('#46323d', '#fff9fb')).toBeGreaterThanOrEqual(9.5);
+    expect(contrastRatio('#846878', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#b83265', '#ffe6f0')).toBeGreaterThanOrEqual(4.8);
+    expect(contrastRatio('#7d5626', '#fff8eb')).toBeGreaterThanOrEqual(5.5);
+
+    const feedbackJs = readFileSync(path.join(STUDIO_DIR, 'wearFeedback.js'), 'utf8');
+    for (const slot of ['headwear', 'face', 'bag', 'back']) {
+      expect(feedbackJs).toContain(slot);
+    }
+    const mobileJs = readFileSync(path.join(STUDIO_DIR, 'mobileWorkbench.js'), 'utf8');
+    for (const candy of ['樱粉', '奶黄', '薄荷', '香芋', '晴空', '奶霜']) {
+      expect(mobileJs).toContain(candy);
+    }
+
+    const { helpDeskCatalog, buildHelpDeskKnowledge } = await import('./sullyHelpDesk');
+    const studioChapter = helpDeskCatalog.find(p => p.title === '造型室');
+    expect(studioChapter?.areas.map(a => a.label)).toContain('保存造型和导出透明 PNG');
+    const lookup = buildHelpDeskKnowledge([], []);
+    expect(lookup([{role:'user',content:'造型室怎么导出透明 PNG？'}])).toContain('尚未保存的试穿效果');
+    const outfitAnswer = lookup([{ role: 'user', content: '分片造型室怎么一键试穿草莓茶会洛丽塔或随机灵感搭配' }]);
+    expect(outfitAnswer).toContain('草莓茶会洛丽塔');
+    expect(outfitAnswer).toContain('灵感搭配');
+    const trimAnswer = lookup([{ role: 'user', content: '造型室怎么给头饰追加甜心花边或珍珠串饰辅料' }]);
+    expect(trimAnswer).toContain('甜心花边');
+    expect(trimAnswer).toContain('珍珠串饰');
+    const basewearAnswer = lookup([{role:'user',content:'造型室的贴身连体衣怎么调袖长和裤长'}]);
+    expect(basewearAnswer).toContain('加载整件贴图');
+    expect(basewearAnswer).toContain('无袖');
+  });
+});

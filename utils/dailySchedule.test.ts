@@ -10,7 +10,8 @@ vi.mock('./db', () => ({
 }));
 
 import { DB } from './db';
-import { getDailyScheduleForChar, getLocalDailySchedule } from './dailySchedule';
+import { editDailyScheduleSlot, getDailyScheduleForChar, getLocalDailySchedule } from './dailySchedule';
+import { resolveScheduleSlots } from './scheduleInjection';
 import type { CharacterProfile, DailySchedule } from '../types';
 
 const originalTimeZone = process.env.TZ;
@@ -77,6 +78,38 @@ describe('local daily schedule compatibility', () => {
         await expect(getLocalDailySchedule('char-1', at)).resolves.toBe(current);
         expect(getSchedule).toHaveBeenCalledWith('char-1', '2026-07-21');
         expect(saveSchedule).not.toHaveBeenCalled();
+    });
+
+    it('读取旧乱序日程时恢复聊天的当前与下一项，同一时间保留原顺序', async () => {
+        const at = new Date(2026, 6, 21, 10, 30);
+        const current = schedule('2026-07-21', at.getTime());
+        const evening = { startTime: '19:00', activity: '晚饭' };
+        const early = { startTime: '8:00', activity: '早餐' };
+        const walk = { startTime: '10:00', activity: '散步' };
+        const park = { startTime: '10:00', activity: '到公园' };
+        current.slots = [evening, walk, park, early];
+        getSchedule.mockResolvedValueOnce(current);
+
+        const result = await getLocalDailySchedule('char-1', at);
+        expect(result?.slots).toEqual([early, walk, park, evening]);
+        expect(resolveScheduleSlots(result, at)).toEqual({ current: park, next: evening });
+        expect(current.slots).toEqual([evening, walk, park, early]);
+        expect(saveSchedule).not.toHaveBeenCalled();
+    });
+
+    it('编辑开始时间立即移到对应位置，同行的地点、独白和小剧场仍跟随活动', () => {
+        const current = schedule('2026-07-21', 1);
+        const outing = { startTime: '07:00', activity: '看展', location: '美术馆', innerThought: '想去看画',
+            theater: { lines: [], generatedAt: 1 } };
+        const lunch = { startTime: '12:00', activity: '午餐' };
+        current.slots = [outing, lunch];
+
+        const later = editDailyScheduleSlot(current, 0, { startTime: '18:00', activity: '看展' });
+        expect(later.slots).toEqual([lunch, { ...outing, startTime: '18:00' }]);
+        expect(resolveScheduleSlots(later, new Date(2026, 6, 21, 13))).toEqual({ current: lunch, next: later.slots[1] });
+        const earlier = editDailyScheduleSlot(later, 1, { startTime: '06:30', activity: '晨跑' });
+        expect(earlier.slots).toEqual([{ startTime: '06:30', activity: '晨跑', location: '美术馆' }, lunch]);
+        expect(current.slots).toEqual([outing, lunch]);
     });
 
     it('rekeys a legacy UTC record only when generated on the current local day', async () => {

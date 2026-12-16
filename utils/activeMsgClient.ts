@@ -1121,11 +1121,12 @@ const formatHistoryLine =(role: string, content: any, char: CharacterProfile, us
 };
 
 /**
- * 召回正文里的「（今天）」「（距今约 3 天）」「（剩余 2 天）」按召回那一刻算，模板到点才渲染，
- * 隔夜触发就会把昨天的事说成今天。只去掉这层相对距离，绝对日期保留——
- * 到点由 worker 填当前时间，角色自己能算出隔了多久。格式见 formatMemoryDateWithDistance。
+ * 召回正文里的「（今天）」「（距今约 3 天）」「（距今约1～3天）」「（剩余 2 天）」按召回那一刻算，模板到点才渲染，
+ * 隔夜触发就会把昨天的事说成今天。只去掉这层相对距离，绝对日期及日期范围保留——
+ * 到点由 worker 填当前时间，角色自己能算出隔了多久。格式见 formatMemoryDateWithDistance / formatMemoryDateRange。
  */
 const stripRecallDayDistance = (text: string): string => text
+  .replace(/(\d{4}年\d{1,2}月\d{1,2}日至(?:\d{4}年)?(?:\d{1,2}月)?\d{1,2}日)（(?:距今约\d+～\d+天|约\d+～\d+天后|(?:今天|\d+天前)至(?:今天|\d+天后))）/g, '$1')
   .replace(/(\d{4}年\d{1,2}月\d{1,2}日)（(?:今天|距今约\d+天|约\d+天后)）/g, '$1')
   .replace(/（剩余 \d+ 天）/g, '');
 

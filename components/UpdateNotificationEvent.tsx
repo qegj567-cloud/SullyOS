@@ -7,6 +7,8 @@ import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
 import { AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY } from '../utils/novemberNotices';
 import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
 import { GameNightUpdatePopup, GAME_NIGHT_UPDATE_KEY } from './os/GameNightUpdatePopup';
+import { DesktopPetUpdatePopup, PET_UPDATE_KEY } from './os/DesktopPetUpdatePopup';
+import { RELEASE_CHANNEL } from '../utils/releaseChannel';
 import { trackEvent } from '../utils/analytics';
 import { packageHas } from '../utils/iosPackage';
 
@@ -81,6 +83,15 @@ const AmsgRecentUpdateAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onEx
     }} />;
 };
 
+const DesktopPetAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    return <DesktopPetUpdatePopup onDone={onExit} onVisit={() => {
+        appShortcutLaunch.request({ appId: AppID.DesktopPet, entryId: 'stage' });
+        openApp(AppID.DesktopPet);
+        onExit();
+    }} />;
+};
+
 const GameNightAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
     const { openApp } = useOS();
     return <GameNightUpdatePopup onDone={onDone} onVisit={() => { openApp(AppID.GroupChat); onExit(); }} />;
@@ -99,12 +110,22 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 const UPDATE_QUEUE = [
     // 本月感谢信在本轮启动公告里先送达，收件后其余公告留到下次。
     ...(packageHas('tipping') ? [{ key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> }] : []),
+    ...(RELEASE_CHANNEL === 'stable' ? [{ key: PET_UPDATE_KEY, render: (props: UpdatePopupProps) => <DesktopPetAnnouncement {...props} /> }] : []),
     { key: GAME_NIGHT_UPDATE_KEY, render: (props: UpdatePopupProps) => <GameNightAnnouncement {...props} /> },
     { key: HELP_STICKERS_UPDATE_KEY, render: (props: UpdatePopupProps) => <HelpStickersAnnouncement {...props} /> },
     { key: AMSG_RECENT_UPDATE_KEY, render: (props: UpdatePopupProps) => <AmsgRecentUpdateAnnouncement {...props} /> },
 ];
 
 const isPending = (entry: (typeof UPDATE_QUEUE)[number]): boolean => !isUpdateSeen(entry.key);
+
+// 仅本机的中断留痕，沿用 isTaskTraceKey 的备份排除规则。只记录公告键，不代替用户确认已读。
+export const UPDATE_POPUP_PROGRESS = 'sullyos_notice_update_popup_progress_v1';
+
+function clearPopupProgress(key: string) {
+    try {
+        if (localStorage.getItem(UPDATE_POPUP_PROGRESS) === key) localStorage.removeItem(UPDATE_POPUP_PROGRESS);
+    } catch { /* Storage may become unavailable. */ }
+}
 
 export const shouldShowUpdateNotification = (): boolean => UPDATE_QUEUE.some(isPending);
 
@@ -126,8 +147,29 @@ interface UpdateNotificationControllerProps {
 export const UpdateNotificationController: React.FC<UpdateNotificationControllerProps> = ({ onClose }) => {
     // 进场时把没看过的挑出来定住。每次渲染重算的话，当前这条一被标记已读就会自己从队列里
     // 消失、直接跳到下一条，用户还没来得及点——推进队列的只能是下面 onDone 那一下。
-    const [pending, setPending] = React.useState(() => UPDATE_QUEUE.filter(isPending));
+    const [pending, setPending] = React.useState(() => {
+        const queue = UPDATE_QUEUE.filter(isPending);
+        // 旧内核没有原生模态框时，让启动继续，避免页面停在不可见的公告后面。
+        if (typeof HTMLDialogElement === 'undefined' || typeof HTMLDialogElement.prototype.showModal !== 'function') return [];
+        try {
+            // 上一次在同一条公告上退出或崩溃，本轮整队让路，下一次启动再试。
+            if (queue[0]?.key === localStorage.getItem(UPDATE_POPUP_PROGRESS)) return [];
+        } catch { return []; }
+        return queue;
+    });
     const current = pending[0];
+
+    React.useLayoutEffect(() => {
+        // 在子组件的 showModal 和首帧绘制前写入。正常换页、关闭或卸载时清除。
+        try {
+            if (!current) {
+                localStorage.removeItem(UPDATE_POPUP_PROGRESS);
+                return;
+            }
+            localStorage.setItem(UPDATE_POPUP_PROGRESS, current.key);
+        } catch { return; }
+        return () => clearPopupProgress(current.key);
+    }, [current]);
 
     React.useEffect(() => {
         if (!current) onClose();
@@ -139,7 +181,7 @@ export const UpdateNotificationController: React.FC<UpdateNotificationController
         <React.Fragment key={current.key}>
             {current.render({
                 onDone: () => setPending((rest) => rest.slice(1).filter(isPending)),
-                onExit: onClose,
+                onExit: () => { clearPopupProgress(current.key); onClose(); },
             })}
         </React.Fragment>
     );

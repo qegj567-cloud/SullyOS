@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
+import { useNavigationBallAppearance } from '../../utils/navigationBallAppearance';
+import NavigationBallFace from './NavigationBallFace';
 import { NAVIGATION_SLOT_APPS, NAVIGATION_BALL_POSITION_KEY, subscribeNavigationBallPositionReset, useNavigationBallEnabled, useNavigationBallSlots, useNavigationPickerOpen } from '../../utils/navigationBall';
 import { Icons } from '../../constants';
 import { ArrowUUpLeft, GearSix, House, PlugsConnected, Plus, SlidersHorizontal, X } from '@phosphor-icons/react';
@@ -12,7 +14,6 @@ import { describeNavigationShortcut, type SettingsShortcutId, type NavigationSho
 import { launchNavigationShortcut } from '../../utils/navigationShortcutLaunch';
 import { clampBubblePos, resolveSafeTopInset } from '../../utils/floatingBallBounds';
 import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
-import './NavigationBall.css';
 
 const POSITION_KEY = NAVIGATION_BALL_POSITION_KEY;
 const SIZE = 44;
@@ -41,6 +42,7 @@ type NavigationActions = {
 };
 export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onConfigure, characters = [] }: NavigationActions) {
   const slots = useNavigationBallSlots();
+  const appearance = useNavigationBallAppearance();
   const root = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<Position | null>(readPosition);
   const [open, setOpen] = useState(false);
@@ -125,7 +127,7 @@ export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onC
         latest.current = next; setPosition(next);
       }} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
       onClick={event => { if (event.detail !== 0 && suppressClick.current) { suppressClick.current = false; return; } setOpen(value => !value); }}>
-      <span aria-hidden="true" />
+      <NavigationBallFace {...appearance} />
     </button>
     {open && <div className="navigation-ball-panel" role="group" aria-label="快捷导航"
       style={{ left: panelLeft, top: panelTop, width: panelWidth, maxHeight: availableHeight, overflowY: 'auto' }}>

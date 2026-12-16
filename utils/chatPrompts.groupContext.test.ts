@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ChatPrompts } from './chatPrompts';
+import { ChatPrompts, buildChatVoicePrompt } from './chatPrompts';
 import { DB } from './db';
 import { setCharNameRegistry, getCharNameById } from './charNameRegistry';
 
@@ -41,6 +41,30 @@ describe('群聊背景注入 · 发言人真实标注', () => {
         expect(injected).toContain('阿二: 加宽粉');
         expect(injected).toContain('群友: 幽灵发言');
         expect(injected).not.toContain('Member');
+    });
+
+    it('群里的双语消息在群聊背景里只取原文侧，语音消息照私聊带标签', async () => {
+        await DB.saveMessage({ charId: 'char-b', groupId: 'g-test', role: 'assistant', type: 'text', content: 'See you\n%%BILINGUAL%%\n回头见' } as any);
+        await DB.saveMessage({ charId: 'char-b', groupId: 'g-test', role: 'assistant', type: 'text', content: '<语音>Bye</语音>\n<字幕>拜</字幕>' } as any);
+        const parts = await ChatPrompts.buildSystemPromptParts(charA, userProfile, groups, [], [], []);
+        expect(parts.volatileState).toContain('阿二: See you\n');
+        expect(parts.volatileState).not.toContain('%%BILINGUAL%%');
+        expect(parts.volatileState).not.toContain('回头见');
+        expect(parts.volatileState).toContain('阿二: <语音>Bye</语音>\n<字幕>拜</字幕>');
+    });
+
+    it('私聊语音段抽成 buildChatVoicePrompt 后私聊提示词里原样还在', async () => {
+        const voiceChar = { ...charA, chatVoiceEnabled: true, chatVoiceLang: 'en' };
+        const parts = await ChatPrompts.buildSystemPromptParts(voiceChar, userProfile, [], [], [], []);
+        expect(parts.stable).toContain(buildChatVoicePrompt(voiceChar));
+        expect(buildChatVoicePrompt(voiceChar)).toContain('### 🎤 语音消息功能');
+    });
+
+    it('群消息上的心象不进成员私聊的群聊背景', async () => {
+        await DB.saveMessage({ charId: 'char-b', groupId: 'g-test', role: 'assistant', type: 'text', content: '明天见', metadata: { thinkingChain: '其实不想去' } } as any);
+        const parts = await ChatPrompts.buildSystemPromptParts(charA, userProfile, groups, [], [], []);
+        expect(parts.volatileState).toContain('明天见');
+        expect(parts.volatileState).not.toContain('其实不想去');
     });
 });
 

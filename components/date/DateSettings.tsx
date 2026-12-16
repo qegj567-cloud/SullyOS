@@ -7,7 +7,7 @@ import { CharacterProfile, SpriteConfig, DateStyleConfig, DateExperienceConfig }
 import DateExperiencePicker from './DateExperiencePicker';
 import { dateSessionOptions, snapshotDateExperience } from '../../utils/dateExperience';
 import { useBlobRefUrl } from '../../utils/blobRef';
-import { pickDateFallbackSprite } from '../../utils/dateSprites';
+import { dateSpritesForSkin, pickDateFallbackSprite } from '../../utils/dateSprites';
 import TokenImg from '../os/TokenImg';
 import ObserveSettings from './ObserveSettings';
 import DateExtraPresets from './DateExtraPresets';
@@ -173,8 +173,6 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
     };
     // 拖动即时预览，松手/键盘调整后落库；退出也写入尚未结束的调整，避免逐帧写库。
     const spriteSliderEvents = { onPointerUp: commitSpriteConfig, onPointerCancel: commitSpriteConfig, onKeyUp: commitSpriteConfig, onBlur: commitSpriteConfig };
-    const skinSets = char.dateSkinSets || [];
-    const activeSkinId = char.activeSkinSetId || null;
 
     useEffect(() => {
         setTempSpriteConfig(char.spriteConfig || DEFAULT_SPRITE_CONFIG);
@@ -185,20 +183,12 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
         };
     }, [char.id]);
 
-    const sprites = char.sprites || {};
-    // Preview shows active skin set's sprites if one is selected
-    const previewSprites = React.useMemo(() => {
-        if (activeSkinId) {
-            const skin = skinSets.find(s => s.id === activeSkinId);
-            if (skin && Object.keys(skin.sprites).length > 0) return skin.sprites;
-        }
-        return sprites;
-    }, [activeSkinId, skinSets, sprites]);
     const currentSpriteImg = pickDateFallbackSprite(
-        previewSprites,
+        dateSpritesForSkin(char),
         [...REQUIRED_EMOTIONS, ...(char.customDateSprites || [])],
-        char.dateBackground ? undefined : char.avatar,
     );
+    const previewAvatar = char.dateAvatarOnly === true || (!currentSpriteImg && !char.dateBackground);
+    const previewImage = previewAvatar ? char.avatar : currentSpriteImg;
 
     return (
         <div ref={pageRef} className="h-full min-h-0 w-full bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
@@ -219,12 +209,12 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
             </button>
             {/* Live Preview Area */}
             {previewOpen && <div className="h-64 bg-black relative overflow-hidden shrink-0 border-b border-slate-200">
-                {readingAppearance.id!=='none'&&<div className="absolute inset-0 z-10 px-8 py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name} · 阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
+                {readingAppearance.id!=='none'&&!char.dateAvatarOnly&&<div className="absolute inset-0 z-10 px-8 py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name} · 阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
                     <div className="absolute inset-0 bg-cover bg-center opacity-60" style={{ backgroundImage: dateBackgroundUrl ? `url("${dateBackgroundUrl}")` : 'none' }}></div>
                     <div className="absolute inset-0 flex items-end justify-center pointer-events-none">
-                        {currentSpriteImg && <TokenImg
-                        value={currentSpriteImg}
-                        className="max-h-[90%] object-contain transition-transform"
+                        {previewImage && <TokenImg
+                        value={previewImage}
+                        className={previewAvatar ? 'mb-16 h-16 w-16 rounded-full object-cover ring-2 ring-white/20' : 'max-h-[90%] object-contain transition-transform'}
                         style={{ 
                             transform: `translate(${tempSpriteConfig.x}%, ${tempSpriteConfig.y}%) scale(${tempSpriteConfig.scale})`
                         }}
@@ -234,6 +224,13 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
             </div>}
 
             <div className="p-5 space-y-8">
+                <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4">
+                    <div>
+                        <h3 className="text-sm font-bold">只显示头像</h3>
+                        <p className="mt-1 text-xs text-slate-500">陪伴立绘模式使用圆形头像，可在下方调整大小和位置。关闭后恢复当前套装。</p>
+                    </div>
+                    <DateSettingSwitch label="只显示头像" checked={char.dateAvatarOnly === true} onChange={dateAvatarOnly => updateCharacter(char.id, { dateAvatarOnly })} />
+                </div>
                 <Section title="立绘位置调整">
                     <div className="space-y-6">
                         <div>

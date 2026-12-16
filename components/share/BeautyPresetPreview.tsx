@@ -10,6 +10,18 @@ import {bindDecorationPreview,type DecorationPreviewState} from '../../utils/dec
 
 export interface BeautyPreviewHandle { capture: () => Promise<HTMLCanvasElement> }
 interface Props { data: unknown; compact?: boolean; sceneScope?: 'preset'|'all'; thumbnailPart?:DecorationThumbnailPart|'full' }
+// 列表里的 Shadow DOM 不继承页面的减弱模糊规则。这里只处理缩略图，详情和封面沿用作者样式。
+const THUMBNAIL_CSS = `
+:host, :host::before, :host::after,
+:host([data-beauty-preview-source]) *,
+:host([data-beauty-preview-source]) *::before,
+:host([data-beauty-preview-source]) *::after {
+  animation: none !important;
+  transition: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}`;
+
 function copyPaint(element: Element, scrolls: Array<[HTMLElement,number,number]>): HTMLElement {
   const clone = (element instanceof HTMLTextAreaElement ? document.createElement('div') : element.cloneNode(false)) as HTMLElement;
   const computed = getComputedStyle(element);
@@ -62,11 +74,20 @@ export default memo(forwardRef<BeautyPreviewHandle, Props>(function BeautyPreset
   const [visible,setVisible]=useState(!compact);
   useEffect(()=>{
     if(!compact||typeof IntersectionObserver==='undefined'){setVisible(true);return;}
-    const observer=new IntersectionObserver(items=>setVisible(items.some(item=>item.isIntersecting)),{rootMargin:'80px'});
+    const observer = new IntersectionObserver(items => {
+      // 每个观察器只看自己的缩略图，快速滑过时同一批可能同时有进入和离开的记录。
+      if (items.length) setVisible(items[items.length - 1].isIntersecting);
+    }, {rootMargin:'80px'});
     if(container.current)observer.observe(container.current);
     return()=>observer.disconnect();
   },[compact]);
   useEffect(() => {
+    if (compact && !visible) {
+      // 上一次 effect 已取消排队任务并回收 Blob URL。保留占位尺寸，清空样式和节点，滚回时重新构建。
+      host.current?.shadowRoot?.replaceChildren();
+      setReady(false);
+      return;
+    }
     if(!visible||soundOnly)return;
     setReady(false); setError('');
     let alive = true;let cleanup:undefined|(()=>void);let releaseImages:undefined|(()=>void);
@@ -83,8 +104,8 @@ export default memo(forwardRef<BeautyPreviewHandle, Props>(function BeautyPreset
       const style = document.createElement('style');
       // Only text CSS and our own escaped sample markup cross this boundary, never scripts.
       shadow.adoptedStyleSheets=[];
-      style.textContent = sample ? sample.css+'\n*{animation:none!important;transition:none!important;pointer-events:none!important}.sample-messages,.no-scrollbar{pointer-events:auto!important}'+(!compact?'[data-preview-action],[data-preview-action] *,[data-preview-backdrop],.sully-chat-transfer-dialog{pointer-events:auto!important}[data-preview-action]:focus-visible{outline:2px solid #8a72ad!important;outline-offset:2px}':'') : (parsed.querySelector('style')?.textContent || '').replace('html,body{', '.beauty-preview-body{').replace('body{background:', '.beauty-preview-body{background:');
-      const images = await resolveCssImageUrls(style.textContent || '');
+      const previewCss = sample ? sample.css+'\n*{animation:none!important;transition:none!important;pointer-events:none!important}.sample-messages,.no-scrollbar{pointer-events:auto!important}'+(!compact?'[data-preview-action],[data-preview-action] *,[data-preview-backdrop],.sully-chat-transfer-dialog{pointer-events:auto!important}[data-preview-action]:focus-visible{outline:2px solid #8a72ad!important;outline-offset:2px}':'') : (parsed.querySelector('style')?.textContent || '').replace('html,body{', '.beauty-preview-body{').replace('body{background:', '.beauty-preview-body{background:');
+      const images = await resolveCssImageUrls(compact ? previewCss + THUMBNAIL_CSS : previewCss);
       if (!alive) {images.dispose(); return;}
       releaseImages = images.dispose; style.textContent = images.css;
       const body = document.createElement('div'); body.className = 'beauty-preview-body';

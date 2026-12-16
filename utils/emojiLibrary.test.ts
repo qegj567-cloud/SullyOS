@@ -267,6 +267,11 @@ it('only includes sent user stickers for opted-in private chat; optional vision 
         }).apiMessages;
     expect(history([msg], false)[0].content).toContain('眨眼');
     expect(JSON.stringify(history([msg], false))).not.toContain('blobref');
+    const remote = { ...msg, content: 'https://example.test/sticker.png' };
+    const text = { ...msg, id: 2, type: 'text' as const, content: '今天好呀' };
+    expect(JSON.stringify(history([remote, text], true))).toContain(remote.content);
+    expect(JSON.stringify(history([remote, text], false))).not.toContain(remote.content);
+    expect(JSON.stringify(history([remote, text], true, true))).not.toContain(remote.content);
     expect(history([msg], true)[0].content).toContainEqual({
         type: 'image_url',
         image_url: { url: msg.content },
@@ -296,4 +301,31 @@ it('only includes sent user stickers for opted-in private chat; optional vision 
     } finally {
         vi.unstubAllGlobals();
     }
+});
+
+it('shares a workshop look across poses, restores it with media, and keeps it out of standalone packs',async()=>{
+    const group={id:'chibi_stickers_pet-a',name:'桌宠',personalOnly:false,allowedCharacterIds:['pet-a']};
+    const project=new Blob([JSON.stringify({figure:{body:'01'},hairColor:'#345678'})],{type:'application/vnd.sully.chibi+json'});
+    for(const [name,image,pose] of [['喝咖啡',gif,'reaction-coffee'],['读书',png,'reaction-read']] as const){
+        await importSticker({name,group:group.name,read:async()=>image},group,true,new Map(),'pet-a',{project,pose,sully:false});
+    }
+    const items=await DB.getEmojis();
+    const ref=items[0].chibiSource!.projectRef;
+    expect(items).toHaveLength(2);
+    expect(items[1].chibiSource!.projectRef).toBe(ref);
+    const archive=async(mode:'full'|'media_only'|'text_only')=>JSZip.loadAsync(await (await exportUserSpaces(mode,'current')).arrayBuffer());
+    const text=await archive('text_only'),media=await archive('media_only'),full=await archive('full');
+    expect(JSON.parse(await full.file('user-spaces.json')!.async('string')).blobs).toHaveLength(3);
+    await importUserSpaces(text);
+    expect((await DB.getEmojis())[0].chibiSource?.projectRef).toBe('');
+    await importUserSpaces(media);
+    expect((await DB.getEmojis())[0].chibiSource?.projectRef).toBe(ref);
+    await importUserSpaces(full);
+    const restored=await DB.getEmojis();
+    expect(restored.map(x=>x.chibiSource)).toEqual(items.map(x=>x.chibiSource));
+    expect(await (await getBlobForRef(restored[0].chibiSource!.projectRef))!.text()).toBe(await project.text());
+    const pack=await prepareEmojiExport(restored.map(x=>({...x,chibiSource:{...x.chibiSource!,projectRef:''}})));
+    const zip=await JSZip.loadAsync(await pack.blob.arrayBuffer());
+    expect(Object.keys(zip.files)).toHaveLength(3);
+    expect(await zip.file('sully-stickers.json')!.async('string')).not.toContain('chibiSource');
 });

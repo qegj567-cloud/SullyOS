@@ -27,7 +27,11 @@ export async function loadRangeMessagePage(charId: string, options: {
     limit?: number;
     includeEmpty?: boolean;
     signal?: AbortSignal;
+    /** 有值时按群翻页，第一个参数不再使用；返回的消息保留各自发言人的 charId。 */
+    groupId?: string;
 } = {}): Promise<RangeMessagePage> {
+    const groupId = options.groupId;
+    const indexKey = groupId ?? charId;
     const db = await openDB();
     const limit = Math.max(1, Math.min(100, options.limit || 50));
     const query = normalizeRangeSearchText(options.query || '');
@@ -36,7 +40,7 @@ export async function loadRangeMessagePage(charId: string, options: {
     if (options.signal?.aborted) throw new DOMException('已取消', 'AbortError');
     return new Promise((resolve, reject) => {
         const transaction = db.transaction('messages', 'readonly');
-        const request = transaction.objectStore('messages').index('charId').openCursor(IDBKeyRange.only(charId), forward ? 'next' : 'prev');
+        const request = transaction.objectStore('messages').index(groupId ? 'groupId' : 'charId').openCursor(IDBKeyRange.only(indexKey), forward ? 'next' : 'prev');
         const messages: Message[] = [];
         let hasMore = false;
         const abort = () => { try { transaction.abort(); } catch {} };
@@ -50,18 +54,18 @@ export async function loadRangeMessagePage(charId: string, options: {
             if (!cursor) return;
             const id = Number(cursor.primaryKey);
             if (boundary !== undefined && (forward ? id <= boundary : id >= boundary)) {
-                if (forward ? id < boundary : id > boundary) cursor.continuePrimaryKey(charId, boundary);
+                if (forward ? id < boundary : id > boundary) cursor.continuePrimaryKey(indexKey, boundary);
                 else cursor.continue();
                 return;
             }
             const message = cursor.value as Message;
-            if (!message.groupId) {
+            if (groupId ? message.groupId === groupId : !message.groupId) {
                 const rawContent = readableContent(message);
                 const content = rawContent.trim() || !options.includeEmpty ? rawContent : '[空消息]';
                 if (content.trim() && (!query || normalizeRangeSearchText(`${content} ${formatRangeTimestamp(message.timestamp)}`).includes(query))) {
                     if (messages.length === limit) { hasMore = true; return; }
                     // 不把附件、metadata、完整正文留在 React 状态里。
-                    messages.push({ id: message.id, charId, role: message.role, type: message.type, timestamp: message.timestamp, content: content.slice(0, 160), metadata: { source: message.metadata?.source } });
+                    messages.push({ id: message.id, charId: groupId ? message.charId : charId, role: message.role, type: message.type, timestamp: message.timestamp, content: content.slice(0, 160), metadata: { source: message.metadata?.source } });
                 }
             }
             cursor.continue();

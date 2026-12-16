@@ -157,23 +157,61 @@ export const getPeriodIntervals = (records: LifeRecord[], today: string = lifeTo
     return intervals;
 };
 
-/**
- * 该计划今天是否该吃：enabled + （疗程则在 startDate~endDate 内）+ 频率命中
- * （锚点日 = startDate，无则创建当天；按天数差对 intervalDays 取模）。
- */
-export const isMedPlanDueToday = (plan: MedPlan, today: string = lifeToday()): boolean => {
-    if (!plan.enabled) return false;
-    if (plan.planKind === 'course') {
-        if (plan.startDate && today < plan.startDate) return false;
-        if (plan.endDate && today > plan.endDate) return false;
+const medPlanStart = (plan: MedPlan) => plan.startDate || getLocalDateKey(new Date(plan.createdAt));
+
+/** 总览、药盒、聊天和定时快照共用。只推导，不改写起点或补造历史。 */
+export function buildMedSchedule(plans: MedPlan[], records: LifeRecord[], date: string, today = date) {
+    const asOf = date < today ? date : today;
+    const byId = new Map(plans.map(p => [p.id, p]));
+    // 旧记录和角色代记可能只有名字。同名早晚两项不能靠一次打卡一起推进。
+    const uniqueNames = new Map<string, MedPlan | undefined>();
+    for (const p of plans) uniqueNames.set(p.name, uniqueNames.has(p.name) ? undefined : p);
+    const latest = new Map<string, string>();
+    const taken = new Map<string, LifeRecord>();
+    const otherRecords: LifeRecord[] = [];
+    for (const r of records) {
+        if (r.module !== 'med' || r.reviewStatus === 'rejected' || r.date > asOf) continue;
+        const p = r.payload.planId ? byId.get(r.payload.planId) : uniqueNames.get(r.payload.name);
+        if (!p || !p.enabled || r.date < medPlanStart(p)
+            || (p.planKind === 'course' && p.endDate && r.date > p.endDate)) {
+            if (r.date === date) otherRecords.push(r);
+            continue;
+        }
+        if (r.date === date) {
+            if (!taken.has(p.id)) taken.set(p.id, r);
+            else otherRecords.push(r);
+        } else if (r.date > (latest.get(p.id) || '')) {
+            latest.set(p.id, r.date);
+        }
     }
-    const interval = Math.max(1, plan.intervalDays || 1);
-    const anchor = plan.startDate || getLocalDateKey(new Date(plan.createdAt));
-    const diff = diffDays(anchor, today);
-    if (diff < 0) return false;
-    if (interval === 1) return true;
-    return diff % interval === 0;
-};
+    const entries = plans.filter(p => p.enabled).map(plan => {
+        const end = plan.planKind === 'course' ? plan.endDate : undefined;
+        const interval = Math.max(1, plan.intervalDays || 1);
+        const rolling = plan.carryForward === true;
+        const last = latest.get(plan.id);
+        const first = rolling && last ? addDays(last, interval) : medPlanStart(plan);
+        // 日期选择器预览未来时，最多将未打卡项顺延到现实的今天，再按间隔预排。
+        const anchor = rolling && first < asOf ? asOf : first;
+        const days = diffDays(anchor, date);
+        const hit = days >= 0 && days % interval === 0;
+        const record = taken.get(plan.id);
+        const due = (!end || date <= end) && (hit || (rolling && !!record));
+        if (record && !due) otherRecords.push(record);
+        // 今天已打卡的顺延计划直接从今天起算。固定计划始终沿用原来的周期。
+        let nextDate = anchor;
+        if (rolling && record) nextDate = addDays(date, interval);
+        else if (days >= 0) nextDate = hit && !record ? date : addDays(date, interval - days % interval);
+        return {
+            plan, due, taken: due ? record : undefined,
+            carried: due && rolling && interval > 1 && !record && first < date && date === asOf,
+            nextDate: end && nextDate > end ? undefined : nextDate,
+        };
+    });
+    return { entries, otherRecords };
+}
+
+export const isMedPlanDueToday = (plan: MedPlan, today = lifeToday(), records: LifeRecord[] = []): boolean =>
+    buildMedSchedule([plan], records, today).entries[0]?.due ?? false;
 
 /** 频率的展示文案 */
 export const medFreqLabel = (plan: MedPlan): string => {
@@ -274,42 +312,44 @@ const groupRecentByDate = <T>(
 const buildMedSummary = (
     plans: MedPlan[], records: LifeRecord[], today: string, absolute = false,
 ): string => {
+    const { entries, otherRecords } = buildMedSchedule(plans, records, today);
+    entries.sort((a, b) => a.plan.time.localeCompare(b.plan.time));
+    const reminder = '未打卡不代表漏服。只能提醒核对记录，不要建议补服或调整剂量。';
     if (absolute) {
-        const enabled = plans.filter(p => p.enabled).sort((a, b) => a.time.localeCompare(b.time));
         const taken = groupRecentByDate(
             effective(records).filter(r => r.module === 'med'), r => r.date, today, 3,
         );
+        const enabled = entries.filter(entry => entry.nextDate);
         if (enabled.length === 0 && taken.length === 0) return '- 用药：暂无长期用药计划与记录。';
         const lines: string[] = [];
         if (enabled.length > 0) {
-            const items = enabled.map(p => {
+            const items = enabled.map(({ plan: p, nextDate }) => {
                 const course = p.planKind === 'course' && p.endDate ? `，疗程至${fmtCN(p.endDate)}` : '';
-                return `${p.time} ${p.name}${p.dosage ? `(${p.dosage})` : ''}（${medFreqLabel(p)}${course}）`;
+                const mode = p.carryForward === true ? '，未打卡顺延，按打卡日重算' : '';
+                return `${p.time} ${p.name}${p.dosage ? `(${p.dosage})` : ''}（${medFreqLabel(p)}${course}${mode}，下次计划日 ${nextDate}）`;
             });
-            lines.push(`- 用药计划：${items.join('；')}。对着当前时间看：某个点早就过了、当天却没有对应的服用记录，可以视语境顺口提醒一句，别反复催。`);
+            lines.push(`- 用药计划：${items.join('；')}。仅为 ${today} 的快照，后续打卡可能改变计划日。${reminder}`);
         }
         lines.push(taken.length > 0
             ? `- 最近服药记录：${taken.map(g => `${fmtCN(g.date)} ${g.items.map(r => r.payload.name).join('、')}`).join('；')}。`
             : '- 最近服药记录：暂无。');
         return lines.join('\n');
     }
-    const duePlans = plans.filter(p => isMedPlanDueToday(p, today)).sort((a, b) => a.time.localeCompare(b.time));
-    const todayMeds = effective(records).filter(r => r.module === 'med' && r.date === today);
-    if (plans.filter(p => p.enabled).length === 0 && todayMeds.length === 0) return '- 用药：暂无长期用药计划与记录。';
+    const duePlans = entries.filter(entry => entry.due);
+    if (entries.length === 0 && otherRecords.length === 0) return '- 用药：暂无长期用药计划与记录。';
     const lines: string[] = [];
     if (duePlans.length > 0) {
-        const items = duePlans.map(p => {
-            const taken = todayMeds.some(r => (r.payload.planId && r.payload.planId === p.id) || r.payload.name === p.name);
+        const items = duePlans.map(({ plan: p, taken, carried }) => {
             const course = p.planKind === 'course' && p.endDate ? `，疗程至${fmtCN(p.endDate)}` : '';
-            return `${p.time} ${p.name}${p.dosage ? `(${p.dosage})` : ''}（${medFreqLabel(p)}${course}）${taken ? '✓已服' : '✗未服'}`;
+            const dose = taken ? taken.payload.dosage : p.dosage;
+            return `${taken?.payload.time || p.time} ${taken?.payload.name || p.name}${dose ? `(${dose})` : ''}（${medFreqLabel(p)}${course}）${taken ? '✓已打卡' : carried ? '顺延待核对' : '未打卡'}`;
         });
-        lines.push(`- 今日待服：${items.join('；')}。到点没服的，你可以视语境顺口提醒一句，别反复催。`);
+        lines.push(`- 今日待服：${items.join('；')}。${reminder}`);
     } else {
         lines.push('- 今日待服：无（按频率今天轮空或计划都停用）。');
     }
-    const offPlan = todayMeds.filter(r => !r.payload.planId && !plans.some(p => p.name === r.payload.name));
-    if (offPlan.length > 0) {
-        lines.push(`- 计划外用药：${offPlan.map(r => r.payload.name).join('、')}。`);
+    if (otherRecords.length > 0) {
+        lines.push(`- 其他用药记录：${otherRecords.map(r => r.payload.name).join('、')}。`);
     }
     return lines.join('\n');
 };
@@ -344,19 +384,36 @@ export const weekStartOf = (today: string): string => {
     return addDays(today, -((dow + 6) % 7));
 };
 
+/** 无项目名的旧手环记录也按有效消耗或时长计次，允许手动排除全天汇总。 */
+export function countsAsWorkout(r: LifeRecord): boolean {
+    if (r.module !== 'exercise' || r.reviewStatus === 'rejected') return false;
+    return r.payload.countsAsWorkout ?? (r.kind !== 'band_summary'
+        || Number(r.payload.activeKcal) > 0 || parseFloat(r.payload.duration) > 0);
+}
+
+export function weeklyWorkoutCount(records: LifeRecord[], date: string, today = lifeToday()) {
+    const start = weekStartOf(date);
+    const end = addDays(start, 6);
+    return records.filter(r => r.date >= start && r.date <= end && r.date <= today && countsAsWorkout(r)).length;
+}
+
 /** absolute 见 buildPeriodSummary 的说明：列最近几次锻炼的日期，不写「今日 / 本周」。 */
 const buildExerciseSummary = (
     records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
 ): string => {
     const allEx = effective(records).filter(r => r.module === 'exercise');
-    const ex = allEx.filter(r => r.kind !== 'band_summary');
-    const band = allEx.filter(r => r.kind === 'band_summary');
+    const ex = allEx.filter(countsAsWorkout);
+    const band = allEx.filter(r => r.kind === 'band_summary' && !countsAsWorkout(r));
+    const describeWorkout = (r: LifeRecord) => [
+        r.payload.activity || '运动', r.payload.duration,
+        r.payload.steps && `${r.payload.steps}步`, r.payload.activeKcal && `${r.payload.activeKcal}kcal`,
+    ].filter(Boolean).join(' ');
     const goalNum = settings?.exerciseWeeklyGoal;
     const planNote = (settings?.exercisePlanNote || '').trim();
     if (absolute) {
         const recent = groupRecentByDate(ex, r => r.date, today, 5);
         const detail = recent
-            .map(g => `${fmtCN(g.date)} ${g.items.map(r => `${r.payload.activity}${r.payload.duration ? ` ${r.payload.duration}` : ''}`).join('、')}`)
+            .map(g => `${fmtCN(g.date)} ${g.items.map(describeWorkout).join('、')}`)
             .join('；');
         let s = recent.length > 0 ? `- 最近锻炼：${detail}` : '- 最近锻炼：近期没有记录';
         if (goalNum) s += `（周目标 ${goalNum} 次）`;
@@ -376,11 +433,10 @@ const buildExerciseSummary = (
         return s;
     }
     const todayEx = ex.filter(r => r.date === today);
-    const todayBand = band.filter(r => r.date === today).pop();
-    const ws = weekStartOf(today);
-    const weekSessions = ex.filter(r => r.date >= ws && r.date <= today).length;
+    const todayBand = band.filter(r => r.date === today).sort((a,b) => b.timestamp - a.timestamp)[0];
+    const weekSessions = weeklyWorkoutCount(allEx, today, today);
     const todayPart = todayEx.length > 0
-        ? `今日已练：${todayEx.map(r => `${r.payload.activity}${r.payload.duration ? ` ${r.payload.duration}` : ''}`).join('、')}`
+        ? `今日已练：${todayEx.map(describeWorkout).join('、')}`
         : '今日还没练';
     let s = `- 锻炼：${todayPart}；本周已练 ${weekSessions} 次`;
     const goal = settings?.exerciseWeeklyGoal;
@@ -416,6 +472,13 @@ const formatSelectedMetrics = (items: LifeRecord[], settings: LifeRecordSettings
     return parts.length > 0 ? `（关注指标：${parts.join('、')}）` : '';
 };
 
+const mealDescription = (record: LifeRecord) => {
+    const slots: Record<string, string> = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' };
+    const label = slots[record.payload.mealSlot];
+    const text = record.payload.text || '';
+    return label && !text.startsWith(label) ? label + '：' + text : text;
+};
+
 const buildDietSummary = (
     records: LifeRecord[], settings: LifeRecordSettings | null, today: string, absolute = false,
 ): string => {
@@ -423,12 +486,12 @@ const buildDietSummary = (
     if (absolute) {
         const recent = groupRecentByDate(meals, r => r.date, today, 3);
         if (recent.length === 0) return '- 饮食：近期暂无记录。';
-        const parts = recent.map(g => `${fmtCN(g.date)} ${g.items.map(r => r.payload.text).filter(Boolean).join('、')}${formatSelectedMetrics(g.items, settings)}`);
+        const parts = recent.map(g => `${fmtCN(g.date)} ${g.items.map(mealDescription).filter(Boolean).join('、')}${formatSelectedMetrics(g.items, settings)}`);
         return `- 最近饮食：${parts.join('；')}。`;
     }
     const todayMeals = meals.filter(r => r.date === today);
     if (todayMeals.length === 0) return '- 饮食：今日暂未记录三餐。';
-    const list = todayMeals.map(r => r.payload.text).filter(Boolean).join('、');
+    const list = todayMeals.map(mealDescription).filter(Boolean).join('、');
     return `- 今日饮食：${list}${formatSelectedMetrics(todayMeals, settings)}。`;
 };
 
@@ -572,7 +635,7 @@ export const buildLifeRecordInjection = async (
 
     // 代记指令说明（按小开关裁剪；关掉的模块连用法都不教）
     const tools: string[] = [];
-    if (moduleActive('diet')) tools.push(`- TA 明确说刚吃了什么饭 / 点心 → \`[[LIFE:MEAL|食物内容]]\`（只记食物本身，不要擅自编造热量）`);
+    if (moduleActive('diet')) tools.push(`- 不同餐次请分别代记，每餐一条，不要把早餐、午餐合并。TA 明确说刚吃了什么饭 / 点心 → \`[[LIFE:MEAL|食物内容]]\`（只记食物本身，不要擅自编造热量）`);
     if (moduleActive('water')) tools.push(`- TA 明确说刚喝了多少水 / 茶 / 咖啡 → \`[[LIFE:WATER|毫升数字|饮品名]]\`（未提容量默认填 200，饮品名可省略）`);
     if (moduleActive('sleep')) tools.push(`- TA 明确说睡了多久或准备早睡打卡 → \`[[LIFE:SLEEP|睡眠情况]]\``);
     if (moduleActive('period')) {
@@ -926,3 +989,20 @@ export const resolveLifeRecordCard = async (
         ...(prev || {}), reviewStatus: action, resolvedAt: Date.now(),
     }));
 };
+
+/** 只合并刚复核的字段，保留读盘期间追加的消息、译文及其他元数据。 */
+export function mergeLifeRecordReview(messages: Message[], card: Message, saved: Message | null): Message[] {
+    const sameCard = (row: Message) => row.id === card.id && row.charId === card.charId
+        && row.type === 'life_card' && row.metadata?.recordId === card.metadata?.recordId;
+    if (!saved || !sameCard(saved)) return messages;
+    const { reviewStatus, resolvedAt } = saved.metadata || {};
+    if (reviewStatus !== 'confirmed' && reviewStatus !== 'rejected') return messages;
+
+    const index = messages.findIndex(sameCard);
+    const current = messages[index];
+    if (!current || (current.metadata?.reviewStatus || 'active') !== 'active') return messages;
+
+    const next = messages.slice();
+    next[index] = { ...current, metadata: { ...current.metadata, reviewStatus, resolvedAt } };
+    return next;
+}

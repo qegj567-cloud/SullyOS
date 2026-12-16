@@ -15,6 +15,31 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('Live2D 校准只统计进入、实际保存和固定的识别结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DTouchCalibration.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 触摸校准')", "trackEvent('保存 Live2D 触摸校准')",
+        ...['已识别', '无匹配', '失败'].map(result => "trackEvent('AI 识别 Live2D 触摸部位', { 结果: '" + result + "' })"),
+    ].sort());
+});
+
+it('制作 Live2D 动作只记录编辑器入口、保存以及固定的生成方式和结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DMotionAuthor.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D AI 动作编辑器')", "trackEvent('保存 Live2D AI 动作')",
+        "trackEvent('生成 Live2D AI 动作', { 方式: request.mode, 结果: '取消' })",
+        ...['成功', '待补充', '失败'].map(result => "trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '" + result + "' })"),
+    ].sort());
+    expect(panel).toContain("type Mode = '新建' | '修订'");
+});
+
+it('Live2D 手动微调仅统计能否进入、应用到草稿，不上传部位或操作轨迹', () => {
+    const source = readFileSync(path.resolve(__dirname, '../components/call/useLive2DMotionTuning.ts'), 'utf8');
+    expect(source.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 动作微调')", "trackEvent('无法打开 Live2D 动作微调')", "trackEvent('应用 Live2D 动作微调')",
+    ].sort());
+});
+
 it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
     const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
     expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))
@@ -147,12 +172,34 @@ async function loadModule(configured: boolean, slot: Slot = 'data-scale') {
     }
 }
 
+it('更改悬浮球样式只统计固定动作、结果和失败原因', async () => {
+    installFakeDom({ withUmami: true });
+    await loadModule(true);
+    const { trackBallAppearance } = await import('./navigationSettingsAnalytics');
+    trackBallAppearance('#c0ffee' as never, '成功');
+    trackBallAppearance('传图', 'private-file.png' as never);
+    trackBallAppearance('改色', '成功');
+    trackBallAppearance('传图', '开始');
+    trackBallAppearance('传图', '处理失败');
+    trackBallAppearance('恢复默认', '保存失败');
+    expect(tracked).toEqual([
+        ['更改悬浮球样式', { 动作: '改色', 结果: '成功' }],
+        ['更改悬浮球样式', { 动作: '传图', 结果: '开始' }],
+        ['更改悬浮球样式', { 动作: '传图', 结果: '失败', 原因: '图片处理' }],
+        ['更改悬浮球样式', { 动作: '恢复默认', 结果: '失败', 原因: '本机保存' }],
+    ]);
+});
+
 it('keeps diary and contract activity off the shared canary Umami site', async () => {
     vi.doMock('./releaseChannel', async importOriginal => ({ ...await importOriginal<typeof import('./releaseChannel')>(), RELEASE_CHANNEL:'canary' }));
     try {
         installFakeDom({withUmami:true});
         const analytics = await loadModule(true, 'contracts');
         analytics.trackDiaryEvent('记录生活条目', {module:'period'});
+        analytics.trackDiaryEvent('编辑生活条目', {action:'split',outcome:'success'});
+        analytics.trackDiaryEvent('保存药盒计划', {action:'update',outcome:'success'});
+        analytics.trackDiaryEvent('维护固定运动项目', {action:'delete',outcome:'success'});
+        analytics.trackDiaryEvent('运动打卡结果', {mode:'plan',outcome:'write_failed'});
         analytics.trackDiaryEvent('打开时光契约');
         expect(analytics.shouldReportSnapshot('contracts')).toBe(false);
         expect(tracked).toEqual([]);

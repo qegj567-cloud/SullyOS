@@ -4,9 +4,9 @@ import {resolveAcidOrbitCss} from '../../utils/acidOrbitCompatibility';
 import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
 
 /** Keep saved CSS and font rules stable while local images finish loading. */
-export default function BlobRefStyle({css}: {css: string}) {
+export default function BlobRefStyle({css, hasInlineVoice = false}: {css: string; hasInlineVoice?: boolean}) {
     const styleRef = useRef<HTMLStyleElement>(null);
-    const displayCss = useMemo(() => resolveChatInputCss(resolveAcidOrbitCss(css)), [css]);
+    const displayCss = useMemo(() => resolveChatInputCss(resolveAcidOrbitCss(css), hasInlineVoice), [css, hasInlineVoice]);
     useEffect(() => {
         if (!css.includes('blobref:')) return;
         let alive = true; let dispose: (() => void) | undefined;
@@ -18,6 +18,6 @@ export default function BlobRefStyle({css}: {css: string}) {
             } catch { /* A stylesheet may have been detached during navigation. */ }
         }).catch(() => { /* Ordinary layout CSS remains usable if the asset store is unavailable. */ });
         return () => {alive = false; dispose?.();};
-    }, [css]);
+    }, [css, displayCss]);
     return <style ref={styleRef}>{displayCss}</style>;
 }

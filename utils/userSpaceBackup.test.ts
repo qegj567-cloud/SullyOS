@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
+import type { AuthoredLive2DMotion, Live2DTouchGroup } from '../types';
+import { editMotionTuning, readMotionTuning, writeMotionTuning } from './live2dMotionTuning';
+import sampleMotion from '../skills/live2d-motion-authoring/examples/gentle-nod.motion3.json';
 import { DB, openSpaceDB } from './db';
 import { saveUserSpaces, readSpaceLocal, createSpaceStorage, SPACE_DELETIONS_KEY, isUserSpaceDeleting } from './userSpaces';
 import { commitSpaceRows, readSpaceStore, inheritSpaceCharacters } from './userSpaceData';
@@ -16,6 +19,9 @@ import { outingWriter } from './companion/archive';
 import { isVisibleChatMessage } from './chatMessageVisibility';
 import { pickVoiceHydrationTargets } from './chatPerfHelpers';
 import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, shouldShowBackupReminder } from './backupReminder';
+import { NAV_APPEARANCE_KEY, NAV_SLOTS_KEY } from './floatingSettings';
+import { canMigrateLocalKey } from './independentUserRemap';
+import { MIRRORED_KEYS } from './lsMirror';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -24,6 +30,18 @@ beforeEach(async () => {
         const db = await openSpaceDB(id);
         await commitSpaceRows(db, Object.fromEntries(Array.from(db.objectStoreNames).filter(n => n !== 'blob_assets').map(n => [n, []])), true);
     }
+});
+
+it('更新公告的中断标记不随备份或独立用户迁移，恢复保留本机状态', async () => {
+    const key = 'sullyos_notice_update_popup_progress_v1';
+    localStorage.setItem(key, 'sullyos_update_20261216_desktop_pet_seen');
+    expect(canMigrateLocalKey(key)).toBe(false);
+    expect(MIRRORED_KEYS).not.toContain(key);
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer());
+    expect(await zip.file('user-spaces.json')!.async('string')).not.toContain(key);
+    localStorage.setItem(key, 'local-notice');
+    await importUserSpaces(zip);
+    expect(localStorage.getItem(key)).toBe('local-notice');
 });
 
 it('恢复多用户 ZIP 保留打包之后完成的备份时间，并恢复包内的提醒频率', async () => {
@@ -41,6 +59,41 @@ it('恢复多用户 ZIP 保留打包之后完成的备份时间，并恢复包�
     } finally { await reader.close(); }
 });
 
+it.each([
+    ['full', 'all'], ['text_only', 'current'], ['media_only', 'all'],
+] as const)('%s / %s 导出不带悬浮球外观，恢复保留本机各自的颜色和图片', async (mode, scope) => {
+    const appearance = JSON.stringify({ color: '#123456', image: 'data:image/webp;base64,QUJD' });
+    const second = createSpaceStorage(localStorage, 'u_backup');
+    localStorage.setItem(NAV_APPEARANCE_KEY, appearance);
+    localStorage.setItem(NAV_SLOTS_KEY, '["Chat"]');
+    expect(second.getItem(NAV_APPEARANCE_KEY)).toBeNull();
+    second.setItem(NAV_APPEARANCE_KEY, '{"color":"#abcdef"}');
+    expect(MIRRORED_KEYS).not.toContain(NAV_APPEARANCE_KEY);
+    expect(canMigrateLocalKey(NAV_APPEARANCE_KEY)).toBe(false);
+
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, scope)).arrayBuffer());
+    const manifest = await zip.file('user-spaces.json')!.async('string');
+    expect(manifest).not.toContain(NAV_APPEARANCE_KEY);
+    localStorage.setItem(NAV_APPEARANCE_KEY, '{"color":"#111111"}');
+    second.setItem(NAV_APPEARANCE_KEY, appearance);
+    localStorage.removeItem(NAV_SLOTS_KEY);
+    await importUserSpaces(zip);
+    expect(localStorage.getItem(NAV_APPEARANCE_KEY)).toBe('{"color":"#111111"}');
+    expect(second.getItem(NAV_APPEARANCE_KEY)).toBe(appearance);
+    expect(localStorage.getItem(NAV_SLOTS_KEY)).toBe(mode === 'media_only' ? null : '["Chat"]');
+});
+
+it('备份中夹带的悬浮球图片不会写入现有用户或迁入新用户', async () => {
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    manifest.spaces[0].local[NAV_APPEARANCE_KEY] = '{"image":"data:image/webp;base64,QUJD"}';
+    zip.file('user-spaces.json', JSON.stringify(manifest));
+    await importUserSpaces(zip);
+    expect(localStorage.getItem(NAV_APPEARANCE_KEY)).toBeNull();
+    const [imported] = await importUserSpaces(zip, false, { asNewUsers: true });
+    expect(readSpaceLocal(imported.id)[NAV_APPEARANCE_KEY]).toBeUndefined();
+});
+
 it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色', async () => {
     const controller = new AbortController();
     Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
@@ -48,15 +101,185 @@ it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色'
     const character = { id: 'mobile-backup', name: '旧手机角色' };
     await commitSpaceRows(db, { characters: [character] });
     const reason = new Error('用户中途取消');
-    await expect(exportUserSpaces('full', 'current', () => controller.abort(reason), false, undefined, controller.signal)).rejects.toBe(reason);
+    await expect(exportUserSpaces('full', 'current', () => controller.abort(reason), {includeBackendConnection:false,includeApiKeys:false}, undefined, controller.signal)).rejects.toBe(reason);
     const retry = new AbortController();
     Object.defineProperty(retry.signal, 'throwIfAborted', { value: undefined });
-    const reader = await openBackupZip(await exportUserSpaces('full', 'current', undefined, false, undefined, retry.signal));
+    const reader = await openBackupZip(await exportUserSpaces('full', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, undefined, retry.signal));
     try {
         await commitSpaceRows(db, { characters: [] }, true);
         expect(await readSpaceStore(db, 'characters')).toEqual([]);
         await importUserSpaces(reader);
         expect(await readSpaceStore(db, 'characters')).toContainEqual(expect.objectContaining(character));
+    } finally {
+        await reader.close();
+    }
+});
+
+const touchGroups: Live2DTouchGroup[] = [
+    { label: '刘海', elementIds: ['part:hair', 'drawable:ArtMesh10'], part: 'hair' },
+    { label: '配饰', elementIds: ['drawable:ArtMesh13'] },
+];
+const nodParameters = sampleMotion.Curves.map(({ Id }) => {
+    const range = Id === 'ParamAngleY' ? 30 : 1;
+    return { id: Id, min: -range, max: range, defaultValue: 0 };
+});
+const tunedNod = writeMotionTuning(editMotionTuning(readMotionTuning(sampleMotion as AuthoredLive2DMotion, nodParameters),
+    { type: 'key', id: 'ParamAngleY', index: 6, value: -4 }));
+const authoredAction = {
+    id: 'custom-motion-hair', kind: 'motion', name: '轻轻点头', source: 'custom', file: '', permission: 'manual', tags: [],
+    authoredMotion: tunedNod, parameterIds: tunedNod.Curves.map(curve => curve.Id),
+} as const;
+const touchModel = {
+    version: 1, format: 'live2d', assetId: 'touch-calibration-model', modelPath: 'test.model3.json',
+    fileName: 'test', byteLength: 4, fileCount: 1, importedAt: 1, actions: [authoredAction], lipSyncParameterIds: [],
+    touchBindings: [{ elementId: 'part:hair', zone: 'head', part: 'hair', source: 'ai' }],
+    touchGroups,
+    touchRegions: [{ id: 'face', zone: 'face', part: 'face', shape: 'ellipse', x: .5, y: .4, width: .2, height: .2 }],
+    activeWardrobeActionId: 'scarf',
+} as const;
+
+it('单个 Live2D 的独立模型 ZIP 恢复原模型文件与校准，可直接在新角色配置中读取', async () => {
+    const { readdir, readFile } = await import('node:fs/promises');
+    const { fileURLToPath } = await import('node:url');
+    const { join } = await import('node:path');
+    const { createHash } = await import('node:crypto');
+    const { saveLive2DModelFromZip } = await import('./live2dModelStore');
+    const { createAvatarModelBackup, restoreAvatarModelBackup } = await import('./avatarModelBackup');
+    // Use the shipped Cubism files as a user-imported ZIP. A built-in reference alone has no source Blob.
+    const root = fileURLToPath(new URL('../public/sully/live2d-2k/', import.meta.url));
+    const zip = new JSZip();
+    for (const file of await readdir(root)) {
+        if (/\.json$|\.moc3$/.test(file)) zip.file(file, await readFile(join(root, file)));
+    }
+    zip.file('Sully.2048/texture_00.png', await readFile(join(root, 'Sully.2048/texture_00.png')));
+    const original = await zip.generateAsync({ type: 'blob' });
+    const loaded = await saveLive2DModelFromZip(new File([original], 'model.zip'));
+    const calibrated = { ...loaded, actions: [...loaded.actions, authoredAction], touchBindings: [...touchModel.touchBindings], touchGroups, touchRegions: [...touchModel.touchRegions] };
+    const db = await openSpaceDB('default');
+    await commitSpaceRows(db, { characters: [{ id: 'source-model-owner', name: '模型角色', videoAvatar: calibrated }] });
+    const portable = await createAvatarModelBackup();
+    await commitSpaceRows(db, { characters: [{ id: 'destination-model-owner', name: '模型角色' }] }, true);
+    await DB.deleteBlobAsset(calibrated.assetId);
+    const changed = vi.fn();
+    const result = await restoreAvatarModelBackup(portable, undefined, changed);
+    expect(result).toMatchObject({ total: 1, restored: 1, skipped: 0 });
+    expect((await DB.getCharacter('destination-model-owner'))?.videoAvatar).toEqual(calibrated);
+    expect(changed).toHaveBeenCalledWith(expect.objectContaining({ id: 'destination-model-owner', videoAvatar: calibrated }), calibrated);
+    const restored = await DB.getBlobAsset(calibrated.assetId);
+    const checksum = async (blob: Blob) => createHash('sha256').update(new Uint8Array(await blob.arrayBuffer())).digest('hex');
+    expect(restored).toBeTruthy();
+    expect(await checksum(restored!)).toBe(await checksum(original));
+});
+
+it.each([
+    ['text_only', 'current'], ['full', 'current'], ['text_only', 'all'], ['full', 'all'],
+] as const)('%s / %s 备份实际恢复当前和衣柜模型的精细触摸校准', async (mode, scope) => {
+    const db = await openSpaceDB('default');
+    const secondDb = await openSpaceDB('u_backup');
+    const spare = { ...touchModel, assetId: 'touch-spare', touchBindings: [], touchGroups: [], touchRegions: [] };
+    const char = { id: 'touch-owner', name: '角色', videoAvatar: touchModel, videoAvatarWardrobe: [spare] };
+    for (const model of [touchModel, spare]) await DB.putBlobAsset(model.assetId, new Blob(['moc3']));
+    await commitSpaceRows(db, { characters: [char] });
+    const secondChar = { id: 'second-touch-owner', name: '另一位角色', videoAvatar: spare };
+    await commitSpaceRows(secondDb, { characters: [secondChar] });
+    const zip = await openBackupZip(await exportUserSpaces(mode, scope));
+    try {
+        await commitSpaceRows(db, { characters: [] }, true);
+        await commitSpaceRows(secondDb, { characters: [] }, true);
+        await DB.deleteBlobAsset(touchModel.assetId);
+        await importUserSpaces(zip);
+        expect(await DB.getCharacter(char.id)).toMatchObject(char);
+        const others = await readSpaceStore(secondDb, 'characters');
+        if (scope === 'all') expect(others).toEqual([expect.objectContaining(secondChar)]);
+        else expect(others).toEqual([]);
+        expect(await (await DB.getBlobAsset(touchModel.assetId))?.text()).toBe(mode === 'full' ? 'moc3' : undefined);
+    } finally { await zip.close(); }
+});
+
+it('迁入独立用户时分配新角色与模型素材 ID，保留 Cubism 模型自己的校准编号', async () => {
+    const db = await openSpaceDB('default');
+    const { touchGroups: expectedGroups, ...legacyModel } = touchModel;
+    const legacy = { ...legacyModel, assetId: 'old-live2d', touchRegions: [{ ...legacyModel.touchRegions[0], id: 'hair' }] };
+    await commitSpaceRows(db, { characters: [{ id: 'hair', name: '测试角色', videoAvatar: touchModel, videoAvatarWardrobe: [legacy] }] });
+    for (const config of [touchModel, legacy]) await DB.putBlobAsset(config.assetId, new Blob(['moc3']));
+    const reader = await openBackupZip(await exportUserSpaces('full', 'current'));
+    try {
+        const [space] = await importUserSpaces(reader, false, { asNewUsers: true });
+        const [copied] = await readSpaceStore(await openSpaceDB(space.id), 'characters');
+        expect(copied.id).not.toBe('hair');
+        expect(copied.videoAvatar.assetId).not.toBe(touchModel.assetId);
+        expect(copied.videoAvatarWardrobe[0].assetId).not.toBe(legacy.assetId);
+        expect(copied.videoAvatar.touchGroups).toEqual(expectedGroups);
+        expect(copied.videoAvatar.actions).toEqual(touchModel.actions);
+        expect(copied.videoAvatar.touchBindings).toEqual(touchModel.touchBindings);
+        expect(copied.videoAvatarWardrobe[0]).not.toHaveProperty('touchGroups');
+        expect(copied.videoAvatarWardrobe[0].touchBindings).toEqual(legacy.touchBindings);
+        expect(copied.videoAvatarWardrobe[0].touchRegions).toEqual(legacy.touchRegions);
+    } finally { await reader.close(); }
+});
+
+it.each([false, true])('媒体补回模型文件并保留本机校准（本机已清空分组：%s）', async clearGroups => {
+    const db = await openSpaceDB('default');
+    const spare = { ...touchModel, assetId: 'wardrobe-model', activeWardrobeActionId: 'ribbon' };
+    const char = { id: 'touch-owner', name: '角色', videoAvatar: touchModel, videoAvatarWardrobe: [spare] };
+    await commitSpaceRows(db, { characters: [char] });
+    for (const model of [touchModel, spare]) await DB.putBlobAsset(model.assetId, new Blob(['moc3']));
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    const path = manifest.spaces[0].stores.characters[0];
+    const [exported] = JSON.parse(await zip.file(path)!.async('string'));
+    for (const config of [exported.videoAvatar, ...exported.videoAvatarWardrobe]) {
+        expect(config.actions).toEqual([]);
+        expect(config).not.toHaveProperty('touchBindings');
+        expect(config).not.toHaveProperty('touchGroups');
+        expect(config).not.toHaveProperty('touchRegions');
+    }
+    // Older media ZIPs contain the full model configuration, including ellipses.
+    zip.file(path, JSON.stringify([{ ...exported, videoAvatar: touchModel, videoAvatarWardrobe: [spare] }]));
+    const newBindings = [{ elementId: 'part:hands', zone: 'hand', part: 'hand', source: 'manual' }];
+    const currentGroups = clearGroups ? [] : [{ label: '袖口', elementIds: ['part:hands'] }];
+    const edited = { ...authoredAction, name: '改过的动作', authoredMotion: { ...sampleMotion, Curves: sampleMotion.Curves.slice(0, 1),
+        Meta: { ...sampleMotion.Meta, CurveCount: 1, TotalSegmentCount: 12, TotalPointCount: 13 } }, parameterIds: ['ParamAngleY'] };
+    const current = { ...spare, actions: [edited], touchBindings: newBindings, touchGroups: currentGroups, touchRegions: [], activeWardrobeActionId: 'other' };
+    const shelved = { ...touchModel, actions: [], touchBindings: undefined, touchGroups: undefined, touchRegions: undefined };
+    await commitSpaceRows(db, { characters: [{ ...char, videoAvatar: current, videoAvatarWardrobe: [shelved] }] });
+    await DB.deleteBlobAsset(spare.assetId);
+    const reader = await openBackupZip(await zip.generateAsync({ type: 'blob' }));
+    try {
+        await importUserSpaces(reader);
+        const restored = await DB.getCharacter(char.id);
+        expect(restored?.videoAvatar).toMatchObject({ assetId: spare.assetId, touchBindings: newBindings, touchGroups: currentGroups, touchRegions: [], activeWardrobeActionId: 'ribbon' });
+        expect(restored?.videoAvatarWardrobe?.map(model => model.assetId)).toEqual([touchModel.assetId]);
+        expect(restored?.videoAvatar).toMatchObject({ actions: [edited] });
+        expect(restored?.videoAvatarWardrobe?.[0]).toMatchObject({ actions: [] });
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchBindings');
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchGroups');
+        expect(restored?.videoAvatarWardrobe?.[0]).not.toHaveProperty('touchRegions');
+        expect(await (await DB.getBlobAsset(spare.assetId))?.text()).toBe('moc3');
+    } finally { await reader.close(); }
+});
+
+it.each([
+    ['full', 'current'],
+    ['text_only', 'all'],
+] as const)('%s 备份恢复零点日程和凌晨独白', async (mode, scope) => {
+    const charId = 'night-reader';
+    const date = '2026-12-11';
+    const schedule = {
+        id: `${charId}_${date}`, charId, date, generatedAt: Date.parse('2026-12-11T00:01:00+08:00'),
+        slots: [
+            { startTime: '00:00', activity: '读完这一页再睡' },
+            { startTime: '08:00', activity: '到图书馆还书' },
+        ],
+        flowNarrative: { preDawn: '还醒着，手边的书刚翻开。', morning: '出门前带上那本书。' },
+    };
+    await DB.saveDailySchedule(schedule);
+    const reader = await openBackupZip(await exportUserSpaces(mode, scope));
+    try {
+        await DB.deleteDailySchedule(charId, date);
+        expect(await DB.getDailySchedule(charId, date)).toBeNull();
+        await importUserSpaces(reader);
+        expect(await DB.getDailySchedule(charId, date)).toEqual(schedule);
     } finally {
         await reader.close();
     }
@@ -154,7 +377,7 @@ describe('companion experience backup round trips', () => {
     });
     const role = {
         id: 'date-backup', name: '陪伴备份', memories: [],
-        dateActionChoicesEnabled: true,
+        dateActionChoicesEnabled: true, dateAvatarOnly: true,
         dateStyleConfig: { style: 'lyrical', tone: 'push_pull', pov: 'first-you', sceneSeed: '私人场景', extra: '私人补充', digDeeper: false },
         dateExtraPresets: [
             { id: 'legacy', name: '旧预设', content: '旧补充' },
@@ -173,7 +396,7 @@ describe('companion experience backup round trips', () => {
             const restored = (await readSpaceStore(await openSpaceDB('default'), 'characters'))[0];
             expect(restored.dateStyleConfig).toEqual(role.dateStyleConfig);
             expect(restored.dateExtraPresets).toEqual(role.dateExtraPresets);
-            expect(restored.dateActionChoicesEnabled).toBe(true);
+            expect(restored).toMatchObject({ dateActionChoicesEnabled: true, dateAvatarOnly: true });
             const restoredRow = (await readSpaceStore(await openSpaceDB('default'), 'messages'))[0];
             expect(restoredRow.content).toBe('角色正文');
             expect(restoredRow.metadata.dateActionChoices).toEqual(row.metadata.dateActionChoices);
@@ -188,11 +411,11 @@ describe('companion experience backup round trips', () => {
         const copy = (await readSpaceStore(await openSpaceDB(imported[0].id), 'characters'))[0];
         expect(copy.dateExtraPresets).toEqual(role.dateExtraPresets);
         expect(copy.dateStyleConfig).toEqual(role.dateStyleConfig);
-        expect(copy.dateActionChoicesEnabled).toBe(true);
-        const changed = { ...role, dateStyleConfig: { ...role.dateStyleConfig, sceneSeed: '目标用户的新场景' } };
+        expect(copy).toMatchObject({ dateActionChoicesEnabled: true, dateAvatarOnly: true });
+        const changed = { ...role, dateAvatarOnly: false, dateStyleConfig: { ...role.dateStyleConfig, sceneSeed: '目标用户的新场景' } };
         await commitSpaceRows(await openSpaceDB('default'), { characters: [changed] }, true);
         await importUserSpaces(media);
-        expect((await readSpaceStore(await openSpaceDB('default'), 'characters'))[0].dateStyleConfig.sceneSeed).toBe('目标用户的新场景');
+        expect((await readSpaceStore(await openSpaceDB('default'), 'characters'))[0]).toMatchObject({ dateAvatarOnly: false, dateStyleConfig: { sceneSeed: '目标用户的新场景' } });
     });
 });
 
@@ -278,7 +501,7 @@ describe('space backup and asset ownership', () => {
         await commitSpaceRows(await openSpaceDB('u_backup'), { characters: [{ id: 'other-owner', name: '小秋', avatar: missing, memories: [] }] });
         localStorage.setItem('os_theme', JSON.stringify({ wallpaper: missing }));
         const report = vi.fn<(items: BackupMissingAsset[]) => void>();
-        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all', undefined, false, report)).arrayBuffer());
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all', undefined, {includeBackendConnection:false,includeApiKeys:false}, report)).arrayBuffer());
         const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
         expect(manifest.missingAssets).toHaveLength(1);
         expect(report).toHaveBeenCalledWith(manifest.missingAssets);
@@ -307,7 +530,7 @@ describe('space backup and asset ownership', () => {
     it('text-only backups ignore stripped missing assets and healthy archives have no missing-assets report', async () => {
         await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'missing-text', name: '文字角色', avatar: 'blobref:missing_text' }] });
         const report = vi.fn();
-        const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current', undefined, false, report)).arrayBuffer());
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, report)).arrayBuffer());
         expect(zip.file('缺失素材清单.txt')).toBeNull(); expect(report).toHaveBeenCalledWith([]);
         expect(JSON.parse(await zip.file('user-spaces.json')!.async('string')).missingAssets).toBeUndefined();
         await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'missing-text', name: '文字角色', avatar: '' }] });
@@ -319,7 +542,7 @@ describe('space backup and asset ownership', () => {
         const read = vi.spyOn(DB, 'getBlobAsset').mockRejectedValue(new Error('storage unavailable'));
         const report = vi.fn();
         try {
-            await expect(exportUserSpaces('full', 'current', undefined, false, report)).rejects.toThrow('storage unavailable');
+            await expect(exportUserSpaces('full', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, report)).rejects.toThrow('storage unavailable');
             expect(report).not.toHaveBeenCalled();
         } finally { read.mockRestore(); }
     });
@@ -803,7 +1026,7 @@ it('exports and restores around malformed inline images, reports damage and pres
     const bad = 'data:image/png;base64,%%%';
     await DB.saveAsset('appearance_preset_broken', JSON.stringify({name:'旧外观',image:bad,text:'保留文字'}));
     let missing: BackupMissingAsset[] = [];
-    const blob = await exportUserSpaces('full','current',undefined,false,items=>{missing=items;});
+    const blob = await exportUserSpaces('full','current',undefined,{includeBackendConnection:false,includeApiKeys:false},items=>{missing=items;});
     expect(missing).toEqual([expect.objectContaining({reason:'damaged'})]);
     expect(JSON.stringify(missing)).not.toContain(bad);
     expect(JSON.parse((await DB.getAsset('appearance_preset_broken'))!).image).toBe(bad);
@@ -993,7 +1216,9 @@ it('restores diary facts and routine photos while preserving later edits during 
     const other = await putSharedImage(new Blob(['two'], {type:'image/png'}));
     const routine = {id:'stretch', title:'拉伸', moves:[{id:'arm', name:'抬手', thumbRefs:[photo, other]}]};
     const fact = {id:'dinner', module:'diet', date:'2026-01-01', photoRef:photo, payload:{text:'晚饭'}};
-    await commitSpaceRows(db, {workout_routines:[routine], life_records:[fact]});
+    const diarySettings = {id:'main', exerciseWeeklyGoal:7, exercisePlans:[{id:'run',activity:'慢跑',duration:'30分钟'}]};
+    const session = {id:'run-1',module:'exercise',kind:'band_summary',date:'2026-01-01',payload:{activeKcal:120,countsAsWorkout:false}};
+    await commitSpaceRows(db, {workout_routines:[routine], life_records:[fact,session], life_record_settings:[diarySettings]});
     const textOnly = await openBackupZip(await exportUserSpaces('text_only','all'));
     const full = await openBackupZip(await exportUserSpaces('full','current'));
     const media = await openBackupZip(await exportUserSpaces('media_only','current'));
@@ -1001,14 +1226,19 @@ it('restores diary facts and routine photos while preserving later edits during 
         const copies = await importUserSpaces(textOnly, false, {asNewUsers:true});
         expect(copies).toHaveLength(2);
         const copy = await openSpaceDB(copies[0].id);
+        expect(await readSpaceStore(copy,'life_record_settings')).toEqual([diarySettings]);
+        expect(await readSpaceStore(copy,'life_records')).toContainEqual(expect.objectContaining({payload:session.payload}));
         expect((await readSpaceStore(copy,'life_records'))[0]).toMatchObject({payload:{text:'晚饭'},photoRef:''});
         expect((await readSpaceStore(copy,'workout_routines'))[0].moves[0]).toMatchObject({name:'抬手',thumbRefs:['','']});
-        await commitSpaceRows(db, {workout_routines:[], life_records:[]}, true);
+        await commitSpaceRows(db, {workout_routines:[], life_records:[], life_record_settings:[]}, true);
         await importUserSpaces(full);
         expect((await readSpaceStore(db, 'life_records'))[0]).toMatchObject(fact);
+        expect(await readSpaceStore(db,'life_record_settings')).toEqual([diarySettings]);
+        await commitSpaceRows(db,{life_record_settings:[{...diarySettings,exercisePlans:[]}]},true);
         expect((await readSpaceStore(db, 'workout_routines'))[0]).toMatchObject(routine);
         await commitSpaceRows(db, {workout_routines:[{...routine, moves:[{id:'arm', name:'改过动作名'}, {id:'new', name:'新动作'}]}]}, true);
         await importUserSpaces(media);
+        expect((await readSpaceStore(db,'life_record_settings'))[0].exercisePlans).toEqual([]);
         expect((await readSpaceStore(db, 'workout_routines'))[0].moves).toEqual([
             {id:'arm', name:'改过动作名', thumbRefs:[photo, other], thumbRef:photo}, {id:'new', name:'新动作'},
         ]);
@@ -1027,4 +1257,82 @@ it('repairs cafe avatars from an all-user archive without restoring removed staf
         await importUserSpaces(archive);
         expect((await readSpaceStore(db, 'bank_data'))[0].shop).toEqual({ ...shop, staff: [{ ...shop.staff[0], avatar }] });
     } finally { await archive.close(); }
+});
+
+describe('随行桌宠按用户空间导出和恢复',()=>{
+    it('桌宠补图只填对应版本的空位，保留新造型，衣柜原图仅回到同名藏品', async () => {
+        const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+        const slot = { updatedAt: 18, img: png, project: { edits: { top: { texture: png, color: '#123456' } } } };
+        const char = { id: 'pet-a', name: '阿梨', chibiStudio: { vectorPet: slot } };
+        const uuid = '65630c8c-85b1-488a-b644-15c16133e141';
+        const item = 'vector_closet_v1_' + uuid;
+        const image = 'vector_closet_image_v1_' + uuid + '_cloth-28:whole';
+        const orphan = image.replace('65630c8c', '75630c8c');
+        await DB.saveCharacter(char as any);
+        await DB.saveAsset(item, '{"name":"花领"}');
+        await DB.saveAsset(image, png);
+        await DB.saveAsset(orphan, png);
+        await DB.saveAsset('desktop_pet_api', JSON.stringify({ config: { apiKey: 'pet-local-secret' } }));
+        const media = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+        const text = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current', undefined,
+            { includeBackendConnection: false, includeApiKeys: false })).arrayBuffer());
+        const manifest = JSON.parse(await text.file('user-spaces.json')!.async('string'));
+        for (const path of manifest.spaces[0].stores.assets) {
+            const content = await text.file(path)!.async('string');
+            expect(content).not.toContain('pet-local-secret');
+            expect(content).not.toContain('vector_closet_image_v1_');
+        }
+        await importUserSpaces(text);
+        expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet?.img).toBe('');
+        await importUserSpaces(media);
+        expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet).toEqual(slot);
+        expect(await DB.getAsset(image)).toBe(png);
+        expect(await DB.getAsset(orphan)).toBeFalsy();
+        const changed = { updatedAt: 19, img: '', project: { edits: { top: { texture: '', color: '#987654' } } } };
+        await DB.saveCharacter({ ...char, chibiStudio: { vectorPet: changed } } as any);
+        await importUserSpaces(media);
+        expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet).toEqual(changed);
+    });
+    it.each(['text_only','full'] as const)('%s 往返保留阵容、API 与矢量工程，其他空间独立',async mode=>{
+        const {emptyPets,togglePet}=await import('./desktopPet/state');
+        const state=emptyPets();togglePet(state,'pet-a');state.enabled=true;
+        const {depart,buyGear,pack}=await import('./desktopPet/raising');
+        const {settle}=await import('./desktopPet/state');
+        const member={id:'pet-a',name:'阿梨'};
+        buyGear(state,0);pack(state,member.id,{food:7,gear:0});
+        depart(state,member,'travel',0,undefined,1000,()=>0.99);
+        settle(state,3600000);depart(state,member,'study',1,undefined,3600001);
+        expect(state.cards).toHaveLength(1);
+        expect(state.cards![0].s).toBe(26); // 东岸夜邮线的满月堰
+        expect(state.pets['pet-a'].prints).toEqual([52]);
+        state.corpora={'pet-a':{hello:['一起去吧。']}};
+        state.stillIds=['pet-a'];
+        state.cards![0].note='堰上的月亮。';
+        state.cards![0].story='满月的时候，水里也有一座小桥。';
+        const cardData={type:'pet_postcard',title:'满月堰',recipe:state.cards![0],text:'给你带了纪念品'};
+        const quoteData={type:'pet_view_card',title:'桌面',mode:'image',text:'今天的桌面真热闹'};
+        for(const [role,data] of [['user',cardData],['assistant',quoteData]] as const){
+            await DB.saveMessage({charId:'pet-a',role,type:'score_card',content:data.text,metadata:{scoreCard:data}});
+        }
+        await DB.saveAsset('desktop_pet_v1',JSON.stringify({...state,observation:{charId:'pet-a',mode:'interval',minutes:3,apps:['launcher']}}));
+        await DB.saveAsset('desktop_pet_api',JSON.stringify({presetId:'fixture',config:{baseUrl:'https://fixture.invalid',apiKey:'fixture',model:'fake/pet'}}));
+        const project={format:'sully-vector-studio',version:17,selected:{fronthair:'fronthair_centerpart2'},
+            hairColor:'#ceb8f0',hairGradient:'darkTop',hairGradientStrength:65,
+            edits:{fronthair_centerpart2:{center:{gradient:'flat'},left:{gradientStrength:0}}},hiddenFeatures:{eyes:true,effects:true}};
+        await DB.saveCharacter({id:'pet-a',name:'阿梨',chibiStudio:{vectorPet:{project,updatedAt:10}}} as any);
+        const other=await openSpaceDB('u_backup');
+        await commitSpaceRows(other,{assets:[{id:'desktop_pet_v1',data:'other-space'}]},false);
+        const zip=await JSZip.loadAsync(await (await exportUserSpaces(mode,'current')).arrayBuffer());
+        await DB.saveAsset('desktop_pet_v1','changed');await DB.saveAsset('desktop_pet_api','null');
+        await importUserSpaces(zip);
+        expect(JSON.parse((await DB.getAsset('desktop_pet_v1'))!)).toEqual(state);
+        expect(JSON.parse((await DB.getAsset('desktop_pet_api'))!).presetId).toBe('fixture');
+        const cards=(await DB.getMessagesByCharId('pet-a')).filter(m=>m.type==='score_card');
+        expect(cards.map(m=>[m.role,m.metadata?.scoreCard])).toEqual([['user',cardData],['assistant',quoteData]]);
+        expect((await DB.getCharacter('pet-a'))?.chibiStudio?.vectorPet?.project).toEqual(project);
+        expect((await readSpaceStore(other,'assets')).find(a=>a.id==='desktop_pet_v1').data).toBe('other-space');
+        const media=await JSZip.loadAsync(await (await exportUserSpaces('media_only','current')).arrayBuffer());
+        await DB.saveAsset('desktop_pet_v1','keep');await importUserSpaces(media);
+        expect(await DB.getAsset('desktop_pet_v1')).toBe('keep');
+    });
 });

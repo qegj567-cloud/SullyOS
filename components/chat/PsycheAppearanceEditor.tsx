@@ -1,7 +1,9 @@
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
 import {PsycheDecor} from './MessageItem';
+import {CssCodeExpandModal} from './CssCodeEditor';
 import {resolveThinkingChainStyle,type ThinkingChainStyleId,type PsycheAppearance} from '../../utils/psycheAppearance';
 import {PSYCHE_STYLE_LIST as STYLE_LIST} from '../../utils/psycheStyleCatalog';
 import {validateScopedCss} from '../../utils/scopedCss';
@@ -113,9 +115,24 @@ export default function PsycheAppearanceEditor({appearance,onChange}:{appearance
 const value={...appearance,customColors:{bg:'#1f2937',accent:'#fbbf24',text:'#f1f5f9',...appearance.customColors}};
 const [draftCss,setDraftCss]=useState(value.customCss||'');
 const [confirmClearOpen,setConfirmClearOpen]=useState(false);
+const [expandState,setExpandState]=useState<{open:boolean;focusSearch:boolean}>({open:false,focusSearch:false});
+const expandTriggerRef=useRef<HTMLButtonElement|null>(null);
+const expandSelectionRef=useRef<[number,number]|null>(null);
 useEffect(()=>setDraftCss(value.customCss||''),[value.customCss]);
 const cssValidation=useMemo(()=>validateScopedCss(draftCss,PSYCHE_SELECTOR_REGEX,PSYCHE_SCOPE_HINT),[draftCss]);
-const commitCss=()=>{if(cssValidation.isValid)onChange({customCss:draftCss});};
+const commitCss=useCallback(()=>{if(cssValidation.isValid)onChange({customCss:draftCss});},[cssValidation.isValid,draftCss,onChange]);
+const hasEmbeddedImages=draftCss.includes('data:image/');
+const openExpanded=(focusSearch:boolean,button:HTMLButtonElement|null)=>{
+    expandTriggerRef.current=button;
+    if(hasEmbeddedImages)expandSelectionRef.current=null;
+    setExpandState({open:true,focusSearch});
+};
+const closeExpanded=useCallback((selection?:[number,number])=>{
+    setExpandState({open:false,focusSearch:false});
+    if(selection&&!hasEmbeddedImages)expandSelectionRef.current=selection;
+    commitCss();
+    expandTriggerRef.current?.focus({preventScroll:true});
+},[commitCss,hasEmbeddedImages]);
 const previewPreset=useMemo(()=>({format:'sullyos-chat-decoration',version:1,name:'心象预览',parts:{psyche:{...appearance,customCss:cssValidation.isValid?draftCss:appearance.customCss}}}),[appearance.styleId,appearance.customColors,appearance.customCss,draftCss,cssValidation.isValid]);
 return <div className="space-y-5">                    {/* 2. 卡片风格 */}
                     <section>
@@ -173,7 +190,29 @@ return <div className="space-y-5">                    {/* 2. 卡片风格 */}
 
                     {/* 2.5 CSS 美化 —— 叠加在任意风格之上，机制同气泡工坊 */}
                     <section>
-                        <h3 className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider mb-2">CSS 美化（进阶）</h3>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                            <h3 className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">CSS 美化（进阶）</h3>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    onClick={e => openExpanded(true, e.currentTarget)}
+                                    aria-label="搜索心象 CSS"
+                                    className="inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-lg bg-slate-100 text-slate-600 active:scale-95 transition"
+                                >
+                                    <MagnifyingGlass size={12} aria-hidden="true" />
+                                    <span>搜索</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={e => openExpanded(false, e.currentTarget)}
+                                    aria-label="放大编辑心象 CSS"
+                                    className="inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-lg bg-slate-100 text-slate-600 active:scale-95 transition"
+                                >
+                                    <ArrowsOutSimple size={12} aria-hidden="true" />
+                                    <span>放大</span>
+                                </button>
+                            </div>
+                        </div>
                         <p className="text-[10.5px] text-slate-400 mb-2 leading-relaxed">
                             在上面选好的风格基础上，再用 CSS 精修心象卡片。可用类名：
                             <code className="text-indigo-400">.sully-psyche-card</code>（卡片）、
@@ -184,11 +223,24 @@ return <div className="space-y-5">                    {/* 2. 卡片风格 */}
                         </p>
                         <textarea
                             value={draftCss}
-                            onChange={e => setDraftCss(e.target.value)}
+                            onSelect={e => { if (!hasEmbeddedImages) expandSelectionRef.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]; }}
+                            onChange={e => { if (!hasEmbeddedImages) expandSelectionRef.current = [e.target.selectionStart, e.target.selectionEnd]; setDraftCss(e.target.value); }}
                             onBlur={commitCss}
                             spellCheck={false}
                             placeholder={'.sully-psyche-card {\n  border-radius: 16px !important;\n}'}
                             className={`w-full h-32 bg-slate-50 rounded-xl p-3 text-[11px] font-mono text-slate-800 placeholder:text-slate-400 resize-none border focus:outline-none ${cssValidation.isValid ? 'border-slate-200 focus:border-indigo-300' : 'border-red-300 focus:border-red-400'}`}
+                        />
+                        <CssCodeExpandModal
+                            open={expandState.open}
+                            value={draftCss}
+                            onChange={setDraftCss}
+                            onClose={closeExpanded}
+                            title="心象 CSS"
+                            placeholder={'.sully-psyche-card {\n  border-radius: 16px !important;\n}'}
+                            tone="light"
+                            focusSearchOnOpen={expandState.focusSearch}
+                            initialSelection={hasEmbeddedImages ? null : expandSelectionRef.current}
+                            validationErrors={cssValidation.isValid ? undefined : cssValidation.errors.slice(0, 3)}
                         />
                         {!cssValidation.isValid && (
                             <div className="mt-1 space-y-0.5">

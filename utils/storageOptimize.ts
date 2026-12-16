@@ -35,7 +35,7 @@
 //
 // 跑过一遍后再跑就是 no-op（幂等），导入过旧备份后可以再跑。
 //
-// 十二个面都是按主键分页读的，一次只有一批行在内存里。别改回整表读：真实库里这几张表
+// 各表都是按主键分页读的，一次只有一批行在内存里。别改回整表读：真实库里这几张表
 // 加起来能有几十 MB（光 messages 一张就两万多行、20 MB 量级），光是把它们读进来就够呛，
 // 何况全程还得占着。
 //
@@ -52,6 +52,7 @@
 //   characters avatar                ← 角色资料页的头像上传（apps/Character.tsx）
 //   characters roomConfig.wallImage / floorImage / items[].image ← RoomApp
 //   songs coverImage                 ← SongwritingApp
+//   daily_schedule coverImage        ← ScheduleCard / 角色日程跨日继承
 //   cc_custom_parts src / shadowSrc  ← creatorPartToBlobRefs（字段清单复用同一函数）
 //   gallery url                      ← Chat 把用户发的图存进相册时
 //   themes user/ai 各自的 backgroundImage / decoration / avatarDecoration ← 气泡工坊（ThemeMaker）
@@ -102,7 +103,8 @@
 //
 // 与孤儿 GC 共用 maintenanceLock 互斥：迁移是「引用搬家」，不能撞上进行中的 mark。
 
-import { DB, openSpaceDB } from './db';
+import { DB, openDB, openSpaceDB } from './db';
+import { readStorePage } from './backupPageReader';
 import {
     isBlobRef, dataUrlToBlob, putImageBlob, putImageBlobDeduped, getBlobForRef, migrateAppearancePresetBlobRefs,
     primeContentMemo, CHAT_THEME_IMAGE_KEYS,
@@ -119,7 +121,7 @@ import { IS_IOS_PACKAGE } from './iosPackage';
 import type { AppearancePreset, ChatTheme, CharacterProfile, CustomCreatorPart, Emoji, GalleryImage, Message, SongSheet } from '../types';
 
 /** 本工具会写的表。守卫测试断言它 ⊆ blobGc 的 REF_SOURCE_STORES（转出的 Blob 必须在 GC 视野内）。 */
-export const OPTIMIZE_TARGET_STORES = ['assets', 'characters', 'songs', 'cc_custom_parts', 'gallery', 'themes', 'messages', 'emojis', 'user_profile', 'social_posts', 'groups', 'life_sim'] as const;
+export const OPTIMIZE_TARGET_STORES = ['assets', 'characters', 'songs', 'daily_schedule', 'cc_custom_parts', 'gallery', 'themes', 'messages', 'emojis', 'user_profile', 'social_posts', 'groups', 'life_sim'] as const;
 
 /** 卡片 JSON 里参与迁移的图片字段名。只认这两个——同一坨 JSON 里还有别的图片字段
  *  （520 的手办图 charChibi / userChibi）是刻意保持 dataURL 的，深度遍历会把它们一起转走。 */
@@ -437,7 +439,7 @@ export async function optimizeResourceStorage(
             primeContentMemo(safeByHash);
         }
 
-        // ── 进度条的总数：九张表各数一下行数 ─────────────────────
+        // ── 进度条的总数：各表行数之和 ─────────────────────
         // 只要个数字，count() 不读行里的内容，几十 MB 的图不会被顺带读进内存。
         let total = 0;
         for (const storeName of OPTIMIZE_TARGET_STORES) total += await DB.countStoreRows(storeName);
@@ -622,6 +624,33 @@ export async function optimizeResourceStorage(
             tick('歌曲封面');
             const token = await convert((s as any).coverImage);
             if (token) { (s as any).coverImage = token; await writeRow(() => DB.saveSong(s)); await yieldMain(); }
+        }
+
+        // 旧日程可能连续多天内嵌同一张大图，按字节封页。只换仍匹配的封面，保留最新日程。
+        const db = await openDB();
+        let after: IDBValidKey | undefined;
+        for (;;) {
+            const page = await readStorePage(db, 'daily_schedule', after);
+            for (const row of page.rows) {
+                tick('日程封面');
+                const token = await convert(row.coverImage);
+                if (!token) continue;
+                await writeRow(() => new Promise<void>((resolve, reject) => {
+                    const tx = db.transaction('daily_schedule', 'readwrite');
+                    const store = tx.objectStore('daily_schedule');
+                    const get = store.get(row.id);
+                    get.onsuccess = () => {
+                        const current = get.result;
+                        if (!current || current.charId !== row.charId || current.coverImage !== row.coverImage) return tx.abort();
+                        store.put({ ...current, coverImage: token });
+                    };
+                    tx.oncomplete = () => resolve();
+                    tx.onabort = () => reject(tx.error ?? new Error('日程封面已变化'));
+                }));
+                await yieldMain();
+            }
+            if (page.done) break;
+            after = page.lastKey;
         }
 
         // ── 4) 捏人器自定义部件 ───────────────────────────────────

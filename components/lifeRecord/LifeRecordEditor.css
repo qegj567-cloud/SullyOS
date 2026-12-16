@@ -1,0 +1,224 @@
+/* Override the diary stack's sibling margins even in the browser top layer. */
+.sully-life-folio dialog.lf-edit[open] { margin: auto; }
+.lf-edit {
+  --edit-gap: clamp(16px, 5vw, 23px);
+  --edit-height: var(--visual-viewport-height, 100dvh);
+  --edit-accent: var(--lf-crimson);
+  --edit-muted: var(--lf-muted);
+  position: fixed;
+  inset: 0 0 var(--keyboard-inset, 0px);
+  width: min(420px, calc(100% - 24px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 26px;
+  color-scheme: light;
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  font: 13px/1.5 var(--lf-sans);
+  box-shadow: 0 22px 72px -22px #13294366, 0 3px 14px #13294314;
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  .lf-edit {
+    --edit-accent: color-mix(in srgb, var(--lf-crimson) 82%, var(--lf-ink));
+    --edit-muted: color-mix(in srgb, var(--lf-muted) 58%, var(--lf-ink));
+  }
+}
+.lf-edit::backdrop { background: rgba(24, 40, 63, .33); }
+.lf-edit form {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  max-height: min(90dvh, calc(var(--edit-height) - 24px));
+}
+.lf-edit-scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding: 18px; }
+.lf-edit header {
+  position: relative;
+  padding: 20px var(--edit-gap) 12px;
+  background: linear-gradient(115deg, var(--lf-card-alt), var(--lf-chip-bg));
+}
+.lf-edit h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.lf-edit h3:focus { outline: none; }
+.lf-edit h3 svg { width: 23px; height: 23px; color: var(--edit-accent); }
+.lf-edit-art { position: absolute; right: 4%; top: 8%; height: 84%; width: 31%; pointer-events: none; }
+.lf-edit-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  min-height: 34px;
+  font-size: 12px;
+  color: var(--edit-muted);
+}
+.lf-edit-date { border-radius: 6px; }
+.lf-edit-date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.lf-edit-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lf-edit-fields { display: flex; flex-direction: column; gap: 16px; padding: 18px var(--edit-gap); }
+.lf-edit-fields p { font-size: 12px; line-height: 1.65; color: var(--edit-muted); }
+.lf-edit-fields label { font-weight: 550; }
+.lf-edit-meal:not([hidden]) { display: grid; gap: 12px; min-width: 0; }
+.lf-edit-meal-head, .lf-edit-toggle, .lf-edit-metrics label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lf-edit-meal-head strong { min-width: 3.1em; font-size: 14px; }
+.lf-edit-slots {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--lf-card-alt);
+}
+.lf-edit-slots button {
+  border-radius: 10px;
+  min-height: 34px;
+  color: var(--edit-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.lf-edit-slots button[aria-pressed=true] {
+  color: var(--edit-accent);
+  font-weight: 700;
+  background: var(--lf-card);
+  box-shadow: 0 1px 5px #1c40621a, inset 0 0 0 1px var(--lf-rule);
+}
+.lf-edit :is(input, textarea, select) {
+  font-size: 16px;
+  font-weight: 450;
+  color: var(--lf-ink);
+  caret-color: var(--edit-accent);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.lf-edit :is(textarea, .lf-edit-input), .lf-edit-metrics label {
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: var(--lf-card-alt);
+  border: 1px solid transparent;
+}
+.lf-edit .lf-edit-input { min-height: 44px; }
+.lf-edit textarea {
+  width: 100%;
+  resize: none;
+  line-height: 1.65;
+  min-height: 82px;
+  border-color: var(--lf-rule);
+  background: var(--lf-card);
+}
+.lf-edit :is(input, textarea)::placeholder { color: var(--lf-faint); font-size: 14px; }
+.lf-edit-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.lf-edit-metrics label { color: var(--edit-muted); font-size: 12px; gap: 4px; padding: 9px 10px; }
+.lf-edit-metrics input {
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  text-align: right;
+  font-weight: 600;
+  appearance: textfield;
+}
+.lf-edit-metrics small { font-size: 12px; }
+.lf-edit input::-webkit-inner-spin-button { appearance: none; }
+.lf-edit-toggle {
+  min-height: 38px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.lf-edit-toggle svg { color: var(--edit-accent); }
+.lf-edit-toggle input {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 24px;
+  margin-left: auto;
+  background: #d5dce5;
+  border: 0;
+  border-radius: 24px;
+}
+.lf-edit-toggle input::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #001d3e33;
+}
+.lf-edit-toggle input:checked { background: var(--lf-chip-active-bg); }
+.lf-edit-toggle input:checked::after { transform: translateX(16px); }
+.lf-edit-split { border-top: 1px dashed var(--lf-rule-strong); padding-top: 10px; }
+.lf-edit-split p { margin: 2px 0 0; }
+.lf-edit footer {
+  display: grid;
+  grid-template-columns: 1fr 1.9fr;
+  gap: 12px;
+  padding: 14px var(--edit-gap) 18px;
+  border-top: 1px solid var(--lf-rule-soft);
+}
+.lf-edit footer button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 14px;
+  background: var(--lf-card-alt);
+  color: var(--edit-muted);
+}
+.lf-edit footer button[type=submit] { color: #fff; background: var(--edit-accent); }
+.lf-edit button:disabled { opacity: .65; }
+.lf-edit-error { color: #a02e46; padding: 6px var(--edit-gap); }
+.lf-edit :is(.lf-edit-input, textarea):focus, .lf-edit-metrics label:focus-within {
+  background: var(--lf-card);
+  border-color: var(--lf-chip-active-bg);
+  box-shadow: 0 0 0 3px var(--lf-chip-bg);
+}
+.lf-edit button:focus-visible, .lf-edit-date:focus-within, .lf-edit-toggle input:focus-visible {
+  outline: 2px solid var(--lf-rose);
+  outline-offset: 2px;
+}
+@media (max-width: 350px) {
+  .lf-edit-art { right: 2%; width: 28%; }
+  .lf-edit-metrics label { padding: 9px 7px; }
+  .lf-edit-slots button { font-size: 12px; }
+}
+@media (max-height: 480px) {
+  .lf-edit footer { padding-block: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lf-edit[open], .lf-edit-split + .lf-edit-meal:not([hidden]) {
+    animation: lf-edit-in 150ms ease-out;
+  }
+  .lf-edit-toggle input::after, .lf-edit button { transition: transform 140ms ease; }
+  .lf-edit button:active { transform: scale(.97); }
+}
+@keyframes lf-edit-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

@@ -16,6 +16,7 @@ import {
     saveGalleryImageContentFavorite,
     saveMessageContentFavorite,
     saveConversationContentFavorite,
+    saveGroupConversationContentFavorite,
 } from './contentFavorites';
 
 const CHAR_ID = 'content-favorite-test-char';
@@ -165,5 +166,70 @@ describe('content favorites reference index', () => {
 
         await removeContentFavoriteById(retained.id);
         expect(await DB.getAssetRaw(retainedAssetId)).toBeNull();
+    });
+});
+
+describe('群聊收藏', () => {
+    const GROUP_ID = 'content-favorite-test-group';
+    const putRows = async (rows: Message[]) => {
+        const db = await openDB();
+        await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction('messages', 'readwrite');
+            rows.forEach(row => tx.objectStore('messages').put(row));
+            tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+        });
+    };
+
+    it('单条收藏记下群和发言人，文字备份恢复后还在，并能认回群里的原消息', async () => {
+        const source = message({ id: 1201, groupId: GROUP_ID, content: '群里的一句话' });
+        await putRows([source]);
+        await saveMessageContentFavorite(source, '周末群', { senderName: 'Sully' });
+        const saved = (await listContentFavorites())[0];
+        expect(saved).toMatchObject({ kind: 'chat', groupId: GROUP_ID, charName: '周末群', senderName: 'Sully', charId: CHAR_ID });
+        expect(saved.id).toBe(contentFavoriteIdForMessage(source));
+
+        const backup = stripBackupImages(await DB.getAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID));
+        await DB.deleteAsset(CONTENT_FAVORITES_INDEX_ASSET_ID);
+        await DB.saveAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID, backup);
+        const restored = (await listContentFavorites())[0];
+        expect(restored).toMatchObject({ groupId: GROUP_ID, senderName: 'Sully' });
+        const resolved = await resolveContentFavorite(restored);
+        expect('sourceAvailable' in resolved && resolved.sourceAvailable).toBe(true);
+    });
+
+    it('多选合并收藏只收这个群，每条带自己的发言人', async () => {
+        const rows = [
+            message({ id: 1301, groupId: GROUP_ID, charId: 'user', role: 'user', content: '大家好' }),
+            message({ id: 1302, groupId: GROUP_ID, charId: 'member-a', content: '你好' }),
+            message({ id: 1303, groupId: GROUP_ID, charId: 'member-b', content: '晚上好' }),
+        ];
+        await putRows(rows);
+        const names: Record<string, string> = { user: '小明', 'member-a': '甲', 'member-b': '乙' };
+        const saved = await saveGroupConversationContentFavorite(
+            [...rows, message({ id: 1304, groupId: 'another-group', content: '别的群' })],
+            { id: GROUP_ID, name: '周末群' }, m => names[m.charId],
+        );
+        expect(saved).toMatchObject({ groupId: GROUP_ID, charName: '周末群', messageId: 1301 });
+        expect(saved.conversation?.map(entry => entry.senderName)).toEqual(['小明', '甲', '乙']);
+        expect(saved.snapshot?.content).not.toContain('别的群');
+        const resolved = await resolveContentFavorite(saved);
+        expect('sourceAvailable' in resolved && resolved.sourceAvailable).toBe(true);
+    });
+
+    it('群里的图片引用带上群编号', async () => {
+        const picture = message({ id: 1401, groupId: GROUP_ID, type: 'image', content: 'https://example.com/group-picture.png' });
+        await putRows([picture]);
+        await saveMessageContentFavorite(picture, '周末群', { senderName: 'Sully' });
+        const saved = (await listContentFavorites())[0];
+        expect(saved.kind === 'image' && saved.references).toEqual([{ source: 'chat', charId: CHAR_ID, messageId: 1401, groupId: GROUP_ID }]);
+    });
+
+    it('私聊收藏不带群字段', async () => {
+        const source = message({ id: 1501 });
+        await putRows([source]);
+        await saveMessageContentFavorite(source, 'Sully');
+        const saved = (await listContentFavorites())[0];
+        expect(saved).not.toHaveProperty('groupId');
+        expect(saved).not.toHaveProperty('senderName');
     });
 });

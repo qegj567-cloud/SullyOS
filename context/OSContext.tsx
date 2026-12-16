@@ -14,10 +14,11 @@ import { processHomeMemoryAfterSave } from '../utils/homeMemoryPostHook';
 import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
 import { readFriendFeed } from '../utils/friendFeed';
-import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset } from '../utils/activityBackup';
+import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset, withoutPetObservation } from '../utils/activityBackup';
 import { isSavedFontId, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from '../utils/fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory } from '../utils/sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow } from '../utils/emojiBackup';
+import { stickerCard, stickerCardMedia } from '../utils/desktopPet/stickerCard';
 import { retireCloudCharacter } from '../utils/amsgCloudRetirement';
 import { AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY } from '../utils/amsgOwnerReconcile';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../utils/amsgGlobalGate';
@@ -38,6 +39,7 @@ import type { CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
+import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { DEFAULT_CHARACTER_NAME, DEFAULT_USER_NAME, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
@@ -425,6 +427,7 @@ interface OSContextType {
   activeCharacterId: string;
   addCharacter: () => Promise<CharacterProfile>;
   updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => void;
+  saveLive2DAction: (charId: string, assetId: string, action: CompanionCustomAction) => Promise<void>;
   /**
    * 删角色。名下有 amsg2 任务的角色会先 await 云端任务取消 + client_state 清理，
    * 清不掉返回 cloud-cleanup-failed 且**不删本地**（调用方弹「重试 / 仍然删除」，
@@ -1035,6 +1038,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [worldbooks, setWorldbooks] = useState<Worldbook[]>([]); 
   const [novels, setNovels] = useState<NovelBook[]>([]); // New
   const [songs, setSongs] = useState<SongSheet[]>([]);
+  useEffect(() => {
+      const releaseCovers = (event: Event) => {
+          const removed = (event as CustomEvent<Map<string,string>>).detail;
+          if (!(removed instanceof Map)) return;
+          setSongs(prev => prev.map(song => song.coverImage && removed.get(song.id) === song.coverImage
+              ? { ...song, coverImage: undefined } : song));
+      };
+      window.addEventListener('space-manager-song-covers', releaseCovers);
+      return () => window.removeEventListener('space-manager-song-covers', releaseCovers);
+  }, []);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(defaultUserProfile);
   
@@ -1228,8 +1241,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       if (!isDataLoaded || characters.length === 0) return;
       if (!shouldReportSnapshot('char-settings')) return;
-      trackCurrentCharSettingsOnce(collectCharSettings(characters, activeCharacterId, userProfile));
-  }, [isDataLoaded, characters, activeCharacterId, userProfile]);
+      trackCurrentCharSettingsOnce(collectCharSettings(characters, activeCharacterId, userProfile, groups));
+  }, [isDataLoaded, characters, activeCharacterId, userProfile, groups]);
 
   // --- 使用统计：现在开着哪些功能 ---
   // 跟「当前外观」一个道理：外部服务这类配置配一次就长期生效，只看「打开过配置页」
@@ -2980,6 +2993,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDataLoaded]);
 
+  useEffect(() => {
+      const syncCostume = (event: Event) => {
+          const {id,slot} = (event as CustomEvent<{id:string;slot:import('../types').VectorPetStudioSlot}>).detail;
+          setCharacters(current => current.map(c => c.id === id ? {...c,chibiStudio:{...c.chibiStudio,vectorPet:slot}} : c));
+      };
+      window.addEventListener('desktop-pet-costume',syncCostume);
+      return () => window.removeEventListener('desktop-pet-costume',syncCostume);
+  }, []);
+
   // ─── utils 层直写 DB 后的内存回灌 ───
   // 这两条路都在 React 之外把角色写进了 IndexedDB。不回灌的话内存里那份角色停在旧值，
   // 之后随便哪个 updateCharacter 都会拿旧内存合并写回，把刚写进去的东西反向抹掉
@@ -3619,6 +3641,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
 
     bumpApiConfigVersion();
+    void import('../utils/desktopPet/preset').then(m=>m.refreshPetPreset(id, targetPreset.config)).catch(()=>addToast('随行桌宠的预设快照更新失败，请重试','error'));
     void refreshPresetSnapshotsEverywhere(targetPreset).then(({ updatedCurrentCharacters }) => {
       if (updatedCurrentCharacters) setCharacters(updatedCurrentCharacters);
       scheduleAmsgLlmCredentialSync();
@@ -3722,6 +3745,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
       return updated;
     });
+  };
+  const saveLive2DAction = async (charId: string, assetId: string, action: CompanionCustomAction) => {
+    await DB.saveLive2DAction(charId, assetId, action);
+    setCharacters(previous => previous.map(character => character.id === charId
+      ? { ...character, ...saveCompanionCustomAction(character, assetId, action) } : character));
   };
   const deleteCharacter = async (id: string, options?: { force?: boolean }): Promise<DeleteCharacterResult> => {
     const target = characters.find(c => c.id === id);
@@ -5081,6 +5109,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (storeName === 'assets') {
                               const id = item?.id;
                               if (mode === 'text_only') return exportActivityTextAsset(item);
+                              if (mode !== 'media_only' && id === 'desktop_pet_v1') return withoutPetObservation(item);
                               if (mode === 'media_only' && id === HELP_HISTORY_KEY) return { id, data: helpMediaHistory(item.data) };
                               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return undefined;
                               if (typeof id === 'string' && (
@@ -5092,6 +5121,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   zip.fileBlob(path, blob, { compression: 'STORE' });
                               });
                           }
+                          if (mode === 'media_only' && storeName === 'messages' && stickerCard(item)) {
+                              const { id, charId, role, type, timestamp } = item;
+                              return { id, charId, role, type, timestamp, content: '', metadata: stickerCardMedia(item.metadata.scoreCard) };
+                          }
                           if (mode === 'media_only' && storeName === 'messages'
                               && !(item.type === 'image' || item.type === 'emoji'
                                   || item.metadata?.cameraSnapshotRef || item.metadata?.cameraSnapshotExpired === true)) {
@@ -5101,6 +5134,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               const c = item as CharacterProfile;
                               const extracted = {
                                   charId: c.id,
+                                  vectorPet: c.chibiStudio?.vectorPet,
                                   decoration: exportDecorationMedia(c),
                                   avatar: c.avatar,
                                   companionAvatar: c.companionAvatar,
@@ -6121,6 +6155,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     activeCharacterId,
     addCharacter,
     updateCharacter,
+    saveLive2DAction,
     deleteCharacter,
     setActiveCharacterId,
     characterGroups,

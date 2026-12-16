@@ -9,6 +9,9 @@ import { NAVIGATION_SLOT_APPS, resetNavigationBallPosition, setNavigationBallEna
 import { AppID, type ApiPreset } from '../types';
 import { handleLocalBack } from './localBackHandlers';
 import { requestSettingsFocus, useSettingsFocus } from './settingsNavigation';
+import { NAV_APPEARANCE_KEY } from './floatingSettings';
+import { readNavigationBallAppearance } from './navigationBallAppearance';
+import * as files from './file';
 const state = vi.hoisted(() => ({
   isDataLoaded: true, theme: {}, realtimeConfig: {}, cloudBackupConfig: {}, characters: [], characterGroups: [], groups: [], userProfile: {},
   availableModels: [], sysOperation: { status: 'idle' }, isLocked: false, handleBack: vi.fn(), closeApp: vi.fn(), openApp: vi.fn(), addToast: vi.fn(), updateApiConfig: vi.fn(),
@@ -81,6 +84,78 @@ it('starts disabled, enables from settings immediately, separates back/home and 
   expect(state.closeApp).toHaveBeenCalledOnce();
   state.isLocked = true; await render(React.createElement(NavigationBall)); expect(host.querySelector('.navigation-ball')).toBeNull();
   state.isLocked = false; await act(async()=>setNavigationBallEnabled(false)); await render(React.createElement(NavigationBall)); expect(host.querySelector('.navigation-ball')).toBeNull();
+});
+it('改色、传图立即同步预览和悬浮球，换图取消、复位和重新开启都保留样式', async () => {
+  const byText = (text: string) => [...document.querySelectorAll('button')].find(button => button.textContent === text)!;
+  const draw = () => render(React.createElement(React.Fragment, null, React.createElement(NavigationBallSettings), React.createElement(NavigationBall)));
+  await draw();
+  await click(byText('悬浮球设置'));
+  await click(host.querySelector('[role=switch]')!);
+  const color = host.querySelector<HTMLInputElement>('input[type=color]')!;
+  const face = () => host.querySelector<HTMLElement>('.navigation-ball-toggle .navigation-ball-face')!;
+  await act(async () => {
+    color.value = '#ffffff';
+    color.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(face().style.backgroundColor).toBe('rgb(255, 255, 255)');
+  expect(face().style.color).toBe('rgb(35, 38, 43)');
+  const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+  const file = new File(['original'], 'private.png', { type: 'image/png' });
+  const encode = vi.spyOn(files, 'processImageToBlob').mockResolvedValue(new Blob(['ABC'], { type: 'image/webp' }));
+  const upload = async () => {
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    await act(async () => { Simulate.change(input); });
+  };
+  await upload();
+  await vi.waitFor(() => expect(host.querySelectorAll('.navigation-ball-face img')).toHaveLength(2));
+  expect(encode).toHaveBeenCalledWith(file, expect.objectContaining({ maxWidth: 144, flattenGif: true }));
+  expect(face().querySelector('img')?.draggable).toBe(false);
+  const saved = { color: '#ffffff', image: 'data:image/webp;base64,QUJD' };
+  expect(readNavigationBallAppearance()).toEqual(saved);
+  await click(byText('悬浮球复位抢救'));
+  await click(host.querySelector('[role=switch]')!);
+  await click(host.querySelector('[role=switch]')!);
+  expect(face().querySelector('img')?.getAttribute('src')).toBe(saved.image);
+  encode.mockResolvedValueOnce(new Blob(['DEF'], { type: 'image/webp' }));
+  await upload();
+  await vi.waitFor(() => expect(byText('取消')).toBeTruthy());
+  await click(byText('取消'));
+  expect(readNavigationBallAppearance()).toEqual(saved);
+  encode.mockRejectedValueOnce(new Error('private.png'));
+  await upload();
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('无法读取');
+  expect(readNavigationBallAppearance()).toEqual(saved);
+  await click(byText('移除图片'));
+  await click(byText('移除'));
+  expect(face().querySelector('img')).toBeNull();
+  expect(readNavigationBallAppearance().color).toBe('#ffffff');
+  await click(byText('恢复默认样式'));
+  expect(localStorage.getItem(NAV_APPEARANCE_KEY)).toBeNull();
+  expect(face().style.backgroundColor).toBe('');
+  expect(color.value).toBe('#23262b');
+});
+it('损坏或外链图片不会加载，跨页更新同步当前样式，存储失败保留原样', async () => {
+  localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color: 'red', image: 'https://example.org/user.png' }));
+  setNavigationBallEnabled(true);
+  await render(React.createElement(React.Fragment, null, React.createElement(NavigationBallSettings), React.createElement(NavigationBall)));
+  const face = host.querySelector<HTMLElement>('.navigation-ball-toggle .navigation-ball-face')!;
+  expect(face.querySelector('img')).toBeNull();
+  expect(face.style.backgroundColor).toBe('');
+  await click(host.querySelector('section button')!);
+  localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color: '#123456', image: 'data:image/png;base64,QUJD' }));
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: NAV_APPEARANCE_KEY })); });
+  expect(face.style.backgroundColor).toBe('rgb(18, 52, 86)');
+  await act(async () => { Simulate.error(face.querySelector('img')!); });
+  expect(face.querySelector('span')).toBeTruthy();
+  const color = host.querySelector<HTMLInputElement>('input[type=color]')!;
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('quota'); });
+  await act(async () => {
+    color.value = '#abcdef';
+    color.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('无法保存');
+  expect(face.style.backgroundColor).toBe('rgb(18, 52, 86)');
+  expect(color.value).toBe('#123456');
 });
 it('clamps dragging and restored position to safe bounds, saves only on release and does not open on drag/cancel', async () => {
   localStorage.setItem('sully_navigation_ball_position_v1', JSON.stringify({ x: 900, y: 900 }));

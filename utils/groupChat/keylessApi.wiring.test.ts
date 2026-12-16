@@ -8,12 +8,14 @@ const source = readFileSync(fileURLToPath(new URL('../../apps/GroupChat.tsx', im
 
 describe('群聊不因为密钥留空拦下请求', () => {
   it('没有按密钥是否为空的拦截，改用地址和模型是否填好的判断', () => {
-    expect(source).not.toMatch(/!\s*apiConfig\.apiKey\b/);
-    expect(source.match(/!isRunnableLlmApi\(apiConfig\)/g)?.length).toBe(2);
+    expect(source).not.toMatch(/!\s*\w+\.apiKey\b/);
+    // 导演模式看解析后的全局主 API，话题盒看解析后的总结 API
+    expect(source).toContain('!isRunnableLlmApi(mainApi)');
+    expect(source).toContain('!isRunnableLlmApi(summaryApi)');
   });
 
-  it('密钥留空时请求头里放占位值，和轮流模式一致', () => {
-    expect(source).not.toMatch(/Bearer \$\{apiConfig\.apiKey\}/);
-    expect(source.match(/Bearer \$\{apiConfig\.apiKey \|\| 'sk-none'\}/g)?.length).toBe(2);
+  it('密钥留空时请求头里放占位值，导演、轮流、话题盒三处一致', () => {
+    expect(source).not.toMatch(/Bearer \$\{\w+\.apiKey\}/);
+    expect(source.match(/Bearer \$\{(?:mainApi|dialogueApi|summaryApi)\.apiKey \|\| 'sk-none'\}/g)?.length).toBe(3);
   });
 });

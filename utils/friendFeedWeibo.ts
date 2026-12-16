@@ -5,7 +5,7 @@ import {mutateFriendFeed, readFriendFeed} from './friendFeed';
 import {enqueueFriendNotices, syncedPostEnabled} from './friendFeedActivity';
 import {isWeiboOriginalComment, type WeiboOriginalComment} from './friendFeedSourceComments';
 import {isFriendFeedSource, isWeiboImageUrl, type FriendFeedSource} from './friendFeedSource';
-import {friendAccounts, resolveFriendFeedSettings,type WeiboHomeMode} from './friendFeedSettings';
+import {connectedWeiboProfile, friendAccounts, resolveFriendFeedSettings,type WeiboHomeMode} from './friendFeedSettings';
 import {formatUnknownError} from './errorSelfCheck';
 import {summarizeHtmlErrorBody} from './networkFailureDiagnosis';
 import {packageHas} from './iosPackage';
@@ -307,7 +307,7 @@ export async function syncWeibo(circleId:string,ownerId:string|'following',older
                 const mapped=state.weiboBindings?.find(b=>b.enabled && b.uid===source.accountId && (b.ownerId==='user'||circle.memberIds.includes(b.ownerId)));
                 const authorId=ownerId==='following'?mapped?.ownerId||`weibo:${source.accountId}`:ownerId;
                 const settings=resolveFriendFeedSettings(state.settings), char=chars.find(c=>c.id===authorId);
-                const name=authorId==='user'?settings.userNickname||settings.weiboProfile?.name||userName:char?friendAccounts(settings,char)[0].name:source.author;
+                const name=authorId==='user'?settings.userNickname||connectedWeiboProfile(settings,connection.uid)?.name||userName:char?friendAccounts(settings,char)[0].name:source.author;
                 const hidden=`${circleId}:${authorId}:${source.externalId}`;
                 if(state.hiddenSources?.includes(hidden)){summary.hidden++;continue;}
                 summary.posts?.push(source);

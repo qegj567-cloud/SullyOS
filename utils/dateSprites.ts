@@ -1,3 +1,5 @@
+import type { CharacterProfile } from '../types';
+
 // 见面模式（DateApp）立绘兜底选择：角色没给当前情绪配图时，挑一张还能看的顶上。
 //
 // char.sprites 是个混装袋——除了见面情绪立绘（normal/happy/…/角色自定义的），还装着
@@ -23,4 +25,14 @@ export function pickDateFallbackSprite(
     const stray = Object.entries(s).find(([k, v]) => v && k !== 'chibi');
     if (stray) return stray[1];
     return avatar;
+}
+
+export function dateSpritesForSkin(
+    char: Pick<CharacterProfile, 'sprites' | 'dateSkinSets' | 'activeSkinSetId'>,
+    savedSkinId?: string,
+): Record<string, string> {
+    const skins = char.dateSkinSets;
+    const skin = (savedSkinId && skins?.find(item => item.id === savedSkinId))
+        || skins?.find(item => item.id === char.activeSkinSetId);
+    return skin ? skin.sprites || {} : char.sprites || {};
 }

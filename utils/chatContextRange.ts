@@ -98,7 +98,7 @@ const chronologicalPrivateMessages = <T extends Pick<Message, 'id' | 'groupId'>>
  * - 用户断点只能 >= 最大范围起点；
  * - 最终起点永远取两者中更大的 id，绝不会越过最大范围向旧消息扩张。
  */
-const computeContextRangeFromRefs = <T extends Pick<Message, 'id' | 'groupId'>>(
+export const computeContextRangeFromRefs = <T extends Pick<Message, 'id' | 'groupId'>>(
     sourceMessages: T[],
     char: CharacterProfile,
     hwm: number,

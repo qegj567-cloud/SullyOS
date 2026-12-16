@@ -98,6 +98,9 @@ importers:
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
+      gifenc:
+        specifier: 1.0.3
+        version: 1.0.3
       html2canvas:
         specifier: 1.4.1
         version: 1.4.1
@@ -177,6 +180,9 @@ importers:
       fake-indexeddb:
         specifier: ^6.2.5
         version: 6.2.5
+      gifuct-js:
+        specifier: 2.1.2
+        version: 2.1.2
       jsdom:
         specifier: ^30.0.1
         version: 30.0.1
@@ -1551,6 +1557,9 @@ packages:
   get-caller-file@2.0.5:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
     engines: {node: 6.* || 8.* || >= 10.*}
+
+  gifenc@1.0.3:
+    resolution: {integrity: sha512-xdr6AdrfGBcfzncONUOlXMBuc5wJDtOueE3c5rdG0oNgtINLD+f2iFZltrBRZYzACRbKr+mSVU/x98zv2u3jmw==}
 
   gifuct-js@2.1.2:
     resolution: {integrity: sha512-rI2asw77u0mGgwhV3qA+OEgYqaDn5UNqgs+Bx0FGwSpuqfYn+Ir6RQY5ENNQ8SbIiG/m5gVa7CD5RriO4f4Lsg==}
@@ -3953,6 +3962,8 @@ snapshots:
   gensync@1.0.0-beta.2: {}
 
   get-caller-file@2.0.5: {}
+
+  gifenc@1.0.3: {}
 
   gifuct-js@2.1.2:
     dependencies:

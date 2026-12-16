@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
     measureValue,
     measureStoreUsage,
+    collectDatabaseUsage,
     summarizeUsage,
     categoryOfStore,
     categoryOfAssetKey,
@@ -88,6 +89,34 @@ describe('binaryKindOfMime', () => {
 });
 
 describe('measureStoreUsage', () => {
+    it('桌宠的背景、独立衣柜和角色内上传素材只计算一次，其他角色和素材照常分类', async () => {
+        const db = await openTestDb(['assets','characters']);
+        const png = 'data:image/png;base64,'+'a'.repeat(2000);
+        const vectorPet = {img: png, project: {artwork: {fronthair:{items:[{png}]}}}};
+        const character = {id:'owner', chibiStudio:{room:{img:png},vectorPet}};
+        const uploads = ['desktop_pet_v1','desktop_pet_api','desktop_pet_bg_1','vector_closet_v1_1','vector_closet_image_v1_1'].map(id=>({id,data:png}));
+        const assets = [...uploads,...['abc','friend_feed_v1','wallpaper'].map(id=>({id,data:'别的素材'}))];
+        await putAll(db,'assets',assets);
+        await putAll(db,'characters',[character]);
+        const usage = await collectDatabaseUsage(db);
+        db.close();
+        expect(usage.failed).toEqual([]);
+        const result = summarizeUsage([{usage}]);
+        const sum = (rows: unknown[])=>rows.reduce<number>((n,row)=>n+measureValue(row).bytes,0);
+        expect(result.totalBytes).toBe(sum([...assets,character]));
+        expect(result.categories.find(item=>item.key==='desktopPet')?.bytes).toBe(sum([...uploads,vectorPet]));
+    });
+
+    it('其他素材超过采样上限时不会错过一件手绘服装', async () => {
+        const db = await openTestDb(['assets']);
+        const shirt = {id:'vector_closet_image_v1_test',data:'x'.repeat(15000)};
+        await putAll(db,'assets',[shirt,...Array.from({length:1001},(_,n)=>({id:'asset'+n,data:'x'}))]);
+        const usage = await collectDatabaseUsage(db);
+        db.close();
+        const result=summarizeUsage([{usage}]);
+        expect(result.categories.find(item=>item.key==='desktopPet')).toMatchObject({bytes:measureValue(shirt).bytes,estimated:false});
+    });
+
     it('小表全量精确，不标「约」', async () => {
         const db = await openTestDb(['messages']);
         const items = Array.from({ length: 50 }, (_, i) => ({ id: i, text: 'hello world' }));

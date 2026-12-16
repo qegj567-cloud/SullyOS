@@ -322,10 +322,9 @@ const compactCompanionHudText = (value: string | undefined, fallback: string, li
 // ── 打字机：台词逐字浮现（按真实流逝时间推进；用 interval 而不是 rAF，
 // 页面暂时不合成帧（后台/锁屏）也能走完，回到前台不会卡在半截）──
 const useTypewriter = (text: string, charsPerSecond = 24): { shown: string; done: boolean } => {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(1);
   useEffect(() => {
-    setCount(0);
-    if (!text) return;
+    if (text.length <= 1) return;
     const startedAt = window.performance.now();
     const timer = window.setInterval(() => {
       const chars = 1 + Math.floor((window.performance.now() - startedAt) / (1000 / charsPerSecond));
@@ -342,7 +341,49 @@ interface CompanionLine {
   translation?: string;
   label: string;
   kind: 'startup' | 'touch';
+  touchNonce?: number;
 }
+
+// Only the dialogue ticks while typing. Keep the full line in layout so the
+// bottom-anchored frame doesn't move when text wraps or controls appear.
+const CompanionDialogueContent = ({ text, translation, uiTint, onNext, pending }: {
+  text: string;
+  translation?: string;
+  uiTint: string;
+  onNext?: () => void;
+  pending: boolean;
+}) => {
+  const typed = useTypewriter(text);
+  return (
+    <>
+      <div className="min-h-[2.5rem] whitespace-pre-line text-[13px] font-medium leading-[1.72] text-white/90" style={{ minHeight: '3.44em' }}>
+        {typed.shown}
+        {!typed.done && (
+          <>
+            <span aria-hidden className="absolute ml-0.5 h-[1em] w-[2px] translate-y-[0.35em]" style={{ background: uiTint, animation: 'companion-cursor 800ms step-end infinite' }} />
+            <span aria-hidden style={{ visibility: 'hidden' }}>{text.slice(typed.shown.length)}</span>
+          </>
+        )}
+      </div>
+      {translation && translation !== text && (
+        <div className="mt-1.5 whitespace-pre-line border-t border-white/8 pt-1.5 text-[10px] leading-relaxed text-white/48" style={{ visibility: typed.done ? 'visible' : 'hidden' }} data-testid="companion-dialogue-translation">
+          {translation}
+        </div>
+      )}
+      {onNext && (
+        <button
+          onClick={onNext}
+          disabled={!typed.done || pending}
+          className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-medium active:scale-95"
+          style={{ color: uiTint, visibility: typed.done ? 'visible' : 'hidden' }}
+          data-testid="companion-next-cached-reaction"
+        >
+          <ArrowClockwise size={11} /> 换一句 · 本地轮播
+        </button>
+      )}
+    </>
+  );
+};
 
 const companionPerformanceCueText = (line: string, translation = '') => (
   `${line.trim()}\u0000${translation.trim()}`
@@ -412,6 +453,7 @@ const CompanionHome: React.FC = () => {
     theme,
     virtualTime,
     updateCharacter,
+    saveLive2DAction,
     isDataLoaded,
     lastMsgTimestamp,
   } = useOS();
@@ -432,8 +474,7 @@ const CompanionHome: React.FC = () => {
   const [startupHeadLocked, setStartupHeadLocked] = useState(() => !startupAlreadyPlayed);
   const [line, setLine] = useState<CompanionLine | null>(null);
   const [lastHit, setLastHit] = useState<AvatarTouchHit | null>(null);
-  const [ripple, setRipple] = useState<{ nonce: number; x: number; y: number; force: number } | null>(null);
-  const [touchBanner, setTouchBanner] = useState<{ nonce: number; text: string; x: number; y: number } | null>(null);
+  const [touchBanner, setTouchBanner] = useState<{ nonce: number; text: string; x: number; y: number; force: number } | null>(null);
   const [touchSettingsOpen, setTouchSettingsOpen] = useState(false);
   const [appStarOpen, setAppStarOpen] = useState(false);
   const [scheduleViewerOpen, setScheduleViewerOpen] = useState(false);
@@ -1300,7 +1341,7 @@ const CompanionHome: React.FC = () => {
   };
 
   const showTouchBanner = (hit: AvatarTouchHit, text: string) => {
-    setTouchBanner({ nonce: hit.nonce, text, x: hit.normalizedX, y: hit.normalizedY });
+    setTouchBanner({ nonce: hit.nonce, text, x: hit.normalizedX, y: hit.normalizedY, force: resolveAvatarTouchForce(hit) });
     if (touchBannerTimerRef.current !== null) window.clearTimeout(touchBannerTimerRef.current);
     touchBannerTimerRef.current = window.setTimeout(() => setTouchBanner(null), 1_650);
   };
@@ -1917,17 +1958,14 @@ const CompanionHome: React.FC = () => {
     lastTouchAtRef.current = now;
     if (touchDialogueTimerRef.current !== null) window.clearTimeout(touchDialogueTimerRef.current);
     setAppStarOpen(false);
-    setLine(null);
     touchVoiceNonceRef.current = hit.nonce;
     stopTouchVoice();
     setLastHit(hit);
-    const touchForce = resolveAvatarTouchForce(hit);
     const keepBuiltinSullyHeadClose = (direction: AvatarPerformanceDirection): AvatarPerformanceDirection => (
       isBuiltinSullyLive2D(character.videoAvatar) && (hit.zone === 'head' || hit.zone === 'face')
         ? { ...direction, camera: 'close' }
         : direction
     );
-    setRipple({ nonce: hit.nonce, x: hit.normalizedX, y: hit.normalizedY, force: touchForce });
     showTouchBanner(hit, `你戳了戳${character.name}的${avatarTouchTargetLabel(hit)}`);
     setPerformance(applyAvatarTouchForce(keepBuiltinSullyHeadClose(buildImmediateTouchPerformance(hit.zone)), hit));
     setMotionState('speaking');
@@ -1936,6 +1974,7 @@ const CompanionHome: React.FC = () => {
     const enabled = settings?.enabledZones?.includes(hit.zone);
     const reactions = settings?.reactions?.[hit.zone] || [];
     if (!enabled || !reactions.length) {
+      setLine(null);
       settleAfter(18);
       addToast(`“${avatarTouchZoneLabel(hit.zone)}”还没有本地反馈，点右侧触摸设置生成一次即可`, 'info');
       return;
@@ -1948,17 +1987,18 @@ const CompanionHome: React.FC = () => {
     const translation = normalizeCompanionDialogue(reaction.translation || '', character.name);
     const spokenText = translation || text;
     if (!text) {
+      setLine(null);
       settleAfter(18);
       addToast('这条缓存台词为空，请在触摸设置中补生成反馈包', 'error');
       return;
     }
 
-    // Let the fast local touch impulse land before the cached dialogue takes
-    // over. This timer never calls the API; repeated taps simply replace it.
+    // Keep the current dialogue mounted until the local touch impulse finishes.
+    // A new hit replaces the pending line, even if its cached text is identical.
     touchDialogueTimerRef.current = window.setTimeout(() => {
       if (!mountedRef.current) return;
       setPortraitPerformance(reaction.performance || buildImmediateTouchPerformance(hit.zone));
-      setLine({ text, translation: translation || undefined, label: `触摸 · ${avatarTouchZoneLabel(hit.zone)}`, kind: 'touch' });
+      setLine({ text, translation: translation || undefined, label: `触摸 · ${avatarTouchZoneLabel(hit.zone)}`, kind: 'touch', touchNonce: hit.nonce });
       setPerformance(applyAvatarTouchForce(
         keepBuiltinSullyHeadClose(reaction.performance || buildImmediateTouchPerformance(hit.zone)),
         hit,
@@ -1975,7 +2015,6 @@ const CompanionHome: React.FC = () => {
   };
   const thinking = motionState === 'thinking';
   const displayLineText = normalizeCompanionDialogue(line?.text || '', character?.name || '');
-  const typed = useTypewriter(displayLineText);
   const independentChrome = frameStyle === 'otome' || frameStyle === 'cat' || frameStyle === 'magazine' || frameStyle === 'archive' || frameStyle === 'idol';
   const dialogVisible = (independentChrome
     ? line?.kind === 'touch' || (thinking && Boolean(lastHit))
@@ -2054,8 +2093,8 @@ const CompanionHome: React.FC = () => {
           to { opacity:0; transform:translate(-50%,-50%) scale(2.8); }
         }
         @keyframes companion-dialog-in {
-          from { opacity:0; transform:translateY(10px); }
-          to { opacity:1; transform:translateY(0); }
+          from { opacity:0; }
+          to { opacity:1; }
         }
         @keyframes companion-cursor { 0%,100% { opacity:.85; } 50% { opacity:.1; } }
         @keyframes companion-thinking-dot {
@@ -2446,23 +2485,23 @@ const CompanionHome: React.FC = () => {
             lightSurface={frameStyle === 'otome' || frameStyle === 'magazine' || frameStyle === 'archive'}
           />
         )}
-        {ripple && !editing && (
+        {touchBanner && !editing && (
           <span
-            key={ripple.nonce}
+            key={`ripple-${touchBanner.nonce}`}
             className="pointer-events-none absolute z-40 h-12 w-12 rounded-full border border-white/75"
             style={{
-              left: `${ripple.x * 100}%`,
-              top: `${ripple.y * 100}%`,
-              width: `${38 + ripple.force * 18}px`,
-              height: `${38 + ripple.force * 18}px`,
-              boxShadow: `0 0 ${10 + ripple.force * 22}px ${uiTint}`,
-              animation: `companion-ripple ${580 + ripple.force * 260}ms ease-out forwards`,
+              left: `${touchBanner.x * 100}%`,
+              top: `${touchBanner.y * 100}%`,
+              width: `${38 + touchBanner.force * 18}px`,
+              height: `${38 + touchBanner.force * 18}px`,
+              boxShadow: `0 0 ${10 + touchBanner.force * 22}px ${uiTint}`,
+              animation: `companion-ripple ${580 + touchBanner.force * 260}ms ease-out forwards`,
             }}
           />
         )}
         {touchBanner && !editing && (
           <div
-            key={touchBanner.nonce}
+            key={`banner-${touchBanner.nonce}`}
             className="pointer-events-none absolute z-50 whitespace-nowrap rounded-full border border-white/40 bg-[#120d25]/88 px-3 py-1.5 text-[11px] font-medium tracking-wide text-white shadow-2xl"
             style={{
               left: `${touchBanner.x * 100}%`,
@@ -2596,7 +2635,11 @@ const CompanionHome: React.FC = () => {
 
       {wardrobeLive2DSettings && (
         <Live2DActionSettings
-          config={wardrobeLive2DSettings}
+          key={character.id + ':' + wardrobeLive2DSettings.assetId}
+          characterId={character.id}
+          apiConfig={apiConfig}
+          onSaveAction={action => saveLive2DAction(character.id, wardrobeLive2DSettings.assetId, action)}
+          config={listCompanionModelOutfits(character).find((model): model is Live2DAvatarConfig => model.assetId === wardrobeLive2DSettings.assetId && model.format === 'live2d') ?? wardrobeLive2DSettings}
           characterName={character.name}
           accentColor={uiTint}
           setupMode="import"
@@ -3346,7 +3389,7 @@ const CompanionHome: React.FC = () => {
       {dialogVisible && (
         <div
           className="companion-dialogue-shell absolute inset-x-4 z-40"
-          style={{ bottom: 'max(6.5rem, calc(var(--safe-bottom, 0px) + 6.3rem))', animation: 'companion-dialog-in 280ms ease-out both' }}
+          style={{ bottom: 'max(6.5rem, calc(var(--safe-bottom, 0px) + 6.3rem))', animation: 'companion-dialog-in 160ms ease-out' }}
           data-testid="companion-dialogue"
         >
           <div className="relative isolate overflow-visible px-4 pb-3 pt-4 text-white" data-testid="companion-dialogue-surface">
@@ -3384,30 +3427,16 @@ const CompanionHome: React.FC = () => {
                 ))}
               </div>
             ) : (
-              <>
-                <div className="min-h-[2.5rem] whitespace-pre-line text-[13px] font-medium leading-[1.72] text-white/90">
-                  {typed.shown}
-                  {!typed.done && (
-                    <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px]" style={{ background: uiTint, animation: 'companion-cursor 800ms step-end infinite' }} />
-                  )}
-                </div>
-                {typed.done && line?.translation && line.translation !== displayLineText && (
-                  <div className="mt-1.5 whitespace-pre-line border-t border-white/8 pt-1.5 text-[10px] leading-relaxed text-white/48" data-testid="companion-dialogue-translation">
-                    {line.translation}
-                  </div>
-                )}
-              </>
-            )}
-
-            {line?.kind === 'touch' && lastHit && !thinking && typed.done && (
-              <button
-                onClick={() => respondToTouch({ ...lastHit, nonce: Date.now() + Math.random() }, true)}
-                className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-medium active:scale-95"
-                style={{ color: uiTint }}
-                data-testid="companion-next-cached-reaction"
-              >
-                <ArrowClockwise size={11} /> 换一句 · 本地轮播
-              </button>
+              <CompanionDialogueContent
+                key={line?.touchNonce ?? displayLineText}
+                text={displayLineText}
+                translation={line?.translation}
+                uiTint={uiTint}
+                pending={line?.touchNonce !== lastHit?.nonce}
+                onNext={line?.kind === 'touch' && lastHit && !thinking
+                  ? () => respondToTouch({ ...lastHit, nonce: Date.now() + Math.random() }, true)
+                  : undefined}
+              />
             )}
           </div>
         </div>

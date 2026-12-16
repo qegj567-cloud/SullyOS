@@ -1,0 +1,832 @@
+/* The asset shelf and live inspector are separate surfaces: choosing a style
+   never replaces the controls for the selected part. */
+:root{--surface:#ffffff;--muted:#846878;--focus:#eb5b8d;color-scheme:light}
+.brand-icon{width:28px;height:28px;padding:4px;border-radius:10px;background:var(--accent-soft);fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#fine{border:0;margin:4px 0;padding:0}
+#fine>summary,.figure-fine>summary{display:list-item;min-height:44px;line-height:24px;padding:10px 0;font-size:.875rem;cursor:pointer;user-select:none}
+.figure-fine{margin:0;padding:0;border:0}
+#figurePanel .leg-editor{display:grid;gap:8px;min-width:0;padding-bottom:8px}
+#figurePanel .leg-editor .figure-tools{display:flex;align-items:center;gap:6px;margin:0;flex-wrap:nowrap}
+#figurePanel .leg-editor .figure-tools h2{display:block;flex:1;white-space:nowrap;font-size:14px;margin:0;padding:0;border:0}
+#figurePanel .leg-editor .figure-tools button{font-size:12px;min-height:34px}
+#figurePanel .glass-row{display:flex;align-items:center;gap:5px;min-width:0;font-size:13px}
+#figurePanel .glass-row>span{width:4.25em;flex:none;color:var(--ink)}
+#figurePanel .glass-row button,#figurePanel .glass-row label{min-height:36px;flex:1;white-space:nowrap;margin:0;padding:4px;font-size:13px;border-radius:11px}
+#figurePanel .glass-row button.glass-socks{flex:none;font-size:12px;background:transparent;color:var(--accent-ink)}
+#figurePanel .glass-row label{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--wash,var(--surface));cursor:pointer}
+#figurePanel .glass-row input[type=color]{display:block;border-radius:50%;border:none;background:none;padding:0;width:28px;height:28px;cursor:pointer;overflow:hidden}
+#figurePanel .glass-row input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+#figurePanel .glass-row input[type=color]::-webkit-color-swatch{border:1px solid #8882;border-radius:50%}
+#figurePanel .glass-range input{flex:1;min-width:0;height:34px;margin:0;accent-color:var(--accent)}
+#figurePanel .glass-range output{min-width:3.25em;font-variant-numeric:tabular-nums;text-align:right}
+body.clothes-workspace:has(#figurePanel .leg-editor) #figureSymmetry{display:none}
+#figurePanel .cut-length{order:-3;grid-template-columns:3em minmax(48px,1fr) 58px}
+#figurePanel .cut-length input[type=number]{min-width:0;width:100%;padding:6px;text-align:center;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+#figureLibrary .basewear-card img{filter:drop-shadow(0 1px 2px #745c7b66)}
+@media(min-width:761px){
+  #figureLibrary:has(+ #drawerContent .cut-length) .wardrobe-gallery{max-height:clamp(125px,20dvh,230px);grid-auto-rows:max-content;overflow-y:auto;scrollbar-width:thin}
+}
+#figurePanel .figure-fine .adjustment{display:grid;margin:0}
+body #figureNavigation .body-categories.wardrobe-categories{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:stretch;
+}
+#figureNavigation .body-categories.wardrobe-categories button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:3px 0;min-height:38px;min-width:0;line-height:1.2;white-space:nowrap;
+}
+#figureNavigation .body-categories button:disabled{
+  background:transparent;border-color:transparent;opacity:1;color:var(--muted);cursor:default;
+}
+#figureNavigation .body-categories small{font-size:10px;font-weight:400;letter-spacing:.02em}
+.body-workspace #figurePanel .figure-parts{
+  display:flex;gap:5px;overflow-x:auto;max-width:100%;min-width:0;flex-wrap:nowrap;scrollbar-width:thin;
+}
+.body-workspace #figurePanel .figure-parts button{flex:none;font-size:13px;padding:4px 9px}
+#figurePanel .body-part-tools .figure-parts{flex:1 0 100%}
+@media(max-width:760px) and (min-height:511px){
+  body.body-workspace #figurePanel .body-part-tools{display:flex;align-items:center;flex-wrap:nowrap;margin:0}
+  #figurePanel .body-part-tools .figure-parts{flex:1;margin:0;scrollbar-width:none}
+  #figurePanel .body-part-tools h2{display:none}
+  #figurePanel .body-part-tools [data-reset-part]{flex:none}
+  body.body-workspace[data-workspace-mode=adjust] #figurePanel{gap:3px}
+  .body-workspace #figurePanel>.figure-fine{margin:0;padding-block:0}
+  .body-workspace #figurePanel>.figure-fine>summary{min-height:36px;padding-block:5px}
+  .body-workspace #figurePanel .figure-parts button{font-size:12px;padding-inline:6px}
+  .body-workspace #figurePanel>.figure-modes{margin:1px 0}
+}
+@media(max-width:760px),(pointer:coarse) and (max-width:1000px) and (max-height:510px){
+  #figureNavigation .body-categories.wardrobe-categories{height:100%;align-items:center}
+}
+#figureLibrary{padding-top:12px}
+.garment-switcher{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.wardrobe-views{display:flex;gap:4px}
+#figureLibrary .garment-files{display:inline-flex;align-items:center;flex:none;gap:0;margin-left:auto}
+#figureLibrary .garment-files button{min-width:44px;min-height:36px;white-space:nowrap;font-size:12px;padding:4px 8px;color:var(--accent-ink);background:transparent;border:0;border-radius:8px}
+#figureLibrary .garment-files button:enabled:hover{background:var(--accent-soft)}
+#figureLibrary .garment-files button+button{position:relative}
+#figureLibrary .garment-files button+button::before{content:'';position:absolute;left:0;top:32%;bottom:32%;width:1px;background:var(--line)}
+#figureLibrary .garment-files button:disabled{opacity:.42}
+#figureLibrary .wardrobe-heading{container-type:inline-size}
+@container (max-width:355px){
+  #figureLibrary .wardrobe-heading .garment-files button span{display:none}
+  #figureLibrary .wardrobe-heading .garment-files button{padding-inline:4px}
+}
+@media(pointer:coarse){
+  #figureLibrary .garment-switcher button{min-height:44px}
+}
+@media(max-width:350px){
+  #figureLibrary .wardrobe-heading>button{padding-inline:6px}
+  #figureLibrary .wardrobe-views button{padding-inline:10px}
+}
+.wardrobe-views button{padding:7px 16px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0}
+.wardrobe-views button[aria-pressed=true]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:700}
+#figureLibrary .wardrobe-gallery img{width:100%;height:62px;object-fit:contain;pointer-events:none}
+#figureLibrary .trim-gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
+#figureLibrary .trim-gallery button{font-size:.8rem}
+.figure-color{display:inline-flex;align-items:center;gap:5px;font-size:.8rem;background:#fff8fb;border:1px solid var(--line);border-radius:999px;padding:2px 8px 2px 10px}
+.figure-modes{display:flex;gap:8px;margin-top:8px}
+.figure-modes button{flex:1;min-height:40px}
+.clothes-workspace #figurePanel>.figure-parts:has(>button:only-child){display:none}
+.figure-secondary:empty{display:none}
+#figurePanel .figure-tools h2{min-width:0}
+#figurePanel .figure-tools input[type=color]{height:30px;width:30px;flex:none;cursor:pointer}
+#figurePanel .garment-colors{gap:8px}
+#figurePanel .garment-colors label{min-height:34px}
+#figurePanel .garment-colors input[type=color]{height:28px;width:28px}
+#figurePanel .trim-location{font-size:.8rem}
+#figurePanel .trim-in-use{flex-wrap:nowrap;overflow-x:auto;max-height:none}
+#figurePanel .trim-in-use>div{flex:none}
+#figurePanel .trim-in-use button{white-space:nowrap}
+#figurePanel .figure-tools button,#figureNavigation button{font-size:.8rem}
+#figureLibrary,#figureNavigation nav,#figureNavigation .figure-parts{scrollbar-width:thin;scrollbar-color:#e5bfd0 transparent;overscroll-behavior:contain}
+button:active:not(:disabled),.file-button:active{background:#ffe0ed}
+button[aria-pressed=true]:active{background:var(--accent-deep)}
+#colorTools{gap:4px}
+#colorTools button{width:30px;min-height:36px}
+#inspector #inspectorTitle{font-size:14px}
+#panelResize{display:none}
+.canvas-tools #foldDrawer{pointer-events:auto;white-space:nowrap}
+body[data-library-closed=true].clothes-workspace #figureLibrary,
+body[data-library-closed=true].eye-workspace #stylePanel,
+body[data-library-closed=true].hair-workspace #drawerContent{display:none!important}
+
+@media(max-width:760px),(pointer:coarse) and (max-width:1000px) and (max-height:510px){
+  body{--edit-height:var(--panel-height,clamp(240px,30dvh,270px));--dock:0px;--preview-top:138px;--rail:84px;--eye-rail:var(--rail);--eye-top:var(--preview-top);--eye-bottom:var(--edit-height)}
+  body.hair-workspace{--dock:calc(46px + env(safe-area-inset-bottom,0px))}
+  body.figure-workspace,body.eye-workspace{--sheet:var(--edit-height)}
+  header{min-height:52px;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top,0px));gap:6px}
+  header h1{font-size:16px;letter-spacing:-.02em;white-space:nowrap}
+  header .brand{gap:6px}
+  .brand-icon{width:24px;height:24px;padding:3px;border-radius:8px}
+  header .actions{gap:4px}
+  header .actions button,header .actions .file-button{min-height:40px;padding:6px 9px;font-size:.8rem}
+  #sections{height:46px;padding:3px 6px;gap:4px;background:var(--surface)}
+  #sections button{min-height:38px;font-size:.85rem}
+  #categories,.eye-workspace #eyeEditor,#figureNavigation{position:absolute;top:46px;inset-inline:0;height:46px;padding:0 8px;border:0;border-bottom:1px solid var(--line);margin:0;background:#fffafcf5;pointer-events:auto}
+  #categories{gap:5px}
+  #categories button{min-height:38px;font-size:.85rem}
+  .eye-workspace #eyeSteps,#figureNavigation .wardrobe-categories,#figureNavigation .figure-parts{display:flex;flex-wrap:nowrap;gap:6px;margin:0;padding:0;overflow-x:auto;scrollbar-width:none;height:46px;width:100%;align-items:center}
+  .eye-workspace #eyeSteps button,#figureNavigation button{flex:0 0 auto;min-height:38px;min-width:48px;padding:5px 10px;font-size:.82rem;white-space:nowrap;grid-column:auto}
+  #figureNavigation .wardrobe-categories button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
+  body.eye-workspace{--preview-top:180px}
+  .eye-workspace #eyeEditor{height:88px}
+  .eye-workspace #eyeSteps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:86px;gap:4px;overflow:visible}
+  .eye-workspace #eyeSteps button{padding:3px;min-width:0;font-size:.8rem}
+  .eye-workspace #eyeSteps button:nth-child(n+7){grid-column:span 2}
+  .canvas-tools,.hair-workspace .canvas-tools,.eye-workspace .canvas-tools{top:97px;left:8px;right:8px;gap:6px}
+  .canvas-tools button{min-height:36px;padding:5px 9px;font-size:.8rem}
+  .eye-workspace .canvas-tools{top:139px}
+  #stage,.hair-workspace #stage,.eye-workspace #stage,.figure-workspace #stage,body.hair-workspace[data-drawer=library] #stage{top:var(--preview-top);left:0;width:calc(100% - var(--rail) - 10px);height:calc(100% - var(--preview-top) - var(--edit-height) - var(--dock) - 42px)}
+  body.figure-workspace:not(.clothes-workspace) #stage,.eye-workspace[data-eye-step=place] #stage{width:100%}
+  .canvas-foot,.eye-workspace .canvas-foot,.figure-workspace .canvas-foot,body.hair-workspace[data-drawer=library] .canvas-foot{bottom:calc(var(--edit-height) + var(--dock) + 3px);left:8px;right:auto;padding:0;gap:5px;background:transparent}
+  #scope button,#hairOutline{min-height:36px;padding:5px 8px;font-size:.8rem}
+  #scope svg{width:16px;height:16px}
+  #figureLibrary,.eye-workspace #drawerContent #stylePanel,body.hair-workspace #drawerContent,body.hair-workspace[data-drawer=library] #drawerContent,body.hair-workspace[data-drawer=layers] #drawerContent{
+    position:absolute;top:var(--preview-top);right:6px;left:auto;bottom:calc(var(--edit-height) + var(--dock) + 44px);width:var(--rail);height:auto;max-height:none;margin:0;padding:6px;border:1.5px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:none;overflow:auto;pointer-events:auto;visibility:visible;
+  }
+  #figureLibrary .wardrobe-library{display:flex;flex-direction:column;gap:6px;padding:0;border:0;margin:0}
+  #figureLibrary .wardrobe-heading{display:flex;flex-direction:column;gap:5px;align-items:stretch}
+  #figureLibrary .wardrobe-heading h2{font-size:.8rem;text-align:center;margin:0}
+  #figureLibrary .outfit-shelf{padding:5px;gap:4px}
+  #figureLibrary .outfit-preset{padding:3px 6px;min-height:34px;font-size:11px}
+  #figureLibrary .wardrobe-gallery,#figureLibrary .trim-gallery{display:flex;flex-direction:column;gap:8px}
+  #figureLibrary .wardrobe-gallery button{min-height:66px;width:100%;font-size:11px;padding:4px 2px;flex:none}
+  #figureLibrary .wardrobe-gallery svg{height:43px}
+  body.hair-workspace #drawerContent>section{padding:0;border:0;margin:0}
+  body.hair-workspace[data-drawer=library] #hairLibrary{padding:0;height:100%}
+  body.hair-workspace #hairList{flex:1;min-height:0;overflow:auto}
+  .hair-option{padding:5px 0;font-size:11px;gap:3px}
+  .hair-option svg{height:50px}
+  body.hair-workspace #drawerContent #styles{display:flex;flex-direction:column;gap:8px}
+  body.hair-workspace #styles button{flex:none;min-height:54px}
+  body.hair-workspace #styleTitle{font-size:.8rem}
+  body.hair-workspace[data-drawer=layers]{--rail:150px}
+  body.hair-workspace[data-drawer=layers] #hairSelection .layer-tools{flex-wrap:wrap;gap:6px}
+  body.hair-workspace[data-drawer=layers] #hairSelection h2{font-size:.8rem}
+  body.hair-workspace[data-drawer=layers] #gradientModes{flex-direction:column;width:100%}
+  body.hair-workspace[data-drawer=layers] #hairPieces{width:100%}
+  body.hair-workspace[data-drawer=adjust] #drawerContent,body.hair-workspace[data-drawer=closed] #drawerContent{display:none}
+  body.hair-workspace[data-drawer=adjust] #stage,body.hair-workspace[data-drawer=closed] #stage{width:100%}
+  #inspector,.eye-workspace #inspector,.figure-workspace #drawerContent{
+    display:flex;flex-direction:column;align-items:stretch;position:absolute;inset-inline:0;top:auto;bottom:var(--dock);height:var(--edit-height);margin:0;padding:10px 12px max(14px,env(safe-area-inset-bottom,0px));overflow:auto;overscroll-behavior:contain;pointer-events:auto;visibility:visible;border:0;border-top:1px solid var(--line);border-radius:20px 20px 0 0;background:var(--surface);box-shadow:0 -4px 16px #8a486812;
+  }
+  #inspector>*{flex:none}
+  #inspector #inspectorTitle{order:-6;margin:0 0 4px;font-size:.875rem;line-height:28px}
+  #inspector #eyeSides{order:-5;margin:0 0 6px;align-self:flex-start}
+  #inspector #colorTools{order:-3;margin:0 0 6px}
+  #inspector #fine{order:-2;margin:0 0 8px;padding:0}
+  #inspector #placement{order:1}
+  .hair-workspace #inspector #wornBar{position:static;order:0;display:flex;align-items:center;gap:8px;inset:auto;width:100%;height:40px;margin:0 0 6px;padding:0;border:0;background:transparent}
+  #wornBar>span{font-size:.8rem;white-space:nowrap}
+  #wornPieces{min-width:0}
+  #wornPieces button{min-height:36px;font-size:.8rem}
+  #colorTools label{min-height:40px;font-size:.875rem}
+  #colorTools button{width:32px;min-height:40px}
+  #sliders{gap:2px;margin:0}
+  .adjustment,#figurePanel .adjustment{min-height:40px;grid-template-columns:4.5em minmax(44px,1fr) 64px;font-size:.875rem;gap:8px}
+  .adjustment input[type=range]{height:40px}
+  .adjustment-value,#figurePanel input[type=number]{min-height:34px;font-size:14px}
+  #figurePanel{gap:6px;margin:0;padding:0;border:0;display:grid}
+  #figurePanel .figure-tools{gap:6px}
+  #figurePanel .figure-tools h2{font-size:.875rem;flex:1 1 80px}
+  #figurePanel .figure-tools button{min-height:36px;padding:5px 8px}
+  #figurePanel .figure-parts button{min-height:36px}
+  #figurePanel .garment-colors{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px}
+  #figurePanel .garment-colors>*{flex:none}
+  #figurePanel .garment-colors label{font-size:.8rem;white-space:nowrap}
+  #figurePanel .garment-colors button{min-height:36px}
+  #figurePanel .trim-location button{min-height:36px;font-size:.8rem}
+  #figurePanel .trim-in-use button{min-height:36px}
+  #figurePanel .figure-secondary:not(:empty){padding-top:8px;border-top:1px solid var(--line)}
+  #figurePanel .overlay-row{flex-wrap:wrap}
+  .eye-workspace #eyeSides{display:flex;flex-wrap:wrap;width:auto}
+  .eye-workspace #eyeSides button{min-height:36px;padding:5px 10px;font-size:.8rem}
+  .adjustment.rotation-row{grid-template-columns:3.2em auto minmax(30px,1fr) 62px;gap:4px}
+  .rotation-buttons button{min-height:36px;width:30px}
+  #drawerTabs{height:var(--dock);gap:4px}
+  #drawerTabs button{min-height:40px;font-size:.8rem}
+  .figure-workspace #drawerTabs,.eye-workspace #drawerTabs{display:none}
+  body.figure-workspace.body-picker{--edit-height:var(--panel-height,250px)}
+  .body-picker #figureNavigation:empty{display:none}
+  #status{bottom:calc(var(--edit-height) + var(--dock) + 45px);max-width:calc(100% - 32px);pointer-events:none}
+  #panelResize{display:flex;align-items:center;justify-content:center;gap:8px;position:absolute;z-index:3;left:0;bottom:calc(var(--edit-height) + var(--dock) - 44px);width:100%;height:44px;min-height:44px;padding:0;border:0;border-top:1px solid var(--line);border-radius:20px 20px 0 0;background:var(--surface);color:var(--muted);font-size:12px;touch-action:none;user-select:none;cursor:ns-resize;pointer-events:auto;box-shadow:0 -4px 14px #8a486810}
+  #panelResize>span{width:32px;height:4px;background:#e6bfd0;border-radius:999px}
+  #inspector,.eye-workspace #inspector,.figure-workspace #drawerContent{padding-top:48px;scroll-padding-top:48px;scroll-padding-bottom:12px}
+  body[data-library-closed=true]:is(.hair-workspace,.eye-workspace,.clothes-workspace) #stage{width:100%}
+  .canvas-tools #resetCamera{position:absolute;top:42px;left:0;z-index:1}
+}
+
+@media(max-height:700px) and (orientation:portrait){
+  body{--edit-height:var(--panel-height,240px)}
+}
+
+@media(max-width:360px){
+  .section-icon{display:none}
+}
+@media(max-width:350px){
+  .brand-icon{display:none}
+  header h1{font-size:14px}
+  header .actions{gap:3px}
+  header .actions button,header .actions .file-button{font-size:11px;padding:5px 7px}
+  #figurePanel .figure-tools h2{flex-basis:65px}
+  #colorTools{gap:2px}
+  #colorTools button{width:28px}
+}
+
+/* Landscape keeps the inspector to the right instead of squeezing the stage */
+@media(max-height:510px) and (max-width:1000px) and (pointer:coarse), (max-height:510px) and (max-width:760px){
+  body{--preview-top:92px;--edit-height:0px;--rail:78px;--inspector-width:36%}
+  body.eye-workspace{--preview-top:92px}
+  body.hair-workspace{--dock:44px}
+  #sections,.hair-workspace #sections{width:38%;height:46px}
+  #categories,.hair-workspace #categories,.eye-workspace #eyeEditor,#figureNavigation{top:0;left:38%;width:62%;height:46px}
+  .eye-workspace #eyeSteps{display:flex;flex-wrap:nowrap;height:46px;gap:3px;overflow-x:auto}
+  .eye-workspace #eyeSteps button{flex:none;padding:5px 8px}
+  .canvas-tools,.hair-workspace .canvas-tools,.eye-workspace .canvas-tools{top:49px;right:calc(var(--inspector-width) + var(--rail) + 8px)}
+  #stage,.hair-workspace #stage,.eye-workspace #stage,.figure-workspace #stage,body.hair-workspace[data-drawer=library] #stage{top:92px;width:calc(100% - var(--inspector-width) - var(--rail) - 10px);height:calc(100% - 136px - var(--dock))}
+  body.figure-workspace:not(.clothes-workspace) #stage,.eye-workspace[data-eye-step=place] #stage,body.hair-workspace[data-drawer=adjust] #stage,body.hair-workspace[data-drawer=closed] #stage{width:calc(100% - var(--inspector-width) - 8px)}
+  #figureLibrary,.eye-workspace #drawerContent #stylePanel,body.hair-workspace #drawerContent,body.hair-workspace[data-drawer=library] #drawerContent,body.hair-workspace[data-drawer=layers] #drawerContent{right:calc(var(--inspector-width) + 5px);top:49px;bottom:calc(var(--dock) + 5px)}
+  #inspector,.eye-workspace #inspector,.figure-workspace #drawerContent{left:calc(100% - var(--inspector-width));right:0;top:49px;bottom:var(--dock);height:auto;border:0;border-left:1px solid var(--line);border-radius:16px 0 0 0;padding:8px}
+  .canvas-foot,.eye-workspace .canvas-foot,.figure-workspace .canvas-foot,body.hair-workspace[data-drawer=library] .canvas-foot{bottom:calc(var(--dock) + 3px)}
+  body.figure-workspace.body-picker{--edit-height:0px;--preview-top:92px;--inspector-width:48%}
+  #figurePanel .body-presets svg{height:80px}
+  #panelResize{display:none}
+  body[data-library-closed=true]:is(.hair-workspace,.eye-workspace,.clothes-workspace) #stage{width:calc(100% - var(--inspector-width) - 8px)}
+  .canvas-tools:has(#foldDrawer:not([hidden])){right:calc(var(--inspector-width) + var(--rail) + 8px)}
+  body[data-library-closed=true] .canvas-tools{right:calc(var(--inspector-width) + 8px)}
+}
+
+/* Portrait uses one workspace: choose a style, then adjust the selected part. */
+#workspaceModes,#mobileColors,#browsePair,#hairShelves,.part-nudge{display:none}
+#figurePanel .attached-trims{order:-1;border-block:1px solid var(--line);padding:4px 0}
+#figurePanel .attached-trims summary{padding:10px 2px;min-height:44px;font-size:14px;font-weight:700;cursor:pointer}
+#figurePanel .attached-trims .trim-gallery{grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px;padding-bottom:8px}
+#figurePanel .attached-trims .trim-gallery button{min-height:64px;font-size:12px}
+#figurePanel .attached-trims .trim-in-use{flex-wrap:wrap;max-height:none;margin:4px 0}
+#figurePanel .attached-trims .trim-in-use button{flex:none;min-height:42px}
+#figureLibrary .worn-mark{font-size:10.5px;color:var(--accent-ink);background:#ffe4ef;border-radius:999px;padding:1px 6px;font-weight:700}
+#figureLibrary .wardrobe-heading{flex-wrap:wrap}
+
+@media(max-width:760px) and (min-height:511px){
+  body,body.hair-workspace{
+    --dock:0px;
+    --shelf-height:0px;
+    --taskbar:calc(52px + env(safe-area-inset-bottom,0px));
+    --workspace-header:calc(44px + var(--taskbar));
+    --edit-height:var(--panel-height,300px);
+    --surface:#ffffff;
+    --line:#f0dae4;
+    --accent:#eb5b8d;
+    --focus:#eb5b8d;
+  }
+  body[data-library-closed=true]:not([data-workspace-mode=adjust]){--edit-height:var(--workspace-header)}
+  #stage,.hair-workspace #stage,.eye-workspace #stage,.figure-workspace #stage,body.hair-workspace[data-drawer=library] #stage{width:100%;height:calc(100% - var(--preview-top) - var(--edit-height) - 42px)}
+  .canvas-foot,.eye-workspace .canvas-foot,.figure-workspace .canvas-foot,body.hair-workspace[data-drawer=library] .canvas-foot{bottom:calc(var(--edit-height) + 3px)}
+  #status{bottom:calc(var(--edit-height) + 45px)}
+  #drawerTabs,.quick-swatches{display:none}
+  #panelResize{bottom:calc(var(--edit-height) - 44px);height:44px;min-height:44px;background:var(--surface)}
+  #workspaceModes{
+    display:flex;
+    position:absolute;
+    z-index:3;
+    inset:auto 0 0;
+    height:var(--taskbar);
+    padding:4px 10px max(4px,env(safe-area-inset-bottom,0px));
+    gap:6px;
+    background:var(--surface);
+    pointer-events:auto;
+    border-top:1px solid var(--line);
+  }
+  #workspaceModes button{
+    flex:1;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    min-width:0;
+    min-height:44px;
+    border:0;
+    border-radius:14px;
+    background:transparent;
+    color:#705363;
+    font-size:14px;
+    font-weight:700;
+    transition:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #workspaceModes button[hidden]{display:none}
+  #workspaceModes button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent-soft)}
+  #workspaceModes svg,#browsePair svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+  #figureLibrary,.eye-workspace #drawerContent #stylePanel,body.hair-workspace #drawerContent,body.hair-workspace[data-drawer=library] #drawerContent,body.hair-workspace[data-drawer=layers] #drawerContent,
+  #inspector,.eye-workspace #inspector,.figure-workspace #drawerContent{
+    position:absolute;top:auto;bottom:var(--taskbar);left:0;right:0;width:100%;height:calc(var(--edit-height) - var(--workspace-header));padding:6px 10px 12px;border:0;border-radius:0;box-shadow:none;background:var(--surface);overflow:auto;scroll-padding-top:6px;scroll-padding-bottom:12px;
+  }
+  body:not([data-workspace-mode=adjust]) #inspector,body.figure-workspace:not(.body-workspace):not([data-workspace-mode=adjust]) #drawerContent{display:none!important}
+  body[data-workspace-mode=adjust] #figureLibrary,body[data-workspace-mode=adjust].eye-workspace #stylePanel,body[data-workspace-mode=adjust].hair-workspace #drawerContent{display:none!important}
+  body[data-workspace-mode=adjust] #foldDrawer{display:none}
+  #figureLibrary .wardrobe-library{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;border:0}
+  #figureLibrary .wardrobe-heading{flex-direction:row;align-items:center;justify-content:flex-start;gap:4px;flex-wrap:wrap}
+  #figureLibrary .wardrobe-heading h2{flex:1 1 auto;min-width:0;font-size:13.5px;text-align:left;color:#4a3240;white-space:nowrap}
+  #figureLibrary .wardrobe-heading button,#figureLibrary .wardrobe-presets summary{background:#fff5f9;color:var(--accent-ink);border:1px solid #f2d5e2;border-radius:999px;min-height:33px;font-size:12px;padding:4px 8px;white-space:nowrap}
+  #figureLibrary .wardrobe-heading .random-look{background:var(--surface-warm);border-color:#f0d8a8;color:#7d5626}
+  .panel-export-style:not(:disabled){background:#eef8ff;border-color:#bddcf4;color:#275980}
+  .panel-export-style{display:inline-flex;align-items:center}
+  #figureLibrary .wardrobe-heading button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+  #figureLibrary .wardrobe-presets{display:contents}
+  #figureLibrary .wardrobe-presets summary{display:list-item;align-content:center}
+  #figureLibrary .wardrobe-presets>div{order:1;flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;border-block:1px solid var(--line)}
+  #figureLibrary .wardrobe-presets:not([open])>div{display:none}
+  #figureLibrary .outfit-preset{font-size:12px;padding:5px 11px;min-height:36px}
+  #figureLibrary .wardrobe-gallery,#figureLibrary .trim-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;overflow:visible}
+  #figureLibrary .wardrobe-gallery button{width:100%;min-height:104px;padding:6px 4px;font-size:12px;background:#fff8fb;border:1.5px solid #f4e2ea;border-radius:16px}
+  #figureLibrary .wardrobe-gallery button[aria-pressed=true]{border:2px solid var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+  #figureLibrary .wardrobe-gallery button[aria-pressed=true]::after{background:var(--accent)}
+  #figureLibrary .wardrobe-gallery svg{height:60px}
+  #figureLibrary .wardrobe-gallery.legwear-gallery{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  #figureLibrary .legwear-gallery img{height:69px}
+  #figurePanel .leg-editor .figure-tools{order:1;justify-content:flex-end}
+  #figurePanel .leg-editor .figure-tools h2{display:none}
+  #figurePanel .leg-editor{gap:6px;padding-top:0;border:0;margin-top:0}
+  #figureLibrary .wardrobe-heading:has(+ .legwear-gallery) h2{display:none}
+  #figureLibrary .wardrobe-heading:has(+ .legwear-gallery) .garment-files{margin-left:auto}
+  #figureLibrary .wardrobe-gallery .worn-mark{position:static;margin:0}
+  #figureLibrary .garment-actions{padding-top:8px;border-top:1px solid var(--line)}
+  .eye-workspace #drawerContent #stylePanel{display:block}
+  .eye-workspace #styleTitle,body.hair-workspace #styleTitle{font-size:13px;margin:0 0 8px}
+  .eye-workspace #drawerContent #styles,body.hair-workspace #drawerContent #styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;overflow:visible}
+  .eye-workspace #styles button,body.hair-workspace #styles button{width:100%;min-height:100px;height:100px;border-radius:16px}
+  body.hair-workspace[data-drawer=library] #hairLibrary{display:flex;flex-direction:column;height:auto;min-height:0;gap:8px}
+  body.hair-workspace #hairLibrary>h2{display:none}
+  body.hair-workspace #libraryMode{display:flex;flex-direction:row;align-self:flex-start;gap:4px;margin:0}
+  body.hair-workspace #libraryMode button{min-width:44px;min-height:38px;font-size:12px;padding:4px 8px}
+  body.hair-workspace #hairList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;overflow:visible;flex:none}
+  body.hair-workspace #hairList .hair-option{min-width:0;min-height:106px;padding:8px 4px;font-size:12px;border-radius:16px}
+  body.hair-workspace #hairList .hair-option svg{height:68px}
+  body.hair-workspace[data-drawer=layers] #hairSelection .layer-tools{flex-direction:row;align-items:center}
+  body.hair-workspace[data-drawer=layers] #gradientModes{flex-direction:row}
+  .hair-workspace #inspector #wornBar{order:0}
+  body.figure-workspace.body-picker{--edit-height:var(--panel-height,300px)}
+  body[data-workspace-mode=color] :is(#figureLibrary,#drawerContent,#foldDrawer){display:none!important}
+  #browsePair:not([hidden]){display:flex;position:absolute;right:8px;bottom:calc(var(--edit-height) - 44px);z-index:4;pointer-events:auto}
+  #browsePair button{display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;color:var(--accent-ink)}
+  aside:has(#browsePair:not([hidden])) #panelResize{padding-right:96px}
+  #panelResize{display:flex;justify-content:flex-start;gap:8px;padding:6px 14px 0;border-radius:22px 22px 0 0;text-align:left}
+  #panelResize>span{position:absolute;left:calc(50% - 16px);top:5px;width:32px;height:4px}
+  #panelResize b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#4a3040;font-size:15px}
+  #panelResize small{display:none}
+  body.eye-workspace{--preview-top:138px}
+  .eye-workspace #eyeEditor{height:46px}
+  .eye-workspace #eyeSteps{display:flex;flex-wrap:nowrap;gap:4px;height:46px;overflow-x:auto}
+  .eye-workspace #eyeSteps button{flex:0 0 auto;min-width:48px;min-height:38px;padding:4px 10px;border-radius:999px}
+  .eye-workspace .canvas-tools{top:97px}
+  .eye-workspace #eyeSteps button[aria-pressed=true],#categories button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+  header .actions{gap:3px}
+  header .actions :is(button,.file-button){border-color:transparent;background:transparent;color:#5a4150;padding-inline:8px}
+  header .actions #save{background:var(--accent-soft);color:var(--accent-ink);font-weight:700}
+  header .actions #export{background:var(--accent);color:#fff;box-shadow:none}
+  .canvas-tools,.hair-workspace .canvas-tools,.eye-workspace .canvas-tools{gap:4px;justify-content:flex-start}
+  .canvas-tools .history{flex:none;align-items:center;background:#fffffff2;border:1px solid var(--line);border-radius:999px;gap:0}
+  .canvas-tools .history :is(#undo,#redo),.canvas-tools #resetCamera{display:grid;place-items:center;width:36px;padding:0;border:0;background:transparent}
+  .history svg,#resetCamera svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+  .history :is(#undo,#redo) span,#resetCamera span{display:none}
+  .canvas-tools #reset{padding-inline:8px;border:0;border-left:1px solid var(--line);border-radius:0;background:transparent}
+  .canvas-tools .view-tools{position:static;gap:3px}
+  .canvas-tools .background-tools{position:static;order:2;margin-left:auto}
+  .canvas-tools #figureSymmetry{min-height:36px;padding-inline:8px}
+  #figureSymmetry[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
+  #figureSymmetry[aria-pressed=true] span{background:#ffd2e4}
+  aside>#foldDrawer{position:absolute;right:10px;bottom:calc(var(--edit-height) - 44px);z-index:4;height:44px;border:0;padding:0 6px;background:transparent;color:var(--accent-ink);font-size:13px;pointer-events:auto}
+  aside:has(>#foldDrawer:not([hidden])) #browsePair{right:80px}
+  aside:has(>#foldDrawer:not([hidden])) #panelResize{padding-right:84px}
+  aside:has(>#foldDrawer:not([hidden])):has(#browsePair:not([hidden])) #panelResize{padding-right:172px}
+  body:is([data-workspace-mode=adjust],[data-workspace-mode=color]) #panelResize{padding-right:14px}
+  body[data-workspace-mode=color] #stage :is([data-edit-overlay],[data-handles]),body[data-workspace-mode=color] :is(#pieceTools,#changeEdge,#flipSelection,#deleteFigureLayer){display:none}
+  body.hair-workspace #drawerContent #hairShelves{display:flex;gap:4px;margin:0 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+  #hairShelves button{border:0;background:transparent;min-height:38px;padding:4px 10px;color:var(--muted);border-radius:999px}
+  #hairShelves button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent-soft);font-weight:700}
+  body.hair-workspace #drawerContent:has(#hairShelves) #libraryMode{position:absolute;top:6px;right:12px;gap:2px}
+  body.hair-workspace #libraryMode button{min-width:42px;min-height:38px;font-size:12px;padding:4px 7px}
+  #mobileColors:not([hidden]){display:block;position:absolute;bottom:var(--taskbar);width:100%;height:calc(var(--edit-height) - var(--workspace-header));overflow:auto;overscroll-behavior:contain;margin:0;padding:6px 14px 16px;border:0;background:var(--surface);pointer-events:auto}
+  .paint-target,.paint-target label,.paint-recent{display:flex;align-items:center;gap:8px}
+  .paint-target{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+  .paint-target select{font-weight:700;max-width:60%;height:42px}
+  .paint-target label{font-size:13px;min-height:42px}
+  .paint-target input{height:34px;width:42px;border:0;background:transparent}
+  .paint-swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
+  #mobileColors>.paint-swatches{row-gap:6px}
+  .paint-swatches button{display:grid;place-items:center;min-height:48px;border:0;padding:0;background:transparent;align-content:center;gap:4px;font-size:11.5px;color:#624856}
+  .paint-swatches button::before{content:"";width:28px;height:28px;border-radius:50%;border:1.5px solid #5535452e;background:var(--swatch)}
+  .paint-swatches button[aria-pressed=true]{font-weight:700;color:var(--accent-ink)}
+  .paint-swatches button[aria-pressed=true]::before{outline:2.5px solid var(--accent);outline-offset:2px}
+  .paint-recent{border-top:1px solid var(--line);margin-top:6px;padding-top:4px;font-size:12px}
+  .paint-recent[hidden]{display:none}
+  .paint-recent .paint-swatches{flex:1;grid-template-columns:repeat(auto-fit,minmax(32px,44px))}
+  .part-nudge{display:grid;grid-template-columns:minmax(62px,1fr) 42px 42px 42px 44px;align-items:center;gap:4px;background:var(--surface-soft);border:1px solid var(--line);border-radius:14px;padding:4px}
+  .part-nudge button,.part-nudge select{min-height:42px;color:#4a3040;background:var(--surface)}
+  .part-nudge button{font-size:20px;padding:0;border-radius:10px}
+  .part-nudge .reset-axis{font-size:12px;font-weight:600;color:var(--accent-ink)}
+  .part-nudge select{min-width:0;width:100%;border:0;background:transparent;font-size:14px;font-weight:700}
+  .part-nudge output{text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+  #inspector .part-nudge{order:-4;margin-bottom:4px}
+  #inspector #colorTools{display:none}
+  #mobileColors.gradient-only>:not(#paintGradients){display:none!important}
+  #mobileColors #mobileGradientToggle{flex:none;margin-left:auto;min-height:40px;padding:0 10px;font-size:13px;font-weight:600;white-space:nowrap;border:0;border-radius:10px;color:var(--accent-ink);background:var(--wash,var(--surface-soft))}
+  #mobileGradientToggle::after{content:"";display:inline-block;width:6px;height:6px;margin:0 1px 3px 9px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+  #mobileGradientToggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
+  #paintGradients .gradient-tools{margin:0 0 4px}
+  #paintGradients .gradient-tools h2{font-size:14px}
+  #paintGradients #gradientScope{min-height:36px;font-size:13px}
+  #paintGradients #gradientModes{width:100%;flex-wrap:nowrap}
+  #paintGradients #gradientModes button{min-height:40px;min-width:0;padding-inline:4px;font-size:13px}
+  body[data-workspace-mode=adjust] #inspector #inspectorTitle{display:none}
+  .clothes-workspace #figurePanel .figure-tools h2{display:none}
+  .clothes-workspace #figurePanel .figure-tools:not(:has(button)){margin:0;min-height:0}
+  #figurePanel:not([hidden]){display:flex;flex-direction:column}
+  #figurePanel>.figure-parts,#figurePanel .figure-tools{order:-4}
+  #figurePanel .part-nudge{order:-3}
+  #figurePanel .surface-gap{order:-3}
+  #figurePanel .figure-fine{order:-2}
+  body.hair-workspace #hairList .hair-option.on-head{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+  #figureNavigation .wardrobe-categories button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent-soft);border-color:var(--accent);font-weight:700}
+}
+
+@media(max-width:760px) and (min-height:511px) and (max-height:700px){
+  .eye-workspace #inspector #inspectorTitle{display:none}
+  #mobileColors:not([hidden]){padding:4px 12px 12px}
+  .paint-target{padding-bottom:4px;margin-bottom:4px}
+  .paint-target select,.paint-target label{min-height:38px;height:38px}
+  #mobileColors>.paint-swatches{row-gap:3px}
+  .paint-swatches button{min-height:44px}
+}
+#personalCloset{box-sizing:border-box;width:min(460px,calc(100% - 24px));max-height:85dvh;padding:20px;background:var(--surface)}
+@media(max-width:360px),(max-width:740px) and (max-height:510px){
+  .canvas-tools .background-tools{position:absolute;right:0;top:calc(100% + 4px)}
+}
+@media(max-width:380px){
+  #scope svg{display:none}
+  #petJump{padding:5px 8px}
+}
+@media(max-width:360px) and (min-height:511px){
+  .canvas-tools .full-label{display:none}
+  .canvas-tools #figureSymmetry svg{display:none}
+  .canvas-tools{left:4px;right:4px}
+  .canvas-tools .background-tools input{width:26px}
+  .canvas-tools #toggleBackground{padding-inline:6px}
+  header .actions :is(button,.file-button){padding-inline:5px}
+}
+
+#personalCloset[open]{display:flex;flex-direction:column;gap:12px}
+.closet-heading,.closet-entry{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#personalCloset h2,#personalCloset form,#personalCloset p{margin:0}
+#personalCloset [role=status]:empty{display:none}
+#personalCloset button,#personalCloset select,#personalCloset .file-button{min-height:42px}
+.closet-save{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
+.closet-save input{min-width:0;width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;padding:6px 10px;font:inherit}
+.closet-list{overflow:auto;overscroll-behavior:contain;min-height:45px}
+.closet-list h3{margin:8px 0;font-size:14px;color:#5a3c4d}
+.closet-entry{border-bottom:1px solid var(--line);padding:6px 0}
+.closet-wear{display:flex;align-items:center;text-align:left;gap:10px;flex:1;min-width:0;background:transparent;border:0;border-radius:14px}
+.closet-wear img{width:48px;height:54px;object-fit:contain;flex:none;background:#fff6fa;border-radius:10px}
+.closet-wear span{overflow-wrap:anywhere}
+.closet-wear small{display:block;color:var(--muted);margin-top:3px}
+#personalCloset footer .file-button{display:inline-flex;align-items:center}
+
+.garment-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.garment-actions :is(select,span){min-width:0;flex:1 1 7em;font-size:13px;color:var(--muted)}
+.garment-actions select{max-width:100%;color:var(--ink)}
+#contourTools{order:-3;margin-block:6px}
+#contourTools:not([hidden]){display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#contourTools button{white-space:nowrap;padding-inline:8px}
+#contourSymmetry:not([hidden]),#contourEditActions:not([hidden]){display:flex;align-items:center;gap:4px}
+#contourSymmetry span{font-size:.84em;background:#0001;border-radius:8px;padding:1px 4px}
+#contourSymmetry[aria-pressed=true] span{background:#fff3}
+#contourNudges{flex-basis:100%}
+@media(max-width:360px){#contourTools button{font-size:13px;padding-inline:5px}}
+#contourNudges:not([hidden]){display:flex;align-items:center;gap:3px;margin-top:6px;flex-wrap:wrap}
+#contourNudges select{flex:1 1 75px;min-width:0}
+#contourNudges button{min-width:40px;padding-inline:6px}
+.garment-actions button{padding-inline:11px}
+@media(pointer:coarse){.garment-actions :is(select,button){min-height:44px}}
+
+.view-tools,#figureSymmetry{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.view-tools:not(:has(button:not([hidden]))){display:none}
+#figureSymmetry svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+#figureSymmetry span{font-size:.8em;padding:1px 5px;border-radius:999px;background:#00000012}
+#figureSymmetry[aria-pressed=true]{color:#fff;background:var(--accent);border-color:var(--accent)}
+#figureSymmetry[aria-pressed=true] span{background:#ffffff30}
+
+#changeEdge{position:absolute;pointer-events:auto;min-height:32px;padding:4px 12px;border:1.5px solid #f0bfd2;border-radius:999px;background:#fffffffa;color:var(--accent-ink);font-size:12px;box-shadow:0 4px 12px #8a486820}
+:is(#flipSelection,#deleteFigureLayer){position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:32px;height:32px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;pointer-events:auto;touch-action:manipulation}
+:is(#flipSelection,#deleteFigureLayer) svg{box-sizing:border-box;width:23px;height:23px;padding:3px;border:1.5px solid var(--accent);border-radius:50%;background:#ffffff;fill:none;stroke:var(--accent-ink);stroke-width:1.7;stroke-linejoin:round;box-shadow:0 2px 8px #8a486820}
+#flipSelection[aria-pressed=true] svg{background:var(--accent);stroke:#fff}
+@media(pointer:coarse){:is(#flipSelection,#deleteFigureLayer){width:40px;height:40px}:is(#flipSelection,#deleteFigureLayer) svg{width:24px;height:24px}}
+
+#edgeShapes{box-sizing:border-box;width:min(320px,calc(100% - 24px));padding:18px;background:var(--surface)}
+.edge-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.edge-heading h2,.edge-heading form{margin:0}
+.edge-heading h2{font-size:16px}
+.edge-heading button{width:36px;height:36px;padding:0;font-size:20px}
+.edge-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.edge-choices button{display:grid;justify-items:center;gap:4px;padding:9px;border-radius:14px;background:#fff8fb}
+.edge-choices svg{width:100%;max-width:100px;height:36px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.edge-choices button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.edge-choices [data-type=surface]{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:12px}
+.edge-choices [data-type=surface] svg{width:76px}
+
+@media(max-width:760px),(pointer:coarse) and (max-width:1000px) and (max-height:510px){
+  .canvas-tools .view-tools{position:absolute;top:calc(100% + 4px);left:0}
+  .canvas-tools .view-tools #resetCamera{position:static}
+}
+.history svg,#resetCamera svg{display:inline-block;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;margin-right:3px}
+@media(max-height:510px){
+  .history svg,#resetCamera svg{display:none}
+}
+#figureSymmetry .symmetry-label,#figureSymmetry .full-label{font:inherit}
+
+#canvasDelete{align-items:center;justify-content:center;min-width:38px;min-height:38px}
+#canvasDelete{display:inline-flex}
+
+.hair-light-workspace #hairShelves,.hair-light-workspace #drawerTabs{display:none!important}
+#faceVisibility:not([hidden]){margin:0 0 8px;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);color:var(--ink)}
+#faceVisibility>div,#faceVisibility label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+#faceVisibility label{cursor:pointer;min-height:34px}
+#faceVisibility input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+#faceVisibility #hideFaceHelp{min-width:28px;min-height:28px;width:28px;height:28px;border-radius:50%;padding:0;color:var(--accent-ink);background:var(--accent-soft);font-size:14px}
+#hideFaceNote{margin:0 0 6px;font-size:12px;line-height:1.6;color:var(--muted)}
+#faceVisibility #faceParts{flex-wrap:wrap;gap:0 14px;border-top:1px solid var(--line)}
+#faceParts label{gap:5px;white-space:nowrap}
+.eye-workspace #eyeSteps button:disabled{opacity:.55;cursor:default}
+.eye-workspace.face-hidden #styles,.eye-workspace.face-hidden #inspector{display:none!important}
+#hairLightTools:not([hidden]){
+  display:grid;grid-template-columns:auto minmax(68px,1fr) auto;align-items:center;gap:3px 10px;
+  min-width:0;margin:0 0 10px;padding:6px 10px;border:1px solid var(--trim,var(--line));border-radius:14px;
+  font-size:13px;background:var(--ribbon,var(--surface-soft));color:var(--ink)
+}
+#hairLightTools label{display:flex;align-items:center;gap:6px}
+#hairLightTools:disabled{opacity:.62}
+#hairLightColor{width:32px;height:34px;padding:0;border:0;background:transparent;cursor:pointer}
+#hairLightColor::-webkit-color-swatch{border-radius:10px;border:1px solid var(--line)}
+#hairLightHex{width:100%;max-width:100px;min-width:0;padding:5px;border:1px solid var(--trim,var(--line));border-radius:8px;color:inherit;background:var(--paper,var(--surface));font:14px monospace;text-align:center}
+#hairLightTools #hairLightReset{font-size:12px;padding:4px 8px;min-height:32px}
+#hairLightOpacity,#gradientStrength{width:100%;min-width:0;height:34px;margin:0;accent-color:var(--strong,var(--accent));touch-action:pan-y}
+#gradientStrengthRow{display:flex;align-items:center;gap:7px;font-size:13px;margin:5px 0;flex-wrap:wrap}
+#gradientStrengthRow label{margin:0}
+#gradientStrengthRow input{flex:1 1 68px}
+#gradientStrengthRow output{min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
+#gradientStrengthRow button{padding:0 8px;font-size:13px;min-height:34px}
+#gradientStrengthRow:has(input:disabled){opacity:.58}
+#hairLightPercent{text-align:right;font-variant-numeric:tabular-nums}
+#drawingPad{width:min(440px,calc(100% - 20px));padding:14px;max-height:94dvh;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+#drawingPad[open]{display:grid;gap:10px}
+#drawingPad h2,#drawStatus{margin:0}
+#drawStatus{font-size:13px;text-align:center;color:inherit}
+#drawingPad .draw-row,#drawSwatches,#drawThickness:not([hidden]){display:flex;gap:5px;align-items:center}
+#drawingPad button{flex:1;min-width:0;min-height:38px;padding:4px;font-size:13px}
+#drawingPad .closet-heading button{flex:0 0 56px}
+#drawingPad .draw-board{margin:auto;width:min(100%,max(200px,calc(88dvh - 280px)));aspect-ratio:1;position:relative;isolation:isolate;overflow:hidden;border-radius:12px;background:repeating-conic-gradient(#edf0f8 0 25%,#fbfcff 0 50%) 0 0/24px 24px}
+#drawSheet,#drawGuide{width:100%;height:100%;position:absolute;inset:0;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#drawSheet{cursor:crosshair}
+#drawGuide{opacity:.62;pointer-events:none}
+#drawSwatches,#drawWidth{flex:1;min-width:0}
+#drawingPad #drawSwatches button{border:0;background:transparent;box-shadow:none;padding:0}
+#drawSwatches button::after{content:"";display:block;width:min(100%,29px);aspect-ratio:1;background:var(--paint);border-radius:50%;box-shadow:inset 0 0 0 1px #61628a24;margin:auto}
+#drawSwatches [aria-pressed=true]::after{outline:2px solid #7184cb;outline-offset:1px}
+#drawColor{padding:0;width:34px;height:34px;flex:0 0 auto}
+#drawingPad .draw-row>button[aria-pressed=true],#drawingPad #drawWear,#artworkDialog #drawArtwork{background:#566bbb;color:white;border-color:transparent}
+#artworkDialog{width:min(420px,calc(100% - 24px));max-height:84dvh;overflow:auto;box-sizing:border-box}
+#artworkDialog[open]{display:grid;gap:12px}
+#artworkDialog h2,#artworkDialog p,#artworkDialog form{margin:0}
+#artworkDialog p{color:var(--muted);font-size:.85rem}
+#artworkDialog label:not(.file-button){display:flex;align-items:center;gap:10px}
+#artworkDialog select{flex:1;min-width:0}
+#artworkDialog .file-button{justify-content:center;background:var(--accent);color:white}
+#artworkStatus:empty,#artworkChoices:empty{display:none}
+#artworkChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#artworkChoices button{overflow-wrap:anywhere}
+#artworkChoices img{display:block;width:100%;height:48px;object-fit:contain}
+#artworkChoices .artwork-item{display:grid;grid-template-rows:1fr auto;gap:4px;min-width:0}
+#artworkChoices .artwork-item>:last-child{font-size:.85rem;min-height:34px;color:#ad354d}
+#deleteArtworkDialog{max-width:min(340px,85vw);box-sizing:border-box;overflow-wrap:anywhere}
+#deleteArtworkDialog form{display:flex;justify-content:flex-end;gap:8px}
+#stage [data-handles="artwork"] [data-action="move"]{cursor:move}
+#stage [data-handles="artwork"] [data-action="scale"]{cursor:nwse-resize}
+@media(max-width:410px){header .brand-icon{display:none} header .actions #openArtwork{padding-inline:4px}}
+/* 整套穿搭: style filters and large full-look cards, phone first. */
+#figureLibrary .look-filters{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0;margin:0}
+#figureLibrary .look-filters::-webkit-scrollbar{display:none}
+#figureLibrary .look-filters button{flex:none;min-height:34px;padding:4px 13px;border-radius:999px;border:1px solid #f2d5e2;background:#fff;color:#6e5462;font-size:12.5px}
+#figureLibrary .look-filters button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+#figureLibrary .look-gallery{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+#figureLibrary .look-gallery button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-height:146px;padding:8px 4px 6px;line-height:1.25}
+#figureLibrary .look-gallery img{width:100%;height:106px;object-fit:contain}
+#figureLibrary .looks-hint{margin:2px 0 4px;font-size:12px;line-height:1.5;color:#846878}
+#mobileColors .paint-pieces{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 0 6px;margin:0}
+#mobileColors .paint-pieces[hidden]{display:none}
+#mobileColors .paint-pieces::-webkit-scrollbar{display:none}
+#mobileColors .paint-pieces button{flex:none;min-height:32px;padding:3px 11px;border-radius:999px;border:1px solid #f2d5e2;background:#fff8fb;color:#5c4150;font-size:12px;white-space:nowrap}
+#mobileColors .paint-pieces button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+@media(max-width:760px){#figureLibrary .look-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}#figureLibrary .looks-library .wardrobe-heading h2{display:none}#figureLibrary .looks-library .wardrobe-heading{justify-content:flex-end}}
+/* Keep the shared outline control visible when delete is also available. */
+.canvas-foot #hairOutline { flex:none; white-space:nowrap }
+.canvas-foot #hairOutline[aria-pressed=true] { color:var(--contrast,#fff) }
+.canvas-foot #hairOutline[aria-pressed="mixed"] { text-decoration:underline dotted; text-underline-offset:3px }
+.canvas-foot #scope button { min-width:0 }
+.canvas-foot #scope button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+@media (max-width:430px) {
+  .figure-workspace .canvas-foot { gap:4px; padding-inline:0 }
+  .figure-workspace #scope button, .figure-workspace #hairOutline { padding-inline:6px }
+}
+@media (max-width:370px) {
+  .canvas-foot #scope button, .canvas-foot #hairOutline { font-size:12px; padding-inline:5px }
+}
+#stage:focus:not(:focus-visible) {outline:none}
+#stage:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+/* Mirror tools stay clear of the handles on the selected lock. */
+#hairPairTools {
+  position:absolute;left:0;top:calc(100% + 6px);display:grid;gap:4px;
+  pointer-events:auto;justify-items:start;
+}
+#hairPairTools[hidden],#hairPairTools button[hidden]{display:none}
+#hairPairTools button {
+  display:flex;gap:5px;align-items:center;min-height:38px;padding:5px 8px;
+  border:0;border-radius:10px;font-size:12px;white-space:nowrap;background:#fffffff2;
+  color:var(--accent-ink);box-shadow:0 1px 6px #2929520e;
+}
+#hairPairTools svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+html body #hairPairTools button{color:var(--ink,var(--accent-ink));background:var(--veil,#fffffff2)}
+html body #hairPairTools button[aria-pressed=true]{color:var(--contrast,#fff);background:var(--strong,var(--accent))}
+html body .canvas-tools #hairPairTools [hidden]{display:none}
+@media(max-width:760px) and (min-height:511px){
+  body[data-workspace-mode=color] #hairPairTools{display:none}
+  .canvas-tools:has(#resetCamera:not([hidden])) #hairPairTools{top:calc(100% + 45px)}
+}
+@media(max-width:760px) and (min-height:511px){
+  body.hair-workspace #pieceTools { flex-direction:column; border-radius:10px }
+  body.hair-workspace #pieceTools button { padding:4px; width:42px; min-width:42px; min-height:38px; border:0 }
+  body.hair-workspace #flipSelection { width:42px; height:38px }
+  body.hair-workspace .canvas-tools .background-tools { position:static; margin-left:auto }
+  body.hair-workspace .canvas-tools #resetCamera { position:static }
+  body.hair-workspace .canvas-tools:has(#resetCamera:not([hidden])) #hairPairTools{top:calc(100% + 6px)}
+}
+@media(max-width:760px) and (min-height:511px) and (max-height:650px){
+  body.hair-workspace #pieceTools{flex-direction:row}
+  body.hair-workspace #pieceTools button, #hairPairTools button { min-height:35px }
+}
+@media(max-width:365px){
+  #hairPairTools button{font-size:11px;padding-inline:6px}
+  #hairPairTools svg{display:none}
+}
+.canvas-foot #followHair {white-space:nowrap;flex:none;min-height:36px;padding:5px 8px;font-size:.8rem}
+.canvas-foot #followHair[hidden]{display:none}
+#followHair[aria-pressed=true]{color:var(--contrast,#fff);background:var(--strong,var(--accent))}
+#followHair[aria-pressed=mixed]{text-decoration:underline dotted;text-underline-offset:3px}
+@media(max-width:370px){.canvas-foot #followHair{font-size:12px;padding-inline:5px}}
+
+/* The painted stroke sample is a separate control from the on/off switch. */
+.canvas-foot #inkSettings {
+  display:grid;place-items:center;flex:none;width:38px;min-width:0;min-height:36px;padding:0;
+}
+.canvas-foot #inkSettings[hidden],#inkPanel[hidden]{display:none}
+#inkSettings i {
+  width:21px;height:max(1px,var(--ink-width));background:var(--ink-color);
+  border-radius:6px;transform:rotate(-28deg);box-shadow:0 0 0 1px #56507830;
+}
+html .canvas-foot #inkSettings[aria-expanded=true]{background:var(--paper,#fff);outline:2px solid var(--accent);outline-offset:-2px}
+html[data-tide=night] #inkSettings i{box-shadow:0 0 0 1px #eff0ff66}
+#inkPanel{
+  position:fixed;z-index:150;box-sizing:border-box;width:min(354px,calc(100vw - 16px));
+  background:var(--paper,#fffcfd);color:var(--ink,#423440);padding:10px 12px 14px;
+  border-radius:16px;box-shadow:0 8px 32px #1e1a4e30,0 1px 4px #1e1a4e10;
+  max-height:calc(100dvh - 16px);overflow:auto;font-size:14px;
+}
+#status.outfit-notice{width:max-content;max-width:calc(100% - 32px);background:var(--paper,#fffcfd);color:var(--ink,#423440);font-size:12px;padding:6px 12px;pointer-events:none}
+#contourTools button,#inkPanel button,.ink-custom{-webkit-tap-highlight-color:transparent}
+#inkPanel .ink-heading,#inkPanel .ink-width,#inkSwatches{display:flex;align-items:center;gap:9px}
+.ink-heading b{flex:1;font-size:15px}
+#inkPanel button{border:0;box-shadow:none;padding:0;color:inherit;min-height:34px;min-width:0;background:transparent}
+#inkPanel .ink-heading button{padding-inline:8px}
+#inkPanel #inkDone{color:var(--contrast,#fff);background:var(--accent);border-radius:10px;padding-inline:12px}
+.ink-width{margin:8px 0 10px}
+.ink-width input{flex:1;min-width:0;height:32px;accent-color:var(--accent);margin:0;touch-action:pan-y}
+#inkNumber{font-variant-numeric:tabular-nums;min-width:2.4em;text-align:center;font-weight:600}
+#inkPanel #inkSwatches{justify-content:space-between;gap:1px}
+#inkPanel #inkSwatches button,.ink-custom{display:grid;flex:1 1 0;place-items:center;position:relative;cursor:pointer}
+#inkSwatches button::before,.ink-custom::before{
+  content:'';width:clamp(21px,7vw,27px);aspect-ratio:1;border-radius:50%;
+  background:var(--ink-color);box-shadow:inset 0 0 0 1px #6d6b8b35;
+}
+#inkSwatches button[aria-pressed=true]::before{outline:2px solid var(--accent);outline-offset:2px}
+.ink-custom::before{background:conic-gradient(#f1919d,#ffd07a,#9adfaa,#86c6f6,#b697f0,#f1919d)}
+.ink-custom::after{content:'+';position:absolute;background:var(--paper,#fff);color:var(--ink);border-radius:50%;height:16px;width:16px;text-align:center;line-height:16px;pointer-events:none}
+#inkColor{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0}
+.ink-custom:focus-within{outline:2px solid var(--accent)}
+@media(max-width:440px){
+  .canvas-foot:has(#inkSettings:not([hidden])) #scope svg{display:none}
+  .canvas-foot:has(#inkSettings:not([hidden])) #scope button{padding-inline:6px}
+}
+@media(max-width:365px){
+  .canvas-foot:has(#inkSettings:not([hidden])) #scope button{padding-inline:4px;font-size:11px}
+  .canvas-foot #inkSettings{width:32px}
+}
+
+/* One mode rail for all three body types. Only the original uses the
+   legacy two-piece inspector for adjustments. */
+.body-workspace #workspaceModes{display:flex;gap:6px;pointer-events:auto}
+.body-workspace #workspaceModes button{white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.body-workspace #figurePanel .body-presets{width:100%;min-width:0}
+.body-workspace #figurePanel .body-presets svg{filter:drop-shadow(0 1px 1px #90667238)}
+@media(min-width:761px){.body-workspace #sections button{padding-inline:5px;white-space:nowrap}}
+@media(max-width:360px){
+  header:not(:has(#petBack:not([hidden]))) .brand{display:none}
+  header:not(:has(#petBack:not([hidden]))) .actions{width:100%;justify-content:space-between;gap:2px}
+  header:not(:has(#petBack:not([hidden]))) .actions :is(button,.file-button){min-width:0;overflow-wrap:anywhere;padding-inline:4px}
+}
+.body-workspace #figurePanel .body-presets + p{font-size:.81rem;color:var(--muted);text-align:center;line-height:1.6;margin:4px 0}
+.body-workspace #figurePanel .body-presets button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.body-workspace #figurePanel .skin-swatches{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 2px}
+.body-workspace #figurePanel .skin-swatches button{display:grid;justify-items:center;gap:4px;background:none;padding:4px 0;border:none;font-size:12px;color:var(--ink)}
+.body-workspace #figurePanel .skin-swatches button::before{content:"";width:32px;height:32px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #74648d33}
+.body-workspace #figurePanel .skin-swatches button[aria-pressed=true]::before{outline:2px solid var(--accent);outline-offset:2px}
+@media(min-width:761px),(max-height:510px){
+  .body-workspace #workspaceModes{position:sticky;top:0;z-index:2;background:var(--surface);padding:6px 0;margin:4px 0}
+  .body-workspace #workspaceModes button{display:flex;flex:1;gap:6px;align-items:center;justify-content:center;padding:4px;min-height:40px;border:0;background:none;color:var(--ink)}
+  .body-workspace #workspaceModes button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink)}
+  .body-workspace #workspaceModes svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+  .body-workspace #figurePanel>.figure-color{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:14px}
+}
+@media(max-width:760px),(pointer:coarse) and (max-width:1000px) and (max-height:510px){
+  body.body-workspace:not(.figure-active)[data-workspace-mode=adjust] #drawerContent{display:none!important}
+  body.body-workspace:not(.figure-active) #inspector #pieces{order:-5}
+  body.body-workspace:not(.figure-active) #inspector #inspectorTitle{display:none}
+}
+@media(max-width:760px) and (min-height:511px){
+  #mobileColors.skin-palette .studio-paint-context{display:none}
+  .body-workspace #figurePanel .body-presets svg{height:clamp(64px,calc(var(--edit-height) - 196px),128px)}
+}
+@media(max-width:760px) and (max-height:510px),(pointer:coarse) and (max-width:1000px) and (max-height:510px){
+  body.body-workspace #sections{display:grid;grid-template-columns:1fr 1fr 1.65fr 1fr;gap:2px;padding-inline:3px}
+  body.body-workspace #sections button{min-width:0;padding-inline:0;font-size:12px}
+  body.body-workspace #sections .section-icon{display:none}
+  body:is(.body-workspace,.clothes-workspace) #drawerContent,body.body-workspace #inspector{width:auto;max-width:var(--inspector-width)}
+  body.body-workspace #workspaceModes{background:var(--surface);position:absolute;inset:0 4px auto 38%;margin:0;padding:3px;height:46px}
+  body.body-workspace #figureNavigation{left:auto;top:48px;width:var(--inspector-width);right:0}
+  body.body-workspace #drawerContent,body.body-workspace #inspector{top:94px}
+  body.body-workspace.body-picker .canvas-tools{top:49px;right:calc(var(--inspector-width) + 6px)}
+  body.body-workspace #workspaceModes button{font-size:12px;gap:3px;min-height:38px}
+  body.body-workspace #workspaceModes svg,body.body-workspace .canvas-tools .history svg,body.body-workspace .history .full-label{display:none}
+  body.body-workspace .canvas-tools .background-tools{position:static;margin-left:auto}
+  body.body-workspace .canvas-tools{right:calc(var(--inspector-width) + 6px)}
+  body.body-workspace #scope svg{display:none}
+  body.body-workspace .canvas-foot button{padding-inline:5px}
+  body.body-workspace #figurePanel .skin-swatches{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.body-workspace #figurePanel .body-presets button{padding:4px 0;font-size:12px}
+  body.body-workspace #figurePanel .body-presets svg{max-width:100%}
+}
+
+/* Keep shape editing within reach before any dimension controls. */
+#inspector #contourTools {order:-5;margin:0 0 6px}
+#figurePanel {grid-template-columns:minmax(0,1fr)}
+#figurePanel > * {min-width:0}
+#figurePanel > :is(.figure-modes,.node-tools) {order:-4;flex:none;gap:5px;margin:3px 0 5px}
+#figurePanel > :is(.figure-modes,.node-tools) button,
+#inspector #contourTools button {min-width:0;min-height:40px;padding-inline:7px;white-space:nowrap}
+#editRail {
+  position:absolute;z-index:2;display:flex;flex-direction:column;gap:3px;
+  width:56px;pointer-events:auto;touch-action:manipulation;
+}
+#editRail[hidden],#editRail button[hidden],#editRail.editing .rail-curve,#editRail:not(.editing) .rail-size {display:none}
+html body #editRail button {
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;
+  font-size:12px;line-height:1.2;font-weight:600;padding:5px 2px;min-height:39px;
+  color:var(--ink,var(--accent-ink));background:var(--veil,#fffffff2);
+  border:0;border-radius:10px;box-shadow:0 1px 6px #29295212;
+}
+#editRail svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html body #editRail #canvasMode {min-height:46px;color:var(--accent-ink)}
+html body #editRail button[aria-pressed=true]{background:var(--strong,var(--accent));color:var(--contrast,#fff)}
+#editRail button:disabled{opacity:.5}
+#editRail:where(.compact.editing:has(#canvasAddPin:not([hidden]))){display:grid;grid-template-columns:repeat(2,42px);width:87px}
+#editRail.compact.editing:has(#canvasAddPin:not([hidden])) #canvasMode{grid-column:1/-1;flex-direction:row;min-height:38px}
+@media(max-width:760px) and (min-height:511px){
+  body.hair-workspace #editRail.compact ~ #pieceTools{flex-direction:row}
+  body:is(.clothes-workspace,.eye-workspace) .canvas-tools .background-tools{position:static;margin-left:auto}
+}
+@media(max-width:760px) and (min-height:511px) and (max-height:700px){
+  body.clothes-workspace[data-workspace-mode=adjust] #figurePanel{gap:2px}
+  .clothes-workspace #figurePanel > .figure-tools:not(:has(button)){order:0}
+  #figurePanel > :is(.figure-modes,.node-tools){margin:0}
+  #figurePanel > .part-nudge{padding-block:1px}
+  #figurePanel > .figure-fine{padding-block:0;margin:0}
+  #figurePanel > .figure-fine > summary{min-height:36px;padding:6px 0}
+}
+@media(max-width:760px) and (min-height:511px){
+  body[data-workspace-mode=color] #editRail{display:none}
+  #figurePanel > .figure-modes button,#inspector #contourTools button{font-size:13px}
+}
+@media(max-width:1000px) and (max-height:510px){
+  #figurePanel > .figure-modes button{font-size:12px;padding-inline:3px}
+  #figurePanel .garment-colors{overflow-x:auto}
+}
+@media(max-width:360px){
+  #figurePanel > .figure-modes button,#inspector #contourTools button{padding-inline:4px;font-size:12px}
+}

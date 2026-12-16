@@ -41,6 +41,10 @@ export const defaultFriendFeedSettings = (): FriendFeedSettings => ({
     replyMode: 'immediate', npcEnabled: true, realContentEnabled: false, hideRealPosts: false, shareImagesEnabled: false,
     characterWeights: {}, contentWeights: {self: 60, related: 30, stranger: 10}, identities: {},
 });
+export function connectedWeiboProfile(settings: FriendFeedSettings, uid: string | undefined) {
+    const profile = settings.weiboProfile;
+    return profile && profile.uid === uid ? profile : undefined;
+}
 const weight = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : fallback;
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const tags = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string').map(s => s.trim().slice(0, 30)).filter(Boolean))].slice(0, 8) : [];

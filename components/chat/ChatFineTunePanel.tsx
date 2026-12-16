@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChatFineTuneFields } from '../../types';
+import type { ChatAvatarChoice, ChatFineTuneFields } from '../../types';
 import Switch from '../os/Switch';
 
 /**
@@ -15,26 +15,42 @@ type Props = {
 };
 
 const OptionButton: React.FC<{ active: boolean; label: string; desc?: string; onClick: () => void }> = ({ active, label, desc, onClick }) => (
-    <button onClick={onClick}
+    <button type="button" aria-pressed={active} onClick={onClick}
         className={`px-3 py-2 text-[11px] font-bold rounded-xl border transition-all active:scale-95 ${active ? 'bg-primary/10 text-primary border-primary/30 ring-1 ring-primary/20' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
         <div>{label}</div>
         {desc && <div className="text-[9px] font-normal mt-0.5 opacity-70">{desc}</div>}
     </button>
 );
 
-export const ChatFineTunePanel: React.FC<Props> = ({ value, onChange }) => {
+export const ChatAvatarControls: React.FC<{value:ChatAvatarChoice;onChange:(patch:ChatAvatarChoice)=>void}> = ({ value, onChange }) => {
+    const chooseVisibility = (visibility: NonNullable<ChatFineTuneFields['chatAvatarVisibility']>) => {
+        const wasManuallyHidden = value.chatAvatarLayoutManual && value.chatAvatarVisibility && value.chatAvatarVisibility !== 'both';
+        onChange({
+            chatAvatarLayoutManual: true,
+            chatAvatarVisibility: visibility,
+            ...(visibility !== 'both' && !wasManuallyHidden ? { chatSnapToEdge: true } : {}),
+        });
+    };
+    const choosePlacement = (placement: NonNullable<ChatFineTuneFields['chatAvatarPlacement']>) => {
+        onChange({
+            chatAvatarLayoutManual: true,
+            chatAvatarPlacement: placement,
+            ...(value.chatAvatarLayoutManual ? {} : { chatAvatarVisibility: 'both' }),
+        });
+    };
     return (
         <div className="space-y-4">
             <div>
                 <h3 className="text-[11px] font-bold text-slate-500 mb-2">头像显示</h3>
+                <p className="mb-2 text-[10px] text-slate-500">白框隐藏了头像？点「全部显示」或重新选一次头像位置，就能显示出来。</p>
                 <div className="flex gap-2 flex-wrap">
                     {([['both', '全部显示'], ['hide_ai', '隐藏角色侧'], ['hide_user', '隐藏我的'], ['hide_both', '全部隐藏']] as const).map(([v, label]) => (
-                        <OptionButton key={v} active={(value.chatAvatarVisibility || 'both') === v} label={label} onClick={() => onChange({ chatAvatarVisibility: v })} />
+                        <OptionButton key={v} active={(value.chatAvatarVisibility || 'both') === v} label={label} onClick={() => chooseVisibility(v)} />
                     ))}
                 </div>
                 {(value.chatAvatarVisibility || 'both') !== 'both' && (
                     <label className="flex items-center gap-2 mt-2 text-[11px] text-slate-500">
-                        <Switch size="sm" checked={!!value.chatSnapToEdge} onChange={(next) => onChange({ chatSnapToEdge: next })} />
+                        <Switch size="sm" checked={!!value.chatSnapToEdge} onChange={(next) => onChange({ chatSnapToEdge: next, ...(value.chatAvatarLayoutManual ? { chatAvatarLayoutManual: true } : {}) })} />
                         隐藏的一侧气泡贴边（收回头像空位）
                     </label>
                 )}
@@ -42,10 +58,17 @@ export const ChatFineTunePanel: React.FC<Props> = ({ value, onChange }) => {
             <div>
                 <h3 className="text-[11px] font-bold text-slate-500 mb-2">头像位置</h3>
                 <div className="flex gap-2 flex-wrap">
-                    <OptionButton active={(value.chatAvatarPlacement || 'beside') === 'beside'} label="气泡旁（默认）" desc="跟随头像出现频率" onClick={() => onChange({ chatAvatarPlacement: 'beside' })} />
-                    <OptionButton active={value.chatAvatarPlacement === 'above_group'} label="每轮气泡上方" desc="连续气泡共用一次头像" onClick={() => onChange({ chatAvatarPlacement: 'above_group' })} />
+                    <OptionButton active={(value.chatAvatarPlacement || 'beside') === 'beside'} label="气泡旁（默认）" desc="跟随头像出现频率" onClick={() => choosePlacement('beside')} />
+                    <OptionButton active={value.chatAvatarPlacement === 'above_group'} label="每轮气泡上方" desc="连续气泡共用一次头像" onClick={() => choosePlacement('above_group')} />
                 </div>
             </div>
+        </div>
+    );
+};
+
+export const ChatFineTunePanel: React.FC<Props> = ({ value, onChange }) => (
+        <div className="space-y-4">
+            <ChatAvatarControls value={value} onChange={onChange}/>
             {(value.chatAvatarPlacement || 'beside') === 'beside' && (
                 <div>
                     <h3 className="text-[11px] font-bold text-slate-500 mb-2">头像对齐气泡</h3>
@@ -99,6 +122,5 @@ export const ChatFineTunePanel: React.FC<Props> = ({ value, onChange }) => {
             </div>
         </div>
     );
-};
 
 export default ChatFineTunePanel;

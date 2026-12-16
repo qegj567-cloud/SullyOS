@@ -19,6 +19,7 @@ export const APP_SHORTCUT_ENTRIES: Partial<Record<AppID, Entry[]>> = {
     id, name, parent: settingsParent[id as SettingsShortcutId],
     detail: Object.values(settingsParent).includes(id as SettingsShortcutId) ? '选择此面板或具体功能' : '在当前页面弹出',
   })),
+  [AppID.DesktopPet]: pages(['stage', '出勤阵容'], ['care', '照顾'], ['journal', '碎碎念手记'], ['settings', '感知设置']),
   [AppID.Character]: pages(['identity', '角色设定', 'characters'], ['memory', '记忆', 'characters'], ['impression', '印象', 'characters'], ['plates', '门牌', 'characters'], ['chibi', '手办柜', 'characters'], ['stats', '角色统计', 'characters']),
   [AppID.Date]: pages(['entry', '见面准备', 'characters'], ['settings', '见面设置', 'characters'], ['history', '见面记录', 'characters'], ['story', '剧情剧场']),
   [AppID.Call]: pages(['role-select', '通话准备', 'characters'], ['history', '通话记录']),
@@ -47,6 +48,8 @@ export type NavigationShortcut = {
   resourceId?: string;
   /** Display hint only; routing always uses the stable ID. */
   targetName?: string;
+  /** 打开后定位到这条消息；只由应用内跳转传入，不进入保存的快捷槽位。 */
+  messageId?: number;
 };
 export type ShortcutCharacter = { id: string; name: string };
 export type ShortcutWorld = { id: string; name: string };

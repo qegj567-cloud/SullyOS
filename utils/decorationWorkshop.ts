@@ -7,6 +7,7 @@ import {SCHEDULE_BEAUTY_PROMPT,SCHEDULE_CSS_SCOPE_REGEX,SCHEDULE_CSS_SCOPE_HINT}
 import {MAX_DECORATION_CSS_LENGTH,type DecorationPreset} from './chatDecoration';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import {validateScopedCss} from './scopedCss';
+import {BUBBLE_CSS_SCOPE,BUBBLE_CSS_HINT,BUBBLE_CSS_GUIDE,BUBBLE_HOOKS,VOICE_HOOKS} from './bubbleCss';
 import {WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT} from './chatWhitebox';
 
 export const DECORATION_WORKSHOPS=[['whitebox','白框'],['bubbles','气泡'],['avatar','头像框'],['background','聊天背景'],['psyche','心象'],['profile','角色名片'],['sound','提示音'],['collaboration','协同工作'],['date','见面界面'],['story','剧情界面'],['schedule','日程表'],['journal','交换日记']] as const;
@@ -47,7 +48,7 @@ const scopes={
  journal:[JOURNAL_CSS_SCOPE_REGEX,JOURNAL_CSS_SCOPE_HINT],
  schedule:[SCHEDULE_CSS_SCOPE_REGEX,SCHEDULE_CSS_SCOPE_HINT],
  whitebox:[WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT],
- bubbles:[/^\.sully-(?:bubble(?:-[\w-]+)?|voice-bar(?:-[\w-]+)?)\b/,'.sully-bubble-* / .sully-voice-bar*'],
+ bubbles:[BUBBLE_CSS_SCOPE,BUBBLE_CSS_HINT],
  avatar:[/^\.sully-chat-(?:avatar-wrap|avatar-frame|message-avatar-img)\b/,'.sully-chat-avatar-wrap / .sully-chat-avatar-frame / .sully-chat-message-avatar-img'],
  background:[/^\.sully-chat-(?:root|messages)\b/,'.sully-chat-root / .sully-chat-messages'],
  psyche:[/^\.sully-psyche[\w-]*\b/,'.sully-psyche*'],
@@ -69,6 +70,7 @@ export function checkWorkshopCss(category:DecorationWorkshop,css:string){
  return css;
 }
 export function workshopPrompt(category:DecorationWorkshop){
+ if(category==='bubbles')return `为 SullyOS 制作气泡 CSS。可用 ${[...BUBBLE_HOOKS,...VOICE_HOOKS].join('、')}。${BUBBLE_CSS_GUIDE}返回纯 CSS，不要隐藏正文、操作按钮或破坏滚动。`;
  if(category==='journal')return JOURNAL_AI_CSS_PROMPT;
  if(category==='schedule')return SCHEDULE_BEAUTY_PROMPT;
  if(category==='whitebox')return WHITEBOX_AI_PROMPT;

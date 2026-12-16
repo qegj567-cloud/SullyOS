@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>造型室 · SullyOS</title>
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="studio-layout.css">
+  <link rel="stylesheet" href="studioPalette.css">
+  <link rel="stylesheet" href="closetPage.css">
+</head>
+<body>
+  <header inert>
+    <div class="brand"><svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 11-11 3 3-11 11H4zM13 8l3 3M5 4h4M7 2v4M18 16h4M20 14v4"/></svg><h1>造型室</h1></div>
+    <div class="actions">
+      <button hidden id="petBack">返回</button>
+      <button hidden id="petRestore">恢复未保存造型</button>
+      <button hidden class="primary" id="petSave">保存为桌宠</button>
+      <button id="openArtwork" aria-label="自制素材">自制素材</button>
+      <label class="file-button">打开作品<input type="file" id="open" accept=".json,application/json"></label>
+      <button id="save">保存作品</button>
+      <button id="bundle" title="当前造型与本用户的全部衣柜收藏，含自制贴图">打包造型和衣柜</button>
+      <button class="primary" id="export">导出 SVG</button>
+      <button id="exportPortrait" title="导出当前全身造型，透明背景 1024 × 1024">导出透明 PNG</button>
+    </div>
+  </header>
+  <main inert>
+    <section class="workspace" aria-label="形象预览">
+      <div class="canvas-tools">
+        <div class="history"><button id="undo" aria-label="撤销" title="撤销" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4M4 8h7a5 5 0 0 1 0 10"/></svg><span>撤销</span></button><button id="redo" aria-label="重做" title="重做" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 4 4 4-4 4m3-4h-7a5 5 0 0 0 0 10"/></svg><span>重做</span></button><button id="reset" aria-label="还原初始">还原<span class="full-label">初始</span></button></div>
+        <div id="hairPairTools" role="group" aria-label="发片对称" hidden>
+          <button id="mirrorCopy" type="button" title="沿角色中轴复制选中的发片并绑定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16" stroke-dasharray="2 2"/><path d="M7 5 2 15h5zM13 5l5 10h-5z"/></svg>镜像复制</button>
+          <button id="hairMirror" type="button" aria-label="画布左右对称" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 7 3-3a4.2 4.2 0 0 1 6 6l-3 3M7 7l-3 3a4.2 4.2 0 0 0 6 6l3-3m-6 0 6-6"/></svg><span>绑定左右</span></button>
+        </div>
+        <div class="background-tools" role="group" aria-label="画布背景">
+          <button id="toggleBackground" aria-label="切换到纯色背景">纯色背景</button>
+          <input id="backgroundColor" type="color" value="#94a8b2" aria-label="自选背景颜色" title="自选背景颜色" hidden>
+        </div>
+        <div class="view-tools">
+          <button id="figureSymmetry" hidden aria-label="左右对称" aria-pressed="true" title="左右对称"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16" stroke-dasharray="2 2"/><path d="m2 14 4-8v8zm16 0-4-8v8z"/></svg><b class="symmetry-label"><i class="full-label">左右</i>对称</b><span>开</span></button>
+          <button id="resetCamera" hidden aria-label="复位视图" title="复位视图"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4m0 6v4h-4M7 17H3v-4"/><circle cx="10" cy="10" r="2"/></svg><span>复位视图</span></button>
+        </div><button id="foldDrawer" aria-label="收起款式库" aria-expanded="true">收起款式 ›</button>
+      </div>
+      <div class="board"><svg id="stage" tabindex="0" viewBox="0 0 472 472" aria-label="角色预览"></svg>
+        <div id="editRail" role="group" aria-label="画布轮廓工具" hidden>
+          <button type="button" id="canvasMode"><svg viewBox="0 0 24 24" aria-hidden="true">
+            <g class="rail-curve"><path d="M4 17Q4 6 18 5M6 19h12"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="20" cy="19" r="2"/></g>
+            <g class="rail-size"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6M5 19 19 5"/></g>
+          </svg><span>调轮廓</span></button>
+          <button type="button" id="canvasAddPin" aria-label="画布加点" hidden>加点</button>
+          <button type="button" id="canvasRemovePin" aria-label="画布删点" hidden>删点</button>
+        </div>
+        <div id="pieceTools" hidden><button id="canvasCopy" aria-label="复制选中的发片">复制</button><button id="canvasDelete" aria-label="删除选中的发片" title="删除选中的发片"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button></div><button id="flipSelection" hidden type="button" aria-label="水平翻转" title="水平翻转"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16" stroke-dasharray="2 2"/><path d="m2 15 5-9v9zm16 0-5-9v9z"/></svg></button><button id="deleteFigureLayer" hidden type="button" aria-label="删除选中图层" title="删除选中图层"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg></button><button id="changeEdge" hidden aria-haspopup="dialog" aria-controls="edgeShapes">更改形状</button></div>
+      <div class="canvas-foot"><div id="scope" role="group" aria-label="画布显示范围">
+        <button data-scope="all" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3"/><path d="M8 21v-5H5l2-6h10l2 6h-3v5"/></svg>全身</button>
+        <button data-scope="part" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><ellipse cx="12" cy="12" rx="5" ry="3"/></svg><span>部位</span></button>
+        <button data-scope="piece" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 10 9-6 9 6-9 6zM3 14l9 6 9-6"/></svg><span>分片</span></button>
+      </div><button id="followHair" type="button" aria-pressed="true" hidden>跟随发色</button><button id="hairOutline" aria-pressed="false">头发描边</button><button id="inkSettings" type="button" aria-expanded="false" aria-label="描边颜色与粗细" aria-controls="inkPanel" title="描边颜色与粗细"><i></i></button><button id="petJump" hidden>跳一下</button></div>
+      <div id="wornBar" hidden><span>在用</span><div id="wornPieces" role="group" aria-label="画布上的发片"></div></div>
+    </section>
+    <aside>
+      <h2>部位</h2><nav id="sections" aria-label="部位"></nav><nav id="categories" aria-label="头发分类"></nav>
+      <section id="eyeEditor" hidden>
+        <nav id="eyeSteps" aria-label="五官搭配"></nav>
+      </section>
+      <nav id="workspaceModes" aria-label="当前部件操作">
+        <button data-workspace-mode="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="libraryLabel">选款</span></button>
+        <button data-workspace-mode="color"><svg viewBox="0 0 24 24"><path d="M12 3c-2 4-7 8-7 12a7 7 0 0 0 14 0c0-4-5-8-7-12Z"/><path d="M8.5 15a3.5 3.5 0 0 0 3.5 3.5"/></svg>配色</button>
+        <button data-workspace-mode="adjust"><svg viewBox="0 0 24 24"><path d="M4 7h6m5 0h5M4 17h10m5 0h1"/><circle cx="12.5" cy="7" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/></svg>微调</button>
+      </nav>
+      <nav id="figureNavigation" aria-label="身体与衣服部位" hidden></nav>
+      <section id="figureLibrary" aria-label="衣服与辅料款式" hidden></section>
+      <div id="drawerContent"><nav id="hairShelves" aria-label="发型选择"><button data-workspace-mode="styles">整套发型</button><button data-workspace-mode="library">单片</button><button data-workspace-mode="layers">图层</button></nav><section id="figurePanel" hidden></section>
+      <section id="stylePanel">
+        <div id="faceVisibility" hidden>
+          <div><label><input type="checkbox" id="hideFace">隐藏全部五官</label>
+            <button type="button" id="hideFaceHelp" aria-label="隐藏五官说明" aria-expanded="false" aria-controls="hideFaceNote">?</button>
+          </div>
+          <div role="group" aria-label="选择要隐藏的部位" id="faceParts">
+            <label><input type="checkbox" data-hide="eyes">眼睛</label>
+            <label><input type="checkbox" data-hide="brows">眉毛</label>
+            <label><input type="checkbox" data-hide="nose">鼻子</label>
+            <label><input type="checkbox" data-hide="mouth">嘴巴</label>
+            <label><input type="checkbox" data-hide="effects">脸部特效</label>
+          </div>
+          <p id="hideFaceNote" hidden>勾选哪项就隐藏哪项。只勾「眼睛」会保留眉毛和嘴巴。脸部特效包括腮红、汗滴等。保存后对桌宠、明信片和新制作的表情生效，面饰保留。取消勾选即可恢复。</p>
+        </div>
+        <h2 id="styleTitle">底稿款式</h2>
+        <fieldset id="hairLightTools" hidden aria-label="发丝高光设置">
+          <label>颜色<input id="hairLightColor" type="color" aria-label="高光颜色"></label>
+          <input id="hairLightHex" type="text" aria-label="高光色值" maxlength="7" autocomplete="off" spellcheck="false" placeholder="原色">
+          <button type="button" id="hairLightReset">恢复默认</button>
+          <label for="hairLightOpacity">不透明度</label>
+          <input id="hairLightOpacity" type="range" min="0" max="100" step="1" aria-label="高光不透明度">
+          <output id="hairLightPercent" for="hairLightOpacity"></output>
+        </fieldset>
+        <div class="styles" id="styles"></div>
+      </section>
+      <section id="hairSelection" hidden><div class="layer-tools"><h2>当前发片</h2><button id="multi" aria-pressed="false">多选</button><label><input type="checkbox" id="tints"> 编辑辨色</label></div><div id="hairPieces" class="switch"></div>
+        <div id="hairGradientTools">
+          <div class="layer-tools gradient-tools"><h2 id="gradientTitle">发片渐变</h2><select id="gradientScope" aria-label="渐变范围"><option value="picked">所选发片</option><option value="all">全部发片</option></select></div>
+          <div id="gradientModes" class="switch" role="group" aria-labelledby="gradientTitle"></div>
+          <div id="gradientStrengthRow">
+            <label for="gradientStrength">渐变强度</label>
+            <input id="gradientStrength" type="range" min="0" max="100" step="1">
+            <output id="gradientPercent" for="gradientStrength"></output>
+            <button id="gradientDefault" type="button" aria-label="恢复默认渐变强度">默认</button>
+          </div>
+        </div>
+        <label><input id="hairShine" type="checkbox"> 发丝高光</label> <select id="hairShineStyle" aria-label="发丝高光款式"><option value="band">柔光带</option></select>
+      </section>
+      <section id="hairLibrary" hidden><h2>发片库</h2><div id="libraryMode" aria-label="发片操作"><button data-mode="replace" aria-pressed="true">试戴</button><button data-mode="add" aria-pressed="false">添加</button></div><div id="hairList" data-mode="replace" aria-label="可选发片"></div></section>
+      </div>
+      <section id="inspector"><div class="switch" id="eyeSides" role="group" aria-label="编辑哪只眼" hidden></div><h2 id="inspectorTitle">调整分片</h2><div id="pieces" class="switch"></div>
+        <div id="placement" hidden><p id="dragHint"></p><div id="eyeCommands"></div></div>
+        <label class="source-row">分片来源<select id="source"></select></label>
+        <div id="colorTools" hidden></div><div class="source-row" id="pieceOptions"></div>
+        <div id="contourTools" hidden><button type="button" id="toggleTransform" aria-pressed="true">宽高旋转</button><button type="button" id="toggleContour" aria-pressed="false">调轮廓</button>
+          <button type="button" id="contourSymmetry" aria-label="左右对称" title="同时调整两边的位置、尺寸和轮廓" aria-pressed="false" hidden>左右对称<span>关</span></button>
+          <span id="contourEditActions" hidden><button type="button" id="addContourPoint" aria-pressed="false">加点</button> <button type="button" id="deleteContourPoint">删点</button></span>
+          <div id="contourNudges" hidden><select id="contourPoint" aria-label="当前控制点"></select>
+            <button type="button" data-offset="-1,0" aria-label="控制点向左一格">←</button><button type="button" data-offset="1,0" aria-label="控制点向右一格">→</button>
+            <button type="button" data-offset="0,-1" aria-label="控制点向上一格">↑</button><button type="button" data-offset="0,1" aria-label="控制点向下一格">↓</button>
+          </div>
+        </div>
+        <div id="shineOrder" class="switch" aria-label="高光层级" hidden></div>
+        <div id="bodyOptions"></div>
+        <details id="fine"><summary>精确调整 · 宽高 / 位置 / 旋转</summary><div id="sliders"></div></details>
+        <details id="paint"><summary>自定义图片</summary>
+          <p>下载当前分片的原位底稿，在同尺寸透明图层上绘制，再载入 SVG 或 PNG。</p>
+          <button id="template">下载分片底稿 PNG</button>
+          <div id="overlays"></div>
+        </details>
+      </section>
+      <nav id="drawerTabs" aria-label="款式与发片"><button data-drawer="styles">整套发型</button><button data-drawer="library">发片库</button><button data-drawer="layers">当前发片</button></nav>
+      <button id="panelResize" aria-label="调整面板高度" title="上下拖动调整高度，点击展开或收起"><span aria-hidden="true"></span><b id="partCaption"></b><small>拖动调高度</small></button>
+      <div id="browsePair" role="group" aria-label="连续试款" hidden><button aria-label="上一款" data-offset="-1"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button><button aria-label="下一款" data-offset="1"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button></div>
+      <section id="mobileColors" aria-label="部件配色" hidden>
+        <button id="mobileGradientToggle" type="button" aria-controls="paintGradients" aria-expanded="false" hidden>渐变</button>
+        <div id="paintGradients" hidden></div>
+        <div class="paint-target"><select aria-label="配色部位"></select><button id="mobileHairSplit" type="button" aria-pressed="false" hidden>发片分色</button><label>自选色<input type="color" aria-label="调配自选色"></label></div>
+        <div class="paint-swatches" role="group" aria-label="色样"></div>
+        <div class="paint-recent" hidden><span>刚用过</span><div class="paint-swatches" role="group" aria-label="最近使用的颜色"></div></div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="edgeShapes" aria-labelledby="edgeShapeTitle">
+    <div class="edge-heading"><h2 id="edgeShapeTitle">更改边的形状</h2><form method="dialog"><button aria-label="关闭">×</button></form></div>
+    <div class="edge-choices">
+      <button data-type="line"><svg viewBox="0 0 100 36" aria-hidden="true"><path d="M6 24H94"/></svg>直边</button>
+      <button data-type="curve"><svg viewBox="0 0 100 36" aria-hidden="true"><path d="M6 24Q50 -10 94 24"/></svg>弧边</button>
+      <button data-type="wave"><svg viewBox="0 0 100 36" aria-hidden="true"><path d="M6 18q7-19 15 0t15 0t15 0t15 0t15 0t13 0"/></svg>波浪边</button>
+      <button data-type="pleat"><svg viewBox="0 0 100 36" aria-hidden="true"><path d="m6 23 20-9 3 9 19-9 3 9 19-9 3 9 21-9"/></svg>百褶边</button>
+      <button data-type="surface"><svg viewBox="0 0 100 36" aria-hidden="true"><path d="M8 27C27 28 47 5 90 9" stroke-dasharray="3 4"/><path d="M8 31C27 32 48 10 90 14"/></svg>跟随身体曲面</button>
+    </div>
+  </dialog>
+  <dialog id="artworkDialog" aria-labelledby="artworkTitle">
+    <div class="closet-heading"><h2 id="artworkTitle">自制素材</h2><form method="dialog"><button>返回</button></form></div>
+    <button id="bodyTemplate">下载人体模板 PNG</button>
+    <p>支持静态 SVG、PNG、WebP 和 JPG。按人体模板绘制后隐藏底稿，保留原画布。SVG 会保留矢量路径。</p>
+    <label>放入分类 <select id="artworkType"></select></label>
+    <button id="drawArtwork">手绘 SVG</button>
+    <label class="file-button"><span id="artworkUploadLabel">上传贴图</span><input id="artworkFile" type="file" accept=".svg,image/svg+xml,image/png,image/webp,image/jpeg" aria-label="上传自制素材"></label>
+    <p id="artworkStatus" role="status"></p>
+    <div id="artworkChoices" aria-label="已上传的贴图"></div>
+  </dialog>
+  <dialog id="deleteArtworkDialog" aria-labelledby="deleteArtworkTitle">
+    <h2 id="deleteArtworkTitle">删除自制素材？</h2>
+    <p></p>
+    <form method="dialog"><button value="cancel" autofocus>取消</button> <button class="primary" value="delete">确认删除</button></form>
+  </dialog>
+  <dialog id="drawingPad" aria-labelledby="drawTitle">
+    <div class="closet-heading"><h2 id="drawTitle">手绘素材</h2><button id="drawBack">返回</button></div>
+    <div class="draw-row">
+      <button id="drawSolid">色块</button><button id="drawLine">画笔</button>
+      <button id="drawTemplate">底稿</button><button id="drawUndo">撤销</button><button id="drawRedo">重做</button>
+    </div>
+    <div class="draw-board">
+      <img id="drawGuide" alt="" draggable="false">
+      <svg viewBox="0 0 472 472" id="drawSheet" role="img" aria-label="透明手绘画布"></svg>
+    </div>
+    <div class="draw-row"><div id="drawSwatches"></div><input id="drawColor" type="color" aria-label="自选画笔色" value="#6b74b9"></div>
+    <label id="drawThickness">笔宽<input id="drawWidth" type="range" min="1" max="42" value="9"><output id="drawValue">9</output></label>
+    <p id="drawStatus" role="status"></p>
+    <div class="draw-row"><button id="drawDownload">导出 SVG</button><button id="drawWear">穿上贴图</button></div>
+  </dialog>
+  <dialog id="personalCloset" aria-labelledby="closetTitle">
+    <div class="closet-heading"><h2 id="closetTitle">我的衣柜</h2><form method="dialog"><button autofocus>返回选款</button></form></div>
+    <section class="closet-save" aria-label="收藏当前穿着">
+      <select name="kind" aria-label="收藏范围"><option value="item">当前单件</option><option value="outfit">整套穿搭</option></select>
+      <input name="name" aria-label="收藏名称" maxlength="60" required>
+      <button data-save>收藏</button>
+    </section>
+    <p role="status" aria-live="polite"></p>
+    <section class="closet-list" aria-label="已收藏的衣服"></section>
+    <footer><label class="file-button">导入衣柜素材<input type="file" accept=".json,application/json" aria-label="导入衣柜素材"></label></footer>
+  </dialog>
+  <dialog id="replace"><h2>打开另一个作品？</h2><p>当前作品还有未保存的修改。</p><form method="dialog"><button value="cancel" autofocus>继续编辑</button> <button class="primary" value="open">放弃修改并打开</button></form></dialog>
+  <dialog id="resetDialog"><h2>还原到初始状态？</h2><p>仅将当前素体恢复到新建或打开作品时的样子，保留当前素体选择与另外两个素体的造型。还原后可以撤销。</p><form method="dialog"><button value="cancel" autofocus>继续编辑</button> <button class="primary" value="reset">确认还原</button></form></dialog>
+  <div id="inkPanel" role="group" aria-labelledby="inkTitle" hidden>
+    <div class="ink-heading"><b id="inkTitle"></b><button id="inkReset" type="button">还原</button><button id="inkDone" type="button">完成</button></div>
+    <div class="ink-width"><label for="inkWidth">粗细</label><input type="range" min="0.5" max="5" step="0.1" id="inkWidth" aria-label="描边粗细"><output for="inkWidth" id="inkNumber"></output></div>
+    <div id="inkSwatches" aria-label="描边预设色" role="group"><label class="ink-custom" title="自选颜色"><input type="color" id="inkColor" aria-label="自选描边颜色"></label></div>
+  </div>
+  <div id="status" role="status" aria-live="polite">正在载入部件…</div>
+  <script type="module" src="studio.js"></script>
+</body>
+</html>

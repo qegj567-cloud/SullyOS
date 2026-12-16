@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "kind": "outfit",
+  "name": "晴港水手服",
+  "figure": {
+    "clothes": {"coat":"cloth-25","collar":"cloth-26","bow":"cloth-12","sleeve":"cloth-27","bottom":"cloth-28","sock":"cloth-19","shoe":"cloth-21"},
+    "edits": {
+      "cloth-25:whole": {"color":"#f5eddc","height":96},
+      "cloth-26:whole": {"color":"#284563"},
+      "cloth-12:whole": {"color":"#b54153","width":76,"height":85,"y":22,"regionColors":{"edge":"#8e3246"}},
+      "cloth-27:left": {"color":"#f5eddc","regionColors":{"cuff":"#284563"},"foldDepth":16},
+      "cloth-27:right": {"color":"#f5eddc","regionColors":{"cuff":"#284563"},"foldDepth":16},
+      "cloth-28:whole": {"color":"#345370","foldDepth":26,"foldWidth":115,"outlineVersion":3,"points":[[199.5,269.4],[184.1,322.35],[282.85,322.35],[267.45,269.4]]},
+      "cloth-19:left": {"color":"#eee7d9"},
+      "cloth-19:right": {"color":"#eee7d9"},
+      "cloth-21:left": {"color":"#563642","height":108,"width":106},
+      "cloth-21:right": {"color":"#563642","height":108,"width":106},
+      "trim-5:whole": {"color":"#d3a661","trimDepth":2.6},
+      "trim-6:whole": {"color":"#b18a50","trimDepth":1.85,"trimCount":3},
+      "trim-7:whole": {"color":"#345370","trimDepth":2.4},
+      "trim-8:whole": {"color":"#345370","trimDepth":2.4},
+      "trim-9:whole": {"color":"#b54153","trimDepth":1.1},
+      "trim-10:whole": {"color":"#b54153","trimDepth":1.1},
+      "trim-11:whole": {"color":"#563642","trimDepth":2.85,"trimControl":[203.8,401.6]},
+      "trim-12:whole": {"color":"#563642","trimDepth":2.85,"trimControl":[263.15,401.6]},
+      "trim-13:whole": {"color":"#d3a661","trimDepth":1.55},
+      "trim-14:whole": {"color":"#d3a661","trimDepth":1.55}
+    },
+    "trims": [
+      {"id":"trim-5","kind":"button","host":"cloth-12:whole","points":[[233.15,204.2]]},
+      {"id":"trim-6","kind":"buttons","host":"cloth-25:whole","points":[[233.48,250],[233.48,273]]},
+      {"id":"trim-7","kind":"band","host":"cloth-19:left","points":[[194.1,367.1],[226.8,370]],"peer":"trim-8"},
+      {"id":"trim-8","kind":"band","host":"cloth-19:right","points":[[272.85,367.1],[240.15,370]],"peer":"trim-7","flip":true},
+      {"id":"trim-9","kind":"band","host":"cloth-19:left","points":[[193.8,372.3],[226.5,375.2]],"peer":"trim-10"},
+      {"id":"trim-10","kind":"band","host":"cloth-19:right","points":[[273.15,372.3],[240.45,375.2]],"peer":"trim-9","flip":true},
+      {"id":"trim-11","kind":"band","host":"cloth-21:left","points":[[197.6,423.6],[221,419]],"peer":"trim-12"},
+      {"id":"trim-12","kind":"band","host":"cloth-21:right","points":[[269.35,423.6],[245.95,419]],"peer":"trim-11","flip":true},
+      {"id":"trim-13","kind":"button","host":"cloth-21:left","points":[[198.4,421.5]],"peer":"trim-14"},
+      {"id":"trim-14","kind":"button","host":"cloth-21:right","points":[[268.55,421.5]],"peer":"trim-13","flip":true}
+    ]
+  }
+}

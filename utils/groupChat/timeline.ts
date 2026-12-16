@@ -1,6 +1,7 @@
 import { Message } from '../../types';
 import { messageLogText } from './format';
 import { formatRelativeAge } from './relativeTime';
+import { nowInTimeZone } from '../timezone';
 
 export const DEFAULT_MEMBER_TIMELINE_CAP = 40;
 
@@ -10,8 +11,9 @@ const LINE_MAX_CHARS = 80;
 const truncate = (text: string, max: number): string =>
     text.length > max ? `${text.slice(0, max)}…` : text;
 
-const formatTime = (ts: number): string => {
-    const d = new Date(ts);
+/** 按 timeZone 的墙上时间标（不传 = 本机时间）。 */
+export const formatGroupClock = (ts: number, timeZone?: string): string => {
+    const d = nowInTimeZone(timeZone, new Date(ts));
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
     const hh = String(d.getHours()).padStart(2, '0');
@@ -30,6 +32,8 @@ export interface MemberTimelineOptions {
     resolveSpeaker: (m: Message) => string;
     /** 表情包 URL → 名称（占位符用） */
     stickerName?: (url: string) => string;
+    /** 时间戳按这位成员的时区标；不传 = 本机时间。 */
+    timeZone?: string;
 }
 
 /**
@@ -43,7 +47,7 @@ export interface MemberTimelineOptions {
  *   [群聊][07-11 09:02] 小夏: 早啊！
  */
 export function buildMemberTimeline(opts: MemberTimelineOptions): string {
-    const { privateMsgs, groupMsgs, cap, resolveSpeaker, stickerName } = opts;
+    const { privateMsgs, groupMsgs, cap, resolveSpeaker, stickerName, timeZone } = opts;
 
     const tagged = [
         ...privateMsgs.slice(-cap).map(m => ({ m, isGroup: false })),
@@ -58,7 +62,7 @@ export function buildMemberTimeline(opts: MemberTimelineOptions): string {
             // 私聊行的"我"= 该成员本人；群聊行用真名，成员才能分清谁说的
             const speaker = m.role === 'user' ? '用户' : (isGroup ? resolveSpeaker(m) : '我');
             const text = truncate(messageLogText(m, stickerName), LINE_MAX_CHARS);
-            return `${tag}[${formatTime(m.timestamp)} · ${formatRelativeAge(m.timestamp)}] ${speaker}: ${text}`;
+            return `${tag}[${formatGroupClock(m.timestamp, timeZone)} · ${formatRelativeAge(m.timestamp)}] ${speaker}: ${text}`;
         })
         .join('\n');
 }

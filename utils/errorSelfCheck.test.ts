@@ -23,6 +23,22 @@ it('distinguishes truncated replies, malformed model text, HTML responses and ex
     expect(textErrorAdvice('API返回了HTML而非JSON')?.action).toContain('服务商');
     expect(textErrorAdvice('Failed to fetch weather:')?.action).toContain('12 小时');
 });
+it('区分服务商下载文件收到 403 与直接认证或一般网关错误，不在建议中显示外链',()=>{
+    const cfg=c('main','https://example.test/v1').config;
+    const routes={apiConfig:cfg,characters:[],apiPresets:[],memoryPalaceConfig:{embedding:cfg,rerank:cfg,lightLLM:{...cfg,baseUrl:''}}};
+    const check=(status:number,body:string,purpose='聊天回复')=>requestErrorAdvice(routes,cfg.baseUrl+'/chat/completions','',status,body,'m',{purpose});
+    const body=JSON.stringify({error:{message:"get file data from 'https://private.test/secret' failed: failed to download file, status code: 403 (request id: private-id)"}});
+    const result=check(500,body);
+    expect(result?.title).toContain('聊天回复：主 API');
+    expect(result?.title).toContain('下载外链文件被拒绝（403）');
+    expect(result?.action).toContain('角色分配');
+    expect(JSON.stringify(result)).not.toContain('private');
+    expect(check(502,body,'识图')?.action).not.toContain('表情');
+    expect(check(401,body)?.action).toContain('Key');
+    expect(check(500,'upstream status code: 403')?.title).toContain('请求失败');
+    expect(check(500,body.replace('403','404'))?.title).toContain('请求失败');
+});
+
 it('scopes SiliconFlow guidance to palace operations and recognizes known balance errors',()=>{
     const cfg=c('main','https://api.siliconflow.cn/v1').config;
     const routes={apiConfig:cfg,characters:[],apiPresets:[],memoryPalaceConfig:{embedding:cfg,rerank:cfg,lightLLM:{...cfg,baseUrl:''}}} as ErrorRoutes;

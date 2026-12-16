@@ -108,11 +108,19 @@ PhoneShell 的慢加载提示只累计前台可见的 15 秒，切后台暂停�
 
 `DatabaseGuard` 在主界面及其 Provider 挂载前，打开现有数据库并以 readonly 事务检查核心表可读性；失败展示独立诊断，不继续加载空桌面。`openDB` 后续失败也会通知保护界面，即使业务调用方吞掉了异常。入口后台任务同样等待读取检查，角色读取失败后停止默认角色、后续迁移与启动补传。保护页不读取聊天内容、不清存储、不上传诊断；手动复制只含构建、网址路径、浏览器与错误信息。这是失败保护，不是浏览器内部数据库修复，不承诺已损坏存档可恢复。
 
+库能打开但已被浏览器清空重建的情况不属于读取失败，由另一张提示页处理，见 [`backup-pipeline.md`](./backup-pipeline.md) 的「主库被清空重建时的提示」。
+
 正常启动时只在后台做上述检查，不再显示「正在读取本地数据」整页提示；检查通过后直接挂载桌面。等待期间保留不可见的挂载标记，避免入口恢复脚本把数据库等待误判成主程序未挂载。只有实际读取失败才显示诊断与重试入口，失败保护和后台任务的等待条件不变。
 
 参考：[WebKit SQLiteIDBBackingStore.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/Modules/indexeddb/server/SQLiteIDBBackingStore.cpp)。测试：`utils/databaseHealth.test.ts`、`utils/databaseGuard.test.ts`；独立失败 fixture：`test/fixtures/database-guard.html`（模拟 open 错误，不连接用户数据库）。
 
 ### 主程序加载前的纯黑屏
+
+2026-12-15 收到 12 月 1 日构建 `mx4hgnq7-740aabc` 的启动诊断。解锁时请求的 `FriendFeedNotification-DdJ24Nhq.js` 在排查时已返回 404，报错的 `vendor-react` 行号指向 React 抛出异常的位置。启动诊断现在优先记录同源模块路径，去掉查询和片段。SW 控制标记不代表 SW 和页面的版本相同。此类故障本身不能说明本机数据已丢失。
+
+哔哔通知条及样式跟随桌面启动资源下发，好友圈 App 仍按需加载。常驻的可选浮层用独立的 `OptionalOverlayBoundary`，某个浮层加载或渲染失败只隐藏该浮层。用户打开的 App 仍走 `AppErrorBoundary`。
+
+网页已受 SW 控制、在线且根节点为空时，若同一部署路径内的构建脚本加载失败，入口等待 350 毫秒让主程序完成挂载，再检查同作用域的 SW。只查已有注册，不在自动恢复时创建注册。通过 `SULLY_CACHE_STATUS` 确认目标构建时间晚于当前页面且有完整离线启动快照，才请求等待版接管。目标已在控制页面时直接重开。与应用内分块加载恢复共用同一标签页的 60 秒冷却，每页最多尝试一次。检查超过 30 秒、网页离线、快照未就绪、无法保存冷却时间时留给用户手动重试。已挂载的主程序、数据库保护页、用户协议和原生包不触发这项自动恢复。健康页面的换版提示规则不变。
 
 `scripts/startup-recovery-plugin.ts` 把无依赖的 `public/startup-recovery.js` 内联在入口头部，早于主模块和 Tailwind。入口模块解析/初始化失败时，React 内的报错面板本身也无法启动；此时显示独立的启动诊断和手动更新按钮。12 秒后根节点仍空也显示等待/恢复入口；主程序随后成功挂载时立即收起，不覆盖正常聊天，也不自动循环刷新。
 

@@ -26,6 +26,8 @@ it('陪伴快照只报固定选项，场景正文与私人预设名称不会外�
     const snapshot = collectCharSettings([char], 'c');
     expect(snapshot).toMatchObject({ 见面写作风格: 'custom', 见面叙事人称: 'custom', 见面互动基调: 'custom', 见面体验配置: '预设、场景与行动选择' });
     expect(JSON.stringify(snapshot)).not.toContain('PRIVATE');
+    expect(collectCharSettings([{ ...char, dateAvatarOnly: true }], 'c').见面轻阅读).toBe('都没开·自定义入口·只显示头像');
+    expect(collectCharSettings([{ ...char, dateAvatarOnly: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面轻阅读).toBe('都没开·自定义入口');
     expect(snapshot).toMatchObject({ 见面轻阅读: '都没开·自定义入口', 观测协议: '有人开', 观测HUD样式: 'custom', 见面离开提醒: '有人开' });
     expect(collectCharSettings([{ ...char, dateLeaveReminder: { enabled: 'PRIVATE_FLAG' } } as unknown as CharacterProfile], 'c').见面离开提醒).toBe('都没开');
     expect(collectCharSettings([{ ...char, dateActionChoicesEnabled: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面体验配置).toBe('预设与场景');
@@ -50,6 +52,7 @@ import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
+import { NAV_APPEARANCE_KEY, NAV_ENABLED_KEY } from './floatingSettings';
 import { DB } from './db';
 
 /**
@@ -94,6 +97,26 @@ it('跟随共用时仅报告生效的模式，专属草稿和共用原文不进�
     const result = collectCharSettings([char], char.id, { thinkingChainPrompt: { mode: 'replace', customPrompt: POISON.key } });
     expect(result.心象提示词模式).toBe('替换');
     expect(result).not.toHaveProperty('心象提示词范围');
+    for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
+});
+
+it('群聊心象只报有没有群开着，群名和成员不进快照', () => {
+    const char = { id: 'g-qa', name: '小明' } as CharacterProfile;
+    const groups = [{ id: POISON.key, name: POISON.token, members: [POISON.key], psycheEnabled: true }] as any;
+    const result = collectCharSettings([char], char.id, undefined, groups);
+    expect(result.群聊心象).toBe('有人开');
+    expect(collectCharSettings([char], char.id, undefined, [{ psycheEnabled: false }, {}]).群聊心象).toBe('都没开');
+    for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
+});
+
+it('群聊译文与语音压成一格，只报有没有群开着哪一项', () => {
+    const char = { id: 'g-qa', name: '小明' } as CharacterProfile;
+    const groups = [{ id: POISON.key, name: POISON.token, members: [POISON.key], translationEnabled: true }, { voiceEnabled: true }] as any;
+    const result = collectCharSettings([char], char.id, undefined, groups);
+    expect(result.群聊译文语音).toBe('都有');
+    expect(collectCharSettings([char], char.id, undefined, [{ translationEnabled: true }]).群聊译文语音).toBe('译文');
+    expect(collectCharSettings([char], char.id, undefined, [{ voiceEnabled: true }, {}]).群聊译文语音).toBe('语音');
+    expect(collectCharSettings([char], char.id, undefined, [{}]).群聊译文语音).toBe('都没开');
     for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
 });
 
@@ -502,6 +525,13 @@ describe('当前功能启用 · 开关值的判定', () => {
 });
 
 describe('当前外观 · 不泄漏用户自己捏的东西', () => {
+    it('手动选头像沿用头像微调统计，仅使用固定值', () => {
+        const role = { chromeCustomCss: POISON.css, chatFineTune: { enabled: true, chatAvatarLayoutManual: true } } as CharacterProfile;
+        const flags = collectAppearance({} as OSTheme, role);
+        expectNoLeak(flags);
+        expect(flags.头像微调).toBe('调过');
+        expect(collectAppearance({} as OSTheme, { ...role, chatFineTune: { ...role.chatFineTune, enabled: false } }).头像微调).toBe('默认');
+    });
     it('自己起的主题名、字体、白框 CSS、提示音直链都不出去', () => {
         const theme = {
             skin: 'default',
@@ -680,6 +710,23 @@ describe('当前角色设置 · 桌面陪伴与通话形象', () => {
 
     const plainChar = (id: string) => ({ id, name: POISON.myName } as unknown as CharacterProfile);
 
+    it('只要当前形象或备用形象存有自制曲线就发固定标记，动作名称与参数不进快照', () => {
+        const model = createBuiltinSullyLive2DConfig('balanced');
+        const action = { id: POISON.dbId, name: POISON.myName, description: POISON.token,
+            kind: 'motion', source: 'custom', authoredMotion: { Version: 3, Curves: [{ Id: POISON.url }] } };
+        const authored = { ...model, actions: [action] } as unknown as typeof model;
+        const oldParams = { ...model, actions: [{ ...action, kind: 'params', authoredMotion: undefined }] } as unknown as typeof model;
+        const character = builtinSullyChar();
+        const baseline = collectCharSettings([character], character.id);
+        expect(baseline).not.toHaveProperty('已存Live2DAI动作');
+        expect(collectCharSettings([{ ...character, videoAvatarWardrobe: [oldParams] }], character.id)).toEqual(baseline);
+        for (const carrier of [{ videoAvatar: authored }, { videoAvatarWardrobe: [authored] }]) {
+            const flags = collectCharSettings([{ ...character, ...carrier }], character.id);
+            expect(flags).toEqual({ ...baseline, 已存Live2DAI动作: '有' });
+            expectNoLeak(flags);
+        }
+    });
+
     it('通话构图只报是否改过，不发送角度、坐标或角色信息', () => {
         const char = plainChar('a');
         expect(collectAppearance({} as OSTheme, char).通话角色构图).toBe('默认');
@@ -784,21 +831,23 @@ describe('SAR / 私聊 / 周年赠礼快照', () => {
         expect(collectSARFeatureFlags()).toMatchObject({ 凯恩已触发对话数: '读取失败', 艾文已触发对话数: '读取失败', SAR角色: '未选择' });
     });
     it('明确开关进入枚举快照，字段内容与用户输入不泄漏', () => {
-        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: true, enterToSend: false, autoReply: true, private: POISON.key }));
+        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: true, enterToSend: false, autoReply: true, voiceInMenuOnly: true, private: POISON.key }));
         localStorage.setItem('vr_sar_club_state_v1', JSON.stringify({ npcPreference: 'hide', roomView: 'characters-hidden', introReaction: POISON.myName }));
         localStorage.setItem('vr_fishing_simple_mode', 'true');
         localStorage.setItem('vr_sar_session_theme_v1', 'light');
         localStorage.setItem('sullyos_first_anniversary_seen_v1', '1');
         const flags = collectSARFeatureFlags();
         expect(flags).toMatchObject({ 发送键生成: '开', 回车发送: '关', 自动回复: '开', SAR角色: '关', SAR房间显示: '隐藏角色', SAR简易钓鱼: '开', SAR对话配色: '浅色', 周年赠礼已阅: '是' });
+        expect(flags.私聊语音键位置).toBe('仅加号');
         expectNoLeak(flags);
     });
     it('各新来源都塞入毒药也只输出缺省枚举', () => {
-        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: POISON.key, enterToSend: POISON.key, autoReply: POISON.key }));
+        localStorage.setItem('sully-chat-input-preferences-v1', JSON.stringify({ sendButtonGenerates: POISON.key, enterToSend: POISON.key, autoReply: POISON.key, voiceInMenuOnly: POISON.key }));
         localStorage.setItem('vr_sar_club_state_v1', JSON.stringify({ npcPreference: POISON.key, roomView: POISON.key }));
         for (const key of ['vr_fishing_simple_mode','vr_sar_session_theme_v1','sullyos_first_anniversary_seen_v1']) localStorage.setItem(key, POISON.key);
         const flags = collectSARFeatureFlags();
         expect(flags).toMatchObject({ 发送键生成: '关', 回车发送: '开', 自动回复: '关', SAR角色: '未选择', SAR房间显示: '全部显示', SAR简易钓鱼: '关', SAR对话配色: '浅色', 周年赠礼已阅: '否' });
+        expect(flags.私聊语音键位置).toBe('输入框与加号');
         expectNoLeak(flags);
     });
 });
@@ -828,11 +877,15 @@ describe('快照事件的属性宽度', () => {
         const fields = collectCharSettings([{...plainChar('a'),stickerVision:true}], 'a');
         expect(fields.表情看图).toBe('有人开');
         // 43：保留世界书场景统计，补充见面基调、体验配置与离开提醒。
-        expect(Object.keys(fields).length).toBeLessThanOrEqual(43);
+        // 44：群聊心象（按群存、默认关）的启用率要一格，没有可腾的格子，加一格。
+        // 45：群聊译文与语音（都按群存、默认关）的启用率压成一格，没有可腾的格子，加一格。
+        // 46：桌宠隐藏五官只占一格，保留已有指标，任何角色数量都只报是否有人开。
+        expect(fields.桌宠隐藏五官).toBe('都没开');
+        expect(Object.keys(fields).length).toBeLessThanOrEqual(46);
     });
 
     it('SAR 发布功能保持小快照', () => {
-        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(12);
+        expect(Object.keys(collectSARFeatureFlags()).length).toBeLessThanOrEqual(13);
     });
 
     it('当前功能启用', () => {
@@ -850,6 +903,26 @@ describe('快照事件的属性宽度', () => {
     });
 });
 
+it('悬浮球启用时才统计样式，颜色、图片和损坏的配置不进快照', () => {
+    const color = '#c0ffee', image = 'data:image/webp;base64,AAAA';
+    const usage = () => {
+        const flags = collectFeatureFlags(poisonedSources());
+        expectNoLeak(flags);
+        expect(JSON.stringify(flags)).not.toMatch(/#c0ffee|data:image/);
+        return flags.悬浮球设置入口;
+    };
+    localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color, image, name: POISON.key }));
+    expect(usage()).toBe('悬浮球关闭');
+    localStorage.setItem(NAV_ENABLED_KEY, '1');
+    expect(usage()).toBe('未配置设置槽位·改色加图');
+    localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color, image: POISON.url }));
+    expect(usage()).toBe('未配置设置槽位·改色');
+    localStorage.setItem(NAV_APPEARANCE_KEY, JSON.stringify({ color: POISON.css, image }));
+    expect(usage()).toBe('未配置设置槽位·图片');
+    localStorage.setItem(NAV_APPEARANCE_KEY, POISON.token);
+    expect(usage()).toBe('未配置设置槽位');
+});
+
 it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义名称', () => {
     localStorage.setItem('sully_navigation_ball_enabled_v1', '1');
     localStorage.setItem('sully_navigation_ball_slots_v1', JSON.stringify([{ appId: 'settings', entryId: POISON.key }]));
@@ -858,6 +931,20 @@ it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义�
     expect(collectFeatureFlags(poisonedSources()).悬浮球设置入口).toBe('已配置设置槽位');
 });
 
+
+it('桌宠隐藏五官快照只认布尔开关，不包含角色或素材内容',()=>{
+    const char = (hideFace: unknown, hiddenFeatures?:unknown) => ({
+        id: POISON.dbId, name: POISON.myName,
+        chibiStudio: { vectorPet: { project: { hideFace, hiddenFeatures, artwork: POISON.key }, updatedAt: 1 } },
+    } as unknown as CharacterProfile);
+    expect(collectCharSettings([char(undefined)], null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(POISON.token)], null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(false,{eyes:POISON.token, [POISON.key]:true})],null).桌宠隐藏五官).toBe('都没开');
+    expect(collectCharSettings([char(false,{eyes:true})],null).桌宠隐藏五官).toBe('有人开');
+    const flags = collectCharSettings([char(false), char(true)], null);
+    expect(flags.桌宠隐藏五官).toBe('有人开');
+    for(const value of Object.values(POISON))expect(JSON.stringify(flags)).not.toContain(value);
+});
 
 it('3D 家园快照只输出档位与内置配色，不泄漏用户内容',()=>{
  const theme={skin:'homely',homelyPalette:POISON.key,homelyLockedCharacterId:POISON.dbId} as unknown as OSTheme;

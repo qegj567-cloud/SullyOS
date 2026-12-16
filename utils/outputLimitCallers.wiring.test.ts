@@ -15,10 +15,11 @@ const requestFor = (src: string, purpose: string) => {
 
 describe('群聊：主发言跟随对话 API 的「私聊最大生成 Token」', () => {
     const group = read('../apps/GroupChat.tsx');
-    it('导演模式与轮流模式都读 dialogueMaxTokens，不再写死', () => {
-        expect(group).toContain('max_tokens: dialogueMaxTokens(apiConfig)');
-        expect(group).toContain('max_tokens: dialogueMaxTokens(dialogueApi)');
-        expect(group).not.toMatch(/max_tokens:\s*(?:2000|8000)\b/);
+    it('导演模式与轮流模式都经 buildGroupLlmParams 取对话设置里的上限，不再写死', () => {
+        // 取值规则（含没设时的默认）由 utils/groupChat/requestPipeline.test.ts 钉住，这里只守接线
+        expect(group).toContain("...buildGroupLlmParams(mainApi, 'director')");
+        expect(group).toContain("...buildGroupLlmParams(dialogueApi, 'roundRobin'");
+        expect(group).not.toMatch(/max_tokens:\s*\d/);
     });
     it('提示条只放短提示', () => {
         expect(group).toContain('outputLimitNotice = outputLimitShortMessage(e.fixedLimit)');
@@ -58,8 +59,10 @@ describe('上限写死的功能声明给公共层，报短版文案', () => {
     ])('%s', (path, marker) => {
         const src = read(path);
         const after = src.slice(src.indexOf(marker));
-        const at = after.indexOf('const data = await safeResponseJson(');
+        // 只认这次请求取正文的那个解析调用（见面外面多包了一层防重复生成，相册在它前面还有一处读报错体的）
+        const at = after.indexOf('safeResponseJson(response, undefined, {');
         expect(at).toBeGreaterThan(0);
+        expect(at).toBeLessThan(3000);
         expect(after.slice(at, at + 100)).toContain('safeResponseJson(response, undefined, { fixedOutputLimit: true })');
     });
     it('通话的文本回复', () => {

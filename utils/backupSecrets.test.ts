@@ -54,7 +54,8 @@ const dbRows = () => ({
         emotionConfig: { enabled: true, api: { baseUrl: 'https://emo.example', model: 'em', apiKey: secret('emotion') } },
         vrState: { api: { baseUrl: 'https://vr.example', model: 'vm', apiKey: secret('vrstate') } },
     }],
-    assets: [{ id: 'friend_feed_api', data: JSON.stringify({ baseUrl: 'https://feed.example', model: 'fm', apiKey: secret('feed') }) }],
+    assets: [{ id: 'desktop_pet_api', data: JSON.stringify({ config: { model: 'pet', apiKey: secret('pet') } }) },
+        { id: 'friend_feed_api', data: JSON.stringify({ baseUrl: 'https://feed.example', model: 'fm', apiKey: secret('feed') }) }],
     vr_settings: [{ id: 'api', config: { baseUrl: 'https://vrset.example', model: 'vs', apiKey: secret('vrset') } }],
     worlds: [{ id: 'w1', name: '世界', api: { baseUrl: 'https://world.example', model: 'wm', apiKey: secret('world') } }],
     life_sim: [{ id: 'main', independentApiConfig: { baseUrl: 'https://sim.example', model: 'sm', apiKey: secret('sim') } }],
@@ -77,9 +78,9 @@ async function deviceState() {
     const view = createSpaceStorage(rawSpaceStorage!, 'default');
     const db = await openSpaceDB('default');
     const local = Object.fromEntries(Object.keys(localSettings()).map(key => [key, view.getItem(key)]));
-    // assets 只看登记过的那一行：恢复时会顺带写进用户目录（user_spaces_catalog_v1），跟密钥无关。
+    // assets 只看登记过的行：恢复时会顺带写进用户目录（user_spaces_catalog_v1），跟密钥无关。
     const stores = Object.fromEntries(await Promise.all(Object.keys(dbRows()).map(async store =>
-        [store, (await readSpaceStore(db, store)).filter(row => store !== 'assets' || row.id === 'friend_feed_api')])));
+        [store, (await readSpaceStore(db, store)).filter(row => store !== 'assets' || row.id === 'friend_feed_api' || row.id === 'desktop_pet_api')])));
     const collab = await readSpaceStore(await openCollaborationSpace('default'), 'settings');
     return { local, stores, collab };
 }

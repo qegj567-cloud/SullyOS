@@ -1,0 +1,119 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+const loadSource = (file: string) => import(resolve(file).replaceAll('\\', '/'));
+type EyeInk = {source: string; left: [number,number,number,number,string]; right: [number,number,number,number,string]};
+type MouthInk = {source: string; paths: [string, string][]};
+
+describe('Desktop pet vector assets', () => {
+  it('loads the eye template even for a look with both eyes removed', async () => {
+    const {newProject} = await loadSource('public/like520/vector-studio/geometry.js');
+    const project = newProject();
+    project.selected.eyes = null;
+    expect((await restorePet(project)).selected.eyes).toBeNull();
+  });
+
+  it('can render another preset’s iris shine without switching eyes', async () => {
+    const {newProject, originalShines} = await loadSource('public/like520/vector-studio/geometry.js');
+    const {originalShineSwatch} = await loadSource('public/like520/vector-studio/eyeArt.js');
+    for (const shine of originalShines) {
+      const project = newProject();
+      project.edits.eyes_01 = {'left-iris': {shine}};
+      const {catalog} = await petAssets(project);
+      vi.stubGlobal('document', {createElementNS: () => ({setAttribute() {}, append() {}})});
+      try {
+        expect(originalShineSwatch(shine, 'left', catalog, [0, 0, 10, 10])).toBeDefined();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  });
+
+  it('restores nested and cyclic references between previously edited hair styles', async () => {
+    const {newProject} = await loadSource('public/like520/vector-studio/geometry.js');
+    const project = newProject();
+    project.selected.fronthair = 'fronthair_03';
+    const extra = (source: string) => ({'extra-1': {source, shapeKey: 'left'}});
+    project.edits = {fronthair_03: extra('fronthair_01'), fronthair_01: extra('fronthair_02'), fronthair_02: extra('fronthair_01')};
+    const restored = await restorePet(project);
+    expect(restored.edits.fronthair_03).toEqual(project.edits.fronthair_03);
+    expect(restored.edits.fronthair_01).toEqual(project.edits.fronthair_01);
+  });
+
+  it('restores editable center-part locks and preserves root shading after dyeing', async () => {
+    const {newProject, readProject, hairShape, hairFill, labels} = await loadSource('public/like520/vector-studio/geometry.js');
+    const project = newProject();
+    const id = 'fronthair_centerpart2';
+    project.selected.fronthair = id;
+    project.edits[id] = {'wisp-left': {x: -4, pairedWith: 'wisp-right'}, 'wisp-right': {x: 4, pairedWith: 'wisp-left'}};
+    const {catalog} = await petAssets(project);
+    const restored = readProject(JSON.parse(JSON.stringify(project)), catalog, false);
+    expect(restored.edits[id]).toEqual(project.edits[id]);
+    for (const shape of catalog[id]) expect(labels[shape.key]).toBeTruthy();
+    const fill = (key: string, color: string) =>
+      hairFill(null, '', hairShape(catalog, id, restored.edits[id], key), color, 'flat');
+    expect(fill('crown', '#bababa')).toBe('#bababa');
+    expect(fill('root-center', '#bababa')).toBe('#888888');
+    expect(fill('root-left', '#804020')).toBe('#5e2f17');
+  });
+
+  it('round-trips hair light overrides including zero without changing old works', async () => {
+    const {newProject, hairLightPaint} = await loadSource('public/like520/vector-studio/geometry.js');
+    const original = newProject();
+    const old = await restorePet(original);
+    expect(old.hairShineOpacity).toBeUndefined();
+    expect(old.hairShineColor).toBeUndefined();
+    expect(hairLightPaint(old, '#000000')).toEqual({fill: '#474747', opacity: 1});
+    expect(hairLightPaint(old)).toEqual({fill: '#ffffff', opacity: 0.28});
+    for (const opacity of [0, 42, 100]) {
+      const restored = await restorePet({...original, hairShineColor:'#B9A7ED', hairShineOpacity:opacity});
+      expect(hairLightPaint(restored, '#000000')).toEqual({fill:'#b9a7ed', opacity:opacity/100});
+    }
+    const invalid = await restorePet({...original, hairShineColor:'url(#unsafe)', hairShineOpacity:'50'});
+    expect(invalid.hairShineColor).toBeUndefined();
+    expect(invalid.hairShineOpacity).toBeUndefined();
+  });
+
+  it('keeps the lazy files and cache revision in sync with the studio catalogs', async () => {
+    const {vectorParts}: {vectorParts: () => Map<string,string>} = await loadSource('scripts/vector-parts.mjs');
+    for (const [file, expected] of vectorParts()) {
+      const bytes = readFileSync(resolve('public/like520/vector-studio/pieces', file), 'utf8').replace(/\r\n/g, '\n');
+      expect(bytes, 'Run node scripts/vector-parts.mjs to update ' + file).toBe(expected);
+    }
+  });
+
+  it('takes each motion contour directly from its named sticker layer', async () => {
+    const {stickerEyes, stickerMouths}: {stickerEyes: Record<string,EyeInk>; stickerMouths: Record<string,MouthInk>} = await loadSource('public/like520/vector-studio/stickerInk.js');
+    const art = readFileSync('utils/desktopPet/handDrawn.svg', 'utf8');
+    const verify = (id: string, d: string) => {
+      const group = art.split('id="part-' + id + '"')[1]?.split('</g>')[0];
+      for (const segment of d.split('M').slice(1)) expect(group, id).toContain('M' + segment);
+    };
+    for (const ink of Object.values(stickerEyes)) {
+      verify(ink.source, String(ink.left[4]));
+      verify(ink.source, String(ink.right[4]));
+    }
+    for (const ink of Object.values(stickerMouths)) {
+      for (const [, d] of ink.paths) verify(ink.source, d);
+    }
+  });
+});
+
+async function petAssets(project: unknown) {
+  const {loadPetAssets} = await loadSource('public/like520/vector-studio/vectorAssets.js');
+  vi.stubGlobal('fetch', async (url: URL) => {
+    const file = url.pathname.split('/').pop()!;
+    return new Response(readFileSync(resolve('public/like520/vector-studio/pieces', file), 'utf8'));
+  });
+  try {
+    return await loadPetAssets(project);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+async function restorePet(project: unknown) {
+  const {readProject} = await loadSource('public/like520/vector-studio/geometry.js');
+  const {catalog} = await petAssets(project);
+  return readProject(project, catalog, false);
+}

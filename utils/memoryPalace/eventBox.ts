@@ -12,10 +12,11 @@
  * 压缩逻辑独立在 ./eventBoxCompression.ts。
  */
 
-import type { EventBox, MemoryNode } from './types';
+import type { EventBox, MemoryDateRange, MemoryNode } from './types';
 import { EVENT_BOX_LIVE_HARD_CAP } from './types';
 import type { EventBoxHint } from './extraction';
 import { EventBoxDB, MemoryNodeDB } from './db';
+import { computeBoxArchivedDateRange, isValidMemoryDateRange, normalizeMemoryDateRange } from './memoryDate';
 
 // ─── ID 生成 ───────────────────────────────────────────
 
@@ -75,10 +76,28 @@ async function addMemoriesToBox(box: EventBox, memoryIds: string[]): Promise<str
     return newIds;
 }
 
+async function resolveBoxSummaryRangeFromDB(
+    box: EventBox,
+    summaryNode: MemoryNode,
+): Promise<MemoryDateRange | null> {
+    if (summaryNode.summaryDateRange === null) return null;
+    if (isValidMemoryDateRange(summaryNode.summaryDateRange)) {
+        return normalizeMemoryDateRange(summaryNode.summaryDateRange);
+    }
+    if (!box.archivedMemoryIds?.length) return null;
+    const loaded = await Promise.all(box.archivedMemoryIds.map(id => MemoryNodeDB.getById(id)));
+    const map = new Map<string, MemoryNode>();
+    for (const node of loaded) {
+        if (node) map.set(node.id, node);
+    }
+    return computeBoxArchivedDateRange(box, id => map.get(id));
+}
+
 /**
  * 合并多个 box → 一个主 box。
  * 主 box 选取：compressionCount 多者优先，同则 createdAt 早者。
- * 其他 box 的 summaryNode（如有）会被降级为主 box 的活节点（去掉 isBoxSummary 标记）。
+ * 其他 box 的 summaryNode（如有）会被降级为主 box 的活节点（去掉 isBoxSummary 标记），
+ * 并保留其原始归档成员的事件日期区间（缺源时记 null），避免召回时误用整理当天日期。
  * 返回主 box。
  */
 async function mergeBoxes(boxes: EventBox[]): Promise<EventBox> {
@@ -92,14 +111,26 @@ async function mergeBoxes(boxes: EventBox[]): Promise<EventBox> {
     const primary = sorted[0];
     const others = sorted.slice(1);
 
+    // 合并副盒的 archivedMemoryIds 之前，先固化主盒旧摘要原本覆盖的事件日期区间，
+    // 避免主摘要在尚未重新整合前被副盒的归档日期拉宽。
+    if (primary.summaryNodeId) {
+        const primarySum = await MemoryNodeDB.getById(primary.summaryNodeId);
+        if (primarySum && primarySum.summaryDateRange === undefined) {
+            primarySum.summaryDateRange = await resolveBoxSummaryRangeFromDB(primary, primarySum);
+            await MemoryNodeDB.save(primarySum);
+        }
+    }
+
     for (const other of others) {
-        // 1. summary 节点：降级为主 box 的活节点
+        // 1. summary 节点：降级为主 box 的活节点，同时保留副盒原本的真实事件日期区间
         if (other.summaryNodeId) {
             const sumNode = await MemoryNodeDB.getById(other.summaryNodeId);
             if (sumNode) {
+                const summaryRange = await resolveBoxSummaryRangeFromDB(other, sumNode);
                 sumNode.isBoxSummary = false;
                 sumNode.archived = false;
                 sumNode.eventBoxId = primary.id;
+                sumNode.summaryDateRange = summaryRange;
                 await MemoryNodeDB.save(sumNode);
                 if (!primary.liveMemoryIds.includes(sumNode.id)) {
                     primary.liveMemoryIds.push(sumNode.id);
@@ -274,6 +305,15 @@ export async function removeMemoryFromBox(memoryId: string): Promise<void> {
         await MemoryNodeDB.save(node);
         return;
     }
+    if (box.summaryNodeId === memoryId || node.isBoxSummary) {
+        node.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, node);
+    } else if (box.summaryNodeId && box.archivedMemoryIds.includes(memoryId)) {
+        const sumNode = await MemoryNodeDB.getById(box.summaryNodeId);
+        if (sumNode && sumNode.summaryDateRange === undefined) {
+            sumNode.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, sumNode);
+            await MemoryNodeDB.save(sumNode);
+        }
+    }
     box.liveMemoryIds = box.liveMemoryIds.filter(id => id !== memoryId);
     box.archivedMemoryIds = box.archivedMemoryIds.filter(id => id !== memoryId);
     box.updatedAt = Date.now();
@@ -347,6 +387,14 @@ export async function reviveArchivedMemory(memoryId: string): Promise<void> {
     if (node.eventBoxId) {
         const box = await EventBoxDB.getById(node.eventBoxId);
         if (box) {
+            // 复活不会立即重做摘要；先把摘要原本覆盖的事件日期区间固化下来，避免日期范围悄悄缩窄。
+            if (box.summaryNodeId && box.archivedMemoryIds.includes(memoryId)) {
+                const sumNode = await MemoryNodeDB.getById(box.summaryNodeId);
+                if (sumNode && sumNode.summaryDateRange === undefined) {
+                    sumNode.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, sumNode);
+                    await MemoryNodeDB.save(sumNode);
+                }
+            }
             box.archivedMemoryIds = box.archivedMemoryIds.filter(id => id !== memoryId);
             if (!box.liveMemoryIds.includes(memoryId)) {
                 box.liveMemoryIds.push(memoryId);

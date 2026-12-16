@@ -51,7 +51,9 @@ describe('群聊：回复被截断的标记', () => {
         expect(src).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试'");
         expect(src).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析'");
         expect(src).toContain('temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS');
-        // 发言跟随「私聊最大生成 Token」，小字配去处提示
-        expect(src).toContain('msg.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote hint={outputLimitTruncatedHint()} />');
+        // 群消息经 MessageItem 画（docs/group-chat.md），小字和私聊同一处
+        expect(src).toContain('<MessageItem');
+        const item = readFileSync(fileURLToPath(new URL('../../components/chat/MessageItem.tsx', import.meta.url)), 'utf8');
+        expect(item).toContain('m.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote hint={outputLimitTruncatedHint()} />');
     });
 });

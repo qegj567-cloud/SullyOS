@@ -1,4 +1,4 @@
-import { CharacterProfile, DailySchedule } from '../types';
+import { CharacterProfile, DailySchedule, ScheduleSlot } from '../types';
 import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { DB } from './db';
 import { getLocalDateKey } from './localDate';
@@ -71,4 +71,19 @@ export function getDailyScheduleForChar(
     at: Date = new Date(),
 ): Promise<DailySchedule | null> {
     return getLocalDailySchedule(char.id, at, resolveCharTimeZone(char));
+}
+
+export function editDailyScheduleSlot(schedule: DailySchedule, index: number, edits: ScheduleSlot): DailySchedule {
+    const previous = schedule.slots[index];
+    if (!previous || previous.contractSourceId) return schedule;
+    const slot = { ...previous, ...edits };
+    if (slot.activity !== previous.activity || slot.description !== previous.description
+        || slot.location !== previous.location || slot.homePosition !== previous.homePosition) {
+        delete slot.innerThought;
+        delete slot.theater;
+    }
+    const slots = [...schedule.slots];
+    slots[index] = slot;
+    // 移到已有约定的时刻时，和下次从库中读取一样，立即由固定约定占位。
+    return overlayContractSlots({ ...schedule, slots }, slots.filter(s => s.contractSourceId));
 }

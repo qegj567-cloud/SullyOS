@@ -1,11 +1,13 @@
+import { saveCompanionCustomAction, type CompanionCustomAction } from './companionWardrobe';
 import { syncContractNote, appointmentIndex, readContractRecords, writeCalendarRecord } from './contractCalendarStore';
 import { stripContractSlots } from './contractAppointments';
+import { prepareScheduleWrite, readScheduleCover } from './scheduleCover';
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { openBackupReadSnapshot } from './backupReadSnapshot';
 import { restoreBankMedia } from './bank/cafeBackupMedia';
-import { openLegacyMessageRows, prepareMessageBatches, restoreMessageMedia } from './backupMessageRows';
+import { openLegacyMessageRows, prepareMessageBatches, restoreMessageMedia, restoreGalleryMedia } from './backupMessageRows';
 import { restoreBackupTablePages } from './backupTableRestore';
 import { writeBackupPage } from './backupPageWriter';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
@@ -14,10 +16,12 @@ import { patchEmojiOriginal } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
 import { getLocalDateKey, isRecordableLifeDate } from './localDate';
-import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { restorePetMedia } from './desktopPet/media';
+import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCard';
+import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
-import { reportDatabaseFailure } from './databaseHealth';
+import { forgetDatabase, noteDatabaseCreated, noteDatabaseOpened, reportDatabaseFailure } from './databaseHealth';
 import { trackEvent } from './analytics';
 import {
     deleteCharacterSafetySnapshots,
@@ -259,7 +263,7 @@ const withoutRuntimeRecall = <T extends CharacterProfile | undefined>(character:
 };
 
 /** 和新消息同事务失效镜像，防止后台把刚清掉的旧水位重新恢复。 */
-function clearStaleMemoryMirror(transaction: IDBTransaction, charId: string, newId: number): void {
+export function clearStaleMemoryMirror(transaction: IDBTransaction, charId: string, newId: number): void {
     const assets = transaction.objectStore(STORE_ASSETS);
     const key = `mp_hwm_v1_${charId}`;
     const request = assets.get(key);
@@ -285,7 +289,8 @@ const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
 
-function makeSpaceOpener(DB_NAME: string) {
+/** watchLoss：只有本页所在空间的主库参与「被清空重建」的识别，跨空间打开别人的库不算。 */
+function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
  let dbPromise: Promise<IDBDatabase> | null = null;
  const open = (): Promise<IDBDatabase> => {
   if (dbPromise) return dbPromise;
@@ -412,6 +417,13 @@ function makeSpaceOpener(DB_NAME: string) {
       const db = (event.target as IDBOpenDBRequest).result;
       const upgradeVersions = { ...openVersions, fromVersion: event.oldVersion, actualVersion: db.version };
       recordDatabaseOpen('upgrade-started', upgradeVersions);
+      // 主库从零建出来时，对一下它以前是否存在过（docs/backup-pipeline.md「主库被清空重建时的提示」）。
+      // dataLoss 是 Chromium 的非标准属性，整个网址只在清库后的第一次打开上出现一次，
+      // 常被别的库先拿走，所以以本机登记为准、它只作补充。
+      if (watchLoss && event.oldVersion === 0) {
+          const source = noteDatabaseCreated(DB_NAME, (event as IDBVersionChangeEvent & { dataLoss?: string }).dataLoss === 'total');
+          if (source) recordDatabaseOpen(source === 'reported' ? 'data-loss-reported' : 'data-loss', upgradeVersions);
+      }
       const upgradeTransaction = request.transaction!;
       upgradeTransaction.addEventListener('complete', () => recordDatabaseOpen('upgrade-committed', upgradeVersions));
       upgradeTransaction.addEventListener('abort', () => recordDatabaseOpen('upgrade-aborted', upgradeVersions, upgradeTransaction.error));
@@ -720,7 +732,7 @@ function makeSpaceOpener(DB_NAME: string) {
 
   dbPromise = promise;
   // Notify the app guard even when a background caller catches the rejection.
-  void promise.catch(reportDatabaseFailure);
+  void promise.then(() => { if (watchLoss) noteDatabaseOpened(DB_NAME); }, reportDatabaseFailure);
   return promise;
 };
 
@@ -729,7 +741,7 @@ function makeSpaceOpener(DB_NAME: string) {
 const spaceOpeners = new Map<string, ReturnType<typeof makeSpaceOpener>>();
 export function openSpaceDB(id: string): Promise<IDBDatabase> {
  let opener = spaceOpeners.get(id);
- if (!opener) { opener = makeSpaceOpener(spaceDatabaseName('AetherOS_Data', id)); spaceOpeners.set(id, opener); }
+ if (!opener) { opener = makeSpaceOpener(spaceDatabaseName('AetherOS_Data', id), id === SESSION_SPACE_ID); spaceOpeners.set(id, opener); }
  return opener.open();
 }
 export const openDB = () => { assertUserSpaceAvailable(SESSION_SPACE_ID); return openSpaceDB(SESSION_SPACE_ID); };
@@ -844,8 +856,10 @@ export const DB = {
       await clearEmojiOriginals(spaceId);
       await deleteSpaceSafetySnapshots(spaceId);
       return new Promise((resolve, reject) => {
-          const req = indexedDB.deleteDatabase(spaceDatabaseName('AetherOS_Data', spaceId));
-          req.onsuccess = () => resolve();
+          const name = spaceDatabaseName('AetherOS_Data', spaceId);
+          const req = indexedDB.deleteDatabase(name);
+          // 应用自己删的库，之后从零重建不算数据丢失。
+          req.onsuccess = () => { forgetDatabase(name); resolve(); };
           req.onerror = () => reject(req.error);
           req.onblocked = () => reject(new Error('请关闭其他 SullyOS 标签页后重试重置'));
       });
@@ -898,6 +912,29 @@ export const DB = {
     const cleaned = withoutRuntimeRecall(character);
     await persistCharacterWithHomeMessages(db, cleaned, clearStaleMemoryMirror);
     scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, cleaned);
+  },
+
+  /** A remote generation can finish after the user has switched outfits. Read and patch the owning model in one transaction. */
+  saveLive2DAction: async (charId: string, assetId: string, action: CompanionCustomAction): Promise<void> => {
+    const db = await openDB();
+    let updated: CharacterProfile | undefined;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
+      const store = tx.objectStore(STORE_CHARACTERS);
+      const request = store.get(charId);
+      request.onsuccess = () => {
+        const character: CharacterProfile | undefined = request.result;
+        if (!character) return;
+        const patch = saveCompanionCustomAction(character, assetId, action);
+        if (!patch.videoAvatar && !patch.videoAvatarWardrobe) return;
+        updated = { ...character, ...patch };
+        store.put(updated);
+      };
+      tx.oncomplete = () => updated ? resolve() : reject(new Error('角色或模型已移除，无法保存这个动作'));
+      tx.onerror = () => reject(tx.error || new Error('动作保存失败'));
+      tx.onabort = () => reject(tx.error || new Error('动作保存中断'));
+    });
+    if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
   },
 
   /** An asynchronous evaluation updates only emotion fields, never its stale home/history snapshot. */
@@ -1877,11 +1914,23 @@ export const DB = {
               resolve([]);
               return;
           }
-          const transaction = db.transaction(STORE_EMOJI_CATEGORIES, 'readonly');
+          const transaction = db.transaction([STORE_EMOJI_CATEGORIES, STORE_CHARACTERS], 'readonly');
           const store = transaction.objectStore(STORE_EMOJI_CATEGORIES);
           const request = store.getAll();
-          request.onsuccess = () => resolve(request.result || []);
-          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+              // Show the current default even for already-received packs. Keep
+              // this read-only, so a concurrent manual rename cannot be lost.
+              request.result.forEach((group: EmojiCategory, i) => {
+                  const id = legacyStickerGroupOwner(group);
+                  if (!id) return;
+                  const owner = transaction.objectStore(STORE_CHARACTERS).get(id);
+                  owner.onsuccess = () => {
+                      if (owner.result) request.result[i] = stickerGroupFor(owner.result, group);
+                  };
+              });
+          };
+          transaction.oncomplete = () => resolve(request.result);
+          transaction.onabort = () => reject(transaction.error);
       });
   },
 
@@ -2863,23 +2912,10 @@ export const DB = {
       if (!projection.generatedAt) return; // 只有确认约定，还没有当天的生成记录
       const schedule = stripContractSlots(projection);
       const db = await openDB();
+      const put = await prepareScheduleWrite(db, schedule);
       return new Promise((resolve, reject) => {
           const transaction = db.transaction(STORE_DAILY_SCHEDULE, 'readwrite');
-          const store = transaction.objectStore(STORE_DAILY_SCHEDULE);
-          // Generated schedules (including background results) may omit the local cover.
-          // Read and inherit in the same transaction so a concurrent upload is retained.
-          if (schedule.coverImage !== undefined) store.put(schedule);
-          else {
-              const range = IDBKeyRange.bound(`${schedule.charId}_`, `${schedule.charId}_\uffff`);
-              const request = store.openCursor(range, 'prev');
-              request.onsuccess = () => {
-                  const cursor = request.result;
-                  if (!cursor) store.put(schedule);
-                  else if (cursor.value.charId === schedule.charId && cursor.value.coverImage) {
-                      store.put({ ...schedule, coverImage: cursor.value.coverImage });
-                  } else cursor.continue();
-              };
-          }
+          put(transaction.objectStore(STORE_DAILY_SCHEDULE));
           transaction.oncomplete = () => resolve();
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error);
@@ -2946,29 +2982,7 @@ export const DB = {
       });
   },
 
-  getScheduleCoverImage: async (charId: string): Promise<string | null> => {
-      const db = await openDB();
-      return new Promise((resolve, reject) => {
-          if (!db.objectStoreNames.contains(STORE_DAILY_SCHEDULE)) { resolve(null); return; }
-          const transaction = db.transaction(STORE_DAILY_SCHEDULE, 'readonly');
-          const store = transaction.objectStore(STORE_DAILY_SCHEDULE);
-          const req = store.openCursor(null, 'prev');
-          req.onsuccess = () => {
-              const cursor = req.result;
-              if (cursor) {
-                  const val = cursor.value as DailySchedule;
-                  if (val.charId === charId && val.coverImage) {
-                      resolve(val.coverImage);
-                      return;
-                  }
-                  cursor.continue();
-              } else {
-                  resolve(null);
-              }
-          };
-          req.onerror = () => reject(req.error);
-      });
-  },
+  getScheduleCoverImage: async (charId: string) => readScheduleCover(await openDB(), charId),
 
   // ─── Handbook (手账) ───
   getHandbook: async (date: string): Promise<HandbookEntry | null> => {
@@ -3106,6 +3120,57 @@ export const DB = {
       });
   },
 
+  /** 原位修改，拒绝用旧表单复活已经删除或被否决的记录。拆餐与原餐同事务。 */
+  editLifeRecord: async (original: LifeRecord, next: LifeRecord, second?: LifeRecord): Promise<void> => {
+      if (original.id !== next.id || original.module !== next.module || !isRecordableLifeDate(next.date)
+          || (second && (next.module !== 'diet' || second.module !== 'diet' || second.date !== next.date))) {
+          throw new Error('请核对条目和日期');
+      }
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
+          const store = tx.objectStore(STORE_LIFE_RECORDS);
+          const req = store.get(original.id);
+          req.onsuccess = () => {
+              if (JSON.stringify(req.result) !== JSON.stringify(original) || req.result.reviewStatus === 'rejected') {
+                  tx.abort();
+                  return;
+              }
+              store.put(next);
+              if (second) store.add(second);
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('记录已变更，请重新打开核对'));
+      });
+  },
+
+  /** 账本与角色代记镜像同时修改，原交易编号继续用于卡片撤销。 */
+  editLifeTransaction: async (original: BankTransaction, next: BankTransaction, mirror?: LifeRecord) => {
+      if (original.id !== next.id || !isRecordableLifeDate(next.dateStr) || (mirror && mirror.bankTxId !== next.id)) {
+          throw new Error('请核对账目和日期');
+      }
+      const db = await openDB();
+      return new Promise<void>((resolve, reject) => {
+          const tx = db.transaction([STORE_BANK_TX, STORE_LIFE_RECORDS], 'readwrite');
+          const ledger = tx.objectStore(STORE_BANK_TX);
+          const req = ledger.get(original.id);
+          req.onsuccess = () => {
+              if (JSON.stringify(req.result) !== JSON.stringify(original)) { tx.abort(); return; }
+              ledger.put(next);
+              if (!mirror) return;
+              const records = tx.objectStore(STORE_LIFE_RECORDS);
+              const linked = records.get(mirror.id);
+              linked.onsuccess = () => {
+                  if (linked.result?.bankTxId !== next.id || linked.result.reviewStatus === 'rejected') { tx.abort(); return; }
+                  records.put({ ...linked.result, date: next.dateStr, kind: next.type || 'expense',
+                      payload: { ...linked.result.payload, amount: next.amount, note: next.note } });
+              };
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error || new Error('账目已变更，请重新打开核对'));
+      });
+  },
+
   deleteLifeRecord: async (id: string): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
@@ -3181,6 +3246,23 @@ export const DB = {
           const req = tx.objectStore(STORE_LIFE_SETTINGS).get('main');
           req.onsuccess = () => resolve(req.result || null);
           req.onerror = () => reject(req.error);
+      });
+  },
+
+  // 周目标失焦与快捷计划保存可能紧接发生，事务内按字段合并，避免旧快照回写。
+  patchLifeRecordSettings: async (patch: Partial<LifeRecordSettings>): Promise<LifeRecordSettings> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_LIFE_SETTINGS, 'readwrite');
+          const store = tx.objectStore(STORE_LIFE_SETTINGS);
+          const req = store.get('main');
+          let next: LifeRecordSettings;
+          req.onsuccess = () => {
+              next = { ...req.result, ...patch, id: 'main' };
+              store.put(next);
+          };
+          tx.oncomplete = () => resolve(next);
+          tx.onabort = () => reject(tx.error || new Error('设置保存失败'));
       });
   },
 
@@ -4674,7 +4756,7 @@ export const DB = {
       const dollhouseRecord = bankData.find((d: any) => d.id === 'dollhouse_state');
 
       return {
-          characters, characterGroups, messages, customThemes: themes, savedEmojis: emojis, emojiCategories, assets, galleryImages, userProfile, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, savedJournalStickers: journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels,
+          characters, characterGroups, messages, customThemes: themes, savedEmojis: emojis, emojiCategories, assets: assets.map(withoutPetObservation), galleryImages, userProfile, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, savedJournalStickers: journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels,
           bankState: mainState ? { ...mainState, id: undefined } : undefined,
           bankDollhouse: dollhouseRecord?.data || undefined,
           bankTransactions: bankTx,
@@ -4851,7 +4933,7 @@ export const DB = {
           data.storyTheaterPresets !== undefined,
           data.storyTheaterMasks !== undefined,
           data.novels !== undefined,
-          data.songs !== undefined,
+          !mediaOnly && data.songs !== undefined,
           data.quizSessions !== undefined,
           data.guidebookSessions !== undefined,
           data.scheduledMessages !== undefined,
@@ -4989,6 +5071,8 @@ export const DB = {
               await beforeWrite(chunk, label, restoreAssets);
               if (mediaOnly && storeName === STORE_MESSAGES) {
                   await restoreMessageMedia(db, chunk);
+              } else if (mediaOnly && storeName === STORE_GALLERY) {
+                  await restoreGalleryMedia(db, chunk);
               } else await writeBackupPage(db, storeName, chunk, clearOnCommit);
               clearOnCommit = false;
               if (storeName === STORE_CHARACTERS) {
@@ -5055,6 +5139,7 @@ export const DB = {
       const applyMediaToChar = (c: CharacterProfile, media: NonNullable<FullBackupData['mediaAssets']>[number]): CharacterProfile => {
           return {
               ...c,
+              ...(c.chibiStudio?.vectorPet && {chibiStudio:{...c.chibiStudio,vectorPet:restorePetMedia(c.chibiStudio.vectorPet,media.vectorPet)}}),
               avatar: media.avatar || c.avatar,
               companionAvatar: media.companionAvatar || c.companionAvatar,
               companionTouchSettings: media.companionTouchSettings || c.companionTouchSettings,
@@ -5179,8 +5264,22 @@ export const DB = {
                       if (current.result) store.put({ id: HELP_HISTORY_KEY, data: restoreHelpMedia(current.result.data, history.data) });
                   };
               });
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id)), '系统资源', true);
-          } else await clearAndAdd(STORE_ASSETS, data.assets || [], '系统资源', true);
+              const images = (data.assets || []).filter(a => closetPictureOwner(a.id));
+              // The ZIP contains assets/* paths. Expand only one small batch, before
+              // opening its transaction, without retaining decoded pictures in data.assets.
+              for (let i = 0; i < images.length; i += 50) {
+                  const batch = images.slice(i, i + 50).map(row => ({ ...row }));
+                  await beforeWrite(batch, '系统资源', true);
+                  await withStore(STORE_ASSETS, store => {
+                      for (const image of batch) {
+                          if (typeof image.data !== 'string' || image.data.startsWith('assets/')) continue;
+                          const parent = store.get(closetPictureOwner(image.id)!);
+                          parent.onsuccess = () => { if (parent.result) store.put(image); };
+                      }
+                  });
+              }
+              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id) && !closetPictureOwner(a.id)), '系统资源', true);
+          } else await clearAndAdd(STORE_ASSETS, (data.assets || []).map(withoutPetObservation), '系统资源', true);
           data.assets = undefined as any;
       }, data.assets?.length || 0);
       await runSection('客服咨询记录', data.helpDeskHistory !== undefined && !mediaOnly, async () => {
@@ -5199,7 +5298,7 @@ export const DB = {
               const keys = store.getAllKeys();
               keys.onsuccess = () => {
                   for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isActivityTextAsset(key)) store.delete(key);
-                  for (const item of records) store.put(item);
+                  for (const item of records) store.put(withoutPetObservation(item));
               };
           });
           data.activityTextAssets = undefined;
@@ -5225,7 +5324,8 @@ export const DB = {
       }, data.savedJournalStickers?.length || 0);
 
       await runSection('相册图片', data.galleryImages !== undefined, async () => {
-          await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
+          if (mediaOnly) await mergeStore(STORE_GALLERY, data.galleryImages, '相册图片');
+          else await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
           data.galleryImages = undefined as any;
       }, data.galleryImages?.length || 0);
       await runSection('日记', data.diaries !== undefined, async () => {
@@ -5401,7 +5501,7 @@ export const DB = {
           await importDesktopSkinLocal((data as any).desktopSkinLocal); // 界面配色 + 看板 banner（data URL→本机 blob）
           (data as any).desktopSkinLocal = undefined;
       }, 1);
-      await runSection('歌曲', data.songs !== undefined, async () => {
+      await runSection('歌曲', !mediaOnly && data.songs !== undefined, async () => {
           await clearAndAdd(STORE_SONGS, data.songs, '歌曲', false);
           data.songs = undefined as any;
       }, data.songs?.length || 0);

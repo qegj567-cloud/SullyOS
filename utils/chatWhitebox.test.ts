@@ -29,6 +29,8 @@ describe('complete whitebox contract',()=>{
   expect(WHITEBOX_AI_PROMPT).toContain('.sully-psyche-body');
   expect(WHITEBOX_AI_PROMPT).toContain('data-card-kind');
   expect(WHITEBOX_AI_PROMPT).toContain('.sully-collaboration-file-action');
+  expect(WHITEBOX_AI_PROMPT).toContain('.sully-chat-action-voice');
+  expect(WHITEBOX_AI_PROMPT).toContain('.sully-chat-input-wrap:has(> .sully-chat-voice-button)');
   expect(WHITEBOX_AI_PROMPT).toContain('.sully-schedule-change');
   expect(WHITEBOX_AI_PROMPT).toContain('diary_card');
   expect(WHITEBOX_AI_PROMPT).toContain('其他 App 卡片仅在用户明确点名时增加样式');

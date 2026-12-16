@@ -34,7 +34,7 @@ function App() {
     const [show, setShow] = useState(true);
     const [notice, setNotice] = useState('');
     const os = {
-        theme: {}, characters, activeCharacterId, setActiveCharacterId,
+        theme: {}, memoryPalaceConfig: {}, characters, activeCharacterId, setActiveCharacterId,
         userProfile: { name: '小禾', bio: '' }, groups: [], characterGroups: [],
         apiConfig: { baseUrl: 'https://date-companion.example.invalid', apiKey: 'fixture', model: 'fixture' },
         virtualTime: { day: 'Thu', hours: 12, minutes: 0 }, realtimeConfig: {},

@@ -76,7 +76,10 @@ export function migrateBankStateToV3(
             const ownerCharId = sully?.id || s.ownerCharId;
             return ownerCharId === s.ownerCharId ? s : { ...s, ownerCharId };
         }
-        if (s.name !== '系统' || (s.avatar && !s.avatar.endsWith('/bgm/SULLY/XT.png'))) return s;
+        if (s.name !== '系统' || (s.avatar && ![
+            'https://sharkpan.xyz/f/gXayCw/XT.png',
+            'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/XT.png',
+        ].includes(s.avatar))) return s;
         if (s.mochiConfig && Object.entries(defaultMochi).some(([key, v]) => s.mochiConfig![key as keyof typeof defaultMochi] !== v)) return s;
         return { ...s, name: '橡素', inHouseCat: true, ownerCharId: sully?.id, mochiConfig: pixelCat, showMochi: true };
     }

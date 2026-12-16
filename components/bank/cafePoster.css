@@ -1,5 +1,6 @@
 .bank-cafe {
     height: 100%;
+    padding-inline: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
     display: flex;
     flex-direction: column;
     position: relative;
@@ -37,8 +38,16 @@
     padding: 9px 14px;
     z-index: 5;
 }
+/* An immersive WebView can report zero near the camera. A keyboard can flip
+   the viewport to landscape while the phone is still upright. */
+@media (orientation: portrait), (max-width: 480px) {
+    .bank-cafe[data-android], :fullscreen .bank-cafe {
+        --cafe-cutout-top: 32px;
+    }
+}
 .bank-cafe .cafe-head {
-    padding-top: calc(var(--safe-top, 0px) + 9px);
+    padding-top: calc(max(var(--chrome-top, var(--safe-top, 0px)), var(--cafe-cutout-top, 0px)) + 4px);
+    padding-inline: 10px;
 }
 .cafe-head strong {
     flex: 1;
@@ -86,7 +95,8 @@
 .cafe-scroll {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
     padding: 8px 14px 18px;
     background: transparent;
@@ -106,6 +116,8 @@
     max-width: 720px;
     margin: auto;
     display: grid;
+    /* Keep long shift names and horizontal dish strips inside the phone. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
 }
 .cafe-mast {
@@ -573,6 +585,14 @@
     font-size: 12px;
     box-shadow: 0 2px 8px rgba(89, 63, 70, 0.08);
 }
+@media (max-width: 350px) {
+    .bank-cafe .cafe-head {
+        gap: 5px;
+    }
+    .bank-cafe .cafe-head .cafe-btn, .bank-cafe .cafe-head > small {
+        padding-inline: 7px;
+    }
+}
 .cafe-tray figure > button {
     display: block;
     width: 100%;
@@ -990,10 +1010,6 @@
 
 .bank-cafe, .bank-cafe *, .cafe-picker-field .settings-select-menu { scrollbar-width: none; }
 .bank-cafe::-webkit-scrollbar, .bank-cafe *::-webkit-scrollbar, .cafe-picker-field .settings-select-menu::-webkit-scrollbar { display: none; }
-.bank-cafe .cafe-head {
-    padding-top: calc(max(var(--chrome-top, var(--safe-top, 0px)), env(safe-area-inset-top, 0px)) + 4px);
-    padding-left: max(10px, env(safe-area-inset-left, 0px));
-}
 .cafe-head .cafe-back {
     display: inline-flex; align-items: center; justify-content: center; gap: 2px;
     min-width: 48px; min-height: 44px; font-size: 13px; font-weight: 700;
@@ -1820,6 +1836,7 @@
 
 .bank-cafe .cafe-journal {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 13px;
     padding: 18px 16px;
     border-radius: 24px;
@@ -1917,9 +1934,8 @@
     font-size: 12px !important;
     line-height: 1.4 !important;
     color: var(--ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .cafe-byline-dot {

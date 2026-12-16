@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { isAndroidDevice } from '../../utils/iosStandalone';
 import { AppID } from '../../types';
 
 type PreloadConnection = {
@@ -12,13 +13,16 @@ type PreloadNavigator = {
   connection?: PreloadConnection;
 };
 
+// Android 浏览器和安装包都等点按确认。划过图标和桌面空闲时不要解析整批 App。
+export const waitForAppClick = (platform = Capacitor.getPlatform()): boolean =>
+  platform === 'android' || (platform === 'web' && (isAndroidDevice() || /HarmonyOS|OpenHarmony/i.test(globalThis.navigator?.userAgent ?? '')));
+
 /** Low-end / constrained devices keep all bandwidth and CPU for explicit user actions. */
 export const shouldUseIdleAppPreload = (
   nav: PreloadNavigator = navigator as Navigator & PreloadNavigator,
   platform = Capacitor.getPlatform(),
 ): boolean => {
-  // APK chunks are already on disk. Avoid retaining unused apps in the WebView heap.
-  if (platform === 'android') return false;
+  if (waitForAppClick(platform)) return false;
   const connection = nav.connection;
   if (connection?.saveData) return false;
   if (connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return false;
@@ -39,6 +43,7 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
   [AppID.ThemeMaker]: () => import('../chat/LegacyBubbleMakerEntry'),
   [AppID.Appearance]: () => import('../../apps/Appearance'),
   [AppID.Gallery]: () => import('../../apps/Gallery'),
+  [AppID.SpaceManager]: () => import('../../apps/SpaceManager'),
   [AppID.Date]: () => import('../../apps/DateApp'),
   [AppID.User]: () => import('../../apps/UserApp'),
   [AppID.LifeRecord]: () => import('../../apps/LifeRecordApp'),
@@ -46,6 +51,7 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
   [AppID.Schedule]: () => import('../../apps/ScheduleApp'),
   [AppID.Room]: () => import('../../apps/RoomApp'),
   [AppID.CheckPhone]: () => import('../../apps/CheckPhone'),
+  [AppID.DesktopPet]: () => import('../../apps/DesktopPetApp'),
   [AppID.FriendFeed]: () => import('../../apps/FriendFeedApp'),
   [AppID.Social]: () => import('../../apps/SocialApp'),
   [AppID.Study]: () => import('../../apps/StudyApp'),
@@ -76,13 +82,13 @@ const importers: Partial<Record<AppID, () => Promise<unknown>>> = {
 const requested = new Set<AppID>();
 
 // 负载预热挂钩：由 PhoneShell 注入，按 AppID 复用对应 React.lazy 的模块 Promise。
-// 解耦放这里是为了让 AppIcon（pointerdown）也能触发，而无需直接依赖 PhoneShell 的 lazy 定义。
+// 解耦放这里是为了让 AppIcon 也能触发，而无需直接依赖 PhoneShell 的 lazy 定义。
 let payloadWarmer: ((id: AppID) => Promise<unknown> | undefined) | null = null;
 export const setAppPayloadWarmer = (fn: (id: AppID) => Promise<unknown> | undefined): void => { payloadWarmer = fn; };
 
 /**
- * 「按下即预取」：手指刚按到图标（pointerdown，早于 tap 完成约 100ms）即预热该 App。
- * 这里只加载用户正在按下的一个 App，不在冷启动时批量预取。优先复用 PhoneShell 的模块 Promise；
+ * Android 和鸿蒙在确认点击时调用，避免翻页或整理时加载。其他平台在按下图标时预取。
+ * 这里只加载用户选中的一个 App，不在冷启动时批量预取。优先复用 PhoneShell 的模块 Promise；
  * 未注入时退化为直接预取 Vite 模块。
  */
 export const preloadApp = (id: AppID): void => {

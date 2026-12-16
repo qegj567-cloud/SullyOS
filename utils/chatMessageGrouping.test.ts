@@ -27,6 +27,15 @@ it('保留相隔十四分钟的头像和时间边界，同批短消息仍合组'
     expect(startsNewMessageGroup(null, first)).toBe(true);
 });
 
+it('群聊按发言人切组：不传 compareSender 时不看 charId，传了才把不同成员拆开', () => {
+    const a = { role: 'assistant' as const, timestamp: 1_000_000, charId: 'a' };
+    const b = { ...a, charId: 'b', timestamp: a.timestamp + 30_000 };
+    expect(startsNewMessageGroup(a, b)).toBe(false);
+    expect(startsNewMessageGroup(a, b, { compareSender: false })).toBe(false);
+    expect(startsNewMessageGroup(a, b, { compareSender: true })).toBe(true);
+    expect(startsNewMessageGroup(a, { ...a, timestamp: b.timestamp }, { compareSender: true })).toBe(false);
+});
+
 describe('chatMessageGrouping & timestamp position', () => {
     it('starts a date label at local midnight even for messages a minute apart', () => {
         const midnight = new Date(2026, 10, 19).getTime();

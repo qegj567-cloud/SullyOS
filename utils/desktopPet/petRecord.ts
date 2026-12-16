@@ -1,0 +1,33 @@
+import type {PetState} from './state';
+
+// Shared by launcher, analytics and the full store. No runtime dependency on gameplay or art.
+export const PET_STATE_KEY = 'desktop_pet_v1';
+export const PET_API_KEY = 'desktop_pet_api';
+export const PET_BACKDROP_PREFIX = 'desktop_pet_bg_';
+const backdropKey = /^desktop_pet_bg_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const isPetBackdropId = (id:unknown):id is string => typeof id==='string' && backdropKey.test(id);
+
+export const emptyPets = ():PetState => ({
+    version:1,enabled:false,peek:false,size:'md',active:[],pets:{},coins:30,auto:false,muted:[],journal:[],
+});
+
+export function parsePetRecord(raw?:string|null):PetState {
+    if (!raw) return emptyPets();
+    const state = JSON.parse(raw) as PetState;
+    if (state.version!==1 || !Array.isArray(state.active) || !state.pets || !Array.isArray(state.journal)) throw Error('桌宠存档无法读取，请从备份恢复');
+    const next: PetState & {cooldown?:unknown} = {...emptyPets(), ...state};
+    // Retire only the old offline timer. Screen observation has its own interval and consent.
+    delete next.cooldown;
+    if (next.tide !== 'day' && next.tide !== 'night') delete next.tide;
+    if (typeof next.glints !== 'boolean') delete next.glints;
+    if (!isPetBackdropId(next.backdropId)) delete next.backdropId;
+    if (Array.isArray(next.stillIds)) next.stillIds = [...new Set(next.stillIds.filter(id=>typeof id==='string' && id.length>0))];
+    else delete next.stillIds;
+    next.active = [...new Set(state.active)].filter(id=>Object.hasOwn(state.pets,id)).slice(0,3);
+    next.journal = state.journal.slice(-200);
+    return next;
+}
+
+export function hasActivePets(state: PetState) {
+    return !!state.enabled && state.active.length > 0;
+}

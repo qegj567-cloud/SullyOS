@@ -10,15 +10,29 @@ export function installLive2DIdlePolicy(manager: {
     startRandomMotion: (...args: any[]) => Promise<boolean>;
     startMotion: (...args: any[]) => Promise<boolean>;
     state?: { isActive?: (group: string, index: number) => boolean };
-}, getConfig: () => Live2DAvatarConfig, random = Math.random): void {
+}, getConfig: () => Live2DAvatarConfig, random = Math.random, resolveAuthored?: (action: Live2DAction) => { group: string; index: number } | undefined): void {
+    const rejected = new WeakSet<object>();
     manager.startRandomMotion = async (requestedGroup, priority, options) => {
         const group = requestedGroup === '__sully_permission_idle__' ? 'Idle' : requestedGroup;
-        const actions = getConfig().actions.filter(action => action.kind === 'motion'
-            && action.group === group && action.index !== undefined
-            && canPlayLive2DAction(getConfig(), action.id)
-            && !manager.state?.isActive?.(group, action.index));
+        const actions = getConfig().actions.filter(action => {
+            if (action.kind !== 'motion' || action.permission !== 'ai' || action.wardrobe) return false;
+            if (action.authoredMotion) {
+                return group === 'Idle' && !!resolveAuthored && action.authoredMotion.Meta?.Loop === true && !rejected.has(action.authoredMotion);
+            }
+            return action.group === group && action.index !== undefined && !manager.state?.isActive?.(group, action.index);
+        });
         if (!actions.length) return false;
         const action = actions[Math.floor(random() * actions.length)];
+        if (action.authoredMotion) {
+            try {
+                const slot = resolveAuthored!(action);
+                if (!slot || manager.state?.isActive?.(slot.group, slot.index)) return false;
+                return manager.startMotion(slot.group, slot.index, priority, { ...options, loop: true });
+            } catch {
+                rejected.add(action.authoredMotion);
+                return false;
+            }
+        }
         return manager.startMotion(group, action.index, priority, options);
     };
 }
@@ -37,7 +51,10 @@ export function live2DProceduralRestrictions(config: Live2DAvatarConfig, runtime
     const faces = new Set<string>();
     for (const action of config.actions) {
         if (action.permission === 'ai' && !action.wardrobe) continue;
-        for (const id of action.parameterIds || runtimeIds[action.id] || []) parameters.add(id);
+        const ids = Array.isArray(action.authoredMotion?.Curves)
+            ? action.authoredMotion.Curves.filter(curve => curve?.Target === 'Parameter').map(curve => curve.Id)
+            : action.parameterIds || runtimeIds[action.id] || [];
+        for (const id of ids) parameters.add(id);
         for (const param of action.params || []) parameters.add(param.id);
         for (const param of action.parameterValues || []) parameters.add(param.id);
         const name = action.name + ' ' + action.file;

@@ -1,0 +1,119 @@
+dialog.pet-release {
+    --paper: #fffdfa;
+    --ink: #25264b;
+    --accent: #5150a0;
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    width: min(376px, calc(100vw - 32px));
+    max-width: none;
+    max-height: calc(100vh - 36px);
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin: auto;
+    border: 0;
+    padding: 0;
+    border-radius: 30px;
+    background: var(--paper);
+    color: var(--ink);
+    color-scheme: light;
+    box-shadow: 0 22px 90px #10113655;
+    text-align: center;
+    overflow: auto;
+    overscroll-behavior: contain;
+    font: 15px/1.65 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.pet-release::backdrop { background: rgba(16,17,45,.65); }
+.pet-release button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.pet-release button:focus-visible { outline: 3px solid #c78c37; outline-offset: -3px; }
+.pet-release-stage {
+    position: relative;
+    isolation: isolate;
+    height: clamp(196px, 34dvh, 286px);
+    overflow: hidden;
+    background: #303767 url('../desktopPet/tideNight.svg') center / 100% 100% no-repeat;
+    color: white;
+}
+[data-scene=outfit] .pet-release-stage { background: #c9e2fa url('../desktopPet/tideDay.svg') center / 100% 100% no-repeat; color: #333961; }
+[data-scene=trip] .pet-release-stage { background: #472953 url('../../assets/pet-release/station.webp') center / cover no-repeat; }
+.pet-release-version, .pet-release .pet-release-close {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    z-index: 1;
+    top: 12px;
+    height: 44px;
+}
+.pet-release-version { left: 21px; font-size: 13px; font-weight: 650; gap: 6px; letter-spacing: .055em; }
+.pet-release .pet-release-close { width: 44px; right: 10px; border-radius: 50%; }
+.pet-release-close::before { content: ''; position: absolute; inset: 5px; border-radius: inherit; background: currentColor; opacity: .13; }
+.pet-release-close:hover::before { opacity: .24; }
+.pet-release-portrait { position: absolute; inset: 0; }
+.pet-release-portrait img {
+    position: absolute;
+    width: auto;
+    height: 91%;
+    max-width: none;
+    left: 50%;
+    bottom: 7%;
+    transform: translateX(-50%);
+    user-select: none;
+}
+.pet-release-portrait span {
+    position: absolute;
+    top: 27%;
+    left: 7%;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 650;
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 15px 15px 3px 15px;
+    box-shadow: 0 4px 15px #23245920;
+    transform: rotate(-6deg);
+}
+[data-scene=trip] .pet-release-portrait img { left: 43%; }
+[data-scene=trip] .pet-release-portrait span { left: auto; right: 9%; top: 55%; border-radius: 15px 15px 15px 3px; transform: rotate(5deg); }
+.pet-release-wave { position: absolute; width: 100%; height: 12%; inset: auto 0 -1px; color: var(--paper); }
+.pet-release-body { padding: 0 26px 25px; }
+.pet-release-body h2 { margin: 0 0 14px; font-family: inherit; font-size: 26px; font-weight: 800; line-height: 1.35; letter-spacing: .04em; color: var(--ink); }
+.pet-release-scenes { display: flex; gap: 4px; padding: 4px; background: #f1f0f8; border-radius: 16px; }
+.pet-release-scenes button { flex: 1; height: 39px; border-radius: 12px; font-size: 14px; color: #66667e; font-weight: 600; }
+.pet-release-scenes button[aria-pressed=true] { color: var(--accent); background: white; box-shadow: 0 2px 6px #3b397514; }
+.pet-release-body p { min-height: 5.1em; margin: 16px 0; font-size: 15px; line-height: 1.7; color: #53536b; text-align: left; overflow-wrap: anywhere; }
+.pet-release .pet-release-visit { background: var(--accent); color: #fff; font-size: 16px; font-weight: 680; width: 100%; height: 50px; border-radius: 16px; }
+.pet-release-visit:hover { background: #433f8b; }
+.pet-release button:active { opacity: .78; }
+@media(max-width: 359px), (max-height: 650px) {
+    .pet-release-stage { height: 198px; }
+    .pet-release-body { padding: 0 16px 17px; }
+    .pet-release-body h2 { font-size: 22px; margin-bottom: 10px; }
+    .pet-release-body p { font-size: 14px; margin: 12px 0; }
+    .pet-release-portrait span { left: 5%; font-size: 11px; padding: 5px 9px; }
+}
+@media(max-height: 510px) and (min-width: 560px) {
+    dialog.pet-release { width: min(670px, calc(100vw - 56px)); }
+    .pet-release-layout { display: grid; grid-template-columns: 40% 60%; }
+    .pet-release-stage { height: 100%; }
+    .pet-release-portrait img { height: auto; width: 91%; bottom: 9%; }
+    .pet-release-portrait span { top: 19%; }
+    .pet-release-wave { display: none; }
+    .pet-release-body { padding: 19px; align-self: center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pet-release-visit svg { transition: transform .16s ease; }
+    .pet-release-visit:hover svg { transform: translateX(4px); }
+}
