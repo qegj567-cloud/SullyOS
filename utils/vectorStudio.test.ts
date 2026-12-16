@@ -114,7 +114,7 @@ beforeAll(() => {
 const STUDIO_DIR = path.resolve('public/like520/vector-studio');
 // The studio runs as unbundled JS. Import the public modules alongside
 // their actual catalog files, after the test DOM has been installed.
-type StudioFile = 'figure' | 'glassLeg' | 'curves' | 'geometry' | 'personalCloset' | 'trims' | 'trimOperations' | 'wardrobeLooks' | 'petScene';
+type StudioFile = 'figure' | 'glassLeg' | 'curves' | 'geometry' | 'personalCloset' | 'trims' | 'trimOperations' | 'wardrobeLooks' | 'petScene' | 'motions/poses';
 function loadStudio(file: StudioFile) {
   return import(path.join(STUDIO_DIR, file + '.js').split(path.sep).join('/'));
 }
@@ -135,6 +135,86 @@ function contrastRatio(a: string, b: string) {
   const l1 = relativeLuminance(a), l2 = relativeLuminance(b);
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
+
+it('桌宠拖动时复用自己的汗滴和动感线，切换动作后不会误用其他道具', async () => {
+  const {poses} = await loadStudio('motions/poses');
+  const lift = poses.find((p: {id: string}) => p.id === 'lift');
+  const first = lift.at(0), next = lift.at(.35);
+  const actor = {lm:{crown:[130,20]}};
+  const [marks] = first.props(actor);
+  const [drop] = first.faceProps(actor);
+  expect(marks.getAttribute('opacity')).toBe('0');
+  actor.lm.crown = [150,40];
+  expect(next.props(actor,null,marks)[0]).toBe(marks);
+  expect(next.faceProps(actor,null,drop)[0]).toBe(drop);
+  expect(marks.getAttribute('opacity')).toBe('0.6');
+  expect(drop.getAttribute('transform')).toBe('translate(242 110)');
+  expect(next.props(actor,null,drop)[0].hasAttribute('data-lift-lines')).toBe(true);
+  expect(next.faceProps(actor)[0] === drop).toBe(false);
+});
+
+describe('造型室发片渐变', () => {
+  it('按中分2灰模从每片自己的发梢向上淡出，白发不变灰，调整轮廓后仍跟随发片', async () => {
+    const {newProject, hairShape} = await loadStudio('geometry');
+    const {createPetScene} = await loadStudio('petScene');
+    const project = newProject();
+    const id = 'fronthair_centerpart2';
+    const catalog = {[id]: JSON.parse(readFileSync(path.join(STUDIO_DIR, 'wardrobeHair.json'), 'utf8'))[id].shapes};
+    project.selected.fronthair = id;
+    project.hairColor = '#bababa';
+    const {drawHair} = createPetScene({project, catalog});
+    const stops = (key: string, edits = {}) => {
+      const shape = hairShape(catalog, id, edits, key);
+      const node: MiniSvgNode = drawHair('fronthair', id, key, shape);
+      const gradient = node.children.find(child => child.tagName === 'linearGradient')!;
+      expect(gradient.id).toBe('hair-fill-fronthair-' + key);
+      const [,top,,bottom] = shape.visualBounds || shape.bounds;
+      expect([Number(gradient.getAttribute('y1')),Number(gradient.getAttribute('y2'))]).toEqual([bottom,top]);
+      return gradient.children.map(child => child.getAttribute('stop-color'));
+    };
+    expect(project.hairGradient).toBe('darkTop');
+    for (const {key} of catalog[id]) {
+      const colors = stops(key);
+      if (key.startsWith('root-')) expect(colors.at(-1)).toBe('#888888');
+      else expect(colors).toEqual(['#c3c3c3','#c0c0c0','#bdbdbd','#bbbbbb','#bababa']);
+    }
+    project.hairColor = '#ffffff';
+    expect(stops('center')).toEqual(Array(5).fill('#ffffff'));
+    project.hairColor = '#ceb8f0';
+    const copy = {source: id,shapeKey:'left',contour:[[0,-20],[0,0],[0,0],[0,37]]};
+    expect(stops('extra-1',{'extra-1':copy})).toEqual(['#d4c1f2','#d2bef1','#d0bbf1','#cfb9f0','#ceb8f0']);
+    project.hairGradientStrength = 100;
+    expect(stops('left')[0]).toBe('#e7ddf8');
+    project.edits[id] = {center:{gradientStrength:50}};
+    expect(stops('center')[0]).toBe('#dbcaf4');
+    expect(stops('center').at(-1)).toBe('#ceb8f0');
+  });
+
+  it('保留旧作品、单片覆盖和自制纹路或高光的原有底色', async () => {
+    const {newProject,readProject,hairShape} = await loadStudio('geometry');
+    const {createPetScene} = await loadStudio('petScene');
+    const input = newProject(), id = input.selected.fronthair;
+    delete input.hairGradient;
+    expect(readProject(input, shapesCatalog).hairGradient).toBe('darkTop');
+    input.hairGradient = 'flat';
+    input.hairGradientStrength = 150;
+    input.hairColor = '#ffffff';
+    input.edits[id] = {left:{gradient:'lightTop'},right:{gradient:'darkTop',gradientStrength:-1}};
+    const project = readProject(JSON.parse(JSON.stringify(input)),shapesCatalog);
+    expect(project.hairGradientStrength).toBe(100);
+    expect(project.edits[id].right.gradientStrength).toBe(0);
+    const {drawHair} = createPetScene({project,catalog:shapesCatalog});
+    const render = (key: string): MiniSvgNode => drawHair('fronthair',id,key,hairShape(shapesCatalog,id,project.edits[id],key));
+    expect(render('center').children[0].getAttribute('fill')).toBe('#ffffff');
+    expect(render('right').children[0].getAttribute('fill')).toBe('#ffffff');
+    const reverse = render('left').children[0];
+    expect(Number(reverse.getAttribute('y1'))).toBeLessThan(Number(reverse.getAttribute('y2')));
+    for (const field of ['texture','highlight']) {
+      project.edits[id].right = {gradient:'darkTop',[field]:'data:image/png;base64,AA=='};
+      expect(render('right').children[0].children.map(stop=>stop.getAttribute('stop-color'))).toEqual(['#ebebeb','#ffffff','#ffffff']);
+    }
+  });
+});
 
 describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls', () => {
   it('exposes the revised wardrobe and keeps its structural anchors editable', async () => {

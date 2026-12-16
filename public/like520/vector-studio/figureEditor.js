@@ -31,7 +31,7 @@ const slotIcons={
 };
 const quickCandySwatches=['#fff6ee','#f7a8c4','#eb5b8d','#fce49c','#9fe3d2','#9fcaf6','#ceb8f0','#547e9b','#794b3c','#29262d'];
 
-export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openBodyTab}){
+export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openBodyTab}){
   let frame=0;
   const paint=(visible=true)=>{if(!frame)frame=requestAnimationFrame(()=>{
     frame=0;
@@ -39,7 +39,9 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
   });};
   let selected='01:torso',editing=false,pointIndex=0,drag=null;
   let wardrobeSlot='coat',fineOpen=false,clothingClipboard=null;
-  let layerNext=false,wardrobeView='items',preferredView='items',browseGroup='',lookFilter='all',appliedLook='';
+  // Shared by single items and combinations for this editor session.
+  let layering=false;
+  let wardrobeView='items',preferredView='items',browseGroup='',lookFilter='all',appliedLook='';
   const groupFor=id=>garmentShelf(garmentTemplate(data,id));
   const partGroup=p=>groupFor(p.garment || p.trim?.host.split(':')[0]);
   const previews=new Map();
@@ -282,7 +284,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       const slot=ownerSlot(picked);
       const wasLegwear=currentGroup()==='legwear';
       if(slot && !keepGroup)browseGroup=partGroup(picked);
-      if(slot && slot!==wardrobeSlot){layerNext=false;wardrobeSlot=slot;}
+      if(slot)wardrobeSlot=slot;
       if(Boolean(slot)!==(mode()==='clothes') || (slot && wasLegwear!==(currentGroup()==='legwear')))
         openSection(!slot?'skin':currentGroup()==='legwear'?'legwear':'clothes');
     }
@@ -326,7 +328,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const layer=garmentTemplate(data,id)?.parts.find(p=>!get().edits[id+':'+p.key]?.removed);
     select(layer?id+':'+layer.key:'',visible,keepGroup);
   }
-  function onWear(figure,id){layerNext=false;set(figure);pick(id,false);revealWorn();worePart();}
+  function onWear(figure,id){set(figure);pick(id,false);revealWorn();worePart();}
   const closetActions=document.createElement('div');
   closetActions.className='closet-tools';
   closetActions.setAttribute('role','group');
@@ -386,7 +388,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     try{
       const result=wearGarments(get(),look,'outfit');
       const lead=leadGarment(look.clothes) || result.id;
-      browseGroup='looks';layerNext=false;appliedLook=outfit.name;set(result.figure);pick(lead,false,true);worePart();
+      browseGroup='looks';appliedLook=outfit.name;set(result.figure);pick(lead,false,true);worePart();
       if(lead===bodysuit.id)openAdjust();
       report(message || '已换上「'+outfit.name+'」');
     }catch(error){report(error.message);}
@@ -429,7 +431,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     for(const [group,name] of groupEntries){
       const choice=button(name,()=>{
         const switched=group!==active;
-        layerNext=false;wardrobeView=preferredView;browseGroup=group;
+        wardrobeView=preferredView;browseGroup=group;
         if(switched)shelf.scrollTop=0;
         const body=get().body;
         if(group==='looks'){
@@ -456,7 +458,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     randomLook.className='random-look';randomLook.setAttribute('aria-label','随机灵感搭配');
     const clearAll=button('全部取下',()=>{
       if(!wearsAnything())return;
-      browseGroup='looks';layerNext=false;appliedLook='';set(withWornClothes(get(),{}));
+      browseGroup='looks';appliedLook='';set(withWornClothes(get(),{}));
       select('',false,true);report('已全部取下衣服与配饰');
     });
     clearAll.className='clear-all-clothes';clearAll.disabled=!wearsAnything();
@@ -508,7 +510,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       const state=get();
       // The visible category can span several slots and share them with
       // outerwear. Remove only its instances, including copies and sleeves.
-      browseGroup=groupKey;layerNext=false;appliedLook='';
+      browseGroup=groupKey;appliedLook='';
       set(removeWorn({...state,combinations:outfitCombinations(data,state)},new Set(worn)));
       // Preserve the selected layer for undo; it is absent while the shelf is empty.
       select(selected,false,true);
@@ -522,11 +524,11 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     if(wardrobeView==='sets')for(const outfit of categorySets){
       outfitShelf.append(presetCard(outfit,outfit.figure,currentSet?.source===outfit.source,body,()=>{
         const pieces=Object.values(outfit.figure.clothes).flatMap(wornStyles);
-        if(!layerNext && currentSet?.source===outfit.source && currentSet.members.length===pieces.length){
+        if(!layering && currentSet?.source===outfit.source && currentSet.members.length===pieces.length){
           pick(currentSet.members.find(id=>groupFor(id)===groupKey) || currentSet.members[0]);return;
         }
         try{
-          const result=wearCombination(data,get(),outfit,currentSet,activeId,layerNext);
+          const result=wearCombination(data,get(),outfit,currentSet,activeId,layering);
           onWear(result.figure,result.id);
         }catch(error){report(error.message);}
       }));
@@ -561,8 +563,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       const group=garment?garmentShelf(garment):groupKey;
       const target=all.includes(activeId) && groupFor(activeId)===group?activeId:all.findLast(id=>groupFor(id)===group);
       const matching=garment && all.filter(id=>garmentTemplate(data,id)===garment);
-      const append=layerNext && Boolean(garment);
-      layerNext=false;
+      // A leg material occupies the body silhouette and always replaces its predecessor.
+      const append=layering && Boolean(garment) && slot!=='legwear';
       if(matching?.length){
         const id=matching.includes(activeId)?activeId:matching.at(-1);
         if(append){
@@ -604,11 +606,10 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     none.dataset.garment='none';
     if(!worn.length)none.setAttribute('aria-pressed','true');
     const layer=button('叠穿',()=>{
-      layerNext=!layerNext;
-      layer.setAttribute('aria-pressed',String(layerNext));
-      if(layerNext)report('选一件款式叠穿');
-    },layerNext && worn.length>0);
-    layer.disabled=!worn.length;
+      layering=!layering;
+      layer.setAttribute('aria-pressed',String(layering));
+      report(layering?'已开启连续叠穿，再点一次关闭':'已关闭叠穿');
+    },layering);
     layer.dataset.garmentAction='layer';
     const shelfItems=items.filter(c=>wardrobeView==='items' && garmentShelf(c)===groupKey);
     if(groupKey==='coat')shelfItems.sort((a,b)=>(a.slot==='sleeve')-(b.slot==='sleeve'));
@@ -628,7 +629,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     for(const [view,label] of [['items','单品'],['sets','组合']]){
       const tab=button(label,()=>{
         if(view===wardrobeView)return;
-        wardrobeView=preferredView=view;layerNext=false;show();shelf.scrollTop=0;
+        wardrobeView=preferredView=view;show();shelf.scrollTop=0;
         if(view==='items')revealWorn();
       },view===wardrobeView);
       tab.dataset.wardrobeView=view;tabs.append(tab);
@@ -644,7 +645,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         set(removeWorn({...state,combinations:outfitCombinations(data,state)},new Set(currentSet.members)));
         pick('',false);
       });
-      takeOff.disabled=!currentSet;layer.disabled=!currentSet && !worn.length;
+      takeOff.disabled=!currentSet;
       heading.append(layer,takeOff,clearGroup);
       library.append(heading,outfitShelf);
     }else{
@@ -1091,18 +1092,28 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       if(!path)return;
       const bounds=path.getBBox();
       if(!bounds.width || !bounds.height)return;
-      const l=bounds.x,t=bounds.y,r=l+bounds.width,b=t+bounds.height;
       const matrix=figureLayout(get()).multiply(figurePose(p,e));
-      const scale=Math.max(.1,Math.hypot(stage.getScreenCTM().a,stage.getScreenCTM().b)*Math.hypot(matrix.a,matrix.b));
-      g.append(svg('rect',{x:l,y:t,width:r-l,height:b-t,fill:'none',stroke:'#d64578','stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke','pointer-events':'none'}));
       const toScreen=DOMMatrix.fromMatrix(stage.getScreenCTM()).multiply(matrix);
-      const rotation=visibleRotation(new DOMPoint((l+r)/2,t-24/scale).matrixTransform(toScreen));
+      // A small bow can fit entirely under a resize grip. Pad only the
+      // controls in screen space, keeping the real part and its pivot intact.
+      const sx=Math.max(.0001,Math.hypot(toScreen.a,toScreen.b)),sy=Math.max(.0001,Math.hypot(toScreen.c,toScreen.d));
+      const minimum=matchMedia('(pointer:coarse)').matches?56:40;
+      const cx=bounds.x+bounds.width/2,cy=bounds.y+bounds.height/2;
+      const w=Math.max(bounds.width,minimum/sx),h=Math.max(bounds.height,minimum/sy);
+      g.append(svg('rect',{x:cx-w/2,y:cy-h/2,width:w,height:h,fill:'none',stroke:'#d64578','stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke','pointer-events':'none'}));
+      // A bow may also have a gap at its centre. Custom garments already
+      // have a rectangular, transparent hit path.
+      if(!p.customArt && (w>bounds.width || h>bounds.height || !path.isPointInFill(new DOMPoint(cx,cy)))){
+        const radius=(minimum-24)/2;
+        g.append(svg('rect',{'data-figure-move':'',x:cx-radius/sx,y:cy-radius/sy,width:2*radius/sx,height:2*radius/sy,fill:'transparent',cursor:'move'}));
+      }
+      const rotation=visibleRotation(new DOMPoint(cx,cy-h/2-24/sy).matrixTransform(toScreen));
       const grip=rotation.matrixTransform(toScreen.inverse());
       placeFlip(rotation,Boolean(e.flipX),()=>{change({flipX:!e.flipX});show();render();},Boolean(p.garment || p.trim));
-      for(const [action,x,y,label] of [['width',r,(t+b)/2,'↔'],['height',(l+r)/2,b,'↕'],['rotate',grip.x,grip.y,'↻']]){
-        const handle=svg('g',{'data-figure-action':action});
-        handle.append(svg('circle',{cx:x,cy:y,r:11/scale,fill:'#fff8fb',stroke:'#d64578','stroke-width':1/scale}));
-        const text=svg('text',{x,y:y+4/scale,'text-anchor':'middle','font-size':14/scale,fill:'#d64578','pointer-events':'none'});text.textContent=label;handle.append(text);g.append(handle);
+      for(const [action,x,y,label] of [['width',cx+w/2,cy,'↔'],['height',cx,cy+h/2,'↕'],['rotate',grip.x,grip.y,'↻']]){
+        const handle=svg('g',{'data-figure-action':action,transform:`translate(${x} ${y}) scale(${1/sx} ${1/sy})`});
+        handle.append(svg('circle',{r:11,fill:'#fff8fb',stroke:'#d64578'}));
+        const text=svg('text',{y:4,'text-anchor':'middle','font-size':14,fill:'#d64578','pointer-events':'none'});text.textContent=label;handle.append(text);g.append(handle);
       }
     }
     stage.append(g);
@@ -1126,9 +1137,15 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const insert=e.target.closest('[data-insert]');
     if(insert){insertPoint(+insert.dataset.insert);e.preventDefault();return;}
     const anchor=e.target.closest('[data-trim-anchor]'),trimLine=e.target.closest('[data-trim-line]');
-    const node=e.target.closest('[data-node]'),edge=e.target.closest('[data-edge]'),handle=e.target.closest('[data-figure-action]'),hit=e.target.closest('[data-figure-part]');if(!node && !edge && !hit && !handle && !anchor && !trimLine)return;
+    const node=e.target.closest('[data-node]'),edge=e.target.closest('[data-edge]'),handle=e.target.closest('[data-figure-action]'),hit=e.target.closest('[data-figure-part]');
+    if(!node && !edge && !hit && !handle && !anchor && !trimLine && !e.target.closest('[data-figure-move]'))return;
     const hitId=mode()==='clothes' && hit?.dataset.legwear || hit?.dataset.figurePart;
-    if(hitId && (hitId!==selected || currentGroup()==='looks'))select(hitId);
+    // Drag the chosen layer through an overlapping one. A tap without a
+    // drag can still select the foreground item.
+    const underPointer=hitId && hitId!==selected && currentGroup()!=='looks' &&
+      stage.querySelector('[data-figure-tools]') && document.elementsFromPoint(e.clientX,e.clientY)
+        .some(el=>stage.contains(el) && el.closest('[data-figure-part]')?.dataset.figurePart===selected);
+    if(hitId && !underPointer && (hitId!==selected || currentGroup()==='looks'))select(hitId);
     if(part()?.glassLeg)return;
     if(edge){edgeOwner=part().id;pointIndex=+edge.dataset.edge;show();}
     else{clearEdge();if(node){pointIndex=+node.dataset.node;show();}}
@@ -1139,6 +1156,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const bounds=part().bounds;
     const pivot=new DOMPoint((bounds[0]+bounds[2])/2,part().key==='head'?bounds[3]:bounds[1]).matrixTransform(figurePose(part(),edit()));
     drag={id:e.pointerId,action,pivot,bounds,start:new DOMPoint(e.clientX,e.clientY).matrixTransform(inv),inv,edit:{...edit()},points:figurePoints(part(),edit()).map(p=>[...p]),bends:figureBends(part(),edit()),node:node?pointIndex:null,edge:edge?pointIndex:null,recorded:false};
+    if(underPointer)drag.tapTarget=hitId;
     if(edge)drag.surfaceNormal=figureSurfaceDrag(part(),edit(),pointIndex,drag.start);
     if(!local && !action){
       const selectedPart=part(),linked=get().symmetry!==false && peer();
@@ -1200,7 +1218,11 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,e=>{
     if(drag?.id!==e.pointerId)return;
-    const moved=drag.recorded;guides.clear();drag=null;show();if(edgeOwner || moved)paint();
+    const {recorded:moved,tapTarget}=drag;
+    guides.clear();drag=null;
+    if(moved && e.pointerType==='touch')onTouchDrag();
+    if(name==='pointerup' && !moved && tapTarget){select(tapTarget);return;}
+    show();if(edgeOwner || moved)paint();
   });
   const cancel=()=>{guides.clear();cancelAnimationFrame(frame);frame=0;drag=null;};
   function deleteLayer(){
@@ -1222,10 +1244,10 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const state=get(),slot=meta.group==='outer'?'coat':meta.group,group=meta.group==='sleeve'?'coat':meta.group;
     const existing=wornStyles(state.clothes[slot]),active=part()?.garment;
     const replace=existing.includes(active) && groupFor(active)===group?active:existing.findLast(key=>groupFor(key)===group);
-    const worn=existing.filter(key=>layerNext || key!==replace).concat(id);
+    const worn=existing.filter(key=>layering || key!==replace).concat(id);
     const clothes={...state.clothes,[slot]:worn.length===1?id:worn};
     const next=withWornClothes({...state,edits:{...state.edits,[id+':whole']:{garmentArt:meta,texture}}},clothes);
-    set(next);browseGroup=group;wardrobeSlot=slot;wardrobeView='items';layerNext=false;
+    set(next);browseGroup=group;wardrobeSlot=slot;wardrobeView='items';
     editing=editingModes.clothes=false;
     select(id+':whole');worePart();
   }
@@ -1247,7 +1269,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     return entries.length>1?entries:[];
   }
   function openWardrobe(legs=false){
-    wardrobeView=preferredView;layerNext=false;
+    wardrobeView=preferredView;
     if(legs && get().body!=='original'){
       browseGroup=wardrobeSlot='legwear';
     }else if(!wearsAnything() || browseGroup==='legwear'){

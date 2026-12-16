@@ -84,7 +84,16 @@ function bottomBar(travel: HTMLElement,field=travel.getBoundingClientRect()) {
 }
 
 const DOCK_DRAG_SLOP = 5;
+const fromRight = (x:number) => x > .5;
+const belowActor = (y:number) => y < .26;
 type PetDrag = {id: string; x: number; y: number; edgeDock: boolean; released?: boolean};
+type DragPreview = {actor: HTMLElement; point: PetDrag};
+
+// Move only the lifted actor between React commits. The separate CSS
+// translate used when pulling a pet out of a dock still composes with this.
+function moveLiftedPet({actor,point}:DragPreview, anchor:PetDrag, spanX:number, spanY:number) {
+    actor.style.transform = `translate3d(${(point.x-anchor.x)*spanX}px, ${(point.y-anchor.y)*spanY}px, 0)`;
+}
 
 export default function Stage({state}: {state: PetState}) {
     const os = useOS();
@@ -134,6 +143,7 @@ export default function Stage({state}: {state: PetState}) {
         scale: number;
         bottomLimit: number;
         reveal?: Animation;
+        preview?: DragPreview;
         originX: number;
         originY: number;
         width: number;
@@ -143,6 +153,15 @@ export default function Stage({state}: {state: PetState}) {
         dir: number;
         reversals: number;
     } | null>(null);
+    // Rebase on an edge hint / speech bubble change. A newer pointer move
+    // may have arrived between scheduling the render and committing it.
+    useLayoutEffect(()=>{
+        const t=touch.current;
+        if(!t?.preview || !drag || drag.released || t.id!==drag.id)return;
+        const {actor}=t.preview;
+        moveLiftedPet(t.preview,drag,t.spanX,t.spanY);
+        return ()=>{actor.style.removeProperty('transform');};
+    },[drag]);
     // The store commits and re-reads the saved position asynchronously. Keep
     // the drop visible until then instead of flashing the old dock for a frame.
     useLayoutEffect(() => {
@@ -840,7 +859,7 @@ export default function Stage({state}: {state: PetState}) {
                             )}
                             {speaks && !menu && (
                                 <button
-                                    className={'pet-balloon ' + (x > 0.5 ? 'from-right' : '') + (y < 0.26 ? ' below' : '')}
+                                    className={'pet-balloon ' + (fromRight(x) ? 'from-right' : '') + (belowActor(y) ? ' below' : '')}
                                     disabled={!reply}
                                     onClick={() => {
                                         if (line) petChat(os, line);
@@ -938,7 +957,15 @@ export default function Stage({state}: {state: PetState}) {
                                             t.dir = dir;
                                             t.lastX = e.clientX;
                                         }
-                                        setDrag(dragPosition(t, e, starting));
+                                        const next=dragPosition(t,e,starting);
+                                        const prev=t.preview?.point;
+                                        const actor=e.currentTarget.parentElement!;
+                                        t.preview={actor,point:next};
+                                        if(drag?.id===t.id && !drag.released)moveLiftedPet(t.preview,drag,t.spanX,t.spanY);
+                                        if(!prev || prev.edgeDock!==next.edgeDock ||
+                                            fromRight(prev.x)!==fromRight(next.x) || belowActor(prev.y)!==belowActor(next.y)){
+                                            setDrag(next);
+                                        }
                                     }
                                 }}
                                 onPointerUp={e => {
