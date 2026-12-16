@@ -1,0 +1,1639 @@
+diff --git a/apps/Chat.tsx b/apps/Chat.tsx
+index 2a1f8e99..3498124f 100644
+--- a/apps/Chat.tsx
++++ b/apps/Chat.tsx
+@@ -16,7 +16,8 @@ import {resolvePsycheAppearance} from '../utils/psycheAppearance';
+ import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
+ import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
+ import { resolveDialogueApi } from '../utils/characterApi';
+-import { computeTimeSegmentStarts, startsNewMessageGroup, startsNewTimeSegment } from '../utils/chatMessageGrouping';
++import { startsNewTimeSegment } from '../utils/chatMessageGrouping';
++import ChatMessageRows from '../components/chat/ChatMessageRows';
+ import StickerLibrary from '../components/chat/StickerLibrary';
+ import EmojiExportDialog from '../components/chat/EmojiExportDialog';
+ import BlobRefStyle from '../components/chat/BlobRefStyle';
+@@ -126,7 +127,6 @@ import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } fr
+ import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics';
+ import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
+ import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending } from '../utils/amsgInstantChat';
+-import { formatAmsgToolTrace } from '../utils/amsgToolTrace';
+ import { resolveSARModuleSpeechSource } from '../utils/vrWorld/sarModuleRuntime';
+ import {
+     VOICE_FAVORITES_CHANGED_EVENT,
+@@ -259,10 +259,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
+     const historyWindowScrollEnabledRef = useRef(false);
+     const activeCharIdRef = useRef(activeCharacterId);
+     // 流式预览接棒过的正式消息在当前会话内始终跳过入场动画，避免后续 DB 刷新时动画类又被加回来。
+-    const streamPreviewHandoverIdsRef = useRef<Set<number>>(new Set());
++    const streamPreviewHandoverIdsRef = useRef<ReadonlySet<number>>(new Set());
+     const registerStreamPreviewHandover = useCallback((charId: string, messageIds: number[]) => {
+-        if (activeCharIdRef.current !== charId) return;
+-        messageIds.forEach(id => streamPreviewHandoverIdsRef.current.add(id));
++        if (activeCharIdRef.current !== charId || !messageIds.length) return;
++        const next = new Set(streamPreviewHandoverIdsRef.current);
++        messageIds.forEach(id => next.add(id));
++        streamPreviewHandoverIdsRef.current = next;
+     }, []);
+     const charRef = useRef<typeof char>(null as any);
+     // 白框提示音：记录当前角色"见过的最大消息 ID" + "上一条气泡到达时刻"，一轮回复只在首条气泡响一次。
+@@ -3765,16 +3767,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
+ 
+     // 预览整组交接前，不把同一批逐条落库的正式气泡再画一遍。
+     // 仅处理本轮已匹配的 ID；旧回复、未预览的卡片和二次回复仍正常显示。
++    const hasStreamingPreview = streamingBubbles.length > 0 || !!streamingThinking;
+     const renderedMessages = useMemo(() => {
+-        if (selectionMode || (!streamingBubbles.length && !streamingThinking)) return displayMessages;
++        if (selectionMode || !hasStreamingPreview || !streamingHandoverIds.length) return displayMessages;
+         const pending = new Set(streamingHandoverIds);
+         return displayMessages.filter(message => !pending.has(message.id));
+-    }, [displayMessages, streamingBubbles, streamingThinking, streamingHandoverIds, selectionMode]);
++    }, [displayMessages, hasStreamingPreview, streamingHandoverIds, selectionMode]);
+ 
+     const segmentByDay = osTheme.chatTimestampPosition === 'below_avatar';
+-    const timeSegmentStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, segmentByDay), [renderedMessages, segmentByDay]);
+-    // 每天第一条对话上方的日期分隔，照群聊默认显示（时间在顶部时由时间条自带日期，不另画）。
+-    const dayStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, true), [renderedMessages]);
+     const lastNonSystemRenderedMessage = useMemo(() => {
+         for (let i = renderedMessages.length - 1; i >= 0; i--) {
+             if (renderedMessages[i].role !== 'system') return renderedMessages[i];
+@@ -3782,12 +3782,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
+         return null;
+     }, [renderedMessages]);
+ 
+-    const sendProgressInList = sendProgress?.messageId != null
+-        && renderedMessages.some(message => message.id === sendProgress.messageId && message.role === 'user');
++    const sendProgressInList = useMemo(() => sendProgress?.messageId != null
++        && renderedMessages.some(message => message.id === sendProgress.messageId && message.role === 'user'),
++    [renderedMessages, sendProgress?.messageId]);
+ 
++    const renderedMessageIds = useMemo(() => renderedMessages.map(message => message.id), [renderedMessages]);
+     useLayoutEffect(() => {
+-        publishReplyDisplay(activeCharacterId, renderedMessages.map(message => message.id), streamingBubbles);
+-    }, [activeCharacterId, renderedMessages, streamingBubbles]);
++        publishReplyDisplay(activeCharacterId, renderedMessageIds, streamingBubbles);
++    }, [activeCharacterId, renderedMessageIds, streamingBubbles]);
+ 
+     const collapsedCount = Math.max(0, totalMsgCount - displayMessages.length);
+     const hasOlderHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.start > 0;
+@@ -3801,7 +3803,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
+     // 切角色 / 首次进入：清基线，下一轮 detect 只记录不播
+     useEffect(() => {
+         animSeenMaxIdRef.current = null;
+-        streamPreviewHandoverIdsRef.current.clear();
++        streamPreviewHandoverIdsRef.current = new Set();
+         setAnimatingIds(new Set());
+     }, [activeCharacterId]);
+     // 检测新增：id 超过基线的才淡入；首帧只记基线不播
+@@ -3903,7 +3905,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
+     React.useEffect(() => {
+         if (!locatingChat && char?.id) clearLocationPin(char.id);
+     }, [locatingChat, char?.id]);
+-    const locationMessage = locatingChat ? [...messages].reverse().find(message => message.role === 'user') : undefined;
++    const locationMessageId = useMemo(() => {
++        if (!locatingChat) return;
++        for (let i = messages.length - 1; i >= 0; i--) {
++            if (messages[i].role === 'user') return messages[i].id;
++        }
++    }, [locatingChat, messages]);
+     if (!char) {
+         return (
+             <div className="flex flex-col items-center justify-center h-full bg-[#f1f5f9] text-center px-8 gap-3">
+@@ -4159,89 +4166,54 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
+                     </div>
+                 )}
+ 
+-                {renderedMessages.map((m, i) => {
+-                    const prevMessage = i > 0 ? renderedMessages[i - 1] : null;
+-                    const nextMessage = i < renderedMessages.length - 1 ? renderedMessages[i + 1] : null;
+-                    const breaksWithPrevious = startsNewMessageGroup(prevMessage, m);
+-                    const breaksWithNext = !nextMessage || startsNewMessageGroup(m, nextMessage);
+-                    const suppressEntranceAnimation = streamPreviewHandoverIdsRef.current.has(m.id);
+-                    // 这一轮在云端跑过哪些工具（即时对话才有，worker 挂在最后一条推送上）。
+-                    // 一条推送拆出的每条气泡都继承了同一份（metadata 是整份往下铺的，见
+-                    // activeMsgRuntime 的 mcdInheritMeta），所以只在这条推送的最后一条底下画，
+-                    // 不然一句回复底下能排出三行一模一样的字。
+-                    // 多选状态下不画：跟旁边那两块浮层一样，让位给选择框。
+-                    // 「聊天装扮 → 布局」关掉工具记录时也不画（只是不显示，数据照样留在消息里）。
+-                    const toolTraceText = selectionMode || osTheme.chatHideToolTrace
+-                        ? '' : formatAmsgToolTrace((m.metadata as any)?.amsgToolTrace);
+-                    const pushMessageId = (m.metadata as any)?.activeMsg2?.messageId;
+-                    const showToolTrace = !!toolTraceText
+-                        && !(pushMessageId && (nextMessage?.metadata as any)?.activeMsg2?.messageId === pushMessageId);
+-                    return (
+-                        <div
+-                            key={m.id || i}
+-                            id={`chat-msg-${m.id}`}
+-                            className={[
+-                                flashMsgId === m.id ? 'ring-2 ring-yellow-300 bg-yellow-50/40 rounded-2xl mx-2' : '',
+-                                animatingIds.has(m.id) && !suppressEntranceAnimation ? 'animate-fade-in' : '',
+-                                'transition-all duration-300',
+-                            ].filter(Boolean).join(' ')}
+-                            onAnimationEnd={(e) => {
+-                                if (e.target !== e.currentTarget) return;
+-                                if (animatingIds.has(m.id)) setAnimatingIds(prev => { const next = new Set(prev); next.delete(m.id); return next; });
+-                            }}
+-                        >
+-                        <MessageItem
+-                            msg={m}
+-                            locationPinCharId={locationMessage?.id === m.id ? char.id : undefined}
+-                            isFirstInGroup={breaksWithPrevious}
+-                            isLastInGroup={breaksWithNext}
+-                            activeTheme={activeTheme}
+-                            charAvatar={char.avatar}
+-                            onOpenCharacterProfile={openCharacterProfile}
+-                            charName={char.name}
+-                            userAvatar={userProfile.perCharAvatars?.[char.id] || userProfile.avatar}
+-                            isLatestMessage={!nextMessage}
+-                            onMediaLoad={handleMessageMediaLoad}
+-                            moduleAlign={mergedFineTune.chatModuleAlign || 'center'}
+-                            onLongPress={handleMessageLongPress}
+-                            onReply={handleQuickReply}
+-                            selectionMode={selectionMode}
+-                            isSelected={selectedMsgIds.has(m.id)}
+-                            onToggleSelect={toggleMessageSelection}
+-                            isThinkingSelected={selectedThinkingMsgIds.has(m.id)}
+-                            onToggleThinkingSelect={toggleThinkingSelection}
+-                            translationEnabled={translationEnabled && m.type === 'text' && m.role === 'assistant'}
+-                            translationExpanded={translationExpanded}
+-                            translationStyle={translationStyle}
+-                            isShowingTarget={showingTargetIds.has(m.id)}
+-                            onTranslateToggle={handleTranslateToggle}
+-                            voiceData={voiceDataMap[m.id]}
+-                            voiceLoading={voiceLoading.has(m.id)}
+-                            isVoicePlaying={playingMsgId === m.id}
+-                            onPlayVoice={onPlayVoiceStable}
+-                            avatarShape={osTheme.chatAvatarShape}
+-                            avatarSize={osTheme.chatAvatarSize}
+-                            avatarMode={osTheme.chatAvatarMode}
+-                            bubbleVariant={osTheme.chatBubbleStyle}
+-                            messageSpacing={osTheme.chatMessageSpacing}
+-                            showTimestamp={osTheme.chatShowTimestamp}
+-                            timestampPosition={osTheme.chatTimestampPosition}
+-                            avatarPlacement={mergedFineTune.chatAvatarPlacement}
+-                            startsTimeSegment={timeSegmentStarts[i]}
+-                            startsDay={dayStarts[i]}
+-                            suppressEntranceAnimation={suppressEntranceAnimation}
+-                            onMcdSendCart={handleMcdSendCart}
+-                            onMcdCandidate={handleMcdCandidate}
+-                            onResolveTransfer={handleResolveTransfer}
+-                            onResolveLifeRecord={handleResolveLifeRecord}
+-                            onOpenCollaborationFile={handleOpenCollaborationFile}
+-                            thinkingChainOptions={thinkingChainOptions}
+-                            sendPhase={m.role === 'user' && sendProgress?.messageId === m.id ? sendProgress.phase : undefined}
+-                            toolTrace={showToolTrace ? toolTraceText : undefined}
+-                        />
+-                        </div>
+-                    );
+-                })}
++                <ChatMessageRows
++                    messages={renderedMessages}
++                    charId={char.id}
++                    locationMessageId={locationMessageId}
++                    hideToolTrace={!!osTheme.chatHideToolTrace}
++                    flashMsgId={flashMsgId}
++                    animatingIds={animatingIds}
++                    setAnimatingIds={setAnimatingIds}
++                    handoverIds={streamPreviewHandoverIdsRef.current}
++                    selectedMsgIds={selectedMsgIds}
++                    selectedThinkingMsgIds={selectedThinkingMsgIds}
++                    showingTargetIds={showingTargetIds}
++                    voiceDataMap={voiceDataMap}
++                    voiceLoadingIds={voiceLoading}
++                    playingMsgId={playingMsgId}
++                    sendProgress={sendProgress}
++                    translationEnabled={translationEnabled}
++                    activeTheme={activeTheme}
++                    charAvatar={char.avatar}
++                    onOpenCharacterProfile={openCharacterProfile}
++                    charName={char.name}
++                    userAvatar={userProfile.perCharAvatars?.[char.id] || userProfile.avatar}
++                    onMediaLoad={handleMessageMediaLoad}
++                    moduleAlign={mergedFineTune.chatModuleAlign || 'center'}
++                    onLongPress={handleMessageLongPress}
++                    onReply={handleQuickReply}
++                    selectionMode={selectionMode}
++                    onToggleSelect={toggleMessageSelection}
++                    onToggleThinkingSelect={toggleThinkingSelection}
++                    translationExpanded={translationExpanded}
++                    translationStyle={translationStyle}
++                    onTranslateToggle={handleTranslateToggle}
++                    onPlayVoice={onPlayVoiceStable}
++                    avatarShape={osTheme.chatAvatarShape}
++                    avatarSize={osTheme.chatAvatarSize}
++                    avatarMode={osTheme.chatAvatarMode}
++                    bubbleVariant={osTheme.chatBubbleStyle}
++                    messageSpacing={osTheme.chatMessageSpacing}
++                    showTimestamp={osTheme.chatShowTimestamp}
++                    timestampPosition={osTheme.chatTimestampPosition}
++                    avatarPlacement={mergedFineTune.chatAvatarPlacement}
++                    onMcdSendCart={handleMcdSendCart}
++                    onMcdCandidate={handleMcdCandidate}
++                    onResolveTransfer={handleResolveTransfer}
++                    onResolveLifeRecord={handleResolveLifeRecord}
++                    onOpenCollaborationFile={handleOpenCollaborationFile}
++                    thinkingChainOptions={thinkingChainOptions}
++                />
+                 {windowedFocusMsgId !== null && (
+                     <div className="flex justify-center mt-2 mb-4 px-4">
+                         {hasNewerHistoryWindow ? (
+diff --git a/apps/Launcher.tsx b/apps/Launcher.tsx
+index 026cad3f..72743ccb 100644
+--- a/apps/Launcher.tsx
++++ b/apps/Launcher.tsx
+@@ -1197,12 +1197,17 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
+           aria-hidden="true"
+       >
+           {Array.from({ length: totalPages }).map((_, i) => (
+-              // 每个页码占固定 16px 槽位，只动画内部圆点。旧版直接动画 flex child 的宽度，
+-              // 快速划过多页时 WebKit 会一边改宽一边重算整行居中，几个过渡态就会挤成方块串。
++              // 槽位和胶囊都固定宽度。两侧各裁掉 5/16 得到直径 6/16 的圆点，动画不再逐帧重排。
++              // 静态美化预览按选定的页码直接覆盖宽度，不参与裁剪。
+               <div key={i} className="flex h-1.5 w-4 shrink-0 items-center justify-center">
+                   <div
+-                    className={`h-1.5 rounded-full transform-gpu transition-[width,opacity] duration-300 ${activePageIndex === i ? 'w-4 opacity-100' : 'w-1.5 opacity-40'}`}
+-                    style={{ backgroundColor: contentColor }}
++                    className="h-1.5 w-4 rounded-full transition-[clip-path,opacity] duration-300"
++                    style={{
++                        backgroundColor: contentColor,
++                        opacity: activePageIndex === i ? 1 : 0.4,
++                        clipPath: staticPreview ? undefined : activePageIndex === i
++                            ? 'inset(0 0% round 999px)' : 'inset(0 31.25% round 999px)',
++                    }}
+                   />
+               </div>
+           ))}
+diff --git a/components/PhoneShell.tsx b/components/PhoneShell.tsx
+index 6d24154b..95d4d3c9 100644
+--- a/components/PhoneShell.tsx
++++ b/components/PhoneShell.tsx
+@@ -32,7 +32,7 @@ import { isUserSpaceArrival, finishUserSpaceTransition, cancelUserSpaceTransitio
+ // 默认导出直接 lazy；命名导出（SpecialMomentsApp）用 .then 适配成 { default }。
+ // Launcher 保持静态导入：桌面常驻、需要秒开，不走懒加载。
+ //
+-// App 在用户打开/按下图标时立即加载；性能与网络条件合适时，桌面稳定后也会低优先级串行预热。
++// App 在图标点按或打开时加载。性能与网络条件合适时，桌面稳定后也会低优先级串行预热。
+ // 绝不能在冷启动阶段并发扫完整个列表：低端设备会同时下载、解压和解析几十个 chunk，
+ // 反而拖死用户此刻真正要打开的那个 App。
+ const lazyApp = createPreloadableLazy;
+@@ -98,7 +98,7 @@ const IDLE_PRELOAD_START_MS = 600;
+ const IDLE_PRELOAD_GAP_MS = 250;
+ let idlePreloadCursor = 0;
+ 
+-// AppID → 懒加载组件，供「按下即预取」复用同一个模块 Promise。
++// AppID → 懒加载组件，供图标预取和真正打开时复用同一个模块 Promise。
+ // AppID 由下方 import 引入，ES 模块提升后全模块可用。
+ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
+   [AppID.Companion]: CompanionApp,
+@@ -119,7 +119,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
+   [AppID.VRWorld]: VRWorldApp, [AppID.CharCreatorDev]: CharCreatorDevApp, [AppID.SpecialMoments]: SpecialMomentsApp,
+   [AppID.WorldHome]: WorldHomeApp, [AppID.CustomApp]: CustomAppRunner, [AppID.AppManager]: AppManagerApp,
+ };
+-// AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
++// 安卓等点击确认后加载，避免翻页时加载途经的 App。
+ setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
+ 
+ import { UpdateNotificationController, shouldShowUpdateNotification, markUpdateNotificationsSeen } from './UpdateNotificationEvent';
+@@ -142,7 +142,8 @@ import { LocalNotifications } from '@capacitor/local-notifications';
+ import { Capacitor } from '@capacitor/core';
+ import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+ import { isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
+-import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
++import { useReducedBlur } from '../utils/blurPolicy';
++import { AppEnterStage, ShellTransition } from './os/ShellTransition';
+ import AppErrorBoundary from './os/AppErrorBoundary';
+ import AppLockScreen from './os/AppLockScreen';
+ import { findAppLock, useAppLocks } from '../utils/appLock';
+@@ -471,38 +472,6 @@ const AppLoadingFallback: React.FC<{ onReturn?: () => void; animationEnabled?: b
+   );
+ };
+ 
+-const AppEnterStage: React.FC<{
+-  appId: AppID;
+-  onSettled: (appId: AppID) => void;
+-  children: React.ReactNode;
+-}> = ({ appId, onSettled, children }) => {
+-  const [entered, setEntered] = useState(false);
+-  const settle = React.useCallback(() => {
+-    setEntered(true);
+-    onSettled(appId);
+-  }, [appId, onSettled]);
+-  useEffect(() => {
+-    if (entered) return;
+-    const timer = window.setTimeout(settle, 260);
+-    return () => window.clearTimeout(timer);
+-  }, [entered, settle]);
+-
+-  return (
+-    <div
+-      data-app-entered={entered ? appId : undefined}
+-      className="w-full h-full"
+-      style={{ animation: 'appEnterFade 200ms ease-out both' }}
+-      onAnimationEnd={(e) => {
+-        if (e.target === e.currentTarget && e.animationName === 'appEnterFade') settle();
+-      }}
+-    >
+-      <style>{`@keyframes appEnterFade{from{opacity:0}to{opacity:1}}`}</style>
+-      {children}
+-    </div>
+-  );
+-};
+-
+-// 通话中／见面中横条的高度（h-7），也是每条横条在 --chrome-top 里占的预留
+ const TOP_BANNER_REM = 1.75;
+ 
+ const PhoneShell: React.FC = () => {
+@@ -510,17 +479,10 @@ const PhoneShell: React.FC = () => {
+   const useIOSStandaloneLayout = isIOSStandaloneWebApp();
+   const reducedBlur = useReducedBlur();
+   const deploymentNotice = useDeploymentNotice();
+-  const [settledApp, setSettledApp] = useState<AppID>(activeApp);
+   const appLocks = useAppLocks();
+   // 通话 App 卸载时不会挂起正在打的电话。进来时没锁的那一次就不再中途换成遮罩页，否则通话直接丢；下次进来再拦。
+   const callOpenedUnlockedRef = useRef(false);
+ 
+-  useEffect(() => {
+-    if (activeApp === AppID.Launcher) {
+-      setSettledApp(AppID.Launcher);
+-    }
+-  }, [activeApp]);
+-
+   // 三档顶部状态栏：安全显示 / 紧凑显示 / 隐藏。旧存档仍由 hideStatusBar 兼容解析。
+   // compact 把时间放进 safe-area，本体顶栏只让出 max(safe-area, 1.5rem)，避免顶部再多一整行。
+   const statusBarMode = resolveStatusBarMode(theme.statusBarMode, theme.hideStatusBar);
+@@ -1127,43 +1089,15 @@ const PhoneShell: React.FC = () => {
+       (activeApp === AppID.Chat && activeCharacter?.chromeCustomCss) ||
+       (activeApp === AppID.GroupChat && groups.some(g => Boolean(g.chromeCustomCss))),
+   );
+-  const shellBackdropHidden =
+-    activeApp !== AppID.Launcher &&
+-    settledApp === activeApp &&
+-    canHideShellBackdropWhenSettled(activeApp, {
+-      hasCustomChatChromeCss,
+-      iosStandalone: useIOSStandaloneLayout,
+-    });
+ 
+   return (
+-    <div className="sully-phone-shell relative w-full h-full overflow-hidden bg-gradient-to-br from-pink-200 via-purple-200 to-indigo-200 text-slate-900 font-sans select-none overscroll-none">
+-       {/* Optimized Background Layer */}
+-       {/* 壁纸底层：进 App 时只柔和虚化/压暗作背景，不再做缩放「过场」——
+-          进 App 的过渡感统一交给 App 容器的淡入（见下方 animate-fade-in 包裹层）。
+-          虚化直接落在静态壁纸层上，上层叠纯色柔光遮罩；不透明全屏 App 淡入稳定后隐藏底层纹理。 */}
+-       <div
+-         className="sully-shell-wallpaper absolute inset-0 bg-cover bg-center transition-opacity duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)]"
+-         style={{
+-             backgroundImage: bgImageValue,
+-             filter: activeApp === AppID.Launcher || reducedBlur || shellBackdropHidden ? 'none' : 'blur(24px)',
+-             opacity: activeApp === AppID.Launcher ? 1 : reducedBlur ? 0.25 : 0.6,
+-             visibility: shellBackdropHidden ? 'hidden' : undefined,
+-             backfaceVisibility: 'hidden',
+-             contain: useIOSStandaloneLayout ? undefined : 'strict'
+-         }}
+-       />
+-       
+-       <div
+-         className={`sully-shell-wash absolute inset-0 transition-colors duration-500 ${
+-           activeApp === AppID.Launcher
+-             ? 'bg-transparent'
+-             : reducedBlur
+-               ? 'bg-slate-50/95'
+-               : 'bg-white/55'
+-         }`}
+-         style={shellBackdropHidden ? { visibility: 'hidden' } : undefined}
+-       />
+-       
++    <ShellTransition
++      activeApp={activeApp}
++      backgroundImage={bgImageValue}
++      reducedBlur={reducedBlur}
++      iosStandalone={useIOSStandaloneLayout}
++      hasCustomChatChromeCss={hasCustomChatChromeCss}
++    >
+        {/* 外壳安全区两种策略：
+           - 未迁移 App：外壳铺满 body（含 --app-height 多出的 +safe-bottom 溢出区），用 padding 让位安全区，
+             内容只画到可见 viewport 内，home 条上方留出 safe-bottom 视觉间隙。
+@@ -1192,7 +1126,7 @@ const PhoneShell: React.FC = () => {
+                     关键：只动 opacity、不做 scale/translate —— 否则会把整棵（常含大量头像图片的）
+                     App 子树栅格化进 transform 图层，角色列表类 App 首帧会卡顿一下（停顿一秒）。
+                     时长也压短，进重 App 时不至于多等。 */}
+-                <AppEnterStage key={appStageKey} appId={activeApp} onSettled={setSettledApp}>
++                <AppEnterStage key={appStageKey} appId={activeApp}>
+                   {renderApp()}
+                 </AppEnterStage>
+               </Suspense>
+@@ -1338,7 +1272,7 @@ const PhoneShell: React.FC = () => {
+        {showCanaryChangelog && (
+          <CanaryChangelog days={CANARY_CHANGELOG_ON_BOOT} onClose={() => setShowCanaryChangelog(false)} />
+        )}
+-    </div>
++    </ShellTransition>
+   );
+ };
+ 
+diff --git a/components/chat/ChatInputArea.tsx b/components/chat/ChatInputArea.tsx
+index 5a1660ac..f988084a 100644
+--- a/components/chat/ChatInputArea.tsx
++++ b/components/chat/ChatInputArea.tsx
+@@ -189,7 +189,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+         document.addEventListener('pointerdown', blurOnOutsidePointer, true);
+         return () => document.removeEventListener('pointerdown', blurOnOutsidePointer, true);
+     }, [canEndEditing, isInputFocused]);
+-    const [actionsPage, setActionsPage] = useState(previewActionsPage);
++    const [selectedActionsPage, setActionsPage] = useState(previewActionsPage);
+     // 气泡样式面板：搜索 + 两步确认删除（防止 hover 小 × 误删）
+     const [bubbleSearch, setBubbleSearch] = useState('');
+     // 会话面板的主要用途仍是切换聊天；气泡选择作为次级工具默认收起。
+@@ -209,11 +209,11 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+         setEmojiPaging({category: activeCategory, page: emojiPage});
+     }
+     const emojiPageStart = emojiPage * EMOJI_PAGE_SIZE;
+-    const visibleEmojis = emojis.slice(emojiPageStart, emojiPageStart + EMOJI_PAGE_SIZE);
+-    const visibleEmojiNames = new Set(visibleEmojis.map(emoji => emoji.name));
+-    const retainedEmojis = useEmojiThumbnailCache(
+-        emojiPanelVisited || showPanel === 'emojis' ? visibleEmojis : [], suggestionEmojis,
+-    );
++    const showThumbnails = emojiPanelVisited || showPanel === 'emojis';
++    const visibleEmojis = useMemo(() => showThumbnails
++        ? emojis.slice(emojiPageStart, emojiPageStart + EMOJI_PAGE_SIZE)
++        : [], [showThumbnails, emojis, emojiPageStart]);
++    const retainedEmojis = useEmojiThumbnailCache(visibleEmojis, suggestionEmojis);
+     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+     const startPos = useRef({ x: 0, y: 0 });
+     const isLongPressTriggered = useRef(false); // Track if long press action fired
+@@ -235,12 +235,17 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+ 
+     // --- Unified Touch/Long-Press Logic ---
+ 
+-    const clearTimer = () => {
++    const clearTimer = React.useCallback(() => {
+         if (longPressTimer.current) {
+             clearTimeout(longPressTimer.current);
+             longPressTimer.current = null;
+         }
+-    };
++    }, []);
++
++    // 收起面板后缩略图会卸下交互回调，不能再等 touchend 取消长按。
++    useEffect(() => {
++        if (showPanel === 'emojis' && !selectionMode) return clearTimer;
++    }, [showPanel, selectionMode, clearTimer]);
+ 
+     const handleTouchStart = (item: any, type: 'emoji' | 'category', e: React.TouchEvent | React.MouseEvent) => {
+         // 1. Always reset state first to ensure clean slate for any interaction
+@@ -386,17 +391,9 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+     };
+ 
+     React.useEffect(() => {
+-        if (showPanel !== 'emojis') {
+-            setEmojiSelectionMode(false);
+-            setSelectedEmojis([]);
+-        }
+-    }, [showPanel]);
+-
+-    React.useEffect(() => {
+-        if (!emojiSelectionMode) {
+-            setSelectedEmojis([]);
+-        }
+-    }, [emojiSelectionMode]);
++        if (showPanel !== 'emojis' && emojiSelectionMode) setEmojiSelectionMode(false);
++        if (selectedEmojis.length && (showPanel !== 'emojis' || !emojiSelectionMode)) setSelectedEmojis([]);
++    }, [showPanel, emojiSelectionMode, selectedEmojis.length]);
+ 
+     React.useEffect(() => {
+         if (emojiSelectionMode) {
+@@ -509,12 +506,12 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+           ? 'text-slate-400'
+           : 'text-slate-400';
+ 
+-    const selectedEmojiNames = emojiSelectionMode ? new Set(selectedEmojis.map(se => se.name)) : new Set();
+-
+-    const awayBadge = awayMessageOn && <span className="sully-chat-badge-dot absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 bg-violet-500 border-white" />;
++    // 打字、选择消息和群聊自带工具栏时，不构造私聊的整套按钮。
++    const showBuiltInActions = !selectionMode && showPanel === 'actions' && !actionsContent;
++    const awayBadge = showBuiltInActions && awayMessageOn && <span className="sully-chat-badge-dot absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 bg-violet-500 border-white" />;
+ 
+     // Keep one ordered list so removed or added entries cannot leave holes between pages.
+-    const actionTiles = [
++    const actionTiles = showBuiltInActions ? [
+         <button key="collaboration" onClick={() => onPanelAction('collaboration')} className={`flex flex-col items-center gap-2 active:scale-95 transition-transform ${acnh ? 'text-[#725d42]' : isDiscordStyle ? 'text-slate-200' : 'text-slate-600'}`}>
+             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${acnh ? 'bg-white/70 border-[#e6dab4] text-[#7c6ee6]' : isDiscordStyle ? 'bg-slate-800 text-indigo-300 border-indigo-400/20' : 'bg-indigo-50 text-indigo-500 border-indigo-100'}`}>
+                 <Briefcase className="w-6 h-6" weight="fill" />
+@@ -688,8 +685,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+           <span className={`w-14 h-14 rounded-2xl grid place-items-center shadow-sm border ${acnh ? 'bg-white/70 border-[#e6dab4]' : isDiscordStyle ? 'bg-slate-800 border-slate-600' : 'bg-slate-50 border-slate-200'}`}><BookOpenText className="w-6 h-6" weight="bold" /></span>
+           <span className="text-xs font-bold">聊天记录管理</span>
+         </button>
+-    ].filter(tile=>!compactHome||['transfer','poke','image','reroll','memory-link','favorites'].includes(String(tile.key)));
+-    if (onToggleVoice && !compactHome) {
++    ].filter(tile=>!compactHome||['transfer','poke','image','reroll','memory-link','favorites'].includes(String(tile.key))) : [];
++    if (showBuiltInActions && onToggleVoice && !compactHome) {
+         actionTiles.push(
+             <button key="send-voice" type="button" aria-haspopup="dialog" onClick={() => {
+                 // The menu tile unmounts when the dialog opens. Restore focus to the persistent plus button on close.
+@@ -704,8 +701,12 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+             </button>
+         );
+     }
+-    const actionPageCount = Math.max(1, Math.ceil(actionTiles.length / ACTION_PAGE_SIZE));
+-    useEffect(() => setActionsPage(page => Math.min(page, actionPageCount - 1)), [actionPageCount]);
++    const actionPageCount = Math.ceil(actionTiles.length / ACTION_PAGE_SIZE);
++    // 收起时记住页码。重新打开时按当前可用功能数裁剪，避免切换到精简面板后首帧空白。
++    const actionsPage = actionPageCount ? Math.min(selectedActionsPage, actionPageCount - 1) : selectedActionsPage;
++    useEffect(() => {
++        if (actionsPage !== selectedActionsPage) setActionsPage(actionsPage);
++    }, [actionsPage, selectedActionsPage]);
+ 
+     return (
+         <>
+@@ -848,7 +849,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+                 >
+ 
+                     {/* Emojis Panel with Categories */}
+-                    {(emojiPanelVisited || showPanel === 'emojis') && (
++                    {showThumbnails && (
+                         <div data-testid="emoji-panel" style={{ display: showPanel === 'emojis' ? 'flex' : 'none' }} className="flex-col min-h-0 flex-1">
+                             {/* Categories Bar */}
+                             <div className={`sully-chat-emoji-categories relative flex shrink-0 ${panelTopBarSurfaceClass}`} style={{ backgroundColor: 'inherit' }}>
+@@ -944,39 +945,18 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+                                         className={`${emojiImportTileClass} flex-col gap-1 !text-xs`}>
+                                         <ArrowsClockwise className="h-5 w-5" />刷新排查
+                                     </button>}
+-                                    {retainedEmojis.map((e) => {
+-                                        const isSelected = selectedEmojiNames.has(e.name);
+-                                        const hidden = !visibleEmojiNames.has(e.name);
+-                                        return (
+-                                        <button
+-                                            // name 是表情库主键；不同表情可共用 URL / 去重后的 Blob 令牌。
+-                                            // 用图片地址当记录 key 会冲突，切分组/翻页时残留、复制旧格子。
+-                                            key={e.name}
+-                                            hidden={hidden}
+-                                            aria-hidden={hidden || undefined}
+-                                            style={hidden ? {display: 'none'} : undefined}
+-                                            onClick={(ev) => handleItemClick(ev, e, 'emoji')}
+-                                            aria-pressed={emojiSelectionMode ? isSelected : undefined}
+-                                            // Long press handlers for Emojis
+-                                            onTouchStart={(ev) => handleTouchStart(e, 'emoji', ev)}
+-                                            onTouchMove={handleTouchMove}
+-                                            onTouchEnd={handleTouchEnd}
+-                                            onMouseDown={(ev) => handleTouchStart(e, 'emoji', ev)}
+-                                            onMouseMove={handleTouchMove}
+-                                            onMouseUp={handleTouchEnd}
+-                                            onMouseLeave={handleTouchEnd}
+-                                            onContextMenu={(ev) => ev.preventDefault()}
+-                                            className={`${emojiTileClass} ${isSelected ? '!border-blue-500' : ''}`}
+-                                        >
+-                                            <div className="aspect-square w-full">
+-                                                {/* 换图仍重建 img，避免新图解码前残留旧位图；分页和懒加载照旧。 */}
+-                                                <EmojiImage key={emojiRevision + e.url} value={e.url} alt={e.name} loading="lazy" decoding="async" className="sully-emoji-thumb w-full h-full object-contain pointer-events-none" />
+-                                            </div>
+-                                            <span className={`text-[9px] truncate w-full text-center mt-0.5 leading-tight pointer-events-none ${emojiLabelClass}`}>{e.name}</span>
+-                                            {isSelected && <div className="absolute inset-0 bg-blue-500/20 rounded-2xl pointer-events-none border-2 border-blue-500" />}
+-                                        </button>
+-                                        );
+-                                    })}
++                                    <EmojiTiles
++                                        retainedEmojis={retainedEmojis}
++                                        visibleCount={visibleEmojis.length}
++                                        emojiSelectionMode={emojiSelectionMode}
++                                        selectedEmojis={selectedEmojis}
++                                        emojiRevision={emojiRevision}
++                                        emojiTileClass={emojiTileClass}
++                                        emojiLabelClass={emojiLabelClass}
++                                        handlers={showPanel === 'emojis'
++                                            ? { handleItemClick, handleTouchStart, handleTouchMove, handleTouchEnd }
++                                            : undefined}
++                                    />
+                                 </div>
+                                 {emojiPageCount > 1 && (
+                                     <div className={`py-3 flex items-center justify-center gap-3 text-[10px] ${emojiLabelClass}`}>
+@@ -1014,7 +994,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+                         </div>
+                     )}
+                     {/* Actions Panel: eight entries per page, with a stable two-row height */}
+-                    {showPanel === 'actions' && !actionsContent && (
++                    {showBuiltInActions && (
+                         <div
+                             className="overflow-y-auto no-scrollbar"
+                             onTouchStart={handleActionsSwipeStart}
+@@ -1149,4 +1129,61 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
+     );
+ };
+ 
++// 保留图片节点和 Blob URL。收起时不传交互回调，输入框每次更新都可以复用整组缩略图。
++// 重新展开时接上当前会话的回调。删图、换图和主动刷新始终会传到这里。
++const EmojiTiles = React.memo(function EmojiTiles({
++    retainedEmojis, visibleCount, emojiSelectionMode, selectedEmojis, emojiRevision, emojiTileClass, emojiLabelClass, handlers,
++}: {
++    retainedEmojis: Emoji[];
++    visibleCount: number;
++    emojiSelectionMode: boolean;
++    selectedEmojis: Emoji[];
++    emojiRevision: number;
++    emojiTileClass: string;
++    emojiLabelClass: string;
++    handlers?: {
++        handleItemClick: (ev: React.MouseEvent, item: Emoji, type: 'emoji') => void;
++        handleTouchStart: (item: Emoji, type: 'emoji', ev: React.TouchEvent | React.MouseEvent) => void;
++        handleTouchMove: (ev: React.TouchEvent | React.MouseEvent) => void;
++        handleTouchEnd: () => void;
++    };
++}) {
++    const selectedEmojiNames = new Set(emojiSelectionMode ? selectedEmojis.map(e => e.name) : []);
++    // useEmojiThumbnailCache 将当前页放在前面，后面才是隐藏的旧图。
++    return retainedEmojis.map((e, index) => {
++        const isSelected = selectedEmojiNames.has(e.name);
++        const hidden = index >= visibleCount;
++        return (
++            <button
++                // name 是表情库主键；不同表情可共用 URL / 去重后的 Blob 令牌。
++                // 用图片地址当记录 key 会冲突，切分组/翻页时残留、复制旧格子。
++                key={e.name}
++                hidden={hidden}
++                aria-hidden={hidden || undefined}
++                style={hidden ? {display: 'none'} : undefined}
++                onClick={(ev) => handlers?.handleItemClick(ev, e, 'emoji')}
++                aria-pressed={emojiSelectionMode ? isSelected : undefined}
++                // Long press handlers for Emojis
++                onTouchStart={(ev) => handlers?.handleTouchStart(e, 'emoji', ev)}
++                onTouchMove={handlers?.handleTouchMove}
++                onTouchEnd={handlers?.handleTouchEnd}
++                onTouchCancel={handlers?.handleTouchEnd}
++                onMouseDown={(ev) => handlers?.handleTouchStart(e, 'emoji', ev)}
++                onMouseMove={handlers?.handleTouchMove}
++                onMouseUp={handlers?.handleTouchEnd}
++                onMouseLeave={handlers?.handleTouchEnd}
++                onContextMenu={(ev) => ev.preventDefault()}
++                className={`${emojiTileClass} ${isSelected ? '!border-blue-500' : ''}`}
++            >
++                <div className="aspect-square w-full">
++                    {/* 换图仍重建 img，避免新图解码前残留旧位图；分页和懒加载照旧。 */}
++                    <EmojiImage key={emojiRevision + e.url} value={e.url} alt={e.name} loading="lazy" decoding="async" className="sully-emoji-thumb w-full h-full object-contain pointer-events-none" />
++                </div>
++                <span className={`text-[9px] truncate w-full text-center mt-0.5 leading-tight pointer-events-none ${emojiLabelClass}`}>{e.name}</span>
++                {isSelected && <div className="absolute inset-0 bg-blue-500/20 rounded-2xl pointer-events-none border-2 border-blue-500" />}
++            </button>
++        );
++    });
++});
++
+ export default React.memo(ChatInputArea);
+diff --git a/components/chat/ChatMessageRows.tsx b/components/chat/ChatMessageRows.tsx
+new file mode 100644
+index 00000000..42fd9862
+--- /dev/null
++++ b/components/chat/ChatMessageRows.tsx
+@@ -0,0 +1,95 @@
++import React, { memo, useMemo } from 'react';
++import type { Message } from '../../types';
++import type { ChatSendProgress } from '../../utils/chatSendProgress';
++import { computeTimeSegmentStarts, startsNewMessageGroup } from '../../utils/chatMessageGrouping';
++import { formatAmsgToolTrace } from '../../utils/amsgToolTrace';
++import MessageItem from './MessageItem';
++
++type ItemProps = React.ComponentProps<typeof MessageItem>;
++type Props = Omit<ItemProps,
++    'msg' | 'locationPinCharId' | 'isFirstInGroup' | 'isLastInGroup' | 'isLatestMessage'
++    | 'isSelected' | 'isThinkingSelected' | 'isShowingTarget' | 'voiceData' | 'voiceLoading'
++    | 'isVoicePlaying' | 'startsTimeSegment' | 'startsDay' | 'toolTrace' | 'suppressEntranceAnimation' | 'sendPhase'
++> & {
++    messages: Message[];
++    charId: string;
++    hideToolTrace: boolean;
++    locationMessageId?: number;
++    flashMsgId: number | null;
++    animatingIds: ReadonlySet<number>;
++    setAnimatingIds: React.Dispatch<React.SetStateAction<Set<number>>>;
++    handoverIds: ReadonlySet<number>;
++    selectedMsgIds: ReadonlySet<number>;
++    selectedThinkingMsgIds: ReadonlySet<number>;
++    showingTargetIds: ReadonlySet<number>;
++    voiceDataMap: Readonly<Record<number, ItemProps['voiceData']>>;
++    voiceLoadingIds: ReadonlySet<number>;
++    playingMsgId: number | null;
++    sendProgress: ChatSendProgress | null;
++};
++
++// 输入框和流式预览由 Chat 单独更新。正式列表只接收影响行内容的 props，
++// 避免每次输入、每个流式片段都重做分组并创建整窗 JSX。保留原有滚动容器的直接子节点。
++export default memo(function ChatMessageRows({
++    messages, charId, hideToolTrace, locationMessageId, flashMsgId, animatingIds, setAnimatingIds, handoverIds,
++    selectedMsgIds, selectedThinkingMsgIds, showingTargetIds, voiceDataMap, voiceLoadingIds,
++    playingMsgId, sendProgress, translationEnabled, ...shared
++}: Props) {
++    const segmentByDay = shared.timestampPosition === 'below_avatar';
++    const timeSegmentStarts = useMemo(() => computeTimeSegmentStarts(messages, segmentByDay), [messages, segmentByDay]);
++    const dayStarts = useMemo(() => computeTimeSegmentStarts(messages, true), [messages]);
++
++    return messages.map((m, i) => {
++        const prevMessage = i > 0 ? messages[i - 1] : null;
++        const nextMessage = i < messages.length - 1 ? messages[i + 1] : null;
++        const breaksWithPrevious = startsNewMessageGroup(prevMessage, m);
++        const breaksWithNext = !nextMessage || startsNewMessageGroup(m, nextMessage);
++        const suppressEntranceAnimation = handoverIds.has(m.id);
++        // 这一轮在云端跑过哪些工具（即时对话才有，worker 挂在最后一条推送上）。
++        // 一条推送拆出的每条气泡都继承了同一份（metadata 是整份往下铺的，见
++        // activeMsgRuntime 的 mcdInheritMeta），所以只在这条推送的最后一条底下画，
++        // 不然一句回复底下能排出三行一模一样的字。
++        // 多选状态下不画：跟旁边那两块浮层一样，让位给选择框。
++        const toolTraceText = shared.selectionMode || hideToolTrace
++            ? '' : formatAmsgToolTrace((m.metadata as any)?.amsgToolTrace);
++        const pushMessageId = (m.metadata as any)?.activeMsg2?.messageId;
++        const showToolTrace = !!toolTraceText
++            && !(pushMessageId && (nextMessage?.metadata as any)?.activeMsg2?.messageId === pushMessageId);
++        return (
++            <div
++                key={m.id || i}
++                id={`chat-msg-${m.id}`}
++                className={[
++                    flashMsgId === m.id ? 'ring-2 ring-yellow-300 bg-yellow-50/40 rounded-2xl mx-2' : '',
++                    animatingIds.has(m.id) && !suppressEntranceAnimation ? 'animate-fade-in' : '',
++                    'transition-all duration-300',
++                ].filter(Boolean).join(' ')}
++                onAnimationEnd={(e) => {
++                    if (e.target !== e.currentTarget) return;
++                    if (animatingIds.has(m.id)) setAnimatingIds(prev => { const next = new Set(prev); next.delete(m.id); return next; });
++                }}
++            >
++                <MessageItem
++                    {...shared}
++                    msg={m}
++                    locationPinCharId={locationMessageId === m.id ? charId : undefined}
++                    isFirstInGroup={breaksWithPrevious}
++                    isLastInGroup={breaksWithNext}
++                    isLatestMessage={!nextMessage}
++                    isSelected={selectedMsgIds.has(m.id)}
++                    isThinkingSelected={selectedThinkingMsgIds.has(m.id)}
++                    translationEnabled={translationEnabled && m.type === 'text' && m.role === 'assistant'}
++                    isShowingTarget={showingTargetIds.has(m.id)}
++                    voiceData={voiceDataMap[m.id]}
++                    voiceLoading={voiceLoadingIds.has(m.id)}
++                    isVoicePlaying={playingMsgId === m.id}
++                    startsTimeSegment={timeSegmentStarts[i]}
++                    startsDay={dayStarts[i]}
++                    toolTrace={showToolTrace ? toolTraceText : undefined}
++                    suppressEntranceAnimation={suppressEntranceAnimation}
++                    sendPhase={m.role === 'user' && sendProgress?.messageId === m.id ? sendProgress.phase : undefined}
++                />
++            </div>
++        );
++    });
++});
+diff --git a/components/chat/ChatRuntimeStyle.tsx b/components/chat/ChatRuntimeStyle.tsx
+index 6dbd93ab..2f8dcb09 100644
+--- a/components/chat/ChatRuntimeStyle.tsx
++++ b/components/chat/ChatRuntimeStyle.tsx
+@@ -3,6 +3,7 @@ import css from './chatRuntime.generated.css?inline';
+ import noticeCompatCss from './ChatNoticeCompat.css?inline';
+ 
+ /** Travels with chat code: first-paint layout without another stylesheet request. */
+-export default function ChatRuntimeStyle() {
+-    return <style>{css + '\n' + noticeCompatCss}</style>;
+-}
++const runtimeCss = css + '\n' + noticeCompatCss;
++export default React.memo(function ChatRuntimeStyle() {
++    return <style>{runtimeCss}</style>;
++});
+diff --git a/components/os/ShellTransition.tsx b/components/os/ShellTransition.tsx
+new file mode 100644
+index 00000000..46fc433c
+--- /dev/null
++++ b/components/os/ShellTransition.tsx
+@@ -0,0 +1,84 @@
++import React, { createContext, useContext, useLayoutEffect, useState } from 'react';
++import { AppID } from '../../types';
++import { canHideShellBackdropWhenSettled } from '../../utils/blurPolicy';
++
++// 只把稳定的通知函数传给入场层。淡入结束时复用 children，避免整棵 App 再渲染一次。
++const SetEnteredApp = createContext<((id: AppID | null) => void) | null>(null);
++
++interface ShellTransitionProps {
++  activeApp: AppID;
++  backgroundImage: string;
++  reducedBlur: boolean;
++  iosStandalone: boolean;
++  hasCustomChatChromeCss: boolean;
++  children: React.ReactNode;
++}
++
++export function ShellTransition({
++  activeApp, backgroundImage, reducedBlur, iosStandalone, hasCustomChatChromeCss, children,
++}: ShellTransitionProps) {
++  const [enteredApp, setEnteredApp] = useState<AppID | null>(null);
++  const launcher = activeApp === AppID.Launcher;
++  const canHide = canHideShellBackdropWhenSettled(activeApp, { iosStandalone, hasCustomChatChromeCss });
++  const hidden = canHide && enteredApp === activeApp;
++  const visibility = hidden ? 'hidden' : undefined;
++
++  return (
++    <div className="sully-phone-shell relative w-full h-full overflow-hidden bg-gradient-to-br from-pink-200 via-purple-200 to-indigo-200 text-slate-900 font-sans select-none overscroll-none">
++      <div
++        className="sully-shell-wallpaper absolute inset-0 bg-cover bg-center transition-opacity duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)]"
++        style={{
++          backgroundImage,
++          filter: launcher || reducedBlur || hidden ? 'none' : 'blur(24px)',
++          opacity: launcher ? 1 : reducedBlur ? 0.25 : 0.6,
++          visibility,
++          backfaceVisibility: 'hidden',
++          contain: iosStandalone ? undefined : 'strict',
++        }}
++      />
++      <div
++        className={`sully-shell-wash absolute inset-0 transition-opacity duration-500 ${reducedBlur ? 'bg-slate-50/95' : 'bg-white/55'}`}
++        style={{ opacity: launcher ? 0 : 1, visibility }}
++      />
++      <SetEnteredApp.Provider value={canHide ? setEnteredApp : null}>
++        {children}
++      </SetEnteredApp.Provider>
++    </div>
++  );
++}
++
++// 必须挂在 Suspense 里面，等待真实内容进入后才开始计时。重新挂起时立即恢复底图。
++export function AppEnterStage({ appId, children }: { appId: AppID; children: React.ReactNode }) {
++  const setEntered = useContext(SetEnteredApp);
++  const stage = React.useRef<HTMLDivElement>(null);
++  // 桌宠依靠这个标记找到输入栏。透明应用也要发出入场信号。
++  const settle = React.useCallback(() => {
++    if (!stage.current || stage.current.dataset.appEntered === appId) return;
++    stage.current.dataset.appEntered = appId;
++    setEntered?.(appId);
++  }, [appId, setEntered]);
++  useLayoutEffect(() => {
++    const node = stage.current;
++    const timer = window.setTimeout(settle, 260);
++    return () => {
++      window.clearTimeout(timer);
++      node?.removeAttribute("data-app-entered");
++      setEntered?.(null);
++    };
++  }, [setEntered, settle]);
++
++  return (
++    <div
++      ref={stage}
++      className="w-full h-full"
++      // 淡入后释放全屏透明度动画层，保留 App 原有的堆叠边界。
++      style={{ animation: 'appEnterFade 200ms ease-out backwards', isolation: 'isolate' }}
++      onAnimationEnd={event => {
++        if (event.target === event.currentTarget && event.animationName === 'appEnterFade') settle();
++      }}
++    >
++      <style>{`@keyframes appEnterFade{from{opacity:0}to{opacity:1}}`}</style>
++      {children}
++    </div>
++  );
++}
+diff --git a/docs/performance.md b/docs/performance.md
+index 6499428a..b13c7047 100644
+--- a/docs/performance.md
++++ b/docs/performance.md
+@@ -49,6 +49,28 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
+ | 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长 |
+ | 聊天页不订阅音乐上下文 | `hooks/useChatAI.ts` 在 `triggerAI` 入口读 `loadMusicPlaybackSnapshot()` | 播放进度每秒更新约 4 次，订阅整个上下文会让聊天页跟着重渲染。快照在发送那一刻读，读取时机不要前移：模型看到的歌要和那一刻展示的一致。音乐动作走 `loadMusicHooks()`，不依赖订阅 |
+ 
++## 滑动与应用切换
++
++- 安卓 WebView 和安卓浏览器只在软键盘实际遮住页面时注册全页阻塞式 `touchmove`，收起键盘或窗口已自行缩小时解除。和 `ios-keyboard-open` 共用一次视口测量，键盘态仍允许输入框选区和消息区滚动。iOS 保留原来的常驻监听。见 `utils/iosStandalone.ts` 与 `utils/iosStandalone.keyboard.test.ts`。
++- `apps/Launcher.tsx` 的页码胶囊保持固定宽度，翻页只动画裁剪范围与透明度。同一页内的滚动不再提交重复页码。桌面美化预览继续由样式表直接指定宽度，保留原有分页节点和选择器。回归见 `utils/launcherChatScrollPerf.test.ts`。
++- `components/os/ShellTransition.tsx` 管理壁纸和柔光遮罩。遮罩切换透明度，App 内容在 Suspense 内实际挂载后才开始淡入。淡入后释放全屏透明度动画层，用 `isolation: isolate` 保留堆叠边界。淡入结束或 260 毫秒兜底时只更新底图，复用已有 App 子树。是否隐藏仍由 `canHideShellBackdropWhenSettled` 判定，透明应用、自定义聊天白框和 iOS 主屏幕保留底图。回归见 `utils/blurPolicy.test.ts`。
++- [Tailwind 运行时](static-resource-cache.md#tailwind-动态样式生成)只为新增子树和改动元素收集类名。可在隔离测试页统计 `document.querySelectorAll('[class]')` 的调用次数，先等首屏样式就绪，再交替切换已知类、替换文字、追加和移除带已知类的节点，每步让 MutationObserver 处理完再执行下一步。
++
++2026-12-16 在 Android 16 x86_64 模拟器、WebView 134 的本地测试页上，1,000 个带类名的元素预热 20 次后，每轮做 120 次上述操作，新旧实现交替各跑三轮。每轮全页类名扫描从 120 次降到 0 次，JavaScript 和微任务累计耗时中位数从 174.3 毫秒降到 0.9 毫秒。随后插入嵌套的 `w-7 h-9` SVG，六轮尺寸均为 28 × 36 CSS 像素。计时不含布局、绘制与合成，真机手势延迟和掉帧仍需单独测量。
++
++同一模拟器上的独立离线 WebView 加载完整 Capacitor 前端构建后，从桌面依次打开设置、聊天、设置，每次都返回桌面。首屏扫描一次，后续切换和模拟输入未再全页扫描，三次返回均恢复壁纸与 38 个图标。测试壳未接原生插件，使用页面历史返回和模拟输入，未覆盖实体返回键、输入法弹起和真实帐号的长聊天。
++
++在同一模拟器上分别加载前后两份构建，用 Android 触摸事件从未预热的「同行」图标开始横滑一页再滑回。滑动期间额外请求的本地脚本由 14 个（构建文件合计 209,980 字节）降至 0 个，随后轻点仍正常进入选人页。这个结果只对应未命中预热的场景。
++
++另用桌面 Edge 的 390 × 844 触屏视口，在桌面按第 1、2、3、2、1 页的顺序瞬间定位，每次间隔 450 毫秒，读取 DevTools 的 `Performance.getMetrics`。一次前后对照中 `LayoutCount` 增量从 180 降到 4，样式重算次数均为 205。进入聊天并等待淡入完成后，`LayerTree` 中绘制内容的图层从 7 个降到 6 个，标题栏和输入栏的玻璃效果仍在。这些计数不能换算成真机帧率。
++
++## 聊天输入与历史列表
++
++- 私聊的 `ChatMessageRows` 只接收影响正式消息行的内容、状态和回调，保留原来的滚动父节点。流式预览在列表外单独更新，交接时同步换一份消息编号集合，正式气泡只在预览退出后显示。选择、翻译、语音播放等行状态仍要触发刷新。回归见 `utils/chatEmptySpace.test.ts`。
++- 私聊与群聊共用的 `ChatInputArea` 只在展示内置加号面板时构造按钮。收起后保留页码，重新打开时按可用页数裁剪。表情面板首次展开后仍保留最多 120 张缩略图，收起时移除交互回调，图库不变时复用节点。删图、换图和刷新仍会更新隐藏面板，重新展开接入最新会话。回归见 `utils/chatInputInteraction.test.ts`、`utils/chatInputEmojis.test.ts`。
++
++在 jsdom 挂载私聊，替换 `MessageItem` 为计数桩，30 条历史消息经过 5 次输入和 5 次流式预览更新，正式消息行调用从 300 次降至 0 次。此计数衡量 React 列表遍历开销，未测气泡实际绘制耗时。另用本机 SSE 测试和 IndexedDB 模拟慢写入，验证两轮各三条气泡交接时没有重复或消失，部分写入失败时只保留已保存的气泡。
++
+ ## 聊天回复
+ 
+ 三个纯函数在 `utils/chatPerfHelpers.ts`，测试在同名 `.test.ts`。
+diff --git a/docs/static-resource-cache.md b/docs/static-resource-cache.md
+index 6e80ad96..ace0cd66 100644
+--- a/docs/static-resource-cache.md
++++ b/docs/static-resource-cache.md
+@@ -16,11 +16,13 @@
+ 
+ ### Tailwind 动态样式生成
+ 
+-`public/vendor/tailwind-3.4.17.js` 带一处本地补丁：生成任务串行执行，编译期间的 DOM 变化合并到下一轮，配置和 `text/tailwindcss` 的重建请求也会保留。生成失败后，下次请求会重新扫描全部类名。
++`public/vendor/tailwind-3.4.17.js` 带两项本地优化。生成任务串行执行，编译期间发现的新类名合并到下一轮。首次装载、配置变化、自定义 `text/tailwindcss` 样式增删或修改、生成的样式节点丢失时扫描整页。生成失败后，下次请求也会重新扫描全部类名。
++
++日常更新只检查改动了 `class` 的元素和新增子树（含根节点、嵌套 SVG）。队列只存尚未编译的类名。替换普通文字、删除普通元素和切换已知类不会触发全页扫描或重新编译。安卓包、iOS 包和网页共用这份运行时，动态主题和装扮仍可引入新类。
+ 
+ 原版运行时会并发写同一个虚拟输入 `/template.html`。在 iPhone Safari 上，页面插入元素后，新手引导紧接着添加高亮类，就能让后一轮覆盖前一轮尚未读取的类名；前一轮又已经把这些类名记为处理过，结果 `w-3`、`h-3` 等规则永久漏掉，SVG 会撑到数百像素。这种竞争也可能发生在其他连续 DOM 更新中。
+ 
+-替换或升级这份 vendor 文件时，需要保留串行生成的保证，并运行 `pnpm vitest run scripts/tailwind-runtime.test.ts`。测试使用真实的运行时编译器，控制 MutationObserver 的通知顺序，覆盖高亮、连续更新、配置变化、自定义样式变化和失败恢复。只给某个图标补宽高不能修复其他漏掉的样式。
++替换或升级这份 vendor 文件时，需要保留串行生成和增量扫描，并运行 `pnpm vitest run scripts/tailwind-runtime.test.ts`。测试使用真实的运行时编译器，控制 MutationObserver 的通知顺序，覆盖局部变更的扫描范围、高亮、连续更新、配置变化、自定义样式变化和失败恢复。只给某个图标补宽高不能修复其他漏掉的样式。
+ 
+ ### 聊天美化的首次渲染
+ 
+diff --git a/public/vendor/README.md b/public/vendor/README.md
+index 347f9dd7..9998a712 100644
+--- a/public/vendor/README.md
++++ b/public/vendor/README.md
+@@ -1,9 +1,14 @@
+ # Tailwind browser runtime
+ 
+-`tailwind-3.4.17.js` is the unmodified browser runtime from
++`tailwind-3.4.17.js` is based on the browser runtime from
+ https://cdn.tailwindcss.com/3.4.17 (downloaded 2026-10-02).
+ 
+-SHA-256: `176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15`.
++Upstream SHA-256: `176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15`.
++
++The local patches near the end of the bundle serialize builds and collect new
++classes from DOM mutations. Preserve both when updating the runtime and run
++`pnpm vitest run scripts/tailwind-runtime.test.ts`. See
++[the runtime notes](../../docs/static-resource-cache.md#tailwind-动态样式生成).
+ 
+ Tailwind CSS is MIT licensed; see `tailwind-3.4.17.LICENSE.txt` and the bundled
+ third-party notices retained inside the script. This local copy preserves
+diff --git a/public/vendor/tailwind-3.4.17.js b/public/vendor/tailwind-3.4.17.js
+index 1347c29b..840ac2b4 100644
+--- a/public/vendor/tailwind-3.4.17.js
++++ b/public/vendor/tailwind-3.4.17.js
+@@ -61,7 +61,41 @@ Check your Browserslist config to be sure that your targets are set up correctly
+   https://github.com/postcss/autoprefixer#readme
+   https://github.com/browserslist/browserslist#readme
+ 
+-`))}gv.exports=Dr;function Dr(...r){let e;if(r.length===1&&V5(r[0])?(e=r[0],r=void 0):r.length===0||r.length===1&&!r[0]?r=void 0:r.length<=2&&(Array.isArray(r[0])||!r[0])?(e=r[1],r=r[0]):typeof r[r.length-1]=="object"&&(e=r.pop()),e||(e={}),e.browser)throw new Error("Change `browser` option to `overrideBrowserslist` in Autoprefixer");if(e.browserslist)throw new Error("Change `browserslist` option to `overrideBrowserslist` in Autoprefixer");e.overrideBrowserslist?r=e.overrideBrowserslist:e.browsers&&(typeof console!="undefined"&&console.warn&&(of.red?console.warn(of.red(mv.replace(/`[^`]+`/g,n=>of.yellow(n.slice(1,-1))))):console.warn(mv)),r=e.browsers);let t={ignoreUnknownVersions:e.ignoreUnknownVersions,stats:e.stats,env:e.env};function i(n){let s=hv,a=new F5(s.browsers,r,n,t),o=a.selected.join(", ")+JSON.stringify(e);return lf.has(o)||lf.set(o,new j5(s.prefixes,a,e)),lf.get(o)}return{postcssPlugin:"autoprefixer",prepare(n){let s=i({from:n.opts.from,env:e.env});return{OnceExit(a){H5(n,s),e.remove!==!1&&s.processor.remove(a,n),e.add!==!1&&s.processor.add(a,n)}}},info(n){return n=n||{},n.from=n.from||m.cwd(),U5(i(n))},options:e,browsers:r}}Dr.postcss=!0;Dr.data=hv;Dr.defaults=N5.defaults;Dr.info=()=>Dr().info()});var bv={};Ge(bv,{default:()=>W5});var W5,wv=P(()=>{u();W5=[]});var xv={};Ge(xv,{default:()=>G5});var vv,G5,kv=P(()=>{u();Xi();vv=pe(rn()),G5=St(vv.default.theme)});var Av={};Ge(Av,{default:()=>Q5});var Sv,Q5,Cv=P(()=>{u();Xi();Sv=pe(rn()),Q5=St(Sv.default)});u();"use strict";var Y5=vt(_y()),K5=vt($e()),X5=vt(yv()),Z5=vt((wv(),bv)),J5=vt((kv(),xv)),eP=vt((Cv(),Av)),tP=vt((Vs(),_f)),rP=vt((al(),sl)),iP=vt((sa(),sc));function vt(r){return r&&r.__esModule?r:{default:r}}console.warn("cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation");var Ns="tailwind",uf="text/tailwindcss",_v="/template.html",Yt,Ev=!0,Ov=0,ff=new Set,cf,Tv="",Rv=(r=!1)=>({get(e,t){return(!r||t==="config")&&typeof e[t]=="object"&&e[t]!==null?new Proxy(e[t],Rv()):e[t]},set(e,t,i){return e[t]=i,(!r||t==="config")&&pf(!0),!0}});window[Ns]=new Proxy({config:{},defaultTheme:J5.default,defaultConfig:eP.default,colors:tP.default,plugin:rP.default,resolveConfig:iP.default},Rv(!0));function Pv(r){cf.observe(r,{attributes:!0,attributeFilter:["type"],characterData:!0,subtree:!0,childList:!0})}new MutationObserver(async r=>{let e=!1;if(!cf){cf=new MutationObserver(async()=>await pf(!0));for(let t of document.querySelectorAll(`style[type="${uf}"]`))Pv(t)}for(let t of r)for(let i of t.addedNodes)i.nodeType===1&&i.tagName==="STYLE"&&i.getAttribute("type")===uf&&(Pv(i),e=!0);await pf(e)}).observe(document.documentElement,{attributes:!0,attributeFilter:["class"],childList:!0,subtree:!0});
++`))}gv.exports=Dr;function Dr(...r){let e;if(r.length===1&&V5(r[0])?(e=r[0],r=void 0):r.length===0||r.length===1&&!r[0]?r=void 0:r.length<=2&&(Array.isArray(r[0])||!r[0])?(e=r[1],r=r[0]):typeof r[r.length-1]=="object"&&(e=r.pop()),e||(e={}),e.browser)throw new Error("Change `browser` option to `overrideBrowserslist` in Autoprefixer");if(e.browserslist)throw new Error("Change `browserslist` option to `overrideBrowserslist` in Autoprefixer");e.overrideBrowserslist?r=e.overrideBrowserslist:e.browsers&&(typeof console!="undefined"&&console.warn&&(of.red?console.warn(of.red(mv.replace(/`[^`]+`/g,n=>of.yellow(n.slice(1,-1))))):console.warn(mv)),r=e.browsers);let t={ignoreUnknownVersions:e.ignoreUnknownVersions,stats:e.stats,env:e.env};function i(n){let s=hv,a=new F5(s.browsers,r,n,t),o=a.selected.join(", ")+JSON.stringify(e);return lf.has(o)||lf.set(o,new j5(s.prefixes,a,e)),lf.get(o)}return{postcssPlugin:"autoprefixer",prepare(n){let s=i({from:n.opts.from,env:e.env});return{OnceExit(a){H5(n,s),e.remove!==!1&&s.processor.remove(a,n),e.add!==!1&&s.processor.add(a,n)}}},info(n){return n=n||{},n.from=n.from||m.cwd(),U5(i(n))},options:e,browsers:r}}Dr.postcss=!0;Dr.data=hv;Dr.defaults=N5.defaults;Dr.info=()=>Dr().info()});var bv={};Ge(bv,{default:()=>W5});var W5,wv=P(()=>{u();W5=[]});var xv={};Ge(xv,{default:()=>G5});var vv,G5,kv=P(()=>{u();Xi();vv=pe(rn()),G5=St(vv.default.theme)});var Av={};Ge(Av,{default:()=>Q5});var Sv,Q5,Cv=P(()=>{u();Xi();Sv=pe(rn()),Q5=St(Sv.default)});u();"use strict";var Y5=vt(_y()),K5=vt($e()),X5=vt(yv()),Z5=vt((wv(),bv)),J5=vt((kv(),xv)),eP=vt((Cv(),Av)),tP=vt((Vs(),_f)),rP=vt((al(),sl)),iP=vt((sa(),sc));function vt(r){return r&&r.__esModule?r:{default:r}}console.warn("cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation");var Ns="tailwind",uf="text/tailwindcss",_v="/template.html",Yt,Ev=!0,Ov=0,ff=new Set,cf,Tv="",Rv=(r=!1)=>({get(e,t){return(!r||t==="config")&&typeof e[t]=="object"&&e[t]!==null?new Proxy(e[t],Rv()):e[t]},set(e,t,i){return e[t]=i,(!r||t==="config")&&pf(!0),!0}});window[Ns]=new Proxy({config:{},defaultTheme:J5.default,defaultConfig:eP.default,colors:tP.default,plugin:rP.default,resolveConfig:iP.default},Rv(!0));
++// SullyOS patch: the document is large even when a single icon changes.
++// Keep only new tokens between observer callbacks, never references to removed rows.
++const tailwindStyleSelector = `style[type="${uf}"]`;
++const tailwindPendingClasses = new Set();
++let tailwindStyles = [];
++function collectTailwindClasses(element) {
++    for (const token of element.classList) {
++        if (!ff.has(token)) tailwindPendingClasses.add(token);
++    }
++}
++new MutationObserver(records => {
++    if (Ev || tailwindResetQueued) return pf();
++    if ((Yt && !Yt.isConnected) || tailwindStyles.some(style => !style.isConnected || style.type !== uf)) {
++        return pf(true);
++    }
++    for (const record of records) {
++        if (record.type === "attributes" && record.target.isConnected) {
++            if (record.attributeName === "class") collectTailwindClasses(record.target);
++            else if (record.target.matches(tailwindStyleSelector)) return pf(true);
++        }
++        for (const node of record.addedNodes) {
++            if (node.nodeType !== 1 || !node.isConnected) continue;
++            if (node.matches(tailwindStyleSelector)) return pf(true);
++            collectTailwindClasses(node);
++            if (!node.childElementCount) continue;
++            for (const child of node.querySelectorAll(`[class],${tailwindStyleSelector}`)) {
++                if (child.matches(tailwindStyleSelector)) return pf(true);
++                collectTailwindClasses(child);
++            }
++        }
++    }
++    if (tailwindPendingClasses.size) return pf();
++    return tailwindBuildPromise;
++}).observe(document.documentElement, {attributes:true, attributeFilter:["class","type"], childList:true, subtree:true});
+ // SullyOS patch: serialize Play CDN builds. Concurrent MutationObserver callbacks
+ // otherwise overwrite /template.html before the earlier build reads it, while
+ // its classes have already been marked as seen. Keep resets requested mid-build.
+@@ -94,7 +128,41 @@ function pf(reset = false) {
+     }
+     return tailwindBuildPromise;
+ }
+-async function compileTailwind(r=!1){r&&(Ov++,ff.clear());let e="";for(let i of document.querySelectorAll(`style[type="${uf}"]`))e+=i.textContent;let t=new Set;for(let i of document.querySelectorAll("[class]"))for(let n of i.classList)ff.has(n)||t.add(n);if(document.body&&(Ev||t.size>0||e!==Tv||!Yt||!Yt.isConnected)){for(let n of t)ff.add(n);Ev=!1,Tv=e,self[_v]=Array.from(t).join(" ");let{css:i}=await(0,K5.default)([(0,Y5.default)({...window[Ns].config,_hash:Ov,content:{files:[_v],extract:{html:n=>n.split(" ")}},plugins:[...Z5.default,...Array.isArray(window[Ns].config.plugins)?window[Ns].config.plugins:[]]}),(0,X5.default)({remove:!1})]).process(`@tailwind base;@tailwind components;@tailwind utilities;${e}`);(!Yt||!Yt.isConnected)&&(Yt=document.createElement("style"),document.head.append(Yt)),Yt.textContent=i}}})();
++async function compileTailwind(reset = false) {
++    if (reset) {
++        Ov++;
++        ff.clear();
++        tailwindPendingClasses.clear();
++    }
++    if (!document.body) {
++        Ev = true;
++        return;
++    }
++    if (Ev || reset) {
++        if (!cf) cf = new MutationObserver(() => pf(true));
++        cf.disconnect();
++        tailwindStyles = Array.from(document.querySelectorAll(tailwindStyleSelector));
++        Tv = "";
++        for (const style of tailwindStyles) {
++            cf.observe(style, {characterData:true, subtree:true, childList:true});
++            Tv += style.textContent;
++        }
++        for (const element of document.querySelectorAll("[class]")) collectTailwindClasses(element);
++    } else if (!tailwindPendingClasses.size) {
++        return;
++    }
++    Ev = false;
++    for (const token of tailwindPendingClasses) ff.add(token);
++    self[_v] = Array.from(tailwindPendingClasses).join(" ");
++    tailwindPendingClasses.clear();
++    let{css:i}=await(0,K5.default)([(0,Y5.default)({...window[Ns].config,_hash:Ov,content:{files:[_v],extract:{html:n=>n.split(" ")}},plugins:[...Z5.default,...Array.isArray(window[Ns].config.plugins)?window[Ns].config.plugins:[]]}),(0,X5.default)({remove:!1})]).process(`@tailwind base;@tailwind components;@tailwind utilities;${Tv}`);
++    if (!Yt || !Yt.isConnected) {
++        Yt = document.createElement("style");
++        document.head.append(Yt);
++    }
++    Yt.textContent = i;
++}
++})();
+ /*!
+  * fill-range <https://github.com/jonschlinkert/fill-range>
+  *
+diff --git a/scripts/tailwind-runtime.test.ts b/scripts/tailwind-runtime.test.ts
+index c74ec687..aca758f8 100644
+--- a/scripts/tailwind-runtime.test.ts
++++ b/scripts/tailwind-runtime.test.ts
+@@ -1,39 +1,91 @@
++// @vitest-environment jsdom
+ import { readFileSync } from 'node:fs';
+-import { JSDOM } from 'jsdom';
+-import { afterEach, describe, expect, it } from 'vitest';
++import { resolve } from 'node:path';
++import { afterEach, describe, expect, it, vi } from 'vitest';
+ 
+-const runtime = readFileSync(new URL('../public/vendor/tailwind-3.4.17.js', import.meta.url), 'utf8');
+-const windows: JSDOM[] = [];
++const runtime = readFileSync(resolve(__dirname, '../public/vendor/tailwind-3.4.17.js'), 'utf8');
++const frames: HTMLIFrameElement[] = [];
+ 
+ async function loadRuntime() {
+-    const dom = new JSDOM('<html><head></head><body><div class="w-4 h-4"></div></body></html>', {
+-        runScripts: 'outside-only',
+-    });
+-    windows.push(dom);
+-    const { window } = dom;
+-    const observers: Array<(records: unknown[]) => Promise<void>> = [];
++    // Each runtime owns its own document, Tailwind config and virtual input.
++    const frame = document.createElement('iframe');
++    document.body.append(frame);
++    frames.push(frame);
++    const window = frame.contentWindow as Window & typeof globalThis;
++    window.document.body.innerHTML = '<div class="w-4 h-4"></div>';
++    const observers: Array<() => Promise<void>> = [];
+     // Safari can deliver the next mutation before the compiler reads its virtual
+     // input. Control delivery here; keep the actual bundled compiler and CSSOM.
+-    window.MutationObserver = class {
+-        constructor(callback: (records: unknown[]) => Promise<void>) { observers.push(callback); }
+-        observe() {}
+-        disconnect() {}
+-    } as any;
++    window.MutationObserver = class extends window.MutationObserver {
++        constructor(callback: MutationCallback) {
++            super(() => {});
++            observers.push(async () => { await callback(this.takeRecords(), this); });
++        }
++    };
+     window.console.warn = () => {}; // Upstream's expected Play CDN production warning.
+     window.eval(runtime);
+-    const notify = () => observers[0]([]);
++    const notify = () => observers[0]();
+     await notify();
+     const rule = (selector: string) => Array.from(window.document.styleSheets)
+         .flatMap(sheet => Array.from(sheet.cssRules))
+         .find((entry: any) => entry.selectorText === selector) as CSSStyleRule | undefined;
+-    return { window, notify, rule, stylesChanged: () => observers[1]([]) };
++    return { window, notify, rule, stylesChanged: () => observers[1]() };
+ }
+ 
+ afterEach(() => {
+-    windows.splice(0).forEach(dom => dom.window.close());
++    vi.restoreAllMocks();
++    frames.splice(0).forEach(frame => frame.remove());
+ });
+ 
+ describe('bundled Tailwind runtime', () => {
++    it('scans only changed elements and added subtrees after startup', async () => {
++        const { window, notify, rule } = await loadRuntime();
++        const { document } = window;
++        const list = document.createElement('main');
++        list.innerHTML = '<div class="w-4 h-4"></div>'.repeat(1000);
++        document.body.append(list);
++        await notify();
++        const query = vi.spyOn(document, 'querySelectorAll');
++        const row = list.firstElementChild!;
++        row.classList.remove('w-4');
++        await notify();
++        row.textContent = 'updated';
++        await notify();
++        row.classList.add('w-6');
++        await notify();
++        list.insertAdjacentHTML('beforeend', '<section class="h-8"><div><svg class="w-3 h-3"></svg></div></section>');
++        await notify();
++        row.remove();
++        await notify();
++        expect(rule('.w-6')?.style.width).toBe('1.5rem');
++        expect(rule('.h-8')?.style.height).toBe('2rem');
++        expect(rule('.w-3')?.style.width).toBe('0.75rem');
++        expect(query.mock.calls.filter(([selector]) => selector.includes('[class]'))).toHaveLength(0);
++    });
++
++    it('restores the generated stylesheet and observes custom styles in inserted subtrees', async () => {
++        const { window, notify, rule } = await loadRuntime();
++        const { document } = window;
++        document.head.querySelector('style')!.remove();
++        await notify();
++        expect(rule('.w-4')?.style.width).toBe('1rem');
++        document.body.insertAdjacentHTML('beforeend',
++            '<section><style type="text/tailwindcss">.nested { @apply w-3; }</style></section>');
++        await notify();
++        expect(rule('.nested')?.style.width).toBe('0.75rem');
++        const style = document.querySelector('section style')!;
++        style.setAttribute('type', 'text/plain');
++        await notify();
++        expect(rule('.nested')).toBeUndefined();
++        style.setAttribute('type', 'text/tailwindcss');
++        await notify();
++        expect(rule('.nested')?.style.width).toBe('0.75rem');
++        document.querySelector('section')!.remove();
++        await notify();
++        expect(rule('.nested')).toBeUndefined();
++        expect(rule('.h-4')?.style.height).toBe('1rem');
++    });
++
+     it.each([false, true])('keeps icon sizes when a guide highlight arrives (yield between notifications: %s)', async yieldBetween => {
+         const { window, notify, rule } = await loadRuntime();
+         window.document.body.insertAdjacentHTML('beforeend', '<svg class="w-3 h-3 text-slate-300"></svg>');
+diff --git a/utils/blurPolicy.test.ts b/utils/blurPolicy.test.ts
+index 1ab47f3d..21519322 100644
+--- a/utils/blurPolicy.test.ts
++++ b/utils/blurPolicy.test.ts
+@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import MessageItem from '../components/chat/MessageItem';
+ import ChatHeaderShell from '../components/chat/ChatHeaderShell';
++import { AppEnterStage, ShellTransition } from '../components/os/ShellTransition';
+ import { AppID, type ChatTheme, type Message } from '../types';
+ import {
+     REDUCED_BLUR_ATTR,
+@@ -307,6 +308,77 @@ describe('外壳底层壁纸虚化层与时钟状态更新守卫', () => {
+     });
+ });
+ 
++describe('外壳淡入与壁纸', () => {
++    let root: Root;
++    let host: HTMLDivElement;
++    const app = vi.fn(() => React.createElement('span', null, 'App'));
++    const wallpaper = () => host.querySelector<HTMLElement>('.sully-shell-wallpaper')!;
++    const wash = () => host.querySelector<HTMLElement>('.sully-shell-wash')!;
++    const render = async (activeApp: AppID, ready = true, hasCustomChatChromeCss = false) => {
++        const children = ready
++            ? React.createElement(AppEnterStage, { key: activeApp, appId: activeApp, children: React.createElement(app) })
++            : React.createElement('div', null, 'Loading');
++        await act(async () => root.render(React.createElement(ShellTransition, {
++            activeApp, backgroundImage: 'none', reducedBlur: false, iosStandalone: false, hasCustomChatChromeCss, children,
++        })));
++    };
++
++    beforeEach(() => {
++        (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
++        vi.useFakeTimers();
++        app.mockClear();
++        host = document.createElement('div');
++        root = createRoot(host);
++    });
++    afterEach(async () => {
++        await act(async () => root.unmount());
++        vi.useRealTimers();
++    });
++
++    it('淡入结束仅隐藏不透明应用的底图，不重绘应用，子元素动画不能提前触发', async () => {
++        await render(AppID.Settings);
++        const child = host.querySelector('span')!;
++        expect(child.parentElement!.style.animation).not.toMatch(/both|forwards/);
++        expect(child.parentElement!.style.isolation).toBe('isolate');
++        // jsdom exposes WebkitAnimation without AnimationEvent, so React 18 listens for the prefixed event.
++        const eventName = !('AnimationEvent' in window) && 'WebkitAnimation' in child.style
++            ? 'webkitAnimationEnd' : 'animationend';
++        const end = async (target: Element) => {
++            await act(async () => { target.dispatchEvent(Object.assign(new Event(eventName, { bubbles: true }), { animationName: 'appEnterFade' })); });
++        };
++        await end(child);
++        expect(wallpaper().style.filter).toBe('blur(24px)');
++        expect(child.parentElement!.dataset.appEntered).toBeUndefined();
++        await end(child.parentElement!);
++        expect(child.parentElement!.dataset.appEntered).toBe(AppID.Settings);
++        expect(wallpaper().style.filter).toBe('none');
++        expect(wash().style.visibility).toBe('hidden');
++        await act(async () => { vi.advanceTimersByTime(300); });
++        expect(app).toHaveBeenCalledTimes(1);
++    });
++
++    it('等待加载时保留壁纸，超时兜底从实际挂载开始，快速返回和自定义白框仍能看到底图', async () => {
++        await render(AppID.Chat, false);
++        await act(async () => { vi.advanceTimersByTime(500); });
++        expect(wallpaper().style.visibility).toBe('');
++        await render(AppID.Chat);
++        await act(async () => { vi.advanceTimersByTime(260); });
++        expect(wallpaper().style.visibility).toBe('hidden');
++        expect(app).toHaveBeenCalledTimes(1);
++        await render(AppID.Settings, false);
++        await render(AppID.Chat);
++        expect(wallpaper().style.visibility).toBe('');
++        await render(AppID.Launcher);
++        await act(async () => { vi.advanceTimersByTime(500); });
++        expect(wash().style.opacity).toBe('0');
++        expect(wallpaper().style.opacity).toBe('1');
++        await render(AppID.Chat, true, true);
++        await act(async () => { vi.advanceTimersByTime(500); });
++        expect(wallpaper().style.filter).toBe('blur(24px)');
++        expect(wash().style.visibility).toBe('');
++    });
++});
++
+ describe('多层毛玻璃去重与滚动列表滤镜守卫', () => {
+     it('index.html 包含 data-reduced-blur、prefers-reduced-transparency 与 Gecko @supports 兜底规则', () => {
+         const html = readSource('../index.html');
+@@ -317,7 +389,7 @@ describe('多层毛玻璃去重与滚动列表滤镜守卫', () => {
+     });
+ 
+     it('PhoneShell 外壳遮罩层 .sully-shell-wash 不叠加 backdrop-blur', () => {
+-        const shellSource = readSource('../components/PhoneShell.tsx');
++        const shellSource = readSource('../components/os/ShellTransition.tsx');
+         const washMatch = shellSource.match(/sully-shell-wash[\s\S]{0,260}/);
+         expect(washMatch).not.toBeNull();
+         expect(washMatch![0]).not.toContain('backdrop-blur');
+diff --git a/utils/chatEmptySpace.test.ts b/utils/chatEmptySpace.test.ts
+index 1fbadc41..0f84321a 100644
+--- a/utils/chatEmptySpace.test.ts
++++ b/utils/chatEmptySpace.test.ts
+@@ -4,9 +4,16 @@ import { createRoot } from 'react-dom/client';
+ import { afterEach, expect, it, vi } from 'vitest';
+ import Chat from '../apps/Chat';
+ import { AppID, type Message } from '../types';
++import * as chatItems from '../components/chat/MessageItem';
+ import { DB } from './db';
+ 
+-const state = vi.hoisted(() => ({ characters: [] as any[], close: vi.fn(), open: vi.fn() }));
++const state = vi.hoisted(() => ({
++    characters: [] as any[], close: vi.fn(), open: vi.fn(),
++    streamingBubbles: [] as string[], streamingHandoverIds: [] as number[],
++    setInput: (_value: string) => {},
++    handover: (_charId: string, _ids: number[]) => {},
++    setMessages: (_messages: Message[]) => {},
++}));
+ vi.mock('../context/OSContext', () => { const context = {
+     activeApp: 'chat', activeCharacterId: 'missing',
+     theme: {}, userProfile: { name: '测试用户', avatar: '', bio: '' },
+@@ -15,10 +22,17 @@ vi.mock('../context/OSContext', () => { const context = {
+     closeApp: state.close, openApp: state.open, clearUnread: vi.fn(), setActiveCharacterId: vi.fn(),
+     addToast: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
+ }; return { useOS: () => ({ ...context, characters: state.characters }) }; });
+-vi.mock('../hooks/useChatAI', () => ({ useChatAI: () => ({
+-    isTyping: false, streamingBubbles: [], streamingThinking: '', streamingHandoverIds: [], triggerAI: vi.fn(),
+-    setLastTokenUsage: vi.fn(), setLastDigestResult: vi.fn(), setMemoryPalaceResult: vi.fn(),
+-}) }));
++vi.mock('../hooks/useChatAI', () => ({ useChatAI: ({ onStreamPreviewHandover, setMessages }: {
++    onStreamPreviewHandover: typeof state.handover; setMessages: typeof state.setMessages;
++}) => {
++    state.handover = onStreamPreviewHandover;
++    state.setMessages = setMessages;
++    return {
++        isTyping: state.streamingBubbles.length > 0, streamingBubbles: state.streamingBubbles, streamingThinking: '',
++        streamingHandoverIds: state.streamingHandoverIds, triggerAI: vi.fn(),
++        setLastTokenUsage: vi.fn(), setLastDigestResult: vi.fn(), setMemoryPalaceResult: vi.fn(),
++    };
++} }));
+ // Keep this UI regression independent of a real IndexedDB favorite read finishing after jsdom teardown.
+ vi.mock('./contentFavorites', async importOriginal => ({
+     ...await importOriginal<typeof import('./contentFavorites')>(),
+@@ -27,9 +41,18 @@ vi.mock('./contentFavorites', async importOriginal => ({
+ vi.mock('../hooks/useStreamingVoice', () => ({ useStreamingVoice: () => ({ state: null, stop: vi.fn() }) }));
+ vi.mock('../components/chat/MemoryContextSelfCheck', () => ({ default: () => null }));
+ vi.mock('../components/chat/ChatHeaderShell', () => ({ default: () => React.createElement('header', null, '聊天标题') }));
+-vi.mock('../components/chat/ChatInputArea', () => ({ default: () => React.createElement('footer', null, '聊天输入') }));
++vi.mock('../components/chat/ChatInputArea', () => ({ default: ({ input, setInput }: { input: string; setInput: typeof state.setInput }) => {
++    state.setInput = setInput;
++    return React.createElement('footer', null, input || '聊天输入');
++} }));
+ (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+-afterEach(() => { state.characters = []; vi.restoreAllMocks(); vi.clearAllMocks(); });
++afterEach(() => {
++    state.characters = [];
++    state.streamingBubbles = [];
++    state.streamingHandoverIds = [];
++    vi.restoreAllMocks();
++    vi.clearAllMocks();
++});
+ 
+ it('renders an empty space and remains stable when characters appear and disappear', async () => {
+     vi.spyOn(DB, 'initializeEmojiData').mockResolvedValue(undefined);
+@@ -113,3 +136,59 @@ it.each(['confirmed', 'rejected'])('reviews just the life card without reloading
+         expect(host.querySelector('footer')).toBe(input);
+     } finally { await act(async () => root.unmount()); }
+ });
++
++it('keeps history rows stable across input and streaming updates and hands previews back to real rows once', async () => {
++    vi.spyOn(DB, 'initializeEmojiData').mockResolvedValue(undefined);
++    vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
++    vi.spyOn(DB, 'getEmojiCategories').mockResolvedValue([]);
++    state.characters = [{ id: 'missing', name: '角色', avatar: '', memories: [], description: '', systemPrompt: '' }];
++    const messages: Message[] = Array.from({ length: 30 }, (_, i) => ({
++        id: i + 1, charId: 'missing', role: 'assistant', type: 'text', content: String(i + 1), timestamp: 1000 + i,
++    }));
++    vi.spyOn(DB, 'getRecentMessagesWithCount').mockResolvedValue({ messages, totalCount: messages.length });
++    const items = vi.spyOn(chatItems, 'default').mockImplementation(({ msg }) => React.createElement('span', null, msg.content));
++    const host = document.createElement('div'), root = createRoot(host);
++    const render = () => act(async () => root.render(React.createElement(Chat)));
++    try {
++        await render();
++        expect(host.querySelectorAll('[id^="chat-msg-"]')).toHaveLength(messages.length);
++        const scroller = host.querySelector('#chat-msg-30')!.parentElement!;
++        scroller.scrollTo = vi.fn();
++        items.mockClear();
++        for (let i = 1; i <= 5; i++) await act(async () => state.setInput('稿'.repeat(i)));
++        expect(host.querySelector('footer')?.textContent).toBe('稿稿稿稿稿');
++        for (let i = 1; i <= 5; i++) {
++            state.streamingBubbles = ['回'.repeat(i)];
++            await render();
++        }
++        expect(host.querySelector('[data-stream-preview]')?.textContent).toBe('回回回回回');
++        expect(items.mock.calls.filter(([props]) => props.msg.id > 0)).toHaveLength(0);
++
++        // The first persisted bubble stays behind its preview while more text arrives.
++        state.handover('missing', [31]);
++        state.streamingHandoverIds = [31];
++        await act(async () => state.setMessages([...messages, { ...messages[29], id: 31, content: '回回回回回' }]));
++        expect(host.querySelector('#chat-msg-31')).toBeNull();
++        items.mockClear();
++        state.streamingBubbles = [...state.streamingBubbles, '下一条'];
++        await render();
++        expect(items.mock.calls.filter(([props]) => props.msg.id > 0)).toHaveLength(0);
++        state.streamingBubbles = [];
++        state.streamingHandoverIds = [];
++        await render();
++        expect(host.querySelector('#chat-msg-31')?.textContent).toBe('回回回回回');
++        expect(host.querySelector('#chat-msg-31')?.parentElement).toBe(scroller);
++        expect(host.querySelector('[data-stream-preview]')).toBeNull();
++        const lastRow = () => items.mock.calls.at(-1)![0];
++        expect(lastRow().suppressEntranceAnimation).toBe(true);
++
++        // Content selection and thought selection are independent inputs to the memoized list.
++        await act(async () => lastRow().onToggleThinkingSelect!(31));
++        expect(lastRow()).toMatchObject({ isThinkingSelected: true, isSelected: false });
++        await act(async () => lastRow().onToggleSelect(31));
++        expect(lastRow()).toMatchObject({ isThinkingSelected: true, isSelected: true });
++    } finally {
++        await act(async () => root.unmount());
++        localStorage.removeItem('chat_draft_missing');
++    }
++});
+diff --git a/utils/chatInputInteraction.test.ts b/utils/chatInputInteraction.test.ts
+index e64e3715..de9f9896 100644
+--- a/utils/chatInputInteraction.test.ts
++++ b/utils/chatInputInteraction.test.ts
+@@ -132,6 +132,58 @@ describe('private chat input controls', () => {
+         expect(props.setShowPanel).not.toHaveBeenCalled();
+     });
+ 
++    it('keeps the action page while typing or using a custom grid and clamps it in compact mode', () => {
++        const currentPage = () => container.querySelector('.sully-chat-page-dot[aria-current="page"]')?.getAttribute('aria-label');
++        renderInput({ showPanel: 'actions' });
++        act(() => container.querySelector<HTMLButtonElement>('[aria-label="第 2 页"]')!.click());
++        expect(currentPage()).toBe('第 2 页');
++        renderInput({ showPanel: 'none' });
++        renderInput({ input: '测试' });
++        expect(container.querySelector('.sully-chat-action-page')).toBeNull();
++        renderInput({ showPanel: 'actions', actionsContent: React.createElement('span', null, '群聊工具') });
++        expect(container.textContent).toContain('群聊工具');
++        expect(container.querySelector('.sully-chat-action-page')).toBeNull();
++        renderInput({ actionsContent: undefined });
++        expect(currentPage()).toBe('第 2 页');
++        renderInput({ showPanel: 'none', compactHome: true });
++        renderInput({ showPanel: 'actions' });
++        expect(currentPage()).toBe('第 1 页');
++        expect(container.querySelectorAll('.sully-chat-action-page')).toHaveLength(1);
++    });
++
++    it('leaves hidden thumbnails alone while typing and uses the latest callback when reopened', () => {
++        const readUrl = vi.fn(() => 'smile.png');
++        const emojis = [{ name: '笑', get url() { return readUrl(); } }];
++        const onPanelAction = vi.fn();
++        renderInput({ emojis });
++        expect(readUrl).not.toHaveBeenCalled();
++        renderInput({ showPanel: 'emojis' });
++        const image = container.querySelector<HTMLImageElement>('.sully-emoji-thumb')!;
++        expect(image).toBeTruthy();
++        renderInput({ showPanel: 'none' });
++        readUrl.mockClear();
++        for (const input of ['今', '今天', '今天好']) renderInput({ input, onPanelAction: vi.fn() });
++        expect(readUrl).not.toHaveBeenCalled();
++        renderInput({ showPanel: 'emojis', onPanelAction });
++        expect(container.querySelector('.sully-emoji-thumb')).toBe(image);
++        act(() => image.closest('button')!.click());
++        expect(onPanelAction).toHaveBeenCalledWith('send-emoji', emojis[0]);
++    });
++
++    it('cancels an unfinished long press when the emoji panel closes', () => {
++        vi.useFakeTimers();
++        try {
++            renderInput({ showPanel: 'emojis', emojis: [{ name: '笑', url: 'smile.png' }] });
++            const tile = container.querySelector('.sully-emoji-thumb')!.closest('button')!;
++            act(() => { tile.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
++            renderInput({ showPanel: 'none' });
++            act(() => { vi.advanceTimersByTime(600); });
++            expect(props.onPanelAction).not.toHaveBeenCalled();
++        } finally {
++            vi.useRealTimers();
++        }
++    });
++
+     it('puts the away status dot on the same icon tile the theme paints', () => {
+         renderInput({ showPanel: 'actions', previewActionsPage: 1 });
+         const action = Array.from(container.querySelectorAll('button')).find(button => button.textContent === '离开后消息')!;
+diff --git a/utils/iosStandalone.keyboard.test.ts b/utils/iosStandalone.keyboard.test.ts
+index 70bf7877..e73d71c3 100644
+--- a/utils/iosStandalone.keyboard.test.ts
++++ b/utils/iosStandalone.keyboard.test.ts
+@@ -83,8 +83,9 @@ const appHeight = () => document.documentElement.style.getPropertyValue('--app-h
+ const visibleAppHeight = () => document.documentElement.style.getPropertyValue('--app-visible-height');
+ const inKeyboardMode = () => document.body.classList.contains('ios-keyboard-open');
+ 
+-describe('iOS 全屏 PWA 键盘态', () => {
++describe('移动端键盘态', () => {
+     beforeEach(() => {
++        vi.useFakeTimers();
+         document.body.className = '';
+         document.body.innerHTML = '';
+         document.documentElement.removeAttribute('style');
+@@ -98,9 +99,49 @@ describe('iOS 全屏 PWA 键盘态', () => {
+         // 每条用例都重新安装一次模块，不能让上一个平台的回调处理本次的事件。
+         for (const args of vi.mocked(document.addEventListener).mock.calls) document.removeEventListener(...args);
+         for (const args of vi.mocked(window.addEventListener).mock.calls) window.removeEventListener(...args);
++        // 安全区的延时重探不能跨用例、也不能在 jsdom 销毁后执行。
++        vi.useRealTimers();
+         vi.restoreAllMocks();
+     });
+ 
++    it('安卓只在键盘遮住页面时注册阻塞式 touchmove，键盘收起即解除', async () => {
++        Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 14; wv)', configurable: true });
++        const add = vi.spyOn(document, 'addEventListener');
++        const remove = vi.spyOn(document, 'removeEventListener');
++        const locks = () => add.mock.calls.filter(([type]) => type === 'touchmove');
++        const move = (target: Element) => {
++            const event = new Event('touchmove', { bubbles: true, cancelable: true });
++            target.dispatchEvent(event);
++            return event.defaultPrevented;
++        };
++        await install();
++        const textarea = focusTextarea();
++        expect(locks()).toHaveLength(0);
++        expect(move(document.body)).toBe(false);
++
++        emitViewportResize(SCREEN_H - KEYBOARD_H);
++        emitViewportResize(SCREEN_H - KEYBOARD_H - 10);
++        expect(locks()).toHaveLength(1);
++        expect(locks()[0][2]).toEqual({ passive: false });
++        expect(move(document.body)).toBe(true);
++        expect(move(textarea)).toBe(false);
++        document.body.insertAdjacentHTML('beforeend', '<div class="overflow-y-auto"><span></span></div>');
++        expect(move(document.querySelector('.overflow-y-auto span')!)).toBe(false);
++
++        textarea.remove();
++        emitViewportResize(SCREEN_H);
++        expect(remove).toHaveBeenCalledWith('touchmove', locks()[0][1]);
++        expect(move(document.body)).toBe(false);
++        emitViewportResize(SCREEN_H - KEYBOARD_H);
++        expect(locks()).toHaveLength(2);
++        expect(move(document.body)).toBe(true);
++        // WebView 随键盘一起缩小布局视口时，页面已自行回流，无需额外拦截。
++        Object.defineProperty(window, 'innerHeight', { value: SCREEN_H - KEYBOARD_H, configurable: true });
++        emitViewportResize(SCREEN_H - KEYBOARD_H);
++        expect(inKeyboardMode()).toBe(false);
++        expect(remove.mock.calls.filter(([type]) => type === 'touchmove')).toHaveLength(2);
++    });
++
+     it('takes the keyboard backing from the actual chat colors before resizing, without changing the saved wallpaper', async () => {
+         const root = document.documentElement;
+         document.body.style.backgroundImage = 'url("home.png")';
+@@ -118,8 +159,10 @@ describe('iOS 全屏 PWA 键盘态', () => {
+         document.body.style.removeProperty('background-image');
+     });
+ 
+-    it('键盘态允许输入框内部滑动与选区，同时继续拦截外层拖动', async () => {
++    it('iOS 保留常驻监听，键盘态允许输入框内部滑动与选区，同时继续拦截外层拖动', async () => {
++        const add = vi.spyOn(document, 'addEventListener');
+         await install();
++        expect(add).toHaveBeenCalledWith('touchmove', expect.any(Function), { passive: false });
+         const textarea = focusTextarea();
+         emitViewportResize(SCREEN_H - KEYBOARD_H);
+         const inside = new Event('touchmove', { bubbles: true, cancelable: true });
+diff --git a/utils/iosStandalone.ts b/utils/iosStandalone.ts
+index 398de3b8..7f6b306f 100644
+--- a/utils/iosStandalone.ts
++++ b/utils/iosStandalone.ts
+@@ -2,9 +2,8 @@ import { IS_IOS_PACKAGE } from './iosPackage';
+ 
+ let hasInstalledIOSStandaloneWorkaround = false;
+ let stableStandaloneHeight = 0;
+-// 这台设备要不要做键盘避让（iOS 全屏 PWA / 安卓浏览器）。装载时定下，
+-// setViewportVars 靠它决定要不要碰 body 上的键盘态标记——普通桌面浏览器一律不碰。
+-let keyboardFixesEnabled = false;
++// 仅在移动端装载。由同一次视口测量同步键盘态标记和外层滚动拦截。
++let syncKeyboardMode: ((open: boolean) => void) | undefined;
+ // 安全区只在旋转 / 窗口尺寸变化时才变，缓存探测结果，避免 visualViewport 滚动、聚焦时反复同步重排。
+ // 上下各自独立缓存：某边读到非 0 才锁定；iOS 启动早期某边可能瞬时为 0，此时该边不锁、下次继续探测，
+ // 避免「一边真值、一边瞬时 0」被整体锁死（否则 home 条避让会失效，直到旋转/尺寸变化才恢复）。
+@@ -183,9 +182,7 @@ const setViewportVars = () => {
+     // （接了外接键盘、输入法异常），焦点照样进得来，但可视区纹丝不动，此时挂标记就会把
+     // 输入条整条推出屏幕、home 条骑到输入框上。顺带这样也不再依赖 focusout 来摘标记——
+     // 聚焦中的输入框被直接卸载（退出聊天页）时 WebKit 不派发 focusout，标记会永久卡住。
+-    if (keyboardFixesEnabled) {
+-        document.body.classList.toggle('ios-keyboard-open', keyboardOpen);
+-    }
++    syncKeyboardMode?.(keyboardOpen);
+ 
+     document.documentElement.style.setProperty('--app-height', `${fullAppHeight}px`);
+     // 根页面只占可见高度；body 的额外 home 安全区仍可供外壳绘制，但不得撑出根滚动条。
+@@ -215,7 +212,6 @@ export const installIOSStandaloneWorkaround = () => {
+     const android = isAndroidDevice();
+     const useKeyboardFixes = ios || android;
+     document.documentElement.classList.toggle('sully-ios', ios);
+-    keyboardFixesEnabled = useKeyboardFixes;
+     if (useStandaloneFixes) {
+         document.documentElement.classList.add('ios-standalone');
+         document.body.classList.add('ios-standalone');
+@@ -303,7 +299,16 @@ export const installIOSStandaloneWorkaround = () => {
+     if (useKeyboardFixes) {
+         document.addEventListener('focusin', handleFocusIn);
+         document.addEventListener('focusout', handleFocusOut);
+-        document.addEventListener('touchmove', handleTouchMove, { passive: false });
++        // 安卓无键盘时不让全页滑动等待主线程处理 touchmove。iOS 保留常驻监听。
++        let listening = false;
++        syncKeyboardMode = open => {
++            document.body.classList.toggle('ios-keyboard-open', open);
++            const needed = ios || open;
++            if (needed === listening) return;
++            listening = needed;
++            if (needed) document.addEventListener('touchmove', handleTouchMove, { passive: false });
++            else document.removeEventListener('touchmove', handleTouchMove);
++        };
+     }
+     setViewportVars();
+ 
+diff --git a/utils/launcherChatScrollPerf.test.ts b/utils/launcherChatScrollPerf.test.ts
+index be28fd37..1aa9542d 100644
+--- a/utils/launcherChatScrollPerf.test.ts
++++ b/utils/launcherChatScrollPerf.test.ts
+@@ -28,6 +28,13 @@ describe('Launcher 桌面分页滚动样式（竖屏不产生纵向滚动手势
+         expect(styleContent.length).toBeGreaterThan(0);
+     });
+ 
++    it('翻页只改变页码裁剪和透明度，静态预览仍可单独指定各页的宽度', () => {
++        expect(launcherSource).toContain('transition-[clip-path,opacity]');
++        expect(launcherSource).not.toContain('transition-[width,opacity]');
++        expect(launcherSource).toContain('clipPath: staticPreview ? undefined');
++        expect(launcherSource).toContain('inset(0 31.25% round 999px)');
++    });
++
+     it('横屏样式按 data-launcher-orientation 写，不用 @media (orientation)', () => {
+         expect(launcherSource).toContain('data-launcher-orientation={orientation}');
+         expect(styleContent).not.toMatch(/@media[^{]*orientation/);
+diff --git a/utils/useEmojiThumbnailCache.ts b/utils/useEmojiThumbnailCache.ts
+index 757d85dc..ec3f8880 100644
+--- a/utils/useEmojiThumbnailCache.ts
++++ b/utils/useEmojiThumbnailCache.ts
+@@ -9,18 +9,26 @@ export const EMOJI_THUMBNAIL_CACHE_LIMIT = 120;
+  */
+ export function useEmojiThumbnailCache(visible: Emoji[], library: Emoji[]): Emoji[] {
+     const [retained, setRetained] = useState<Emoji[]>([]);
+-    const currentNames = new Set(visible.map(emoji => emoji.name));
+-    const available = useMemo(() => new Map(library.map(emoji => [emoji.name, emoji])), [library]);
+-    const next = [...visible];
+-    for (const previous of retained) {
+-        if (next.length >= EMOJI_THUMBNAIL_CACHE_LIMIT) break;
+-        if (currentNames.has(previous.name)) continue;
+-        const current = available.get(previous.name);
+-        // Drop removed/replaced images even while their category is hidden.
+-        // A replacement is loaded only when its page is actually visited.
+-        if (current?.url === previous.url) next.push(current);
+-    }
+-    if (next.length === retained.length && next.every((emoji, index) => emoji === retained[index])) return retained;
++    // 打开表情面板前不用为整库建索引。打字不改变当前页或图库时复用上次核对结果。
++    const hasRetained = retained.length > 0;
++    const available = useMemo(() => hasRetained
++        ? new Map(library.map(emoji => [emoji.name, emoji])) : null, [hasRetained, library]);
++    const next = useMemo(() => {
++        if (!available) return visible.length ? visible : retained;
++        const currentNames = new Set(visible.map(emoji => emoji.name));
++        const result = [...visible];
++        for (const previous of retained) {
++            if (result.length >= EMOJI_THUMBNAIL_CACHE_LIMIT) break;
++            if (currentNames.has(previous.name)) continue;
++            const current = available.get(previous.name);
++            // Drop removed/replaced images even while their category is hidden.
++            // A replacement is loaded only when its page is actually visited.
++            if (current?.url === previous.url) result.push(current);
++        }
++        return result.length === retained.length && result.every((emoji, i) => emoji === retained[i])
++            ? retained : result;
++    }, [visible, retained, available]);
++    if (next === retained) return retained;
+     // Adjust during render so a deleted or replaced image cannot appear for one
+     // committed frame while an effect catches up. No reads/URL creation here.
+     setRetained(next);
