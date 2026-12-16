@@ -1,7 +1,7 @@
 import {stickerEyes} from './stickerInk.js';
 import {clippedImage} from './partImages.js';
 import {belowOutline,sampleRings, smoothEdge,warpPath} from './curves.js';
-import {matchesHair,baseColor,bendPoint, drawPiece, pose, shapedPath, svg, units} from './geometry.js';
+import {matchesHair,baseColor,bendPoint, drawPiece, effectiveEdit, pose, shapedPath, svg, units} from './geometry.js';
 import {deformContour,eyeContour} from './contour.js';
 import {irisPaint,eyeShine} from './eyeArt.js';
 import {sullyParts} from './sullyParts.js';
@@ -227,8 +227,9 @@ export function positionedShine(iris,side,catalog,transform,project,upper){
 
 // Old works can inherit different source artwork on the two sides.
 export function eyePart(catalog, id, edits, key, project) {
-  const side=key.split('-')[0], edit=edits[key] || {};
+  const side=key.split('-')[0];
   const base=edits[side]?.frame || id || 'eyes_01';
+  const edit=effectiveEdit(project,base,key,edits[key] || {});
   const source=edit.source || base;
   const extra=project?.artVersion>=3 && extraEyeShape(source,key,edit.texture?null:project);
   const native=extra || catalog[source]?.find(shape=>shape.key===key);

@@ -29,6 +29,22 @@ export const shineNames={dot:'圆点',star:'五角星',cross:'十字',spark:'四
 export const originalShines=['01','02','03','05','06'];
 export const defaults = Object.fromEntries(Object.entries(controls).map(([key, spec]) => [key, spec[3]]));
 
+// Use the same local coordinates as the nudge controls. Keep these defaults
+// out of saved edits so switching sources uses the newly selected style.
+export function placementDefaults(project,id,key,edit=project?.edits?.[id]?.[key] || {}){
+  if(!(project?.artVersion>=15) || edit.texture || edit.highlight)return;
+  const source=edit.source || id,kind=edit.shapeKey || key;
+  if(kind==='left-upper' || kind==='right-upper'){
+    if(source==='eyes_upper12')return {height:160};
+    if(source==='eyes_upper10')return {height:113};
+  }
+  if((source==='fronthair_01' || source==='fronthair_02') && (kind==='root-left' || kind==='root-right'))return {y:10};
+}
+export function effectiveEdit(project,id,key,edit=project?.edits?.[id]?.[key] || {}){
+  const placement=placementDefaults(project,id,key,edit);
+  return placement?{...placement,...edit}:edit;
+}
+
 export function svg(tag, attributes = {}) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
@@ -273,7 +289,7 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-const currentArtVersion=14;
+const currentArtVersion=15;
 export const supportedArtwork=v=>Number.isInteger(v) && v>=2 && v<=currentArtVersion;
 export function newProject({fresh=true}={}) {
   const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});

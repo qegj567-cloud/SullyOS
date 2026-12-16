@@ -1,5 +1,5 @@
 import {noseStyles} from './drawnFinishes.js';
-import {defaultInk,defaultNose,svg,drawPiece,hairShape,isHair,isExtra,narrowHair,hairMount,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
+import {defaultInk,defaultNose,svg,drawPiece,effectiveEdit,hairShape,isHair,isExtra,narrowHair,hairMount,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart} from './eyes.js';
 import {facePose} from './eyeProfiles.js';
 import {drawFigure,figureParts,headPose} from './figure.js';
@@ -125,7 +125,7 @@ export function drawNose(id,color=defaultNose.color){
 
 export function createPetScene({project,catalog,figureData,category,eyeStep,piece,figureUI,activeSides,irisFinish,hairTargets,hairFilter}){
   const customBody=()=>Boolean(project.figure && project.figure.body!=='original');
-  const editsFor = (id, key) => project.edits[id]?.[key] || {};
+  const editsFor = (id, key) => effectiveEdit(project,id,key);
   const hairColorFor=(id,key)=>project.hairPieceColors?(editsFor(id,key).color || project.hairColor):project.hairColor;
   function drawHair(cat,id,key,shape){
     const color=hairColorFor(id,key);

@@ -1,5 +1,5 @@
 import {loadStudioAssets} from './vectorAssets.js';
-import {drawHairTone,newGradientStrength} from './geometry.js';
+import {drawHairTone,effectiveEdit,newGradientStrength,placementDefaults} from './geometry.js';
 import {faceCombinations,faceSwatch,applyCombination,matchesCombination} from './faceCombinations.js';
 import {randomLook} from './randomLook.js';
 import {rearSections,rearCategory,rearSectionOf,shelfName,hairShelfStyles,wornInSection,matchesShelfCard,wearSection} from './hairSections.js';
@@ -306,7 +306,7 @@ let past=[], future=[];
 const activeBody=()=>project.figure?.body || 'original';
 const bodyName=id=>id==='original'?'原始素体':'素体 '+id;
 const selection = () => project.selected[category];
-const editsFor = (id, key) => project.edits[id]?.[key] || {};
+const editsFor = (id, key) => effectiveEdit(project,id,key);
 const hairColorFor=(id,key)=>project.hairPieceColors?(editsFor(id,key).color || project.hairColor):project.hairColor;
 const workingSide=()=>eyeSide==='right'?'right':'left';
 const currentEyePart=key=>eyePart(catalog,project.selected.eyes,project.edits[project.selected.eyes] || {},key,project);
@@ -418,12 +418,13 @@ function writeEdit(id,key,field,value) {
 }
 function writeSingle(id,key,field,value) {
   const slot=editsFor(id,key);
-  if(value===null && slot[field]==null)return;
+  if(value===null && project.edits[id]?.[key]?.[field]==null)return;
   if ((slot[field] ?? defaults[field])===value) return;
   remember();
   const edits=project.edits[id] ??= {};
   const target=edits[key] ??= {};
-  if(value===null)delete target[field];else target[field]=value;
+  if(value===null || placementDefaults(project,id,key,target)?.[field]===value)delete target[field];
+  else target[field]=value;
 }
 function transaction(fn) {
   const old=gesture;
@@ -1257,10 +1258,11 @@ function hairLabel(id,key,kind){
   return name+(isExtra(key)?' · '+key.slice(6):'');
 }
 function renderNudges(fields,slot){
+  const placement=placementDefaults(project,selection(),piece);
   const options=fields.filter(key=>key!=='curve' || category==='eyes' && !slot.assembly).map(key=>{
     const [title,min,max,initial,unit]=controls[key];
     const name=category==='eyes' && key==='height'?'高度':title;
-    return {key,name,min:noseMode()?-noseRange:min,max:noseMode()?noseRange:max,initial,unit};
+    return {key,name,min:noseMode()?-noseRange:min,max:noseMode()?noseRange:max,initial:placement?.[key] ?? initial,unit};
   });
   syncNumbers=addNudges($('adjustPart'),options,
     key=>currentEdit()[key] ?? controls[key][3],
@@ -2137,7 +2139,11 @@ function tuftReference(tab){
 }
 function hairThumbnail(item,single,crown){
   const parts=single?[single]:item.shapes;
-  const bounds=parts.map(s=>s.bounds);
+  const offset=s=>placementDefaults(project,item.id,s.key,{})?.y || 0;
+  const bounds=parts.map(s=>{
+    const [l,t,r,b]=s.bounds,dy=offset(s);
+    return [l,t+dy,r,b+dy];
+  });
   let l=Math.min(...bounds.map(b=>b[0])),t=Math.min(...bounds.map(b=>b[1]));
   let r=Math.max(...bounds.map(b=>b[2])),b=Math.max(...bounds.map(b=>b[3]));
   // Single pieces share the same head and stacking as a complete style.
@@ -2159,7 +2165,10 @@ function hairThumbnail(item,single,crown){
     const id=(single?'library':'style')+'-fill-'+item.id+'-'+s.key;
     const fill=hairFill(thumb,id,s,'var(--hair-preview)',
       edit.gradient ?? project.hairGradient,{gradientStrength:project.hairGradientStrength,...edit});
-    ink.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd',class:'hair-preview-part'}));
+    const path=svg('path',{d:s.path,fill,'fill-rule':'evenodd',class:'hair-preview-part'});
+    const dy=offset(s);
+    if(dy)path.setAttribute('transform','translate(0 '+dy+')');
+    ink.append(path);
     drawHairTone(ink,id+'-tone',s,edit,project.rearHairLight!==false);
   }
   if(crown){

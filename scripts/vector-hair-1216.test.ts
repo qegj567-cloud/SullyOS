@@ -57,7 +57,7 @@ it('shares the refined face across bodies without moving their mounts or overwri
   expect(Math.min(...ys)).toBeCloseTo(44.19,1);
   expect(Math.max(...ys)).toBe(315);
   expect(after.catalog.back1_04).toEqual(before.catalog.back1_04);
-  for(const version of [2,3,4,5,6,7,8,9,10,11,12,13,14])for(const category of ['fronthair','earhair','back1','back2']){
+  for(const version of [2,3,4,5,6,7,8,9,10,11,12,13,14,15])for(const category of ['fronthair','earhair','back1','back2']){
     const base={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
     hairMount({artVersion:version},category,base);
     if(version>=8 && !category.startsWith('back')){
@@ -184,7 +184,7 @@ it('v11 只将圆弧头顶从顶部压低 2%，底边、宽度和其余发片保
   expect(get(10).catalog.back1_01).toEqual(old.catalog.back1_01);
 });
 
-it.each([13,14])('v%i 初始圆弧等于 v12 试样的 99% × 98% 和下移 4 格，换回、存取不叠加微调',async artVersion=>{
+it.each([13,14,15])('v%i 初始圆弧等于 v12 试样的 99% × 98% 和下移 4 格，换回、存取不叠加微调',async artVersion=>{
   const {base,put}=await library();
   const {newProject,readProject,hairShape}=await load('geometry');
   const {artworkForNewDesigns}=await load('studioArtworkV2');
@@ -233,6 +233,33 @@ it.each([13,14])('v%i 较上一版只将斜分与齐刘海的左右发窝各下�
   expect(changes.sort()).toEqual(['fronthair_01','fronthair_02'].flatMap(id=>[id+'/root-left',id+'/root-right']));
 });
 
+it('v15 斜分与齐刘海发窝默认微调高低为 10，复用 v14 轮廓并保留手调、借用和贴图',async()=>{
+  const {base}=await library();
+  const {newProject,readProject,effectiveEdit,placementDefaults}=await load('geometry');
+  const {artworkForNewDesigns}=await load('studioArtworkV2');
+  const get=(v:number)=>artworkForNewDesigns(base,json('figureShapes'),v).catalog;
+  const old=get(14),catalog=get(15),work=newProject();
+  for(const id of ['fronthair_01','fronthair_02']){
+    expect(catalog[id]).toEqual(old[id]);
+    for(const key of ['root-left','root-right']){
+      expect(effectiveEdit(work,id,key)).toEqual({y:10});
+      expect(placementDefaults(work,id,key,{y:0}).y).toBe(10);
+      expect(effectiveEdit({...work,artVersion:14},id,key)).toEqual({});
+      expect(effectiveEdit(work,id,key,{texture:'custom'})).toEqual({texture:'custom'});
+    }
+    expect(effectiveEdit(work,id,'center')).toEqual({});
+    expect(work.edits[id]).toBeUndefined();
+  }
+  const borrowed={source:'fronthair_02',shapeKey:'root-right',x:-4};
+  work.edits.fronthair_03={'extra-1':borrowed};
+  work.edits.fronthair_01={'root-left':{y:0,angle:8},'root-right':{y:17}};
+  const saved=JSON.stringify(work),restored=readProject(JSON.parse(saved),catalog);
+  expect(effectiveEdit(restored,'fronthair_03','extra-1')).toEqual({...borrowed,y:10});
+  expect(effectiveEdit(restored,'fronthair_01','root-left')).toEqual({y:0,angle:8});
+  expect(effectiveEdit(restored,'fronthair_01','root-right')).toEqual({y:17});
+  expect(restored.edits).toEqual(JSON.parse(saved).edits);
+});
+
 it('adds complete drawn locks, splits the revised curl, and leaves all shared legacy shapes intact',async()=>{
   const {base,current,shelf}=await library();
   const {sampleRings}=await load('curves');
@@ -268,7 +295,7 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
   const {loadPetAssets}=await load('vectorAssets');
   const {wornInSection}=await load('hairSections');
   vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(root,'pieces',url.pathname.split('/').pop()!),'utf8')));
-  for(const version of [undefined,2,3,4,5,6,7,8,9,10,11,12,13,14]){
+  for(const version of [undefined,2,3,4,5,6,7,8,9,10,11,12,13,14,15]){
     const project=newProject();
     if(!version || version<3){delete project.earStyle;delete project.rearHairLight;}
     if(version)project.artVersion=version;else delete project.artVersion;
@@ -347,7 +374,7 @@ async function rearScene(){
   }
   vi.stubGlobal('DOMMatrix',Matrix);
   const project=newProject();
-  expect(project.artVersion).toBe(14);
+  expect(project.artVersion).toBe(15);
   project.figure=undefined;
   project.selected.eyes=project.selected.fronthair=project.selected.earhair=null;
   project.nose.style=project.mouthStyle='none';
