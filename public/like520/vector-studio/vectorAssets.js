@@ -173,7 +173,7 @@ export async function loadPetAssets(project){
   const catalog={...sullyCatalog};
   for(const id of heads)if(headIds.has(id))catalog[id]=rows.get(id).shapes || rows.get(id);
   appendCrownParts(catalog);
-  await loadHair1216(catalog,null,heads,project?.artVersion===3);
+  await loadHair1216(catalog,null,heads,project?.artVersion>=3);
   const garments=[...clothes].map(id=>rows.get(id));
   if(animals.size){
     const {animalItems}=await import('./animalParts.js');

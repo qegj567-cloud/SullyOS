@@ -10,10 +10,10 @@ import {mouthShapes} from './mouthShapes.js';
 import {artworkTypes,readCanvasArt,uploadedGarments,transformArtwork} from './customArtwork.js';
 import {alignmentGuides} from './alignment.js';
 import {bodysuit} from './basewear.js';
-import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill, hairGradients, defaultGradientStrength, hairGroup, hairShape, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, originalShines, pose, readProject, shineNames, shapedPath, svg, units} from './geometry.js';
+import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill, hairGradients, defaultGradientStrength, narrowHair, hairMount, hairGroup, hairShape, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, originalShines, pose, readProject, shineNames, shapedPath, svg, units} from './geometry.js';
 import {acrossHead,mirrorPlacement,twinOf,peerOf,detach,pairedDelta} from './hairMirror.js';
 import {drawEyes, paintInheritedEyes, eyePart, eyeColor, eyePreview, positionedShine, updateEyeOpening} from './eyes.js';
-import {extraEyes,faceShift,isExtraEye} from './eyeProfiles.js';
+import {extraEyes,facePose,faceTransform,eyePose,eyeTransform,isExtraEye} from './eyeProfiles.js';
 import {standingBounds,wearFeedback} from './wearFeedback.js';
 import {petInteraction} from './petInteraction.js';
 import {addPins,contourMate,dragPins,removePins,symmetricOutline} from './contourMirror.js';
@@ -34,7 +34,7 @@ let figureData,figureUI;
 const figureMode=()=>category==='skin' || category==='clothes';
 const editingLegs=()=>category==='clothes' && figureUI?.isLegwear();
 const customBody=()=>Boolean(project.figure && project.figure.body!=='original');
-const earStyle=()=>project.artVersion===3 && customBody()?(project.earStyle || 'round'):null;
+const earStyle=()=>project.artVersion>=3 && customBody()?(project.earStyle || 'round'):null;
 let earTab=false;
 const editingEars=()=>earTab && category==='skin' && !!earStyle();
 const emptyFigure={body:'original',symmetry:true,clothes:{},edits:{}};
@@ -72,9 +72,15 @@ backgroundToggle.onclick=()=>{setBackground(backgroundColor.hidden);rememberBack
 backgroundColor.oninput=()=>stage.style.setProperty('--studio-solid-color',backgroundColor.value);
 backgroundColor.onchange=()=>{backgroundColor.oninput();rememberBackground();};
 const phoneRail=matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1000px) and (max-height:510px)');
-let catalog, items, originalArt, revisedArt, splitArt;
+let catalog, items, originalArt;
+const artworkVersions=new Map();
 function syncArtwork(){
-  const art=project.artVersion===3 ? splitArt : project.artVersion===2 ? revisedArt : originalArt;
+  const version=project.artVersion;
+  if(version && !artworkVersions.has(version)){
+    const {catalog,bodies}=originalArt;
+    artworkVersions.set(version,artworkForNewDesigns(catalog,{bodies},version));
+  }
+  const art=artworkVersions.get(version) || originalArt;
   if(catalog===art.catalog)return;
   catalog=art.catalog;
   figureData.bodies=art.bodies;
@@ -321,7 +327,8 @@ const shapeFor=(id,key)=>id.startsWith('eyes_') ? eyePart(catalog,id,project.edi
   : isHair(id.split('_')[0]) ? hairShape(catalog,id,project.edits[id] || {},key)
   : catalog[editsFor(id,key).source || id]?.find(s=>s.key===key);
 function groupPose(cat,id){
-  return pose(cat,shapeFor(id,hairGroup),editsFor(id,hairGroup));
+  const placed=pose(cat,shapeFor(id,hairGroup),editsFor(id,hairGroup));
+  return narrowHair(project,cat)?hairMount(project,cat).multiply(placed):placed;
 }
 function headTransform(){
   if(customBody())return headPose(figureData,project.figure);
@@ -329,11 +336,13 @@ function headTransform(){
 }
 function parentPose(key){
   if(category==='skin')return new DOMMatrix();
-  const head=category==='eyes'?headTransform().translate(0,faceShift(project,'eyes')):headTransform();
+  const head=category==='eyes'?facePose(headTransform(),project,'eyes'):headTransform();
+  if(isHair(category) && key===hairGroup)return hairMount(project,category,head);
   if(isHair(category) && key!==hairGroup)return head.multiply(groupPose(category,selection()));
   if(category==='eyes' && key.includes('-')){
     const side=key.split('-')[0];
-    return head.multiply(pose(category,shapeFor(selection(),side),editsFor(selection(),side)));
+    const assembly=head.multiply(pose(category,shapeFor(selection(),side),editsFor(selection(),side)));
+    return eyePose(assembly,project,key);
   }
   return head;
 }
@@ -857,6 +866,10 @@ function paintPose(){
     hairNodes.get(key)?.parentNode.querySelector('[data-edge="'+key+'"]')?.setAttribute('transform',transform);
     selectedContours.get(key)?.setAttribute('transform',transform);
   }
+  if(narrowHair(project,category) && project.hairHighlights){
+    const {syncHairLight}=drawing();
+    for(const node of hairNodes.values())syncHairLight(node,category,selection());
+  }
   if(!drag)refitHair();
   drawHandles(true);syncNumbers();
 }
@@ -1009,7 +1022,7 @@ function toggleHairSplit(){
 }
 $('mobileHairSplit').onclick=toggleHairSplit;
 function hasRearHairLight(){
-  if(project.artVersion===3)return true;
+  if(project.artVersion>=3)return true;
   // Legacy projects can also wear new tails, including as an extra lock.
   return ['back1','back2'].some(cat=>{
     const id=project.selected[cat];
@@ -1535,7 +1548,9 @@ function featureCards(styles,selected,draw,choose){
     }));
     card.setAttribute('aria-label',name);
     const thumb=svg('svg',{viewBox:[l-5,t-5,r-l+10,b-t+10].join(' '),'aria-hidden':'true'});
-    thumb.append(draw(id));
+    const feature=draw(id);
+    if(project.artVersion===4)feature.setAttribute('transform',faceTransform(project,eyeStep));
+    thumb.append(feature);
     const caption=document.createElement('small');caption.textContent=name;
     card.append(thumb,caption);
     return card;
@@ -1628,6 +1643,7 @@ function renderEyeFinishes(side){
         thumb.setAttribute('viewBox',[l-3,t-3,r-l+6,b-t+6].join(' '));
         const clip=svg('clipPath',{id:'iris-art-preview'}),paint=svg('g',{'clip-path':'url(#iris-art-preview)'});
         clip.append(svg('path',{d:shapedPath({...shape,path:shape.neutralPath || shape.path},layer.edit.curve)}));
+        if(project.artVersion===4)paint.setAttribute('transform',faceTransform(project,'eyes')+' '+eyeTransform(project,side));
         paint.append(irisPaint(shape.bounds,layer.edit.color));thumb.append(clip,paint);
       }else if(project.artVersion>=2){
         thumb=eyePreview(catalog,code,side+'-shine',project);
@@ -2096,7 +2112,7 @@ function showHairLights(){
   $('styleTitle').append(' ',upload);
 }
 const hairStyleCards=new Map();
-function hairThumbnail(item,single){
+function hairThumbnail(item,single,crown){
   const parts=single?[single]:item.shapes;
   const bounds=parts.map(s=>s.bounds);
   let l=Math.min(...bounds.map(b=>b[0])),t=Math.min(...bounds.map(b=>b[1]));
@@ -2105,15 +2121,25 @@ function hairThumbnail(item,single){
   // Single pieces and very small details are enlarged for inspection.
   const guide=!single && hairTab()!=='tuft';
   if(guide){l=Math.min(l,40);r=Math.max(r,436);t=Math.min(t,34);b=Math.max(b,326);}
+  if(crown)b=Math.max(b,crown.bounds[1]+15);
   const pad=Math.max(r-l,b-t)*.07;
   const thumb=svg('svg',{viewBox:[l-pad,t-pad,r-l+2*pad,b-t+2*pad].join(' '),'aria-hidden':true,class:'hair-swatch'});
+  const mount=guide?hairMount(project,category):null;
+  const ink=mount && !mount.isIdentity?svg('g',{transform:mount.toString()}):thumb;
+  if(ink!==thumb)thumb.append(ink);
   for(const s of parts){
     const edit=single?{}:editsFor(item.id,s.key);
     const id=(single?'library':'style')+'-fill-'+item.id+'-'+s.key;
     const fill=hairFill(thumb,id,s,'var(--hair-preview)',
       edit.gradient ?? project.hairGradient,{gradientStrength:project.hairGradientStrength,...edit});
-    thumb.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd',class:'hair-preview-part'}));
-    drawHairTone(thumb,id+'-tone',s,edit,project.rearHairLight!==false);
+    ink.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd',class:'hair-preview-part'}));
+    drawHairTone(ink,id+'-tone',s,edit,project.rearHairLight!==false);
+  }
+  if(crown){
+    // A close-up of the selected crown covers the planted end of a curl.
+    // Individual pieces in the library still show their whole silhouette.
+    thumb.setAttribute('overflow','hidden');
+    thumb.append(svg('path',{d:crown.path,fill:'var(--hair-preview)','fill-rule':'evenodd',class:'hair-preview-part'}));
   }
   if(guide){
     // Draw the shared head in its real hair coordinates. The same solid
@@ -2143,20 +2169,24 @@ function showHairStyles(){
   const tab=hairTab(),rear=rearCategory(category);
   const gradientFor=(id,key)=>editsFor(id,key).gradient ?? project.hairGradient;
   const styles=hairShelfStyles(tab,items,catalog);
+  const cap=tab==='tuft' && project.artVersion>=4 && !activeArt('back1') &&
+    wornInSection(project,catalog,'crown')[0];
+  const crown=cap && catalog[cap.source].find(s=>s.key===(cap.joined?'crown':cap.kind));
   const gradients=project.artVersion+'-'+(project.rearHairLight!==false)+'-'+styles.flatMap(({id,shapes})=>shapes.map(s=>{
     const edit=editsFor(id,s.key);
     return gradientFor(id,s.key)+(edit.texture || edit.highlight?'-art':edit.gradientStrength ?? project.hairGradientStrength ?? defaultGradientStrength);
   })).join(',');
-  if(hairStyleCards.get(tab)?.gradients!==gradients){
+  const cached=hairStyleCards.get(tab);
+  if(cached?.gradients!==gradients || cached.crown!==crown){
     const cards=[button('无',false,()=>rear?chooseSection(null):choose(null))];
     cards[0].className='hair-empty';
     cards[0].setAttribute('aria-label','无'+hairTitle());
     for(const item of styles){
       const card=button('',false,()=>rear?chooseSection(item):choose(item.id)),label=document.createElement('small');
       card.dataset.style=item.id;card.setAttribute('aria-label',hairTitle()+' '+item.name);
-      label.textContent=item.name;card.append(hairThumbnail(item),label);cards.push(card);
+      label.textContent=item.name;card.append(hairThumbnail(item,null,crown),label);cards.push(card);
     }
-    hairStyleCards.set(tab,{cards,gradients});
+    hairStyleCards.set(tab,{cards,gradients,crown});
   }
   const {cards}=hairStyleCards.get(tab);
   grid.style.setProperty('--hair-preview',project.hairColor);
@@ -2652,7 +2682,8 @@ async function eyeArtwork(art,kind,valid,toWorld){
     remember();project.selected.eyes=id;unwearArt('eyes');
     for(const side of sides){
       const key=side+'-'+targetKind,assembly=eyePart(catalog,id,edits,side,project),layer=eyePart(catalog,id,edits,key,project);
-      const m=headTransform().translate(0,faceShift(project,'eyes')).multiply(pose('eyes',assembly.shape,assembly.edit)).multiply(pose('eyes',layer.shape,layer.edit)).inverse().multiply(toWorld);
+      const socket=facePose(headTransform(),project,'eyes').multiply(pose('eyes',assembly.shape,assembly.edit));
+      const m=eyePose(socket,project,key).multiply(pose('eyes',layer.shape,layer.edit)).inverse().multiply(toWorld);
       let data;
       if(image){
         const canvas=document.createElement('canvas');canvas.width=canvas.height=units;
@@ -3023,8 +3054,6 @@ try {
     }
   });
   originalArt={catalog:data,bodies:figures.bodies};
-  revisedArt=artworkForNewDesigns(data,figures);
-  splitArt=artworkForNewDesigns(data,figures,3);
   syncArtwork();
   items = manifest.filter(i => Object.hasOwn(catalog, i.id));
   if(location.hash==='#body'){category='skin';workspaceMode='library';}

@@ -1,7 +1,7 @@
 import {noseStyles} from './drawnFinishes.js';
-import {defaultInk,defaultNose,svg,drawPiece,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
+import {defaultInk,defaultNose,svg,drawPiece,hairShape,isHair,isExtra,narrowHair,hairMount,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart} from './eyes.js';
-import {faceShift} from './eyeProfiles.js';
+import {facePose} from './eyeProfiles.js';
 import {drawFigure,figureParts,headPose} from './figure.js';
 import {stickerMouths} from './stickerInk.js';
 import {mouthShapes} from './mouthShapes.js';
@@ -133,15 +133,28 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const node=drawPiece(cat,shape,{gradient:project.hairGradient,gradientStrength:project.hairGradientStrength,
       rearHairLight:project.rearHairLight,
       hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color,
-      explicitTint:project.hairPieceColors && !!editsFor(id,key).color});
+      explicitTint:project.hairPieceColors && !!editsFor(id,key).color,sharedLight:narrowHair(project,cat)});
+    syncHairLight(node,cat,id);
     node.dataset.hairColor=color;return node;
   }
   const hairKeys=id=>[...catalog[id].filter(s=>!s.sectionOnly).map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
   const shapeFor=(id,key)=>id.startsWith('eyes_') ? eyePart(catalog,id,project.edits[id] || {},key,project).shape
     : isHair(id.split('_')[0]) ? hairShape(catalog,id,project.edits[id] || {},key)
     : catalog[editsFor(id,key).source || id]?.find(s=>s.key===key);
+  const userPose=(cat,id)=>pose(cat,shapeFor(id,hairGroup),editsFor(id,hairGroup));
   function groupPose(cat,id){
-    return pose(cat,shapeFor(id,hairGroup),editsFor(id,hairGroup));
+    const placed=userPose(cat,id);
+    return narrowHair(project,cat)?hairMount(project,cat).multiply(placed):placed;
+  }
+  function syncHairLight(node,cat,id){
+    if(!narrowHair(project,cat))return;
+    const light=node.querySelector('[data-hair-shine] > *');
+    if(!light)return;
+    // Narrow only the clip. A continuous shine spans front, ear and back
+    // hair in the same coordinates, including when an upload is used.
+    const local=userPose(cat,id).multiply(new DOMMatrix(node.getAttribute('transform')));
+    const correction=local.inverse().multiply(hairMount(project,cat).inverse()).multiply(local);
+    light.setAttribute('transform',correction.toString());
   }
   function headTransform(){
     if(customBody())return headPose(figureData,project.figure);
@@ -259,7 +272,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       }
       content.append(drawHairLayer(cat,id,scope));
     }
-    if(scope==='all' && !template)placeWisps(content);
+    if(scope==='all' && !template)placeRearHair(content);
     // Reuse the live eyes, including blinks and gaze. Only the hair pixels
     // can receive ink. Multiply keeps pale lids from bleaching dark bangs.
     const eyes=project.eyeOverlay && content.querySelector('#studio-eyes');
@@ -280,8 +293,8 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       // Mouth animation replaces its ink in place. Keep the new resting
       // position on the mount, preserving user offsets and uploaded artwork.
       const part=node.dataset.category;
-      const dy=!node.hasAttribute('data-artwork') && (part==='nose' || part==='mouth') && faceShift(project,part);
-      const wrapper=svg('g',{transform:(dy?head.translate(0,dy):head).toString()});
+      const facial=!node.hasAttribute('data-artwork') && (part==='nose' || part==='mouth');
+      const wrapper=svg('g',{transform:(facial?facePose(head,project,part):head).toString()});
       node.replaceWith(wrapper);wrapper.append(node);
     }
     for(const group of content.querySelectorAll('[data-figure]')){
@@ -301,29 +314,43 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     return content;
   }
 
-  // The new side locks are painted over the crown, below its tuft and the
-  // face. Keep all saved pieces in their original editing groups. Only
-  // split the rendered planes, retaining each owner's pose and outline.
-  function placeWisps(content){
+  // Split the rendered planes only. Saved pieces retain their original
+  // editing groups, including the pose, selection keys and outline settings.
+  function placeRearHair(content){
     const tail=content.querySelector('#studio-back2');
-    if(!tail)return;
+    const crown=content.querySelector('#studio-back1');
     function parts(layer,cat,test){
       return [...layer.children].filter(n=>n.dataset.piece && test(shapeFor(project.selected[cat],n.dataset.piece)));
     }
-    const wisps=parts(tail,'back2',s=>s.overCrown);
-    if(!wisps.length)return;
-    const crown=content.querySelector('#studio-back1');
-    if(!crown){tail.append(...wisps);return;}
     function plane(group,cat,nodes,section,after){
       const id=group.id+'-'+section,split=svg('g',{id,'data-hair-owner':cat,'data-pet-hair':id,
         transform:group.getAttribute('transform')});
       split.append(...nodes);
-      after.after(split);
+      if(after)after.after(split);
+      else{
+        split.setAttribute('data-rear-tuft','');
+        content.prepend(split);
+      }
       syncHairOutline(group,cat,project.selected[cat]);
       syncHairOutline(split,cat,project.selected[cat]);
       return split;
     }
+    // In v4 the scalp hides the planted end of the curl. This also applies
+    // with no side locks or tail and to borrowed/duplicated individual tufts.
+    if(project.artVersion>=4){
+      for(const [layer,cat] of [[crown,'back1'],[tail,'back2']]){
+        if(!layer)continue;
+        const tufts=parts(layer,cat,s=>s.kind==='tuft');
+        if(tufts.length)plane(layer,cat,tufts,'tuft');
+      }
+    }
+    if(!tail)return;
+    const wisps=parts(tail,'back2',s=>s.overCrown);
+    if(!wisps.length)return;
+    if(!crown){tail.append(...wisps);return;}
     const locks=plane(tail,'back2',wisps,'wisps',crown);
+    if(project.artVersion>=4)return;
+    // Earlier projects kept curls above their side locks.
     const tufts=parts(crown,'back1',s=>s.kind==='tuft');
     if(tufts.length)plane(crown,'back1',tufts,'tuft',locks);
   }
@@ -349,5 +376,5 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     }
     group.prepend(ink);
   }
-  return {scene,drawHair,drawHairLayer,drawMouth,drawMotionMouth,syncHairOutline};
+  return {scene,drawHair,drawHairLayer,drawMouth,drawMotionMouth,syncHairOutline,syncHairLight};
 }

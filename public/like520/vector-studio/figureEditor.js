@@ -711,7 +711,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       },style===earStyle());
       choice.dataset.earStyle=style;
       choice.setAttribute('aria-label',label);
-      choice.prepend(earPreview(style,skin));
+      choice.prepend(earPreview(style,skin,head.facePath));
       presets.append(choice);
     }
     const hint=document.createElement('p');

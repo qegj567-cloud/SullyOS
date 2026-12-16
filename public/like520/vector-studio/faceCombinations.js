@@ -1,6 +1,6 @@
 import {svg} from './geometry.js';
 import {drawEyes,eyePart} from './eyes.js';
-import {faceShift} from './eyeProfiles.js';
+import {faceShift,faceTransform} from './eyeProfiles.js';
 
 // A combination uses only ordinary, editable feature choices. No separate
 // preset index needs to be kept in sync with manual edits or old JSON files.
@@ -65,8 +65,8 @@ export function faceSwatch(project,catalog,choice,drawNose,drawMouth){
   view.append(eyes);
   if(full){
     for(const node of [drawNose(preview.nose.style),drawMouth(choice.mouth)]){
-      const offset=faceShift(project,node.dataset.category);
-      if(offset)node.setAttribute('transform','translate(0 '+offset+')');
+      const mount=faceTransform(project,node.dataset.category);
+      if(mount)node.setAttribute('transform',mount);
       view.append(node);
     }
   }

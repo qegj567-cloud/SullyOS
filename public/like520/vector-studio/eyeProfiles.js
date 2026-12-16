@@ -5,7 +5,41 @@ import {extraProfiles} from './eyeProfilesV3.js';
 // deltas through the fixed head mount, never through the new ear bounds.
 const unit=241/(4*159.9);
 const shifts={eyes:-19*unit,nose:-20*unit,mouth:-10*unit};
-export const faceShift=(project,part)=>project?.artVersion>=3?shifts[part] || 0:0;
+export function faceShift(project,part){
+  if(project?.artVersion===3)return shifts[part] || 0;
+  return project?.artVersion===4 && part==='nose' ? -4*unit : 0;
+}
+
+// V4 starts at the original height. One uniform scale about the centre
+// of the old face bounds moves the centres of the features together too.
+const reduction=.02;
+const compact={x:237.5*reduction,y:257*reduction,scale:1-reduction};
+export function faceTransform(project,part){
+  const y=faceShift(project,part);
+  if(project?.artVersion===4)return 'translate('+compact.x+' '+(compact.y+y)+') scale('+compact.scale+')';
+  return y?'translate(0 '+y+')':'';
+}
+export function facePose(head,project,part){
+  const y=faceShift(project,part);
+  if(project?.artVersion===4)return head.translate(compact.x,compact.y+y).scale(compact.scale);
+  return y?head.translate(0,y):head;
+}
+
+// Each socket has its own fixed origin inside the face. Moving a pupil,
+// blinking or changing the lash must not pull the other eye towards it.
+const eyeScale=.96*.98;
+const eyeReduction=1-eyeScale;
+const socketX=side=>eyeReduction*(side==='left'?180:295);
+// Lift each eye eight template pixels inside the scaled face, leaving
+// the brows on the original mount. The nose moves only half as far.
+const socketY=eyeReduction*269-8*unit/compact.scale;
+export function eyeTransform(project,side){
+  return project?.artVersion===4?'translate('+socketX(side)+' '+socketY+') scale('+eyeScale+')':'';
+}
+export function eyePose(assembly,project,key){
+  if(project?.artVersion!==4 || key.endsWith('-brow'))return assembly;
+  return assembly.translate(socketX(key.split('-')[0]),socketY).scale(eyeScale);
+}
 
 // An individual lash or iris is an edit source only. It must never become
 // a whole-eye selection or replace the frame used for the opposite side.

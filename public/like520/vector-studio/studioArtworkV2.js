@@ -34,7 +34,7 @@ export function artworkForNewDesigns(source,figures,version=2){
     if(!id.startsWith('fronthair_') || id==='fronthair_sully')continue;
     const parting=id==='fronthair_03' || id==='fronthair_04';
     catalog[id]=parts.map(part=>{
-      if(parting && version===3 && part.key==='center'){
+      if(parting && version>=3 && part.key==='center'){
         return {...part,hairTone:{path:hairlineShadows[id],mix:-.25}};
       }
       if(!part.key.startsWith('root-') || part.shade!=null)return part;
@@ -42,9 +42,9 @@ export function artworkForNewDesigns(source,figures,version=2){
       return {...part,shade:.269,rootTint:true,...(parting && version===2?{optional:false}:{})};
     });
   }
-  if(version===3){
-    next.bodies=splitHeadBodies(next.bodies);
-    applyHair1216(catalog);
+  if(version>=3){
+    next.bodies=splitHeadBodies(next.bodies,version);
+    applyHair1216(catalog,version);
   }
   return {catalog,bodies:next.bodies};
 }

@@ -84,7 +84,7 @@ it('uses the revised curves and self-contained glints only on new looks', async 
   const {eyePart,eyeColor,drawEyes,eyePreview}=await load('eyes');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
   const project=newProject();
-  expect(project.artVersion).toBe(3);
+  expect(project.artVersion).toBe(4);
   const old={...project};
   delete old.artVersion;
   const reference=catalog.eyes_01.find((s:any)=>s.key==='left-iris');
@@ -242,23 +242,73 @@ it('hides built-in and uploaded features without losing a mask or changing the o
   expect(restored.sources.eyes).toEqual(before.sources.eyes);
 });
 
-it('新版五官按画稿分别上移，新增眼珠和上睫毛可独立换款、保存、重开和导出',async()=>{
+it.each([3,4])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
   mockStudio();
   const {newProject,readProject}=await load('geometry');
-  const {extraEyes,faceShift,isExtraEye}=await load('eyeProfiles');
+  const {extraEyes,faceShift,faceTransform,facePose,eyePose,isExtraEye}=await load('eyeProfiles');
   const {eyePart,drawEyes,eyePreview}=await load('eyes');
+  const {faceCombinations,faceSwatch}=await load('faceCombinations');
+  const {createPetScene,drawNose}=await load('petScene');
   const {stickerLayers}=await load('petRuntime');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
-  const work=newProject(),old={...work,artVersion:2};
+  const work={...newProject(),artVersion},old={...work,artVersion:2};
+  const {drawMouth}=createPetScene({project:work,catalog});
+  const combo=faceSwatch(work,catalog,faceCombinations[0],drawNose,drawMouth);
   const units=4*159.9/241;
   for(const [part,px] of [['eyes',19],['nose',20],['mouth',10]] as const){
-    expect(faceShift(work,part)*units).toBeCloseTo(-px,6);
+    expect(faceShift(work,part)*units).toBeCloseTo(artVersion===3?-px:part==='nose'?-4:0,6);
     expect(faceShift(old,part)).toBe(0);
-    expect(faceShift({},part)).toBe(0);
+    expect(faceTransform(old,part)).toBe('');
+    expect(faceTransform({},part)).toBe('');
+    const y=5.14+faceShift(work,part);
+    const placement=artVersion===3?'translate(0 '+faceShift(work,part)+')':'translate(4.75 '+y+') scale(0.98)';
+    const node=combo.querySelector(part==='eyes'?'[id$="studio-eyes"]':'[data-category="'+part+'"]');
+    expect(node.getAttribute('transform')).toBe(placement);
+    // The editor's parent matrix must use the same mount as the exported SVG.
+    const head={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
+    facePose(head,work,part);
+    if(artVersion===3){
+      expect(head.translate).toHaveBeenCalledWith(0,faceShift(work,part));
+      expect(head.scale).not.toHaveBeenCalled();
+    }else{
+      expect(head.translate).toHaveBeenCalledWith(4.75,y);
+      expect(head.scale).toHaveBeenCalledWith(.98);
+    }
   }
   const draw=(project:any)=>drawEyes('eyes_01',catalog,project.edits.eyes_01,null,project.hairColor,{},project);
   expect(draw(old).hasAttribute('transform')).toBe(false);
-  expect(draw(work).getAttribute('transform')).toBe('translate(0 '+faceShift(work,'eyes')+')');
+  expect(draw(work).getAttribute('transform')).toBe(faceTransform(work,'eyes'));
+  expect(draw(old).querySelector('[data-eye-size]')).toBeNull();
+  for(const side of ['left','right']){
+    const socket=combo.querySelector('[data-eye-size="'+side+'"]');
+    const pose={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
+    eyePose(pose,work,side+'-brow');
+    expect(pose.scale).not.toHaveBeenCalled();
+    eyePose(pose,work,side+'-iris');
+    if(artVersion===3){
+      expect(socket).toBeNull();
+      expect(pose.scale).not.toHaveBeenCalled();
+      continue;
+    }
+    const cx=side==='left'?180:295;
+    const transform=socket.getAttribute('transform');
+    const [x,y,scale]=transform.match(/-?[\d.]+/g).map(Number);
+    expect(x+cx*scale).toBeCloseTo(cx,6);
+    expect(((y+269*scale)-269)*.98*units).toBeCloseTo(-8,6);
+    expect(pose.translate).toHaveBeenCalledWith(x,y);
+    expect(scale).toBeCloseTo(.96*.98,6);
+    expect(pose.scale).toHaveBeenCalledWith(scale);
+    for(const kind of ['white','upper','iris','lower','lid']){
+      expect(socket.querySelector('[data-piece="'+side+'-'+kind+'"]')).toBeTruthy();
+    }
+    expect(socket.querySelector('[data-piece$="-brow"]')).toBeNull();
+    expect(socket.parentElement.querySelector('[data-piece$="-brow"]')).toBeTruthy();
+    expect(socket.querySelector('[data-eye-shine]')).toBeTruthy();
+    const above=draw({...work,edits:{eyes_01:{[side+'-iris']:{shine:'dot',shineOrder:'above'}}}});
+    expect(above.querySelector('[data-eye-size="'+side+'"] [data-eye-shine]')).toBeTruthy();
+    const thumb=eyePreview(catalog,'eyes_01',side+'-iris',work);
+    expect(thumb.querySelector('[data-eye-size]').getAttribute('transform')).toBe(transform);
+  }
   const sources=(kind:string)=>extraEyes.filter(({id}:{id:string})=>isExtraEye(id,'left-'+kind));
   expect(sources('upper')).toHaveLength(5);
   expect(sources('iris')).toHaveLength(3);
@@ -277,6 +327,7 @@ it('新版五官按画稿分别上移，新增眼珠和上睫毛可独立换款�
     expect(parts[0].shape.path).toContain('C');
     expect(parts[0].shape.bounds[0]+parts[1].shape.bounds[2]).toBeCloseTo(475,4);
     const reloaded=readProject(JSON.parse(JSON.stringify(work)),catalog);
+    expect(reloaded.artVersion).toBe(artVersion);
     expect(reloaded.edits).toEqual(work.edits);
     const eye=draw(reloaded);
     expect(eye.querySelector('[data-piece="left-'+kind+'"] > path').getAttribute('d')).toBe(parts[0].shape.path);
@@ -284,6 +335,10 @@ it('新版五官按画稿分别上移，新增眼珠和上睫毛可独立换款�
     expect(eye.querySelectorAll('[data-eye-shine]')).toHaveLength(2);
   }
   const {sources:rendered}=await stickerLayers(work);
+  expect(rendered.eyes).toContain(faceTransform(work,'eyes'));
+  expect(rendered.brows).toContain(faceTransform(work,'eyes'));
+  expect(rendered.eyes.includes('data-eye-size')).toBe(artVersion===4);
+  expect(rendered.brows).not.toContain('data-eye-size');
   for(const kind of ['iris','upper']){
     const {shape}=eyePart(catalog,'eyes_01',work.edits.eyes_01,'left-'+kind,work);
     expect(rendered.eyes).toContain(shape.path);

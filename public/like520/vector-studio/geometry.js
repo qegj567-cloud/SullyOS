@@ -217,7 +217,14 @@ export function drawPiece(category, shape, edit, outline = false) {
   if(isHair(category) && edit.hairShine && (!edit.texture || edit.hairShineStyle==='custom') && !edit.highlight && !(shape.kind || shape.key).startsWith('root-')){
     const id='hair-shine-'+category+'-'+shape.key,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
     const common={'data-hair-shine':'','clip-path':`url(#${id})`,'pointer-events':'none'};
-    group.append(clip,edit.hairShineStyle==='custom'?svg('use',{...common,href:'#studio-custom-hair-light'}):svg('path',{...common,d:(hairLightStyles[edit.hairShineStyle] || hairLightStyles.band).path,...hairLightPaint(edit,color),'fill-rule':'evenodd'}));
+    const custom=edit.hairShineStyle==='custom';
+    const ink=custom?{href:'#studio-custom-hair-light'}:{d:(hairLightStyles[edit.hairShineStyle] || hairLightStyles.band).path,...hairLightPaint(edit,color),'fill-rule':'evenodd'};
+    const light=svg(custom?'use':'path',edit.sharedLight?ink:{...common,...ink});
+    if(edit.sharedLight){
+      const cropped=svg('g',common);
+      cropped.append(light);
+      group.append(clip,cropped);
+    }else group.append(clip,light);
   }
   // Keep the peaks at the hairline visible even through a band of shine.
   if(shape.hairTone)drawHairTone(group,'tone-'+category+'-'+shape.key,shape,edit,edit.rearHairLight);
@@ -227,6 +234,13 @@ export function drawPiece(category, shape, edit, outline = false) {
 
 export const isHair=category=>['fronthair','earhair','back1','back2'].includes(category);
 export const hairGroup='group';
+// Narrow the two front hair planes about the head axis. Keep the same
+// local coordinates for painted textures, mirrors and individual edits.
+export const narrowHair=(project,category)=>project.artVersion===4 && (category==='fronthair' || category==='earhair');
+export function hairMount(project,category,base=new DOMMatrix()){
+  if(!narrowHair(project,category))return base;
+  return base.translate(238,0).scale(.98,1).translate(-238,0);
+}
 export const isExtra=key=>/^extra-[1-9]\d*$/.test(key);
 export function hairSourcesMatch(id,source){
   const a=id.split('_')[0],b=source.split('_')[0];
@@ -259,7 +273,7 @@ export function newProject({fresh=true}={}) {
   const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});
   return { format:'sully-vector-studio', version:17, hideFace:false, figure:newFigure('01',fresh), hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
-  }, ...(fresh?{artVersion:3,earStyle:'round',rearHairLight:true,eyeOverlay:true,hairGradientStrength:newGradientStrength}:{}),
+  }, ...(fresh?{artVersion:4,earStyle:'round',rearHairLight:true,eyeOverlay:true,hairGradientStrength:newGradientStrength}:{}),
     edits:fresh?{eyes_01:{'left-iris':iris(),'right-iris':iris()}}:{} };
 }
 
@@ -274,9 +288,9 @@ export function readProject(data, catalog, includeBodies=true) {
   const project = newProject({fresh:false});
   // A saved design without this marker was positioned against the original
   // paths. Opening, saving or dressing it must never move it to newer art.
-  if(data.artVersion===2 || data.artVersion===3)project.artVersion=data.artVersion;
-  if(project.artVersion===3)project.earStyle=validEarStyle(data.earStyle)?data.earStyle:'round';
-  if(project.artVersion===3 || typeof data.rearHairLight==='boolean')project.rearHairLight=data.rearHairLight!==false;
+  if([2,3,4].includes(data.artVersion))project.artVersion=data.artVersion;
+  if(project.artVersion>=3)project.earStyle=validEarStyle(data.earStyle)?data.earStyle:'round';
+  if(project.artVersion>=3 || typeof data.rearHairLight==='boolean')project.rearHairLight=data.rearHairLight!==false;
   if(typeof data.eyeOverlay==='boolean')project.eyeOverlay=data.eyeOverlay;
   if(data.hideFace===true)project.hideFace=true;
   else setHiddenFeatures(project,data.hiddenFeatures);
@@ -358,7 +372,7 @@ export function readProject(data, catalog, includeBodies=true) {
         edit.source=source;
         if(saved.shapeKey)edit.shapeKey=saved.shapeKey;
       }else if(isExtra(key))throw Error('作品中的发片来源不存在');
-      else if(project.artVersion===3 && id.startsWith('eyes_') && isExtraEye(source,key))edit.source=source;
+      else if(project.artVersion>=3 && id.startsWith('eyes_') && isExtraEye(source,key))edit.source=source;
       else if (typeof source === 'string' && source.split('_')[0] === id.split('_')[0] && Object.hasOwn(catalog, source) && catalog[source].some(p => p.key === key)) edit.source = source;
       if(hair && key!==hairGroup && validFrame(saved.mirrorFrame))edit.mirrorFrame=saved.mirrorFrame.slice();
       if(typeof saved.flipX==='boolean')edit.flipX=saved.flipX;

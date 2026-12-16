@@ -135,7 +135,7 @@ export function isolatePetIds(root){
 async function render(raw){
   const loaded=await loadPetAssets(raw);
   const version=raw?.artVersion;
-  const art=version===2 || version===3 ? artworkForNewDesigns(loaded.catalog,loaded.figures,version) : null;
+  const art=[2,3,4].includes(version) ? artworkForNewDesigns(loaded.catalog,loaded.figures,version) : null;
   const catalog=art?.catalog || loaded.catalog,figures=art?{...loaded.figures,bodies:art.bodies}:loaded.figures;
   const project=readProject(raw,catalog,false);
   const figureData={...figures,currentFigure:()=>project.figure,currentEar:()=>project.earStyle,mainHairColor:()=>project.hairColor};
@@ -264,9 +264,11 @@ export async function stickerLayers(raw) {
   for(const node of [...body.children]){
     if(node.localName==='defs')continue;
     if(!node.dataset.figure){
-      // Reaction sprites have two rear planes. Append raised wisps and
-      // tufts to the crown layer in their on-screen order.
-      const category=node.firstElementChild?.dataset.hairOwner?'back1':node.querySelector('[data-category]')?.dataset.category;
+      // The rear head attachment follows the head without the tail's swing.
+      // Its first child stays behind both hair planes and rear headwear.
+      const plane=node.firstElementChild;
+      const category=plane?.hasAttribute('data-rear-tuft')?'hatBack':
+        plane?.dataset.hairOwner?'back1':node.querySelector('[data-category]')?.dataset.category;
       if(category)append(category==='nose'?'skin':category,node);
       else if(node.querySelector('#studio-eyes'))append('eyes',node);
       continue;

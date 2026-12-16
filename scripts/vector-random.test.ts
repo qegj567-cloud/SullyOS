@@ -14,7 +14,8 @@ it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s �
   const {randomLook}=await studio('randomLook');
   const {newProject,readProject}=await studio('geometry');
   const {newFigure,switchProjectBody,setSkinTone,outfitFitsBody}=await studio('figure');
-  const {appendCrownParts}=await studio('hairSections');
+  const {appendCrownParts,wornInSection,matchesShelfCard,hairShelfStyles}=await studio('hairSections');
+  const {loadHair1216,applyHair1216}=await studio('studioHair1216');
   const catalog=json('shapes');
   appendCrownParts(catalog);
   const items=json('../parts/manifest').filter(({id}:{id:string})=>Object.hasOwn(catalog,id));
@@ -23,6 +24,8 @@ it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s �
     items.push({id,categoryKey:id.split('_')[0]});
   }
 
+  await loadHair1216(catalog,items);
+  applyHair1216(catalog);
   const base=newProject();
   base.figure=newFigure(body==='original'?'01':'original');
   base.figure.clothes.coat=body==='original'?'cloth-160':'cloth-140';
@@ -49,6 +52,11 @@ it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s �
     expect(outfitFitsBody(figures,next.figure.clothes,body)).toBe(true);
     current=readProject(JSON.parse(JSON.stringify(next)),catalog);
     expect(current).toEqual(next);
+    for(const section of ['wisps','tails']){
+      const worn=wornInSection(current,catalog,section);
+      expect(worn.length).toBeGreaterThan(0);
+      expect(hairShelfStyles(section,items,catalog).some((card:unknown)=>matchesShelfCard(worn,card))).toBe(true);
+    }
     expect(current.figure).toMatchObject({body,edits:original.figure.edits});
     if(body==='original')expect(current.edits.skin_01).toEqual(original.edits.skin_01);
     else expect(current.figure.clothes.legwear).toBe('cloth-261');

@@ -27,9 +27,10 @@ export function randomLook(current,figures,items,catalog,random=Math.random){
   const hair=section=>pick(hairShelfStyles(section,items,catalog));
   selected.fronthair=hair('fronthair').id;
   selected.earhair=random()<.9?hair('earhair').id:null;
-  for(const [section,chance] of [['crown',1],['tuft',.53],['wisps',.43],['tails',.84]]){
-    wearSection(project,catalog,section,random()<chance?hair(section):null);
-  }
+  wearSection(project,catalog,'crown',hair('crown'));
+  wearSection(project,catalog,'tuft',random()<.53?hair('tuft'):null);
+  wearSection(project,catalog,'wisps',hair('wisps'));
+  wearSection(project,catalog,'tails',hair('tails'));
   const eyes=items.filter(i=>i.categoryKey==='eyes' && i.id!=='eyes_sully').map(i=>i.id);
   const open=eyes.filter(id=>catalog[id].some(s=>s.key==='left-iris'));
   const frame=pick(eyes);

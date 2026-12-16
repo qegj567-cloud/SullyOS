@@ -30,6 +30,43 @@ async function library(){
   return {base,current,shelf,put};
 }
 
+it('shares the refined face across bodies without moving their mounts or overwriting earlier artwork',async()=>{
+  const {base,current}=await library();
+  const figures=json('figureShapes');
+  const {artworkForNewDesigns}=await load('studioArtworkV2');
+  const {figurePath}=await load('figure');
+  const {earPreview}=await load('head1216');
+  const {hairMount}=await load('geometry');
+  const before=artworkForNewDesigns(base,figures,3);
+  const after=artworkForNewDesigns(base,figures,4);
+  const head=(data:any,id:string)=>data.bodies[id].find((p:any)=>p.key==='head');
+  for(const id of ['01','02']){
+    const old=head(before,id),face=head(after,id);
+    expect(face.bounds).toEqual(head(figures,id).bounds);
+    expect(figurePath(face)).not.toBe(figurePath(old));
+    expect(figurePath(face)).toBe(figurePath(head(after,'01')));
+    expect(earPreview('point',undefined,face.facePath).lastElementChild.getAttribute('d')).toBe(face.facePath);
+    expect(after.bodies[id].filter((p:any)=>p.key!=='head')).toEqual(before.bodies[id].filter((p:any)=>p.key!=='head'));
+  }
+  expect(before.catalog.back1_01).toEqual(current.back1_01);
+  expect(after.catalog.back1_01).not.toEqual(before.catalog.back1_01);
+  const {sampleRings}=await load('curves');
+  const crown=sampleRings(after.catalog.back1_01[0].path)[0];
+  const xs=crown.map(([x]:number[])=>x),ys=crown.map(([,y]:number[])=>y);
+  expect(Math.max(...xs)-Math.min(...xs)).toBeCloseTo(320*1.02);
+  expect(Math.min(...ys)).toBeCloseTo(44.19,1);
+  expect(Math.max(...ys)).toBe(315);
+  expect(after.catalog.back1_04).toEqual(before.catalog.back1_04);
+  for(const version of [2,3,4])for(const category of ['fronthair','earhair','back1','back2']){
+    const base={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
+    hairMount({artVersion:version},category,base);
+    if(version===4 && !category.startsWith('back')){
+      expect(base.translate.mock.calls).toEqual([[238,0],[-238,0]]);
+      expect(base.scale).toHaveBeenCalledWith(.98,1);
+    }else expect(base.scale).not.toHaveBeenCalled();
+  }
+});
+
 it('adds complete drawn locks, splits the revised curl, and leaves all shared legacy shapes intact',async()=>{
   const {base,current,shelf}=await library();
   const {sampleRings}=await load('curves');
@@ -65,9 +102,9 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
   const {loadPetAssets}=await load('vectorAssets');
   const {wornInSection}=await load('hairSections');
   vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(root,'pieces',url.pathname.split('/').pop()!),'utf8')));
-  for(const version of [undefined,2,3]){
+  for(const version of [undefined,2,3,4]){
     const project=newProject();
-    if(version!==3){delete project.earStyle;delete project.rearHairLight;}
+    if(!version || version<3){delete project.earStyle;delete project.rearHairLight;}
     if(version)project.artVersion=version;else delete project.artVersion;
     put(project,'wisps',wisps[0]);
     put(project,'tails',tail);
@@ -107,30 +144,61 @@ it('attaches the inner tint to the lock, warps it with both kinds of contour pin
   }
 });
 
-it('draws tail, crown, raised side locks and tufts below the head with unique outline targets',async()=>{
+async function rearScene(){
   const {current,put}=await library();
   const {newProject}=await load('geometry');
   const {createPetScene}=await load('petScene');
   class Matrix{
-    translate(){return this;} rotate(){return this;} scale(){return this;}
+    translate(){return this;} rotate(){return this;} scale(){return this;} multiply(){return this;}
+    inverse(){return this;}
     toString(){return 'matrix(1 0 0 1 0 0)';}
   }
   vi.stubGlobal('DOMMatrix',Matrix);
   const project=newProject();
+  expect(project.artVersion).toBe(4);
   project.figure=undefined;
   project.selected.eyes=project.selected.fronthair=project.selected.earhair=null;
   project.nose.style=project.mouthStyle='none';
   project.groupOutlines.hair=true;
   put(project,'tuft',tufts[0]);
+  const draw=()=>createPetScene({project,catalog:current}).scene();
+  const order=(root:DocumentFragment)=>Array.from(root.querySelectorAll('[id^="studio-back"],[data-piece="head"]'),n=>n.id || n.getAttribute('data-piece'));
+  return {project,put,draw,order,current};
+}
+
+it('preserves the v3 stacking order and keeps outline targets unique',async()=>{
+  const {project,put,draw,order}=await rearScene();
+  project.artVersion=3;
+  expect(order(draw())).toEqual(['studio-back1','head']);
   put(project,'wisps',wisps[3]);
   put(project,'tails',tail);
-  const root=createPetScene({project,catalog:current}).scene();
-  const layers=[...root.querySelectorAll('[id^="studio-back"],[data-piece="head"]')];
-  expect(layers.map(n=>n.id || n.dataset.piece)).toEqual([
+  const root=draw();
+  expect(order(root)).toEqual([
     'studio-back2','studio-back1','studio-back2-wisps','studio-back1-tuft','head']);
   const ids=[...root.querySelectorAll('[id]')].map(n=>n.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(layers[0].querySelector('[data-hair-tone]')).toBeTruthy();
+  expect(root.querySelector('#studio-back2 [data-hair-tone]')).toBeTruthy();
   project.rearHairLight=false;
-  expect(createPetScene({project,catalog:current}).scene().querySelector('[data-hair-tone]')).toBeNull();
+  expect(draw().querySelector('[data-hair-tone]')).toBeNull();
+});
+
+it('puts all independent tufts first in v4, with and without other hair planes',async()=>{
+  const {project,current,put,draw,order}=await rearScene();
+  const behind='studio-back1-tuft';
+  expect(order(draw())).toEqual([behind,'studio-back1','head']);
+  put(project,'tails',tail);
+  expect(order(draw())).toEqual([behind,'studio-back2','studio-back1','head']);
+  put(project,'wisps',wisps[3]);
+  project.edits.back1_01['extra-9']={source:tufts[4],shapeKey:'tuft',x:10,visible:true};
+  const scene=draw();
+  expect(order(scene)).toEqual([behind,'studio-back2','studio-back1','studio-back2-wisps','head']);
+  expect(scene.querySelectorAll('[data-rear-tuft] > [data-piece]')).toHaveLength(2);
+  expect(scene.querySelector('[data-rear-tuft]').dataset.hairOwner).toBe('back1');
+  const ids=[...scene.querySelectorAll('[id]')].map(n=>n.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  const {wearSection}=await load('hairSections');
+  wearSection(project,current,'tails',null);
+  expect(order(draw())).toEqual([behind,'studio-back2','studio-back1','studio-back2-wisps','head']);
+  wearSection(project,current,'tuft',null);
+  expect(draw().querySelector('[data-rear-tuft]')).toBeNull();
 });

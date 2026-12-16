@@ -290,7 +290,10 @@ export function mountPuppet(host,model,flat){
 
   const pieces={};
   const group=(name,nodes)=>{const g=svg('g',{'data-rig':name});g.append(...nodes);pieces[name]=g;return g;};
-  group('headBack',kids.slice(0,figIdx).filter(n=>n.tagName!=='defs' && !n.dataset?.figure));
+  const rear=kids.slice(0,figIdx).filter(n=>n.tagName!=='defs' && !n.dataset?.figure);
+  const rearTufts=rear.filter(n=>n.firstElementChild?.hasAttribute('data-rear-tuft'));
+  if(rearTufts.length)group('rearTufts',rearTufts);
+  group('headBack',rear.filter(n=>!rearTufts.includes(n)));
   const headFront=kids.slice(figIdx+1).filter(n=>n.tagName!=='defs' && !n.dataset?.figure);
   const mouthIdx=headFront.findIndex(n=>n.querySelector?.('[data-category="mouth"]') || n.dataset?.category==='mouth');
   const torsoNode=part('torso'),headNode=part('head');
@@ -550,6 +553,7 @@ export function mountPuppet(host,model,flat){
     if(p.headY || p.headX)H=T.translate(p.headX||0,p.headY||0).multiply(rotAt(I(),L.neck,p.head||0));
     local.torso=T;local.neck=T;
     local.headBack=H;local.headSkin=H;local.headFront=H;
+    if(pieces.rearTufts)local.rearTufts=H;
     for(const k of ['armL','armR','legL','legR']){
       const arm=k.startsWith('arm'),m=L[k],base=arm?T:R0;
       if(!arm && p.footsteps){
@@ -621,7 +625,7 @@ export function mountPuppet(host,model,flat){
 
   // 默认顺序：四肢整条都在躯干后面，皮肤自然融合不断缝。
   const defaultOrder=[
-    ...planes.clothesBack,'headBack',
+    'rearTufts',...planes.clothesBack,'headBack',
     'legLp','legL1','legLj','legL2','legRp','legR1','legRj','legR2',
     'armLp','armL1','armLj','armL2','armRp','armR1','armRj','armR2',
     'torso','neck','headSkin',...planes.clothes,'headFront',...planes.clothesFront,

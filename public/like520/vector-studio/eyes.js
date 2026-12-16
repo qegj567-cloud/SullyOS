@@ -6,7 +6,7 @@ import {deformContour,eyeContour} from './contour.js';
 import {irisPaint,eyeShine} from './eyeArt.js';
 import {sullyParts} from './sullyParts.js';
 import {eyeLights} from './drawnFinishes.js';
-import {eyeProfile,extraEyeShape,faceShift} from './eyeProfiles.js';
+import {eyeProfile,extraEyeShape,faceTransform,eyeTransform} from './eyeProfiles.js';
 
 // The expression artwork is already in head space. Split its ink into
 // ordinary editable eye slots before applying the editor's pose matrices.
@@ -286,7 +286,8 @@ export function closeStickerEye(eye,kind){
   const [cx,cy,width,,d]=ink[side];
   const scale=box.width*(kind==='happy'?.74:.83)/width;
   const lash=eye.querySelector('[data-piece="'+side+'-upper"]')?.querySelector(':scope > path,:scope > g[clip-path] > rect');
-  const transform=(anchor.getAttribute('transform') || '')+' translate('+(box.x+box.width/2)+' '+(box.y+box.height*.54)+') scale('+scale+') translate('+(-cx)+' '+(-cy)+')';
+  const socket=eye.querySelector('[data-eye-size]')?.getAttribute('transform');
+  const transform=(socket?socket+' ':'')+(anchor.getAttribute('transform') || '')+' translate('+(box.x+box.width/2)+' '+(box.y+box.height*.54)+') scale('+scale+') translate('+(-cx)+' '+(-cy)+')';
   eye.append(svg('path',{'data-wear-crease':kind,'data-sticker-ink':ink.source,d,transform,
     fill:lash?.getAttribute('fill') || '#000000','fill-rule':'evenodd','pointer-events':'none'}));
   setEyeClosed(eye,true);
@@ -299,8 +300,8 @@ export function paintInheritedEyes(root,color){
 export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project) {
   const result=svg('g',{id:'studio-eyes'});
   const modern=project?.artVersion>=2;
-  const offset=faceShift(project,'eyes');
-  if(offset)result.setAttribute('transform','translate(0 '+offset+')');
+  const mount=faceTransform(project,'eyes');
+  if(mount)result.setAttribute('transform',mount);
   for(const side of ['left','right']){
     const only=keys?.find(key=>key.startsWith(side));
     if(keys && !only)continue;
@@ -308,13 +309,18 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project
     const assembly=eyePart(catalog,id,edits,side,project);
     const group=svg('g',{'data-eye':side,transform:pose('eyes',assembly.shape,assembly.edit).toString()});
     if(hidden.effects)group.setAttribute('data-hide-effects','');
+    // Keep brows in the full face mount. The opening clip, all iris passes,
+    // both lashes and over-lash glints share one additional local transform.
+    const transform=eyeTransform(project,side);
+    const socket=transform?svg('g',{'data-eye-size':side,transform}):group;
+    if(transform && !hidden.eyes)group.append(socket);
     const openingId='eye-opening-'+side;
     const opening=svg('clipPath',{id:openingId,clipPathUnits:'userSpaceOnUse'});
     opening.append(svg('path',{'data-opening-edge':''}));
     const inside=svg('g',{'clip-path':'url(#'+openingId+')'});
     const upper=part('upper');
     if(modern && !upper.visible)inside.removeAttribute('clip-path');
-    if(!hidden.eyes)group.append(opening,inside);
+    if(!hidden.eyes)socket.append(opening,inside);
     let topShine;
     const order=modern ? ['white','iris','lower','lid','upper','brow'] : ['white','iris','lower','upper','lid','brow'];
     for(const kind of order){
@@ -365,7 +371,7 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project
           details.append(sullyInk(side,sullyParts.lid.slice(2)));
           node.append(clip,details);
         }
-        group.append(node);
+        (kind==='brow'?group:socket).append(node);
         continue;
       }
       const white=layer.source==='eyes_sully'?sullyWhite(shape,layer.edit):sclera(side,catalog,part('lid'),layer);
@@ -377,7 +383,7 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project
       const topId=openingId+'-with-ink',clip=svg('clipPath',{id:topId,clipPathUnits:'userSpaceOnUse'});
       clip.append(svg('path',{'data-opening-edge':''}),svg('path',{'data-opening-ink':''}));
       const over=svg('g',{'clip-path':'url(#'+topId+')'});over.append(topShine);
-      group.append(clip,over);
+      socket.append(clip,over);
     }
     if(!hidden.eyes)updateEyeOpening(group,upper);
     result.append(group);
@@ -400,7 +406,8 @@ export function eyePreview(catalog,id,key,project){
   const view=svg('svg',{viewBox:[side==='left'?114:248,kind==='brow'?193:222,113,kind==='brow'?111:86].join(' '),'aria-hidden':true});
   if(kind==='shine')view.setAttribute('viewBox',[side==='left'?142:257,239,76,64].join(' '));
   view.append(svg('rect',{width:472,height:472,fill:skinColor(project),opacity:.65}));
-  const eye=drawEyes('eyes_01',catalog,edits,[side],project.hairColor,{},project).firstElementChild;
+  const pair=drawEyes('eyes_01',catalog,edits,[side],project.hairColor,{},project);
+  const eye=pair.firstElementChild;
   const prefix='swatch-'+id+'-'+key+'-';
   for(const node of eye.querySelectorAll('[id]'))node.id=prefix+node.id;
   for(const node of eye.querySelectorAll('[clip-path]')){
@@ -409,6 +416,9 @@ export function eyePreview(catalog,id,key,project){
   for(const node of eye.querySelectorAll('[data-piece]')){
     if(kind!=='shine' && kind!=='iris' && node.dataset.piece!==key && !node.dataset.piece.endsWith('-white'))node.setAttribute('opacity','.48');
   }
-  view.append(eye);
+  if(project.artVersion===4){
+    pair.removeAttribute('id');
+    view.append(pair);
+  }else view.append(eye);
   return view;
 }
