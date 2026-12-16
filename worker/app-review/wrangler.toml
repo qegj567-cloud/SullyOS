@@ -1,10 +1,10 @@
 # SullyOS 自定义 App 审核库：发布过审名单（GET /list）、托管过审的包（GET /packages/<指纹>.zip），
-# 审核机器人用管理接口（/admin/*）验包、通过、撤销、记帖子地址、查询。设计见 docs/custom-apps.md「落地分期」的「第五期已定的做法」。
+# 审核机器人用管理接口（/admin/*）验包、通过、撤销、记帖子地址、查询。设计见 docs/custom-apps.md「审核后端」。
 #
 # 和举报 Worker（worker/app-report）部署在同一个 Cloudflare 账号上，域名 app-review.yukine.cc 要已经托管在这个账号里。
 # 首次部署步骤（在 worker/app-review/ 目录下）：
 #   1. npx wrangler login                                            # 登录放 yukine.cc 的那个账号
-#   2. npx wrangler d1 create sullyos-app-review                     # 把输出的 database_id 填进下面 [[d1_databases]]，替换全零占位
+#   2. npx wrangler d1 create sullyos-app-review                     # 把输出的 database_id 填进下面 [[d1_databases]]
 #   3. npx wrangler r2 bucket create sullyos-app-review-packages     # 保持私有：不开 r2.dev 公开访问，不绑自定义域名，包只经 Worker 发出
 #   4. npx wrangler d1 migrations apply sullyos-app-review --remote  # 建表
 #   5. npx wrangler secret put ADMIN_TOKEN                           # 粘贴一串随机长密钥（如 openssl rand -hex 32），同一串配给中转服务器的审核命令
@@ -31,8 +31,8 @@ SITE_URL = "https://friedsully.com"
 [[d1_databases]]
 binding = "DB"
 database_name = "sullyos-app-review"
-# 占位：先跑上面第 2 步 `wrangler d1 create`，把真实的 database_id 填在这里再部署。
-database_id = "00000000-0000-0000-0000-000000000000"
+# 官方部署的库。自己另行部署时换成 `wrangler d1 create` 输出的 database_id。
+database_id = "d527be6a-6024-41d0-a969-a99f1b4985d0"
 migrations_dir = "migrations"
 
 # 私有桶，存审核通过时的原始 zip，键是 packages/<指纹>.zip。
