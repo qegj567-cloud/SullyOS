@@ -768,6 +768,78 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("连不上审核服务", self.final_text(await self.fire(self.submit_it())))
         self.assertEqual(self.relay.submissions_today("5"), 0)
 
+    def panel_button_it(self, user="5"):
+        it = self.base_it(3, {"custom_id": "app_review:submit", "component_type": 2}, user=user, roles=())
+        it["channel_id"] = "700"
+        return it
+
+    def panel_modal_it(self, user="5", filename="Diary.zip"):
+        it = self.base_it(5, {"custom_id": "app_review:submit_modal", "components": [
+            {"type": 18, "id": 1, "component": {"type": 19, "id": 2, "custom_id": "package", "values": ["at9"]}}],
+            "resolved": {"attachments": {"at9": {"id": "at9", "filename": filename, "size": 3000,
+                                                  "url": f"{self.cdn}/{filename}"}}}}, user=user, roles=())
+        it["channel_id"] = "700"
+        return it
+
+    async def test_panel_command_posts_panel_in_current_channel(self):
+        it = self.admin_it("应用面板", [], roles=(ROLE, ADMIN_ROLE))
+        it["member"]["permissions"] = str(1 << 3)
+        self.assertIn("应用审核", self.immediate_text(await self.fire(it)))
+        it = self.admin_it("应用面板", [])
+        it["channel_id"] = "700"
+        calls = await self.fire(it)
+        panel = next(c for c in calls if c[:2] == ("POST", "/channels/700/messages"))
+        self.assertEqual(panel[2]["content"], R.REVIEW_PANEL_TEXT)
+        self.assertIn(f"最多送审 {R.REVIEW_SUBMITS_PER_DAY} 次", panel[2]["content"])
+        self.assertNotIn("flags", panel[2])  # 频道里的公开消息
+        self.assertEqual(panel[2]["components"][0]["components"][0]["custom_id"], "app_review:submit")
+        self.assertIn("面板已发", self.final_text(calls))
+        calls = await self.fire(it, fail={("POST", "/channels/700/messages"): 403})
+        self.assertIn("发不了消息", self.final_text(calls))
+
+    async def test_panel_button_opens_file_upload_modal(self):
+        calls = await self.fire(self.panel_button_it())
+        self.assertEqual(len(calls), 1)
+        modal = calls[0][2]
+        self.assertEqual((modal["type"], modal["data"]["custom_id"]), (9, "app_review:submit_modal"))
+        label = modal["data"]["components"][0]
+        self.assertEqual(label["type"], 18)
+        upload = label["component"]
+        self.assertEqual((upload["type"], upload["file_types"], upload["min_values"], upload["max_values"],
+                          upload["required"]), (19, [".zip"], 1, 1, True))
+
+    async def test_panel_modal_submits_like_slash_command(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        slash = await self.fire(self.submit_it())
+        modal = await self.fire(self.panel_modal_it())
+        self.assertEqual(self.review_seen[-1]["json"], {"attachmentUrl": f"{self.cdn}/Diary.zip"})
+        self.assertEqual(self.review_seen[-1], self.review_seen[-2])
+
+        def upload(calls):
+            c = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
+            return c[3]["payload_json"], c[3]["files[0]"]
+        self.assertEqual(upload(modal), upload(slash))
+        self.assertEqual(self.final_text(modal), self.final_text(slash))
+        self.assertEqual(self.relay.submissions_today("5"), 2)
+
+    async def test_panel_modal_rejects_non_zip_and_full_quota_skips_modal(self):
+        self.assertIn(".zip", self.immediate_text(await self.fire(self.panel_modal_it(filename="app.rar"))))
+        self.assertEqual(self.review_seen, [])  # file_types 只是客户端过滤，服务端照样拦
+        for i in range(R.REVIEW_SUBMITS_PER_DAY):
+            self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day) VALUES(?, '5', ?)",
+                                  (f"old{i}", R.today().isoformat()))
+        calls = await self.fire(self.panel_button_it())
+        self.assertIn("最多送审", self.immediate_text(calls))  # 不弹窗，直接提示
+        self.assertEqual(calls[0][2]["type"], 4)
+        self.assertIn("最多送审", self.immediate_text(await self.fire(self.panel_modal_it())))
+        self.assertEqual(self.review_seen, [])
+
+    async def test_panel_not_configured(self):
+        self.relay.app_review_channel_id = ""
+        for it in (self.panel_button_it(), self.panel_modal_it(), self.admin_it("应用面板", [])):
+            self.assertIn("还没配置", self.immediate_text(await self.fire(it)))
+        self.assertEqual(self.review_seen, [])
+
     async def test_unknown_interactions_get_no_reply(self):
         for it in ({"type": 2, "guild_id": GUILD, "data": {"name": "判断有误", "type": 1}},
                    self.base_it(3, {"custom_id": "someone_else:approve:5", "component_type": 2}),

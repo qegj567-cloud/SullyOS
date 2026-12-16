@@ -125,13 +125,15 @@ REVIEW_COMMANDS = [
     {**_ADMIN, "name": "应用查询", "description": "（审核）查某个 App 的审核记录", "options": [
          {"type": 3, "name": "关键词", "description": "指纹、举报里的代码指纹或 App 标识", "required": True},
      ]},
+    {**_ADMIN, "name": "应用面板", "description": "（审核）在当前频道发一条带「送审」按钮的面板"},
 ]
 REVIEW_COMMAND_KEYS = {(c["type"], c["name"]) for c in REVIEW_COMMANDS}
 ALL_COMMANDS = COMMANDS + REVIEW_COMMANDS
 # 按钮和输入框的 custom_id 前缀：同一机器人的其他进程只回自己前缀的，这里也只认这个前缀。
 # 动作 → 它出现在哪种 interaction 里（3 按钮，5 输入框提交）
 REVIEW_PREFIX = "app_review:"
-REVIEW_COMPONENT_ACTIONS = {"approve": 3, "reject": 3, "reject_modal": 5, "publish": 3}
+REVIEW_COMPONENT_ACTIONS = {"approve": 3, "reject": 3, "reject_modal": 5, "publish": 3,
+                            "submit": 3, "submit_modal": 5}
 # 审核 Worker 要先下载附件再校验，比 Discord 的 3 秒长得多，所以先回延迟应答
 REVIEW_TIMEOUT = 60
 REVIEW_LOOKUP_MAX_ROWS = 8
@@ -140,6 +142,16 @@ REVIEW_SUBMITS_PER_DAY = 3
 # Discord 单次请求的上限；再大的包机器人传不到审核频道，也不该整个读进中转的内存（服务上限 150 MB）
 REVIEW_ZIP_MAX = 25 * 1024 * 1024
 REVIEW_REJECT_REASON_MAX = 500
+# 送审频道里那条面板的正文。用 /应用面板 发出；改了这里要重新发一次面板才生效
+REVIEW_PANEL_TEXT = (
+    "**自定义 App 送审**\n"
+    "提交自己制作的自定义 App 进行审核，通过后安装时不再标注「未经审核」。\n\n"
+    "- 点击下方「送审」，上传打包好的 .zip。压缩包根目录直接放 manifest.json 和 app.js，不要外套文件夹。\n"
+    "- 审核内容：代码是否经过混淆，是否藏有按日期或条件触发的行为。功能完成度不在审核范围内。\n"
+    "- 审核结果由机器人私聊通知，请允许本服务器成员向你发送私信。通过后可选择发布到论坛。\n"
+    f"- 每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次。\n"
+    "- 更新版本需重新送审。"
+)
 DEFAULT_APP_SITE_URL = "https://friedsully.com"
 NO_MENTIONS = {"parse": []}
 # 面板按钮的 custom_id → 等同的命令。点按钮不需要频道的「使用应用命令」权限
@@ -686,8 +698,17 @@ class Relay:
         if it.get("guild_id") != self.guild_id or not member:
             await self.reply(it, review_message("这个命令只能在 SullyOS 的群里用。"))
             return True
-        if action == "应用送审":
-            await self.review_submit(it, member, data)
+        if action == "应用送审":  # 斜杠命令：附件在参数里
+            attachment_id = next((o["value"] for o in data.get("options", []) if o["name"] == "包"), "")
+            await self.review_submit(it, member, data.get("resolved", {}).get("attachments", {}).get(str(attachment_id)))
+            return True
+        if action == "submit":  # 面板上的按钮：额度已满就不弹窗
+            await self.review_submit_open(it, member)
+            return True
+        if action == "submit_modal":  # 面板弹窗：附件在上传组件的 values 里
+            attachment_id = next((c.get("values", [""])[0] for c in self.modal_fields(data)
+                                  if c.get("custom_id") == "package" and c.get("values")), "")
+            await self.review_submit(it, member, data.get("resolved", {}).get("attachments", {}).get(str(attachment_id)))
             return True
         # 和「中转管理」一样只认身份组，服务器管理员权限不算
         if self.app_review_role_id not in member.get("roles", []):
@@ -700,6 +721,8 @@ class Relay:
             await self.review_reject_open(it, arg)
         elif action == "reject_modal":
             await self.review_reject_submit(it, reviewer_id, arg)
+        elif action == "应用面板":
+            await self.run_deferred(it, lambda: self.post_panel(it["channel_id"]), "panel")
         else:
             await self.review_admin_command(it, reviewer_id, action, data)
         return True
@@ -791,28 +814,60 @@ class Relay:
 
     # ----- 作者送审 -----
 
-    async def review_submit(self, it: dict, member: dict, data: dict):
+    def submit_blocked(self, user_id: str) -> str | None:
+        if user_id in self.submitting:
+            return "你上一次送审还在处理，等它结束再送。"
+        # 只有成功转到审核频道的才写进 app_submissions，失败的自然不计数
+        if self.submissions_today(user_id) >= REVIEW_SUBMITS_PER_DAY:
+            return f"每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次，明天再来。"
+        return None
+
+    @staticmethod
+    def modal_fields(data: dict) -> list:
+        """输入框提交里的各个组件：新式的包在 Label 里（component），老式的包在行里（components）。"""
+        return [c for row in data.get("components", [])
+                for c in ([row["component"]] if row.get("component") else row.get("components", []))]
+
+    async def review_submit_open(self, it: dict, member: dict):
+        blocked = self.submit_blocked(member["user"]["id"])
+        if blocked:
+            await self.reply(it, review_message(blocked))
+            return
+        # file_types 只是客户端按扩展名过滤，提交后 review_submit 照样检查
+        await self.interaction_callback(it, {"type": 9, "data": {
+            "custom_id": f"{REVIEW_PREFIX}submit_modal", "title": "送审自定义 App",
+            "components": [{"type": 18, "label": "App 包", "description": "根目录直接是 manifest.json 和 app.js 的 .zip",
+                            "component": {"type": 19, "custom_id": "package", "min_values": 1, "max_values": 1,
+                                          "required": True, "file_types": [".zip"]}}]}})
+
+    async def review_submit(self, it: dict, member: dict, attachment: dict | None):
+        """送审的两个入口（斜杠命令、面板弹窗）共用这一段：检查、限额、验包、转到审核频道。"""
         user_id = member["user"]["id"]
-        attachment_id = str(next((o["value"] for o in data.get("options", []) if o["name"] == "包"), ""))
-        attachment = data.get("resolved", {}).get("attachments", {}).get(attachment_id)
         if not attachment or not str(attachment.get("filename", "")).lower().endswith(".zip"):
             await self.reply(it, review_message("只收 .zip 格式的 App 包。"))
             return
         if attachment.get("size", 0) > REVIEW_ZIP_MAX:
             await self.reply(it, review_message("包太大，机器人传不到审核频道。请直接联系审核人。"))
             return
-        if user_id in self.submitting:
-            await self.reply(it, review_message("你上一次送审还在处理，等它结束再送。"))
-            return
-        # 只有成功转到审核频道的才写进 app_submissions，失败的自然不计数
-        if self.submissions_today(user_id) >= REVIEW_SUBMITS_PER_DAY:
-            await self.reply(it, review_message(f"每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次，明天再来。"))
+        blocked = self.submit_blocked(user_id)
+        if blocked:
+            await self.reply(it, review_message(blocked))
             return
         self.submitting.add(user_id)
         try:
             await self.run_deferred(it, lambda: self.submit_job(user_id, attachment), "/admin/inspect")
         finally:
             self.submitting.discard(user_id)
+
+    async def post_panel(self, channel_id: str) -> str:
+        # 以机器人身份发，不用 interaction 回复：回复会带着「某某使用了命令」
+        status, result = await self.bot_api("POST", f"/channels/{channel_id}/messages", "panel", json=review_message(
+            REVIEW_PANEL_TEXT, public=True, components=review_button("送审", 1, f"{REVIEW_PREFIX}submit")))
+        if status == 403 or (isinstance(result, dict) and result.get("code") in (50001, 50013)):
+            return "机器人在这个频道发不了消息。请在频道权限里给机器人「查看频道」和「发送消息」。"
+        if status >= 300:
+            return f"面板没发出去（HTTP {status}），稍后再试。"
+        return "面板已发。"
 
     async def download_zip(self, url: str) -> bytes | None:
         async with self.direct.get(url, timeout=aiohttp.ClientTimeout(total=REVIEW_TIMEOUT)) as r:
@@ -946,11 +1001,8 @@ class Relay:
 
     async def review_reject_submit(self, it: dict, reviewer_id: str, author_id: str):
         message = it.get("message", {})  # 从按钮打开的输入框，提交时带着那条送审消息
-        reason = ""
-        for row in it["data"].get("components", []):
-            for c in ([row["component"]] if row.get("component") else row.get("components", [])):
-                if c.get("custom_id") == "reason":
-                    reason = str(c.get("value", "")).strip()
+        reason = next((str(c.get("value", "")).strip() for c in self.modal_fields(it["data"])
+                       if c.get("custom_id") == "reason"), "")
         if not message.get("id") or not reason:
             await self.reply(it, review_message("没收到退回原因，再点一次「退回」。"))
             return
