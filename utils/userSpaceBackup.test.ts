@@ -32,6 +32,18 @@ beforeEach(async () => {
     }
 });
 
+it('更新公告的中断标记不随备份或独立用户迁移，恢复保留本机状态', async () => {
+    const key = 'sullyos_notice_update_popup_progress_v1';
+    localStorage.setItem(key, 'sullyos_update_20261216_desktop_pet_seen');
+    expect(canMigrateLocalKey(key)).toBe(false);
+    expect(MIRRORED_KEYS).not.toContain(key);
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer());
+    expect(await zip.file('user-spaces.json')!.async('string')).not.toContain(key);
+    localStorage.setItem(key, 'local-notice');
+    await importUserSpaces(zip);
+    expect(localStorage.getItem(key)).toBe('local-notice');
+});
+
 it('恢复多用户 ZIP 保留打包之后完成的备份时间，并恢复包内的提醒频率', async () => {
     const now = Date.now();
     const stale = now - 10 * 86400000;

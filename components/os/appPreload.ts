@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { isAndroidDevice } from '../../utils/iosStandalone';
 import { AppID } from '../../types';
 
 type PreloadConnection = {
@@ -12,13 +13,16 @@ type PreloadNavigator = {
   connection?: PreloadConnection;
 };
 
+// Android 浏览器和安装包都等点按确认。划过图标和桌面空闲时不要解析整批 App。
+export const waitForAppClick = (platform = Capacitor.getPlatform()): boolean =>
+  platform === 'android' || (platform === 'web' && (isAndroidDevice() || /HarmonyOS|OpenHarmony/i.test(globalThis.navigator?.userAgent ?? '')));
+
 /** Low-end / constrained devices keep all bandwidth and CPU for explicit user actions. */
 export const shouldUseIdleAppPreload = (
   nav: PreloadNavigator = navigator as Navigator & PreloadNavigator,
   platform = Capacitor.getPlatform(),
 ): boolean => {
-  // APK chunks are already on disk. Avoid retaining unused apps in the WebView heap.
-  if (platform === 'android') return false;
+  if (waitForAppClick(platform)) return false;
   const connection = nav.connection;
   if (connection?.saveData) return false;
   if (connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return false;
@@ -83,7 +87,7 @@ let payloadWarmer: ((id: AppID) => Promise<unknown> | undefined) | null = null;
 export const setAppPayloadWarmer = (fn: (id: AppID) => Promise<unknown> | undefined): void => { payloadWarmer = fn; };
 
 /**
- * 网页在按下图标时预取，Android 安装包在确认点击时调用，避免翻页或整理时加载。
+ * Android 和鸿蒙在确认点击时调用，避免翻页或整理时加载。其他平台在按下图标时预取。
  * 这里只加载用户选中的一个 App，不在冷启动时批量预取。优先复用 PhoneShell 的模块 Promise；
  * 未注入时退化为直接预取 Vite 模块。
  */

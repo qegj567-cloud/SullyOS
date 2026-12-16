@@ -61,7 +61,7 @@ export function DesktopPetUpdatePopup({ onDone, onVisit, preview = false }: {
                 <div className="pet-release-version"><PawPrint weight="fill" size={17} /> v3.20</div>
                 <button type="button" className="pet-release-close" aria-label="关闭随行桌宠介绍" onClick={() => finish(false)}><X size={19} weight="bold" /></button>
                 <div className="pet-release-portrait" key={scene.id}>
-                    <img src={scene.image} alt={scene.alt} width="768" height="810" draggable={false} />
+                    <img src={scene.image} alt={scene.alt} width="768" height="810" decoding="async" draggable={false} />
                     <span>{scene.line}</span>
                 </div>
                 <svg aria-hidden="true" className="pet-release-wave" viewBox="0 0 400 40" preserveAspectRatio="none">

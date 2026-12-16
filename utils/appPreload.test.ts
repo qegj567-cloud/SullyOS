@@ -28,6 +28,13 @@ describe('preloadApp', () => {
     expect(shouldUseIdleAppPreload({}, 'android')).toBe(false);
   });
 
+  it.each(['Android', 'HarmonyOS', 'OpenHarmony'])('skips idle preloading on %s browsers', userAgent => {
+    vi.stubGlobal('navigator', { userAgent });
+    try {
+      expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8 }, 'web')).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('allows idle preloading on capable or unclassified devices', () => {
     expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8, connection: { effectiveType: '4g' } })).toBe(true);
     expect(shouldUseIdleAppPreload({})).toBe(true);

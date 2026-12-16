@@ -1,12 +1,11 @@
 
 import React from 'react';
-import { Capacitor } from '@capacitor/core';
 import type { AppConfig, AppID, OSTheme } from '../../types';
 import { Icons } from '../../constants';
 import { isPaperWallpaper, useOS } from '../../context/OSContext';
 import { useBlobRefUrl } from '../../utils/blobRef';
 import { getAcnhIcon } from './acnhIcons';
-import { preloadApp } from './appPreload';
+import { preloadApp, waitForAppClick } from './appPreload';
 import { isReducedBlurActive } from '../../utils/blurPolicy';
 import { customAppIconSrc, customAppInitial } from '../customApps/CustomAppIcon';
 
@@ -60,13 +59,12 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
   // 动森皮肤下标签用深棕色，其余优先采用宿主皮肤传入的 contentColorOverride，其次沿用主题 contentColor。
   const contentColor = contentColorOverride ?? appearance.contentColor;
 
-  // APK 的模块在本机。等横滑、长按和整理的拦截结束，确认点开时才开始解析，避免把划过的 App 留在内存里。
   const handlePointerDown = () => {
-    if (!inactive && Capacitor.getPlatform() !== 'android') preloadApp(app.id);
+    if (!inactive && !waitForAppClick()) preloadApp(app.id);
   };
   const handleClick = () => {
     if (inactive) return;
-    if (Capacitor.getPlatform() === 'android') preloadApp(app.id);
+    if (waitForAppClick()) preloadApp(app.id);
     onClick(app.id);
   };
 
