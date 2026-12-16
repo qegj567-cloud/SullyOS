@@ -947,23 +947,27 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 ### 标签与筛选
 点标签筛出对应素材 → 核对或移除图片。图库提供待用素材，添加到图库不会发布帖子；发布活动走自由活动。
 
-## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包
-能力：导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）
-核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框](../components/customApps/CustomAppPromptLayer.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
+## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店
+能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）
+核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框](../components/customApps/CustomAppPromptLayer.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
 桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「它会用到」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、超过 20 MB），照提示找做包的人改。
-iOS 安装包里没有应用管理，桌面上也没有这个 App，自定义 App 装不了也打不开；网页版和安卓版不受影响。
+iOS 安装包里没有「导入 App 包」，只能装过审的 App：从「浏览 App」或安装链接装。
 已经装过同一个 App 时，安装页顶部提示「将替换已安装的…（旧版本 → 新版本），它的数据会保留」，按钮变成「更新」；更新后数据、停用状态、存储配额和调模型的次数上限都保留，之前给过的授权全部清空，用到时重新问。
 安装页只告知、不授权。「它会用到」列的是包里申请的权限（读取角色、你的名字和人设、最近聊天、记忆、调模型、把内容写进你的数据），真正的授权在 App 第一次用到时由你点；什么都没申请的写「只使用它自己的存储」。会写数据的 App 在「把内容写进你的数据」下面逐条列出它的写入入口：叫什么、写到哪（比如「私聊里的卡片，以你的名义」）、手动还是自动；要在卡片里显示外部图片的，还会列出「卡片里的外部图片」的每个地址。
 手游、电子宠物、陪伴、家常这几套桌面皮肤不显示自定义 App 的图标，从应用管理点进去再点「打开」。外观预设和美化分享不带自定义 App 的位置；套用别人的预设时，自己装的 App 尽量留在原来的格子，被占了就排到空位。
+
+### 浏览 App
+应用管理列表最上面一行「浏览 App」→ 列出过审、而且作者同意在这里展示的 App，装过的标「已安装」或「更新」→ 点进去看图标、作者、版本、大小和简介 → 点「安装」（装过旧版的是「更新」）→ 下载好后进安装页，点「安装」。
+下载中返回就是取消。打不开列表时显示「加载失败」，点「重试」；之前打开过的话先显示上次的列表。装不上时按钮上方写着原因，和用链接安装的提示一样。不是所有过审的 App 都在这里：作者没同意展示的，只能用安装链接装。
 
 ### 用链接安装
 过审的 App 有一条安装链接（`https://friedsully.com/?install-app=` 后面跟一串 64 位的指纹），作者一般贴在 Discord 的帖子里。两种用法：
 - 在装着 SullyOS 的浏览器里直接打开这条链接：等启动和解锁完，自动进应用管理，下载好后进安装页，点「安装」。
 - 应用管理右上角「链接安装」→ 粘贴链接（别的网址开头的也行，或者只粘那串指纹）→「下一步」→ 安装页点「安装」。
-iPhone 上从主屏幕打开的 SullyOS 和 Safari 里的数据是分开的，在聊天软件里点链接会打开 Safari 里一个空的 SullyOS；这时复制链接，回主屏幕那个用「链接安装」粘贴。
-只有过审的 App 有链接。提示「不是过审的 App」时找作者要 .zip 文件导入；「这个 App 的审核已撤销」时下面写着原因，装不了；「审核名单获取失败」「下载失败」检查网络后再试；「下载的包与链接不符」说明下载到的东西被改过，不要装，可以反馈给维护者。下载中点「取消」就停下。iOS 安装包里打开链接不会有反应。
+iPhone 上从主屏幕打开的网页版 SullyOS 和 Safari 里的数据是分开的，在聊天软件里点链接会打开 Safari 里一个空的 SullyOS；这时复制链接，回主屏幕那个用「链接安装」粘贴。装了 iOS 安装包的 iPhone 上点安装链接会直接打开 App，进链接安装。
+只有过审的 App 有链接。提示「不是过审的 App」时找作者要 .zip 文件导入（iOS 安装包装不了没过审的 App）；「这个 App 的审核已撤销」时下面写着原因，装不了；「审核名单获取失败」「下载失败」检查网络后再试；「下载的包与链接不符」说明下载到的东西被改过，不要装，可以反馈给维护者。下载中点「取消」就停下。
 
 ### 分享 App
 应用管理点进某个 App →「分享」：
@@ -977,17 +981,19 @@ iPhone 上从主屏幕打开的 SullyOS 和 Safari 里的数据是分开的，�
 这样做出来的 App 同样标「未经审核」。预览里不能直接试用，要装上再打开。iOS 安装包的协同工作里没有这个制作器。
 
 ### 用别的 AI 写 App
-应用管理列表页底部点「下载开发文档」，存出一个 .md 文件 → 把它发给你在别处用的 AI，说清想要什么 App → 它给出 manifest.json 和 app.js（可以再加一张 icon.png 当图标）→ 选中这几个文件本身压缩成 .zip（别压缩装着它们的文件夹，否则会提示缺少 manifest.json）→ 回应用管理「导入 App 包」装上。改版时让它保持 id 不变、版本号往上加，再导入一次就是更新。
+应用管理列表页底部点「下载开发文档」，存出一个 .md 文件 → 把它发给你在别处用的 AI，说清想要什么 App → 它给出 manifest.json 和 app.js（可以再加一张 icon.png 当图标）→ 选中这几个文件本身压缩成 .zip（别压缩装着它们的文件夹，否则会提示缺少 manifest.json）→ 回应用管理「导入 App 包」装上。改版时让它保持 id 不变、版本号往上加，再导入一次就是更新。iOS 安装包里没有「下载开发文档」，自己写的 App 要在网页版或安卓版里装。
 
 ### 未经审核是什么意思
 一个 App 有没有经过审核，看的是它的包本身：包里的说明、代码和图标三样一起算出一个指纹，指纹在维护者发布的审核名单里才算过审，从哪拿到的文件都一样。打开应用管理、进安装页、打开 App 时会各拉一次名单，在本机比对，不会把你装了哪些 App 发出去；拉不到时用上次拉到的。包里任何一处改过（哪怕只改了说明）就对不上，按未经审核算。自己换的图标不算改包。
 标「未经审核」的 App 没有人看过它的代码。它跑在隔离环境里，不能联网，碰不到别的 App 的数据。你的角色、名字和人设、聊天、记忆，只有你在弹窗里点了允许的那部分它才拿得到；没点过的它看不到，连有哪些角色都不知道。调模型时用的是你自己配的 API，它拿不到你的 API Key，请求只发给你自己配的模型服务。它的界面是它自己画的，别在里面填密码或 API Key。想知道它做了什么，在安装页或详情页点「查看源码」；App 运行时右上角「⋯」里也有。
+iOS 安装包只装、只运行过审的 App。从网页版备份恢复来的未经审核的 App 在应用管理里照常列出、图标变淡，点「打开」不可用，桌面上不显示，打开时提示「此版本只能运行通过审核的应用」；数据留着，能导出、能卸载，备份导回网页版照常能用。审核名单一份都拉不到时，iOS 安装包里过审的 App 也打不开，联网后再试。
 
 ### 审核被撤销
 维护者发现过审的 App 有问题时会撤销它的审核。之后打开它，App 启动前会先弹「某某的审核已撤销」，下面写着撤销原因，点外面关不掉：
 - 「继续作为未审 App 使用」：照未经审核的规矩用，写入每次都问。以后打开不再弹。
 - 「导出数据并停用」：把这个 App 自己存的数据导成一个 .json 文件，交给系统分享或下载，导出成功后停用这个 App。取消或导出失败时不停用，弹窗留着可以再选。
 - 按返回键就是这次不打开。
+iOS 安装包里没有「继续作为未审 App 使用」，审核被撤销的 App 只能导出数据并停用，或者返回。
 审核被撤销、或者名单里没有它了，这个 App 就变回「未经审核」，写入的「不再询问」全部作废，以后重新过审也不会回来，要再勾一次。
 
 ### 换图标

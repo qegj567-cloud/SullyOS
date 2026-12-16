@@ -51,11 +51,11 @@ it('Sully-11 读到自定义 App 的个数，App 的名字、标识和授权给�
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
 });
 
-it('安装列表还没载入时说明不可判断，iOS 安装包不给这一项', async () => {
+it('安装列表还没载入时说明不可判断，iOS 安装包也给这一项', async () => {
     expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toBe('列表还没载入，本轮不可判断');
     ios.on = true;
     installed.snapshot = { apps: [], loaded: true };
-    expect('自定义App' in await readHelpDeskSettings(base)).toBe(false);
+    expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toMatchObject({ 已安装数: 0 });
 });
 
 it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留在本机', async () => {

@@ -9,7 +9,7 @@ import { DB } from '../db';
 import { packageHas } from '../iosPackage';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, clampCustomAppQuota } from './limits';
 import { customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
-import { readStoredCustomAppReviewList } from './reviewList';
+import { fetchCustomAppReviewList, readStoredCustomAppReviewList } from './reviewList';
 import type { CustomAppGrants, CustomAppManifest, CustomAppModelLimits, CustomAppPackage, InstalledCustomApp } from './types';
 
 export interface CustomAppSummary {
@@ -153,13 +153,23 @@ const withoutWriteNoAsk = (grants: CustomAppGrants): CustomAppGrants => {
  * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额（存储和调模型次数）、用户换的图标和全部数据，换掉包的内容。
  * 只挑这几项往下带，授权记录（grants）不带：文件证明不了新包和旧包出自同一个作者，给过的授权要重新问。
  * 过没过审按这个包的指纹对本机存的名单定，不由调用方说了算（docs/custom-apps.md「审核」）。
+ * iOS 包只装过审的包，装不了时抛出的报错可以直接给用户看。
  */
+/** iOS 包拒装时抛出，message 可以直接给用户看。 */
+export class CustomAppInstallRefusedError extends Error {}
+
 export async function installCustomApp(pkg: CustomAppPackage): Promise<InstalledCustomApp> {
-  // iOS 包不执行包外代码（docs/ios-package.md），装进来的正是包外代码
-  if (!packageHas('customApps')) throw new Error('这个版本不支持安装 App');
+  const fingerprint = await customAppFingerprint(pkg);
+  let list = readStoredCustomAppReviewList();
+  if (!packageHas('unreviewedCustomApps')) {
+    // iOS 包只装过审的包（docs/ios-package.md，审核指南 4.7）。只认这次新拉到的名单：
+    // 本机存的那份可能是撤销之前的，拿它放行等于让撤销的包还能装
+    list = await fetchCustomAppReviewList();
+    if (!list) throw new CustomAppInstallRefusedError('审核名单获取失败，请稍后再试');
+    if (customAppReviewStatus(fingerprint, list) !== 'reviewed') throw new CustomAppInstallRefusedError('此版本只能安装通过审核的应用');
+  }
   await ensureLoaded();
   const id = pkg.manifest.id;
-  const fingerprint = await customAppFingerprint(pkg);
   const existing = await DB.getCustomApp(id);
   const now = Date.now();
   const app: InstalledCustomApp = {
@@ -167,7 +177,7 @@ export async function installCustomApp(pkg: CustomAppPackage): Promise<Installed
     manifest: pkg.manifest,
     code: pkg.code,
     icon: pkg.icon,
-    source: reviewSourceOf(fingerprint, readStoredCustomAppReviewList()),
+    source: reviewSourceOf(fingerprint, list),
     fingerprint,
     installedAt: existing?.installedAt ?? now,
     updatedAt: now,

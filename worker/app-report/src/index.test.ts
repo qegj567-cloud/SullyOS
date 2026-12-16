@@ -191,12 +191,16 @@ describe('app-report 转发', () => {
     });
 
     it('来源不在名单里 → 403，不转发', async () => {
-        for (const origin of ['https://evil.example', 'capacitor://localhost', null]) {
+        for (const origin of ['https://evil.example', 'capacitor://evil', null]) {
             const { res, fetch } = await send(report({ origin }));
             expect(res.status).toBe(403);
             expect(res.headers.get('access-control-allow-origin')).toBeNull();
             expect(fetch).not.toHaveBeenCalled();
         }
+    });
+
+    it('iOS 安装包的来源放行：iOS 包运行过审的 App，要能举报', () => {
+        expect(isAllowedOrigin('capacitor://localhost')).toBe(true);
     });
 
     it('官方测试站点和它的分支、别名、预览部署放行；只认精确的后缀', async () => {

@@ -1,9 +1,10 @@
 // 应用管理：安装和管理自定义 App 的唯一入口。设计见 docs/custom-apps.md「应用管理」。
 // 包里的名字、作者、描述、图标都不可信：只当纯文本显示，图标只进 <img src>。
 // 过没过审只看包的指纹在审核名单里的状态（docs/custom-apps.md「审核」），列表页和安装页打开时各拉一次名单。
-// 包从三条路进安装页：选文件、协同工作做的、用安装链接下载的过审包（docs/custom-apps.md「安装的几条路」）。
+// 包从四条路进安装页：选文件、协同工作做的、用安装链接下载的过审包、在「浏览 App」里点的（docs/custom-apps.md「安装的几条路」）。
+// iOS 包只装得了、跑得了过审的 App：没有「导入 App 包」和开发文档，从备份带来的未审 App 能看、能导出、能卸载，不能打开。
 import React, { useEffect, useRef, useState } from 'react';
-import { CaretRight, CircleNotch, DownloadSimple, LinkSimple, PencilSimple } from '@phosphor-icons/react';
+import { CaretRight, CircleNotch, DownloadSimple, LinkSimple, PencilSimple, Storefront } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -42,12 +43,19 @@ import { listCustomAppWrites } from '../utils/customApps/writes';
 import { customAppFingerprint, customAppInstallLink } from '../utils/customApps/review';
 import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
-import { reviewSourceOf } from '../utils/customApps/installed';
+import { CustomAppInstallRefusedError, reviewSourceOf } from '../utils/customApps/installed';
+import { packageHas } from '../utils/iosPackage';
+import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
+import type { CustomAppCatalogEntry } from '../utils/customApps/catalog';
 
 const MB = 1024 * 1024;
 const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
 
-type Page = { kind: 'list' } | { kind: 'install'; pkg: CustomAppPackage; origin: CustomAppImportOrigin } | { kind: 'detail'; id: string };
+type Page = { kind: 'list' }
+  | { kind: 'install'; pkg: CustomAppPackage; origin: CustomAppImportOrigin }
+  | { kind: 'detail'; id: string }
+  // 浏览 App；selected 是正在看的那一个
+  | { kind: 'catalog'; selected?: CustomAppCatalogEntry };
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
 const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
@@ -183,6 +191,8 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     }
   };
 
+  // iOS 包只跑过审的 App（从网页版备份带来的未审 App 留着，能导出、能卸载）
+  const canOpen = !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
   // 没过审的没有安装链接，只能传文件；指纹还没算过的（刚恢复备份）也按没过审处理
   const reviewedFingerprint = app.source === 'reviewed' ? app.fingerprint : undefined;
 
@@ -246,7 +256,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       >
         <button
           onClick={() => openCustomApp(app.id)}
-          disabled={app.disabled}
+          disabled={!canOpen}
           className="shrink-0 rounded-full bg-primary px-4 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-30"
         >
           打开
@@ -345,9 +355,22 @@ const AppManagerApp: React.FC = () => {
     void refreshCustomAppReview().catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 应用管理已经开着时又点了一条安装链接（iOS 通用链接），挂载时那一次取不到，这里接住
+  useEffect(() => {
+    if (!appManagerInstallLink) return;
+    setLinkInstall({ entry: 'launch', fingerprint: appManagerInstallLink });
+    consumeAppManagerFocus();
+  }, [appManagerInstallLink]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const toList = () => setPage({ kind: 'list' });
+  // 浏览里的详情先回浏览，其余回列表
+  const back = () => (page.kind === 'catalog' && page.selected ? setPage({ kind: 'catalog' }) : toList());
   // 源码页自己注册返回（层级 30）；安装页和详情页先回列表
-  useLocalBackHandler(() => { toList(); return true; }, 20, page.kind !== 'list');
+  useLocalBackHandler(() => { back(); return true; }, 20, page.kind !== 'list');
+
+  // iOS 包只装过审的 App，也不给做 App 的开发文档（docs/ios-package.md）
+  const allowUnreviewed = packageHas('unreviewedCustomApps');
+  const allowMaker = packageHas('customAppMaker');
 
   const importFile = async (file?: File) => {
     if (fileRef.current) fileRef.current.value = '';
@@ -364,10 +387,10 @@ const AppManagerApp: React.FC = () => {
     }
   };
 
-  const linkInstalled = (pkg: CustomAppPackage) => {
+  const linkInstalled = (pkg: CustomAppPackage, origin: 'link' | 'catalog' = 'link') => {
     setLinkInstall(null);
-    setPage({ kind: 'install', pkg, origin: 'link' });
-    trackCustomAppImport('review', 'link');
+    setPage({ kind: 'install', pkg, origin });
+    trackCustomAppImport('review', origin);
   };
 
   // 给 App 外面的模型用：存成文件交给它，它照着写出能导入的包
@@ -392,9 +415,9 @@ const AppManagerApp: React.FC = () => {
       trackCustomAppImport(updating ? 'updated' : 'installed', origin);
       addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
       toList();
-    } catch {
+    } catch (err) {
       trackCustomAppImport('failed', origin);
-      addToast('安装失败，请稍后再试', 'error');
+      addToast(err instanceof CustomAppInstallRefusedError ? err.message : '安装失败，请稍后再试', 'error');
     } finally {
       setInstalling(false);
     }
@@ -410,21 +433,30 @@ const AppManagerApp: React.FC = () => {
   };
 
   const detailApp = page.kind === 'detail' ? apps.find((app) => app.id === page.id) : undefined;
-  const title = page.kind === 'install' ? '安装 App' : page.kind === 'detail' ? (detailApp?.name ?? '应用详情') : '应用管理';
+  const title = page.kind === 'install' ? '安装 App'
+    : page.kind === 'detail' ? (detailApp?.name ?? '应用详情')
+    : page.kind === 'catalog' ? (page.selected?.name ?? '浏览 App')
+    : '应用管理';
 
   const renderList = () => (
     <>
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
+        <button onClick={() => setPage({ kind: 'catalog' })} className={rowButton}>
+          <span className="flex items-center gap-2 font-semibold"><Storefront size={18} className="text-primary" /> 浏览 App</span>
+          <CaretRight size={16} className="text-slate-400" />
+        </button>
         {!loaded ? (
           <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>
         ) : apps.length === 0 ? (
           <div className="py-20 px-6 text-center">
             <p className="text-sm text-slate-500">还没有装 App</p>
-            <p className="mt-2 text-xs text-slate-400 leading-relaxed">别人做好的小应用是一个 .zip 文件或一条安装链接，拿到后从右上角装到桌面上。</p>
+            <p className="mt-2 text-xs text-slate-400 leading-relaxed">
+              {allowUnreviewed ? '别人做好的小应用是一个 .zip 文件或一条安装链接，拿到后从右上角装到桌面上。' : '别人做好的小应用是一条安装链接，拿到后从右上角装到桌面上。'}
+            </p>
           </div>
         ) : apps.map((app) => (
           <button key={app.id} onClick={() => setPage({ kind: 'detail', id: app.id })} className="w-full flex items-center gap-3 rounded-2xl bg-white border border-slate-100 p-3 text-left active:bg-slate-50">
-            <CustomAppIcon name={app.name} icon={app.icon} className={`w-11 h-11 rounded-xl text-lg ${app.disabled ? 'opacity-40' : ''}`} />
+            <CustomAppIcon name={app.name} icon={app.icon} className={`w-11 h-11 rounded-xl text-lg ${app.disabled || (!allowUnreviewed && app.source !== 'reviewed') ? 'opacity-40' : ''}`} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
@@ -438,9 +470,11 @@ const AppManagerApp: React.FC = () => {
         ))}
       </div>
       <div className="shrink-0 px-6 py-3 text-center">
-        <button onClick={() => void downloadGuide()} className="text-xs font-bold text-primary active:opacity-60">下载开发文档</button>
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-          未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。
+        {allowMaker && <button onClick={() => void downloadGuide()} className="mb-2 text-xs font-bold text-primary active:opacity-60">下载开发文档</button>}
+        <p className="text-[11px] leading-relaxed text-slate-400">
+          {allowUnreviewed
+            ? '未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。'
+            : '未经审核的 App 不能打开。App 读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。'}
         </p>
       </div>
     </>
@@ -462,6 +496,16 @@ const AppManagerApp: React.FC = () => {
         />
       );
     }
+    if (page.kind === 'catalog') {
+      return (
+        <CustomAppCatalog
+          installed={apps}
+          selected={page.selected}
+          onSelect={(entry) => setPage({ kind: 'catalog', selected: entry })}
+          onPackage={(pkg) => linkInstalled(pkg, 'catalog')}
+        />
+      );
+    }
     if (page.kind === 'detail') {
       if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;
       return loaded
@@ -476,7 +520,7 @@ const AppManagerApp: React.FC = () => {
       <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
       <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
-          <BackButton onClick={page.kind === 'list' ? closeApp : toList} className="text-slate-600" />
+          <BackButton onClick={page.kind === 'list' ? closeApp : back} className="text-slate-600" />
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">{title}</h1>
           {page.kind === 'list' && (
             <button
@@ -486,7 +530,7 @@ const AppManagerApp: React.FC = () => {
               <LinkSimple size={14} weight="bold" /> 链接安装
             </button>
           )}
-          {page.kind === 'list' && (
+          {page.kind === 'list' && allowUnreviewed && (
             <button
               onClick={() => fileRef.current?.click()}
               disabled={importing}
@@ -499,7 +543,7 @@ const AppManagerApp: React.FC = () => {
       </div>
       {renderBody()}
       {source && <CustomAppSource app={source} onClose={() => setSource(null)} />}
-      {linkInstall && <CustomAppLinkInstall entry={linkInstall.entry} fingerprint={linkInstall.fingerprint} onClose={() => setLinkInstall(null)} onPackage={linkInstalled} />}
+      {linkInstall && <CustomAppLinkInstall key={linkInstall.fingerprint ?? 'paste'} entry={linkInstall.entry} fingerprint={linkInstall.fingerprint} onClose={() => setLinkInstall(null)} onPackage={linkInstalled} />}
     </div>
   );
 };

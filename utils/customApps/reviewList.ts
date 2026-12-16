@@ -28,8 +28,6 @@ let inflight: Promise<CustomAppReviewList | null> | null = null;
  * 同时只发一个请求，几处同时要的共用这一个。
  */
 export function fetchCustomAppReviewList(): Promise<CustomAppReviewList | null> {
-  // iOS 包不带自定义 App（docs/ios-package.md），不为它发任何请求
-  if (!packageHas('customApps')) return Promise.resolve(null);
   inflight ??= (async () => {
     try {
       const response = await fetch(`${CUSTOM_APP_REVIEW_URL}/list`, {
@@ -80,8 +78,12 @@ function readAcks(): string[] {
   }
 }
 
-/** 用户在撤销提示上点过「继续作为未审 App 使用」的指纹，以后打开不再弹。 */
-export const isCustomAppRevokeAcknowledged = (fingerprint: string): boolean => readAcks().includes(fingerprint);
+/**
+ * 用户在撤销提示上点过「继续作为未审 App 使用」的指纹，以后打开不再弹。
+ * iOS 包只运行过审的 App（docs/ios-package.md），没有「继续使用」这一选项，在网页版确认过的也不算数。
+ */
+export const isCustomAppRevokeAcknowledged = (fingerprint: string): boolean =>
+  packageHas('unreviewedCustomApps') && readAcks().includes(fingerprint);
 
 export function acknowledgeCustomAppRevoke(fingerprint: string): void {
   const acks = readAcks();

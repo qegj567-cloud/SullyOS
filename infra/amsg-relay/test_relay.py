@@ -447,7 +447,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             status = fail.get((method, path), 200)
             counter["n"] += 1
             body = {"id": f"m{counter['n']}"}
-            if path == "/users/@me/channels":
+            if status == 429:
+                body = {"retry_after": 0}
+                fail.pop((method, path))  # 只限流一次
+            elif path == "/users/@me/channels":
                 body = {"id": "dm1"}
             elif path == f"/channels/{FORUM}/threads":
                 body = {"id": "th9"}
@@ -458,6 +461,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(self.relay.discord, "request", side_effect=send), \
                 mock.patch.object(self.relay.discord, "post", side_effect=lambda url, **kw: send("POST", url, **kw)):
             await self.relay.on_interaction(it)
+            await asyncio.gather(*self.relay.followups)  # 回复之后在后台发的通知也算进来
         for _, _, payload, fields in calls:
             if "payload_json" in fields:
                 payload = json.loads(fields["payload_json"])
@@ -511,6 +515,25 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     def lookup_it(self, q="app.diary", **kw):
         return self.admin_it("应用查询", [{"name": "关键词", "value": q}], **kw)
+
+    def revoke_author_it(self, **kw):
+        return self.admin_it("应用撤销作者", [{"name": "作者", "value": "5"}, {"name": "原因", "value": "滥用"}], **kw)
+
+    def show_it(self, app_id="App.Diary", show=True, user="5"):
+        return self.base_it(2, {"name": "应用展示", "type": 1, "options": [
+            {"name": "标识", "value": app_id}, {"name": "展示", "value": show}]}, user=user, roles=())
+
+    def consent_it(self, mode="on", user="5"):
+        it = self.base_it(3, {"custom_id": f"app_review:consent:{mode}:app.diary", "component_type": 2},
+                          user=user, guild=None)
+        it["message"] = {"id": "dmmsg", "content": "你送审的 日记 已通过审核。", "components": [{"type": 1, "components": [
+            {"type": 2, "id": 1, "style": 1, "label": "发布到论坛", "custom_id": f"app_review:publish:{FP}"},
+            {"type": 2, "id": 2, "style": 2, "label": "同意在应用内展示", "custom_id": "app_review:consent:on:app.diary"}]}]}
+        return it
+
+    @staticmethod
+    def button_ids(payload):
+        return [b["custom_id"] for row in payload.get("components") or [] for b in row["components"]]
 
     @staticmethod
     def final_text(calls):
@@ -580,7 +603,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_review_actions_need_review_role(self):
         for it in (self.button_it("approve", roles=(ROLE, ADMIN_ROLE)), self.button_it("reject", roles=(ROLE,)),
                    self.modal_it("不行", roles=(ROLE,)), self.revoke_it(roles=(ADMIN_ROLE,)),
-                   self.lookup_it(roles=())):
+                   self.lookup_it(roles=()), self.revoke_author_it(roles=(ROLE,))):
             it["member"]["permissions"] = str(1 << 3)  # 服务器管理员权限不算
             self.assertIn("应用审核", self.immediate_text(await self.fire(it)))
         self.assertEqual(self.review_seen, [])
@@ -591,7 +614,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             saved = getattr(self.relay, attr)
             setattr(self.relay, attr, "")
             for it in (self.submit_it(), self.button_it("approve"), self.button_it("reject"), self.modal_it("x"),
-                       self.publish_it(), self.revoke_it(), self.lookup_it()):
+                       self.publish_it(), self.revoke_it(), self.lookup_it(), self.revoke_author_it(),
+                       self.show_it(), self.consent_it()):
                 self.assertIn("还没配置", self.immediate_text(await self.fire(it)), attr)
             self.assertIn("```", self.relay.handle_command(self.command("中转令牌")))
             setattr(self.relay, attr, saved)
@@ -613,7 +637,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("POST", "/users/@me/channels", {"recipient_id": "5"}, {}), calls)
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn(f"/?install-app={FP}", dm[2]["content"])
-        self.assertEqual(dm[2]["components"][0]["components"][0]["custom_id"], f"app_review:publish:{FP}")
+        # 发布到论坛和同意展示是两个按钮，分开问
+        self.assertEqual(self.button_ids(dm[2]), [f"app_review:publish:{FP}", "app_review:consent:on:app.diary"])
+        self.assertIn("/应用展示", dm[2]["content"])
         self.assertIn("已通过", self.final_text(calls))
         # 第二个审核人再点「通过」或提交「退回」：已经处理过，不再调审核 Worker
         seen = len(self.review_seen)
@@ -627,7 +653,14 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
         calls = await self.fire(self.button_it("approve"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
-        self.assertEqual(dm[2].get("components"), [])
+        self.assertEqual(self.button_ids(dm[2]), ["app_review:consent:on:app.diary"])
+
+    async def test_approve_already_consented_shows_withdraw_button(self):
+        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "public": True})
+        calls = await self.fire(self.button_it("approve"))
+        dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertEqual(self.button_ids(dm[2])[1], "app_review:consent:off:app.diary")
+        self.assertIn("之前同意过", dm[2]["content"])
 
     async def test_approve_dm_blocked_noted_in_review_channel(self):
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
@@ -739,6 +772,82 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes["/admin/revoke"] = (404, {"error": "这个指纹没有登记过"})
         self.assertIn("没找到这个指纹", self.final_text(await self.fire(self.revoke_it())))
 
+    async def test_publish_keeps_consent_button(self):
+        self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})
+        self.review_routes["/admin/set-post"] = (200, {})
+        it = self.publish_it()
+        it["message"]["components"] = self.consent_it()["message"]["components"]
+        calls = await self.fire(it)
+        dm_edit = next(c for c in calls if c[:2] == ("PATCH", "/channels/dm1/messages/dmmsg"))
+        self.assertEqual(self.button_ids(dm_edit[2]), ["app_review:consent:on:app.diary"])
+        self.assertFalse(any(s["path"] == "/admin/set-consent" for s in self.review_seen))  # 发帖不算同意展示
+
+    async def test_consent_button_by_author_flips_button(self):
+        self.review_routes["/admin/set-consent"] = (200, {"appId": "app.diary", "name": "日记", "public": True,
+                                                          "listed": True})
+        calls = await self.fire(self.consent_it())
+        self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "public": True})
+        edit = next(c for c in calls if c[:2] == ("PATCH", "/channels/dm1/messages/dmmsg"))
+        self.assertEqual(self.button_ids(edit[2]), [f"app_review:publish:{FP}", "app_review:consent:off:app.diary"])
+        self.assertNotIn("id", edit[2]["components"][0]["components"][0])
+        self.assertIn("浏览页里展示", self.final_text(calls))
+        # 不是作者：审核 Worker 回 404，按钮不动
+        self.review_routes["/admin/set-consent"] = (404, {"error": "没有这个作者登记过的这个 App"})
+        calls = await self.fire(self.consent_it(mode="off", user="9"))
+        self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "9", "public": False})
+        self.assertIn("只有作者本人", self.final_text(calls))
+        self.assertFalse(any(c[0] == "PATCH" and c[1].startswith("/channels/dm1/") for c in calls))
+
+    async def test_show_command_for_authors_without_role(self):
+        self.assertIn("小写字母", self.immediate_text(await self.fire(self.show_it(app_id="日记"))))
+        self.assertEqual(self.review_seen, [])
+        self.review_routes["/admin/set-consent"] = (200, {"appId": "app.diary", "name": "日记", "public": False,
+                                                          "listed": False})
+        calls = await self.fire(self.show_it(show=False))
+        self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "public": False})
+        self.assertIn("不再在应用内展示", self.final_text(calls))
+        self.review_routes["/admin/set-consent"] = (200, {"appId": "app.diary", "name": "日记", "public": True,
+                                                          "listed": False})
+        self.assertIn("目前不会展示", self.final_text(await self.fire(self.show_it())))
+
+    async def test_revoke_author_replies_then_notifies_in_background(self):
+        thread = f"https://discord.com/channels/{GUILD}/777"
+        rows = [{"fingerprint": FP, "appId": "app.diary", "name": "日记", "version": "1.0.0", "postUrl": thread},
+                {"fingerprint": FP_OLD, "appId": "app.diary", "name": "日记", "version": "1.1.0", "postUrl": thread},
+                {"fingerprint": "c" * 64, "appId": "app.note", "name": "便签", "version": "2.0",
+                 "postUrl": f"https://discord.com/channels/{GUILD}/888"},
+                {"fingerprint": "d" * 64, "appId": "app.todo", "name": "待办", "version": "0.1", "postUrl": None}]
+        self.review_routes["/admin/revoke-author"] = (200, {"count": 4, "revoked": rows, "cleanupFailed": False})
+        with mock.patch.object(R, "REVIEW_FOLLOWUP_GAP", 0):
+            calls = await self.fire(self.revoke_author_it(), fail={("POST", "/channels/888/messages"): 429})
+        self.assertEqual(self.review_seen[-1]["json"], {"authorId": "5", "reason": "滥用", "reviewerId": "1"})
+        text = self.final_text(calls)
+        for part in ("<@5>", "4 个版本", "便签", "后台"):
+            self.assertIn(part, text)
+        # 先回复，再发通知
+        reply_at = next(i for i, c in enumerate(calls) if c[1].endswith("/messages/@original"))
+        first_note = next(i for i, c in enumerate(calls) if c[1] in ("/channels/777/messages", "/channels/888/messages"))
+        self.assertLess(reply_at, first_note)
+        notes = [c for c in calls if c[1] == "/channels/777/messages"]
+        self.assertEqual(len(notes), 1)  # 同一个帖子只发一次
+        self.assertIn("1\\.0\\.0", notes[0][2]["content"])
+        self.assertIn("1\\.1\\.0", notes[0][2]["content"])
+        self.assertEqual(len([c for c in calls if c[1] == "/channels/888/messages"]), 2)  # 429 后重发一次
+        dms = [c for c in calls if c[1] == "/channels/dm1/messages"]
+        self.assertEqual(len(dms), 1)
+        self.assertIn("4 个", dms[0][2]["content"])
+        self.assertIn("滥用", dms[0][2]["content"])
+        report = next(c for c in calls if c[:2] == ("POST", f"/channels/{REVIEW_CH}/messages"))
+        self.assertIn("2/2", report[2]["content"])
+        self.assertIn("已私聊作者", report[2]["content"])
+
+        self.review_routes["/admin/revoke-author"] = (200, {"count": 0, "revoked": [], "cleanupFailed": False})
+        calls = await self.fire(self.revoke_author_it())
+        self.assertIn("没有还在过审状态", self.final_text(calls))
+        self.assertFalse(any(c[1] == "/channels/dm1/messages" for c in calls))
+        self.review_routes["/admin/revoke-author"] = (400, {"error": "撤销原因要 1～500 字"})
+        self.assertIn("撤销原因要", self.final_text(await self.fire(self.revoke_author_it())))
+
     async def test_lookup_lists_versions(self):
         revoked = {**self.lookup_row(), "status": "revoked", "revokeReason": "@here 有暗门", "revokedAt": 1765929600000}
         self.review_routes["/admin/lookup"] = (200, {"results": [revoked, self.lookup_row(fingerprint=FP_OLD)]})
@@ -746,6 +855,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen[-1]["query"], {"q": "app.diary"})
         for part in ("已撤销", "已通过", "有暗门", "\\@here", FP, FP_OLD, "<@5>"):
             self.assertIn(part, text)
+        self.assertNotIn("同意在应用内展示", text)
+        self.review_routes["/admin/lookup"] = (200, {"results": [{**self.lookup_row(), "publicListing": 1}]})
+        self.assertIn("已同意在应用内展示", self.final_text(await self.fire(self.lookup_it())))
         self.review_routes["/admin/lookup"] = (200, {"results": []})
         self.assertIn("没有匹配", self.final_text(await self.fire(self.lookup_it("none.app"))))
         self.review_routes["/admin/lookup"] = (400, {"error": "q 应是指纹、代码 SHA-256 或 app id"})

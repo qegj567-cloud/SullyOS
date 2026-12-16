@@ -56,6 +56,8 @@ const CustomAppRunner: React.FC = () => {
   const [panel, setPanel] = useState<'menu' | 'source' | 'logs' | null>(null);
   // 审核被撤销、用户还没确认过：先弹提示，App 的代码等用户选完再启动
   const [revoked, setRevoked] = useState<CustomAppLaunchCheck['revoked']>(undefined);
+  // iOS 包：没过审或核对不了，不启动（docs/ios-package.md）
+  const [blocked, setBlocked] = useState(false);
 
   // 日志放在 ref 里：App 刷日志时不让整页跟着重渲染，只有日志页开着才按帧刷新。
   const logsRef = useRef<LogLine[]>([]);
@@ -75,12 +77,13 @@ const CustomAppRunner: React.FC = () => {
       setApp(next);
       setFullscreen(next?.fullscreen === true);
       setRevoked(checked?.revoked);
+      setBlocked(checked?.blocked === true);
       if (checked?.revoked) trackCustomAppRevokeNoticeShown();
     }).catch(() => { if (alive) setApp(null); });
     return () => { alive = false; };
   }, [activeCustomAppId]);
 
-  const running = !!app && !app.disabled && !stopReason && !revoked;
+  const running = !!app && !app.disabled && !stopReason && !revoked && !blocked;
 
   // 「运行中」标记：挂隔离框之前写，正常退出清掉。进后台时也清，手机系统在后台杀掉页面不算 App 的错，
   // 只有前台运行中崩掉才留得下这笔。用 layout effect 保证写在隔离框开始加载之前。
@@ -146,7 +149,18 @@ const CustomAppRunner: React.FC = () => {
   if (revoked && app) {
     return (
       <div className="h-full w-full bg-white relative">
-        <CustomAppRevokedNotice app={app} fingerprint={revoked.fingerprint} reason={revoked.reason} onContinue={() => setRevoked(undefined)} onStopped={closeApp} />
+        <CustomAppRevokedNotice app={app} fingerprint={revoked.fingerprint} reason={revoked.reason} onContinue={() => setRevoked(undefined)} onStopped={closeApp} onBack={closeApp} />
+      </div>
+    );
+  }
+
+  if (blocked && app && !app.disabled) {
+    return (
+      <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <p className="text-sm text-slate-600">此版本只能运行通过审核的应用</p>
+        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
+          返回
+        </button>
       </div>
     );
   }
