@@ -10,11 +10,8 @@ const png='data:image/png;base64,AAAA';
 const art={name:'手绘',bounds:[0,0,100,80],mount:[1,0,0,1,12,6]};
 const upload='cloth-9'+'0'.repeat(39);
 
-it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s 的肤色、自制素材和另一套衣柜',async body=>{
-  const {randomLook}=await studio('randomLook');
-  const {newProject,readProject}=await studio('geometry');
-  const {newFigure,switchProjectBody,setSkinTone,outfitFitsBody}=await studio('figure');
-  const {appendCrownParts,wornInSection,matchesShelfCard,hairShelfStyles}=await studio('hairSections');
+async function library(){
+  const {appendCrownParts}=await studio('hairSections');
   const {loadHair1216,applyHair1216}=await studio('studioHair1216');
   const catalog=json('shapes');
   appendCrownParts(catalog);
@@ -26,6 +23,68 @@ it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s �
 
   await loadHair1216(catalog,items);
   applyHair1216(catalog);
+  return {catalog,items};
+}
+
+it('随机从闭眼换回睁眼时整眼与内置部件均恢复默认大小，保留眉毛和其余微调',async()=>{
+  const {randomLook}=await studio('randomLook');
+  const {newProject,readProject}=await studio('geometry');
+  const {catalog,items}=await library();
+  const project=newProject();
+  const slots=project.edits.eyes_01;
+  for(const {key} of catalog.eyes_01){
+    slots[key]={...slots[key],width:41,height:60,x:3,angle:2,color:'#583320'};
+  }
+  const original=structuredClone(project);
+  const closed=randomLook(project,figures,items,catalog,()=>.5);
+  expect(closed.edits.eyes_01['left-iris'].visible).toBe(false);
+  const reopened=readProject(JSON.parse(JSON.stringify(closed)),catalog);
+  const open=randomLook(reopened,figures,items,catalog,()=>0);
+  expect(open.edits.eyes_01['left-iris'].visible).toBe(true);
+  for(const result of [closed,reopened,open]){
+    for(const {key} of catalog.eyes_01){
+      const edit=result.edits.eyes_01[key];
+      expect(edit).toMatchObject({x:3,angle:2});
+      if(!key.endsWith('-iris'))expect(edit.color).toBe('#583320');
+      if(key.endsWith('-brow')){
+        expect(edit).toMatchObject({width:41,height:60});
+      }else{
+        expect(edit).not.toHaveProperty('width');
+        expect(edit).not.toHaveProperty('height');
+      }
+    }
+  }
+  expect(project).toEqual(original);
+});
+
+it('连续随机时保留独立上传的眼珠纹理、高光、上睫毛和各自的颜色与微调',async()=>{
+  const {randomLook}=await studio('randomLook');
+  const {newProject,readProject}=await studio('geometry');
+  const {catalog,items}=await library();
+  let current=newProject();
+  const painted={
+    'left-iris':{texture:png,width:130,height:90,x:5,color:'#724032'},
+    'right-iris':{highlight:png,width:127,height:111,y:7,shineX:4,color:'#614293'},
+    'left-upper':{texture:png,width:108,height:107,angle:5,color:'#472310'},
+  };
+  Object.assign(current.edits.eyes_01,painted,{'right-upper':{width:35,height:32}});
+  for(const value of [.2,.5,.9]){
+    const before=structuredClone(current);
+    const next=randomLook(current,figures,items,catalog,()=>value);
+    expect(current).toEqual(before);
+    current=readProject(JSON.parse(JSON.stringify(next)),catalog);
+    expect(current.edits.eyes_01).toMatchObject(painted);
+    expect(current.edits.eyes_01['right-upper']).not.toHaveProperty('width');
+    expect(current.edits.eyes_01['right-upper']).not.toHaveProperty('height');
+  }
+});
+
+it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s 的肤色、自制素材和另一套衣柜',async body=>{
+  const {randomLook}=await studio('randomLook');
+  const {newProject,readProject}=await studio('geometry');
+  const {newFigure,switchProjectBody,setSkinTone,outfitFitsBody}=await studio('figure');
+  const {wornInSection,matchesShelfCard,hairShelfStyles}=await studio('hairSections');
+  const {catalog,items}=await library();
   const base=newProject();
   base.figure=newFigure(body==='original'?'01':'original');
   base.figure.clothes.coat=body==='original'?'cloth-160':'cloth-140';

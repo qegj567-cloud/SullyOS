@@ -1,4 +1,4 @@
-import {sampleRings} from './curves.js';
+import {sampleRings,warpPath} from './curves.js';
 import {extraProfiles} from './eyeProfilesV3.js';
 
 // The face was repositioned in the 2048 px template. Convert vertical
@@ -107,17 +107,32 @@ const profiles={
 // projects can share the same loaded assets on a desktop-pet stage.
 const prepared=new WeakMap();
 const extraShapes=new Map();
-export function extraEyeShape(id,key){
+// Work on the left master before mirroring. Ease into the 20% reduction
+// over the first 12 units past the pupil, without moving the outer wing.
+function shortenInnerLash([x,y]){
+  const inward=Math.max(0,x-180);
+  const t=Math.min(1,inward/12);
+  return [x-.2*inward*t*(2-t),y];
+}
+export function extraEyeShape(id,key,project){
   if(!isExtraEye(id,key))return;
-  const cacheKey=id+':'+key;
-  if(!extraShapes.has(cacheKey))extraShapes.set(cacheKey,eyeProfile(id,{key}));
+  const trim=project?.artVersion===4 && id==='eyes_upper08';
+  const cacheKey=id+':'+key+(trim?':v4':'');
+  if(!extraShapes.has(cacheKey)){
+    const path=extraProfiles[id][key.split('-')[1]];
+    extraShapes.set(cacheKey,prepareProfile({key},trim?warpPath(path,shortenInnerLash):path));
+  }
   return extraShapes.get(cacheKey);
 }
 export function eyeProfile(id,shape){
-  const [side,kind]=shape.key.split('-');
+  const [,kind]=shape.key.split('-');
   const source=profiles[id]?.[kind] || extraProfiles[id]?.[kind];
   if(!source)return shape;
   if(prepared.has(shape))return prepared.get(shape);
+  return prepareProfile(shape,source);
+}
+function prepareProfile(shape,source){
+  const side=shape.key.split('-')[0];
   const path=side==='right'?source.replace(/(\d+(?:\.\d+)?),/g,(_,x)=>475-x+','):source;
   const points=sampleRings(path).flat(),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];

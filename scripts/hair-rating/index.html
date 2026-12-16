@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>发型打分器 · 造型室</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="rating.css">
+</head>
+<body>
+  <header><div class="bar">
+    <h1><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M2 30C1 18 9 13 18 13S35 19 34 30C30 28 25 24 23 20C19 25 9 29 2 30Z" fill="currentColor"/><path d="M17 14C12 8 14 4 19 4S26 9 21 11" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>发型打分器</h1>
+    <nav aria-label="视图">
+      <button data-view="rate" aria-current="page">打分</button>
+      <button data-view="bad">标丑记录 <span id="badCount">0</span></button>
+      <button data-view="stats">组合统计</button>
+    </nav>
+    <div class="tools"><button id="saveState" disabled>加载中</button><button id="export">导出记录</button></div>
+  </div></header>
+  <main inert>
+    <div class="workspace">
+      <div class="toolbar">
+        <div><strong id="title">加载内置发片…</strong><span id="progress"></span></div>
+        <div class="actions"><button id="undo" disabled>撤销</button><button id="filters" class="compact">筛选</button><button id="next" class="primary">换一组</button></div>
+      </div>
+      <div id="board"></div>
+      <div id="paging" hidden><button id="prevPage">上一页</button><span></span><button id="nextPage">下一页</button></div>
+    </div>
+    <aside>
+      <div class="asideTitle"><h2 id="lockTitle">固定部位</h2><button id="clear">全部解锁</button></div>
+      <div id="locks"></div>
+      <section id="display">
+        <h2>预览</h2>
+        <div class="switch"><button data-full="no" aria-pressed="true">头部</button><button data-full="yes" aria-pressed="false">全身</button></div>
+        <div id="palette" aria-label="发色"></div>
+        <div class="toggles"><label><input id="lights" type="checkbox" checked>发丝高光</label><label><input id="rearLight" type="checkbox" checked>后发浅色</label></div>
+      </section>
+      <p class="hint">点头像看六个部位，可隐藏单层或只换其中一类。未打分的搭配不计入统计。</p>
+    </aside>
+  </main>
+  <dialog id="detail" aria-labelledby="detailTitle">
+    <div class="detailGrid">
+      <div id="portrait"><img alt="当前发型放大预览"><div class="detailNav"><button id="prevLook" aria-label="上一款">‹</button><button id="zoom">看全身</button><button id="nextLook" aria-label="下一款">›</button></div></div>
+      <div class="detailSide">
+        <div class="asideTitle"><h2 id="detailTitle">拆看搭配</h2><button id="close" aria-label="关闭">×</button></div>
+        <div id="layers"></div>
+        <p class="hint">点眼睛临时隐藏单层，评分仍对应原搭配。</p>
+        <div id="reasons"></div>
+        <div id="mark"></div>
+        <button id="design">下载这套造型</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <script type="module" src="rating.js"></script>
+</body>
+</html>

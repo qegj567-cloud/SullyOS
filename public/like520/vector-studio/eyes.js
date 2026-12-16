@@ -230,7 +230,7 @@ export function eyePart(catalog, id, edits, key, project) {
   const side=key.split('-')[0], edit=edits[key] || {};
   const base=edits[side]?.frame || id || 'eyes_01';
   const source=edit.source || base;
-  const extra=project?.artVersion>=3 && extraEyeShape(source,key);
+  const extra=project?.artVersion>=3 && extraEyeShape(source,key,edit.texture?null:project);
   const native=extra || catalog[source]?.find(shape=>shape.key===key);
   const baseShape=native || catalog.eyes_01.find(shape=>shape.key===key);
   const shape=extra || (project?.artVersion>=2?eyeProfile(native?source:'eyes_01',baseShape):baseShape);

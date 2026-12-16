@@ -242,6 +242,48 @@ it('hides built-in and uploaded features without losing a mask or changing the o
   expect(restored.sources.eyes).toEqual(before.sources.eyes);
 });
 
+it('仅在 v4 收短上睫毛 08 的内侧，镜像、眼白和高光与预览及导出一致',async()=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {extraProfiles}=await load('eyeProfilesV3');
+  const {eyePart,drawEyes,eyePreview}=await load('eyes');
+  const {stickerLayers}=await load('petRuntime');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const work=newProject(),slots=work.edits.eyes_01;
+  for(const side of ['left','right']){
+    slots[side+'-upper']={source:'eyes_upper08'};
+    slots[side+'-iris'].shine='05';
+  }
+  const lash=(side:string,artVersion:number,source='eyes_upper08',texture?:string)=>{
+    const key=side+'-upper';
+    return eyePart(catalog,'eyes_01',{[key]:{source,texture}},key,{artVersion}).shape;
+  };
+  const left=lash('left',4),original=lash('left',3),right=lash('right',4);
+  expect(original.path).toBe(extraProfiles.eyes_upper08.upper);
+  expect(lash('left',4,'eyes_upper08','custom').path).toBe(original.path);
+  expect(lash('left',4,'eyes_03').path).toBe(lash('left',3,'eyes_03').path);
+  expect(left.bounds[0]).toBe(original.bounds[0]);
+  expect(left.bounds[2]-180).toBeCloseTo(.8*(original.bounds[2]-180),3);
+  expect(right.bounds[0]+left.bounds[2]).toBeCloseTo(475,4);
+  expect(right.bounds[2]+left.bounds[0]).toBeCloseTo(475,4);
+  const draw=(artVersion:number)=>drawEyes('eyes_01',catalog,slots,null,work.hairColor,{},{...work,artVersion});
+  const pair=draw(4),old=draw(3),{sources}=await stickerLayers(work);
+  for(const side of ['left','right']){
+    const card=eyePreview(catalog,'eyes_upper08',side+'-upper',work);
+    const white='[data-piece="'+side+'-white"] path';
+    expect(pair.querySelector(white).getAttribute('d')).not.toBe(old.querySelector(white).getAttribute('d'));
+    for(const selector of [white,'[data-piece="'+side+'-upper"] > path','[data-eye="'+side+'"] [data-opening-edge]']){
+      const path=pair.querySelector(selector).getAttribute('d');
+      expect(card.querySelector(selector).getAttribute('d')).toBe(path);
+      expect(sources.eyes).toContain(path);
+    }
+    const shine='[data-eye-shine="'+side+'"] > g';
+    const position=pair.querySelector(shine).getAttribute('transform');
+    expect(card.querySelector(shine).getAttribute('transform')).toBe(position);
+    expect(sources.eyes).toContain(position);
+  }
+});
+
 it.each([3,4])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
   mockStudio();
   const {newProject,readProject}=await load('geometry');

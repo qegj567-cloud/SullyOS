@@ -42,9 +42,19 @@ export function randomLook(current,figures,items,catalog,random=Math.random){
   const upper=project.artVersion>=3 && open.includes(frame)?pick(sources('upper')):frame;
   if(project.artVersion>=3)project.earStyle=pick(['round','point','wing','longWing']);
   const color=pick(irises),shine=pick([...originalShines,...Object.keys(shineNames),...Object.keys(eyeLights)]);
+  // The eye assembly and its pieces each scale independently. Clear both
+  // multipliers, including pieces hidden by a closed-eye roll. Uploaded
+  // images depend on the local transform they were placed against.
+  for(const {key} of catalog.eyes_01){
+    const edit=slots[key];
+    if(!edit || key.endsWith('-brow') || edit.texture || edit.highlight)continue;
+    delete edit.width;
+    delete edit.height;
+  }
   for(const side of ['left','right']){
     const pupil=slots[side+'-iris'];
-    Object.assign(pupil,{source:iris,color});
+    pupil.source=iris;
+    if(!pupil.texture && !pupil.highlight)pupil.color=color;
     if(!pupil.texture)pupil.irisArt=arcIris;
     if(!pupil.highlight)pupil.shine=shine;
     slots[side+'-upper'].source=upper;
