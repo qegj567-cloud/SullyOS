@@ -6,7 +6,7 @@ import { createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } 
 import { backupPageRowLimit } from './backupPageReader';
 import type { BackupStoreScan } from './backupReadSnapshot';
 
-type RowScan = (store: string, consume: (row: any) => unknown) => Promise<void>;
+type RowScan = (store: string, consume: (row: any) => unknown, acceptKey?: (key: IDBValidKey) => boolean) => Promise<void>;
 const memoryLimit = 256 * 1024 * 1024;
 const checkMemoryLimit = (size: number) => {
     if (size > memoryLimit) throw new Error('向量备份超过 256 MiB，需要可用的磁盘临时文件');
@@ -119,6 +119,8 @@ export async function streamBackupArrayStore(
         transform?: (item: any, index: number) => any;
         onSerialized?: (json: string) => void;
         scan?: BackupStoreScan;
+        /** When retrying by primary key, exclude only IDs already omitted by transform. */
+        acceptKey?: (key: IDBValidKey) => boolean;
     } = {},
 ): Promise<{ parts: number; count: number }> {
     const writer = createV2ArrayFieldWriter(zip, field, {
@@ -130,6 +132,6 @@ export async function streamBackupArrayStore(
     await scan(storeName, item => {
         writer.appendSync([options.transform ? options.transform(item, index++) : item]);
         return zip.flushIfNeeded?.();
-    });
+    }, options.acceptKey);
     return writer.finish();
 }
