@@ -232,7 +232,7 @@ try{
     assert.equal(await mode('发梢提亮').getAttribute('aria-pressed'),'true');
     assert.equal(await gradients.count(),11);
     const strength=page.locator('#gradientStrength');
-    assert.equal(await strength.inputValue(),'50');
+    assert.equal(await strength.inputValue(),'70');
     const changeStrength=async value=>{
       await strength.evaluate((slider,value)=>{
         for(const n of [45,70,value]){
@@ -246,7 +246,7 @@ try{
     assert.equal(await gradients.count(),10);
     assert.equal((await save()).edits.fronthair_centerpart2.center.gradientStrength,0);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
-    assert.equal(await strength.inputValue(),'50');
+    assert.equal(await strength.inputValue(),'70');
     await click(mode('无渐变'));assert.equal(await gradients.count(),10);
     assert.equal(await strength.isDisabled(),true);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
@@ -260,7 +260,10 @@ try{
     await page.locator('#gradientScope').selectOption('picked');
     assert.equal(await strength.inputValue(),'80');
     await click(page.locator('#gradientDefault'));
-    assert.equal(await strength.inputValue(),'50');
+    assert.equal(await strength.inputValue(),'70');
+    const resetStrength=await save();
+    assert.equal(resetStrength.hairGradientStrength,80);
+    assert.equal(resetStrength.edits.fronthair_centerpart2.center.gradientStrength,70);
     await workspace('adjust');
     const lock=page.locator('#adjustPart');
     await lock.locator('select').selectOption('height');

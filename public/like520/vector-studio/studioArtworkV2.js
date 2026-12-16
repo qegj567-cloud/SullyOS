@@ -37,7 +37,10 @@ export function artworkForNewDesigns(source,figures,version=2){
       if(parting && version>=3 && part.key==='center'){
         return {...part,hairTone:{path:hairlineShadows[id],mix:-.25}};
       }
-      if(!part.key.startsWith('root-') || part.shade!=null)return part;
+      if(!part.key.startsWith('root-'))return part;
+      // The second centre part already carries a shade in its source file.
+      if(version>=16)return {...part,shade:part.shade ?? .269,rootTint:true,rootShadow:true};
+      if(part.shade!=null)return part;
       // v2 showed the two optional crown creases. Preserve those saves.
       return {...part,shade:.269,rootTint:true,...(parting && version===2?{optional:false}:{})};
     });

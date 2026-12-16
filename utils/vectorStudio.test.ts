@@ -154,6 +154,20 @@ it('桌宠拖动时复用自己的汗滴和动感线，切换动作后不会误�
 });
 
 describe('造型室发片渐变', () => {
+  it('各素材版本分别还原默认强度，仅 v16 起为缺少强度的作品补上 70%', async () => {
+    const {newProject, readProject, gradientDefaultFor, defaultGradientStrength} = await loadStudio('geometry');
+    const fresh = newProject();
+    for (const artVersion of [undefined, 2, 15, 16]) {
+      expect(gradientDefaultFor(artVersion)).toBe(artVersion === 16 ? 70 : artVersion ? 50 : 25);
+      const restore = (hairGradientStrength?: number) => readProject(
+        JSON.parse(JSON.stringify({...fresh, artVersion, hairGradientStrength})), shapesCatalog,
+      ).hairGradientStrength;
+      if (artVersion === 16) expect(restore()).toBe(70);
+      else expect(restore() ?? defaultGradientStrength).toBe(25);
+      for (const strength of [0, 50, 86]) expect(restore(strength)).toBe(strength);
+    }
+  });
+
   it('按中分2灰模从每片自己的发梢向上淡出，白发不变灰，调整轮廓后仍跟随发片', async () => {
     const {newProject, hairShape} = await loadStudio('geometry');
     const {createPetScene} = await loadStudio('petScene');
@@ -173,9 +187,10 @@ describe('造型室发片渐变', () => {
       return gradient.children.map(child => child.getAttribute('stop-color'));
     };
     expect(project.hairGradient).toBe('darkTop');
-    expect(project.hairGradientStrength).toBe(50);
-    expect(stops('center')[0]).toBe('#cccccc');
+    expect(project.hairGradientStrength).toBe(70);
+    expect(stops('center')).toEqual(['#d3d3d3','#c9c9c9','#c2c2c2','#bdbdbd','#bababa']);
     // Assets in earlier projects have no explicit strength. Keep their 25% ramp.
+    project.artVersion = 15;
     delete project.hairGradientStrength;
     for (const {key} of catalog[id]) {
       const colors = stops(key);

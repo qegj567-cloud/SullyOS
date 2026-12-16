@@ -98,7 +98,8 @@ export const hairGradients={darkTop:'发梢提亮',flat:'无渐变',lightTop:'�
 export const defaultHairGradient='darkTop';
 // 25% on the slider matches the hand-painted fringe, with room for a stronger tint.
 export const defaultGradientStrength=25;
-export const newGradientStrength=50;
+export const newGradientStrength=70;
+export const gradientDefaultFor=version=>version>=16?newGradientStrength:version>=2?50:defaultGradientStrength;
 const strengthPercent=value=>Math.max(0,Math.min(100,Math.round(value)));
 
 export function hairFill(parent,id,shape,color,mode,edit={}){
@@ -113,16 +114,18 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
     parent.append(ink);
     return 'url(#'+id+')';
   }
-  const blend=(target,amount)=>{
+  const dye=color;
+  const blend=(target,amount,base=color)=>{
     // The cached style cards follow a CSS swatch. Exported art uses literal colours.
-    if(!color.startsWith('#'))return `color-mix(in srgb, ${color}, ${target?'white':'black'} ${amount*100}%)`;
-    return '#'+color.slice(1).match(/../g).map(pair=>{
+    if(!base.startsWith('#'))return `color-mix(in srgb, ${base}, ${target?'white':'black'} ${amount*100}%)`;
+    return '#'+base.slice(1).match(/../g).map(pair=>{
       const channel=parseInt(pair,16);
       return Math.round(channel+(target-channel)*amount).toString(16).padStart(2,'0');
     }).join('');
   };
   // A painted root keeps its relative depth when the whole style is dyed.
-  if(shape.shade && !(shape.rootTint && (edit.explicitTint || edit.texture || edit.highlight)))color=blend(0,shape.shade);
+  const shaded=shape.shade && !(shape.rootTint && (edit.explicitTint || edit.texture || edit.highlight));
+  if(shaded)color=blend(0,shape.shade);
   if(mode==='flat')return color;
   const reverse=mode==='lightTop';
   if(edit.texture || edit.highlight){
@@ -141,7 +144,10 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
   const [,top,,bottom]=shape.visualBounds || shape.bounds;
   const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:reverse?top:bottom,y2:reverse?bottom:top});
   for(const [i,amount] of [.13,.08,.04,.015,0].entries()){
-    gradient.append(svg('stop',{offset:i*25+'%','stop-color':amount?blend(255,amount*strength):color}));
+    // Short crease shadows fade toward the dye, never past it toward white.
+    const light=amount*strength;
+    const stop=!light?color:shaded && shape.rootShadow?blend(0,shape.shade*(1-light),dye):blend(255,light);
+    gradient.append(svg('stop',{offset:i*25+'%','stop-color':stop}));
   }
   parent.append(gradient);
   return 'url(#'+id+')';
@@ -289,7 +295,7 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-const currentArtVersion=15;
+const currentArtVersion=16;
 export const supportedArtwork=v=>Number.isInteger(v) && v>=2 && v<=currentArtVersion;
 export function newProject({fresh=true}={}) {
   const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});
@@ -343,6 +349,7 @@ export function readProject(data, catalog, includeBodies=true) {
   project.figure=readFigure(data.figure);
   if(typeof data.hairGradient==='string' && Object.hasOwn(hairGradients,data.hairGradient))project.hairGradient=data.hairGradient;
   if(Number.isFinite(data.hairGradientStrength))project.hairGradientStrength=strengthPercent(data.hairGradientStrength);
+  else if(project.artVersion>=16)project.hairGradientStrength=gradientDefaultFor(project.artVersion);
   for (const cat of Object.keys(categories)) {
     if(cat==='clothes')continue;
     if(!project.groupOutlines.hair && isHair(cat) && data.hairOutlines?.[cat]===true)project.hairOutlines[cat]=true;

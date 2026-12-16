@@ -57,7 +57,7 @@ it('shares the refined face across bodies without moving their mounts or overwri
   expect(Math.min(...ys)).toBeCloseTo(44.19,1);
   expect(Math.max(...ys)).toBe(315);
   expect(after.catalog.back1_04).toEqual(before.catalog.back1_04);
-  for(const version of [2,3,4,5,6,7,8,9,10,11,12,13,14,15])for(const category of ['fronthair','earhair','back1','back2']){
+  for(const version of [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16])for(const category of ['fronthair','earhair','back1','back2']){
     const base={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
     hairMount({artVersion:version},category,base);
     if(version>=8 && !category.startsWith('back')){
@@ -184,7 +184,7 @@ it('v11 只将圆弧头顶从顶部压低 2%，底边、宽度和其余发片保
   expect(get(10).catalog.back1_01).toEqual(old.catalog.back1_01);
 });
 
-it.each([13,14,15])('v%i 初始圆弧等于 v12 试样的 99% × 98% 和下移 4 格，换回、存取不叠加微调',async artVersion=>{
+it.each([13,14,15,16])('v%i 初始圆弧等于 v12 试样的 99% × 98% 和下移 4 格，换回、存取不叠加微调',async artVersion=>{
   const {base,put}=await library();
   const {newProject,readProject,hairShape}=await load('geometry');
   const {artworkForNewDesigns}=await load('studioArtworkV2');
@@ -238,7 +238,7 @@ it('v15 斜分与齐刘海发窝默认微调高低为 10，复用 v14 轮廓并�
   const {newProject,readProject,effectiveEdit,placementDefaults}=await load('geometry');
   const {artworkForNewDesigns}=await load('studioArtworkV2');
   const get=(v:number)=>artworkForNewDesigns(base,json('figureShapes'),v).catalog;
-  const old=get(14),catalog=get(15),work=newProject();
+  const old=get(14),catalog=get(15),work={...newProject(),artVersion:15};
   for(const id of ['fronthair_01','fronthair_02']){
     expect(catalog[id]).toEqual(old[id]);
     for(const key of ['root-left','root-right']){
@@ -258,6 +258,48 @@ it('v15 斜分与齐刘海发窝默认微调高低为 10，复用 v14 轮廓并�
   expect(effectiveEdit(restored,'fronthair_01','root-left')).toEqual({y:0,angle:8});
   expect(effectiveEdit(restored,'fronthair_01','root-right')).toEqual({y:17});
   expect(restored.edits).toEqual(JSON.parse(saved).edits);
+});
+
+it('v16 前发发窝渐变只在阴影与主色间过渡，保留分色、贴图、旧作和后发',async()=>{
+  const {base}=await library();
+  const {artworkForNewDesigns}=await load('studioArtworkV2');
+  const {hairFill,svg}=await load('geometry');
+  const figures=json('figureShapes');
+  const old=artworkForNewDesigns(base,figures,15).catalog;
+  const next=artworkForNewDesigns(base,figures,16).catalog;
+  function colors(shape:any,color:string,mode='darkTop',gradientStrength=70){
+    const group:SVGGElement=svg('g');
+    const fill=hairFill(group,'test',shape,color,mode,{gradientStrength});
+    const stops=Array.from(group.querySelectorAll('stop'),s=>s.getAttribute('stop-color')!);
+    return stops.length?stops:[fill];
+  }
+  for(const id of ['fronthair_01','fronthair_02','fronthair_05','fronthair_07','fronthair_centerpart2']){
+    const roots=next[id].filter((p:any)=>p.key.startsWith('root-'));
+    expect(roots).toHaveLength(id==='fronthair_centerpart2'?3:2);
+    for(const root of roots){
+      expect(hairFill(null,'',root,'#804020','flat')).toBe('#5e2f17');
+      for(const edit of [{explicitTint:true},{texture:'custom'},{highlight:'custom'}]){
+        expect(hairFill(null,'',root,'#804020','flat',edit)).toBe('#804020');
+      }
+      for(const mode of ['darkTop','lightTop'])for(const amount of [70,100]){
+        const stops=colors(root,'#804020',mode,amount);
+        expect(new Set(stops).size).toBeGreaterThan(1);
+        expect(stops).toContain('#5e2f17');
+        for(const color of stops){
+          const channels=color.slice(1).match(/../g).map((v:string)=>parseInt(v,16));
+          expect(channels.every((n:number,i:number)=>n>=[94,47,23][i] && n<=[128,64,32][i])).toBe(true);
+        }
+        expect(new Set(colors(root,'#000000',mode,amount))).toEqual(new Set(['#000000']));
+        const css=colors(root,'var(--hair-preview)',mode,amount).join(' ');
+        expect(css).toContain('color-mix(');
+        expect(css).toContain('var(--hair-preview)');
+        expect(css).not.toMatch(/white|#fff/i);
+      }
+    }
+  }
+  for(const part of [old.fronthair_01,old.back2_retouch5,next.back2_retouch5]){
+    expect(colors(part.find((p:any)=>p.key==='root-left'),'#000000')).toContain('#5d5d5d');
+  }
 });
 
 it('adds complete drawn locks, splits the revised curl, and leaves all shared legacy shapes intact',async()=>{
@@ -295,7 +337,7 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
   const {loadPetAssets}=await load('vectorAssets');
   const {wornInSection}=await load('hairSections');
   vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(root,'pieces',url.pathname.split('/').pop()!),'utf8')));
-  for(const version of [undefined,2,3,4,5,6,7,8,9,10,11,12,13,14,15]){
+  for(const version of [undefined,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
     const project=newProject();
     if(!version || version<3){delete project.earStyle;delete project.rearHairLight;}
     if(version)project.artVersion=version;else delete project.artVersion;
@@ -374,7 +416,7 @@ async function rearScene(){
   }
   vi.stubGlobal('DOMMatrix',Matrix);
   const project=newProject();
-  expect(project.artVersion).toBe(15);
+  expect(project.artVersion).toBe(16);
   project.figure=undefined;
   project.selected.eyes=project.selected.fronthair=project.selected.earhair=null;
   project.nose.style=project.mouthStyle='none';

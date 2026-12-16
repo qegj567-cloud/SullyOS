@@ -1,5 +1,5 @@
 import {loadStudioAssets} from './vectorAssets.js';
-import {drawHairTone,effectiveEdit,newGradientStrength,placementDefaults} from './geometry.js';
+import {drawHairTone,effectiveEdit,gradientDefaultFor,placementDefaults} from './geometry.js';
 import {faceCombinations,faceSwatch,applyCombination,matchesCombination} from './faceCombinations.js';
 import {randomLook} from './randomLook.js';
 import {rearSections,rearCategory,rearSectionOf,shelfName,hairShelfStyles,wornInSection,matchesShelfCard,wearSection} from './hairSections.js';
@@ -1021,7 +1021,9 @@ function repaintHair(){
     if(!id || !isHair(cat))continue;
     for(const node of mountedHair(cat)){
       const key=node.dataset.piece,color=hairColorFor(id,key);
-      if(!refreshGradient && node.dataset.hairColor===color)continue;
+      // An explicit root colour can match the base dye but remove its shadow.
+      const root=project.artVersion>=16 && cat==='fronthair' && (editsFor(id,key).shapeKey || key).startsWith('root-');
+      if(!refreshGradient && node.dataset.hairColor===color && !root)continue;
       const replacement=drawHair(cat,id,key,shapeFor(id,key));
       if(cat!==category || !inHairTab(key))replacement.setAttribute('pointer-events','none');
       node.replaceWith(replacement);
@@ -1855,7 +1857,7 @@ function renderHairGradients(){
   }));
   const strength=$('gradientStrength'),reset=$('gradientDefault');
   const inherited=project.hairGradientStrength ?? defaultGradientStrength;
-  const resetValue=project.artVersion>=2?newGradientStrength:defaultGradientStrength;
+  const resetValue=gradientDefaultFor(project.artVersion);
   const builtIn=edit=>!edit.texture && !edit.highlight;
   const targets=keys.filter(key=>builtIn(editsFor(selection(),key)));
   const values=new Set(all?[inherited]:targets.map(key=>editsFor(selection(),key).gradientStrength ?? inherited));
