@@ -92,6 +92,7 @@ async function callPlateLLM(
                 max_tokens: PLATE_LLM_MAX_TOKENS,
                 stream: false,
             }),
+            __sullyFixedOutputLimit: true,
         },
         2, PLATE_LLM_TIMEOUT_MS, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '门牌整理' }
     );

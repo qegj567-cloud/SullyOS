@@ -40,3 +40,27 @@ describe('resolveScheduledLlmParams 的思考门', () => {
     expect(out.model).toBe('claude-sonnet-4-thinking');
   });
 });
+
+describe('思考预算：不超过输出上限的一半', () => {
+  const run = (maxTokens: number) => params.resolveDialogueLlmParams({
+    api: { baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4', maxTokens },
+    thinkingActive: true, legacyToolModeActive: false, amsg2ToolsInjected: false,
+  });
+
+  it.each([
+    [8000, 4000], [16000, 4000], [6000, 3000], [4500, 2250], [4000, 2000], [2048, 1024],
+  ])('输出上限 %i → 思考预算 %i', (maxTokens, budget) => {
+    expect((run(maxTokens).extraBody?.thinking as any)?.budget_tokens).toBe(budget);
+  });
+
+  it.each([2047, 1500, 1025, 1024, 512])('输出上限 %i：一半不到 1024，不发思考参数', (maxTokens) => {
+    expect(run(maxTokens).extraBody).toBeUndefined();
+  });
+
+  it('输出上限较小时正文至少留一半', () => {
+    for (let maxTokens = 2048; maxTokens <= 9000; maxTokens += 37) {
+      const budget = (run(maxTokens).extraBody?.thinking as any).budget_tokens as number;
+      expect(maxTokens - budget).toBeGreaterThanOrEqual(maxTokens / 2);
+    }
+  });
+});

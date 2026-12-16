@@ -1,8 +1,9 @@
 // 应用管理：安装和管理自定义 App 的唯一入口。设计见 docs/custom-apps.md「应用管理」。
 // 包里的名字、作者、描述、图标都不可信：只当纯文本显示，图标只进 <img src>。
-// 这一期安装来源只有文件导入和协同工作做的 App，一律算未经审核。
+// 过没过审只看包的指纹在审核名单里的状态（docs/custom-apps.md「审核」），列表页和安装页打开时各拉一次名单。
+// 包从三条路进安装页：选文件、协同工作做的、用安装链接下载的过审包（docs/custom-apps.md「安装的几条路」）。
 import React, { useEffect, useRef, useState } from 'react';
-import { CaretRight, CircleNotch, DownloadSimple, PencilSimple } from '@phosphor-icons/react';
+import { CaretRight, CircleNotch, DownloadSimple, LinkSimple, PencilSimple } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -21,7 +22,7 @@ import {
   type CustomAppSummary,
 } from '../utils/customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
-import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppUninstalled, type CustomAppImportOrigin } from '../utils/customAppAnalytics';
+import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppShare, trackCustomAppUninstalled, type CustomAppImportOrigin, type CustomAppLinkEntry } from '../utils/customAppAnalytics';
 import { CUSTOM_APP_DEV_GUIDE_DOWNLOAD } from '../utils/customApps/devGuide';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { processImage } from '../utils/file';
@@ -32,6 +33,16 @@ import SettingsSelect from '../components/settings/SettingsSelect';
 import Switch from '../components/os/Switch';
 import BackButton from '../components/os/BackButton';
 import CustomAppGrants from '../components/customApps/CustomAppGrants';
+import CustomAppWriteLog from '../components/customApps/CustomAppWriteLog';
+import CustomAppReportPanel from '../components/customApps/CustomAppReportPanel';
+import CustomAppLinkInstall from '../components/customApps/CustomAppLinkInstall';
+import Modal from '../components/os/Modal';
+import { buildCustomAppPackageExport } from '../utils/customApps/packageExport';
+import { listCustomAppWrites } from '../utils/customApps/writes';
+import { customAppFingerprint, customAppInstallLink } from '../utils/customApps/review';
+import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
+import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
+import { reviewSourceOf } from '../utils/customApps/installed';
 
 const MB = 1024 * 1024;
 const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
@@ -76,6 +87,16 @@ const Description: React.FC<{ text: string }> = ({ text }) => text.trim()
 /** 安装页：只告知，不授权。 */
 const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary; busy: boolean; onViewSource: () => void; onInstall: () => void; onCancel: () => void }> = ({ pkg, existing, busy, onViewSource, onInstall, onCancel }) => {
   const { manifest } = pkg;
+  // 按这个包的指纹对名单；进页面时拉一次新的，没拉到就用本机存的。安装时按同一份本机名单定来源。核对出结果之前按未审显示
+  const [reviewed, setReviewed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const fingerprint = customAppFingerprint(pkg);
+    const check = () => fingerprint.then((value) => { if (alive) setReviewed(reviewSourceOf(value, readStoredCustomAppReviewList()) === 'reviewed'); }, () => {});
+    void check();
+    void refreshCustomAppReview().catch(() => {}).then(check);
+    return () => { alive = false; };
+  }, [pkg]);
   return (
     <>
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
@@ -84,12 +105,12 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
             将替换已安装的「{existing.name}」（{existing.version} → {manifest.version}），它的数据会保留
           </p>
         )}
-        <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed />
-        <p className="px-1 text-xs text-slate-500">这个 App 没有经过审核。</p>
+        <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed={!reviewed} />
+        {!reviewed && <p className="px-1 text-xs text-slate-500">这个 App 没有经过审核。</p>}
         <Description text={manifest.description} />
         <section className={card}>
           <h2 className={sectionTitle}>它会用到</h2>
-          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} />
+          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} />
         </section>
         <button onClick={onViewSource} className={rowButton}>
           查看源码 <CaretRight size={16} className="text-slate-400" />
@@ -105,13 +126,18 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
   );
 };
 
-/** 详情页：打开、存储、停用、权限、源码、清空数据、卸载。 */
+/** 详情页：打开、存储、停用、权限、授权、写入记录、源码、清空数据、卸载。 */
 const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; onUninstalled: () => void }> = ({ app, onViewSource, onUninstalled }) => {
   const { addToast, openCustomApp } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   // null：还在读
   const [usage, setUsage] = useState<number | null>(null);
   const [usageVersion, setUsageVersion] = useState(0);
+  const [reporting, setReporting] = useState(false);
+  // 过审的 App 分享时先选复制链接还是导出文件
+  const [sharing, setSharing] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  useLocalBackHandler(() => { setSharing(false); return true; }, 40, sharing);
 
   useEffect(() => {
     let alive = true;
@@ -157,10 +183,44 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     }
   };
 
+  // 没过审的没有安装链接，只能传文件；指纹还没算过的（刚恢复备份）也按没过审处理
+  const reviewedFingerprint = app.source === 'reviewed' ? app.fingerprint : undefined;
+
+  // 导出的包重新导入能算回同一个指纹：过审的 App 传给别人，对方装上照样是过审的
+  const exportPackage = async () => {
+    setSharing(false);
+    setExporting(true);
+    try {
+      const row = await DB.getCustomApp(app.id);
+      if (!row) throw new Error('missing');
+      const { blob, fileName } = await buildCustomAppPackageExport(row);
+      const result = await shareOrDownloadBlob({ blob, fileName });
+      trackCustomAppShare('file', result === 'cancelled' ? 'cancelled' : 'done', app.source);
+    } catch {
+      trackCustomAppShare('file', 'failed', app.source);
+      addToast('导出失败，请稍后再试', 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const copyInstallLink = (fingerprint: string) => {
+    setSharing(false);
+    // 非安全上下文里没有 clipboard，按失败处理
+    (navigator.clipboard?.writeText(customAppInstallLink(fingerprint)) ?? Promise.reject()).then(
+      () => { trackCustomAppShare('link', 'done', app.source); addToast('已复制安装链接', 'success'); },
+      () => { trackCustomAppShare('link', 'failed', app.source); addToast('复制失败', 'error'); },
+    );
+  };
+
   const uninstall = async () => {
+    // 读不出写入记录时照常卸载，只是少一句提示。不看现在申请没申请 write：更新前写下的记录也算
+    const pendingWrites = await listCustomAppWrites(app.id).then((list) => list.filter((record) => record.undoneAt === undefined).length, () => 0);
     const confirmed = await requestConfirm({
       title: `卸载「${app.name}」？`,
-      message: '会连它的全部数据一起删除，找不回来。',
+      message: pendingWrites > 0
+        ? `会连它的全部数据一起删除，找不回来。还有 ${pendingWrites} 笔写入没撤销，卸载后写入记录一并删除，写进去的内容留着。`
+        : '会连它的全部数据一起删除，找不回来。',
       confirmText: '卸载',
     });
     if (!confirmed) return;
@@ -232,38 +292,57 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 
       <section className={card}>
         <h2 className={sectionTitle}>申请的权限</h2>
-        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} />
+        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} />
       </section>
 
       <CustomAppGrants app={app} run={run} requestConfirm={requestConfirm} />
+      {/* 申请了写入或者有写入记录才显示，由它自己判断 */}
+      <CustomAppWriteLog app={app} requestConfirm={requestConfirm} />
 
       <button onClick={onViewSource} className={rowButton}>
         查看源码 <CaretRight size={16} className="text-slate-400" />
+      </button>
+      <button onClick={() => (reviewedFingerprint ? setSharing(true) : void exportPackage())} disabled={exporting} className={`${rowButton} disabled:opacity-60`}>
+        {exporting ? '正在导出…' : '分享'} <CaretRight size={16} className="text-slate-400" />
       </button>
 
       <div className="flex gap-3 pt-2">
         <button onClick={() => void clearData()} className="flex-1 py-3 rounded-2xl bg-white border border-slate-100 text-sm font-bold text-red-500 active:scale-[0.98] transition-transform">清空数据</button>
         <button onClick={() => void uninstall()} className="flex-1 py-3 rounded-2xl bg-red-50 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">卸载</button>
       </div>
+      <button onClick={() => setReporting(true)} className="block w-full py-2 text-center text-xs font-bold text-slate-400 active:opacity-60">举报</button>
       {confirmDialog}
+      {/* 从这里举报没有被拒的写入；举报不改变 App 的任何状态 */}
+      {reporting && <CustomAppReportPanel appId={app.id} onClose={() => setReporting(false)} />}
+      <Modal isOpen={sharing && !!reviewedFingerprint} title="分享" onClose={() => setSharing(false)}>
+        <div className="space-y-2">
+          <button onClick={() => reviewedFingerprint && copyInstallLink(reviewedFingerprint)} className={rowButton}>复制安装链接</button>
+          <button onClick={() => void exportPackage()} className={rowButton}>导出文件</button>
+        </div>
+      </Modal>
     </div>
   );
 };
 
 const AppManagerApp: React.FC = () => {
-  const { closeApp, addToast, appManagerFocusId, appManagerInstallPackage, consumeAppManagerFocus } = useOS();
+  const { closeApp, addToast, appManagerFocusId, appManagerInstallPackage, appManagerInstallLink, consumeAppManagerFocus } = useOS();
   const { apps, loaded } = useInstalledCustomApps();
   // 从协同工作带着包过来时直接进安装页；从运行页菜单跳过来时直接停在那个 App 的详情页
   const [page, setPage] = useState<Page>(() => appManagerInstallPackage ? { kind: 'install', pkg: appManagerInstallPackage, origin: 'maker' }
     : appManagerFocusId ? { kind: 'detail', id: appManagerFocusId } : { kind: 'list' });
   const [source, setSource] = useState<InstalledCustomApp | null>(null);
+  // 用链接安装的弹窗；带着安装链接打开网页时预先填好指纹、直接开始
+  const [linkInstall, setLinkInstall] = useState<{ entry: CustomAppLinkEntry; fingerprint?: string } | null>(
+    () => appManagerInstallLink ? { entry: 'launch', fingerprint: appManagerInstallLink } : null);
   const [importing, setImporting] = useState(false);
   const [installing, setInstalling] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (appManagerInstallPackage) trackCustomAppImport('review', 'maker');
-    if (appManagerFocusId || appManagerInstallPackage) consumeAppManagerFocus();
+    if (appManagerFocusId || appManagerInstallPackage || appManagerInstallLink) consumeAppManagerFocus();
+    // 列表上的「未经审核」标记以名单为准，进来时拉一次；拉不到就是上次的结果
+    void refreshCustomAppReview().catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toList = () => setPage({ kind: 'list' });
@@ -285,6 +364,12 @@ const AppManagerApp: React.FC = () => {
     }
   };
 
+  const linkInstalled = (pkg: CustomAppPackage) => {
+    setLinkInstall(null);
+    setPage({ kind: 'install', pkg, origin: 'link' });
+    trackCustomAppImport('review', 'link');
+  };
+
   // 给 App 外面的模型用：存成文件交给它，它照着写出能导入的包
   const downloadGuide = async () => {
     try {
@@ -303,7 +388,7 @@ const AppManagerApp: React.FC = () => {
   const install = async (pkg: CustomAppPackage, updating: boolean, origin: CustomAppImportOrigin) => {
     setInstalling(true);
     try {
-      await installCustomApp(pkg, 'file');
+      await installCustomApp(pkg);
       trackCustomAppImport(updating ? 'updated' : 'installed', origin);
       addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
       toList();
@@ -335,7 +420,7 @@ const AppManagerApp: React.FC = () => {
         ) : apps.length === 0 ? (
           <div className="py-20 px-6 text-center">
             <p className="text-sm text-slate-500">还没有装 App</p>
-            <p className="mt-2 text-xs text-slate-400 leading-relaxed">别人做好的小应用会打包成一个 .zip 文件，拿到后点右上角导入就能装到桌面上。</p>
+            <p className="mt-2 text-xs text-slate-400 leading-relaxed">别人做好的小应用是一个 .zip 文件或一条安装链接，拿到后从右上角装到桌面上。</p>
           </div>
         ) : apps.map((app) => (
           <button key={app.id} onClick={() => setPage({ kind: 'detail', id: app.id })} className="w-full flex items-center gap-3 rounded-2xl bg-white border border-slate-100 p-3 text-left active:bg-slate-50">
@@ -395,6 +480,14 @@ const AppManagerApp: React.FC = () => {
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">{title}</h1>
           {page.kind === 'list' && (
             <button
+              onClick={() => setLinkInstall({ entry: 'paste' })}
+              className="shrink-0 flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary active:scale-95 transition-transform"
+            >
+              <LinkSimple size={14} weight="bold" /> 链接安装
+            </button>
+          )}
+          {page.kind === 'list' && (
+            <button
               onClick={() => fileRef.current?.click()}
               disabled={importing}
               className="shrink-0 flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
@@ -406,6 +499,7 @@ const AppManagerApp: React.FC = () => {
       </div>
       {renderBody()}
       {source && <CustomAppSource app={source} onClose={() => setSource(null)} />}
+      {linkInstall && <CustomAppLinkInstall entry={linkInstall.entry} fingerprint={linkInstall.fingerprint} onClose={() => setLinkInstall(null)} onPackage={linkInstalled} />}
     </div>
   );
 };

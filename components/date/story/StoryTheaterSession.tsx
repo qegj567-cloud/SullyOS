@@ -626,7 +626,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             body: JSON.stringify({ model: apiConfig.model, messages: payload, stream: false, ...generationSettings }),
             __sullyMeta: { appId: 'date', appName: '见面', ...theaterCharMeta, purpose },
         } as RequestInit));
-        const data = await generation.wait(safeResponseJson(response));
+        // describeEmptyStoryCompletion 自己认「达到输出上限」，并指向剧情自己的「最大输出」
+        const data = await generation.wait(safeResponseJson(response, undefined, { allowEmptyAtOutputLimit: true }));
         if (!response.ok) throw new Error(describeStoryApiError(response.status, data));
         const reportedPromptTokens = Number(data?.usage?.prompt_tokens);
         if (Number.isFinite(reportedPromptTokens) && reportedPromptTokens > 0) onPromptTokens?.(reportedPromptTokens);

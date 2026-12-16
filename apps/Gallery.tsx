@@ -287,7 +287,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                 throw new Error(errorMsg);
             }
 
-            const data = await safeResponseJson(response);
+            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             const choice = data.choices?.[0];
 
             if (choice?.finish_reason === 'content_filter') {

@@ -8,6 +8,8 @@ import { useSyncExternalStore } from 'react';
 import { DB } from '../db';
 import { packageHas } from '../iosPackage';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, clampCustomAppQuota } from './limits';
+import { customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
+import { readStoredCustomAppReviewList } from './reviewList';
 import type { CustomAppGrants, CustomAppManifest, CustomAppModelLimits, CustomAppPackage, InstalledCustomApp } from './types';
 
 export interface CustomAppSummary {
@@ -20,6 +22,8 @@ export interface CustomAppSummary {
   /** 用户换过图标，可以恢复成包里的。 */
   iconCustomized: boolean;
   source: InstalledCustomApp['source'];
+  /** 存着的包指纹；还没算过（比如刚恢复备份）时没有。 */
+  fingerprint?: string;
   disabled: boolean;
   installedAt: number;
   updatedAt: number;
@@ -29,6 +33,10 @@ export interface CustomAppSummary {
   /** 包里标成必需的权限；没标就是空数组。 */
   requiredPermissions: CustomAppManifest['permissions'];
   modelPurposes: CustomAppManifest['modelPurposes'];
+  /** 写入入口；没申请写入就是空数组。 */
+  writePurposes: NonNullable<CustomAppManifest['writePurposes']>;
+  /** HTML 卡片里允许的外部图片地址；没登记就是空数组。 */
+  imageUrls: NonNullable<CustomAppManifest['imageUrls']>;
   /** app.js 的 UTF-8 字节数。 */
   codeBytes: number;
   /** 已经给出的授权；一项都没给过时是空对象。 */
@@ -67,6 +75,7 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   icon: app.icon,
   iconCustomized: app.packageIcon !== undefined,
   source: app.source,
+  ...(app.fingerprint !== undefined ? { fingerprint: app.fingerprint } : {}),
   disabled: app.disabled,
   installedAt: app.installedAt,
   updatedAt: app.updatedAt,
@@ -74,6 +83,8 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   permissions: app.manifest.permissions,
   requiredPermissions: app.manifest.requiredPermissions ?? [],
   modelPurposes: app.manifest.modelPurposes,
+  writePurposes: app.manifest.writePurposes ?? [],
+  imageUrls: app.manifest.imageUrls ?? [],
   codeBytes: utf8Length(app.code),
   grants: app.grants ?? {},
   modelLimits: app.modelLimits ?? {},
@@ -100,6 +111,9 @@ function ensureLoaded(): Promise<void> {
   return loading;
 }
 
+/** 读出已安装列表（读过就直接给内存里的那份）。 */
+export const loadInstalledCustomApps = (): Promise<CustomAppSummary[]> => ensureLoaded().then(() => snapshot.apps);
+
 export function subscribeInstalledCustomApps(listener: () => void): () => void {
   listeners.add(listener);
   ensureLoaded().catch((error) => console.warn('[customApps] 读取已安装列表失败', error));
@@ -121,15 +135,31 @@ export function useInstalledCustomApps(enabled = true): InstalledCustomAppsSnaps
 const replaceInList = (app: InstalledCustomApp) =>
   publish([...snapshot.apps.filter((item) => item.id !== app.id), toSummary(app)]);
 
+/** 已装 App 的包指纹。用户换过图标的用包里原来那张（packageIcon）：换图标不改变它是不是过审的那个包。 */
+export const installedCustomAppFingerprint = (app: InstalledCustomApp): Promise<string> =>
+  customAppFingerprint({ manifest: app.manifest, code: app.code, icon: app.packageIcon ?? app.icon });
+
+/** 过审与否只看指纹在名单里的状态；没有名单当作没有任何过审的包。撤销的和没审过的一样按未审算。 */
+export const reviewSourceOf = (fingerprint: string, list: CustomAppReviewList | null): InstalledCustomApp['source'] =>
+  list && customAppReviewStatus(fingerprint, list) === 'reviewed' ? 'reviewed' : 'file';
+
+/** 写入的「不再询问」只有过审的 App 才认；App 不是过审的就不留这一项，以后重新过审也不恢复。 */
+const withoutWriteNoAsk = (grants: CustomAppGrants): CustomAppGrants => {
+  const { writeNoAsk: _dropped, ...rest } = grants;
+  return rest;
+};
+
 /**
  * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额（存储和调模型次数）、用户换的图标和全部数据，换掉包的内容。
  * 只挑这几项往下带，授权记录（grants）不带：文件证明不了新包和旧包出自同一个作者，给过的授权要重新问。
+ * 过没过审按这个包的指纹对本机存的名单定，不由调用方说了算（docs/custom-apps.md「审核」）。
  */
-export async function installCustomApp(pkg: CustomAppPackage, source: InstalledCustomApp['source']): Promise<InstalledCustomApp> {
+export async function installCustomApp(pkg: CustomAppPackage): Promise<InstalledCustomApp> {
   // iOS 包不执行包外代码（docs/ios-package.md），装进来的正是包外代码
   if (!packageHas('customApps')) throw new Error('这个版本不支持安装 App');
   await ensureLoaded();
   const id = pkg.manifest.id;
+  const fingerprint = await customAppFingerprint(pkg);
   const existing = await DB.getCustomApp(id);
   const now = Date.now();
   const app: InstalledCustomApp = {
@@ -137,7 +167,8 @@ export async function installCustomApp(pkg: CustomAppPackage, source: InstalledC
     manifest: pkg.manifest,
     code: pkg.code,
     icon: pkg.icon,
-    source,
+    source: reviewSourceOf(fingerprint, readStoredCustomAppReviewList()),
+    fingerprint,
     installedAt: existing?.installedAt ?? now,
     updatedAt: now,
     disabled: existing?.disabled ?? false,
@@ -191,8 +222,12 @@ export { clampCustomAppQuota };
 export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, storageQuotaBytes: clampCustomAppQuota(bytes) }));
 
-/** 整份换掉授权记录。运行中的 App 新拿到授权、用户在权限页收回授权都走这里。 */
-export const setCustomAppGrants = (id: string, grants: CustomAppGrants): Promise<void> => updateInstalled(id, (app) => ({ ...app, grants }));
+/**
+ * 整份换掉授权记录。运行中的 App 新拿到授权、用户在权限页收回授权都走这里。
+ * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」不写回去。
+ */
+export const setCustomAppGrants = (id: string, grants: CustomAppGrants): Promise<void> =>
+  updateInstalled(id, (app) => ({ ...app, grants: app.source === 'reviewed' ? grants : withoutWriteNoAsk(grants) }));
 
 export const setCustomAppModelLimits = (id: string, modelLimits: CustomAppModelLimits): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, modelLimits }));
@@ -201,3 +236,42 @@ export const setCustomAppFullscreen = (id: string, fullscreen: boolean): Promise
 
 /** 清空这个 App 自己存的数据，包和设置不动。摘要里不含用量，列表不变，显示用量的地方自己重读。 */
 export const clearCustomAppData = (id: string): Promise<void> => DB.clearCustomAppData(id);
+
+export interface CustomAppReviewResult {
+  app: InstalledCustomApp;
+  fingerprint: string;
+  status: CustomAppReviewStatus;
+  /** 这次核对让来源变了：up 升为过审，down 降回未审。 */
+  changed?: 'up' | 'down';
+}
+
+// 核对一个接一个做：打开 App 时的核对和拉到新名单后的整表核对可能同时碰同一行，排队才不会重复改、重复计数。
+let reviewQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * 拿包的指纹对名单，把结果记进 source（docs/custom-apps.md「审核」）。没算过指纹的顺手算好存下。
+ * 降回未审时写入的「不再询问」整份作废。这个 App 已经不在了返回 null。
+ */
+export function applyCustomAppReview(id: string, list: CustomAppReviewList | null): Promise<CustomAppReviewResult | null> {
+  const run = async (): Promise<CustomAppReviewResult | null> => {
+    await ensureLoaded();
+    const app = await DB.getCustomApp(id);
+    if (!app) return null;
+    const fingerprint = app.fingerprint ?? await installedCustomAppFingerprint(app);
+    const status: CustomAppReviewStatus = list ? customAppReviewStatus(fingerprint, list) : 'none';
+    const source = reviewSourceOf(fingerprint, list);
+    if (source === app.source && fingerprint === app.fingerprint) return { app, fingerprint, status };
+    const next: InstalledCustomApp = {
+      ...app,
+      fingerprint,
+      source,
+      ...(source === 'file' && app.grants ? { grants: withoutWriteNoAsk(app.grants) } : {}),
+    };
+    await DB.saveCustomApp(next);
+    replaceInList(next);
+    return { app: next, fingerprint, status, ...(source !== app.source ? { changed: source === 'reviewed' ? 'up' as const : 'down' as const } : {}) };
+  };
+  const result = reviewQueue.then(run, run);
+  reviewQueue = result.catch(() => {});
+  return result;
+}

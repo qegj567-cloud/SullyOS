@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ChatPrompts } from './chatPrompts';
+import { ChatPrompts, formatChatForwardForContext } from './chatPrompts';
 import { buildGroupHistoryBlock } from './groupChat/prompts';
 import type { CharacterProfile, Message } from '../types';
 
@@ -145,5 +145,28 @@ describe('score_card 兜底：没被认领的卡片', () => {
         const payload = JSON.stringify(apiMessages);
         expect(payload).not.toContain('data:image');
         expect(payload).not.toContain('AAAA');
+    });
+});
+
+describe('转发卡进上下文', () => {
+    it('群聊转发按每条消息的发言人写，标出群名', () => {
+        const raw = JSON.stringify({
+            fromUserName: '小明', fromCharName: '周末群', fromGroupName: '周末群', count: 3,
+            messages: [
+                { role: 'user', type: 'text', content: '去爬山吗', senderName: '小明' },
+                { role: 'assistant', type: 'text', content: '好呀', senderName: '甲' },
+                { role: 'assistant', type: 'emoji', content: 'https://e/x.png', senderName: '乙' },
+            ],
+        });
+        expect(formatChatForwardForContext(raw, '[t]')).toBe('[t] [用户转发了群聊「周末群」的 3 条聊天记录]\n  小明: 去爬山吗\n  甲: 好呀\n  乙: [表情]');
+    });
+
+    it('私聊转发（没有逐条发言人）文本不变', () => {
+        const raw = JSON.stringify({
+            fromUserName: '小明', fromCharName: 'Sully', count: 2,
+            messages: [{ role: 'user', type: 'text', content: '在吗' }, { role: 'assistant', type: 'image', content: 'blobref:x' }],
+        });
+        expect(formatChatForwardForContext(raw, '[t]')).toBe('[t] [用户转发了与 Sully 的 2 条聊天记录]\n  小明: 在吗\n  Sully: [图片]');
+        expect(formatChatForwardForContext('坏数据', '[t]')).toBe('[t] [用户转发了一段聊天记录]');
     });
 });

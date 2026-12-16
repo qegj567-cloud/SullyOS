@@ -136,3 +136,19 @@ it('iOS 安装包里的本地数据报错不提浏览器', () => {
     expect(`${viaSelfCheck.title}${viaSelfCheck.action}`).not.toMatch(/浏览器/);
     expect(textErrorAdvice('Internal error opening backing store for indexedDB.open.')?.action).toBe('请先保留浏览器数据，重启设备后再打开糯米机。');
 });
+// 额度太小时原样重试没用，自检要指向输出上限设置；新规则排在通用「被截断」前面
+it('达到输出上限没写出正文时，建议调大最大生成 Token 或调低思考', async () => {
+    const { outputLimitMessage, outputLimitMessageFixed } = await import('./outputLimit');
+    const hit = textErrorAdvice(outputLimitMessage());
+    expect(hit?.title).toContain('输出上限（max_tokens）太小');
+    expect(hit?.action).toContain('私聊最大生成 Token');
+    expect(hit?.action).toContain('向我们反馈');
+    expect(textErrorAdvice('没有生成正文：模型在写出正文前已用完输出额度')?.title).toContain('输出上限');
+    const fixed = textErrorAdvice(outputLimitMessageFixed(4000));
+    expect(fixed?.action).toContain('向我们反馈');
+    expect(fixed?.action).not.toContain('私聊最大生成 Token');
+    const truncated = textErrorAdvice('finish_reason=length');
+    expect(truncated?.title).toContain('截断');
+    expect(truncated?.action).not.toBe('请重新生成一次。');
+    expect(truncated?.action).toContain('私聊最大生成 Token');
+});

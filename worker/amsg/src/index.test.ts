@@ -4023,6 +4023,62 @@ describe('没发出去时写 last_skip', () => {
 
 // 推送横幅上的名字：任务行里那份是排程当天冻进去的，用户改名之后不会跟着变（上游
 // update-message 的可写字段里也没有它）。tool_pack 每轮聊天都重新上云，所以以它为准。
+describe('云端生成撞上输出上限', () => {
+  const lastSkipOf = (store: ReturnType<typeof makeFireStore>) => JSON.parse(store.rows.get(AMSG_LAST_SKIP_KEY)!);
+  const respond = (finish_reason: string, message: Record<string, unknown>) => ({ choices: [{ finish_reason, message }] });
+
+  it('定时消息空正文 + 达到上限 → last_skip 仍是 empty-generation，另带 outputLimit', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-limit', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('length', { role: 'assistant', content: '', reasoning_content: '想了很久' }),
+    });
+    expect(decision).toMatchObject({ decision: 'skip-push' });
+    expect(lastSkipOf(store)).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+  });
+
+  it('定时消息空正文但正常结束 → last_skip 和改动前一样，没有 outputLimit', async () => {
+    const store = makeFireStore();
+    await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-stop', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('stop', { role: 'assistant', content: '' }),
+    });
+    expect(Object.keys(lastSkipOf(store)).sort()).toEqual(['occurrenceMs', 'reason', 'skippedAt', 'taskUuid', 'v']);
+  });
+
+  it('有正文但被截断 → 照常送达，只在最后一条 push 上标 amsgOutputLimitTruncated', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-trunc', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('length', { role: 'assistant', content: '先说一句\n话说到一半' }),
+    }) as any;
+    expect(decision.decision).toBe('finish');
+    expect(decision.pushPayloads).toHaveLength(2);
+    expect(decision.pushPayloads[0].metadata).not.toHaveProperty('amsgOutputLimitTruncated');
+    expect(decision.pushPayloads[1].metadata.amsgOutputLimitTruncated).toBe(true);
+    expect(store.rows.has(AMSG_LAST_SKIP_KEY)).toBe(false);
+  });
+
+  it('正常结束的回复不标截断', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-ok', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('stop', { role: 'assistant', content: '在干嘛呢' }),
+    }) as any;
+    expect(decision.pushPayloads.at(-1).metadata).not.toHaveProperty('amsgOutputLimitTruncated');
+  });
+
+  it('工具轮被截断不算：继续走工具，不留跳过记录', async () => {
+    const store = makeFireStore();
+    const { decision } = await runFire(store, {
+      metadata: { amsgClientTaskId: 'ct-tool', amsgMode: 'auto', amsgTaskInstruction: '问问对方吃了没' }, llmOutput: '',
+      llmResponse: respond('length', { role: 'assistant', content: '我翻翻看 [[RECALL: 2026-07]]' }),
+    }) as any;
+    expect(decision.decision).toBe('tool-request');
+    expect(store.rows.has(AMSG_LAST_SKIP_KEY)).toBe(false);
+  });
+});
+
 describe('推送标题跟着当前角色名', () => {
   it('tool_pack 的 charName 盖过任务行冻结的 contactName', async () => {
     const { ctx, scratch, readState, writeState } = makeCtx({
@@ -5288,7 +5344,7 @@ describe('即时对话的云端情绪评估', () => {
 
   it('评估模型没吐东西 → 原因说清是「没输出」，不是网络问题', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-      choices: [{ message: { content: '' }, finish_reason: 'length' }],
+      choices: [{ message: { content: '' }, finish_reason: 'stop' }],
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
 
     const store = makeStore();
@@ -5297,7 +5353,20 @@ describe('即时对话的云端情绪评估', () => {
     expect(lastMeta.amsgEmotionDone).toBe(true);
     expect(lastMeta.amsgEmotionUpdate).toBeUndefined();
     expect(lastMeta.amsgEmotionError).toContain('评估模型没有输出内容');
-    expect(lastMeta.amsgEmotionError).toContain('length');
+    expect(lastMeta.amsgEmotionError).toContain('stop');
+  });
+
+  it('评估撞上输出上限、只有思考 → 不拿思考当结果，原因说清是输出上限', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '', reasoning_content: '{"changed": true, "buffs": [' }, finish_reason: 'length' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+
+    const store = makeStore();
+    const { decision } = await evalFire(store, { amsgEmotionEval: EVAL_SPEC });
+    const lastMeta = (decision.pushPayloads as Array<Record<string, any>>).slice(-1)[0].metadata;
+    expect(lastMeta.amsgEmotionDone).toBe(true);
+    expect(lastMeta.amsgEmotionUpdate).toBeUndefined();
+    expect(lastMeta.amsgEmotionError).toContain('输出上限（max_tokens）太小');
   });
 
   // 上游判「这次 hook 不接手」的依据就是 onBeforeFire 返回 null/undefined，那之后走的
@@ -5766,6 +5835,40 @@ describe('即时对话终态失败的直发 error push', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0].body.metadata.reason).toBe('stale');
+  });
+
+  // 回归守卫：带思考的模型把输出上限用在思考上、正文一个字没有时，即时对话要说清原因。
+  // reason 仍是 empty-generation（旧客户端按白名单认 reason），原因放在可选字段 outputLimit 上。
+  describe('空正文是因为达到输出上限', () => {
+    const LIMIT_RESPONSE = {
+      choices: [{ finish_reason: 'length', message: { role: 'assistant', content: '', reasoning_content: '想了很久' } }],
+    };
+    const STOP_RESPONSE = {
+      choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: '' } }],
+    };
+    const chatFailOf = (store: ReturnType<typeof makeFireStore>) => JSON.parse(store.rows.get(AMSG_CHAT_FAIL_KEY)!);
+
+    it('chat_fail 与失败推送都带 outputLimit，横幅说明是输出上限', async () => {
+      const { deps, sent } = makeErrorPushDeps();
+      configureInstantErrorPush(deps as any);
+      const store = makeFireStore(CHAT_MESSAGES);
+      const { decision } = await runFire(store, { metadata: INSTANT_META, llmOutput: '', llmResponse: LIMIT_RESPONSE });
+      expect(decision).toMatchObject({ decision: 'skip-push' });
+      expect(chatFailOf(store)).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].body.metadata).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+      expect(sent[0].body.notification.body).toContain('输出上限（max_tokens）太小');
+    });
+
+    it('正常结束的空正文（模型选择不说 / 拒答）不带 outputLimit，文案照旧', async () => {
+      const { deps, sent } = makeErrorPushDeps();
+      configureInstantErrorPush(deps as any);
+      const store = makeFireStore(CHAT_MESSAGES);
+      await runFire(store, { metadata: INSTANT_META, llmOutput: '', llmResponse: STOP_RESPONSE });
+      expect(chatFailOf(store)).not.toHaveProperty('outputLimit');
+      expect(sent[0].body.metadata).not.toHaveProperty('outputLimit');
+      expect(sent[0].body.notification.body).toBe('模型这一轮没有生成内容，可以重新发一次。');
+    });
   });
 
   it('直发通道没配（deps 为 null）时静默跳过，收尾不炸', async () => {

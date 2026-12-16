@@ -11,6 +11,7 @@
 
 import type { Message } from '../../types';
 import { extractContent, extractJson, safeFetchJson } from '../safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
 
 export type RecallQueryScope = 'memory' | 'event_box';
@@ -546,9 +547,10 @@ export async function runLightRecallRouter(
                         { role: 'user', content: `最近对话：\n${conversation}` },
                     ],
                     temperature: 0.1,
-                    max_tokens: 320,
+                    max_tokens: MIN_FIXED_OUTPUT_TOKENS,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             0,
             timeoutMs,

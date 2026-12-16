@@ -8,6 +8,7 @@ import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProf
 import { DB } from '../utils/db';
 import { ChatPrompts } from '../utils/chatPrompts';
 import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
+import { isOutputLimitError, outputLimitChatNote, outputLimitMessageFixed } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { KeepAlive } from '../utils/keepAlive';
@@ -38,6 +39,7 @@ import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../ut
 import { beginChatSendProgress } from '../utils/chatSendProgress';
 import { prepareInboxBeforeChat } from '../utils/activeMsgRuntime';
 import { hasUnansweredUserTurn, withChatContinuation } from '../utils/chatContinuation';
+import { isModelReply } from '../utils/customApps/chatMessage';
 import { assertChatHasDialogue } from '../utils/chatRequestGuard';
 import { applyAssistantPostProcessing, type XhsCaches } from '../utils/applyAssistantPostProcessing';
 import {
@@ -373,7 +375,8 @@ export async function evaluateEmotionBackground(
             }, 2, 0, evalMeta);
         } catch (e: any) {
             if (signal?.aborted) return null;
-            if (!api.stream) throw e;
+            // 达到输出上限不是流式形状问题，非流式重发只会再空一次
+            if (!api.stream || isOutputLimitError(e)) throw e;
             // 流式自愈: 个别中转/模型对 stream / stream_options 直接 4xx。主聊天的透明流式
             // 升级层有「用升级前原 body 重发」的回退 (OSContext), 但评估请求自带 stream:true
             // 不经过升级层, 没有这层兜底 —— 这里补上同等待遇: 非流式重发一次, 行为退回
@@ -414,7 +417,8 @@ export async function evaluateEmotionBackground(
         console.warn('🎭 [Emotion] Evaluation failed:', e.message);
         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
             charId: charData.id, charName: charData.name,
-            reason: e?.message || '请求失败',
+            // 评估的上限写死在请求里，用户调不了：达到上限时用短版（与云端评估同一句）
+            reason: isOutputLimitError(e) ? outputLimitMessageFixed(e.maxTokens) : (e?.message || '请求失败'),
         });
         return null;
     } finally {
@@ -1741,7 +1745,9 @@ export const useChatAI = ({
                     data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                         signal: replyRun.signal,
                         method: 'POST', headers,
-                        body: JSON.stringify(followBody)
+                        body: JSON.stringify(followBody),
+                        // 后面有空回补救（rescue 那一跳不放行）：这里先放行，攒下的开场白不会被一个报错丢掉
+                        __sullyAllowEmptyOutput: true,
                     }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '麦当劳点餐回复' }));
                     updateTokenUsage(data, historyMsgCount, `mcd-propose-${it + 1}`);
                     // 第二轮跳过 (我们已经禁用了 tools)
@@ -1861,7 +1867,9 @@ export const useChatAI = ({
                     data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                         signal: replyRun.signal,
                         method: 'POST', headers,
-                        body: JSON.stringify(followBody)
+                        body: JSON.stringify(followBody),
+                        // 后面有空回补救（rescue 那一跳不放行）：这里先放行，攒下的开场白不会被一个报错丢掉
+                        __sullyAllowEmptyOutput: true,
                     }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '瑞幸点单回复' }));
                     updateTokenUsage(data, historyMsgCount, `luckin-propose-${it + 1}`);
                     if (!data.choices?.[0]?.message?.tool_calls?.length) break;
@@ -2060,7 +2068,9 @@ export const useChatAI = ({
                     data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                         signal: replyRun.signal,
                         method: 'POST', headers,
-                        body: JSON.stringify(followBody)
+                        body: JSON.stringify(followBody),
+                        // 后面有空回补救（rescue 那一跳不放行）：这里先放行，攒下的开场白不会被一个报错丢掉
+                        __sullyAllowEmptyOutput: true,
                     }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: loopPurpose }));
                     updateTokenUsage(data, historyMsgCount, `${payload.flags.luckinChatActive ? 'luckin-chat' : 'mcp-chat'}-${it + 1}`);
                     if (forceWrapUp) break;
@@ -2141,7 +2151,9 @@ export const useChatAI = ({
                         data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                             signal: replyRun.signal,
                             method: 'POST', headers,
-                            body: JSON.stringify(wrapBody)
+                            body: JSON.stringify(wrapBody),
+                            // 工具轮之后留空是正常收尾（收尾提示允许说完就留空），前面工具轮的开场白就是这次的输出
+                            __sullyAllowEmptyOutput: true,
                         }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: 'MCP 工具收尾回复' }));
                         updateTokenUsage(data, historyMsgCount, `mcp-text-wrap-${it + 1}`);
                         break;
@@ -2177,7 +2189,9 @@ export const useChatAI = ({
                     data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                         signal: replyRun.signal,
                         method: 'POST', headers,
-                        body: JSON.stringify(followBody)
+                        body: JSON.stringify(followBody),
+                        // 工具轮之后留空是正常收尾（收尾提示允许说完就留空），前面工具轮的开场白就是这次的输出
+                        __sullyAllowEmptyOutput: true,
                     }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: 'MCP 工具续写' }));
                     updateTokenUsage(data, historyMsgCount, `mcp-text-${it + 1}`);
                     if (reachedHardLimit) break;
@@ -2262,6 +2276,8 @@ export const useChatAI = ({
                         signal: replyRun.signal,
                         method: 'POST', headers,
                         body: JSON.stringify(buildMcpTextFallbackBody(baseReqBody, followMessages)),
+                        // 后面有空回补救（rescue 那一跳不放行）：这里先放行，攒下的开场白不会被一个报错丢掉
+                        __sullyAllowEmptyOutput: true,
                     }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: textLoopPurpose }));
                     updateTokenUsage(data, historyMsgCount, `text-tools-${it + 1}`);
                     if (textWrapUp.kind !== 'none') break;
@@ -2343,7 +2359,7 @@ export const useChatAI = ({
                 const handoverIds = new Set(newlyHandedOverIds);
                 if (streamThinkingShown) {
                     const thinkingHost = msgs.find(message =>
-                        message.id > previewBaselineMaxId && message.role === 'assistant'
+                        message.id > previewBaselineMaxId && isModelReply(message)
                     );
                     if (thinkingHost && !previewHandoverIds.has(thinkingHost.id)) handoverIds.add(thinkingHost.id);
                 }
@@ -2448,6 +2464,8 @@ export const useChatAI = ({
                 skipSecondPassLLM: false,
                 directives: [],
                 sarModuleSurface: assistantSurfaceMeta,
+                // 最后那次输出话说到一半被输出上限截断时，在这一轮最后一条正文气泡上标出来。
+                markOutputLimitTruncation: true,
             }));
             replyRun.markCompleted();
             if (stickerDelivery && replyRun.hasAssistantMessage) {
@@ -2494,7 +2512,7 @@ export const useChatAI = ({
             // 注意: 这个 catch 兜的是「拿到 API 响应之后」的整条后处理管线 (applyAssistantPostProcessing,
             // 13 步)。这里抛错多半不是网络问题, 而是解析/正则/落库异常。别再叫"连接中断"误导排查。
             const errMsg = formatUnknownError(e, '未知处理异常');
-            if (showError && ((e as any)?.__sullyUpstreamStreamError || /API Error\b|Failed to fetch|Load failed|NetworkError|API返回了|API流式响应|输出被截断|模型.*格式不正确/i.test(errMsg))) {
+            if (showError && ((e as any)?.__sullyUpstreamStreamError || isOutputLimitError(e) || /API Error\b|Failed to fetch|Load failed|NetworkError|API返回了|API流式响应|输出被截断|模型.*格式不正确/i.test(errMsg))) {
                 showError('聊天回复失败', errMsg, effectiveApi);
             }
             // 瑞一杯模式下报错: 大概率是聊天模型/中转不支持 function calling(tools) → 带 tools 一发就 400。
@@ -2505,7 +2523,9 @@ export const useChatAI = ({
                     content: `[瑞一杯失败] ${errMsg}\n\n大概率是你当前聊天用的「模型/中转」不支持函数调用(function calling / tools)——瑞一杯靠角色自己调工具点单, 模型不支持就会直接报 400。\n解决: 换一个支持 tools 的模型/中转 (如官方 OpenAI / Claude / 多数主流中转)。${IS_IOS_PACKAGE ? '' : '\n另外确认: APK 是全新存储, 你的聊天 API 配置(密钥/地址/模型)在 APK 里填好了吗?'}`,
                 });
             } else {
-                await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[回复处理失败: ${errMsg}]` });
+                // 输出上限：上面已经弹出报错自检给完整说明，聊天里只留一句原因和去处，同一段话不出现两遍
+                const content = showError && isOutputLimitError(e) ? outputLimitChatNote() : `[回复处理失败: ${errMsg}]`;
+                await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content });
             }
             setMessages(await readRefreshTail());
         } finally {

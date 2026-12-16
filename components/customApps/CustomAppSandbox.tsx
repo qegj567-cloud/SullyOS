@@ -56,14 +56,20 @@ const CustomAppSandbox: React.FC<Props> = ({ app, onStopped, onLog, onRequiredDe
     // 拿它起步的话下一次保存会把那些授权冲掉。
     const current = getInstalledCustomAppsSnapshot().apps.find((item) => item.id === app.id);
     const tracker = createCustomAppUsageTracker();
-    const ui = createCustomAppPromptUi({ id: app.id, name, icon: app.icon }, (text) => toast.current(text, 'info'));
+    const data = createCustomAppHostData({ id: app.id, name, source: app.source }, () => hostState.current);
+    // 写入确认上的「让 AI 判断」直接走数据层，不经 host：不占调模型次数，App 也调不到
+    const ui = createCustomAppPromptUi({ id: app.id, name, icon: app.icon }, (text) => toast.current(text, 'info'), {
+      available: () => data.hasModelApi(),
+      run: data.judgeWrite,
+    }, tracker.track);
     const host = createCustomAppHost({
       manifest: app.manifest,
+      source: app.source,
       grants: current?.grants ?? app.grants ?? {},
       modelLimits: current?.modelLimits ?? app.modelLimits,
       saveGrants: (grants) => setCustomAppGrants(app.id, grants),
       storage: createCustomAppStorage(app.id, app.storageQuotaBytes ?? STORAGE_DEFAULT_QUOTA_BYTES),
-      data: createCustomAppHostData({ id: app.id, name }, () => hostState.current),
+      data,
       ui,
       usage: customAppModelUsage(app.id),
       track: tracker.track,

@@ -107,3 +107,17 @@ describe('independent vision API', () => {
     expect(JSON.stringify(apiMessages)).toContain(image);
   });
 });
+
+// 识图上限写死、设置里调不了：达到上限没写出描述时报短版文案，不指向设置
+describe('vision output limit', () => {
+  it('达到输出上限没有描述时，报上限太小并请用户反馈', async () => {
+    const { describeImageWithVisionApi } = await import('./visionApi');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ choices: [{ message: { content: '', reasoning_content: '在看图' }, finish_reason: 'length' }] }),
+      { headers: { 'content-type': 'application/json' } },
+    )));
+    const error = await describeImageWithVisionApi('data:image/jpeg;base64,BBBB', config).catch(e => e);
+    expect(error.message).toContain('输出上限（max_tokens）太小（这次是 4000）');
+    expect(error.message).toContain('请向我们反馈');
+  });
+});

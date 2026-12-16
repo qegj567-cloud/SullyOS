@@ -1,13 +1,14 @@
 import type { UserImpression } from '../types';
 import { normalizeUserImpression } from './impression';
 import { extractContent, extractJson } from './safeApi';
+import { isOutputLimitReason } from './outputLimit';
 
 const isRecord = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** Tolerate presentation/quoting errors, but never save a truncated or empty replacement. */
 export function parseGeneratedImpression(completion: any): UserImpression {
     const reason = completion?.choices?.[0]?.finish_reason;
-    if (reason === 'length' || reason === 'max_tokens') {
+    if (isOutputLimitReason(reason)) {
         throw new Error('印象输出达到长度上限，未生成完整档案；原有印象未修改。请调整模型输出设置后再试。');
     }
     if (reason === 'content_filter') {

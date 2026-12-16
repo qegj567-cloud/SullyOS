@@ -21,6 +21,7 @@ import {consumeHomeVisitReply} from './homeVisitReply';
 import {prepareFriendFeedMainTask, consumeFriendFeedMainReply} from './friendFeedMain';
 import {releaseFriendFeedEmotionTask,acknowledgeFriendFeedNotices} from './friendFeedEmotion';
 import type {HomeReply} from './homeReplyParser';
+import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';
 export {parseHomeReply} from './homeReplyParser';
 export type {HomeReply} from './homeReplyParser';
 export function buildHomeScenePrompt(user:UserProfile,scene:HomeScene){
@@ -149,13 +150,13 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  args.onStage?.('等待角色回复');
  const request=fetch(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${api.apiKey||'sk-none'}`},signal,
-  body:JSON.stringify({model:api.model,messages,temperature:api.temperature??.8,max_tokens:2500,stream:false}),
+  body:JSON.stringify({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}),
   __sullyMeta:{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'},
  } as RequestInit);
  void evaluateHomeReplyEmotion(args,payload.fullMessages);
  const response=await awaitHomeStage(signal,()=>request);
  if(!response.ok)throw Error(`暂时没有收到回复（${response.status}），可以重试`);
- const raw=extractContent(await safeResponseJson(response));
+ const raw=extractContent(await safeResponseJson(response, undefined, { fixedOutputLimit: true }));
  signal.throwIfAborted();
  const cleaned=await consumeHomeVisitReply(char.id,await consumeFriendFeedMainReply(char.id,raw,[],friendTask?.id));
  const result=parseHomeReply(cleaned,scene,selection=>timingLog.info('模型动作字段',selection));

@@ -86,6 +86,13 @@ describe('stripSkipMarker（轮流发言模式的输出）', () => {
         expect(stripSkipMarker('<thinking>还是算了</thinking>[[SKIP]]')).toEqual({ skipped: true, content: '' });
         expect(stripSkipMarker('<thinking>想到一半被截断')).toEqual({ skipped: true, content: '' });
     });
+
+    it('开标签带属性、闭合标签带空格的思考块也能剥掉', () => {
+        expect(stripSkipMarker('<think foo="x">草稿</think>\n好')).toEqual({ skipped: false, content: '好' });
+        expect(stripSkipMarker('<thinking>草稿</ thinking >\n好')).toEqual({ skipped: false, content: '好' });
+        expect(parseDirectorActions('<think type="cot">[{"charId": "c2", "content": "草稿"}]</think >[{"charId": "c1", "content": "正式"}]'))
+            .toEqual([{ charId: 'c1', content: '正式' }]);
+    });
 });
 
 describe('parseSummaryYaml', () => {

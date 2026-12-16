@@ -724,6 +724,7 @@ export async function prepareQixiMemoryBundle(
                         // 避免 Claude 在完整生成结束前触发 Cloudflare 524。
                         stream: true,
                     }),
+                    __sullyFixedOutputLimit: true,
                 },
                 0,
                 QIXI_PART1_TIMEOUT_MS,

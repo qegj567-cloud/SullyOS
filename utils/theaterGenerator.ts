@@ -214,7 +214,7 @@ export async function generateSlotTheater(
             return null;
         }
 
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         const content = extractContent(data);
         const lines = parseTheaterLines(content);
         if (lines.length === 0) {

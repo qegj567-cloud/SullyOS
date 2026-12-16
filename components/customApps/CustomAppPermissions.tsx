@@ -1,7 +1,7 @@
 // 自定义 App 申请的权限，用大白话列出来。安装页、应用管理的详情页共用；以后的授权页也读这份文案。
-// 用途的 label 来自不可信的包，只当文本显示。
+// 用途的 label 和图片地址来自不可信的包，只当文本显示。
 import React from 'react';
-import type { CustomAppManifest, CustomAppPermission } from '../../utils/customApps/types';
+import type { CustomAppManifest, CustomAppPermission, CustomAppWritePurpose, CustomAppWriteTarget } from '../../utils/customApps/types';
 
 export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
   characters: '读取你亲手挑选的角色的名字、头像和设定',
@@ -9,11 +9,30 @@ export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
   'chat.read': '读取你允许的角色的最近聊天',
   'memory.recall': '查询你允许的角色的记忆',
   model: '用你配置的 API 调模型，会消耗额度',
+  write: '把内容写进你的数据',
+};
+
+/** 写入入口写到哪。和 docs/custom-apps.md「写入」的目标表对应。 */
+const WRITE_TARGET_TEXT: Record<CustomAppWriteTarget, string> = {
+  'chat.text': '私聊里的文字消息',
+  'chat.html': '私聊里的卡片',
+  'worldbook.entry': '世界书条目',
+  'memory.daily': '角色的日度记忆',
+  'bank.transaction': '银行收支',
+  'life.record': '生活记录',
+  'calendar.anniversary': '纪念日',
+  'feed.post': '哔哔动态',
+};
+
+/** 写到哪、以谁的名义。哔哔动态总是以用户身份发。 */
+export const customAppWriteTargetText = (purpose: Pick<CustomAppWritePurpose, 'target' | 'as'>): string => {
+  const as = purpose.target === 'feed.post' ? 'user' : purpose.as;
+  return `${WRITE_TARGET_TEXT[purpose.target]}${as === 'user' ? '，以你的名义' : as === 'character' ? '，以角色的名义' : ''}`;
 };
 
 export const CUSTOM_APP_TRIGGER_TEXT = { user: '手动', auto: '自动' } as const;
 
-const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 'requiredPermissions' | 'modelPurposes'>> = ({ permissions, requiredPermissions = [], modelPurposes }) => {
+const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 'requiredPermissions' | 'modelPurposes' | 'writePurposes' | 'imageUrls'>> = ({ permissions, requiredPermissions = [], modelPurposes, writePurposes = [], imageUrls = [] }) => {
   if (!permissions.length) return <p className="text-sm text-slate-600">只使用它自己的存储</p>;
   return (
     <ul className="space-y-2">
@@ -34,6 +53,28 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
                 </li>
               ))}
             </ul>
+          )}
+          {permission === 'write' && writePurposes.length > 0 && (
+            <ul className="mt-1.5 ml-4 space-y-1">
+              {writePurposes.map((purpose) => (
+                <li key={purpose.id} className="text-xs text-slate-500">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 break-words">{purpose.label}</span>
+                    <span className={`shrink-0 ${purpose.trigger === 'auto' ? 'text-amber-600' : 'text-slate-400'}`}>{CUSTOM_APP_TRIGGER_TEXT[purpose.trigger]}</span>
+                  </span>
+                  <span className="block text-slate-400">{customAppWriteTargetText(purpose)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {/* 卡片里会去加载的外部图片，逐条列出 */}
+          {permission === 'write' && imageUrls.length > 0 && (
+            <div className="mt-1.5 ml-4 text-xs text-slate-500">
+              <p>卡片里的外部图片</p>
+              <ul className="mt-0.5 space-y-0.5">
+                {imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-400">{url}</li>)}
+              </ul>
+            </div>
           )}
         </li>
       ))}

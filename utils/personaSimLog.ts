@@ -1,5 +1,6 @@
 import type { CharacterProfile, PhoneSimLog, SimScript } from '../types';
 import { parsePersonaScriptApiResponse } from './personaSimParser';
+import { isOutputLimitReason } from './outputLimit';
 
 /**
  * 整份模型响应 → 完整剧本。本机直连和云端代跑落地共用这一道校验，两边报的错一字不差。
@@ -8,7 +9,7 @@ import { parsePersonaScriptApiResponse } from './personaSimParser';
 export function validatePersonaScriptResponse(data: any): SimScript {
     const finishReason = data?.choices?.[0]?.finish_reason;
     // 模型输出被 token 上限截断时 finish_reason 为 'length'
-    if (finishReason === 'length') throw new Error('演出生成被截断');
+    if (isOutputLimitReason(finishReason)) throw new Error('演出生成被截断');
     if (finishReason === 'content_filter' || finishReason === 'safety') {
         throw new Error('演出生成被模型安全策略中止');
     }

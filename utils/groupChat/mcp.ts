@@ -1,4 +1,4 @@
-import { safeResponseJson } from '../safeApi';
+import { safeFetchJson, type StreamHooks } from '../safeApi';
 import type { ApiCallMeta } from '../apiCallLog';
 import { callMcpTool, getMcpUseNativeTools } from '../mcpClient';
 import {
@@ -26,6 +26,8 @@ interface GroupMcpCompletionOptions {
     signal?: AbortSignal;
     onStatus?: (status: string) => void;
     meta?: ApiCallMeta;
+    /** 流式预览的增量回调。只在本群没有 MCP 工具时挂上：私聊的工具模式同样整包处理、不预览。 */
+    streamHooks?: StreamHooks;
 }
 
 const mergeUsage = (total: Record<string, number>, usage: any) => {
@@ -43,7 +45,7 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
     const { tools, resolve } = buildMcpOpenAITools(options.groupId);
     const usageTotal: Record<string, number> = {};
 
-    const request = async (body: Record<string, any>, isContinuation = false): Promise<any> => {
+    const request = async (body: Record<string, any>, isContinuation = false, streamHooks?: StreamHooks): Promise<any> => {
         const callMeta: ApiCallMeta = isContinuation
             ? {
                 appId: 'groupchat',
@@ -52,24 +54,19 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
                 purpose: options.meta?.purpose ? `${options.meta.purpose}（工具续写）` : '群聊工具续写',
             }
             : { appId: 'groupchat', appName: '群聊', ...options.meta };
-        const response = await fetch(options.url, {
+        // 和私聊同一个出口：错误格式化、调用记录、流式增量都在 safeFetchJson 里。聊天接口不自动重发。
+        const data = await safeFetchJson(options.url, {
             method: 'POST',
             headers: options.headers,
             body: JSON.stringify(body),
             signal: options.signal,
-            __sullyMeta: callMeta,
-        } as RequestInit);
-        if (!response.ok) {
-            const preview = await response.text().catch(() => '');
-            throw new Error(`API 返回 ${response.status}${preview ? `: ${preview.slice(0, 160)}` : ''}`);
-        }
-        const data = await safeResponseJson(response);
+        }, 0, 0, callMeta, streamHooks);
         mergeUsage(usageTotal, data.usage);
         return data;
     };
 
     // 没有对本群可见的服务器时完全沿用群聊原请求。
-    if (!tools.length) return request(options.body);
+    if (!tools.length) return request(options.body, false, options.streamHooks);
 
     const mcpBlock = buildMcpSystemBlock(options.userName, options.groupId);
     const systemBlock = mcpBlock ? `${mcpBlock}\n${buildReplyScopeRule('user')}` : '';

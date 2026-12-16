@@ -129,8 +129,8 @@ describe('对方时区参考按场合开关', () => {
 
     it('群聊成员上下文显式打开', async () => {
         const fs = await import('node:fs');
-        const src = fs.readFileSync(new URL('../apps/GroupChat.tsx', import.meta.url), 'utf8');
-        expect(src).toMatch(/worldbookMessages: liveGroupMsgs, conversational: true, includeUserClock: true/);
+        const src = fs.readFileSync(new URL('./groupChat/requestPipeline.ts', import.meta.url), 'utf8');
+        expect(src).toMatch(/timeOptions: \{ conversational: true, includeUserClock: true, userName: input\.userName \}/);
     });
 
     it('语音 / 视频通话的对话上下文显式打开', async () => {

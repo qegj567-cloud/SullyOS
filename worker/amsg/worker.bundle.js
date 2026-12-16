@@ -408,6 +408,101 @@ function makeModelCall(input) {
   };
 }
 
+// utils/assistantThinking.ts
+var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
+var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
+function plainText(value) {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(plainText).join("");
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
+  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
+}
+function contentParts(value) {
+  if (typeof value === "string") return { content: value, reasoning: "" };
+  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
+    content: all.content + part.content,
+    reasoning: all.reasoning + part.reasoning
+  }), { content: "", reasoning: "" });
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
+  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
+  return contentParts(value.text ?? value.content ?? value.value);
+}
+function readAssistantMessage(message) {
+  const parts = contentParts(message?.content);
+  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
+  const native = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
+  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
+  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
+  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
+}
+function splitInlineThinking(text2) {
+  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
+  let content = "", cursor = 0;
+  const blocks = [];
+  let match;
+  while (match = open2.exec(text2)) {
+    content += text2.slice(cursor, match.index);
+    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
+    close2.lastIndex = open2.lastIndex;
+    const end = close2.exec(text2);
+    const block = text2.slice(open2.lastIndex, end ? end.index : text2.length).trim();
+    if (block) blocks.push(block);
+    cursor = end ? close2.lastIndex : text2.length;
+    open2.lastIndex = cursor;
+    if (!end) break;
+  }
+  return { content: content + text2.slice(cursor), reasoning: blocks.join("\n\n") };
+}
+function readAssistantThinking(message, override) {
+  const parts = readAssistantMessage(message);
+  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
+}
+
+// utils/outputLimit.ts
+var OUTPUT_LIMIT_REASONS = /* @__PURE__ */ new Set(["length", "max_tokens", "max_output_tokens"]);
+function isOutputLimitReason(reason) {
+  return typeof reason === "string" && OUTPUT_LIMIT_REASONS.has(reason.trim().toLowerCase());
+}
+function readFinishReason(data) {
+  const choice = data?.choices?.[0];
+  const reason = choice?.finish_reason || choice?.native_finish_reason;
+  return typeof reason === "string" && reason ? reason : void 0;
+}
+function isEmptyCompletionAtOutputLimit(data) {
+  const choice = data?.choices?.[0];
+  if (!choice || !isOutputLimitReason(readFinishReason(data))) return false;
+  const message = choice.message ?? choice.delta;
+  if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return false;
+  return !splitInlineThinking(readAssistantMessage(message).content).content.trim();
+}
+var OUTPUT_LIMIT_MARKER = "\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\u592A\u5C0F";
+function limitPart(maxTokens) {
+  return Number.isFinite(maxTokens) && Number(maxTokens) > 0 ? `\uFF08\u8FD9\u6B21\u662F ${Math.floor(Number(maxTokens))}\uFF09` : "";
+}
+function outputLimitPushMessage() {
+  return `\u6A21\u578B\u6CA1\u5199\u51FA\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u53EF\u4EE5\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u79C1\u804A\u6700\u5927\u751F\u6210 Token\u300D\u3002`;
+}
+var OUTPUT_LIMIT_FIXED_MARKER = "\u8FD9\u9879\u529F\u80FD\u7684\u4E0A\u9650\u662F\u56FA\u5B9A\u7684";
+function outputLimitMessageFixed(maxTokens) {
+  return `\u6A21\u578B\u6CA1\u6709\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u5148\u628A\u989D\u5EA6\u7528\u5728\u601D\u8003\u4E0A\u3002${OUTPUT_LIMIT_FIXED_MARKER}\uFF0C\u53EF\u4EE5\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF1B\u4ECD\u7136\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
+}
+function isTruncatedCompletionAtOutputLimit(data) {
+  const choice = data?.choices?.[0];
+  if (!choice || !isOutputLimitReason(readFinishReason(data))) return false;
+  const message = choice.message ?? choice.delta;
+  if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return false;
+  return !!splitInlineThinking(readAssistantMessage(message).content).content.trim();
+}
+function outputLimitTruncatedNote() {
+  return "\u8FBE\u5230\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\uFF0C\u56DE\u590D\u88AB\u622A\u65AD";
+}
+function describeOutputLimit(data) {
+  const message = data?.choices?.[0]?.message ?? data?.choices?.[0]?.delta;
+  if (!isOutputLimitReason(readFinishReason(data))) return "";
+  if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return "";
+  return `\uFF08${outputLimitTruncatedNote()}\uFF09`;
+}
+
 // utils/amsgReproduction.ts
 var DIAGNOSTIC_NAMESPACE = "amsg:diagnostic";
 var DIAGNOSTIC_CHAR_ID = "amsg-diagnostic";
@@ -1999,7 +2094,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -3303,7 +3398,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4_86c92d6a6f99aa911858ddd3d6a1562c/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -12916,56 +13011,6 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
   return { fetch: fetch2, scheduled, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2, InstantTick };
 }
 
-// utils/assistantThinking.ts
-var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
-var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
-function plainText(value) {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map(plainText).join("");
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
-  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
-}
-function contentParts(value) {
-  if (typeof value === "string") return { content: value, reasoning: "" };
-  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
-    content: all.content + part.content,
-    reasoning: all.reasoning + part.reasoning
-  }), { content: "", reasoning: "" });
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
-  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
-  return contentParts(value.text ?? value.content ?? value.value);
-}
-function readAssistantMessage(message) {
-  const parts = contentParts(message?.content);
-  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
-  const native = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
-  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
-  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
-  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
-}
-function splitInlineThinking(text2) {
-  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
-  let content = "", cursor = 0;
-  const blocks = [];
-  let match;
-  while (match = open2.exec(text2)) {
-    content += text2.slice(cursor, match.index);
-    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
-    close2.lastIndex = open2.lastIndex;
-    const end = close2.exec(text2);
-    const block = text2.slice(open2.lastIndex, end ? end.index : text2.length).trim();
-    if (block) blocks.push(block);
-    cursor = end ? close2.lastIndex : text2.length;
-    open2.lastIndex = cursor;
-    if (!end) break;
-  }
-  return { content: content + text2.slice(cursor), reasoning: blocks.join("\n\n") };
-}
-function readAssistantThinking(message, override) {
-  const parts = readAssistantMessage(message);
-  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
-}
-
 // utils/voiceTextDedup.ts
 function deduplicateVoiceText(text2) {
   if (/\[html\]|<翻[译譯]>|```/i.test(text2)) return text2;
@@ -15381,7 +15426,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-11";
+var AMSG_BUNDLE_VERSION = "2026-12-16";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -15548,7 +15593,7 @@ var cloudGenHandler = {
     const choice = ctx.llmResponse?.choices?.[0];
     const message = choice?.message;
     const { content, reasoning } = message ? readAssistantMessage(message) : { content: ctx.llmOutputText || "", reasoning: "" };
-    const finishReason2 = typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
+    const finishReason2 = readFinishReason(ctx.llmResponse) ?? null;
     if (typeof ctx.storeAttachment !== "function" || typeof ctx.emitResult !== "function") {
       throw new Error("CLOUD_GEN_UNSUPPORTED: \u8FD9\u53F0 Worker \u6CA1\u6709\u9644\u4EF6\u6216\u7ED3\u679C\u7BB1\uFF0C\u8BF7\u66F4\u65B0 Worker");
     }
@@ -15786,7 +15831,7 @@ var plateConsolidateHandler = {
     const { jobId, job } = state;
     const items = parsePlateLlmReply(ctx.llmOutputText || "");
     if (items.length === 0) {
-      console.warn("[amsg:plate] LLM \u6CA1\u8FD4\u56DE\u6709\u6548\u6761\u76EE\uFF0C\u95E8\u724C\u4FDD\u6301\u4E0D\u52A8", jobId);
+      console.warn(`[amsg:plate] LLM \u6CA1\u8FD4\u56DE\u6709\u6548\u6761\u76EE\uFF0C\u95E8\u724C\u4FDD\u6301\u4E0D\u52A8${describeOutputLimit(ctx.llmResponse)}`, jobId);
       logSkipDiagnostic({
         sessionId: ctx.sessionId,
         reason: "plate-empty-generation",
@@ -18670,7 +18715,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.20 (Pocket Pals)";
+var APP_VERSION = "v3.21 (Pocket Pals & Custom Apps)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts
@@ -20559,6 +20604,7 @@ var buildDuplicateToolMessage = (name, opts = {}) => [
 ].join("\n");
 
 // utils/emotionEvalCore.ts
+var EVAL_MAX_TOKENS = 8e3;
 var EMOTION_EVAL_SYSTEM_SLOT = "__EMOTION_EVAL_SYSTEM_PROMPT__";
 var EMOTION_EVAL_HISTORY_SLOT = "__EMOTION_EVAL_HISTORY__";
 var tagHomeSecretEval = (raw, requestId) => requestId && /^[\w-]+$/.test(requestId) ? `HOME_SECRET_REQUEST:${requestId}
@@ -20609,9 +20655,7 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
         model: api.model,
         messages: [{ role: "user", content: promptContent }],
         temperature: 0.85,
-        // 显式给足输出额度：部分中转不传 max_tokens 时默认很小，评估输出很长，
-        // 会被截成半截 JSON。
-        max_tokens: 8e3,
+        max_tokens: EVAL_MAX_TOKENS,
         stream: false
       }),
       signal: controller.signal
@@ -20641,12 +20685,15 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
       ...promptTokens !== void 0 ? { promptTokens } : {},
       ...completionTokens !== void 0 ? { completionTokens } : {}
     } : void 0;
+    if (isEmptyCompletionAtOutputLimit(data)) {
+      return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS), ...usage ? { usage } : {} };
+    }
     const message = data?.choices?.[0]?.message;
     const raw = flattenEvalContent(message?.content) || (typeof message?.reasoning_content === "string" ? message.reasoning_content : "");
     if (!raw.trim()) {
       return {
         raw: null,
-        error: `\u8BC4\u4F30\u6A21\u578B\u6CA1\u6709\u8F93\u51FA\u5185\u5BB9\uFF08finish_reason: ${data?.choices?.[0]?.finish_reason ?? "?"}\uFF09`,
+        error: `\u8BC4\u4F30\u6A21\u578B\u6CA1\u6709\u8F93\u51FA\u5185\u5BB9\uFF08finish_reason: ${readFinishReason(data) ?? "?"}\uFF09`,
         ...usage ? { usage } : {}
       };
     }
@@ -21924,7 +21971,8 @@ var writeChatFail = async (writeState, charId, record2) => {
     reason: record2.reason.slice(0, 500),
     retryCount: record2.retryCount,
     at: Date.now(),
-    ...record2.errorCode ? { errorCode: record2.errorCode } : {}
+    ...record2.errorCode ? { errorCode: record2.errorCode } : {},
+    ...record2.outputLimit ? { outputLimit: true } : {}
   };
   try {
     await writeState(amsgStateNamespace(charId), [
@@ -21938,8 +21986,8 @@ var instantErrorPushDeps = null;
 var configureInstantErrorPush = (deps) => {
   instantErrorPushDeps = deps;
 };
-var instantErrorNotificationBody = (reason) => {
-  if (reason === "empty-generation") return "\u6A21\u578B\u8FD9\u4E00\u8F6E\u6CA1\u6709\u751F\u6210\u5185\u5BB9\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
+var instantErrorNotificationBody = (reason, outputLimit) => {
+  if (reason === "empty-generation") return outputLimit ? outputLimitPushMessage() : "\u6A21\u578B\u8FD9\u4E00\u8F6E\u6CA1\u6709\u751F\u6210\u5185\u5BB9\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
   if (reason === "side-effects-only") return "\u89D2\u8272\u8FD9\u4E00\u8F6E\u53EA\u505A\u4E86\u52A8\u4F5C\uFF0C\u6CA1\u6709\u6587\u5B57\u56DE\u590D\u3002";
   if (reason === "stale") return "\u8FD9\u6761\u6D88\u606F\u5728\u4E91\u7AEF\u6392\u961F\u592A\u4E45\uFF0C\u5DF2\u4F5C\u5E9F\u3002\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
   return "\u8FD9\u4E00\u8F6E\u4E91\u7AEF\u751F\u6210\u5931\u8D25\u4E86\uFF0C\u70B9\u5F00\u67E5\u770B\u539F\u56E0\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
@@ -21972,11 +22020,12 @@ var sendInstantErrorPush = async (args) => {
         amsgInstantError: true,
         taskUuid: args.taskUuid,
         reason: args.reason.slice(0, 500),
-        ...args.errorCode ? { errorCode: args.errorCode } : {}
+        ...args.errorCode ? { errorCode: args.errorCode } : {},
+        ...args.outputLimit ? { outputLimit: true } : {}
       },
       notification: {
         title: args.contactName ? `${args.contactName} \u7684\u56DE\u590D\u6CA1\u80FD\u751F\u6210` : "\u56DE\u590D\u6CA1\u80FD\u751F\u6210",
-        body: instantErrorNotificationBody(args.reason),
+        body: instantErrorNotificationBody(args.reason, args.outputLimit),
         show: "always",
         silent: NOTIFICATION_SILENT_WHEN_VISIBLE,
         // 跟这个角色的回复共用一个 tag：通知栏里只留最新状态，重发成功后那条回复
@@ -23295,6 +23344,7 @@ ${mcpTailReminder}` : "");
       return { decision: "skip-push" };
     }
     if (decision.decision === "skip-push") {
+      const outputLimit = decision.reason === "empty-generation" && isOutputLimitReason(readFinishReason(ctx.llmResponse));
       logSkipDiagnostic({
         sessionId: ctx.sessionId,
         reason: decision.reason,
@@ -23337,7 +23387,8 @@ ${mcpTailReminder}` : "");
         taskUuid: stash.taskUuid,
         occurrenceMs: stash.occurrenceMs,
         reason: decision.reason,
-        skippedAt: Date.now()
+        skippedAt: Date.now(),
+        ...outputLimit ? { outputLimit: true } : {}
       });
       if (!stash.instant) {
         const skipUsage = readStashUsage(stash);
@@ -23357,12 +23408,14 @@ ${mcpTailReminder}` : "");
         await writeChatFail(ctx.writeState, stash.charId, {
           uuid: stash.taskUuid,
           reason: decision.reason,
-          retryCount: 0
+          retryCount: 0,
+          outputLimit
         });
         await sendInstantErrorPush({
           charId: stash.charId,
           taskUuid: stash.taskUuid,
           reason: decision.reason,
+          outputLimit,
           contactName: ctx.contactName ?? null
         });
       }
@@ -23373,6 +23426,9 @@ ${mcpTailReminder}` : "");
       );
       let payloads = attachScheduledTasks(decision.pushPayloads, stash.scheduledTasks);
       const attachMetaAt = (list, idx, extra) => list.map((payload, i) => i === idx ? { ...payload, metadata: { ...payload.metadata ?? {}, ...extra } } : payload);
+      if (payloads.length > 0 && (isTruncatedCompletionAtOutputLimit(ctx.llmResponse) || isEmptyCompletionAtOutputLimit(ctx.llmResponse))) {
+        payloads = attachMetaAt(payloads, payloads.length - 1, { amsgOutputLimitTruncated: true });
+      }
       const cancelled = stash.cancelledTasks;
       const renewed = stash.renewedTasks;
       if ((cancelled.length > 0 || renewed.length > 0) && payloads.length > 0) {

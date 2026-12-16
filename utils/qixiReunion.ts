@@ -625,6 +625,7 @@ export async function prepareQixiReunion(
                     // 最终见面与约定一次生成，必须尽早收到流式数据以绕开代理 524 超时。
                     stream: true,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             0,
             QIXI_PART3_TIMEOUT_MS,

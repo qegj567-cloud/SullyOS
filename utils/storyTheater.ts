@@ -15,6 +15,7 @@ import {
     type WorldbookScanMessage,
 } from './worldbook';
 import { shareOrDownloadFile } from './shareExport';
+import { isOutputLimitReason } from './outputLimit';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { hasReliableMessageTimestamp } from './storyTheaterTimeline';
 
@@ -1480,7 +1481,7 @@ export const describeEmptyStoryCompletion = (data: unknown): string => {
     const finishReason = String(choice?.finish_reason || choice?.finishReason || '').trim();
     const providerDetail = storyApiDetail(record?.error) || storyApiDetail(record?.message);
     if (providerDetail) return `没有生成正文：${providerDetail.slice(0, 500)}`;
-    if (finishReason === 'length' || finishReason === 'max_tokens') {
+    if (isOutputLimitReason(finishReason)) {
         return '没有生成正文：模型在写出正文前已用完输出额度（finish_reason=length）。请提高“最大输出”，或降低模型思考量后重试';
     }
     if (finishReason === 'content_filter') return '没有生成正文：上游内容过滤拦截了本次回复（finish_reason=content_filter）';

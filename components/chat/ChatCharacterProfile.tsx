@@ -70,9 +70,10 @@ type Props = {
     preview?: boolean;
     customCss?: string;
     onClose: () => void;
-    onSchedule: () => void;
-    onPlayTheater: (index: number) => void;
-    onMemory: () => void;
+    // 下面三项群聊不传：日程设置、小剧场和对话校准都挂在私聊里，不传时对应按钮不显示。
+    onSchedule?: () => void;
+    onPlayTheater?: (index: number) => void;
+    onMemory?: () => void;
 };
 
 export default function ChatCharacterProfile({ character, schedule, initialTab = '当前', preview = false, customCss = character.chatProfileAppearance?.customCss, onClose, onSchedule, onPlayTheater, onMemory }: Props) {
@@ -145,18 +146,18 @@ export default function ChatCharacterProfile({ character, schedule, initialTab =
                     </div> : <section className="chat-profile-schedule">
                         <div className="chat-profile-schedule-tools">
                             {timeZone && <span>{tzShortLabel(timeZone)}时间</span>}
-                            <button type="button" onClick={onSchedule}><SlidersHorizontal size={15} />日程与情绪设置</button>
+                            {onSchedule && <button type="button" onClick={onSchedule}><SlidersHorizontal size={15} />日程与情绪设置</button>}
                         </div>
                         {slots.length ? <ol>{slots.map((slot, i) => <li key={slot.startTime + '-' + i} aria-current={i === current ? 'time' : undefined}>
                             <time>{slot.startTime}</time><div><h3>{slot.emoji && <span aria-hidden="true">{slot.emoji} </span>}{slot.activity}{i === current && <small>当前</small>}</h3>
                                 {slot.location && <p>{slot.location}</p>}{slot.description && <p>{slot.description}</p>}
                             </div>
-                            <ScheduleTheaterButton slot={slot} future={i > current} onPlay={() => onPlayTheater(i)} />
+                            {onPlayTheater && <ScheduleTheaterButton slot={slot} future={i > current} onPlay={() => onPlayTheater(i)} />}
                         </li>)}</ol> : <p className="chat-profile-empty">{scheduleOn ? '今天还没有日程。' : '日程未开启。'}</p>}
                     </section>}
                 </>}
             </div>
-            {tab === '设定' && <button type="button" className="chat-profile-memory" onClick={onMemory}><LinkSimple size={15} />对话校准<CaretRight size={12} /></button>}
+            {tab === '设定' && onMemory && <button type="button" className="chat-profile-memory" onClick={onMemory}><LinkSimple size={15} />对话校准<CaretRight size={12} /></button>}
         </div>
     </dialog>;
 }

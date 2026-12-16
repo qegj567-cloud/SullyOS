@@ -28,6 +28,7 @@ import type { LightLLMConfig } from './pipeline';
 import { vectorizeAndStore } from './vectorStore';
 import { bulkSetArchived } from './supabaseVector';
 import { safeFetchJson, extractContent, extractJson } from '../safeApi';
+import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
 import { buildSARMemoryBoundaryInstruction } from '../messageFormat';
 import { hasSummaryReasoningLeak } from '../summaryReasoning';
@@ -222,6 +223,8 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                // 下面自己认「达到输出上限」并给了专门的处理
+                __sullyAllowEmptyOutput: true,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
@@ -240,7 +243,7 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId: box.charId, charName, purpose: '事件压缩' }
         );
 
-        if (['length', 'max_tokens', 'content_filter'].includes(data?.choices?.[0]?.finish_reason)) {
+        if (isOutputLimitReason(readFinishReason(data)) || data?.choices?.[0]?.finish_reason === 'content_filter') {
             throw new Error('整合回忆输出未完成，原内容已保留');
         }
         // 统一剥除 <think> 块并兼容分段 content / reasoning-only 中转。
@@ -317,6 +320,8 @@ async function recompressSummary(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                // 下面自己认「达到输出上限」并给了专门的处理
+                __sullyAllowEmptyOutput: true,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
@@ -334,7 +339,7 @@ async function recompressSummary(
             },
             2, 90_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '事件压缩-二次压缩' }
         );
-        if (['length', 'max_tokens', 'content_filter'].includes(data?.choices?.[0]?.finish_reason)) return null;
+        if (isOutputLimitReason(readFinishReason(data)) || data?.choices?.[0]?.finish_reason === 'content_filter') return null;
         const reply = extractContent(data).trim();
         // 模型偶尔仍会裹 ``` 代码块，剥掉常见包裹
         const cleaned = reply.replace(/^```[a-zA-Z]*\n?/, '').replace(/\n?```$/, '').trim();

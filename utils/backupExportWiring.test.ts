@@ -59,6 +59,10 @@ describe('single-space export store list', () => {
     it('exports custom apps under the fields the importer restores; only the package row goes through image handling', () => {
         expect(fieldByStore.custom_apps).toBe('customApps');
         expect(fieldByStore.custom_app_data).toBe('customAppData');
+        expect(fieldByStore.custom_app_writes).toBe('customAppWrites');
+        expect(allStores).toContain('custom_app_writes');
+        expect(dbSource).toContain('const rows = await loaded(data.customAppWrites)');
+        expect(dbSource).toContain('clearAndAdd(STORE_CUSTOM_APP_WRITES,');
         expect(dbSource).toContain('const rows = await loaded(data.customApps)');
         expect(dbSource).toContain("clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true)");
         expect(dbSource).toContain('const rows = await loaded(data.customAppData)');
@@ -66,6 +70,8 @@ describe('single-space export store list', () => {
         const noImageStores = ((findVariable('noImageStores') as ts.NewExpression).arguments![0] as ts.ArrayLiteralExpression).elements
             .filter(ts.isStringLiteral).map(element => element.text);
         expect(noImageStores).toContain('custom_app_data');
+        // 写入记录里的内容原文是 App 给的，可能以 data:image 开头，文字包不能把它清空
+        expect(noImageStores).toContain('custom_app_writes');
         expect(noImageStores).not.toContain('custom_apps');
     });
 

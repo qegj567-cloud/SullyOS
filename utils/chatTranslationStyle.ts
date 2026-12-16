@@ -54,6 +54,12 @@ export function normalizeChatTranslationStyle(value: unknown): ChatTranslationSt
     return value === 'subtitle' ? 'subtitle' : 'bubble';
 }
 
+/** 「同时展开」或「外挂字幕」时为 true（与 ChatApp 的 chat_translate_expanded_ 同一个键）；「点击切换」为 false。 */
+export function readChatTranslationExpanded(charId: string | null | undefined): boolean {
+    try { return JSON.parse(localStorage.getItem(`chat_translate_expanded_${charId}`) || 'false') === true; }
+    catch { return false; }
+}
+
 export function readChatTranslationStyle(charId: string | null | undefined): ChatTranslationStyle {
     try { return normalizeChatTranslationStyle(localStorage.getItem(`chat_translate_style_${charId}`)); }
     catch { return 'bubble'; }

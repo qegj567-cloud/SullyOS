@@ -147,7 +147,7 @@ async function callLLM(
             console.error(`[Handbook v2] HTTP ${response.status} ${response.statusText}`);
             return null;
         }
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         const raw: string = data.choices?.[0]?.message?.content || '';
         const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
         console.log(`[Handbook v2] LLM 返回 ${raw.length} chars (${elapsed}s)`);
