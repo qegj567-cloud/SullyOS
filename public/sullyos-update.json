@@ -1,15 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30540,
-  "versionName": "3.5.40",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.40/SullyOS-Android-v3.5.40.apk",
-  "sha256": "4f9e7b23f88b72dd557345bf217f06695969869bc8be7ced5896fab799324d13",
-  "sizeBytes": 118428766,
-  "publishedAt": "2026-12-16T02:51:53Z",
+  "versionCode": 30541,
+  "versionName": "3.5.41",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.41/SullyOS-Android-v3.5.41.apk",
+  "sha256": "869072af6832576310951e1104c80ccf9225e9d260df4c51243e9ae0c45e6987",
+  "sizeBytes": 118438704,
+  "publishedAt": "2026-12-16T05:47:07Z",
   "releaseNotes": [
-    "v3.20（Pocket Pals）随行桌宠进入正式版。点更新介绍里的「去选伙伴」，最多可选三位伙伴在桌面和聊天里陪你。",
-    "在造型室捏脸换装，在表情工坊制作动图。伙伴能跟着音乐唱歌，也能出门旅行，寄回写着见闻的明信片。",
-    "修复造型室自制贴图的编辑问题。可以直接拖动、缩放和旋转贴图，取下后仍能重新穿上。",
-    "调整团子咖啡厅的茶席和小屏料理台布局，改善搭档名字较长时的显示。"
+    "安卓优化桌面翻页、应用切换和键盘收起后的滚动。聊天输入和流式回复时减少历史气泡重复渲染，表情面板复用缩略图。",
+    "收藏支持一起搜索聊天和语音，也能按角色筛选。降低更新公告和桌面启动开销。",
+    "优化桌宠拖动跟手性，修复造型室发片渐变、部件拖动、连续叠穿和软键盘弹出后自选色输入失焦。"
   ]
 }
