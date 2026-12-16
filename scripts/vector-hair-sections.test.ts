@@ -25,6 +25,35 @@ async function catalogFixture() {
 }
 
 describe('造型室 · 后发分区',()=>{
+  it('v13 小弯钩和短翘的根部接入圆弧，不移动呆毛锚点或修改旧款',async()=>{
+    const {catalog}=await catalogFixture();
+    const {applyHair1216}=await load('studioHair1216');
+    const {hairShape,hairGroup}=await load('geometry');
+    const {sampleRings}=await load('curves');
+    const old={...catalog},next={...catalog};
+    applyHair1216(old,12);
+    applyHair1216(next,13);
+    // Test the overlap against the actual crown curve, not its enclosing box.
+    const crown=sampleRings(next.back1_01[0].path)[0] as number[][];
+    for(const id of ['back1_02','back1_03']){
+      const tuft=(source:typeof catalog)=>source[id].find((s:{key:string})=>s.key==='tuft');
+      const before=tuft(old),after=tuft(next);
+      expect(before).toEqual(tuft(catalog));
+      expect(after.path.startsWith(before.path.slice(0,before.path.lastIndexOf('Q')))).toBe(true);
+      expect(after.bounds).toEqual(before.bounds);
+      expect(hairShape(next,id,{},hairGroup)).toEqual(hairShape(old,id,{},hairGroup));
+      expect(next[id].filter((s:{key:string})=>s.key!=='tuft')).toEqual(old[id].filter((s:{key:string})=>s.key!=='tuft'));
+      const [x,y]=sampleRings(after.path).flat().reduce((low:number[],p:number[])=>p[1]>low[1]?p:low);
+      const crossings=crown.slice(1).flatMap(([u,v],i)=>{
+        const [l,t]=crown[i];
+        return (l>x)===(u>x)?[]:[t+(x-l)*(v-t)/(u-l)];
+      }).sort((a,b)=>a-b);
+      expect(y).toBeGreaterThan(crossings[0]+1);
+      expect(y).toBeLessThan(crossings[1]);
+      expect(y).toBeLessThanOrEqual(after.visualBounds[3]);
+    }
+  });
+
   it('发尾保留高马尾和齐切中发，碎发不再提供两鬓，旧轮廓和组合缩放锚点不变',async()=>{
     const {library,catalog,styles}=await catalogFixture();
     const {sampleRings}=await load('curves');

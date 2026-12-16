@@ -1,5 +1,6 @@
 import {warpPath} from './curves.js';
 import {frontHairWidth} from './hairMirror.js';
+import {fitRoundTuft} from './hairSections.js';
 
 // New styles have their own source IDs even in pre-v3 works. Existing IDs
 // retain their original artwork until a project explicitly uses v3.
@@ -73,6 +74,12 @@ function compactLock(shape,down,compression=0){
   const bottom=shape.bounds[3];
   return mapLock(shape,u=>237.5+(u-237.5)*.96,v=>46+(v+(bottom-v)*compression-46)*.96+down);
 }
+// Bake the approved v12 placement into the outline around the same pivot
+// as pose(). Keep the shared shine and the user's own edits independent.
+function fitRoundCrown(shape){
+  const [l,t,r,b]=shape.bounds,cx=(l+r)/2,cy=t+(b-t)*.23;
+  return mapLock(shape,x=>cx+(x-cx)*.99,y=>cy+(y-cy)*.98+4);
+}
 function mapLock(shape,x,y){
   const resize=path=>path.replace(/(-?[\d.]+),(-?[\d.]+)/g,(_,u,v)=>
     Number(x(Number(u)).toFixed(3))+','+Number(y(Number(v)).toFixed(3)));
@@ -106,6 +113,9 @@ export function applyHair1216(catalog,version=3){
       // The two inner curls were painted #858585 against #a8a8a8.
       // Keep that contrast under a shared dye, unless individually painted.
       catalog[id]=parts.map(s=>s.key.startsWith('root-')?{...s,shade:1-133/168,rootTint:true}:s);
+    }else if(version>=13 && (id==='fronthair_01' || id==='fronthair_02')){
+      // Three steps of the per-piece Y control, before the fringe mount.
+      catalog[id]=parts.map(s=>s.key==='root-left' || s.key==='root-right'?mapLock(s,x=>x,y=>y+3):s);
     }else if(version>=9 && id.startsWith('earhair_')){
       // Move each lock rigidly by three head units after the common width
       // adjustment. Preserve length, local shading and the centre line.
@@ -119,7 +129,12 @@ export function applyHair1216(catalog,version=3){
       // crown only. The short and Sully styles have separate whole crowns.
       const key=parts.some(s=>s.key==='crown')?'crown':'whole';
       const compression=version>=11 && id==='back1_01' ? .02 : 0;
-      catalog[id]=parts.map(s=>s.key===key?compactLock(s,down,compression):s);
+      catalog[id]=parts.map(s=>{
+        if(version>=13 && s.key==='tuft')return fitRoundTuft(s,id);
+        if(s.key!==key)return s;
+        const crown=compactLock(s,down,compression);
+        return version>=13 && id==='back1_01'?fitRoundCrown(crown):crown;
+      });
     }else if(wisps || looseTails.has(id)){
       catalog[id]=parts.map(s=>s.key==='whole'?compactLock(s,down):s);
     }

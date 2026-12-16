@@ -1,4 +1,5 @@
 import {detach} from './hairMirror.js';
+import {rings,split} from './curves.js';
 
 // These are shelves, not new serialized slots. The old back1/back2 layers
 // determine stacking order, including in old portraits and custom artwork.
@@ -53,6 +54,25 @@ export function appendCrownParts(catalog){
       {key:'tuft',sectionOnly:true,optional:true,bounds,path:tuft},
     ];
   }
+}
+
+// The lower round crown needs a little more overlap behind it. Extend only
+// the middle third of the closing Bézier, leaving both ends and the curl
+// above the other crowns in place. Keep the original bounds for pose().
+export function fitRoundTuft(shape,source){
+  if(!shape.sectionOnly || shape.key!=='tuft' || (source!=='back1_02' && source!=='back1_03'))return shape;
+  const [start,end]=splitPoints[source],root='Q231,61 '+start+'Z';
+  if(!shape.path.endsWith(root))return shape;
+  const [[bridge]]=rings('M'+end+root);
+  const [first,rest]=split(bridge,1/3),[middle,last]=split(rest,.5);
+  const [a,b]=split(middle,.5);
+  // The shared midpoint and its handles travel together for a smooth join.
+  for(const point of [a[2],a[3],b[1]])point[1]+=2;
+  const xy=p=>p.map(v=>Number(v.toFixed(3))).join(',');
+  const path=shape.path.slice(0,-root.length)+[first,a,b,last].map(s=>'C'+s.slice(1).map(xy).join(' ')).join('')+'Z';
+  const visualBounds=[...shape.bounds];
+  visualBounds[3]+=2;
+  return {...shape,path,visualBounds};
 }
 
 export const rearCategory=category=>category==='back1'||category==='back2';
