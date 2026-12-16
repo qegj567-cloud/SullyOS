@@ -68,8 +68,10 @@ const looseTails=new Set(['back2_04','back2_retouch2','back2_retouch3','back2_re
 // Scale the source, not the back1/back2 container: an independently chosen
 // tuft or ponytail may share that same container. Pin the crown at its roots
 // so the unscaled tufts stay connected. All paths use absolute x,y pairs.
-function compactLock(shape,down){
-  return mapLock(shape,u=>237.5+(u-237.5)*.96,v=>46+(v-46)*.96+down);
+function compactLock(shape,down,compression=0){
+  // Compress toward the bottom before applying the existing mount.
+  const bottom=shape.bounds[3];
+  return mapLock(shape,u=>237.5+(u-237.5)*.96,v=>46+(v+(bottom-v)*compression-46)*.96+down);
 }
 function mapLock(shape,x,y){
   const resize=path=>path.replace(/(-?[\d.]+),(-?[\d.]+)/g,(_,u,v)=>
@@ -116,7 +118,8 @@ export function applyHair1216(catalog,version=3){
       // A legacy joined "whole" also contains a tuft. Scale its split
       // crown only. The short and Sully styles have separate whole crowns.
       const key=parts.some(s=>s.key==='crown')?'crown':'whole';
-      catalog[id]=parts.map(s=>s.key===key?compactLock(s,down):s);
+      const compression=version>=11 && id==='back1_01' ? .02 : 0;
+      catalog[id]=parts.map(s=>s.key===key?compactLock(s,down,compression):s);
     }else if(wisps || looseTails.has(id)){
       catalog[id]=parts.map(s=>s.key==='whole'?compactLock(s,down):s);
     }

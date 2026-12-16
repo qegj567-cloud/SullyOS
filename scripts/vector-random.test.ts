@@ -79,6 +79,42 @@ it('连续随机时保留独立上传的眼珠纹理、高光、上睫毛和各�
   }
 });
 
+it.each(['01','02'])('素体 %s 随机可穿脱四种玻璃腿，保留鞋和双腿、袜子的历史微调',async body=>{
+  const {randomLook}=await studio('randomLook');
+  const {newProject,readProject}=await studio('geometry');
+  const {newFigure}=await studio('figure');
+  const {legwearItems}=await studio('glassLeg');
+  const {catalog,items}=await library();
+  const project=newProject();
+  project.figure=newFigure(body);
+  project.figure.clothes.sock='cloth-19';
+  const edits={
+    'cloth-19:left':{color:'#613b28',x:4},
+    'cloth-261:left':{color:'#741733',glass:{level:92,opacity:33}},
+    'cloth-261:right':{removed:true},
+  };
+  Object.assign(project.figure.edits,edits);
+  const original=structuredClone(project);
+  const seen=new Set<string>();
+  let seed=1216;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
+  for(let i=0;i<150 && seen.size<legwearItems.length;i++){
+    const next=randomLook(project,figures,items,catalog,i?random:()=>0);
+    if(!next.figure.clothes.legwear)continue;
+    expect(next.figure.clothes.sock).toBeUndefined();
+    expect(next.figure.clothes.shoe).toBeTruthy();
+    expect(next.figure.edits).toMatchObject(edits);
+    const restored=readProject(JSON.parse(JSON.stringify(next)),catalog);
+    expect(restored).toEqual(next);
+    seen.add(restored.figure.clothes.legwear);
+    const plain=randomLook(restored,figures,items,catalog,()=>.5);
+    expect(plain.figure.clothes.legwear).toBeUndefined();
+    expect(plain.figure.edits['cloth-261:left']).toEqual(edits['cloth-261:left']);
+  }
+  expect(seen).toEqual(new Set(legwearItems.map(({id}:{id:string})=>id)));
+  expect(project).toEqual(original);
+});
+
 it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s 的肤色、自制素材和另一套衣柜',async body=>{
   const {randomLook}=await studio('randomLook');
   const {newProject,readProject}=await studio('geometry');
@@ -117,8 +153,10 @@ it.each(['01','02','original'])('连续随机造型、保存和重开保留 %s �
       expect(hairShelfStyles(section,items,catalog).some((card:unknown)=>matchesShelfCard(worn,card))).toBe(true);
     }
     expect(current.figure).toMatchObject({body,edits:original.figure.edits});
-    if(body==='original')expect(current.edits.skin_01).toEqual(original.edits.skin_01);
-    else expect(current.figure.clothes.legwear).toBe('cloth-261');
+    if(body==='original'){
+      expect(current.edits.skin_01).toEqual(original.edits.skin_01);
+      expect(current.figure.clothes.legwear).toBeUndefined();
+    }
     expect(current.bodySlots).toEqual(original.bodySlots);
     expect(current.artwork.skin).toEqual(original.artwork.skin);
     expect(current.artwork.earhair.items).toEqual(original.artwork.earhair.items);

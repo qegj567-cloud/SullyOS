@@ -84,7 +84,7 @@ it('uses the revised curves and self-contained glints only on new looks', async 
   const {eyePart,eyeColor,drawEyes,eyePreview}=await load('eyes');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
   const project=newProject();
-  expect(project.artVersion).toBe(10);
+  expect(project.artVersion).toBe(11);
   const old={...project};
   delete old.artVersion;
   const reference=catalog.eyes_01.find((s:any)=>s.key==='left-iris');
@@ -272,6 +272,34 @@ it.each(['cross','ink-cross'])('v6 的 %s 十字向下延长，保留上沿、�
   }
 });
 
+it('v11 只收拢眼珠 06 下缘，预览和导出一致，保留上缘、旧稿、05 和手绘眼珠',async()=>{
+  mockStudio();
+  const {newProject,readProject}=await load('geometry');
+  const {eyePart,eyePreview}=await load('eyes');
+  const {stickerLayers}=await load('petRuntime');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const project=newProject(),slots=project.edits.eyes_01;
+  for(const side of ['left','right'])Object.assign(slots[side+'-iris'],{source:'eyes_06',shineX:4,shineY:3});
+  const restored=readProject(JSON.parse(JSON.stringify(project)),catalog);
+  expect(restored).toEqual(project);
+  const {sources}=await stickerLayers(restored);
+  for(const side of ['left','right']){
+    const key=side+'-iris';
+    const iris=(artVersion:number,source='eyes_06',texture?:string)=>
+      eyePart(catalog,'eyes_01',{[key]:{source,texture}},key,{artVersion}).shape;
+    const old=iris(10),current=iris(11);
+    expect(current.bounds).toEqual(old.bounds);
+    expect(current.path.split('C').slice(0,3)).toEqual(old.path.split('C').slice(0,3));
+    expect(current.path).toContain(side==='left'?'194,293 183,293':'281,293 292,293');
+    expect(iris(11,'eyes_06','paint')).toBe(old);
+    expect(iris(11,'eyes_05')).toBe(iris(10,'eyes_05'));
+    expect(iris(10)).toBe(old);
+    const card=eyePreview(catalog,'eyes_06',key,project);
+    expect(card.querySelector('[data-piece="'+key+'"] > path').getAttribute('d')).toBe(current.path);
+    expect(sources.eyes).toContain(current.path);
+  }
+});
+
 it('仅新版内置上睫毛 06 加厚加长，混搭、旧稿与上传图不串用轮廓',async()=>{
   mockStudio();
   const {newProject}=await load('geometry');
@@ -358,7 +386,7 @@ it('从 v4 起收短上睫毛 08 的内侧，镜像、眼白和高光与预览�
   }
 });
 
-it.each([3,4,5,6,7,8,9,10])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
+it.each([3,4,5,6,7,8,9,10,11])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
   mockStudio();
   const {newProject,readProject}=await load('geometry');
   const {extraEyes,faceShift,faceTransform,facePose,eyePose,isExtraEye}=await load('eyeProfiles');

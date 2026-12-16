@@ -113,6 +113,10 @@ const profiles={
 // Keep the original catalog immutable; legacy projects and freshly created
 // projects can share the same loaded assets on a desktop-pet stage.
 const prepared=new WeakMap();
+// Move the lowest anchor of iris 06 and both of its handles three units
+// inward. The two upper arcs and both side tangents retain their positions.
+const tuckedIris06='M157,268 C157,255 166,245 180,245 C194,245 203,255 203,268 C203,280 194,293 183,293 C172,293 157,280 157,268Z';
+const tuckedIrises=new WeakMap();
 const enlargedLashes=new WeakMap();
 const thickerLashes=new WeakMap();
 const extraShapes=new Map();
@@ -137,6 +141,9 @@ export function eyeProfile(id,shape,project){
   const [,kind]=shape.key.split('-');
   const source=profiles[id]?.[kind] || extraProfiles[id]?.[kind];
   if(!source)return shape;
+  if(project?.artVersion>=11 && id==='eyes_06' && kind==='iris'){
+    return tuckedIrises.get(shape) || prepareProfile(shape,tuckedIris06,tuckedIrises);
+  }
   const base=prepared.get(shape) || prepareProfile(shape,source);
   if(!(project?.artVersion>=5) || id!=='eyes_06' || kind!=='upper')return base;
   // Grow only the ink around its own centre. Keep its new bounds available
@@ -151,11 +158,11 @@ export function eyeProfile(id,shape,project){
   }
   return cache.get(shape);
 }
-function prepareProfile(shape,source){
+function prepareProfile(shape,source,cache=prepared){
   const side=shape.key.split('-')[0];
   const path=side==='right'?source.replace(/(\d+(?:\.\d+)?),/g,(_,x)=>475-x+','):source;
   const result=profileWithBounds(shape,path);
-  prepared.set(shape,result);
+  cache.set(shape,result);
   return result;
 }
 function profileWithBounds(shape,path){

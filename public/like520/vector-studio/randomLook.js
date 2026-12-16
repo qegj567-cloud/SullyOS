@@ -4,7 +4,9 @@ import {applyCombination} from './faceCombinations.js';
 import {extraEyes,isExtraEye} from './eyeProfiles.js';
 import {hairShelfStyles,wearSection} from './hairSections.js';
 import {inspiredLook} from './wardrobeLooks.js';
-import {wearGarments} from './personalCloset.js';
+import {fitsBody} from './figure.js';
+import {legwearItems} from './glassLeg.js';
+import {garmentSnapshot,wearGarments} from './personalCloset.js';
 
 const dyes=['#36313c','#4c3934','#755152','#966448','#c28860','#e6c399','#d4b4bf',
   '#b58491','#8a6f91','#b9b3dc','#93b3c6','#4d5c78','#526660','#aaadaf','#e2dad4'];
@@ -64,8 +66,19 @@ export function randomLook(current,figures,items,catalog,random=Math.random){
 
   const body=current.figure || {body:'original',symmetry:true,clothes:{},edits:{}};
   const outfit=inspiredLook(figures,body.body,random);
-  const change=outfit.figure || {clothes:outfit.clothes,edits:{},trims:[]};
-  const result=wearGarments({...body,clothes:body.clothes.legwear?{legwear:body.clothes.legwear}:{}},change,'outfit');
+  let change=outfit.figure || {clothes:outfit.clothes,edits:{},trims:[]};
+  const pairs=legwearItems.filter(item=>fitsBody(item,body.body));
+  const pair=pairs.length && random()<1/3 ? pick(pairs) : null;
+  // Skip the generated socks and their dye so they neither hide the glass
+  // nor replace the wearer's stored sock edits. Shoes stay in the outfit.
+  if(pair && change.clothes.sock){
+    const {sock,...clothes}=change.clothes;
+    change=garmentSnapshot(change,clothes);
+  }
+  // Seed the worn slot instead of replacing it with an unedited outfit item.
+  const previous=body.clothes.legwear;
+  const legwear=pair && (previous?.split('-copy-')[0]===pair.id?previous:pair.id);
+  const result=wearGarments({...body,clothes:legwear?{legwear}:{}},change,'outfit');
   // A randomly chosen catalog item might also have a hand-painted overlay.
   for(const [key,edit] of Object.entries(body.edits)){
     if(edit.texture || edit.customArt)result.figure.edits[key]=edit;
