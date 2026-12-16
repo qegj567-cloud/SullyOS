@@ -9,6 +9,7 @@ import { ContextBuilder } from './context';
 import { DB } from './db';
 import { ChatPrompts } from './chatPrompts';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { parseCallAssistantMessage, stripCallTextFormatting } from './callReplyFormat';
 import {
@@ -394,9 +395,10 @@ export const requestAvatarTouchReply = async (options: {
         { role: 'user', content: eventText },
       ])),
       temperature: 0.9,
-      max_tokens: 1200,
+      max_tokens: MIN_FIXED_OUTPUT_TOKENS,
       stream: false,
     }),
+    __sullyFixedOutputLimit: true,
   }, 1, 45_000, {
     appName: '触感陪伴',
     charId: character.id,
@@ -796,6 +798,7 @@ export const requestAvatarTouchReactionPack = async (options: {
       max_tokens: 4800,
       stream: false,
     }),
+    __sullyFixedOutputLimit: true,
   // A complete pack can contain dozens of lines plus translations and
   // performance data.  The previous 60s wall-clock timeout also kept ticking
   // while a healthy streamed response was arriving, so slower providers were

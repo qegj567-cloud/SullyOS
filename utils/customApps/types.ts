@@ -1,7 +1,7 @@
 // 自定义 App 的数据形状。设计见 docs/custom-apps.md。
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
-export const CUSTOM_APP_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model'] as const;
+export const CUSTOM_APP_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model', 'write'] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
 
 export interface CustomAppModelPurpose {
@@ -9,6 +9,24 @@ export interface CustomAppModelPurpose {
   /** 授权胶囊上显示的固定文案。 */
   label: string;
   /** user：用户点了才触发；auto：App 自动触发。 */
+  trigger: 'user' | 'auto';
+}
+
+/** 写入入口能填的目标，和 docs/custom-apps.md「写入」的目标表一一对应。 */
+export const CUSTOM_APP_WRITE_TARGETS = [
+  'chat.text', 'chat.html', 'worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post',
+] as const;
+export type CustomAppWriteTarget = (typeof CUSTOM_APP_WRITE_TARGETS)[number];
+
+/** 一个写入入口。目标和身份登记死在包里，运行时 App 只能选入口、给内容。 */
+export interface CustomAppWritePurpose {
+  id: string;
+  /** 确认框上显示的固定文案。 */
+  label: string;
+  target: CustomAppWriteTarget;
+  /** 只有私聊的两种目标有：这条消息算谁说的。 */
+  as?: 'user' | 'character';
+  /** user：每次写入要消耗一次用户点按给的名额；auto：不要点按，另有每天的次数上限。 */
   trigger: 'user' | 'auto';
 }
 
@@ -27,6 +45,10 @@ export interface CustomAppManifest {
    */
   requiredPermissions?: CustomAppPermission[];
   modelPurposes: CustomAppModelPurpose[];
+  /** 申请了 write 才有。这个字段出现之前装的包没有它。 */
+  writePurposes?: CustomAppWritePurpose[];
+  /** HTML 卡片里允许出现的外部图片地址，逐字登记。只有登记了 chat.html 入口的包才能带。 */
+  imageUrls?: string[];
 }
 
 /** 从 zip 里读出并校验过的包。 */
@@ -49,6 +71,11 @@ export interface CustomAppGrants {
   memoryRecall?: string[];
   /** 调模型不再逐次询问。只能由用户在权限页里打开，确认胶囊上点不出来。 */
   modelNoAsk?: boolean;
+  /**
+   * 写入不再询问的入口，只有过审的 App 才认。按角色的目标记成「入口 id|角色 id」，不分角色的只记入口 id。
+   * 恢复备份时不带过来。
+   */
+  writeNoAsk?: string[];
 }
 
 /** 用户给这个 App 单独调的调模型次数上限；没调过的项用默认值。 */
@@ -61,6 +88,8 @@ export interface CustomAppModelLimits {
   userPerMinute?: number;
   /** 单独召回记忆的每日次数。和调模型的上限存在一起，随同一行进出备份。 */
   recallPerDay?: number;
+  /** 自动触发的写入每日次数。 */
+  autoWritePerDay?: number;
 }
 
 /** `sully.characters.pick()` 交给 App 的角色资料。 */
@@ -108,4 +137,48 @@ export interface CustomAppDataRecord {
   /** 键和值的 UTF-8 字节数之和，配额按它累计。 */
   size: number;
   updatedAt: number;
+}
+
+/** 写出去的数据带的来源标记：哪个 App、哪个入口、哪一笔。用户自己做的没有这个标记。 */
+export interface CustomAppWriteOrigin {
+  appId: string;
+  purposeId: string;
+  writeId: string;
+}
+
+/**
+ * 自定义 App 写进日度记忆的那一条的 mood。自动归档只合并 mood 为 'palace' 的，强制归档只替换 'archive' 或没有 mood 的，
+ * 用一个独有的值两边都不会动它。
+ */
+export const CUSTOM_APP_MEMORY_MOOD = 'custom_app';
+
+/** 一笔写入产生的一条数据。kind 决定撤销时用哪个删除函数。 */
+export interface CustomAppWriteEffect {
+  kind: string;
+  id: string;
+}
+
+/** 主库 `custom_app_writes` 表的一行，主键 `id`，按 `appId` 建索引。 */
+export interface CustomAppWriteRecord {
+  id: string;
+  appId: string;
+  /** 写入时的 App 名字，来自包，只当文本显示。 */
+  appName: string;
+  purposeId: string;
+  purposeLabel: string;
+  target: CustomAppWriteTarget;
+  /** 入口登记的身份，只有私聊的两种目标有。存下来是因为包更新后入口可能没了，写入记录照样要说得出当时以谁的名义。 */
+  as?: 'user' | 'character';
+  trigger: 'user' | 'auto';
+  /** 这次有没有弹确认问过用户。 */
+  asked: boolean;
+  createdAt: number;
+  /** 确认框里显示的内容原文，已剥掉看不见的字符。 */
+  content: string;
+  characterId?: string;
+  /** 这笔写入产生的每一条数据，按产生的先后排；撤销时倒着删。 */
+  effects: CustomAppWriteEffect[];
+  undoneAt?: number;
+  /** 迁入为独立用户时编号没能跟着换过来：记录留着可以看，不给撤销（拿旧编号删会找不到数据、误报成功）。 */
+  cannotUndo?: true;
 }

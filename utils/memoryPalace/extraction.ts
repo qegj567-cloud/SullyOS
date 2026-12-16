@@ -9,6 +9,7 @@ import type { Message } from '../../types';
 import type { MemoryEntity, MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
+import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { resolvePresetName } from '../apiCallLog';
 import { ApplicationErrorReport } from '../networkFailureDiagnosis';
 import type { LlmResponseInfo } from '../llmEndpoint';
@@ -553,6 +554,8 @@ pinDays 仅在需要置顶时才写，大多数记忆不需要。
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 __sullyResponseInfo: responseInfo,
+                // 下面自己认「达到输出上限」并给了专门的处理
+                __sullyAllowEmptyOutput: true,
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -576,7 +579,7 @@ pinDays 仅在需要置顶时才写，大多数记忆不需要。
 
         responseInfo.bodyRead = true;
         const reply = data.choices?.[0]?.message?.content || '';
-        if (['length', 'max_tokens'].includes(data.choices?.[0]?.finish_reason)) {
+        if (isOutputLimitReason(readFinishReason(data))) {
             throw new Error('记忆提取输出被截断，请降低每批原文数量后重试');
         }
         const parsed = safeParseJsonArray(reply);

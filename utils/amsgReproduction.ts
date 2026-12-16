@@ -1,3 +1,5 @@
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
+
 /** 环境无关的复现协议：真实传输，独立身份，报告只收结构化字段。 */
 export const DIAGNOSTIC_KIND = 'diagnostic';
 export const DIAGNOSTIC_NAMESPACE = 'amsg:diagnostic';
@@ -58,7 +60,7 @@ export function buildReproductionTask(
     apiKey: api.apiKey.trim(),
     primaryModel: api.model.trim(),
     temperature: api.temperature ?? 0.7,
-    maxTokens: 512,
+    maxTokens: MIN_FIXED_OUTPUT_TOKENS,
     messages: [{ role: 'user', content: '诊断任务：由 Worker 在触发时组装测试提示词。' }],
     metadata: {
       charId: DIAGNOSTIC_CHAR_ID,

@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// 设置里的「测试连接」：请求用这套配置自己的输出上限（不再写死 5，带思考的模型会必然空回），
+// 达到上限没写出正文时明说是上限太小，埋点记「输出上限」。
+vi.mock('../context/OSContext', () => ({ useOS: () => null }));
+const tracked = vi.hoisted(() => [] as Array<[string, Record<string, string>]>);
+vi.mock('./analytics', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./analytics')>()),
+    trackEvent: (name: string, props: Record<string, string>) => { tracked.push([name, props]); },
+}));
+
+import ApiSlotEditor from '../components/settings/ApiSlotEditor';
+import ApiPresetEditorModal from '../components/settings/ApiPresetEditorModal';
+
+const config = { baseUrl: 'https://api.test/v1', apiKey: 'k', model: 'thinker', maxTokens: 300 };
+const completion = (message: any, finish_reason: string) => new Response(
+    JSON.stringify({ choices: [{ message, finish_reason }] }), { headers: { 'content-type': 'application/json' } });
+
+async function runTest(kind: 'slot' | 'preset', reply: () => Response) {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const fetchMock = vi.fn(async () => reply());
+    vi.stubGlobal('fetch', fetchMock);
+    tracked.length = 0;
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        await act(async () => root.render(kind === 'slot'
+            ? createElement(ApiSlotEditor, { slotName: '记忆副API', value: config, onCommit: () => {}, allowFollow: false })
+            : createElement(ApiPresetEditorModal, { isOpen: true, inline: true, mode: 'create', initialConfig: config, onClose: () => {} })));
+        const button = Array.from(host.querySelectorAll('button')).find(b => b.textContent === '测试连接')!;
+        await act(async () => { button.click(); });
+        await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toBeTruthy());
+        const body = JSON.parse((fetchMock.mock.calls[0] as any[])[1].body);
+        return { body, status: host.querySelector('[role="status"]')!.textContent!, events: tracked.filter(([n]) => n === '测试API连接') };
+    } finally {
+        act(() => root.unmount());
+        host.remove();
+        vi.unstubAllGlobals();
+    }
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe.each(['slot', 'preset'] as const)('测试连接 · %s', kind => {
+    it('请求带这套配置的 max_tokens，不是 5', async () => {
+        const { body } = await runTest(kind, () => completion({ content: '你好' }, 'stop'));
+        expect(body.max_tokens).toBe(300);
+    });
+    it('达到上限没写出正文：明说上限太小，埋点记「输出上限」', async () => {
+        const { status, events } = await runTest(kind, () => completion({ content: '', reasoning_content: '想' }, 'length'));
+        expect(status).toContain('输出上限（max_tokens）太小');
+        expect(status).toContain('私聊最大生成 Token');
+        expect(events.at(-1)?.[1]).toMatchObject({ 结果: '失败', 原因: '输出上限' });
+    });
+    it('其它原因的空回复保持原文案', async () => {
+        const { status, events } = await runTest(kind, () => completion({ content: '' }, 'stop'));
+        expect(status).toMatch(/^接口已响应，但回复(内容)?为空$/);
+        expect(events.at(-1)?.[1]).toMatchObject({ 原因: '返回内容为空' });
+    });
+});

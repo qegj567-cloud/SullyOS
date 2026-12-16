@@ -5,6 +5,7 @@ import {pickDialogueApi,resolveDialogueApi} from '../characterApi';
 import {canCharSeeUserListening} from '../context';
 import {loadMusicPlaybackSnapshot} from '../../context/MusicContext';
 import {safeFetchJson,extractJson} from '../safeApi';
+import {MIN_FIXED_OUTPUT_TOKENS} from '../outputLimit';
 import {readAssistantMessage,splitInlineThinking} from '../assistantThinking';
 import {nowInTimeZone,resolveCharTimeZone} from '../timezone';
 import {isPetMotion,type PetState,type Line,type Motion} from './state';
@@ -109,7 +110,9 @@ export async function comment(lead:CharacterProfile,user:UserProfile,api:APIConf
     if(!valid())throw Error('页面已变化');
     const data=await safeFetchJson(config.baseUrl.replace(/\/+$/,'')+'/chat/completions',{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,
-        body:JSON.stringify({model:config.model,messages,stream:!!config.stream,max_tokens:500}),
+        // 上限写死、用户调不了；不低于 MIN_FIXED_OUTPUT_TOKENS，给带思考的模型留余地，短评长短靠提示词约束
+        __sullyFixedOutputLimit:true,
+        body:JSON.stringify({model:config.model,messages,stream:!!config.stream,max_tokens:MIN_FIXED_OUTPUT_TOKENS}),
     },0,60000,meta);
     const lines=parseLines(readAssistantMessage(data?.choices?.[0]?.message).content,[lead]).slice(0,1);
     if(!lines.length)throw Error('没有收到角色的短评');

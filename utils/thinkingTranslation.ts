@@ -9,6 +9,7 @@ import {
 import { DB, openDB } from './db';
 import { pickDialogueApi } from './characterApi';
 import { extractContent, safeFetchJson } from './safeApi';
+import { isOutputLimitReason, readFinishReason } from './outputLimit';
 
 export interface ThinkingTranslationPair { source: string; text: string }
 export interface ThinkingTranslation { source: string; text: string; segments?: ThinkingTranslationPair[] }
@@ -152,7 +153,7 @@ export function translateThinkingMessage(
                 } as RequestInit, 0, 0, callMeta);
                 const text = extractContent(response).trim();
                 if (!text) throw new Error('翻译未返回正文，请重试或检查翻译 API。');
-                if (response.choices?.[0]?.finish_reason === 'length') throw new Error('译文未完成，请提高翻译 API 的输出上限后重试。');
+                if (isOutputLimitReason(readFinishReason(response))) throw new Error('译文未完成，请提高翻译 API 的输出上限后重试。');
                 translation = parseThinkingTranslation(source, text);
                 completed.set(message.id, translation);
                 if (completed.size > 32) completed.delete(completed.keys().next().value!);

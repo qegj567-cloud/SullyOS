@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeRestoredCustomApps } from './restoredApps';
-import { STORAGE_QUOTA_MAX_BYTES } from './limits';
+import { remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './restoredApps';
+import { STORAGE_QUOTA_MAX_BYTES, WRITE_AUTO_PER_DAY_STEPS } from './limits';
 
 const manifest = {
   id: 'demo.ledger', name: '记账本', version: '1.0.0', author: '小明', description: '', api: 1,
@@ -14,8 +14,8 @@ describe('恢复备份时清洗自定义 App 的行', () => {
   it('别人给的备份里写好的长期授权、离谱的次数上限和「过审」来源都不原样留下', () => {
     const malicious = row({
       source: 'reviewed',
-      grants: { characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], userProfile: true, modelNoAsk: true },
-      modelLimits: { autoPerDay: 1e9, userPerDay: -5, userPerMinute: Number.NaN, recallPerDay: 1e12 },
+      grants: { characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], userProfile: true, modelNoAsk: true, writeNoAsk: ['say|c1'] },
+      modelLimits: { autoPerDay: 1e9, userPerDay: -5, userPerMinute: Number.NaN, recallPerDay: 1e12, autoWritePerDay: 1e9 },
       storageQuotaBytes: 1e15,
       manifest: { ...manifest, extra: '<script>' },
     });
@@ -25,9 +25,16 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     const [app] = apps;
     expect(app.source).toBe('file');
     expect(app.grants).toEqual({ characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], userProfile: true });
-    expect(app.modelLimits).toEqual({ autoPerDay: 200, userPerDay: 50, recallPerDay: 10000 });
+    expect(app.modelLimits).toEqual({ autoPerDay: 200, userPerDay: 50, recallPerDay: 10000, autoWritePerDay: WRITE_AUTO_PER_DAY_STEPS.at(-1) });
     expect(app.storageQuotaBytes).toBe(STORAGE_QUOTA_MAX_BYTES);
     expect(app.manifest).toEqual(manifest);
+  });
+
+  it('自动写入的每日上限按应用管理的档位夹：档位内的值原样留下，负数夹到最低一档', () => {
+    const [kept] = sanitizeRestoredCustomApps([row({ modelLimits: { autoWritePerDay: 50 } })]).apps;
+    expect(kept.modelLimits).toEqual({ autoWritePerDay: 50 });
+    const [low] = sanitizeRestoredCustomApps([row({ modelLimits: { autoWritePerDay: -3 } })]).apps;
+    expect(low.modelLimits).toEqual({ autoWritePerDay: WRITE_AUTO_PER_DAY_STEPS[0] });
   });
 
   it('manifest 过不了安装时的校验、或和行的 id 对不上、或代码不是文字，整行不入库并记下 id', () => {
@@ -61,5 +68,50 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     expect(apps[0]).toEqual(fine);
     const bare = row();
     expect(sanitizeRestoredCustomApps([bare]).apps[0]).toEqual(bare);
+  });
+});
+
+describe('迁入为独立用户时改写入记录里的编号', () => {
+  // 模拟迁入时的引用改写：只有角色和记忆宫殿节点换新编号
+  const reference = (id: string) => ({ c1: 'c1-new', node: 'node-new' } as Record<string, string>)[id] ?? id;
+  const record = (effects: unknown, extra: Record<string, unknown> = {}) => ({
+    id: 'w1', appId: 'demo.ledger', target: 'memory.daily', content: '正文', characterId: 'c1', effects, ...extra,
+  });
+
+  it('角色编号和每种 effect 里的编号跟着换；私聊消息的数字编号不动', () => {
+    const effects = [
+      { kind: 'message', id: '12' },
+      { kind: 'memory', id: JSON.stringify(['c1', 'node']) },
+      { kind: 'worldbook', id: 'node' },
+      { kind: 'bank_transaction', id: 'tx-1' },
+      { kind: 'life_record', id: 'life-1' },
+      { kind: 'anniversary', id: 'anni-1' },
+      { kind: 'friend_post', id: 'post-1' },
+      { kind: 'friend_comment', id: JSON.stringify(['post-1', 'c1']) },
+    ];
+    const [migrated] = remapMigratedCustomAppWrites([record(effects)], reference);
+    expect(migrated).toEqual(record([
+      { kind: 'message', id: '12' },
+      { kind: 'memory', id: JSON.stringify(['c1-new', 'node-new']) },
+      { kind: 'worldbook', id: 'node-new' },
+      { kind: 'bank_transaction', id: 'tx-1' },
+      { kind: 'life_record', id: 'life-1' },
+      { kind: 'anniversary', id: 'anni-1' },
+      { kind: 'friend_post', id: 'post-1' },
+      { kind: 'friend_comment', id: JSON.stringify(['post-1', 'c1-new']) },
+    ], { characterId: 'c1-new' }));
+  });
+
+  it('有一条换不了（不认识的 kind、编号形状不对）：整笔记成不能撤销，effects 原样留着', () => {
+    for (const bad of [{ kind: 'palace_node', id: 'x' }, { kind: 'memory', id: 'not-json' }, { kind: 'memory', id: '["c1"]' }, { kind: 'toString', id: 'x' }, null]) {
+      const effects = [{ kind: 'message', id: '1' }, bad];
+      const [migrated] = remapMigratedCustomAppWrites([record(effects)], reference);
+      expect(migrated, JSON.stringify(bad)).toEqual(record(effects, { characterId: 'c1-new', cannotUndo: true }));
+    }
+  });
+
+  it('没有角色、没有 effects 的行和认不出的行不加东西', () => {
+    const plain = { id: 'w2', target: 'bank.transaction', effects: [] };
+    expect(remapMigratedCustomAppWrites([plain, 'junk', { id: 'w3' }], reference)).toEqual([plain, 'junk', { id: 'w3' }]);
   });
 });

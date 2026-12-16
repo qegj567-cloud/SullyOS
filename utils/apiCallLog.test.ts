@@ -647,6 +647,23 @@ describe('recordCompletedCloudApiCall · 单阶段云端调用落账', () => {
 });
 
 describe('recordApiCall · 本地调用落账', () => {
+    it('自定义 App 连带引出的调用多记一行来源，其余调用的记录里没有这一项', async () => {
+        const { DB } = await import('./db');
+        const logged: any[] = [];
+        const spy = vi.spyOn(DB, 'appendApiCallLog').mockImplementation(async (entry: any) => { logged.push(entry); });
+        try {
+            const initiatedBy = { appName: '写字板', purposeLabel: '发动态' };
+            recordApiCall({ url: 'https://api.example.com/v1/chat/completions', body: { model: 'm', messages: [] }, ok: true,
+                meta: { appName: '哔哔', purpose: '评论接话', initiatedBy } });
+            recordApiCall({ url: 'https://api.example.com/v1/chat/completions', body: { model: 'm', messages: [] }, ok: true,
+                meta: { appName: '哔哔', purpose: '评论接话' } });
+            await vi.waitFor(() => expect(logged).toHaveLength(2));
+            expect(logged[0]).toMatchObject({ appName: '哔哔', purpose: '评论接话', initiatedBy });
+            expect(logged[1]).not.toHaveProperty('initiatedBy');
+        } finally {
+            spy.mockRestore();
+        }
+    });
     it('strips /chat/completions before the query and sanitizes credentials while still matching presets', async () => {
         const { DB } = await import('./db');
         const logged: any[] = [];
@@ -677,5 +694,38 @@ describe('recordApiCall · 本地调用落账', () => {
             spy.mockRestore();
             vi.unstubAllGlobals();
         }
+    });
+});
+
+// HTTP 200 但达到输出上限、没写出正文：记录里要能看出原因，不能记成成功
+describe('recordApiCall · 达到输出上限没有正文', () => {
+    const url = 'https://api.example.com/v1/chat/completions';
+    const body = { model: 'm', messages: [] };
+    it('整包 JSON 和流式原文两条记账入口都认得出，结论一致', async () => {
+        const { DB } = await import('./db');
+        const logged: any[] = [];
+        const spy = vi.spyOn(DB, 'appendApiCallLog').mockImplementation(async (entry: any) => { logged.push(entry); });
+        try {
+            recordApiCall({ url, body, status: 200, ok: true,
+                response: { choices: [{ message: { content: '', reasoning_content: '想' }, finish_reason: 'length' }] } });
+            recordApiCall({ url, body, status: 200, ok: true, responseText: [
+                'data: {"choices":[{"delta":{"reasoning_content":"想"},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{},"finish_reason":"max_tokens"}]}',
+                'data: [DONE]',
+            ].join('\n\n') });
+            recordApiCall({ url, body, status: 200, ok: true,
+                response: { choices: [{ message: { content: '半句' }, finish_reason: 'length' }] } });
+            await vi.waitFor(() => expect(logged).toHaveLength(3));
+            expect(logged[0]).toMatchObject({ ok: false, outputLimit: true });
+            expect(logged[1]).toMatchObject({ ok: false, outputLimit: true });
+            expect(logged[2]).toMatchObject({ ok: true });
+            expect(logged[2]).not.toHaveProperty('outputLimit');
+        } finally {
+            spy.mockRestore();
+        }
+    });
+    it('scanSseForLog 有正文或工具调用时不标', () => {
+        expect(scanSseForLog('data: {"choices":[{"delta":{"content":"嗨"},"finish_reason":"length"}]}').outputLimit).toBeUndefined();
+        expect(scanSseForLog('data: {"choices":[{"delta":{"tool_calls":[{"index":0}]},"finish_reason":"length"}]}').outputLimit).toBeUndefined();
     });
 });

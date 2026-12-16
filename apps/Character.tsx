@@ -23,6 +23,7 @@ import { DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
 import ImpressionPanel from '../components/character/ImpressionPanel';
 import RoomPlatePanel from '../components/character/RoomPlatePanel';
 import MemoryArchivist from '../components/character/MemoryArchivist';
+import { isReplacedByForceArchive } from '../utils/memoryArchiveIndex';
 import MonthlyRecallSetting, { MemoryEyeHelpButton } from '../components/character/MonthlyRecallSetting';
 import { resolveLinkedArchives, useLinkedArchives } from '../utils/memoryPalace/linkedArchive';
 import { updateStoredMemoryNode } from '../utils/memoryPalace/vectorStore';
@@ -32,6 +33,7 @@ import TokenImg from '../components/os/TokenImg';
 import { resolveBlobRefsDeep, migrateDataUrlToRef } from '../utils/blobRef';
 import { characterLaunch } from '../utils/characterLaunch';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
+import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage, outputLimitShortMessage } from '../utils/outputLimit';
 import { fetchMiniMaxVoices, MiniMaxVoiceItem } from '../utils/minimaxVoice';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
 import { normalizeElevenLabsVoiceId, synthesizeSpeechElevenLabsDetailed } from '../utils/elevenLabsTts';
@@ -683,13 +685,16 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
               body: JSON.stringify({ model: apiConfig.model, messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.summary' }, [{ role: 'user', content: prompt }])), temperature: 0.5, max_tokens: 8000, stream: false }),
+              __sullyFixedOutputLimit: true,
           }, 0, 0, { appId: 'character', appName: '神经链接', charId: targetId, charName: formData.name, purpose: '单日记忆强制归档' });
+          // 半句摘要不存：存成记忆之后补不回来，原来那条也会被它替换掉
+          if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
           let summary = extractContent(data).replace(/^["']|["']$/g, '');
           if (!summary) throw new Error('空响应');
 
           // upsert：同日期的 mood='archive' 替换；'palace' 自动归档不碰
           const existing = formData.memories || [];
-          const kept = existing.filter(m => !(m.date === dateStr && (m.mood === 'archive' || !m.mood)));
+          const kept = existing.filter(m => !isReplacedByForceArchive(m, dateStr));
           const newFrag: MemoryFragment = {
               id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               date: dateStr,
@@ -702,12 +707,12 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           } else {
               // 用户切角色了 —— 直接写回目标角色
               const currentMems = characters.find(c => c.id === targetId)?.memories || [];
-              const curKept = currentMems.filter(m => !(m.date === dateStr && (m.mood === 'archive' || !m.mood)));
+              const curKept = currentMems.filter(m => !isReplacedByForceArchive(m, dateStr));
               updateCharacter(targetId, { memories: [...curKept, newFrag] });
           }
           addToast(`${dateStr} 已强制重新总结`, 'success');
       } catch (e: any) {
-          addToast(`重总结失败: ${e.message || '未知错误'}`, 'error');
+          addToast(isOutputLimitError(e) ? `重总结失败。${outputLimitShortMessage(true)}` : `重总结失败: ${e.message || '未知错误'}`, 'error');
       }
   };
 
@@ -838,6 +843,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
 
             const dates = Object.keys(msgsByDate).sort();
             const newMemories: MemoryFragment[] = [];
+            let hitOutputLimit = false;
 
             await injectMemoryPalace(formData);
             const characterContextInput = { char: formData, user: userProfile };
@@ -872,12 +878,19 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                             messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'memory.summary' }, [{ role: "user", content: prompt }])),
                             max_tokens: 8000,
                             temperature: 0.5
-                        })
+                        }),
+                        __sullyFixedOutputLimit: true,
                     }, 0, 0, { appId: 'character', appName: '神经链接', charId: targetId, charName: formData.name, purpose: '批量记忆总结' });
-                } catch {
-                    // 单天失败软跳过，继续后面的日期（与原 if(response.ok) 的语义一致）
+                } catch (e) {
+                    // 单天失败软跳过，继续后面的日期（与原 if(response.ok) 的语义一致）；输出上限的原因记下来最后说
+                    if (isOutputLimitError(e)) hitOutputLimit = true;
                 }
 
+                // 半句摘要不存，同样算这天失败
+                if (data && isTruncatedCompletionAtOutputLimit(data)) {
+                    hitOutputLimit = true;
+                    data = null;
+                }
                 if (data) {
                     let summary = extractContent(data);
                     summary = summary.replace(/^["']|["']$/g, '').trim();
@@ -898,10 +911,11 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
             const okCount = newMemories.length;
             const toastLevel: 'success' | 'info' | 'error' =
                 okCount === 0 ? 'error' : okCount < totalDays ? 'info' : 'success';
+            const limitNotice = hitOutputLimit ? `。${outputLimitShortMessage(true)}` : '';
             const toastMsg = okCount === 0
-                ? `批量总结失败：${totalDays} 天均未生成记忆（请检查 API/模型）`
+                ? `批量总结失败：${totalDays} 天均未生成记忆${limitNotice || '（请检查 API/模型）'}`
                 : okCount < totalDays
-                    ? `批量总结完成：${okCount}/${totalDays} 天成功（部分失败）`
+                    ? `批量总结完成：${okCount}/${totalDays} 天成功（部分失败）${limitNotice}`
                     : `批量总结完成：已生成 ${okCount} 条记忆`;
 
             if (editingIdRef.current === targetId) {
@@ -1053,6 +1067,8 @@ ${isInitialGeneration ? `
 
           const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
               method: 'POST',
+              // parseGeneratedImpression 自己认「达到输出上限」并给了专门的提示
+              __sullyAllowEmptyOutput: true,
               headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
               body: JSON.stringify({
                   model: apiConfig.model,

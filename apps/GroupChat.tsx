@@ -18,6 +18,7 @@ import GroupTopicDate from '../components/chat/GroupTopicDate';
 import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import { safeResponseJson } from '../utils/safeApi';
+import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitShortMessage, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import Modal from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
 import type { DialogueLine } from '../utils/elevenLabsStream';
@@ -1245,13 +1246,14 @@ const GroupChat: React.FC = () => {
             const response = await fetch(`${summaryApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${summaryApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: 2000 }),
+                body: JSON.stringify({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }),
                 __sullyMeta: { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' },
             } as RequestInit);
             if (!response.ok) throw new Error(`API 返回 ${response.status}`);
-            const data = await safeResponseJson(response);
+            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             const parsed = parseGroupTopicBox(data.choices?.[0]?.message?.content || '');
-            if (!parsed) throw new Error('总结格式无法解析');
+            // 被截断导致的解析失败直接说原因，重试没用
+            if (!parsed) throw new Error(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析');
 
             const box = makeGroupTopicBox(groupForArchive, batchPlan.messages, parsed.title, parsed.summary);
             const updatedGroup: GroupProfile = {
@@ -1282,7 +1284,7 @@ const GroupChat: React.FC = () => {
             return true;
         } catch (err: any) {
             console.warn('[GroupChat] 公共话题盒整理失败:', err);
-            if (force) addToast(`话题盒整理失败：${err.message || err}`, 'error');
+            if (force) addToast(isOutputLimitError(err) ? `话题盒整理失败。${outputLimitShortMessage(err.fixedLimit)}` : `话题盒整理失败：${err.message || err}`, 'error');
             return false;
         } finally {
             topicArchiveLockRef.current = false;
@@ -1377,7 +1379,8 @@ const GroupChat: React.FC = () => {
         if (!activeGroup) return;
         // 整场统筹不传角色（docs/character-api.md），但和私聊一样先解析全局主 API：绑定预设时取预设最新值
         const mainApi = resolveGlobalMainApi(apiConfig);
-        if (!mainApi.baseUrl || !mainApi.model) {
+        // 本地免密模型的密钥可以留空，所以只看地址和模型填没填（与轮流模式一致）
+        if (!isRunnableLlmApi(mainApi)) {
             addToast('请先在设置里填好 API', 'error');
             return;
         }
@@ -1518,7 +1521,8 @@ const GroupChat: React.FC = () => {
             }
             if (actions.length === 0 && String(rawContent).trim()) {
                 console.warn('[GroupChat] Director 输出格式无法解析', { length: String(rawContent).length });
-                addToast('AI 输出格式无法解析，请重试', 'error');
+                // 被截断导致的解析失败直接说原因，「请重试」没用
+                addToast(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试', 'error');
             }
 
             // 预览上过屏：交接期间先不画新落库的成员消息，一次落完再连同预览换掉。
@@ -1538,14 +1542,17 @@ const GroupChat: React.FC = () => {
                 userName: userProfile.name,
                 htmlMode: !!activeGroup.htmlModeEnabled,
                 instant: previewShown,
+                // 一次请求生成多位的发言：被截断时标在整轮最后一条正文上
+                outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data),
             });
 
         } catch (e: any) {
             if (e?.name === 'AbortError') {
                 addToast('已停止生成', 'info');
             } else {
+                // 完整说明随 console.error 进「查看报错」，提示条只放一句
                 console.error(e);
-                addToast(`群聊生成失败: ${e.message || e}`, 'error');
+                addToast(isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : `群聊生成失败: ${e.message || e}`, 'error');
             }
         } finally {
             setIsTyping(false);
@@ -1569,6 +1576,7 @@ const GroupChat: React.FC = () => {
         abortRef.current = abort;
 
         const failed: string[] = [];
+        let outputLimitNotice = '';
         let tokenPrompt = 0;
         let tokenCompletion = 0;
 
@@ -1708,6 +1716,7 @@ const GroupChat: React.FC = () => {
                         userName: userProfile.name,
                         htmlMode: !!activeGroup.htmlModeEnabled,
                         instant: previewShown,
+                        outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data),
                     });
                     setStreamPreview(null);
 
@@ -1723,13 +1732,15 @@ const GroupChat: React.FC = () => {
                     console.error(`[GroupChat] 轮询模式 ${member.name} 回复失败:`, e);
                     if (psycheActive) noteGroupPsycheTurn('roundRobin', 'failed', e);
                     failed.push(member.name);
+                    // 达到输出上限不是「这位潜水」，原因要带给用户
+                    if (isOutputLimitError(e)) outputLimitNotice = outputLimitShortMessage(e.fixedLimit);
                 }
             }
 
             if (abort.signal.aborted) {
                 addToast('已停止生成', 'info');
             } else if (failed.length > 0) {
-                addToast(`${failed.join('、')} 本轮回复失败（已跳过）`, 'error');
+                addToast(`${failed.join('、')} 本轮回复失败（已跳过）${outputLimitNotice ? `。${outputLimitNotice}` : ''}`, 'error');
             }
         } finally {
             setIsTyping(false);

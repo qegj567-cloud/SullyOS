@@ -233,7 +233,7 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
             __sullyMeta: { appId: 'social', appName: 'Spark', purpose: source === 'widget' ? '刷新推荐流（桌面组件）' : '刷新推荐流' },
         } as RequestInit);
         if (!response.ok) throw new Error(await apiErrorMessage(response));
-        const data = await safeResponseJson(response);
+        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         if (controller.signal.aborted) return null;
         const json = safeParseJSON(extractContent(data));
         if (!Array.isArray(json)) throw new Error('Parsed data is not an array');

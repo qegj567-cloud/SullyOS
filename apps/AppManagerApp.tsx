@@ -32,6 +32,9 @@ import SettingsSelect from '../components/settings/SettingsSelect';
 import Switch from '../components/os/Switch';
 import BackButton from '../components/os/BackButton';
 import CustomAppGrants from '../components/customApps/CustomAppGrants';
+import CustomAppWriteLog from '../components/customApps/CustomAppWriteLog';
+import CustomAppReportPanel from '../components/customApps/CustomAppReportPanel';
+import { listCustomAppWrites } from '../utils/customApps/writes';
 
 const MB = 1024 * 1024;
 const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
@@ -89,7 +92,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
         <Description text={manifest.description} />
         <section className={card}>
           <h2 className={sectionTitle}>它会用到</h2>
-          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} />
+          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} />
         </section>
         <button onClick={onViewSource} className={rowButton}>
           查看源码 <CaretRight size={16} className="text-slate-400" />
@@ -105,13 +108,14 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
   );
 };
 
-/** 详情页：打开、存储、停用、权限、源码、清空数据、卸载。 */
+/** 详情页：打开、存储、停用、权限、授权、写入记录、源码、清空数据、卸载。 */
 const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; onUninstalled: () => void }> = ({ app, onViewSource, onUninstalled }) => {
   const { addToast, openCustomApp } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   // null：还在读
   const [usage, setUsage] = useState<number | null>(null);
   const [usageVersion, setUsageVersion] = useState(0);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -158,9 +162,13 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
   };
 
   const uninstall = async () => {
+    // 读不出写入记录时照常卸载，只是少一句提示。不看现在申请没申请 write：更新前写下的记录也算
+    const pendingWrites = await listCustomAppWrites(app.id).then((list) => list.filter((record) => record.undoneAt === undefined).length, () => 0);
     const confirmed = await requestConfirm({
       title: `卸载「${app.name}」？`,
-      message: '会连它的全部数据一起删除，找不回来。',
+      message: pendingWrites > 0
+        ? `会连它的全部数据一起删除，找不回来。还有 ${pendingWrites} 笔写入没撤销，卸载后写入记录一并删除，写进去的内容留着。`
+        : '会连它的全部数据一起删除，找不回来。',
       confirmText: '卸载',
     });
     if (!confirmed) return;
@@ -232,10 +240,12 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 
       <section className={card}>
         <h2 className={sectionTitle}>申请的权限</h2>
-        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} />
+        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} />
       </section>
 
       <CustomAppGrants app={app} run={run} requestConfirm={requestConfirm} />
+      {/* 申请了写入或者有写入记录才显示，由它自己判断 */}
+      <CustomAppWriteLog app={app} requestConfirm={requestConfirm} />
 
       <button onClick={onViewSource} className={rowButton}>
         查看源码 <CaretRight size={16} className="text-slate-400" />
@@ -245,7 +255,10 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         <button onClick={() => void clearData()} className="flex-1 py-3 rounded-2xl bg-white border border-slate-100 text-sm font-bold text-red-500 active:scale-[0.98] transition-transform">清空数据</button>
         <button onClick={() => void uninstall()} className="flex-1 py-3 rounded-2xl bg-red-50 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">卸载</button>
       </div>
+      <button onClick={() => setReporting(true)} className="block w-full py-2 text-center text-xs font-bold text-slate-400 active:opacity-60">举报</button>
       {confirmDialog}
+      {/* 从这里举报没有被拒的写入；举报不改变 App 的任何状态 */}
+      {reporting && <CustomAppReportPanel appId={app.id} onClose={() => setReporting(false)} />}
     </div>
   );
 };

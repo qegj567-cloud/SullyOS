@@ -39,6 +39,11 @@ export interface DispatchContext {
     userName: string;
     /** 群 HTML 模块模式开启时解析 [html] 块为 html_card 消息 */
     htmlMode?: boolean;
+    /**
+     * 这批动作来自的那次模型输出有正文、却因达到输出上限被截断：派发完在最后一条群聊正文气泡的
+     * metadata 上记 `outputLimitTruncated: true`（口径同私聊，见 utils/outputLimit.ts）。中途取消的不标。
+     */
+    outputLimitTruncated?: boolean;
     /** 流式预览已经把这些发言显示过：跳过打字延迟一次落库，免得预览收走后再一条条慢慢弹（同私聊 instantRender）。 */
     instant?: boolean;
 }
@@ -50,6 +55,7 @@ export interface DispatchContext {
  */
 export async function dispatchMemberActions(actions: DirectorAction[], ctx: DispatchContext): Promise<void> {
     const { groupId, memberIds, characters, emojis, categories, refresh, addToast, signal, resolveQuote } = ctx;
+    let lastTextId: number | undefined;
     const wait = (ms: number) => ctx.instant ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
     // 心象挂在该成员本轮第一条落进群里的文字、表情或卡片上（与私聊同一字段 metadata.thinkingChain）。
     // 成员的第一个动作可能只有悄悄话或红包，所以按成员记着，遇到第一条群气泡再挂。
@@ -207,7 +213,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 if (signal?.aborted) return;
 
                 const psycheMeta = takePsyche(targetId);
-                await DB.saveMessage({
+                lastTextId = await DB.saveMessage({
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -221,6 +227,11 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 await refresh();
             }
         }
+    }
+
+    if (ctx.outputLimitTruncated && lastTextId !== undefined && !signal?.aborted) {
+        await DB.updateMessageMetadata(lastTextId, previous => ({ ...(previous || {}), outputLimitTruncated: true }));
+        await refresh();
     }
 }
 

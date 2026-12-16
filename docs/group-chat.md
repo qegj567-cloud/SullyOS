@@ -23,7 +23,7 @@
 
 ### 话题盒总结
 
-公共话题盒的总结是辅助任务，走记忆副 API（`memoryPalaceConfig.lightLLM`），没配时整套回退全局主 API。解析函数是 `resolveAuxiliaryApi`，和私聊的记忆整理一样。温度 0.3、输出上限 2000 是这个任务自己的固定值，不跟对话设置。
+公共话题盒的总结是辅助任务，走记忆副 API（`memoryPalaceConfig.lightLLM`），没配时整套回退全局主 API。解析函数是 `resolveAuxiliaryApi`，和私聊的记忆整理一样。温度 0.3、输出上限 4000（`MIN_FIXED_OUTPUT_TOKENS`，见 [`api-call-log.md`](./api-call-log.md)「写死的上限不低于 4000」）是这个任务自己的固定值，不跟对话设置。
 
 ### 稳定段与尾段
 

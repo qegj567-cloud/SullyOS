@@ -324,6 +324,7 @@ export async function callDiveLLM(
         // 让兼容 OpenAI 的后端强制返回 JSON；不支持的后端会忽略此字段
         response_format: { type: 'json_object' },
       }),
+      __sullyFixedOutputLimit: true,
     },
     2, // 最多重试 2 次（覆盖瞬时 5xx / 网络抖动）
     0, { appName: '记忆潜行', charId: req.charId, charName: req.charName, purpose: '探访生成' },
@@ -872,6 +873,7 @@ export async function planRoomVisit(
         max_tokens: 20000,
         response_format: { type: 'json_object' },
       }),
+      __sullyFixedOutputLimit: true,
     },
     2, 0, { appName: '记忆潜行', charId: params.charId, charName: params.charName, purpose: '剧本生成' },
   );

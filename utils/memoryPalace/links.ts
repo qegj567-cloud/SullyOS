@@ -13,6 +13,7 @@ import { MemoryLinkDB } from './db';
 import { askDecisions, canAskDecisions, type DecisionApiError, type DecisionQuestion } from '../decisionApi';
 import { trackMemoryLinkDecision } from '../decisionAnalytics';
 import { safeFetchJson } from '../safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { safeParseJsonArray } from './jsonUtils';
 import { getEmotionVA, emotionDistance } from './emotionSpace';
 
@@ -94,9 +95,10 @@ strength 范围 0.3-0.8。没有关联返回 []。只输出 JSON。`;
                         { role: 'user', content: userMsg },
                     ],
                     temperature: 0.2,
-                    max_tokens: 800,
+                    max_tokens: MIN_FIXED_OUTPUT_TOKENS,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 90_000, { appId: 'memorypalace', appName: '记忆宫殿', ...(charId ? { charId } : {}), purpose: '记忆关联' }
         );

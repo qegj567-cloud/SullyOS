@@ -12,6 +12,7 @@ import { ChatParser } from '../../../utils/chatParser';
 import { DB } from '../../../utils/db';
 import { readAssistantMessage, splitInlineThinking } from '../../../utils/assistantThinking';
 import { extractContent } from '../../../utils/safeApi';
+import { isEmptyCompletionAtOutputLimit } from '../../../utils/outputLimit';
 import { extractAppLockDirectives } from '../../../utils/appLockParse';
 import { buildAppLockTeaching } from '../../../utils/appLockPrompt';
 
@@ -156,6 +157,12 @@ describe('分句与思考链', () => {
         const { plan } = planResponse({ ...userTurn('嗨'), model: 'fake/thinking-only' });
         const p = plan as ReplyPlan;
         expect(extractContent({ choices: [{ message: { role: 'assistant', content: p.content, reasoning_content: p.reasoning }, finish_reason: 'stop' }] })).toBe('');
+    });
+
+    it('thinking-limit 被认成「达到输出上限且没有正文」', () => {
+        const p = planResponse({ ...userTurn('嗨'), model: 'fake/thinking-limit' }).plan as ReplyPlan;
+        const data = { choices: [{ message: { role: 'assistant', content: p.content, reasoning_content: p.reasoning }, finish_reason: p.finishReason }] };
+        expect(isEmptyCompletionAtOutputLimit(data)).toBe(true);
     });
 });
 

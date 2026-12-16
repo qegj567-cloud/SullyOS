@@ -1,3 +1,4 @@
+import { outputLimitMessage } from './outputLimit';
 import { describe, it, expect } from 'vitest';
 import {
   AMSG_SLOT_AWAY_HINT,
@@ -642,6 +643,15 @@ describe('last_skip 新原因', () => {
     expect(parseLastSkip(JSON.stringify({ ...base, reason: 'stale' }))?.reason).toBe('stale');
     expect(parseLastSkip(JSON.stringify({ ...base, reason: 'unanswered-limit' }))?.reason).toBe('unanswered-limit');
     expect(parseLastSkip(JSON.stringify({ ...base, reason: 'nonsense' }))).toBeNull();
+  });
+
+  // 达到输出上限时 reason 不变、另带 outputLimit：旧记录（没这个字段）照旧那句，带了的说清原因。
+  it('empty-generation 带 outputLimit 时说明是输出上限，不带时一字不变', () => {
+    const withLimit = parseLastSkip(JSON.stringify({ ...base, reason: 'empty-generation', outputLimit: true }));
+    expect(withLimit).toMatchObject({ reason: 'empty-generation', outputLimit: true });
+    expect(describeLastSkip(withLimit!, fmt)).toBe(`T${base.occurrenceMs} 那次主动消息没发出来——${outputLimitMessage()}`);
+    expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt))
+      .toBe(`T${base.occurrenceMs} 那次主动消息没发出来——ta 到点想了想，这次没写出要说的话。`);
   });
 
   it('describeLastSkip 对每个原因都有人话（面板一行说明）', () => {
