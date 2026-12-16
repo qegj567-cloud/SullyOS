@@ -100,7 +100,11 @@ export function applyHair1216(catalog,version=3){
     // plane would also move the tuft and tail worn alongside these pieces.
     const wisps=id.startsWith('back2_wisp');
     const down=version>=9 && (id==='back1_01' || wisps)?3:0;
-    if(version>=9 && id.startsWith('earhair_')){
+    if(version>=10 && id==='back2_retouch5'){
+      // The two inner curls were painted #858585 against #a8a8a8.
+      // Keep that contrast under a shared dye, unless individually painted.
+      catalog[id]=parts.map(s=>s.key.startsWith('root-')?{...s,shade:1-133/168,rootTint:true}:s);
+    }else if(version>=9 && id.startsWith('earhair_')){
       // Move each lock rigidly by three head units after the common width
       // adjustment. Preserve length, local shading and the centre line.
       const inward=3/frontHairWidth(version);

@@ -84,7 +84,7 @@ it('uses the revised curves and self-contained glints only on new looks', async 
   const {eyePart,eyeColor,drawEyes,eyePreview}=await load('eyes');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
   const project=newProject();
-  expect(project.artVersion).toBe(9);
+  expect(project.artVersion).toBe(10);
   const old={...project};
   delete old.artVersion;
   const reference=catalog.eyes_01.find((s:any)=>s.key==='left-iris');
@@ -358,7 +358,7 @@ it('从 v4 起收短上睫毛 08 的内侧，镜像、眼白和高光与预览�
   }
 });
 
-it.each([3,4,5,6,7,8,9])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
+it.each([3,4,5,6,7,8,9,10])('五官 v%i 保留各自的位置与比例，新增眼珠和上睫毛可独立换款、保存、重开和导出',async artVersion=>{
   mockStudio();
   const {newProject,readProject}=await load('geometry');
   const {extraEyes,faceShift,faceTransform,facePose,eyePose,isExtraEye}=await load('eyeProfiles');
@@ -372,7 +372,9 @@ it.each([3,4,5,6,7,8,9])('五官 v%i 保留各自的位置与比例，新增眼�
   const combo=faceSwatch(work,catalog,faceCombinations[0],drawNose,drawMouth);
   const units=4*159.9/241;
   for(const [part,px] of [['eyes',19],['nose',20],['mouth',10]] as const){
-    expect(faceShift(work,part)*units).toBeCloseTo(artVersion===3?-px:part==='nose'?-4:0,6);
+    const templateShift=artVersion===3?-px:part==='nose'?-4:0;
+    const lift=artVersion>=10 && part==='nose'?1:0;
+    expect(faceShift(work,part)).toBeCloseTo(templateShift/units-lift,6);
     expect(faceShift(old,part)).toBe(0);
     expect(faceTransform(old,part)).toBe('');
     expect(faceTransform({},part)).toBe('');

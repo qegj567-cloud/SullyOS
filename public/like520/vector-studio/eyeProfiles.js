@@ -7,7 +7,9 @@ const unit=241/(4*159.9);
 const shifts={eyes:-19*unit,nose:-20*unit,mouth:-10*unit};
 export function faceShift(project,part){
   if(project?.artVersion===3)return shifts[part] || 0;
-  return project?.artVersion>=4 && part==='nose' ? -4*unit : 0;
+  if(!(project?.artVersion>=4) || part!=='nose')return 0;
+  // The v10 lift is one head unit in addition to the original four template pixels.
+  return -4*unit-(project.artVersion>=10?1:0);
 }
 
 // V4 starts at the original height. One uniform scale about the centre

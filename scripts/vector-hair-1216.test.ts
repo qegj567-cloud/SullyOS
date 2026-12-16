@@ -57,7 +57,7 @@ it('shares the refined face across bodies without moving their mounts or overwri
   expect(Math.min(...ys)).toBeCloseTo(44.19,1);
   expect(Math.max(...ys)).toBe(315);
   expect(after.catalog.back1_04).toEqual(before.catalog.back1_04);
-  for(const version of [2,3,4,5,6,7,8,9])for(const category of ['fronthair','earhair','back1','back2']){
+  for(const version of [2,3,4,5,6,7,8,9,10])for(const category of ['fronthair','earhair','back1','back2']){
     const base={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
     hairMount({artVersion:version},category,base);
     if(version>=8 && !category.startsWith('back')){
@@ -199,7 +199,7 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
   const {loadPetAssets}=await load('vectorAssets');
   const {wornInSection}=await load('hairSections');
   vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(root,'pieces',url.pathname.split('/').pop()!),'utf8')));
-  for(const version of [undefined,2,3,4,5,6,7,8,9]){
+  for(const version of [undefined,2,3,4,5,6,7,8,9,10]){
     const project=newProject();
     if(!version || version<3){delete project.earStyle;delete project.rearHairLight;}
     if(version)project.artVersion=version;else delete project.artVersion;
@@ -213,6 +213,32 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
     expect(wornInSection(restored,catalog,'wisps')[0].source).toBe(wisps[0]);
     expect(wornInSection(restored,catalog,'tails')[0].source).toBe(tail);
     expect(wornInSection(restored,catalog,'tuft')[0].source).toBe(tufts[1]);
+  }
+});
+
+it('双螺旋卷的两侧暗面跟随新作品染发，借用发片、单独上色和旧作品各自保留颜色',async()=>{
+  const {base}=await library();
+  const {applyHair1216}=await load('studioHair1216');
+  const {hairShape,hairFill,svg}=await load('geometry');
+  const id='back2_retouch5',owner=wisps[0];
+  const modern={...base},previous={...base};
+  applyHair1216(modern,10);
+  applyHair1216(previous,9);
+  for(const side of ['left','right']){
+    const key='root-'+side;
+    const borrowed={'extra-1':{source:id,shapeKey:key}};
+    const shade=hairShape(modern,owner,borrowed,'extra-1');
+    expect(hairFill(null,'',shade,'#a8a8a8','flat')).toBe('#858585');
+    expect(hairFill(null,'',hairShape(modern,id,{},side),'#a8a8a8','flat')).toBe('#a8a8a8');
+    for(const data of [base,previous]){
+      expect(hairFill(null,'',hairShape(data,id,{},key),'#a8a8a8','flat')).toBe('#a8a8a8');
+    }
+    for(const edit of [{explicitTint:true},{texture:'custom'},{highlight:'custom'}]){
+      expect(hairFill(null,'',shade,'#745048','flat',edit)).toBe('#745048');
+    }
+    const gradient=svg('g');
+    hairFill(gradient,'test',shade,'#745048','darkTop',{gradientStrength:50});
+    expect(gradient.querySelector('stop:last-child').getAttribute('stop-color')).toBe('#5c3f39');
   }
 });
 
@@ -252,7 +278,7 @@ async function rearScene(){
   }
   vi.stubGlobal('DOMMatrix',Matrix);
   const project=newProject();
-  expect(project.artVersion).toBe(9);
+  expect(project.artVersion).toBe(10);
   project.figure=undefined;
   project.selected.eyes=project.selected.fronthair=project.selected.earhair=null;
   project.nose.style=project.mouthStyle='none';
