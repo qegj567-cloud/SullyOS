@@ -32,20 +32,47 @@ try{
     const color=async()=>{if(mobile)await click('#workspaceModes [data-workspace-mode=color]');};
     const light='[data-hair-tone][fill="#ffffff"]';
     const swatch='[data-style=back2_02]',piece='#hairList [data-source=back2_02]';
+    const moved={back2_05:'双丸子',back2_06:'侧丸子',back2_011:'双侧翘',back2_010:'侧翘',
+      back2_012:'短发束',back2_013:'小发髻',back2_014:'三角耳'};
+    const checkShelf=async tails=>{
+      if(mobile)await click('#hairShelves [data-workspace-mode=library]');
+      for(const [id,name] of Object.entries(moved)){
+        const card=at('#styles [data-style="'+id+'"]');
+        assert.equal(await card.count(),Number(tails),name);
+        if(tails)assert.equal(await card.getAttribute('aria-label'),'发尾 '+name);
+        assert.equal(await at('#hairList [data-source="'+id+'"]').count()>0,tails,name+' 单片');
+      }
+      if(mobile)await click('#hairShelves [data-workspace-mode=styles]');
+    };
     const check=async enabled=>{
       assert.equal(await toggle.isChecked(),enabled);
       for(const parent of ['#stage',swatch,piece])assert.equal(await at(parent+' '+light).count(),Number(enabled),parent);
       assert.ok(await at('#stage linearGradient[id^="hair-fill-back2-"]').count(),'normal gradient remains');
-      assert.ok(await at('#stage [data-hair-tone][fill="#000000"]').count(),'shaded roots remain');
+      assert.ok(await at('#studio-back2 [data-hair-tone][fill="#000000"]').count(),'shaded roots remain');
+      assert.equal(await at('#studio-back2-wisps > [data-piece]').count(),1,'separate side locks remain');
     };
     await page.goto(origin+'/like520/vector-studio/index.html');
     await at('header:not([inert])').waitFor({timeout:30000,state:'attached'});
     if(mobile)await page.addStyleTag({path:'components/desktopPet/studioTide.css'});
     await click('[data-hair-section=wisps]');
-    await click('[data-style=back2_05]');
+    await checkShelf(false);
+    await click('[data-style=back2_wisp10]');
     await click('[data-hair-section=tails]');
+    await checkShelf(true);
     await click(swatch);
-    if(mobile)await click('#hairShelves [data-workspace-mode=library]');
+    await click('[data-style=back2_05]');
+    assert.equal(await at('#stage '+light).count(),0,'buns replace the previous tail');
+    await click('[data-hair-section=wisps]');
+    assert.equal(await at('[data-style=back2_wisp10]').getAttribute('aria-pressed'),'true');
+    await click('[data-style=back2_wisp22]');
+    await click('[data-hair-section=tails]');
+    assert.equal(await at('[data-style=back2_05]').getAttribute('aria-pressed'),'true');
+    // Stack an extra two-tone piece over the buns to check both pigments at once.
+    if(mobile){
+      await click('#hairShelves [data-workspace-mode=library]');
+      await click('#libraryMode [data-mode=add]');
+    }
+    await click(piece+' button:not(.replace-hair)');
     await color();
     assert.ok(await toggle.isVisible());
     if(mobile)assert.equal(await at('#mobileGradientToggle').getAttribute('aria-expanded'),'false');

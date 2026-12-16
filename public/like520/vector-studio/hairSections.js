@@ -15,13 +15,12 @@ const styles={
   tuft:{
     back1_02:'小弯钩',back1_03:'短翘',back1_04:'卷月',back1_sully:'Sully',
   },
-  wisps:{
-    back2_011:'双侧翘',back2_010:'侧翘',back2_05:'双丸子',back2_06:'侧丸子',
-    back2_012:'短发束',back2_013:'小发髻',back2_014:'三角耳',back2_retouch2:'两鬓',
-  },
+  wisps:{back2_retouch2:'两鬓'},
   tails:{
     back2_01:'轻翘短尾',back2_02:'齐切短尾',back2_03:'短碎尾',back2_04:'长碎尾',
-    back2_07:'高马尾',back2_08:'层叠短尾',back2_09:'内卷',back2_sully:'Sully',
+    back2_05:'双丸子',back2_06:'侧丸子',back2_07:'高马尾',back2_08:'层叠短尾',back2_09:'内卷',
+    back2_010:'侧翘',back2_011:'双侧翘',back2_012:'短发束',back2_013:'小发髻',back2_014:'三角耳',
+    back2_sully:'Sully',
   },
 };
 const fringeNames={
@@ -64,7 +63,7 @@ export function rearSectionOf(id,kind,owner){
   if(owner==='back2' && id.startsWith('back1_'))return 'tails';
   if(id.startsWith('back1_'))return kind==='tuft'?'tuft':'crown';
   if(id==='back2_retouch2')return kind==='right'?'wisps':'tails';
-  return id.startsWith('back2_wisp') || Object.hasOwn(styles.wisps,id)?'wisps':'tails';
+  return id.startsWith('back2_wisp')?'wisps':'tails';
 }
 export function shelfName(id,kind,name){
   return fringeNames[id] || styles[rearSectionOf(id,kind)]?.[id] || name;
