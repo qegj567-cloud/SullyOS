@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30539,
-  "versionName": "3.5.39",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.39/SullyOS-Android-v3.5.39.apk",
-  "sha256": "5d9f23f749455f57a4db551a71e0fbee377218f314aba27c3452721e4c7c7d11",
-  "sizeBytes": 118275811,
-  "publishedAt": "2026-12-15T14:11:13Z",
+  "versionCode": 30540,
+  "versionName": "3.5.40",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.40/SullyOS-Android-v3.5.40.apk",
+  "sha256": "4f9e7b23f88b72dd557345bf217f06695969869bc8be7ced5896fab799324d13",
+  "sizeBytes": 118428766,
+  "publishedAt": "2026-12-16T02:51:53Z",
   "releaseNotes": [
-    "空间管家已进入正式版，可按应用和角色查找本机图片。修复日程封面重复显示的问题，并保留群聊收藏的归属和锁定范围。",
-    "清理前请先做整合备份。清理与私聊图片消息匹配的相册照片时，对应消息也会删除。两个通道共用本机数据，切换通道无法撤销。",
-    "安卓按需加载应用图标。桌面通知浮层出错时，其他部分仍能使用。改进生活记录的编辑、拆餐和运动打卡，修复部分旧气泡的尾巴设置无法保存的问题。",
-    "金丝雀桌宠支持随音乐举麦跟唱、分别隐藏五官和切回手办形象。表情工坊默认导出透明 GIF。旅行明信片新增地标介绍，旧信也能补写寄语和见闻。"
+    "v3.20（Pocket Pals）随行桌宠进入正式版。点更新介绍里的「去选伙伴」，最多可选三位伙伴在桌面和聊天里陪你。",
+    "在造型室捏脸换装，在表情工坊制作动图。伙伴能跟着音乐唱歌，也能出门旅行，寄回写着见闻的明信片。",
+    "修复造型室自制贴图的编辑问题。可以直接拖动、缩放和旋转贴图，取下后仍能重新穿上。",
+    "调整团子咖啡厅的茶席和小屏料理台布局，改善搭档名字较长时的显示。"
   ]
 }
