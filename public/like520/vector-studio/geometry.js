@@ -1,4 +1,4 @@
-import {restorePairs,validFrame} from './hairMirror.js';
+import {frontHairWidth,restorePairs,validFrame} from './hairMirror.js';
 import {readArtwork,readArtImage} from './customArtwork.js';
 import {isVector} from './vectorArtwork.js';
 import {eyeLights,hairLights,mouthStyles,noseStyles} from './drawnFinishes.js';
@@ -241,8 +241,8 @@ export function hairMount(project,category,base=new DOMMatrix()){
   if(!narrowHair(project,category))return base;
   // In v8 both planes move another 2% towards the centre. Shorten only
   // the fringe, pivoting at the same root height as the crown.
-  const tighter=project.artVersion>=8,fringe=tighter && category==='fronthair';
-  const width=tighter ? .98*.98 : .98;
+  const fringe=project.artVersion>=8 && category==='fronthair';
+  const width=frontHairWidth(project.artVersion);
   return base.translate(238,fringe?46:0).scale(width,fringe ? .97 : 1).translate(-238,fringe?-46:0);
 }
 export const isExtra=key=>/^extra-[1-9]\d*$/.test(key);
@@ -273,7 +273,7 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-const currentArtVersion=8;
+const currentArtVersion=9;
 export const supportedArtwork=v=>Number.isInteger(v) && v>=2 && v<=currentArtVersion;
 export function newProject({fresh=true}={}) {
   const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});

@@ -57,10 +57,10 @@ it('shares the refined face across bodies without moving their mounts or overwri
   expect(Math.min(...ys)).toBeCloseTo(44.19,1);
   expect(Math.max(...ys)).toBe(315);
   expect(after.catalog.back1_04).toEqual(before.catalog.back1_04);
-  for(const version of [2,3,4,5,6,7,8])for(const category of ['fronthair','earhair','back1','back2']){
+  for(const version of [2,3,4,5,6,7,8,9])for(const category of ['fronthair','earhair','back1','back2']){
     const base={translate:vi.fn().mockReturnThis(),scale:vi.fn().mockReturnThis()};
     hairMount({artVersion:version},category,base);
-    if(version===8 && !category.startsWith('back')){
+    if(version>=8 && !category.startsWith('back')){
       const fringe=category==='fronthair';
       expect(base.translate.mock.calls).toEqual(fringe?[[238,46],[-238,-46]]:[[238,0],[-238,0]]);
       expect(base.scale).toHaveBeenCalledWith(.98*.98,fringe ? .97 : 1);
@@ -127,6 +127,43 @@ it('头顶、六款碎发和披下来的中长发缩到 96%，保留呆毛、发
   expect(get(6)).toEqual(old);
 });
 
+it('v9 下移圆弧和六款碎发，左右耳发分别内移 3 点，尺寸、其他发片与旧稿不动',async()=>{
+  const {base}=await library();
+  const {sullyHair}=await load('sullyParts');
+  Object.assign(base,sullyHair);
+  const {artworkForNewDesigns}=await load('studioArtworkV2');
+  const get=(v:number)=>artworkForNewDesigns(base,json('figureShapes'),v).catalog;
+  const old=get(8),current=get(9),moved:string[]=[],ears:string[]=[];
+  for(const id of Object.keys(old))for(const [i,part] of old[id].entries()){
+    const next=current[id][i];
+    if(next.path===part.path){
+      expect(next).toEqual(part);
+      continue;
+    }
+    const [l,t,r,b]=part.bounds;
+    if(id.startsWith('earhair_')){
+      ears.push(id+'/'+part.key);
+      const dx=part.key==='left'?3:-3;
+      const [left,top,right,bottom]=next.bounds;
+      expect([top,bottom]).toEqual([t,b]);
+      expect((left-l)*.98*.98).toBeCloseTo(dx,6);
+      expect((right-r)*.98*.98).toBeCloseTo(dx,6);
+      const shift=(path:string)=>path.replace(/(-?[\d.]+),(-?[\d.]+)/g,(_:string,x:string,y:string)=>
+        Number((Number(x)+dx/(.98*.98)).toFixed(3))+','+Number(y));
+      expect(next.path).toBe(shift(part.path));
+      if(part.sullyTones)expect(next.sullyTones.map((s:any)=>s.path)).toEqual(part.sullyTones.map((s:any)=>shift(s.path)));
+      continue;
+    }
+    moved.push(id+'/'+part.key);
+    expect(next.bounds).toEqual([l,t+3,r,b+3]);
+    const shifted=part.path.replace(/,(-?[\d.]+)/g,(_:string,y:string)=>','+Number((Number(y)+3).toFixed(3)));
+    expect(next.path).toBe(shifted);
+  }
+  expect(moved.sort()).toEqual(['back1_01',...wisps].map(id=>id+'/whole').sort());
+  expect(ears.sort()).toEqual(['01','02','03','04','05','sully'].flatMap(n=>['left','right'].map(side=>'earhair_'+n+'/'+side)));
+  expect(get(8)).toEqual(old);
+});
+
 it('adds complete drawn locks, splits the revised curl, and leaves all shared legacy shapes intact',async()=>{
   const {base,current,shelf}=await library();
   const {sampleRings}=await load('curves');
@@ -162,7 +199,7 @@ it('restores borrowed styles from a partial pet catalog even in an older work, w
   const {loadPetAssets}=await load('vectorAssets');
   const {wornInSection}=await load('hairSections');
   vi.stubGlobal('fetch',async (url:URL)=>new Response(readFileSync(resolve(root,'pieces',url.pathname.split('/').pop()!),'utf8')));
-  for(const version of [undefined,2,3,4,5,6,7,8]){
+  for(const version of [undefined,2,3,4,5,6,7,8,9]){
     const project=newProject();
     if(!version || version<3){delete project.earStyle;delete project.rearHairLight;}
     if(version)project.artVersion=version;else delete project.artVersion;
@@ -215,7 +252,7 @@ async function rearScene(){
   }
   vi.stubGlobal('DOMMatrix',Matrix);
   const project=newProject();
-  expect(project.artVersion).toBe(8);
+  expect(project.artVersion).toBe(9);
   project.figure=undefined;
   project.selected.eyes=project.selected.fronthair=project.selected.earhair=null;
   project.nose.style=project.mouthStyle='none';

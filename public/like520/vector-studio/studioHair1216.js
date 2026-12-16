@@ -1,4 +1,5 @@
 import {warpPath} from './curves.js';
+import {frontHairWidth} from './hairMirror.js';
 
 // New styles have their own source IDs even in pre-v3 works. Existing IDs
 // retain their original artwork until a project explicitly uses v3.
@@ -67,10 +68,12 @@ const looseTails=new Set(['back2_04','back2_retouch2','back2_retouch3','back2_re
 // Scale the source, not the back1/back2 container: an independently chosen
 // tuft or ponytail may share that same container. Pin the crown at its roots
 // so the unscaled tufts stay connected. All paths use absolute x,y pairs.
-function compactLock(shape){
-  const x=u=>237.5+(u-237.5)*.96,y=v=>46+(v-46)*.96;
+function compactLock(shape,down){
+  return mapLock(shape,u=>237.5+(u-237.5)*.96,v=>46+(v-46)*.96+down);
+}
+function mapLock(shape,x,y){
   const resize=path=>path.replace(/(-?[\d.]+),(-?[\d.]+)/g,(_,u,v)=>
-    Number(x(u).toFixed(3))+','+Number(y(v).toFixed(3)));
+    Number(x(Number(u)).toFixed(3))+','+Number(y(Number(v)).toFixed(3)));
   const [l,t,r,b]=shape.bounds;
   const result={...shape,bounds:[x(l),y(t),x(r),y(b)],path:resize(shape.path)};
   if(shape.hairTone)result.hairTone={...shape.hairTone,path:resize(shape.hairTone.path)};
@@ -93,13 +96,25 @@ export function applyHair1216(catalog,version=3){
   if(catalog.fronthair_centerpart2)catalog.fronthair_centerpart2=catalog.fronthair_centerpart2.map(shortenParting);
   if(version<7)return;
   for(const [id,parts] of Object.entries(catalog)){
-    if(id.startsWith('back1_')){
+    // Apply the shift in head units after scaling. Moving the whole rear
+    // plane would also move the tuft and tail worn alongside these pieces.
+    const wisps=id.startsWith('back2_wisp');
+    const down=version>=9 && (id==='back1_01' || wisps)?3:0;
+    if(version>=9 && id.startsWith('earhair_')){
+      // Move each lock rigidly by three head units after the common width
+      // adjustment. Preserve length, local shading and the centre line.
+      const inward=3/frontHairWidth(version);
+      catalog[id]=parts.map(shape=>{
+        const dx=shape.key==='left'?inward:shape.key==='right'?-inward:0;
+        return dx?mapLock(shape,x=>x+dx,y=>y):shape;
+      });
+    }else if(id.startsWith('back1_')){
       // A legacy joined "whole" also contains a tuft. Scale its split
       // crown only. The short and Sully styles have separate whole crowns.
       const key=parts.some(s=>s.key==='crown')?'crown':'whole';
-      catalog[id]=parts.map(s=>s.key===key?compactLock(s):s);
-    }else if(id.startsWith('back2_wisp') || looseTails.has(id)){
-      catalog[id]=parts.map(s=>s.key==='whole'?compactLock(s):s);
+      catalog[id]=parts.map(s=>s.key===key?compactLock(s,down):s);
+    }else if(wisps || looseTails.has(id)){
+      catalog[id]=parts.map(s=>s.key==='whole'?compactLock(s,down):s);
     }
   }
 }

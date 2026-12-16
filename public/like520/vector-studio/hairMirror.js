@@ -1,3 +1,6 @@
+// Width of the two front planes in head coordinates, before user edits.
+export const frontHairWidth=version=>version>=8 ? .98*.98 : version>=4 ? .98 : 1;
+
 // Hair transforms are expressed in the current hair group's space. Project
 // the head's x=238 axis into that space, including any group edits.
 export function acrossHead(group){
