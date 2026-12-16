@@ -203,6 +203,28 @@ function automaticWhite(side,upper,iris){
   return group;
 }
 
+// Measure the lash in the iris' local space, including any bend or rotation.
+// Keep imported highlights on their original, hand-placed image transform.
+export function positionedShine(iris,side,catalog,transform,project,upper){
+  const {shape,edit}=iris;
+  if(project?.artVersion!==2 || !edit.shine || edit.shine==='none' || edit.highlight)
+    return eyeShine(iris,side,catalog,transform);
+  const [l,t,r,b]=shape.bounds;
+  const inward=(side==='left')!==Boolean(edit.flipX)?1:-1;
+  const x=(l+r)/2+inward*(r-l)*.105;
+  let rim;
+  if(upper.visible && !upper.shape.closed){
+    const matrix=pose('eyes',shape,edit).inverse().multiply(pose('eyes',upper.shape,upper.edit));
+    const rings=outline(upper.shape).map(ring=>ring.map(([u,v])=>{
+      const [a,c]=bendPoint(u,v,upper.shape.bounds,upper.edit.curve || 0);
+      return [matrix.a*a+matrix.c*c+matrix.e,matrix.b*a+matrix.d*c+matrix.f];
+    }));
+    rim=edgeAt(rings,x,true);
+  }
+  const top=Math.max(t+1,Math.min(b-5,(rim ?? t+(b-t)*.18)+1));
+  return eyeShine(iris,side,catalog,transform,[x,top]);
+}
+
 // Old works can inherit different source artwork on the two sides.
 export function eyePart(catalog, id, edits, key, project) {
   const side=key.split('-')[0], edit=edits[key] || {};
@@ -291,7 +313,8 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project
     if(modern && !upper.visible)inside.removeAttribute('clip-path');
     if(!hidden.eyes)group.append(opening,inside);
     let topShine;
-    for(const kind of ['white','iris','lower','upper','lid','brow']){
+    const order=modern ? ['white','iris','lower','lid','upper','brow'] : ['white','iris','lower','upper','lid','brow'];
+    for(const kind of order){
       if(kind==='brow'?hidden.brows:hidden.eyes)continue;
       const layer=kind==='upper'?upper:part(kind);
       if(modern && kind==='white' && !layer.edit.texture){
@@ -308,7 +331,7 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={}, project
         const original=layer.source==='eyes_sully' && !edit.texture && (!edit.irisArt || edit.irisArt==='none');
         const node=drawPiece('eyes',shape,{...edit,texture:null,highlight:null});
         inside.append(node);
-        const shine=eyeShine(layer,side,catalog,node.getAttribute('transform'),project);
+        const shine=positionedShine(layer,side,catalog,node.getAttribute('transform'),project,upper);
         if(!original && !shine && !edit.texture && (!edit.irisArt || edit.irisArt==='none'))continue;
         const d=node.querySelector('path').getAttribute('d'),id='iris-surface-'+side;
         const clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
@@ -369,8 +392,10 @@ export function eyePreview(catalog,id,key,project){
       shine:current[iris]?.shine || 'dot'},
     [side+'-brow']:{color:current[side+'-brow']?.color || lashColor,visible:kind==='brow'},
   };
-  edits[key]={...edits[key],source:id};
+  if(kind==='shine')edits[iris].shine=id;
+  else edits[key]={...edits[key],source:id};
   const view=svg('svg',{viewBox:[side==='left'?114:248,kind==='brow'?193:222,113,kind==='brow'?111:86].join(' '),'aria-hidden':true});
+  if(kind==='shine')view.setAttribute('viewBox',[side==='left'?142:257,239,76,64].join(' '));
   view.append(svg('rect',{width:472,height:472,fill:skinColor(project),opacity:.65}));
   const eye=drawEyes('eyes_01',catalog,edits,[side],project.hairColor,{},project).firstElementChild;
   const prefix='swatch-'+id+'-'+key+'-';
@@ -379,7 +404,7 @@ export function eyePreview(catalog,id,key,project){
     node.setAttribute('clip-path',node.getAttribute('clip-path').replace('url(#','url(#'+prefix));
   }
   for(const node of eye.querySelectorAll('[data-piece]')){
-    if(node.dataset.piece!==key && !node.dataset.piece.endsWith('-white'))node.setAttribute('opacity','.48');
+    if(kind!=='shine' && kind!=='iris' && node.dataset.piece!==key && !node.dataset.piece.endsWith('-white'))node.setAttribute('opacity','.48');
   }
   view.append(eye);
   return view;

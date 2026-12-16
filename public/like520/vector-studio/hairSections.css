@@ -38,18 +38,43 @@ body.hair-workspace #styles button[data-style] small {
   line-height:1.25;
   color:inherit;
 }
-.hair-swatch .hair-guide {
-  fill:color-mix(in srgb,var(--muted,#977982) 9%,transparent);
-  stroke:color-mix(in srgb,var(--muted,#977982) 26%,transparent);
-  stroke-width:1px;
-  vector-effect:non-scaling-stroke;
-}
 .hair-swatch .hair-preview-part {
-  stroke:color-mix(in srgb,var(--hair-preview) 52%,#412e36);
-  stroke-width:.75px;
-  stroke-linejoin:round;
-  vector-effect:non-scaling-stroke;
-  paint-order:stroke fill;
+  stroke:none;
+}
+html body.hair-workspace #drawerContent #styles button[data-style],
+html body.hair-workspace #drawerContent #hairList .hair-option {
+  border:0;
+  box-shadow:none;
+}
+html body.hair-workspace #drawerContent #styles button[data-style][aria-pressed=true] {
+  background:var(--selected,var(--accent-soft));
+  color:var(--strong,var(--accent-ink));
+  font-weight:700;
+}
+html body .canvas-tools #randomLook {
+  display:inline-flex;
+  pointer-events:auto;
+  flex:none;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  padding-inline:10px;
+  color:var(--strong,var(--accent-ink));
+  background:var(--wash,var(--accent-soft));
+  white-space:nowrap;
+  font-weight:600;
+}
+.canvas-tools #randomLook svg {
+  width:16px;height:16px;stroke:currentColor;fill:none;
+  stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9;
+}
+@media(max-width:1000px){
+  html body .canvas-tools #randomLook {padding-inline:7px}
+  #randomLook .full-label {display:none}
+}
+@media(max-width:365px),(max-width:1000px) and (max-height:510px){
+  html body .canvas-tools #randomLook {width:34px;padding:0}
+  #randomLook span {display:none}
 }
 body.hair-workspace #styles .hair-empty::before {
   content:'';

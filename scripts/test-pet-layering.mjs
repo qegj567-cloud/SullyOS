@@ -125,8 +125,41 @@ try{
     assert.ok(moved['cloth-29:whole'].x>0);
     assert.ok(moved['cloth-12-copy-2:whole'].x<0);
 
+    // Switching parameters should never edit the garment or open a second panel.
+    const tuning=page.locator('#figurePanel .part-nudge');
+    assert.equal(await page.getByText(/精确调整/).count(),0);
+    assert.match(await tuning.locator('.nudge-hint').innerText(),/宽度.*长度.*旋转/);
+    await tuning.locator('select').selectOption('width');
+    assert.equal(await tuning.locator('output').innerText(),'100%');
+    await click(tuning.getByLabel('增大一格'));
+    assert.equal((await save()).figure.edits['cloth-12-copy-2:whole'].width,101);
+    await click(tuning.getByLabel('还原宽度'));
+    assert.equal(await tuning.locator('output').innerText(),'100%');
+    await tuning.locator('select').selectOption('angle');
+    await click(tuning.getByLabel('顺时针旋转 15 度',{exact:true}));
+    assert.equal(await tuning.locator('output').innerText(),'15°');
+    await click(page.locator('#undo'));
+    assert.equal(await tuning.locator('output').innerText(),'0°');
+
+    // A whole-garment swatch previews and applies the coordinated accent dyes.
+    await open();
+    await slot('coat');await item(57);
+    await workspace('color');
+    if(mobile)assert.equal(await page.locator('#mobileColors select').inputValue(),'整件配色');
+    const tint=page.locator(mobile?'#mobileColors>.paint-swatches [data-color="#9fcaf6"]':'#figurePanel [data-quick-color="#9fcaf6"]');
+    assert.match(await tint.getAttribute('style'),/linear-gradient/);
+    await click(tint);
+    const dyed=(await save()).figure.edits['cloth-57:whole'];
+    assert.equal(dyed.color,'#9fcaf6');
+    assert.ok(dyed.regionColors.accent1 && dyed.regionColors.accent2);
+
     await open('');
+    const hairPreview=page.locator('#styles [data-style] .hair-preview-part');
+    await hairPreview.first().waitFor({state:'attached'});
+    assert.ok(await hairPreview.evaluateAll(parts=>parts.every(p=>getComputedStyle(p).stroke==='none')));
+    assert.equal(await page.locator('#stage [data-handles]').count(),0);
     await click(page.locator('#styles [data-style="fronthair_centerpart2"]'));
+    assert.equal(await page.locator('#stage [data-handles]').count(),0);
     await workspace('color');
     if(mobile){
       await click(page.locator('#studioPaletteSwitch'));
@@ -173,7 +206,7 @@ try{
     assert.equal(await mode('发梢提亮').getAttribute('aria-pressed'),'true');
     assert.equal(await gradients.count(),11);
     const strength=page.locator('#gradientStrength');
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'50');
     const changeStrength=async value=>{
       await strength.evaluate((slider,value)=>{
         for(const n of [45,70,value]){
@@ -187,7 +220,7 @@ try{
     assert.equal(await gradients.count(),10);
     assert.equal((await save()).edits.fronthair_centerpart2.center.gradientStrength,0);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'50');
     await click(mode('无渐变'));assert.equal(await gradients.count(),10);
     assert.equal(await strength.isDisabled(),true);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
@@ -201,8 +234,13 @@ try{
     await page.locator('#gradientScope').selectOption('picked');
     assert.equal(await strength.inputValue(),'80');
     await click(page.locator('#gradientDefault'));
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'50');
     await workspace('adjust');
+    const lock=page.locator('#adjustPart');
+    await lock.locator('select').selectOption('height');
+    await click(lock.getByLabel('减小一格'));
+    assert.equal(await lock.locator('output').innerText(),'99%');
+    await click(lock.getByLabel('还原长度'));
     const handles=key=>page.locator('#stage [data-handles="'+key+'"] polygon');
     await drag(handles('center'),20,15);
     assert.ok((await save()).edits.fronthair_centerpart2.center.x>0);
@@ -221,7 +259,13 @@ try{
     await click(page.locator('#sections').getByText('五官'));
     await click(page.locator('#eyeSteps').getByText('眼皮'));
     await click(page.locator('#styles button').nth(1));
+    assert.equal(await handles('left-lid').count(),0);
+    await click(page.locator('#stage [data-piece="left-lid"] > path').first());
+    // The mobile test loads the host theme without its .board.editing listener.
+    // Selection creates the handles; the adjustment workspace exposes them.
+    await handles('left-lid').waitFor({state:'attached'});
     await workspace('adjust');
+    await handles('left-lid').waitFor({state:'visible'});
     await drag(handles('left-lid'),-17,13);
     assert.ok((await save()).edits.eyes_01['left-lid'].x<0);
     assert.deepEqual(errors,[]);

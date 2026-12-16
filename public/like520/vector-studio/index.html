@@ -29,6 +29,10 @@
     <section class="workspace" aria-label="形象预览">
       <div class="canvas-tools">
         <div class="history"><button id="undo" aria-label="撤销" title="撤销" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4M4 8h7a5 5 0 0 1 0 10"/></svg><span>撤销</span></button><button id="redo" aria-label="重做" title="重做" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 4 4 4-4 4m3-4h-7a5 5 0 0 0 0 10"/></svg><span>重做</span></button><button id="reset" aria-label="还原初始">还原<span class="full-label">初始</span></button></div>
+        <button type="button" id="randomLook" aria-label="随机生成" title="保留当前素体，随机生成造型">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c4 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 2.5-1.4 4-3.5M14 9.5C15.5 7 16.5 6 18 6h3m-4-4 4 4-4 4"/></svg>
+          <span>随机<span class="full-label">生成</span></span>
+        </button>
         <div id="hairPairTools" role="group" aria-label="发片对称" hidden>
           <button id="mirrorCopy" type="button" title="沿角色中轴复制选中的发片并绑定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16" stroke-dasharray="2 2"/><path d="M7 5 2 15h5zM13 5l5 10h-5z"/></svg>镜像复制</button>
           <button id="hairMirror" type="button" aria-label="画布左右对称" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 7 3-3a4.2 4.2 0 0 1 6 6l-3 3M7 7l-3 3a4.2 4.2 0 0 0 6 6l3-3m-6 0 6-6"/></svg><span>绑定左右</span></button>
@@ -73,19 +77,11 @@
       <section id="figureLibrary" aria-label="衣服与辅料款式" hidden></section>
       <div id="drawerContent"><nav id="hairShelves" aria-label="发型选择"><button data-workspace-mode="styles">整套发型</button><button data-workspace-mode="library">单片</button><button data-workspace-mode="layers">图层</button></nav><section id="figurePanel" hidden></section>
       <section id="stylePanel">
-        <div id="faceVisibility" hidden>
-          <div><label><input type="checkbox" id="hideFace">隐藏全部五官</label>
-            <button type="button" id="hideFaceHelp" aria-label="隐藏五官说明" aria-expanded="false" aria-controls="hideFaceNote">?</button>
-          </div>
-          <div role="group" aria-label="选择要隐藏的部位" id="faceParts">
-            <label><input type="checkbox" data-hide="eyes">眼睛</label>
-            <label><input type="checkbox" data-hide="brows">眉毛</label>
-            <label><input type="checkbox" data-hide="nose">鼻子</label>
-            <label><input type="checkbox" data-hide="mouth">嘴巴</label>
-            <label><input type="checkbox" data-hide="effects">脸部特效</label>
-          </div>
-          <p id="hideFaceNote" hidden>勾选哪项就隐藏哪项。只勾「眼睛」会保留眉毛和嘴巴。脸部特效包括腮红、汗滴等。保存后对桌宠、明信片和新制作的表情生效，面饰保留。取消勾选即可恢复。</p>
+        <div id="faceTools" hidden>
+          <label><input type="checkbox" id="eyeOverlay">刘海透眼 <span>40%</span></label>
+          <label><input type="checkbox" id="faceEffects">脸部特效</label>
         </div>
+        <button type="button" id="restoreFeature" hidden>恢复原款</button>
         <h2 id="styleTitle">底稿款式</h2>
         <fieldset id="hairLightTools" hidden aria-label="发丝高光设置">
           <label>颜色<input id="hairLightColor" type="color" aria-label="高光颜色"></label>
@@ -126,7 +122,7 @@
         </div>
         <div id="shineOrder" class="switch" aria-label="高光层级" hidden></div>
         <div id="bodyOptions"></div>
-        <details id="fine"><summary>精确调整 · 宽高 / 位置 / 旋转</summary><div id="sliders"></div></details>
+        <div id="adjustPart" hidden></div>
         <details id="paint"><summary>自定义图片</summary>
           <p>下载当前分片的原位底稿，在同尺寸透明图层上绘制，再载入 SVG 或 PNG。</p>
           <button id="template">下载分片底稿 PNG</button>

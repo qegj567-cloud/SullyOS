@@ -881,7 +881,9 @@ describe('快照事件的属性宽度', () => {
         // 45：群聊译文与语音（都按群存、默认关）的启用率压成一格，没有可腾的格子，加一格。
         // 46：桌宠隐藏五官只占一格，保留已有指标，任何角色数量都只报是否有人开。
         expect(fields.桌宠隐藏五官).toBe('都没开');
-        expect(Object.keys(fields).length).toBeLessThanOrEqual(46);
+        // 47：是否存在明确保存了刘海透眼的造型。
+        expect(fields.桌宠刘海透眼).toBe('都没开');
+        expect(Object.keys(fields).length).toBeLessThanOrEqual(47);
     });
 
     it('SAR 发布功能保持小快照', () => {
@@ -931,6 +933,14 @@ it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义�
     expect(collectFeatureFlags(poisonedSources()).悬浮球设置入口).toBe('已配置设置槽位');
 });
 
+
+it('刘海透眼只认作品里保存的布尔值，不传素材和角色',()=>{
+    const char=(eyeOverlay:unknown)=>({id:POISON.dbId,chibiStudio:{vectorPet:{project:{eyeOverlay,artwork:POISON.key}}}} as unknown as CharacterProfile);
+    expect(collectCharSettings([char(POISON.token),char(false)],null).桌宠刘海透眼).toBe('都没开');
+    const fields=collectCharSettings([char(true),char(POISON.key)],null);
+    expect(fields.桌宠刘海透眼).toBe('有人开');
+    for(const value of Object.values(POISON))expect(JSON.stringify(fields)).not.toContain(value);
+});
 
 it('桌宠隐藏五官快照只认布尔开关，不包含角色或素材内容',()=>{
     const char = (hideFace: unknown, hiddenFeatures?:unknown) => ({

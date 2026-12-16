@@ -10,6 +10,16 @@ import {sampleRings} from './curves.js';
 import {readTrims,trimName,trimColor,trimInsideDefault,trimBounds,trimPath,trimAnchors,trimInk,flowerCenter,hemFoldPaths} from './trims.js';
 
 export const figureNames={head:'整个头部',neck:'脖子',torso:'躯干',armL:'左臂',armR:'右臂',legL:'左腿',legR:'右腿'};
+// Midpoint of 初雪 (#fff5ee) and the two bases' authored 原色 (#ffe8dc).
+// Seed ordinary part colours, leaving the catalog and uncoloured saves alone.
+export const starterSkin='#ffefe5';
+export function newFigure(body='01',fresh=true){
+  const edits={};
+  if(fresh && body!=='original'){
+    for(const key of Object.keys(figureNames))edits[body+':'+key]={color:starterSkin};
+  }
+  return {body,symmetry:true,clothes:{},edits};
+}
 export function wornStyles(value){
   return Array.isArray(value)?value:value?[value]:[];
 }

@@ -4,7 +4,7 @@ import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {artworkForNewDesigns} from './studioArtworkV2.js';
 import {createPetScene} from './petScene.js';
 import {wearGarments} from './personalCloset.js';
-import {figureParts,figureLayout,headPose,outfitFitsBody,wornStyles,switchProjectBody} from './figure.js';
+import {figureParts,figureLayout,headPose,newFigure,outfitFitsBody,wornStyles,switchProjectBody} from './figure.js';
 import {wearFeedback} from './wearFeedback.js';
 import {awaitHairTextures} from './hairTexture.js';
 
@@ -92,7 +92,7 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   const preserveFace=current && options?.resetFace!==true;
   const project=preserveFace?current:newProject();
   // Resetting the face and hairstyle does not reset the wardrobe or body.
-  const figure=current?.figure || {body:targetBody,symmetry:true,clothes:{},edits:{}};
+  const figure=current?.figure || newFigure(targetBody,!current);
   project.figure=wearGarments(figure,{edits:{},trims:[],...outfit},'outfit').figure;
   if(preserveFace)return project;
   if(current?.bodySlots)project.bodySlots=current.bodySlots;

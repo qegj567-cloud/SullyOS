@@ -126,6 +126,55 @@ it('uses the revised curves and self-contained glints only on new looks', async 
   expect(highlight).not.toHaveBeenCalled();
 });
 
+it('aligns the new lids behind the lashes and mirrors built-in highlights inwards from the lash edge',async()=>{
+  mockStudio();
+  const {newProject,originalShines,shineNames}=await load('geometry');
+  const {eyeLights}=await load('drawnFinishes');
+  const {eyePart,drawEyes,eyePreview,createSullyEyes}=await load('eyes');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  catalog.eyes_sully=createSullyEyes();
+  const project=newProject();
+  for(const id of Object.keys(catalog).filter(id=>/^eyes_0/.test(id))){
+    const [l,t,r,b]=eyePart(catalog,id,{},'left-lid',project).shape.bounds;
+    expect(Math.abs((l+r)/2-189)).toBeLessThan(1);
+    expect(Math.abs((t+b)/2-239)).toBeLessThan(1);
+  }
+  const draw=(iris:object,upper='eyes_01')=>drawEyes('eyes_01',catalog,{
+    'left-iris':iris,'right-iris':iris,'left-upper':{source:upper},'right-upper':{source:upper},
+  },null,project.hairColor,{},project);
+  const pose=(root:Element,side:string)=>{
+    const node=root.querySelector('[data-eye-shine="'+side+'"] > g')!;
+    return node.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number);
+  };
+  for(const shine of [...originalShines,...Object.keys(shineNames),...Object.keys(eyeLights)]){
+    const root=draw({shine});
+    const layers=Array.from(root.querySelectorAll('[data-piece]'),(el:any)=>el.dataset.piece);
+    expect(layers.indexOf('left-lid')).toBeGreaterThan(-1);
+    expect(layers.indexOf('left-lid')).toBeLessThan(layers.indexOf('left-upper'));
+    const [lx,ly,,sx]=pose(root,'left'),[rx,ry,,tx]=pose(root,'right');
+    expect(lx).toBeGreaterThan(180);
+    expect(rx+lx).toBeCloseTo(475);
+    expect(ly).toBeCloseTo(ry);
+    expect(sx).toBeCloseTo(-tx);
+    expect(pose(eyePreview(catalog,shine,'left-shine',project),'left')).toEqual(pose(root,'left'));
+    if(originalShines.includes(shine)){
+      const anchor=root.querySelector('[data-eye-shine="left"] path')!.getAttribute('transform')!;
+      const offset=Number(anchor.match(/-?[\d.]+/g)![1]);
+      // The lash rim is near 262 in 01. 03 is several pixels higher.
+      expect(Math.abs(ly+offset*sx-263)).toBeLessThan(1);
+      expect(pose(draw({shine},'eyes_03'),'left')[1]).toBeLessThan(ly-3);
+      if(['05','06'].includes(shine))expect(-2*offset).toBeGreaterThanOrEqual(24);
+    }
+  }
+  const [x,y]=pose(draw({shine:'05'}),'left');
+  const moved=pose(draw({shine:'05',shineIn:2,shineY:3,shineSize:120}),'left');
+  expect(moved).toEqual([x+2,y+3,0,1.2,1.2]);
+  const custom='data:image/png;base64,AAAA';
+  const image=draw({highlight:custom}).querySelector('[data-eye-shine="left"] image');
+  expect(image.getAttribute('href')).toBe(custom);
+  expect(image.parentNode.getAttribute('transform')).toContain('translate(180 269)');
+});
+
 it('只隐藏眼睛时保留眉毛、嘴巴、鼻子和面饰，反向隐藏仍能显示眼睛', async () => {
   mockStudio();
   const {newProject,setHiddenFeatures}=await load('geometry');

@@ -5,6 +5,32 @@ import {writePsdBuffer} from 'ag-psd';
 const load=(path:string)=>import(resolve(path).replaceAll('\\','/'));
 const studio='public/like520/vector-studio/';
 
+it('seeds the midpoint skin on fresh bodies only and keeps the same tone across body changes',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const catalog=JSON.parse(readFileSync(studio+'shapes.json','utf8'));
+  const figures=JSON.parse(readFileSync(studio+'figureShapes.json','utf8'));
+  const {newProject,readProject}=await load(studio+'geometry.js');
+  const {newFigure,switchProjectBody,setSkinTone}=await load(studio+'figure.js');
+  const {eyeColor}=await load(studio+'eyes.js');
+  const {skinTones}=await load(studio+'mobileWorkbench.js');
+  expect(skinTones.slice(0,3)).toEqual([['初雪','#fff5ee'],['奶杏','#ffefe5'],['原色','#ffe8dc']]);
+  const fresh=newProject();
+  const switched=switchProjectBody(figures,fresh,'02');
+  expect(switched.figure).toEqual(newFigure('02'));
+  for(const work of [fresh,switched]){
+    const {body,edits}=work.figure;
+    for(const part of figures.bodies[body])expect(edits[body+':'+part.key].color).toBe('#ffefe5');
+    expect(readProject(JSON.parse(JSON.stringify(work)),catalog).figure.edits).toEqual(edits);
+  }
+  const lid={key:'left-lid'};
+  const old=readProject({...fresh,figure:{...fresh.figure,edits:{}}},catalog);
+  expect(old.figure.edits).toEqual({});
+  expect(eyeColor(lid,{},old)).not.toBe(eyeColor(lid,{},fresh));
+  const dyed={...fresh,figure:setSkinTone(figures,fresh.figure,'#ffe8dc')};
+  expect(eyeColor(lid,{},dyed)).toBe(eyeColor(lid,{},old));
+  expect(newFigure('original').edits).toEqual({});
+});
+
 it('isolates the new root tint and starter eyes from old designs, textures and manual dyes',async()=>{
   const {readFileSync}=await import('node:fs');
   const catalog=JSON.parse(readFileSync(studio+'shapes.json','utf8'));

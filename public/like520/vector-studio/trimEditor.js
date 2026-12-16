@@ -76,20 +76,42 @@ export function trimEditor({data,get,set,select,render,show,button,attachedColor
       set({...get(),edits:{...get().edits,[part.id]:{...get().edits[part.id],plane:value}}});render();show();
     },figurePlane(part,get())===value));
     details.append(planes);
-    const parts=all(),ordered=parts.filter(p=>p.slot && figurePlane(p,get())===figurePlane(part,get())).sort((a,b)=>figureLayer(a,get(),parts)-figureLayer(b,get(),parts));
+    // drawFigure paints back to front. The picker lists the frontmost item
+    // first, but must never reverse the stack captured by the move buttons.
+    const parts=all(),plane=figurePlane(part,get()),rank=p=>figureLayer(p,get(),parts);
+    const ordered=parts.filter(p=>p.slot && !p.glassLeg && figurePlane(p,get())===plane).sort((a,b)=>rank(a)-rank(b));
+    const index=ordered.findIndex(p=>p.id===part.id);
+    if(index<0)return;
     const move=position=>{
-      const order=[...ordered],index=order.findIndex(p=>p.id===part.id),[picked]=order.splice(index,1);
-      order.splice(position==='top'?order.length:position==='bottom'?0:Math.max(0,Math.min(order.length,index+position)),0,picked);
-      const edits={...get().edits};order.forEach((p,i)=>edits[p.id]={...edits[p.id],layer:i*10});
+      const order=ordered.slice(),[picked]=order.splice(index,1);
+      const target=position==='top'?order.length:position==='bottom'?0:index+position;
+      const below=target>0?rank(order[target-1]):-Infinity;
+      const above=target<order.length?rank(order[target]):Infinity;
+      const layer=target===0?above-1:target===order.length?below+1:(below+above)/2;
+      const edits={...get().edits};
+      if(layer>below && layer<above && Math.abs(layer)<=10000){
+        // Keep the default depths of unrelated clothes intact when other
+        // pieces are subsequently tried on or taken off.
+        edits[part.id]={...edits[part.id],layer};
+        for(const p of order){
+          if(p.trim?.host===part.id && p.trim.kind!=='hem-fold-1' && edits[p.id]?.layer==null)
+            edits[p.id]={...edits[p.id],layer:rank(p)};
+        }
+      }else{
+        // Tied depths (e.g. sleeves) can leave no representable gap.
+        order.splice(target,0,picked);
+        const step=Math.min(10,10000/order.length);
+        order.forEach((p,i)=>edits[p.id]={...edits[p.id],layer:i*step});
+      }
       set({...get(),edits});render();show();
     };
     const actions=document.createElement('div');actions.className='layer-actions';
     for(const [name,direction] of [['上移一层',1],['下移一层',-1],['置顶','top'],['置底','bottom']]){
-      const b=button(name,()=>move(direction)),index=ordered.findIndex(p=>p.id===part.id);b.disabled=(direction===1 || direction==='top')?index===ordered.length-1:index===0;actions.append(b);
+      const b=button(name,()=>move(direction));b.disabled=(direction===1 || direction==='top')?index===ordered.length-1:index===0;actions.append(b);
     }
     details.append(actions);
     const list=document.createElement('div');list.className='layer-list';list.setAttribute('aria-label','在用图层');
-    for(const p of ordered.reverse()){const b=button(label(p),()=>select(p.id),p.id===part.id);b.dataset.layerPart=p.id;list.append(b);}
+    for(const p of [...ordered].reverse()){const b=button(label(p),()=>select(p.id),p.id===part.id);b.dataset.layerPart=p.id;list.append(b);}
     details.append(list);container.append(details);
   }
   return {attachments,controls,layers};

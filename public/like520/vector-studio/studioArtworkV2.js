@@ -8,10 +8,24 @@ import {studioPaths} from './studioArtworkV2.paths.js';
 export function artworkForNewDesigns(source,figures){
   const catalog={...source},next={...figures};
   applyStudioArtworkV2(catalog,next);
+  // The traced neck had different shoulder heights and widths on the two
+  // sides. Keep the original 11 control points, centred on the shared head.
+  next.bodies={...next.bodies};
+  for(const id of ['01','02']){
+    const body=next.bodies[id],head=body?.find(p=>p.key==='head');
+    if(!head)continue;
+    const axis=(head.bounds[0]+head.bounds[2])/2;
+    const left=[[-6.5,183.35],[-8.1,184],[-9.1,188.55],[-6.7,197],[-3,199.3]];
+    const ring=[...left.slice(1),[0,199.64],...left.slice().reverse().map(([x,y])=>[-x,y]),left[0]];
+    next.bodies[id]=body.map(p=>p.key!=='neck'?p:{
+      ...p,bounds:[axis-9.1,183.35,axis+9.1,199.64],rings:[ring.map(([x,y])=>[axis+x,y])],
+    });
+  }
   for(const [id,parts] of Object.entries(catalog)){
     if(!id.startsWith('fronthair_') || id==='fronthair_sully')continue;
+    const parting=id==='fronthair_03' || id==='fronthair_04';
     catalog[id]=parts.map(part=>part.key.startsWith('root-') && part.shade==null
-      ? {...part,shade:.269,rootTint:true} : part);
+      ? {...part,shade:.269,rootTint:true,...(parting?{optional:false}:{})} : part);
   }
   return {catalog,bodies:next.bodies};
 }

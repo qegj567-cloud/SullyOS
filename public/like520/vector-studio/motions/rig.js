@@ -125,10 +125,21 @@ function gazeFor(stage){
 
 function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
   const gaze=gazeFor(stage);
+  // Yaw moves the eyes and fringe by different amounts. Refer to their
+  // animated wrappers in stage space so both sides of the mask follow them.
+  const overlay=stage.querySelector('[data-eye-overlay]');
+  if(overlay){
+    for(const link of overlay.querySelectorAll('use')){
+      const target=stage.querySelector(link.getAttribute('href')).parentNode;
+      target.id ||= link.getAttribute('href').slice(1)+'-turn';
+      link.setAttribute('href','#'+target.id);
+    }
+    overlay.parentNode.removeAttribute('transform');
+  }
   // Pivot only head layers around the neck. The ledge and clothes never rotate.
   const head=[];
   for(const layer of stage.children){
-    if(layer.tagName==='defs' || layer.dataset.outlineGroup==='hair')continue;
+    if(layer.tagName==='defs' || layer.dataset.outlineGroup==='hair' || layer===overlay?.parentNode)continue;
     if(!layer.dataset.figure)head.push(layer);
     else for(const piece of layer.children){
       const part=parts.get(piece.dataset.trimHost || piece.dataset.figurePart);

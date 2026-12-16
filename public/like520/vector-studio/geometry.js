@@ -3,7 +3,7 @@ import {readArtwork,readArtImage} from './customArtwork.js';
 import {isVector} from './vectorArtwork.js';
 import {eyeLights,hairLights,mouthStyles,noseStyles} from './drawnFinishes.js';
 import {clippedImage} from './partImages.js';
-import {readFigure} from './figure.js';
+import {newFigure,readFigure} from './figure.js';
 import {warpPath} from './curves.js';
 import {deformContour,eyeContour,maxContourNodes} from './contour.js';
 import {applyHairTexture} from './hairTexture.js';
@@ -80,6 +80,7 @@ export const hairGradients={darkTop:'发梢提亮',flat:'无渐变',lightTop:'�
 export const defaultHairGradient='darkTop';
 // 25% on the slider matches the hand-painted fringe, with room for a stronger tint.
 export const defaultGradientStrength=25;
+export const newGradientStrength=50;
 const strengthPercent=value=>Math.max(0,Math.min(100,Math.round(value)));
 
 export function hairFill(parent,id,shape,color,mode,edit={}){
@@ -239,11 +240,12 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-export function newProject({starterEyes=true}={}) {
-  const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot',shineSize:76,shineY:3});
-  return { format:'sully-vector-studio', version:17, artVersion:2, hideFace:false, figure:{body:'01',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
+export function newProject({fresh=true}={}) {
+  const iris=()=>({color:'#916551',irisArt:arcIris,shine:'dot'});
+  return { format:'sully-vector-studio', version:17, artVersion:2, hideFace:false, figure:newFigure('01',fresh), hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
-  }, edits:starterEyes?{eyes_01:{'left-iris':iris(),'right-iris':iris()}}:{} };
+  }, ...(fresh?{eyeOverlay:true,hairGradientStrength:newGradientStrength}:{}),
+    edits:fresh?{eyes_01:{'left-iris':iris(),'right-iris':iris()}}:{} };
 }
 
 export function readProject(data, catalog, includeBodies=true) {
@@ -254,10 +256,11 @@ export function readProject(data, catalog, includeBodies=true) {
     Object.values(data?.edits || {}).some(slots=>Object.values(slots || {}).some(e=>e?.texture==='' || e?.highlight==='' || e?.bodyPng===''));
   if(missingImage)throw Object.assign(Error('缺少自制贴图，请先恢复对应的媒体备份。'),{code:'missing-artwork'});
   if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>17 || !data.selected) throw Error('请选择造型室保存的作品');
-  const project = newProject({starterEyes:false});
+  const project = newProject({fresh:false});
   // A saved design without this marker was positioned against the original
   // paths. Opening, saving or dressing it must never move it to newer art.
   if(data.artVersion!==2)delete project.artVersion;
+  if(typeof data.eyeOverlay==='boolean')project.eyeOverlay=data.eyeOverlay;
   if(data.hideFace===true)project.hideFace=true;
   else setHiddenFeatures(project,data.hiddenFeatures);
   for(const group of ['hair','skin','clothes']){

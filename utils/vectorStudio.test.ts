@@ -173,6 +173,10 @@ describe('造型室发片渐变', () => {
       return gradient.children.map(child => child.getAttribute('stop-color'));
     };
     expect(project.hairGradient).toBe('darkTop');
+    expect(project.hairGradientStrength).toBe(50);
+    expect(stops('center')[0]).toBe('#cccccc');
+    // Assets in earlier projects have no explicit strength. Keep their 25% ramp.
+    delete project.hairGradientStrength;
     for (const {key} of catalog[id]) {
       const colors = stops(key);
       if (key.startsWith('root-')) expect(colors.at(-1)).toBe('#888888');

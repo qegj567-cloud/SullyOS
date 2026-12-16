@@ -30,6 +30,9 @@ it('造型室按固定来源记录导入结果，丢弃文件名、角色和未�
     recordStudioAction('read','bitmap');
     recordStudioAction('apply','draw');
     recordStudioAction('cancelled','svg');
+    recordStudioAction('random','角色名');
+    recordStudioAction('random-failed','私人文件.svg');
+    recordStudioAction('random:私人文件.svg');
     recordStudioAction('hide','角色名');
     recordStudioAction('show');
     recordStudioAction('help-open');
@@ -44,6 +47,8 @@ it('造型室按固定来源记录导入结果，丢弃文件名、角色和未�
         ['导入桌宠自制素材',{来源:'位图',结果:'失败',原因:'素材读取'}],
         ['导入桌宠自制素材',{来源:'手绘',结果:'失败',原因:'穿戴'}],
         ['导入桌宠自制素材',{来源:'SVG',结果:'已取消',原因:'操作已变更'}],
+        ['随行桌宠互动',{动作:'随机造型'}],
+        ['随行桌宠互动',{动作:'随机造型失败'}],
         ['切换桌宠隐藏五官',{动作:'开'}],['切换桌宠隐藏五官',{动作:'关'}],
         ['桌宠隐藏五官说明',{动作:'展开'}],['桌宠隐藏五官说明',{动作:'收起'}],
         ['删除桌宠自制素材'],

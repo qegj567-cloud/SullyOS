@@ -257,6 +257,19 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       }
       content.append(drawHairLayer(cat,id,scope));
     }
+    // Reuse the live eyes, including blinks and gaze. Only the hair pixels
+    // can receive ink. Multiply keeps pale lids from bleaching dark bangs.
+    const eyes=project.eyeOverlay && content.querySelector('#studio-eyes');
+    const fringe=eyes && content.querySelector('#studio-fronthair');
+    if(fringe){
+      const overlay=svg('g',{'data-eye-overlay':'','pointer-events':'none'});
+      const mask=svg('mask',{id:'studio-eye-hair',maskUnits:'userSpaceOnUse',
+        x:-472,y:-472,width:1416,height:1416,style:'mask-type:alpha'});
+      mask.append(svg('use',{href:'#studio-fronthair'}));
+      overlay.append(mask,svg('use',{href:'#studio-eyes',mask:'url(#studio-eye-hair)',
+        opacity:.4,style:'mix-blend-mode:multiply'}));
+      fringe.after(overlay);
+    }
     const head=headTransform();
     for(const node of [...content.children]){
       if(node.hasAttribute('data-figure') || node.dataset.piece==='body' || node.dataset.category==='outfit')continue;
