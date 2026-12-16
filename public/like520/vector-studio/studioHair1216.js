@@ -114,8 +114,9 @@ export function applyHair1216(catalog,version=3){
       // Keep that contrast under a shared dye, unless individually painted.
       catalog[id]=parts.map(s=>s.key.startsWith('root-')?{...s,shade:1-133/168,rootTint:true}:s);
     }else if(version>=13 && (id==='fronthair_01' || id==='fronthair_02')){
-      // Three steps of the per-piece Y control, before the fringe mount.
-      catalog[id]=parts.map(s=>s.key==='root-left' || s.key==='root-right'?mapLock(s,x=>x,y=>y+3):s);
+      // Local Y steps before the fringe mount. Keep the v13 placement on reopen.
+      const offset=version>=14?6:3;
+      catalog[id]=parts.map(s=>s.key==='root-left' || s.key==='root-right'?mapLock(s,x=>x,y=>y+offset):s);
     }else if(version>=9 && id.startsWith('earhair_')){
       // Move each lock rigidly by three head units after the common width
       // adjustment. Preserve length, local shading and the centre line.
