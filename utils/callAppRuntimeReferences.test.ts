@@ -35,6 +35,14 @@ describe('CallApp runtime references', () => {
     expect(source).toMatch(/const beginSelectedCall[\s\S]*?trackEvent\('发起通话'\)/);
   });
 
+  it('caps history images with the private-chat budget before sending', () => {
+    // 不设上限时，图多的角色一接通通话就会把 iOS 网页进程内存撑爆。
+    const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
+
+    expect(source).toContain("import { fitChatImagesToBudget } from '../utils/chatImageBudget'");
+    expect(source).toMatch(/const buildHistoryMessages = async[\s\S]*?return fitChatImagesToBudget\(\[\.\.\.apiMessages,/);
+  });
+
   it('routes every memory-palace trigger through the defined call hook', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
 

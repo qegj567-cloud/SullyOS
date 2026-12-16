@@ -6,6 +6,9 @@ import { trackEvent } from '../../utils/analytics';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import EmojiImage from './EmojiImage';
 
+/** 单张识图预览最大约 256 KB，40 张一批把单个请求压在十来 MB。 */
+const STICKER_NAMING_BATCH = 40;
+
 export default function StickerNames({
     items,
     library,
@@ -43,7 +46,22 @@ export default function StickerNames({
         setProgress('正在为 ' + remaining.length + ' 张表情一起起名…');
         let outcome: '完成' | '部分完成' | '失败' | '停止' = '失败';
         try {
-            const result = await suggestStickerNames(remaining, api, controller.signal);
+            // 分批发：全选几百张一次塞进同一个请求会把请求体撑到上百 MB，iOS 会直接杀掉网页进程。
+            const result = { names: new Map<string, string>(), errors: new Map<string, string>() };
+            for (let start = 0; start < remaining.length; start += STICKER_NAMING_BATCH) {
+                if (start) setProgress('正在起名… ' + start + ' / ' + remaining.length);
+                const rows = remaining.slice(start, start + STICKER_NAMING_BATCH);
+                try {
+                    const batch = await suggestStickerNames(rows, api, controller.signal);
+                    batch.names.forEach((name, key) => result.names.set(key, name));
+                    batch.errors.forEach((error, key) => result.errors.set(key, error));
+                } catch (error) {
+                    // 前面几批已经拿到的名字留着；只把这一批记为失败，后面的批次照常起名。
+                    if (controller.signal.aborted || remaining.length <= STICKER_NAMING_BATCH) throw error;
+                    const message = error instanceof Error ? error.message : '主 API 请求失败，请重试。';
+                    rows.forEach((row) => result.errors.set(row.name, message));
+                }
+            }
             if (controller.signal.aborted) return;
             const occupied = new Map(library.map((row) => [row.name, row.name]));
             for (const [old, name] of names) if (name) occupied.set(name, old);
