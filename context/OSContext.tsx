@@ -582,6 +582,9 @@ interface OSContextType {
   // 带着待安装的包打开应用管理（协同工作做的 App），应用管理挂载时取走、直接进安装页
   appManagerInstallPackage: CustomAppPackage | null;
   openAppManagerToInstall: (pkg: CustomAppPackage) => void;
+  // 带着安装链接里的指纹打开应用管理（网页带着 ?install-app= 打开），应用管理挂载时取走、直接走链接安装
+  appManagerInstallLink: string | null;
+  openAppManagerToInstallLink: (fingerprint: string) => void;
   consumeAppManagerFocus: () => void;
 }
 
@@ -1125,6 +1128,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
   const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
   const [appManagerInstallPackage, setAppManagerInstallPackage] = useState<CustomAppPackage | null>(null);
+  const [appManagerInstallLink, setAppManagerInstallLink] = useState<string | null>(null);
 
   const sendProactiveNativeNotification = useCallback(async (charId: string, charName: string, body: string) => {
       // iOS 包的消息通知全由推送弹（系统推送或第三方推送），这里收到的是打开 App 后补收的同一条，
@@ -6091,7 +6095,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setAppManagerInstallPackage(pkg);
     openApp(AppID.AppManager);
   };
-  const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); };
+  const openAppManagerToInstallLink = (fingerprint: string) => {
+    if (!packageHas('customApps')) return;
+    setAppManagerInstallLink(fingerprint);
+    openApp(AppID.AppManager);
+  };
+  const consumeAppManagerFocus = () => { setAppManagerFocusId(null); setAppManagerInstallPackage(null); setAppManagerInstallLink(null); };
   const unlock = () => setIsLocked(false);
 
   const suspendCall = (info: { charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] }) => {
@@ -6246,6 +6255,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     appManagerFocusId,
     openAppManager,
     appManagerInstallPackage,
+    appManagerInstallLink,
+    openAppManagerToInstallLink,
     openAppManagerToInstall,
     consumeAppManagerFocus,
   };

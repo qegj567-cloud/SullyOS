@@ -54,7 +54,8 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
   const droppedIds = new Set<string>();
   for (const row of rows) {
     if (!isRecord(row) || typeof row.id !== 'string') continue;
-    const { grants, modelLimits, storageQuotaBytes, packageIcon, fullscreen, ...rest } = row;
+    // fingerprint 不往下带：文件里写的指纹可以随便填，留着就能让一个没审过的包冒充过审的那个
+    const { grants, modelLimits, storageQuotaBytes, packageIcon, fullscreen, fingerprint: _forged, ...rest } = row;
     const checked = validateManifest(row.manifest);
     if (!checked.ok || checked.manifest.id !== row.id || typeof row.code !== 'string' || typeof row.icon !== 'string') {
       droppedIds.add(row.id);
@@ -67,7 +68,7 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
       disabled: row.disabled === true,
       ...(typeof packageIcon === 'string' ? { packageIcon } : {}),
       ...(typeof fullscreen === 'boolean' ? { fullscreen } : {}),
-      // shortcut: 过审来源在本机还没法重新核验（没有分享码和审核库），一律记成文件导入；有了审核库后改成恢复时按包重新核验
+      // 先记成未审；下次拉到审核名单时按重新算的指纹核对（docs/custom-apps.md「审核」），拉不到就一直按未审算
       source: 'file',
       ...(isRecord(grants) ? { grants: cleanGrants(grants) } : {}),
       ...(isRecord(modelLimits) ? { modelLimits: clampModelLimits(modelLimits) } : {}),
@@ -75,6 +76,18 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
     });
   }
   return { apps, droppedIds };
+}
+
+/**
+ * 媒体包给本机已装的 App 补图标。图标算在包的指纹里：包里的图标（packageIcon ?? icon）变了，存着的指纹和核对结果都不作数，
+ * 记回未审、丢掉指纹等下次拉到名单重新核对，写入的「不再询问」跟着作废；没变的（补的是自己那张图）原样留着。
+ */
+export function mergeRestoredCustomAppIcon(existing: InstalledCustomApp, media: { icon: string; packageIcon?: unknown }): InstalledCustomApp {
+  const next: InstalledCustomApp = { ...existing, icon: media.icon, ...(typeof media.packageIcon === 'string' ? { packageIcon: media.packageIcon } : {}) };
+  if ((next.packageIcon ?? next.icon) === (existing.packageIcon ?? existing.icon)) return next;
+  const { fingerprint: _stale, grants, ...rest } = next;
+  const { writeNoAsk: _dropped, ...keptGrants } = grants ?? {};
+  return { ...rest, source: 'file', ...(grants ? { grants: keptGrants } : {}) };
 }
 
 type ReferenceRemap = (id: string) => string;

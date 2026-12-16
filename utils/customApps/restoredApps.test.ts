@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './restoredApps';
+import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './restoredApps';
+import type { InstalledCustomApp } from './types';
 import { STORAGE_QUOTA_MAX_BYTES, WRITE_AUTO_PER_DAY_STEPS } from './limits';
 
 const manifest = {
@@ -55,6 +56,13 @@ describe('恢复备份时清洗自定义 App 的行', () => {
       row({ grants: { characters: 'c1c2', chatRead: 5, memoryRecall: ['c1', 7, null], userProfile: 'yes', extra: true } }),
     ]);
     expect(apps[0].grants).toEqual({ memoryRecall: ['c1'] });
+  });
+
+  it('文件里写的指纹不采信：伪造的「过审」来源和指纹都不留下，等拉到名单再按重新算的指纹核对', () => {
+    const forged = row({ source: 'reviewed', fingerprint: 'f'.repeat(64) });
+    const [app] = sanitizeRestoredCustomApps([forged]).apps;
+    expect(app.source).toBe('file');
+    expect(app).not.toHaveProperty('fingerprint');
   });
 
   it('类型不对的留底图标和开关不留下', () => {
@@ -113,5 +121,27 @@ describe('迁入为独立用户时改写入记录里的编号', () => {
   it('没有角色、没有 effects 的行和认不出的行不加东西', () => {
     const plain = { id: 'w2', target: 'bank.transaction', effects: [] };
     expect(remapMigratedCustomAppWrites([plain, 'junk', { id: 'w3' }], reference)).toEqual([plain, 'junk', { id: 'w3' }]);
+  });
+});
+
+describe('媒体包补图标', () => {
+  const installed = (extra: Partial<InstalledCustomApp> = {}): InstalledCustomApp => ({
+    ...(row() as unknown as InstalledCustomApp), icon: 'data:image/png;base64,OLD', source: 'reviewed', fingerprint: 'a'.repeat(64),
+    grants: { characters: ['c1'], writeNoAsk: ['say|c1'] }, ...extra,
+  });
+
+  it('补的是同一张包图标：来源、指纹和不再询问都不动', () => {
+    expect(mergeRestoredCustomAppIcon(installed(), { icon: 'data:image/png;base64,OLD' })).toEqual(installed());
+    // 用户换过图标：显示的那张变了，包里的那张没变
+    const customized = installed({ icon: 'data:image/png;base64,MINE', packageIcon: 'data:image/png;base64,PKG' });
+    expect(mergeRestoredCustomAppIcon(customized, { icon: 'data:image/png;base64,OTHER', packageIcon: 'data:image/png;base64,PKG' }))
+      .toEqual({ ...customized, icon: 'data:image/png;base64,OTHER' });
+  });
+
+  it('包里的图标变了：指纹作废、记回未审、写入的不再询问作废', () => {
+    const merged = mergeRestoredCustomAppIcon(installed({ icon: '' }), { icon: 'data:image/png;base64,NEW' });
+    expect(merged).toMatchObject({ icon: 'data:image/png;base64,NEW', source: 'file', grants: { characters: ['c1'] } });
+    expect(merged).not.toHaveProperty('fingerprint');
+    expect(merged.grants).not.toHaveProperty('writeNoAsk');
   });
 });

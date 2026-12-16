@@ -73,6 +73,15 @@ describe('自定义 App 的单用户备份', () => {
         expect(await DB.getCustomAppData(app.id, 'fresh')).toEqual(fresh);
     });
 
+    it('媒体包换了包里的图标：存着的指纹作废、记回未审，等拉到名单重新核对', async () => {
+        const checked = { ...app, id: 'demo.checked', manifest: { ...app.manifest, id: 'demo.checked' }, icon: '', source: 'reviewed' as const, fingerprint: 'a'.repeat(64) };
+        await DB.saveCustomApp(checked);
+        await DB.importFullData({ collaborationBackupMode: 'media_only', customAppIcons: [{ id: checked.id, icon: ICON }] } as any);
+        const saved = await DB.getCustomApp(checked.id);
+        expect(saved).toMatchObject({ icon: ICON, source: 'file' });
+        expect(saved).not.toHaveProperty('fingerprint');
+    });
+
     it('用户换过图标的 App：文字包清空两张图，媒体包把用户选的和包里原来的一起补回来', async () => {
         const customized = { ...app, id: 'demo.customized', manifest: { ...app.manifest, id: 'demo.customized' }, icon: 'data:image/png;base64,MINE', packageIcon: ICON };
         await DB.saveCustomApp(customized);

@@ -11,6 +11,9 @@ import CustomAppSandbox from '../components/customApps/CustomAppSandbox';
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPromptLayer from '../components/customApps/CustomAppPromptLayer';
+import CustomAppRevokedNotice from '../components/customApps/CustomAppRevokedNotice';
+import { checkCustomAppBeforeLaunch, type CustomAppLaunchCheck } from '../utils/customApps/reviewSync';
+import { trackCustomAppRevokeNoticeShown } from '../utils/customAppAnalytics';
 import { clearCustomAppRunning, markCustomAppRunning } from '../utils/customApps/running';
 import { setCustomAppFullscreen } from '../utils/customApps/installed';
 import type { CustomAppStopReason } from '../utils/customApps/protocol';
@@ -51,6 +54,8 @@ const CustomAppRunner: React.FC = () => {
   const [stopReason, setStopReason] = useState<CustomAppStopReason | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [panel, setPanel] = useState<'menu' | 'source' | 'logs' | null>(null);
+  // 审核被撤销、用户还没确认过：先弹提示，App 的代码等用户选完再启动
+  const [revoked, setRevoked] = useState<CustomAppLaunchCheck['revoked']>(undefined);
 
   // 日志放在 ref 里：App 刷日志时不让整页跟着重渲染，只有日志页开着才按帧刷新。
   const logsRef = useRef<LogLine[]>([]);
@@ -62,14 +67,20 @@ const CustomAppRunner: React.FC = () => {
   useEffect(() => {
     let alive = true;
     if (!activeCustomAppId) { setApp(null); return; }
-    DB.getCustomApp(activeCustomAppId).then(
-      (found) => { if (alive) { setApp(found ?? null); setFullscreen(found?.fullscreen === true); } },
-      () => { if (alive) setApp(null); },
-    );
+    // 启动之前先拿指纹对一遍审核名单，来源按这次的结果定（docs/custom-apps.md「审核」）；停用的不启动，不用对
+    DB.getCustomApp(activeCustomAppId).then(async (found) => {
+      const checked: CustomAppLaunchCheck | null = found && !found.disabled ? await checkCustomAppBeforeLaunch(found) : null;
+      if (!alive) return;
+      const next = checked?.app ?? found ?? null;
+      setApp(next);
+      setFullscreen(next?.fullscreen === true);
+      setRevoked(checked?.revoked);
+      if (checked?.revoked) trackCustomAppRevokeNoticeShown();
+    }).catch(() => { if (alive) setApp(null); });
     return () => { alive = false; };
   }, [activeCustomAppId]);
 
-  const running = !!app && !app.disabled && !stopReason;
+  const running = !!app && !app.disabled && !stopReason && !revoked;
 
   // 「运行中」标记：挂隔离框之前写，正常退出清掉。进后台时也清，手机系统在后台杀掉页面不算 App 的错，
   // 只有前台运行中崩掉才留得下这笔。用 layout effect 保证写在隔离框开始加载之前。
@@ -128,6 +139,14 @@ const CustomAppRunner: React.FC = () => {
     return (
       <div className="h-full w-full bg-white flex items-center justify-center">
         <CircleNotch size={28} className="text-slate-300 animate-spin" />
+      </div>
+    );
+  }
+
+  if (revoked && app) {
+    return (
+      <div className="h-full w-full bg-white relative">
+        <CustomAppRevokedNotice app={app} fingerprint={revoked.fingerprint} reason={revoked.reason} onContinue={() => setRevoked(undefined)} onStopped={closeApp} />
       </div>
     );
   }
