@@ -329,6 +329,57 @@ it('发型搭配卡保留头皮和发片，不画示意五官',async()=>{
   }
 });
 
+it.each(['darkTop','lightTop','flat'])('呆毛的渐变与头顶相反，组合卡和保存后的桌宠导出一致 · %s',async mode=>{
+  mockStudio();
+  const {hairPresetCard}=await load('hairPresetCard');
+  const {defaultStudioHair}=await load('hairPresets');
+  const {newStudioProject}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {stickerLayers}=await load('petRuntime');
+  const {catalog,figures}=await loadPetAssets({selected:defaultStudioHair});
+  const head=figures.bodies['01'].find((p:any)=>p.key==='head');
+  const project=newStudioProject(figures,'01');
+  project.hairGradient=mode;
+  const card=hairPresetCard(catalog,head,project,defaultStudioHair,0);
+  const {sources}=await stickerLayers(JSON.parse(JSON.stringify(project)));
+  const back=new DOMParser().parseFromString(sources.back1,'image/svg+xml');
+  for(const part of ['tuft','back1']){
+    const id=defaultStudioHair[part];
+    const lock=back.querySelector('[data-category="'+part+'"][data-piece="whole"]')!;
+    expect(lock).not.toBeNull();
+    for(const g of [card.querySelector('[id$="-'+id+'-whole"]'),lock.querySelector('linearGradient')]){
+      if(mode==='flat'){expect(g).toBeNull();continue;}
+      const [,top,,bottom]=catalog[id][0].visualBounds || catalog[id][0].bounds;
+      const brightTop=part==='tuft'?mode==='darkTop':mode==='lightTop';
+      expect([Number(g.getAttribute('y1')),Number(g.getAttribute('y2'))]).toEqual(brightTop?[top,bottom]:[bottom,top]);
+    }
+  }
+});
+
+it('内嵌呆毛和副本继承朝上的发梢方向，独立呆毛快速调色保持方向',async()=>{
+  mockStudio();
+  const {drawPiece,hairShape,repaintHairPiece}=await load('geometry');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {catalog}=await loadPetAssets({selected:{back1:'back1_sully',tuft:'tuft_03'}});
+  const slots={'extra-1':{source:'back1_sully',shapeKey:'tuft'}};
+  const edit={gradient:'darkTop',color:'#735265'};
+  for(const key of ['tuft','extra-1']){
+    const shape=hairShape(catalog,'back1_sully',slots,key);
+    const node=drawPiece('back1',shape,edit);
+    const gradient=node.querySelector('linearGradient');
+    expect(Number(gradient.getAttribute('y1'))).toBeLessThan(Number(gradient.getAttribute('y2')));
+    // Hand-painted accents use a full redraw when the dye changes.
+    expect(repaintHairPiece(node,shape,edit)).toBe(false);
+    expect(drawPiece('back1',shape,{...edit,gradientStrength:0}).querySelector('linearGradient')).toBeNull();
+  }
+  const shape=catalog.tuft_03[0],node=drawPiece('tuft',shape,edit);
+  const gradient=node.querySelector('linearGradient');
+  expect(repaintHairPiece(node,shape,{...edit,color:'#645443',gradientStrength:50})).toBe(true);
+  expect(node.firstElementChild).toBe(gradient);
+  expect(Number(gradient.getAttribute('y1'))).toBeLessThan(Number(gradient.getAttribute('y2')));
+  expect(gradient.lastElementChild.getAttribute('stop-color')).toBe('#645443');
+});
+
 it('齐肩短尾卡按整套或后发配方缩放圆顶和短尾，前发参考圆顶不受影响',async()=>{
   mockStudio();
   const {hairPresetCard}=await load('hairPresetCard');

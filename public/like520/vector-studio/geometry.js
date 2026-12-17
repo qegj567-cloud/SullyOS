@@ -123,7 +123,7 @@ function hairTone(shape,color,edit){
   const shade=edit.legacyLook?0:shape.shade ?? (isHairRoot(shape) ? .269 : 0);
   return amount=>shade ? blendHair(color,0,shade*(1-amount)) : amount ? blendHair(color,255,amount) : color;
 }
-export function hairFill(parent,id,shape,color,mode,edit={}){
+export function hairFill(parent,id,shape,color,mode,edit={},category){
   // Keep the two inked layers of the original black haircut distinct.
   // A new dye or gradient still follows the regular studio controls.
   if(mode==='flat' && shape.sullyFill && color===shape.color){
@@ -138,9 +138,9 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
   const tone=hairTone(shape,color,edit);
   const base=tone(0);
   if(mode==='flat')return base;
-  const reverse=mode==='lightTop';
   if(edit.texture || edit.highlight){
     // Uploaded overlays were painted against the original three-stop base.
+    const reverse=mode==='lightTop';
     const light=tone(.12),dark=blendHair(base,0,.08);
     const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:shape.bounds[1],y2:shape.bounds[3]});
     gradient.append(svg('stop',{offset:'0%','stop-color':reverse?light:dark}),
@@ -151,8 +151,12 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
   // Preserve the original 25% reference swatch for explicit slider values.
   const strength=hairStrength(shape,edit);
   if(!strength)return base;
+  // Tufts grow up from the crown, including the lock built into Sully's cap.
+  // A copied lock keeps its original key in kind.
+  const tipAtTop=category==='tuft' || (shape.kind ?? shape.key)==='tuft';
+  const lightAtTop=(mode==='lightTop')!==tipAtTop;
   const [,top,,bottom]=shape.visualBounds || shape.bounds;
-  const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:reverse?top:bottom,y2:reverse?bottom:top});
+  const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:lightAtTop?top:bottom,y2:lightAtTop?bottom:top});
   for(const [i,amount] of hairStops.entries()){
     gradient.append(svg('stop',{offset:i*25+'%','stop-color':tone(amount*strength)}));
   }
@@ -230,7 +234,7 @@ export function drawPiece(category, shape, edit, outline = false) {
   const d = shapedPath(shape,bend);
   const attributes = { d, 'fill-rule': 'evenodd' };
   const color = edit.color || baseColor(shape);
-  const fill = isHair(category)?hairFill(group,'hair-fill-'+category+'-'+shape.key,shape,color,edit.gradient ?? defaultHairGradient,edit):color;
+  const fill = isHair(category)?hairFill(group,'hair-fill-'+category+'-'+shape.key,shape,color,edit.gradient ?? defaultHairGradient,edit,category):color;
   if (shape.paint) {
     const [base,...details] = shape.paint;
     // A skin tint follows the existing colour differences in the painted

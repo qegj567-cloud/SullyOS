@@ -1925,7 +1925,7 @@ function renderHairLibrary(){
         row.dataset.source=item.id;row.dataset.kind=shape.key;
         const [l,t,r,b]=shape.bounds;
         const thumb=svg('svg',{viewBox:[l-3,t-3,r-l+6,b-t+6].join(' '),'aria-hidden':true});
-        const fill=hairFill(thumb,'library-fill-'+item.id+'-'+shape.key,shape,defaultHairColor(activeBody(),item.id,baseColor(shape)),project.hairGradient,{gradientStrength:project.hairGradientStrength});
+        const fill=hairFill(thumb,'library-fill-'+item.id+'-'+shape.key,shape,defaultHairColor(activeBody(),item.id,baseColor(shape)),project.hairGradient,{gradientStrength:project.hairGradientStrength},item.categoryKey);
         thumb.append(hairPath(shape,fill));
         drawHairTone(thumb,'library-light-'+item.id+'-'+shape.key,shape,{},project.rearHairLight);
         const title=categories[item.categoryKey]+' '+hairName(item)+' · '+labels[shape.key];
@@ -2317,7 +2317,7 @@ function showHairStyles(){
       for(const s of shapes){
         const dye=defaultHairColor(activeBody(),id,'var(--hair-preview)',editsFor(id,s.key));
         const fill=hairFill(thumb,'style-fill-'+id+'-'+s.key,s,dye,gradientFor(id,s.key),
-          {gradientStrength:project.hairGradientStrength,...editsFor(id,s.key)});
+          {gradientStrength:project.hairGradientStrength,...editsFor(id,s.key)},categoryKey);
         layer.append(hairPath(s,fill));
         drawHairTone(layer,'style-light-'+id+'-'+s.key,s,editsFor(id,s.key),project.rearHairLight);
       }

@@ -50,7 +50,7 @@ function hairCard(catalog,head,project,parts,prefix,edits,fringeDyes){
       const edit=override?{...defaults,...override}:defaults;
       const baseColor=change?defaultHairColor(body,id,'var(--hair-preview)',change):color;
       const dye=project.hairPieceColors && edit.color?edit.color:baseColor;
-      const fill=hairFill(target,paintId,shape,dye,edit.gradient ?? project.hairGradient,edit);
+      const fill=hairFill(target,paintId,shape,dye,edit.gradient ?? project.hairGradient,edit,category);
       target.append(hairPath(shape,fill));
       drawHairTone(target,paintId+'-tone',shape,edit,project.rearHairLight);
     }
