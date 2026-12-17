@@ -25,6 +25,8 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 
 自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
 
+自定义 App 写入确认上的「让 AI 判断」（[`custom-apps.md`](./custom-apps.md)「写入」）也走同一条通道（`utils/customApps/hostData.ts` 的 `judgeWrite`，请求由 `utils/customApps/writeJudge.ts` 拼）。这是宿主自己发的检查请求：用用户的全局对话 API，`appId` / `appName` 同上，`purpose` 固定为「自定义 App · 判断写入内容」，不带 `charId` / `charName`，不占这个 App 的调模型次数。
+
 私聊表情通过独立识图 API 获取描述时记为「表情识图」，图库「一键起名」使用全局主 API，每次提交一组图片记一条「表情看图起名」调用。对话模型直接接收表情图片时仍是原来的聊天请求。
 
 ### 不纳入此面板的接口
@@ -50,6 +52,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 - **`purpose` 使用简明中文短语**：直接展现在列表卡片的蓝色角标上，不使用英文内部代号或函数名；连通性检测按钮统一写 `'测试连接'`。
 - **显式 `meta` 与前台环境上下文严格隔离**：`resolveApiCallMeta` 在收到显式 `meta` 时，只用内置 `appId -> appName` 映射与 `charNameRegistry`（`charId -> charName`）补全同源展示名，**绝不合并前台 `ambientMeta`**。这样后台记忆管线、群聊导演、无角色工具或子页面调用不会串入当前打开的私聊角色。只有调用点完全未传 `meta` 时，才退回请求发起时刻的前台快照。
 - **共享辅助函数支持透传 `meta`**：识图（`describeImageWithVisionApi` / `materializeVisionDescriptions`）、情绪评估（`evaluateEmotionBackground`）、群聊 MCP 工具循环（`completeGroupChatWithMcp`）等共用入口均接受调用方传入归属元数据，按实际触发的 App（如消息、见面、3D 家园、协同工作、彼方）记账。
+- **`initiatedBy`（可选）**：这次调用是哪个自定义 App 的哪个写入入口连带引出来的，形如 `{ appName, purposeLabel }`，面板上多一行「来源」，显示「App 名（自定义 App）· 入口名」；`appId` / `appName` / `purpose` 照旧写实际发请求的 App。目前只有对着单条哔哔动态的请求会带：即时接话（`utils/friendFeedReplies.ts`，「评论接话」）和刷新这条动态的评论（`utils/friendFeedRefresh.ts`，「刷新评论」），且这条动态是自定义 App 发的。名字取自写入记录，App 卸载后不带。
 
 ---
 
@@ -83,3 +86,58 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 入口位于 API 配置的对话／识图右侧页签。每页 5 条、列表区域固定 560px，隐藏滚动条但保留滚动，末页等高；汇总针对全部记录。输入构成以独立对话框展示，沿用原统计事件，返回恢复触发焦点。后端自报显示已有 backendModel，缺失显示未返回；这是供应商自报，不是独立验证。
 
 随行桌宠按选中的角色分别登记「生成桌宠语料包」「改写桌宠语料」「旅行来信」与「桌宠界面吐槽」，前台 App 不改变调用归属。扫描和改写复用私聊上下文，手写、试读、保存、日常互动不请求模型。归来写信和旅行册手动补写、重写共用「旅行来信」，按领队的可见私聊范围组装角色上下文。同一次生成两项也只记一次。借眼短评需要手动触发或预先明确授权，自动模式仅使用可见文字。
+
+## 达到输出上限且没有正文
+
+带思考的模型会把思考也算进 `max_tokens`。上限小了，思考把额度用光，正文一个字没写，接口照样回 HTTP 200。这种回复在界面上要明说是输出上限太小，不能显示成「回复为空」，也不能当成角色选择不说话悄悄吞掉。
+
+**怎么认**：`utils/outputLimit.ts` 统一判断。结束原因认 `length`、`max_tokens`、`max_output_tokens`（大小写不敏感），先读 `choices[0].finish_reason`，没有时读 `native_finish_reason`。「没有正文」和 `extractContent` 同一个口径：只有思考、没有正文也算空；带 `tool_calls` 的不算。新调用点用 `isOutputLimitReason` / `isEmptyCompletionAtOutputLimit`，不要自己比 `finish_reason === 'length'`。
+
+**公共层**：`safeFetchJson` 和 `safeResponseJson` 拿到完整响应后，遇到「正文为空、没有 `tool_calls`、结束原因是上限」就抛带 `__sullyOutputLimit` 标记的错误（用 `isOutputLimitError` 判断）。`safeFetchJson` 的三条读法（整包 JSON、整包 SSE、真流式）都在同一处收口判断；错误上带结束原因，拿得到时也带请求体里的 `max_tokens`（只放在字段上，不写进文案：别处会按报错文字里的 400、429、5xx 判断重试或降级，用户填的数值可能撞上）。错误消息默认是 `outputLimitMessage` 的通用文案：调低或关闭思考，或调大「私聊最大生成 Token」，调过仍然出现就请用户反馈。正文有内容、只是话说到一半的不在这里处理，内容照常返回。
+
+**声明上限写死**：上限写死在代码里、用户在设置里调不了的请求，`safeFetchJson` 在请求参数上挂 `__sullyFixedOutputLimit: true`，`safeResponseJson` 传第三个参数 `{ fixedOutputLimit: true }`。公共层抛错时改用短版文案 `outputLimitMessageFixed`（说明这项功能的上限是固定的，建议调低思考并反馈，带上这次的数值），错误上带 `fixedLimit: true`；不声明的报通用文案，用户照着去调那项设置却没用。自己认上限、自己抛错的调用点用 `createOutputLimitError({ maxTokens, fixed: true })`，效果相同。上限是「用户设了就跟随用户、没设才用写死的默认值」的（如使用帮助答疑），按这次实际用的是哪一种来声明。会被打进 Worker bundle 的文件（`worker/amsg/worker.bundle.js` 文件头的源文件清单）不在这里改，它们在 Worker 里另有说明。
+
+**短提示**：提示条（toast）只停三秒左右，放不下整段说明。`outputLimitShortMessage()` 是一句话的版本（原因加去处，与推送横幅同一句），`outputLimitShortMessage(true)` 是上限写死时的版本，不提调不到的设置。`OSContext` 的 `addToast` 统一用 `shortenOutputLimitText` 过一遍，文字里出现整段说明（通用版或短版）就换成对应的短提示，所以「X 失败：${e.message}」这类提示条不用逐个改；需要不带前缀的，调用点直接用 `outputLimitShortMessage(e.fixedLimit)`。完整说明靠调用点把原错误 `console.error` 出去，进「查看报错」的自检。
+
+**私聊里的那条系统消息**：私聊没写出正文时会同时弹出报错自检（完整说明），聊天里只落一句短的 `outputLimitChatNote()`：「[没有生成回复：输出上限（max_tokens）太小。怎么调见顶部「查看报错」]」，同一段话不出现两遍。没有报错弹窗可用的入口照旧落「[回复处理失败: …]」，其它错误也照旧。
+
+**写死的上限不低于 4000**：代码里写死的输出上限不低于 `MIN_FIXED_OUTPUT_TOKENS`（4000），各调用点引用这个常量。上限只管「最多能写多少」，调大不会让不思考的模型多写，只是给思考留出余地；回答多长继续靠各自的提示词约束。用户在设置里填的上限不受这条约束，填多少就是多少。接口本身对这个参数有更小的限制、或请求里已经关掉思考的专用接口（如豆包视频理解）可以例外，例外登记在 `utils/outputLimit.test.ts` 的源码守卫里，守卫扫源码中写死的数，低于常量又没登记的会挂。
+
+**声明空正文可接受**：空正文是正常结果的调用点，`safeFetchJson` 在请求参数上挂 `__sullyAllowEmptyOutput: true`，`safeResponseJson` 传第三个参数 `{ allowEmptyAtOutputLimit: true }`，公共层就照旧返回。目前用在这几类地方：
+
+- 自己认上限、提示更贴切的：剧情见面（指向剧情自己的「最大输出」）、事件盒总结、梦境和人格模拟（本机和云端代跑报同一句）、用户印象、记忆提取、外部记忆清洗、事件压缩、本轮重新生成、哔哔、布告板路人、SAR 推演、识图（上限写死，用短版文案）。
+- 空正文有后续处理、报错反而打断流程的：私聊工具循环里后面跟着空回补救的续写轮（补救那一跳不放行，补救后还空就报上限）、MCP 续写和收尾轮（前面的开场白就是这次的输出）、回连轮（空着时有兜底）、彼方自由活动（报错会算进调度熔断）、单日记忆归档（报错会丢掉已经总结好的那些天，见下面「记忆归档」）、自由活动的单步互动。
+- 没有地方能显示原因的：离开后消息、见面离开提醒的本机生成。这两类是用户不在时自己冒出来的消息，没写出来就当这次没发、下次再试；往聊天里插一条失败说明，用户回来看到的是一条没头没尾的报错。回复写出来但被截断的照常标在气泡下（见下一节）。
+
+**记忆归档**：消息 App 的单日记忆归档、神经链接的单日强制归档和批量总结、交换日记的归档总结，上限都写死。按天循环的两处一天失败不连累别的天：撞上限的那天（没写出正文，或写了半句被截断）不存，算作失败，结束时的提示在原来那句后面接上 `outputLimitShortMessage(true)`。半句摘要不存，是因为存成记忆之后不会再补，比没存更糟；没存的那天下次归档会再总结。单日强制归档和交换日记归档被截断时直接报 `outputLimitIncompleteMessage(true)`，原来那条记忆保持不动。
+
+**调用记录**：`recordApiCall` 从响应里认出这类请求（整包 JSON 读 `response`，流式读原文），记成失败并带 `outputLimit: true`；列表上显示「失败」和一行「达到输出上限（max_tokens），没有写出正文」，每日失败次数也算它。`safeFetchJson` 和全局 fetch 拦截器各记一笔、按 id 合并，两笔从同一份响应得出同样结论；合并后 `ok` 若被另一笔写回 `true`，界面和每日统计以 `outputLimit` 为准。
+
+**云端生成**：主动消息 2.0 的 Worker 走同一套判断（`utils/outputLimit.ts` 是纯函数文件，打进 Worker bundle）。
+
+- 定时主动消息、离开后消息、见面离开提醒、即时对话：生成完没有能发的正文时 reason 记 `empty-generation`，最后一轮的结束原因是上限就另带 `outputLimit: true`（`last_skip`、即时对话的 `chat_fail` 和失败推送的 metadata）。reason 不另起新值，旧客户端照旧显示原来那句。新客户端把面板那句（`describeLastSkip`）换成 `outputLimitMessage`；即时对话聊天里那条说明（`describeInstantChatFailure`）用短提示去掉开头的「模型没写出回复：」，落成「[即时对话没能完成：输出上限（max_tokens）太小，可以调低思考或调大「私聊最大生成 Token」。可以重新发一次。]」；失败推送的横幅由 Worker 写，用短句 `outputLimitPushMessage`。模型选择不说（`declined`）、正常结束的空回复不带这个字段，文案不变。给角色看的「当时没写出要说的话」回执不变：那句进提示词，原因是用户这边的设置。
+- 新旧版本两两搭配都能用：旧 Worker 不带字段，新客户端照旧显示原来那句；旧客户端忽略字段，只有失败推送的横幅是新 Worker 写的那句。上线顺序照总纲，Worker 先于前端（用户的 Worker 跟着 master 自动更新，bundle 版本 `2026-12-16` 起带这些字段）。
+- 云端代跑（日程、人格模拟、梦境）把结束原因原样带回，本机按同一个函数判断，两条路报同一句。
+- 情绪评估（`utils/emotionEvalCore.ts`，本机路径另有 `useChatAI` 那份）：上限写死 8000，达到上限且没有正文时不拿 `reasoning_content` 兜底（那是一段没写完的思考），按失败报短版 `outputLimitMessageFixed`。其余情况的兜底照旧。
+
+**查看报错的自检**：消息里带「输出上限（max_tokens）太小」或「用完输出额度」的，自检归成「输出上限太小」，建议调低、关闭思考或调大这项功能用的最大输出（多数是「私聊最大生成 Token」），调过仍然出现请反馈；短版文案（按「这项功能的上限是固定的」认出）只建议调低思考并反馈。通用的「回复被截断」也指向调上限，不再只说重新生成。
+
+## 达到输出上限、回复被截断
+
+正文写了一部分、话说到一半就达到 `max_tokens` 的回复不算失败：内容照常显示、照常保存，只在界面上标一句「达到输出上限（max_tokens），回复被截断」（`outputLimitTruncatedNote`，各处共用这一句；含「回复被截断」，查看报错的自检据此归类）。能点开的地方再配一句去处提示 `outputLimitTruncatedHint`（调大「私聊最大生成 Token」或调低、关闭思考），上限写死在功能里的地方不配。
+
+**怎么认**：`isTruncatedCompletionAtOutputLimit(data)`：结束原因是上限、有正文、没有 `tool_calls`。只有思考被截断、正文完整的，结束原因不是上限，不算。
+
+**消息标记**：消息 `metadata.outputLimitTruncated: true` 表示「这一轮最后那次模型输出被截断，这条是这一轮落库的最后一条正文气泡」。只描述事实，不改变流程，「重新生成」「接着说」照常可用；它不是正文，复制、发给模型的上下文、记忆提取、语音与字幕、导出的聊天文本都只读 `content`，带不进去。云端生成的消息用同一个字段、同一个含义。
+
+- 私聊：`useChatAI` 给后处理传 `markOutputLimitTruncation: true`。后处理看最后展示的那一轮来自哪次输出（首轮，或最后一轮回连），被截断就在那一轮最后一条正文气泡上记标记；中间的工具轮、回连请求失败后收尾的不标。
+- 调用方手上没有原始响应时传 `outputLimitTruncated: true`（已知这段正文来自一次被截断的输出），后处理同样标在这一轮最后一条正文上；这一轮有回连换掉了输出就改看回连那次。
+- 离开后消息、见面离开提醒的本机生成：按段多次调用后处理，截断点只在最后一段，所以只在最后一段传上面两个开关；前几段不传。
+- 云端生成的消息（即时对话、定时主动消息、离开后消息、见面离开提醒）：Worker 判最后一轮的结束原因，撞上限就在末条推送的 metadata 上挂 `amsgOutputLimitTruncated`（带 `tool_calls` 的轮不挂），客户端只在末条推送上认它，落库时传 `outputLimitTruncated`，标在这条推送落库的最后一条正文气泡上。这个键不随推送 metadata 摊到每条气泡。旧 Worker 不挂，旧客户端不认，两种情况都是照常显示、不标。
+- 「接着说」之后原消息上的标记保留：续写写出的是新气泡，原来那条的文字仍是截断的；按「最后说话的是角色」去找原消息，会和刚送达的主动消息混在一起，删错的代价比多留一行小字大。
+- 群聊：导演模式一次请求生成多位的发言，标在整轮最后一条正文上；轮流模式每位成员各自一次请求，标在被截断那位的最后一条上。群聊发言的上限跟随对话 API 的「私聊最大生成 Token」（见 [角色默认对话 API](./character-api.md)），小字配去处提示。
+- 见面、通话、同行：这几处的台词不在私聊气泡里显示，用各自现有的提示通道（见面和通话弹提示、同行写在提示条上）说同一句话，内容照常用、照常朗读。
+
+**要求返回 JSON 的任务**：会把报错给用户看的，确认是被截断（`isTruncatedCompletionAtOutputLimit(data)`）导致解析失败时，整句换成 `outputLimitIncompleteMessage()`：「达到输出上限（max_tokens），回复被截断，内容不完整。」加去处，不说「请重试」（原样重试没用）；不是截断导致的，原报错一字不变。目前是群聊导演模式的「AI 输出格式无法解析，请重试」和群话题盒的「总结格式无法解析」（话题盒的上限写死，用 `(true)` 版）。只进日志的，报错后面接 `describeOutputLimit(data)`：结束原因是上限就补「（达到输出上限（max_tokens），回复被截断）」，否则是空串。接了记忆宫殿的人格审视、群记忆提取、记忆迁移，以及云端门牌整理（Worker 日志）。记忆提取、事件压缩、外部记忆清洗在解析之前就先认了上限、给了专门的报错；记忆消化解析失败时按「没有变化」静默收场，本机门牌整理的报错处拿不到响应，这几处没接。
+
+**调用记录**：被截断但有正文的请求仍记成功，带 `outputTruncated: true`，列表上多一行「达到输出上限（max_tokens），回复被截断」。整包和流式两条读法都认，两笔记录合并时结论一致。

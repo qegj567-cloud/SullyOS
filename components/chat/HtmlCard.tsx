@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CaretDown, Check, CopySimple } from '@phosphor-icons/react';
+import { buildHtmlCardDocument } from '../../utils/htmlCardDocument';
 
 /**
  * HTML 卡片渲染（私聊 MessageItem 与群聊 GroupMessageItem 共用）。
@@ -9,12 +10,16 @@ import { CaretDown, Check, CopySimple } from '@phosphor-icons/react';
  * 但 iframe 只比卡片宽一点 + 外层 overflow-hidden, 阴影会被裁成一圈"若隐若现的
  * 假边框"贴在卡片周围 —— 聊天里卡片约定是直接贴在聊天背景上、无背景无边框,
  * 这里在渲染端兜底 (对已落库的旧卡片同样生效), 提示词端同步不再教模型加外层阴影。
+ * 整页文档的拼法在 utils/htmlCardDocument.ts。
+ *
+ * cspImageUrls：只有自定义 App 写进来的卡片传（见 customAppCardImageUrls），传了就加一条除这几个图片地址外什么都不加载的内容策略。
+ * 这个框不跑脚本但照样联网，App 的卡片要守「数据出不了设备」，模型生成的卡片一直允许外链图片，不传、行为不变。
  */
-const HtmlCard: React.FC<{ html: string }> = ({ html }) => {
+const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = ({ html, cspImageUrls }) => {
     const [sourceExpanded, setSourceExpanded] = useState(false);
     const [copyState, setCopyState] = useState<'idle' | 'ok' | 'error'>('idle');
     const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const srcDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;background:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#334155;}body{display:flex;justify-content:center;padding:0;}*{box-sizing:border-box;}img{max-width:100%;}body>*{box-shadow:none!important;filter:none!important;}</style></head><body>${html}</body></html>`;
+    const srcDoc = buildHtmlCardDocument(html, cspImageUrls);
 
     useEffect(() => () => {
         if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);

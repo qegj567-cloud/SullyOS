@@ -225,7 +225,7 @@ export const generateWriterPersonaDeep = async (
         } as RequestInit);
         
         if (response.ok) {
-            const data = await safeResponseJson(response);
+            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             const content = data.choices?.[0]?.message?.content;
             if (typeof content !== 'string' || !content.trim()) throw new Error('分析未返回有效内容，请重试');
             const rawPersona = content.trim();

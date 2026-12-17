@@ -63,3 +63,18 @@ it('全局 fetch 包装先认演示地址，再考虑其他通道', () => {
     const source = readFileSync('context/OSContext.tsx', 'utf8');
     expect(source).toMatch(/const modelTransport = isDemoModelUrl\(urlStr\) \? demoModelFetch\s/);
 });
+
+it('调用方中止时和真的 fetch 一样立刻以中止失败，不等假模型作答', async () => {
+    const controller = new AbortController();
+    const pending = demoModelFetch(`${DEMO_MODEL_BASE}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'fake/hang-300ms', messages: [{ role: 'user', content: '在吗' }] }),
+        signal: controller.signal,
+    });
+    setTimeout(() => controller.abort(), 20);
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    // 开始前就中止的也一样
+    await expect(demoModelFetch(`${DEMO_MODEL_BASE}/chat/completions`, { method: 'POST', signal: controller.signal }))
+        .rejects.toMatchObject({ name: 'AbortError' });
+});

@@ -18,6 +18,7 @@ import { DB } from './db';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit } from './outputLimit';
 
 // ── Endpoint config ──
 // Same Cloudflare Worker that hosts /netease, /xhs, /webdav etc. — address comes
@@ -336,6 +337,7 @@ ${trimmed ? '⚠️ 再次提醒: 用户 hint 里写明的具体音乐元素 (vo
     throw new Error(`LLM 调用失败 (HTTP ${res.status}): ${text.slice(0, 150)}`);
   }
   const data = await res.json();
+  if (isEmptyCompletionAtOutputLimit(data)) throw createOutputLimitError({ maxTokens: 8000, fixed: true });
   const raw: string = data?.choices?.[0]?.message?.content || '';
   if (!raw) throw new Error('LLM 没返回内容');
 

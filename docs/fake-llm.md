@@ -91,6 +91,7 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 | `thinking-field` | `reasoning_content` 字段 + 正文 |
 | `thinking-tag` | 正文里的 `<think>…</think>` + 正文 |
 | `thinking-only` | 只有思考、正文为空，App 应当按空回复处理（见 [`thinking-response.md`](./thinking-response.md)） |
+| `thinking-limit` | 思考把输出上限用光：只有思考、正文为空，`finish_reason: "length"`。App 应当说明是输出上限太小，云端定时消息的面板、即时对话的聊天说明和失败推送也一样（见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」） |
 | `error-<状态码>` | 返回这个 HTTP 状态码和 OpenAI 形状的错误体；`error-429` 带 `Retry-After: 1` |
 | `hang`、`hang-<时长>` | 连响应头都不回，默认 30 分钟后才断（回 504） |
 | `error-body` | HTTP 200，但 body 是 `{"error":{…}}`；流式时是一帧 `data: {"error":…}` |
@@ -180,7 +181,7 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 iOS 安装包的「设置 → API 配置 → 对话」里有一行「演示模式」，给还没有模型服务的人看聊天流程用。应用审核人员没有自己的模型接口，也从这里进，入口位置写进提审备注。
 
 - 开启后主对话 API 换成 `https://demo.sullyos.invalid/v1` + `fake/demo`，角色的回复是 `demo` 场景那三句固定内容。再点「退出演示」回到开启前的配置。
-- 请求不联网。全局 fetch 包装（`context/OSContext.tsx`）认出这个地址后，直接调用随包的假模型请求处理函数（`utils/demoModel.ts` 的 `demoModelFetch`），情绪评估、记忆提取这些辅助请求同样在本机拿到空操作回复。所以演示模式不新增任何出站数据流，也不依赖哪台服务器在线。
+- 请求不联网。全局 fetch 包装（`context/OSContext.tsx`）认出这个地址后，直接调用随包的假模型请求处理函数（`utils/demoModel.ts` 的 `demoModelFetch`），情绪评估、记忆提取这些辅助请求同样在本机拿到空操作回复。所以演示模式不新增任何出站数据流，也不依赖哪台服务器在线。调用方中止请求时，这条通道和真的 fetch 一样立刻以中止原因失败，不等假模型作答（假模型本身不看中止信号）；否则被中止的请求会照样等到回复，失败的回复还会被全局报错记成一次请求失败。
 - 地址用 `.invalid` 保留域名：它被带到本机接不住的地方（随凭据上云、随备份导到旧版本）只会连接失败，不会把聊天内容发给任何人。
 - 进出复用调试面板那套切换（`utils/fakeLlmSwitch.ts`）：同一份本机备份、同一个保存出口。
 - 开启入口只在 iOS 安装包里、主对话 API 还没填完整时出现。已经接好模型的人用不上它；而且开了主动消息 2.0 时回复由云端生成，云端打不到这个本机地址。

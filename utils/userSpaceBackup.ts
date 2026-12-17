@@ -6,7 +6,7 @@ import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
 import { DB, customAppDataRange, openSpaceDB } from './db';
-import { sanitizeRestoredCustomApps } from './customApps/restoredApps';
+import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './customApps/restoredApps';
 import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter, type NativeBackupFile, type NativeBackupFileTarget } from './backupArchiveWriter';
 import { forEachSnapshotPage, forEachStorePage, type StorePage } from './backupPageReader';
 import { memoryGraphStores, openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
@@ -21,6 +21,7 @@ import { CUSTOM_APP_MODEL_USAGE_KEY } from './customApps/modelUsage';
 import { RESTORE_DAMAGED_ASSETS_KEY, buildBackupChannelMeta, enforceCanaryBackupGate, isBackupImportCancelled } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
 import { LEGAL_CONSENT_KEY } from './legalConsent';
+import { DATABASE_NOTICE_PREFIX } from './databaseHealth';
 import { APP_LOCKS_KEY } from './appLock';
 import { AUTO_BACKUP_KEY } from './autoBackupState';
 import { NAV_APPEARANCE_KEY } from './floatingSettings';
@@ -67,12 +68,12 @@ interface SpaceArchive {
     missingAssets?: BackupMissingAsset[];
 }
 const mediaStores = new Set(['characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'bank_data', 'custom_apps']);
-// 自定义 App 的包和数据是第三方写的任意文本（docs/custom-apps.md「数据」）。通用打包会把像 JSON 的字符串拆开重写、
+// 自定义 App 的包、数据和写入记录里的内容原文是第三方写的任意文本（docs/custom-apps.md「数据」）。通用打包会把像 JSON 的字符串拆开重写、
 // 在文字包里清空 data: / blobref: 开头的值，恢复时还会把 {"__spaceDate": …} 这类对象当成备份标记去还原或校验——
-// App 存一条这样的数据就能改坏自己的数据，甚至让整份备份恢复失败。所以这两张表除图标外原样进出，
+// App 存一条这样的数据就能改坏自己的数据，甚至让整份备份恢复失败。所以这几张表除图标外原样进出，
 // 不经打包、检查、还原和迁入改编号，也不从中收集图片引用。
 // 图标有两个字段：显示用的 icon，和用户换过图标时包里原图标的留底 packageIcon。
-const OPAQUE_STORE_ASSET_FIELDS: Record<string, string[]> = { custom_apps: ['icon', 'packageIcon'], custom_app_data: [] };
+const OPAQUE_STORE_ASSET_FIELDS: Record<string, string[]> = { custom_apps: ['icon', 'packageIcon'], custom_app_data: [], custom_app_writes: [] };
 export const isOpaqueStore = (store: string) => Object.hasOwn(OPAQUE_STORE_ASSET_FIELDS, store);
 /** 原样表的一行：只有图标字段交给 map，其余字段不动。 */
 export async function mapOpaqueRow(store: string, row: any, map: (value: any) => Promise<any>) {
@@ -99,9 +100,11 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 安卓推送的设备令牌（utils/activeMsgClient.ts 的 amsg2_fcm_token_v1）同理，按 amsg2_fcm_ 前缀排除。
 // 自定义 App 的「运行中」标记（utils/customApps/running.ts）记的是这台设备上次有没有正常退出，带到别的设备没有意义。
 // 自定义 App 调模型的每日计数（utils/customApps/modelUsage.ts）记的是这台设备今天花了多少次，过一天就作废。
+// 自定义 App 的审核名单和确认过的撤销（utils/customApps/reviewList.ts）是这台设备拉到的和点过的：名单下次拉取就有，
+// 确认过的撤销恢复后再弹一次可以接受。写成字面量不引那个模块：它带着 iOS 包的判断，备份模块不该为两个键名牵进来；reviewList.test.ts 核对两边一致。
 // 悬浮球外观包含用户选择的图片，只在本机当前用户空间使用，导出和恢复都跳过。
 export const privateLocalExcluded = (key: string) => key === NAV_APPEARANCE_KEY
-    || isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+    || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 function modelMediaConfig(model: any) {
     if (model?.format !== 'live2d') return model;
     const { touchRegions, touchBindings, touchGroups, ...media } = model;
@@ -889,6 +892,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             }) };
         }
         if (!existing) return null;
+        // 图标算在包的指纹里，图标变了要重新核对审核状态
+        if (store === 'custom_apps') return mergeRestoredCustomAppIcon(existing, spaceMediaRow(store, row));
         const media = spaceMediaRow(store, row);
         if (store === 'characters' && media.chibiStudio) {
             const { vectorPet: incoming, ...other } = media.chibiStudio;
@@ -959,6 +964,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                     : await unpack(parsed);
                 if (store === 'assets' && !mediaOnly) rows = rows.map(withoutPetObservation);
                 if (remap && !isOpaqueStore(store)) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
+                // 写入记录不经通用改写，它记着的角色和数据编号单独跟着换，撤销时才找得到迁过来的数据。
+                if (remap && store === 'custom_app_writes') rows = remapMigratedCustomAppWrites(rows, remap.reference);
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
                 // 包的行先过一遍清洗（utils/customApps/restoredApps.ts）；媒体包只补本机行的图标，不经过这里。
                 if (!mediaOnly && store === 'custom_apps') {
@@ -993,10 +1000,21 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             }
             if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, store === 'assets' ? LOCAL_ONLY_ASSETS : []));
         }
-        // 被丢掉的 App，它的数据也删掉；数据表在包里排在包之前，所以等整个空间写完再删。
+        // 被丢掉的 App，它的数据和写入记录也删掉；这两张表在包里排在包之前，所以等整个空间写完再删。
         if (droppedCustomAppIds.size) await retry(() => new Promise<void>((resolve, reject) => {
-            const tx = db.transaction('custom_app_data', 'readwrite');
-            for (const id of droppedCustomAppIds) tx.objectStore('custom_app_data').delete(customAppDataRange(id));
+            const hasWrites = db.objectStoreNames.contains('custom_app_writes');
+            const tx = db.transaction(hasWrites ? ['custom_app_data', 'custom_app_writes'] : 'custom_app_data', 'readwrite');
+            for (const id of droppedCustomAppIds) {
+                tx.objectStore('custom_app_data').delete(customAppDataRange(id));
+                if (!hasWrites) continue;
+                const cursorRequest = tx.objectStore('custom_app_writes').index('appId').openCursor(IDBKeyRange.only(id));
+                cursorRequest.onsuccess = () => {
+                    const cursor = cursorRequest.result;
+                    if (!cursor) return;
+                    cursor.delete();
+                    cursor.continue();
+                };
+            }
             tx.oncomplete = () => resolve();
             tx.onerror = tx.onabort = () => reject(tx.error || new Error('删除自定义 App 数据失败'));
         }));

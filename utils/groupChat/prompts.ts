@@ -4,7 +4,12 @@ import { Message, CharacterProfile, EmojiCategory } from '../../types';
 import { stickerNameFromUrl } from '../messageFormat';
 import { isBlobRef } from '../blobRef';
 import { packetHistoryLine } from './redpacket';
-import { formatRelativeAge } from './relativeTime';
+import { formatGroupClock } from './timeline';
+import { GROUP_PSYCHE_FIELD } from './parse';
+import type { ThinkingChainSettings } from '../thinkingChainPrompt';
+import { cleanApiMessages } from '../promptMessageCleanup';
+import { normalizeVoiceTags } from '../sanitize';
+import { voiceLanguagePromptLabel } from '../voiceLanguage';
 
 interface EmojiItem { name: string; url: string; categoryId?: string }
 
@@ -68,6 +73,16 @@ export interface GroupHistoryBlock {
     attachedImagesNote: string;
 }
 
+/**
+ * 一条群消息正文进模型历史时的写法，和私聊历史同一口径：双语消息只取原文侧、<翻译> 只留 <原文>
+ * （私聊 cleanApiMessages）；成员消息里的语音标签按规范写法呈现（私聊 buildMessageHistory 的 normalizeVoiceTags），
+ * <语音>…</语音><字幕>…</字幕> 原样留着，行首已经带说话人。
+ */
+export function groupHistoryContent(role: Message['role'], text: string): string {
+    const cleaned = cleanApiMessages([{ role, content: text }])[0].content as string;
+    return role === 'assistant' ? normalizeVoiceTags(cleaned) : cleaned;
+}
+
 /** 相邻两条消息间隔超过这个阈值（毫秒）就在历史里插一条"隔了多久"的分隔行。默认 3 小时。 */
 export const GROUP_HISTORY_GAP_THRESHOLD_MS = 3 * 60 * 60 * 1000;
 
@@ -93,7 +108,16 @@ export function buildGroupHistoryBlock(
     emojis: EmojiItem[],
     userName: string = '用户',
     maxAttachedImages: number = 3,
-    options?: { useVisionDescriptions?: boolean },
+    options?: {
+        useVisionDescriptions?: boolean;
+        /**
+         * 历史行上的绝对时间按这个时区标（不传 = 本机时间）。历史在请求的稳定前缀里，
+         * 只标绝对时间、不标「约 N 分钟前」，同一段历史在不同时刻组装出来逐字相同。
+         */
+        timeZone?: string;
+        /** 成员都关了聊天时间感知：不标时间，也不插「隔了多久」的分隔行。 */
+        hideTimestamps?: boolean;
+    },
 ): GroupHistoryBlock {
     const nameOf = (id: string) => (id === 'user' ? userName : characters.find(c => c.id === id)?.name || '成员');
     const now = Date.now();
@@ -120,11 +144,12 @@ export function buildGroupHistoryBlock(
         try {
         // 相邻消息隔得久时插一条分隔行，让导演直接在记录里"看见"时间跳变——
         // 否则用户隔几天回来发一句，模型会把几天前那条当"刚才"无缝续上旧话题。
-        if (prevTs != null && typeof m.timestamp === 'number' && m.timestamp - prevTs >= GROUP_HISTORY_GAP_THRESHOLD_MS) {
+        const showTime = !options?.hideTimestamps && typeof m.timestamp === 'number';
+        if (showTime && prevTs != null && m.timestamp - prevTs >= GROUP_HISTORY_GAP_THRESHOLD_MS) {
             lines.push(`———（这里隔了 ${formatGapDuration(m.timestamp - prevTs)}，中间群里没人说话）———`);
         }
         if (typeof m.timestamp === 'number') prevTs = m.timestamp;
-        const timePrefix = typeof m.timestamp === 'number' ? `[${formatRelativeAge(m.timestamp, now)}] ` : '';
+        const timePrefix = showTime ? `[${formatGroupClock(m.timestamp, options?.timeZone)}] ` : '';
 
         let name = '用户';
         if (m.role === 'assistant') {
@@ -156,11 +181,12 @@ export function buildGroupHistoryBlock(
             // 令牌也算媒体：漏认会把它当正文内联进 prompt，出门时还被还原成整段 data URL
             content = '[媒体]';
         } else {
-            content = rawText;
+            content = groupHistoryContent(m.role, rawText);
         }
         // 引用回复：对齐私聊 chatPrompts 的格式——被引用原话独立成行，新回复另起一行突出
         if (m.replyTo) {
-            const rawQuote = typeof m.replyTo.content === 'string' ? m.replyTo.content : '';
+            // 被引用的是双语消息时只取原文侧（同私聊）：%%BILINGUAL%% 混进引用头会把整行在标记处截断。
+            const rawQuote = typeof m.replyTo.content === 'string' ? m.replyTo.content.replace(/\s*%%BILINGUAL%%[\s\S]*$/i, '') : '';
             // 被引用的可能本来就是一条图片消息 —— 此时 rawQuote 是 data URL / 外链 / blobref
             // 令牌，截 60 字只会切出一段没意义的 base64 碎片，令牌更是整条活着进 prompt。
             const quoted = isMediaValue(rawQuote)
@@ -296,4 +322,86 @@ ${history.attachedImagesNote}
 7. 角色之间可以互相接话、起哄，不必每句都对着用户说；也允许你只回应群里另一位成员刚说的话。但不要因为前面的人采用了某种态度，就自动复制同一种对 U 的态度——按你自己和 U 的关系反应。
 8. 引用回复（可选）：想针对记录里某条具体发言回复时，在你的内容开头加 \`[[QUOTE: 原话片段]]\`（片段取原话开头几个字即可）。偶尔用，别每条都引用。
 9. 红包（可选）：记录里有「拼手气红包…还剩 n 份可抢」且你想抢时，单独一行输出 \`[[GRAB_PACKET]]\` 并配一句真实反应；看到发给自己的专属红包，用 \`[[GRAB_PACKET]]\` 收下或 \`[[RETURN_PACKET]]\` 退回并说明原因。你也可以主动发：拼手气 \`[[SEND_PACKET: lucky:总额:份数:祝福语]]\`，专属 \`[[SEND_PACKET: direct:对方名字:金额:祝福语]]\`。抢不抢由你的性格决定，金额别离谱。`;
+}
+
+/**
+ * 导演模式的心象提示词：私聊心象写的是模型自己的思考阶段，导演模式一次推理覆盖全体成员、对不上人，
+ * 所以改成让模型在 JSON 里给开了心象的成员多写一个 psyche 字段。写法从私聊心象提示词
+ * （utils/thinkingChainPrompt.ts）压缩改写；成员自定义的心象要求按「追加 / 替换」照私聊接上。
+ * 没有成员开心象时返回空串。
+ */
+export function buildDirectorPsychePrompt(
+    members: ReadonlyArray<{ name: string; settings: ThinkingChainSettings }>,
+    userName: string,
+): string {
+    const active = members.filter(member => member.settings.enabled);
+    if (!active.length) return '';
+    const names = active.map(member => `「${member.name}」`).join('、');
+    const extras = active.map(({ name, settings }) => {
+        const custom = settings.customPrompt?.trim() || '';
+        if (settings.mode === 'replace') {
+            return custom
+                ? `#### 「${name}」的心象只按这段要求写，不套用上面的写法\n${custom}`
+                : `#### 「${name}」的心象不套用上面的写法，自由写`;
+        }
+        return custom ? `#### 对「${name}」心象的额外要求\n${custom}` : '';
+    }).filter(Boolean);
+    return `### 【心象：成员此刻心里在想什么】
+${userName} 打开了这几位成员的「心象」：${names}。
+- 他们本轮发言时，在**各自的第一个**发言对象里多写一个 "${GROUP_PSYCHE_FIELD}" 字段，写这位成员看到群里这一刻，脑子里冒出来的东西。本轮不发言的成员不用写；其他成员不要写这个字段。
+- 示例：{"charId": "角色的ID", "${GROUP_PSYCHE_FIELD}": "心里话……", "content": "说出口的话"}
+- ${GROUP_PSYCHE_FIELD} 是只有 ${userName} 能看到的心里话，群里其他人看不见：不要写进 content，content 也不要复述它。
+- 字符串里的双引号写成 \\"，换行写成 \\n，整个输出仍必须是合法的 JSON 数组。
+
+写法：
+- 就是这位成员在脑内嘟囔，第一人称、现在时，不是 AI 在分析。不要以「作为某某」「我是某某」开头，不列要点，不写「我该怎么回」。
+- 语言跟随 ${userName} 当前消息的语言。
+- 心里比嘴上更吵、更碎、更真：语气词、走神、吐槽、自己跟自己抬杠都可以；平时冷淡的人心里更毒舌。用这位成员自己的口头禅和语气。
+- 群里同时有好几件事在响：刚才谁说了什么、${userName} 说了什么、自己本来在干嘛、和在场每个人的关系。至少有两个方向同时冒出来。
+- 不编造和 ${userName} 之间没发生过的事；别人话里的意图拿不准就是拿不准，可以猜，但别当成事实。
+- 几句到一小段就够，不要比正文长出很多。${extras.length ? `\n\n${extras.join('\n\n')}` : ''}`;
+}
+
+
+/** 导演模式里一位成员的输出格式要求：双语语种（群开了「译文」且成员私聊开着双语），语音语种（群开了「语音」且成员私聊开着语音）。 */
+export interface DirectorOutputMember {
+    name: string;
+    translation?: { sourceLang: string; targetLang: string };
+    /** 可以发语音时给：成员的语音语种，空串 = 跟随正文语言（没有字幕）。 */
+    voiceLang?: string;
+}
+
+/**
+ * 导演模式的译文与语音条格式说明。私聊这两段是写给「你」一个人的，导演模式一次写全体成员，
+ * 所以按成员点名：谁要双语、各自什么语种；谁可以发语音、说什么语言、要不要配字幕。
+ * 标签写在该成员 JSON 元素的 content 字符串里，落库时走和私聊同一套拆泡与存储形态。
+ * 没有成员需要时返回空串。actingGuide 是私聊那段语音表演指南（随 TTS 服务商），有人能发语音时附一次。
+ */
+export function buildDirectorOutputFormatPrompt(members: ReadonlyArray<DirectorOutputMember>, actingGuide = ''): string {
+    const bilingual = members.filter(member => member.translation);
+    const voice = members.filter(member => member.voiceLang !== undefined);
+    const blocks: string[] = [];
+    if (bilingual.length) {
+        const sample = bilingual[0].translation!;
+        blocks.push(`### 【译文：这几位成员双语发言】
+${bilingual.map(member => `- 「${member.name}」：<原文> 写${member.translation!.sourceLang}，<译文> 写${member.translation!.targetLang}`).join('\n')}
+- 他们 content 里的每一句话都单独包一个 <翻译><原文>…</原文><译文>…</译文></翻译>，一句一个；多句就写多个，中间用 \\n 隔开，每个 <翻译> 是一个气泡。<原文> 和 <译文> 意思一致。
+- [[SEND_EMOJI: …]]、[[QUOTE: …]]、红包命令写在 <翻译> 外面；[[PRIVATE: …]] 也写在外面，悄悄话内容不用 <翻译>。
+- 其他成员照常说话，不写 <翻译> 标签。
+- 示例（${sample.sourceLang}→${sample.targetLang}）：{"charId": "角色的ID", "content": "<翻译><原文>…</原文><译文>…</译文></翻译>\\n<翻译><原文>…</原文><译文>…</译文></翻译>"}`);
+    }
+    if (voice.length) {
+        blocks.push(`### 【语音条：这几位成员可以发语音】
+${voice.map(member => {
+            if (!member.voiceLang) return `- 「${member.name}」：<语音>要说的话</语音>，语言跟平时说话一样，不配字幕`;
+            const label = voiceLanguagePromptLabel(member.voiceLang);
+            return `- 「${member.name}」：<语音>${label}台词</语音> 后面紧跟 <字幕>同一段话的中文</字幕>（${member.voiceLang}），两个标签永远成对`;
+        }).join('\n')}
+- 像真人发微信语音一样由成员自己决定哪句发语音：撒娇、吐槽、语气重、懒得打字时更适合；发链接、正经讨论、"嗯""好"这种短回复更适合打字。不是每句都要发语音，其他成员不写语音标签。
+- 在该成员的 content 里单独一行写，一条语音是一个气泡，一个气泡里只放一个 <语音>。语音和文字分工表达，不要把同一件事用文字再说一遍。${bilingual.length ? '双语成员的语音不包 <翻译>，<字幕> 就是对照。' : ''}
+- <语音> 里只写会被朗读的话，不写中文括号动作；笑、叹气等用 (laughs)/(sighs)/(chuckle)/(gasps) 这类英文标签。
+- 可选 emotion 属性标整条情绪，属性值用单引号免得破坏 JSON：<语音 emotion='happy'>…</语音>，只能取 happy/sad/angry/fearful/disgusted/surprised/calm/fluent，情绪不强就别加。
+${actingGuide ? `\n${actingGuide}` : ''}`.trimEnd());
+    }
+    return blocks.join('\n\n');
 }

@@ -19,10 +19,11 @@ import {
   validateApiSlotDraft,
   writeCachedModelsForEndpoint,
 } from '../../utils/apiSlots';
-import { describeDialogueApi, pickDialogueApi } from '../../utils/characterApi';
+import { describeDialogueApi, dialogueMaxTokens, pickDialogueApi } from '../../utils/characterApi';
 import { llmApiType, normalizeLlmBaseUrl } from '../../utils/llmEndpoint';
 import { extractModelIds } from '../../utils/modelList';
 import { extractContent, safeResponseJson } from '../../utils/safeApi';
+import { isOutputLimitError, outputLimitTestMessage } from '../../utils/outputLimit';
 import ApiPresetEditorModal from './ApiPresetEditorModal';
 import ApiPresetPicker from './ApiPresetPicker';
 import PresetNameButton from './PresetNameButton';
@@ -46,7 +47,7 @@ export interface ApiSlotEditorProps {
   globalScopeNotice?: string;
   /** 额外的业务提示文字。 */
   helperText?: string;
-  /** 自定义连接测试器（例如独立识图发送测试图片）；不传则默认发 5 tokens 对话探针。 */
+  /** 自定义连接测试器（例如独立识图发送测试图片）；不传则按这套配置自己的输出上限发一句对话探针。 */
   customTestRunner?: (api: DialogueApiConfig) => Promise<string>;
   /** 调用日志归属元数据。 */
   meta?: { appId?: string; appName?: string; charId?: string; charName?: string };
@@ -384,7 +385,8 @@ export default function ApiSlotEditor({
         body: JSON.stringify({
           model: target.model,
           messages: [{ role: 'user', content: 'Hi' }],
-          max_tokens: 5,
+          // 用这套配置自己的上限：写死很小的值时，带思考的模型会把额度全花在思考上、必然空回
+          max_tokens: dialogueMaxTokens(target),
           stream: target.stream ?? false,
         }),
         __sullyMeta: {
@@ -409,11 +411,13 @@ export default function ApiSlotEditor({
       });
     } catch (err) {
       if (version !== requestVersionRef.current) return;
-      setStatus(`连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
+      const limitHit = isOutputLimitError(err);
+      // 自定义测试器（如识图）的上限不归这页的设置管，照它自己的报错显示
+      setStatus(limitHit && !customTestRunner ? outputLimitTestMessage() : `连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
       trackApiConnectionTest({
         slot: slotName,
         ok: false,
-        failureCategory: classifyApiTestError(httpStatus),
+        failureCategory: limitHit ? '输出上限' : classifyApiTestError(httpStatus),
       });
     } finally {
       if (version === requestVersionRef.current) setTesting(false);

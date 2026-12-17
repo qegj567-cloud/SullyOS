@@ -18,10 +18,11 @@ import {
   writeCachedModelsForEndpoint,
 } from '../../utils/apiSlots';
 import { collectPresetUsageSummary, type PresetUsageSummary } from '../../utils/apiSlotSync';
-import { pickDialogueApi } from '../../utils/characterApi';
+import { dialogueMaxTokens, pickDialogueApi } from '../../utils/characterApi';
 import { llmApiType, normalizeLlmBaseUrl } from '../../utils/llmEndpoint';
 import { extractModelIds } from '../../utils/modelList';
 import { extractContent, safeResponseJson } from '../../utils/safeApi';
+import { isOutputLimitError, outputLimitTestMessage } from '../../utils/outputLimit';
 import Modal from '../os/Modal';
 import DialogueApiFields from './DialogueApiFields';
 import ApiSaveFeedback from './ApiSaveFeedback';
@@ -300,7 +301,8 @@ export default function ApiPresetEditorModal({
         body: JSON.stringify({
           model: api.model,
           messages: [{ role: 'user', content: 'Hi' }],
-          max_tokens: 5,
+          // 用这套配置自己的上限：写死很小的值时，带思考的模型会把额度全花在思考上、必然空回
+          max_tokens: dialogueMaxTokens(api),
           stream: api.stream ?? false,
         }),
         __sullyMeta: { appId: 'settings', appName: '设置', ...testMeta, purpose: '测试预设连接', slotStream: api.stream },
@@ -318,11 +320,13 @@ export default function ApiPresetEditorModal({
       });
     } catch (err) {
       if (version !== requestVersionRef.current) return;
-      setStatus(`连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
+      const limitHit = isOutputLimitError(err);
+      // 自定义测试器（如识图）的上限不归这页的设置管，照它自己的报错显示
+      setStatus(limitHit && !customTestRunner ? outputLimitTestMessage() : `连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
       trackApiConnectionTest({
         slot: testSlotName,
         ok: false,
-        failureCategory: classifyApiTestError(httpStatus),
+        failureCategory: limitHit ? '输出上限' : classifyApiTestError(httpStatus),
       });
     } finally {
       if (version === requestVersionRef.current) setTesting(false);

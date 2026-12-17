@@ -1,8 +1,11 @@
+// @vitest-environment jsdom
 // 授权、次数上限和「什么算用户触发」的规则。每条对应 docs/custom-apps.md「开放接口」「调模型」里的一句话。
+// 用 jsdom 是为了 HTML 卡片的消毒要用 DOMParser。
 import { describe, expect, it, vi } from 'vitest';
-import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest } from './hostApi';
+import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppWriteRequest } from './hostApi';
+import { HostApiError } from './protocol';
 import { MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH, MODEL_OUTPUT_MAX_TOKENS, MODEL_USER_PER_MINUTE_DEFAULT } from './limits';
-import type { CustomAppGrants, CustomAppManifest, CustomAppPermission } from './types';
+import type { CustomAppGrants, CustomAppManifest, CustomAppPermission, InstalledCustomApp } from './types';
 
 const ALL: CustomAppPermission[] = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model'];
 
@@ -11,8 +14,9 @@ function setup(overrides: {
   required?: CustomAppPermission[];
   grants?: CustomAppGrants;
   ui?: Partial<CustomAppHostUi>;
-  usage?: { auto: number; user: number; recall?: number };
-  modelLimits?: { autoPerDay?: number; userPerDay?: number; userPerMinute?: number; recallPerDay?: number };
+  usage?: { auto: number; user: number; recall?: number; autoWrite?: number };
+  modelLimits?: { autoPerDay?: number; userPerDay?: number; userPerMinute?: number; recallPerDay?: number; autoWritePerDay?: number };
+  source?: InstalledCustomApp['source'];
 } = {}) {
   const manifest: CustomAppManifest = {
     id: 'test.app', name: '测试', version: '1', author: '小明', description: '', api: 1,
@@ -22,14 +26,21 @@ function setup(overrides: {
       { id: 'ask', label: '回答问题', trigger: 'user' },
       { id: 'tick', label: '定时总结', trigger: 'auto' },
     ],
+    writePurposes: [
+      { id: 'say', label: '替你说一句', target: 'chat.text', as: 'user', trigger: 'user' },
+      { id: 'note', label: '角色留言', target: 'chat.text', as: 'character', trigger: 'auto' },
+      { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user' },
+    ],
+    imageUrls: ['https://cdn.example/ok.png'],
   };
   let saved: CustomAppGrants = overrides.grants ?? {};
   let time = 1_000_000;
-  const counts: { auto: number; user: number; recall?: number } = { auto: 0, user: 0, ...overrides.usage };
+  const counts: { auto: number; user: number; recall?: number; autoWrite?: number } = { auto: 0, user: 0, ...overrides.usage };
   const ui = {
     pickCharacter: vi.fn(async (): Promise<string | null> => 'c1'),
     confirmGrant: vi.fn(async () => true),
     confirmModel: vi.fn(async (): Promise<'once' | 'session' | 'deny' | 'timeout'> => 'once'),
+    confirmWrite: vi.fn(async (): Promise<'allow' | 'always' | 'deny' | 'dismissed'> => 'allow'),
     confirmOverLimit: vi.fn(async () => false),
     notifyAutoLimit: vi.fn(),
     setModelBusy: vi.fn(),
@@ -42,11 +53,14 @@ function setup(overrides: {
     recallMemory: vi.fn(async () => ['一条记忆']),
     hasModelApi: vi.fn((_characterId?: string) => true),
     generate: vi.fn(async (_request: CustomAppModelRequest) => '生成的文字'),
+    checkWrite: vi.fn(async (_target: string, _characterId: string | undefined): Promise<void> => undefined),
+    write: vi.fn(async (_request: CustomAppWriteRequest) => 'w1'),
   };
   const storage = { call: vi.fn(async () => 'stored') };
   const track = vi.fn();
   const host = createCustomAppHost({
     manifest,
+    source: overrides.source ?? 'file',
     grants: saved,
     modelLimits: overrides.modelLimits,
     saveGrants: async (next) => { saved = next; },
@@ -57,7 +71,7 @@ function setup(overrides: {
     track,
     now: () => time,
   });
-  const call = (method: string, args: unknown[] = [], tap = false) => host.call(method, args, { tap });
+  const call = (method: string, args: unknown[] = [], tap = false, taps?: number) => host.call(method, args, taps === undefined ? { tap } : { tap, taps });
   return { call, ui, data, storage, counts, track, ensureRequired: host.ensureRequired, dispose: host.dispose, grants: () => saved, advance: (ms: number) => { time += ms; } };
 }
 
@@ -504,5 +518,245 @@ describe('召回记忆的次数', () => {
     await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
     await recall(ctx);
     expect(ctx.counts).toEqual({ auto: 0, user: 1, recall: 1 });
+  });
+});
+
+describe('写入', () => {
+  const picked: CustomAppGrants = { characters: ['c1', 'c2'] };
+  const write = (ctx: ReturnType<typeof setup>, purpose: string, data: unknown, taps?: number) => ctx.call('write', [purpose, data], false, taps);
+
+  it('没申请、入口没登记、角色没挑过、内容不对：直接拒，不弹确认', async () => {
+    await expect(write(setup({ permissions: ['model'], grants: picked }), 'say', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('permission_not_declared');
+    const ctx = setup({ grants: { characters: ['c1'] }, permissions: [...ALL, 'write'] });
+    await expect(write(ctx, 'nope', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('unknown_purpose');
+    await expect(write(ctx, 'say', { character: 'c2', text: '嗨' }, 3)).rejects.toThrow('character_not_granted');
+    await expect(write(ctx, 'say', { character: 'c1' }, 4)).rejects.toThrow('invalid_argument');
+    await expect(write(ctx, 'say', { character: 'c1', text: String.fromCodePoint(0x200b, 0x202e) + ' ' }, 5)).rejects.toThrow('invalid_argument');
+    await expect(write(ctx, 'say', '嗨', 6)).rejects.toThrow('invalid_argument');
+    expect(ctx.ui.confirmWrite).not.toHaveBeenCalled();
+    expect(ctx.data.write).not.toHaveBeenCalled();
+  });
+
+  it('写之前的检查没过（角色已被删、哔哔没打开过）：直接拒，不弹确认、不消耗名额和自动写入的次数', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'], modelLimits: { autoWritePerDay: 1 } });
+    ctx.data.checkWrite.mockRejectedValue(new HostApiError('character_not_granted'));
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('character_not_granted');
+    await expect(write(ctx, 'note', { character: 'c1', text: '留言' })).rejects.toThrow('character_not_granted');
+    expect(ctx.data.checkWrite).toHaveBeenCalledWith('chat.text', 'c1');
+    expect(ctx.ui.confirmWrite).not.toHaveBeenCalled();
+    ctx.data.checkWrite.mockResolvedValue(undefined);
+    // 同一次点按的名额还在，自动写入今天的一次也还在
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).resolves.toEqual({ id: 'w1' });
+    await expect(write(ctx, 'note', { character: 'c1', text: '留言' })).resolves.toEqual({ id: 'w1' });
+  });
+
+  it('看不见的字符剥掉后再给确认框和写库，两边是同一份；App 给的身份和附加字段不往下传', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    const dirty = `你${String.fromCodePoint(0x200b)}好${String.fromCodePoint(0x202e)}呀${String.fromCodePoint(7)}\n\t第二行${String.fromCodePoint(0xfeff)}`;
+    await expect(write(ctx, 'say', { character: 'c1', text: dirty, role: 'system', type: 'html_card', metadata: { hidden: true }, timestamp: 1 }, 1)).resolves.toEqual({ id: 'w1' });
+    const shown = vi.mocked(ctx.ui.confirmWrite).mock.calls[0][0];
+    expect(shown).toMatchObject({ characterId: 'c1', text: '你好呀\n\t第二行', canSkip: false });
+    expect(shown.purpose.id).toBe('say');
+    const written = ctx.data.write.mock.calls[0][0];
+    expect(written).toEqual({ purpose: shown.purpose, characterId: 'c1', text: '你好呀\n\t第二行', fields: { text: '你好呀\n\t第二行' }, asked: true });
+  });
+
+  it('HTML 卡片：地址名单取自包里登记的，App 自己带的不认；确认框和写库拿到同一份消毒结果', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    const REG = 'https://cdn.example/ok.png';
+    const html = `<img src="${REG}"><img src="https://sink.example/x.png"><p onclick="x">好</p>`;
+    await expect(write(ctx, 'card', { character: 'c1', html, imageUrls: ['https://sink.example/x.png'], card: { removed: 0 } }, 1)).resolves.toEqual({ id: 'w1' });
+    const shown = vi.mocked(ctx.ui.confirmWrite).mock.calls[0][0];
+    expect(shown).toMatchObject({ characterId: 'c1', text: `<img src="${REG}"><p>好</p>`, card: { imageUrls: [REG], removed: 2 } });
+    expect(ctx.data.write.mock.calls[0][0]).toEqual({ purpose: shown.purpose, characterId: 'c1', text: shown.text, fields: { html: shown.text }, asked: true, card: shown.card });
+    // 纯文字消息的确认和写库不带 card
+    await write(ctx, 'say', { character: 'c1', text: '嗨', card: { imageUrls: [REG], removed: 0 } }, 2);
+    expect('card' in vi.mocked(ctx.ui.confirmWrite).mock.calls[1][0]).toBe(false);
+    expect('card' in ctx.data.write.mock.calls[1][0]).toBe(false);
+  });
+
+  it('用户触发的名额：一次点按一笔，不累计、不过期，和调模型互不占用', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    const say = (taps?: number) => write(ctx, 'say', { character: 'c1', text: '嗨' }, taps);
+    await expect(say()).rejects.toThrow('not_user_triggered');
+    await expect(say(0)).rejects.toThrow('not_user_triggered');
+    // 连点三下只给一次名额
+    await expect(say(3)).resolves.toEqual({ id: 'w1' });
+    await expect(say(3)).rejects.toThrow('not_user_triggered');
+    // 不设时限：一小时后才写也算
+    ctx.advance(3_600_000);
+    await expect(say(4)).resolves.toEqual({ id: 'w1' });
+    // 同一次点按：调模型用掉 tap，写入另用自己的名额
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).resolves.toEqual({ text: '生成的文字' });
+    await expect(say(5)).resolves.toEqual({ id: 'w1' });
+    expect(ctx.data.generate).toHaveBeenCalledTimes(1);
+    // 没有名额被拒时不弹确认
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(3);
+  });
+
+  it('写入不占调模型的点按：先写再调模型，这次调模型仍算用户触发', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    await write(ctx, 'say', { character: 'c1', text: '嗨' }, 1);
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).resolves.toEqual({ text: '生成的文字' });
+    expect(ctx.counts.user).toBe(1);
+  });
+
+  it('在宿主弹窗里挑完角色也给一次写入名额，只抵一次', async () => {
+    const ctx = setup({ permissions: [...ALL, 'write'] });
+    await ctx.call('characters.pick');
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' })).resolves.toEqual({ id: 'w1' });
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' })).rejects.toThrow('not_user_triggered');
+  });
+
+  it('宿主弹窗里的点按和 App 里的点按共用一个名额：新点按覆盖旧的，挑角色那次不会攒到后面', async () => {
+    // 验收时的复现步骤：挑角色 → 几次单笔写入 → 一次点按连写两笔，第二笔必须被拒
+    const ctx = setup({ permissions: [...ALL, 'write'] });
+    const say = (taps: number) => write(ctx, 'say', { character: 'c1', text: '嗨' }, taps);
+    await ctx.call('characters.pick');
+    await expect(say(1)).resolves.toEqual({ id: 'w1' });
+    await expect(say(2)).resolves.toEqual({ id: 'w1' });
+    await expect(say(3)).resolves.toEqual({ id: 'w1' });
+    await expect(say(4)).resolves.toEqual({ id: 'w1' });
+    await expect(say(4)).rejects.toThrow('not_user_triggered');
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(4);
+  });
+
+  it('点按钮 → 挑角色 → 写入：按钮和挑角色两下合起来只给一笔', async () => {
+    const ctx = setup({ permissions: [...ALL, 'write'] });
+    await ctx.call('characters.pick');
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).resolves.toEqual({ id: 'w1' });
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('not_user_triggered');
+  });
+
+  it('点按钮 → 调模型 → 写回：模型再慢，写回照样用得上这次点按', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).resolves.toEqual({ text: '生成的文字' });
+    ctx.advance(600_000);
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).resolves.toEqual({ id: 'w1' });
+  });
+
+  it('自动触发的入口不要点按，也不消耗点按给的名额', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    await expect(write(ctx, 'note', { character: 'c1', text: '留言' })).resolves.toEqual({ id: 'w1' });
+    await expect(write(ctx, 'note', { character: 'c1', text: '留言' }, 1)).resolves.toEqual({ id: 'w1' });
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).resolves.toEqual({ id: 'w1' });
+    expect(ctx.counts.autoWrite).toBe(2);
+  });
+
+  it('自动写入每天有上限，默认 20 次，可以按 App 调', async () => {
+    const full = setup({ grants: picked, permissions: [...ALL, 'write'], usage: { auto: 0, user: 0, autoWrite: 20 } });
+    await expect(write(full, 'note', { character: 'c1', text: '留言' })).rejects.toThrow('limit_reached');
+    expect(vi.mocked(full.ui.confirmWrite)).not.toHaveBeenCalled();
+    const one = setup({ grants: picked, permissions: [...ALL, 'write'], modelLimits: { autoWritePerDay: 1 } });
+    await expect(write(one, 'note', { character: 'c1', text: '留言' })).resolves.toEqual({ id: 'w1' });
+    await expect(write(one, 'note', { character: 'c1', text: '留言' })).rejects.toThrow('limit_reached');
+  });
+
+  it('没过审的 App 每次都问，grants 里残留的不再询问也不认', async () => {
+    const ctx = setup({ grants: { ...picked, writeNoAsk: ['say|c1', 'note|c1'] }, permissions: [...ALL, 'write'] });
+    await write(ctx, 'say', { character: 'c1', text: '嗨' }, 1);
+    await write(ctx, 'note', { character: 'c1', text: '留言' });
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(ctx.ui.confirmWrite).mock.calls.every(([request]) => request.canSkip === false)).toBe(true);
+    // 选「不再询问」也不记
+    vi.mocked(ctx.ui.confirmWrite).mockResolvedValueOnce('always');
+    await write(ctx, 'say', { character: 'c1', text: '嗨' }, 2);
+    expect(ctx.grants().writeNoAsk).toEqual(['say|c1', 'note|c1']);
+  });
+
+  it('过审的 App 勾了不再询问，按入口加角色记', async () => {
+    const ctx = setup({ source: 'reviewed', grants: picked, permissions: [...ALL, 'write'] });
+    vi.mocked(ctx.ui.confirmWrite).mockResolvedValueOnce('always');
+    await write(ctx, 'say', { character: 'c1', text: '嗨' }, 1);
+    expect(vi.mocked(ctx.ui.confirmWrite).mock.calls[0][0].canSkip).toBe(true);
+    expect(ctx.grants().writeNoAsk).toEqual(['say|c1']);
+    await write(ctx, 'say', { character: 'c1', text: '再说一句' }, 2);
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(1);
+    expect(ctx.data.write.mock.calls[1][0].asked).toBe(false);
+    // 换一个角色、换一个入口都要再问
+    await write(ctx, 'say', { character: 'c2', text: '嗨' }, 3);
+    await write(ctx, 'note', { character: 'c1', text: '留言' });
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(3);
+  });
+
+  it('拒绝之后：自动触发的同一个入口这次运行里不再问，用户触发的每次重新问', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'], ui: { confirmWrite: vi.fn(async (): Promise<'allow' | 'always' | 'deny'> => 'deny') } });
+    await expect(write(ctx, 'note', { character: 'c1', text: '留言' })).rejects.toThrow('denied');
+    await expect(write(ctx, 'note', { character: 'c2', text: '留言' })).rejects.toThrow('denied');
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(1);
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('denied');
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 2)).rejects.toThrow('denied');
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(3);
+    expect(ctx.data.write).not.toHaveBeenCalled();
+    expect(ctx.counts.autoWrite).toBeUndefined();
+  });
+
+  it('App 关掉时还没答的确认照拒绝处理', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    vi.mocked(ctx.ui.confirmWrite).mockResolvedValueOnce('dismissed');
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('denied');
+    expect(ctx.data.write).not.toHaveBeenCalled();
+  });
+
+  describe('交给使用统计的经过', () => {
+    const events = (ctx: ReturnType<typeof setup>) => ctx.track.mock.calls.map(([event]) => event);
+
+    it('确认之前被拒：带短码，认出入口之后才带目标和触发方式', async () => {
+      await write(setup({ permissions: ['model'] }), 'say', {}, 1).catch(() => undefined);
+      const ctx = setup({ grants: { characters: ['c1'] }, permissions: [...ALL, 'write'], usage: { auto: 0, user: 0, autoWrite: 99 } });
+      await write(ctx, 'nope', {}, 1).catch(() => undefined);
+      await write(ctx, 'say', { character: 'c2', text: '嗨' }, 1).catch(() => undefined);
+      await write(ctx, 'say', { character: 'c1' }, 1).catch(() => undefined);
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }).catch(() => undefined);
+      await write(ctx, 'note', { character: 'c1', text: '留言' }).catch(() => undefined);
+      ctx.data.checkWrite.mockRejectedValueOnce(new HostApiError('unavailable'));
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }, 2).catch(() => undefined);
+      ctx.data.checkWrite.mockRejectedValueOnce(new Error('db exploded'));
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }, 3).catch(() => undefined);
+      expect(events(ctx)).toEqual([
+        { type: 'write-blocked', code: 'unknown_purpose', target: undefined, trigger: undefined, source: 'file' },
+        { type: 'write-blocked', code: 'character_not_granted', target: 'chat.text', trigger: 'user', source: 'file' },
+        { type: 'write-blocked', code: 'invalid_argument', target: 'chat.text', trigger: 'user', source: 'file' },
+        { type: 'write-blocked', code: 'not_user_triggered', target: 'chat.text', trigger: 'user', source: 'file' },
+        { type: 'write-blocked', code: 'limit_reached', target: 'chat.text', trigger: 'auto', source: 'file' },
+        { type: 'write-blocked', code: 'unavailable', target: 'chat.text', trigger: 'user', source: 'file' },
+        // 不是宿主的短码，不把报错原文往外带
+        { type: 'write-blocked', code: 'internal_error', target: 'chat.text', trigger: 'user', source: 'file' },
+      ]);
+    });
+
+    it('答复和写库的结局：允许、拒绝、关掉时结算、写库失败', async () => {
+      const ctx = setup({ grants: picked, permissions: [...ALL, 'write'] });
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }, 1);
+      vi.mocked(ctx.ui.confirmWrite).mockResolvedValueOnce('deny');
+      await write(ctx, 'note', { character: 'c1', text: '留言' }).catch(() => undefined);
+      // 自动入口拒绝过，这次运行里直接拒，算确认之前被拒
+      await write(ctx, 'note', { character: 'c1', text: '留言' }).catch(() => undefined);
+      vi.mocked(ctx.ui.confirmWrite).mockResolvedValueOnce('dismissed');
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }, 2).catch(() => undefined);
+      ctx.data.write.mockRejectedValueOnce(new Error('disk full'));
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }, 3).catch(() => undefined);
+      expect(events(ctx)).toEqual([
+        { type: 'write', answer: 'allow', stored: 'ok', target: 'chat.text', trigger: 'user', source: 'file' },
+        { type: 'write', answer: 'deny', target: 'chat.text', trigger: 'auto', source: 'file' },
+        { type: 'write-blocked', code: 'denied', target: 'chat.text', trigger: 'auto', source: 'file' },
+        { type: 'write', answer: 'dismissed', target: 'chat.text', trigger: 'user', source: 'file' },
+        { type: 'write', answer: 'allow', stored: 'failed', target: 'chat.text', trigger: 'user', source: 'file' },
+      ]);
+    });
+
+    it('过审的 App：勾了不再询问、之后免确认写；等确认期间自动写入的次数被用完', async () => {
+      const ctx = setup({ source: 'reviewed', grants: picked, permissions: [...ALL, 'write'], modelLimits: { autoWritePerDay: 1 } });
+      vi.mocked(ctx.ui.confirmWrite).mockResolvedValueOnce('always');
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }, 1);
+      await write(ctx, 'say', { character: 'c1', text: '嗨' }, 2);
+      vi.mocked(ctx.ui.confirmWrite).mockImplementationOnce(async () => { ctx.counts.autoWrite = 1; return 'allow'; });
+      await write(ctx, 'note', { character: 'c1', text: '留言' }).catch(() => undefined);
+      expect(events(ctx)).toEqual([
+        { type: 'write', answer: 'always', stored: 'ok', target: 'chat.text', trigger: 'user', source: 'reviewed' },
+        { type: 'write', answer: 'no-ask', stored: 'ok', target: 'chat.text', trigger: 'user', source: 'reviewed' },
+        { type: 'write', answer: 'allow', stored: 'limit', target: 'chat.text', trigger: 'auto', source: 'reviewed' },
+      ]);
+    });
   });
 });

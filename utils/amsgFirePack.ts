@@ -21,6 +21,7 @@ import { buildAppLockStatus } from './appLockPrompt';
 import { DEFAULT_MAX_UNANSWERED_SENDS } from './amsgLimits';
 import type { AwayAnchorInfo } from './awayMessagePrompt';
 import type { WorldbookRoll } from './worldbook';
+import { outputLimitMessage } from './outputLimit';
 
 // 连发上限的默认值与解析搬进了 amsgLimits（和其余几项上限住在一起），这里转出去给老调用方。
 export { DEFAULT_MAX_UNANSWERED_SENDS, resolveMaxUnansweredSends } from './amsgLimits';
@@ -145,6 +146,11 @@ export interface AmsgChatFailRecord {
    * 上的那份 lastError，客户端会把两边合起来看。
    */
   errorCode?: string;
+  /**
+   * reason 为 empty-generation 且这一轮是因为达到输出上限（max_tokens）才没写出正文时为 true。
+   * 可选字段：不认它的旧客户端照旧按 empty-generation 说话。
+   */
+  outputLimit?: true;
 }
 
 /** 读回来的失败留痕；形状不对返回 null（这是提示通道不硬失败，没有就报笼统原因）。 */
@@ -392,7 +398,7 @@ export interface AmsgLastSkip {
   occurrenceMs: number;
   /**
    * declined              角色到点看了最新的对话，自己决定这次不说（输出了 AMSG_SILENT_MARK）
-   * empty-generation      模型这次没写出任何能发的正文（空输出 / 纯拒答）
+   * empty-generation      模型这次没写出任何能发的正文（空输出 / 纯拒答；达到输出上限时另带 outputLimit）
    * side-effects-only     模型这次只做了副作用（点赞、写日记之类）却没说话，整条不发
    * stale                 到点时已经过期太久（服务停摆后恢复），不再补发
    * unanswered-limit      角色自排的任务到点时，用户未回复期间的连发次数已到用户设的上限
@@ -415,6 +421,13 @@ export interface AmsgLastSkip {
   skippedCount?: number;
   /** 循环任务快进到的下一次触发时刻；一次性任务没有下一次，为 null。 */
   nextSendAtMs?: number | null;
+  /**
+   * reason 为 empty-generation 时补充：这次没写出正文，是因为达到了输出上限（max_tokens），
+   * 带思考的模型把额度用在了思考上。不是这种情况就没有这个字段。
+   * 不新增 reason 值是为了新旧版本两两搭配都能读：旧客户端的 parseLastSkip 按白名单认 reason，
+   * 新值它会整条丢掉；多一个字段它只会忽略，照旧显示 empty-generation 那句。
+   */
+  outputLimit?: true;
 }
 
 export const parseLastSkip = (value: string): AmsgLastSkip | null => {
@@ -438,6 +451,7 @@ export const describeLastSkip = (skip: AmsgLastSkip, formatTime: (ms: number) =>
     case 'declined':
       return `${when} 那次主动消息没发——ta 到点看了看你们的对话，觉得这会儿不用再说了。`;
     case 'empty-generation':
+      if (skip.outputLimit === true) return `${when} 那次主动消息没发出来——${outputLimitMessage()}`;
       return `${when} 那次主动消息没发出来——ta 到点想了想，这次没写出要说的话。`;
     case 'side-effects-only':
       return `${when} 那次主动消息没发出来——ta 到点只顾着做事，一句话都没说，就没打扰你。`;

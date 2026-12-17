@@ -1032,7 +1032,7 @@ async function callLike520LLM<T>(opts: CallOptions<T>): Promise<T> {
                 throw new Error(`API ${response.status}`);
             }
 
-            const data = await safeResponseJson(response);
+            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             const content = data?.choices?.[0]?.message?.content;
             if (typeof content !== 'string' || !content.trim()) {
                 throw new Error('empty content');

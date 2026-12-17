@@ -32,6 +32,7 @@ import { PLATE_ROOMS } from './types';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
+import { describeOutputLimit } from '../outputLimit';
 import { safeParseJsonArray } from './jsonUtils';
 
 /** 从 localStorage 读取远程向量配置（与 pipeline.ts 同一份来源） */
@@ -379,6 +380,7 @@ ${material.recentEpisodes.length > 0 ? `
                     max_tokens: 8000,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '记忆消化' }
         );
@@ -1041,6 +1043,7 @@ ${memoryContext}
                     max_tokens: 8000,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '人格审视' }
         );
@@ -1106,7 +1109,7 @@ ${memoryContext}
             console.log(`🎭 [PersonalityDetect] ${charName} 从 ${jsonCandidates.length} 个 JSON 候选中命中目标：${pickedCandidate}`);
         } else {
             console.warn(`🎭 [PersonalityDetect] ${charName} 在 ${jsonCandidates.length} 个 JSON 候选里找不到含 style/ruminationTendency 的块。候选：${JSON.stringify(jsonCandidates)}，解析错误：${JSON.stringify(parseErrors)}`);
-            throw new Error(`性格检测: 回复里找不到含 style/ruminationTendency 的 JSON${finishReason === 'length' ? '（疑似输出被截断 finish_reason=length）' : ''}`);
+            throw new Error(`性格检测: 回复里找不到含 style/ruminationTendency 的 JSON${describeOutputLimit(data)}`);
         }
 
         {

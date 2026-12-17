@@ -445,6 +445,7 @@ const sully = Object.freeze({
   model: Object.freeze({
     generate: (request: unknown) => callHost('model.generate', [request]),
   }),
+  write: (purposeId: string, data: unknown) => callHost('write', [purposeId, data]),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 

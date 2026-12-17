@@ -1,4 +1,5 @@
 import { describeDevicePositionError, getCurrentPositionSmart } from './geo';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { AmapLocationError, parseAmapLocation, queryAmapLocation } from './amapUserLocation';
 import { GeoapifyLocationError, parseGeoapifyLocation, queryGeoapifyLocation } from './geoapifyUserLocation';
 import {
@@ -11,7 +12,8 @@ export type UserLocationSnapshot = { description: string } & (
     { kind: 'private' | 'place'; location: string; uncertain?: boolean; attribution?: 'geoapify' }
     | { kind: 'unavailable'; failureHint?: string }
 );
-const CONVERSATION_LOCATION_TIMEOUT_MS = 5000;
+// iOS 原生定位插件不理会 timeout，高精度单次取坐标常要 5 秒以上，5 秒会让每轮都超时。
+const CONVERSATION_LOCATION_TIMEOUT_MS = IS_IOS_PACKAGE ? 12000 : 5000;
 type LocationRequestMode = 'conversation' | 'preview' | 'manual';
 const pending = new Map<LocationRequestMode, Promise<UserLocationSnapshot | null>>();
 const activeRequests = new Set<AbortController>();

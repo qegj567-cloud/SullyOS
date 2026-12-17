@@ -2,6 +2,7 @@ import type { APIConfig, DietMetricKey } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { resolveEffectiveSlot } from './apiSlots';
 import { extractContent, safeFetchJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { resolveVisionApiEndpoint } from './visionApi';
 
 export interface DietMetricDef {
@@ -146,9 +147,10 @@ export async function callLifeAiCompletion(opts: {
             model: endpoint.model,
             messages: [{ role: 'user', content }],
             temperature: 0.2,
-            max_tokens: 1400,
+            max_tokens: MIN_FIXED_OUTPUT_TOKENS,
             stream: endpoint.stream ?? false,
         }),
+        __sullyFixedOutputLimit: true,
         __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },
     } as RequestInit, 1, opts.timeoutMs ?? 60_000, callMeta);
 

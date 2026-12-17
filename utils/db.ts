@@ -21,7 +21,7 @@ import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCa
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
-import { reportDatabaseFailure } from './databaseHealth';
+import { forgetDatabase, noteDatabaseCreated, noteDatabaseOpened, reportDatabaseFailure } from './databaseHealth';
 import { trackEvent } from './analytics';
 import {
     deleteCharacterSafetySnapshots,
@@ -54,8 +54,8 @@ import {
 import { ensureStoryTimelineRepair, invalidateStoryTimelineRepair } from './storyTheaterTimeline';
 
 import { orderWorldEpisodes } from './worldHome/episodeOrder';
-import type { InstalledCustomApp, CustomAppDataRecord } from './customApps/types';
-import { sanitizeRestoredCustomApps } from './customApps/restoredApps';
+import type { InstalledCustomApp, CustomAppDataRecord, CustomAppWriteRecord } from './customApps/types';
+import { mergeRestoredCustomAppIcon, sanitizeRestoredCustomApps } from './customApps/restoredApps';
 
 
 
@@ -100,7 +100,8 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v78：生活记录独立 App 新增 workout_routines（跟练动作本）。
 // v79：自定义 App（custom_apps 已安装的包，custom_app_data 各 App 自己的键值数据，见 docs/custom-apps.md）。
 //      有的测试库在更早的版本号上就建了这两张表，所以建表和建索引都按「不存在才建」写，不看 oldVersion。
-const DB_VERSION = 79;
+// v80：自定义 App 的写入记录 custom_app_writes（每笔写入一行，按 appId 建索引，见 docs/custom-apps.md「写入记录与撤销」）。
+const DB_VERSION = 80;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -161,6 +162,7 @@ const STORE_STORY_THEATER_PRESETS = 'story_theater_presets'; // 糯米机原生�
 const STORE_STORY_THEATER_MASKS = 'story_theater_masks'; // 剧场原创人物面具
 const STORE_CUSTOM_APPS = 'custom_apps';           // 自定义 App：已安装的包（主键 id = manifest.id）
 const STORE_CUSTOM_APP_DATA = 'custom_app_data';   // 自定义 App 自己的键值数据（主键 [appId, key]）
+const STORE_CUSTOM_APP_WRITES = 'custom_app_writes'; // 自定义 App 写回主应用的记录（主键 id，索引 appId）
 
 // API 调用记录：保留近 5 天，超期丢弃；再加一个硬上限防止异常情况撑爆
 const API_CALL_LOG_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000;
@@ -215,7 +217,7 @@ export function apiUsageByDay(entries: any[]): Record<string, ApiUsageDay> {
         if (!entry || entry.superseded || !Number.isFinite(entry.timestamp)) continue;
         const day = days[getLocalDateKey(new Date(entry.timestamp))] ||= { calls: 0, failures: 0, tokens: 0 };
         day.calls += 1;
-        if (!entry.ok && !entry.pending) day.failures += 1;
+        if ((!entry.ok || entry.outputLimit) && !entry.pending) day.failures += 1;
         day.tokens += digestNumber(entry.totalTokens);
     }
     return days;
@@ -287,7 +289,8 @@ const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
 
-function makeSpaceOpener(DB_NAME: string) {
+/** watchLoss：只有本页所在空间的主库参与「被清空重建」的识别，跨空间打开别人的库不算。 */
+function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
  let dbPromise: Promise<IDBDatabase> | null = null;
  const open = (): Promise<IDBDatabase> => {
   if (dbPromise) return dbPromise;
@@ -414,6 +417,13 @@ function makeSpaceOpener(DB_NAME: string) {
       const db = (event.target as IDBOpenDBRequest).result;
       const upgradeVersions = { ...openVersions, fromVersion: event.oldVersion, actualVersion: db.version };
       recordDatabaseOpen('upgrade-started', upgradeVersions);
+      // 主库从零建出来时，对一下它以前是否存在过（docs/backup-pipeline.md「主库被清空重建时的提示」）。
+      // dataLoss 是 Chromium 的非标准属性，整个网址只在清库后的第一次打开上出现一次，
+      // 常被别的库先拿走，所以以本机登记为准、它只作补充。
+      if (watchLoss && event.oldVersion === 0) {
+          const source = noteDatabaseCreated(DB_NAME, (event as IDBVersionChangeEvent & { dataLoss?: string }).dataLoss === 'total');
+          if (source) recordDatabaseOpen(source === 'reported' ? 'data-loss-reported' : 'data-loss', upgradeVersions);
+      }
       const upgradeTransaction = request.transaction!;
       upgradeTransaction.addEventListener('complete', () => recordDatabaseOpen('upgrade-committed', upgradeVersions));
       upgradeTransaction.addEventListener('abort', () => recordDatabaseOpen('upgrade-aborted', upgradeVersions, upgradeTransaction.error));
@@ -578,6 +588,13 @@ function makeSpaceOpener(DB_NAME: string) {
       // v79: 自定义 App。数据表按复合主键存，按 App 取一段用 [appId] ~ [appId, []] 的键范围，不需要另建索引。
       createStore(STORE_CUSTOM_APPS, { keyPath: 'id' });
       createStore(STORE_CUSTOM_APP_DATA, { keyPath: ['appId', 'key'] });
+      // v80: 写入记录。同样只看「有没有」：表在、索引缺的库也补上。
+      if (!db.objectStoreNames.contains(STORE_CUSTOM_APP_WRITES)) {
+          db.createObjectStore(STORE_CUSTOM_APP_WRITES, { keyPath: 'id' }).createIndex('appId', 'appId', { unique: false });
+      } else {
+          const writesStore = upgradeTransaction.objectStore(STORE_CUSTOM_APP_WRITES);
+          if (!writesStore.indexNames.contains('appId')) writesStore.createIndex('appId', 'appId', { unique: false });
+      }
 
       createStore(STORE_HOTNEWS, { keyPath: 'id' });
 
@@ -715,7 +732,7 @@ function makeSpaceOpener(DB_NAME: string) {
 
   dbPromise = promise;
   // Notify the app guard even when a background caller catches the rejection.
-  void promise.catch(reportDatabaseFailure);
+  void promise.then(() => { if (watchLoss) noteDatabaseOpened(DB_NAME); }, reportDatabaseFailure);
   return promise;
 };
 
@@ -724,7 +741,7 @@ function makeSpaceOpener(DB_NAME: string) {
 const spaceOpeners = new Map<string, ReturnType<typeof makeSpaceOpener>>();
 export function openSpaceDB(id: string): Promise<IDBDatabase> {
  let opener = spaceOpeners.get(id);
- if (!opener) { opener = makeSpaceOpener(spaceDatabaseName('AetherOS_Data', id)); spaceOpeners.set(id, opener); }
+ if (!opener) { opener = makeSpaceOpener(spaceDatabaseName('AetherOS_Data', id), id === SESSION_SPACE_ID); spaceOpeners.set(id, opener); }
  return opener.open();
 }
 export const openDB = () => { assertUserSpaceAvailable(SESSION_SPACE_ID); return openSpaceDB(SESSION_SPACE_ID); };
@@ -839,8 +856,10 @@ export const DB = {
       await clearEmojiOriginals(spaceId);
       await deleteSpaceSafetySnapshots(spaceId);
       return new Promise((resolve, reject) => {
-          const req = indexedDB.deleteDatabase(spaceDatabaseName('AetherOS_Data', spaceId));
-          req.onsuccess = () => resolve();
+          const name = spaceDatabaseName('AetherOS_Data', spaceId);
+          const req = indexedDB.deleteDatabase(name);
+          // 应用自己删的库，之后从零重建不算数据丢失。
+          req.onsuccess = () => { forgetDatabase(name); resolve(); };
           req.onerror = () => reject(req.error);
           req.onblocked = () => reject(new Error('请关闭其他 SullyOS 标签页后重试重置'));
       });
@@ -3565,13 +3584,53 @@ export const DB = {
       return transactionDone(tx, 'saveCustomApp');
   },
 
-  /** 卸载：包和它的全部数据在同一个事务里删，不会留下没有主人的数据。 */
+  /** 卸载：包、它的全部数据和写入记录在同一个事务里删，不会留下没有主人的数据。写进主应用的数据留着。 */
   deleteCustomApp: async (id: string): Promise<void> => {
       const db = await openDB();
-      const tx = db.transaction([STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA], 'readwrite');
+      const tx = db.transaction([STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA, STORE_CUSTOM_APP_WRITES], 'readwrite');
       tx.objectStore(STORE_CUSTOM_APPS).delete(id);
       tx.objectStore(STORE_CUSTOM_APP_DATA).delete(customAppDataRange(id));
+      const cursorRequest = tx.objectStore(STORE_CUSTOM_APP_WRITES).index('appId').openCursor(IDBKeyRange.only(id));
+      cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (!cursor) return;
+          cursor.delete();
+          cursor.continue();
+      };
       return transactionDone(tx, 'deleteCustomApp');
+  },
+
+  saveCustomAppWrite: async (record: CustomAppWriteRecord): Promise<void> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_CUSTOM_APP_WRITES, 'readwrite');
+      tx.objectStore(STORE_CUSTOM_APP_WRITES).put(record);
+      return transactionDone(tx, 'saveCustomAppWrite');
+  },
+
+  getCustomAppWrite: async (id: string): Promise<CustomAppWriteRecord | undefined> => {
+      const db = await openDB();
+      return requestResult(db.transaction(STORE_CUSTOM_APP_WRITES, 'readonly').objectStore(STORE_CUSTOM_APP_WRITES).get(id));
+  },
+
+  getCustomAppWrites: async (appId: string): Promise<CustomAppWriteRecord[]> => {
+      const db = await openDB();
+      return requestResult(db.transaction(STORE_CUSTOM_APP_WRITES, 'readonly').objectStore(STORE_CUSTOM_APP_WRITES).index('appId').getAll(IDBKeyRange.only(appId)));
+  },
+
+  /** 在同一个事务里读出一笔写入记录、改完写回；记录不在就什么都不做，返回 false。 */
+  updateCustomAppWrite: async (id: string, change: (record: CustomAppWriteRecord) => CustomAppWriteRecord): Promise<boolean> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_CUSTOM_APP_WRITES, 'readwrite');
+      const store = tx.objectStore(STORE_CUSTOM_APP_WRITES);
+      let found = false;
+      const request = store.get(id);
+      request.onsuccess = () => {
+          if (!request.result) return;
+          found = true;
+          store.put(change(request.result));
+      };
+      await transactionDone(tx, 'updateCustomAppWrite');
+      return found;
   },
 
   getCustomAppData: async (appId: string, key: string): Promise<CustomAppDataRecord | undefined> => {
@@ -4628,7 +4687,7 @@ export const DB = {
           });
       };
 
-      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, customApps, customAppData, workoutRoutines] = await Promise.all([
+      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, customApps, customAppData, customAppWrites, workoutRoutines] = await Promise.all([
           getAllFromStore(STORE_CHARACTERS),
           getAllFromStore(STORE_CHAR_GROUPS),
           getAllFromStore(STORE_MESSAGES),
@@ -4684,6 +4743,7 @@ export const DB = {
           getAllFromStore(STORE_LIFE_SETTINGS),
           getAllFromStore(STORE_CUSTOM_APPS),
           getAllFromStore(STORE_CUSTOM_APP_DATA),
+          getAllFromStore(STORE_CUSTOM_APP_WRITES),
           getAllFromStore(STORE_WORKOUT_ROUTINES),
       ]);
 
@@ -4732,6 +4792,7 @@ export const DB = {
           worldEpisodes,
           customApps,
           customAppData,
+          customAppWrites,
           worldHomeLocal: exportWorldHomeLocal(), // 家园本机配置：全局 API + 文风收藏（存 localStorage）
           luckinLocal: exportLuckinLocal(),       // 瑞幸 token + 启用状态（存 localStorage）
           mcdLocal: exportMcdLocal(),             // 麦当劳 token + 启用状态（存 localStorage）
@@ -4794,7 +4855,7 @@ export const DB = {
           'memory_nodes', 'memory_vectors', 'memory_links', 'topic_boxes', 'anticipations', 'event_boxes',
           'room_plates', 'digest_reports',
           'memory_batches', 'pixel_home_assets', 'pixel_home_layouts',
-          STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA,
+          STORE_CUSTOM_APPS, STORE_CUSTOM_APP_DATA, STORE_CUSTOM_APP_WRITES,
       ].filter(name => db.objectStoreNames.contains(name));
 
       const hasStore = (storeName: string) => availableStores.includes(storeName);
@@ -4919,6 +4980,7 @@ export const DB = {
           data.pixelHomeLayouts !== undefined,
           !mediaOnly && data.customApps !== undefined,
           !mediaOnly && data.customAppData !== undefined,
+          !mediaOnly && data.customAppWrites !== undefined,
           data.customAppIcons !== undefined,
           data.userProfile !== undefined,
           data.bankState !== undefined || data.bankDollhouse !== undefined,
@@ -5623,18 +5685,21 @@ export const DB = {
           await clearAndAdd(STORE_CUSTOM_APP_DATA, Array.isArray(rows) ? rows.filter(row => !droppedCustomAppIds.has(row?.appId)) : rows, '自定义 App 数据', false);
           data.customAppData = undefined as any;
       }, data.customAppData?.length || 0);
+      // 写入记录是文字，和 App 数据一样原样恢复；被丢掉的 App 的记录也不入库。
+      await runSection('自定义 App 写入记录', !mediaOnly && data.customAppWrites !== undefined, async () => {
+          const rows = await loaded(data.customAppWrites);
+          await clearAndAdd(STORE_CUSTOM_APP_WRITES, Array.isArray(rows) ? rows.filter(row => !droppedCustomAppIds.has(row?.appId)) : rows, '自定义 App 写入记录', false);
+          data.customAppWrites = undefined as any;
+      }, data.customAppWrites?.length || 0);
       await runSection('自定义 App 图标', data.customAppIcons !== undefined, async () => {
           const icons = (await loaded(data.customAppIcons) || []).filter(item => typeof item?.id === 'string' && typeof item.icon === 'string');
           if (hasStore(STORE_CUSTOM_APPS) && icons.length) {
               await beforeWrite(icons, '自定义 App 图标', true);
               const iconById = new Map(icons.map(item => [item.id, item]));
-              // 用户换过图标的，包里原图标的留底跟着一起补。
+              // 用户换过图标的，包里原图标的留底跟着一起补；图标算在包的指纹里，变了要重新核对审核状态。
               const patched = (await getAllFromStore<InstalledCustomApp>(STORE_CUSTOM_APPS))
                   .filter(app => iconById.has(app.id))
-                  .map(app => {
-                      const { icon, packageIcon } = iconById.get(app.id)!;
-                      return { ...app, icon, ...(typeof packageIcon === 'string' ? { packageIcon } : {}) };
-                  });
+                  .map(app => mergeRestoredCustomAppIcon(app, iconById.get(app.id)!));
               await putItems(STORE_CUSTOM_APPS, patched, '自定义 App 图标', false);
           }
           data.customAppIcons = undefined as any;

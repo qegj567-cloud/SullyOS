@@ -67,6 +67,8 @@ export type ApiTestFailureCategory =
   | '频率或额度限制'
   | '服务端错误'
   | '返回内容为空'
+  /** 接口通了，但达到输出上限（max_tokens）、没写出正文 */
+  | '输出上限'
   | '请求超时'
   | '网络或跨域'
   | '其他';
@@ -94,7 +96,7 @@ export function trackApiConnectionTest(params: {
   };
   if (!params.ok) {
     const allowedCategories: readonly ApiTestFailureCategory[] = [
-      '鉴权失败', '地址不存在', '频率或额度限制', '服务端错误', '返回内容为空', '请求超时', '网络或跨域', '其他',
+      '鉴权失败', '地址不存在', '频率或额度限制', '服务端错误', '返回内容为空', '输出上限', '请求超时', '网络或跨域', '其他',
     ];
     payload.原因 = params.failureCategory && allowedCategories.includes(params.failureCategory)
       ? params.failureCategory

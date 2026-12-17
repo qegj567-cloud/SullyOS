@@ -27,8 +27,11 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-/** 一轮扫描最多抓多少个 js / 多少字节。撞上就停，并且判失败。 */
-const DEFAULT_LIMITS = { maxFiles: 300, maxBytes: 120 * 1024 * 1024 };
+/**
+ * 一轮扫描最多抓多少个 js / 多少字节。撞上就停，并且判失败。
+ * 上限只是防止抓取失控，要明显高于实际文件数：2026-12 的线上产物是 313 个 js、27 MB。接近时调高。
+ */
+const DEFAULT_LIMITS = { maxFiles: 600, maxBytes: 120 * 1024 * 1024 };
 
 /**
  * 产物里出现的 tracker 脚本地址长这样。跟 assert-privacy.sh 的判定保持一致。

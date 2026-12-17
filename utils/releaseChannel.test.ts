@@ -57,6 +57,12 @@ describe('release-channel-gate.js', () => {
     expect(run.store[CANARY_BOOT_ATTEMPTS_KEY]).toBe('1');
   });
 
+  it('跳去 canary 时带着安装链接的参数，canary 那边才接得上链接安装', () => {
+    const fingerprint = 'a'.repeat(64);
+    expect(runGate('stable', `${HOME}?install-app=${fingerprint}`, { [RELEASE_CHANNEL_STORAGE_KEY]: 'canary' }).to).toBe(`/canary/?install-app=${fingerprint}`);
+    expect(runGate('canary', `${HOME}canary/?install-app=${fingerprint}`).to).toBe(`/?install-app=${fingerprint}`);
+  });
+
   it('falls back to stable after two canary boots that never became healthy', () => {
     const run = runGate('stable', HOME, { [RELEASE_CHANNEL_STORAGE_KEY]: 'canary', [CANARY_BOOT_ATTEMPTS_KEY]: '2' });
     expect(run.to).toBeUndefined();

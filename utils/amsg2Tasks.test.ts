@@ -1,4 +1,6 @@
 // utils/amsg2Tasks.test.ts
+import { OUTPUT_LIMIT_MARKER, outputLimitMessage } from './outputLimit';
+import { textErrorAdvice } from './errorSelfCheck';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -406,6 +408,15 @@ describe('describeInstantChatFailure', () => {
       .toBe('模型这轮没有生成内容（空输出或拒答）');
     expect(describeInstantChatFailure({ reason: 'side-effects-only' }))
       .toBe('角色这轮只做了动作，没有文字回复');
+  });
+
+  it('empty-generation 带 outputLimit：一句短的原因和去处，句末不带句号（调用方还要往后接）', () => {
+    const text = describeInstantChatFailure({ reason: 'empty-generation', outputLimit: true })!;
+    expect(text).toBe('输出上限（max_tokens）太小，可以调低思考或调大「私聊最大生成 Token」');
+    expect(text).toContain(OUTPUT_LIMIT_MARKER);
+    expect(text.length).toBeLessThan(outputLimitMessage().length / 2);
+    // 落进聊天的整句，自检照样认得出是输出上限
+    expect(textErrorAdvice(`[即时对话没能完成：${text}。可以重新发一次。]`)?.title).toContain('输出上限（max_tokens）太小');
   });
 
   it('一长串原始报错照样截断；没有 lastError → null', () => {

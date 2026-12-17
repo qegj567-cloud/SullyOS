@@ -14,6 +14,7 @@ import { IMPORT_IN_PROGRESS_KEY, useOS } from '../context/OSContext';
 import { importPhaseLabel, type ImportProgressMarker } from '../utils/backupImportPolicy';
 import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
 import CustomAppCrashNotice from './customApps/CustomAppCrashNotice';
+import { takeCustomAppInstallParam } from '../utils/customApps/installLink';
 import CustomAppModelPill from './customApps/CustomAppModelPill';
 import StatusBar from './os/StatusBar';
 import FriendFeedNotification from './os/FriendFeedNotification';
@@ -506,7 +507,7 @@ const AppEnterStage: React.FC<{
 const TOP_BANNER_REM = 1.75;
 
 const PhoneShell: React.FC = () => {
-  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId } = useOS();
+  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId, openAppManagerToInstallLink } = useOS();
   const useIOSStandaloneLayout = isIOSStandaloneWebApp();
   const reducedBlur = useReducedBlur();
   const deploymentNotice = useDeploymentNotice();
@@ -782,6 +783,17 @@ const PhoneShell: React.FC = () => {
     });
   }, [beforeBackupBlocked, isDataLoaded, isLocked]);
   const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder || showAutoBackupSetup;
+
+  // 网页带着 ?install-app=<指纹> 打开：解锁、版本公告这些都过了，再进应用管理走链接安装（docs/custom-apps.md「安装的几条路」）。
+  // 排在版本公告之后，免得公告盖在安装弹窗上；参数在这一刻读走并从地址栏去掉，刷新不重复触发。
+  const installLinkTaken = useRef(false);
+  useEffect(() => {
+    if (installLinkTaken.current || beforeBackupBlocked) return;
+    if (!isDataLoaded || isLocked || !(bootDone || !bootAnimationEnabled)) return;
+    installLinkTaken.current = true;
+    const fingerprint = takeCustomAppInstallParam();
+    if (fingerprint) openAppManagerToInstallLink(fingerprint);
+  }, [beforeBackupBlocked, isDataLoaded, isLocked, bootDone, bootAnimationEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
   const confirmAutoBackupSetup = (settings: AutoBackupSettings) => {
     updateAutoBackupSettings({ ...settings, setupDialogSeen: true });
     setShowAutoBackupSetup(false);

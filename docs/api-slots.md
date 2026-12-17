@@ -25,12 +25,14 @@
 
 - **绑定预设后直接显示紧凑表单**：复用 ApiPresetEditorModal 的内联模式，直接修改接口、URL、Key、模型与参数，仍经 updateApiPreset 同步全部使用位置；不展示摘要卡片或独立配置按钮。上方随时选择其他预设，名称、分组、复制和删除由长按管理。
 - **自动保存的提交门禁**：切换预设、选定模型、拨动开关立即落盘；密钥在独立编辑框点「应用」才交给槽位，其他文本编辑在输入框失焦时校验；输入和停顿期间不写入、不触发全局同步，，仅当「地址为合法 HTTP(S) 且模型非空（密钥允许为空以支持本地免密模型）」或「连接字段全部清空（恢复跟随）」时才提交存储与云端同步。填了一半的半成品只停留在面板内并提示缺失项，关闭面板时自动丢弃未完成草稿，防止半截密钥进入后台任务或云端凭据表。
+- **测试连接**：默认探针只发一句「Hi」，`max_tokens` 用这套配置自己的「私聊最大生成 Token」（没填是 8000，同 `dialogueMaxTokens`）。上限给得很小的话，带思考的模型会把额度全花在思考上、必然空回，所以不另设一个很小的测试值。达到上限没写出正文时提示「接口连通，但输出上限（max_tokens）太小」并指向同一页「高级」里的这个设置，其它原因的空回复仍提示回复为空；自定义测试器（如识图）按它自己的报错显示。见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」。
 - **地址规范化时机**：打字过程中保持输入原样不改写光标位置；在输入框失焦或切换接口类型时执行 `normalizeLlmBaseUrl`（例如 Anthropic 原生接口自动规范为 `/v1/messages`）并回显。
 
 ## 副 API、云端凭据与流式隔离
 
 - **情绪 API 只存全局一份**：运行时只读 `apiConfig.emotionApi`，角色的 `emotionConfig` 只存自己的开关。旧版按角色存的 `emotionConfig.api` 不再读写：抄到每个角色身上的副本只能同步当前用户空间，其他空间的副本会过期，读它会用上旧 Key，或把已清空的情绪 API 捞回全局。旧字段只在启动时的一次性迁移（`claimEmotionApiMigration`，每台设备一次）和导入旧备份前的提醒里读，见 [`backup-pipeline.md`](./backup-pipeline.md)。
 - **副 API 统一回退主对话 API**：记忆宫殿副 API（`memoryPalaceConfig.lightLLM`）、全局情绪副 API（`apiConfig.emotionApi`）和心象翻译 API（`apiConfig.thinkingTranslationApi`）留空时均整套回退至解析后的全局主对话 API。任何槽位在单独配置时均整套采用自身凭据，禁止跨配置逐字段补齐。
+- **群聊**：导演模式用 `resolveGlobalMainApi` 解析后的全局主 API；公共话题盒总结属辅助任务，用 `resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, apiConfig)`，记忆副 API 留空时回退主 API。见 [`group-chat.md`](./group-chat.md#生成参数)。
 - **主动消息 2.0 云端凭据重算**：主对话 API、预设增删改、全局情绪副 API 与记忆宫殿副 API 变更时，统一通过防抖队列重算所有用户空间角色的 `chat`、`emotion` 和 `memory` 云端凭据行（见 [`amsgStateSync.ts`](../utils/amsgStateSync.ts)），确保副 API 留空回退主 API 的场景下更换主密钥后云端后台整理同步更新。
 - **透明流式升级同源隔离**：[`streamUpgrade.ts`](../utils/streamUpgrade.ts) 优先遵循槽位自身显式声明的 `slotStream`；未显式声明时仅对与全局主对话 API 同源的请求启用防空闲超时流式升级，不跨服务商改动其他渠道的流式参数。
 

@@ -9,7 +9,7 @@ import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
 import { AppID } from '../types';
 import { parseStandardWorldbook, serializeSullyWorldbook, upsertMountedWorldbooks } from './worldbook';
-import { CUSTOM_APP_SAMPLE } from './customApps/devGuide';
+import { CUSTOM_APP_SAMPLE, CUSTOM_APP_WRITE_EXAMPLE } from './customApps/devGuide';
 import { validateManifest } from './customApps/manifest';
 import { buildCollaborationModelMessages } from '../features/collaboration/context';
 import {
@@ -422,6 +422,32 @@ describe('custom-app maker (App 制作)', () => {
     expect(doc).toContain('必需');
     expect(doc).toContain('总结&lt;一周&gt;');
     expect(doc).toContain('自动');
+  });
+
+  it('the write example in the prompt goes through block → validation → preview → installable package', () => {
+    const { manifest } = CUSTOM_APP_WRITE_EXAMPLE;
+    // 模型看到的就是这份示例
+    expect(prompt).toContain(JSON.stringify(manifest, null, 2));
+    expect(prompt).toContain(CUSTOM_APP_WRITE_EXAMPLE.code);
+    const code = `${CUSTOM_APP_SAMPLE.code.trim()}\n\n${CUSTOM_APP_WRITE_EXAMPLE.code.trim()}`;
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest, null, 2), code)).artifacts;
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const doc = buildInstallablePreviewDocument(artifact);
+    for (const purpose of manifest.writePurposes!) expect(doc).toContain(purpose.label);
+    expect(doc).toContain('角色的日度记忆');
+    expect(doc).toContain('私聊里的卡片，以你的名义');
+    expect(doc).toContain('卡片里的外部图片');
+    for (const url of manifest.imageUrls!) expect(doc).toContain(url);
+    const pkg = installableToCustomAppPackage(artifact);
+    expect(pkg.manifest).toEqual({ ...manifest, requiredPermissions: [] });
+    expect(pkg.code).toBe(code);
+  });
+
+  it('a write entry the validator rejects never reaches the installer', () => {
+    const manifest = { ...CUSTOM_APP_WRITE_EXAMPLE.manifest, writePurposes: [{ id: 'send', label: '发消息', target: 'chat.text', trigger: 'user' }] };
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), 'var a = 1;')).artifacts;
+    expect(validateInstallableArtifact(artifact)[0]).toContain('as');
+    expect(() => installableToCustomAppPackage(artifact)).toThrow('as');
   });
 
   it('carries the previous version into the next turn through the attachment text', () => {

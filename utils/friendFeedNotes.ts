@@ -1,4 +1,5 @@
 import type {Message} from '../types';
+import type {CustomAppWriteOrigin} from './customApps/types';
 import {FRIEND_FEED_EXCERPT_LIMIT} from './friendFeedMaterial';
 import {sourceContext, type FriendFeedSource} from './friendFeedSource';
 
@@ -24,13 +25,14 @@ export function friendFeedCommentContext(note: FriendFeedCommentNote): string {
     if(note.kind==='replied')return `[哔哔记录 · 自己的评论收到回复，非私聊回复]\n${note.postAuthor}的动态：${note.postExcerpt}\n你此前的评论：${note.replyTo||''}\n收到回复：${note.comment}${attribution}`;
     return `[哔哔记录 · 已发布的评论，非私聊回复]\n${note.postAuthor}的动态：${note.postExcerpt}${note.replyTo ? `\n回应的评论：${note.replyTo}` : ''}\n你评论${identity}：${note.comment}${attribution}`;
 }
-export function addFriendFeedNote(tx: IDBTransaction, charId: string, note: FriendFeedCommentNote) {
+/** initiatedBy：卡片是由自定义 App 发的动态引出来的，带上同一个来源标记。返回写库请求，事务提交后从它读消息 id。 */
+export function addFriendFeedNote(tx: IDBTransaction, charId: string, note: FriendFeedCommentNote, initiatedBy?: CustomAppWriteOrigin) {
     const compact = {...note, ...(note.source ? {source: {...note.source, text: note.source.text.slice(0, FRIEND_FEED_EXCERPT_LIMIT),
         truncated: note.source.truncated || note.source.text.length > FRIEND_FEED_EXCERPT_LIMIT}} : {})};
-    tx.objectStore('messages').add({
+    return tx.objectStore('messages').add({
         charId, role: 'system', type: 'friend_feed_card', timestamp: Date.now(),
         content: friendFeedCommentContext(compact),
-        metadata: {source: 'friend_feed', friendFeedComment: compact},
+        metadata: {source: 'friend_feed', friendFeedComment: compact, ...(initiatedBy ? {initiatedBy} : {})},
     } satisfies Omit<Message, 'id'>);
 }
 export function announceFriendFeedHistory(charIds: string[]) {

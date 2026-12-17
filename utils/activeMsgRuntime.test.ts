@@ -2750,6 +2750,21 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
     expect(String(note!.content)).toContain('模型这轮没有生成内容');
   }, 20000);
 
+  it('带 outputLimit → 说明是输出上限太小（新 worker 才带）', async () => {
+    const charId = 'char-errpush-limit';
+    await DB.saveCharacter({ id: charId, name: '上限角色' } as any);
+    setInstantChatPending(charId, 'uuid-errpush-limit');
+
+    await handleInstantErrorPushMessage({
+      metadata: { charId, taskUuid: 'uuid-errpush-limit', reason: 'empty-generation', outputLimit: true },
+    });
+
+    const msgs = await DB.getRecentMessagesByCharId(charId, 10);
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
+    expect(String(note!.content)).toContain('输出上限（max_tokens）太小');
+    expect(String(note!.content)).not.toContain('。。');
+  }, 20000);
+
   it('uuid 对不上（用户已经重发了新一轮）→ 不动账', async () => {
     const charId = 'char-errpush-miss';
     await DB.saveCharacter({ id: charId, name: '重发角色' } as any);

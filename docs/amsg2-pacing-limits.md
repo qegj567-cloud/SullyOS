@@ -87,6 +87,8 @@
 
 过了这几道就生成。到点时用户在不在聊天不拦发送：角色看着最新的对话自己决定说不说（提示词里的【开口之前】），决定不说时输出 `AMSG_SILENT_MARK`，记成 `declined`。
 
+生成完没有能发的正文记成 `empty-generation`。最后一轮的结束原因是达到输出上限（`max_tokens`）时，`last_skip` 另带 `outputLimit: true`，面板那句换成输出上限太小的统一说法（`outputLimitMessage`，见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」）。reason 不另起新值：旧客户端的 `parseLastSkip` 按白名单认 reason，新值会让它把整条丢掉；多一个字段它只会忽略、照旧显示原来那句。回给客户端的 `fire-skipped` 不带这个字段，给角色看的回执仍是「当时没写出要说的话」：那句进提示词，原因是用户这边的设置，不是角色该知道的事。
+
 除了 `schedule-off`，每次没发还会用 `ctx.emitResult` 回一条 `fire-skipped` 结果（不弹通知）。客户端收到后记进回执台账，角色下一轮聊天时在排程现状块里看到这条没发和原因（`utils/amsgFireSkipResult.ts`、`utils/amsgFireSkipResultApply.ts`）。
 
 `in-person` 的回执优先交给见面的下一轮：只写原本想说的事、不写时间，口吻是想起来就当面顺口提、忘了也正常（`buildInPersonNoticesText`）。发出那一轮就销账。见面结束前没赶上的，下一轮聊天照常出现在排程现状块里。离开见面后，云端那份记录还要 45 秒才过期，这期间到点的也按 `in-person` 作废，这是预期行为，回执同样交给下一轮聊天。生成到一半用户进了见面，推送前那道复查也记成 `in-person`。

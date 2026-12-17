@@ -1,6 +1,7 @@
 import type { ApiPreset, CharacterProfile, DialogueApiConfig, SystemLog } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { redactRelayTokensInText } from './networkRequestSource';
+import { OUTPUT_LIMIT_FIXED_MARKER, OUTPUT_LIMIT_MARKER } from './outputLimit';
 
 export interface ErrorAdvice { title: string; action: string }
 type Endpoint = Pick<DialogueApiConfig, 'baseUrl' | 'model'> & { apiKey?: string };
@@ -292,7 +293,18 @@ export function textErrorAdvice(message: string, detail = '', isIosPackage = fal
     if (/API返回了HTML而非JSON|API返回了无效JSON|API流式响应未返回有效数据/.test(text)) return advice('API 没有返回可用的回复', '请重试一次，持续出现请联系这套 API 的服务商。');
     if (/\[记忆宫殿·硅基流动\]/.test(message)) return siliconAdvice(Number(text.match(/Embedding API error (\d+)/)?.[1]), text);
     const feature = /记忆提取/.test(text) ? '记忆提取' : /性格检测/.test(text) ? '性格检测' : '这次生成';
-    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '没完成，模型回复被截断了', '请重新生成一次。');
+    // 两条都对着输出上限：额度不够时原样重试大概率还是一样，要先调上限或思考量
+    // 剧情见面等功能有自己的「最大输出」，所以不只点名一处设置
+    const raiseLimit = '请调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」），或调低、关闭思考后再试。';
+    if (text.includes(OUTPUT_LIMIT_MARKER) || /用完输出额度/.test(text)) {
+        // 短版文案（上限写死在功能里、设置调不了）带固定片段；通用文案对两种上限都说得通，所以也带上反馈
+        const fixed = text.includes(OUTPUT_LIMIT_FIXED_MARKER);
+        return advice(feature + '没完成，输出上限（max_tokens）太小', '带思考的模型会先把额度用在思考上，正文一个字都没写出来。'
+            + (fixed
+                ? '这项功能的上限不能在设置里调，可以先调低或关闭思考；仍然出现，请向我们反馈。'
+                : '可以调低或关闭思考，或调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」）；调过仍然出现，请向我们反馈。'));
+    }
+    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '没完成，模型回复被截断了', '多半是输出上限（max_tokens）不够，直接重试未必有用。' + raiseLimit);
     if (/(模型|LLM|记忆提取|性格检测|模型回复|模型输出)[^\n]{0,40}(未返回有效\s*JSON|格式不正确|没有按.*格式|找不到.*JSON|格式错误)/i.test(text)) return advice(feature + '没完成，模型回复的格式不对', '请重新生成一次，反复出现可以换个模型。');
 }
 

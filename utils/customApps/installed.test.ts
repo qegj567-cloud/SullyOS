@@ -32,7 +32,7 @@ const summaryOf = (id: string) => getInstalledCustomAppsSnapshot().apps.find((ap
 describe('已安装列表', () => {
   it('安装后列表里出现摘要，摘要不带代码', async () => {
     const id = freshId();
-    await installCustomApp(pkg(id, '1.0.0', 'const 名字 = "小明";'), 'file');
+    await installCustomApp(pkg(id, '1.0.0', 'const 名字 = "小明";'));
     const summary = summaryOf(id)!;
     expect(getInstalledCustomAppsSnapshot().loaded).toBe(true);
     expect(summary).toMatchObject({ id, name: '小明的记账本', version: '1.0.0', author: '小明', icon: ICON, source: 'file', disabled: false, storageQuotaBytes: STORAGE_DEFAULT_QUOTA_BYTES });
@@ -43,14 +43,14 @@ describe('已安装列表', () => {
 
   it('同标识再装是更新：安装时间、停用、配额和数据都保留，包的内容换成新的', async () => {
     const id = freshId();
-    const first = await installCustomApp(pkg(id), 'file');
+    const first = await installCustomApp(pkg(id));
     await setCustomAppDisabled(id, true);
     await setCustomAppQuota(id, 50 * 1024 * 1024);
     await createCustomAppStorage(id, STORAGE_DEFAULT_QUOTA_BYTES).call('storage.set', ['k', '旧数据']);
 
     vi.spyOn(Date, 'now').mockReturnValue(first.installedAt + 1000);
     try {
-      await installCustomApp(pkg(id, '2.0.0', '新代码();'), 'file');
+      await installCustomApp(pkg(id, '2.0.0', '新代码();'));
     } finally { vi.restoreAllMocks(); }
 
     const saved = await DB.getCustomApp(id);
@@ -62,13 +62,13 @@ describe('已安装列表', () => {
 
   it('从文件更新：给过的授权整份清空，调模型的上限和全屏保留', async () => {
     const id = freshId();
-    await installCustomApp(pkg(id), 'file');
+    await installCustomApp(pkg(id));
     await setCustomAppGrants(id, { characters: ['c1'], chatRead: ['c1'], userProfile: true, modelNoAsk: true });
     await setCustomAppModelLimits(id, { autoPerDay: 10 });
     await setCustomAppFullscreen(id, true);
     expect(summaryOf(id)).toMatchObject({ grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 10 } });
 
-    await installCustomApp(pkg(id, '2.0.0'), 'file');
+    await installCustomApp(pkg(id, '2.0.0'));
     expect(await DB.getCustomApp(id)).toMatchObject({ fullscreen: true });
     expect((await DB.getCustomApp(id))!.grants).toBeUndefined();
     expect(summaryOf(id)).toMatchObject({ grants: {}, modelLimits: { autoPerDay: 10 } });
@@ -76,7 +76,7 @@ describe('已安装列表', () => {
 
   it('卸载连数据一起删掉，列表里也没了', async () => {
     const id = freshId();
-    await installCustomApp(pkg(id), 'file');
+    await installCustomApp(pkg(id));
     await createCustomAppStorage(id, STORAGE_DEFAULT_QUOTA_BYTES).call('storage.set', ['k', 1]);
     await uninstallCustomApp(id);
     expect(summaryOf(id)).toBeUndefined();
@@ -86,7 +86,7 @@ describe('已安装列表', () => {
 
   it('清空数据只清数据，包还在', async () => {
     const id = freshId();
-    await installCustomApp(pkg(id), 'file');
+    await installCustomApp(pkg(id));
     await createCustomAppStorage(id, STORAGE_DEFAULT_QUOTA_BYTES).call('storage.set', ['k', 1]);
     await clearCustomAppData(id);
     expect(await DB.getCustomAppDataUsage(id)).toBe(0);
@@ -97,7 +97,7 @@ describe('已安装列表', () => {
     const listener = vi.fn();
     const unsubscribe = subscribeInstalledCustomApps(listener);
     const id = freshId();
-    await installCustomApp(pkg(id), 'file');
+    await installCustomApp(pkg(id));
     expect(listener).toHaveBeenCalledTimes(1);
     await setCustomAppDisabled(id, true);
     expect(listener).toHaveBeenCalledTimes(2);
@@ -107,13 +107,13 @@ describe('已安装列表', () => {
     await uninstallCustomApp(id);
     expect(listener).toHaveBeenCalledTimes(4);
     unsubscribe();
-    await installCustomApp(pkg(freshId()), 'file');
+    await installCustomApp(pkg(freshId()));
     expect(listener).toHaveBeenCalledTimes(4);
   });
 
   it('配额被夹在可调范围里', async () => {
     const id = freshId();
-    await installCustomApp(pkg(id), 'file');
+    await installCustomApp(pkg(id));
     await setCustomAppQuota(id, 1);
     expect((await DB.getCustomApp(id))!.storageQuotaBytes).toBe(STORAGE_QUOTA_MIN_BYTES);
     await setCustomAppQuota(id, STORAGE_QUOTA_MAX_BYTES * 10);
@@ -126,7 +126,7 @@ describe('已安装列表', () => {
     const mine = 'data:image/png;base64,AAAA';
     const another = 'data:image/png;base64,BBBB';
     const newPackageIcon = 'data:image/png;base64,CCCC';
-    await installCustomApp(pkg(id), 'file');
+    await installCustomApp(pkg(id));
     expect(summaryOf(id)!.iconCustomized).toBe(false);
 
     await setCustomAppIcon(id, mine);
@@ -134,7 +134,7 @@ describe('已安装列表', () => {
     expect(await DB.getCustomApp(id)).toMatchObject({ icon: another, packageIcon: ICON });
     expect(summaryOf(id)).toMatchObject({ icon: another, iconCustomized: true });
 
-    await installCustomApp({ ...pkg(id, '2.0.0'), icon: newPackageIcon }, 'file');
+    await installCustomApp({ ...pkg(id, '2.0.0'), icon: newPackageIcon });
     expect(await DB.getCustomApp(id)).toMatchObject({ icon: another, packageIcon: newPackageIcon });
 
     await resetCustomAppIcon(id);
@@ -146,7 +146,7 @@ describe('已安装列表', () => {
 
   it('换图标只收内嵌图片，太大的不收', async () => {
     const id = freshId();
-    await installCustomApp(pkg(id), 'file');
+    await installCustomApp(pkg(id));
     await expect(setCustomAppIcon(id, 'https://example.com/a.png')).rejects.toThrow();
     await expect(setCustomAppIcon(id, 'data:image/png;base64,' + 'A'.repeat(2 * PACKAGE_ICON_MAX_BYTES))).rejects.toThrow();
     expect((await DB.getCustomApp(id))!.icon).toBe(ICON);

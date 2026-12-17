@@ -1,5 +1,6 @@
 import type {APIConfig} from '../../types';
 import {safeFetchJson,extractContent} from '../safeApi';
+import {isOutputLimitReason,readFinishReason} from '../outputLimit';
 import {getVRApi,logVRApiCall} from './vrApi';
 import {mutateFishingMarket,readFishingMarketState} from './fishingMarket';
 import {sarNpcContentEnabled} from './sarNpcPreference';
@@ -20,12 +21,14 @@ export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal
   let result:ReturnType<typeof applyMarketNPCs>|undefined;
   try{
    const data=await safeFetchJson(baseUrl+'/chat/completions',{
+    // 下面自己认「达到输出上限」并给了专门的提示
+    __sullyAllowEmptyOutput:true,
     method:'POST',signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(api.apiKey||'sk-none')},
     body:JSON.stringify({model:api.model,temperature:.95,stream:false,messages:[{role:'system',content:MARKET_NPC_SYSTEM},{role:'user',content:snapshot.prompt}]}),
    },0,0,{appName:'彼方',purpose:'布告板路人来访'});
    check();
    responseText=JSON.stringify({content:data.choices?.[0]?.message?.content ?? null,finish_reason:data.choices?.[0]?.finish_reason ?? null,usage:data.usage ?? null},null,2);
-   if(data.choices?.[0]?.finish_reason === 'length') throw Error('路人回复被输出长度限制截断，这轮没有写入便笺。请提高 API 输出上限后重试。');
+   if(isOutputLimitReason(readFinishReason(data))) throw Error('路人回复被输出长度限制截断，这轮没有写入便笺。请提高 API 输出上限后重试。');
    const content=extractContent(data);
    if(!content.trim())throw Error('模型没有返回路人发言，这轮没有写入便笺。');
    const actions=parseMarketNPCs(content,snapshot);

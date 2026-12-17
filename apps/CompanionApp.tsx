@@ -12,6 +12,7 @@ import { ArrowsClockwise } from '@phosphor-icons/react';
 import type { APIConfig, CharacterGroup, CharacterProfile, RealtimeConfig, UserProfile } from '../types';
 import { CompanionSession, type CompanionLine, type CompanionPorts, type IdleConversationSeconds } from '../utils/companion/session';
 import { createCompanionRequests } from '../utils/companion/requests';
+import { outputLimitTruncatedNote } from '../utils/outputLimit';
 import { CompanionVoice } from '../utils/companion/voice';
 import { canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
 import { CompanionMicLevels, LiveCompanionMicMeter } from '../components/companion/CompanionMicMeter';
@@ -316,7 +317,8 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     if (!session.current) {
       const requests = requestFactory({ char, user, api, archive, sessionId, quickSlot: () => quickSlot.current, style, realtimeConfig, debug, replyFormat: () => currentFormat.current, observation: () => observationRef.current, imageMode,
         observationAt: at => recentClips.current.find(clip => clip.from <= at && at < clip.to),
-        onArchived: (role, phase) => archivedRef.current?.(char.id, role, phase) });
+        onArchived: (role, phase) => archivedRef.current?.(char.id, role, phase),
+        onOutputTruncated: () => { if (mounted.current) setError(outputLimitTruncatedNote()); } });
       const save = requests.saveLine ?? (archive ? writer.line : undefined);
       session.current = new CompanionSession({ ...requests, saveLine: save && (async line => {
         const id = await save(line);

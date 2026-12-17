@@ -104,6 +104,7 @@ ${sentencePlan}`;
       max_tokens: AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS,
       stream: false,
     }),
+    __sullyFixedOutputLimit: true,
   }, 0, 30_000, {
     appName: '触感陪伴',
     charId: character.id,

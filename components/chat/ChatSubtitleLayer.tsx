@@ -40,19 +40,31 @@ function lastTextRect(source: HTMLElement): DOMRect | undefined {
     }
 }
 
-export function ChatSubtitleLayer({ children, enabled = true, settings = DEFAULT_SUBTITLE_SETTINGS }: { children: React.ReactNode; enabled?: boolean; settings?: ChatSubtitleSettings }) {
+/**
+ * scopedSettings：按作用域各用一套字幕样式（群聊按发言成员，键是成员 id），
+ * 消息经 ChatTranslationText 的 subtitleScope 认领；没认领的字幕用 settings。私聊不传。
+ */
+export function ChatSubtitleLayer({ children, enabled = true, settings = DEFAULT_SUBTITLE_SETTINGS, scopedSettings }: { children: React.ReactNode; enabled?: boolean; settings?: ChatSubtitleSettings; scopedSettings?: Record<string, ChatSubtitleSettings> }) {
     const appearance = normalizeSubtitleSettings(settings);
-    const [customFont, setCustomFont] = useState<{ id: string; family: string } | null>(null);
+    const scoped = scopedSettings ? Object.entries(scopedSettings).map(([scope, value]) => [scope, normalizeSubtitleSettings(value)] as const) : [];
+    const fontIds = [...new Set([appearance, ...scoped.map(([, value]) => value)]
+        .flatMap(value => value.font === 'custom' && value.fontId ? [value.fontId] : []))].join('|');
+    const [customFonts, setCustomFonts] = useState<Record<string, string>>({});
     useEffect(() => {
-        if (!enabled || appearance.font !== 'custom' || !appearance.fontId) return;
-        const id = appearance.fontId, acquired = acquireSavedFont(id);
+        if (!enabled || !fontIds) return;
         let cancelled = false;
-        void acquired.ready.then(family => { if (!cancelled) setCustomFont({ id, family }); }).catch(() => { if (!cancelled) setCustomFont(null); });
-        return () => { cancelled = true; acquired.release(); };
-    }, [enabled, appearance.font, appearance.fontId]);
-    const fontFamily = appearance.font === 'custom'
-        ? customFont && customFont.id === appearance.fontId ? `"${customFont.family}", sans-serif` : SUBTITLE_FONTS.system.family
-        : SUBTITLE_FONTS[appearance.font].family;
+        const acquired = fontIds.split('|').map(id => ({ id, font: acquireSavedFont(id) }));
+        for (const { id, font } of acquired) {
+            void font.ready.then(family => { if (!cancelled) setCustomFonts(prev => ({ ...prev, [id]: family })); })
+                .catch(() => { if (!cancelled) setCustomFonts(prev => { const next = { ...prev }; delete next[id]; return next; }); });
+        }
+        return () => { cancelled = true; acquired.forEach(({ font }) => font.release()); };
+    }, [enabled, fontIds]);
+    const familyOf = (value: ChatSubtitleSettings) => value.font === 'custom'
+        ? value.fontId && customFonts[value.fontId] ? `"${customFonts[value.fontId]}", sans-serif` : SUBTITLE_FONTS.system.family
+        : SUBTITLE_FONTS[value.font].family;
+    const fontFamily = familyOf(appearance);
+    const scopedCss = scoped.map(([scope, value]) => `.subtitle[data-subtitle-scope="${scope.replace(/["\\]/g, '')}"] { font-size: ${value.fontSize}px; color: ${value.color}; font-family: ${familyOf(value)}; -webkit-text-stroke-color: ${value.outlineColor}; text-shadow: 0 1px 1px ${value.outlineColor}; }`).join('');
     const hostRef = useRef<HTMLDivElement>(null);
     const [target, setTarget] = useState<ShadowRoot | null>(null);
     const entries = useRef(new Map<HTMLElement, HTMLElement>());
@@ -142,21 +154,21 @@ export function ChatSubtitleLayer({ children, enabled = true, settings = DEFAULT
     return <SubtitleContext.Provider value={context}>
         {enabled && <style>{subtitleFontCss}</style>}
         {enabled && <div ref={hostRef} data-chat-subtitle-layer="" style={{ height: 0, position: 'relative', pointerEvents: 'none', zIndex: 20 }} />}
-        {enabled && target && createPortal(<style>{subtitleCss + `.subtitle { font-size: ${appearance.fontSize}px; color: ${appearance.color}; font-family: ${fontFamily}; -webkit-text-stroke-color: ${appearance.outlineColor}; text-shadow: 0 1px 1px ${appearance.outlineColor}; }`}</style>, target)}
+        {enabled && target && createPortal(<style>{subtitleCss + `.subtitle { font-size: ${appearance.fontSize}px; color: ${appearance.color}; font-family: ${fontFamily}; -webkit-text-stroke-color: ${appearance.outlineColor}; text-shadow: 0 1px 1px ${appearance.outlineColor}; }` + scopedCss}</style>, target)}
         {children}
     </SubtitleContext.Provider>;
 }
 
-type TranslationTextProps = React.HTMLAttributes<HTMLDivElement> & { subtitle?: React.ReactNode };
+type TranslationTextProps = React.HTMLAttributes<HTMLDivElement> & { subtitle?: React.ReactNode; subtitleScope?: string };
 
 /** Default bubbles and static decoration renders keep the original DOM and need no layout effects. */
 export function ChatTranslationText(props: TranslationTextProps) {
     if (props.subtitle) return <AnchoredTranslationText {...props} />;
-    const { subtitle: _subtitle, ...textProps } = props;
+    const { subtitle: _subtitle, subtitleScope: _scope, ...textProps } = props;
     return <div {...textProps} />;
 }
 
-function AnchoredTranslationText({ children, subtitle, ...props }: TranslationTextProps) {
+function AnchoredTranslationText({ children, subtitle, subtitleScope, ...props }: TranslationTextProps) {
     const layer = useContext(SubtitleContext);
     const sourceRef = useRef<HTMLDivElement>(null);
     const subtitleRef = useRef<HTMLSpanElement>(null);
@@ -165,7 +177,7 @@ function AnchoredTranslationText({ children, subtitle, ...props }: TranslationTe
     }, [layer, subtitle, children]);
     return <>
         <div {...props} ref={sourceRef} data-chat-translation-source={subtitle ? '' : undefined}>{children}</div>
-        {subtitle && layer && createPortal(<span ref={subtitleRef} className="subtitle" data-chat-subtitle="" style={{ visibility: 'hidden' }}>{subtitle}</span>, layer.target)}
+        {subtitle && layer && createPortal(<span ref={subtitleRef} className="subtitle" data-chat-subtitle="" data-subtitle-scope={subtitleScope} style={{ visibility: 'hidden' }}>{subtitle}</span>, layer.target)}
         {/* Standalone message previews without a layer retain a readable translation. */}
         {subtitle && !layer && <div>{subtitle}</div>}
     </>;

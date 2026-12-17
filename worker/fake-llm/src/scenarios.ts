@@ -239,7 +239,7 @@ const DEMO_LINES = [
 ];
 
 // 群聊导演模式要一份 [{charId, content}] 数组，纯文本会被判成「格式无法解析」。
-// 标题出自 utils/groupChat/prompts.ts buildDirectorInstruction，成员档案头出自 apps/GroupChat.tsx buildMemberBlock。
+// 标题出自 utils/groupChat/prompts.ts buildDirectorInstruction，成员档案头出自 utils/groupChat/requestPipeline.ts。
 // 轮流发言模式每位成员单独请求、要的就是纯文本，不用特殊处理。
 const GROUP_DIRECTOR_MARK = '### 【AI 导演任务指令 (Director Mode)】';
 const GROUP_MEMBER_ID = /<<< 角色档案 START: [^\n]*? \(ID: ([^)\n]+)\) >>>/g;
@@ -352,6 +352,10 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
     'thinking-field': { describe: 'reasoning_content 字段 + 正文', build: ctx => reply(ctx, BASIC_LINES(ctx).join('\n'), { reasoning: THINKING }) },
     'thinking-tag': { describe: '正文里的 <think> 标签 + 正文', build: ctx => reply(ctx, `<think>${THINKING}</think>\n${BASIC_LINES(ctx).join('\n')}`) },
     'thinking-only': { describe: '只有思考、正文为空（应当按空回复处理）', build: ctx => reply(ctx, '', { reasoning: THINKING }) },
+    'thinking-limit': {
+        describe: '思考把输出上限用光：只有思考、正文为空，finish_reason: length（应当说明是输出上限太小）',
+        build: ctx => reply(ctx, '', { reasoning: THINKING, finishReason: 'length' }),
+    },
     error: {
         describe: '返回 HTTP 错误码。例：error-401、error-429、error-500、error-502',
         param: /^error-(\d{3})$/, examples: ['error-401', 'error-429', 'error-500', 'error-502'],
