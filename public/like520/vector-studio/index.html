@@ -90,12 +90,16 @@
           <output id="hairLightPercent" for="hairLightOpacity"></output>
         </fieldset>
         <div id="hairRoll" hidden>
-          <button type="button" id="rollHair" aria-label="随机发型">换发型</button>
-          <select id="rollMode" aria-label="随机发型范围">
-            <option value="all">整套发型</option><option value="short">短发</option>
+          <select id="rollMode" aria-label="随机换发型">
+            <option value="" selected disabled>换发型</option>
+            <option value="all">随机整套</option><option value="short">短发</option>
             <option value="long">中长发</option><option value="tied">扎发</option>
             <option value="part">只换这里</option>
           </select>
+          <nav class="wear-mode" id="styleMode" aria-label="发型穿戴方式">
+            <button data-mode="replace" aria-pressed="true">单件</button>
+            <button data-mode="add" aria-pressed="false">叠加</button>
+          </nav>
         </div>
         <div class="hair-scope-tools">
           <nav id="hairScope" aria-label="发型搭配范围" hidden></nav>
@@ -119,7 +123,7 @@
         </div>
         <label><input id="hairShine" type="checkbox"> 发丝高光</label> <select id="hairShineStyle" aria-label="发丝高光款式"><option value="band">柔光带</option></select>
       </section>
-      <section id="hairLibrary" hidden><h2>发片库</h2><div id="libraryMode" aria-label="发片操作"><button data-mode="replace" aria-pressed="true">试戴</button><button data-mode="add" aria-pressed="false">添加</button></div><div id="hairList" data-mode="replace" aria-label="可选发片"></div></section>
+      <section id="hairLibrary" hidden><h2>发片库</h2><nav class="wear-mode" id="libraryMode" aria-label="发片操作"><button data-mode="replace" aria-pressed="true">单件</button><button data-mode="add" aria-pressed="false">叠加</button></nav><div id="hairList" data-mode="replace" aria-label="可选发片"></div></section>
       </div>
       <section id="inspector"><div class="switch" id="eyeSides" role="group" aria-label="编辑哪只眼" hidden></div><h2 id="inspectorTitle">调整分片</h2><div id="pieces" class="switch"></div>
         <div id="placement" hidden><p id="dragHint"></p><div id="eyeCommands"></div></div>

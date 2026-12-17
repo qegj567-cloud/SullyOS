@@ -283,6 +283,14 @@ export function mountPuppet(host,model,flat){
   const {project,sceneApi,template,parts}=model,body=project.figure.body;
   const root=template.cloneNode(true),stage=root.querySelector('[data-preview-character]');
   root.dataset.puppet=body;host.append(root);
+  // Both rigs swap the mouth node during expressions. Carry its editor
+  // offset on the head wrapper so the jaw pivot and prop targets follow it.
+  const lips=(project.mouth?.x || project.mouth?.y) && stage.querySelector('[data-mouth-style][transform]');
+  if(lips){
+    const wrap=lips.parentNode;
+    wrap.setAttribute('transform',wrap.getAttribute('transform')+' '+lips.getAttribute('transform'));
+    lips.removeAttribute('transform');
+  }
   const L=puppetLandmarks(model,stage,body);
   if(flat)return mountStandingPose({root,stage,body,L,sceneApi,parts});
   const kids=[...stage.children];

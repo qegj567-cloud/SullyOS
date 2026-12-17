@@ -204,9 +204,9 @@ button,.file-button{touch-action:manipulation}
 #gradientModes button{flex:1;white-space:nowrap}
 #drawerTabs,#libraryMode,#wornBar{display:none}
 
-#hairList,#drawerContent,#styles,#inspector{scrollbar-width:thin;scrollbar-color:#e5bfd0 transparent}
-#hairList::-webkit-scrollbar,#styles::-webkit-scrollbar,#inspector::-webkit-scrollbar{width:5px}
-#hairList::-webkit-scrollbar-thumb,#styles::-webkit-scrollbar-thumb,#inspector::-webkit-scrollbar-thumb{border-radius:999px;background:#e5bfd0}
+/* Only the studio document. Retain native touch, wheel and keyboard scrolling. */
+*{scrollbar-width:none!important;scrollbar-gutter:auto!important}
+*::-webkit-scrollbar{display:none!important}
 
 #sections{
   display:flex;

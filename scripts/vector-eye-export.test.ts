@@ -922,3 +922,45 @@ it('新增嘴型按选款编号随作品恢复，舌色和白色虎牙分层导�
     expect(paths).toEqual(id==='mouth_15'?['#c05b5b','#ffffff']:id==='mouth_14'?['#e8b0b0']:['#37282b']);
   }
 });
+
+it('嘴巴微调随作品与素体草稿恢复，覆盖主色时保留舌头、牙齿和其他五官',async()=>{
+  mockStudio();
+  const {newProject,readSavedProject,mouthColor,defaultMouth}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {createPetScene}=await load('petScene');
+  const raw=newProject();
+  raw.figure.body='01';
+  raw.mouthStyle='mouth_10';
+  delete raw.mouth;
+  const {catalog}=await loadPetAssets(raw);
+  const original=readSavedProject(raw,catalog);
+  expect(original.mouth).toEqual(defaultMouth);
+  expect(mouthColor(original)).toBe('#504646');
+  const invalid=readSavedProject({...raw,mouth:{x:'7',y:Infinity,color:'url(#foreign)'}},catalog);
+  expect(invalid.mouth).toEqual(defaultMouth);
+  const before=(await stickerLayers(original)).sources;
+  const project=readSavedProject(JSON.parse(JSON.stringify({
+    ...raw,mouth:{x:-8,y:12,color:'#B93267'},
+    bodySlots:{'02':{...raw,mouth:{x:-180,y:54,color:'#118822'}}},
+  })),catalog);
+  expect(project.mouth).toEqual({x:-8,y:12,color:'#b93267'});
+  expect(mouthColor(project)).toBe('#b93267');
+  expect(project.bodySlots['02'].mouth).toEqual({x:-48,y:48,color:'#118822'});
+  const fills=(node:Element)=>Array.from(node.querySelectorAll('path'),p=>p.getAttribute('fill'));
+  for(const [mouthStyle,detail] of [['mouth_10','#b45d5d'],['mouth_15','#ffffff']]){
+    const {sources}=await stickerLayers({...project,mouthStyle});
+    const doc=new DOMParser().parseFromString(sources.mouth,'image/svg+xml');
+    const mouth=doc.querySelector('[data-mouth-style]')!;
+    expect(mouth.getAttribute('transform')).toBe('translate(-8 12)');
+    expect(fills(mouth)).toEqual(['#b93267',detail]);
+    expect(sources.eyes).toEqual(before.eyes);
+    expect(sources.skin).toEqual(before.skin);
+  }
+  const {drawMouth,drawMotionMouth}=createPetScene({project,catalog});
+  expect(fills(drawMouth('mouth_10'))).toEqual(['#504646','#b45d5d']);
+  expect(fills(drawMotionMouth('mouth_10'))).toEqual(['#bc9494','#ffb1b1','#ffffff','#b93267']);
+  expect(fills(drawMotionMouth('mouth_15'))).toEqual(['#b93267','#ffffff']);
+  const hidden=await stickerLayers({...project,hiddenFeatures:{mouth:true}});
+  expect(hidden.sources).not.toHaveProperty('mouth');
+});

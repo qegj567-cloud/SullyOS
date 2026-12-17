@@ -50,8 +50,13 @@ try{
     };
     const slot=name=>click(page.locator('[data-clothing-slot="'+name+'"]'));
     const item=id=>click(page.locator('[data-garment="cloth-'+id+'"]'));
-    const layer=page.locator('[data-garment-action="layer"]');
-    const check=async enabled=>assert.equal(await layer.getAttribute('aria-pressed'),String(enabled));
+    const wearMode=page.locator('#figureLibrary .wear-mode');
+    const single=wearMode.getByRole('button',{name:'单件',exact:true});
+    const layer=wearMode.getByRole('button',{name:'叠加',exact:true});
+    const check=async enabled=>{
+      assert.equal(await single.getAttribute('aria-pressed'),String(!enabled));
+      assert.equal(await layer.getAttribute('aria-pressed'),String(enabled));
+    };
     const save=async()=>{
       const download=page.waitForEvent('download');
       await page.locator('#save').evaluate(button=>button.click());
@@ -61,6 +66,9 @@ try{
     await open();
     await slot('collar');
     await check(false);
+    await click(single);
+    await check(false);
+    await click(layer);
     await click(layer);
     await item(10);await item(11);await item(11);
     await check(true);
@@ -69,7 +77,7 @@ try{
     await slot('bow');
     await check(true);
     await item(12);await item(13);
-    await click(layer);
+    await click(single);
     await item(14);
     await check(false);
     const {clothes}=(await save()).figure;
@@ -90,7 +98,7 @@ try{
     await check(true);
     await click(page.locator('#sections').getByText('头与身体'));
     await click(page.locator('[data-body-slot="legwear"]'));
-    assert.equal(await layer.count(),0);
+    assert.equal(await wearMode.count(),0);
     await item(261);
     await workspace('library');
     await item(262);

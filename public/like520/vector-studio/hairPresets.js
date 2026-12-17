@@ -133,6 +133,42 @@ export function applyHairPreset(project,{parts,edits},unwearArt){
   }
 }
 
+// Keep the existing base and its edits. Added styles use the same editable
+// extra-N slots as individual hair pieces, so older project readers work.
+export function stackHairPreset(project,catalog,{parts,edits={}}){
+  const last={};
+  for(const [category,source] of Object.entries(parts)){
+    if(!source)continue;
+    const id=project.selected[category];
+    const recipe=edits[source] || {};
+    if(!id){
+      project.selected[category]=source;
+      const slots=project.edits[source] ??= {};
+      for(const [key,layer] of Object.entries(recipe)){
+        const k=layerKey(slots,key,layer);
+        slots[k]={...slots[k],...layer};
+      }
+      continue;
+    }
+    const slots=project.edits[id] ??= {};
+    let n=1;
+    function append(layer){
+      while(slots['extra-'+n])n++;
+      const key='extra-'+n++;
+      slots[key]={...layer,visible:true};
+      last[category]=key;
+    }
+    for(const shape of catalog[source]){
+      const layer=recipe[shape.key];
+      if(layer?.visible ?? !shape.optional)append({source,shapeKey:shape.key,...layer});
+    }
+    for(const [key,layer] of Object.entries(recipe)){
+      if(key.startsWith('extra-') && layer.visible!==false)append(layer);
+    }
+  }
+  return last;
+}
+
 // Leave edits and the upload library intact, just as when picking one style.
 export function applyHairParts(selected,changes,unwearArt){
   for(const [key,id] of Object.entries(changes)){

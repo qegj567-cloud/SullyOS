@@ -86,6 +86,37 @@ try{
     }
     assert.deepEqual(result.fallback,{ears:2,speaking:true,blush:true,isolated:true});
   }
+  // Mouth swaps in both rigs must retain the same face-space offset and ink.
+  const mouths=await page.evaluate(async()=>{
+    const {mountVectorPet}=await import('/like520/vector-studio/petRuntime.js');
+    const {newProject}=await import('/like520/vector-studio/geometry.js');
+    const host=document.querySelector('.pet-tide-actor'),frames=[];
+    for(const body of ['01','02']){
+      const raw=newProject();
+      raw.figure.body=body;
+      raw.mouthStyle='mouth_15';
+      const mouth=()=>host.querySelector('[data-mouth-style]');
+      const fit=()=>mouth().parentNode.transform.baseVal.consolidate().matrix;
+      const base=await mountVectorPet(host,raw);
+      base.play('idle');
+      const expected=new DOMPoint(237-7,308+13).matrixTransform(fit());
+      base.dispose();
+      const player=await mountVectorPet(host,{...raw,mouth:{x:-7,y:13,color:'#964478'}});
+      for(const action of ['idle','think','hideChat','idle']){
+        player.play(action);
+        const at=new DOMPoint(237,308).matrixTransform(fit());
+        frames.push({body,action,error:Math.hypot(at.x-expected.x,at.y-expected.y),
+          motion:!!mouth().dataset.motionMouth,colors:[...mouth().querySelectorAll('path')].map(p=>p.getAttribute('fill'))});
+      }
+      player.dispose();
+    }
+    return frames;
+  });
+  for(const frame of mouths){
+    assert.ok(frame.error<.001,JSON.stringify(frame));
+    assert.equal(frame.motion,frame.action!=='idle');
+    assert.deepEqual(frame.colors,frame.motion?['#964478']:['#964478','#ffffff']);
+  }
   // A missing player and a failed first rig must both leave an interactive fallback.
   for(const blocked of [false,true]){
     const testPage=blocked?await fixture(true):page;

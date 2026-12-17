@@ -207,20 +207,32 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const highlight=style==='custom'?svg('use',{href:'#studio-custom-hair-light'}):svg('path',{d:(hairLightStyles[style] || hairLightStyles.band).path,...hairLightPaint(project)});
     highlight.setAttribute('mask','url(#'+id+')');highlight.setAttribute('data-hair-shine','');layer.append(mask,highlight);
   }
-  function drawMouth(id){
+  function drawMouth(id,color){
     const group=svg('g',{'data-category':'mouth','data-piece':'whole','data-mouth-style':id});
-    for(const region of mouthShapes[id])group.append(svg('path',{...region,'fill-rule':'evenodd'}));
+    // The first region is the outline or lip. Keep the tongue and teeth intact.
+    for(const [index,region] of mouthShapes[id].entries()){
+      group.append(svg('path',{...region,fill:index===0 && color?color:region.fill,'fill-rule':'evenodd'}));
+    }
     return group;
   }
   function drawMotionMouth(id){
     const ink=stickerMouths[id];
-    if(!ink)return drawMouth(id);
+    const color=activeArt('mouth')?null:project.mouth?.color;
+    if(!ink){
+      const group=drawMouth(id,color);
+      group.dataset.motionMouth=id;
+      return group;
+    }
     const [cx,cy,w]=ink.box;
     const width={mouth_02:21,mouth_03:26,mouth_04:20,mouth_05:19,mouth_06:15,mouth_08:23,mouth_09:19,mouth_10:28}[id];
     const group=svg('g',{'data-category':'mouth','data-piece':'whole','data-motion-mouth':id,
       'data-mouth-style':id,'data-sticker-ink':ink.source,
       transform:'translate(237 308) scale('+width/w+') translate('+(-cx)+' '+(-cy)+')'});
-    for(const [fill,d] of ink.paths)group.append(svg('path',{d,fill:fill==='#000000'?'#37282b':fill,'fill-rule':'evenodd'}));
+    for(const [fill,d] of ink.paths){
+      const original=fill==='#000000'?'#37282b':fill;
+      const dye=ink.paths.length===1 || fill==='#000000'?color:null;
+      group.append(svg('path',{d,fill:dye || original,'fill-rule':'evenodd'}));
+    }
     return group;
   }
   function scene({scope = 'all',template=false} = {}) {
@@ -258,7 +270,11 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
         content.append(layer);continue;
       }
       if (cat === 'mouth') {
-        if(project.mouthStyle!=='none')content.append(drawMouth(project.mouthStyle));
+        if(project.mouthStyle!=='none'){
+          const mouth=drawMouth(project.mouthStyle,project.mouth?.color);
+          if(project.mouth?.x || project.mouth?.y)mouth.setAttribute('transform',noseTransform(project.mouth));
+          content.append(mouth);
+        }
         continue;
       }
       if(cat.startsWith('clothes')){

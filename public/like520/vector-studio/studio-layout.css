@@ -609,19 +609,18 @@ html body #mobileColors .paint-target select{min-width:min(122px,100%);gap:10px}
 #faceTools input:before{content:"";display:block;width:12px;height:12px;border-radius:50%;background:white;box-shadow:0 1px 2px #23101b22}
 #faceTools input:checked:before{transform:translateX(12px)}
 #restoreFeature{margin-bottom:6px;padding:5px 12px;color:var(--accent-ink);background:var(--accent-soft)}
-html body.eye-workspace #drawerContent #styles>button.no-feature{display:flex;align-items:center;justify-content:center;gap:4px;flex-direction:column;font-size:12px;font-weight:500}
 .no-feature:before{content:'';display:block;width:22px;height:22px;border-radius:50%;border:1px solid currentColor;background:linear-gradient(-45deg,transparent 48%,currentColor 49% 51%,transparent 52%);opacity:.6}
 html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawerContent #styles{grid-template-columns:repeat(3,minmax(0,1fr))}
 html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawerContent #styles button{height:clamp(82px,21vw,104px)}
 /* Keep captions below the artwork, including when the embedded theme
    changes the number of columns on a small screen. */
 .eye-workspace #drawerContent #styles{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
-.eye-workspace #drawerContent #styles>button:not(.no-feature){
+.eye-workspace #drawerContent #styles>button{
   display:grid;place-items:center;grid-template-rows:minmax(0,1fr) auto;
   padding:4px 3px 5px;min-width:0;min-height:0;height:82px;
   color:var(--ink);background:linear-gradient(#fff3ed,#ffe6da);border-radius:13px;
 }
-.eye-workspace #drawerContent #styles>button:not(.no-feature)[aria-pressed=true]{
+.eye-workspace #drawerContent #styles>button[aria-pressed=true]{
   background:var(--accent-soft);border-color:var(--accent);
 }
 .eye-workspace #drawerContent #styles>button>svg{display:block;width:100%;height:100%;min-height:0;padding:0}
@@ -637,7 +636,7 @@ html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawer
 }
 @media(max-width:760px) and (min-height:511px){
   .eye-workspace #drawerContent #styles{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .eye-workspace #drawerContent #styles>button:not(.no-feature){height:clamp(78px,23vw,108px)}
+  .eye-workspace #drawerContent #styles>button{height:clamp(78px,23vw,108px)}
   .eye-workspace #styleTitle{display:none}
   .eye-workspace #eyeUploads{order:-1}
 }
@@ -661,12 +660,31 @@ body.hair-workspace #styles.hair-portraits button small{
 #hairRoll:not([hidden]),#tailFilters:not([hidden]){
   display:flex;gap:5px;align-items:center;margin:0 0 9px;flex-wrap:wrap;
 }
-#hairRoll button,#hairRoll select,#tailFilters button{
+#hairRoll select,#tailFilters button{
   min-height:34px;border:1px solid var(--line);border-radius:12px;padding:5px 8px;font-size:13px;
   background:#fff8fb;color:var(--accent-ink);flex:1;white-space:nowrap;
 }
-#hairRoll button{background:var(--accent-ink);color:white;font-weight:700;letter-spacing:.03em}
-#hairRoll select{min-width:0;flex:1.6;max-width:100%;color-scheme:light}
+#hairRoll select{min-width:0;flex:none;width:83px;max-width:100%;color-scheme:light}
+#hairRoll select[hidden]{display:none}
+/* One consistent right-aligned switch for hairstyles, individual pieces and clothing. */
+body .wear-mode,body.hair-workspace #libraryMode.wear-mode{
+  display:flex;flex:0 0 auto;align-items:center;justify-content:flex-end;gap:2px;
+  margin:0 0 0 auto;padding:3px;background:var(--surface-soft);border-radius:12px;width:max-content;
+}
+body .wear-mode>button,body.hair-workspace #libraryMode.wear-mode>button,
+#figureLibrary .wardrobe-heading .wear-mode>button{
+  min-height:32px;min-width:46px;border:0;padding:4px 9px;white-space:nowrap;border-radius:9px;
+  font-size:13px;line-height:1.3;font-weight:600;color:var(--muted);background:transparent;
+}
+body .wear-mode>button[aria-pressed=true],#figureLibrary .wardrobe-heading .wear-mode>button[aria-pressed=true],
+body.hair-workspace #libraryMode.wear-mode>button[aria-pressed=true]{
+  color:var(--contrast,#fff);background:var(--strong,var(--accent-ink));
+}
+@media(min-width:761px) and (min-height:511px){
+  #hairLibrary>h2{float:left;line-height:38px}
+  #hairLibrary #hairList{clear:both;margin-top:6px}
+  #hairList[data-mode=add] .replace-hair,#hairList[data-mode=replace] button:not(.replace-hair){display:none}
+}
 #hairBaseOption{margin-bottom:8px}
 #hairBaseOption,#rearHairLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
 #hairBaseOption input,#rearHairLightOption input{margin:0;accent-color:var(--accent-ink)}
@@ -693,11 +711,16 @@ body.hair-workspace #categories button{padding-inline:3px;white-space:nowrap}
   body.hair-workspace #drawerContent:has(#hairRoll:not([hidden])) #hairShelves{margin-bottom:5px}
   #hairShelves button{font-size:12px;padding-inline:6px}
   #hairRoll:not([hidden]){position:absolute;right:10px;top:8px;margin:0;gap:4px}
-  #hairRoll select{flex:none;width:94px;padding-inline:4px}
-  #hairRoll button{padding-inline:9px}
+  #hairRoll select{width:76px;padding-inline:4px}
   #tailFilters:not([hidden]){margin-bottom:6px}
 }
-@media(max-width:365px) and (min-height:511px){
+@media(min-width:320px) and (max-width:365px) and (min-height:511px){
+  body.hair-workspace #drawerContent #hairShelves{gap:0}
+  #hairShelves button{padding-inline:4px}
+  #hairRoll select{width:68px;font-size:12px;padding-inline:2px}
+  #styleMode>button{min-width:40px;padding-inline:6px;font-size:12px}
+}
+@media(max-width:319px) and (min-height:511px){
   #hairRoll:not([hidden]){position:static;margin-bottom:6px}
 }
 @media(min-width:1001px){

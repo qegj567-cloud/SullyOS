@@ -10,6 +10,42 @@ const catalog={...read('shapes'),...Object.fromEntries(Object.entries(hair).map(
 const styles=Object.keys(catalog).map(id=>({id,categoryKey:id.split('_')[0]}));
 
 describe('造型室的分层发型',()=>{
+  it('叠加整款保留原片和已有副本，补上组合中的附加片，旧格式可重开',async()=>{
+    const {newProject,readProject}=await load('geometry');
+    const {hairPresetChoices,stackHairPreset}=await load('hairPresets');
+    const project=newProject();
+    project.selected.back2='back2_09';
+    project.edits.back2_09={whole:{y:8},'extra-1':{source:'back2_03',shapeKey:'whole',visible:true,x:13}};
+    const before=structuredClone(project.selected);
+    const choice=hairPresetChoices('back').find((p:any)=>p.name==='侧边丸子');
+    const last=stackHairPreset(project,catalog,choice);
+    const slots=project.edits.back2_09;
+    expect(slots.whole).toEqual({y:8});
+    expect(slots['extra-1'].x).toBe(13);
+    expect(slots['extra-2']).toMatchObject({source:'back2_06',visible:true});
+    expect(slots[last.back2]).toEqual({source:'back2_03',shapeKey:'whole',visible:true});
+    expect(project.selected).toMatchObject(before);
+    const loaded=readProject(JSON.parse(JSON.stringify(project)),catalog);
+    expect(loaded.edits.back2_09).toEqual(slots);
+  });
+
+  it('空位先套用底稿，叠加保留空选项、可选片和原来的定位',async()=>{
+    const {newProject}=await load('geometry');
+    const {hairPresetChoices,stackHairPreset}=await load('hairPresets');
+    const project=newProject();
+    const choice=hairPresetChoices('back').find((p:any)=>p.name==='齐肩短尾');
+    project.selected.back1=null;
+    project.selected.tuft='tuft_01';
+    stackHairPreset(project,catalog,{...choice,parts:{...choice.parts,tuft:null}});
+    expect(project.selected.back1).toBe('back1_cap1');
+    expect(project.edits.back1_cap1.whole).toMatchObject({height:103,y:2,width:101});
+    expect(project.selected.tuft).toBe('tuft_01');
+    const id=project.selected.fronthair;
+    const item=Object.keys(catalog).find(k=>k.startsWith('fronthair_') && catalog[k].some((s:any)=>s.optional)) || id;
+    const visible=catalog[item].filter((s:any)=>!s.optional).map((s:any)=>s.key);
+    stackHairPreset(project,catalog,{parts:{fronthair:item}});
+    expect(Object.values(project.edits[id]).map((s:any)=>s.shapeKey)).toEqual(visible);
+  });
   it('眼睛透过头发默认开启，关闭后随作品保存，切换素体不重置',async()=>{
     const {newProject,readProject}=await load('geometry');
     const {switchProjectBody}=await load('figure');

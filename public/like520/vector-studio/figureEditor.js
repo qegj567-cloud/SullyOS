@@ -480,6 +480,19 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     library.append(heading,filters,gallery,hint);
     return library;
   }
+  function wearMode(){
+    const modes=document.createElement('nav');modes.className='wear-mode';modes.setAttribute('aria-label','试穿方式');
+    for(const [action,label,stack] of [['single','单件',false],['layer','叠加',true]]){
+      const option=button(label,()=>{
+        if(layering===stack)return;
+        layering=stack;
+        for(const item of modes.children)item.setAttribute('aria-pressed',String(item===option));
+        report(stack?'叠加试穿，保留当前衣物':'单件试穿，替换当前衣物');
+      },layering===stack);
+      option.dataset.garmentAction=action;modes.append(option);
+    }
+    return modes;
+  }
   function wardrobe(){
     const library=document.createElement('section');library.className='wardrobe-library';library.setAttribute('aria-label','衣服款式库');
     const heading=document.createElement('div');heading.className='wardrobe-heading';
@@ -601,12 +614,6 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const none=worn.length>1?button('取下这件',()=>choose(null)):clearGroup;
     none.dataset.garment='none';
     if(!worn.length)none.setAttribute('aria-pressed','true');
-    const layer=button('叠穿',()=>{
-      layering=!layering;
-      layer.setAttribute('aria-pressed',String(layering));
-      report(layering?'已开启连续叠穿，再点一次关闭':'已关闭叠穿');
-    },layering);
-    layer.dataset.garmentAction='layer';
     const shelfItems=items.filter(c=>wardrobeView==='items' && garmentShelf(c)===groupKey);
     if(groupKey==='coat')shelfItems.sort((a,b)=>(a.slot==='sleeve')-(b.slot==='sleeve'));
     for(const garment of shelfItems){
@@ -649,13 +656,20 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         pick('',false);
       });
       takeOff.disabled=!currentSet;
-      heading.append(layer,takeOff,clearGroup);
+      heading.append(takeOff,clearGroup,wearMode());
       library.append(heading,outfitShelf);
     }else{
-      if(groupKey!=='legwear')heading.append(layer);
       if(none!==clearGroup)heading.append(none);
       heading.append(clearGroup);
       if(!categorySets.length)heading.append(files);
+      if(groupKey!=='legwear'){
+        // Without the tabs, the file controls share the removal row.
+        // Keep the mode switch beside the title when both actions appear.
+        if(!categorySets.length && none!==clearGroup){
+          const top=heading.cloneNode(false);
+          top.append(title,wearMode());library.append(top);
+        }else heading.append(wearMode());
+      }
       library.append(heading,grid,actions);
     }
     shelf.append(library);

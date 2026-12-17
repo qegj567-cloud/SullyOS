@@ -3,6 +3,7 @@ import {restorePairs,validFrame} from './hairMirror.js';
 import {readArtwork,readArtImage} from './customArtwork.js';
 import {isVector} from './vectorArtwork.js';
 import {eyeLights,hairLights,mouthStyles,noseStyles} from './drawnFinishes.js';
+import {mouthShapes} from './mouthShapes.js';
 import {clippedImage} from './partImages.js';
 import {readFigure} from './figure.js';
 import {warpPath} from './curves.js';
@@ -166,7 +167,7 @@ export function hairFill(parent,id,shape,color,mode,edit={},category){
 // Dye and strength do not move any points. Rebuild a lock only when its
 // paint structure changes (e.g. crossing zero) or it uses special artwork.
 export function repaintHairPiece(node,shape,edit){
-  if(edit.texture || edit.highlight || shape.paint || shape.sullyTones || shape.sullyFill)return false;
+  if(edit.texture || edit.highlight || shape.paint || shape.sullyFill)return false;
   const first=node.firstElementChild;
   const strength=edit.gradient==='flat'?0:hairStrength(shape,edit);
   const tone=hairTone(shape,edit.color,edit);
@@ -181,6 +182,13 @@ export function repaintHairPiece(node,shape,edit){
     first.setAttribute('fill',tone(0));
   }
   if(node.dataset.hairColor!==edit.color){
+    if(shape.sullyTones?.length){
+      const details=node.querySelector('[data-hair-tones]');
+      if(details?.childElementCount!==shape.sullyTones.length)return false;
+      for(const [i,region] of shape.sullyTones.entries()){
+        details.children[i].setAttribute('fill',shiftTone(shape.color,region.fill,edit.color));
+      }
+    }
     node.dataset.hairColor=edit.color;
     const shine=node.querySelector('path[data-hair-shine]');
     if(shine)shine.setAttribute('fill',hairLightPaint(edit,edit.color).fill);
@@ -267,7 +275,7 @@ export function drawPiece(category, shape, edit, outline = false) {
     // Keep relative shade offsets when an individual lock is recoloured.
     const id='hair-tones-'+category+'-'+shape.key;
     const clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
-    const details=svg('g',{'clip-path':'url(#'+id+')','pointer-events':'none'});
+    const details=svg('g',{'data-hair-tones':'','clip-path':'url(#'+id+')','pointer-events':'none'});
     const tint=tone=>shiftTone(shape.color,tone,color);
     for(const region of shape.sullyTones)details.append(svg('path',{d:region.path,fill:tint(region.fill)}));
     group.append(clip,details);
@@ -306,6 +314,9 @@ export function hairShape(catalog,id,edits,key){
 }
 export const defaultInk={color:'#493943',width:1.6};
 export const defaultNose={style:'nose_01',x:0,y:0,color:'#c5a79d'};
+// A missing dye follows the original ink of each shape, including old saves.
+export const defaultMouth={x:0,y:0,color:null};
+export const mouthColor=project=>project.mouth?.color ?? mouthShapes[project.mouthStyle]?.[0]?.fill ?? mouthShapes.mouth_01[0].fill;
 export const noseRange=48;
 export const noseOffset=n=>Number.isFinite(n)?Math.max(-noseRange,Math.min(noseRange,Math.round(n))):0;
 export const faceFeatures=['eyes','brows','nose','mouth','effects'];
@@ -342,7 +353,7 @@ export function readSavedProject(data,catalog,includeBodies=true){
 }
 
 export function newProject() {
-  return { format:'sully-vector-studio', version:projectVersion, hideFace:false, eyesOverHair:true, rearHairLight:true, hairBase:true, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
+  return { format:'sully-vector-studio', version:projectVersion, hideFace:false, eyesOverHair:true, rearHairLight:true, hairBase:true, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', mouth:{...defaultMouth}, nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
   }, edits:{} };
 }
@@ -376,7 +387,11 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
   if(Object.hasOwn(hairLights,data.hairShineStyle) || (data.hairShineStyle==='custom' && project.artwork?.hairshine?.items[project.artwork.hairshine.selected]))project.hairShineStyle=data.hairShineStyle;
   if(typeof data.hairShineColor==='string' && /^#[0-9a-f]{6}$/i.test(data.hairShineColor))project.hairShineColor=data.hairShineColor.toLowerCase();
   if(Number.isFinite(data.hairShineOpacity))project.hairShineOpacity=Math.min(100,Math.max(0,Math.round(data.hairShineOpacity)));
-  if(data.mouthStyle==='none' || Object.hasOwn(mouthStyles,data.mouthStyle))project.mouthStyle=data.mouthStyle;
+  if(typeof data.mouthStyle==='string' && (data.mouthStyle==='none' || Object.hasOwn(mouthStyles,data.mouthStyle)))project.mouthStyle=data.mouthStyle;
+  const mouth=data.mouth;
+  project.mouth.x=noseOffset(mouth?.x);
+  project.mouth.y=noseOffset(mouth?.y);
+  if(typeof mouth?.color==='string' && /^#[0-9a-f]{6}$/i.test(mouth.color))project.mouth.color=mouth.color.toLowerCase();
   const nose=data.nose;
   // Preserve both earlier toggle formats. Looks predating the feature stay unchanged.
   const legacyNose=nose?.visible===true || (!nose && data.noseVisible===true);
