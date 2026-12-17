@@ -158,7 +158,7 @@ it.each(['01','02'])('素体 %s 发片按新版画稿对位，保留旧作品和
   ] as const){
     const before=head.translate(dx,dy).scale(w,h);
     const after=headPose(figureShapes,state,cat);
-    const drop=['back1','back2','tuft'].includes(cat)?17:0;
+    const drop=['back1','back2','tuft'].includes(cat)?12:0;
     expect(after.f-before.f).toBeCloseTo(drop,6);
     expect([after.a,after.b,after.c,after.d,after.e]).toEqual([before.a,before.b,before.c,before.d,before.e]);
     const original=cat==='earhair'?head.translate(238,0).scale(.94,1).translate(-238,0):head;

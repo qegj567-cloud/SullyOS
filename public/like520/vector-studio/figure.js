@@ -966,8 +966,8 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
 }
 // Native hair groups in the 01/02 head coordinate system. Keep the original
 // paths and pivots for saved contour pins, mirrors and cross-style edits.
-// 17 px on the 472 px studio canvas, converted to the shared 01/02 head grid.
-const rearHairDrop=17*241/159.9;
+// Vertical offset on the 472 px studio canvas, converted to the shared 01/02 head grid.
+const rearHairDrop=12*241/159.9;
 export function hairFit(category){
   switch(category){
     case 'fronthair':return new DOMMatrix([.913,0,0,.94,20.9,19.24]);
