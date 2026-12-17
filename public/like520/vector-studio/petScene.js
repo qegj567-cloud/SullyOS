@@ -69,8 +69,8 @@ function outlinePlanes(content,enabled,styles){
     defs.append(filter);
     const url='url(#'+id+')';filters.set(group,url);return url;
   }
-  // A single front silhouette spans the fringe and ear locks, even though
-  // eyes are painted between them. Rear locks show only outside the head.
+  // A single front silhouette spans the fringe and ear locks above the eyes.
+  // Rear locks show only outside the head.
   const rear=[],front=[];
   let last;
   for(const layer of [...content.children]){
@@ -132,11 +132,24 @@ function showEyesThroughFringe(content,previousHair){
   eyes.id ||= 'eyes-source';
   fringe.id ||= 'fringe-source';
   const overlay=svg('g',{'data-eyes-over-hair':'','pointer-events':'none','aria-hidden':'true',opacity:0.4});
-  const mask=svg('mask',{id:'eye-fringe-mask',maskUnits:'userSpaceOnUse',x:-472,y:-472,width:1416,height:1416,style:'mask-type:alpha'});
-  mask.append(svg('use',{href:'#'+fringe.id}));
+  const bounds={x:-472,y:-472,width:1416,height:1416};
+  const mask=svg('mask',{id:'eye-fringe-mask',maskUnits:'userSpaceOnUse',...bounds,style:'mask-type:alpha'});
+  const bangs=svg('use',{href:'#'+fringe.id});
+  mask.append(bangs);
+  overlay.append(mask);
+  // Only the fringe is see-through. Cut the moving side locks out of the
+  // reflected eye too, including transparent gaps in uploaded artwork.
+  const locks=content.querySelector('#studio-earhair,[data-artwork="earhair"]')?.parentNode;
+  if(locks){
+    locks.id ||= 'earhair-source';
+    const clear=svg('mask',{id:'eye-earhair-clear',maskUnits:'userSpaceOnUse',...bounds,style:'mask-type:luminance'});
+    clear.append(svg('rect',{...bounds,fill:'white'}),svg('use',{href:'#'+locks.id,style:'filter:brightness(0)'}));
+    bangs.setAttribute('mask','url(#'+clear.id+')');
+    overlay.append(clear);
+  }
   // v18 saved looks only showed eyes. Keep transient blush below the fringe.
   const style='--eye-extras:none;--through-lid:'+throughLid+(previousHair?';--through-brow:none':'');
-  overlay.append(mask,svg('use',{href:'#'+eyes.id,mask:'url(#'+mask.id+')',style}));
+  overlay.append(svg('use',{href:'#'+eyes.id,mask:'url(#'+mask.id+')',style}));
   fringe.after(overlay);
 }
 
@@ -215,7 +228,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const dressed=scope==='all' && !template && !activeArt('skin');
     let preparedParts,backAccessories;
     const fit=()=>figureUI?.fittedParts?.(project.figure) ?? figureParts(figureData,project.figure);
-    const order = ['clothesBack', 'back2', 'back1', 'tuft', 'skin', 'clothes', 'earhair', 'eyes', 'nose', 'fronthair', 'mouth', 'clothesFront'];
+    const order = ['clothesBack', 'back2', 'back1', 'tuft', 'skin', 'clothes', 'eyes', 'nose', 'earhair', 'fronthair', 'mouth', 'clothesFront'];
     const focused=category==='eyes' && scope==='piece' && (eyeStep==='nose' || eyeStep==='mouth')?eyeStep:category;
     for (const cat of template?['skin']:order) {
       // Skip built-ins and uploaded features before creating animation targets.

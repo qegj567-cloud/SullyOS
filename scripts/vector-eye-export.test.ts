@@ -797,7 +797,7 @@ it('眉眼只在前发遮住的位置透出，引用可跟随眨眼、刘海和�
   };
   const overlay='[data-eyes-over-hair]';
   const shelf={items:[{bounds:[0,0,16,16],mount:[1,0,0,1,0,0],png:'data:image/png;base64,AA=='}],selected:0};
-  for(const patch of [{},{groupOutlines:{hair:true}},{artwork:{eyes:shelf,fronthair:shelf}}]){
+  for(const patch of [{},{groupOutlines:{hair:true}},{artwork:{eyes:shelf,fronthair:shelf,earhair:shelf}}]){
     const root=render(patch);
     isolatePetIds(root);
     const layer=root.querySelector(overlay)!;
@@ -811,8 +811,18 @@ it('眉眼只在前发遮住的位置透出，引用可跟随眨眼、刘海和�
     expect(fringe.querySelector('[id$="studio-fronthair"],[data-artwork="fronthair"]')).toBeTruthy();
     const eyes=root.querySelector(copy.getAttribute('href')!)!;
     expect(eyes.querySelector('[id$="studio-eyes"],[data-artwork="eyes"]')).toBeTruthy();
+    const clear=layer.querySelector('[id$="eye-earhair-clear"]')!;
+    expect(mask.querySelector('use')!.getAttribute('mask')).toBe('url(#'+clear.id+')');
+    const locks=root.querySelector(clear.querySelector('use')!.getAttribute('href')!)!;
+    expect(locks.querySelector('[id$="studio-earhair"],[data-artwork="earhair"]')).toBeTruthy();
+    expect(eyes.compareDocumentPosition(locks)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(locks.compareDocumentPosition(fringe)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(layer.querySelector('[data-piece]')).toBeNull();
   }
+  const solid=render({eyesOverHair:false});
+  expect(solid.querySelector('#studio-eyes')!.compareDocumentPosition(solid.querySelector('#studio-earhair')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const noLocks=render({selected:{...project.selected,earhair:null}});
+  expect(noLocks.querySelector(overlay+' mask use')!.hasAttribute('mask')).toBe(false);
   const brows=render({hiddenFeatures:{eyes:true}});
   expect(brows.querySelector(overlay+' > use')!.getAttribute('style')).not.toContain('--through-brow:none');
   expect(brows.querySelector('[data-piece="left-brow"]')!.getAttribute('style')).not.toContain('--eye-extras');

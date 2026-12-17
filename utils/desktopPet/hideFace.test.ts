@@ -9,10 +9,12 @@ const copies: string[] = [];
 const layers = vi.hoisted((): string[] => []);
 vi.mock('./runtime', () => ({
   loadPetRuntime: async () => ({
-    stickerLayers: async (project:{version?:number;eyesOverHair?:boolean}) => ({
+    stickerLayers: async (project:{version?:number;eyesOverHair?:boolean;selected?:Record<string,string|null>}) => ({
       eyesOverHair:project.version!==17 && project.eyesOverHair!==false,
       browsOverHair:(project.version ?? 19)>=19 && project.eyesOverHair!==false,
-      sources:{skin:'skin', eyes:'eyes', brows:'brows', faceWear:'faceWear', fronthair:'fronthair'},
+      sources:{skin:'skin', eyes:'eyes', brows:'brows', faceWear:'faceWear',
+        ...(project.selected?.earhair!==null && {earhair:'earhair'}),
+        ...(project.selected?.fronthair!==null && {fronthair:'fronthair'})},
     }),
   }),
 }));
@@ -110,7 +112,24 @@ it('旧表情导出也严格按布尔值隐藏，不被专属眼嘴覆盖', asyn
   }
 });
 
-it('眉眼按当前刘海遮罩合并显示四成，分别响应隐藏，旧造型仍只透眼', async () => {
+it('三组表情都由耳发遮住眼睛与手绘表情，刘海和面饰继续盖在耳发上', async () => {
+  const eyeLayer=/^(eyes|brows|sclera|iris|lid|glint|sl|sr|weep|hugFace|\w+Eyes|reaction-face-\d+|13|34|70|135|155)$/;
+  for (const [project,sully] of [[{},false],[{version:17},false],[{version:18},true]] as const) {
+    const draw=await prepareReactions(project,sully,new AbortController().signal);
+    for (const [i,scene] of reactions.entries()) {
+      const painted=trace(draw,i);
+      const ear=painted.indexOf('earhair');
+      // 「灵魂出窍」等道具在角色正面另画一张小脸，只检查桌宠本人。
+      const face=painted.slice(0,painted.indexOf('fronthair')).reduce((last,key,index)=>eyeLayer.test(key)?index:last,-1);
+      expect(face,scene.name).toBeGreaterThan(painted.indexOf('skin'));
+      expect(ear,scene.name).toBeGreaterThan(face);
+      expect(painted.indexOf('fronthair'),scene.name).toBeGreaterThan(ear);
+      expect(painted.indexOf('faceWear'),scene.name).toBeGreaterThan(painted.indexOf('fronthair'));
+    }
+  }
+});
+
+it('眉眼按当前刘海遮罩合并显示四成，扣除耳发，分别响应隐藏，旧造型仍只透眼', async () => {
   for (const [project, sully, eyes] of [
     [{}, false, ['brows','eyes']],
     [{version:18}, false, ['eyes']],
@@ -121,6 +140,8 @@ it('眉眼按当前刘海遮罩合并显示四成，分别响应隐藏，旧造�
     [{hiddenFeatures:{brows:true}}, false, ['eyes']],
     [{hiddenFeatures:{eyes:true,brows:true}}, true, null],
     [{version:18,hiddenFeatures:{eyes:true}}, false, null],
+    [{selected:{earhair:null}}, false, ['brows','eyes']],
+    [{selected:{fronthair:null}}, false, null],
   ] as const) {
     const draw = await prepareReactions(project, sully, new AbortController().signal);
     for (const pose of ['reaction-melon','reaction-peek','reaction-tv','reaction-sleepy']) {
@@ -128,6 +149,7 @@ it('眉眼按当前刘海遮罩合并显示四成，分别响应隐藏，旧造�
       trace(draw, reactions.findIndex(scene => scene.pose===pose));
       expect(copies, pose).toEqual(eyes && pose!=='reaction-sleepy'
         ? [...(pose==='reaction-melon' ? [] : ['clear']), ...eyes.map(id=>'source-over:'+id),
+          ...('selected' in project && 'earhair' in project.selected ? [] : ['destination-out:earhair']),
           'destination-in:fronthair', 'opacity:0.4'] : []);
     }
   }

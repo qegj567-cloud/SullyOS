@@ -264,8 +264,8 @@ export function createMotion(layerPainter, hideFace = false) {
     }
     head(() => {
       paint('skin');
-      pos('earhair', 0, dy * 0.1, 0.29 * lag, 196, 187);
       if (!hideFace) expression();
+      pos('earhair', 0, dy * 0.1, 0.29 * lag, 196, 187);
       pos('fronthair', 0, dy * 0.14 - (nativeEyes ? 0 : s === 7 ? 13 : s === 6 ? 12 : 9), lag * 0.21, 196, 117);
       paint(['faceWear', 'hat']);
     });

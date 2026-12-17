@@ -31,6 +31,12 @@ async function loadLayer(source: string) {
   }
 }
 
+function clipPortrait(ctx:CanvasRenderingContext2D) {
+  ctx.beginPath();
+  ctx.rect(-60, -60, 520, 381);
+  ctx.clip();
+}
+
 export async function prepareReactions(project: Project, sully: boolean, signal: AbortSignal) {
   signal.throwIfAborted();
   const hidden = new Set(hiddenFeatures(project));
@@ -79,9 +85,7 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
         }
         c.save();
         if (['torso', 'coatBack', 'back2', 'back1', 'earhair'].includes(String(k))) {
-          c.beginPath();
-          c.rect(-60, -60, 520, 381);
-          c.clip();
+          clipPortrait(c);
         }
         c.drawImage(img, -60, -60, 520, 520);
         if (throughHair && throughLayers.includes(String(k))) {
@@ -97,6 +101,15 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
             eyes.drawImage(k === 'eyes' ? images.throughEyes ?? img : img, -60, -60, 520, 520);
             captured = true;
           }
+        } else if (k === 'earhair' && captured && eyes) {
+          // Side locks obscure the moving eyes even where the fringe overlaps.
+          // Use the same swing, crop and scale as the visible hair on this frame.
+          eyes.save();
+          eyes.setTransform(c.getTransform());
+          clipPortrait(eyes);
+          eyes.globalCompositeOperation = 'destination-out';
+          eyes.drawImage(img, -60, -60, 520, 520);
+          eyes.restore();
         } else if (k === 'fronthair' && captured && eyes) {
           // Only the part behind the moving fringe shows through. A single
           // opacity pass keeps brows, sclera, iris and glint together at 40%.
