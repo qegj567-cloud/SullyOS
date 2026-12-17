@@ -158,12 +158,40 @@ it.each(['01','02'])('素体 %s 发片按新版画稿对位，保留旧作品和
   ] as const){
     const before=head.translate(dx,dy).scale(w,h);
     const after=headPose(figureShapes,state,cat);
-    const drop=['back1','back2','tuft'].includes(cat)?12:0;
-    expect(after.f-before.f).toBeCloseTo(drop,6);
-    expect([after.a,after.b,after.c,after.d,after.e]).toEqual([before.a,before.b,before.c,before.d,before.e]);
+    expect([after.a,after.b,after.c,after.e]).toEqual([before.a,before.b,before.c,before.e]);
+    if(cat==='back1'){
+      const dropAt=(y:number)=>(after.d-before.d)*y+after.f-before.f;
+      expect(dropAt(46)).toBeCloseTo(12,6);
+      expect(dropAt(261)).toBeCloseTo(0,6);
+    }else{
+      expect(after.d).toBe(before.d);
+      expect(after.f-before.f).toBeCloseTo(cat==='back2' || cat==='tuft'?12:0,6);
+    }
     const original=cat==='earhair'?head.translate(238,0).scale(.94,1).translate(-238,0):head;
     expect(headPose({...figureShapes,previousHair:true},state,cat)).toEqual(original);
     expect(headPose(figureShapes,state,cat,true)).toEqual(original);
+  }
+});
+
+function bottomAt(ring:number[][],x:number){
+  let bottom=-Infinity;
+  for(let i=1;i<ring.length;i++){
+    const [a,b]=ring[i-1],[c,d]=ring[i];
+    if((a<=x)!==(c<=x))bottom=Math.max(bottom,b+(d-b)*(x-a)/(c-a));
+  }
+  return bottom;
+}
+
+it.each(['01','02'])('素体 %s 的内置头顶发片下缘藏在下巴后面',async body=>{
+  const {headPose,figurePath}=await loadStudio('figure');
+  const {sampleRings}=await loadStudio('curves');
+  const hair=JSON.parse(readFileSync(path.join(STUDIO_DIR,'wardrobeHair.json'),'utf8'));
+  const pose=headPose(figureShapes,{body,edits:{}},'back1');
+  const head=figureShapes.bodies[body].find((p:any)=>p.key==='head');
+  const jaw=sampleRings(figurePath(head))[0];
+  for(const id of Object.keys(hair).filter(id=>id.startsWith('back1_cap'))){
+    const cap=sampleRings(hair[id].shapes[0].path)[0].map(([x,y]:number[])=>[pose.a*x+pose.e,pose.d*y+pose.f]);
+    for(let x=183;x<=283;x+=5)expect(bottomAt(cap,x),id).toBeLessThan(bottomAt(jaw,x));
   }
 });
 
@@ -183,12 +211,7 @@ it('十六款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，�
       if(source==='eyes_04'){expect(clip).toBe('');continue;}
       if(source==='eyes_08' || source==='eyes_11')expect(clip.match(/M/g)?.length,source+side).toBeGreaterThan(1);
       const ring=sampleRings(upper.shape.path)[0];
-      let y=-Infinity;
-      for(let i=1;i<ring.length;i++){
-        const [a,b]=ring[i-1],[c,d]=ring[i];
-        if((a<=x)!==(c<=x))y=Math.max(y,b+(d-b)*(x-a)/(c-a));
-      }
-      expect(y).toBeCloseTo(261,1);
+      expect(bottomAt(ring,x)).toBeCloseTo(261,1);
       const white=scleraPath(part('iris'),upper);
       const xs=sampleRings(white)[0].map(([x]:number[])=>x);
       if(source==='eyes_01' || source==='eyes_10')expect(left?Math.min(...xs):475-Math.max(...xs)).toBeLessThan(136);
