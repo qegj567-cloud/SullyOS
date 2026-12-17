@@ -102,9 +102,18 @@ export async function runMemoryTransaction(
     await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(storeNames, 'readwrite');
         let failure: unknown;
-        tx.oncomplete = () => (failure ? reject(failure) : resolve());
-        tx.onabort = () => reject(failure ?? tx.error ?? new Error('记忆写入未完成，已回滚'));
-        body(tx).catch(error => {
+        let settled = false;
+        tx.oncomplete = () => {
+            if (failure) reject(failure);
+            // body 还没跑完事务就提交了：它中途等了事务之外的东西（网络、定时器、另一个事务），之后的写入进不了这一笔
+            else if (!settled) reject(new Error('记忆写入没有在同一笔里完成'));
+            else resolve();
+        };
+        // 没等结果的写入失败时，还在等的读请求先收到中止错误；事务自己记的才是起因
+        tx.onabort = () => reject(tx.error ?? failure ?? new Error('记忆写入未完成，已回滚'));
+        let run: Promise<void>;
+        try { run = body(tx); } catch (error) { run = Promise.reject(error); }
+        run.then(() => { settled = true; }, error => {
             failure = error;
             try { tx.abort(); } catch { /* 事务已经因请求失败自行中止 */ }
         });

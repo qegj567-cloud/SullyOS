@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DB } from '../db';
 import type { CharacterProfile, MemoryFragment } from '../../types';
-import { EventBoxDB, MemoryLinkDB, MemoryNodeDB, MemoryVectorDB } from './db';
+import { EventBoxDB, MemoryLinkDB, MemoryNodeDB, MemoryVectorDB, runMemoryTransaction } from './db';
 import { deleteMemoryNode } from './deleteMemoryNode';
 import { LINKED_ARCHIVE_DELETED } from './linkedArchiveDeletion';
 import type { EventBox, MemoryLink, MemoryNode } from './types';
@@ -139,5 +139,22 @@ describe('deleteMemoryNode', () => {
         await expect(deleteMemoryNode(seeded.ids.target, { archiveChoice: 'delete' })).rejects.toThrow('模拟向量删除失败');
         vi.restoreAllMocks();
         expect(await snapshot(seeded)).toEqual(before);
+    });
+});
+
+describe('runMemoryTransaction', () => {
+    it('rejects when the body waits on something outside the transaction', async () => {
+        await expect(runMemoryTransaction(['memory_nodes'], async tx => {
+            tx.objectStore('memory_nodes').put(makeNode('split-first', 'split-char'));
+            await new Promise(resolve => setTimeout(resolve, 10));
+        })).rejects.toThrow('没有在同一笔里完成');
+    });
+
+    it('aborts when the body throws synchronously', async () => {
+        await expect(runMemoryTransaction(['memory_nodes'], (tx => {
+            tx.objectStore('memory_nodes').put(makeNode('sync-throw', 'split-char'));
+            throw new Error('同步出错');
+        }) as never)).rejects.toThrow('同步出错');
+        expect(await MemoryNodeDB.getById('sync-throw')).toBeFalsy();
     });
 });
