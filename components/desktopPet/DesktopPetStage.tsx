@@ -100,7 +100,7 @@ export default function Stage({state}: {state: PetState}) {
     const locked = os.isLocked;
     const cast=React.useMemo(()=>state.active.map(id=>os.characters.find(c=>c.id===id))
         .filter((c):c is CharacterProfile=>!!c),[state.active,os.characters]);
-    const {characters,loading:loadingLook}=usePetLooks(cast);
+    const {characters,loading:loadingLook}=usePetLooks(cast,{liveOnly:true,stillIds:state.stillIds});
     const chars=React.useMemo(()=>characters.map(c=>stagePet(c,state)),[characters,state]);
     const [menu, setMenu] = useState('');
     const [showTricks, setShowTricks] = useState(false);

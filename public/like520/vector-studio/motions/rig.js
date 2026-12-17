@@ -1,4 +1,5 @@
 import {svg} from '../geometry.js';
+import {figurePath} from '../figure.js';
 import {shareFigureImages} from '../partImages.js';
 import {isolatePetIds} from '../petRuntime.js';
 import {excludeFromOutline,extractFlowerPanels} from '../petScene.js';
@@ -128,7 +129,8 @@ function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
   // Pivot only head layers around the neck. The ledge and clothes never rotate.
   const head=[];
   for(const layer of stage.children){
-    if(layer.tagName==='defs' || layer.dataset.outlineGroup==='hair')continue;
+    // The eye overlay already references the transformed head layers.
+    if(layer.tagName==='defs' || layer.dataset.outlineGroup==='hair' || layer.hasAttribute('data-eyes-over-hair'))continue;
     if(!layer.dataset.figure)head.push(layer);
     else for(const piece of layer.children){
       const part=parts.get(piece.dataset.trimHost || piece.dataset.figurePart);
@@ -247,18 +249,25 @@ function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
   return {root,L,apply,mouthPoint,skin,palmOrigins:restingHands[body]};
 }
 
-export function mountPuppet(host,model,flat){
-  const {project,sceneApi,figures,template,parts}=model,body=project.figure.body;
-  const root=template.cloneNode(true),stage=root.querySelector('[data-preview-character]');
-  root.dataset.puppet=body;host.append(root);
+// Both rigs clone the same immutable model. Retain only its numeric landmarks,
+// and give each rig its own copy, including the catalog's head and torso bounds.
+const measurements=new WeakMap();
+function puppetLandmarks(model,stage,body){
+  const cached=measurements.get(model);
+  if(cached)return structuredClone(cached);
+  const {project,figures}=model;
   const bodyNodes=stage.querySelector('[data-figure="body"]');
-  // Read the edited outline in standing coordinates once per mount.
   const adjusted=figures.bodies[body].map(part=>{
-    if(!project.figure.edits?.[body+':'+part.key])return part;
+    // The neck pivot comes from the torso and chin, not the neck artwork.
+    if(part.key==='neck' || !project.figure.edits?.[body+':'+part.key])return part;
     const wrapper=bodyNodes.querySelector('[data-figure-part="'+body+':'+part.key+'"]');
     const path=wrapper?.querySelector(':scope > path');
     if(!path)return part;
     const pose=wrapper.transform.baseVal.consolidate()?.matrix || I();
+    // Paint and textures leave the standing outline unchanged. Compare the
+    // actual path so new contour tools keep using the exact edited geometry.
+    if(pose.a===1 && pose.d===1 && !pose.b && !pose.c && !pose.e && !pose.f &&
+       path.getAttribute('d')===figurePath(part))return part;
     const length=path.getTotalLength();
     const ring=Array.from({length:200},(_,i)=>{const q=path.getPointAtLength(length*i/200).matrixTransform(pose);return [q.x,q.y];});
     const xs=ring.map(q=>q[0]),ys=ring.map(q=>q[1]);
@@ -266,6 +275,15 @@ export function mountPuppet(host,model,flat){
     return {...part,rings:[ring],bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
   });
   const L=measureBody({bodies:{[body]:adjusted}},body);
+  measurements.set(model,L);
+  return structuredClone(L);
+}
+
+export function mountPuppet(host,model,flat){
+  const {project,sceneApi,template,parts}=model,body=project.figure.body;
+  const root=template.cloneNode(true),stage=root.querySelector('[data-preview-character]');
+  root.dataset.puppet=body;host.append(root);
+  const L=puppetLandmarks(model,stage,body);
   if(flat)return mountStandingPose({root,stage,body,L,sceneApi,parts});
   const kids=[...stage.children];
   const figIdx=kids.findIndex(n=>n.dataset?.figure==='body'),fig=kids[figIdx];
@@ -489,22 +507,26 @@ export function mountPuppet(host,model,flat){
   const fringeRest=fringe?.getAttribute('transform')||'';
   const gaze=gazeFor(root);
   const editorMouth=mouthWrap?.querySelector('[data-category="mouth"]');
-  let lastFace='', movingMouth, mouthPose;
+  const eyesOnStage=[...root.querySelectorAll('[data-eye]')];
+  let lastEyes,lastMouth, movingMouth, mouthPose;
   function openJaw(jaw){
     movingMouth.setAttribute('transform','translate(0 '+(308*(1-jaw))+') scale(1 '+jaw+') '+mouthPose);
   }
   function face({eyes='open',mouth='mouth_01',restMouth=false,jaw}){
-    const key=eyes+'|'+mouth+'|'+restMouth+'|'+(jaw!=null);
-    if(key===lastFace){
+    if(eyes!==lastEyes){
+      lastEyes=eyes;
+      for(const eye of eyesOnStage){
+        setEyeClosed(eye,false);
+        eye.style.transform='';
+        if(['soft','squeeze','happy'].includes(eyes))eyeLine(eye,eyes);
+      }
+    }
+    const key=restMouth?'rest':mouth+'|'+(jaw!=null);
+    if(key===lastMouth){
       if(movingMouth)openJaw(jaw);
       return;
     }
-    lastFace=key;
-    for(const eye of root.querySelectorAll('[data-eye]')){
-      setEyeClosed(eye,false);
-      eye.style.transform='';
-      if(['soft','squeeze','happy'].includes(eyes))eyeLine(eye,eyes);
-    }
+    lastMouth=key;
     if(mouthWrap){
       const old=mouthWrap.querySelector('[data-category="mouth"]');
       const next=restMouth?editorMouth:mouth==='none'?svg('g',{'data-category':'mouth'}):sceneApi.drawMotionMouth(mouth);
@@ -513,7 +535,7 @@ export function mountPuppet(host,model,flat){
         mouthPose=next.getAttribute('transform')||'';
         openJaw(jaw);
       }
-      old?old.replaceWith(next):mouthWrap.append(next);
+      if(old!==next)old?old.replaceWith(next):mouthWrap.append(next);
     }
   }
 
@@ -659,6 +681,17 @@ export function mountPuppet(host,model,flat){
     const value=matrix.toString();
     if(node.getAttribute('transform')!==value)node.setAttribute('transform',value);
   }
+  // Once planted, the floating idle pose changes only the head and eyes.
+  // Include every head-mounted accessory and the separate skin outline.
+  const headLayers=[pieces.headBack,pieces.headSkin,pieces.headFront];
+  for(const [name,bone] of attachments)if(bone==='headSkin')headLayers.push(pieces[name]);
+  for(const {name,link} of shadows)if(name==='headSkin')headLayers.push(link);
+  function glance(p){
+    const head=rotAt(I(),L.neck,p.head);
+    for(const layer of headLayers)applyTransform(layer,head);
+    face(p);
+    gaze(p.gaze);
+  }
   function apply(p){
     const sol=solve(p);
     for(const updateLeg of legs)updateLeg(p);
@@ -681,8 +714,9 @@ export function mountPuppet(host,model,flat){
     if(p.shadow!==false && p.plant){
       const lift=Math.max(0,-(p.root?.y||0));
       const sc=Math.max(.45,1-lift/140);
-      groundShadow.setAttribute('cx',L.hip[0]+(p.root?.x||0));
-      groundShadow.setAttribute('rx',52*sc);
+      const cx=String(L.hip[0]+(p.root?.x||0)),rx=String(52*sc);
+      if(groundShadow.getAttribute('cx')!==cx)groundShadow.setAttribute('cx',cx);
+      if(groundShadow.getAttribute('rx')!==rx)groundShadow.setAttribute('rx',rx);
       children.push(groundShadow);
     }
     if(silhouette){
@@ -740,7 +774,10 @@ export function mountPuppet(host,model,flat){
     }
     face(p);
     gaze(p.gaze);
-    if(fringe)fringe.setAttribute('transform','translate(0 '+(p.fringe||0)+') '+fringeRest);
+    if(fringe){
+      const value='translate(0 '+(p.fringe||0)+') '+fringeRest;
+      if(fringe.getAttribute('transform')!==value)fringe.setAttribute('transform',value);
+    }
     const middle=p.midProps?.(sol,L) || [];
     const front=p.props?.(sol,L,propLayer.firstElementChild) || [];
     // Pose effects can draw directly over the face even without an eye or mouth node.
@@ -753,5 +790,5 @@ export function mountPuppet(host,model,flat){
   function syncProps(layer,nodes){
     if(layer.childElementCount!==nodes.length || nodes.some((n,i)=>layer.children[i]!==n))layer.replaceChildren(...nodes);
   }
-  return {root,L,apply,solve,body,skin};
+  return {root,L,apply,glance,solve,body,skin};
 }

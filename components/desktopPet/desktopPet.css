@@ -1300,6 +1300,7 @@
 }
 
 .pet-at.dragging {
+    will-change: transform;
     transition: none;
     z-index: 3;
 }
@@ -1324,6 +1325,7 @@
 }
 
 .pet-actor {
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
@@ -1334,6 +1336,11 @@
     pointer-events: auto;
     user-select: none;
     cursor: grab;
+}
+
+/* The live puppet paints its own ground shadow. Keep the extra silhouette
+   shadow on still portraits only, outside the animated SVG paint path. */
+.pet-actor .pet-static {
     filter: drop-shadow(0 2px 2px rgba(70, 42, 58, 0.13));
 }
 

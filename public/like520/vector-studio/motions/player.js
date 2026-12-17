@@ -1,6 +1,6 @@
 import {svg} from '../geometry.js';
 import {mountPuppet} from './rig.js';
-import {poses,resolve,touch} from './poses.js';
+import {poses,resolve,touch,idleGlance} from './poses.js';
 import {acts} from './acts.js';
 import {ensembles,ensembleStage} from './ensemble.js';
 import {concert} from './sing.js';
@@ -24,14 +24,36 @@ const shows=acts.map(p=>p.duration<=3.2?p:{...p,duration:Math.round(p.duration*7
 export const catalogue=[...daily,...shows,...ensembles].map(p=>({id:p.id,label:p.name,count:p.count||1,duration:p.duration}));
 const single=new Map([...daily,...shows,touch].map(p=>[p.id,p]));
 
-function timeline(draw,period,once,done,preview,minFrameMs=32){
+// Only observe loops that can pause without losing an end/stride callback.
+function watchPlayback(preview,change){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let timer=0,stillTimer=0,last=null,elapsed=0;
   let visible=true,disposed=false;
   function schedule(){
+    if(!disposed)change(visible && !document.hidden,reduced.matches);
+  }
+  const observer=preview && typeof IntersectionObserver==='function'
+    ? new IntersectionObserver(entries=>{
+        const next=entries[entries.length-1].isIntersecting;
+        if(next!==visible){visible=next;schedule();}
+      })
+    : null;
+  schedule();
+  observer?.observe(preview);
+  document.addEventListener('visibilitychange',schedule);
+  reduced.addEventListener('change',schedule);
+  return ()=>{
+    disposed=true;observer?.disconnect();
+    document.removeEventListener('visibilitychange',schedule);
+    reduced.removeEventListener('change',schedule);
+  };
+}
+
+function timeline(draw,period,once,done,preview,minFrameMs=32){
+  let timer=0,stillTimer=0,last=null,elapsed=0;
+  function schedule(visible,reduced){
     cancelAnimationFrame(timer);clearTimeout(stillTimer);last=null;
-    if(disposed||document.hidden||!visible)return;
-    if(reduced.matches){draw(period*.42);if(once)stillTimer=setTimeout(done,period*1000);return;}
+    if(!visible)return;
+    if(reduced){draw(period*.42);if(once)stillTimer=setTimeout(done,period*1000);return;}
     if(minFrameMs<32)last=performance.now();
     timer=requestAnimationFrame(tick);
   }
@@ -44,17 +66,57 @@ function timeline(draw,period,once,done,preview,minFrameMs=32){
     }
     timer=requestAnimationFrame(tick);
   }
-  // Suspend covered idle actors and offscreen previews, never travel or ensemble callbacks.
-  const observer=preview && typeof IntersectionObserver==='function'
-    ? new IntersectionObserver(entries=>{
-        const next=entries[entries.length-1].isIntersecting;
-        if(next!==visible){visible=next;schedule();}
-      })
-    : null;
-  observer?.observe(preview);
-  draw(0);schedule();
-  document.addEventListener('visibilitychange',schedule);reduced.addEventListener('change',schedule);
-  return ()=>{disposed=true;observer?.disconnect();cancelAnimationFrame(timer);clearTimeout(stillTimer);document.removeEventListener('visibilitychange',schedule);reduced.removeEventListener('change',schedule);};
+  draw(0);
+  const unwatch=watchPlayback(preview,schedule);
+  return ()=>{unwatch();cancelAnimationFrame(timer);clearTimeout(stillTimer);};
+}
+
+// Move the HTML host on the compositor, independently of the outer pointer
+// transform. Only the occasional gesture needs a new articulated SVG pose.
+function floatingLoop(host,L,lift,draw,slot){
+  const pivot=lift?L.crown:[L.hip[0],L.ground];
+  const origin=pivot.map(n=>n/472*100+'%').join(' ');
+  const frames=Array.from({length:25},(_,i)=>{
+    const angle=i*Math.PI/12;
+    const tilt=(lift?7:.8)*Math.sin(angle);
+    const breath=lift?1:1-.008*Math.sin(2*angle);
+    return {transform:`rotate(${tilt}deg) scaleY(${breath})`};
+  });
+  // Apply a complete standing or lifted pose before any partial updates,
+  // including when first mounted in a background tab.
+  draw(0,true);
+  const animation=host.animate(frames,{duration:lift?1050:6400,iterations:Infinity});
+  host.style.transformOrigin=origin;
+  // Stagger the three companions' glances and blinks, never the pointer.
+  const delay=lift?0:slot*2100;
+  let timer;
+  function sample(){
+    const ms=animation.currentTime || 0;
+    if(lift){
+      // The original 1.4s swing plays at 4/3 speed. Keep the trailing arms,
+      // kicks and sweat in phase, without redrawing the rotation on every bone.
+      draw(ms/1000,true);
+      timer=setTimeout(sample,80);
+    }else{
+      const t=(ms-delay)%6400;
+      if(t>=0)draw(t/1000,true);
+      // Glance at 22–55% of the cycle. Blinks start at 2.08s and 5.28s.
+      const next=t<1408?1408:t<3520?t+50:t<5280?5280:t<5410?5410:6400;
+      timer=setTimeout(sample,Math.max(16,next-t));
+    }
+  }
+  const unwatch=watchPlayback(host,(visible,reduced)=>{
+    clearTimeout(timer);
+    if(!visible || reduced){
+      animation.pause();
+      if(reduced){animation.currentTime=0;draw(0,true);}
+      return;
+    }
+    animation.play();
+    if(animation.currentTime)sample();
+    else timer=setTimeout(sample,lift?80:delay+1408);
+  });
+  return ()=>{unwatch();clearTimeout(timer);animation.cancel();host.style.removeProperty('transform-origin');};
 }
 
 export function singlePlayer(host,model,legacy){
@@ -137,8 +199,15 @@ export function singlePlayer(host,model,legacy){
         const {feet}=rig.solve(p.at(0,L)).lm;
         root.setAttribute('viewBox',[x-236,feet[1]-14,472,472].join(' '));
       }
-      draw=t=>{
+      draw=(t,floating=false)=>{
+        if(floating && p.id==='idle'){
+          const frame={plant:true,...idleGlance(t),mouth:model.project.mouthStyle,restMouth:true};
+          if(lastPose)rig.glance(frame);else rig.apply(frame);
+          lastPose=frame;
+          return;
+        }
         const frame=resolve(p===touch?touch.at(t,L,from):p.at(t,L,dir,edgeX),rig);
+        if(floating && p.id==='lift')delete frame.root;
         if(p===touch || p.id==='idle')lastPose=frame;
         if(bottom){
           const u=Math.min(1,t/2.55);
@@ -214,9 +283,12 @@ export function singlePlayer(host,model,legacy){
       });
     }else{
       const held=host.hasAttribute('data-motion-loop')||['idle','lift','peek','hideChat','study','hang'].includes(p.id);
-      const preview=held && (host.closest('.pet-scroll') || (p.id==='idle' && host.closest('.pet-at'))) ? host : null;
+      const actor=host.closest('.pet-at');
+      const preview=held && (host.closest('.pet-scroll') || (p.id==='idle' && actor)) ? host : null;
       const docked=bottom || (p.id==='peek' && host.closest('.pet-at.peek'));
-      if(docked){
+      if(actor && (p.id==='idle'||p.id==='lift') && typeof host.animate==='function'){
+        stop=floatingLoop(host,L,p.id==='lift',draw,Number(actor.dataset.index)||0);
+      }else if(docked){
         // Rest without a timer. A tap explicitly replays one peek, then
         // returns to the same tucked pose even under reduced motion.
         if(docked.hasAttribute('data-peeking'))stop=timeline(draw,bottom?2.55:p.duration,true,()=>draw(0));

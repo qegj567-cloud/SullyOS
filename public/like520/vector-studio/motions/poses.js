@@ -49,7 +49,13 @@ function rotPt([x,y],[cx,cy],deg){
 const g=(attrs,...kids)=>{const n=svg('g',attrs);n.append(...kids);return n;};
 const P=(d,attrs)=>svg('path',{d,...attrs});
 function sweat(x,y,s=1,op=1){return P(`M${x} ${y-14*s}C${x+9*s} ${y-2*s} ${x+9*s} ${y+8*s} ${x} ${y+8*s}C${x-9*s} ${y+8*s} ${x-9*s} ${y-2*s} ${x} ${y-14*s}Z`,{fill:'#9fd3f2',stroke:'#6aa9d4','stroke-width':1.6,opacity:op});}
-function heart(x,y,s=1,op=1){return P(`M${x} ${y+9*s}C${x-16*s} ${y-2*s} ${x-10*s} ${y-15*s} ${x} ${y-6*s}C${x+10*s} ${y-15*s} ${x+16*s} ${y-2*s} ${x} ${y+9*s}Z`,{fill:'#ff8fab',opacity:op});}
+function heart(x,y,s=1,op=1,previous){
+  const node=previous?.hasAttribute('data-heart')?previous:
+    P('M0 9C-16 -2 -10 -15 0 -6C10 -15 16 -2 0 9Z',{'data-heart':'',fill:'#ff8fab'});
+  node.setAttribute('transform',`translate(${x} ${y}) scale(${s})`);
+  node.setAttribute('opacity',op);
+  return node;
+}
 function text(x,y,str,size,fill='#6b5a63',op=1,extra={}){const n=svg('text',{x,y,'font-size':size,'font-weight':700,'font-family':'ui-rounded,"Segoe UI",sans-serif',fill,opacity:op,'text-anchor':'middle',...extra});n.textContent=str;return n;}
 function blush(H){
   return g({transform:H.toString(),opacity:.5},svg('ellipse',{cx:176,cy:170,rx:15,ry:7,fill:'#ff9fae'}),svg('ellipse',{cx:291,cy:170,rx:15,ry:7,fill:'#ff9fae'}));
@@ -92,7 +98,7 @@ export const touch={id:'touch',duration:.9,at(t,L,from){
     fringe:3*beat(u,.09,.18,.19,.26)-2.5*beat(u,.25,.38,.4,.59),
     eyes:u>=.19 && u<.85?'happy':duck>.65?'squeeze':'open',
     mouth:perk>.35?'mouth_02':'mouth_04',restMouth:u<.13 || u>.85,
-    props:({lm})=>glow>0?[heart(lm.chin[0]+107,lm.chin[1]-52-72*ramp(u,.2,.95),1.55*glow,glow)]:[]};
+    props:({lm},L,previous)=>glow>0?[heart(lm.chin[0]+107,lm.chin[1]-52-72*ramp(u,.2,.95),1.55*glow,glow,previous)]:[]};
   // Start from the pose on screen, including another tap in progress.
   if(from && t<.16){
     const k=ramp(t,0,.16);
@@ -138,17 +144,22 @@ function ledgeWalk(style,t,L){
 const walk={id:'walkStride',name:'停步回眸',duration:5.8,stops:[0,.18,.35,.54,.72],stride:15,lift:9,shift:1.35,rise:2.7,lean:.9,glance:-6,
    note:'迈几步后双脚收稳，回头看一眼，再往回走。',arms:(w,a,rest,dir)=>[[-12+7*w+7*rest*(dir<0),-8-5*a],[-12-7*w+7*rest*(dir>0),-8-5*a]]};
 
+// Blinks and the sideways glance share the same cues in both players.
+// The floating player can sleep between cues while the browser handles breathing.
+export function idleGlance(t){
+  const u=frac(t,6.4),notice=beat(u,.22,.26,.36,.49),turn=beat(u,.255,.34,.405,.55);
+  return {head:6*turn,gaze:[5*notice,-2*notice],eyes:blink(t,'open',3.2)};
+}
+
 // ---------- 动作表 ----------
 export const poses=[
   // --- 待机 ---
   {id:'idle',name:'待机 · 站着发呆',scene:'desk',anchor:'ground',trigger:'idle（默认）',
     note:'轻轻呼吸、视线先望向一侧再歪头；手臂留在身体后方，手掌与手腕无缝衔接。',
     at:t=>{
-      const b=S(t,3.2),w=S(t,6.4),u=frac(t,6.4);
-      const notice=beat(u,.22,.26,.36,.49),turn=beat(u,.255,.34,.405,.55);
-      return {plant:true,lean:.8*w,head:1.5*b-1.6*w+6*turn,headY:2.6*b,fringe:1.4*S(t,3.2,-.08),gaze:[5*notice,-2*notice],
-        armL:[0,0],armR:[0,0],
-        eyes:blink(t,'open',3.2),mouth:'mouth_04'};
+      const b=S(t,3.2),w=S(t,6.4),glance=idleGlance(t);
+      return {...glance,plant:true,lean:.8*w,head:1.5*b-1.6*w+glance.head,headY:2.6*b,fringe:1.4*S(t,3.2,-.08),
+        armL:[0,0],armR:[0,0],mouth:'mouth_04'};
     }},
 
   {id:'walkStride',name:walk.name,duration:walk.duration,at:(t,L)=>ledgeWalk(walk,t,L)},
