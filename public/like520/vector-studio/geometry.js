@@ -106,6 +106,13 @@ export function hairPieceColor(project,id,key){
   return defaultHairColor(project.figure?.body,id,project.hairColor,edit);
 }
 
+// Let the lock's gradient show through painted folds. Leave outlines,
+// specular highlights and user-supplied textures at their own opacity.
+export function hairPath(shape,fill){
+  const attrs={d:shape.path,fill,'fill-rule':'evenodd'};
+  if(shape.shadeOpacity!=null)attrs['fill-opacity']=shape.shadeOpacity;
+  return svg('path',attrs);
+}
 export function hairFill(parent,id,shape,color,mode,edit={}){
   // Keep the two inked layers of the original black haircut distinct.
   // A new dye or gradient still follows the regular studio controls.
@@ -136,7 +143,7 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
     return 'url(#'+id+')';
   }
   // Preserve the original 25% reference swatch for explicit slider values.
-  const strength=(edit.gradientStrength ?? (edit.legacyLook?25:defaultGradientStrength))/25;
+  const strength=(edit.gradientStrength ?? (edit.legacyLook?25:shape.gradientStrength ?? defaultGradientStrength))/25;
   if(!strength)return base;
   const [,top,,bottom]=shape.visualBounds || shape.bounds;
   const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:reverse?top:bottom,y2:reverse?bottom:top});
@@ -220,7 +227,7 @@ export function drawPiece(category, shape, edit, outline = false) {
       details.append(image);
     }
     group.append(clip, details);
-  } else group.append(svg('path', {...attributes, fill}));
+  } else group.append(isHair(category)?hairPath(shape,fill):svg('path', {...attributes, fill}));
   if(shape.paint)clippedImage(group,d,edit.texture,'paint-image-'+shape.key);
   if(shape.sullyTones?.length && !edit.texture){
     // Keep relative shade offsets when an individual lock is recoloured.

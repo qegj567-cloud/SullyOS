@@ -297,6 +297,19 @@ it('v18 碎齐、齐、斜刘海仅左右发窝下移八格，更早作品保持
   }
 });
 
+it('同长度发型使用相同的头部取景，头顶、刘海和发尾共用三档',async()=>{
+  const {hairCardBox}=await load('hairPresetCard');
+  const frames=[329,379,401,474,584,687].map(y=>hairCardBox(y));
+  expect(new Set(frames).size).toBe(3);
+  for(let i=0;i<frames.length;i+=2){
+    expect(frames[i]).toBe(frames[i+1]);
+    const [left,top,width,height]=frames[i].split(' ').map(Number);
+    expect(left+width/2).toBe(238);
+    expect(top).toBeLessThan(19);
+    expect(top+height).toBeGreaterThan([379,474,687][i/2]);
+  }
+});
+
 it('发型搭配卡保留头皮和发片，不画示意五官',async()=>{
   mockStudio();
   const {hairPresetCard}=await load('hairPresetCard');
@@ -334,7 +347,24 @@ it.each(['01','02'])('素体 %s 的单款前发贴合基础头皮，保留分色
   expect(card.querySelector('ellipse,circle,path[stroke]')).toBeNull();
   expect(card.outerHTML).not.toContain(catalog.back1_cap1[0].path);
   const preset=hairPresetCard(catalog,head,project,selected,0);
+  const {stickerLayers}=await load('petRuntime');
+  project.selected.fronthair=id;
+  project.hairGradient='flat';
+  const {sources}=await stickerLayers(project);
+  const exported=new DOMParser().parseFromString(sources.fronthair,'image/svg+xml');
+  for(const image of [card,preset,exported]){
+    for(const shape of catalog[id].filter((s:any)=>/^(fold|root)-/.test(s.key))){
+      const path=image.querySelector('path[d="'+shape.path+'"]');
+      if(shape.key==='fold-right')expect(path).toBeNull();
+      else expect(path.getAttribute('fill-opacity')).toBe(shape.key==='fold-left'?'0.36':null);
+    }
+  }
   for(const node of card.querySelectorAll('[id]'))expect(preset.querySelector('#'+node.id)).toBeNull();
+  const rightTip=(svg:SVGSVGElement)=>svg.querySelector('[id$="fronthair_13-right"]')!.firstElementChild!.getAttribute('stop-color');
+  expect(rightTip(card)).toContain('49.4%');
+  project.hairGradient='darkTop';
+  project.hairGradientStrength=50;
+  expect(rightTip(frontHairCard(catalog,head,project,id))).toContain('26%');
   project.hairBase=false;
   project.hairPieceColors=false;
   const bare=frontHairCard(catalog,head,project,id);
@@ -487,7 +517,7 @@ it('睫毛默认深棕，眉毛随主发色加深，透出的眼皮单独压色'
   expect((await stickerLayers({...saved,eyesOverHair:false})).sources.throughEyes).toBeUndefined();
 });
 
-it('眼睛只在前发遮住的位置透出，引用可跟随眨眼、刘海和桌宠 ID 隔离', async () => {
+it('眉眼只在前发遮住的位置透出，引用可跟随眨眼、刘海和桌宠 ID 隔离', async () => {
   mockStudio();
   const {newProject}=await load('geometry');
   const {createPetScene}=await load('petScene');
@@ -518,7 +548,11 @@ it('眼睛只在前发遮住的位置透出，引用可跟随眨眼、刘海和�
     expect(eyes.querySelector('[id$="studio-eyes"],[data-artwork="eyes"]')).toBeTruthy();
     expect(layer.querySelector('[data-piece]')).toBeNull();
   }
-  for(const patch of [{eyesOverHair:false},{hideFace:true},{hiddenFeatures:{eyes:true}},{selected:{...project.selected,fronthair:null}}]){
+  const brows=render({hiddenFeatures:{eyes:true}});
+  expect(brows.querySelector(overlay+' > use')!.getAttribute('style')).not.toContain('--through-brow:none');
+  expect(brows.querySelector('[data-piece="left-brow"]')!.getAttribute('style')).not.toContain('--eye-extras');
+  expect(brows.querySelector('[data-piece="left-iris"]')).toBeNull();
+  for(const patch of [{eyesOverHair:false},{hideFace:true},{hiddenFeatures:{eyes:true,brows:true}},{selected:{...project.selected,fronthair:null}}]){
     expect(render(patch).querySelector(overlay)).toBeNull();
   }
   expect(render({},'part').querySelector(overlay)).toBeNull();
@@ -536,6 +570,9 @@ it('只隐藏眼睛时保留眉毛、嘴巴、鼻子和面饰，反向隐藏仍�
   const {sources}=await stickerLayers(JSON.parse(JSON.stringify(project)));
   expect(sources).not.toHaveProperty('eyes');
   expect(sources.brows).toContain('left-brow');
+  expect((await stickerLayers(project)).browsOverHair).toBe(true);
+  expect((await stickerLayers({...project,version:18})).browsOverHair).toBe(false);
+  expect((await stickerLayers({...project,eyesOverHair:false})).browsOverHair).toBe(false);
   expect(sources.mouth).toContain('data-category="mouth"');
   expect(sources.skin).toContain('data-category="nose"');
   expect(sources.faceWear).toContain('cloth-111:whole');

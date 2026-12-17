@@ -117,7 +117,7 @@ function outlinePlanes(content,enabled,styles){
 
 // Reuse the live head-space layers so a blink, a gaze change or a swinging
 // fringe also updates the overlap. The uncovered eye keeps its original alpha.
-function showEyesThroughFringe(content){
+function showEyesThroughFringe(content,previousHair){
   const eyes=content.querySelector('#studio-eyes,[data-artwork="eyes"]')?.parentNode;
   const fringe=content.querySelector('#studio-fronthair,[data-artwork="fronthair"]')?.parentNode;
   if(!eyes || !fringe)return;
@@ -126,7 +126,9 @@ function showEyesThroughFringe(content){
   const overlay=svg('g',{'data-eyes-over-hair':'','pointer-events':'none','aria-hidden':'true',opacity:0.4});
   const mask=svg('mask',{id:'eye-fringe-mask',maskUnits:'userSpaceOnUse',x:-472,y:-472,width:1416,height:1416,style:'mask-type:alpha'});
   mask.append(svg('use',{href:'#'+fringe.id}));
-  overlay.append(mask,svg('use',{href:'#'+eyes.id,mask:'url(#'+mask.id+')',style:'--eye-extras:none;--through-lid:'+throughLid}));
+  // v18 saved looks only showed eyes. Keep transient blush below the fringe.
+  const style='--eye-extras:none;--through-lid:'+throughLid+(previousHair?';--through-brow:none':'');
+  overlay.append(mask,svg('use',{href:'#'+eyes.id,mask:'url(#'+mask.id+')',style}));
   fringe.after(overlay);
 }
 
@@ -303,7 +305,9 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       defs.append(image);content.prepend(defs);
     }
     if(!template)outlinePlanes(content,project.groupOutlines,project.outlineStyles);
-    if(scope==='all' && !template && !figureData?.legacyLook && project.eyesOverHair!==false && !project.hideFace && !project.hiddenFeatures?.eyes)showEyesThroughFringe(content);
+    if(scope==='all' && !template && !figureData?.legacyLook && project.eyesOverHair!==false && !project.hideFace){
+      if(!figureData?.previousHair || !project.hiddenFeatures?.eyes)showEyesThroughFringe(content,figureData?.previousHair);
+    }
     return content;
   }
 

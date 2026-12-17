@@ -1,4 +1,4 @@
-import {defaultHairColor,drawHairTone,hairFill,svg} from './geometry.js';
+import {defaultHairColor,drawHairTone,hairFill,hairPath,svg} from './geometry.js';
 import {defaultStudioSkin,earLayer,figurePath,hairFit,hairBaseLayer} from './figure.js';
 
 // Only combination cards supply a reference cap. Single fringes rest
@@ -10,12 +10,19 @@ export function frontHairCard(catalog,head,project,id){
   return hairCard(catalog,head,project,{fronthair:id},'fringe',project.edits[id]);
 }
 
+// Keep a fixed head size and centre within each length, including room
+// for the tallest tufts and the two wide locks of the longest tails.
+export function hairCardBox(bottom){
+  if(bottom<=390)return '10 8 456 392';
+  if(bottom<=478)return '10 8 456 480';
+  return '-29 8 534 696';
+}
+
 // Use the head registration box from headPose. Keep the reference face light
 // so every card can show the whole silhouette without building a pet scene.
 function hairCard(catalog,head,project,parts,prefix,edits){
   const thumb=svg('svg',{'aria-hidden':'true'});
-  let w=162,top=80,bottom=329;
-  if(parts.back1){w=174;top=65;bottom=336;}
+  let bottom=329;
   const {body}=project.figure;
   function layer(id){
     if(!id)return;
@@ -25,15 +32,13 @@ function hairCard(catalog,head,project,parts,prefix,edits){
     const defaults={gradientStrength:project.hairGradientStrength};
     for(const shape of catalog[id]){
       if(shape.optional)continue;
-      const [l,t,r,b]=shape.visualBounds || shape.bounds;
-      const {a=1,d=1,e=0,f=0}=fit || {};
-      w=Math.max(w,238-(a*l+e),a*r+e-238);
-      top=Math.min(top,d*t+f);bottom=Math.max(bottom,d*b+f);
+      const b=(shape.visualBounds || shape.bounds)[3];
+      bottom=Math.max(bottom,fit?fit.d*b+fit.f:b);
       const key=prefix+'-'+id+'-'+shape.key;
       const edit=edits?.[shape.key]?{...defaults,...edits[shape.key]}:defaults;
       const dye=project.hairPieceColors && edit.color?edit.color:color;
       const fill=hairFill(group,key,shape,dye,edit.gradient ?? project.hairGradient,edit);
-      group.append(svg('path',{d:shape.path,fill,'fill-rule':'evenodd'}));
+      group.append(hairPath(shape,fill));
       drawHairTone(group,key+'-tone',shape,edit,project.rearHairLight);
     }
     thumb.append(group);
@@ -48,6 +53,6 @@ function hairCard(catalog,head,project,parts,prefix,edits){
   thumb.append(face);
   layer(parts.earhair);
   layer(parts.fronthair);
-  thumb.setAttribute('viewBox',[228-w,top-10,2*w+20,bottom-top+20].join(' '));
+  thumb.setAttribute('viewBox',hairCardBox(bottom));
   return thumb;
 }

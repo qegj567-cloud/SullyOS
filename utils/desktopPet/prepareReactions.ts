@@ -38,7 +38,7 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
   const hideFace = project.hideFace === true;
   const runtime = await loadPetRuntime();
   signal.throwIfAborted();
-  const { sources, tone, eyeColors, browColors, eyesOverHair } = await runtime.stickerLayers(project);
+  const { sources, tone, eyeColors, browColors, eyesOverHair, browsOverHair } = await runtime.stickerLayers(project);
   signal.throwIfAborted();
   if (sully) {
     const { default: exclusive } = await import('./sullyReactions.json');
@@ -64,7 +64,8 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
   const drawPart = prepareDrawing(tone, sully ? ['#b56bae', '#b56bae'] : eyeColors, browColors, hidden);
   // Share a single transparent layer between the two sticker sizes. Capture
   // the live blink and gaze transforms, not the face from an earlier frame.
-  const throughHair = eyesOverHair && !hidden.has('eyes') && images.fronthair;
+  const throughHair = eyesOverHair && images.fronthair;
+  const throughLayers = browsOverHair ? [...nativeEyes, 'brows'] : nativeEyes;
   let eyes: CanvasRenderingContext2D | null | undefined;
   function layerPainter(c: CanvasRenderingContext2D) {
     let captured = false;
@@ -83,7 +84,7 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
           c.clip();
         }
         c.drawImage(img, -60, -60, 520, 520);
-        if (throughHair && nativeEyes.includes(String(k))) {
+        if (throughHair && throughLayers.includes(String(k))) {
           if (eyes === undefined) eyes = document.createElement('canvas').getContext('2d');
           if (eyes) {
             if (!captured) {
@@ -98,7 +99,7 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
           }
         } else if (k === 'fronthair' && captured && eyes) {
           // Only the part behind the moving fringe shows through. A single
-          // opacity pass keeps the combined sclera, iris and glint at 40%.
+          // opacity pass keeps brows, sclera, iris and glint together at 40%.
           eyes.setTransform(c.getTransform());
           eyes.globalCompositeOperation = 'destination-in';
           eyes.drawImage(img, -60, -60, 520, 520);

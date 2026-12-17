@@ -325,5 +325,7 @@ export async function stickerLayers(raw) {
     return project.edits?.[project.selected.eyes]?.[key]?.color ||
       layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?(isLegacyLook(project)?project.hairColor:browColor(project.hairColor)):'#554559');
   });
-  return {sources,tone,eyesOverHair:project.eyesOverHair===true,eyeColors:pieceColors(layers.eyes,'iris'),browColors:pieceColors(layers.brows,'brow')};
+  const eyesOverHair=project.eyesOverHair===true;
+  return {sources,tone,eyesOverHair,browsOverHair:eyesOverHair && !figureData.previousHair,
+    eyeColors:pieceColors(layers.eyes,'iris'),browColors:pieceColors(layers.brows,'brow')};
 }

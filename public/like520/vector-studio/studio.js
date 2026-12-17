@@ -1,7 +1,7 @@
 import {loadStudioAssets} from './vectorAssets.js';
 import {availableHair,hairName,rollHair,tailType} from './hairChoices.js';
 import {applyHairParts,hairPresetParts,hairPresets} from './hairPresets.js';
-import {frontHairCard,hairPresetCard} from './hairPresetCard.js';
+import {frontHairCard,hairCardBox,hairPresetCard} from './hairPresetCard.js';
 import {createPetScene,noseTransform,drawNose} from './petScene.js';
 import {eyeLights,hairLights,mouthStyles,noseStyles} from './drawnFinishes.js';
 import {mouthShapes} from './mouthShapes.js';
@@ -9,7 +9,7 @@ import {artworkTypes,readCanvasArt,uploadedGarments,transformArtwork} from './cu
 import {alignmentGuides,dragPoint} from './alignment.js';
 import {rollLook} from './lookChoices.js';
 import {bodysuit} from './basewear.js';
-import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill,drawHairTone, hairPieceColor, defaultHairColor, hairGradients, defaultGradientStrength, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, pose, readProject, usesPreviousHair, shineNames, svg, units} from './geometry.js';
+import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill,hairPath,drawHairTone, hairPieceColor, defaultHairColor, hairGradients, defaultGradientStrength, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, pose, readProject, usesPreviousHair, shineNames, svg, units} from './geometry.js';
 import {acrossHead,mirrorPlacement,twinOf,peerOf,detach,pairedDelta} from './hairMirror.js';
 import {drawEyes, drawEyeShine, paintInheritedEyes, eyePart, eyelidColor, eyeInk} from './eyes.js';
 import {standingBounds,wearFeedback} from './wearFeedback.js';
@@ -1831,7 +1831,10 @@ function renderHairGradients(){
   const inherited=project.hairGradientStrength ?? defaultGradientStrength;
   const builtIn=edit=>!edit.texture && !edit.highlight;
   const targets=keys.filter(key=>builtIn(editsFor(selection(),key)));
-  const values=new Set(all?[inherited]:targets.map(key=>editsFor(selection(),key).gradientStrength ?? inherited));
+  const presets=new Map(targets.map(key=>[key,shapeFor(selection(),key)?.gradientStrength ?? defaultGradientStrength]));
+  const presetFor=key=>presets.get(key);
+  const inheritedFor=key=>project.hairGradientStrength ?? presetFor(key);
+  const values=new Set(all?[inherited]:targets.map(key=>editsFor(selection(),key).gradientStrength ?? inheritedFor(key)));
   for(const edit of overrides)if(edit.gradientStrength!=null && builtIn(edit))values.add(edit.gradientStrength);
   const disabled=(!all && !targets.length) || (modes.size===1 && modes.has('flat'));
   strength.disabled=disabled;
@@ -1841,7 +1844,9 @@ function renderHairGradients(){
     strength.setAttribute('aria-valuetext',label);
     $('gradientPercent').value=label;
     $('mobileGradientToggle').textContent='渐变 '+(disabled?'关':label);
-    reset.disabled=disabled || (!mixed && value===defaultGradientStrength);
+    reset.disabled=disabled || (all
+      ? project.hairGradientStrength==null && !overrides.some(edit=>builtIn(edit) && edit.gradientStrength!=null)
+      : targets.every(key=>(editsFor(selection(),key).gradientStrength ?? inheritedFor(key))===presetFor(key)));
   };
   display(values.values().next().value ?? inherited,values.size>1);
   let session={};
@@ -1849,18 +1854,23 @@ function renderHairGradients(){
     const old=gesture;gesture=session;
     try{
       if(all){
-        remember();project.hairGradientStrength=value;
+        remember();
+        if(value==null)delete project.hairGradientStrength;
+        else project.hairGradientStrength=value;
         for(const edit of overrides)if(builtIn(edit))delete edit.gradientStrength;
-      }else for(const key of targets)writeEdit(selection(),key,'gradientStrength',value===inherited?null:value);
+      }else for(const key of targets){
+        const next=value ?? presetFor(key);
+        writeEdit(selection(),key,'gradientStrength',next===inheritedFor(key)?null:next);
+      }
     }finally{gesture=old;}
-    display(value);
+    if(value!=null)display(value);
     gradientChanged=true;
     if(!hairPaintFrame)hairPaintFrame=requestAnimationFrame(repaintHair);
   };
   strength.onpointerdown=()=>{session={};};
   strength.oninput=()=>apply(strength.valueAsNumber);
   strength.onchange=()=>{session={};renderPanel();};
-  reset.onclick=()=>{session={};apply(defaultGradientStrength);renderPanel();};
+  reset.onclick=()=>{session={};apply(null);renderPanel();};
 }
 $('gradientScope').onchange=renderHairGradients;
 $('libraryMode').onclick=e=>{if(e.target.dataset.mode)galleryMode(e.target.dataset.mode);};
@@ -1871,7 +1881,7 @@ function renderHairLibrary(){
   $('wornBar').hidden=$('hairSelection').hidden;
   if(panel.hidden)return;
   if(phoneRail.matches && drawer!=='library')return;
-  const gradient=activeBody()+'-'+project.rearHairLight+'-'+project.hairGradient+'-'+(project.hairGradientStrength ?? defaultGradientStrength);
+  const gradient=activeBody()+'-'+project.rearHairLight+'-'+project.hairGradient+'-'+(project.hairGradientStrength ?? 'default');
   if(list.dataset.category!==category || list.dataset.gradient!==gradient){
     const scroll=list.dataset.category===category?list.scrollTop:0;
     list.dataset.category=category;list.dataset.gradient=gradient;list.replaceChildren();
@@ -1885,7 +1895,7 @@ function renderHairLibrary(){
         const [l,t,r,b]=shape.bounds;
         const thumb=svg('svg',{viewBox:[l-3,t-3,r-l+6,b-t+6].join(' '),'aria-hidden':true});
         const fill=hairFill(thumb,'library-fill-'+item.id+'-'+shape.key,shape,defaultHairColor(activeBody(),item.id,baseColor(shape)),project.hairGradient,{gradientStrength:project.hairGradientStrength});
-        thumb.append(svg('path',{d:shape.path,fill,'fill-rule':'evenodd'}));
+        thumb.append(hairPath(shape,fill));
         drawHairTone(thumb,'library-light-'+item.id+'-'+shape.key,shape,{},project.rearHairLight);
         const title=categories[item.categoryKey]+' '+hairName(item)+' · '+labels[shape.key];
         const name=document.createElement('span');name.textContent=title;
@@ -2203,7 +2213,7 @@ function showHairStyles(){
   $('hairBaseOption').hidden=!customBody() || category!=='fronthair' || hairScope!=='single';
   $('hairBase').checked=project.hairBase;
   $('tailFilters').hidden=category!=='back2' || hairScope!=='single';
-  grid.classList.toggle('hair-portraits',hairScope!=='single' || !$('hairBaseOption').hidden);
+  grid.classList.toggle('hair-portraits',hairScope!=='single' || (customBody() && ['fronthair','back1','back2'].includes(category)));
   if(hairScope!=='single')return showHairPresets(grid);
   $('styleTitle').textContent=categories[category]+'款式';
   const gradientFor=(id,key)=>editsFor(id,key).gradient ?? project.hairGradient;
@@ -2219,7 +2229,7 @@ function showHairStyles(){
     ...styles.map(i=>i.id),...styles.flatMap(({id})=>catalog[id].map(s=>{
       const edit=editsFor(id,s.key);
       const dye=head && project.hairPieceColors?edit.color || '':'';
-      return dye+gradientFor(id,s.key)+(edit.texture || edit.highlight?'-art':edit.gradientStrength ?? project.hairGradientStrength ?? defaultGradientStrength);
+      return dye+gradientFor(id,s.key)+(edit.texture || edit.highlight?'-art':edit.gradientStrength ?? project.hairGradientStrength ?? s.gradientStrength ?? defaultGradientStrength);
     }))].join(',');
   if(hairStyleCards.get(category)?.gradients!==gradients){
     const cards=[button('无',false,()=>choose(null))];
@@ -2245,14 +2255,14 @@ function showHairStyles(){
       const pad=Math.max(w,h)*.06;
       const x=Math.min(l-10,36),y=Math.min(t-10,30);
       const box=rear?[x,y,Math.max(440,l+w+10)-x,Math.max(330,t+h+10)-y]:[l-pad,t-pad,w+pad*2,h+pad*2];
-      const thumb=svg('svg',{viewBox:box.join(' '),'aria-hidden':'true'});
+      const thumb=svg('svg',{viewBox:fit?hairCardBox(t+h):box.join(' '),'aria-hidden':'true'});
       const layer=fit?svg('g',{transform:fit.toString()}):thumb;
       if(fit)thumb.append(layer);
       for(const s of shapes){
         const dye=defaultHairColor(activeBody(),id,'var(--hair-preview)',editsFor(id,s.key));
         const fill=hairFill(thumb,'style-fill-'+id+'-'+s.key,s,dye,gradientFor(id,s.key),
           {gradientStrength:project.hairGradientStrength,...editsFor(id,s.key)});
-        layer.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd'}));
+        layer.append(hairPath(s,fill));
         drawHairTone(layer,'style-light-'+id+'-'+s.key,s,editsFor(id,s.key),project.rearHairLight);
       }
       if(rear)thumb.append(svg('ellipse',{cx:238,cy:207,rx:129,ry:120,fill:customBody()?defaultStudioSkin:'#ffe8dc',stroke:'#d9b7b3','stroke-width':3}));

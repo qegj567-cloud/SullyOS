@@ -21,6 +21,7 @@ it('只给十一号展示已生效的透眼、后发浅色和基础头皮开关�
     };
     const absent = await summary(undefined);
     expect(absent).not.toHaveProperty('指定角色设置.桌宠眼睛透过头发');
+    expect(absent).not.toHaveProperty('指定角色设置.桌宠眉毛透过头发');
     expect(absent).not.toHaveProperty('指定角色设置.桌宠后发浅色');
     expect(absent).not.toHaveProperty('指定角色设置.桌宠基础头皮');
     const off = { 指定角色设置: { 桌宠眼睛透过头发: false, 桌宠后发浅色: false, 桌宠基础头皮: false } };
@@ -28,8 +29,9 @@ it('只给十一号展示已生效的透眼、后发浅色和基础头皮开关�
     expect(await summary({ eyesOverHair: 'PRIVATE_FACE', rearHairLight: 'PRIVATE_FACE' })).toMatchObject(off);
     for (const eyesOverHair of [true, false]) {
         const project = { version: 18, eyesOverHair, rearHairLight: !eyesOverHair, artwork: 'PRIVATE_FACE' };
+        expect(await summary({ ...project, version: 19 })).toHaveProperty('指定角色设置.桌宠眉毛透过头发', eyesOverHair);
         expect(await summary(project)).toMatchObject({ 指定角色设置: {
-            桌宠眼睛透过头发: eyesOverHair, 桌宠后发浅色: !eyesOverHair, 桌宠基础头皮: false,
+            桌宠眼睛透过头发: eyesOverHair, 桌宠眉毛透过头发: false, 桌宠后发浅色: !eyesOverHair, 桌宠基础头皮: false,
         } });
     }
     for (const body of ['01', '02']) {

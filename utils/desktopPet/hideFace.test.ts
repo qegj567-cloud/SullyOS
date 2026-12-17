@@ -9,7 +9,11 @@ const copies: string[] = [];
 const layers = vi.hoisted((): string[] => []);
 vi.mock('./runtime', () => ({
   loadPetRuntime: async () => ({
-    stickerLayers: async (project:{version?:number;eyesOverHair?:boolean}) => ({eyesOverHair:project.version!==17 && project.eyesOverHair!==false,sources: {skin:'skin', eyes:'eyes', faceWear:'faceWear', fronthair:'fronthair'}}),
+    stickerLayers: async (project:{version?:number;eyesOverHair?:boolean}) => ({
+      eyesOverHair:project.version!==17 && project.eyesOverHair!==false,
+      browsOverHair:(project.version ?? 19)>=19 && project.eyesOverHair!==false,
+      sources:{skin:'skin', eyes:'eyes', brows:'brows', faceWear:'faceWear', fronthair:'fronthair'},
+    }),
   }),
 }));
 vi.mock('./sullyReactions.json', () => ({
@@ -106,13 +110,17 @@ it('旧表情导出也严格按布尔值隐藏，不被专属眼嘴覆盖', asyn
   }
 });
 
-it('原眼按当前刘海遮罩显示四成，手绘整脸、隐藏眼睛或关闭透发时不叠印', async () => {
+it('眉眼按当前刘海遮罩合并显示四成，分别响应隐藏，旧造型仍只透眼', async () => {
   for (const [project, sully, eyes] of [
-    [{}, false, ['eyes']],
+    [{}, false, ['brows','eyes']],
+    [{version:18}, false, ['eyes']],
     [{version:17}, false, null],
-    [{eyesOverHair:true}, true, ['iris','lid']],
+    [{eyesOverHair:true}, true, ['brows','iris','lid']],
     [{eyesOverHair:false}, false, null],
-    [{hiddenFeatures:{eyes:true}}, true, null],
+    [{hiddenFeatures:{eyes:true}}, true, ['brows']],
+    [{hiddenFeatures:{brows:true}}, false, ['eyes']],
+    [{hiddenFeatures:{eyes:true,brows:true}}, true, null],
+    [{version:18,hiddenFeatures:{eyes:true}}, false, null],
   ] as const) {
     const draw = await prepareReactions(project, sully, new AbortController().signal);
     for (const pose of ['reaction-melon','reaction-peek','reaction-tv','reaction-sleepy']) {

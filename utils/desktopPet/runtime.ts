@@ -35,7 +35,7 @@ export type SeedQuickOptions = {
 
 type Runtime = {
     createSullyProject: () => Project;
-    stickerLayers:(raw:Project)=>Promise<{sources:Record<string,string>;eyesOverHair:boolean;tone?:string|null;eyeColors?:string[];browColors?:string[]}>;
+    stickerLayers:(raw:Project)=>Promise<{sources:Record<string,string>;eyesOverHair:boolean;browsOverHair:boolean;tone?:string|null;eyeColors?:string[];browColors?:string[]}>;
     postcardPose:(host:Element,raw:Project,id:string,t:number)=>Promise<SVGSVGElement|null>;
     listPetActions: () => Promise<PetAct[]>;
     mountPetEnsemble: (host:Element, projects:Project[], id:string, onEnd:()=>void)=>Promise<()=>void>;

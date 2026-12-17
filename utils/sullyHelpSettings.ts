@@ -244,6 +244,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             桌宠隐藏部位: hiddenFeatureNames(pet),
             ...(pet && typeof pet === 'object' && !Array.isArray(pet) ? {
                 桌宠眼睛透过头发: !legacyPet && pet.eyesOverHair === true,
+                桌宠眉毛透过头发: typeof pet.version === 'number' && pet.version >= 19 && pet.eyesOverHair === true,
                 桌宠后发浅色: !legacyPet && pet.rearHairLight === true,
                 桌宠基础头皮: supportsHairBase(pet) && pet.hairBase !== false,
             } : {}),

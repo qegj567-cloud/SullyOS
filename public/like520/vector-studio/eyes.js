@@ -372,7 +372,7 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={},prefix='
         const ink=matchesHair(shape.key);
         const color=ink?eyeInk(shape.key,mainColor,layer.edit):layer.edit.color || (kind==='lid'?lidColor:undefined);
         const node=drawPiece('eyes',shape,{...layer.edit,color});
-        if(kind==='brow')node.setAttribute('style','display:var(--eye-extras,inline)');
+        if(kind==='brow')node.setAttribute('style','display:var(--through-brow,inline)');
         if(!layer.edit.color){
           const paint=node.querySelector(':scope > path,:scope > g[clip-path] > rect');
           if(ink && (kind==='brow' || layer.edit.followHair))paint?.setAttribute('data-inherit-hair',kind);
