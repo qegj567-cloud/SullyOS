@@ -86,7 +86,7 @@ const cleanDescription = (value: string): string => value
 /**
  * 调用 OpenAI 兼容视觉端点，把一张图片变成可交给纯文本模型的描述。
  * options.prompt 换掉默认的「描述这张图」，回答原样返回（只去掉首尾空白）；带 options 的调用不和别处共用同一张图的进行中请求，
- * 各自的中止信号只管自己。自定义 App 的识图走这条（utils/customApps/hostData.ts）。
+ * 各自的中止信号只管自己，失败也不自动重发。自定义 App 的识图走这条（utils/customApps/hostData.ts）。
  */
 export async function describeImageWithVisionApi(
   imageUrl: string,
@@ -116,6 +116,7 @@ export async function describeImageWithVisionApi(
 
   const request = (async () => {
     const baseUrl = endpoint.baseUrl.trim().replace(/\/+$/, '');
+    // 带 options 的调用（自定义 App）用户同意一次只发一次付费请求，不自动重发（重试次数写 0）；主应用的调用方保持原样
     const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
       method: 'POST',
       ...(options?.signal ? { signal: options.signal } : {}),
@@ -139,7 +140,7 @@ export async function describeImageWithVisionApi(
       __sullyMeta: { ...callMeta, slotStream: endpoint.stream ?? false },
       // 识图的上限是写死的，设置里调不了：自己报，用短版文案
       __sullyAllowEmptyOutput: true,
-    } as RequestInit, 1, 60_000, callMeta);
+    } as RequestInit, options ? 0 : 1, 60_000, callMeta);
     if (isEmptyCompletionAtOutputLimit(data)) throw createOutputLimitError({ maxTokens: MIN_FIXED_OUTPUT_TOKENS, fixed: true });
 
     const description = options?.prompt ? extractContent(data).trim() : cleanDescription(extractContent(data));

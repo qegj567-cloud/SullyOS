@@ -22,6 +22,7 @@ import {
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { HostApiError, type HostErrorCode } from './protocol';
+import { readCustomAppAudio, type CustomAppAudioData } from './audioData';
 import { WRITE_TARGET_RULES, type CustomAppWriteCard } from './writeTargets';
 import { modelPurposeKind } from './types';
 import { cleanCustomAppWidgetValues, customAppWidgetText } from './widgets';
@@ -119,8 +120,8 @@ export interface CustomAppHostAudio {
   /** 播一段合成好的语音，播完（或被停掉）才返回；新的一段开始时停掉上一段。播不出来抛 HostApiError。 */
   speak(url: string): Promise<void>;
   stopSpeech(): void;
-  /** 播 App 自带的一段声音，开始播了返回编号。 */
-  play(dataUrl: string, options: { volume: number; loop: boolean }): Promise<number>;
+  /** 播 App 自带的一段声音（校验过的数据，类型由宿主定），开始播了返回编号。 */
+  play(sound: CustomAppAudioData, options: { volume: number; loop: boolean }): Promise<number>;
   /** 停一路；不给编号停全部。 */
   stop(id?: number): void;
   /** App 关掉：全部停掉。 */
@@ -270,8 +271,6 @@ const invalid = () => new HostApiError('invalid_argument');
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 /** 识图收的图片：和渲染器 img src 同一组位图格式，base64 内嵌。不收网络地址：没过审的包不能借宿主联网。 */
 const VISION_IMAGE_PATTERN = /^data:image\/(png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
-/** App 自带的声音：base64 内嵌的音频，同样不收网络地址。 */
-const AUDIO_DATA_PATTERN = /^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export function createCustomAppHost(options: CustomAppHostOptions) {
   const { manifest, storage, data, ui, usage, audio } = options;
@@ -360,7 +359,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     const character = id === null ? null : await data.character(id);
     track({ type: 'pick', picked: !!character });
     if (!character) return null;
-    noteHostTap();
+    // 启动前问必需权限的那一下不算点按：App 的代码还没启动，用户不是在回应它的请求，算了的话 App 一启动就握着一次调模型的资格和一次写入名额
+    if (!requiredPick) noteHostTap();
     await updateGrants((current) => {
       const next = { ...current, characters: withItem(current.characters, character.id) };
       for (const permission of bundle) {
@@ -648,25 +648,27 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     return audio;
   };
 
-  /** App 自带的声音。声明式权限 audio：包里申请了就能用，不弹授权。只收内嵌音频。 */
+  /** App 自带的声音。声明式权限 audio：包里申请了就能用，不弹授权。只收名单里的格式、文件头对得上的内嵌音频。 */
   const playSound = (dataUrl: unknown, rawOptions: unknown) => {
     requirePermission('audio');
     if (typeof dataUrl !== 'string') throw invalid();
     if (dataUrl.length > AUDIO_DATA_MAX_LENGTH) throw new HostApiError('input_too_long');
-    if (!AUDIO_DATA_PATTERN.test(dataUrl)) throw invalid();
+    // 格式名按名单、内容按文件头核对，交给 <audio> 的类型由宿主定（audioData.ts）
+    const sound = readCustomAppAudio(dataUrl);
+    if (!sound) throw invalid();
     const settings = rawOptions === undefined ? {} : rawOptions;
     if (!isRecord(settings)) throw invalid();
     const volume = settings.volume === undefined ? 1 : settings.volume;
     const loop = settings.loop === undefined ? false : settings.loop;
     if (typeof volume !== 'number' || !(volume >= 0 && volume <= 1) || typeof loop !== 'boolean') throw invalid();
-    return requireAudio().play(dataUrl, { volume, loop });
+    return requireAudio().play(sound, { volume, loop });
   };
 
   const autoWriteLimitReached = () => (usage.get().autoWrite ?? 0) >= (options.modelLimits?.autoWritePerDay ?? WRITE_AUTO_PER_DAY_DEFAULT);
 
   /**
    * 写入。目标和身份只来自包里登记的入口，App 只给内容；确认框里显示的就是写进去的。
-   * 顺序：权限 → 入口 → 角色 → 内容 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
+   * 顺序：权限 → 入口 → 角色 → 内容 →（记忆宫殿）读取记忆的授权 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
    */
   const write = async (purposeId: unknown, raw: unknown, taps: number | undefined) => {
     let purpose: CustomAppWritePurpose | undefined;
@@ -679,6 +681,12 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       if (!isRecord(raw)) throw invalid();
       const characterId = rule.perCharacter ? requirePickedCharacter(raw.character) : undefined;
       const { text, fields, card } = rule.read(raw, { imageUrls: manifest.imageUrls ?? [] });
+      // 写记忆宫殿要这个角色的读取记忆授权：入库时和这个角色的全部记忆比对去重，duplicate 会透露记忆里有没有这件事，
+      // 写之前的检查也会透露开没开记忆宫殿。有了这项授权，App 本来就能召回这些记忆，这两样不再多给出任何东西。
+      if (purpose.target === 'memory.palace') {
+        requirePermission('memory.recall');
+        await requireGrant({ permission: 'memory.recall', characterId: characterId! });
+      }
       // 注定写不成的（角色已经被删、哔哔没打开过）在这里就拒：不弹确认、不消耗名额
       await data.checkWrite(purpose.target, characterId);
       // 用户触发的每笔写入消耗一次点按给的名额：点一下最多写一笔。没有名额直接拒，确认框不弹。

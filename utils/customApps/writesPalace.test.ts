@@ -18,7 +18,7 @@ const app = { id: 'demo.palace', name: '记事本' };
 const purpose: CustomAppWritePurpose = { id: 'palace', label: '存进宫殿', target: 'memory.palace', trigger: 'user' };
 const manifest: CustomAppManifest = {
   id: app.id, name: app.name, version: '1', author: '小明', description: '', api: 1,
-  permissions: ['characters', 'write'], modelPurposes: [], writePurposes: [purpose],
+  permissions: ['characters', 'memory.recall', 'write'], modelPurposes: [], writePurposes: [purpose],
 };
 const embedding = { baseUrl: 'https://embedding.test/v1', apiKey: 'key', model: 'test-embedding', dimensions: 2 };
 const ok = { character: 'c1', content: '用户说清晨的雾让人发困。' };
@@ -29,7 +29,8 @@ let events: CustomAppHostEvent[] = [];
 let taps = 0;
 const write = async (data: Record<string, unknown>) => {
   const host = createCustomAppHost({
-    manifest, source: 'file', grants: { characters: ['c1'] }, saveGrants: async () => {},
+    // 写记忆宫殿要这个角色的读取记忆授权（没给时的行为在 hostApi.test.ts 里）
+    manifest, source: 'file', grants: { characters: ['c1'], memoryRecall: ['c1'] }, saveGrants: async () => {},
     storage: { call: vi.fn() },
     data: { checkWrite: checkCustomAppWrite, write: (request: CustomAppWriteRequest) => executeCustomAppWrite(app, request) } as any,
     ui: { confirmWrite } as any,

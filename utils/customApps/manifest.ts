@@ -216,12 +216,20 @@ function buildManifest(raw: unknown): CustomAppManifest {
   const wantsWrite = permissions.includes('write');
   if (wantsWrite && writePurposes.length === 0) throw new ManifestError('申请了写入（write）权限，就要在 writePurposes 里登记至少一个入口');
   if (!wantsWrite && writePurposes.length > 0) throw new ManifestError('登记了写入入口，却没有申请写入（write）权限');
+  // 写记忆宫殿会按这个角色的全部记忆去重，「太像、没写」这个结果本身就是记忆里的内容，所以要有读取记忆的授权（hostApi.ts 的写入分支）
+  if (writePurposes.some((purpose) => purpose.target === 'memory.palace') && !permissions.includes('memory.recall')) {
+    throw new ManifestError('登记了写到记忆宫殿（memory.palace）的入口，就要同时申请读取记忆（memory.recall）权限');
+  }
   const imageUrls = readImageUrls(source.imageUrls);
   if (imageUrls.length > 0 && !writePurposes.some((purpose) => purpose.target === 'chat.html')) {
     throw new ManifestError('只有登记了 chat.html 写入入口的包才能带图片地址（imageUrls）');
   }
   const widgets = checkCustomAppWidgets(source.widgets);
   if (!widgets.ok) throw new ManifestError(widgets.error);
+  // 组件名显示在组件库里，和包里其他单行文案同一条规矩。模板组件的校验是主应用共用的，这一条只加在 App 这一层
+  for (const [index, widget] of widgets.widgets.entries()) {
+    if (LAYOUT_BREAKING_CHARS.test(widget.name)) throw new ManifestError(`第 ${index + 1} 个桌面组件（${widget.id}）的名字（name）里不能有换行或控制字符`);
+  }
   const manifest: CustomAppManifest = {
     id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes,
     // 旧包没有这几项，没登记就不带这个字段，存下来的 manifest 和指纹和以前一样

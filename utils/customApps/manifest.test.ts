@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CUSTOM_APP_API_VERSION } from './limits';
 import { API_VERSION_FEATURES, validateManifest } from './manifest';
 import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
+import { validateCustomWidget } from '../launcherWidgetTemplate';
 
 const validRaw = () => ({
   id: 'com.example.diary',
@@ -47,6 +48,20 @@ describe('validateManifest', () => {
     expect(errorOf({ ...validRaw(), author: '小明\u0007' })).toContain('换行');
     // 从右到左覆盖符，能把后面的文字倒过来显示。
     expect(errorOf({ ...validRaw(), version: `1.0${String.fromCharCode(0x202e)}` })).toContain('换行');
+  });
+
+  it('桌面组件的名字带换行或控制字符', () => {
+    const widget = { id: 'today', sizes: ['2x2'], html: '<p>hi</p>', css: '' };
+    const withName = (name: string) => ({ ...validRaw(), widgets: [{ ...widget, name }] });
+    expect(validateManifest(withName('今天')).ok).toBe(true);
+    // 首尾的空白和换行先 trim 掉（和其他文案一样），夹在中间的才拒
+    for (const name of ['今天\n系统通知', `今天${String.fromCharCode(0x202e)}明天`, '今天\u0007明天', `今天${String.fromCharCode(0x2028)}明天`]) {
+      const error = errorOf(withName(name));
+      expect(error, JSON.stringify(name)).toContain('第 1 个桌面组件（today）');
+      expect(error, JSON.stringify(name)).toContain('换行');
+    }
+    // 过滤只在自定义 App 这一层：主应用自己的模板组件照旧
+    expect(validateCustomWidget({ ...widget, name: '今天\n明天' }).ok).toBe(true);
   });
 
   it('简介可以换行', () => {
@@ -168,7 +183,8 @@ describe('validateManifest', () => {
 describe('写入入口和图片地址', () => {
   const writeRaw = (extra: Record<string, unknown> = {}) => ({
     ...validRaw(),
-    permissions: ['characters', 'model', 'write'],
+    // memory.palace 入口要同时申请读取记忆
+    permissions: ['characters', 'memory.recall', 'model', 'write'],
     writePurposes: [
       { id: 'send', label: '发一句', target: 'chat.text', as: 'user', trigger: 'user' },
       { id: 'save', label: '存进记忆', target: 'memory.daily', trigger: 'auto' },
@@ -202,6 +218,14 @@ describe('写入入口和图片地址', () => {
     }
     expect(errorOf(one({ target: 'memory.node' }))).toContain('target');
     expect(errorOf(one({ target: 'chat.text', as: 'user', trigger: 'always' }))).toContain('trigger');
+  });
+
+  it('登记了 memory.palace 入口就要同时申请 memory.recall', () => {
+    const palace = { writePurposes: [{ id: 'a', label: '存进宫殿', target: 'memory.palace', trigger: 'user' }] };
+    const error = errorOf(writeRaw({ ...palace, permissions: ['characters', 'model', 'write'] }));
+    expect(error).toContain('memory.recall');
+    expect(error).toContain('memory.palace');
+    expect(validateManifest(writeRaw(palace)).ok).toBe(true);
   });
 
   it('openButton：只有私聊的两种目标能写 true；写 false 或不写都不带这个字段', () => {
@@ -260,7 +284,10 @@ describe('接口版本：从版本 2 起才有的东西', () => {
     'images.pick': { permissions: ['images.pick'] },
     audio: { permissions: ['audio'] },
   };
-  const targetUse = (target: string) => ({ permissions: ['write'], writePurposes: [{ id: 'w', label: '写', target, trigger: 'user' }] });
+  const targetUse = (target: string) => ({
+    permissions: target === 'memory.palace' ? ['memory.recall', 'write'] : ['write'],
+    writePurposes: [{ id: 'w', label: '写', target, trigger: 'user' }],
+  });
   // 登记表里每个字段各一个用例
   const fieldUse: Record<string, Record<string, unknown>> = {
     'modelPurposes 的 kind': permissionUse.vision,

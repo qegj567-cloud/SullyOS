@@ -48,6 +48,7 @@ import {
   WIDGET_TEXT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
+import { CUSTOM_APP_AUDIO_FORMATS } from './audioData';
 import { API_VERSION_FEATURES } from './manifest';
 import { PACKAGE_ICON_NAMES } from './package';
 import { HOST_ERROR_CODES, type HostErrorCode } from './protocol';
@@ -201,7 +202,7 @@ export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
     what: '某个角色的记忆宫殿存一条记忆',
     fields: [CHARACTER_FIELD, { name: 'content', type: '字符串', required: true, rule: '正文，可以多行', example: '用户说清晨的雾让人发困。' }],
     host: '房间、标签、重要度、情绪、时间和编号',
-    notes: ['没开记忆宫殿或没配向量模型抛 unavailable；和已有记忆太像时不写，抛 duplicate。'],
+    notes: ['要同时申请 memory.recall：没给过这个角色的读取记忆授权时先问，拒绝抛 denied。没开记忆宫殿或没配向量模型抛 unavailable；和已有记忆太像时不写，抛 duplicate，名额照样用掉。'],
   },
   'bank.transaction': {
     what: '银行记一笔收支',
@@ -694,7 +695,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、unavailable、model_failed
 
 播放声音（audio，申请了就能用，不弹授权）：
-- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/…;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
+- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/格式;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}，内容必须真是这种格式的文件，播放列表、文字和对不上的都抛 invalid_argument；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
 - 会抛：invalid_argument、input_too_long、busy、unavailable
 
 写入（write）：
@@ -730,7 +731,7 @@ ${permissionList}
 - 本节对识图（vision.describe）和语音合成（speech.speak）同样适用，不同处另外写明。
 - 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate、describe、speak 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
   - 在 click 处理函数里尽快调用 generate；之前可以先 await 别的 sully 接口（它们不消耗点按），但别超过时限。
-  - 用户在宿主的挑角色、授权弹窗里点了同意，或在选图弹窗里选好图，从那一下起也算一次点按。
+  - 用户在宿主的挑角色、授权弹窗里点了同意，或在选图弹窗里选好图，从那一下起也算一次点按。打开前问必需权限的那一次不算。
   - trigger 为 user 的用途没有点按就调用，抛 not_user_triggered。trigger 为 auto 的在点按之后调用，照用户触发算。
   - 一次点按要调多次的，把后几次登记成 auto 用途，或者合并成一次请求。
 - 确认：默认每次调用都要用户在屏幕顶部的确认胶囊上点同意，用户也可以选「这次打开期间都同意」（同一用途、同一角色这次打开期间不再问）；识图和语音合成过审的 App 胶囊上还多一个「不再提醒」。${seconds(PROMPT_TIMEOUT_MS)}没人点算拒绝，抛 denied。自动触发被拒绝后，这次打开期间同一用途不再问、直接 denied。App 分不清是在等用户确认还是已经在生成，调用后显示一个统一的等待状态即可。

@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useOS } from '../../../context/OSContext';
 import { DB } from '../../../utils/db';
 import { formatWidgetSize, widgetKindOf } from '../../../utils/launcherWidgetKinds';
-import { useInstalledCustomApps } from '../../../utils/customApps/installed';
+import { canOpenCustomApp, useInstalledCustomApps } from '../../../utils/customApps/installed';
 import {
     checkCustomAppWidgets,
     customAppWidgetDataKey,
@@ -51,7 +51,10 @@ const CustomAppWidget: React.FC<LauncherWidgetProps> = ({ id, size, editing, sta
     const target = useMemo(() => parseCustomAppWidgetKind(widgetKindOf(id) || ''), [id]);
     // 美化分享的静态预览不画本机装的 App；它们的组件也就不会出现在那里
     const { apps } = useInstalledCustomApps(!staticPreview);
-    const app = target ? apps.find(item => item.id === target.appId) : undefined;
+    const found = target ? apps.find(item => item.id === target.appId) : undefined;
+    // 种类表只收能打开的 App，这里不靠外层先筛、自己再核对一次：打不开的（停用、iOS 包里没过审）在哪都不画
+    const blocked = !!found && !canOpenCustomApp(found);
+    const app = blocked ? undefined : found;
     const registered = target ? app?.widgets.find(item => item.id === target.widgetId) : undefined;
     // 包更新、恢复备份都会换掉模板，每次拿到新的都再校验一遍，不合格的不画
     const widget = useMemo(() => {
@@ -64,6 +67,7 @@ const CustomAppWidget: React.FC<LauncherWidgetProps> = ({ id, size, editing, sta
         () => (widget && saved !== undefined ? fillCustomAppWidget(widget, customAppWidgetText(widget, saved)) : null),
         [widget, saved],
     );
+    if (blocked) return null;
     if (!app || !widget) {
         return editing
             ? <div className="launcher-widget-placeholder" style={{ color: contentColor }}>这个组件有问题，无法显示</div>

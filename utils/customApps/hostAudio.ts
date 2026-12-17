@@ -38,7 +38,7 @@ const silence = (element: CustomAppAudioElement) => {
 };
 
 const revoke = (url: string) => {
-  // 合成结果是本页临时的 blob: 地址，播完就没用了
+  // 合成结果和 App 自带的声音都是本页临时的 blob: 地址，播完就没用了
   if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 };
 
@@ -48,8 +48,8 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
   let disposed = false;
   /** 正在朗读的那一段的结算函数。停掉时要由这边结算：播放的回调已经被 stopVoiceAudio 摘掉了。 */
   let speaking: (() => void) | undefined;
-  /** 编号 → 正在播的元素。 */
-  const playing = new Map<number, CustomAppAudioElement>();
+  /** 编号 → 正在播的元素和它的 blob 地址。 */
+  const playing = new Map<number, { element: CustomAppAudioElement; url: string }>();
   let nextId = 1;
 
   const stopSpeech = () => {
@@ -59,10 +59,11 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
   };
 
   const stop = (id?: number) => {
-    for (const [key, element] of [...playing]) {
+    for (const [key, { element, url }] of [...playing]) {
       if (id !== undefined && key !== id) continue;
       playing.delete(key);
       silence(element);
+      revoke(url);
     }
   };
 
@@ -95,28 +96,37 @@ export function createCustomAppAudio(elements: CustomAppAudioElement[] = audioEl
       });
     },
     stopSpeech,
-    async play(dataUrl, { volume, loop }) {
+    async play(sound, { volume, loop }) {
       if (disposed) throw new HostApiError('unavailable');
-      const used = new Set(playing.values());
+      const used = new Set([...playing.values()].map((item) => item.element));
       const element = channels.find((item) => !used.has(item));
       if (!element) throw new HostApiError('busy');
       const id = nextId++;
-      playing.set(id, element);
+      // 用宿主定的类型生成 blob 地址再交给 <audio>：浏览器看到的类型不由 App 给的字符串决定（audioData.ts）
+      const url = URL.createObjectURL(new Blob([sound.bytes], { type: sound.type }));
+      const entry = { element, url };
+      playing.set(id, entry);
       element.volume = volume;
       element.loop = loop;
       let failed = false;
-      await playVoiceAudio(element as HTMLAudioElement, dataUrl, {
+      // 播完、被停掉都从这里空出这一路，只放一次地址
+      const release = () => {
+        if (playing.get(id) !== entry) return;
+        playing.delete(id);
+        revoke(url);
+      };
+      await playVoiceAudio(element as HTMLAudioElement, url, {
         onPlaying: () => undefined,
-        onStopped: () => { if (playing.get(id) === element) playing.delete(id); },
+        onStopped: release,
         onError: () => { failed = true; },
       });
-      // 开播前 App 就关掉了：这一路不能留着响
+      // 开播前 App 就关掉了：这一路不能留着响（地址已经在 dispose 的 stop 里放掉了）
       if (disposed) {
         silence(element);
         throw new HostApiError('unavailable');
       }
       if (failed) {
-        playing.delete(id);
+        release();
         throw new HostApiError('unavailable');
       }
       return id;

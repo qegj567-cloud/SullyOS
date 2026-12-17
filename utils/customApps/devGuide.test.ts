@@ -60,6 +60,7 @@ import { EVENTS, HTML_TAGS, INPUT_TYPES, SVG_TAGS } from './renderer';
 import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
 import { sanitizeAppHtml } from './writeHtml';
 import { WRITE_TARGET_RULES } from './writeTargets';
+import { CUSTOM_APP_AUDIO_FORMATS } from './audioData';
 
 const doc = CUSTOM_APP_DEV_GUIDE;
 const MB = 1024 * 1024;
@@ -104,6 +105,8 @@ describe('开发文档覆盖全部接口和名单', () => {
       `语音合成 ${SPEECH_AUTO_PER_DAY_DEFAULT}、${SPEECH_USER_PER_MINUTE_DEFAULT}、${SPEECH_USER_PER_DAY_DEFAULT} 次`,
       `不超过 ${VISION_IMAGE_MAX_LENGTH} 个字符`,
       `不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符`,
+      `格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}`,
+      '要同时申请 memory.recall',
       `最多同时 ${AUDIO_MAX_CHANNELS} 路`,
       `最多 ${WIDGETS_MAX} 个桌面组件`,
       `合计不超过 ${WIDGET_TEMPLATE_MAX_BYTES / 1024} KB`,
@@ -115,9 +118,9 @@ describe('开发文档覆盖全部接口和名单', () => {
     }
   });
 
-  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音，以及桌面组件，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 8800 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(8800);
+  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 8900 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(8900);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
   });
@@ -164,7 +167,7 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
 
   it('写入入口的 target、as、trigger 和图片地址按文档的规矩校验', () => {
     const write = (purpose: Record<string, unknown>, imageUrls?: string[]) =>
-      accepts({ permissions: ['model', 'write'], writePurposes: [{ id: 'w', label: '入口', trigger: 'user', ...purpose }], ...(imageUrls ? { imageUrls } : {}) });
+      accepts({ permissions: ['memory.recall', 'model', 'write'], writePurposes: [{ id: 'w', label: '入口', trigger: 'user', ...purpose }], ...(imageUrls ? { imageUrls } : {}) });
     for (const target of CUSTOM_APP_WRITE_TARGETS) {
       const chat = target === 'chat.text' || target === 'chat.html';
       // 私聊的两种必须写 as，别的不能写
@@ -173,6 +176,8 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
     }
     expect(write({ target: 'chat.unknown', as: 'user' })).toBe(false);
     expect(write({ target: 'memory.daily', trigger: 'sometimes' })).toBe(false);
+    // 写到记忆宫殿要同时申请读取记忆
+    expect(accepts({ permissions: ['model', 'write'], writePurposes: [{ id: 'w', label: '入口', trigger: 'user', target: 'memory.palace' }] })).toBe(false);
     // 图片地址：只收 https，只有登记了 chat.html 入口才能带
     expect(write({ target: 'chat.html', as: 'user' }, ['https://example.com/a.png'])).toBe(true);
     expect(write({ target: 'chat.html', as: 'user' }, ['http://example.com/a.png'])).toBe(false);
