@@ -1,7 +1,7 @@
 import {noseStyles} from './drawnFinishes.js';
 import {defaultInk,defaultNose,svg,drawPiece,hairPieceColor,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart,eyelidColor,throughLid} from './eyes.js';
-import {drawFigure,figureParts,headPose} from './figure.js';
+import {drawFigure,figureParts,headPose,hairFit,hairBaseLayer} from './figure.js';
 import {stickerMouths} from './stickerInk.js';
 import {mouthShapes} from './mouthShapes.js';
 
@@ -140,10 +140,16 @@ export function drawNose(id,color=defaultNose.color){
 export function createPetScene({project,catalog,figureData,category,eyeStep,piece,figureUI,activeSides,irisFinish,hairTargets,drawEyeLayer=drawEyes}){
   const customBody=()=>Boolean(project.figure && project.figure.body!=='original');
   const editsFor = (id, key) => project.edits[id]?.[key] || {};
+  // Align all reflected highlights in head space across the different fits.
+  const lights=new Map();
   function drawHair(cat,id,key,shape){
     const color=hairPieceColor(project,id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
-    const node=drawPiece(cat,shape,{gradient:project.hairGradient,gradientStrength:project.hairGradientStrength,
+    if(customBody() && !figureData?.previousHair && project.hairHighlights && !lights.has(cat)){
+      const fit=hairFit(cat);
+      lights.set(cat,fit && {fit:fit.toString(),inverse:fit.inverse().toString()});
+    }
+    const node=drawPiece(cat,shape,{lightFit:lights.get(cat),gradient:project.hairGradient,gradientStrength:project.hairGradientStrength,
       legacyLook:figureData?.legacyLook,rearHairLight:project.rearHairLight,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color});
     node.dataset.hairColor=color;return node;
   }
@@ -155,7 +161,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     return pose(cat,shapeFor(id,hairGroup),editsFor(id,hairGroup));
   }
   function headTransform(category){
-    if(customBody())return headPose(figureData,project.figure,category);
+    if(customBody())return headPose(figureData,project.figure,category,Boolean(activeArt(category)));
     return project.selected.skin?pose('skin',shapeFor(project.selected.skin,'head'),editsFor(project.selected.skin,'head')):new DOMMatrix();
   }
   function activeArt(key){
@@ -238,7 +244,11 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       const id = project.selected[cat];
       if (cat === 'skin' && customBody()){
         preparedParts ??= figureParts(figureData,project.figure);
-        content.append(drawFigure(figureData,project.figure,scope==='piece' && category==='skin'?figureUI.selected():null,'body',undefined,preparedParts,dressed));
+        const body=drawFigure(figureData,project.figure,scope==='piece' && category==='skin'?figureUI.selected():null,'body',undefined,preparedParts,dressed);
+        if(project.hairBase && !template && scope==='all'){
+          body.querySelector('[data-figure-part$=":head"]')?.append(hairBaseLayer(project.hairColor));
+        }
+        content.append(body);
         continue;
       }
       if (!id) continue;

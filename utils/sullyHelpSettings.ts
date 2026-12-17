@@ -1,5 +1,5 @@
 import { DB } from './db';
-import { hiddenFeatureNames } from './desktopPet/faceVisibility';
+import { hiddenFeatureNames, supportsHairBase } from './desktopPet/faceVisibility';
 import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
@@ -245,6 +245,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             ...(pet && typeof pet === 'object' && !Array.isArray(pet) ? {
                 桌宠眼睛透过头发: !legacyPet && pet.eyesOverHair === true,
                 桌宠后发浅色: !legacyPet && pet.rearHairLight === true,
+                桌宠基础头皮: supportsHairBase(pet) && pet.hairBase !== false,
             } : {}),
             私聊表情看图: !!char.stickerVision, 心象显示: !!char.showThinkingChain, 双语: translated ?? '未能读取', HTML卡片: !!char.htmlModeEnabled,
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',

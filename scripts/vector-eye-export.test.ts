@@ -50,7 +50,7 @@ it.each(['01','02'])('旧素体 %s 只在造型室副本更新，和新版交替
   const before=await stickerLayers(raw);
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
   const draft=readProject(raw,catalog);
-  expect(draft.version).toBe(18);
+  expect(draft.version).toBe(newProject().version);
   expect(draft.eyesOverHair).toBe(true);
   const modern=await stickerLayers(JSON.parse(JSON.stringify(draft)));
   const after=await stickerLayers(raw);
@@ -73,6 +73,7 @@ it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头�
   const {stickerLayers}=await load('petRuntime');
   const {loadPetAssets}=await load('vectorAssets');
   const raw=newProject();
+  raw.version=18;
   raw.figure.body=body;
   raw.selected.back1='back1_cap1';
   raw.selected.back2='back2_retouch4';
@@ -80,6 +81,7 @@ it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头�
   delete raw.rearHairLight;
   const {catalog}=await loadPetAssets(raw);
   const old=readSavedProject(raw,catalog);
+  expect(old.version).toBe(18);
   expect(old).not.toHaveProperty('rearHairLight');
   const before=(await stickerLayers(old)).sources;
   const updated=readProject(raw,catalog);
@@ -88,9 +90,16 @@ it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头�
   const after=(await stickerLayers(updated)).sources;
   expect(after.back2).toContain('data-hair-tone');
   expect(before.back2).not.toContain('data-hair-tone');
-  expect(after.skin).not.toEqual(before.skin);
+  const path=(source:string,selector:string)=>new DOMParser().parseFromString(source,'image/svg+xml')
+    .querySelector(selector)?.getAttribute('d');
+  const head='[data-figure-part$=":head"] > path:not([data-hair-base])';
+  expect(path(after.skin,head)).not.toEqual(path(before.skin,head));
   expect(after.eyes).toEqual(before.eyes);
-  expect(after.back1).toEqual(before.back1);
+  // The crown uses the same outline with a new pose and highlight transform.
+  const crown='[data-category="back1"][data-piece="whole"] > path';
+  for(const source of [before.back1,after.back1]){
+    expect(path(source,crown)).toBe(catalog.back1_cap1[0].path);
+  }
   const saved=readSavedProject(JSON.parse(JSON.stringify({...updated,rearHairLight:false})),catalog);
   const off=(await stickerLayers(saved)).sources;
   expect(off.back2).not.toContain('data-hair-tone');
@@ -102,6 +111,105 @@ it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头�
     const {sources}=await stickerLayers(copy);
     if(ears==='none')expect(sources.skin).not.toContain('data-ears');
     else expect(sources.skin).toContain('data-ears="'+ears+'"');
+  }
+});
+
+it('基础头皮在无前发时也可关闭，旧版保存与换装不添加新字段，编辑副本默认打开',async()=>{
+  mockStudio();
+  const {newProject,readProject,readSavedProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const fresh=newProject();
+  fresh.figure.body='01';
+  fresh.selected.fronthair=null;
+  fresh.hairColor='#4c3f52';
+  expect(fresh.hairBase).toBe(true);
+  const skin=(await stickerLayers(fresh)).sources.skin;
+  const base=new DOMParser().parseFromString(skin,'image/svg+xml').querySelector('[data-figure-part="01:head"] > [data-hair-base]');
+  expect(base?.getAttribute('fill')).toBe(fresh.hairColor);
+  const off=JSON.parse(JSON.stringify({...fresh,hairBase:false}));
+  expect(readSavedProject(off,catalog).hairBase).toBe(false);
+  expect(readProject(off,catalog).hairBase).toBe(false);
+  expect((await stickerLayers(off)).sources.skin).not.toContain('data-hair-base');
+  delete off.hairBase;
+  expect(readSavedProject(off,catalog).hairBase).toBe(true);
+  for(const version of [17,18]){
+    const old={...off,version,bodySlots:{'02':{...off,version}}};
+    const kept=readSavedProject(old,catalog);
+    for(const copy of [kept,kept.bodySlots['02']]){
+      expect(copy.version).toBe(version);
+      expect(copy).not.toHaveProperty('hairBase');
+    }
+    expect((await stickerLayers(old)).sources.skin).not.toContain('data-hair-base');
+    const draft=readProject(old,catalog);
+    expect((await stickerLayers(draft)).sources.skin).toContain('data-hair-base');
+    expect(draft.hairBase).toBe(true);
+    expect(draft.bodySlots['02'].hairBase).toBe(true);
+    expect(old).not.toHaveProperty('hairBase');
+  }
+});
+
+it.each(['01','02'])('素体 %s 的 v18 刘海、引用发片和披肩只在编辑副本升级，交替渲染互不影响',async body=>{
+  mockStudio();
+  const {newProject,readSavedProject,readProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {previousParts}=await load('previousParts');
+  const {figureParts,figurePath}=await load('figure');
+  const raw=newProject();
+  raw.version=18;
+  raw.rearHairLight=body==='01';
+  raw.figure.body=body;
+  raw.figure.clothes={coat:'cloth-165',collar:['cloth-194-copy-2','cloth-218','cloth-233','cloth-239']};
+  raw.selected.fronthair='fronthair_02';
+  raw.selected.back2='back2_retouch4';
+  raw.edits.fronthair_02={'extra-1':{source:'fronthair_05',shapeKey:'left',x:-3}};
+  const saved=JSON.stringify(raw);
+  const assets=await loadPetAssets(raw);
+  const previous=previousParts(assets);
+  expect(previous.figures.previousHair).toBe(true);
+  expect(assets.figures.previousHair).toBeUndefined();
+  expect(Object.keys(previous.catalog)).toEqual(Object.keys(assets.catalog));
+  const old=readSavedProject(raw,assets.catalog);
+  expect(old.version).toBe(18);
+  expect(old.rearHairLight).toBe(raw.rearHairLight);
+  const before=(await stickerLayers(old)).sources;
+  const draft=readProject(raw,assets.catalog);
+  expect(draft.version).toBe(19);
+  expect(draft.edits.fronthair_02).toEqual(raw.edits.fronthair_02);
+  const after=(await stickerLayers(JSON.parse(JSON.stringify(draft)))).sources;
+  expect(before.skin).not.toContain('data-hair-base');
+  expect(after.skin).toContain('data-hair-base');
+  expect(before.fronthair).not.toEqual(after.fronthair);
+  expect(before.torso).not.toEqual(after.torso);
+  for(const [sources,parts] of [[before,previous],[after,assets]]){
+    for(const id of ['fronthair_02','fronthair_05']){
+      expect(sources.fronthair).toContain(parts.catalog[id].find((s:any)=>s.key==='left').path);
+    }
+    const worn=figureParts(parts.figures,old.figure).filter((part:any)=>part.slot);
+    expect(worn).toHaveLength(5);
+    for(const part of worn)expect(sources.torso).toContain(figurePath(part));
+    expect(sources.back2.includes('data-hair-tone')).toBe(raw.rearHairLight);
+  }
+  expect((await stickerLayers(raw)).sources).toEqual(before);
+  expect(JSON.stringify(raw)).toBe(saved);
+});
+
+it.each(['back2_ribbon','back2_crop','back2_retouch6'])('%s 的新浅色只在编辑副本出现，切回 v18 不污染共享分片',async id=>{
+  mockStudio();
+  const {newProject,readProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const {loadPetAssets}=await load('vectorAssets');
+  const raw=newProject();
+  raw.version=18;
+  raw.figure.body='01';
+  raw.selected.back2=id;
+  const {catalog}=await loadPetAssets(raw);
+  const current=readProject(raw,catalog);
+  for(const work of [raw,current,raw,current]){
+    const {sources}=await stickerLayers(work);
+    const tones=new DOMParser().parseFromString(sources.back2,'image/svg+xml').querySelectorAll('[data-hair-tone]');
+    expect(tones).toHaveLength(work.version===18?0:id==='back2_retouch6'?2:1);
   }
 });
 
@@ -167,10 +275,13 @@ it.each([
   }
 });
 
-it('碎齐、齐、斜刘海仅左右发窝下移八格，旧作品保持原位',async()=>{
+it('v18 碎齐、齐、斜刘海仅左右发窝下移八格，更早作品保持原位',async()=>{
   const {legacyParts}=await load('legacyParts');
-  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
-  const old=legacyParts({catalog,figures:{bodies:{}}},false).catalog;
+  const {previousParts}=await load('previousParts');
+  const current=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const assets=previousParts({catalog:current,figures:{bodies:{},clothes:[]}});
+  const {catalog}=assets;
+  const old=legacyParts(assets,false).catalog;
   for(const id of Object.keys(catalog).filter(id=>id.startsWith('fronthair_'))){
     for(const piece of catalog[id]){
       const previous=old[id].find((p:any)=>p.key===piece.key);
@@ -183,7 +294,7 @@ it('碎齐、齐、斜刘海仅左右发窝下移八格，旧作品保持原位'
   }
 });
 
-it('只有十款原有发尾叠加浅色，调整轮廓时同步变形，手绘纹路和高光优先',async()=>{
+it('十三款发尾的浅色随轮廓变形，双束左右独立，手绘纹路和高光优先',async()=>{
   mockStudio();
   const {drawHairTone,svg}=await load('geometry');
   const {deformContour}=await load('contour');
@@ -191,9 +302,11 @@ it('只有十款原有发尾叠加浅色，调整轮廓时同步变形，手绘�
   const catalog=read('shapes');
   for(const [id,item] of Object.entries<any>(read('wardrobeHair')))catalog[id]=item.shapes;
   const ids=Object.keys(catalog).filter(k=>catalog[k].some((s:any)=>s.hairTone));
-  expect(ids.sort()).toEqual(['01','02','03','04','08','09','retouch1','retouch2','retouch3','retouch4'].map(s=>'back2_'+s));
-  for(const id of ids){
-    const shape=catalog[id].find((s:any)=>s.hairTone);
+  expect(ids.sort()).toEqual(['01','02','03','04','08','09','crop','retouch1','retouch2','retouch3','retouch4','retouch6','ribbon'].map(s=>'back2_'+s));
+  const tones=(id:string)=>catalog[id].filter((s:any)=>s.hairTone);
+  expect(tones('back2_retouch6').map((s:any)=>s.key).sort()).toEqual(['left','right']);
+  expect(ids.flatMap(tones)).toHaveLength(14);
+  for(const id of ids)for(const shape of tones(id)){
     const deformed=deformContour(shape,[[0,4],[0,0],[0,0],[0,0]]);
     expect(deformed.hairTone.path).not.toBe(shape.hairTone.path);
     const group=svg('g');

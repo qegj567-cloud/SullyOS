@@ -11,7 +11,7 @@ import {applyHairTexture} from './hairTexture.js';
 export const units = 472;
 export const categories = { fronthair: '前发', earhair: '耳发', back1: '头顶', back2: '发尾', tuft: '呆毛', eyes: '五官', skin:'头与身体', clothes:'衣服' };
 export const labels = { tuft:'呆毛', left: '左片', right: '右片', center: '中片', whole: '整片', 'root-left':'左发窝', 'root-right':'右发窝', head:'头部', body:'身体',
-  crown:'发顶', 'side-left':'左鬓发', 'side-right':'右鬓发', 'wisp-left':'左细发', 'wisp-right':'右细发', 'root-center':'中发窝',
+  crown:'发顶', 'braid-mark':'编发纹路', 'braid-band':'发绳', 'fold-left':'左暗线', 'fold-right':'右暗线', 'side-left':'左鬓发', 'side-right':'右鬓发', 'wisp-left':'左细发', 'wisp-right':'右细发', 'root-center':'中发窝',
   iris:'眼珠', upper:'上睫毛', white:'眼白', lower:'下睫毛', lid:'眼皮', brow:'眉毛' };
 export const controls = {
   x: ['左右', -180, 180, 0, 'px'], y: ['高低', -180, 180, 0, 'px'],
@@ -234,6 +234,10 @@ export function drawPiece(category, shape, edit, outline = false) {
   if(isHair(category) && edit.hairShine && (!edit.texture || edit.hairShineStyle==='custom') && !edit.highlight && !isHairRoot(shape)){
     const id='hair-shine-'+category+'-'+shape.key,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
     const common={'data-hair-shine':'','clip-path':`url(#${id})`,'pointer-events':'none'};
+    if(edit.lightFit){
+      clip.setAttribute('transform',edit.lightFit.fit);
+      common.transform=edit.lightFit.inverse;
+    }
     group.append(clip,edit.hairShineStyle==='custom'?svg('use',{...common,href:'#studio-custom-hair-light'}):svg('path',{...common,d:(hairLightStyles[edit.hairShineStyle] || hairLightStyles.band).path,...hairLightPaint(edit,color),'fill-rule':'evenodd'}));
   }
   if (outline && category!=='eyes') group.append(svg('path', {...attributes, fill:'none', stroke:'#88473e', 'stroke-width':1.2, 'vector-effect':'non-scaling-stroke'}));
@@ -270,27 +274,33 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
-// v18 opts a saved project into the new face and hair geometry. Loading a
-// draft in the editor upgrades its working copy only. The runtime and the
-// quick wardrobe must not opt in on the owner's behalf.
-const projectVersion=18;
+// v18 revised the face. v19 changes hair proportions, bangs and capes.
+// Only the editor upgrades a working copy to the latest artwork.
+const projectVersion=19;
+export const usesPreviousHair=data=>data?.version<19;
 export const isLegacyLook=data=>data?.version<18;
 // Both the enabled and disabled states mark a work saved with the new
 // artwork. Absence is preserved across quick changes of clothes.
-export const usesPreviousFace=data=>isLegacyLook(data) || typeof data?.rearHairLight!=='boolean';
+export const usesPreviousFace=data=>isLegacyLook(data) || (data?.version===18 && typeof data.rearHairLight!=='boolean');
+// A wardrobe-only save must keep the active look and its other body drafts
+// on their saved artwork. Pre-v17 dyes and transforms were already migrated.
+function retainSavedLook(project,data){
+  project.version=Math.max(17,data.version);
+  if(usesPreviousHair(data))delete project.hairBase;
+  if(usesPreviousFace(data))delete project.rearHairLight;
+  if(isLegacyLook(data))delete project.eyesOverHair;
+}
 export function readSavedProject(data,catalog,includeBodies=true){
   const project=readProject(data,catalog,includeBodies,isLegacyLook(data));
-  if(usesPreviousFace(data))delete project.rearHairLight;
-  if(isLegacyLook(data)){
-    // readProject already migrates pre-v17 dyes and transforms.
-    project.version=17;
-    delete project.eyesOverHair;
+  retainSavedLook(project,data);
+  for(const [body,draft] of Object.entries(project.bodySlots || {})){
+    retainSavedLook(draft,data.bodySlots?.[body] || data);
   }
   return project;
 }
 
 export function newProject() {
-  return { format:'sully-vector-studio', version:projectVersion, hideFace:false, eyesOverHair:true, rearHairLight:true, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
+  return { format:'sully-vector-studio', version:projectVersion, hideFace:false, eyesOverHair:true, rearHairLight:true, hairBase:true, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
   }, edits:{} };
 }
@@ -306,6 +316,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
   const project = newProject();
   project.eyesOverHair=(data.eyesOverHair ?? data.eyeOverlay)!==false;
   project.rearHairLight=data.rearHairLight!==false;
+  project.hairBase=data.hairBase!==false;
   if(data.hideFace===true)project.hideFace=true;
   else setHiddenFeatures(project,data.hiddenFeatures);
   for(const group of ['hair','skin','clothes']){

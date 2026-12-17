@@ -1316,8 +1316,8 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         }
         await DB.saveAsset('desktop_pet_v1',JSON.stringify({...state,observation:{charId:'pet-a',mode:'interval',minutes:3,apps:['launcher']}}));
         await DB.saveAsset('desktop_pet_api',JSON.stringify({presetId:'fixture',config:{baseUrl:'https://fixture.invalid',apiKey:'fixture',model:'fake/pet'}}));
-        const project={format:'sully-vector-studio',version:18,selected:{fronthair:'fronthair_centerpart2',back2:'back2_retouch4',eyes:'eyes_01'},
-            figure:{body:'02',ears:'longWing'},rearHairLight:false,
+        const project={format:'sully-vector-studio',version:19,selected:{fronthair:'fronthair_centerpart2',earhair:'earhair_16',back2:'back2_retouch4',eyes:'eyes_01'},
+            figure:{body:'02',ears:'longWing'},rearHairLight:false,hairBase:false,
             hairColor:'#ceb8f0',hairGradient:'darkTop',hairGradientStrength:65,eyesOverHair:false,
             edits:{
                 fronthair_centerpart2:{center:{gradient:'flat'},left:{gradientStrength:0}},

@@ -24,6 +24,14 @@ export const hairPresets=[
   {name:'双螺旋卷',fronthair:'fronthair_07',earhair:'earhair_03',back1:'back1_cap1',back2:'back2_retouch5',tuft:null},
   {name:'双束长发',fronthair:'fronthair_07',earhair:'earhair_01',back1:'back1_cap1',back2:'back2_retouch6',tuft:'tuft_02'},
   {name:'猫耳短发',fronthair:'fronthair_03',earhair:'earhair_03',back1:'back1_cap1',back2:'back2_014',tuft:null},
+  {name:'飞羽短尾',fronthair:'fronthair_08',earhair:'earhair_06',back1:'back1_cap4',back2:'back2_02',tuft:null},
+  {name:'长鬓垂丝',fronthair:'fronthair_09',earhair:'earhair_14',back1:'back1_cap1',back2:'back2_ribbon',tuft:null},
+  {name:'碎层侧分',fronthair:'fronthair_10',earhair:'earhair_09',back1:'back1_cap7',back2:'back2_crop',tuft:null},
+  {name:'单辫侧翘',fronthair:'fronthair_11',earhair:'earhair_13',back1:'back1_cap2',back2:'back2_retouch4',tuft:null},
+  {name:'轻羽飘丝',fronthair:'fronthair_12',earhair:'earhair_18',back1:'back1_cap6',back2:'back2_retouch6',tuft:null},
+  {name:'齐切双结',fronthair:'fronthair_02',earhair:'earhair_16',back1:'back1_cap1',back2:'back2_retouch2',tuft:'tuft_01'},
+  {name:'螺旋双丸',fronthair:'fronthair_03',earhair:'earhair_11',back1:'back1_cap2',back2:'back2_05',tuft:'tuft_02'},
+  {name:'黑茶直发',fronthair:'fronthair_04',earhair:'earhair_12',back1:'back1_cap1',back2:'back2_08',tuft:null},
 ];
 
 const front=['fronthair','earhair'],back=['back1','back2','tuft'];

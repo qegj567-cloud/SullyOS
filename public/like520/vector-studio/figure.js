@@ -882,6 +882,12 @@ function neckShadowColor(color){
   const factors=[1,205/232,178/220];
   return '#'+color.slice(1).match(/../g).map((v,i)=>Math.round(parseInt(v,16)*factors[i]).toString(16).padStart(2,'0')).join('');
 }
+export function hairBaseLayer(fill){
+  // The base stays in place even when a lock is hidden or moved.
+  // Shared 01/02 head coordinates, independent of the fringe's pivot and dye.
+  return svg('path',{'data-hair-base':'',fill,'pointer-events':'none',
+    d:'M149.5,129.5C144,104 151,76 169,56C187,36 208,27 225,27.4Q233,28.3 241,27.4C258,27 279,36 297,56C315,76 322,104 316.5,129.5C304,108 291,82 266,70C256,65 242,61 233,61C224,61 210,65 200,70C175,82 162,108 149.5,129.5Z'});
+}
 // Only the added long wings use their own pigment.
 export function earLayer(part,style='round',skin=defaultStudioSkin){
   const layer=svg('g',{'data-ears':style});
@@ -958,11 +964,24 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
   }
   return group;
 }
-export function headPose(data,state,category){
+// Native hair groups in the 01/02 head coordinate system. Keep the original
+// paths and pivots for saved contour pins, mirrors and cross-style edits.
+export function hairFit(category){
+  switch(category){
+    case 'fronthair':return new DOMMatrix([.913,0,0,.94,20.9,19.24]);
+    case 'earhair':return new DOMMatrix([.8178,0,0,.869,43.4,41.59]);
+    case 'back1':
+    case 'back2':return new DOMMatrix([.982,0,0,.982,4.29,3.97]);
+  }
+}
+export function headPose(data,state,category,uploaded=false){
   const head=data.bodies[state.body].find(p=>p.key==='head'),[l,t,r,b]=head.bounds;
   // Preserve the original registration box for hats and saved hair edits.
   const pose=figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
   if(data.legacyLook)return pose;
+  // User artwork has its own mount in the original coordinate space.
+  const fit=!uploaded && !data.previousHair && hairFit(category);
+  if(fit)return pose.multiply(fit);
   if(category==='earhair')return pose.translate(238,0).scale(.94,1).translate(-238,0);
   if(['eyes','nose','mouth'].includes(category)){
     if(data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);

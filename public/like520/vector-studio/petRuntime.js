@@ -1,4 +1,4 @@
-import {arcIris,newProject,readSavedProject,isLegacyLook,usesPreviousFace,svg,pose} from './geometry.js';
+import {arcIris,newProject,readSavedProject,isLegacyLook,usesPreviousFace,usesPreviousHair,svg,pose} from './geometry.js';
 import {shareFigureImages} from './partImages.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {createPetScene} from './petScene.js';
@@ -100,6 +100,7 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   if(current){
     project.eyesOverHair=current.eyesOverHair!==false;
     project.rearHairLight=current.rearHairLight!==false;
+    project.hairBase=current.hairBase!==false;
     if(current.hideFace===true)project.hideFace=true;
     if(current.hiddenFeatures)project.hiddenFeatures={...current.hiddenFeatures};
     project.selected.skin=current.selected.skin;
@@ -136,12 +137,15 @@ export function isolatePetIds(root){
 }
 
 async function render(raw){
-  const [assets,legacy,eyeRenderer]=await Promise.all([
+  const [assets,previous,legacy,eyeRenderer]=await Promise.all([
     loadPetAssets(raw),
+    usesPreviousHair(raw)?import('./previousParts.js'):null,
     usesPreviousFace(raw)?import('./legacyParts.js'):null,
     isLegacyLook(raw)?import('./legacyEyes.js'):null,
   ]);
-  const {catalog,figures}=legacy?legacy.legacyParts(assets,isLegacyLook(raw)):assets;
+  // Restore the v18 silhouettes before applying older parting and face changes.
+  const resolved=previous?previous.previousParts(assets):assets;
+  const {catalog,figures}=legacy?legacy.legacyParts(resolved,isLegacyLook(raw)):resolved;
   const project=readSavedProject(raw,catalog,false);
   const figureData={...figures,currentFigure:()=>project.figure,mainHairColor:()=>project.hairColor};
   const skin=project.selected.skin, skinShapes=catalog[skin] || [];

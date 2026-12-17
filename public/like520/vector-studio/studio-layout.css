@@ -642,8 +642,9 @@ html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawer
   .eye-workspace #eyeUploads{order:-1}
 }
 
+.hair-scope-tools{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
 #hairScope:not([hidden]){
-  display:grid;grid-template-columns:.8fr .8fr 1.2fr 1.2fr;gap:3px;
+  flex:1 1 198px;min-width:0;display:grid;grid-template-columns:.8fr .8fr 1.2fr 1.2fr;gap:3px;
   padding:3px;margin:0 0 8px;border-radius:14px;background:var(--surface-soft);
 }
 #hairScope button{
@@ -657,7 +658,6 @@ body.hair-workspace #styles.hair-presets button small{
   position:absolute;bottom:3px;right:0;width:100%;background:transparent;
   font-size:11px;text-align:center;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
 }
-@media(max-height:510px){#hairScope:not([hidden]){grid-template-columns:1fr 1fr}}
 #hairRoll:not([hidden]),#tailFilters:not([hidden]){
   display:flex;gap:5px;align-items:center;margin:0 0 9px;flex-wrap:wrap;
 }
@@ -667,8 +667,14 @@ body.hair-workspace #styles.hair-presets button small{
 }
 #hairRoll button{background:var(--accent-ink);color:white;font-weight:700;letter-spacing:.03em}
 #hairRoll select{min-width:0;flex:1.6;max-width:100%;color-scheme:light}
-#rearHairLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
-#rearHairLightOption input{margin:0;accent-color:var(--accent-ink)}
+#hairBaseOption{margin-bottom:8px}
+#hairBaseOption,#rearHairLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
+#hairBaseOption input,#rearHairLightOption input{margin:0;accent-color:var(--accent-ink)}
+@media(max-height:510px){
+  #hairScope:not([hidden]){grid-template-columns:1fr 1fr}
+  #hairScope button{white-space:normal;padding-inline:0;font-size:12px}
+  #hairBaseOption{gap:2px;font-size:11px}
+}
 #tailFilters button[aria-pressed=true]{
   border-color:var(--accent);background:var(--accent-soft);font-weight:700;
 }

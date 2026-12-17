@@ -43,6 +43,8 @@ export function rollHair(selected,mode,category,styles,random=Math.random,segmen
     ? id.startsWith('back1_cap') && (type!=='tied' || /[1247]$/.test(id))
     : /^back1_0[1-4]$/.test(id));
   const fringe=choose('fronthair',id=>!id.endsWith('_sully'));
-  const ear=type==='short'?pick([null,'earhair_03','earhair_05']):pick(['earhair_01','earhair_02','earhair_04',null]);
+  const short=['earhair_03','earhair_05','earhair_06','earhair_07','earhair_08','earhair_10','earhair_14','earhair_17'];
+  const locks=styles.filter(s=>s.categoryKey==='earhair' && !s.id.endsWith('_sully') && (type!=='short' || short.includes(s.id)));
+  const ear=random()<.25?null:pick(locks)?.id ?? null;
   return {back1:cap,back2:tail,fronthair:fringe,earhair:ear,tuft:segmented && tail!=='back2_07' && random()<.45?choose('tuft'):null};
 }

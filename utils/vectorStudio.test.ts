@@ -148,6 +148,22 @@ it.each(['01','02'])('素体 %s 新版眉眼整体上移两格，旧版、鼻子
   expect(headPose(figureShapes,state,'nose')).toEqual(head.translate(238,257-241/159.9-1).scale(.933,.98).translate(-238,-257));
 });
 
+it.each(['01','02'])('素体 %s 发片按新版画稿对位，保留旧作品和自绘图层的坐标',async body=>{
+  const {headPose}=await loadStudio('figure');
+  const state={body,edits:{}};
+  const head=headPose(figureShapes,state);
+  for(const [cat,w,h,dx,dy] of [
+    ['fronthair',.913,.94,20.9,19.24],['earhair',.8178,.869,43.4,41.59],
+    ['back1',.982,.982,4.29,3.97],['back2',.982,.982,4.29,3.97],
+  ] as const){
+    expect(headPose(figureShapes,state,cat)).toEqual(head.translate(dx,dy).scale(w,h));
+    const original=cat==='earhair'?head.translate(238,0).scale(.94,1).translate(-238,0):head;
+    expect(headPose({...figureShapes,previousHair:true},state,cat)).toEqual(original);
+    expect(headPose(figureShapes,state,cat,true)).toEqual(original);
+  }
+  expect(headPose(figureShapes,state,'tuft')).toEqual(head);
+});
+
 it('十六款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，回勾内侧保留眼白',async()=>{
   const {eyePart,updateEyeOpening,scleraPath}=await loadStudio('eyes');
   const {sampleRings}=await loadStudio('curves');

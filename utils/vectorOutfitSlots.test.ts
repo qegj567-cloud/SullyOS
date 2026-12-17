@@ -129,18 +129,44 @@ it('旧造型只挑穿搭时保留原画法，主动重置脸和头发才进入�
     expect(keep).not.toHaveProperty('rearHairLight');
     expect(keep.selected).toEqual(base.selected);
     const reset=await seedQuickVectorProject('白帆',keep,{resetFace:true});
-    expect(reset.version).toBe(18);
+    expect(reset.version).toBe(19);
     expect(reset.eyesOverHair).toBe(true);
     expect(reset.rearHairLight).toBe(true);
     expect(JSON.stringify(base)).toBe(before);
 });
 
+it('v18 换装、切换素体保留旧刘海、发片微调与后发浅色设置，主动重置才更新', async () => {
+    useLocalAssets();
+    const {seedQuickVectorProject} = await load('petRuntime');
+    const {newProject} = await load('geometry');
+    for (const light of [undefined, false, true]) {
+        const base = newProject();
+        base.version = 18;
+        base.figure.body = '01';
+        base.selected.fronthair = 'fronthair_02';
+        base.edits.fronthair_02 = {'extra-1': {source: 'fronthair_05', shapeKey: 'left', x: -3}};
+        if (light === undefined) delete base.rearHairLight;
+        else base.rearHairLight = light;
+        const keep = await seedQuickVectorProject('白帆', JSON.parse(JSON.stringify(base)), {body: '02'});
+        expect(keep.version).toBe(18);
+        expect(keep.figure.body).toBe('02');
+        expect(keep.selected).toEqual(base.selected);
+        expect(keep.edits.fronthair_02).toEqual(base.edits.fronthair_02);
+        expect(keep.rearHairLight).toBe(light);
+        const reset = await seedQuickVectorProject('白帆', keep, {resetFace: true});
+        expect(reset.version).toBe(newProject().version);
+        expect(reset.rearHairLight).toBe(light !== false);
+    }
+});
+
 it('挑穿搭切换发型和素体时也保留猫耳和尾巴，只有带头饰的款式才会替换猫耳', async () => {
     useLocalAssets();
     const {createSullyProject, seedQuickVectorProject} = await load('petRuntime');
-    const base = createSullyProject();
+    const {newProject} = await load('geometry');
+    const base = {...createSullyProject(),version:newProject().version};
     base.eyesOverHair = false;
     base.rearHairLight = false;
+    base.hairBase = false;
     base.figure.edits['cloth-119:whole'].x = 8;
     base.figure.edits['cloth-79:whole'].tailBend = -18;
     const keep = await seedQuickVectorProject('白帆', base, {body: '01'});
@@ -151,6 +177,7 @@ it('挑穿搭切换发型和素体时也保留猫耳和尾巴，只有带头饰�
     for (const worn of [keep, reset]) {
         expect(worn.eyesOverHair).toBe(false);
         expect(worn.rearHairLight).toBe(false);
+        expect(worn.hairBase).toBe(false);
         expect(worn.figure.clothes).toMatchObject({headwear: 'cloth-119', back: 'cloth-79', coat: 'cloth-25'});
         expect(worn.figure.edits['cloth-119:whole']).toMatchObject({x: 8, color: '#29262d'});
         expect(worn.figure.edits['cloth-79:whole']).toMatchObject({tailBend: -18, color: '#2a2630'});

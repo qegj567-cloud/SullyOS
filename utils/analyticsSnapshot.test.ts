@@ -889,11 +889,11 @@ describe('快照事件的属性宽度', () => {
         const full = collectCharSettings([{
             ...plainChar('a'), thinkingChainPromptMode: 'replace', thinkingChainPromptScope: 'character',
             videoAvatar: { ...model, actions: [action] },
-            chibiStudio: { vectorPet: { project: { version: 18, eyesOverHair: true, rearHairLight: true }, updatedAt: 1 } },
+            chibiStudio: { vectorPet: { project: { version: 19, figure: { body: '01' }, eyesOverHair: true, rearHairLight: true, hairBase: false }, updatedAt: 1 } },
         } as unknown as CharacterProfile], 'a');
         expect(full).toMatchObject({
             已存Live2DAI动作: '有', 心象提示词模式: '替换', 心象提示词范围: '仅当前角色',
-            桌宠发型设置: '透眼都开着·后发浅色都开着',
+            桌宠发型设置: '透眼都开着·后发浅色都开着·头皮有人关掉',
         });
         expect(Object.keys(full).length).toBeLessThanOrEqual(50);
     });
@@ -946,7 +946,7 @@ it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义�
 });
 
 
-it('桌宠透眼与后发浅色共用一格，分别汇总已保存设置的作品，排除旧作品和非法值', () => {
+it('桌宠透眼、后发浅色与基础头皮共用一格，分别汇总已保存设置的作品，排除旧作品和非法值', () => {
     const char = (project: unknown) => ({
         id: POISON.dbId, name: POISON.myName,
         chibiStudio: { vectorPet: { project, img: POISON.url, updatedAt: 1 } },
@@ -956,6 +956,7 @@ it('桌宠透眼与后发浅色共用一格，分别汇总已保存设置的作�
         expectNoLeak(flags);
         expect(flags).not.toHaveProperty('桌宠眼睛透过头发');
         expect(flags).not.toHaveProperty('桌宠后发浅色');
+        expect(flags).not.toHaveProperty('桌宠基础头皮');
         return flags.桌宠发型设置;
     };
     expect(usage(undefined, null, POISON.token, [])).toBeUndefined();
@@ -973,6 +974,20 @@ it('桌宠透眼与后发浅色共用一格，分别汇总已保存设置的作�
     expect(usage(enabled, { ...project, eyesOverHair: false })).toBe('透眼有人关掉·后发浅色都开着');
     expect(usage(enabled, { ...project, rearHairLight: false })).toBe('透眼都开着·后发浅色有人关掉');
     expect(usage({ eyesOverHair: false }, { rearHairLight: false })).toBe('透眼有人关掉·后发浅色有人关掉');
+
+    const scalp = { ...project, version: 19, figure: { body: '01', edits: POISON.css }, hairBase: true };
+    expect(usage(scalp)).toBe('透眼未设置·后发浅色未设置·头皮都开着');
+    expect(usage(enabled, scalp, { ...scalp, figure: { body: '02' }, hairBase: false }))
+        .toBe('透眼都开着·后发浅色都开着·头皮有人关掉');
+    for (const bad of [undefined, 0, 'false', POISON.token, { [POISON.key]: true }]) {
+        expect(usage({ ...scalp, hairBase: bad })).toBeUndefined();
+    }
+    for (const invalid of [
+        { version: 18 }, { version: POISON.token }, { version: NaN }, { version: undefined },
+        { figure: undefined }, { figure: { body: 'original' } }, { figure: { body: POISON.key } },
+    ]) {
+        expect(usage(enabled, { ...scalp, ...invalid, hairBase: false })).toBe('透眼都开着·后发浅色都开着');
+    }
 });
 
 it('桌宠隐藏五官快照只认布尔开关，不包含角色或素材内容',()=>{

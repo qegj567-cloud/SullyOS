@@ -73,6 +73,35 @@ describe('造型室的分层发型',()=>{
     expect(color('back2_ribbon')).toBe('#ffffff');
   });
 
+  it('新增刘海和耳发都能单独试戴、重开和微调，头皮独立于选款',async()=>{
+    const {newProject,readProject,labels}=await load('geometry');
+    const {sampleRings}=await load('curves');
+    const fresh=newProject();
+    fresh.figure.body='01';
+    fresh.hairBase=false;
+    for(const [category,start,end] of [['fronthair',8,12],['earhair',6,18]] as const){
+      for(let i=start;i<=end;i++){
+        const id=category+'_'+String(i).padStart(2,'0');
+        const shapes=read('pieces/'+id).shapes;
+        expect(shapes).toEqual(catalog[id]);
+        expect(new Set(shapes.map((s:any)=>s.key)).size).toBe(shapes.length);
+        fresh.selected[category]=id;
+        fresh.edits[id]={};
+        for(const {key,path,bounds} of shapes){
+          expect(labels[key]).toBeTruthy();
+          expect(sampleRings(path).flat(2).every(Number.isFinite)).toBe(true);
+          expect(bounds[2]).toBeGreaterThan(bounds[0]);
+          expect(bounds[3]).toBeGreaterThan(bounds[1]);
+          fresh.edits[id][key]={y:3};
+        }
+        const reopened=readProject(JSON.parse(JSON.stringify(fresh)),catalog);
+        expect(reopened.selected[category]).toBe(id);
+        expect(reopened.hairBase).toBe(false);
+        expect(reopened.edits[id]).toEqual(fresh.edits[id]);
+      }
+    }
+  });
+
   it('整套随机只搭配同类完整发型，局部随机只换选中的部位',async()=>{
     const {rollHair,tailType,availableHair}=await load('hairChoices');
     const selected={back1:'back1_cap2',back2:'back2_crop',tuft:'tuft_01',fronthair:'fronthair_01',earhair:'earhair_02'};
