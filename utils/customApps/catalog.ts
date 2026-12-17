@@ -6,7 +6,7 @@
 // 备份由 userSpaceBackup.ts 的 privateLocalExcluded 排除（下次拉取就有）。
 // 装还是走链接安装那一条路（installLink.ts），这里只负责列出来。
 import { PACKAGE_MAX_BYTES } from './limits';
-import { CUSTOM_APP_REVIEW_URL, FINGERPRINT_PATTERN } from './review';
+import { CUSTOM_APP_REVIEW_URL, FINGERPRINT_PATTERN, normalizeCustomAppContentFlags, type CustomAppContentFlag } from './review';
 import type { CustomAppSummary } from './installed';
 
 export const CUSTOM_APP_CATALOG_KEY = 'sullyos_notice_custom_app_catalog_v1';
@@ -17,6 +17,10 @@ const APP_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{2,63}$/;
 const TEXT_LIMITS = { name: 30, version: 20, author: 40, description: 300 } as const;
 /** 目录最多留这么多条，存进本机也不至于太大。 */
 export const CATALOG_MAX_APPS = 300;
+/** 每个 App 最多几张截图，和审核后端收图的上限一致。 */
+export const CATALOG_MAX_SCREENSHOTS = 4;
+/** 截图按图片字节的 sha256 小写十六进制编号。 */
+const SCREENSHOT_HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 export interface CustomAppCatalogEntry {
   fingerprint: string;
@@ -27,17 +31,27 @@ export interface CustomAppCatalogEntry {
   description: string;
   zipBytes: number;
   approvedAt: number;
+  /** 当前生效的截图编号，按顺序。 */
+  screenshots: string[];
+  /** 审核人打的敏感标签；空数组是普通过审。带标的只在网页版与安卓包列出，默认折叠。 */
+  contentFlags: CustomAppContentFlag[];
 }
 
 export interface CustomAppCatalog {
   v: 1;
+  /** 无标和带标的合在一起，每个 App 一条。 */
   apps: CustomAppCatalogEntry[];
 }
 
 /** 按字符截断，不把一个表情切成两半。 */
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('');
 
-function parseEntry(raw: unknown): CustomAppCatalogEntry | null {
+// 截图是附加内容：字段缺了、类型不对都只当没有，不连累整条（截图上线前存在本机的目录也没有这个字段）
+const parseScreenshots = (raw: unknown): string[] => Array.isArray(raw)
+  ? [...new Set(raw.filter((item): item is string => typeof item === 'string' && SCREENSHOT_HASH_PATTERN.test(item)))].slice(0, CATALOG_MAX_SCREENSHOTS)
+  : [];
+
+function parseEntry(raw: unknown, contentFlags: CustomAppContentFlag[]): CustomAppCatalogEntry | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const item = raw as Record<string, unknown>;
   const { fingerprint, appId, zipBytes, approvedAt } = item;
@@ -52,26 +66,43 @@ function parseEntry(raw: unknown): CustomAppCatalogEntry | null {
     text[field] = cut(value.trim(), max);
   }
   if (!text.name || !text.version || !text.author) return null;
-  return { fingerprint, appId, name: text.name, version: text.version, author: text.author, description: text.description ?? '', zipBytes, approvedAt };
+  return { fingerprint, appId, name: text.name, version: text.version, author: text.author, description: text.description ?? '', zipBytes, approvedAt, screenshots: parseScreenshots(item.screenshots), contentFlags };
+}
+
+/** restrictedApps 里的一条：标签取自条目，一个认得的都没有就整条不要（说不清它该不该在 iOS 包里出现）。 */
+function parseRestrictedEntry(raw: unknown): CustomAppCatalogEntry | null {
+  const flags = raw && typeof raw === 'object' ? normalizeCustomAppContentFlags((raw as Record<string, unknown>).contentFlags) : null;
+  return flags?.length ? parseEntry(raw, flags) : null;
 }
 
 /**
  * 读目录：格式不对返回 null，条目不合规的丢掉。
- * 同一个 App 有几个过审版本时只留最新通过的那个，免得列表里出现两行同名的；按通过时间新的在前。
+ * 无标的在 apps，带标的在 restrictedApps（不认识这个键的旧客户端就看不到带标的）；旧目录没有 restrictedApps 当它是空的。
+ * 两边合起来，同一个 App 有几个过审版本时只留最新通过的那个，免得列表里出现两行同名的；按通过时间新的在前。
  */
 export function parseCustomAppCatalog(raw: unknown): CustomAppCatalog | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const { v, apps } = raw as Record<string, unknown>;
+  const { v, apps, restrictedApps } = raw as Record<string, unknown>;
   if (v !== 1 || !Array.isArray(apps)) return null;
+  const entries = [
+    ...apps.map((item) => parseEntry(item, [])),
+    ...(Array.isArray(restrictedApps) ? restrictedApps.map(parseRestrictedEntry) : []),
+  ];
   const latest = new Map<string, CustomAppCatalogEntry>();
-  for (const item of apps) {
-    const entry = parseEntry(item);
+  for (const entry of entries) {
     if (!entry) continue;
     const kept = latest.get(entry.appId);
     if (!kept || entry.approvedAt > kept.approvedAt) latest.set(entry.appId, entry);
   }
   return { v: 1, apps: [...latest.values()].sort((a, b) => b.approvedAt - a.approvedAt).slice(0, CATALOG_MAX_APPS) };
 }
+
+/** 存进本机时照接口的样子分开放，读回来走同一个解析，标签不丢。 */
+const toStored = (catalog: CustomAppCatalog) => ({
+  v: 1,
+  apps: catalog.apps.filter((entry) => entry.contentFlags.length === 0),
+  restrictedApps: catalog.apps.filter((entry) => entry.contentFlags.length > 0),
+});
 
 /** 本机存的那份；没有或读不出来时是 null。读出来照样再过一遍。 */
 export function readStoredCustomAppCatalog(): CustomAppCatalog | null {
@@ -100,7 +131,7 @@ export async function fetchCustomAppCatalog(): Promise<CustomAppCatalog | null> 
     if (!response.ok) return null;
     const catalog = parseCustomAppCatalog(await response.json());
     if (catalog) {
-      try { localStorage.setItem(CUSTOM_APP_CATALOG_KEY, JSON.stringify(catalog)); } catch { /* 存不下只是断网时没得看 */ }
+      try { localStorage.setItem(CUSTOM_APP_CATALOG_KEY, JSON.stringify(toStored(catalog))); } catch { /* 存不下只是断网时没得看 */ }
     }
     return catalog;
   } catch {
@@ -110,6 +141,9 @@ export async function fetchCustomAppCatalog(): Promise<CustomAppCatalog | null> 
 
 /** 目录里一个 App 的图标。没有图标时后端回 404，由界面换成名字首字。 */
 export const customAppCatalogIconUrl = (fingerprint: string): string => `${CUSTOM_APP_REVIEW_URL}/icons/${fingerprint}`;
+
+/** 目录里一张截图。 */
+export const customAppCatalogScreenshotUrl = (sha256: string): string => `${CUSTOM_APP_REVIEW_URL}/screenshots/${sha256}`;
 
 export type CustomAppCatalogInstallState = 'install' | 'installed' | 'update';
 

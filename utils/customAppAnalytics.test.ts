@@ -93,15 +93,17 @@ describe('自定义 App 统计', () => {
     });
 
     it('链接安装：入口和结局只报固定的字面量，认不出的不报', () => {
-        const results = ['review', 'invalid-input', 'list-unavailable', 'revoked', 'not-listed', 'download-failed', 'mismatch', 'invalid-package', 'cancelled'] as const;
+        const results = ['review', 'invalid-input', 'list-unavailable', 'revoked', 'not-listed', 'platform-restricted', 'download-failed', 'mismatch', 'invalid-package', 'cancelled'] as const;
         for (const result of results) trackCustomAppLinkInstall('paste', result);
         trackCustomAppLinkInstall('launch', 'review');
         trackCustomAppLinkInstall('catalog', 'revoked');
         trackCustomAppLinkInstall(SECRET as any, 'review');
         trackCustomAppLinkInstall('paste', SECRET as any);
         trackCustomAppLinkInstall('paste', 'toString' as any);
+        // 敏感标签的代号不是结局，不报
+        for (const flag of ['adult', 'gore', 'sensitive']) trackCustomAppLinkInstall('paste', flag as any);
         expect(trackEvent.mock.calls).toEqual([
-            ...['进入安装页', '链接无效', '名单拉不到', '已撤销', '不在名单', '下载失败', '指纹不符', '包不合规', '取消']
+            ...['进入安装页', '链接无效', '名单拉不到', '已撤销', '不在名单', '此平台不可用', '下载失败', '指纹不符', '包不合规', '取消']
                 .map((结果) => ['应用管理链接安装', { 入口: '粘贴', 结果 }]),
             ['应用管理链接安装', { 入口: '启动参数', 结果: '进入安装页' }],
             ['应用管理链接安装', { 入口: '浏览', 结果: '已撤销' }],

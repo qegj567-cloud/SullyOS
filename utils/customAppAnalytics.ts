@@ -367,6 +367,7 @@ const LINK_RESULT = {
     'list-unavailable': '名单拉不到',
     revoked: '已撤销',
     'not-listed': '不在名单',
+    'platform-restricted': '此平台不可用',
     'download-failed': '下载失败',
     mismatch: '指纹不符',
     'invalid-package': '包不合规',

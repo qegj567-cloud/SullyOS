@@ -28,7 +28,7 @@ const pkg = (code = 'sully.storage.get("k");'): CustomAppPackage => {
     icon: 'data:image/png;base64,iVBORw0KGgo=',
   };
 };
-const listOf = (reviewed: string[], revoked: Record<string, string> = {}): CustomAppReviewList => ({ v: 1, reviewed, revoked });
+const listOf = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked });
 const okFetch = (list: unknown) => vi.fn(async () => new Response(JSON.stringify(list), { status: 200 }));
 const failFetch = () => vi.fn(async () => { throw new TypeError('Failed to fetch'); });
 const store = (list: CustomAppReviewList) => localStorage.setItem(CUSTOM_APP_REVIEW_LIST_KEY, JSON.stringify(list));
@@ -156,6 +156,44 @@ describe('打开时比对', () => {
     const result = await applyCustomAppReview(app.manifest.id, listOf([await customAppFingerprint(app)]));
     expect(result!.app.source).toBe('reviewed');
     expect(result!.app.icon).toBe('data:image/png;base64,AAAA');
+  });
+});
+
+describe('网页版：带敏感标签的按过审算', () => {
+  it('装上记为过审，「不再询问」留得住，打开不拦', async () => {
+    const app = pkg();
+    const fp = await customAppFingerprint(app);
+    store(listOf([], {}, { [fp]: ['adult'] }));
+    expect((await installCustomApp(app)).source).toBe('reviewed');
+    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'] });
+    vi.stubGlobal('fetch', okFetch(listOf([], {}, { [fp]: ['adult', 'gore'] })));
+    const checked = await checkCustomAppBeforeLaunch((await DB.getCustomApp(app.manifest.id))!);
+    expect(checked.blocked).toBeUndefined();
+    expect(checked.app.source).toBe('reviewed');
+    expect(checked.app.grants).toEqual({ characters: ['c1'], writeNoAsk: ['say|c1'] });
+  });
+
+  it('无标改成带标：来源不变，「不再询问」不作废', async () => {
+    const app = pkg();
+    const fp = await customAppFingerprint(app);
+    store(listOf([fp]));
+    await installCustomApp(app);
+    await setCustomAppGrants(app.manifest.id, { writeNoAsk: ['say|c1'] });
+    vi.stubGlobal('fetch', okFetch(listOf([], {}, { [fp]: ['sensitive'] })));
+    await refreshCustomAppReview();
+    const row = (await DB.getCustomApp(app.manifest.id))!;
+    expect(row.source).toBe('reviewed');
+    expect(row.grants).toEqual({ writeNoAsk: ['say|c1'] });
+  });
+
+  it('从 iOS 包导回来的带标 App（记作未审）拉到名单后恢复过审', async () => {
+    const app = pkg();
+    const fp = await customAppFingerprint(app);
+    await installCustomApp(app);
+    expect((await DB.getCustomApp(app.manifest.id))!.source).toBe('file');
+    vi.stubGlobal('fetch', okFetch(listOf([], {}, { [fp]: ['adult'] })));
+    await refreshCustomAppReview();
+    expect((await DB.getCustomApp(app.manifest.id))!.source).toBe('reviewed');
   });
 });
 

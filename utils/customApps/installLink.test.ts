@@ -114,6 +114,12 @@ describe('fetchReviewedCustomAppPackage', () => {
     expect(urls(fetchMock)[1]).toBe(customAppPackageUrl(fingerprint));
   });
 
+  it('带敏感标签的过审包在网页版照常下载', async () => {
+    const fetchMock = stubFetch({ v: 1, reviewed: [], restricted: { [fingerprint]: ['adult'] }, revoked: {} }, () => new Response(zipBytes as BodyInit));
+    expect((await fetchReviewedCustomAppPackage(fingerprint)).manifest.version).toBe('1.0.0');
+    expect(urls(fetchMock)).toHaveLength(2);
+  });
+
   it('撤销的、不在名单里的都不下载；撤销的带上原因', async () => {
     let fetchMock = stubFetch({ v: 1, reviewed: [], revoked: { [fingerprint]: '偷偷联网' } });
     const revoked = await fetchReviewedCustomAppPackage(fingerprint).catch((error) => error);

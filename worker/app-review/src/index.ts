@@ -3,9 +3,12 @@
 // 请求里的文字一律当不可信输入，包里的文字（名字、作者、简介）也是。不写日志。
 
 import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
-import { readCustomAppPackage } from '../../../utils/customApps/package';
+import { readCustomAppPackage, sniffImageMime } from '../../../utils/customApps/package';
 import type { CustomAppPackage } from '../../../utils/customApps/types';
-import { FINGERPRINT_PATTERN, REVOKE_REASON_MAX_LENGTH, customAppFingerprint, type CustomAppReviewList } from '../../../utils/customApps/review';
+import {
+    CUSTOM_APP_CONTENT_FLAGS, FINGERPRINT_PATTERN, REVOKE_REASON_MAX_LENGTH, customAppFingerprint, normalizeCustomAppContentFlags,
+    type CustomAppContentFlag,
+} from '../../../utils/customApps/review';
 
 // ─── 绑定（只声明用到的部分，不依赖 @cloudflare/workers-types） ───
 
@@ -45,12 +48,16 @@ export interface Deps {
 
 // ─── 名单 ───
 
-const EMPTY_LIST: CustomAppReviewList = { v: 1, reviewed: [], revoked: {} };
+// 格式同 utils/customApps/review.ts 的 CustomAppReviewList
+const EMPTY_LIST = { v: 1, reviewed: [], restricted: {}, revoked: {} };
 
 /**
  * 按登记表重拼公开名单，整份写进 review_list 那一行。总是和改登记的语句放进同一个 batch：
  * D1 的 batch 是一个事务，任何一句失败整批不生效，不会出现「登记改了、名单没跟上」。
  * 子查询的结果会丢掉 JSON 标记，要再套一层 json()，否则会被当成字符串嵌进去。
+ *
+ * 带敏感标签的过审版本不进 reviewed，单放进 restricted（指纹 → 标签数组）：旧客户端只认 reviewed，
+ * 对它们来说这些版本就是没过审，已发出的 iOS 安装包也装不上、跑不起来。
  *
  * shortcut: 整份名单放在 D1 的一行里，单行上限 2 MB。过审的指纹每条约 67 字节（约三万条），
  * 撤销的一条带原因最多约 1.6 KB（约一千二百条）。接近上限之前，改成把名单写进 R2 的一个对象（/list 仍是一次读），
@@ -60,7 +67,10 @@ const rebuildList = (db: Database): Statement => db.prepare(`
     INSERT INTO review_list (id, body, version)
     VALUES (1, json_object(
         'v', 1,
-        'reviewed', json((SELECT json_group_array(fingerprint) FROM (SELECT fingerprint FROM apps WHERE status = 'reviewed' ORDER BY fingerprint))),
+        'reviewed', json((SELECT json_group_array(fingerprint) FROM (
+            SELECT fingerprint FROM apps WHERE status = 'reviewed' AND content_flags = '[]' ORDER BY fingerprint))),
+        'restricted', json((SELECT json_group_object(fingerprint, json(content_flags)) FROM (
+            SELECT fingerprint, content_flags FROM apps WHERE status = 'reviewed' AND content_flags != '[]' ORDER BY fingerprint))),
         'revoked', json((SELECT json_group_object(fingerprint, revoke_reason) FROM apps WHERE status = 'revoked'))
     ), 1)
     ON CONFLICT (id) DO UPDATE SET body = excluded.body, version = review_list.version + 1
@@ -72,34 +82,48 @@ const rebuildList = (db: Database): Statement => db.prepare(`
  * 或作者出了问题，不退回去展示更早的版本。没登记作者的版本没有人能同意，不进目录。
  * 同一个 App 标识只列最早登记的那位作者：客户端按标识认「已安装 / 更新」，两位作者并列会让人把别人的包装到原 App 的数据上。
  *
+ * 截图跟着同一份「App 标识 + 作者」走，按 position 排成哈希数组。
+ *
+ * 选出的条目按敏感标签分流：无标的进 apps（字段不变），带标的进 restrictedApps（多一个 contentFlags）。
+ * 最新版本带标就整个进 restrictedApps，不退回去在 apps 里列更早的无标版本，和「最新版本被撤销不退回」同一条规矩：
+ * 旧客户端只认 apps，这个 App 对它们就是看不到。
+ *
  * shortcut: 目录也放在 D1 的一行里（单行上限 2 MB）。名字、版本、作者署名、简介在 manifest 校验里分别限 30、20、40、300 字，
- * 一条常见几百字节，最坏（全是要转义的字符）约 2 KB，能放一千到几千个 App。接近上限时照 rebuildList 的说明拆开。
+ * 截图最多 4 个哈希（每个约 67 字节），一条常见几百字节，最坏（全是要转义的字符、截图满 4 张）约 2.3 KB，
+ * 能放一千到几千个 App。接近上限时照 rebuildList 的说明拆开。
  */
+const catalogEntry = (extra = '') => `json_object(
+            'fingerprint', fingerprint, 'appId', app_id, 'name', name, 'version', version, 'author', author,
+            'description', description, 'zipBytes', zip_bytes, 'approvedAt', approved_at,
+            'screenshots', json((SELECT json_group_array(sha256) FROM (
+                SELECT sha256 FROM app_screenshots s
+                WHERE s.app_id = entry.app_id AND s.author_discord_id = entry.author_discord_id ORDER BY s.position)))${extra})`;
+
 const rebuildCatalog = (db: Database): Statement => db.prepare(`
+    WITH listed AS (
+        SELECT a.* FROM app_consents c
+        JOIN apps a ON a.fingerprint = (
+            SELECT fingerprint FROM apps latest
+            WHERE latest.app_id = c.app_id AND latest.author_discord_id = c.author_discord_id
+            ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)
+        WHERE a.status = 'reviewed'
+          AND c.author_discord_id = (
+            SELECT author_discord_id FROM apps first
+            WHERE first.app_id = c.app_id AND first.author_discord_id IS NOT NULL
+            ORDER BY first.approved_at ASC, first.fingerprint LIMIT 1)
+    )
     INSERT INTO catalog (id, body, version)
     VALUES (1, json_object(
         'v', 1,
-        'apps', json((SELECT json_group_array(json_object(
-            'fingerprint', fingerprint, 'appId', app_id, 'name', name, 'version', version, 'author', author,
-            'description', description, 'zipBytes', zip_bytes, 'approvedAt', approved_at))
-        FROM (
-            SELECT a.* FROM app_consents c
-            JOIN apps a ON a.fingerprint = (
-                SELECT fingerprint FROM apps latest
-                WHERE latest.app_id = c.app_id AND latest.author_discord_id = c.author_discord_id
-                ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)
-            WHERE a.status = 'reviewed'
-              AND c.author_discord_id = (
-                SELECT author_discord_id FROM apps first
-                WHERE first.app_id = c.app_id AND first.author_discord_id IS NOT NULL
-                ORDER BY first.approved_at ASC, first.fingerprint LIMIT 1)
-            ORDER BY a.approved_at DESC, a.fingerprint
-        )))
+        'apps', json((SELECT json_group_array(${catalogEntry()}) FROM (
+            SELECT * FROM listed WHERE content_flags = '[]' ORDER BY approved_at DESC, fingerprint) AS entry)),
+        'restrictedApps', json((SELECT json_group_array(${catalogEntry(", 'contentFlags', json(content_flags)")}) FROM (
+            SELECT * FROM listed WHERE content_flags != '[]' ORDER BY approved_at DESC, fingerprint) AS entry))
     ), 1)
     ON CONFLICT (id) DO UPDATE SET body = excluded.body, version = catalog.version + 1
 `);
 
-const EMPTY_CATALOG = { v: 1, apps: [] };
+const EMPTY_CATALOG = { v: 1, apps: [], restrictedApps: [] };
 
 const PUBLIC_HEADERS = {
     'access-control-allow-origin': '*',
@@ -128,6 +152,8 @@ const PACKAGE_PATH = /^\/packages\/([0-9a-f]{64})\.zip$/;
 const packageKey = (fingerprint: string) => `packages/${fingerprint}.zip`;
 const ICON_PATH = /^\/icons\/([0-9a-f]{64})$/;
 const iconKey = (fingerprint: string) => `icons/${fingerprint}`;
+const SCREENSHOT_PATH = /^\/screenshots\/([0-9a-f]{64})$/;
+const screenshotKey = (sha256: string) => `screenshots/${sha256}`;
 
 async function handlePackage(fingerprint: string, env: Env): Promise<Response> {
     // 先看登记：撤销时先改登记再删包，删包失败留下的对象也不会再被发出去
@@ -162,6 +188,32 @@ async function handleIcon(fingerprint: string, env: Env): Promise<Response> {
             'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
             'content-length': String(object.size),
             // 指纹算进了图标，同一个地址的内容不会变；但审核能撤销（图标本身就可能是撤销的原因），不用 immutable 和按年的缓存
+            'cache-control': 'public, max-age=86400',
+        },
+    });
+}
+
+/**
+ * 截图，浏览页和论坛帖子用。只发还有人引用、且那组（App 标识 + 作者）名下还有过审版本的：
+ * 换下来、按作者撤销时先改登记再删对象，删失败留下的也不会再发出去。
+ */
+async function handleScreenshot(sha256: string, env: Env): Promise<Response> {
+    const row = await env.DB.prepare(`
+        SELECT 1 AS yes FROM app_screenshots s
+        WHERE s.sha256 = ? AND EXISTS (
+            SELECT 1 FROM apps a WHERE a.app_id = s.app_id AND a.author_discord_id = s.author_discord_id AND a.status = 'reviewed')
+        LIMIT 1
+    `).bind(sha256).first();
+    if (!row) return plain(404, 'not found');
+    const object = await env.PACKAGES.get(screenshotKey(sha256));
+    if (!object) return plain(404, 'not found');
+    return new Response(object.body, {
+        headers: {
+            ...PUBLIC_HEADERS,
+            // 存的时候按文件头认出的格式写的，只会是 png、jpeg、webp 之一
+            'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+            'content-length': String(object.size),
+            // 地址就是内容的哈希，内容不会变；但截图能被换下或撤掉，不用 immutable
             'cache-control': 'public, max-age=86400',
         },
     });
@@ -233,23 +285,45 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
     return body;
 }
 
-const PACKAGE_TOO_LARGE = `App 包最多 ${PACKAGE_MAX_BYTES / 1024 / 1024} MB`;
+/** 敏感标签：只收固定代号，有不认识的整次拒掉（不悄悄丢掉，免得审核人以为打上了）；去重并按固定顺序排好。 */
+function contentFlagsOf(value: unknown): CustomAppContentFlag[] {
+    const known: readonly unknown[] = CUSTOM_APP_CONTENT_FLAGS;
+    if (!Array.isArray(value) || value.some(flag => !known.includes(flag))) {
+        throw new BadRequest(`contentFlags 应是数组，代号只能是 ${CUSTOM_APP_CONTENT_FLAGS.join('、')}`);
+    }
+    return normalizeCustomAppContentFlags(value)!;
+}
 
-/** 下载附件：不跟随跳转，边读边数，超过包的上限就断开，不把任意大的文件读进内存。 */
-async function download(url: string, deps: Deps): Promise<Uint8Array<ArrayBuffer> | Response> {
+/**
+ * 库里原有的标签和新的一组是否跨越了「无标 ↔ 带标」：两边发帖在不同的论坛频道，跨越时原来的帖子地址不再对应。
+ * approve 和 set-flags 共用这一个口径。
+ */
+const crossesFlagBoundary = (storedFlags: string, flags: CustomAppContentFlag[]) => (storedFlags !== '[]') !== (flags.length > 0);
+
+/** 库里存的标签文本转回数组。 */
+const parseFlags = (text: string): CustomAppContentFlag[] => JSON.parse(text);
+
+/** 下载的是什么（报错里的称呼）、最多多少字节、超了回什么。 */
+interface DownloadLimit { what: string; maxBytes: number; tooLargeStatus: number; tooLarge: string }
+
+const PACKAGE_DOWNLOAD: DownloadLimit = { what: '附件', maxBytes: PACKAGE_MAX_BYTES, tooLargeStatus: 413, tooLarge: `App 包最多 ${PACKAGE_MAX_BYTES / 1024 / 1024} MB` };
+
+/** 下载附件：不跟随跳转，边读边数，超过上限就断开，不把任意大的文件读进内存。 */
+async function download(url: string, deps: Deps, limit = PACKAGE_DOWNLOAD): Promise<Uint8Array<ArrayBuffer> | Response> {
+    const tooLarge = () => json(limit.tooLargeStatus, { error: limit.tooLarge });
     let res: Response;
     try {
         res = await deps.fetch(url, { redirect: 'manual' });
     } catch {
-        return json(502, { error: '附件下载失败' });
+        return json(502, { error: `${limit.what}下载失败` });
     }
     if (res.status !== 200) {
         await res.body?.cancel();
-        return json(502, { error: `附件下载失败（HTTP ${res.status}）` });
+        return json(502, { error: `${limit.what}下载失败（HTTP ${res.status}）` });
     }
-    if (Number(res.headers.get('content-length')) > PACKAGE_MAX_BYTES) {
+    if (Number(res.headers.get('content-length')) > limit.maxBytes) {
         await res.body?.cancel();
-        return json(413, { error: PACKAGE_TOO_LARGE });
+        return tooLarge();
     }
     const reader = res.body?.getReader();
     if (!reader) return new Uint8Array(0);
@@ -260,14 +334,14 @@ async function download(url: string, deps: Deps): Promise<Uint8Array<ArrayBuffer
             const { value, done } = await reader.read();
             if (done) break;
             length += value.length;
-            if (length > PACKAGE_MAX_BYTES) {
+            if (length > limit.maxBytes) {
                 await reader.cancel();
-                return json(413, { error: PACKAGE_TOO_LARGE });
+                return tooLarge();
             }
             chunks.push(value);
         }
     } catch {
-        return json(502, { error: '附件下载中断' });
+        return json(502, { error: `${limit.what}下载中断` });
     }
     const bytes = new Uint8Array(length);
     let offset = 0;
@@ -275,8 +349,8 @@ async function download(url: string, deps: Deps): Promise<Uint8Array<ArrayBuffer
     return bytes;
 }
 
-async function sha256Hex(text: string): Promise<string> {
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+async function sha256Hex(data: string | Uint8Array<ArrayBuffer>): Promise<string> {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? new TextEncoder().encode(data) : data));
     return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -295,16 +369,105 @@ async function fetchPackage(body: Record<string, unknown>, deps: Deps) {
     return { downloaded, pkg, fingerprint: await customAppFingerprint(pkg) };
 }
 
+// ─── 截图 ───
+
+const SCREENSHOT_MAX_COUNT = 4;
+const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
+const SCREENSHOT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+interface Screenshot { sha256: string; contentType: string; bytes: Uint8Array<ArrayBuffer> }
+
+/** 请求里的截图地址，缺省当没传；每个都只认 Discord 附件。张数在下载前另查，和图片本身的问题一样回 422。 */
+function screenshotUrls(value: unknown): string[] {
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value)) throw new BadRequest('screenshotUrls 应是数组');
+    return value.map(attachmentUrl);
+}
+
+/** 逐张下载并按文件头核对格式（不看扩展名和对方给的 content-type）。不合规时返回要回给机器人的响应，报错写明第几张。 */
+async function fetchScreenshots(urls: string[], deps: Deps): Promise<Screenshot[] | Response> {
+    if (urls.length > SCREENSHOT_MAX_COUNT) return json(422, { error: `截图最多 ${SCREENSHOT_MAX_COUNT} 张，这次有 ${urls.length} 张` });
+    const shots: Screenshot[] = [];
+    for (const [index, url] of urls.entries()) {
+        const what = `第 ${index + 1} 张截图`;
+        const bytes = await download(url, deps, {
+            what, maxBytes: SCREENSHOT_MAX_BYTES, tooLargeStatus: 422, tooLarge: `${what}超过 ${SCREENSHOT_MAX_BYTES / 1024 / 1024} MB`,
+        });
+        if (bytes instanceof Response) return bytes;
+        const contentType = sniffImageMime(bytes);
+        if (!contentType || !SCREENSHOT_TYPES.has(contentType)) return json(422, { error: `${what}不是 PNG、JPEG 或 WebP 图片` });
+        shots.push({ sha256: await sha256Hex(bytes), contentType, bytes });
+    }
+    return shots;
+}
+
+/** 按内容哈希存，同一张图只存一份；已有的同键对象内容相同，覆盖无妨。 */
+async function storeScreenshots(env: Env, shots: Screenshot[]): Promise<void> {
+    for (const shot of shots) await env.PACKAGES.put(screenshotKey(shot.sha256), shot.bytes, { httpMetadata: { contentType: shot.contentType } });
+}
+
+/**
+ * 整组替换某个 App + 作者的截图：删旧行（RETURNING 带回换下来的哈希）再按顺序插新行。
+ * 返回的语句要放进调用方的 batch，排在 rebuildCatalog 前面，目录和登记同一个事务。
+ */
+function replaceScreenshots(db: Database, appId: string, authorId: string, shots: Screenshot[]): Statement[] {
+    const now = Date.now();
+    return [
+        db.prepare('DELETE FROM app_screenshots WHERE app_id = ? AND author_discord_id = ? RETURNING sha256').bind(appId, authorId),
+        ...shots.map((shot, position) => db.prepare(`
+            INSERT INTO app_screenshots (app_id, author_discord_id, position, sha256, content_type, bytes, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).bind(appId, authorId, position, shot.sha256, shot.contentType, shot.bytes.byteLength, now)),
+    ];
+}
+
+const returnedHashes = (result: { results?: unknown[] } | undefined) => ((result?.results ?? []) as Array<{ sha256: string }>).map(row => row.sha256);
+
+/**
+ * 从 R2 删掉库里已经没有任何行引用的截图。同一张图可能被别的组引用，所以要先按哈希查一遍。
+ * 按 100 个一批查：D1 一条语句最多绑 100 个参数。失败会抛出，由调用方决定要不要管。
+ *
+ * shortcut: 查完到删之间，另一个请求恰好登记了同一张图的话，它的对象会被删掉（GET 回 404，重新上传即可）。
+ * 截图量大、并发高了再改成带引用计数或延迟清理。
+ */
+async function pruneScreenshots(env: Env, hashes: string[]): Promise<void> {
+    const unique = [...new Set(hashes)];
+    const stale: string[] = [];
+    for (let i = 0; i < unique.length; i += 100) {
+        const chunk = unique.slice(i, i + 100);
+        const { results } = await env.DB.prepare(`SELECT DISTINCT sha256 FROM app_screenshots WHERE sha256 IN (${chunk.map(() => '?').join(', ')})`)
+            .bind(...chunk).all<{ sha256: string }>();
+        const used = new Set(results.map(row => row.sha256));
+        stale.push(...chunk.filter(hash => !used.has(hash)));
+    }
+    for (let i = 0; i < stale.length; i += 1000) await env.PACKAGES.delete(stale.slice(i, i + 1000).map(screenshotKey));
+}
+
+/** 某个 App + 作者当前生效的截图哈希，按 position。 */
+async function currentScreenshots(env: Env, appId: string, authorId: string | null): Promise<string[]> {
+    if (!authorId) return [];
+    const { results } = await env.DB.prepare('SELECT sha256 FROM app_screenshots WHERE app_id = ? AND author_discord_id = ? ORDER BY position')
+        .bind(appId, authorId).all<{ sha256: string }>();
+    return results.map(row => row.sha256);
+}
+
+// ─── 审核 ───
+
 /** 只验包、算指纹，不存包也不写登记：审核人点通过之前先看这个包是什么、同一个 app id 以前谁送过。 */
 async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Response> {
-    const fetched = await fetchPackage(await readJson(request), deps);
+    const body = await readJson(request);
+    const urls = screenshotUrls(body.screenshotUrls);
+    const fetched = await fetchPackage(body, deps);
     if (fetched instanceof Response) return fetched;
+    // 截图只校验不存：待审的图留在审核频道的消息上，通过时再下载一次
+    const shots = await fetchScreenshots(urls, deps);
+    if (shots instanceof Response) return shots;
     const { pkg: { manifest }, fingerprint } = fetched;
-    const current = await env.DB.prepare('SELECT status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ status: string }>();
+    const current = await env.DB.prepare('SELECT status, content_flags FROM apps WHERE fingerprint = ?').bind(fingerprint)
+        .first<{ status: string; content_flags: string }>();
     const { results: sameApp } = await env.DB.prepare(`
-        SELECT fingerprint, version, status, author_discord_id AS authorId, post_url AS postUrl
+        SELECT fingerprint, version, status, content_flags AS contentFlags, author_discord_id AS authorId, post_url AS postUrl
         FROM apps WHERE app_id = ? ORDER BY approved_at DESC LIMIT 20
-    `).bind(manifest.id).all();
+    `).bind(manifest.id).all<{ contentFlags: string }>();
     return json(200, {
         fingerprint,
         appId: manifest.id,
@@ -313,7 +476,9 @@ async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Re
         author: manifest.author,
         description: manifest.description,
         status: current?.status ?? 'none',
-        sameApp,
+        // 这个包已登记时的标签，没登记过是空数组
+        contentFlags: current ? parseFlags(current.content_flags) : [],
+        sameApp: sameApp.map(row => ({ ...row, contentFlags: parseFlags(row.contentFlags) })),
     });
 }
 
@@ -321,6 +486,9 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const body = await readJson(request);
     const reviewerId = discordId(body.reviewerId);
     const authorId = body.authorId === undefined || body.authorId === null ? null : discordId(body.authorId);
+    const urls = screenshotUrls(body.screenshotUrls);
+    // 缺省是普通全平台过审；重新通过同一个包时按这次给的整组覆盖
+    const flags = body.contentFlags === undefined || body.contentFlags === null ? [] : contentFlagsOf(body.contentFlags);
 
     const fetched = await fetchPackage(body, deps);
     if (fetched instanceof Response) return fetched;
@@ -328,48 +496,65 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const codeSha256 = await sha256Hex(pkg.code);
     const { manifest } = pkg;
 
-    const previous = await env.DB.prepare('SELECT status, author_discord_id, post_url FROM apps WHERE fingerprint = ?').bind(fingerprint)
-        .first<{ status: string; author_discord_id: string | null; post_url: string | null }>();
+    const previous = await env.DB.prepare('SELECT status, author_discord_id, post_url, content_flags FROM apps WHERE fingerprint = ?').bind(fingerprint)
+        .first<{ status: string; author_discord_id: string | null; post_url: string | null; content_flags: string }>();
     const already = previous?.status === 'reviewed';
+    // 规则同 set-flags：这次的标签跨越了「无标 ↔ 带标」，原来的帖子在另一个论坛频道，同一批里清掉
+    const crossed = Boolean(previous) && crossesFlagBoundary(previous!.content_flags, flags);
+    const clearedPostUrl = crossed ? previous!.post_url : null;
     // 同一个包登记的作者以先来的为准：别人拿到 zip 抢先或跟着送审，不能把作者换成自己，再替原作者同意展示
     if (previous?.author_discord_id && authorId && authorId !== previous.author_discord_id) {
         return json(409, { error: '这个包已登记在另一位作者名下' });
     }
+    // 和下面 upsert 的 COALESCE 同一口径
+    const effectiveAuthor = previous?.author_discord_id ?? authorId ?? null;
 
-    // R2 和 D1 没有跨服务的事务：先存包和图标再登记。登记失败时删掉刚存的，免得留下没登记的对象。
-    // 之前就过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删
-    const discard = () => already ? undefined : env.PACKAGES.delete([packageKey(fingerprint), iconKey(fingerprint)]).catch(() => undefined);
+    // 截图按 App 标识 + 作者归属，没有作者就没处挂，忽略；没附图就沿用这组原有的。先校验完，不合规整次不登记
+    const shots = effectiveAuthor && urls.length > 0 ? await fetchScreenshots(urls, deps) : [];
+    if (shots instanceof Response) return shots;
+
+    // R2 和 D1 没有跨服务的事务：先存包、图标和截图再登记。登记失败时删掉刚存的，免得留下没登记的对象。
+    // 之前就过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删；截图可能别的组也在用，只删没人引用的
+    const discard = () => Promise.all([
+        already ? undefined : env.PACKAGES.delete([packageKey(fingerprint), iconKey(fingerprint)]).catch(() => undefined),
+        pruneScreenshots(env, shots.map(shot => shot.sha256)).catch(() => undefined),
+    ]);
     try {
         await env.PACKAGES.put(packageKey(fingerprint), downloaded, { httpMetadata: { contentType: 'application/zip' } });
         await storeIcon(env, fingerprint, pkg);
+        await storeScreenshots(env, shots);
     } catch {
         await discard();
         return json(500, { error: '存包失败，请重试' });
     }
     const now = Date.now();
+    let replaced: string[] = [];
     try {
-        await env.DB.batch([
+        const results = await env.DB.batch([
             env.DB.prepare(`
                 INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status,
-                                  author_discord_id, reviewer_discord_id, approved_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?)
+                                  author_discord_id, reviewer_discord_id, approved_at, content_flags)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?)
                 ON CONFLICT (fingerprint) DO UPDATE SET
                     status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL,
                     zip_bytes = excluded.zip_bytes,
+                    content_flags = excluded.content_flags,
+                    post_url = CASE WHEN ? THEN NULL ELSE apps.post_url END,
                     author_discord_id = COALESCE(apps.author_discord_id, excluded.author_discord_id),
                     reviewer_discord_id = excluded.reviewer_discord_id,
                     approved_at = excluded.approved_at
             `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
-                codeSha256, downloaded.byteLength, authorId, reviewerId, now),
+                codeSha256, downloaded.byteLength, authorId, reviewerId, now, JSON.stringify(flags), crossed ? 1 : 0),
+            ...(effectiveAuthor && shots.length > 0 ? replaceScreenshots(env.DB, manifest.id, effectiveAuthor, shots) : []),
             rebuildList(env.DB),
             rebuildCatalog(env.DB),
         ]);
+        if (shots.length > 0) replaced = returnedHashes(results[1]);
     } catch {
         await discard();
         return json(500, { error: '登记失败，请重试' });
     }
-    // 和上面 upsert 的 COALESCE 同一口径
-    const effectiveAuthor = previous?.author_discord_id ?? authorId ?? null;
+    await pruneScreenshots(env, replaced).catch(() => undefined);
     const consent = effectiveAuthor && await env.DB.prepare('SELECT 1 AS yes FROM app_consents WHERE app_id = ? AND author_discord_id = ?')
         .bind(manifest.id, effectiveAuthor).first();
 
@@ -382,11 +567,14 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         author: manifest.author,
         description: manifest.description,
         authorId: effectiveAuthor,
-        postUrl: previous?.post_url ?? null,
+        postUrl: crossed ? null : previous?.post_url ?? null,
+        clearedPostUrl,
         // 作者是否已同意这个 App 在浏览页展示（同一标识的旧版本同意过的，新版本跟着算）
         public: Boolean(consent),
         installUrl: `${siteUrl}/?install-app=${fingerprint}`,
         already,
+        contentFlags: flags,
+        screenshots: await currentScreenshots(env, manifest.id, effectiveAuthor),
     });
 }
 
@@ -438,12 +626,14 @@ async function handleRevokeAuthor(request: Request, env: Env): Promise<Response>
     const reason = revokeReason(body.reason);
     const revokerId = discordId(body.reviewerId);
 
-    const [updated] = await env.DB.batch([
+    const [updated, removedShots] = await env.DB.batch([
         env.DB.prepare(`
             UPDATE apps SET status = 'revoked', revoke_reason = ?, revoker_discord_id = ?, revoked_at = ?
             WHERE author_discord_id = ? AND status = 'reviewed'
             RETURNING fingerprint, app_id AS appId, name, version, post_url AS postUrl
         `).bind(reason, revokerId, Date.now(), authorId),
+        // 截图按作者整批删掉，别人引用的同一张图留着
+        env.DB.prepare('DELETE FROM app_screenshots WHERE author_discord_id = ? RETURNING sha256').bind(authorId),
         rebuildList(env.DB),
         rebuildCatalog(env.DB),
     ]);
@@ -457,6 +647,8 @@ async function handleRevokeAuthor(request: Request, env: Env): Promise<Response>
     let cleanupFailed = false;
     try {
         for (let i = 0; i < keys.length; i += 1000) await env.PACKAGES.delete(keys.slice(i, i + 1000));
+        // 截图的行这次已经删了，删对象失败时再执行一次找不回这些哈希；留下的对象没有行引用，/screenshots 也不会发
+        await pruneScreenshots(env, returnedHashes(removedShots));
     } catch {
         cleanupFailed = true;
     }
@@ -537,20 +729,122 @@ async function handleSetPost(request: Request, env: Env): Promise<Response> {
     return json(200, { fingerprint, postUrl, status: row.status });
 }
 
+/**
+ * 事后改一个过审版本的敏感标签，整组替换。撤销了的不改：重新通过时会按那次给的标签重新登记。
+ * 「无标 ↔ 带标」之间改动时，这个版本要换到另一个论坛频道发帖，原来的帖子地址不再对应，
+ * 一并清空并在 clearedPostUrl 带回，机器人提示审核人去处理旧帖；同一边里改（如单标改双标）帖子照旧。
+ */
+async function handleSetFlags(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const fingerprint = fingerprintOf(body.fingerprint);
+    const flags = contentFlagsOf(body.contentFlags);
+    discordId(body.reviewerId);
+
+    const row = await env.DB.prepare('SELECT app_id, name, version, status, content_flags, author_discord_id, post_url FROM apps WHERE fingerprint = ?')
+        .bind(fingerprint).first<{ app_id: string; name: string; version: string; status: string; content_flags: string; author_discord_id: string | null; post_url: string | null }>();
+    if (!row) return json(404, { error: '这个指纹没有登记过' });
+    if (row.status !== 'reviewed') return json(409, { error: '这个版本的审核已撤销，不能改标签' });
+
+    const crossed = crossesFlagBoundary(row.content_flags, flags);
+    const clearedPostUrl = crossed ? row.post_url : null;
+    await env.DB.batch([
+        env.DB.prepare(`UPDATE apps SET content_flags = ?, post_url = CASE WHEN ? THEN NULL ELSE post_url END WHERE fingerprint = ?`)
+            .bind(JSON.stringify(flags), crossed ? 1 : 0, fingerprint),
+        rebuildList(env.DB),
+        rebuildCatalog(env.DB),
+    ]);
+    return json(200, {
+        fingerprint,
+        appId: row.app_id,
+        name: row.name,
+        version: row.version,
+        authorId: row.author_discord_id,
+        previousContentFlags: parseFlags(row.content_flags),
+        contentFlags: flags,
+        postUrl: crossed ? null : row.post_url,
+        clearedPostUrl,
+    });
+}
+
+/**
+ * 作者在送审之外单独更新截图：整组替换，归属取这个作者登记过的这个 App 的最新版本。
+ * apply 为 false 只校验（机器人先校验，再把图贴进审核频道等人点通过）；为 true 才存 R2、写登记。
+ * 审核人只校验格式不落库，表里没有这一列。
+ */
+async function handleScreenshots(request: Request, env: Env, deps: Deps): Promise<Response> {
+    const body = await readJson(request);
+    if (typeof body.appId !== 'string' || !APP_ID.test(body.appId)) throw new BadRequest('appId 不合规');
+    const appId = body.appId;
+    const authorId = discordId(body.authorId);
+    const urls = screenshotUrls(body.screenshotUrls);
+    if (urls.length === 0) throw new BadRequest('至少要一张截图');
+    if (typeof body.apply !== 'boolean') throw new BadRequest('apply 应是 true 或 false');
+    if (body.apply) discordId(body.reviewerId);
+
+    const latest = await env.DB.prepare(`
+        SELECT fingerprint, name, version, author, description, status, content_flags FROM apps WHERE app_id = ? AND author_discord_id = ?
+        ORDER BY approved_at DESC, fingerprint LIMIT 1
+    `).bind(appId, authorId).first<{ fingerprint: string; name: string; version: string; author: string; description: string; status: string; content_flags: string }>();
+    if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
+    if (latest.status !== 'reviewed') return json(409, { error: '这个 App 最新的版本审核已撤销，不能更新截图' });
+
+    const shots = await fetchScreenshots(urls, deps);
+    if (shots instanceof Response) return shots;
+    if (!body.apply) return json(200, { appId, name: latest.name, count: shots.length });
+
+    try {
+        await storeScreenshots(env, shots);
+    } catch {
+        await pruneScreenshots(env, shots.map(shot => shot.sha256)).catch(() => undefined);
+        return json(500, { error: '存截图失败，请重试' });
+    }
+    let results: Awaited<ReturnType<Database['batch']>>;
+    try {
+        results = await env.DB.batch([...replaceScreenshots(env.DB, appId, authorId, shots), rebuildCatalog(env.DB)]);
+    } catch {
+        await pruneScreenshots(env, shots.map(shot => shot.sha256)).catch(() => undefined);
+        return json(500, { error: '登记失败，请重试' });
+    }
+    await pruneScreenshots(env, returnedHashes(results[0])).catch(() => undefined);
+
+    const post = await env.DB.prepare(`
+        SELECT post_url FROM apps WHERE app_id = ? AND author_discord_id = ? AND post_url IS NOT NULL ORDER BY approved_at DESC LIMIT 1
+    `).bind(appId, authorId).first<{ post_url: string }>();
+    return json(200, {
+        appId,
+        name: latest.name,
+        version: latest.version,
+        author: latest.author,
+        description: latest.description,
+        fingerprint: latest.fingerprint,
+        // 机器人重拼论坛首楼时要带上内容提示
+        contentFlags: parseFlags(latest.content_flags),
+        authorDiscordId: authorId,
+        postUrl: post?.post_url ?? null,
+        screenshots: await currentScreenshots(env, appId, authorId),
+    });
+}
+
 async function handleLookup(url: URL, env: Env): Promise<Response> {
     const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
     // 指纹和代码 SHA-256 都是 64 位十六进制，app id 另有格式；别的一律不查
     if (!FINGERPRINT_PATTERN.test(q) && !APP_ID.test(q)) throw new BadRequest('q 应是指纹、代码 SHA-256 或 app id');
     const { results } = await env.DB.prepare(`
         SELECT fingerprint, app_id AS appId, name, version, author, description, code_sha256 AS codeSha256, zip_bytes AS zipBytes,
-               status, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
+               status, content_flags AS contentFlags, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
                reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId,
                EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = apps.app_id AND c.author_discord_id = apps.author_discord_id) AS publicListing,
-               approved_at AS approvedAt, revoked_at AS revokedAt
+               approved_at AS approvedAt, revoked_at AS revokedAt,
+               (SELECT json_group_array(sha256) FROM (
+                   SELECT sha256 FROM app_screenshots s
+                   WHERE s.app_id = apps.app_id AND s.author_discord_id = apps.author_discord_id ORDER BY s.position)) AS screenshots
         FROM apps WHERE fingerprint = ?1 OR code_sha256 = ?1 OR app_id = ?1
         ORDER BY approved_at DESC LIMIT 20
-    `).bind(q).all();
-    return json(200, { results });
+    `).bind(q).all<{ screenshots: string; contentFlags: string }>();
+    // 子查询和 content_flags 出来的都是 JSON 文本
+    return json(200, { results: results.map(row => ({
+        ...row, contentFlags: parseFlags(row.contentFlags), screenshots: JSON.parse(row.screenshots) as string[],
+    })) });
 }
 
 async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Promise<Response> {
@@ -566,6 +860,8 @@ async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Pr
         '/admin/set-consent': ['POST', () => handleSetConsent(request, env)],
         '/admin/backfill-icons': ['POST', () => handleBackfillIcons(request, env)],
         '/admin/set-post': ['POST', () => handleSetPost(request, env)],
+        '/admin/set-flags': ['POST', () => handleSetFlags(request, env)],
+        '/admin/screenshots': ['POST', () => handleScreenshots(request, env, deps)],
         '/admin/lookup': ['GET', () => handleLookup(url, env)],
     };
     const route = routes[url.pathname];
@@ -588,7 +884,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
 
     const packageMatch = PACKAGE_PATH.exec(url.pathname);
     const iconMatch = ICON_PATH.exec(url.pathname);
-    if (url.pathname !== '/list' && url.pathname !== '/catalog' && !packageMatch && !iconMatch) {
+    const screenshotMatch = SCREENSHOT_PATH.exec(url.pathname);
+    if (url.pathname !== '/list' && url.pathname !== '/catalog' && !packageMatch && !iconMatch && !screenshotMatch) {
         return new Response('not found', { status: 404, headers: PUBLIC_HEADERS });
     }
     if (request.method === 'OPTIONS') {
@@ -600,6 +897,7 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { ...PUBLIC_HEADERS, allow: 'GET, OPTIONS' } });
     if (packageMatch) return handlePackage(packageMatch[1], env);
     if (iconMatch) return handleIcon(iconMatch[1], env);
+    if (screenshotMatch) return handleScreenshot(screenshotMatch[1], env);
     return url.pathname === '/catalog' ? handlePrebuilt(request, env, 'catalog', EMPTY_CATALOG) : handlePrebuilt(request, env, 'review_list', EMPTY_LIST);
 }
 
