@@ -342,6 +342,8 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
     if ((cat==='skin' || cat==='tuft') && data.selected[cat]===undefined) continue;
     const id = data.selected[cat];
     if (id !== null && !(Object.hasOwn(catalog, id) && id.startsWith(cat+'_'))) throw Error('作品中的部件不存在');
+    // Lash and pupil sources are individual layers, not whole eye frames.
+    if(cat==='eyes' && /^eyes_(?:upper|lower|iris)/.test(id))throw Error('请选择完整的眼睛底稿');
     project.selected[cat] = id;
   }
   for (const [id, shapes] of Object.entries(catalog)) {

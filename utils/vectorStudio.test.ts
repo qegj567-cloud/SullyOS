@@ -136,11 +136,22 @@ function contrastRatio(a: string, b: string) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-it('十一款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，回勾内侧保留眼白',async()=>{
+it.each(['01','02'])('素体 %s 眼睛恢复本地高度，鼻子和嘴巴保持新版位置',async body=>{
+  const {headPose}=await loadStudio('figure');
+  const state={body,edits:{}};
+  const head=headPose(figureShapes,state);
+  const eye=head.translate(238,201).scale(.933,.93).translate(-238,-201);
+  expect(headPose(figureShapes,state,'eyes')).toEqual(eye);
+  expect(headPose(figureShapes,state,'mouth')).toEqual(head.translate(238,257).scale(.933,.98).translate(-238,-257));
+  expect(headPose(figureShapes,state,'nose')).toEqual(head.translate(238,257-241/159.9-1).scale(.933,.98).translate(-238,-257));
+});
+
+it('十六款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，回勾内侧保留眼白',async()=>{
   const {eyePart,updateEyeOpening,scleraPath}=await loadStudio('eyes');
   const {sampleRings}=await loadStudio('curves');
-  for(let n=1;n<=11;n++){
-    const source='eyes_'+String(n).padStart(2,'0');
+  const sources=Object.keys(shapesCatalog).filter(id=>id.startsWith('eyes_') && shapesCatalog[id].some((p:any)=>p.key==='left-upper'));
+  expect(sources).toHaveLength(16);
+  for(const source of sources){
     for(const side of ['left','right']){
       const left=side==='left',x=left?180:295;
       const edits={[side+'-upper']:{source}};
@@ -148,8 +159,8 @@ it('十一款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，�
       const upper=part('upper'),edge=new MiniSvgNode('path');
       updateEyeOpening({querySelectorAll:()=>[edge],querySelector:()=>null},upper);
       const clip=edge.getAttribute('d')!;
-      if(n===4){expect(clip).toBe('');continue;}
-      if(n===8 || n===11)expect(clip.match(/M/g)?.length,source+side).toBeGreaterThan(1);
+      if(source==='eyes_04'){expect(clip).toBe('');continue;}
+      if(source==='eyes_08' || source==='eyes_11')expect(clip.match(/M/g)?.length,source+side).toBeGreaterThan(1);
       const ring=sampleRings(upper.shape.path)[0];
       let y=-Infinity;
       for(let i=1;i<ring.length;i++){
@@ -159,7 +170,7 @@ it('十一款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，�
       expect(y).toBeCloseTo(261,1);
       const white=scleraPath(part('iris'),upper);
       const xs=sampleRings(white)[0].map(([x]:number[])=>x);
-      if(n===1 || n===10)expect(left?Math.min(...xs):475-Math.max(...xs)).toBeLessThan(136);
+      if(source==='eyes_01' || source==='eyes_10')expect(left?Math.min(...xs):475-Math.max(...xs)).toBeLessThan(136);
     }
   }
 });
@@ -244,11 +255,29 @@ it('眼白只依据当前眼珠与睫毛生成，单眼的缩放、移动和换�
   }
 });
 
+it('追加的眼部款式有独立的左右分片，预设覆盖每一款，旧编号不变',async()=>{
+  const {extraEyeParts,eyePresets,presetParts}=await loadStudio('eyePresets');
+  const {readProject,newProject}=await loadStudio('geometry');
+  const used=new Set(eyePresets.slice(24).flatMap((preset:any)=>Object.values(presetParts(preset,'left')).map((e:any)=>e.source)));
+  for(const [kind,parts] of Object.entries<Record<string,string>>(extraEyeParts)){
+    for(const [number,source] of Object.entries(parts)){
+      const shapes=shapesCatalog[source];
+      expect(shapes.map((p:any)=>p.key)).toEqual(['left-'+kind,'right-'+kind]);
+      expect(shapesCatalog['eyes_'+number.padStart(2,'0')]?.some((p:any)=>p.key==='left-'+kind)).toBeFalsy();
+      expect(used.has(source)).toBe(true);
+      expect(JSON.parse(readFileSync(path.join(STUDIO_DIR,'pieces',source+'.json'),'utf8'))).toEqual(shapes);
+      const raw=newProject();
+      raw.selected.eyes=source;
+      expect(()=>readProject(raw,shapesCatalog)).toThrow('完整的眼睛');
+    }
+  }
+});
+
 it('每款眼珠换款时中心不变，整眼预设沿用现有的可编辑存档结构',async()=>{
   const {eyePart}=await loadStudio('eyes');
   const {newProject,readProject}=await loadStudio('geometry');
   const {eyePresets,presetParts}=await loadStudio('eyePresets');
-  expect(eyePresets).toHaveLength(24);
+  expect(eyePresets).toHaveLength(30);
   for(const side of ['left','right']){
     for(const source of Object.keys(shapesCatalog).filter(k=>k.startsWith('eyes_'))){
       const key=side+'-iris';

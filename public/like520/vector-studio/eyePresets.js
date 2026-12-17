@@ -1,6 +1,14 @@
 import {drawEyes} from './eyes.js';
 import {arcIris,svg} from './geometry.js';
 
+// New parts have their own sources. Keep the visible numbers consecutive
+// per shelf, even when two shelves use the same number for different art.
+export const extraEyeParts={
+  upper:{12:'eyes_upper08',13:'eyes_upper09',14:'eyes_upper10',15:'eyes_upper11',16:'eyes_upper12'},
+  lower:{8:'eyes_lower02',9:'eyes_lower03',10:'eyes_lower05',11:'eyes_lower07'},
+  iris:{10:'eyes_iris08',11:'eyes_iris09',12:'eyes_iris10'},
+};
+
 // These are recipes for ordinary editable slots. No preset ID is persisted.
 // Name, upper lash, iris, lower lash, crease, iris dye, light, light size.
 export const eyePresets=[
@@ -28,6 +36,12 @@ export const eyePresets=[
   ['蔷薇', 10,9,2,4,'#a14f78','ink-heart',95],
   ['杏仁', 1,1,5,0,'#a1755c','spark',87],
   ['小憩', 4,8,0,3,'#906675','dot',78],
+  ['花信', 12,11,9,1,'#c66c92','dot',68],
+  ['霜蓝', 13,10,8,3,'#577dab','03',90],
+  ['赤霞', 14,12,0,5,'#ac5346','ink-diamond',86],
+  ['柳烟', 15,6,11,2,'#518877','06',80],
+  ['暮雪', 16,10,0,0,'#8471a4','dot',77],
+  ['金桂', 5,11,10,4,'#c28745','spark',89],
 ];
 
 export function presetParts(preset,side,edits={}){
@@ -35,7 +49,8 @@ export function presetParts(preset,side,edits={}){
   const parts={};
   for(const [kind,num] of Object.entries({upper,iris,white:1,lower,lid})){
     const key=side+'-'+kind;
-    const part=parts[key]={source:'eyes_'+String(num || 1).padStart(2,'0'),visible:!!num};
+    const source=extraEyeParts[kind]?.[num] || 'eyes_'+String(num || 1).padStart(2,'0');
+    const part=parts[key]={source,visible:!!num};
     if(kind==='iris')Object.assign(part,{color,shine,shineSize,irisArt:arcIris});
     else if(edits[key]?.color)part.color=edits[key].color;
     else if(edits[key]?.followHair)part.followHair=true;

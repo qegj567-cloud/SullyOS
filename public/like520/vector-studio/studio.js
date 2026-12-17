@@ -14,7 +14,7 @@ import {standingBounds,wearFeedback} from './wearFeedback.js';
 import {petInteraction} from './petInteraction.js';
 import {addPins,contourMate,dragPins,removePins,symmetricOutline} from './contourMirror.js';
 import {contourHandles,editableNodes,eyeContour,maxContourNodes,nearestContour} from './contour.js';
-import {eyeCard,eyePresets,presetParts} from './eyePresets.js';
+import {eyeCard,eyePresets,extraEyeParts,presetParts} from './eyePresets.js';
 
 import {drawFigure,figureLayout,figureFrame,figureParts,garmentArtPose,headPose,outfitFitsBody,defaultStudioSkin,newStudioFigure,newStudioProject,studioBodies,switchProjectBody} from './figure.js';
 import {partImage} from './partImages.js';
@@ -2999,6 +2999,11 @@ try {
   // Standalone vector eye parts have no corresponding legacy PNG in the manifest.
   for(const id of Object.keys(data)){
     if(/^eyes_\d+$/.test(id) && !manifest.some(item=>item.id===id))manifest.push({categoryKey:'eyes',id,name:id.slice(5)});
+  }
+  for(const shelf of Object.values(extraEyeParts)){
+    for(const [number,id] of Object.entries(shelf)){
+      manifest.push({categoryKey:'eyes',id,name:number.padStart(2,'0')});
+    }
   }
   figures.outfits.unshift({name:bodysuit.name,clothes:{coat:bodysuit.id}});
   figures.outfits.push(sailor,...looks.map(look=>expandLook(figures,look)));

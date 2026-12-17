@@ -965,12 +965,11 @@ export function headPose(data,state,category){
   if(data.legacyLook)return pose;
   if(category==='earhair')return pose.translate(238,0).scale(.94,1).translate(-238,0);
   if(['eyes','nose','mouth'].includes(category)){
-    if(data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
-    // Preserve the local eye size, but mount the eye centres at the new
-    // template height. The vertical adjustments are in 2048px sketch pixels.
-    const unit=241/(4*159.9),eyes=category==='eyes',pivot=eyes?269:257;
-    const y=257+(pivot-257)*.98-(eyes?8*unit:category==='nose'?4*unit+1:0);
-    return pose.translate(238,y).scale(.933,eyes ? .93 : .98).translate(-238,-pivot);
+    // The local eye assembly keeps its original centre, scale and spacing.
+    if(category==='eyes' || data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+    const unit=241/(4*159.9);
+    const y=category==='nose'?257-4*unit-1:257;
+    return pose.translate(238,y).scale(.933,.98).translate(-238,-257);
   }
   return pose;
 }

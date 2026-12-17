@@ -105,6 +105,68 @@ it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头�
   }
 });
 
+it('每款独立眼珠和上下睫毛的缩略图都使用对应的单眼矢量路径',async()=>{
+  mockStudio();
+  const {eyeCard}=await load('eyePresets');
+  const {eyePart}=await load('eyes');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const styles={upper:['08','09','10','11','12'],iris:['08','09','10'],lower:['02','03','05','07']};
+  for(const [kind,numbers] of Object.entries(styles))for(const number of numbers){
+    const source='eyes_'+kind+number;
+    expect(catalog[source].map((shape:{key:string})=>shape.key).sort()).toEqual(['left-'+kind,'right-'+kind]);
+    for(const side of ['left','right']){
+      const key=side+'-'+kind;
+      const part=eyePart(catalog,'eyes_01',{[key]:{source}},key);
+      expect(part.source).toBe(source);
+      const card=eyeCard(catalog,side,kind,source);
+      expect(card.querySelectorAll('[data-eye]')).toHaveLength(1);
+      const path=card.querySelector(`[data-eye="${side}"] [data-piece="${key}"] > path`);
+      expect(path?.getAttribute('d')).toBe(part.shape.path);
+      expect(card.outerHTML).not.toMatch(/NaN|Infinity|undefined/);
+    }
+  }
+});
+
+it.each([
+  ['独立款','eyes_upper12','eyes_upper08','eyes_iris10','eyes_iris08','eyes_lower07','eyes_lower02'],
+  ['原款','eyes_11','eyes_08','eyes_09','eyes_08','eyes_07','eyes_02'],
+])('%s 左右眼混搭存取后保留各自的轮廓和颜色，透发层与表情一致',async(_,ul,ur,il,ir,ll,lr)=>{
+  mockStudio();
+  const {newProject,readProject,readSavedProject}=await load('geometry');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {stickerLayers}=await load('petRuntime');
+  const {eyePart}=await load('eyes');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const raw=newProject();
+  raw.figure.body='02';
+  const edits={
+    'left-upper':{source:ul,color:'#37203f'},'right-upper':{source:ur,color:'#56302c'},
+    'left-iris':{source:il,color:'#9374a1'},'right-iris':{source:ir,color:'#60957e'},
+    'left-lower':{source:ll,color:'#835064'},'right-lower':{source:lr,color:'#75534a'},
+  };
+  raw.edits.eyes_01=edits;
+  const wire=JSON.parse(JSON.stringify(readProject(raw,catalog)));
+  const assets=await loadPetAssets(wire);
+  const restored=readSavedProject(wire,assets.catalog);
+  expect(restored.edits.eyes_01).toEqual(edits);
+  const {sources,eyeColors,eyesOverHair}=await stickerLayers(restored);
+  expect(eyesOverHair).toBe(true);
+  expect(eyeColors).toEqual([edits['left-iris'].color,edits['right-iris'].color]);
+  const off=await stickerLayers({...restored,eyesOverHair:false});
+  expect(off.sources.throughEyes).toBeUndefined();
+  // Enabling the overlay adds an ID to its source group. The ink stays identical.
+  for(const xml of [sources.eyes,sources.throughEyes,off.sources.eyes]){
+    const doc=new DOMParser().parseFromString(xml,'image/svg+xml');
+    for(const [key,{source,color}] of Object.entries(edits)){
+      const part=eyePart(catalog,'eyes_01',edits,key);
+      expect(part.source).toBe(source);
+      const path=doc.querySelector(`[data-eye="${key.split('-')[0]}"] [data-piece="${key}"] > path`);
+      expect(path?.getAttribute('d')).toBe(part.shape.path);
+      expect(path?.getAttribute('fill')).toBe(color);
+    }
+  }
+});
+
 it('碎齐、齐、斜刘海仅左右发窝下移八格，旧作品保持原位',async()=>{
   const {legacyParts}=await load('legacyParts');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
