@@ -14,6 +14,7 @@ import Checkbox from '../os/Checkbox';
 import {BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
 import './BeautyWardrobe.css';
 import './BeautyCatalog.css';
+import OverflowRow from '../os/OverflowRow';
 import {BEAUTY_REPORT_EMAIL,beautyReportMailto} from '../../utils/beautyReport';
 
 // 举报入口只展示联系方式和作品标识，由用户自己发邮件；不发请求，也没有后端。
@@ -87,7 +88,7 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
   const pages=Math.max(1,Math.ceil(filtered.length/12)),current=Math.min(page,pages-1);
   return <div className="beauty-wardrobe beauty-catalog" ref={pageTop}>
     <div className="wardrobe-navigation"><header className="wardrobe-topline"><button className="wardrobe-back" aria-label="返回聊天装扮" onClick={onBack}>‹</button><h2>装扮库 <small>测试版</small></h2><div className="wardrobe-header-actions"><button aria-label="搜索装扮库" onClick={()=>setSearch(v=>!v)}><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></button></div></header>
-      <nav className="wardrobe-categories" aria-label="装扮库分类">{BEAUTY_CATEGORIES.filter(([id])=>id==='all'||(id!=='chat'&&belongsInBeautyLibrary([id],'chat'))).map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>{setCategory(id);setPage(0);}}>{label}</button>)}</nav>
+      <OverflowRow role="navigation" className="wardrobe-categories" aria-label="装扮库分类">{BEAUTY_CATEGORIES.filter(([id])=>id==='all'||(id!=='chat'&&belongsInBeautyLibrary([id],'chat'))).map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>{setCategory(id);setPage(0);}}>{label}</button>)}</OverflowRow>
     </div>
     <div className="wardrobe-content">
       {search&&<input autoFocus className="wardrobe-search" aria-label="搜索作品或作者" placeholder="搜索作品名或作者" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/>}

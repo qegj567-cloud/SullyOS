@@ -15,6 +15,7 @@ import { processImage } from '../../utils/file';
 import { Armchair, PaintBucket, SquaresFour, Image as ImageIcon, HouseSimple, PencilSimple } from '@phosphor-icons/react';
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import OverflowRow from '../os/OverflowRow';
 
 const ROOM_UNLOCK_COSTS: Record<string, number> = {
     'room-1f-left': 0,
@@ -1162,7 +1163,7 @@ const BankDollhouse: React.FC<Props> = ({
 
                         {/* Tabs - Scrollable pill style */}
                         <div className="px-3 pb-2">
-                            <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                            <OverflowRow className="flex gap-1.5 overflow-x-auto no-scrollbar">
                                 {DECOR_TABS.map(tab => (
                                     <button
                                         key={tab.id}
@@ -1177,7 +1178,7 @@ const BankDollhouse: React.FC<Props> = ({
                                         {tab.label}
                                     </button>
                                 ))}
-                            </div>
+                            </OverflowRow>
                         </div>
 
                         {/* Tab Content */}

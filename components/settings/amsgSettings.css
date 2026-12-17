@@ -164,6 +164,8 @@
 .amsg-form-error { color: #a74453; font-size: 13px; margin-top: 12px; }
 .amsg-form-notice { color: #646e7b; font-size: 13px; background: #f2f4f8; padding: 13px; border-radius: 10px; margin-top: 12px; }
 .amsg-config-tabs { gap: 22px; margin: 0; border-color: #e9ecf0; }
+/* 五个及以上页签时随屏宽收窄间距，窄屏也能一行放下；滚动条是隐藏的，挤出去的页签用户看不到 */
+.amsg-config-tabs:has(> :nth-child(5)) { gap: clamp(10px, 4vw - 4px, 22px); }
 .amsg-config-tabs button { font-size: 13px; min-height: 46px; }
 .amsg-config-tabs button[aria-selected="true"] { color: var(--amsg-accent); border-color: var(--amsg-accent); }
 .amsg-feature-content { padding-top: 2px; font-size: 14px; }

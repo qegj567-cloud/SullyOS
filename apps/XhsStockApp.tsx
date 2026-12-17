@@ -5,6 +5,7 @@ import { DB } from '../utils/db';
 import { XhsStockImage } from '../types';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import BackButton from '../components/os/BackButton';
+import OverflowRow from '../components/os/OverflowRow';
 import { trackEvent } from '../utils/analytics';
 
 const XhsStockApp: React.FC = () => {
@@ -141,7 +142,7 @@ const XhsStockApp: React.FC = () => {
         <div className="flex-1 overflow-y-auto min-h-0">
             {/* Tag filter */}
             {allTags.length > 0 && (
-                <div className="flex gap-1.5 px-4 py-3 overflow-x-auto no-scrollbar border-b border-slate-100">
+                <OverflowRow wrapperClassName="border-b border-slate-100" className="flex gap-1.5 px-4 py-3 overflow-x-auto no-scrollbar">
                     <button
                         onClick={() => setFilterTag(null)}
                         className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${!filterTag ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-500'}`}
@@ -164,7 +165,7 @@ const XhsStockApp: React.FC = () => {
                             </button>
                         );
                     })}
-                </div>
+                </OverflowRow>
             )}
 
             {/* Image grid */}

@@ -2912,7 +2912,7 @@ const Settings: React.FC = () => {
             onFocusRequest={detail => setApiTab(detail === 'logs' ? 'logs' : 'chat')}
         >
             <SettingsTabs prefix="settings-api" label="API 类型" selected={apiTab} onSelect={setApiTab}
-                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: isVisionApiReady(apiConfig.visionApi) ? '识图 · 已接入' : '识图 · 未接入' }, { id: 'video', label: '视频理解' }, { id: 'decision', label: '决策模型' }, { id: 'logs', label: 'API 调用记录' }]}>
+                tabs={[{ id: 'chat', label: '对话' }, { id: 'vision', label: '识图' }, { id: 'video', label: '视频理解' }, { id: 'decision', label: '决策模型' }, { id: 'logs', label: 'API 调用记录' }]}>
             {apiTab === 'chat' ? (
               <div className="api-connection-compact">
                 <ApiSlotEditor
@@ -2943,7 +2943,10 @@ const Settings: React.FC = () => {
                 <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-bold text-slate-600">接入独立识图 API</div>
+                      <div className="text-xs font-bold text-slate-600">接入独立识图 API
+                        {/* 接入状态放面板里，不进页签名：页签栏一行放不下会把右边的页签挤出屏幕 */}
+                        <span className={`ml-2 text-[10px] font-normal ${isVisionApiReady(apiConfig.visionApi) ? 'text-emerald-600' : 'text-slate-400'}`}>{isVisionApiReady(apiConfig.visionApi) ? '已接入' : '未接入'}</span>
+                      </div>
                       <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
                         适合 DeepSeek 等不能直接看图的主模型。
                       </p>

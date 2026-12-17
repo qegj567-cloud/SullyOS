@@ -1,5 +1,6 @@
 import React from 'react';
 import { CharacterProfile, CharacterGroup } from '../../types';
+import OverflowRow from '../os/OverflowRow';
 
 /**
  * 角色分组的公共工具 + 选角入口的分组筛选胶囊条。
@@ -71,8 +72,16 @@ export const CharacterGroupFilterBar: React.FC<FilterBarProps> = ({ characters, 
         ? 'bg-white/90 text-slate-900 border-white'
         : 'keep-white bg-slate-700 text-white border-slate-700';
 
+    // 调用方传的 className 混着在父布局里的占位（margin、shrink-0、z-index、主题类）和内边距：
+    // 内边距留在滚动行上，内容才能滑到边缘；其余挂外壳
+    const callerClasses = (className || '').split(/\s+/).filter(Boolean);
+    const isPadding = (token: string) => /^!?p[xytrbl]?-/.test(token);
     return (
-        <div className={`flex gap-1.5 overflow-x-auto no-scrollbar ${className || ''}`}>
+        <OverflowRow
+            wrapperClassName={callerClasses.filter(token => !isPadding(token)).join(' ')}
+            className={`flex gap-1.5 overflow-x-auto no-scrollbar ${callerClasses.filter(isPadding).join(' ')}`}
+            arrowClassName={dark ? 'text-white/70' : undefined}
+        >
             {chips.map(chip => (
                 <button
                     key={chip.id}
@@ -84,6 +93,6 @@ export const CharacterGroupFilterBar: React.FC<FilterBarProps> = ({ characters, 
                     <span className={value === chip.id ? 'opacity-70' : 'opacity-50'}>{chip.count}</span>
                 </button>
             ))}
-        </div>
+        </OverflowRow>
     );
 };
