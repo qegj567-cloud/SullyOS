@@ -66,6 +66,8 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
     if (item === 'model' || item === 'vision' || item === 'speech') throw new ManifestError(`${KIND_NAME[item]}（${item}）不能标成必需的权限`);
     if (item === 'write') throw new ManifestError('写入（write）不能标成必需的权限');
     if (item === 'images.pick') throw new ManifestError('选取图片（images.pick）不能标成必需的权限');
+    // 播放声音是声明式的：申请了就能用，没有启动前可问的授权
+    if (item === 'audio') throw new ManifestError('播放声音（audio）不能标成必需的权限');
     required.add(item as CustomAppPermission);
   }
   // 聊天、记忆和纪念日是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项

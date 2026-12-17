@@ -4,9 +4,11 @@
 //
 // iOS 要求一个元素第一次出声发生在用户的点按里，之后才能在等合成、等消息之后再播。
 // App 里的点按在隔离框里，主页面接不到，所以元素是模块级的一组，打开 App 的那一下点按里先用静音把它们全部解锁（primeCustomAppAudio）。
+// 只给会出声的 App 解锁（customAppPlaysSound），见那个函数的说明。
 import { AUDIO_MAX_CHANNELS } from './limits';
 import { HostApiError } from './protocol';
 import type { CustomAppHostAudio } from './hostApi';
+import type { CustomAppPermission } from './types';
 import { playVoiceAudio, primeVoiceAudio, stopVoiceAudio } from '../voicePlayback';
 
 /** 用到的 <audio> 元素的那几样，测试里用假的。 */
@@ -15,6 +17,13 @@ export type CustomAppAudioElement = Pick<HTMLAudioElement, 'src' | 'loop' | 'vol
 let pool: HTMLAudioElement[] | null = null;
 /** 第一个给朗读，其余给 App 自带的声音，一路一个。 */
 const audioElements = (): HTMLAudioElement[] => (pool ??= Array.from({ length: AUDIO_MAX_CHANNELS + 1 }, () => new Audio()));
+
+/**
+ * 这个 App 会不会出声：申请了语音合成或播放声音。只有会出声的 App 打开时才解锁，
+ * 解锁要放一下静音，iOS 网页版上会打断别的 App 正在放的音乐。
+ */
+export const customAppPlaysSound = (permissions: readonly CustomAppPermission[]): boolean =>
+  permissions.includes('speech') || permissions.includes('audio');
 
 /** 在打开 App 的点按里调：用静音解锁这组元素，之后 App 要播声音时 iOS 才放行。 */
 export function primeCustomAppAudio(): void {

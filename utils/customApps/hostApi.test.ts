@@ -1183,8 +1183,16 @@ describe('语音合成', () => {
 describe('App 自带的声音', () => {
   const SOUND = 'data:audio/mpeg;base64,AAAA';
 
-  it('不需要权限，只收内嵌音频，返回编号；stop 带编号停一路，不带停全部', async () => {
-    const ctx = setup({ permissions: [] });
+  it('包里没申请 audio 直接拒，不交给宿主播放', async () => {
+    const ctx = setup({ permissions: MEDIA });
+    await expect(ctx.call('audio.play', [SOUND])).rejects.toThrow('permission_not_declared');
+    await expect(ctx.call('audio.stop')).rejects.toThrow('permission_not_declared');
+    expect(ctx.audio.play).not.toHaveBeenCalled();
+    expect(ctx.audio.stop).not.toHaveBeenCalled();
+  });
+
+  it('申请了就能用，不弹授权；只收内嵌音频，返回编号；stop 带编号停一路，不带停全部', async () => {
+    const ctx = setup({ permissions: ['audio'] });
     await expect(ctx.call('audio.play', [SOUND, { volume: 0.5, loop: true }])).resolves.toBe(7);
     expect(ctx.audio.play).toHaveBeenCalledWith(SOUND, { volume: 0.5, loop: true });
     await ctx.call('audio.play', [SOUND]);
@@ -1192,10 +1200,12 @@ describe('App 自带的声音', () => {
     await ctx.call('audio.stop', [7]);
     await ctx.call('audio.stop');
     expect(ctx.audio.stop.mock.calls).toEqual([[7], [undefined]]);
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+    expect(ctx.grants()).toEqual({});
   });
 
   it('不是内嵌音频、超长、音量或循环不对都拒', async () => {
-    const ctx = setup({ permissions: [] });
+    const ctx = setup({ permissions: ['audio'] });
     for (const url of ['https://example.com/a.mp3', 'blob:https://x/1', 'data:image/png;base64,AAAA', 'data:audio/mpeg,raw', 1]) {
       await expect(ctx.call('audio.play', [url]), String(url)).rejects.toThrow('invalid_argument');
     }

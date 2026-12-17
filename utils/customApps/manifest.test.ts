@@ -130,6 +130,12 @@ describe('validateManifest', () => {
     it('images.pick 不需要登记任何东西', () => {
       expect(validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'images.pick'] }).ok).toBe(true);
     });
+
+    it('audio 是声明式的：申请了原样留在权限里，不用登记别的，不能标成必需', () => {
+      const result = validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'audio'] });
+      expect(result.ok && result.manifest.permissions).toEqual(['characters', 'model', 'audio']);
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'audio'], requiredPermissions: ['audio'] })).toContain('必需');
+    });
   });
 
   it('登记了用途却没申请 model', () => {

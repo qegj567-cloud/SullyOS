@@ -2,7 +2,7 @@
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
 export const CUSTOM_APP_PERMISSIONS = [
-  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'write',
+  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write',
 ] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
 

@@ -1,7 +1,7 @@
 // 宿主替自定义 App 播声音：朗读播完才返回、新的一段停掉上一段、同时最多几路、App 关掉后什么都不留着响。
 // 真的 <audio> 在 node 里没有，这里用一个照着浏览器行为写的假元素；各平台实际能不能出声要在浏览器里看。
 import { describe, expect, it } from 'vitest';
-import { createCustomAppAudio, type CustomAppAudioElement } from './hostAudio';
+import { createCustomAppAudio, customAppPlaysSound, type CustomAppAudioElement } from './hostAudio';
 import { AUDIO_MAX_CHANNELS } from './limits';
 
 class FakeAudio {
@@ -40,6 +40,15 @@ const setup = () => {
   return { audio, speech, channels };
 };
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('打开时要不要解锁', () => {
+  it('申请了 speech 或 audio 的才解锁；不出声的 App 不放那一下静音', () => {
+    expect(customAppPlaysSound(['speech'])).toBe(true);
+    expect(customAppPlaysSound(['characters', 'audio'])).toBe(true);
+    expect(customAppPlaysSound([])).toBe(false);
+    expect(customAppPlaysSound(['characters', 'model', 'vision', 'images.pick', 'write'])).toBe(false);
+  });
+});
 
 describe('朗读', () => {
   it('播完才返回', async () => {

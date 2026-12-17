@@ -13,6 +13,7 @@ export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
   vision: '用你配置的识图 API 识图，会消耗额度',
   speech: '用角色的音色语音合成并朗读，会消耗额度',
   'images.pick': '请你选取图片交给它，每次都由你亲手选',
+  audio: '播放声音',
   write: '把内容写进你的数据',
 };
 

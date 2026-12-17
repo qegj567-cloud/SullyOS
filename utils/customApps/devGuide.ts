@@ -111,11 +111,12 @@ const PERMISSION_HELP: Record<CustomAppPermission, string> = {
   vision: '识图：sully.vision.describe',
   speech: '语音合成并朗读：sully.speech.speak / stop',
   'images.pick': '让用户选一张图片：sully.images.pick',
+  audio: '播放自带的声音：sully.audio.play / stop。申请了就能用，不弹授权',
   write: '把内容写回主应用：sully.write(入口 id, 内容)，入口登记在 writePurposes；sully.worldbook.mine',
 };
 
-/** 能标成必需的权限：读取类的几项。调模型、识图、语音合成、选图和写入每次都要用户当场确认，不能在启动时一次给掉。 */
-const UNREQUIRABLE: readonly CustomAppPermission[] = ['model', 'vision', 'speech', 'images.pick', 'write'];
+/** 能标成必需的权限：读取类的几项。调模型、识图、语音合成、选图和写入每次都要用户当场确认，播放声音没有可问的授权，都不能标。 */
+const UNREQUIRABLE: readonly CustomAppPermission[] = ['model', 'vision', 'speech', 'images.pick', 'audio', 'write'];
 const REQUIRABLE_PERMISSIONS = CUSTOM_APP_PERMISSIONS.filter((permission) => !UNREQUIRABLE.includes(permission));
 
 // ---- 写入 ----
@@ -632,7 +633,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - sully.speech.speak({ purpose, character, text }) → {}，用挑过的角色的音色合成，由宿主读出来，读完或被停掉才返回，拿不到音频。purpose 是 kind 为 speech 的用途；text 最多 ${SPEECH_TEXT_MAX_LENGTH} 字。新的 speak 停掉上一次；sully.speech.stop() 停掉正在读的。
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、unavailable、model_failed
 
-声音（不用申请权限）：
+播放声音（audio，申请了就能用，不弹授权）：
 - sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/…;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
 - 会抛：invalid_argument、input_too_long、busy、unavailable
 
@@ -652,7 +653,7 @@ ${permissionList}
 - 只申请真正用到的，安装页会列出全部。
 - 授权在第一次用到时才问。用户随时可以在应用管理里收回，所以每个调用都要准备好被拒绝：catch 住 denied，换成不需要这项数据的玩法，别反复调。
 - requiredPermissions 把离了就没法用的几项标成必需。宿主在 App 代码运行前先问齐，有一项不给就不启动，所以 App 跑起来时这几项一定有，不用写被拒绝的退路。
-  - 只能标 ${REQUIRABLE_PERMISSIONS.join('、')} 里已经写进 permissions 的项；model 和 write 不能标。
+  - 只能标 ${REQUIRABLE_PERMISSIONS.join('、')} 里已经写进 permissions 的项，其余几项都不能标。
   - 标了 characters：启动前用户至少挑好一个角色，启动后用 sully.characters.list() 拿。
   - 标了 chat.read、memory.recall 或 calendar.read，就必须同时申请 characters；用户挑角色时这几项随角色一起给。
 - 没标必需的照常是用到时才问，可能被拒绝。

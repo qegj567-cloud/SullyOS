@@ -638,8 +638,9 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     return audio;
   };
 
-  /** App 自带的声音。不需要权限，只收内嵌音频。 */
+  /** App 自带的声音。声明式权限 audio：包里申请了就能用，不弹授权。只收内嵌音频。 */
   const playSound = (dataUrl: unknown, rawOptions: unknown) => {
+    requirePermission('audio');
     if (typeof dataUrl !== 'string') throw invalid();
     if (dataUrl.length > AUDIO_DATA_MAX_LENGTH) throw new HostApiError('input_too_long');
     if (!AUDIO_DATA_PATTERN.test(dataUrl)) throw invalid();
@@ -849,6 +850,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       case 'audio.play':
         return playSound(args[0], args[1]);
       case 'audio.stop': {
+        requirePermission('audio');
         const id = args[0];
         if (id !== undefined && (typeof id !== 'number' || !Number.isInteger(id))) throw invalid();
         audio?.stop(id);

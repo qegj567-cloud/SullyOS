@@ -38,7 +38,8 @@ import { decorationSelection } from '../utils/decorationPriority';
 import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
 import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
-import { primeCustomAppAudio } from '../utils/customApps/hostAudio';
+import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
+import { getInstalledCustomAppsSnapshot } from '../utils/customApps/installed';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
@@ -6099,8 +6100,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const consumeDateAutoStart = () => setDateAutoStartCharId(null);
   // iOS 包只运行过审的 App：闸在运行页启动之前（checkCustomAppBeforeLaunch），这里不拦
   const openCustomApp = (id: string, launch: CustomAppLaunch = LAUNCHER_LAUNCH) => {
-    // 打开 App 的这一下点按里先解锁宿主替 App 播声音的元素：App 里的点按主页面接不到，iOS 要求第一次出声在点按里
-    primeCustomAppAudio();
+    // 打开 App 的这一下点按里先解锁宿主替 App 播声音的元素：App 里的点按主页面接不到，iOS 要求第一次出声在点按里。
+    // 只给申请了 speech 或 audio 的 App 解锁：解锁要放一下静音，iOS 网页版上会打断别的 App 正在放的音乐，不出声的 App 不该有这个副作用
+    const permissions = getInstalledCustomAppsSnapshot().apps.find((app) => app.id === id)?.permissions ?? [];
+    if (customAppPlaysSound(permissions)) primeCustomAppAudio();
     setActiveCustomAppId(id);
     setCustomAppLaunch(launch);
     openApp(AppID.CustomApp);

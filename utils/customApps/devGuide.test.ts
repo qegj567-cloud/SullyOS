@@ -174,6 +174,8 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
     expect(accepts({ permissions: ['model'], ...looking })).toBe(false);
     expect(accepts({ permissions: ['vision'], requiredPermissions: ['vision'], ...looking })).toBe(false);
     expect(accepts({ permissions: ['model', 'images.pick'], requiredPermissions: ['images.pick'] })).toBe(false);
+    expect(accepts({ permissions: ['model', 'audio'] })).toBe(true);
+    expect(accepts({ permissions: ['model', 'audio'], requiredPermissions: ['audio'] })).toBe(false);
     const readChat = (permissions: string[]) => accepts({ permissions, requiredPermissions: ['chat.read'], modelPurposes: [] });
     expect(readChat(['chat.read'])).toBe(false);
     expect(readChat(['chat.read', 'characters'])).toBe(true);
