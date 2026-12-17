@@ -18,6 +18,7 @@ import {
     type BreakdownProgress,
 } from '../../utils/storageStats';
 import { optimizeReadMessage, optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
+import { isLargeValueReadError } from '../../utils/indexedDbRead';
 import { trackEvent } from '../../utils/analytics';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { isAutoBackupSupported, subscribeAutoBackup } from '../../utils/autoBackup';
@@ -192,7 +193,11 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             setBreakdown(null);
             await refreshOverview();
         } catch (error) {
-            if (aliveRef.current) setOptimizeError(optimizeReadMessage(error));
+            if (!aliveRef.current) return;
+            const retry = IS_IOS_PACKAGE ? '请重新打开 App 后重试。' : '请关闭其他糯米机页面后重试。';
+            setOptimizeError(isLargeValueReadError(error)
+                ? `部分本机数据读不出来，优化已停止。${retry}如果仍然失败，请先到「备份与恢复」尝试导出，暂时不要清理本机数据。`
+                : optimizeReadMessage(error));
         } finally {
             if (aliveRef.current) { setOptimizing(false); setOptimizeProgress(null); }
         }

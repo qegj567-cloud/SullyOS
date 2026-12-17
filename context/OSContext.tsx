@@ -71,7 +71,7 @@ import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
 import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
-import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
+import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
 import { invalidateVectorCompactScan } from '../utils/memoryPalace/db';
@@ -5058,6 +5058,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Only voice Blobs reachable from the exported Live2D settings are portable.
           // Orphaned/cancelled companion generations must not silently bloat a backup.
           const companionVoiceAssetIdsForBackup = new Set<string>();
+          // On a failed cursor read, do not fetch values this mode would discard anyway.
+          const acceptAssetKey = (id: IDBValidKey) => {
+              if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return false;
+              if (typeof id !== 'string') return true;
+              if (mode === 'text_only') return isActivityTextAsset(id) && id !== 'friend_feed_v1';
+              return !isRedundantManagedAssetId(id) && mayIncludeVoiceAsset(id, true)
+                  && (!isCompanionVoiceAssetId(id) || companionVoiceAssetIdsForBackup.has(id));
+          };
 
           for (const storeName of storesToProcess) {
               currentStep++;
@@ -5092,6 +5100,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
+                      acceptKey: storeName === 'assets' ? acceptAssetKey : undefined,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
                           if (performance.now() - lastReport >= 250 || index + 1 === expected) {
@@ -5113,12 +5122,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               if (mode === 'text_only') return exportActivityTextAsset(item);
                               if (mode !== 'media_only' && id === 'desktop_pet_v1') return withoutPetObservation(item);
                               if (mode === 'media_only' && id === HELP_HISTORY_KEY) return { id, data: helpMediaHistory(item.data) };
-                              if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return undefined;
-                              if (typeof id === 'string' && (
-                                  isRedundantManagedAssetId(id)
-                                  || (isCompanionVoiceAssetId(id) && !companionVoiceAssetIdsForBackup.has(id))
-                                  || !shouldIncludeVoiceRelatedAssetInBackup(item, true)
-                              )) return undefined;
+                              if (!acceptAssetKey(id) || !shouldIncludeVoiceRelatedAssetInBackup(item, true)) return undefined;
                               externalizeVoiceMessageBlob(item, index, (path, blob) => {
                                   zip.fileBlob(path, blob, { compression: 'STORE' });
                               });
@@ -5318,7 +5322,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           console.error("Export Failed", e ?? errMsg);
           setOp({ status: 'idle', message: '', progress: 0 });
-          throw new Error("导出失败: " + errMsg, e != null ? { cause: e } : undefined);
+          // Older mobile engines may ignore ErrorOptions.cause. Keep the IDB error
+          // available to Settings without matching the localized diagnostic text.
+          const failure = new Error("导出失败: " + errMsg);
+          if (e != null) Object.defineProperty(failure, 'cause', { value: e, configurable: true });
+          throw failure;
       } finally {
           await graphSnapshot?.close().catch(() => undefined);
           await archive?.abort();

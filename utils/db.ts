@@ -15,6 +15,7 @@ import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { patchEmojiOriginal } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
+import { isLargeValueReadError, readStoreByKey } from './indexedDbRead';
 import { getLocalDateKey, isRecordableLifeDate } from './localDate';
 import { restorePetMedia } from './desktopPet/media';
 import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCard';
@@ -2343,7 +2344,7 @@ export const DB = {
   ): Promise<{ rows: unknown[]; lastKey: IDBValidKey | null }> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(storeName)) return { rows: [], lastKey: null };
-      return new Promise((resolve, reject) => {
+      return new Promise<{ rows: unknown[]; lastKey: IDBValidKey | null }>((resolve, reject) => {
           const transaction = db.transaction(storeName, 'readonly');
           const store = transaction.objectStore(storeName);
           const range = afterKey === null ? undefined : IDBKeyRange.lowerBound(afterKey, true);
@@ -2362,6 +2363,12 @@ export const DB = {
           rowsRequest.onerror = () => reject(rowsRequest.error);
           keysRequest.onerror = () => reject(keysRequest.error);
           transaction.onabort = () => reject(transaction.error || new Error('getStoreRowsPage aborted'));
+      }).catch(async error => {
+          if (!isLargeValueReadError(error)) throw error;
+          // 引用扫描把短页当作表尾，重读必须覆盖原页。单条读失败也要中止，不能漏掉活图。
+          const { rows, last, done } = await readStoreByKey(db, storeName, afterKey ?? undefined, limit);
+          if (!done && rows.length < limit) throw error;
+          return { rows, lastKey: last ?? null };
       });
   },
 
@@ -4601,11 +4608,12 @@ export const DB = {
   streamRawStoreData: async (
       storeName: string,
       onItem: (item: any) => unknown,
+      acceptKey?: (key: IDBValidKey) => boolean,
   ): Promise<void> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(storeName)) return;
       const snapshot = openBackupReadSnapshot(db, [storeName]);
-      try { await snapshot.scan(storeName, onItem); } finally { await snapshot.close(); }
+      try { await snapshot.scan(storeName, onItem, acceptKey); } finally { await snapshot.close(); }
   },
 
   /**
