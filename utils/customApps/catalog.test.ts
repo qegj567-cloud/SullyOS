@@ -4,6 +4,7 @@ import { privateLocalExcluded } from '../userSpaceBackup';
 import { isSharedSpaceKey } from '../userSpaces';
 import {
   CATALOG_MAX_APPS,
+  CATALOG_MAX_SCREENSHOTS,
   CUSTOM_APP_CATALOG_KEY,
   customAppCatalogInstallState,
   fetchCustomAppCatalog,
@@ -14,7 +15,7 @@ import {
 
 const fp = (char: string) => char.repeat(64);
 const entry = (over: Record<string, unknown> = {}) => ({
-  fingerprint: fp('a'), appId: 'com.example.diary', name: '日记', version: '1.0.0', author: '小明', description: '写日记', zipBytes: 1234, approvedAt: 100, ...over,
+  fingerprint: fp('a'), appId: 'com.example.diary', name: '日记', version: '1.0.0', author: '小明', description: '写日记', zipBytes: 1234, approvedAt: 100, screenshots: [], ...over,
 });
 
 beforeEach(() => { localStorage.clear(); });
@@ -46,6 +47,13 @@ describe('解析目录', () => {
     expect(app.author).toBe('😀'.repeat(40));
     expect(app.description).toBe('');
     expect(app).not.toHaveProperty('extra');
+  });
+
+  it('截图只留合规编号，去重，有上限；字段缺了或类型不对当没有，条目照留', () => {
+    const shots = (screenshots: unknown) => parseCustomAppCatalog({ v: 1, apps: [entry({ screenshots })] })!.apps[0].screenshots;
+    expect(shots([fp('1'), fp('A'), 'x', 3, null, fp('1'), fp('2')])).toEqual([fp('1'), fp('2')]);
+    expect(shots(['1', '2', '3', '4', '5', '6'].map(fp))).toHaveLength(CATALOG_MAX_SCREENSHOTS);
+    for (const junk of [undefined, null, 'x', { 0: fp('1') }, 5]) expect(shots(junk)).toEqual([]);
   });
 
   it('同一个 App 只留最新通过的那个，新的在前，条数有上限', () => {

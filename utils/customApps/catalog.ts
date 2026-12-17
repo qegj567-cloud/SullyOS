@@ -17,6 +17,10 @@ const APP_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{2,63}$/;
 const TEXT_LIMITS = { name: 30, version: 20, author: 40, description: 300 } as const;
 /** 目录最多留这么多条，存进本机也不至于太大。 */
 export const CATALOG_MAX_APPS = 300;
+/** 每个 App 最多几张截图，和审核后端收图的上限一致。 */
+export const CATALOG_MAX_SCREENSHOTS = 4;
+/** 截图按图片字节的 sha256 小写十六进制编号。 */
+const SCREENSHOT_HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 export interface CustomAppCatalogEntry {
   fingerprint: string;
@@ -27,6 +31,8 @@ export interface CustomAppCatalogEntry {
   description: string;
   zipBytes: number;
   approvedAt: number;
+  /** 当前生效的截图编号，按顺序。 */
+  screenshots: string[];
 }
 
 export interface CustomAppCatalog {
@@ -36,6 +42,11 @@ export interface CustomAppCatalog {
 
 /** 按字符截断，不把一个表情切成两半。 */
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('');
+
+// 截图是附加内容：字段缺了、类型不对都只当没有，不连累整条（截图上线前存在本机的目录也没有这个字段）
+const parseScreenshots = (raw: unknown): string[] => Array.isArray(raw)
+  ? [...new Set(raw.filter((item): item is string => typeof item === 'string' && SCREENSHOT_HASH_PATTERN.test(item)))].slice(0, CATALOG_MAX_SCREENSHOTS)
+  : [];
 
 function parseEntry(raw: unknown): CustomAppCatalogEntry | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -52,7 +63,7 @@ function parseEntry(raw: unknown): CustomAppCatalogEntry | null {
     text[field] = cut(value.trim(), max);
   }
   if (!text.name || !text.version || !text.author) return null;
-  return { fingerprint, appId, name: text.name, version: text.version, author: text.author, description: text.description ?? '', zipBytes, approvedAt };
+  return { fingerprint, appId, name: text.name, version: text.version, author: text.author, description: text.description ?? '', zipBytes, approvedAt, screenshots: parseScreenshots(item.screenshots) };
 }
 
 /**
@@ -110,6 +121,9 @@ export async function fetchCustomAppCatalog(): Promise<CustomAppCatalog | null> 
 
 /** 目录里一个 App 的图标。没有图标时后端回 404，由界面换成名字首字。 */
 export const customAppCatalogIconUrl = (fingerprint: string): string => `${CUSTOM_APP_REVIEW_URL}/icons/${fingerprint}`;
+
+/** 目录里一张截图。 */
+export const customAppCatalogScreenshotUrl = (sha256: string): string => `${CUSTOM_APP_REVIEW_URL}/screenshots/${sha256}`;
 
 export type CustomAppCatalogInstallState = 'install' | 'installed' | 'update';
 

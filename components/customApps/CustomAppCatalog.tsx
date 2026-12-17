@@ -1,5 +1,5 @@
 // 应用管理的「浏览 App」：列出过审且作者同意公开的 App，点进去看详情、安装。设计见 docs/custom-apps.md「安装与分享」。
-// 目录里的文字和图标来自审核后端，不可信：文字只当纯文本显示，图标只进 <img src>，取不到就换成名字首字。
+// 目录里的文字、图标和截图来自审核后端，不可信：文字只当纯文本显示，图片只进 <img src>；图标取不到换成名字首字，截图取不到就不显示。
 // 安装走链接安装那一条路（fetchReviewedCustomAppPackage：对名单、下载、重算指纹），下载到的包照样进安装页。
 import React, { useEffect, useRef, useState } from 'react';
 import { CaretRight, CircleNotch } from '@phosphor-icons/react';
@@ -7,6 +7,7 @@ import { formatBytes } from '../../utils/format';
 import {
   customAppCatalogIconUrl,
   customAppCatalogInstallState,
+  customAppCatalogScreenshotUrl,
   fetchCustomAppCatalog,
   readStoredCustomAppCatalog,
   type CustomAppCatalog as Catalog,
@@ -25,6 +26,12 @@ const CatalogIcon: React.FC<{ entry: CustomAppCatalogEntry; className: string }>
   return failed
     ? <div className={`${className} bg-slate-200 text-slate-600 font-bold flex items-center justify-center shrink-0`}>{customAppInitial(entry.name)}</div>
     : <img src={customAppCatalogIconUrl(entry.fingerprint)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className={`${className} object-cover shrink-0 bg-slate-100`} />;
+};
+
+const CatalogScreenshot: React.FC<{ sha256: string }> = ({ sha256 }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return <img src={customAppCatalogScreenshotUrl(sha256)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-64 w-auto max-w-none shrink-0 snap-start rounded-2xl border border-slate-100 bg-slate-100 object-cover" />;
 };
 
 const STATE_LABEL = { install: '安装', installed: '已安装', update: '更新' } as const;
@@ -76,6 +83,11 @@ const CatalogDetail: React.FC<{ entry: CustomAppCatalogEntry; installed: CustomA
             <p className="mt-0.5 text-xs text-slate-400">{formatBytes(entry.zipBytes) || '0 B'}</p>
           </div>
         </div>
+        {entry.screenshots.length > 0 && (
+          <div className="-mx-4 flex gap-2 overflow-x-auto snap-x snap-mandatory scroll-px-4 px-4">
+            {entry.screenshots.map((sha256) => <CatalogScreenshot key={sha256} sha256={sha256} />)}
+          </div>
+        )}
         {entry.description && <p className={`${card} text-sm text-slate-600 whitespace-pre-wrap break-words`}>{entry.description}</p>}
         {error && (
           <div className="px-1">

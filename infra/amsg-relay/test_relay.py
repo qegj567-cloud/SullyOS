@@ -24,6 +24,8 @@ GUILD, ROLE, ROLE2, ADMIN_ROLE, REVIEW_ROLE = "100", "200", "201", "300", "400"
 REVIEW_CH, FORUM = "500", "600"
 FP, FP_OLD = "a" * 64, "b" * 64
 ZIP_BYTES = b"PK\x03\x04" + b"z" * 2000
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"p" * 100
+SHOT_HASH = "e" * 64
 
 
 class LocalResolver(AbstractResolver):
@@ -70,7 +72,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                     return await route(req)
                 return web.json_response(route[1], status=route[0])
             if req.path.startswith("/cdn/"):  # 假的 Discord 附件
-                return web.Response(body=ZIP_BYTES)
+                return web.Response(body=PNG_BYTES if req.path.lower().endswith(".png") else ZIP_BYTES)
             if req.path == "/instant-chat":  # 流式回复：两段之间隔 0.5 秒
                 resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
                 await resp.prepare(req)
@@ -479,11 +481,31 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             it.update(user={"id": user}, channel_id="dm1")
         return it
 
-    def submit_it(self, user="5", filename="Diary.zip", size=3000):
-        return self.base_it(2, {"name": "应用送审", "type": 1, "options": [{"name": "包", "type": 11, "value": "at1"}],
+    def shot_options(self, shots):
+        """截图1..N 参数和对应的 resolved 附件。"""
+        options = [{"name": f"截图{i}", "type": 11, "value": f"sh{i}"} for i in range(1, len(shots) + 1)]
+        resolved = {f"sh{i}": {"id": f"sh{i}", "filename": name, "size": 3000, "url": f"{self.cdn}/{name}"}
+                    for i, name in enumerate(shots, 1)}
+        return options, resolved
+
+    def submit_it(self, user="5", filename="Diary.zip", size=3000, shots=()):
+        options, resolved = self.shot_options(shots)
+        return self.base_it(2, {"name": "应用送审", "type": 1,
+                                "options": [{"name": "包", "type": 11, "value": "at1"}, *options],
                                 "resolved": {"attachments": {"at1": {
                                     "id": "at1", "filename": filename, "size": size,
-                                    "url": f"{self.cdn}/{filename}"}}}}, user=user, roles=())
+                                    "url": f"{self.cdn}/{filename}"}, **resolved}}}, user=user, roles=())
+
+    def shots_it(self, app_id="App.Diary", shots=("s1.png",), user="5"):
+        options, resolved = self.shot_options(shots)
+        return self.base_it(2, {"name": "应用截图", "type": 1, "options": [{"name": "标识", "value": app_id}, *options],
+                                "resolved": {"attachments": resolved}}, user=user, roles=())
+
+    def shots_ok_it(self, user="1", roles=(REVIEW_ROLE,)):
+        it = self.base_it(3, {"custom_id": "app_review:shots_ok:5", "component_type": 2}, user=user, roles=roles)
+        it["message"] = {"id": "rm2", "content": "**截图更新** 作者 <@5>", "attachments": [
+            {"filename": "shot-2.png", "url": f"{self.cdn}/b.png"}, {"filename": "shot-1.png", "url": f"{self.cdn}/a.png"}]}
+        return it
 
     def review_msg(self):
         return {"id": "rm1", "content": "**送审** 作者 <@5>",
@@ -558,6 +580,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         payload = json.loads(upload[3]["payload_json"])
         self.assertIn("<@5>", payload["content"])
         self.assertIn("\\@everyone", payload["content"])  # 不可信文本转义了
+        self.assertIn("沿用已有截图", payload["content"])
         self.assertNotIn("[点我]", payload["content"])
         ids = [b["custom_id"] for row in payload["components"] for b in row["components"]]
         self.assertEqual(ids, ["app_review:approve:5", "app_review:reject:5"])
@@ -569,7 +592,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("包里缺 manifest\\.json", self.final_text(await self.fire(self.submit_it())))
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         calls = await self.fire(self.submit_it(), fail={("POST", f"/channels/{REVIEW_CH}/messages"): 413})
-        self.assertIn("包太大", self.final_text(calls))
+        self.assertIn("加起来太大", self.final_text(calls))
         self.assertEqual(self.relay.submissions_today("5"), 0)  # 失败的都不算
         for _ in range(3):
             self.assertIn("已提交", self.final_text(await self.fire(self.submit_it())))
@@ -961,6 +984,161 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                    self.base_it(2, {"name": "应用送审", "type": 3})):
             self.assertEqual(await self.fire(it), [])
         self.assertEqual(self.review_seen, [])
+
+    # ---------- 截图 ----------
+
+    async def screenshot_route(self, req):
+        return web.Response(body=PNG_BYTES, content_type="image/png")
+
+    async def test_submit_with_screenshots_forwards_images(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        calls = await self.fire(self.submit_it(shots=("one.png", "two.PNG")))
+        self.assertEqual(self.review_seen[-1]["json"], {"attachmentUrl": f"{self.cdn}/Diary.zip",
+                                                        "screenshotUrls": [f"{self.cdn}/one.png", f"{self.cdn}/two.PNG"]})
+        upload = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
+        self.assertEqual(upload[3]["files[0]"], ZIP_BYTES)  # 包仍是第一个附件
+        self.assertEqual((upload[3]["files[1]"], upload[3]["files[2]"]), (PNG_BYTES, PNG_BYTES))
+        payload = json.loads(upload[3]["payload_json"])
+        self.assertEqual([a["filename"] for a in payload["attachments"]],
+                         [f"{FP[:16]}.zip", "shot-1.png", "shot-2.png"])
+        self.assertIn("截图：2 张", payload["content"])
+        self.assertIn("已提交", self.final_text(calls))
+
+    async def test_invalid_screenshots_rejected_early(self):
+        self.assertIn("PNG", self.immediate_text(await self.fire(self.submit_it(shots=("a.gif",)))))
+        _, resolved = self.shot_options([f"{i}.png" for i in range(5)])  # 弹窗的上限只在客户端，服务端照样数
+        it = self.panel_modal_it()
+        it["data"]["components"].append({"type": 18, "component": {"type": 19, "custom_id": "screenshots",
+                                                                   "values": list(resolved)}})
+        it["data"]["resolved"]["attachments"].update(resolved)
+        self.assertIn("最多 4 张", self.immediate_text(await self.fire(it)))
+        it = self.submit_it(shots=("big.png",))
+        it["data"]["resolved"]["attachments"]["sh1"]["size"] = R.REVIEW_SHOT_MAX + 1
+        self.assertIn("5 MB", self.immediate_text(await self.fire(it)))
+        self.assertIn("PNG", self.immediate_text(await self.fire(self.shots_it(shots=("a.bmp",)))))
+        self.assertIn("至少", self.immediate_text(await self.fire(self.shots_it(shots=()))))
+        self.assertIn("小写字母", self.immediate_text(await self.fire(self.shots_it(app_id="日记"))))
+        self.assertEqual(self.review_seen, [])
+
+    async def test_approve_passes_screenshot_attachments_in_order(self):
+        self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
+        it = self.button_it("approve")
+        it["message"]["attachments"] += [{"filename": "shot-2.png", "url": f"{self.cdn}/b.png"},
+                                          {"filename": "shot-1.png", "url": f"{self.cdn}/a.png"}]
+        await self.fire(it)
+        self.assertEqual(self.review_seen[-1]["json"]["screenshotUrls"], [f"{self.cdn}/a.png", f"{self.cdn}/b.png"])
+
+    async def test_shots_command_posts_for_review_and_records_app_id(self):
+        self.review_routes["/admin/screenshots"] = (404, {"error": "没有这个作者登记过的这个 App"})
+        self.assertIn("没有这个作者登记过", self.final_text(await self.fire(self.shots_it())))
+        self.review_routes["/admin/screenshots"] = (200, {"appId": "app.diary", "name": "日记", "count": 2})
+        calls = await self.fire(self.shots_it(shots=("one.png", "two.png")))
+        self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "apply": False,
+                                                        "screenshotUrls": [f"{self.cdn}/one.png", f"{self.cdn}/two.png"]})
+        upload = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
+        payload = json.loads(upload[3]["payload_json"])
+        self.assertIn("**截图更新** 作者 <@5>", payload["content"])
+        self.assertEqual(self.button_ids(payload), ["app_review:shots_ok:5", "app_review:reject:5"])
+        self.assertEqual([a["filename"] for a in payload["attachments"]], ["shot-1.png", "shot-2.png"])
+        self.assertEqual(upload[3]["files[0]"], PNG_BYTES)
+        self.assertIn("已提交审核", self.final_text(calls))
+        self.assertEqual(self.relay.db.execute("SELECT app_id, name FROM app_submissions").fetchall(),
+                         [("app.diary", "日记")])
+        self.assertEqual(self.relay.submissions_today("5"), 1)  # 和送审共用次数
+
+    async def test_panel_shots_button_opens_modal_and_modal_submits(self):
+        it = self.panel_button_it()
+        it["data"]["custom_id"] = "app_review:shots"
+        modal = (await self.fire(it))[0][2]
+        self.assertEqual((modal["type"], modal["data"]["custom_id"]), (9, "app_review:shots_modal"))
+        upload = modal["data"]["components"][1]["component"]
+        self.assertEqual((upload["type"], upload["min_values"], upload["max_values"], upload["required"]),
+                         (19, 1, 4, True))
+        self.review_routes["/admin/screenshots"] = (200, {"appId": "app.diary", "name": "日记", "count": 1})
+        options, resolved = self.shot_options(("one.png",))
+        it = self.base_it(5, {"custom_id": "app_review:shots_modal", "components": [
+            {"type": 18, "component": {"type": 4, "custom_id": "app_id", "value": " app.diary "}},
+            {"type": 18, "component": {"type": 19, "custom_id": "screenshots", "values": ["sh1"]}}],
+            "resolved": {"attachments": resolved}}, user="5", roles=())
+        self.assertIn("已提交审核", self.final_text(await self.fire(it)))
+        self.assertEqual(self.review_seen[-1]["json"]["screenshotUrls"], [f"{self.cdn}/one.png"])
+
+    async def test_shots_ok_applies_and_updates_forum_post(self):
+        self.assertIn("记录丢了", self.immediate_text(await self.fire(self.shots_ok_it())))
+        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id) "
+                              "VALUES('rm2', '5', '2026-12-16', '日记', '', 'app.diary')")
+        self.assertIn("应用审核", self.immediate_text(await self.fire(self.shots_ok_it(roles=(ROLE,)))))
+        self.review_routes["/admin/screenshots"] = (200, {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"),
+                                                          "screenshots": [SHOT_HASH]})
+        self.review_routes[f"/screenshots/{SHOT_HASH}"] = self.screenshot_route
+        calls = await self.fire(self.shots_ok_it())
+        self.assertEqual(self.review_seen[0]["json"], {"appId": "app.diary", "authorId": "5", "apply": True, "reviewerId": "1",
+                                                       "screenshotUrls": [f"{self.cdn}/a.png", f"{self.cdn}/b.png"]})
+        edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm2"))
+        self.assertIn("已通过", edit[2]["content"])
+        self.assertEqual(edit[2]["components"], [])
+        first = next(c for c in calls if c[:2] == ("PATCH", "/channels/777/messages/777"))
+        payload = json.loads(first[3]["payload_json"])
+        self.assertEqual(payload["attachments"], [{"id": 0, "filename": "shot-1.png"}])
+        self.assertEqual(first[3]["files[0]"], PNG_BYTES)
+        self.assertIn("1\\.0\\.0", payload["content"])
+        dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn("截图更新", dm[2]["content"])
+        self.assertIn("论坛帖子也已更新", dm[2]["content"])
+        self.assertIn("已通过", self.final_text(calls))
+        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.shots_ok_it(user="2"))))
+
+    async def test_reject_screenshot_update_dm_names_it(self):
+        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id) "
+                              "VALUES('rm1', '5', '2026-12-16', '日记', '', 'app.diary')")
+        calls = await self.fire(self.modal_it("截图里有别人的隐私"))
+        dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn("**日记** 的截图更新 没有通过审核", dm[2]["content"])
+
+    async def test_publish_carries_current_screenshots(self):
+        self.review_routes["/admin/lookup"] = (200, {"results": [{**self.lookup_row(), "screenshots": [SHOT_HASH]}]})
+        self.review_routes["/admin/set-post"] = (200, {})
+        self.review_routes[f"/screenshots/{SHOT_HASH}"] = self.screenshot_route
+        calls = await self.fire(self.publish_it())
+        thread = next(c for c in calls if c[1] == f"/channels/{FORUM}/threads")
+        payload = json.loads(thread[3]["payload_json"])
+        self.assertEqual(payload["name"], "日记")
+        self.assertEqual(payload["message"]["attachments"], [{"id": 0, "filename": "shot-1.png"}])
+        self.assertEqual(thread[3]["files[0]"], PNG_BYTES)
+
+        async def lookup(req):
+            rows = [{**self.lookup_row(), "screenshots": shots}]
+            if req.query["q"] != FP:
+                rows.append(self.lookup_row(fingerprint=FP_OLD, post=f"https://discord.com/channels/{GUILD}/777",
+                                            version="0.9"))
+            return web.json_response({"results": rows})
+        self.review_routes["/admin/lookup"] = lookup
+        shots = []  # 当前没有截图：首楼的旧图清掉
+        first = next(c for c in await self.fire(self.publish_it()) if c[:2] == ("PATCH", "/channels/777/messages/777"))
+        self.assertEqual(first[2]["attachments"], [])
+        shots = ["f" * 64]  # 取不到图：不带 attachments，首楼原有的图留着
+        self.review_routes["/screenshots/" + "f" * 64] = (404, {"error": "not found"})
+        first = next(c for c in await self.fire(self.publish_it()) if c[:2] == ("PATCH", "/channels/777/messages/777"))
+        self.assertNotIn("attachments", first[2])
+        self.assertIn("1\\.0\\.0", first[2]["content"])
+
+    async def test_lookup_shows_screenshot_count(self):
+        self.review_routes["/admin/lookup"] = (200, {"results": [{**self.lookup_row(), "screenshots": [SHOT_HASH] * 3}]})
+        self.assertIn("截图 3 张", self.final_text(await self.fire(self.lookup_it())))
+
+    async def test_old_database_gets_app_id_column(self):
+        path = os.path.join(self.tmp.name, "old.db")
+        import sqlite3
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE app_submissions(message_id TEXT PRIMARY KEY, author_id TEXT, day TEXT, name TEXT, "
+                   "version TEXT, decision TEXT)")
+        db.execute("INSERT INTO app_submissions(message_id, name) VALUES('x', '日记')")
+        db.commit()
+        db.close()
+        relay = R.Relay(path, guild_id=GUILD, verified_role_ids=ROLE, admin_role_id=ADMIN_ROLE)
+        self.assertEqual(relay.submission_label("x"), "**日记** ")
+        relay.db.close()
+
 
 if __name__ == "__main__":
     unittest.main()
