@@ -947,8 +947,8 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 ### 标签与筛选
 点标签筛出对应素材 → 核对或移除图片。图库提供待用素材，添加到图库不会发布帖子；发布活动走自由活动。
 
-## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店
-能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）
+## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容
+能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠
 核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框](../components/customApps/CustomAppPromptLayer.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
@@ -959,8 +959,9 @@ iOS 安装包里没有「导入 App 包」，只能装过审的 App：从「浏�
 手游、电子宠物、陪伴、家常这几套桌面皮肤不显示自定义 App 的图标，从应用管理点进去再点「打开」。外观预设和美化分享不带自定义 App 的位置；套用别人的预设时，自己装的 App 尽量留在原来的格子，被占了就排到空位。
 
 ### 浏览 App
-应用管理列表最上面一行「浏览 App」→ 列出过审、而且作者同意在这里展示的 App，装过的标「已安装」或「更新」→ 点进去看图标、作者、版本、大小和简介 → 点「安装」（装过旧版的是「更新」）→ 下载好后进安装页，点「安装」。
+应用管理列表最上面一行「浏览 App」→ 列出过审、而且作者同意在这里展示的 App，装过的标「已安装」或「更新」→ 点进去看图标、作者、版本、大小、截图和简介 → 点「安装」（装过旧版的是「更新」）→ 下载好后进安装页，点「安装」。
 下载中返回就是取消。打不开列表时显示「加载失败」，点「重试」；之前打开过的话先显示上次的列表。装不上时按钮上方写着原因，和用链接安装的提示一样。不是所有过审的 App 都在这里：作者没同意展示的，只能用安装链接装。
+审核时标了敏感内容（成人 / 暴露、血腥 / 猎奇、其他敏感内容）的 App 默认不列，列表下面点「显示敏感内容」才出来，离开浏览页就收起。这类 App 的列表、详情、安装页和应用管理里都会显示标签。iOS 安装包里看不到、装不上也打不开，提示「此应用包含敏感内容，仅支持网页版与安卓版」；在网页版装好再恢复到 iOS 安装包的，应用管理里照常列出但打不开，导回网页版照常能用。
 
 ### 用链接安装
 过审的 App 有一条安装链接（`https://friedsully.com/?install-app=` 后面跟一串 64 位的指纹），作者一般贴在 Discord 的帖子里。两种用法：

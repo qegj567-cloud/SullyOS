@@ -13,6 +13,7 @@ import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPromptLayer from '../components/customApps/CustomAppPromptLayer';
 import CustomAppRevokedNotice from '../components/customApps/CustomAppRevokedNotice';
 import { checkCustomAppBeforeLaunch, type CustomAppLaunchCheck } from '../utils/customApps/reviewSync';
+import { CUSTOM_APP_RESTRICTED_MESSAGE } from '../utils/customApps/review';
 import { trackCustomAppRevokeNoticeShown } from '../utils/customAppAnalytics';
 import { clearCustomAppRunning, markCustomAppRunning } from '../utils/customApps/running';
 import { setCustomAppFullscreen } from '../utils/customApps/installed';
@@ -56,8 +57,8 @@ const CustomAppRunner: React.FC = () => {
   const [panel, setPanel] = useState<'menu' | 'source' | 'logs' | null>(null);
   // 审核被撤销、用户还没确认过：先弹提示，App 的代码等用户选完再启动
   const [revoked, setRevoked] = useState<CustomAppLaunchCheck['revoked']>(undefined);
-  // iOS 包：没过审或核对不了，不启动（docs/ios-package.md）
-  const [blocked, setBlocked] = useState(false);
+  // iOS 包：没过审或核对不了、或者带敏感标签，不启动（docs/ios-package.md）；记着原因选提示
+  const [blocked, setBlocked] = useState<CustomAppLaunchCheck['blockedReason'] | null>(null);
 
   // 日志放在 ref 里：App 刷日志时不让整页跟着重渲染，只有日志页开着才按帧刷新。
   const logsRef = useRef<LogLine[]>([]);
@@ -77,7 +78,7 @@ const CustomAppRunner: React.FC = () => {
       setApp(next);
       setFullscreen(next?.fullscreen === true);
       setRevoked(checked?.revoked);
-      setBlocked(checked?.blocked === true);
+      setBlocked(checked?.blocked ? checked.blockedReason ?? 'unreviewed' : null);
       if (checked?.revoked) trackCustomAppRevokeNoticeShown();
     }).catch(() => { if (alive) setApp(null); });
     return () => { alive = false; };
@@ -157,7 +158,7 @@ const CustomAppRunner: React.FC = () => {
   if (blocked && app && !app.disabled) {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
-        <p className="text-sm text-slate-600">此版本只能运行通过审核的应用</p>
+        <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'}</p>
         <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>

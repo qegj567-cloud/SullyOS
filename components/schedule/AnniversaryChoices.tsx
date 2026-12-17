@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { Anniversary } from '../../types';
 import { useOS } from '../../context/OSContext';
 import { ContractPager, PAGE_SIZE } from './ContractChronicle';
+import OverflowRow from '../os/OverflowRow';
 
 export default function AnniversaryChoices({ events, children }: { events: Anniversary[]; children: (event: Anniversary) => React.ReactNode }) {
     const { characters } = useOS();
@@ -22,7 +23,7 @@ export default function AnniversaryChoices({ events, children }: { events: Anniv
                     value={query}
                     onChange={e => { setQuery(e.target.value); setPage(0); }}
                 />
-                <div role="group" aria-label="筛选纪念日角色" className="tc-choice-roles flex gap-1.5 w-full overflow-x-auto no-scrollbar py-0.5">
+                <OverflowRow role="group" aria-label="筛选纪念日角色" wrapperClassName="w-full" className="tc-choice-roles flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                     {[{ id: '', name: '全部角色' }, ...characters.filter(c => ids.has(c.id))].map(c => {
                         const selected = role === c.id;
                         return (
@@ -37,7 +38,7 @@ export default function AnniversaryChoices({ events, children }: { events: Anniv
                             </button>
                         );
                     })}
-                </div>
+                </OverflowRow>
             </div>
         )}
         {rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(children)}

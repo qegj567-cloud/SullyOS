@@ -3,6 +3,7 @@
 // 过没过审只看包的指纹在审核名单里的状态（docs/custom-apps.md「审核」），列表页和安装页打开时各拉一次名单。
 // 包从四条路进安装页：选文件、协同工作做的、用安装链接下载的过审包、在「浏览 App」里点的（docs/custom-apps.md「安装的几条路」）。
 // iOS 包只装得了、跑得了过审的 App：没有「导入 App 包」和开发文档，从备份带来的未审 App 能看、能导出、能卸载，不能打开。
+// 敏感标签不存进已装记录，显示时拿指纹对本机存的名单现查。iOS 包里带标的记作未审，同样变淡、打不开，行上显示标签而不是「未经审核」。
 import React, { useEffect, useRef, useState } from 'react';
 import { CaretRight, CircleNotch, DownloadSimple, LinkSimple, PencilSimple, Storefront } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
@@ -40,12 +41,13 @@ import CustomAppLinkInstall from '../components/customApps/CustomAppLinkInstall'
 import Modal from '../components/os/Modal';
 import { buildCustomAppPackageExport } from '../utils/customApps/packageExport';
 import { listCustomAppWrites } from '../utils/customApps/writes';
-import { customAppFingerprint, customAppInstallLink } from '../utils/customApps/review';
+import { customAppContentFlags, customAppFingerprint, customAppInstallLink, type CustomAppContentFlag } from '../utils/customApps/review';
 import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { CustomAppInstallRefusedError, reviewSourceOf } from '../utils/customApps/installed';
 import { packageHas } from '../utils/iosPackage';
 import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
+import CustomAppFlagBadges from '../components/customApps/CustomAppFlagBadges';
 import type { CustomAppCatalogEntry } from '../utils/customApps/catalog';
 
 const MB = 1024 * 1024;
@@ -65,8 +67,12 @@ const UnreviewedBadge = () => (
   <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
 );
 
+/** 已装 App 带的敏感标签：拿指纹对本机存的名单现查；指纹还没算过的当没有。 */
+const installedFlags = (app: CustomAppSummary, list = readStoredCustomAppReviewList()): CustomAppContentFlag[] =>
+  app.fingerprint ? customAppContentFlags(app.fingerprint, list) : [];
+
 /** 名字、作者、版本，安装页和详情页的头部。详情页传 onIconClick：点图标就是换图标；note 放在作者那行下面。 */
-const AppHeading: React.FC<{ name: string; icon: string; author: string; version: string; unreviewed: boolean; onIconClick?: () => void; note?: React.ReactNode; children?: React.ReactNode }> = ({ name, icon, author, version, unreviewed, onIconClick, note, children }) => (
+const AppHeading: React.FC<{ name: string; icon: string; author: string; version: string; unreviewed: boolean; flags: readonly CustomAppContentFlag[]; onIconClick?: () => void; note?: React.ReactNode; children?: React.ReactNode }> = ({ name, icon, author, version, unreviewed, flags, onIconClick, note, children }) => (
   <div className={`${card} flex items-center gap-3`}>
     {onIconClick ? (
       <button onClick={onIconClick} aria-label="更换图标" className="relative shrink-0 active:scale-95 transition-transform">
@@ -82,6 +88,7 @@ const AppHeading: React.FC<{ name: string; icon: string; author: string; version
         {unreviewed && <UnreviewedBadge />}
       </div>
       <p className="mt-0.5 truncate text-xs text-slate-500">{author} · v{version}</p>
+      <CustomAppFlagBadges flags={flags} />
       {note}
     </div>
     {children}
@@ -97,10 +104,16 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
   const { manifest } = pkg;
   // 按这个包的指纹对名单；进页面时拉一次新的，没拉到就用本机存的。安装时按同一份本机名单定来源。核对出结果之前按未审显示
   const [reviewed, setReviewed] = useState(false);
+  const [flags, setFlags] = useState<CustomAppContentFlag[]>([]);
   useEffect(() => {
     let alive = true;
     const fingerprint = customAppFingerprint(pkg);
-    const check = () => fingerprint.then((value) => { if (alive) setReviewed(reviewSourceOf(value, readStoredCustomAppReviewList()) === 'reviewed'); }, () => {});
+    const check = () => fingerprint.then((value) => {
+      if (!alive) return;
+      const list = readStoredCustomAppReviewList();
+      setReviewed(reviewSourceOf(value, list) === 'reviewed');
+      setFlags(customAppContentFlags(value, list));
+    }, () => {});
     void check();
     void refreshCustomAppReview().catch(() => {}).then(check);
     return () => { alive = false; };
@@ -113,7 +126,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
             将替换已安装的「{existing.name}」（{existing.version} → {manifest.version}），它的数据会保留
           </p>
         )}
-        <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed={!reviewed} />
+        <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed={!reviewed && flags.length === 0} flags={flags} />
         {!reviewed && <p className="px-1 text-xs text-slate-500">这个 App 没有经过审核。</p>}
         <Description text={manifest.description} />
         <section className={card}>
@@ -191,6 +204,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     }
   };
 
+  const flags = installedFlags(app);
   // iOS 包只跑过审的 App（从网页版备份带来的未审 App 留着，能导出、能卸载）
   const canOpen = !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
   // 没过审的没有安装链接，只能传文件；指纹还没算过的（刚恢复备份）也按没过审处理
@@ -248,7 +262,8 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         icon={app.icon}
         author={app.author}
         version={app.version}
-        unreviewed={app.source === 'file'}
+        unreviewed={app.source === 'file' && flags.length === 0}
+        flags={flags}
         onIconClick={() => iconInputRef.current?.click()}
         note={app.iconCustomized && (
           <button onClick={() => void resetIcon()} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">恢复原图标</button>
@@ -346,13 +361,15 @@ const AppManagerApp: React.FC = () => {
     () => appManagerInstallLink ? { entry: 'launch', fingerprint: appManagerInstallLink } : null);
   const [importing, setImporting] = useState(false);
   const [installing, setInstalling] = useState(false);
+  // 名单拉到后重画一次：标签是现查的，来源没变时已装列表不会自己刷新
+  const [, rerender] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (appManagerInstallPackage) trackCustomAppImport('review', 'maker');
     if (appManagerFocusId || appManagerInstallPackage || appManagerInstallLink) consumeAppManagerFocus();
-    // 列表上的「未经审核」标记以名单为准，进来时拉一次；拉不到就是上次的结果
-    void refreshCustomAppReview().catch(() => {});
+    // 列表上的「未经审核」标记和敏感标签以名单为准，进来时拉一次；拉不到就是上次的结果
+    void refreshCustomAppReview().catch(() => {}).then(() => rerender((n) => n + 1));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 应用管理已经开着时又点了一条安装链接（iOS 通用链接），挂载时那一次取不到，这里接住
@@ -438,7 +455,9 @@ const AppManagerApp: React.FC = () => {
     : page.kind === 'catalog' ? (page.selected?.name ?? '浏览 App')
     : '应用管理';
 
-  const renderList = () => (
+  const renderList = () => {
+    const reviewList = readStoredCustomAppReviewList();
+    return (
     <>
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
         <button onClick={() => setPage({ kind: 'catalog' })} className={rowButton}>
@@ -454,20 +473,24 @@ const AppManagerApp: React.FC = () => {
               {allowUnreviewed ? '别人做好的小应用是一个 .zip 文件或一条安装链接，拿到后从右上角装到桌面上。' : '别人做好的小应用是一条安装链接，拿到后从右上角装到桌面上。'}
             </p>
           </div>
-        ) : apps.map((app) => (
-          <button key={app.id} onClick={() => setPage({ kind: 'detail', id: app.id })} className="w-full flex items-center gap-3 rounded-2xl bg-white border border-slate-100 p-3 text-left active:bg-slate-50">
-            <CustomAppIcon name={app.name} icon={app.icon} className={`w-11 h-11 rounded-xl text-lg ${app.disabled || (!allowUnreviewed && app.source !== 'reviewed') ? 'opacity-40' : ''}`} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
-                {app.source === 'file' && <UnreviewedBadge />}
-                {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">已停用</span>}
+        ) : apps.map((app) => {
+          const flags = installedFlags(app, reviewList);
+          return (
+            <button key={app.id} onClick={() => setPage({ kind: 'detail', id: app.id })} className="w-full flex items-center gap-3 rounded-2xl bg-white border border-slate-100 p-3 text-left active:bg-slate-50">
+              <CustomAppIcon name={app.name} icon={app.icon} className={`w-11 h-11 rounded-xl text-lg ${app.disabled || (!allowUnreviewed && app.source !== 'reviewed') ? 'opacity-40' : ''}`} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
+                  {app.source === 'file' && flags.length === 0 && <UnreviewedBadge />}
+                  {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">已停用</span>}
+                </div>
+                <p className="mt-0.5 truncate text-xs text-slate-400">{app.author} · v{app.version}</p>
+                <CustomAppFlagBadges flags={flags} />
               </div>
-              <p className="mt-0.5 truncate text-xs text-slate-400">{app.author} · v{app.version}</p>
-            </div>
-            <CaretRight size={16} className="shrink-0 text-slate-300" />
-          </button>
-        ))}
+              <CaretRight size={16} className="shrink-0 text-slate-300" />
+            </button>
+          );
+        })}
       </div>
       <div className="shrink-0 px-6 py-3 text-center">
         {allowMaker && <button onClick={() => void downloadGuide()} className="mb-2 text-xs font-bold text-primary active:opacity-60">下载开发文档</button>}
@@ -479,6 +502,7 @@ const AppManagerApp: React.FC = () => {
       </div>
     </>
   );
+  };
 
   const renderBody = () => {
     if (page.kind === 'install') {

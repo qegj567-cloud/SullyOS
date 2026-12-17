@@ -4,6 +4,7 @@ import type {CharacterProfile} from '../../types';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {loadPetRuntime, type QuickLookSummary} from '../../utils/desktopPet/runtime';
 import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
+import OverflowRow from '../os/OverflowRow';
 
 const STYLE_ORDER = ['甜美', '学院', '日常', '帅气', '幻想', '节日'];
 const COLLECTIONS = new Map([['新款', 'atelier'], ['男装', 'menswear']]);
@@ -201,7 +202,7 @@ export const PetOutfitDrawer: React.FC<{
                     )}
                 </div>
 
-                <div className="pet-chip-rail" role="tablist" aria-label="穿搭风格筛选">
+                <OverflowRow className="pet-chip-rail" wrapperClassName="shrink-0" role="tablist" aria-label="穿搭风格筛选">
                     {filters.map(tag => (
                         <button
                             type="button"
@@ -214,7 +215,7 @@ export const PetOutfitDrawer: React.FC<{
                             {tag}
                         </button>
                     ))}
-                </div>
+                </OverflowRow>
 
                 <div className="pet-outfit-grid" ref={grid}>
                     {visibleLooks.map((item, index) => (

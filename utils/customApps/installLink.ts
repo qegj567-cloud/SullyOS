@@ -3,7 +3,8 @@
 // 设计见 docs/custom-apps.md「安装的几条路」。
 import { PACKAGE_MAX_BYTES } from './limits';
 import { readCustomAppPackage } from './package';
-import { CUSTOM_APP_INSTALL_PARAM, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
+import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
+import { packageHas } from '../iosPackage';
 import { fetchCustomAppReviewList } from './reviewList';
 import type { CustomAppPackage } from './types';
 
@@ -33,7 +34,7 @@ export function takeCustomAppInstallParam(): string | null {
   return FINGERPRINT_PATTERN.test(value) ? value : null;
 }
 
-export type CustomAppLinkFailure = 'list-unavailable' | 'revoked' | 'not-listed' | 'download-failed' | 'mismatch' | 'invalid-package';
+export type CustomAppLinkFailure = 'list-unavailable' | 'revoked' | 'not-listed' | 'platform-restricted' | 'download-failed' | 'mismatch' | 'invalid-package';
 
 export class CustomAppLinkError extends Error {
   constructor(readonly reason: CustomAppLinkFailure, message: string, readonly revokeReason?: string) {
@@ -45,6 +46,7 @@ const MESSAGES: Record<CustomAppLinkFailure, string> = {
   'list-unavailable': '审核名单获取失败，请稍后再试',
   revoked: '这个 App 的审核已撤销',
   'not-listed': '不是过审的 App',
+  'platform-restricted': CUSTOM_APP_RESTRICTED_MESSAGE,
   'download-failed': '下载失败，请稍后再试',
   mismatch: '下载的包与链接不符',
   'invalid-package': 'App 包不合规',
@@ -92,7 +94,7 @@ async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promi
 }
 
 /**
- * 按指纹取一个过审的包：先拉名单 → 必须在过审里 → 下载 → 按导入文件的规则读包 → 重算指纹必须和链接里的一样。
+ * 按指纹取一个过审的包：先拉名单 → 必须在过审里（带标的只在网页版与安卓包算） → 下载 → 按导入文件的规则读包 → 重算指纹必须和链接里的一样。
  * 不合规抛 CustomAppLinkError；signal 中止时抛出的是中止本身，调用方按取消处理。
  */
 export async function fetchReviewedCustomAppPackage(fingerprint: string, signal?: AbortSignal): Promise<CustomAppPackage> {
@@ -102,8 +104,10 @@ export async function fetchReviewedCustomAppPackage(fingerprint: string, signal?
   if (!list) throw fail('list-unavailable');
   const status = customAppReviewStatus(fingerprint, list);
   if (status === 'revoked') throw fail('revoked', MESSAGES.revoked, list.revoked[fingerprint]);
+  // 带敏感标签的包这个构建（iOS 安装包）不收，不下载
+  if (status === 'restricted' && !packageHas('restrictedCustomApps')) throw fail('platform-restricted');
   // 没过审的包没有链接，只能传文件（安装页照样能看源码、按未审装）
-  if (status !== 'reviewed') throw fail('not-listed');
+  if (status !== 'reviewed' && status !== 'restricted') throw fail('not-listed');
 
   const blob = await downloadPackage(fingerprint, signal);
   let pkg: CustomAppPackage;

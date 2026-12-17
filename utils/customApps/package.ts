@@ -26,6 +26,9 @@ const ICON_FORMATS: { name: string; mime: string; matches: (head: Uint8Array) =>
 /** 包里认得的图标文件名，按取用顺序；开发文档的打包说明照这份写。 */
 export const PACKAGE_ICON_NAMES = ICON_FORMATS.map(format => format.name);
 
+/** 按文件头认出图片格式（png、jpeg、webp、gif 之一），认不出返回 undefined。审核 Worker 校验截图也用这一份。 */
+export const sniffImageMime = (head: Uint8Array): string | undefined => ICON_FORMATS.find(format => format.matches(head))?.mime;
+
 /** 某种图片格式在包里用的文件名（同一格式有两个名字时取先认的那个）；包里不认的格式返回 undefined。 */
 export const packageIconFileName = (mime: string): string | undefined => ICON_FORMATS.find(format => format.mime === mime)?.name;
 

@@ -17,6 +17,7 @@ import {
 } from '../../utils/live2dParameterSemantics';
 import Live2DAvatarCanvas, { type Live2DActionTrigger, type Live2DParameterInfo } from './Live2DAvatarCanvas';
 import { BUILTIN_SULLY_DEFAULT_FRAMING, isBuiltinSullyLive2D } from '../../utils/builtinSullyLive2D';
+import OverflowRow from '../os/OverflowRow';
 
 interface Live2DActionSettingsProps {
   config: Live2DAvatarConfig;
@@ -466,7 +467,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         ) : !customDraft ? (
         <div className="min-h-0 flex flex-1 flex-col">
 
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto px-3 py-1 no-scrollbar">
+      <OverflowRow wrapperClassName="shrink-0" arrowClassName="text-white/70" className="flex items-center gap-2 overflow-x-auto px-3 py-1 no-scrollbar">
         <button type="button" className="live2d-author-entry" onClick={() => openAuthor()}>
           <Robot size={14} aria-hidden />AI 做动作
         </button>
@@ -485,7 +486,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         <span className="min-w-4 flex-1" />
         <button onClick={() => setActions(current => current.map(action => ({ ...action, permission: 'manual' })))} className="shrink-0 text-[10px] text-white/45">全部仅手动</button>
         <button onClick={() => setActions(current => current.map(action => action.wardrobe ? { ...action, permission: 'manual' } : { ...action, permission: 'blocked' }))} className="shrink-0 text-[10px] text-rose-300/65">其余禁用</button>
-      </div>
+      </OverflowRow>
 
       <p className="shrink-0 px-3 pb-2 text-[9px] leading-relaxed text-white/35">
         衣橱动作始终只允许用户手动切换；其余模型表情和非待机动作可按权限交给 AI。

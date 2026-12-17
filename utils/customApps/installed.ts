@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { DB } from '../db';
 import { packageHas } from '../iosPackage';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, clampCustomAppQuota } from './limits';
-import { customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
+import { CUSTOM_APP_RESTRICTED_MESSAGE, customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
 import { fetchCustomAppReviewList, readStoredCustomAppReviewList } from './reviewList';
 import type { CustomAppGrants, CustomAppManifest, CustomAppModelLimits, CustomAppPackage, InstalledCustomApp } from './types';
 
@@ -139,9 +139,15 @@ const replaceInList = (app: InstalledCustomApp) =>
 export const installedCustomAppFingerprint = (app: InstalledCustomApp): Promise<string> =>
   customAppFingerprint({ manifest: app.manifest, code: app.code, icon: app.packageIcon ?? app.icon });
 
-/** 过审与否只看指纹在名单里的状态；没有名单当作没有任何过审的包。撤销的和没审过的一样按未审算。 */
-export const reviewSourceOf = (fingerprint: string, list: CustomAppReviewList | null): InstalledCustomApp['source'] =>
-  list && customAppReviewStatus(fingerprint, list) === 'reviewed' ? 'reviewed' : 'file';
+/**
+ * 过审与否只看指纹在名单里的状态；没有名单当作没有任何过审的包。撤销的和没审过的一样按未审算。
+ * 带敏感标签的在网页版与安卓包按过审算；iOS 包里记作未审：桌面不画、打不开，行和数据原样留着，备份导回网页版再按名单恢复。
+ * 标签不存进已装记录，要显示时拿指纹对本机名单现查（docs/custom-apps.md）。
+ */
+export function reviewSourceOf(fingerprint: string, list: CustomAppReviewList | null): InstalledCustomApp['source'] {
+  const status = list ? customAppReviewStatus(fingerprint, list) : 'none';
+  return status === 'reviewed' || (status === 'restricted' && packageHas('restrictedCustomApps')) ? 'reviewed' : 'file';
+}
 
 /** 写入的「不再询问」只有过审的 App 才认；App 不是过审的就不留这一项，以后重新过审也不恢复。 */
 const withoutWriteNoAsk = (grants: CustomAppGrants): CustomAppGrants => {
@@ -166,7 +172,8 @@ export async function installCustomApp(pkg: CustomAppPackage): Promise<Installed
     // 本机存的那份可能是撤销之前的，拿它放行等于让撤销的包还能装
     list = await fetchCustomAppReviewList();
     if (!list) throw new CustomAppInstallRefusedError('审核名单获取失败，请稍后再试');
-    if (customAppReviewStatus(fingerprint, list) !== 'reviewed') throw new CustomAppInstallRefusedError('此版本只能安装通过审核的应用');
+    if (customAppReviewStatus(fingerprint, list) === 'restricted' && !packageHas('restrictedCustomApps')) throw new CustomAppInstallRefusedError(CUSTOM_APP_RESTRICTED_MESSAGE);
+    if (reviewSourceOf(fingerprint, list) !== 'reviewed') throw new CustomAppInstallRefusedError('此版本只能安装通过审核的应用');
   }
   await ensureLoaded();
   const id = pkg.manifest.id;
