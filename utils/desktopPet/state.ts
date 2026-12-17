@@ -37,7 +37,7 @@ export type Motion =
 
 export type Line = {charId:string;charName:string;text:string;motion?:Motion;borrowed?:true;sentToChat?:true};
 export type Entry = {experience?:Experience;id:string;timestamp:number;appId:AppID;appLabel:string;trigger:'auto'|'manual'|'task'|'snack';lines:Line[]};
-export type Pet = {x:number;y:number;mood:number;satiety:number;energy:number;tick:number;lastPat:number;xp?:number[];bag?:Bag;title?:string;visited?:number[];prints?:number[];keepsakes?:Record<string,number>;outing?:Outing;task?:{kind:Task;ends:number;name:string}};
+export type Pet = {x:number;y:number;peek?:boolean;mood:number;satiety:number;energy:number;tick:number;lastPat:number;xp?:number[];bag?:Bag;title?:string;visited?:number[];prints?:number[];keepsakes?:Record<string,number>;outing?:Outing;task?:{kind:Task;ends:number;name:string}};
 export type PetState = {
     version:1;
     cards?:Card[];
@@ -45,7 +45,6 @@ export type PetState = {
     observation?:Observation;
     gear?:number[];
     enabled:boolean;
-    peek:boolean;
     size:'sm'|'md'|'lg';
     scalePx?:number;
     roamMode?:RoamMode;

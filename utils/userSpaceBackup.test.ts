@@ -1313,6 +1313,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         togglePet(state,SELF_PET_ID);togglePet(state,'pet-a');togglePet(state,'pet-b');
         state.enabled=true;
         setPetReleased(state,SELF_PET_ID,false);setPetReleased(state,'pet-a',false);
+        state.pets['pet-b'].peek=true;
         state.corpora={[SELF_PET_ID]:{hello:['我来啦']}};
         state.cards=[{s:0,c:[SELF_PET_ID,'pet-a'],t:10,v:1}];
         state.pets[SELF_PET_ID].outing={kind:'travel',name:'结伴',index:0,start:1,ends:100,roll:0,score:0,fallback:1,mate:'pet-a'};
@@ -1335,6 +1336,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const restored=parsePets(await DB.getAsset('desktop_pet_v1'));
         expect(restored).toMatchObject({active:state.active,recalledIds:[SELF_PET_ID,'pet-a']});
         expect(releasedPets(restored)).toEqual(['pet-b']);
+        expect(restored.pets['pet-b'].peek).toBe(true);
         expect((await DB.getUserProfile())?.chibiStudio?.vectorPet).toEqual(mine);
         expect((await readSpaceStore(second,'user_profile'))[0].chibiStudio.vectorPet).toEqual(other);
         const [copy]=await importUserSpaces(zip,true,{asNewUsers:true});
@@ -1349,6 +1351,8 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const pets=JSON.parse((await readSpaceStore(db,'assets')).find(row=>row.id==='desktop_pet_v1').data);
         expect(pets.active).toEqual([SELF_PET_ID,mate,visible]);
         expect(pets.recalledIds).toEqual([SELF_PET_ID,mate]);
+        expect(pets.pets[visible].peek).toBe(true);
+        expect(pets.pets[mate].peek).toBeUndefined();
         expect(releasedPets(pets)).toEqual([visible]);
         expect(pets.corpora).toEqual(state.corpora);
         expect(pets.cards[0].c).toEqual([SELF_PET_ID,mate]);

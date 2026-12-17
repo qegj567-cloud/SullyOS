@@ -16,9 +16,9 @@ const {outputFiles}=await build({
     "const runtime=await loadPetRuntime(), root=createRoot(document.getElementById('pets'));",
     "window.os={characters:[{id:'a',name:'Sully',chibiStudio:{vectorPet:{project:runtime.createSullyProject()}}}],activeApp:'launcher',addToast:console.error};",
     "const state=emptyPets();togglePet(state,'a');state.scalePx=100;state.enabled=true;state.roamMode='stay';",
-    "const edge=location.search.slice(1);state.peek=edge==='left'||edge==='right';",
+    "const edge=location.search.slice(1);state.pets.a.peek=edge==='left'||edge==='right';",
     "if(edge==='trio')for(const id of ['b','c']){os.characters.push({id,name:id,chibiStudio:{vectorPet:{project:runtime.createSullyProject()}}});togglePet(state,id);}",
-    "Object.assign(state.pets.a,{x:edge==='right'?.88:.25,y:state.peek?.45:1});",
+    "Object.assign(state.pets.a,{x:edge==='right'?.88:.25,y:state.pets.a.peek?.45:1});",
     "const render=()=>root.render(<Stage state={structuredClone(state)}/>);",
     "window.save=async update=>{await new Promise(done=>setTimeout(done,edge==='trio'?280:90));update(state);render()};",
     "window.enterSettings=()=>{os.activeApp='settings';document.querySelector('nav').remove();document.querySelector('main').dataset.appEntered='settings';render()};",
@@ -109,20 +109,24 @@ try{
     send('pointermove',2,380);await tick();
     send('pointerup',2,380);await tick();await tick();
     const side=pose();
+    const hiddenBeforeSave=document.querySelectorAll('.pet-at.peek').length;
     await new Promise(done=>setTimeout(done,340));
     const sideSaved=pose();
+    const hiddenAfterSave=document.querySelectorAll('.pet-at.peek').length;
     grab();send('pointermove',175,720);await tick();await tick();
     send('pointerup',175,720);await tick();await tick();
     const bottom=pose();
     await new Promise(done=>setTimeout(done,340));
     const bottomSaved=pose();
     gaps.sort((a,b)=>a-b);
-    return {side,sideSaved,bottom,bottomSaved,p95Ms:+gaps[Math.floor(gaps.length*.95)].toFixed(1),maxMs:+gaps.at(-1).toFixed(1),stalls:stalls.slice(0,5)};
+    return {side,sideSaved,hiddenBeforeSave,hiddenAfterSave,bottom,bottomSaved,p95Ms:+gaps[Math.floor(gaps.length*.95)].toFixed(1),maxMs:+gaps.at(-1).toFixed(1),stalls:stalls.slice(0,5)};
   });
   console.log('drag one of three, delayed save',trio);
   if(!process.env.PET_BASELINE){
     assert.equal(trio.side,'-/peek');
     assert.equal(trio.sideSaved,trio.side);
+    assert.equal(trio.hiddenBeforeSave,1);
+    assert.equal(trio.hiddenAfterSave,1);
     assert.equal(trio.bottom,'bottom/hideChat');
     assert.equal(trio.bottomSaved,trio.bottom);
   }

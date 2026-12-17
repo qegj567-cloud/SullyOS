@@ -9,6 +9,25 @@ import {mayObserve} from './observation';
 
 afterEach(()=>vi.restoreAllMocks());
 
+it('旧档贴边按出勤伙伴拆开，展开一位不改变其他人，后来的伙伴不继承',async()=>{
+    const initial=emptyPets();
+    initial.enabled=true;
+    for(const id of ['a','b'])togglePet(initial,id);
+    const state=parsePets(JSON.stringify({...initial,peek:true}));
+    expect(state).not.toHaveProperty('peek');
+    expect(state.pets.a.peek).toBe(true);
+    expect(state.pets.b.peek).toBe(true);
+    state.pets.a.peek=false;
+    togglePet(state,'c');
+    const restored=parsePets(JSON.stringify(state));
+    expect(restored.active.filter(id=>restored.pets[id].peek)).toEqual(['b']);
+    restored.observation={mode:'interval',minutes:3,charId:'a',charIds:['a','b'],apps:[AppID.Launcher]};
+    expect(mayObserve(restored,'a',AppID.Launcher)).toBe(true);
+    expect(mayObserve(restored,'b',AppID.Launcher)).toBe(false);
+    vi.spyOn(DB,'getAsset').mockImplementation(async id=>id===PET_STATE_KEY?JSON.stringify(restored):null);
+    expect(await petHelpSnapshot()).toMatchObject({贴边收纳:'1 位',桌宠已放出:'3'});
+});
+
 it('收回只影响所选伙伴的桌面显示和借眼，保留原位、主宠和任务，最后一位也能单独放回',async()=>{
     const s=emptyPets();
     for(const id of ['a','b',SELF_PET_ID])togglePet(s,id);
