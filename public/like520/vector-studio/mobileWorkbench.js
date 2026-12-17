@@ -1,5 +1,6 @@
 // Phone-only controls edit through the same inputs as the full inspector.
 import {studioPalette} from './studioPalette.js';
+import {defaultStudioSkin} from './figure.js';
 
 const paperColors=[
   ['墨黑','#29262d'],['可可','#523c3c'],['栗棕','#794b3c'],['焦糖','#b97d52'],['杏仁','#e8c9a4'],['奶霜','#fff6ee'],
@@ -8,7 +9,7 @@ const paperColors=[
   ['莓红','#ab536b'],['珊瑚','#db8a83'],['琥珀','#e1a645'],['鼠尾草','#708769'],['松绿','#366365'],['薄荷','#9fe3d2'],
 ];
 export const skinTones=[
-  ['初雪','#fff5ee'],['原色','#ffe8dc'],['桃粉','#ffdace'],['杏仁','#f4c5aa'],['蜜糖','#d99572'],['小麦','#b57250'],
+  ['初雪','#fff5ee'],['柔白',defaultStudioSkin],['原色','#ffe8dc'],['桃粉','#ffdace'],['杏仁','#f4c5aa'],['蜜糖','#d99572'],['小麦','#b57250'],
   ['奶瓷','#fff0dd'],['淡杏','#ffdfbb'],['暖沙','#ebbf93'],['琥珀','#c48c5f'],['栗棕','#85523d'],['可可','#513329'],
   ['冷瓷','#f9ebee'],['柔粉','#f8dadd'],['玫瑰','#dcabab'],['肉桂','#b77568'],['红棕','#824c43'],['深棕','#43262b'],
 ];
@@ -22,7 +23,9 @@ export function tonesFor(input){
 }
 
 export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,gradientOnly,choices,caption,onColorUnavailable}){
-  enableMouseScroll(document.querySelector('aside'));
+  const controls=document.querySelector('aside');
+  enableMouseScroll(controls);
+  guardTouchSliders(controls);
   const panel=document.getElementById('mobileColors');
   const pieceRail=document.createElement('div');
   pieceRail.className='figure-parts paint-pieces';
@@ -177,6 +180,51 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
   }
   portrait.addEventListener('change',refresh);
   return {refresh};
+}
+
+// Mobile browsers can jump to the touched point even before a vertical
+// scroll. Keep native keyboard and mouse controls, but on touch only let
+// a deliberate horizontal drag change the value, relative to its start.
+function guardTouchSliders(container){
+  const slop=8;
+  let drag;
+  container.addEventListener('pointerdown',e=>{
+    const range=e.target;
+    if(e.pointerType!=='touch' || !e.isPrimary || !range.matches('.adjustment input[type=range]:enabled'))return;
+    e.preventDefault();
+    range.setPointerCapture(e.pointerId);
+    drag={range,id:e.pointerId,x:e.clientX,y:e.clientY,start:range.valueAsNumber,value:range.value};
+  });
+  container.addEventListener('input',e=>{
+    // Native touch input fires despite pointerdown.preventDefault(). Stop
+    // those absolute jumps before the existing history handlers see them.
+    if(e.isTrusted && drag?.range===e.target){
+      e.stopImmediatePropagation();
+      drag.range.value=drag.value;
+    }
+  },true);
+  container.addEventListener('pointermove',e=>{
+    if(drag?.id!==e.pointerId || drag.scroll)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!drag.active){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<slop)return;
+      if(Math.abs(dx)<Math.abs(dy)*1.35){drag.scroll=true;return;}
+      // Exclude the slop from the first step to avoid an initial jump.
+      drag.active=true;
+      const {range}=drag;
+      drag.units=(range.max-range.min)/Math.max(1,range.getBoundingClientRect().width-18);
+    }
+    const {range}=drag;
+    const offset=Math.sign(dx)*Math.max(0,Math.abs(dx)-slop);
+    range.valueAsNumber=drag.start+offset*drag.units;
+    if(range.value===drag.value)return;
+    drag.value=range.value;
+    range.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  const finish=e=>{
+    if(drag?.id===e.pointerId)drag=null;
+  };
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(type,finish);
 }
 
 function enableMouseScroll(container){

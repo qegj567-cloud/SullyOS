@@ -12,7 +12,7 @@ function showBlush(character,ms=680){
     if(!w || !h)continue;
     const cx=x+w*(side==='left'?.28:.72),cy=y+h*1.04;
     const cheek=svg('ellipse',{
-      'data-wear-blush':'','aria-hidden':'true','pointer-events':'none',
+      'data-wear-blush':'',style:'display:var(--eye-extras,inline)','aria-hidden':'true','pointer-events':'none',
       cx,cy,rx:Math.max(4,w*.26),ry:Math.max(2.4,h*.14),
       fill:'#ff6fa5',opacity:'.34',transform:anchor.getAttribute('transform') || ''
     });

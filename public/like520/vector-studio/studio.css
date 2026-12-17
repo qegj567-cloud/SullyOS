@@ -148,7 +148,6 @@ button:disabled{color:#a895a0;cursor:default;opacity:.55}
 #eyeSteps{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px;border-bottom:0}
 #eyeSteps button{border-radius:12px;border:1.5px solid var(--line);background:#fff8fb;color:#684d5c;padding:6px 4px;font-weight:600}
 #eyeSteps button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
-#eyeSteps button:last-child{grid-column:span 2}
 .styles svg{width:100%;height:100%;padding:5px 4px 8px}
 .styles p{grid-column:1/-1;font-size:13px;color:var(--muted)}
 #eyeEditor:not([hidden])+#stylePanel .styles button[aria-pressed=true]::before{
@@ -312,7 +311,6 @@ button,.file-button{touch-action:manipulation}
   .eye-workspace #eyeEditor{position:absolute;top:48px;inset-inline:0;margin:0;padding:3px 8px;border:0;background:var(--surface);pointer-events:auto}
   .eye-workspace #eyeSteps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin:0}
   .eye-workspace #eyeSteps button{grid-column:auto;min-height:36px;padding:2px;font-size:12px;white-space:nowrap}
-  .eye-workspace #eyeSteps button:nth-child(n+7){grid-column:span 2}
   .eye-workspace #eyeSteps button[aria-pressed=true]{background:var(--accent);color:#fff}
   .eye-workspace .canvas-tools{top:128px}
   .eye-workspace #stage{top:var(--eye-top);width:calc(100% - var(--eye-rail) - 8px);height:calc(100% - var(--eye-top) - var(--eye-bottom) - 32px)}
@@ -339,7 +337,6 @@ button,.file-button{touch-action:manipulation}
 @media(max-width:350px){
   header .brand-mark{display:none}
   header h1{font-size:16px;white-space:nowrap}
-  header .actions>*{white-space:nowrap}
 }
 
 #scope,#colorTools{display:flex;align-items:center}
@@ -528,7 +525,7 @@ button,.file-button{touch-action:manipulation}
 
 #figurePanel .body-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #figurePanel .body-heading h2{margin:0;font-size:14px}
-#figurePanel .body-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#figurePanel .body-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #figurePanel .body-presets button{display:flex;flex-direction:column;align-items:center;padding:8px 6px;gap:6px;min-width:0;border-radius:16px;background:#fff8fb;border:1.5px solid #f3dfe8}
 #figurePanel .body-presets svg{width:100%;height:130px;pointer-events:none}
 #figurePanel .body-presets button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}

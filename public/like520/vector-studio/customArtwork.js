@@ -1,5 +1,5 @@
 import {cropVector,isSvgFile,isVector,readVector,vectorFile} from './vectorArtwork.js';
-const partTypes={fronthair:'前发',earhair:'耳发',back1:'后发一',back2:'后发二',hairshine:'发丝高光',eyes:'整眼',mouth:'嘴巴',skin:'素体'};
+const partTypes={fronthair:'前发',earhair:'耳发',back1:'头顶',back2:'发尾',tuft:'呆毛',hairshine:'发丝高光',eyes:'整眼',mouth:'嘴巴',skin:'素体'};
 export const artworkTypes=Object.freeze(partTypes);
 const clothingTypes=['headwear','face','collar','bow','sleeve','coat','outer','bottom','sock','shoe','bag','back'];
 export const isArtworkPng=value=>typeof value==='string' && value.length<=2_000_000 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value);

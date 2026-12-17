@@ -360,6 +360,12 @@ export function collectCharSettings(
             characters.filter(x => x.companionAvatar?.source && x.companionAvatar.source !== 'model').length,
         ),
     };
+    // 旧造型没有该开关，不计入主动关闭或开启的统计。
+    const eyesOverHair = characters.flatMap(ch => {
+        const project = ch.chibiStudio?.vectorPet?.project;
+        return project && typeof project === 'object' && !Array.isArray(project) && typeof project.eyesOverHair === 'boolean' ? [project.eyesOverHair] : [];
+    });
+    if (eyesOverHair.length) fields.桌宠眼睛透过头发 = anyCharToggle(eyesOverHair, true);
     if (characters.some(x => x.chatVoiceEnabled === true)) {
         fields.粤语语音 = fields.粤语语音 === '有人选' ? '有人选·主动语音开' : '没人选·主动语音开';
     }

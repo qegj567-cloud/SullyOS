@@ -27,6 +27,7 @@ try{
       if(mobile)await click(page.locator('#workspaceModes [data-workspace-mode="'+name+'"]'));
     };
     const cdp=mobile?await page.context().newCDPSession(page):null;
+    const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
     const drag=async(locator,dx,dy)=>{
       // Wait for try-on motion before comparing screen coordinates.
       await page.locator('#stage').evaluate(stage=>Promise.allSettled(
@@ -35,7 +36,6 @@ try{
       const box=await locator.boundingBox();
       const x=box.x+box.width/2,y=box.y+box.height/2;
       if(cdp){
-        const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
         await touch('touchStart',[{x,y}]);
         await touch('touchMove',[{x:x+dx,y:y+dy}]);
         await touch('touchEnd',[]);
@@ -125,6 +125,29 @@ try{
     assert.ok(moved['cloth-29:whole'].x>0);
     assert.ok(moved['cloth-12-copy-2:whole'].x<0);
 
+    // The list is front-to-back, opposite to SVG paint order.
+    const layers=page.locator('#figurePanel .figure-layers');
+    const listed=()=>layers.locator('[data-layer-part]').evaluateAll(nodes=>nodes.map(n=>n.dataset.layerPart));
+    const paintedOrder=()=>page.locator('#stage [data-figure-plane="clothes"] > [data-figure-part]').evaluateAll(nodes=>nodes.map(n=>n.dataset.figurePart));
+    await click(layers.locator('summary'));
+    await click(layers.locator('[data-layer-part="cloth-12:whole"]'));
+    const original=await listed(),raised=[...original],i=original.indexOf('cloth-12:whole');
+    assert.ok(i>0 && i<original.length-1);
+    [raised[i-1],raised[i]]=[raised[i],raised[i-1]];
+    await click(layers.getByText('上移一层',{exact:true}));
+    assert.deepEqual(await listed(),raised);
+    assert.deepEqual(await paintedOrder(),[...raised].reverse());
+    await click(page.locator('#undo'));assert.deepEqual(await listed(),original);
+    await click(page.locator('#redo'));assert.deepEqual(await listed(),raised);
+    const reordered=await save();
+    await click(layers.getByText('下移一层',{exact:true}));
+    assert.deepEqual(await listed(),original);
+    await page.goto('about:blank');
+    await open();
+    await page.locator('#open').setInputFiles({name:'raised.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(reordered))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    assert.deepEqual(await paintedOrder(),[...raised].reverse());
+
     await open('');
     await click(page.locator('#styles [data-style="fronthair_centerpart2"]'));
     await workspace('color');
@@ -173,7 +196,7 @@ try{
     assert.equal(await mode('发梢提亮').getAttribute('aria-pressed'),'true');
     assert.equal(await gradients.count(),11);
     const strength=page.locator('#gradientStrength');
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'35');
     const changeStrength=async value=>{
       await strength.evaluate((slider,value)=>{
         for(const n of [45,70,value]){
@@ -187,7 +210,7 @@ try{
     assert.equal(await gradients.count(),10);
     assert.equal((await save()).edits.fronthair_centerpart2.center.gradientStrength,0);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'35');
     await click(mode('无渐变'));assert.equal(await gradients.count(),10);
     assert.equal(await strength.isDisabled(),true);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
@@ -201,11 +224,33 @@ try{
     await page.locator('#gradientScope').selectOption('picked');
     assert.equal(await strength.inputValue(),'80');
     await click(page.locator('#gradientDefault'));
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'35');
     await workspace('adjust');
+    // Desktop style previews hide handles until the user selects a piece.
+    if(!mobile)await click(page.locator('#hairPieces button[aria-pressed="true"]'));
     const handles=key=>page.locator('#stage [data-handles="'+key+'"] polygon');
     await drag(handles('center'),20,15);
-    assert.ok((await save()).edits.fronthair_centerpart2.center.x>0);
+    const dragged=await save();
+    assert.ok(dragged.edits.fronthair_centerpart2.center.x>0);
+    if(mobile){
+      // A pinch taking over a live drag preserves both the piece and its redo.
+      await click(page.locator('#undo'));
+      const prior=await save(),box=await handles('center').boundingBox();
+      const finger=(dx,id=1)=>({id,x:box.x+box.width/2+dx,y:box.y+box.height/2});
+      await touch('touchStart',[finger(0)]);
+      await touch('touchMove',[finger(22)]);
+      await page.waitForFunction(x=>document.querySelector('#stage [data-handles="center"] polygon').getBoundingClientRect().x>x+10,box.x);
+      await touch('touchStart',[finger(22),finger(90,2)]);
+      await touch('touchMove',[finger(-15),finger(100,2)]);
+      await page.locator('#resetCamera').waitFor({state:'visible'});
+      await touch('touchEnd',[finger(100,2)]);
+      await touch('touchMove',[finger(-40)]);
+      await touch('touchEnd',[]);
+      assert.deepEqual(await save(),prior);
+      await click(page.locator('#resetCamera'));
+      await click(page.locator('#redo'));
+      assert.deepEqual(await save(),dragged);
+    }
     await workspace('library');
     if(mobile)await click(page.locator('#hairShelves [data-workspace-mode="layers"]'));
     await click(page.locator('#multi'));

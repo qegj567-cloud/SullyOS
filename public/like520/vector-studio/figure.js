@@ -5,7 +5,7 @@ import {fitSurfaceEdge,mirrorBodySurface,nearestBodySurface,readBodySurface,surf
 import {clippedImage} from './partImages.js';
 import {drawnProfile,drawnVertices,tracedEdges,mapDrawnProfiles,readDrawnEdge,splitDrawnEdge} from './drawnEdge.js';
 import {mapTrimMount,registerGarment,wardrobePose} from './garmentRegistration.js';
-import {svg} from './geometry.js';
+import {newProject,svg} from './geometry.js';
 import {sampleRings} from './curves.js';
 import {readTrims,trimName,trimColor,trimInsideDefault,trimBounds,trimPath,trimAnchors,trimInk,flowerCenter,hemFoldPaths} from './trims.js';
 
@@ -68,6 +68,24 @@ export function switchStudioFigure(data,state,body){
   if(state.trims)next.trims=state.trims.map(trim=>resizedBodyTrim(data,trim,state.body,body));
   return next;
 }
+// Set the tone only when creating a base. Existing files with no color
+// edits still inherit the original skin from their shape catalog.
+export const defaultStudioSkin='#ffefe5';
+export function newStudioFigure(data,body,symmetry=true){
+  const state={body,symmetry,clothes:{},edits:{}};
+  return body==='original'?state:setSkinTone(data,state,defaultStudioSkin);
+}
+// A new editor session starts on 01. Keep the legacy project reader and
+// explicit original-body preview links independent of the picker.
+export const studioBodies=['01','02'];
+export function newStudioProject(data,body=studioBodies[0]){
+  const project=newProject();
+  if(body!=='original'){
+    project.figure=newStudioFigure(data,body);
+    project.selected.back1='back1_cap1';
+  }
+  return project;
+}
 // Both segmented bases share a wardrobe. Only the one-piece original needs
 // a separate clothing slot, without any copies of face, hair or uploaded art.
 export function switchProjectBody(data,project,body){
@@ -90,7 +108,7 @@ export function switchProjectBody(data,project,body){
     const other=opposite(body);
     const loadKey=body==='original' || (slots[body] && !slots[other]?.wardrobeOnly)?body:other;
     const target=slots[loadKey]?.figure;
-    next.figure=target?switchStudioFigure(data,target,body):{body,symmetry:state.symmetry,clothes:{},edits:{}};
+    next.figure=target?switchStudioFigure(data,target,body):newStudioFigure(data,body,state.symmetry);
     if(slots[loadKey]?.wardrobeOnly)delete slots[loadKey];
     next.bodySlots=slots;
   }
@@ -235,6 +253,7 @@ export function wornCombinations(groups,clothes){
 export function readFigure(value){
   if(!value || !['original','01','02'].includes(value.body))return null;
   const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{}};
+  if(['round','point','wing','none'].includes(value.ears))result.ears=value.ears;
   if(Array.isArray(value.trims))result.trims=readTrims(value.trims);
   for(const [key,worn] of Object.entries(value.clothes || {})){
     if(!/^[a-z]+$/.test(key))continue;
@@ -259,7 +278,7 @@ export function readFigure(value){
       for(const name of Object.keys(cutFields))if(Number.isFinite(edit[name]))clean[name]=Math.max(0,Math.min(100,edit[name]));
     }
     if(edit.garmentArt && /^cloth-9\d{39}(?:-copy-\d+)?:whole$/.test(key))clean.garmentArt=readGarmentArt(edit.garmentArt);
-    for(const [name,min,max] of [['trimDepth',.5,60],['trimCount',1,32],['trimBend',-100,100],['tailBend',-100,100],['layer',-10000,10000]])if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,name==='trimCount'?Math.round(edit[name]):edit[name]));
+    for(const [name,min,max] of [['trimDepth',.5,60],['trimCount',1,32],['trimBend',-100,100],['tailBend',-100,100],['layer',-layerLimit,layerLimit]])if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,name==='trimCount'?Math.round(edit[name]):edit[name]));
     if(['back','clothes','front'].includes(edit.plane))clean.plane=edit.plane;
     if(typeof edit.trimInside==='boolean')clean.trimInside=edit.trimInside;
     if(/^#[\da-f]{6}$/i.test(edit.trimInsideColor))clean.trimInsideColor=edit.trimInsideColor;
@@ -816,10 +835,11 @@ export function figureLayout(state){
 const clothingOrder={back:20,sock:50,shoe:60,bottom:70,sleeve:75,coat:80,collar:120,bow:130,bag:145,face:160,headwear:170};
 const slotPlanes={back:'back',face:'front',headwear:'front'};
 const planeOrder={back:0,clothes:1,front:2};
+export const layerLimit=10000;
 export function figureLayer(part,state,parts){
   const explicit=state.edits[part.id]?.layer;if(Number.isFinite(explicit))return explicit;
   if(part.trim?.kind==='hem-fold-1')return 140;
-  if(part.trim){const host=parts.find(p=>p.id===part.trim.host);return host?figureLayer(host,state,parts)+.5:81;}
+  if(part.trim){const host=parts.find(p=>p.id===part.trim.host);return host?Math.min(layerLimit,figureLayer(host,state,parts)+.5):81;}
   return (part.defaultLayer ?? clothingOrder[part.slot] ?? 40)+(part.stackOffset || 0);
 }
 export function figurePlane(part,state){
@@ -855,6 +875,13 @@ function traceSpeck(points){
     return area+x*v-y*u;
   },0))<=2;
 }
+// CLIP layer 191 is clipped to the shared 01/02 neck. Keep its original
+// #ffe8dc → #ffcdb2 channel ratios when the wearer changes skin tone.
+const neckShadowPath='M223 180H243V191.1L235 193.27Q233 193.64 231 193.32L223 191.1Z';
+function neckShadowColor(color){
+  const factors=[1,205/232,178/220];
+  return '#'+color.slice(1).match(/../g).map((v,i)=>Math.round(parseInt(v,16)*factors[i]).toString(16).padStart(2,'0')).join('');
+}
 export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true){
 
   const group=svg('g',{'data-figure':kind,transform:figureLayout(state).toString()});
@@ -880,15 +907,23 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
     if(part.skinPart)node.setAttribute('data-basewear',part.skinPart);
     const d=figurePath(part,edit);
     const color=edit.color || part.color;
+    // Keep ears on the head bone, behind the editable face and its texture.
+    if(part.key==='head' && part.ears && state.ears!=='none'){
+      const ears=svg('g',{'data-ears':state.ears || 'round'});
+      ears.append(svg('path',{d:part.ears[{point:1,wing:2}[state.ears] ?? 0],fill:color,'fill-rule':'evenodd'}));
+      node.append(ears);
+    }
     if(part.trim?.kind==='hem-fold-1' && edit.trimInside!==false){
       const inside=svg('g',{'data-trim-inside':''});inside.append(svg('path',{d:hemFoldPaths(part,edit).inside,fill:edit.trimInsideColor || trimInsideDefault}));node.append(inside);
     }
     node.append(svg('path',{d,...(part.trim?trimInk(part,edit,color):{fill:part.customArt?'transparent':color,'fill-rule':'evenodd'})}));
     if(part.trim?.kind.startsWith('flower-'))node.append(svg('path',flowerCenter(part,edit)));
-    if(part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
+    const neckShadow=!data.legacyLook && !part.slot && part.key==='neck' && studioBodies.includes(state.body);
+    if(neckShadow || part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
       const id='figure-regions-'+part.id,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
       const regions=svg('g',{'clip-path':`url(#${id})`,'pointer-events':'none'});
       node.append(clip,regions);
+      if(neckShadow)regions.append(svg('path',{'data-neck-shadow':'',d:neckShadowPath,fill:neckShadowColor(color)}));
       for(const region of part.regions || []){
         const fill=regionColor(part,region,edit) || (region.raised?color:null);if(!fill)continue;
         const regPath=region.edge?d:region.curveD?region.curveD:region.rings
@@ -916,7 +951,12 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
   }
   return group;
 }
-export function headPose(data,state){
+export function headPose(data,state,category){
   const head=data.bodies[state.body].find(p=>p.key==='head'),[l,t,r,b]=head.bounds;
-  return figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
+  // Preserve the original registration box for hats and saved hair edits.
+  const pose=figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
+  if(data.legacyLook)return pose;
+  if(category==='earhair')return pose.translate(238,0).scale(.94,1).translate(-238,0);
+  if(['eyes','nose','mouth'].includes(category))return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+  return pose;
 }

@@ -14,15 +14,16 @@ describe('Desktop pet vector assets', () => {
   });
 
   it('can render another preset’s iris shine without switching eyes', async () => {
-    const {newProject, originalShines} = await loadSource('public/like520/vector-studio/geometry.js');
-    const {originalShineSwatch} = await loadSource('public/like520/vector-studio/eyeArt.js');
-    for (const shine of originalShines) {
+    const {newProject} = await loadSource('public/like520/vector-studio/geometry.js');
+    const {eyeShine} = await loadSource('public/like520/vector-studio/eyeArt.js');
+    for (const shine of ['01','02','03','05','06']) {
       const project = newProject();
       project.edits.eyes_01 = {'left-iris': {shine}};
       const {catalog} = await petAssets(project);
       vi.stubGlobal('document', {createElementNS: () => ({setAttribute() {}, append() {}})});
       try {
-        expect(originalShineSwatch(shine, 'left', catalog, [0, 0, 10, 10])).toBeDefined();
+        const shape=catalog.eyes_01.find((p:{key:string})=>p.key==='left-iris');
+        expect(eyeShine({shape,edit:{shine}}, 'left', '')).toBeDefined();
       } finally {
         vi.unstubAllGlobals();
       }
@@ -40,21 +41,29 @@ describe('Desktop pet vector assets', () => {
     expect(restored.edits.fronthair_01).toEqual(project.edits.fronthair_01);
   });
 
-  it('restores editable center-part locks and preserves root shading after dyeing', async () => {
+  it.each(['fronthair_centerpart2','fronthair_03','fronthair_04'])('restores editable locks and preserves root shading after dyeing %s', async id => {
     const {newProject, readProject, hairShape, hairFill, labels} = await loadSource('public/like520/vector-studio/geometry.js');
     const project = newProject();
-    const id = 'fronthair_centerpart2';
     project.selected.fronthair = id;
-    project.edits[id] = {'wisp-left': {x: -4, pairedWith: 'wisp-right'}, 'wisp-right': {x: 4, pairedWith: 'wisp-left'}};
+    project.edits[id] = {'root-center':{x:2,y:-3,visible:false}};
+    if(id==='fronthair_centerpart2')Object.assign(project.edits[id],{
+      'wisp-left': {x: -4, pairedWith: 'wisp-right'}, 'wisp-right': {x: 4, pairedWith: 'wisp-left'},
+    });
     const {catalog} = await petAssets(project);
     const restored = readProject(JSON.parse(JSON.stringify(project)), catalog, false);
     expect(restored.edits[id]).toEqual(project.edits[id]);
     for (const shape of catalog[id]) expect(labels[shape.key]).toBeTruthy();
     const fill = (key: string, color: string) =>
       hairFill(null, '', hairShape(catalog, id, restored.edits[id], key), color, 'flat');
-    expect(fill('crown', '#bababa')).toBe('#bababa');
     expect(fill('root-center', '#bababa')).toBe('#888888');
-    expect(fill('root-left', '#804020')).toBe('#5e2f17');
+    if(id==='fronthair_centerpart2'){
+      expect(fill('crown', '#bababa')).toBe('#bababa');
+      expect(fill('root-left', '#804020')).toBe('#5e2f17');
+    }else{
+      const keys=catalog[id].filter((p:{optional?:boolean})=>!p.optional).map((p:{key:string})=>p.key);
+      expect(keys.indexOf('root-center')).toBeGreaterThan(keys.indexOf('center'));
+      expect(fill('center','#bababa')).toBe('#bababa');
+    }
   });
 
   it('round-trips hair light overrides including zero without changing old works', async () => {

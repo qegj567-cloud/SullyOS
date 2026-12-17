@@ -116,10 +116,28 @@ function useLocalAssets() {
     });
 }
 
+it('旧造型只挑穿搭时保留原画法，主动重置脸和头发才进入新版', async () => {
+    useLocalAssets();
+    const {createSullyProject,seedQuickVectorProject}=await load('petRuntime');
+    const base=createSullyProject();
+    base.version=17;
+    delete base.eyesOverHair;
+    const before=JSON.stringify(base);
+    const keep=await seedQuickVectorProject('白帆',base,{body:'02'});
+    expect(keep.version).toBe(17);
+    expect(keep).not.toHaveProperty('eyesOverHair');
+    expect(keep.selected).toEqual(base.selected);
+    const reset=await seedQuickVectorProject('白帆',keep,{resetFace:true});
+    expect(reset.version).toBe(18);
+    expect(reset.eyesOverHair).toBe(true);
+    expect(JSON.stringify(base)).toBe(before);
+});
+
 it('挑穿搭切换发型和素体时也保留猫耳和尾巴，只有带头饰的款式才会替换猫耳', async () => {
     useLocalAssets();
     const {createSullyProject, seedQuickVectorProject} = await load('petRuntime');
     const base = createSullyProject();
+    base.eyesOverHair = false;
     base.figure.edits['cloth-119:whole'].x = 8;
     base.figure.edits['cloth-79:whole'].tailBend = -18;
     const keep = await seedQuickVectorProject('白帆', base, {body: '01'});
@@ -128,6 +146,7 @@ it('挑穿搭切换发型和素体时也保留猫耳和尾巴，只有带头饰�
     expect(reset.selected.fronthair).not.toBe(base.selected.fronthair);
     expect(reset.figure.body).toBe('02');
     for (const worn of [keep, reset]) {
+        expect(worn.eyesOverHair).toBe(false);
         expect(worn.figure.clothes).toMatchObject({headwear: 'cloth-119', back: 'cloth-79', coat: 'cloth-25'});
         expect(worn.figure.edits['cloth-119:whole']).toMatchObject({x: 8, color: '#29262d'});
         expect(worn.figure.edits['cloth-79:whole']).toMatchObject({tailBend: -18, color: '#2a2630'});
@@ -170,4 +189,55 @@ it('原始素体只列出适配整套，随机换装与重置五官都保留体�
     expect(restored.figure.clothes).toEqual(worn.figure.clothes);
     expect(restored.figure.edits['cloth-119:whole']).toMatchObject(base.figure.edits['cloth-119:whole']);
     expect((await seedQuickVectorProject('白帆')).figure.body).toBe('01');
+});
+
+it('新素体 01、02 默认用柔白，原色和手动肤色随旧作品及换装保留', async () => {
+    useLocalAssets();
+    const {seedQuickVectorProject} = await load('petRuntime');
+    const {skinTones} = await load('mobileWorkbench');
+    const {setSkinTone, switchProjectBody, readFigure} = await load('figure');
+    const {newProject} = await load('geometry');
+    expect(skinTones.slice(0, 3)).toEqual([['初雪', '#fff5ee'], ['柔白', '#ffefe5'], ['原色', '#ffe8dc']]);
+    for (const body of ['01', '02']) {
+        const fresh = switchProjectBody(shapes, newProject(), body);
+        const dressed = await seedQuickVectorProject('白帆', null, {body});
+        for (const {key, color} of shapes.bodies[body]) {
+            expect(color).toBe('#ffe8dc');
+            const id = body + ':' + key;
+            expect(fresh.figure.edits[id].color).toBe('#ffefe5');
+            expect(dressed.figure.edits[id].color).toBe('#ffefe5');
+        }
+        const old = {...fresh, figure: readFigure({body})};
+        const kept = await seedQuickVectorProject('白帆', old);
+        expect(kept.figure.edits[body + ':head']?.color).toBeUndefined();
+        for (const color of ['#ffe8dc', '#a27965']) {
+            const figure = setSkinTone(shapes, fresh.figure, color);
+            const other = body === '01' ? '02' : '01';
+            const next = await seedQuickVectorProject('白帆', {...fresh, figure}, {body: other});
+            expect(next.figure.edits[other + ':head'].color).toBe(color);
+        }
+    }
+});
+
+it('造型室新建默认 01，选素体只列 01、02，旧版作品仍能载入和还原', async () => {
+    const {studioBodies, newStudioProject, switchProjectBody} = await load('figure');
+    const {readProject} = await load('geometry');
+    expect(studioBodies).toEqual(['01', '02']);
+    const fresh = newStudioProject(shapes);
+    expect(fresh.figure.body).toBe('01');
+    expect(fresh.selected.back1).toBe('back1_cap1');
+    expect(fresh.bodySlots).toBeUndefined();
+    expect(switchProjectBody(shapes, fresh, '02').figure.body).toBe('02');
+
+    const old = newStudioProject(shapes, 'original');
+    old.edits.skin_01 = {head: {color: '#a57961'}};
+    old.figure.clothes = {coat: 'cloth-141'};
+    const catalog = JSON.parse(readFileSync(path.join(studio, 'shapes.json'), 'utf8'));
+    const restored = readProject(JSON.parse(JSON.stringify(old)), catalog);
+    expect(restored.figure.body).toBe('original');
+    const switched = switchProjectBody(shapes, restored, '02');
+    const reloaded = readProject(JSON.parse(JSON.stringify(switched)), catalog);
+    const previous = switchProjectBody(shapes, reloaded, 'original');
+    expect(previous.figure.clothes).toEqual(old.figure.clothes);
+    expect(previous.edits.skin_01.head.color).toBe('#a57961');
 });

@@ -1,9 +1,10 @@
-import {arcIris,newProject,readProject,svg,pose} from './geometry.js';
+import {arcIris,newProject,readSavedProject,isLegacyLook,svg,pose} from './geometry.js';
 import {shareFigureImages} from './partImages.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {createPetScene} from './petScene.js';
+import {browColor,throughLid} from './eyes.js';
 import {wearGarments} from './personalCloset.js';
-import {figureParts,figureLayout,headPose,outfitFitsBody,wornStyles,switchProjectBody} from './figure.js';
+import {figureParts,figureLayout,headPose,outfitFitsBody,wornStyles,newStudioFigure,switchProjectBody} from './figure.js';
 import {wearFeedback} from './wearFeedback.js';
 import {awaitHairTextures} from './hairTexture.js';
 
@@ -84,19 +85,20 @@ export async function seedQuickVectorProject(lookName, baseProject=null, options
 function dressProject({catalog,figures},item,baseProject,options={}){
   const outfit=item.figure || {clothes:item.clothes};
   const clothes=outfit.clothes || {};
-  const source=baseProject && typeof baseProject==='object'?readProject(baseProject,catalog):null;
+  const source=baseProject && typeof baseProject==='object'?readSavedProject(baseProject,catalog):null;
   const targetBody=quickBody(source,options);
   if(!outfitFitsBody(figures,clothes,targetBody))throw Error('穿搭不适用于当前素体');
   const current=source && switchProjectBody(figures,source,targetBody);
   const preserveFace=current && options?.resetFace!==true;
   const project=preserveFace?current:newProject();
   // Resetting the face and hairstyle does not reset the wardrobe or body.
-  const figure=current?.figure || {body:targetBody,symmetry:true,clothes:{},edits:{}};
+  const figure=current?.figure || newStudioFigure(figures,targetBody);
   project.figure=wearGarments(figure,{edits:{},trims:[],...outfit},'outfit').figure;
   if(preserveFace)return project;
   if(current?.bodySlots)project.bodySlots=current.bodySlots;
   // The original body stores its tone, position and uploaded skin outside figure.
   if(current){
+    project.eyesOverHair=current.eyesOverHair!==false;
     if(current.hideFace===true)project.hideFace=true;
     if(current.hiddenFeatures)project.hiddenFeatures={...current.hiddenFeatures};
     project.selected.skin=current.selected.skin;
@@ -111,7 +113,8 @@ function dressProject({catalog,figures},item,baseProject,options={}){
     ? HAIR_PRESETS[hashSeed(String(options.seed))%HAIR_PRESETS.length]
     : HAIR_PRESETS[0];
   if(preset.front && catalog[preset.front])project.selected.fronthair=preset.front;
-  if(preset.back && catalog[preset.back])project.selected.back1=preset.back;
+  const crown=targetBody==='original'?preset.back:preset.back.replace('back1_0','back1_cap');
+  if(catalog[crown])project.selected.back1=crown;
   const eyes=project.edits[project.selected.eyes]={};
   for(const side of ['left','right']){
     eyes[side+'-iris']={color:preset.iris,irisArt:arcIris};
@@ -132,7 +135,13 @@ export function isolatePetIds(root){
 }
 
 async function render(raw){
-  const {catalog,figures}=await loadPetAssets(raw),project=readProject(raw,catalog,false);
+  const [assets,legacy,eyeRenderer]=await Promise.all([
+    loadPetAssets(raw),
+    isLegacyLook(raw)?import('./legacyParts.js'):null,
+    isLegacyLook(raw)?import('./legacyEyes.js'):null,
+  ]);
+  const {catalog,figures}=legacy?legacy.legacyParts(assets):assets;
+  const project=readSavedProject(raw,catalog,false);
   const figureData={...figures,currentFigure:()=>project.figure,mainHairColor:()=>project.hairColor};
   const skin=project.selected.skin, skinShapes=catalog[skin] || [];
   const skinPose=shape=>pose('skin',shape,project.edits[skin]?.[shape.key] || {});
@@ -143,7 +152,7 @@ async function render(raw){
     return [m.a,m.b,m.c,m.d,m.e,m.f];
   };
   const root=svg('svg',{viewBox:'0 0 472 472',width:'100%',height:'100%','aria-hidden':'true'}),body=svg('g',{'data-preview-character':''});
-  const sceneApi=createPetScene({project,catalog,figureData});
+  const sceneApi=createPetScene({project,catalog,figureData,drawEyeLayer:eyeRenderer?.drawLegacyEyes});
   body.append(sceneApi.scene());
   root.append(body);
   await awaitHairTextures(root);
@@ -260,7 +269,7 @@ export async function stickerLayers(raw) {
     if(node.localName==='defs')continue;
     if(!node.dataset.figure){
       const category=node.querySelector('[data-category]')?.dataset.category;
-      if(category)append(category==='nose'?'skin':category,node);
+      if(category)append(category==='nose'?'skin':category==='tuft'?'back1':category,node);
       else if(node.querySelector('#studio-eyes'))append('eyes',node);
       continue;
     }
@@ -300,12 +309,16 @@ export async function stickerLayers(raw) {
     for(const def of defs)root.append(def.cloneNode(true));
     root.append(group);
     sources[key]=new XMLSerializer().serializeToString(root);
+    if(key==='eyes' && project.eyesOverHair && layers.fronthair && sources[key].includes('var(--through-lid,')){
+      root.setAttribute('style','--through-lid:'+throughLid);
+      sources.throughEyes=new XMLSerializer().serializeToString(root);
+    }
   }
   // Use displayed-piece colors, including defaults for eyes without saved edits.
   const pieceColors = (layer, piece) => ['left','right'].map(side => {
     const key=side+'-'+piece;
     return project.edits?.[project.selected.eyes]?.[key]?.color ||
-      layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?project.hairColor || '#000000':'#554559');
+      layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?(isLegacyLook(project)?project.hairColor:browColor(project.hairColor)):'#554559');
   });
-  return {sources,tone,eyeColors:pieceColors(layers.eyes,'iris'),browColors:pieceColors(layers.brows,'brow')};
+  return {sources,tone,eyesOverHair:project.eyesOverHair===true,eyeColors:pieceColors(layers.eyes,'iris'),browColors:pieceColors(layers.brows,'brow')};
 }

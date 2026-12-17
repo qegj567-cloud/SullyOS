@@ -1,3 +1,4 @@
+import {dragPoint} from './alignment.js';
 import {legwearItems} from './glassLeg.js';
 import {createLegEditor} from './legEditor.js';
 import {basewearItems,bodysuit,cutFields,cutControls} from './basewear.js';
@@ -12,7 +13,7 @@ import {addNudges,tonesFor} from './mobileWorkbench.js';
 import {garmentSnapshot,openCloset,outfitClothes,outfitCombinations,readGarmentStyle,removeWorn,setShelf,wearCombination,wardrobeThumbnail,wearClosetRecord,wearGarments,withWornClothes} from './personalCloset.js';
 import {fitSeparate,inspiredLook,lookTag,lookTags} from './wardrobeLooks.js';
 import {trimCatalog,trimInsideDefault,trimAnchors,trimControl} from './trims.js';
-import {displayedFigurePoints,drawFigure,exportGarmentStyle,figureEdgeCenter,figureEdgePath,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
+import {studioBodies,displayedFigurePoints,drawFigure,exportGarmentStyle,figureEdgeCenter,figureEdgePath,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
 
 const slotIcons={
   looks:'M10.5 5a1.5 1.5 0 1 1 1.5 1.5v1.2L4.5 12.5h15L12 7.7M7.5 12.5 6 19.5h12l-1.5-7',
@@ -666,15 +667,26 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const presets=document.createElement('div');
     presets.className='body-presets';
     presets.setAttribute('aria-label','选择素体');
-    for(const id of ['original','01','02']){
-      const label=id==='original'?'原始素体':'素体 '+id;
+    for(const id of studioBodies){
+      const label='素体 '+id;
       const choice=button(label,()=>{
         if(id!==get().body){clearEdge();pointIndex=0;selectBody(id);}
       },get().body===id);
       choice.setAttribute('aria-label',label);choice.prepend(previewBody(id));presets.append(choice);
     }
-    const hint=document.createElement('p');hint.textContent=get().body==='original'?'独立穿搭，可调肤色、头部和身体。':'素体 01 和 02 共用穿搭，支持特殊腿部。';
+    const hint=document.createElement('p');hint.textContent=get().body==='original'?'当前为旧版素体，切换后可撤销。':'素体 01 和 02 共用穿搭，支持特殊腿部。';
     panel.append(presets,hint);
+    if(get().body!=='original'){
+      const ears=document.createElement('div');
+      ears.className='ear-choices';ears.setAttribute('role','group');ears.setAttribute('aria-label','耳朵');
+      for(const [key,name] of Object.entries({round:'圆耳',point:'尖耳',wing:'翼耳',none:'无耳'})){
+        ears.append(button(name,()=>{
+          if((get().ears || 'round')===key)return;
+          set({...get(),ears:key});render(false);show();
+        },(get().ears || 'round')===key));
+      }
+      panel.append(ears);
+    }
     for(const draft of olderBody())panel.append(button('载入'+draft.name+' 的旧稿',draft.load));
   }
   function bodyColors(){
@@ -1155,7 +1167,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const inv=figureLayout(get()).multiply(local?figurePose(part(),edit()):new DOMMatrix(action?undefined:part().fit)).inverse().multiply(stage.getScreenCTM().inverse());
     const bounds=part().bounds;
     const pivot=new DOMPoint((bounds[0]+bounds[2])/2,part().key==='head'?bounds[3]:bounds[1]).matrixTransform(figurePose(part(),edit()));
-    drag={id:e.pointerId,action,pivot,bounds,start:new DOMPoint(e.clientX,e.clientY).matrixTransform(inv),inv,edit:{...edit()},points:figurePoints(part(),edit()).map(p=>[...p]),bends:figureBends(part(),edit()),node:node?pointIndex:null,edge:edge?pointIndex:null,recorded:false};
+    drag={id:e.pointerId,action,pivot,bounds,clientStart:[e.clientX,e.clientY],start:new DOMPoint(e.clientX,e.clientY).matrixTransform(inv),inv,edit:{...edit()},points:figurePoints(part(),edit()).map(p=>[...p]),bends:figureBends(part(),edit()),node:node?pointIndex:null,edge:edge?pointIndex:null,recorded:false};
     if(underPointer)drag.tapTarget=hitId;
     if(edge)drag.surfaceNormal=figureSurfaceDrag(part(),edit(),pointIndex,drag.start);
     if(!local && !action){
@@ -1175,8 +1187,9 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
   stage.addEventListener('pointermove',e=>{
     if(drag?.id!==e.pointerId)return;
     if(!canDrag()){drag=null;return;}
-    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(drag.inv),dx=p.x-drag.start.x,dy=p.y-drag.start.y;
-    if(!drag.recorded && Math.hypot(dx,dy)<2)return;
+    const point=dragPoint(drag,e);
+    if(!point)return;
+    const p=point.matrixTransform(drag.inv),dx=p.x-drag.start.x,dy=p.y-drag.start.y;
     if(drag.trimAnchor!==undefined){
       const trimPoints=drag.trimPoints.map(p=>[...p]),point=trimPoints[drag.trimAnchor];point[0]=Math.max(-1000,Math.min(1000,point[0]+dx));point[1]=Math.max(-1000,Math.min(1000,point[1]+dy));
       const linked=part().trim?.kind==='hem-fold-1' && get().symmetry!==false;

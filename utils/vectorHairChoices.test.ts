@@ -1,0 +1,164 @@
+import {describe,expect,it} from 'vitest';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+
+const studio=path.resolve('public/like520/vector-studio');
+const load=(module:string)=>import(path.join(studio,module+'.js').split(path.sep).join('/'));
+const read=(file:string)=>JSON.parse(readFileSync(path.join(studio,file+'.json'),'utf8'));
+const hair=read('wardrobeHair');
+const catalog={...read('shapes'),...Object.fromEntries(Object.entries(hair).map(([id,row]:[string,any])=>[id,row.shapes]))};
+const styles=Object.keys(catalog).map(id=>({id,categoryKey:id.split('_')[0]}));
+
+describe('造型室的分层发型',()=>{
+  it('眼睛透过头发默认开启，关闭后随作品保存，切换素体不重置',async()=>{
+    const {newProject,readProject}=await load('geometry');
+    const {switchProjectBody}=await load('figure');
+    const figures=read('figureShapes');
+    let project=newProject();
+    expect(project.eyesOverHair).toBe(true);
+    delete project.eyesOverHair;
+    expect(readProject(project,catalog).eyesOverHair).toBe(true);
+    expect(readProject({...project,eyesOverHair:'false'},catalog).eyesOverHair).toBe(true);
+    project.eyesOverHair=false;
+    for(const body of ['01','02','original']){
+      const next=switchProjectBody(figures,project,body);
+      project=readProject(JSON.parse(JSON.stringify(next)),catalog);
+      expect(project.eyesOverHair).toBe(false);
+    }
+  });
+
+  it('旧作品可原样读取，新头顶、耳朵与独立呆毛随素体和作品保留',async()=>{
+    const {newProject,readProject}=await load('geometry');
+    const {switchProjectBody}=await load('figure');
+    const old=newProject();
+    delete old.selected.tuft;
+    expect(readProject(old,catalog).selected).toEqual(old.selected);
+    const project={...old,figure:{...old.figure,body:'01',ears:'wing'},
+      selected:{...old.selected,back1:'back1_cap5',back2:'back2_crop',tuft:'tuft_06'},
+      edits:{tuft_06:{whole:{x:8,angle:25}}}};
+    const next=switchProjectBody(read('figureShapes'),project,'02');
+    const restored=readProject(JSON.parse(JSON.stringify(next)),catalog);
+    expect(restored.figure).toMatchObject({body:'02',ears:'wing'});
+    expect(restored.selected).toEqual(project.selected);
+    expect(restored.edits.tuft_06).toEqual(project.edits.tuft_06);
+    for(const id of ['back1_cap5','back2_crop','tuft_06'])expect(read('pieces/'+id)).toEqual(hair[id]);
+  });
+
+  it('低垂发尾随主色略微提亮，扎发和手动分色保留原色',async()=>{
+    const {newProject,readProject,hairPieceColor}=await load('geometry');
+    const project=newProject();
+    project.hairColor='#333333';
+    project.selected.back2='back2_ribbon';
+    const color=(id:string,key='whole')=>hairPieceColor(project,id,key);
+    expect(color('back2_ribbon')).toBe('#333333');
+    for(const body of ['01','02']){
+      project.figure.body=body;
+      for(const id of ['back2_ribbon','back2_crop','back2_01','back2_04','back2_012','back2_013']){
+        expect(color(id)).toBe('#434343');
+      }
+      for(const id of ['back1_cap1','earhair_01','back2_05','back2_07','back2_011','back2_retouch6','tuft_01']){
+        expect(color(id)).toBe('#333333');
+      }
+    }
+    project.edits.back2_ribbon={whole:{color:'#abcdef'},'extra-1':{source:'back2_05',shapeKey:'left'}};
+    expect(color('back2_ribbon','extra-1')).toBe('#333333');
+    expect(color('back2_ribbon')).toBe('#434343');
+    project.hairPieceColors=true;
+    expect(color('back2_ribbon')).toBe('#abcdef');
+    const restored=readProject(JSON.parse(JSON.stringify(project)),catalog);
+    expect(hairPieceColor(restored,'back2_ribbon','whole')).toBe('#abcdef');
+    expect(restored.hairColor).toBe('#333333');
+    project.hairPieceColors=false;
+    project.hairColor='#ffffff';
+    expect(color('back2_ribbon')).toBe('#ffffff');
+  });
+
+  it('整套随机只搭配同类完整发型，局部随机只换选中的部位',async()=>{
+    const {rollHair,tailType,availableHair}=await load('hairChoices');
+    const selected={back1:'back1_cap2',back2:'back2_crop',tuft:'tuft_01',fronthair:'fronthair_01',earhair:'earhair_02'};
+    const cards=styles.filter(item=>availableHair(item,true,null));
+    expect(cards.filter(i=>i.categoryKey==='back1')).toHaveLength(7);
+    expect(cards.filter(i=>i.categoryKey==='tuft')).toHaveLength(7);
+    for(const mode of ['short','long','tied','all']){
+      for(let n=0;n<50;n++){
+        const result=rollHair(selected,mode,'fronthair',cards,()=>n/50);
+        expect(Object.keys(result).sort()).toEqual(Object.keys(selected).sort());
+        expect(result.back1).toMatch(/^back1_cap/);
+        if(mode!=='all')expect(tailType(result.back2)).toBe(mode);
+        expect(['back2_012','back2_013','back2_014']).not.toContain(result.back2);
+        if(result.back2==='back2_07')expect(result.tuft).toBeNull();
+        for(const id of Object.values(result))if(id)expect(catalog[String(id)]).toBeDefined();
+      }
+    }
+    for(const cat of Object.keys(selected)){
+      const patch=rollHair(selected,'part',cat,cards,()=>0);
+      expect(Object.keys(patch)).toEqual([cat]);
+      expect(patch[cat]).not.toBe(selected[cat as keyof typeof selected]);
+    }
+  });
+});
+
+describe('造型室全局 Roll',()=>{
+  const figures=read('figureShapes');
+  it.each(['original','01','02'])('为 %s 素体搭配发型、五官和衣服，保存后仍能还原',async body=>{
+    const {rollLook}=await load('lookChoices');
+    const {availableHair}=await load('hairChoices');
+    const {newProject,readProject}=await load('geometry');
+    const {outfitFitsBody}=await load('figure');
+    const project=newProject();
+    project.figure.body=body;
+    project.selected.back1=body==='original'?'back1_01':'back1_cap1';
+    const shelf=styles.filter(item=>availableHair(item,body!=='original',project.selected.back1));
+    for(const n of [0,.4,.8,.999]){
+      const next=rollLook(project,figures,shelf,()=>n);
+      expect(next.selected.back1).not.toBe(project.selected.back1);
+      expect(next.selected.back1).toMatch(body==='original'?/^back1_0[1-4]$/:/^back1_cap/);
+      if(body==='original')expect(next.selected.tuft).toBeNull();
+      expect(next.selected.fronthair).not.toBe(project.selected.fronthair);
+      expect(next.selected.back2).toBeTruthy();
+      expect(next.hairColor).not.toBe(project.hairColor);
+      expect(next.mouthStyle).not.toBe(project.mouthStyle);
+      const eyes=next.edits[next.selected.eyes];
+      for(const kind of ['brow','upper','lower','white','iris','lid']){
+        const part=eyes['left-'+kind];
+        expect(eyes['right-'+kind]).toEqual(part);
+        expect(catalog[part.source].some((p:any)=>p.key==='left-'+kind)).toBe(true);
+      }
+      expect(next.figure.body).toBe(body);
+      expect(next.figure.clothes.coat).toBeTruthy();
+      expect(outfitFitsBody(figures,next.figure.clothes,body,next.figure)).toBe(true);
+      const restored=readProject(JSON.parse(JSON.stringify(next)),catalog);
+      expect(restored.selected).toEqual(next.selected);
+      expect(restored.edits[next.selected.eyes]).toEqual(eyes);
+      expect(restored.figure.clothes).toEqual(next.figure.clothes);
+      expect(restored.mouthStyle).toBe(next.mouthStyle);
+    }
+  });
+
+  it('不修改原作品和其他素体草稿，保留隐藏项、自制素材及身体微调',async()=>{
+    const {rollLook}=await load('lookChoices');
+    const {newProject}=await load('geometry');
+    const project=newProject();
+    project.figure={...project.figure,body:'02',ears:'wing',edits:{'02:head':{color:'#eeccbb',x:4}}};
+    project.bodySlots={original:newProject()};
+    project.artwork={fronthair:{selected:0,items:[{name:'自制刘海'}]}};
+    project.hiddenFeatures={eyes:true,mouth:true};
+    project.edits.eyes_01={'left-iris':{color:'#112233'},left:{x:8}};
+    const before=structuredClone(project);
+    const next=rollLook(project,figures,styles,()=>.3);
+    expect(project).toEqual(before);
+    expect(next).toMatchObject({
+      figure:before.figure,bodySlots:before.bodySlots,artwork:before.artwork,
+      hiddenFeatures:before.hiddenFeatures,mouthStyle:before.mouthStyle,edits:before.edits,
+      selected:{skin:before.selected.skin},nose:before.nose,
+    });
+    expect(next.edits.eyes_01['left-brow'].source).toBeTruthy();
+    const hidden=rollLook({...project,hideFace:true},figures,styles,()=>.6);
+    expect(hidden.edits).toEqual(project.edits);
+    expect(hidden.mouthStyle).toBe(project.mouthStyle);
+    const legacy=rollLook({...project,figure:null,hiddenFeatures:{brows:true}},figures,styles,()=>0);
+    expect(legacy.figure.body).toBe('original');
+    expect(legacy.edits.eyes_01['left-brow']).toBeUndefined();
+    expect(legacy.edits.eyes_01['left-iris'].source).toBeTruthy();
+  });
+});

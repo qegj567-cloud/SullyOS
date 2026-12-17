@@ -1244,10 +1244,12 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         }
         await DB.saveAsset('desktop_pet_v1',JSON.stringify({...state,observation:{charId:'pet-a',mode:'interval',minutes:3,apps:['launcher']}}));
         await DB.saveAsset('desktop_pet_api',JSON.stringify({presetId:'fixture',config:{baseUrl:'https://fixture.invalid',apiKey:'fixture',model:'fake/pet'}}));
-        const project={format:'sully-vector-studio',version:17,selected:{fronthair:'fronthair_centerpart2'},
-            hairColor:'#ceb8f0',hairGradient:'darkTop',hairGradientStrength:65,
+        const project={format:'sully-vector-studio',version:18,selected:{fronthair:'fronthair_centerpart2'},
+            hairColor:'#ceb8f0',hairGradient:'darkTop',hairGradientStrength:65,eyesOverHair:false,
             edits:{fronthair_centerpart2:{center:{gradient:'flat'},left:{gradientStrength:0}}},hiddenFeatures:{eyes:true,effects:true}};
         await DB.saveCharacter({id:'pet-a',name:'阿梨',chibiStudio:{vectorPet:{project,updatedAt:10}}} as any);
+        const legacy={format:project.format,version:17,selected:{fronthair:'fronthair_03'},hairColor:'#704030'};
+        await DB.saveCharacter({id:'pet-old',name:'旧造型',chibiStudio:{vectorPet:{project:legacy,updatedAt:9}}} as any);
         const other=await openSpaceDB('u_backup');
         await commitSpaceRows(other,{assets:[{id:'desktop_pet_v1',data:'other-space'}]},false);
         const zip=await JSZip.loadAsync(await (await exportUserSpaces(mode,'current')).arrayBuffer());
@@ -1258,6 +1260,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const cards=(await DB.getMessagesByCharId('pet-a')).filter(m=>m.type==='score_card');
         expect(cards.map(m=>[m.role,m.metadata?.scoreCard])).toEqual([['user',cardData],['assistant',quoteData]]);
         expect((await DB.getCharacter('pet-a'))?.chibiStudio?.vectorPet?.project).toEqual(project);
+        expect((await DB.getCharacter('pet-old'))?.chibiStudio?.vectorPet?.project).toEqual(legacy);
         expect((await readSpaceStore(other,'assets')).find(a=>a.id==='desktop_pet_v1').data).toBe('other-space');
         const media=await JSZip.loadAsync(await (await exportUserSpaces('media_only','current')).arrayBuffer());
         await DB.saveAsset('desktop_pet_v1','keep');await importUserSpaces(media);

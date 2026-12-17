@@ -1,3 +1,4 @@
+import {isLowerTail} from './hairChoices.js';
 import {restorePairs,validFrame} from './hairMirror.js';
 import {readArtwork,readArtImage} from './customArtwork.js';
 import {isVector} from './vectorArtwork.js';
@@ -8,7 +9,7 @@ import {warpPath} from './curves.js';
 import {deformContour,eyeContour,maxContourNodes} from './contour.js';
 import {applyHairTexture} from './hairTexture.js';
 export const units = 472;
-export const categories = { fronthair: '前发', earhair: '耳发', back1: '后发一', back2: '后发二', eyes: '五官', skin:'头与身体', clothes:'衣服' };
+export const categories = { fronthair: '前发', earhair: '耳发', back1: '头顶', back2: '发尾', tuft: '呆毛', eyes: '五官', skin:'头与身体', clothes:'衣服' };
 export const labels = { tuft:'呆毛', left: '左片', right: '右片', center: '中片', whole: '整片', 'root-left':'左发窝', 'root-right':'右发窝', head:'头部', body:'身体',
   crown:'发顶', 'side-left':'左鬓发', 'side-right':'右鬓发', 'wisp-left':'左细发', 'wisp-right':'右细发', 'root-center':'中发窝',
   iris:'眼珠', upper:'上睫毛', white:'眼白', lower:'下睫毛', lid:'眼皮', brow:'眉毛' };
@@ -24,7 +25,6 @@ export const controls = {
 export const arcIris='arc';
 export const hairLightStyles={band:{name:'柔光带',path:'M70 158 Q235 83 405 158 L405 164 Q235 100 70 164Z'},...hairLights};
 export const shineNames={dot:'圆点',star:'五角星',cross:'十字',spark:'四角星'};
-export const originalShines=['01','02','03','05','06'];
 export const defaults = Object.fromEntries(Object.entries(controls).map(([key, spec]) => [key, spec[3]]));
 
 export function svg(tag, attributes = {}) {
@@ -74,13 +74,37 @@ export function pose(category, shape, edit) {
   return edit.flipX?matrix.translate(left+right,0).scale(-1,1):matrix;
 }
 export const matchesHair=key=>/^(left|right)-(brow|upper|lower)$/.test(key);
-export const baseColor = shape => shape.key.endsWith('-white') ? '#ffffff' : matchesHair(shape.key) ? '#000000' : shape.color || ((shape.kind || shape.key).startsWith('root-') ? '#797979' : '#aaaaaa');
+const isHairRoot=shape=>(shape.kind || shape.key).startsWith('root-');
+export const baseColor = shape => shape.key.endsWith('-white') ? '#ffffff' : matchesHair(shape.key) ? '#000000' : shape.color || '#aaaaaa';
 // Keep saved mode names. Both directions only add light to the original dye.
 export const hairGradients={darkTop:'发梢提亮',flat:'无渐变',lightTop:'发顶提亮'};
 export const defaultHairGradient='darkTop';
-// 25% on the slider matches the hand-painted fringe, with room for a stronger tint.
-export const defaultGradientStrength=25;
+export const defaultGradientStrength=35;
 const strengthPercent=value=>Math.max(0,Math.min(100,Math.round(value)));
+
+function blendHair(color,target,amount){
+  // The cached style cards follow a CSS swatch. Exported art uses literal colours.
+  if(!color.startsWith('#'))return `color-mix(in srgb, ${color}, ${target?'white':'black'} ${amount*100}%)`;
+  return '#'+color.slice(1).match(/../g).map(pair=>{
+    const channel=parseInt(pair,16);
+    return Math.round(channel+(target-channel)*amount).toString(16).padStart(2,'0');
+  }).join('');
+}
+
+// Derive the lighter base before the strand gradient. Never bake it into
+// the main dye or a saved override, including when swapping rear pieces.
+export function defaultHairColor(body,id,color,edit={}){
+  if((body==='01' || body==='02') && isLowerTail(edit.source || id) && !edit.texture && !edit.highlight){
+    return blendHair(color,255,.08);
+  }
+  return color;
+}
+export function hairPieceColor(project,id,key){
+  const edit=project.edits[id]?.[key];
+  if(project.hairPieceColors && edit?.color)return edit.color;
+  if(isLegacyLook(project))return project.hairColor;
+  return defaultHairColor(project.figure?.body,id,project.hairColor,edit);
+}
 
 export function hairFill(parent,id,shape,color,mode,edit={}){
   // Keep the two inked layers of the original black haircut distinct.
@@ -94,35 +118,30 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
     parent.append(ink);
     return 'url(#'+id+')';
   }
-  const blend=(target,amount)=>{
-    // The cached style cards follow a CSS swatch. Exported art uses literal colours.
-    if(!color.startsWith('#'))return `color-mix(in srgb, ${color}, ${target?'white':'black'} ${amount*100}%)`;
-    return '#'+color.slice(1).match(/../g).map(pair=>{
-      const channel=parseInt(pair,16);
-      return Math.round(channel+(target-channel)*amount).toString(16).padStart(2,'0');
-    }).join('');
-  };
-  // A painted root keeps its relative depth when the whole style is dyed.
-  if(shape.shade)color=blend(0,shape.shade);
-  if(mode==='flat')return color;
+  // Older triangle pieces have no shade metadata. A highlight on a recessed
+  // root fades towards the dye, never towards white like an exposed lock.
+  if(edit.legacyLook && shape.shade)color=blendHair(color,0,shape.shade);
+  const shade=edit.legacyLook?0:shape.shade ?? (isHairRoot(shape) ? .269 : 0);
+  const tone=amount=>shade ? blendHair(color,0,shade*(1-amount)) : amount ? blendHair(color,255,amount) : color;
+  const base=tone(0);
+  if(mode==='flat')return base;
   const reverse=mode==='lightTop';
   if(edit.texture || edit.highlight){
     // Uploaded overlays were painted against the original three-stop base.
-    const light=blend(255,.12),dark=blend(0,.08);
+    const light=tone(.12),dark=blendHair(base,0,.08);
     const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:shape.bounds[1],y2:shape.bounds[3]});
     gradient.append(svg('stop',{offset:'0%','stop-color':reverse?light:dark}),
-      svg('stop',{offset:'50%','stop-color':color}),svg('stop',{offset:'100%','stop-color':reverse?dark:light}));
+      svg('stop',{offset:'50%','stop-color':base}),svg('stop',{offset:'100%','stop-color':reverse?dark:light}));
     parent.append(gradient);
     return 'url(#'+id+')';
   }
-  // Match the painted 中分2 fringe (#bababa at the root, #bdbdbd in the
-  // middle, #c3c3c3 at the tip). Fade the light up each individual lock.
-  const strength=(edit.gradientStrength ?? defaultGradientStrength)/defaultGradientStrength;
-  if(!strength)return color;
+  // Preserve the original 25% reference swatch for explicit slider values.
+  const strength=(edit.gradientStrength ?? (edit.legacyLook?25:defaultGradientStrength))/25;
+  if(!strength)return base;
   const [,top,,bottom]=shape.visualBounds || shape.bounds;
   const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:reverse?top:bottom,y2:reverse?bottom:top});
   for(const [i,amount] of [.13,.08,.04,.015,0].entries()){
-    gradient.append(svg('stop',{offset:i*25+'%','stop-color':amount?blend(255,amount*strength):color}));
+    gradient.append(svg('stop',{offset:i*25+'%','stop-color':tone(amount*strength)}));
   }
   parent.append(gradient);
   return 'url(#'+id+')';
@@ -200,7 +219,7 @@ export function drawPiece(category, shape, edit, outline = false) {
     for(const region of shape.sullyTones)details.append(svg('path',{d:region.path,fill:tint(region.fill)}));
     group.append(clip,details);
   }
-  if(isHair(category) && edit.hairShine && (!edit.texture || edit.hairShineStyle==='custom') && !edit.highlight && !(shape.kind || shape.key).startsWith('root-')){
+  if(isHair(category) && edit.hairShine && (!edit.texture || edit.hairShineStyle==='custom') && !edit.highlight && !isHairRoot(shape)){
     const id='hair-shine-'+category+'-'+shape.key,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
     const common={'data-hair-shine':'','clip-path':`url(#${id})`,'pointer-events':'none'};
     group.append(clip,edit.hairShineStyle==='custom'?svg('use',{...common,href:'#studio-custom-hair-light'}):svg('path',{...common,d:(hairLightStyles[edit.hairShineStyle] || hairLightStyles.band).path,...hairLightPaint(edit,color),'fill-rule':'evenodd'}));
@@ -209,7 +228,7 @@ export function drawPiece(category, shape, edit, outline = false) {
   return group;
 }
 
-export const isHair=category=>['fronthair','earhair','back1','back2'].includes(category);
+export const isHair=category=>['fronthair','earhair','back1','back2','tuft'].includes(category);
 export const hairGroup='group';
 export const isExtra=key=>/^extra-[1-9]\d*$/.test(key);
 export function hairSourcesMatch(id,source){
@@ -239,21 +258,37 @@ export function setHiddenFeatures(project,hidden){
   else delete project.hiddenFeatures;
 }
 
+// v18 opts a saved project into the new face and hair geometry. Loading a
+// draft in the editor upgrades its working copy only. The runtime and the
+// quick wardrobe must not opt in on the owner's behalf.
+const projectVersion=18;
+export const isLegacyLook=data=>data?.version<18;
+export function readSavedProject(data,catalog,includeBodies=true){
+  const project=readProject(data,catalog,includeBodies,isLegacyLook(data));
+  if(isLegacyLook(data)){
+    // readProject already migrates pre-v17 dyes and transforms.
+    project.version=17;
+    delete project.eyesOverHair;
+  }
+  return project;
+}
+
 export function newProject() {
-  return { format:'sully-vector-studio', version:17, hideFace:false, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
+  return { format:'sully-vector-studio', version:projectVersion, hideFace:false, eyesOverHair:true, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
   }, edits:{} };
 }
 
-export function readProject(data, catalog, includeBodies=true) {
+export function readProject(data, catalog, includeBodies=true, legacyLook=false) {
   // A text-only restore can leave the image fields awaiting a matching
   // media backup. Do not silently save over that version with empty art.
   const missingImage = Object.values(data?.artwork || {}).some(s=>s?.items?.some?.(item=>item?.png==='')) ||
     Object.values(data?.figure?.edits || {}).some(e=>e?.texture==='' || e?.garmentArt && !e.texture) ||
     Object.values(data?.edits || {}).some(slots=>Object.values(slots || {}).some(e=>e?.texture==='' || e?.highlight==='' || e?.bodyPng===''));
   if(missingImage)throw Object.assign(Error('缺少自制贴图，请先恢复对应的媒体备份。'),{code:'missing-artwork'});
-  if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>17 || !data.selected) throw Error('请选择造型室保存的作品');
+  if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>projectVersion || !data.selected) throw Error('请选择造型室保存的作品');
   const project = newProject();
+  project.eyesOverHair=data.eyesOverHair!==false;
   if(data.hideFace===true)project.hideFace=true;
   else setHiddenFeatures(project,data.hiddenFeatures);
   for(const group of ['hair','skin','clothes']){
@@ -286,7 +321,8 @@ export function readProject(data, catalog, includeBodies=true) {
   for (const cat of Object.keys(categories)) {
     if(cat==='clothes')continue;
     if(!project.groupOutlines.hair && isHair(cat) && data.hairOutlines?.[cat]===true)project.hairOutlines[cat]=true;
-    if (cat === 'skin' && data.selected.skin === undefined) continue;
+    // Older saves have no tuft slot. Preserve the absence on a wardrobe-only save.
+    if ((cat==='skin' || cat==='tuft') && data.selected[cat]===undefined) continue;
     const id = data.selected[cat];
     if (id !== null && !(Object.hasOwn(catalog, id) && id.startsWith(cat+'_'))) throw Error('作品中的部件不存在');
     project.selected[cat] = id;
@@ -318,7 +354,7 @@ export function readProject(data, catalog, includeBodies=true) {
       if(id.startsWith('eyes_') && key.endsWith('-iris')){
         if(saved.irisArt==='none' || saved.irisArt===arcIris)edit.irisArt=saved.irisArt;
         else if(data.version<=5 && ['01','02','03','05','06','07'].includes(saved.irisArt))edit.irisArt=arcIris;
-        if(['none',...originalShines,...Object.keys(shineNames),...Object.keys(eyeLights)].includes(saved.shine))edit.shine=saved.shine;
+        if(['none',...Object.keys(shineNames),...Object.keys(eyeLights)].includes(saved.shine))edit.shine=saved.shine;
         if(typeof saved.shineColor==='string' && /^#[0-9a-f]{6}$/i.test(saved.shineColor))edit.shineColor=saved.shineColor;
         if(['above','below'].includes(saved.shineOrder))edit.shineOrder=saved.shineOrder;
       }
@@ -336,6 +372,7 @@ export function readProject(data, catalog, includeBodies=true) {
       }else if(isExtra(key))throw Error('作品中的发片来源不存在');
       else if (typeof source === 'string' && source.split('_')[0] === id.split('_')[0] && Object.hasOwn(catalog, source) && catalog[source].some(p => p.key === key)) edit.source = source;
       if(hair && key!==hairGroup && validFrame(saved.mirrorFrame))edit.mirrorFrame=saved.mirrorFrame.slice();
+      if(id.startsWith('eyes_') && /-(upper|lower)$/.test(key) && saved.followHair===true)edit.followHair=true;
       if(typeof saved.flipX==='boolean')edit.flipX=saved.flipX;
       if (typeof saved.visible === 'boolean') edit.visible = saved.visible;
       if (id.startsWith('eyes_') && ['left','right'].includes(key) && /^eyes_(?:0[1-7]|sully)$/.test(saved.frame) && catalog[saved.frame]) edit.frame=saved.frame;
@@ -391,7 +428,10 @@ export function readProject(data, catalog, includeBodies=true) {
       const slots=project.edits[id] || {};
       for(const key of [...catalog[id].map(s=>s.key),...Object.keys(slots).filter(isExtra)]){
         const edit=slots[key] || {},shape=catalog[edit.source || id]?.find(s=>s.key===(edit.shapeKey || key));
-        if(shape)pieces.push({id,key,color:edit.color || baseColor(shape),visible:edit.visible ?? !shape.optional});
+        if(shape){
+          const fallback=legacyLook && isHairRoot(shape) && !shape.color?'#797979':baseColor(shape);
+          pieces.push({id,key,color:edit.color || fallback,visible:edit.visible ?? !shape.optional});
+        }
       }
     }
     const visible=pieces.filter(p=>p.visible);

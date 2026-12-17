@@ -114,7 +114,7 @@ beforeAll(() => {
 const STUDIO_DIR = path.resolve('public/like520/vector-studio');
 // The studio runs as unbundled JS. Import the public modules alongside
 // their actual catalog files, after the test DOM has been installed.
-type StudioFile = 'figure' | 'glassLeg' | 'curves' | 'geometry' | 'personalCloset' | 'trims' | 'trimOperations' | 'wardrobeLooks' | 'petScene' | 'motions/poses';
+type StudioFile = 'alignment' | 'eyePresets' | 'drawnFinishes' | 'eyes' | 'eyeArt' | 'figure' | 'glassLeg' | 'curves' | 'geometry' | 'personalCloset' | 'trims' | 'trimOperations' | 'wardrobeLooks' | 'petScene' | 'motions/poses';
 function loadStudio(file: StudioFile) {
   return import(path.join(STUDIO_DIR, file + '.js').split(path.sep).join('/'));
 }
@@ -136,6 +136,189 @@ function contrastRatio(a: string, b: string) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+it('十一款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，回勾内侧保留眼白',async()=>{
+  const {eyePart,updateEyeOpening,scleraPath}=await loadStudio('eyes');
+  const {sampleRings}=await loadStudio('curves');
+  for(let n=1;n<=11;n++){
+    const source='eyes_'+String(n).padStart(2,'0');
+    for(const side of ['left','right']){
+      const left=side==='left',x=left?180:295;
+      const edits={[side+'-upper']:{source}};
+      const part=(kind:string)=>eyePart(shapesCatalog,'eyes_01',edits,side+'-'+kind);
+      const upper=part('upper'),edge=new MiniSvgNode('path');
+      updateEyeOpening({querySelectorAll:()=>[edge],querySelector:()=>null},upper);
+      const clip=edge.getAttribute('d')!;
+      if(n===4){expect(clip).toBe('');continue;}
+      if(n===8 || n===11)expect(clip.match(/M/g)?.length,source+side).toBeGreaterThan(1);
+      const ring=sampleRings(upper.shape.path)[0];
+      let y=-Infinity;
+      for(let i=1;i<ring.length;i++){
+        const [a,b]=ring[i-1],[c,d]=ring[i];
+        if((a<=x)!==(c<=x))y=Math.max(y,b+(d-b)*(x-a)/(c-a));
+      }
+      expect(y).toBeCloseTo(261,1);
+      const white=scleraPath(part('iris'),upper);
+      const xs=sampleRings(white)[0].map(([x]:number[])=>x);
+      if(n===1 || n===10)expect(left?Math.min(...xs):475-Math.max(...xs)).toBeLessThan(136);
+    }
+  }
+});
+
+it('眼皮沿睫毛移动，默认随素体头部肤色加深',async()=>{
+  const {eyePart,eyelidColor}=await loadStudio('eyes');
+  const {newProject}=await loadStudio('geometry');
+  const project=newProject();
+  const color=()=>eyelidColor(project,shapesCatalog,figureShapes);
+  for(const body of ['01','02']){
+    project.figure={body,edits:{}};
+    expect(color()).toBe('#d1beb4');
+    project.figure.edits[body+':head']={color:'#cc9877'};
+    expect(color()).toBe('#a77d62');
+  }
+  for(let i=1;i<=7;i++){
+    const lid=(y:number)=>eyePart(shapesCatalog,'eyes_01',{
+      'left-upper':{source:'eyes_11',y},'left-lid':{source:'eyes_0'+i},
+    },'left-lid').shape;
+    expect(lid(8).bounds[1]-lid(0).bounds[1]).toBeCloseTo(8);
+    expect(lid(0).path).not.toMatch(/NaN|Infinity/);
+  }
+});
+
+it('眼皮主线中点一致，07 连续成弧，04 保留第二条线',async()=>{
+  const {eyePart}=await loadStudio('eyes');
+  const {rings,split}=await loadStudio('curves');
+  for(const side of ['left','right']){
+    for(const upper of ['eyes_01','eyes_08','eyes_11']){
+      let anchor:number[]|undefined;
+      for(let i=1;i<=7;i++){
+        const key=side+'-lid';
+        const edits={[side+'-upper']:{source:upper,angle:15},[key]:{source:'eyes_0'+i}};
+        const paths=rings(eyePart(shapesCatalog,'eyes_01',edits,key).shape.path);
+        expect(paths).toHaveLength(i===4?2:1);
+        const [a,b]=paths[0].map((span:number[][])=>split(span,.5)[0][3]);
+        const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+        anchor ??= mid;
+        expect(mid[0]).toBeCloseTo(anchor[0],2);
+        expect(mid[1]).toBeCloseTo(anchor[1],2);
+      }
+    }
+  }
+});
+
+it('规整十字的竖线超过横线两倍，方圆微调后仍保持长轴',async()=>{
+  const {shineSymbol}=await loadStudio('eyeArt');
+  const {sampleRings}=await loadStudio('curves');
+  for(const curve of [0,-60,60]){
+    const ring=sampleRings(shineSymbol('cross',curve).getAttribute('d'))[0];
+    const span=(i:number)=>{
+      const values=ring.map((p:number[])=>p[i]);
+      return Math.max(...values)-Math.min(...values);
+    };
+    expect(span(1)).toBeGreaterThan(span(0)*2);
+    if(!curve)expect(span(0)).toBe(2);
+  }
+});
+
+it('眼白只依据当前眼珠与睫毛生成，单眼的缩放、移动和换款各自生效',async()=>{
+  const {scleraPath,eyePart}=await loadStudio('eyes');
+  const {newProject,readProject}=await loadStudio('geometry');
+  const project=newProject();
+  project.edits.eyes_01={
+    'left-upper':{source:'eyes_11'}, 'right-upper':{source:'eyes_10'},
+    'left-iris':{source:'eyes_08'}, 'right-iris':{source:'eyes_09'},
+  };
+  const edits=readProject(JSON.parse(JSON.stringify(project)),shapesCatalog).edits.eyes_01;
+  const part=(key:string)=>eyePart(shapesCatalog,'eyes_01',edits,key);
+  const white=(side:string)=>scleraPath(part(side+'-iris'),part(side+'-upper'),part(side+'-white').edit);
+  const left=white('left'),right=white('right');
+  expect(edits).toEqual(project.edits.eyes_01);
+  for(const edit of [{x:-4},{height:120},{curve:40},{source:'eyes_09'}]){
+    edits['left-iris']={source:'eyes_08',...edit};
+    expect(white('left')).not.toEqual(left);
+    expect(white('left')).not.toMatch(/NaN|Infinity/);
+    expect(white('right')).toEqual(right);
+  }
+  for(const id of ['eyes_08','eyes_09','eyes_10','eyes_11']){
+    expect(JSON.parse(readFileSync(path.join(STUDIO_DIR,'pieces',id+'.json'),'utf8'))).toEqual(shapesCatalog[id]);
+    for(const shape of shapesCatalog[id])expect(shape.path).toMatch(/^M.*[CQ].*Z$/);
+  }
+});
+
+it('每款眼珠换款时中心不变，整眼预设沿用现有的可编辑存档结构',async()=>{
+  const {eyePart}=await loadStudio('eyes');
+  const {newProject,readProject}=await loadStudio('geometry');
+  const {eyePresets,presetParts}=await loadStudio('eyePresets');
+  expect(eyePresets).toHaveLength(24);
+  for(const side of ['left','right']){
+    for(const source of Object.keys(shapesCatalog).filter(k=>k.startsWith('eyes_'))){
+      const key=side+'-iris';
+      if(!shapesCatalog[source].some((s:{key:string})=>s.key===key))continue;
+      const {shape:{bounds:[l,t,r,b]}}=eyePart(shapesCatalog,'eyes_01',{[key]:{source}},key);
+      expect((l+r)/2).toBeCloseTo(side==='left'?180:295);
+      expect((t+b)/2).toBeCloseTo(275);
+    }
+    for(const preset of eyePresets){
+      const project=newProject(),lid=side+'-lid';
+      const parts=presetParts(preset,side,{[lid]:{color:'#bb6644'}});
+      expect(parts[lid].color).toBe('#bb6644');
+      expect(parts[side+'-brow']).toBeUndefined();
+      project.edits.eyes_01=parts;
+      expect(readProject(JSON.parse(JSON.stringify(project)),shapesCatalog).edits.eyes_01).toEqual(parts);
+    }
+  }
+});
+
+it('月牙和碎星用完整圆形贴着睫毛，移动睫毛时保留手调高低',async()=>{
+  const {drawEyeShine,eyePart}=await loadStudio('eyes');
+  for(const side of ['left','right']){
+    for(const shine of ['03','06','dot']){
+      const anchor=(y:number,shineY=0)=>{
+        const edits={
+          [side+'-upper']:{source:'eyes_08',y},
+          [side+'-iris']:{source:'eyes_09',height:125,shine,shineY},
+        };
+        const part=(kind:string)=>eyePart(shapesCatalog,'eyes_01',edits,side+'-'+kind);
+        const g=drawEyeShine(part('iris'),side,part('upper')).children[0];
+        if(shine!=='dot'){
+          const disk=g.children[0].getAttribute('d').split('Z')[0];
+          expect(disk.match(/A/g)).toHaveLength(2);
+        }
+        return Number(g.getAttribute('transform').match(/^translate\(\S+ ([^)]+)\)/)[1]);
+      };
+      const base=anchor(0);
+      expect(anchor(5)-base).toBeCloseTo(shine==='dot'?0:4);
+      expect(anchor(5,7)-anchor(5)).toBeCloseTo(7);
+    }
+  }
+});
+
+it('内置眼珠的每个接点都沿同一条切线平滑过渡',async()=>{
+  const {rings}=await loadStudio('curves');
+  for(const [id,parts] of Object.entries(shapesCatalog) as [string,{key:string,path:string}[]][]){
+    if(!id.startsWith('eyes_'))continue;
+    for(const part of parts.filter(p=>p.key.endsWith('-iris'))){
+      const [segments]=rings(part.path);
+      for(let i=0;i<segments.length;i++){
+        const [,,a,p]=segments[i],b=segments[(i+1)%segments.length][1];
+        const ux=p[0]-a[0],uy=p[1]-a[1],vx=b[0]-p[0],vy=b[1]-p[1];
+        expect((ux*vx+uy*vy)/(Math.hypot(ux,uy)*Math.hypot(vx,vy)),id+part.key).toBeCloseTo(1,6);
+      }
+    }
+  }
+});
+
+it('内置高光镜像内收，并在基准位置上保留同向和内收偏移',async()=>{
+  const {eyeShine}=await loadStudio('eyeArt');
+  const {eyeLights}=await loadStudio('drawnFinishes');
+  const {shineNames}=await loadStudio('geometry');
+  for(const shine of Object.keys({...eyeLights,...shineNames}))for(const side of ['left','right']){
+    const shape={bounds:[0,0,50,60]};
+    const offset=(edit:object)=>eyeShine({shape,edit:{shine,...edit}},side,'').children[0].getAttribute('transform');
+    expect(offset({})).toContain(side==='left'?'translate(31 30)':'translate(19 30)');
+    expect(offset({shineIn:2,shineX:1})).toContain(side==='left'?'translate(34 30)':'translate(18 30)');
+  }
+});
+
 it('桌宠拖动时复用自己的汗滴和动感线，切换动作后不会误用其他道具', async () => {
   const {poses} = await loadStudio('motions/poses');
   const lift = poses.find((p: {id: string}) => p.id === 'lift');
@@ -153,9 +336,25 @@ it('桌宠拖动时复用自己的汗滴和动感线，切换动作后不会误�
   expect(next.faceProps(actor)[0] === drop).toBe(false);
 });
 
+it('画布按屏幕像素过滤触屏抖动，正常拖动跟手，鼠标可小幅调整', async () => {
+  const { dragPoint } = await loadStudio('alignment');
+  const drag = { clientStart: [100, 150], moved: false };
+  const move = (dx: number, dy: number, pointerType = 'touch') =>
+    dragPoint(drag, { clientX: 100 + dx, clientY: 150 + dy, pointerType });
+  expect(move(5, 4)).toBeNull();
+  expect(move(8, 0)).toBeNull();
+  expect(drag.moved).toBe(false);
+  expect(move(10, 0).x).toBeLessThan(102);
+  expect(move(0, -30)).toMatchObject({ x: 100, y: 120 });
+  expect(drag.moved).toBe(true);
+  expect(move(2, 0)).toMatchObject({ x: 100, y: 150 });
+  drag.moved = false;
+  expect(move(2, 0, 'mouse')).toMatchObject({ x: 102, y: 150 });
+});
+
 describe('造型室发片渐变', () => {
   it('按中分2灰模从每片自己的发梢向上淡出，白发不变灰，调整轮廓后仍跟随发片', async () => {
-    const {newProject, hairShape} = await loadStudio('geometry');
+    const {newProject, hairShape, defaultGradientStrength} = await loadStudio('geometry');
     const {createPetScene} = await loadStudio('petScene');
     const project = newProject();
     const id = 'fronthair_centerpart2';
@@ -172,22 +371,78 @@ describe('造型室发片渐变', () => {
       expect([Number(gradient.getAttribute('y1')),Number(gradient.getAttribute('y2'))]).toEqual([bottom,top]);
       return gradient.children.map(child => child.getAttribute('stop-color'));
     };
+    expect(defaultGradientStrength).toBe(35);
     expect(project.hairGradient).toBe('darkTop');
     for (const {key} of catalog[id]) {
       const colors = stops(key);
       if (key.startsWith('root-')) expect(colors.at(-1)).toBe('#888888');
-      else expect(colors).toEqual(['#c3c3c3','#c0c0c0','#bdbdbd','#bbbbbb','#bababa']);
+      else expect(colors).toEqual(['#c7c7c7','#c2c2c2','#bebebe','#bbbbbb','#bababa']);
     }
     project.hairColor = '#ffffff';
     expect(stops('center')).toEqual(Array(5).fill('#ffffff'));
     project.hairColor = '#ceb8f0';
     const copy = {source: id,shapeKey:'left',contour:[[0,-20],[0,0],[0,0],[0,37]]};
-    expect(stops('extra-1',{'extra-1':copy})).toEqual(['#d4c1f2','#d2bef1','#d0bbf1','#cfb9f0','#ceb8f0']);
+    expect(stops('extra-1',{'extra-1':copy})).toEqual(['#d7c5f3','#d3c0f2','#d1bcf1','#cfb9f0','#ceb8f0']);
+    project.hairGradientStrength = 25;
+    expect(stops('left')).toEqual(['#d4c1f2','#d2bef1','#d0bbf1','#cfb9f0','#ceb8f0']);
     project.hairGradientStrength = 100;
     expect(stops('left')[0]).toBe('#e7ddf8');
     project.edits[id] = {center:{gradientStrength:50}};
     expect(stops('center')[0]).toBe('#dbcaf4');
     expect(stops('center').at(-1)).toBe('#ceb8f0');
+  });
+
+  it('左右和中发窝始终比同色刘海深，复制、缩略图与反向满强度渐变遵循同一规则', async () => {
+    const {hairShape, hairFill, baseColor} = await loadStudio('geometry');
+    const custom = JSON.parse(readFileSync(path.join(STUDIO_DIR, 'wardrobeHair.json'), 'utf8'));
+    const catalog = {...shapesCatalog, fronthair_centerpart2: custom.fronthair_centerpart2.shapes};
+    const rootColors = (shape: any, dye: string, mode: string, strength = 100) => {
+      const parent = new MiniSvgNode('svg');
+      const fill = hairFill(parent, 'test', shape, dye, mode, {gradientStrength:strength});
+      return parent.children.length ? parent.children[0].children.map(stop => stop.getAttribute('stop-color')!) : [fill];
+    };
+    for (const id of Object.keys(catalog).filter(key => key.startsWith('fronthair_'))) {
+      const roots = catalog[id].filter((s: {key:string}) => s.key.startsWith('root-'));
+      expect(roots.length).toBeGreaterThan(0);
+      for (const root of roots) {
+        const style = hairShape(catalog, id, {}, root.key);
+        for (const mode of ['flat', 'lightTop', 'darkTop']) {
+          for (const dye of ['#160d21', '#af6175', '#ffffff']) {
+            const stops = rootColors(style, dye, mode);
+            expect(stops.every((tone:string) => relativeLuminance(tone) < relativeLuminance(dye))).toBe(true);
+          }
+          const preview = rootColors(root, 'var(--hair-preview)', mode);
+          expect(preview.every((tone:string) => tone.startsWith('color-mix(in srgb, var(--hair-preview), black '))).toBe(true);
+        }
+        const copied = hairShape(catalog, id, {'extra-1': {source:id, shapeKey:root.key}}, 'extra-1');
+        expect(rootColors(copied, '#bababa', 'darkTop', 0)).toEqual(['#888888']);
+        expect(rootColors(root, baseColor(root), 'flat')).toEqual(rootColors(root, baseColor(catalog[id][0]), 'flat'));
+      }
+    }
+  });
+
+  it.each(['01','02'])('%s 的长后发保留浅色底，发梢跟随 35% 默认强度和已保存的覆盖值', async body => {
+    const {newProject, readProject, hairShape} = await loadStudio('geometry');
+    const {createPetScene} = await loadStudio('petScene');
+    const hair = JSON.parse(readFileSync(path.join(STUDIO_DIR, 'wardrobeHair.json'), 'utf8'));
+    const catalog = {...shapesCatalog, ...Object.fromEntries(Object.entries(hair).map(([id,row]:[string,any]) => [id,row.shapes]))};
+    const project = newProject();
+    project.figure.body = body;
+    project.hairColor = '#333333';
+    const stops = (saved: any, key: string) => {
+      const id = saved.selected.back2;
+      const {drawHair} = createPetScene({project:saved, catalog});
+      const node: MiniSvgNode = drawHair('back2', id, key, hairShape(catalog, id, saved.edits[id] || {}, key));
+      return node.children[0].children.map(stop => stop.getAttribute('stop-color'));
+    };
+    for (const id of ['back2_04', 'back2_08', 'back2_ribbon', 'back2_retouch2', 'back2_retouch3', 'back2_retouch4']) {
+      project.selected.back2 = id;
+      for (const {key} of catalog[id]) expect(stops(project,key)).toEqual(['#656565','#585858','#4e4e4e','#474747','#434343']);
+    }
+    project.hairGradientStrength = 25;
+    const restored = readProject(JSON.parse(JSON.stringify(project)), catalog);
+    expect(stops(restored,'whole')[0]).toBe('#5b5b5b');
+    expect(restored.hairColor).toBe('#333333');
   });
 
   it('保留旧作品、单片覆盖和自制纹路或高光的原有底色', async () => {

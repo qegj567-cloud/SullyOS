@@ -5,14 +5,15 @@ import {reactions} from './stickerCatalog';
 
 // Trace both branches of the real workshop renderer. A missing image normally
 // falls through to the hand-drawn sheet, which includes entire alternate faces.
+const copies: string[] = [];
 const layers = vi.hoisted((): string[] => []);
 vi.mock('./runtime', () => ({
   loadPetRuntime: async () => ({
-    stickerLayers: async () => ({sources: {skin:'skin', faceWear:'faceWear', fronthair:'fronthair'}}),
+    stickerLayers: async (project:{version?:number;eyesOverHair?:boolean}) => ({eyesOverHair:project.version!==17 && project.eyesOverHair!==false,sources: {skin:'skin', eyes:'eyes', faceWear:'faceWear', fronthair:'fronthair'}}),
   }),
 }));
 vi.mock('./sullyReactions.json', () => ({
-  default: {mouth:'mouth', iris:'iris', brows:'brows', earhair:'earhair'},
+  default: {mouth:'mouth', iris:'iris', lid:'lid', brows:'brows', earhair:'earhair'},
 }));
 vi.mock('./drawParts', () => ({
   prepareDrawing: () => (_ctx: unknown, key: string) => layers.push(key),
@@ -24,14 +25,29 @@ beforeEach(() => {
     async decode() {this.src = await resolveObjectURL(this.src)!.text();}
   });
   vi.stubGlobal('Path2D', class {});
-  const ctx = {
-    ...Object.fromEntries(('save restore translate rotate scale setTransform clearRect beginPath closePath ' +
-      'rect roundRect ellipse arc clip fill stroke moveTo lineTo quadraticCurveTo').split(' ').map(k => [k, () => {}])),
-    createLinearGradient: () => ({addColorStop() {}}),
-    drawImage(image: {src: string}) {layers.push(image.src);},
-    set strokeStyle(color: string) {if (color === '#ff8692') layers.push('blush');},
-  };
-  vi.stubGlobal('document', {createElement: () => ({getContext: () => ctx})});
+  copies.length = 0;
+  vi.stubGlobal('document', {createElement: () => {
+    const canvas = {width:300, height:150};
+    const context = {
+      ...Object.fromEntries(('translate rotate scale beginPath closePath rect roundRect ellipse arc clip ' +
+        'fill stroke moveTo lineTo quadraticCurveTo').split(' ').map(k => [k, () => {}])),
+      canvas, stack:[] as number[], globalAlpha:1, globalCompositeOperation:'source-over',
+      mask:false,
+      getTransform: () => ({}),
+      setTransform(matrix:unknown) {if (typeof matrix==='object') this.mask=true;},
+      clearRect() {if (this.mask) copies.push('clear');},
+      save() {this.stack.push(this.globalAlpha);},
+      restore() {this.globalAlpha = this.stack.pop()!;},
+      createLinearGradient: () => ({addColorStop() {}}),
+      drawImage(image:{src?:string}) {
+        if (!image.src) copies.push('opacity:'+this.globalAlpha);
+        else if (this.mask) copies.push(this.globalCompositeOperation+':'+image.src);
+        else layers.push(image.src);
+      },
+      set strokeStyle(color: string) {if (color === '#ff8692') layers.push('blush');},
+    };
+    return Object.assign(canvas, {getContext: () => context});
+  }});
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -87,5 +103,24 @@ it('旧表情导出也严格按布尔值隐藏，不被专属眼嘴覆盖', asyn
     const painted = trace(draw, native);
     expect(painted).toEqual(expect.arrayContaining(['earhair', 'faceWear', '120', '121', '122']));
     for (const key of ['iris', 'mouth', 'brows']) expect(painted.includes(key)).toBe(hideFace !== true);
+  }
+});
+
+it('原眼按当前刘海遮罩显示四成，手绘整脸、隐藏眼睛或关闭透发时不叠印', async () => {
+  for (const [project, sully, eyes] of [
+    [{}, false, ['eyes']],
+    [{version:17}, false, null],
+    [{eyesOverHair:true}, true, ['iris','lid']],
+    [{eyesOverHair:false}, false, null],
+    [{hiddenFeatures:{eyes:true}}, true, null],
+  ] as const) {
+    const draw = await prepareReactions(project, sully, new AbortController().signal);
+    for (const pose of ['reaction-melon','reaction-peek','reaction-tv','reaction-sleepy']) {
+      copies.length = 0;
+      trace(draw, reactions.findIndex(scene => scene.pose===pose));
+      expect(copies, pose).toEqual(eyes && pose!=='reaction-sleepy'
+        ? [...(pose==='reaction-melon' ? [] : ['clear']), ...eyes.map(id=>'source-over:'+id),
+          'destination-in:fronthair', 'opacity:0.4'] : []);
+    }
   }
 });

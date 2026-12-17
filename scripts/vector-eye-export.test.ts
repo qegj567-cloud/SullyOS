@@ -28,19 +28,68 @@ afterEach(() => {vi.restoreAllMocks();vi.unstubAllGlobals();});
 function mockStudio() {
   vi.stubGlobal('DOMMatrix', Matrix);
   vi.stubGlobal('DOMPoint', Point);
-  const png = readFileSync('public/room3d/face/highlight-original-02.png');
-  const highlight = vi.fn(async () => new Blob([new Uint8Array(png)], {type:'image/png'}));
   vi.stubGlobal('fetch', async (url: URL | string) => {
     const path = new URL(url).pathname;
-    if (path.endsWith('/room3d/face/highlight-original-02.png')) return {ok:true, blob:highlight};
     const data = readFileSync(resolve(studio, 'pieces', path.split('/').pop()!), 'utf8');
     return {ok:true, json:async () => JSON.parse(data)};
   });
-  return {highlight, png};
 }
 
-it.each([false, true])('keeps brown irises and embeds both original highlights in thumbnail and sticker SVGs (dog ears %s)', async ears => {
-  const {highlight, png} = mockStudio();
+it.each(['01','02'])('旧素体 %s 只在造型室副本更新，和新版交替导出不串用素材', async body => {
+  mockStudio();
+  const {readProject,newProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const raw=newProject();
+  raw.version=17;
+  delete raw.eyesOverHair;
+  raw.figure.body=body;
+  raw.hairColor='#913d65';
+  raw.selected.fronthair=body==='01'?'fronthair_03':'fronthair_04';
+  raw.edits.eyes_01={'left-iris':{source:'eyes_02',shine:'ink-heart'},'right-iris':{x:4}};
+  const saved=JSON.stringify(raw);
+  const before=await stickerLayers(raw);
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const draft=readProject(raw,catalog);
+  expect(draft.version).toBe(18);
+  expect(draft.eyesOverHair).toBe(true);
+  const modern=await stickerLayers(JSON.parse(JSON.stringify(draft)));
+  const after=await stickerLayers(raw);
+  expect(before).toEqual(after);
+  expect(JSON.stringify(raw)).toBe(saved);
+  for(const [look,updated] of [[before,false],[modern,true]] as const){
+    expect(look.eyesOverHair).toBe(updated);
+    expect(look.sources.torso.includes('data-neck-shadow')).toBe(updated);
+    expect(look.sources.skin.includes('data-ears')).toBe(updated);
+    expect(look.sources.fronthair.includes('root-center')).toBe(updated);
+    const doc=new DOMParser().parseFromString(look.sources.eyes,'image/svg+xml');
+    expect(doc.querySelector('[data-piece="left-upper"] > path')?.getAttribute('fill')).toBe(updated?'#492f2b':raw.hairColor);
+  }
+  expect(modern.sources.eyes).not.toBe(before.sources.eyes);
+});
+
+it.each(['01','02'])('素体 %s 的颈部阴影随肤色变化，沿颈部裁剪并保留到表情导出', async body => {
+  mockStudio();
+  const {newStudioProject,drawFigure,setSkinTone}=await load('figure');
+  const {stickerLayers}=await load('petRuntime');
+  const data=JSON.parse(readFileSync(resolve(studio,'figureShapes.json'),'utf8'));
+  const project=newStudioProject(data,body);
+  for(const [skin,shade] of [['#ffefe5','#ffd3b9'],['#ffe8dc','#ffcdb2'],['#804030','#803927']]){
+    project.figure=setSkinTone(data,project.figure,skin);
+    const group=drawFigure(data,project.figure,null,'body');
+    const neck=group.querySelector('[data-figure-part="'+body+':neck"]')!;
+    const shadow=neck.querySelector('[data-neck-shadow]')!;
+    const clip=neck.querySelector('clipPath')!;
+    expect(shadow.getAttribute('fill')).toBe(shade);
+    expect(shadow.parentElement!.getAttribute('clip-path')).toBe('url(#'+clip.id+')');
+    expect(clip.firstElementChild!.getAttribute('d')).toBe(neck.querySelector(':scope > path')!.getAttribute('d'));
+  }
+  const {sources}=await stickerLayers(project);
+  const doc=new DOMParser().parseFromString(sources.torso,'image/svg+xml');
+  expect(doc.querySelector('[data-neck-shadow]')?.getAttribute('fill')).toBe('#803927');
+});
+
+it.each([false, true])('keeps brown irises and embeds both numbered vector highlights in thumbnail and sticker SVGs (dog ears %s)', async ears => {
+  mockStudio();
   const {newProject} = await load('geometry');
   const {exportPetThumbnail, stickerLayers} = await load('petRuntime');
   const project = newProject();
@@ -64,16 +113,88 @@ it.each([false, true])('keeps brown irises and embeds both original highlights i
   }
   const {sources, eyeColors} = await stickerLayers(project);
   expect(eyeColors).toEqual([iris.color, iris.color]);
-  expect(highlight).toHaveBeenCalledTimes(2); // Once per export, shared by both eyes.
   for (const xml of [thumbnail, sources.eyes]) {
     const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
     for (const side of ['left', 'right']) {
+      const lid=doc.querySelector(`[data-piece="${side}-lid"]`)!;
+      const lash=doc.querySelector(`[data-piece="${side}-upper"]`)!;
+      expect(lid.compareDocumentPosition(lash) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       const paint = doc.querySelector(`[data-piece="${side}-iris"] [data-iris-paint]`)!;
       expect(Array.from(paint.children, p => p.getAttribute('fill'))).toEqual([iris.color, '#38291e', '#cab6a7']);
-      const shine = doc.querySelector(`[data-eye-shine="${side}"] image`)!;
-      expect(shine.getAttribute('href')).toBe('data:image/png;base64,' + png.toString('base64'));
+      const shine = doc.querySelector(`[data-eye-shine="${side}"]`)!;
+      expect(shine.querySelector('image')).toBeNull();
+      expect(shine.querySelector('path')?.getAttribute('d')).toContain('C');
     }
   }
+});
+
+it('睫毛默认深棕，眉毛随主发色加深，透出的眼皮单独压色', async () => {
+  mockStudio();
+  const {newProject,readProject}=await load('geometry');
+  const {drawEyes,paintInheritedEyes}=await load('eyes');
+  const {presetParts,eyePresets}=await load('eyePresets');
+  const {stickerLayers}=await load('petRuntime');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const project=newProject();
+  project.figure.body='01';
+  project.hairColor='#735265';
+  const edits=project.edits.eyes_01={
+    'left-upper':{followHair:true},'right-brow':{color:'#990011'},'right-lid':{color:'#778811'},
+  };
+  for (const side of ['left','right']) Object.assign(edits,presetParts(eyePresets[0],side,edits));
+  const saved=readProject(JSON.parse(JSON.stringify(project)),catalog);
+  const eyes=drawEyes('eyes_01',catalog,saved.edits.eyes_01,null,saved.hairColor);
+  const fill=(key:string)=>eyes.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill');
+  expect(fill('left-upper')).toBe('#735265');
+  expect(fill('right-upper')).toBe('#492f2b');
+  expect(fill('left-brow')).toBe('#5c4251');
+  paintInheritedEyes(eyes,'#ffffff');
+  expect(fill('left-upper')).toBe('#ffffff');
+  expect(fill('right-upper')).toBe('#492f2b');
+  expect(fill('left-brow')).toBe('#cccccc');
+  expect(fill('right-brow')).toBe('#990011');
+  expect(fill('right-lid')).toBe('#778811');
+  const {sources}=await stickerLayers(saved);
+  expect(sources.eyes).not.toContain('--through-lid:');
+  expect(sources.throughEyes).toContain('--through-lid:#402622');
+  expect((await stickerLayers({...saved,eyesOverHair:false})).sources.throughEyes).toBeUndefined();
+});
+
+it('眼睛只在前发遮住的位置透出，引用可跟随眨眼、刘海和桌宠 ID 隔离', async () => {
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {createPetScene}=await load('petScene');
+  const {isolatePetIds}=await load('petRuntime');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const project=newProject();
+  project.figure=null;
+  const render=(patch={},scope='all')=>{
+    const root=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    root.append(createPetScene({project:{...project,...patch},catalog,category:'eyes'}).scene({scope}));
+    return root;
+  };
+  const overlay='[data-eyes-over-hair]';
+  const shelf={items:[{bounds:[0,0,16,16],mount:[1,0,0,1,0,0],png:'data:image/png;base64,AA=='}],selected:0};
+  for(const patch of [{},{groupOutlines:{hair:true}},{artwork:{eyes:shelf,fronthair:shelf}}]){
+    const root=render(patch);
+    isolatePetIds(root);
+    const layer=root.querySelector(overlay)!;
+    expect(layer.getAttribute('opacity')).toBe('0.4');
+    expect(layer.getAttribute('pointer-events')).toBe('none');
+    const mask=layer.querySelector('mask')!;
+    const copy=layer.querySelector(':scope > use')!;
+    expect(copy.getAttribute('mask')).toBe('url(#'+mask.id+')');
+    const fringe=root.querySelector(mask.querySelector('use')!.getAttribute('href')!)!;
+    expect(fringe.nextElementSibling).toBe(layer);
+    expect(fringe.querySelector('[id$="studio-fronthair"],[data-artwork="fronthair"]')).toBeTruthy();
+    const eyes=root.querySelector(copy.getAttribute('href')!)!;
+    expect(eyes.querySelector('[id$="studio-eyes"],[data-artwork="eyes"]')).toBeTruthy();
+    expect(layer.querySelector('[data-piece]')).toBeNull();
+  }
+  for(const patch of [{eyesOverHair:false},{hideFace:true},{hiddenFeatures:{eyes:true}},{selected:{...project.selected,fronthair:null}}]){
+    expect(render(patch).querySelector(overlay)).toBeNull();
+  }
+  expect(render({},'part').querySelector(overlay)).toBeNull();
 });
 
 it('只隐藏眼睛时保留眉毛、嘴巴、鼻子和面饰，反向隐藏仍能显示眼睛', async () => {

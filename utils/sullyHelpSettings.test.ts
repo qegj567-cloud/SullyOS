@@ -13,6 +13,15 @@ vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () =>
 
 const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
+it('只给十一号展示眼睛透过头发的开关状态', async () => {
+    for (const eyesOverHair of [undefined, true, false]) {
+        const project = { eyesOverHair, artwork: 'PRIVATE_FACE' };
+        const result = await readHelpDeskSettings(base, { id: 'a', chibiStudio: { vectorPet: { project, updatedAt: 1 } } } as any);
+        expect(result).toMatchObject({ 指定角色设置: { 桌宠眼睛透过头发: eyesOverHair === true } });
+        expect(JSON.stringify(result)).not.toContain('PRIVATE_FACE');
+    }
+});
+
 it('summarizes the manual avatar choice without sending the whitebox stylesheet', async () => {
     const role = { id: 'a', chromeCustomCss: '.PRIVATE_AVATAR { display: none }' };
     const manual = { enabled: true, chatAvatarLayoutManual: true, chatAvatarVisibility: 'hide_ai', chatAvatarPlacement: 'above_group' };

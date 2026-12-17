@@ -1,4 +1,5 @@
 import {index} from './pieces/index.js';
+import {isLegacyLook} from './geometry.js';
 import {sullyHair} from './sullyParts.js';
 import {createSullyEyes} from './eyes.js';
 
@@ -140,7 +141,7 @@ export async function loadPetAssets(project){
     for(const edit of Object.values(project?.edits?.[id] || {})){
       add(edit?.source);
       add(edit?.frame);
-      if(typeof edit?.shine==='string')add('eyes_'+edit.shine);
+      if(isLegacyLook(project) && typeof edit?.shine==='string')add('eyes_'+edit.shine);
     }
   }
   for(const id of Object.keys(sullyCatalog))heads.delete(id);

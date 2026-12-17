@@ -2,7 +2,8 @@
 export function createSullyProject(){
   return {
     "format": "sully-vector-studio",
-    "version": 17,
+    "version": 18,
+    "eyesOverHair": true,
     "figure": {
       "body": "01",
       "symmetry": true,
