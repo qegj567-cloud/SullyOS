@@ -136,12 +136,14 @@ function contrastRatio(a: string, b: string) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-it.each(['01','02'])('素体 %s 眼睛恢复本地高度，鼻子和嘴巴保持新版位置',async body=>{
+it.each(['01','02'])('素体 %s 新版眉眼整体上移两格，旧版、鼻子和嘴巴保持原位',async body=>{
   const {headPose}=await loadStudio('figure');
   const state={body,edits:{}};
   const head=headPose(figureShapes,state);
   const eye=head.translate(238,201).scale(.933,.93).translate(-238,-201);
-  expect(headPose(figureShapes,state,'eyes')).toEqual(eye);
+  expect(headPose(figureShapes,state,'eyes')).toEqual(head.translate(238,199).scale(.933,.93).translate(-238,-201));
+  expect(headPose({...figureShapes,previousFace:true},state,'eyes')).toEqual(eye);
+  expect(headPose({...figureShapes,legacyLook:true},state,'eyes')).toEqual(head);
   expect(headPose(figureShapes,state,'mouth')).toEqual(head.translate(238,257).scale(.933,.98).translate(-238,-257));
   expect(headPose(figureShapes,state,'nose')).toEqual(head.translate(238,257-241/159.9-1).scale(.933,.98).translate(-238,-257));
 });

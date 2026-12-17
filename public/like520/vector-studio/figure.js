@@ -965,8 +965,9 @@ export function headPose(data,state,category){
   if(data.legacyLook)return pose;
   if(category==='earhair')return pose.translate(238,0).scale(.94,1).translate(-238,0);
   if(['eyes','nose','mouth'].includes(category)){
-    // The local eye assembly keeps its original centre, scale and spacing.
-    if(category==='eyes' || data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+    if(data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+    // Raise the whole eye assembly two head units without changing its pivot or scale.
+    if(category==='eyes')return pose.translate(238,199).scale(.933,.93).translate(-238,-201);
     const unit=241/(4*159.9);
     const y=category==='nose'?257-4*unit-1:257;
     return pose.translate(238,y).scale(.933,.98).translate(-238,-257);
