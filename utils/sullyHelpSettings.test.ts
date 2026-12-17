@@ -13,12 +13,23 @@ vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () =>
 
 const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
-it('只给十一号展示眼睛透过头发的开关状态', async () => {
-    for (const eyesOverHair of [undefined, true, false]) {
-        const project = { eyesOverHair, artwork: 'PRIVATE_FACE' };
+it('只给十一号展示已生效的透眼和后发浅色开关，不带作品内容', async () => {
+    const summary = async (project: unknown) => {
         const result = await readHelpDeskSettings(base, { id: 'a', chibiStudio: { vectorPet: { project, updatedAt: 1 } } } as any);
-        expect(result).toMatchObject({ 指定角色设置: { 桌宠眼睛透过头发: eyesOverHair === true } });
         expect(JSON.stringify(result)).not.toContain('PRIVATE_FACE');
+        return result;
+    };
+    const absent = await summary(undefined);
+    expect(absent).not.toHaveProperty('指定角色设置.桌宠眼睛透过头发');
+    expect(absent).not.toHaveProperty('指定角色设置.桌宠后发浅色');
+    const off = { 指定角色设置: { 桌宠眼睛透过头发: false, 桌宠后发浅色: false } };
+    expect(await summary({ version: 17, eyeOverlay: true, rearHairLight: true })).toMatchObject(off);
+    expect(await summary({ eyesOverHair: 'PRIVATE_FACE', rearHairLight: 'PRIVATE_FACE' })).toMatchObject(off);
+    for (const eyesOverHair of [true, false]) {
+        const project = { version: 18, eyesOverHair, rearHairLight: !eyesOverHair, artwork: 'PRIVATE_FACE' };
+        expect(await summary(project)).toMatchObject({ 指定角色设置: {
+            桌宠眼睛透过头发: eyesOverHair, 桌宠后发浅色: !eyesOverHair,
+        } });
     }
 });
 

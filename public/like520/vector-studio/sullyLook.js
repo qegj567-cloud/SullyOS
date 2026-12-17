@@ -4,6 +4,7 @@ export function createSullyProject(){
     "format": "sully-vector-studio",
     "version": 18,
     "eyesOverHair": true,
+    "rearHairLight": true,
     "figure": {
       "body": "01",
       "symmetry": true,

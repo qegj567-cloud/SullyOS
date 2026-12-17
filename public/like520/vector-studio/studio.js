@@ -7,7 +7,7 @@ import {artworkTypes,readCanvasArt,uploadedGarments,transformArtwork} from './cu
 import {alignmentGuides,dragPoint} from './alignment.js';
 import {rollLook} from './lookChoices.js';
 import {bodysuit} from './basewear.js';
-import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill, hairPieceColor, defaultHairColor, hairGradients, defaultGradientStrength, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, pose, readProject, isLegacyLook, shineNames, svg, units} from './geometry.js';
+import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill,drawHairTone, hairPieceColor, defaultHairColor, hairGradients, defaultGradientStrength, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, pose, readProject, isLegacyLook, shineNames, svg, units} from './geometry.js';
 import {acrossHead,mirrorPlacement,twinOf,peerOf,detach,pairedDelta} from './hairMirror.js';
 import {drawEyes, drawEyeShine, paintInheritedEyes, eyePart, eyelidColor, eyeInk} from './eyes.js';
 import {standingBounds,wearFeedback} from './wearFeedback.js';
@@ -102,7 +102,7 @@ const mobileUI=mobileWorkbench({
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='looks')return '整套穿搭';
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='sets')return ($('figureNavigation').querySelector('[aria-pressed=true]')?.textContent || '衣服')+'组合';
     if(category==='skin'){
-      if(workspaceMode==='library')return '选择素体';
+      if(workspaceMode==='library')return figureUI?.editingEars()?'选择耳朵':'选择素体';
       if(workspaceMode==='color')return $('figurePanel').querySelector('.figure-tools h2')?.textContent || bodyName(activeBody())+' · 全身肤色';
       return $('figurePanel').querySelector('.body-part-tools h2')?.textContent || bodyName(activeBody());
     }
@@ -144,7 +144,9 @@ const mobileUI=mobileWorkbench({
 });
 function updateWorkspace(){
   const hair=isHair(category),onlyAdjust=category==='eyes' && !stepHidden(eyeStep) && noEyeStyles();
-  $('libraryLabel').textContent=category==='skin'?'选素体':'选款';
+  $('libraryLabel').textContent=category==='skin'?(figureUI?.editingEars()?'选耳朵':'选素体'):'选款';
+  const ears=figureUI?.editingEars();
+  if(ears && workspaceMode==='adjust')workspaceMode='library';
   const libraryOnly=category==='hairshine' || (category==='eyes' && (eyeStep==='mouth' || eyeStep==='preset' || stepHidden(eyeStep))) || (noseMode() && project.nose.style==='none');
   if(libraryOnly)workspaceMode='library';
   else if(onlyAdjust && workspaceMode!=='color')workspaceMode='adjust';
@@ -154,7 +156,7 @@ function updateWorkspace(){
   for(const b of document.querySelectorAll('#workspaceModes [data-workspace-mode],#hairShelves button')){
     const mode=b.dataset.workspaceMode;
     if(mode==='adjust')b.disabled=multipleHairTargets();
-    b.hidden=(onlyAdjust && mode==='library') || (libraryOnly && mode!=='library');
+    b.hidden=(onlyAdjust && mode==='library') || (libraryOnly && mode!=='library') || (ears && mode==='adjust');
     const active=mode===workspaceMode || (b.parentNode===$('workspaceModes') && mode==='library' && ['styles','layers'].includes(workspaceMode));
     b.setAttribute('aria-pressed',String(active));
   }
@@ -432,7 +434,7 @@ function olderBody(){
     figureUI.cancel();stopMulti();gesture=null;drag=null;
     remember();
     const {bodySlots}=switchProjectBody(figureData,project,draft.figure.body);
-    project={...structuredClone(draft),bodySlots,hideFace:project.hideFace,hiddenFeatures:project.hiddenFeatures,eyesOverHair:project.eyesOverHair};
+    project={...structuredClone(draft),bodySlots,hideFace:project.hideFace,hiddenFeatures:project.hiddenFeatures,eyesOverHair:project.eyesOverHair,rearHairLight:project.rearHairLight};
     resetCamera();scope='all';refreshEditor();
   }}));
 }
@@ -940,7 +942,7 @@ function placePieceTools(x,y){
 // Touch browsers can suppress the first button click after a captured canvas drag.
 let afterTouchDrag=false,buttonTap=null;
 document.addEventListener('touchstart',e=>{
-  const button=e.target.closest('main button,header button'),touch=e.touches[0];
+  const button=e.target.closest('main button,header button,main .figure-layers > summary'),touch=e.touches[0];
   buttonTap=e.touches.length===1 && button && button.id!=='panelResize' && (afterTouchDrag || button.closest('#editRail,#pieceTools,#changeEdge,#flipSelection,#deleteFigureLayer'))?{button,touch}:null;
   afterTouchDrag=false;
 },{passive:true});
@@ -1473,6 +1475,11 @@ function studioSignal(action,format){
     parent.postMessage({type:'vector_pet_feedback',action,format},location.origin);
   }
 }
+$('rearHairLight').onchange=()=>{
+  remember();
+  project.rearHairLight=$('rearHairLight').checked;
+  refreshEditor();
+};
 $('eyesOverHair').onchange=()=>{
   remember();
   project.eyesOverHair=$('eyesOverHair').checked;
@@ -1867,7 +1874,7 @@ function renderHairLibrary(){
   $('wornBar').hidden=$('hairSelection').hidden;
   if(panel.hidden)return;
   if(phoneRail.matches && drawer!=='library')return;
-  const gradient=activeBody()+'-'+project.hairGradient+'-'+(project.hairGradientStrength ?? defaultGradientStrength);
+  const gradient=activeBody()+'-'+project.rearHairLight+'-'+project.hairGradient+'-'+(project.hairGradientStrength ?? defaultGradientStrength);
   if(list.dataset.category!==category || list.dataset.gradient!==gradient){
     const scroll=list.dataset.category===category?list.scrollTop:0;
     list.dataset.category=category;list.dataset.gradient=gradient;list.replaceChildren();
@@ -1882,6 +1889,7 @@ function renderHairLibrary(){
         const thumb=svg('svg',{viewBox:[l-3,t-3,r-l+6,b-t+6].join(' '),'aria-hidden':true});
         const fill=hairFill(thumb,'library-fill-'+item.id+'-'+shape.key,shape,defaultHairColor(activeBody(),item.id,baseColor(shape)),project.hairGradient,{gradientStrength:project.hairGradientStrength});
         thumb.append(svg('path',{d:shape.path,fill,'fill-rule':'evenodd'}));
+        drawHairTone(thumb,'library-light-'+item.id+'-'+shape.key,shape,{},project.rearHairLight);
         const title=categories[item.categoryKey]+' '+hairName(item)+' · '+labels[shape.key];
         const name=document.createElement('span');name.textContent=title;
         const append=document.createElement('button');append.textContent='添加';
@@ -1920,6 +1928,8 @@ function renderHairLibrary(){
 }
 function changeCategory(key){
   figureUI?.clearEdge();
+  figureUI?.setEarTab(key==='ears');
+  if(key==='ears')key='skin';
   const legs=key==='legwear';
   if(legs)key=customBody()?'clothes':'skin';
   if(key==='clothes')figureUI?.openWardrobe(legs);
@@ -2110,13 +2120,19 @@ const hairStyleCards=new Map();
 let tailFilter='all';
 const shelfHair=()=>items.filter(i=>isHair(i.categoryKey) && availableHair(i,customBody(),project.selected[i.categoryKey]));
 $('rollLook').onclick=()=>run(()=>{
-  if(drag || gesture || pinching)return;
-  const next=rollLook(project,figureData,shelfHair());
-  remember();stopMulti();project=next;
-  for(const key of ['fronthair','earhair','back1','back2','tuft'])unwearArt(key);
-  for(const key of ['eyes','mouth'])if(!project.hideFace && !project.hiddenFeatures?.[key])unwearArt(key);
-  tailFilter='all';scope='all';interactive=false;handlesVisible=false;
-  resetCamera();refreshEditor();worePart();
+  if(drag || gesture || pinching || figureUI?.dragging())return;
+  try{
+    const next=rollLook(project,figureData,shelfHair());
+    remember();stopMulti();project=next;
+    for(const key of ['fronthair','earhair','back1','back2','tuft'])unwearArt(key);
+    for(const key of ['eyes','mouth'])if(!project.hideFace && !project.hiddenFeatures?.[key])unwearArt(key);
+    tailFilter='all';scope='all';interactive=false;handlesVisible=false;
+    resetCamera();refreshEditor();worePart();
+    studioSignal('random');
+  }catch(error){
+    studioSignal('random-failed');
+    throw error;
+  }
 });
 $('rollHair').onclick=()=>{
   if(!isHair(category) || !customBody())return;
@@ -2133,12 +2149,13 @@ function showHairStyles(){
   const grid=$('styles');
   const gradientFor=(id,key)=>editsFor(id,key).gradient ?? project.hairGradient;
   if(category==='back2'){
+    $('rearHairLight').checked=project.rearHairLight;
     $('tailFilters').replaceChildren(...Object.entries({all:'全部',short:'短发',long:'中长',tied:'扎发'}).map(([key,name])=>
-      button(name,key===tailFilter,()=>{tailFilter=key;showHairStyles();mobileUI.refresh();})));
+      button(name,key===tailFilter,()=>{tailFilter=key;showHairStyles();mobileUI.refresh();})), $('rearHairLightOption'));
   }
   const styles=shelfHair().filter(i=>i.categoryKey===category &&
     (category!=='back2' || tailFilter==='all' || tailType(i.id)===tailFilter));
-  const gradients=activeBody()+styles.map(i=>i.id).join(',')+styles.flatMap(({id})=>catalog[id].map(s=>{
+  const gradients=activeBody()+'-'+project.rearHairLight+styles.map(i=>i.id).join(',')+styles.flatMap(({id})=>catalog[id].map(s=>{
     const edit=editsFor(id,s.key);
     return gradientFor(id,s.key)+(edit.texture || edit.highlight?'-art':edit.gradientStrength ?? project.hairGradientStrength ?? defaultGradientStrength);
   })).join(',');
@@ -2160,6 +2177,7 @@ function showHairStyles(){
         const fill=hairFill(thumb,'style-fill-'+id+'-'+s.key,s,dye,gradientFor(id,s.key),
           {gradientStrength:project.hairGradientStrength,...editsFor(id,s.key)});
         thumb.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd'}));
+        drawHairTone(thumb,'style-light-'+id+'-'+s.key,s,editsFor(id,s.key),project.rearHairLight);
       }
       if(rear)thumb.append(svg('ellipse',{cx:238,cy:207,rx:129,ry:120,fill:customBody()?defaultStudioSkin:'#ffe8dc',stroke:'#d9b7b3','stroke-width':3}));
       const card=button('',false,()=>choose(id)),label=document.createElement('small');

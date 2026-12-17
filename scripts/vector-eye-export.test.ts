@@ -67,6 +67,82 @@ it.each(['01','02'])('旧素体 %s 只在造型室副本更新，和新版交替
   expect(modern.sources.eyes).not.toBe(before.sources.eyes);
 });
 
+it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头型与长层次后发',async body=>{
+  mockStudio();
+  const {newProject,readSavedProject,readProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const {loadPetAssets}=await load('vectorAssets');
+  const raw=newProject();
+  raw.figure.body=body;
+  raw.selected.back1='back1_cap1';
+  raw.selected.back2='back2_retouch4';
+  raw.figure.ears='point';
+  delete raw.rearHairLight;
+  const {catalog}=await loadPetAssets(raw);
+  const old=readSavedProject(raw,catalog);
+  expect(old).not.toHaveProperty('rearHairLight');
+  const before=(await stickerLayers(old)).sources;
+  const updated=readProject(raw,catalog);
+  expect(updated.selected).toEqual(raw.selected);
+  expect(updated.rearHairLight).toBe(true);
+  const after=(await stickerLayers(updated)).sources;
+  expect(after.back2).toContain('data-hair-tone');
+  expect(before.back2).not.toContain('data-hair-tone');
+  expect(after.skin).not.toEqual(before.skin);
+  expect(after.eyes).toEqual(before.eyes);
+  expect(after.back1).toEqual(before.back1);
+  const saved=readSavedProject(JSON.parse(JSON.stringify({...updated,rearHairLight:false})),catalog);
+  const off=(await stickerLayers(saved)).sources;
+  expect(off.back2).not.toContain('data-hair-tone');
+  expect(off.back2).not.toEqual(before.back2);
+  expect(off.skin).toEqual(after.skin);
+  expect((await stickerLayers(raw)).sources).toEqual(before);
+  for(const ears of ['none','round','point','wing','longWing']){
+    const copy=readProject({...updated,figure:{...updated.figure,ears}},catalog);
+    const {sources}=await stickerLayers(copy);
+    if(ears==='none')expect(sources.skin).not.toContain('data-ears');
+    else expect(sources.skin).toContain('data-ears="'+ears+'"');
+  }
+});
+
+it('碎齐、齐、斜刘海仅左右发窝下移八格，旧作品保持原位',async()=>{
+  const {legacyParts}=await load('legacyParts');
+  const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
+  const old=legacyParts({catalog,figures:{bodies:{}}},false).catalog;
+  for(const id of Object.keys(catalog).filter(id=>id.startsWith('fronthair_'))){
+    for(const piece of catalog[id]){
+      const previous=old[id].find((p:any)=>p.key===piece.key);
+      if(['fronthair_01','fronthair_02','fronthair_05'].includes(id) && ['root-left','root-right'].includes(piece.key)){
+        const [l,t,r,b]=previous.bounds;
+        expect(piece.bounds).toEqual([l,t+8,r,b+8]);
+        expect(piece.path).toEqual(previous.path.replace(/,([\d.]+)/g,(_:string,y:string)=>','+(Number(y)+8).toFixed(2)));
+      }else expect(piece).toEqual(previous);
+    }
+  }
+});
+
+it('只有十款原有发尾叠加浅色，调整轮廓时同步变形，手绘纹路和高光优先',async()=>{
+  mockStudio();
+  const {drawHairTone,svg}=await load('geometry');
+  const {deformContour}=await load('contour');
+  const read=(name:string)=>JSON.parse(readFileSync(resolve(studio,name+'.json'),'utf8'));
+  const catalog=read('shapes');
+  for(const [id,item] of Object.entries<any>(read('wardrobeHair')))catalog[id]=item.shapes;
+  const ids=Object.keys(catalog).filter(k=>catalog[k].some((s:any)=>s.hairTone));
+  expect(ids.sort()).toEqual(['01','02','03','04','08','09','retouch1','retouch2','retouch3','retouch4'].map(s=>'back2_'+s));
+  for(const id of ids){
+    const shape=catalog[id].find((s:any)=>s.hairTone);
+    const deformed=deformContour(shape,[[0,4],[0,0],[0,0],[0,0]]);
+    expect(deformed.hairTone.path).not.toBe(shape.hairTone.path);
+    const group=svg('g');
+    for(const edit of [{texture:'art'},{highlight:'art'}])drawHairTone(group,id,deformed,edit,true);
+    expect(group.children).toHaveLength(0);
+    drawHairTone(group,id,deformed,{},true);
+    expect(group.querySelector('clipPath path').getAttribute('d')).toBe(deformed.path);
+    expect(group.querySelector('[data-hair-tone]').getAttribute('d')).toBe(deformed.hairTone.path);
+  }
+});
+
 it.each(['01','02'])('素体 %s 的颈部阴影随肤色变化，沿颈部裁剪并保留到表情导出', async body => {
   mockStudio();
   const {newStudioProject,drawFigure,setSkinTone}=await load('figure');

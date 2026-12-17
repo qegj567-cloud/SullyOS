@@ -253,7 +253,7 @@ export function wornCombinations(groups,clothes){
 export function readFigure(value){
   if(!value || !['original','01','02'].includes(value.body))return null;
   const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{}};
-  if(['round','point','wing','none'].includes(value.ears))result.ears=value.ears;
+  if(['round','point','wing','longWing','none'].includes(value.ears))result.ears=value.ears;
   if(Array.isArray(value.trims))result.trims=readTrims(value.trims);
   for(const [key,worn] of Object.entries(value.clothes || {})){
     if(!/^[a-z]+$/.test(key))continue;
@@ -882,6 +882,15 @@ function neckShadowColor(color){
   const factors=[1,205/232,178/220];
   return '#'+color.slice(1).match(/../g).map((v,i)=>Math.round(parseInt(v,16)*factors[i]).toString(16).padStart(2,'0')).join('');
 }
+// Only the added long wings use their own pigment.
+export function earLayer(part,style='round',skin=defaultStudioSkin){
+  const layer=svg('g',{'data-ears':style});
+  if(style==='none')return layer;
+  const index={round:0,point:1,wing:2,longWing:3}[style];
+  const fill=style==='longWing'?'#fff6e9':skin;
+  layer.append(svg('path',{d:part.ears[index] || part.ears[0],fill,'fill-rule':'evenodd'}));
+  return layer;
+}
 export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true){
 
   const group=svg('g',{'data-figure':kind,transform:figureLayout(state).toString()});
@@ -909,9 +918,7 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
     const color=edit.color || part.color;
     // Keep ears on the head bone, behind the editable face and its texture.
     if(part.key==='head' && part.ears && state.ears!=='none'){
-      const ears=svg('g',{'data-ears':state.ears || 'round'});
-      ears.append(svg('path',{d:part.ears[{point:1,wing:2}[state.ears] ?? 0],fill:color,'fill-rule':'evenodd'}));
-      node.append(ears);
+      node.append(earLayer(part,state.ears,color));
     }
     if(part.trim?.kind==='hem-fold-1' && edit.trimInside!==false){
       const inside=svg('g',{'data-trim-inside':''});inside.append(svg('path',{d:hemFoldPaths(part,edit).inside,fill:edit.trimInsideColor || trimInsideDefault}));node.append(inside);
@@ -957,6 +964,13 @@ export function headPose(data,state,category){
   const pose=figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
   if(data.legacyLook)return pose;
   if(category==='earhair')return pose.translate(238,0).scale(.94,1).translate(-238,0);
-  if(['eyes','nose','mouth'].includes(category))return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+  if(['eyes','nose','mouth'].includes(category)){
+    if(data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+    // Preserve the local eye size, but mount the eye centres at the new
+    // template height. The vertical adjustments are in 2048px sketch pixels.
+    const unit=241/(4*159.9),eyes=category==='eyes',pivot=eyes?269:257;
+    const y=257+(pivot-257)*.98-(eyes?8*unit:category==='nose'?4*unit+1:0);
+    return pose.translate(238,y).scale(.933,eyes ? .93 : .98).translate(-238,-pivot);
+  }
   return pose;
 }

@@ -881,7 +881,7 @@ describe('快照事件的属性宽度', () => {
         // 45：群聊译文与语音（都按群存、默认关）的启用率压成一格，没有可腾的格子，加一格。
         // 46：桌宠隐藏五官只占一格，保留已有指标，任何角色数量都只报是否有人开。
         expect(fields.桌宠隐藏五官).toBe('都没开');
-        expect(fields).not.toHaveProperty('桌宠眼睛透过头发');
+        expect(fields).not.toHaveProperty('桌宠发型设置');
         expect(Object.keys(fields).length).toBeLessThanOrEqual(46);
         // 群设置和四个条件属性同时出现时也要遵守 50 个属性的上限。
         const model = createBuiltinSullyLive2DConfig('balanced');
@@ -889,10 +889,11 @@ describe('快照事件的属性宽度', () => {
         const full = collectCharSettings([{
             ...plainChar('a'), thinkingChainPromptMode: 'replace', thinkingChainPromptScope: 'character',
             videoAvatar: { ...model, actions: [action] },
-            chibiStudio: { vectorPet: { project: { eyesOverHair: true }, updatedAt: 1 } },
+            chibiStudio: { vectorPet: { project: { version: 18, eyesOverHair: true, rearHairLight: true }, updatedAt: 1 } },
         } as unknown as CharacterProfile], 'a');
         expect(full).toMatchObject({
-            已存Live2DAI动作: '有', 心象提示词模式: '替换', 心象提示词范围: '仅当前角色', 桌宠眼睛透过头发: '都开着',
+            已存Live2DAI动作: '有', 心象提示词模式: '替换', 心象提示词范围: '仅当前角色',
+            桌宠发型设置: '透眼都开着·后发浅色都开着',
         });
         expect(Object.keys(full).length).toBeLessThanOrEqual(50);
     });
@@ -945,7 +946,7 @@ it('悬浮球设置入口只报固定状态，忽略损坏的槽位与自定义�
 });
 
 
-it('桌宠眼睛透过头发只汇总已保存设置的作品，排除旧作品和非法值', () => {
+it('桌宠透眼与后发浅色共用一格，分别汇总已保存设置的作品，排除旧作品和非法值', () => {
     const char = (project: unknown) => ({
         id: POISON.dbId, name: POISON.myName,
         chibiStudio: { vectorPet: { project, img: POISON.url, updatedAt: 1 } },
@@ -953,17 +954,25 @@ it('桌宠眼睛透过头发只汇总已保存设置的作品，排除旧作品�
     const usage = (...projects: unknown[]) => {
         const flags = collectCharSettings(projects.map(char), null);
         expectNoLeak(flags);
-        return flags.桌宠眼睛透过头发;
+        expect(flags).not.toHaveProperty('桌宠眼睛透过头发');
+        expect(flags).not.toHaveProperty('桌宠后发浅色');
+        return flags.桌宠发型设置;
     };
     expect(usage(undefined, null, POISON.token, [])).toBeUndefined();
-    const old = { format: 'sully-vector-studio', artwork: POISON.key };
-    expect(usage(old)).toBeUndefined();
-    expect(usage(old, { ...old, eyesOverHair: true })).toBe('都开着');
-    for (const eyesOverHair of ['false', 0, null, POISON.token, { [POISON.key]: false }]) {
-        expect(usage({ ...old, eyesOverHair })).toBeUndefined();
+    const project = { format: 'sully-vector-studio', version: 18, artwork: POISON.key, earStyle: POISON.token };
+    const old = { ...project, version: 17, eyeOverlay: true, rearHairLight: true };
+    expect(usage(old, project)).toBeUndefined();
+    for (const bad of ['false', 0, null, POISON.token, { [POISON.key]: false }]) {
+        expect(usage({ ...project, eyesOverHair: bad, rearHairLight: bad })).toBeUndefined();
     }
-    expect(usage({ ...old, eyesOverHair: false })).toBe('有人关掉');
-    expect(usage(old, undefined, { ...old, eyesOverHair: false })).toBe('有人关掉');
+    expect(usage(old, { ...project, eyesOverHair: true })).toBe('透眼都开着·后发浅色未设置');
+    expect(usage({ ...project, eyesOverHair: false })).toBe('透眼有人关掉·后发浅色未设置');
+    expect(usage({ ...project, rearHairLight: true, eyesOverHair: POISON.token })).toBe('透眼未设置·后发浅色都开着');
+    expect(usage({ ...project, rearHairLight: false })).toBe('透眼未设置·后发浅色有人关掉');
+    const enabled = { ...project, eyesOverHair: true, rearHairLight: true };
+    expect(usage(enabled, { ...project, eyesOverHair: false })).toBe('透眼有人关掉·后发浅色都开着');
+    expect(usage(enabled, { ...project, rearHairLight: false })).toBe('透眼都开着·后发浅色有人关掉');
+    expect(usage({ eyesOverHair: false }, { rearHairLight: false })).toBe('透眼有人关掉·后发浅色有人关掉');
 });
 
 it('桌宠隐藏五官快照只认布尔开关，不包含角色或素材内容',()=>{

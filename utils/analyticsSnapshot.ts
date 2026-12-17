@@ -371,12 +371,20 @@ export function collectCharSettings(
             characters.filter(x => x.companionAvatar?.source && x.companionAvatar.source !== 'model').length,
         ),
     };
-    // 旧造型没有该开关，不计入主动关闭或开启的统计。
-    const eyesOverHair = characters.flatMap(ch => {
+    // 两个默认开启项共用一格。只汇总保存过该项的作品，未升级的旧造型不参与。
+    const eyesOverHair: boolean[] = [];
+    const rearHairLight: boolean[] = [];
+    for (const ch of characters) {
         const project = ch.chibiStudio?.vectorPet?.project;
-        return project && typeof project === 'object' && !Array.isArray(project) && typeof project.eyesOverHair === 'boolean' ? [project.eyesOverHair] : [];
-    });
-    if (eyesOverHair.length) fields.桌宠眼睛透过头发 = anyCharToggle(eyesOverHair, true);
+        if (!project || typeof project !== 'object' || Array.isArray(project)) continue;
+        if (typeof project.version === 'number' && project.version < 18) continue;
+        if (typeof project.eyesOverHair === 'boolean') eyesOverHair.push(project.eyesOverHair);
+        if (typeof project.rearHairLight === 'boolean') rearHairLight.push(project.rearHairLight);
+    }
+    if (eyesOverHair.length || rearHairLight.length) {
+        const status = (values: boolean[]) => values.length ? anyCharToggle(values, true) : '未设置';
+        fields.桌宠发型设置 = `透眼${status(eyesOverHair)}·后发浅色${status(rearHairLight)}`;
+    }
     if (characters.some(x => x.chatVoiceEnabled === true)) {
         fields.粤语语音 = fields.粤语语音 === '有人选' ? '有人选·主动语音开' : '没人选·主动语音开';
     }

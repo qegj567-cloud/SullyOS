@@ -111,6 +111,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
     const avatarLayout = char ? mergeChatFineTune(resolveDecorationLayout(os.theme, char), char.chatFineTune) : undefined;
+    const pet = char?.chibiStudio?.vectorPet?.project;
+    const legacyPet = typeof pet?.version === 'number' && pet.version < 18;
     const input = loadChatInputPreferences();
     const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
@@ -239,8 +241,11 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,
             私聊主动发语音: char.chatVoiceEnabled === true,
-            桌宠隐藏部位: hiddenFeatureNames(char.chibiStudio?.vectorPet?.project),
-            ...(char.chibiStudio?.vectorPet?.project ? { 桌宠眼睛透过头发: char.chibiStudio.vectorPet.project.eyesOverHair === true } : {}),
+            桌宠隐藏部位: hiddenFeatureNames(pet),
+            ...(pet && typeof pet === 'object' && !Array.isArray(pet) ? {
+                桌宠眼睛透过头发: !legacyPet && pet.eyesOverHair === true,
+                桌宠后发浅色: !legacyPet && pet.rearHairLight === true,
+            } : {}),
             私聊表情看图: !!char.stickerVision, 心象显示: !!char.showThinkingChain, 双语: translated ?? '未能读取', HTML卡片: !!char.htmlModeEnabled,
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',

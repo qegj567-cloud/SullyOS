@@ -14,6 +14,10 @@ export function petEvent(action:PetAction,format?:'gif'|'apng'){
     else trackEvent('随行桌宠互动',{动作:action});
 }
 export function recordStudioAction(action:unknown,format?:unknown){
+    if(action==='random'||action==='random-failed'){
+        trackEvent('随行桌宠互动',{动作:action==='random'?'随机造型':'随机造型失败'});
+        return;
+    }
     if(action==='delete-art'){
         trackEvent('删除桌宠自制素材');
         return;

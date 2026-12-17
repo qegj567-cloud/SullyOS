@@ -24,6 +24,19 @@ it('跟唱只发送固定动作，拒绝歌名、主唱和歌词',()=>{
     vi.mocked(trackEvent).mockClear();
 });
 
+it('全局 Roll 只记录随机造型的成功或失败，拒绝角色名、素材名和报错原文',()=>{
+    vi.mocked(trackEvent).mockClear();
+    recordStudioAction('random','角色名');
+    recordStudioAction('random-failed','私人文件.svg');
+    recordStudioAction('random:私人文件.svg');
+    recordStudioAction('random-failed:私人报错','svg');
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'随机造型'}],
+        ['随行桌宠互动',{动作:'随机造型失败'}],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('造型室按固定来源记录导入结果，丢弃文件名、角色和未知消息',()=>{
     vi.mocked(trackEvent).mockClear();
     recordStudioAction('success','svg');

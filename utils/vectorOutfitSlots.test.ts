@@ -126,10 +126,12 @@ it('旧造型只挑穿搭时保留原画法，主动重置脸和头发才进入�
     const keep=await seedQuickVectorProject('白帆',base,{body:'02'});
     expect(keep.version).toBe(17);
     expect(keep).not.toHaveProperty('eyesOverHair');
+    expect(keep).not.toHaveProperty('rearHairLight');
     expect(keep.selected).toEqual(base.selected);
     const reset=await seedQuickVectorProject('白帆',keep,{resetFace:true});
     expect(reset.version).toBe(18);
     expect(reset.eyesOverHair).toBe(true);
+    expect(reset.rearHairLight).toBe(true);
     expect(JSON.stringify(base)).toBe(before);
 });
 
@@ -138,6 +140,7 @@ it('挑穿搭切换发型和素体时也保留猫耳和尾巴，只有带头饰�
     const {createSullyProject, seedQuickVectorProject} = await load('petRuntime');
     const base = createSullyProject();
     base.eyesOverHair = false;
+    base.rearHairLight = false;
     base.figure.edits['cloth-119:whole'].x = 8;
     base.figure.edits['cloth-79:whole'].tailBend = -18;
     const keep = await seedQuickVectorProject('白帆', base, {body: '01'});
@@ -147,6 +150,7 @@ it('挑穿搭切换发型和素体时也保留猫耳和尾巴，只有带头饰�
     expect(reset.figure.body).toBe('02');
     for (const worn of [keep, reset]) {
         expect(worn.eyesOverHair).toBe(false);
+        expect(worn.rearHairLight).toBe(false);
         expect(worn.figure.clothes).toMatchObject({headwear: 'cloth-119', back: 'cloth-79', coat: 'cloth-25'});
         expect(worn.figure.edits['cloth-119:whole']).toMatchObject({x: 8, color: '#29262d'});
         expect(worn.figure.edits['cloth-79:whole']).toMatchObject({tailBend: -18, color: '#2a2630'});
@@ -155,6 +159,45 @@ it('挑穿搭切换发型和素体时也保留猫耳和尾巴，只有带头饰�
     expect(next.figure.clothes.headwear).toBe('cloth-82');
     expect(next.figure.clothes.back).toBe('cloth-79');
     expect(base.figure.clothes.coat).toEqual(['cloth-254', 'cloth-265']);
+});
+
+it('少年衣橱在两种素体共用十二套，保留猫尾和原单品，06 使用 01 的直筒裤型', async () => {
+    useLocalAssets();
+    const {listQuickVectorLooks, seedQuickVectorProject, createSullyProject} = await load('petRuntime');
+    const {menswear} = await import(path.resolve('art/studio-menswear/src/wardrobe.mjs').replaceAll('\\', '/'));
+    const catalog = JSON.parse(readFileSync(path.join(studio, 'wardrobeLooks.json'), 'utf8'));
+    expect(catalog.filter((look: any) => look.collection === 'menswear')).toEqual(menswear);
+    expect(menswear).toHaveLength(12);
+    expect(menswear[5].name).toBe('枫坂放课·直筒');
+    expect(catalog.some((look: any) => look.name === '枫坂放课')).toBe(false);
+    for (const side of ['left', 'right']) {
+        const leg = (index: number) => menswear[index].edits[menswear[index].clothes.bottom + ':' + side];
+        expect(leg(5).points).toEqual(leg(0).points);
+        expect(leg(5).bends).toEqual(leg(0).bends);
+    }
+    const base = createSullyProject();
+    base.figure.edits['cloth-25:whole'] = {color: '#b35566'};
+    for (const body of ['01', '02', 'original']) {
+        const cards = (await listQuickVectorLooks(false, body)).filter((item: any) => item.collection === 'menswear');
+        expect(cards.map((item: any) => item.name)).toEqual(body === 'original' ? [] : menswear.map((look: any) => look.name));
+        if (body === 'original') continue;
+        const project = body === '02' ? {...base, version: 17} : base;
+        const next = await seedQuickVectorProject('月光圆舞', project, {body});
+        expect(next.version).toBe(project.version);
+        expect(next.selected).toEqual(project.selected);
+        expect(next.figure.body).toBe(body);
+        expect(next.figure.clothes.back).toBe('cloth-79');
+        expect(next.figure.edits['cloth-25:whole']).toEqual(base.figure.edits['cloth-25:whole']);
+        next.figure.clothes.bow.push('cloth-12');
+        // A hand-edited import may put an unrelated accessory in the group.
+        next.figure.combinations.find((group: any) => group.source === 'set-coat-details').members.push('cloth-79');
+        const changed = await seedQuickVectorProject('栗色课间', JSON.parse(JSON.stringify(next)));
+        expect(changed.version).toBe(project.version);
+        expect(changed.figure.clothes.back).toBe('cloth-79');
+        expect(changed.figure.clothes.collar).toBeUndefined();
+        expect(changed.figure.clothes.bow).toBe('cloth-12');
+        expect(Object.keys(changed.figure.edits).some(key => key.startsWith('cloth-25-copy-'))).toBe(false);
+    }
 });
 
 it('原始素体只列出适配整套，随机换装与重置五官都保留体型，主动切换后才使用另一套衣柜', async () => {

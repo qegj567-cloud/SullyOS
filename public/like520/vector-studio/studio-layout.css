@@ -613,16 +613,18 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 }
 
 
-#hairRoll:not([hidden]),#tailFilters:not([hidden]),.ear-choices{
+#hairRoll:not([hidden]),#tailFilters:not([hidden]){
   display:flex;gap:5px;align-items:center;margin:0 0 9px;flex-wrap:wrap;
 }
-#hairRoll button,#hairRoll select,#tailFilters button,.ear-choices button{
+#hairRoll button,#hairRoll select,#tailFilters button{
   min-height:34px;border:1px solid var(--line);border-radius:12px;padding:5px 8px;font-size:13px;
   background:#fff8fb;color:var(--accent-ink);flex:1;white-space:nowrap;
 }
 #hairRoll button{background:var(--accent-ink);color:white;font-weight:700;letter-spacing:.03em}
 #hairRoll select{min-width:0;flex:1.6;max-width:100%;color-scheme:light}
-#tailFilters button[aria-pressed=true],.ear-choices button[aria-pressed=true]{
+#rearHairLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
+#rearHairLightOption input{margin:0;accent-color:var(--accent-ink)}
+#tailFilters button[aria-pressed=true]{
   border-color:var(--accent);background:var(--accent-soft);font-weight:700;
 }
 body.hair-workspace #categories button{padding-inline:5px;white-space:nowrap}
@@ -889,6 +891,16 @@ html[data-tide=night] #inkSettings i{box-shadow:0 0 0 1px #eff0ff66}
   body.body-workspace #figurePanel .body-presets button{padding:4px 0;font-size:12px}
   body.body-workspace #figurePanel .body-presets svg{max-width:100%}
 }
+
+/* The two wing silhouettes need wider cards than the three plain ears. */
+.body-workspace #figurePanel .ear-choices{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.body-workspace #figurePanel .ear-choices button{grid-column:span 2;gap:2px;padding:5px 3px;border-radius:12px}
+.body-workspace #figurePanel .ear-choices :is([data-ear-style=wing],[data-ear-style=longWing]){grid-column:span 3}
+.body-workspace #figurePanel .ear-choices button svg{
+  height:clamp(40px,calc((var(--edit-height,340px) - 212px)/2),68px);
+  filter:drop-shadow(0 1px 1.5px #6643645c)
+}
+.body-workspace #figurePanel .ear-choices + p{font-size:12px;margin:0}
 
 /* Keep shape editing within reach before any dimension controls. */
 #inspector #contourTools {order:-5;margin:0 0 6px}

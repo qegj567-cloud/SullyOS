@@ -91,6 +91,13 @@ export function wearGarments(state,saved,kind){
     clothes={...state.clothes,[slot]:worn.length?[...worn,selected]:selected};
   }
   if(kind==='outfit'){
+    // Some jacket panels use neck anchors. Retire only the linked instances
+    // when the next outfit supplies a top, leaving independent accessories.
+    if(state.combinations?.length && wornStyles(saved.clothes.coat).length){
+      const linked=new Set(state.combinations.flatMap(group=>group.source==='set-coat-details'?group.members:[]));
+      const details=[...wornStyles(state.clothes.collar),...wornStyles(state.clothes.bow)].filter(id=>linked.has(id));
+      if(details.length)state=removeWorn(state,new Set(details));
+    }
     clothes=outfitClothes(state.clothes,saved.clothes);
     // A replacement can reuse a catalog id, but must not inherit membership
     // in the old set. Keep the other worn members grouped as before.

@@ -1,5 +1,19 @@
 # QQ捏人工坊（神经链接 · 手办柜）
 
+## 随行桌宠与矢量造型室
+
+### 素体与旧作品
+
+01、02 共用新版脸部曲线和五官高度，眼睛、睫毛、圆耳、尖耳、羽翼耳沿用本地款。长翼耳在 `figure.ears` 中用 `longWing` 表示。发型仍按前发、耳发、头顶、发尾、呆毛保存。只有 `back2_retouch4` 更换轮廓，十款发尾增加随轮廓变形的 `hairTone`。更新内置目录后运行 `pnpm exec node scripts/vector-parts.mjs`，让编辑器和按需加载的桌宠使用同一份素材。
+
+`readProject` 为造型室创建新版副本，默认开启 `rearHairLight`。桌宠、换装、明信片和表情导出走 `readSavedProject`。v17 及以前用原来的整套画法，早期 v18 缺少 `rearHairLight` 时保留当时的脸和长层次后发。两版在普通换装时都保留字段缺省状态。明确保存 `false` 只关闭浅色层，不能退回旧脸。设置和耳型都在已有作品 JSON 内，跟随角色导出和恢复，不增加独立存储。
+
+### 少年衣橱
+
+造型室「衣服 → 整套」和随行桌宠「挑穿搭」共用 `wardrobeLooks.json`。男装按 `collection: 'menswear'` 筛选，原有风格按 `tag` 筛选。01、02 各可试穿 12 套，内置搭配不写入个人收藏。后襟用单品副本放在身体背面，组合 `set-coat-details` 记录附属衣片，换上衣时一起取下，背饰槽仍可放猫尾等单独配饰。
+
+从[分层源稿](../art/studio-menswear/src/patterns.mjs)更新时，依次运行 `pnpm exec node art/studio-menswear/src/wardrobe.mjs --write` 和 `pnpm exec node scripts/vector-parts.mjs`。离线造型包和试穿册中的可下载示范角色使用本地发型编号，原始预览图与导入后的发型可能略有不同。
+
 ## 3D 家园形象与用户手办柜
 
 ### 3D 发色与 Chibi 对齐（2026-10-11）
