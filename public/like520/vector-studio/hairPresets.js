@@ -1,5 +1,9 @@
 // Each preset can be worn as a whole, or split after the side locks.
+export const defaultStudioHair={
+  fronthair:'fronthair_03',earhair:'earhair_09',back1:'back1_cap7',back2:'back2_crop',tuft:'tuft_03',
+};
 export const hairPresets=[
+  {name:'微卷中分',...defaultStudioHair},
   {name:'微风短碎',fronthair:'fronthair_06',earhair:'earhair_03',back1:'back1_cap4',back2:'back2_crop',tuft:'tuft_03'},
   {name:'清爽短尾',fronthair:'fronthair_03',earhair:null,back1:'back1_cap2',back2:'back2_03',tuft:'tuft_02'},
   {name:'栗子短发',fronthair:'fronthair_01',earhair:'earhair_05',back1:'back1_cap7',back2:'back2_02',tuft:null},

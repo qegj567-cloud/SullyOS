@@ -261,6 +261,22 @@ it('原始素体只列出适配整套，随机换装与重置五官都保留体�
     expect((await seedQuickVectorProject('白帆')).figure.body).toBe('01');
 });
 
+it.each(['01','02'])('素体 %s 新建和快捷穿搭共用微卷中分，换装保留已有发型',async body=>{
+    useLocalAssets();
+    const {newStudioProject}=await load('figure');
+    const {seedQuickVectorProject}=await load('petRuntime');
+    const {hairPresets,hairPresetParts}=await load('hairPresets');
+    const preset=hairPresets.find((p:any)=>p.name==='微卷中分');
+    const fresh=newStudioProject(shapes,body);
+    expect(fresh.selected).toMatchObject(hairPresetParts(preset,'all'));
+    const quick=await seedQuickVectorProject('白帆',null,{body});
+    expect(quick.selected).toEqual(fresh.selected);
+    Object.assign(quick.selected,{fronthair:'fronthair_01',earhair:'earhair_01',back1:'back1_cap1',back2:null,tuft:null});
+    const changed=await seedQuickVectorProject('栗色课间',JSON.parse(JSON.stringify(quick)));
+    expect(changed.selected).toEqual(quick.selected);
+    expect(newStudioProject(shapes,body).selected).toEqual(fresh.selected);
+});
+
 it('新素体 01、02 默认用柔白，原色和手动肤色随旧作品及换装保留', async () => {
     useLocalAssets();
     const {seedQuickVectorProject} = await load('petRuntime');
@@ -295,7 +311,9 @@ it('造型室新建默认 01，选素体只列 01、02，旧版作品仍能载�
     expect(studioBodies).toEqual(['01', '02']);
     const fresh = newStudioProject(shapes);
     expect(fresh.figure.body).toBe('01');
-    expect(fresh.selected.back1).toBe('back1_cap1');
+    expect(fresh.selected).toMatchObject({
+      fronthair:'fronthair_03',earhair:'earhair_09',back1:'back1_cap7',back2:'back2_crop',tuft:'tuft_03',
+    });
     expect(fresh.bodySlots).toBeUndefined();
     expect(switchProjectBody(shapes, fresh, '02').figure.body).toBe('02');
 

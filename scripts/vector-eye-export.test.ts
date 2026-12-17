@@ -455,11 +455,30 @@ it.each(['01','02'])('素体 %s 按需载入针织袖、泡泡袖和头饰，保
     }
   }
   const {sources}=await stickerLayers(saved);
-  const hat=new DOMParser().parseFromString(sources.hat,'image/svg+xml');
-  expect(hat.querySelectorAll('[data-figure-part^="cloth-268-copy-1:"]')).toHaveLength(3);
-  expect(hat.querySelector('[data-color-region="accent1"]')?.getAttribute('fill')).toBe('#abe4fa');
-  expect(hat.querySelector('[data-figure-part="cloth-269:whole"] > path')).toBeTruthy();
-  expect(hat.querySelector('image')).toBeNull();
+  const skin=new DOMParser().parseFromString(sources.skin,'image/svg+xml');
+  expect(skin.querySelectorAll('[data-figure-part^="cloth-268-copy-1:"]')).toHaveLength(3);
+  expect(skin.querySelector('[data-color-region="accent1"]')?.getAttribute('fill')).toBe('#abe4fa');
+  expect(skin.querySelector('[data-figure-part="cloth-269:whole"] > path')).toBeTruthy();
+  expect(skin.querySelector('image')).toBeNull();
+  expect(sources.hat).toBeUndefined();
+  expect(sources.hatBack).toBeUndefined();
+});
+
+it('水滴额链和宽缎发带随手动层级导出，其他发箍仍在刘海前',async()=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const project=newProject();
+  project.figure.body='01';
+  project.figure.clothes={headwear:['cloth-268','cloth-269','cloth-114']};
+  project.figure.edits={'cloth-268:whole':{plane:'front'},'cloth-269:whole':{plane:'back'}};
+  const {sources}=await stickerLayers(JSON.parse(JSON.stringify(project)));
+  expect(sources.skin).toContain('cloth-268:left');
+  expect(sources.skin).toContain('cloth-268:right');
+  expect(sources.skin).not.toContain('cloth-268:whole');
+  expect(sources.hat).toContain('cloth-268:whole');
+  expect(sources.hat).toContain('cloth-114:');
+  expect(sources.hatBack).toContain('cloth-269:whole');
 });
 
 it.each(['01','02'])('素体 %s 的颈部阴影随肤色变化，沿颈部裁剪并保留到表情导出', async body => {

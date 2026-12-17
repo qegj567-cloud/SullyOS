@@ -1,5 +1,6 @@
 import {arcIris,newProject,readSavedProject,isLegacyLook,usesPreviousFace,usesPreviousHair,svg,pose} from './geometry.js';
 import {shareFigureImages} from './partImages.js';
+import {defaultStudioHair} from './hairPresets.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {createPetScene} from './petScene.js';
 import {browColor,throughLid} from './eyes.js';
@@ -114,9 +115,13 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   const preset=options?.seed
     ? HAIR_PRESETS[hashSeed(String(options.seed))%HAIR_PRESETS.length]
     : HAIR_PRESETS[0];
-  if(preset.front && catalog[preset.front])project.selected.fronthair=preset.front;
-  const crown=targetBody==='original'?preset.back:preset.back.replace('back1_0','back1_cap');
-  if(catalog[crown])project.selected.back1=crown;
+  if(!options?.seed && targetBody!=='original'){
+    Object.assign(project.selected,defaultStudioHair);
+  }else{
+    if(preset.front && catalog[preset.front])project.selected.fronthair=preset.front;
+    const crown=targetBody==='original'?preset.back:preset.back.replace('back1_0','back1_cap');
+    if(catalog[crown])project.selected.back1=crown;
+  }
   const eyes=project.edits[project.selected.eyes]={};
   for(const side of ['left','right']){
     eyes[side+'-iris']={color:preset.iris,irisArt:arcIris};
@@ -289,9 +294,11 @@ export async function stickerLayers(raw) {
         if(part.skinPart && part.skinPart!=='torso')continue;
         if(['sleeve','bag','shoe','sock','bottom'].includes(part.slot) && !part.headAttach)continue;
         const onHead=part.headAttach || ['headwear','face'].includes(part.slot);
-        const back=node.dataset.figurePlane==='clothesBack';
-        // Face accessories must not inherit hair spring or the hat's pivot.
-        key=part.slot==='face'?'faceWear':onHead?(back?'hatBack':'hat'):(back?'coatBack':'torso');
+        const plane=node.dataset.figurePlane,back=plane==='clothesBack';
+        // Headwear between the scalp and bangs follows the head, before any hair spring.
+        if(part.slot==='face')key='faceWear';
+        else if(onHead)key=plane==='clothes'?'skin':back?'hatBack':'hat';
+        else key=back?'coatBack':'torso';
       }
       append(key,piece);
     }

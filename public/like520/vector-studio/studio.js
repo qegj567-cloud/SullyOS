@@ -3114,7 +3114,7 @@ try {
   }
   if(canPreview || explicitBody){
     if(['#hair','#hairstyles','#preset','#combo'].includes(location.hash) && body!=='original'){
-      Object.assign(project.selected,{fronthair:'fronthair_03',back1:'back1_cap1',back2:'back2_ribbon',earhair:'earhair_01'});
+      // Keep the same hairstyle as a fresh 01/02 project in hair previews.
       const eyes=project.edits[project.selected.eyes] ??= {};
       for(const side of ['left','right']){
         Object.assign(eyes,presetParts(eyePresets[0],side));

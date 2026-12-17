@@ -6,6 +6,7 @@ import {clippedImage} from './partImages.js';
 import {drawnProfile,drawnVertices,tracedEdges,mapDrawnProfiles,readDrawnEdge,splitDrawnEdge} from './drawnEdge.js';
 import {mapTrimMount,registerGarment,wardrobePose} from './garmentRegistration.js';
 import {newProject,svg} from './geometry.js';
+import {defaultStudioHair} from './hairPresets.js';
 import {sampleRings} from './curves.js';
 import {readTrims,trimName,trimColor,trimInsideDefault,trimBounds,trimPath,trimAnchors,trimInk,flowerCenter,hemFoldPaths} from './trims.js';
 
@@ -82,7 +83,7 @@ export function newStudioProject(data,body=studioBodies[0]){
   const project=newProject();
   if(body!=='original'){
     project.figure=newStudioFigure(data,body);
-    project.selected.back1='back1_cap1';
+    Object.assign(project.selected,defaultStudioHair);
   }
   return project;
 }
