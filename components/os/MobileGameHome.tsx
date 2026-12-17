@@ -195,7 +195,7 @@ const SectionLabel: React.FC<{ cn: string; en: string }> = ({ cn, en }) => (
 );
 
 const MobileGameHome: React.FC = () => {
-    const { openApp, characters, activeCharacterId, virtualTime, unreadMessages, isDataLoaded, lastMsgTimestamp } = useOS();
+    const { openApp, characters, activeCharacterId, virtualTime, unreadMessages, isDataLoaded, lastMsgTimestamp, customIcons } = useOS();
     const shortcut = useHomeShortcuts();
 
     const [widgetChar, setWidgetChar] = useState<CharacterProfile | null>(null);
@@ -528,10 +528,9 @@ const MobileGameHome: React.FC = () => {
                         return <button key={card.id} {...item.props}
                             className="relative h-[6.75rem] rounded-2xl p-4 flex flex-col justify-center text-left overflow-hidden active:scale-[0.97] transition-transform animate-fade-in"
                             style={CARD}>
-                            <Sparkles items={[[10, 18, 9, PAL.pink, 0.7], [90, 80, 8, PAL.peri, 0.6]]} />
                             <span className="absolute top-2.5 left-3.5 text-[12px] tabular-nums" style={{ fontFamily: FONT_DISPLAY, color: PAL.lilac }}>{String(i + 1).padStart(2, '0')}</span>
                             <div className="absolute right-2.5 top-1/2 -translate-y-1/2 w-[3.9rem] h-[3.9rem] text-[3.9rem] pointer-events-none">
-                                {item.replaced ? item.icon : renderAppArt(card.id)}
+                                {item.replaced ? (customIcons?.[item.id] ? item.icon : getMobileGameArt(item.id) ?? item.icon) : renderAppArt(card.id)}
                                 {item.id===AppID.Chat && <UnreadBadge count={totalUnread} />}
                             </div>
                             <div className={item.replaced ? 'relative mt-2 pr-[3.9rem]' : 'relative mt-2'}>

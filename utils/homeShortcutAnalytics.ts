@@ -23,5 +23,5 @@ export function trackHomeShortcut(action:'打开'|'替换'|'还原'|'保存失�
 
 export function trackWidgetPage(skin:OSTheme['skin'],swiped:boolean){
     const label=skinLabel(skin);
-    if(label)trackEvent('打开特殊桌面组件页',{皮肤:label,方式:swiped?'滑动':'按钮'});
+    if(label)trackEvent('打开特殊桌面组件页',{皮肤:label,方式:swiped?'滑动':'键盘'});
 }

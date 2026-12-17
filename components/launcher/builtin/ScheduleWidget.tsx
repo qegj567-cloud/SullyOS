@@ -18,7 +18,7 @@ import { LauncherOverlayContext } from './overlayHost';
  */
 export const ScheduleWidget = ({ config, editing }: LauncherWidgetProps) => {
     const { characters, activeCharacterId, isDataLoaded } = useOS();
-    const { contentColor, acnh, paper } = useLauncherLook();
+    const { contentColor, acnh, paper, board } = useLauncherLook();
     const overlayHost = useContext(LauncherOverlayContext);
     const [scheduleData, setScheduleData] = useState<DailySchedule | null>(null);
     const [viewerCharId, setViewerCharId] = useState<string | null>(null);
@@ -48,6 +48,7 @@ export const ScheduleWidget = ({ config, editing }: LauncherWidgetProps) => {
         <>
             {scheduleChar ? (
                 <ScheduleHomeWidget
+                    board={board}
                     schedule={scheduleData}
                     character={scheduleChar}
                     contentColor={contentColor}

@@ -4,6 +4,7 @@
  */
 import { isPaperWallpaper, useOS } from '../../context/OSContext';
 import type { WidgetSize } from '../../utils/launcherWidgetKinds';
+import { isSpecialHome } from '../../utils/homeWidgetPage';
 
 export interface LauncherWidgetProps {
     /** 布局条目 id（`widget:<kind>` 或 `widget:<kind>#<后缀>`）。 */
@@ -31,11 +32,13 @@ export type LauncherWidgetComponent = React.ComponentType<LauncherWidgetProps>;
 export const EMPTY_WIDGET_CONFIG: Readonly<Record<string, string>> = Object.freeze({});
 
 /** 桌面组件共用的外观判断：文字颜色、是不是动森皮肤、是不是纸感壁纸。 */
-export function useLauncherLook(): { contentColor: string; acnh: boolean; paper: boolean } {
+export function useLauncherLook() {
     const { theme } = useOS();
+    const board = isSpecialHome(theme.skin);
     return {
-        contentColor: theme.contentColor || '#ffffff',
+        board,
+        contentColor: board ? 'var(--board-ink)' : theme.contentColor || '#ffffff',
         acnh: theme.skin === 'animalcrossing',
-        paper: theme.skin !== 'animalcrossing' && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper),
+        paper: !board && theme.skin !== 'animalcrossing' && isPaperWallpaper(theme.wallpaper),
     };
 }

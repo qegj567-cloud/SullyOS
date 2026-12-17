@@ -10,6 +10,7 @@ import TamagotchiHome from '../components/os/TamagotchiHome';
 import { SpecialHomePages } from '../components/os/SpecialHomePages';
 import { homeWidgetPatch, homeWidgetTheme, isSpecialHome } from '../utils/homeWidgetPage';
 import { CaretLeft, PencilSimple, Plus } from '@phosphor-icons/react';
+import {WidgetHorizon} from '../components/os/WidgetHorizon';
 import { trackEvent } from '../utils/analytics';
 import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -194,7 +195,7 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
   const { theme } = useOS();
   if(!isSpecialHome(theme.skin))return <GridLauncher staticPreview={staticPreview}/>;
   return <SpecialHomePages key={theme.skin} skin={theme.skin} staticPreview={staticPreview}
-      board={back=><GridLauncher staticPreview={false} onHome={back}/>}
+      board={back=><><WidgetHorizon/><GridLauncher staticPreview={false} onHome={back}/></>}
       home={covered=>{
           switch(theme.skin){
               case 'mobilegame':return <MobileGameHome/>;
@@ -1120,7 +1121,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {/* Visual Elements (Decorative Background - Static, low-cost gradients instead of blur) */}
       {/* 动森模式跳过；底部暖色光斑仅用于纸张壁纸，避免给其他壁纸染色。 */}
       {/* 光斑故意探出边外，这一层必须自己裁掉，否则会给桌面撑出可横向滚动的 80px */}
-      {!acnh && (
+      {!acnh && !board && (
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full" style={{ background: paper ? 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 68%)' : 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%)' }}></div>
           {paper && <div className="absolute -bottom-20 -left-20 w-80 h-80 rounded-full" style={{ background: 'radial-gradient(circle, rgba(123,104,78,0.06) 0%, transparent 68%)' }}></div>}
@@ -1228,7 +1229,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {/* Page Indicators */}
       <div
           className="absolute left-0 w-full flex justify-center gap-1 pointer-events-none z-20"
-          style={board ? {position:'relative', flexShrink:0, paddingBlock:'4px 8px'} : {bottom:`calc(${launcherBottomInset} + 5.5rem)`}}
+          style={board ? {display:totalPages>1?'flex':'none',bottom:'calc(var(--safe-bottom,0px) + 1rem)'} : {bottom:`calc(${launcherBottomInset} + 5.5rem)`}}
           aria-hidden="true"
       >
           {Array.from({ length: totalPages }).map((_, i) => (
@@ -1237,7 +1238,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
               <div key={i} className="flex h-1.5 w-4 shrink-0 items-center justify-center">
                   <div
                     className={`h-1.5 rounded-full transform-gpu transition-[width,opacity] duration-300 ${activePageIndex === i ? 'w-4 opacity-100' : 'w-1.5 opacity-40'}`}
-                    style={{ backgroundColor: contentColor }}
+                    style={{ backgroundColor: board?'var(--board-ink)':contentColor }}
                   />
               </div>
           ))}
@@ -1245,11 +1246,11 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
 
       {/* Floating Dock：不进网格模型，只在底栏内排序 */}
       {board ? (
-          <nav className="special-board-tools" aria-label="组件页" data-launcher-control data-pet-ledge="">
+          <nav className="special-board-tools" aria-label="组件页" data-launcher-control>
               <button type="button" onClick={()=>{if(layoutEditing)finishLayoutEditing();onHome?.();}}><CaretLeft weight="bold"/>主页</button>
               {layoutEditing ? <span>拖动排列 · 轻点设置</span> :
                   <button type="button" onClick={beginEditing}><PencilSimple/>整理</button>}
-              <button type="button" onClick={openGallery}><Plus weight="bold"/>添加组件</button>
+              <button type="button" aria-label="添加组件" onClick={openGallery}><Plus size={20} weight="bold"/></button>
           </nav>
       ) : <div
            className="mt-auto flex justify-center w-full px-4 relative z-30"
