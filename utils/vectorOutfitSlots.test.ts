@@ -271,6 +271,9 @@ it.each(['01','02'])('素体 %s 新建和快捷穿搭共用微卷中分，换装
     expect(fresh.selected).toMatchObject(hairPresetParts(preset,'all'));
     const quick=await seedQuickVectorProject('白帆',null,{body});
     expect(quick.selected).toEqual(fresh.selected);
+    const seeded=await seedQuickVectorProject('白帆',null,{body,seed:'b',resetFace:true});
+    expect(seeded.selected).toEqual(fresh.selected);
+    expect(seeded.hairColor).not.toBe(quick.hairColor);
     Object.assign(quick.selected,{fronthair:'fronthair_01',earhair:'earhair_01',back1:'back1_cap1',back2:null,tuft:null});
     const changed=await seedQuickVectorProject('栗色课间',JSON.parse(JSON.stringify(quick)));
     expect(changed.selected).toEqual(quick.selected);

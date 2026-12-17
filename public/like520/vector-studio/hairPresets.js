@@ -17,7 +17,7 @@ export const hairPresets=[
   {name:'空气碎尾',fronthair:'fronthair_07',earhair:'earhair_04',back1:'back1_cap7',back2:'back2_retouch3',tuft:null},
   {name:'柔顺披肩',fronthair:'fronthair_04',earhair:'earhair_01',back1:'back1_cap2',back2:'back2_04',tuft:'tuft_01'},
   {name:'长层次',fronthair:'fronthair_centerpart2',earhair:null,back1:'back1_cap1',back2:'back2_retouch4',tuft:null},
-  {name:'飘带长发',fronthair:'fronthair_04',earhair:null,back1:'back1_cap7',back2:'back2_ribbon',tuft:'tuft_07'},
+  {name:'飘带长发',fronthair:'fronthair_14',earhair:'earhair_09',back1:'back1_cap1',back2:'back2_ribbon',tuft:'tuft_07'},
   {name:'月牙长发',fronthair:'fronthair_05',earhair:'earhair_04',back1:'back1_cap7',back2:'back2_retouch4',tuft:'tuft_05'},
   {name:'蓬松披肩',fronthair:'fronthair_01',earhair:'earhair_01',back1:'back1_cap5',back2:'back2_retouch3',tuft:'tuft_02'},
   {name:'桃心丸子',fronthair:'fronthair_02',earhair:'earhair_02',back1:'back1_cap1',back2:'back2_05',tuft:'tuft_06'},

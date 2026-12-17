@@ -11,7 +11,7 @@ import {addNudges,tonesFor} from './mobileWorkbench.js';
 import {garmentSnapshot,openCloset,outfitClothes,outfitCombinations,readGarmentStyle,removeWorn,setShelf,wearCombination,wardrobeThumbnail,wearClosetRecord,wearGarments,withWornClothes} from './personalCloset.js';
 import {fitSeparate,inspiredLook,lookTag,lookTags} from './wardrobeLooks.js';
 import {trimCatalog,trimInsideDefault,trimAnchors,trimControl} from './trims.js';
-import {studioBodies,displayedFigurePoints,drawFigure,earLayer,exportGarmentStyle,figureEdgeCenter,figureEdgePath,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
+import {studioBodies,displayedFigurePoints,drawFigure,earLayer,exportGarmentStyle,figureEdgeCenter,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
 
 const slotIcons={
   looks:'M10.5 5a1.5 1.5 0 1 1 1.5 1.5v1.2L4.5 12.5h15L12 7.7M7.5 12.5 6 19.5h12l-1.5-7',
@@ -1090,7 +1090,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       if(!partner.trim?.kind.startsWith('flower-'))overlay.append(svg('path',{d:figurePath(partner,other),transform:figurePose(partner,other).toString(),fill:'none',stroke:'#d64578','stroke-dasharray':'4 3','stroke-width':1.5,'vector-effect':'non-scaling-stroke'}));
       stage.append(overlay);
     }
-    if(p.trim?.kind!=='hem-fold-1' && !p.trim?.kind.startsWith('flower-'))g.append(svg('path',{d:figurePath(p,e),fill:'none',stroke:'#d64578','stroke-width':1.5,'vector-effect':'non-scaling-stroke','pointer-events':'none'}));
+    const edgePaths=editing && !p.trim?[]:null;
+    if(p.trim?.kind!=='hem-fold-1' && !p.trim?.kind.startsWith('flower-'))g.append(svg('path',{d:figurePath(p,e,edgePaths),fill:'none',stroke:'#d64578','stroke-width':1.5,'vector-effect':'non-scaling-stroke','pointer-events':'none'}));
     if(editing && p.trim){
       const matrix=new DOMMatrix().multiply(stage.getScreenCTM()).multiply(figureLayout(get())).multiply(figurePose(p,e)),scale=Math.max(.1,Math.hypot(matrix.a,matrix.b));
       const points=trimAnchors(p,e),c=trimControl(p,e);
@@ -1101,11 +1102,11 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       }
       points.forEach((point,i)=>g.append(svg('circle',{cx:point[0],cy:point[1],r:8/scale,fill:'#fff',stroke:'#d64578','stroke-width':1/scale,'data-trim-anchor':i})));
     }
-    if(editing && !p.trim){
+    if(edgePaths){
       const points=displayedFigurePoints(p,e),matrix=new DOMMatrix().multiply(stage.getScreenCTM()).multiply(figureLayout(get())).multiply(figurePose(p,e)),scale=Math.max(.1,Math.hypot(matrix.a,matrix.b));
       const precise=matchMedia('(pointer:fine)').matches;
       for(let i=0;i<points.length;i++){
-        const d=figureEdgePath(p,e,i);
+        const d=edgePaths[i];
         g.append(svg('path',{d,fill:'none',stroke:'transparent','stroke-width':precise?6:22,'vector-effect':'non-scaling-stroke','pointer-events':'stroke','data-edge':i,tabindex:i===pointIndex?0:-1,role:'button','aria-label':'第 '+(i+1)+' 条边'}));
         if(i===pointIndex && edgeOwner===p.id)g.append(svg('path',{d,fill:'none',stroke:'#eb5b8d','stroke-width':3,'vector-effect':'non-scaling-stroke','pointer-events':'none','data-selected-edge':i}));
       }

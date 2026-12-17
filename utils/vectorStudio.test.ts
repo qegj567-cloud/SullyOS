@@ -334,11 +334,28 @@ it('每款眼珠换款时中心不变，整眼预设沿用现有的可编辑存�
       const project=newProject(),lid=side+'-lid';
       const parts=presetParts(preset,side,{[lid]:{color:'#bb6644'}});
       expect(parts[lid].color).toBe('#bb6644');
+      expect(parts[side+'-iris']).not.toHaveProperty('color');
       expect(parts[side+'-brow']).toBeUndefined();
       project.edits.eyes_01=parts;
       expect(readProject(JSON.parse(JSON.stringify(project)),shapesCatalog).edits.eyes_01).toEqual(parts);
     }
   }
+});
+
+it('整眼和整合预设保留两侧的独立瞳色、高光色和睫毛跟色，存档重开后也一致',async()=>{
+  const {eyePresets,facePresets,presetParts}=await loadStudio('eyePresets');
+  const {newProject,readProject}=await loadStudio('geometry');
+  const project=newProject();
+  const colors={
+    'left-iris':{color:'#51708b',shineColor:'#fff9dd'},'right-iris':{color:'#6a4336',shineColor:'#aaccee'},
+    'left-upper':{followHair:true},'right-white':{color:'#fefcff'},
+  };
+  const edits=project.edits.eyes_01=structuredClone(colors);
+  for(const preset of [...eyePresets,...facePresets]){
+    for(const side of ['left','right'])Object.assign(edits,presetParts(preset,side,edits));
+    expect(edits).toMatchObject(colors);
+  }
+  expect(readProject(JSON.parse(JSON.stringify(project)),shapesCatalog).edits.eyes_01).toMatchObject(colors);
 });
 
 it('整合预设引用唯一的整眼搭配，保留双眼位置、眉色和可编辑的鼻嘴',async()=>{
@@ -572,7 +589,7 @@ describe('造型室发片渐变', () => {
 
 describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls', () => {
   it('exposes the revised wardrobe and keeps its structural anchors editable', async () => {
-    const { readFigure, figureParts, figurePath, figurePoints, figureBends, changeFigure, removeFigureNodes } =
+    const { readFigure, figureParts, figurePath, figureEdgePath, figurePoints, figureBends, changeFigure, removeFigureNodes } =
       await loadStudio('figure');
 
     expect(Object.keys(figureShapes.slots)).toEqual([
@@ -603,7 +620,10 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
       const p0 = figureParts(figureShapes, s).find((p: any) => p.id === `${c.id}:${c.parts[0].key}`);
       expect(p0).toBeTruthy();
 
-      const before = figurePath(p0, {});
+      const edgePaths: string[] = [];
+      const before = figurePath(p0, {}, edgePaths);
+      expect(before).toBe(figurePath(p0, {}));
+      expect(edgePaths).toEqual(figurePoints(p0, {}).map((_: unknown, i: number) => figureEdgePath(p0, {}, i)));
       const curved = changeFigure(figureShapes, s, p0.id, {
         bends: [36, ...figureBends(p0, {}).slice(1)],
         edge: 0,
@@ -629,6 +649,33 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
 
       const reloaded = readFigure(waved);
       expect(figurePath(p0, reloaded.edits[p0.id])).toBe(figurePath(p0, waved.edits[p0.id]));
+    }
+  });
+
+  it.each(['01','02'])('素体 %s 的三款腮红贴在眼下，随头部微调，旧造型与鼻梁红晕维持原位',async body=>{
+    const {figureParts,figurePose,readFigure}=await loadStudio('figure');
+    for(const id of ['cloth-133','cloth-134','cloth-135','cloth-135-copy-1','cloth-136']){
+      const state=readFigure({body,clothes:{face:id}});
+      const find=(data:any)=>figureParts(data,state).find((p:any)=>p.garment===id);
+      const original=find({...figureShapes,previousHair:true});
+      const current=find(figureShapes);
+      expect(original.fit).toBeUndefined();
+      if(id==='cloth-136'){expect(current.fit).toBeUndefined();continue;}
+      const base=figurePose(current);
+      for(const ring of current.rings){
+        for(const [x,y] of ring){
+          const point=base.transformPoint({x,y});
+          expect(Math.abs(point.x-233.475)).toBeLessThan(46);
+          expect(point.y).toBeGreaterThan(164);
+          expect(point.y).toBeLessThan(180);
+        }
+      }
+      const headEdit=state.edits[body+':head']={x:7,y:-4,angle:12,width:110};
+      const head=figureShapes.bodies[body].find((p:any)=>p.key==='head');
+      const edit={x:2,angle:3};
+      const expected=figurePose(head,headEdit).multiply(figurePose(current,edit));
+      const moved=figurePose(find(figureShapes),edit);
+      for(const key of ['a','b','c','d','e','f'])expect(moved[key]).toBeCloseTo(expected[key]);
     }
   });
 

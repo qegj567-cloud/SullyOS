@@ -115,7 +115,9 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   const preset=options?.seed
     ? HAIR_PRESETS[hashSeed(String(options.seed))%HAIR_PRESETS.length]
     : HAIR_PRESETS[0];
-  if(!options?.seed && targetBody!=='original'){
+  // The app supplies a character seed even for the first outfit. Keep its
+  // palette while matching the editor's starting hairstyle on both bodies.
+  if(targetBody!=='original' && (!current || !options?.seed)){
     Object.assign(project.selected,defaultStudioHair);
   }else{
     if(preset.front && catalog[preset.front])project.selected.fronthair=preset.front;

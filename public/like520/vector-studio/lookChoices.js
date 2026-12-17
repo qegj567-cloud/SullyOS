@@ -27,7 +27,10 @@ export function rollLook(project,figureData,styles,random=Math.random){
   const slots={...project.edits[eyes]};
   const preset=pick(eyePresets),brow=pick(brows);
   for(const side of ['left','right']){
-    if(!hidden.eyes)Object.assign(slots,presetParts(preset,side,slots));
+    if(!hidden.eyes){
+      Object.assign(slots,presetParts(preset,side,slots));
+      slots[side+'-iris'].color=preset[5];
+    }
     const key=side+'-brow';
     if(!hidden.brows)slots[key]={...slots[key],source:brow,visible:true};
   }

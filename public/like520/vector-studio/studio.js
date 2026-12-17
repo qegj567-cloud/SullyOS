@@ -1474,7 +1474,7 @@ $('faceEffects').onchange=()=>chooseFeature(()=>hideParts(['effects'],!$('faceEf
 
 // Swatch art depends on the catalog, side and (for creases) upper lash.
 // Retain just one grid, and never retain a previous project's click handlers.
-let eyeGridKey='';
+let eyeGridKey='',eyePaletteKey='';
 const eyeCards=new Map();
 function eyeOption(side,id,label,active,onChoose,caption=label,preview){
   const upper=eyeStep==='lid'?currentEyePart(side+'-upper').source:'eyes_01';
@@ -1548,12 +1548,23 @@ function renderEyePresets(){
   const hidden=stepHidden(eyeStep);
   const off=hidden || (!combined && !custom && (!selection() ||
     activeSides().every(s=>eyeLayers.every(kind=>!currentEyePart(s+'-'+kind).visible))));
+  const sides=combined?['left','right']:activeSides();
+  const hair=project.hairColor,lid=lidColor();
+  // Reuse the grid across selections, invalidating only for palette changes.
+  const colors=[hair,lid];
+  for(const s of sides){
+    for(const kind of [...eyeLayers,'brow']){
+      const edit=edits[s+'-'+kind];
+      colors.push(edit?.color,edit?.shineColor,edit?.followHair);
+    }
+  }
+  const paletteKey=colors.join('|');
+  if(eyePaletteKey!==paletteKey){eyeCards.clear();eyePaletteKey=paletteKey;}
   const cards=[noneCard(side,off,()=>{
     if(side==='both'){hideCurrent();return;}
     ensureEyeSelection();
     for(const kind of eyeLayers)writeEdit(selection(),side+'-'+kind,'visible',false);
   })];
-  const sides=combined?['left','right']:activeSides();
   const matchable=!off && !custom && !!selection() && (!combined || !['iris','brow','nose','mouth'].some(stepHidden));
   for(const [i,preset] of presets.entries()){
     const name=combined?preset.name:preset[0];
@@ -1579,7 +1590,7 @@ function renderEyePresets(){
         }
       },!combined);
       if(combined)studioSignal('preset-face');
-    },name));
+    },name,()=>eyeCard(catalog,side,eyeStep,i,'eyes_01',drawNose,drawMouth,{parts,hair,lid})));
   }
   $('styleTitle').textContent=(combined?'五官预设':'眼睛预设')+' · '+presets.length+' 款';
   showEyeGrid(cards);
@@ -3117,7 +3128,7 @@ try {
       // Keep the same hairstyle as a fresh 01/02 project in hair previews.
       const eyes=project.edits[project.selected.eyes] ??= {};
       for(const side of ['left','right']){
-        Object.assign(eyes,presetParts(eyePresets[0],side));
+        Object.assign(eyes,presetParts(eyePresets[0],side,eyes));
       }
       project.hairColor='#735265';
     }

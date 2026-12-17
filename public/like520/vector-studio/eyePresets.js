@@ -10,7 +10,7 @@ export const extraEyeParts={
 };
 
 // These are recipes for ordinary editable slots. No preset ID is persisted.
-// Name, upper lash, iris, lower lash, crease, iris dye, light, light size.
+// Name, upper lash, iris, lower lash, crease, iris dye for global Roll only, light, light size.
 export const eyePresets=[
   ['桃花', 11,8,1,1,'#b66a80','dot',78],
   ['清泉', 1,9,2,2,'#508ea3','03',99],
@@ -73,14 +73,17 @@ export const facePresets=[
 
 export function presetParts(preset,side,edits={}){
   const recipe=preset.eye?eyePresets.find(item=>item[0]===preset.eye):preset;
-  const [,upper,iris,lower,lid,color,shine,shineSize]=recipe;
+  const [,upper,iris,lower,lid,,shine,shineSize]=recipe;
   const parts={};
   for(const [kind,num] of Object.entries({upper,iris,white:1,lower,lid})){
     const key=side+'-'+kind;
     const source=extraEyeParts[kind]?.[num] || 'eyes_'+String(num || 1).padStart(2,'0');
     const part=parts[key]={source,visible:!!num};
-    if(kind==='iris')Object.assign(part,{color,shine,shineSize,irisArt:arcIris});
-    else if(edits[key]?.color)part.color=edits[key].color;
+    if(kind==='iris'){
+      Object.assign(part,{shine,shineSize,irisArt:arcIris});
+      if(edits[key]?.shineColor)part.shineColor=edits[key].shineColor;
+    }
+    if(edits[key]?.color)part.color=edits[key].color;
     else if(edits[key]?.followHair)part.followHair=true;
   }
   if(preset.brow){
@@ -91,14 +94,15 @@ export function presetParts(preset,side,edits={}){
   return parts;
 }
 
-// Render the same clipped SVG as the stage. A fixed neutral eye makes small
-// differences legible even if the character has a closed or hidden eye.
-export function eyeCard(catalog,side,kind,id,upper='eyes_01',drawNose,drawMouth){
+// Preset cards share the exact edits that will be applied. Single parts
+// use a neutral eye even if the character has a closed or hidden eye.
+export function eyeCard(catalog,side,kind,id,upper='eyes_01',drawNose,drawMouth,preview={}){
+  const {parts,hair='#593f50',lid='#c78f80'}=preview;
   if(kind==='combo' || kind==='preset' && side==='both'){
     const face=kind==='combo',preset=(face?facePresets:eyePresets)[id];
-    const edits={...presetParts(preset,'left'),...presetParts(preset,'right')};
+    const edits=parts || {...presetParts(preset,'left'),...presetParts(preset,'right')};
     const thumb=svg('svg',{viewBox:face?'108 191 259 141':'108 220 259 90','aria-hidden':'true'});
-    thumb.append(drawEyes('eyes_01',catalog,edits,null,'#593f50',{brows:!face},'swatch-'+kind+'-'+id+'-','#c78f80'));
+    thumb.append(drawEyes('eyes_01',catalog,edits,null,hair,{brows:!face},'swatch-'+kind+'-'+id+'-',lid));
     if(face){
       if(preset.nose!=='none')thumb.append(drawNose(preset.nose));
       thumb.append(drawMouth(preset.mouth));
@@ -106,7 +110,7 @@ export function eyeCard(catalog,side,kind,id,upper='eyes_01',drawNose,drawMouth)
     return thumb;
   }
   const preset=kind==='preset',brow=kind==='brow',left=side==='left';
-  const edits=presetParts(eyePresets[preset?id:0],side);
+  const edits=parts || presetParts(eyePresets[preset?id:0],side);
   if(!preset){
     const iris=edits[side+'-iris'];
     iris.color='#92677b';
@@ -121,7 +125,7 @@ export function eyeCard(catalog,side,kind,id,upper='eyes_01',drawNose,drawMouth)
   if(!left)box[0]=475-box[0]-box[2];
   const thumb=svg('svg',{viewBox:box.join(' '),'aria-hidden':'true'});
   const prefix='swatch-'+kind+'-'+id+'-'+side+'-';
-  const eye=drawEyes('eyes_01',catalog,edits,[side],'#593f50',{brows:!brow},prefix,kind==='lid'?'#995b55':'#c78f80');
+  const eye=drawEyes('eyes_01',catalog,edits,[side],hair,{brows:!brow},prefix,kind==='lid'?'#995b55':lid);
   if(['lid','lower','brow'].includes(kind)){
     for(const node of eye.querySelectorAll('[data-piece]')){
       if(node.dataset.piece!==side+'-'+kind)node.setAttribute('opacity','.62');

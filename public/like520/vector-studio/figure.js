@@ -446,14 +446,24 @@ function wardrobeFit(data,state,anchor,fixedRoot){
 // retain their own mounts, including when several headpieces are stacked.
 const crownDrop=12;
 const animalEarItems=new Set(['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267']);
+// The three paired blushes were drawn for a wider jaw. Scale about the
+// cheek line before applying the head pose, leaving garment edits local.
+const blushFits=new Map([['cloth-133',[.76,-3]],['cloth-134',[.76,0]],['cloth-135',[.65,-4]]]);
 function headAttachFit(data,state,body,templateId){
   if(state.body==='original')return data.originalHeadFit?.();
   const headEdit=state.edits[state.body+':head'];
-  const drop=!data.previousHair && !data.legacyLook && animalEarItems.has(templateId)?crownDrop:0;
-  if(!drop && (!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined)))return undefined;
+  const current=!data.previousHair && !data.legacyLook;
+  const drop=current && animalEarItems.has(templateId)?crownDrop:0;
+  const blush=current && blushFits.get(templateId);
+  if(!drop && !blush && (!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined)))return undefined;
   const head=body.find(p=>p.key==='head');
   if(!head)return undefined;
-  const m=figurePose(head,headEdit).translate(0,drop);
+  let m=figurePose(head,headEdit).translate(0,drop);
+  if(blush){
+    const [scale,dy]=blush;
+    const cx=(head.bounds[0]+head.bounds[2])/2,cy=174;
+    m=m.translate(cx,cy+dy).scale(scale).translate(-cx,-cy);
+  }
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }
 export function regionColor(part,region,edit={}){
@@ -685,10 +695,12 @@ export function edgeMidpoint(points,index,bend){
   const a=points[index],b=points[(index+1)%points.length];
   return [(a[0]+b[0])/2-(b[1]-a[1])*bend/200,(a[1]+b[1])/2+(b[0]-a[0])*bend/200];
 }
-function ringPath(points,smooth,edit={},edge=null){
-  const traced=edit.softTrace && tracedEdges(points,edit.edgeProfiles);
-  let path='M'+points[edge ?? 0].join(',');
+// Collect the editor's hit paths during the same pass as its visible outline.
+// Tracing depends on both neighbours, so repeating it per handle is quadratic.
+function ringPath(points,smooth,edit={},edge=null,edgePaths){
+  let traced,outline='M'+points[edge ?? 0].join(',');
   for(let i=edge ?? 0;i<(edge===null?points.length:edge+1);i++){
+    let path='';
     const a=points[i],b=points[(i+1)%points.length];
     const wave=edit.waves?.[i] ?? (i===(edit.edge || 0)?edit.wave || 0:0);
     const surface=edit.surfaceEdges?.[i];
@@ -711,7 +723,8 @@ function ringPath(points,smooth,edit={},edge=null){
       const bend=edit.bends[i] || 0;
       const cx=(a[0]+b[0])/2-(b[1]-a[1])*bend/100,cy=(a[1]+b[1])/2+(b[0]-a[0])*bend/100;
       path+='Q'+cx+','+cy+' '+b.join(',');
-    }else if(traced && (!edit.edgeProfiles?.[i] || edit.edgeProfiles[i].type==='drawn')){
+    }else if(edit.softTrace && (!edit.edgeProfiles?.[i] || edit.edgeProfiles[i].type==='drawn')){
+      traced ??= tracedEdges(points,edit.edgeProfiles);
       path+=traced[i];
     }else if(edit.edgeProfiles?.[i]?.type==='drawn'){
       path+=drawnVertices(a,b,edit.edgeProfiles[i]).slice(1).map(p=>'L'+p.join(',')).join('');
@@ -720,8 +733,10 @@ function ringPath(points,smooth,edit={},edge=null){
       const c=a.map((v,k)=>v+(b[k]-prev[k])*.12),d=b.map((v,k)=>v-(next[k]-a[k])*.12);
       path+='C'+c.join(',')+' '+d.join(',')+' '+b.join(',');
     }else path+='L'+b.join(',');
+    outline+=path;
+    if(edgePaths)edgePaths.push('M'+a.join(',')+path);
   }
-  return path+(edge===null?'Z':'');
+  return outline+(edge===null?'Z':'');
 }
 // Both the canvas handles and the exported outline use the same fitted vertices.
 const fittedContours=new WeakMap();
@@ -778,22 +793,23 @@ export function figureEdgeCenter(part,edit,index,forInsertion=false){
   const point=forInsertion?new DOMPoint(p.x,p.y).matrixTransform(fitted.toBinding[index]):p;
   return [point.x,point.y];
 }
-function outerPath(part,edit,index=null){
+function outerPath(part,edit,index=null,edgePaths){
   const fitted=fittedContour(part,edit);
   const curves=part.sockEdges || part.curveEdges;
   const originalEdges=curves && !edit.points && !edit.bends && !edit.edgeProfiles && !edit.wave && !edit.waves?.some(Boolean)
     && !part.legacyOutlineVersion?curves:null;
   const smooth=edit.points && !edit.bends && part.legacySmooth?true:part.smooth;
   return ringPath(fitted?.points || figurePoints(part,edit),smooth,{...edit,softTrace:part.softTrace,bends:figureBends(part,edit),
-    edgeProfiles:figureEdgeProfiles(part,edit),surfaceEdges:fitted?.edges || originalEdges},index);
+    edgeProfiles:figureEdgeProfiles(part,edit),surfaceEdges:fitted?.edges || originalEdges},index,edgePaths);
 }
 export function figureEdgePath(part,edit,index){
   return outerPath(part,edit,index);
 }
-export function figurePath(part,edit={}){
+export function figurePath(part,edit={},edgePaths){
   if(part.trim)return trimPath(part,edit);
-  if(part.cut)return cutPath(outerPath(part,edit),part.planeCut);
-  return outerPath(part,edit)+part.rings.slice(1).map((p,i)=>ringPath(p,part.smooth,{bends:part.holeBends?.[i],softTrace:part.softTrace})).join('');
+  const outline=outerPath(part,edit,null,edgePaths);
+  if(part.cut)return cutPath(outline,part.planeCut);
+  return outline+part.rings.slice(1).map((p,i)=>ringPath(p,part.smooth,{bends:part.holeBends?.[i],softTrace:part.softTrace})).join('');
 }
 // Measure only visible silhouettes. Texture images, masks and editing handles
 // often span the full drawing canvas, well beyond the actual garment.

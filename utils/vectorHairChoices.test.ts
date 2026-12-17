@@ -168,6 +168,9 @@ describe('前后发搭配',()=>{
         used.add(id);
       }
     }
+    expect(hairPresets.find((p:any)=>p.name==='飘带长发')).toMatchObject({
+      fronthair:'fronthair_14',earhair:'earhair_09',back1:'back1_cap1',back2:'back2_ribbon',tuft:'tuft_07',
+    });
     expect(names.has('')).toBe(false);
     for(const set of [names,fronts,backs])expect(set.size).toBe(hairPresets.length);
     expect(lengths).toEqual(new Set(['short','long','tied']));
@@ -253,6 +256,7 @@ describe('造型室全局 Roll',()=>{
       expect(next.hairColor).not.toBe(project.hairColor);
       expect(next.mouthStyle).not.toBe(project.mouthStyle);
       const eyes=next.edits[next.selected.eyes];
+      expect(eyes['left-iris'].color).toMatch(/^#[0-9a-f]{6}$/);
       for(const kind of ['brow','upper','lower','white','iris','lid']){
         const part=eyes['left-'+kind];
         expect(eyes['right-'+kind]).toEqual(part);
