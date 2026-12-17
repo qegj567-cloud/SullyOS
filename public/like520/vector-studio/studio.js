@@ -1,7 +1,7 @@
 import {loadStudioAssets} from './vectorAssets.js';
 import {thumbnailQueue} from './thumbnailQueue.js';
 import {availableHair,hairName,rollHair,tailType} from './hairChoices.js';
-import {applyHairParts,hairPresetParts,hairPresets} from './hairPresets.js';
+import {applyHairPreset,hairPresetChoices,wearingHairPreset} from './hairPresets.js';
 import {frontHairCard,hairCardBox,hairPresetCard} from './hairPresetCard.js';
 import {createPetScene,noseTransform,drawNose,repaintOutline} from './petScene.js';
 import {eyeLights,hairLights,mouthStyles,noseStyles} from './drawnFinishes.js';
@@ -2191,16 +2191,16 @@ $('rollHair').onclick=()=>{
   if(!isHair(category) || !customBody())return;
   const mode=$('rollMode').value;
   if(mode==='part' && hairScope!=='single'){
-    const choices=presetGrid.cards.filter(({parts})=>!wearingHair(parts));
-    if(choices.length)chooseHairPreset(choices[Math.floor(Math.random()*choices.length)].parts,true);
+    const choices=presetGrid.cards.filter(choice=>!wearingHair(choice));
+    if(choices.length)chooseHairPreset(choices[Math.floor(Math.random()*choices.length)],true);
     return;
   }
-  wearHair(rollHair(project.selected,mode,category,shelfHair()),true);
+  wearHair({parts:rollHair(project.selected,mode,category,shelfHair()),edits:{}},true);
 };
-function wearHair(changes,reset=false){
+function wearHair(choice,reset=false){
   remember();stopMulti();
-  applyHairParts(project.selected,changes,unwearArt);
-  if('back2' in changes)tailFilter='all';
+  applyHairPreset(project,choice,unwearArt);
+  if('back2' in choice.parts)tailFilter='all';
   scope='all';handlesVisible=false;interactive=false;
   if(reset)resetCamera();
   refreshEditor();worePart();
@@ -2225,38 +2225,39 @@ function hairScopeBar(){
   }
   for(const tab of bar.children)tab.setAttribute('aria-pressed',String(tab.dataset.scope===hairScope));
 }
-const wearingHair=parts=>Object.entries(parts).every(([key,id])=>!activeArt(key) && (project.selected[key] ?? null)===id);
-function chooseHairPreset(parts,reset=false){
-  if(wearingHair(parts))return;
+const wearingHair=choice=>wearingHairPreset(project,choice,activeArt);
+function chooseHairPreset(choice,reset=false){
+  if(wearingHair(choice))return;
   const action={all:'preset-hair',front:'preset-front',back:'preset-back'}[hairScope];
-  wearHair(parts,reset);
+  wearHair(choice,reset);
   studioSignal(action);
 }
 function showHairPresets(grid){
   const key=[activeBody(),hairScope,project.hairBase,project.rearHairLight,project.hairGradient,project.hairGradientStrength].join('/');
   const label=hairScope==='all'?'整套发型':hairScopes[hairScope];
-  $('styleTitle').textContent=label+' · '+hairPresets.length+' 款';
   if(presetGrid?.key!==key){
     const head=figureData.bodies[activeBody()].find(p=>p.key==='head');
     const partName=id=>hairName(items.find(item=>item.id===id));
     const {hairBase,rearHairLight,hairGradient,hairGradientStrength}=project;
     const preview={figure:{body:activeBody()},hairBase,rearHairLight,hairGradient,hairGradientStrength};
-    const cards=hairPresets.map((preset,i)=>{
-      const parts=hairPresetParts(preset,hairScope);
-      const card=button('',false,()=>chooseHairPreset(parts));
-      const name=hairScope==='front'?[parts.fronthair,parts.earhair].filter(Boolean).map(partName).join('·'):preset.name;
+    const cards=hairPresetChoices(hairScope).map((choice,i)=>{
+      const {parts,edits}=choice;
+      const card=button('',false,()=>chooseHairPreset(choice));
+      const name=hairScope==='front'?[parts.fronthair,parts.earhair].filter(Boolean).map(partName).join('·'):choice.name;
       card.setAttribute('aria-label',label+' '+name);
       const caption=document.createElement('small');caption.textContent=name;
-      thumbnails.prepare(card,()=>card.prepend(hairPresetCard(catalog,head,preview,parts,i)));
+      thumbnails.prepare(card,()=>card.prepend(hairPresetCard(catalog,head,preview,parts,i,edits)));
       card.append(caption);
-      return {card,parts};
+      return {card,...choice};
     });
     presetGrid={key,cards};
   }
   grid.style.setProperty('--hair-preview',project.hairColor);
   const {cards}=presetGrid;
-  for(const {card,parts} of cards){
-    const pressed=String(wearingHair(parts));
+  $('styleTitle').textContent=label+' · '+cards.length+' 款';
+  for(const choice of cards){
+    const {card}=choice;
+    const pressed=String(wearingHair(choice));
     if(card.getAttribute('aria-pressed')!==pressed)card.setAttribute('aria-pressed',pressed);
   }
   mountStyles(cards.map(c=>c.card));

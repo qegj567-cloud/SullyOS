@@ -317,15 +317,76 @@ it('发型搭配卡保留头皮和发片，不画示意五官',async()=>{
   const {hairPresets,hairPresetParts}=await load('hairPresets');
   const {newStudioProject}=await load('figure');
   const {loadPetAssets}=await load('vectorAssets');
-  const {name,...selected}=hairPresets.at(-1);
-  const {catalog,figures}=await loadPetAssets({selected});
-  const head=figures.bodies['01'].find((p:any)=>p.key==='head');
+  const preset=hairPresets.at(-1);
   for(const scope of ['all','front','back']){
-    const card=hairPresetCard(catalog,head,newStudioProject(figures,'01'),hairPresetParts(selected,scope),0);
-    expect(card.querySelector('[data-hair-base]'),name).not.toBeNull();
+    const parts=hairPresetParts(preset,scope);
+    const {catalog,figures}=await loadPetAssets({selected:{back1:'back1_cap1',...parts}});
+    const head=figures.bodies['01'].find((p:any)=>p.key==='head');
+    const card=hairPresetCard(catalog,head,newStudioProject(figures,'01'),parts,0);
+    expect(card.querySelector('[data-hair-base]'),preset.name).not.toBeNull();
     expect(card.querySelector('ellipse,circle,path[stroke]')).toBeNull();
     expect(card.querySelector('linearGradient')).not.toBeNull();
   }
+});
+
+it('齐肩短尾卡按整套或后发配方缩放圆顶和短尾，前发参考圆顶不受影响',async()=>{
+  mockStudio();
+  const {hairPresetCard}=await load('hairPresetCard');
+  const {hairPresets,hairPresetParts,hairPresetEdits}=await load('hairPresets');
+  const {newStudioProject}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const preset=hairPresets[6];
+  const {catalog,figures}=await loadPetAssets({selected:hairPresetParts(preset,'all')});
+  const head=figures.bodies['01'].find((p:any)=>p.key==='head');
+  const project=newStudioProject(figures,'01');
+  project.edits=hairPresetEdits(preset);
+  const scale=vi.spyOn(Matrix.prototype,'scale');
+  for(const scope of ['all','back','front']){
+    scale.mockClear();
+    hairPresetCard(catalog,head,project,hairPresetParts(preset,scope),6,hairPresetEdits(preset,scope));
+    if(scope==='front')expect(scale).not.toHaveBeenCalled();
+    else{
+      expect(scale).toHaveBeenCalledWith(1.01,1.03);
+      expect(scale).toHaveBeenCalledWith(.96,1);
+    }
+  }
+});
+
+it.each([19,25])('第 %i 套后发搭配卡叠加碎短尾，保留来源浅色和高光，同款普通卡不串片',async number=>{
+  mockStudio();
+  const {hairPresetCard}=await load('hairPresetCard');
+  const {hairPresets,hairPresetParts,hairPresetEdits}=await load('hairPresets');
+  const {newStudioProject}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const index=number-1,preset=hairPresets[index],selected=hairPresetParts(preset,'back'),edits=hairPresetEdits(preset,'back');
+  const {catalog,figures}=await loadPetAssets({selected,edits});
+  const head=figures.bodies['02'].find((p:any)=>p.key==='head');
+  const project=newStudioProject(figures,'02');
+  project.edits=edits;
+  const card=hairPresetCard(catalog,head,project,selected,index,edits);
+  const key='look-'+index+'-'+selected.back2+'-extra-1';
+  const tail=catalog.back2_03[0];
+  expect(card.querySelector('path[fill="url(#'+key+')"]')?.getAttribute('d')).toBe(tail.path);
+  expect(card.querySelector('#'+key+' stop:last-child')?.getAttribute('stop-color')).toContain('white 8%');
+  expect(card.querySelector('path[clip-path="url(#'+key+'-tone)"]')?.getAttribute('d')).toBe(tail.hairTone.path);
+  expect(hairPresetCard(catalog,head,project,selected,index).outerHTML).not.toContain(tail.path);
+});
+
+it('搭配卡取景包含叠加的长发，隐藏后恢复短发取景',async()=>{
+  mockStudio();
+  const {hairPresetCard,hairCardBox}=await load('hairPresetCard');
+  const {newStudioProject}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const selected={back1:'back1_cap1',back2:'back2_06'};
+  const extra={source:'back2_wave',shapeKey:'whole',visible:true};
+  const edits={back2_06:{'extra-1':extra}};
+  const {catalog,figures}=await loadPetAssets({selected,edits});
+  const head=figures.bodies['01'].find((p:any)=>p.key==='head');
+  const project=newStudioProject(figures,'01');
+  const frame=()=>hairPresetCard(catalog,head,project,selected,0,edits).getAttribute('viewBox');
+  expect(frame()).toEqual(hairCardBox(catalog.back2_wave[0].bounds[3]));
+  extra.visible=false;
+  expect(frame()).toEqual(hairCardBox(329));
 });
 
 it.each(['01','02'])('素体 %s 的单款前发贴合基础头皮，保留分色和渐变，关闭头皮不加后发',async body=>{

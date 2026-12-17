@@ -1,10 +1,10 @@
 /** Local art review tool. No changes to the shipped editor or user profiles. */
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hairPresets } from '../../public/like520/vector-studio/hairPresets.js';
+import { defaultEdits, forCurrentPresets, signature } from './baseline.mjs';
 import { preferences } from './review.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -15,7 +15,6 @@ const host = '127.0.0.1:' + port;
 const testing = process.argv.includes('--test');
 const folder = resolve(here, testing ? '../../.tmp/hair-review-test' : '../../.tmp/hair-review');
 const path = resolve(folder, 'changes.json');
-const signature = createHash('sha256').update(JSON.stringify(hairPresets)).digest('hex');
 const keys = ['fronthair','earhair','back1','back2','tuft'];
 // Use the same catalog revision as the editor even when an artist adds a
 // style while this local process is running.
@@ -27,7 +26,7 @@ const mime = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.js
   '.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml'};
 mkdirSync(folder, {recursive:true});
 function current() {
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {base:signature, revision:0, changes:[]};
+  return existsSync(path) ? forCurrentPresets(JSON.parse(readFileSync(path, 'utf8'))) : {base:signature, revision:0, changes:[]};
 }
 function checkRow(row, used, parts) {
   const i = row?.index;
@@ -49,7 +48,7 @@ function checkRow(row, used, parts) {
   if (!preview || typeof preview !== 'object' || Array.isArray(preview) ||
       Object.keys(preview).some(key => !preferences.includes(key))) throw Error('未知的预览参数');
   if (style.name !== before.name) changed.name = {from:before.name, to:style.name};
-  return {index:i, number:i+1, before, after:style, changed, edits, preview};
+  return {index:i, number:i+1, before, after:style, changed, beforeEdits:defaultEdits[i], edits, preview};
 }
 
 const server = createServer(async (req,res) => {
@@ -65,7 +64,7 @@ const server = createServer(async (req,res) => {
   try {
     const url = new URL(req.url, 'http://' + host);
     if (url.pathname === '/api/hair') {
-      if (req.method === 'GET') return reply(200, {...current(), signature});
+      if (req.method === 'GET') return reply(200, {...current(), signature, defaults:hairPresets, defaultEdits});
       if (req.method !== 'POST' || req.headers.origin !== 'http://' + host ||
           req.headers['content-type'] !== 'application/json') return reply(403, {});
       const data = [];

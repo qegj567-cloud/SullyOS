@@ -337,7 +337,7 @@ it('造型室新建默认 01，选素体只列 01、02，旧版作品仍能载�
     const fresh = newStudioProject(shapes);
     expect(fresh.figure.body).toBe('01');
     expect(fresh.selected).toMatchObject({
-      fronthair:'fronthair_03',earhair:'earhair_09',back1:'back1_cap7',back2:'back2_crop',tuft:'tuft_03',
+      fronthair:'fronthair_centerpart2',earhair:'earhair_09',back1:'back1_cap7',back2:'back2_crop',tuft:'tuft_03',
     });
     expect(fresh.bodySlots).toBeUndefined();
     expect(switchProjectBody(shapes, fresh, '02').figure.body).toBe('02');

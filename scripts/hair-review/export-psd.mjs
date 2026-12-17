@@ -3,16 +3,16 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve, sep } from 'node:path';
-import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { strict as assert } from 'node:assert';
 import { writePsdBuffer, readPsd } from 'ag-psd';
 import { hairPresets } from '../../public/like520/vector-studio/hairPresets.js';
+import { defaultEdits, forCurrentPresets, signature } from './baseline.mjs';
 
 const root = fileURLToPath(new URL('../../',import.meta.url));
 const source = resolve(root,'public/like520');
-const record = JSON.parse(readFileSync(process.argv[2] || resolve(root,'.tmp/hair-review/changes.json'),'utf8'));
-assert.equal(record.base,createHash('sha256').update(JSON.stringify(hairPresets)).digest('hex'),'预设版本有变化');
+const record = forCurrentPresets(JSON.parse(readFileSync(process.argv[2] || resolve(root,'.tmp/hair-review/changes.json'),'utf8')));
+assert.equal(record.base,signature,'预设版本有变化');
 const output = resolve(process.argv[3] || resolve(root,'output/SullyOS-Hair-v'+record.revision+'.psd'));
 assert(!existsSync(output),'请换一个新的输出文件名');
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
@@ -41,7 +41,7 @@ try {
   });
   await page.goto(origin+'/vector-studio/index.html?body=01&outfit=harbor-sailor#hair');
   await page.waitForFunction(()=>window.studioForExport,{},{timeout:15000});
-  result=await page.evaluate(exportLayers,{record,presets:hairPresets,scale,topMargin});
+  result=await page.evaluate(exportLayers,{record,presets:hairPresets,defaultEdits,scale,topMargin});
 } finally {
   await browser.close();
 }
@@ -62,7 +62,7 @@ mkdirSync(dirname(output),{recursive:true});
 writeFileSync(output,file,{flag:'wx'});
 console.log({output,width,height,styleCount,pieceCount,optionalCount,looks:hairPresets.length,bytes:file.length});
 
-async function exportLayers({record,presets,scale,topMargin}){
+async function exportLayers({record,presets,defaultEdits,scale,topMargin}){
   const {project,catalog,figureData,items,svg,createPetScene,hairName,labels,isHair,categories}=window.studioForExport;
   const slots=['back2','back1','tuft','earhair','fronthair'];
   const width=472*scale,height=(472+topMargin)*scale;
@@ -198,7 +198,7 @@ async function exportLayers({record,presets,scale,topMargin}){
   for(const [index,preset] of presets.entries()){
     const row=record.changes.find(r=>r.index===index);
     const after=row?.after || preset;
-    const p=model(after,row?.edits,row?.preview);
+    const p=model(after,row?.edits ?? defaultEdits[index],row?.preview);
     const parts={};
     for(const slot of slots){
       const id=after[slot];

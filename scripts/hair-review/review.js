@@ -4,7 +4,16 @@ const slots = Object.keys(labels);
 export const preferences = ['hairBase','hairColor','hairPieceColors','hairOutlines','groupOutlines','outlineStyles',
   'rearHairLight','hairHighlights','hairShineStyle','hairShineColor','hairShineOpacity','hairGradient','hairGradientStrength'];
 const num = i => String(i+1).padStart(2,'0');
-const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+// The studio reorders adjustment fields on restore. Only stacked layers
+// use object insertion order to determine which piece is on top.
+export function same(a,b) {
+  if (a===b) return true;
+  if (!a || !b || typeof a!=='object' || typeof b!=='object' || Array.isArray(a)!==Array.isArray(b)) return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length &&
+    keys.every(k=>Object.hasOwn(b,k) && same(a[k],b[k])) &&
+    extraLayers(a).join(',')===extraLayers(b).join(',');
+}
 const text = (tag,content) => {
   const node = document.createElement(tag);
   node.textContent = content;
@@ -22,10 +31,11 @@ export async function mountHairReview(editor) {
       if (rule instanceof CSSMediaRule && rule.conditionText.includes('max-width')) rule.media.mediaText='not all';
     }
   }
-  const {defaults,baseProject,partName} = editor;
+  const {defaults,defaultEdits,baseProject,partName} = editor;
   const state = await fetch('/api/hair').then(r => r.json());
+  if (!same(defaults,state.defaults) || !same(defaultEdits,state.defaultEdits)) throw Error('请重启工作台服务并刷新页面');
   if (state.base !== state.signature) throw Error('原始预设版本已更新，请先核对保存的调整');
-  const baseline = defaults.map((after,index)=>({index,after,edits:{},preview:{}}));
+  const baseline = defaults.map((after,index)=>({index,after,edits:defaultEdits[index],preview:{}}));
   const rows = structuredClone(baseline);
   for (const {index,after,edits,preview} of state.changes) rows[index]={index,after,edits,preview};
   let saved = structuredClone(rows);
@@ -172,7 +182,7 @@ export async function mountHairReview(editor) {
       b.querySelector('b').textContent=partName(id)+(extra?' +'+extra:'');
       b.title=partName(id);
       b.setAttribute('aria-pressed',String(editor.active()===key));
-      b.classList.toggle('modified',defaults[selected][key]!==id || !!row.edits[id]);
+      b.classList.toggle('modified',defaults[selected][key]!==id || !same(row.edits[id],baseline[selected].edits[id]));
     }
     renderLayers(row);
     renderCard(row);
@@ -287,12 +297,19 @@ export async function mountHairReview(editor) {
       const old=defaults[row.index];
       const details=partDiff(old,row).map(k=>labels[k]+' '+partName(old[k])+' → '+partName(row.after[k]));
       if (old.name!==row.after.name) details.unshift(old.name+' → '+row.after.name);
-      for(const [id,edits] of Object.entries(row.edits)){
+      for(const slot of slots){
+        const id=row.after[slot];
+        if(!id)continue;
+        const edits=row.edits[id] || {}, prior=baseline[row.index].edits[id] || {};
+        if(same(edits,prior))continue;
         const extras=extraLayers(edits);
-        const total=Object.keys(edits).length-extras.length;
+        const keys=new Set([...Object.keys(prior),...Object.keys(edits)]);
+        const total=[...keys].filter(k=>!k.startsWith('extra-') && !same(edits[k],prior[k])).length;
         if(total)details.push(partName(id)+' · '+total+' 处分片调整');
-        if(extras.length)details.push(partName(id)+' 叠加 '+extras.length+' 片（'+extras.map(k=>
-          partName(edits[k].source)+(edits[k].visible===false?' 已隐藏':'')).join('、')+'）');
+        if(!same(extras,extraLayers(prior)) || extras.some(k=>!same(edits[k],prior[k]))) {
+          details.push(partName(id)+(extras.length?' 叠加 '+extras.length+' 片（'+extras.map(k=>
+            partName(edits[k].source)+(edits[k].visible===false?' 已隐藏':'')).join('、')+'）':' 已移除叠加发片'));
+        }
       }
       if(Object.keys(row.preview).length)details.push('预览参数有改动');
       const item=text('button','');

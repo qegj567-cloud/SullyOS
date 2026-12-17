@@ -6,6 +6,21 @@ type EyeInk = {source: string; left: [number,number,number,number,string]; right
 type MouthInk = {source: string; paths: [string, string][]};
 
 describe('Desktop pet vector assets', () => {
+  it.each([1,2,7,19,25])('桌宠按需加载第 %i 套发型和叠加发片，保留造型室的微调',async number=>{
+    const {newProject, readSavedProject} = await loadSource('public/like520/vector-studio/geometry.js');
+    const {hairPresetChoices, applyHairPreset} = await loadSource('public/like520/vector-studio/hairPresets.js');
+    const choice = hairPresetChoices('all')[number-1];
+    const project = newProject();
+    project.figure.body = '01';
+    applyHairPreset(project,choice,()=>{});
+    const saved = JSON.parse(JSON.stringify(project));
+    const {catalog} = await petAssets(saved);
+    if(number===19 || number===25)expect(catalog.back2_03).toBeDefined();
+    const restored = readSavedProject(saved,catalog);
+    expect(restored.selected).toMatchObject(choice.parts);
+    expect(restored.edits).toMatchObject(choice.edits);
+  });
+
   it.each(['cloth-121','cloth-266','cloth-267'])('桌宠按需恢复新旧兔耳及副本 %s', async id => {
     const {figures} = await petAssets({figure:{clothes:{headwear:id+'-copy-1'}}});
     expect(figures.clothes).toMatchObject([{id,slot:'headwear',parts:[{key:'left'},{key:'right'}]}]);

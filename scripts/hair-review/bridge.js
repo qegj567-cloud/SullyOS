@@ -2,6 +2,7 @@
 // Keep the private editor state here. No hooks are shipped to production.
 import {mountHairReview, preferences} from '/review.js';
 import {isolatePetIds} from './petRuntime.js';
+import {hairPresets, hairPresetEdits} from './hairPresets.js';
 
 if (catalog) {
   const baseProject = structuredClone(project);
@@ -100,7 +101,8 @@ if (catalog) {
   };
   try {
     await mountHairReview({
-      defaults:hairPresets, baseProject, selectLook, preview, stackStyle, editLayer,
+      defaults:hairPresets, defaultEdits:hairPresets.map(preset=>hairPresetEdits(preset)),
+      baseProject, selectLook, preview, stackStyle, editLayer,
       layerName:key=>hairLabel(selection(),key,shapeFor(selection(),key).kind),
       model:()=>project, active:()=>category, choose:changeCategory,
       partName:id=>id ? hairName(items.find(i=>i.id===id) ?? {id, name:id,categoryKey:id.split('_')[0]}) : '无',
@@ -109,6 +111,6 @@ if (catalog) {
     });
   } catch(error) {
     console.error(error);
-    $('review-status').textContent='工作台载入失败，请刷新重试';
+    $('review-status').textContent=error.message || '工作台载入失败，请刷新重试';
   }
 }
