@@ -116,6 +116,28 @@ function useLocalAssets() {
     });
 }
 
+it('试衣间直接复用已载入的衣橱，点选和随机换装都与独立调用一致', async () => {
+    useLocalAssets();
+    const {listQuickVectorLooks, seedQuickVectorProject, createSullyProject} = await load('petRuntime');
+    const project = createSullyProject();
+    project.version = 17;
+    const options = {body: '02', seed: 'char'};
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+        const expected = await seedQuickVectorProject('白帆', project, options);
+        const shuffled = await seedQuickVectorProject(undefined, project, options);
+        const cards = await listQuickVectorLooks(true);
+        const fetch = vi.fn().mockRejectedValue(Error('不应重读衣橱'));
+        vi.stubGlobal('fetch', fetch);
+        expect(await seedQuickVectorProject('白帆', project, options, cards)).toEqual(expected);
+        expect(await seedQuickVectorProject(undefined, project, options, cards)).toEqual(shuffled);
+        await expect(seedQuickVectorProject('白帆', project, {body: 'original'}, cards)).rejects.toThrow('当前素体');
+        expect(fetch).not.toHaveBeenCalled();
+    } finally {
+        random.mockRestore();
+    }
+});
+
 it('旧造型只挑穿搭时保留原画法，主动重置脸和头发才进入新版', async () => {
     useLocalAssets();
     const {createSullyProject,seedQuickVectorProject}=await load('petRuntime');

@@ -10,6 +10,9 @@ import {wearFeedback} from './wearFeedback.js';
 import {awaitHairTextures} from './hairTexture.js';
 
 let pendingWardrobe, sequence=0;
+// Preview cards already retain this shelf. Reuse it for named and random
+// outfits only while the caller holds the original, unfiltered list.
+const previewShelves=new WeakMap();
 const loadPlayer=()=>import('./motions/player.js?dock=1');
 
 const HAIR_PRESETS = [
@@ -71,13 +74,15 @@ export async function listQuickVectorLooks(withPreviews=false,body='01'){
       body,
     });
   }
+  if(withPreviews)previewShelves.set(list,shelf);
   return list;
 }
 
 export {createSullyProject} from './sullyLook.js';
 
-export async function seedQuickVectorProject(lookName, baseProject=null, options={}){
-  const shelf=await wardrobe(),looks=compatibleLooks(shelf,quickBody(baseProject,options));
+export async function seedQuickVectorProject(lookName, baseProject=null, options={},previewList){
+  const shelf=previewShelves.get(previewList) || await wardrobe();
+  const looks=compatibleLooks(shelf,quickBody(baseProject,options));
   const item=lookName?looks.find(v=>v.name===lookName):looks[Math.floor(Math.random()*looks.length)];
   if(!item)throw Error('当前素体没有这套穿搭');
   return dressProject(shelf,item,baseProject,options);

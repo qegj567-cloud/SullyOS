@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Sparkle, X} from '@phosphor-icons/react';
 import type {CharacterProfile} from '../../types';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
@@ -9,6 +9,7 @@ const STYLE_ORDER = ['甜美', '学院', '日常', '帅气', '幻想', '节日']
 const COLLECTIONS = new Map([['新款', 'atelier'], ['男装', 'menswear']]);
 const BODY_OPTIONS = [['01', '01 修长'], ['02', '02 小巧'], ['original', '原始素体']] as const;
 const EMPTY_LOOKS: QuickLookSummary[] = [];
+const MAX_PREVIEWS = 24;
 
 export const PetOutfitDrawer: React.FC<{
     open: boolean;
@@ -77,28 +78,47 @@ export const PetOutfitDrawer: React.FC<{
     // Reuse the loaded wardrobe while the drawer is open. Build one visible
     // thumbnail per frame and drop queued cards as soon as they scroll away.
     const options = useMemo(() => ({body, seed: char?.id, resetFace: !keepFace || !base}), [body, char?.id, keepFace, base]);
-    useEffect(() => {
+    // Share completed and in-flight previews across filters only. A different
+    // character, saved project, body, face choice or visit starts a fresh cache.
+    const previews = useMemo(() => new Map<QuickLookSummary, Promise<string>>(), [open, options]);
+    useLayoutEffect(() => {
+        grid.current?.querySelectorAll('img').forEach(image => image.removeAttribute('src'));
+    }, [previews]);
+    useLayoutEffect(() => {
         const root = grid.current;
         if (!open || !root || !visibleLooks.length || !char) return;
         root.scrollTop = 0;
         let stopped = false;
         let running = false;
+        let frame: number | undefined;
         const pending = new Set<HTMLImageElement>();
         const next = async () => {
             if (running || stopped) return;
-            const image = pending.values().next().value;
-            if (!image) return;
-            pending.delete(image);
             running = true;
-            try {
+            while (!stopped && pending.size) {
+                const image = pending.values().next().value!;
+                pending.delete(image);
                 const item = visibleLooks[Number(image.dataset.index)];
-                const src = await item.preview?.(base, options);
-                if (!stopped && src) image.src = src;
-            } catch {
-                // A missing custom asset must not prevent selecting an outfit.
-            } finally {
-                if (!stopped) requestAnimationFrame(() => { running = false; void next(); });
+                const cached = previews.get(item);
+                let preview = cached;
+                try {
+                    preview ??= item.preview?.(base, options);
+                    if (!preview) continue;
+                    previews.delete(item);
+                    previews.set(item, preview);
+                    if (previews.size > MAX_PREVIEWS) previews.delete(previews.keys().next().value!);
+                    const src = await preview;
+                    if (!stopped && src) image.src = src;
+                } catch {
+                    // Allow another attempt after a transient asset failure.
+                    if (previews.get(item) === preview) previews.delete(item);
+                }
+                if (!cached && !stopped) {
+                    frame = requestAnimationFrame(() => { running = false; void next(); });
+                    return;
+                }
             }
+            running = false;
         };
         const observer = new IntersectionObserver(entries => {
             for (const entry of entries) {
@@ -108,12 +128,14 @@ export const PetOutfitDrawer: React.FC<{
             }
             void next();
         }, {root, rootMargin: '70px 0px'});
-        root.querySelectorAll('img').forEach(image => {
-            image.removeAttribute('src');
-            observer.observe(image);
-        });
-        return () => { stopped = true; observer.disconnect(); pending.clear(); };
-    }, [open, visibleLooks, base, options]);
+        root.querySelectorAll('img').forEach(image => observer.observe(image));
+        return () => {
+            stopped = true;
+            observer.disconnect();
+            pending.clear();
+            if (frame !== undefined) cancelAnimationFrame(frame);
+        };
+    }, [open, visibleLooks, base, options, previews]);
 
     if (!open || !char) return null;
 
@@ -123,7 +145,7 @@ export const PetOutfitDrawer: React.FC<{
         setApplying(label);
         try {
             const rt = await loadPetRuntime();
-            const nextProject = await rt.seedQuickVectorProject(lookName, base, options);
+            const nextProject = await rt.seedQuickVectorProject(lookName, base, options, looks);
             const slot = await saveVectorPet(char.id, nextProject);
             onApplied(label, !!slot.img);
             onClose();

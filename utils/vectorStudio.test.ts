@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -217,6 +217,44 @@ it('十六款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，�
       if(source==='eyes_01' || source==='eyes_10')expect(left?Math.min(...xs):475-Math.max(...xs)).toBeLessThan(136);
     }
   }
+});
+
+it('眼白与眼皮复用睫毛采样，改色不重算，微调和左右换款与重新采样一致',async()=>{
+  const {eyePart,scleraPath}=await loadStudio('eyes');
+  const curves=await loadStudio('curves');
+  const catalog={eyes_01:structuredClone(shapesCatalog.eyes_01),eyes_11:structuredClone(shapesCatalog.eyes_11)};
+  const upper={source:'eyes_11',color:'#402622',curve:0,x:0,y:0,angle:0,height:100,flipX:false};
+  const iris={x:0,curve:0};
+  const draw=(source:typeof catalog,side='left')=>{
+    const edits={[side+'-upper']:upper,[side+'-iris']:iris};
+    const part=(kind:string)=>eyePart(source,'eyes_01',edits,side+'-'+kind);
+    const white=scleraPath(part('iris'),part('upper'));
+    const {path,bounds}=part('lid').shape;
+    return {white,path,bounds};
+  };
+  const sample=vi.spyOn(curves,'sampleRings');
+  try{
+    const first=draw(catalog);
+    // One sample each for the pupil, lash and fitted crease.
+    expect(sample).toHaveBeenCalledTimes(3);
+    sample.mockClear();
+    upper.color='#567890';
+    expect(draw(catalog)).toEqual(first);
+    expect(sample).not.toHaveBeenCalled();
+    upper.x=4;
+    const moved=draw(catalog);
+    expect(moved).not.toEqual(first);
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(moved).toEqual(draw(structuredClone(catalog)));
+    for(const patch of [{y:-3},{height:112},{angle:12},{curve:35},{flipX:true},{source:'eyes_01'}]){
+      Object.assign(upper,patch);
+      for(const side of ['left','right'])expect(draw(catalog,side)).toEqual(draw(structuredClone(catalog),side));
+    }
+    for(const patch of [{x:8},{curve:-20}]){
+      Object.assign(iris,patch);
+      expect(draw(catalog)).toEqual(draw(structuredClone(catalog)));
+    }
+  }finally{sample.mockRestore();}
 });
 
 it('眼皮沿睫毛移动，默认随素体头部肤色加深',async()=>{

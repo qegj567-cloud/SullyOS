@@ -1,5 +1,5 @@
 import {noseStyles} from './drawnFinishes.js';
-import {defaultInk,defaultNose,svg,drawPiece,hairPieceColor,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
+import {defaultInk,defaultNose,svg,drawPiece,repaintHairPiece,hairPieceColor,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart,eyelidColor,throughLid} from './eyes.js';
 import {drawFigure,figureParts,headPose,hairFit,hairBaseLayer} from './figure.js';
 import {stickerMouths} from './stickerInk.js';
@@ -37,6 +37,14 @@ export function extractFlowerPanels(panels){
 
 // Draw ink behind the combined alpha of each uninterrupted depth plane.
 // A sleeve or a lock of hair never receives an individual stroke.
+const outlineBlur=width=>width*.85;
+export function repaintOutline(root,group,{color,width}){
+  const filter=root.querySelector('#studio-outline-'+group);
+  if(!filter)return false;
+  filter.querySelector('feGaussianBlur').setAttribute('stdDeviation',outlineBlur(width));
+  filter.querySelector('feFlood').setAttribute('flood-color',color);
+  return true;
+}
 function outlinePlanes(content,enabled,styles){
   if(!enabled || !Object.values(enabled).some(Boolean))return;
   const defs=svg('defs'),filters=new Map();
@@ -52,7 +60,7 @@ function outlinePlanes(content,enabled,styles){
     filter.append(
       // Threshold a soft alpha field to keep round, antialiased corners at
       // fractional widths. Square dilation produced steps along diagonal hems.
-      svg('feGaussianBlur',{in:'SourceAlpha',stdDeviation:width*.85}),
+      svg('feGaussianBlur',{in:'SourceAlpha',stdDeviation:outlineBlur(width)}),
       transfer,
       svg('feFlood',{'flood-color':color,result:'ink'}),
       svg('feComposite',{in:'ink',in2:'grown',operator:'in',result:'edge'}),
@@ -144,17 +152,19 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
   const editsFor = (id, key) => project.edits[id]?.[key] || {};
   // Align all reflected highlights in head space across the different fits.
   const lights=new Map();
-  function drawHair(cat,id,key,shape){
+  function drawHair(cat,id,key,shape,mounted){
     // v18 did not store its default strength when the slider was untouched.
     const gradientStrength=project.hairGradientStrength ?? (project.version===18?35:undefined);
     const color=hairPieceColor(project,id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
+    const edit={gradient:project.hairGradient,gradientStrength,legacyLook:figureData?.legacyLook,
+      rearHairLight:project.rearHairLight,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color};
+    if(mounted && repaintHairPiece(mounted,shape,edit))return mounted;
     if(customBody() && !figureData?.previousHair && project.hairHighlights && !lights.has(cat)){
       const fit=hairFit(cat);
       lights.set(cat,fit && {fit:fit.toString(),inverse:fit.inverse().toString()});
     }
-    const node=drawPiece(cat,shape,{lightFit:lights.get(cat),gradient:project.hairGradient,gradientStrength,
-      legacyLook:figureData?.legacyLook,rearHairLight:project.rearHairLight,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color});
+    const node=drawPiece(cat,shape,{...edit,lightFit:lights.get(cat)});
     node.dataset.hairColor=color;return node;
   }
   const hairKeys=id=>[...catalog[id].map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
@@ -204,6 +214,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const content = document.createDocumentFragment();
     const dressed=scope==='all' && !template && !activeArt('skin');
     let preparedParts,backAccessories;
+    const fit=()=>figureUI?.fittedParts?.(project.figure) ?? figureParts(figureData,project.figure);
     const order = ['clothesBack', 'back2', 'back1', 'tuft', 'skin', 'clothes', 'earhair', 'eyes', 'nose', 'fronthair', 'mouth', 'clothesFront'];
     const focused=category==='eyes' && scope==='piece' && (eyeStep==='nose' || eyeStep==='mouth')?eyeStep:category;
     for (const cat of template?['skin']:order) {
@@ -239,7 +250,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       }
       if(cat.startsWith('clothes')){
         if(project.figure){
-          preparedParts ??= figureParts(figureData,project.figure);
+          preparedParts ??= fit();
           const group=drawFigure(figureData,project.figure,scope==='piece' && (category==='clothes' || bodyTrims)?figureUI.selected():null,'clothes',cat==='clothesBack'?'back':cat==='clothesFront'?'front':'clothes',preparedParts,dressed);
           if(bodyTrims)for(const node of [...group.children])if(!node.dataset.trimHost?.startsWith(project.figure.body+':'))node.remove();
           if(cat==='clothesBack' && scope==='all' && project.figure.clothes.back && group.children.length && !figureData.previousHair && !figureData.legacyLook){
@@ -259,7 +270,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       }
       const id = project.selected[cat];
       if (cat === 'skin' && customBody()){
-        preparedParts ??= figureParts(figureData,project.figure);
+        preparedParts ??= fit();
         const body=drawFigure(figureData,project.figure,scope==='piece' && category==='skin'?figureUI.selected():null,'body',undefined,preparedParts,dressed);
         if(project.hairBase && !template && scope==='all'){
           body.querySelector('[data-figure-part$=":head"]')?.append(hairBaseLayer(project.hairColor));

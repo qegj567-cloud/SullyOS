@@ -196,7 +196,7 @@ try{
     assert.equal(await mode('发梢提亮').getAttribute('aria-pressed'),'true');
     assert.equal(await gradients.count(),11);
     const strength=page.locator('#gradientStrength');
-    assert.equal(await strength.inputValue(),'35');
+    assert.equal(await strength.inputValue(),'75');
     const changeStrength=async value=>{
       await strength.evaluate((slider,value)=>{
         for(const n of [45,70,value]){
@@ -210,7 +210,7 @@ try{
     assert.equal(await gradients.count(),10);
     assert.equal((await save()).edits.fronthair_centerpart2.center.gradientStrength,0);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
-    assert.equal(await strength.inputValue(),'35');
+    assert.equal(await strength.inputValue(),'75');
     await click(mode('无渐变'));assert.equal(await gradients.count(),10);
     assert.equal(await strength.isDisabled(),true);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
@@ -224,7 +224,7 @@ try{
     await page.locator('#gradientScope').selectOption('picked');
     assert.equal(await strength.inputValue(),'80');
     await click(page.locator('#gradientDefault'));
-    assert.equal(await strength.inputValue(),'35');
+    assert.equal(await strength.inputValue(),'75');
     await workspace('adjust');
     // Desktop style previews hide handles until the user selects a piece.
     if(!mobile)await click(page.locator('#hairPieces button[aria-pressed="true"]'));
@@ -297,6 +297,81 @@ try{
     assert.equal(await nudges.locator('output').textContent(),'0°');
     await drag(handles('left-lid'),-17,13);
     assert.ok((await save()).edits.eyes_01['left-lid'].x<0);
+
+    // Offscreen cards remain navigable. Switching shelves must cancel old
+    // work, and a cached shelf must resume when we scroll to the last card.
+    await open('?body=01&outfit=harbor-sailor#hair');
+    const initial=await page.evaluate(()=>{
+      const select=label=>[...document.querySelectorAll('#categories button')].find(b=>b.textContent===label).click();
+      select('组合');select('前发');select('组合');
+      return [document.querySelectorAll('#styles button').length,document.querySelectorAll('#styles button > svg').length];
+    });
+    assert.equal(initial[0],36);
+    assert.ok(initial[1]>0 && initial[1]<36);
+    const lastStyle=page.locator('#styles > button').last();
+    const checkLast=async()=>{
+      await lastStyle.scrollIntoViewIfNeeded();
+      await lastStyle.locator('svg').waitFor({state:'visible'});
+      assert.equal(await lastStyle.locator(':scope > svg').count(),1);
+    };
+    await checkLast();
+    await click(page.locator('#sections').getByText('五官'));
+    await step('眼睛');
+    await checkLast();
+    await click(lastStyle);
+    assert.equal(await lastStyle.getAttribute('aria-pressed'),'true');
+    await click(page.locator('#sections').getByText('衣服'));
+    await slot('looks');
+    const lastOutfit=page.locator('#figureLibrary .look-gallery button').last();
+    await lastOutfit.scrollIntoViewIfNeeded();
+    await lastOutfit.locator('img[src]').waitFor({state:'attached'});
+
+    // Compare the live incremental paint with a fresh scene from the same
+    // model. No repeated construction of body, paths, masks or filters.
+    await page.goto('about:blank');
+    await open('?body=01&outfit=harbor-sailor#hair');
+    await page.locator('#categories').getByText('前发',{exact:true}).waitFor({state:'visible'});
+    const paints=await page.evaluate(async()=>{
+      const $=s=>document.querySelector(s);
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      const input=(s,v)=>{
+        const el=$(s);el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));
+      };
+      const results=[];
+      async function compare(name,edit){
+        // Let the initial ResizeObserver and camera overlay settle first.
+        await frame();await frame();
+        const root=$('[data-preview-character]'),nodes=[...root.querySelectorAll('*')];
+        edit();await frame();
+        const kept=nodes.every(n=>root.contains(n)),before=root.cloneNode(true);
+        $('#tints').dispatchEvent(new Event('change'));
+        if(!before.isEqualNode(root)){
+          const a=before.outerHTML,b=root.outerHTML;
+          let i=0;while(i<a.length && a[i]===b[i])i++;
+          throw Error(name+' differs at '+i+': '+a.slice(i-48,i+80)+' vs '+b.slice(i-48,i+80));
+        }
+        results.push([name,kept]);
+      }
+      await compare('dye',()=>input('#colorTools input','#237e98'));
+      await compare('gradient',()=>input('#gradientStrength',57));
+      $('#inkSettings').click();
+      input('#inkWidth',1.4);
+      await compare('outline',()=>{input('#inkWidth',2.8);input('#inkColor','#563705');});
+      $('#inkDone').click();
+      [...document.querySelectorAll('#categories button')].find(b=>b.textContent==='高光').click();
+      await compare('shine',()=>{input('#hairLightColor','#aabbcc');input('#hairLightOpacity',64);});
+      await compare('reset shine',()=>$('#hairLightReset').click());
+      return results;
+    });
+    for(const [name,kept] of paints)assert.ok(kept,name+' kept live SVG nodes');
+    const look=await save();
+    assert.equal(look.hairColor,'#237e98');
+    assert.deepEqual(look.outlineStyles.hair,{width:2.8,color:'#563705'});
+    await page.locator('#open').setInputFiles({name:'painted.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(look))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    const reopened=await save();
+    assert.equal(reopened.hairColor,look.hairColor);
+    assert.deepEqual(reopened.outlineStyles,look.outlineStyles);
     assert.deepEqual(errors,[]);
     console.log(mobile?'touch':'mouse','layering, gradients and movement passed');
     await page.close();

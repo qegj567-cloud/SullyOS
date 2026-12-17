@@ -538,11 +538,11 @@ export function figurePeer(parts,part){
   return parts.find(p=>p.id===owner+':'+paired[part.key]) || null;
 }
 
-export function changeFigure(data,state,selected,values){
+export function changeFigure(data,state,selected,values,preparedParts){
   if(values.color && selected.startsWith(state.body+':') && Object.keys(values).length===1){
     return setSkinTone(data,state,values.color);
   }
-  const parts=figureParts(data,state),part=parts.find(p=>p.id===selected);
+  const parts=preparedParts ?? figureParts(data,state),part=parts.find(p=>p.id===selected);
   if(!part)return state;
   const previous=state.edits[selected] || {};
   const source={...previous,outlineVersion:part.legacyOutlineVersion || 3,waves:figureWaves(part,previous),...values};

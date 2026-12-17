@@ -113,6 +113,16 @@ export function hairPath(shape,fill){
   if(shape.shadeOpacity!=null)attrs['fill-opacity']=shape.shadeOpacity;
   return svg('path',attrs);
 }
+// Use the same stop colours in the live picker, swatches and exported art.
+const hairStops=[.13,.08,.04,.015,0];
+const hairStrength=(shape,edit)=>(edit.gradientStrength ?? (edit.legacyLook?25:shape.gradientStrength ?? defaultGradientStrength))/25;
+function hairTone(shape,color,edit){
+  // Older triangle pieces have no shade metadata. A highlight on a recessed
+  // root fades towards the dye, never towards white like an exposed lock.
+  if(edit.legacyLook && shape.shade)color=blendHair(color,0,shape.shade);
+  const shade=edit.legacyLook?0:shape.shade ?? (isHairRoot(shape) ? .269 : 0);
+  return amount=>shade ? blendHair(color,0,shade*(1-amount)) : amount ? blendHair(color,255,amount) : color;
+}
 export function hairFill(parent,id,shape,color,mode,edit={}){
   // Keep the two inked layers of the original black haircut distinct.
   // A new dye or gradient still follows the regular studio controls.
@@ -125,11 +135,7 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
     parent.append(ink);
     return 'url(#'+id+')';
   }
-  // Older triangle pieces have no shade metadata. A highlight on a recessed
-  // root fades towards the dye, never towards white like an exposed lock.
-  if(edit.legacyLook && shape.shade)color=blendHair(color,0,shape.shade);
-  const shade=edit.legacyLook?0:shape.shade ?? (isHairRoot(shape) ? .269 : 0);
-  const tone=amount=>shade ? blendHair(color,0,shade*(1-amount)) : amount ? blendHair(color,255,amount) : color;
+  const tone=hairTone(shape,color,edit);
   const base=tone(0);
   if(mode==='flat')return base;
   const reverse=mode==='lightTop';
@@ -143,15 +149,39 @@ export function hairFill(parent,id,shape,color,mode,edit={}){
     return 'url(#'+id+')';
   }
   // Preserve the original 25% reference swatch for explicit slider values.
-  const strength=(edit.gradientStrength ?? (edit.legacyLook?25:shape.gradientStrength ?? defaultGradientStrength))/25;
+  const strength=hairStrength(shape,edit);
   if(!strength)return base;
   const [,top,,bottom]=shape.visualBounds || shape.bounds;
   const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:reverse?top:bottom,y2:reverse?bottom:top});
-  for(const [i,amount] of [.13,.08,.04,.015,0].entries()){
+  for(const [i,amount] of hairStops.entries()){
     gradient.append(svg('stop',{offset:i*25+'%','stop-color':tone(amount*strength)}));
   }
   parent.append(gradient);
   return 'url(#'+id+')';
+}
+// Dye and strength do not move any points. Rebuild a lock only when its
+// paint structure changes (e.g. crossing zero) or it uses special artwork.
+export function repaintHairPiece(node,shape,edit){
+  if(edit.texture || edit.highlight || shape.paint || shape.sullyTones || shape.sullyFill)return false;
+  const first=node.firstElementChild;
+  const strength=edit.gradient==='flat'?0:hairStrength(shape,edit);
+  const tone=hairTone(shape,edit.color,edit);
+  if(strength){
+    if(first?.localName!=='linearGradient' || first.childElementCount!==hairStops.length)return false;
+    for(const [i,amount] of hairStops.entries()){
+      const stop=first.children[i],color=tone(amount*strength);
+      if(stop.getAttribute('stop-color')!==color)stop.setAttribute('stop-color',color);
+    }
+  }else{
+    if(first?.localName!=='path')return false;
+    first.setAttribute('fill',tone(0));
+  }
+  if(node.dataset.hairColor!==edit.color){
+    node.dataset.hairColor=edit.color;
+    const shine=node.querySelector('path[data-hair-shine]');
+    if(shine)shine.setAttribute('fill',hairLightPaint(edit,edit.color).fill);
+  }
+  return true;
 }
 function shiftTone(base,tone,color){
   return '#'+[1,3,5].map(i=>{

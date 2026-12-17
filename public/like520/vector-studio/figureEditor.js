@@ -1,4 +1,5 @@
 import {legwearItems} from './glassLeg.js';
+import {thumbnailQueue} from './thumbnailQueue.js';
 import {createLegEditor} from './legEditor.js';
 import {basewearItems,bodysuit,cutFields,cutControls} from './basewear.js';
 import {clampSurfaceGap,maxSurfaceGap,mirrorBodySurface,nearestBodySurface} from './bodySurface.js';
@@ -169,7 +170,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         if(other>=0){values[field]=[...values[field]];values[field][other]=field==='edgeProfiles' && other!==index?mirrorBodySurface(values[field][index],part(),values[field][other]):values[field][index];}
       }
     }
-    set(changeFigure(data,get(),part().id,values),record);
+    set(changeFigure(data,get(),part().id,values,fitted().all),record);
   }
   function button(label,fn,pressed){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;if(pressed!==undefined)b.setAttribute('aria-pressed',String(pressed));return b;}
   function bindColor(input,region='',field='color',target=part()){
@@ -354,17 +355,15 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     closetActions.replaceChildren(entry,save);
     closetHost().append(closetActions);
   }
-  // A whole outfit preview measures a mounted SVG. Keep the first two rows
-  // immediate and defer the rest until they approach the visible shelf.
-  const pendingLooks=new Map();
-  const upcoming=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
-    for(const {target,isIntersecting} of entries){
-      if(!isIntersecting)continue;
-      const fill=pendingLooks.get(target);
-      pendingLooks.delete(target);upcoming.unobserve(target);
-      if(fill && target.isConnected)fill();
-    }
-  },{root:shelf,rootMargin:'180px 120px'}):null;
+  const thumbnails=thumbnailQueue({root:shelf,rootMargin:'120px'});
+  function deferPreview(card,draw,image=true){
+    // Match the final element's CSS height so scrolling never jumps.
+    const placeholder=image?document.createElement('img'):svg('svg',{'aria-hidden':'true'});
+    if(image)placeholder.alt='';
+    card.prepend(placeholder);
+    thumbnails.prepare(card,()=>placeholder.replaceWith(draw()));
+    thumbnails.watch(card,false);
+  }
   function presetCard(outfit,look,pressed,body,apply,defer=false){
     const card=button(outfit.name,apply,pressed);
     card.setAttribute('aria-label','套用'+outfit.name);card.className='outfit-preset';
@@ -374,12 +373,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       if(!previews.has(key))previews.set(key,wardrobeThumbnail(data,look,body));
       return previews.get(key).cloneNode(true);
     };
-    if(defer && upcoming && !pressed && !previews.has(key)){
-      const placeholder=document.createElement('img');placeholder.alt='';
-      card.prepend(placeholder);
-      pendingLooks.set(card,()=>placeholder.replaceWith(preview()));
-      upcoming.observe(card);
-    }else card.prepend(preview());
+    if(defer && !pressed && !previews.has(key))deferPreview(card,preview);
+    else card.prepend(preview());
     return card;
   }
   // One undo step per look, including any slots that the new look replaces.
@@ -478,7 +473,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       || looks.find(o=>lookSignature((o.figure || o).clothes)===worn);
     const gallery=document.createElement('div');gallery.className='wardrobe-gallery outfit-gallery look-gallery';gallery.setAttribute('aria-label','整套穿搭款式');
     for(const o of looks.filter(o=>lookFilter==='all' || matches(o,lookFilter))){
-      gallery.append(presetCard(o,o.figure || {clothes:o.clothes,edits:{},trims:[]},o===current,body,()=>wearLook(o),gallery.childElementCount>=6));
+      gallery.append(presetCard(o,o.figure || {clothes:o.clothes,edits:{},trims:[]},o===current,body,()=>wearLook(o),gallery.childElementCount>=1));
     }
     const hint=document.createElement('p');hint.className='looks-hint';
     hint.textContent='穿上后点画布上的衣服，或选上方分类，可以逐件换款、配色和微调。';
@@ -532,7 +527,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
           const result=wearCombination(data,get(),outfit,currentSet,activeId,layering);
           onWear(result.figure,result.id);
         }catch(error){report(error.message);}
-      }));
+      },outfitShelf.childElementCount>=3));
     }
     const actions=document.createElement('div');actions.className='garment-actions';
     if(worn.length>1){
@@ -624,7 +619,14 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       if(count){
         const mark=document.createElement('small');mark.className='worn-mark';mark.textContent=count>1?count+' 件':!current?'已叠穿':worn.length>1?'正在编辑':'当前穿着';choice.append(mark);
       }
-      choice.dataset.garment=garment.id;choice.setAttribute('aria-label','试穿'+garment.name);choice.prepend(garmentPreview(garment));grid.append(choice);
+      choice.dataset.garment=garment.id;choice.setAttribute('aria-label','试穿'+garment.name);
+      const fittedImage=garment.cut || garment.slot==='legwear';
+      const key=fittedImage?garment.id+'-'+body:garment.id;
+      const measured=Boolean(fittedImage || garment.bodyFamily==='original');
+      if(!current && !garment.art && grid.childElementCount>=(measured?1:4) && !previews.has(key)){
+        deferPreview(choice,()=>garmentPreview(garment),measured);
+      }else choice.prepend(garmentPreview(garment));
+      grid.append(choice);
     }
     const tabs=document.createElement('nav');tabs.className='wardrobe-views';tabs.setAttribute('aria-label','衣服选款');
     for(const [view,label] of [['items','单品'],['sets','组合']]){
@@ -729,7 +731,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     selected=selections[mode()];editing=editingModes[mode()];
     const scroller=panel.parentElement,scroll=scroller.scrollTop,shelfScroll=shelf.scrollTop,galleryScroll=shelf.querySelector('.wardrobe-gallery')?.scrollLeft || 0,navScroll=navigation.querySelector('nav,.figure-parts')?.scrollLeft || 0;
     const filterScroll=shelf.querySelector('.look-filters')?.scrollLeft || 0;
-    upcoming?.disconnect();pendingLooks.clear();
+    thumbnails.reset();
     closetActions.remove();
     panel.replaceChildren();shelf.replaceChildren();navigation.replaceChildren();
     shelf.hidden=mode()!=='clothes';
@@ -1308,5 +1310,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       browseGroup='';wardrobeSlot='coat';
     }
   }
-  return {addArtwork,artGroup:()=>currentGroup()==='legwear'?'sock':currentGroup()==='looks'?'coat':currentGroup(),deleteLayer,openWardrobe,editingEars,setEarTab:value=>{earTab=value;},isLegwear:()=>currentGroup()==='legwear',paintPieces,show,decorate,cancel,clearEdge,dragging:()=>Boolean(drag),selected:()=>part()?.id || selections[mode()]};
+  // Only the active editor shares its current fit with the scene. The
+  // original body's attachment points also depend on separate skin edits.
+  const fittedParts=state=>active() && state===get() && state.body!=='original'?fitted().all:null;
+  return {fittedParts,stopPreviews:thumbnails.reset,addArtwork,artGroup:()=>currentGroup()==='legwear'?'sock':currentGroup()==='looks'?'coat':currentGroup(),deleteLayer,openWardrobe,editingEars,setEarTab:value=>{earTab=value;},isLegwear:()=>currentGroup()==='legwear',paintPieces,show,decorate,cancel,clearEdge,dragging:()=>Boolean(drag),selected:()=>part()?.id || selections[mode()]};
 }

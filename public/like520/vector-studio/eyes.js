@@ -68,18 +68,23 @@ export function edgeAt(rings,x,lower=true,hits){
   }
   return Number.isFinite(hit)?hit:null;
 }
-// Work in the eye assembly's coordinates. Its pose and gaze animation are
-// applied later, so both sides can share the same fitted outline algorithm.
+// Share local samples between the lid, white and opening. Keep only the
+// latest curve and pose per shape. Dragging mutates edits in place, so
+// compare the matrix values, including translation, rather than edit identity.
 const outlines=new WeakMap();
 function eyeOutline({shape,edit}){
   const curve=edit.curve || 0;
   let cached=outlines.get(shape);
   if(cached?.curve!==curve){
-    cached={curve,rings:sampleRings(shapedPath(shape,curve))};
+    cached={curve,local:sampleRings(shapedPath(shape,curve))};
     outlines.set(shape,cached);
   }
-  const m=pose('eyes',shape,edit);
-  return cached.rings.map(ring=>ring.map(([x,y])=>[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f]));
+  const m=pose('eyes',shape,edit),last=cached.posed?.matrix;
+  if(!last || last.a!==m.a || last.b!==m.b || last.c!==m.c || last.d!==m.d || last.e!==m.e || last.f!==m.f){
+    const rings=cached.local.map(ring=>ring.map(([x,y])=>[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f]));
+    cached.posed={matrix:m,local:cached.local,rings};
+  }
+  return cached.posed;
 }
 
 // A turned-back lash crosses the scan line four times. Trace only the
@@ -131,18 +136,18 @@ export function drawEyeShine(iris,side,upper){
     // Intersect in iris space so a rotated or resized pupil still meets
     // the real lash at the glint's x, before manual vertical adjustment.
     const inv=m.inverse();
-    const lash=eyeOutline(upper).map(ring=>ring.map(([u,v])=>
+    const lash=eyeOutline(upper).rings.map(ring=>ring.map(([u,v])=>
       [inv.a*u+inv.c*v+inv.e,inv.b*u+inv.d*v+inv.f]));
     return edgeAt(lash,x);
   });
 }
 
 export function scleraPath(iris,upper,{margin=0,flank=0,topHeight=0}={}){
-  const pupil=eyeOutline(iris),lash=eyeOutline(upper);
+  const pupil=eyeOutline(iris).rings,outline=eyeOutline(upper),lash=outline.rings;
   const points=pupil.flat(),xs=points.map(p=>p[0]);
   const l=Math.min(...xs),w=Math.max(...xs)-l;
   const lowest=Math.max(...points.map(p=>p[1])),highest=Math.min(...points.map(p=>p[1]));
-  const {center,a,b}=lashCorners(lash,upper.shape.key.startsWith('left')?-1:1);
+  const {center,a,b}=outline.corners ??= lashCorners(lash,upper.shape.key.startsWith('left')?-1:1);
   const left=center-Math.max(2,a.reach+margin),right=center+Math.max(2,b.reach+margin);
   const bottom=Array.from({length:13},(_,i)=>{
     const x=l+w*(.78-.56*i/12);
@@ -184,11 +189,12 @@ const creases={
   eyes_07:[[.60,2.9,2.2]],
 };
 function fittedLid(shape,style,upper){
+  const outline=eyeOutline(upper),last=outline.lid;
+  if(last?.style===style && last.shape===shape)return {...shape,path:last.path,bounds:[...last.bounds]};
   const [l,,r]=upper.shape.visualBounds || upper.shape.bounds;
   const right=shape.key.startsWith('right');
   const at=t=>right?r-(r-l)*t:l+(r-l)*t;
-  const rings=sampleRings(shapedPath(upper.shape,upper.edit.curve));
-  const m=pose('eyes',upper.shape,upper.edit);
+  const {local:rings,matrix:m}=outline;
   const point=(x,y)=>[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f].map(v=>+v.toFixed(3)).join(',');
   const top=t=>edgeAt(rings,at(t),false) ?? upper.shape.bounds[1];
   // Measure the same span for all styles. A longer crease must not shift
@@ -207,7 +213,9 @@ function fittedLid(shape,style,upper){
       +'Q'+point(at(mid),center-bow+weight)+' '+a+'Z';
   }).join('');
   const pts=sampleRings(path).flat(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
-  return {...shape,path,bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+  const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  outline.lid={style,shape,path,bounds};
+  return {...shape,path,bounds:[...bounds]};
 }
 
 export function eyelidColor({figure,edits,selected},catalog,figureData){
@@ -255,7 +263,7 @@ export function updateEyeOpening(eye,upper){
     const lash=shapedPath(shape,edit.curve);
     let opening='';
     if(!shape.closed){
-      const rings=eyeOutline(upper).map(ring=>ring.map(([x,y])=>[x-m.e,y-m.f]));
+      const rings=eyeOutline(upper).rings.map(ring=>ring.map(([x,y])=>[x-m.e,y-m.f]));
       const {a,b}=lashCorners(rings,shape.key.startsWith('left')?-1:1);
       opening=belowOutline(lash,m,4*units)+a.pocket+b.pocket;
     }
