@@ -4,7 +4,7 @@ import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
 import EmojiImage from './EmojiImage';
 import ChatCamera from './ChatCamera';
-import ChatVoiceInput from './ChatVoiceInput';
+import ChatVoiceInput, { VoiceInputIcon } from './ChatVoiceInput';
 import { Microphone } from '@phosphor-icons/react';
 import type { APIConfig } from '../../types';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
@@ -808,7 +808,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                         />
                         {!compactHome && onToggleVoice && !voiceInMenuOnly && <button type="button" aria-label="语音输入" aria-haspopup="dialog" aria-expanded={showPanel === 'voice'} onClick={onToggleVoice}
                             className={`sully-chat-voice-button shrink-0 grid place-items-center w-9 h-9 rounded-full ${showPanel === 'voice' ? 'text-primary' : isPixelStyle ? 'text-[#8f674a]' : 'text-slate-400 hover:text-primary'}`}>
-                            <Microphone aria-hidden size={22} weight="regular" />
+                            <VoiceInputIcon size={22} />
                         </button>}
                         <button hidden={compactHome} aria-label="表情包面板" onClick={() => setShowPanel(showPanel === 'emojis' ? 'none' : 'emojis')} className={`sully-chat-emoji-button p-2 shrink-0 ${isDiscordStyle ? 'text-slate-400 hover:text-sky-300' : isPixelStyle ? 'text-[#8f674a] hover:text-[#a16207]' : 'text-slate-400 hover:text-primary'}`}>
                             <Smiley className="w-6 h-6" weight="regular" />

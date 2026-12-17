@@ -1,11 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Microphone, PaperPlaneTilt, X } from '@phosphor-icons/react';
+import { PaperPlaneTilt, X } from '@phosphor-icons/react';
 import type { APIConfig } from '../../types';
 import { resolveSttProvider, startStt, type SttCallbacks, type SttSession } from '../../utils/speechToText';
 import { countVoiceInput } from '../../utils/chatVoiceUsage';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './chatVoiceInput.css';
+
+// 保留白框原有的 button > svg > path 结构、画布和填色方式。
+export function VoiceInputIcon({ size }: { size: number }) {
+    return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
+        <path d="M128 16a48 48 0 0 0-48 48v48a48 48 0 0 0 96 0v-5h-28a8 8 0 0 1 0-16h28V75h-28a8 8 0 0 1 0-16h27.75A48 48 0 0 0 128 16Z
+            M44 108a10 10 0 0 1 20 0v4a64 64 0 0 0 128 0v-4a10 10 0 0 1 20 0v4a84 84 0 0 1-74 83.4V220h26a10 10 0 0 1 0 20H92a10 10 0 0 1 0-20h26v-24.6A84 84 0 0 1 44 112Z" />
+    </svg>;
+}
 
 interface Take {
     session?: SttSession;
@@ -139,7 +147,7 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
             onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) void begin('keyboard'); } }}
             onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); release('keyboard'); } }}
             onBlur={() => discard('keyboard')}>
-            <Microphone size={32} weight="regular" aria-hidden />
+            <VoiceInputIcon size={32} />
         </button><span role="status">{label}</span></div> : <>
             <p className="chat-voice-note">尚未配置语音识别，可以用文字发语音条。</p>
             <form className="chat-voice-form" onSubmit={event => {
