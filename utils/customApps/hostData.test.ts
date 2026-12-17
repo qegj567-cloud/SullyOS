@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   getDailyScheduleForChar: vi.fn(),
   getCachedUserHolidayReminder: vi.fn(),
   getCharacterAnniversaries: vi.fn(),
+  synthesizeSpeech: vi.fn(),
+  canSynthesizeSpeech: vi.fn(),
 }));
 
 vi.mock('../safeApi', async (importOriginal) => ({ ...(await importOriginal<object>()), safeFetchJson: mocks.safeFetchJson }));
@@ -24,6 +26,9 @@ vi.mock('../chatContextRange', async (importOriginal) => ({ ...(await importOrig
 vi.mock('../blobRef', async (importOriginal) => ({ ...(await importOriginal<object>()), resolveRefToDataUrl: mocks.resolveRefToDataUrl }));
 vi.mock('../userHolidays', async (importOriginal) => ({ ...(await importOriginal<object>()), getCachedUserHolidayReminder: mocks.getCachedUserHolidayReminder }));
 vi.mock('../dailySchedule', async (importOriginal) => ({ ...(await importOriginal<object>()), getDailyScheduleForChar: mocks.getDailyScheduleForChar }));
+vi.mock('../ttsRouter', async (importOriginal) => ({
+  ...(await importOriginal<object>()), synthesizeSpeech: mocks.synthesizeSpeech, canSynthesizeSpeech: mocks.canSynthesizeSpeech,
+}));
 vi.mock('../db', async (importOriginal) => {
   const original = await importOriginal<{ DB: object }>();
   return { ...original, DB: { ...original.DB, getCharacterAnniversaries: mocks.getCharacterAnniversaries } };
@@ -468,5 +473,58 @@ describe('recallMemory', () => {
     await expect(host().recallMemory('c1', 'q')).rejects.toMatchObject({ code: 'internal_error' });
     mocks.injectMemoryPalace.mockResolvedValueOnce({ outcome: 'empty' });
     expect(await host().recallMemory('c1', 'q')).toEqual([]);
+  });
+});
+
+describe('识图和语音合成由宿主代发', () => {
+  const SECRET = 'sk-VISION-SECRET';
+  const vision = { id: 'look', label: '看图', trigger: 'user' as const, kind: 'vision' as const };
+  const image = 'data:image/png;base64,AAAA';
+  beforeEach(() => {
+    state.apiConfig = { ...state.apiConfig, visionApi: { enabled: true, baseUrl: 'https://vision.example.com/v1', apiKey: SECRET, model: 'eye-1' } } as CustomAppHostState['apiConfig'];
+  });
+
+  it('用用户的识图 API 发，带上 App 的提问，记在这个 App 名下', async () => {
+    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '  一只猫  ' } }] });
+    expect(host().hasVisionApi()).toBe(true);
+    await expect(host().describeImage({ purpose: vision, image, prompt: '图里有什么动物？', signal: new AbortController().signal })).resolves.toBe('一只猫');
+    const [url, init, , , meta] = mocks.safeFetchJson.mock.calls.at(-1)!;
+    expect(url).toBe('https://vision.example.com/v1/chat/completions');
+    expect(JSON.parse(init.body).messages[0].content).toEqual([
+      { type: 'text', text: '图里有什么动物？' },
+      { type: 'image_url', image_url: { url: image } },
+    ]);
+    expect(meta).toMatchObject({ appId: 'custom-app', appName: '小测验（自定义 App）', purpose: '自定义 App · 看图' });
+  });
+
+  it('没配识图 API 时 hasVisionApi 为假，硬发报 no_api', async () => {
+    state.apiConfig = { ...state.apiConfig, visionApi: { enabled: false, baseUrl: '', apiKey: '', model: '' } } as CustomAppHostState['apiConfig'];
+    expect(host().hasVisionApi()).toBe(false);
+    await expect(host().describeImage({ purpose: vision, image, signal: new AbortController().signal })).rejects.toThrow('no_api');
+  });
+
+  it('请求失败只报 model_failed，凭据和报错原文不外漏；达到输出上限报 output_limit', async () => {
+    mocks.safeFetchJson.mockRejectedValueOnce(new Error(`401 invalid key ${SECRET}`));
+    const failed = await host().describeImage({ purpose: vision, image, signal: new AbortController().signal }).catch((error) => error);
+    expect(failed).toBeInstanceOf(HostApiError);
+    expect(failed.message).toBe('model_failed');
+    expect(JSON.stringify(failed)).not.toContain(SECRET);
+    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError({ maxTokens: 4000, fixed: true }));
+    await expect(host().describeImage({ purpose: vision, image, signal: new AbortController().signal })).rejects.toBeInstanceOf(ModelOutputTruncatedError);
+  });
+
+  it('语音合成用角色的音色，失败只报 model_failed，服务商报错不外漏', async () => {
+    mocks.canSynthesizeSpeech.mockReturnValue(true);
+    mocks.synthesizeSpeech.mockResolvedValueOnce('blob:voice');
+    expect(host().canSpeak('c1')).toBe(true);
+    expect(host().canSpeak('gone')).toBe(false);
+    await expect(host().synthesizeSpeech({ characterId: 'c1', text: '晚安', signal: new AbortController().signal })).resolves.toBe('blob:voice');
+    expect(mocks.synthesizeSpeech.mock.calls[0][1]).toMatchObject({ id: 'c1' });
+    mocks.synthesizeSpeech.mockRejectedValueOnce(new Error(`MiniMax key ${SECRET} invalid`));
+    const failed = await host().synthesizeSpeech({ characterId: 'c1', text: '晚安', signal: new AbortController().signal }).catch((error) => error);
+    expect(failed).toBeInstanceOf(HostApiError);
+    expect(failed.message).toBe('model_failed');
+    mocks.canSynthesizeSpeech.mockReturnValue(false);
+    await expect(host().synthesizeSpeech({ characterId: 'c1', text: '晚安', signal: new AbortController().signal })).rejects.toThrow('unavailable');
   });
 });

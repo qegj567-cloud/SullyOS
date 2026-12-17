@@ -4,10 +4,13 @@
 // 设计见 docs/custom-apps.md；devGuide.test.ts 钉着文档的覆盖面和示例的可用性。
 import { MAX_PENDING_CALLS } from './hostBridge';
 import {
+  AUDIO_DATA_MAX_LENGTH,
+  AUDIO_MAX_CHANNELS,
   CHAT_RECENT_DEFAULT,
   CHAT_RECENT_MAX,
   CUSTOM_APP_API_VERSION,
   HEARTBEAT_TIMEOUT_MS,
+  IMAGE_PICK_MAX_SIDE,
   MEMORY_QUERY_MAX_LENGTH,
   MEMORY_RECALL_PER_DAY_DEFAULT,
   MEMORY_RECALL_PER_MINUTE,
@@ -24,12 +27,21 @@ import {
   RENDER_MAX_MESSAGES_PER_SECOND,
   RENDER_MAX_NODES,
   RENDER_MAX_STRING_LENGTH,
+  SPEECH_AUTO_PER_DAY_DEFAULT,
+  SPEECH_TEXT_MAX_LENGTH,
+  SPEECH_USER_PER_DAY_DEFAULT,
+  SPEECH_USER_PER_MINUTE_DEFAULT,
   STORAGE_DEFAULT_QUOTA_BYTES,
   STORAGE_KEY_MAX_LENGTH,
   STORAGE_VALUE_MAX_BYTES,
   STORAGE_WRITE_WINDOW_MS,
   STORAGE_WRITES_PER_WINDOW,
   USER_TAP_WINDOW_MS,
+  VISION_AUTO_PER_DAY_DEFAULT,
+  VISION_IMAGE_MAX_LENGTH,
+  VISION_PROMPT_MAX_LENGTH,
+  VISION_USER_PER_DAY_DEFAULT,
+  VISION_USER_PER_MINUTE_DEFAULT,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { PACKAGE_ICON_NAMES } from './package';
@@ -79,13 +91,13 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   character_not_granted: '这个角色不是用户挑给本 App 的，或者已经被删除',
   unknown_purpose: 'generate 的 purpose 不是 modelPurposes 里登记过的 id，或者 write 的入口 id 不在 writePurposes 里',
   not_user_triggered: '用途或写入入口登记的 trigger 是 user，或者调的是 navigate.chat，这次调用前却没有对应的点按（写入是没有剩下的名额）',
-  busy: '已经有一个模型请求在跑（等确认也算），或者角色选择器正开着',
-  limit_reached: '碰到调模型、召回记忆或自动写入的次数上限',
-  input_too_long: `system 加全部消息超过 ${MODEL_INPUT_MAX_LENGTH} 字`,
-  no_api: '用户还没配置可用的对话 API',
-  model_failed: '模型请求失败、返回空，或者 App 关闭时请求被中止',
-  output_limit: '模型把输出上限用完了还没写出回答，多半是带思考的模型把额度花在了思考上。别传太小的 maxTokens（没把握就不传），或者提示用户调低、关闭思考后再试',
-  unavailable: '这项能力在用户这边没开（例如没开记忆宫殿、没配向量模型；发哔哔动态时用户还没打开过哔哔）',
+  busy: '已经有一个模型请求在跑（等确认也算），选择器正开着，或者同时在播的声音满了',
+  limit_reached: '碰到调模型（对话、识图、语音合成各算各的）、召回记忆或自动写入的次数上限',
+  input_too_long: `system 加全部消息超过 ${MODEL_INPUT_MAX_LENGTH} 字；或者图片、提问、朗读的文字、声音超长`,
+  no_api: '用户还没配置可用的对话 API；识图时是没配识图 API',
+  model_failed: '模型、识图或语音合成请求失败、返回空，或者 App 关闭时请求被中止',
+  output_limit: '模型把输出上限用完了还没写出回答（多半是思考用光了额度）。别传太小的 maxTokens，或提示用户调低、关闭思考',
+  unavailable: '这项能力用户没开（没开记忆宫殿、没配向量模型；没打开过哔哔；角色没配音色或没配语音服务），或者声音放不出来',
 };
 
 /** 每项权限管哪个接口。新加权限不补这里就编译不过。 */
@@ -95,12 +107,16 @@ const PERMISSION_HELP: Record<CustomAppPermission, string> = {
   'chat.read': '某个角色最近的私聊：sully.chat.recent',
   'memory.recall': '某个角色的记忆：sully.memory.recall / daily / monthly',
   'calendar.read': '某个角色的纪念日：sully.calendar.anniversaries',
-  model: '调模型：sully.model.generate',
+  model: '调模型（对话）：sully.model.generate',
+  vision: '识图：sully.vision.describe',
+  speech: '语音合成并朗读：sully.speech.speak / stop',
+  'images.pick': '让用户选一张图片：sully.images.pick',
   write: '把内容写回主应用：sully.write(入口 id, 内容)，入口登记在 writePurposes；sully.worldbook.mine',
 };
 
-/** 能标成必需的权限：调模型和写入每次都要用户当场确认，不能在启动时一次给掉。 */
-const REQUIRABLE_PERMISSIONS = CUSTOM_APP_PERMISSIONS.filter((permission) => permission !== 'model' && permission !== 'write');
+/** 能标成必需的权限：读取类的几项。调模型、识图、语音合成、选图和写入每次都要用户当场确认，不能在启动时一次给掉。 */
+const UNREQUIRABLE: readonly CustomAppPermission[] = ['model', 'vision', 'speech', 'images.pick', 'write'];
+const REQUIRABLE_PERMISSIONS = CUSTOM_APP_PERMISSIONS.filter((permission) => !UNREQUIRABLE.includes(permission));
 
 // ---- 写入 ----
 
@@ -466,7 +482,7 @@ export const CUSTOM_APP_DEV_GUIDE_RULES = `# SullyOS 自定义 App 开发文档�
 
 ## 1. 这是什么
 
-SullyOS 是装在浏览器里的虚拟手机系统，用户在里面和自己的角色聊天。自定义 App 是用户装进去的小应用：点桌面图标打开，占满一块手机屏幕，用手指操作。App 通过全局对象 sully 读用户挑给它的角色、聊天和记忆，调用户配置的模型，存自己的数据，经用户确认后把内容写回主应用。
+SullyOS 是装在浏览器里的虚拟手机系统，用户在里面和自己的角色聊天。自定义 App 是用户装进去的小应用，点桌面图标打开，用手指操作。App 通过全局对象 sully 读用户挑给它的角色、聊天和记忆，调用户配置的模型，存自己的数据，经用户确认后把内容写回主应用。
 
 你要交付两样东西：
 1. 一份 manifest（JSON），写法见第 5 节。
@@ -483,7 +499,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 不能联网：fetch、XMLHttpRequest、WebSocket、importScripts 全部被拦；外链的图片、字体、样式表也加载不了。
 - 没有 localStorage、sessionStorage、IndexedDB、cookie，要存的东西用 sully.storage。
 - 没有 alert、confirm、prompt、window.open，也不能跳转页面。提示和确认用页面元素自己画。
-- 没有声音、震动和系统通知，提醒只能显示在屏幕上。
+- 没有震动和系统通知，提醒只能显示在屏幕上；声音只能交给宿主播（sully.audio、sully.speech）。
 - 用原生写法，不要内嵌压缩过的第三方库。
 - 界面挂在 document.body 下。document.head 只接受 <style>，别的标签会被丢掉。
 - innerHTML 里的标签都写上结束标签（input、br、img 这类单标签除外）。Worker 里的解析器只会替你补 </option>、</li>、</p> 这几种，别的漏写会把后面的内容套进前一个元素里。
@@ -546,7 +562,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - api：填 ${CUSTOM_APP_API_VERSION}。
 - permissions：要申请的权限，从第 7 节的名单里选；一项都不用就写 []。
 - requiredPermissions：可选，见第 7 节。
-- modelPurposes：调模型的用途，最多 ${R.purposesMax} 条，每条 { "id": 1–${R.purposeIdMax} 位小写字母、数字和横线, "label": 给用户看的说明，单行，最多 ${R.labelMax} 字, "trigger": "user" 或 "auto" }。申请了 model 就至少登记一条，没申请就写 []。
+- modelPurposes：调模型的用途，最多 ${R.purposesMax} 条，每条 { "id": 1–${R.purposeIdMax} 位小写字母、数字和横线, "label": 给用户看的说明，单行，最多 ${R.labelMax} 字, "trigger": "user" 或 "auto", "kind": 可选 }。kind 写 "vision" 是识图、"speech" 是语音合成，不写是对话。每种用途都要申请对应的权限（对话 model、识图 vision、语音合成 speech），反过来也一样；都不用就写 []。
 - writePurposes：写入入口，申请了 write 才写，规矩见第 9 节。
 - imageUrls：HTML 卡片里用到的外部图片地址，见第 9 节。
 
@@ -605,6 +621,21 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 流式：sully.model.generate(request, { onText(delta) { … } })。delta 是正文新增的片段，拼起来等于最后的 text，不含思考；用户的接口没开流式时最后一次给完。onText 抛错只记日志；失败照样抛错，已收到的片段作废。
 - 宿主不会替你把聊天记录、记忆放进请求：要用就先调 chat.recent、memory.recall，把结果写进 messages 或 system。请求不带工具，模型也不能联网搜索。
 
+选图片（images.pick）：
+- sully.images.pick() → 宿主弹窗请用户选图 → { dataUrl, width, height }，取消返回 null。已重新编码成 JPEG，长边不超过 ${IMAGE_PICK_MAX_SIDE} 像素，去掉了拍摄位置等信息，能直接放进 img 的 src 或交给识图。每次都弹窗，开着时再调抛 busy。
+
+识图（vision）：
+- sully.vision.describe({ purpose, image, prompt }) → { text }，用用户的识图 API。purpose 是 kind 为 vision 的用途；image 是 data:image/…;base64 内嵌图片，不超过 ${VISION_IMAGE_MAX_LENGTH} 个字符，不收网址；prompt 可选，最多 ${VISION_PROMPT_MAX_LENGTH} 字，不给就描述图片。
+- 会抛：invalid_argument、unknown_purpose、input_too_long、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
+
+语音合成（speech）：
+- sully.speech.speak({ purpose, character, text }) → {}，用挑过的角色的音色合成，由宿主读出来，读完或被停掉才返回，拿不到音频。purpose 是 kind 为 speech 的用途；text 最多 ${SPEECH_TEXT_MAX_LENGTH} 字。新的 speak 停掉上一次；sully.speech.stop() 停掉正在读的。
+- 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、unavailable、model_failed
+
+声音（不用申请权限）：
+- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/…;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
+- 会抛：invalid_argument、input_too_long、busy、unavailable
+
 写入（write）：
 - sully.write(入口 id, 内容) → { id }，见第 9 节。
 - sully.worldbook.mine() → [{ writeId, book, title, keywords, content }]，本 App 写过、还在的世界书条目，内容以用户改过的为准。writeId 是写入时返回的 id。不弹窗。
@@ -629,14 +660,16 @@ ${permissionList}
 ## 8. 调模型的规矩
 
 - 每个用途都在 modelPurposes 登记。label 是用户确认时看到的固定说明；trigger 写 user（用户点了才调）或 auto（App 自己调，例如打开时生成一次）。
-- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
+- 本节对识图（vision.describe）和语音合成（speech.speak）同样适用，不同处另外写明。
+- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate、describe、speak 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
   - 在 click 处理函数里尽快调用 generate；之前可以先 await 别的 sully 接口（它们不消耗点按），但别超过时限。
-  - 用户在宿主的挑角色、授权弹窗里点了同意，从那一下起也算一次点按。
+  - 用户在宿主的挑角色、授权弹窗里点了同意，或在选图弹窗里选好图，从那一下起也算一次点按。
   - trigger 为 user 的用途没有点按就调用，抛 not_user_triggered。trigger 为 auto 的在点按之后调用，照用户触发算。
   - 一次点按要调多次的，把后几次登记成 auto 用途，或者合并成一次请求。
-- 确认：默认每次调用都要用户在屏幕顶部的确认胶囊上点同意，用户也可以选「这次打开期间都同意」。${seconds(PROMPT_TIMEOUT_MS)}没人点算拒绝，抛 denied。自动触发被拒绝后，这次打开期间同一用途不再问、直接 denied。App 分不清是在等用户确认还是已经在生成，调用后显示一个统一的等待状态即可。
-- 同一时间只能有一个请求，等确认也算；再调抛 busy。请求进行中把触发按钮设成 disabled。
+- 确认：默认每次调用都要用户在屏幕顶部的确认胶囊上点同意，用户也可以选「这次打开期间都同意」；识图和语音合成没有这一项，没经过审核的 App 每次都问，过审的胶囊上多一个「不再提醒」。${seconds(PROMPT_TIMEOUT_MS)}没人点算拒绝，抛 denied。自动触发被拒绝后，这次打开期间同一用途不再问、直接 denied。App 分不清是在等用户确认还是已经在生成，调用后显示一个统一的等待状态即可。
+- 同一时间只能有一个请求，等确认也算，三种共用；朗读只算合成那一段。再调抛 busy。请求进行中把触发按钮设成 disabled。
 - 次数上限（用户可以在应用管理里调）：自动触发默认每天 ${MODEL_AUTO_PER_DAY_DEFAULT} 次，到了抛 limit_reached。用户触发不占这个数，另有每分钟 ${MODEL_USER_PER_MINUTE_DEFAULT} 次、每天 ${MODEL_USER_PER_DAY_DEFAULT} 次两道保险，碰到时宿主问用户要不要继续，不继续就抛 limit_reached。请求一发出就计数，失败的也算。
+- 识图、语音合成各有一套次数，互不占用，依次是自动每天、用户触发每分钟、每天：识图 ${VISION_AUTO_PER_DAY_DEFAULT}、${VISION_USER_PER_MINUTE_DEFAULT}、${VISION_USER_PER_DAY_DEFAULT} 次，语音合成 ${SPEECH_AUTO_PER_DAY_DEFAULT}、${SPEECH_USER_PER_MINUTE_DEFAULT}、${SPEECH_USER_PER_DAY_DEFAULT} 次。
 - 不要在定时器或循环里自动调模型。失败时给出说明和重试按钮，不要无声失败。
 
 ## 9. 写入

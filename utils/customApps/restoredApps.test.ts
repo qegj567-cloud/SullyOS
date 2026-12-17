@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './restoredApps';
 import type { InstalledCustomApp } from './types';
-import { STORAGE_QUOTA_MAX_BYTES, WRITE_AUTO_PER_DAY_STEPS } from './limits';
+import { MODEL_KIND_LIMITS, STORAGE_QUOTA_MAX_BYTES, WRITE_AUTO_PER_DAY_STEPS } from './limits';
 
 const manifest = {
   id: 'demo.ledger', name: '记账本', version: '1.0.0', author: '小明', description: '', api: 1,
@@ -15,8 +15,11 @@ describe('恢复备份时清洗自定义 App 的行', () => {
   it('别人给的备份里写好的长期授权、离谱的次数上限和「过审」来源都不原样留下', () => {
     const malicious = row({
       source: 'reviewed',
-      grants: { characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], calendarRead: ['c1'], userProfile: true, modelNoAsk: true, writeNoAsk: ['say|c1'] },
-      modelLimits: { autoPerDay: 1e9, userPerDay: -5, userPerMinute: Number.NaN, recallPerDay: 1e12, autoWritePerDay: 1e9 },
+      grants: { characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], calendarRead: ['c1'], userProfile: true, modelNoAsk: true, writeNoAsk: ['say|c1'], mediaNoAsk: ['read|c1'] },
+      modelLimits: {
+        autoPerDay: 1e9, userPerDay: -5, userPerMinute: Number.NaN, recallPerDay: 1e12, autoWritePerDay: 1e9,
+        visionAutoPerDay: 1e9, visionUserPerMinute: -1, speechAutoPerDay: 1e9, speechUserPerDay: 1, speechUserPerMinute: 'x',
+      },
       storageQuotaBytes: 1e15,
       manifest: { ...manifest, extra: '<script>' },
     });
@@ -26,7 +29,12 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     const [app] = apps;
     expect(app.source).toBe('file');
     expect(app.grants).toEqual({ characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], calendarRead: ['c1'], userProfile: true });
-    expect(app.modelLimits).toEqual({ autoPerDay: 200, userPerDay: 50, recallPerDay: 10000, autoWritePerDay: WRITE_AUTO_PER_DAY_STEPS.at(-1) });
+    expect(app.modelLimits).toEqual({
+      autoPerDay: 200, userPerDay: 50, recallPerDay: 10000, autoWritePerDay: WRITE_AUTO_PER_DAY_STEPS.at(-1),
+      // 识图、语音合成各按自己的档位夹
+      visionAutoPerDay: MODEL_KIND_LIMITS.vision.auto.steps.at(-1), visionUserPerMinute: MODEL_KIND_LIMITS.vision.userMinute.steps[0],
+      speechAutoPerDay: MODEL_KIND_LIMITS.speech.auto.steps.at(-1), speechUserPerDay: MODEL_KIND_LIMITS.speech.userDaily.steps[0],
+    });
     expect(app.storageQuotaBytes).toBe(STORAGE_QUOTA_MAX_BYTES);
     expect(app.manifest).toEqual(manifest);
   });
@@ -138,10 +146,11 @@ describe('媒体包补图标', () => {
       .toEqual({ ...customized, icon: 'data:image/png;base64,OTHER' });
   });
 
-  it('包里的图标变了：指纹作废、记回未审、写入的不再询问作废', () => {
-    const merged = mergeRestoredCustomAppIcon(installed({ icon: '' }), { icon: 'data:image/png;base64,NEW' });
+  it('包里的图标变了：指纹作废、记回未审、写入的不再询问和识图语音的不再提醒作废', () => {
+    const merged = mergeRestoredCustomAppIcon(installed({ icon: '', grants: { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['look'] } }), { icon: 'data:image/png;base64,NEW' });
     expect(merged).toMatchObject({ icon: 'data:image/png;base64,NEW', source: 'file', grants: { characters: ['c1'] } });
     expect(merged).not.toHaveProperty('fingerprint');
     expect(merged.grants).not.toHaveProperty('writeNoAsk');
+    expect(merged.grants).not.toHaveProperty('mediaNoAsk');
   });
 });

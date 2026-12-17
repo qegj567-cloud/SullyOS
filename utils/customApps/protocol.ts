@@ -79,14 +79,15 @@ export const HOST_METHODS = [
   'characters.pick', 'characters.list', 'characters.impression', 'user.profile', 'chat.recent',
   'memory.recall', 'memory.daily', 'memory.monthly', 'worldbook.list', 'worldbook.mine', 'calendar.anniversaries',
   'model.generate', 'write', 'launch', 'navigate.chat',
+  'images.pick', 'vision.describe', 'speech.speak', 'speech.stop', 'audio.play', 'audio.stop',
 ] as const;
 export type HostMethod = (typeof HOST_METHODS)[number];
 
 /**
  * 区分「用户触发」的接口，渲染器只为它们消耗点按，一次点按只抵其中一次调用。
- * 调模型要分手动和自动；跳到私聊必须是用户点出来的，App 不能自己把用户带走。
+ * 调模型、识图、语音合成要分手动和自动；跳到私聊必须是用户点出来的，App 不能自己把用户带走。
  */
-export const TAP_GATED_METHODS: readonly HostMethod[] = ['model.generate', 'navigate.chat'];
+export const TAP_GATED_METHODS: readonly HostMethod[] = ['model.generate', 'vision.describe', 'speech.speak', 'navigate.chat'];
 
 /** 写入：渲染器给它带上点按总数，名额由宿主按入口的 trigger 消耗。 */
 export const WRITE_METHOD: HostMethod = 'write';
@@ -116,11 +117,11 @@ export const HOST_ERROR_CODES = [
   'unknown_purpose',
   /** 用途登记的是用户触发，调用时却没有对应的点按。 */
   'not_user_triggered',
-  /** 已经有一个模型请求在跑。 */
+  /** 已经有一个模型请求在跑，或者选择器正开着，或者同时在播的声音满了。 */
   'busy',
   'limit_reached',
   'input_too_long',
-  /** 用户还没配置可用的 API。 */
+  /** 用户还没配置可用的对话或识图 API。 */
   'no_api',
   'model_failed',
   /** 模型达到输出上限、没写出正文（带思考的模型常见：上限全花在了思考上）。 */

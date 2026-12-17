@@ -1,8 +1,16 @@
 // 自定义 App 的数据形状。设计见 docs/custom-apps.md。
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
-export const CUSTOM_APP_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'write'] as const;
+export const CUSTOM_APP_PERMISSIONS = [
+  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'write',
+] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
+
+/** 调用类型：对话、识图、语音合成。各有一项权限、一套次数上限和每日计数。 */
+export type CustomAppModelKind = 'chat' | 'vision' | 'speech';
+export const CUSTOM_APP_MODEL_KINDS: readonly CustomAppModelKind[] = ['chat', 'vision', 'speech'];
+/** 每种调用类型对应的权限：登记了这种用途就要申请它，反过来也一样。 */
+export const MODEL_KIND_PERMISSION: Record<CustomAppModelKind, CustomAppPermission> = { chat: 'model', vision: 'vision', speech: 'speech' };
 
 export interface CustomAppModelPurpose {
   id: string;
@@ -10,7 +18,11 @@ export interface CustomAppModelPurpose {
   label: string;
   /** user：用户点了才触发；auto：App 自动触发。 */
   trigger: 'user' | 'auto';
+  /** 识图或语音合成的用途才有；不写就是对话。 */
+  kind?: 'vision' | 'speech';
 }
+
+export const modelPurposeKind = (purpose: Pick<CustomAppModelPurpose, 'kind'>): CustomAppModelKind => purpose.kind ?? 'chat';
 
 /** 写入入口能填的目标，和 docs/custom-apps.md「写入」的目标表一一对应。 */
 export const CUSTOM_APP_WRITE_TARGETS = [
@@ -87,6 +99,11 @@ export interface CustomAppGrants {
    * 恢复备份时不带过来；App 变回未审时整份作废，之后重新过审也不恢复。
    */
   writeNoAsk?: string[];
+  /**
+   * 识图、语音合成不再提醒的用途，只有过审的 App 才认。语音合成记成「用途 id|角色 id」，识图只记用途 id。
+   * 恢复备份时不带过来；App 变回未审时和 writeNoAsk 一起作废。
+   */
+  mediaNoAsk?: string[];
 }
 
 /** 用户给这个 App 单独调的调模型次数上限；没调过的项用默认值。 */
@@ -101,6 +118,21 @@ export interface CustomAppModelLimits {
   recallPerDay?: number;
   /** 自动触发的写入每日次数。 */
   autoWritePerDay?: number;
+  /** 识图的三个次数上限，含义同上面对话的三个。 */
+  visionAutoPerDay?: number;
+  visionUserPerDay?: number;
+  visionUserPerMinute?: number;
+  /** 语音合成的三个次数上限。 */
+  speechAutoPerDay?: number;
+  speechUserPerDay?: number;
+  speechUserPerMinute?: number;
+}
+
+/** `sully.images.pick()` 交给 App 的图片：宿主重新编码过的 JPEG。 */
+export interface CustomAppPickedImage {
+  dataUrl: string;
+  width: number;
+  height: number;
 }
 
 /** `sully.characters.pick()` 交给 App 的角色资料。 */

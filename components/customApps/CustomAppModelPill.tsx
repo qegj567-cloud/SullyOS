@@ -1,7 +1,8 @@
-// 自定义 App 调模型的确认胶囊。设计见 docs/custom-apps.md「调模型」。
+// 自定义 App 调模型的确认胶囊，对话、识图、语音合成共用，标明是哪一种。设计见 docs/custom-apps.md「调模型」「识图与语音合成」。
 // 挂在 PhoneShell，是 App 容器的兄弟节点，隔离框够不着。不挡操作：外层不接点击、不加遮罩，不算弹窗。
 // 名字和用途来自不可信的包：各自截断、放进和按钮区分得开的格子里，长用途不能把按钮挤走或冒充界面文字。
-// 胶囊上故意没有「不再询问」：长期授权只能在应用管理里打开，手滑点不出来。
+// 对话的胶囊上故意没有「不再询问」：长期授权只能在应用管理里打开，手滑点不出来。
+// 识图和语音合成每次都问，只有过审的 App 多一个「不再提醒」（按用途记，语音合成再按角色），应用管理里可以收回；没过审的没有这个按钮。
 // 写入确认「让 AI 判断」期间的那颗小胶囊也画在这里：两颗同时在时上下叠着，调模型的在上（它有 60 秒的时限）。
 // 点它只是把确认框展开回来，判断照常跑；展开着时这颗不画。
 // 拒绝一次写入后的「已拒绝 · 举报」也在这里，几秒后自己消失；举报面板由运行页打开，不在确认框里多加一步。
@@ -9,7 +10,12 @@
 import React from 'react';
 import { useOS } from '../../context/OSContext';
 import { answerCustomAppPrompt, openCustomAppWriteReport, setCustomAppWriteJudgeExpanded, useCustomAppPrompts, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
+import type { CustomAppModelKind } from '../../utils/customApps/types';
+import { modelPurposeKind } from '../../utils/customApps/types';
 import CustomAppIcon from './CustomAppIcon';
+
+/** 胶囊上的类型标记。 */
+export const MODEL_KIND_TEXT: Record<CustomAppModelKind, string> = { chat: '对话', vision: '识图', speech: '语音合成' };
 
 type ModelPrompt = PendingCustomAppPrompt & { prompt: { kind: 'model' } };
 
@@ -51,7 +57,8 @@ const CustomAppModelPill: React.FC = () => {
 const ModelConfirm: React.FC<{ current: ModelPrompt; characters: { id: string; name: string }[] }> = ({ current, characters }) => {
   const { app, prompt } = current;
   const characterName = prompt.characterId ? characters.find((item) => item.id === prompt.characterId)?.name : undefined;
-  const answer = (value: 'once' | 'session' | 'deny') => answerCustomAppPrompt(current, value);
+  const answer = (value: 'once' | 'session' | 'always' | 'deny') => answerCustomAppPrompt(current, value);
+  const kind = modelPurposeKind(prompt.purpose);
 
   return (
     <div role="alertdialog" aria-label={`「${app.name}」要调用模型`}
@@ -60,18 +67,20 @@ const ModelConfirm: React.FC<{ current: ModelPrompt; characters: { id: string; n
         <CustomAppIcon name={app.name} icon={app.icon} className="w-6 h-6 rounded-md text-xs" />
         <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
         <span className="shrink-0 text-xs text-slate-500">要调用模型</span>
+        <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">{MODEL_KIND_TEXT[kind]}</span>
       </div>
       <p className="mt-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700 break-words line-clamp-3">{prompt.purpose.label}</p>
       {characterName && (
         <p className="mt-1.5 flex min-w-0 text-xs text-slate-500">
           <span className="shrink-0">以</span>
           <span className="min-w-0 truncate">「{characterName}</span>
-          <span className="shrink-0">」的身份</span>
+          <span className="shrink-0">」{kind === 'speech' ? '的声音' : '的身份'}</span>
         </p>
       )}
       <div className="mt-2.5 flex gap-2">
         <button onClick={() => answer('deny')} className={`${button} bg-slate-100 text-slate-600`}>拒绝</button>
-        <button onClick={() => answer('session')} className={`${button} bg-slate-100 text-slate-600`}>这次打开期间都同意</button>
+        {kind === 'chat' && <button onClick={() => answer('session')} className={`${button} bg-slate-100 text-slate-600`}>这次打开期间都同意</button>}
+        {kind !== 'chat' && prompt.canSkip && <button onClick={() => answer('always')} className={`${button} bg-slate-100 text-slate-600`}>不再提醒</button>}
         <button onClick={() => answer('once')} className={`${button} bg-primary text-white`}>同意这一次</button>
       </div>
     </div>

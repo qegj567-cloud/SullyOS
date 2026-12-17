@@ -87,9 +87,13 @@ const GRANT_PERMISSION: Record<string, string> = {
 const MODEL_ANSWER: Record<string, string> = {
     once: '同意这一次',
     session: '这次打开期间都同意',
+    always: '不再提醒',
     deny: '拒绝',
     timeout: '超时',
 };
+
+// 调用类型，和确认胶囊上的标记一致。
+const MODEL_KIND: Record<string, string> = { chat: '对话', vision: '识图', speech: '语音合成' };
 
 // 请求没发出去就被拦下的几种；值和宿主回给 App 的短码同名，仍按表重新取字面量。
 const MODEL_BLOCKED: Record<string, string> = {
@@ -98,6 +102,7 @@ const MODEL_BLOCKED: Record<string, string> = {
     busy: 'busy',
     denied: 'denied',
     no_api: 'no_api',
+    unavailable: 'unavailable',
 };
 
 const lookup = (table: Record<string, string>, value: unknown, fallback: string) =>
@@ -164,9 +169,8 @@ function bucketRunCalls(count: number): string {
 export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent): void; flush(): void } {
     const reportedBlocks = new Set<string>();
     const reportedWriteBlocks = new Set<string>();
-    let userCalls = 0;
-    let autoCalls = 0;
-    let failed = false;
+    // 按调用类型分开攒：对话、识图、语音合成各报各的汇总
+    const runs = new Map<string, { userCalls: number; autoCalls: number; failed: boolean }>();
     return {
         track(event) {
             switch (event?.type) {
@@ -183,20 +187,26 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                     });
                     return;
                 case 'model-confirm':
-                    trackEvent('自定义 App 调模型确认', { 答复: lookup(MODEL_ANSWER, event.answer, '其他') });
+                    trackEvent('自定义 App 调模型确认', { 答复: lookup(MODEL_ANSWER, event.answer, '其他'), 类型: lookup(MODEL_KIND, event.modelKind, '其他') });
                     return;
                 case 'model-blocked': {
-                    const reason = lookup(MODEL_BLOCKED, event.code, '其他');
-                    if (reportedBlocks.has(reason)) return;
-                    reportedBlocks.add(reason);
-                    trackEvent('自定义 App 调模型被拦', { 原因: reason });
+                    // 同一种原因、同一种类型一次运行只报一次
+                    const data = { 原因: lookup(MODEL_BLOCKED, event.code, '其他'), 类型: lookup(MODEL_KIND, event.modelKind, '其他') };
+                    const key = `${data.原因}|${data.类型}`;
+                    if (reportedBlocks.has(key)) return;
+                    reportedBlocks.add(key);
+                    trackEvent('自定义 App 调模型被拦', data);
                     return;
                 }
-                case 'model-done':
-                    if (event.kind === 'user') userCalls += 1;
-                    else autoCalls += 1;
-                    if (event.ok !== true) failed = true;
+                case 'model-done': {
+                    const kind = lookup(MODEL_KIND, event.modelKind, '其他');
+                    const run = runs.get(kind) ?? { userCalls: 0, autoCalls: 0, failed: false };
+                    if (event.kind === 'user') run.userCalls += 1;
+                    else run.autoCalls += 1;
+                    if (event.ok !== true) run.failed = true;
+                    runs.set(kind, run);
                     return;
+                }
                 case 'write-blocked': {
                     // 和调模型被拦一样，App 可能在循环里反复撞，同一种（原因、目标、触发方式）一次运行只报一次
                     // 没申请权限、入口不存在时还不知道目标，就不带目标和触发方式
@@ -234,16 +244,16 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
             }
         },
         flush() {
-            if (userCalls + autoCalls === 0) return;
-            trackEvent('自定义 App 调模型', {
-                用户触发: bucketRunCalls(userCalls),
-                自动触发: bucketRunCalls(autoCalls),
-                有失败: failed ? '是' : '否',
-            });
-            // 报过就清零，重复调 flush 不会把同一批再报一遍。
-            userCalls = 0;
-            autoCalls = 0;
-            failed = false;
+            for (const [kind, run] of runs) {
+                trackEvent('自定义 App 调模型', {
+                    用户触发: bucketRunCalls(run.userCalls),
+                    自动触发: bucketRunCalls(run.autoCalls),
+                    有失败: run.failed ? '是' : '否',
+                    类型: kind,
+                });
+            }
+            // 报过就清空，重复调 flush 不会把同一批再报一遍。
+            runs.clear();
         },
     };
 }

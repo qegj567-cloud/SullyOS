@@ -11,6 +11,7 @@ import { createCustomAppHost } from '../../utils/customApps/hostApi';
 import { createCustomAppHostData, type CustomAppHostState } from '../../utils/customApps/hostData';
 import { createCustomAppPromptUi } from '../../utils/customApps/prompts';
 import { customAppModelUsage } from '../../utils/customApps/modelUsage';
+import { createCustomAppAudio } from '../../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, setCustomAppGrants } from '../../utils/customApps/installed';
 import { STORAGE_DEFAULT_QUOTA_BYTES } from '../../utils/customApps/limits';
 import type { CustomAppLaunch, InstalledCustomApp } from '../../utils/customApps/types';
@@ -79,6 +80,8 @@ const CustomAppSandbox: React.FC<Props> = ({ app, launch, onStopped, onLog, onRe
       data,
       ui,
       usage: customAppModelUsage(app.id),
+      // 朗读和 App 自带的声音由宿主播；App 关掉时 host.dispose 全部停掉
+      audio: createCustomAppAudio(),
       track: tracker.track,
       launch,
       openChat: (characterId) => openChat.current(characterId),

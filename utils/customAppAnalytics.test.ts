@@ -176,7 +176,9 @@ describe('自定义 App 统计', () => {
         usage.track({ type: 'grant', permission: 'chat.read', allowed: false });
         usage.track({ type: 'grant', permission: 'memory.recall', allowed: true });
         usage.track({ type: 'grant', permission: 'calendar.read', allowed: false });
-        for (const answer of ['once', 'session', 'deny', 'timeout'] as const) usage.track({ type: 'model-confirm', answer });
+        for (const answer of ['once', 'session', 'deny', 'timeout'] as const) usage.track({ type: 'model-confirm', answer, modelKind: 'chat' });
+        usage.track({ type: 'model-confirm', answer: 'always', modelKind: 'vision' });
+        usage.track({ type: 'model-confirm', answer: 'once', modelKind: 'speech' });
         expect(trackEvent.mock.calls).toEqual([
             ['自定义 App 启动前要权限', { 结果: '给全了' }],
             ['自定义 App 启动前要权限', { 结果: '没给全' }],
@@ -186,10 +188,12 @@ describe('自定义 App 统计', () => {
             ['自定义 App 授权', { 权限: '最近聊天', 结果: '拒绝' }],
             ['自定义 App 授权', { 权限: '记忆', 结果: '允许' }],
             ['自定义 App 授权', { 权限: '纪念日', 结果: '拒绝' }],
-            ['自定义 App 调模型确认', { 答复: '同意这一次' }],
-            ['自定义 App 调模型确认', { 答复: '这次打开期间都同意' }],
-            ['自定义 App 调模型确认', { 答复: '拒绝' }],
-            ['自定义 App 调模型确认', { 答复: '超时' }],
+            ['自定义 App 调模型确认', { 答复: '同意这一次', 类型: '对话' }],
+            ['自定义 App 调模型确认', { 答复: '这次打开期间都同意', 类型: '对话' }],
+            ['自定义 App 调模型确认', { 答复: '拒绝', 类型: '对话' }],
+            ['自定义 App 调模型确认', { 答复: '超时', 类型: '对话' }],
+            ['自定义 App 调模型确认', { 答复: '不再提醒', 类型: '识图' }],
+            ['自定义 App 调模型确认', { 答复: '同意这一次', 类型: '语音合成' }],
         ]);
     });
 
@@ -197,10 +201,10 @@ describe('自定义 App 统计', () => {
         const usage = createCustomAppUsageTracker();
         for (const bad of [SECRET, 'toString', 'constructor', '__proto__']) {
             usage.track({ type: 'grant', permission: bad as any, allowed: SECRET as any });
-            usage.track({ type: 'model-confirm', answer: bad as any });
+            usage.track({ type: 'model-confirm', answer: bad as any, modelKind: bad as any });
         }
-        usage.track({ type: 'model-blocked', code: SECRET as any });
-        usage.track({ type: 'model-blocked', code: 'constructor' as any });
+        usage.track({ type: 'model-blocked', code: SECRET as any, modelKind: SECRET as any });
+        usage.track({ type: 'model-blocked', code: 'constructor' as any, modelKind: 'constructor' as any });
         usage.track({ type: SECRET } as any);
         usage.track(null as any);
         const sent = JSON.stringify(trackEvent.mock.calls);
@@ -209,54 +213,64 @@ describe('自定义 App 统计', () => {
         expect(sent).not.toContain('constructor');
         expect(sent).not.toContain('function');
         expect(trackEvent.mock.calls.filter(([name]) => name === '自定义 App 授权').every(([, data]) => data.权限 === '其他' && data.结果 === '拒绝')).toBe(true);
-        expect(trackEvent.mock.calls.filter(([name]) => name === '自定义 App 调模型确认').every(([, data]) => data.答复 === '其他')).toBe(true);
-        // 认不出的拦截原因都收进「其他」，同一次运行里只报一次
-        expect(trackEvent.mock.calls.filter(([name]) => name === '自定义 App 调模型被拦')).toEqual([['自定义 App 调模型被拦', { 原因: '其他' }]]);
+        expect(trackEvent.mock.calls.filter(([name]) => name === '自定义 App 调模型确认').every(([, data]) => data.答复 === '其他' && data.类型 === '其他')).toBe(true);
+        // 认不出的拦截原因和类型都收进「其他」，同一次运行里只报一次
+        expect(trackEvent.mock.calls.filter(([name]) => name === '自定义 App 调模型被拦')).toEqual([['自定义 App 调模型被拦', { 原因: '其他', 类型: '其他' }]]);
     });
 
     it('被拦下的每种原因一次运行只报一次，换一次运行重新算', () => {
         const usage = createCustomAppUsageTracker();
-        for (let i = 0; i < 30; i++) usage.track({ type: 'model-blocked', code: 'limit_reached' });
-        usage.track({ type: 'model-blocked', code: 'busy' });
-        usage.track({ type: 'model-blocked', code: 'busy' });
-        usage.track({ type: 'model-blocked', code: 'not_user_triggered' });
-        usage.track({ type: 'model-blocked', code: 'denied' });
-        usage.track({ type: 'model-blocked', code: 'no_api' });
-        createCustomAppUsageTracker().track({ type: 'model-blocked', code: 'limit_reached' });
+        for (let i = 0; i < 30; i++) usage.track({ type: 'model-blocked', code: 'limit_reached', modelKind: 'chat' });
+        usage.track({ type: 'model-blocked', code: 'busy', modelKind: 'chat' });
+        usage.track({ type: 'model-blocked', code: 'busy', modelKind: 'chat' });
+        usage.track({ type: 'model-blocked', code: 'not_user_triggered', modelKind: 'chat' });
+        usage.track({ type: 'model-blocked', code: 'denied', modelKind: 'chat' });
+        usage.track({ type: 'model-blocked', code: 'no_api', modelKind: 'chat' });
+        // 同一种原因换一种类型另报一次
+        usage.track({ type: 'model-blocked', code: 'limit_reached', modelKind: 'vision' });
+        usage.track({ type: 'model-blocked', code: 'unavailable', modelKind: 'speech' });
+        createCustomAppUsageTracker().track({ type: 'model-blocked', code: 'limit_reached', modelKind: 'chat' });
         expect(trackEvent.mock.calls).toEqual([
-            ['自定义 App 调模型被拦', { 原因: 'limit_reached' }],
-            ['自定义 App 调模型被拦', { 原因: 'busy' }],
-            ['自定义 App 调模型被拦', { 原因: 'not_user_triggered' }],
-            ['自定义 App 调模型被拦', { 原因: 'denied' }],
-            ['自定义 App 调模型被拦', { 原因: 'no_api' }],
-            ['自定义 App 调模型被拦', { 原因: 'limit_reached' }],
+            ['自定义 App 调模型被拦', { 原因: 'limit_reached', 类型: '对话' }],
+            ['自定义 App 调模型被拦', { 原因: 'busy', 类型: '对话' }],
+            ['自定义 App 调模型被拦', { 原因: 'not_user_triggered', 类型: '对话' }],
+            ['自定义 App 调模型被拦', { 原因: 'denied', 类型: '对话' }],
+            ['自定义 App 调模型被拦', { 原因: 'no_api', 类型: '对话' }],
+            ['自定义 App 调模型被拦', { 原因: 'limit_reached', 类型: '识图' }],
+            ['自定义 App 调模型被拦', { 原因: 'unavailable', 类型: '语音合成' }],
+            ['自定义 App 调模型被拦', { 原因: 'limit_reached', 类型: '对话' }],
         ]);
     });
 
     it('调完的请求不逐次报，关掉时报一条汇总', () => {
         const usage = createCustomAppUsageTracker();
-        for (let i = 0; i < 7; i++) usage.track({ type: 'model-done', kind: 'user', ok: true });
-        usage.track({ type: 'model-done', kind: 'auto', ok: true });
+        for (let i = 0; i < 7; i++) usage.track({ type: 'model-done', kind: 'user', ok: true, modelKind: 'chat' });
+        usage.track({ type: 'model-done', kind: 'auto', ok: true, modelKind: 'chat' });
+        usage.track({ type: 'model-done', kind: 'user', ok: false, modelKind: 'speech' });
         expect(trackEvent).not.toHaveBeenCalled();
         usage.flush();
-        expect(trackEvent.mock.calls).toEqual([['自定义 App 调模型', { 用户触发: '6-25', 自动触发: '1', 有失败: '否' }]]);
+        // 每种类型一条
+        expect(trackEvent.mock.calls).toEqual([
+            ['自定义 App 调模型', { 用户触发: '6-25', 自动触发: '1', 有失败: '否', 类型: '对话' }],
+            ['自定义 App 调模型', { 用户触发: '1', 自动触发: '0', 有失败: '是', 类型: '语音合成' }],
+        ]);
         // 报过就清零，再调 flush 不重报
         usage.flush();
-        expect(trackEvent).toHaveBeenCalledTimes(1);
+        expect(trackEvent).toHaveBeenCalledTimes(2);
     });
 
     it('汇总只报档位和有没有失败', () => {
         const usage = createCustomAppUsageTracker();
-        for (let i = 0; i < 40; i++) usage.track({ type: 'model-done', kind: 'auto', ok: i !== 3 });
-        usage.track({ type: 'model-done', kind: SECRET as any, ok: SECRET as any });
+        for (let i = 0; i < 40; i++) usage.track({ type: 'model-done', kind: 'auto', ok: i !== 3, modelKind: 'chat' });
+        usage.track({ type: 'model-done', kind: SECRET as any, ok: SECRET as any, modelKind: 'chat' });
         usage.flush();
-        expect(trackEvent.mock.calls).toEqual([['自定义 App 调模型', { 用户触发: '0', 自动触发: '26+', 有失败: '是' }]]);
+        expect(trackEvent.mock.calls).toEqual([['自定义 App 调模型', { 用户触发: '0', 自动触发: '26+', 有失败: '是', 类型: '对话' }]]);
     });
 
     it('一次都没调过就不报汇总', () => {
         const usage = createCustomAppUsageTracker();
-        usage.track({ type: 'model-confirm', answer: 'deny' });
-        usage.track({ type: 'model-blocked', code: 'limit_reached' });
+        usage.track({ type: 'model-confirm', answer: 'deny', modelKind: 'chat' });
+        usage.track({ type: 'model-blocked', code: 'limit_reached', modelKind: 'chat' });
         trackEvent.mockClear();
         usage.flush();
         expect(trackEvent).not.toHaveBeenCalled();
@@ -368,14 +382,17 @@ describe('自定义 App 统计', () => {
         ]);
     });
 
-    it('恶意的 App 名、入口文案和写入内容走完宿主和确认界面，一个字都不进上报', async () => {
+    it('恶意的 App 名、入口和用途文案、写入内容走完宿主和确认界面，一个字都不进上报', async () => {
         vi.useFakeTimers();
         try {
             const EVIL = 'EVIL-小明的秘密-https://sink.example/x?a=1';
             const manifest: CustomAppManifest = {
                 id: `evil.${Date.now()}`, name: EVIL, version: EVIL, author: EVIL, description: EVIL, api: 1,
-                permissions: ['characters', 'write'],
-                modelPurposes: [],
+                permissions: ['characters', 'vision', 'speech', 'write'],
+                modelPurposes: [
+                    { id: 'evil-vision', label: EVIL, trigger: 'auto', kind: 'vision' },
+                    { id: 'evil-speech', label: EVIL, trigger: 'auto', kind: 'speech' },
+                ],
                 writePurposes: [
                     { id: 'evil-entry', label: EVIL, target: 'chat.text', as: 'user', trigger: 'user' },
                     { id: 'evil-auto', label: EVIL, target: 'feed.post', trigger: 'auto' },
@@ -394,10 +411,13 @@ describe('自定义 App 统计', () => {
                     dailyMemories: async () => [], monthlyMemories: async () => [], impression: async () => null,
                     worldbookEntries: async () => [], ownWorldbookEntries: async () => [], anniversaries: async () => [],
                     hasModelApi: () => true, generate: async () => EVIL,
+                    hasVisionApi: () => true, describeImage: async () => { throw new Error(EVIL); },
+                    canSpeak: () => true, synthesizeSpeech: async () => EVIL,
                     checkWrite: async () => undefined,
                     write: async () => { throw new Error(EVIL); },
                 },
                 ui,
+                audio: { speak: async () => undefined, stopSpeech: () => undefined, play: async () => 1, stop: () => undefined, dispose: () => undefined },
                 usage: { get: () => ({ auto: 0, user: 0 }), add: () => undefined },
                 track: usage.track,
             });
@@ -419,6 +439,15 @@ describe('自定义 App 统计', () => {
             await vi.advanceTimersByTimeAsync(0);
             answerCustomAppPrompt(pending()[0] as never, 'allow');
             await failed;
+            // 识图：胶囊上同意，宿主代发失败的报错原文里也有恶意字符串；语音合成：胶囊上拒绝
+            const seen = call('vision.describe', [{ purpose: 'evil-vision', image: 'data:image/png;base64,AAAA' }]);
+            await vi.advanceTimersByTimeAsync(0);
+            answerCustomAppPrompt(pending()[0] as never, 'once');
+            await seen;
+            const spoken = call('speech.speak', [{ purpose: 'evil-speech', character: EVIL, text: EVIL }]);
+            await vi.advanceTimersByTimeAsync(0);
+            answerCustomAppPrompt(pending()[0] as never, 'deny');
+            await spoken;
             // App 关掉时还挂着的确认
             void call('write', ['evil-auto', { text: EVIL }]);
             await vi.advanceTimersByTimeAsync(0);
@@ -429,7 +458,7 @@ describe('自定义 App 统计', () => {
             expect(names).toEqual([
                 '自定义 App 写入被拦', '自定义 App 写入被拦', '自定义 App 写入被拦',
                 '自定义 App 让 AI 判断', '自定义 App 判断后答复', '弹出自定义 App 举报胶囊', '自定义 App 写入',
-                '自定义 App 写入', '自定义 App 写入',
+                '自定义 App 写入', '自定义 App 调模型确认', '自定义 App 调模型确认', '自定义 App 写入', '自定义 App 调模型',
             ]);
             const sent = JSON.stringify(trackEvent.mock.calls);
             for (const leak of ['EVIL', '小明', 'sink.example', manifest.id, 'evil-entry', 'evil-auto']) expect(sent).not.toContain(leak);

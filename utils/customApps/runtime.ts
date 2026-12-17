@@ -480,6 +480,20 @@ const sully = Object.freeze({
   navigate: Object.freeze({
     chat: (characterId: string) => callHost('navigate.chat', [characterId]),
   }),
+  images: Object.freeze({
+    pick: () => callHost('images.pick', []),
+  }),
+  vision: Object.freeze({
+    describe: (request: unknown) => callHost('vision.describe', [request]),
+  }),
+  speech: Object.freeze({
+    speak: (request: unknown) => callHost('speech.speak', [request]),
+    stop: () => callHost('speech.stop', []),
+  }),
+  audio: Object.freeze({
+    play: (dataUrl: string, options?: unknown) => callHost('audio.play', [dataUrl, options]),
+    stop: (id?: number) => callHost('audio.stop', id === undefined ? [] : [id]),
+  }),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 

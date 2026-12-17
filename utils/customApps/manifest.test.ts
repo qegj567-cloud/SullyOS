@@ -90,7 +90,46 @@ describe('validateManifest', () => {
   });
 
   it('申请了 model 却没登记用途', () => {
-    expect(errorOf({ ...validRaw(), modelPurposes: [] })).toContain('至少一条用途');
+    expect(errorOf({ ...validRaw(), modelPurposes: [] })).toContain('至少一条调模型的用途');
+  });
+
+  describe('用途的类型和权限', () => {
+    const vision = { id: 'look', label: '看看这张图', trigger: 'user', kind: 'vision' };
+    const speech = { id: 'read', label: '读出来', trigger: 'user', kind: 'speech' };
+
+    it('不写 kind 或写 chat 都是对话，校验后都不带这个字段：旧包的校验结果不变', () => {
+      const chat = validateManifest({ ...validRaw(), modelPurposes: [{ ...validRaw().modelPurposes[0], kind: 'chat' }] });
+      expect(chat).toEqual({ ok: true, manifest: validRaw() });
+    });
+
+    it('识图、语音合成的用途带着 kind 原样通过', () => {
+      const result = validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'vision', 'speech'], modelPurposes: [...validRaw().modelPurposes, vision, speech] });
+      expect(result.ok && result.manifest.modelPurposes).toEqual([...validRaw().modelPurposes, vision, speech]);
+    });
+
+    it('认不出的 kind 不收', () => {
+      expect(errorOf({ ...validRaw(), modelPurposes: [{ ...validRaw().modelPurposes[0], kind: 'music' }] })).toContain('kind');
+    });
+
+    it('登记了哪种用途就要申请对应的权限，反过来也一样', () => {
+      // 有识图用途没申请 vision
+      expect(errorOf({ ...validRaw(), modelPurposes: [...validRaw().modelPurposes, vision] })).toContain('vision');
+      // 申请了 speech 没有语音合成用途
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'speech'] })).toContain('speech');
+      // 只有识图用途、没有对话用途时，申请 model 不行，只申请 vision 可以
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'vision'], modelPurposes: [vision] })).toContain('model');
+      expect(validateManifest({ ...validRaw(), permissions: ['characters', 'vision'], modelPurposes: [vision] }).ok).toBe(true);
+    });
+
+    it('vision、speech、images.pick 不能标成必需', () => {
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'vision'], requiredPermissions: ['vision'], modelPurposes: [vision] })).toContain('必需');
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'speech'], requiredPermissions: ['speech'], modelPurposes: [speech] })).toContain('必需');
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'images.pick'], requiredPermissions: ['images.pick'] })).toContain('必需');
+    });
+
+    it('images.pick 不需要登记任何东西', () => {
+      expect(validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'images.pick'] }).ok).toBe(true);
+    });
   });
 
   it('登记了用途却没申请 model', () => {

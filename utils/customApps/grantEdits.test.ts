@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppWriteNoAsk, stepsWithCurrent } from './grantEdits';
+import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppWriteNoAsk, stepsWithCurrent } from './grantEdits';
 import {
-  MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_AUTO_PER_DAY_STEPS, MODEL_USER_PER_DAY_DEFAULT,
-  MODEL_USER_PER_DAY_STEPS, MODEL_USER_PER_MINUTE_DEFAULT, MODEL_USER_PER_MINUTE_STEPS, WRITE_AUTO_PER_DAY_DEFAULT, WRITE_AUTO_PER_DAY_STEPS,
+  MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS, MODEL_KIND_LIMITS, WRITE_AUTO_PER_DAY_DEFAULT, WRITE_AUTO_PER_DAY_STEPS,
 } from './limits';
 
 describe('自定义 App 授权的收回', () => {
@@ -18,6 +17,15 @@ describe('自定义 App 授权的收回', () => {
     const next = revokeCustomAppCharacter({ characters: ['a', 'b'], writeNoAsk: ['say|a', 'say|b', 'card|a', 'note'] }, 'a');
     expect(next.writeNoAsk).toEqual(['say|b', 'note']);
     expect(revokeCustomAppCharacter({ characters: ['a'] }, 'a')).not.toHaveProperty('writeNoAsk');
+  });
+
+  it('收回一个角色时，它名下语音合成的「不再提醒」一起去掉；识图的不动', () => {
+    const next = revokeCustomAppCharacter({ characters: ['a', 'b'], mediaNoAsk: ['read|a', 'read|b', 'look'] }, 'a');
+    expect(next.mediaNoAsk).toEqual(['read|b', 'look']);
+  });
+
+  it('识图、语音合成的「不再提醒」可以逐项收回', () => {
+    expect(revokeCustomAppMediaNoAsk({ mediaNoAsk: ['read|a', 'look'], writeNoAsk: ['note'] }, 'look')).toEqual({ mediaNoAsk: ['read|a'], writeNoAsk: ['note'] });
   });
 
   it('写入的「不再询问」可以逐项收回', () => {
@@ -39,11 +47,12 @@ describe('档位选项', () => {
   });
 
   it('每项上限的默认值都在自己的档位里，没调过的 App 下拉框不会多出一档', () => {
+    // 对话、识图、语音合成各三个
     const pairs: [number, number[]][] = [
-      [MODEL_AUTO_PER_DAY_DEFAULT, MODEL_AUTO_PER_DAY_STEPS], [MODEL_USER_PER_DAY_DEFAULT, MODEL_USER_PER_DAY_STEPS],
-      [MODEL_USER_PER_MINUTE_DEFAULT, MODEL_USER_PER_MINUTE_STEPS], [MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS],
-      [WRITE_AUTO_PER_DAY_DEFAULT, WRITE_AUTO_PER_DAY_STEPS],
+      ...Object.values(MODEL_KIND_LIMITS).flatMap((limits) => Object.values(limits).map(({ fallback, steps }): [number, number[]] => [fallback, steps])),
+      [MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS], [WRITE_AUTO_PER_DAY_DEFAULT, WRITE_AUTO_PER_DAY_STEPS],
     ];
+    expect(pairs).toHaveLength(11);
     for (const [value, steps] of pairs) expect(steps).toContain(value);
   });
 });

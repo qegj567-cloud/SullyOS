@@ -1,5 +1,6 @@
 // 自定义 App 各项上限的默认值，全部集中在这里。
-// 用户能调的只有单个 App 的存储配额、调模型的三个次数上限、召回记忆和自动写入的每日上限，其余是固定的。
+// 用户能调的只有单个 App 的存储配额、对话 / 识图 / 语音合成各自的三个次数上限、召回记忆和自动写入的每日上限，其余是固定的。
+import type { CustomAppModelKind, CustomAppModelLimits } from './types';
 
 const MB = 1024 * 1024;
 
@@ -73,6 +74,62 @@ export const MODEL_INPUT_MAX_LENGTH = 30_000;
 /** 单次输出的 token 上限，App 可以要得更少。 */
 export const MODEL_OUTPUT_MAX_TOKENS = 4_000;
 export const MODEL_MAX_MESSAGES = 60;
+
+// ---- 识图与语音合成 ----
+// 两种各有自己的三个次数上限，不和对话混算，用户同样可以按 App 调。
+// shortcut: 下面几组默认值和档位都是没有实测依据的初值，有了使用数据再调
+/** 识图一次也是一次多模态模型请求，花费和对话一个量级，默认值和档位照对话那组。 */
+export const VISION_AUTO_PER_DAY_DEFAULT = MODEL_AUTO_PER_DAY_DEFAULT;
+export const VISION_USER_PER_DAY_DEFAULT = MODEL_USER_PER_DAY_DEFAULT;
+export const VISION_USER_PER_MINUTE_DEFAULT = MODEL_USER_PER_MINUTE_DEFAULT;
+/** 语音合成一句一次，读一段剧情要连着合成好几句，所以给得比对话宽：默认值是对话的两倍。 */
+export const SPEECH_AUTO_PER_DAY_DEFAULT = 50;
+export const SPEECH_USER_PER_DAY_DEFAULT = 300;
+export const SPEECH_USER_PER_MINUTE_DEFAULT = 20;
+export const SPEECH_AUTO_PER_DAY_STEPS = [0, 25, 50, 100, 200, 500];
+export const SPEECH_USER_PER_DAY_STEPS = [100, 300, 1000, 3000];
+export const SPEECH_USER_PER_MINUTE_STEPS = [10, 20, 30, 60];
+
+/** 一个次数上限：存在 modelLimits 的哪个字段、默认值、应用管理里的档位。 */
+interface KindLimit {
+  field: keyof CustomAppModelLimits;
+  fallback: number;
+  steps: number[];
+}
+/** 三种调用类型各自的三个次数上限：自动触发每天、用户触发每天、用户触发每分钟。 */
+export const MODEL_KIND_LIMITS: Record<CustomAppModelKind, { auto: KindLimit; userDaily: KindLimit; userMinute: KindLimit }> = {
+  chat: {
+    auto: { field: 'autoPerDay', fallback: MODEL_AUTO_PER_DAY_DEFAULT, steps: MODEL_AUTO_PER_DAY_STEPS },
+    userDaily: { field: 'userPerDay', fallback: MODEL_USER_PER_DAY_DEFAULT, steps: MODEL_USER_PER_DAY_STEPS },
+    userMinute: { field: 'userPerMinute', fallback: MODEL_USER_PER_MINUTE_DEFAULT, steps: MODEL_USER_PER_MINUTE_STEPS },
+  },
+  vision: {
+    auto: { field: 'visionAutoPerDay', fallback: VISION_AUTO_PER_DAY_DEFAULT, steps: MODEL_AUTO_PER_DAY_STEPS },
+    userDaily: { field: 'visionUserPerDay', fallback: VISION_USER_PER_DAY_DEFAULT, steps: MODEL_USER_PER_DAY_STEPS },
+    userMinute: { field: 'visionUserPerMinute', fallback: VISION_USER_PER_MINUTE_DEFAULT, steps: MODEL_USER_PER_MINUTE_STEPS },
+  },
+  speech: {
+    auto: { field: 'speechAutoPerDay', fallback: SPEECH_AUTO_PER_DAY_DEFAULT, steps: SPEECH_AUTO_PER_DAY_STEPS },
+    userDaily: { field: 'speechUserPerDay', fallback: SPEECH_USER_PER_DAY_DEFAULT, steps: SPEECH_USER_PER_DAY_STEPS },
+    userMinute: { field: 'speechUserPerMinute', fallback: SPEECH_USER_PER_MINUTE_DEFAULT, steps: SPEECH_USER_PER_MINUTE_STEPS },
+  },
+};
+
+/**
+ * 识图收的图片：整个 data: 地址的字符数上限。宿主选图缩到 1568 像素的 JPEG，远在这个数以下；
+ * 也低于渲染器单个字符串的上限，选来的图能直接放进 img 的 src。
+ */
+export const VISION_IMAGE_MAX_LENGTH = 5 * MB;
+/** 识图的提问。 */
+export const VISION_PROMPT_MAX_LENGTH = 2_000;
+/** 宿主选图时把长边缩到这么多像素以内，JPEG。 */
+export const IMAGE_PICK_MAX_SIDE = 1568;
+/** 语音合成一次的文字。 */
+export const SPEECH_TEXT_MAX_LENGTH = 1_000;
+/** App 自带的声音：整个 data: 地址的字符数上限（约 1.5 MB 的音频）。 */
+export const AUDIO_DATA_MAX_LENGTH = 2 * MB;
+/** App 自带的声音同时最多播几路。 */
+export const AUDIO_MAX_CHANNELS = 4;
 
 // ---- 写入 ----
 /** 自动触发的写入每日次数，用户可调。用户触发的每次都绑定一次点按，不另设次数。 */

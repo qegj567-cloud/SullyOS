@@ -23,6 +23,8 @@ import {
   WRITE_TARGET_DOCS,
 } from './devGuide';
 import {
+  AUDIO_DATA_MAX_LENGTH,
+  AUDIO_MAX_CHANNELS,
   CHAT_RECENT_MAX,
   HEARTBEAT_TIMEOUT_MS,
   MODEL_AUTO_PER_DAY_DEFAULT,
@@ -36,7 +38,14 @@ import {
   STORAGE_DEFAULT_QUOTA_BYTES,
   STORAGE_VALUE_MAX_BYTES,
   STORAGE_WRITES_PER_WINDOW,
+  SPEECH_AUTO_PER_DAY_DEFAULT,
+  SPEECH_USER_PER_DAY_DEFAULT,
+  SPEECH_USER_PER_MINUTE_DEFAULT,
   USER_TAP_WINDOW_MS,
+  VISION_AUTO_PER_DAY_DEFAULT,
+  VISION_IMAGE_MAX_LENGTH,
+  VISION_USER_PER_DAY_DEFAULT,
+  VISION_USER_PER_MINUTE_DEFAULT,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { validateManifest } from './manifest';
@@ -86,14 +95,19 @@ describe('开发文档覆盖全部接口和名单', () => {
       `超过 ${CHAT_RECENT_MAX} 按 ${CHAT_RECENT_MAX} 给`,
       `超过 ${RENDER_MAX_NODES} 个`,
       `每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次`,
+      `识图 ${VISION_AUTO_PER_DAY_DEFAULT}、${VISION_USER_PER_MINUTE_DEFAULT}、${VISION_USER_PER_DAY_DEFAULT} 次`,
+      `语音合成 ${SPEECH_AUTO_PER_DAY_DEFAULT}、${SPEECH_USER_PER_MINUTE_DEFAULT}、${SPEECH_USER_PER_DAY_DEFAULT} 次`,
+      `不超过 ${VISION_IMAGE_MAX_LENGTH} 个字符`,
+      `不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符`,
+      `最多同时 ${AUDIO_MAX_CHANNELS} 路`,
     ]) {
       expect(doc).toContain(text);
     }
   });
 
-  // 写入一节带了八张字段表和卡片规矩，后来又加了流式、启动参数和跳转，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 7700 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(7700);
+  // 写入一节带了八张字段表和卡片规矩，后来又加了流式、启动参数、跳转，以及选图、识图、语音合成和声音，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 8200 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(8200);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
   });
@@ -154,6 +168,12 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
 
   it('model 不能标成必需；chat.read 标成必需要同时申请 characters', () => {
     expect(accepts({ requiredPermissions: ['model'] })).toBe(false);
+    // 文档写的：每种用途都要申请对应的权限，反过来也一样；识图、语音合成、选图也不能标成必需
+    const looking = { modelPurposes: [{ id: 'look', label: '看图', trigger: 'user', kind: 'vision' }] };
+    expect(accepts({ permissions: ['vision'], ...looking })).toBe(true);
+    expect(accepts({ permissions: ['model'], ...looking })).toBe(false);
+    expect(accepts({ permissions: ['vision'], requiredPermissions: ['vision'], ...looking })).toBe(false);
+    expect(accepts({ permissions: ['model', 'images.pick'], requiredPermissions: ['images.pick'] })).toBe(false);
     const readChat = (permissions: string[]) => accepts({ permissions, requiredPermissions: ['chat.read'], modelPurposes: [] });
     expect(readChat(['chat.read'])).toBe(false);
     expect(readChat(['chat.read', 'characters'])).toBe(true);

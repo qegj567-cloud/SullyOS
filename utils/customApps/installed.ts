@@ -172,9 +172,9 @@ export function reviewSourceOf(fingerprint: string, list: CustomAppReviewList | 
   return status === 'reviewed' || (status === 'restricted' && packageHas('restrictedCustomApps')) ? 'reviewed' : 'file';
 }
 
-/** 写入的「不再询问」只有过审的 App 才认；App 不是过审的就不留这一项，以后重新过审也不恢复。 */
+/** 写入的「不再询问」和识图、语音合成的「不再提醒」只有过审的 App 才认；App 不是过审的就不留这两项，以后重新过审也不恢复。 */
 const withoutWriteNoAsk = (grants: CustomAppGrants): CustomAppGrants => {
-  const { writeNoAsk: _dropped, ...rest } = grants;
+  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, ...rest } = grants;
   return rest;
 };
 
@@ -264,7 +264,7 @@ export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
 
 /**
  * 整份换掉授权记录。运行中的 App 新拿到授权、用户在权限页收回授权都走这里。
- * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」不写回去。
+ * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」「不再提醒」不写回去。
  */
 export const setCustomAppGrants = (id: string, grants: CustomAppGrants): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, grants: app.source === 'reviewed' ? grants : withoutWriteNoAsk(grants) }));
@@ -290,7 +290,7 @@ let reviewQueue: Promise<unknown> = Promise.resolve();
 
 /**
  * 拿包的指纹对名单，把结果记进 source（docs/custom-apps.md「审核」）。没算过指纹的顺手算好存下。
- * 降回未审时写入的「不再询问」整份作废。这个 App 已经不在了返回 null。
+ * 降回未审时写入的「不再询问」和识图、语音合成的「不再提醒」整份作废。这个 App 已经不在了返回 null。
  */
 export function applyCustomAppReview(id: string, list: CustomAppReviewList | null): Promise<CustomAppReviewResult | null> {
   const run = async (): Promise<CustomAppReviewResult | null> => {

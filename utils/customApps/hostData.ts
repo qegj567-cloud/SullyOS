@@ -1,4 +1,4 @@
-// 自定义 App 的数据层：宿主替 App 读角色、用户、私聊、记忆、世界书、纪念日，替它发模型请求。
+// 自定义 App 的数据层：宿主替 App 读角色、用户、私聊、记忆、世界书、纪念日，替它发模型、识图和语音合成请求。
 // 授权由 hostApi.ts 判，这里只负责「拿到授权范围内的数据、拼提示词时不超出授权」。
 // 设计见 docs/custom-apps.md「开放接口」「调模型」。
 
@@ -19,6 +19,8 @@ import { isOutputLimitError } from '../outputLimit';
 import { extractContent, safeFetchJson } from '../safeApi';
 import { splitInlineThinking } from '../assistantThinking';
 import { resolveCharTimeZone } from '../timezone';
+import { canSynthesizeSpeech, cleanTextForTtsProvider, synthesizeSpeech } from '../ttsRouter';
+import { describeImageWithVisionApi, isVisionApiReady } from '../visionApi';
 import type { WorldbookSceneId } from '../worldbookScenes';
 import type { CustomAppHostData, CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
 import { HostApiError, ModelOutputTruncatedError } from './protocol';
@@ -307,6 +309,50 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         // 用途由宿主加固定前缀：包里的 label 原样当 purpose，作者能让它被本机生成统计认成别的 App
         purpose: `自定义 App · ${request.purpose.label}`,
       }, request.onText);
+    },
+
+    hasVisionApi() {
+      return isVisionApiReady(getState().apiConfig.visionApi);
+    },
+
+    async describeImage({ purpose, image, prompt, signal }) {
+      const config = getState().apiConfig.visionApi;
+      if (!isVisionApiReady(config)) throw new HostApiError('no_api');
+      try {
+        // 用户的识图 API，凭据不出宿主；进调用记录的写法和调模型一样：名字带后缀、用途加固定前缀
+        return await describeImageWithVisionApi(image, config, {
+          appId: 'custom-app',
+          appName: `${app.name}（自定义 App）`,
+          purpose: `自定义 App · ${purpose.label}`,
+        }, { ...(prompt !== undefined ? { prompt } : {}), signal });
+      } catch (error) {
+        // 识图的输出上限是写死的，达到上限没写出正文时公共层抛带标记的错误；其余失败一律 model_failed，不外漏原文
+        throw isOutputLimitError(error) ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
+      }
+    },
+
+    canSpeak(characterId) {
+      const char = findCharacter(characterId);
+      return !!char && canSynthesizeSpeech(char, getState().apiConfig);
+    },
+
+    async synthesizeSpeech({ characterId, text, signal }) {
+      const char = requireCharacter(characterId);
+      const { apiConfig } = getState();
+      if (!canSynthesizeSpeech(char, apiConfig)) throw new HostApiError('unavailable');
+      // 和聊天语音条一样按服务商清洗（各家认的语气标签不同），语种用角色私聊的语音设置
+      const spoken = cleanTextForTtsProvider(text, apiConfig);
+      if (!spoken.trim()) throw new HostApiError('invalid_argument');
+      try {
+        return await synthesizeSpeech(spoken, char, apiConfig, {
+          languageBoost: char.chatVoiceLang || undefined,
+          groupId: apiConfig.minimaxGroupId || undefined,
+          signal,
+        });
+      } catch {
+        // 服务商的报错原文可能带着账号信息，不外漏
+        throw new HostApiError('model_failed');
+      }
     },
 
     async judgeWrite(request, signal) {

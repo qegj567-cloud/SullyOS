@@ -217,7 +217,7 @@ describe('startCustomAppSession', () => {
       worldbookEntries: vi.fn(async () => []),
       ownWorldbookEntries: vi.fn(async () => []),
       anniversaries: vi.fn(async () => []),
-      hasModelApi: vi.fn(() => true),
+      hasModelApi: vi.fn(() => true), hasVisionApi: vi.fn(() => true), describeImage: vi.fn(), canSpeak: vi.fn(() => true), synthesizeSpeech: vi.fn(),
       generate: vi.fn(async () => '生成的文字'),
       checkWrite: vi.fn(async () => {}),
       write: vi.fn(async () => 'w1'),

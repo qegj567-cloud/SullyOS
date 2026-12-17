@@ -198,13 +198,14 @@ describe('网页版：带敏感标签的按过审算', () => {
 });
 
 describe('拉到新名单时核对全部已装 App', () => {
-  it('降回未审：写入的「不再询问」整份作废，之后重新过审也不恢复；未审的 App 写不进「不再询问」', async () => {
+  it('降回未审：写入的「不再询问」和识图、语音合成的「不再提醒」整份作废，之后重新过审也不恢复；未审的 App 写不进这两项', async () => {
     const app = pkg();
     const fp = await customAppFingerprint(app);
     store(listOf([fp]));
     await installCustomApp(app);
-    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'] });
+    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['read|c1'] });
     expect(summaryOf(app.manifest.id)!.grants.writeNoAsk).toEqual(['say|c1']);
+    expect(summaryOf(app.manifest.id)!.grants.mediaNoAsk).toEqual(['read|c1']);
 
     vi.stubGlobal('fetch', okFetch(listOf([], { [fp]: '' })));
     await refreshCustomAppReview();
@@ -213,8 +214,8 @@ describe('拉到新名单时核对全部已装 App', () => {
     expect(downgraded.grants).toEqual({ characters: ['c1'] });
     expect(summaryOf(app.manifest.id)!.grants).toEqual({ characters: ['c1'] });
 
-    // 运行中的那一次手里还拿着旧授权，写回来时「不再询问」不进库
-    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'] });
+    // 运行中的那一次手里还拿着旧授权，写回来时「不再询问」「不再提醒」不进库
+    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['read|c1'] });
     expect((await DB.getCustomApp(app.manifest.id))!.grants).toEqual({ characters: ['c1'] });
 
     vi.stubGlobal('fetch', okFetch(listOf([fp])));

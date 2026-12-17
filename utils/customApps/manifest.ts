@@ -1,8 +1,11 @@
 // manifest.json 的校验。规则见 docs/custom-apps.md「App 包」。
 import { CUSTOM_APP_API_VERSION } from './limits';
 import {
+  CUSTOM_APP_MODEL_KINDS,
   CUSTOM_APP_PERMISSIONS,
   CUSTOM_APP_WRITE_TARGETS,
+  MODEL_KIND_PERMISSION,
+  modelPurposeKind,
   type CustomAppManifest,
   type CustomAppModelPurpose,
   type CustomAppPermission,
@@ -59,9 +62,10 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
   const required = new Set<CustomAppPermission>();
   for (const item of value) {
     if (!(permissions as unknown[]).includes(item)) throw new ManifestError(`必需的权限（requiredPermissions）里的每一项都要先写进 permissions：${quote(item)}`);
-    // 调模型和写入每次都要用户当场确认（或绑定点按），不能在启动时一次给掉
-    if (item === 'model') throw new ManifestError('调模型（model）不能标成必需的权限');
+    // 调模型、识图、语音合成和写入每次都要用户当场确认（或绑定点按），选图每次都经宿主的弹窗，都不能在启动时一次给掉
+    if (item === 'model' || item === 'vision' || item === 'speech') throw new ManifestError(`${KIND_NAME[item]}（${item}）不能标成必需的权限`);
     if (item === 'write') throw new ManifestError('写入（write）不能标成必需的权限');
+    if (item === 'images.pick') throw new ManifestError('选取图片（images.pick）不能标成必需的权限');
     required.add(item as CustomAppPermission);
   }
   // 聊天、记忆和纪念日是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项
@@ -71,6 +75,9 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
   return [...required];
 }
 
+/** 报错里对三种调用类型和它们权限的叫法。 */
+const KIND_NAME: Record<string, string> = { model: '调模型', vision: '识图', speech: '语音合成' };
+
 function readModelPurposes(value: unknown): CustomAppModelPurpose[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new ManifestError('调模型的用途（modelPurposes）要写成列表');
@@ -79,12 +86,17 @@ function readModelPurposes(value: unknown): CustomAppModelPurpose[] {
   return value.map((item: unknown, index) => {
     const at = `第 ${index + 1} 条调模型的用途`;
     if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${at}要写成 { id, label, trigger } 的形式`);
-    const { id, label, trigger } = item as Record<string, unknown>;
+    const { id, label, trigger, kind } = item as Record<string, unknown>;
     if (typeof id !== 'string' || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}的 id 只能用 1–32 位小写字母、数字和横线`);
     if (seenIds.has(id)) throw new ManifestError(`调模型的用途 id「${id}」重复了`);
     seenIds.add(id);
     if (trigger !== 'user' && trigger !== 'auto') throw new ManifestError(`${at}的 trigger 只能填 user 或 auto`);
-    return { id, label: readText(label, `${at}的说明（label）`, 1, 40, true), trigger };
+    if (kind !== undefined && !(CUSTOM_APP_MODEL_KINDS as readonly unknown[]).includes(kind)) throw new ManifestError(`${at}的 kind 只能填 chat、vision 或 speech`);
+    return {
+      id, label: readText(label, `${at}的说明（label）`, 1, 40, true), trigger,
+      // 对话类不带这个字段（写了 chat 也一样），旧包存下来的 manifest 和指纹不变
+      ...(kind === 'vision' || kind === 'speech' ? { kind } : {}),
+    };
   });
 }
 
@@ -151,9 +163,16 @@ function buildManifest(raw: unknown): CustomAppManifest {
   const permissions = readPermissions(source.permissions);
   const requiredPermissions = readRequiredPermissions(source.requiredPermissions, permissions);
   const modelPurposes = readModelPurposes(source.modelPurposes);
-  const wantsModel = permissions.includes('model');
-  if (wantsModel && modelPurposes.length === 0) throw new ManifestError('申请了调模型（model）权限，就要在 modelPurposes 里登记至少一条用途');
-  if (!wantsModel && modelPurposes.length > 0) throw new ManifestError('登记了调模型的用途，却没有申请调模型（model）权限');
+  // 每种调用类型：申请了对应权限就要登记至少一条这种用途，反过来也一样
+  for (const kind of CUSTOM_APP_MODEL_KINDS) {
+    const permission = MODEL_KIND_PERMISSION[kind];
+    const wanted = permissions.includes(permission);
+    const registered = modelPurposes.some((purpose) => modelPurposeKind(purpose) === kind);
+    const what = KIND_NAME[permission];
+    const purposeText = kind === 'chat' ? '调模型的用途（不写 kind 或写 chat）' : `kind 为 ${kind} 的用途`;
+    if (wanted && !registered) throw new ManifestError(`申请了${what}（${permission}）权限，就要在 modelPurposes 里登记至少一条${purposeText}`);
+    if (!wanted && registered) throw new ManifestError(`登记了${purposeText}，却没有申请${what}（${permission}）权限`);
+  }
   const writePurposes = readWritePurposes(source.writePurposes);
   const wantsWrite = permissions.includes('write');
   if (wantsWrite && writePurposes.length === 0) throw new ManifestError('申请了写入（write）权限，就要在 writePurposes 里登记至少一个入口');
