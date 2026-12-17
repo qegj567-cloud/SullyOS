@@ -3,6 +3,7 @@ import {BUILTIN_SULLY_ID} from '../../utils/sullyIdentity';
 import {usePetLooks} from '../../utils/desktopPet/usePetLooks';
 import {usePetConcert} from './usePetConcert';
 import {mayObserve,observationDelay,observerIds} from '../../utils/desktopPet/observation';
+import {isSelfPet,selfPetCharacter} from '../../utils/desktopPet/self';
 import {outingName} from '../../utils/desktopPet/raising';
 import PetCardMenu from './PetCardMenu';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -155,8 +156,8 @@ export default function Stage({state: saved}: {state: PetState}) {
         if(leaving && (locked || leaving.app!==os.activeApp || saved.peek ||
             !leaving.ids.some(id=>saved.active.includes(id) && saved.pets[id]?.y===1)))setLeaving(undefined);
     },[leaving,locked,os.activeApp,saved]);
-    const cast=React.useMemo(()=>state.active.map(id=>os.characters.find(c=>c.id===id))
-        .filter((c):c is CharacterProfile=>!!c),[state.active,os.characters]);
+    const cast=React.useMemo(()=>state.active.map(id=>isSelfPet(id)?selfPetCharacter(os.userProfile):os.characters.find(c=>c.id===id))
+        .filter((c):c is CharacterProfile=>!!c),[state.active,os.characters,os.userProfile]);
     const {characters,loading:loadingLook}=usePetLooks(cast,{liveOnly:true,stillIds:state.stillIds});
     const chars=React.useMemo(()=>characters.map(c=>stagePet(c,state)),[characters,state]);
     const [menu, setMenu] = useState('');
@@ -711,7 +712,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     const canGlance=()=>document.hasFocus() && !document.querySelector('input:focus,textarea:focus,[contenteditable=true]:focus');
     const autoController=useRef<AbortController|null>(null);
     const run = async (char:CharacterProfile,mode:PetViewMode,automatic=false) => {
-        if(request.current)return;
+        if(request.current||isSelfPet(char.id))return;
         const app=os.activeApp,initial=latest.current;
         if(locked)return;
         if(blocked(app,state)){os.addToast('此处已暂停桌宠观察','info');petEvent('隐私拦截');return;}
@@ -725,7 +726,7 @@ export default function Stage({state: saved}: {state: PetState}) {
             latest.current.state.enabled && latest.current.state.active.includes(char.id) && !blocked(app,latest.current.state);
         try{
             await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
-            const view=await capturePetView(mode,app,state,valid);
+            const view=await capturePetView(char.id,mode,app,state,valid);
             if(!view.text.trim())throw Error('这一屏没有可分享的文字');
             petEvent(automatic?'自动发起':'手动发起');petEvent(mode==='image'?'截图看页':'文字看页');
             const lines=await comment(char,os.userProfile,os.apiConfig,os.apiPresets,{...view,text:appLabel(app)+'\n'+view.text},valid,controller.signal,os.realtimeConfig,automatic);
@@ -1227,7 +1228,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         }
                                     }}
                                 >
-                                    {trick.label}
+                                    {trick.id==='observe' && isSelfPet(selected.id)?'张望':trick.label}
                                 </button>
                             ))}
                             {catalogue.filter(item=>item.count<=partners.length).map(item=>

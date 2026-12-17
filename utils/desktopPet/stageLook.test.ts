@@ -12,7 +12,7 @@ const {characters}=vi.hoisted(()=>({characters:[{
     id:'stage-a',name:'梨',avatar:'avatar.png',sprites:{chibi:'still.png'},
     chibiStudio:{vectorPet:{img:'vector.png',project:{figure:{body:'01'}},updatedAt:1}},
 }]}));
-vi.mock('../../context/OSContext',()=>({useOS:()=>({characters,addToast:vi.fn()})}));
+vi.mock('../../context/OSContext',()=>({useOS:()=>({characters,userProfile:{name:'夏',avatar:'',bio:''},addToast:vi.fn()})}));
 vi.mock('./runtime',async original=>({...await original<typeof import('./runtime')>(),
     loadPetRuntime:async()=>{throw Error('use thumbnail');}}));
 

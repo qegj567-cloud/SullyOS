@@ -37,6 +37,7 @@ import { openCollaborationSpace, deleteCollaborationSpace } from '../features/co
 import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters, clearSpaceTable, retryAfterSuspend } from './userSpaceData';
 import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { restorePetMedia } from './desktopPet/media';
+import { restoreUserProfileMedia, userProfileMedia } from './userProfileMedia';
 import { stickerCard, stickerCardMedia } from './desktopPet/stickerCard';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
@@ -160,7 +161,7 @@ export function spaceMediaRow(store: string, row: any) {
             : row.type === 'emoji' && row.metadata?.stickerName ? { stickerName: row.metadata.stickerName }
             : row.metadata?.cameraSnapshotRef || row.metadata?.cameraSnapshotExpired ? { cameraSnapshotRef: row.metadata.cameraSnapshotRef, cameraSnapshotExpired: row.metadata.cameraSnapshotExpired } : undefined,
     };
-    if (store === 'user_profile') return { id: row.id, avatar: row.avatar, perCharAvatars: row.perCharAvatars, chibiStudio: row.chibiStudio };
+    if (store === 'user_profile') return { id: row.id, ...userProfileMedia(row) };
     if (store === 'daily_schedule' || store === 'anniversaries') return { id: row.id, coverImage: row.coverImage };
     if (store === 'life_records') return { id: row.id, photoRef: row.photoRef };
     if (store === 'workout_routines') return { id: row.id, moves: Array.isArray(row.moves) ? row.moves.map((m: any) => ({ id: m.id, thumbRef: m.thumbRef, thumbRefs: m.thumbRefs })) : [] };
@@ -937,6 +938,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         // 图标算在包的指纹里，图标变了要重新核对审核状态
         if (store === 'custom_apps') return mergeRestoredCustomAppIcon(existing, spaceMediaRow(store, row));
         const media = spaceMediaRow(store, row);
+        if (store === 'user_profile') return restoreUserProfileMedia(existing, media);
         if (store === 'characters' && media.chibiStudio) {
             const { vectorPet: incoming, ...other } = media.chibiStudio;
             const vectorPet = restorePetMedia(existing.chibiStudio?.vectorPet, incoming);

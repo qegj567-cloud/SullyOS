@@ -3,6 +3,8 @@ import {AppID,type APIConfig,type CharacterProfile,type UserProfile} from '../..
 import {DB} from '../db';
 import * as apiClient from '../safeApi';
 import {emptyPets,feed,parsePets,togglePet,settle} from './state';
+import {selfPetCharacter} from './self';
+import {effectivePetApi} from './commentary';
 import {writeReturnNote} from './returnNote';
 import {parsePack,scanCorpus} from './scanCorpus';
 import {corpusFields,cardField,localReaction,recentExperiences,memoryField} from './localReactions';
@@ -14,6 +16,67 @@ import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
 vi.mock('./petSubscription',async original=>({...await original<object>(),notifyPetChange:vi.fn()}));
 
 describe('桌宠语料与借眼',()=>{
+    it('自己生成整包或改写单项只用当前素材，既不借用角色 API 也不进入任何私聊',async()=>{
+        const user={name:'用户本名',avatar:'未公开头像'} as UserProfile;
+        const api={baseUrl:'https://fixture.invalid/v1',model:'global',apiKey:'fixture'} as APIConfig;
+        const char={...selfPetCharacter(user),dialogueApi:{...api,model:'角色专属'},systemPrompt:'错误角色设定'};
+        expect(effectivePetApi({config:{...api,model:'pet'}},[],api,char).model).toBe('pet');
+        const pack=Object.fromEntries(Object.keys(corpusFields).map(k=>[k,[memoryField(k)?'想起{名称}。':'嘿！']]));
+        const model=vi.spyOn(apiClient,'safeFetchJson').mockResolvedValue({choices:[{message:{content:JSON.stringify(pack)}}]});
+        const groups=vi.spyOn(DB,'getGroups');
+        const input={char,user,api,presets:[],events:[{kind:'afterTrip' as const,label:'像素萤火湿地',companion:'同伴编号'}],direction:'带点俏皮',
+            existing:{pat:['再摸摸。'],hello:['这句是招呼']},signal:new AbortController().signal,onPhase:vi.fn()};
+        try{
+            expect(await scanCorpus(input)).toEqual(pack);
+            expect(await scanCorpus({...input,field:'pat'})).toEqual({pat:['嘿！']});
+            expect(groups).not.toHaveBeenCalled();
+            expect(model).toHaveBeenCalledTimes(2);
+            for(const [,options,,,meta] of model.mock.calls){
+                const body=JSON.parse(String(options?.body));
+                expect(body.model).toBe('global');
+                expect(body.messages).toHaveLength(2);
+                expect(body.messages[0].content).toContain('小小分身');
+                expect(JSON.stringify(body)).not.toMatch(/用户本名|未公开头像|同伴编号|错误角色设定/);
+                expect(meta).not.toHaveProperty('charId');
+                expect(meta).not.toHaveProperty('charName');
+            }
+            const caption=JSON.parse(JSON.parse(String(model.mock.calls[1][1]?.body)).messages[1].content);
+            expect(caption).toEqual({所需场景:{pat:'被摸头'},修改意愿:'带点俏皮',原稿:{pat:['再摸摸。']},最近生活:[{kind:'afterTrip',label:'像素萤火湿地'}]});
+        }finally{groups.mockRestore();model.mockRestore();}
+    });
+
+    it('自己的桌宠带队时能在没有对应联系人的情况下写信、重写，隐去同行角色和用户身份',async()=>{
+        const userProfile={name:'用户本名'} as UserProfile;
+        const self=selfPetCharacter(userProfile),mate={...self,id:'travel-mate',name:'旅伴真名',systemPrompt:'其他角色设定'};
+        const os={characters:[mate],userProfile,apiConfig:{baseUrl:'https://fixture.invalid/v1',model:'test'} as APIConfig,apiPresets:[]};
+        const state=emptyPets();
+        togglePet(state,self.id,0);togglePet(state,mate.id,0);
+        depart(state,self,'travel',0,mate,1,()=>0,true);
+        settle(state,state.pets[self.id].outing!.ends);
+        const card=state.cards![0];
+        expect(card.c).toEqual([self.id,mate.id]);
+        await DB.saveAsset('desktop_pet_v1',JSON.stringify(state));
+        const model=vi.spyOn(apiClient,'safeFetchJson').mockResolvedValue({choices:[{message:{content:'{"note":"旅途真好。","story":"捡到一枚贝壳。"}'}}]});
+        const signal=new AbortController().signal;
+        try{
+            expect(await writeReturnNote(card,os,signal,'arrival')).toBe('written');
+            const saved=parsePets(await DB.getAsset('desktop_pet_v1'));
+            expect(saved.cards![0].note).toBe('旅途真好。');
+            expect(saved.cards![0].story).toBe('捡到一枚贝壳。');
+            delete saved.cards![0].arrival;
+            await DB.saveAsset('desktop_pet_v1',JSON.stringify(saved));
+            expect(await writeReturnNote(saved.cards![0],os,signal,'note')).toBe('written');
+            expect(model).toHaveBeenCalledTimes(2);
+            for(const [,options,,,meta] of model.mock.calls){
+                expect(String(options?.body)).not.toMatch(/用户本名|旅伴真名|其他角色设定/);
+                expect(String(options?.body)).toContain('同行伙伴');
+                expect(meta).not.toHaveProperty('charId');
+                expect(meta).not.toHaveProperty('charName');
+            }
+            expect(String(model.mock.calls[1][1]?.body)).toContain('捡到一枚贝壳。');
+        }finally{model.mockRestore();}
+    });
+
     it('经过真实私聊组装后，扫描请求保留本人设定和断点内原声，不重复摘录或带入另一位角色',async()=>{
         const char:CharacterProfile={id:'voice-a',name:'林枝',avatar:'',description:'',memories:[],userPersona:{name:'阿夏'},
             systemPrompt:'修琴师，说起音高特别较真，平时话很少。'};

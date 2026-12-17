@@ -1,4 +1,5 @@
 import {AppID} from '../../types';
+import {isSelfPet} from './self';
 
 export const observationMinutes=[3,8,15,30] as const;
 export type Observation={
@@ -11,7 +12,8 @@ export function observerIds(spec?:Observation):string[]{
     if(!spec)return [];
     const ids=spec.charIds===undefined?[spec.charId]:spec.charIds;
     if(!Array.isArray(ids))return [];
-    return [...new Set(ids.filter(id=>typeof id==='string'&&id.trim()))].slice(0,3);
+    // A stale local grant must never let the user's own pet borrow the screen.
+    return [...new Set(ids.filter(id=>typeof id==='string'&&id.trim()&&!isSelfPet(id)))].slice(0,3);
 }
 export const observationModes={manual:'仅手动',interval:'定时',random:'随机'};
 export function autoApp(app:AppID){

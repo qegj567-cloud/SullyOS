@@ -1,5 +1,6 @@
 import {usePetLooks} from '../utils/desktopPet/usePetLooks';
 import {BUILTIN_SULLY_ID} from '../utils/sullyIdentity';
+import {isSelfPet,withSelfPet} from '../utils/desktopPet/self';
 import {rememberLetter} from '../utils/desktopPet/travelLetter';
 import {PetRaising, TideSnackSvg} from '../components/desktopPet/PetRaising';
 import {PetCompanionPicker} from '../components/desktopPet/PetCompanionPicker';
@@ -153,7 +154,8 @@ export default function DesktopPetApp() {
     const [page, setPage] = useState<Page>('stage');
     const [pickerOpen, setPickerOpen] = useState(false);
     const browsing=page==='travel'||page==='journal';
-    const {characters,performer,loadingLook} = useAppPetLooks(os.characters, state, pickerOpen || browsing);
+    const people=React.useMemo(()=>withSelfPet(os.characters,os.userProfile),[os.characters,os.userProfile]);
+    const {characters,performer,loadingLook} = useAppPetLooks(people, state, pickerOpen || browsing);
     const [openPacking, setOpenPacking] = useState(false);
     const outing = useRef<HTMLElement>(null);
     React.useLayoutEffect(() => {
@@ -444,16 +446,16 @@ export default function DesktopPetApp() {
                                         );
                                     })}
                                 </div>
-                            ) : <p className="pet-tide-empty">在神经链接创建角色后，就能邀请伙伴了。</p>}
+                            ) : <p className="pet-tide-empty">点下方空位，邀请自己或伙伴出勤。</p>}
                             <TideWave/>
                         </section>
                         <section className="pet-tide-panel" aria-label="出勤阵容">
                             {char ? <>
-                                <TideName name={char.name} expanded={stageMenu===char.id}
+                                <TideName name={isSelfPet(char.id)&&char.name!=='自己'?char.name+' · 自己':char.name} expanded={stageMenu===char.id}
                                     click={()=>setStageMenu(stageMenu===char.id?'':char.id)}/>
                                 {stageMenu===char.id && <div className="pet-tide-tricks" role="group" aria-label="舞台动作试玩">
                                     {STAGE_TRICKS.map(trick=><button key={trick.id} type="button"
-                                        onClick={()=>triggerStageMotion(char.id,trick.id)}>{trick.label}</button>)}
+                                        onClick={()=>triggerStageMotion(char.id,trick.id)}>{isSelfPet(char.id)&&trick.id==='observe'?'张望':trick.label}</button>)}
                                 </div>}
                                 <div className="pet-tide-tools">
                                     <button type="button" onClick={()=>setOutfitOpen(true)}><TideIcon name="outfit"/>挑穿搭</button>
@@ -590,7 +592,7 @@ export default function DesktopPetApp() {
                     </Suspense>
                 ) : <TideBlank section="travel" canInvite={!!characters.length} onGo={()=>openPickerForSlot(0)}/>)}
                 {page === 'journal' && (
-                    <PetJournal entries={entries} owner={char} filter={journalFilter} readOnly={readOnly&&!allNotes}
+                    <PetJournal characters={characters} entries={entries} owner={char} filter={journalFilter} readOnly={readOnly&&!allNotes}
                         onFilter={setAllNotes} onRemove={remove} busy={busy} onTell={tellTask}
                         cards={state.cards||[]} onCare={()=>navigate('care')}/>
                 )}
@@ -636,7 +638,7 @@ export default function DesktopPetApp() {
                         <div className="pet-tide-row">桌宠形象<span><b>{char.name}</b></span></div>
                         <div className="pet-tide-segments" role="group" aria-label="桌宠形象">
                             <button type="button" data-on={still} aria-pressed={still} disabled={switchingLook}
-                                onClick={()=>void switchLook(char.id,true)}>{petImage(char)===char.avatar?'角色头像':'手办形象'}</button>
+                                onClick={()=>void switchLook(char.id,true)}>{isSelfPet(char.id)?'我的头像':petImage(char)===char.avatar?'角色头像':'手办形象'}</button>
                             <button type="button" data-on={!still} aria-pressed={!still} disabled={switchingLook}
                                 onClick={()=>void switchLook(char.id,false)}>动态造型</button>
                         </div>
@@ -684,6 +686,7 @@ export default function DesktopPetApp() {
                         s => {
                             s.active = s.active.filter(id => characters.some(ch => ch.id === id));
                             togglePet(s, c.id);
+                            if (isSelfPet(c.id) && s.active.includes(c.id)) s.primaryId=c.id;
                         },
                         () => {
                             if (!state.active.includes(c.id)) petEvent('出勤');
@@ -695,6 +698,7 @@ export default function DesktopPetApp() {
                         s => {
                             s.active = s.active.filter(id => characters.some(ch => ch.id === id));
                             replacePetSlot(s, slotIdx, c.id);
+                            if (isSelfPet(c.id)) s.primaryId=c.id;
                         },
                         () => {
                             petEvent('出勤');

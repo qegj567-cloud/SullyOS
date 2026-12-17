@@ -1,7 +1,9 @@
 import type {VectorPetStudioSlot} from '../../types';
 import {trackEvent} from '../analytics';
 import {openDB} from '../db';
+import {defaultUserProfile} from '../defaultProfiles';
 import {loadPetRuntime,type Project} from './runtime';
+import {isSelfPet} from './self';
 
 class LookSaveError extends Error {}
 export function lookSaveMessage(error:unknown){
@@ -11,13 +13,14 @@ export function lookSaveMessage(error:unknown){
 async function writeLook(id:string,slot:VectorPetStudioSlot){
     const db=await openDB();
     await new Promise<void>((resolve,reject)=>{
-        const tx=db.transaction('characters','readwrite');
-        const store=tx.objectStore('characters'), read=store.get(id);
+        const self=isSelfPet(id), table=self?'user_profile':'characters';
+        const tx=db.transaction(table,'readwrite');
+        const store=tx.objectStore(table), read=store.get(self?'me':id);
         let missing=false;
         read.onsuccess=()=>{
-            const char=read.result;
-            if(!char){missing=true;tx.abort();return;}
-            store.put({...char,chibiStudio:{...char.chibiStudio,vectorPet:slot}});
+            const owner=read.result ?? (self?{...defaultUserProfile,id:'me'}:null);
+            if(!owner){missing=true;tx.abort();return;}
+            store.put({...owner,chibiStudio:{...owner.chibiStudio,vectorPet:slot}});
         };
         tx.oncomplete=()=>resolve();
         tx.onabort=()=>reject(missing ? new LookSaveError('找不到这位角色，请返回阵容重新选择') : tx.error);

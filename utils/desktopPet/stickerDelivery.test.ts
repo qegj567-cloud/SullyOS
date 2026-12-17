@@ -7,6 +7,11 @@ import { commitSpaceRows } from '../userSpaceData';
 import { saveUserSpaces } from '../userSpaces';
 import { exportUserSpaces, importUserSpaces } from '../userSpaceBackup';
 import { createReplyRun } from '../chatReplyCancellation';
+import { prepareEmojiExport } from '../emojiExport';
+import { importSticker } from '../emojiLibrary';
+import { petEvent } from './actions';
+import { installPersonalStickers } from './personalStickers';
+import { SELF_PET_ID } from './self';
 import { patchStickerCard, stickerCard, stickerCardMedia } from './stickerCard';
 import { deliverStickerPack, prepareStickerDelivery, receiveCloudStickerPacks, receiveStickerPacks, stageStickerDelivery } from './stickerDelivery';
 
@@ -27,6 +32,61 @@ beforeEach(async () => {
     await commitSpaceRows(await openDB(), {
         characters: [a,b], emojis: [], emoji_categories: [], messages: [],
     }, true);
+});
+
+it('自己的桌宠直接进个人分组，改名后和同批都去重，备份可恢复，分享只带成品', async () => {
+    const signal = new AbortController().signal;
+    vi.mocked(petEvent).mockClear();
+    await expect(deliverStickerPack({id:SELF_PET_ID,name:'自己'},[heart],options)).rejects.toThrow('我的表情');
+    expect(await installPersonalStickers([heart, heart, gasp], project, signal)).toEqual({ added: 2, duplicate: 1, folder: '我的桌宠' });
+    const [folder] = await DB.getEmojiCategories();
+    expect(folder).toMatchObject({ name:'我的桌宠', personalOnly:true });
+    expect(folder.allowedCharacterIds).toBeUndefined();
+    await DB.renameEmoji('我·画爱心', '比心');
+    await DB.saveEmojiCategory({...folder,name:'我的自制'});
+    expect(await installPersonalStickers([heart],project,signal)).toEqual({added:0,duplicate:1,folder:'我的自制'});
+    expect(vi.mocked(petEvent).mock.calls).toEqual([['装入表情']]);
+    expect(await DB.getMessagesByCharId(SELF_PET_ID,true)).toHaveLength(0);
+    const archive=async(mode:'text_only'|'media_only'|'full')=>
+        JSZip.loadAsync(await (await exportUserSpaces(mode,'current')).arrayBuffer());
+    const text=await archive('text_only'),media=await archive('media_only'),full=await archive('full');
+    await importUserSpaces(text);
+    expect((await DB.getEmojis())[0].chibiSource?.projectRef).toBe('');
+    await importUserSpaces(media);
+    expect((await DB.getEmojis())[0].chibiSource?.projectRef).toBeTruthy();
+    await importUserSpaces(full);
+    const rows=await DB.getEmojis(),groups=await DB.getEmojiCategories();
+    expect(rows).toHaveLength(2);
+    expect(rows.every(r=>r.categoryId===folder.id)).toBe(true);
+    expect(rows[0].chibiSource?.projectRef).toBe(rows[1].chibiSource?.projectRef);
+    expect(await (await getBlobForRef(rows[0].chibiSource!.projectRef))!.text()).toBe(await project.text());
+    expect(ChatPrompts.filterVisibleEmojis(rows,groups,a.id).emojis).toHaveLength(0);
+    expect(JSON.stringify({rows,groups})).not.toContain(SELF_PET_ID);
+    const pack=await prepareEmojiExport(rows.map(r=>({...r,chibiSource:undefined})),'我的桌宠',groups);
+    const zip=await JSZip.loadAsync(await pack.blob.arrayBuffer());
+    const manifest=await zip.file('sully-stickers.json')!.async('string');
+    expect(manifest).toContain('我的自制');
+    expect(manifest).not.toContain(SELF_PET_ID);
+});
+
+it('分组已改为角色可用时另建私人分组，并发写入不覆盖旧图或沿用过期权限', async () => {
+    const signal = new AbortController().signal;
+    await installPersonalStickers([heart], project, signal);
+    const [original] = await DB.getEmojis(), [folder] = await DB.getEmojiCategories();
+    const shared={...folder,personalOnly:false,allowedCharacterIds:[a.id]};
+    await DB.saveEmojiCategory(shared);
+    await expect(importSticker({name:'迟到的写入',group:folder.name,read:async()=>gasp.blob},folder,false,
+        new Map(),undefined,{project,pose:gasp.pose,sully:false})).rejects.toThrow('分组已更改');
+    const saves=await Promise.all([0,1].map(()=>installPersonalStickers([heart],project,signal)));
+    expect(saves.map(s=>s.added).sort()).toEqual([0,1]);
+    const rows=await DB.getEmojis(),groups=await DB.getEmojiCategories();
+    expect(groups).toContainEqual(shared);
+    expect(rows).toContainEqual(original);
+    expect(rows).toHaveLength(2);
+    const next=groups.find(g=>g.personalOnly)!;
+    expect(next.name).toBe('我的桌宠 2');
+    expect(rows.find(r=>r.categoryId===next.id)?.name).toBe('我·画爱心 2');
+    expect(ChatPrompts.filterVisibleEmojis(rows,groups,a.id).emojis).toEqual([original]);
 });
 
 it('投递只创建一张私聊卡，跨窗口、同批和已入库的图都去重，签收保留造型和分组权限', async () => {

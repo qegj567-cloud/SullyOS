@@ -798,27 +798,40 @@ export async function optimizeResourceStorage(
         // ── 9) 我方头像（user_profile 单例）───────────────────────
         // 两处都要转：整体头像 avatar，和「分角色聊天头像」perCharAvatars（charId → 头像的
         // 对象，逐个值转）。只转 avatar 是这一面最容易犯的错——分角色那几张会静默留在 base64。
-        // 写回用通用整行写回而不是 DB.saveUserProfile：后者会把主键强行按成 'me'，而这个
-        // 循环的不重不漏建立在「主键一个都不动」上（见 iterateStoreRows 的注释）。
+        // 图片转换可能跨过一次桌宠保存。按原主键重读最新档案，只回填仍匹配的原图。
         for await (const p of iterateStoreRows<any>('user_profile')) {
             tick('我的头像');
-            let changed = false;
             const avatarToken = await convert(p?.avatar);
-            if (avatarToken) { p.avatar = avatarToken; changed = true; }
             const perChar = p?.perCharAvatars;
+            const replacements: [string, string][] = [];
             if (perChar && typeof perChar === 'object') {
                 for (const charId of Object.keys(perChar)) {
                     const token = await convert(perChar[charId]);
-                    if (token) { perChar[charId] = token; changed = true; }
+                    if (token) replacements.push([charId, token]);
                 }
             }
             // 我方的彼方 Q 版形象，跟角色那侧同一套渲染。
             const myChibi = p?.vrState?.chibi;
-            if (myChibi) {
-                const token = await convert(myChibi.img);
-                if (token) { myChibi.img = token; changed = true; }
-            }
-            if (changed) { await writeRow(() => DB.putStoreRows('user_profile', [p])); await yieldMain(); }
+            const chibiToken = await convert(myChibi?.img);
+            if (!avatarToken && !chibiToken && !replacements.length) continue;
+            await writeRow(() => new Promise<void>((resolve, reject) => {
+                const tx = db.transaction('user_profile', 'readwrite');
+                const store = tx.objectStore('user_profile');
+                const get = store.get(p.id);
+                get.onsuccess = () => {
+                    const current = get.result;
+                    if (!current || (avatarToken && current.avatar !== p.avatar)
+                        || (chibiToken && current.vrState?.chibi?.img !== myChibi.img)
+                        || replacements.some(([id]) => current.perCharAvatars?.[id] !== perChar[id])) return tx.abort();
+                    if (avatarToken) current.avatar = avatarToken;
+                    if (chibiToken) current.vrState.chibi.img = chibiToken;
+                    for (const [id, token] of replacements) current.perCharAvatars[id] = token;
+                    store.put(current);
+                };
+                tx.oncomplete = () => resolve();
+                tx.onabort = () => reject(tx.error ?? new Error('用户头像已变化'));
+            }));
+            await yieldMain();
         }
 
         // ── 10) 社交帖子：作者头像与评论头像 ─────────────────────

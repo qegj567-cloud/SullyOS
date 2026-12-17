@@ -6,6 +6,8 @@ import DesktopPetApp from '../../apps/DesktopPetApp';
 import {PetRaising} from '../../components/desktopPet/PetRaising';
 import {emptyPets, togglePet} from './state';
 import {BUILTIN_SULLY_ID} from '../sullyIdentity';
+import {SELF_PET_ID,withSelfPet} from './self';
+import {filterPetRoster} from './rosterFilter';
 
 const runtime = vi.hoisted(() => ({
     createSullyProject: vi.fn(() => ({figure: {body: '01'}})),
@@ -18,9 +20,11 @@ const people = [
     {get id() { return 'off-duty'; }, name: '花', avatar: '', description: '', systemPrompt: '', memories: []},
 ];
 let state = emptyPets();
-vi.mock('../../context/OSContext', () => ({useOS: () => ({characters: people, addToast: vi.fn()})}));
+const userProfile={name:'小橙',avatar:'mine.png',bio:''};
+vi.mock('../../context/OSContext', () => ({useOS: () => ({characters: people, userProfile, addToast: vi.fn()})}));
 vi.mock('./store', () => ({
     usePets: () => ({state}), usePetSettlement: vi.fn(), usePetBackdrop: () => null,
+    changePets: async (fn:(s:typeof state)=>void) => {fn(state);state={...state};},
 }));
 vi.mock('./runtime', async original => ({...await original<typeof import('./runtime')>(), loadPetRuntime: async () => runtime}));
 
@@ -78,6 +82,39 @@ it('照顾页只在挑选旅伴时查找其他出勤角色', () => {
     } finally {
         offDuty.mockRestore();
         act(() => root.unmount());
+        vi.unstubAllGlobals();
+    }
+});
+
+it('自己只出现在桌宠名册，可与现有角色同台，选中后直接捏人，不借用其他角色的资料', async () => {
+    const profile={...userProfile,bio:'私人简介',perCharAvatars:{a:'private-avatar.png'}};
+    state=emptyPets();
+    togglePet(state,'a');
+    const cast=withSelfPet(people,profile);
+    expect(cast[0]).toBe(people[0]);
+    const me=filterPetRoster(cast,[],state)[0];
+    expect(me).toMatchObject({id:SELF_PET_ID,name:profile.name,avatar:'mine.png',description:'',systemPrompt:''});
+    expect(filterPetRoster(cast,[],state,{query:'自己 小橙'})).toEqual([me]);
+    expect(withSelfPet([],profile)).toEqual([me]);
+    expect(people.some(c=>c.id===SELF_PET_ID)).toBe(false);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+    const host=document.createElement('div'), root=createRoot(host);
+    const render=()=>act(async()=>root.render(createElement(DesktopPetApp)));
+    try {
+        await render();
+        await act(async()=>host.querySelectorAll<HTMLButtonElement>('.pet-tide-slot')[1].click());
+        const row=host.querySelector('.pet-row')!;
+        expect(row.textContent).toContain('自己 · 小橙');
+        await act(async()=>row.querySelector('button')!.click());
+        await render();
+        expect(state.active).toEqual(['a',SELF_PET_ID]);
+        expect(state.primaryId).toBe(SELF_PET_ID);
+        expect(host.querySelector('.pet-tide-panel')?.textContent).toContain('小橙 · 自己');
+        expect(host.querySelector('[aria-label="造型室"]')).toBeTruthy();
+        await act(async()=>host.querySelectorAll<HTMLButtonElement>('nav button')[1].click());
+        expect(host.querySelector('[aria-label="小橙的状态"]')).toBeTruthy();
+    } finally {
+        act(()=>root.unmount());
         vi.unstubAllGlobals();
     }
 });

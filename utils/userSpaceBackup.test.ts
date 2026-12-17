@@ -22,6 +22,7 @@ import { getBackupReminderState, markBackupDone, setBackupReminderIntervalDays, 
 import { NAV_APPEARANCE_KEY, NAV_SLOTS_KEY } from './floatingSettings';
 import { canMigrateLocalKey } from './independentUserRemap';
 import { MIRRORED_KEYS } from './lsMirror';
+import { SELF_PET_ID } from './desktopPet/self';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -1304,6 +1305,45 @@ it('repairs cafe avatars from an all-user archive without restoring removed staf
 });
 
 describe('随行桌宠按用户空间导出和恢复',()=>{
+    it('全部用户备份分别保留本人的造型，迁入时本人和同行角色仍能一起旅行',async()=>{
+        const {emptyPets,togglePet}=await import('./desktopPet/state');
+        const {AppID}=await import('../types');
+        const state=emptyPets();
+        togglePet(state,SELF_PET_ID);togglePet(state,'pet-a');
+        state.corpora={[SELF_PET_ID]:{hello:['我来啦']}};
+        state.cards=[{s:0,c:[SELF_PET_ID,'pet-a'],t:10,v:1}];
+        state.pets[SELF_PET_ID].outing={kind:'travel',name:'结伴',index:0,start:1,ends:100,roll:0,score:0,fallback:1,mate:'pet-a'};
+        state.journal=[{id:'entry',timestamp:1,appId:AppID.DesktopPet,appLabel:'结伴',trigger:'task',
+            experience:{kind:'afterTrip',label:'海岛',companion:'pet-a'},lines:[]}];
+        const mine={updatedAt:1,project:{hairColor:'#123456'},img:'data:image/png;base64,QUJD'};
+        const other={updatedAt:1,project:{hairColor:'#654321'}};
+        await DB.saveUserProfile({name:'甲',avatar:'',bio:'',chibiStudio:{vectorPet:mine}});
+        await DB.saveCharacter({id:'pet-a',name:'阿梨'} as any);
+        await DB.saveAsset('desktop_pet_v1',JSON.stringify(state));
+        await DB.saveMessage({charId:'pet-a',role:'user',type:'score_card',content:'合影',
+            metadata:{scoreCard:{type:'pet_postcard',title:'海岛',text:'合影',recipe:state.cards[0]}}});
+        const second=await openSpaceDB('u_backup');
+        await commitSpaceRows(second,{user_profile:[{id:'me',name:'乙',chibiStudio:{vectorPet:other}}]},false);
+        const zip=await JSZip.loadAsync(await (await exportUserSpaces('full','all')).arrayBuffer());
+        await commitSpaceRows(second,{user_profile:[]},true);
+        await importUserSpaces(zip);
+        expect((await DB.getUserProfile())?.chibiStudio?.vectorPet).toEqual(mine);
+        expect((await readSpaceStore(second,'user_profile'))[0].chibiStudio.vectorPet).toEqual(other);
+        const [copy]=await importUserSpaces(zip,true,{asNewUsers:true});
+        const db=await openSpaceDB(copy.id);
+        const chars=await readSpaceStore(db,'characters');
+        expect(chars).toHaveLength(1);
+        expect(chars[0].id).not.toBe('pet-a');
+        expect((await readSpaceStore(db,'user_profile'))[0].chibiStudio.vectorPet).toEqual(mine);
+        const pets=JSON.parse((await readSpaceStore(db,'assets')).find(row=>row.id==='desktop_pet_v1').data);
+        expect(pets.active).toEqual([SELF_PET_ID,chars[0].id]);
+        expect(pets.corpora).toEqual(state.corpora);
+        expect(pets.cards[0].c).toEqual(pets.active);
+        expect(pets.pets[SELF_PET_ID].outing.mate).toBe(chars[0].id);
+        expect(pets.journal[0].experience.companion).toBe(chars[0].id);
+        expect((await readSpaceStore(db,'messages'))[0].metadata.scoreCard.recipe.c).toEqual(pets.active);
+    });
+
     it('桌宠补图只填对应版本的空位，保留新造型，衣柜原图仅回到同名藏品', async () => {
         const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
         const slot = { updatedAt: 18, img: png, project: { edits: { top: { texture: png, color: '#123456' } } } };
@@ -1313,11 +1353,16 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const image = 'vector_closet_image_v1_' + uuid + '_cloth-28:whole';
         const orphan = image.replace('65630c8c', '75630c8c');
         await DB.saveCharacter(char as any);
+        const mine = {...slot,project:{...slot.project,artwork:{hair:{items:[{name:'本地名称'},{name:'原图文件.png',png}]}}}};
+        await DB.saveUserProfile({name:'私人昵称',avatar:'',bio:'私人简介',chibiStudio:{vectorPet:mine}});
         await DB.saveAsset(item, '{"name":"花领"}');
         await DB.saveAsset(image, png);
         await DB.saveAsset(orphan, png);
         await DB.saveAsset('desktop_pet_api', JSON.stringify({ config: { apiKey: 'pet-local-secret' } }));
         const media = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'current')).arrayBuffer());
+        const mediaManifest = JSON.parse(await media.file('user-spaces.json')!.async('string'));
+        const userPage = await media.file(mediaManifest.spaces[0].stores.user_profile[0])!.async('string');
+        expect(userPage).not.toMatch(/私人昵称|私人简介|原图文件|本地名称|color|#123456/);
         const text = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current', undefined,
             { includeBackendConnection: false, includeApiKeys: false })).arrayBuffer());
         const manifest = JSON.parse(await text.file('user-spaces.json')!.async('string'));
@@ -1328,14 +1373,18 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         }
         await importUserSpaces(text);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet?.img).toBe('');
+        expect((await DB.getUserProfile())?.chibiStudio?.vectorPet?.img).toBe('');
         await importUserSpaces(media);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet).toEqual(slot);
+        expect((await DB.getUserProfile())?.chibiStudio?.vectorPet).toEqual(mine);
         expect(await DB.getAsset(image)).toBe(png);
         expect(await DB.getAsset(orphan)).toBeFalsy();
         const changed = { updatedAt: 19, img: '', project: { edits: { top: { texture: '', color: '#987654' } } } };
         await DB.saveCharacter({ ...char, chibiStudio: { vectorPet: changed } } as any);
+        await commitSpaceRows(await openSpaceDB('default'),{user_profile:[{id:'me',name:'新名字',chibiStudio:{vectorPet:changed}}]},false);
         await importUserSpaces(media);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet).toEqual(changed);
+        expect(await DB.getUserProfile()).toMatchObject({name:'新名字',chibiStudio:{vectorPet:changed}});
     });
     it.each(['text_only','full'] as const)('%s 往返保留阵容、API 与矢量工程，其他空间独立',async mode=>{
         const {emptyPets,togglePet}=await import('./desktopPet/state');

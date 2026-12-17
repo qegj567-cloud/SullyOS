@@ -18,6 +18,7 @@ import { readLocalCursor } from './localRead';
 import { isLargeValueReadError, readStoreByKey } from './indexedDbRead';
 import { getLocalDateKey, isRecordableLifeDate } from './localDate';
 import { restorePetMedia } from './desktopPet/media';
+import { restoreUserProfileMedia } from './userProfileMedia';
 import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCard';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
@@ -2734,7 +2735,12 @@ export const DB = {
       const db = await openDB();
       return new Promise((resolve,reject)=>{
           const transaction=db.transaction(STORE_USER,'readwrite'),store=transaction.objectStore(STORE_USER),request=store.get('me');
-          request.onsuccess=()=>store.put({...profile,wardrobeOutfits:request.result?.wardrobeOutfits??profile.wardrobeOutfits,id:'me'});
+          request.onsuccess=()=>{
+              // 桌宠造型和 3D 衣柜各自独立保存。旧档案表单不能覆盖造型室刚写入的工程。
+              const vectorPet=request.result?.chibiStudio?.vectorPet;
+              store.put({...profile,wardrobeOutfits:request.result?.wardrobeOutfits??profile.wardrobeOutfits,
+                  ...(vectorPet && {chibiStudio:{...profile.chibiStudio,vectorPet}}),id:'me'});
+          };
           transaction.oncomplete=()=>resolve();transaction.onerror=transaction.onabort=()=>reject(transaction.error);
       });
   },
@@ -4990,7 +4996,7 @@ export const DB = {
           !mediaOnly && data.customAppData !== undefined,
           !mediaOnly && data.customAppWrites !== undefined,
           data.customAppIcons !== undefined,
-          data.userProfile !== undefined,
+          data.userProfile !== undefined || (mediaOnly && data.userProfileMedia !== undefined),
           data.bankState !== undefined || data.bankDollhouse !== undefined,
       ];
       const sectionTotal = Math.max(1, plannedSections.filter(Boolean).length);
@@ -5713,17 +5719,27 @@ export const DB = {
           data.customAppIcons = undefined as any;
       }, data.customAppIcons?.length || 0);
 
-      await runSection('用户资料', data.userProfile !== undefined, async () => {
+      const profile = mediaOnly ? data.userProfileMedia ?? data.userProfile : data.userProfile;
+      await runSection('用户资料', profile !== undefined, async () => {
           if (!hasStore(STORE_USER)) return;
-          await beforeWrite(data.userProfile, '用户资料', true);
+          await beforeWrite(profile, '用户资料', true);
           await withStore(STORE_USER, store => {
+              if (mediaOnly) {
+                  if (!profile) return;
+                  const request = store.get('me');
+                  request.onsuccess = () => {
+                      if (request.result) store.put(restoreUserProfileMedia(request.result, profile));
+                  };
+                  return;
+              }
               store.clear();
               if (data.userProfile) {
                   store.put({ ...data.userProfile, id: 'me' });
               }
           });
           data.userProfile = undefined as any;
-      }, data.userProfile ? 1 : 0);
+          data.userProfileMedia = undefined;
+      }, profile ? 1 : 0);
 
       await runSection('银行状态', data.bankState !== undefined || data.bankDollhouse !== undefined, async () => {
           if (!hasStore(STORE_BANK_DATA)) return;
