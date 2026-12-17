@@ -14,7 +14,7 @@ import { resolveWorldbookCategoryMeta } from '../worldbook';
 import { CUSTOM_APP_MESSAGE_SOURCE } from './chatMessage';
 import type { CustomAppWriteRequest } from './hostApi';
 import { HostApiError } from './protocol';
-import { CUSTOM_APP_MEMORY_MOOD, type CustomAppWriteEffect, type CustomAppWriteOrigin, type CustomAppWriteRecord, type CustomAppWriteTarget } from './types';
+import { CUSTOM_APP_MEMORY_MOOD, type CustomAppOwnWorldbookEntry, type CustomAppWriteEffect, type CustomAppWriteOrigin, type CustomAppWriteRecord, type CustomAppWriteTarget } from './types';
 import { WRITE_LIFE_CATEGORIES, type WriteLifeCategory } from './writeTargets';
 
 /** 私聊里有 App 写进来或撤销掉的消息时发，开着的私聊页据此重读。detail.charId 是哪个角色的私聊。 */
@@ -323,6 +323,23 @@ export async function executeCustomAppWrite(app: { id: string; name: string }, r
 /** 这个 App 的写入记录，新的在前。 */
 export async function listCustomAppWrites(appId: string): Promise<CustomAppWriteRecord[]> {
   return (await DB.getCustomAppWrites(appId)).sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/**
+ * `sully.worldbook.mine()`：这个 App 写过、没撤销、库里还在的世界书条目，旧的在前。
+ * 内容按库里现在的给：用户后来改过就是改过的，删掉了就不列。
+ */
+export async function listOwnWorldbookEntries(appId: string): Promise<CustomAppOwnWorldbookEntry[]> {
+  const [records, books] = await Promise.all([DB.getCustomAppWrites(appId), DB.getAllWorldbooks()]);
+  const byId = new Map(books.map((book) => [book.id, book]));
+  return records
+    .filter((record) => record.target === 'worldbook.entry' && record.undoneAt === undefined)
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .flatMap((record) => {
+      const effect = record.effects.find((item) => item.kind === 'worldbook');
+      const book = effect && byId.get(effect.id);
+      return book ? [{ writeId: record.id, book: book.category, title: book.title, keywords: book.key ?? [], content: book.content }] : [];
+    });
 }
 
 /** 后续流程由这笔写入引出了新数据时，挂到同一笔账上。记录已经不在（App 卸载了）返回 false。 */

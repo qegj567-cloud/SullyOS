@@ -81,6 +81,7 @@ const GRANT_PERMISSION: Record<string, string> = {
     'user.profile': '名字和人设',
     'chat.read': '最近聊天',
     'memory.recall': '记忆',
+    'calendar.read': '纪念日',
 };
 
 const MODEL_ANSWER: Record<string, string> = {

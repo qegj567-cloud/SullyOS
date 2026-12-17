@@ -1,7 +1,7 @@
 // 自定义 App 的数据形状。设计见 docs/custom-apps.md。
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
-export const CUSTOM_APP_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model', 'write'] as const;
+export const CUSTOM_APP_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'write'] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
 
 export interface CustomAppModelPurpose {
@@ -67,8 +67,10 @@ export interface CustomAppGrants {
   userProfile?: boolean;
   /** 允许读最近私聊的角色。 */
   chatRead?: string[];
-  /** 允许召回记忆的角色。 */
+  /** 允许召回记忆、读日度记忆和月度总结的角色。 */
   memoryRecall?: string[];
+  /** 允许读纪念日的角色。 */
+  calendarRead?: string[];
   /** 调模型不再逐次询问。只能由用户在权限页里打开，确认胶囊上点不出来。 */
   modelNoAsk?: boolean;
   /**
@@ -100,6 +102,8 @@ export interface CustomAppCharacter {
   avatar: string;
   /** 角色设定。 */
   persona: string;
+  /** 角色设了自定义时区时是 IANA 时区名；没设是 null，和设备一致。 */
+  timeZone: string | null;
 }
 
 /** `sully.chat.recent()` 的一条。非文字消息换成方括号里的占位文字。 */
@@ -107,6 +111,25 @@ export interface CustomAppChatMessage {
   role: 'user' | 'character';
   text: string;
   time: number;
+}
+
+/** `sully.worldbook.list()` 的一条：角色挂载的、自定义 App 场景里模型可能看到的条目。book 是书名。 */
+export interface CustomAppWorldbookEntry {
+  book: string;
+  title: string;
+  keywords: string[];
+  /** 常驻：不靠关键词触发。 */
+  constant: boolean;
+  content: string;
+}
+
+/** `sully.worldbook.mine()` 的一条：这个 App 写过、现在还在的条目。writeId 是 sully.write 当初返回的编号。 */
+export interface CustomAppOwnWorldbookEntry {
+  writeId: string;
+  book: string;
+  title: string;
+  keywords: string[];
+  content: string;
 }
 
 /** 主库 `custom_apps` 表的一行，主键 `id`。 */

@@ -2,9 +2,9 @@
 // 写入的「不再询问」按「入口 id|角色 id」记（不分角色的目标只记入口 id），见 hostApi.ts 的写入分支。
 import type { CustomAppGrants } from './types';
 
-/** 给过任何一项按角色授权的角色。取三处的并集：哪怕只剩某一处还挂着，也要显示出来让用户收得回。 */
+/** 给过任何一项按角色授权的角色。取几处的并集：哪怕只剩某一处还挂着，也要显示出来让用户收得回。 */
 export const grantedCharacterIds = (grants: CustomAppGrants): string[] =>
-  [...new Set([...(grants.characters ?? []), ...(grants.chatRead ?? []), ...(grants.memoryRecall ?? [])])];
+  [...new Set([...(grants.characters ?? []), ...(grants.chatRead ?? []), ...(grants.memoryRecall ?? []), ...(grants.calendarRead ?? [])])];
 
 /** 一项写入的「不再询问」拆成入口和角色。入口 id 里不会有「|」（manifest 校验只收小写字母、数字和横线）。 */
 export function parseWriteNoAsk(key: string): { purposeId: string; characterId?: string } {
@@ -13,7 +13,7 @@ export function parseWriteNoAsk(key: string): { purposeId: string; characterId?:
 }
 
 /**
- * 收回一个角色：挑选、读聊天、召回记忆三处一起去掉，它名下写入的「不再询问」也一起去掉。
+ * 收回一个角色：挑选、读聊天、读取记忆、读纪念日几处一起去掉，它名下写入的「不再询问」也一起去掉。
  * 后者不连带收回的话，同一个角色以后再被挑上，写入会直接跳过确认。
  */
 export function revokeCustomAppCharacter(grants: CustomAppGrants, characterId: string): CustomAppGrants {
@@ -23,6 +23,7 @@ export function revokeCustomAppCharacter(grants: CustomAppGrants, characterId: s
     characters: without(grants.characters),
     chatRead: without(grants.chatRead),
     memoryRecall: without(grants.memoryRecall),
+    calendarRead: without(grants.calendarRead),
     ...(grants.writeNoAsk ? { writeNoAsk: grants.writeNoAsk.filter((key) => parseWriteNoAsk(key).characterId !== characterId) } : {}),
   };
 }

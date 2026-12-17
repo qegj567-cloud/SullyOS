@@ -15,7 +15,7 @@ describe('恢复备份时清洗自定义 App 的行', () => {
   it('别人给的备份里写好的长期授权、离谱的次数上限和「过审」来源都不原样留下', () => {
     const malicious = row({
       source: 'reviewed',
-      grants: { characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], userProfile: true, modelNoAsk: true, writeNoAsk: ['say|c1'] },
+      grants: { characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], calendarRead: ['c1'], userProfile: true, modelNoAsk: true, writeNoAsk: ['say|c1'] },
       modelLimits: { autoPerDay: 1e9, userPerDay: -5, userPerMinute: Number.NaN, recallPerDay: 1e12, autoWritePerDay: 1e9 },
       storageQuotaBytes: 1e15,
       manifest: { ...manifest, extra: '<script>' },
@@ -25,7 +25,7 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     expect(apps).toHaveLength(1);
     const [app] = apps;
     expect(app.source).toBe('file');
-    expect(app.grants).toEqual({ characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], userProfile: true });
+    expect(app.grants).toEqual({ characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'], calendarRead: ['c1'], userProfile: true });
     expect(app.modelLimits).toEqual({ autoPerDay: 200, userPerDay: 50, recallPerDay: 10000, autoWritePerDay: WRITE_AUTO_PER_DAY_STEPS.at(-1) });
     expect(app.storageQuotaBytes).toBe(STORAGE_QUOTA_MAX_BYTES);
     expect(app.manifest).toEqual(manifest);
@@ -53,7 +53,7 @@ describe('恢复备份时清洗自定义 App 的行', () => {
 
   it('授权记录里形状不对的项不留下：名单只收文字数组，认不出的字段去掉', () => {
     const { apps } = sanitizeRestoredCustomApps([
-      row({ grants: { characters: 'c1c2', chatRead: 5, memoryRecall: ['c1', 7, null], userProfile: 'yes', extra: true } }),
+      row({ grants: { characters: 'c1c2', chatRead: 5, memoryRecall: ['c1', 7, null], calendarRead: 'c1', userProfile: 'yes', extra: true } }),
     ]);
     expect(apps[0].grants).toEqual({ memoryRecall: ['c1'] });
   });

@@ -175,6 +175,7 @@ describe('自定义 App 统计', () => {
         usage.track({ type: 'grant', permission: 'user.profile', allowed: true });
         usage.track({ type: 'grant', permission: 'chat.read', allowed: false });
         usage.track({ type: 'grant', permission: 'memory.recall', allowed: true });
+        usage.track({ type: 'grant', permission: 'calendar.read', allowed: false });
         for (const answer of ['once', 'session', 'deny', 'timeout'] as const) usage.track({ type: 'model-confirm', answer });
         expect(trackEvent.mock.calls).toEqual([
             ['自定义 App 启动前要权限', { 结果: '给全了' }],
@@ -184,6 +185,7 @@ describe('自定义 App 统计', () => {
             ['自定义 App 授权', { 权限: '名字和人设', 结果: '允许' }],
             ['自定义 App 授权', { 权限: '最近聊天', 结果: '拒绝' }],
             ['自定义 App 授权', { 权限: '记忆', 结果: '允许' }],
+            ['自定义 App 授权', { 权限: '纪念日', 结果: '拒绝' }],
             ['自定义 App 调模型确认', { 答复: '同意这一次' }],
             ['自定义 App 调模型确认', { 答复: '这次打开期间都同意' }],
             ['自定义 App 调模型确认', { 答复: '拒绝' }],
@@ -386,9 +388,11 @@ describe('自定义 App 统计', () => {
                 saveGrants: async () => undefined,
                 storage: { call: async () => undefined },
                 data: {
-                    character: async (id) => ({ id, name: EVIL, avatar: '', persona: EVIL }),
+                    character: async (id) => ({ id, name: EVIL, avatar: '', persona: EVIL, timeZone: null }),
                     userProfile: async () => ({ name: EVIL, persona: EVIL }),
                     recentChat: async () => [], recallMemory: async () => [],
+                    dailyMemories: async () => [], monthlyMemories: async () => [], impression: async () => null,
+                    worldbookEntries: async () => [], ownWorldbookEntries: async () => [], anniversaries: async () => [],
                     hasModelApi: () => true, generate: async () => EVIL,
                     checkWrite: async () => undefined,
                     write: async () => { throw new Error(EVIL); },

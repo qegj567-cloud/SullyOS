@@ -47,10 +47,16 @@ function setup(overrides: {
     ...overrides.ui,
   };
   const data = {
-    character: vi.fn(async (id: string) => (id === 'gone' ? null : { id, name: `角色${id}`, avatar: '', persona: '设定' })),
+    character: vi.fn(async (id: string) => (id === 'gone' ? null : { id, name: `角色${id}`, avatar: '', persona: '设定', timeZone: null })),
     userProfile: vi.fn(async () => ({ name: '小明', persona: '人设' })),
     recentChat: vi.fn(async () => [{ role: 'user' as const, text: '你好', time: 1 }]),
     recallMemory: vi.fn(async () => ['一条记忆']),
+    dailyMemories: vi.fn(async (_characterId: string, _from?: string, _to?: string) => [{ date: '2025-01-01', content: '那天' }]),
+    monthlyMemories: vi.fn(async () => [{ month: '2025-01', content: '一月' }]),
+    impression: vi.fn(async (): Promise<string | null> => '印象'),
+    worldbookEntries: vi.fn(async () => [{ book: '设定集', title: '常驻', keywords: [], constant: true, content: '正文' }]),
+    ownWorldbookEntries: vi.fn(async () => [{ writeId: 'w1', book: '设定集', title: '条目', keywords: [], content: '正文' }]),
+    anniversaries: vi.fn(async () => [{ title: '纪念日', date: '2025-01-01' }]),
     hasModelApi: vi.fn((_characterId?: string) => true),
     generate: vi.fn(async (_request: CustomAppModelRequest) => '生成的文字'),
     checkWrite: vi.fn(async (_target: string, _characterId: string | undefined): Promise<void> => undefined),
@@ -253,6 +259,116 @@ describe('按角色的读取', () => {
     await expect(ctx.call('chat.recent', [{ id: 'c1' }])).rejects.toThrow('invalid_argument');
     await expect(ctx.call('memory.recall', ['c1', ''])).rejects.toThrow('invalid_argument');
     await expect(ctx.call('memory.recall', ['c1', 'x'.repeat(501)])).rejects.toThrow('invalid_argument');
+  });
+});
+
+describe('世界书、记忆全文、印象、纪念日', () => {
+  const PICKED: CustomAppGrants = { characters: ['c1'] };
+
+  it('包里没申请对应的权限直接拒，不弹任何确认', async () => {
+    const ctx = setup({ permissions: [], grants: PICKED });
+    for (const [method, args] of [
+      ['worldbook.list', ['c1']], ['worldbook.mine', []], ['memory.daily', ['c1']], ['memory.monthly', ['c1']],
+      ['characters.impression', ['c1']], ['calendar.anniversaries', ['c1']],
+    ] as const) await expect(ctx.call(method, [...args]), method).rejects.toThrow('permission_not_declared');
+    // 印象要两项都申请过
+    await expect(setup({ permissions: ['characters', 'user.profile'], grants: PICKED }).call('characters.impression', ['c1'])).rejects.toThrow('permission_not_declared');
+    await expect(setup({ permissions: ['characters', 'memory.recall'], grants: PICKED }).call('characters.impression', ['c1'])).rejects.toThrow('permission_not_declared');
+    // worldbook.mine 跟着写入走
+    await expect(setup({ permissions: ALL, grants: PICKED }).call('worldbook.mine')).rejects.toThrow('permission_not_declared');
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+  });
+
+  it('没被挑过的角色直接拒，连确认都不弹', async () => {
+    const ctx = setup({ permissions: [...ALL, 'calendar.read'], grants: PICKED });
+    for (const method of ['worldbook.list', 'memory.daily', 'memory.monthly', 'characters.impression', 'calendar.anniversaries']) {
+      await expect(ctx.call(method, ['c2']), method).rejects.toThrow('character_not_granted');
+    }
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+    expect(ctx.data.worldbookEntries).not.toHaveBeenCalled();
+  });
+
+  it('worldbook.list 算挑角色的一部分：挑过就给，不另弹确认', async () => {
+    const ctx = setup({ grants: PICKED });
+    await expect(ctx.call('worldbook.list', ['c1'])).resolves.toEqual([{ book: '设定集', title: '常驻', keywords: [], constant: true, content: '正文' }]);
+    expect(ctx.data.worldbookEntries).toHaveBeenCalledWith('c1');
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+  });
+
+  it('worldbook.mine 申请了写入就给，不弹确认', async () => {
+    const ctx = setup({ permissions: ['write'] });
+    await expect(ctx.call('worldbook.mine')).resolves.toMatchObject([{ writeId: 'w1' }]);
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+  });
+
+  it('日度记忆、月度总结和召回共用一项授权；不计召回次数', async () => {
+    const ctx = setup({ grants: PICKED });
+    await expect(ctx.call('memory.daily', ['c1', { from: '2025-01-01', to: '2025-01-31' }])).resolves.toEqual([{ date: '2025-01-01', content: '那天' }]);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'memory.recall', characterId: 'c1' }, false);
+    expect(ctx.data.dailyMemories).toHaveBeenCalledWith('c1', '2025-01-01', '2025-01-31');
+    expect(ctx.grants().memoryRecall).toEqual(['c1']);
+    await ctx.call('memory.daily', ['c1']);
+    expect(ctx.data.dailyMemories).toHaveBeenLastCalledWith('c1', undefined, undefined);
+    await expect(ctx.call('memory.monthly', ['c1'])).resolves.toEqual([{ month: '2025-01', content: '一月' }]);
+    await ctx.call('memory.recall', ['c1', '问题']);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    // 只有 recall 那一次计数
+    expect(ctx.counts.recall).toBe(1);
+  });
+
+  it('日度记忆拒绝后这次运行里不再问；范围参数不对拒绝', async () => {
+    const denied = setup({ grants: PICKED, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(denied.call('memory.daily', ['c1'])).rejects.toThrow('denied');
+    await expect(denied.call('memory.monthly', ['c1'])).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    const ctx = setup({ grants: { ...PICKED, memoryRecall: ['c1'] } });
+    for (const range of ['2025-01-01', { from: '2025-1-1' }, { to: 20250101 }, { from: '2025/01/01' }, null]) {
+      await expect(ctx.call('memory.daily', ['c1', range]), JSON.stringify(range)).rejects.toThrow('invalid_argument');
+    }
+    expect(ctx.data.dailyMemories).not.toHaveBeenCalled();
+  });
+
+  it('印象两项授权都要：先问用户资料，拒了就不再问记忆', async () => {
+    const ctx = setup({ grants: PICKED });
+    await expect(ctx.call('characters.impression', ['c1'])).resolves.toBe('印象');
+    expect(ctx.ui.confirmGrant).toHaveBeenNthCalledWith(1, { permission: 'user.profile' }, false);
+    expect(ctx.ui.confirmGrant).toHaveBeenNthCalledWith(2, { permission: 'memory.recall', characterId: 'c1' }, false);
+    expect(ctx.grants()).toMatchObject({ userProfile: true, memoryRecall: ['c1'] });
+
+    const denied = setup({ grants: PICKED, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(denied.call('characters.impression', ['c1'])).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    expect(denied.data.impression).not.toHaveBeenCalled();
+
+    // 只有记忆、没有用户资料也不给
+    const partial = setup({ grants: { ...PICKED, memoryRecall: ['c1'] }, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(partial.call('characters.impression', ['c1'])).rejects.toThrow('denied');
+    expect(partial.data.impression).not.toHaveBeenCalled();
+  });
+
+  it('纪念日按角色授权：第一次用时确认，同意后记进 calendarRead；拒绝后这次运行里不再问', async () => {
+    const ctx = setup({ permissions: [...ALL, 'calendar.read'], grants: { characters: ['c1', 'c2'] } });
+    await expect(ctx.call('calendar.anniversaries', ['c1'])).resolves.toEqual([{ title: '纪念日', date: '2025-01-01' }]);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'calendar.read', characterId: 'c1' }, false);
+    expect(ctx.grants().calendarRead).toEqual(['c1']);
+    expect(ctx.track).toHaveBeenCalledWith({ type: 'grant', permission: 'calendar.read', allowed: true });
+    await ctx.call('calendar.anniversaries', ['c1']);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledTimes(1);
+
+    const denied = setup({ permissions: [...ALL, 'calendar.read'], grants: PICKED, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(denied.call('calendar.anniversaries', ['c1'])).rejects.toThrow('denied');
+    await expect(denied.call('calendar.anniversaries', ['c1'])).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    expect(denied.grants().calendarRead).toBeUndefined();
+  });
+
+  it('纪念日标成必需时跟角色捆在一起给', async () => {
+    const ctx = setup({ permissions: [...ALL, 'calendar.read'], required: ['characters', 'calendar.read'] });
+    await expect(ctx.ensureRequired()).resolves.toBe(true);
+    expect(ctx.ui.pickCharacter).toHaveBeenCalledWith({ bundle: ['calendar.read'], required: true });
+    expect(ctx.grants()).toEqual({ characters: ['c1'], calendarRead: ['c1'] });
+    await ctx.call('calendar.anniversaries', ['c1']);
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
   });
 });
 

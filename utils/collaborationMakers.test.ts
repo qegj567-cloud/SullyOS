@@ -418,7 +418,7 @@ describe('custom-app maker (App 制作)', () => {
     expect(doc).not.toContain('<script>');
     expect(doc).not.toContain('<b>小账本</b>');
     expect(doc).toContain('&lt;/pre&gt;&lt;script&gt;');
-    expect(doc).toContain('读取你亲手挑选的角色的名字、头像和设定');
+    expect(doc).toContain('读取你亲手挑选的角色的名字、头像、设定和挂载的世界书');
     expect(doc).toContain('必需');
     expect(doc).toContain('总结&lt;一周&gt;');
     expect(doc).toContain('自动');

@@ -67,8 +67,12 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     ? '想读取你的名字和人设'
     : request.permission === 'chat.read'
       ? `想读取你和「${characterName(request.characterId)}」最近的聊天`
-      : `想查询「${characterName(request.characterId)}」的记忆`;
-  const BUNDLE_TEXT = { 'chat.read': '最近的聊天', 'memory.recall': '记忆' } as const;
+      : request.permission === 'memory.recall'
+        ? `想读取「${characterName(request.characterId)}」的记忆`
+        : `想读取「${characterName(request.characterId)}」的纪念日`;
+  const BUNDLE_TEXT = { 'chat.read': '最近的聊天', 'memory.recall': '记忆', 'calendar.read': '纪念日' } as const;
+  /** 甲、乙和丙 */
+  const listText = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join('、')}和${items[items.length - 1]}` : items.join(''));
 
   let body: React.ReactNode;
   let actions: React.ReactNode;
@@ -78,7 +82,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
       <>
         <p className="text-base font-bold text-slate-800">想要一个角色</p>
         <p className="mt-1 text-xs text-slate-500">
-          选中的角色的名字、头像和设定{prompt.bundle.length > 0 && `，连同${prompt.bundle.map((item) => BUNDLE_TEXT[item]).join('和')}，`}会交给它
+          选中的角色的名字、头像、设定和挂载的世界书{prompt.bundle.length > 0 && `，连同${listText(prompt.bundle.map((item) => BUNDLE_TEXT[item]))}，`}会交给它
         </p>
         <div className="mt-3 max-h-[45vh] overflow-y-auto -mx-1 space-y-1">
           {characters.length === 0

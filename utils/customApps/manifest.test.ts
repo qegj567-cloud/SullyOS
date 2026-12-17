@@ -84,6 +84,9 @@ describe('validateManifest', () => {
     expect(errorOf({ ...raw, requiredPermissions: ['network'] })).toContain('"network"');
     expect(errorOf({ ...raw, permissions: ['user.profile', 'model'], requiredPermissions: ['characters'] })).toContain('先写进 permissions');
     expect(errorOf({ ...raw, permissions: ['chat.read', 'model'], requiredPermissions: ['chat.read'] })).toContain('挑角色');
+    expect(errorOf({ ...raw, permissions: ['calendar.read', 'model'], requiredPermissions: ['calendar.read'] })).toContain('挑角色');
+    const calendar = validateManifest({ ...raw, permissions: [...raw.permissions, 'calendar.read'], requiredPermissions: ['characters', 'calendar.read'] });
+    expect(calendar.ok && calendar.manifest.requiredPermissions).toEqual(['characters', 'calendar.read']);
   });
 
   it('申请了 model 却没登记用途', () => {

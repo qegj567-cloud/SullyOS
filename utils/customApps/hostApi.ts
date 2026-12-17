@@ -28,7 +28,9 @@ import type {
   CustomAppManifest,
   CustomAppModelLimits,
   CustomAppModelPurpose,
+  CustomAppOwnWorldbookEntry,
   CustomAppPermission,
+  CustomAppWorldbookEntry,
   CustomAppWritePurpose,
   CustomAppWriteTarget,
   InstalledCustomApp,
@@ -62,6 +64,18 @@ export interface CustomAppHostData {
   userProfile(): Promise<{ name: string; persona: string }>;
   recentChat(characterId: string, limit: number): Promise<CustomAppChatMessage[]>;
   recallMemory(characterId: string, query: string): Promise<string[]>;
+  /** 日度记忆，旧的在前；from、to 是 YYYY-MM-DD，含两端，不给就不限。 */
+  dailyMemories(characterId: string, from?: string, to?: string): Promise<{ date: string; content: string }[]>;
+  /** 月度总结，旧的在前。 */
+  monthlyMemories(characterId: string): Promise<{ month: string; content: string }[]>;
+  /** 角色对用户的印象，拼成提示词里那种文字；没有时是 null。 */
+  impression(characterId: string): Promise<string | null>;
+  /** 角色挂载的、自定义 App 场景里模型可能看到的世界书条目。 */
+  worldbookEntries(characterId: string): Promise<CustomAppWorldbookEntry[]>;
+  /** 这个 App 写过、现在还在的世界书条目。 */
+  ownWorldbookEntries(): Promise<CustomAppOwnWorldbookEntry[]>;
+  /** 角色的纪念日，不带约定。 */
+  anniversaries(characterId: string): Promise<{ title: string; date: string }[]>;
   /** 以这个角色（或不指定角色）发请求时，有没有可用的对话 API。 */
   hasModelApi(characterId?: string): boolean;
   generate(request: CustomAppModelRequest): Promise<string>;
@@ -94,12 +108,13 @@ export interface CustomAppWriteConfirm {
   card?: CustomAppWriteCard;
 }
 
+/** 按角色给的几项和它们在授权记录里的字段。包里把它们标成必需时，挑角色的那一下连它们一起给。 */
+const CHARACTER_GRANT_FIELDS = { 'chat.read': 'chatRead', 'memory.recall': 'memoryRecall', 'calendar.read': 'calendarRead' } as const;
+export type CustomAppCharacterPermission = keyof typeof CHARACTER_GRANT_FIELDS;
+
 export type CustomAppGrantRequest =
   | { permission: 'user.profile' }
-  | { permission: 'chat.read' | 'memory.recall'; characterId: string };
-
-/** 按角色给的两项。包里把它们标成必需时，挑角色的那一下连它们一起给。 */
-export type CustomAppCharacterPermission = 'chat.read' | 'memory.recall';
+  | { permission: CustomAppCharacterPermission; characterId: string };
 
 export interface CustomAppPickOptions {
   /** 挑了就一起授权的项，选择器上要写明。 */
@@ -181,6 +196,7 @@ export interface CustomAppHostOptions {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const invalid = () => new HostApiError('invalid_argument');
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function createCustomAppHost(options: CustomAppHostOptions) {
   const { manifest, storage, data, ui, usage } = options;
@@ -249,9 +265,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   const withItem = (list: string[] | undefined, item: string) => (list?.includes(item) ? list : [...(list ?? []), item]);
 
   const required = manifest.requiredPermissions ?? [];
-  const bundle = (['chat.read', 'memory.recall'] as const).filter((permission) => required.includes(permission));
-  const hasBundle = (current: CustomAppGrants, id: string) =>
-    (!bundle.includes('chat.read') || !!current.chatRead?.includes(id)) && (!bundle.includes('memory.recall') || !!current.memoryRecall?.includes(id));
+  const bundle = (Object.keys(CHARACTER_GRANT_FIELDS) as CustomAppCharacterPermission[]).filter((permission) => required.includes(permission));
+  const hasBundle = (current: CustomAppGrants, id: string) => bundle.every((permission) => !!current[CHARACTER_GRANT_FIELDS[permission]]?.includes(id));
 
   /** 让用户挑一个角色并记进授权；包里标成必需的按角色权限连着一起给。取消或角色已经不在了返回 null。 */
   const pickAndGrant = async (requiredPick: boolean) => {
@@ -260,12 +275,14 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     track({ type: 'pick', picked: !!character });
     if (!character) return null;
     noteHostTap();
-    await updateGrants((current) => ({
-      ...current,
-      characters: withItem(current.characters, character.id),
-      ...(bundle.includes('chat.read') ? { chatRead: withItem(current.chatRead, character.id) } : {}),
-      ...(bundle.includes('memory.recall') ? { memoryRecall: withItem(current.memoryRecall, character.id) } : {}),
-    }));
+    await updateGrants((current) => {
+      const next = { ...current, characters: withItem(current.characters, character.id) };
+      for (const permission of bundle) {
+        const field = CHARACTER_GRANT_FIELDS[permission];
+        next[field] = withItem(current[field], character.id);
+      }
+      return next;
+    });
     return character;
   };
 
@@ -313,7 +330,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   /** 已经给过就放行；没给过就问一次，同意了记下来。 */
   const requireGrant = (request: CustomAppGrantRequest): Promise<void> => {
     const perCharacter = 'characterId' in request;
-    const field = request.permission === 'chat.read' ? 'chatRead' : 'memoryRecall';
+    // 用户资料不按角色，用不到 field，下面都先看 perCharacter
+    const field = CHARACTER_GRANT_FIELDS[perCharacter ? request.permission : 'chat.read'];
     const granted = perCharacter ? grants[field]?.includes(request.characterId) : grants.userProfile;
     if (granted) return Promise.resolve();
     const key = `${request.permission}|${perCharacter ? request.characterId : ''}`;
@@ -554,6 +572,50 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         usage.add('recall');
         recentRecalls.push(now());
         return data.recallMemory(characterId, query);
+      }
+      // 日度记忆和月度总结挂在召回记忆的授权下：同一个角色的同一份记忆，只读本机、没有副作用，不计次数
+      case 'memory.daily': {
+        requirePermission('memory.recall');
+        const characterId = requirePickedCharacter(args[0]);
+        const range = args[1] === undefined ? {} : args[1];
+        if (!isRecord(range)) throw invalid();
+        const readDate = (value: unknown) => {
+          if (value !== undefined && (typeof value !== 'string' || !DATE_PATTERN.test(value))) throw invalid();
+          return value as string | undefined;
+        };
+        const from = readDate(range.from);
+        const to = readDate(range.to);
+        await requireGrant({ permission: 'memory.recall', characterId });
+        return data.dailyMemories(characterId, from, to);
+      }
+      case 'memory.monthly': {
+        requirePermission('memory.recall');
+        const characterId = requirePickedCharacter(args[0]);
+        await requireGrant({ permission: 'memory.recall', characterId });
+        return data.monthlyMemories(characterId);
+      }
+      // 印象既是用户画像、也是记忆整理的产物，和以角色身份调模型时带不带它是同一条线：两项授权都要
+      case 'characters.impression': {
+        requirePermission('user.profile');
+        requirePermission('memory.recall');
+        const characterId = requirePickedCharacter(args[0]);
+        await requireGrant({ permission: 'user.profile' });
+        await requireGrant({ permission: 'memory.recall', characterId });
+        return data.impression(characterId);
+      }
+      // 角色挂载的世界书是「挑角色」这项授权的一部分：以角色身份调模型时它本来就进提示词
+      case 'worldbook.list':
+        requirePermission('characters');
+        return data.worldbookEntries(requirePickedCharacter(args[0]));
+      // 只列 App 自己写进来的，所以跟着写入的权限走，不另问
+      case 'worldbook.mine':
+        requirePermission('write');
+        return data.ownWorldbookEntries();
+      case 'calendar.anniversaries': {
+        requirePermission('calendar.read');
+        const characterId = requirePickedCharacter(args[0]);
+        await requireGrant({ permission: 'calendar.read', characterId });
+        return data.anniversaries(characterId);
       }
       case 'model.generate':
         return generate(args[0], tap);

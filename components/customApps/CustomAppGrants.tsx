@@ -18,7 +18,7 @@ import SettingsSelect from '../settings/SettingsSelect';
 import { trackCustomAppAutoWriteLimit, trackCustomAppWriteNoAskRevoked } from '../../utils/customAppAnalytics';
 import { CharacterAvatar } from './CustomAppPromptLayer';
 
-const READ_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall'] as const;
+const READ_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read'] as const;
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
 const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
@@ -57,7 +57,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
             // 角色删了，或迁入为独立用户后编号全换了，都找不到；照样列出来让人收回。
             const character = characters.find((item) => item.id === id);
             const name = character?.name ?? '已删除的角色';
-            const extras = [grants.chatRead?.includes(id) && '最近聊天', grants.memoryRecall?.includes(id) && '记忆'].filter(Boolean);
+            const extras = [grants.chatRead?.includes(id) && '最近聊天', grants.memoryRecall?.includes(id) && '记忆', grants.calendarRead?.includes(id) && '纪念日'].filter(Boolean);
             return (
               <li key={id} className="flex items-center gap-3">
                 <CharacterAvatar name={name} avatar={character?.avatar} className={`w-9 h-9 rounded-full text-sm ${character ? '' : 'opacity-50'}`} />

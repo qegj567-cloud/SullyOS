@@ -68,7 +68,9 @@ export const PORT_HANDOFF = 'sully-custom-app-port';
 /** 开放的宿主接口。名单之外的 method 一律拒绝。 */
 export const HOST_METHODS = [
   'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'storage.clear', 'storage.usage',
-  'characters.pick', 'characters.list', 'user.profile', 'chat.recent', 'memory.recall', 'model.generate', 'write',
+  'characters.pick', 'characters.list', 'characters.impression', 'user.profile', 'chat.recent',
+  'memory.recall', 'memory.daily', 'memory.monthly', 'worldbook.list', 'worldbook.mine', 'calendar.anniversaries',
+  'model.generate', 'write',
 ] as const;
 export type HostMethod = (typeof HOST_METHODS)[number];
 

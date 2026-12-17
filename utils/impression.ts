@@ -84,7 +84,22 @@ export const normalizeUserImpression = (raw: unknown): UserImpression | undefine
     };
 };
 
-export const normalizeCharacterImpression = (char: CharacterProfile): CharacterProfile => {
+/** 印象档案在角色提示词里的那几行（不含标题）。提示词和自定义 App 的 characters.impression 共用这一份。 */
+export const formatUserImpression = (imp: UserImpression): string => {
+    let text = `- 核心评价: ${imp.personality_core.summary}\n`;
+    text += `- 互动模式: ${imp.personality_core.interaction_style}\n`;
+    text += `- 我观察到的特质: ${imp.personality_core.observed_traits.join(', ')}\n`;
+    text += `- TA的喜好: ${imp.value_map.likes.join(', ')}\n`;
+    if (imp.behavior_profile.emotion_summary) text += `- TA的情绪模式: ${imp.behavior_profile.emotion_summary}\n`;
+    if (imp.emotion_schema.triggers.positive.length) text += `- 正向触发点（什么会让ta开心）: ${imp.emotion_schema.triggers.positive.join(', ')}\n`;
+    text += `- 情绪雷区（负向触发）: ${imp.emotion_schema.triggers.negative.join(', ')}\n`;
+    if (imp.emotion_schema.stress_signals.length) text += `- 压力信号（ta状态不对的征兆）: ${imp.emotion_schema.stress_signals.join(', ')}\n`;
+    text += `- 舒适区: ${imp.emotion_schema.comfort_zone}\n`;
+    text += `- 最近观察到的变化: ${imp.observed_changes ? imp.observed_changes.map(c => typeof c === 'string' ? c : (c as any)?.description ? `[${(c as any).period}] ${(c as any).description}` : JSON.stringify(c)).join('; ') : '无'}\n`;
+    return text;
+};
+
+export const normalizeCharacterImpression =(char: CharacterProfile): CharacterProfile => {
     const normalizedImpression = normalizeUserImpression(char.impression);
     if (!normalizedImpression && !char.impression) return char;
 

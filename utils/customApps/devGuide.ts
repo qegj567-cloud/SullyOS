@@ -90,12 +90,13 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
 
 /** 每项权限管哪个接口。新加权限不补这里就编译不过。 */
 const PERMISSION_HELP: Record<CustomAppPermission, string> = {
-  characters: '让用户挑角色：sully.characters.pick / list',
+  characters: '让用户挑角色：sully.characters.pick / list；角色挂载的世界书：sully.worldbook.list',
   'user.profile': '用户的名字和人设：sully.user.profile',
   'chat.read': '某个角色最近的私聊：sully.chat.recent',
-  'memory.recall': '召回某个角色的记忆：sully.memory.recall',
+  'memory.recall': '某个角色的记忆：sully.memory.recall / daily / monthly',
+  'calendar.read': '某个角色的纪念日：sully.calendar.anniversaries',
   model: '调模型：sully.model.generate',
-  write: '把内容写回主应用：sully.write(入口 id, 内容)，入口登记在 writePurposes',
+  write: '把内容写回主应用：sully.write(入口 id, 内容)，入口登记在 writePurposes；sully.worldbook.mine',
 };
 
 /** 能标成必需的权限：调模型和写入每次都要用户当场确认，不能在启动时一次给掉。 */
@@ -563,8 +564,9 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 会抛：invalid_key、not_serializable、value_too_large、quota_exceeded、rate_limited
 
 挑角色（characters）：
-- sully.characters.pick() → 弹出宿主的角色选择器 → { id, name, avatar, persona }；用户取消返回 null。avatar 是 data:image 内嵌图片，没头像时是空串（用名字首字兜底）；persona 是角色设定。选择器已开着时抛 busy。
+- sully.characters.pick() → 弹出宿主的角色选择器 → { id, name, avatar, persona, timeZone }；用户取消返回 null。avatar 是 data:image 内嵌图片，没头像时是空串（用名字首字兜底）；persona 是角色设定；timeZone 是角色所在的 IANA 时区名，null 表示和设备一致，用 Intl.DateTimeFormat 的 timeZone 选项算角色那边几点。选择器已开着时抛 busy。
 - sully.characters.list() → 以前挑给本 App、现在还在的角色数组，每项的形状和 pick 的返回值相同，不弹窗；刚用 pick 挑的角色也在里面。打开 App 时先用它找回上次的角色，没有再让用户点按钮挑。
+- sully.worldbook.list(characterId) → [{ book, title, keywords, constant, content }]，角色挂载的、以它的身份调模型时可能带上的世界书条目。book 是书名；constant 为 true 是常驻，否则对话里出现 keywords 之一才带上。不弹窗。
 - 下面几个接口的角色参数只认用户挑过的角色 id，别的一律抛 character_not_granted。
 
 用户资料（user.profile）：
@@ -574,17 +576,29 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - sully.chat.recent(characterId, { limit }) → [{ role: 'user' 或 'character', text, time }]，旧的在前，time 是毫秒时间戳。limit 是正整数，默认 ${CHAT_RECENT_DEFAULT}，超过 ${CHAT_RECENT_MAX} 按 ${CHAT_RECENT_MAX} 给。只有私聊；图片、语音、卡片换成 [图片] 这类占位文字。每个角色第一次用时弹确认。
 - 会抛：invalid_argument、character_not_granted、denied
 
-召回记忆（memory.recall）：
-- sully.memory.recall(characterId, query) → 字符串数组，每条是一段相关记忆。query 非空，最长 ${MEMORY_QUERY_MAX_LENGTH} 字。每个角色第一次用时弹确认。
+记忆（memory.recall）：
+- 下面三个接口共用这项授权，每个角色第一次用时弹确认。
+- sully.memory.recall(characterId, query) → 字符串数组，每条是一段相关记忆。query 非空，最长 ${MEMORY_QUERY_MAX_LENGTH} 字。
 - 有自己的次数上限，不占调模型的次数：每分钟 ${MEMORY_RECALL_PER_MINUTE} 次，每天默认 ${MEMORY_RECALL_PER_DAY_DEFAULT} 次（用户可以在应用管理里调），到了抛 limit_reached。要成批取记忆就分批、放慢，同一个问题的结果自己留着用，别在循环或定时器里反复调。
 - 会抛：invalid_argument、character_not_granted、denied、unavailable、limit_reached
+- sully.memory.daily(characterId, { from, to }) → [{ date, content }]，日度记忆，旧的在前。from、to 可选，YYYY-MM-DD，含两端。
+- sully.memory.monthly(characterId) → [{ month, content }]，月度总结，month 是 YYYY-MM，旧的在前。
+- daily、monthly 不计次数。会抛：invalid_argument、character_not_granted、denied
+
+印象（同时要 user.profile 和 memory.recall）：
+- sully.characters.impression(characterId) → 角色对用户的印象，一段文字；没有时是 null。两项授权都会问。
+- 会抛：character_not_granted、denied
+
+纪念日（calendar.read）：
+- sully.calendar.anniversaries(characterId) → [{ title, date }]。每个角色第一次用时弹确认。
+- 会抛：character_not_granted、denied
 
 调模型（model）：
 - sully.model.generate({ purpose, prompt 或 messages, system, character, maxTokens }) → { text }
   - purpose：必填，modelPurposes 里登记过的 id
   - messages：[{ role: 'user' 或 'assistant', content: 非空字符串 }]，1–${MODEL_MAX_MESSAGES} 条。只有一句用户消息时可以改写成 prompt: '…'
   - system：可选，系统提示
-  - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定；这时 system 作为这次玩法的规则和角色设定一起生效
+  - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定和挂载的世界书；这时 system 作为这次玩法的规则和角色设定一起生效
   - maxTokens：可选，正整数，最多 ${MODEL_OUTPUT_MAX_TOKENS}。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（output_limit），没有把握就不要传；想要短回答，在 system 里写明
   - system 加全部消息不超过 ${MODEL_INPUT_MAX_LENGTH} 字
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
@@ -592,6 +606,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 写入（write）：
 - sully.write(入口 id, 内容) → { id }，见第 9 节。
+- sully.worldbook.mine() → [{ writeId, book, title, keywords, content }]，本 App 写过、还在的世界书条目，内容以用户改过的为准。writeId 是写入时返回的 id。不弹窗。
 
 ## 7. 权限与必需权限
 
@@ -603,7 +618,7 @@ ${permissionList}
 - requiredPermissions 把离了就没法用的几项标成必需。宿主在 App 代码运行前先问齐，有一项不给就不启动，所以 App 跑起来时这几项一定有，不用写被拒绝的退路。
   - 只能标 ${REQUIRABLE_PERMISSIONS.join('、')} 里已经写进 permissions 的项；model 和 write 不能标。
   - 标了 characters：启动前用户至少挑好一个角色，启动后用 sully.characters.list() 拿。
-  - 标了 chat.read 或 memory.recall，就必须同时申请 characters；用户挑角色时这几项随角色一起给。
+  - 标了 chat.read、memory.recall 或 calendar.read，就必须同时申请 characters；用户挑角色时这几项随角色一起给。
 - 没标必需的照常是用到时才问，可能被拒绝。
 
 ## 8. 调模型的规矩

@@ -4,10 +4,11 @@ import React from 'react';
 import type { CustomAppManifest, CustomAppPermission, CustomAppWritePurpose, CustomAppWriteTarget } from '../../utils/customApps/types';
 
 export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
-  characters: '读取你亲手挑选的角色的名字、头像和设定',
+  characters: '读取你亲手挑选的角色的名字、头像、设定和挂载的世界书',
   'user.profile': '读取你的名字和人设',
   'chat.read': '读取你允许的角色的最近聊天',
-  'memory.recall': '查询你允许的角色的记忆',
+  'memory.recall': '读取你允许的角色的记忆',
+  'calendar.read': '读取你允许的角色的纪念日',
   model: '用你配置的 API 调模型，会消耗额度',
   write: '把内容写进你的数据',
 };

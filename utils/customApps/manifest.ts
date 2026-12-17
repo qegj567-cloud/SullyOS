@@ -64,9 +64,9 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
     if (item === 'write') throw new ManifestError('写入（write）不能标成必需的权限');
     required.add(item as CustomAppPermission);
   }
-  // 聊天和记忆是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项
-  if ((required.has('chat.read') || required.has('memory.recall')) && !permissions.includes('characters')) {
-    throw new ManifestError('把读聊天（chat.read）或召回记忆（memory.recall）标成必需，就要同时申请挑角色（characters）权限');
+  // 聊天、记忆和纪念日是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项
+  if ((required.has('chat.read') || required.has('memory.recall') || required.has('calendar.read')) && !permissions.includes('characters')) {
+    throw new ManifestError('把读聊天（chat.read）、读取记忆（memory.recall）或读取纪念日（calendar.read）标成必需，就要同时申请挑角色（characters）权限');
   }
   return [...required];
 }

@@ -314,7 +314,7 @@ describe('写入确认上的「让 AI 判断」', () => {
       writePurposes: [{ id: 'say', label: '替你说一句', target: 'chat.text', as: 'user', trigger: 'user' }],
     };
     const usage = { get: vi.fn(() => ({ auto: 0, user: 0 })), add: vi.fn() };
-    const data = { character: vi.fn(), userProfile: vi.fn(), recentChat: vi.fn(), recallMemory: vi.fn(), hasModelApi: vi.fn(() => true), generate: vi.fn(), checkWrite: vi.fn(async () => {}), write: vi.fn(async () => 'w1') };
+    const data = { character: vi.fn(), userProfile: vi.fn(), recentChat: vi.fn(), recallMemory: vi.fn(), dailyMemories: vi.fn(), monthlyMemories: vi.fn(), impression: vi.fn(), worldbookEntries: vi.fn(), ownWorldbookEntries: vi.fn(), anniversaries: vi.fn(), hasModelApi: vi.fn(() => true), generate: vi.fn(), checkWrite: vi.fn(async () => {}), write: vi.fn(async () => 'w1') };
     const host = createCustomAppHost({
       manifest, source: 'file', grants: { characters: ['c1'] }, saveGrants: async () => {}, storage: { call: vi.fn() }, data, ui, usage,
     });

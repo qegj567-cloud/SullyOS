@@ -8,10 +8,10 @@ import {
 describe('自定义 App 授权的收回', () => {
   it('收回一个角色时三处一起去掉，别的角色和其余授权不动', () => {
     const next = revokeCustomAppCharacter(
-      { characters: ['a', 'b'], chatRead: ['a', 'b'], memoryRecall: ['a'], userProfile: true, modelNoAsk: true },
+      { characters: ['a', 'b'], chatRead: ['a', 'b'], memoryRecall: ['a'], calendarRead: ['a', 'b'], userProfile: true, modelNoAsk: true },
       'a',
     );
-    expect(next).toEqual({ characters: ['b'], chatRead: ['b'], memoryRecall: [], userProfile: true, modelNoAsk: true });
+    expect(next).toEqual({ characters: ['b'], chatRead: ['b'], memoryRecall: [], calendarRead: ['b'], userProfile: true, modelNoAsk: true });
   });
 
   it('收回一个角色时，它名下写入的「不再询问」一起去掉；别的角色和不分角色的入口不动', () => {
@@ -27,7 +27,7 @@ describe('自定义 App 授权的收回', () => {
   });
 
   it('只挂在读聊天或记忆里的角色也列得出来', () => {
-    expect(grantedCharacterIds({ characters: ['a'], chatRead: ['a', 'b'], memoryRecall: ['c'] })).toEqual(['a', 'b', 'c']);
+    expect(grantedCharacterIds({ characters: ['a'], chatRead: ['a', 'b'], memoryRecall: ['c'], calendarRead: ['d'] })).toEqual(['a', 'b', 'c', 'd']);
     expect(grantedCharacterIds({})).toEqual([]);
   });
 });

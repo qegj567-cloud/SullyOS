@@ -37,7 +37,7 @@ function clampModelLimits(raw: Record<string, unknown>): CustomAppModelLimits {
  */
 function cleanGrants(raw: Record<string, unknown>): CustomAppGrants {
   const grants: CustomAppGrants = {};
-  for (const key of ['characters', 'chatRead', 'memoryRecall'] as const) {
+  for (const key of ['characters', 'chatRead', 'memoryRecall', 'calendarRead'] as const) {
     const list = raw[key];
     if (Array.isArray(list)) grants[key] = list.filter((item): item is string => typeof item === 'string');
   }

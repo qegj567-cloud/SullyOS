@@ -432,6 +432,7 @@ const sully = Object.freeze({
   characters: Object.freeze({
     pick: () => callHost('characters.pick', []),
     list: () => callHost('characters.list', []),
+    impression: (characterId: string) => callHost('characters.impression', [characterId]),
   }),
   user: Object.freeze({
     profile: () => callHost('user.profile', []),
@@ -441,6 +442,15 @@ const sully = Object.freeze({
   }),
   memory: Object.freeze({
     recall: (characterId: string, query: string) => callHost('memory.recall', [characterId, query]),
+    daily: (characterId: string, range?: { from?: string; to?: string }) => callHost('memory.daily', [characterId, range]),
+    monthly: (characterId: string) => callHost('memory.monthly', [characterId]),
+  }),
+  worldbook: Object.freeze({
+    list: (characterId: string) => callHost('worldbook.list', [characterId]),
+    mine: () => callHost('worldbook.mine', []),
+  }),
+  calendar: Object.freeze({
+    anniversaries: (characterId: string) => callHost('calendar.anniversaries', [characterId]),
   }),
   model: Object.freeze({
     generate: (request: unknown) => callHost('model.generate', [request]),
