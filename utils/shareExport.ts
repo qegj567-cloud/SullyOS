@@ -60,7 +60,9 @@ export function handleRestoredBackupShare(result: RestoredListenerEvent): void {
         startedAt = Number(localStorage.getItem(ANDROID_BACKUP_SHARE_KEY));
         localStorage.removeItem(ANDROID_BACKUP_SHARE_KEY);
     } catch { return; }
-    if (result.success && Number.isFinite(startedAt) && startedAt > 0 && startedAt > getBackupReminderState().lastBackupAt) {
+    // 进程被回收说明用户已切去目标 App；新进程里插件丢了 stopped 标记，回执总是 Share canceled，照样算交出。
+    if (!result.success && !isShareCancelled(result.error)) return;
+    if (Number.isFinite(startedAt) && startedAt > 0 && startedAt > getBackupReminderState().lastBackupAt) {
         markBackupDone();
     }
 }
@@ -145,7 +147,8 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
             await shareNativeFile({ title: shareTitle, files: [uriResult.uri] }, options.systemBackup);
             return 'shared';
         } catch (error: any) {
-            if (isShareCancelled(error)) return 'cancelled';
+            // 系统备份拉起分享面板就算交出：Android 插件对弹窗式的保存/发送也报 Share canceled，和关掉面板分不出来。
+            if (isShareCancelled(error)) return options.systemBackup ? 'shared' : 'cancelled';
             console.error('Native Blob Share Error', error);
             nativeFailure = error;
             if (nativeChunked) {
@@ -165,7 +168,7 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
             return 'shared';
         }
     } catch (error: any) {
-        if (isShareCancelled(error)) return 'cancelled';
+        if (isShareCancelled(error)) return options.systemBackup ? 'shared' : 'cancelled';
         const expectedPermissionFallback = error?.name === 'NotAllowedError'
             || /permission denied|not allowed|user activation/i.test(String(error?.message || error));
         if (!expectedPermissionFallback) console.error('Web Blob Share Error', error);
