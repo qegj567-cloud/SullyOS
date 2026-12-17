@@ -945,9 +945,11 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
       if(neckShadow)regions.append(svg('path',{'data-neck-shadow':'',d:neckShadowPath,fill:neckShadowColor(color)}));
       for(const region of part.regions || []){
         const fill=regionColor(part,region,edit) || (region.raised?color:null);if(!fill)continue;
+        // A smooth sleeve outline can still have straight woven bands and sharp star buttons.
+        const softTrace=part.softTrace && (!part.sleeve || region.smooth);
         const regPath=region.edge?d:region.curveD?region.curveD:region.rings
-          ?region.rings.map((pts,idx)=>part.softTrace && traceSpeck(pts)?'':
-            ringPath(flarePoints(part,edit,pts),Boolean(region.smooth),{bends:region.ringBends?.[idx],softTrace:part.softTrace})).join('')
+          ?region.rings.map((pts,idx)=>softTrace && traceSpeck(pts)?'':
+            ringPath(flarePoints(part,edit,pts),Boolean(region.smooth),{bends:region.ringBends?.[idx],softTrace})).join('')
           :ringPath(flarePoints(part,edit,region.points),Boolean(region.smooth),{bends:region.bends});
         (region.raised?node:regions).append(svg('path',{'data-color-region':region.key,...(region.edge?{d:regPath,fill:'none',stroke:fill,'stroke-width':region.edge,'stroke-linejoin':'round'}:{d:regPath,fill,'fill-rule':'evenodd'})}));
       }

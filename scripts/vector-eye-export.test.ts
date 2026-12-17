@@ -464,6 +464,43 @@ it.each(['01','02'])('素体 %s 按需载入针织袖、泡泡袖和头饰，保
   expect(sources.hatBack).toBeUndefined();
 });
 
+it.each(['01','02'])('素体 %s 的九款手绘袖型可对称微调，分色与旧版轮廓保持独立',async body=>{
+  mockStudio();
+  const {newProject,readSavedProject}=await load('geometry');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {previousParts}=await load('previousParts');
+  const {drawFigure,figurePath,figureParts}=await load('figure');
+  const raw=newProject();
+  raw.figure.body=body;
+  const sleeves=[195,207,212,222,227,232,238,244,259].map(n=>'cloth-'+n);
+  raw.figure.clothes={sleeve:sleeves};
+  raw.figure.edits={'cloth-227:left':{flare:15,regionColors:{race:'#37658a'}}};
+  const assets=await loadPetAssets(raw);
+  const previous=previousParts(assets);
+  const project=readSavedProject(JSON.parse(JSON.stringify(raw)),assets.catalog);
+  const state=project.figure,layer=drawFigure(assets.figures,state,null,'clothes');
+  const parts=figureParts(assets.figures,state).filter((p:any)=>p.slot==='sleeve');
+  const before=figureParts(previous.figures,state).filter((p:any)=>p.slot==='sleeve');
+  expect(parts).toHaveLength(2*sleeves.length);
+  for(const id of sleeves){
+    const [left,right]=parts.filter((p:any)=>p.garment===id);
+    expect(left.rings[0].map(([x,y]:number[])=>[+(466.95-x).toFixed(4),y]).reverse()).toEqual(right.rings[0]);
+    for(const part of [left,right]){
+      const old=before.find((p:any)=>p.id===part.id);
+      expect(part.rings[0]).toHaveLength(old.rings[0].length);
+      expect(part.regions?.map((r:any)=>r.key)).toEqual(old.regions?.map((r:any)=>r.key));
+      const path=layer.querySelector('[data-figure-part="'+part.id+'"] > path').getAttribute('d');
+      expect(path).toContain('C');
+      expect(path).not.toEqual(figurePath(old,state.edits[part.id]));
+    }
+  }
+  const stripe=layer.querySelector('[data-figure-part="cloth-227:left"] [data-color-region="race"]');
+  expect(stripe.getAttribute('fill')).toBe('#37658a');
+  expect(stripe.getAttribute('d').match(/M/g)).toHaveLength(2);
+  expect(stripe.getAttribute('d')).not.toContain('C');
+  expect(layer.outerHTML).not.toMatch(/NaN|Infinity|<image/);
+});
+
 it('水滴额链和宽缎发带随手动层级导出，其他发箍仍在刘海前',async()=>{
   mockStudio();
   const {newProject}=await load('geometry');
