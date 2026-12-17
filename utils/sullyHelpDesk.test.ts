@@ -89,6 +89,15 @@ it.each(['11 号在吗？', 'I can find 11 things.', '说明里写了 find11 这
     } finally { save.mockRestore(); }
 });
 
+// 超出单次资料字数上限的功能区既不会先取，也补查不到；手册里写太长时要拆成几个三级标题。
+it('keeps every handbook area within the lookup budget so each one can be read', () => {
+    const { prepare } = buildHelpDeskKnowledge([], []);
+    const unreadable = helpDeskCatalog.flatMap(page => page.areas
+        .filter(area => prepare([]).lookup([area.id]).titles.length !== 1)
+        .map(area => page.title + ' · ' + area.label));
+    expect(unreadable).toEqual([]);
+});
+
 it('can retrieve operations for each registered app and keep a short follow-up on topic', () => {
     const lookup = buildHelpDeskKnowledge([], []);
     for (const app of INSTALLED_APPS) {
