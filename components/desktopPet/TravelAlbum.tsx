@@ -10,6 +10,7 @@ import {postcardNote,cardKey,removePostcard,type Card} from '../../utils/desktop
 import type {PetState} from '../../utils/desktopPet/state';
 import {changePets} from '../../utils/desktopPet/store';
 import {openPetChat,petEvent,savePetCard} from '../../utils/desktopPet/actions';
+import {isSelfPet,withSelfPet} from '../../utils/desktopPet/self';
 import {useOS} from '../../context/OSContext';
 import {useConfirmDialog} from '../../hooks/useConfirmDialog';
 import TravelFootprints from './TravelFootprints';
@@ -22,6 +23,7 @@ import './tideTravel.css';
 import './journey.css';
 export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOnly}:{readOnly?:boolean;initialCard?:string;state:PetState;char:CharacterProfile;onTell:(c:Card)=>void;onPack?:()=>void}){
  const os=useOS(),{requestConfirm,confirmDialog}=useConfirmDialog({portal:true});
+ const characters=React.useMemo(()=>withSelfPet(os.characters,os.userProfile),[os.characters,os.userProfile]);
  const cards=(state.cards||[]).filter(c=>c.c.includes(char.id)).slice().reverse();
  const [filter,select]=useState<number|null>(null);
  const first=cards.find(c=>cardKey(c)===initialCard)||cards[0];
@@ -35,7 +37,7 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
    sending.current=true;
    try{
      const spot=LANDMARKS[card.s],note=postcardNote(card);
-     const names=card.c.map(id=>os.characters.find(c=>c.id===id)?.name||'旅伴');
+     const names=card.c.map(id=>isSelfPet(id)?'我':os.characters.find(c=>c.id===id)?.name||'旅伴');
      const recipe={...card};
      delete recipe.arrival;
      delete recipe.pendingNote;
@@ -80,13 +82,14 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
     const subject=part==='note'?'寄语':part==='story'?'见闻':'寄语和见闻';
     const rewrite=part==='note'?!!postcardNote(card):part==='story'?!!card.story:false;
     const action=(rewrite?'重写':'补写')+subject;
-    const lead=os.characters.find(c=>c.id===card.c[0]);
+    const lead=characters.find(c=>c.id===card.c[0]);
     if(!lead){os.addToast('找不到这次旅行的领队','info');return;}
     const ctl=new AbortController();
     writer.current=ctl;
     try{
         const approved=await requestConfirm({title:action+'？',confirmText:action,variant:'info',
-            message:'对话 API 会结合'+lead.name+'的角色设定、可见私聊、记忆、行程和保留的文字，用桌宠的口吻写信。'+
+            message:(isSelfPet(lead.id)?'自己的桌宠带队，对话 API 只读取行程和保留的文字，不读取私聊。':
+                '对话 API 会结合'+lead.name+'的角色设定、可见私聊、记忆、行程和保留的文字，用桌宠的口吻写信。')+
                 (card.c.length>1?'同游伙伴共用这张卡。':'')+
                 (rewrite?'写好后替换原文'+(part==='story'?'及手记中收录的这段见闻':'')+'，已分享的内容不变。':'')});
         if(!approved||ctl.signal.aborted)return;
@@ -145,12 +148,12 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
     {view==='map'?<TravelFootprints sheet={sheet} changeSheet={setSheet} visited={visited} active={active}
         zoom={zoom} onZoom={setZoom} read={n=>{filterBy(n);open('mail');}}/>:<>
     <section className="ta-letters" aria-label="明信片相册">
-        {card?<PostcardView key={key} card={card} characters={os.characters} notify={s=>os.addToast(s,'info')}
+        {card?<PostcardView key={key} card={card} characters={characters} notify={s=>os.addToast(s,'info')}
             album={{readOnly,owner:char,letters:cards,page:i,total:matching.length,turn,direction,filter,select:filterBy,
                 recorded:travelLetter(state,card,char.id).recorded,
-                teller:os.characters.find(c=>c.id===card.c[0])||char,
+                teller:characters.find(c=>c.id===card.c[0])||char,
                 writing,notice,compose,cancel:()=>{writer.current?.abort();writer.current=null;setWriting(false);setNotice('已停止写信。');},
-                onTell:()=>onTell(card),onShare:()=>void share(),onRemove:()=>void remove()}}
+                onTell:()=>onTell(card),onShare:isSelfPet(char.id)?undefined:share,onRemove:()=>void remove()}}
         />:<>
         <AlbumHeading owner={char.name} letters={cards} filter={filter} select={filterBy}/>
         <div className="ta-empty" role="status">

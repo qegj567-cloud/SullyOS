@@ -1,15 +1,16 @@
 import {eyeLights} from './drawnFinishes.js';
-import {originalShines,roundedPath,shineNames,svg} from './geometry.js';
+import {roundedPath,shineNames,svg} from './geometry.js';
+const crossHeight=2.35;
 export const shinePaths={
   dot:'M0,-1 C0.552,-1 1,-0.552 1,0 C1,0.552 0.552,1 0,1 C-0.552,1 -1,0.552 -1,0 C-1,-0.552 -0.552,-1 0,-1 Z',
   star:'M0,-0.905 L0.24,-0.235 0.95,-0.215 0.38,0.215 0.59,0.905 0,0.555 -0.59,0.905 -0.38,0.215 -0.95,-0.215 -0.24,-0.235 Z',
-  cross:'M-0.2,-1 L0.2,-1 0.2,-0.2 1,-0.2 1,0.2 0.2,0.2 0.2,1 -0.2,1 -0.2,0.2 -1,0.2 -1,-0.2 -0.2,-0.2 Z',
+  cross:`M-0.2,-${crossHeight} L0.2,-${crossHeight} 0.2,-0.2 1,-0.2 1,0.2 0.2,0.2 0.2,${crossHeight} -0.2,${crossHeight} -0.2,0.2 -1,0.2 -1,-0.2 -0.2,-0.2 Z`,
   spark:'M0,-1 C0.093,-0.427 0.427,-0.093 1,0 C0.427,0.093 0.093,0.427 0,1 C-0.093,0.427 -0.427,0.093 -1,0 C-0.427,-0.093 -0.093,-0.427 0,-1 Z',
 };
 export function shineSymbol(kind,curve=0,fill='white'){
   if(kind==='dot' && !curve)return svg('circle',{r:1,fill});
-  const path=shinePaths[kind];
-  return svg('path',{d:curve?roundedPath(path,[-1,-1,1,1],curve):path,fill});
+  const path=shinePaths[kind],height=kind==='cross'?crossHeight:1;
+  return svg('path',{d:curve?roundedPath(path,[-1,-height,1,height],curve):path,fill});
 }
 export function irisPaint(bounds,color='#9c9c9c'){
   const [l,t,r,b]=bounds;
@@ -23,33 +24,29 @@ export function irisPaint(bounds,color='#9c9c9c'){
     svg('ellipse',{cx:.5,cy:1.08,rx:.43,ry:.28,fill:tone(255,.5)}));
   return paint;
 }
-// Eye positions use a 472 × 472 coordinate space.
-export function originalShineSwatch(code,side,catalog,bounds){
-  const reference=catalog['eyes_'+code].find(s=>s.key===side+'-iris') || catalog.eyes_01.find(s=>s.key===side+'-iris');
-  const [l,t,r,b]=reference.bounds,[x,y,right,bottom]=bounds;
-  const crop=svg('svg',{x,y,width:right-x,height:bottom-y,viewBox:[l,t,r-l,b-t].join(' '),preserveAspectRatio:'none',overflow:'hidden'});
-  const file='highlight-original-'+code;
-  crop.append(svg('image',{href:'../../room3d/face/'+file+'.png',width:472,height:472}));
-  return crop;
-}
-export function drawnShineSwatch(style,side,[l,t,r,b],fill='white'){
-  return svg('path',{d:eyeLights[style][side],transform:'translate('+l+' '+t+') scale('+(r-l)+' '+(b-t)+')',fill,'fill-rule':'evenodd'});
-}
-export function eyeShine(layer,side,catalog,transform){
+export function eyeShine(layer,side,transform,lashAt){
   const {edit,shape}=layer,style=edit.shine;
   if((!style || style==='none') && !edit.highlight)return null;
   const [l,t,r,b]=shape.bounds,w=r-l,h=b-t,cx=(l+r)/2,cy=(t+b)/2;
-  const x=(edit.shineX || 0)+(side==='left'?1:-1)*(edit.shineIn || 0);
-  const y=edit.shineY || 0,scale=(edit.shineSize ?? 100)/100;
+  // Uploaded artwork stays in its own coordinates. Built-in glints share
+  // one anchor, even for composite shapes with satellite dots.
+  const inset=Object.hasOwn(shineNames,style) || Object.hasOwn(eyeLights,style)?w*.12:0;
+  const x=(edit.shineX || 0)+(side==='left'?1:-1)*(inset+(edit.shineIn || 0));
+  // The crescent is the visible part of a full disk behind the upper lash.
+  const anchor=eyeLights[style]?.atLash?lashAt?.(cx+x) ?? cy:cy;
+  const y=anchor+(edit.shineY || 0),scale=(edit.shineSize ?? 100)/100;
   const sx=scale*(edit.shineWidth ?? 100)/100,sy=scale*(edit.shineHeight ?? 100)/100;
   const group=svg('g',{transform,'data-eye-shine':side,'pointer-events':'none'});
-  const adjusted=svg('g',{transform:'translate('+(cx+x)+' '+(cy+y)+') rotate('+(edit.shineAngle || 0)+') scale('+sx+' '+sy+') translate('+(-cx)+' '+(-cy)+')'});
+  const adjusted=svg('g',{transform:'translate('+(cx+x)+' '+y+') rotate('+(edit.shineAngle || 0)+') scale('+sx+' '+sy+') translate('+(-cx)+' '+(-cy)+')'});
   if(Object.hasOwn(shineNames,style)){
     const symbol=shineSymbol(style,edit.shineCurve,edit.shineColor);
     symbol.setAttribute('transform','translate('+cx+' '+cy+') scale('+Math.min(w,h)*.16+')');
     adjusted.append(symbol);
-  }else if(Object.hasOwn(eyeLights,style))adjusted.append(drawnShineSwatch(style,side,shape.bounds,edit.shineColor));
-  else if(originalShines.includes(style))adjusted.append(originalShineSwatch(style,side,catalog,shape.bounds));
+  }else if(Object.hasOwn(eyeLights,style)){
+    const light=eyeLights[style],size=Math.min(w,h)*.16;
+    adjusted.append(svg('path',{d:light.path,fill:edit.shineColor || '#ffffff',
+      transform:'translate('+cx+' '+cy+') scale('+(side==='left'?size:-size)+' '+size+') '+(light.transform || '')}));
+  }
   if(edit.highlight)adjusted.append(svg('image',{href:edit.highlight,width:472,height:472}));
   group.append(adjusted);
   return group;

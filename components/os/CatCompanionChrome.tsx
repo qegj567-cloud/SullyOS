@@ -3,8 +3,10 @@ import { Cat, HandTap, PawPrint, TShirt } from '@phosphor-icons/react';
 import { Icons } from '../../constants';
 import { AppID, type CharacterProfile, type ScheduleSlot } from '../../types';
 import './CatCompanionChrome.css';
+import type { FrameShortcut } from './CompanionHome';
 
 type CatCompanionChromeProps = {
+  shortcut: FrameShortcut;
   character: CharacterProfile;
   currentScheduleSlot: ScheduleSlot | null;
   dayProgress: number;
@@ -17,6 +19,7 @@ type CatCompanionChromeProps = {
 };
 
 const CatCompanionChrome: React.FC<CatCompanionChromeProps> = ({
+  shortcut,
   character,
   currentScheduleSlot,
   dayProgress,
@@ -27,17 +30,21 @@ const CatCompanionChrome: React.FC<CatCompanionChromeProps> = ({
   openAllApps,
   onHome,
 }) => {
+  const appearance = shortcut('rail', AppID.Appearance, '外观', <Icons.Appearance />);
   const quickActions = [
     { id: AppID.Date, label: '见面', Icon: Icons.Date },
-    { id: 'wardrobe', label: '衣橱', Icon: TShirt, action: openWardrobe },
+    { id: 'wardrobe' as const, label: '衣橱', Icon: TShirt, action: openWardrobe },
     { id: AppID.Call, label: '通话', Icon: Icons.Call },
   ];
   const dockActions = [
-    { key: 'home', label: '归巢', Icon: Icons.Room, action: onHome },
-    { key: AppID.Chat, label: '对话', Icon: Icons.Chat, action: () => openApp(AppID.Chat) },
-    { key: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments, action: () => openApp(AppID.SpecialMoments) },
-    { key: AppID.Settings, label: '设置', Icon: Icons.Settings, action: () => openApp(AppID.Settings) },
-  ];
+    { key: 'home' as const, label: '归巢', Icon: Icons.Room },
+    { key: AppID.Chat, label: '对话', Icon: Icons.Chat },
+    { key: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments },
+    { key: AppID.Settings, label: '设置', Icon: Icons.Settings },
+  ].map(({ key, label, Icon }) => {
+    const item = shortcut('dock', key === 'home' ? onHome : key, label, <Icon />);
+    return <button key={key} {...item.props}>{item.icon}<span className="max-w-full truncate">{item.label}</span></button>;
+  });
 
   return (
     <div className="companion-cat-chrome pointer-events-none absolute inset-0 z-30" data-testid="companion-cat-chrome">
@@ -53,18 +60,19 @@ const CatCompanionChrome: React.FC<CatCompanionChromeProps> = ({
       </header>
 
       <div className="cat-ear-tools pointer-events-auto" aria-label="舞台工具">
-        <button type="button" onClick={() => openApp(AppID.Appearance)}><Icons.Appearance /><span>外观</span></button>
+        <button {...appearance.props}>{appearance.icon}<span className="truncate">{appearance.label}</span></button>
         <button type="button" onClick={openTouchSettings}><HandTap weight="bold" /><span>触摸</span></button>
       </div>
 
       <aside className="cat-paw-rail pointer-events-auto" aria-label="夜巡快捷入口">
-        {quickActions.map(({ id, label, Icon, action }, index) => (
-          <button key={id} type="button" onClick={action || (() => openApp(id as AppID))} data-companion-wardrobe-trigger={id === 'wardrobe' ? 'true' : undefined}>
+        {quickActions.map(({ id, label, Icon, action }, index) => {
+          const item = shortcut('rail', id === 'wardrobe' ? action : id, label, <Icon />);
+          return <button key={id} {...item.props} data-companion-wardrobe-trigger={id === 'wardrobe' ? 'true' : undefined}>
             <span className="cat-paw-number">0{index + 1}</span>
-            <Icon />
-            <strong>{label}</strong>
-          </button>
-        ))}
+            {item.icon}
+            <strong>{item.label}</strong>
+          </button>;
+        })}
       </aside>
 
       <button type="button" className="cat-current-route pointer-events-auto" onClick={openCharacterSchedule} data-testid="companion-cat-current-trip">
@@ -77,20 +85,16 @@ const CatCompanionChrome: React.FC<CatCompanionChromeProps> = ({
         <span className="cat-route-arrow" aria-hidden>›</span>
       </button>
 
-      <nav className="cat-paw-dock pointer-events-auto" aria-label="夜巡小猫导航">
+      <nav data-pet-ledge="" className="cat-paw-dock pointer-events-auto" aria-label="夜巡小猫导航">
         <div className="cat-dock-side cat-dock-side--left">
-          {dockActions.slice(0, 2).map(({ key, label, Icon, action }) => (
-            <button key={key} type="button" onClick={action}><Icon /><span>{label}</span></button>
-          ))}
+          {dockActions.slice(0, 2)}
         </div>
         <button type="button" className="cat-menu-paw" onClick={openAllApps} aria-label="打开全部功能">
           <span aria-hidden><PawPrint weight="fill" /></span>
           <strong>全部</strong>
         </button>
         <div className="cat-dock-side cat-dock-side--right">
-          {dockActions.slice(2).map(({ key, label, Icon, action }) => (
-            <button key={key} type="button" onClick={action}><Icon /><span>{label}</span></button>
-          ))}
+          {dockActions.slice(2)}
         </div>
       </nav>
     </div>

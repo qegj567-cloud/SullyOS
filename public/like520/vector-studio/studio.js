@@ -1,20 +1,25 @@
 import {loadStudioAssets} from './vectorAssets.js';
-import {createPetScene,noseTransform,drawNose} from './petScene.js';
+import {thumbnailQueue} from './thumbnailQueue.js';
+import {availableHair,hairName,rollHair,tailType} from './hairChoices.js';
+import {applyHairPreset,hairPresetChoices,stackHairPreset,wearingHairPreset} from './hairPresets.js';
+import {frontHairCard,hairCardBox,hairPresetCard} from './hairPresetCard.js';
+import {createPetScene,noseTransform,drawNose,repaintOutline} from './petScene.js';
 import {eyeLights,hairLights,mouthStyles,noseStyles} from './drawnFinishes.js';
 import {mouthShapes} from './mouthShapes.js';
 import {artworkTypes,readCanvasArt,uploadedGarments,transformArtwork} from './customArtwork.js';
-import {alignmentGuides} from './alignment.js';
+import {alignmentGuides,dragPoint} from './alignment.js';
+import {rollLook} from './lookChoices.js';
 import {bodysuit} from './basewear.js';
-import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill, hairGradients, defaultGradientStrength, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, originalShines, pose, readProject, shineNames, shapedPath, svg, units} from './geometry.js';
+import {faceFeatures,setHiddenFeatures,defaultInk,defaultNose,defaultMouth,mouthColor,noseOffset,noseRange,arcIris,hairLightStyles,hairLightPaint,defaultHairLightOpacity,hairFill,hairPath,drawHairTone, hairPieceColor, defaultHairColor, hairGradients, defaultGradientStrength, hairGroup, hairShape, hairSourcesMatch, isExtra, isHair, matchesHair, baseColor,categories, controls, defaults, drawPiece, imageLayer, labels, newProject, pose, readProject, usesPreviousHair, shineNames, svg, units} from './geometry.js';
 import {acrossHead,mirrorPlacement,twinOf,peerOf,detach,pairedDelta} from './hairMirror.js';
-import {drawEyes, paintInheritedEyes, eyePart, updateEyeOpening} from './eyes.js';
+import {drawEyes, drawEyeShine, paintInheritedEyes, eyePart, eyelidColor, eyeInk} from './eyes.js';
 import {standingBounds,wearFeedback} from './wearFeedback.js';
 import {petInteraction} from './petInteraction.js';
 import {addPins,contourMate,dragPins,removePins,symmetricOutline} from './contourMirror.js';
 import {contourHandles,editableNodes,eyeContour,maxContourNodes,nearestContour} from './contour.js';
-import {drawnShineSwatch,irisPaint,originalShineSwatch,eyeShine,shineSymbol} from './eyeArt.js';
+import {eyeCard,eyePresets,facePresets,extraEyeParts,presetParts} from './eyePresets.js';
 
-import {drawFigure,figureLayout,figureFrame,figureParts,garmentArtPose,headPose,outfitFitsBody,switchProjectBody} from './figure.js';
+import {drawFigure,figureLayout,figureFrame,figureParts,garmentArtPose,headPose,hairFit,outfitFitsBody,defaultStudioSkin,newStudioFigure,newStudioProject,studioBodies,switchProjectBody} from './figure.js';
 import {partImage} from './partImages.js';
 import {expandVectorImages,frameVector,isSvgFile,isVector,vectorFile} from './vectorArtwork.js';
 import {preparePortrait,portraitPng} from './portrait.js';
@@ -23,14 +28,13 @@ import {figureEditor} from './figureEditor.js';
 import {pinClosetSpace,wearGarments,deleteUploadedGarment} from './personalCloset.js';
 import {expandLook} from './wardrobeLooks.js';
 import {mobileWorkbench, addNudges} from './mobileWorkbench.js';
-import {panelResize,revealFine} from './panelResize.js';
+import {panelResize} from './panelResize.js';
 let figureData,figureUI;
 const figureMode=()=>category==='skin' || category==='clothes';
 const editingLegs=()=>category==='clothes' && figureUI?.isLegwear();
 const customBody=()=>Boolean(project.figure && project.figure.body!=='original');
 const emptyFigure={body:'original',symmetry:true,clothes:{},edits:{}};
 const $ = id => document.getElementById(id);
-$('fine').ontoggle=()=>{if(!figureMode()){document.body.dataset.fineOpen=String($('fine').open);revealFine($('fine'),$('inspector'));}};
 $('inspector').insertBefore($('wornBar'),$('placement'));
 const stage = $('stage');
 const character=svg('g',{'data-preview-character':''});
@@ -66,13 +70,16 @@ const phoneRail=matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1
 let catalog, items;
 let project = newProject(), category = 'fronthair', piece = 'center', scope = 'all';
 let drag = null, noticeTimer, dirty = false;
-let eyeSide='both', eyeStep='iris', lastHairCategory='fronthair';
+let eyeSide='both', eyeStep='combo', lastHairCategory='fronthair';
 let contourMode=false,pointIndex=0,pointKey='',addingPointTo='';
-const noseMode=()=>category==='eyes' && eyeStep==='nose';
-const faceChoice=(step=eyeStep)=>step==='nose' || step==='mouth';
+const singleFeature=()=>category==='eyes' && (eyeStep==='nose' || eyeStep==='mouth');
+const featureUnavailable=()=>eyeStep==='nose'?project.nose.style==='none':project.mouthStyle==='none' || !!activeArt('mouth');
+const overview=(step=eyeStep)=>step==='combo' || step==='preset';
+const faceChoice=(step=eyeStep)=>step==='nose' || step==='mouth' || overview(step);
 const irisFinish=()=>eyeStep==='art' || eyeStep==='shine';
+const noEyeStyles=()=>eyeStep==='place' || eyeStep==='white';
 const eyeKind=()=>irisFinish()?'iris':eyeStep;
-const eyeKey=side=>eyeStep==='place'?side:side+'-'+eyeKind();
+const eyeKey=side=>eyeStep==='place' || overview()?side:side+'-'+eyeKind();
 let revision=0, savedRevision=0, sequence=0, gesture=null;
 let initial=project;
 let multiMode=false, multiOwner=null, selectedKeys=new Set();
@@ -95,17 +102,18 @@ const mobileUI=mobileWorkbench({
   portrait,
   caption:()=>{
     if(category==='hairshine')return '发丝高光';
+    if(isHair(category) && workspaceMode==='styles' && hairScope!=='single')return hairScope==='all'?'整套发型':hairScopes[hairScope];
     if(editingLegs() && workspaceMode==='library')return '腿部';
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='looks')return '整套穿搭';
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='sets')return ($('figureNavigation').querySelector('[aria-pressed=true]')?.textContent || '衣服')+'组合';
     if(category==='skin'){
-      if(workspaceMode==='library')return '选择素体';
+      if(workspaceMode==='library')return figureUI?.editingEars()?'选择耳朵':'选择素体';
       if(workspaceMode==='color')return $('figurePanel').querySelector('.figure-tools h2')?.textContent || bodyName(activeBody())+' · 全身肤色';
       return $('figurePanel').querySelector('.body-part-tools h2')?.textContent || bodyName(activeBody());
     }
     if(figureMode())return $('figurePanel').querySelector('.figure-tools h2')?.textContent || $('figureNavigation').querySelector('[aria-pressed=true]')?.textContent || '衣橱';
     if(category==='eyes' && stepHidden(eyeStep))return '五官';
-    if(category==='eyes' && faceChoice())return steps[eyeStep];
+    if(category==='eyes' && faceChoice())return eyeStep==='combo'?'五官预设':eyeStep==='preset'?'眼睛预设':steps[eyeStep];
     if(category==='eyes')return steps[eyeStep]+' · '+({both:'双眼',left:'左眼',right:'右眼'})[eyeSide];
     if(multipleHairTargets())return '已选 '+selectedKeys.size+' 片';
     return $('inspector').hidden?categories[category]:$('inspectorTitle').textContent;
@@ -131,18 +139,21 @@ const mobileUI=mobileWorkbench({
       if(library.dataset.view==='looks')return library.querySelectorAll('.look-gallery .outfit-preset');
       return library.dataset.view==='items'?library.querySelectorAll('.wardrobe-gallery [data-garment]:not([data-garment=none])'):[];
     }
-    if(category==='skin' || eyeStep==='place' && category==='eyes' || workspaceMode==='layers')return [];
-    if(isHair(category) && workspaceMode!=='styles'){
-      return $('hairList').dataset.mode==='add' || multiMode?[]:$('hairList').querySelectorAll('.replace-hair');
+    if(category==='skin' || noEyeStyles() && category==='eyes' || workspaceMode==='layers')return [];
+    if(isHair(category)){
+      if(stackingHair())return [];
+      if(workspaceMode!=='styles')return multiMode?[]:$('hairList').querySelectorAll('.replace-hair');
     }
     return $('styles').querySelectorAll('button:not(:disabled)');
   },
   onColorUnavailable:()=>{if(workspaceMode==='color')switchWorkspace('library');},
 });
 function updateWorkspace(){
-  const hair=isHair(category),onlyAdjust=category==='eyes' && !stepHidden(eyeStep) && eyeStep==='place';
-  $('libraryLabel').textContent=category==='skin'?'选素体':'选款';
-  const libraryOnly=category==='hairshine' || (category==='eyes' && (eyeStep==='mouth' || stepHidden(eyeStep))) || (noseMode() && project.nose.style==='none');
+  const hair=isHair(category),onlyAdjust=category==='eyes' && !stepHidden(eyeStep) && noEyeStyles();
+  $('libraryLabel').textContent=category==='skin'?(figureUI?.editingEars()?'选耳朵':'选素体'):'选款';
+  const ears=figureUI?.editingEars();
+  if(ears && workspaceMode==='adjust')workspaceMode='library';
+  const libraryOnly=category==='hairshine' || (category==='eyes' && (overview() || stepHidden(eyeStep))) || (singleFeature() && featureUnavailable());
   if(libraryOnly)workspaceMode='library';
   else if(onlyAdjust && workspaceMode!=='color')workspaceMode='adjust';
   else if(!hair && ['styles','layers'].includes(workspaceMode))workspaceMode='library';
@@ -151,7 +162,7 @@ function updateWorkspace(){
   for(const b of document.querySelectorAll('#workspaceModes [data-workspace-mode],#hairShelves button')){
     const mode=b.dataset.workspaceMode;
     if(mode==='adjust')b.disabled=multipleHairTargets();
-    b.hidden=(onlyAdjust && mode==='library') || (libraryOnly && mode!=='library');
+    b.hidden=(onlyAdjust && mode==='library') || (libraryOnly && mode!=='library') || (ears && mode==='adjust');
     const active=mode===workspaceMode || (b.parentNode===$('workspaceModes') && mode==='library' && ['styles','layers'].includes(workspaceMode));
     b.setAttribute('aria-pressed',String(active));
   }
@@ -175,6 +186,7 @@ function switchWorkspace(mode){
   }
   if(isHair(category) && ['library','styles','layers'].includes(mode)){
     hairShelf=mode;
+    handlesVisible=mode!=='styles';
     openDrawer(mode);
     $('drawerContent').scrollTop=hairScroll.get(category+mode) || 0;
   }
@@ -233,12 +245,12 @@ function updateDrawer(){
     button.disabled=tab==='adjust' && multiMode && selectedKeys.size!==1;
     button.setAttribute('aria-expanded',String(tab===drawer));
     button.setAttribute('aria-controls','drawerContent');
-    if(tab==='styles')button.textContent=category==='eyes'?'五官搭配':'整套发型';
+    if(tab==='styles')button.textContent=category==='eyes'?'五官搭配':'款式';
   }
   const folded=hair?drawer==='closed':Boolean(foldedShelves[category]);
   document.body.dataset.libraryClosed=String(folded);
   const toggle=$('foldDrawer');
-  toggle.hidden=category==='skin' || (category==='eyes' && (stepHidden(eyeStep) || eyeStep==='place'));
+  toggle.hidden=category==='skin' || (category==='eyes' && (stepHidden(eyeStep) || noEyeStyles()));
   toggle.textContent=folded?'展开款式':'收起款式';
   toggle.setAttribute('aria-label',folded?'展开款式库':'收起款式库');
   toggle.setAttribute('aria-expanded',String(!folded));
@@ -277,25 +289,26 @@ $('tints').onchange=()=>{renderPanel();renderStage();};
 let past=[], future=[];
 const activeBody=()=>project.figure?.body || 'original';
 const bodyName=id=>id==='original'?'原始素体':'素体 '+id;
-const selection = () => project.selected[category];
+const selection = () => project.selected[category] ?? null;
 const editsFor = (id, key) => project.edits[id]?.[key] || {};
-const hairColorFor=(id,key)=>project.hairPieceColors?(editsFor(id,key).color || project.hairColor):project.hairColor;
+const hairColorFor=(id,key)=>hairPieceColor(project,id,key);
 const workingSide=()=>eyeSide==='right'?'right':'left';
+const lidColor=()=>eyelidColor(project,catalog,figureData);
 const currentEyePart=key=>eyePart(catalog,project.selected.eyes,project.edits[project.selected.eyes] || {},key);
 const activeSides = () => eyeSide==='both'?['left','right']:[eyeSide];
 const hairKeys=id=>[...catalog[id].map(s=>s.key),...Object.keys(project.edits[id] || {}).filter(isExtra)];
 const shapes=()=>isHair(category) && selection()
   ? [...hairKeys(selection()),hairGroup].map(key=>shapeFor(selection(),key))
   : catalog[category==='eyes'?'eyes_01':selection()] || [];
-const currentEdit = () => noseMode()?project.nose:editsFor(selection(), piece);
+const currentEdit = () => singleFeature()?project[eyeStep]:editsFor(selection(), piece);
 const shapeFor=(id,key)=>id.startsWith('eyes_') ? eyePart(catalog,id,project.edits[id] || {},key).shape
   : isHair(id.split('_')[0]) ? hairShape(catalog,id,project.edits[id] || {},key)
   : catalog[editsFor(id,key).source || id]?.find(s=>s.key===key);
 function groupPose(cat,id){
   return pose(cat,shapeFor(id,hairGroup),editsFor(id,hairGroup));
 }
-function headTransform(){
-  if(customBody())return headPose(figureData,project.figure);
+function headTransform(cat=category,uploaded=false){
+  if(customBody())return headPose(figureData,project.figure,cat,uploaded);
   return project.selected.skin?pose('skin',shapeFor(project.selected.skin,'head'),editsFor(project.selected.skin,'head')):new DOMMatrix();
 }
 function parentPose(key){
@@ -339,7 +352,16 @@ function syncHistory() {
 function remember() {
   if (gesture?.recorded) return;
   if (gesture) gesture.recorded=true;
-  past.push(snapshot()); if(past.length>50) past.shift();
+  // Paint immediately, but a second finger may still turn this drag into a
+  // pinch. Keep its usual undo snapshot pending so even redo stays intact.
+  if (touches.has(gesture?.pointer)) {
+    gesture.before=snapshot();
+    return;
+  }
+  commitEdit(snapshot());
+}
+function commitEdit(before) {
+  past.push(before); if(past.length>50) past.shift();
   future.length=0; revision=++sequence;dirty=true;syncHistory();
 }
 function refreshEditor(){
@@ -386,6 +408,7 @@ function writeSingle(id,key,field,value) {
   const edits=project.edits[id] ??= {};
   const target=edits[key] ??= {};
   if(value===null)delete target[field];else target[field]=value;
+  if(field==='color' && value && /-(upper|lower)$/.test(key))delete target.followHair;
 }
 function transaction(fn) {
   const old=gesture;
@@ -393,11 +416,11 @@ function transaction(fn) {
   try { fn(); } finally {gesture=old;}
 }
 function setEdit(field, value) {
-  if(noseMode()){
+  if(singleFeature()){
     if(!['x','y','color'].includes(field))return;
     const next=field==='color'?value:noseOffset(value);
-    if(project.nose[field]===next)return;
-    remember();project.nose={...project.nose,[field]:next};
+    if(project[eyeStep][field]===next)return;
+    remember();project[eyeStep]={...project[eyeStep],[field]:next};
     return;
   }
   if(category!=='eyes' || eyeSide!=='both') return writeEdit(selection(),piece,field,value);
@@ -417,7 +440,7 @@ function olderBody(){
     figureUI.cancel();stopMulti();gesture=null;drag=null;
     remember();
     const {bodySlots}=switchProjectBody(figureData,project,draft.figure.body);
-    project={...structuredClone(draft),bodySlots,hideFace:project.hideFace,hiddenFeatures:project.hiddenFeatures};
+    project={...structuredClone(draft),bodySlots,hideFace:project.hideFace,hiddenFeatures:project.hiddenFeatures,eyesOverHair:project.eyesOverHair,rearHairLight:project.rearHairLight,hairBase:project.hairBase};
     resetCamera();scope='all';refreshEditor();
   }}));
 }
@@ -454,6 +477,12 @@ function switchBody(body){
   figureUI.cancel();stopMulti();gesture=null;drag=null;
   remember();
   project=switchProjectBody(figureData,project,body);
+  if(body!=='original' && project.selected.back1==='back1_01' && !project.edits.back1_01){
+    project.selected={...project.selected,back1:'back1_cap1'};
+  }
+  if(body==='original' && project.selected.back1==='back1_cap1' && !project.edits.back1_cap1){
+    project.selected={...project.selected,back1:'back1_01'};
+  }
   resetCamera();scope='all';refreshEditor();
 }
 $('reset').onclick=()=>{
@@ -513,13 +542,15 @@ function refreshHairStage(changedKey){
     renderStage();return;
   }
   if(changedKey){
-    const shape=shapeFor(selection(),changedKey);
-    const node=drawHair(category,selection(),changedKey,shape);
-    const before=hairNodes.get(changedKey);
-    if(before)before.replaceWith(node);
-    else{
-      const keys=hairKeys(selection()),next=keys.slice(keys.indexOf(changedKey)+1).find(k=>hairNodes.has(k));
-      group.insertBefore(node,hairNodes.get(next) || null);
+    // A symmetric control point can move two locks in a single frame.
+    for(const key of Array.isArray(changedKey)?changedKey:[changedKey]){
+      const node=drawHair(category,selection(),key,shapeFor(selection(),key));
+      const before=hairNodes.get(key);
+      if(before)before.replaceWith(node);
+      else{
+        const keys=hairKeys(selection()),next=keys.slice(keys.indexOf(key)+1).find(k=>hairNodes.has(k));
+        group.insertBefore(node,hairNodes.get(next) || null);
+      }
     }
     syncHairOutline(group,category,selection());
   }
@@ -528,7 +559,19 @@ function refreshHairStage(changedKey){
 }
 let handlesVisible=true;
 let hairNodes=new Map(), selectedContours=new Map(), poseFrame=0;
-function decorateStage(){
+function enableShinePick(shine){
+  // A custom or legacy bitmap covers the entire iris even in transparent
+  // areas. Only grab those images when explicitly editing highlights.
+  if(!shine || (eyeStep!=='shine' && shine.querySelector('image')))return;
+  // Inherit "auto" on the real eye and "none" inside the fringe overlay's
+  // SVG <use>. An explicit value would let the copy intercept the drag.
+  shine.removeAttribute('pointer-events');
+  shine.setAttribute('cursor','move');
+  if(eyeStep==='shine' && handlesVisible && activeSides().includes(shine.dataset.eyeShine)){
+    shine.setAttribute('data-current-layer','');
+  }
+}
+function decorateStage(measure=true){
   updateScope();
   $('pieceTools').hidden=true;
   $('editRail').hidden=true;
@@ -539,7 +582,7 @@ function decorateStage(){
   stage.parentElement.classList.remove('editing-artwork');
   hairNodes.clear();selectedContours.clear();
   const eye=category==='eyes';
-  if(scope==='all' && !drag && !figureUI?.dragging())standing=standingBounds(character,project.figure);
+  if(measure && scope==='all' && !drag && !figureUI?.dragging())standing=standingBounds(character,project.figure);
   applyCamera();
   stage.classList.toggle('pet-interaction',interactive);
   if(interactive || eye && stepHidden(eyeStep)){stage.classList.remove('eye-picking');return;}
@@ -550,14 +593,16 @@ function decorateStage(){
     drawArtworkHandles(artKey);
     return;
   }
+  if(eye && (overview() || eyeStep==='iris' || eyeStep==='shine')){
+    for(const shine of character.querySelectorAll('[data-eye-shine]'))enableShinePick(shine);
+  }
   if(eye && faceChoice())return;
   if(bodyOverview())return;
   if(category==='clothes' || (category==='skin' && customBody())){figureUI.decorate(handlesVisible);return;}
   if(!selection())return;
   if(eye && eyeStep!=='place'){
     for(const side of activeSides()){
-      if(handlesVisible)stage.querySelector('[data-piece="'+eyeKey(side)+'"]')?.setAttribute('data-current-layer','');
-      if(eyeStep==='shine')stage.querySelector('[data-eye-shine="'+side+'"]')?.setAttribute('pointer-events','visiblePainted');
+      if(handlesVisible && eyeStep!=='shine')stage.querySelector('[data-piece="'+eyeKey(side)+'"]')?.setAttribute('data-current-layer','');
     }
     if(irisFinish())return;
   }
@@ -753,14 +798,19 @@ function paintPose(){
   }
   if(editingArtwork()){renderStage();syncNumbers();return;}
   if(interactive){renderStage();syncNumbers();return;}
-  if(noseMode()){
-    character.querySelector('[data-category="nose"]')?.setAttribute('transform',noseTransform(project.nose));
+  if(singleFeature()){
+    character.querySelector('[data-category="'+eyeStep+'"]')?.setAttribute('transform',noseTransform(project[eyeStep]));
     syncNumbers();return;
   }
-  if(drag?.action==='contour'){renderStage();return;}
+  if(drag?.action==='contour'){
+    if(category==='eyes')refreshEyes();
+    else if(drag.link)refreshHairStage(drag.link.keys);
+    else renderStage();
+    return;
+  }
   if(!selection()){renderStage();syncNumbers();return;}
   if(category==='eyes'){
-    const rebuild=reshapeEye || ['lid','white'].includes(eyeStep);
+    const rebuild=reshapeEye || ['iris','upper','white'].includes(eyeStep);
     reshapeEye=false;
     for(const side of activeSides()){
       const eye=stage.querySelector('[data-eye="'+side+'"]');
@@ -772,19 +822,18 @@ function paintPose(){
         if(!node)continue;
         const transform=pose('eyes',part.shape,part.edit).toString();
         node.setAttribute('transform',transform);
-        if(eyeStep==='upper')updateEyeOpening(eye,part);
         const oldShine=eye.querySelector('[data-eye-shine]');
         if(oldShine && eyeStep==='shine'){
-          const shine=eyeShine(part,side,catalog,transform);
+          const shine=drawEyeShine(part,side,currentEyePart(side+'-upper'));
           shine.setAttribute('clip-path',oldShine.getAttribute('clip-path'));
-          shine.setAttribute('pointer-events','visiblePainted');
+          enableShinePick(shine);
           oldShine.replaceWith(shine);
-        }else if(oldShine && eyeStep==='iris')oldShine.setAttribute('transform',transform);
+        }
       }else{
         const key=eyeKey(side);
-        const updated=drawEyes(selection(),catalog,project.edits[selection()] || {},[scope==='piece'?key:side],project.hairColor,project.hiddenFeatures);
+        const updated=drawEyes(selection(),catalog,project.edits[selection()] || {},[scope==='piece'?key:side],project.hairColor,project.hiddenFeatures,'',lidColor());
         updated.querySelector('[data-piece="'+key+'"]')?.setAttribute('data-current-layer','');
-        if(eyeStep==='shine')updated.querySelector('[data-eye-shine]')?.setAttribute('pointer-events','visiblePainted');
+        if(eyeStep==='shine' || eyeStep==='iris')enableShinePick(updated.querySelector('[data-eye-shine]'));
         eye.replaceWith(updated.firstElementChild);
       }
     }
@@ -913,7 +962,7 @@ function placePieceTools(x,y){
 // Touch browsers can suppress the first button click after a captured canvas drag.
 let afterTouchDrag=false,buttonTap=null;
 document.addEventListener('touchstart',e=>{
-  const button=e.target.closest('main button,header button'),touch=e.touches[0];
+  const button=e.target.closest('main button,header button,main .figure-layers > summary'),touch=e.touches[0];
   buttonTap=e.touches.length===1 && button && button.id!=='panelResize' && (afterTouchDrag || button.closest('#editRail,#pieceTools,#changeEdge,#flipSelection,#deleteFigureLayer'))?{button,touch}:null;
   afterTouchDrag=false;
 },{passive:true});
@@ -925,18 +974,7 @@ document.addEventListener('touchend',e=>{
     !tap.button.contains(document.elementFromPoint(end.clientX,end.clientY)))return;
   e.preventDefault();tap.button.click();
 },{passive:false});
-function syncNumbers() {
-  for(const [field,spec] of Object.entries(controls)){
-    const input=$('number-'+field);
-    if(!input)continue;
-    const value=currentEdit()[field] ?? spec[3],range=$('range-'+field);
-    if(input.value!==String(value))input.value=value;
-    if(range.value!==String(value))range.value=value;
-    const progress=((value-range.min)/(range.max-range.min)*100)+'%';
-    if(range.style.getPropertyValue('--progress')!==progress)range.style.setProperty('--progress',progress);
-  }
-  $('fine').previousElementSibling?.syncValue?.();
-}
+let syncNumbers=()=>{};
 
 let hairPaintFrame=0,gradientChanged=false;
 function repaintHair(){
@@ -945,20 +983,26 @@ function repaintHair(){
   if(!isHair(category) || !selection())return;
   $('styles').style.setProperty('--hair-preview',project.hairColor);
   if(interactive || character.querySelector('[data-hair-linked]')){renderStage();return;}
+  character.querySelector('[data-hair-base]')?.setAttribute('fill',project.hairColor);
   paintInheritedEyes(character,project.hairColor);
+  const painter=drawing();
+  let replaced=false;
   for(const [cat,id] of Object.entries(project.selected)){
     if(!id || !isHair(cat))continue;
     const group=character.querySelector('#studio-'+cat);
     for(const node of group?.querySelectorAll(':scope > [data-piece]') || []){
       const key=node.dataset.piece,color=hairColorFor(id,key);
       if(!refreshGradient && node.dataset.hairColor===color)continue;
-      const replacement=drawHair(cat,id,key,shapeFor(id,key));
+      const replacement=painter.drawHair(cat,id,key,shapeFor(id,key),node);
+      if(replacement===node)continue;
+      replaced=true;
       if(cat!==category)replacement.setAttribute('pointer-events','none');
       node.replaceWith(replacement);
     }
   }
+  if(!replaced)return;
   character.querySelectorAll(':scope > [data-edit-overlay],:scope > [data-handles]').forEach(n=>n.remove());
-  decorateStage();
+  decorateStage(false);
 }
 function toggleHairSplit(){
   remember();project.hairPieceColors=!project.hairPieceColors;
@@ -973,7 +1017,9 @@ function renderColor(enabled,slot,shine){
   if(!enabled)return;
   const field=shine?'shineColor':'color',edit=currentEdit(),hair=isHair(category);
   const colorKey=hair && piece===hairGroup?hairKeys(selection()).find(k=>editsFor(selection(),k).visible ?? !shapeFor(selection(),k).optional) || piece:piece;
-  const value=hair?hairColorFor(selection(),colorKey):edit[field] || (category==='eyes' && matchesHair(piece)?project.hairColor:shine?'#ffffff':edit.irisArt===arcIris?'#9c9c9c':baseColor(slot));
+  // The global picker must always edit the unmodified dye, even on a tail.
+  const hairInputColor=()=>project.hairPieceColors?hairColorFor(selection(),colorKey):project.hairColor;
+  const value=hair?hairInputColor():singleFeature() && eyeStep==='mouth'?mouthColor(project):edit[field] || (category==='eyes' && eyeStep==='lid'?lidColor():category==='eyes' && matchesHair(piece)?eyeInk(piece,project.hairColor,edit):shine?'#ffffff':edit.irisArt===arcIris?'#9c9c9c':baseColor(slot));
   const name=shine?'高光':category==='eyes'?(eyeStep==='art'?'眼珠':steps[eyeStep]):project.hairPieceColors?'发片':'头发';
   const picker=document.createElement('label'),input=document.createElement('input');
   picker.textContent=name+'颜色';input.type='color';input.value=value;input.setAttribute('aria-label','自定义'+name+'颜色');
@@ -992,10 +1038,11 @@ function renderColor(enabled,slot,shine){
     input.value=hex;
     for(const swatch of row.querySelectorAll('[data-hex]'))swatch.setAttribute('aria-pressed',String(swatch.dataset.hex===hex));
     if(hair){if(!hairPaintFrame)hairPaintFrame=requestAnimationFrame(repaintHair);}
+    else if(category==='eyes' && !faceChoice())refreshEyes();
     else renderStage();
   };
   input.oninput=()=>{const old=gesture;gesture=session;try{apply(input.value);}finally{gesture=old;}};
-  input.onchange=()=>{if((hair?hairColorFor(selection(),colorKey):currentEdit()[field])!==input.value)apply(input.value);session={};};
+  input.onchange=()=>{if((hair?hairInputColor():currentEdit()[field])!==input.value)apply(input.value);session={};};
   input.onclick=()=>{session={};};
   for(const [label,hex] of [['墨黑','#000000'],['栗棕','#794b3c'],['湖蓝','#547e9b'],['苔绿','#708769'],['灰紫','#967da4'],['纯白','#ffffff'],['樱粉','#f7a8c4'],['莓红','#ab536b'],['奶黄','#fce49c'],['薄荷','#9fe3d2']]){
     const swatch=button('',hex===value,()=>apply(hex));
@@ -1162,78 +1209,46 @@ function hairLabel(id,key,kind){
   const name=mirroredHair(id,key)?'镜像片':labels[kind] || '所选发片';
   return name+(isExtra(key)?' · '+key.slice(6):'');
 }
-function renderSliders(fields,slot){
-  const rows=[],eye=category==='eyes';
-  $('fine').querySelector('summary').textContent=noseMode()?'精确调整 · 左右 / 高低':'精确调整 · 宽高 / 位置 / 旋转';
-  for (const field of fields) {
-    const [title,min,max]=noseMode()?[controls[field][0],-noseRange,noseRange]:controls[field];
-
-    if (field === 'curve' && (category !== 'eyes' || slot.assembly)) continue;
-    const label=document.createElement('div');
-    label.className='adjustment';
-    const name=document.createElement('span');name.textContent=['curve','shineCurve'].includes(field)?'方 ↔ 圆':eye && field==='height'?'高度':title;
-    const input=document.createElement('input'),unit=document.createElement('small');
-    Object.assign(input,{id:'number-'+field,type:'number',min,max,step:1});
-    input.dataset.defaultValue=controls[field][3];
-    input.setAttribute('aria-label',title);unit.textContent=controls[field][4];
-    input.onchange=()=>{
-      if(Number.isFinite(input.valueAsNumber))setEdit(field,limit(field,input.valueAsNumber));
-      syncNumbers();renderStage();
-    };
-    const range=document.createElement('input');
-    Object.assign(range,{id:'range-'+field,type:'range',min,max,step:1});
-    range.setAttribute('aria-label',title+'滑块');
-    range.onpointerdown=e=>{gesture={pointer:e.pointerId};};
-    range.oninput=()=>{
-      setEdit(field,range.valueAsNumber);queuePose(field);
-    };
-    const valueBox=document.createElement('div');valueBox.className='adjustment-value';
-    valueBox.append(input,unit);label.append(name,range,valueBox);
-    if(eye && (field==='angle' || field==='shineAngle')){
-      label.classList.add('rotation-row');
-      const turns=document.createElement('div');turns.className='rotation-buttons';
-      for(const [icon,delta,direction] of [['↶',-15,'逆时针'],['↷',15,'顺时针']]){
-        const turn=document.createElement('button');turn.type='button';turn.textContent=icon;
-        turn.setAttribute('aria-label',direction+'旋转 15 度');
-        turn.onclick=()=>{setEdit(field,limit(field,(currentEdit()[field] || 0)+delta));syncNumbers();renderStage();};
-        turns.append(turn);
-      }
-      label.insertBefore(turns,range);
-    }
-    rows.push(label);
-  }
-  $('sliders').replaceChildren(...rows);
-  addNudges($('sliders'));
-  $('fine').hidden=!rows.length;syncNumbers();
+function renderNudges(fields,slot){
+  const options=fields.filter(key=>key!=='curve' || category==='eyes' && !slot.assembly).map(key=>{
+    const [title,min,max,initial,unit]=controls[key];
+    const name=category==='eyes' && key==='height'?'高度':title;
+    return {key,name,min:singleFeature()?-noseRange:min,max:singleFeature()?noseRange:max,initial,unit};
+  });
+  syncNumbers=addNudges($('adjustPart'),options,
+    key=>currentEdit()[key] ?? controls[key][3],
+    (key,value)=>{setEdit(key,value);renderStage();}
+  ) || (()=>{});
 }
 
-function noseInspector(){
-  $('inspector').hidden=project.nose.style==='none';
-  if(project.nose.style==='none')return;
+function featureInspector(){
+  $('inspector').hidden=featureUnavailable();
+  if($('inspector').hidden)return;
+  const key=eyeStep,name=steps[key],base=key==='mouth'?defaultMouth:defaultNose;
   for(const id of ['pieces','shineOrder','paint','contourTools'])$(id).hidden=true;
   $('source').parentElement.hidden=true;
   $('bodyOptions').replaceChildren();$('pieceOptions').replaceChildren();
   $('placement').hidden=false;
-  $('dragHint').textContent='拖动鼻子调整位置';
-  const reset=button('还原鼻子',false,()=>{
-    if(['x','y','color'].every(k=>project.nose[k]===defaultNose[k]))return;
-    remember();project.nose={...defaultNose,style:project.nose.style};renderPanel();renderStage();
+  $('dragHint').textContent='拖动'+name+'调整位置';
+  const reset=button('还原'+name,false,()=>{
+    if(['x','y','color'].every(k=>project[key][k]===base[k]))return;
+    remember();project[key]={...project[key],x:base.x,y:base.y,color:base.color};renderPanel();renderStage();
   });
   reset.removeAttribute('aria-pressed');
   $('eyeCommands').replaceChildren(reset);
   renderColor(true);
-  renderSliders(['x','y']);
+  renderNudges(['x','y']);
 }
 
 function inspector() {
-  if(noseMode()){noseInspector();return;}
+  if(singleFeature()){featureInspector();return;}
   if (!selection()){$('inspector').hidden=true;return;}
 
   const slots=shapes();
   if (!slots.some(s => s.key === piece)) piece = slots.find(s => s.key === 'center' || s.key === 'left-iris')?.key || slots[0].key;
   const pick=key=>{if(isHair(category)){selectHair(key);return;}piece=key;renderPanel();renderStage();};
   let keys = slots.map(s => s.key);
-  if(keys.includes('center'))keys=['left','center','right',...keys.filter(k=>!['left','center','right'].includes(k))];
+  if(keys.includes('center'))keys=['left','center','right'].filter(k=>keys.includes(k)).concat(keys.filter(k=>!['left','center','right'].includes(k)));
   $('pieces').hidden=category==='eyes' || isHair(category);
   if(isHair(category)){
     const colors=new Map(slots.map((s,i)=>[s.key,palette[i%palette.length]])),targets=new Set(hairTargets());
@@ -1290,7 +1305,7 @@ function inspector() {
       if(visible.indeterminate)visible.checked=false;
     }
     visible.onchange=()=>{setEdit('visible',visible.checked);if(isHair(category))updateHairControls();renderStage();};
-    label.append(visible,white?' 显示眼白':' 显示这片');$('pieceOptions').append(label);
+    label.append(visible,white?' 显示眼白（跟随眼珠）':' 显示这片');$('pieceOptions').append(label);
   }
   if(isHair(category) && isExtra(piece)){
     const remove=document.createElement('button');remove.textContent='移除这片';
@@ -1307,7 +1322,6 @@ function inspector() {
     $('bodyOptions').append(template);
   }
   $('paint').hidden=eye || slot.assembly;
-  document.body.dataset.fineOpen=String($('fine').open);
   if(eye)$('paint').open=irisFinish();
   if(isHair(category))$('inspectorTitle').textContent=categories[category]+' · '+(piece===hairGroup?'整组摆放':hairLabel(selection(),piece,slot.kind));
   const placing=category==='eyes' && eyeStep==='place';
@@ -1325,7 +1339,7 @@ function inspector() {
   }
   const fields=eye?(eyeStep==='shine'?['shineWidth','shineHeight','shineAngle',...(Object.hasOwn(shineNames,currentEdit().shine)?['shineCurve']:[]),'shineSize','shineIn','shineX','shineY']:eyeStep==='art'?[]:
     white?['topHeight','margin','flank','width','height','x','y','angle']:['width','height','angle','x','y',...(eyeStep==='iris'?['curve']:[])]):['width','height','x','y','angle'];
-  renderSliders(fields,slot);
+  renderNudges(fields,slot);
   const uploads=eye?[[eyeStep==='shine'?'highlight':'texture','自定义图片']]:[['texture','纹路'],['highlight','高光']];
   $('overlays').replaceChildren(...uploads.map(([field, name]) => {
     const row = document.createElement('div');
@@ -1383,7 +1397,9 @@ function inspector() {
   $('eyeUploads')?.remove();
   if(eye){
     const holder=document.createElement('div');holder.id='eyeUploads';
-    holder.append(...$('overlays').children);$('styles').prepend(holder);
+    holder.append(...$('overlays').children);
+    if(white)$('pieceOptions').after(holder);
+    else $('styles').prepend(holder);
   }
 }
 
@@ -1411,167 +1427,272 @@ function bodyOptions() {
   $('bodyOptions').append(row);
 }
 
-const steps={iris:'眼珠',white:'眼白',upper:'上睫毛',lower:'下睫毛',lid:'眼皮',brow:'眉毛',art:'眼部贴图',shine:'高光',place:'整眼摆放',nose:'鼻子',mouth:'嘴巴'};
-function setEyeStep(step) {
-  handlesVisible=true;
+const steps={combo:'整合',preset:'眼睛',iris:'眼珠',white:'眼白',upper:'上睫毛',lower:'下睫毛',lid:'眼皮',brow:'眉毛',art:'眼部贴图',shine:'高光',place:'整眼摆放',nose:'鼻子',mouth:'嘴巴'};
+function setEyeStep(step,fromCanvas=false) {
+  const whole=scope==='all' && !poseFrame && !drag && !editingArtwork();
+  handlesVisible=fromCanvas;
   eyeStep=step;
-  if(faceChoice(step))workspaceMode='library';
-  else if(step==='place')workspaceMode='adjust';
+  if(faceChoice(step) || stepHidden(step))workspaceMode='library';
+  else if(noEyeStyles())workspaceMode='adjust';
   else if(workspaceMode!=='color' && !(workspaceMode==='adjust' && contourMode && eyeContour('left-'+step)))workspaceMode='library';
-  drawer='styles';
-  renderPanel();renderStage();
-  $('inspector').scrollTop=0;$('styles').scrollTop=0;
-}
-function featureCards(styles,selected,draw,choose){
-  const cards=Object.entries(styles).map(([id,{name,bounds:[l,t,r,b]}])=>{
-    const card=button('',selected===id,()=>choose(id));
-    card.setAttribute('aria-label',name);
-    const thumb=svg('svg',{viewBox:[l-5,t-5,r-l+10,b-t+10].join(' '),'aria-hidden':'true'});
-    thumb.append(draw(id));
-    const caption=document.createElement('small');caption.textContent=name;
-    card.append(thumb,caption);
-    return card;
-  });
-  const none=button('无',selected==='none',()=>choose('none'));
-  none.setAttribute('aria-label','无');
-  $('styles').replaceChildren(...cards,none);
+  if(overview() || stepHidden(step))scope='all';
+  foldedShelves.eyes=false;drawer='styles';
+  renderPanel();
+  if(whole && !editingArtwork())refreshEyes();else renderStage();
+  $('inspector').scrollTop=$('stylePanel').scrollTop=$('styles').scrollTop=$('drawerContent').scrollTop=0;
 }
 function studioSignal(action,format){
   if(parent!==window && new URLSearchParams(location.search).get('embed')==='desktop-pet'){
     parent.postMessage({type:'vector_pet_feedback',action,format},location.origin);
   }
 }
-$('hideFaceHelp').onclick=()=>{
-  const note=$('hideFaceNote');
-  note.hidden=!note.hidden;
-  $('hideFaceHelp').setAttribute('aria-expanded',String(!note.hidden));
-  studioSignal(note.hidden?'help-close':'help-open');
-};
-const faceChecks=[...$('faceParts').querySelectorAll('input[data-hide]')];
-function stepHidden(step){
-  const key=step==='brow'?'brows':faceChoice(step)?step:'eyes';
-  return project.hideFace || project.hiddenFeatures?.[key]===true;
+for(const key of ['hairBase','rearHairLight']){
+  $(key).onchange=()=>{
+    remember();
+    project[key]=$(key).checked;
+    refreshEditor();
+  };
 }
-$('faceVisibility').onchange=event=>{
-  const input=event.target;
-  if(input!==$('hideFace') && !faceChecks.includes(input))return;
+
+const featureKey=step=>step==='brow'?'brows':['nose','mouth','effects'].includes(step)?step:'eyes';
+const currentFeatures=()=>eyeStep==='combo'?faceFeatures:[featureKey(eyeStep)];
+function stepHidden(step){
+  return project.hideFace===true || step!=='combo' && project.hiddenFeatures?.[featureKey(step)]===true;
+}
+function hideParts(keys,hidden){
+  // A saved "hide all" has no individual flags. Expand it before showing one part.
+  const flags=Object.fromEntries(faceFeatures.map(k=>[k,project.hideFace || !!project.hiddenFeatures?.[k]]));
+  if(!keys.some(k=>flags[k]!==hidden))return;
   remember();
-  if(input===$('hideFace'))for(const check of faceChecks)check.checked=input.checked;
-  setHiddenFeatures(project,Object.fromEntries(faceChecks.map(check=>[check.dataset.hide,check.checked])));
-  studioSignal(input.checked?'hide':'show');
-  foldedShelves.eyes=false;
-  scope='all';
-  renderPanel();renderStage();
-};
+  for(const key of keys)flags[key]=hidden;
+  setHiddenFeatures(project,flags);
+  studioSignal(hidden?'hide':'show');
+}
+function chooseFeature(change,eyesOnly=false){
+  handlesVisible=false;
+  // Showing a hidden eye can also put its copy back above the fringe.
+  const refresh=eyesOnly && !stepHidden(eyeStep) && selection() && !activeArt('eyes');
+  transaction(change);
+  renderPanel();
+  if(refresh && !stepHidden(eyeStep))refreshEyes();else renderStage();
+}
+function hideCurrent(){hideParts(currentFeatures(),true);}
+$('restoreFeature').onclick=()=>chooseFeature(()=>hideParts(currentFeatures(),false));
+$('eyeOverlay').onchange=()=>chooseFeature(()=>{
+  remember();project.eyesOverHair=$('eyeOverlay').checked;
+});
+$('faceEffects').onchange=()=>chooseFeature(()=>hideParts(['effects'],!$('faceEffects').checked));
+
+// Keep every button available to keyboard / previous-next navigation. The
+// fixed-size cards can wait for their SVG until they reach the scroller.
+const thumbnails=thumbnailQueue();
+function mountStyles(cards){
+  const grid=$('styles');
+  // The eye inspector can insert its upload controls before the first card.
+  if(cards[0]?.parentNode===grid)return;
+  thumbnails.reset();
+  for(const [index,card] of cards.entries()){
+    thumbnails.watch(card,index<4 || card.getAttribute('aria-pressed')==='true');
+  }
+  grid.replaceChildren(...cards);
+}
+
+// Swatch art depends on the catalog, side and (for creases) upper lash.
+// Retain just one grid, and never retain a previous project's click handlers.
+let eyeGridKey='',eyePaletteKey='';
+const eyeCards=new Map();
+function eyeOption(side,id,label,active,onChoose,caption=label,preview){
+  const upper=eyeStep==='lid'?currentEyePart(side+'-upper').source:'eyes_01';
+  const key=side+'-'+eyeStep+'-'+upper;
+  if(key!==eyeGridKey){eyeCards.clear();eyeGridKey=key;}
+  let card=eyeCards.get(id);
+  if(!card){
+    card=button('',false,null);
+    card.setAttribute('aria-label',label);
+    const name=document.createElement('small');name.textContent=caption;
+    if(id==='none')card.className='no-feature';
+    else{
+      const step=eyeStep;
+      thumbnails.prepare(card,()=>card.prepend(preview?preview():eyeCard(catalog,side,step,id,upper,drawNose,drawMouth)));
+    }
+    card.append(name);
+    eyeCards.set(id,card);
+  }
+  card.onclick=onChoose;
+  if(card.getAttribute('aria-pressed')!==String(active))card.setAttribute('aria-pressed',String(active));
+  return card;
+}
+
+// Keep the live head transform, fringe mask and remaining outfit mounted.
+function refreshEyes(){
+  const current=character.querySelector('#studio-eyes');
+  if(!current || !selection() || interactive || scope!=='all' || activeArt('eyes')){renderStage();return;}
+  if(!drag)feedback.stop();
+  current.replaceWith(drawEyes(selection(),catalog,project.edits[selection()] || {},null,project.hairColor,project.hiddenFeatures,'',lidColor()));
+  character.querySelectorAll(':scope > [data-handles]').forEach(n=>n.remove());
+  decorateStage(false);
+}
+
+function noneCard(side,active,apply=hideCurrent){
+  return eyeOption(side,'none','无',active,()=>{if(!active)chooseFeature(apply);});
+}
+function featureCards(styles,selected,draw,choose){
+  const hidden=stepHidden(eyeStep);
+  const cards=[noneCard('both',hidden || selected==='none')];
+  for(const [id,{name,bounds:[l,t,r,b]}] of Object.entries(styles)){
+    const active=!hidden && selected===id;
+    cards.push(eyeOption('both',id,name,active,()=>{
+      if(active)return;
+      chooseFeature(()=>{
+        hideParts(currentFeatures(),false);
+        if(selected!==id){remember();choose(id);}
+      });
+    },name,()=>{
+      const thumb=svg('svg',{viewBox:[l-5,t-5,r-l+10,b-t+10].join(' '),'aria-hidden':'true'});
+      thumb.append(draw(id));
+      return thumb;
+    }));
+  }
+  mountStyles(cards);
+}
+
+const eyeLayers=['iris','white','upper','lower','lid'];
+function ensureEyeSelection(){
+  if(activeArt('eyes')){remember();unwearArt('eyes');}
+  if(selection())return;
+  remember();project.selected.eyes='eyes_01';
+  project.edits.eyes_01=Object.fromEntries(catalog.eyes_01.filter(p=>!p.assembly).map(p=>[p.key,{visible:false}]));
+}
+function renderEyePresets(){
+  const combined=eyeStep==='combo',side=combined?'both':eyeSide;
+  const presets=combined?facePresets:eyePresets;
+  const edits=project.edits[selection()] || {};
+  const custom=activeArt('eyes') || combined && activeArt('mouth');
+  const hidden=stepHidden(eyeStep);
+  const off=hidden || (!combined && !custom && (!selection() ||
+    activeSides().every(s=>eyeLayers.every(kind=>!currentEyePart(s+'-'+kind).visible))));
+  const sides=combined?['left','right']:activeSides();
+  const hair=project.hairColor,lid=lidColor();
+  // Reuse the grid across selections, invalidating only for palette changes.
+  const colors=[hair,lid];
+  for(const s of sides){
+    for(const kind of [...eyeLayers,'brow']){
+      const edit=edits[s+'-'+kind];
+      colors.push(edit?.color,edit?.shineColor,edit?.followHair);
+    }
+  }
+  const paletteKey=colors.join('|');
+  if(eyePaletteKey!==paletteKey){eyeCards.clear();eyePaletteKey=paletteKey;}
+  const cards=[noneCard(side,off,()=>{
+    if(side==='both'){hideCurrent();return;}
+    ensureEyeSelection();
+    for(const kind of eyeLayers)writeEdit(selection(),side+'-'+kind,'visible',false);
+  })];
+  const matchable=!off && !custom && !!selection() && (!combined || !['iris','brow','nose','mouth'].some(stepHidden));
+  for(const [i,preset] of presets.entries()){
+    const name=combined?preset.name:preset[0];
+    const parts=Object.assign({},...sides.map(k=>presetParts(preset,k,edits)));
+    const selected=matchable && (!combined || project.mouthStyle===preset.mouth && project.nose.style===preset.nose) &&
+      Object.entries(parts).every(([key,part])=>{
+        const old=edits[key];
+        return old && Object.keys(old).length===Object.keys(part).length &&
+          Object.entries(part).every(([field,value])=>old[field]===value);
+      });
+    cards.push(eyeOption(side,i,(combined?'整合 ':'眼睛预设 ')+name,selected,()=>{
+      if(selected)return;
+      chooseFeature(()=>{
+        remember();
+        ensureEyeSelection();
+        // A separate decision to hide face effects survives a new preset.
+        hideParts(combined && !project.hideFace?['eyes','brows','nose','mouth']:currentFeatures(),false);
+        Object.assign(project.edits[selection()] ??= {},parts);
+        if(combined){
+          unwearArt('mouth');
+          project.mouthStyle=preset.mouth;
+          project.nose={...project.nose,style:preset.nose};
+        }
+      },!combined);
+      if(combined)studioSignal('preset-face');
+    },name,()=>eyeCard(catalog,side,combined?'combo':'preset',i,'eyes_01',drawNose,drawMouth,{parts,hair,lid})));
+  }
+  $('styleTitle').textContent=(combined?'五官预设':'眼睛预设')+' · '+presets.length+' 款';
+  mountStyles(cards);
+}
+
 function eyePanel() {
-  const side=workingSide(), placing=eyeStep==='place';
+  const side=workingSide(),hidden=stepHidden(eyeStep);
   piece=faceChoice()?'left-iris':eyeKey(side);
   $('eyeSides').replaceChildren(...Object.entries({both:'双眼联动',left:'画面左眼',right:'画面右眼'}).map(([k,name])=>
     button(name,k===eyeSide,()=>{eyeSide=k;setEyeStep(eyeStep);})));
-  $('eyeSteps').replaceChildren(...Object.entries(steps).map(([k,name])=>{
-    const tab=button(name,!stepHidden(k) && k===eyeStep,()=>setEyeStep(k));
-    tab.disabled=stepHidden(k);
-    return tab;
-  }));
-  $('stylePanel').hidden=placing && !stepHidden(eyeStep);
-  if(stepHidden(eyeStep)){
-    $('styleTitle').textContent='五官已隐藏，取消勾选即可恢复';
-    $('styles').replaceChildren();
-    return;
-  }
-  if($('stylePanel').hidden)return;
+  $('eyeSteps').replaceChildren(...Object.entries(steps).map(([k,name])=>button(name,k===eyeStep,()=>setEyeStep(k))));
+  $('faceTools').hidden=eyeStep!=='combo';
+  $('eyeOverlay').checked=project.eyesOverHair!==false;
+  $('faceEffects').checked=!stepHidden('effects');
+  $('restoreFeature').hidden=!hidden;
+  $('restoreFeature').textContent=eyeStep==='combo'?'恢复原有五官':'恢复原来的'+({eyes:'眼睛',brows:'眉毛',mouth:'嘴巴',nose:'鼻子'})[featureKey(eyeStep)];
+  if(hidden || overview())$('eyeUploads')?.remove();
+  $('stylePanel').hidden=noEyeStyles() && !hidden;
   $('styleTitle').textContent=steps[eyeStep]+'款式';
+  if(noEyeStyles()){mountStyles([]);return;}
+  if(overview()){renderEyePresets();return;}
   if(eyeStep==='nose'){
-    featureCards(noseStyles,project.nose.style,drawNose,id=>{
-      if(project.nose.style===id)return;
-      remember();project.nose={...project.nose,style:id};renderPanel();renderStage();
-    });
+    featureCards(noseStyles,project.nose.style,drawNose,id=>{project.nose={...project.nose,style:id};});
     return;
   }
   if(eyeStep==='mouth'){
     featureCards(mouthStyles,activeArt('mouth')?null:project.mouthStyle,drawMouth,id=>{
-      if(project.mouthStyle===id && !activeArt('mouth'))return;
-      remember();unwearArt('mouth');project.mouthStyle=id;renderPanel();renderStage();
+      unwearArt('mouth');project.mouthStyle=id;
     });
     return;
   }
   if(irisFinish()){renderEyeFinishes(side);return;}
-  const swatches=[];
+  const off=hidden || (!activeArt('eyes') && (!selection() || activeSides().every(k=>!currentEyePart(k+'-'+eyeStep).visible)));
+  const swatches=[noneCard(side,off,()=>{
+    if(eyeStep==='brow' && eyeSide==='both'){hideCurrent();return;}
+    ensureEyeSelection();
+    for(const k of activeSides())writeEdit(selection(),k+'-'+eyeStep,'visible',false);
+  })];
   for(const item of items.filter(i=>i.categoryKey==='eyes')){
-    const shape=catalog[item.id].find(s=>s.key===piece);
-    if(!shape)continue;
-    const selected=!activeArt('eyes') && selection() && activeSides().every(k=>{
+    if(!catalog[item.id].some(s=>s.key===piece))continue;
+    const selected=!hidden && !activeArt('eyes') && selection() && activeSides().every(k=>{
       const layer=currentEyePart(k+'-'+eyeStep);
       return layer.visible && layer.source===item.id;
     });
-    const b=button('',Boolean(selected),()=>transaction(()=>{
-      if(activeArt('eyes')){remember();unwearArt('eyes');}
-      if(!selection()){
-        remember();project.selected.eyes='eyes_01';
-        for(const slot of catalog.eyes_01.filter(p=>!p.assembly))writeEdit('eyes_01',slot.key,'visible',false);
-      }
+    const b=eyeOption(side,item.id,steps[eyeStep]+' '+item.name,Boolean(selected),()=>chooseFeature(()=>{
+      hideParts(currentFeatures(),false);
+      ensureEyeSelection();
       for(const k of activeSides()){
         const key=k+'-'+eyeStep;
-        handlesVisible=true;
         writeEdit(selection(),key,'source',item.id);
         writeEdit(selection(),key,'visible',true);
       }
-      renderPanel();renderStage();
-    }));
-    b.setAttribute('aria-label',steps[eyeStep]+' '+item.name);
-    const [l,t,r,bottom]=shape.bounds;
-    const thumb=svg('svg',{viewBox:[l-4,t-4,r-l+8,bottom-t+8].join(' '),'aria-hidden':true});
-    thumb.append(svg('path',{d:shape.neutralPath || shape.path,fill:eyeStep==='white'?'#fff':matchesHair(piece)?currentEdit().color || project.hairColor:'#685751','fill-rule':'evenodd'}));
-    const name=document.createElement('small');name.textContent=item.name;b.append(thumb,name);swatches.push(b);
+    },true),item.name);
+    swatches.push(b);
   }
-  swatches.push(button('无',!activeArt('eyes') && (!selection() || activeSides().every(k=>!currentEyePart(k+'-'+eyeStep).visible)),()=>{
-    transaction(()=>{
-      if(activeArt('eyes')){remember();unwearArt('eyes');}
-      if(selection())activeSides().forEach(k=>writeEdit(selection(),k+'-'+eyeStep,'visible',false));
-    });
-    setEyeStep(eyeStep);
-  }));
-  $('styles').replaceChildren(...swatches);
+  mountStyles(swatches);
 }
 
 function renderEyeFinishes(side){
   const art=eyeStep==='art',field=art?'irisArt':'shine';
-  const choices=art?[arcIris]:[...Object.keys(eyeLights).filter(key=>key!=='sully'||items.some(item=>item.id==='eyes_sully')),...Object.keys(shineNames),...originalShines];
+  const choices=art?[arcIris]:[...Object.keys(eyeLights).filter(key=>key!=='sully'||items.some(item=>item.id==='eyes_sully')),...Object.keys(shineNames)];
   const buttons=['none',...choices].map(code=>{
     const name=code==='none'?'无':art?'三段弧纹':eyeLights[code]?.name || shineNames[code] || '高光 '+code;
-    const active=!activeArt('eyes') && activeSides().every(k=>!editsFor(selection(),k+'-iris')[art?'texture':'highlight'] && (editsFor(selection(),k+'-iris')[field] || 'none')===code);
-    const b=button('',active,()=>{
+    const active=stepHidden(eyeStep)?code==='none':!activeArt('eyes') && activeSides().every(k=>!editsFor(selection(),k+'-iris')[art?'texture':'highlight'] && (editsFor(selection(),k+'-iris')[field] || 'none')===code);
+    const b=eyeOption(side,code,name,active,()=>{
       if(!selection() || active)return;
-      transaction(()=>{
-        if(activeArt('eyes')){remember();unwearArt('eyes');}
+      chooseFeature(()=>{
+        hideParts(['eyes'],false);
+        ensureEyeSelection();
         activeSides().forEach(k=>{writeEdit(selection(),k+'-iris',field,code);writeEdit(selection(),k+'-iris',art?'texture':'highlight',null);});
-      });
-      renderPanel();renderStage();
-    });
-    b.disabled=!selection();b.setAttribute('aria-label',name);
-    if(code==='none')b.textContent=name;
-    else{
-      const thumb=svg('svg',{viewBox:'0 0 48 48','aria-hidden':true});
-      if(art){
-        const layer=eyePart(catalog,selection() || 'eyes_01',project.edits[selection()] || {},side+'-iris');
-        const shape=layer.shape,[l,t,r,b]=shape.bounds;
-        thumb.setAttribute('viewBox',[l-3,t-3,r-l+6,b-t+6].join(' '));
-        const clip=svg('clipPath',{id:'iris-art-preview'}),paint=svg('g',{'clip-path':'url(#iris-art-preview)'});
-        clip.append(svg('path',{d:shapedPath({...shape,path:shape.neutralPath || shape.path},layer.edit.curve)}));
-        paint.append(irisPaint(shape.bounds,layer.edit.color));thumb.append(clip,paint);
-      }else if(Object.hasOwn(eyeLights,code)){thumb.append(drawnShineSwatch(code,side,[4,4,44,44]));
-      }else if(Object.hasOwn(shineNames,code)){
-        const symbol=shineSymbol(code);symbol.setAttribute('transform','translate(24 24) scale(13)');thumb.append(symbol);
-      }else thumb.append(originalShineSwatch(code,side,catalog,[5,2,43,43]));
-      const caption=document.createElement('small');caption.textContent=art?name:eyeLights[code]?.name || shineNames[code] || code;
-      b.append(thumb,caption);
-    }
+      },true);
+    },art?name:eyeLights[code]?.name || shineNames[code] || code);
+    b.disabled=!selection();
     return b;
   });
-  $('styles').replaceChildren(...buttons);
+  mountStyles(buttons);
 }
 function insertHair(source,kind,copy,offset){
-  const id=selection() || items.find(i=>i.categoryKey===category).id;
+  const id=selection() || shelfHair().find(i=>i.categoryKey===category).id;
   remember();
   const slots=project.edits[id] ??= {};
   if(!selection()){
@@ -1699,7 +1820,7 @@ $('canvasDelete').onclick=()=>{
 function galleryMode(mode){
   $('hairList').dataset.mode=mode;
   mobileUI.refresh();
-  for(const b of $('libraryMode').children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+  for(const b of document.querySelectorAll('#libraryMode button,#styleMode button'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
 }
 function updateHairControls(){
   updateDrawer();inspector();renderHairLibrary();
@@ -1744,7 +1865,10 @@ function renderHairGradients(){
   const inherited=project.hairGradientStrength ?? defaultGradientStrength;
   const builtIn=edit=>!edit.texture && !edit.highlight;
   const targets=keys.filter(key=>builtIn(editsFor(selection(),key)));
-  const values=new Set(all?[inherited]:targets.map(key=>editsFor(selection(),key).gradientStrength ?? inherited));
+  const presets=new Map(targets.map(key=>[key,shapeFor(selection(),key)?.gradientStrength ?? defaultGradientStrength]));
+  const presetFor=key=>presets.get(key);
+  const inheritedFor=key=>project.hairGradientStrength ?? presetFor(key);
+  const values=new Set(all?[inherited]:targets.map(key=>editsFor(selection(),key).gradientStrength ?? inheritedFor(key)));
   for(const edit of overrides)if(edit.gradientStrength!=null && builtIn(edit))values.add(edit.gradientStrength);
   const disabled=(!all && !targets.length) || (modes.size===1 && modes.has('flat'));
   strength.disabled=disabled;
@@ -1754,7 +1878,9 @@ function renderHairGradients(){
     strength.setAttribute('aria-valuetext',label);
     $('gradientPercent').value=label;
     $('mobileGradientToggle').textContent='渐变 '+(disabled?'关':label);
-    reset.disabled=disabled || (!mixed && value===defaultGradientStrength);
+    reset.disabled=disabled || (all
+      ? project.hairGradientStrength==null && !overrides.some(edit=>builtIn(edit) && edit.gradientStrength!=null)
+      : targets.every(key=>(editsFor(selection(),key).gradientStrength ?? inheritedFor(key))===presetFor(key)));
   };
   display(values.values().next().value ?? inherited,values.size>1);
   let session={};
@@ -1762,21 +1888,30 @@ function renderHairGradients(){
     const old=gesture;gesture=session;
     try{
       if(all){
-        remember();project.hairGradientStrength=value;
+        remember();
+        if(value==null)delete project.hairGradientStrength;
+        else project.hairGradientStrength=value;
         for(const edit of overrides)if(builtIn(edit))delete edit.gradientStrength;
-      }else for(const key of targets)writeEdit(selection(),key,'gradientStrength',value===inherited?null:value);
+      }else for(const key of targets){
+        const next=value ?? presetFor(key);
+        writeEdit(selection(),key,'gradientStrength',next===inheritedFor(key)?null:next);
+      }
     }finally{gesture=old;}
-    display(value);
+    if(value!=null)display(value);
     gradientChanged=true;
     if(!hairPaintFrame)hairPaintFrame=requestAnimationFrame(repaintHair);
   };
   strength.onpointerdown=()=>{session={};};
   strength.oninput=()=>apply(strength.valueAsNumber);
   strength.onchange=()=>{session={};renderPanel();};
-  reset.onclick=()=>{session={};apply(defaultGradientStrength);renderPanel();};
+  reset.onclick=()=>{session={};apply(null);renderPanel();};
 }
 $('gradientScope').onchange=renderHairGradients;
-$('libraryMode').onclick=e=>{if(e.target.dataset.mode)galleryMode(e.target.dataset.mode);};
+$('styleMode').onclick=$('libraryMode').onclick=e=>{
+  const mode=e.target.dataset.mode;
+  if(!mode || mode===$('hairList').dataset.mode)return;
+  galleryMode(mode);
+};
 function renderHairLibrary(){
   const panel=$('hairLibrary'),list=$('hairList');
   panel.hidden=!isHair(category);
@@ -1784,19 +1919,23 @@ function renderHairLibrary(){
   $('wornBar').hidden=$('hairSelection').hidden;
   if(panel.hidden)return;
   if(phoneRail.matches && drawer!=='library')return;
-  const gradient=project.hairGradient+'-'+(project.hairGradientStrength ?? defaultGradientStrength);
+  const gradient=activeBody()+'-'+project.rearHairLight+'-'+project.hairGradient+'-'+(project.hairGradientStrength ?? 'default');
   if(list.dataset.category!==category || list.dataset.gradient!==gradient){
     const scroll=list.dataset.category===category?list.scrollTop:0;
     list.dataset.category=category;list.dataset.gradient=gradient;list.replaceChildren();
-    for(const item of items.filter(i=>hairSourcesMatch(category+'_',i.id))){
+    // Show matching pieces first. Keep the other rear shelf available for custom mixes.
+    const sources=shelfHair().filter(i=>hairSourcesMatch(category+'_',i.id));
+    sources.sort((a,b)=>Number(b.categoryKey===category)-Number(a.categoryKey===category));
+    for(const item of sources){
       for(const shape of catalog[item.id].filter(s=>!s.optional)){
         const row=document.createElement('div');row.className='hair-option';
         row.dataset.source=item.id;row.dataset.kind=shape.key;
         const [l,t,r,b]=shape.bounds;
         const thumb=svg('svg',{viewBox:[l-3,t-3,r-l+6,b-t+6].join(' '),'aria-hidden':true});
-        const fill=hairFill(thumb,'library-fill-'+item.id+'-'+shape.key,shape,baseColor(shape),project.hairGradient,{gradientStrength:project.hairGradientStrength});
-        thumb.append(svg('path',{d:shape.path,fill,'fill-rule':'evenodd'}));
-        const title=categories[item.categoryKey]+' '+item.name+' · '+labels[shape.key];
+        const fill=hairFill(thumb,'library-fill-'+item.id+'-'+shape.key,shape,defaultHairColor(activeBody(),item.id,baseColor(shape)),project.hairGradient,{gradientStrength:project.hairGradientStrength},item.categoryKey);
+        thumb.append(hairPath(shape,fill));
+        drawHairTone(thumb,'library-light-'+item.id+'-'+shape.key,shape,{},project.rearHairLight);
+        const title=categories[item.categoryKey]+' '+hairName(item)+' · '+labels[shape.key];
         const name=document.createElement('span');name.textContent=title;
         const append=document.createElement('button');append.textContent='添加';
         append.setAttribute('aria-label','添加'+title);append.onclick=()=>addHair(item.id,shape.key);
@@ -1805,7 +1944,7 @@ function renderHairLibrary(){
         replace.onclick=()=>{
           $('inspector').scrollTop=0;
           if(!selection() || piece===hairGroup || (multiMode && selectedKeys.size!==1)){
-            if(phoneRail.matches)addHair(item.id,shape.key);
+            addHair(item.id,shape.key);
             return;
           }
           if(row.classList.contains('on-head')){
@@ -1828,39 +1967,45 @@ function renderHairLibrary(){
     const active=Boolean(kind && row.dataset.source===(edit.source || selection()) && row.dataset.kind===kind);
     row.classList.toggle('on-head',active);
     const b=row.querySelector('.replace-hair');
-    b.disabled=!canReplace && !phoneRail.matches;
+    b.disabled=multiMode && selectedKeys.size!==1;
     b.setAttribute('aria-pressed',String(active));
   }
 }
-function changeCategory(key){
+function changeCategory(key,fromTab=false){
+  // The combination tab selects several slots. Keep the part editor on a
+  // real slot so switching tabs never writes a new category into the look.
+  const combo=key==='haircombo' && customBody();
+  if(key==='haircombo')key='fronthair';
+  // Only tab navigation can reuse the current hair. Artwork imports and
+  // restores also call changeCategory after replacing the selected layer.
+  const sameHair=fromTab && key===category && isHair(key) && scope==='all' && !interactive && !poseFrame && !drag;
+  hairScope=combo?'all':'single';
+  if(combo)scope='all';
   figureUI?.clearEdge();
+  figureUI?.setEarTab(key==='ears');
+  if(key==='ears')key='skin';
   const legs=key==='legwear';
   if(legs)key=customBody()?'clothes':'skin';
   if(key==='clothes')figureUI?.openWardrobe(legs);
-  handlesVisible=true;
+  handlesVisible=key!=='eyes' && !isHair(key);
   $('inspector').scrollTop=0;$('drawerContent').scrollTop=0;
   resetCamera();
+  if(key==='eyes' && overview())scope='all';
   if(key==='eyes' && scope==='all' && !interactive)camera=eyeFrame();
   if(category!==key)stopMulti();
   category=key;drawer='styles';
   workspaceMode=isHair(key)?'styles':'library';
   if(key==='skin' || legs){if(legs || scope==='piece')scope='all';interactive=false;}
   if(key==='hairshine'){lastHairCategory=key;scope='all';foldedShelves[key]=false;}
-  if(isHair(key)){lastHairCategory=key;hairShelf='styles';previousHairDrawer='styles';galleryMode('replace');}
-  renderPanel();renderStage();
-  if(!figureMode() && $('fine').open)revealFine($('fine'),$('inspector'));
+  if(isHair(key)){
+    handlesVisible=false;lastHairCategory=combo?'haircombo':key;hairShelf='styles';previousHairDrawer='styles';
+  }
+  renderPanel();
+  if(sameHair){feedback.stop();refreshHairStage();}else renderStage();
 }
 function renderPanel() {
-  if(category==='eyes' && stepHidden(eyeStep)){
-    eyeStep=Object.keys(steps).find(k=>!stepHidden(k)) || 'iris';
-    workspaceMode='library';
-  }
   const hiddenFace=category==='eyes' && stepHidden(eyeStep);
-  document.body.classList.toggle('face-hidden',hiddenFace);
-  $('faceVisibility').hidden=category!=='eyes';
-  $('hideFace').checked=project.hideFace===true;
-  $('hideFace').indeterminate=!project.hideFace && faceFeatures.some(k=>project.hiddenFeatures?.[k]);
-  for(const check of faceChecks)check.checked=project.hideFace || project.hiddenFeatures?.[check.dataset.hide]===true;
+  $('faceTools').hidden=$('restoreFeature').hidden=true;
   if(hiddenFace){scope='all';foldedShelves.eyes=false;}
   if(editingLegs() && !customBody()){category='skin';workspaceMode='library';scope='all';}
   const customChoice=$('hairShineStyle').querySelector('option[value=custom]');
@@ -1869,6 +2014,11 @@ function renderPanel() {
   $('hairShine').checked=project.hairHighlights;
   $('hairShineStyle').value=project.hairShineStyle;
   const hair=isHair(category),lights=category==='hairshine';
+  $('hairRoll').hidden=!hair;
+  $('rollMode').hidden=!customBody();
+  if(!customBody())hairScope='single';
+  $('hairScope').hidden=!hair || hairScope==='single';
+  if(!hair){$('styles').classList.remove('hair-portraits');$('hairBaseOption').hidden=$('tailFilters').hidden=true;}
   $('hairLightTools').hidden=!lights;
   $('mobileHairSplit').hidden=!hair;
   document.body.classList.toggle('figure-workspace',figureMode());
@@ -1881,7 +2031,10 @@ function renderPanel() {
   $('figurePanel').hidden=!figureMode() || originalAdjust;
   $('figureNavigation').hidden=!figureMode();
   $('figureLibrary').hidden=category!=='clothes';
-  if(figureMode())figureUI.show();
+  if(figureMode()){
+    if($('styles').childElementCount)mountStyles([]);
+    figureUI.show();
+  }else figureUI.stopPreviews();
   document.body.classList.toggle('hair-workspace',hair || lights);
   document.body.classList.toggle('hair-light-workspace',lights);
   const sectionIcons={
@@ -1891,15 +2044,17 @@ function renderPanel() {
     clothes:'M9 5 6 7.5 4 11l3 1.5 1.5-2V19h7v-8.5l1.5 2L20 11l-2-3.5L15 5c-1 1.5-5 1.5-6 0Z',
   };
   $('sections').replaceChildren(...[[lastHairCategory,'头发','hair'],['eyes',categories.eyes,'eyes'],['skin','头与身体','skin'],['clothes','衣服','clothes']].map(([key,name,icon])=>{
-    const b=button(name,(editingLegs()?'skin':category)===key,()=>changeCategory(key));
+    const b=button(name,icon==='hair'?hair || lights:(editingLegs()?'skin':category)===key,()=>changeCategory(key));
     const glyph=svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true',class:'section-icon'});
     glyph.append(svg('path',{d:sectionIcons[icon]}));b.prepend(glyph);return b;
   }));
   $('categories').hidden=!hair && !lights;
   if(hair || lights){
     const tabs=Object.entries(categories).filter(([key])=>isHair(key));
+    if(customBody())tabs.unshift(['haircombo','组合']);
     tabs.push(['hairshine','高光']);
-    $('categories').replaceChildren(...tabs.map(([key,name])=>button(name,category===key,()=>changeCategory(key))));
+    const active=hair && hairScope!=='single'?'haircombo':category;
+    $('categories').replaceChildren(...tabs.map(([key,name])=>button(name,active===key,()=>changeCategory(key,true))));
   }
   if(multiMode){
     if(!isHair(category) || selection()!==multiOwner)stopMulti();
@@ -1907,16 +2062,18 @@ function renderPanel() {
   }
   updateDrawer();
   const eye=category==='eyes';
-  $('eyeSides').hidden=!eye || hiddenFace || faceChoice();
+  if(eye && eyeStep==='preset')$('styles').before($('eyeSides'));
+  else if($('eyeSides').parentNode!==$('inspector'))$('inspector').prepend($('eyeSides'));
+  $('eyeSides').hidden=!eye || hiddenFace || (faceChoice() && eyeStep!=='preset');
   document.body.dataset.eyeStep=eye?eyeStep:'';
   $('eyeEditor').hidden=!eye;$('stylePanel').hidden=false;
   $('inspectorTitle').textContent=eye?(eyeStep==='place'?'摆放整眼':'调整'+steps[eyeStep]):'调整分片';
   if(lights){renderHairLibrary();$('inspector').hidden=true;showHairLights();return;}
-  if(eye){renderHairLibrary();eyePanel();if(hiddenFace || eyeStep==='mouth')$('inspector').hidden=true;else inspector();return;}
+  if(eye){renderHairLibrary();eyePanel();if(hiddenFace || overview())$('inspector').hidden=true;else inspector();return;}
   if(category==='clothes' || (category==='skin' && !originalAdjust)){
     $('stylePanel').hidden=true;$('inspector').hidden=true;renderHairLibrary();return;
   }
-  $('styleTitle').textContent=hair?'整套发型':'底稿款式';
+  $('styleTitle').textContent=hair?categories[category]+'款式':'底稿款式';
   if(hair){
     showHairStyles();
     inspector();renderHairLibrary();return;
@@ -1930,7 +2087,7 @@ function renderPanel() {
     name.textContent=i.name;b.append(name);
     return b;
   });
-  $('styles').replaceChildren(none, ...swatches);
+  mountStyles([none,...swatches]);
   if(category==='skin')$('stylePanel').hidden=true;
   inspector();
   renderHairLibrary();
@@ -1941,10 +2098,13 @@ function setHairLight(enabled,style=project.hairShineStyle){
   remember();project.hairHighlights=enabled;project.hairShineStyle=style;
   renderPanel();renderStage();
 }
+function hasPaintedHighlight(){
+  return Object.entries(project.selected).some(([cat,id])=>isHair(cat) && id &&
+    Object.values(project.edits[id] || {}).some(edit=>edit.highlight && edit.visible!==false));
+}
 function syncHairLightTools(){
   const {hairHighlights,hairShineStyle:style,hairShineColor:color,hairShineOpacity:opacity}=project;
-  const customPiece=Object.entries(project.selected).some(([cat,id])=>isHair(cat) && id &&
-    Object.values(project.edits[id] || {}).some(edit=>edit.highlight && edit.visible!==false));
+  const customPiece=hasPaintedHighlight();
   $('hairLightTools').disabled=!hairHighlights && !customPiece;
   $('hairLightColor').value=color || '#ffffff';
   $('hairLightHex').value=color?.toUpperCase() || (style==='custom' || customPiece?'':'#FFFFFF');
@@ -1958,12 +2118,22 @@ function syncHairLightTools(){
     path.setAttribute('opacity',paint.opacity);
   }
 }
+function repaintHairLight(){
+  hairLightFrame=0;
+  // Uploaded highlights use image filters, not the built-in swatch.
+  if(interactive || project.hairShineStyle==='custom' || hasPaintedHighlight()){renderStage();return;}
+  for(const path of character.querySelectorAll('path[data-hair-shine]')){
+    const paint=hairLightPaint(project,path.parentNode.dataset.hairColor);
+    path.setAttribute('fill',paint.fill);
+    path.setAttribute('opacity',paint.opacity);
+  }
+}
 function changeHairLight(color,opacity){
   if(project.hairShineColor===color && project.hairShineOpacity===opacity)return;
   remember();
   project.hairShineColor=color;project.hairShineOpacity=opacity;
   syncHairLightTools();
-  if(!hairLightFrame)hairLightFrame=requestAnimationFrame(renderStage);
+  if(!hairLightFrame)hairLightFrame=requestAnimationFrame(repaintHairLight);
 }
 for(const input of [$('hairLightColor'),$('hairLightOpacity')]){
   let session={};
@@ -2002,47 +2172,191 @@ function showHairLights(){
     card.append(thumb,label);return card;
   });
   if(activeArt('hairshine'))cards.push(button('自制高光',project.hairHighlights && project.hairShineStyle==='custom',()=>setHairLight(true,'custom')));
-  $('styles').replaceChildren(...cards);
+  mountStyles(cards);
   syncHairLightTools();
   const upload=button('上传高光',false,()=>openArtwork('hairshine'));upload.removeAttribute('aria-pressed');
   $('styleTitle').append(' ',upload);
 }
 const hairStyleCards=new Map();
+let tailFilter='all';
+const shelfHair=()=>items.filter(i=>isHair(i.categoryKey) && availableHair(i,customBody(),project.selected[i.categoryKey]));
+$('rollLook').onclick=()=>run(()=>{
+  if(drag || gesture || pinching || figureUI?.dragging())return;
+  try{
+    const next=rollLook(project,figureData,shelfHair());
+    remember();stopMulti();project=next;
+    for(const key of ['fronthair','earhair','back1','back2','tuft'])unwearArt(key);
+    for(const key of ['eyes','mouth'])if(!project.hideFace && !project.hiddenFeatures?.[key])unwearArt(key);
+    tailFilter='all';scope='all';interactive=false;handlesVisible=false;
+    resetCamera();refreshEditor();worePart();
+    studioSignal('random');
+  }catch(error){
+    studioSignal('random-failed');
+    throw error;
+  }
+});
+$('rollMode').onchange=()=>{
+  if(!isHair(category) || !customBody())return;
+  const mode=$('rollMode').value;
+  $('rollMode').value='';
+  if(mode==='part' && hairScope!=='single'){
+    const choices=presetGrid.cards.filter(choice=>!wearingHair(choice));
+    if(choices.length)chooseHairPreset(choices[Math.floor(Math.random()*choices.length)],true);
+    return;
+  }
+  wearHair({parts:rollHair(project.selected,mode,category,shelfHair()),edits:{}},true);
+};
+function stackingHair(){return $('hairList').dataset.mode==='add';}
+function wearHair(choice,reset=false){
+  const stack=stackingHair();
+  if(stack && Object.entries(choice.parts).some(([slot,id])=>id && activeArt(slot))){
+    message('请先取下对应部位的自制贴图，再叠加发片');return false;
+  }
+  remember();stopMulti();
+  if(stack){
+    const added=stackHairPreset(project,catalog,choice);
+    if(added[category])piece=added[category];
+  }else applyHairPreset(project,choice,unwearArt);
+  if('back2' in choice.parts)tailFilter='all';
+  scope='all';handlesVisible=false;interactive=false;
+  if(reset)resetCamera();
+  refreshEditor();worePart();
+  return true;
+}
+const hairScopes={all:'整套',front:'前发组合',back:'后发组合'};
+let hairScope='single',presetGrid;
+function hairScopeBar(){
+  const bar=$('hairScope');
+  if(bar.hidden)return;
+  if(!bar.childElementCount){
+    for(const [key,label] of Object.entries(hairScopes)){
+      const tab=button(label,false,()=>{
+        if(hairScope===key)return;
+        hairScope=key;
+        showHairStyles();
+        $('drawerContent').scrollTop=$('stylePanel').scrollTop=$('styles').scrollTop=0;
+        mobileUI.refresh();
+      });
+      tab.dataset.scope=key;
+      bar.append(tab);
+    }
+  }
+  for(const tab of bar.children)tab.setAttribute('aria-pressed',String(tab.dataset.scope===hairScope));
+}
+const wearingHair=choice=>wearingHairPreset(project,choice,activeArt);
+function chooseHairPreset(choice,reset=false){
+  if(!stackingHair() && wearingHair(choice))return;
+  const action={all:'preset-hair',front:'preset-front',back:'preset-back'}[hairScope];
+  if(wearHair(choice,reset))studioSignal(action);
+}
+function showHairPresets(grid){
+  const key=[activeBody(),hairScope,project.hairBase,project.rearHairLight,project.hairGradient,project.hairGradientStrength].join('/');
+  const label=hairScope==='all'?'整套发型':hairScopes[hairScope];
+  if(presetGrid?.key!==key){
+    const head=figureData.bodies[activeBody()].find(p=>p.key==='head');
+    const partName=id=>hairName(items.find(item=>item.id===id));
+    const {hairBase,rearHairLight,hairGradient,hairGradientStrength}=project;
+    const preview={figure:{body:activeBody()},hairBase,rearHairLight,hairGradient,hairGradientStrength};
+    const cards=hairPresetChoices(hairScope).map((choice,i)=>{
+      const {parts,edits}=choice;
+      const card=button('',false,()=>chooseHairPreset(choice));
+      const name=hairScope==='front'?[parts.fronthair,parts.earhair].filter(Boolean).map(partName).join('·'):choice.name;
+      card.setAttribute('aria-label',label+' '+name);
+      const caption=document.createElement('small');caption.textContent=name;
+      thumbnails.prepare(card,()=>card.prepend(hairPresetCard(catalog,head,preview,parts,i,edits)));
+      card.append(caption);
+      return {card,...choice};
+    });
+    presetGrid={key,cards};
+  }
+  grid.style.setProperty('--hair-preview',project.hairColor);
+  const {cards}=presetGrid;
+  $('styleTitle').textContent=label+' · '+cards.length+' 款';
+  for(const choice of cards){
+    const {card}=choice;
+    const pressed=String(wearingHair(choice));
+    if(card.getAttribute('aria-pressed')!==pressed)card.setAttribute('aria-pressed',pressed);
+  }
+  mountStyles(cards.map(c=>c.card));
+}
 function showHairStyles(){
   const grid=$('styles');
+  hairScopeBar();
+  $('hairBaseOption').hidden=!customBody() || category!=='fronthair' || hairScope!=='single';
+  $('hairBase').checked=project.hairBase;
+  $('tailFilters').hidden=category!=='back2' || hairScope!=='single';
+  grid.classList.toggle('hair-portraits',hairScope!=='single' || (customBody() && ['fronthair','back1','back2'].includes(category)));
+  if(hairScope!=='single')return showHairPresets(grid);
+  $('styleTitle').textContent=categories[category]+'款式';
   const gradientFor=(id,key)=>editsFor(id,key).gradient ?? project.hairGradient;
-  const styles=items.filter(i=>i.categoryKey===category);
-  const gradients=styles.flatMap(({id})=>catalog[id].map(s=>{
-    const edit=editsFor(id,s.key);
-    return gradientFor(id,s.key)+(edit.texture || edit.highlight?'-art':edit.gradientStrength ?? project.hairGradientStrength ?? defaultGradientStrength);
-  })).join(',');
+  if(category==='back2'){
+    $('rearHairLight').checked=project.rearHairLight;
+    $('tailFilters').replaceChildren(...Object.entries({all:'全部',short:'短发',long:'中长',tied:'扎发'}).map(([key,name])=>
+      button(name,key===tailFilter,()=>{tailFilter=key;showHairStyles();mobileUI.refresh();})), $('rearHairLightOption'));
+  }
+  const styles=shelfHair().filter(i=>i.categoryKey===category &&
+    (category!=='back2' || tailFilter==='all' || tailType(i.id)===tailFilter));
+  const head=category==='fronthair' && customBody()?figureData.bodies[activeBody()].find(p=>p.key==='head'):null;
+  const gradients=[activeBody(),project.rearHairLight,head && project.hairBase,head && project.hairPieceColors,
+    ...styles.map(i=>i.id),...styles.flatMap(({id})=>catalog[id].map(s=>{
+      const edit=editsFor(id,s.key);
+      const dye=head && project.hairPieceColors?edit.color || '':'';
+      return dye+gradientFor(id,s.key)+(edit.texture || edit.highlight?'-art':edit.gradientStrength ?? project.hairGradientStrength ?? s.gradientStrength ?? defaultGradientStrength);
+    }))].join(',');
   if(hairStyleCards.get(category)?.gradients!==gradients){
     const cards=[button('无',false,()=>choose(null))];
-    for(const {id,name,categoryKey} of styles){
-      const shapes=catalog[id].filter(s=>!s.optional),bounds=shapes.map(s=>s.bounds);
+    for(const item of styles){
+      const {id,categoryKey}=item;
+      const name=customBody() && /^back1_0/.test(id)?'旧版'+hairName(item):hairName(item);
+      const card=button('',false,()=>{
+        if(stackingHair())wearHair({parts:{[category]:id}});
+        else choose(id);
+      }),label=document.createElement('small');
+      card.dataset.style=id;card.setAttribute('aria-label',categories[categoryKey]+' '+name);
+      label.textContent=name;cards.push(card);
+      if(head){
+        thumbnails.prepare(card,()=>card.prepend(frontHairCard(catalog,head,project,id)));
+        card.append(label);
+        continue;
+      }
+      const rear=category==='back1' || category==='back2';
+      const fit=rear && customBody()?hairFit(category):null;
+      const shapes=catalog[id].filter(s=>!s.optional),bounds=shapes.map(s=>{
+        if(!fit)return s.bounds;
+        const [l,t,r,b]=s.bounds;
+        return [l*fit.a+fit.e,t*fit.d+fit.f,r*fit.a+fit.e,b*fit.d+fit.f];
+      });
       const l=Math.min(...bounds.map(b=>b[0])),t=Math.min(...bounds.map(b=>b[1]));
       const w=Math.max(...bounds.map(b=>b[2]))-l,h=Math.max(...bounds.map(b=>b[3]))-t;
       const pad=Math.max(w,h)*.06;
-      const thumb=svg('svg',{viewBox:[l-pad,t-pad,w+pad*2,h+pad*2].join(' '),'aria-hidden':'true'});
+      const x=Math.min(l-10,36),y=Math.min(t-10,30);
+      const box=rear?[x,y,Math.max(440,l+w+10)-x,Math.max(330,t+h+10)-y]:[l-pad,t-pad,w+pad*2,h+pad*2];
+      const thumb=svg('svg',{viewBox:fit?hairCardBox(t+h):box.join(' '),'aria-hidden':'true'});
+      const layer=fit?svg('g',{transform:fit.toString()}):thumb;
+      if(fit)thumb.append(layer);
       for(const s of shapes){
-        const fill=hairFill(thumb,'style-fill-'+id+'-'+s.key,s,'var(--hair-preview)',gradientFor(id,s.key),
-          {gradientStrength:project.hairGradientStrength,...editsFor(id,s.key)});
-        thumb.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd'}));
+        const dye=defaultHairColor(activeBody(),id,'var(--hair-preview)',editsFor(id,s.key));
+        const fill=hairFill(thumb,'style-fill-'+id+'-'+s.key,s,dye,gradientFor(id,s.key),
+          {gradientStrength:project.hairGradientStrength,...editsFor(id,s.key)},categoryKey);
+        layer.append(hairPath(s,fill));
+        drawHairTone(layer,'style-light-'+id+'-'+s.key,s,editsFor(id,s.key),project.rearHairLight);
       }
-      const card=button('',false,()=>choose(id)),label=document.createElement('small');
-      card.dataset.style=id;card.setAttribute('aria-label',categories[categoryKey]+' '+name);
-      label.textContent=name;card.append(thumb,label);cards.push(card);
+      if(rear)thumb.append(svg('ellipse',{cx:238,cy:207,rx:129,ry:120,fill:customBody()?defaultStudioSkin:'#ffe8dc',stroke:'#d9b7b3','stroke-width':3}));
+      card.append(thumb,label);
     }
     hairStyleCards.set(category,{cards,gradients});
   }
   const {cards}=hairStyleCards.get(category);
   grid.style.setProperty('--hair-preview',project.hairColor);
-  if(grid.firstElementChild!==cards[0])grid.replaceChildren(...cards);
-  for(const card of cards)card.setAttribute('aria-pressed',String(!activeArt(category) && (card.dataset.style || null)===selection()));
+  for(const card of cards){
+    const pressed=String(!activeArt(category) && (card.dataset.style || null)===selection());
+    if(card.getAttribute('aria-pressed')!==pressed)card.setAttribute('aria-pressed',pressed);
+  }
+  mountStyles(cards);
 }
 
 function choose(id) {
-  handlesVisible=true;
+  handlesVisible=!isHair(category);
   $('inspector').scrollTop=0;
   if (selection() === id && !activeArt(category)){renderStage();return;}
   remember();unwearArt(category);
@@ -2073,7 +2387,7 @@ const touches=new Map();
 function eyeFrame(){
   const frame=phoneRail.matches?[104,174,268,156]:[72,128,328,246];
   if(!customBody())return frame;
-  const m=headTransform(),p=new DOMPoint(frame[0],frame[1]).matrixTransform(m);
+  const m=headTransform('eyes'),p=new DOMPoint(frame[0],frame[1]).matrixTransform(m);
   return [p.x,p.y,frame[2]*Math.hypot(m.a,m.b),frame[3]*Math.hypot(m.c,m.d)];
 }
 function baseFrame(){
@@ -2100,8 +2414,8 @@ function baseFrame(){
   if(category==='eyes')return eyeFrame();
   return [58,36,360,425];
 }
-function applyCamera(){
-  stage.setAttribute('viewBox',(camera || baseFrame()).join(' '));
+function applyCamera(frame=camera || baseFrame()){
+  stage.setAttribute('viewBox',frame.join(' '));
   $('resetCamera').hidden=!camera;
 }
 function queueCamera(){
@@ -2109,17 +2423,18 @@ function queueCamera(){
   cameraFrame=requestAnimationFrame(()=>{
     cameraFrame=0;
     character.querySelectorAll(':scope > [data-edit-overlay],:scope > [data-handles]').forEach(node=>node.remove());
-    decorateStage();
+    decorateStage(false);
   });
 }
 stage.addEventListener('wheel',e=>{
   e.preventDefault();
   if(pinching || drag || figureUI?.dragging())return;
-  applyCamera();
+  const base=baseFrame();
+  applyCamera(camera || base);
   const anchor=new DOMPoint(e.clientX,e.clientY).matrixTransform(stage.getScreenCTM().inverse());
-  const [x,y,w,h]=camera || baseFrame();
+  const [x,y,w,h]=camera || base;
   const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);
-  const width=Math.max(baseFrame()[2]/12,Math.min(baseFrame()[2]*1.8,w*Math.exp(Math.max(-1,Math.min(1,delta*.002)))));
+  const width=Math.max(base[2]/12,Math.min(base[2]*1.8,w*Math.exp(Math.max(-1,Math.min(1,delta*.002)))));
   const scale=width/w;
   camera=[anchor.x+(x-anchor.x)*scale,anchor.y+(y-anchor.y)*scale,width,h*scale];
   queueCamera();
@@ -2135,9 +2450,10 @@ function dismissHandles(){
 function midpoint(a,b){return new DOMPoint((a.x+b.x)/2,(a.y+b.y)/2);}
 function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 function startPinch(){
-  applyCamera();
+  const base=baseFrame();
+  applyCamera(camera || base);
   const [a,b]=touches.values(),inverse=stage.getScreenCTM().inverse();
-  pinch={inverse,frame:[...(camera || baseFrame())],start:midpoint(a,b).matrixTransform(inverse),distance:Math.max(1,distance(a,b))};
+  pinch={inverse,baseWidth:base[2],frame:[...(camera || base)],start:midpoint(a,b).matrixTransform(inverse),distance:Math.max(1,distance(a,b))};
 }
 stage.addEventListener('pointerdown',e=>{
   const blank=!e.target.closest('[data-handles],[data-piece],[data-eye-shine],[data-figure-part],[data-figure-tools]');
@@ -2145,9 +2461,14 @@ stage.addEventListener('pointerdown',e=>{
   if(e.pointerType!=='touch')return;
   touches.set(e.pointerId,new DOMPoint(e.clientX,e.clientY));
   stage.setPointerCapture(e.pointerId);
+  // Figure drags start on the nested character group, before stage.onpointerdown.
+  if(e.isPrimary && !pinching && !interactive && figureMode())gesture={pointer:e.pointerId};
   if(touches.size>=2){
+    const before=gesture?.before;
+    guides.clear();pinching=true;drag=null;gesture=null;blankTap=null;lastLayerTap=null;
+    if(before){project=before.project;refreshEditor();}
+    else figureUI.cancel();
     if(touches.size===2)startPinch();
-    guides.clear();figureUI.cancel();pinching=true;drag=null;gesture=null;blankTap=null;lastLayerTap=null;
   }
 },true);
 stage.addEventListener('pointermove',e=>{
@@ -2155,12 +2476,16 @@ stage.addEventListener('pointermove',e=>{
   touches.set(e.pointerId,new DOMPoint(e.clientX,e.clientY));
   if(!pinch || touches.size!==2)return;
   const [a,b]=touches.values(),[x,y,w,h]=pinch.frame;
-  const maxWidth=baseFrame()[2],width=Math.max(maxWidth/12,Math.min(maxWidth*1.8,w*pinch.distance/Math.max(1,distance(a,b))));
+  const maxWidth=pinch.baseWidth,width=Math.max(maxWidth/12,Math.min(maxWidth*1.8,w*pinch.distance/Math.max(1,distance(a,b))));
   const scale=width/w,now=midpoint(a,b).matrixTransform(pinch.inverse);
   camera=[pinch.start.x+(x-now.x)*scale,pinch.start.y+(y-now.y)*scale,width,h*scale];
   queueCamera();
 },true);
 function endContact(e){
+  if(gesture?.pointer===e.pointerId && gesture.before){
+    commitEdit(gesture.before);
+    delete gesture.before;
+  }
   if(e.type==='pointerup' && blankTap?.id===e.pointerId && Math.hypot(e.clientX-blankTap.x,e.clientY-blankTap.y)<7)dismissHandles();
   if(blankTap?.id===e.pointerId)blankTap=null;
   if(touches.delete(e.pointerId) && touches.size===2 && pinching)startPinch();
@@ -2173,7 +2498,7 @@ document.addEventListener('click',e=>{
   dismissHandles();
 });
 document.addEventListener('pointerdown',e=>{
-  if(!handlesVisible && e.target.closest('#inspector,#hairList,#styles,#hairPieces,#wornPieces')){
+  if(!handlesVisible && e.target.closest('#inspector,#hairList,#hairPieces,#wornPieces')){
     handlesVisible=true;renderStage();
   }
 },true);
@@ -2182,6 +2507,7 @@ document.addEventListener('pointerdown',e=>{if(!stage.contains(e.target))lastLay
 stage.onpointerdown=e=>{
   if(interactive)return;
   if(pinching || !e.isPrimary || e.button!==0)return;
+  if(category==='eyes' && stepHidden(eyeStep))return;
   const artKey=editingArtwork();
   if(artKey){
     if(!e.target.closest('[data-handles="artwork"],[data-artwork-hit]'))return;
@@ -2195,21 +2521,27 @@ stage.onpointerdown=e=>{
     return;
   }
   if(bodyOverview())return;
-  if(noseMode()){
+  if(singleFeature()){
     // Keep the tiny mark easy to grab without enlarging the exported SVG.
-    const dot=character.querySelector('[data-category="nose"]');
+    const dot=character.querySelector('[data-category="'+eyeStep+'"]');
     if(!dot)return;
     const box=dot.getBoundingClientRect();
-    const distance=Math.hypot(e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2);
-    if(distance>Math.max(e.pointerType==='mouse'?14:24,box.height/2+4))return;
+    const hit=e.pointerType==='mouse'?14:24;
+    if(Math.abs(e.clientX-box.left-box.width/2)>Math.max(hit,box.width/2+4) ||
+       Math.abs(e.clientY-box.top-box.height/2)>Math.max(hit,box.height/2+4))return;
     const screenToParent=dot.getScreenCTM().inverse();
     blankTap=null;gesture={pointer:e.pointerId};
-    drag={action:'nose',pointer:e.pointerId,id:selection(),category,screenToParent,
-      clientStart:[e.clientX,e.clientY],start:new DOMPoint(e.clientX,e.clientY).matrixTransform(screenToParent),nose:project.nose};
+    drag={action:'feature',key:eyeStep,pointer:e.pointerId,id:selection(),category,screenToParent,
+      clientStart:[e.clientX,e.clientY],start:new DOMPoint(e.clientX,e.clientY).matrixTransform(screenToParent),offset:project[eyeStep]};
     stage.setPointerCapture(e.pointerId);e.preventDefault();return;
   }
   const handle=e.target.closest('[data-handles]'), node=e.target.closest('[data-piece]');
-  const shine=category==='eyes' && eyeStep==='shine' && e.target.closest('[data-eye-shine]');
+  const shine=category==='eyes' && e.target.closest('[data-eye-shine]');
+  const pickShine=shine && eyeStep!=='shine';
+  if(pickShine){
+    if(eyeSide!=='both')eyeSide=shine.dataset.eyeShine;
+    setEyeStep('shine',true);
+  }
   if(!handle && !shine && (!node || !Object.hasOwn(categories,node.dataset.category)))return;
   const reselect=!handlesVisible;
   handlesVisible=true;
@@ -2231,7 +2563,7 @@ stage.onpointerdown=e=>{
   if(cat==='eyes' && eyeStep!=='place' && key.includes('-')){
     const [side,kind]=key.split('-');
     if(eyeSide!=='both')eyeSide=side;
-    if(!moveShine && (irisFinish() || kind!==eyeStep)){setEyeStep(kind);return;}
+    if(!moveShine && (irisFinish() || kind!==eyeStep)){setEyeStep(kind,true);return;}
   }else if(cat==='eyes'){
     key=key.split('-')[0];
     if(eyeSide!=='both')eyeSide=key;
@@ -2241,7 +2573,7 @@ stage.onpointerdown=e=>{
   const action=insert?'contour':moveShine?'shine-move':e.target.dataset.action || 'move', handleBounds=handle?.dataset.bounds.split(',').map(Number);
   if(isHair(category)){
     if(piece!==key || reselect){piece=key;updateHairControls();refreshHairStage();}
-  }else{piece=key;renderPanel();renderStage();}
+  }else if(!pickShine){piece=key;renderPanel();renderStage();}
 
   const shape=shapeFor(selection(),key),edit=editsFor(selection(),key);
   const [l,t,r,b]=shape.bounds, center=category==='skin'?[238,323]:[(l+r)/2,category==='eyes'?(t+b)/2:t+(b-t)*.23];
@@ -2279,23 +2611,21 @@ stage.onpointerdown=e=>{
 stage.onpointermove=e=>{
   if(drag?.pointer!==e.pointerId)return;
   const changedTarget=drag.art?editingArtwork()!==drag.key:
-    drag.action==='nose'?!noseMode() || project.nose.style==='none':category==='eyes' && drag.key!==eyeKey(drag.key.split('-')[0]);
+    drag.action==='feature'?drag.key!==eyeStep || featureUnavailable() || stepHidden(eyeStep):category==='eyes' && drag.key!==eyeKey(drag.key.split('-')[0]);
   if(drag.category!==category || drag.id!==selection() || changedTarget){
     stage.releasePointerCapture(e.pointerId);drag=null;gesture=null;return;
   }
-  if((e.pointerType==='touch' || multiMode || drag.stack) && !drag.moved){
-    if(Math.hypot(e.clientX-drag.clientStart[0],e.clientY-drag.clientStart[1])<4)return;
-    drag.moved=true;
-  }
-  const {start,pivot,action,edits,key}=drag,p=new DOMPoint(e.clientX,e.clientY).matrixTransform(drag.screenToParent);
+  const point=dragPoint(drag,e,multiMode || drag.stack);
+  if(!point)return;
+  const {start,pivot,action,edits,key}=drag,p=point.matrixTransform(drag.screenToParent);
   if(drag.art){
     const mount=transformArtwork(drag.art,action,start,p);
     if(mount){setArtMount(key,mount);queuePose();}
     return;
   }
-  if(action==='nose'){
-    setEdit('x',drag.nose.x+p.x-start.x);
-    setEdit('y',drag.nose.y+p.y-start.y);
+  if(action==='feature'){
+    setEdit('x',drag.offset.x+p.x-start.x);
+    setEdit('y',drag.offset.y+p.y-start.y);
     queuePose();return;
   }
   if(action==='contour'){
@@ -2310,7 +2640,12 @@ stage.onpointermove=e=>{
   drag.alignment?.draw(shiftX,shiftY);
   for(const [k,edit] of edits){
     const set=(field,value)=>writeEdit(selection(),k,field,limit(field,value));
-    if(action==='shine-move'){set('shineX',edit.shineX+p.x-start.x);set('shineY',edit.shineY+p.y-start.y);}
+    if(action==='shine-move'){
+      const dx=p.x-start.x;
+      if(eyeSide==='both')set('shineIn',edit.shineIn+(key.startsWith('left')?dx:-dx));
+      else set('shineX',edit.shineX+dx);
+      set('shineY',edit.shineY+p.y-start.y);
+    }
     else if(action==='scale'){set('width',edit.width*factor);set('height',edit.height*factor);}
     else if(action.startsWith('width') || action.startsWith('height')){
       const horizontal=action.startsWith('width'),field=horizontal?'width':'height';
@@ -2346,10 +2681,10 @@ stage.onpointerup=e=>{
   lastLayerTap=null;
   if(!drag.moved && stack?.length>1){
     const signature=[selection(),...stack].join('/');
-    if(previous?.signature===signature && Math.hypot(e.clientX-previous.x,e.clientY-previous.y)<9){
+    if(previous?.signature===signature && e.timeStamp-previous.time<400 && Math.hypot(e.clientX-previous.x,e.clientY-previous.y)<9){
       selectHair(stack[(stack.indexOf(piece)+1)%stack.length]);
     }
-    lastLayerTap={signature,x:e.clientX,y:e.clientY};
+    lastLayerTap={signature,time:e.timeStamp,x:e.clientX,y:e.clientY};
   }
 };
 stage.onlostpointercapture=e=>{if(drag?.pointer===e.pointerId){
@@ -2377,7 +2712,7 @@ function editingArtwork(){
   if(category==='eyes' && (stepHidden(key) || stepHidden(eyeStep)))return null;
   return key;
 }
-const artParent=key=>key==='skin'?new DOMMatrix():headTransform();
+const artParent=key=>key==='skin'?new DOMMatrix():headTransform(key,true);
 function setArtMount(key,mount){
   const {items,selected}=project.artwork[key];
   if(items[selected].mount.every((value,i)=>value===mount[i]))return;
@@ -2420,7 +2755,7 @@ function artworkDestination(){
   if(category!=='eyes')return category;
   const artKey=editingArtwork();
   if(artKey)return artKey;
-  return eyeStep==='mouth'?'mouth':eyeStep==='place' || eyeStep==='nose'?'eyes':'eye:'+eyeStep;
+  return eyeStep==='mouth'?'mouth':eyeStep==='place' || overview() || eyeStep==='nose'?'eyes':'eye:'+eyeStep;
 }
 function openArtwork(key=artworkDestination()){
   const select=$('artworkType');
@@ -2522,7 +2857,7 @@ async function eyeArtwork(art,kind,valid,toWorld){
     remember();project.selected.eyes=id;unwearArt('eyes');
     for(const side of sides){
       const key=side+'-'+targetKind,assembly=eyePart(catalog,id,edits,side),layer=eyePart(catalog,id,edits,key);
-      const m=headTransform().multiply(pose('eyes',assembly.shape,assembly.edit)).multiply(pose('eyes',layer.shape,layer.edit)).inverse().multiply(toWorld);
+      const m=headTransform('eyes').multiply(pose('eyes',assembly.shape,assembly.edit)).multiply(pose('eyes',layer.shape,layer.edit)).inverse().multiply(toWorld);
       let data;
       if(image){
         const canvas=document.createElement('canvas');canvas.width=canvas.height=units;
@@ -2573,7 +2908,7 @@ async function installArtwork(file,drawn=false){
     }else if(key.startsWith('eye:')){
       await eyeArtwork(art,key.slice(4),valid,toWorld);if(!valid())return;
     }else{
-      art.mount=matrixValues(key==='skin'?toWorld:headTransform().inverse().multiply(toWorld));
+      art.mount=matrixValues(artParent(key).inverse().multiply(toWorld));
       const items=[...(project.artwork?.[key]?.items || []),art];
       remember();selectArt(key,items.length-1,items);
       if(key==='hairshine'){project.hairHighlights=true;project.hairShineStyle='custom';}
@@ -2695,9 +3030,11 @@ $('petJump').onclick=()=>feedback.play('jump');
 // Missing per-side colour means live inheritance, including on old projects.
 // Explicit colours remain independent until the user chooses to re-link.
 $('followHair').onclick=()=>{
-  if(category!=='eyes' || !selection() || !matchesHair(piece))return;
+  if(category!=='eyes' || !selection() || (!matchesHair(piece) && eyeStep!=='lid'))return;
   const freeze=$('followHair').getAttribute('aria-pressed')==='true';
-  setEdit('color',freeze?project.hairColor:null);
+  if(eyeStep==='upper' || eyeStep==='lower'){
+    transaction(()=>{setEdit('color',null);setEdit('followHair',freeze?null:true);});
+  }else setEdit('color',freeze?(eyeStep==='lid'?lidColor():eyeInk(piece,project.hairColor,{})):null);
   refreshEditor();
 };
 const outlineLabels={hair:'头发描边',skin:'头与身体描边',clothes:'衣服描边'};
@@ -2751,6 +3088,9 @@ function applyInk(patch){
   project.outlineStyles={...project.outlineStyles,[group]:style};
   project.groupOutlines={...project.groupOutlines,[group]:true};
   if(group==='hair')project.hairOutlines={};
+  // First activation builds the planes and masks. Later slider ticks only
+  // change the one filter shared by those planes.
+  if(!interactive && repaintOutline(character,group,style)){updateInk();return;}
   renderStage();
 }
 for(const input of [$('inkWidth'),$('inkColor')]){
@@ -2794,7 +3134,7 @@ function updateScope(){
   const part=figureMode() && (customBody() || category==='clothes')?'单件':multiMode?'所选发片':placementPeer(selection(),piece)?'这对':category==='eyes'?(eyeStep==='place'?'整眼':steps[eyeStep]):piece===hairGroup?'整组':isHair(category) && selection() && mirroredHair(selection(),piece)?'镜像片':labels[shape?.kind || piece] || '选中片';
   for(const btn of $('scope').children){
     btn.hidden=((category==='hairshine' || category==='eyes' && stepHidden(eyeStep)) && ['part','piece'].includes(btn.dataset.scope))
-      || (editingLegs() && (btn.dataset.scope==='part' || (btn.dataset.scope==='piece' && !project.figure?.clothes?.legwear))) || (bodyOverview() && btn.dataset.scope==='piece');
+      || (editingLegs() && (btn.dataset.scope==='part' || (btn.dataset.scope==='piece' && !project.figure?.clothes?.legwear))) || ((bodyOverview() || category==='eyes' && overview()) && btn.dataset.scope==='piece');
     btn.setAttribute('aria-pressed',String(btn.dataset.scope===(interactive?'play':scope)));
     if(btn.dataset.scope==='play')continue;
     if(btn.dataset.scope!=='all')btn.querySelector('span').textContent='只看'+(btn.dataset.scope==='part'?categories[category]:part);
@@ -2803,11 +3143,17 @@ function updateScope(){
   const outline=$('hairOutline'),group=outlineGroup();
   outline.hidden=interactive || editingLegs() || !outlineLabels[group];
   const follow=$('followHair');
-  follow.hidden=interactive || category!=='eyes' || stepHidden(eyeStep) || !selection() || faceChoice() || !!activeArt('eyes') || !matchesHair(piece);
+  follow.hidden=interactive || category!=='eyes' || stepHidden(eyeStep) || !selection() || faceChoice() || !!activeArt('eyes') || (!matchesHair(piece) && eyeStep!=='lid');
   if(!follow.hidden){
-    const count=activeSides().filter(side=>editsFor(selection(),eyeKey(side)).color).length;
-    follow.setAttribute('aria-pressed',count===0?'true':count===activeSides().length?'false':'mixed');
-    follow.title=count?'恢复跟随主发色':'保留当前颜色';
+    const lashes=eyeStep==='upper' || eyeStep==='lower';
+    const linked=activeSides().filter(side=>{
+      const edit=editsFor(selection(),eyeKey(side));
+      return !edit.color && (!lashes || edit.followHair);
+    }).length;
+    const all=linked===activeSides().length;
+    follow.setAttribute('aria-pressed',all?'true':linked?'mixed':'false');
+    follow.textContent=eyeStep==='lid'?'跟随肤色':'跟随发色';
+    follow.title=all?(lashes?'恢复深棕色':'保留当前颜色'):follow.textContent;
   }
   outline.textContent=outlineLabels[group] || '';
   const legacy=group==='hair' && Object.values(project.hairOutlines).some(Boolean);
@@ -2821,6 +3167,15 @@ try {
     data[id]=shapes;
     manifest.push({categoryKey:id.split('_')[0],id,name});
   }
+  // Standalone vector eye parts have no corresponding legacy PNG in the manifest.
+  for(const id of Object.keys(data)){
+    if(/^eyes_\d+$/.test(id) && !manifest.some(item=>item.id===id))manifest.push({categoryKey:'eyes',id,name:id.slice(5)});
+  }
+  for(const shelf of Object.values(extraEyeParts)){
+    for(const [number,id] of Object.entries(shelf)){
+      manifest.push({categoryKey:'eyes',id,name:number.padStart(2,'0')});
+    }
+  }
   figures.outfits.unshift({name:bodysuit.name,clothes:{coat:bodysuit.id}});
   figures.outfits.push(sailor,...looks.map(look=>expandLook(figures,look)));
   const previewParams=new URLSearchParams(location.search),styleName=previewParams.get('outfit');
@@ -2828,20 +3183,30 @@ try {
   const originalLook=figures.clothes.find(g=>g.wholeLook && g.name===styleName);
   const look=previewOutfit?.figure || (previewOutfit?{clothes:previewOutfit.clothes}:originalLook?{clothes:{[originalLook.slot]:originalLook.id}}:null);
   const requestedBody=previewParams.get('body');
-  const body=['original','01','02'].includes(requestedBody)?requestedBody:originalLook?'original':'01';
+  const explicitBody=requestedBody==='original' || studioBodies.includes(requestedBody);
+  project=newStudioProject(figures,explicitBody?requestedBody:originalLook?'original':undefined);
+  const body=project.figure.body;
   const canPreview=look && outfitFitsBody(figures,look.clothes,body);
   if(canPreview){
-    project.figure=wearGarments({...emptyFigure,body},{edits:{},trims:[],...look},'outfit').figure;
+    project.figure=wearGarments(project.figure,{edits:{},trims:[],...look},'outfit').figure;
     project.hairColor='#755456';
     const eyes=project.edits[project.selected.eyes]={};
     for(const side of ['left','right']){
       eyes[side+'-iris']={color:'#526878',irisArt:arcIris};
     }
   }
-  if(canPreview || ['original','01','02'].includes(requestedBody)){
-    if(!canPreview)project.figure={...emptyFigure,body};
-    initial=snapshot().project;category='clothes';handlesVisible=false;
+  if(canPreview || explicitBody){
+    if(['#hair','#hairstyles','#preset','#combo'].includes(location.hash) && body!=='original'){
+      // Keep the same hairstyle as a fresh 01/02 project in hair previews.
+      const eyes=project.edits[project.selected.eyes] ??= {};
+      for(const side of ['left','right']){
+        Object.assign(eyes,presetParts(eyePresets[0],side,eyes));
+      }
+      project.hairColor='#735265';
+    }
+    category='clothes';handlesVisible=false;
   }
+  initial=snapshot().project;
   figures.originalSurfaceTargets=()=>{
     const id=project.selected.skin;
     if(!id || editsFor(id,'body').bodyPng)return [];
@@ -2867,20 +3232,21 @@ try {
     openAdjust:()=>switchWorkspace('adjust'),upload:partImage,report:message,selectBody:switchBody,olderBody,bodyTab:()=>workspaceMode,bindOriginalSkin,openSection:key=>{changeCategory(key);switchWorkspace('adjust');},
     previewBody:id=>{
       const thumbnail=svg('svg',{viewBox:'0 0 472 472','aria-hidden':'true'});
-      if(id==='original'){
-        // A silhouette needs no clip IDs that could collide with the live head.
-        for(const shape of catalog.skin_01)thumbnail.append(svg('path',{d:shape.path,fill:shape.paint[0].fill,'fill-rule':'evenodd'}));
-      }
-      else thumbnail.append(drawFigure(figures,{...emptyFigure,body:id},null,'body'));
+      thumbnail.append(drawFigure(figures,newStudioFigure(figures,id),null,'body'));
       return thumbnail;
     }
   });
   catalog = data; items = manifest.filter(i => Object.hasOwn(catalog, i.id));
+  if(['#hair','#hairstyles'].includes(location.hash))category='fronthair';
+  if(location.hash==='#hairstyles' && customBody()){hairScope='all';lastHairCategory='haircombo';}
   if(location.hash==='#body'){category='skin';workspaceMode='library';}
   if(location.hash==='#clothes')category='clothes';
   if(location.hash==='#hair-highlights'){category=lastHairCategory='hairshine';workspaceMode='library';}
-  if(location.hash==='#eyes'){category='eyes';camera=eyeFrame();}
-  if(faceChoice(location.hash.slice(1))){category='eyes';eyeStep=location.hash.slice(1);camera=eyeFrame();}
+  if(['#eyes','#preset','#combo','#pair'].includes(location.hash)){
+    category='eyes';camera=eyeFrame();handlesVisible=false;
+    eyeStep=location.hash==='#eyes'?'iris':location.hash==='#combo'?'combo':'preset';
+  }
+  if(['#nose','#mouth'].includes(location.hash)){category='eyes';eyeStep=location.hash.slice(1);handlesVisible=false;camera=eyeFrame();}
   interactive=new URLSearchParams(location.search).get('mode')==='play';
   if(interactive)resetCamera();
   // An embedded editor receives the real project immediately after its
@@ -2902,7 +3268,7 @@ try {
     let draftKey='',timer;
     const post=message=>parent.postMessage(message,location.origin);
     const load=raw=>{
-      project=raw?readProject(raw,catalog):newProject();
+      project=raw?readProject(raw,catalog):newStudioProject(figures);
       stopMulti();past=[];future=[];initial=snapshot().project;
       dirty=false;syncHistory();refreshEditor();
     };
@@ -2934,6 +3300,7 @@ try {
       }
       $('status').style.removeProperty('pointer-events');
       activateStudio();document.querySelector('h1').textContent=charName+' · 造型室';
+      if(usesPreviousHair(raw))message('正在预览新版造型，保存后才会替换原造型。');
       try{$('petRestore').hidden=!sessionStorage.getItem(draftKey);}catch{}
     });
     $('petRestore').onclick=()=>run(async()=>{load(JSON.parse(sessionStorage.getItem(draftKey)));dirty=true;$('petRestore').hidden=true;});

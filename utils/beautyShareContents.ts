@@ -1,5 +1,6 @@
 import {parseWhiteboxSound} from './whiteboxSound';
-import {carryCustomAppEntries,removeCustomWidgetPatch,withoutCustomAppEntries} from './launcherLayout';
+import {withCleanHomeShortcuts} from './homeShortcuts';
+import {carryCustomAppEntries,removeCustomWidgetPatch,sanitizeHomeWidgetPage,withoutCustomAppEntries} from './launcherLayout';
 export type BeautyShareSelection = Record<string, boolean>;
 export const DEFAULT_SHARE_SELECTION: BeautyShareSelection = {};
 /** optIn：分享时默认不带，要主动勾选才带出去。 */
@@ -13,9 +14,11 @@ const specialChat=new Set([...Object.values(appearanceParts),'chatBackgroundStyl
 const isLayout=(key:string)=>(key.startsWith('chat')&&!specialChat.has(key))||key==='acnhChatSync';
 // 「桌面布局与组件」这一项管的主题字段：图标和组件的位置、加出来的组件和各自的设置、被移除的默认组件。
 // 布局条目按 id 引用组件实例，拆开选会留下没有位置的组件或没有组件的位置，所以合成一项。
-const desktopFields=['launcherLayouts','launcherAppOrder','launcherDockOrder','launcherPinwheelOrder','launcherWidgetInstances','launcherRemovedWidgets','launcherMusicVisible','launcherImageVisible'];
+const desktopFields=['launcherLayouts','launcherAppOrder','launcherDockOrder','launcherPinwheelOrder','launcherWidgetInstances','launcherRemovedWidgets','launcherMusicVisible','launcherImageVisible','homeShortcuts','homeWidgetPage'];
 const templatesOf=(theme:any):any[]=>Array.isArray(theme?.launcherCustomWidgets)?theme.launcherCustomWidgets.filter((item:any)=>item&&typeof item==='object'&&typeof item.id==='string'):[];
-const photoConfigs=(theme:any):any[]=>Object.values(theme?.launcherWidgetInstances&&typeof theme.launcherWidgetInstances==='object'?theme.launcherWidgetInstances:{}).map((instance:any)=>instance?.config).filter((config:any)=>config&&typeof config==='object'&&config.image);
+const photoConfigs=(theme:any):any[]=>[theme,theme?.homeWidgetPage].flatMap(page=>
+  Object.values(page?.launcherWidgetInstances&&typeof page.launcherWidgetInstances==='object'?page.launcherWidgetInstances:{})
+    .map((instance:any)=>instance?.config).filter((config:any)=>config&&typeof config==='object'&&config.image));
 function partsOf(pack:any):any {
   if(pack?.format==='sullyos-chat-decoration')return pack.parts||{};
   if(pack?.type!=='sully_appearance_preset')return {};
@@ -32,7 +35,8 @@ export function beautyShareContents(value: unknown):BeautyShareContent[] {
     if(Object.keys(pack.customIcons||{}).length)result.push({key:'icons',label:'桌面图标'});
     // 每份预设都列：预设里没存布局时，应用它等于回到默认布局，同样会换掉本机的
     result.push({key:'desktop',label:'桌面布局与组件'});
-    const templates=templatesOf(pack.theme),photos=photoConfigs(pack.theme).length;
+    const templates=templatesOf(pack.theme);
+    const photos=photoConfigs({...pack.theme,homeWidgetPage:sanitizeHomeWidgetPage(pack.theme?.homeWidgetPage)}).length;
     if(templates.length)result.push({key:'templates',label:`自制组件模板（${templates.length} 个）：`+templates.map(item=>item.name||item.id).join('、')});
     if(typeof pack.theme?.launcherWidgetCss==='string'&&pack.theme.launcherWidgetCss.trim())result.push({key:'widgetCss',label:'组件样式'});
     if(photos)result.push({key:'photos',label:`照片组件里的照片（${photos} 张）`,optIn:true});
@@ -68,7 +72,7 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
   if(pack?.type==='sully_appearance_preset'){
     // 自定义 App 的桌面条目是本机装了什么，不随预设出去；应用别人的预设时也不认对方带来的（本机自己的由 mergeAppliedTheme 接回）
     if(pack.theme&&typeof pack.theme==='object'){
-      pack.theme=withoutCustomAppEntries(pack.theme);
+      pack.theme=withCleanHomeShortcuts(withoutCustomAppEntries(pack.theme));
       delete pack.theme.chatWhiteboxBackground;
     }
     if(selection.icons===false)delete pack.customIcons;
@@ -124,6 +128,9 @@ export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSele
   if(off('widgetCss'))keep('launcherWidgetCss');
   if(off('desktop'))for(const field of desktopFields)keep(field);
   else if(theme.launcherLayouts)theme.launcherLayouts=carryCustomAppEntries(theme.launcherLayouts,local?.launcherLayouts);
+  // 旧预设不含特殊皮肤的快捷入口和组件页，沿用本机设置。
+  if(!theme.homeShortcuts)keep('homeShortcuts');
+  if(!theme.homeWidgetPage)keep('homeWidgetPage');
   if(['css','avatar','background','sound'].some(off)){
     // 白框 CSS 里的正文、头像框块、背景块、提示音声明各自按勾选取：预设那边已经去掉了没勾的，本机这边只留没勾的
     const localCss=typeof local?.chatChromeCustomCss==='string'?local.chatChromeCustomCss:'';

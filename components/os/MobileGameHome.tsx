@@ -5,6 +5,7 @@ import { AppID, CharacterProfile } from '../../types';
 import { DB } from '../../utils/db';
 import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
 import AppIcon from './AppIcon';
+import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import TokenImg from './TokenImg';
 import { getMobileGameArt } from './mobilegameArt';
 import { SCHEMES, hsl, schemePreview, type TgStyle } from './gotchiScheme';
@@ -194,7 +195,8 @@ const SectionLabel: React.FC<{ cn: string; en: string }> = ({ cn, en }) => (
 );
 
 const MobileGameHome: React.FC = () => {
-    const { openApp, characters, activeCharacterId, virtualTime, unreadMessages, isDataLoaded, lastMsgTimestamp } = useOS();
+    const { openApp, characters, activeCharacterId, virtualTime, unreadMessages, isDataLoaded, lastMsgTimestamp, customIcons } = useOS();
+    const shortcut = useHomeShortcuts();
 
     const [widgetChar, setWidgetChar] = useState<CharacterProfile | null>(null);
     const [lastMessage, setLastMessage] = useState<string>('');
@@ -302,8 +304,10 @@ const MobileGameHome: React.FC = () => {
         </div>
     );
 
+    const overlayOpen = drawerOpen || mgPaletteOpen;
     return (
-        <div className="h-full w-full relative z-10 overflow-hidden select-none" style={{ ...mgVars, color: PAL.ink, fontFamily: FONT_CN }}>
+        <div className="h-full w-full relative z-10 overflow-hidden select-none" style={{ ...mgVars, color: PAL.ink, fontFamily: FONT_CN }}
+            data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}>
             {/* 方案底色层：亮色透明（透出壁纸），暗色铺深烟渐变 */}
             <div className="absolute inset-0 pointer-events-none" style={{ background: 'var(--mg-bg)' }} />
             {/* 极淡叠层：顶部提亮 + 底部微沉（仅亮色需要，暗色下几乎不可见，无害） */}
@@ -373,7 +377,7 @@ const MobileGameHome: React.FC = () => {
 
                 {/* ===== 角色档案 Profile ===== */}
                 <div className="flex items-center gap-3.5 mt-4 animate-fade-in">
-                    <div className="relative shrink-0" onClick={() => openApp(AppID.Character)}>
+                    <div data-home-gesture="" className="relative shrink-0" onClick={() => openApp(AppID.Character)}>
                         <Sparkles items={[[2, 8, 12, '#fff', 0.95], [96, 22, 10, PAL.pink, 0.9], [6, 92, 9, PAL.peri, 0.85], [92, 88, 11, '#fff', 0.9]]} />
                         <div className="w-[68px] h-[68px] rounded-full p-[2.5px] cursor-pointer active:scale-95 transition-transform"
                             style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.peri}, ${PAL.lilac})`, boxShadow: '0 6px 16px rgba(150,120,200,0.35)' }}>
@@ -503,44 +507,47 @@ const MobileGameHome: React.FC = () => {
                 {/* ===== 快捷入口 ===== */}
                 <SectionLabel cn="快捷入口" en="SHORTCUTS" />
                 <div className="grid grid-cols-4 gap-2.5 animate-fade-in">
-                    {QUICK_ENTRIES.map(e => (
-                        <button key={e.id} onClick={() => openApp(e.id)} className="flex flex-col items-center gap-2 active:scale-90 transition-transform">
+                    {QUICK_ENTRIES.map(e => {
+                        const item = shortcut('mobilegame-quick-'+e.id, e.id);
+                        return <button key={e.id} {...item.props} className="flex min-w-0 flex-col items-center gap-2 active:scale-90 transition-transform">
                             <div className="relative w-[3.9rem] h-[3.9rem] rounded-[1.55rem] flex items-center justify-center" style={TILE}>
                                 <span className="absolute top-1.5 right-2 text-[8px]" style={{ color: PAL.pink, opacity: 0.85 }}>✦</span>
-                                <div className="w-[2.4rem] h-[2.4rem]">{renderAppArt(e.id)}</div>
+                                <div className="w-[2.4rem] h-[2.4rem] text-[2.4rem]">{item.replaced ? item.icon : renderAppArt(e.id)}</div>
+                                {item.id===AppID.Chat && <UnreadBadge count={totalUnread} />}
                             </div>
-                            <span className="text-[11px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{e.cn}</span>
-                        </button>
-                    ))}
+                            <span className="max-w-full truncate text-[11px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{item.replaced ? item.app.name : e.cn}</span>
+                        </button>;
+                    })}
                 </div>
 
                 {/* ===== 应用目录 ===== */}
                 <SectionLabel cn="应用目录" en="INDEX" />
                 <div className="grid grid-cols-2 gap-3">
-                    {GRID_CARDS.map((card, i) => (
-                        <button key={card.id} onClick={() => openApp(card.id)}
+                    {GRID_CARDS.map((card, i) => {
+                        const item = shortcut('mobilegame-grid-'+card.id, card.id);
+                        return <button key={card.id} {...item.props}
                             className="relative h-[6.75rem] rounded-2xl p-4 flex flex-col justify-center text-left overflow-hidden active:scale-[0.97] transition-transform animate-fade-in"
                             style={CARD}>
-                            <Sparkles items={[[10, 18, 9, PAL.pink, 0.7], [90, 80, 8, PAL.peri, 0.6]]} />
                             <span className="absolute top-2.5 left-3.5 text-[12px] tabular-nums" style={{ fontFamily: FONT_DISPLAY, color: PAL.lilac }}>{String(i + 1).padStart(2, '0')}</span>
-                            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 w-[3.9rem] h-[3.9rem] pointer-events-none">
-                                {renderAppArt(card.id)}
+                            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 w-[3.9rem] h-[3.9rem] text-[3.9rem] pointer-events-none">
+                                {item.replaced ? (customIcons?.[item.id] ? item.icon : getMobileGameArt(item.id) ?? item.icon) : renderAppArt(card.id)}
+                                {item.id===AppID.Chat && <UnreadBadge count={totalUnread} />}
                             </div>
-                            <div className="relative mt-2">
-                                <div className="text-[21px] leading-tight" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{card.cn}</div>
-                                <div className="text-[9px] font-bold tracking-[0.26em] mt-1" style={{ color: PAL.lilac }}>{card.en}</div>
+                            <div className={item.replaced ? 'relative mt-2 pr-[3.9rem]' : 'relative mt-2'}>
+                                <div className={item.replaced ? 'text-[16px] leading-tight line-clamp-2' : 'text-[21px] leading-tight'} style={{ fontFamily: FONT_CN, color: PAL.grape }}>{item.replaced ? item.app.name : card.cn}</div>
+                                <div className="truncate text-[9px] font-bold tracking-[0.26em] mt-1" style={{ color: PAL.lilac }}>{item.replaced ? item.app.icon.toUpperCase() : card.en}</div>
                             </div>
-                        </button>
-                    ))}
+                        </button>;
+                    })}
                 </div>
             </div>
 
             {/* ===== 底部 Dock ===== */}
             <div className="absolute bottom-0 left-0 w-full px-3.5 z-30 pointer-events-none" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 0.75rem)' }}>
-                <div className="relative pointer-events-auto rounded-[1.9rem] px-3 py-2.5 flex items-end justify-between"
+                <div data-pet-ledge="" className="relative pointer-events-auto rounded-[1.9rem] px-3 py-2.5 flex items-end justify-between"
                     style={{ background: 'var(--mg-dock)', border: '1px solid var(--mg-dock-line)', boxShadow: '0 -6px 30px var(--mg-glow20), inset 0 1px 0 var(--mg-dock-line)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
-                    <DockItem id={AppID.Chat} cn="消息" badge={totalUnread} onClick={() => openApp(AppID.Chat)} />
-                    <DockItem id={AppID.Character} cn="好友" onClick={() => openApp(AppID.Character)} />
+                    <DockItem item={shortcut('mobilegame-dock-chat',AppID.Chat)} cn="消息" unread={totalUnread} />
+                    <DockItem item={shortcut('mobilegame-dock-character',AppID.Character)} cn="好友" unread={totalUnread} />
                     {/* 中央罗盘 */}
                     <button onClick={() => setDrawerOpen(true)} aria-label="全部应用" className="-mt-8 w-[4.2rem] h-[4.2rem] rounded-full flex items-center justify-center active:scale-95 transition-transform shrink-0"
                         style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.peri}, ${PAL.lilac})`, padding: '3px', boxShadow: '0 8px 22px rgba(234,118,180,0.5)' }}>
@@ -548,8 +555,8 @@ const MobileGameHome: React.FC = () => {
                             <StarBurst className="w-8 h-8" fill="#ffffff" />
                         </div>
                     </button>
-                    <DockItem id={AppID.Social} cn="动态" onClick={() => openApp(AppID.Social)} />
-                    <DockItem id={AppID.Appearance} cn="外观" onClick={() => openApp(AppID.Appearance)} />
+                    <DockItem item={shortcut('mobilegame-dock-social',AppID.Social)} cn="动态" unread={totalUnread} />
+                    <DockItem item={shortcut('mobilegame-dock-appearance',AppID.Appearance)} cn="外观" unread={totalUnread} />
                 </div>
             </div>
 
@@ -575,20 +582,21 @@ const MobileGameHome: React.FC = () => {
     );
 };
 
-const DockItem: React.FC<{ id: AppID; cn: string; badge?: number; onClick: () => void }> = ({ id, cn, badge = 0, onClick }) => {
-    const iconKey = INSTALLED_APPS.find(a => a.id === id)?.icon || 'Settings';
+const UnreadBadge = ({count}:{count:number}) => count > 0 ? (
+    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold text-white"
+        style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.hot})`, border: '1px solid #fff' }}>
+        {count > 99 ? '99+' : count}
+    </span>
+) : null;
+
+const DockItem: React.FC<{ item: HomeShortcut; cn: string; unread: number }> = ({ item, cn, unread }) => {
     return (
-        <button onClick={onClick} className="relative flex flex-col items-center gap-1 w-14 active:scale-90 transition-transform">
-            <div className="relative w-7 h-7" style={{ color: PAL.grape }}>
-                {renderGlyph(iconKey, 'w-full h-full')}
-                {badge > 0 && (
-                    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold text-white"
-                        style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.hot})`, border: '1px solid #fff' }}>
-                        {badge > 99 ? '99+' : badge}
-                    </span>
-                )}
+        <button {...item.props} className="relative flex flex-col items-center gap-1 w-14 active:scale-90 transition-transform">
+            <div className="relative w-7 h-7 text-[1.75rem]" style={{ color: PAL.grape }}>
+                {item.replaced ? item.icon : renderGlyph(item.app.icon, 'w-full h-full')}
+                {item.id===AppID.Chat && <UnreadBadge count={unread} />}
             </div>
-            <span className="text-[10px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{cn}</span>
+            <span className="max-w-full truncate text-[10px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{item.replaced ? item.app.name : cn}</span>
         </button>
     );
 };

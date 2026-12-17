@@ -27,6 +27,7 @@ try{
       if(mobile)await click(page.locator('#workspaceModes [data-workspace-mode="'+name+'"]'));
     };
     const cdp=mobile?await page.context().newCDPSession(page):null;
+    const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
     const drag=async(locator,dx,dy)=>{
       // Wait for try-on motion before comparing screen coordinates.
       await page.locator('#stage').evaluate(stage=>Promise.allSettled(
@@ -35,7 +36,6 @@ try{
       const box=await locator.boundingBox();
       const x=box.x+box.width/2,y=box.y+box.height/2;
       if(cdp){
-        const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
         await touch('touchStart',[{x,y}]);
         await touch('touchMove',[{x:x+dx,y:y+dy}]);
         await touch('touchEnd',[]);
@@ -50,8 +50,13 @@ try{
     };
     const slot=name=>click(page.locator('[data-clothing-slot="'+name+'"]'));
     const item=id=>click(page.locator('[data-garment="cloth-'+id+'"]'));
-    const layer=page.locator('[data-garment-action="layer"]');
-    const check=async enabled=>assert.equal(await layer.getAttribute('aria-pressed'),String(enabled));
+    const wearMode=page.locator('#figureLibrary .wear-mode');
+    const single=wearMode.getByRole('button',{name:'单件',exact:true});
+    const layer=wearMode.getByRole('button',{name:'叠加',exact:true});
+    const check=async enabled=>{
+      assert.equal(await single.getAttribute('aria-pressed'),String(!enabled));
+      assert.equal(await layer.getAttribute('aria-pressed'),String(enabled));
+    };
     const save=async()=>{
       const download=page.waitForEvent('download');
       await page.locator('#save').evaluate(button=>button.click());
@@ -61,6 +66,9 @@ try{
     await open();
     await slot('collar');
     await check(false);
+    await click(single);
+    await check(false);
+    await click(layer);
     await click(layer);
     await item(10);await item(11);await item(11);
     await check(true);
@@ -69,7 +77,7 @@ try{
     await slot('bow');
     await check(true);
     await item(12);await item(13);
-    await click(layer);
+    await click(single);
     await item(14);
     await check(false);
     const {clothes}=(await save()).figure;
@@ -90,7 +98,7 @@ try{
     await check(true);
     await click(page.locator('#sections').getByText('头与身体'));
     await click(page.locator('[data-body-slot="legwear"]'));
-    assert.equal(await layer.count(),0);
+    assert.equal(await wearMode.count(),0);
     await item(261);
     await workspace('library');
     await item(262);
@@ -124,6 +132,29 @@ try{
     const moved=(await save()).figure.edits;
     assert.ok(moved['cloth-29:whole'].x>0);
     assert.ok(moved['cloth-12-copy-2:whole'].x<0);
+
+    // The list is front-to-back, opposite to SVG paint order.
+    const layers=page.locator('#figurePanel .figure-layers');
+    const listed=()=>layers.locator('[data-layer-part]').evaluateAll(nodes=>nodes.map(n=>n.dataset.layerPart));
+    const paintedOrder=()=>page.locator('#stage [data-figure-plane="clothes"] > [data-figure-part]').evaluateAll(nodes=>nodes.map(n=>n.dataset.figurePart));
+    await click(layers.locator('summary'));
+    await click(layers.locator('[data-layer-part="cloth-12:whole"]'));
+    const original=await listed(),raised=[...original],i=original.indexOf('cloth-12:whole');
+    assert.ok(i>0 && i<original.length-1);
+    [raised[i-1],raised[i]]=[raised[i],raised[i-1]];
+    await click(layers.getByText('上移一层',{exact:true}));
+    assert.deepEqual(await listed(),raised);
+    assert.deepEqual(await paintedOrder(),[...raised].reverse());
+    await click(page.locator('#undo'));assert.deepEqual(await listed(),original);
+    await click(page.locator('#redo'));assert.deepEqual(await listed(),raised);
+    const reordered=await save();
+    await click(layers.getByText('下移一层',{exact:true}));
+    assert.deepEqual(await listed(),original);
+    await page.goto('about:blank');
+    await open();
+    await page.locator('#open').setInputFiles({name:'raised.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(reordered))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    assert.deepEqual(await paintedOrder(),[...raised].reverse());
 
     await open('');
     await click(page.locator('#styles [data-style="fronthair_centerpart2"]'));
@@ -173,7 +204,7 @@ try{
     assert.equal(await mode('发梢提亮').getAttribute('aria-pressed'),'true');
     assert.equal(await gradients.count(),11);
     const strength=page.locator('#gradientStrength');
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'75');
     const changeStrength=async value=>{
       await strength.evaluate((slider,value)=>{
         for(const n of [45,70,value]){
@@ -187,7 +218,7 @@ try{
     assert.equal(await gradients.count(),10);
     assert.equal((await save()).edits.fronthair_centerpart2.center.gradientStrength,0);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'75');
     await click(mode('无渐变'));assert.equal(await gradients.count(),10);
     assert.equal(await strength.isDisabled(),true);
     await click(page.locator('#undo'));assert.equal(await gradients.count(),11);
@@ -201,11 +232,33 @@ try{
     await page.locator('#gradientScope').selectOption('picked');
     assert.equal(await strength.inputValue(),'80');
     await click(page.locator('#gradientDefault'));
-    assert.equal(await strength.inputValue(),'25');
+    assert.equal(await strength.inputValue(),'75');
     await workspace('adjust');
+    // Desktop style previews hide handles until the user selects a piece.
+    if(!mobile)await click(page.locator('#hairPieces button[aria-pressed="true"]'));
     const handles=key=>page.locator('#stage [data-handles="'+key+'"] polygon');
     await drag(handles('center'),20,15);
-    assert.ok((await save()).edits.fronthair_centerpart2.center.x>0);
+    const dragged=await save();
+    assert.ok(dragged.edits.fronthair_centerpart2.center.x>0);
+    if(mobile){
+      // A pinch taking over a live drag preserves both the piece and its redo.
+      await click(page.locator('#undo'));
+      const prior=await save(),box=await handles('center').boundingBox();
+      const finger=(dx,id=1)=>({id,x:box.x+box.width/2+dx,y:box.y+box.height/2});
+      await touch('touchStart',[finger(0)]);
+      await touch('touchMove',[finger(22)]);
+      await page.waitForFunction(x=>document.querySelector('#stage [data-handles="center"] polygon').getBoundingClientRect().x>x+10,box.x);
+      await touch('touchStart',[finger(22),finger(90,2)]);
+      await touch('touchMove',[finger(-15),finger(100,2)]);
+      await page.locator('#resetCamera').waitFor({state:'visible'});
+      await touch('touchEnd',[finger(100,2)]);
+      await touch('touchMove',[finger(-40)]);
+      await touch('touchEnd',[]);
+      assert.deepEqual(await save(),prior);
+      await click(page.locator('#resetCamera'));
+      await click(page.locator('#redo'));
+      assert.deepEqual(await save(),dragged);
+    }
     await workspace('library');
     if(mobile)await click(page.locator('#hairShelves [data-workspace-mode="layers"]'));
     await click(page.locator('#multi'));
@@ -219,11 +272,114 @@ try{
     await click(mode('无渐变'));
     assert.equal(await gradients.count(),9);
     await click(page.locator('#sections').getByText('五官'));
-    await click(page.locator('#eyeSteps').getByText('眼皮'));
+    const step=name=>click(page.locator('#eyeSteps').getByText(name,{exact:true}));
+    const noFeature=page.locator('#styles .no-feature');
+    assert.equal(await page.locator('#styles button').count(),13);
+    const beforeHide=await save();
+    await click(noFeature);
+    assert.equal((await save()).hideFace,true);
+    await step('眉毛');
+    await click(page.locator('#restoreFeature'));
+    const partial=await save();
+    assert.deepEqual(partial.hiddenFeatures,{eyes:true,nose:true,mouth:true,effects:true});
+    await click(page.locator('#undo'));
+    await step('整合');
+    await click(page.locator('#restoreFeature'));
+    assert.deepEqual(await save(),beforeHide);
+    await click(page.locator('#styles [aria-label="整合 浅笑"]'));
+    const smile=await save();
+    assert.equal(smile.mouthStyle,'mouth_04');
+    await click(page.locator('#undo'));assert.deepEqual(await save(),beforeHide);
+    await step('眼睛');
+    assert.equal(await page.locator('#styles button').count(),43);
+    await step('眼皮');
     await click(page.locator('#styles button').nth(1));
+    // Swatch selection keeps the handles out of the way until adjustment.
+    assert.equal(await handles('left-lid').count(),0);
     await workspace('adjust');
+    const nudges=page.locator('#adjustPart');
+    await nudges.locator('select').selectOption('angle');
+    await click(nudges.getByRole('button',{name:'顺时针旋转 15 度',exact:true}));
+    assert.equal((await save()).edits.eyes_01['left-lid'].angle,15);
+    await click(nudges.locator('.reset-axis'));
+    assert.equal(await nudges.locator('output').textContent(),'0°');
     await drag(handles('left-lid'),-17,13);
     assert.ok((await save()).edits.eyes_01['left-lid'].x<0);
+
+    // Offscreen cards remain navigable. Switching shelves must cancel old
+    // work, and a cached shelf must resume when we scroll to the last card.
+    await open('?body=01&outfit=harbor-sailor#hair');
+    const initial=await page.evaluate(()=>{
+      const select=label=>[...document.querySelectorAll('#categories button')].find(b=>b.textContent===label).click();
+      select('组合');select('前发');select('组合');
+      return [document.querySelectorAll('#styles button').length,document.querySelectorAll('#styles button > svg').length];
+    });
+    assert.equal(initial[0],36);
+    assert.ok(initial[1]>0 && initial[1]<36);
+    const lastStyle=page.locator('#styles > button').last();
+    const checkLast=async()=>{
+      await lastStyle.scrollIntoViewIfNeeded();
+      await lastStyle.locator('svg').waitFor({state:'visible'});
+      assert.equal(await lastStyle.locator(':scope > svg').count(),1);
+    };
+    await checkLast();
+    await click(page.locator('#sections').getByText('五官'));
+    await step('眼睛');
+    await checkLast();
+    await click(lastStyle);
+    assert.equal(await lastStyle.getAttribute('aria-pressed'),'true');
+    await click(page.locator('#sections').getByText('衣服'));
+    await slot('looks');
+    const lastOutfit=page.locator('#figureLibrary .look-gallery button').last();
+    await lastOutfit.scrollIntoViewIfNeeded();
+    await lastOutfit.locator('img[src]').waitFor({state:'attached'});
+
+    // Compare the live incremental paint with a fresh scene from the same
+    // model. No repeated construction of body, paths, masks or filters.
+    await page.goto('about:blank');
+    await open('?body=01&outfit=harbor-sailor#hair');
+    await page.locator('#categories').getByText('前发',{exact:true}).waitFor({state:'visible'});
+    const paints=await page.evaluate(async()=>{
+      const $=s=>document.querySelector(s);
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      const input=(s,v)=>{
+        const el=$(s);el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));
+      };
+      const results=[];
+      async function compare(name,edit){
+        // Let the initial ResizeObserver and camera overlay settle first.
+        await frame();await frame();
+        const root=$('[data-preview-character]'),nodes=[...root.querySelectorAll('*')];
+        edit();await frame();
+        const kept=nodes.every(n=>root.contains(n)),before=root.cloneNode(true);
+        $('#tints').dispatchEvent(new Event('change'));
+        if(!before.isEqualNode(root)){
+          const a=before.outerHTML,b=root.outerHTML;
+          let i=0;while(i<a.length && a[i]===b[i])i++;
+          throw Error(name+' differs at '+i+': '+a.slice(i-48,i+80)+' vs '+b.slice(i-48,i+80));
+        }
+        results.push([name,kept]);
+      }
+      await compare('dye',()=>input('#colorTools input','#237e98'));
+      await compare('gradient',()=>input('#gradientStrength',57));
+      $('#inkSettings').click();
+      input('#inkWidth',1.4);
+      await compare('outline',()=>{input('#inkWidth',2.8);input('#inkColor','#563705');});
+      $('#inkDone').click();
+      [...document.querySelectorAll('#categories button')].find(b=>b.textContent==='高光').click();
+      await compare('shine',()=>{input('#hairLightColor','#aabbcc');input('#hairLightOpacity',64);});
+      await compare('reset shine',()=>$('#hairLightReset').click());
+      return results;
+    });
+    for(const [name,kept] of paints)assert.ok(kept,name+' kept live SVG nodes');
+    const look=await save();
+    assert.equal(look.hairColor,'#237e98');
+    assert.deepEqual(look.outlineStyles.hair,{width:2.8,color:'#563705'});
+    await page.locator('#open').setInputFiles({name:'painted.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(look))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    const reopened=await save();
+    assert.equal(reopened.hairColor,look.hairColor);
+    assert.deepEqual(reopened.outlineStyles,look.outlineStyles);
     assert.deepEqual(errors,[]);
     console.log(mobile?'touch':'mouse','layering, gradients and movement passed');
     await page.close();

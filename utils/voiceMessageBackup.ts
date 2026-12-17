@@ -49,6 +49,14 @@ const isRestorableVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id
     && (isCompanionVoiceAssetId(asset.id) || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX))
 );
 
+/** A message recording may be a favorite. Never exclude it by key alone when
+ * exporting favorites, as the flag lives in the value. */
+export function mayIncludeVoiceAsset(id: string, includeFavorites: boolean): boolean {
+    if (id.startsWith('tts_')) return false;
+    return includeFavorites || !(isCompanionVoiceAssetId(id) || id === VOICE_FAVORITES_INDEX_ASSET_ID
+        || id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX) || id.startsWith(VOICE_MESSAGE_ASSET_PREFIX));
+}
+
 /**
  * Portable backups omit reproducible TTS cache rows and ordinary per-message
  * voice rows. The favorites index, favorite audio, and saved companion-preset
@@ -57,10 +65,8 @@ const isRestorableVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id
 export const shouldIncludeVoiceRelatedAssetInBackup = (value: unknown, includeFavorites = true): boolean => {
     const asset = value as AssetRecord | null | undefined;
     if (!asset || typeof asset.id !== 'string') return true;
-    if (asset.id.startsWith('tts_')) return false;
-    if (isCompanionVoiceAssetId(asset.id)) return includeFavorites;
-    if (asset.id === VOICE_FAVORITES_INDEX_ASSET_ID || asset.id.startsWith(VOICE_FAVORITE_AUDIO_PREFIX)) return includeFavorites;
-    if (asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX)) return includeFavorites && asset.data?.favorite === true;
+    if (!mayIncludeVoiceAsset(asset.id, includeFavorites)) return false;
+    if (asset.id.startsWith(VOICE_MESSAGE_ASSET_PREFIX)) return asset.data?.favorite === true;
     return true;
 };
 

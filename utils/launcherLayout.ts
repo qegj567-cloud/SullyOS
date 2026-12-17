@@ -19,6 +19,7 @@ import {
     widgetSizesFor,
     type LauncherOrientation,
     type LauncherWidgetKind,
+    type WidgetField,
     type WidgetSize,
 } from './launcherWidgetKinds';
 
@@ -555,12 +556,56 @@ function layoutsPatchWithout(layouts: OSTheme['launcherLayouts'], drop: (id: str
 
 // ---- 外观预设与自定义 App ----
 
+const widgetConfigKeys: Record<WidgetField, readonly string[]> = {
+    character: ['charId'], group: ['groupId'], image: ['image'], calendarScope: ['scope'],
+    anniversary: ['anniversaryId'], anniversaryStyle: ['style', 'showAvatars'],
+    sparkRefresh: ['sparkRefresh', 'sparkInterval'],
+};
+
+/** 第二页只容纳组件。预设里逐层挑字段，不能把一份主题或自定义 App 清单夹在组件页里带出去。 */
+export function sanitizeHomeWidgetPage(value: unknown): OSTheme['homeWidgetPage'] {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    const source = value as NonNullable<OSTheme['homeWidgetPage']>;
+    const page: NonNullable<OSTheme['homeWidgetPage']> = {};
+    const validId = (id: string) => /^widget:(?:[a-zA-Z0-9_-]+|custom:[a-z0-9_-]+)(?:#[a-zA-Z0-9_-]+)?$/.test(id);
+    if (typeof source.launcherMusicVisible === 'boolean') page.launcherMusicVisible = source.launcherMusicVisible;
+    if (Array.isArray(source.launcherRemovedWidgets)) {
+        page.launcherRemovedWidgets = stringList(source.launcherRemovedWidgets).filter(validId);
+    }
+    for (const direction of ['portrait', 'landscape'] as const) {
+        const stored = source.launcherLayouts?.[direction];
+        if (!isStoredLayout(stored)) continue;
+        page.launcherLayouts ??= {};
+        page.launcherLayouts[direction] = { items: parseStoredItems(stored).filter(item => validId(item.id)) };
+    }
+    if (source.launcherWidgetInstances) {
+        const instances: Record<string, LauncherWidgetInstance> = {};
+        for (const [id, instance] of Object.entries(instancesOf(source.launcherWidgetInstances))) {
+            if (!validId(id) || !instance || typeof instance !== 'object' || Array.isArray(instance)) continue;
+            instances[id] = {};
+            const config = instance.config;
+            if (!config || typeof config !== 'object' || Array.isArray(config)) continue;
+            const fields: WidgetField[] = id.startsWith('widget:custom:') ? ['character'] :
+                widgetKindDef(BUILTIN_WIDGET_KINDS, id)?.fields ?? [];
+            const clean: Record<string, string> = {};
+            for (const key of fields.flatMap(field => widgetConfigKeys[field])) {
+                const item = config[key];
+                if (typeof item === 'string' && (key === 'image' || !/^(?:data|blob|blobref):/i.test(item))) clean[key] = item;
+            }
+            instances[id].config = clean;
+        }
+        page.launcherWidgetInstances = instances;
+    }
+    return page;
+}
+
 /**
  * 外观预设往外导出、分享时去掉自定义 App 的条目：布局存在主题里，原样分享出去等于告诉别人自己装了哪些 App。
  * 两个方向的布局和两个旧的顺序字段都去；其余字段原样。返回新对象，不改传进来的主题。
  */
 export function withoutCustomAppEntries<T extends Partial<OSTheme>>(theme: T): T {
     const next: T = { ...theme, ...layoutsPatchWithout(theme.launcherLayouts, isCustomAppEntryId) };
+    if ('homeWidgetPage' in theme) next.homeWidgetPage = sanitizeHomeWidgetPage(theme.homeWidgetPage);
     for (const field of ['launcherAppOrder', 'launcherDockOrder'] as const) {
         const list: unknown = theme[field];
         if (Array.isArray(list)) next[field] = list.filter(id => !isCustomAppEntryId(id)) as T[typeof field];
@@ -648,17 +693,20 @@ export function setWidgetConfigPatch(
 
 /** 删一个自带模板，连同它的所有实例（实例表 + 两个方向的存储布局）。 */
 export function removeCustomWidgetPatch(
-    theme: Pick<OSTheme, 'launcherCustomWidgets' | 'launcherWidgetInstances' | 'launcherLayouts'>,
+    theme: Pick<OSTheme, 'launcherCustomWidgets' | 'launcherWidgetInstances' | 'launcherLayouts' | 'homeWidgetPage'>,
     templateId: string,
 ): Partial<OSTheme> {
     const kind = `custom:${templateId}`;
     const ofKind = (id: string) => widgetKindOf(id) === kind;
     const templates: unknown[] = Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets : [];
-    const instances = Object.fromEntries(Object.entries(instancesOf(theme.launcherWidgetInstances)).filter(([id]) => !ofKind(id)));
+    const removeInstances = (page: Pick<OSTheme, 'launcherWidgetInstances' | 'launcherLayouts'>) => ({
+        launcherWidgetInstances: Object.fromEntries(Object.entries(instancesOf(page.launcherWidgetInstances)).filter(([id]) => !ofKind(id))),
+        ...layoutsPatchWithout(page.launcherLayouts, ofKind),
+    });
     return {
         launcherCustomWidgets: templates.filter(raw => !(raw && typeof raw === 'object' && (raw as { id?: unknown }).id === templateId)) as OSTheme['launcherCustomWidgets'],
-        launcherWidgetInstances: instances,
-        ...layoutsPatchWithout(theme.launcherLayouts, ofKind),
+        ...removeInstances(theme),
+        ...(theme.homeWidgetPage && { homeWidgetPage: { ...theme.homeWidgetPage, ...removeInstances(theme.homeWidgetPage) } }),
     };
 }
 

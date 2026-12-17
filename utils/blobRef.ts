@@ -26,7 +26,8 @@ import { dataUrlToBlob, blobToDataUrl, hashBlob } from '@rei-standard/blob-store
 import { DB } from './db';
 import { blobStore } from './blobStore';
 import { REF_SOURCE_STORES } from './blobGc';
-import type { AppearancePreset, ChatTheme, LauncherWidgetInstance } from '../types';
+import type { AppearancePreset, ChatTheme, LauncherWidgetInstance, OSTheme } from '../types';
+import { sanitizeHomeWidgetPage } from './launcherLayout';
 import { resolveBuiltinRoomAssetUrl } from './roomTemplateAssets';
 
 // 与 SDK 默认前缀一致（DEFAULT_PREFIX），保留字面量避免消费方多绕一层。
@@ -247,7 +248,7 @@ export const CHAT_THEME_IMAGE_KEYS = ['backgroundImage', 'decoration', 'avatarDe
  * 后者尤其要紧——应用一个老预设时若把预设里的 base64 原样写回 themes 表，
  * 等于把刚优化掉的图又倒回去，用户会看到「优化完过几天又涨回来了」。
  */
-export async function migrateChatThemeBlobRefs(theme: ChatTheme): Promise<ChatTheme> {
+export async function migrateChatThemeBlobRefs(theme: ChatTheme, migrateImage = migrateDataUrlToRef): Promise<ChatTheme> {
     const migrated: ChatTheme = { ...theme };
     for (const side of ['user', 'ai'] as const) {
         const style = theme[side];
@@ -256,7 +257,7 @@ export async function migrateChatThemeBlobRefs(theme: ChatTheme): Promise<ChatTh
         for (const key of CHAT_THEME_IMAGE_KEYS) {
             const value = next[key];
             if (typeof value === 'string' && value.startsWith('data:')) {
-                next[key] = await migrateDataUrlToRef(value);
+                next[key] = await migrateImage(value);
             }
         }
         migrated[side] = next;
@@ -291,17 +292,41 @@ export function stripInlineWidgetInstanceImages<T extends WidgetInstances | unde
  * 槽位图（launcherWidgets）的 data: 只在写 localStorage 时剥掉，因为它在 assets 表的 widget_* 里还有一份；
  * 实例图只存在 os_theme 里，剥了重启就丢，所以要在进主题前就转好。没有要处理的返回原对象。
  */
-export async function migrateWidgetInstanceImages<T extends WidgetInstances | undefined>(instances: T): Promise<T> {
+export async function migrateWidgetInstanceImages<T extends WidgetInstances | undefined>(instances: T, migrateImage = migrateDataUrlToRef): Promise<T> {
     if (stripInlineWidgetInstanceImages(instances) === instances) return instances;
     const next: WidgetInstances = { ...instances! };
     for (const [id, instance] of Object.entries(next)) {
         const image = instance?.config?.image;
         if (!isInlineImage(image)) continue;
-        const token = image.startsWith('data:') ? await migrateDataUrlToRef(image) : image;
+        const token = image.startsWith('data:') ? await migrateImage(image) : image;
+        // 旧预设的原图还在库里，优化写入失败时不能连同这一项一起清空。
+        if (migrateImage !== migrateDataUrlToRef && token === image && image.startsWith('data:')) continue;
         const { image: _drop, ...rest } = instance.config!;
         next[id] = { ...instance, config: isBlobRef(token) ? { ...rest, image: token } : rest };
     }
     return next as T;
+}
+
+// 实例 id 只在自己的桌面内唯一，两张表分别处理，不能先合并再拆开。
+type WidgetTheme = Pick<OSTheme, 'launcherWidgetInstances' | 'homeWidgetPage'>;
+function withWidgetTables<T extends WidgetTheme>(theme: T, main?: WidgetInstances, extra?: WidgetInstances): T {
+    if (theme.launcherWidgetInstances === main && theme.homeWidgetPage?.launcherWidgetInstances === extra) return theme;
+    const next = { ...theme };
+    if (theme.launcherWidgetInstances !== main) next.launcherWidgetInstances = main;
+    if (theme.homeWidgetPage && theme.homeWidgetPage.launcherWidgetInstances !== extra) {
+        next.homeWidgetPage = { ...theme.homeWidgetPage, launcherWidgetInstances: extra };
+    }
+    return next;
+}
+
+export function stripInlineThemeWidgetImages<T extends WidgetTheme>(theme: T): T {
+    return withWidgetTables(theme, stripInlineWidgetInstanceImages(theme.launcherWidgetInstances),
+        stripInlineWidgetInstanceImages(theme.homeWidgetPage?.launcherWidgetInstances));
+}
+
+export async function migrateThemeWidgetImages<T extends WidgetTheme>(theme: T, migrateImage = migrateDataUrlToRef): Promise<T> {
+    return withWidgetTables(theme, await migrateWidgetInstanceImages(theme.launcherWidgetInstances, migrateImage),
+        await migrateWidgetInstanceImages(theme.homeWidgetPage?.launcherWidgetInstances, migrateImage));
 }
 
 /**
@@ -313,13 +338,14 @@ export async function migrateWidgetInstanceImages<T extends WidgetInstances | un
  */
 export async function migrateAppearancePresetBlobRefs(
     preset: AppearancePreset,
+    migrateImage = migrateDataUrlToRef,
 ): Promise<AppearancePreset> {
     const migrate = async (value: string | undefined): Promise<string | undefined> => {
         if (!value?.startsWith('data:')) return value;
-        return await migrateDataUrlToRef(value);
+        return await migrateImage(value);
     };
 
-    const theme = { ...preset.theme };
+    let theme = { ...preset.theme };
     theme.wallpaper = (await migrate(theme.wallpaper)) || theme.wallpaper;
     if ('lockWallpaper' in theme) theme.lockWallpaper = await migrate(theme.lockWallpaper);
 
@@ -334,7 +360,8 @@ export async function migrateAppearancePresetBlobRefs(
     }
 
     // 照片组件各实例的图（导出时被解析成了 data URL）。
-    if (theme.launcherWidgetInstances) theme.launcherWidgetInstances = await migrateWidgetInstanceImages(theme.launcherWidgetInstances);
+    if ('homeWidgetPage' in theme && migrateImage === migrateDataUrlToRef) theme.homeWidgetPage = sanitizeHomeWidgetPage(theme.homeWidgetPage);
+    theme = await migrateThemeWidgetImages(theme, migrateImage);
 
     // launcherWidgetImage 是死字段：types.ts 标了 DEPRECATED，OSContext 加载 / 应用预设时
     // 一律剥掉，永远不会渲染。老美化包的预设里还压着一张几百 KB 的 base64，转成令牌只是
@@ -363,7 +390,7 @@ export async function migrateAppearancePresetBlobRefs(
     let chatThemes = preset.chatThemes;
     if (chatThemes) {
         const next: ChatTheme[] = [];
-        for (const ct of chatThemes) next.push(await migrateChatThemeBlobRefs(ct));
+        for (const ct of chatThemes) next.push(await migrateChatThemeBlobRefs(ct, migrateImage));
         chatThemes = next;
     }
 

@@ -19,6 +19,7 @@ import { isSavedFontId, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } f
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory } from '../utils/sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow } from '../utils/emojiBackup';
 import { stickerCard, stickerCardMedia } from '../utils/desktopPet/stickerCard';
+import { isSelfPet } from '../utils/desktopPet/self';
 import { retireCloudCharacter } from '../utils/amsgCloudRetirement';
 import { AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY } from '../utils/amsgOwnerReconcile';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../utils/amsgGlobalGate';
@@ -42,7 +43,8 @@ import { isDevDebugAvailable } from '../utils/devDebug';
 import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { generateAvatar } from '../utils/defaultAvatar';
-import { DEFAULT_CHARACTER_NAME, DEFAULT_USER_NAME, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
+import { DEFAULT_CHARACTER_NAME, defaultUserProfile, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
+import { userProfileMedia } from '../utils/userProfileMedia';
 import { buildRescueImportAnalytics, isAmsgRescueExport, rescueExportToBackup } from '../utils/amsgRescueImport';
 import type { VRSARActivity } from '../types';
 import { VR_BOOKMARKS_UPDATED, type VRBookmarkSyncItem } from '../utils/vrWorld/libraryAnnotations';
@@ -53,13 +55,15 @@ import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
 import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../utils/samplingParamCompat';
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
-import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateWidgetInstanceImages, stripInlineWidgetInstanceImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
+import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { resolveBackupInclude } from '../utils/backupPreferences';
 import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
 import { mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
+import { withCleanHomeShortcuts } from '../utils/homeShortcuts';
+import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from '../utils/homeWidgetMedia';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
 import { LEGACY_DEFAULT_WALLPAPER, isLegacyDefaultWallpaper, shouldPreserveLegacyDefaultWallpaper } from '../utils/wallpaperCompat';
 import { migrateSharkpanAssets } from '../utils/sharkpanAssetMigration';
@@ -69,7 +73,7 @@ import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
 import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
-import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
+import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
 import { invalidateVectorCompactScan } from '../utils/memoryPalace/db';
@@ -117,7 +121,7 @@ import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInP
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
-import { collectContractAppearance, collectAppearance, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
+import { collectContractAppearance, collectAppearance, collectSpecialHome, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
 import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normalizeApiCredential, normalizeApiModel, normalizeApiPreset, normalizeDialogueSlot } from '../utils/apiConfigNormalize';
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
@@ -792,13 +796,6 @@ const defaultApiConfig: APIConfig = {
   temperature: 0.85,
 };
 
-// 简介留空：它会作为用户设定发给模型，空着时界面显示输入框的占位提示，拼提示词的地方按「无」处理
-const defaultUserProfile: UserProfile = {
-    name: DEFAULT_USER_NAME,
-    avatar: generateAvatar(DEFAULT_USER_NAME),
-    bio: ''
-};
-
 const sullyV2: CharacterProfile = {
   id: BUILTIN_SULLY_ID,
   name: 'Sully',
@@ -1239,7 +1236,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       if (!isDataLoaded) return;
       if (shouldReportSnapshot('contracts')) trackContractSettingsOnce(collectContractAppearance(theme, characters));
-      if (shouldReportSnapshot('appearance')) trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId)));
+      if (shouldReportSnapshot('appearance')) trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId)), collectSpecialHome(theme));
   }, [isDataLoaded, characters, activeCharacterId, theme]);
 
   useEffect(() => {
@@ -1894,8 +1891,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                  if (loadedTheme.customFont && loadedTheme.customFont.startsWith('data:')) {
                      loadedTheme.customFont = undefined;
                  }
+                 const needsWidgetMigration = stripInlineThemeWidgetImages(loadedTheme) !== loadedTheme;
+                 if (needsWidgetMigration) loadedTheme = await migrateThemeWidgetImages(loadedTheme);
                  const companionRepair = stripCompanionChatStyleResidue(loadedTheme);
-                 if (companionRepair.repaired) {
+                 if (companionRepair.repaired || needsWidgetMigration) {
                      loadedTheme = companionRepair.theme;
                      localStorage.setItem('os_theme', JSON.stringify(loadedTheme));
                  }
@@ -3000,6 +2999,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       const syncCostume = (event: Event) => {
           const {id,slot} = (event as CustomEvent<{id:string;slot:import('../types').VectorPetStudioSlot}>).detail;
+          if (isSelfPet(id)) {
+              setUserProfile(current => ({...current,chibiStudio:{...current.chibiStudio,vectorPet:slot}}));
+              return;
+          }
           setCharacters(current => current.map(c => c.id === id ? {...c,chibiStudio:{...c.chibiStudio,vectorPet:slot}} : c));
       };
       window.addEventListener('desktop-pet-costume',syncCostume);
@@ -3262,15 +3265,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, [isDataLoaded]);
 
   const updateTheme = async (updates: Partial<OSTheme>) => {
+    // The shortcut picker stays open on failure. Publish the choice only
+    // after it is durable, so retrying the same app is still possible.
+    const savingShortcut = 'homeShortcuts' in updates && Object.keys(updates).length === 1;
     updates = decorationSelection(theme, updates, 'global');
     // 恢复不含桌面坐标布局的旧备份时，让备份里的图标顺序生效，别被本机已有的坐标布局盖住（判断条件见 utils/launcherLayout.ts）
     updates = resetLayoutsForLegacyOrder(updates);
     stopBeautyForThemeChange(updates);
     // 照片组件实例的图：从预设、备份带进来的 data: 先转成令牌（为什么不能像槽位图那样只在写 localStorage 时剥，见 migrateWidgetInstanceImages）。
     // 只在真有要转的值时才 await，平时的组件设置改动照旧同步进 state。
-    if (updates.launcherWidgetInstances && stripInlineWidgetInstanceImages(updates.launcherWidgetInstances) !== updates.launcherWidgetInstances) {
-        updates = { ...updates, launcherWidgetInstances: await migrateWidgetInstanceImages(updates.launcherWidgetInstances) };
-    }
+    if (stripInlineThemeWidgetImages(updates) !== updates) updates = await migrateThemeWidgetImages(updates);
     // 外观字体：上传、旧备份、旧预设带来的 data URL 先存进字体库，主题里只记编号。
     // 字体校验不通过时保留 data URL，走下面的旧存法，不让这次设置失败。
     if (typeof updates.customFont === 'string' && updates.customFont.startsWith('data:')) {
@@ -3303,7 +3307,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if ('lockWallpaper' in updates) {
         newTheme.lockWallpaper = await resolveLockWallpaperStoredValue(lockWallpaper);
     }
-    setTheme(newTheme);
+    if (!savingShortcut) setTheme(newTheme);
 
     // Legacy single-image asset is permanently banned — always delete, never save.
     await DB.deleteAsset('launcherWidgetImage');
@@ -3369,7 +3373,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     // Save lightweight settings to LocalStorage (strip data URIs & blob object URLs)
     // blob: objectURL 是本次会话临时的，重启后失效——不能进 LS，清空让加载路径从 assets 重新解析。
-    const lsTheme = { ...newTheme };
+    const lsTheme = { ...stripInlineThemeWidgetImages(newTheme) };
     if (lsTheme.wallpaper && (lsTheme.wallpaper.startsWith('data:') || lsTheme.wallpaper.startsWith('blob:'))) lsTheme.wallpaper = '';
     if (lsTheme.lockWallpaper && (lsTheme.lockWallpaper.startsWith('data:') || lsTheme.lockWallpaper.startsWith('blob:'))) lsTheme.lockWallpaper = undefined;
     // Banned legacy field — never persist.
@@ -3383,9 +3387,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
         lsTheme.launcherWidgets = cleanWidgets;
     }
-    // 照片组件实例的图上面已转成令牌，这里兜底：state 里万一还有 data: / blob:，也不落 localStorage
-    lsTheme.launcherWidgetInstances = stripInlineWidgetInstanceImages(lsTheme.launcherWidgetInstances);
-
     // Strip data URIs from desktop decorations for LS
     if (lsTheme.desktopDecorations) {
         lsTheme.desktopDecorations = lsTheme.desktopDecorations.map(d => ({
@@ -3399,7 +3400,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     try {
         localStorage.setItem('os_theme', JSON.stringify(lsTheme));
+        if (savingShortcut) setTheme(newTheme);
     } catch (e) {
+        if (savingShortcut) throw e;
         // quota 满时静默失败 = 用户这次看着正常、下次启动主题回初始。必须让用户知道。
         console.warn('[updateTheme] localStorage 写入失败', e);
         addToast('主题没能保存到本地（存储空间可能已满），重启后可能会还原', 'error');
@@ -4129,7 +4132,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const saveAppearancePreset = async (name: string, themeOverride?: OSTheme) => {
       // theme.wallpaper 在内存里是 blob: objectURL（会话临时），不能存进预设。
       // 换成 assets 'wallpaper' 里的持久指针（blobref 令牌 / http / 渐变）。
-      const presetTheme: OSTheme = { ...(themeOverride || theme) };
+      const presetTheme: OSTheme = await migrateThemeWidgetImages({ ...(themeOverride || theme) });
       if (presetTheme.wallpaper && presetTheme.wallpaper.startsWith('blob:')) {
           presetTheme.wallpaper = (await DB.getAsset('wallpaper')) || '';
       }
@@ -4164,7 +4167,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       };
       // Strip banned legacy widget data from preset before applying — old beautification packs
       // may still carry launcherWidgetImage / bl / br, and they must never reach the UI.
-      const sanitizedPresetTheme: any = { ...preset.theme, launcherWidgetImage: undefined };
+      const sanitizedPresetTheme: any = await migrateThemeWidgetImages({ ...preset.theme, launcherWidgetImage: undefined });
       if (sanitizedPresetTheme.launcherWidgets) {
           const w = { ...sanitizedPresetTheme.launcherWidgets } as Record<string, string>;
           delete w['bl'];
@@ -4188,11 +4191,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           }
           sanitizedPresetTheme.launcherWidgets = Object.keys(persistedWidgets).length > 0 ? persistedWidgets : undefined;
-      }
-      // 照片组件实例的图：实例连同图一起换成预设里的（没勾「桌面布局与组件」时是本机原来的）；还压着的 data: 先转成令牌。
-      // 实例图不放进上面的槽位表：那张表只认四个固定槽位，多出来的键会被丢掉，assets 也只落这四个。
-      if (sanitizedPresetTheme.launcherWidgetInstances) {
-          sanitizedPresetTheme.launcherWidgetInstances = await migrateWidgetInstanceImages(sanitizedPresetTheme.launcherWidgetInstances);
       }
       // 壁纸改存 Blob：把预设里的指针（blobref 令牌 / 旧 data:）落库并解析成 objectURL 再进 state。
       if (sanitizedPresetTheme.wallpaper !== undefined && typeof sanitizedPresetTheme.wallpaper === 'string') {
@@ -4220,7 +4218,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // Apply theme
       setTheme(sanitizedPresetTheme);
       // 写 LS 前必须剥 data URI / blob: objectURL，否则 base64 壁纸撑爆 quota、blob: 重启即失效
-      const lsTheme: any = { ...sanitizedPresetTheme };
+      const lsTheme: any = { ...stripInlineThemeWidgetImages(sanitizedPresetTheme) };
       if (lsTheme.wallpaper && typeof lsTheme.wallpaper === 'string' && (lsTheme.wallpaper.startsWith('data:') || lsTheme.wallpaper.startsWith('blob:'))) lsTheme.wallpaper = '';
       if (lsTheme.lockWallpaper && typeof lsTheme.lockWallpaper === 'string' && (lsTheme.lockWallpaper.startsWith('data:') || lsTheme.lockWallpaper.startsWith('blob:'))) lsTheme.lockWallpaper = undefined;
       lsTheme.launcherWidgetImage = undefined;
@@ -4232,7 +4230,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           lsTheme.launcherWidgets = cleanWidgets;
       }
-      lsTheme.launcherWidgetInstances = stripInlineWidgetInstanceImages(lsTheme.launcherWidgetInstances);
       if (lsTheme.desktopDecorations) {
           lsTheme.desktopDecorations = lsTheme.desktopDecorations.map((d: any) => ({
               ...d,
@@ -4361,7 +4358,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const old=JSON.parse(existing) as AppearancePreset;
       const raw=data as any;
       if(raw?.type!=='sully_appearance_preset'||!raw.theme)throw Error('主题格式无效');
-      const presetTheme={...raw.theme};
+      const presetTheme=withCleanHomeShortcuts({...raw.theme});
       if(presetTheme.wallpaper?.startsWith('blob:'))presetTheme.wallpaper=(await DB.getAsset('wallpaper'))||'';
       if(presetTheme.lockWallpaper?.startsWith('blob:'))presetTheme.lockWallpaper=(await DB.getAsset('lock_wallpaper'))||undefined;
       const preset=await migrateAppearancePresetBlobRefs({id,name:raw.name||old.name,createdAt:old.createdAt,theme:presetTheme,customIcons:raw.customIcons,chatThemes:raw.chatThemes,chatLayout:raw.chatLayout} as AppearancePreset);
@@ -4387,7 +4384,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 预设里的壁纸可能是 blobref 令牌（本机 blob_assets），导出到别的设备会失效——
       // 先深拷贝再把令牌解析回 data:image，保证导出文件自包含可移植。
       // 不带勾选的导出（美化投稿、分享面板先取整份再按勾选裁）也去掉自定义 App 的桌面条目：所有往外走的预设都经过这里
-      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : { ...pack, theme: withoutCustomAppEntries(pack.theme) });
+      const exportPreset = deepCloneForExport(selection ? selectBeautyShareContents(pack, selection) : { ...pack, theme: withCleanHomeShortcuts(withoutCustomAppEntries(pack.theme)) });
       if (exportPreset.theme) delete exportPreset.theme.chatWhiteboxBackground;
       await resolveBlobRefsDeep(exportPreset);
       // 外观字体在本机只是字体库编号，导出文件要自包含：换回内嵌的字体文件；文件已不在就不带字体。
@@ -4427,7 +4424,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           id: `ap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           name: raw.name || '导入的预设',
           createdAt: Date.now(),
-          theme: raw.theme,
+          theme: withCleanHomeShortcuts(raw.theme),
           customIcons: raw.customIcons,
           chatThemes: raw.chatThemes,
           chatLayout: raw.chatLayout,
@@ -4672,7 +4669,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               availableModels: (mode === 'text_only' || mode === 'full') ? availableModels : undefined,
               realtimeConfig: (mode === 'text_only' || mode === 'full') ? storedRealtimeConfig : undefined,
               memoryPalaceConfig: (mode === 'text_only' || mode === 'full') ? memoryPalaceConfig : undefined,
-              theme: cloneForInPlace(theme), // Include theme in all modes (text/media)
+              theme: cloneForInPlace(mode === 'media_only' ? homeWidgetMediaOnly(theme) : theme),
               customIcons: (mode === 'text_only' || mode === 'media_only' || mode === 'full')
                   ? cloneForInPlace(customIcons)
                   : undefined,
@@ -5060,6 +5057,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Only voice Blobs reachable from the exported Live2D settings are portable.
           // Orphaned/cancelled companion generations must not silently bloat a backup.
           const companionVoiceAssetIdsForBackup = new Set<string>();
+          // On a failed cursor read, do not fetch values this mode would discard anyway.
+          const acceptAssetKey = (id: IDBValidKey) => {
+              if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return false;
+              if (typeof id !== 'string') return true;
+              if (mode === 'text_only') return isActivityTextAsset(id) && id !== 'friend_feed_v1';
+              return !isRedundantManagedAssetId(id) && mayIncludeVoiceAsset(id, true)
+                  && (!isCompanionVoiceAssetId(id) || companionVoiceAssetIdsForBackup.has(id));
+          };
 
           for (const storeName of storesToProcess) {
               currentStep++;
@@ -5094,6 +5099,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
+                      acceptKey: storeName === 'assets' ? acceptAssetKey : undefined,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
                           if (performance.now() - lastReport >= 250 || index + 1 === expected) {
@@ -5115,12 +5121,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               if (mode === 'text_only') return exportActivityTextAsset(item);
                               if (mode !== 'media_only' && id === 'desktop_pet_v1') return withoutPetObservation(item);
                               if (mode === 'media_only' && id === HELP_HISTORY_KEY) return { id, data: helpMediaHistory(item.data) };
-                              if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return undefined;
-                              if (typeof id === 'string' && (
-                                  isRedundantManagedAssetId(id)
-                                  || (isCompanionVoiceAssetId(id) && !companionVoiceAssetIdsForBackup.has(id))
-                                  || !shouldIncludeVoiceRelatedAssetInBackup(item, true)
-                              )) return undefined;
+                              if (!acceptAssetKey(id) || !shouldIncludeVoiceRelatedAssetInBackup(item, true)) return undefined;
                               externalizeVoiceMessageBlob(item, index, (path, blob) => {
                                   zip.fileBlob(path, blob, { compression: 'STORE' });
                               });
@@ -5195,6 +5196,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const storedData = await DB.getRawStoreData(storeName);
               const rawData = includeApiKeys ? storedData
                   : Array.isArray(storedData) ? storedData.map(row => stripStoreRow(storeName, row)) : stripStoreRow(storeName, storedData);
+              if (storeName === 'user_profile' && mode === 'media_only') {
+                  if (rawData[0]) backupData.userProfileMedia = processObject(userProfileMedia(rawData[0]), storeName);
+                  continue;
+              }
               const processedData = mode === 'text_only'
                   ? stripTextOnlyMedia(rawData) : processObject(rawData, storeName);
               switch (storeName) {
@@ -5320,7 +5325,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           console.error("Export Failed", e ?? errMsg);
           setOp({ status: 'idle', message: '', progress: 0 });
-          throw new Error("导出失败: " + errMsg, e != null ? { cause: e } : undefined);
+          // Older mobile engines may ignore ErrorOptions.cause. Keep the IDB error
+          // available to Settings without matching the localized diagnostic text.
+          const failure = new Error("导出失败: " + errMsg);
+          if (e != null) Object.defineProperty(failure, 'cause', { value: e, configurable: true });
+          throw failure;
       } finally {
           await graphSnapshot?.close().catch(() => undefined);
           await archive?.abort();
@@ -5712,7 +5721,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.appLockSettings && typeof data.appLockSettings === 'object') writeAppLockSettings(data.appLockSettings);
           if (data.theme) {
               await restoreAssetsInPlace(data.theme, '系统主题');
-              await updateTheme(data.theme);
+              await updateTheme(mediaOnly ? mergeHomeWidgetMedia(data.theme, theme) : data.theme);
           }
           if (data.apiConfig) updateApiConfig(data.apiConfig);
           if (data.checkPhoneApi !== undefined) setCheckPhoneApi(data.checkPhoneApi ?? null);

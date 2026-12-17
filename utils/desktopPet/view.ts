@@ -1,4 +1,5 @@
 import {blocked,cleanSummary} from './commentary';
+import {isSelfPet} from './self';
 import type {AppID} from '../../types';
 import type {PetState} from './state';
 
@@ -60,8 +61,8 @@ function normalizeCaptureColors(doc:Document,root:Element){
         }
     }
 }
-export async function capturePetView(mode:PetViewMode,app:AppID,state:PetState,valid:()=>boolean){
-    if(!valid()||blocked(app,state))throw Error('此页已停止分享');
+export async function capturePetView(charId:string,mode:PetViewMode,app:AppID,state:PetState,valid:()=>boolean){
+    if(isSelfPet(charId)||!valid()||blocked(app,state))throw Error('此页已停止分享');
     if(!document.getElementById('root'))throw Error('当前界面未就绪');
     // SullyOS mounts some visible sheets next to #root through React portals.
     const root=document.body;

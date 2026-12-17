@@ -3,8 +3,10 @@ import { HandTap, TShirt } from '@phosphor-icons/react';
 import { Icons } from '../../constants';
 import { AppID, type CharacterProfile, type ScheduleSlot } from '../../types';
 import './OtomeCompanionChrome.css';
+import type { FrameShortcut } from './CompanionHome';
 
 type OtomeCompanionChromeProps = {
+  shortcut: FrameShortcut;
   character: CharacterProfile;
   currentScheduleSlot: ScheduleSlot | null;
   dayProgress: number;
@@ -17,6 +19,7 @@ type OtomeCompanionChromeProps = {
 };
 
 const OtomeCompanionChrome: React.FC<OtomeCompanionChromeProps> = ({
+  shortcut,
   character,
   currentScheduleSlot,
   dayProgress,
@@ -30,17 +33,18 @@ const OtomeCompanionChrome: React.FC<OtomeCompanionChromeProps> = ({
   const dateLabel = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit' })
     .format(new Date())
     .replace('/', '.');
+  const appearance = shortcut('rail', AppID.Appearance, '外观', <Icons.Appearance />);
   const rightBookmarks = [
-    { key: AppID.CheckPhone, label: '心声', eyebrow: 'NOTE', Icon: Icons.CheckPhone, action: () => openApp(AppID.CheckPhone) },
-    { key: 'wardrobe', label: '衣橱', eyebrow: 'LOOK', Icon: TShirt, action: openWardrobe, testId: 'companion-otome-wardrobe-button' },
-    { key: AppID.Date, label: '见面', eyebrow: 'MEET', Icon: Icons.Date, action: () => openApp(AppID.Date), testId: 'companion-otome-date-button' },
-    { key: AppID.Call, label: '通话', eyebrow: 'CALL', Icon: Icons.Call, action: () => openApp(AppID.Call) },
+    { key: AppID.CheckPhone, label: '心声', eyebrow: 'NOTE', Icon: Icons.CheckPhone },
+    { key: 'wardrobe' as const, label: '衣橱', eyebrow: 'LOOK', Icon: TShirt, testId: 'companion-otome-wardrobe-button' },
+    { key: AppID.Date, label: '见面', eyebrow: 'MEET', Icon: Icons.Date, testId: 'companion-otome-date-button' },
+    { key: AppID.Call, label: '通话', eyebrow: 'CALL', Icon: Icons.Call },
   ];
   const bottomActions = [
-    { key: 'home', label: '主页', Icon: Icons.Room, action: onHome, active: true },
-    { key: AppID.Chat, label: '对话', Icon: Icons.Chat, action: () => openApp(AppID.Chat) },
-    { key: AppID.Date, label: '篇章', Icon: Icons.Date, action: () => openApp(AppID.Date) },
-    { key: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments, action: () => openApp(AppID.SpecialMoments) },
+    { key: 'home' as const, label: '主页', Icon: Icons.Room, active: true },
+    { key: AppID.Chat, label: '对话', Icon: Icons.Chat },
+    { key: AppID.Date, label: '篇章', Icon: Icons.Date },
+    { key: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments },
   ];
 
   return (
@@ -70,7 +74,7 @@ const OtomeCompanionChrome: React.FC<OtomeCompanionChromeProps> = ({
       </button>
 
       <div className="otome-stage-toolbar pointer-events-auto" aria-label="桌面工具">
-        <button type="button" onClick={() => openApp(AppID.Appearance)}><Icons.Appearance /><span>外观</span></button>
+        <button {...appearance.props}>{appearance.icon}<span className="truncate">{appearance.label}</span></button>
         <i aria-hidden />
         <button type="button" onClick={openTouchSettings} className="relative">
           <HandTap weight="bold" /><span>触摸</span>
@@ -78,13 +82,14 @@ const OtomeCompanionChrome: React.FC<OtomeCompanionChromeProps> = ({
       </div>
 
       <aside className="otome-bookmark-rail pointer-events-auto" aria-label="晴庭快捷书签">
-        {rightBookmarks.map(({ key, label, eyebrow, Icon, action, testId }, index) => (
-          <button key={key} type="button" onClick={action} data-testid={testId} data-companion-wardrobe-trigger={key === 'wardrobe' ? 'true' : undefined}>
+        {rightBookmarks.map(({ key, label, eyebrow, Icon, testId }, index) => {
+          const item = shortcut('rail', key === 'wardrobe' ? openWardrobe : key, label, <Icon />, eyebrow);
+          return <button key={key} {...item.props} data-testid={testId} data-companion-wardrobe-trigger={key === 'wardrobe' ? 'true' : undefined}>
             <span className="otome-bookmark-index">0{index + 1}</span>
-            <Icon />
-            <span className="otome-bookmark-copy"><small>{eyebrow}</small><strong>{label}</strong></span>
-          </button>
-        ))}
+            {item.icon}
+            <span className="otome-bookmark-copy min-w-0"><small>{item.detail}</small><strong>{item.label}</strong></span>
+          </button>;
+        })}
       </aside>
 
       <button type="button" className="otome-episode-ribbon pointer-events-auto" onClick={openCharacterSchedule} data-testid="companion-otome-current-trip">
@@ -94,13 +99,14 @@ const OtomeCompanionChrome: React.FC<OtomeCompanionChromeProps> = ({
         <Icons.Journal />
       </button>
 
-      <nav className="otome-book-dock pointer-events-auto" aria-label="晴庭手帐导航">
+      <nav data-pet-ledge="" className="otome-book-dock pointer-events-auto" aria-label="晴庭手帐导航">
         <div className="otome-book-dock-items">
-          {bottomActions.map(({ key, label, Icon, action, active }) => (
-            <button key={key} type="button" onClick={action} className={active ? 'is-active' : ''} aria-current={active ? 'page' : undefined}>
-              <Icon /><span>{label}</span>
-            </button>
-          ))}
+          {bottomActions.map(({ key, label, Icon, active }) => {
+            const item = shortcut('dock', key === 'home' ? onHome : key, label, <Icon />);
+            return <button key={key} {...item.props} className={active ? 'is-active' : ''} aria-current={active ? 'page' : undefined}>
+              {item.icon}<span className="max-w-full truncate">{item.label}</span>
+            </button>;
+          })}
         </div>
         <button type="button" className="otome-menu-pearl" onClick={openAllApps} aria-label="打开全部功能">
           <Icons.Settings />

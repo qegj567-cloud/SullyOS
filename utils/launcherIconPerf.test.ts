@@ -6,6 +6,8 @@ import { AppID } from '../types';
 import Launcher from '../apps/Launcher';
 import * as os from '../context/OSContext';
 import { setReducedBlurPreference } from './blurPolicy';
+import { handleLocalBack } from './localBackHandlers';
+import { trackEvent } from './analytics';
 
 const stub = vi.hoisted(() => ({
     platform: 'web', customApps: true,
@@ -25,7 +27,6 @@ vi.mock('./blobRef', () => ({ useBlobRefUrl: stub.icon }));
 vi.mock('./devDebug', () => ({ isDevDebugAvailable: () => false, subscribeDevDebugAvailability: () => {} }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({}) }));
-vi.mock('../hooks/useLocalBackHandler', () => ({ useLocalBackHandler: () => {} }));
 vi.mock('../components/os/appPreload', async original => ({
     ...await original<typeof import('../components/os/appPreload')>(), preloadApp: stub.preload,
 }));
@@ -52,6 +53,15 @@ const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-laun
 const fire = (el: Element, event: string, clientX = 100) => {
     act(() => { el.dispatchEvent(new MouseEvent(event, { bubbles: true, cancelable: true, clientX })); });
 };
+const swipe=(el:Element,from:number,to:number,move?:()=>void,dy=0)=>{
+    const touch=(clientX:number,clientY=120)=>({clientX,clientY,identifier:1});
+    act(()=>{
+        el.dispatchEvent(Object.assign(new Event('touchstart',{bubbles:true}),{touches:[touch(from)]}));
+        move?.();
+        el.dispatchEvent(Object.assign(new Event('touchend',{bubbles:true}),{changedTouches:[touch(to,120+dy)]}));
+    });
+};
+const press=(el:Element,key:string)=>act(()=>{el.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key}));});
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -75,11 +85,163 @@ it('静态预览和独立皮肤都跳过安装列表，切回网格后正常订�
     fire(button(AppID.SpaceManager), 'pointerdown');
     expect(stub.preload).not.toHaveBeenCalled();
     await render({ theme: { skin: 'mobilegame' } });
-    expect(host.textContent).toBe('手游桌面');
+    expect(host.textContent).toContain('手游桌面');
+    expect(host.querySelector('.launcher-grid')).toBeNull();
     expect(stub.getCustomApps).not.toHaveBeenCalled();
     await render();
     expect(stub.getCustomApps).toHaveBeenCalledTimes(1);
     expect(button(AppID.SpaceManager)).toBeTruthy();
+});
+
+it('空白处左右划进入和返回组件页，手势不会抢占场景、抽屉和整理模式', async () => {
+    await render({theme:{skin:'mobilegame'}});
+    const front = host.querySelector('.special-home-front')!;
+    const camera = front.appendChild(document.createElement('canvas'));
+    expect(host.querySelector('.special-widget-tab')).toBeNull();
+    swipe(camera, 250, 100);
+    swipe(front, 30, 170, undefined, 125);
+    swipe(front, 30, 53);
+    swipe(front.appendChild(document.createElement('input')), 10, 140);
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    const modal = front.appendChild(document.createElement('section'));
+    modal.setAttribute('role','dialog');
+    swipe(front, 250, 100);
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    modal.remove();
+    swipe(front, 250, 100);
+    expect(front.hasAttribute('inert')).toBe(true);
+    expect(host.querySelector('.special-widget-board')?.getAttribute('data-entry')).toBe('left');
+    swipe(host.querySelector('.launcher-pages')!, 100, 250);
+    expect(front.hasAttribute('inert')).toBe(false);
+    swipe(front, 250, 100);
+    fire(host.querySelector('.special-board-tools button:nth-child(2)')!, 'click');
+    swipe(host.querySelector('.launcher-pages')!, 100, 250);
+    expect(host.querySelector('.launcher-editing')).toBeTruthy();
+    act(()=>{expect(handleLocalBack()).toBe(true);});
+    expect(host.querySelector('.launcher-editing')).toBeNull();
+    expect(host.querySelector('.launcher-pages')).toBeTruthy();
+    act(()=>{expect(handleLocalBack()).toBe(true);});
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+});
+
+it('首页向右划可从全屏场景和图标进入，单页向左划返回，保留键盘入口和静态预览边界',async()=>{
+    const theme={skin:'mobilegame'};
+    await render({theme},true);
+    const front=host.querySelector('.special-home-front')!;
+    swipe(front,30,180);
+    press(front,'ArrowRight');
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    await render({theme});
+    const stage=front.appendChild(document.createElement('div'));
+    stage.className='homely-scene';
+    const scene=stage.appendChild(document.createElement('canvas'));
+    stage.setAttribute('data-photo-active','true');
+    swipe(scene,30,180);
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    stage.removeAttribute('data-photo-active');
+    swipe(scene,30,180);
+    expect(host.querySelector('.special-widget-board')?.getAttribute('data-entry')).toBe('right');
+    swipe(host.querySelector('.launcher-widget-face')!,180,30);
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    const icon=front.appendChild(document.createElement('button'));
+    press(icon,'ArrowRight');
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    swipe(icon,30,180);
+    expect(host.querySelector('.launcher-pages')).toBeTruthy();
+    press(host.querySelector('.special-widget-board')!,'Escape');
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    press(front,'ArrowRight');
+    expect(host.querySelector('.launcher-pages')).toBeTruthy();
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name])=>name==='打开特殊桌面组件页')).toEqual([
+        ['打开特殊桌面组件页',{皮肤:'手游',方式:'滑动'}],
+        ['打开特殊桌面组件页',{皮肤:'手游',方式:'滑动'}],
+        ['打开特殊桌面组件页',{皮肤:'手游',方式:'键盘'}],
+    ]);
+});
+
+it('多页横滑优先，翻到边界后继续向外划才能回首页',async()=>{
+    await render({theme:{skin:'mobilegame'}});
+    const front=host.querySelector('.special-home-front')!;
+    swipe(front,30,180);
+    const pages=host.querySelector('.launcher-pages')!;
+    Object.defineProperties(pages,{scrollWidth:{value:900},clientWidth:{value:300}});
+    swipe(pages,260,80,()=>{pages.scrollLeft=300;});
+    swipe(pages,260,80,()=>{pages.scrollLeft=600;});
+    expect(host.querySelector('.launcher-pages')).toBe(pages);
+    swipe(pages,80,260,()=>{pages.scrollLeft=300;});
+    swipe(pages,80,260,()=>{pages.scrollLeft=0;});
+    expect(host.querySelector('.launcher-pages')).toBe(pages);
+    swipe(pages,80,260);
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+});
+
+it('组件页仅对边界外划阻止浏览器历史导航，页内翻动、纵向滚动和轻点交给浏览器',async()=>{
+    await render({theme:{skin:'mobilegame'}});
+    swipe(host.querySelector('.special-home-front')!,30,180);
+    const pages=host.querySelector('.launcher-pages')!;
+    Object.defineProperties(pages,{scrollWidth:{value:900},clientWidth:{value:300}});
+    const prevented=(dx:number,dy=0)=>{
+        const move=Object.assign(new Event('touchmove',{bubbles:true,cancelable:true}),
+            {touches:[{clientX:100+dx,clientY:120+dy,identifier:1}]});
+        swipe(pages,100,100+dx,()=>pages.dispatchEvent(move),dy);
+        return move.defaultPrevented;
+    };
+    expect(prevented(20)).toBe(true);
+    expect(prevented(-20)).toBe(false);
+    expect(prevented(2)).toBe(false);
+    expect(prevented(20,60)).toBe(false);
+    pages.scrollLeft=300;
+    expect(prevented(20)).toBe(false);
+    expect(prevented(-20)).toBe(false);
+    pages.scrollLeft=600;
+    expect(prevented(-20)).toBe(true);
+    expect(prevented(20)).toBe(false);
+    expect(host.querySelector('.launcher-pages')).toBe(pages);
+});
+
+it('局部滚动和取消手势不翻页，鼠标拖动后抑制同一次释放引发的点击',async()=>{
+    await render({theme:{skin:'mobilegame'}});
+    const front=host.querySelector('.special-home-front')!;
+    const list=front.appendChild(document.createElement('div'));
+    list.style.overflowX='auto';
+    Object.defineProperties(list,{scrollWidth:{value:600},clientWidth:{value:300}});
+    swipe(list,240,80);
+    swipe(front,240,80,()=>front.dispatchEvent(new Event('touchcancel',{bubbles:true})));
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    const target=front.appendChild(document.createElement('button'));
+    const click=vi.fn();
+    target.addEventListener('click',click);
+    fire(target,'pointerdown',50);
+    fire(target,'pointerup',200);
+    expect(host.querySelector('.launcher-pages')).toBeTruthy();
+    act(()=>{target.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));});
+    expect(click).not.toHaveBeenCalled();
+});
+
+it.each(['mobilegame','tamagotchi'])('%s 翻到第二页才挂载组件，整理只改组件页，返回后释放组件',async skin=>{
+    const theme={skin,launcherLayouts:{portrait:{items:[{id:'music',page:0,col:2,row:3}]}},
+        launcherWidgetInstances:{'widget:photo#normal':{config:{image:'private-image'}}}};
+    const updateTheme=vi.fn();
+    await render({theme,updateTheme});
+    expect(host.querySelector('.launcher-grid')).toBeNull();
+    swipe(host.querySelector('.special-home-front')!,50,220);
+    expect(host.querySelectorAll('[data-launcher-kind="widget"]')).toHaveLength(4);
+    expect(host.querySelector('[data-launcher-item="widget:photo#normal"],[data-launcher-kind="app"]')).toBeNull();
+    expect(stub.getCustomApps).not.toHaveBeenCalled();
+    expect(updateTheme).not.toHaveBeenCalled();
+    fire(host.querySelectorAll('.special-board-tools button')[1],'click');
+    expect(host.querySelector('.launcher-editing')).toBeTruthy();
+    await act(async()=>{host.querySelector<HTMLButtonElement>('[data-launcher-item="widget:clock"] .launcher-widget-remove')!.click();});
+    const patch=updateTheme.mock.calls[0][0];
+    expect(Object.keys(patch)).toEqual(['homeWidgetPage']);
+    expect(patch.homeWidgetPage.launcherRemovedWidgets).toContain('widget:clock');
+    expect(JSON.stringify(patch)).not.toContain('private-image');
+    await render({theme:{...theme,...patch},updateTheme});
+    fire(host.querySelector('.special-board-tools button')!,'click');
+    expect(host.querySelector('.launcher-grid')).toBeNull();
+    swipe(host.querySelector('.special-home-front')!,50,220);
+    expect(host.querySelector('[data-launcher-item="widget:clock"]')).toBeNull();
+    expect(host.querySelectorAll('[data-launcher-kind="widget"]')).toHaveLength(3);
 });
 
 it('未读变化只更新角标，换图只更新目标，点击使用最新回调，动森不加载被遮住的图', async () => {

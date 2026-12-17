@@ -1,19 +1,7 @@
 // View-only preference: never enters artwork history, saved projects or backups.
-export function revealFine(details,scroller){
-  if(!matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1000px) and (max-height:510px)').matches)return;
-  if(!details.open){scroller.scrollTop=0;return;}
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    if(!details.isConnected)return;
-    if(!details.open){scroller.scrollTop=0;return;}
-    const rows=details.querySelectorAll('.adjustment'),first=rows[0],second=rows[1] || first;
-    if(!first || second.getBoundingClientRect().bottom<=scroller.getBoundingClientRect().bottom-8)return;
-    const handle=matchMedia('(max-width:760px) and (min-height:511px)').matches?0:document.getElementById('panelResize').getBoundingClientRect().height;
-    scroller.scrollTop+=Math.max(0,first.getBoundingClientRect().top-scroller.getBoundingClientRect().top-handle-8);
-  }));
-}
 export function panelResize({onTouchDrag}={}){
   const handle=document.getElementById('panelResize'),body=document.body,stage=document.getElementById('stage');
-  let preferred=null,drag=null,frame=0,suppressClick=false,lastContext='',lastFine='';
+  let preferred=null,drag=null,frame=0,suppressClick=false,lastContext='';
   const portrait=()=>matchMedia('(max-width:760px) and (min-height:511px)').matches;
   const panel=()=>document.getElementById(portrait() && body.dataset.workspaceMode!=='adjust'?(body.classList.contains('clothes-workspace')?'figureLibrary':body.classList.contains('eye-workspace')?'stylePanel':'drawerContent'):body.classList.contains('figure-workspace')?'drawerContent':'inspector');
   const panelHeight=()=>portrait()?(parseFloat(body.style.getPropertyValue('--panel-height')) || 300):panel().getBoundingClientRect().height;
@@ -24,7 +12,7 @@ export function panelResize({onTouchDrag}={}){
     const bottomShelf=matchMedia('(max-width:760px) and (min-height:511px)').matches;
     const preview=bottomShelf?80:eye?110:150;
     const compact=bottomShelf && innerHeight<=700;
-    const target=body.classList.contains('body-picker')?250:body.dataset.fineOpen==='true'?(eye?252:240):(eye?224:190);
+    const target=body.classList.contains('body-picker')?250:eye?224:190;
     const min=Math.min(compact?160:target,Math.max(120,available-preview));
     return {min,max:Math.max(min,available-preview)};
   }
@@ -34,12 +22,9 @@ export function panelResize({onTouchDrag}={}){
     if(portrait() && body.dataset.libraryClosed==='true' && body.dataset.workspaceMode!=='adjust')return;
     const {min,max}=limits(),current=panelHeight();
     const context=body.classList.contains('eye-workspace')?'eyes':body.classList.contains('hair-workspace')?'hair':body.classList.contains('clothes-workspace')?'clothes':body.classList.contains('body-picker')?'body-picker':'body';
-    const fine=body.dataset.fineOpen || 'false',changedFine=lastFine!==fine;
-    const target=context==='body-picker'?250:fine==='true'?(context==='eyes'?252:240):(context==='eyes'?224:190);
+    const target=context==='body-picker'?250:context==='eyes'?224:190;
     const phoneHeight=context==='clothes'?Math.min(300,Math.round(innerHeight*.42)):300;
-    const automatic=portrait()?phoneHeight:changedFine || context!==lastContext?target:current;
-    if(!portrait() && lastFine && changedFine && context===lastContext)preferred=null;
-    lastFine=fine;
+    const automatic=portrait()?phoneHeight:context!==lastContext?target:current;
     lastContext=context;
     const height=Math.round(Math.max(min,Math.min(max,preferred ?? automatic)));
     body.style.setProperty('--panel-height',height+'px');
@@ -85,6 +70,6 @@ export function panelResize({onTouchDrag}={}){
     e.preventDefault();const {min,max}=limits();
     preferred=e.key==='Home'?min:e.key==='End'?max:Math.max(min,Math.min(max,panelHeight()+(e.key==='ArrowUp'?24:-24)));queue();
   };
-  new MutationObserver(queue).observe(body,{attributes:true,attributeFilter:['class','data-library-closed','data-drawer','data-eye-step','data-fine-open','data-workspace-mode']});
+  new MutationObserver(queue).observe(body,{attributes:true,attributeFilter:['class','data-library-closed','data-drawer','data-eye-step','data-workspace-mode']});
   window.addEventListener('resize',queue);queue();
 }

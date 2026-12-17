@@ -15,8 +15,10 @@ import { BUILTIN_SULLY_ID } from './sullyIdentity';
 import { patchEmojiOriginal } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
+import { isLargeValueReadError, readStoreByKey } from './indexedDbRead';
 import { getLocalDateKey, isRecordableLifeDate } from './localDate';
 import { restorePetMedia } from './desktopPet/media';
+import { restoreUserProfileMedia } from './userProfileMedia';
 import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCard';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
@@ -2343,7 +2345,7 @@ export const DB = {
   ): Promise<{ rows: unknown[]; lastKey: IDBValidKey | null }> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(storeName)) return { rows: [], lastKey: null };
-      return new Promise((resolve, reject) => {
+      return new Promise<{ rows: unknown[]; lastKey: IDBValidKey | null }>((resolve, reject) => {
           const transaction = db.transaction(storeName, 'readonly');
           const store = transaction.objectStore(storeName);
           const range = afterKey === null ? undefined : IDBKeyRange.lowerBound(afterKey, true);
@@ -2362,6 +2364,12 @@ export const DB = {
           rowsRequest.onerror = () => reject(rowsRequest.error);
           keysRequest.onerror = () => reject(keysRequest.error);
           transaction.onabort = () => reject(transaction.error || new Error('getStoreRowsPage aborted'));
+      }).catch(async error => {
+          if (!isLargeValueReadError(error)) throw error;
+          // 引用扫描把短页当作表尾，重读必须覆盖原页。单条读失败也要中止，不能漏掉活图。
+          const { rows, last, done } = await readStoreByKey(db, storeName, afterKey ?? undefined, limit);
+          if (!done && rows.length < limit) throw error;
+          return { rows, lastKey: last ?? null };
       });
   },
 
@@ -2727,7 +2735,12 @@ export const DB = {
       const db = await openDB();
       return new Promise((resolve,reject)=>{
           const transaction=db.transaction(STORE_USER,'readwrite'),store=transaction.objectStore(STORE_USER),request=store.get('me');
-          request.onsuccess=()=>store.put({...profile,wardrobeOutfits:request.result?.wardrobeOutfits??profile.wardrobeOutfits,id:'me'});
+          request.onsuccess=()=>{
+              // 桌宠造型和 3D 衣柜各自独立保存。旧档案表单不能覆盖造型室刚写入的工程。
+              const vectorPet=request.result?.chibiStudio?.vectorPet;
+              store.put({...profile,wardrobeOutfits:request.result?.wardrobeOutfits??profile.wardrobeOutfits,
+                  ...(vectorPet && {chibiStudio:{...profile.chibiStudio,vectorPet}}),id:'me'});
+          };
           transaction.oncomplete=()=>resolve();transaction.onerror=transaction.onabort=()=>reject(transaction.error);
       });
   },
@@ -4601,11 +4614,12 @@ export const DB = {
   streamRawStoreData: async (
       storeName: string,
       onItem: (item: any) => unknown,
+      acceptKey?: (key: IDBValidKey) => boolean,
   ): Promise<void> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(storeName)) return;
       const snapshot = openBackupReadSnapshot(db, [storeName]);
-      try { await snapshot.scan(storeName, onItem); } finally { await snapshot.close(); }
+      try { await snapshot.scan(storeName, onItem, acceptKey); } finally { await snapshot.close(); }
   },
 
   /**
@@ -4982,7 +4996,7 @@ export const DB = {
           !mediaOnly && data.customAppData !== undefined,
           !mediaOnly && data.customAppWrites !== undefined,
           data.customAppIcons !== undefined,
-          data.userProfile !== undefined,
+          data.userProfile !== undefined || (mediaOnly && data.userProfileMedia !== undefined),
           data.bankState !== undefined || data.bankDollhouse !== undefined,
       ];
       const sectionTotal = Math.max(1, plannedSections.filter(Boolean).length);
@@ -5705,17 +5719,27 @@ export const DB = {
           data.customAppIcons = undefined as any;
       }, data.customAppIcons?.length || 0);
 
-      await runSection('用户资料', data.userProfile !== undefined, async () => {
+      const profile = mediaOnly ? data.userProfileMedia ?? data.userProfile : data.userProfile;
+      await runSection('用户资料', profile !== undefined, async () => {
           if (!hasStore(STORE_USER)) return;
-          await beforeWrite(data.userProfile, '用户资料', true);
+          await beforeWrite(profile, '用户资料', true);
           await withStore(STORE_USER, store => {
+              if (mediaOnly) {
+                  if (!profile) return;
+                  const request = store.get('me');
+                  request.onsuccess = () => {
+                      if (request.result) store.put(restoreUserProfileMedia(request.result, profile));
+                  };
+                  return;
+              }
               store.clear();
               if (data.userProfile) {
                   store.put({ ...data.userProfile, id: 'me' });
               }
           });
           data.userProfile = undefined as any;
-      }, data.userProfile ? 1 : 0);
+          data.userProfileMedia = undefined;
+      }, profile ? 1 : 0);
 
       await runSection('银行状态', data.bankState !== undefined || data.bankDollhouse !== undefined, async () => {
           if (!hasStore(STORE_BANK_DATA)) return;

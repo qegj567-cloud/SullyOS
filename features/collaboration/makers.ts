@@ -85,7 +85,7 @@ ${extra}`;
 export { LAUNCHER_WIDGET_ALLOWED_APPS };
 
 // 校验规则逐条对应 utils/launcherWidgetTemplate.ts 的 validateCustomWidget；改那边的规则时同步这里。
-const LAUNCHER_WIDGET_BRIEF = `你要交付的是一个桌面「模板组件」：一段 HTML 加一段 CSS，用 {{占位符}} 取数据，安装后出现在默认桌面组件库的「自制」分组里。先在自然回复里简短说明布局、配色和每个尺寸怎么排；定稿时输出作品块，横线后的 JSON 就是模板对象本身。上面作品块里的 JSON 是一份能通过校验的示例（2x2 竖排、4x2 横排），照着它的结构写，id、name 和内容都换成你自己的。
+const LAUNCHER_WIDGET_BRIEF = `你要交付的是一个桌面「模板组件」：一段 HTML 加一段 CSS，用 {{占位符}} 取数据，安装后出现在普通桌面与特殊主题第二页的组件库的「自制」分组里。先在自然回复里简短说明布局、配色和每个尺寸怎么排；定稿时输出作品块，横线后的 JSON 就是模板对象本身。上面作品块里的 JSON 是一份能通过校验的示例（2x2 竖排、4x2 横排），照着它的结构写，id、name 和内容都换成你自己的。
 
 【字段】
 - id：模板的唯一标识，只能用小写字母、数字、- 和 _，1 到 32 个字符。用同一个 id 再次安装会替换旧模板。
@@ -201,8 +201,8 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   },
   {
     kind: 'launcher-widget-css', label: '桌面组件样式', shortLabel: '组件样式', target: 'global', accent: '#65a30d',
-    description: '默认桌面内置组件的格子、卡片和文字样式。',
-    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('默认桌面的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
+    description: '普通桌面和特殊主题第二页内置组件的格子、卡片和文字样式。',
+    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('普通桌面和特殊主题第二页的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
   },
   {
     kind: 'character-card', label: '角色卡制作', shortLabel: '角色卡', target: 'new-character', accent: '#4f46e5',

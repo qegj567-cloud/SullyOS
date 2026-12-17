@@ -1300,6 +1300,7 @@
 }
 
 .pet-at.dragging {
+    will-change: transform;
     transition: none;
     z-index: 3;
 }
@@ -1324,6 +1325,7 @@
 }
 
 .pet-actor {
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
@@ -1334,6 +1336,11 @@
     pointer-events: auto;
     user-select: none;
     cursor: grab;
+}
+
+/* The live puppet paints its own ground shadow. Keep the extra silhouette
+   shadow on still portraits only, outside the animated SVG paint path. */
+.pet-actor .pet-static {
     filter: drop-shadow(0 2px 2px rgba(70, 42, 58, 0.13));
 }
 
@@ -1733,7 +1740,7 @@
 .pet-actor .pet-facing {position:absolute;top:0;left:50%;margin-left:calc(var(--canvas) / -2);width:var(--canvas);height:var(--canvas);pointer-events:none}
 .pet-at[data-ledge="bottom"][data-on-surface] .pet-actor {margin-top:var(--dock-pad)}
 .pet-at[data-ledge="bottom"][data-on-surface] .pet-facing {top:calc(-1 * var(--dock-pad))}
-.pet-travel[data-changing-app],.pet-at:has([data-waiting-for-pose]) {visibility:hidden}
+.pet-travel[data-changing-app],.pet-travel[data-awaiting-bar] .pet-at[data-ledge="bottom"],.pet-at:has([data-waiting-for-pose]) {visibility:hidden}
 /* A tap anywhere on the lock screen belongs to the unlock surface. */
 [data-pet-lock-layer] .pet-stage {z-index:auto}
 [data-pet-lock-layer] .pet-stage * {pointer-events:none !important}

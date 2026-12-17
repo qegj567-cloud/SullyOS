@@ -8,9 +8,11 @@ import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import { describe, expect, it, vi } from 'vitest';
 import { OSPreviewProvider, OSProvider, useOS } from '../context/OSContext';
 import PhotoWidget from '../components/launcher/widgets/PhotoWidget';
+import ContractWidgetPage from '../components/schedule/ContractWidgetPage';
+import * as imageFile from './file';
 import { blobToDataUrl, dataUrlToBlob, getBlobForRef, isBlobRef, migrateWidgetInstanceImages, putImageBlob, stripInlineWidgetInstanceImages } from './blobRef';
 import { stripBackupImages } from './backupExport';
-import type { OSTheme } from '../types';
+import { AppID, type OSTheme } from '../types';
 
 // 照片组件每个实例的图存在 theme.launcherWidgetInstances[<条目 id>].config.image，值是 blobref 令牌。
 // 这个位置只存在 os_theme（localStorage）里，没有 assets 表的 widget_* 兜底，所以：
@@ -80,6 +82,100 @@ describe('照片组件实例图的辅助函数', () => {
 });
 
 describe('照片组件实例图经过 OSContext 的真实链路', () => {
+    it('替换常用应用时本机写入失败会退回选择器，屏幕和下次启动仍使用原值', async () => {
+        const { os, unmount } = await mountOS();
+        const previous = os().theme.homeShortcuts;
+        const saved = localStorage.getItem('os_theme');
+        const write = Storage.prototype.setItem;
+        const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+            if (key === 'os_theme') throw new Error('quota');
+            write.call(this, key, value);
+        });
+        try {
+            await act(async () => {
+                await expect(os().updateTheme({homeShortcuts: {homely: {'homely-call': AppID.Music}}})).rejects.toThrow('quota');
+            });
+            expect(os().theme.homeShortcuts).toEqual(previous);
+            expect(localStorage.getItem('os_theme')).toBe(saved);
+        } finally {
+            spy.mockRestore();
+            unmount();
+        }
+    });
+
+    it('启动时修复第二页的内联照片，下一次加载可以直接读图片令牌', async () => {
+        const saved = localStorage.getItem('os_theme');
+        localStorage.setItem('os_theme', JSON.stringify({
+            homeWidgetPage: { launcherWidgetInstances: { [PHOTO]: { config: { image: TINY_PNG } } } },
+        }));
+        const { os, unmount } = await mountOS();
+        try {
+            const ref = storedTheme().homeWidgetPage!.launcherWidgetInstances![PHOTO].config!.image;
+            expect(isBlobRef(ref)).toBe(true);
+            expect(os().theme.homeWidgetPage!.launcherWidgetInstances![PHOTO].config!.image).toBe(ref);
+            expect(await blobToDataUrl((await getBlobForRef(ref))!)).toBe(TINY_PNG);
+        } finally {
+            unmount();
+            if (saved === null) localStorage.removeItem('os_theme');
+            else localStorage.setItem('os_theme', saved);
+        }
+    });
+
+    it('特殊皮肤第二页与常规桌面同名实例独立，勾选照片导出后重新导入应用仍能还原', async () => {
+        const { os, unmount } = await mountOS();
+        const launcherLayouts = {
+            portrait: { items: [{ id: PHOTO, col: 0, row: 0, page: 0 }] },
+            landscape: { items: [{ id: PHOTO, col: 4, row: 1, page: 0 }] },
+        };
+        const regular = { [PHOTO]: { config: {} } };
+        try {
+            await act(async () => { await os().updateTheme({
+                skin: 'homely',
+                launcherWidgetInstances: regular,
+                homeWidgetPage: {
+                    launcherLayouts,
+                    launcherWidgetInstances: {
+                        [PHOTO]: { config: { image: TINY_PNG } },
+                        'widget:photo#tmp': { config: { image: 'blob:http://local/1' } },
+                    },
+                },
+            }); });
+            const page = storedTheme().homeWidgetPage!;
+            expect(isBlobRef(page.launcherWidgetInstances![PHOTO].config!.image)).toBe(true);
+            expect(page.launcherWidgetInstances!['widget:photo#tmp'].config).toEqual({});
+            expect(storedTheme().launcherWidgetInstances).toEqual(regular);
+            expect(os().theme.homeWidgetPage).toEqual(page);
+
+            await act(async () => { await os().saveAppearancePreset('第二页照片'); });
+            const saved = os().appearancePresets.find(p => p.name === '第二页照片')!;
+            const JSZip = (await import('jszip')).default;
+            const exportPage = async (selection: Record<string, boolean>) => {
+                let blob: Blob | undefined;
+                await act(async () => { blob = await os().exportAppearancePreset(saved.id, selection); });
+                const zip = await JSZip.loadAsync(Buffer.from(await blob!.arrayBuffer()));
+                const data = JSON.parse(await zip.file('preset.json')!.async('string'));
+                return { blob: blob!, page: data.theme.homeWidgetPage };
+            };
+            expect((await exportPage({})).page.launcherWidgetInstances[PHOTO].config).toEqual({});
+            const exported = await exportPage({ photos: true });
+            expect(exported.page.launcherWidgetInstances[PHOTO].config.image).toBe(TINY_PNG);
+            let importedId = '';
+            await act(async () => { importedId = await os().importAppearancePreset(new File([exported.blob], 'preset.zip')); });
+            const imported = os().appearancePresets.find(p => p.id === importedId)!;
+            expect(isBlobRef(imported.theme.homeWidgetPage!.launcherWidgetInstances![PHOTO].config!.image)).toBe(true);
+            await act(async () => { await os().updateTheme({ homeWidgetPage: undefined }); });
+            await act(async () => { await os().applyAppearancePreset(importedId); });
+            const restored = storedTheme().homeWidgetPage!;
+            expect(restored.launcherLayouts).toEqual(launcherLayouts);
+            expect(storedTheme().launcherWidgetInstances).toEqual(regular);
+            expect(JSON.stringify(restored)).not.toContain('data:image');
+            const ref = restored.launcherWidgetInstances![PHOTO].config!.image;
+            expect(await blobToDataUrl((await getBlobForRef(ref))!)).toBe(TINY_PNG);
+        } finally {
+            unmount();
+        }
+    });
+
     it('updateTheme 收到 data: 时，state 和 os_theme 里都是令牌，不是那串 data URL', async () => {
         const { os, unmount } = await mountOS();
         try {
@@ -182,10 +278,69 @@ describe('照片组件实例图经过 OSContext 的真实链路', () => {
     });
 });
 
+describe('从组件内部改设置', () => {
+    it('空白照片选图走桌面传入的回调，异步处理结束时用最新回调', async () => {
+        const host = document.createElement('div');
+        const root = createRoot(host);
+        const updateTheme = vi.fn(), first = vi.fn(), latest = vi.fn();
+        const value = { theme: { skin: 'homely', launcherWidgetInstances: { [PHOTO]: {} } }, updateTheme, addToast: vi.fn() };
+        const render = (onConfigChange: (config: Record<string, string>) => void) =>
+            createElement(OSPreviewProvider, { value: value as never }, createElement(PhotoWidget, {
+                id: PHOTO, config: {}, size: { w: 2, h: 2 }, editing: false, staticPreview: false, onConfigChange,
+            }));
+        let resolve!: (blob: Blob) => void;
+        const process = vi.spyOn(imageFile, 'processImageToBlob').mockReturnValue(new Promise(done => { resolve = done; }));
+        try {
+            await act(async () => root.render(render(first)));
+            const input = host.querySelector('input')!;
+            Object.defineProperty(input, 'files', { value: [new File(['image'], 'photo.png')] });
+            await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+            await act(async () => root.render(render(latest)));
+            await act(async () => {
+                resolve(dataUrlToBlob(TINY_PNG));
+                await vi.waitFor(() => expect(latest).toHaveBeenCalledTimes(1));
+            });
+            expect(isBlobRef(latest.mock.calls[0][0].image)).toBe(true);
+            expect(first).not.toHaveBeenCalled();
+            expect(updateTheme).not.toHaveBeenCalled();
+        } finally {
+            process.mockRestore();
+            act(() => root.unmount());
+        }
+    });
+
+    it.each(['default', 'homely'] as const)('纪念日小卡设置只更新当前桌面的同名实例（%s）', async skin => {
+        const id = 'widget:anniversary#one';
+        const cards = (anniversaryId: string) => ({ [id]: { config: { anniversaryId } } });
+        const theme = { skin, launcherWidgetInstances: cards('main'), homeWidgetPage: { launcherWidgetInstances: cards('page') } };
+        const host = document.createElement('div');
+        const root = createRoot(host);
+        const updateTheme = vi.fn();
+        try {
+            await act(async () => root.render(createElement(OSPreviewProvider, {
+                value: { theme, updateTheme, addToast: vi.fn() } as never,
+            }, createElement(ContractWidgetPage, { events: [] }))));
+            await act(async () => host.querySelector<HTMLButtonElement>('[role=switch]')!.click());
+            const patch = updateTheme.mock.calls[0][0];
+            const next = { ...theme, ...patch };
+            expect(next.launcherWidgetInstances[id].config).toEqual(
+                skin === 'default' ? { anniversaryId: 'main', showAvatars: '1' } : { anniversaryId: 'main' });
+            expect(next.homeWidgetPage.launcherWidgetInstances[id].config).toEqual(
+                skin === 'homely' ? { anniversaryId: 'page', showAvatars: '1' } : { anniversaryId: 'page' });
+        } finally {
+            act(() => root.unmount());
+        }
+    });
+});
+
 describe('仅文字备份后的照片组件', () => {
     it('stripBackupImages 把令牌清空，组件回到「没图」的占位，而不是一张坏图', () => {
-        const theme = { launcherWidgetInstances: { [PHOTO]: { config: { image: 'blobref:b_abc' } } } };
+        const theme = {
+            launcherWidgetInstances: { [PHOTO]: { config: { image: 'blobref:b_abc' } } },
+            homeWidgetPage: { launcherWidgetInstances: { [PHOTO]: { config: { image: 'blobref:b_def' } } } },
+        };
         const stripped = stripBackupImages(theme);
+        expect(stripped.homeWidgetPage.launcherWidgetInstances[PHOTO].config.image).toBe('');
         const config = stripped.launcherWidgetInstances[PHOTO].config;
         expect(config.image).toBe('');
         const html = renderToStaticMarkup(createElement(OSPreviewProvider, { value: { theme: {}, addToast: () => {} } as never },
@@ -238,4 +393,26 @@ describe('照片组件的选图口径', () => {
         expect(source).not.toContain('skipCompression');
         expect(source).not.toContain('readAsDataURL');
     });
+});
+
+it('独立皮肤的常用应用经过主题存储、真实预设导出和重新导入后可以选择性恢复', async () => {
+    const { os, unmount } = await mountOS();
+    const homeShortcuts = { homely: { 'homely-call': AppID.DesktopPet }, companion: { 'companion-rail-call': AppID.Music } };
+    try {
+        await act(async () => { await os().updateTheme({ homeShortcuts }); });
+        expect(storedTheme().homeShortcuts).toEqual(homeShortcuts);
+        await act(async () => { await os().saveAppearancePreset('常用应用'); });
+        const saved = os().appearancePresets.find(p => p.name === '常用应用')!;
+        const exported = await os().exportAppearancePreset(saved.id);
+        let imported = '';
+        await act(async () => { imported = await os().importAppearancePreset(new File([exported], 'preset.zip')); });
+        expect(os().appearancePresets.find(p => p.id === imported)?.theme.homeShortcuts).toEqual(homeShortcuts);
+        await act(async () => { await os().updateTheme({ homeShortcuts: undefined }); });
+        await act(async () => { await os().applyAppearancePreset(imported, { desktop: false }); });
+        expect(storedTheme().homeShortcuts).toBeUndefined();
+        await act(async () => { await os().applyAppearancePreset(imported); });
+        expect(storedTheme().homeShortcuts).toEqual(homeShortcuts);
+    } finally {
+        unmount();
+    }
 });

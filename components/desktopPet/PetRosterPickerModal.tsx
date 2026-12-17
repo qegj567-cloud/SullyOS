@@ -10,9 +10,13 @@ import {
     type RosterFilterTab,
 } from '../../utils/desktopPet/rosterFilter';
 import type {PetState} from '../../utils/desktopPet/state';
+import {isSelfPet} from '../../utils/desktopPet/self';
 import PetFigure from './PetFigure';
 
 const ROW_HEIGHT = 72;
+// Counting members scans the whole roster for each group. Scrolling the
+// window or typing in the search box doesn't change those counts.
+const RosterGroups = React.memo(CharacterGroupFilterBar);
 
 export const PetRosterPickerModal: React.FC<{
     open: boolean;
@@ -27,25 +31,25 @@ export const PetRosterPickerModal: React.FC<{
     const [query, setQuery] = useState('');
     const [tab, setTab] = useState<RosterFilterTab>('all');
     const [groupId, setGroupId] = useState<string>(GROUP_FILTER_ALL);
-    const [scrollTop, setScrollTop] = useState(0);
+    const [scrollRow, setScrollRow] = useState(0);
     const [viewportH, setViewportH] = useState(380);
     const searchRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const dialogRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
+    React.useLayoutEffect(() => {
         if (!open) return;
-        setScrollTop(0);
-        if (listRef.current) {
-            listRef.current.scrollTop = 0;
-            setViewportH(listRef.current.clientHeight || 380);
-        }
-        // Focus dialog shell without auto-focusing search input (avoids unexpected soft keyboard popup on mobile)
-        dialogRef.current?.focus();
+        setScrollRow(0);
+        if (listRef.current) listRef.current.scrollTop = 0;
     }, [open, tab, groupId, query]);
 
     useEffect(() => {
-        if (!open || !listRef.current || typeof ResizeObserver === 'undefined') return;
+        if (!open || !listRef.current) return;
+        // Focus the shell just once. Moving focus on every search keystroke
+        // dismisses the on-screen keyboard and resizes the list again.
+        dialogRef.current?.focus();
+        setViewportH(listRef.current.clientHeight || 380);
+        if (typeof ResizeObserver === 'undefined') return;
         const obs = new ResizeObserver(entries => {
             const h = entries[0]?.contentRect.height;
             if (h && h > 40) setViewportH(h);
@@ -67,20 +71,16 @@ export const PetRosterPickerModal: React.FC<{
         open,
     );
 
-    const vectorCount = useMemo(() => characters.filter(hasVectorCostume).length, [characters]);
+    const vectorCount = useMemo(() => open ? characters.filter(hasVectorCostume).length : 0, [open, characters]);
 
     const filtered = useMemo(
-        () => filterPetRoster(characters, groups, state, {query, groupId, tab}),
-        [characters, groups, state, query, groupId, tab],
-    );
-
-    const virtual = useMemo(
-        () => sliceVirtualRoster(filtered.length, scrollTop, viewportH, ROW_HEIGHT, 5),
-        [filtered.length, scrollTop, viewportH],
+        () => open ? filterPetRoster(characters, groups, state, {query, groupId, tab}) : [],
+        [open, characters, groups, state, query, groupId, tab],
     );
 
     if (!open) return null;
 
+    const virtual = sliceVirtualRoster(filtered.length, scrollRow * ROW_HEIGHT, viewportH, ROW_HEIGHT, 5);
     const visibleItems = filtered.slice(virtual.start, virtual.end);
     const slotOccupantId = targetSlot !== null ? state.active[targetSlot] : undefined;
 
@@ -110,7 +110,7 @@ export const PetRosterPickerModal: React.FC<{
                 <header className="pet-sheet-head">
                     <div>
                         <h2>{targetSlot !== null ? `挑选 ${targetSlot + 1} 号位伙伴` : '出勤伙伴名册'}</h2>
-                        <small>已出勤 {state.active.length} / 3 · 共 {characters.length} 位角色</small>
+                        <small>已出勤 {state.active.length} / 3 · 共 {characters.length} 位伙伴</small>
                     </div>
                     <button type="button" className="pet-icon-btn" onClick={onClose} aria-label="关闭伙伴名册">
                         <X size={18} weight="bold"/>
@@ -127,7 +127,7 @@ export const PetRosterPickerModal: React.FC<{
                         onKeyDown={e => {
                             if (e.key === 'Enter' && !e.nativeEvent.isComposing) searchRef.current?.blur();
                         }}
-                        placeholder="搜索角色名或备注…"
+                        placeholder="搜索自己、角色名或备注…"
                         aria-label="搜索角色"
                     />
                     {query && (
@@ -155,7 +155,7 @@ export const PetRosterPickerModal: React.FC<{
 
                 {groups.length > 0 && (
                     <div className="pet-group-rail">
-                        <CharacterGroupFilterBar
+                        <RosterGroups
                             characters={characters}
                             groups={groups}
                             value={groupId}
@@ -167,7 +167,7 @@ export const PetRosterPickerModal: React.FC<{
                 <div
                     ref={listRef}
                     className="pet-virtual-list"
-                    onScroll={e => setScrollTop(e.currentTarget.scrollTop)}
+                    onScroll={e => setScrollRow(Math.floor(Math.max(0, e.currentTarget.scrollTop) / ROW_HEIGHT))}
                 >
                     {filtered.length === 0 ? (
                         <div className="pet-empty-box">
@@ -188,7 +188,7 @@ export const PetRosterPickerModal: React.FC<{
                                             <div className="pet-person">
                                                 <PetFigure char={c}/>
                                                 <div className="pet-person-meta">
-                                                    <b>{c.name}</b>
+                                                    <b>{isSelfPet(c.id) && c.name!=='自己'?'自己 · '+c.name:c.name}</b>
                                                     <div className="pet-person-tags">
                                                         {isActive && <span className="pet-badge active">{activeIdx + 1}号出勤</span>}
                                                         {isVector ? (
@@ -196,7 +196,7 @@ export const PetRosterPickerModal: React.FC<{
                                                                 <Sparkle size={11} weight="fill"/> 动态矢量
                                                             </span>
                                                         ) : (
-                                                            <span className="pet-badge subtle">手办形象</span>
+                                                            <span className="pet-badge subtle">{isSelfPet(c.id)?'可捏自己的造型':'手办形象'}</span>
                                                         )}
                                                     </div>
                                                 </div>

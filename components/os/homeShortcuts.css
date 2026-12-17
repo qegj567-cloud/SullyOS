@@ -1,0 +1,132 @@
+[data-home-shortcut] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.home-shortcut-icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.home-shortcut-sheet {
+  --shortcut-ink: hsl(var(--primary-hue), 23%, 20%);
+  --shortcut-accent: hsl(var(--primary-hue), var(--primary-sat), 37%);
+  --shortcut-paper: hsl(var(--primary-hue), 25%, 96%);
+  position: fixed;
+  inset: 0;
+  width: min(100%, 440px);
+  max-width: none;
+  height: min(82dvh, 640px);
+  max-height: 94dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: none;
+  border-radius: 26px 26px 0 0;
+  color: var(--shortcut-ink);
+  background: white;
+  color-scheme: light;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  text-align: left;
+}
+.home-shortcut-sheet[open] {display: flex; flex-direction: column}
+.home-shortcut-sheet::backdrop {background: rgb(0 0 0 / 40%)}
+.home-shortcut-sheet :is(header, label, footer, button) {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.home-shortcut-sheet button {justify-content: center; min-height: 44px; cursor: pointer}
+.home-shortcut-sheet button:disabled {cursor: default}
+.home-shortcut-sheet button:focus-visible {outline: 2px solid var(--shortcut-accent); outline-offset: -2px}
+.home-shortcut-sheet header {justify-content: space-between; padding: 19px 12px 14px 21px}
+.home-shortcut-sheet h2 {font-size: 18px; font-weight: 650; line-height: 1.35}
+.home-shortcut-sheet p {margin-top: 3px; font-size: 13px; color: #656777}
+.home-shortcut-sheet header button {width: 44px; border-radius: 50%}
+.home-shortcut-sheet label {
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 0 14px;
+  border-radius: 15px;
+  background: var(--shortcut-paper);
+  color: var(--shortcut-accent);
+}
+.home-shortcut-sheet label:focus-within {box-shadow: inset 0 0 0 1.5px var(--shortcut-accent)}
+.home-shortcut-sheet input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  outline: none;
+  background: transparent;
+  color: var(--shortcut-ink);
+  font-size: 16px;
+}
+.home-shortcut-options {
+  flex: 1;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  padding: 0 12px 12px;
+  gap: 4px;
+}
+.home-shortcut-options button {
+  min-height: 86px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 1px;
+  font-size: 12px;
+  border-radius: 15px;
+}
+.home-shortcut-options button:is(:active,[aria-pressed="true"]) {color: var(--shortcut-accent); background: var(--shortcut-paper)}
+.home-shortcut-options button > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 25px;
+  background: var(--shortcut-paper);
+  border-radius: 14px;
+}
+.home-shortcut-options button[aria-pressed="true"] span {background: white}
+.home-shortcut-options img.home-shortcut-icon {width: 100%; height: 100%; border-radius: inherit}
+.home-shortcut-options i {
+  position: absolute;
+  bottom: -2px;
+  right: -3px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  background: var(--shortcut-accent);
+  color: white;
+  border-radius: 50%;
+}
+.home-shortcut-options p {grid-column: 1 / -1; padding: 32px 0; text-align: center}
+.home-shortcut-sheet footer {
+  justify-content: center;
+  padding: 6px 16px max(10px, var(--safe-bottom, 0px));
+  border-top: 1px solid #ececf1;
+}
+.home-shortcut-sheet footer button {gap: 6px; color: var(--shortcut-accent); font-size: 14px; font-weight: 600}
+.home-shortcut-sheet footer button:disabled {color: #777986}
+@media (hover: hover) {
+  .home-shortcut-sheet button:not(:disabled):hover {background: var(--shortcut-paper)}
+}
+@media (min-width: 520px) {
+  .home-shortcut-sheet {margin: auto; border-radius: 26px}
+}
+@media (max-height: 460px) {
+  .home-shortcut-sheet {height: 94dvh}
+  .home-shortcut-sheet header {padding-block: 6px}
+  .home-shortcut-sheet header p {display: none}
+  .home-shortcut-sheet footer {padding-block: 2px}
+}

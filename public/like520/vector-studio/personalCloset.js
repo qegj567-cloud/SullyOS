@@ -51,7 +51,7 @@ export function garmentSnapshot(state,clothes){
   const trims=(state.trims || []).filter(t=>ids.has(owner(t.host)));
   const trimIds=new Set(trims.map(t=>t.id));
   const edits=Object.fromEntries(Object.entries(state.edits).filter(([id])=>ids.has(owner(id)) || trimIds.has(owner(id))));
-  return structuredClone({clothes,edits,trims,...(state.combinations && {combinations:wornCombinations(state.combinations,clothes)})});
+  return structuredClone({clothes,edits,trims,...(clothes.headwear && {headwearVersion:1}),...(state.combinations && {combinations:wornCombinations(state.combinations,clothes)})});
 }
 // Use only live slots. Edits and trims can also describe catalog items that
 // were taken off earlier. A supplied slot replaces its entire stack, in order.
@@ -91,6 +91,13 @@ export function wearGarments(state,saved,kind){
     clothes={...state.clothes,[slot]:worn.length?[...worn,selected]:selected};
   }
   if(kind==='outfit'){
+    // Some jacket panels use neck anchors. Retire only the linked instances
+    // when the next outfit supplies a top, leaving independent accessories.
+    if(state.combinations?.length && wornStyles(saved.clothes.coat).length){
+      const linked=new Set(state.combinations.flatMap(group=>group.source==='set-coat-details'?group.members:[]));
+      const details=[...wornStyles(state.clothes.collar),...wornStyles(state.clothes.bow)].filter(id=>linked.has(id));
+      if(details.length)state=removeWorn(state,new Set(details));
+    }
     clothes=outfitClothes(state.clothes,saved.clothes);
     // A replacement can reuse a catalog id, but must not inherit membership
     // in the old set. Keep the other worn members grouped as before.
@@ -283,7 +290,7 @@ export function wearClosetRecord(data,state,item){
 }
 export function validateClosetRecord(record,data){
   if(record?.version!==1 || !['item','outfit'].includes(record.kind) || typeof record.name!=='string' || !record.name.trim())throw new Error('请选择从我的衣柜导出的素材');
-  const clean=readFigure({...record.figure,body:'01'});
+  const clean=readFigure({...record.figure,body:'01'},{saved:true});
   const entries=Object.entries(clean.clothes);
   if(!entries.length || (record.kind==='item' && owners(clean.clothes).size!==1) || entries.some(([slot,ids])=>wornStyles(ids).some(id=>garmentTemplate(data,id,clean)?.slot!==slot)))throw new Error('无法识别衣服款式');
   return {version:1,name:record.name.trim().slice(0,60),kind:record.kind,figure:garmentSnapshot(clean,clean.clothes)};
@@ -338,7 +345,12 @@ export function openCloset({data,get,activeId,onWear,saveOutfit=false}){
     list:()=>runStore('readonly',store=>store.getAll(range(records))),
     save:record=>storeRecord(validateClosetRecord(record,data)),
     snapshot:clothes=>garmentSnapshot(get(),clothes),
-    preview:(figure,body,savePreview)=>wardrobeThumbnail(data,figure,body,savePreview),
+    preview:(figure,body,savePreview)=>{
+      // Older rows can be previewed directly from the closet before import.
+      const source=figure.clothes.headwear && !figure.headwearVersion
+        ? readFigure({...figure,body},{saved:true}) : figure;
+      return wardrobeThumbnail(data,source,body,savePreview);
+    },
     load:withPictures,
     wear:record=>{
       const {figure,id}=wearClosetRecord(data,get(),validateClosetRecord(record,data));

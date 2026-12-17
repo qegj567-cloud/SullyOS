@@ -54,6 +54,46 @@ function seeded(seed: number) {
 }
 
 describe('Chibi Vector Studio: curated full looks, category combinations, 灵感搭配 & 02 drape', () => {
+  it('领结逐层移动时保留叠穿、同层裁片、辅料和其他区域的顺序', async () => {
+    const {figureParts, figurePlane, figureLayer, readFigure} = await studioModule('figure.js');
+    const {moveFigureLayer} = await studioModule('trimEditor.js');
+    const bow = 'cloth-12:whole', copy = 'cloth-12-copy-2:whole';
+    const initial = readFigure({
+      body: '01',
+      clothes: {back: 'cloth-79', sleeve: 'cloth-15', bow: ['cloth-12', 'cloth-12-copy-2'], headwear: 'cloth-119'},
+      trims: [{id: 'trim-1', host: bow, kind: 'button', points: [[12, 18]]}],
+      edits: {[bow]: {x: 6, color: '#552218'}, 'cloth-119:right': {plane: 'back', layer: 20}},
+    });
+    const order = (state: any, plane = 'clothes') => {
+      const parts = figureParts(figureShapes, state);
+      return parts.filter((p: any) => p.slot && figurePlane(p, state) === plane)
+        .sort((a: any, b: any) => figureLayer(a, state, parts) - figureLayer(b, state, parts))
+        .map((p: any) => p.id);
+    };
+    const move = (state: any, id: string, direction: number | string) => {
+      const before = structuredClone(state);
+      const next = moveFigureLayer(state, figureParts(figureShapes, state), id, direction);
+      expect(state).toEqual(before);
+      const restored = readFigure(JSON.parse(JSON.stringify(next)));
+      for (const plane of ['back', 'front']) expect(order(restored, plane)).toEqual(order(initial, plane));
+      expect(restored.clothes).toEqual(initial.clothes);
+      expect(restored.trims).toEqual(initial.trims);
+      return restored;
+    };
+    const left = 'cloth-15:left', right = 'cloth-15:right', trim = 'trim-1:whole';
+    expect(order(initial)).toEqual([left, right, bow, trim, copy]);
+    const raised = move(initial, bow, 1);
+    expect(order(raised)).toEqual([left, right, trim, bow, copy]);
+    expect(raised.edits[bow]).toMatchObject(initial.edits[bow]);
+    expect(Object.keys(raised.edits).sort()).toEqual([...Object.keys(initial.edits), trim].sort());
+    expect(order(move(raised, bow, -1))).toEqual(order(initial));
+    const tied = move(initial, bow, -1);
+    expect(order(tied)).toEqual([left, bow, right, trim, copy]);
+    expect(order(move(tied, bow, 'top'))).toEqual([left, right, trim, copy, bow]);
+    expect(order(move(initial, trim, 'bottom'))).toEqual([trim, left, right, bow, copy]);
+    expect(moveFigureLayer(initial, figureParts(figureShapes, initial), copy, 1)).toBe(initial);
+  });
+
   it('layers the removable sash between the trousers and conductor jacket on either body', async () => {
     const { figureParts, figureLayer, readFigure } = await studioModule('figure.js');
     const { expandLook } = await studioModule('wardrobeLooks.js');

@@ -6,8 +6,9 @@ import { createMotion } from './reactionMotion.js';
 import { prepareDrawing } from './drawParts';
 import { hiddenFeatures } from './faceVisibility';
 
+const nativeEyes = ['eyes', 'sclera', 'iris', 'lid', 'glint'];
 const featureLayers = {
-  eyes: ['eyes','sclera','iris','lid','glint','sl','sr','morningEyes','weep','dropR','singEyes','dizzyEyes'],
+  eyes: [...nativeEyes,'sl','sr','morningEyes','weep','dropR','singEyes','dizzyEyes'],
   brows: ['brows'],
   nose: ['nose'],
   mouth: ['mouth','sm','90','sweetSmile','smallFrown'],
@@ -30,6 +31,12 @@ async function loadLayer(source: string) {
   }
 }
 
+function clipPortrait(ctx:CanvasRenderingContext2D) {
+  ctx.beginPath();
+  ctx.rect(-60, -60, 520, 381);
+  ctx.clip();
+}
+
 export async function prepareReactions(project: Project, sully: boolean, signal: AbortSignal) {
   signal.throwIfAborted();
   const hidden = new Set(hiddenFeatures(project));
@@ -37,11 +44,12 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
   const hideFace = project.hideFace === true;
   const runtime = await loadPetRuntime();
   signal.throwIfAborted();
-  const { sources, tone, eyeColors, browColors } = await runtime.stickerLayers(project);
+  const { sources, tone, eyeColors, browColors, eyesOverHair, browsOverHair } = await runtime.stickerLayers(project);
   signal.throwIfAborted();
   if (sully) {
     const { default: exclusive } = await import('./sullyReactions.json');
     delete sources.eyes;
+    delete sources.throughEyes;
     Object.assign(sources, exclusive);
   }
   // Some original sticker packs supply separate eye and mouth images.
@@ -60,7 +68,13 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
   }
   signal.throwIfAborted();
   const drawPart = prepareDrawing(tone, sully ? ['#b56bae', '#b56bae'] : eyeColors, browColors, hidden);
+  // Share a single transparent layer between the two sticker sizes. Capture
+  // the live blink and gaze transforms, not the face from an earlier frame.
+  const throughHair = eyesOverHair && images.fronthair;
+  const throughLayers = browsOverHair ? [...nativeEyes, 'brows'] : nativeEyes;
+  let eyes: CanvasRenderingContext2D | null | undefined;
   function layerPainter(c: CanvasRenderingContext2D) {
+    let captured = false;
     return function paint(ids: string | number | (string | number)[]) {
       for (const k of Array.isArray(ids) ? ids : [ids]) {
         if (skip.has(String(k))) continue;
@@ -71,11 +85,43 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
         }
         c.save();
         if (['torso', 'coatBack', 'back2', 'back1', 'earhair'].includes(String(k))) {
-          c.beginPath();
-          c.rect(-60, -60, 520, 381);
-          c.clip();
+          clipPortrait(c);
         }
         c.drawImage(img, -60, -60, 520, 520);
+        if (throughHair && throughLayers.includes(String(k))) {
+          if (eyes === undefined) eyes = document.createElement('canvas').getContext('2d');
+          if (eyes) {
+            if (!captured) {
+              if (eyes.canvas.width < c.canvas.width) eyes.canvas.width = c.canvas.width;
+              if (eyes.canvas.height < c.canvas.height) eyes.canvas.height = c.canvas.height;
+              eyes.setTransform(1, 0, 0, 1, 0, 0);
+              eyes.clearRect(0, 0, eyes.canvas.width, eyes.canvas.height);
+            }
+            eyes.setTransform(c.getTransform());
+            eyes.drawImage(k === 'eyes' ? images.throughEyes ?? img : img, -60, -60, 520, 520);
+            captured = true;
+          }
+        } else if (k === 'earhair' && captured && eyes) {
+          // Side locks obscure the moving eyes even where the fringe overlaps.
+          // Use the same swing, crop and scale as the visible hair on this frame.
+          eyes.save();
+          eyes.setTransform(c.getTransform());
+          clipPortrait(eyes);
+          eyes.globalCompositeOperation = 'destination-out';
+          eyes.drawImage(img, -60, -60, 520, 520);
+          eyes.restore();
+        } else if (k === 'fronthair' && captured && eyes) {
+          // Only the part behind the moving fringe shows through. A single
+          // opacity pass keeps brows, sclera, iris and glint together at 40%.
+          eyes.setTransform(c.getTransform());
+          eyes.globalCompositeOperation = 'destination-in';
+          eyes.drawImage(img, -60, -60, 520, 520);
+          eyes.globalCompositeOperation = 'source-over';
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.globalAlpha *= 0.4;
+          c.drawImage(eyes.canvas, 0, 0);
+          captured = false;
+        }
         c.restore();
       }
     };

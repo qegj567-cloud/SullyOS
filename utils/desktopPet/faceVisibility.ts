@@ -11,3 +11,12 @@ export function hiddenFeatures(project?: Record<string, unknown>) {
 export function hiddenFeatureNames(project?: Record<string, unknown>) {
     return hiddenFeatures(project).map(key => labels[key]);
 }
+
+// Only saved segmented bodies use the hair base. An old look stays unchanged
+// until the user saves it from the studio, even after a quick outfit change.
+export function supportsHairBase(project: Record<string, unknown>) {
+    const { version, figure } = project;
+    if (typeof version !== 'number' || !Number.isInteger(version) || version < 19) return false;
+    if (!figure || typeof figure !== 'object' || Array.isArray(figure) || !('body' in figure)) return false;
+    return figure.body === '01' || figure.body === '02';
+}

@@ -18,6 +18,7 @@ import {
   UploadSimple,
 } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
+import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings, type DailySchedule } from '../../types';
 import { Icons, INSTALLED_APPS } from '../../constants';
 import VRMVideoCallStage from '../call/VRMVideoCallStage';
@@ -441,7 +442,11 @@ const COMPANION_STAR_APPS: Array<{
   .filter(app => app.id !== AppID.CharCreatorDev || import.meta.env.DEV)
   .map(app => ({ id: app.id, label: app.name, icon: app.icon as keyof typeof Icons }));
 
-const CompanionHome: React.FC = () => {
+export type FrameShortcut = (
+  area: 'rail' | 'dock', action: AppID | (() => void), label: string, icon: React.ReactNode, detail?: string,
+) => { props: React.ButtonHTMLAttributes<HTMLButtonElement>; label: string; icon: React.ReactNode; detail?: string };
+
+const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   const {
     characters,
     activeCharacterId,
@@ -456,7 +461,10 @@ const CompanionHome: React.FC = () => {
     saveLive2DAction,
     isDataLoaded,
     lastMsgTimestamp,
+    unreadMessages,
   } = useOS();
+  const shortcut = useHomeShortcuts();
+  const hasUnread = useMemo(() => Object.values(unreadMessages).some(count => count > 0), [unreadMessages]);
   const character = useMemo(
     () => characters.find(item => item.id === activeCharacterId) || characters[0] || null,
     [characters, activeCharacterId],
@@ -2084,10 +2092,52 @@ const CompanionHome: React.FC = () => {
     setAppStarOpen(false);
     openApp(id);
   };
+  const appearance = shortcut('companion-rail-appearance', AppID.Appearance);
+  const shortcutBadge = (item: HomeShortcut) => item.id === AppID.Chat && hasUnread &&
+    <i className="absolute right-1 top-1 z-20 h-1.5 w-1.5 rounded-full bg-[#ff5d9e] ring-2 ring-[#1a1028]" aria-label="有未读消息" />;
+  // Each frame has its own set of app buttons alongside fixed stage controls.
+  const frameShortcut: FrameShortcut = (area, action, label, icon, detail) => {
+    if (typeof action === 'function') return {props: {type: 'button', onClick: action}, label, icon, detail};
+    const item = shortcut(`companion-${frameStyle}-${area}-${action}`, action);
+    return {
+      props: item.props,
+      label: item.replaced ? item.app.name : label,
+      icon: <>{item.replaced ? item.icon : icon}{shortcutBadge(item)}</>,
+      detail: item.replaced ? item.app.icon.toUpperCase() : detail,
+    };
+  };
+  const railContents = (item: HomeShortcut, Icon: typeof Icons.Call, label: string) => <>
+    {shortcutBadge(item)}
+    <span className="companion-rail-shape relative flex h-10 w-10 rotate-45 items-center justify-center rounded-[0.72rem] border bg-[#171023]/64 sm:h-12 sm:w-12" style={{ borderColor: `${uiTint}88` }}>
+      <span className="companion-rail-shape-inner absolute inset-[3px] rounded-[0.55rem] border" style={{ borderColor: `${uiTint}2f` }} />
+      {item.replaced
+        ? <span className="companion-rail-icon relative -rotate-45 text-[17px] text-white/95 sm:text-[20px]">{item.icon}</span>
+        : <Icon className="companion-rail-icon relative h-[17px] w-[17px] -rotate-45 text-white/95 sm:h-5 sm:w-5" />}
+    </span>
+    <span className="max-w-[3.5rem] truncate text-[8px] tracking-[0.08em] text-white/90 sm:text-[9px]">{item.replaced ? item.app.name : label}</span>
+  </>;
+  const dockButton = ({id, icon: Icon, label}: {id: AppID; icon: typeof Icons.Chat; label: string}) => {
+    const item = shortcut('companion-dock-' + id, id, launchCompanionApp);
+    return (
+      <button key={id} {...item.props} className="companion-dock-item relative flex h-full min-w-0 flex-col items-center justify-center gap-1 text-white/90 active:scale-[.97]">
+        {shortcutBadge(item)}
+        <span className="companion-dock-shape flex h-10 w-10 rotate-45 items-center justify-center rounded-[0.7rem] border bg-black/15 sm:h-12 sm:w-12" style={{ borderColor: `${uiTint}72` }}>
+          {item.replaced
+            ? <span className="companion-dock-icon -rotate-45 text-[20px] sm:text-[24px]">{item.icon}</span>
+            : <Icon className="companion-dock-icon h-5 w-5 -rotate-45 sm:h-6 sm:w-6" />}
+        </span>
+        <span className="max-w-full truncate text-[9px] tracking-[0.12em] sm:text-[10px]">{item.replaced ? item.app.name : label}</span>
+      </button>
+    );
+  };
 
+  const overlayOpen = editing || touchSettingsOpen || appStarOpen || wardrobeOpen || scheduleViewerOpen;
   return (
-    <div className="relative h-full w-full overflow-hidden select-none" data-companion-frame={frameStyle} data-companion-layout="stage" data-wardrobe-hint-active={wardrobeDiscoveryActive ? 'true' : 'false'}>
+    <div className="relative h-full w-full overflow-hidden select-none" data-companion-frame={frameStyle} data-companion-layout="stage" data-wardrobe-hint-active={wardrobeDiscoveryActive ? 'true' : 'false'}
+      data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}>
       <style>{`
+        [data-companion-frame] [data-home-shortcut] {position:relative; min-width:0}
+        [data-companion-frame] [data-home-shortcut] :is(strong,small) {max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
         @keyframes companion-ripple {
           from { opacity:.8; transform:translate(-50%,-50%) scale(.25); }
           to { opacity:0; transform:translate(-50%,-50%) scale(2.8); }
@@ -2436,7 +2486,7 @@ const CompanionHome: React.FC = () => {
 
       {/* ── 角色全出血舞台 ── */}
       <div className="absolute inset-0">
-        {staticCompanionActive ? (
+        {covered ? null : staticCompanionActive ? (
           <StaticCompanionPortrait
             value={staticPortraitValue}
             characterName={character.name}
@@ -2538,6 +2588,7 @@ const CompanionHome: React.FC = () => {
 
       {!editing && frameStyle === 'otome' && !touchSettingsOpen && !appStarOpen && (
         <OtomeCompanionChrome
+          shortcut={frameShortcut}
           character={character}
           currentScheduleSlot={currentScheduleSlot}
           dayProgress={todayEventProgress}
@@ -2552,6 +2603,7 @@ const CompanionHome: React.FC = () => {
 
       {!editing && frameStyle === 'cat' && !touchSettingsOpen && !appStarOpen && (
         <CatCompanionChrome
+          shortcut={frameShortcut}
           character={character}
           currentScheduleSlot={currentScheduleSlot}
           dayProgress={todayEventProgress}
@@ -2566,6 +2618,7 @@ const CompanionHome: React.FC = () => {
 
       {!editing && frameStyle === 'magazine' && !touchSettingsOpen && !appStarOpen && (
         <MagazineCompanionChrome
+          shortcut={frameShortcut}
           character={character}
           currentScheduleSlot={currentScheduleSlot}
           openApp={openApp}
@@ -2578,6 +2631,7 @@ const CompanionHome: React.FC = () => {
 
       {!editing && frameStyle === 'archive' && !touchSettingsOpen && !appStarOpen && (
         <CardbookCompanionChrome
+          shortcut={frameShortcut}
           character={character}
           currentScheduleSlot={currentScheduleSlot}
           dayProgress={todayEventProgress}
@@ -2591,6 +2645,7 @@ const CompanionHome: React.FC = () => {
 
       {!editing && frameStyle === 'idol' && !touchSettingsOpen && !appStarOpen && (
         <IdolCompanionChrome
+          shortcut={frameShortcut}
           character={character}
           currentScheduleSlot={currentScheduleSlot}
           dayProgress={todayEventProgress}
@@ -2745,15 +2800,11 @@ const CompanionHome: React.FC = () => {
           </button>
 
           <button
-            onClick={() => openApp(AppID.Appearance)}
+            {...appearance.props}
             className="companion-rail-button group relative z-10 flex flex-col items-center gap-1 active:scale-[.97]"
             data-testid="companion-appearance-rail-button"
           >
-            <span className="companion-rail-shape relative flex h-10 w-10 rotate-45 items-center justify-center rounded-[0.72rem] border bg-[#171023]/64 sm:h-12 sm:w-12" style={{ borderColor: `${uiTint}88` }}>
-              <span className="companion-rail-shape-inner absolute inset-[3px] rounded-[0.55rem] border" style={{ borderColor: `${uiTint}2f` }} />
-              <Icons.Appearance className="companion-rail-icon relative h-[17px] w-[17px] -rotate-45 text-white/95 sm:h-5 sm:w-5" />
-            </span>
-            <span className="text-[8px] tracking-[0.08em] text-white/90 sm:text-[9px]">外观</span>
+            {railContents(appearance, Icons.Appearance, '外观')}
           </button>
 
           <button onClick={openWardrobe} className="companion-rail-button group relative z-10 flex flex-col items-center gap-1 active:scale-[.97]" data-testid="companion-real-wardrobe-button" data-companion-wardrobe-trigger="true">
@@ -2767,15 +2818,11 @@ const CompanionHome: React.FC = () => {
           {[
             { id: AppID.Call, icon: 'Call' as const, label: '通话' },
             { id: AppID.Character, icon: 'Character' as const, label: '角色' },
-          ].map(item => {
-            const Icon = Icons[item.icon];
+          ].map(({id,icon,label}) => {
+            const item = shortcut('companion-rail-' + id, id);
             return (
-              <button key={item.id} onClick={() => openApp(item.id)} className="companion-rail-button group relative z-10 flex flex-col items-center gap-1 active:scale-[.97]">
-                <span className="companion-rail-shape relative flex h-10 w-10 rotate-45 items-center justify-center rounded-[0.72rem] border bg-[#171023]/64 sm:h-12 sm:w-12" style={{ borderColor: `${uiTint}88` }}>
-                  <span className="companion-rail-shape-inner absolute inset-[3px] rounded-[0.55rem] border" style={{ borderColor: `${uiTint}2f` }} />
-                  <Icon className="companion-rail-icon relative h-[17px] w-[17px] -rotate-45 text-white/95 sm:h-5 sm:w-5" />
-                </span>
-                <span className="text-[8px] tracking-[0.08em] text-white/90 sm:text-[9px]">{item.label}</span>
+              <button key={id} {...item.props} className="companion-rail-button group relative z-10 flex flex-col items-center gap-1 active:scale-[.97]">
+                {railContents(item, Icons[icon], label)}
               </button>
             );
           })}
@@ -3502,6 +3549,7 @@ const CompanionHome: React.FC = () => {
 
       {!editing && !independentChrome && !touchSettingsOpen && (
         <nav
+          data-pet-ledge=""
           className="companion-bottom-dock absolute inset-x-3 z-40 h-[5.65rem] overflow-visible"
           style={{ bottom: 'max(0.5rem, calc(var(--safe-bottom, 0px) + 0.35rem))' }}
           aria-label="陪伴桌面导航"
@@ -3524,14 +3572,7 @@ const CompanionHome: React.FC = () => {
             {[
               { id: AppID.Chat, icon: Icons.Chat, label: '聊天' },
               { id: AppID.Schedule, icon: Icons.Schedule, label: '日程' },
-            ].map(item => (
-              <button key={item.id} onClick={() => launchCompanionApp(item.id)} className="companion-dock-item flex h-full flex-col items-center justify-center gap-1 text-white/90 active:scale-[.97]">
-                <span className="companion-dock-shape flex h-10 w-10 rotate-45 items-center justify-center rounded-[0.7rem] border bg-black/15 sm:h-12 sm:w-12" style={{ borderColor: `${uiTint}72` }}>
-                  <item.icon className="companion-dock-icon h-5 w-5 -rotate-45 sm:h-6 sm:w-6" />
-                </span>
-                <span className="text-[9px] tracking-[0.12em] sm:text-[10px]">{item.label}</span>
-              </button>
-            ))}
+            ].map(dockButton)}
             <button
               onClick={() => setAppStarOpen(open => !open)}
               className="companion-dock-primary group relative flex h-full flex-col items-center justify-center gap-0.5 text-white"
@@ -3551,14 +3592,7 @@ const CompanionHome: React.FC = () => {
             {[
               { id: AppID.VRWorld, icon: Icons.VRWorld, label: '彼方' },
               { id: AppID.Settings, icon: Icons.Settings, label: '设置' },
-            ].map(item => (
-              <button key={item.id} onClick={() => launchCompanionApp(item.id)} className="companion-dock-item flex h-full flex-col items-center justify-center gap-1 text-white/90 active:scale-[.97]">
-                <span className="companion-dock-shape flex h-10 w-10 rotate-45 items-center justify-center rounded-[0.7rem] border bg-black/15 sm:h-12 sm:w-12" style={{ borderColor: `${uiTint}72` }}>
-                  <item.icon className="companion-dock-icon h-5 w-5 -rotate-45 sm:h-6 sm:w-6" />
-                </span>
-                <span className="text-[9px] tracking-[0.12em] sm:text-[10px]">{item.label}</span>
-              </button>
-            ))}
+            ].map(dockButton)}
           </div>
         </nav>
       )}

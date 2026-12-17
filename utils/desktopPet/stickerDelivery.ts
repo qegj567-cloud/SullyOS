@@ -5,6 +5,7 @@ import { getBlobForRef, isBlobRef, putImageBlobDeduped } from '../blobRef';
 import { withSharedAssetLock } from '../sharedAssetLock';
 import { createLocalId } from '../localId';
 import { petEvent } from './actions';
+import { isSelfPet } from './self';
 import { stickerCard, stickerGroupFor, stickerGroupId, type StickerCard, type PetSticker } from './stickerCard';
 
 const pendingKey = 'pet-sticker:pending';
@@ -70,6 +71,7 @@ async function changeCollection<T>(charId: string, change: (
 export async function deliverStickerPack(char: Owner, samples: readonly Sample[],
     options: { project: Blob; sully: boolean; signal?: AbortSignal }) {
     const { signal, project, sully } = options;
+    if (isSelfPet(char.id)) throw new Error('自己的桌宠请直接加入我的表情');
     if (!char.id || !samples.length || !project.size) throw new Error('请先选好要寄出的表情');
     signal?.throwIfAborted();
     return withSharedAssetLock('shared', async () => {

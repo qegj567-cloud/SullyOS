@@ -8,12 +8,13 @@ import { usePhotoPicker } from '../launcher/widgets/PhotoWidget';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import AnniversaryWidget from '../launcher/widgets/AnniversaryWidget';
 import { trackDiaryEvent } from '../../utils/analytics';
+import { homeWidgetPatch, homeWidgetTheme, isSpecialHome } from '../../utils/homeWidgetPage';
 
-function CardAppearance({id,config}: {id:string; config:Readonly<Record<string,string>>}) {
-    const {theme,updateTheme,addToast} = useOS();
+function CardAppearance({config,onSave}: {config:Readonly<Record<string,string>>; onSave:(config:Record<string,string>)=>Promise<void>}) {
+    const {addToast} = useOS();
     const {requestConfirm,confirmDialog} = useConfirmDialog();
     async function patch(value:Record<string,string>) {
-        try { await updateTheme(setWidgetConfigPatch(theme,id,{...config,...value})); }
+        try { await onSave({...config,...value}); }
         catch { addToast('小卡设置未能保存，请重试','error'); }
     }
     const picker = usePhotoPicker(image=>void patch({image}));
@@ -47,7 +48,14 @@ function CardAppearance({id,config}: {id:string; config:Readonly<Record<string,s
 }
 
 export default function ContractWidgetPage({ events }: { events: Anniversary[] }) {
-    const { theme, updateTheme, addToast } = useOS();
+    // 日程页只管理当前皮肤上的小卡。两个桌面可以有完全相同的实例 id。
+    const { theme: stored, updateTheme, addToast } = useOS();
+    const special = isSpecialHome(stored.skin);
+    const theme = special ? homeWidgetTheme(stored) : stored;
+    function saveCard(id:string, config:Record<string,string>) {
+        const patch = setWidgetConfigPatch(theme, id, config);
+        return updateTheme(special ? homeWidgetPatch(stored, patch) : patch);
+    }
     const cards = availableLauncherWidgets(theme).filter(id => id.split('#')[0] === 'widget:anniversary');
     const [opened, setOpened] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
@@ -65,7 +73,7 @@ export default function ContractWidgetPage({ events }: { events: Anniversary[] }
                 if (value) next.anniversaryId = value; else delete next.anniversaryId;
                 setSaving(true);
                 try {
-                    await updateTheme(setWidgetConfigPatch(theme,id,next));
+                    await saveCard(id,next);
                     setOpened(null);
                     trackDiaryEvent('选择纪念日小卡内容',{ mode:value ? 'pinned' : 'auto' });
                 } catch { addToast('小卡设置未能保存，请再试一次','error'); }
@@ -77,7 +85,7 @@ export default function ContractWidgetPage({ events }: { events: Anniversary[] }
                     <div className="tc-widget-proof" data-compact={compact}><AnniversaryWidget id={id} size={{w:2,h:compact ? 1 : 2}} config={config} editing={false} staticPreview={false}
                         onSettings={() => setOpened(id)} /></div>
                 </div>
-                <CardAppearance id={id} config={config} />
+                <CardAppearance config={config} onSave={value => saveCard(id, value)} />
                 <div className="tc-picker">
                     <button className="tc-picker-toggle" aria-controls={list} aria-expanded={opened === id} disabled={saving} onClick={() => setOpened(opened === id ? null : id)}>
                         <span className="tc-picker-label">

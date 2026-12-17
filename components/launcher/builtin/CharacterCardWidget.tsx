@@ -14,7 +14,7 @@ import { useLauncherLook, type LauncherWidgetProps } from '../widgetTypes';
  */
 export const CharacterCardWidget = ({ config, editing, staticPreview }: LauncherWidgetProps) => {
     const { characters, activeCharacterId, isDataLoaded, unreadMessages, openApp, setActiveCharacterId } = useOS();
-    const { contentColor, acnh, paper } = useLauncherLook();
+    const { contentColor, acnh, paper, board } = useLauncherLook();
     const reducedBlur = useReducedBlur();
     // 静态预览沿用固定角色或第一个示例角色。真实桌面跟随当前角色，只在目标 id 或消息信号变化时查库。
     const char = staticPreview || isDataLoaded
@@ -69,11 +69,13 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
     }
 
     return (
-        <div className="h-full flex items-center group animate-fade-in">
+        <div className={`h-full flex items-center group animate-fade-in ${board ? 'board-character' : ''}`}>
             <div
                 className="relative h-full max-h-24 w-full overflow-hidden rounded-3xl cursor-pointer transition-transform duration-300 active:scale-[0.98]"
                 onClick={onClick}
-                style={paper ? {
+                style={board ? {
+                    background:'var(--board-control)', border:'1px solid var(--board-line)', boxShadow:'var(--board-shadow)',
+                } : paper ? {
                     background: 'rgba(224,221,215,0.40)',
                     border: '1px solid rgba(91,72,51,0.07)',
                     boxShadow: '0 5px 16px rgba(91,72,51,0.055)',
@@ -86,7 +88,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                 }}
             >
                 {/* 背景虚化角色头像（纸感壁纸与无实时模糊模式下省略） */}
-                {!paper && !reducedBlur && avatarUrl && (
+                {!board && !paper && !reducedBlur && avatarUrl && (
                     <div className="absolute inset-0 opacity-25 pointer-events-none"
                         style={{
                             backgroundImage: `url(${avatarUrl})`,
@@ -99,14 +101,14 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
 
                 <div className="relative flex items-center p-3 gap-3 h-full">
                     {/* 头像 */}
-                    <div className={`h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
-                        style={{
+                    <div className={`board-portrait h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
+                        style={board ? undefined : {
                             border: paper ? '1px solid rgba(91,72,51,0.14)' : '1.5px solid rgba(255,255,255,0.25)',
                             boxShadow: paper ? '0 5px 14px rgba(91,72,51,0.13)' : '0 4px 14px rgba(0,0,0,0.25)',
                         }}>
-                        {char ? (
+                        {char?.avatar ? (
                             <TokenImg value={avatarUrl} className="w-full h-full object-cover" alt="char" loading="lazy" />
-                        ) : <div className="w-full h-full bg-white/10 animate-pulse" />}
+                        ) : <div className={`grid place-items-center w-full h-full text-xl ${paper ? 'text-stone-600' : 'text-white'}`} aria-hidden="true">{Array.from(char?.name || '')[0]}</div>}
                         {unreadCount > 0 ? (
                             <div className="absolute bottom-0.5 right-0.5 min-w-[16px] h-[16px] px-1 bg-red-500 rounded-full border border-white/30 shadow-sm flex items-center justify-center text-[9px] font-bold text-white">
                                 {unreadCount > 9 ? '9+' : unreadCount}
@@ -139,6 +141,9 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                             <span className="line-clamp-2">{lastMessage}</span>
                         </div>}
                     </div>
+                    {board && <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" className="board-next">
+                        <path d="M7 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>}
                 </div>
             </div>
         </div>

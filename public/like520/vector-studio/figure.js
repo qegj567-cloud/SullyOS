@@ -5,7 +5,8 @@ import {fitSurfaceEdge,mirrorBodySurface,nearestBodySurface,readBodySurface,surf
 import {clippedImage} from './partImages.js';
 import {drawnProfile,drawnVertices,tracedEdges,mapDrawnProfiles,readDrawnEdge,splitDrawnEdge} from './drawnEdge.js';
 import {mapTrimMount,registerGarment,wardrobePose} from './garmentRegistration.js';
-import {svg} from './geometry.js';
+import {newProject,svg} from './geometry.js';
+import {defaultStudioHair} from './hairPresets.js';
 import {sampleRings} from './curves.js';
 import {readTrims,trimName,trimColor,trimInsideDefault,trimBounds,trimPath,trimAnchors,trimInk,flowerCenter,hemFoldPaths} from './trims.js';
 
@@ -64,9 +65,27 @@ export function switchStudioFigure(data,state,body){
     if(Object.keys(source).length)edits[from]=source;else delete edits[from];
     if(Object.keys(target).length)edits[to]=target;else delete edits[to];
   }
-  const next={...state,body,edits};
+  const next={...state,body,edits,headwearVersion:1};
   if(state.trims)next.trims=state.trims.map(trim=>resizedBodyTrim(data,trim,state.body,body));
   return next;
+}
+// Set the tone only when creating a base. Existing files with no color
+// edits still inherit the original skin from their shape catalog.
+export const defaultStudioSkin='#ffefe5';
+export function newStudioFigure(data,body,symmetry=true){
+  const state={body,symmetry,clothes:{},edits:{},headwearVersion:1};
+  return body==='original'?state:setSkinTone(data,state,defaultStudioSkin);
+}
+// A new editor session starts on 01. Keep the legacy project reader and
+// explicit original-body preview links independent of the picker.
+export const studioBodies=['01','02'];
+export function newStudioProject(data,body=studioBodies[0]){
+  const project=newProject();
+  if(body!=='original'){
+    project.figure=newStudioFigure(data,body);
+    Object.assign(project.selected,defaultStudioHair);
+  }
+  return project;
 }
 // Both segmented bases share a wardrobe. Only the one-piece original needs
 // a separate clothing slot, without any copies of face, hair or uploaded art.
@@ -90,7 +109,7 @@ export function switchProjectBody(data,project,body){
     const other=opposite(body);
     const loadKey=body==='original' || (slots[body] && !slots[other]?.wardrobeOnly)?body:other;
     const target=slots[loadKey]?.figure;
-    next.figure=target?switchStudioFigure(data,target,body):{body,symmetry:state.symmetry,clothes:{},edits:{}};
+    next.figure=target?switchStudioFigure(data,target,body):newStudioFigure(data,body,state.symmetry);
     if(slots[loadKey]?.wardrobeOnly)delete slots[loadKey];
     next.bodySlots=slots;
   }
@@ -232,9 +251,10 @@ export function wornCombinations(groups,clothes){
   }
   return result;
 }
-export function readFigure(value){
+export function readFigure(value,{saved=false}={}){
   if(!value || !['original','01','02'].includes(value.body))return null;
-  const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{}};
+  const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{},headwearVersion:1};
+  if(['round','point','wing','longWing','none'].includes(value.ears))result.ears=value.ears;
   if(Array.isArray(value.trims))result.trims=readTrims(value.trims);
   for(const [key,worn] of Object.entries(value.clothes || {})){
     if(!/^[a-z]+$/.test(key))continue;
@@ -259,7 +279,7 @@ export function readFigure(value){
       for(const name of Object.keys(cutFields))if(Number.isFinite(edit[name]))clean[name]=Math.max(0,Math.min(100,edit[name]));
     }
     if(edit.garmentArt && /^cloth-9\d{39}(?:-copy-\d+)?:whole$/.test(key))clean.garmentArt=readGarmentArt(edit.garmentArt);
-    for(const [name,min,max] of [['trimDepth',.5,60],['trimCount',1,32],['trimBend',-100,100],['tailBend',-100,100],['layer',-10000,10000]])if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,name==='trimCount'?Math.round(edit[name]):edit[name]));
+    for(const [name,min,max] of [['trimDepth',.5,60],['trimCount',1,32],['trimBend',-100,100],['tailBend',-100,100],['layer',-layerLimit,layerLimit]])if(Number.isFinite(edit[name]))clean[name]=Math.max(min,Math.min(max,name==='trimCount'?Math.round(edit[name]):edit[name]));
     if(['back','clothes','front'].includes(edit.plane))clean.plane=edit.plane;
     if(typeof edit.trimInside==='boolean')clean.trimInside=edit.trimInside;
     if(/^#[\da-f]{6}$/i.test(edit.trimInsideColor))clean.trimInsideColor=edit.trimInsideColor;
@@ -274,6 +294,7 @@ export function readFigure(value){
     if(typeof edit.flipX==='boolean')clean.flipX=edit.flipX;
     if(typeof edit.textureFlip==='boolean')clean.textureFlip=edit.textureFlip;
     if(typeof edit.fitWaist==='boolean')clean.fitWaist=edit.fitWaist;
+    if(edit.originalHeadwearFit===true && isHeadphoneKey(key))clean.originalHeadwearFit=true;
     if(edit.followHair===true)clean.followHair=true;
     if(typeof edit.unifiedRegions==='boolean')clean.unifiedRegions=edit.unifiedRegions;
     if(edit.regionColors && typeof edit.regionColors==='object' && !Array.isArray(edit.regionColors)){
@@ -291,6 +312,13 @@ export function readFigure(value){
     if([1,2,3].includes(edit.outlineVersion))clean.outlineVersion=edit.outlineVersion;
     else if(clean.points || clean.bends || clean.wave)clean.outlineVersion=1;
     result.edits[key]=clean;
+  }
+  // An older project or closet record already positioned these instances
+  // against the raw art. Keep that space, including copies and stored edits,
+  // without locking newly tried-on accessories to a previous project version.
+  if(saved && !value.headwearVersion){
+    const keys=[...wornStyles(result.clothes.headwear).map(id=>id+':whole'),...Object.keys(result.edits)];
+    for(const key of keys)if(isHeadphoneKey(key))(result.edits[key] ??= {}).originalHeadwearFit=true;
   }
   return result;
 }
@@ -371,7 +399,7 @@ export function figureParts(data,state){
           :foot.translate(left?213.5:253.45,373.4).scale(.91,.84).translate(left?-209:-257.95,-434.6);
         part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
       }else if(p.waist && state.edits[key]?.fitWaist!==false)part.fit=waistFit(data,state,source);
-      else if(p.headAttach)part.fit=headAttachFit(data,state,body);
+      else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id,source,edit);
       else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source.rings[0][0]:null);
       return part;
     });
@@ -422,13 +450,48 @@ function wardrobeFit(data,state,anchor,fixedRoot){
   }
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }
-function headAttachFit(data,state,body){
+// Positions from the review studio in each body's local head coordinates.
+// The artist's width scales around the original bounds, before user edits.
+export const headphoneFits={
+  'cloth-101':{
+    '01':{x:-0.27500417592559545,y:21.915346997244743,width:90},
+    '02':{x:-0.2749952129950731,y:17.5322495080909,width:90},
+  },
+  'cloth-38':{
+    '01':{x:3.944757644126043,y:15.34073085962632,width:92},
+    '02':{x:-0.2750152770700046,y:10.519373781744491,width:93},
+  },
+};
+const isHeadphoneKey=key=>key.endsWith(':whole') && Object.hasOwn(headphoneFits,key.split(':')[0].split('-copy-')[0]);
+// Animal ears sit on the lowered crown. Other mounts remain independent.
+const crownDrop=12;
+const animalEarItems=new Set(['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267']);
+// The three paired blushes were drawn for a wider jaw. Scale about the
+// cheek line before applying the head pose, leaving garment edits local.
+const blushFits=new Map([
+  ['cloth-133',{scale:.76,dy:-3}],
+  ['cloth-134',{scale:.76,dy:0}],
+  // Both jaws meet the outer tips at (176.12,172.11) and (290.34,171.95).
+  // Keep the vertical fit while spanning the full distance between them.
+  ['cloth-135',{scale:.65,dy:-4,width:.81875,dx:-.265}],
+]);
+function headAttachFit(data,state,body,templateId,source,edit){
   if(state.body==='original')return data.originalHeadFit?.();
   const headEdit=state.edits[state.body+':head'];
-  if(!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined))return undefined;
+  const current=!data.previousHair && !data.legacyLook;
+  const drop=current && animalEarItems.has(templateId)?crownDrop:0;
+  const blush=current && blushFits.get(templateId);
+  const headphones=!edit.originalHeadwearFit && headphoneFits[templateId]?.[state.body];
+  if(!drop && !blush && !headphones && (!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined)))return undefined;
   const head=body.find(p=>p.key==='head');
   if(!head)return undefined;
-  const m=figurePose(head,headEdit);
+  let m=figurePose(head,headEdit).translate(0,drop);
+  if(headphones)m=m.multiply(figurePose(source,headphones));
+  if(blush){
+    const {scale,dy,width=scale,dx=0}=blush;
+    const cx=(head.bounds[0]+head.bounds[2])/2,cy=174;
+    m=m.translate(cx+dx,cy+dy).scale(width,scale).translate(-cx,-cy);
+  }
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }
 export function regionColor(part,region,edit={}){
@@ -497,11 +560,11 @@ export function figurePeer(parts,part){
   return parts.find(p=>p.id===owner+':'+paired[part.key]) || null;
 }
 
-export function changeFigure(data,state,selected,values){
+export function changeFigure(data,state,selected,values,preparedParts){
   if(values.color && selected.startsWith(state.body+':') && Object.keys(values).length===1){
     return setSkinTone(data,state,values.color);
   }
-  const parts=figureParts(data,state),part=parts.find(p=>p.id===selected);
+  const parts=preparedParts ?? figureParts(data,state),part=parts.find(p=>p.id===selected);
   if(!part)return state;
   const previous=state.edits[selected] || {};
   const source={...previous,outlineVersion:part.legacyOutlineVersion || 3,waves:figureWaves(part,previous),...values};
@@ -660,10 +723,12 @@ export function edgeMidpoint(points,index,bend){
   const a=points[index],b=points[(index+1)%points.length];
   return [(a[0]+b[0])/2-(b[1]-a[1])*bend/200,(a[1]+b[1])/2+(b[0]-a[0])*bend/200];
 }
-function ringPath(points,smooth,edit={},edge=null){
-  const traced=edit.softTrace && tracedEdges(points,edit.edgeProfiles);
-  let path='M'+points[edge ?? 0].join(',');
+// Collect the editor's hit paths during the same pass as its visible outline.
+// Tracing depends on both neighbours, so repeating it per handle is quadratic.
+function ringPath(points,smooth,edit={},edge=null,edgePaths){
+  let traced,outline='M'+points[edge ?? 0].join(',');
   for(let i=edge ?? 0;i<(edge===null?points.length:edge+1);i++){
+    let path='';
     const a=points[i],b=points[(i+1)%points.length];
     const wave=edit.waves?.[i] ?? (i===(edit.edge || 0)?edit.wave || 0:0);
     const surface=edit.surfaceEdges?.[i];
@@ -686,7 +751,8 @@ function ringPath(points,smooth,edit={},edge=null){
       const bend=edit.bends[i] || 0;
       const cx=(a[0]+b[0])/2-(b[1]-a[1])*bend/100,cy=(a[1]+b[1])/2+(b[0]-a[0])*bend/100;
       path+='Q'+cx+','+cy+' '+b.join(',');
-    }else if(traced && (!edit.edgeProfiles?.[i] || edit.edgeProfiles[i].type==='drawn')){
+    }else if(edit.softTrace && (!edit.edgeProfiles?.[i] || edit.edgeProfiles[i].type==='drawn')){
+      traced ??= tracedEdges(points,edit.edgeProfiles);
       path+=traced[i];
     }else if(edit.edgeProfiles?.[i]?.type==='drawn'){
       path+=drawnVertices(a,b,edit.edgeProfiles[i]).slice(1).map(p=>'L'+p.join(',')).join('');
@@ -695,8 +761,10 @@ function ringPath(points,smooth,edit={},edge=null){
       const c=a.map((v,k)=>v+(b[k]-prev[k])*.12),d=b.map((v,k)=>v-(next[k]-a[k])*.12);
       path+='C'+c.join(',')+' '+d.join(',')+' '+b.join(',');
     }else path+='L'+b.join(',');
+    outline+=path;
+    if(edgePaths)edgePaths.push('M'+a.join(',')+path);
   }
-  return path+(edge===null?'Z':'');
+  return outline+(edge===null?'Z':'');
 }
 // Both the canvas handles and the exported outline use the same fitted vertices.
 const fittedContours=new WeakMap();
@@ -753,22 +821,23 @@ export function figureEdgeCenter(part,edit,index,forInsertion=false){
   const point=forInsertion?new DOMPoint(p.x,p.y).matrixTransform(fitted.toBinding[index]):p;
   return [point.x,point.y];
 }
-function outerPath(part,edit,index=null){
+function outerPath(part,edit,index=null,edgePaths){
   const fitted=fittedContour(part,edit);
   const curves=part.sockEdges || part.curveEdges;
   const originalEdges=curves && !edit.points && !edit.bends && !edit.edgeProfiles && !edit.wave && !edit.waves?.some(Boolean)
     && !part.legacyOutlineVersion?curves:null;
   const smooth=edit.points && !edit.bends && part.legacySmooth?true:part.smooth;
   return ringPath(fitted?.points || figurePoints(part,edit),smooth,{...edit,softTrace:part.softTrace,bends:figureBends(part,edit),
-    edgeProfiles:figureEdgeProfiles(part,edit),surfaceEdges:fitted?.edges || originalEdges},index);
+    edgeProfiles:figureEdgeProfiles(part,edit),surfaceEdges:fitted?.edges || originalEdges},index,edgePaths);
 }
 export function figureEdgePath(part,edit,index){
   return outerPath(part,edit,index);
 }
-export function figurePath(part,edit={}){
+export function figurePath(part,edit={},edgePaths){
   if(part.trim)return trimPath(part,edit);
-  if(part.cut)return cutPath(outerPath(part,edit),part.planeCut);
-  return outerPath(part,edit)+part.rings.slice(1).map((p,i)=>ringPath(p,part.smooth,{bends:part.holeBends?.[i],softTrace:part.softTrace})).join('');
+  const outline=outerPath(part,edit,null,edgePaths);
+  if(part.cut)return cutPath(outline,part.planeCut);
+  return outline+part.rings.slice(1).map((p,i)=>ringPath(p,part.smooth,{bends:part.holeBends?.[i],softTrace:part.softTrace})).join('');
 }
 // Measure only visible silhouettes. Texture images, masks and editing handles
 // often span the full drawing canvas, well beyond the actual garment.
@@ -816,10 +885,11 @@ export function figureLayout(state){
 const clothingOrder={back:20,sock:50,shoe:60,bottom:70,sleeve:75,coat:80,collar:120,bow:130,bag:145,face:160,headwear:170};
 const slotPlanes={back:'back',face:'front',headwear:'front'};
 const planeOrder={back:0,clothes:1,front:2};
+export const layerLimit=10000;
 export function figureLayer(part,state,parts){
   const explicit=state.edits[part.id]?.layer;if(Number.isFinite(explicit))return explicit;
   if(part.trim?.kind==='hem-fold-1')return 140;
-  if(part.trim){const host=parts.find(p=>p.id===part.trim.host);return host?figureLayer(host,state,parts)+.5:81;}
+  if(part.trim){const host=parts.find(p=>p.id===part.trim.host);return host?Math.min(layerLimit,figureLayer(host,state,parts)+.5):81;}
   return (part.defaultLayer ?? clothingOrder[part.slot] ?? 40)+(part.stackOffset || 0);
 }
 export function figurePlane(part,state){
@@ -855,6 +925,28 @@ function traceSpeck(points){
     return area+x*v-y*u;
   },0))<=2;
 }
+// CLIP layer 191 is clipped to the shared 01/02 neck. Keep its original
+// #ffe8dc → #ffcdb2 channel ratios when the wearer changes skin tone.
+const neckShadowPath='M223 180H243V191.1L235 193.27Q233 193.64 231 193.32L223 191.1Z';
+function neckShadowColor(color){
+  const factors=[1,205/232,178/220];
+  return '#'+color.slice(1).match(/../g).map((v,i)=>Math.round(parseInt(v,16)*factors[i]).toString(16).padStart(2,'0')).join('');
+}
+export function hairBaseLayer(fill){
+  // The base stays in place even when a lock is hidden or moved.
+  // Shared 01/02 head coordinates, independent of the fringe's pivot and dye.
+  return svg('path',{'data-hair-base':'',fill,'pointer-events':'none',
+    d:'M149.5,129.5C144,104 151,76 169,56C187,36 208,27 225,27.4Q233,28.3 241,27.4C258,27 279,36 297,56C315,76 322,104 316.5,129.5C304,108 291,82 266,70C256,65 242,61 233,61C224,61 210,65 200,70C175,82 162,108 149.5,129.5Z'});
+}
+// Only the added long wings use their own pigment.
+export function earLayer(part,style='round',skin=defaultStudioSkin){
+  const layer=svg('g',{'data-ears':style});
+  if(style==='none')return layer;
+  const index={round:0,point:1,wing:2,longWing:3}[style];
+  const fill=style==='longWing'?'#fff6e9':skin;
+  layer.append(svg('path',{d:part.ears[index] || part.ears[0],fill,'fill-rule':'evenodd'}));
+  return layer;
+}
 export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true){
 
   const group=svg('g',{'data-figure':kind,transform:figureLayout(state).toString()});
@@ -880,20 +972,28 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
     if(part.skinPart)node.setAttribute('data-basewear',part.skinPart);
     const d=figurePath(part,edit);
     const color=edit.color || part.color;
+    // Keep ears on the head bone, behind the editable face and its texture.
+    if(part.key==='head' && part.ears && state.ears!=='none'){
+      node.append(earLayer(part,state.ears,color));
+    }
     if(part.trim?.kind==='hem-fold-1' && edit.trimInside!==false){
       const inside=svg('g',{'data-trim-inside':''});inside.append(svg('path',{d:hemFoldPaths(part,edit).inside,fill:edit.trimInsideColor || trimInsideDefault}));node.append(inside);
     }
     node.append(svg('path',{d,...(part.trim?trimInk(part,edit,color):{fill:part.customArt?'transparent':color,'fill-rule':'evenodd'})}));
     if(part.trim?.kind.startsWith('flower-'))node.append(svg('path',flowerCenter(part,edit)));
-    if(part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
+    const neckShadow=!data.legacyLook && !part.slot && part.key==='neck' && studioBodies.includes(state.body);
+    if(neckShadow || part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
       const id='figure-regions-'+part.id,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
       const regions=svg('g',{'clip-path':`url(#${id})`,'pointer-events':'none'});
       node.append(clip,regions);
+      if(neckShadow)regions.append(svg('path',{'data-neck-shadow':'',d:neckShadowPath,fill:neckShadowColor(color)}));
       for(const region of part.regions || []){
         const fill=regionColor(part,region,edit) || (region.raised?color:null);if(!fill)continue;
+        // A smooth sleeve outline can still have straight woven bands and sharp star buttons.
+        const softTrace=part.softTrace && (!part.sleeve || region.smooth);
         const regPath=region.edge?d:region.curveD?region.curveD:region.rings
-          ?region.rings.map((pts,idx)=>part.softTrace && traceSpeck(pts)?'':
-            ringPath(flarePoints(part,edit,pts),Boolean(region.smooth),{bends:region.ringBends?.[idx],softTrace:part.softTrace})).join('')
+          ?region.rings.map((pts,idx)=>softTrace && traceSpeck(pts)?'':
+            ringPath(flarePoints(part,edit,pts),Boolean(region.smooth),{bends:region.ringBends?.[idx],softTrace})).join('')
           :ringPath(flarePoints(part,edit,region.points),Boolean(region.smooth),{bends:region.bends});
         (region.raised?node:regions).append(svg('path',{'data-color-region':region.key,...(region.edge?{d:regPath,fill:'none',stroke:fill,'stroke-width':region.edge,'stroke-linejoin':'round'}:{d:regPath,fill,'fill-rule':'evenodd'})}));
       }
@@ -916,7 +1016,39 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
   }
   return group;
 }
-export function headPose(data,state){
+// Native hair groups in the 01/02 head coordinate system. Keep the original
+// paths and pivots for saved contour pins, mirrors and cross-style edits.
+// Vertical offset on the 472 px studio canvas, converted to the shared 01/02 head grid.
+const rearHairDrop=crownDrop*241/159.9;
+export function hairFit(category){
+  switch(category){
+    case 'fronthair':return new DOMMatrix([.913,0,0,.94,20.9,19.24]);
+    case 'earhair':return new DOMMatrix([.8178,0,0,.869,43.4,41.59]);
+    case 'back1':{
+      // Lower the crown while keeping the cap's lower arc behind the jaw.
+      const crown=46,eyeLine=261,shrink=rearHairDrop/(eyeLine-crown);
+      return new DOMMatrix([.982,0,0,.982-shrink,4.29,3.97+eyeLine*shrink]);
+    }
+    case 'back2':return new DOMMatrix([.982,0,0,.982,4.29,3.97+rearHairDrop]);
+    case 'tuft':return new DOMMatrix().translate(0,rearHairDrop);
+  }
+}
+export function headPose(data,state,category,uploaded=false){
   const head=data.bodies[state.body].find(p=>p.key==='head'),[l,t,r,b]=head.bounds;
-  return figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
+  // Preserve the original registration box for hats and saved hair edits.
+  const pose=figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
+  if(data.legacyLook)return pose;
+  // User artwork has its own mount in the original coordinate space.
+  const fit=!uploaded && !data.previousHair && hairFit(category);
+  if(fit)return pose.multiply(fit);
+  if(category==='earhair')return pose.translate(238,0).scale(.94,1).translate(-238,0);
+  if(['eyes','nose','mouth'].includes(category)){
+    if(data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+    // Raise the whole eye assembly two head units without changing its pivot or scale.
+    if(category==='eyes')return pose.translate(238,199).scale(.933,.93).translate(-238,-201);
+    const unit=241/(4*159.9);
+    const y=category==='nose'?257-4*unit-1:257;
+    return pose.translate(238,y).scale(.933,.98).translate(-238,-257);
+  }
+  return pose;
 }

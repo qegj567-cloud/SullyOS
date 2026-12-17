@@ -3,10 +3,21 @@ import {AppID} from '../../types';
 import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
 import {emptyPets,parsePets} from './state';
 import {mayObserve,observationDelay,observerIds,parseObservation,type Observation} from './observation';
+import {SELF_PET_ID} from './self';
 
 const legacy:Observation={mode:'random',minutes:3,charId:'a',apps:[AppID.Launcher]};
 const team={...legacy,charIds:['a','b','c']};
 describe('借眼伙伴',()=>{
+    it('自己的桌宠不能获得旧授权，混合队伍只允许已授权的角色借眼',()=>{
+        const mine={...legacy,charId:SELF_PET_ID};
+        const mixed={...mine,charIds:[SELF_PET_ID,'a']};
+        expect(parseObservation(mine)).toBeUndefined();
+        expect(parseObservation({...legacy,charIds:[SELF_PET_ID]})).toBeUndefined();
+        expect(parseObservation(mixed)).toEqual(legacy);
+        const state={enabled:true,active:[SELF_PET_ID,'b','a'],muted:[],observation:mixed};
+        expect(state.active.filter(id=>mayObserve(state,id,AppID.Launcher))).toEqual(['a']);
+        expect(mayObserve({...state,observation:mine},SELF_PET_ID,AppID.Launcher)).toBe(false);
+    });
     it('旧的单人授权不扩展给出勤队友',()=>{
         expect(parseObservation(legacy)).toEqual(legacy);
         expect(observerIds(legacy)).toEqual(['a']);

@@ -13,6 +13,38 @@ vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () =>
 
 const base = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
+it('只给十一号展示已生效的透眼、后发浅色和基础头皮开关，不带作品内容', async () => {
+    const summary = async (project: unknown) => {
+        const result = await readHelpDeskSettings(base, { id: 'a', chibiStudio: { vectorPet: { project, updatedAt: 1 } } } as any);
+        expect(JSON.stringify(result)).not.toContain('PRIVATE_FACE');
+        return result;
+    };
+    const absent = await summary(undefined);
+    expect(absent).not.toHaveProperty('指定角色设置.桌宠眼睛透过头发');
+    expect(absent).not.toHaveProperty('指定角色设置.桌宠眉毛透过头发');
+    expect(absent).not.toHaveProperty('指定角色设置.桌宠后发浅色');
+    expect(absent).not.toHaveProperty('指定角色设置.桌宠基础头皮');
+    const off = { 指定角色设置: { 桌宠眼睛透过头发: false, 桌宠后发浅色: false, 桌宠基础头皮: false } };
+    expect(await summary({ version: 17, eyeOverlay: true, rearHairLight: true })).toMatchObject(off);
+    expect(await summary({ eyesOverHair: 'PRIVATE_FACE', rearHairLight: 'PRIVATE_FACE' })).toMatchObject(off);
+    for (const eyesOverHair of [true, false]) {
+        const project = { version: 18, eyesOverHair, rearHairLight: !eyesOverHair, artwork: 'PRIVATE_FACE' };
+        expect(await summary({ ...project, version: 19 })).toHaveProperty('指定角色设置.桌宠眉毛透过头发', eyesOverHair);
+        expect(await summary(project)).toMatchObject({ 指定角色设置: {
+            桌宠眼睛透过头发: eyesOverHair, 桌宠眉毛透过头发: false, 桌宠后发浅色: !eyesOverHair, 桌宠基础头皮: false,
+        } });
+    }
+    for (const body of ['01', '02']) {
+        const project = { version: 19, figure: { body, edits: 'PRIVATE_FACE' } };
+        expect(await summary(project)).toHaveProperty('指定角色设置.桌宠基础头皮', true);
+        expect(await summary({ ...project, hairBase: false })).toHaveProperty('指定角色设置.桌宠基础头皮', false);
+        expect(await summary({ ...project, version: 18, hairBase: true })).toHaveProperty('指定角色设置.桌宠基础头皮', false);
+    }
+    for (const body of ['original', 'PRIVATE_FACE', undefined]) {
+        expect(await summary({ version: 19, figure: { body }, hairBase: true })).toHaveProperty('指定角色设置.桌宠基础头皮', false);
+    }
+});
+
 it('summarizes the manual avatar choice without sending the whitebox stylesheet', async () => {
     const role = { id: 'a', chromeCustomCss: '.PRIVATE_AVATAR { display: none }' };
     const manual = { enabled: true, chatAvatarLayoutManual: true, chatAvatarVisibility: 'hide_ai', chatAvatarPlacement: 'above_group' };

@@ -6,6 +6,7 @@ import {TideChoice} from './TideChoice';
 import {useOS} from '../../context/OSContext';
 import {autoApp,observerIds,parseObservation,observationModes,observationMinutes,type Observation} from '../../utils/desktopPet/observation';
 import {petImage,type PetState} from '../../utils/desktopPet/state';
+import {isSelfPet} from '../../utils/desktopPet/self';
 
 function ObserverOption({char,on,select}:{char:CharacterProfile;on:boolean;select:()=>void}){
     const vector=char.chibiStudio?.vectorPet?.img;
@@ -26,12 +27,14 @@ export function PetObservationSettings({state,change,apps}:{state:PetState;chang
     const {characters}=useOS();
     const helpId=React.useId();
     const [showHelp,setShowHelp]=useState(false);
-const observation=state.observation;
+    const observation=state.observation;
+    const hasSelf=state.active.some(isSelfPet);
     const [mode,setMode]=useState<keyof typeof observationModes>(observation?.mode??'manual');
-    const [ids,setIds]=useState(()=>observation?observerIds(observation):[state.primaryId||state.active[0]].filter(Boolean));
+    const [ids,setIds]=useState(()=>observation?observerIds(observation):[state.primaryId||state.active[0]].filter(id=>id&&!isSelfPet(id)));
     const [minutes,setMinutes]=useState<Observation['minutes']>(observation?.minutes??3);
     const [scope,setScope]=useState<AppID[]>(observation?.apps??[AppID.Launcher]);
-    const active=state.active.map(id=>characters.find(c=>c.id===id)).filter((c):c is CharacterProfile=>!!c);
+    const active=state.active.filter(id=>!isSelfPet(id)).map(id=>characters.find(c=>c.id===id)).filter((c):c is CharacterProfile=>!!c);
+    const selfOnly=hasSelf&&!active.length;
     const allowed=apps.filter(a=>autoApp(a.id)&&!state.muted.includes(a.id));
     const selected=scope.filter(id=>allowed.some(a=>a.id===id));
     const participants=ids.filter(id=>active.some(char=>char.id===id));
@@ -63,11 +66,13 @@ const observation=state.observation;
                 </svg>
                 借眼看屏幕
             </h2>
-            <button type="button" className="tide-vision-help" aria-label="借眼看屏幕说明"
+            {!selfOnly&&<button type="button" className="tide-vision-help" aria-label="借眼看屏幕说明"
                 aria-expanded={showHelp} aria-controls={helpId} onClick={()=>setShowHelp(open=>!open)}>
                 <span aria-hidden="true">?</span>
-            </button>
+            </button>}
         </div>
+        {hasSelf&&<p className="pet-hint">自己的桌宠不能借眼看屏幕。{selfOnly?'请先让一位角色出勤。':''}</p>}
+        {!selfOnly&&<>
         <div className="pet-hint tide-privacy tide-vision-notes" id={helpId} hidden={!showHelp}>
             <p>让伙伴看看你在 SullyOS 里打开的这一屏，说一句感想。看不到手机里的其他应用。</p>
             <p><strong>手动邀请</strong>　长按想邀请的桌宠，点「吐槽当前页」。选「只看文字」分享可见文字，选「看图」分享这一屏的截图。短评会记入手记，也会发到你们的私聊。</p>
@@ -80,7 +85,7 @@ const observation=state.observation;
         <div className="pet-pills" role="group" aria-label="借眼方式">{(['manual','interval','random'] as const).map(k=>
             <button key={k} type="button" aria-pressed={mode===k} onClick={()=>k==='manual'?manual():setMode(k)}>{observationModes[k]}</button>)}</div>
         {mode!=='manual'&&<>
-<div className="tide-observer-group" role="group" aria-label="谁来看看">
+            <div className="tide-observer-group" role="group" aria-label="谁来看看">
                 <div>谁来看看 <small>{active.length?'可多选 · 每次轮到一位':'请先在阵容里选择伙伴'}</small></div>
                 {!!active.length&&<div className="tide-observers">
                     {active.map(c=><ObserverOption key={c.id} char={c} on={participants.includes(c.id)}
@@ -107,6 +112,8 @@ const observation=state.observation;
                 {!participants.length?'请选择出勤伙伴':!selected.length?'请选择允许的 App':changed?(observation?'更新自动观察':'同意并开启自动观察'):'自动观察设置已保存'}
             </button>
         </>}
+        </>}
+        {selfOnly&&observation&&<p className="pet-hint" role="status">自动观察已暂停，等待指定角色出勤。</p>}
         {observation&&<button type="button" className="pet-vision-stop" onClick={manual}>关闭自动观察</button>}
     </div>;
 }
