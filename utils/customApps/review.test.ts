@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateManifest } from './manifest';
-import { canonicalJson, customAppFingerprint, customAppReviewStatus, parseCustomAppReviewList } from './review';
+import { canonicalJson, customAppContentFlags, customAppFingerprint, customAppReviewStatus, parseCustomAppReviewList } from './review';
 
 // 一份只写了必填字段的旧包。它的指纹是定死的：validateManifest 以后加字段时如果往旧包的结果里补了默认值，这里会挂。
 const oldManifest = { id: 'com.example.diary', name: '小明的日记', version: '1.0.0', author: '小明', api: 1, permissions: [] };
@@ -51,10 +51,45 @@ describe('parseCustomAppReviewList', () => {
 
   it('丢掉不合规的条目，两边都有的按撤销算', () => {
     const list = parseCustomAppReviewList({ v: 1, reviewed: [a, b, 'nope', 3], revoked: { [b]: '偷偷联网', bad: 'x', [a.toUpperCase()]: 'x' } });
-    expect(list).toEqual({ v: 1, reviewed: [a], revoked: { [b]: '偷偷联网' } });
+    expect(list).toEqual({ v: 1, reviewed: [a], restricted: {}, revoked: { [b]: '偷偷联网' } });
     expect(customAppReviewStatus(a, list!)).toBe('reviewed');
     expect(customAppReviewStatus(b, list!)).toBe('revoked');
     expect(customAppReviewStatus('c'.repeat(64), list!)).toBe('none');
     expect(customAppReviewStatus('constructor', list!)).toBe('none');
+  });
+});
+
+describe('名单里带敏感标签的过审包', () => {
+  const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((char) => char.repeat(64));
+
+  it('没有 restricted 的旧名单照样读，当它是空的；restricted 格式不对也只当空的', () => {
+    for (const restricted of [undefined, null, [], 'x', 3]) {
+      expect(parseCustomAppReviewList({ v: 1, reviewed: [a], restricted, revoked: {} })).toEqual({ v: 1, reviewed: [a], restricted: {}, revoked: {} });
+    }
+  });
+
+  it('标签去重、按固定顺序；空的、全不认识的、指纹不合规的丢掉；撤销的按撤销算；又在过审里的按带标算', () => {
+    const list = parseCustomAppReviewList({
+      v: 1,
+      reviewed: [a, e],
+      restricted: { [b]: ['sensitive', 'adult', 'adult', 'nope'], [c]: [], [d]: ['nope'], [e]: ['gore'], [a.toUpperCase()]: ['adult'], bad: ['adult'], [a + 'x']: 'adult' },
+      revoked: { [d]: '' },
+    })!;
+    expect(list.reviewed).toEqual([a]);
+    expect(list.restricted).toEqual({ [b]: ['adult', 'sensitive'], [e]: ['gore'] });
+    expect(customAppReviewStatus(b, list)).toBe('restricted');
+    expect(customAppReviewStatus(c, list)).toBe('none');
+    expect(customAppReviewStatus(d, list)).toBe('revoked');
+    expect(customAppContentFlags(b, list)).toEqual(['adult', 'sensitive']);
+    expect(customAppContentFlags(a, list)).toEqual([]);
+    expect(customAppContentFlags(d, list)).toEqual([]);
+    expect(customAppContentFlags(b, null)).toEqual([]);
+    expect(customAppContentFlags('constructor', list)).toEqual([]);
+  });
+
+  it('同一个指纹又在撤销里：不进 restricted', () => {
+    const list = parseCustomAppReviewList({ v: 1, reviewed: [], restricted: { [b]: ['adult'] }, revoked: { [b]: '有问题' } })!;
+    expect(list.restricted).toEqual({});
+    expect(customAppReviewStatus(b, list)).toBe('revoked');
   });
 });
