@@ -2,16 +2,30 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { animalItems } from '../../public/like520/vector-studio/animalParts.js';
 import { basewearItems } from '../../public/like520/vector-studio/basewear.js';
-import { fitsBody, readFigure, studioBodies } from '../../public/like520/vector-studio/figure.js';
+import { fitsBody, headphoneFits, readFigure, studioBodies } from '../../public/like520/vector-studio/figure.js';
 import { runReview, studio } from '../studio-review-server.mjs';
 
 const {bodies, clothes} = JSON.parse(readFileSync(resolve(studio, 'figureShapes.json'), 'utf8'));
 // The editor adds animal ears/tails and basewear at runtime. Glass legs
 // inherit the body contour and don't support placement edits in readFigure.
 const templates = [...clothes, ...animalItems, ...basewearItems].filter(item => studioBodies.some(body=>fitsBody(item, body)));
-const signature = createHash('sha256').update(JSON.stringify({bodies, templates})).digest('hex');
+const fingerprint = fits => createHash('sha256').update(JSON.stringify({bodies, templates, fits})).digest('hex');
+const signature = fingerprint(headphoneFits);
+const beforeFits = fingerprint();
+
+// Once an entire pass is built into the renderer, start the next pass from
+// the new positions. Never mutate the artist's saved file or discard mixed work.
+function restore(record) {
+  if (record.base !== beforeFits || !Array.isArray(record.changes)) return record;
+  const applied = Object.entries(headphoneFits).flatMap(([garment, bodies]) =>
+    Object.entries(bodies).map(([body,edit]) => ({body, garment, id:garment+':whole', edit})));
+  if (applied.length !== record.changes.length ||
+      !applied.every(row => record.changes.some(saved => isDeepStrictEqual(saved,row)))) return record;
+  return {...record, base:signature, changes:[]};
+}
 const parts = new Map(templates.flatMap(item => item.parts.map(part => [item.id+':'+part.key, item])));
 const fields = new Set(['x','y','width','height','angle','flipX','plane','layer']);
 
@@ -33,5 +47,5 @@ function validate(rows) {
   });
 }
 
-export const review = {name:'fit', section:'clothes', title:'服饰定位工作台', signature, validate};
+export const review = {name:'fit', section:'clothes', title:'服饰定位工作台', signature, validate, restore};
 runReview(import.meta.url, review, 4196);

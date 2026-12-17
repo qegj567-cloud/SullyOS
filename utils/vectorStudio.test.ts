@@ -749,7 +749,7 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     const {figureParts,figurePose,readFigure}=await loadStudio('figure');
     const data={...figureShapes,clothes:[...figureShapes.clothes,...animalItems]};
     const ears=['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267','cloth-266-copy-1'];
-    for(const id of [...ears,'cloth-29','cloth-38','cloth-84','cloth-101','cloth-122']){
+    for(const id of [...ears,'cloth-29','cloth-84','cloth-122']){
       const state=readFigure({body,clothes:{headwear:id}});
       const find=(src:any)=>figureParts(src,state).filter((p:any)=>p.garment===id);
       const original=find({...data,previousHair:true});
@@ -762,6 +762,49 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
         expect(figurePose(part,edit)).toEqual(new DOMMatrix().translate(0,dy).multiply(old));
       });
     }
+  });
+
+  it.each([
+    ['01','cloth-101',-0.275004,21.915347,90],['02','cloth-101',-0.274995,17.532250,90],
+    ['01','cloth-38',3.944758,15.340731,92],['02','cloth-38',-0.275015,10.519374,93],
+  ] as const)('素体 %s 的 %s 和副本按定位稿贴耳，旧作品与旧衣柜仍按原坐标',async (body,id,x,y,width)=>{
+    const {newStudioFigure,figureParts,figurePose}=await loadStudio('figure');
+    const {readSavedProject,newProject,readProject}=await loadStudio('geometry');
+    const {validateClosetRecord,garmentSnapshot,wearClosetRecord}=await loadStudio('personalCloset');
+    const raw=figureShapes.clothes.find((g:any)=>g.id===id).parts[0];
+    const state=newStudioFigure(figureShapes,body);
+    const copy=id+'-copy-2',key=copy+':whole';
+    state.clothes.headwear=[id,copy];
+    state.edits[key]={x:6,angle:-5};
+    const base=figurePose(raw,{x,y,width});
+    const pose=(state:any,garment:string)=>{
+      const part=figureParts(figureShapes,state).find((p:any)=>p.garment===garment);
+      return figurePose(part,state.edits[part.id]);
+    };
+    const check=(m:any,expected:any)=>{
+      for(const k of ['a','b','c','d','e','f'])expect(m[k]).toBeCloseTo(expected[k],5);
+    };
+    check(pose(state,id),base);
+    const user=figurePose(raw,state.edits[key]);
+    check(pose(state,copy),base.multiply(user));
+    const saved={...newProject(),figure:state};
+    check(pose(readSavedProject(saved,shapesCatalog).figure,copy),base.multiply(user));
+    const old=structuredClone(saved);
+    delete old.figure.headwearVersion;
+    const reopened=readProject(old,shapesCatalog);
+    check(pose(reopened.figure,id),new DOMMatrix());
+    check(pose(readSavedProject(reopened,shapesCatalog).figure,copy),user);
+    const snapshot=garmentSnapshot(state,state.clothes);
+    const fromCloset=(figure:any)=>{
+      const record=validateClosetRecord({version:1,name:'耳机',kind:'outfit',figure},figureShapes);
+      return wearClosetRecord(figureShapes,newStudioFigure(figureShapes,body),record).figure;
+    };
+    check(pose(fromCloset(snapshot),copy),base.multiply(user));
+    delete snapshot.headwearVersion;
+    check(pose(fromCloset(snapshot),copy),user);
+    const head=figureShapes.bodies[body].find((p:any)=>p.key==='head');
+    const move=state.edits[body+':head']={x:12,y:-5,angle:8,width:110};
+    check(pose(state,copy),figurePose(head,move).multiply(base).multiply(user));
   });
 
   it.each(['01','02'])('素体 %s 垂兔耳默认在背饰和后发之后，短立兔耳仍在前景',async body=>{

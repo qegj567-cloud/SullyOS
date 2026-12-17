@@ -12,7 +12,7 @@ import {addNudges,tonesFor} from './mobileWorkbench.js';
 import {garmentSnapshot,openCloset,outfitClothes,outfitCombinations,readGarmentStyle,removeWorn,setShelf,wearCombination,wardrobeThumbnail,wearClosetRecord,wearGarments,withWornClothes} from './personalCloset.js';
 import {fitSeparate,inspiredLook,lookTag,lookTags} from './wardrobeLooks.js';
 import {trimCatalog,trimInsideDefault,trimAnchors,trimControl} from './trims.js';
-import {studioBodies,displayedFigurePoints,drawFigure,earLayer,exportGarmentStyle,figureEdgeCenter,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
+import {headphoneFits,studioBodies,displayedFigurePoints,drawFigure,earLayer,exportGarmentStyle,figureEdgeCenter,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
 
 const slotIcons={
   looks:'M10.5 5a1.5 1.5 0 1 1 1.5 1.5v1.2L4.5 12.5h15L12 7.7M7.5 12.5 6 19.5h12l-1.5-7',
@@ -292,13 +292,14 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     }
     selected=id;selections[mode()]=id;pointIndex=0;render(visible);show();
   }
+  const fittedThumbnail=g=>g.cut || g.slot==='legwear' || Object.hasOwn(headphoneFits,g.id);
   function garmentPreview(garment){
     if(garment.art){
       const image=document.createElement('img');image.alt='';
       if(garment.png)image.src=garment.png;
       return image;
     }
-    if(garment.cut || garment.slot==='legwear'){
+    if(fittedThumbnail(garment)){
       const key=garment.id+'-'+get().body;
       if(!previews.has(key))previews.set(key,wardrobeThumbnail(data,{clothes:{[garment.slot]:garment.id}},get().body));
       return previews.get(key).cloneNode(true);
@@ -627,7 +628,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         const mark=document.createElement('small');mark.className='worn-mark';mark.textContent=count>1?count+' 件':!current?'已叠穿':worn.length>1?'正在编辑':'当前穿着';choice.append(mark);
       }
       choice.dataset.garment=garment.id;choice.setAttribute('aria-label','试穿'+garment.name);
-      const fittedImage=garment.cut || garment.slot==='legwear';
+      const fittedImage=fittedThumbnail(garment);
       const key=fittedImage?garment.id+'-'+body:garment.id;
       const measured=Boolean(fittedImage || garment.bodyFamily==='original');
       if(!current && !garment.art && grid.childElementCount>=(measured?1:4) && !previews.has(key)){

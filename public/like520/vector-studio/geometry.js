@@ -400,7 +400,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
   project.nose.x=noseOffset(nose?.x);
   project.nose.y=noseOffset(nose?.y);
   if(typeof nose?.color==='string' && /^#[0-9a-f]{6}$/i.test(nose.color))project.nose.color=nose.color.toLowerCase();
-  project.figure=readFigure(data.earStyle && data.figure && !data.figure.ears?{...data.figure,ears:data.earStyle}:data.figure);
+  project.figure=readFigure(data.earStyle && data.figure && !data.figure.ears?{...data.figure,ears:data.earStyle}:data.figure,{saved:true});
   if(typeof data.hairGradient==='string' && Object.hasOwn(hairGradients,data.hairGradient))project.hairGradient=data.hairGradient;
   if(Number.isFinite(data.hairGradientStrength))project.hairGradientStrength=strengthPercent(data.hairGradientStrength);
   for (const cat of Object.keys(categories)) {

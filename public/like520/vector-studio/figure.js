@@ -65,7 +65,7 @@ export function switchStudioFigure(data,state,body){
     if(Object.keys(source).length)edits[from]=source;else delete edits[from];
     if(Object.keys(target).length)edits[to]=target;else delete edits[to];
   }
-  const next={...state,body,edits};
+  const next={...state,body,edits,headwearVersion:1};
   if(state.trims)next.trims=state.trims.map(trim=>resizedBodyTrim(data,trim,state.body,body));
   return next;
 }
@@ -73,7 +73,7 @@ export function switchStudioFigure(data,state,body){
 // edits still inherit the original skin from their shape catalog.
 export const defaultStudioSkin='#ffefe5';
 export function newStudioFigure(data,body,symmetry=true){
-  const state={body,symmetry,clothes:{},edits:{}};
+  const state={body,symmetry,clothes:{},edits:{},headwearVersion:1};
   return body==='original'?state:setSkinTone(data,state,defaultStudioSkin);
 }
 // A new editor session starts on 01. Keep the legacy project reader and
@@ -251,9 +251,9 @@ export function wornCombinations(groups,clothes){
   }
   return result;
 }
-export function readFigure(value){
+export function readFigure(value,{saved=false}={}){
   if(!value || !['original','01','02'].includes(value.body))return null;
-  const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{}};
+  const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{},headwearVersion:1};
   if(['round','point','wing','longWing','none'].includes(value.ears))result.ears=value.ears;
   if(Array.isArray(value.trims))result.trims=readTrims(value.trims);
   for(const [key,worn] of Object.entries(value.clothes || {})){
@@ -294,6 +294,7 @@ export function readFigure(value){
     if(typeof edit.flipX==='boolean')clean.flipX=edit.flipX;
     if(typeof edit.textureFlip==='boolean')clean.textureFlip=edit.textureFlip;
     if(typeof edit.fitWaist==='boolean')clean.fitWaist=edit.fitWaist;
+    if(edit.originalHeadwearFit===true && isHeadphoneKey(key))clean.originalHeadwearFit=true;
     if(edit.followHair===true)clean.followHair=true;
     if(typeof edit.unifiedRegions==='boolean')clean.unifiedRegions=edit.unifiedRegions;
     if(edit.regionColors && typeof edit.regionColors==='object' && !Array.isArray(edit.regionColors)){
@@ -311,6 +312,13 @@ export function readFigure(value){
     if([1,2,3].includes(edit.outlineVersion))clean.outlineVersion=edit.outlineVersion;
     else if(clean.points || clean.bends || clean.wave)clean.outlineVersion=1;
     result.edits[key]=clean;
+  }
+  // An older project or closet record already positioned these instances
+  // against the raw art. Keep that space, including copies and stored edits,
+  // without locking newly tried-on accessories to a previous project version.
+  if(saved && !value.headwearVersion){
+    const keys=[...wornStyles(result.clothes.headwear).map(id=>id+':whole'),...Object.keys(result.edits)];
+    for(const key of keys)if(isHeadphoneKey(key))(result.edits[key] ??= {}).originalHeadwearFit=true;
   }
   return result;
 }
@@ -391,7 +399,7 @@ export function figureParts(data,state){
           :foot.translate(left?213.5:253.45,373.4).scale(.91,.84).translate(left?-209:-257.95,-434.6);
         part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
       }else if(p.waist && state.edits[key]?.fitWaist!==false)part.fit=waistFit(data,state,source);
-      else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id);
+      else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id,source,edit);
       else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source.rings[0][0]:null);
       return part;
     });
@@ -442,8 +450,20 @@ function wardrobeFit(data,state,anchor,fixedRoot){
   }
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }
-// The animal ears sit on the lowered crown. Hats, headphones and body ears
-// retain their own mounts, including when several headpieces are stacked.
+// Positions from the review studio in each body's local head coordinates.
+// The artist's width scales around the original bounds, before user edits.
+export const headphoneFits={
+  'cloth-101':{
+    '01':{x:-0.27500417592559545,y:21.915346997244743,width:90},
+    '02':{x:-0.2749952129950731,y:17.5322495080909,width:90},
+  },
+  'cloth-38':{
+    '01':{x:3.944757644126043,y:15.34073085962632,width:92},
+    '02':{x:-0.2750152770700046,y:10.519373781744491,width:93},
+  },
+};
+const isHeadphoneKey=key=>key.endsWith(':whole') && Object.hasOwn(headphoneFits,key.split(':')[0].split('-copy-')[0]);
+// Animal ears sit on the lowered crown. Other mounts remain independent.
 const crownDrop=12;
 const animalEarItems=new Set(['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267']);
 // The three paired blushes were drawn for a wider jaw. Scale about the
@@ -455,16 +475,18 @@ const blushFits=new Map([
   // Keep the vertical fit while spanning the full distance between them.
   ['cloth-135',{scale:.65,dy:-4,width:.81875,dx:-.265}],
 ]);
-function headAttachFit(data,state,body,templateId){
+function headAttachFit(data,state,body,templateId,source,edit){
   if(state.body==='original')return data.originalHeadFit?.();
   const headEdit=state.edits[state.body+':head'];
   const current=!data.previousHair && !data.legacyLook;
   const drop=current && animalEarItems.has(templateId)?crownDrop:0;
   const blush=current && blushFits.get(templateId);
-  if(!drop && !blush && (!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined)))return undefined;
+  const headphones=!edit.originalHeadwearFit && headphoneFits[templateId]?.[state.body];
+  if(!drop && !blush && !headphones && (!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined)))return undefined;
   const head=body.find(p=>p.key==='head');
   if(!head)return undefined;
   let m=figurePose(head,headEdit).translate(0,drop);
+  if(headphones)m=m.multiply(figurePose(source,headphones));
   if(blush){
     const {scale,dy,width=scale,dx=0}=blush;
     const cx=(head.bounds[0]+head.bounds[2])/2,cy=174;
