@@ -5,7 +5,10 @@
 import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
 import { readCustomAppPackage, sniffImageMime } from '../../../utils/customApps/package';
 import type { CustomAppPackage } from '../../../utils/customApps/types';
-import { FINGERPRINT_PATTERN, REVOKE_REASON_MAX_LENGTH, customAppFingerprint, type CustomAppReviewList } from '../../../utils/customApps/review';
+import {
+    CUSTOM_APP_CONTENT_FLAGS, FINGERPRINT_PATTERN, REVOKE_REASON_MAX_LENGTH, customAppFingerprint, normalizeCustomAppContentFlags,
+    type CustomAppContentFlag,
+} from '../../../utils/customApps/review';
 
 // ─── 绑定（只声明用到的部分，不依赖 @cloudflare/workers-types） ───
 
@@ -45,12 +48,16 @@ export interface Deps {
 
 // ─── 名单 ───
 
-const EMPTY_LIST: CustomAppReviewList = { v: 1, reviewed: [], revoked: {} };
+// 格式同 utils/customApps/review.ts 的 CustomAppReviewList
+const EMPTY_LIST = { v: 1, reviewed: [], restricted: {}, revoked: {} };
 
 /**
  * 按登记表重拼公开名单，整份写进 review_list 那一行。总是和改登记的语句放进同一个 batch：
  * D1 的 batch 是一个事务，任何一句失败整批不生效，不会出现「登记改了、名单没跟上」。
  * 子查询的结果会丢掉 JSON 标记，要再套一层 json()，否则会被当成字符串嵌进去。
+ *
+ * 带敏感标签的过审版本不进 reviewed，单放进 restricted（指纹 → 标签数组）：旧客户端只认 reviewed，
+ * 对它们来说这些版本就是没过审，已发出的 iOS 安装包也装不上、跑不起来。
  *
  * shortcut: 整份名单放在 D1 的一行里，单行上限 2 MB。过审的指纹每条约 67 字节（约三万条），
  * 撤销的一条带原因最多约 1.6 KB（约一千二百条）。接近上限之前，改成把名单写进 R2 的一个对象（/list 仍是一次读），
@@ -60,7 +67,10 @@ const rebuildList = (db: Database): Statement => db.prepare(`
     INSERT INTO review_list (id, body, version)
     VALUES (1, json_object(
         'v', 1,
-        'reviewed', json((SELECT json_group_array(fingerprint) FROM (SELECT fingerprint FROM apps WHERE status = 'reviewed' ORDER BY fingerprint))),
+        'reviewed', json((SELECT json_group_array(fingerprint) FROM (
+            SELECT fingerprint FROM apps WHERE status = 'reviewed' AND content_flags = '[]' ORDER BY fingerprint))),
+        'restricted', json((SELECT json_group_object(fingerprint, json(content_flags)) FROM (
+            SELECT fingerprint, content_flags FROM apps WHERE status = 'reviewed' AND content_flags != '[]' ORDER BY fingerprint))),
         'revoked', json((SELECT json_group_object(fingerprint, revoke_reason) FROM apps WHERE status = 'revoked'))
     ), 1)
     ON CONFLICT (id) DO UPDATE SET body = excluded.body, version = review_list.version + 1
@@ -74,38 +84,46 @@ const rebuildList = (db: Database): Statement => db.prepare(`
  *
  * 截图跟着同一份「App 标识 + 作者」走，按 position 排成哈希数组。
  *
+ * 选出的条目按敏感标签分流：无标的进 apps（字段不变），带标的进 restrictedApps（多一个 contentFlags）。
+ * 最新版本带标就整个进 restrictedApps，不退回去在 apps 里列更早的无标版本，和「最新版本被撤销不退回」同一条规矩：
+ * 旧客户端只认 apps，这个 App 对它们就是看不到。
+ *
  * shortcut: 目录也放在 D1 的一行里（单行上限 2 MB）。名字、版本、作者署名、简介在 manifest 校验里分别限 30、20、40、300 字，
  * 截图最多 4 个哈希（每个约 67 字节），一条常见几百字节，最坏（全是要转义的字符、截图满 4 张）约 2.3 KB，
  * 能放一千到几千个 App。接近上限时照 rebuildList 的说明拆开。
  */
-const rebuildCatalog = (db: Database): Statement => db.prepare(`
-    INSERT INTO catalog (id, body, version)
-    VALUES (1, json_object(
-        'v', 1,
-        'apps', json((SELECT json_group_array(json_object(
+const catalogEntry = (extra = '') => `json_object(
             'fingerprint', fingerprint, 'appId', app_id, 'name', name, 'version', version, 'author', author,
             'description', description, 'zipBytes', zip_bytes, 'approvedAt', approved_at,
             'screenshots', json((SELECT json_group_array(sha256) FROM (
                 SELECT sha256 FROM app_screenshots s
-                WHERE s.app_id = listed.app_id AND s.author_discord_id = listed.author_discord_id ORDER BY s.position)))))
-        FROM (
-            SELECT a.* FROM app_consents c
-            JOIN apps a ON a.fingerprint = (
-                SELECT fingerprint FROM apps latest
-                WHERE latest.app_id = c.app_id AND latest.author_discord_id = c.author_discord_id
-                ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)
-            WHERE a.status = 'reviewed'
-              AND c.author_discord_id = (
-                SELECT author_discord_id FROM apps first
-                WHERE first.app_id = c.app_id AND first.author_discord_id IS NOT NULL
-                ORDER BY first.approved_at ASC, first.fingerprint LIMIT 1)
-            ORDER BY a.approved_at DESC, a.fingerprint
-        ) AS listed))
+                WHERE s.app_id = entry.app_id AND s.author_discord_id = entry.author_discord_id ORDER BY s.position)))${extra})`;
+
+const rebuildCatalog = (db: Database): Statement => db.prepare(`
+    WITH listed AS (
+        SELECT a.* FROM app_consents c
+        JOIN apps a ON a.fingerprint = (
+            SELECT fingerprint FROM apps latest
+            WHERE latest.app_id = c.app_id AND latest.author_discord_id = c.author_discord_id
+            ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)
+        WHERE a.status = 'reviewed'
+          AND c.author_discord_id = (
+            SELECT author_discord_id FROM apps first
+            WHERE first.app_id = c.app_id AND first.author_discord_id IS NOT NULL
+            ORDER BY first.approved_at ASC, first.fingerprint LIMIT 1)
+    )
+    INSERT INTO catalog (id, body, version)
+    VALUES (1, json_object(
+        'v', 1,
+        'apps', json((SELECT json_group_array(${catalogEntry()}) FROM (
+            SELECT * FROM listed WHERE content_flags = '[]' ORDER BY approved_at DESC, fingerprint) AS entry)),
+        'restrictedApps', json((SELECT json_group_array(${catalogEntry(", 'contentFlags', json(content_flags)")}) FROM (
+            SELECT * FROM listed WHERE content_flags != '[]' ORDER BY approved_at DESC, fingerprint) AS entry))
     ), 1)
     ON CONFLICT (id) DO UPDATE SET body = excluded.body, version = catalog.version + 1
 `);
 
-const EMPTY_CATALOG = { v: 1, apps: [] };
+const EMPTY_CATALOG = { v: 1, apps: [], restrictedApps: [] };
 
 const PUBLIC_HEADERS = {
     'access-control-allow-origin': '*',
@@ -267,6 +285,24 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
     return body;
 }
 
+/** 敏感标签：只收固定代号，有不认识的整次拒掉（不悄悄丢掉，免得审核人以为打上了）；去重并按固定顺序排好。 */
+function contentFlagsOf(value: unknown): CustomAppContentFlag[] {
+    const known: readonly unknown[] = CUSTOM_APP_CONTENT_FLAGS;
+    if (!Array.isArray(value) || value.some(flag => !known.includes(flag))) {
+        throw new BadRequest(`contentFlags 应是数组，代号只能是 ${CUSTOM_APP_CONTENT_FLAGS.join('、')}`);
+    }
+    return normalizeCustomAppContentFlags(value)!;
+}
+
+/**
+ * 库里原有的标签和新的一组是否跨越了「无标 ↔ 带标」：两边发帖在不同的论坛频道，跨越时原来的帖子地址不再对应。
+ * approve 和 set-flags 共用这一个口径。
+ */
+const crossesFlagBoundary = (storedFlags: string, flags: CustomAppContentFlag[]) => (storedFlags !== '[]') !== (flags.length > 0);
+
+/** 库里存的标签文本转回数组。 */
+const parseFlags = (text: string): CustomAppContentFlag[] => JSON.parse(text);
+
 /** 下载的是什么（报错里的称呼）、最多多少字节、超了回什么。 */
 interface DownloadLimit { what: string; maxBytes: number; tooLargeStatus: number; tooLarge: string }
 
@@ -426,11 +462,12 @@ async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Re
     const shots = await fetchScreenshots(urls, deps);
     if (shots instanceof Response) return shots;
     const { pkg: { manifest }, fingerprint } = fetched;
-    const current = await env.DB.prepare('SELECT status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ status: string }>();
+    const current = await env.DB.prepare('SELECT status, content_flags FROM apps WHERE fingerprint = ?').bind(fingerprint)
+        .first<{ status: string; content_flags: string }>();
     const { results: sameApp } = await env.DB.prepare(`
-        SELECT fingerprint, version, status, author_discord_id AS authorId, post_url AS postUrl
+        SELECT fingerprint, version, status, content_flags AS contentFlags, author_discord_id AS authorId, post_url AS postUrl
         FROM apps WHERE app_id = ? ORDER BY approved_at DESC LIMIT 20
-    `).bind(manifest.id).all();
+    `).bind(manifest.id).all<{ contentFlags: string }>();
     return json(200, {
         fingerprint,
         appId: manifest.id,
@@ -439,7 +476,9 @@ async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Re
         author: manifest.author,
         description: manifest.description,
         status: current?.status ?? 'none',
-        sameApp,
+        // 这个包已登记时的标签，没登记过是空数组
+        contentFlags: current ? parseFlags(current.content_flags) : [],
+        sameApp: sameApp.map(row => ({ ...row, contentFlags: parseFlags(row.contentFlags) })),
     });
 }
 
@@ -448,6 +487,8 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const reviewerId = discordId(body.reviewerId);
     const authorId = body.authorId === undefined || body.authorId === null ? null : discordId(body.authorId);
     const urls = screenshotUrls(body.screenshotUrls);
+    // 缺省是普通全平台过审；重新通过同一个包时按这次给的整组覆盖
+    const flags = body.contentFlags === undefined || body.contentFlags === null ? [] : contentFlagsOf(body.contentFlags);
 
     const fetched = await fetchPackage(body, deps);
     if (fetched instanceof Response) return fetched;
@@ -455,9 +496,12 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const codeSha256 = await sha256Hex(pkg.code);
     const { manifest } = pkg;
 
-    const previous = await env.DB.prepare('SELECT status, author_discord_id, post_url FROM apps WHERE fingerprint = ?').bind(fingerprint)
-        .first<{ status: string; author_discord_id: string | null; post_url: string | null }>();
+    const previous = await env.DB.prepare('SELECT status, author_discord_id, post_url, content_flags FROM apps WHERE fingerprint = ?').bind(fingerprint)
+        .first<{ status: string; author_discord_id: string | null; post_url: string | null; content_flags: string }>();
     const already = previous?.status === 'reviewed';
+    // 规则同 set-flags：这次的标签跨越了「无标 ↔ 带标」，原来的帖子在另一个论坛频道，同一批里清掉
+    const crossed = Boolean(previous) && crossesFlagBoundary(previous!.content_flags, flags);
+    const clearedPostUrl = crossed ? previous!.post_url : null;
     // 同一个包登记的作者以先来的为准：别人拿到 zip 抢先或跟着送审，不能把作者换成自己，再替原作者同意展示
     if (previous?.author_discord_id && authorId && authorId !== previous.author_discord_id) {
         return json(409, { error: '这个包已登记在另一位作者名下' });
@@ -489,16 +533,18 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         const results = await env.DB.batch([
             env.DB.prepare(`
                 INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status,
-                                  author_discord_id, reviewer_discord_id, approved_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?)
+                                  author_discord_id, reviewer_discord_id, approved_at, content_flags)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?)
                 ON CONFLICT (fingerprint) DO UPDATE SET
                     status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL,
                     zip_bytes = excluded.zip_bytes,
+                    content_flags = excluded.content_flags,
+                    post_url = CASE WHEN ? THEN NULL ELSE apps.post_url END,
                     author_discord_id = COALESCE(apps.author_discord_id, excluded.author_discord_id),
                     reviewer_discord_id = excluded.reviewer_discord_id,
                     approved_at = excluded.approved_at
             `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
-                codeSha256, downloaded.byteLength, authorId, reviewerId, now),
+                codeSha256, downloaded.byteLength, authorId, reviewerId, now, JSON.stringify(flags), crossed ? 1 : 0),
             ...(effectiveAuthor && shots.length > 0 ? replaceScreenshots(env.DB, manifest.id, effectiveAuthor, shots) : []),
             rebuildList(env.DB),
             rebuildCatalog(env.DB),
@@ -521,11 +567,13 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         author: manifest.author,
         description: manifest.description,
         authorId: effectiveAuthor,
-        postUrl: previous?.post_url ?? null,
+        postUrl: crossed ? null : previous?.post_url ?? null,
+        clearedPostUrl,
         // 作者是否已同意这个 App 在浏览页展示（同一标识的旧版本同意过的，新版本跟着算）
         public: Boolean(consent),
         installUrl: `${siteUrl}/?install-app=${fingerprint}`,
         already,
+        contentFlags: flags,
         screenshots: await currentScreenshots(env, manifest.id, effectiveAuthor),
     });
 }
@@ -682,6 +730,43 @@ async function handleSetPost(request: Request, env: Env): Promise<Response> {
 }
 
 /**
+ * 事后改一个过审版本的敏感标签，整组替换。撤销了的不改：重新通过时会按那次给的标签重新登记。
+ * 「无标 ↔ 带标」之间改动时，这个版本要换到另一个论坛频道发帖，原来的帖子地址不再对应，
+ * 一并清空并在 clearedPostUrl 带回，机器人提示审核人去处理旧帖；同一边里改（如单标改双标）帖子照旧。
+ */
+async function handleSetFlags(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const fingerprint = fingerprintOf(body.fingerprint);
+    const flags = contentFlagsOf(body.contentFlags);
+    discordId(body.reviewerId);
+
+    const row = await env.DB.prepare('SELECT app_id, name, version, status, content_flags, author_discord_id, post_url FROM apps WHERE fingerprint = ?')
+        .bind(fingerprint).first<{ app_id: string; name: string; version: string; status: string; content_flags: string; author_discord_id: string | null; post_url: string | null }>();
+    if (!row) return json(404, { error: '这个指纹没有登记过' });
+    if (row.status !== 'reviewed') return json(409, { error: '这个版本的审核已撤销，不能改标签' });
+
+    const crossed = crossesFlagBoundary(row.content_flags, flags);
+    const clearedPostUrl = crossed ? row.post_url : null;
+    await env.DB.batch([
+        env.DB.prepare(`UPDATE apps SET content_flags = ?, post_url = CASE WHEN ? THEN NULL ELSE post_url END WHERE fingerprint = ?`)
+            .bind(JSON.stringify(flags), crossed ? 1 : 0, fingerprint),
+        rebuildList(env.DB),
+        rebuildCatalog(env.DB),
+    ]);
+    return json(200, {
+        fingerprint,
+        appId: row.app_id,
+        name: row.name,
+        version: row.version,
+        authorId: row.author_discord_id,
+        previousContentFlags: parseFlags(row.content_flags),
+        contentFlags: flags,
+        postUrl: crossed ? null : row.post_url,
+        clearedPostUrl,
+    });
+}
+
+/**
  * 作者在送审之外单独更新截图：整组替换，归属取这个作者登记过的这个 App 的最新版本。
  * apply 为 false 只校验（机器人先校验，再把图贴进审核频道等人点通过）；为 true 才存 R2、写登记。
  * 审核人只校验格式不落库，表里没有这一列。
@@ -697,9 +782,9 @@ async function handleScreenshots(request: Request, env: Env, deps: Deps): Promis
     if (body.apply) discordId(body.reviewerId);
 
     const latest = await env.DB.prepare(`
-        SELECT fingerprint, name, version, author, description, status FROM apps WHERE app_id = ? AND author_discord_id = ?
+        SELECT fingerprint, name, version, author, description, status, content_flags FROM apps WHERE app_id = ? AND author_discord_id = ?
         ORDER BY approved_at DESC, fingerprint LIMIT 1
-    `).bind(appId, authorId).first<{ fingerprint: string; name: string; version: string; author: string; description: string; status: string }>();
+    `).bind(appId, authorId).first<{ fingerprint: string; name: string; version: string; author: string; description: string; status: string; content_flags: string }>();
     if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
     if (latest.status !== 'reviewed') return json(409, { error: '这个 App 最新的版本审核已撤销，不能更新截图' });
 
@@ -732,6 +817,8 @@ async function handleScreenshots(request: Request, env: Env, deps: Deps): Promis
         author: latest.author,
         description: latest.description,
         fingerprint: latest.fingerprint,
+        // 机器人重拼论坛首楼时要带上内容提示
+        contentFlags: parseFlags(latest.content_flags),
         authorDiscordId: authorId,
         postUrl: post?.post_url ?? null,
         screenshots: await currentScreenshots(env, appId, authorId),
@@ -744,7 +831,7 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
     if (!FINGERPRINT_PATTERN.test(q) && !APP_ID.test(q)) throw new BadRequest('q 应是指纹、代码 SHA-256 或 app id');
     const { results } = await env.DB.prepare(`
         SELECT fingerprint, app_id AS appId, name, version, author, description, code_sha256 AS codeSha256, zip_bytes AS zipBytes,
-               status, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
+               status, content_flags AS contentFlags, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
                reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId,
                EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = apps.app_id AND c.author_discord_id = apps.author_discord_id) AS publicListing,
                approved_at AS approvedAt, revoked_at AS revokedAt,
@@ -753,9 +840,11 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
                    WHERE s.app_id = apps.app_id AND s.author_discord_id = apps.author_discord_id ORDER BY s.position)) AS screenshots
         FROM apps WHERE fingerprint = ?1 OR code_sha256 = ?1 OR app_id = ?1
         ORDER BY approved_at DESC LIMIT 20
-    `).bind(q).all<{ screenshots: string }>();
-    // 子查询出来的是 JSON 文本
-    return json(200, { results: results.map(row => ({ ...row, screenshots: JSON.parse(row.screenshots) as string[] })) });
+    `).bind(q).all<{ screenshots: string; contentFlags: string }>();
+    // 子查询和 content_flags 出来的都是 JSON 文本
+    return json(200, { results: results.map(row => ({
+        ...row, contentFlags: parseFlags(row.contentFlags), screenshots: JSON.parse(row.screenshots) as string[],
+    })) });
 }
 
 async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Promise<Response> {
@@ -771,6 +860,7 @@ async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Pr
         '/admin/set-consent': ['POST', () => handleSetConsent(request, env)],
         '/admin/backfill-icons': ['POST', () => handleBackfillIcons(request, env)],
         '/admin/set-post': ['POST', () => handleSetPost(request, env)],
+        '/admin/set-flags': ['POST', () => handleSetFlags(request, env)],
         '/admin/screenshots': ['POST', () => handleScreenshots(request, env, deps)],
         '/admin/lookup': ['GET', () => handleLookup(url, env)],
     };
