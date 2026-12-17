@@ -445,6 +445,7 @@ App 可以在 `requiredPermissions` 里把几项权限标成必需。宿主在�
 
 - 只收 `data:audio/<格式名>;base64` 的内嵌音频，最长 2 MB 个字符（约 1.5 MB 的音频，`AUDIO_DATA_MAX_LENGTH`），不收网络地址。`volume` 是 0 到 1，默认 1；`loop` 默认 `false`。
 - **格式名只收一张名单，内容要核对文件头**（`utils/customApps/audioData.ts`）。名单是常见的音频容器：`mp3`、`mpeg`，`mp4`、`m4a`、`x-m4a`，`aac`，`ogg`，`wav`、`x-wav`、`wave`，`webm`，`flac`、`x-flac`。解出来的开头必须是对应格式的文件头：ID3 标签后接 MPEG 帧头或直接是 MPEG 帧头、`ftyp`、ADTS、`OggS`、`RIFF…WAVE`、EBML、`fLaC`。格式名和文件头对不上的、文字、`#EXTM3U` 开头的播放列表，一律报 `invalid_argument`。
+  - **MP4 另外核对品牌和数据引用。** `ftyp` 的主品牌只收常见的音频 MP4 品牌（`M4A `、`M4B `、`mp41`、`mp42`、`isom`、`iso2`、`iso5`、`iso6`、`dash`、`3gp4`～`3gp6`），QuickTime 的 `qt  ` 不收。原子结构要合法（长度不越界）；`dref` 里只能有「数据就在本文件里」的 `url ` 条目；除了顶层 `mdat` 的内容，文件里出现引用影片（`rmra`、`rmda`、`rdrf`）、别名（`alis`）、`urn ` 或没核对到的 `dref` 就拒。这类结构能让播放器去请求文件之外的地址。核对是按原子走一遍加逐字节扫，元数据里碰巧带这几个字节的文件会被多拒。
   - **为什么。** 声音是交给宿主页面里的 `<audio>` 播的，宿主页面没有内容策略。`data:audio/mpegurl` 这类流媒体播放列表的内容是一串网址，浏览器拿到后可能去请求里面的地址，App 就借此把数据发出去了，而没过审的包不能有任何联网通道。
   - **交给 `<audio>` 的是宿主生成的 `blob:` 地址。** 数据解成 Blob，类型用宿主按容器定的（`audio/mpeg`、`audio/mp4` 这类），浏览器看到的类型不由 App 给的字符串决定；这一路停掉、播完、播不出来或 App 关掉时释放地址。
 - 同时最多播 4 路（`AUDIO_MAX_CHANNELS`），满了报 `busy`。返回这一路的编号；`sully.audio.stop(编号)` 停一路，不给编号停全部；播完的那一路自己空出来。

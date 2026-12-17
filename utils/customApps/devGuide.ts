@@ -695,7 +695,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、unavailable、model_failed
 
 播放声音（audio，申请了就能用，不弹授权）：
-- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/格式;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}，内容必须真是这种格式的文件，播放列表、文字和对不上的都抛 invalid_argument；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
+- sully.audio.play(dataUrl, { volume, loop }) → 编号。dataUrl 是 data:audio/格式;base64 内嵌音频，不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符；格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}，内容必须真是这种格式的文件（MP4 不能引用外部数据），否则抛 invalid_argument；volume 0–1，默认 1（iPhone 上不起作用）；loop 默认 false。最多同时 ${AUDIO_MAX_CHANNELS} 路，满了抛 busy。sully.audio.stop(编号) 停一路，不给编号停全部。App 关闭时全部停止。
 - 会抛：invalid_argument、input_too_long、busy、unavailable
 
 写入（write）：
