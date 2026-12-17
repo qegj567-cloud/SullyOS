@@ -311,6 +311,34 @@ it('发型搭配卡保留头皮和发片，不画示意五官',async()=>{
   }
 });
 
+it.each(['01','02'])('素体 %s 的单款前发贴合基础头皮，保留分色和渐变，关闭头皮不加后发',async body=>{
+  mockStudio();
+  const {frontHairCard,hairPresetCard}=await load('hairPresetCard');
+  const {newStudioProject,hairBaseLayer}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const id='fronthair_13',selected={fronthair:id,back1:'back1_cap1'};
+  const {catalog,figures}=await loadPetAssets({selected});
+  const head=figures.bodies[body].find((p:any)=>p.key==='head');
+  const project=newStudioProject(figures,body);
+  project.hairPieceColors=true;
+  project.edits[id]={left:{color:'#824361',gradient:'flat'}};
+  const card=frontHairCard(catalog,head,project,id);
+  const base=card.querySelector('[data-hair-base]');
+  expect(base.outerHTML).toBe(hairBaseLayer('var(--hair-preview)').outerHTML);
+  const lock=card.querySelector('path[fill="#824361"]');
+  expect(base.compareDocumentPosition(lock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(card.querySelector('linearGradient')).not.toBeNull();
+  expect(card.querySelector('ellipse,circle,path[stroke]')).toBeNull();
+  expect(card.outerHTML).not.toContain(catalog.back1_cap1[0].path);
+  const preset=hairPresetCard(catalog,head,project,selected,0);
+  for(const node of card.querySelectorAll('[id]'))expect(preset.querySelector('#'+node.id)).toBeNull();
+  project.hairBase=false;
+  project.hairPieceColors=false;
+  const bare=frontHairCard(catalog,head,project,id);
+  expect(bare.querySelector('[data-hair-base],path[fill="#824361"]')).toBeNull();
+  expect(bare.getAttribute('viewBox')).toEqual(card.getAttribute('viewBox'));
+});
+
 it('十四款发尾的浅色随轮廓变形，双束左右独立，手绘纹路和高光优先',async()=>{
   mockStudio();
   const {drawHairTone,svg}=await load('geometry');

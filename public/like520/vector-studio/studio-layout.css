@@ -644,7 +644,7 @@ html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawer
 
 .hair-scope-tools{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
 #hairScope:not([hidden]){
-  flex:1 1 198px;min-width:0;display:grid;grid-template-columns:.8fr .8fr 1.2fr 1.2fr;gap:3px;
+  flex:1 1 198px;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;
   padding:3px;margin:0 0 8px;border-radius:14px;background:var(--surface-soft);
 }
 #hairScope button{
@@ -652,9 +652,9 @@ html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawer
   border:0;border-radius:11px;font-size:13px;color:var(--muted);background:transparent;
 }
 #hairScope button[aria-pressed=true]{background:var(--surface);color:var(--accent-ink);font-weight:700;box-shadow:0 1px 5px #6135431c}
-body.hair-workspace #styles.hair-presets button{position:relative;min-width:0;min-height:82px;height:clamp(90px,25vw,110px)}
-body.hair-workspace #styles.hair-presets button svg{padding:3px 2px 19px}
-body.hair-workspace #styles.hair-presets button small{
+body.hair-workspace #styles.hair-portraits button{position:relative;min-width:0;min-height:82px;height:clamp(90px,25vw,110px)}
+body.hair-workspace #styles.hair-portraits button svg{padding:3px 2px 19px}
+body.hair-workspace #styles.hair-portraits button small{
   position:absolute;bottom:3px;right:0;width:100%;background:transparent;
   font-size:11px;text-align:center;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
 }
@@ -671,14 +671,18 @@ body.hair-workspace #styles.hair-presets button small{
 #hairBaseOption,#rearHairLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
 #hairBaseOption input,#rearHairLightOption input{margin:0;accent-color:var(--accent-ink)}
 @media(max-height:510px){
-  #hairScope:not([hidden]){grid-template-columns:1fr 1fr}
+  #hairScope:not([hidden]){grid-template-columns:1fr}
   #hairScope button{white-space:normal;padding-inline:0;font-size:12px}
   #hairBaseOption{gap:2px;font-size:11px}
 }
 #tailFilters button[aria-pressed=true]{
   border-color:var(--accent);background:var(--accent-soft);font-weight:700;
 }
-body.hair-workspace #categories button{padding-inline:5px;white-space:nowrap}
+body.hair-workspace #categories button{padding-inline:3px;white-space:nowrap}
+@media(max-width:365px){
+  body.hair-workspace #categories{gap:2px;padding-inline:4px}
+  body.hair-workspace #categories button{font-size:12px;padding-inline:1px}
+}
 @media(min-width:761px){
   body.hair-workspace #categories{display:flex;gap:4px}
   body.hair-workspace #categories button{flex:1}
