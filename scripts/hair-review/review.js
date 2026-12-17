@@ -52,7 +52,7 @@ export async function mountHairReview(editor) {
   $('review-style-head').prepend($('styleTitle'));
   $('review-style-head').after($('review-stack-tip'));
   $('hairSelection').prepend($('review-layers'));
-  $('hairLibrary').querySelector('h2').textContent='单片库 · 点「添加」连续叠加';
+  $('hairLibrary').querySelector('h2').textContent='单片库';
   let stacking=false;
   function stackMode(on) {
     stacking=on;

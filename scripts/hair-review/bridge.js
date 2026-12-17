@@ -5,6 +5,9 @@ import {isolatePetIds} from './petRuntime.js';
 import {hairPresets, hairPresetEdits} from './hairPresets.js';
 
 if (catalog) {
+  // The art review toolbar owns its own per-look style switch. The studio
+  // single-piece shelf must not also trigger a second whole-style stack.
+  stackingHair=()=>false;
   const baseProject = structuredClone(project);
   const reviewProject = row => {
     const model = structuredClone(baseProject);
