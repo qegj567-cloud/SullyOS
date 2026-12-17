@@ -298,7 +298,10 @@ export async function stickerLayers(raw) {
         const onHead=part.headAttach || ['headwear','face'].includes(part.slot);
         const plane=node.dataset.figurePlane,back=plane==='clothesBack';
         // Headwear between the scalp and bangs follows the head, before any hair spring.
-        if(part.slot==='face')key='faceWear';
+        // The first items in the torso image sit above rear hair and below
+        // skin in every reaction, with no extra bitmap or animation pass.
+        if(plane==='clothesBackAccessory')key='torso';
+        else if(part.slot==='face')key='faceWear';
         else if(onHead)key=plane==='clothes'?'skin':back?'hatBack':'hat';
         else key=back?'coatBack':'torso';
       }

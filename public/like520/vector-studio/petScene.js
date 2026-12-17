@@ -203,7 +203,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
   function scene({scope = 'all',template=false} = {}) {
     const content = document.createDocumentFragment();
     const dressed=scope==='all' && !template && !activeArt('skin');
-    let preparedParts;
+    let preparedParts,backAccessories;
     const order = ['clothesBack', 'back2', 'back1', 'tuft', 'skin', 'clothes', 'earhair', 'eyes', 'nose', 'fronthair', 'mouth', 'clothesFront'];
     const focused=category==='eyes' && scope==='piece' && (eyeStep==='nose' || eyeStep==='mouth')?eyeStep:category;
     for (const cat of template?['skin']:order) {
@@ -224,6 +224,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
         }
         continue;
       }
+      if(cat==='skin' && backAccessories)content.append(backAccessories);
       const art=activeArt(cat);
       if(art){
         const layer=svg('g',{'data-artwork':cat,'data-category':cat});
@@ -241,6 +242,17 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
           preparedParts ??= figureParts(figureData,project.figure);
           const group=drawFigure(figureData,project.figure,scope==='piece' && (category==='clothes' || bodyTrims)?figureUI.selected():null,'clothes',cat==='clothesBack'?'back':cat==='clothesFront'?'front':'clothes',preparedParts,dressed);
           if(bodyTrims)for(const node of [...group.children])if(!node.dataset.trimHost?.startsWith(project.figure.body+':'))node.remove();
+          if(cat==='clothesBack' && scope==='all' && project.figure.clothes.back && group.children.length && !figureData.previousHair && !figureData.legacyLook){
+            // Split the already sorted back plane once. Drooping ears stay below
+            // the hair, and moving an item across a wing keeps the user's order.
+            const ids=new Set(preparedParts.filter(p=>(p.hostSlot || p.slot)==='back').map(p=>p.id));
+            const nodes=[...group.children],start=nodes.findIndex(node=>ids.has(node.dataset.figurePart));
+            if(start>=0){
+              backAccessories=group.cloneNode(false);
+              backAccessories.dataset.figurePlane='clothesBackAccessory';
+              backAccessories.append(...nodes.slice(start));
+            }
+          }
           if(group.children.length){group.dataset.figurePlane=cat;content.append(group);}
         }
         continue;

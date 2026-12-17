@@ -328,11 +328,12 @@ export function mountPuppet(host,model,flat){
   // petScene already sorted every piece and its trims by plane and layer.
   // Movement and paint order are independent: only merge adjacent pieces
   // that follow the same bone. In particular, a coat tail stays behind skin.
-  const planes={clothesBack:[],clothes:[],clothesFront:[]};
+  const planes={clothesBack:[],clothesBackAccessory:[],clothes:[],clothesFront:[]};
   const attachments=[],sleeveLayers=new Map(),panelOwners=new Map(),glassCuts=new Map();
   const limbRuns=new Map();
   for(const layer of clothNodes){
     const order=planes[layer.dataset.figurePlane];
+    const back=order===planes.clothesBack || order===planes.clothesBackAccessory;
     let run;
     for(const piece of [...layer.children]){
       const host=piece.dataset.trimHost;
@@ -347,11 +348,11 @@ export function mountPuppet(host,model,flat){
       else if(meta?.trouserLeg && side)bone='trouser'+side;
       else if(['sock','shoe'].includes(meta?.slot) && side)bone='shoe'+side;
       if(run?.bone!==bone){
-        const base=bone==='torso'?(layer.dataset.figurePlane==='clothesBack'?'tailBack':'clothes'):
+        const base=bone==='torso'?(back?'tailBack':'clothes'):
           bone==='headSkin'?'headAccessory':bone;
         const name=pieces[base]?base+'-'+Object.keys(pieces).length:base;
         const fabric=group(name,[]);
-        run={bone,fabric,items:[],back:order===planes.clothesBack};
+        run={bone,fabric,items:[],back};
         order.push(name);
         if(limb){
           if(!limbRuns.has(limb))limbRuns.set(limb,[]);
@@ -632,7 +633,7 @@ export function mountPuppet(host,model,flat){
 
   // 默认顺序：四肢整条都在躯干后面，皮肤自然融合不断缝。
   const defaultOrder=[
-    ...planes.clothesBack,'headBack',
+    ...planes.clothesBack,'headBack',...planes.clothesBackAccessory,
     'legLp','legL1','legLj','legL2','legRp','legR1','legRj','legR2',
     'armLp','armL1','armLj','armL2','armRp','armR1','armRj','armR2',
     'torso','neck','headSkin',...planes.clothes,'headFront',...planes.clothesFront,

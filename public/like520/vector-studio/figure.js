@@ -448,7 +448,13 @@ const crownDrop=12;
 const animalEarItems=new Set(['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267']);
 // The three paired blushes were drawn for a wider jaw. Scale about the
 // cheek line before applying the head pose, leaving garment edits local.
-const blushFits=new Map([['cloth-133',[.76,-3]],['cloth-134',[.76,0]],['cloth-135',[.65,-4]]]);
+const blushFits=new Map([
+  ['cloth-133',{scale:.76,dy:-3}],
+  ['cloth-134',{scale:.76,dy:0}],
+  // Both jaws meet the outer tips at (176.12,172.11) and (290.34,171.95).
+  // Keep the vertical fit while spanning the full distance between them.
+  ['cloth-135',{scale:.65,dy:-4,width:.81875,dx:-.265}],
+]);
 function headAttachFit(data,state,body,templateId){
   if(state.body==='original')return data.originalHeadFit?.();
   const headEdit=state.edits[state.body+':head'];
@@ -460,9 +466,9 @@ function headAttachFit(data,state,body,templateId){
   if(!head)return undefined;
   let m=figurePose(head,headEdit).translate(0,drop);
   if(blush){
-    const [scale,dy]=blush;
+    const {scale,dy,width=scale,dx=0}=blush;
     const cx=(head.bounds[0]+head.bounds[2])/2,cy=174;
-    m=m.translate(cx,cy+dy).scale(scale).translate(-cx,-cy);
+    m=m.translate(cx+dx,cy+dy).scale(width,scale).translate(-cx,-cy);
   }
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }

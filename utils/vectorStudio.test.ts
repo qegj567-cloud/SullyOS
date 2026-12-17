@@ -507,6 +507,25 @@ describe('造型室发片渐变', () => {
     expect(stops('center').at(-1)).toBe('#ceb8f0');
   });
 
+  it('齐刘海仅中片降低默认渐变，手调分片和全局强度都能覆盖默认值',async()=>{
+    const {newProject,hairShape}=await loadStudio('geometry');
+    const {createPetScene}=await loadStudio('petScene');
+    const project=newProject(),id='fronthair_02';
+    project.selected.fronthair=id;
+    project.hairColor='#bababa';
+    const {drawHair}=createPetScene({project,catalog:shapesCatalog});
+    const tip=(key:string)=>{
+      const shape=hairShape(shapesCatalog,id,project.edits[id] || {},key);
+      const layer:MiniSvgNode=drawHair('fronthair',id,key,shape);
+      return layer.children.find(n=>n.tagName==='linearGradient')!.children[0].getAttribute('stop-color');
+    };
+    expect(['left','center','right'].map(tip)).toEqual(['#d5d5d5','#c9c9c9','#d5d5d5']);
+    project.hairGradientStrength=25;
+    expect(tip('center')).toBe(tip('left'));
+    project.edits[id]={center:{gradientStrength:50}};
+    expect(tip('center')).toBe('#cccccc');
+  });
+
   it('左右和中发窝始终比同色刘海深，复制、缩略图与反向满强度渐变遵循同一规则', async () => {
     const {hairShape, hairFill, baseColor} = await loadStudio('geometry');
     const custom = JSON.parse(readFileSync(path.join(STUDIO_DIR, 'wardrobeHair.json'), 'utf8'));
@@ -662,10 +681,18 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
       expect(original.fit).toBeUndefined();
       if(id==='cloth-136'){expect(current.fit).toBeUndefined();continue;}
       const base=figurePose(current);
+      const triangle=id.startsWith('cloth-135');
+      if(triangle){
+        const left=base.transformPoint({x:163.75,y:177.25}),right=base.transformPoint({x:303.25,y:177});
+        expect(left.x).toBeCloseTo(176.12,2);
+        expect(left.y).toBeCloseTo(172.11,2);
+        expect(right.x).toBeCloseTo(290.34,2);
+        expect(right.y).toBeCloseTo(171.95,2);
+      }
       for(const ring of current.rings){
         for(const [x,y] of ring){
           const point=base.transformPoint({x,y});
-          expect(Math.abs(point.x-233.475)).toBeLessThan(46);
+          expect(Math.abs(point.x-233.475)).toBeLessThan(triangle?58:46);
           expect(point.y).toBeGreaterThan(164);
           expect(point.y).toBeLessThan(180);
         }

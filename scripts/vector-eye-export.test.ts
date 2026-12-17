@@ -501,6 +501,34 @@ it.each(['01','02'])('素体 %s 的九款手绘袖型可对称微调，分色与
   expect(layer.outerHTML).not.toMatch(/NaN|Infinity|<image/);
 });
 
+it.each(['01','02'])('素体 %s 的背饰在后发前、身体后，垂兔耳、手选前层和旧版作品各自保留层级',async body=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {createPetScene}=await load('petScene');
+  const {stickerLayers}=await load('petRuntime');
+  const project=newProject();
+  project.figure.body=body;
+  project.figure.clothes={headwear:'cloth-266',back:['cloth-78','cloth-189-copy-1']};
+  Object.assign(project.selected,{back2:'back2_ribbon',back1:'back1_cap1',tuft:'tuft_07'});
+  const {catalog,figures}=await loadPetAssets(project);
+  const scene=(previousHair=false)=>createPetScene({project,catalog,figureData:{...figures,previousHair}}).scene();
+  const root=scene();
+  const wing='[data-figure-part="cloth-78:left"]',tail='[data-figure-part="cloth-189-copy-1:whole"]';
+  const ordered=['[data-figure-part="cloth-266:left"]','#studio-back2','#studio-back1','#studio-tuft',wing,tail,'[data-figure="body"]'];
+  for(const [i,sel] of ordered.entries()){
+    expect(root.querySelectorAll(sel)).toHaveLength(1);
+    if(i)expect(root.querySelector(ordered[i-1]).compareDocumentPosition(root.querySelector(sel)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  expect(scene(true).querySelector('[data-figure-plane="clothesBack"] '+wing)).toBeTruthy();
+  const {sources}=await stickerLayers(JSON.parse(JSON.stringify(project)));
+  expect(sources.hatBack).toContain('cloth-266:left');
+  expect(sources.torso).toContain('cloth-78:left');
+  expect(sources.torso.indexOf('cloth-78:left')).toBeLessThan(sources.torso.indexOf(body+':torso'));
+  project.figure.edits['cloth-189-copy-1:whole']={plane:'front'};
+  expect(scene().querySelector('[data-figure-plane="clothesFront"] '+tail)).toBeTruthy();
+});
+
 it('水滴额链和宽缎发带随手动层级导出，其他发箍仍在刘海前',async()=>{
   mockStudio();
   const {newProject}=await load('geometry');
