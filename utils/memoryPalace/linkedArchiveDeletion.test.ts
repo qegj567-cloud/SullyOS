@@ -4,7 +4,8 @@ import { DB } from '../db';
 import { MemoryNodeDB } from './db';
 import type { CharacterProfile, MemoryFragment } from '../../types';
 import type { MemoryNode } from './types';
-import { askLinkedArchiveDeletion, deleteNodeAndLinkedArchive, LINKED_ARCHIVE_DELETED } from './linkedArchiveDeletion';
+import { askLinkedArchiveDeletion, LINKED_ARCHIVE_DELETED } from './linkedArchiveDeletion';
+import { deleteMemoryNode } from './deleteMemoryNode';
 
 afterEach(() => { vi.restoreAllMocks(); document.querySelectorAll('dialog').forEach(dialog => dialog.remove()); });
 async function seed(id: string) {
@@ -23,7 +24,7 @@ describe('palace deletion archive choice', () => {
         const { node, memories } = await seed('delete-yes');
         const event = vi.fn(); window.addEventListener(LINKED_ARCHIVE_DELETED, event);
         try {
-            await deleteNodeAndLinkedArchive(node, 'delete');
+            await deleteMemoryNode(node.id, { archiveChoice: 'delete' });
             expect(await MemoryNodeDB.getById(node.id)).toBeUndefined();
             expect((await DB.getCharacter(node.charId))?.memories).toEqual(memories.slice(1));
             expect(event).toHaveBeenCalledTimes(1);
@@ -31,7 +32,7 @@ describe('palace deletion archive choice', () => {
     });
     it('no detaches links and keeps the original snapshot instead of current palace text', async () => {
         const { node, memories } = await seed('delete-no');
-        await deleteNodeAndLinkedArchive(node, 'keep');
+        await deleteMemoryNode(node.id, { archiveChoice: 'keep' });
         const saved = (await DB.getCharacter(node.charId))!.memories!;
         expect(saved[0]).toEqual({ id: 'linked', date: '2026-09-16', summary: '最初的快照', mood: 'palace' });
         expect(saved.slice(1)).toEqual(memories.slice(1));
@@ -39,7 +40,7 @@ describe('palace deletion archive choice', () => {
     });
     it('aborts both writes if a new link appears without an explicit choice', async () => {
         const { node, memories } = await seed('delete-no-choice');
-        await expect(deleteNodeAndLinkedArchive(node)).rejects.toThrow('重新删除');
+        await expect(deleteMemoryNode(node.id)).rejects.toThrow('重新删除');
         expect(await MemoryNodeDB.getById(node.id)).toEqual(node);
         expect((await DB.getCharacter(node.charId))?.memories).toEqual(memories);
     });

@@ -79,6 +79,38 @@ async function deleteByKey(storeName: string, key: IDBValidKey): Promise<void> {
     });
 }
 
+/**
+ * 把一个 IDB 请求包成 Promise。只能在同一事务里接着 await 别的请求：
+ * 中间插进事务外的异步（网络、别的事务、动态 import），事务会因为没有待办请求而提前提交。
+ */
+export function txRequest<T>(request: IDBRequest<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+/**
+ * 在一个读写事务里跑 body，整笔要么全部提交、要么全部回滚。
+ * body 抛错会中止事务并把这个错误原样抛给调用方；事务完整提交后才 resolve。
+ */
+export async function runMemoryTransaction(
+    storeNames: string[],
+    body: (tx: IDBTransaction) => Promise<void>,
+): Promise<void> {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(storeNames, 'readwrite');
+        let failure: unknown;
+        tx.oncomplete = () => (failure ? reject(failure) : resolve());
+        tx.onabort = () => reject(failure ?? tx.error ?? new Error('记忆写入未完成，已回滚'));
+        body(tx).catch(error => {
+            failure = error;
+            try { tx.abort(); } catch { /* 事务已经因请求失败自行中止 */ }
+        });
+    });
+}
+
 /** 通用 getAll (全表) */
 async function getAll<T>(storeName: string): Promise<T[]> {
     const db = await openDB();
