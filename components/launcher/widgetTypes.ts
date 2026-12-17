@@ -21,6 +21,8 @@ export interface LauncherWidgetProps {
      * 这个回调给「平时在桌面上点一下也该进设置」的组件用，比如放了图的照片组件。没有可设置项的实例不传。
      */
     onSettings?: () => void;
+    /** 桌面决定实例所属的布局，并在异步选图结束时复核实例是否还在。 */
+    onConfigChange?: (config: Record<string, string>) => void;
 }
 
 export type LauncherWidgetComponent = React.ComponentType<LauncherWidgetProps>;

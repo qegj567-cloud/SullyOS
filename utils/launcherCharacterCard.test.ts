@@ -54,6 +54,14 @@ async function settleReads() {
     });
 }
 
+it('居家组件页角色未设头像时显示首字，不请求空图片', async () => {
+    Object.assign(os, { theme: { skin: 'homely' }, characters: [{ ...alice, avatar: '', name: '小屋' }] });
+    await act(async () => root.render(card()));
+    await settleReads();
+    expect(host.querySelector('img[alt="char"]')).toBeNull();
+    expect(host.querySelector('[aria-hidden="true"]')?.textContent).toBe('小');
+});
+
 it('角色卡只读最后一条可见私聊，同一头像仅读一次，无关角色更新不重查', async () => {
     const msg = { charId: alice.id, role: 'assistant' as const, type: 'text' as const };
     await DB.saveMessage({ ...msg, content: '更早写入', timestamp: 9999 });

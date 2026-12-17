@@ -840,6 +840,50 @@ it('restores inline images nested in each users local desktop settings', async (
     await importUserSpaces(zip);
     expect(localStorage.getItem('os_theme')).toBe(theme);
 });
+it('特殊皮肤组件页随整合与文字备份恢复，支持独立用户迁入，媒体包只补本机同名实例', async () => {
+    const token = await putSharedImage(new Blob(['widget-picture'], { type: 'image/png' }));
+    const photo = 'widget:photo#shared', card = 'widget:anniversary#day';
+    const theme = {
+        homeShortcuts: { homely: { 'homely-call': 'music' } },
+        homeWidgetPage: {
+            launcherMusicVisible: false,
+            launcherLayouts: { portrait: { items: [{ id: card, col: 0, row: 1, page: 0 }] } },
+            launcherWidgetInstances: {
+                [photo]: { config: { image: token } },
+                [card]: { config: { image: token, style: 'classic' } },
+            },
+        },
+    };
+    localStorage.setItem('os_theme', JSON.stringify(theme));
+    const full = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
+    const text = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'current')).arrayBuffer());
+    const media = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'all')).arrayBuffer());
+    const saved = JSON.parse(await media.file('user-spaces.json')!.async('string'));
+    const mediaTheme = JSON.parse(saved.spaces.find((space: any) => space.id === 'default').local.os_theme);
+    expect(mediaTheme).not.toHaveProperty('homeShortcuts');
+    expect(mediaTheme.homeWidgetPage).toEqual({ launcherWidgetInstances: {
+        [photo]: { config: { image: token } }, [card]: { config: { image: token } },
+    } });
+    const [copy] = await importUserSpaces(full, false, { asNewUsers: true });
+    const imported = JSON.parse(readSpaceLocal(copy.id).os_theme);
+    const copyRef = imported.homeWidgetPage.launcherWidgetInstances[card].config.image;
+    expect(copyRef).toMatch(/^blobref:/);
+    expect(await (await DB.getBlobAsset(copyRef.slice('blobref:'.length)))!.text()).toBe('widget-picture');
+    expect(imported).toEqual(JSON.parse(JSON.stringify(theme).replaceAll(token, copyRef)));
+    localStorage.removeItem('os_theme');
+    await importUserSpaces(text);
+    const local = JSON.parse(localStorage.getItem('os_theme')!);
+    expect(local).toEqual(JSON.parse(JSON.stringify(theme).replaceAll(token, '')));
+    local.homeShortcuts.homely['homely-call'] = 'chat';
+    local.homeWidgetPage.launcherMusicVisible = true;
+    local.homeWidgetPage.launcherLayouts.portrait.items[0].col = 2;
+    local.homeWidgetPage.launcherWidgetInstances[card].config.style = 'paper';
+    delete local.homeWidgetPage.launcherWidgetInstances[photo];
+    localStorage.setItem('os_theme', JSON.stringify(local));
+    await importUserSpaces(media);
+    local.homeWidgetPage.launcherWidgetInstances[card].config.image = token;
+    expect(JSON.parse(localStorage.getItem('os_theme')!)).toEqual(local);
+});
 it('media backup restores feed images and saved voices without overwriting newer posts', async () => {
     const token = await putSharedImage(new Blob(['feed-photo'], { type: 'image/png' }));
     const feed = { version: 1, circles: [], posts: [{ id: 'p', authorId: 'user', authorName: '我', text: 'old text', createdAt: 123, circleId: 'public', audienceIds: [], comments: [], images: [{url: token, thumbnail: token}] }] };

@@ -1,4 +1,5 @@
 import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
+import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from './homeWidgetMedia';
 import { throwIfAborted } from './abortSignal';
 import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
 import { isPlainBackupMessage, restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
@@ -26,7 +27,7 @@ import { APP_LOCKS_KEY } from './appLock';
 import { AUTO_BACKUP_KEY } from './autoBackupState';
 import { NAV_APPEARANCE_KEY } from './floatingSettings';
 import { isCanaryDeviceStorageKey, type ReleaseChannel } from './releaseChannel';
-import type { Emoji } from '../types';
+import type { Emoji, OSTheme } from '../types';
 import { collectBlobRefs } from './backupBlobs';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
 import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, type UserSpace } from './userSpaces';
@@ -54,6 +55,14 @@ import type { BackupPreferences } from './backupPreferences';
 import { captureLocalSecrets, restoreLocalSecrets, stripLocalEntries, stripLocalSetting, stripLocalValue, stripStoreRow, type SecretTarget } from './backupSecrets';
 
 type Mode = 'full' | 'text_only' | 'media_only';
+
+function parseStoredTheme(raw: string | null | undefined): Partial<OSTheme> | undefined {
+    if (!raw) return;
+    try {
+        const theme = JSON.parse(raw);
+        if (theme && typeof theme === 'object' && !Array.isArray(theme)) return theme;
+    } catch { /* 损坏的主题不参与媒体补图。 */ }
+}
 interface SpaceArchive {
     format: 'sully-user-spaces'; version: 1 | 2; mode: Mode;
     releaseChannel?: ReleaseChannel;
@@ -377,6 +386,10 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
             for (const character of rows) if (character?.id) characterNames.set(character.id, character.name);
         }, { preScan: true });
         const spaceLocal = Object.fromEntries(Object.entries(readSpaceLocal(space.id)).filter(([k]) => !privateLocalExcluded(k) && (mode !== 'media_only' || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(k))));
+        if (mode === 'media_only' && spaceLocal.os_theme) {
+            const theme = parseStoredTheme(spaceLocal.os_theme);
+            if (theme) spaceLocal.os_theme = JSON.stringify(homeWidgetMediaOnly(theme));
+        }
         const rawLocal = includeApiKeys ? spaceLocal : stripLocalEntries(spaceLocal);
         let packedLocal: Record<string, any> = rawLocal;
         try {
@@ -1022,7 +1035,14 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             const view = createSpaceStorage(rawSpaceStorage, space.id);
             for (const key of Object.keys(readSpaceLocal(space.id))) if (!privateLocalExcluded(key)) view.removeItem(key);
         }
-        writeSpaceLocal(space.id, Object.fromEntries(Object.entries(space.local as Record<string, string>).filter(([key]) => !privateLocalExcluded(key) && (!mediaOnly || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(key)))));
+        const local = Object.fromEntries(Object.entries(space.local as Record<string, string>).filter(([key]) => !privateLocalExcluded(key) && (!mediaOnly || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(key))));
+        if (mediaOnly && 'os_theme' in local) {
+            const incoming = parseStoredTheme(local.os_theme);
+            const stored = rawSpaceStorage && createSpaceStorage(rawSpaceStorage, space.id).getItem('os_theme');
+            if (incoming) local.os_theme = JSON.stringify(mergeHomeWidgetMedia(incoming, parseStoredTheme(stored) ?? {}));
+            else delete local.os_theme;
+        }
+        writeSpaceLocal(space.id, local);
     }
     report('正在收尾');
     const finishStarted = performance.now();

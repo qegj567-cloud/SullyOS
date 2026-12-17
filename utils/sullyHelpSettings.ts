@@ -12,6 +12,7 @@ import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
 import type { CharacterProfile, OSTheme } from '../types';
 import { BUILTIN_WIDGET_KINDS, widgetKindDef } from './launcherWidgetKinds';
+import { homeWidgetTheme,isSpecialHome } from './homeWidgetPage';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { resolveDecorationLayout } from './chatDecoration';
 import { mergeChatFineTune } from './chatFineTuneCss';
@@ -53,20 +54,21 @@ function autoBackupHelpSummary() {
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
 
-/** 这几套皮肤各自渲染主屏，没有组件库。 */
-const SKINS_WITHOUT_WIDGETS = ['mobilegame', 'tamagotchi', 'homely', 'companion'];
-
-/** 默认桌面组件库的概况。只给个数和内置组件的名字；模板的名字和内容、组件样式、指定的角色、照片都不进答疑。 */
-function launcherWidgetSummary(theme: OSTheme) {
+/** 只读当前桌面的组件数和内置组件名，不带图标位置、应用、模板内容和用户图片。 */
+function launcherWidgetSummary(source: OSTheme) {
+    const skin=source.skin;
+    const special=isSpecialHome(skin);
+    const theme=special?homeWidgetTheme(source):source;
     const instances = theme.launcherWidgetInstances && typeof theme.launcherWidgetInstances === 'object' ? Object.keys(theme.launcherWidgetInstances) : [];
-    const removedIds = Array.isArray(theme.launcherRemovedWidgets) ? theme.launcherRemovedWidgets.filter((id): id is string => typeof id === 'string') : [];
+    const removedIds = Array.isArray(theme.launcherRemovedWidgets) ? theme.launcherRemovedWidgets.filter((id): id is string => typeof id === 'string' && !(special && id==='widget:calendar')) : [];
     const removed = [...new Set([
         ...(theme.launcherMusicVisible === false ? [BUILTIN_WIDGET_KINDS.music.name] : []),
         // 只认内置种类表里的名字，存储里的其他字符串不原样带出去
         ...removedIds.map(id => widgetKindDef(BUILTIN_WIDGET_KINDS, id)?.name).filter((name): name is string => !!name),
     ])];
     return {
-        当前桌面皮肤有组件库: !SKINS_WITHOUT_WIDGETS.includes(theme.skin ?? 'default'),
+        当前桌面皮肤有组件库: true,
+        ...(special && skin ? {组件页:'第二页',已替换常用应用数:Object.keys(source.homeShortcuts?.[skin] || {}).length}:{}),
         从组件库加的组件数: instances.filter(id => id.includes('#')).length,
         指定了纪念日的组件数: instances.filter(id => id.split('#')[0] === 'widget:anniversary' && theme.launcherWidgetInstances?.[id]?.config?.anniversaryId).length,
         置顶纪念日的分册数: Object.keys(theme.timeContractPinnedCovers || {}).length,

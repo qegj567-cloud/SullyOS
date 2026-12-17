@@ -683,11 +683,12 @@ export function trackDataScaleOnce(params: {
  *
  * 所有取值都必须是内置预设的 id。用户自己捏的一律传 'custom'，绝不能传他起的名字。
  */
-export function trackCurrentAppearanceOnce(params: Record<string, string>): void {
+export function trackCurrentAppearanceOnce(params: Record<string, string>, specialHome?: Record<string,string>): void {
   if (!shouldReportSnapshot('appearance')) return;
   if (reportedScales.has('appearance')) return;
   reportedScales.add('appearance');
   trackEvent('当前外观', params);
+  if(specialHome)trackEvent('当前特殊桌面',specialHome);
 }
 
 export function trackContractSettingsOnce(params: Record<string,string>): void {

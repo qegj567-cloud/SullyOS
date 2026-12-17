@@ -222,6 +222,8 @@ export interface OSTheme {
    *  'mobilegame' = 二次元手游首页风格（角色卡 + 等级经验条 + 货币栏 + 网格卡 + 罗盘 dock）；
    *  'tamagotchi' = 电子宠物养成机（桌面即角色的小屋舞台 + 四颗糖果实体键）。默认 'default'。 */
   skin?: 'default' | 'animalcrossing' | 'mobilegame' | 'tamagotchi' | 'companion' | 'homely';
+  /** 独立主题首页的常用应用。按固定入口名保存替换项，未设置的入口沿用该主题的原有动作。 */
+  homeShortcuts?: Partial<Record<'homely' | 'tamagotchi' | 'mobilegame' | 'companion', Record<string, AppID>>>;
   /** 居家桌面配色；旧存档默认奶油杏橙，随主题保存。 */
   homelyPalette?: 'apricot' | 'blue' | 'rose' | 'lilac' | 'oat';
   /** 锁定居家陪伴对象；不跟随其他 App 的当前聊天角色切换。 */
@@ -246,6 +248,8 @@ export interface OSTheme {
   launcherWidgetInstances?: Record<string, LauncherWidgetInstance>;
   /** 从桌面移除的默认组件 id（音乐和方图仍用上面两个开关）；布局里的坐标保留，加回时回到原位。 */
   launcherRemovedWidgets?: string[];
+  /** 四种特殊皮肤共用的组件页。布局与实例独立，模板、样式沿用本主题的组件库。 */
+  homeWidgetPage?: Pick<OSTheme, 'launcherLayouts' | 'launcherWidgetInstances' | 'launcherRemovedWidgets' | 'launcherMusicVisible'>;
   /** 用户自带的模板组件定义，种类 id 为 `custom:<模板 id>`。 */
   launcherCustomWidgets?: LauncherCustomWidget[];
   /** 默认桌面组件的自定义 CSS，选择器限定在 .sully-widget 作用域内，见 utils/launcherWidgetCss.ts。 */

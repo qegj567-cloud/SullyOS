@@ -104,9 +104,9 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                             border: paper ? '1px solid rgba(91,72,51,0.14)' : '1.5px solid rgba(255,255,255,0.25)',
                             boxShadow: paper ? '0 5px 14px rgba(91,72,51,0.13)' : '0 4px 14px rgba(0,0,0,0.25)',
                         }}>
-                        {char ? (
+                        {char?.avatar ? (
                             <TokenImg value={avatarUrl} className="w-full h-full object-cover" alt="char" loading="lazy" />
-                        ) : <div className="w-full h-full bg-white/10 animate-pulse" />}
+                        ) : <div className={`grid place-items-center w-full h-full text-xl ${paper ? 'text-stone-600' : 'text-white'}`} aria-hidden="true">{Array.from(char?.name || '')[0]}</div>}
                         {unreadCount > 0 ? (
                             <div className="absolute bottom-0.5 right-0.5 min-w-[16px] h-[16px] px-1 bg-red-500 rounded-full border border-white/30 shadow-sm flex items-center justify-center text-[9px] font-bold text-white">
                                 {unreadCount > 9 ? '9+' : unreadCount}

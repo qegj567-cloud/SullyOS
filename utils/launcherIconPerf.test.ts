@@ -75,11 +75,66 @@ it('静态预览和独立皮肤都跳过安装列表，切回网格后正常订�
     fire(button(AppID.SpaceManager), 'pointerdown');
     expect(stub.preload).not.toHaveBeenCalled();
     await render({ theme: { skin: 'mobilegame' } });
-    expect(host.textContent).toBe('手游桌面');
+    expect(host.textContent).toContain('手游桌面');
+    expect(host.querySelector('.launcher-grid')).toBeNull();
     expect(stub.getCustomApps).not.toHaveBeenCalled();
     await render();
     expect(stub.getCustomApps).toHaveBeenCalledTimes(1);
     expect(button(AppID.SpaceManager)).toBeTruthy();
+});
+
+it('空白处左右划进入和返回组件页，手势不会抢占场景、抽屉和整理模式', async () => {
+    await render({theme:{skin:'mobilegame'}});
+    const front = host.querySelector('.special-home-front')!;
+    const camera = front.appendChild(document.createElement('canvas'));
+    const swipe = (el: Element, from: number, to: number) => {
+        const touch = (clientX: number) => ({clientX, clientY: 120, identifier: 1});
+        act(() => {
+            el.dispatchEvent(Object.assign(new Event('touchstart', {bubbles:true}), {touches:[touch(from)]}));
+            el.dispatchEvent(Object.assign(new Event('touchend', {bubbles:true}), {changedTouches:[touch(to)]}));
+        });
+    };
+    swipe(camera, 250, 100);
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    const modal = front.appendChild(document.createElement('section'));
+    modal.setAttribute('role','dialog');
+    swipe(front, 250, 100);
+    expect(host.querySelector('.launcher-pages')).toBeNull();
+    modal.remove();
+    swipe(front, 250, 100);
+    expect(front.hasAttribute('inert')).toBe(true);
+    swipe(host.querySelector('.launcher-pages')!, 100, 250);
+    expect(front.hasAttribute('inert')).toBe(false);
+    swipe(front, 250, 100);
+    fire(host.querySelector('.special-board-tools button:nth-child(2)')!, 'click');
+    swipe(host.querySelector('.launcher-pages')!, 100, 250);
+    expect(host.querySelector('.launcher-editing')).toBeTruthy();
+});
+
+it.each(['mobilegame','tamagotchi'])('%s 翻到第二页才挂载组件，整理只改组件页，返回后释放组件',async skin=>{
+    const theme={skin,launcherLayouts:{portrait:{items:[{id:'music',page:0,col:2,row:3}]}},
+        launcherWidgetInstances:{'widget:photo#normal':{config:{image:'private-image'}}}};
+    const updateTheme=vi.fn();
+    await render({theme,updateTheme});
+    expect(host.querySelector('.launcher-grid')).toBeNull();
+    fire(host.querySelector('.special-widget-tab')!,'click');
+    expect(host.querySelectorAll('[data-launcher-kind="widget"]')).toHaveLength(4);
+    expect(host.querySelector('[data-launcher-item="widget:photo#normal"],[data-launcher-kind="app"]')).toBeNull();
+    expect(stub.getCustomApps).not.toHaveBeenCalled();
+    expect(updateTheme).not.toHaveBeenCalled();
+    fire(host.querySelectorAll('.special-board-tools button')[1],'click');
+    expect(host.querySelector('.launcher-editing')).toBeTruthy();
+    await act(async()=>{host.querySelector<HTMLButtonElement>('[data-launcher-item="widget:clock"] .launcher-widget-remove')!.click();});
+    const patch=updateTheme.mock.calls[0][0];
+    expect(Object.keys(patch)).toEqual(['homeWidgetPage']);
+    expect(patch.homeWidgetPage.launcherRemovedWidgets).toContain('widget:clock');
+    expect(JSON.stringify(patch)).not.toContain('private-image');
+    await render({theme:{...theme,...patch},updateTheme});
+    fire(host.querySelector('.special-board-tools button')!,'click');
+    expect(host.querySelector('.launcher-grid')).toBeNull();
+    fire(host.querySelector('.special-widget-tab')!,'click');
+    expect(host.querySelector('[data-launcher-item="widget:clock"]')).toBeNull();
+    expect(host.querySelectorAll('[data-launcher-kind="widget"]')).toHaveLength(3);
 });
 
 it('未读变化只更新角标，换图只更新目标，点击使用最新回调，动森不加载被遮住的图', async () => {

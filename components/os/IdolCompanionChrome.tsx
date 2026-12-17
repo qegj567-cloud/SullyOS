@@ -12,8 +12,10 @@ import { Icons } from '../../constants';
 import TokenImg from './TokenImg';
 import { AppID, type CharacterProfile, type ScheduleSlot } from '../../types';
 import './IdolCompanionChrome.css';
+import type { FrameShortcut } from './CompanionHome';
 
 type IdolCompanionChromeProps = {
+  shortcut: FrameShortcut;
   character: CharacterProfile;
   currentScheduleSlot: ScheduleSlot | null;
   dayProgress: number;
@@ -27,6 +29,7 @@ type IdolCompanionChromeProps = {
 };
 
 const IdolCompanionChrome: React.FC<IdolCompanionChromeProps> = ({
+  shortcut,
   character,
   currentScheduleSlot,
   dayProgress,
@@ -42,14 +45,14 @@ const IdolCompanionChrome: React.FC<IdolCompanionChromeProps> = ({
   const stageTools = [
     { id: 'touch', label: '互动', eyebrow: 'TOUCH', Icon: HandTap, action: openTouchSettings },
     { id: 'wardrobe', label: '换装', eyebrow: 'STYLE', Icon: TShirt, action: openWardrobe, testId: 'companion-idol-wardrobe-button' },
-    { id: 'appearance', label: '舞美', eyebrow: 'SCENE', Icon: Sparkle, action: () => openApp(AppID.Appearance) },
+    { id: 'appearance', label: '舞美', eyebrow: 'SCENE', Icon: Sparkle, action: AppID.Appearance },
   ];
   const dock = [
-    { id: AppID.Chat, label: '对话', Icon: ChatCircleDots, action: () => openApp(AppID.Chat) },
-    { id: AppID.Call, label: '通话', Icon: VideoCamera, action: () => openApp(AppID.Call) },
-    { id: 'live', label: '舞台', Icon: Broadcast, action: openAllApps, primary: true },
-    { id: AppID.SpecialMoments, label: '时光', Icon: Heart, action: () => openApp(AppID.SpecialMoments) },
-    { id: AppID.Music, label: '音乐', Icon: Icons.Music, action: () => openApp(AppID.Music) },
+    { id: AppID.Chat, label: '对话', Icon: ChatCircleDots },
+    { id: AppID.Call, label: '通话', Icon: VideoCamera },
+    { id: 'live' as const, label: '舞台', Icon: Broadcast, primary: true },
+    { id: AppID.SpecialMoments, label: '时光', Icon: Heart },
+    { id: AppID.Music, label: '音乐', Icon: Icons.Music },
   ];
 
   return (
@@ -71,12 +74,13 @@ const IdolCompanionChrome: React.FC<IdolCompanionChromeProps> = ({
       </div>
 
       <aside className="idol-stage-tools pointer-events-auto" aria-label="直播舞台工具">
-        {stageTools.map(({ id, label, eyebrow, Icon, action, testId }, index) => (
-          <button key={id} type="button" onClick={action} data-testid={testId} data-companion-wardrobe-trigger={id === 'wardrobe' ? 'true' : undefined}>
-            <span>0{index + 1}</span><Icon weight="bold" />
-            <small>{eyebrow}</small><strong>{label}</strong>
-          </button>
-        ))}
+        {stageTools.map(({ id, label, eyebrow, Icon, action, testId }, index) => {
+          const item = shortcut('rail', action, label, <Icon weight="bold" />, eyebrow);
+          return <button key={id} {...item.props} data-testid={testId} data-companion-wardrobe-trigger={id === 'wardrobe' ? 'true' : undefined}>
+            <span>0{index + 1}</span>{item.icon}
+            <small>{item.detail}</small><strong>{item.label}</strong>
+          </button>;
+        })}
       </aside>
 
       <button type="button" className="idol-live-route pointer-events-auto" onClick={openCharacterSchedule}>
@@ -88,12 +92,13 @@ const IdolCompanionChrome: React.FC<IdolCompanionChromeProps> = ({
 
       <div className="idol-live-caption" aria-hidden><span>YOUR FRONT ROW</span><i /><small>映像与心跳同频</small></div>
 
-      <nav className="idol-live-dock pointer-events-auto" aria-label="偶像直播导航">
-        {dock.map(({ id, label, Icon, action, primary }) => (
-          <button key={id} type="button" onClick={action} className={primary ? 'is-live' : ''} aria-label={primary ? '打开全部功能' : label}>
-            <span><Icon weight={primary ? 'fill' : 'regular'} /></span><small>{label}</small>
-          </button>
-        ))}
+      <nav data-pet-ledge="" className="idol-live-dock pointer-events-auto" aria-label="偶像直播导航">
+        {dock.map(({ id, label, Icon, primary }) => {
+          const item = shortcut('dock', id === 'live' ? openAllApps : id, label, <Icon weight={primary ? 'fill' : 'regular'} />);
+          return <button key={id} {...item.props} className={primary ? 'is-live' : ''} aria-label={primary ? '打开全部功能' : item.label}>
+            <span>{item.icon}</span><small>{item.label}</small>
+          </button>;
+        })}
       </nav>
     </div>
   );

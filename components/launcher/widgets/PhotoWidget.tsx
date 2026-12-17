@@ -10,7 +10,6 @@ import { useOS } from '../../../context/OSContext';
 import TokenImg from '../../os/TokenImg';
 import { processImageToBlob } from '../../../utils/file';
 import { putImageBlob } from '../../../utils/blobRef';
-import { setWidgetConfigPatch } from '../../../utils/launcherLayout';
 import type { LauncherWidgetProps } from '../widgetTypes';
 import { WidgetCard, WidgetPlaceholder } from '../WidgetCard';
 
@@ -39,7 +38,8 @@ export function usePhotoPicker(onPicked: (token: string) => void) {
         if (!file) return;
         setReading(true);
         try {
-            onPickedRef.current(await savePhotoWidgetImage(file));
+            const token = await savePhotoWidgetImage(file);
+            onPickedRef.current(token);
         } catch (err) {
             addToast(err instanceof Error && err.message ? err.message : '图片没能读取，换一张试试', 'error');
         } finally { setReading(false); }
@@ -51,18 +51,8 @@ export function usePhotoPicker(onPicked: (token: string) => void) {
     };
 }
 
-const PhotoWidget: React.FC<LauncherWidgetProps> = ({ id, size, config, editing, staticPreview, onSettings }) => {
-    const os = useOS();
-    const osRef = useRef(os);
-    osRef.current = os;
-    const picker = usePhotoPicker(token => {
-        // 处理图片要一会儿，按那时最新的主题写
-        const { theme, updateTheme } = osRef.current;
-        const instance = theme.launcherWidgetInstances?.[id];
-        // 选图期间这个组件被删了就不写，免得把它加回桌面
-        if (!instance) return;
-        void updateTheme(setWidgetConfigPatch(theme, id, { ...instance.config, image: token }));
-    });
+const PhotoWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, staticPreview, onSettings, onConfigChange }) => {
+    const picker = usePhotoPicker(image => onConfigChange?.({ ...config, image }));
     const image = config.image;
 
     return (

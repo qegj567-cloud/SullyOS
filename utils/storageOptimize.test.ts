@@ -647,6 +647,19 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(r.converted).toBeGreaterThanOrEqual(1);
     });
 
+    it('特殊皮肤第二页是预设中唯一需要迁移的图时，也回写实例图片令牌', async () => {
+        const key = 'appearance_preset_second_page';
+        await DB.saveAsset(key, JSON.stringify({
+            id: 'second_page', name: '第二页', createdAt: 1,
+            theme: { homeWidgetPage: { launcherWidgetInstances: { 'widget:photo#a': { config: { image: TINY_PNG } } } } },
+        }));
+        await optimizeResourceStorage();
+        const saved = JSON.parse((await DB.getAsset(key))!);
+        const image = saved.theme.homeWidgetPage.launcherWidgetInstances['widget:photo#a'].config.image;
+        expect(isBlobRef(image)).toBe(true);
+        expect(await getBlobForRef(image)).not.toBeNull();
+    });
+
     it('外观预设内嵌的气泡主题：user / ai 两侧六张图都转，一侧都不漏', async () => {
         // 存预设时 chatThemes 是从 themes 表原样抄过来的。themes 表转了、预设里这份没转，
         // 下次应用预设就把 base64 又灌回 themes 表——两边必须一起转。

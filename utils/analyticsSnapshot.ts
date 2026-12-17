@@ -143,6 +143,17 @@ export function collectContractAppearance(theme: OSTheme, characters: CharacterP
 }
 
 /** 收集当前实际使用的外观。自定义项只报是否启用或 custom。 */
+export function collectSpecialHome(theme:OSTheme){
+    const skin=theme.skin;
+    if(skin!=='homely' && skin!=='mobilegame' && skin!=='tamagotchi' && skin!=='companion')return;
+    const shortcuts=theme.homeShortcuts?.[skin];
+    return {
+        皮肤:skin==='homely'?'居家':skin==='mobilegame'?'手游':skin==='companion'?'陪伴':'电子宠物',
+        常用应用:shortcuts && Object.keys(shortcuts).length?'已替换':'默认',
+        组件页:theme.homeWidgetPage?'已整理':'默认',
+    };
+}
+
 export function collectAppearance(
     theme: OSTheme,
     activeChar: CharacterProfile | undefined,

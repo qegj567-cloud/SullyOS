@@ -959,6 +959,8 @@ function presetImageFields(preset: AppearancePreset): Array<string | undefined> 
         // 照片组件各实例的图，同样按键排序
         ...Object.keys(preset.theme?.launcherWidgetInstances || {}).sort()
             .map(k => preset.theme.launcherWidgetInstances![k]?.config?.image),
+        ...Object.keys(preset.theme?.homeWidgetPage?.launcherWidgetInstances || {}).sort()
+            .map(k => preset.theme.homeWidgetPage!.launcherWidgetInstances![k]?.config?.image),
     ];
     // 预设里内嵌的气泡主题：数组顺序就是预设里的顺序（稳定），每套按 user/ai 两侧 × 三张图展开
     for (const ct of preset.chatThemes || []) {

@@ -37,6 +37,7 @@ import {
     amsg2Stage,
     collectContractAppearance,
     collectAppearance,
+    collectSpecialHome,
     collectCharSettings,
     collectFeatureFlags,
     collectFeatureFlagsAsync,
@@ -562,6 +563,13 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
         expectNoLeak(flags);
     });
 
+    it('特殊桌面只取固定皮肤标签及是否自定义，应用、槽位、实例和图片均不出站',()=>{
+        const value=collectSpecialHome({skin:'homely',homeShortcuts:{homely:{PRIVATE_SLOT:'PRIVATE_APP'}},
+            homeWidgetPage:{launcherWidgetInstances:{PRIVATE_WIDGET:{config:{image:'PRIVATE_IMAGE'}}}}} as unknown as OSTheme);
+        expect(value).toEqual({皮肤:'居家',常用应用:'已替换',组件页:'已整理'});
+        expect(collectSpecialHome({skin:'PRIVATE_SKIN'} as unknown as OSTheme)).toBeUndefined();
+        expect(collectSpecialHome({skin:'companion'} as OSTheme)).toEqual({皮肤:'陪伴',常用应用:'默认',组件页:'默认'});
+    });
     it('桌面组件库只报个数档位和有没有，模板、CSS、角色 id、图片令牌、实例 id 都不出去', () => {
         const theme = {
             launcherWidgetInstances: {

@@ -26,7 +26,8 @@ import { dataUrlToBlob, blobToDataUrl, hashBlob } from '@rei-standard/blob-store
 import { DB } from './db';
 import { blobStore } from './blobStore';
 import { REF_SOURCE_STORES } from './blobGc';
-import type { AppearancePreset, ChatTheme, LauncherWidgetInstance } from '../types';
+import type { AppearancePreset, ChatTheme, LauncherWidgetInstance, OSTheme } from '../types';
+import { sanitizeHomeWidgetPage } from './launcherLayout';
 import { resolveBuiltinRoomAssetUrl } from './roomTemplateAssets';
 
 // 与 SDK 默认前缀一致（DEFAULT_PREFIX），保留字面量避免消费方多绕一层。
@@ -306,6 +307,28 @@ export async function migrateWidgetInstanceImages<T extends WidgetInstances | un
     return next as T;
 }
 
+// 实例 id 只在自己的桌面内唯一，两张表分别处理，不能先合并再拆开。
+type WidgetTheme = Pick<OSTheme, 'launcherWidgetInstances' | 'homeWidgetPage'>;
+function withWidgetTables<T extends WidgetTheme>(theme: T, main?: WidgetInstances, extra?: WidgetInstances): T {
+    if (theme.launcherWidgetInstances === main && theme.homeWidgetPage?.launcherWidgetInstances === extra) return theme;
+    const next = { ...theme };
+    if (theme.launcherWidgetInstances !== main) next.launcherWidgetInstances = main;
+    if (theme.homeWidgetPage && theme.homeWidgetPage.launcherWidgetInstances !== extra) {
+        next.homeWidgetPage = { ...theme.homeWidgetPage, launcherWidgetInstances: extra };
+    }
+    return next;
+}
+
+export function stripInlineThemeWidgetImages<T extends WidgetTheme>(theme: T): T {
+    return withWidgetTables(theme, stripInlineWidgetInstanceImages(theme.launcherWidgetInstances),
+        stripInlineWidgetInstanceImages(theme.homeWidgetPage?.launcherWidgetInstances));
+}
+
+export async function migrateThemeWidgetImages<T extends WidgetTheme>(theme: T, migrateImage = migrateDataUrlToRef): Promise<T> {
+    return withWidgetTables(theme, await migrateWidgetInstanceImages(theme.launcherWidgetInstances, migrateImage),
+        await migrateWidgetInstanceImages(theme.homeWidgetPage?.launcherWidgetInstances, migrateImage));
+}
+
 /**
  * 外观预设导入专用迁移：只转换已经接入 BlobRef 渲染链路的字段，其他 data URL 保持原状。
  *
@@ -322,7 +345,7 @@ export async function migrateAppearancePresetBlobRefs(
         return await migrateImage(value);
     };
 
-    const theme = { ...preset.theme };
+    let theme = { ...preset.theme };
     theme.wallpaper = (await migrate(theme.wallpaper)) || theme.wallpaper;
     if ('lockWallpaper' in theme) theme.lockWallpaper = await migrate(theme.lockWallpaper);
 
@@ -337,7 +360,8 @@ export async function migrateAppearancePresetBlobRefs(
     }
 
     // 照片组件各实例的图（导出时被解析成了 data URL）。
-    if (theme.launcherWidgetInstances) theme.launcherWidgetInstances = await migrateWidgetInstanceImages(theme.launcherWidgetInstances, migrateImage);
+    if ('homeWidgetPage' in theme && migrateImage === migrateDataUrlToRef) theme.homeWidgetPage = sanitizeHomeWidgetPage(theme.homeWidgetPage);
+    theme = await migrateThemeWidgetImages(theme, migrateImage);
 
     // launcherWidgetImage 是死字段：types.ts 标了 DEPRECATED，OSContext 加载 / 应用预设时
     // 一律剥掉，永远不会渲染。老美化包的预设里还压着一张几百 KB 的 base64，转成令牌只是
