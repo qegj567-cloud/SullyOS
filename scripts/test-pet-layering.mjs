@@ -379,7 +379,7 @@ try{
     await click(page.locator('#eyeOverlay'));
     assert.equal(await overlay.count(),0);
     await click(page.locator('#eyeOverlay'));
-    assert.equal(await overlay.getAttribute('opacity'),'0.4');
+    assert.equal(await overlay.locator(':scope > use').getAttribute('opacity'),'0.4');
 
     // Compare the live incremental paint with a fresh scene from the same
     // model. No repeated construction of body, paths, masks or filters.

@@ -808,13 +808,15 @@ it('眉眼在耳发和前发后共透出一次，遮罩跟随追加发片、自�
     const root=render(patch);
     isolatePetIds(root);
     const layer=root.querySelector(overlay)!;
-    expect(layer.getAttribute('opacity')).toBe('0.4');
+    expect(layer.hasAttribute('opacity')).toBe(false);
     expect(layer.getAttribute('pointer-events')).toBe('none');
     expect(root.querySelectorAll(overlay+' > use')).toHaveLength(1);
     expect(layer.querySelectorAll('mask')).toHaveLength(1);
     const mask=layer.querySelector('mask')!;
     expect(mask.getAttribute('style')).toBe('mask-type:alpha');
+    expect(mask.hasAttribute('maskUnits')).toBe(false);
     const copy=layer.querySelector(':scope > use')!;
+    expect(copy.getAttribute('opacity')).toBe('0.4');
     expect(copy.getAttribute('mask')).toBe('url(#'+mask.id+')');
     const refs=Array.from(mask.querySelectorAll('use'),node=>root.querySelector(node.getAttribute('href')!)!);
     expect(refs).toHaveLength(2);

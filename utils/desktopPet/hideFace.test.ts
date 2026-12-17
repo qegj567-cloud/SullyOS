@@ -33,22 +33,28 @@ beforeEach(() => {
   vi.stubGlobal('Path2D', class {});
   copies.length = 0;
   vi.stubGlobal('document', {createElement: () => {
-    const canvas = {width:300, height:150};
+    const canvas = {width:300, height:150, parts:[] as string[]};
     const context = {
       ...Object.fromEntries(('translate rotate scale beginPath closePath rect roundRect ellipse arc clip ' +
         'fill stroke moveTo lineTo quadraticCurveTo').split(' ').map(k => [k, () => {}])),
-      canvas, stack:[] as number[], globalAlpha:1, globalCompositeOperation:'source-over',
+      canvas, stack:[] as [number,string][], globalAlpha:1, globalCompositeOperation:'source-over',
       mask:false,
       getTransform: () => ({}),
       setTransform(matrix:unknown) {if (typeof matrix==='object') this.mask=true;},
-      clearRect() {if (this.mask) copies.push('clear');},
-      save() {this.stack.push(this.globalAlpha);},
-      restore() {this.globalAlpha = this.stack.pop()!;},
+      clearRect() {canvas.parts.length=0;if (this.mask) copies.push('clear');},
+      save() {this.stack.push([this.globalAlpha,this.globalCompositeOperation]);},
+      restore() {[this.globalAlpha,this.globalCompositeOperation] = this.stack.pop()!;},
       createLinearGradient: () => ({addColorStop() {}}),
-      drawImage(image:{src?:string}) {
+      drawImage(image:{src?:string;parts?:string[]}) {
         if (!image.src && this.mask) copies.push(this.globalCompositeOperation+':combined');
-        else if (!image.src) copies.push('opacity:'+this.globalAlpha);
-        else if (this.mask) copies.push(this.globalCompositeOperation+':'+image.src);
+        else if (!image.src) {
+          if(this.globalAlpha===1)layers.push(...image.parts!);
+          copies.push('opacity:'+this.globalAlpha);
+        }
+        else if (this.mask) {
+          canvas.parts.push(image.src);
+          copies.push(this.globalCompositeOperation+':'+image.src);
+        }
         else layers.push(image.src);
       },
       set strokeStyle(color: string) {if (color === '#ff8692') layers.push('blush');},
@@ -151,7 +157,7 @@ it('眉眼按耳发和刘海的联合遮罩只透一次，分别响应隐藏，�
       copies.length = 0;
       trace(draw, reactions.findIndex(scene => scene.pose===pose));
       const clear = pose==='reaction-melon' ? [] : ['clear'];
-      const mask = singleMask ?? [...clear,'source-over:earhair','source-over:fronthair','destination-in:combined'];
+      const mask = singleMask ?? [...clear,'source-over:earhair','source-over:fronthair','opacity:1','destination-in:combined'];
       expect(copies, pose).toEqual(eyes && pose!=='reaction-sleepy'
         ? [...clear, ...eyes.map(id=>'source-over:'+id), ...mask, 'opacity:0.4'] : []);
     }

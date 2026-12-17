@@ -133,9 +133,9 @@ function showEyesThroughHair(content,previousHair){
   eyes.id ||= 'eyes-source';
   if(fringe)fringe.id ||= 'fringe-source';
   if(locks)locks.id ||= 'earhair-source';
-  const overlay=svg('g',{'data-eyes-over-hair':'','pointer-events':'none','aria-hidden':'true',opacity:0.4});
-  const bounds={x:-472,y:-472,width:1416,height:1416};
-  const mask=svg('mask',{id:'eye-fringe-mask',maskUnits:'userSpaceOnUse',...bounds,style:'mask-type:alpha'});
+  const overlay=svg('g',{'data-eyes-over-hair':'','pointer-events':'none','aria-hidden':'true'});
+  // The default mask region follows the eyes' bounds, including blinks and turns.
+  const mask=svg('mask',{id:'eye-fringe-mask',style:'mask-type:alpha'});
   // Union the complete moving hair groups before applying opacity, including
   // extra pieces and artwork. Overlaps must only receive one copy of the face.
   if(locks && !previousHair)mask.append(svg('use',{href:'#'+locks.id}));
@@ -143,6 +143,7 @@ function showEyesThroughHair(content,previousHair){
   overlay.append(mask);
   // v18 kept the side locks opaque, even underneath the fringe.
   if(locks && previousHair){
+    const bounds={x:-472,y:-472,width:1416,height:1416};
     const clear=svg('mask',{id:'eye-earhair-clear',maskUnits:'userSpaceOnUse',...bounds,style:'mask-type:luminance'});
     clear.append(svg('rect',{...bounds,fill:'white'}),svg('use',{href:'#'+locks.id,style:'filter:brightness(0)'}));
     mask.firstElementChild.setAttribute('mask','url(#'+clear.id+')');
@@ -150,7 +151,7 @@ function showEyesThroughHair(content,previousHair){
   }
   // v18 saved looks only showed eyes. Keep transient blush below the fringe.
   const style='--eye-extras:none;--through-lid:'+throughLid+(previousHair?';--through-brow:none':'');
-  overlay.append(svg('use',{href:'#'+eyes.id,mask:'url(#'+mask.id+')',style}));
+  overlay.append(svg('use',{href:'#'+eyes.id,opacity:0.4,mask:'url(#'+mask.id+')',style}));
   (fringe || locks).after(overlay);
 }
 

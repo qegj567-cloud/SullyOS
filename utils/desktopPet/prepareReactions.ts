@@ -78,6 +78,7 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
   // v19 added the brow layer and lets the eyes show through side locks too.
   // Reuse the scratch canvases across frames and both sticker sizes.
   const throughHair = eyesOverHair && (images.fronthair || (browsOverHair && images.earhair));
+  const combineHair = !!(browsOverHair && images.fronthair && images.earhair);
   const throughLayers = browsOverHair ? [...nativeEyes, 'brows'] : nativeEyes;
   let eyes: CanvasRenderingContext2D | null | undefined;
   let hair: CanvasRenderingContext2D | null | undefined;
@@ -91,11 +92,29 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
           drawPart(c, String(k));
           continue;
         }
-        c.save();
-        if (['torso', 'coatBack', 'back2', 'back1', 'earhair'].includes(String(k))) {
-          clipPortrait(c);
+        const locks = k === 'earhair';
+        const hairPart = locks || k === 'fronthair';
+        // The two moving layers are consecutive. Paint each SVG just once,
+        // then use the same bitmap for both the visible hair and its mask.
+        if (captured && locks && combineHair && hair === undefined) hair = document.createElement('canvas').getContext('2d');
+        const combined = captured && hairPart && hair;
+        if (combined) {
+          if (locks) clearLayer(combined, c.canvas);
+          combined.save();
+          combined.setTransform(c.getTransform());
+          if (locks) clipPortrait(combined);
+          combined.drawImage(img, -60, -60, 520, 520);
+          combined.restore();
+          if (locks) continue;
         }
-        c.drawImage(img, -60, -60, 520, 520);
+        c.save();
+        if (combined) {
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.drawImage(combined.canvas, 0, 0);
+        } else {
+          if (locks || ['torso', 'coatBack', 'back2', 'back1'].includes(String(k))) clipPortrait(c);
+          c.drawImage(img, -60, -60, 520, 520);
+        }
         if (throughHair && throughLayers.includes(String(k))) {
           if (eyes === undefined) eyes = document.createElement('canvas').getContext('2d');
           if (eyes) {
@@ -104,38 +123,23 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
             eyes.drawImage(k === 'eyes' ? images.throughEyes ?? img : img, -60, -60, 520, 520);
             captured = true;
           }
-        } else if (k === 'earhair' && images.fronthair && captured && eyes) {
-          // The locks and fringe move independently. Accumulate their alpha
-          // in screen space, or subtract the locks for a saved v18 look.
-          if (browsOverHair && hair === undefined) hair = document.createElement('canvas').getContext('2d');
-          const layer = browsOverHair ? hair : eyes;
-          if (layer) {
-            if (browsOverHair) clearLayer(layer, c.canvas);
-            layer.save();
-            layer.setTransform(c.getTransform());
-            clipPortrait(layer);
-            if (!browsOverHair) layer.globalCompositeOperation = 'destination-out';
-            layer.drawImage(img, -60, -60, 520, 520);
-            layer.restore();
+        } else if (hairPart && captured && eyes && !(locks && combineHair)) {
+          // Only v18 subtracts the locks before masking against the fringe.
+          const subtract = locks && !browsOverHair;
+          eyes.save();
+          if (combined) eyes.setTransform(1, 0, 0, 1, 0, 0);
+          else eyes.setTransform(c.getTransform());
+          if (subtract) clipPortrait(eyes);
+          eyes.globalCompositeOperation = subtract ? 'destination-out' : 'destination-in';
+          if (combined) eyes.drawImage(combined.canvas, 0, 0);
+          else eyes.drawImage(img, -60, -60, 520, 520);
+          eyes.restore();
+          if (!subtract) {
+            if (!combined) c.setTransform(1, 0, 0, 1, 0, 0);
+            c.globalAlpha *= 0.4;
+            c.drawImage(eyes.canvas, 0, 0);
+            captured = false;
           }
-        } else if ((k === 'fronthair' || k === 'earhair') && captured && eyes) {
-          // A single layer can mask directly (the visible locks are clipped
-          // above). Two layers use their union so overlaps still get 40% once.
-          eyes.globalCompositeOperation = 'destination-in';
-          if (hair) {
-            hair.setTransform(c.getTransform());
-            hair.drawImage(img, -60, -60, 520, 520);
-            eyes.setTransform(1, 0, 0, 1, 0, 0);
-            eyes.drawImage(hair.canvas, 0, 0);
-          } else {
-            eyes.setTransform(c.getTransform());
-            eyes.drawImage(img, -60, -60, 520, 520);
-          }
-          eyes.globalCompositeOperation = 'source-over';
-          c.setTransform(1, 0, 0, 1, 0, 0);
-          c.globalAlpha *= 0.4;
-          c.drawImage(eyes.canvas, 0, 0);
-          captured = false;
         }
         c.restore();
       }
