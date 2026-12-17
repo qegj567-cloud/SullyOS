@@ -498,18 +498,25 @@ export function regionColor(part,region,edit={}){
   if(!region)return null;
   return edit.regionColors?.[region.key] || (!edit.unifiedRegions && region.defaultColor) || null;
 }
-// Rebuild each accent from the authored palette so repeated swatch changes never drift.
-export function garmentPalette(part,color){
+// Use the same channel mapping for a garment's accents and a full look.
+export function paletteTint(original,color){
   const channels=hex=>hex.slice(1).match(/../g).map(pair=>parseInt(pair,16));
-  const base=channels(part.color),chosen=channels(color),regionColors={};
-  for(const region of part.regions){
-    if(!region.defaultColor)continue;
-    const rgb=channels(region.defaultColor).map((channel,i)=>{
+  const base=channels(original),chosen=channels(color);
+  return shade=>{
+    const rgb=channels(shade).map((channel,i)=>{
       const from=base[i],to=chosen[i];
       if(channel===from)return to;
       return Math.round(channel<from?to*channel/from:to+(255-to)*(channel-from)/(255-from));
     });
-    const tint='#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('');
+    return '#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('');
+  };
+}
+// Rebuild each accent from the authored palette so repeated swatch changes never drift.
+export function garmentPalette(part,color){
+  const paint=paletteTint(part.color,color),regionColors={};
+  for(const region of part.regions){
+    if(!region.defaultColor)continue;
+    const tint=paint(region.defaultColor);
     if(tint!==region.defaultColor.toLowerCase())regionColors[region.key]=tint;
   }
   return {color,regionColors,unifiedRegions:false};

@@ -95,10 +95,44 @@ it('等设置页进入后再放出所有底栏伙伴，保留横坐标和自由�
             expect(stage.state.pets[id].x).toBe(before[id].x);
         }
         expect(stage.state.pets.c).toEqual(before.c);
-        expect(stage.state.peek).toBe(false);
+        expect(stage.state.active.some(id=>stage.state.pets[id].peek)).toBe(false);
         expect(stage.travel.querySelector('[data-ledge="bottom"]')).toBeNull();
         expect(changePets).toHaveBeenCalledOnce();
         expect(stage.travel.querySelector('[data-on-surface]')).toBeNull();
+    }finally{stage.dispose();}
+});
+
+it('侧边菜单只藏所选伙伴，换页放出底栏伙伴时保留侧边，拖出后各自站好',async()=>{
+    const stage=mount(true);
+    try{
+        await stage.settle();
+        const [a,b,c]=stage.travel.querySelectorAll<HTMLElement>('.pet-at');
+        const button=c.querySelector<HTMLButtonElement>('button.pet-actor')!;
+        act(()=>button.click());
+        const hide=stage.travel.parentElement!.querySelector<HTMLButtonElement>('.c2-peek-btn')!;
+        expect(hide.textContent).toBe('贴边藏好');
+        act(()=>hide.click());
+        await stage.settle();
+        expect(stage.state.pets.c.peek).toBe(true);
+        expect(c.classList.contains('peek')).toBe(true);
+        expect(a.dataset.ledge).toBe('bottom');
+        expect(b.dataset.ledge).toBe('bottom');
+        stage.navigate('settings');
+        stage.app.dataset.appEntered='settings';
+        await stage.settle();
+        expect(stage.travel.querySelector('[data-ledge="bottom"]')).toBeNull();
+        expect(stage.travel.querySelectorAll('.pet-at.peek')).toHaveLength(1);
+        expect(c.classList.contains('peek')).toBe(true);
+        const before=stage.state.pets;
+        button.setPointerCapture=vi.fn();
+        for(const [kind,x] of [['pointerdown',30],['pointermove',105],['pointerup',150]] as const){
+            act(()=>{button.dispatchEvent(new PointerEvent(kind,{pointerId:1,button:0,isPrimary:true,bubbles:true,clientX:x,clientY:320}));});
+        }
+        await stage.settle();
+        expect(stage.state.pets.c.peek).toBe(false);
+        expect(stage.state.pets.a).toEqual(before.a);
+        expect(stage.state.pets.b).toEqual(before.b);
+        expect(stage.travel.querySelector('.pet-at.peek')).toBeNull();
     }finally{stage.dispose();}
 });
 
@@ -222,7 +256,7 @@ it.each(['launcher','settings'])('%s 拖到底边时只在真实有栏处收纳'
         send('pointerup',690);
         await stage.settle();
         expect(changePets).toHaveBeenCalled();
-        expect(stage.state.peek).toBe(false);
+        expect(stage.state.pets.c.peek).toBe(false);
         expect(stage.state.pets.c.y).toBeGreaterThan(startY);
         if(app==='launcher')expect(stage.state.pets.c.y).toBe(1);
         else expect(stage.state.pets.c.y).toBeLessThan(1);

@@ -2,11 +2,12 @@ import {resolveLocalObservation} from './localObservation';
 import {isSelfPet} from './self';
 import {observationModes,parseObservation} from './observation';
 import {DB} from '../db';
-import {PET_STATE_KEY, PET_API_KEY, parsePetRecord} from './petRecord';
+import {PET_STATE_KEY, PET_API_KEY, parsePetRecord, releasedPets} from './petRecord';
 import type {PetState} from './state';
 
 function appearance(s:PetState) {
     return {
+        桌宠已放出: ['0','1','2','3'][releasedPets(s).length],
         桌宠明暗: s.tide === 'night' ? '暗版' : '亮版',
         桌宠光点: s.glints === false ? '关' : '开',
         桌宠背景: s.backdropId ? '自定义' : '默认',
@@ -45,7 +46,7 @@ export async function petHelpSnapshot() {
         桌宠出勤: ['0', '1', '2', '3'][s.active.length],
         活动方式: {stroll: '自由散步', edge: '贴边巡游', stay: '乖乖定点'}[resolveRoamMode(s)],
         屏幕大小像素: resolvePetScalePx(s),
-        贴边收纳: s.peek ? '开' : '关',
+        贴边收纳: releasedPets(s).filter(id=>s.pets[id].peek).length+' 位',
         本地碎碎念: s.auto ? '约每1分钟' : '关',
         桌宠独立API: slot && JSON.parse(slot) ? '已设置' : '未设置',
     };

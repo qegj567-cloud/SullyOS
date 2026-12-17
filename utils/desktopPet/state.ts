@@ -4,7 +4,7 @@ import {settleOuting,type Bag,type Card,type Outing} from './raising';
 import {createLocalId} from '../localId';
 import {AppID, type CharacterProfile} from '../../types';
 
-import {parsePetRecord} from './petRecord';
+import {isPetReleased,parsePetRecord,syncRecalledPets} from './petRecord';
 export {PET_STATE_KEY, PET_API_KEY, emptyPets} from './petRecord';
 
 export const PET_SIZE_PX = {sm: 62, md: 82, lg: 106} as const;
@@ -37,7 +37,7 @@ export type Motion =
 
 export type Line = {charId:string;charName:string;text:string;motion?:Motion;borrowed?:true;sentToChat?:true};
 export type Entry = {experience?:Experience;id:string;timestamp:number;appId:AppID;appLabel:string;trigger:'auto'|'manual'|'task'|'snack';lines:Line[]};
-export type Pet = {x:number;y:number;mood:number;satiety:number;energy:number;tick:number;lastPat:number;xp?:number[];bag?:Bag;title?:string;visited?:number[];prints?:number[];keepsakes?:Record<string,number>;outing?:Outing;task?:{kind:Task;ends:number;name:string}};
+export type Pet = {x:number;y:number;peek?:boolean;mood:number;satiety:number;energy:number;tick:number;lastPat:number;xp?:number[];bag?:Bag;title?:string;visited?:number[];prints?:number[];keepsakes?:Record<string,number>;outing?:Outing;task?:{kind:Task;ends:number;name:string}};
 export type PetState = {
     version:1;
     cards?:Card[];
@@ -45,7 +45,6 @@ export type PetState = {
     observation?:Observation;
     gear?:number[];
     enabled:boolean;
-    peek:boolean;
     size:'sm'|'md'|'lg';
     scalePx?:number;
     roamMode?:RoamMode;
@@ -57,6 +56,7 @@ export type PetState = {
     stillIds?:string[];
     primaryId?:string;
     active:string[];
+    recalledIds?:string[];
     pets:Record<string,Pet>;
     coins:number;
     auto:boolean;
@@ -145,8 +145,28 @@ export function primaryPet(ids:string[],preferred?:string){
 export const entryFor=(e:Entry,id:string)=>e.experience?.companion===id||e.lines.some(l=>l.charId===id);
 export const personalEntry=(e:Entry,id:string)=>!e.experience?.companion && e.lines.length>0 && e.lines.every(l=>l.charId===id);
 
+export function setPetReleased(s:PetState,id:string,release:boolean) {
+    if(!s.active.includes(id) || isPetReleased(s,id)===release)return false;
+    if(release){
+        // A fresh lineup still launches together. After individual recalls
+        // only the selected member returns, even after the last one was hidden.
+        const hidden=s.recalledIds;
+        if(hidden)s.recalledIds=s.active.filter(other=>other!==id && (!s.enabled || hidden.includes(other)));
+        s.enabled=true;
+    }else{
+        s.recalledIds=[...(s.recalledIds||[]),id];
+    }
+    syncRecalledPets(s);
+    return true;
+}
+
 export function togglePet(s:PetState,id:string,now=Date.now()) {
-    if(s.active.includes(id)){s.active=s.active.filter(other=>other!==id);if(s.primaryId===id)delete s.primaryId;return;}
+    if(s.active.includes(id)){
+        s.active=s.active.filter(other=>other!==id);
+        if(s.primaryId===id)delete s.primaryId;
+        syncRecalledPets(s);
+        return;
+    }
     if(s.active.length>=3) throw Error('三位伙伴都已出勤，先让一位休息吧');
     if(!Object.hasOwn(s.pets,id)) s.pets[id]={x:[.14,.74,.44][s.active.length],y:[.72,.70,.56][s.active.length],mood:85,satiety:75,energy:90,tick:now,lastPat:0};
     s.active.push(id);
@@ -159,17 +179,11 @@ export function replacePetSlot(s: PetState, slotIndex: number, nextId: string, n
         const slot = Math.max(0, Math.min(2, slotIndex));
         s.pets[nextId] = {x:[.14,.74,.44][slot],y:[.72,.70,.56][slot],mood:85,satiety:75,energy:90,tick:now,lastPat:0};
     }
-    if (slotIndex >= 0 && slotIndex < s.active.length) {
-        const copy = [...s.active];
-        copy[slotIndex] = nextId;
-        s.active = copy;
-    } else if (s.active.length < 3) {
-        s.active.push(nextId);
-    } else {
-        const copy = [...s.active];
-        copy[2] = nextId;
-        s.active = copy;
-    }
+    const slot=slotIndex>=0 && slotIndex<s.active.length ? slotIndex : Math.min(2,s.active.length);
+    const previous=s.active[slot];
+    if(s.recalledIds)s.recalledIds=s.recalledIds.map(id=>id===previous?nextId:id);
+    s.active=[...s.active];
+    s.active[slot]=nextId;
     if(s.primaryId&&!s.active.includes(s.primaryId))delete s.primaryId;
     touchRecentPet(s, nextId);
 }
