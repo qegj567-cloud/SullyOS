@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import React from 'react';
-import { act } from 'react-dom/test-utils';
+import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ChatInputArea from '../components/chat/ChatInputArea';
@@ -52,6 +51,32 @@ afterEach(() => {
 });
 
 describe('private chat input controls', () => {
+    it('点开表情时，分组栏宽度在箭头出现后跨过溢出边界也不会无限更新', () => {
+        // 模拟窄屏下提示出现前后，分组内容宽度在阈值两边变化。
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+        vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            if (!this.closest('.sully-chat-emoji-categories')) return 0;
+            return this.nextElementSibling ? 301 : 302;
+        });
+        function Chat() {
+            const [showPanel, setShowPanel] = React.useState<typeof props.showPanel>('none');
+            return React.createElement(ChatInputArea, {
+                ...props, showPanel, setShowPanel, categories: [{ id: 'a', name: '常用' }], activeCategory: 'a',
+            });
+        }
+        act(() => root.render(React.createElement(Chat)));
+        const toggle = () => act(() => container.querySelector<HTMLButtonElement>('.sully-chat-emoji-button')!.click());
+        const panel = () => container.querySelector<HTMLElement>('[data-testid="emoji-panel"]')!;
+        toggle();
+        expect(panel().style.display).toBe('flex');
+        expect(panel().textContent).toContain('常用');
+        toggle();
+        expect(panel().style.display).toBe('none');
+        toggle();
+        expect(panel().style.display).toBe('flex');
+        expect(textarea().value).toBe('你好');
+    });
+
     it('keeps voice and text together while preserving the old emoji last-child hook', () => {
         const onToggleVoice = vi.fn();
         renderInput({ onToggleVoice });
