@@ -424,6 +424,44 @@ it('十四款发尾的浅色随轮廓变形，双束左右独立，手绘纹路�
   }
 });
 
+it.each(['01','02'])('素体 %s 按需载入针织袖、泡泡袖和头饰，保留矢量分色及旧版袖型', async body=>{
+  mockStudio();
+  const {newProject,readSavedProject}=await load('geometry');
+  const {drawFigure,figurePath}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {previousParts}=await load('previousParts');
+  const {stickerLayers}=await load('petRuntime');
+  const sleeves=['cloth-168','cloth-172','cloth-198','cloth-201','cloth-53'];
+  const raw=newProject();
+  raw.figure.body=body;
+  raw.figure.clothes={sleeve:sleeves,headwear:['cloth-268-copy-1','cloth-269']};
+  raw.figure.edits={'cloth-268-copy-1:whole':{regionColors:{accent1:'#abe4fa'}}};
+  const assets=await loadPetAssets(raw);
+  const saved=readSavedProject(JSON.parse(JSON.stringify(raw)),assets.catalog);
+  const old=previousParts(assets);
+  const layer=drawFigure(assets.figures,saved.figure,null,'clothes');
+  for(const id of sleeves){
+    const find=(data:any)=>data.figures.clothes.find((c:any)=>c.id===id);
+    const current=find(assets),previous=find(old);
+    expect(current.parts.map((p:any)=>p.key)).toEqual(['left','right']);
+    for(const [index,part] of current.parts.entries()){
+      expect(part.looseSleeve).toBe(true);
+      expect(figurePath(part)).not.toBe(figurePath(previous.parts[index]));
+      const sleeve=layer.querySelector('[data-figure-part="'+id+':'+part.key+'"]');
+      expect(sleeve.querySelector(':scope > path').getAttribute('d')).toContain('C');
+      const detail=sleeve.querySelector('path[data-color-region]').getAttribute('d');
+      expect(detail.match(/M/g)).toHaveLength(['cloth-168','cloth-172'].includes(id)?4:1);
+      expect(sleeve.querySelector('image')).toBeNull();
+    }
+  }
+  const {sources}=await stickerLayers(saved);
+  const hat=new DOMParser().parseFromString(sources.hat,'image/svg+xml');
+  expect(hat.querySelectorAll('[data-figure-part^="cloth-268-copy-1:"]')).toHaveLength(3);
+  expect(hat.querySelector('[data-color-region="accent1"]')?.getAttribute('fill')).toBe('#abe4fa');
+  expect(hat.querySelector('[data-figure-part="cloth-269:whole"] > path')).toBeTruthy();
+  expect(hat.querySelector('image')).toBeNull();
+});
+
 it.each(['01','02'])('素体 %s 的颈部阴影随肤色变化，沿颈部裁剪并保留到表情导出', async body => {
   mockStudio();
   const {newStudioProject,drawFigure,setSkinTone}=await load('figure');

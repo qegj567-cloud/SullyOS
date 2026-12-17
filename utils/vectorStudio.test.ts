@@ -578,7 +578,7 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     expect(Object.keys(figureShapes.slots)).toEqual([
       'headwear', 'face', 'collar', 'bow', 'sleeve', 'coat', 'bottom', 'sock', 'shoe', 'bag', 'back',
     ]);
-    expect(figureShapes.clothes.length).toBe(205);
+    expect(figureShapes.clothes.length).toBe(207);
     expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-32')).toBe(true);
     expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-121')).toBe(false);
     expect(figureShapes.retiredClothes.some((c: any) => c.id === 'cloth-121')).toBe(true);
