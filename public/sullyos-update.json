@@ -1,14 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30542,
-  "versionName": "3.5.42",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.42/SullyOS-Android-v3.5.42.apk",
-  "sha256": "3ffbd4184127bc35bd011c939213dcd3c0ff42162e2b0caa4432a24288e417b0",
-  "sizeBytes": 118983791,
-  "publishedAt": "2026-12-17T15:35:37Z",
+  "versionCode": 30543,
+  "versionName": "3.5.43",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.43/SullyOS-Android-v3.5.43.apk",
+  "sha256": "55c43669e523977bd859232adbe4f4b201de3633ee00fd3d3f05e5d32c775a51",
+  "sizeBytes": 118990784,
+  "publishedAt": "2026-12-17T17:43:02Z",
   "releaseNotes": [
-    "改善安卓自定义 App 的 ZIP 导入兼容性。部分文件管理器里选不到的 ZIP 现在可以选择，支持安装声明了写入权限和用途的应用。",
-    "随行桌宠支持捏自己的形象，和角色桌宠一起旅行。优化拖动、探头和造型室预览，更新发型、服装和头饰。",
-    "特殊桌面主题可横滑到组件页，长按图标可以替换常用应用。修复部分用户打开表情面板时报错的问题，改善大数据量备份的读取。"
+    "桌宠可以各自贴边躲藏，拉回一只时，其他桌宠会留在原位。旅行中的桌宠也能坐在小船上跟唱。",
+    "收回桌宠时只收回当前选中的伙伴。长按头像或再点一次已选中的头像，就能确认替换桌宠。",
+    "修复叠加耳发和刘海后眉眼透不出来的问题。从预设套装进入「微调」调整配色时，整套衣服会一起换色，单件仍可单独调整。",
+    "调整聊天输入框的麦克风图标和录音面板外观，让麦克风与旁边的表情图标风格一致。保留原有美化选择器。"
   ]
 }
