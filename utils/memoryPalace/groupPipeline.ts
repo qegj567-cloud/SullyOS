@@ -116,7 +116,7 @@ const processingLocks = new Set<string>();
  * 删除某个群的所有群记忆（成员各自存的副本一并清掉）
  *
  * 群被删除时调用：扫描全表，groupId 匹配的节点逐条走 deleteMemoryNode（向量、关联、事件盒引用一并清）。
- * 开了云端向量时，每条在本机删完后顺带删云端那一份（不等结果）。
+ * 开了云端向量时，每条在本机删完后接着删云端那一份；一条一条等着删，群记忆多时不会同时发出几百个请求。
  * 全表扫不快但删群是低频操作，可接受。
  */
 export async function deleteGroupMemoriesByGroupId(groupId: string): Promise<{ deleted: number }> {
@@ -138,7 +138,11 @@ export async function deleteGroupMemoriesByGroupId(groupId: string): Promise<{ d
         for (const node of targets) {
             try {
                 // 群已删除、没人可问：日度档案里若有备份，保留原始快照、只断开关联
-                await deleteMemoryNode(node.id, { archiveChoice: 'keep', remoteVectorConfig });
+                await deleteMemoryNode(node.id, { archiveChoice: 'keep' });
+                if (remoteVectorConfig) {
+                    const { deleteVector } = await import('./supabaseVector');
+                    await deleteVector(remoteVectorConfig, node.id).catch(() => false);
+                }
             } catch (e: any) {
                 console.warn(`🗑️ [GroupPalace] 删除节点 ${node.id} 失败: ${e.message}`);
             }
