@@ -1,14 +1,13 @@
 import {svg} from './geometry.js';
 
-// Ignore tap jitter before transforming to the zoomed canvas. Ease the first
-// few pixels of touch motion so the part never jumps past the finger.
-export function dragPoint(drag,event,threshold=2){
-  const [x,y]=drag.clientStart,dx=event.clientX-x,dy=event.clientY-y;
-  const distance=Math.hypot(dx,dy),touch=event.pointerType==='touch';
-  if(!drag.moved && (touch?distance<=8:distance<threshold))return null;
-  drag.moved=true;
-  const weight=touch?Math.max(0,Math.min(1,(distance-8)/12)):1;
-  return new DOMPoint(x+dx*weight,y+dy*weight);
+// Use screen pixels so the touch threshold is independent of zoom.
+export function dragPoint(drag,event,stacked=false){
+  const {clientX:x,clientY:y}=event;
+  if(!drag.moved && (event.pointerType==='touch' || stacked)){
+    if(Math.hypot(x-drag.clientStart[0],y-drag.clientStart[1])<4)return null;
+    drag.moved=true;
+  }
+  return new DOMPoint(x,y);
 }
 
 // Work in screen pixels so the capture distance stays small at every zoom level.

@@ -98,6 +98,96 @@ describe('造型室的分层发型',()=>{
   });
 });
 
+describe('前后发搭配',()=>{
+  const front=['fronthair','earhair'],back=['back1','back2','tuft'];
+  const figures=read('figureShapes');
+
+  it('整套拆成两组独立且不重复的选款，全部来自可用的 01 / 02 分片',async()=>{
+    const {hairPresets,hairPresetParts}=await load('hairPresets');
+    const {tailType,availableHair}=await load('hairChoices');
+    const names=new Set(),fronts=new Set(),backs=new Set(),used=new Set<string>(),lengths=new Set();
+    expect(hairPresets.length).toBeGreaterThanOrEqual(24);
+    for(const preset of hairPresets){
+      const {name,fronthair,earhair,back1,back2,tuft}=preset;
+      const a=hairPresetParts(preset,'front'),b=hairPresetParts(preset,'back');
+      expect(a).toEqual({fronthair,earhair});
+      expect(b).toEqual({back1,back2,tuft});
+      expect(hairPresetParts(preset,'all')).toEqual({...a,...b});
+      names.add(name.trim());fronts.add(JSON.stringify([fronthair,earhair]));backs.add(JSON.stringify([back1,back2,tuft]));
+      expect(fronthair).toMatch(/^fronthair_/);
+      expect(back1).toMatch(/^back1_cap/);
+      if(back2)lengths.add(tailType(back2));
+      for(const key of [...front,...back]){
+        const id=preset[key];
+        if(id===null)continue;
+        expect(id.startsWith(key+'_')).toBe(true);
+        expect(availableHair({categoryKey:key,id},true,null)).toBe(true);
+        used.add(id);
+      }
+    }
+    expect(names.has('')).toBe(false);
+    for(const set of [names,fronts,backs])expect(set.size).toBe(hairPresets.length);
+    expect(lengths).toEqual(new Set(['short','long','tied']));
+    expect(used.has('back2_retouch4')).toBe(true);
+    for(const id of used){
+      const piece=read('pieces/'+id);
+      expect(piece.shapes || piece).toEqual(catalog[id]);
+    }
+  });
+
+  it.each(['01','02'])('素体 %s 整套试戴后仍用普通选款保存，重开可独立换前后发',async body=>{
+    const {hairPresets,hairPresetParts,applyHairParts}=await load('hairPresets');
+    const {newStudioProject}=await load('figure');
+    const {readProject,readSavedProject}=await load('geometry');
+    const originals=structuredClone(hairPresets);
+    for(const [i,preset] of hairPresets.entries()){
+      const project=newStudioProject(figures,body);
+      const {name,...parts}=preset;
+      const expected={...project.selected,...parts};
+      applyHairParts(project.selected,hairPresetParts(preset,'all'),()=>{});
+      const restored=readSavedProject(JSON.parse(JSON.stringify(readProject(project,catalog))),catalog);
+      expect(restored.selected,name).toEqual(expected);
+      expect(restored.figure.body).toBe(body);
+      const next=hairPresets[(i+1)%hairPresets.length];
+      applyHairParts(restored.selected,hairPresetParts(next,'front'),()=>{});
+      expect(restored.selected).toEqual({...expected,fronthair:next.fronthair,earhair:next.earhair});
+      expect(project.selected).toEqual(expected);
+    }
+    expect(hairPresets).toEqual(originals);
+  });
+
+  it.each(['front','back','all'])('%s 只取下指定部位的自制图，保留图库、另一半发型和身体草稿',async scope=>{
+    const {hairPresets,hairPresetParts,applyHairParts}=await load('hairPresets');
+    const {newStudioProject}=await load('figure');
+    const {readSavedProject}=await load('geometry');
+    const keys=scope==='front'?front:scope==='back'?back:[...front,...back];
+    // A deliberately bare style must clear an old tuft and side locks, including their uploads.
+    const preset=hairPresets.find((p:any)=>p.earhair===null && p.back2===null && p.tuft===null);
+    expect(preset).toBeDefined();
+    const raw=newStudioProject(figures,'02');
+    Object.assign(raw.selected,{back2:'back2_retouch4',tuft:'tuft_05'});
+    raw.bodySlots={original:newStudioProject(figures,'original')};
+    raw.edits={tuft_05:{whole:{x:8,angle:12}}};
+    raw.hairColor='#814e58';
+    raw.artwork=Object.fromEntries([...front,...back,'hairshine','eyes'].map(key=>[key,{selected:0,items:[{
+      name:key,png:'data:image/png;base64,AA==',bounds:[0,0,24,24],mount:[1,0,0,1,4,6],
+    }]}]));
+    const project=readSavedProject(raw,catalog),before=structuredClone(project);
+    const removed:string[]=[];
+    applyHairParts(project.selected,hairPresetParts(preset,scope),(key:string)=>{
+      removed.push(key);
+      project.artwork[key].selected=null;
+    });
+    expect(removed.sort()).toEqual([...keys].sort());
+    const restored=readSavedProject(JSON.parse(JSON.stringify(project)),catalog);
+    for(const key of keys){
+      before.selected[key]=preset[key];
+      before.artwork[key].selected=null;
+    }
+    expect(restored).toEqual(before);
+  });
+});
+
 describe('造型室全局 Roll',()=>{
   const figures=read('figureShapes');
   it.each(['original','01','02'])('为 %s 素体搭配发型、五官和衣服，保存后仍能还原',async body=>{

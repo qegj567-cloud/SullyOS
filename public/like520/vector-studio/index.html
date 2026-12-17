@@ -58,17 +58,13 @@
         <button data-scope="all" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="3"/><path d="M8 21v-5H5l2-6h10l2 6h-3v5"/></svg>全身</button>
         <button data-scope="part" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><ellipse cx="12" cy="12" rx="5" ry="3"/></svg><span>部位</span></button>
         <button data-scope="piece" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m3 10 9-6 9 6-9 6zM3 14l9 6 9-6"/></svg><span>分片</span></button>
-      </div><label id="eyesOverHairControl" title="被刘海遮住的眼睛以 40% 不透明度显示" hidden><input type="checkbox" id="eyesOverHair" checked>眼睛透过头发</label><button id="followHair" type="button" aria-pressed="true" hidden>跟随发色</button><button id="hairOutline" aria-pressed="false">头发描边</button><button id="inkSettings" type="button" aria-expanded="false" aria-label="描边颜色与粗细" aria-controls="inkPanel" title="描边颜色与粗细"><i></i></button><button id="petJump" hidden>跳一下</button></div>
+      </div><button id="followHair" type="button" aria-pressed="true" hidden>跟随发色</button><button id="hairOutline" aria-pressed="false">头发描边</button><button id="inkSettings" type="button" aria-expanded="false" aria-label="描边颜色与粗细" aria-controls="inkPanel" title="描边颜色与粗细"><i></i></button><button id="petJump" hidden>跳一下</button></div>
       <div id="wornBar" hidden><span>在用</span><div id="wornPieces" role="group" aria-label="画布上的发片"></div></div>
     </section>
     <aside>
       <h2>部位</h2><nav id="sections" aria-label="部位"></nav><nav id="categories" aria-label="头发分类"></nav>
       <section id="eyeEditor" hidden>
         <nav id="eyeSteps" aria-label="五官搭配"></nav>
-        <button id="faceToggle" type="button" aria-label="五官显隐" title="五官显隐" aria-haspopup="dialog" aria-controls="faceVisibility">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg>
-          <span hidden></span>
-        </button>
       </section>
       <nav id="workspaceModes" aria-label="当前部件操作">
         <button data-workspace-mode="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span id="libraryLabel">选款</span></button>
@@ -79,6 +75,11 @@
       <section id="figureLibrary" aria-label="衣服与辅料款式" hidden></section>
       <div id="drawerContent"><nav id="hairShelves" aria-label="发型选择"><button data-workspace-mode="styles">款式</button><button data-workspace-mode="library">单片</button><button data-workspace-mode="layers">图层</button></nav><section id="figurePanel" hidden></section>
       <section id="stylePanel">
+        <div id="faceTools" hidden>
+          <label><input type="checkbox" id="eyeOverlay">刘海透眼 <span>40%</span></label>
+          <label><input type="checkbox" id="faceEffects">脸部特效</label>
+        </div>
+        <button type="button" id="restoreFeature" hidden>恢复原款</button>
         <h2 id="styleTitle">底稿款式</h2>
         <fieldset id="hairLightTools" hidden aria-label="发丝高光设置">
           <label>颜色<input id="hairLightColor" type="color" aria-label="高光颜色"></label>
@@ -96,11 +97,11 @@
             <option value="part">只换这里</option>
           </select>
         </div>
+        <nav id="hairScope" aria-label="发型搭配范围" hidden></nav>
         <div id="tailFilters" role="group" aria-label="发尾分类" hidden>
           <label id="rearHairLightOption" title="显示后发自带的浅色图层，不改变发色和渐变"><input type="checkbox" id="rearHairLight" checked>后发浅色</label>
         </div>
         <div class="styles" id="styles"></div>
-        <label id="hideFaceRow" hidden><input type="checkbox" id="hideFace">隐藏全部五官</label>
       </section>
       <section id="hairSelection" hidden><div class="layer-tools"><h2>当前发片</h2><button id="multi" aria-pressed="false">多选</button><label><input type="checkbox" id="tints"> 编辑辨色</label></div><div id="hairPieces" class="switch"></div>
         <div id="hairGradientTools">
@@ -131,7 +132,7 @@
         </div>
         <div id="shineOrder" class="switch" aria-label="高光层级" hidden></div>
         <div id="bodyOptions"></div>
-        <details id="fine"><summary>精确调整 · 宽高 / 位置 / 旋转</summary><div id="sliders"></div></details>
+        <div id="adjustPart" hidden></div>
         <details id="paint"><summary>自定义图片</summary>
           <p>下载当前分片的原位底稿，在同尺寸透明图层上绘制，再载入 SVG 或 PNG。</p>
           <button id="template">下载分片底稿 PNG</button>
@@ -150,20 +151,6 @@
       </section>
     </aside>
   </main>
-  <dialog id="faceVisibility" aria-label="五官显隐" closedby="any">
-    <div><strong>隐藏部位</strong>
-      <button type="button" id="hideFaceHelp" aria-label="隐藏五官说明" aria-expanded="false" aria-controls="hideFaceNote">?</button>
-      <form method="dialog"><button class="primary">完成</button></form>
-    </div>
-    <div role="group" aria-label="选择要隐藏的部位" id="faceParts">
-      <label><input type="checkbox" data-hide="eyes">眼睛</label>
-      <label><input type="checkbox" data-hide="brows">眉毛</label>
-      <label><input type="checkbox" data-hide="nose">鼻子</label>
-      <label><input type="checkbox" data-hide="mouth">嘴巴</label>
-      <label><input type="checkbox" data-hide="effects">脸部特效</label>
-    </div>
-    <p id="hideFaceNote" hidden>勾选哪项就隐藏哪项。只勾「眼睛」会保留眉毛和嘴巴。脸部特效包括腮红、汗滴等。保存后对桌宠、明信片和新制作的表情生效，面饰保留。取消勾选即可恢复。</p>
-  </dialog>
   <dialog id="edgeShapes" aria-labelledby="edgeShapeTitle">
     <div class="edge-heading"><h2 id="edgeShapeTitle">更改边的形状</h2><form method="dialog"><button aria-label="关闭">×</button></form></div>
     <div class="edge-choices">

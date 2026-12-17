@@ -258,55 +258,59 @@ function enableMouseScroll(container){
   },true);
 }
 
+// Both inspectors use one stepper. The axis choice is local to the view,
+// while values always come from the current work (including after dragging).
 const lastAxis=new Map();
-export function addNudges(container){
-  const details=container.closest('details');
-  const old=details.previousElementSibling;
-  if(old?.classList.contains('part-nudge'))old.remove();
-  const fields=Array.from(container.querySelectorAll('.adjustment input[type=number]'));
-  if(!fields.length)return;
-  const bar=document.createElement('div'),axis=document.createElement('select');
+export function addNudges(bar,fields,get,set){
+  bar.replaceChildren();
+  bar.hidden=!fields.length;
+  if(bar.hidden)return;
   bar.className='part-nudge';
+  const group=bar.id || 'figure';
+  const row=document.createElement('div'),axis=document.createElement('select');
+  row.className='nudge-row';
   axis.setAttribute('aria-label','微调参数');
-  const group=details.id || 'figure';
-  for(const input of fields){
-    const label=input.getAttribute('aria-label').replace(/数值$/,'');
-    axis.add(new Option(label,label));
+  for(const {key,name} of fields)axis.add(new Option(name,key));
+  if(fields.some(field=>field.key===lastAxis.get(group)))axis.value=lastAxis.get(group);
+  const current=()=>fields[axis.selectedIndex];
+  const output=document.createElement('output'),hint=document.createElement('div');
+  output.setAttribute('aria-label','当前参数值');
+  hint.className='nudge-hint';
+  hint.textContent='可调 · '+fields.map(f=>f.name).join('、');
+  function button(text,name,handler){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=text;b.setAttribute('aria-label',name);
+    b.onclick=handler;
+    return b;
   }
-  if(Array.from(axis.options).some(o=>o.value===lastAxis.get(group)))axis.value=lastAxis.get(group);
-  axis.onchange=()=>lastAxis.set(group,axis.value);
-  bar.append(axis);
-  for(const [step,text,name] of [[-1,'−','减小一格'],[1,'＋','增大一格']]){
-    const button=document.createElement('button');
-    button.textContent=text;button.setAttribute('aria-label',name);
-    button.onclick=()=>{
-      const input=fields[axis.selectedIndex],before=input.value;
-      if(step<0)input.stepDown();else input.stepUp();
-      if(input.value!==before)input.dispatchEvent(new Event('change',{bubbles:true}));
-      bar.querySelector('output').value=input.value;
-    };
-    bar.append(button);
-    if(step<0){
-      const output=document.createElement('output');
-      output.setAttribute('aria-label','当前参数值');bar.append(output);
-    }
+  function change(delta){
+    const {key,min,max,initial,step=1}=current();
+    const before=get(key) ?? initial;
+    // Fractional trim controls use 0.1 or 0.25 steps. Avoid accumulating
+    // floating point errors without rounding the original shape on load.
+    const next=delta===0?initial:Math.min(max,Math.max(min,+(before+step*delta).toFixed(4)));
+    if(next!==before)set(key,next);
+    read();
   }
-  const reset=document.createElement('button');
-  reset.type='button';reset.className='reset-axis';reset.textContent='还原';
-  reset.onclick=()=>{
-    const input=fields[axis.selectedIndex];
-    if(input.dataset.defaultValue===undefined || input.value===input.dataset.defaultValue)return;
-    input.value=input.dataset.defaultValue;input.dispatchEvent(new Event('change',{bubbles:true}));
-  };
-  bar.append(reset);
-  const read=()=>{
-    const input=fields[axis.selectedIndex];
-    bar.querySelector('output').value=input.value;
-    reset.setAttribute('aria-label','还原'+axis.value);
-    reset.disabled=input.dataset.defaultValue===undefined || input.value===input.dataset.defaultValue;
-  };
-  axis.addEventListener('change',read);
-  container.oninput=container.onchange=read;
-  bar.syncValue=read;
-  read();details.before(bar);
+  const minus=button('−','减小一格',()=>change(-1));
+  const plus=button('＋','增大一格',()=>change(1));
+  const reset=button('还原','还原参数',()=>change(0));
+  reset.className='reset-axis';
+  row.append(axis,minus,output,plus,reset);
+  const turns=document.createElement('div');
+  turns.className='nudge-turns';
+  turns.append(button('↶ 15°','逆时针旋转 15 度',()=>change(-15)),button('↷ 15°','顺时针旋转 15 度',()=>change(15)));
+  function read(){
+    const {key,name,min,max,initial,unit=''}=current();
+    const value=get(key) ?? initial;
+    output.value=+value.toFixed(2)+unit;
+    minus.disabled=value<=min;plus.disabled=value>=max;
+    reset.setAttribute('aria-label','还原'+name);
+    reset.disabled=value===initial;
+    turns.hidden=unit!=='°';
+  }
+  axis.onchange=()=>{lastAxis.set(group,axis.value);read();};
+  bar.append(row,hint,turns);
+  read();
+  return read;
 }

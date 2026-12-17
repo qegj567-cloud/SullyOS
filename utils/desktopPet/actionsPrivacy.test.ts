@@ -37,6 +37,25 @@ it('全局 Roll 只记录随机造型的成功或失败，拒绝角色名、素�
     vi.mocked(trackEvent).mockClear();
 });
 
+it('造型室组合仅统计套用范围，丢弃素材名、颜色、预设编号和未知消息',()=>{
+    vi.mocked(trackEvent).mockClear();
+    recordStudioAction('preset-hair','私人素材.svg');
+    recordStudioAction('preset-front','#ff7621');
+    recordStudioAction('preset-back','back2_03');
+    recordStudioAction('preset-face',{name:'私人角色'});
+    recordStudioAction('preset-face:私人素材','svg');
+    recordStudioAction('preset-hair-03','bitmap');
+    recordStudioAction(['preset-front']);
+    recordStudioAction('constructor');
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'套用整套发型'}],
+        ['随行桌宠互动',{动作:'套用前发组合'}],
+        ['随行桌宠互动',{动作:'套用后发组合'}],
+        ['随行桌宠互动',{动作:'套用整脸组合'}],
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('造型室按固定来源记录导入结果，丢弃文件名、角色和未知消息',()=>{
     vi.mocked(trackEvent).mockClear();
     recordStudioAction('success','svg');

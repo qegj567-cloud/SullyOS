@@ -1,4 +1,3 @@
-import {dragPoint} from './alignment.js';
 import {legwearItems} from './glassLeg.js';
 import {createLegEditor} from './legEditor.js';
 import {basewearItems,bodysuit,cutFields,cutControls} from './basewear.js';
@@ -8,7 +7,6 @@ import {svg} from './geometry.js';
 import {uploadedGarments} from './customArtwork.js';
 import {removeTrim} from './trimOperations.js';
 import {trimEditor} from './trimEditor.js';
-import {revealFine} from './panelResize.js';
 import {addNudges,tonesFor} from './mobileWorkbench.js';
 import {garmentSnapshot,openCloset,outfitClothes,outfitCombinations,readGarmentStyle,removeWorn,setShelf,wearCombination,wardrobeThumbnail,wearClosetRecord,wearGarments,withWornClothes} from './personalCloset.js';
 import {fitSeparate,inspiredLook,lookTag,lookTags} from './wardrobeLooks.js';
@@ -39,7 +37,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     if(!moveClothes())render(visible);
   });};
   let selected='01:torso',editing=false,pointIndex=0,drag=null;
-  let wardrobeSlot='coat',fineOpen=false,clothingClipboard=null;
+  let wardrobeSlot='coat',clothingClipboard=null;
   // Shared by single items and combinations for this editor session.
   let layering=false;
   let wardrobeView='items',preferredView='items',browseGroup='',lookFilter='all',appliedLook='';
@@ -734,7 +732,6 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     upcoming?.disconnect();pendingLooks.clear();
     closetActions.remove();
     panel.replaceChildren();shelf.replaceChildren();navigation.replaceChildren();
-    document.body.dataset.fineOpen=String(fineOpen);
     shelf.hidden=mode()!=='clothes';
     requestAnimationFrame(()=>{
       const filters=shelf.querySelector('.look-filters');
@@ -904,9 +901,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         imageRow.append(panelExport);
       }
     }
-    const fine=document.createElement('details'),fineTitle=document.createElement('summary');fine.className='figure-fine';fine.open=fineOpen;
-    fineTitle.textContent='精确调整 · 宽高 / 位置 / 旋转';fine.append(fineTitle);panel.append(fine);
-    fine.ontoggle=()=>{if(fine.isConnected){const changed=fineOpen!==fine.open;fineOpen=fine.open;document.body.dataset.fineOpen=String(fineOpen);if(changed)revealFine(fine,panel.parentElement);}};
+    const tuning=document.createElement('div'),axes=[];
+    panel.append(tuning);
     const fields=[['width','宽度',20,240,100],['height','长度',20,240,100],['x','左右',-300,300,0],['y','高低',-300,300,0],['angle','旋转',-180,180,0]];
     if(current.cut)for(const key of cutControls[current.cut]){
       const [name,initial]=cutFields[key];
@@ -935,23 +931,33 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       fields.push(['foldWidth','褶皱宽窄',0,200,100],['foldDepth','阴影深浅',0,60,18]);
     }
     for(const [key,name,min,max,initial] of fields){
+      // Cut, surface fitting and fold settings keep their dedicated controls.
+      if(key!=='tailBend' && !Object.hasOwn(cutFields,key) && key!=='surfaceGap' && !key.startsWith('fold')){
+        const original=key==='bend'?figureBends(part(),{})[pointIndex]:key==='wave'?figureWaves(part(),{})[pointIndex]:null;
+        const unit=key==='angle'?'°':['width','height','flare'].includes(key)?'%':['x','y'].includes(key)?'px':'';
+        const step=key==='trimStroke'?.1:key==='pleatDepth' || key==='trimDepth'?.25:1;
+        axes.push({key,name,min,max,unit,step,initial:original ?? ({pleatCount:4,pleatDepth:4})[key] ?? initial});
+        continue;
+      }
       const row=document.createElement('label');row.className='adjustment';row.textContent=name;
-      const range=document.createElement('input'),number=document.createElement('input'),step=key==='trimStroke'?.1:key==='pleatDepth' || key==='trimDepth'?.25:1;
-      Object.assign(range,{type:'range',min,max,step,value:key==='bend'?(figureBends(part(),edit())[pointIndex] ?? 0):key==='wave'?figureWaves(part(),edit())[pointIndex]:edit()[key] ?? initial});Object.assign(number,{type:'number',min,max,step,value:range.value});
+      const range=document.createElement('input'),number=document.createElement('input'),step=1;
+      Object.assign(range,{type:'range',min,max,step,value:edit()[key] ?? initial});Object.assign(number,{type:'number',min,max,step,value:range.value});
       range.style.setProperty('--progress',((+range.value-min)/(max-min)*100)+'%');
       range.setAttribute('aria-label',name);number.setAttribute('aria-label',name+'数值');
-      const original=key==='bend'?figureBends(part(),{})[pointIndex]:key==='wave'?figureWaves(part(),{})[pointIndex]:null;
-      const defaults={surfaceGap:0,pleatCount:4,pleatDepth:4};
-      number.dataset.defaultValue=original ?? defaults[key] ?? cutFields[key]?.[1] ?? initial;
       let recorded=false;range.onpointerdown=()=>{recorded=false;};range.onchange=()=>{recorded=false;};range.onkeydown=()=>{recorded=false;};
       range.oninput=()=>{adjust(key,+range.value,!recorded);recorded=true;number.value=range.value;range.style.setProperty('--progress',((+range.value-min)/(max-min)*100)+'%');paint(!Object.hasOwn(cutFields,key));};
       number.onchange=()=>{if(!Number.isFinite(number.valueAsNumber))return;const value=Math.max(min,Math.min(max,number.valueAsNumber));adjust(key,value);number.value=range.value=value;range.style.setProperty('--progress',((value-min)/(max-min)*100)+'%');render(!Object.hasOwn(cutFields,key));};row.append(range,number);
       if(key==='tailBend' || Object.hasOwn(cutFields,key)){
-        row.classList.add('cut-length');panel.insertBefore(row,fine);
-      }else if(key==='surfaceGap'){row.classList.add('surface-gap');panel.insertBefore(row,fine);}
-      else (key.startsWith('fold')?foldSettings:fine).append(row);
+        row.classList.add('cut-length');panel.insertBefore(row,tuning);
+      }else if(key==='surfaceGap'){row.classList.add('surface-gap');panel.insertBefore(row,tuning);}
+      else foldSettings.append(row);
     }
-    addNudges(fine);
+    addNudges(tuning,axes,key=>{
+      if(key==='bend')return figureBends(part(),edit())[pointIndex] ?? 0;
+      if(key==='wave')return figureWaves(part(),edit())[pointIndex];
+      if(key==='pleatCount' || key==='pleatDepth')return figureEdgeProfiles(part(),edit())[pointIndex][key==='pleatCount'?'count':'depth'];
+      return edit()[key];
+    },(key,value)=>{adjust(key,value);render();});
     panel.append(specialControls);
     if(part().trim)trimUI.controls(panel,part());
     if(foldSettings)panel.append(foldSettings);
@@ -1180,7 +1186,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const inv=figureLayout(get()).multiply(local?figurePose(part(),edit()):new DOMMatrix(action?undefined:part().fit)).inverse().multiply(stage.getScreenCTM().inverse());
     const bounds=part().bounds;
     const pivot=new DOMPoint((bounds[0]+bounds[2])/2,part().key==='head'?bounds[3]:bounds[1]).matrixTransform(figurePose(part(),edit()));
-    drag={id:e.pointerId,action,pivot,bounds,clientStart:[e.clientX,e.clientY],start:new DOMPoint(e.clientX,e.clientY).matrixTransform(inv),inv,edit:{...edit()},points:figurePoints(part(),edit()).map(p=>[...p]),bends:figureBends(part(),edit()),node:node?pointIndex:null,edge:edge?pointIndex:null,recorded:false};
+    drag={id:e.pointerId,action,pivot,bounds,start:new DOMPoint(e.clientX,e.clientY).matrixTransform(inv),inv,edit:{...edit()},points:figurePoints(part(),edit()).map(p=>[...p]),bends:figureBends(part(),edit()),node:node?pointIndex:null,edge:edge?pointIndex:null,recorded:false};
     if(underPointer)drag.tapTarget=hitId;
     if(edge)drag.surfaceNormal=figureSurfaceDrag(part(),edit(),pointIndex,drag.start);
     if(!local && !action){
@@ -1200,9 +1206,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
   stage.addEventListener('pointermove',e=>{
     if(drag?.id!==e.pointerId)return;
     if(!canDrag()){drag=null;return;}
-    const point=dragPoint(drag,e);
-    if(!point)return;
-    const p=point.matrixTransform(drag.inv),dx=p.x-drag.start.x,dy=p.y-drag.start.y;
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(drag.inv),dx=p.x-drag.start.x,dy=p.y-drag.start.y;
+    if(!drag.recorded && Math.hypot(dx,dy)<2)return;
     if(drag.trimAnchor!==undefined){
       const trimPoints=drag.trimPoints.map(p=>[...p]),point=trimPoints[drag.trimAnchor];point[0]=Math.max(-1000,Math.min(1000,point[0]+dx));point[1]=Math.max(-1000,Math.min(1000,point[1]+dy));
       const linked=part().trim?.kind==='hem-fold-1' && get().symmetry!==false;

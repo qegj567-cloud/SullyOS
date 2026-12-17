@@ -14,6 +14,10 @@ export function petEvent(action:PetAction,format?:'gif'|'apng'){
     else trackEvent('随行桌宠互动',{动作:action});
 }
 export function recordStudioAction(action:unknown,format?:unknown){
+    if(action==='preset-hair')return trackEvent('随行桌宠互动',{动作:'套用整套发型'});
+    if(action==='preset-front')return trackEvent('随行桌宠互动',{动作:'套用前发组合'});
+    if(action==='preset-back')return trackEvent('随行桌宠互动',{动作:'套用后发组合'});
+    if(action==='preset-face')return trackEvent('随行桌宠互动',{动作:'套用整脸组合'});
     if(action==='random'||action==='random-failed'){
         trackEvent('随行桌宠互动',{动作:action==='random'?'随机造型':'随机造型失败'});
         return;

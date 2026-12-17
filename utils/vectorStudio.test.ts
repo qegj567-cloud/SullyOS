@@ -277,7 +277,7 @@ it('每款眼珠换款时中心不变，整眼预设沿用现有的可编辑存�
   const {eyePart}=await loadStudio('eyes');
   const {newProject,readProject}=await loadStudio('geometry');
   const {eyePresets,presetParts}=await loadStudio('eyePresets');
-  expect(eyePresets).toHaveLength(30);
+  expect(eyePresets).toHaveLength(42);
   for(const side of ['left','right']){
     for(const source of Object.keys(shapesCatalog).filter(k=>k.startsWith('eyes_'))){
       const key=side+'-iris';
@@ -294,6 +294,32 @@ it('每款眼珠换款时中心不变，整眼预设沿用现有的可编辑存�
       project.edits.eyes_01=parts;
       expect(readProject(JSON.parse(JSON.stringify(project)),shapesCatalog).edits.eyes_01).toEqual(parts);
     }
+  }
+});
+
+it('整合预设引用唯一的整眼搭配，保留双眼位置、眉色和可编辑的鼻嘴',async()=>{
+  const {eyePresets,facePresets,presetParts}=await loadStudio('eyePresets');
+  const {newProject,readProject}=await loadStudio('geometry');
+  const eyes=new Set(eyePresets.map(([name]:[string])=>name));
+  expect(eyes.size).toBe(eyePresets.length);
+  expect(facePresets).toHaveLength(12);
+  expect(new Set(facePresets.map(({name}:{name:string})=>name)).size).toBe(facePresets.length);
+  for(const preset of facePresets){
+    expect(eyes.has(preset.eye)).toBe(true);
+    const project=newProject();
+    const edits=project.edits.eyes_01={left:{y:-6},right:{y:5},'left-brow':{color:'#7d5341'}};
+    for(const side of ['left','right']){
+      const parts=presetParts(preset,side,edits);
+      expect(parts[side+'-brow'].source).toBe(preset.brow);
+      Object.assign(edits,parts);
+    }
+    project.nose.style=preset.nose;
+    project.mouthStyle=preset.mouth;
+    const restored=readProject(JSON.parse(JSON.stringify(project)),shapesCatalog);
+    expect(restored.edits.eyes_01).toMatchObject({left:{y:-6},right:{y:5},'left-brow':{color:'#7d5341'}});
+    expect(restored.edits.eyes_01).toEqual(edits);
+    expect(restored.mouthStyle).toBe(preset.mouth);
+    expect(restored.nose.style).toBe(preset.nose);
   }
 });
 
@@ -370,15 +396,14 @@ it('画布按屏幕像素过滤触屏抖动，正常拖动跟手，鼠标可小�
   const drag = { clientStart: [100, 150], moved: false };
   const move = (dx: number, dy: number, pointerType = 'touch') =>
     dragPoint(drag, { clientX: 100 + dx, clientY: 150 + dy, pointerType });
-  expect(move(5, 4)).toBeNull();
-  expect(move(8, 0)).toBeNull();
+  expect(move(2, 2)).toBeNull();
   expect(drag.moved).toBe(false);
-  expect(move(10, 0).x).toBeLessThan(102);
-  expect(move(0, -30)).toMatchObject({ x: 100, y: 120 });
+  expect(move(4, 0)).toMatchObject({ x: 104, y: 150 });
   expect(drag.moved).toBe(true);
-  expect(move(2, 0)).toMatchObject({ x: 100, y: 150 });
+  expect(move(2, 0)).toMatchObject({ x: 102, y: 150 });
   drag.moved = false;
-  expect(move(2, 0, 'mouse')).toMatchObject({ x: 102, y: 150 });
+  expect(move(1, 0, 'mouse')).toMatchObject({ x: 101, y: 150 });
+  expect(dragPoint(drag, { clientX: 101, clientY: 150, pointerType: 'mouse' }, true)).toBeNull();
 });
 
 describe('造型室发片渐变', () => {

@@ -165,7 +165,6 @@ button:disabled{color:#a895a0;cursor:default;opacity:.55}
   text-align:center;
 }
 #dragHint{font-size:12.5px;color:var(--muted);line-height:1.55;margin:8px 0}
-#sliders{display:grid;gap:4px;margin-top:8px}
 .adjustment{display:grid;grid-template-columns:4.2em minmax(48px,1fr) 64px;gap:10px;align-items:center;min-height:38px;font-size:13px}
 .adjustment input[type=range]{appearance:none;width:100%;height:32px;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
 .adjustment input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(to right,var(--accent) var(--progress),#f2dfe7 var(--progress))}
@@ -239,7 +238,6 @@ button,.file-button{touch-action:manipulation}
 .section-icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
 .eye-workspace #eyeSides{margin-bottom:8px}
-.eye-workspace #fine{border:0;padding-top:0;margin-top:5px}
 .eye-workspace #styles button{background:#f7eef3}
 .eye-workspace[data-eye-step=shine] #styles button{background:#7d6b77;color:#fff}
 .eye-workspace #styles button[aria-pressed=true]{border:2px solid var(--accent);box-shadow:inset 0 0 0 1px #fff}
@@ -327,8 +325,7 @@ button,.file-button{touch-action:manipulation}
   .eye-workspace #inspector #eyeSides{grid-column:2;grid-row:1;justify-self:end;flex-wrap:nowrap;margin:0}
   .eye-workspace #eyeSides button{min-height:36px;padding:3px 6px;font-size:11px}
   .eye-workspace #colorTools{grid-row:2}
-  .eye-workspace #fine{grid-row:3}
-  .eye-workspace #sliders{margin-top:0;gap:0}
+  .eye-workspace #adjustPart{grid-row:3}
   .eye-workspace #pieceOptions{margin:4px 0}
   .eye-workspace #paint{margin:4px 0}
   .figure-workspace #bodyOptions{display:none}

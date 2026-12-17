@@ -42,10 +42,38 @@ export const eyePresets=[
   ['柳烟', 15,6,11,2,'#518877','06',80],
   ['暮雪', 16,10,0,0,'#8471a4','dot',77],
   ['金桂', 5,11,10,4,'#c28745','spark',89],
+  ['琉璃', 16,12,0,0,'#347bb0','05',80],
+  ['榛果', 12,2,3,3,'#805341','02',89],
+  ['青柠', 14,9,0,0,'#a3bb54','star',94],
+  ['海盐', 15,8,2,4,'#86bfcd','03',100],
+  ['墨玉', 13,7,0,6,'#264f50','none',100],
+  ['绣球', 7,11,9,1,'#8d72c3','ink-heart',73],
+  ['流金', 11,10,8,2,'#e2ad4a','06',102],
+  ['莓果', 2,12,10,3,'#c35169','01',78],
+  ['长夜', 6,1,0,5,'#353660','dot',56],
+  ['黑樱', 8,10,11,2,'#732447','ink-cross',74],
+  ['甜橙', 3,9,0,0,'#e88a47','spark',88],
+  ['银雾', 1,7,2,4,'#9295a3','ink-diamond',88],
+];
+
+export const facePresets=[
+  {name:'开怀',eye:'小憩',brow:'eyes_02',nose:'none',mouth:'mouth_02'},
+  {name:'得意',eye:'流金',brow:'eyes_05',nose:'nose_01',mouth:'mouth_07'},
+  {name:'浅笑',eye:'榛果',brow:'eyes_03',nose:'nose_01',mouth:'mouth_04'},
+  {name:'气鼓鼓',eye:'莓果',brow:'eyes_01',nose:'nose_01',mouth:'mouth_01'},
+  {name:'出神',eye:'银雾',brow:'eyes_07',nose:'none',mouth:'mouth_06'},
+  {name:'心动',eye:'绣球',brow:'eyes_04',nose:'none',mouth:'mouth_05'},
+  {name:'淘气',eye:'青柠',brow:'eyes_05',nose:'none',mouth:'mouth_10'},
+  {name:'紧张',eye:'琉璃',brow:'eyes_02',nose:'nose_01',mouth:'mouth_03'},
+  {name:'委屈',eye:'海盐',brow:'eyes_06',nose:'nose_01',mouth:'mouth_09'},
+  {name:'自信',eye:'墨玉',brow:'eyes_01',nose:'nose_01',mouth:'mouth_08'},
+  {name:'惊喜',eye:'甜橙',brow:'eyes_03',nose:'nose_01',mouth:'mouth_05'},
+  {name:'困倦',eye:'长夜',brow:'eyes_07',nose:'nose_01',mouth:'mouth_06'},
 ];
 
 export function presetParts(preset,side,edits={}){
-  const [,upper,iris,lower,lid,color,shine,shineSize]=preset;
+  const recipe=preset.eye?eyePresets.find(item=>item[0]===preset.eye):preset;
+  const [,upper,iris,lower,lid,color,shine,shineSize]=recipe;
   const parts={};
   for(const [kind,num] of Object.entries({upper,iris,white:1,lower,lid})){
     const key=side+'-'+kind;
@@ -55,12 +83,28 @@ export function presetParts(preset,side,edits={}){
     else if(edits[key]?.color)part.color=edits[key].color;
     else if(edits[key]?.followHair)part.followHair=true;
   }
+  if(preset.brow){
+    const key=side+'-brow';
+    parts[key]={source:preset.brow,visible:true};
+    if(edits[key]?.color)parts[key].color=edits[key].color;
+  }
   return parts;
 }
 
 // Render the same clipped SVG as the stage. A fixed neutral eye makes small
 // differences legible even if the character has a closed or hidden eye.
-export function eyeCard(catalog,side,kind,id,upper='eyes_01'){
+export function eyeCard(catalog,side,kind,id,upper='eyes_01',drawNose,drawMouth){
+  if(kind==='combo' || kind==='preset' && side==='both'){
+    const face=kind==='combo',preset=(face?facePresets:eyePresets)[id];
+    const edits={...presetParts(preset,'left'),...presetParts(preset,'right')};
+    const thumb=svg('svg',{viewBox:face?'108 191 259 141':'108 220 259 90','aria-hidden':'true'});
+    thumb.append(drawEyes('eyes_01',catalog,edits,null,'#593f50',{brows:!face},'swatch-'+kind+'-'+id+'-','#c78f80'));
+    if(face){
+      if(preset.nose!=='none')thumb.append(drawNose(preset.nose));
+      thumb.append(drawMouth(preset.mouth));
+    }
+    return thumb;
+  }
   const preset=kind==='preset',brow=kind==='brow',left=side==='left';
   const edits=presetParts(eyePresets[preset?id:0],side);
   if(!preset){
