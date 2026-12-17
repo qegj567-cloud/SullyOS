@@ -23,6 +23,7 @@ import { NAV_APPEARANCE_KEY, NAV_SLOTS_KEY } from './floatingSettings';
 import { canMigrateLocalKey } from './independentUserRemap';
 import { MIRRORED_KEYS } from './lsMirror';
 import { SELF_PET_ID } from './desktopPet/self';
+import { releasedPets } from './desktopPet/petRecord';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -1305,11 +1306,13 @@ it('repairs cafe avatars from an all-user archive without restoring removed staf
 });
 
 describe('随行桌宠按用户空间导出和恢复',()=>{
-    it('全部用户备份分别保留本人的造型，迁入时本人和同行角色仍能一起旅行',async()=>{
-        const {emptyPets,togglePet}=await import('./desktopPet/state');
+    it('全部用户备份保留本人的造型和已收回名单，迁入时同行角色随新编号恢复',async()=>{
+        const {emptyPets,parsePets,setPetReleased,togglePet}=await import('./desktopPet/state');
         const {AppID}=await import('../types');
         const state=emptyPets();
-        togglePet(state,SELF_PET_ID);togglePet(state,'pet-a');
+        togglePet(state,SELF_PET_ID);togglePet(state,'pet-a');togglePet(state,'pet-b');
+        state.enabled=true;
+        setPetReleased(state,SELF_PET_ID,false);setPetReleased(state,'pet-a',false);
         state.corpora={[SELF_PET_ID]:{hello:['我来啦']}};
         state.cards=[{s:0,c:[SELF_PET_ID,'pet-a'],t:10,v:1}];
         state.pets[SELF_PET_ID].outing={kind:'travel',name:'结伴',index:0,start:1,ends:100,roll:0,score:0,fallback:1,mate:'pet-a'};
@@ -1319,29 +1322,39 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const other={updatedAt:1,project:{hairColor:'#654321'}};
         await DB.saveUserProfile({name:'甲',avatar:'',bio:'',chibiStudio:{vectorPet:mine}});
         await DB.saveCharacter({id:'pet-a',name:'阿梨'} as any);
+        await DB.saveCharacter({id:'pet-b',name:'阿桃'} as any);
         await DB.saveAsset('desktop_pet_v1',JSON.stringify(state));
         await DB.saveMessage({charId:'pet-a',role:'user',type:'score_card',content:'合影',
             metadata:{scoreCard:{type:'pet_postcard',title:'海岛',text:'合影',recipe:state.cards[0]}}});
         const second=await openSpaceDB('u_backup');
         await commitSpaceRows(second,{user_profile:[{id:'me',name:'乙',chibiStudio:{vectorPet:other}}]},false);
         const zip=await JSZip.loadAsync(await (await exportUserSpaces('full','all')).arrayBuffer());
+        await DB.saveAsset('desktop_pet_v1',JSON.stringify(emptyPets()));
         await commitSpaceRows(second,{user_profile:[]},true);
         await importUserSpaces(zip);
+        const restored=parsePets(await DB.getAsset('desktop_pet_v1'));
+        expect(restored).toMatchObject({active:state.active,recalledIds:[SELF_PET_ID,'pet-a']});
+        expect(releasedPets(restored)).toEqual(['pet-b']);
         expect((await DB.getUserProfile())?.chibiStudio?.vectorPet).toEqual(mine);
         expect((await readSpaceStore(second,'user_profile'))[0].chibiStudio.vectorPet).toEqual(other);
         const [copy]=await importUserSpaces(zip,true,{asNewUsers:true});
         const db=await openSpaceDB(copy.id);
         const chars=await readSpaceStore(db,'characters');
-        expect(chars).toHaveLength(1);
-        expect(chars[0].id).not.toBe('pet-a');
+        expect(chars).toHaveLength(2);
+        const mate=chars.find(c=>c.name==='阿梨')!.id;
+        const visible=chars.find(c=>c.name==='阿桃')!.id;
+        expect(mate).not.toBe('pet-a');
+        expect(visible).not.toBe('pet-b');
         expect((await readSpaceStore(db,'user_profile'))[0].chibiStudio.vectorPet).toEqual(mine);
         const pets=JSON.parse((await readSpaceStore(db,'assets')).find(row=>row.id==='desktop_pet_v1').data);
-        expect(pets.active).toEqual([SELF_PET_ID,chars[0].id]);
+        expect(pets.active).toEqual([SELF_PET_ID,mate,visible]);
+        expect(pets.recalledIds).toEqual([SELF_PET_ID,mate]);
+        expect(releasedPets(pets)).toEqual([visible]);
         expect(pets.corpora).toEqual(state.corpora);
-        expect(pets.cards[0].c).toEqual(pets.active);
-        expect(pets.pets[SELF_PET_ID].outing.mate).toBe(chars[0].id);
-        expect(pets.journal[0].experience.companion).toBe(chars[0].id);
-        expect((await readSpaceStore(db,'messages'))[0].metadata.scoreCard.recipe.c).toEqual(pets.active);
+        expect(pets.cards[0].c).toEqual([SELF_PET_ID,mate]);
+        expect(pets.pets[SELF_PET_ID].outing.mate).toBe(mate);
+        expect(pets.journal[0].experience.companion).toBe(mate);
+        expect((await readSpaceStore(db,'messages'))[0].metadata.scoreCard.recipe.c).toEqual([SELF_PET_ID,mate]);
     });
 
     it('桌宠补图只填对应版本的空位，保留新造型，衣柜原图仅回到同名藏品', async () => {
@@ -1387,8 +1400,10 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         expect(await DB.getUserProfile()).toMatchObject({name:'新名字',chibiStudio:{vectorPet:changed}});
     });
     it.each(['text_only','full'] as const)('%s 往返保留阵容、API 与矢量工程，其他空间独立',async mode=>{
-        const {emptyPets,togglePet}=await import('./desktopPet/state');
+        const {emptyPets,parsePets,togglePet}=await import('./desktopPet/state');
         const state=emptyPets();togglePet(state,'pet-a');state.enabled=true;
+        // 旧版存档没有收回名单，放出时仍应显示全部出勤成员。
+        delete state.recalledIds;
         const {depart,buyGear,pack}=await import('./desktopPet/raising');
         const {settle}=await import('./desktopPet/state');
         const member={id:'pet-a',name:'阿梨'};
@@ -1424,7 +1439,9 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const zip=await JSZip.loadAsync(await (await exportUserSpaces(mode,'current')).arrayBuffer());
         await DB.saveAsset('desktop_pet_v1','changed');await DB.saveAsset('desktop_pet_api','null');
         await importUserSpaces(zip);
-        expect(JSON.parse((await DB.getAsset('desktop_pet_v1'))!)).toEqual(state);
+        const restored=await DB.getAsset('desktop_pet_v1');
+        expect(JSON.parse(restored!)).toEqual(state);
+        expect(releasedPets(parsePets(restored))).toEqual(state.active);
         expect(JSON.parse((await DB.getAsset('desktop_pet_api'))!).presetId).toBe('fixture');
         const cards=(await DB.getMessagesByCharId('pet-a')).filter(m=>m.type==='score_card');
         expect(cards.map(m=>[m.role,m.metadata?.scoreCard])).toEqual([['user',cardData],['assistant',quoteData]]);

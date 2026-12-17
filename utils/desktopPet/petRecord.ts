@@ -24,10 +24,31 @@ export function parsePetRecord(raw?:string|null):PetState {
     if (Array.isArray(next.stillIds)) next.stillIds = [...new Set(next.stillIds.filter(id=>typeof id==='string' && id.length>0))];
     else delete next.stillIds;
     next.active = [...new Set(state.active)].filter(id=>Object.hasOwn(state.pets,id)).slice(0,3);
+    syncRecalledPets(next);
     next.journal = state.journal.slice(-200);
     return next;
 }
 
+// A recalled companion keeps its roster slot, care and travel progress.
+export function syncRecalledPets(state:PetState) {
+    const saved=state.recalledIds;
+    const ids=Array.isArray(saved)?state.active.filter(id=>saved.includes(id)):[];
+    if(ids.length){
+        state.recalledIds=ids;
+        if(ids.length===state.active.length)state.enabled=false;
+    }else delete state.recalledIds;
+}
+
+export function isPetReleased(state: Pick<PetState,'enabled'|'active'|'recalledIds'>, id:string) {
+    return state.enabled && state.active.includes(id) && !state.recalledIds?.includes(id);
+}
+
+export function releasedPets(state:PetState) {
+    if(!state.enabled)return [];
+    const hidden=state.recalledIds;
+    return hidden?.length ? state.active.filter(id=>!hidden.includes(id)) : state.active;
+}
+
 export function hasActivePets(state: PetState) {
-    return !!state.enabled && state.active.length > 0;
+    return releasedPets(state).length > 0;
 }

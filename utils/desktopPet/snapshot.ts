@@ -2,11 +2,12 @@ import {resolveLocalObservation} from './localObservation';
 import {isSelfPet} from './self';
 import {observationModes,parseObservation} from './observation';
 import {DB} from '../db';
-import {PET_STATE_KEY, PET_API_KEY, parsePetRecord} from './petRecord';
+import {PET_STATE_KEY, PET_API_KEY, parsePetRecord, releasedPets} from './petRecord';
 import type {PetState} from './state';
 
 function appearance(s:PetState) {
     return {
+        桌宠已放出: ['0','1','2','3'][releasedPets(s).length],
         桌宠明暗: s.tide === 'night' ? '暗版' : '亮版',
         桌宠光点: s.glints === false ? '关' : '开',
         桌宠背景: s.backdropId ? '自定义' : '默认',
