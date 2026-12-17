@@ -88,7 +88,7 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
   }
   panel.onclick=e=>{
     const chip=e.target.closest('[data-color]');
-    if(chip && (activeInput()?.value!==chip.dataset.color || ['palette','skin'].includes(activeInput()?.dataset.figureColorField)))apply(chip.dataset.color,'change');
+    if(chip && (activeInput()?.value!==chip.dataset.color || ['outfit','palette','skin'].includes(activeInput()?.dataset.figureColorField)))apply(chip.dataset.color,'change');
   };
   custom.oninput=()=>apply(custom.value,'input');
   custom.onchange=()=>apply(custom.value,'change');

@@ -347,7 +347,7 @@ export async function stickerLayers(raw) {
     for(const def of defs)root.append(def.cloneNode(true));
     root.append(group);
     sources[key]=new XMLSerializer().serializeToString(root);
-    if(key==='eyes' && project.eyesOverHair && layers.fronthair && sources[key].includes('var(--through-lid,')){
+    if(key==='eyes' && project.eyesOverHair && (layers.fronthair || (!figureData.previousHair && layers.earhair)) && sources[key].includes('var(--through-lid,')){
       root.setAttribute('style','--through-lid:'+throughLid);
       sources.throughEyes=new XMLSerializer().serializeToString(root);
     }

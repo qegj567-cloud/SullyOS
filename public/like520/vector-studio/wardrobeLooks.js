@@ -1,7 +1,8 @@
 // Curated full-body looks. Each look lists the pieces to wear and one colour
 // per garment; accent regions follow that garment's own palette rules, so a
 // look stays consistent with what the colour swatches would produce by hand.
-import {garmentPalette,garmentTemplate,wornStyles} from './figure.js';
+import {garmentPalette,garmentTemplate,paletteTint,regionColor,wornStyles} from './figure.js';
+import {trimInsideDefault} from './trims.js';
 
 export const lookTags=[['sweet','甜美'],['school','学院'],['daily','日常'],['cool','帅气'],['fantasy','幻想'],['festive','节日'],
   ['work','通勤'],['sport','运动'],['home','居家'],['outing','出游'],['stage','舞台']];
@@ -12,6 +13,54 @@ const builtInTags={
 export function lookTag(outfit){
   return outfit.tag || builtInTags[outfit.name] || 'daily';
 }
+// Keep a reference palette for the worn preset only. Other slots can still
+// hold an earlier accessory. Copies are distinct garments, even on one layer.
+export function lookPalette(look,parts,lead){
+  const ids=new Set(Object.values(look.clothes).flatMap(wornStyles));
+  const pieces=parts.filter(p=>ids.has(p.garment));
+  const main=pieces.find(p=>p.garment===lead) || pieces[0];
+  if(!main)return null;
+  // wearGarments renumbers trims to avoid collisions. Match the corresponding
+  // trims on each host in insertion order, including repeated stripes.
+  const trims=[...(look.trims || [])];
+  const colors=new Map(pieces.map(p=>[p,look.edits?.[p.id] || {}]));
+  for(const p of parts){
+    if(!p.trim || !ids.has(p.trim.host.split(':')[0]))continue;
+    const index=trims.findIndex(t=>t.host===p.trim.host && t.kind===p.trim.kind);
+    if(index<0)continue;
+    const [source]=trims.splice(index,1);
+    colors.set(p,look.edits?.[source.id+':whole'] || {});
+  }
+  const original=colors.get(main).color || main.color;
+  function apply(state,color){
+    const paint=paletteTint(original,color);
+    let edits=state.edits;
+    for(const [p,base] of colors){
+      const current=edits[p.id] || {};
+      const next=paint(base.color || p.color);
+      const patch={};
+      if(next!==(current.color || p.color).toLowerCase())patch.color=next;
+      for(const region of p.regions || []){
+        const shade=regionColor(p,region,base);
+        if(!shade || current.unifiedRegions)continue;
+        const tint=paint(shade);
+        if(tint===regionColor(p,region,current)?.toLowerCase())continue;
+        patch.regionColors ??= {...current.regionColors};
+        patch.regionColors[region.key]=tint;
+      }
+      if(p.trim?.kind==='hem-fold-1'){
+        const inside=paint(base.trimInsideColor || trimInsideDefault);
+        if(inside!==(current.trimInsideColor || trimInsideDefault).toLowerCase())patch.trimInsideColor=inside;
+      }
+      if(!Object.keys(patch).length)continue;
+      if(edits===state.edits)edits={...edits};
+      edits[p.id]={...current,...patch};
+    }
+    return edits===state.edits?state:{...state,edits};
+  }
+  return {main,apply};
+}
+
 function paintPart(part,spec){
   if(!spec)return null;
   const own=typeof spec==='string'?{color:spec}:spec;

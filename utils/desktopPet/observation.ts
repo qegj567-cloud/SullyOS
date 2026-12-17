@@ -1,5 +1,6 @@
 import {AppID} from '../../types';
 import {isSelfPet} from './self';
+import {isPetReleased} from './petRecord';
 
 export const observationMinutes=[3,8,15,30] as const;
 export type Observation={
@@ -30,7 +31,7 @@ export function observationDelay(spec:Observation, random=Math.random){
     return Math.round(spec.minutes*60000*(spec.mode==='random'?1+random():1));
 }
 
-export function mayObserve(s:{enabled:boolean;active:string[];muted:AppID[];observation?:Observation},id:string,app:AppID){
-    return s.enabled && s.active.includes(id) && !!s.observation && observerIds(s.observation).includes(id) && autoApp(app)
+export function mayObserve(s:{enabled:boolean;active:string[];recalledIds?:string[];pets?:Record<string,{peek?:boolean}>;muted:AppID[];observation?:Observation},id:string,app:AppID){
+    return isPetReleased(s,id) && !s.pets?.[id]?.peek && !!s.observation && observerIds(s.observation).includes(id) && autoApp(app)
         && s.observation.apps.includes(app) && !s.muted.includes(app);
 }

@@ -55,7 +55,7 @@ it('拖动只更新目标伙伴，连续移动不重绘舞台，松手用最终�
         vi.mocked(changePets).mock.calls[0][0](state);
         expect(state.pets.a.x).toBeCloseTo(.59);
         expect(state.pets.a.y).toBeCloseTo(.52);
-        expect(state.peek).toBe(false);
+        expect(state.pets.a.peek).toBe(false);
         send('pointerdown',140,185);
         send('pointermove',115,165);
         send('pointermove',110,160);
@@ -76,7 +76,10 @@ it('拖动只更新目标伙伴，连续移动不重绘舞台，松手用最终�
         send('pointerup',7,150);
         expect(changePets).toHaveBeenCalledTimes(2);
         vi.mocked(changePets).mock.calls[1][0](state);
-        expect(state.peek).toBe(true);
+        expect(state.pets.a.peek).toBe(true);
+        expect(actor.classList.contains('peek')).toBe(true);
+        expect(other.classList.contains('peek')).toBe(false);
+        expect(host.querySelectorAll('.pet-at.peek')).toHaveLength(1);
         expect(state.pets.a.x).toBe(0);
     }finally{
         act(()=>root.unmount());keyboard.remove();vi.unstubAllGlobals();vi.clearAllMocks();
