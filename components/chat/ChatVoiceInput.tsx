@@ -1,11 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Microphone, PaperPlaneTilt, X } from '@phosphor-icons/react';
+import { PaperPlaneTilt, X } from '@phosphor-icons/react';
 import type { APIConfig } from '../../types';
 import { resolveSttProvider, startStt, type SttCallbacks, type SttSession } from '../../utils/speechToText';
 import { countVoiceInput } from '../../utils/chatVoiceUsage';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './chatVoiceInput.css';
+
+// 与笑脸共用 256 画布、208 高的轮廓和 16 的线宽，保持白框依赖的 svg > path。
+// 银晕按舞台缩放，已保存的旧版可直接沿用它的墨色。SVG 属性允许作者用 CSS 覆盖。
+export function VoiceInputIcon({ size, color }: { size: number | string; color?: string }) {
+    return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} color={color} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
+        <path d="M128 24a48 48 0 0 0-48 48v40a48 48 0 0 0 96 0V72a48 48 0 0 0-48-48Z
+            M128 40a32 32 0 0 1 32 32v40a32 32 0 0 1-64 0V72a32 32 0 0 1 32-32Z
+            M44 108a8 8 0 0 1 16 0v4a68 68 0 0 0 136 0v-4a8 8 0 0 1 16 0v4a84 84 0 0 1-76 83.62V216h28a8 8 0 0 1 0 16H92a8 8 0 0 1 0-16h28v-20.38A84 84 0 0 1 44 112Z" />
+    </svg>;
+}
 
 interface Take {
     session?: SttSession;
@@ -139,7 +149,7 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
             onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) void begin('keyboard'); } }}
             onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); release('keyboard'); } }}
             onBlur={() => discard('keyboard')}>
-            <Microphone size={32} weight="regular" aria-hidden />
+            <VoiceInputIcon size={32} />
         </button><span role="status">{label}</span></div> : <>
             <p className="chat-voice-note">尚未配置语音识别，可以用文字发语音条。</p>
             <form className="chat-voice-form" onSubmit={event => {

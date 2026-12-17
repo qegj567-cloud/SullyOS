@@ -105,6 +105,7 @@ const mobileUI=mobileWorkbench({
     if(isHair(category) && workspaceMode==='styles' && hairScope!=='single')return hairScope==='all'?'整套发型':hairScopes[hairScope];
     if(editingLegs() && workspaceMode==='library')return '腿部';
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='looks')return '整套穿搭';
+    if(category==='clothes' && workspaceMode==='color' && $('figurePanel').querySelector('[data-figure-color-field=outfit]'))return '整套配色';
     if(category==='clothes' && workspaceMode==='library' && $('figureLibrary').dataset.view==='sets')return ($('figureNavigation').querySelector('[aria-pressed=true]')?.textContent || '衣服')+'组合';
     if(category==='skin'){
       if(workspaceMode==='library')return figureUI?.editingEars()?'选择耳朵':'选择素体';
@@ -3229,6 +3230,7 @@ try {
     render:(visible=true)=>{handlesVisible=visible;document.body.classList.toggle('figure-active',category==='clothes' || (category==='skin' && customBody()));renderStage();},
     active:figureMode,canDrag:()=>!interactive && !pinching && !bodyOverview(),mode:()=>category==='clothes'?'clothes':'body',
     openBodyTab:slot=>changeCategory(slot==='base'?'skin':slot),
+    openColor:()=>{if(portrait.matches)switchWorkspace('color');},
     openAdjust:()=>switchWorkspace('adjust'),upload:partImage,report:message,selectBody:switchBody,olderBody,bodyTab:()=>workspaceMode,bindOriginalSkin,openSection:key=>{changeCategory(key);switchWorkspace('adjust');},
     previewBody:id=>{
       const thumbnail=svg('svg',{viewBox:'0 0 472 472','aria-hidden':'true'});

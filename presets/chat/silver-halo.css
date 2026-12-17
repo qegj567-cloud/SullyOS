@@ -334,10 +334,10 @@
 .sully-chat-root :is(.sully-chat-actions-button,.sully-chat-send-button) { height: calc(71 * var(--halo-v)); padding: 0; }
 .sully-chat-root .sully-chat-actions-button { background: transparent; color: #191f31; }
 .sully-chat-root .sully-chat-actions-button svg { width: calc(40 * var(--halo-u)); }
-.sully-chat-root .sully-chat-input-wrap { padding: 0; background: var(--halo-input) center / 100% 100% no-repeat; }
+.sully-chat-root .sully-chat-input-wrap { --halo-input-icon: #33394f; padding: 0; background: var(--halo-input) center / 100% 100% no-repeat; }
 .sully-chat-root .sully-chat-textarea { min-height: calc(71 * var(--halo-v)); padding: 2px 0 2px 6%; align-content: center; color: var(--halo-ink); font-family: var(--halo-serif); }
 .sully-chat-root .sully-chat-textarea::placeholder { font: italic calc(23 * var(--halo-u))/1.3 var(--halo-serif); letter-spacing: .24em; color: #30364c; }
-.sully-chat-root .sully-chat-input-wrap button { padding: 0; width: 13.5%; align-self: stretch; display: grid; place-items: center; color: #33394f; }
+.sully-chat-root .sully-chat-input-wrap button { padding: 0; width: 13.5%; align-self: stretch; display: grid; place-items: center; color: var(--halo-input-icon); }
 .sully-chat-root .sully-chat-input-wrap button svg { width: calc(32 * var(--halo-u)); }
 .sully-chat-root .sully-chat-send-button { background: var(--halo-send) center / 100% 100% no-repeat; color: #f8f8fc; }
 .sully-chat-root .sully-chat-send-button svg { width: calc(33 * var(--halo-u)); }

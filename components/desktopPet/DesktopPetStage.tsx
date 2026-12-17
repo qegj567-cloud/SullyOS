@@ -113,18 +113,17 @@ function moveLiftedPet({actor,point}:DragPreview, anchor:PetDrag, spanX:number, 
 export default function Stage({state: saved}: {state: PetState}) {
     const os = useOS();
     const locked = os.isLocked;
-    // Each pet can have an unacknowledged position. The last drop also
-    // controls the shared side-dock setting. Keep both through the IDB read.
+    // Drops can be acknowledged separately. Keep each position and side dock
+    // visible until that companion's record catches up.
     const [drops,setDrops]=useState<PetDrag[]>([]);
     useLayoutEffect(()=>{
         setDrops(prev=>{
             if(!prev.length)return prev;
-            const last=prev[prev.length-1],home=saved.pets[last.id];
-            if(locked || (home?.x===last.x && home.y===last.y && saved.peek===last.edgeDock))return [];
-            const next=prev.filter(({id,x,y,edgeDock},index)=>{
+            if(locked)return [];
+            const next=prev.filter(({id,x,y,edgeDock})=>{
                 if(!saved.active.includes(id))return false;
                 const home=saved.pets[id];
-                return home?.x!==x || home.y!==y || (index===prev.length-1 && saved.peek!==edgeDock);
+                return home?.x!==x || home.y!==y || !!home.peek!==edgeDock;
             });
             return next.length===prev.length ? prev : next;
         });
@@ -141,20 +140,18 @@ export default function Stage({state: saved}: {state: PetState}) {
     const state=React.useMemo(()=>{
         if(locked || (!drops.length && !leaving))return saved;
         const pets={...saved.pets};
-        let peek=saved.peek;
         for(const drop of drops){
             if(!saved.active.includes(drop.id) || !pets[drop.id])continue;
-            pets[drop.id]={...pets[drop.id],x:drop.x,y:drop.y};
-            peek=drop.edgeDock;
+            pets[drop.id]={...pets[drop.id],x:drop.x,y:drop.y,peek:drop.edgeDock};
         }
-        if(leaving?.app===os.activeApp && !peek){
-            for(const id of leaving.ids)if(pets[id]?.y===1)pets[id]={...pets[id],y:STANDING_Y};
+        if(leaving?.app===os.activeApp){
+            for(const id of leaving.ids)if(pets[id]?.y===1 && !pets[id].peek)pets[id]={...pets[id],y:STANDING_Y};
         }
-        return {...saved,pets,peek};
+        return {...saved,pets};
     },[drops,leaving,locked,os.activeApp,saved]);
     useEffect(()=>{
-        if(leaving && (locked || leaving.app!==os.activeApp || saved.peek ||
-            !leaving.ids.some(id=>saved.active.includes(id) && saved.pets[id]?.y===1)))setLeaving(undefined);
+        if(leaving && (locked || leaving.app!==os.activeApp ||
+            !leaving.ids.some(id=>saved.active.includes(id) && saved.pets[id]?.y===1 && !saved.pets[id].peek)))setLeaving(undefined);
     },[leaving,locked,os.activeApp,saved]);
     const cast=React.useMemo(()=>state.active.map(id=>isSelfPet(id)?selfPetCharacter(os.userProfile):os.characters.find(c=>c.id===id))
         .filter((c):c is CharacterProfile=>!!c),[state.active,os.characters,os.userProfile]);
@@ -252,7 +249,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     const roamMode = resolveRoamMode(state);
     const theme = resolvePetTheme(state);
     const inChat=os.activeApp===AppID.Chat || os.activeApp===AppID.GroupChat;
-    const compact = state.peek || keyboard;
+    const compactStage = keyboard || chars.every(c=>state.pets[c.id]?.peek);
     const measureLedge=useRef<(() => void) | null>(null);
     const alignPose=React.useCallback(()=>measureLedge.current?.(),[]);
     const lastBar=useRef<Element>();
@@ -302,7 +299,7 @@ export default function Stage({state: saved}: {state: PetState}) {
             }
             const bar=surface?.element;
             lastBar.current=bar;
-            const missing=!bar && page && !locked && !state.peek && !document.hidden && os.activeApp!==AppID.Launcher &&
+            const missing=!bar && page && !locked && !document.hidden && os.activeApp!==AppID.Launcher &&
                 travel.querySelector('[data-ledge="bottom"]');
             travel.toggleAttribute('data-awaiting-bar',!!missing);
             if(!missing){
@@ -315,7 +312,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                     confirmMissing=0;
                     if(document.hidden || !page.isConnected)return;
                     if(bottomBar(travel)){schedule();return;}
-                    const ids=state.active.filter(id=>state.pets[id]?.y===1 && id!==drag?.id);
+                    const ids=state.active.filter(id=>state.pets[id]?.y===1 && !state.pets[id].peek && id!==drag?.id);
                     if(!ids.length)return;
                     setLeaving({app:os.activeApp,ids});
                     // A fast app switch can beat the original Dock write.
@@ -327,8 +324,8 @@ export default function Stage({state: saved}: {state: PetState}) {
                         return next;
                     });
                     void changePets(s=>{
-                        if(s.peek || latest.current.locked || latest.current.app!==os.activeApp)return;
-                        for(const id of ids)if(s.active.includes(id) && s.pets[id]?.y===1)s.pets[id].y=STANDING_Y;
+                        if(latest.current.locked || latest.current.app!==os.activeApp)return;
+                        for(const id of ids)if(s.active.includes(id) && s.pets[id]?.y===1 && !s.pets[id].peek)s.pets[id].y=STANDING_Y;
                     }).catch(err=>os.addToast(err.message,'error'));
                 });
             }
@@ -411,7 +408,7 @@ export default function Stage({state: saved}: {state: PetState}) {
             window.visualViewport?.removeEventListener('resize',schedule);
             window.visualViewport?.removeEventListener('scroll',schedule);
         };
-    },[locked,keyboard,state.peek,os.activeApp,os.activeCharacterId,action,drag?.id,state.active.join('|'),scalePx,state.pets,roamPos,loadingLook,leaving]);
+    },[locked,keyboard,os.activeApp,os.activeCharacterId,action,drag?.id,state.active.join('|'),scalePx,state.pets,roamPos,loadingLook,leaving]);
     const clear = () => {
         timers.current.forEach(window.clearTimeout);
         timers.current.clear();
@@ -523,16 +520,21 @@ export default function Stage({state: saved}: {state: PetState}) {
     // One timeout wakes the earliest eligible actor, using the current cast.
     const lastTrick=useRef(new Map<string,string>());
     const idleTurn=useRef<(slot:IdleSlot)=>boolean>(()=>false);
-    const idleCast=chars.filter(c=>{
+    // 旅行中的伙伴可坐船跟唱，但仍不参加散步、闲聊和多人闲置动作。
+    const available=chars.filter(c=>{
         const p=state.pets[c.id];
-        return p && !p.outing && !p.task && (p.y!==1 || segmentedProject(c));
+        return p && !p.peek && !p.task && (!p.outing || p.outing.kind==='travel');
     });
-    const singers=idleCast.filter(c=>segmentedProject(c)).map(c=>c.id);
+    const idleCast=available.filter(c=>{
+        const p=state.pets[c.id];
+        return !p.outing && (p.y!==1 || segmentedProject(c));
+    });
+    const singers=available.filter(c=>segmentedProject(c)).map(c=>c.id);
     const concert=usePetConcert(singers);
-    const free=Boolean(!locked && !state.peek && !menu && !drag && !busy && !performance && !line &&
-        action.motion==='idle' && idleCast.length && os.activeApp!==AppID.DesktopPet);
+    const free=!locked && !menu && !drag && !busy && !performance && !line &&
+        action.motion==='idle' && os.activeApp!==AppID.DesktopPet;
     const singer=free && !keyboard ? concert.lead : undefined;
-    const readyForIdle=free && !singer;
+    const readyForIdle=free && !singer && idleCast.length>0;
     idleTurn.current=slot=>{
         if(!readyForIdle || document.hidden || request.current || touch.current)return false;
         if(area.current?.hasAttribute('data-changing-app'))return false;
@@ -604,7 +606,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     const hasFloor=!keyboard && idleCast.some(c=>state.pets[c.id].y!==1);
     useEffect(()=>{
         const due=deadlines.current;
-        if(state.peek || locked || !idleCast.length){
+        if(locked || !idleCast.length){
             due.clear();
             return;
         }
@@ -641,7 +643,7 @@ export default function Stage({state: saved}: {state: PetState}) {
             document.removeEventListener('visibilitychange',schedule);
             reduced.removeEventListener('change',schedule);
         };
-    },[readyForIdle,locked,state.peek,idleCast.length,dockKey,hasFloor]);
+    },[readyForIdle,locked,idleCast.length,dockKey,hasFloor]);
 
 
     // Dismiss floating menu when clicking outside on screen
@@ -702,11 +704,11 @@ export default function Stage({state: saved}: {state: PetState}) {
         if (locked) return;
         const newcomer = chars.find(c => !greeted.current.includes(c.id));
         greeted.current = chars.map(c => c.id);
-        if (newcomer && !state.peek && state.pets[newcomer.id]?.y!==1) react(newcomer, localReaction(latest.current.state,newcomer.id, 'hello'), 'wave');
+        if (newcomer && !state.pets[newcomer.id]?.peek && state.pets[newcomer.id]?.y!==1) react(newcomer, localReaction(latest.current.state,newcomer.id, 'hello'), 'wave');
     }, [locked, chars.map(c => c.id).join('|')]);
 
     useEffect(() => {
-        if (!locked && keyboard && !state.peek && chars[0] && state.pets[chars[0].id]?.y!==1 && !reply && !(inChat && segmentedProject(chars[0]))) react(chars[0], localReaction(latest.current.state,chars[0].id, 'keyboard'), 'tilt');
+        if (!locked && keyboard && chars[0] && !state.pets[chars[0].id]?.peek && state.pets[chars[0].id]?.y!==1 && !reply && !(inChat && segmentedProject(chars[0]))) react(chars[0], localReaction(latest.current.state,chars[0].id, 'keyboard'), 'tilt');
     }, [keyboard]);
 
     const canGlance=()=>document.hasFocus() && !document.querySelector('input:focus,textarea:focus,[contenteditable=true]:focus');
@@ -748,10 +750,13 @@ export default function Stage({state: saved}: {state: PetState}) {
     // Share one window across the roster. Rotate only among explicitly
     // authorised, currently active partners, with one API request per turn.
     const lastObserver=useRef('');
+    useEffect(()=>{
+        if(state.pets[lastObserver.current]?.peek)autoController.current?.abort();
+    },[state.pets]);
     const autoRun=useRef<()=>void>(()=>{});
     autoRun.current=()=>{
         const spec=state.observation;
-        if(locked||state.peek||!spec||menu||line||performance||action.motion!=='idle'||keyboard||touch.current||request.current||
+        if(locked||!spec||menu||line||performance||action.motion!=='idle'||keyboard||touch.current||request.current||
             !canGlance()||blocked(os.activeApp,state))return;
         const eligible=observerIds(spec).filter(id=>mayObserve(state,id,os.activeApp) && chars.some(c=>c.id===id));
         if(!eligible.length)return;
@@ -763,7 +768,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     };
 
     const observationKey=JSON.stringify(state.observation);
-    const canScheduleObservation=!locked && !state.peek && !!state.observation &&
+    const canScheduleObservation=!locked && !!state.observation &&
         chars.some(char=>mayObserve(state,char.id,os.activeApp));
     useEffect(()=>{
         const spec=state.observation;
@@ -792,9 +797,9 @@ export default function Stage({state: saved}: {state: PetState}) {
     },[canScheduleObservation,observationKey,state.active.join('|')]);
 
     const lastChatter=useRef<string | undefined>(undefined);
-    useLocalChatter(state, os.activeApp, !locked && !state.peek && idleCast.some(c=>state.pets[c.id].y!==1), () => {
-        if (document.hidden || state.peek || menu || line || performance || action.motion!=='idle' || keyboard || touch.current || request.current || blocked(os.activeApp,state)) return;
-        const free=chars.filter(c=>{const pet=state.pets[c.id];return pet && pet.y!==1 && !pet.outing && !pet.task;});
+    useLocalChatter(state, os.activeApp, !locked && idleCast.some(c=>state.pets[c.id].y!==1), () => {
+        if (document.hidden || menu || line || performance || action.motion!=='idle' || keyboard || touch.current || request.current || blocked(os.activeApp,state)) return;
+        const free=idleCast.filter(c=>state.pets[c.id].y!==1);
         if(!free.length)return;
         const char = free[Math.floor(Math.random()*free.length)];
         const text=localReaction(state,char.id,'observe',Math.random,lastChatter.current);
@@ -841,7 +846,7 @@ export default function Stage({state: saved}: {state: PetState}) {
             document.removeEventListener('visibilitychange', visibility);
         };
     }, [os.activeApp, state.active.join('|')]);
-    const partners=selected && segmentedProject(selected)?[selected,...chars.filter(c=>c!==selected && state.pets[c.id]?.y!==1 && !state.pets[c.id]?.task && !state.pets[c.id]?.outing && segmentedProject(c))]:[];
+    const partners=selected && segmentedProject(selected)?[selected,...idleCast.filter(c=>c!==selected && state.pets[c.id].y!==1 && segmentedProject(c))]:[];
     const perform=(item:PetAct)=>{
         if(!selected || partners.length<item.count)return;
         setMenu('');
@@ -854,7 +859,7 @@ export default function Stage({state: saved}: {state: PetState}) {
 
     return (
         <div
-            className={'pet-stage pet-size-' + state.size + (compact ? ' pet-compact' : '')}
+            className={'pet-stage pet-size-' + state.size + (compactStage ? ' pet-compact' : '')}
             data-pet-theme={theme}
             style={{'--pet': scalePx + 'px'} as React.CSSProperties}
             aria-label="随行桌宠舞台"
@@ -867,16 +872,17 @@ export default function Stage({state: saved}: {state: PetState}) {
                     const x = drag?.id === char.id ? drag.x : livePos.x;
                     const y = drag?.id === char.id ? drag.y : livePos.y;
                     const speaks = !locked && line?.charId === char.id;
+                    const compact = p.peek || keyboard;
                     const isWalking = !compact && drag?.id !== char.id && Boolean(roamPos[char.id]?.walking);
                     const explicit = action.id === char.id && action.motion !== 'idle';
                     const split = Boolean(segmentedProject(char));
                     // y=1 is reserved for an intentional bottom drop. It survives a
                     // reload and follows the frontmost toolbar, even without a keyboard.
-                    const bottomDock = !state.peek && p.y===1 && drag?.id!==char.id;
-                    const docked = state.peek || bottomDock;
+                    const bottomDock = !p.peek && p.y===1 && drag?.id!==char.id;
+                    const docked = p.peek || bottomDock;
                     const dockShow=bottomDock && explicit && action.motion.startsWith('dock:');
                     const singing = singer===char.id;
-                    const currentMotion = singing ? 'sing' : bottomDock ? (dockShow?action.motion:'hideChat') : state.peek && drag?.id!==char.id ? 'peek' : explicit ? action.motion : keyboard && inChat?'hideChat':(p.task?.kind==='study'||p.outing?.kind==='study')?'study':'idle';
+                    const currentMotion = singing ? 'sing' : bottomDock ? (dockShow?action.motion:'hideChat') : p.peek && drag?.id!==char.id ? 'peek' : explicit ? action.motion : keyboard && inChat?'hideChat':(p.task?.kind==='study'||p.outing?.kind==='study')?'study':'idle';
                     const currentSnack = action.id === char.id ? action.snack : null;
                     // Keyboard avoidance is temporary. A deliberate edge dock
                     // keeps the user's size, even during the pull-out gesture.
@@ -886,11 +892,11 @@ export default function Stage({state: saved}: {state: PetState}) {
                     const canvas = split ? 472 * unit : liveSize(size);
                     const actorWidth = split ? 260 * unit : liveSize(size);
                     const posX = bottomDock ? p.x : tucked ? (p.x < .5 ? 0 : 1) : x;
-                    const sideMates = state.peek ? chars.filter(c => (state.pets[c.id]?.x < .5) === (p.x < .5)) : [];
+                    const sideMates = p.peek ? chars.filter(c => state.pets[c.id]?.peek && (state.pets[c.id]?.x < .5) === (p.x < .5)) : [];
                     const dockY = sideMates.length < 2 ? p.y : (.5 + sideMates.indexOf(char)) / sideMates.length;
-                    const posY = tucked ? (state.peek ? dockY : .14 + i * .22) : y;
+                    const posY = tucked ? (p.peek ? dockY : .14 + i * .22) : y;
                     const pose = currentMotion.replace(/^show:/,'');
-                    const ledge = drag?.id===char.id || state.peek ? undefined
+                    const ledge = drag?.id===char.id || p.peek ? undefined
                         : bottomDock ? 'bottom'
                         : split && ['hideChat','lieBubble','doze','hang','study'].includes(pose) ? pose
                         : split && pose==='sleepy' ? 'doze'
@@ -1007,7 +1013,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         pointer: e.pointerId,
                                         x: e.clientX,
                                         y: e.clientY,
-                                        dock: bottomDock ? 'bottom' : state.peek ? (posX === 0 ? 'left' : 'right') : null,
+                                        dock: bottomDock ? 'bottom' : p.peek ? (posX === 0 ? 'left' : 'right') : null,
                                         spanX, spanY, scale,
                                         originX: drawn.width ? (drawn.left - field.left) / scale : startPos.x * spanX,
                                         originY: drawn.height ? (drawn.top - field.top) / scale : startPos.y * spanY,
@@ -1123,8 +1129,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                             reveal.current=revealActor(e.currentTarget.parentElement!,t.revealOffset);
                                         }
                                         void changePets(s => {
-                                            Object.assign(s.pets[char.id], {x: finalX, y: finalY});
-                                            s.peek = shouldPeek;
+                                            Object.assign(s.pets[char.id], {x: finalX, y: finalY, peek: shouldPeek});
                                         }).catch(err => {
                                             setDrops(prev=>prev.filter(item=>item!==drop));
                                             os.addToast(err.message, 'error');
@@ -1186,7 +1191,12 @@ export default function Stage({state: saved}: {state: PetState}) {
                 onFailure={()=>{setPerformance(null);os.addToast('同台造型暂时无法载入','error');}}/>}
             {!locked && selected && <div ref={menuRef}><PetCardMenu key={selected.id} state={state} char={selected} anchor={menuAnchor.current}
                 onClose={()=>setMenu('')} onRun={mode=>void run(selected,mode)} busy={busy}
-                onHide={()=>{act(s=>{s.peek=!s.peek;});setMenu('');}}
+                onHide={()=>{
+                    act(s=>{const pet=s.pets[selected.id];pet.peek=!pet.peek;});
+                    if(line?.charId===selected.id)setLine(null);
+                    if(action.id===selected.id)finishMotion();
+                    setMenu('');
+                }}
                 onChat={()=>{openPetChat(os,selected.id);setMenu('');}}
                 onEat={i=>{react(selected,localReaction(latest.current.state,selected.id,'snack'),'eat',i);setMenu('');}}>
                         <div className="pet-menu-scale" role="group" aria-label="桌宠大小快捷调节">

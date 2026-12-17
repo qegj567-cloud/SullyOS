@@ -1,5 +1,6 @@
 import React, {memo, useEffect, useId, useRef, useState} from 'react';
 import type {CharacterProfile} from '../../types';
+import {MoonStars} from '@phosphor-icons/react';
 import {petImage} from '../../utils/desktopPet/state';
 import PetFigure from './PetFigure';
 
@@ -140,8 +141,9 @@ export function TideName({name,expanded,click}:{name:string;expanded:boolean;cli
 
 export function TideRelease({enabled,disabled,toggle}:{enabled:boolean;disabled:boolean;toggle:()=>void}){
     const id = useId().replace(/:/g,'');
+    const action = enabled?'收回桌宠':'放出桌宠';
     return <label className="pet-tide-release">
-        <input type="checkbox" checked={enabled} disabled={disabled} aria-label="放出桌宠" onChange={toggle}/>
+        <input type="checkbox" checked={enabled} disabled={disabled} aria-label={action} onChange={toggle}/>
         <svg viewBox="-88 -25 176 50" preserveAspectRatio="none" aria-hidden="true">
             <defs><linearGradient id={id} x2="0" y2="1">
                 <stop stopColor="var(--tide-ticket-start)"/><stop offset="1" stopColor="var(--tide-ticket-end)"/>
@@ -151,15 +153,62 @@ export function TideRelease({enabled,disabled,toggle}:{enabled:boolean;disabled:
                 <path d="M58-6Q58.5-.6 62 0Q58.5.6 58 6Q57.5.6 54 0Q57.5-.6 58-6"/><circle cx="69" cy="0" r="1.1"/>
             </g>)}
         </svg>
-        <span>{enabled?'收回桌宠':'放出桌宠'}</span>
+        <span>{action}</span>
     </label>;
 }
 
-export function TideSlot({member,slot,focused,onSelect}:{member?:CharacterProfile;slot:number;focused:boolean;onSelect:()=>void}){
+export function TideSlot({member,slot,focused,recalled,onSelect,onReplace}:{
+    member?:CharacterProfile;slot:number;focused:boolean;recalled?:boolean;onSelect:()=>void;onReplace?:()=>void;
+}){
     const portrait=member && !member.chibiStudio?.vectorPet?.img && petImage(member)===member.avatar;
-    return <button type="button" className="pet-tide-slot" aria-label={member?'选择'+member.name:'邀请伙伴到第'+(slot+1)+'位'}
-        data-selected={focused} aria-current={focused?'true':undefined} onClick={onSelect}>
+    const press=useRef<{pointer:number;x:number;y:number;timer:number}|null>(null);
+    const suppressClick=useRef(false);
+    function stopPress(cancel=true){
+        if(!press.current)return;
+        window.clearTimeout(press.current.timer);
+        press.current=null;
+        suppressClick.current=cancel;
+    }
+    useEffect(()=>{
+        const cancel=()=>stopPress();
+        window.addEventListener('blur',cancel);
+        document.addEventListener('visibilitychange',cancel);
+        return ()=>{
+            cancel();
+            window.removeEventListener('blur',cancel);
+            document.removeEventListener('visibilitychange',cancel);
+        };
+    },[member?.id,slot]);
+    return <button type="button" className="pet-tide-slot"
+        aria-label={member?(focused?'替换':'选择')+member.name:'邀请伙伴到第'+(slot+1)+'位'}
+        aria-description={recalled?'已从屏幕收回':undefined}
+        title={member?(recalled?'已收回 · ':'')+(focused?'点按或长按替换桌宠':'点按选中，长按替换桌宠'):undefined}
+        data-selected={focused} aria-current={focused?'true':undefined}
+        onContextMenu={e=>e.preventDefault()}
+        onPointerDown={e=>{
+            if(!e.isPrimary || e.button!==0)return;
+            stopPress();
+            suppressClick.current=false;
+            if(!onReplace)return;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            const timer=window.setTimeout(()=>{stopPress();onReplace();},500);
+            press.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,timer};
+        }}
+        onPointerMove={e=>{
+            const p=press.current;
+            if(p && p.pointer===e.pointerId && Math.hypot(e.clientX-p.x,e.clientY-p.y)>8)stopPress();
+        }}
+        onPointerUp={e=>{if(press.current?.pointer===e.pointerId)stopPress(false);}}
+        onPointerCancel={e=>{if(press.current?.pointer===e.pointerId)stopPress();}}
+        onLostPointerCapture={e=>{if(press.current?.pointer===e.pointerId)stopPress();}}
+        onClick={e=>{
+            // A held or dragged pointer may still produce a native click.
+            if(e.detail && suppressClick.current)return;
+            if(focused && onReplace)onReplace();
+            else onSelect();
+        }}>
         {member?<span className={portrait?'is-portrait':''}><PetFigure char={member}/></span>:<i/>}
+        {recalled&&<MoonStars className="pet-tide-recalled" aria-hidden="true" size={16} weight="fill"/>}
         {focused&&<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
             <circle cx="8" cy="8" r="8" fill="var(--tide-accent)"/>
             <path fill="var(--tide-paper)" d="M3 7L7 9.5L12 4L13.5 5.5L7 13L2 8.5Z"/>

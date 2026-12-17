@@ -334,6 +334,53 @@ try{
     await lastOutfit.scrollIntoViewIfNeeded();
     await lastOutfit.locator('img[src]').waitFor({state:'attached'});
 
+    // A preset stays the colour target across the adjust tab until we pick a piece.
+    await click(page.getByRole('button',{name:'套用晴港水手服',exact:true}));
+    const sailor=(await save()).figure;
+    await workspace('adjust');
+    await workspace('color');
+    const rail=page.locator(mobile?'#mobileColors .paint-pieces':'#figurePanel > .figure-parts');
+    const whole=rail.getByText(mobile?'整套':'整套配色',{exact:true});
+    const swatch=hex=>click(page.locator(mobile?'#mobileColors > .paint-swatches [data-color="'+hex+'"]':'#figurePanel [data-quick-color="'+hex+'"]'));
+    assert.equal(await whole.getAttribute('aria-pressed'),'true');
+    await swatch('#ceb8f0');
+    const lavender=(await save()).figure;
+    for(const key of ['cloth-25:whole','cloth-27:left','cloth-27:right'])assert.equal(lavender.edits[key].color,'#ceb8f0');
+    for(const key of ['cloth-26:whole','cloth-28:whole','cloth-21:left','cloth-19:right'])assert.notEqual(lavender.edits[key].color,sailor.edits[key].color);
+    assert.equal(lavender.edits['cloth-27:left'].regionColors.cuff,lavender.edits['cloth-26:whole'].color);
+    await click(page.locator('#undo'));assert.deepEqual((await save()).figure,sailor);
+    await click(page.locator('#redo'));assert.deepEqual((await save()).figure,lavender);
+    await click(rail.getByText('晴港短褶裙',{exact:true}));
+    await swatch('#f7a8c4');
+    const skirt=(await save()).figure;
+    assert.equal(skirt.edits['cloth-28:whole'].color,'#f7a8c4');
+    assert.deepEqual(skirt.edits['cloth-25:whole'],lavender.edits['cloth-25:whole']);
+    await click(whole);
+    await swatch('#9fe3d2');
+    const dyed=await save();
+    assert.equal(dyed.figure.edits['cloth-25:whole'].color,'#9fe3d2');
+    assert.notEqual(dyed.figure.edits['cloth-28:whole'].color,'#f7a8c4');
+    await page.locator('#open').setInputFiles({name:'outfit.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(dyed))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    assert.deepEqual((await save()).figure.edits,dyed.figure.edits);
+
+    await page.goto('about:blank');
+    await open('?body=01#hair');
+    await click(page.locator('#categories').getByText('耳发',{exact:true}));
+    await click(page.locator('#styleMode [data-mode=add]'));
+    for(const id of ['earhair_03','earhair_05'])await click(page.locator('#styles [data-style="'+id+'"]'));
+    await click(page.locator('#sections').getByText('五官'));
+    await step('整合');
+    await click(page.locator('#styles [aria-label="整合 浅笑"]'));
+    const overlay=page.locator('#stage [data-eyes-over-hair]');
+    assert.equal(await overlay.count(),1);
+    assert.equal(await overlay.locator('mask > use').count(),2);
+    assert.ok(await page.locator('#stage #studio-earhair [data-piece^="extra-"]').count()>=2);
+    await click(page.locator('#eyeOverlay'));
+    assert.equal(await overlay.count(),0);
+    await click(page.locator('#eyeOverlay'));
+    assert.equal(await overlay.locator(':scope > use').getAttribute('opacity'),'0.4');
+
     // Compare the live incremental paint with a fresh scene from the same
     // model. No repeated construction of body, paths, masks or filters.
     await page.goto('about:blank');

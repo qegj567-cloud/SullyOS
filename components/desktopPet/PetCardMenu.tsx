@@ -48,7 +48,7 @@ export default function PetCardMenu({state,char,anchor,onClose,onRun,onHide,onCh
         {self?'自己的桌宠无法借眼':busy?'正在听…':'吐槽当前页'}
     </button>
     {!self&&<button className="c2-sec-btn" onClick={onChat}>去私聊</button>}
-    <button className="c2-peek-btn" onClick={onHide}>{state.peek?'展开桌宠':'贴边藏好'}</button>
+    <button className="c2-peek-btn" onClick={onHide}>{p.peek?'展开桌宠':'贴边藏好'}</button>
  </div>
  {!self&&tab==='view'&&<div className="pet-paper-buttons"><p>让{char.name}看这一屏，短评会发到你们的私聊。</p><button onClick={()=>onRun('text')}>只看文字</button><button onClick={()=>onRun('image')}>看图</button></div>}
  <div className="c2-tabs">{['snacks','outing','journal','growth'].map((k,i)=><button className="c2-tab" aria-expanded={tab===k} key={k} onClick={()=>openTab(k)}>{['点心铺','出门','手记','成长'][i]}{k==='outing'&&(fresh||incident)&&<i aria-label="有新动态"/>}</button>)}</div>

@@ -10,7 +10,7 @@ import {removeTrim} from './trimOperations.js';
 import {trimEditor} from './trimEditor.js';
 import {addNudges,tonesFor} from './mobileWorkbench.js';
 import {garmentSnapshot,openCloset,outfitClothes,outfitCombinations,readGarmentStyle,removeWorn,setShelf,wearCombination,wardrobeThumbnail,wearClosetRecord,wearGarments,withWornClothes} from './personalCloset.js';
-import {fitSeparate,inspiredLook,lookTag,lookTags} from './wardrobeLooks.js';
+import {fitSeparate,inspiredLook,lookPalette,lookTag,lookTags} from './wardrobeLooks.js';
 import {trimCatalog,trimInsideDefault,trimAnchors,trimControl} from './trims.js';
 import {headphoneFits,studioBodies,displayedFigurePoints,drawFigure,earLayer,exportGarmentStyle,figureEdgeCenter,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
 
@@ -31,7 +31,7 @@ const slotIcons={
 };
 const quickCandySwatches=['#fff6ee','#f7a8c4','#eb5b8d','#fce49c','#9fe3d2','#9fcaf6','#ceb8f0','#547e9b','#794b3c','#29262d'];
 
-export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openBodyTab}){
+export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openColor,openBodyTab}){
   let frame=0;
   const paint=(visible=true)=>{if(!frame)frame=requestAnimationFrame(()=>{
     frame=0;
@@ -41,7 +41,11 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
   let wardrobeSlot='coat',clothingClipboard=null;
   // Shared by single items and combinations for this editor session.
   let layering=false;
-  let wardrobeView='items',preferredView='items',browseGroup='',lookFilter='all',appliedLook='';
+  let wardrobeView='items',preferredView='items',browseGroup='',lookFilter='all',appliedLook=null;
+  let outfitColors=null,paintWhole=true;
+  // Editing and undo retain the clothes object. Remember which items a look
+  // supplied even if it left existing accessories on the character.
+  const wornLooks=new WeakMap();
   const groupFor=id=>garmentShelf(garmentTemplate(data,id));
   const partGroup=p=>groupFor(p.garment || p.trim?.host.split(':')[0]);
   const previews=new Map();
@@ -184,7 +188,11 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       const spec=region?target.regions?.find(r=>r.key===region):null;
       const previous=(region?regionColor(target,spec,current):current[field]) || (field==='trimInsideColor'?trimInsideDefault:current.color || target.color);
       let values;
-      if(field==='skin'){
+      if(field==='outfit'){
+        const state=get(),next=outfitColors.apply(state,value);
+        if(next===state)return;
+        set(next,!recorded);
+      }else if(field==='skin'){
         const state=get(),next=changeFigure(data,state,owner,{color:value});
         if(next===state)return;
         set(next,!recorded);
@@ -221,6 +229,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     input.onblur=()=>{recorded=false;};
   }
   function attachedColors(list,p){
+    if(outfitColors && paintWhole)return;
     const fields=p.trim.kind==='hem-fold-1'?['color','trimInsideColor']:['color'];
     for(const field of fields){
       const input=document.createElement('input');input.type='color';input.hidden=true;
@@ -270,7 +279,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         const item=await readGarmentStyle(file,data);
         if(get()!==state || !picker.isConnected)return;
         const result=wearClosetRecord(data,state,item);
-        wardrobeView='items';appliedLook='';
+        wardrobeView='items';appliedLook=null;
         onWear(result.figure,result.id);
         report('已试穿「'+item.name+'」，可在我的衣柜收藏');
       }catch(error){if(picker.isConnected)report(error.message || '导入款式失败');}
@@ -385,7 +394,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     try{
       const result=wearGarments(get(),look,'outfit');
       const lead=leadGarment(look.clothes) || result.id;
-      browseGroup='looks';appliedLook=outfit.name;set(result.figure);pick(lead,false,true);worePart();
+      wornLooks.set(result.figure.clothes,outfit);
+      browseGroup='looks';paintWhole=true;set(result.figure);pick(lead,false,true);worePart();
       if(lead===bodysuit.id)openAdjust();
       report(message || '已换上「'+outfit.name+'」');
     }catch(error){report(error.message);}
@@ -432,6 +442,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         if(switched)shelf.scrollTop=0;
         const body=get().body;
         if(group==='looks'){
+          paintWhole=true;
           const lead=[leadGarment(get().clothes),...Object.values(get().clothes).flat()].find(id=>id && fitsBody(garmentTemplate(data,id),body));
           pick(lead || '',false,true);return;
         }
@@ -455,7 +466,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     randomLook.className='random-look';randomLook.setAttribute('aria-label','随机灵感搭配');
     const clearAll=button('全部取下',()=>{
       if(!wearsAnything())return;
-      browseGroup='looks';appliedLook='';set(withWornClothes(get(),{}));
+      browseGroup='looks';appliedLook=null;set(withWornClothes(get(),{}));
       select('',false,true);report('已全部取下衣服与配饰');
     });
     clearAll.className='clear-all-clothes';clearAll.disabled=!wearsAnything();
@@ -470,14 +481,18 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       filter.dataset.lookFilter=key;filters.append(filter);
     }
     const clothes=get().clothes,worn=lookSignature(clothes);
-    const current=looks.find(o=>o.name===appliedLook && lookSignature(outfitClothes(clothes,(o.figure || o).clothes))===worn)
-      || looks.find(o=>lookSignature((o.figure || o).clothes)===worn);
+    appliedLook=wornLooks.get(clothes) || appliedLook;
+    const applied=appliedLook?.figure || appliedLook;
+    const current=applied && lookSignature(outfitClothes(clothes,applied.clothes))===worn
+      ? appliedLook:looks.find(o=>lookSignature((o.figure || o).clothes)===worn);
+    const look=current?.figure || current;
+    if(look)outfitColors=lookPalette(look,parts(),leadGarment(look.clothes));
     const gallery=document.createElement('div');gallery.className='wardrobe-gallery outfit-gallery look-gallery';gallery.setAttribute('aria-label','整套穿搭款式');
     for(const o of looks.filter(o=>lookFilter==='all' || matches(o,lookFilter))){
       gallery.append(presetCard(o,o.figure || {clothes:o.clothes,edits:{},trims:[]},o===current,body,()=>wearLook(o),gallery.childElementCount>=1));
     }
     const hint=document.createElement('p');hint.className='looks-hint';
-    hint.textContent='穿上后点画布上的衣服，或选上方分类，可以逐件换款、配色和微调。';
+    hint.textContent='选好穿搭后，点「配色」一起换色。点选单件可以单独配色和微调。';
     library.append(heading,filters,gallery,hint);
     return library;
   }
@@ -520,7 +535,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       const state=get();
       // The visible category can span several slots and share them with
       // outerwear. Remove only its instances, including copies and sleeves.
-      browseGroup=groupKey;appliedLook='';
+      browseGroup=groupKey;appliedLook=null;
       set(removeWorn({...state,combinations:outfitCombinations(data,state)},new Set(worn)));
       // Preserve the selected layer for undo; it is absent while the shelf is empty.
       select(selected,false,true);
@@ -749,6 +764,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     thumbnails.reset();
     closetActions.remove();
     panel.replaceChildren();shelf.replaceChildren();navigation.replaceChildren();
+    outfitColors=null;
     shelf.hidden=mode()!=='clothes';
     requestAnimationFrame(()=>{
       const filters=shelf.querySelector('.look-filters');
@@ -772,8 +788,9 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     if(current){selected=current.id;selections[mode()]=selected;}
     const activeGroup=currentGroup(),inLooks=mode()==='clothes' && activeGroup==='looks';
     const tabs=document.createElement('div');tabs.className='figure-parts';
+    if(outfitColors)tabs.append(button('整套配色',selectWhole,paintWhole));
     for(const p of parts().filter(p=>!p.trim && (mode()!=='clothes' || inLooks || partGroup(p)===activeGroup))){
-      const name=p.name || figureNames[p.key],b=button(mode()==='body' && p.key==='head'?'头部':name,()=>select(p.id,true,inLooks),p.id===selected);b.setAttribute('aria-label',name);tabs.append(b);
+      const name=p.name || figureNames[p.key],b=button(mode()==='body' && p.key==='head'?'头部':name,()=>selectPiece(p.id,true,inLooks),p.id===selected && !(outfitColors && paintWhole));b.setAttribute('aria-label',name);tabs.append(b);
     }
     if(!current?.glassLeg || inLooks)panel.append(tabs);
     if(current?.glassLeg){
@@ -822,13 +839,21 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
         tabs.scrollLeft+=Math.min(0,item.left-rail.left)+Math.max(0,item.right-rail.right);
       });
     }
-    const color=document.createElement('input');color.type='color';color.value=edit().color || part().color;if(!skin){color.setAttribute('aria-label','部件颜色');bindColor(color);tools.append(color);}
-    if(current.cut){
+    const whole=outfitColors && paintWhole,target=whole?outfitColors.main:current;
+    const color=document.createElement('input');color.type='color';color.value=get().edits[target.id]?.color || target.color;
+    if(!skin){
+      color.setAttribute('aria-label',whole?'整套配色':'部件颜色');
+      bindColor(color,'',whole?'outfit':'color',target);
+    }
+    if(!whole && current.cut){
       const label=document.createElement('label'),palette=document.createElement('input');
       palette.type='color';palette.value=color.value;palette.setAttribute('aria-label','整件配色');
       bindColor(palette,'','palette');label.className='figure-color';label.append('整件',palette);tools.append(label);
     }
-    if(!skin && !part().regions?.length){const label=document.createElement('label');label.className='figure-color';label.append(current.cut?'分片':'颜色',color);tools.append(label);}
+    if(!skin && (whole || !current.regions?.length)){
+      const label=document.createElement('label');label.className='figure-color';
+      label.append(whole?'整套配色':current.cut?'分片':'颜色',color);tools.append(label);
+    }
     const specialControls=document.createElement('div');specialControls.className='figure-secondary';
     if(part().trim?.kind==='hem-fold-1'){
       const row=document.createElement('div');row.className='garment-colors';
@@ -838,7 +863,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       row.append(label,tint);specialControls.append(row);
     }
     let quickTarget=tools.querySelector('[data-figure-color-field=palette]') || color;
-    if(mode()==='clothes' && part().regions?.length){
+    if(!whole && mode()==='clothes' && current.regions?.length){
       const colors=document.createElement('div');colors.className='garment-colors';colors.setAttribute('aria-label','分区配色');
       const all=document.createElement('label'),palette=document.createElement('input');
       palette.type='color';palette.value=color.value;palette.setAttribute('aria-label','整件配色');
@@ -857,7 +882,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       for(const hex of quickCandySwatches){
         const dot=document.createElement('button');dot.type='button';dot.dataset.quickColor=hex;dot.style.setProperty('--swatch',hex);
         dot.setAttribute('aria-label','快捷颜色 '+hex);
-        dot.setAttribute('aria-pressed',String((edit().color || part().color).toLowerCase()===hex));
+        dot.setAttribute('aria-pressed',String(quickTarget.value===hex));
         dot.onclick=()=>{quickTarget.value=hex;quickTarget.dispatchEvent(new Event('change',{bubbles:true}));show();};
         quickBar.append(dot);
       }
@@ -1300,12 +1325,22 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     editing=editingModes.clothes=false;
     select(id+':whole');worePart();
   }
+  function selectWhole(){
+    paintWhole=true;
+    select(outfitColors.main.id,false,true);
+    if(bodyTab()==='adjust')openColor();
+  }
+  function selectPiece(id,visible,inLooks){
+    if(inLooks)paintWhole=false;
+    select(id,visible,inLooks);
+  }
   function paintPieces(){
     if(mode()!=='clothes')return [];
     const activeGroup=currentGroup(),inLooks=activeGroup==='looks',linked=get().symmetry!==false,activePart=part();
     if(activePart?.glassLeg && !inLooks)return [];
     const scope=parts().filter(p=>!p.trim && (inLooks || partGroup(p)===activeGroup));
     const seen=new Set(),entries=[];
+    if(outfitColors)entries.push({id:'outfit',label:'整套',current:paintWhole,pick:selectWhole});
     for(const p of scope){
       if(linked && p.key==='right' && scope.some(o=>o.garment===p.garment && o.key==='left'))continue;
       const key=linked && p.key==='left'?p.garment:p.id;
@@ -1313,7 +1348,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
       seen.add(key);
       const label=linked && p.key==='left'?garmentName(data,p.garment):(p.name || garmentName(data,p.garment));
       const current=activePart?.id===p.id || (linked && p.key==='left' && activePart?.garment===p.garment);
-      entries.push({id:p.id,label,current,pick:()=>select(p.id,false,inLooks)});
+      entries.push({id:p.id,label,current:current && !(outfitColors && paintWhole),pick:()=>selectPiece(p.id,false,inLooks)});
     }
     return entries.length>1?entries:[];
   }

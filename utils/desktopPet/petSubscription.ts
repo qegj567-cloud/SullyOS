@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {SESSION_SPACE_ID} from '../userSpaces';
 import type {PetState} from './state';
 import {DB} from '../db';
-import {hasActivePets,parsePetRecord,PET_STATE_KEY} from './petRecord';
+import {releasedPets,parsePetRecord,PET_STATE_KEY} from './petRecord';
 import {resolveLocalObservation} from './localObservation';
 
 // All readers notified together share one immutable view. Do not keep a
@@ -25,7 +25,12 @@ function sharedRead(){
 export const readPets=()=>sharedRead().full();
 export async function readActivePets(){
     const {record,full}=sharedRead();
-    return hasActivePets(await record)?full():null;
+    const saved=await record;
+    const active=releasedPets(saved);
+    if(!active.length)return null;
+    const state=await full();
+    // Settings readers share this snapshot. Only the overlay sees a shorter cast.
+    return active===saved.active?state:{...state,active};
 }
 
 export const eventName='desktop-pet-change:'+SESSION_SPACE_ID;

@@ -38,6 +38,29 @@ describe('桌宠配置与本机密钥',()=>{
     });
 });
 
+it('同轮只读一次桌宠存档，悬浮层过滤收回的伙伴，阵容和照顾保留全部成员',async()=>{
+    const {readPets,changePets}=await import('./store');
+    const {readActivePets}=await import('./petSubscription');
+    const {emptyPets,PET_STATE_KEY,togglePet,setPetReleased}=await import('./state');
+    const s=emptyPets();
+    for(const id of ['a','b'])togglePet(s,id);
+    s.enabled=true;
+    s.primaryId='a';
+    await DB.saveAsset(PET_STATE_KEY,JSON.stringify(s));
+    await changePets(state=>{setPetReleased(state,'a',false);});
+    const query=vi.spyOn(DB,'getAsset');
+    const [visible,settings]=await Promise.all([readActivePets(),readPets()]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(visible?.active).toEqual(['b']);
+    expect(visible?.pets).toBe(settings.pets);
+    expect(settings.active).toEqual(['a','b']);
+    expect(settings.primaryId).toBe('a');
+    await changePets(state=>{setPetReleased(state,'b',false);});
+    expect(await readActivePets()).toBeNull();
+    await changePets(state=>{setPetReleased(state,'a',true);});
+    expect((await readActivePets())?.active).toEqual(['a']);
+});
+
 it('自动观察只在本机生效，旧版即使原样搬走数据库也不会自动开启',async()=>{
     const {AppID}=await import('../../types');
     const {readPets,changePets}=await import('./store');

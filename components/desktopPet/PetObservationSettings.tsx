@@ -7,6 +7,7 @@ import {useOS} from '../../context/OSContext';
 import {autoApp,observerIds,parseObservation,observationModes,observationMinutes,type Observation} from '../../utils/desktopPet/observation';
 import {petImage,type PetState} from '../../utils/desktopPet/state';
 import {isSelfPet} from '../../utils/desktopPet/self';
+import {isPetReleased} from '../../utils/desktopPet/petRecord';
 
 function ObserverOption({char,on,select}:{char:CharacterProfile;on:boolean;select:()=>void}){
     const vector=char.chibiStudio?.vectorPet?.img;
@@ -38,7 +39,7 @@ export function PetObservationSettings({state,change,apps}:{state:PetState;chang
     const allowed=apps.filter(a=>autoApp(a.id)&&!state.muted.includes(a.id));
     const selected=scope.filter(id=>allowed.some(a=>a.id===id));
     const participants=ids.filter(id=>active.some(char=>char.id===id));
-    const watching=observerIds(observation).map(id=>active.find(char=>char.id===id)?.name).filter(Boolean);
+    const watching=observerIds(observation).filter(id=>isPetReleased(state,id)).map(id=>active.find(char=>char.id===id)?.name).filter(Boolean);
     const next=mode!=='manual'&&participants.length ? parseObservation({
         mode,minutes,charId:participants[0],charIds:participants,apps:selected,
     }):undefined;
@@ -80,7 +81,7 @@ export function PetObservationSettings({state,change,apps}:{state:PetState;chang
             <p><strong>分享范围</strong>　页面内容和这位伙伴的私聊上下文会交给对话 API，可能产生费用。若启用了识图 API，截图会先交给它生成描述。回避列表里的应用、锁屏和密码页会暂停借看。</p>
         </div>
         <p className="pet-hint" role="status">{observation?
-            (!state.enabled?'放出桌宠后才会自动观察。':!watching.length?'等待指定伙伴出勤。':!observation.apps.some(id=>allowed.some(a=>a.id===id))?'可见范围已全部回避。':watching.join('、')+' · '+observationModes[observation.mode]+'观察中'):
+            (!state.enabled?'放出桌宠后才会自动观察。':!watching.length?'等待放出指定伙伴。':!observation.apps.some(id=>allowed.some(a=>a.id===id))?'可见范围已全部回避。':watching.join('、')+' · '+observationModes[observation.mode]+'观察中'):
             mode==='manual'?'长按桌宠，点「吐槽当前页」才会借看。':'确认开启前，伙伴只会在你邀请时看屏幕。'}</p>
         <div className="pet-pills" role="group" aria-label="借眼方式">{(['manual','interval','random'] as const).map(k=>
             <button key={k} type="button" aria-pressed={mode===k} onClick={()=>k==='manual'?manual():setMode(k)}>{observationModes[k]}</button>)}</div>

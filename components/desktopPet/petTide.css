@@ -225,11 +225,16 @@
     display:flex;align-items:center;justify-content:space-between;gap:10px;
 }
 .pet-tide-slots {display:flex;gap:clamp(0px,1cqw,6px)}
-.pet-tide-slot {width:45px;height:45px;display:grid;place-items:center;position:relative;padding:0}
+.pet-tide-slot {
+    width:45px;height:45px;display:grid;place-items:center;position:relative;padding:0;
+    -webkit-touch-callout:none;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
+}
+.pet-tide-slot>* {pointer-events:none}
 .pet-tide-slot i,.pet-tide-slot>span {display:grid;place-items:center;border-radius:50%;width:40px;height:40px;background:var(--tide-soft);overflow:hidden}
 .pet-tide-slot i::before,.pet-tide-slot i::after {content:"";grid-area:1/1;width:13px;height:2px;background:var(--tide-muted);border-radius:2px}
 .pet-tide-slot i::after {transform:rotate(90deg)}
 .pet-tide-slot>svg {position:absolute;bottom:0;right:0}
+.pet-tide-slot>.pet-tide-recalled {inset:0 auto auto 0;padding:1px;border-radius:50%;background:var(--tide-paper);color:var(--tide-accent)}
 .pet-tide-slot>span {position:relative;display:block}
 .pet-tide-slot>span:not(.is-portrait) .pet-figure {position:absolute;left:50%;top:1px;width:68px;height:68px;margin-left:-34px}
 .pet-tide-slot[data-selected=true]>span {box-shadow:0 0 0 1.5px var(--tide-paper),0 0 0 3px var(--tide-accent);width:37px;height:37px}

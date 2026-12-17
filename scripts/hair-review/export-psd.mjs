@@ -190,7 +190,7 @@ async function exportLayers({record,presets,defaultEdits,scale,topMargin}){
   const figure=layer('01 素体与衣装 · 对位参考',await pixels(bodyParts));
   const features=[...baseline.children].filter(n=>!n.dataset.figure && !n.hasAttribute('data-eyes-over-hair') && !slots.some(slot=>n.querySelector('#studio-'+slot)));
   const face=layer('五官 · 对位参考',await pixels(features));
-  const library=group('全部素材  ·  '+styleCount+' 款  ·  原始圆顶',[shelves.back2,shelves.back1,shelves.tuft,figure,base,shelves.earhair,face,shelves.fronthair],false,true);
+  const library=group('全部素材  ·  '+styleCount+' 款  ·  原始圆顶',[shelves.back2,shelves.back1,shelves.tuft,figure,base,face,shelves.earhair,shelves.fronthair],false,true);
 
   // Each saved combination has its own five slots. Do not fold a per-look
   // transform into a catalog part shared by several other looks.
@@ -207,14 +207,14 @@ async function exportLayers({record,presets,defaultEdits,scale,topMargin}){
       if(!cache.has(key))cache.set(key,await pixels([...scene(p,slot).children]));
       parts[slot]=layer(categories[slot]+' · '+nameOf(id),cache.get(key));
     }
-    const set=[parts.back2,parts.back1,parts.tuft,figure,p.hairBase && base,parts.earhair,face,parts.fronthair];
-    if(p.eyesOverHair && parts.fronthair){
+    const set=[parts.back2,parts.back1,parts.tuft,figure,p.hairBase && base,face,parts.earhair,parts.fronthair];
+    if(p.eyesOverHair && (parts.earhair || parts.fronthair)){
       const content=scene(p),overlay=content.querySelector('[data-eyes-over-hair]');
       if(overlay){
         const refs=svg('defs');
-        refs.append(content.querySelector('#studio-eyes').parentNode,content.querySelector('#studio-fronthair').parentNode);
+        for(const node of content.querySelectorAll('#studio-eyes,#studio-earhair,#studio-fronthair'))refs.append(node.parentNode);
         const ink=await pixels([refs,overlay]);
-        if(ink!=null)set.push(layer('刘海透眉眼 · 参考',ink));
+        if(ink!=null)set.push(layer('刘海和耳发透眉眼 · 参考',ink));
       }
     }
     const title=String(index+1).padStart(2,'0')+'  '+after.name+(row?'  ·  已调':'');

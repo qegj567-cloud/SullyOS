@@ -780,54 +780,82 @@ it('睫毛默认深棕，眉毛随主发色加深，透出的眼皮单独压色'
   expect(sources.eyes).not.toContain('--through-lid:');
   expect(sources.throughEyes).toContain('--through-lid:#402622');
   expect((await stickerLayers({...saved,eyesOverHair:false})).sources.throughEyes).toBeUndefined();
+  const locksOnly={...saved,selected:{...saved.selected,fronthair:null}};
+  expect((await stickerLayers(locksOnly)).sources.throughEyes).toContain('--through-lid:#402622');
+  expect((await stickerLayers({...locksOnly,version:18})).sources.throughEyes).toBeUndefined();
 });
 
-it('眉眼只在前发遮住的位置透出，引用可跟随眨眼、刘海和桌宠 ID 隔离', async () => {
+it('眉眼在耳发和前发后共透出一次，遮罩跟随追加发片、自绘图和桌宠 ID 隔离', async () => {
   mockStudio();
-  const {newProject}=await load('geometry');
+  const {newProject,readProject}=await load('geometry');
   const {createPetScene}=await load('petScene');
   const {isolatePetIds}=await load('petRuntime');
   const catalog=JSON.parse(readFileSync(resolve(studio,'shapes.json'),'utf8'));
   const project=newProject();
   project.figure=null;
-  const render=(patch={},scope='all')=>{
+  const render=(patch={},scope='all',figureData={})=>{
     const root=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    root.append(createPetScene({project:{...project,...patch},catalog,category:'eyes'}).scene({scope}));
+    root.append(createPetScene({project:{...project,...patch},catalog,category:'eyes',figureData}).scene({scope}));
     return root;
   };
   const overlay='[data-eyes-over-hair]';
   const shelf={items:[{bounds:[0,0,16,16],mount:[1,0,0,1,0,0],png:'data:image/png;base64,AA=='}],selected:0};
-  for(const patch of [{},{groupOutlines:{hair:true}},{artwork:{eyes:shelf,fronthair:shelf,earhair:shelf}}]){
+  const stacked=readProject({...newProject(),edits:{
+    earhair_01:{'extra-1':{source:'earhair_02',shapeKey:'left'},'extra-2':{source:'earhair_03',shapeKey:'right'}},
+    fronthair_01:{'extra-1':{source:'fronthair_02',shapeKey:'center'}},
+  }},catalog);
+  for(const patch of [{},{edits:stacked.edits},{groupOutlines:{hair:true}},{artwork:{eyes:shelf,fronthair:shelf,earhair:shelf}}]){
     const root=render(patch);
     isolatePetIds(root);
     const layer=root.querySelector(overlay)!;
-    expect(layer.getAttribute('opacity')).toBe('0.4');
+    expect(layer.hasAttribute('opacity')).toBe(false);
     expect(layer.getAttribute('pointer-events')).toBe('none');
+    expect(root.querySelectorAll(overlay+' > use')).toHaveLength(1);
+    expect(layer.querySelectorAll('mask')).toHaveLength(1);
     const mask=layer.querySelector('mask')!;
+    expect(mask.getAttribute('style')).toBe('mask-type:alpha');
+    expect(mask.hasAttribute('maskUnits')).toBe(false);
     const copy=layer.querySelector(':scope > use')!;
+    expect(copy.getAttribute('opacity')).toBe('0.4');
     expect(copy.getAttribute('mask')).toBe('url(#'+mask.id+')');
-    const fringe=root.querySelector(mask.querySelector('use')!.getAttribute('href')!)!;
+    const refs=Array.from(mask.querySelectorAll('use'),node=>root.querySelector(node.getAttribute('href')!)!);
+    expect(refs).toHaveLength(2);
+    const [locks,fringe]=refs;
     expect(fringe.nextElementSibling).toBe(layer);
     expect(fringe.querySelector('[id$="studio-fronthair"],[data-artwork="fronthair"]')).toBeTruthy();
     const eyes=root.querySelector(copy.getAttribute('href')!)!;
     expect(eyes.querySelector('[id$="studio-eyes"],[data-artwork="eyes"]')).toBeTruthy();
-    const clear=layer.querySelector('[id$="eye-earhair-clear"]')!;
-    expect(mask.querySelector('use')!.getAttribute('mask')).toBe('url(#'+clear.id+')');
-    const locks=root.querySelector(clear.querySelector('use')!.getAttribute('href')!)!;
     expect(locks.querySelector('[id$="studio-earhair"],[data-artwork="earhair"]')).toBeTruthy();
+    if(patch.edits){
+      expect(locks.querySelectorAll('[data-piece^="extra-"]')).toHaveLength(2);
+      expect(fringe.querySelectorAll('[data-piece^="extra-"]')).toHaveLength(1);
+    }
     expect(eyes.compareDocumentPosition(locks)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(locks.compareDocumentPosition(fringe)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(layer.querySelector('[data-piece]')).toBeNull();
   }
   const solid=render({eyesOverHair:false});
   expect(solid.querySelector('#studio-eyes')!.compareDocumentPosition(solid.querySelector('#studio-earhair')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const noLocks=render({selected:{...project.selected,earhair:null}});
-  expect(noLocks.querySelector(overlay+' mask use')!.hasAttribute('mask')).toBe(false);
+  for(const [absent,remaining] of [['earhair','fronthair'],['fronthair','earhair']]){
+    const single=render({selected:{...project.selected,[absent]:null}});
+    const refs=single.querySelectorAll(overlay+' mask use');
+    expect(refs).toHaveLength(1);
+    const source=single.querySelector(refs[0].getAttribute('href')!)!;
+    expect(source.querySelector('#studio-'+remaining)).toBeTruthy();
+    expect(source.nextElementSibling).toBe(single.querySelector(overlay));
+  }
+  const old=render({},'all',{previousHair:true});
+  expect(old.querySelector(overlay+' > use')!.getAttribute('style')).toContain('--through-brow:none');
+  expect(old.querySelector('#eye-fringe-mask use')!.getAttribute('mask')).toBe('url(#eye-earhair-clear)');
+  expect(old.querySelector('#eye-earhair-clear use')!.getAttribute('href')).toBe('#earhair-source');
+  const noFringe={selected:{...project.selected,fronthair:null}};
+  expect(render(noFringe,'all',{previousHair:true}).querySelector(overlay)).toBeNull();
+  expect(render({},'all',{legacyLook:true}).querySelector(overlay)).toBeNull();
   const brows=render({hiddenFeatures:{eyes:true}});
   expect(brows.querySelector(overlay+' > use')!.getAttribute('style')).not.toContain('--through-brow:none');
   expect(brows.querySelector('[data-piece="left-brow"]')!.getAttribute('style')).not.toContain('--eye-extras');
   expect(brows.querySelector('[data-piece="left-iris"]')).toBeNull();
-  for(const patch of [{eyesOverHair:false},{hideFace:true},{hiddenFeatures:{eyes:true,brows:true}},{selected:{...project.selected,fronthair:null}}]){
+  for(const patch of [{eyesOverHair:false},{hideFace:true},{hiddenFeatures:{eyes:true,brows:true}},{selected:{...project.selected,fronthair:null,earhair:null}}]){
     expect(render(patch).querySelector(overlay)).toBeNull();
   }
   expect(render({},'part').querySelector(overlay)).toBeNull();
