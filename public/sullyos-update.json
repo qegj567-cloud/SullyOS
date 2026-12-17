@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30541,
-  "versionName": "3.5.41",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.41/SullyOS-Android-v3.5.41.apk",
-  "sha256": "869072af6832576310951e1104c80ccf9225e9d260df4c51243e9ae0c45e6987",
-  "sizeBytes": 118438704,
-  "publishedAt": "2026-12-16T05:47:07Z",
+  "versionCode": 30542,
+  "versionName": "3.5.42",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.42/SullyOS-Android-v3.5.42.apk",
+  "sha256": "3ffbd4184127bc35bd011c939213dcd3c0ff42162e2b0caa4432a24288e417b0",
+  "sizeBytes": 118983791,
+  "publishedAt": "2026-12-17T15:35:37Z",
   "releaseNotes": [
-    "安卓优化桌面翻页、应用切换和键盘收起后的滚动。聊天输入和流式回复时减少历史气泡重复渲染，表情面板复用缩略图。",
-    "收藏支持一起搜索聊天和语音，也能按角色筛选。降低更新公告和桌面启动开销。",
-    "优化桌宠拖动跟手性，修复造型室发片渐变、部件拖动、连续叠穿和软键盘弹出后自选色输入失焦。"
+    "改善安卓自定义 App 的 ZIP 导入兼容性。部分文件管理器里选不到的 ZIP 现在可以选择，支持安装声明了写入权限和用途的应用。",
+    "随行桌宠支持捏自己的形象，和角色桌宠一起旅行。优化拖动、探头和造型室预览，更新发型、服装和头饰。",
+    "特殊桌面主题可横滑到组件页，长按图标可以替换常用应用。修复部分用户打开表情面板时报错的问题，改善大数据量备份的读取。"
   ]
 }
