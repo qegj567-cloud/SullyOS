@@ -154,14 +154,17 @@ it.each(['01','02'])('素体 %s 发片按新版画稿对位，保留旧作品和
   const head=headPose(figureShapes,state);
   for(const [cat,w,h,dx,dy] of [
     ['fronthair',.913,.94,20.9,19.24],['earhair',.8178,.869,43.4,41.59],
-    ['back1',.982,.982,4.29,3.97],['back2',.982,.982,4.29,3.97],
+    ['back1',.982,.982,4.29,3.97],['back2',.982,.982,4.29,3.97],['tuft',1,1,0,0],
   ] as const){
-    expect(headPose(figureShapes,state,cat)).toEqual(head.translate(dx,dy).scale(w,h));
+    const before=head.translate(dx,dy).scale(w,h);
+    const after=headPose(figureShapes,state,cat);
+    const drop=['back1','back2','tuft'].includes(cat)?17:0;
+    expect(after.f-before.f).toBeCloseTo(drop,6);
+    expect([after.a,after.b,after.c,after.d,after.e]).toEqual([before.a,before.b,before.c,before.d,before.e]);
     const original=cat==='earhair'?head.translate(238,0).scale(.94,1).translate(-238,0):head;
     expect(headPose({...figureShapes,previousHair:true},state,cat)).toEqual(original);
     expect(headPose(figureShapes,state,cat,true)).toEqual(original);
   }
-  expect(headPose(figureShapes,state,'tuft')).toEqual(head);
 });
 
 it('十六款上睫毛左右对称，睁眼时瞳孔正上方的开口等高，回勾内侧保留眼白',async()=>{

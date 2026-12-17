@@ -18,7 +18,7 @@ import {addPins,contourMate,dragPins,removePins,symmetricOutline} from './contou
 import {contourHandles,editableNodes,eyeContour,maxContourNodes,nearestContour} from './contour.js';
 import {eyeCard,eyePresets,facePresets,extraEyeParts,presetParts} from './eyePresets.js';
 
-import {drawFigure,figureLayout,figureFrame,figureParts,garmentArtPose,headPose,outfitFitsBody,defaultStudioSkin,newStudioFigure,newStudioProject,studioBodies,switchProjectBody} from './figure.js';
+import {drawFigure,figureLayout,figureFrame,figureParts,garmentArtPose,headPose,hairFit,outfitFitsBody,defaultStudioSkin,newStudioFigure,newStudioProject,studioBodies,switchProjectBody} from './figure.js';
 import {partImage} from './partImages.js';
 import {expandVectorImages,frameVector,isSvgFile,isVector,vectorFile} from './vectorArtwork.js';
 import {preparePortrait,portraitPng} from './portrait.js';
@@ -2210,20 +2210,27 @@ function showHairStyles(){
     for(const item of styles){
       const {id,categoryKey}=item;
       const name=customBody() && /^back1_0/.test(id)?'旧版'+hairName(item):hairName(item);
-      const shapes=catalog[id].filter(s=>!s.optional),bounds=shapes.map(s=>s.bounds);
+      const rear=category==='back1' || category==='back2';
+      const fit=rear && customBody()?hairFit(category):null;
+      const shapes=catalog[id].filter(s=>!s.optional),bounds=shapes.map(s=>{
+        if(!fit)return s.bounds;
+        const [l,t,r,b]=s.bounds;
+        return [l*fit.a+fit.e,t*fit.d+fit.f,r*fit.a+fit.e,b*fit.d+fit.f];
+      });
       const l=Math.min(...bounds.map(b=>b[0])),t=Math.min(...bounds.map(b=>b[1]));
       const w=Math.max(...bounds.map(b=>b[2]))-l,h=Math.max(...bounds.map(b=>b[3]))-t;
       const pad=Math.max(w,h)*.06;
-      const rear=category==='back1' || category==='back2';
       const x=Math.min(l-10,36),y=Math.min(t-10,30);
       const box=rear?[x,y,Math.max(440,l+w+10)-x,Math.max(330,t+h+10)-y]:[l-pad,t-pad,w+pad*2,h+pad*2];
       const thumb=svg('svg',{viewBox:box.join(' '),'aria-hidden':'true'});
+      const layer=fit?svg('g',{transform:fit.toString()}):thumb;
+      if(fit)thumb.append(layer);
       for(const s of shapes){
         const dye=defaultHairColor(activeBody(),id,'var(--hair-preview)',editsFor(id,s.key));
         const fill=hairFill(thumb,'style-fill-'+id+'-'+s.key,s,dye,gradientFor(id,s.key),
           {gradientStrength:project.hairGradientStrength,...editsFor(id,s.key)});
-        thumb.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd'}));
-        drawHairTone(thumb,'style-light-'+id+'-'+s.key,s,editsFor(id,s.key),project.rearHairLight);
+        layer.append(svg('path',{d:s.path,fill,'fill-rule':'evenodd'}));
+        drawHairTone(layer,'style-light-'+id+'-'+s.key,s,editsFor(id,s.key),project.rearHairLight);
       }
       if(rear)thumb.append(svg('ellipse',{cx:238,cy:207,rx:129,ry:120,fill:customBody()?defaultStudioSkin:'#ffe8dc',stroke:'#d9b7b3','stroke-width':3}));
       const card=button('',false,()=>choose(id)),label=document.createElement('small');
