@@ -1066,6 +1066,38 @@ describe('识图和语音合成的确认', () => {
     expect(ctx.grants().mediaNoAsk).toEqual(['look', 'glance', 'read|c1', 'read|c2']);
   });
 
+  it('「这次打开期间都同意」：未审的 App 也有；识图按用途、语音合成按用途加角色记，只管这一次运行', async () => {
+    const confirmModel = vi.fn(async (_request: { canSkip?: boolean }) => 'session' as const);
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1', 'c2'] }, ui: { confirmModel } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    expect(confirmModel).toHaveBeenCalledTimes(1);
+    // 换用途要再问
+    await describeImage(ctx, { purpose: 'glance', image: IMAGE });
+    expect(confirmModel).toHaveBeenCalledTimes(2);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '一' }, true);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '二' }, true);
+    expect(confirmModel).toHaveBeenCalledTimes(3);
+    // 换角色要再问
+    await speak(ctx, { purpose: 'read', character: 'c2', text: '三' }, true);
+    expect(confirmModel).toHaveBeenCalledTimes(4);
+    // 只记在这次运行里，不写进授权
+    expect(ctx.grants().mediaNoAsk).toBeUndefined();
+    // 重新打开（新的一次运行）要再问
+    const reopened = setup({ permissions: MEDIA, grants: ctx.grants(), ui: { confirmModel: vi.fn(async () => 'once' as const) } });
+    await describeImage(reopened, { purpose: 'look', image: IMAGE }, true);
+    expect(reopened.ui.confirmModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('过审的 App 点了「这次打开期间都同意」不写「不再提醒」；已有的「不再提醒」照样免问', async () => {
+    const ctx = setup({ permissions: MEDIA, source: 'reviewed', grants: { characters: ['c1'], mediaNoAsk: ['read|c1'] }, ui: { confirmModel: vi.fn(async () => 'session' as const) } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    expect(vi.mocked(ctx.ui.confirmModel).mock.calls[0][0].canSkip).toBe(true);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '嗯' }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(1);
+    expect(ctx.grants().mediaNoAsk).toEqual(['read|c1']);
+  });
+
   it('收回「不再提醒」之后又问', async () => {
     const ctx = setup({ permissions: MEDIA, source: 'reviewed', grants: { mediaNoAsk: [] } });
     await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);

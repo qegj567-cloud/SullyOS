@@ -702,7 +702,7 @@ ${permissionList}
   - 用户在宿主的挑角色、授权弹窗里点了同意，或在选图弹窗里选好图，从那一下起也算一次点按。
   - trigger 为 user 的用途没有点按就调用，抛 not_user_triggered。trigger 为 auto 的在点按之后调用，照用户触发算。
   - 一次点按要调多次的，把后几次登记成 auto 用途，或者合并成一次请求。
-- 确认：默认每次调用都要用户在屏幕顶部的确认胶囊上点同意，用户也可以选「这次打开期间都同意」；识图和语音合成没有这一项，没经过审核的 App 每次都问，过审的胶囊上多一个「不再提醒」。${seconds(PROMPT_TIMEOUT_MS)}没人点算拒绝，抛 denied。自动触发被拒绝后，这次打开期间同一用途不再问、直接 denied。App 分不清是在等用户确认还是已经在生成，调用后显示一个统一的等待状态即可。
+- 确认：默认每次调用都要用户在屏幕顶部的确认胶囊上点同意，用户也可以选「这次打开期间都同意」（同一用途、同一角色这次打开期间不再问）；识图和语音合成过审的 App 胶囊上还多一个「不再提醒」。${seconds(PROMPT_TIMEOUT_MS)}没人点算拒绝，抛 denied。自动触发被拒绝后，这次打开期间同一用途不再问、直接 denied。App 分不清是在等用户确认还是已经在生成，调用后显示一个统一的等待状态即可。
 - 同一时间只能有一个请求，等确认也算，三种共用；朗读只算合成那一段。再调抛 busy。请求进行中把触发按钮设成 disabled。
 - 次数上限（用户可以在应用管理里调）：自动触发默认每天 ${MODEL_AUTO_PER_DAY_DEFAULT} 次，到了抛 limit_reached。用户触发不占这个数，另有每分钟 ${MODEL_USER_PER_MINUTE_DEFAULT} 次、每天 ${MODEL_USER_PER_DAY_DEFAULT} 次两道保险，碰到时宿主问用户要不要继续，不继续就抛 limit_reached。请求一发出就计数，失败的也算。
 - 识图、语音合成各有一套次数，互不占用，依次是自动每天、用户触发每分钟、每天：识图 ${VISION_AUTO_PER_DAY_DEFAULT}、${VISION_USER_PER_MINUTE_DEFAULT}、${VISION_USER_PER_DAY_DEFAULT} 次，语音合成 ${SPEECH_AUTO_PER_DAY_DEFAULT}、${SPEECH_USER_PER_MINUTE_DEFAULT}、${SPEECH_USER_PER_DAY_DEFAULT} 次。

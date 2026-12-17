@@ -173,7 +173,7 @@ export interface CustomAppHostUi {
   confirmGrant(request: CustomAppGrantRequest, required: boolean): Promise<boolean>;
   /**
    * timeout：胶囊一直没人点。和拒绝同样处理，只在统计上分开。
-   * 对话的胶囊上有「这次打开期间都同意」（session）；识图和语音合成没有，带了 canSkip（过审的 App）才有「不再提醒」（always）。
+   * 三种胶囊上都有「这次打开期间都同意」（session）；识图和语音合成带了 canSkip（过审的 App）时另有「不再提醒」（always）。
    */
   confirmModel(request: { purpose: CustomAppModelPurpose; characterId?: string; canSkip?: boolean }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'>;
   /** sully.images.pick()：宿主的选图弹窗，用户取消返回 null。 */
@@ -529,14 +529,15 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     modelBusy = true;
     try {
       await checkModelLimits(modelKind, kind);
+      // 按「用途 + 角色」记：识图不带角色，就是按用途记；对话和语音合成按用途加角色记
       const approvalKey = `${purpose.id}|${characterId ?? ''}`;
-      // 对话：应用管理里关了「每次都先问我」，或者这次打开期间都同意过，就不问。
-      // 识图、语音合成：只有过审的 App 认「不再提醒」，没过审的每次都问。识图按用途记，语音合成按用途加角色记。
+      // 三种都认「这次打开期间都同意」。另外，对话认应用管理里关掉的「每次都先问我」；
+      // 识图、语音合成认过审 App 在胶囊上点的「不再提醒」（「每次都先问我」管不到它们）。
       const canSkip = modelKind !== 'chat' && options.source === 'reviewed';
       const noAskKey = modelKind === 'speech' ? approvalKey : purpose.id;
-      const skip = modelKind === 'chat'
-        ? !!grants.modelNoAsk || modelApprovedThisRun.has(approvalKey)
-        : canSkip && !!grants.mediaNoAsk?.includes(noAskKey);
+      const skip = modelApprovedThisRun.has(approvalKey) || (modelKind === 'chat'
+        ? !!grants.modelNoAsk
+        : canSkip && !!grants.mediaNoAsk?.includes(noAskKey));
       if (!skip) {
         // 拒绝过的自动调用这次运行里不再问；用户亲手点的每次都可以重新决定。
         if (kind === 'auto' && deniedThisRun.has(`model|${approvalKey}`)) throw blocked('denied', modelKind);
@@ -546,7 +547,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
           deniedThisRun.add(`model|${approvalKey}`);
           throw new HostApiError('denied');
         }
-        if (answer === 'session' && modelKind === 'chat') modelApprovedThisRun.add(approvalKey);
+        if (answer === 'session') modelApprovedThisRun.add(approvalKey);
         if (answer === 'always' && canSkip) await updateGrants((current) => ({ ...current, mediaNoAsk: withItem(current.mediaNoAsk, noAskKey) }));
       }
       // 发出去就计数，失败的也算：额度多半已经花了，也免得 App 靠反复失败绕开上限。
