@@ -11,7 +11,7 @@ import {applyHairTexture} from './hairTexture.js';
 export const units = 472;
 export const categories = { fronthair: '前发', earhair: '耳发', back1: '头顶', back2: '发尾', tuft: '呆毛', eyes: '五官', skin:'头与身体', clothes:'衣服' };
 export const labels = { tuft:'呆毛', left: '左片', right: '右片', center: '中片', whole: '整片', 'root-left':'左发窝', 'root-right':'右发窝', head:'头部', body:'身体',
-  crown:'发顶', 'braid-mark':'编发纹路', 'braid-band':'发绳', 'fold-left':'左暗线', 'fold-right':'右暗线', 'side-left':'左鬓发', 'side-right':'右鬓发', 'wisp-left':'左细发', 'wisp-right':'右细发', 'root-center':'中发窝',
+  crown:'发顶', 'braid-mark':'编发纹路', 'braid-band':'发绳', 'fold-left':'左暗线', 'fold-right':'右暗线', 'side-left':'左鬓发', 'side-right':'右鬓发','under-right':'右侧底片', 'wisp-left':'左细发', 'wisp-right':'右细发', 'root-center':'中发窝',
   iris:'眼珠', upper:'上睫毛', white:'眼白', lower:'下睫毛', lid:'眼皮', brow:'眉毛' };
 export const controls = {
   x: ['左右', -180, 180, 0, 'px'], y: ['高低', -180, 180, 0, 'px'],

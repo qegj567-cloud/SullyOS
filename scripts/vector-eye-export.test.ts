@@ -149,7 +149,7 @@ it('基础头皮在无前发时也可关闭，旧版保存与换装不添加新�
   }
 });
 
-it.each(['01','02'])('素体 %s 的 v18 刘海、引用发片和披肩只在编辑副本升级，交替渲染互不影响',async body=>{
+it.each(['01','02'])('素体 %s 的 v18 刘海、短碎鬓、引用发片和披肩只在编辑副本升级，交替渲染互不影响',async body=>{
   mockStudio();
   const {newProject,readSavedProject,readProject}=await load('geometry');
   const {stickerLayers}=await load('petRuntime');
@@ -162,6 +162,7 @@ it.each(['01','02'])('素体 %s 的 v18 刘海、引用发片和披肩只在编�
   raw.figure.body=body;
   raw.figure.clothes={coat:'cloth-165',collar:['cloth-194-copy-2','cloth-218','cloth-233','cloth-239']};
   raw.selected.fronthair='fronthair_02';
+  raw.selected.earhair='earhair_03';
   raw.selected.back2='back2_retouch4';
   raw.edits.fronthair_02={'extra-1':{source:'fronthair_05',shapeKey:'left',x:-3}};
   const saved=JSON.stringify(raw);
@@ -181,8 +182,10 @@ it.each(['01','02'])('素体 %s 的 v18 刘海、引用发片和披肩只在编�
   expect(before.skin).not.toContain('data-hair-base');
   expect(after.skin).toContain('data-hair-base');
   expect(before.fronthair).not.toEqual(after.fronthair);
+  expect(before.earhair).not.toEqual(after.earhair);
   expect(before.torso).not.toEqual(after.torso);
   for(const [sources,parts] of [[before,previous],[after,assets]]){
+    for(const lock of parts.catalog.earhair_03)expect(sources.earhair).toContain(lock.path);
     for(const id of ['fronthair_02','fronthair_05']){
       expect(sources.fronthair).toContain(parts.catalog[id].find((s:any)=>s.key==='left').path);
     }
@@ -339,6 +342,28 @@ it.each(['01','02'])('素体 %s 的单款前发贴合基础头皮，保留分色
   expect(bare.getAttribute('viewBox')).toEqual(card.getAttribute('viewBox'));
 });
 
+it('偏分长卷的右侧底片在所有前发下面，关头皮保留，单独隐藏后导出也隐藏',async()=>{
+  mockStudio();
+  const {newProject,readProject}=await load('geometry');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {stickerLayers}=await load('petRuntime');
+  const raw=newProject();
+  raw.figure.body='01';
+  raw.selected.fronthair='fronthair_15';
+  raw.hairBase=false;
+  const {catalog}=await loadPetAssets(raw);
+  const [base,...locks]=catalog.fronthair_15;
+  expect(base.key).toBe('under-right');
+  const source=(await stickerLayers(raw)).sources.fronthair;
+  expect(source).toContain(base.path);
+  for(const lock of locks)expect(source.indexOf(lock.path)).toBeGreaterThan(source.indexOf(base.path));
+  raw.edits.fronthair_15={'under-right':{visible:false}};
+  const saved=readProject(JSON.parse(JSON.stringify(raw)),catalog);
+  const hidden=(await stickerLayers(saved)).sources.fronthair;
+  expect(hidden).not.toContain(base.path);
+  expect(hidden).toContain(locks[0].path);
+});
+
 it('十四款发尾的浅色随轮廓变形，双束左右独立，手绘纹路和高光优先',async()=>{
   mockStudio();
   const {drawHairTone,svg}=await load('geometry');
@@ -351,6 +376,7 @@ it('十四款发尾的浅色随轮廓变形，双束左右独立，手绘纹路�
   const tones=(id:string)=>catalog[id].filter((s:any)=>s.hairTone);
   expect(tones('back2_retouch6').map((s:any)=>s.key).sort()).toEqual(['left','right']);
   expect(ids.flatMap(tones)).toHaveLength(15);
+  expect(tones('fronthair_13').map((s:any)=>s.key)).toEqual(['side-right']);
   for(const shape of tones('fronthair_13')){
     const group=svg('g');
     drawHairTone(group,'front-'+shape.key,shape,{},false);
